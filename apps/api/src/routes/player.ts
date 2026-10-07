@@ -25,6 +25,10 @@ const credentials = z.object({
   email: z.string().trim().toLowerCase().email().max(200),
   password: z.string().min(8).max(200),
 });
+const sendOtpSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(200),
+  mode: z.enum(['register', 'reverify']).default('register'),
+});
 const registration = credentials.extend({
   displayName: z
     .string()
@@ -32,6 +36,7 @@ const registration = credentials.extend({
     .min(3)
     .max(20)
     .regex(/^[A-Za-z0-9_ .-]+$/, 'Use letters, numbers, spaces, dots, dashes or underscores.'),
+  otp: z.string().trim().optional(),
 });
 const run = z.object({ runId: z.string().uuid(), nonce: z.string().min(10).max(64) });
 
@@ -40,8 +45,113 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     config: { rateLimit: { max: ctx.config.AUTH_RATE_LIMIT_PER_MIN, timeWindow: '1 minute' } },
   };
 
+  app.get('/auth/config', async () => {
+    return {
+      emailVerificationRequired: ctx.config.REQUIRE_EMAIL_VERIFICATION,
+    };
+  });
+
+  app.post('/auth/send-otp', authLimit, async (req) => {
+    const body = sendOtpSchema.parse(req.body);
+    const taken = await ctx.db.query<{ id: string; email_verified: boolean }>(
+      'SELECT id, coalesce(email_verified, true) AS email_verified FROM users WHERE lower(email) = $1',
+      [body.email],
+    );
+    const existing = taken.rows[0];
+
+    if (body.mode === 'register') {
+      if (existing && existing.email_verified) {
+        throw conflict('email_taken', 'Tài khoản với email này đã tồn tại. Vui lòng đăng nhập.');
+      }
+    } else if (body.mode === 'reverify') {
+      if (!existing) {
+        throw notFound('Không tìm thấy tài khoản với email này.');
+      }
+      if (existing.email_verified) {
+        throw badRequest(
+          'already_verified',
+          'Tài khoản này đã được xác thực email. Bạn có thể đăng nhập bình thường.',
+        );
+      }
+    }
+
+    const cooldownKey = `otp:cooldown:${body.email}`;
+    const inCooldown = await ctx.redis.get(cooldownKey);
+    if (inCooldown) {
+      const ttl = await ctx.redis.ttl(cooldownKey);
+      throw badRequest('cooldown', `Vui lòng đợi ${ttl > 0 ? ttl : 60} giây trước khi gửi lại mã OTP.`);
+    }
+
+    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpKey = `otp:register:${body.email}`;
+    await ctx.redis.set(otpKey, otpCode, 'EX', 300);
+    await ctx.redis.set(cooldownKey, '1', 'EX', 60);
+
+    try {
+      await ctx.mailer.sendOtpEmail(body.email, otpCode);
+    } catch (err) {
+      ctx.log.error({ err, email: body.email }, 'Failed to deliver OTP email');
+      throw new AppError(
+        500,
+        'email_delivery_failed',
+        'Không thể gửi email OTP. Vui lòng kiểm tra lại địa chỉ email hoặc thử lại sau.',
+      );
+    }
+
+    return { ok: true, message: 'Mã OTP đã được gửi đến email của bạn.' };
+  });
+
+  app.post('/auth/reverify', authLimit, async (req) => {
+    const reverifySchema = credentials.extend({
+      otp: z.string().trim().length(6),
+    });
+    const body = reverifySchema.parse(req.body);
+    const r = await ctx.db.query<{ id: string; password_hash: string; status: string }>(
+      'SELECT id, password_hash, status FROM users WHERE lower(email) = $1',
+      [body.email],
+    );
+    const u = r.rows[0];
+    const ok = await verifyPassword(
+      u?.password_hash ?? '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$ZmFrZWhhc2hmYWtlaGFzaA',
+      body.password,
+    );
+    if (!u || !ok) throw new AppError(401, 'invalid_credentials', 'Email hoặc mật khẩu không chính xác.');
+    if (u.status === 'suspended') throw new AppError(403, 'suspended', 'Tài khoản này đã bị tạm khóa.');
+
+    const otpKey = `otp:register:${body.email}`;
+    const storedOtp = await ctx.redis.get(otpKey);
+    if (!storedOtp || storedOtp !== body.otp) {
+      throw badRequest('invalid_otp', 'Mã OTP không chính xác hoặc đã hết hạn.');
+    }
+    await ctx.redis.del(otpKey);
+
+    await ctx.db.query(
+      'UPDATE users SET email_verified = true, email_verified_at = now(), last_login_at = now() WHERE id = $1',
+      [u.id],
+    );
+
+    const token = await createSession(ctx.db, u.id, ctx.config.SESSION_TTL_DAYS, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
+    return { token, user: await playerSummary(ctx.db, u.id) };
+  });
+
   app.post('/auth/register', authLimit, async (req) => {
     const body = registration.parse(req.body);
+
+    if (ctx.config.REQUIRE_EMAIL_VERIFICATION) {
+      if (!body.otp) {
+        throw badRequest('otp_required', 'Vui lòng nhập mã OTP đã nhận qua email.');
+      }
+      const otpKey = `otp:register:${body.email}`;
+      const storedOtp = await ctx.redis.get(otpKey);
+      if (!storedOtp || storedOtp !== body.otp) {
+        throw badRequest('invalid_otp', 'Mã OTP không chính xác hoặc đã hết hạn.');
+      }
+      await ctx.redis.del(otpKey);
+    }
+
     const passwordHash = await hashPassword(body.password);
     const role = ctx.config.adminEmails.has(body.email) ? 'admin' : 'player';
     const userId = await withTx(ctx.db, async (tx) => {
@@ -70,8 +180,13 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post('/auth/login', authLimit, async (req) => {
     const body = credentials.parse(req.body);
-    const r = await ctx.db.query<{ id: string; password_hash: string; status: string }>(
-      'SELECT id, password_hash, status FROM users WHERE lower(email) = $1',
+    const r = await ctx.db.query<{
+      id: string;
+      password_hash: string;
+      status: string;
+      email_verified: boolean;
+    }>(
+      'SELECT id, password_hash, status, coalesce(email_verified, true) AS email_verified FROM users WHERE lower(email) = $1',
       [body.email],
     );
     const u = r.rows[0];
@@ -82,6 +197,27 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     );
     if (!u || !ok) throw new AppError(401, 'invalid_credentials', 'Email or password is incorrect.');
     if (u.status === 'suspended') throw new AppError(403, 'suspended', 'This account is suspended.');
+    if (!u.email_verified) {
+      const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+      const otpKey = `otp:register:${body.email}`;
+      const cooldownKey = `otp:cooldown:${body.email}`;
+      const inCooldown = await ctx.redis.get(cooldownKey);
+      if (!inCooldown) {
+        await ctx.redis.set(otpKey, otpCode, 'EX', 300);
+        await ctx.redis.set(cooldownKey, '1', 'EX', 60);
+        try {
+          await ctx.mailer.sendOtpEmail(body.email, otpCode);
+        } catch (err) {
+          ctx.log.warn({ err, email: body.email }, 'Auto OTP send failed on unverified login');
+        }
+      }
+      throw new AppError(
+        403,
+        'email_not_verified',
+        'Tài khoản chưa được xác thực email hoặc đã bị quản trị viên yêu cầu xác thực lại.',
+        { email: body.email, otpSent: !inCooldown },
+      );
+    }
     await ctx.db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [u.id]);
     const token = await createSession(ctx.db, u.id, ctx.config.SESSION_TTL_DAYS, {
       ip: req.ip,
@@ -98,6 +234,42 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/me', async (req) => {
     const user = requireUser(req);
     return playerSummary(ctx.db, user.id);
+  });
+
+  app.post('/player/send-verification-otp', async (req) => {
+    const user = requireUser(req);
+    const cooldownKey = `otp:cooldown:${user.email}`;
+    const inCooldown = await ctx.redis.get(cooldownKey);
+    if (inCooldown) {
+      const ttl = await ctx.redis.ttl(cooldownKey);
+      throw badRequest('cooldown', `Vui lòng đợi ${ttl > 0 ? ttl : 60} giây trước khi gửi lại mã OTP.`);
+    }
+    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpKey = `otp:register:${user.email}`;
+    await ctx.redis.set(otpKey, otpCode, 'EX', 300);
+    await ctx.redis.set(cooldownKey, '1', 'EX', 60);
+    try {
+      await ctx.mailer.sendOtpEmail(user.email, otpCode);
+    } catch (err) {
+      ctx.log.error({ err, email: user.email }, 'Failed to deliver verification OTP email');
+      throw new AppError(500, 'email_delivery_failed', 'Không thể gửi email OTP. Vui lòng thử lại sau.');
+    }
+    return { ok: true, message: 'Mã OTP đã được gửi đến email của bạn.' };
+  });
+
+  app.post('/player/verify-email', async (req) => {
+    const user = requireUser(req);
+    const body = z.object({ otp: z.string().trim().length(6) }).parse(req.body);
+    const otpKey = `otp:register:${user.email}`;
+    const storedOtp = await ctx.redis.get(otpKey);
+    if (!storedOtp || storedOtp !== body.otp) {
+      throw badRequest('invalid_otp', 'Mã OTP không chính xác hoặc đã hết hạn.');
+    }
+    await ctx.redis.del(otpKey);
+    await ctx.db.query('UPDATE users SET email_verified = true, email_verified_at = now() WHERE id = $1', [
+      user.id,
+    ]);
+    return { ok: true, user: await playerSummary(ctx.db, user.id) };
   });
 
   app.get('/me/ledger', async (req) => {
@@ -244,7 +416,10 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post('/inventory/equip', async (req) => {
     const user = requireUser(req);
     const b = z
-      .object({ itemId: z.string().max(60).nullable(), slot: z.enum(['hat', 'top', 'face', 'rod', 'boat']) })
+      .object({
+        itemId: z.string().max(60).nullable(),
+        slot: z.enum(['hat', 'top', 'face', 'rod', 'boat', 'vehicle']),
+      })
       .parse(req.body);
     return { appearance: await shop.equip(ctx, user.id, b.itemId, b.slot) };
   });

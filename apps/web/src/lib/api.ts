@@ -31,6 +31,9 @@ let onUnauthorized: () => void = () => undefined;
 export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn;
 }
+export function triggerUnauthorized() {
+  onUnauthorized();
+}
 
 export async function api<T>(
   path: string,
@@ -83,6 +86,7 @@ export interface Me {
   id: string;
   email: string;
   role: 'player' | 'admin';
+  emailVerified: boolean;
   displayName: string;
   statusText: string;
   title: string;
@@ -97,6 +101,7 @@ export interface Me {
 }
 
 export interface ShopItem {
+  enabled: boolean;
   id: string;
   type: ItemType;
   slot: ClothingSlot | null;
@@ -262,6 +267,8 @@ export interface BackpackFish {
   weightKg: number;
   sizeCategory: 'small' | 'standard' | 'large' | 'giant';
   isHeld: boolean;
+  favorite: boolean;
+  aquariumSlot: number | null;
   caughtAt: string;
   name: string;
   rarity: string;

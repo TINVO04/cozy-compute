@@ -1,0 +1,313 @@
+.martial-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  color: #f7ecd3;
+}
+.martial-hud button {
+  pointer-events: auto;
+  background: #47313d;
+  color: #fff0cd;
+  border: 1px solid #ab8c61;
+  border-radius: 6px;
+  padding: 8px 12px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+.martial-hud button:hover:not(:disabled) {
+  background: #644253;
+}
+.martial-hud button:focus-visible {
+  outline: 3px solid #91e8d8;
+  outline-offset: 3px;
+}
+.martial-hud button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.martial-heading {
+  position: absolute;
+  top: 56px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.martial-heading > div {
+  margin-right: auto;
+  background: #292637ed;
+  padding: 10px 16px;
+  border-left: 3px solid #d7af73;
+}
+.martial-heading strong,
+.martial-heading span {
+  display: block;
+}
+.martial-heading span {
+  color: #d8c9b6;
+  font-size: 11px;
+  margin-top: 4px;
+}
+.martial-clock {
+  position: absolute;
+  top: 124px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  background: #302834eb;
+  border: 1px solid #ab8c61;
+}
+.martial-invite {
+  pointer-events: auto;
+  position: absolute;
+  top: 170px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #302834;
+  padding: 16px;
+  border: 1px solid #d7af73;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.martial-invite strong {
+  flex-basis: 100%;
+}
+.martial-hotbar {
+  pointer-events: auto;
+  position: absolute;
+  bottom: 64px;
+  right: 16px;
+  left: auto;
+  transform: none;
+  width: min(340px, calc(100vw - 32px));
+  padding: 8px 10px;
+  background: #242030eb;
+  backdrop-filter: blur(4px);
+  border: 1px solid #7d6345;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  transition: all 0.2s ease;
+}
+.martial-hotbar.is-collapsed {
+  width: auto;
+  max-width: min(300px, calc(100vw - 32px));
+  padding: 6px 10px;
+}
+.martial-hotbar.is-collapsed .martial-skills,
+.martial-hotbar.is-collapsed > small {
+  display: none;
+}
+.martial-vitals {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+.martial-hotbar.is-collapsed .martial-vitals {
+  margin-bottom: 0;
+}
+.martial-vitals-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.martial-vitals-info strong {
+  font-size: 11px;
+  color: #ffd88a;
+}
+.martial-vitals-info span {
+  color: #8ce4cb;
+  font-size: 10px;
+}
+.martial-collapse-btn {
+  background: #392c3a !important;
+  border: 1px solid #8e7354 !important;
+  color: #ebdcb9 !important;
+  padding: 3px 8px !important;
+  font-size: 10px !important;
+  border-radius: 4px !important;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.martial-collapse-btn:hover {
+  background: #523a49 !important;
+}
+.martial-skills {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.martial-skills button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 2px;
+  min-height: 42px;
+  border-radius: 4px;
+  background: #362939;
+  border: 1px solid #7c6448;
+}
+.martial-skills button strong {
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.martial-skills kbd {
+  font-size: 9px;
+  color: #f9d477;
+  background: #201a24;
+  padding: 0 4px;
+  border-radius: 3px;
+  line-height: 1.2;
+}
+.martial-skills span {
+  font-size: 9px;
+  color: #dfd1be;
+}
+.martial-hotbar > small {
+  display: block;
+  margin-top: 6px;
+  font-size: 9px;
+  color: #ab9b8a;
+  text-align: right;
+}
+@media (max-width: 480px) {
+  .martial-hotbar {
+    right: 8px;
+    left: 8px;
+    bottom: 58px;
+    width: auto;
+    padding: 6px 8px;
+  }
+  .martial-skills {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3px;
+  }
+  .martial-skills button {
+    padding: 3px 1px;
+    min-height: 38px;
+  }
+  .martial-skills button strong {
+    font-size: 9px;
+  }
+  .martial-skills button span {
+    display: none;
+  }
+}
+.martial-backdrop {
+  pointer-events: auto;
+  position: absolute;
+  inset: 0;
+  background: #171421b8;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 30;
+}
+.martial-menu {
+  width: min(840px, 100%);
+  max-height: 90%;
+  overflow: auto;
+  background: #292637;
+  border: 2px solid #a78758;
+  border-radius: 10px;
+  padding: 24px;
+  box-shadow: 0 20px 70px #0008;
+}
+.martial-menu-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.martial-menu h2 {
+  font-size: 24px;
+  margin: 0;
+}
+.martial-menu h3 {
+  color: #f2d196;
+  font-size: 16px;
+  margin: 16px 0;
+}
+.martial-menu p {
+  color: #d5cbbb;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.martial-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+}
+.martial-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #66564e;
+  font-size: 13px;
+}
+.martial-row small {
+  display: block;
+  color: #d5cbbb;
+  font-size: 11px;
+  margin-top: 6px;
+}
+.martial-row button {
+  flex-shrink: 0;
+}
+.martial-ranks {
+  padding-left: 24px;
+  font-size: 13px;
+}
+.martial-ranks li {
+  padding: 8px;
+}
+.martial-ranks li:first-child {
+  color: #f8d88d;
+}
+.martial-ranks span {
+  display: block;
+  font-size: 11px;
+  margin-top: 4px;
+}
+@media (max-width: 600px) {
+  .martial-columns {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .martial-menu {
+    padding: 16px;
+  }
+  .martial-menu h2 {
+    font-size: 19px;
+  }
+  .martial-heading {
+    top: 48px;
+    flex-wrap: wrap;
+  }
+  .martial-heading > div {
+    flex-basis: 100%;
+  }
+  .martial-hotbar {
+    bottom: 96px;
+  }
+  .martial-heading > div strong {
+    font-size: 13px;
+  }
+}
+.martial-hud,
+.martial-hud * {
+  box-sizing: border-box;
+}

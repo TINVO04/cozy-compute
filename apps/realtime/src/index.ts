@@ -12,6 +12,9 @@ import { FarmRoom } from './rooms/farm.js';
 import { BidaRoom } from './rooms/bida.js';
 import { OceanRoom } from './rooms/ocean.js';
 import { TownRoom } from './rooms/town.js';
+import { ShowroomRoom } from './rooms/showroom.js';
+import { MartialRoom } from './rooms/martial.js';
+import { CaveRoom } from './rooms/cave.js';
 import { UniversityRoom } from './rooms/university.js';
 
 const PORT = Number(process.env.REALTIME_PORT ?? 2567);
@@ -66,6 +69,9 @@ const gameServer = new Server({
   greet: false,
 });
 gameServer.define('town', TownRoom);
+gameServer.define('showroom', ShowroomRoom);
+gameServer.define('martial', MartialRoom);
+gameServer.define('cave', CaveRoom).filterBy(['ownerId']);
 gameServer.define('apartment', ApartmentRoom).filterBy(['ownerId']);
 gameServer.define('company', CompanyRoom);
 gameServer.define('university', UniversityRoom);
@@ -75,9 +81,25 @@ gameServer.define('cybernet', CyberNetRoom);
 gameServer.define('farm', FarmRoom).filterBy(['ownerId']);
 gameServer.define('ocean', OceanRoom);
 
-await sub.subscribe('player:appearance', 'player:kick', 'apartment:updated', 'events', 'farm:updated');
+await sub.subscribe(
+  'player:appearance',
+  'player:kick',
+  'apartment:updated',
+  'events',
+  'farm:updated',
+  'weather:updated',
+);
 sub.on('message', async (channel, raw) => {
   try {
+    if (channel === 'weather:updated') {
+      const weather = JSON.parse(raw);
+      const rooms = await matchMaker.query({});
+      for (const cached of rooms) {
+        const room = matchMaker.getLocalRoomById(cached.roomId) as unknown as BaseRoom | undefined;
+        if (room instanceof TownRoom) room.setWeather(weather);
+      }
+      return;
+    }
     const msg = JSON.parse(raw) as {
       userId?: string;
       ownerId?: string;

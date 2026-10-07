@@ -1,5 +1,6 @@
 import { DEFAULT_APPEARANCE } from '@cozy/game-data';
 import { useQueryClient } from '@tanstack/react-query';
+import { ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { drawAvatar } from '../art/avatar';
 import { duckGrid } from '../art/items';
@@ -51,34 +52,107 @@ function HeroArt() {
 }
 
 export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
-  const [mode, setMode] = useState<'login' | 'register'>('register');
+  const [mode, setMode] = useState<'login' | 'register' | 'reverify'>('register');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [otp, setOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [otpCountdown, setOtpCountdown] = useState(0);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const qc = useQueryClient();
 
+  useEffect(() => {
+    if (otpCountdown <= 0) return;
+    const timer = setInterval(() => {
+      setOtpCountdown((c) => c - 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [otpCountdown]);
+
+  async function handleSendOtp() {
+    if (!email || !email.includes('@')) {
+      setError('Vui lòng nhập địa chỉ email hợp lệ trước khi gửi mã OTP.');
+      return;
+    }
+    setError(null);
+    setInfoMessage(null);
+    setSendingOtp(true);
+    try {
+      const res = await api<{ ok: boolean; message: string }>('/auth/send-otp', {
+        body: { email, mode: mode === 'reverify' ? 'reverify' : 'register' },
+      });
+      setOtpSent(true);
+      setOtpCountdown(60);
+      setInfoMessage(
+        res.message || 'Mã OTP xác thực đã được gửi về email của bạn. Vui lòng kiểm tra hộp thư.',
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'email_taken') {
+        setMode('login');
+        setError('Tài khoản với email này đã tồn tại. Đã chuyển sang tab Đăng nhập.');
+      } else if (err instanceof ApiError && err.code === 'already_verified') {
+        setMode('login');
+        setInfoMessage('Tài khoản này đã được xác thực email. Bạn có thể đăng nhập bình thường.');
+      } else {
+        setError(err instanceof ApiError ? err.message : 'Không thể gửi mã OTP. Vui lòng thử lại.');
+      }
+    } finally {
+      setSendingOtp(false);
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setInfoMessage(null);
+
+    if ((mode === 'register' || mode === 'reverify') && !otp.trim()) {
+      setError('Vui lòng bấm "Nhận mã OTP" và nhập mã xác thực gửi về email của bạn.');
+      return;
+    }
+
     setBusy(true);
     try {
-      const res = await api<{ token: string; user: Me }>(
-        mode === 'login' ? '/auth/login' : '/auth/register',
-        {
-          body: mode === 'login' ? { email, password } : { email, password, displayName },
-        },
-      );
+      let res: { token: string; user: Me };
+      if (mode === 'login') {
+        res = await api<{ token: string; user: Me }>('/auth/login', {
+          body: { email, password },
+        });
+      } else if (mode === 'register') {
+        res = await api<{ token: string; user: Me }>('/auth/register', {
+          body: { email, password, displayName, otp: otp.trim() },
+        });
+      } else {
+        res = await api<{ token: string; user: Me }>('/auth/reverify', {
+          body: { email, password, otp: otp.trim() },
+        });
+      }
       session.set(res.token);
       qc.setQueryData(['me'], res.user);
       onSignedIn();
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'email_taken' && mode === 'register') {
-        setMode('login');
-        setError('Tài khoản với email này đã tồn tại. Đã chuyển sang tab Đăng nhập, vui lòng nhập mật khẩu.');
+      if (err instanceof ApiError) {
+        if (err.code === 'email_taken' && mode === 'register') {
+          setMode('login');
+          setError(
+            'Tài khoản với email này đã tồn tại. Đã chuyển sang tab Đăng nhập, vui lòng nhập mật khẩu.',
+          );
+        } else if (err.code === 'email_not_verified') {
+          setMode('reverify');
+          setOtpSent(true);
+          setOtpCountdown(60);
+          setInfoMessage(
+            'Mã xác thực OTP gồm 6 số đã được gửi tự động đến email của bạn! Vui lòng kiểm tra hộp thư và nhập mã để vào game.',
+          );
+        } else {
+          setError(err.message);
+        }
       } else {
-        setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+        setError('Đã có lỗi xảy ra. Vui lòng thử lại.');
       }
     } finally {
       setBusy(false);
@@ -110,97 +184,285 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
         </div>
       </section>
       <section className="auth-form-wrap">
-        <form className="auth-form" onSubmit={submit} noValidate>
-          <div className="stack" style={{ gap: 6 }}>
-            <h2>{mode === 'register' ? 'Gia nhập thị trấn' : 'Chào mừng trở lại'}</h2>
-            <p className="muted">
-              {mode === 'register'
-                ? 'Tạo tài khoản để nhận ngay căn hộ khởi đầu và 300 Xu.'
-                : 'Đăng nhập để tiếp tục cuộc phiêu lưu của bạn.'}
-            </p>
-          </div>
-          <div className="tabs" role="tablist" aria-label="Tài khoản">
-            <button
-              type="button"
-              role="tab"
-              className="tab"
-              style={{ flex: 1 }}
-              aria-selected={mode === 'register'}
-              onClick={() => setMode('register')}
-            >
-              Tạo tài khoản
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className="tab"
-              style={{ flex: 1 }}
-              aria-selected={mode === 'login'}
-              onClick={() => setMode('login')}
-            >
-              Đăng nhập
-            </button>
-          </div>
-          {mode === 'register' ? (
-            <div className="field">
-              <label htmlFor="name">Tên hiển thị</label>
+        {mode === 'reverify' ? (
+          <form className="auth-form" onSubmit={submit} noValidate>
+            <div className="stack" style={{ gap: 8, textAlign: 'center' }}>
+              <div
+                style={{
+                  margin: '0 auto',
+                  width: 52,
+                  height: 52,
+                  borderRadius: 26,
+                  background: 'rgba(59, 130, 246, 0.12)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  color: '#3b82f6',
+                }}
+              >
+                <ShieldCheck size={30} />
+              </div>
+              <h2>Xác thực Email tài khoản</h2>
+              <p className="muted" style={{ fontSize: 13, margin: '2px 0 0' }}>
+                Tài khoản cần hoàn tất xác thực email để vào game. Mã OTP 6 chữ số đã được gửi tới:
+              </p>
+              <div
+                style={{
+                  padding: '8px 14px',
+                  background: 'rgba(255, 255, 255, 0.06)',
+                  borderRadius: 8,
+                  fontWeight: 600,
+                  fontSize: 14,
+                  wordBreak: 'break-all',
+                  border: '1px solid rgba(255, 255, 255, 0.1)',
+                }}
+              >
+                {email || 'Email của bạn'}
+              </div>
+            </div>
+
+            <div className="field" style={{ marginTop: 14 }}>
+              <label htmlFor="otp">Mã xác thực OTP (6 chữ số)</label>
               <input
-                id="name"
+                id="otp"
                 className="input"
-                autoComplete="nickname"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                minLength={3}
-                maxLength={20}
+                type="text"
+                maxLength={6}
+                autoFocus
+                placeholder="Nhập 6 số từ email"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value)}
+                required
+                style={{
+                  fontSize: 22,
+                  textAlign: 'center',
+                  letterSpacing: 6,
+                  fontWeight: 700,
+                  fontFamily: 'monospace',
+                }}
+              />
+              <span className="field-hint">
+                Kiểm tra hòm thư chính và thư mục Spam. Mã có hiệu lực trong vòng 5 phút.
+              </span>
+            </div>
+
+            {!password ? (
+              <div className="field">
+                <label htmlFor="password">Mật khẩu tài khoản</label>
+                <input
+                  id="password"
+                  className="input"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+            ) : null}
+
+            {infoMessage ? (
+              <div className="callout callout-info" role="status">
+                {infoMessage}
+              </div>
+            ) : null}
+            {error ? (
+              <div className="callout callout-danger" role="alert">
+                {error}
+              </div>
+            ) : null}
+
+            <Button type="submit" variant="primary" size="lg" block loading={busy}>
+              Xác thực email & Vào game
+            </Button>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginTop: 10,
+                gap: 8,
+              }}
+            >
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleSendOtp}
+                disabled={sendingOtp || otpCountdown > 0}
+                loading={sendingOtp}
+              >
+                {otpCountdown > 0 ? `Gửi lại mã (${otpCountdown}s)` : 'Gửi lại mã OTP'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setMode('login');
+                  setError(null);
+                  setInfoMessage(null);
+                }}
+              >
+                ← Quay lại Đăng nhập
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <form className="auth-form" onSubmit={submit} noValidate>
+            <div className="stack" style={{ gap: 6 }}>
+              <h2>{mode === 'register' ? 'Gia nhập thị trấn' : 'Chào mừng trở lại'}</h2>
+              <p className="muted">
+                {mode === 'register'
+                  ? 'Tạo tài khoản để nhận ngay căn hộ khởi đầu và 300 Xu.'
+                  : 'Đăng nhập để tiếp tục cuộc phiêu lưu của bạn.'}
+              </p>
+            </div>
+            <div className="tabs" role="tablist" aria-label="Tài khoản">
+              <button
+                type="button"
+                role="tab"
+                className="tab"
+                style={{ flex: 1 }}
+                aria-selected={mode === 'register'}
+                onClick={() => {
+                  setMode('register');
+                  setError(null);
+                  setInfoMessage(null);
+                }}
+              >
+                Tạo tài khoản
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="tab"
+                style={{ flex: 1 }}
+                aria-selected={mode === 'login'}
+                onClick={() => {
+                  setMode('login');
+                  setError(null);
+                  setInfoMessage(null);
+                }}
+              >
+                Đăng nhập
+              </button>
+            </div>
+            {mode === 'register' ? (
+              <div className="field">
+                <label htmlFor="name">Tên hiển thị</label>
+                <input
+                  id="name"
+                  className="input"
+                  autoComplete="nickname"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  minLength={3}
+                  maxLength={20}
+                  required
+                />
+                <span className="field-hint">3–20 ký tự. Mọi người trong thị trấn sẽ thấy tên này.</span>
+              </div>
+            ) : null}
+            <div className="field">
+              <label htmlFor="email">Email</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  id="email"
+                  className="input"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  style={{ flex: 1 }}
+                />
+                {mode === 'register' ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={handleSendOtp}
+                    disabled={sendingOtp || otpCountdown > 0 || !email}
+                    loading={sendingOtp}
+                    style={{ whiteSpace: 'nowrap', minWidth: 110 }}
+                  >
+                    {otpCountdown > 0 ? `${otpCountdown}s` : otpSent ? 'Gửi lại mã' : 'Nhận mã OTP'}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+            {mode === 'register' ? (
+              <div className="field">
+                <label htmlFor="otp">Mã xác thực OTP</label>
+                <input
+                  id="otp"
+                  className="input"
+                  type="text"
+                  maxLength={6}
+                  placeholder="Nhập 6 số từ email"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                  required
+                />
+                <span className="field-hint">
+                  Bấm nút "Nhận mã OTP" ở trên. Mã sẽ được gửi vào hộp thư đến hoặc hòm thư Spam của bạn.
+                </span>
+              </div>
+            ) : null}
+            <div className="field">
+              <label htmlFor="password">Mật khẩu</label>
+              <input
+                id="password"
+                className="input"
+                type="password"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                minLength={8}
                 required
               />
-              <span className="field-hint">3–20 ký tự. Mọi người trong thị trấn sẽ thấy tên này.</span>
+              {mode === 'register' ? <span className="field-hint">Tối thiểu 8 ký tự.</span> : null}
             </div>
-          ) : null}
-          <div className="field">
-            <label htmlFor="email">Email</label>
-            <input
-              id="email"
-              className="input"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="password">Mật khẩu</label>
-            <input
-              id="password"
-              className="input"
-              type="password"
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              minLength={8}
-              required
-            />
-            {mode === 'register' ? <span className="field-hint">Tối thiểu 8 ký tự.</span> : null}
-          </div>
-          {error ? (
-            <div className="callout callout-danger" role="alert">
-              {error}
-            </div>
-          ) : null}
-          <Button type="submit" variant="primary" size="lg" block loading={busy}>
-            {mode === 'register' ? 'Tạo tài khoản và vào thị trấn' : 'Đăng nhập'}
-          </Button>
-          <p className="muted" style={{ fontSize: 12, textAlign: 'center' }}>
-            Phần thưởng AI đến từ quỹ hạn mức hàng tuần có giới hạn và không có giá trị quy đổi tiền mặt.
-          </p>
-          {import.meta.env.DEV ? (
-            <p className="muted" style={{ fontSize: 11, textAlign: 'center', opacity: 0.8 }}>
-              💡 Lưu ý dev: Tài khoản đăng ký với <code>admin@cozy.local</code> sẽ nhận toàn quyền quản trị
-              Admin.
+            {mode === 'login' ? (
+              <div style={{ textAlign: 'center', marginTop: -4 }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    setMode('reverify');
+                    setError(null);
+                    setInfoMessage(null);
+                  }}
+                  style={{ fontSize: 12, opacity: 0.85, textDecoration: 'underline' }}
+                >
+                  Chưa xác thực email hoặc bị yêu cầu xác thực lại? Bấm vào đây
+                </button>
+              </div>
+            ) : null}
+            {infoMessage ? (
+              <div className="callout callout-info" role="status">
+                {infoMessage}
+              </div>
+            ) : null}
+            {error ? (
+              <div className="callout callout-danger" role="alert">
+                {error}
+              </div>
+            ) : null}
+            <Button type="submit" variant="primary" size="lg" block loading={busy}>
+              {mode === 'register' ? 'Tạo tài khoản và vào thị trấn' : 'Đăng nhập'}
+            </Button>
+            <p className="muted" style={{ fontSize: 12, textAlign: 'center' }}>
+              Phần thưởng AI đến từ quỹ hạn mức hàng tuần có giới hạn và không có giá trị quy đổi tiền mặt.
             </p>
-          ) : null}
-        </form>
+            {import.meta.env.DEV ? (
+              <p className="muted" style={{ fontSize: 11, textAlign: 'center', opacity: 0.8 }}>
+                💡 Lưu ý dev: Tài khoản đăng ký với <code>admin@cozy.local</code> sẽ nhận toàn quyền quản trị
+                Admin.
+              </p>
+            ) : null}
+          </form>
+        )}
       </section>
     </main>
   );
