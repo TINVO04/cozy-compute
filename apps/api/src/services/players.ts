@@ -3,6 +3,7 @@ import {
   normalizeBoatId,
   normalizeRodId,
   sanitizeAppearance,
+  sanitizeLpcOwned,
   STARTER_ITEMS,
   type Appearance,
 } from '@cozy/game-data';
@@ -93,8 +94,18 @@ export async function resolvedAppearance(q: Queryable, userId: string): Promise<
     [userId],
   );
   const base = sanitizeAppearance(r.rows[0]?.appearance);
+  const lpcOwned = sanitizeLpcOwned((r.rows[0]?.appearance as { lpcOwned?: unknown } | null)?.lpcOwned);
   const heldFish = (r.rows[0]?.held_fish ?? null) as Appearance['heldFish'];
-  const out: Appearance = { ...base, hat: null, top: null, face: null, rod: null, boat: null, heldFish };
+  const out: Appearance = {
+    ...base,
+    lpcOwned,
+    hat: null,
+    top: null,
+    face: null,
+    rod: null,
+    boat: null,
+    heldFish,
+  };
   for (const row of r.rows) {
     if (row.slot === 'hat' || row.slot === 'top' || row.slot === 'face') {
       out[row.slot] = row.sprite;

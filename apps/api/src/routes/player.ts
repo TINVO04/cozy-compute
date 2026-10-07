@@ -1,5 +1,5 @@
 import { fameTitle } from '@cozy/economy';
-import { FISH, sanitizeAppearance } from '@cozy/game-data';
+import { FISH, gateOwnedLpc, sanitizeAppearance, sanitizeLpcOwned, type Appearance } from '@cozy/game-data';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { createSession, hashPassword, requireUser, verifyPassword } from '../auth.js';
@@ -130,8 +130,20 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = z
       .object({ appearance: z.unknown(), statusText: z.string().trim().max(60).default('') })
       .parse(req.body);
-    const appearance = sanitizeAppearance(body.appearance);
+    const raw = sanitizeAppearance(body.appearance);
     await withTx(ctx.db, async (tx) => {
+      // Ownership lives on the profile and is only ever written by the purchase endpoint, so a
+      // client cannot equip a paid cosmetic it has not bought.
+      const current = await tx.query<{ appearance: Appearance | null }>(
+        'SELECT appearance FROM profiles WHERE user_id = $1 FOR UPDATE',
+        [user.id],
+      );
+      const owned = sanitizeLpcOwned(current.rows[0]?.appearance?.lpcOwned);
+      const appearance: Appearance = {
+        ...raw,
+        lpc: raw.lpc ? gateOwnedLpc(raw.lpc, owned) : raw.lpc,
+        lpcOwned: owned,
+      };
       await tx.query(
         'UPDATE profiles SET appearance = $2, status_text = $3, updated_at = now() WHERE user_id = $1',
         [user.id, JSON.stringify(appearance), body.statusText],
@@ -144,6 +156,13 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
       JSON.stringify({ userId: user.id, appearance: summary!.appearance, statusText: body.statusText }),
     );
     return summary;
+  });
+
+  app.post('/lpc/purchase', async (req) => {
+    const user = requireUser(req);
+    const body = z.object({ itemId: z.string().min(1).max(80) }).parse(req.body);
+    await shop.purchaseLpc(ctx, user.id, body.itemId, idem(req.headers as Record<string, unknown>));
+    return playerSummary(ctx.db, user.id);
   });
 
   // ---------------------------------------------------------------- activities

@@ -3,6 +3,7 @@ export * from './town-scenery.js';
 export * from './movement.js';
 export * from './items.js';
 export * from './appearance.js';
+export * from './lpc-shop.js';
 export * from './activities.js';
 export * from './fishing.js';
 export * from './billiards.js';

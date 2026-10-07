@@ -1,5 +1,13 @@
 import { apartmentScore } from '@cozy/economy';
-import { APARTMENT_COLS, APARTMENT_ROWS, APARTMENT_THEMES, RARITY_LABELS } from '@cozy/game-data';
+import {
+  APARTMENT_COLS,
+  APARTMENT_ROWS,
+  APARTMENT_THEMES,
+  LPC_SHOP_BY_ID,
+  RARITY_LABELS,
+  sanitizeLpcOwned,
+  type Appearance,
+} from '@cozy/game-data';
 import type { AppContext } from '../context.js';
 import { withTx, type Queryable } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
@@ -122,6 +130,40 @@ async function purchase(
     await tx.query('DELETE FROM wishlist WHERE user_id = $1 AND item_id = $2', [userId, itemId]);
     await completeOnboardingStep(tx, userId, 'purchase');
     return { replayed: false, coin: ledger.balanceAfter, item: toItem(def), quantity };
+  });
+}
+
+/**
+ * Server-authoritative purchase of a layered LPC cosmetic. Ownership is stored on the profile so
+ * the client can never grant itself a paid look by writing /me/profile.
+ */
+export async function purchaseLpc(ctx: AppContext, userId: string, lpcId: string, ledgerKey: string) {
+  const item = LPC_SHOP_BY_ID[lpcId];
+  if (!item) throw notFound('Vật phẩm LPC không tồn tại.');
+  return withTx(ctx.db, async (tx) => {
+    const row = await tx.query<{ appearance: Partial<Appearance> | null }>(
+      'SELECT appearance FROM profiles WHERE user_id = $1 FOR UPDATE',
+      [userId],
+    );
+    const appearance = row.rows[0]?.appearance ?? {};
+    const owned = sanitizeLpcOwned(appearance.lpcOwned);
+    if (owned.includes(lpcId)) return { replayed: true, coin: null };
+    const ledger = await postLedger(tx, {
+      userId,
+      currency: 'coin',
+      amount: -item.price,
+      reason: 'shop_purchase',
+      referenceId: lpcId,
+      idempotencyKey: ledgerKey,
+      metadata: { lpcId, slot: item.slot, price: item.price },
+    });
+    const next = { ...appearance, lpcOwned: sanitizeLpcOwned([...owned, lpcId]) };
+    await tx.query('UPDATE profiles SET appearance = $2, updated_at = now() WHERE user_id = $1', [
+      userId,
+      JSON.stringify(next),
+    ]);
+    await completeOnboardingStep(tx, userId, 'purchase');
+    return { replayed: false, coin: ledger.balanceAfter };
   });
 }
 
