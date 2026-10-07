@@ -1,11 +1,13 @@
 import type { Appearance } from '@cozy/game-data';
 import type Phaser from 'phaser';
 import { appearanceKey, AV_H, AV_SCALE, AV_W, avatarSheet } from '../art/avatar';
+import { ensureLpcAvatarTexture, LPC_FRAME_H } from '../art/lpc-avatar';
 
 /** Registers (once) a spritesheet texture for an appearance and its walk animations. */
 export function ensureAvatarTexture(scene: Phaser.Scene, a: Appearance): string {
   const key = 'av:' + appearanceKey(a);
   if (scene.textures.exists(key)) return key;
+  if (a.lpc) return ensureLpcAvatarTexture(scene, a, key);
   const canvas = avatarSheet(a, AV_SCALE);
   const tex = scene.textures.addCanvas(key, canvas)!;
   const fw = AV_W * AV_SCALE;
@@ -22,4 +24,7 @@ export function ensureAvatarTexture(scene: Phaser.Scene, a: Appearance): string 
   return key;
 }
 
-export const AVATAR_FEET_OFFSET = AV_H * AV_SCALE - 6;
+/** Pixels from the container origin up to the avatar's feet, per renderer. */
+export function avatarFeetOffset(a: Appearance): number {
+  return a.lpc ? LPC_FRAME_H : AV_H * AV_SCALE - 6;
+}

@@ -670,6 +670,7 @@ import { drawChibiAvatar, chibiAvatarPortrait } from './chibi';
 
 export function appearanceKey(a: Appearance): string {
   return [
+    a.lpc ? JSON.stringify(a.lpc) : '',
     a.skin,
     a.hairStyle,
     a.hairColor,

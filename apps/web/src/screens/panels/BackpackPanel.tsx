@@ -1,13 +1,17 @@
 import {
+  DEFAULT_LPC,
   FISHING_RODS,
   HAIR_COLORS,
   HAIR_STYLES,
+  LPC_BODIES,
+  LPC_CLOTH_COLORS,
   RARITY_LABELS,
   SKIN_TONES,
   TOP_COLORS,
   normalizeRodId,
   type Appearance,
   type HairStyle,
+  type LpcLook,
   type Rarity,
 } from '@cozy/game-data';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -24,9 +28,12 @@ import {
   User,
   Zap,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { avatarPortrait } from '../../art/avatar';
 import { chibiAvatarFull, chibiAvatarPortrait, chibiItemIcon } from '../../art/chibi';
+import { loadLpcCatalog, lpcAvatarPortrait, type CatalogItem } from '../../art/lpc-avatar';
+import { isBasic } from '../../art/lpc-basic';
+import { LpcPicker } from './LpcPicker';
 import { fishIcon, FISH_EFFECT_CLASS, ROD_EFFECT_CLASS } from '../../art/fish';
 import { itemIcon } from '../../art/items';
 import {
@@ -59,6 +66,49 @@ const HAIR_STYLE_NAMES: Record<HairStyle, string> = {
   spiky: 'Gai nhọn',
   bald: 'Đầu trọc',
 };
+
+/** Legacy hair buttons mapped to layered LPC hair so the world avatar stays in sync. */
+const LPC_HAIR_BY_STYLE: Record<HairStyle, string | null> = {
+  short: 'hair/short/hair_plain',
+  long: 'hair/long/hair_long',
+  bun: 'hair/braids/hair_bangs_bun',
+  spiky: 'hair/spiky/hair_spiked',
+  bald: null,
+};
+
+function draftFrom(a: Appearance) {
+  return {
+    skin: a.skin,
+    hairStyle: a.hairStyle,
+    hairColor: a.hairColor,
+    baseTop: a.baseTop,
+    lpc: a.lpc ?? DEFAULT_LPC,
+  };
+}
+
+const LPC_SLOTS: { key: keyof LpcLook; label: string; groups: string[]; types: string[] }[] = [
+  { key: 'head', label: 'Khuôn mặt', groups: ['head'], types: ['head'] },
+  { key: 'hair', label: 'Kiểu tóc (LPC)', groups: ['hair'], types: ['hair'] },
+  {
+    key: 'top',
+    label: 'Áo (LPC)',
+    groups: ['torso'],
+    types: ['clothes', 'jacket', 'vest', 'apron', 'overalls'],
+  },
+  { key: 'pants', label: 'Quần / váy (LPC)', groups: ['legs'], types: [] },
+  { key: 'shoes', label: 'Giày (LPC)', groups: ['feet'], types: [] },
+  { key: 'hat', label: 'Mũ (LPC)', groups: ['headwear'], types: ['hat', 'headcover', 'bandana'] },
+];
+
+function lpcOptions(items: CatalogItem[], slot: (typeof LPC_SLOTS)[number]): CatalogItem[] {
+  return items
+    .filter((i) => slot.groups.includes(i.group) && (!slot.types.length || slot.types.includes(i.type)))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function basicOptions(items: CatalogItem[], slot: (typeof LPC_SLOTS)[number]): CatalogItem[] {
+  return lpcOptions(items, slot).filter((i) => isBasic(String(slot.key), i.id));
+}
 
 const SLOT_NAMES: Record<string, string> = {
   hat: 'Mũ',
@@ -108,14 +158,9 @@ export function BackpackPanel({
   });
 
   // Wardrobe draft state
-  const [draft, setDraft] = useState({
-    skin: me.appearance.skin,
-    hairStyle: me.appearance.hairStyle,
-    hairColor: me.appearance.hairColor,
-    baseTop: me.appearance.baseTop,
-  });
+  const [draft, setDraft] = useState(() => draftFrom(me.appearance));
   const [status, setStatus] = useState(me.statusText);
-  const [avatarStyle, setAvatarStyle] = useState<'chibi' | 'pixel'>('chibi');
+  const [avatarStyle, setAvatarStyle] = useState<'chibi' | 'pixel' | 'lpc'>('lpc');
   const [confirmSellAll, setConfirmSellAll] = useState(false);
 
   const preview: Appearance = { ...me.appearance, ...draft };
@@ -124,7 +169,48 @@ export function BackpackPanel({
     draft.hairStyle !== me.appearance.hairStyle ||
     draft.hairColor !== me.appearance.hairColor ||
     draft.baseTop !== me.appearance.baseTop ||
+    JSON.stringify(draft.lpc) !== JSON.stringify(me.appearance.lpc ?? DEFAULT_LPC) ||
     status !== me.statusText;
+
+  // Layered LPC catalog + preview for the in-world look.
+  const [lpcItems, setLpcItems] = useState<CatalogItem[]>([]);
+  const [lpcPortrait, setLpcPortrait] = useState('');
+  const [lpcSlot, setLpcSlot] = useState<string>('hair');
+  const activeLpcSlot = LPC_SLOTS.find((s) => String(s.key) === lpcSlot) ?? LPC_SLOTS[1];
+  const clothTintFor = (key: keyof LpcLook): string => {
+    const palette = LPC_CLOTH_COLORS;
+    if (key === 'top') return palette[draft.lpc.topColor] ?? palette[0];
+    if (key === 'pants') return palette[draft.lpc.pantsColor] ?? palette[0];
+    if (key === 'shoes') return palette[draft.lpc.shoesColor] ?? palette[0];
+    return palette[0];
+  };
+  useEffect(() => {
+    let alive = true;
+    loadLpcCatalog()
+      .then((map) => alive && setLpcItems([...map.values()]))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const lpcPreviewKey = JSON.stringify({
+    lpc: preview.lpc,
+    skin: preview.skin,
+    hairColor: preview.hairColor,
+    hat: preview.hat,
+    top: preview.top,
+    face: preview.face,
+  });
+  useEffect(() => {
+    let alive = true;
+    lpcAvatarPortrait(preview, 6)
+      .then((url) => alive && url && setLpcPortrait(url))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lpcPreviewKey]);
 
   // Hold fish mutation
   const holdFishMutation = useMutation({
@@ -905,7 +991,11 @@ export function BackpackPanel({
               <div className="preview-stage" style={{ position: 'relative' }}>
                 <img
                   src={
-                    avatarStyle === 'chibi' ? chibiAvatarPortrait(preview, 160) : avatarPortrait(preview, 6)
+                    avatarStyle === 'chibi'
+                      ? chibiAvatarPortrait(preview, 160)
+                      : avatarStyle === 'lpc' && lpcPortrait
+                        ? lpcPortrait
+                        : avatarPortrait(preview, 6)
                   }
                   alt="Xem trước diện mạo"
                   style={{
@@ -925,6 +1015,14 @@ export function BackpackPanel({
                 </button>
                 <button
                   type="button"
+                  className={`btn btn-xs ${avatarStyle === 'lpc' ? 'btn-primary' : 'btn-ghost'}`}
+                  style={{ fontSize: 11, padding: '3px 8px' }}
+                  onClick={() => setAvatarStyle('lpc')}
+                >
+                  🧩 LPC
+                </button>
+                <button
+                  type="button"
                   className={`btn btn-xs ${avatarStyle === 'pixel' ? 'btn-primary' : 'btn-ghost'}`}
                   style={{ fontSize: 11, padding: '3px 8px' }}
                   onClick={() => setAvatarStyle('pixel')}
@@ -935,7 +1033,7 @@ export function BackpackPanel({
               <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="pill pill-primary">{me.title}</span>
                 {dirty ? (
-                  <Button variant="ghost" size="sm" onClick={() => setDraft(me.appearance)}>
+                  <Button variant="ghost" size="sm" onClick={() => setDraft(draftFrom(me.appearance))}>
                     <RotateCcw size={14} /> Hoàn tác
                   </Button>
                 ) : null}
@@ -1261,7 +1359,13 @@ export function BackpackPanel({
                       key={style}
                       type="button"
                       className={`btn btn-${draft.hairStyle === style ? 'primary' : 'secondary'} btn-sm`}
-                      onClick={() => setDraft({ ...draft, hairStyle: style })}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          hairStyle: style,
+                          lpc: { ...draft.lpc, hair: LPC_HAIR_BY_STYLE[style] },
+                        })
+                      }
                     >
                       {HAIR_STYLE_NAMES[style]}
                     </button>
@@ -1297,6 +1401,91 @@ export function BackpackPanel({
                       onClick={() => setDraft({ ...draft, baseTop: idx })}
                     />
                   ))}
+                </div>
+              </section>
+
+              {/* Layered LPC look (drives the in-world avatar) */}
+              <section className="stack" style={{ gap: 8 }}>
+                <h3>Nhân vật LPC</h3>
+                <p className="muted" style={{ fontSize: 12, margin: 0 }}>
+                  Ghép lớp Universal LPC · áp dụng cho nhân vật trong thị trấn.
+                </p>
+                <label className="field" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <span style={{ minWidth: 96 }}>Kiểu thân</span>
+                  <select
+                    value={draft.lpc.body}
+                    onChange={(e) =>
+                      setDraft({ ...draft, lpc: { ...draft.lpc, body: e.target.value as LpcLook['body'] } })
+                    }
+                  >
+                    {LPC_BODIES.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {LPC_SLOTS.length ? (
+                  <div className="lpc-slot-tabs" role="tablist" aria-label="Nhóm vật phẩm LPC">
+                    {LPC_SLOTS.map((slot) => (
+                      <button
+                        key={slot.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={lpcSlot === slot.key}
+                        className={`btn btn-sm ${lpcSlot === slot.key ? 'btn-primary' : 'btn-secondary'}`}
+                        onClick={() => setLpcSlot(String(slot.key))}
+                      >
+                        {slot.label} ({basicOptions(lpcItems, slot).length})
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {activeLpcSlot ? (
+                  <LpcPicker
+                    items={basicOptions(lpcItems, activeLpcSlot)}
+                    slot={String(activeLpcSlot.key)}
+                    look={draft.lpc}
+                    skin={draft.skin}
+                    hairColor={draft.hairColor}
+                    clothTint={clothTintFor(activeLpcSlot.key)}
+                    value={(draft.lpc[activeLpcSlot.key] as string | null) ?? null}
+                    onSelect={(id) => setDraft({ ...draft, lpc: { ...draft.lpc, [activeLpcSlot.key]: id } })}
+                  />
+                ) : null}
+                <p className="muted" style={{ fontSize: 12, margin: 0 }}>
+                  Đây là các món cơ bản miễn phí. Hàng trăm món khác mở khoá ở{' '}
+                  <button
+                    type="button"
+                    className="btn btn-xs btn-ghost"
+                    onClick={() => setPanel('shop-fashion')}
+                  >
+                    👗 Cửa hàng thời trang
+                  </button>
+                  .
+                </p>
+                <div>
+                  <span className="muted" style={{ fontSize: 12 }}>
+                    Màu áo / quần / giày LPC
+                  </span>
+                  <div className="palette" role="radiogroup" aria-label="Màu trang phục LPC">
+                    {LPC_CLOTH_COLORS.map((hex, idx) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        role="radio"
+                        aria-checked={draft.lpc.topColor === idx}
+                        className="swatch"
+                        style={{ background: hex }}
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            lpc: { ...draft.lpc, topColor: idx, pantsColor: idx, shoesColor: idx },
+                          })
+                        }
+                      />
+                    ))}
+                  </div>
                 </div>
               </section>
             </div>

@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Navigate, Route, Routes, useNavigate } from 'react-router';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { AuthScreen } from './screens/Auth';
 import { GameScreen } from './screens/Game';
 import { session, setUnauthorizedHandler } from './lib/api';
@@ -8,6 +8,7 @@ import { useMe } from './lib/queries';
 import { Spinner, Toasts } from './ui/primitives';
 
 const AdminScreen = lazy(() => import('./screens/admin/Admin'));
+const CharacterLab = lazy(() => import('./screens/CharacterLab'));
 
 function FullLoader() {
   return (
@@ -21,6 +22,7 @@ export function App() {
   const [hasSession, setHasSession] = useState(() => Boolean(session.get()));
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   useEffect(() => {
     setUnauthorizedHandler(() => {
       session.clear();
@@ -32,7 +34,11 @@ export function App() {
 
   return (
     <>
-      {hasSession ? (
+      {location.pathname === '/character-lab' ? (
+        <Suspense fallback={<FullLoader />}>
+          <CharacterLab />
+        </Suspense>
+      ) : hasSession ? (
         <Authed onSignedOut={() => setHasSession(false)} />
       ) : (
         <AuthScreen onSignedIn={() => setHasSession(true)} />

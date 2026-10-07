@@ -4,6 +4,7 @@ import { Armchair, Check, Heart, PackageOpen, Shirt } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { itemIcon } from '../../art/items';
 import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/api';
+import { LpcShopSection } from './LpcShopSection';
 import { qk, useRefreshEconomy } from '../../lib/queries';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
@@ -24,6 +25,7 @@ const FILTERS = {
     ['hat', 'Mũ nón'],
     ['top', 'Trang phục'],
     ['face', 'Phụ kiện mặt'],
+    ['lpc', 'LPC mở rộng'],
   ],
   furniture: [
     ['all', 'Tất cả'],
@@ -37,7 +39,7 @@ const FILTERS = {
 export function ShopPanel({ kind, onClose }: { kind: 'clothing' | 'furniture'; onClose: () => void }) {
   const setPanel = useUi((s) => s.setPanel);
   const shop = useQuery({ queryKey: qk.shop, queryFn: () => api<ShopItem[]>('/shop') });
-  const me = useQuery<Me>({ queryKey: qk.me, enabled: false });
+  const me = useQuery<Me>({ queryKey: qk.me, queryFn: () => api<Me>('/me'), enabled: false });
   const [filter, setFilter] = useState<string>('all');
   const [onlyWished, setOnlyWished] = useState(false);
   const [confirm, setConfirm] = useState<ShopItem | null>(null);
@@ -149,7 +151,13 @@ export function ShopPanel({ kind, onClose }: { kind: 'clothing' | 'furniture'; o
           </span>
         </div>
       </div>
-      {shop.isPending ? (
+      {kind === 'clothing' && filter === 'lpc' ? (
+        me.data ? (
+          <LpcShopSection me={me.data} />
+        ) : (
+          <LoadingState rows={3} />
+        )
+      ) : shop.isPending ? (
         <LoadingState rows={4} />
       ) : shop.isError ? (
         <ErrorState error={shop.error} onRetry={() => void shop.refetch()} />

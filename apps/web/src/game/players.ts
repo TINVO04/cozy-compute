@@ -7,7 +7,7 @@ import {
 } from '@cozy/game-data';
 import { getStateCallbacks, type Room } from 'colyseus.js';
 import type Phaser from 'phaser';
-import { AVATAR_FEET_OFFSET, ensureAvatarTexture } from './avatars';
+import { avatarFeetOffset, ensureAvatarTexture } from './avatars';
 import { spawnFootstepDust, spawnWaterWake } from './atmosphere';
 import { ensureBoatTexture } from '../art/boat';
 import { useUi } from '../lib/store';
@@ -62,6 +62,7 @@ class Avatar {
   moving = false;
   appearance: Appearance;
   baseSpriteY = 0;
+  feetOffset = 0;
   breathSeed = 0;
   dustTimer = 0;
   heldFishContainer: Phaser.GameObjects.Container | null = null;
@@ -84,13 +85,14 @@ class Avatar {
     isSelf: boolean,
   ) {
     this.appearance = appearance;
+    this.feetOffset = avatarFeetOffset(appearance);
     this.shadow = scene.add.ellipse(0, 0, 22, 8, 0x2a2438, 0.25);
     this.texKey = ensureAvatarTexture(scene, appearance);
-    this.baseSpriteY = -AVATAR_FEET_OFFSET / 2 - 3;
+    this.baseSpriteY = -this.feetOffset / 2 - 3;
     this.breathSeed = Math.random() * 100;
     this.sprite = scene.add.sprite(0, this.baseSpriteY, this.texKey, 0);
     this.label = scene.add
-      .text(0, -AVATAR_FEET_OFFSET - 8, name, {
+      .text(0, -this.feetOffset - 8, name, {
         fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
         fontSize: '11px',
         fontStyle: '600',
@@ -145,7 +147,7 @@ class Avatar {
         this.heldFishContainer = null;
         this.heldFishSprite = null;
       }
-      this.label.setY(-AVATAR_FEET_OFFSET - 8);
+      this.label.setY(-this.feetOffset - 8);
       return;
     }
 
@@ -535,7 +537,7 @@ class Avatar {
 
     if (isGiant) {
       // Hoisted proudly above the player's head
-      this.heldFishBaseY = -AVATAR_FEET_OFFSET - Math.max(12, Math.round(targetH * 0.45)) - 4;
+      this.heldFishBaseY = -this.feetOffset - Math.max(12, Math.round(targetH * 0.45)) - 4;
       this.heldFishContainer.setY(this.heldFishBaseY);
       // Place player name neatly above hoisted fish
       const labelY = this.heldFishBaseY - targetH / 2 - 8;
@@ -544,7 +546,7 @@ class Avatar {
       // Held at chest level in front
       this.heldFishBaseY = -22;
       this.heldFishContainer.setY(this.heldFishBaseY);
-      this.label.setY(-AVATAR_FEET_OFFSET - 8);
+      this.label.setY(-this.feetOffset - 8);
     }
 
     this.updateHeldFishFacing();
@@ -590,7 +592,7 @@ class Avatar {
     // Rod tip sparkles on player's back
     const tip = this.scene.add.graphics();
     tip.x = 8;
-    tip.y = -AVATAR_FEET_OFFSET + 8;
+    tip.y = -this.feetOffset + 8;
     tip.fillStyle(glowColor, 0.9);
     tip.fillCircle(0, 0, 3);
     tip.fillStyle(0xffffff, 1);
@@ -614,8 +616,15 @@ class Avatar {
 
   setAppearance(a: Appearance) {
     this.appearance = a;
-    this.updateHeldFish();
+    const feet = avatarFeetOffset(a);
+    if (feet !== this.feetOffset) {
+      this.feetOffset = feet;
+      this.baseSpriteY = -feet / 2 - 3;
+      this.sprite.setY(this.baseSpriteY);
+      this.label.setY(-feet - 8);
+    }
     this.updateEquippedRodEffect();
+    this.updateHeldFish();
     const key = ensureAvatarTexture(this.scene, a);
     if (key === this.texKey) return;
     this.texKey = key;
@@ -636,7 +645,7 @@ class Avatar {
     this.status = null;
     if (!text) return;
     this.status = this.scene.add
-      .text(0, -AVATAR_FEET_OFFSET - 26, text, {
+      .text(0, -this.feetOffset - 26, text, {
         fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
         fontSize: '10px',
         color: '#2a2438',
@@ -668,7 +677,7 @@ class Avatar {
     g.fillStyle(0xffffff, 1).fillRoundedRect(-w / 2, -h - 6, w, h, 7);
     g.fillStyle(0xffffff, 1).fillTriangle(-5, -7, 5, -7, 0, -1);
     t.setPosition(0, -11);
-    const offset = this.status ? -AVATAR_FEET_OFFSET - 44 : -AVATAR_FEET_OFFSET - 26;
+    const offset = this.status ? -this.feetOffset - 44 : -this.feetOffset - 26;
     this.bubble = this.scene.add.container(0, offset, [g, t]);
     this.container.add(this.bubble);
     this.bubbleTimer = this.scene.time.delayedCall(Math.min(8000, 3000 + text.length * 60), () => {
@@ -682,7 +691,7 @@ class Avatar {
     this.emote = null;
     if (!emote) return;
     this.emote = this.scene.add
-      .text(14, -AVATAR_FEET_OFFSET + 4, EMOTE_ICON[emote] ?? '', { fontSize: '20px', resolution: 2 })
+      .text(14, -this.feetOffset + 4, EMOTE_ICON[emote] ?? '', { fontSize: '20px', resolution: 2 })
       .setOrigin(0.5);
     this.container.add(this.emote);
     if (!useUi.getState().reducedMotion) {
