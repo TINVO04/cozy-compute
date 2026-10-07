@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cozy · LPC Character Creator</title>
+    <link rel="stylesheet" href="./studio.css" />
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">COZY COMPUTE / LPC CHARACTER CREATOR</p>
+      <h1>Tạo nhân vật LPC</h1>
+      <p>
+        Dùng trọn bộ Universal LPC đã nhập: <b id="count">…</b> vật phẩm. Chọn thân, mặt, tóc, áo, quần, giày,
+        mũ… Nhân vật ghép theo lớp thật, giữ tỉ lệ <b>cao &amp; thon</b> đã chốt.
+      </p>
+      <p class="small hint-lock">
+        Món có <b>🔒</b> là đồ mở rộng: xem thử thoải mái, nhưng chỉ hiện trong game sau khi mua ở Cửa hàng
+        thời trang.
+      </p>
+      <div class="layout">
+        <section class="panel" aria-label="Xem trước nhân vật">
+          <p class="mint" id="status" role="status">Đang tải catalog…</p>
+          <div class="stage">
+            <canvas
+              id="preview"
+              width="320"
+              height="300"
+              tabindex="0"
+              aria-label="Nhân vật LPC. Giữ WASD hoặc mũi tên để xem các hướng; Enter để tạm dừng."
+            ></canvas>
+          </div>
+          <div class="row">
+            <button id="play" disabled>Tạm dừng</button>
+            <button id="step" disabled>Khung tiếp theo</button>
+            <button id="reset">Về mặc định</button>
+          </div>
+          <p id="info" class="small"></p>
+          <div class="row" id="facings" aria-label="Bốn hướng"></div>
+        </section>
+        <section class="panel" aria-label="Tùy chỉnh nhân vật">
+          <div class="grid2">
+            <label class="field">
+              <span>Kiểu thân</span>
+              <select id="body"></select>
+            </label>
+            <label class="field">
+              <span>Tỉ lệ</span>
+              <select id="build">
+                <option value="slim" selected>Cao &amp; thon (đã chốt)</option>
+                <option value="original">LPC gốc</option>
+                <option value="tall">Cao (+8px)</option>
+              </select>
+            </label>
+          </div>
+          <fieldset>
+            <legend>Màu da</legend>
+            <div class="swatches" id="skin" role="radiogroup" aria-label="Màu da"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Màu tóc</legend>
+            <div class="swatches" id="haircolor" role="radiogroup" aria-label="Màu tóc"></div>
+          </fieldset>
+          <div id="slots"></div>
+          <div class="row" style="margin-top: 16px">
+            <button id="copy">Sao chép mã nhân vật</button>
+            <button id="random">Ngẫu nhiên</button>
+            <button id="save" class="primary">💾 Lưu vào nhân vật</button>
+          </div>
+          <p id="saveStatus" class="small" role="status"></p>
+          <p id="share" class="small"></p>
+        </section>
+      </div>
+      <p class="small" id="credits">
+        Sprite: Universal LPC Spritesheet Character Generator (OGA-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0 tuỳ mục).
+        PNG gốc không sửa; trang này đổi màu và thêm hàng pixel lúc chạy.
+      </p>
+    </main>
+    <script type="module">
+      import {
+        drawStack,
+        SKIN_TONES,
+        HAIR_COLORS,
+        CLOTH_COLORS,
+        VISIBLE_BODY,
+        LPC_FACINGS,
+      } from './creator.mjs';
+
+      const $ = (id) => document.getElementById(id);
+      const canvas = $('preview');
+      const ctx = canvas.getContext('2d');
+
+      const SLOTS = [
+        {
+          key: 'head',
+          label: 'Khuôn mặt',
+          filter: (i) => i.group === 'head' && i.type === 'head',
+        },
+        {
+          key: 'eyes',
+          label: 'Mắt',
+          filter: (i) =>
+            (i.group === 'head' && i.type === 'eyes') || (i.group === 'headwear' && i.type === 'facial_eyes'),
+        },
+        {
+          key: 'hair',
+          label: 'Kiểu tóc',
+          filter: (i) => i.group === 'hair' && i.type === 'hair',
+          hair: true,
+        },
+        {
+          key: 'beard',
+          label: 'Râu / ria',
+          filter: (i) => i.group === 'hair' && (i.type === 'beard' || i.type === 'mustache'),
+          hair: true,
+        },
+        {
+          key: 'top',
+          label: 'Áo',
+          filter: (i) =>
+            i.group === 'torso' &&
+            ['clothes', 'jacket', 'vest', 'apron', 'armour', 'overalls', 'chainmail', 'bandages'].includes(
+              i.type,
+            ),
+          cloth: true,
+        },
+        {
+          key: 'dress',
+          label: 'Váy liền',
+          filter: (i) => i.group === 'torso' && (i.type === 'dress' || i.id.startsWith('torso/dresses/')),
+          cloth: true,
+        },
+        {
+          key: 'belt',
+          label: 'Thắt lưng',
+          filter: (i) => i.group === 'torso' && ['belt', 'sash'].includes(i.type),
+          cloth: true,
+        },
+        { key: 'pants', label: 'Quần / váy', filter: (i) => i.group === 'legs', cloth: true },
+        { key: 'shoes', label: 'Giày / tất', filter: (i) => i.group === 'feet', cloth: true },
+        {
+          key: 'cape',
+          label: 'Áo choàng / ba lô',
+          filter: (i) => i.group === 'torso' && ['cape', 'backpack', 'quiver'].includes(i.type),
+          cloth: true,
+        },
+        {
+          key: 'hat',
+          label: 'Mũ',
+          filter: (i) => i.group === 'headwear' && ['hat', 'headcover', 'bandana'].includes(i.type),
+          cloth: true,
+        },
+        {
+          key: 'neck',
+          label: 'Cổ',
+          filter: (i) => i.group === 'headwear' && ['neck', 'necklace', 'charm'].includes(i.type),
+        },
+        {
+          key: 'accessory',
+          label: 'Phụ kiện mặt',
+          filter: (i) => i.group === 'headwear' && ['accessory', 'facial_mask', 'visor'].includes(i.type),
+        },
+        { key: 'weapon', label: 'Vũ khí', filter: (i) => i.group === 'weapons' },
+        {
+          key: 'wings',
+          label: 'Cánh / đuôi',
+          filter: (i) => i.group === 'body' && ['wings', 'tail'].includes(i.type),
+        },
+      ];
+
+      const DEFAULT_SEL = {
+        head: 'head/heads/human/heads_human_male',
+        hair: 'hair/short/hair_plain',
+        top: 'torso/shirts/longsleeve/torso_clothes_longsleeve',
+        pants: 'legs/pants/legs_pants',
+        shoes: 'feet/shoes/feet_shoes_basic',
+      };
+
+      // Which editor slot maps to a game-data basic (free) slot, plus the live owned set.
+      const BASIC_SLOT = {
+        head: 'head',
+        hair: 'hair',
+        top: 'top',
+        dress: 'top',
+        pants: 'pants',
+        shoes: 'shoes',
+        hat: 'hat',
+        accessory: 'face',
+      };
+      const BASIC = {};
+      const OWNED = new Set();
+      const isFree = (slot, id) => {
+        const key = BASIC_SLOT[slot.key];
+        return Boolean(key && (BASIC[key] ?? []).includes(id)) || OWNED.has(id);
+      };
+
+      const state = {
+        body: 'male',
+        build: 'slim',
+        skin: SKIN_TONES[1],
+        hair: HAIR_COLORS[1],
+        dir: 'down',
+        frame: 0,
+        playing: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+        sel: {},
+      };
+
+      let catalog;
+      const BY_ID = new Map();
+      let started = performance.now();
+
+      function entries() {
+        const list = [];
+        const base = BY_ID.get('body/body');
+        if (base) list.push({ item: base, body: state.body, z: base.z, tint: state.skin });
+        for (const slot of SLOTS) {
+          const sel = state.sel[slot.key];
+          if (!sel) continue;
+          const item = BY_ID.get(sel.id);
+          if (!item) continue;
+          let tint = sel.tint;
+          if (slot.hair) tint = state.hair;
+          if (item.matchBodyColor || item.material === 'body') tint = state.skin;
+          const push = (it, z) => list.push({ item: it, body: state.body, z, variant: sel.variant, tint });
+          if (item.paths) push(item, item.z);
+          if (item.paths2) push({ ...item, paths: item.paths2 }, item.z2 ?? item.z);
+        }
+        return list;
+      }
+
+      function drawStage() {
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#13212e';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#233646';
+        for (let x = 0; x < w; x += 16) {
+          ctx.beginPath();
+          ctx.moveTo(x + 0.5, 0);
+          ctx.lineTo(x + 0.5, h);
+          ctx.stroke();
+        }
+        for (let y = 0; y < h; y += 16) {
+          ctx.beginPath();
+          ctx.moveTo(0, y + 0.5);
+          ctx.lineTo(w, y + 0.5);
+          ctx.stroke();
+        }
+        const scale = 3;
+        const feetY = h - 76;
+        ctx.fillStyle = 'rgba(11,21,33,0.75)';
+        ctx.beginPath();
+        ctx.ellipse(w / 2, feetY - 2, 22, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        return { scale, feetY };
+      }
+
+      async function render() {
+        if (!catalog) return;
+        const stack = entries();
+        const { scale, feetY } = drawStage();
+        await drawStack(ctx, stack, {
+          action: 'walk',
+          direction: state.dir,
+          frame: state.frame,
+          scale,
+          x: canvas.width / 2 - 32 * scale,
+          y: feetY - 64 * scale,
+          build: state.build,
+          state,
+        });
+        $('info').textContent =
+          `Khung ${state.frame + 1}/8 · hướng ${state.dir} · ${state.playing ? 'đang phát' : 'đã dừng'}`;
+      }
+
+      async function renderFacings() {
+        const box = $('facings');
+        for (const [i, facing] of LPC_FACINGS.entries()) {
+          const c = box.children[i];
+          const cctx = c.getContext('2d');
+          cctx.clearRect(0, 0, c.width, c.height);
+          cctx.fillStyle = '#0f1b26';
+          cctx.fillRect(0, 0, c.width, c.height);
+          await drawStack(cctx, entries(), {
+            action: 'walk',
+            direction: facing.dir,
+            frame: 0,
+            scale: 1,
+            x: c.width / 2 - 32,
+            y: c.height - 64,
+            build: state.build,
+            state,
+          });
+        }
+      }
+
+      let busy = false;
+      let lastFrame = 0;
+      async function loop(now) {
+        requestAnimationFrame(loop);
+        if (busy || now - lastFrame < 90) return;
+        lastFrame = now;
+        if (state.playing) state.frame = Math.floor((now - started) / 110) % 8;
+        busy = true;
+        try {
+          await render();
+        } finally {
+          busy = false;
+        }
+      }
+
+      function buildControls() {
+        const bodySel = $('body');
+        for (const b of VISIBLE_BODY) bodySel.add(new Option(b, b));
+        bodySel.value = state.body;
+        bodySel.onchange = () => {
+          state.body = bodySel.value;
+          refresh();
+        };
+
+        $('build').onchange = (e) => {
+          state.build = e.target.value;
+          refresh();
+        };
+
+        const swatches = (host, colors, get, set) => {
+          host.replaceChildren();
+          colors.forEach((c) => {
+            const b = document.createElement('button');
+            b.className = 'swatch';
+            b.style.background = c;
+            b.setAttribute('aria-label', c);
+            b.setAttribute('aria-pressed', String(get() === c));
+            b.onclick = () => {
+              set(c);
+              refresh();
+            };
+            host.append(b);
+          });
+        };
+        swatches(
+          $('skin'),
+          SKIN_TONES,
+          () => state.skin,
+          (c) => (state.skin = c),
+        );
+        swatches(
+          $('haircolor'),
+          HAIR_COLORS,
+          () => state.hair,
+          (c) => (state.hair = c),
+        );
+
+        const slotsHost = $('slots');
+        slotsHost.replaceChildren();
+        for (const slot of SLOTS) {
+          const items = catalog.items.filter(slot.filter).sort((a, b) => a.name.localeCompare(b.name));
+          if (!items.length) continue;
+          const field = document.createElement('div');
+          field.className = 'field slot';
+          const row = document.createElement('div');
+          row.className = 'row';
+          const label = document.createElement('span');
+          label.textContent = `${slot.label} (${items.length})`;
+          const select = document.createElement('select');
+          select.dataset.slot = slot.key;
+          select.append(new Option('— Không —', ''));
+          for (const it of items) {
+            const free = isFree(slot, it.id);
+            const option = new Option(`${free ? '' : '🔒 '}${it.name}`, it.id);
+            if (!free) option.className = 'locked';
+            select.append(option);
+          }
+          const current = state.sel[slot.key];
+          if (current) select.value = current.id;
+          select.onchange = () => {
+            if (!select.value) delete state.sel[slot.key];
+            else state.sel[slot.key] = { id: select.value, variant: undefined, tint: initialTint(slot) };
+            syncSlotExtras(slot, field);
+            refresh();
+          };
+          row.append(label, select);
+          field.append(row);
+          slotsHost.append(field);
+          syncSlotExtras(slot, field);
+        }
+      }
+
+      function initialTint(slot) {
+        return slot.cloth ? CLOTH_COLORS[2] : undefined;
+      }
+
+      function syncSlotExtras(slot, field) {
+        field.querySelectorAll('.extra').forEach((el) => el.remove());
+        const sel = state.sel[slot.key];
+        if (!sel) return;
+        const item = BY_ID.get(sel.id);
+        if (!item) return;
+        if (item.variants?.length) {
+          const wrap = document.createElement('div');
+          wrap.className = 'row extra';
+          const lab = document.createElement('span');
+          lab.className = 'small';
+          lab.textContent = `${item.variants.length} màu có sẵn`;
+          const vsel = document.createElement('select');
+          for (const v of item.variants) vsel.append(new Option(v, v));
+          vsel.value = sel.variant ?? item.variants[0];
+          sel.variant = vsel.value;
+          vsel.onchange = () => {
+            sel.variant = vsel.value;
+            refresh();
+          };
+          wrap.append(lab, vsel);
+          field.append(wrap);
+        } else if (slot.cloth) {
+          const wrap = document.createElement('div');
+          wrap.className = 'swatches extra';
+          CLOTH_COLORS.forEach((c) => {
+            const b = document.createElement('button');
+            b.className = 'swatch';
+            b.style.background = c;
+            b.setAttribute('aria-pressed', String((sel.tint ?? CLOTH_COLORS[2]) === c));
+            b.onclick = () => {
+              sel.tint = c;
+              syncSlotExtras(slot, field);
+              refresh();
+            };
+            wrap.append(b);
+          });
+          field.append(wrap);
+        }
+      }
+
+      let pending;
+      function refresh() {
+        clearTimeout(pending);
+        pending = setTimeout(() => {
+          renderFacings();
+          render();
+        }, 30);
+      }
+
+      function reset() {
+        state.body = 'male';
+        state.build = 'slim';
+        state.skin = SKIN_TONES[1];
+        state.hair = HAIR_COLORS[1];
+        state.sel = {};
+        for (const [key, id] of Object.entries(DEFAULT_SEL)) {
+          const slot = SLOTS.find((s) => s.key === key);
+          state.sel[key] = { id, tint: initialTint(slot) };
+        }
+        buildControls();
+        refresh();
+      }
+
+      function randomize() {
+        for (const slot of SLOTS) {
+          const items = catalog.items.filter(slot.filter);
+          if (!items.length) continue;
+          if (slot.key === 'head' || Math.random() < 0.55) {
+            const item = items[Math.floor(Math.random() * items.length)];
+            state.sel[slot.key] = { id: item.id, tint: initialTint(slot) };
+          } else delete state.sel[slot.key];
+        }
+        state.skin = SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)];
+        state.hair = HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)];
+        buildControls();
+        refresh();
+      }
+
+      function saveCode() {
+        const payload = {
+          v: 1,
+          body: state.body,
+          build: state.build,
+          skin: state.skin,
+          hair: state.hair,
+          sel: state.sel,
+        };
+        const code = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+        $('share').textContent = code;
+        navigator.clipboard?.writeText(code).catch(() => {});
+        $('share').textContent = `Mã nhân vật (đã copy): ${code}`;
+      }
+
+      // ---- Sync the chosen look into the signed-in cozy-compute account ----
+      const droppedText = (n) =>
+        n > 0 ? ` (${n} món chưa mua nên chưa hiện — mở Cửa hàng thời trang để mở khoá)` : '';
+
+      function lookFromState() {
+        const id = (key) => state.sel[key]?.id ?? null;
+        const idx = (tint) => {
+          const i = CLOTH_COLORS.indexOf(tint);
+          return i >= 0 ? i : 0;
+        };
+        return {
+          body: state.body,
+          head: id('head') ?? DEFAULT_SEL.head,
+          hair: id('hair'),
+          top: id('top') ?? id('dress'),
+          topColor: idx(state.sel.top?.tint ?? state.sel.dress?.tint),
+          pants: id('pants'),
+          pantsColor: idx(state.sel.pants?.tint),
+          shoes: id('shoes'),
+          shoesColor: idx(state.sel.shoes?.tint),
+          hat: id('hat'),
+          face: id('accessory'),
+        };
+      }
+
+      let apiBase;
+      async function apiFetch(path, init) {
+        const candidates = apiBase
+          ? [apiBase]
+          : [
+              ...(location.port === '5173' || location.port === '4173'
+                ? [`${location.protocol}//${location.hostname}:8787`]
+                : []),
+              `${location.origin}/api`,
+              'http://localhost:8787',
+            ];
+        let lastError;
+        for (const base of candidates) {
+          try {
+            const res = await fetch(base + path, init);
+            apiBase = base;
+            return { res, base };
+          } catch (err) {
+            lastError = err;
+          }
+        }
+        throw lastError ?? new Error('Không kết nối được máy chủ');
+      }
+
+      async function syncToAccount() {
+        const out = $('saveStatus');
+        const token = localStorage.getItem('cozy.session');
+        if (!token) {
+          out.textContent = '⚠️ Bạn chưa đăng nhập cozy-compute. Hãy mở game, đăng nhập, rồi quay lại đây.';
+          return;
+        }
+        const wanted = lookFromState();
+        out.textContent = 'Đang lưu…';
+        try {
+          const auth = { authorization: `Bearer ${token}` };
+          const me = await apiFetch('/me', { headers: auth }).then(({ res }) => res.json());
+          const { res } = await apiFetch('/me/profile', {
+            method: 'PUT',
+            headers: { ...auth, 'content-type': 'application/json' },
+            body: JSON.stringify({
+              appearance: { ...(me.appearance ?? {}), lpc: wanted },
+              statusText: me.statusText ?? '',
+            }),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.message || `HTTP ${res.status}`);
+          }
+          const saved = await res.json();
+          const got = saved.appearance?.lpc ?? {};
+          const dropped = ['hair', 'top', 'pants', 'shoes', 'hat', 'face'].filter(
+            (k) => (wanted[k] ?? null) && (got[k] ?? null) !== wanted[k],
+          ).length;
+          out.textContent = `✓ Đã lưu vào nhân vật! Quay lại tab game — nhân vật sẽ tự đổi.${droppedText(dropped)}`;
+        } catch (err) {
+          out.textContent = `✗ Không lưu được: ${err.message}`;
+        }
+      }
+      $('save').onclick = syncToAccount;
+
+      $('play').onclick = () => {
+        state.playing = !state.playing;
+        started = performance.now() - state.frame * 110;
+        $('play').textContent = state.playing ? 'Tạm dừng' : 'Phát chuyển động';
+      };
+      $('step').onclick = () => {
+        state.playing = false;
+        $('play').textContent = 'Phát chuyển động';
+        state.frame = (state.frame + 1) % 8;
+        render();
+      };
+      $('reset').onclick = reset;
+      $('random').onclick = randomize;
+      $('copy').onclick = saveCode;
+
+      const keys = {
+        w: 'up',
+        ArrowUp: 'up',
+        s: 'down',
+        ArrowDown: 'down',
+        a: 'left',
+        ArrowLeft: 'left',
+        d: 'right',
+        ArrowRight: 'right',
+      };
+      canvas.onkeydown = (e) => {
+        const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+        if (keys[key]) {
+          e.preventDefault();
+          state.dir = keys[key];
+          renderFacings();
+          render();
+        }
+      };
+      canvas.onkeyup = (e) => {
+        const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+        if (keys[key]) e.preventDefault();
+      };
+
+      // Boot
+      const box = $('facings');
+      for (const facing of LPC_FACINGS) {
+        const c = document.createElement('canvas');
+        c.width = 72;
+        c.height = 84;
+        c.className = 'facing';
+        c.title = facing.label;
+        box.append(c);
+      }
+      catalog = await (await fetch('./catalog.json')).json();
+      for (const it of catalog.items) BY_ID.set(it.id, it);
+      try {
+        Object.assign(BASIC, await (await fetch('./basic.json')).json());
+      } catch {
+        // basic.json is optional; without it every item is simply shown as unlocked.
+      }
+      const sessionToken = localStorage.getItem('cozy.session');
+      if (sessionToken) {
+        try {
+          const me = await apiFetch('/me', {
+            headers: { authorization: `Bearer ${sessionToken}` },
+          }).then(({ res }) => res.json());
+          for (const id of me.appearance?.lpcOwned ?? []) OWNED.add(id);
+        } catch {
+          // Not signed in / API unreachable: fall back to basic-only unlock state.
+        }
+      }
+      $('count').textContent = catalog.count;
+      $('status').textContent = `✓ Đã tải ${catalog.count} vật phẩm LPC`;
+      $('play').disabled = false;
+      $('step').disabled = false;
+      reset();
+      requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>

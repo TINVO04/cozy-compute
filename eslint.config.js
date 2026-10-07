@@ -9,6 +9,7 @@ export default tseslint.config(
       '**/dist/**',
       '**/node_modules/**',
       '**/coverage/**',
+      'output/**',
       'ai_social_mmo_claude_opus_plan/**',
       'apps/desktop/src-tauri/**',
       '**/playwright-report/**',
