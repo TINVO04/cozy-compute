@@ -4,7 +4,7 @@
 import { CELL, frameRect, heightBands } from './renderer.mjs';
 
 export const PACK = '/lpc-pack/';
-export const VISIBLE_BODY = ['male', 'female', 'muscular', 'teen', 'child'];
+export const VISIBLE_BODY = ['male', 'female'];
 export const NARROW_GROUPS = new Set(['body', 'torso', 'legs', 'feet']);
 export const SKIN_TONES = ['#f6d3b3', '#e8b98f', '#c98f63', '#a66b43', '#7a4a2c', '#553220'];
 export const HAIR_COLORS = [

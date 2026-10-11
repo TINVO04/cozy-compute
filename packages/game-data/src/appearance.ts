@@ -26,7 +26,7 @@ export const LPC_CLOTH_COLORS = [
   '#0891b2',
   '#7c3aed',
 ] as const;
-export const LPC_BODIES = ['male', 'female', 'muscular', 'teen', 'child'] as const;
+export const LPC_BODIES = ['male', 'female'] as const;
 
 export type HairStyle = (typeof HAIR_STYLES)[number];
 export type LpcBody = (typeof LPC_BODIES)[number];
@@ -105,7 +105,7 @@ export function sanitizeLpc(input: unknown): LpcLook | null {
   const idx = (v: unknown, max: number, fallback: number) =>
     typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < max ? v : fallback;
   return {
-    body: LPC_BODIES.includes(o.body as LpcBody) ? (o.body as LpcBody) : DEFAULT_LPC.body,
+    body: o.body === 'female' ? 'female' : 'male',
     head: lpcId(o.head) ?? DEFAULT_LPC.head,
     hair: lpcId(o.hair),
     top: lpcId(o.top),

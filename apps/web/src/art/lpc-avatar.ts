@@ -2,7 +2,14 @@
 // Composites the server-validated `appearance.lpc` look plus mapped equipped items into a
 // 3-frame x 4-direction Phaser canvas texture. The "slim" proportion adds 8 torso/leg rows,
 // so each frame is 64x72 (feet anchored at the bottom).
-import { HAIR_COLORS, LPC_CLOTH_COLORS, SKIN_TONES, type Appearance, type LpcLook } from '@cozy/game-data';
+import {
+  HAIR_COLORS,
+  LPC_CLOTH_COLORS,
+  SKIN_TONES,
+  normalizeRodId,
+  type Appearance,
+  type LpcLook,
+} from '@cozy/game-data';
 import type Phaser from 'phaser';
 
 export const LPC_CELL = 64;
@@ -348,6 +355,9 @@ export async function lpcAvatarPortrait(a: Appearance, scale = 4): Promise<strin
   canvas.height = LPC_FRAME_H;
   const ctx = canvas.getContext('2d')!;
   await drawEntries(ctx, entries, 'down', 1, 0, LPC_EXTRA_ROWS);
+  if (a.rod && !a.heldFish && !a.isFishing) {
+    drawLpcRod(ctx, a.rod, LPC_EXTRA_ROWS);
+  }
   const out = document.createElement('canvas');
   out.width = LPC_CELL * scale;
   out.height = LPC_FRAME_H * scale;
@@ -355,6 +365,58 @@ export async function lpcAvatarPortrait(a: Appearance, scale = 4): Promise<strin
   octx.imageSmoothingEnabled = false;
   octx.drawImage(canvas, 0, 0, out.width, out.height);
   return out.toDataURL();
+}
+
+/** Draws the equipped fishing rod slung diagonally across the LPC avatar's back. */
+export function drawLpcRod(ctx: CanvasRenderingContext2D, rawRodId: string, extraRows = LPC_EXTRA_ROWS) {
+  const rodId = normalizeRodId(rawRodId);
+  const colors: Record<string, { body: string; accent: string; glow?: string }> = {
+    rod_twig: { body: '#854d0e', accent: '#65a30d' },
+    rod_wooden: { body: '#b45309', accent: '#d97706' },
+    rod_fiberglass: { body: '#0284c7', accent: '#38bdf8', glow: '#38bdf8' },
+    rod_pro_carbon: { body: '#1e293b', accent: '#ef4444', glow: '#a855f7' },
+    rod_golden_legend: { body: '#f59e0b', accent: '#fef08a', glow: '#f59e0b' },
+    rod_abyssal: { body: '#581c87', accent: '#06b6d4', glow: '#8b5cf6' },
+  };
+  const visual = colors[rodId] ?? colors.rod_twig!;
+
+  ctx.save();
+  // Handle / grip at hip
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.moveTo(18, 54 + extraRows);
+  ctx.lineTo(22, 48 + extraRows);
+  ctx.stroke();
+
+  // Rod shaft extending diagonally past right shoulder
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = visual.body;
+  ctx.beginPath();
+  ctx.moveTo(22, 48 + extraRows);
+  ctx.lineTo(47, 8);
+  ctx.stroke();
+
+  // Guide rings & thread accents
+  ctx.fillStyle = visual.accent;
+  ctx.fillRect(28, 38 + Math.floor(extraRows * 0.7), 2, 2);
+  ctx.fillRect(35, 27 + Math.floor(extraRows * 0.4), 2, 2);
+  ctx.fillRect(42, 16, 2, 2);
+
+  // Tip
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(46, 7, 2, 2);
+
+  // Glowing tip for high-tier rods
+  if (visual.glow) {
+    ctx.shadowColor = visual.glow;
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = visual.accent;
+    ctx.beginPath();
+    ctx.arc(47, 8, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 /**

@@ -4,11 +4,9 @@ import {
   FISH,
   HAIR_COLORS,
   HAIR_STYLES,
-  LPC_BODIES,
   LPC_CLOTH_COLORS,
   RARITY_LABELS,
   SKIN_TONES,
-  SWORDS,
   TOP_COLORS,
   normalizeRodId,
   normalizeSwordId,
@@ -169,6 +167,7 @@ export function BackpackPanel({
   const [draft, setDraft] = useState(() => draftFrom(me.appearance));
   const [status, setStatus] = useState(me.statusText);
   const [avatarStyle, setAvatarStyle] = useState<'chibi' | 'pixel' | 'lpc'>('lpc');
+  const [wardrobeSection, setWardrobeSection] = useState<'inventory' | 'body' | 'lpc'>('inventory');
   const [confirmSellAll, setConfirmSellAll] = useState(false);
 
   const preview: Appearance = { ...me.appearance, ...draft };
@@ -1016,88 +1015,136 @@ export function BackpackPanel({
           </div>
         ) : null}
 
-        {/* TAB 3: WARDROBE & APPEARANCE */}
+        {/* TAB 3: WARDROBE & APPEARANCE STUDIO */}
         {activeTab === 'wardrobe' ? (
-          <div className="split">
-            <div className="sticky stack">
-              <div className="preview-stage" style={{ position: 'relative' }}>
-                <img
-                  src={
-                    avatarStyle === 'chibi'
-                      ? chibiAvatarPortrait(preview, 160)
-                      : avatarStyle === 'lpc' && lpcPortrait
-                        ? lpcPortrait
-                        : avatarPortrait(preview, 6)
-                  }
-                  alt="Xem trước diện mạo"
-                  style={{
-                    imageRendering: avatarStyle === 'chibi' ? 'auto' : 'pixelated',
-                    filter: avatarStyle === 'chibi' ? 'drop-shadow(0 8px 18px rgba(0,0,0,0.35))' : 'none',
-                  }}
-                />
-              </div>
-              <div className="row" style={{ justifyContent: 'center', gap: 6 }}>
-                <button
-                  type="button"
-                  className={`btn btn-xs ${avatarStyle === 'chibi' ? 'btn-primary' : 'btn-ghost'}`}
-                  style={{ fontSize: 11, padding: '3px 8px' }}
-                  onClick={() => setAvatarStyle('chibi')}
-                >
-                  ✨ 2D HD Chibi
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-xs ${avatarStyle === 'lpc' ? 'btn-primary' : 'btn-ghost'}`}
-                  style={{ fontSize: 11, padding: '3px 8px' }}
-                  onClick={() => setAvatarStyle('lpc')}
-                >
-                  🧩 LPC
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-xs ${avatarStyle === 'pixel' ? 'btn-primary' : 'btn-ghost'}`}
-                  style={{ fontSize: 11, padding: '3px 8px' }}
-                  onClick={() => setAvatarStyle('pixel')}
-                >
-                  👾 Pixel Cổ Điển
-                </button>
-              </div>
-              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="pill pill-primary">{me.title}</span>
-                {dirty ? (
-                  <Button variant="ghost" size="sm" onClick={() => setDraft(draftFrom(me.appearance))}>
-                    <RotateCcw size={14} /> Hoàn tác
-                  </Button>
-                ) : null}
-              </div>
-              <Button
-                variant="primary"
-                disabled={!dirty}
-                loading={saveProfile.isPending}
-                onClick={() => saveProfile.mutate()}
+          <div className="split" style={{ alignItems: 'flex-start' }}>
+            {/* LEFT COLUMN: DRESSING ROOM & INTERACTIVE PREVIEW */}
+            <div className="sticky stack" style={{ width: 280, minWidth: 280, gap: 14 }}>
+              {/* Preview Mirror Frame */}
+              <div
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.85) 100%)',
+                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  borderRadius: 14,
+                  padding: 14,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 10,
+                  boxShadow: '0 8px 24px rgba(0,0,0,0.3)',
+                }}
               >
-                <Check size={16} /> Lưu diện mạo
-              </Button>
-            </div>
-
-            <div className="stack" style={{ gap: 20 }}>
-              {/* Currently Equipped Slots */}
-              <section className="stack" style={{ gap: 8 }}>
-                <div className="row between" style={{ alignItems: 'center' }}>
-                  <h3 style={{ margin: 0 }}>Đang trang bị</h3>
-                  <div className="row" style={{ gap: 6 }}>
-                    <Button size="sm" variant="ghost" onClick={() => setPanel('shop-fashion')}>
-                      👗 Cửa hàng thời trang
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setPanel('shop-rods')}>
-                      🎣 Tiệm cần câu
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setPanel('shop-swords')}>
-                      ⚔ Tiệm vũ khí
-                    </Button>
-                  </div>
+                <div
+                  style={{
+                    width: '100%',
+                    height: 180,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    position: 'relative',
+                    background:
+                      'radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.08) 0%, transparent 70%)',
+                  }}
+                >
+                  <img
+                    src={
+                      avatarStyle === 'chibi'
+                        ? chibiAvatarPortrait(preview, 160)
+                        : lpcPortrait || avatarPortrait(preview, 6)
+                    }
+                    alt="Xem trước diện mạo"
+                    style={{
+                      maxHeight: '100%',
+                      maxWidth: '100%',
+                      objectFit: 'contain',
+                      imageRendering: avatarStyle === 'chibi' ? 'auto' : 'pixelated',
+                      filter: avatarStyle === 'chibi' ? 'drop-shadow(0 8px 18px rgba(0,0,0,0.35))' : 'none',
+                    }}
+                  />
                 </div>
-                <div className="wardrobe-slots">
+
+                {/* Perspective Mode Switcher */}
+                <div
+                  style={{
+                    display: 'flex',
+                    background: 'rgba(0, 0, 0, 0.35)',
+                    borderRadius: 8,
+                    padding: 3,
+                    width: '100%',
+                    gap: 4,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className={`btn btn-xs ${avatarStyle === 'lpc' ? 'btn-primary' : 'btn-ghost'}`}
+                    style={{ flex: 1, fontSize: 11, padding: '4px 6px', justifyContent: 'center' }}
+                    onClick={() => setAvatarStyle('lpc')}
+                  >
+                    🎮 Trong game (LPC)
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-xs ${avatarStyle === 'chibi' ? 'btn-primary' : 'btn-ghost'}`}
+                    style={{ flex: 1, fontSize: 11, padding: '4px 6px', justifyContent: 'center' }}
+                    onClick={() => setAvatarStyle('chibi')}
+                  >
+                    ✨ Chân dung HD
+                  </button>
+                </div>
+
+                <div style={{ fontSize: 10, color: '#94a3b8', textAlign: 'center', lineHeight: 1.3 }}>
+                  {avatarStyle === 'lpc'
+                    ? '🎮 Ngoại hình pixel trực tiếp điều khiển trong thị trấn'
+                    : '✨ Chân dung HD sắc nét dùng cho Thẻ Hồ Sơ & Kỷ Niệm Câu Cá'}
+                </div>
+
+                <div
+                  className="row"
+                  style={{ width: '100%', justifyContent: 'space-between', alignItems: 'center' }}
+                >
+                  <span className="pill pill-primary" style={{ fontSize: 11 }}>
+                    {me.title}
+                  </span>
+                  {dirty ? (
+                    <Button variant="ghost" size="sm" onClick={() => setDraft(draftFrom(me.appearance))}>
+                      <RotateCcw size={13} /> Hoàn tác
+                    </Button>
+                  ) : null}
+                </div>
+
+                <Button
+                  variant="primary"
+                  block
+                  disabled={!dirty}
+                  loading={saveProfile.isPending}
+                  onClick={() => saveProfile.mutate()}
+                >
+                  <Check size={16} /> Lưu diện mạo
+                </Button>
+              </div>
+
+              {/* Currently Equipped Slots Summary */}
+              <div
+                style={{
+                  background: 'var(--surface-1)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div className="row between" style={{ alignItems: 'center' }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }}>
+                    ĐANG TRANG BỊ
+                  </span>
+                  <span className="muted" style={{ fontSize: 10 }}>
+                    Nhấn slot để lọc đồ
+                  </span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
                   {(['hat', 'top', 'face', 'back', 'rod', 'sword'] as const).map((slot) => {
                     const currentSprite = me.appearance[slot];
                     const normalized =
@@ -1106,76 +1153,159 @@ export function BackpackPanel({
                         : slot === 'sword' && currentSprite
                           ? normalizeSwordId(currentSprite)
                           : currentSprite;
-                    const currentItem = ownedClothing.find(
-                      (i) =>
-                        i.slot === slot &&
-                        (slot === 'rod'
-                          ? normalizeRodId(i.id) === normalized || normalizeRodId(i.sprite) === normalized
-                          : slot === 'sword'
-                            ? normalizeSwordId(i.id) === normalized ||
-                              normalizeSwordId(i.sprite) === normalized
-                            : i.sprite === currentSprite || i.id === currentSprite),
-                    );
-                    const displayName =
-                      currentItem?.name ??
-                      (slot === 'rod' && normalized
-                        ? (FISHING_RODS[normalized]?.name ?? 'Cần Cành Cây')
-                        : slot === 'sword' && normalized
-                          ? (SWORDS[normalized]?.name ?? 'Kiếm Tập Sự')
-                          : currentSprite
-                            ? 'Mặc định'
-                            : 'Chưa trang bị');
                     return (
-                      <div key={slot} className="wardrobe-slot-card">
-                        <div className="wardrobe-slot-header">
-                          <span>{SLOT_NAMES[slot]}</span>
-                          {currentSprite ? (
-                            <button
-                              type="button"
-                              className="link-btn"
-                              onClick={() => equipItem.mutate({ itemId: null, slot })}
-                            >
-                              Gỡ bỏ
-                            </button>
-                          ) : null}
-                        </div>
-                        <div className="wardrobe-slot-current">
+                      <div
+                        key={slot}
+                        style={{
+                          background: currentSprite ? 'rgba(56, 189, 248, 0.08)' : 'rgba(0, 0, 0, 0.15)',
+                          border: currentSprite
+                            ? '1px solid rgba(56, 189, 248, 0.4)'
+                            : '1px solid var(--border)',
+                          borderRadius: 8,
+                          padding: '6px 4px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          gap: 3,
+                          position: 'relative',
+                          cursor: 'pointer',
+                        }}
+                        onClick={() => {
+                          setWardrobeSection('inventory');
+                          setWardrobeFilter(slot);
+                        }}
+                        title={
+                          currentSprite
+                            ? `Đang mang ${SLOT_NAMES[slot]}. Nhấn để lọc.`
+                            : `Chưa trang bị ${SLOT_NAMES[slot]}`
+                        }
+                      >
+                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{SLOT_NAMES[slot]}</span>
+                        <div
+                          style={{
+                            width: 28,
+                            height: 28,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
                           {currentSprite ? (
                             <img
                               src={
                                 slot === 'rod'
-                                  ? itemIcon(normalized ?? 'rod_twig', 'rod', { w: 1, h: 1 }, 3)
+                                  ? itemIcon(normalized ?? 'rod_twig', 'rod', { w: 1, h: 1 }, 2)
                                   : slot === 'sword'
-                                    ? itemIcon(normalized ?? 'sword_training', 'sword', { w: 1, h: 1 }, 3)
-                                    : chibiItemIcon(currentSprite, slot, 48)
+                                    ? itemIcon(normalized ?? 'sword_training', 'sword', { w: 1, h: 1 }, 2)
+                                    : chibiItemIcon(currentSprite, slot, 28)
                               }
                               alt=""
-                              style={{ width: 44, height: 44, objectFit: 'contain' }}
+                              style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }}
                             />
                           ) : (
-                            <span className="muted" style={{ fontSize: 12 }}>
-                              Trống
-                            </span>
+                            <span style={{ fontSize: 11, color: '#64748b' }}>—</span>
                           )}
-                          <span style={{ fontSize: 13, fontWeight: 600 }}>{displayName}</span>
                         </div>
+                        {currentSprite ? (
+                          <button
+                            type="button"
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: '#ef4444',
+                              fontSize: 9,
+                              cursor: 'pointer',
+                              padding: 0,
+                              textDecoration: 'underline',
+                            }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              equipItem.mutate({ itemId: null, slot });
+                            }}
+                          >
+                            Gỡ bỏ
+                          </button>
+                        ) : null}
                       </div>
                     );
                   })}
                 </div>
-              </section>
+              </div>
+            </div>
 
-              {/* Owned Clothing & Equipment Wardrobe */}
-              <section className="stack" style={{ gap: 10 }}>
-                <div className="row between wrap" style={{ alignItems: 'center', gap: 8 }}>
-                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                    <h3 style={{ margin: 0 }}>Kho Trang Phục & Cần Câu Của Bạn</h3>
-                    <span className="pill pill-primary" style={{ fontWeight: 700 }}>
-                      {ownedClothing.length} món
-                    </span>
-                  </div>
+            {/* RIGHT COLUMN: WARDROBE STUDIO WORKBENCH */}
+            <div className="stack" style={{ gap: 16, flex: 1 }}>
+              {/* Studio Header & Navigation Tabs */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  borderBottom: '1px solid var(--border)',
+                  paddingBottom: 10,
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div className="tabs" role="tablist" style={{ margin: 0, gap: 4 }}>
+                  <button
+                    type="button"
+                    role="tab"
+                    className="tab"
+                    aria-selected={wardrobeSection === 'inventory'}
+                    onClick={() => {
+                      setWardrobeSection('inventory');
+                      play('click');
+                    }}
+                    style={{ fontSize: 13, padding: '6px 14px' }}
+                  >
+                    👔 Tủ Đồ Trang Bị ({ownedClothing.length})
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    className="tab"
+                    aria-selected={wardrobeSection === 'body'}
+                    onClick={() => {
+                      setWardrobeSection('body');
+                      play('click');
+                    }}
+                    style={{ fontSize: 13, padding: '6px 14px' }}
+                  >
+                    🎨 Vóc Dáng & Da Tóc
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    className="tab"
+                    aria-selected={wardrobeSection === 'lpc'}
+                    onClick={() => {
+                      setWardrobeSection('lpc');
+                      play('click');
+                    }}
+                    style={{ fontSize: 13, padding: '6px 14px' }}
+                  >
+                    🧩 Ghép Lớp LPC Mở Rộng
+                  </button>
+                </div>
 
-                  {/* Filter tabs */}
+                <div className="row" style={{ gap: 6 }}>
+                  <Button size="sm" variant="ghost" onClick={() => setPanel('shop-fashion')}>
+                    👗 Tiệm thời trang
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setPanel('shop-rods')}>
+                    🎣 Tiệm cần câu
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setPanel('shop-swords')}>
+                    ⚔ Tiệm vũ khí
+                  </Button>
+                </div>
+              </div>
+
+              {/* SECTION 1: INVENTORY EQUIPMENT WARDROBE */}
+              {wardrobeSection === 'inventory' ? (
+                <section className="stack" style={{ gap: 12 }}>
+                  {/* Category Filter Chips */}
                   <div className="tabs" role="tablist" style={{ margin: 0, fontSize: 12 }}>
                     <button
                       type="button"
@@ -1190,28 +1320,10 @@ export function BackpackPanel({
                       type="button"
                       role="tab"
                       className="tab"
-                      aria-selected={wardrobeFilter === 'hat'}
-                      onClick={() => setWardrobeFilter('hat')}
-                    >
-                      Mũ nón
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      className="tab"
                       aria-selected={wardrobeFilter === 'top'}
                       onClick={() => setWardrobeFilter('top')}
                     >
                       Trang phục
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      className="tab"
-                      aria-selected={wardrobeFilter === 'face'}
-                      onClick={() => setWardrobeFilter('face')}
-                    >
-                      Phụ kiện mặt
                     </button>
                     <button
                       type="button"
@@ -1226,10 +1338,28 @@ export function BackpackPanel({
                       type="button"
                       role="tab"
                       className="tab"
+                      aria-selected={wardrobeFilter === 'hat'}
+                      onClick={() => setWardrobeFilter('hat')}
+                    >
+                      Mũ nón
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      className="tab"
+                      aria-selected={wardrobeFilter === 'face'}
+                      onClick={() => setWardrobeFilter('face')}
+                    >
+                      Phụ kiện mặt
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      className="tab"
                       aria-selected={wardrobeFilter === 'rod'}
                       onClick={() => setWardrobeFilter('rod')}
                     >
-                      Cần câu
+                      🎣 Cần câu
                     </button>
                     <button
                       type="button"
@@ -1238,7 +1368,7 @@ export function BackpackPanel({
                       aria-selected={wardrobeFilter === 'sword'}
                       onClick={() => setWardrobeFilter('sword')}
                     >
-                      Kiếm
+                      ⚔ Kiếm
                     </button>
                     <button
                       type="button"
@@ -1250,331 +1380,401 @@ export function BackpackPanel({
                       Thuyền bè
                     </button>
                   </div>
-                </div>
 
-                {ownedClothing.length === 0 ? (
-                  <EmptyState
-                    icon={<Shirt size={26} />}
-                    title="Chưa có món đồ thời trang nào trong tủ đồ"
-                    body="Hãy di chuyển đến Cửa hàng Thời trang hoặc Tiệm Ngư cụ trong thị trấn để sắm thêm trang phục và cần câu nhé!"
-                  />
-                ) : filteredOwnedClothing.length === 0 ? (
-                  <div className="muted" style={{ padding: '16px 0', textAlign: 'center', fontSize: 13 }}>
-                    Không có món đồ nào thuộc danh mục này trong tủ đồ.
+                  {ownedClothing.length === 0 ? (
+                    <EmptyState
+                      icon={<Shirt size={26} />}
+                      title="Chưa có món đồ thời trang nào trong tủ đồ"
+                      body="Hãy di chuyển đến Cửa hàng Thời trang hoặc Tiệm Ngư cụ trong thị trấn để sắm thêm trang phục và cần câu nhé!"
+                    />
+                  ) : filteredOwnedClothing.length === 0 ? (
+                    <div className="muted" style={{ padding: '24px 0', textAlign: 'center', fontSize: 13 }}>
+                      Không có món đồ nào thuộc danh mục này trong tủ đồ.
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))',
+                        gap: 12,
+                      }}
+                    >
+                      {filteredOwnedClothing.map((item) => {
+                        const isEquipped = item.equipped;
+                        const rarityColor = RARITY_COLORS[item.rarity] ?? '#94a3b8';
+                        return (
+                          <div
+                            key={item.id}
+                            className="card"
+                            style={{
+                              padding: 12,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 8,
+                              position: 'relative',
+                              border: isEquipped ? '1.5px solid #38bdf8' : '1px solid var(--border)',
+                              background: isEquipped
+                                ? 'linear-gradient(180deg, rgba(56, 189, 248, 0.12) 0%, var(--surface-1) 100%)'
+                                : 'var(--surface-1)',
+                            }}
+                          >
+                            {isEquipped ? (
+                              <span
+                                className="pill pill-primary"
+                                style={{
+                                  position: 'absolute',
+                                  top: 8,
+                                  right: 8,
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  padding: '2px 6px',
+                                  zIndex: 2,
+                                }}
+                              >
+                                ✓{' '}
+                                {item.type === 'sword'
+                                  ? 'Đang vác kiếm'
+                                  : item.type === 'rod'
+                                    ? 'Đang cầm cần'
+                                    : item.type === 'boat'
+                                      ? 'Đang trang bị'
+                                      : item.slot === 'back'
+                                        ? 'Đang đeo cánh'
+                                        : 'Đang mặc'}
+                              </span>
+                            ) : null}
+
+                            <div
+                              style={{
+                                height: 90,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                background: 'rgba(0, 0, 0, 0.25)',
+                                borderRadius: 8,
+                                overflow: 'hidden',
+                              }}
+                            >
+                              <img
+                                src={
+                                  item.slot === 'rod'
+                                    ? itemIcon(item.sprite, 'rod', item.size, 4)
+                                    : item.slot === 'sword'
+                                      ? itemIcon(item.sprite, 'sword', item.size, 4)
+                                      : item.slot === 'boat'
+                                        ? itemIcon(item.id, 'boat')
+                                        : chibiItemIcon(
+                                            item.sprite,
+                                            (item.slot as 'hat' | 'top' | 'face' | 'back') ?? 'top',
+                                            72,
+                                          )
+                                }
+                                alt={item.name}
+                                style={{
+                                  maxHeight: '82%',
+                                  maxWidth: '82%',
+                                  objectFit: 'contain',
+                                  filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.4))',
+                                }}
+                              />
+                            </div>
+
+                            <div className="stack" style={{ gap: 2 }}>
+                              <strong
+                                style={{
+                                  fontSize: 13,
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                }}
+                              >
+                                {item.name}
+                              </strong>
+                              <div className="row" style={{ gap: 6, fontSize: 11 }}>
+                                <span style={{ color: rarityColor, fontWeight: 700 }}>
+                                  {RARITY_LABELS[item.rarity as Rarity] ?? item.rarity}
+                                </span>
+                                <span className="muted">·</span>
+                                <span className="muted">{SLOT_NAMES[item.slot ?? ''] ?? item.slot}</span>
+                              </div>
+                            </div>
+
+                            <Button
+                              size="sm"
+                              variant={isEquipped ? 'secondary' : 'primary'}
+                              block
+                              style={{ marginTop: 'auto' }}
+                              loading={equipItem.isPending && equipItem.variables?.slot === item.slot}
+                              onClick={() => {
+                                if (item.slot === 'boat' && isEquipped && room?.kind === 'ocean') {
+                                  play('pop');
+                                  useUi.getState().toast({
+                                    kind: 'info',
+                                    title: 'Không thể cất thuyền',
+                                    body: 'Bạn đang lái thuyền trên sông, hãy cập bến cảng trước khi cất thuyền vào ba lô nhé!',
+                                  });
+                                  return;
+                                }
+                                equipItem.mutate({
+                                  itemId: isEquipped ? null : item.id,
+                                  slot: item.slot as
+                                    'hat' | 'top' | 'face' | 'back' | 'rod' | 'boat' | 'sword',
+                                });
+                              }}
+                            >
+                              {isEquipped
+                                ? item.type === 'sword'
+                                  ? 'Hạ kiếm'
+                                  : item.type === 'rod'
+                                    ? 'Cất cần'
+                                    : item.type === 'boat'
+                                      ? 'Tháo thuyền'
+                                      : item.slot === 'back'
+                                        ? 'Tháo cánh'
+                                        : 'Tháo ra'
+                                : item.type === 'sword'
+                                  ? 'Vác kiếm'
+                                  : item.type === 'rod'
+                                    ? 'Cầm cần câu'
+                                    : item.type === 'boat'
+                                      ? 'Trang bị'
+                                      : item.slot === 'back'
+                                        ? 'Đeo cánh'
+                                        : 'Mặc vào'}
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              ) : null}
+
+              {/* SECTION 2: BODY, SKIN, HAIR & PALETTES */}
+              {wardrobeSection === 'body' ? (
+                <section className="stack" style={{ gap: 20 }}>
+                  {/* Body shape selection (Clean male & female options only) */}
+                  <div className="stack" style={{ gap: 8 }}>
+                    <div className="row between" style={{ alignItems: 'center' }}>
+                      <h3 style={{ margin: 0 }}>Vóc dáng cơ thể (LPC Body)</h3>
+                      <span className="muted" style={{ fontSize: 12 }}>
+                        Đã chuẩn hoá 2 form Nam & Nữ hoàn chỉnh, vừa vặn 100% trang phục
+                      </span>
+                    </div>
+                    <div className="row" style={{ gap: 12 }}>
+                      <button
+                        type="button"
+                        className={`btn ${draft.lpc.body === 'male' ? 'btn-primary' : 'btn-secondary'}`}
+                        style={{
+                          flex: 1,
+                          padding: '12px 16px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 12,
+                          borderRadius: 10,
+                        }}
+                        onClick={() => setDraft({ ...draft, lpc: { ...draft.lpc, body: 'male' } })}
+                      >
+                        <span style={{ fontSize: 24 }}>👨</span>
+                        <div style={{ textAlign: 'left' }}>
+                          <div style={{ fontWeight: 700, fontSize: 14 }}>Dáng Nam (Male)</div>
+                          <div style={{ fontSize: 11, opacity: 0.85 }}>
+                            Form chuẩn nam giới, vừa vặn mọi trang phục
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn ${draft.lpc.body === 'female' ? 'btn-primary' : 'btn-secondary'}`}
+                        style={{
+                          flex: 1,
+                          padding: '12px 16px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 12,
+                          borderRadius: 10,
+                        }}
+                        onClick={() => setDraft({ ...draft, lpc: { ...draft.lpc, body: 'female' } })}
+                      >
+                        <span style={{ fontSize: 24 }}>👩</span>
+                        <div style={{ textAlign: 'left' }}>
+                          <div style={{ fontWeight: 700, fontSize: 14 }}>Dáng Nữ (Female)</div>
+                          <div style={{ fontSize: 11, opacity: 0.85 }}>
+                            Form chuẩn nữ giới, mềm mại thanh thoát
+                          </div>
+                        </div>
+                      </button>
+                    </div>
                   </div>
-                ) : (
+
+                  {/* Skin Tone */}
+                  <div className="stack" style={{ gap: 8 }}>
+                    <h3 style={{ margin: 0 }}>Màu da nhân vật</h3>
+                    <div className="palette" role="radiogroup" aria-label="Màu da">
+                      {SKIN_TONES.map((hex, idx) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          role="radio"
+                          aria-checked={draft.skin === idx}
+                          className="swatch"
+                          style={{ background: hex }}
+                          onClick={() => setDraft({ ...draft, skin: idx })}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Hair Style & Color */}
+                  <div className="stack" style={{ gap: 8 }}>
+                    <h3 style={{ margin: 0 }}>Kiểu tóc & Màu tóc</h3>
+                    <div className="radio-grid">
+                      {HAIR_STYLES.map((style) => (
+                        <button
+                          key={style}
+                          type="button"
+                          className={`btn btn-${draft.hairStyle === style ? 'primary' : 'secondary'} btn-sm`}
+                          onClick={() =>
+                            setDraft({
+                              ...draft,
+                              hairStyle: style,
+                              lpc: { ...draft.lpc, hair: LPC_HAIR_BY_STYLE[style] },
+                            })
+                          }
+                        >
+                          {HAIR_STYLE_NAMES[style]}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="palette" role="radiogroup" aria-label="Màu tóc" style={{ marginTop: 8 }}>
+                      {HAIR_COLORS.map((hex, idx) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          role="radio"
+                          aria-checked={draft.hairColor === idx}
+                          className="swatch"
+                          style={{ background: hex }}
+                          onClick={() => setDraft({ ...draft, hairColor: idx })}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Base Top Color */}
+                  <div className="stack" style={{ gap: 8 }}>
+                    <h3 style={{ margin: 0 }}>Màu áo lót mặc định</h3>
+                    <p className="muted" style={{ fontSize: 12, margin: 0 }}>
+                      Màu áo xuất hiện khi tháo các loại áo ngoài thời trang
+                    </p>
+                    <div className="palette" role="radiogroup" aria-label="Màu áo mặc định">
+                      {TOP_COLORS.map((hex, idx) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          role="radio"
+                          aria-checked={draft.baseTop === idx}
+                          className="swatch"
+                          style={{ background: hex }}
+                          onClick={() => setDraft({ ...draft, baseTop: idx })}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </section>
+              ) : null}
+
+              {/* SECTION 3: ADVANCED LPC MODULAR LAYERS */}
+              {wardrobeSection === 'lpc' ? (
+                <section className="stack" style={{ gap: 12 }}>
+                  <div className="row between" style={{ alignItems: 'center' }}>
+                    <h3 style={{ margin: 0 }}>Kho chi tiết ghép lớp Universal LPC</h3>
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      Mở rộng các lớp phụ kiện miễn phí & đổi màu vải
+                    </span>
+                  </div>
+
+                  {LPC_SLOTS.length ? (
+                    <div className="lpc-slot-tabs" role="tablist" aria-label="Nhóm vật phẩm LPC">
+                      {LPC_SLOTS.map((slot) => (
+                        <button
+                          key={slot.key}
+                          type="button"
+                          role="tab"
+                          aria-selected={lpcSlot === slot.key}
+                          className={`btn btn-sm ${lpcSlot === slot.key ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={() => setLpcSlot(String(slot.key))}
+                        >
+                          {slot.label} ({basicOptions(lpcItems, slot).length})
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {activeLpcSlot ? (
+                    <LpcPicker
+                      items={basicOptions(lpcItems, activeLpcSlot)}
+                      slot={String(activeLpcSlot.key)}
+                      look={draft.lpc}
+                      skin={draft.skin}
+                      hairColor={draft.hairColor}
+                      clothTint={clothTintFor(activeLpcSlot.key)}
+                      value={(draft.lpc[activeLpcSlot.key] as string | null) ?? null}
+                      onSelect={(id) =>
+                        setDraft({ ...draft, lpc: { ...draft.lpc, [activeLpcSlot.key]: id } })
+                      }
+                    />
+                  ) : null}
+
+                  <div className="stack" style={{ gap: 6, marginTop: 4 }}>
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      Bảng màu vải nhuộm trang phục LPC (Áo, Quần, Giày)
+                    </span>
+                    <div className="palette" role="radiogroup" aria-label="Màu trang phục LPC">
+                      {LPC_CLOTH_COLORS.map((hex, idx) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          role="radio"
+                          aria-checked={draft.lpc.topColor === idx}
+                          className="swatch"
+                          style={{ background: hex }}
+                          onClick={() =>
+                            setDraft({
+                              ...draft,
+                              lpc: { ...draft.lpc, topColor: idx, pantsColor: idx, shoesColor: idx },
+                            })
+                          }
+                        />
+                      ))}
+                    </div>
+                  </div>
+
                   <div
                     style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))',
-                      gap: 12,
+                      background: 'rgba(56, 189, 248, 0.08)',
+                      border: '1px solid rgba(56, 189, 248, 0.25)',
+                      borderRadius: 10,
+                      padding: 10,
+                      fontSize: 12,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      marginTop: 6,
                     }}
                   >
-                    {filteredOwnedClothing.map((item) => {
-                      const isEquipped = item.equipped;
-                      const rarityColor = RARITY_COLORS[item.rarity] ?? '#94a3b8';
-                      return (
-                        <div
-                          key={item.id}
-                          className="card"
-                          style={{
-                            padding: 12,
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: 8,
-                            position: 'relative',
-                            border: isEquipped ? '1.5px solid #38bdf8' : '1px solid var(--border)',
-                            background: isEquipped
-                              ? 'linear-gradient(180deg, rgba(56, 189, 248, 0.12) 0%, var(--surface-1) 100%)'
-                              : 'var(--surface-1)',
-                          }}
-                        >
-                          {isEquipped ? (
-                            <span
-                              className="pill pill-primary"
-                              style={{
-                                position: 'absolute',
-                                top: 8,
-                                right: 8,
-                                fontSize: 10,
-                                fontWeight: 700,
-                                padding: '2px 6px',
-                                zIndex: 2,
-                              }}
-                            >
-                              ✓{' '}
-                              {item.type === 'sword'
-                                ? 'Đang vác kiếm'
-                                : item.type === 'rod'
-                                  ? 'Đang cầm'
-                                  : item.type === 'boat'
-                                    ? 'Đang trang bị'
-                                    : item.slot === 'back'
-                                      ? 'Đang đeo cánh'
-                                      : 'Đang mặc'}
-                            </span>
-                          ) : null}
-
-                          <div
-                            style={{
-                              height: 90,
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              background: 'rgba(0, 0, 0, 0.25)',
-                              borderRadius: 8,
-                              overflow: 'hidden',
-                            }}
-                          >
-                            <img
-                              src={
-                                item.slot === 'rod'
-                                  ? itemIcon(item.sprite, 'rod', item.size, 4)
-                                  : item.slot === 'sword'
-                                    ? itemIcon(item.sprite, 'sword', item.size, 4)
-                                    : item.slot === 'boat'
-                                      ? itemIcon(item.id, 'boat')
-                                      : chibiItemIcon(
-                                          item.sprite,
-                                          (item.slot as 'hat' | 'top' | 'face' | 'back') ?? 'top',
-                                          72,
-                                        )
-                              }
-                              alt={item.name}
-                              style={{
-                                maxHeight: '82%',
-                                maxWidth: '82%',
-                                objectFit: 'contain',
-                                filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.4))',
-                              }}
-                            />
-                          </div>
-
-                          <div className="stack" style={{ gap: 2 }}>
-                            <strong
-                              style={{
-                                fontSize: 13,
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                              }}
-                            >
-                              {item.name}
-                            </strong>
-                            <div className="row" style={{ gap: 6, fontSize: 11 }}>
-                              <span style={{ color: rarityColor, fontWeight: 700 }}>
-                                {RARITY_LABELS[item.rarity as Rarity] ?? item.rarity}
-                              </span>
-                              <span className="muted">·</span>
-                              <span className="muted">{SLOT_NAMES[item.slot ?? ''] ?? item.slot}</span>
-                            </div>
-                          </div>
-
-                          <Button
-                            size="sm"
-                            variant={isEquipped ? 'secondary' : 'primary'}
-                            block
-                            style={{ marginTop: 'auto' }}
-                            loading={equipItem.isPending && equipItem.variables?.slot === item.slot}
-                            onClick={() => {
-                              if (item.slot === 'boat' && isEquipped && room?.kind === 'ocean') {
-                                play('pop');
-                                useUi.getState().toast({
-                                  kind: 'info',
-                                  title: 'Không thể cất thuyền',
-                                  body: 'Bạn đang lái thuyền trên sông, hãy cập bến cảng trước khi cất thuyền vào ba lô nhé!',
-                                });
-                                return;
-                              }
-                              equipItem.mutate({
-                                itemId: isEquipped ? null : item.id,
-                                slot: item.slot as 'hat' | 'top' | 'face' | 'back' | 'rod' | 'boat' | 'sword',
-                              });
-                            }}
-                          >
-                            {isEquipped
-                              ? item.type === 'sword'
-                                ? 'Hạ kiếm'
-                                : item.type === 'rod'
-                                  ? 'Cất cần'
-                                  : item.type === 'boat'
-                                    ? 'Tháo thuyền'
-                                    : item.slot === 'back'
-                                      ? 'Tháo cánh'
-                                      : 'Tháo ra'
-                              : item.type === 'sword'
-                                ? 'Vác kiếm'
-                                : item.type === 'rod'
-                                  ? 'Trang bị'
-                                  : item.type === 'boat'
-                                    ? 'Trang bị'
-                                    : item.slot === 'back'
-                                      ? 'Đeo cánh'
-                                      : 'Mặc vào'}
-                          </Button>
-                        </div>
-                      );
-                    })}
+                    <span>
+                      💡 Đây là các mẫu cơ bản miễn phí. Hàng trăm trang phục và phụ kiện cao cấp mở khoá ở
+                      Tiệm Thời Trang.
+                    </span>
+                    <Button size="sm" variant="primary" onClick={() => setPanel('shop-fashion')}>
+                      Đến cửa hàng
+                    </Button>
                   </div>
-                )}
-              </section>
-
-              {/* Skin Tone */}
-              <section className="stack" style={{ gap: 8 }}>
-                <h3>Màu da</h3>
-                <div className="palette" role="radiogroup" aria-label="Màu da">
-                  {SKIN_TONES.map((hex, idx) => (
-                    <button
-                      key={hex}
-                      type="button"
-                      role="radio"
-                      aria-checked={draft.skin === idx}
-                      className="swatch"
-                      style={{ background: hex }}
-                      onClick={() => setDraft({ ...draft, skin: idx })}
-                    />
-                  ))}
-                </div>
-              </section>
-
-              {/* Hair Style & Color */}
-              <section className="stack" style={{ gap: 8 }}>
-                <h3>Kiểu tóc</h3>
-                <div className="radio-grid">
-                  {HAIR_STYLES.map((style) => (
-                    <button
-                      key={style}
-                      type="button"
-                      className={`btn btn-${draft.hairStyle === style ? 'primary' : 'secondary'} btn-sm`}
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          hairStyle: style,
-                          lpc: { ...draft.lpc, hair: LPC_HAIR_BY_STYLE[style] },
-                        })
-                      }
-                    >
-                      {HAIR_STYLE_NAMES[style]}
-                    </button>
-                  ))}
-                </div>
-                <div className="palette" role="radiogroup" aria-label="Màu tóc" style={{ marginTop: 8 }}>
-                  {HAIR_COLORS.map((hex, idx) => (
-                    <button
-                      key={hex}
-                      type="button"
-                      role="radio"
-                      aria-checked={draft.hairColor === idx}
-                      className="swatch"
-                      style={{ background: hex }}
-                      onClick={() => setDraft({ ...draft, hairColor: idx })}
-                    />
-                  ))}
-                </div>
-              </section>
-
-              {/* Base Top Color */}
-              <section className="stack" style={{ gap: 8 }}>
-                <h3>Màu áo mặc định</h3>
-                <div className="palette" role="radiogroup" aria-label="Màu áo mặc định">
-                  {TOP_COLORS.map((hex, idx) => (
-                    <button
-                      key={hex}
-                      type="button"
-                      role="radio"
-                      aria-checked={draft.baseTop === idx}
-                      className="swatch"
-                      style={{ background: hex }}
-                      onClick={() => setDraft({ ...draft, baseTop: idx })}
-                    />
-                  ))}
-                </div>
-              </section>
-
-              {/* Layered LPC look (drives the in-world avatar) */}
-              <section className="stack" style={{ gap: 8 }}>
-                <h3>Nhân vật LPC</h3>
-                <p className="muted" style={{ fontSize: 12, margin: 0 }}>
-                  Ghép lớp Universal LPC · áp dụng cho nhân vật trong thị trấn.
-                </p>
-                <label className="field" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <span style={{ minWidth: 96 }}>Kiểu thân</span>
-                  <select
-                    value={draft.lpc.body}
-                    onChange={(e) =>
-                      setDraft({ ...draft, lpc: { ...draft.lpc, body: e.target.value as LpcLook['body'] } })
-                    }
-                  >
-                    {LPC_BODIES.map((b) => (
-                      <option key={b} value={b}>
-                        {b}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {LPC_SLOTS.length ? (
-                  <div className="lpc-slot-tabs" role="tablist" aria-label="Nhóm vật phẩm LPC">
-                    {LPC_SLOTS.map((slot) => (
-                      <button
-                        key={slot.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={lpcSlot === slot.key}
-                        className={`btn btn-sm ${lpcSlot === slot.key ? 'btn-primary' : 'btn-secondary'}`}
-                        onClick={() => setLpcSlot(String(slot.key))}
-                      >
-                        {slot.label} ({basicOptions(lpcItems, slot).length})
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-                {activeLpcSlot ? (
-                  <LpcPicker
-                    items={basicOptions(lpcItems, activeLpcSlot)}
-                    slot={String(activeLpcSlot.key)}
-                    look={draft.lpc}
-                    skin={draft.skin}
-                    hairColor={draft.hairColor}
-                    clothTint={clothTintFor(activeLpcSlot.key)}
-                    value={(draft.lpc[activeLpcSlot.key] as string | null) ?? null}
-                    onSelect={(id) => setDraft({ ...draft, lpc: { ...draft.lpc, [activeLpcSlot.key]: id } })}
-                  />
-                ) : null}
-                <p className="muted" style={{ fontSize: 12, margin: 0 }}>
-                  Đây là các món cơ bản miễn phí. Hàng trăm món khác mở khoá ở{' '}
-                  <button
-                    type="button"
-                    className="btn btn-xs btn-ghost"
-                    onClick={() => setPanel('shop-fashion')}
-                  >
-                    👗 Cửa hàng thời trang
-                  </button>
-                  .
-                </p>
-                <div>
-                  <span className="muted" style={{ fontSize: 12 }}>
-                    Màu áo / quần / giày LPC
-                  </span>
-                  <div className="palette" role="radiogroup" aria-label="Màu trang phục LPC">
-                    {LPC_CLOTH_COLORS.map((hex, idx) => (
-                      <button
-                        key={hex}
-                        type="button"
-                        role="radio"
-                        aria-checked={draft.lpc.topColor === idx}
-                        className="swatch"
-                        style={{ background: hex }}
-                        onClick={() =>
-                          setDraft({
-                            ...draft,
-                            lpc: { ...draft.lpc, topColor: idx, pantsColor: idx, shoesColor: idx },
-                          })
-                        }
-                      />
-                    ))}
-                  </div>
-                </div>
-              </section>
+                </section>
+              ) : null}
             </div>
           </div>
         ) : null}

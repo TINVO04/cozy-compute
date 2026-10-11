@@ -4,6 +4,7 @@ import {
   vehicleById,
   PLAYER_SPEED,
   normalizeBoatId,
+  normalizeRodId,
   type Appearance,
   type MoveInput,
   type Rect,
@@ -669,39 +670,89 @@ export class Avatar {
     const rodId = this.appearance.rod;
     if (!rodId || this.appearance.heldFish || this.appearance.isFishing) return;
 
-    let glowColor: number | null = null;
-    if (rodId === 'rod_golden_legend') glowColor = 0xf59e0b;
-    else if (rodId === 'rod_abyssal') glowColor = 0x8b5cf6;
-    else if (rodId === 'rod_pro_carbon') glowColor = 0xa855f7;
-    else if (rodId === 'rod_fiberglass') glowColor = 0x38bdf8;
-
-    if (glowColor === null) return;
+    const normId = normalizeRodId(rodId);
+    const rodVisuals: Record<string, { body: number; wrap: number; glow: number | null }> = {
+      rod_twig: { body: 0x854d0e, wrap: 0x65a30d, glow: null },
+      rod_wooden: { body: 0xb45309, wrap: 0xd97706, glow: null },
+      rod_fiberglass: { body: 0x0284c7, wrap: 0x38bdf8, glow: 0x38bdf8 },
+      rod_pro_carbon: { body: 0x1e293b, wrap: 0xef4444, glow: 0xa855f7 },
+      rod_golden_legend: { body: 0xf59e0b, wrap: 0xfef08a, glow: 0xf59e0b },
+      rod_abyssal: { body: 0x581c87, wrap: 0x06b6d4, glow: 0x8b5cf6 },
+    };
+    const vis = rodVisuals[normId] ?? rodVisuals.rod_twig!;
 
     this.rodGlowContainer = this.scene.add.container(0, this.boatSeatOffsetY);
     this.container.add(this.rodGlowContainer);
 
-    // Rod tip sparkles on player's back
-    const tip = this.scene.add.graphics();
-    tip.x = 8;
-    tip.y = -this.feetOffset + 8;
-    tip.fillStyle(glowColor, 0.9);
-    tip.fillCircle(0, 0, 3);
-    tip.fillStyle(0xffffff, 1);
-    tip.fillCircle(0, 0, 1.2);
-    this.rodGlowContainer.add(tip);
+    // Draw the fishing rod diagonally across back
+    const rodGfx = this.scene.add.graphics();
+    const isLeft = this.dir === 1;
+    const startX = isLeft ? 5 : -5;
+    const endX = isLeft ? -9 : 9;
+    const startY = -this.feetOffset / 2 + 10;
+    const endY = -this.feetOffset - 8;
 
-    if (!useUi.getState().reducedMotion) {
-      const tw = this.scene.tweens.add({
-        targets: tip,
-        scaleX: 1.5,
-        scaleY: 1.5,
-        alpha: 0.4,
-        yoyo: true,
-        repeat: -1,
-        duration: 700,
-        ease: 'Sine.easeInOut',
-      });
-      this.rodTweens.push(tw);
+    // Handle / grip
+    rodGfx.lineStyle(3, 0x1e293b, 1);
+    rodGfx.lineBetween(startX, startY, startX + (endX - startX) * 0.25, startY + (endY - startY) * 0.25);
+
+    // Rod shaft
+    rodGfx.lineStyle(2, vis.body, 1);
+    rodGfx.lineBetween(startX + (endX - startX) * 0.25, startY + (endY - startY) * 0.25, endX, endY);
+
+    // Guide thread wrapping
+    rodGfx.fillStyle(vis.wrap, 1);
+    rodGfx.fillCircle(startX + (endX - startX) * 0.5, startY + (endY - startY) * 0.5, 1.5);
+    rodGfx.fillCircle(startX + (endX - startX) * 0.75, startY + (endY - startY) * 0.75, 1.3);
+
+    // Tip
+    rodGfx.fillStyle(vis.glow ?? 0xffffff, 1);
+    rodGfx.fillCircle(endX, endY, 2);
+
+    this.rodGlowContainer.add(rodGfx);
+
+    // Aura sparkle tween for enchanted rods
+    if (vis.glow !== null) {
+      const tipSparkle = this.scene.add.graphics();
+      tipSparkle.x = endX;
+      tipSparkle.y = endY;
+      tipSparkle.fillStyle(vis.glow, 0.9);
+      tipSparkle.fillCircle(0, 0, 3.5);
+      tipSparkle.fillStyle(0xffffff, 1);
+      tipSparkle.fillCircle(0, 0, 1.4);
+      this.rodGlowContainer.add(tipSparkle);
+
+      if (!useUi.getState().reducedMotion) {
+        const tw = this.scene.tweens.add({
+          targets: tipSparkle,
+          scaleX: 1.6,
+          scaleY: 1.6,
+          alpha: 0.35,
+          yoyo: true,
+          repeat: -1,
+          duration: 650,
+          ease: 'Sine.easeInOut',
+        });
+        this.rodTweens.push(tw);
+      }
+    }
+
+    this.updateRodFacing();
+  }
+
+  updateRodFacing() {
+    if (!this.rodGlowContainer) return;
+    const driving =
+      Boolean(this.vehicle) && (this.scene.scene.key === 'town' || this.scene.scene.key === 'farm');
+    if (driving || this.appearance.heldFish || this.appearance.isFishing) {
+      this.rodGlowContainer.setVisible(false);
+      return;
+    }
+    this.rodGlowContainer.setVisible(true);
+    if (this.dir === 3) {
+      this.rodGlowContainer.setDepth(this.sprite.depth + 1);
+    } else {
+      this.rodGlowContainer.setDepth(this.sprite.depth - 1);
     }
   }
 
@@ -1135,6 +1186,7 @@ export class Avatar {
     const key = ensureAvatarTexture(this.scene, a);
     this.updateHeldFishFacing();
     this.updateBackFacing();
+    this.updateRodFacing();
     if (key === this.texKey) return;
     this.texKey = key;
     this.sprite.setTexture(key, this.dir * 3);
@@ -1149,6 +1201,7 @@ export class Avatar {
     this.sprite.setFrame(d * 3);
     this.updateHeldFishFacing();
     this.updateBackFacing();
+    this.updateRodFacing();
   }
 
   setStatus(text: string) {
@@ -1234,6 +1287,7 @@ export class Avatar {
     }
     this.updateHeldFishFacing();
     this.updateBackFacing();
+    this.updateRodFacing();
   }
 
   private setBoatSeatOffset(offsetY: number) {
