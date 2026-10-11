@@ -700,14 +700,22 @@ export class Avatar {
     rodGfx.lineStyle(2, vis.body, 1);
     rodGfx.lineBetween(startX + (endX - startX) * 0.25, startY + (endY - startY) * 0.25, endX, endY);
 
-    // Guide thread wrapping
-    rodGfx.fillStyle(vis.wrap, 1);
-    rodGfx.fillCircle(startX + (endX - startX) * 0.5, startY + (endY - startY) * 0.5, 1.5);
-    rodGfx.fillCircle(startX + (endX - startX) * 0.75, startY + (endY - startY) * 0.75, 1.3);
+    // Guide thread wrapping (sleek cross bands, never breaking the shaft)
+    const rdx = endX - startX;
+    const rdy = endY - startY;
+    const rlen = Math.hypot(rdx, rdy) || 1;
+    const rnx = -rdy / rlen;
+    const rny = rdx / rlen;
+    rodGfx.lineStyle(1.2, vis.wrap, 0.9);
+    for (const p of [0.5, 0.75]) {
+      const gx = startX + rdx * p;
+      const gy = startY + rdy * p;
+      rodGfx.lineBetween(gx - rnx * 1.4, gy - rny * 1.4, gx + rnx * 1.4, gy + rny * 1.4);
+    }
 
-    // Tip
+    // Tip eyelet
     rodGfx.fillStyle(vis.glow ?? 0xffffff, 1);
-    rodGfx.fillCircle(endX, endY, 2);
+    rodGfx.fillCircle(endX, endY, 1.2);
 
     this.rodGlowContainer.add(rodGfx);
 

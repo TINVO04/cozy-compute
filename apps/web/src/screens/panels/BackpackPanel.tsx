@@ -85,6 +85,7 @@ function draftFrom(a: Appearance) {
     hairStyle: a.hairStyle,
     hairColor: a.hairColor,
     baseTop: a.baseTop,
+    avatarStyle: a.avatarStyle ?? 'lpc',
     lpc: a.lpc ?? DEFAULT_LPC,
   };
 }
@@ -166,7 +167,10 @@ export function BackpackPanel({
   // Wardrobe draft state
   const [draft, setDraft] = useState(() => draftFrom(me.appearance));
   const [status, setStatus] = useState(me.statusText);
-  const [avatarStyle, setAvatarStyle] = useState<'chibi' | 'pixel' | 'lpc'>('lpc');
+  const avatarStyle = draft.avatarStyle ?? 'lpc';
+  const setAvatarStyle = (style: 'chibi' | 'pixel' | 'lpc') => {
+    setDraft((d) => ({ ...d, avatarStyle: style === 'chibi' ? 'chibi' : 'lpc' }));
+  };
   const [wardrobeSection, setWardrobeSection] = useState<'inventory' | 'body' | 'lpc'>('inventory');
   const [confirmSellAll, setConfirmSellAll] = useState(false);
 
@@ -176,6 +180,7 @@ export function BackpackPanel({
     draft.hairStyle !== me.appearance.hairStyle ||
     draft.hairColor !== me.appearance.hairColor ||
     draft.baseTop !== me.appearance.baseTop ||
+    draft.avatarStyle !== (me.appearance.avatarStyle ?? 'lpc') ||
     JSON.stringify(draft.lpc) !== JSON.stringify(me.appearance.lpc ?? DEFAULT_LPC) ||
     status !== me.statusText;
 
@@ -312,6 +317,9 @@ export function BackpackPanel({
       api<Me>('/me/profile', { method: 'PUT', body: { appearance: draft, statusText: status } }),
     onSuccess: (data) => {
       qc.setQueryData(qk.me, data);
+      if (data?.appearance) {
+        setLocalAppearance(data.appearance);
+      }
       useUi.getState().toast({
         kind: 'success',
         title: 'Đã lưu diện mạo & hồ sơ',
@@ -552,9 +560,9 @@ export function BackpackPanel({
                     </button>
                     <button
                       type="button"
-                      className={`btn btn-xs ${avatarStyle === 'pixel' ? 'btn-primary' : 'btn-ghost'}`}
+                      className={`btn btn-xs ${avatarStyle === 'lpc' ? 'btn-primary' : 'btn-ghost'}`}
                       style={{ fontSize: 11 }}
-                      onClick={() => setAvatarStyle('pixel')}
+                      onClick={() => setAvatarStyle('lpc')}
                     >
                       👾 Pixel
                     </button>
@@ -1081,7 +1089,7 @@ export function BackpackPanel({
                     style={{ flex: 1, fontSize: 11, padding: '4px 6px', justifyContent: 'center' }}
                     onClick={() => setAvatarStyle('lpc')}
                   >
-                    🎮 Trong game (LPC)
+                    🎮 Pixel Cổ Điển (LPC)
                   </button>
                   <button
                     type="button"
@@ -1089,14 +1097,14 @@ export function BackpackPanel({
                     style={{ flex: 1, fontSize: 11, padding: '4px 6px', justifyContent: 'center' }}
                     onClick={() => setAvatarStyle('chibi')}
                   >
-                    ✨ Chân dung HD
+                    ✨ 2D HD Chibi (Sắc Nét)
                   </button>
                 </div>
 
                 <div style={{ fontSize: 10, color: '#94a3b8', textAlign: 'center', lineHeight: 1.3 }}>
                   {avatarStyle === 'lpc'
-                    ? '🎮 Ngoại hình pixel trực tiếp điều khiển trong thị trấn'
-                    : '✨ Chân dung HD sắc nét dùng cho Thẻ Hồ Sơ & Kỷ Niệm Câu Cá'}
+                    ? '🎮 Phong cách pixel retro 1:1 sắc nét chuẩn Liberated Pixel Cup'
+                    : '✨ Phong cách 2D HD Chibi siêu sắc nét, mượt mà hòa quyện cùng cảnh quan'}
                 </div>
 
                 <div

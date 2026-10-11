@@ -17,7 +17,6 @@ export const LPC_FRAME_H = 72;
 export const LPC_EXTRA_ROWS = 8;
 const LPC_WALK_COLUMNS = [1, 3, 5];
 const DIR_NAMES: Record<number, string> = { 0: 'down', 1: 'left', 2: 'right', 3: 'up' };
-const NARROW_GROUPS = new Set(['body', 'torso', 'legs', 'feet']);
 
 export interface CatalogItem {
   id: string;
@@ -231,31 +230,6 @@ function nearestVariant(variants: string[], tint: string | undefined): string {
   return best;
 }
 
-function narrowColumns(): { sx: number; tx: number; w: number }[] {
-  const width = 54;
-  return Array.from({ length: width }, (_, x) => ({
-    sx: Math.floor(((x + 0.5) * LPC_CELL) / width),
-    tx: x + (LPC_CELL - width) / 2,
-    w: 1,
-  }));
-}
-
-/** Tail-extend a layer without resizing the head: insert whole pixel rows in the torso/legs. */
-function heightBands(rows: number[]) {
-  const bands: { sourceY: number; height: number; targetY: number }[] = [];
-  let start = 0;
-  let added = 0;
-  for (const row of rows) {
-    bands.push({ sourceY: start, height: row + 1 - start, targetY: start + added - rows.length });
-    added++;
-    bands.push({ sourceY: row, height: 1, targetY: row + added - rows.length });
-    start = row + 1;
-  }
-  bands.push({ sourceY: start, height: LPC_CELL - start, targetY: start + added - rows.length });
-  return bands;
-}
-const WALK_ROWS = [36, 39, 46, 48, 50, 52, 54, 55];
-
 async function drawEntries(
   ctx: CanvasRenderingContext2D,
   entries: Entry[],
@@ -267,8 +241,6 @@ async function drawEntries(
   const row = ['up', 'left', 'down', 'right'].indexOf(direction);
   const ordered = [...entries].sort((p, q) => p.z - q.z);
   ctx.imageSmoothingEnabled = false;
-  const narrow = narrowColumns();
-  const bands = heightBands(WALK_ROWS);
   for (const entry of ordered) {
     const { item } = entry;
     if (item.animations.length && !item.animations.includes('walk')) continue;
@@ -287,20 +259,7 @@ async function drawEntries(
     const src: CanvasImageSource = entry.tint && !item.variants.length ? tinted(image, entry.tint) : image;
     const sx = column * LPC_CELL;
     const sy = row * LPC_CELL;
-    const cols = NARROW_GROUPS.has(item.group) ? narrow : [{ sx: 0, tx: 0, w: LPC_CELL }];
-    for (const band of bands)
-      for (const col of cols)
-        ctx.drawImage(
-          src,
-          sx + col.sx,
-          sy + band.sourceY,
-          col.w,
-          band.height,
-          Math.round(x) + col.tx,
-          Math.round(y) + band.targetY,
-          col.w,
-          band.height,
-        );
+    ctx.drawImage(src, sx, sy, LPC_CELL, LPC_CELL, Math.round(x), Math.round(y), LPC_CELL, LPC_CELL);
   }
 }
 

@@ -754,7 +754,7 @@ export class InWorldFishingController {
     }
 
     // A. Rod Grip / Handle (from butt to hand)
-    rg.lineStyle(4.5, 0x1e293b, 1);
+    rg.lineStyle(3.5, 0x1e293b, 1);
     rg.beginPath();
     rg.moveTo(buttX, buttY);
     rg.lineTo(handX, handY);
@@ -762,27 +762,27 @@ export class InWorldFishingController {
 
     // Butt cap (metallic trim)
     rg.fillStyle(rodLight, 1);
-    rg.fillCircle(buttX, buttY, 2.5);
+    rg.fillCircle(buttX, buttY, 1.8);
 
     // B. Spinning Reel
     const reelX = handX;
-    const reelY = handY + 4;
+    const reelY = handY + 3.5;
     rg.fillStyle(0x0f172a, 1);
-    rg.fillCircle(reelX, reelY, 4);
-    rg.fillStyle(reelCol, 1);
     rg.fillCircle(reelX, reelY, 3);
+    rg.fillStyle(reelCol, 1);
+    rg.fillCircle(reelX, reelY, 2.2);
     // Spool line band
-    rg.fillStyle(0xffffff, 0.85);
-    rg.fillRect(reelX - 2, reelY - 1.5, 4, 3);
+    rg.fillStyle(0xffffff, 0.9);
+    rg.fillRect(reelX - 1.5, reelY - 1, 3, 2);
     // Reel crank
-    rg.lineStyle(1.5, 0x0f172a, 1);
-    rg.lineBetween(reelX - 2, reelY + 2, reelX - 4, reelY + 5);
+    rg.lineStyle(1.2, 0x0f172a, 1);
+    rg.lineBetween(reelX - 1.5, reelY + 1.5, reelX - 3.5, reelY + 4);
 
-    // C. Curved Tapered Blank (Thân Cần Câu uốn cong)
+    // C. Curved Tapered Blank (Thân Cần Câu uốn cong liền mạch, sắc nét)
     const midCtrlX = (handX + this.rodTipX) / 2;
     const midCtrlY = (handY + this.rodTipY) / 2 + (this.isReeling || this.isBite ? 8 : 2);
 
-    const segments = 10;
+    const segments = 24;
     let prevX = handX;
     let prevY = handY;
 
@@ -792,61 +792,81 @@ export class InWorldFishingController {
       const curX = inv * inv * handX + 2 * inv * p * midCtrlX + p * p * this.rodTipX;
       const curY = inv * inv * handY + 2 * inv * p * midCtrlY + p * p * this.rodTipY;
 
-      // Taper width from 3.5px down to 1.2px
-      const w = 3.5 * (1 - p * 0.65);
+      // Smooth taper width from 3.0px down to 1.2px
+      const w = Math.max(1.2, 3.0 * (1 - p * 0.6));
       rg.lineStyle(w, rodCol, 1);
       rg.lineBetween(prevX, prevY, curX, curY);
 
-      // Highlight stripe along top of blank
-      rg.lineStyle(Math.max(1, w * 0.4), rodLight, 0.7);
-      rg.lineBetween(prevX, prevY - 0.5, curX, curY - 0.5);
+      // Subtle metallic highlight stripe along spine
+      rg.lineStyle(Math.max(0.8, w * 0.35), rodLight, 0.55);
+      rg.lineBetween(prevX, prevY - 0.4, curX, curY - 0.4);
 
       prevX = curX;
       prevY = curY;
     }
 
-    // D. Guides (Khoen cần) along the blank
+    // D. Guides (Khoen cần) along the blank - delicate eyelets that never break the rod blank
     [0.32, 0.62, 0.88].forEach((gp) => {
       const inv = 1 - gp;
       const gx = inv * inv * handX + 2 * inv * gp * midCtrlX + gp * gp * this.rodTipX;
       const gy = inv * inv * handY + 2 * inv * gp * midCtrlY + gp * gp * this.rodTipY;
-      rg.fillStyle(0xffffff, 0.9);
-      rg.fillCircle(gx, gy - 1.5, 1.5);
+      // Tangent & Normal
+      const tdx = 2 * (1 - gp) * (midCtrlX - handX) + 2 * gp * (this.rodTipX - midCtrlX);
+      const tdy = 2 * (1 - gp) * (midCtrlY - handY) + 2 * gp * (this.rodTipY - midCtrlY);
+      const len = Math.hypot(tdx, tdy) || 1;
+      const nx = -tdy / len;
+      const ny = tdx / len;
+
+      // Subtle guide thread wrapping on the blank
+      rg.fillStyle(rodLight, 0.8);
+      rg.fillRect(gx - 1, gy - 0.8, 2, 1.6);
+
+      // Delicate metallic guide eyelet extending slightly off the spine
+      rg.lineStyle(1, 0xe2e8f0, 0.9);
+      rg.strokeCircle(gx + nx * 1.8, gy + ny * 1.8, 1.1);
     });
 
     // E. Special rod flourishes
     if (rod.id === 'rod_twig') {
       const leafP = 0.38;
-      const lx =
-        (1 - leafP) * (1 - leafP) * handX + 2 * (1 - leafP) * leafP * midCtrlX + leafP * leafP * this.rodTipX;
-      const ly =
-        (1 - leafP) * (1 - leafP) * handY + 2 * (1 - leafP) * leafP * midCtrlY + leafP * leafP * this.rodTipY;
-      rg.fillStyle(0x22c55e, 1);
-      rg.fillEllipse(lx - 2, ly - 3, 5, 2.5);
+      const invL = 1 - leafP;
+      const lx = invL * invL * handX + 2 * invL * leafP * midCtrlX + leafP * leafP * this.rodTipX;
+      const ly = invL * invL * handY + 2 * invL * leafP * midCtrlY + leafP * leafP * this.rodTipY;
+      const tdx = 2 * invL * (midCtrlX - handX) + 2 * leafP * (this.rodTipX - midCtrlX);
+      const tdy = 2 * invL * (midCtrlY - handY) + 2 * leafP * (this.rodTipY - midCtrlY);
+      const len = Math.hypot(tdx, tdy) || 1;
+      const nx = -tdy / len;
+      const ny = tdx / len;
+      rg.fillStyle(0x22c55e, 0.95);
+      rg.fillTriangle(lx, ly, lx + nx * 3.5, ly + ny * 3.5, lx + 2.5, ly - 0.5);
     } else if (rod.id === 'rod_pro_carbon') {
       [0.32, 0.62].forEach((gp) => {
         const inv = 1 - gp;
         const gx = inv * inv * handX + 2 * inv * gp * midCtrlX + gp * gp * this.rodTipX;
         const gy = inv * inv * handY + 2 * inv * gp * midCtrlY + gp * gp * this.rodTipY;
-        rg.fillStyle(0xef4444, 1);
-        rg.fillRect(gx - 1.5, gy - 2, 3, 4);
+        rg.fillStyle(0xef4444, 0.95);
+        rg.fillRect(gx - 1, gy - 0.8, 2, 1.6);
       });
     } else if (rod.id === 'rod_golden_legend') {
-      rg.fillStyle(0xef4444, 1);
-      rg.fillCircle(this.rodTipX, this.rodTipY, 2.5);
+      rg.fillStyle(0xfef08a, 1);
+      rg.fillCircle(this.rodTipX, this.rodTipY, 1.6);
     }
 
-    // F. Character's Hands Gripping Handle (Đôi bàn tay ôm chặt cán cần)
+    // Tip eyelet
+    rg.lineStyle(1, 0xffffff, 0.95);
+    rg.strokeCircle(this.rodTipX, this.rodTipY, 1.2);
+
+    // F. Character's Hands Gripping Handle (Đôi bàn tay ôm tự nhiên, thon gọn)
     const skinColor = 0xf6d3b3;
     rg.fillStyle(skinColor, 1);
-    rg.lineStyle(1, 0x1e293b, 0.8);
-    rg.fillCircle(handX, handY, 3.5);
-    rg.strokeCircle(handX, handY, 3.5);
+    rg.lineStyle(1, 0x9a3412, 0.35);
+    rg.fillEllipse(handX, handY, 2.2, 3);
+    rg.strokeEllipse(handX, handY, 2.2, 3);
 
     const backHandX = buttX + (handX - buttX) * 0.45;
     const backHandY = buttY + (handY - buttY) * 0.45;
-    rg.fillCircle(backHandX, backHandY, 3.2);
-    rg.strokeCircle(backHandX, backHandY, 3.2);
+    rg.fillEllipse(backHandX, backHandY, 2.0, 2.7);
+    rg.strokeEllipse(backHandX, backHandY, 2.0, 2.7);
   }
 
   cleanupVisuals() {

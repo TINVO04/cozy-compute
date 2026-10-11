@@ -51,6 +51,8 @@ export interface Appearance {
   hairStyle: HairStyle;
   hairColor: number; // index into HAIR_COLORS
   baseTop: number; // index into TOP_COLORS, used when no top item is equipped
+  /** Visual presentation style: 'chibi' for high-definition 2D vector, 'lpc' for classic retro pixel */
+  avatarStyle?: 'chibi' | 'lpc';
   /** Layered Universal LPC look rendered in the world. Null keeps the legacy hand-drawn avatar. */
   lpc?: LpcLook | null;
   /** LPC catalog ids the player has bought. Server-managed; ignored on profile writes. */
@@ -90,6 +92,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   hairStyle: 'short',
   hairColor: 1,
   baseTop: 0,
+  avatarStyle: 'lpc',
   lpc: DEFAULT_LPC,
 };
 
@@ -159,11 +162,13 @@ export function sanitizeAppearance(
   const idx = (v: unknown, max: number, fallback: number) =>
     typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < max ? v : fallback;
   const hairStyle = HAIR_STYLES.includes(a.hairStyle as HairStyle) ? (a.hairStyle as HairStyle) : 'short';
+  const avatarStyle = a.avatarStyle === 'chibi' ? 'chibi' : 'lpc';
   return {
     skin: idx(a.skin, SKIN_TONES.length, DEFAULT_APPEARANCE.skin),
     hairStyle,
     hairColor: idx(a.hairColor, HAIR_COLORS.length, DEFAULT_APPEARANCE.hairColor),
     baseTop: idx(a.baseTop, TOP_COLORS.length, DEFAULT_APPEARANCE.baseTop),
+    avatarStyle,
     lpc: sanitizeLpc(a.lpc) ?? DEFAULT_LPC,
   };
 }
