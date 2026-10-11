@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { api, createHarness, makeEligible, register, type Harness } from '../harness.js';
 
-// Default to local PostgreSQL 18 dev database on port 5432 if not explicitly set
+// Default to local PostgreSQL dev database on port 55432 if not explicitly set
 if (!process.env.TEST_DATABASE_URL) {
-  process.env.TEST_DATABASE_URL = 'postgres://cozy:cozy_dev_password@127.0.0.1:5432/cozy_test';
+  process.env.TEST_DATABASE_URL = 'postgres://cozy:cozy_dev_password@127.0.0.1:55432/cozy_test';
 }
 
 let h: Harness;

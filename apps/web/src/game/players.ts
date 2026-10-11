@@ -11,6 +11,7 @@ import {
 import { getStateCallbacks, type Room } from 'colyseus.js';
 import Phaser from 'phaser';
 import { avatarFeetOffset, AVATAR_FEET_OFFSET, ensureAvatarTexture } from './avatars';
+import { spawnFootstepDust, spawnWaterWake } from './atmosphere';
 
 import { ensureVehicleTexture } from '../art/vehicle';
 import { ensureRiddenVehicleTexture } from '../art/rider';

@@ -27,7 +27,6 @@ const FILTERS = {
     ['face', 'Phụ kiện mặt'],
     ['back', 'Cánh & Lưng'],
     ['lpc', 'LPC mở rộng'],
-
   ],
   furniture: [
     ['all', 'Tất cả'],
