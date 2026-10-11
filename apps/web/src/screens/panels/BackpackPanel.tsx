@@ -8,8 +8,10 @@ import {
   LPC_CLOTH_COLORS,
   RARITY_LABELS,
   SKIN_TONES,
+  SWORDS,
   TOP_COLORS,
   normalizeRodId,
+  normalizeSwordId,
   type Appearance,
   type HairStyle,
   type LpcLook,
@@ -30,6 +32,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { setLocalAppearance, setLocalHeldFish } from '../../game/scenes';
+
 import { avatarPortrait } from '../../art/avatar';
 import { chibiAvatarFull, chibiAvatarPortrait, chibiItemIcon } from '../../art/chibi';
 import { loadLpcCatalog, lpcAvatarPortrait, type CatalogItem } from '../../art/lpc-avatar';
@@ -115,7 +119,9 @@ const SLOT_NAMES: Record<string, string> = {
   hat: 'Mũ',
   top: 'Áo',
   face: 'Phụ kiện',
+  back: 'Cánh & Lưng',
   rod: 'Cần câu',
+  sword: 'Kiếm',
   boat: 'Thuyền',
 };
 
@@ -142,6 +148,7 @@ export function BackpackPanel({
   const qc = useQueryClient();
   const refresh = useRefreshEconomy();
   const setPanel = useUi((s) => s.setPanel);
+  const room = useUi((s) => s.room);
 
   // Backpack fish query
   const fishQuery = useQuery({
@@ -219,6 +226,7 @@ export function BackpackPanel({
       api<{ ok: boolean; appearance: Appearance }>(`/backpack/fish/${fishId}/hold`, { method: 'POST' }),
     onSuccess: (data) => {
       play('click');
+      setLocalAppearance(data.appearance);
       qc.invalidateQueries({ queryKey: ['backpack-fish'] });
       qc.setQueryData(qk.me, (old: Me | undefined) => (old ? { ...old, appearance: data.appearance } : old));
       useUi.getState().toast({
@@ -236,11 +244,13 @@ export function BackpackPanel({
       api<{ ok: boolean; appearance: Appearance }>('/backpack/fish/unhold', { method: 'POST' }),
     onSuccess: (data) => {
       play('click');
+      setLocalHeldFish(null);
+      setLocalAppearance(data.appearance);
       qc.invalidateQueries({ queryKey: ['backpack-fish'] });
       qc.setQueryData(qk.me, (old: Me | undefined) => (old ? { ...old, appearance: data.appearance } : old));
       useUi.getState().toast({
         kind: 'info',
-        title: 'Đã cất cá vào balo',
+        title: 'Đã cất cá vào balo (Phím F)',
         body: 'Bạn đã cất cá vào túi đồ.',
       });
     },
@@ -314,9 +324,18 @@ export function BackpackPanel({
 
   // Equip clothing mutation
   const equipItem = useMutation({
-    mutationFn: (v: { itemId: string | null; slot: 'hat' | 'top' | 'face' | 'rod' | 'boat' }) =>
-      api('/inventory/equip', { body: v }),
-    onSuccess: () => refresh(),
+    mutationFn: (v: {
+      itemId: string | null;
+      slot: 'hat' | 'top' | 'face' | 'back' | 'rod' | 'boat' | 'sword';
+    }) => api<{ appearance: Appearance }>('/inventory/equip', { body: v }),
+    onSuccess: (data, variables) => {
+      refresh();
+      if (data?.appearance) {
+        setLocalAppearance(data.appearance);
+      } else if (variables.slot === 'rod' && variables.itemId === null) {
+        setLocalAppearance({ ...me.appearance, rod: null });
+      }
+    },
     onError: (err) => toastError(err, 'Không thể thay đổi trang bị'),
   });
 
@@ -334,11 +353,12 @@ export function BackpackPanel({
     [sellableFish],
   );
   const ownedClothing = (shop.data ?? []).filter(
-    (i) => (i.type === 'clothing' || i.type === 'rod' || i.type === 'boat') && i.owned > 0,
+    (i) =>
+      (i.type === 'clothing' || i.type === 'rod' || i.type === 'boat' || i.type === 'sword') && i.owned > 0,
   );
-  const [wardrobeFilter, setWardrobeFilter] = useState<'all' | 'hat' | 'top' | 'face' | 'rod' | 'boat'>(
-    'all',
-  );
+  const [wardrobeFilter, setWardrobeFilter] = useState<
+    'all' | 'hat' | 'top' | 'face' | 'back' | 'rod' | 'sword' | 'boat'
+  >('all');
   const filteredOwnedClothing = useMemo(() => {
     if (wardrobeFilter === 'all') return ownedClothing;
     return ownedClothing.filter((i) => i.slot === wardrobeFilter);
@@ -545,8 +565,9 @@ export function BackpackPanel({
                     size="sm"
                     loading={unholdFishMutation.isPending}
                     onClick={() => unholdFishMutation.mutate()}
+                    title="Cất cá vào túi đồ (Phím tắt F)"
                   >
-                    <Package size={13} /> Cất vào balo
+                    <Package size={13} /> Cất vào balo (F)
                   </Button>
                 </div>
               </div>
@@ -669,8 +690,9 @@ export function BackpackPanel({
                             style={{ flex: 1 }}
                             loading={unholdFishMutation.isPending}
                             onClick={() => unholdFishMutation.mutate()}
+                            title="Cất cá vào túi đồ (Phím tắt F)"
                           >
-                            Cất vào balo
+                            Cất vào balo (F)
                           </Button>
                         ) : (
                           <Button
@@ -807,8 +829,9 @@ export function BackpackPanel({
                   size="sm"
                   loading={equipItem.isPending && equipItem.variables?.slot === 'rod'}
                   onClick={() => equipItem.mutate({ itemId: null, slot: 'rod' })}
+                  title="Cất cần câu vào tủ/túi đồ (Phím tắt F)"
                 >
-                  Cất cần vào tủ
+                  Cất cần vào tủ (F)
                 </Button>
               </div>
             ) : null}
@@ -1069,27 +1092,39 @@ export function BackpackPanel({
                     <Button size="sm" variant="ghost" onClick={() => setPanel('shop-rods')}>
                       🎣 Tiệm cần câu
                     </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setPanel('shop-swords')}>
+                      ⚔ Tiệm vũ khí
+                    </Button>
                   </div>
                 </div>
                 <div className="wardrobe-slots">
-                  {(['hat', 'top', 'face', 'rod'] as const).map((slot) => {
+                  {(['hat', 'top', 'face', 'back', 'rod', 'sword'] as const).map((slot) => {
                     const currentSprite = me.appearance[slot];
                     const normalized =
-                      slot === 'rod' && currentSprite ? normalizeRodId(currentSprite) : currentSprite;
+                      slot === 'rod' && currentSprite
+                        ? normalizeRodId(currentSprite)
+                        : slot === 'sword' && currentSprite
+                          ? normalizeSwordId(currentSprite)
+                          : currentSprite;
                     const currentItem = ownedClothing.find(
                       (i) =>
                         i.slot === slot &&
                         (slot === 'rod'
                           ? normalizeRodId(i.id) === normalized || normalizeRodId(i.sprite) === normalized
-                          : i.sprite === currentSprite || i.id === currentSprite),
+                          : slot === 'sword'
+                            ? normalizeSwordId(i.id) === normalized ||
+                              normalizeSwordId(i.sprite) === normalized
+                            : i.sprite === currentSprite || i.id === currentSprite),
                     );
                     const displayName =
                       currentItem?.name ??
                       (slot === 'rod' && normalized
                         ? (FISHING_RODS[normalized]?.name ?? 'Cần Cành Cây')
-                        : currentSprite
-                          ? 'Mặc định'
-                          : 'Chưa trang bị');
+                        : slot === 'sword' && normalized
+                          ? (SWORDS[normalized]?.name ?? 'Kiếm Tập Sự')
+                          : currentSprite
+                            ? 'Mặc định'
+                            : 'Chưa trang bị');
                     return (
                       <div key={slot} className="wardrobe-slot-card">
                         <div className="wardrobe-slot-header">
@@ -1110,7 +1145,9 @@ export function BackpackPanel({
                               src={
                                 slot === 'rod'
                                   ? itemIcon(normalized ?? 'rod_twig', 'rod', { w: 1, h: 1 }, 3)
-                                  : chibiItemIcon(currentSprite, slot, 48)
+                                  : slot === 'sword'
+                                    ? itemIcon(normalized ?? 'sword_training', 'sword', { w: 1, h: 1 }, 3)
+                                    : chibiItemIcon(currentSprite, slot, 48)
                               }
                               alt=""
                               style={{ width: 44, height: 44, objectFit: 'contain' }}
@@ -1180,10 +1217,28 @@ export function BackpackPanel({
                       type="button"
                       role="tab"
                       className="tab"
+                      aria-selected={wardrobeFilter === 'back'}
+                      onClick={() => setWardrobeFilter('back')}
+                    >
+                      Cánh & Lưng
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      className="tab"
                       aria-selected={wardrobeFilter === 'rod'}
                       onClick={() => setWardrobeFilter('rod')}
                     >
                       Cần câu
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      className="tab"
+                      aria-selected={wardrobeFilter === 'sword'}
+                      onClick={() => setWardrobeFilter('sword')}
+                    >
+                      Kiếm
                     </button>
                     <button
                       type="button"
@@ -1248,11 +1303,15 @@ export function BackpackPanel({
                               }}
                             >
                               ✓{' '}
-                              {item.type === 'rod'
-                                ? 'Đang cầm'
-                                : item.type === 'boat'
-                                  ? 'Đang trang bị'
-                                  : 'Đang mặc'}
+                              {item.type === 'sword'
+                                ? 'Đang vác kiếm'
+                                : item.type === 'rod'
+                                  ? 'Đang cầm'
+                                  : item.type === 'boat'
+                                    ? 'Đang trang bị'
+                                    : item.slot === 'back'
+                                      ? 'Đang đeo cánh'
+                                      : 'Đang mặc'}
                             </span>
                           ) : null}
 
@@ -1271,13 +1330,15 @@ export function BackpackPanel({
                               src={
                                 item.slot === 'rod'
                                   ? itemIcon(item.sprite, 'rod', item.size, 4)
-                                  : item.slot === 'boat'
-                                    ? itemIcon(item.id, 'boat')
-                                    : chibiItemIcon(
-                                        item.sprite,
-                                        (item.slot as 'hat' | 'top' | 'face') ?? 'top',
-                                        72,
-                                      )
+                                  : item.slot === 'sword'
+                                    ? itemIcon(item.sprite, 'sword', item.size, 4)
+                                    : item.slot === 'boat'
+                                      ? itemIcon(item.id, 'boat')
+                                      : chibiItemIcon(
+                                          item.sprite,
+                                          (item.slot as 'hat' | 'top' | 'face' | 'back') ?? 'top',
+                                          72,
+                                        )
                               }
                               alt={item.name}
                               style={{
@@ -1315,24 +1376,41 @@ export function BackpackPanel({
                             block
                             style={{ marginTop: 'auto' }}
                             loading={equipItem.isPending && equipItem.variables?.slot === item.slot}
-                            onClick={() =>
+                            onClick={() => {
+                              if (item.slot === 'boat' && isEquipped && room?.kind === 'ocean') {
+                                play('pop');
+                                useUi.getState().toast({
+                                  kind: 'info',
+                                  title: 'Không thể cất thuyền',
+                                  body: 'Bạn đang lái thuyền trên sông, hãy cập bến cảng trước khi cất thuyền vào ba lô nhé!',
+                                });
+                                return;
+                              }
                               equipItem.mutate({
                                 itemId: isEquipped ? null : item.id,
-                                slot: item.slot as 'hat' | 'top' | 'face' | 'rod' | 'boat',
-                              })
-                            }
+                                slot: item.slot as 'hat' | 'top' | 'face' | 'back' | 'rod' | 'boat' | 'sword',
+                              });
+                            }}
                           >
                             {isEquipped
-                              ? item.type === 'rod'
-                                ? 'Cất cần'
-                                : item.type === 'boat'
-                                  ? 'Cất thuyền'
-                                  : 'Tháo ra'
-                              : item.type === 'rod'
-                                ? 'Trang bị'
-                                : item.type === 'boat'
-                                  ? 'Trang bị thuyền'
-                                  : 'Mặc vào'}
+                              ? item.type === 'sword'
+                                ? 'Hạ kiếm'
+                                : item.type === 'rod'
+                                  ? 'Cất cần'
+                                  : item.type === 'boat'
+                                    ? 'Tháo thuyền'
+                                    : item.slot === 'back'
+                                      ? 'Tháo cánh'
+                                      : 'Tháo ra'
+                              : item.type === 'sword'
+                                ? 'Vác kiếm'
+                                : item.type === 'rod'
+                                  ? 'Trang bị'
+                                  : item.type === 'boat'
+                                    ? 'Trang bị'
+                                    : item.slot === 'back'
+                                      ? 'Đeo cánh'
+                                      : 'Mặc vào'}
                           </Button>
                         </div>
                       );

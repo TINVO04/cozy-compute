@@ -2,6 +2,7 @@ import { fameTitle } from '@cozy/economy';
 import {
   normalizeBoatId,
   normalizeRodId,
+  normalizeSwordId,
   sanitizeAppearance,
   sanitizeLpcOwned,
   STARTER_ITEMS,
@@ -102,16 +103,20 @@ export async function resolvedAppearance(q: Queryable, userId: string): Promise<
     hat: null,
     top: null,
     face: null,
+    back: null,
     rod: null,
+    sword: null,
     boat: null,
     vehicle: null,
     heldFish,
   };
   for (const row of r.rows) {
-    if (row.slot === 'hat' || row.slot === 'top' || row.slot === 'face') {
+    if (row.slot === 'hat' || row.slot === 'top' || row.slot === 'face' || row.slot === 'back') {
       out[row.slot] = row.sprite;
     } else if (row.slot === 'rod') {
       out.rod = row.item_id ?? (row.sprite ? normalizeRodId(row.sprite) : null);
+    } else if (row.slot === 'sword') {
+      out.sword = row.item_id ?? (row.sprite ? normalizeSwordId(row.sprite) : null);
     } else if (row.slot === 'vehicle') {
       out.vehicle = row.item_id;
     } else if (row.slot === 'boat') {

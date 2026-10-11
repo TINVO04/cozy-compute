@@ -1,16 +1,117 @@
-import { HAIR_COLORS, SKIN_TONES, TOP_COLORS, normalizeRodId, type Appearance } from '@cozy/game-data';
+import {
+  HAIR_COLORS,
+  SKIN_TONES,
+  TOP_COLORS,
+  normalizeRodId,
+  normalizeSwordId,
+  type Appearance,
+} from '@cozy/game-data';
 import { INK, PixelGrid, shade } from './pixel';
 import { drawFish, getSpeciesData } from './fish';
 
 export const AV_W = 16;
 export const AV_H = 28;
 export const AV_SCALE = 2;
+export const AV_FRAME_W = 48;
+export const AV_FRAME_H = 56;
 export type Dir = 0 | 1 | 2 | 3; // down, left, right, up
 
 const parse = (sprite?: string | null) => {
   if (!sprite) return null;
   const [kind, color] = sprite.split(':');
   return { kind: kind!, color: color ?? '#888888' };
+};
+
+interface SwordPalette {
+  scabbard: string;
+  scabbardTrim: string;
+  hilt: string;
+  guard: string;
+  pommel: string;
+  blade: string;
+  tassel: string;
+  glow?: string;
+  sparkle?: string;
+  strap: string;
+  strapBuckle: string;
+}
+
+const SWORD_PALETTES: Record<string, SwordPalette> = {
+  sword_training: {
+    scabbard: '#854d0e',
+    scabbardTrim: '#a16207',
+    hilt: '#b45309',
+    guard: '#78350f',
+    pommel: '#92400e',
+    blade: '#d9bea2',
+    tassel: '#ca8a04',
+    strap: '#543217',
+    strapBuckle: '#d4b886',
+  },
+  sword_iron: {
+    scabbard: '#1e293b',
+    scabbardTrim: '#475569',
+    hilt: '#334155',
+    guard: '#eab308',
+    pommel: '#cbd5e1',
+    blade: '#e2e8f0',
+    tassel: '#dc2626',
+    glow: '#94a3b8',
+    strap: '#382517',
+    strapBuckle: '#e2e8f0',
+  },
+  sword_crystal: {
+    scabbard: '#0f766e',
+    scabbardTrim: '#14b8a6',
+    hilt: '#0e7490',
+    guard: '#2dd4bf',
+    pommel: '#67e8f9',
+    blade: '#5eead4',
+    tassel: '#06b6d4',
+    glow: '#38bdf8',
+    sparkle: '#ffffff',
+    strap: '#134e4a',
+    strapBuckle: '#5eead4',
+  },
+  sword_ancient: {
+    scabbard: '#78350f',
+    scabbardTrim: '#b45309',
+    hilt: '#92400e',
+    guard: '#f59e0b',
+    pommel: '#fbbf24',
+    blade: '#fde047',
+    tassel: '#b91c1c',
+    glow: '#fde047',
+    sparkle: '#fef08a',
+    strap: '#451a03',
+    strapBuckle: '#f59e0b',
+  },
+  sword_flame: {
+    scabbard: '#450a0a',
+    scabbardTrim: '#991b1b',
+    hilt: '#7f1d1d',
+    guard: '#dc2626',
+    pommel: '#ef4444',
+    blade: '#f87171',
+    tassel: '#f97316',
+    glow: '#ef4444',
+    sparkle: '#fbbf24',
+    strap: '#450a0a',
+    strapBuckle: '#f97316',
+  },
+  sword_frost: {
+    scabbard: '#0369a1',
+    scabbardTrim: '#0284c7',
+    hilt: '#075985',
+    guard: '#38bdf8',
+    pommel: '#bae6fd',
+    blade: '#e0f2fe',
+    tassel: '#7dd3fc',
+    glow: '#38bdf8',
+    sparkle: '#ffffff',
+    strap: '#0c4a6e',
+    strapBuckle: '#bae6fd',
+  },
 };
 
 /**
@@ -429,6 +530,11 @@ export function drawAvatar(a: Appearance, dir: Dir, frame: 0 | 1 | 2): PixelGrid
         g.set(5, hy + 6, c);
         g.set(10, hy + 6, c);
       }
+    } else if (face.kind === 'starlight_pin') {
+      g.set(11, hy + 2, '#ffd700');
+      g.set(12, hy + 2, '#fffbeb');
+      g.set(11, hy + 1, '#ffffff');
+      g.set(11, hy + 3, '#f59e0b');
     }
   }
 
@@ -489,6 +595,16 @@ export function drawAvatar(a: Appearance, dir: Dir, frame: 0 | 1 | 2): PixelGrid
       g.set(8, hy - 2, '#ffffff'); // sapphire glint
       g.set(10, hy - 1, '#10b981'); // emerald
       g.rect(4, hy, 8, 1, '#b45309'); // base shadow
+    } else if (hat.kind === 'diamond_crown') {
+      // Sovereign Brilliant-Cut Diamond Crown
+      g.rect(4, hy - 2, 8, 3, '#cbd5e1');
+      g.rect(4, hy - 1, 8, 2, '#f8fafc');
+      [4, 6, 7, 9, 11].forEach((x) => g.set(x, hy - 3, '#f8fafc'));
+      g.set(7, hy - 4, '#ffffff'); // high diamond spire
+      g.set(7, hy - 3, '#67e8f9'); // cyan diamond
+      g.set(5, hy - 1, '#38bdf8');
+      g.set(9, hy - 1, '#38bdf8');
+      g.rect(4, hy, 8, 1, '#64748b');
     }
   }
 
@@ -662,6 +778,237 @@ export function drawAvatar(a: Appearance, dir: Dir, frame: 0 | 1 | 2): PixelGrid
     }
   }
 
+  // --- 9. MARTIAL SWORD (Vác chéo lưng hiệp khách như trong phim) ---
+  if (a.sword && !a.heldFish && !a.isFishing) {
+    const swordId = normalizeSwordId(a.sword);
+    const pal = SWORD_PALETTES[swordId] ?? SWORD_PALETTES.sword_training!;
+
+    if (back) {
+      // Nhìn từ sau lưng: Bao kiếm vắt chéo từ vai phải xuống hông trái, dây đai da chéo lưng
+      g.set(5, 13 + bodyBob, pal.strap);
+      g.set(6, 14 + bodyBob, pal.strap);
+      g.set(7, 15 + bodyBob, pal.strapBuckle);
+      g.set(8, 16 + bodyBob, pal.strap);
+      g.set(9, 17 + bodyBob, pal.strap);
+
+      // Thân bao kiếm chéo lưng góc 45 độ
+      g.set(10, 8 + bodyBob, pal.scabbardTrim);
+      g.set(9, 9 + bodyBob, pal.scabbard);
+      g.set(9, 10 + bodyBob, pal.scabbard);
+      g.set(8, 11 + bodyBob, pal.scabbard);
+      g.set(8, 12 + bodyBob, pal.scabbard);
+      g.set(7, 13 + bodyBob, pal.scabbardTrim);
+      g.set(7, 14 + bodyBob, pal.scabbard);
+      g.set(6, 15 + bodyBob, pal.scabbard);
+      g.set(6, 16 + bodyBob, pal.scabbard);
+      g.set(5, 17 + bodyBob, pal.scabbard);
+      g.set(5, 18 + bodyBob, pal.scabbardTrim);
+      g.set(4, 19 + bodyBob, pal.scabbard);
+      g.set(4, 20 + bodyBob, pal.scabbard);
+      // Chóp bao kiếm kim loại
+      g.set(3, 21 + bodyBob, pal.scabbardTrim);
+      g.set(3, 22 + bodyBob, pal.guard);
+
+      // Đốc kiếm (crossguard)
+      g.set(10, 7 + bodyBob, pal.guard);
+      g.set(11, 7 + bodyBob, pal.guard);
+      g.set(11, 6 + bodyBob, pal.guard);
+      g.set(12, 6 + bodyBob, pal.guard);
+
+      // Chuôi kiếm (grip) vươn cao chéo qua vai phải
+      g.set(11, 5 + bodyBob, pal.hilt);
+      g.set(12, 4 + bodyBob, pal.hilt);
+      g.set(12, 3 + bodyBob, pal.hilt);
+
+      // Núm chuôi kiếm (pommel)
+      g.set(13, 2 + bodyBob, pal.pommel);
+      g.set(13, 1 + bodyBob, pal.pommel);
+
+      // Dây tua rua kiếm lụa đỏ / ngọc bội rủ xuống
+      g.set(14, 2 + bodyBob, pal.tassel);
+      g.set(14, 3 + bodyBob, pal.tassel);
+      g.set(14, 4 + bodyBob, pal.tassel);
+
+      // Hiệu ứng ánh sáng huyền ảo cho kiếm xịn
+      if (pal.glow) {
+        g.set(12, 2 + bodyBob, pal.glow);
+        g.set(14, 1 + bodyBob, pal.glow);
+      }
+      if (pal.sparkle) {
+        g.set(13, 0 + bodyBob, pal.sparkle);
+        g.set(2, 22 + bodyBob, pal.sparkle);
+      }
+    } else if (side) {
+      // Nhìn nghiêng: Thân kiếm chéo sau lưng, dây đeo ôm mạn sườn
+      g.set(7, 14 + bodyBob, pal.strap);
+      g.set(6, 16 + bodyBob, pal.strapBuckle);
+      g.set(6, 18 + bodyBob, pal.strap);
+
+      // Bao kiếm chạy dọc nghiêng phía sau lưng
+      g.set(11, 10 + bodyBob, pal.scabbardTrim);
+      g.set(10, 12 + bodyBob, pal.scabbard);
+      g.set(10, 14 + bodyBob, pal.scabbardTrim);
+      g.set(9, 16 + bodyBob, pal.scabbard);
+      g.set(9, 18 + bodyBob, pal.scabbard);
+      g.set(8, 20 + bodyBob, pal.scabbard);
+      g.set(8, 22 + bodyBob, pal.scabbardTrim);
+
+      // Đốc kiếm & chuôi kiếm
+      g.set(11, 8 + bodyBob, pal.guard);
+      g.set(12, 7 + bodyBob, pal.guard);
+      g.set(12, 5 + bodyBob, pal.hilt);
+      g.set(13, 4 + bodyBob, pal.hilt);
+      g.set(13, 2 + bodyBob, pal.pommel);
+
+      // Tua kiếm bay theo bước chân
+      g.set(14, 3 + bodyBob, pal.tassel);
+      g.set(14, 4 + bodyBob, pal.tassel);
+
+      if (pal.glow) {
+        g.set(13, 1 + bodyBob, pal.glow);
+      }
+      if (pal.sparkle) {
+        g.set(14, 2 + bodyBob, pal.sparkle);
+      }
+    } else {
+      // Nhìn chính diện phía trước: Dây đai da vắt chéo ngực (như trong phim kiếm hiệp)
+      g.set(4, 19 + bodyBob, pal.strap);
+      g.set(5, 18 + bodyBob, pal.strap);
+      g.set(6, 16 + bodyBob, pal.strap);
+      g.set(7, 15 + bodyBob, pal.strapBuckle); // Khóa kim loại sáng bóng trước ngực
+      g.set(8, 14 + bodyBob, pal.strap);
+      g.set(9, 13 + bodyBob, pal.strap);
+      g.set(10, 12 + bodyBob, pal.strap);
+
+      // Chuôi kiếm và đốc kiếm vươn cao kiêu hãnh qua vai phải
+      g.set(11, 7 + bodyBob, pal.guard);
+      g.set(11, 6 + bodyBob, pal.guard);
+      g.set(12, 5 + bodyBob, pal.hilt);
+      g.set(12, 4 + bodyBob, pal.hilt);
+      g.set(13, 3 + bodyBob, pal.hilt);
+      g.set(13, 2 + bodyBob, pal.pommel);
+      g.set(14, 1 + bodyBob, pal.pommel);
+
+      // Dây tua rua kiếm đung đưa cạnh vai
+      g.set(14, 2 + bodyBob, pal.tassel);
+      g.set(14, 3 + bodyBob, pal.tassel);
+      g.set(14, 4 + bodyBob, pal.tassel);
+
+      // Chóp bao kiếm ló ra nhẹ bên hông trái
+      g.set(3, 21 + bodyBob, pal.scabbard);
+      g.set(3, 22 + bodyBob, pal.scabbardTrim);
+
+      if (pal.glow) {
+        g.set(13, 1 + bodyBob, pal.glow);
+        g.set(12, 2 + bodyBob, pal.glow);
+      }
+      if (pal.sparkle) {
+        g.set(14, 0 + bodyBob, pal.sparkle);
+      }
+    }
+  }
+
+  // --- 8. BACK WINGS & ACCESSORIES ---
+  if (a.back) {
+    const [backKind] = a.back.split(':');
+    if (backKind === 'wings_angel') {
+      const wingPts: [number, number][] = [
+        [2, 10],
+        [1, 11],
+        [0, 12],
+        [0, 13],
+        [1, 14],
+        [2, 15],
+        [13, 10],
+        [14, 11],
+        [15, 12],
+        [15, 13],
+        [14, 14],
+        [13, 15],
+      ];
+      wingPts.forEach(([wx, wy]) => {
+        g.set(wx, wy + bodyBob, '#ffffff');
+      });
+      g.set(0, 11 + bodyBob, '#fde047');
+      g.set(15, 11 + bodyBob, '#fde047');
+      g.set(1, 10 + bodyBob, '#facc15');
+      g.set(14, 10 + bodyBob, '#facc15');
+    } else if (backKind === 'wings_fairy') {
+      const wingPts: [number, number][] = [
+        [2, 9],
+        [1, 10],
+        [0, 11],
+        [1, 13],
+        [2, 15],
+        [13, 9],
+        [14, 10],
+        [15, 11],
+        [14, 13],
+        [13, 15],
+      ];
+      wingPts.forEach(([wx, wy]) => {
+        g.set(wx, wy + bodyBob, '#67e8f9');
+      });
+      g.set(1, 11 + bodyBob, '#f472b6');
+      g.set(14, 11 + bodyBob, '#f472b6');
+      g.set(0, 10 + bodyBob, '#ffffff');
+      g.set(15, 10 + bodyBob, '#ffffff');
+    } else if (backKind === 'wings_cyber') {
+      const wingPts: [number, number][] = [
+        [2, 10],
+        [0, 11],
+        [1, 12],
+        [0, 14],
+        [2, 16],
+        [13, 10],
+        [15, 11],
+        [14, 12],
+        [15, 14],
+        [13, 16],
+      ];
+      wingPts.forEach(([wx, wy]) => {
+        g.set(wx, wy + bodyBob, '#06b6d4');
+      });
+      g.set(0, 11 + bodyBob, '#22d3ee');
+      g.set(15, 11 + bodyBob, '#22d3ee');
+      g.set(1, 16 + bodyBob, '#f97316');
+      g.set(14, 16 + bodyBob, '#f97316');
+    } else if (backKind === 'wings_demon') {
+      const wingPts: [number, number][] = [
+        [2, 9],
+        [1, 10],
+        [0, 12],
+        [1, 14],
+        [0, 16],
+        [13, 9],
+        [14, 10],
+        [15, 12],
+        [14, 14],
+        [15, 16],
+      ];
+      wingPts.forEach(([wx, wy]) => {
+        g.set(wx, wy + bodyBob, '#3b0764');
+      });
+      g.set(1, 9 + bodyBob, '#7c3aed');
+      g.set(14, 9 + bodyBob, '#7c3aed');
+      g.set(0, 12 + bodyBob, '#dc2626');
+      g.set(15, 12 + bodyBob, '#dc2626');
+    } else if (backKind === 'sparkle_aura') {
+      g.set(1, 9 + bodyBob, '#ffffff');
+      g.set(14, 8 + bodyBob, '#ffd700');
+      g.set(2, 19 + bodyBob, '#38bdf8');
+      g.set(13, 21 + bodyBob, '#f472b6');
+      g.set(8, 2 + bodyBob, '#ffffff');
+    } else if (backKind === 'magic_orb') {
+      g.set(2, 12 + bodyBob, '#a855f7');
+      g.set(1, 12 + bodyBob, '#7c3aed');
+      g.set(2, 11 + bodyBob, '#c084fc');
+      g.set(1, 11 + bodyBob, '#ffffff');
+      g.set(13, 10 + bodyBob, '#bef264');
+      g.set(14, 11 + bodyBob, '#fef08a');
+    }
+  }
+
   g.outline(INK);
   return g;
 }
@@ -678,17 +1025,24 @@ export function appearanceKey(a: Appearance): string {
     a.hat ?? '',
     a.top ?? '',
     a.face ?? '',
+    a.back ?? '',
     a.rod ?? '',
+    a.sword ?? '',
     a.heldFish ? `${a.heldFish.speciesId}:${a.heldFish.sizeCm}` : '',
     a.isFishing ? 'fishing' : '',
   ].join('|');
 }
 
 /** Sprite sheet canvas: rows = dir (down, left, right, up), cols = frame (idle, stepA, stepB). */
-export function avatarSheet(a: Appearance, scale = AV_SCALE): HTMLCanvasElement {
+export function avatarSheet(
+  a: Appearance,
+  scale = AV_SCALE,
+  options: { showWings?: boolean } = {},
+): HTMLCanvasElement {
+  const { showWings = true } = options;
   const c = document.createElement('canvas');
-  const fw = AV_W * scale;
-  const fh = AV_H * scale;
+  const fw = scale === AV_SCALE ? AV_FRAME_W : Math.round(AV_FRAME_W * (scale / AV_SCALE));
+  const fh = scale === AV_SCALE ? AV_FRAME_H : Math.round(AV_FRAME_H * (scale / AV_SCALE));
   c.width = fw * 3;
   c.height = fh * 4;
   const ctx = c.getContext('2d')!;
@@ -696,6 +1050,11 @@ export function avatarSheet(a: Appearance, scale = AV_SCALE): HTMLCanvasElement 
   for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
     for (let f = 0; f < 3; f++) {
       ctx.save();
+      // Clip to frame boundary so NO wing/glow pixels bleed into neighboring animation frames
+      ctx.beginPath();
+      ctx.rect(f * fw, d * fh, fw, fh);
+      ctx.clip();
+
       const cx = f * fw + fw / 2;
       const cy = d * fh + 31;
       const chibiScale = (fh / 56) * 0.42;
@@ -707,6 +1066,7 @@ export function avatarSheet(a: Appearance, scale = AV_SCALE): HTMLCanvasElement 
         dir: d,
         frame: f as 0 | 1 | 2,
         showFish: false,
+        showWings,
       });
       ctx.restore();
     }

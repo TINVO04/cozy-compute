@@ -1,4 +1,4 @@
-import type { ZoneId } from '@cozy/game-data';
+import { SHOWROOM_PEDESTALS, type ZoneId } from '@cozy/game-data';
 import { create } from 'zustand';
 import {
   type AdminWeatherOverride,
@@ -17,6 +17,7 @@ export type Panel =
   | 'shop-fashion'
   | 'shop-furniture'
   | 'shop-rods'
+  | 'shop-swords'
   | 'wardrobe'
   | 'backpack'
   | 'tackle'
@@ -89,7 +90,11 @@ interface UiState {
   inspectUserId: string | null;
   cyberStation: string | null;
   showroomVehicle: string | null;
+  showroomPedestalIndex: number | null;
+  showroomPedestalOverrides: Record<number, string>;
   setShowroomVehicle: (id: string | null) => void;
+  setShowroomPedestalIndex: (idx: number | null) => void;
+  cycleShowroomPedestal: (direction?: 1 | -1, pedestalIndex?: number) => void;
   editingApartment: boolean;
   reducedMotion: boolean;
   muted: boolean;
@@ -137,7 +142,27 @@ export const useUi = create<UiState>((set) => ({
   inspectUserId: null,
   cyberStation: null,
   showroomVehicle: null,
+  showroomPedestalIndex: null,
+  showroomPedestalOverrides: {},
   setShowroomVehicle: (showroomVehicle) => set({ showroomVehicle }),
+  setShowroomPedestalIndex: (showroomPedestalIndex) => set({ showroomPedestalIndex }),
+  cycleShowroomPedestal: (direction = 1, pedestalIndex) =>
+    set((state) => {
+      const targetIndex = pedestalIndex ?? state.showroomPedestalIndex;
+      if (targetIndex === null || targetIndex === undefined) return state;
+      const pedestal = SHOWROOM_PEDESTALS[targetIndex];
+      if (!pedestal || !pedestal.vehicles.length) return state;
+      const fallbackId = pedestal.vehicles[0] ?? '';
+      const currentVehicleId = state.showroomPedestalOverrides[targetIndex] ?? fallbackId;
+      const curIdx = pedestal.vehicles.indexOf(currentVehicleId);
+      const nextIdx = (curIdx + direction + pedestal.vehicles.length) % pedestal.vehicles.length;
+      const nextVehicleId = pedestal.vehicles[nextIdx] ?? fallbackId;
+      const newOverrides = { ...state.showroomPedestalOverrides, [targetIndex]: nextVehicleId };
+      return {
+        showroomPedestalOverrides: newOverrides,
+        ...(state.showroomPedestalIndex === targetIndex ? { showroomVehicle: nextVehicleId } : {}),
+      };
+    }),
   editingApartment: false,
   activePlotIndex: null,
   farmOwnerId: null,
@@ -145,7 +170,7 @@ export const useUi = create<UiState>((set) => ({
   weatherOverride: null,
   reducedMotion:
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  muted: localStorage.getItem('cozy.muted') === '1',
+  muted: typeof localStorage !== 'undefined' && localStorage.getItem('cozy.muted') === '1',
   zoom: (() => {
     if (typeof window === 'undefined') return 1;
     const v = parseFloat(localStorage.getItem('cozy.zoom') || '1');
@@ -175,7 +200,11 @@ export const useUi = create<UiState>((set) => ({
   inspect: (inspectUserId) => set({ inspectUserId }),
   setEditingApartment: (editingApartment) => set({ editingApartment }),
   setMuted: (muted) => {
-    localStorage.setItem('cozy.muted', muted ? '1' : '0');
+    try {
+      localStorage.setItem('cozy.muted', muted ? '1' : '0');
+    } catch {
+      // localStorage may be disabled or full
+    }
     set({ muted });
   },
   setZoom: (z) => {
@@ -190,7 +219,21 @@ export const useUi = create<UiState>((set) => ({
       return { zoom: clamped };
     });
   },
-  setWeatherTelemetry: (weather) => set({ weather }),
+  setWeatherTelemetry: (weather) =>
+    set({
+      weather,
+      weatherOverride: weather.isOverridden
+        ? {
+            enabled: true,
+            solarHour: weather.timeFrozen ? weather.solarHour : null,
+            condition: weather.condition,
+            windSpeedKmh: weather.windSpeedKmh,
+            rainIntensity: Math.min(1, weather.precipitationMm / 25),
+            lightningAt: weather.lightningTriggeredAt,
+            windGustAt: weather.windGustTriggeredAt,
+          }
+        : null,
+    }),
   setWeatherOverride: (override) => {
     set((s) => {
       if (!override) {

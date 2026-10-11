@@ -4,7 +4,7 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import { Redis } from 'ioredis';
 import { ApiClient } from './api.js';
 import { ApartmentRoom } from './rooms/apartment.js';
-import { setDeps, type BaseRoom } from './rooms/base.js';
+import { setDeps, setLatestWeather, type BaseRoom } from './rooms/base.js';
 import { CompanyRoom } from './rooms/company.js';
 import { ComGaRoom } from './rooms/comga.js';
 import { CyberNetRoom } from './rooms/cybernet.js';
@@ -32,6 +32,19 @@ const log = (level: 'info' | 'warn' | 'error', msg: string, extra: Record<string
 const redis = new Redis(REDIS_URL);
 const sub = new Redis(REDIS_URL);
 setDeps({ api: new ApiClient(API, SECRET), redis });
+
+redis
+  .get('world:weather')
+  .then((raw) => {
+    if (raw) {
+      try {
+        setLatestWeather(JSON.parse(raw));
+      } catch {
+        // ignore malformed
+      }
+    }
+  })
+  .catch(() => undefined);
 
 const http = createServer((req, res) => {
   if (req.url === '/healthz') {
@@ -93,10 +106,14 @@ sub.on('message', async (channel, raw) => {
   try {
     if (channel === 'weather:updated') {
       const weather = JSON.parse(raw);
+      setLatestWeather(weather);
       const rooms = await matchMaker.query({});
       for (const cached of rooms) {
         const room = matchMaker.getLocalRoomById(cached.roomId) as unknown as BaseRoom | undefined;
-        if (room instanceof TownRoom) room.setWeather(weather);
+        if (room) {
+          if (room instanceof TownRoom) room.setWeather(weather);
+          room.broadcast('weather:updated', weather);
+        }
       }
       return;
     }
@@ -105,6 +122,7 @@ sub.on('message', async (channel, raw) => {
       ownerId?: string;
       appearance?: unknown;
       statusText?: string;
+      reason?: string;
     };
     const rooms = await matchMaker.query({});
     for (const cached of rooms) {
@@ -112,7 +130,7 @@ sub.on('message', async (channel, raw) => {
       if (!room) continue;
       if (channel === 'player:appearance' && msg.userId)
         room.updateAppearance(msg.userId, msg.appearance, msg.statusText);
-      if (channel === 'player:kick' && msg.userId) room.kick(msg.userId);
+      if (channel === 'player:kick' && msg.userId) room.kick(msg.userId, msg.reason);
       if (channel === 'apartment:updated' && room instanceof ApartmentRoom && room.owner === msg.ownerId)
         await room.reloadLayout();
       if (channel === 'farm:updated' && room instanceof FarmRoom && room.owner === msg.ownerId)

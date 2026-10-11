@@ -38,6 +38,7 @@ import {
   PIER,
   ZONES,
   zoneAt,
+  type Appearance,
   type FishShadowTier,
   type Rect,
   type ZoneId,
@@ -47,7 +48,7 @@ import Phaser from 'phaser';
 import { duckGrid } from '../art/items';
 import { decorateFarm } from '../art/farm-scenery';
 import { paintOceanLandscape } from '../art/ocean-landscape';
-import { ensureBoatTexture } from '../art/boat';
+import { BOAT_WORLD_SCALE, boatWorldScaleFor, ensureBoatTexture, preloadBoatTextures } from '../art/boat';
 import {
   paintShopBacSau,
   paintSiloWarehouse,
@@ -102,6 +103,7 @@ import { PlayerLayer } from './players';
 import { InWorldFishingController } from './fishing';
 import { RiverSurface } from './river-surface';
 import { BridgeTraffic } from './bridge-traffic';
+import { RiverVesselTraffic } from './river-vessel-traffic';
 import { RIVER_BRIDGE } from '@cozy/game-data';
 import { boatPose } from './river-motion';
 import { FarmLivestockManager } from './farm-livestock';
@@ -116,6 +118,20 @@ function typing(): boolean {
   );
 }
 
+export let activeWorldScene: WorldScene | null = null;
+
+function registerActiveWorldScene(scene: WorldScene | null) {
+  activeWorldScene = scene;
+}
+
+export function setLocalHeldFish(heldFish: { speciesId: string; sizeCm: number } | null) {
+  activeWorldScene?.setSelfHeldFish(heldFish);
+}
+
+export function setLocalAppearance(a: Appearance) {
+  activeWorldScene?.setSelfAppearance(a);
+}
+
 export abstract class WorldScene extends Phaser.Scene {
   protected layer: PlayerLayer | null = null;
   protected keys!: Record<
@@ -124,7 +140,12 @@ export abstract class WorldScene extends Phaser.Scene {
   >;
   private offRoom: (() => void) | null = null;
 
+  preload() {
+    preloadBoatTextures(this);
+  }
+
   create() {
+    registerActiveWorldScene(this);
     this.cameras.main.setRoundPixels(true);
     this.cameras.main.setBackgroundColor('#2a2438');
     const kb = this.input.keyboard!;
@@ -147,6 +168,9 @@ export abstract class WorldScene extends Phaser.Scene {
       }
     });
     const teardown = () => {
+      if (activeWorldScene === this) {
+        registerActiveWorldScene(null);
+      }
       this.scale.off('resize', onResize);
       unsubZoom();
       if (this.offRoom) {
@@ -160,6 +184,16 @@ export abstract class WorldScene extends Phaser.Scene {
     this.events.once('destroy', teardown);
     this.scale.on('resize', onResize);
     this.fitCamera();
+  }
+
+  setSelfHeldFish(heldFish: { speciesId: string; sizeCm: number } | null) {
+    this.layer?.setSelfHeldFish(heldFish);
+  }
+
+  setSelfAppearance(a: Appearance) {
+    if (this.layer?.self) {
+      this.layer.self.setAppearance(a);
+    }
   }
 
   protected abstract buildWorld(): void;
@@ -274,7 +308,7 @@ export class TownScene extends WorldScene {
     this.layer?.setSelfFishing(isFishing, facingDir);
   }
 
-  setSelfHeldFish(heldFish: { speciesId: string; sizeCm: number } | null) {
+  override setSelfHeldFish(heldFish: { speciesId: string; sizeCm: number } | null) {
     this.layer?.setSelfHeldFish(heldFish);
   }
 
@@ -284,26 +318,30 @@ export class TownScene extends WorldScene {
 
   private syncDockedBoat() {
     if (!this.dockedBoatContainer) return;
+    if (!this.layer?.self) return;
     const myAppearance = this.layer?.self?.appearance;
     const boatId = myAppearance?.boat ? normalizeBoatId(myAppearance.boat) : null;
     if (boatId === this.lastBoatModel) return;
     this.lastBoatModel = boatId;
 
     this.dockedBoatContainer.removeAll(true);
-    const displayBoatId = boatId ?? 'boat_coracle';
-    const tex = ensureBoatTexture(this, displayBoatId, 1, 0);
-    const bImg = this.add.image(0, 0, tex).setOrigin(0.5, 0.7);
     if (!boatId) {
-      bImg.setAlpha(0.6);
+      this.dockedBoatContainer.setVisible(false);
+      return;
     }
+
+    this.dockedBoatContainer.setVisible(true);
+    const tex = ensureBoatTexture(this, boatId, 1);
+    const boatScale = boatWorldScaleFor(boatId);
+    const bImg = this.add.image(0, 0, tex).setOrigin(0.5, 0.7).setScale(boatScale);
     this.dockedBoatContainer.add(bImg);
 
     const txt = this.add
-      .text(0, -28, boatId ? '⛵ Lên Thuyền (E)' : '⛵ Bến Thuyền Ra Khơi', {
+      .text(0, -54 - Math.max(0, boatScale - BOAT_WORLD_SCALE) * 48, '⛵ Lên Thuyền (E)', {
         fontFamily: 'Inter, sans-serif',
         fontSize: '10px',
         fontStyle: 'bold',
-        color: boatId ? '#38bdf8' : '#fbbf24',
+        color: '#38bdf8',
         backgroundColor: 'rgba(15, 23, 42, 0.9)',
         padding: { x: 6, y: 2 },
         resolution: 2,
@@ -316,7 +354,7 @@ export class TownScene extends WorldScene {
     super.update(time, delta);
     const actors = (net.room?.state as { townActors?: { values(): IterableIterator<TownActor> } } | undefined)
       ?.townActors;
-    this.townLife?.update(actors ? [...actors.values()] : [], time, delta);
+    this.townLife?.update(actors ? [...actors.values()] : [], time, delta, useUi.getState().weather);
     this.updateTraffic?.();
     this.syncDockedBoat();
     this.fishingController?.update(time, delta);
@@ -324,14 +362,19 @@ export class TownScene extends WorldScene {
     this.windSystem?.update(time, delta);
     this.precipSystem?.update(time, delta);
     updateAtmosphere(this, time, delta);
-    const dockBoat = this.dockedBoatContainer?.list[0] as Phaser.GameObjects.Image | undefined;
-    if (dockBoat && this.dockedBoatContainer) {
+    const dockBoat =
+      this.lastBoatModel &&
+      this.dockedBoatContainer?.visible &&
+      this.dockedBoatContainer?.list[0] instanceof Phaser.GameObjects.Image
+        ? (this.dockedBoatContainer.list[0] as Phaser.GameObjects.Image)
+        : undefined;
+    if (dockBoat && this.dockedBoatContainer && this.lastBoatModel) {
       const ui = useUi.getState();
       const pose = boatPose(
         time,
         this.dockedBoatContainer.x,
         this.dockedBoatContainer.y,
-        this.lastBoatModel ?? 'boat_coracle',
+        this.lastBoatModel,
         1,
         false,
         ui.weather.windSpeedKmh * 0.35,
@@ -355,11 +398,11 @@ export class TownScene extends WorldScene {
 
   protected buildWorld() {
     buildDetailedTown(this);
-    this.townLife = new TownLifeLayer(
-      this,
-      () => this.getSelfPos(),
-      (id) => net.room?.send('town:talk', { id }),
-    );
+    this.townLife = new TownLifeLayer(this, () => this.getSelfPos(), {
+      talk: (id) => net.room?.send('town:talk', { id }),
+      pickUpCat: (id) => net.room?.send('town:cat:pickup', { id }),
+      putDownCat: (id, pos) => net.room?.send('town:cat:putdown', { id, ...pos }),
+    });
     this.add
       .text(1440, 308, 'HANG NGỌC →', {
         fontSize: '12px',
@@ -421,7 +464,10 @@ export class TownScene extends WorldScene {
     pontoon.fillStyle(0x0284c7, 0.95).fillRect(40.0 * TILE, 26.5 * TILE, 10, 36);
     pontoon.fillStyle(0x38bdf8, 1.0).fillRect(40.2 * TILE, 26.5 * TILE, 2, 36);
 
-    const dockedBoatContainer = this.add.container(slipX + 16, slipY).setDepth(slipY);
+    // The pier click zone and E-key range stay at their existing coordinates;
+    // move the enlarged boat prop out over open water so it clears Cầu Hóa An.
+    const dockVisualOffsetX = 3 * TILE;
+    const dockedBoatContainer = this.add.container(slipX + 16 + dockVisualOffsetX, slipY).setDepth(slipY);
     this.dockedBoatContainer = dockedBoatContainer;
     this.updateTraffic?.();
     this.syncDockedBoat();
@@ -2070,33 +2116,37 @@ export class FarmScene extends WorldScene {
       const role = animal.getData('role') as string | undefined;
 
       const label =
-        kind === 'cow'
-          ? 'Vuốt ve bò sữa'
-          : kind === 'pig'
-            ? 'Xoa đầu heo mọi'
-            : kind === 'goat'
-              ? 'Vuốt ve dê núi'
-              : kind === 'sheep'
-                ? 'Sờ lông cừu'
-                : role === 'rooster'
-                  ? 'Vuốt ve gà trống'
-                  : role === 'chick'
-                    ? 'Vuốt ve gà con'
-                    : 'Vuốt ve gà mái';
+        kind === 'duck'
+          ? 'Ngắm đàn vịt'
+          : kind === 'cow'
+            ? 'Vuốt ve bò sữa'
+            : kind === 'pig'
+              ? 'Xoa đầu heo mọi'
+              : kind === 'goat'
+                ? 'Vuốt ve dê núi'
+                : kind === 'sheep'
+                  ? 'Sờ lông cừu'
+                  : role === 'rooster'
+                    ? 'Vuốt ve gà trống'
+                    : role === 'chick'
+                      ? 'Vuốt ve gà con'
+                      : 'Vuốt ve gà mái';
       const quote =
-        kind === 'cow'
-          ? 'Bò sữa thong thả nhai cỏ mật! 🐄'
-          : kind === 'pig'
-            ? 'Heo mọi ủi bùn vui vẻ! 🐷'
-            : kind === 'goat'
-              ? 'Dê bách thảo nhai rơm ngon lành! 🐐'
-              : kind === 'sheep'
-                ? 'Cừu Phan Rang bông xù đáng yêu! 🐑'
-                : role === 'rooster'
-                  ? 'Gà trống gáy vang ó o o đón bình minh! 🐓'
-                  : role === 'chick'
-                    ? 'Gà con lon ton mổ thóc cùng mẹ! 🐥'
-                    : 'Gà mái nhảy ổ cục ta cục tác đẻ trứng! 🐔';
+        kind === 'duck'
+          ? 'Đàn vịt nối đuôi nhau bơi giữa những bông sen. 🦆'
+          : kind === 'cow'
+            ? 'Bò sữa thong thả nhai cỏ mật! 🐄'
+            : kind === 'pig'
+              ? 'Heo mọi ủi bùn vui vẻ! 🐷'
+              : kind === 'goat'
+                ? 'Dê bách thảo nhai rơm ngon lành! 🐐'
+                : kind === 'sheep'
+                  ? 'Cừu Phan Rang bông xù đáng yêu! 🐑'
+                  : role === 'rooster'
+                    ? 'Gà trống gáy vang ó o o đón bình minh! 🐓'
+                    : role === 'chick'
+                      ? 'Gà con lon ton mổ thóc cùng mẹ! 🐥'
+                      : 'Gà mái nhảy ổ cục ta cục tác đẻ trứng! 🐔';
       return {
         x: animal.x,
         y: animal.y,
@@ -2147,6 +2197,15 @@ export class FarmScene extends WorldScene {
     };
     shopSprite.setInteractive({ useHandCursor: true }).on('pointerdown', openShop);
     this.interactAt(shopP.x + shopP.w / 2, shopP.y + shopP.h + 6, 'Tiệm Bác Sáu', openShop);
+    const greenhouse = this.children.getByName('farm:estate:greenhouse') as Phaser.GameObjects.Image;
+    greenhouse.setInteractive({ useHandCursor: true }).on('pointerdown', openShop);
+    const nursery = FARM_GARDEN.greenhouse;
+    this.interactAt(
+      nursery.x + nursery.w / 2,
+      nursery.y + nursery.h + 10,
+      'Mua hạt giống ở vườn ươm',
+      openShop,
+    );
 
     // Silo Warehouse
     if (!this.textures.exists('farm:silo_warehouse')) {
@@ -2174,7 +2233,10 @@ export class FarmScene extends WorldScene {
       const p = FARM_POIS[id],
         key = 'farm:' + id;
       if (!this.textures.exists(key)) this.textures.addCanvas(key, painter());
-      this.add.image(p.x, p.y, key).setOrigin(0).setDepth(-6);
+      this.add
+        .image(p.x, p.y - 32, key)
+        .setOrigin(0)
+        .setDepth(-6);
     }
     const poultryP = FARM_POIS.poultry_coop;
     this.interactAt(poultryP.x + poultryP.w / 2, poultryP.y + poultryP.h + 10, 'Chuồng gia cầm', () => {
@@ -2262,7 +2324,7 @@ export class FarmScene extends WorldScene {
 
       const texKey = `farm:plot:${i}`;
       if (!this.textures.exists(texKey)) {
-        this.textures.addCanvas(texKey, paintPlotTile(isStarter, false, undefined, undefined, price));
+        this.textures.addCanvas(texKey, paintPlotTile(isStarter, false, undefined, undefined, price, i));
       }
       const sprite = this.add.image(cx, cy, texKey).setOrigin(0.5, 0.5).setDepth(-5);
 
@@ -2343,6 +2405,7 @@ export class FarmScene extends WorldScene {
             p.cropId ?? undefined,
             p.growthStage ?? undefined,
             p.unlockPrice,
+            p.plotIndex,
           ),
         );
       }
@@ -2483,6 +2546,7 @@ export class OceanScene extends WorldScene {
   private exiting = false;
   private precipSystem: PrecipitationSystem | null = null;
   private ambientOverlay: Phaser.GameObjects.Rectangle | null = null;
+  private riverVessels: RiverVesselTraffic | null = null;
 
   constructor() {
     super('ocean');
@@ -2531,6 +2595,8 @@ export class OceanScene extends WorldScene {
       }
       this.precipSystem?.cleanup();
       this.precipSystem = null;
+      this.riverVessels?.destroy();
+      this.riverVessels = null;
       this.ambientOverlay?.destroy();
       this.ambientOverlay = null;
       this.interactionHint?.destroy();
@@ -2548,7 +2614,7 @@ export class OceanScene extends WorldScene {
     this.layer?.setSelfFishing(isFishing, facingDir);
   }
 
-  setSelfHeldFish(heldFish: { speciesId: string; sizeCm: number } | null) {
+  override setSelfHeldFish(heldFish: { speciesId: string; sizeCm: number } | null) {
     this.layer?.setSelfHeldFish(heldFish);
   }
 
@@ -2641,6 +2707,7 @@ export class OceanScene extends WorldScene {
       .setDepth(1100);
     this.bridgeClock = { server: 0, received: 0 };
     this.bridgeTraffic = new BridgeTraffic(this);
+    this.riverVessels = new RiverVesselTraffic(this, 'ocean');
 
     // 3. Return Buoy interaction (x: 140, y: 720)
     const returnTown = () => {
@@ -2736,6 +2803,7 @@ export class OceanScene extends WorldScene {
     this.bridgeTraffic?.update(
       server ? server + Math.min(1000, time - this.bridgeClock.received) : Date.now(),
     );
+    this.riverVessels?.update(time);
     this.fishingController?.update(time, delta);
     this.remoteFishingControllers.forEach((ctrl) => ctrl.update(time, delta));
     this.precipSystem?.update(time, delta);

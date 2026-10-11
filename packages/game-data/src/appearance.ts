@@ -59,7 +59,9 @@ export interface Appearance {
   hat?: string | null;
   top?: string | null;
   face?: string | null;
+  back?: string | null;
   rod?: string | null;
+  sword?: string | null;
   boat?: string | null;
   vehicle?: string | null;
   heldFish?: {
@@ -149,7 +151,10 @@ export function gateOwnedLpc(look: LpcLook, owned: string[]): LpcLook {
 
 export function sanitizeAppearance(
   input: unknown,
-): Omit<Appearance, 'hat' | 'top' | 'face' | 'rod' | 'boat' | 'vehicle' | 'heldFish' | 'isFishing'> {
+): Omit<
+  Appearance,
+  'hat' | 'top' | 'face' | 'back' | 'rod' | 'sword' | 'boat' | 'vehicle' | 'heldFish' | 'isFishing'
+> {
   const a = (input ?? {}) as Record<string, unknown>;
   const idx = (v: unknown, max: number, fallback: number) =>
     typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < max ? v : fallback;

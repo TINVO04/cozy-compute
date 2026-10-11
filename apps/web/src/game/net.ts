@@ -1,7 +1,9 @@
 import { Client, type Room } from 'colyseus.js';
+import type { WeatherTelemetry } from '@cozy/game-data';
 import { session, triggerUnauthorized } from '../lib/api';
 import { useUi } from '../lib/store';
 import { resolveEndpoint } from '../lib/endpoints';
+import { acceptWorldWeather } from './weather-sync';
 
 function resolveWsUrl(): string {
   const env = import.meta.env.VITE_REALTIME_URL as string | undefined;
@@ -158,6 +160,9 @@ class Net {
     room.onMessage('notice', (m: { kind: string; text: string }) =>
       useUi.getState().toast({ kind: m.kind === 'warning' ? 'error' : 'info', title: m.text }),
     );
+    room.onMessage('weather:updated', (weather: WeatherTelemetry) => {
+      acceptWorldWeather(weather);
+    });
     for (const [type, handlers] of this.messageHandlers) {
       for (const handler of handlers) {
         this.subscriptions.get(handler)?.();
@@ -174,13 +179,25 @@ class Net {
         useUi.getState().toast({ kind: 'info', title: 'Bạn đã mở game ở một thẻ trình duyệt khác.' });
         return;
       }
+      if (code === 4004) {
+        useUi.getState().setConnection('offline');
+        const email = localStorage.getItem('cozy.last_email') || '';
+        triggerUnauthorized({
+          mode: 'reverify',
+          email,
+          message:
+            'Quản trị viên đã yêu cầu bạn xác thực lại email. Mã OTP 6 chữ số đã được gửi tới email của bạn.',
+        });
+        return;
+      }
       if (code === 4003) {
         useUi.getState().setConnection('offline');
-        useUi.getState().toast({
-          kind: 'error',
-          title: 'Tài khoản của bạn đã bị ngắt kết nối hoặc cần xác thực lại email.',
+        const email = localStorage.getItem('cozy.last_email') || '';
+        triggerUnauthorized({
+          mode: 'reverify',
+          email,
+          message: 'Tài khoản của bạn đã bị ngắt kết nối hoặc cần xác thực lại email.',
         });
-        triggerUnauthorized();
         return;
       }
       useUi.getState().setConnection('reconnecting');
