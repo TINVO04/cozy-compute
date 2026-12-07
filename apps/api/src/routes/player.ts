@@ -12,7 +12,14 @@ import {
 } from '@cozy/game-data';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { createSession, hashPassword, requireUser, verifyPassword } from '../auth.js';
+import {
+  bearer,
+  createSession,
+  hashPassword,
+  invalidateSessionToken,
+  requireUser,
+  verifyPassword,
+} from '../auth.js';
 import type { AppContext } from '../context.js';
 import { withTx } from '../db.js';
 import { AppError, badRequest, conflict, notFound } from '../errors.js';
@@ -315,7 +322,10 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   app.post('/auth/logout', async (req) => {
-    if (req.user) await ctx.db.query('DELETE FROM sessions WHERE id = $1', [req.user.sessionId]);
+    if (req.user) {
+      await ctx.db.query('DELETE FROM sessions WHERE id = $1', [req.user.sessionId]);
+      await invalidateSessionToken(ctx.redis, bearer(req));
+    }
     return { ok: true };
   });
 

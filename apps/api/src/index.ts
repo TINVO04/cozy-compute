@@ -10,7 +10,7 @@ import { NodemailerService } from './services/mailer.js';
 import { hydrateActiveBlocksFromDb } from './services/security.js';
 
 const config = loadConfig();
-const db = createPool(config.DATABASE_URL, 20);
+const db = createPool(config.DATABASE_URL, config.DB_POOL_MAX);
 const redis = createRedis(config.REDIS_URL, config.REDIS_PASSWORD || undefined);
 const gateway = new LiteLLMGateway(config.LITELLM_URL, config.LITELLM_MASTER_KEY);
 const mailer = new NodemailerService(config);

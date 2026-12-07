@@ -22,10 +22,18 @@ export function createTraffic(scene: Phaser.Scene, serverTime: () => number) {
         });
     }
   }
+  let lastHPhase = '';
+  let lastVPhase = '';
   return () => {
     const now = serverTime();
-    for (const { lamp, axis, index } of lights) {
-      const phase = trafficSignal(now, axis);
+    const hPhase = trafficSignal(now, 'horizontal');
+    const vPhase = trafficSignal(now, 'vertical');
+    if (hPhase === lastHPhase && vPhase === lastVPhase) return;
+    lastHPhase = hPhase;
+    lastVPhase = vPhase;
+    for (let i = 0; i < lights.length; i++) {
+      const { lamp, axis, index } = lights[i]!;
+      const phase = axis === 'horizontal' ? hPhase : vPhase;
       lamp.setFillStyle(
         ['red', 'yellow', 'green'][index] === phase ? [0xef4444, 0xfacc15, 0x22c55e][index]! : 0x1e293b,
       );

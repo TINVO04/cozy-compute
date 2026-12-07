@@ -54,6 +54,7 @@ export interface ClientData {
   session: AuthenticatedSession;
   ip: string;
   movement: AuthoritativeMovement;
+  mutedSet: Set<string>;
   lastChatAt: number[];
   lastMoveAt: number;
   inputCount: number;
@@ -98,14 +99,19 @@ function safeRedisCall(promise: Promise<unknown> | undefined) {
 export abstract class BaseRoom extends Room<RoomState> {
   protected abstract world(): WorldSpec;
   protected abstract presenceKey(): string;
-  protected positionsPublished = new Map<string, number>();
+  protected positionsPublished = new Map<string, { at: number; x: number; y: number }>();
+  protected presencePublished = new Map<string, number>();
   protected data = new Map<string, ClientData>();
   /** Fallback security trackers when unit tests bypass setup()/onJoin(). */
   private fallbackTrackers = new Map<string, ClientSecurityTracker>();
   /** userId -> sessionId, so reconnecting from a new tab replaces the old one. */
   private byUser = new Map<string, string>();
+  /** sessionId -> Client for O(1) lookup under high CCU instead of O(N) clients.find(). */
+  private bySession = new Map<string, Client>();
   /** Sessions forcefully kicked/banned so onLeave() NEVER grants allowReconnection(). */
   protected kickedSessions = new Set<string>();
+  /** Monotonic local simulation clock; flushed to RoomState only on state changes or 1Hz heartbeat. */
+  private simTimeAcc = 0;
 
   /**
    * Static pre-room authentication executed by Colyseus MatchMaker BEFORE createRoom()/onCreate().
@@ -483,10 +489,10 @@ export abstract class BaseRoom extends Room<RoomState> {
         if (d.lastChatAt.length > 10) d.lastChatAt.shift();
 
         const payload = { from: client.sessionId, userId: p.userId, name: p.name, text, at: now };
-        // Deliver individually so each recipient's mute list is respected server-side.
+        // Deliver individually so each recipient's mute list is respected server-side in O(1).
         for (const c of this.clients) {
           const other = this.data.get(c.sessionId);
-          if (other?.session.muted.includes(p.userId)) continue;
+          if (other?.mutedSet.has(p.userId)) continue;
           c.send('chat', payload);
         }
       },
@@ -524,6 +530,7 @@ export abstract class BaseRoom extends Room<RoomState> {
         const d = this.data.get(client.sessionId);
         if (!d || !isSafeId(msg?.userId)) return;
         d.session.muted = d.session.muted.filter((id) => id !== msg.userId);
+        d.mutedSet.delete(msg.userId);
         if (msg.muted === true) {
           if (d.session.muted.length >= MAX_MUTE_LIST) {
             client.send('notice', {
@@ -533,6 +540,7 @@ export abstract class BaseRoom extends Room<RoomState> {
             return;
           }
           d.session.muted.push(msg.userId);
+          d.mutedSet.add(msg.userId);
         }
       },
     );
@@ -562,11 +570,12 @@ export abstract class BaseRoom extends Room<RoomState> {
   override onJoin(client: Client, options: unknown, session: AuthenticatedSession) {
     const previous = this.byUser.get(session.userId);
     if (previous && previous !== client.sessionId) {
-      const old = this.clients.find((c) => c.sessionId === previous);
+      const old = this.bySession.get(previous) ?? this.clients.find((c) => c.sessionId === previous);
       this.kickClient(old, WS_CLOSE.ANOTHER_TAB, 'Opened in another tab');
       this.removePlayer(previous);
     }
     this.byUser.set(session.userId, client.sessionId);
+    this.bySession.set(client.sessionId, client);
     const spawn = this.spawnFor(session, options);
     const p = new PlayerState();
     p.userId = session.userId;
@@ -577,14 +586,16 @@ export abstract class BaseRoom extends Room<RoomState> {
     p.y = spawn.y;
     this.state.players.set(client.sessionId, p);
 
+    const mutedArr = Array.isArray(session.muted) ? session.muted.slice(0, MAX_MUTE_LIST) : [];
     const security = new ClientSecurityTracker();
     const clientData: ClientData = {
       session: {
         ...session,
-        muted: Array.isArray(session.muted) ? session.muted.slice(0, MAX_MUTE_LIST) : [],
+        muted: mutedArr,
       },
       ip: session._clientIp ?? 'unknown',
       movement: new AuthoritativeMovement(),
+      mutedSet: new Set(mutedArr),
       lastChatAt: [],
       lastMoveAt: 0,
       inputCount: 0,
@@ -676,10 +687,12 @@ export abstract class BaseRoom extends Room<RoomState> {
     const p = this.state.players.get(sessionId);
     this.kickedSessions.delete(sessionId);
     this.fallbackTrackers.delete(sessionId);
+    this.bySession.delete(sessionId);
     if (!p) return;
     this.state.players.delete(sessionId);
     this.data.delete(sessionId);
     this.positionsPublished.delete(p.userId);
+    this.presencePublished.delete(p.userId);
     if (this.roomId) {
       getConnectionRegistry().unregisterUserSession(p.userId, this.roomId, sessionId);
     }
@@ -709,7 +722,8 @@ export abstract class BaseRoom extends Room<RoomState> {
 
   protected clientForUser(userId: string): Client | undefined {
     const sid = this.byUser.get(userId);
-    return sid ? this.clients.find((c) => c.sessionId === sid) : undefined;
+    if (!sid) return undefined;
+    return this.bySession.get(sid) ?? this.clients.find((c) => c.sessionId === sid);
   }
 
   protected playerForUser(userId: string): PlayerState | undefined {
@@ -736,15 +750,19 @@ export abstract class BaseRoom extends Room<RoomState> {
   }
 
   protected tick(dtMs: number) {
-    this.state.simulationTime += dtMs;
+    this.simTimeAcc += dtMs;
     const w = this.world();
     const now = Date.now();
     const maxJoinQueue = getSecurityConfig().maxJoiningEnqueuedMessages;
-    const positions: Record<string, string> = {};
-    const presence: Record<string, string> = {};
+    let positions: Record<string, string> | null = null;
+    let presence: Record<string, string> | null = null;
+    let anyPlayerDirty = false;
+    const presenceRoom = this.presenceKey();
+    const roomLabel = this.state.label;
 
     // Guard against stalled JOINING sockets accumulating unbounded broadcast queues (RT-05).
-    for (const c of this.clients) {
+    for (let i = 0; i < this.clients.length; i++) {
+      const c = this.clients[i]!;
       const raw = c as Client & { state?: number; _enqueuedMessages?: unknown[] };
       if (
         raw.state === ClientState.JOINING &&
@@ -758,44 +776,86 @@ export abstract class BaseRoom extends Room<RoomState> {
     this.state.players.forEach((p, sid) => {
       const d = this.data.get(sid);
       if (!d) return;
-      p.speed = this.playerSpeedFor(d, p);
+      const nextSpeed = Math.round(this.playerSpeedFor(d, p));
+      if (p.speed !== nextSpeed) {
+        p.speed = nextSpeed;
+        anyPlayerDirty = true;
+      }
       const next = d.movement.advance({ x: p.x, y: p.y }, dtMs, {
         blockers: w.blockers,
         width: w.width,
         height: w.height,
         speed: p.speed,
       });
-      p.seq = next.seq;
-      p.inputElapsedMs = next.inputElapsedMs;
-      const moved = next.x !== p.x || next.y !== p.y;
-      if (moved) {
-        if (d.movement.input.x < 0) p.dir = 1;
-        else if (d.movement.input.x > 0) p.dir = 2;
-        else if (d.movement.input.y < 0) p.dir = 3;
-        else if (d.movement.input.y > 0) p.dir = 0;
-        p.x = Math.round(next.x * 10) / 10;
-        p.y = Math.round(next.y * 10) / 10;
+      if (p.seq !== next.seq) {
+        p.seq = next.seq;
+        anyPlayerDirty = true;
       }
-      p.moving = moved;
-      if (p.emote && now - p.emoteAt > 3000) p.emote = '';
-      // Publish authoritative positions for server-side activity validation (throttled to 4 Hz, 1 Hz when idle).
-      const last = this.positionsPublished.get(p.userId) ?? 0;
-      if (now - last > (moved ? 250 : 1000)) {
-        this.positionsPublished.set(p.userId, now);
-        positions[p.userId] = JSON.stringify({ room: this.presenceKey(), x: p.x, y: p.y, at: now });
-        if (now - last > 1000)
-          presence[p.userId] = JSON.stringify({
-            room: this.presenceKey(),
-            roomLabel: this.state.label,
-            at: now,
-          });
+      const nextElapsed = Math.max(0, Math.round(next.inputElapsedMs));
+      if (p.inputElapsedMs !== nextElapsed) {
+        p.inputElapsedMs = nextElapsed;
+        anyPlayerDirty = true;
+      }
+      const moved = Math.abs(next.x - p.x) > 1e-4 || Math.abs(next.y - p.y) > 1e-4;
+      if (moved) {
+        const nextDir =
+          d.movement.input.x < 0
+            ? 1
+            : d.movement.input.x > 0
+              ? 2
+              : d.movement.input.y < 0
+                ? 3
+                : d.movement.input.y > 0
+                  ? 0
+                  : p.dir;
+        if (p.dir !== nextDir) p.dir = nextDir;
+        // Preserve full float32 precision (0 extra wire bytes) so diagonal walking never accumulates 0.1px drift vs client prediction.
+        p.x = next.x;
+        p.y = next.y;
+        anyPlayerDirty = true;
+      }
+      if (p.moving !== moved) {
+        p.moving = moved;
+        anyPlayerDirty = true;
+      }
+      if (p.emote && now - p.emoteAt > 3000) {
+        p.emote = '';
+        anyPlayerDirty = true;
+      }
+      // Publish authoritative positions for server-side activity validation:
+      // 4 Hz while moving, 0.2 Hz (every 5s) when stationary; presence refreshes every 15s (API TTL = 90s).
+      const lastPos = this.positionsPublished.get(p.userId);
+      const posInterval = moved ? 250 : 5000;
+      if (
+        !lastPos ||
+        now - lastPos.at >= posInterval ||
+        (moved && (lastPos.x !== p.x || lastPos.y !== p.y) && now - lastPos.at >= 250)
+      ) {
+        if (!lastPos || now - lastPos.at >= posInterval) {
+          this.positionsPublished.set(p.userId, { at: now, x: p.x, y: p.y });
+          if (!positions) positions = {};
+          positions[p.userId] = JSON.stringify({ room: presenceRoom, x: p.x, y: p.y, at: now });
+        }
+      }
+      const lastPresence = this.presencePublished.get(p.userId) ?? 0;
+      if (now - lastPresence >= 15_000) {
+        this.presencePublished.set(p.userId, now);
+        if (!presence) presence = {};
+        presence[p.userId] = JSON.stringify({ room: presenceRoom, roomLabel, at: now });
       }
       this.afterMove(p, sid);
     });
+
+    // Advance broadcasted simulationTime immediately when players move/change, or at 1Hz while idle
+    // to eliminate empty 20Hz schema patches across large rooms without drifting interpolation clocks.
+    if (anyPlayerDirty || this.simTimeAcc - this.state.simulationTime >= 1000) {
+      this.state.simulationTime = this.simTimeAcc;
+    }
+
     const redis = getDeps()?.redis;
     if (redis && typeof redis.hset === 'function') {
-      if (Object.keys(positions).length) safeRedisCall(redis.hset('positions', positions));
-      if (Object.keys(presence).length) safeRedisCall(redis.hset('presence:online', presence));
+      if (positions) safeRedisCall(redis.hset('positions', positions));
+      if (presence) safeRedisCall(redis.hset('presence:online', presence));
     }
   }
 
@@ -832,7 +892,7 @@ export abstract class BaseRoom extends Room<RoomState> {
   kickByIp(ip: string, reason = 'IP blocked') {
     for (const [sid, d] of this.data) {
       if (d.ip === ip) {
-        const c = this.clients.find((cl) => cl.sessionId === sid);
+        const c = this.bySession.get(sid) ?? this.clients.find((cl) => cl.sessionId === sid);
         this.kickClient(c, WS_CLOSE.BLOCKED, reason);
       }
     }
@@ -852,7 +912,7 @@ export abstract class BaseRoom extends Room<RoomState> {
     if (Number.isFinite(exp) && exp > Date.now()) {
       d.security.mutedUntil = exp;
       d.security.muteReason = reason;
-      const client = this.clients.find((c) => c.sessionId === sid);
+      const client = this.bySession.get(sid) ?? this.clients.find((c) => c.sessionId === sid);
       if (client) {
         const retryAfterSec = Math.max(1, Math.ceil((exp - Date.now()) / 1000));
         this.emitCooldown(client, {

@@ -108,6 +108,14 @@ jobs:
             -f compose.production.yaml -f compose.smoke.yaml port caddy 80)" \
             pnpm --filter @cozy/web e2e e2e/proxy-smoke.spec.ts e2e/movement-network.spec.ts
 
+      - name: Dump smoke service logs on failure
+        if: failure()
+        run: |
+          docker compose --project-name cozy-ci-smoke --env-file infra/deploy/smoke.env \
+            -f compose.production.yaml -f compose.smoke.yaml ps -a || true
+          docker compose --project-name cozy-ci-smoke --env-file infra/deploy/smoke.env \
+            -f compose.production.yaml -f compose.smoke.yaml logs --tail=60 api realtime caddy || true
+
       - name: Stop isolated smoke services
         if: always()
         run: |

@@ -40,6 +40,73 @@ import { BoatRowingController } from './boat-rowing';
 import { VehicleLights } from './vehicle-lights';
 import { ensureWingTexture, WING_FLAP_CONFIG } from '../art/wing-textures';
 import { isRightClickPointer } from './farm-pointer';
+import {
+  AdaptiveCrowdController,
+  buildPaddedViewport,
+  type AvatarLodTier,
+  type CrowdFrameSummary,
+  type PeerPositionRef,
+} from './crowd-lod';
+
+/** Pre-baked tiny white textures tinted via Image.setTint so sparkles & motes batch into 1 WebGL draw call. */
+function ensureSharedAvatarVfxTextures(scene: Phaser.Scene): boolean {
+  if (!scene.textures) return false;
+  if (!scene.textures.exists('vfx:sparkle_star') && typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 16;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(1, 8);
+      ctx.lineTo(15, 8);
+      ctx.moveTo(8, 1);
+      ctx.lineTo(8, 15);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(8, 3);
+      ctx.lineTo(9.8, 6.2);
+      ctx.lineTo(13, 8);
+      ctx.lineTo(9.8, 9.8);
+      ctx.lineTo(8, 13);
+      ctx.lineTo(6.2, 9.8);
+      ctx.lineTo(3, 8);
+      ctx.lineTo(6.2, 6.2);
+      ctx.closePath();
+      ctx.fill();
+      scene.textures.addCanvas('vfx:sparkle_star', c);
+    }
+  }
+  if (!scene.textures.exists('vfx:glow_mote') && typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = 8;
+    c.height = 8;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath();
+      ctx.arc(4, 4, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(4, 4, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+      scene.textures.addCanvas('vfx:glow_mote', c);
+    }
+  }
+  return scene.textures.exists('vfx:sparkle_star') && scene.textures.exists('vfx:glow_mote');
+}
+
+export interface AvatarFrameContext {
+  reducedMotion: boolean;
+  windSpeedKmh: number;
+  lampBrightness: number;
+  allowDust: boolean;
+  lod: AvatarLodTier;
+}
 
 interface PlayerSnapshot {
   userId: string;
@@ -106,8 +173,10 @@ export class Avatar {
   swordGlowContainer: Phaser.GameObjects.Container | null = null;
   swordTweens: Phaser.Tweens.Tween[] = [];
   backGlowContainer: Phaser.GameObjects.Container | null = null;
+  backDecorContainer: Phaser.GameObjects.Container | null = null;
   backTweens: Phaser.Tweens.Tween[] = [];
   facingDependentBackEffects: { obj: { x: number }; baseRelX: number }[] = [];
+  private lodTier: AvatarLodTier = 'full';
   hasWings = false;
   wingTweens: Phaser.Tweens.Tween[] = [];
   wingContainer: Phaser.GameObjects.Container | null = null;
@@ -233,9 +302,62 @@ export class Avatar {
     this.shadow?.setScale?.(1, 1);
     this.shadow?.setAlpha?.(0.25);
     this.sprite.y = this.baseSpriteY;
+    this.backDecorContainer = null;
     if (this.backGlowContainer) {
       this.backGlowContainer.destroy();
       this.backGlowContainer = null;
+    }
+  }
+
+  /**
+   * Switches avatar detail tier without losing sprite, outfit, wings silhouette,
+   * vehicle, nameplate, or chat bubbles. Pauses non-visible tweens to cut CPU/GPU load in crowds.
+   */
+  setLod(tier: AvatarLodTier) {
+    if (this.lodTier === tier) return;
+    const prev = this.lodTier;
+    this.lodTier = tier;
+
+    const pauseAll = (list: Phaser.Tweens.Tween[], paused: boolean) => {
+      for (let i = 0; i < list.length; i++) {
+        const tw = list[i]!;
+        if (paused) tw.pause?.();
+        else tw.resume?.();
+      }
+    };
+
+    if (tier === 'offscreen') {
+      this.container.setVisible(false);
+      this.vehicleLights?.hide();
+      this.tractorHeadlight?.setVisible(false);
+      this.steamboatLights?.hide();
+      pauseAll(this.wingTweens, true);
+      pauseAll(this.backTweens, true);
+      pauseAll(this.rodTweens, true);
+      pauseAll(this.swordTweens, true);
+      pauseAll(this.heldFishTweens, true);
+      return;
+    }
+
+    if (prev === 'offscreen') {
+      this.container.setVisible(true);
+    }
+
+    if (tier === 'lite') {
+      // Keep avatar, wings silhouette, vehicle, boat, nameplate & bubbles crisp; mute secondary glow/mote tweens.
+      this.backDecorContainer?.setVisible(false);
+      pauseAll(this.wingTweens, false);
+      pauseAll(this.backTweens, true);
+      pauseAll(this.rodTweens, true);
+      pauseAll(this.swordTweens, true);
+      pauseAll(this.heldFishTweens, true);
+    } else {
+      this.backDecorContainer?.setVisible(true);
+      pauseAll(this.wingTweens, false);
+      pauseAll(this.backTweens, false);
+      pauseAll(this.rodTweens, false);
+      pauseAll(this.swordTweens, false);
+      pauseAll(this.heldFishTweens, false);
     }
   }
 
@@ -978,10 +1100,13 @@ export class Avatar {
       this.wingContainer = this.scene.add.container(0, 0);
       this.backGlowContainer.add(this.wingContainer);
     }
+    this.backDecorContainer = this.scene.add.container(0, 0);
+    this.backGlowContainer.add(this.backDecorContainer);
 
     const reducedMotion = useUi.getState().reducedMotion;
+    const hasBatchedVfx = ensureSharedAvatarVfxTextures(this.scene);
 
-    // Helper: Add shimmering diamond sparkle star with cross flares and additive blending
+    // Helper: Add shimmering diamond sparkle star using shared batched texture (1 WebGL draw call across all players)
     const addSparkleStar = (
       parent: Phaser.GameObjects.Container,
       relX: number,
@@ -991,45 +1116,40 @@ export class Avatar {
       delayMs: number,
       duration = 650,
     ) => {
-      const spk = this.scene.add.graphics();
+      const targetParent =
+        parent === this.backGlowContainer && this.backDecorContainer ? this.backDecorContainer : parent;
       const initialX = this.dir === 1 ? -relX : relX;
-      spk.x = initialX;
-      spk.y = relY;
-      spk.setBlendMode(Phaser.BlendModes.ADD);
+      let spk: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+      if (hasBatchedVfx) {
+        const img = this.scene.add.image(initialX, relY, 'vfx:sparkle_star');
+        img.setBlendMode(Phaser.BlendModes.ADD);
+        img.setTint(color);
+        img.setScale(size / 4.5);
+        spk = img;
+      } else {
+        const g = this.scene.add.graphics();
+        g.x = initialX;
+        g.y = relY;
+        g.setBlendMode(Phaser.BlendModes.ADD);
+        g.lineStyle(1.6, color, 0.9);
+        g.lineBetween(-size * 1.6, 0, size * 1.6, 0);
+        g.lineBetween(0, -size * 1.6, 0, size * 1.6);
+        g.fillStyle(color, 1);
+        g.fillCircle(0, 0, Math.max(1, size * 0.55));
+        spk = g;
+      }
 
-      // Light ray flares
-      spk.lineStyle(1.6, color, 0.9);
-      spk.lineBetween(-size * 1.6, 0, size * 1.6, 0);
-      spk.lineBetween(0, -size * 1.6, 0, size * 1.6);
-
-      // Diamond core
-      spk.fillStyle(color, 1);
-      spk.beginPath();
-      spk.moveTo(0, -size);
-      spk.lineTo(size * 0.35, -size * 0.35);
-      spk.lineTo(size, 0);
-      spk.lineTo(size * 0.35, size * 0.35);
-      spk.lineTo(0, size);
-      spk.lineTo(-size * 0.35, size * 0.35);
-      spk.lineTo(-size, 0);
-      spk.lineTo(-size * 0.35, -size * 0.35);
-      spk.closePath();
-      spk.fillPath();
-
-      // White hot center
-      spk.fillStyle(0xffffff, 1);
-      spk.fillCircle(0, 0, Math.max(1, size * 0.32));
-
-      parent.add(spk);
+      targetParent.add(spk);
       this.facingDependentBackEffects.push({ obj: spk, baseRelX: relX });
 
       if (!reducedMotion) {
-        spk.setScale(0.25);
+        const baseScale = hasBatchedVfx ? size / 4.5 : 1;
+        spk.setScale(0.25 * baseScale);
         spk.setAlpha(0.2);
         const tw = this.scene.tweens.add({
           targets: spk,
-          scaleX: 1.35,
-          scaleY: 1.35,
+          scaleX: 1.35 * baseScale,
+          scaleY: 1.35 * baseScale,
           alpha: 1,
           yoyo: true,
           repeat: -1,
@@ -1042,7 +1162,7 @@ export class Avatar {
       return spk;
     };
 
-    // Helper: Rising ethereal energy motes / dust drifting upward into the sky
+    // Helper: Rising ethereal energy motes using shared batched texture
     const addAscendingMotes = (
       parent: Phaser.GameObjects.Container,
       colors: number[],
@@ -1050,20 +1170,30 @@ export class Avatar {
       spreadX: number,
       riseDist: number,
     ) => {
+      const targetParent =
+        parent === this.backGlowContainer && this.backDecorContainer ? this.backDecorContainer : parent;
       for (let i = 0; i < count; i++) {
-        const p = this.scene.add.graphics();
-        p.setBlendMode(Phaser.BlendModes.ADD);
         const c = colors[i % colors.length]!;
-        p.fillStyle(c, 0.9);
-        p.fillCircle(0, 0, 1.8);
-        p.fillStyle(0xffffff, 1);
-        p.fillCircle(0, 0, 0.9);
-
         const startX = (i / (count - 1 || 1) - 0.5) * spreadX * 2;
         const startY = 8 + (i % 3) * 4;
-        p.x = startX;
-        p.y = startY;
-        parent.add(p);
+        let p: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+        if (hasBatchedVfx) {
+          const img = this.scene.add.image(startX, startY, 'vfx:glow_mote');
+          img.setBlendMode(Phaser.BlendModes.ADD);
+          img.setTint(c);
+          p = img;
+        } else {
+          const g = this.scene.add.graphics();
+          g.setBlendMode(Phaser.BlendModes.ADD);
+          g.fillStyle(c, 0.9);
+          g.fillCircle(0, 0, 1.8);
+          g.fillStyle(0xffffff, 1);
+          g.fillCircle(0, 0, 0.9);
+          g.x = startX;
+          g.y = startY;
+          p = g;
+        }
+        targetParent.add(p);
 
         if (!reducedMotion) {
           this.backTweens.push(
@@ -1350,7 +1480,7 @@ export class Avatar {
     this.swordGlowContainer?.setY(this.swordGlowContainer.y + delta);
   }
 
-  updateBoat(time: number, dtMs = 16) {
+  updateBoat(time: number, dtMs = 16, frameCtx?: AvatarFrameContext) {
     if (this.scene.scene.key !== 'ocean') {
       this.setBoatSeatOffset(0);
       this.steamboatLights?.hide();
@@ -1385,7 +1515,8 @@ export class Avatar {
       this.boatSprite.setScale(boatScale);
     }
 
-    const ui = useUi.getState();
+    const windKmh = frameCtx ? frameCtx.windSpeedKmh : useUi.getState().weather.windSpeedKmh;
+    const reduced = frameCtx ? frameCtx.reducedMotion : useUi.getState().reducedMotion;
     const pose = boatPose(
       time,
       this.container.x,
@@ -1393,11 +1524,11 @@ export class Avatar {
       boatId,
       dir,
       this.moving,
-      ui.weather.windSpeedKmh,
-      ui.reducedMotion,
+      windKmh,
+      reduced,
     );
     this.boatSprite.setY(BOAT_SPRITE_Y + pose.heave).setRotation(pose.roll);
-    if (boatId === 'boat_trawler') {
+    if (boatId === 'boat_trawler' && this.lodTier === 'full') {
       this.steamboatLights ??= new SteamboatLights(this.scene);
       this.steamboatLights.update(
         true,
@@ -1420,14 +1551,34 @@ export class Avatar {
     this.boatRowing.update(time, dtMs, this.moving, dir, boatId, seatY, pose);
   }
 
-  update(dtMs: number, time: number) {
+  update(dtMs: number, time: number, frameCtx?: AvatarFrameContext) {
+    const reduced = frameCtx ? frameCtx.reducedMotion : useUi.getState().reducedMotion;
+    const allowDust = frameCtx ? frameCtx.allowDust : true;
+    const isLite = (frameCtx?.lod ?? this.lodTier) === 'lite';
+    const lampBrightness =
+      frameCtx !== undefined
+        ? frameCtx.lampBrightness
+        : (() => {
+            const w = useUi.getState().weather;
+            return calculateBienHoaLighting(w.solarHour, w).lampBrightness;
+          })();
     const inFarmScene = this.scene.scene.key === 'farm' || this.scene.scene.key === 'farm_valley';
     const drivingTractor = Boolean(this.isDrivingTractor) && inFarmScene;
     const driving =
       !drivingTractor && Boolean(this.vehicle) && (this.scene.scene.key === 'town' || inFarmScene);
-    if (driving && !this.vehicleLights) this.vehicleLights = new VehicleLights(this.scene);
-    this.vehicleLights?.update(driving ? this.vehicle : '', this.container.x, this.container.y, this.dir);
-    const def = vehicleById(this.vehicle);
+    if (driving && !this.vehicleLights && !isLite) this.vehicleLights = new VehicleLights(this.scene);
+    if (isLite) {
+      this.vehicleLights?.hide();
+    } else {
+      this.vehicleLights?.update(
+        driving ? this.vehicle : '',
+        this.container.x,
+        this.container.y,
+        this.dir,
+        lampBrightness,
+      );
+    }
+    const def = this.vehicle ? vehicleById(this.vehicle) : undefined;
     const kind = def?.kind;
     const riding = driving && (kind === 'bicycle' || kind === 'motorcycle');
     if (riding !== this.ridingTwoWheeler) {
@@ -1444,12 +1595,11 @@ export class Avatar {
 
     this.sprite.setVisible(!driving);
     this.heldFishContainer?.setVisible(!driving && !drivingTractor);
-    this.rodGlowContainer?.setVisible(!driving && !drivingTractor);
-    this.swordGlowContainer?.setVisible(!driving && !drivingTractor);
+    this.rodGlowContainer?.setVisible(!isLite && !driving && !drivingTractor);
+    this.swordGlowContainer?.setVisible(!isLite && !driving && !drivingTractor);
     this.backGlowContainer?.setVisible((!driving && !drivingTractor) || riding);
 
     if (drivingTractor) {
-      const reduced = useUi.getState().reducedMotion;
       const step = reduced ? 0 : this.moving ? Math.floor(time / 115) % 4 : Math.floor(time / 480) % 2;
       const dir = this.dir >= 0 && this.dir <= 3 ? this.dir : 0;
       const texKey = tractorTextureKey(this.tractorTier > 0 ? this.tractorTier : 1);
@@ -1482,9 +1632,7 @@ export class Avatar {
       this.container.bringToTop(this.label);
 
       // Warm additive headlamp glow in front of tractor at dusk/night!
-      const weather = useUi.getState().weather;
-      const lamp = calculateBienHoaLighting(weather.solarHour, weather).lampBrightness;
-      if (lamp > 0.06 && this.scene.textures.exists('glow:farm_lantern')) {
+      if (!isLite && lampBrightness > 0.06 && this.scene.textures.exists('glow:farm_lantern')) {
         if (!this.tractorHeadlight) {
           this.tractorHeadlight = this.scene.add
             .image(0, 0, 'glow:farm_lantern')
@@ -1497,7 +1645,7 @@ export class Avatar {
         const hlY = this.container.y + (dir === 0 ? 18 : dir === 3 ? -48 : -14);
         this.tractorHeadlight
           .setPosition(Math.round(hlX), Math.round(hlY))
-          .setAlpha(lamp * 0.85)
+          .setAlpha(lampBrightness * 0.85)
           .setVisible(true);
       } else {
         this.tractorHeadlight?.setVisible(false);
@@ -1508,7 +1656,7 @@ export class Avatar {
     }
 
     if (driving) {
-      const frame = this.moving && !useUi.getState().reducedMotion ? 1 + (Math.floor(time / 140) % 3) : 0;
+      const frame = this.moving && !reduced ? 1 + (Math.floor(time / 140) % 3) : 0;
       const key = riding
         ? ensureRiddenVehicleTexture(this.scene, this.appearance, this.vehicle, this.dir as Dir, frame)
         : ensureVehicleTexture(this.scene, this.vehicle, this.dir, frame);
@@ -1516,14 +1664,17 @@ export class Avatar {
         this.vehicleSprite = this.scene.add.image(0, -14, key);
         this.container.addAt(this.vehicleSprite, 1);
       }
-      this.vehicleSprite.setTexture(key).setVisible(true);
+      if (this.vehicleSprite.texture?.key !== key) this.vehicleSprite.setTexture(key);
+      if (this.vehicleSprite.visible !== true) this.vehicleSprite.setVisible(true);
       // contactY=37 (61 in the composite) is aligned with the player ground point.
       this.vehicleSprite.y = riding ? -29 : -17;
-    } else this.vehicleSprite?.setVisible(false);
+    } else if (this.vehicleSprite?.visible) {
+      this.vehicleSprite.setVisible(false);
+    }
     if (drivingTractor) {
       this.shadow?.setScale?.(1.35, 1.15);
       this.shadow?.setAlpha?.(0.22);
-      if (this.moving && !useUi.getState().reducedMotion) {
+      if (this.moving && !reduced && allowDust) {
         this.dustTimer += dtMs;
         if (this.dustTimer >= 165) {
           this.dustTimer = 0;
@@ -1533,8 +1684,8 @@ export class Avatar {
       return;
     }
     if (this.scene.scene.key === 'ocean') {
-      this.updateBoat(time, dtMs);
-      if (this.moving && !useUi.getState().reducedMotion) {
+      this.updateBoat(time, dtMs, frameCtx);
+      if (this.moving && !reduced && allowDust) {
         this.dustTimer += dtMs;
         if (this.dustTimer >= 180) {
           this.dustTimer = 0;
@@ -1549,7 +1700,7 @@ export class Avatar {
         this.backGlowContainer.setRotation(this.sprite.rotation);
       }
     } else if (this.moving) {
-      if (this.hasWings && !driving && !useUi.getState().reducedMotion) {
+      if (this.hasWings && !driving && !reduced) {
         const flyBob = Math.sin(time * 0.008 + this.breathSeed) * 1.8;
         const hoverY = -4.5 + flyBob;
         this.sprite.y = this.baseSpriteY + hoverY;
@@ -1560,7 +1711,7 @@ export class Avatar {
         this.sprite.y = this.baseSpriteY;
         this.shadow?.setScale?.(1, 1);
         this.shadow?.setAlpha?.(0.25);
-        if (!useUi.getState().reducedMotion) {
+        if (!reduced && allowDust) {
           this.dustTimer += dtMs;
           if (this.dustTimer >= 220) {
             this.dustTimer = 0;
@@ -1575,9 +1726,7 @@ export class Avatar {
           const isRight = this.dir === 2;
           const bounce =
             isLeft || isRight
-              ? [0, 1, 0, -1][
-                  (this.moving && !useUi.getState().reducedMotion ? 1 + (Math.floor(time / 140) % 3) : 0) % 4
-                ]!
+              ? [0, 1, 0, -1][(this.moving && !reduced ? 1 + (Math.floor(time / 140) % 3) : 0) % 4]!
               : 0;
           const relX = isLeft ? 9 : isRight ? -9 : 0;
           this.backGlowContainer.setPosition(relX, -34 + bounce);
@@ -1587,7 +1736,7 @@ export class Avatar {
       }
     } else {
       this.dustTimer = 0;
-      if (!useUi.getState().reducedMotion) {
+      if (!reduced) {
         if (this.hasWings && !driving) {
           const hoverBob = Math.sin(time * 0.0045 + this.breathSeed) * 2.2;
           const hoverY = -3.5 + hoverBob;
@@ -1620,7 +1769,7 @@ export class Avatar {
     if (riding) {
       this.sprite.stop();
     }
-    if (this.heldFishContainer && !useUi.getState().reducedMotion) {
+    if (this.heldFishContainer && !reduced && !isLite) {
       const bob = Math.sin(time * 0.0035 + this.breathSeed) * 1.5;
       const verticalShift =
         this.boatSeatOffsetY !== 0 ? this.boatSeatOffsetY : this.sprite.y - this.baseSpriteY;
@@ -1678,6 +1827,10 @@ export class PlayerLayer {
   private playerCleanup = new Map<string, (() => void)[]>();
   private world: { width: number; height: number; blockers: Rect[]; speed?: number };
   private $: ReturnType<typeof getStateCallbacks> | undefined;
+  private crowdLod = new AdaptiveCrowdController();
+  private remotePeersScratch: PeerPositionRef[] = [];
+  private lastRealFrameAt = 0;
+  public lastCrowdSummary: CrowdFrameSummary | null = null;
 
   constructor(
     private scene: Phaser.Scene,
@@ -1805,7 +1958,11 @@ export class PlayerLayer {
         this.seq = p.seq;
         this.lastSent = null;
         this.sendAcc = 50;
-        this.scene.cameras.main.startFollow(av.container, true, 0.12, 0.12);
+        const isTilemapScene = this.scene.scene.key === 'farm' || this.scene.scene.key === 'farm_valley';
+        if (this.scene.scene.key !== 'apartment') {
+          this.scene.cameras.main.centerOn(p.x, p.y);
+          this.scene.cameras.main.startFollow(av.container, isTilemapScene, 0.16, 0.16);
+        }
       }
       if (this.$) {
         const $p = this.$(p as never) as unknown as Callbacks;
@@ -1877,10 +2034,20 @@ export class PlayerLayer {
 
   update(dtMs: number, time = 0) {
     if (!this.room.connection.isOpen) return;
-    const dt = dtMs / 1000;
+    // Measure real wall-clock frame time so prediction stays clock-locked to the authoritative server
+    // and AdaptiveCrowdController sees true FPS drops (Phaser's `delta` is smoothed/clamped by TimeStep).
+    const now = performance.now();
+    const rawRealDt = this.lastRealFrameAt > 0 ? now - this.lastRealFrameAt : dtMs;
+    this.lastRealFrameAt = now;
+    const realDtMs =
+      Number.isFinite(rawRealDt) && rawRealDt >= 1 && rawRealDt <= 250
+        ? rawRealDt
+        : Math.max(1, Math.min(100, dtMs));
+    const moveDtMs = Math.min(100, realDtMs);
+    const dt = moveDtMs / 1000;
     // A sequence identifies a direction change, not a redundant repeat of a held key.
     // WebSockets are reliable: send changes immediately, with a 1 Hz keepalive.
-    this.sendAcc += dtMs;
+    this.sendAcc += moveDtMs;
     const changed = !this.lastSent || this.input.x !== this.lastSent.x || this.input.y !== this.lastSent.y;
     const sendInterval = 1000;
     if (this.self && (this.seq === 0 || changed || this.sendAcc >= sendInterval)) {
@@ -1903,8 +2070,8 @@ export class PlayerLayer {
           this.world.speed = av.vehicle ? drivingSpeed(av.vehicle, before.x, before.y, true) : PLAYER_SPEED;
         }
       }
-      const next = this.prediction.predict(this.seq, this.input, dtMs, this.world);
-      const display = smoothMovement(av.container, before, next, dtMs);
+      const next = this.prediction.predict(this.seq, this.input, moveDtMs, this.world);
+      const display = smoothMovement(av.container, before, next, moveDtMs);
       av.container.setPosition(display.x, display.y);
       if (moving) {
         if (this.input.x < 0) av.dir = 1;
@@ -1918,8 +2085,23 @@ export class PlayerLayer {
       } else if (moving) av.updateAnim();
       this.onSelfMove?.(next.x, next.y);
     }
-    // interpolate remote players, run micro-animations, and depth-sort everyone by feet position
-    const now = performance.now();
+    // Keep camera follow frame-rate-independent across 60Hz/120Hz/144Hz displays and micro-hitches.
+    const cam = this.scene.cameras?.main;
+    if (cam && this.self && this.scene.scene.key !== 'apartment') {
+      const followLerp = 1 - Math.exp(-10 * dt);
+      cam.setLerp(followLerp, followLerp);
+    }
+    // Interpolate remote players, apply adaptive crowd LOD & camera culling, run micro-animations, and depth-sort visible avatars.
+    this.crowdLod.recordFrame(realDtMs);
+
+    const ui = useUi.getState();
+    const lighting = calculateBienHoaLighting(ui.weather.solarHour, ui.weather);
+    const viewport = buildPaddedViewport(cam?.worldView, 160);
+    const focusX = this.self ? this.self.container.x : cam ? cam.worldView.centerX : 0;
+    const focusY = this.self ? this.self.container.y : cam ? cam.worldView.centerY : 0;
+
+    // 1. Advance positions for all remote players first so frustum culling checks current coordinates.
+    this.remotePeersScratch.length = 0;
     for (const [sid, av] of this.avatars) {
       const motion = this.scripted.get(sid);
       if (motion) {
@@ -1940,15 +2122,65 @@ export class PlayerLayer {
           av.container.setPosition(sample.x, sample.y);
           av.dir = sample.dir;
           av.moving = sample.moving;
-          av.updateAnim();
         } else {
           const k = 1 - Math.exp(-dt * 10);
           av.container.x += (av.target.x - av.container.x) * k;
           av.container.y += (av.target.y - av.container.y) * k;
         }
       }
-      av.update(dtMs, time);
-      if (av.container.depth !== av.container.y) av.container.setDepth(av.container.y);
+      if (sid !== this.selfSessionId) {
+        this.remotePeersScratch.push({ id: sid, x: av.container.x, y: av.container.y });
+      }
+    }
+
+    // 2. Classify visible vs off-screen & full-VFX vs crowd-lite tiers once per frame.
+    const { tiers, summary } = this.crowdLod.classify(
+      focusX,
+      focusY,
+      this.remotePeersScratch,
+      viewport,
+      ui.graphicsQuality,
+    );
+    this.lastCrowdSummary = summary;
+
+    // 3. Reuse a single per-frame context object (0 Zustand/lighting calls inside avatar loop).
+    const selfCtx: AvatarFrameContext = {
+      reducedMotion: ui.reducedMotion,
+      windSpeedKmh: ui.weather.windSpeedKmh,
+      lampBrightness: lighting.lampBrightness,
+      allowDust: true,
+      lod: 'full',
+    };
+    const peerFullCtx: AvatarFrameContext = {
+      reducedMotion: ui.reducedMotion,
+      windSpeedKmh: ui.weather.windSpeedKmh,
+      lampBrightness: lighting.lampBrightness,
+      allowDust: summary.allowRemoteDust,
+      lod: 'full',
+    };
+    const peerLiteCtx: AvatarFrameContext = {
+      reducedMotion: ui.reducedMotion,
+      windSpeedKmh: ui.weather.windSpeedKmh,
+      lampBrightness: lighting.lampBrightness,
+      allowDust: false,
+      lod: 'lite',
+    };
+
+    for (const [sid, av] of this.avatars) {
+      if (sid === this.selfSessionId) {
+        av.setLod('full');
+        av.update(moveDtMs, time, selfCtx);
+        const depth = Math.round(av.container.y);
+        if (av.container.depth !== depth) av.container.setDepth(depth);
+        continue;
+      }
+      const tier = tiers.get(sid) ?? 'full';
+      av.setLod(tier);
+      if (tier === 'offscreen') continue;
+      av.updateAnim();
+      av.update(moveDtMs, time, tier === 'full' ? peerFullCtx : peerLiteCtx);
+      const depth = Math.round(av.container.y);
+      if (av.container.depth !== depth) av.container.setDepth(depth);
     }
   }
 

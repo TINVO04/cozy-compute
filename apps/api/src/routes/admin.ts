@@ -1,7 +1,7 @@
 import net from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { requireAdmin } from '../auth.js';
+import { invalidateUserSessionCache, requireAdmin } from '../auth.js';
 import type { AppContext } from '../context.js';
 import { withTx } from '../db.js';
 import { postLedger } from '../ledger.js';
@@ -1248,7 +1248,10 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         b,
       );
     });
-    if (b.status === 'suspended') await ctx.redis.publish('player:kick', JSON.stringify({ userId: id }));
+    if (b.status === 'suspended') {
+      await invalidateUserSessionCache(ctx.redis, id);
+      await ctx.redis.publish('player:kick', JSON.stringify({ userId: id }));
+    }
     return { ok: true };
   });
 
@@ -1271,6 +1274,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         throw forbidden('Không thể xóa tài khoản Quản trị viên (Admin).');
       }
 
+      await invalidateUserSessionCache(ctx.redis, id);
       await ctx.redis.publish('player:kick', JSON.stringify({ userId: id }));
       await ctx.redis.hdel('presence:online', id);
       await ctx.redis.hdel('positions', id);
@@ -1305,6 +1309,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
 
       if (!body.verified) {
         await tx.query('DELETE FROM sessions WHERE user_id = $1', [id]);
+        await invalidateUserSessionCache(ctx.redis, id);
       }
 
       await audit(

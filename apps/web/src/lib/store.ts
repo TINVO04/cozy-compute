@@ -73,6 +73,8 @@ export type RoomKind =
   | 'ocean'
   | 'cave';
 
+export type GraphicsQuality = 'auto' | 'high' | 'performance';
+
 export function isFarmRoomKind(kind: RoomKind): kind is 'farm' | 'farm_valley' {
   return kind === 'farm' || kind === 'farm_valley';
 }
@@ -129,6 +131,8 @@ interface UiState {
   editingApartment: boolean;
   reducedMotion: boolean;
   muted: boolean;
+  graphicsQuality: GraphicsQuality;
+  setGraphicsQuality: (q: GraphicsQuality) => void;
   myUserId: string | null;
   activePlotIndex: number | null;
   farmOwnerId: string | null;
@@ -226,6 +230,15 @@ export const useUi = create<UiState>((set) => ({
   reducedMotion:
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   muted: localStore.get(STORAGE_KEYS.MUTED) === '1',
+  graphicsQuality: (() => {
+    const saved = localStore.get(STORAGE_KEYS.GRAPHICS_QUALITY);
+    if (saved === 'high' || saved === 'performance' || saved === 'auto') return saved;
+    return 'auto';
+  })(),
+  setGraphicsQuality: (graphicsQuality) => {
+    localStore.set(STORAGE_KEYS.GRAPHICS_QUALITY, graphicsQuality);
+    set({ graphicsQuality });
+  },
   zoom: (() => {
     if (typeof window === 'undefined') return 1;
     const v = parseFloat(localStore.get(STORAGE_KEYS.ZOOM) || '1');

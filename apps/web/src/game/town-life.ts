@@ -33,12 +33,19 @@ interface ActorView {
   art: Phaser.GameObjects.Graphics;
   shadow: Phaser.GameObjects.Ellipse;
   bubble: Phaser.GameObjects.Text;
+  lastSpeech: string;
+  lastPaintKey: string;
+  lastShadowW: number;
+  lastShadowH: number;
 }
 
 /** Server snapshots supply behavior; the client animates and interpolates artwork. */
 export class TownLifeLayer {
   private views = new Map<string, ActorView>();
   private actors: TownActor[] = [];
+  private activeIdsScratch = new Set<string>();
+  private lastButtonText = '';
+  private lastButtonHidden = true;
   private nearest: TownActor | undefined;
   private nearestCat: TownActor | undefined;
   private carriedCat: TownActor | null = null;
@@ -137,7 +144,7 @@ export class TownLifeLayer {
       (!ui.room.kind || ui.room.kind === 'town') &&
       !ui.panel &&
       !ui.activity &&
-      !document.querySelector('.backdrop') &&
+      !ui.inspectUserId &&
       !el?.matches('input, textarea, select, [contenteditable]')
     );
   }
@@ -328,50 +335,81 @@ export class TownLifeLayer {
         this.carriedCatView = null;
       }
 
-      this.nearestCat = pos
-        ? actors
-            .filter((a) => a.kind === 'cat' && Math.hypot(a.x - pos.x, a.y - pos.y) <= 34)
-            .sort((a, b) => Math.hypot(a.x - pos.x, a.y - pos.y) - Math.hypot(b.x - pos.x, b.y - pos.y))[0]
-        : undefined;
+      let bestCat: TownActor | undefined;
+      let bestCatDistSq = 34 * 34;
+      let bestVendor: TownActor | undefined;
+      let bestVendorDistSq = VENDOR_RADIUS * VENDOR_RADIUS;
+      if (pos) {
+        for (let i = 0; i < actors.length; i++) {
+          const a = actors[i]!;
+          const dx = a.x - pos.x;
+          const dy = a.y - pos.y;
+          const dSq = dx * dx + dy * dy;
+          if (a.kind === 'cat' && dSq <= bestCatDistSq) {
+            bestCatDistSq = dSq;
+            bestCat = a;
+          } else if (a.kind === 'vendor' && dSq <= bestVendorDistSq) {
+            bestVendorDistSq = dSq;
+            bestVendor = a;
+          }
+        }
+      }
+      this.nearestCat = bestCat;
+      this.nearest = bestVendor;
 
-      this.nearest = pos
-        ? actors
-            .filter((a) => a.kind === 'vendor' && Math.hypot(a.x - pos.x, a.y - pos.y) <= VENDOR_RADIUS)
-            .sort((a, b) => Math.hypot(a.x - pos.x, a.y - pos.y) - Math.hypot(b.x - pos.x, b.y - pos.y))[0]
-        : undefined;
+      const distCat = bestCat ? Math.sqrt(bestCatDistSq) : Infinity;
+      const distVendor = bestVendor ? Math.sqrt(bestVendorDistSq) : Infinity;
 
-      const distCat =
-        this.nearestCat && pos ? Math.hypot(this.nearestCat.x - pos.x, this.nearestCat.y - pos.y) : Infinity;
-      const distVendor =
-        this.nearest && pos ? Math.hypot(this.nearest.x - pos.x, this.nearest.y - pos.y) : Infinity;
-
-      this.button.hidden = (!this.nearestCat && !this.nearest) || !this.canInteract();
-      if (this.nearest && distVendor <= 52) {
-        this.button.textContent = `E · Trò chuyện với ${STREET_VENDORS[this.nearest.variant]!.name}`;
-        this.button.onclick = () => {
-          if (this.nearest) this.talk(this.nearest.id);
-        };
-      } else if (this.nearestCat && distCat <= 34) {
-        const catName = CAT_NAMES[this.nearestCat.variant] ?? 'mèo';
-        this.button.textContent = `E · Bế ${catName}`;
-        this.button.onclick = () => {
-          if (this.nearestCat) this.pickUpCat(this.nearestCat);
-        };
-      } else if (this.nearest) {
-        this.button.textContent = `E · Trò chuyện với ${STREET_VENDORS[this.nearest.variant]!.name}`;
-        this.button.onclick = () => {
-          if (this.nearest) this.talk(this.nearest.id);
-        };
+      const shouldHideBtn = (!this.nearestCat && !this.nearest) || !this.canInteract();
+      if (shouldHideBtn !== this.lastButtonHidden) {
+        this.button.hidden = shouldHideBtn;
+        this.lastButtonHidden = shouldHideBtn;
+      }
+      if (!shouldHideBtn) {
+        let nextLabel = '';
+        if (this.nearest && distVendor <= 52) {
+          nextLabel = `E · Trò chuyện với ${STREET_VENDORS[this.nearest.variant]!.name}`;
+          this.button.onclick = () => {
+            if (this.nearest) this.talk(this.nearest.id);
+          };
+        } else if (this.nearestCat && distCat <= 34) {
+          const catName = CAT_NAMES[this.nearestCat.variant] ?? 'mèo';
+          nextLabel = `E · Bế ${catName}`;
+          this.button.onclick = () => {
+            if (this.nearestCat) this.pickUpCat(this.nearestCat);
+          };
+        } else if (this.nearest) {
+          nextLabel = `E · Trò chuyện với ${STREET_VENDORS[this.nearest.variant]!.name}`;
+          this.button.onclick = () => {
+            if (this.nearest) this.talk(this.nearest.id);
+          };
+        }
+        if (nextLabel && nextLabel !== this.lastButtonText) {
+          this.button.textContent = nextLabel;
+          this.lastButtonText = nextLabel;
+        }
       }
     }
 
-    const ids = new Set(actors.map((a) => a.id));
+    this.activeIdsScratch.clear();
+    for (let i = 0; i < actors.length; i++) {
+      this.activeIdsScratch.add(actors[i]!.id);
+    }
     for (const [id, v] of this.views)
-      if (!ids.has(id)) {
+      if (!this.activeIdsScratch.has(id)) {
         v.root.destroy(true);
         this.views.delete(id);
       }
-    for (const a of actors) {
+
+    const cam = this.scene.cameras?.main;
+    const vw = cam && cam.worldView.width > 0 ? cam.worldView : null;
+    const vpLeft = vw ? vw.x - 140 : -Infinity;
+    const vpRight = vw ? vw.x + vw.width + 140 : Infinity;
+    const vpTop = vw ? vw.y - 140 : -Infinity;
+    const vpBottom = vw ? vw.y + vw.height + 140 : Infinity;
+
+    for (let i = 0; i < actors.length; i++) {
+      const a = actors[i]!;
       let v = this.views.get(a.id);
       if (!v) {
         const shadow = this.scene.add.ellipse(0, 0, a.kind === 'vendor' ? 52 : 14, 7, 0x1e293b, 0.25);
@@ -399,39 +437,77 @@ export class TownLifeLayer {
             else this.pickUpCat(a);
           });
         }
-        v = { root, shadow, art, bubble };
+        v = {
+          root,
+          shadow,
+          art,
+          bubble,
+          lastSpeech: '',
+          lastPaintKey: '',
+          lastShadowW: a.kind === 'vendor' ? 52 : 14,
+          lastShadowH: 7,
+        };
         this.views.set(a.id, v);
       }
 
       // Hide ground cat view while being carried
       if (this.carriedCat && a.id === this.carriedCat.id) {
-        v.root.setVisible(false);
+        if (v.root.visible) v.root.setVisible(false);
         if (pos) {
           v.root.setPosition(pos.x, pos.y + 4);
         }
+        continue;
       } else if (a.mode === 'carried') {
-        v.root.setVisible(false);
-      } else {
-        v.root.setVisible(true);
-        const alpha = 1 - Math.exp(-Math.min(delta, 100) / 55);
-        v.root.x += (a.x - v.root.x) * alpha;
-        v.root.y += (a.y - v.root.y) * alpha;
+        if (v.root.visible) v.root.setVisible(false);
+        continue;
       }
-      v.root.setDepth(v.root.y + (a.altitude > 0 ? 90 : 1));
-      v.art.setY(-a.altitude);
-      v.shadow.setSize(
-        a.kind === 'vendor' ? 52 : a.mode === 'sleeping' ? 22 : 14,
-        a.kind === 'vendor' ? 7 : 6,
-      );
-      v.shadow.setAlpha(a.altitude > 0 ? 0.1 : 0.22);
-      v.bubble.setText(a.speech).setVisible(!!a.speech && this.dismissed !== a.id);
-      this.paint(v.art, a, time);
+
+      const alpha = 1 - Math.exp(-Math.min(delta, 100) / 55);
+      v.root.x += (a.x - v.root.x) * alpha;
+      v.root.y += (a.y - v.root.y) * alpha;
+
+      // Off-screen frustum culling: skip graphics redraw, depth sort, and text updates when out of view.
+      const onScreen = v.root.x >= vpLeft && v.root.x <= vpRight && v.root.y >= vpTop && v.root.y <= vpBottom;
+      if (!onScreen) {
+        if (v.root.visible) v.root.setVisible(false);
+        continue;
+      }
+      if (!v.root.visible) v.root.setVisible(true);
+
+      const nextDepth = v.root.y + (a.altitude > 0 ? 90 : 1);
+      if (v.root.depth !== nextDepth) v.root.setDepth(nextDepth);
+      if (v.art.y !== -a.altitude) v.art.setY(-a.altitude);
+      const sw = a.kind === 'vendor' ? 52 : a.mode === 'sleeping' ? 22 : 14;
+      const sh = a.kind === 'vendor' ? 7 : 6;
+      if (v.lastShadowW !== sw || v.lastShadowH !== sh) {
+        v.shadow.setSize(sw, sh);
+        v.lastShadowW = sw;
+        v.lastShadowH = sh;
+      }
+      const nextShadowAlpha = a.altitude > 0 ? 0.1 : 0.22;
+      if (v.shadow.alpha !== nextShadowAlpha) v.shadow.setAlpha(nextShadowAlpha);
+      if (v.lastSpeech !== a.speech) {
+        v.bubble.setText(a.speech);
+        v.lastSpeech = a.speech;
+      }
+      const bubbleVis = !!a.speech && this.dismissed !== a.id;
+      if (v.bubble.visible !== bubbleVis) v.bubble.setVisible(bubbleVis);
+
+      // Only clear & redraw Phaser Graphics when animation phase/pose actually changes (~7-10Hz vs 60Hz).
+      const idIdx = Number(a.id.split('-')[1] || 0);
+      const phase = Math.floor(time / (a.kind === 'pigeon' ? 95 : 150) + idIdx) % 4;
+      const sleepStep = a.kind === 'cat' && a.mode === 'sleeping' ? Math.floor(time / 120) : 0;
+      const vendorTick = a.kind === 'vendor' ? Math.floor(time / 140) : 0;
+      const paintKey = `${a.mode}:${a.dir}:${a.moving ? 1 : 0}:${phase}:${sleepStep}:${vendorTick}`;
+      if (v.lastPaintKey !== paintKey) {
+        v.lastPaintKey = paintKey;
+        this.paint(v.art, a, time, phase);
+      }
     }
   }
 
-  private paint(g: Phaser.GameObjects.Graphics, a: TownActor, time: number) {
+  private paint(g: Phaser.GameObjects.Graphics, a: TownActor, time: number, phase: number) {
     g.clear();
-    const phase = Math.floor(time / (a.kind === 'pigeon' ? 95 : 150) + Number(a.id.split('-')[1])) % 4;
     g.setScale(a.dir === 1 ? -1 : 1, 1);
     const box = (color: number, x: number, y: number, w: number, h: number) => {
       g.fillStyle(color).fillRect(x, y, w, h);

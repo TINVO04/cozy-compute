@@ -7,6 +7,8 @@ import { useUi } from '../lib/store';
 export class VehicleLights {
   private beam: Phaser.GameObjects.Image;
   private bulbs: Phaser.GameObjects.Graphics;
+  private bulbsDrawn = true;
+  private lastKey = '';
   constructor(scene: Phaser.Scene) {
     const key = 'vehicle:headlight-beam';
     if (!scene.textures.exists(key)) {
@@ -36,13 +38,35 @@ export class VehicleLights {
       .setVisible(false);
     this.bulbs = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD).setDepth(2602);
   }
-  update(id: string, x: number, y: number, dir: number) {
-    const vehicle = vehicleById(id);
-    const weather = useUi.getState().weather;
-    const brightness = calculateBienHoaLighting(weather.solarHour, weather).lampBrightness;
+  hide() {
+    if (this.beam.visible) this.beam.setVisible(false);
+    if (this.bulbsDrawn) {
+      this.bulbs.clear();
+      this.bulbsDrawn = false;
+      this.lastKey = '';
+    }
+  }
+  update(id: string, x: number, y: number, dir: number, precomputedBrightness?: number) {
+    const vehicle = id ? vehicleById(id) : undefined;
+    let brightness = precomputedBrightness;
+    if (brightness === undefined) {
+      const weather = useUi.getState().weather;
+      brightness = calculateBienHoaLighting(weather.solarHour, weather).lampBrightness;
+    }
+    if (!vehicle || brightness <= 0.05) {
+      this.hide();
+      return;
+    }
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    const qb = Math.round(brightness * 25);
+    const key = `${id}:${rx}:${ry}:${dir}:${qb}`;
+    if (key === this.lastKey && this.beam.visible) return;
+    this.lastKey = key;
+
     this.bulbs.clear();
-    this.beam.setVisible(Boolean(vehicle) && brightness > 0.05);
-    if (!vehicle || brightness <= 0.05) return;
+    this.bulbsDrawn = true;
+    this.beam.setVisible(true);
     // Avatar directions: down, left, right, up.
     const angle = [Math.PI / 2, Math.PI, 0, -Math.PI / 2][dir] ?? 0;
     const dx = Math.cos(angle),

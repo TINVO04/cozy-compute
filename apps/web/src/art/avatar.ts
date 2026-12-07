@@ -1088,8 +1088,25 @@ export function avatarSheet(
   return c;
 }
 
-/** Data URL portrait of an avatar, for UI surfaces. */
+const PORTRAIT_CACHE_LIMIT = 128;
+const portraitCache = new Map<string, string>();
+
+/** Data URL portrait of an avatar, for UI surfaces (LRU-cached to prevent canvas toDataURL churn on React renders). */
 export function avatarPortrait(a: Appearance, scale = 4, dir: Dir = 0): string {
   const size = Math.max(64, scale * 24);
-  return chibiAvatarPortrait(a, size, dir);
+  const key = `${appearanceKey(a)}:${size}:${dir}`;
+  const hit = portraitCache.get(key);
+  if (hit) {
+    // Refresh recency for LRU eviction
+    portraitCache.delete(key);
+    portraitCache.set(key, hit);
+    return hit;
+  }
+  const url = chibiAvatarPortrait(a, size, dir);
+  portraitCache.set(key, url);
+  if (portraitCache.size > PORTRAIT_CACHE_LIMIT) {
+    const oldest = portraitCache.keys().next().value;
+    if (oldest !== undefined) portraitCache.delete(oldest);
+  }
+  return url;
 }

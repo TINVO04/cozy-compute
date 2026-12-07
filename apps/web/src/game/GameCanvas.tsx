@@ -32,7 +32,12 @@ export function GameCanvas() {
       parent: ref.current,
       backgroundColor: '#2a2438',
       pixelArt: true,
-      roundPixels: true,
+      roundPixels: false,
+      render: {
+        pixelArt: true,
+        antialias: false,
+        powerPreference: 'high-performance',
+      },
       scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
       input: { keyboard: true, mouse: { preventDefaultWheel: false } },
       audio: { noAudio: true },

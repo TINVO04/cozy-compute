@@ -48,8 +48,16 @@ export class MovementPrediction {
 }
 
 export function smoothMovement(display: Position, before: Position, after: Position, dtMs: number): Position {
-  const moved = { x: display.x + after.x - before.x, y: display.y + after.y - before.y };
-  if (Math.hypot(after.x - moved.x, after.y - moved.y) > 48) return { ...after };
+  const stepX = after.x - before.x;
+  const stepY = after.y - before.y;
+  const moved = { x: display.x + stepX, y: display.y + stepY };
+  const errX = after.x - moved.x;
+  const errY = after.y - moved.y;
+  const errDist = Math.hypot(errX, errY);
+  if (errDist > 48) return { ...after };
+  // Ignore tiny sub-pixel float32/quantization jitter while actively moving so velocity never oscillates.
+  const isMoving = Math.abs(stepX) > 1e-4 || Math.abs(stepY) > 1e-4;
+  if (isMoving && errDist < 0.35) return moved;
   const blend = 1 - Math.exp((-12 * Math.max(0, Math.min(dtMs, 250))) / 1000);
-  return { x: moved.x + (after.x - moved.x) * blend, y: moved.y + (after.y - moved.y) * blend };
+  return { x: moved.x + errX * blend, y: moved.y + errY * blend };
 }

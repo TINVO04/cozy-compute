@@ -44,6 +44,8 @@ export class WindSystem {
   private fountainCascades: Phaser.GameObjects.Sprite | null = null;
   private awningFringe: Phaser.GameObjects.Graphics | null = null;
   private particleTimer: Phaser.Time.TimerEvent | null = null;
+  private petalPool: Phaser.GameObjects.Image[] = [];
+  private lastAwningRedrawAt = 0;
   private lastGustTriggerAt = 0;
 
   constructor(scene: Phaser.Scene) {
@@ -300,6 +302,12 @@ export class WindSystem {
   }
 
   private spawnWindPetal(windKmh: number) {
+    if (
+      useUi.getState().graphicsQuality === 'performance' &&
+      this.petalPool.filter((p) => p.active).length >= 6
+    ) {
+      return;
+    }
     const isLeaf = Math.random() < 0.25;
     const isMagenta = Math.random() < 0.35;
     const tex = isLeaf ? 'particle:leaf:gold' : isMagenta ? 'particle:petal:magenta' : 'particle:petal:red';
@@ -308,27 +316,37 @@ export class WindSystem {
     const startX = cam.worldView.x - 20 + Math.random() * (cam.worldView.width * 0.7);
     const startY = cam.worldView.y + Math.random() * cam.worldView.height;
 
-    const p = this.scene.add
-      .image(startX, startY, tex)
-      .setOrigin(0.5, 0.5)
+    let p = this.petalPool.find((item) => !item.active);
+    if (!p) {
+      if (this.petalPool.length >= 24) return;
+      p = this.scene.add.image(startX, startY, tex).setOrigin(0.5, 0.5).setDepth(3000);
+      this.petalPool.push(p);
+    }
+    p.setTexture(tex)
+      .setActive(true)
+      .setVisible(true)
+      .setPosition(startX, startY)
+      .setAngle(0)
       .setScale(0.8 + Math.random() * 0.4)
-      .setAlpha(0.85)
-      .setDepth(3000);
+      .setAlpha(0.85);
 
     const speedMultiplier = Math.max(0.6, windKmh / 15);
     const duration = (2600 + Math.random() * 1400) / speedMultiplier;
     const driftX = (180 + Math.random() * 160) * speedMultiplier;
     const driftY = 40 + Math.random() * 80;
 
+    const petal = p;
     this.scene.tweens.add({
-      targets: p,
+      targets: petal,
       x: startX + driftX,
       y: startY + driftY,
       angle: 180 + Math.random() * 360,
       alpha: 0,
       duration,
       ease: 'Sine.easeOut',
-      onComplete: () => p.destroy(),
+      onComplete: () => {
+        petal.setActive(false).setVisible(false);
+      },
     });
   }
 
@@ -353,9 +371,15 @@ export class WindSystem {
     // Natural oscillating gust wave
     const naturalGust = 1.0 + Math.sin(time * 0.001) * 0.25 + gustBoost;
 
-    // 1. Update Trees
-    // Root stays completely anchored at (0.5, 1.0); calm weather is peaceful (max 0.35 deg).
-    // Strong sway ONLY occurs during thunderstorm, heavy rain, or storm gusts (>26 km/h).
+    // Camera frustum bounds (padded) to skip off-screen tree/curtain/awning math.
+    const cam = this.scene.cameras?.main;
+    const vw = cam && cam.worldView.width > 0 ? cam.worldView : null;
+    const vpLeft = vw ? vw.x - 100 : -Infinity;
+    const vpRight = vw ? vw.x + vw.width + 100 : Infinity;
+    const vpTop = vw ? vw.y - 100 : -Infinity;
+    const vpBottom = vw ? vw.y + vw.height + 100 : Infinity;
+
+    // 1. Update Trees (only within camera viewport)
     if (!reducedMotion) {
       const isStormOrRain =
         weather.condition === 'thunderstorm' ||
@@ -368,9 +392,11 @@ export class WindSystem {
         maxAngle = Math.min(2.4, 0.4 + (windKmh / 22) * 1.0 * naturalGust);
       }
 
-      for (const t of this.trees) {
-        const sway = Math.sin(time * 0.0018 + t.phase) * maxAngle * t.flexibility;
-        t.image.angle = sway;
+      for (let i = 0; i < this.trees.length; i++) {
+        const t = this.trees[i]!;
+        const img = t.image;
+        if (img.x < vpLeft || img.x > vpRight || img.y < vpTop || img.y > vpBottom) continue;
+        img.angle = Math.sin(time * 0.0018 + t.phase) * maxAngle * t.flexibility;
       }
     }
 
@@ -386,20 +412,25 @@ export class WindSystem {
       f.sprite.angle = f.baseAngle + (Math.sin(time * 0.004) * 1.5 - lift);
     }
 
-    // 3. Update Swaying Apartment Curtains (Top anchored, bottom hem flutters)
+    // 3. Update Swaying Apartment Curtains (only when visible)
     if (!reducedMotion) {
-      for (const c of this.curtains) {
+      for (let i = 0; i < this.curtains.length; i++) {
+        const c = this.curtains[i]!;
+        if (c.baseX < vpLeft || c.baseX > vpRight || c.image.y < vpTop || c.image.y > vpBottom) continue;
         const sway = Math.sin(time * 0.0025 + c.phase) * (1.2 + windKmh * 0.04);
         c.image.x = c.baseX + sway;
         c.image.angle = sway * 1.0;
       }
     }
 
-    // 4. Update Com Ga 68 Awning Fringe
-    if (!reducedMotion && this.awningFringe) {
+    // 4. Update Com Ga 68 Awning Fringe (throttled to ~15 FPS and culled when off-screen)
+    if (!reducedMotion && this.awningFringe && time - this.lastAwningRedrawAt >= 66) {
       const comGaX = 11 * TILE;
       const awnBottomY = 16 * TILE + 74;
-      this.drawAwningFringe(comGaX, awnBottomY, 160, time * 0.0035);
+      if (comGaX + 160 >= vpLeft && comGaX <= vpRight && awnBottomY >= vpTop && awnBottomY <= vpBottom) {
+        this.lastAwningRedrawAt = time;
+        this.drawAwningFringe(comGaX, awnBottomY, 160, time * 0.0035);
+      }
     }
 
     // 5. Update Spinning Pinwheels on Vendor Carts (Rotates continuously in front of carts)
@@ -415,6 +446,8 @@ export class WindSystem {
   cleanup() {
     this.particleTimer?.destroy();
     this.particleTimer = null;
+    this.petalPool.forEach((p) => p.destroy());
+    this.petalPool = [];
     this.awningFringe?.destroy();
     this.awningFringe = null;
     this.flags.forEach((f) => f.sprite.destroy());

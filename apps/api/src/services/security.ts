@@ -1,6 +1,7 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import net from 'node:net';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { invalidateUserSessionCache } from '../auth.js';
 import type { AppContext } from '../context.js';
 import {
   accountBlockedError,
@@ -542,6 +543,7 @@ export async function createSecurityBlock(
 
   if (input.targetType === 'user' && input.kickSessions !== false) {
     await ctx.db.query('DELETE FROM sessions WHERE user_id = $1', [target]).catch(() => undefined);
+    await invalidateUserSessionCache(ctx.redis, target);
     await ctx.redis
       .publish('player:kick', JSON.stringify({ userId: target, reason: 'account_blocked' }))
       .catch(() => undefined);

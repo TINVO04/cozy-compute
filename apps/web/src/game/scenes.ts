@@ -158,7 +158,7 @@ export abstract class WorldScene extends Phaser.Scene {
   private isWorldInputBlocked(allowWhileTyping = false): boolean {
     const ui = useUi.getState();
     return (
-      !!document.querySelector('.martial-backdrop') ||
+      (this.scene.key === 'martial' && !!document.querySelector('.martial-backdrop')) ||
       !!document.querySelector('.backdrop') ||
       (!allowWhileTyping && typing()) ||
       ui.panel !== null ||
@@ -170,7 +170,9 @@ export abstract class WorldScene extends Phaser.Scene {
 
   create() {
     registerActiveWorldScene(this);
-    this.cameras.main.setRoundPixels(true);
+    // Keep roundPixels on Tiled farm tilemaps to prevent seam lines; allow smooth sub-world-pixel
+    // scrolling on pre-baked maps (town, ocean, cave, interiors) to eliminate 2px camera judder.
+    this.cameras.main.setRoundPixels(this.scene.key === 'farm' || this.scene.key === 'farm_valley');
     this.cameras.main.setBackgroundColor('#2a2438');
     const kb = this.input.keyboard!;
     kb.disableGlobalCapture();
@@ -463,6 +465,7 @@ export class TownScene extends WorldScene {
   private spawnCooldownUntil = 0;
   private windSystem: WindSystem | null = null;
   private precipSystem: PrecipitationSystem | null = null;
+  private townActorsBuf: TownActor[] = [];
 
   private notifyBarricade() {
     const now = Date.now();
@@ -543,7 +546,11 @@ export class TownScene extends WorldScene {
     super.update(time, delta);
     const actors = (net.room?.state as { townActors?: { values(): IterableIterator<TownActor> } } | undefined)
       ?.townActors;
-    this.townLife?.update(actors ? [...actors.values()] : [], time, delta, useUi.getState().weather);
+    this.townActorsBuf.length = 0;
+    if (actors) {
+      for (const a of actors.values()) this.townActorsBuf.push(a);
+    }
+    this.townLife?.update(this.townActorsBuf, time, delta, useUi.getState().weather);
     this.updateTraffic?.();
     this.syncDockedBoat();
     this.fishingController?.update(time, delta);

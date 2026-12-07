@@ -22,6 +22,8 @@ interface LightingRefs {
   lanternGlows: Phaser.GameObjects.Image[];
   kioskGlow: Phaser.GameObjects.Image | null;
   fountainGlow: Phaser.GameObjects.Image | null;
+  lastTint: number;
+  lastLampBrightness: number;
 }
 
 let activeLighting: LightingRefs | null = null;
@@ -457,6 +459,8 @@ export function setupTownLighting(scene: Phaser.Scene) {
     lanternGlows,
     kioskGlow,
     fountainGlow,
+    lastTint: -1,
+    lastLampBrightness: -1,
   };
 }
 
@@ -468,38 +472,55 @@ export function updateAtmosphere(_scene: Phaser.Scene, _time: number, _delta: nu
   const weather = useUi.getState().weather;
   const target = calculateBienHoaLighting(weather.solarHour, weather);
 
-  // Smoothly blend ambient filter alpha and color
-  activeLighting.ambientOverlay.setTint(target.color);
-  activeLighting.ambientOverlay.alpha = Phaser.Math.Linear(
-    activeLighting.ambientOverlay.alpha,
-    target.alpha,
-    0.05,
-  );
-
-  // Modulate streetlamp halos based on ambient night darkness (bright warm golden bloom)
-  const lampAlpha = 0.82 * target.lampBrightness;
-  for (const lamp of activeLighting.lampGlows) {
-    lamp.alpha = lampAlpha;
+  // Smoothly blend ambient filter alpha and color, hiding full-map overlay when transparent
+  if (activeLighting.lastTint !== target.color) {
+    activeLighting.ambientOverlay.setTint(target.color);
+    activeLighting.lastTint = target.color;
+  }
+  const curAlpha = activeLighting.ambientOverlay.alpha;
+  const nextAlpha =
+    Math.abs(target.alpha - curAlpha) < 0.002
+      ? target.alpha
+      : Phaser.Math.Linear(curAlpha, target.alpha, 0.05);
+  if (nextAlpha !== curAlpha) {
+    activeLighting.ambientOverlay.alpha = nextAlpha;
+  }
+  const showAmbient = nextAlpha >= 0.004;
+  if (activeLighting.ambientOverlay.visible !== showAmbient) {
+    activeLighting.ambientOverlay.setVisible(showAmbient);
   }
 
-  // Modulate warm pavement light pool on road tiles
-  const puddleAlpha = 0.72 * target.lampBrightness;
-  for (const puddle of activeLighting.lampPuddles) {
-    puddle.alpha = puddleAlpha;
-  }
+  // Dirty-check & hide all 42 ADD-blend lamps when daytime lampBrightness === 0 to avoid GPU batch flushes.
+  if (Math.abs(target.lampBrightness - activeLighting.lastLampBrightness) >= 0.004) {
+    activeLighting.lastLampBrightness = target.lampBrightness;
+    const lampsOn = target.lampBrightness >= 0.01;
+    const lampAlpha = 0.82 * target.lampBrightness;
+    for (let i = 0; i < activeLighting.lampGlows.length; i++) {
+      const lamp = activeLighting.lampGlows[i]!;
+      if (lamp.visible !== lampsOn) lamp.setVisible(lampsOn);
+      if (lampsOn) lamp.alpha = lampAlpha;
+    }
 
-  // Modulate carriage lanterns beside doors
-  const lanternAlpha = 0.45 * target.lampBrightness;
-  for (const lantern of activeLighting.lanternGlows) {
-    lantern.alpha = lanternAlpha;
-  }
+    const puddleAlpha = 0.72 * target.lampBrightness;
+    for (let i = 0; i < activeLighting.lampPuddles.length; i++) {
+      const puddle = activeLighting.lampPuddles[i]!;
+      if (puddle.visible !== lampsOn) puddle.setVisible(lampsOn);
+      if (lampsOn) puddle.alpha = puddleAlpha;
+    }
 
-  // CyberNet and Fountain bloom slightly boost in darkness
-  if (activeLighting.kioskGlow) {
-    activeLighting.kioskGlow.alpha = 0.55 + 0.35 * target.lampBrightness;
-  }
-  if (activeLighting.fountainGlow) {
-    activeLighting.fountainGlow.alpha = 0.5 + 0.32 * target.lampBrightness;
+    const lanternAlpha = 0.45 * target.lampBrightness;
+    for (let i = 0; i < activeLighting.lanternGlows.length; i++) {
+      const lantern = activeLighting.lanternGlows[i]!;
+      if (lantern.visible !== lampsOn) lantern.setVisible(lampsOn);
+      if (lampsOn) lantern.alpha = lanternAlpha;
+    }
+
+    if (activeLighting.kioskGlow) {
+      activeLighting.kioskGlow.alpha = 0.55 + 0.35 * target.lampBrightness;
+    }
+    if (activeLighting.fountainGlow) {
+      activeLighting.fountainGlow.alpha = 0.5 + 0.32 * target.lampBrightness;
+    }
   }
 }
 
@@ -518,7 +539,9 @@ export function setupTownParticles(scene: Phaser.Scene) {
   const reducedMotion = useUi.getState().reducedMotion;
   if (reducedMotion) return;
 
-  // 1. Chimney Smoke Emitters for each building
+  // 1. Chimney Smoke Emitters for each building (frustum-culled & pooled)
+  const smokePool: Phaser.GameObjects.Image[] = [];
+  const MAX_SMOKE_POOL = 24;
   BUILDINGS.forEach((b) => {
     const chimX = b.rect.x + b.rect.w - 14;
     const chimY = b.rect.y - BUILDING_ROOF + 2;
@@ -526,22 +549,44 @@ export function setupTownParticles(scene: Phaser.Scene) {
 
     const spawnPuff = () => {
       if (!scene.sys || !scene.sys.displayList || !scene.scene.isActive()) return;
-      const puff = scene.add
-        .image(chimX + (Math.random() * 4 - 2), chimY, 'particle:smoke')
-        .setOrigin(0.5, 0.5)
+      const cam = scene.cameras?.main;
+      if (cam && cam.worldView.width > 0) {
+        const vw = cam.worldView;
+        if (
+          chimX < vw.x - 64 ||
+          chimX > vw.x + vw.width + 64 ||
+          chimY < vw.y - 64 ||
+          chimY > vw.y + vw.height + 64
+        ) {
+          return;
+        }
+      }
+      let puff = smokePool.find((img) => !img.active);
+      if (!puff) {
+        if (smokePool.length >= MAX_SMOKE_POOL) return;
+        puff = scene.add.image(chimX, chimY, 'particle:smoke').setOrigin(0.5, 0.5);
+        smokePool.push(puff);
+      }
+      puff
+        .setActive(true)
+        .setVisible(true)
+        .setPosition(chimX + (Math.random() * 4 - 2), chimY)
         .setScale(0.5)
         .setAlpha(0.48)
         .setDepth(depth);
 
+      const target = puff;
       scene.tweens.add({
-        targets: puff,
+        targets: target,
         y: chimY - 32 - Math.random() * 12,
         x: chimX + 8 + Math.random() * 10,
         scale: 1.35 + Math.random() * 0.3,
         alpha: 0,
         duration: 2400 + Math.random() * 400,
         ease: 'Quad.easeOut',
-        onComplete: () => puff.destroy(),
+        onComplete: () => {
+          target.setActive(false).setVisible(false);
+        },
       });
     };
 
@@ -583,7 +628,9 @@ export function setupTownParticles(scene: Phaser.Scene) {
     });
   }
 
-  // 3. Water Ripple Wavelets (around fountain and pier)
+  // 3. Water Ripple Wavelets (around fountain and pier — frustum-culled & pooled)
+  const ripplePool: Phaser.GameObjects.Image[] = [];
+  const MAX_RIPPLE_POOL = 18;
   const ripplePoints = [
     { x: 24 * TILE, y: 17 * TILE - 20 },
     { x: 24 * TILE - 14, y: 17 * TILE - 16 },
@@ -599,21 +646,42 @@ export function setupTownParticles(scene: Phaser.Scene) {
       loop: true,
       callback: () => {
         if (!scene.sys || !scene.sys.displayList || !scene.scene.isActive()) return;
-        const ripple = scene.add
-          .image(pt.x + (Math.random() * 12 - 6), pt.y + (Math.random() * 8 - 4), 'particle:ripple')
-          .setOrigin(0.5, 0.5)
-          .setScale(0.35)
-          .setAlpha(0.65)
-          .setDepth(-8);
+        const cam = scene.cameras?.main;
+        if (cam && cam.worldView.width > 0) {
+          const vw = cam.worldView;
+          if (
+            pt.x < vw.x - 48 ||
+            pt.x > vw.x + vw.width + 48 ||
+            pt.y < vw.y - 48 ||
+            pt.y > vw.y + vw.height + 48
+          ) {
+            return;
+          }
+        }
+        let ripple = ripplePool.find((img) => !img.active);
+        if (!ripple) {
+          if (ripplePool.length >= MAX_RIPPLE_POOL) return;
+          ripple = scene.add.image(pt.x, pt.y, 'particle:ripple').setOrigin(0.5, 0.5).setDepth(-8);
+          ripplePool.push(ripple);
+        }
+        ripple
+          .setActive(true)
+          .setVisible(true)
+          .setPosition(pt.x + (Math.random() * 12 - 6), pt.y + (Math.random() * 8 - 4))
+          .setScale(0.35, 0.35)
+          .setAlpha(0.65);
 
+        const target = ripple;
         scene.tweens.add({
-          targets: ripple,
+          targets: target,
           scaleX: 1.25,
           scaleY: 1.1,
           alpha: 0,
           duration: 1800,
           ease: 'Cubic.easeOut',
-          onComplete: () => ripple.destroy(),
+          onComplete: () => {
+            target.setActive(false).setVisible(false);
+          },
         });
       },
     });
@@ -621,26 +689,52 @@ export function setupTownParticles(scene: Phaser.Scene) {
 }
 
 /**
- * Spawns a soft footstep dust puff when a player moves.
+ * Spawns a soft footstep dust puff when a player moves (object-pooled & frustum-culled to prevent GC stutter in crowds).
  */
+const dustPools = new WeakMap<Phaser.Scene, Phaser.GameObjects.Image[]>();
+const MAX_DUST_POOL = 48;
+
 export function spawnFootstepDust(scene: Phaser.Scene, x: number, y: number) {
   if (!scene.sys || !scene.sys.displayList || !scene.scene.isActive()) return;
+  const cam = scene.cameras?.main;
+  if (cam && cam.worldView.width > 0) {
+    const vw = cam.worldView;
+    if (x < vw.x - 32 || x > vw.x + vw.width + 32 || y < vw.y - 32 || y > vw.y + vw.height + 32) {
+      return;
+    }
+  }
   ensureAtmosphereTextures(scene);
-  const dust = scene.add
-    .image(x + (Math.random() * 6 - 3), y + 1, 'particle:dust')
-    .setOrigin(0.5, 0.5)
+  let pool = dustPools.get(scene);
+  if (!pool) {
+    pool = [];
+    dustPools.set(scene, pool);
+    scene.events.once('shutdown', () => dustPools.delete(scene));
+  }
+  let dust = pool.find((item) => !item.active);
+  if (!dust) {
+    if (pool.length >= MAX_DUST_POOL) return;
+    dust = scene.add.image(x, y, 'particle:dust').setOrigin(0.5, 0.5);
+    pool.push(dust);
+  }
+  dust
+    .setActive(true)
+    .setVisible(true)
+    .setPosition(x + (Math.random() * 6 - 3), y + 1)
     .setScale(0.6)
     .setAlpha(0.5)
     .setDepth(y - 1);
 
+  const puff = dust;
   scene.tweens.add({
-    targets: dust,
+    targets: puff,
     y: y - 4,
     scale: 1.2,
     alpha: 0,
     duration: 260,
     ease: 'Quad.easeOut',
-    onComplete: () => dust.destroy(),
+    onComplete: () => {
+      puff.setActive(false).setVisible(false);
+    },
   });
 }
 

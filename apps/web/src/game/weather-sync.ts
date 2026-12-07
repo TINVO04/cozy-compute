@@ -32,6 +32,9 @@ export function startWeatherSync() {
   };
   void sync(true);
   const poll = window.setInterval(() => void sync(false), 60_000);
+  let lastPublishedMinute = '';
+  let lastPublishedPhase = '';
+  let lastPublishedHourBucket = -1;
   const clock = window.setInterval(() => {
     if (!snapshot) return;
     if (typeof document !== 'undefined' && document.hidden) return;
@@ -39,6 +42,18 @@ export function startWeatherSync() {
       ? snapshot.solarHour
       : (snapshot.solarHour + (performance.now() - receivedAt) / 3_600_000) % 24;
     const time = getBienHoaTime(hour);
+    const hourBucket = Math.floor(hour * 100);
+    // Avoid re-rendering WorldHud every single second when the visible HH:MM clock, phase, and lighting bucket have not changed.
+    if (
+      time.timeString === lastPublishedMinute &&
+      time.phase === lastPublishedPhase &&
+      hourBucket === lastPublishedHourBucket
+    ) {
+      return;
+    }
+    lastPublishedMinute = time.timeString;
+    lastPublishedPhase = time.phase;
+    lastPublishedHourBucket = hourBucket;
     useUi.getState().setWeatherTelemetry({
       ...snapshot,
       solarHour: hour,

@@ -6,6 +6,7 @@ export const STORAGE_KEYS = {
   MUTED: 'cozy.muted',
   ZOOM: 'cozy.zoom',
   SKILL_KEYBINDS: 'cozy.skill_keybinds',
+  GRAPHICS_QUALITY: 'cozy.graphics_quality',
 } as const;
 
 function readStorage(kind: 'local' | 'session', key: string): string | null {

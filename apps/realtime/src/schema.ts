@@ -6,14 +6,14 @@ export class PlayerState extends Schema {
   @type('string') title = '';
   @type('string') status = '';
   @type('string') appearance = '{}';
-  @type('number') x = 0;
-  @type('number') y = 0;
+  @type('float32') x = 0;
+  @type('float32') y = 0;
   @type('int8') dir = 0; // 0 down, 1 left, 2 right, 3 up
   @type('boolean') moving = false;
   @type('string') vehicle = '';
   @type('uint32') seq = 0;
-  @type('number') inputElapsedMs = 0;
-  @type('number') speed = 150;
+  @type('uint32') inputElapsedMs = 0;
+  @type('uint16') speed = 150;
   @type('string') emote = '';
   @type('number') emoteAt = 0;
   @type('boolean') connected = true;
@@ -24,8 +24,8 @@ export class PlayerState extends Schema {
 }
 
 export class DuckState extends Schema {
-  @type('number') x = 0;
-  @type('number') y = 0;
+  @type('float32') x = 0;
+  @type('float32') y = 0;
 }
 
 export class EventState extends Schema {
@@ -41,11 +41,11 @@ export class TownActorState extends Schema {
   @type('string') kind = '';
   @type('uint8') variant = 0;
   @type('string') mode = '';
-  @type('number') x = 0;
-  @type('number') y = 0;
+  @type('float32') x = 0;
+  @type('float32') y = 0;
   @type('int8') dir = 0;
   @type('boolean') moving = false;
-  @type('number') altitude = 0;
+  @type('float32') altitude = 0;
   @type('string') speech = '';
 }
 
@@ -64,9 +64,9 @@ export class MythicBossState extends Schema {
   @type('boolean') hasGlow = true;
   @type('boolean') hasDivineHalo = false;
   @type('boolean') hasEternalRings = false;
-  @type('number') x = 0;
-  @type('number') y = 0;
-  @type('number') angle = 0;
+  @type('float32') x = 0;
+  @type('float32') y = 0;
+  @type('float32') angle = 0;
   @type('string') mode = 'roaming';
   @type('string') targetSessionId = '';
   @type('string') hookedByName = '';
