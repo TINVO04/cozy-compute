@@ -80,7 +80,8 @@ services:
       API_PORT: 8787
       API_HOST: 0.0.0.0
       DATABASE_URL: postgres://${POSTGRES_USER:-cozy}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cozy}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      REDIS_URL: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       PUBLIC_WEB_ORIGIN: https://${GAME_DOMAIN:-localhost}
       EXTRA_CORS_ORIGINS: ${EXTRA_CORS_ORIGINS:-tauri://localhost,http://tauri.localhost,https://tauri.localhost}
       TRUST_PROXY: ${TRUST_PROXY:-loopback,uniquelocal}
@@ -132,7 +133,8 @@ services:
     environment:
       NODE_ENV: production
       REALTIME_PORT: 2567
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      REDIS_URL: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       API_INTERNAL_URL: http://api:8787
       INTERNAL_SECRET: ${INTERNAL_SECRET:?Set INTERNAL_SECRET}
       PUBLIC_WEB_ORIGIN: https://${GAME_DOMAIN:-localhost}

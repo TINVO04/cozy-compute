@@ -32,6 +32,7 @@ const HOST = process.env.REALTIME_HOST ?? '0.0.0.0';
 const API = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:8787';
 const SECRET = process.env.INTERNAL_SECRET;
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379';
+const REDIS_PASSWORD = process.env.REDIS_PASSWORD || undefined;
 if (!SECRET) throw new Error('INTERNAL_SECRET is required');
 
 const securityConfig = loadSecurityConfig();
@@ -49,8 +50,16 @@ process.on('uncaughtException', (err) => {
   log('error', 'uncaughtException', { err: err.message, stack: err.stack });
 });
 
-const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: 3, enableOfflineQueue: true });
-const sub = new Redis(REDIS_URL, { maxRetriesPerRequest: null, enableOfflineQueue: true });
+const redis = new Redis(REDIS_URL, {
+  maxRetriesPerRequest: 3,
+  enableOfflineQueue: true,
+  ...(REDIS_PASSWORD ? { password: REDIS_PASSWORD } : {}),
+});
+const sub = new Redis(REDIS_URL, {
+  maxRetriesPerRequest: null,
+  enableOfflineQueue: true,
+  ...(REDIS_PASSWORD ? { password: REDIS_PASSWORD } : {}),
+});
 redis.on('error', (err) => log('error', 'redis error', { err: err.message }));
 sub.on('error', (err) => log('error', 'redis sub error', { err: err.message }));
 
