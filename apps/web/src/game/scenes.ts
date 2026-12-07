@@ -155,6 +155,22 @@ export abstract class WorldScene extends Phaser.Scene {
     preloadBoatTextures(this);
   }
 
+  private getSelfPosition(): { x: number; y: number } | null {
+    if (!this.layer) return null;
+    if (typeof this.layer.getSelfWorldPosition === 'function') {
+      return this.layer.getSelfWorldPosition();
+    }
+    const c = this.layer.self?.container;
+    return c ? { x: c.x, y: c.y } : null;
+  }
+
+  private getLayerWorldConfig(): { width: number; height: number; blockers: Rect[]; speed?: number } {
+    if (typeof this.layer?.getWorldConfig === 'function') {
+      return this.layer.getWorldConfig();
+    }
+    return { ...this.worldSize(), blockers: this.blockers() };
+  }
+
   private isWorldInputBlocked(allowWhileTyping = false): boolean {
     const ui = useUi.getState();
     return (
@@ -164,7 +180,7 @@ export abstract class WorldScene extends Phaser.Scene {
       ui.panel !== null ||
       ui.activity !== null ||
       ui.editingApartment ||
-      Boolean(this.layer?.isSelfScripted())
+      Boolean(this.layer?.isSelfScripted?.())
     );
   }
 
@@ -197,7 +213,7 @@ export abstract class WorldScene extends Phaser.Scene {
         (document.activeElement as HTMLElement | null)?.blur?.();
       }
       if (!this.layer) return;
-      const selfPos = this.layer.getSelfWorldPosition();
+      const selfPos = this.getSelfPosition();
       if (!selfPos) return;
 
       this.rightHold = {
@@ -209,7 +225,7 @@ export abstract class WorldScene extends Phaser.Scene {
       };
 
       const wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      const res = this.clickToMove.setTarget(selfPos, { x: wp.x, y: wp.y }, this.layer.getWorldConfig());
+      const res = this.clickToMove.setTarget(selfPos, { x: wp.x, y: wp.y }, this.getLayerWorldConfig());
       if (res.status === 'moving') {
         this.moveMarker?.clearHoldArrow();
         this.moveMarker?.showTarget(res.target, res.rawTarget, res.adjusted, 'click');
@@ -398,7 +414,7 @@ export abstract class WorldScene extends Phaser.Scene {
       }
       input = { x: kx, y: ky };
     } else if (this.rightHold.active && this.rightHold.steering) {
-      const selfPos = this.layer.getSelfWorldPosition();
+      const selfPos = this.getSelfPosition();
       if (selfPos) {
         const wp = this.cameras.main.getWorldPoint(this.rightHold.screen.x, this.rightHold.screen.y);
         const dx = wp.x - selfPos.x;
@@ -411,9 +427,9 @@ export abstract class WorldScene extends Phaser.Scene {
         }
       }
     } else if (this.clickToMove.isActive()) {
-      const selfPos = this.layer.getSelfWorldPosition();
+      const selfPos = this.getSelfPosition();
       if (selfPos) {
-        const step = this.clickToMove.step(selfPos, delta, this.layer.getWorldConfig().speed);
+        const step = this.clickToMove.step(selfPos, delta, this.getLayerWorldConfig().speed);
         input = step.input;
         if (step.status === 'arrived' && step.target) {
           this.moveMarker?.completeArrival(step.target);
@@ -426,7 +442,7 @@ export abstract class WorldScene extends Phaser.Scene {
     this.layer.setInput(input);
     this.layer.update(delta, time);
     if (!blocked && kx === 0 && ky === 0 && this.rightHold.active && this.rightHold.steering) {
-      const updatedPos = this.layer.getSelfWorldPosition();
+      const updatedPos = this.getSelfPosition();
       if (updatedPos) {
         const wp = this.cameras.main.getWorldPoint(this.rightHold.screen.x, this.rightHold.screen.y);
         const dx = wp.x - updatedPos.x;
