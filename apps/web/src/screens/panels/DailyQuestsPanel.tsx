@@ -10,7 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Award, Check, Compass, Flame, Gift, Shield, Sparkles, Star } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { net } from '../../game/net';
-import { api, num, type Me } from '../../lib/api';
+import { api, newIdempotencyKey, num, type Me } from '../../lib/api';
 import { jitteredPollInterval } from '../../lib/cooldown';
 import { qk, useRefreshEconomy } from '../../lib/queries';
 import { play } from '../../lib/sound';
@@ -99,7 +99,7 @@ export function DailyQuestsPanel({ onClose }: { onClose: () => void; me?: Me }) 
         fameAwarded: number;
       }>('/daily/claim-quest', {
         body: { questId: quest.id },
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: newIdempotencyKey(),
       });
       play('coin');
       setCelebrationFx({ id: Date.now(), effect: 'collect-burst' });
@@ -135,7 +135,7 @@ export function DailyQuestsPanel({ onClose }: { onClose: () => void; me?: Me }) 
         currentStreak: number;
       }>('/daily/claim-chest', {
         body: { milestone: chest.milestone as ChestMilestone },
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: newIdempotencyKey(),
       });
       play('cyber_victory');
       setCelebrationFx({ id: Date.now(), effect: 'chest-open' });
@@ -180,7 +180,7 @@ export function DailyQuestsPanel({ onClose }: { onClose: () => void; me?: Me }) 
         graceShields: number;
       }>('/daily/claim-streak', {
         body: { streakDays: m.days as StreakTarget },
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: newIdempotencyKey(),
       });
       play('cyber_victory');
       setCelebrationFx({ id: Date.now(), effect: 'chest-open' });

@@ -396,17 +396,6 @@ export function setupTownLighting(scene: Phaser.Scene) {
       .setAlpha(0.4);
 
     lanternGlows.push(glow);
-
-    if (!reducedMotion) {
-      scene.tweens.add({
-        targets: glow,
-        duration: 1800 + Math.random() * 600,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-        delay: Math.random() * 500,
-      });
-    }
   });
 
   // 3. AI Kiosk Neon Hologram Glow

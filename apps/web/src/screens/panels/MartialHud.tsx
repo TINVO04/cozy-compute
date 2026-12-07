@@ -33,7 +33,7 @@ export function MartialHud() {
     const key = (e: KeyboardEvent) => {
       const el = document.activeElement as HTMLElement | null;
       if (el?.matches('input, textarea, select') || el?.isContentEditable || panel || e.repeat) return;
-      if (e.key === 'Escape') {
+      if (open && e.key === 'Escape') {
         setOpen(false);
         triggerRef.current?.focus();
       }

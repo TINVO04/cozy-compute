@@ -3,27 +3,57 @@ import { bridgeTravellers, RIVER_BRIDGE } from '@cozy/game-data';
 import { useUi } from '../lib/store';
 import { calculateBienHoaLighting } from './weather-engine';
 
+const BRIDGE_COLORS = [0xf0e7d0, 0x649fa2, 0xc46f55, 0xd4b45c, 0x779980, 0xa3b3c7] as const;
+const BRIDGE_HAIR_COLS = [0x18181b, 0x451a03, 0x18181b, 0xb45309, 0x18181b, 0x334155] as const;
+const BRIDGE_HELMET_COLS = [0xdc2626, 0x2563eb, 0xd97706, 0x059669, 0xf8fafc, 0x7c3aed] as const;
+const RUNNER_LEG_OFFSETS = [
+  { frontX: 5, frontY: 0, backX: -5, backY: -3 },
+  { frontX: 0, frontY: 1, backX: -1, backY: 0 },
+  { frontX: -5, frontY: -3, backX: 5, backY: 0 },
+  { frontX: -1, frontY: 0, backX: 0, backY: 1 },
+] as const;
+
 /** A single draw buffer, with unique visits derived from the shared room clock. */
 export class BridgeTraffic {
+  private scene: Phaser.Scene;
   private graphics: Phaser.GameObjects.Graphics;
   private lights: Phaser.GameObjects.Graphics;
+  private lastDrawNow = -Infinity;
   constructor(scene: Phaser.Scene) {
+    this.scene = scene;
     this.graphics = scene.add.graphics().setName('river:traffic').setDepth(1120);
     this.lights = scene.add.graphics().setName('river:bridge-lights').setDepth(2700);
   }
   update(now: number) {
+    // 30 FPS redraw budget: bridge vehicles move smoothly while halving Graphics command rebuilds.
+    if (Math.abs(now - this.lastDrawNow) < 33) return;
+    this.lastDrawNow = now;
     const g = this.graphics.clear();
     const lights = this.lights.clear();
     const ui = useUi.getState();
     const brightness = calculateBienHoaLighting(ui.weather.solarHour, ui.weather).lampBrightness;
+    const drawLights = brightness > 0.02;
+    if (lights.visible !== drawLights) lights.setVisible(drawLights);
     const travellers = bridgeTravellers(now);
     g.setData('travellers', travellers);
-    const colors = [0xf0e7d0, 0x649fa2, 0xc46f55, 0xd4b45c, 0x779980, 0xa3b3c7];
+    const view = this.scene.cameras?.main?.worldView;
+    const viewMinX = view && view.width > 0 ? view.left - 96 : -Infinity;
+    const viewMaxX = view && view.width > 0 ? view.right + 96 : Infinity;
+    const bridgeVisibleY =
+      !view ||
+      view.height <= 0 ||
+      (view.top <= RIVER_BRIDGE.bottom + 96 && view.bottom >= RIVER_BRIDGE.top - 96);
+    if (!bridgeVisibleY) {
+      if (lights.visible) lights.setVisible(false);
+      return;
+    }
+    const colors = BRIDGE_COLORS;
     const rect = (c: number, x: number, y: number, w: number, h: number) =>
       g.fillStyle(c).fillRect(Math.round(x), Math.round(y), w, h);
     for (const a of travellers) {
       const x = Math.round(a.x),
         y = a.y;
+      if (x < viewMinX || x > viewMaxX) continue;
       const color = colors[a.variant]!;
       if (a.kind === 'person') {
         const stepPhase = ui.reducedMotion ? 0 : Math.floor(now / 120 + a.variant) % 4;
@@ -35,12 +65,7 @@ export class BridgeTraffic {
         g.fillStyle(0x090d16, 0.32).fillEllipse(x, y + 1, shadowW, 5);
 
         // 4-phase athletic running stride (1:3.5 proportion, longer leg reach)
-        const legOffsets = [
-          { frontX: 5, frontY: 0, backX: -5, backY: -3 },
-          { frontX: 0, frontY: 1, backX: -1, backY: 0 },
-          { frontX: -5, frontY: -3, backX: 5, backY: 0 },
-          { frontX: -1, frontY: 0, backX: 0, backY: 1 },
-        ][stepPhase]!;
+        const legOffsets = RUNNER_LEG_OFFSETS[stepPhase]!;
 
         // Back Leg & Running Shoe (Dark compression leggings + cushion shoe)
         rect(0x090d16, x + d * legOffsets.backX - 2, y - 8 + legOffsets.backY, 3, 8);
@@ -91,8 +116,7 @@ export class BridgeTraffic {
         rect(0xf8fafc, x - d * 2, headY + 3, 1, 2);
 
         // Sporty Headgear & Hair
-        const hairCols = [0x18181b, 0x451a03, 0x18181b, 0xb45309, 0x18181b, 0x334155];
-        rect(hairCols[a.variant]!, x - 4, headY - 2, 8, 4);
+        rect(BRIDGE_HAIR_COLS[a.variant]!, x - 4, headY - 2, 8, 4);
         if (a.variant % 2 === 0) {
           rect(0xef4444, x - 4, headY - 1, 8, 2); // Athletic headband
           rect(0xf8fafc, x - 2, headY - 1, 4, 1);
@@ -174,8 +198,7 @@ export class BridgeTraffic {
         rect(0xfcd34d, driverX + d * 4, y - 16, 3, 3); // Hand gripping throttle
 
         // 3/4 Retro Open-Face Helmet with Glossy Iridescent Visor
-        const helmetCols = [0xdc2626, 0x2563eb, 0xd97706, 0x059669, 0xf8fafc, 0x7c3aed];
-        const helmetCol = helmetCols[a.variant % helmetCols.length]!;
+        const helmetCol = BRIDGE_HELMET_COLS[a.variant % BRIDGE_HELMET_COLS.length]!;
         rect(0x090d16, driverX - 5, y - 29, 9, 10);
         rect(helmetCol, driverX - 4, y - 28, 7, 8);
         rect(0xf8fafc, driverX - 3, y - 28, 4, 1); // Helmet gloss crest
@@ -240,10 +263,14 @@ export class BridgeTraffic {
             );
       }
     }
-    for (let x = 16; x < RIVER_BRIDGE.width; x += 64) {
-      for (const y of [RIVER_BRIDGE.top - 9, RIVER_BRIDGE.bottom + 8]) {
-        lights.fillStyle(0xffdc8c, brightness * 0.12).fillCircle(x, y, 22);
-        lights.fillStyle(0xffedb8, brightness * 0.9).fillRect(x - 2, y - 1, 6, 3);
+    if (drawLights) {
+      const startX = Math.max(16, Math.floor(viewMinX / 64) * 64 + 16);
+      const endX = Math.min(RIVER_BRIDGE.width, viewMaxX);
+      for (let x = startX; x < endX; x += 64) {
+        for (const y of [RIVER_BRIDGE.top - 9, RIVER_BRIDGE.bottom + 8]) {
+          lights.fillStyle(0xffdc8c, brightness * 0.12).fillCircle(x, y, 22);
+          lights.fillStyle(0xffedb8, brightness * 0.9).fillRect(x - 2, y - 1, 6, 3);
+        }
       }
     }
   }

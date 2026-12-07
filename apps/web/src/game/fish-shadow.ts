@@ -1,18 +1,29 @@
 import { OCEAN_HEIGHT, OCEAN_WIDTH, TILE, type ShadowTierInfo } from '@cozy/game-data';
 import type Phaser from 'phaser';
 
+const SHARED_WATER_MASKS = new WeakMap<
+  Phaser.Scene,
+  { mask: Phaser.Display.Masks.GeometryMask; maskGraphics: Phaser.GameObjects.Graphics }
+>();
+
 /**
- * Builds a GeometryMask restricting fish shadows strictly to open water pixels:
+ * Returns a shared per-scene GeometryMask restricting fish shadows strictly to open water pixels:
  * - In TownScene: covers WATER (cols 35..47, rows 20..31) while carving out PIER (cols 38..39, rows 20..29)
  *   so even 1000px-5000px shadows glide underneath the wooden pier & grassy shore without spilling onto land.
  * - In OceanScene: covers the navigable river/sea channel inside outer banks.
+ * Sharing one mask per scene avoids per-angler stencil mask allocations & WebGL state churn.
  */
 export function createWaterSurfaceMask(scene: Phaser.Scene): {
   mask: Phaser.Display.Masks.GeometryMask | null;
   maskGraphics: Phaser.GameObjects.Graphics | null;
+  shared?: boolean;
 } {
   try {
     if (!scene?.make?.graphics) return { mask: null, maskGraphics: null };
+    const cached = SHARED_WATER_MASKS.get(scene);
+    if (cached && cached.maskGraphics.scene === scene) {
+      return { mask: cached.mask, maskGraphics: cached.maskGraphics, shared: true };
+    }
     const mg = scene.make.graphics({ x: 0, y: 0 }, false);
     mg.fillStyle(0xffffff, 1);
     if (scene.scene?.key === 'ocean') {
@@ -25,7 +36,17 @@ export function createWaterSurfaceMask(scene: Phaser.Scene): {
       // South of Pier tip (cols 38..40, rows 30..32)
       mg.fillRect(38 * TILE, 30 * TILE, 2 * TILE, 2 * TILE);
     }
-    return { mask: mg.createGeometryMask(), maskGraphics: mg };
+    const mask = mg.createGeometryMask();
+    SHARED_WATER_MASKS.set(scene, { mask, maskGraphics: mg });
+    scene.events?.once?.('shutdown', () => {
+      const entry = SHARED_WATER_MASKS.get(scene);
+      if (entry && entry.mask === mask) {
+        SHARED_WATER_MASKS.delete(scene);
+        mask.destroy();
+        mg.destroy();
+      }
+    });
+    return { mask, maskGraphics: mg, shared: true };
   } catch {
     return { mask: null, maskGraphics: null };
   }
@@ -58,10 +79,11 @@ export function drawOrganicFishShadow(
   const spine = (u: number) => Math.sin(beat - u * 3.4) * amplitude * Math.pow(u, 1.5);
 
   const body = (scale: number, offset: number) => {
+    const SEG = 14;
     g.beginPath();
     for (let side = 0; side < 2; side++) {
-      for (let i = 0; i <= 28; i++) {
-        const u = side === 0 ? i / 28 : 1 - i / 28;
+      for (let i = 0; i <= SEG; i++) {
+        const u = side === 0 ? i / SEG : 1 - i / SEG;
         const x = (0.46 - u * 0.94) * len;
         // Smooth hydrodynamic body curve
         const radius = wid * 0.5 * Math.sin(Math.PI * Math.pow(u, 0.72)) * (1 - u * 0.55);
@@ -157,11 +179,11 @@ export function drawOrganicFishShadow(
   // 7. Subtle Water Surface Sheen (smooth flowing dorsal highlight)
   g.lineStyle(1.2, 0x7dd3fc, 0.14 * fadeAlpha);
   g.beginPath();
-  for (let i = 4; i <= 20; i++) {
-    const u = i / 28;
+  for (let i = 2; i <= 10; i++) {
+    const u = i / 14;
     const x = (0.46 - u * 0.94) * len;
     const y = spine(u) - wid * 0.04;
-    if (i === 4) g.moveTo(x, y);
+    if (i === 2) g.moveTo(x, y);
     else g.lineTo(x, y);
   }
   g.strokePath();

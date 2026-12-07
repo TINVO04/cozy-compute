@@ -59,6 +59,7 @@ export function EventsPanel({ onClose }: { onClose: () => void }) {
           <div className="stack">
             <CurrentEvent
               hub={hub.data}
+              fetchedAt={hub.dataUpdatedAt}
               onJoin={(id, leave) => join.mutate({ id, leave })}
               busy={join.isPending}
             />
@@ -122,10 +123,12 @@ export function EventsPanel({ onClose }: { onClose: () => void }) {
 
 function CurrentEvent({
   hub,
+  fetchedAt,
   onJoin,
   busy,
 }: {
   hub: EventHub;
+  fetchedAt: number;
   onJoin: (id: string, leave: boolean) => void;
   busy: boolean;
 }) {
@@ -141,7 +144,7 @@ function CurrentEvent({
       </section>
     );
   }
-  const skew = Date.parse(hub.serverTime) - Date.now();
+  const skew = fetchedAt > 0 ? Date.parse(hub.serverTime) - fetchedAt : 0;
   const target = Date.parse(ev.status === 'running' ? ev.endsAt : ev.startsAt);
   const left = Math.max(0, target - (Date.now() + skew));
   const mm = Math.floor(left / 60000);

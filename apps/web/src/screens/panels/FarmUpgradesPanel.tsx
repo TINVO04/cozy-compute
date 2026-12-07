@@ -1,5 +1,6 @@
 import {
   BEEHIVE_CONFIG,
+  CROPS,
   FARM_FACILITY_TIERS,
   FARM_TOOL_TIERS,
   FARM_ZONE_UNLOCKS,
@@ -69,11 +70,12 @@ export function FarmUpgradesPanel({ me, onClose }: { me: Me; onClose: () => void
   const actions = useFarmActions(me, effectiveOwnerId);
   const now = useFarmClock(tab === 'orchard');
 
+  const farmIsPublic = snapshot?.farm.isPublic;
   useEffect(() => {
-    if (snapshot?.farm) {
-      setIsPublicDraft(snapshot.farm.isPublic);
+    if (farmIsPublic !== undefined) {
+      setIsPublicDraft(farmIsPublic);
     }
-  }, [snapshot?.farm]);
+  }, [farmIsPublic]);
 
   const farmLevel = snapshot?.farm.level ?? 1;
   const unlockedZones = new Set<FarmSubZoneId>(
@@ -84,7 +86,7 @@ export function FarmUpgradesPanel({ me, onClose }: { me: Me; onClose: () => void
 
   const bloomingFlowersCount = (snapshot?.plots ?? []).filter(
     (p) =>
-      (p.cropId === 'crop_sunflower' || p.cropId === 'crop_golden_lotus') &&
+      Boolean(p.cropId && CROPS[p.cropId]?.apiarySynergy) &&
       (p.growthStage === 'blooming' || p.growthStage === 'mature'),
   ).length;
 

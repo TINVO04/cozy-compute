@@ -45,6 +45,8 @@ export interface BidaTable {
 }
 
 /** Authoritative multiplayer room for CLB Bida H2S Trảng Dài Biên Hòa. */
+const STANDARD_POCKETS = createStandardPockets();
+
 export class BidaRoom extends BaseRoom {
   override maxClients = 60;
   private shots = new Map<
@@ -334,7 +336,7 @@ export class BidaRoom extends BaseRoom {
         const step = stepBilliardsPhysics(
           table.balls,
           DEFAULT_TABLE_BOUNDS,
-          table.mode === 'carom' ? [] : createStandardPockets(),
+          table.mode === 'carom' ? [] : STANDARD_POCKETS,
         );
         trackBidaShot(shot.tracker, step);
         for (const ballId of step.pocketedThisStep) {
@@ -540,7 +542,8 @@ export class BidaRoom extends BaseRoom {
       }
       this.broadcastTablesUpdate();
     } else if (table.guestId === sessionId) {
-      if (table.status === 'playing') {
+      const wasPlaying = table.status === 'playing';
+      if (wasPlaying) {
         const hostClient = this.clients.find((c) => c.sessionId === table.hostId);
         hostClient?.send('bida:game_over', {
           winnerId: table.hostId,
@@ -559,7 +562,10 @@ export class BidaRoom extends BaseRoom {
       table.shotsCount = 0;
       table.hostGroup = undefined;
       table.guestGroup = undefined;
-      this.sendToTable(table, 'bida:table_start', table);
+      // Only send table_start when resetting a non-playing lobby so we never wipe Host's forfeit winModal.
+      if (!wasPlaying) {
+        this.sendToTable(table, 'bida:table_start', table);
+      }
       this.broadcastTablesUpdate();
     }
   }

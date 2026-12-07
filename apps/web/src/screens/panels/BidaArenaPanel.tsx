@@ -256,7 +256,9 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
     return () => {
       unsubRoom();
       const match = activeMatchRef.current;
-      if (match?.online) net.send('bida:leave_table', { tableId: match.id });
+      if (match?.online) {
+        net.send(match.spectating ? 'bida:unwatch' : 'bida:leave_table', { tableId: match.id });
+      }
       if (simulationRef.current !== null) clearInterval(simulationRef.current);
       simulationRef.current = null;
       unsubTables();
@@ -379,6 +381,8 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
   {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!activeMatch || !isMyTurn || isSimulating) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.matches('input, textarea, select') || target.isContentEditable)) return;
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
         setAimAngle((a) => {
           const next = a - 0.03;
@@ -424,8 +428,23 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
     };
   }, []);
 
+  const triggerShotRef = useRef(triggerShot);
+  triggerShotRef.current = triggerShot;
+
   useEffect(() => {
     if (!isCharging) return;
+    const release = () => {
+      if (!chargingRef.current) return;
+      chargingRef.current = false;
+      setIsCharging(false);
+      triggerShotRef.current();
+    };
+    const cancelOnBlur = () => {
+      chargingRef.current = false;
+      setIsCharging(false);
+    };
+    window.addEventListener('mouseup', release);
+    window.addEventListener('blur', cancelOnBlur);
     const interval = setInterval(() => {
       setPower((p) => {
         let dir = powerDirectionRef.current;
@@ -439,7 +458,11 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
         return Math.min(100, Math.max(10, p + dir * 3));
       });
     }, 25);
-    return () => clearInterval(interval);
+    return () => {
+      window.removeEventListener('mouseup', release);
+      window.removeEventListener('blur', cancelOnBlur);
+      clearInterval(interval);
+    };
   }, [isCharging]);
 
   function executeShotPhysics(angle: number, shotPower: number, _shooterId: string) {
@@ -731,7 +754,11 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
       }
     }
 
-    const isHostTurn = activeMatch?.isLocal2P ? activeMatch.turn === 'p1' : isMyTurn;
+    const isHostTurn = activeMatch?.isLocal2P
+      ? activeMatch.turn === 'p1'
+      : activeMatch?.online
+        ? activeMatch.turn === activeMatch.hostId
+        : isMyTurn;
     const currentShooterGroup = isHostTurn ? activeMatch?.hostGroup : activeMatch?.guestGroup;
 
     const legalTargetIds =
@@ -1439,7 +1466,11 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
                 <p role="status">Đang chờ người chơi thứ hai vào bàn…</p>
               ) : null}
               {(() => {
-                const isHostTurn = activeMatch.isLocal2P ? activeMatch.turn === 'p1' : isMyTurn;
+                const isHostTurn = activeMatch.isLocal2P
+                  ? activeMatch.turn === 'p1'
+                  : activeMatch.online
+                    ? activeMatch.turn === activeMatch.hostId
+                    : isMyTurn;
                 const currentTurnGroup = isHostTurn ? activeMatch.hostGroup : activeMatch.guestGroup;
                 const currentTargetBalls =
                   currentTurnGroup === 'solid'
@@ -1541,10 +1572,14 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
                   onMouseMove={handleCanvasMouseMove}
                   onWheel={handleCanvasWheel}
                   onMouseDown={() => {
-                    if (isMyTurn && !isSimulating) setIsCharging(true);
+                    if (isMyTurn && !isSimulating) {
+                      chargingRef.current = true;
+                      setIsCharging(true);
+                    }
                   }}
                   onMouseUp={() => {
-                    if (isCharging) {
+                    if (chargingRef.current || isCharging) {
+                      chargingRef.current = false;
                       setIsCharging(false);
                       triggerShot();
                     }

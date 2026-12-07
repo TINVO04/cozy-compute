@@ -78,7 +78,14 @@ async function computeQuestProgressMap(
          (SELECT count(*)::int
             FROM ledger_entries
            WHERE user_id = $1
-             AND reason_type IN ('farm_produce_sell', 'farm_help', 'farm_order_fulfill', 'farm_shipping_sell')
+             AND reason_type IN (
+               'farm_produce_sell',
+               'farm_help',
+               'farm_order_fulfill',
+               'farm_shipping_sell',
+               'farm_market_sell',
+               'farm_market_ship'
+             )
              AND created_at >= $2 AND created_at < $3)
          +
          (SELECT count(*)::int

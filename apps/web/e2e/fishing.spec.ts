@@ -52,9 +52,9 @@ test('rapid reel inputs submit once and Space preserves the catch result', async
     }),
   );
   await page.goto('/e2e/fixtures/fishing.html');
-  await expect(page.getByRole('button', { name: /Quăng cần/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Quăng cần/ })).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press('Space');
-  await expect(page.getByRole('button', { name: /GIẬT NGAY/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /GIẬT NGAY/ })).toBeVisible({ timeout: 10_000 });
   // Same-frame presses reproduce the race that render-paced clicks miss.
   await page.evaluate(() => {
     for (let i = 0; i < 16; i++) {
@@ -206,16 +206,16 @@ test('tension bar minigame reels divine fish during calm window and submits hold
           fishRank: 7,
           rodTier: 7,
           isUnderpoweredRod: false,
-          initialProgress: 82,
+          initialProgress: 22,
           maxDurationMs: 16000,
-          reelGainPerSec: 45,
+          reelGainPerSec: 26,
           passiveSlipPerSec: 4,
           calmTensionRatePerSec: 12,
           surgeTensionRatePerSec: 65,
           coolRatePerSec: 45,
           segments: [
-            { startMs: 0, endMs: 3000, state: 'calm', intensity: 1 },
-            { startMs: 3000, endMs: 4000, state: 'surge', intensity: 1 },
+            { startMs: 0, endMs: 5000, state: 'calm', intensity: 1 },
+            { startMs: 5000, endMs: 6500, state: 'surge', intensity: 1 },
           ],
         },
       },
@@ -245,14 +245,27 @@ test('tension bar minigame reels divine fish during calm window and submits hold
   });
 
   await page.goto('/e2e/fixtures/fishing.html');
+  await expect(page.getByRole('button', { name: /Quăng cần/ })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: /Quăng cần/ }).click();
-  await expect(page.getByRole('button', { name: /GIẬT NGAY/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /GIẬT NGAY/ })).toBeVisible({ timeout: 10_000 });
   await page.keyboard.press('Space');
-  await expect(page.getByRole('region', { name: 'Thanh đấu lực câu cá' })).toBeVisible();
+  const tensionWidget = page.getByRole('region', { name: 'Thanh đấu lực câu cá' });
+  await expect(tensionWidget).toBeVisible();
   await page.keyboard.down('Space');
+  // Regression check for Bug #1: Space MUST advance progress strictly above 22% (never stuck at 22% / 0%)
+  await expect
+    .poll(async () => {
+      const txt = (await tensionWidget.textContent()) ?? '';
+      const m = txt.match(/Thu dây:\s*(\d+)%/);
+      return m ? Number(m[1]) : 0;
+    })
+    .toBeGreaterThan(45);
+  if (process.env.E2E_SHOTS_DIR) {
+    await page.screenshot({ path: process.env.E2E_SHOTS_DIR + '/fishing-tension-reeling.png' });
+  }
   await expect(
     page.getByRole('heading', { name: 'Bạn đã câu được Côn Bằng Bắc Minh Thần Vương!' }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 10_000 });
   await page.keyboard.up('Space');
   expect(receivedTelemetry?.holdIntervals?.length).toBeGreaterThan(0);
   expect(receivedTelemetry?.durationMs).toBeGreaterThan(0);

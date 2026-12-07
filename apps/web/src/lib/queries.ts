@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import { api, type Me } from './api';
 
 export const qk = {
@@ -24,11 +25,11 @@ export function useMe() {
 /** Refresh balances after any server-side economy change. */
 export function useRefreshEconomy() {
   const qc = useQueryClient();
-  return () => {
+  return useCallback(() => {
     void qc.invalidateQueries({ queryKey: qk.me });
     void qc.invalidateQueries({ queryKey: qk.shop });
     void qc.invalidateQueries({ queryKey: qk.ai });
-  };
+  }, [qc]);
 }
 
 export { useMutation, useQuery, useQueryClient };

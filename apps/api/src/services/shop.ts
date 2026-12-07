@@ -1,5 +1,11 @@
 import { apartmentScore } from '@cozy/economy';
-import { APARTMENT_COLS, APARTMENT_ROWS, APARTMENT_THEMES, RARITY_LABELS } from '@cozy/game-data';
+import {
+  APARTMENT_COLS,
+  APARTMENT_ROWS,
+  APARTMENT_THEMES,
+  CAVE_WEAPONS,
+  RARITY_LABELS,
+} from '@cozy/game-data';
 import type { AppContext } from '../context.js';
 import { withTx, type Queryable } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
@@ -200,6 +206,15 @@ export async function equip(
         [userId, resolvedItemId, slot],
       );
       if (!r.rowCount) throw notFound('You do not own that item.');
+    }
+    if (slot === 'sword') {
+      const matched = resolvedItemId ? CAVE_WEAPONS.find((w) => w.swordItemId === resolvedItemId) : undefined;
+      const caveWeaponId = matched?.id ?? 'wooden_sword';
+      await tx.query(
+        `INSERT INTO cave_accounts (user_id, weapon) VALUES ($1, $2)
+         ON CONFLICT (user_id) DO UPDATE SET weapon = EXCLUDED.weapon`,
+        [userId, caveWeaponId],
+      );
     }
   });
   const appearance = await resolvedAppearance(ctx.db, userId);

@@ -8,6 +8,7 @@ import {
   CAVE_EXIT,
   CAVE_GATE,
   CAVE_HEIGHT,
+  CAVE_INTERACT_RADIUS,
   CAVE_MAX_FLOOR,
   CAVE_POTION,
   CAVE_RESOURCES,
@@ -17,6 +18,7 @@ import {
   MARTIAL_SKILLS,
   canSelectCaveFloor,
   caveActiveBoss,
+  caveAttackGeometry,
   caveComboTier,
   caveDodgeDestination,
   caveEnemyLoot,
@@ -149,9 +151,15 @@ export class CaveRoom extends BaseRoom {
       speed *= getCaveBlessing('swift_dodge')?.stats.moveSpeedMult ?? 1.15;
     }
     for (const h of this.layout.hazards) {
-      if (h.slowFactor && Math.hypot(p.x - h.x, p.y - h.y) <= h.radius) {
-        speed *= h.slowFactor;
-        break;
+      if (h.slowFactor) {
+        const dx = p.x - h.x;
+        const dy = p.y - h.y;
+        const rx = h.radius;
+        const ry = h.radius * 0.6;
+        if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 1) {
+          speed *= h.slowFactor;
+          break;
+        }
       }
     }
     return Math.round(speed * 10) / 10;
@@ -392,6 +400,22 @@ export class CaveRoom extends BaseRoom {
     super.onJoin(client, options, session);
   }
 
+  override async onLeave(client: Client, consented: boolean) {
+    if (this.pendingLoot.length > 0 || this.pendingProgressFloor > (this.account?.highestFloor ?? 0)) {
+      this.nextLootRetry = 0;
+      await this.flushLoot().catch(() => undefined);
+    }
+    return super.onLeave(client, consented);
+  }
+
+  override async onDispose() {
+    if (this.pendingLoot.length > 0 || this.pendingProgressFloor > (this.account?.highestFloor ?? 0)) {
+      this.nextLootRetry = 0;
+      await this.flushLoot().catch(() => undefined);
+    }
+    return super.onDispose?.();
+  }
+
   private getComboState(now: number): CaveComboState {
     if (this.comboCount > 0 && now > this.comboExpiresAt) {
       this.comboCount = 0;
@@ -593,10 +617,6 @@ export class CaveRoom extends BaseRoom {
       this.notice(client, 'Máu đã đầy, chưa cần uống Bình Huyết Ngọc.');
       return;
     }
-    if (this.busy) {
-      this.notice(client, 'Đang đồng bộ túi đồ, vui lòng thử lại ngay.');
-      return;
-    }
 
     const effectiveReqId = requestId ?? `pot-${randomUUID()}`;
     if (this.usedPotionRequestIds.has(effectiveReqId)) {
@@ -701,15 +721,15 @@ export class CaveRoom extends BaseRoom {
 
     if (this.floor === 0) {
       if (action !== 'interact') return;
-      if (caveNear(p, CAVE_GATE, 108)) this.enterFloor(1, client);
-      else if (caveNear(p, CAVE_SHOP, 120)) client.send('cave:shop', {});
-      else if (p.x < 176 || caveNear(p, CAVE_EXIT, 76)) client.send('cave:exit', {});
+      if (caveNear(p, CAVE_GATE, CAVE_INTERACT_RADIUS.gate)) this.enterFloor(1, client);
+      else if (caveNear(p, CAVE_SHOP, CAVE_INTERACT_RADIUS.shop)) client.send('cave:shop', {});
+      else if (caveNear(p, CAVE_EXIT, CAVE_INTERACT_RADIUS.exit)) client.send('cave:exit', {});
       return;
     }
 
     if (action === 'interact') {
       // 1. Floor Treasure Chest
-      if (this.chest && caveNear(p, this.chest, 84)) {
+      if (this.chest && caveNear(p, this.chest, CAVE_INTERACT_RADIUS.chest)) {
         if (this.chest.opened) {
           this.notice(client, 'Rương Kho Báu tầng này đã được mở hôm nay.');
         } else if (!this.chest.unlocked) {
@@ -760,7 +780,7 @@ export class CaveRoom extends BaseRoom {
       }
 
       // 2. Floor Blessing Shrine
-      if (this.layout.shrinePos && caveNear(p, this.layout.shrinePos, 84)) {
+      if (this.layout.shrinePos && caveNear(p, this.layout.shrinePos, CAVE_INTERACT_RADIUS.shrine)) {
         if (!this.clearedToday && this.enemies.some((e) => e.hp > 0)) {
           this.notice(client, 'Hạ hết quái trên tầng để kích hoạt Bệ Cổ Ngữ Chúc Phúc.');
         } else if (this.shrineClaimedFloors.has(this.floor)) {
@@ -775,7 +795,7 @@ export class CaveRoom extends BaseRoom {
       }
 
       // 3. Ores
-      const ore = this.ores.find((o) => o.hp > 0 && caveNear(p, o, 72));
+      const ore = this.ores.find((o) => o.hp > 0 && caveNear(p, o, CAVE_INTERACT_RADIUS.ore));
       if (ore) {
         ore.hp--;
         this.effect({ kind: 'mine', x: ore.x, y: ore.y });
@@ -797,7 +817,7 @@ export class CaveRoom extends BaseRoom {
           const qty = caveOreLoot(this.floor, this.hasBlessing('double_miner'), ore.resource);
           this.loot(ore.id, ore.resource, qty, ore.x, ore.y);
         }
-      } else if (caveNear(p, CAVE_STAIRS, 84)) {
+      } else if (caveNear(p, CAVE_STAIRS, CAVE_INTERACT_RADIUS.stairs)) {
         if (!this.clearedToday && this.enemies.some((e) => e.hp > 0)) {
           this.notice(client, 'Hạ hết quái để mở lối xuống tầng tiếp theo.');
         } else if (this.floor === CAVE_MAX_FLOOR) {
@@ -806,7 +826,7 @@ export class CaveRoom extends BaseRoom {
         } else {
           this.enterFloor(this.floor + 1, client);
         }
-      } else if (p.x < 176 || caveNear(p, CAVE_EXIT, 76)) {
+      } else if (caveNear(p, CAVE_EXIT, CAVE_INTERACT_RADIUS.exit)) {
         this.enterFloor(0, client);
       }
     } else {
@@ -832,16 +852,29 @@ export class CaveRoom extends BaseRoom {
     this.snapshot();
   }
 
-  private advanceBossPhase(enemy: CaveEnemy) {
-    if (!enemy.isBoss || enemy.hp <= 0) return;
+  private advanceBossPhase(enemy: CaveEnemy): boolean {
+    if (!enemy.isBoss || enemy.hp <= 0) return false;
     const maxPhases = enemy.maxPhases ?? (this.floor === 18 ? 3 : 2);
     const currentPhase = enemy.phase ?? 1;
+    let changed = false;
+
+    const resetWindupForPhaseShift = () => {
+      // Never mutate attackKind mid-windup and fire an untelegraphed meteor/laser.
+      enemy.windup = 0;
+      enemy.windupDuration = undefined;
+      enemy.aimAngle = undefined;
+      enemy.targetX = undefined;
+      enemy.targetY = undefined;
+      enemy.nextAttack = Math.max(enemy.nextAttack, Date.now() + 900);
+      changed = true;
+    };
 
     if (maxPhases >= 3) {
       if (currentPhase < 2 && enemy.hp <= enemy.maxHp * 0.65) {
         enemy.phase = 2;
         enemy.speed = Math.round((enemy.speed ?? 40) * 1.18);
         enemy.attackKind = 'laser';
+        resetWindupForPhaseShift();
         this.effect({
           kind: 'boss_phase',
           x: enemy.x,
@@ -860,6 +893,7 @@ export class CaveRoom extends BaseRoom {
         enemy.speed = Math.round((enemy.speed ?? 47) * 1.22);
         enemy.damage = Math.round((enemy.damage ?? 58) * 1.15);
         enemy.attackKind = 'meteor';
+        resetWindupForPhaseShift();
         this.effect({
           kind: 'boss_phase',
           x: enemy.x,
@@ -878,6 +912,7 @@ export class CaveRoom extends BaseRoom {
       enemy.speed = Math.round((enemy.speed ?? 36) * 1.28);
       enemy.damage = Math.round((enemy.damage ?? 30) * 1.15);
       enemy.attackKind = this.floor === 10 ? 'laser' : 'meteor';
+      resetWindupForPhaseShift();
       this.effect({
         kind: 'boss_phase',
         x: enemy.x,
@@ -890,6 +925,7 @@ export class CaveRoom extends BaseRoom {
         text: `⚠️ ${enemy.name ?? 'Thủ Lĩnh'} đã tiến vào Giai Đoạn 2 Cuồng Nộ!`,
       });
     }
+    return changed;
   }
 
   private nextEnemyAttackKind(enemy: CaveEnemy): CaveAttackKind {
@@ -1153,12 +1189,21 @@ export class CaveRoom extends BaseRoom {
           color: resource.color,
         });
         this.snapshot();
-      } catch {
-        this.nextLootRetry = Date.now() + 2000;
-        this.broadcast('notice', {
-          kind: 'warning',
-          text: 'Đang thử lưu lại chiến lợi phẩm. Hãy đợi trước khi rời hang.',
-        });
+      } catch (err) {
+        const status =
+          err && typeof err === 'object' && 'status' in err
+            ? Number((err as { status?: unknown }).status)
+            : 0;
+        if (status >= 400 && status < 500) {
+          // Permanent client/validation error: drop malformed item so rescue/floor exit never soft-locks.
+          this.pendingLoot.shift();
+        } else {
+          this.nextLootRetry = Date.now() + 2000;
+          this.broadcast('notice', {
+            kind: 'warning',
+            text: 'Đang thử lưu lại chiến lợi phẩm. Hãy đợi trước khi rời hang.',
+          });
+        }
       } finally {
         this.busy = false;
       }
@@ -1201,7 +1246,7 @@ export class CaveRoom extends BaseRoom {
     quantity?: number,
   ) {
     const p = this.state.players.get(client.sessionId);
-    if (!p?.connected || this.busy || this.potionBusy) return;
+    if (!p?.connected) return;
     if (this.floor !== 0) {
       client.send('cave:trade', {
         ok: false,
@@ -1209,12 +1254,23 @@ export class CaveRoom extends BaseRoom {
       });
       return;
     }
-    if (!caveNear(p, CAVE_SHOP, 120)) {
+    if (this.busy || this.potionBusy) {
       client.send('cave:trade', {
         ok: false,
-        message: 'Hãy bước lại gần Lò Rèn ở giữa Trạm Cửa Hang để giao dịch.',
+        message: 'Đang đồng bộ túi đồ, vui lòng bấm lại sau 1 giây.',
       });
       return;
+    }
+    if (this.pendingLoot.length > 0) {
+      this.nextLootRetry = 0;
+      await this.flushLoot();
+      if (this.busy || this.potionBusy) {
+        client.send('cave:trade', {
+          ok: false,
+          message: 'Đang lưu chiến lợi phẩm, vui lòng thử lại sau 1 giây.',
+        });
+        return;
+      }
     }
     this.busy = true;
     try {
@@ -1231,7 +1287,7 @@ export class CaveRoom extends BaseRoom {
           ? 'Đã trang bị vũ khí!'
           : action === 'buy_potion'
             ? `+${quantity ?? 1} Bình Huyết Ngọc!`
-            : 'Đã nhận Coin!';
+            : 'Đã bán khoáng sản và nhận Xu!';
       this.effect({
         kind: 'loot',
         x: p.x,
@@ -1252,10 +1308,27 @@ export class CaveRoom extends BaseRoom {
 
   private moveEnemy(enemy: CaveEnemy, targetX: number, targetY: number, step: number) {
     const blockers = this.layout.blockers;
-    const dx = targetX - enemy.x;
-    const dy = targetY - enemy.y;
+    let dx = targetX - enemy.x;
+    let dy = targetY - enemy.y;
     const dist = Math.hypot(dx, dy);
     if (dist < 1e-3 || step <= 0) return;
+
+    // Subtle separation keeps enemy packs readable instead of collapsing onto 1 pixel.
+    let sepX = 0;
+    let sepY = 0;
+    for (const other of this.enemies) {
+      if (other === enemy || other.hp <= 0) continue;
+      const ox = enemy.x - other.x;
+      const oy = enemy.y - other.y;
+      const d = Math.hypot(ox, oy);
+      if (d > 0.01 && d < 30) {
+        const push = (30 - d) / 30;
+        sepX += (ox / d) * push * 26;
+        sepY += (oy / d) * push * 26;
+      }
+    }
+    dx += sepX;
+    dy += sepY;
 
     const tryMove = (nx: number, ny: number): boolean => {
       if (nx < 74 || nx > CAVE_WIDTH - 74 || ny < 102 || ny > CAVE_HEIGHT - 76) return false;
@@ -1321,7 +1394,11 @@ export class CaveRoom extends BaseRoom {
 
   private updateHazards(p: PlayerState, now: number) {
     for (const h of this.layout.hazards) {
-      if (Math.hypot(p.x - h.x, p.y - h.y) > h.radius) continue;
+      const dx = p.x - h.x;
+      const dy = p.y - h.y;
+      const rx = h.radius;
+      const ry = h.radius * 0.6;
+      if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) > 1) continue;
       const nextAt = this.hazardNextTick.get(h.id) ?? 0;
       if (now < nextAt) continue;
       this.hazardNextTick.set(h.id, now + h.tickMs);
@@ -1338,7 +1415,7 @@ export class CaveRoom extends BaseRoom {
             color: 0x4ade80,
           });
         }
-      } else if (h.damagePerTick > 0 && this.floor > 0) {
+      } else if (h.damagePerTick > 0 && this.floor > 0 && !this.shrineChoices) {
         const hazardColor =
           h.kind === 'frost_patch'
             ? 0x38bdf8
@@ -1384,6 +1461,8 @@ export class CaveRoom extends BaseRoom {
       this.updateHazards(p, now);
     }
 
+    let urgentSnapshot = false;
+
     if (p?.connected && this.floor > 0 && this.hp > 0) {
       const energyRegenMult = this.hasBlessing('mana_storm')
         ? (getCaveBlessing('mana_storm')?.stats.energyRegenMult ?? 1.8)
@@ -1425,10 +1504,13 @@ export class CaveRoom extends BaseRoom {
         }
 
         // Boss phase safety check (in case HP was mutated directly or crossed threshold)
-        this.advanceBossPhase(enemy);
+        if (this.advanceBossPhase(enemy)) {
+          urgentSnapshot = true;
+        }
 
         const distance = Math.hypot(p.x - enemy.x, p.y - enemy.y);
-        const attackKind = enemy.attackKind ?? 'melee';
+        const geom = caveAttackGeometry(enemy);
+        const attackKind = geom.kind;
 
         if (enemy.windup > 0) {
           if (now >= enemy.windup) {
@@ -1440,13 +1522,14 @@ export class CaveRoom extends BaseRoom {
             enemy.aimAngle = undefined;
             enemy.targetX = undefined;
             enemy.targetY = undefined;
+            urgentSnapshot = true;
 
             const cooldown = enemy.enraged
-              ? 750
+              ? 780
               : enemy.isBoss
                 ? (enemy.phase ?? 1) >= 2
-                  ? 850
-                  : 950
+                  ? 900
+                  : 1000
                 : enemy.kind === 'hound' || enemy.kind === 'bat'
                   ? 1050
                   : 1200;
@@ -1457,16 +1540,15 @@ export class CaveRoom extends BaseRoom {
               enemy.damage ??
               (enemy.kind === 'colossus' ? 58 : enemy.kind === 'golem' ? 24 : 5 + this.floor * 2);
 
-            if (attackKind === 'radial_burst') {
-              const burstRadius = enemy.isBoss ? 128 : 96;
+            if (geom.kind === 'radial_burst') {
               this.effect({
                 kind: 'radial_burst',
                 x: enemy.x,
                 y: enemy.y,
-                color: enemy.isBoss ? this.layout.biome.palette.accentHex : 0x34d399,
+                color: enemy.isBoss ? this.layout.biome.palette.accentHex : 0xf43f5e,
               });
-              if (distance <= burstRadius) hit = true;
-            } else if (attackKind === 'poison_spray') {
+              if (distance <= geom.radius) hit = true;
+            } else if (geom.kind === 'poison_spray') {
               this.effect({
                 kind: 'poison_spray',
                 x: enemy.x,
@@ -1479,8 +1561,8 @@ export class CaveRoom extends BaseRoom {
                 Math.sin(playerAngle - lockedAngle),
                 Math.cos(playerAngle - lockedAngle),
               );
-              if (distance <= 145 && Math.abs(angleDiff) <= Math.PI / 4) hit = true;
-            } else if (attackKind === 'cone_slam') {
+              if (distance <= geom.radius && Math.abs(angleDiff) <= geom.halfAngle) hit = true;
+            } else if (geom.kind === 'cone_slam') {
               const slamColor = enemy.isBoss
                 ? this.layout.biome.palette.accentHex
                 : enemy.kind === 'colossus'
@@ -1498,9 +1580,8 @@ export class CaveRoom extends BaseRoom {
                 Math.sin(playerAngle - lockedAngle),
                 Math.cos(playerAngle - lockedAngle),
               );
-              const hitRadius = enemy.isBoss || enemy.kind === 'colossus' ? 145 : 118;
-              if (distance <= hitRadius && Math.abs(angleDiff) <= Math.PI / 3) hit = true;
-            } else if (attackKind === 'meteor') {
+              if (distance <= geom.radius && Math.abs(angleDiff) <= geom.halfAngle) hit = true;
+            } else if (geom.kind === 'meteor') {
               const targetX = lockedTargetX ?? p.x;
               const targetY = lockedTargetY ?? p.y;
               this.effect({
@@ -1509,14 +1590,13 @@ export class CaveRoom extends BaseRoom {
                 y: targetY,
                 color: this.floor === 15 ? 0xf97316 : 0xa855f7,
               });
-              if (Math.hypot(p.x - targetX, p.y - targetY) <= 86) {
+              if (Math.hypot(p.x - targetX, p.y - targetY) <= geom.radius) {
                 hit = true;
                 baseDamage = Math.round(baseDamage * 1.2);
               }
-            } else if (attackKind === 'laser') {
-              const beamLen = enemy.isBoss || enemy.kind === 'colossus' ? 420 : 300;
-              const targetX = lockedTargetX ?? enemy.x + Math.cos(lockedAngle) * beamLen;
-              const targetY = lockedTargetY ?? enemy.y + Math.sin(lockedAngle) * beamLen;
+            } else if (geom.kind === 'laser') {
+              const targetX = lockedTargetX ?? enemy.x + Math.cos(lockedAngle) * geom.length;
+              const targetY = lockedTargetY ?? enemy.y + Math.sin(lockedAngle) * geom.length;
               this.effect({
                 kind: 'laser',
                 x: enemy.x,
@@ -1535,7 +1615,7 @@ export class CaveRoom extends BaseRoom {
               const projX = enemy.x + t * dx;
               const projY = enemy.y + t * dy;
               const distToBeam = Math.hypot(p.x - projX, p.y - projY);
-              if (distToBeam <= 42 && distance <= beamLen) {
+              if (distToBeam <= geom.halfWidth && distance <= geom.length) {
                 hit = true;
                 baseDamage = Math.round(baseDamage * 1.15);
               }
@@ -1555,8 +1635,7 @@ export class CaveRoom extends BaseRoom {
                 angle: lockedAngle,
                 color: slashColor,
               });
-              const hitRange = enemy.kind === 'serpent' ? 84 : 66;
-              if (distance < hitRange) hit = true;
+              if (distance < geom.radius) hit = true;
             }
 
             // Rotate boss / colossus attack pattern
@@ -1599,29 +1678,30 @@ export class CaveRoom extends BaseRoom {
           if (distance < triggerRange && now >= enemy.nextAttack) {
             const windupDuration = enemy.isBoss
               ? (enemy.phase ?? 1) >= 3
-                ? 620
-                : (enemy.phase ?? 1) >= 2
-                  ? 720
-                  : 880
-              : enemy.kind === 'golem' || enemy.kind === 'colossus'
                 ? 780
+                : (enemy.phase ?? 1) >= 2
+                  ? 880
+                  : 1000
+              : enemy.kind === 'golem' || enemy.kind === 'colossus'
+                ? 920
                 : enemy.kind === 'wraith'
-                  ? 740
-                  : enemy.kind === 'mimic'
-                    ? 650
-                    : 580;
+                  ? 860
+                  : enemy.kind === 'mimic' || enemy.kind === 'scorpion' || enemy.kind === 'serpent'
+                    ? 740
+                    : 650;
 
             enemy.windupDuration = windupDuration;
             enemy.windup = now + windupDuration;
             enemy.aimAngle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
-            if (attackKind === 'meteor') {
+            if (geom.kind === 'meteor') {
               enemy.targetX = p.x;
               enemy.targetY = p.y;
-            } else if (attackKind === 'laser') {
-              const beamLen = enemy.isBoss || enemy.kind === 'colossus' ? 420 : 300;
-              enemy.targetX = enemy.x + Math.cos(enemy.aimAngle) * beamLen;
-              enemy.targetY = enemy.y + Math.sin(enemy.aimAngle) * beamLen;
+            } else if (geom.kind === 'laser') {
+              enemy.targetX = enemy.x + Math.cos(enemy.aimAngle) * geom.length;
+              enemy.targetY = enemy.y + Math.sin(enemy.aimAngle) * geom.length;
             }
+            // Push telegraph snapshot immediately (0ms delay instead of waiting up to 100ms).
+            urgentSnapshot = true;
           } else if (distance > stopDist && distance < aggroRange) {
             let speed = enemy.speed ?? (enemy.kind === 'bat' ? 72 : enemy.kind === 'golem' ? 34 : 48);
             if (enemy.statusSlowUntil && now < enemy.statusSlowUntil) {
@@ -1649,10 +1729,13 @@ export class CaveRoom extends BaseRoom {
       this.enterFloor(0, this.clients[0]);
     }
 
-    if (now - this.lastSnapshot >= 100) {
+    const snapshotIntervalMs = this.floor === 0 ? 1000 : 100;
+    if (urgentSnapshot || now - this.lastSnapshot >= snapshotIntervalMs) {
       this.lastSnapshot = now;
       this.snapshot();
     }
-    void this.flushLoot();
+    if (this.pendingLoot.length > 0 || this.pendingProgressFloor > (this.account?.highestFloor ?? 0)) {
+      void this.flushLoot();
+    }
   }
 }

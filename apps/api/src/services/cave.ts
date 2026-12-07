@@ -14,6 +14,7 @@ import type { AppContext } from '../context.js';
 import { withTx } from '../db.js';
 import { badRequest } from '../errors.js';
 import { postLedger } from '../ledger.js';
+import { resolvedAppearance } from './players.js';
 
 export interface CaveTransaction {
   userId: string;
@@ -60,6 +61,22 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
       potions: row.potions,
       highestFloor: row.highest_floor,
     };
+
+    // Keep Cave weapon synced with any sword bought/equipped in Town Sword Shop or Backpack
+    const equippedSwordRes = await tx.query<{ item_id: string }>(
+      `SELECT item_id FROM inventory_items WHERE user_id = $1 AND equipped_slot = 'sword' AND quantity > 0 LIMIT 1`,
+      [b.userId],
+    );
+    const equippedSwordId = equippedSwordRes.rows[0]?.item_id;
+    const syncedWeapon = equippedSwordId
+      ? CAVE_WEAPONS.find((w) => w.swordItemId === equippedSwordId)
+      : undefined;
+    if (b.action === 'load' && syncedWeapon && syncedWeapon.id !== account.weapon) {
+      account.weapon = syncedWeapon.id;
+      await tx.query('UPDATE cave_accounts SET weapon = $2 WHERE user_id = $1', [b.userId, account.weapon]);
+    }
+
+    let publishAppearanceAfterTx = false;
     const previous = await tx.query(
       'SELECT 1 FROM cave_transactions WHERE user_id = $1 AND request_id = $2',
       [b.userId, b.requestId],
@@ -71,13 +88,23 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
       if (b.action === 'buy') {
         const index = CAVE_WEAPONS.findIndex((w) => w.id === b.item);
         if (index < 0) throw badRequest('weapon_invalid', 'Vũ khí không hợp lệ.');
-        if (index <= CAVE_WEAPONS.findIndex((w) => w.id === account.weapon)) {
-          throw badRequest('weapon_owned', 'Bạn đã sở hữu vũ khí này hoặc vũ khí mạnh hơn.');
-        }
         const weapon = CAVE_WEAPONS[index]!;
-        amount = -weapon.price;
+        const ownedSwordRes = await tx.query<{ item_id: string }>(
+          'SELECT item_id FROM inventory_items WHERE user_id = $1 AND item_id = $2 AND quantity > 0',
+          [b.userId, weapon.swordItemId],
+        );
+        const alreadyOwnsInInventory = Boolean(ownedSwordRes.rowCount);
+        const alreadyTierOwned = index <= CAVE_WEAPONS.findIndex((w) => w.id === account.weapon);
+        if (weapon.id === account.weapon) {
+          throw badRequest('weapon_owned', 'Bạn đang trang bị vũ khí này rồi.');
+        }
+        // Allow free re-equipping of already owned swords (bought in Town or lower tier); charge only for new swords
+        if (!alreadyOwnsInInventory && !alreadyTierOwned) {
+          amount = -weapon.price;
+        }
         account.weapon = weapon.id;
         boughtSwordItemId = weapon.swordItemId;
+        publishAppearanceAfterTx = true;
       } else if (b.action === 'buy_potion') {
         const qty = b.quantity ?? 1;
         if (!Number.isInteger(qty) || qty < 1 || qty > CAVE_POTION.maxStack) {
@@ -177,6 +204,10 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
       b.userId,
     ]);
     account.coin = balance.rows[0]!.coin;
+    if (publishAppearanceAfterTx) {
+      const appearance = await resolvedAppearance(tx, b.userId);
+      await ctx.redis.publish('player:appearance', JSON.stringify({ userId: b.userId, appearance }));
+    }
     return account;
   });
 }

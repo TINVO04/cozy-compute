@@ -207,7 +207,7 @@ function buildFloorSnapshot(
     boss: caveActiveBoss(safeFloor, enemies),
     combat: {
       now,
-      learned: ['slash', 'wave', 'spin', 'guard', 'bolt'],
+      learned: ['slash', 'wave', 'spin', 'guard', 'bolt', 'rain', 'step', 'heal'],
       energy: opts?.energy ?? 76,
       cooldowns: {
         guard: now + 2800,
@@ -222,7 +222,7 @@ function buildFloorSnapshot(
       ? 'E · Mở Lò Rèn 6 Kiếm & Mua Bình Máu · Chọn Vùng Sinh Thái'
       : cleared
         ? 'E · Mở Rương Kho Báu hoặc bước vào Cổng Tầng Tiếp!'
-        : 'F/Space: Đánh · Shift: Lướt Né · H: Bình Máu · 1–5: Võ Công · E: Tương tác';
+        : 'F/Space: Đánh · Shift: Lướt Né · H: Bình Máu · 1–8: Võ Công · E: Tương tác';
 
   return { snapshot, prompt: opts?.prompt ?? defaultPrompt };
 }
@@ -409,7 +409,7 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
       comboMult: 1.5,
       comboLabel: 'TUYỆT KỸ!',
       energy: 92,
-      prompt: 'Né thiên thạch Hư Không [Shift] · Hồi máu [H] · Tung chiêu Võ Đường [1–5]',
+      prompt: 'Né thiên thạch Hư Không [Shift] · Hồi máu [H] · Tung chiêu Võ Đường [1–8]',
     });
     applySnapshot(gameInstance, snapshot, prompt, null);
     return;

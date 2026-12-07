@@ -106,7 +106,7 @@ export async function holdFish(ctx: AppContext, userId: string, inventoryId: str
     ]);
 
     const appearance = await resolvedAppearance(tx, userId);
-    await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance, statusText: '' }));
+    await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance }));
 
     return { ok: true, appearance, heldFish: held };
   });
@@ -118,7 +118,7 @@ export async function unholdFish(ctx: AppContext, userId: string) {
     await tx.query(`UPDATE profiles SET held_fish = NULL, updated_at = now() WHERE user_id = $1`, [userId]);
 
     const appearance = await resolvedAppearance(tx, userId);
-    await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance, statusText: '' }));
+    await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance }));
 
     return { ok: true, appearance, heldFish: null };
   });
@@ -153,7 +153,7 @@ export async function sellFish(ctx: AppContext, userId: string, inventoryId: str
     if (fish.is_held) {
       await tx.query(`UPDATE profiles SET held_fish = NULL, updated_at = now() WHERE user_id = $1`, [userId]);
       appearance = await resolvedAppearance(tx, userId);
-      await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance, statusText: '' }));
+      await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance }));
     }
 
     if (coin > 0) {
@@ -208,7 +208,7 @@ export async function sellAllFish(ctx: AppContext, userId: string) {
     if (hadHeld) {
       await tx.query(`UPDATE profiles SET held_fish = NULL, updated_at = now() WHERE user_id = $1`, [userId]);
       appearance = await resolvedAppearance(tx, userId);
-      await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance, statusText: '' }));
+      await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance }));
     }
 
     if (totalCoin > 0) {

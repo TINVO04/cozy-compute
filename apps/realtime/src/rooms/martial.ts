@@ -150,16 +150,19 @@ export class MartialRoom extends BaseRoom {
     });
     this.snapshot();
   }
+  private lastServerTimeSync = 0;
+
   override async onLeave(client: Client, consented: boolean) {
     this.dashes.delete(client.sessionId);
+    await super.onLeave(client, consented);
+    // Keep match alive if the fighter reconnected within BaseRoom's 20s grace window.
+    if (this.reconnectedSessions.delete(client.sessionId)) return;
     this.forfeit(client.sessionId);
     this.invites = this.invites.filter((i) => i.from !== client.sessionId && i.to !== client.sessionId);
-    await super.onLeave(client, consented);
-    if (!this.state.players.has(client.sessionId)) {
-      this.fighters.delete(client.sessionId);
-      this.nextRequest.delete(client.sessionId);
-      this.nextSocialAction.delete(client.sessionId);
-    }
+    this.fighters.delete(client.sessionId);
+    this.nextRequest.delete(client.sessionId);
+    this.nextSocialAction.delete(client.sessionId);
+    this.snapshot();
   }
   private notice(client: Client, text: string) {
     client.send('notice', { kind: 'info', text });
@@ -427,7 +430,10 @@ export class MartialRoom extends BaseRoom {
   protected override tick(dt: number) {
     super.tick(dt);
     const now = Date.now();
-    this.state.serverTime = now;
+    if (now - this.lastServerTimeSync >= 1000) {
+      this.lastServerTimeSync = now;
+      this.state.serverTime = now;
+    }
     if (now - this.lastRankRefresh > 10000) {
       this.lastRankRefresh = now;
       void this.refreshRanks();
@@ -499,7 +505,16 @@ export class MartialRoom extends BaseRoom {
     }
     for (const [id, item] of this.pendingResults)
       if (!item.busy && now >= item.retryAt) void this.saveResult(id, item);
-    if (now - this.lastSnapshot >= 200) {
+    const hasCombatActivity =
+      Boolean(this.match) ||
+      this.dashes.size > 0 ||
+      this.casts.length > 0 ||
+      this.invites.length > 0 ||
+      Array.from(this.fighters.values()).some(
+        (f) => f.energy < 100 || f.guardUntil > now || Object.values(f.cooldowns).some((t) => (t ?? 0) > now),
+      );
+    const snapInterval = hasCombatActivity ? 200 : 2000;
+    if (now - this.lastSnapshot >= snapInterval) {
       this.lastSnapshot = now;
       this.snapshot();
     }

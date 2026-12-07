@@ -594,6 +594,61 @@
   transform: scale(0.97);
 }
 
+/* Safe Retreat Button isolated in top-right away from combat keys */
+.cave-retreat-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(251, 113, 133, 0.36);
+  background: rgba(24, 22, 34, 0.9);
+  color: #fecdd3;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--cave-shadow);
+  transition:
+    background-color 140ms var(--cave-ease-out),
+    border-color 140ms var(--cave-ease-out),
+    transform 130ms var(--cave-ease-out);
+}
+
+.cave-retreat-btn.is-town {
+  border-color: rgba(148, 197, 214, 0.34);
+  background: rgba(15, 26, 36, 0.9);
+  color: #dbeafe;
+}
+
+.cave-retreat-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.cave-retreat-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cave-retreat-btn:focus-visible {
+  outline: 2px solid #fef08a;
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cave-retreat-btn:hover:not(:disabled) {
+    background: rgba(136, 19, 55, 0.45);
+    border-color: rgba(251, 113, 133, 0.65);
+  }
+  .cave-retreat-btn.is-town:hover:not(:disabled) {
+    background: rgba(30, 58, 86, 0.65);
+    border-color: rgba(147, 197, 253, 0.6);
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
   .cave-reopen-shrine:hover {
     background: rgba(217, 119, 6, 0.38);
@@ -883,37 +938,35 @@
   }
 }
 
-/* Combat Dock (Floors 1-18) */
+/* Combat Dock (Floors 1-18): Clean 2-row layout showing all 8 skills (1-8) + 4 core actions with zero clipping */
 .cave-combat-dock {
-  display: flex;
-  align-items: stretch;
-  gap: 6px;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
 }
 
 .cave-dock-group {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 5px;
 }
 
 .cave-dock-divider {
-  width: 1px;
-  margin: 4px 2px;
-  background: rgba(150, 195, 205, 0.2);
+  display: none;
 }
 
-.cave-slot,
-.cave-skill {
+.cave-slot {
   position: relative;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 1.5px;
-  min-width: 72px;
-  height: 68px;
-  padding: 22px 6px 5px;
-  border-radius: 10px;
+  justify-content: center;
+  gap: 6px;
+  min-width: 102px;
+  height: 36px;
+  padding: 0 10px 0 8px;
+  border-radius: 9px;
   border: 1px solid rgba(150, 195, 205, 0.28);
   background: rgba(20, 34, 46, 0.94);
   color: var(--cave-ink);
@@ -925,18 +978,72 @@
     transform 130ms var(--cave-ease-out);
 }
 
-.cave-slot kbd,
+.cave-slot-text {
+  display: grid;
+  justify-items: start;
+  line-height: 1.05;
+  z-index: 2;
+}
+
+.cave-slot kbd {
+  position: static;
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(5, 11, 16, 0.86);
+  color: var(--cave-gold);
+  z-index: 2;
+}
+
+.cave-potion-inline {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(190, 18, 60, 0.85);
+  color: #fff1f2;
+  margin-left: 2px;
+}
+
+.cave-skill {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1.5px;
+  min-width: 0;
+  height: 54px;
+  padding: 16px 4px 4px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--skill-color, #93c5fd) 50%, rgba(120, 160, 175, 0.28));
+  background: rgba(19, 33, 45, 0.94);
+  color: var(--cave-ink);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 140ms var(--cave-ease-out),
+    border-color 140ms var(--cave-ease-out),
+    transform 130ms var(--cave-ease-out);
+}
+
 .cave-skill kbd {
   position: absolute;
-  top: 4px;
-  left: 5px;
+  top: 3px;
+  left: 4px;
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 700;
   line-height: 1;
-  padding: 2px 4px;
+  padding: 1.5px 4px;
   border-radius: 4px;
-  background: rgba(5, 11, 16, 0.84);
+  background: rgba(5, 11, 16, 0.86);
   color: var(--cave-gold);
   z-index: 2;
 }
@@ -955,7 +1062,7 @@
 
 .cave-slot small,
 .cave-skill small {
-  font-size: 9px;
+  font-size: 8.8px;
   line-height: 1.1;
   color: var(--cave-ink-soft);
   white-space: nowrap;
@@ -974,7 +1081,7 @@
 }
 
 .cave-slot-dodge {
-  min-width: 74px;
+  min-width: 108px;
   border-color: rgba(56, 189, 248, 0.45);
 }
 
@@ -984,26 +1091,12 @@
 }
 
 .cave-slot-potion {
-  min-width: 74px;
+  min-width: 122px;
   border-color: rgba(244, 63, 94, 0.45);
 }
 
-.cave-potion-count {
-  position: absolute;
-  top: 4px;
-  right: 5px;
-  font-size: 9.5px;
-  font-weight: 800;
-  line-height: 1;
-  padding: 2px 4px;
-  border-radius: 4px;
-  background: rgba(190, 18, 60, 0.88);
-  color: #fff1f2;
-  z-index: 2;
-}
-
 .cave-slot-interact {
-  min-width: 76px;
+  min-width: 112px;
 }
 
 .cave-slot-interact.is-highlight {
@@ -1011,31 +1104,20 @@
   background: rgba(120, 74, 18, 0.48);
 }
 
-.cave-slot-retreat {
-  min-width: 76px;
-  padding-top: 10px;
-  justify-content: center;
-  background: rgba(18, 28, 38, 0.88);
-  border-color: rgba(150, 185, 195, 0.24);
-}
-
 .cave-skillbar {
   display: grid;
-  grid-template-columns: repeat(5, minmax(84px, 94px));
-  gap: 5px;
-}
-
-.cave-skill {
-  min-width: 0;
-  border-color: color-mix(in srgb, var(--skill-color, #93c5fd) 48%, rgba(120, 160, 175, 0.25));
+  grid-template-columns: repeat(8, minmax(66px, 76px));
+  gap: 4px;
 }
 
 .cave-skill-dot {
-  width: 8px;
-  height: 8px;
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--skill-color, #93c5fd);
-  margin-bottom: 1px;
   z-index: 2;
 }
 
@@ -1910,7 +1992,7 @@
     justify-content: center;
   }
   .cave-skillbar {
-    grid-template-columns: repeat(5, minmax(66px, 84px));
+    grid-template-columns: repeat(8, minmax(56px, 68px));
   }
   .cave-dock-divider {
     display: none;
@@ -2014,13 +2096,17 @@
     grid-template-columns: 1fr;
   }
   .cave-skillbar {
-    grid-template-columns: repeat(5, minmax(52px, 1fr));
+    grid-template-columns: repeat(4, minmax(60px, 1fr));
   }
-  .cave-slot,
+  .cave-slot {
+    min-width: 82px;
+    height: 34px;
+    padding: 0 6px;
+  }
   .cave-skill {
-    min-width: 58px;
-    height: 64px;
-    padding: 18px 4px 5px;
+    min-width: 0;
+    height: 48px;
+    padding: 15px 3px 4px;
   }
   .cave-slot-label,
   .cave-skill-name {

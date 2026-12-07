@@ -1809,6 +1809,10 @@ export class PlayerLayer {
   scriptedMove(sid: string, from: { x: number; y: number }, to: { x: number; y: number }, duration: number) {
     this.scripted.set(sid, { from: { x: from.x, y: from.y }, to, elapsed: 0, duration });
   }
+  clearScripted(sid?: string) {
+    if (sid) this.scripted.delete(sid);
+    else this.scripted.clear();
+  }
   avatars = new Map<string, Avatar>();
   self: Avatar | null = null;
   selfSessionId = '';

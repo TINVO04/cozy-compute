@@ -81,7 +81,7 @@ export function mapWmoCodeToCondition(code: number, rainMm = 0): WeatherConditio
   return rainMm > 2 ? 'rain' : 'clear';
 }
 
-/** Computes Bien Hoa local solar hour and time strings */
+/** Computes Bien Hoa local solar hour and time strings (zero-allocation UTC+7 math; Vietnam has no DST) */
 export function getBienHoaTime(
   overrideHour?: number | null,
   now = new Date(),
@@ -91,24 +91,23 @@ export function getBienHoaTime(
   secondsString: string;
   phase: TimeOfDayPhase;
 } {
-  const formatter = new Intl.DateTimeFormat('en-GB', {
-    timeZone: BIEN_HOA_COORDS.timezone,
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
-    hour12: false,
-  });
-  const parts = formatter.formatToParts(now);
-  let h = Number(parts.find((p) => p.type === 'hour')?.value ?? 12);
-  let m = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
-  let s = Number(parts.find((p) => p.type === 'second')?.value ?? 0);
-  let solarHour = h + m / 60 + s / 3600;
+  let h: number;
+  let m: number;
+  let s: number;
+  let solarHour: number;
 
   if (overrideHour !== undefined && overrideHour !== null) {
     solarHour = Math.max(0, Math.min(24, overrideHour));
     h = Math.floor(solarHour) % 24;
     m = Math.floor((solarHour % 1) * 60);
     s = Math.floor((((solarHour % 1) * 60) % 1) * 60);
+  } else {
+    const vnMs = now.getTime() + 7 * 3_600_000;
+    const secOfDay = ((Math.floor(vnMs / 1000) % 86400) + 86400) % 86400;
+    h = Math.floor(secOfDay / 3600);
+    m = Math.floor((secOfDay % 3600) / 60);
+    s = secOfDay % 60;
+    solarHour = h + m / 60 + s / 3600;
   }
 
   const timeString = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;

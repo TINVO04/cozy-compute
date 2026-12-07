@@ -5,13 +5,24 @@ import type { Rarity } from './items.js';
 
 export const CAVE_WIDTH = 1280;
 export const CAVE_HEIGHT = 800;
-export const CAVE_SPAWN = { x: 136, y: 416 };
-export const CAVE_EXIT = { x: 108, y: 416 };
+export const CAVE_SPAWN = { x: 204, y: 416 };
+export const CAVE_EXIT = { x: 96, y: 416 };
 export const CAVE_SHOP = { x: 500, y: 344 };
-export const CAVE_GATE = { x: 1096, y: 400 };
+export const CAVE_GATE = { x: 1096, y: 344 };
 export const CAVE_STAIRS = { x: 1124, y: 416 };
 export const CAVE_MAX_FLOOR = 18;
 export const CAVE_BASE_MAX_HP = 100;
+
+/** Single source of truth for Cave interactive trigger distances shared by server & client. */
+export const CAVE_INTERACT_RADIUS = {
+  exit: 56,
+  gate: 128,
+  shop: 150,
+  stairs: 92,
+  shrine: 88,
+  chest: 88,
+  ore: 76,
+} as const;
 
 /** Outer 2.5D cavern walls shared by all cave floors (playable interior: x 64..1216, y 96..728). */
 export const CAVE_BLOCKERS: Rect[] = [
@@ -2030,6 +2041,45 @@ export function caveFloor(
 
 export function caveNear(a: { x: number; y: number }, b: { x: number; y: number }, range = 76) {
   return Math.hypot(a.x - b.x, a.y - b.y) <= range;
+}
+
+export type CaveAttackGeometry =
+  | { kind: 'laser'; length: number; halfWidth: number }
+  | { kind: 'meteor'; radius: number }
+  | { kind: 'cone_slam'; radius: number; halfAngle: number }
+  | { kind: 'poison_spray'; radius: number; halfAngle: number }
+  | { kind: 'radial_burst'; radius: number }
+  | { kind: 'melee'; radius: number };
+
+/** Authoritative hitbox geometry shared 1:1 by CaveRoom damage checks and CavePresentation telegraphs. */
+export function caveAttackGeometry(
+  enemy: Pick<CaveEnemy, 'attackKind' | 'kind' | 'isBoss'>,
+): CaveAttackGeometry {
+  const attackKind = enemy.attackKind ?? 'melee';
+  if (attackKind === 'laser') {
+    return {
+      kind: 'laser',
+      length: enemy.isBoss || enemy.kind === 'colossus' ? 420 : 300,
+      halfWidth: 42,
+    };
+  }
+  if (attackKind === 'meteor') {
+    return { kind: 'meteor', radius: 86 };
+  }
+  if (attackKind === 'cone_slam') {
+    return {
+      kind: 'cone_slam',
+      radius: enemy.isBoss || enemy.kind === 'colossus' ? 145 : 118,
+      halfAngle: Math.PI / 3,
+    };
+  }
+  if (attackKind === 'poison_spray') {
+    return { kind: 'poison_spray', radius: 145, halfAngle: Math.PI / 4 };
+  }
+  if (attackKind === 'radial_burst') {
+    return { kind: 'radial_burst', radius: enemy.isBoss ? 128 : 96 };
+  }
+  return { kind: 'melee', radius: enemy.kind === 'serpent' ? 84 : 66 };
 }
 
 export function caveSaleValue(resources: Partial<Record<CaveResource, number>>) {

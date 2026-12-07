@@ -31,6 +31,7 @@ import * as events from '../services/events.js';
 import { completeOnboardingStep, createPlayerRecords, playerSummary } from '../services/players.js';
 import * as shop from '../services/shop.js';
 import * as backpack from '../services/backpack.js';
+import { caveTransaction } from '../services/cave.js';
 import {
   checkLoginLockout,
   checkOtpDailyIpQuota,
@@ -677,6 +678,43 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
       })
       .parse(req.body);
     return { appearance: await shop.equip(ctx, user.id, b.itemId, b.slot) };
+  });
+
+  // Cave mineral / ore bag view & direct selling from Backpack anywhere
+  app.get('/backpack/ores', async (req) => {
+    const user = requireUser(req);
+    const account = await caveTransaction(ctx, {
+      userId: user.id,
+      action: 'load',
+      requestId: `load-${Date.now()}`,
+    });
+    return {
+      resources: account.resources,
+      coin: account.coin,
+      highestFloor: account.highestFloor,
+      potions: account.potions,
+      weapon: account.weapon,
+    };
+  });
+  app.post('/backpack/ores/sell', async (req) => {
+    const user = requireUser(req);
+    const before = await caveTransaction(ctx, {
+      userId: user.id,
+      action: 'load',
+      requestId: `pre-sell-${Date.now()}`,
+    });
+    const reqId = optionalIdem(req.headers) ?? `bp-ore-${crypto.randomUUID()}`;
+    const after = await caveTransaction(ctx, {
+      userId: user.id,
+      action: 'sell',
+      requestId: reqId,
+    });
+    return {
+      ok: true,
+      coinEarned: Math.max(0, after.coin - before.coin),
+      coin: after.coin,
+      resources: after.resources,
+    };
   });
 
   // ---------------------------------------------------------------- apartments

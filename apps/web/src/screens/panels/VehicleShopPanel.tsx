@@ -382,7 +382,7 @@ export function VehicleShopPanel({ me, onClose }: { me: Me; onClose: () => void 
               variant="reward"
               onClick={() => {
                 onClose();
-                void net.goTown();
+                void net.goTown('showroom');
               }}
             >
               Ra sân gara · Nhấn V để lên xe

@@ -302,7 +302,7 @@ export function FarmArtisanPanel({ me, onClose }: { me: Me; onClose: () => void 
                       variant={craftable ? 'primary' : 'secondary'}
                       disabled={!craftable || Boolean(actions.busyKey)}
                       loading={actions.busyKey === `artisan:start:${recipe.id}`}
-                      onClick={() => void actions.startArtisan(recipe.stationId, recipe.id, 1, 'normal')}
+                      onClick={() => void actions.startArtisan(recipe.stationId, recipe.id, 1)}
                     >
                       <Sparkles size={14} />{' '}
                       {levelLocked

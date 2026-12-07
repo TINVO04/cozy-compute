@@ -100,8 +100,7 @@
   transform: none;
   width: min(340px, calc(100vw - 32px));
   padding: 8px 10px;
-  background: #242030eb;
-  backdrop-filter: blur(4px);
+  background: rgba(36, 32, 48, 0.96);
   border: 1px solid #7d6345;
   border-radius: 10px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);

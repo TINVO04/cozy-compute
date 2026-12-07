@@ -27,9 +27,6 @@ const FARM_VFX_SHEETS = [
   'sunburst',
   'confetti',
   'chest-open',
-  'butterfly',
-  'fireflies',
-  'cherry-blossoms',
 ] as const;
 
 export function preloadFarmVfx(): void {

@@ -700,7 +700,7 @@ export async function completeFishing(
         JSON.stringify(held),
       ]);
       const appearance = await resolvedAppearance(tx, userId);
-      await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance, statusText: '' }));
+      await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance }));
 
       await finishRun(tx, run, now, {
         status: 'completed',
@@ -813,7 +813,7 @@ export async function completeFishing(
     ]);
 
     const appearance = await resolvedAppearance(tx, userId);
-    await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance, statusText: '' }));
+    await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance }));
 
     const mult = softCapMultiplier(
       await rewardedToday(tx, userId, 'fishing', now),
@@ -878,7 +878,11 @@ export async function startDelivery(ctx: AppContext, userId: string) {
   // Manhattan distance approximates walking around buildings.
   const distancePx = Math.abs(from.x - to.x) + Math.abs(from.y - to.y);
   const limitMs = deliveryTimeLimitMs(distancePx / TILE, cfg.msPerTile, cfg.minTimeMs);
-  const minPossibleMs = Math.round((Math.hypot(from.x - to.x, from.y - to.y) / PLAYER_SPEED) * 1000 * 0.8);
+  // Account for Showroom vehicles (up to ~460 px/s) so legitimate fast drivers never trip impossible_travel
+  const maxAllowedSpeed = Math.max(PLAYER_SPEED, 460);
+  const minPossibleMs = Math.round(
+    (Math.hypot(from.x - to.x, from.y - to.y) / maxAllowedSpeed) * 1000 * 0.72,
+  );
   const run = await startRun(ctx, userId, 'delivery', limitMs + 5000, {
     destination,
     package: pkg,

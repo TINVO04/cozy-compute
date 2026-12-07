@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import {
   CAVE_GATE,
   CAVE_STAIRS,
+  caveAttackGeometry,
   caveFloorLayout,
   type CaveChest,
   type CaveEffect,
@@ -42,22 +43,21 @@ type Actor = {
   dead: boolean;
   phase: number;
   lastHp: number;
+  hpDrawKey: string;
   isBoss: boolean;
   isElite: boolean;
 };
 
-function resolveClockNow(snapshot: CaveSnapshot): number {
-  const combatNow = snapshot.combat?.now;
-  if (typeof combatNow === 'number' && combatNow > 0 && Math.abs(Date.now() - combatNow) > 60_000) {
-    // Headless / visual preview fixture using deterministic mock clock
-    return combatNow;
-  }
-  return Date.now();
+function setDepthSafe(obj: { depth: number; setDepth: (d: number) => unknown }, depth: number) {
+  if (obj.depth !== depth) obj.setDepth(depth);
 }
 
 export class CavePresentation {
   private actors = new Map<string, Actor>();
   private ores = new Map<string, Phaser.GameObjects.Image>();
+  private seenOreIds = new Set<string>();
+  private seenEnemyIds = new Set<string>();
+  private transientObjects = new Set<Phaser.GameObjects.GameObject>();
   private chestSprite: Phaser.GameObjects.Image | null = null;
   private chestTag: Phaser.GameObjects.Text | null = null;
   private chestTexKey = '';
@@ -66,7 +66,12 @@ export class CavePresentation {
   private shrineTexKey = '';
   private hazardsGfx: Phaser.GameObjects.Graphics;
   private warnings: Phaser.GameObjects.Graphics;
+  private telegraphs: Phaser.GameObjects.Graphics;
+  private telegraphTop: Phaser.GameObjects.Graphics;
   private motes: Phaser.GameObjects.Graphics;
+  private lastCombatNow = 0;
+  private clockOffsetMs = 0;
+  private mockFixedClock: number | null = null;
   private floor = -1;
   private swing = 0;
 
@@ -77,10 +82,50 @@ export class CavePresentation {
     ensureCaveEnemies(scene);
     this.hazardsGfx = scene.add.graphics().setDepth(-12);
     this.warnings = scene.add.graphics().setDepth(-2);
+    // Dedicated ground telegraph layer cleanly above floor/hazards/ambient halos, below upright actors.
+    this.telegraphs = scene.add.graphics().setDepth(4);
+    // Overhead warning markers ("!" triangle + lock-on indicators) always legible above actors & obstacles.
+    this.telegraphTop = scene.add.graphics().setDepth(960);
     this.motes = scene.add.graphics().setDepth(950);
   }
 
+  private resolveClockNow(snapshot: CaveSnapshot): number {
+    const combatNow = snapshot.combat?.now;
+    const localNow = Date.now();
+    if (typeof combatNow === 'number' && combatNow > 0) {
+      if (Math.abs(localNow - combatNow) > 60_000) {
+        // Headless / visual preview fixture using deterministic mock clock
+        this.mockFixedClock = combatNow;
+        return combatNow;
+      }
+      this.mockFixedClock = null;
+      if (combatNow !== this.lastCombatNow) {
+        this.lastCombatNow = combatNow;
+        this.clockOffsetMs = combatNow - localNow;
+      }
+      return localNow + this.clockOffsetMs;
+    }
+    return this.mockFixedClock ?? localNow + this.clockOffsetMs;
+  }
+
+  private trackTransient<T extends Phaser.GameObjects.GameObject>(obj: T): T {
+    this.transientObjects.add(obj);
+    obj.once('destroy', () => {
+      this.transientObjects.delete(obj);
+    });
+    return obj;
+  }
+
+  private clearTransients() {
+    for (const obj of Array.from(this.transientObjects)) {
+      this.scene.tweens?.killTweensOf?.(obj);
+      if (obj.active) obj.destroy();
+    }
+    this.transientObjects.clear();
+  }
+
   reset() {
+    this.clearTransients();
     for (const a of this.actors.values()) {
       this.scene.tweens?.killTweensOf?.(a.sprite);
       a.sprite.destroy();
@@ -102,6 +147,8 @@ export class CavePresentation {
     this.shrineTag?.destroy();
     this.shrineTag = null;
     this.shrineTexKey = '';
+    this.telegraphs.clear();
+    this.telegraphTop.clear();
   }
 
   update(state: CaveSnapshot, time: number, delta: number) {
@@ -113,10 +160,12 @@ export class CavePresentation {
     const reduced = useUi.getState().reducedMotion;
     const layout = state.layout ?? caveFloorLayout(state.floor);
     const biome = state.biome ?? layout.biome;
-    const now = resolveClockNow(state);
+    const now = this.resolveClockNow(state);
 
     this.hazardsGfx.clear();
     this.warnings.clear();
+    this.telegraphs.clear();
+    this.telegraphTop.clear();
     this.motes.clear();
 
     // 1. Animated Hazards (Healing Springs, Lava Pools, Poison Spores, Frost Patches, Void Rifts)
@@ -263,8 +312,8 @@ export class CavePresentation {
         this.motes.fillStyle(i % 2 === 0 ? 0xfef08a : 0xfb923c, (1 - p) * 0.85).fillRect(sx, sy, 2, 2);
       }
 
-      // Ancient Gate swirling mystical rune portal inside the cave archway
-      this.drawActivePortalVortex(CAVE_GATE.x, CAVE_GATE.y - 125, 0x5eead4, time, reduced);
+      // Ancient Gate swirling mystical rune portal centered inside the cave archway (y = 275)
+      this.drawActivePortalVortex(CAVE_GATE.x, 275, 0x5eead4, time, reduced);
     }
 
     // Biome-tailored floating particles (28 motes across 1280×800)
@@ -345,7 +394,8 @@ export class CavePresentation {
     }
 
     const bob = !reduced && chest.unlocked && !chest.opened ? Math.sin(time * 0.006) * 2 : 0;
-    this.chestSprite.setPosition(chest.x, Math.round(chest.y + bob)).setDepth(chest.y);
+    this.chestSprite.setPosition(chest.x, Math.round(chest.y + bob));
+    setDepthSafe(this.chestSprite, chest.y);
 
     if (chest.unlocked && !chest.opened) {
       const pulse = reduced ? 0.65 : 0.55 + Math.sin(time * 0.007) * 0.35;
@@ -407,7 +457,8 @@ export class CavePresentation {
     }
 
     const hover = !reduced && active ? Math.sin(time * 0.005) * 2.5 : 0;
-    this.shrineSprite.setPosition(shrinePos.x, Math.round(shrinePos.y + hover)).setDepth(shrinePos.y);
+    this.shrineSprite.setPosition(shrinePos.x, Math.round(shrinePos.y + hover));
+    setDepthSafe(this.shrineSprite, shrinePos.y);
 
     if (active) {
       const pulse = reduced ? 0.65 : 0.55 + Math.sin(time * 0.006) * 0.35;
@@ -438,7 +489,7 @@ export class CavePresentation {
   }
 
   private syncOres(state: CaveSnapshot, time: number, reduced: boolean) {
-    const activeIds = new Set<string>();
+    this.seenOreIds.clear();
     for (const ore of state.ores) {
       let img = this.ores.get(ore.id);
       if (!ore.hp) {
@@ -446,7 +497,7 @@ export class CavePresentation {
         this.ores.delete(ore.id);
         continue;
       }
-      activeIds.add(ore.id);
+      this.seenOreIds.add(ore.id);
       const key = `cave:ore:v2:${ore.resource}:${ore.hp}`;
       if (!this.scene.textures.exists(key)) {
         this.scene.textures.addCanvas(key, paintCaveOre(ore.resource, ore.hp));
@@ -455,7 +506,9 @@ export class CavePresentation {
         img = this.scene.add.image(ore.x, ore.y, key).setOrigin(0.5, 0.82).setDepth(ore.y);
         this.ores.set(ore.id, img);
       } else {
-        img.setTexture(key).setPosition(ore.x, ore.y).setDepth(ore.y);
+        if (img.texture.key !== key) img.setTexture(key);
+        img.setPosition(ore.x, ore.y);
+        setDepthSafe(img, ore.y);
       }
 
       // Subtle crystalline twinkle on high-tier ore nodes
@@ -467,7 +520,7 @@ export class CavePresentation {
       }
     }
     for (const [id, img] of this.ores) {
-      if (!activeIds.has(id)) {
+      if (!this.seenOreIds.has(id)) {
         img.destroy();
         this.ores.delete(id);
       }
@@ -482,10 +535,10 @@ export class CavePresentation {
     delta: number,
     reduced: boolean,
   ) {
-    const seenIds = new Set<string>();
+    this.seenEnemyIds.clear();
 
     for (const enemy of state.enemies) {
-      seenIds.add(enemy.id);
+      this.seenEnemyIds.add(enemy.id);
       let a = this.actors.get(enemy.id);
 
       if (enemy.hp <= 0) {
@@ -550,6 +603,7 @@ export class CavePresentation {
           dead: false,
           phase: this.actors.size * 97,
           lastHp: enemy.hp,
+          hpDrawKey: '',
           isBoss: Boolean(enemy.isBoss),
           isElite: Boolean(enemy.isElite),
         };
@@ -583,8 +637,8 @@ export class CavePresentation {
       a.sprite
         .setVisible(true)
         .setFrame(wind ? 3 : frame)
-        .setPosition(Math.round(a.x + recoil), Math.round(a.y))
-        .setDepth(a.y);
+        .setPosition(Math.round(a.x + recoil), Math.round(a.y));
+      setDepthSafe(a.sprite, Math.round(a.y));
 
       if (Math.abs(dx) > 0.8) a.sprite.setFlipX(dx < 0);
 
@@ -610,10 +664,8 @@ export class CavePresentation {
       const squashX = wind && !reduced ? 1.08 : 1;
       const squashY = wind && !reduced ? 0.9 : 1;
       a.sprite.setScale(scale * squashX, scale * squashY);
-      a.shadow
-        .setVisible(true)
-        .setPosition(a.x, a.y + 2)
-        .setDepth(a.y - 1);
+      a.shadow.setVisible(true).setPosition(a.x, a.y + 2);
+      setDepthSafe(a.shadow, Math.round(a.y) - 1);
 
       // Elite & Boss Ground Aura Rings!
       if (enemy.isBoss) {
@@ -650,13 +702,13 @@ export class CavePresentation {
 
       // Ground Attack Telegraph Warning!
       if (wind) {
-        this.drawEnemyTelegraph(a, enemy, now);
+        this.drawEnemyTelegraph(a, enemy, now, hpOffsetY, time, reduced);
       }
     }
 
     // Prune any enemies removed from snapshot
     for (const [id, a] of this.actors) {
-      if (!seenIds.has(id)) {
+      if (!this.seenEnemyIds.has(id)) {
         this.scene.tweens?.killTweensOf?.(a.sprite);
         a.sprite.destroy();
         a.shadow.destroy();
@@ -670,43 +722,50 @@ export class CavePresentation {
 
   private drawEnemyOverhead(a: Actor, enemy: CaveEnemy, hpOffsetY: number, time: number, reduced: boolean) {
     const barY = Math.round(a.y - hpOffsetY);
-    a.hp
-      .clear()
-      .setPosition(a.x, barY)
-      .setDepth(a.y + 15);
+    const depthBase = Math.round(a.y);
+    a.hp.setPosition(a.x, barY);
+    setDepthSafe(a.hp, depthBase + 15);
 
     const showBar = enemy.hp < enemy.maxHp || enemy.windup > 0 || enemy.isBoss || enemy.isElite;
-    const ratio = Math.max(0, Math.min(1, enemy.hp / Math.max(1, enemy.maxHp)));
+    const drawKey = showBar
+      ? `${enemy.hp}|${enemy.maxHp}|${enemy.enraged ? 1 : 0}|${enemy.maxPhases ?? 1}`
+      : 'hidden';
 
-    if (showBar) {
-      const width = enemy.isBoss ? 104 : enemy.isElite ? 68 : enemy.kind === 'golem' ? 58 : 42;
-      const height = enemy.isBoss ? 8 : enemy.isElite ? 6 : 4;
-      a.hp.fillStyle(0x090d16, 0.92).fillRoundedRect(-width / 2 - 2, -2, width + 4, height + 4, 2);
-      if (enemy.isBoss || enemy.isElite) {
-        a.hp
-          .lineStyle(1, enemy.isBoss ? 0xf59e0b : 0xfbbf24, 0.9)
-          .strokeRoundedRect(-width / 2 - 2, -2, width + 4, height + 4, 2);
-      }
-      const fillCol = enemy.isBoss
-        ? enemy.enraged
-          ? 0xef4444
-          : 0xa855f7
-        : enemy.isElite
-          ? 0xf59e0b
-          : ratio > 0.5
-            ? 0x4ade80
-            : ratio > 0.25
-              ? 0xfbbf24
-              : 0xf87171;
-      const barW = Math.round(width * ratio);
-      a.hp.fillStyle(fillCol, 1).fillRect(-width / 2, 0, barW, height);
-      a.hp.fillStyle(0xffffff, 0.45).fillRect(-width / 2, 0, barW, 1);
+    if (a.hpDrawKey !== drawKey) {
+      a.hpDrawKey = drawKey;
+      a.hp.clear();
+      if (showBar) {
+        const ratio = Math.max(0, Math.min(1, enemy.hp / Math.max(1, enemy.maxHp)));
+        const width = enemy.isBoss ? 104 : enemy.isElite ? 68 : enemy.kind === 'golem' ? 58 : 42;
+        const height = enemy.isBoss ? 8 : enemy.isElite ? 6 : 4;
+        a.hp.fillStyle(0x090d16, 0.92).fillRoundedRect(-width / 2 - 2, -2, width + 4, height + 4, 2);
+        if (enemy.isBoss || enemy.isElite) {
+          a.hp
+            .lineStyle(1, enemy.isBoss ? 0xf59e0b : 0xfbbf24, 0.9)
+            .strokeRoundedRect(-width / 2 - 2, -2, width + 4, height + 4, 2);
+        }
+        const fillCol = enemy.isBoss
+          ? enemy.enraged
+            ? 0xef4444
+            : 0xa855f7
+          : enemy.isElite
+            ? 0xf59e0b
+            : ratio > 0.5
+              ? 0x4ade80
+              : ratio > 0.25
+                ? 0xfbbf24
+                : 0xf87171;
+        const barW = Math.round(width * ratio);
+        a.hp.fillStyle(fillCol, 1).fillRect(-width / 2, 0, barW, height);
+        a.hp.fillStyle(0xffffff, 0.45).fillRect(-width / 2, 0, barW, 1);
 
-      // Phase notch ticks for multi-phase bosses
-      if (enemy.isBoss && enemy.maxPhases && enemy.maxPhases > 1) {
-        for (let p = 1; p < enemy.maxPhases; p++) {
-          const nx = -width / 2 + Math.round((width * p) / enemy.maxPhases);
-          a.hp.fillStyle(0x090d16, 0.95).fillRect(nx, 0, 2, height);
+        // Phase notch ticks aligned 1:1 with server advanceBossPhase thresholds (35% / 65% or 50%)
+        if (enemy.isBoss && enemy.maxPhases && enemy.maxPhases > 1) {
+          const marks = enemy.maxPhases >= 3 ? [0.35, 0.65] : [0.5];
+          for (const frac of marks) {
+            const nx = -width / 2 + Math.round(width * frac);
+            a.hp.fillStyle(0x090d16, 0.95).fillRect(nx, 0, 2, height);
+          }
         }
       }
     }
@@ -717,102 +776,202 @@ export class CavePresentation {
       const prefix = enemy.isBoss ? '👑 ' : '★ ';
       const text = `${prefix}${enemy.name ?? 'Tinh Anh'}${phaseTag}`;
       if (a.nameplate.text !== text) a.nameplate.setText(text);
-      a.nameplate
-        .setVisible(true)
-        .setPosition(Math.round(a.x), barY - 6)
-        .setDepth(a.y + 18);
+      a.nameplate.setVisible(true).setPosition(Math.round(a.x), barY - 6);
+      setDepthSafe(a.nameplate, depthBase + 18);
     }
     if (a.badge) {
       const topY = a.nameplate ? barY - 24 : barY - 8;
       a.badge
         .setVisible(true)
         .setPosition(Math.round(a.x), Math.round(topY + badgeHover))
-        .setScale(enemy.isBoss ? 0.72 : 0.62)
-        .setDepth(a.y + 19);
+        .setScale(enemy.isBoss ? 0.72 : 0.62);
+      setDepthSafe(a.badge, depthBase + 19);
     }
   }
 
-  private drawEnemyTelegraph(a: Actor, enemy: CaveEnemy, now: number) {
+  private drawEnemyTelegraph(
+    a: Actor,
+    enemy: CaveEnemy,
+    now: number,
+    hpOffsetY: number,
+    time: number,
+    reduced: boolean,
+  ) {
     const totalWindup =
-      enemy.windupDuration ?? (enemy.kind === 'colossus' ? 850 : enemy.kind === 'golem' ? 750 : 600);
+      enemy.windupDuration ??
+      (enemy.isBoss ? 900 : enemy.kind === 'colossus' || enemy.kind === 'golem' ? 920 : 740);
     const remaining = Math.max(0, enemy.windup - now);
     const progress = Math.max(
-      0.08,
+      0.1,
       Math.min(1, 1 - Math.min(totalWindup, remaining) / Math.max(1, totalWindup)),
     );
-    const attackKind = enemy.attackKind ?? 'melee';
+    const geom = caveAttackGeometry(enemy);
     const p = this.player();
-    const fallbackX = p?.x ?? a.x + 80;
-    const fallbackY = p?.y ?? a.y;
-    const aimAngle = enemy.aimAngle ?? Math.atan2(fallbackY - a.y, fallbackX - a.x);
+    // Anchor telegraphs at authoritative server (enemy.x, enemy.y) so danger zones match exact damage checks!
+    const ox = enemy.x;
+    const oy = enemy.y;
+    const fallbackX = p?.x ?? ox + 80;
+    const fallbackY = p?.y ?? oy;
+    const aimAngle = enemy.aimAngle ?? Math.atan2(fallbackY - oy, fallbackX - ox);
+    const g = this.telegraphs;
+    const top = this.telegraphTop;
+    const urgentFlash = progress > 0.78 && !reduced && Math.sin(time * 0.045) > 0;
+    const edgeAccent = urgentFlash ? 0xfef08a : 0xf43f5e;
 
-    if (attackKind === 'radial_burst') {
-      const maxR = enemy.isBoss ? 124 : 100;
-      this.warnings.lineStyle(2, 0x2dd4bf, 0.65 + progress * 0.35).strokeCircle(a.x, a.y + 3, maxR);
-      this.warnings.fillStyle(0x2dd4bf, 0.06 + progress * 0.18).fillCircle(a.x, a.y + 3, maxR * progress);
-      this.warnings
-        .lineStyle(1.5, 0xfef08a, 0.4 + progress * 0.5)
-        .strokeCircle(a.x, a.y + 3, maxR * progress);
-    } else if (attackKind === 'poison_spray') {
-      const coneLen = 148;
-      this.warnings.lineStyle(2, 0x84cc16, 0.65 + progress * 0.35);
-      this.warnings.fillStyle(0x84cc16, 0.07 + progress * 0.17);
-      // Outer target sector outline
-      this.warnings.beginPath();
-      this.warnings.moveTo(a.x, a.y);
-      this.warnings.arc(a.x, a.y, coneLen, aimAngle - Math.PI / 4, aimAngle + Math.PI / 4);
-      this.warnings.closePath();
-      this.warnings.strokePath();
-      // Filling sector
-      this.warnings.beginPath();
-      this.warnings.moveTo(a.x, a.y);
-      this.warnings.arc(a.x, a.y, coneLen * progress, aimAngle - Math.PI / 4, aimAngle + Math.PI / 4);
-      this.warnings.closePath();
-      this.warnings.fillPath();
-    } else if (attackKind === 'cone_slam') {
-      const hitRadius = enemy.kind === 'colossus' ? 156 : enemy.isBoss ? 138 : 118;
-      const slamColor = enemy.kind === 'colossus' ? 0xc084fc : enemy.enraged ? 0xf97316 : 0xef4444;
-      this.warnings.lineStyle(2, slamColor, 0.65 + progress * 0.35);
-      this.warnings.fillStyle(slamColor, 0.08 + progress * 0.22);
-      // Full boundary sector
-      this.warnings.beginPath();
-      this.warnings.moveTo(a.x, a.y);
-      this.warnings.arc(a.x, a.y, hitRadius, aimAngle - Math.PI / 3, aimAngle + Math.PI / 3);
-      this.warnings.closePath();
-      this.warnings.strokePath();
-      // Expanding fill
-      this.warnings.beginPath();
-      this.warnings.moveTo(a.x, a.y);
-      this.warnings.arc(a.x, a.y, hitRadius * progress, aimAngle - Math.PI / 3, aimAngle + Math.PI / 3);
-      this.warnings.closePath();
-      this.warnings.fillPath();
-    } else if (attackKind === 'meteor') {
+    if (geom.kind === 'radial_burst') {
+      const maxR = geom.radius;
+      // High-contrast dark danger backdrop + unmistakable crimson/gold warning ring (never friendly teal!)
+      g.fillStyle(0x090d16, 0.34).fillCircle(ox, oy, maxR);
+      g.fillStyle(0xef4444, 0.14 + progress * 0.28).fillCircle(ox, oy, maxR * progress);
+      g.lineStyle(3, edgeAccent, 0.82 + progress * 0.18).strokeCircle(ox, oy, maxR);
+      g.lineStyle(2, 0xfef08a, 0.7 + progress * 0.3).strokeCircle(ox, oy, maxR * progress);
+      g.lineStyle(1.2, 0xfca5a5, 0.55).strokeCircle(ox, oy, maxR * 0.5);
+    } else if (geom.kind === 'poison_spray') {
+      const coneLen = geom.radius;
+      const startA = aimAngle - geom.halfAngle;
+      const endA = aimAngle + geom.halfAngle;
+      // Dark contrast backing makes poison cone pop clearly even on green Fungus floors
+      g.fillStyle(0x090d16, 0.36);
+      g.beginPath();
+      g.moveTo(ox, oy);
+      g.arc(ox, oy, coneLen, startA, endA);
+      g.closePath();
+      g.fillPath();
+      // Expanding toxic-amber fill
+      g.fillStyle(0xa3e635, 0.18 + progress * 0.28);
+      g.beginPath();
+      g.moveTo(ox, oy);
+      g.arc(ox, oy, coneLen * progress, startA, endA);
+      g.closePath();
+      g.fillPath();
+      // High-contrast warning amber/crimson outer border + leading arc
+      g.lineStyle(3, urgentFlash ? 0xfef08a : 0xf97316, 0.9);
+      g.beginPath();
+      g.moveTo(ox, oy);
+      g.arc(ox, oy, coneLen, startA, endA);
+      g.closePath();
+      g.strokePath();
+      g.lineStyle(2, 0xfef08a, 0.85);
+      g.beginPath();
+      g.arc(ox, oy, coneLen * progress, startA, endA);
+      g.strokePath();
+    } else if (geom.kind === 'cone_slam') {
+      const hitRadius = geom.radius;
+      const startA = aimAngle - geom.halfAngle;
+      const endA = aimAngle + geom.halfAngle;
+      const fillCol = enemy.enraged ? 0xf97316 : 0xef4444;
+      // Dark contrast shadow backing
+      g.fillStyle(0x090d16, 0.36);
+      g.beginPath();
+      g.moveTo(ox, oy);
+      g.arc(ox, oy, hitRadius, startA, endA);
+      g.closePath();
+      g.fillPath();
+      // Expanding radial slam fill
+      g.fillStyle(fillCol, 0.16 + progress * 0.3);
+      g.beginPath();
+      g.moveTo(ox, oy);
+      g.arc(ox, oy, hitRadius * progress, startA, endA);
+      g.closePath();
+      g.fillPath();
+      // Bold danger boundary + gold inner shockwave rim
+      g.lineStyle(3, edgeAccent, 0.92);
+      g.beginPath();
+      g.moveTo(ox, oy);
+      g.arc(ox, oy, hitRadius, startA, endA);
+      g.closePath();
+      g.strokePath();
+      g.lineStyle(2, 0xfef08a, 0.85);
+      g.beginPath();
+      g.arc(ox, oy, hitRadius * progress, startA, endA);
+      g.strokePath();
+    } else if (geom.kind === 'meteor') {
       const tx = enemy.targetX ?? fallbackX;
       const ty = enemy.targetY ?? fallbackY;
-      const r = 84;
-      this.warnings.lineStyle(2.5, 0xa855f7, 0.7 + progress * 0.3).strokeCircle(tx, ty, r);
-      this.warnings.fillStyle(0xa855f7, 0.08 + progress * 0.24).fillCircle(tx, ty, r * progress);
-      this.warnings.lineStyle(1.5, 0xf0abfc, 0.85);
-      this.warnings.strokeCircle(tx, ty, r * (1 - progress * 0.72));
-      this.warnings.lineBetween(tx - 24, ty, tx + 24, ty);
-      this.warnings.lineBetween(tx, ty - 24, tx, ty + 24);
-    } else if (attackKind === 'laser') {
-      const beamLen = 380;
-      const endX = enemy.targetX ?? a.x + Math.cos(aimAngle) * beamLen;
-      const endY = enemy.targetY ?? a.y + Math.sin(aimAngle) * beamLen;
-      this.warnings
-        .lineStyle(12 * (1 - progress * 0.45), 0x06b6d4, 0.14 + progress * 0.18)
-        .lineBetween(a.x, a.y, endX, endY);
-      this.warnings
-        .lineStyle(1.5 + progress * 2.5, 0x67e8f9, 0.55 + progress * 0.45)
-        .lineBetween(a.x, a.y, endX, endY);
+      const r = geom.radius;
+      // Dark contrast disc + vivid crimson/gold target zone (high-contrast even on purple Void Sanctum!)
+      g.fillStyle(0x090d16, 0.42).fillCircle(tx, ty, r);
+      g.fillStyle(0xf43f5e, 0.16 + progress * 0.32).fillCircle(tx, ty, r * progress);
+      g.lineStyle(3.2, edgeAccent, 0.95).strokeCircle(tx, ty, r);
+      g.lineStyle(2.2, 0xfef08a, 0.92).strokeCircle(tx, ty, Math.max(8, r * (1 - progress * 0.78)));
+      // Crosshair & trajectory sightline from caster to impact zone
+      g.lineStyle(2, 0xfef08a, 0.85);
+      g.lineBetween(tx - 24, ty, tx + 24, ty);
+      g.lineBetween(tx, ty - 24, tx, ty + 24);
+      top.lineStyle(2, 0xfde047, 0.45 + progress * 0.4);
+      const steps = 8;
+      for (let i = 0; i < steps; i += 2) {
+        const f0 = i / steps;
+        const f1 = Math.min(1, (i + 1) / steps);
+        top.lineBetween(ox + (tx - ox) * f0, oy + (ty - oy) * f0, ox + (tx - ox) * f1, oy + (ty - oy) * f1);
+      }
+    } else if (geom.kind === 'laser') {
+      const endX = enemy.targetX ?? ox + Math.cos(aimAngle) * geom.length;
+      const endY = enemy.targetY ?? oy + Math.sin(aimAngle) * geom.length;
+      const dx = endX - ox;
+      const dy = endY - oy;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const nx = -dy / len;
+      const ny = dx / len;
+      const hw = geom.halfWidth; // Exact server half-width (42px -> 84px full danger lane!)
+      const curHw = Math.max(6, hw * progress);
+
+      // 1) Dark contrast corridor matching exact 84px server hitbox
+      g.fillStyle(0x090d16, 0.4).fillPoints(
+        [
+          { x: ox + nx * hw, y: oy + ny * hw },
+          { x: endX + nx * hw, y: endY + ny * hw },
+          { x: endX - nx * hw, y: endY - ny * hw },
+          { x: ox - nx * hw, y: oy - ny * hw },
+        ],
+        true,
+      );
+      // 2) Expanding crimson/cyan energy fill from center outward to full 84px width
+      g.fillStyle(urgentFlash ? 0xf97316 : 0xf43f5e, 0.16 + progress * 0.28).fillPoints(
+        [
+          { x: ox + nx * curHw, y: oy + ny * curHw },
+          { x: endX + nx * curHw, y: endY + ny * curHw },
+          { x: endX - nx * curHw, y: endY - ny * curHw },
+          { x: ox - nx * curHw, y: oy - ny * curHw },
+        ],
+        true,
+      );
+      // 3) Crisp outer danger rail borders on both sides of the 84px corridor + end caps
+      g.lineStyle(3, edgeAccent, 0.94);
+      g.lineBetween(ox + nx * hw, oy + ny * hw, endX + nx * hw, endY + ny * hw);
+      g.lineBetween(ox - nx * hw, oy - ny * hw, endX - nx * hw, endY - ny * hw);
+      g.lineBetween(endX + nx * hw, endY + ny * hw, endX - nx * hw, endY - ny * hw);
+      // 4) Bright converging laser core sightline on top layer
+      top.lineStyle(2 + progress * 3, urgentFlash ? 0xffffff : 0x67e8f9, 0.75 + progress * 0.25);
+      top.lineBetween(ox, oy, endX, endY);
+      top.fillStyle(0xfef08a, 0.85).fillCircle(ox, oy, 5 + progress * 5);
     } else {
-      // Melee red danger oval
-      this.warnings.lineStyle(1.8, 0xf87171, 0.75 + progress * 0.25).strokeEllipse(a.x, a.y + 3, 114, 66);
-      this.warnings
-        .fillStyle(0xef4444, 0.08 + progress * 0.18)
-        .fillEllipse(a.x, a.y + 3, 114 * progress, 66 * progress);
+      // Exact circular melee danger zone matching server hit radius (84px serpent / 66px hound & bat)
+      const r = geom.radius;
+      g.fillStyle(0x090d16, 0.3).fillCircle(ox, oy, r);
+      g.fillStyle(0xef4444, 0.14 + progress * 0.26).fillCircle(ox, oy, r * progress);
+      g.lineStyle(2.8, edgeAccent, 0.85 + progress * 0.15).strokeCircle(ox, oy, r);
+      g.lineStyle(1.8, 0xfef08a, 0.75).strokeCircle(ox, oy, r * progress);
     }
+
+    // Overhead high-contrast "!" warning badge above every winding-up enemy (always legible above crowds!)
+    const warnY = Math.round(
+      a.y - hpOffsetY - (a.nameplate ? 36 : 20) - (reduced ? 0 : Math.sin(time * 0.02) * 3),
+    );
+    const triH = enemy.isBoss ? 18 : 14;
+    const triW = enemy.isBoss ? 13 : 10;
+    top
+      .fillStyle(0x090d16, 0.92)
+      .fillTriangle(a.x, warnY - triH - 2, a.x - triW - 2, warnY + 2, a.x + triW + 2, warnY + 2);
+    top
+      .fillStyle(urgentFlash ? 0xfef08a : 0xf43f5e, 1)
+      .fillTriangle(a.x, warnY - triH, a.x - triW, warnY, a.x + triW, warnY);
+    top
+      .lineStyle(1.5, 0xfef08a, 0.95)
+      .strokeTriangle(a.x, warnY - triH, a.x - triW, warnY, a.x + triW, warnY);
+    // Exclamation mark inside warning triangle
+    top.fillStyle(0x090d16, 1).fillRect(a.x - 1.5, warnY - triH + 5, 3, Math.max(4, triH - 10));
+    top.fillStyle(0x090d16, 1).fillRect(a.x - 1.5, warnY - 3.5, 3, 2.5);
   }
 
   /** Spawns a crisp floating combat/loot/status text respecting `reducedMotion` (0 tweens when reduced!). */
@@ -825,18 +984,20 @@ export class CavePresentation {
   ) {
     const s = this.scene;
     const reduced = useUi.getState().reducedMotion;
-    const t = s.add
-      .text(Math.round(x), Math.round(y), text, {
-        fontFamily: 'Inter, sans-serif',
-        fontSize: opts?.fontSize ?? '18px',
-        fontStyle: 'bold',
-        color: colorHex,
-        stroke: '#111827',
-        strokeThickness: 4,
-        resolution: 2,
-      })
-      .setOrigin(0.5)
-      .setDepth(opts?.depth ?? 1550);
+    const t = this.trackTransient(
+      s.add
+        .text(Math.round(x), Math.round(y), text, {
+          fontFamily: 'Inter, sans-serif',
+          fontSize: opts?.fontSize ?? '18px',
+          fontStyle: 'bold',
+          color: colorHex,
+          stroke: '#111827',
+          strokeThickness: 4,
+          resolution: 2,
+        })
+        .setOrigin(0.5)
+        .setDepth(opts?.depth ?? 1550),
+    );
 
     if (reduced) {
       s.time.delayedCall(680, () => t.active && t.destroy());
@@ -1240,10 +1401,12 @@ export class CavePresentation {
         s.time.delayedCall(380, () => crater.active && crater.destroy());
         return;
       }
-      const meteor = s.add
-        .graphics()
-        .setPosition(e.x - 32, e.y - 280)
-        .setDepth(1600);
+      const meteor = this.trackTransient(
+        s.add
+          .graphics()
+          .setPosition(e.x - 18, e.y - 180)
+          .setDepth(1600),
+      );
       meteor.fillStyle(0x7c3aed, 0.85).fillCircle(0, 0, 14);
       meteor.fillStyle(0xc084fc, 0.95).fillCircle(-2, -2, 9);
       meteor.fillStyle(0xffffff, 1).fillCircle(-3, -3, 4);
@@ -1252,16 +1415,19 @@ export class CavePresentation {
         targets: meteor,
         x: e.x,
         y: e.y,
-        duration: 230,
+        duration: 110,
         ease: 'Quad.In',
         onComplete: () => {
-          meteor.destroy();
+          if (!this.scene.scene.isActive()) return;
+          if (meteor.active) meteor.destroy();
           s.cameras.main.shake(150, 0.008);
           playPoofVfx(s, e.x, e.y, { tint: 0xc084fc, scale: 0.95, depth: e.y + 106 });
-          const crater = s.add
-            .graphics()
-            .setPosition(e.x, e.y)
-            .setDepth(e.y - 1);
+          const crater = this.trackTransient(
+            s.add
+              .graphics()
+              .setPosition(e.x, e.y)
+              .setDepth(e.y - 1),
+          );
           crater.fillStyle(0x3b0764, 0.7).fillEllipse(0, 0, 74, 38);
           crater.lineStyle(2, 0xa855f7, 0.9).strokeEllipse(0, 0, 74, 38);
           s.tweens.add({
@@ -1269,19 +1435,20 @@ export class CavePresentation {
             alpha: 0,
             delay: 280,
             duration: 460,
-            onComplete: () => crater.destroy(),
+            onComplete: () => crater.active && crater.destroy(),
           });
-          const ring = s.add.graphics().setPosition(e.x, e.y).setDepth(1500);
+          const ring = this.trackTransient(s.add.graphics().setPosition(e.x, e.y).setDepth(1500));
           s.tweens.addCounter({
             from: 10,
             to: 88,
             duration: 280,
             onUpdate: (tw) => {
+              if (!ring.active) return;
               const val = tw.getValue() ?? 0;
               ring.clear();
               ring.lineStyle(4, 0xd8b4fe, 1 - val / 88).strokeCircle(0, 0, val);
             },
-            onComplete: () => ring.destroy(),
+            onComplete: () => ring.active && ring.destroy(),
           });
         },
       });
@@ -1360,10 +1527,13 @@ export class CavePresentation {
         duration: 55,
         ease: 'Sine.Out',
         onComplete: () => {
-          const trail = s.add
-            .graphics()
-            .setPosition(e.x, e.y - 17)
-            .setDepth(e.y + 99);
+          if (!this.scene.scene.isActive() || !sword.active) return;
+          const trail = this.trackTransient(
+            s.add
+              .graphics()
+              .setPosition(e.x, e.y - 17)
+              .setDepth(e.y + 99),
+          );
           for (let i = 0; i < 6; i++) {
             trail
               .lineStyle(2 + i * 0.45, color, 0.09 + i * 0.04)
@@ -1371,20 +1541,26 @@ export class CavePresentation {
               .arc(0, 0, 42 + i, angle - reverse * 1.15, angle + reverse * 0.9, reverse < 0)
               .strokePath();
           }
-          s.tweens.add({ targets: trail, alpha: 0, duration: 170, onComplete: () => trail.destroy() });
+          s.tweens.add({
+            targets: trail,
+            alpha: 0,
+            duration: 170,
+            onComplete: () => trail.active && trail.destroy(),
+          });
           s.tweens.add({
             targets: sword,
             rotation: angle + reverse * 1.25,
             duration: 85,
             ease: 'Cubic.Out',
             onComplete: () => {
+              if (!this.scene.scene.isActive() || !sword.active) return;
               s.tweens.add({
                 targets: sword,
                 rotation: angle + reverse * 0.7,
                 alpha: 0,
                 duration: 140,
                 ease: 'Sine.Out',
-                onComplete: () => sword.destroy(),
+                onComplete: () => sword.active && sword.destroy(),
               });
             },
           });
@@ -1499,6 +1675,7 @@ export class CavePresentation {
         duration: 210,
         ease: 'Back.Out',
         onComplete: () => {
+          if (!this.scene.scene.isActive() || !gem.active) return;
           const p = this.player();
           s.tweens.add({
             targets: gem,
@@ -1509,7 +1686,7 @@ export class CavePresentation {
             delay: 180,
             duration: 340,
             ease: 'Cubic.In',
-            onComplete: () => gem.destroy(),
+            onComplete: () => gem.active && gem.destroy(),
           });
         },
       });
@@ -1548,6 +1725,8 @@ export class CavePresentation {
     this.reset();
     this.hazardsGfx.destroy();
     this.warnings.destroy();
+    this.telegraphs.destroy();
+    this.telegraphTop.destroy();
     this.motes.destroy();
   }
 }

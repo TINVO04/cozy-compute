@@ -138,8 +138,7 @@ export function InteriorVenueHud() {
             transform: 'translateX(-50%)',
             zIndex: 28,
             width: 'min(640px, calc(100% - 28px))',
-            background: 'rgba(255, 253, 250, 0.96)',
-            backdropFilter: 'blur(12px)',
+            background: 'rgba(255, 253, 250, 0.98)',
             border: '2px solid var(--line-frame, #bba990)',
             borderRadius: 16,
             padding: '10px 14px',
@@ -259,12 +258,13 @@ function ComgaFryerModal({ onClose }: { onClose: () => void }) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [hits, setHits] = useState<number[]>([]);
-  const [needle, setNeedle] = useState(0.15);
   const [lastFeedback, setLastFeedback] = useState<string>('');
   const [result, setResult] = useState<ComgaResultPayload | null>(null);
 
   const startedAtRef = useRef<number>(Date.now());
   const needleRef = useRef<number>(0.15);
+  const needleElRef = useRef<HTMLDivElement>(null);
+  const tempElRef = useRef<HTMLElement>(null);
   const activeRunIdRef = useRef<string | null>(null);
 
   const startNewOrder = useCallback(async () => {
@@ -298,7 +298,7 @@ function ComgaFryerModal({ onClose }: { onClose: () => void }) {
   const activeRound =
     sessionData && roundIndex < sessionData.rounds.length ? sessionData.rounds[roundIndex] : null;
 
-  // Smooth oscillating oil thermometer needle
+  // Smooth oscillating oil thermometer needle (direct DOM updates, zero 60Hz React re-renders)
   useEffect(() => {
     if (!activeRound || result || submitting) return;
     let raf = 0;
@@ -307,7 +307,12 @@ function ComgaFryerModal({ onClose }: { onClose: () => void }) {
       const sec = (now - t0) / 1000;
       const pos = 0.5 + 0.46 * Math.sin(sec * activeRound.sweepSpeedHz * Math.PI * 2);
       needleRef.current = pos;
-      setNeedle(pos);
+      if (needleElRef.current) {
+        needleElRef.current.style.left = `calc(${pos * 100}% - 4px)`;
+      }
+      if (tempElRef.current) {
+        tempElRef.current.textContent = `${Math.round(130 + pos * 90)}°C`;
+      }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -364,7 +369,7 @@ function ComgaFryerModal({ onClose }: { onClose: () => void }) {
   // Keyboard support: Space splashes oil; 1/2 picks sauce; Enter starts next dish on result
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (loading || submitting) return;
+      if (loading || submitting || e.repeat) return;
       if (result) {
         if (e.key === 'Enter' || e.code === 'Space') {
           e.preventDefault();
@@ -445,7 +450,7 @@ function ComgaFryerModal({ onClose }: { onClose: () => void }) {
                   🔥 Lượt Xối Mỡ {roundIndex + 1} / {sessionData.rounds.length}
                 </span>
                 <span style={{ fontSize: 12.5, color: '#d6d3d1' }}>
-                  Nhiệt độ chảo: <strong>{Math.round(130 + needle * 90)}°C</strong>
+                  Nhiệt độ chảo: <strong ref={tempElRef}>{Math.round(130 + needleRef.current * 90)}°C</strong>
                 </span>
               </div>
 
@@ -485,11 +490,12 @@ function ComgaFryerModal({ onClose }: { onClose: () => void }) {
 
                 {/* Sweeping Needle */}
                 <div
+                  ref={needleElRef}
                   style={{
                     position: 'absolute',
                     top: -2,
                     bottom: -2,
-                    left: `calc(${needle * 100}% - 4px)`,
+                    left: `calc(${needleRef.current * 100}% - 4px)`,
                     width: 8,
                     borderRadius: 4,
                     background: '#ffffff',
@@ -743,7 +749,7 @@ function CyberEsportsModal({ onClose }: { onClose: () => void }) {
   // Keyboard support: 1-4 shoots lane 1-4; Enter restarts on result
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (loading || submitting) return;
+      if (loading || submitting || e.repeat) return;
       if (result) {
         if (e.key === 'Enter' || e.code === 'Space') {
           e.preventDefault();
@@ -1030,7 +1036,7 @@ function CompanyBugfixModal({ onClose }: { onClose: () => void }) {
   // Keyboard support: 1-4 picks card 1-4; Backspace undoes last step; Enter next incident
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (loading || submitting) return;
+      if (loading || submitting || e.repeat) return;
       if (result) {
         if (e.key === 'Enter' || e.code === 'Space') {
           e.preventDefault();
@@ -1351,7 +1357,7 @@ function DntuScholarModal({ onClose }: { onClose: () => void }) {
   // Keyboard support: 1-4 selects option 1-4; Enter starts next quiz on result
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (loading || submitting) return;
+      if (loading || submitting || e.repeat) return;
       if (result) {
         if (e.key === 'Enter' || e.code === 'Space') {
           e.preventDefault();

@@ -287,7 +287,8 @@ export class TownLifeLayer {
           this.carriedCatView = { root, art };
         }
         this.carriedCatView.root.setPosition(pos.x, pos.y - 18);
-        this.carriedCatView.root.setDepth(pos.y + 2);
+        const carryDepth = Math.round(pos.y + 2);
+        if (this.carriedCatView.root.depth !== carryDepth) this.carriedCatView.root.setDepth(carryDepth);
         this.drawCarriedCat(this.carriedCatView.art, this.carriedCat, time);
 
         const catName = CAT_NAMES[this.carriedCat.variant] ?? 'chú mèo';
@@ -319,7 +320,8 @@ export class TownLifeLayer {
         this.carriedCatView = { root, art };
       }
       this.carriedCatView.root.setPosition(pos.x, pos.y - 18);
-      this.carriedCatView.root.setDepth(pos.y + 2);
+      const carryDepth = Math.round(pos.y + 2);
+      if (this.carriedCatView.root.depth !== carryDepth) this.carriedCatView.root.setDepth(carryDepth);
       this.drawCarriedCat(this.carriedCatView.art, this.carriedCat, time);
 
       const catName = CAT_NAMES[this.carriedCat.variant] ?? 'chú mèo';

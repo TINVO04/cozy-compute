@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api } from '../../lib/api';
+import { api, newIdempotencyKey } from '../../lib/api';
 import { Button, ErrorState } from '../../ui/primitives';
 
 interface Party {
@@ -25,7 +25,7 @@ export function PartyPanel({ userId }: { userId: string }) {
     setBusy(true);
     setError(null);
     try {
-      await api('/api/party', { body: { kind, value }, idempotencyKey: crypto.randomUUID() });
+      await api('/api/party', { body: { kind, value }, idempotencyKey: newIdempotencyKey() });
       await qc.invalidateQueries({ queryKey: ['party'] });
       if (kind === 'chat') setText('');
     } catch (e) {

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { net } from '../../game/net';
-import { api } from '../../lib/api';
+import { api, newIdempotencyKey } from '../../lib/api';
 import { jitteredPollInterval } from '../../lib/cooldown';
 import { Button, ErrorState } from '../../ui/primitives';
 interface Board {
@@ -22,7 +22,7 @@ export function CommunityBoard({ userId, onClose }: { userId: string; onClose: (
     setBusy(true);
     setError(null);
     try {
-      await api('/api/community/vote', { body: { ownerId }, idempotencyKey: crypto.randomUUID() });
+      await api('/api/community/vote', { body: { ownerId }, idempotencyKey: newIdempotencyKey() });
       await qc.invalidateQueries({ queryKey: ['community'] });
     } catch (e) {
       setError(e instanceof Error ? e : new Error('Không thể bình chọn.'));

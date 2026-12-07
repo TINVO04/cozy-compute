@@ -511,11 +511,11 @@ export class FarmLivestockManager {
       onUpdate: () => {
         if (!sprite.active) return;
         const depth = swimming ? -6 : Math.round(sprite.y);
-        sprite.setDepth(depth);
+        if (sprite.depth !== depth) sprite.setDepth(depth);
         const badge = this.badges.get(sprite);
         if (badge && badge.active) {
           badge.setX(Math.round(sprite.x));
-          badge.setDepth(depth + 20);
+          if (badge.depth !== depth + 20) badge.setDepth(depth + 20);
         }
       },
       onComplete: () => {

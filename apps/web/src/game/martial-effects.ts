@@ -225,6 +225,15 @@ export class MartialEffects {
       }
     }
   }
+  clear() {
+    for (const s of this.slots) {
+      s.e = null;
+      s.elapsed = 0;
+      s.life = 0;
+      s.g.clear().setVisible(false);
+      s.text.setVisible(false);
+    }
+  }
   destroy() {
     this.scene.events.off('update', this.update, this);
     for (const s of this.slots) {

@@ -77,7 +77,8 @@ import { AdminWeatherModal } from './admin/AdminWeatherModal';
 import { Sidebar } from './Sidebar';
 import { Brand } from './Brand';
 import { CaveHud } from './panels/CaveHud';
-import { Button, CoinIcon, Spinner, toastError } from '../ui/primitives';
+import { useCave } from '../game/cave-state';
+import { Button, CoinIcon, ConfirmDialog, Spinner, toastError } from '../ui/primitives';
 
 const EMOTES = [
   ['wave', '👋', 'Vẫy tay'],
@@ -98,6 +99,7 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
   const room = useUi((s) => s.room);
   const [weatherModalOpen, setWeatherModalOpen] = useState(false);
   const [mobileSocialOpen, setMobileSocialOpen] = useState(false);
+  const closePanel = useCallback(() => setPanel(null), [setPanel]);
 
   useEffect(() => {
     useUi.getState().setMyUserId(me.id);
@@ -193,7 +195,7 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
         document.getElementById('chat-input')?.focus();
       }
       if (e.code === 'KeyF' || e.key === 'f' || e.key === 'F') {
-        if (room.kind === 'cave' || room.kind === 'martial') return;
+        if (room.kind === 'cave' || room.kind === 'martial' || activity === 'fishing') return;
         e.preventDefault();
         void stashHeldItem();
         return;
@@ -251,23 +253,15 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
           {room.kind === 'apartment' && room.ownerId && room.ownerId !== me.id ? (
             <ApartmentGuestView key={room.ownerId} ownerId={room.ownerId} />
           ) : null}
-          {panel === 'shop-vehicles' ? <VehicleShopPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'shop-fashion' ? <ShopPanel kind="clothing" onClose={() => setPanel(null)} /> : null}
-          {panel === 'shop-furniture' ? <ShopPanel kind="furniture" onClose={() => setPanel(null)} /> : null}
-          {panel === 'shop-rods' ? <FishingShopPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'shop-swords' ? <SwordShopPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'backpack' ? (
-            <BackpackPanel me={me} initialTab="backpack" onClose={() => setPanel(null)} />
-          ) : null}
-          {panel === 'tackle' ? (
-            <BackpackPanel me={me} initialTab="tackle" onClose={() => setPanel(null)} />
-          ) : null}
-          {panel === 'wardrobe' ? (
-            <BackpackPanel me={me} initialTab="wardrobe" onClose={() => setPanel(null)} />
-          ) : null}
-          {panel === 'profile' ? (
-            <BackpackPanel me={me} initialTab="profile" onClose={() => setPanel(null)} />
-          ) : null}
+          {panel === 'shop-vehicles' ? <VehicleShopPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'shop-fashion' ? <ShopPanel kind="clothing" onClose={closePanel} /> : null}
+          {panel === 'shop-furniture' ? <ShopPanel kind="furniture" onClose={closePanel} /> : null}
+          {panel === 'shop-rods' ? <FishingShopPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'shop-swords' ? <SwordShopPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'backpack' ? <BackpackPanel me={me} initialTab="backpack" onClose={closePanel} /> : null}
+          {panel === 'tackle' ? <BackpackPanel me={me} initialTab="tackle" onClose={closePanel} /> : null}
+          {panel === 'wardrobe' ? <BackpackPanel me={me} initialTab="wardrobe" onClose={closePanel} /> : null}
+          {panel === 'profile' ? <BackpackPanel me={me} initialTab="profile" onClose={closePanel} /> : null}
           {(['resident', 'farm-care', 'kitchen', 'aquarium'] as const).some((p) => p === panel) ? (
             <ResidentPanel
               key={panel}
@@ -281,29 +275,27 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
                       ? 'aquarium'
                       : 'quests'
               }
-              onClose={() => setPanel(null)}
+              onClose={closePanel}
             />
           ) : null}
-          {panel === 'events' ? <EventsPanel onClose={() => setPanel(null)} /> : null}
-          {panel === 'daily' ? <DailyQuestsPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'apartments' ? <ApartmentsPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'ledger' ? <LedgerPanel onClose={() => setPanel(null)} /> : null}
-          {panel === 'fishdex' ? <FishCompendium onClose={() => setPanel(null)} /> : null}
-          {panel === 'bida' ? <BidaArenaPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'cybernet' ? <CyberNetPcPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'farm-password' ? <FarmPasswordModal onClose={() => setPanel(null)} /> : null}
-          {panel === 'farm-plot' ? <FarmPlotModal me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'farm-silo' ? <FarmSiloPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'farm-shop' ? <FarmShopPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'farm-barn' ? <FarmBarnPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'farm-artisan' ? <FarmArtisanPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'farm-orders' ? <FarmOrderBoardPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'farm-upgrades' ? <FarmUpgradesPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'farm-tractor' ? <FarmTractorPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'farm-helpers' ? <FarmHelpersPanel me={me} onClose={() => setPanel(null)} /> : null}
-          {panel === 'farm-market' ? (
-            <FarmFloatingMarketPanel me={me} onClose={() => setPanel(null)} />
-          ) : null}
+          {panel === 'events' ? <EventsPanel onClose={closePanel} /> : null}
+          {panel === 'daily' ? <DailyQuestsPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'apartments' ? <ApartmentsPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'ledger' ? <LedgerPanel onClose={closePanel} /> : null}
+          {panel === 'fishdex' ? <FishCompendium onClose={closePanel} /> : null}
+          {panel === 'bida' ? <BidaArenaPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'cybernet' ? <CyberNetPcPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'farm-password' ? <FarmPasswordModal onClose={closePanel} /> : null}
+          {panel === 'farm-plot' ? <FarmPlotModal me={me} onClose={closePanel} /> : null}
+          {panel === 'farm-silo' ? <FarmSiloPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'farm-shop' ? <FarmShopPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'farm-barn' ? <FarmBarnPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'farm-artisan' ? <FarmArtisanPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'farm-orders' ? <FarmOrderBoardPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'farm-upgrades' ? <FarmUpgradesPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'farm-tractor' ? <FarmTractorPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'farm-helpers' ? <FarmHelpersPanel me={me} onClose={closePanel} /> : null}
+          {panel === 'farm-market' ? <FarmFloatingMarketPanel me={me} onClose={closePanel} /> : null}
         </main>
         <Sidebar me={me} mobileOpen={mobileSocialOpen} onCloseMobile={() => setMobileSocialOpen(false)} />
       </div>
@@ -334,6 +326,8 @@ function TopBar({
   const graphicsQuality = useUi((s) => s.graphicsQuality);
   const setGraphicsQuality = useUi((s) => s.setGraphicsQuality);
   const [menu, setMenu] = useState(false);
+  const [confirmLeaveCave, setConfirmLeaveCave] = useState(false);
+  const caveFloor = useCave((s) => s.snapshot?.floor ?? 0);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -405,6 +399,10 @@ function TopBar({
       title: 'Thị trấn',
       icon: <MapIcon size={16} />,
       onClick: () => {
+        if (room.kind === 'cave') {
+          setConfirmLeaveCave(true);
+          return;
+        }
         setPanel(null);
         if (room.kind !== 'town') void net.goTown();
       },
@@ -617,6 +615,24 @@ function TopBar({
           </div>
         ) : null}
       </div>
+      {confirmLeaveCave ? (
+        <ConfirmDialog
+          title="Rời Hang Ngọc về Thị trấn?"
+          body={
+            caveFloor > 0
+              ? `Bạn đang ở Tầng ${caveFloor}. Rời hang lúc này sẽ hủy Cổ Ngữ Chúc Phúc và tiến độ giao tranh của tầng hiện tại. Khoáng sản và Xu đã nhặt vẫn được giữ nguyên an toàn.`
+              : 'Bạn có chắc muốn rời Cửa Hang Ngọc quay về Thị trấn Biên Hòa không?'
+          }
+          confirmLabel="Về Thị trấn"
+          danger={caveFloor > 0}
+          onClose={() => setConfirmLeaveCave(false)}
+          onConfirm={() => {
+            setConfirmLeaveCave(false);
+            setPanel(null);
+            void net.goTown('cave');
+          }}
+        />
+      ) : null}
     </header>
   );
 }
@@ -795,12 +811,16 @@ function WorldHud({
     }
   }
 
+  const worldKeyStateRef = useRef({ panel, activity, action, delivery, runAction });
+  worldKeyStateRef.current = { panel, activity, action, delivery, runAction };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
-      if (panel || activity || document.querySelector('.backdrop')) return;
-      if ((e.key === 'e' || e.key === 'E') && action && !delivery) runAction();
+      const s = worldKeyStateRef.current;
+      if (s.panel || s.activity || document.querySelector('.backdrop')) return;
+      if ((e.key === 'e' || e.key === 'E') && s.action && !s.delivery) s.runAction();
       if (e.key === 'q' || e.key === 'Q') setEmotes((v) => !v);
       if (e.key === '=' || e.key === '+') {
         e.preventDefault();
@@ -817,7 +837,7 @@ function WorldHud({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   const ev = events.data?.current;
 
@@ -998,7 +1018,9 @@ function WorldHud({
         </button>
       </div>
 
-      <div className={`hud-right-controls ${isFarmRoomKind(room.kind) ? 'hud-right-controls--farm' : ''}`}>
+      <div
+        className={`hud-right-controls ${isFarmRoomKind(room.kind) || room.kind === 'cave' ? 'hud-right-controls--farm' : ''}`}
+      >
         <div className="zoom-card" role="group" aria-label="Tầm nhìn bản đồ">
           <button
             type="button"
@@ -1029,7 +1051,7 @@ function WorldHud({
           </button>
         </div>
 
-        {!isFarmRoomKind(room.kind) ? (
+        {!isFarmRoomKind(room.kind) && room.kind !== 'cave' ? (
           <div className="help-toggle-wrap" ref={helpRef}>
             <button
               type="button"
@@ -1083,7 +1105,7 @@ function WorldHud({
         ) : null}
       </div>
 
-      {!isFarmRoomKind(room.kind) ? (
+      {!isFarmRoomKind(room.kind) && room.kind !== 'cave' ? (
         <div className="help-card" aria-hidden="true">
           <div className="help-group">
             <span className="kbd">W</span>

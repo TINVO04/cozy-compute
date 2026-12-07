@@ -5,7 +5,7 @@
  * ============================================================================ */
 
 :root {
-  --farm-hud-bg: rgba(22, 20, 31, 0.92);
+  --farm-hud-bg: rgba(22, 20, 31, 0.96);
   --farm-hud-surface: rgba(34, 30, 48, 0.94);
   --farm-hud-border: rgba(235, 204, 140, 0.34);
   --farm-hud-border-strong: rgba(245, 197, 99, 0.72);
@@ -46,7 +46,6 @@
   padding: 0 12px;
   border-radius: 10px;
   background: var(--farm-hud-bg);
-  backdrop-filter: blur(10px);
   border: 1.5px solid var(--farm-hud-border);
   color: var(--farm-hud-ink);
   font-size: 12.5px;
@@ -166,7 +165,6 @@
   padding: 12px;
   border-radius: 14px;
   background: var(--farm-hud-bg);
-  backdrop-filter: blur(12px);
   border: 1.5px solid var(--farm-hud-border);
   color: var(--farm-hud-ink);
   box-shadow: 0 14px 36px rgba(10, 8, 18, 0.45);
@@ -275,7 +273,6 @@
   padding: 7px 12px 7px 14px;
   border-radius: 12px;
   background: var(--farm-hud-bg);
-  backdrop-filter: blur(10px);
   border: 1.5px solid var(--farm-hud-border-strong);
   color: var(--farm-hud-ink);
   box-shadow: 0 10px 26px rgba(10, 8, 18, 0.42);
@@ -331,7 +328,6 @@
   padding: 6px 8px;
   border-radius: 14px;
   background: var(--farm-hud-bg);
-  backdrop-filter: blur(12px);
   border: 1.5px solid var(--farm-hud-border);
   box-shadow: 0 12px 30px rgba(10, 8, 18, 0.46);
 }
@@ -802,7 +798,6 @@
   height: 36px;
   border-radius: 10px;
   background: var(--farm-hud-bg);
-  backdrop-filter: blur(10px);
   border: 1.5px solid var(--farm-hud-border);
   box-shadow: 0 6px 18px rgba(10, 8, 18, 0.32);
 }
@@ -928,7 +923,6 @@
   padding: 6px 10px;
   border-radius: 14px;
   background: var(--farm-hud-bg);
-  backdrop-filter: blur(12px);
   border: 1.5px solid var(--farm-hud-border-strong);
   box-shadow: 0 12px 32px rgba(10, 8, 18, 0.5);
   color: var(--farm-hud-ink);

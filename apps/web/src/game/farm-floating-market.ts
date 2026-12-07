@@ -221,14 +221,23 @@ export class FarmFloatingMarketManager {
 
       // Warm golden lantern glow & shimmering river surface reflection at dusk/night!
       const glowAlpha = Math.max(0, Math.min(1, lampBrightness * 0.94));
+      const showGlow = glowAlpha > 0.01;
       if (b.bowGlow) {
-        b.bowGlow.setPosition(Math.round(b.baseX - 64), Math.round(b.baseY - 52 + heave)).setAlpha(glowAlpha);
+        if (b.bowGlow.visible !== showGlow) b.bowGlow.setVisible(showGlow);
+        if (showGlow) {
+          b.bowGlow
+            .setPosition(Math.round(b.baseX - 64), Math.round(b.baseY - 52 + heave))
+            .setAlpha(glowAlpha);
+        }
       }
       if (b.waterReflection) {
-        const shimmer = reduced ? 1 : 0.78 + 0.22 * Math.sin(t * 2.4 + b.phase);
-        b.waterReflection
-          .setScale(1 + (reduced ? 0 : Math.sin(t * 1.9 + b.phase) * 0.14), 1)
-          .setAlpha(glowAlpha * 0.72 * shimmer);
+        if (b.waterReflection.visible !== showGlow) b.waterReflection.setVisible(showGlow);
+        if (showGlow) {
+          const shimmer = reduced ? 1 : 0.78 + 0.22 * Math.sin(t * 2.4 + b.phase);
+          b.waterReflection
+            .setScale(1 + (reduced ? 0 : Math.sin(t * 1.9 + b.phase) * 0.14), 1)
+            .setAlpha(glowAlpha * 0.72 * shimmer);
+        }
       }
     }
   }

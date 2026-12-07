@@ -253,13 +253,16 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
     await page.goto('/e2e/fixtures/cave.html?scenario=fungus-combat');
     await waitForCaveFixture(page);
 
-    // Clear initial sent messages and test combat keyboard shortcuts
+    // Clear initial sent messages and test combat keyboard shortcuts (including skills 6-8!)
     await page.evaluate(() => (window as unknown as { caveFixture: FixtureHandle }).caveFixture.clearSent());
     await page.keyboard.press('f');
     await page.keyboard.press('Shift');
     await page.keyboard.press('h');
     await page.keyboard.press('e');
     await page.keyboard.press('3');
+    await page.keyboard.press('6');
+    await page.keyboard.press('7');
+    await page.keyboard.press('8');
 
     const combatSent = await page.evaluate(
       () => (window as unknown as { caveFixture: FixtureHandle }).caveFixture.sent,
@@ -271,12 +274,46 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
         expect.objectContaining({ type: 'cave:action', action: 'potion' }),
         expect.objectContaining({ type: 'cave:action', action: 'interact' }),
         expect.objectContaining({ type: 'cave:action', action: 'cast', skill: 'spin' }),
+        expect.objectContaining({ type: 'cave:action', action: 'cast', skill: 'rain' }),
+        expect.objectContaining({ type: 'cave:action', action: 'cast', skill: 'step' }),
+        expect.objectContaining({ type: 'cave:action', action: 'cast', skill: 'heal' }),
       ]),
     );
+
+    // Verify all 8 martial skills are rendered visibly with zero clipping even at sidebar-constrained 956px canvas width
+    await expect(page.locator('.cave-skill')).toHaveCount(8);
+    await page.setViewportSize({ width: 956, height: 720 });
+    await page.waitForTimeout(80);
+    await assertNoHudOverflow(page, 956, 720);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // Verify Retreat button is isolated in top-right and ALWAYS asks for confirmation (anti-misclick!)
+    await page.evaluate(() => (window as unknown as { caveFixture: FixtureHandle }).caveFixture.clearSent());
+    await page.getByRole('button', { name: /Rút về Trạm Cửa Hang/ }).click();
+    const confirmDialog = page.getByRole('dialog');
+    await expect(confirmDialog).toContainText('Rút về Trạm Cửa Hang?');
+    if (process.env.E2E_SHOTS_DIR) {
+      await page.screenshot({ path: shotPath('cave-08-confirm-retreat.png') });
+    }
+    await confirmDialog.getByRole('button', { name: 'Hủy' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const afterCancel = await page.evaluate(
+      () => (window as unknown as { caveFixture: FixtureHandle }).caveFixture.sent,
+    );
+    expect(afterCancel.some((m) => m.action === 'retreat')).toBe(false);
+
+    await page.getByRole('button', { name: /Rút về Trạm Cửa Hang/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Rút về Cửa Hang' }).click();
+    const afterConfirm = await page.evaluate(
+      () => (window as unknown as { caveFixture: FixtureHandle }).caveFixture.sent,
+    );
+    expect(afterConfirm).toContainEqual({ type: 'cave:action', action: 'retreat' });
 
     // Verify Action Dock buttons (cooldown disabled states & active clicks)
     await expect(page.getByRole('button', { name: /Phím 3 · Liên hoa kiếm/ })).toBeEnabled();
     await expect(page.getByRole('button', { name: /Phím 4 · Kim chung tráo/ })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /Phím 6 · Vạn kiếm trận/ })).toBeEnabled();
+    await expect(page.getByRole('button', { name: /Phím 8 · Hồi nguyên/ })).toBeEnabled();
     await expect(page.getByRole('button', { name: /Lướt né đang hồi/ })).toBeDisabled();
     await expect(page.getByRole('button', { name: /Uống Bình Máu/ })).toBeEnabled();
 
@@ -323,15 +360,28 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
     );
     await expect(modal.locator('.cave-trade-message')).toContainText('+1 Bình Huyết Ngọc!');
 
+    // Scroll Forge modal (.modal is the scroll container) to bottom ore merchant & verify NO snap-back!
+    const scrolledY = await modal.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+      return el.scrollTop;
+    });
+    expect(scrolledY).toBeGreaterThan(50);
+    await page.waitForTimeout(160);
+    const afterWaitY = await modal.evaluate((el) => el.scrollTop);
+    expect(afterWaitY).toBeGreaterThanOrEqual(scrolledY - 2);
+    if (process.env.E2E_SHOTS_DIR) {
+      await page.screenshot({ path: shotPath('cave-09-forge-sell-ores.png') });
+    }
+
     // Sell all 5 ores
     await modal.getByRole('button', { name: /Bán tất cả 5 loại quặng/ }).click();
     await page.evaluate(() =>
       (window as unknown as { caveFixture: FixtureHandle }).caveFixture.emitTrade({
         ok: true,
-        message: 'Đã nhận Coin!',
+        message: 'Đã bán khoáng sản và nhận Xu!',
       }),
     );
-    await expect(modal.locator('.cave-trade-message')).toContainText('Đã nhận Coin!');
+    await expect(modal.locator('.cave-trade-message')).toContainText('Đã bán khoáng sản và nhận Xu!');
 
     // Switch to Map tab via ArrowRight keyboard navigation on tablist and teleport to checkpoint floor 10
     await page.getByRole('tab', { name: /Lò Rèn & Bình Máu/ }).focus();

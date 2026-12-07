@@ -110,6 +110,8 @@ export abstract class BaseRoom extends Room<RoomState> {
   private bySession = new Map<string, Client>();
   /** Sessions forcefully kicked/banned so onLeave() NEVER grants allowReconnection(). */
   protected kickedSessions = new Set<string>();
+  /** Sessions that successfully reconnected during BaseRoom.onLeave() grace window. */
+  protected reconnectedSessions = new Set<string>();
   /** Monotonic local simulation clock; flushed to RoomState only on state changes or 1Hz heartbeat. */
   private simTimeAcc = 0;
 
@@ -654,6 +656,7 @@ export abstract class BaseRoom extends Room<RoomState> {
   }
 
   override async onLeave(client: Client, consented: boolean) {
+    this.reconnectedSessions.delete(client.sessionId);
     const p = this.state.players.get(client.sessionId);
     if (!p) {
       this.kickedSessions.delete(client.sessionId);
@@ -675,6 +678,7 @@ export abstract class BaseRoom extends Room<RoomState> {
           return;
         }
         p.connected = true;
+        this.reconnectedSessions.add(client.sessionId);
         return;
       } catch {
         // fall through to removal
@@ -686,6 +690,7 @@ export abstract class BaseRoom extends Room<RoomState> {
   protected removePlayer(sessionId: string) {
     const p = this.state.players.get(sessionId);
     this.kickedSessions.delete(sessionId);
+    this.reconnectedSessions.delete(sessionId);
     this.fallbackTrackers.delete(sessionId);
     this.bySession.delete(sessionId);
     if (!p) return;
@@ -823,19 +828,18 @@ export abstract class BaseRoom extends Room<RoomState> {
         anyPlayerDirty = true;
       }
       // Publish authoritative positions for server-side activity validation:
-      // 4 Hz while moving, 0.2 Hz (every 5s) when stationary; presence refreshes every 15s (API TTL = 90s).
+      // 4 Hz while moving, immediate flush on stop when resting coordinate differs, 0.2 Hz keepalive when idle.
       const lastPos = this.positionsPublished.get(p.userId);
-      const posInterval = moved ? 250 : 5000;
-      if (
+      const posDirty = !lastPos || lastPos.x !== p.x || lastPos.y !== p.y;
+      const shouldPublishPos =
         !lastPos ||
-        now - lastPos.at >= posInterval ||
-        (moved && (lastPos.x !== p.x || lastPos.y !== p.y) && now - lastPos.at >= 250)
-      ) {
-        if (!lastPos || now - lastPos.at >= posInterval) {
-          this.positionsPublished.set(p.userId, { at: now, x: p.x, y: p.y });
-          if (!positions) positions = {};
-          positions[p.userId] = JSON.stringify({ room: presenceRoom, x: p.x, y: p.y, at: now });
-        }
+        (moved && posDirty && now - lastPos.at >= 250) ||
+        (!moved && posDirty) ||
+        now - lastPos.at >= 5000;
+      if (shouldPublishPos) {
+        this.positionsPublished.set(p.userId, { at: now, x: p.x, y: p.y });
+        if (!positions) positions = {};
+        positions[p.userId] = JSON.stringify({ room: presenceRoom, x: p.x, y: p.y, at: now });
       }
       const lastPresence = this.presencePublished.get(p.userId) ?? 0;
       if (now - lastPresence >= 15_000) {

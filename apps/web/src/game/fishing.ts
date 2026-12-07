@@ -656,8 +656,8 @@ export class InWorldFishingController {
     this.spawnRipple(waterX, waterY, 1.2);
     playWaterSplashVfx(this.scene, waterX, waterY + 4, { scale: 0.55, depth: waterY + 3 });
 
-    // 3. Fish shadow under water (masked strictly to water surface so giant shadows never spill onto pier/grass)
-    this.shadowGraphics = this.scene.add.graphics().setDepth(-8);
+    // 3. Fish shadow under water (masked strictly to water surface; hidden while empty to skip WebGL stencil flush)
+    this.shadowGraphics = this.scene.add.graphics().setDepth(-8).setVisible(false);
     const { mask, maskGraphics } = createWaterSurfaceMask(this.scene);
     this.shadowMask = mask;
     this.shadowMaskGraphics = maskGraphics;
@@ -715,10 +715,11 @@ export class InWorldFishingController {
       maxRangePx: rod.castRangePx,
       boatId,
     });
+    const aimDepth = anchor.containerDepth + 10;
     if (!this.aimGraphics) {
-      this.aimGraphics = this.scene.add.graphics().setDepth(anchor.containerDepth + 10);
-    } else {
-      this.aimGraphics.setDepth(anchor.containerDepth + 10);
+      this.aimGraphics = this.scene.add.graphics().setDepth(aimDepth);
+    } else if (this.aimGraphics.depth !== aimDepth) {
+      this.aimGraphics.setDepth(aimDepth);
     }
     const g = this.aimGraphics;
     g.clear();
@@ -825,7 +826,7 @@ export class InWorldFishingController {
     playCatchBurstVfx(this.scene, endX, endY + 12, { scale: 0.85, depth: vaultDepth + 4 });
 
     // Remove in-water visuals
-    this.shadowGraphics?.clear();
+    this.shadowGraphics?.clear().setVisible(false);
     this.lineGraphics?.clear();
     this.bobberContainer?.setVisible(false);
 
@@ -941,7 +942,8 @@ export class InWorldFishingController {
 
     // 3. Draw High-Contrast Dual-Pass Fishing Line from Tip Eyelet to Bobber Antenna
     if (this.lineGraphics) {
-      this.lineGraphics.setDepth(baseDepth + 11);
+      const lineDepth = baseDepth + 11;
+      if (this.lineGraphics.depth !== lineDepth) this.lineGraphics.setDepth(lineDepth);
       this.lineGraphics.clear();
       const isFighting = this.isBite || this.isReeling;
       const lineDist = Math.hypot(this.bobberCurrentX - this.rodTipX, this.bobberCurrentY - this.rodTipY);
@@ -985,7 +987,7 @@ export class InWorldFishingController {
     if (!this.isBite && !this.isReeling) {
       if (now < this.shadowAppearAt) {
         // Shadow has not appeared yet: calm water, waiting period (7-12s)
-        this.shadowGraphics?.clear();
+        if (this.shadowGraphics?.visible) this.shadowGraphics.clear().setVisible(false);
         if (Math.random() < 0.008) {
           this.spawnRipple(this.bobberCurrentX, this.bobberCurrentY, 0.7);
         }
@@ -1109,6 +1111,7 @@ export class InWorldFishingController {
 
     // 5. Render Real Water Fish Shadow
     if (this.shadowGraphics && (now >= this.shadowAppearAt || this.isBite || this.isReeling)) {
+      if (!this.shadowGraphics.visible) this.shadowGraphics.setVisible(true);
       this.shadowGraphics.clear();
       const fadeProgress = Math.min(1, Math.max(0.1, (now - this.shadowAppearAt) / 600));
       drawOrganicFishShadow(
@@ -1233,7 +1236,8 @@ export class InWorldFishingController {
     const rg = this.rodGraphics;
     rg.clear();
     // Always sort strictly in front of BOTH the boat hull and character sprite (container.depth === baseDepth)
-    rg.setDepth(baseDepth + 12);
+    const rodDepth = baseDepth + 12;
+    if (rg.depth !== rodDepth) rg.setDepth(rodDepth);
 
     const style = rodCraftPalette(rod);
     const segments = 14;
@@ -1550,9 +1554,8 @@ export class InWorldFishingController {
       this.shadowGraphics.destroy();
       this.shadowGraphics = null;
     }
-    this.shadowMask?.destroy();
+    // Mask is shared per scene and cleaned up on scene shutdown.
     this.shadowMask = null;
-    this.shadowMaskGraphics?.destroy();
     this.shadowMaskGraphics = null;
     this.bobberContainer?.destroy();
     this.bobberContainer = null;
@@ -1650,11 +1653,13 @@ export class InWorldMythicBossRenderer {
     }
 
     if (!this.shadowGraphics) {
-      this.shadowGraphics = this.scene.add.graphics().setDepth(-8);
+      this.shadowGraphics = this.scene.add.graphics().setDepth(-8).setVisible(true);
       const m = createWaterSurfaceMask(this.scene);
       this.mask = m.mask;
       this.maskGraphics = m.maskGraphics;
       if (this.mask) this.shadowGraphics.setMask(this.mask);
+    } else if (!this.shadowGraphics.visible) {
+      this.shadowGraphics.setVisible(true);
     }
 
     if (!this.badge) {
@@ -1724,7 +1729,9 @@ export class InWorldMythicBossRenderer {
         : boss.exhaustionStacks > 0
           ? `👑 ${boss.speciesName} (Mệt -${boss.exhaustionStacks * 8}%)`
           : `👑 CÁ THẦN: ${boss.speciesName}`;
-    this.badge.setText(statusTag);
+    if (this.badge.text !== statusTag) {
+      this.badge.setText(statusTag);
+    }
     this.badge.setPosition(this.curX, this.curY - Math.max(28, boss.widthPx * 0.45));
 
     if (time - this.lastRippleAt > (isHooked ? 260 : 900)) {
@@ -1740,7 +1747,7 @@ export class InWorldMythicBossRenderer {
   private clearBossOnly() {
     this.initialized = false;
     this.lastEventId = '';
-    this.shadowGraphics?.clear();
+    this.shadowGraphics?.clear().setVisible(false);
     this.badge?.setVisible(false);
     this.badge?.destroy();
     this.badge = null;
@@ -1753,9 +1760,7 @@ export class InWorldMythicBossRenderer {
       this.shadowGraphics.destroy();
       this.shadowGraphics = null;
     }
-    this.mask?.destroy();
     this.mask = null;
-    this.maskGraphics?.destroy();
     this.maskGraphics = null;
     this.wakeRipples.forEach((r) => r.circle.destroy());
     this.wakeRipples = [];

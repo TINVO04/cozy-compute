@@ -1968,12 +1968,18 @@ export class FarmWorldController {
       const weather = useUi.getState().weather;
       const target = calculateBienHoaLighting(weather.solarHour, weather);
       this.ambientOverlay.fillColor = target.color;
-      this.ambientOverlay.alpha = Phaser.Math.Linear(this.ambientOverlay.alpha, target.alpha, 0.06);
+      const nextAlpha = Phaser.Math.Linear(this.ambientOverlay.alpha, target.alpha, 0.06);
+      const snappedAlpha = Math.abs(nextAlpha - target.alpha) < 0.002 ? target.alpha : nextAlpha;
+      this.ambientOverlay.alpha = snappedAlpha;
+      const showAmbient = snappedAlpha > 0.004;
+      if (this.ambientOverlay.visible !== showAmbient) this.ambientOverlay.setVisible(showAmbient);
       lampBrightness = target.lampBrightness;
 
       const lampAlpha = 0.88 * lampBrightness;
+      const showLamps = lampAlpha > 0.01;
       for (const lamp of this.farmLanternGlows) {
-        lamp.alpha = lampAlpha;
+        if (lamp.visible !== showLamps) lamp.setVisible(showLamps);
+        if (showLamps) lamp.alpha = lampAlpha;
       }
     }
     this.floatingMarket?.update(time, lampBrightness);
@@ -1989,12 +1995,16 @@ export class FarmWorldController {
       if (this.shippingBinSprite && this.shippingBinSprite.active) {
         const sb = FARM_POIS.shipping_bin;
         const nearBin = Math.hypot(self.x - (sb.x + sb.w / 2), self.y - (sb.y + sb.h)) < 2.2 * TILE;
-        this.shippingBinSprite.setFrame(nearBin ? 1 : 0);
+        const targetFrame = nearBin ? '1' : '0';
+        if (this.shippingBinSprite.frame?.name !== targetFrame) {
+          this.shippingBinSprite.setFrame(nearBin ? 1 : 0);
+        }
       }
     }
 
-    // 3. Push Nearest Target to useFarmUi & Draw Tool AoE / Tractor Sweep Highlight
-    const modalOpen = typing() || useUi.getState().panel !== null || !!document.querySelector('.backdrop');
+    // 3. Push Nearest Target to useFarmUi & Draw Tool AoE / Tractor Sweep Highlight (no DOM query per frame!)
+    const uiState = useUi.getState();
+    const modalOpen = typing() || uiState.panel !== null || uiState.activity !== null;
     const found = self && !modalOpen ? this.findNearestTarget(self.x, self.y) : null;
     useFarmUi.getState().setNearbyTarget(found?.target ?? null);
     this.drawPlotSelectionHighlight(self?.x, self?.y);
@@ -2002,9 +2012,10 @@ export class FarmWorldController {
     const hudActive = useFarmUi.getState().interactHandler !== null;
     if (this.interactionHint) {
       const showCanvasHint = !hudActive && !!found && !!self;
-      this.interactionHint.setVisible(showCanvasHint);
+      if (this.interactionHint.visible !== showCanvasHint) this.interactionHint.setVisible(showCanvasHint);
       if (showCanvasHint && found && self) {
-        this.interactionHint.setText(`E · ${found.target.label}`);
+        const nextText = `E · ${found.target.label}`;
+        if (this.interactionHint.text !== nextText) this.interactionHint.setText(nextText);
         this.interactionHint.setPosition(Math.round(self.x), Math.round(self.y - 44));
       }
     }

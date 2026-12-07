@@ -536,15 +536,13 @@ export class FarmHelperVisualManager {
       }
 
       const depth = Math.round(actor.sprite.y);
-      actor.sprite.setDepth(depth);
-      actor.label
-        .setPosition(Math.round(actor.sprite.x), Math.round(actor.sprite.y - 46))
-        .setDepth(depth + 22);
+      if (actor.sprite.depth !== depth) actor.sprite.setDepth(depth);
+      actor.label.setPosition(Math.round(actor.sprite.x), Math.round(actor.sprite.y - 46));
+      if (actor.label.depth !== depth + 22) actor.label.setDepth(depth + 22);
       if (actor.badge && actor.badge.active) {
         const bob = Math.sin(time * 0.005 + actor.waypointIndex) * 2.5;
-        actor.badge
-          .setPosition(Math.round(actor.sprite.x), Math.round(actor.sprite.y - 60 + bob))
-          .setDepth(depth + 24);
+        actor.badge.setPosition(Math.round(actor.sprite.x), Math.round(actor.sprite.y - 60 + bob));
+        if (actor.badge.depth !== depth + 24) actor.badge.setDepth(depth + 24);
       }
     }
 

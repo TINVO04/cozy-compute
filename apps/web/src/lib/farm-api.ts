@@ -424,8 +424,11 @@ export function useFarmActions(me: Me, ownerId?: string) {
           const prevLv = useFarmUi.getState().snapshot?.farm.level;
           const res = await api<{
             ok: boolean;
+            plotIndices?: number[];
             tilledIndices?: number[];
+            xpEarned?: number;
             xpAwarded?: number;
+            level?: number;
             farmLevel?: number;
           }>('/api/farm/plots/till', {
             method: 'POST',
@@ -433,12 +436,13 @@ export function useFarmActions(me: Me, ownerId?: string) {
             body: { plotIndex, plotIndices },
           });
           play('farm_till');
-          const indices = res.tilledIndices ?? plotIndices ?? [plotIndex];
+          const indices = res.plotIndices ?? res.tilledIndices ?? plotIndices ?? [plotIndex];
+          const xpGain = res.xpEarned ?? res.xpAwarded ?? 0;
           emitFarmVfx({ kind: 'till', plotIndex, plotIndices: indices });
-          if (res.xpAwarded) {
-            useFarmUi.getState().pushFloatingReward(`+${res.xpAwarded} XP Xới đất`, 'xp');
+          if (xpGain > 0) {
+            useFarmUi.getState().pushFloatingReward(`+${xpGain} XP Xới đất`, 'xp');
           }
-          announceLevelUp(prevLv, res.farmLevel);
+          announceLevelUp(prevLv, res.level ?? res.farmLevel);
           await syncAfterMutation({ economy: false });
           return res;
         },
@@ -464,8 +468,11 @@ export function useFarmActions(me: Me, ownerId?: string) {
           const prevLv = useFarmUi.getState().snapshot?.farm.level;
           const res = await api<{
             ok: boolean;
+            plotIndices?: number[];
             plantedIndices?: number[];
+            xpEarned?: number;
             xpAwarded?: number;
+            level?: number;
             farmLevel?: number;
           }>('/api/farm/plots/plant', {
             method: 'POST',
@@ -480,11 +487,12 @@ export function useFarmActions(me: Me, ownerId?: string) {
             },
           });
           play('farm_plant');
-          const indices = res.plantedIndices ?? opts?.plotIndices ?? [plotIndex];
+          const indices = res.plotIndices ?? res.plantedIndices ?? opts?.plotIndices ?? [plotIndex];
+          const xpGain = res.xpEarned ?? res.xpAwarded ?? 0;
           const itemName = getItemDisplay(seedItemId).name;
           emitFarmVfx({ kind: 'plant', plotIndex, plotIndices: indices, text: itemName });
-          if (res.xpAwarded) {
-            useFarmUi.getState().pushFloatingReward(`+${res.xpAwarded} XP Gieo hạt`, 'xp');
+          if (xpGain > 0) {
+            useFarmUi.getState().pushFloatingReward(`+${xpGain} XP Gieo hạt`, 'xp');
           }
           useUi.getState().toast({
             kind: 'success',
@@ -494,7 +502,7 @@ export function useFarmActions(me: Me, ownerId?: string) {
                 : `Đã gieo hạt tại Ô #${plotIndex + 1}!`,
             body: itemName,
           });
-          announceLevelUp(prevLv, res.farmLevel);
+          announceLevelUp(prevLv, res.level ?? res.farmLevel);
           await syncAfterMutation({ economy: false });
           return res;
         },
@@ -511,10 +519,13 @@ export function useFarmActions(me: Me, ownerId?: string) {
           const prevLv = useFarmUi.getState().snapshot?.farm.level;
           const res = await api<{
             ok: boolean;
+            plotIndices?: number[];
             wateredIndices?: number[];
             isGuestHelper?: boolean;
             fameAwarded?: number;
+            xpEarned?: number;
             xpAwarded?: number;
+            level?: number;
             farmLevel?: number;
           }>('/api/farm/plots/water', {
             method: 'POST',
@@ -526,7 +537,8 @@ export function useFarmActions(me: Me, ownerId?: string) {
             },
           });
           play('farm_water');
-          const indices = res.wateredIndices ?? plotIndices ?? [plotIndex];
+          const indices = res.plotIndices ?? res.wateredIndices ?? plotIndices ?? [plotIndex];
+          const xpGain = res.xpEarned ?? res.xpAwarded ?? 0;
           emitFarmVfx({ kind: 'water', plotIndex, plotIndices: indices });
           if (res.isGuestHelper) {
             if (res.fameAwarded) {
@@ -540,8 +552,8 @@ export function useFarmActions(me: Me, ownerId?: string) {
                 : 'Đã tưới ẩm giúp nông trại bạn bè (đạt giới hạn Fame hôm nay).',
             });
           } else {
-            if (res.xpAwarded) {
-              useFarmUi.getState().pushFloatingReward(`+${res.xpAwarded} XP Tưới nước`, 'xp');
+            if (xpGain > 0) {
+              useFarmUi.getState().pushFloatingReward(`+${xpGain} XP Tưới nước`, 'xp');
             }
             useUi.getState().toast({
               kind: 'info',
@@ -551,7 +563,7 @@ export function useFarmActions(me: Me, ownerId?: string) {
                   : `Đã tưới ẩm Ô #${plotIndex + 1}!`,
             });
           }
-          announceLevelUp(prevLv, res.farmLevel);
+          announceLevelUp(prevLv, res.level ?? res.farmLevel);
           await syncAfterMutation({ economy: Boolean(res.isGuestHelper) });
           return res;
         },
@@ -565,17 +577,24 @@ export function useFarmActions(me: Me, ownerId?: string) {
       run(
         `fert:${plotIndex}`,
         async () => {
-          const res = await api<{ ok: boolean; fertilizedIndices?: number[]; xpAwarded?: number }>(
-            '/api/farm/plots/fertilize',
-            {
-              method: 'POST',
-              idempotencyKey: newIdempotencyKey(),
-              body: { plotIndex, plotIndices, fertilizerType },
-            },
-          );
+          const res = await api<{
+            ok: boolean;
+            plotIndices?: number[];
+            fertilizedIndices?: number[];
+            xpEarned?: number;
+            xpAwarded?: number;
+          }>('/api/farm/plots/fertilize', {
+            method: 'POST',
+            idempotencyKey: newIdempotencyKey(),
+            body: { plotIndex, plotIndices, fertilizerType },
+          });
           play('farm_fertilize');
           const def = FERTILIZER_DEFS[fertilizerType];
-          emitFarmVfx({ kind: 'fertilize', plotIndex, plotIndices: res.fertilizedIndices ?? [plotIndex] });
+          emitFarmVfx({
+            kind: 'fertilize',
+            plotIndex,
+            plotIndices: res.plotIndices ?? res.fertilizedIndices ?? plotIndices ?? [plotIndex],
+          });
           useUi.getState().toast({
             kind: 'success',
             title: `Đã bón ${def.name}!`,
@@ -599,9 +618,19 @@ export function useFarmActions(me: Me, ownerId?: string) {
             ok: boolean;
             harvestedItem?: string;
             quantity?: number;
+            totalQuantity?: number;
             quality?: CropQuality;
+            results?: {
+              plotIndex: number;
+              harvestedItem?: string;
+              itemId?: string;
+              quantity: number;
+              quality: CropQuality;
+            }[];
             harvestedPlots?: { plotIndex: number; itemId: string; quantity: number; quality: CropQuality }[];
+            xpEarned?: number;
             xpAwarded?: number;
+            level?: number;
             farmLevel?: number;
           }>('/api/farm/plots/harvest', {
             method: 'POST',
@@ -609,29 +638,36 @@ export function useFarmActions(me: Me, ownerId?: string) {
             body: { plotIndex, plotIndices, farmOwnerId: effectiveOwnerId },
           });
           play('farm_harvest');
-          const batch = res.harvestedPlots;
-          const totalQty = batch ? batch.reduce((s, x) => s + x.quantity, 0) : (res.quantity ?? 1);
+          const batch = res.results ?? res.harvestedPlots;
+          const totalQty =
+            res.totalQuantity ?? (batch ? batch.reduce((s, x) => s + x.quantity, 0) : (res.quantity ?? 1));
           const quality = batch?.[0]?.quality ?? res.quality ?? 'normal';
-          const itemId = batch?.[0]?.itemId ?? res.harvestedItem ?? '';
+          const firstBatch = batch?.[0];
+          const itemId =
+            (firstBatch && 'harvestedItem' in firstBatch ? firstBatch.harvestedItem : undefined) ??
+            firstBatch?.itemId ??
+            res.harvestedItem ??
+            '';
           const itemName = itemId ? getItemDisplay(itemId).name : 'Nông sản';
           const qLabel = quality !== 'normal' ? ` (${CROP_QUALITIES[quality].label})` : '';
+          const xpGain = res.xpEarned ?? res.xpAwarded ?? 0;
           emitFarmVfx({
             kind: 'harvest',
             plotIndex,
-            plotIndices: batch ? batch.map((b) => b.plotIndex) : [plotIndex],
+            plotIndices: batch ? batch.map((b) => b.plotIndex) : (plotIndices ?? [plotIndex]),
             quality,
             text: `+${totalQty} ${itemName}`,
           });
           useFarmUi.getState().pushFloatingReward(`+${totalQty} ${itemName}${qLabel}`, 'item');
-          if (res.xpAwarded) {
-            useFarmUi.getState().pushFloatingReward(`+${res.xpAwarded} XP`, 'xp');
+          if (xpGain > 0) {
+            useFarmUi.getState().pushFloatingReward(`+${xpGain} XP`, 'xp');
           }
           useUi.getState().toast({
             kind: 'reward',
             title: 'Thu hoạch bội thu!',
             body: `Thu được ${totalQty}× ${itemName}${qLabel} chuyển vào Kho Silo.`,
           });
-          announceLevelUp(prevLv, res.farmLevel);
+          announceLevelUp(prevLv, res.level ?? res.farmLevel);
           await syncAfterMutation({ economy: false, resident: true });
           return res;
         },
@@ -728,9 +764,12 @@ export function useFarmActions(me: Me, ownerId?: string) {
           const prevLv = useFarmUi.getState().snapshot?.farm.level;
           const res = await api<{
             ok: boolean;
+            yieldItemId?: string;
             itemId?: string;
             quantity?: number;
+            xpEarned?: number;
             xpAwarded?: number;
+            level?: number;
             farmLevel?: number;
           }>('/api/farm/orchard/harvest', {
             method: 'POST',
@@ -738,19 +777,22 @@ export function useFarmActions(me: Me, ownerId?: string) {
             body: { slotIndex, kind },
           });
           play('farm_harvest');
-          const itemLabel = res.itemId
-            ? getItemDisplay(res.itemId).name
+          const resolvedId = res.yieldItemId ?? res.itemId;
+          const itemLabel = resolvedId
+            ? getItemDisplay(resolvedId).name
             : kind === 'beehive'
               ? BEEHIVE_CONFIG.baseYieldName
               : 'Trái cây vườn nhà';
           const qty = res.quantity ?? 1;
+          const xpGain = res.xpEarned ?? res.xpAwarded ?? 0;
           useFarmUi.getState().pushFloatingReward(`+${qty} ${itemLabel}`, 'item');
+          if (xpGain > 0) useFarmUi.getState().pushFloatingReward(`+${xpGain} XP`, 'xp');
           useUi.getState().toast({
             kind: 'reward',
             title: kind === 'beehive' ? 'Thu hoạch mật ong!' : 'Hái trái cây bội thu!',
             body: `Thu được ${qty}× ${itemLabel} vào Kho Silo.`,
           });
-          announceLevelUp(prevLv, res.farmLevel);
+          announceLevelUp(prevLv, res.level ?? res.farmLevel);
           await syncAfterMutation({ economy: false });
           return res;
         },
@@ -846,24 +888,36 @@ export function useFarmActions(me: Me, ownerId?: string) {
       run(
         'shipping:ship',
         async () => {
-          const res = await api<{ ok: boolean; coinEarned: number; xpAwarded?: number }>(
-            '/api/farm/shipping/ship',
-            {
+          // Backend schema caps shipping batches at 50 stacks per request; chunk automatically for large silos.
+          const CHUNK_SIZE = 50;
+          let totalCoin = 0;
+          let totalXp = 0;
+          for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+            const chunk = items.slice(i, i + CHUNK_SIZE);
+            const res = await api<{
+              ok: boolean;
+              coinEarned: number;
+              xpEarned?: number;
+              xpAwarded?: number;
+            }>('/api/farm/shipping/ship', {
               method: 'POST',
               idempotencyKey: newIdempotencyKey(),
-              body: { items },
-            },
-          );
+              body: { items: chunk },
+            });
+            totalCoin += res.coinEarned ?? 0;
+            totalXp += res.xpEarned ?? res.xpAwarded ?? 0;
+          }
           play('farm_order_complete');
-          emitFarmVfx({ kind: 'coin', text: `+${num(res.coinEarned)} Xu` });
-          useFarmUi.getState().pushFloatingReward(`+${num(res.coinEarned)} Xu`, 'coin');
+          emitFarmVfx({ kind: 'coin', text: `+${num(totalCoin)} Xu` });
+          useFarmUi.getState().pushFloatingReward(`+${num(totalCoin)} Xu`, 'coin');
+          if (totalXp > 0) useFarmUi.getState().pushFloatingReward(`+${totalXp} XP`, 'xp');
           useUi.getState().toast({
             kind: 'reward',
             title: 'Xuất hàng thành công!',
-            body: `Thu về +${num(res.coinEarned)} Xu (đã tính thưởng chất lượng & Cấp độ Nông trại).`,
+            body: `Thu về +${num(totalCoin)} Xu (đã tính thưởng chất lượng & Cấp độ Nông trại).`,
           });
           await syncAfterMutation({ economy: true });
-          return res;
+          return { ok: true, coinEarned: totalCoin, xpEarned: totalXp };
         },
         'Không thể xuất hàng',
       ),
@@ -880,8 +934,10 @@ export function useFarmActions(me: Me, ownerId?: string) {
             ok: boolean;
             coinEarned: number;
             fameEarned?: number;
+            xpEarned?: number;
             xpAwarded?: number;
             reputationEarned?: number;
+            level?: number;
             farmLevel?: number;
           }>('/api/farm/orders/fulfill', {
             method: 'POST',
@@ -889,16 +945,17 @@ export function useFarmActions(me: Me, ownerId?: string) {
             body: { orderId },
           });
           play('farm_order_complete');
+          const xpGain = res.xpEarned ?? res.xpAwarded ?? 0;
           emitFarmVfx({ kind: 'order_complete', text: `+${num(res.coinEarned)} Xu` });
           useFarmUi.getState().pushFloatingReward(`+${num(res.coinEarned)} Xu`, 'coin');
-          if (res.xpAwarded) useFarmUi.getState().pushFloatingReward(`+${res.xpAwarded} XP`, 'xp');
+          if (xpGain > 0) useFarmUi.getState().pushFloatingReward(`+${xpGain} XP`, 'xp');
           if (res.fameEarned) useFarmUi.getState().pushFloatingReward(`+${res.fameEarned} Fame`, 'fame');
           useUi.getState().toast({
             kind: 'reward',
             title: 'Hoàn thành đơn hàng nông trại!',
-            body: `+${num(res.coinEarned)} Xu${res.xpAwarded ? ` · +${res.xpAwarded} XP` : ''}${res.fameEarned ? ` · +${res.fameEarned} Danh tiếng` : ''}`,
+            body: `+${num(res.coinEarned)} Xu${xpGain > 0 ? ` · +${xpGain} XP` : ''}${res.fameEarned ? ` · +${res.fameEarned} Danh tiếng` : ''}`,
           });
-          announceLevelUp(prevLv, res.farmLevel);
+          announceLevelUp(prevLv, res.level ?? res.farmLevel);
           await syncAfterMutation({ economy: true, resident: true });
           return res;
         },
@@ -960,13 +1017,17 @@ export function useFarmActions(me: Me, ownerId?: string) {
       run(
         `animal:feed:${animalId}`,
         async () => {
-          const res = await api<{ ok: boolean; xpAwarded?: number }>('/api/farm/animals/feed', {
-            method: 'POST',
-            idempotencyKey: newIdempotencyKey(),
-            body: { animalId, feedItemId },
-          });
+          const res = await api<{ ok: boolean; xpEarned?: number; xpAwarded?: number }>(
+            '/api/farm/animals/feed',
+            {
+              method: 'POST',
+              idempotencyKey: newIdempotencyKey(),
+              body: { animalId, feedItemId },
+            },
+          );
           play('pop');
-          if (res.xpAwarded) useFarmUi.getState().pushFloatingReward(`+${res.xpAwarded} XP`, 'xp');
+          const xpGain = res.xpEarned ?? res.xpAwarded ?? 0;
+          if (xpGain > 0) useFarmUi.getState().pushFloatingReward(`+${xpGain} XP`, 'xp');
           await syncAfterMutation({ economy: false });
           return res;
         },
@@ -984,6 +1045,7 @@ export function useFarmActions(me: Me, ownerId?: string) {
             ok: boolean;
             happiness?: number;
             fameAwarded?: number;
+            xpEarned?: number;
             xpAwarded?: number;
             isGuestHelper?: boolean;
           }>('/api/farm/animals/pet', {
@@ -992,11 +1054,12 @@ export function useFarmActions(me: Me, ownerId?: string) {
             body: { animalId, farmOwnerId: targetOwnerId ?? effectiveOwnerId },
           });
           play('farm_pet');
+          const xpGain = res.xpEarned ?? res.xpAwarded ?? 0;
           emitFarmVfx({ kind: 'pet', text: '♥ Hạnh phúc!' });
           if (res.isGuestHelper && res.fameAwarded) {
             useFarmUi.getState().pushFloatingReward(`+${res.fameAwarded} Danh tiếng`, 'fame');
-          } else if (res.xpAwarded) {
-            useFarmUi.getState().pushFloatingReward(`+${res.xpAwarded} XP ♥`, 'xp');
+          } else if (xpGain > 0) {
+            useFarmUi.getState().pushFloatingReward(`+${xpGain} XP ♥`, 'xp');
           }
           await syncAfterMutation({ economy: Boolean(res.isGuestHelper) });
           return res;
@@ -1014,10 +1077,13 @@ export function useFarmActions(me: Me, ownerId?: string) {
           const prevLv = useFarmUi.getState().snapshot?.farm.level;
           const res = await api<{
             ok: boolean;
+            yieldItemId?: string;
             itemId?: string;
             quantity?: number;
             quality?: CropQuality;
+            xpEarned?: number;
             xpAwarded?: number;
+            level?: number;
             farmLevel?: number;
           }>('/api/farm/animals/collect', {
             method: 'POST',
@@ -1025,10 +1091,13 @@ export function useFarmActions(me: Me, ownerId?: string) {
             body: { animalId },
           });
           play('farm_animal_collect');
-          const label = res.itemId ? getItemDisplay(res.itemId).name : (yieldName ?? 'Sản phẩm chăn nuôi');
+          const resolvedId = res.yieldItemId ?? res.itemId;
+          const label = resolvedId ? getItemDisplay(resolvedId).name : (yieldName ?? 'Sản phẩm chăn nuôi');
+          const xpGain = res.xpEarned ?? res.xpAwarded ?? 0;
           useFarmUi.getState().pushFloatingReward(`+${res.quantity ?? 1} ${label}`, 'item');
+          if (xpGain > 0) useFarmUi.getState().pushFloatingReward(`+${xpGain} XP`, 'xp');
           emitFarmVfx({ kind: 'collect', text: label, quality: res.quality });
-          announceLevelUp(prevLv, res.farmLevel);
+          announceLevelUp(prevLv, res.level ?? res.farmLevel);
           await syncAfterMutation({ economy: false });
           return res;
         },
@@ -1085,18 +1154,24 @@ export function useFarmActions(me: Me, ownerId?: string) {
         `pond:harvest:${fishId}`,
         async () => {
           const prevLv = useFarmUi.getState().snapshot?.farm.level;
-          const res = await api<{ ok: boolean; quantity?: number; xpAwarded?: number; farmLevel?: number }>(
-            '/api/farm/pond/harvest',
-            {
-              method: 'POST',
-              idempotencyKey: newIdempotencyKey(),
-              body: { fishId },
-            },
-          );
+          const res = await api<{
+            ok: boolean;
+            quantity?: number;
+            xpEarned?: number;
+            xpAwarded?: number;
+            level?: number;
+            farmLevel?: number;
+          }>('/api/farm/pond/harvest', {
+            method: 'POST',
+            idempotencyKey: newIdempotencyKey(),
+            body: { fishId },
+          });
           play('farm_harvest');
           const label = species ? POND_FISHES[species].name : 'Cá ao nhà';
+          const xpGain = res.xpEarned ?? res.xpAwarded ?? 0;
           useFarmUi.getState().pushFloatingReward(`+${res.quantity ?? 1} ${label}`, 'item');
-          announceLevelUp(prevLv, res.farmLevel);
+          if (xpGain > 0) useFarmUi.getState().pushFloatingReward(`+${xpGain} XP`, 'xp');
+          announceLevelUp(prevLv, res.level ?? res.farmLevel);
           await syncAfterMutation({ economy: false });
           return res;
         },
@@ -1106,14 +1181,14 @@ export function useFarmActions(me: Me, ownerId?: string) {
   );
 
   const startArtisan = useCallback(
-    (stationId: ArtisanStationId, recipeId: ArtisanRecipeId, quantity = 1, quality: CropQuality = 'normal') =>
+    (stationId: ArtisanStationId, recipeId: ArtisanRecipeId, quantity = 1, quality?: CropQuality) =>
       run(
         `artisan:start:${recipeId}`,
         async () => {
           const res = await api<{ ok: boolean }>('/api/farm/artisan/start', {
             method: 'POST',
             idempotencyKey: newIdempotencyKey(),
-            body: { stationId, recipeId, quantity, quality },
+            body: quality ? { stationId, recipeId, quantity, quality } : { stationId, recipeId, quantity },
           });
           play('farm_artisan_start');
           emitFarmVfx({ kind: 'artisan', text: ARTISAN_RECIPES[recipeId].name });
@@ -1140,7 +1215,9 @@ export function useFarmActions(me: Me, ownerId?: string) {
             ok: boolean;
             outputItemId?: string;
             quantity?: number;
+            xpEarned?: number;
             xpAwarded?: number;
+            level?: number;
             farmLevel?: number;
           }>('/api/farm/artisan/collect', {
             method: 'POST',
@@ -1151,14 +1228,15 @@ export function useFarmActions(me: Me, ownerId?: string) {
           const label = res.outputItemId
             ? getItemDisplay(res.outputItemId).name
             : (outputName ?? 'Đặc sản thủ công');
+          const xpGain = res.xpEarned ?? res.xpAwarded ?? 0;
           useFarmUi.getState().pushFloatingReward(`+${res.quantity ?? 1} ${label}`, 'item');
-          if (res.xpAwarded) useFarmUi.getState().pushFloatingReward(`+${res.xpAwarded} XP`, 'xp');
+          if (xpGain > 0) useFarmUi.getState().pushFloatingReward(`+${xpGain} XP`, 'xp');
           useUi.getState().toast({
             kind: 'reward',
             title: 'Thu thành phẩm thủ công!',
             body: `Đã nhận ${res.quantity ?? 1}× ${label} vào Kho Silo.`,
           });
-          announceLevelUp(prevLv, res.farmLevel);
+          announceLevelUp(prevLv, res.level ?? res.farmLevel);
           await syncAfterMutation({ economy: false });
           return res;
         },

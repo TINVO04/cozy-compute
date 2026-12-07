@@ -25,7 +25,7 @@ export function ShowroomHud() {
         e.preventDefault();
         useUi.getState().cycleShowroomPedestal(1);
       }
-      if (e.key === 'Escape') void net.goTown();
+      if (e.key === 'Escape') void net.goTown('showroom');
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -74,7 +74,7 @@ export function ShowroomHud() {
             <span className="kbd">E</span> Xem & mua xe
           </Button>
         ) : null}
-        <Button variant="secondary" onClick={() => void net.goTown()}>
+        <Button variant="secondary" onClick={() => void net.goTown('showroom')}>
           Ra sân gara
         </Button>
       </div>

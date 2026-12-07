@@ -153,6 +153,22 @@ export function FishingActivity() {
 
   const isHoldingReelRef = useRef<boolean>(false);
   const holdIntervalsRef = useRef<Array<{ startMs: number; endMs: number }>>([]);
+  const progressBarFillRef = useRef<HTMLDivElement>(null);
+  const progressLabelRef = useRef<HTMLSpanElement>(null);
+  const tensionBarFillRef = useRef<HTMLDivElement>(null);
+  const tensionLabelRef = useRef<HTMLSpanElement>(null);
+  const finishCatchRef = useRef<
+    (
+      p: {
+        runId: string;
+        nonce: string;
+        equippedRod: RodConfig;
+        shadowTier: FishShadowTier;
+        customShadow?: ShadowTierOverride | null;
+      },
+      tensionTelemetry?: TensionTelemetryPayload,
+    ) => Promise<void>
+  >(async () => {});
 
   const { data: forecast } = useQuery({
     queryKey: ['fishing-conditions'],
@@ -443,6 +459,7 @@ export function FishingActivity() {
     aimPowerRef.current = 0;
 
     const equippedRod = FISHING_RODS[me?.appearance.rod ?? 'rod_twig'] ?? FISHING_RODS['rod_twig']!;
+    let lastUiRatio = -1;
     const tickAim = () => {
       if (!isChargingCastRef.current || phaseRef.current.kind !== 'idle') return;
       const heldMs = performance.now() - castHoldStartRef.current;
@@ -450,8 +467,12 @@ export function FishingActivity() {
         const cycle = ((heldMs - 180) % 2200) / 1100;
         const ratio = cycle <= 1 ? cycle : 2 - cycle;
         aimPowerRef.current = ratio;
-        setAimPower(ratio);
         townFishingController?.updatePowerCastAim(ratio, equippedRod);
+        const q = Math.round(ratio * 50) / 50;
+        if (q !== lastUiRatio) {
+          lastUiRatio = q;
+          setAimPower(q);
+        }
       }
       chargeRafRef.current = requestAnimationFrame(tickAim);
     };
@@ -500,6 +521,7 @@ export function FishingActivity() {
           customShadow?: ShadowTierOverride | null;
           isFirstCatch?: boolean;
           isRecord?: boolean;
+          isMythicBoss?: boolean;
           isMythicEvent?: boolean;
         }>('/activities/fishing/complete', {
           body: tensionTelemetry
@@ -536,9 +558,10 @@ export function FishingActivity() {
           )?.setSelfHeldFish?.(caughtFish);
 
           // Character announces catch in speech bubble and town chat
-          const announce = r.isMythicEvent
-            ? `👑 Tôi vừa khuất phục Cá Thần ${r.fish.name} dài ${r.sizeCm} cm!`
-            : `Tôi đã câu được ${r.fish.name} với độ dài ${r.sizeCm} cm!`;
+          const announce =
+            r.isMythicBoss || r.isMythicEvent
+              ? `👑 Tôi vừa khuất phục Cá Thần ${r.fish.name} dài ${r.sizeCm} cm!`
+              : `Tôi đã câu được ${r.fish.name} với độ dài ${r.sizeCm} cm!`;
           (
             townFishingController?.getScene() as unknown as {
               saySelf?: (t: string) => void;
@@ -608,6 +631,14 @@ export function FishingActivity() {
     },
     [refresh, qc, setPhase],
   );
+  finishCatchRef.current = finishCatch;
+
+  const releaseMythicIfActive = useCallback(() => {
+    const p = phaseRef.current;
+    if (p.kind === 'reeling' && p.isMythicEvent) {
+      void api('/activities/fishing/mythic-release', { method: 'POST', body: {} }).catch(() => undefined);
+    }
+  }, []);
 
   // Hook fish on Bite -> enter reeling phase (or instant catch for cozy common/rare)
   const hookFish = useCallback(() => {
@@ -772,14 +803,19 @@ export function FishingActivity() {
     return () => clearTimeout(t);
   }, [phase, returnToRodReady, setPhase]);
 
-  // Legacy mash decay loop (only when mode === 'mash')
+  // Legacy mash decay loop (only when mode === 'mash') — uses real elapsed dt so slow frames never freeze decay.
   const reelingMode = phase.kind === 'reeling' ? phase.mode : null;
   useEffect(() => {
     if (phase.kind !== 'reeling' || reelingMode !== 'mash') return;
+    let lastTick = performance.now();
     const interval = window.setInterval(() => {
+      const now = performance.now();
+      const dtMs = Math.min(250, Math.max(0, now - lastTick));
+      lastTick = now;
+      const decay = (dtMs / 60) * 1.4;
       setPhase((prev) => {
         if (prev.kind !== 'reeling' || prev.mode !== 'mash') return prev;
-        const next = Math.max(0, prev.mashProgress - 1.4);
+        const next = Math.max(0, prev.mashProgress - decay);
         if (next <= 0) {
           townFishingController?.cleanup();
           net.send('fishing:stop', {});
@@ -798,22 +834,29 @@ export function FishingActivity() {
     return () => clearInterval(interval);
   }, [phase.kind, reelingMode, setPhase]);
 
-  // Deterministic 20ms-tick Tension Bar Minigame loop (matches server simulateTensionFight bit-for-bit)
+  // Deterministic 20ms-tick Tension Bar Minigame loop (matches server simulateTensionFight bit-for-bit).
+  // Decoupled via finishCatchRef + direct DOM bar transforms so React re-renders NEVER reset `sim`!
+  const tensionRunId = phase.kind === 'reeling' && phase.mode === 'tension' ? phase.runId : null;
   useEffect(() => {
-    if (phase.kind !== 'reeling' || phase.mode !== 'tension' || !phase.tensionPlan) return;
-    const plan = phase.tensionPlan;
+    if (!tensionRunId) return;
+    const curPhase = phaseRef.current;
+    if (curPhase.kind !== 'reeling' || curPhase.mode !== 'tension' || !curPhase.tensionPlan) return;
+    const plan = curPhase.tensionPlan;
     const runSnapshot = {
-      runId: phase.runId,
-      nonce: phase.nonce,
-      equippedRod: phase.equippedRod,
-      shadowTier: phase.shadowTier,
-      customShadow: phase.customShadow,
+      runId: curPhase.runId,
+      nonce: curPhase.nonce,
+      equippedRod: curPhase.equippedRod,
+      shadowTier: curPhase.shadowTier,
+      customShadow: curPhase.customShadow,
     };
 
+    holdIntervalsRef.current = [];
     let sim = { progress: plan.initialProgress, tension: 0, elapsedMs: 0 };
     let lastNow = performance.now();
     let accMs = 0;
     let lastReelFxAt = 0;
+    let lastSeg: 'calm' | 'surge' = 'calm';
+    let lastReactSyncAt = 0;
     let finished = false;
 
     const timerId = window.setInterval(() => {
@@ -823,7 +866,7 @@ export function FishingActivity() {
       lastNow = now;
 
       let stateChanged = false;
-      let latestSeg: 'calm' | 'surge' = 'calm';
+      let latestSeg: 'calm' | 'surge' = lastSeg;
 
       while (accMs >= 20) {
         accMs -= 20;
@@ -854,7 +897,7 @@ export function FishingActivity() {
           clearInterval(timerId);
           isHoldingReelRef.current = false;
           setHoldingReelUi(false);
-          void finishCatch(runSnapshot, {
+          void finishCatchRef.current(runSnapshot, {
             holdIntervals: [...holdIntervalsRef.current],
             durationMs: step.elapsedMs,
           });
@@ -863,22 +906,49 @@ export function FishingActivity() {
       }
 
       if (stateChanged && phaseRef.current.kind === 'reeling') {
-        setPhase((prev) =>
-          prev.kind === 'reeling' && prev.mode === 'tension'
-            ? {
-                ...prev,
-                mashProgress: sim.progress,
-                tensionVal: sim.tension,
-                segmentState: latestSeg,
-              }
-            : prev,
-        );
+        const clampedProg = Math.min(100, Math.max(0, sim.progress));
+        const clampedTens = Math.min(100, Math.max(0, sim.tension));
+
+        if (progressBarFillRef.current) {
+          progressBarFillRef.current.style.transform = `scaleX(${clampedProg / 100})`;
+        }
+        if (progressLabelRef.current) {
+          progressLabelRef.current.textContent = `Thu dây: ${Math.round(clampedProg)}%`;
+        }
+        if (tensionBarFillRef.current) {
+          tensionBarFillRef.current.style.transform = `scaleX(${clampedTens / 100})`;
+          tensionBarFillRef.current.style.background =
+            clampedTens >= 75
+              ? 'linear-gradient(90deg, #f97316 0%, #dc2626 100%)'
+              : clampedTens >= 45
+                ? 'linear-gradient(90deg, #eab308 0%, #f97316 100%)'
+                : 'linear-gradient(90deg, #38bdf8 0%, #22c55e 100%)';
+        }
+        if (tensionLabelRef.current) {
+          tensionLabelRef.current.textContent = `${Math.round(clampedTens)}%`;
+          tensionLabelRef.current.style.color =
+            clampedTens >= 75 ? '#ef4444' : clampedTens >= 45 ? '#fbbf24' : '#94a3b8';
+        }
+
+        if (latestSeg !== lastSeg || now - lastReactSyncAt >= 200) {
+          lastSeg = latestSeg;
+          lastReactSyncAt = now;
+          setPhase((prev) =>
+            prev.kind === 'reeling' && prev.mode === 'tension'
+              ? {
+                  ...prev,
+                  mashProgress: sim.progress,
+                  tensionVal: sim.tension,
+                  segmentState: latestSeg,
+                }
+              : prev,
+          );
+        }
       }
     }, 25);
 
     return () => clearInterval(timerId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase.kind, phase.kind === 'reeling' ? phase.runId : null, finishCatch, setPhase]);
+  }, [tensionRunId, setPhase]);
 
   // Space / Enter / B / Esc keyboard shortcuts (with Power Cast hold & Tension Bar hold)
   useLayoutEffect(() => {
@@ -924,6 +994,7 @@ export function FishingActivity() {
       if (e.code === 'KeyB' || e.key === 'b' || e.key === 'B') {
         e.preventDefault();
         cancelCastCharge();
+        releaseMythicIfActive();
         townFishingController?.cleanup();
         net.send('fishing:stop', {});
         close(null);
@@ -958,6 +1029,7 @@ export function FishingActivity() {
 
       if (e.key === 'Escape') {
         cancelCastCharge();
+        releaseMythicIfActive();
         isHoldingReelRef.current = false;
         townFishingController?.cleanup();
         net.send('fishing:stop', {});
@@ -1001,6 +1073,7 @@ export function FishingActivity() {
     hookFish,
     mashReel,
     releaseCastCharge,
+    releaseMythicIfActive,
     returnToRodReady,
     setPanel,
     startCastCharge,
@@ -1290,15 +1363,20 @@ export function FishingActivity() {
                 ? '🔴 CÁ GIÃY DỮ DỘI — NHẢ SPACE XẢ DÂY!'
                 : '🟢 CÁ ĐANG MỆT — GIỮ SPACE THU DÂY!'}
             </span>
-            <span style={{ fontSize: 12, fontWeight: 800, color: '#38bdf8' }}>
+            <span ref={progressLabelRef} style={{ fontSize: 12, fontWeight: 800, color: '#38bdf8' }}>
               Thu dây: {Math.round(phase.mashProgress)}%
             </span>
           </div>
 
           <div className="fishing-meter-track" title="Tiến độ thu dây kéo cá vào bờ">
             <div
+              ref={progressBarFillRef}
               className="fishing-meter-fill"
-              style={{ width: `${Math.min(100, Math.max(0, phase.mashProgress))}%` }}
+              style={{
+                width: '100%',
+                transformOrigin: 'left center',
+                transform: `scaleX(${Math.min(100, Math.max(0, phase.mashProgress)) / 100})`,
+              }}
             />
           </div>
 
@@ -1307,6 +1385,7 @@ export function FishingActivity() {
           >
             <span style={{ color: '#cbd5e1', fontWeight: 600 }}>🔥 Sức căng dây cước (100% = Nổ đứt)</span>
             <span
+              ref={tensionLabelRef}
               style={{
                 fontWeight: 800,
                 color: phase.tensionVal >= 75 ? '#ef4444' : phase.tensionVal >= 45 ? '#fbbf24' : '#94a3b8',
@@ -1318,9 +1397,12 @@ export function FishingActivity() {
 
           <div className="fishing-tension-track" title="Độ căng dây câu">
             <div
+              ref={tensionBarFillRef}
               className="fishing-tension-fill"
               style={{
-                width: `${Math.min(100, Math.max(0, phase.tensionVal))}%`,
+                width: '100%',
+                transformOrigin: 'left center',
+                transform: `scaleX(${Math.min(100, Math.max(0, phase.tensionVal)) / 100})`,
                 background:
                   phase.tensionVal >= 75
                     ? 'linear-gradient(90deg, #f97316 0%, #dc2626 100%)'
@@ -1687,9 +1769,22 @@ export function CafeActivity() {
   }>(null);
   const [, tick] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => tick((x) => x + 1), 250);
+    if (!run) return;
+    const t = setInterval(() => {
+      tick((x) => x + 1);
+      if (Date.now() - run.started >= run.timeLimitMs) {
+        void api('/activities/cancel', { body: { runId: run.runId } }).catch(() => undefined);
+        play('error');
+        setResult({
+          good: false,
+          title: 'Hết giờ pha chế',
+          body: `${run.customer} đã rời đi vì chờ quá lâu.`,
+        });
+        setRun(null);
+      }
+    }, 250);
     return () => clearInterval(t);
-  }, []);
+  }, [run]);
 
   async function start() {
     setBusy(true);
@@ -1756,22 +1851,30 @@ export function CafeActivity() {
     if (next.length === run.order.length) void serve(next);
   }
 
+  const cafeActionsRef = useRef({ run, busy, add, start, close });
+  cafeActionsRef.current = { run, busy, add, start, close };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      const el = document.activeElement;
+      if (el?.matches('input, textarea, select, [contenteditable="true"]')) return;
+      const cur = cafeActionsRef.current;
       if (e.key === 'Escape') {
-        if (run) void api('/activities/cancel', { body: { runId: run.runId } }).catch(() => undefined);
-        close(null);
+        if (cur.run)
+          void api('/activities/cancel', { body: { runId: cur.run.runId } }).catch(() => undefined);
+        cur.close(null);
       }
       const n = Number(e.key);
-      if (run && n >= 1 && n <= CAFE_INGREDIENTS.length) add(CAFE_INGREDIENTS[n - 1]!.id);
-      if (!run && !busy && (e.key === ' ' || e.key === 'Enter')) {
+      if (cur.run && n >= 1 && n <= CAFE_INGREDIENTS.length) cur.add(CAFE_INGREDIENTS[n - 1]!.id);
+      if (!cur.run && !cur.busy && (e.key === ' ' || e.key === 'Enter')) {
         e.preventDefault();
-        void start();
+        void cur.start();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   const left = run ? Math.max(0, run.timeLimitMs - (Date.now() - run.started)) : 0;
 
@@ -1917,9 +2020,10 @@ export function DeliveryHud() {
   const [busy, setBusy] = useState(false);
   const [, tick] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => tick((x) => x + 1), 250);
+    if (!job) return;
+    const t = setInterval(() => tick((x) => x + 1), 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [job]);
   if (!job) return null;
   const left = Math.max(0, job.timeLimitMs - (Date.now() - job.startedAt));
   const here = zone === job.destination;

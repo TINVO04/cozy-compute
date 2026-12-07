@@ -3,7 +3,6 @@ import {
   CAVE_DODGE,
   CAVE_GATE,
   CAVE_POTION,
-  CAVE_SHOP,
   CAVE_SPAWN,
   CAVE_STAIRS,
   DEFAULT_APPEARANCE,
@@ -594,15 +593,22 @@ describe('authoritative cave expedition', () => {
     expect(internal.hp).toBe(100);
   });
 
-  it('rejects remote shop transactions and serializes concurrent purchases including buy_potion', async () => {
-    send('buy', { requestId: 'purchase-123', item: 'iron' });
-    send('buy_potion', { requestId: 'potion-buy-1', quantity: 2 });
+  it('rejects combat-floor trades, allows camp trades with pending loot flush, and serializes concurrent purchases', async () => {
+    // Combat floor trades must always be rejected (anti-cheat)
+    enter();
+    send('buy', { requestId: 'purchase-combat-1', item: 'iron' });
+    send('buy_potion', { requestId: 'potion-combat-1', quantity: 2 });
     expect(api).not.toHaveBeenCalled();
 
-    Object.assign(player, CAVE_SHOP);
+    // Return to Floor 0 Camp -> trading works cleanly from anywhere in Camp (even at spawn)
+    vi.advanceTimersByTime(700);
+    send('retreat');
+    expect(internal.floor).toBe(0);
+    Object.assign(player, CAVE_SPAWN);
     send('buy', { requestId: 'purchase-123', item: 'iron' });
     send('buy', { requestId: 'purchase-456', item: 'crystal' });
     expect(api).toHaveBeenCalledTimes(1);
+    expect(client.send).toHaveBeenCalledWith('cave:trade', expect.objectContaining({ ok: false }));
     await Promise.resolve();
 
     send('buy_potion', { requestId: 'potion-buy-2', quantity: 2 });
@@ -610,6 +616,38 @@ describe('authoritative cave expedition', () => {
     expect(api).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'buy_potion', requestId: 'potion-buy-2', quantity: 2 }),
     );
+    send('sell', { requestId: 'sell-ores-1' });
+    await Promise.resolve();
+    expect(api).toHaveBeenCalledWith(expect.objectContaining({ action: 'sell', requestId: 'sell-ores-1' }));
+  });
+
+  it('cancels active boss windup on phase shift and prevents accidental exit at CAVE_SPAWN', () => {
+    // Pressing E at CAVE_SPAWN on Floor 0 must NOT trigger cave:exit!
+    Object.assign(player, CAVE_SPAWN);
+    send('interact');
+    expect(client.send).not.toHaveBeenCalledWith('cave:exit', expect.anything());
+
+    // Enter Floor 18 Final Boss, start a cone_slam windup, then cross Phase 2 threshold mid-windup
+    internal.account.highestFloor = 18;
+    vi.advanceTimersByTime(700);
+    send('select_floor', { floor: 18 });
+    vi.advanceTimersByTime(700);
+    // Pressing E at CAVE_SPAWN on Floor 18 must NOT accidentally retreat to Floor 0!
+    Object.assign(player, CAVE_SPAWN);
+    send('interact');
+    expect(internal.floor).toBe(18);
+
+    const boss = internal.enemies.find((e) => e.isBoss)!;
+    boss.attackKind = 'cone_slam';
+    boss.windup = Date.now() + 500;
+    boss.windupDuration = 1000;
+    boss.aimAngle = 0;
+    boss.hp = Math.floor(boss.maxHp * 0.62);
+    internal.tick(50);
+    expect(boss.phase).toBe(2);
+    // Windup MUST be cancelled so phase shift never fires an untelegraphed laser!
+    expect(boss.windup).toBe(0);
+    expect(boss.nextAttack).toBeGreaterThan(Date.now());
   });
 
   it('retries failed loot with the same id and prevents floor changes until saved', async () => {

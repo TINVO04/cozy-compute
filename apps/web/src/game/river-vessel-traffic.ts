@@ -11,10 +11,13 @@ import { useUi } from '../lib/store';
 import { calculateBienHoaLighting } from './weather-engine';
 
 export class RiverVesselTraffic {
+  private scene: Phaser.Scene;
   private graphics: Phaser.GameObjects.Graphics;
   private lights: Phaser.GameObjects.Graphics;
+  private lastDrawNow = -Infinity;
 
   constructor(scene: Phaser.Scene, _sceneKind: 'ocean') {
+    this.scene = scene;
     // Set depth: in water above riverbed (-10), below bridge deck (1100 / 2600)
     const baseDepth = 380;
     this.graphics = scene.add.graphics().setName('river:vessels').setDepth(baseDepth);
@@ -25,15 +28,26 @@ export class RiverVesselTraffic {
   }
 
   update(now: number) {
+    if (Math.abs(now - this.lastDrawNow) < 33) return;
+    this.lastDrawNow = now;
     const g = this.graphics.clear();
     const l = this.lights.clear();
     const ui = useUi.getState();
     const brightness = calculateBienHoaLighting(ui.weather.solarHour, ui.weather).lampBrightness;
     const isNight = brightness > 0.08;
+    if (l.visible !== isNight) l.setVisible(isNight);
+
+    const view = this.scene.cameras?.main?.worldView;
+    const hasView = Boolean(view && view.width > 0 && view.height > 0);
+    const minX = hasView ? view!.left - 180 : -Infinity;
+    const maxX = hasView ? view!.right + 180 : Infinity;
+    const minY = hasView ? view!.top - 120 : -Infinity;
+    const maxY = hasView ? view!.bottom + 120 : Infinity;
 
     const vessels: RiverVessel[] = oceanRiverVessels(now);
 
     for (const v of vessels) {
+      if (v.x < minX || v.x > maxX || v.y < minY || v.y > maxY) continue;
       // Gentle bobbing heave on river water
       const heave = ui.reducedMotion ? 0 : Math.sin(now / 480 + v.length) * 1.5;
       const x = Math.round(v.x);

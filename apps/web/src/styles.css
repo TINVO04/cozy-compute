@@ -2273,8 +2273,7 @@ img.pixel,
   height: 32px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.6);
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(4px);
+  background: rgba(255, 255, 255, 0.96);
   color: var(--muted);
   cursor: pointer;
   box-shadow: 0 2px 6px rgba(40, 33, 54, 0.08);
@@ -2743,7 +2742,7 @@ img.pixel,
 .fishing-mash-widget {
   background: rgba(15, 23, 42, 0.96);
   border: 2px solid #ef4444;
-  box-shadow: 0 0 30px rgba(239, 68, 68, 0.45);
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.45);
   border-radius: 20px;
   padding: 16px 24px;
   display: flex;
@@ -2756,11 +2755,9 @@ img.pixel,
 @keyframes pulse-border {
   from {
     border-color: #ef4444;
-    box-shadow: 0 0 20px rgba(239, 68, 68, 0.3);
   }
   to {
     border-color: #f59e0b;
-    box-shadow: 0 0 35px rgba(245, 158, 11, 0.6);
   }
 }
 .fishing-meter-track {
@@ -2864,8 +2861,7 @@ img.pixel,
 .fishing-result-card {
   width: min(440px, calc(100% - 32px));
   border-radius: 20px;
-  background: rgba(15, 23, 42, 0.94);
-  backdrop-filter: blur(16px);
+  background: rgba(15, 23, 42, 0.97);
   border: 2px solid rgba(56, 189, 248, 0.4);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
   max-height: calc(100% - 24px);
@@ -4579,6 +4575,17 @@ img.pixel,
   .fish-fx-divine img,
   .fish-fx-eternal img {
     animation: fish-sovereign-breathe 3.8s ease-in-out infinite alternate;
+  }
+  /* Keep dense scrollable grids smooth at 60 FPS by skipping continuous per-card filter repaints */
+  .grid .fish-fx-void img,
+  .grid .fish-fx-astral img,
+  .grid .fish-fx-storm img,
+  .grid .fish-fx-eclipse img,
+  .grid .fish-fx-divine img,
+  .grid .fish-fx-eternal img,
+  .grid [class*='fish-fx-'] img,
+  .grid [class*='fish-fx-'] .fish-art-wrap {
+    animation: none;
   }
 }
 @keyframes fish-sovereign-breathe {

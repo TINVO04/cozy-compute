@@ -448,11 +448,9 @@ export function FarmHud({ me }: { me: Me }) {
   const setActiveFertilizerId = useFarmUi((s) => s.setActiveFertilizerId);
   const nearbyTarget = useFarmUi((s) => s.nearbyTarget);
   const currentSubZone = useFarmUi((s) => s.currentSubZone);
-  const playerTilePos = useFarmUi((s) => s.playerTilePos);
   const minimapOpen = useFarmUi((s) => s.minimapOpen);
   const setMinimapOpen = useFarmUi((s) => s.setMinimapOpen);
   const floatingRewards = useFarmUi((s) => s.floatingRewards);
-  const helperMarkers = useFarmUi((s) => s.helperMarkers);
 
   // Farm 3.0 Tractor state
   const tractorDriving = useFarmUi((s) => s.tractorDriving);
@@ -1276,11 +1274,6 @@ export function FarmHud({ me }: { me: Me }) {
   const activeFertDef = FERTILIZER_DEFS[fertilizerTypeFromItemId(activeFertItem)];
   const tractorSeedStock = tractorSeedItemId ? getWarehouseStock(snapshot, tractorSeedItemId) : 0;
 
-  const minimapHelperDots = useMemo(
-    () => helperMarkers.filter((h) => h.mapKind === minimapView),
-    [helperMarkers, minimapView],
-  );
-
   return (
     <>
       {/* Top-Left Farm Telemetry Bar (Zero-Wrap / Zero-Overlap at 1280x720 & 1920x1080) */}
@@ -1498,27 +1491,7 @@ export function FarmHud({ me }: { me: Me }) {
                     </button>
                   );
                 })}
-                {minimapHelperDots.map((h) => (
-                  <div
-                    key={h.helperId}
-                    className="farm-minimap-helper-dot"
-                    style={{
-                      left: `${Math.max(2, Math.min(98, (h.col / FARM_COLS) * 100))}%`,
-                      top: `${Math.max(2, Math.min(98, (h.row / FARM_ROWS) * 100))}%`,
-                    }}
-                    title="Trợ lý đang làm việc"
-                  />
-                ))}
-                {mapKind === 'farm' && playerTilePos ? (
-                  <div
-                    className="farm-minimap-dot"
-                    style={{
-                      left: `${Math.max(2, Math.min(98, (playerTilePos.col / FARM_COLS) * 100))}%`,
-                      top: `${Math.max(2, Math.min(98, (playerTilePos.row / FARM_ROWS) * 100))}%`,
-                    }}
-                    title="Vị trí của bạn"
-                  />
-                ) : null}
+                <FarmMinimapLiveDots view="farm" activeMapKind={mapKind} cols={FARM_COLS} rows={FARM_ROWS} />
               </div>
             ) : (
               <div className="farm-minimap-canvas is-valley">
@@ -1547,27 +1520,12 @@ export function FarmHud({ me }: { me: Me }) {
                     </button>
                   );
                 })}
-                {minimapHelperDots.map((h) => (
-                  <div
-                    key={h.helperId}
-                    className="farm-minimap-helper-dot"
-                    style={{
-                      left: `${Math.max(2, Math.min(98, (h.col / FARM_VALLEY_COLS) * 100))}%`,
-                      top: `${Math.max(2, Math.min(98, (h.row / FARM_VALLEY_ROWS) * 100))}%`,
-                    }}
-                    title="Trợ lý đang làm việc"
-                  />
-                ))}
-                {mapKind === 'farm_valley' && playerTilePos ? (
-                  <div
-                    className="farm-minimap-dot"
-                    style={{
-                      left: `${Math.max(2, Math.min(98, (playerTilePos.col / FARM_VALLEY_COLS) * 100))}%`,
-                      top: `${Math.max(2, Math.min(98, (playerTilePos.row / FARM_VALLEY_ROWS) * 100))}%`,
-                    }}
-                    title="Vị trí của bạn"
-                  />
-                ) : null}
+                <FarmMinimapLiveDots
+                  view="farm_valley"
+                  activeMapKind={mapKind}
+                  cols={FARM_VALLEY_COLS}
+                  rows={FARM_VALLEY_ROWS}
+                />
               </div>
             )}
 
@@ -2092,6 +2050,49 @@ export function FarmHud({ me }: { me: Me }) {
             </div>
           )}
         </div>
+      ) : null}
+    </>
+  );
+}
+
+/** Isolated live minimap markers so tile-steps & 450ms helper ticks never re-render FarmHud when closed. */
+function FarmMinimapLiveDots({
+  view,
+  activeMapKind,
+  cols,
+  rows,
+}: {
+  view: 'farm' | 'farm_valley';
+  activeMapKind: 'farm' | 'farm_valley';
+  cols: number;
+  rows: number;
+}) {
+  const playerTilePos = useFarmUi((s) => s.playerTilePos);
+  const helperMarkers = useFarmUi((s) => s.helperMarkers);
+  const dots = useMemo(() => helperMarkers.filter((h) => h.mapKind === view), [helperMarkers, view]);
+
+  return (
+    <>
+      {dots.map((h) => (
+        <div
+          key={h.helperId}
+          className="farm-minimap-helper-dot"
+          style={{
+            left: `${Math.max(2, Math.min(98, (h.col / cols) * 100))}%`,
+            top: `${Math.max(2, Math.min(98, (h.row / rows) * 100))}%`,
+          }}
+          title="Trợ lý đang làm việc"
+        />
+      ))}
+      {activeMapKind === view && playerTilePos ? (
+        <div
+          className="farm-minimap-dot"
+          style={{
+            left: `${Math.max(2, Math.min(98, (playerTilePos.col / cols) * 100))}%`,
+            top: `${Math.max(2, Math.min(98, (playerTilePos.row / rows) * 100))}%`,
+          }}
+          title="Vị trí của bạn"
+        />
       ) : null}
     </>
   );

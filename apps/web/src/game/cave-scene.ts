@@ -1,9 +1,11 @@
 import type Phaser from 'phaser';
 import type { Room } from 'colyseus.js';
 import {
+  CAVE_DODGE,
   CAVE_EXIT,
   CAVE_GATE,
   CAVE_HEIGHT,
+  CAVE_INTERACT_RADIUS,
   CAVE_MAX_FLOOR,
   CAVE_SHOP,
   CAVE_STAIRS,
@@ -19,20 +21,23 @@ import {
 import { WorldScene } from './scenes';
 import { net } from './net';
 import { useCave, type CaveInteractable } from './cave-state';
+import { newIdempotencyKey } from '../lib/api';
 import { useUi } from '../lib/store';
 import { paintCaveDecorSprite, paintCaveObstacle, paintCaveWorld } from '../art/cave-world';
 import { CavePresentation } from './cave-presentation';
 import { MartialEffects } from './martial-effects';
 import { playHealingBloomVfx, playHitSparkVfx, playPoofVfx, playSwordSlashVfx, preloadPixelFx } from './vfx';
 
-const CORE_MARTIAL_SKILLS = MARTIAL_SKILLS.slice(0, 5);
-
-function createRequestId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `cave-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+interface CachedObstacleMeta {
+  worldX: number;
+  worldY: number;
+  originX: number;
+  originY: number;
+  depth: number;
 }
+
+const OBSTACLE_META_CACHE = new Map<string, CachedObstacleMeta>();
+const DECOR_ORIGIN_Y_CACHE = new Map<string, number>();
 
 export class CaveScene extends WorldScene {
   private ground!: Phaser.GameObjects.Container;
@@ -89,7 +94,7 @@ export class CaveScene extends WorldScene {
       if (effect.phase === 'cast') {
         if (effect.skill === 'heal') {
           playHealingBloomVfx(this, effect.x, effect.y, { depth: effect.y + 110 });
-        } else if (effect.skill !== 'guard') {
+        } else if (effect.skill !== 'guard' && effect.skill !== 'step') {
           playSwordSlashVfx(this, effect.x, effect.y - 6, {
             flipX: Math.cos(effect.angle) < 0,
             tint: skillDef?.color,
@@ -122,6 +127,9 @@ export class CaveScene extends WorldScene {
       useCave.getState().setSnapshot(state);
       const layout = state.layout ?? caveFloorLayout(state.floor);
       if (this.lastFloor !== state.floor) {
+        this.layer?.clearScripted();
+        martial.clear();
+        useCave.getState().setConfirmAction(null);
         this.drawGround(state.floor);
         this.layer?.setWorldBlockers(layout.blockers);
         useUi.getState().setPanel(null);
@@ -142,7 +150,22 @@ export class CaveScene extends WorldScene {
       }
     });
 
-    const offFx = net.onRoomMessage<CaveEffect>('cave:effect', (effect) => this.effect(effect));
+    const offFx = net.onRoomMessage<CaveEffect>('cave:effect', (effect) => {
+      if (
+        effect.kind === 'dodge' &&
+        effect.targetX !== undefined &&
+        effect.targetY !== undefined &&
+        this.layer?.selfSessionId
+      ) {
+        this.layer.scriptedMove(
+          this.layer.selfSessionId,
+          { x: effect.x, y: effect.y },
+          { x: effect.targetX, y: effect.targetY },
+          CAVE_DODGE.durationMs,
+        );
+      }
+      this.effect(effect);
+    });
     const offShop = net.onRoomMessage<{ tab?: 'forge' | 'map' } | undefined>('cave:shop', (payload) => {
       if (payload?.tab) useCave.getState().setShopTab(payload.tab);
       useUi.getState().setPanel('cave-shop');
@@ -191,20 +214,29 @@ export class CaveScene extends WorldScene {
       if (lower === 'h') {
         if (state && state.floor > 0) {
           event.preventDefault();
-          sendAction({ action: 'potion', requestId: createRequestId() });
+          sendAction({ action: 'potion', requestId: newIdempotencyKey() });
         }
         return;
       }
 
-      // Interact: E (Forge, Gate, Ore, Chest, Shrine, Stairs, Exit)
+      // Interact: E (Forge, Gate, Ore, Chest, Shrine, Stairs; Exit requires confirmation!)
       if (lower === 'e') {
         event.preventDefault();
+        const self = this.layer?.self;
+        if (
+          state &&
+          self &&
+          caveNear({ x: self.container.x, y: self.container.y }, CAVE_EXIT, CAVE_INTERACT_RADIUS.exit)
+        ) {
+          useCave.getState().setConfirmAction(state.floor > 0 ? 'retreat' : 'exit_town');
+          return;
+        }
         sendAction({ action: 'interact' });
         return;
       }
 
-      // Martial Arts Skills: 1-5 (only when no shrine blessing choice dialog is blocking)
-      const skill = CORE_MARTIAL_SKILLS.find((s) => s.key === event.key);
+      // All 8 Martial Arts Skills: 1-8 (only when no shrine blessing choice dialog is blocking)
+      const skill = MARTIAL_SKILLS.find((s) => s.key === event.key);
       if (skill && state && state.floor > 0) {
         event.preventDefault();
         sendAction({ action: 'cast', skill: skill.id });
@@ -273,28 +305,44 @@ export class CaveScene extends WorldScene {
     // Spawn Y-sorted 2.5D upright structures aligned 1:1 with layout.obstacles!
     for (const obs of layout.obstacles) {
       const obsKey = `cave:obs:v1:${safeFloor}:${obs.id}`;
-      const rendered = paintCaveObstacle(obs, layout.biome, layout.isCamp);
-      if (!rendered) continue;
-      if (!this.textures.exists(obsKey)) {
-        this.textures.addCanvas(obsKey, rendered.canvas);
+      let meta = OBSTACLE_META_CACHE.get(obsKey);
+      if (!this.textures.exists(obsKey) || !meta) {
+        const rendered = paintCaveObstacle(obs, layout.biome, layout.isCamp);
+        if (!rendered) continue;
+        if (!this.textures.exists(obsKey)) {
+          this.textures.addCanvas(obsKey, rendered.canvas);
+        }
+        meta = {
+          worldX: rendered.worldX,
+          worldY: rendered.worldY,
+          originX: rendered.originX,
+          originY: rendered.originY,
+          depth: rendered.depth,
+        };
+        OBSTACLE_META_CACHE.set(obsKey, meta);
       }
       const img = this.add
-        .image(rendered.worldX, rendered.worldY, obsKey)
-        .setOrigin(rendered.originX, rendered.originY)
-        .setDepth(rendered.depth);
+        .image(meta.worldX, meta.worldY, obsKey)
+        .setOrigin(meta.originX, meta.originY)
+        .setDepth(meta.depth);
       this.structures.push(img);
     }
 
     // Spawn Y-sorted upright 2.5D camp/mine props (crates, barrels, benches, minecarts)
     for (let i = 0; i < layout.decorProps.length; i++) {
       const prop = layout.decorProps[i]!;
-      const rendered = paintCaveDecorSprite(prop);
-      if (!rendered) continue;
       const propKey = `cave:decor:v1:${prop.kind}`;
-      if (!this.textures.exists(propKey)) {
-        this.textures.addCanvas(propKey, rendered.canvas);
+      let originY = DECOR_ORIGIN_Y_CACHE.get(propKey);
+      if (!this.textures.exists(propKey) || originY === undefined) {
+        const rendered = paintCaveDecorSprite(prop);
+        if (!rendered) continue;
+        if (!this.textures.exists(propKey)) {
+          this.textures.addCanvas(propKey, rendered.canvas);
+        }
+        originY = rendered.originY;
+        DECOR_ORIGIN_Y_CACHE.set(propKey, originY);
       }
-      const img = this.add.image(prop.x, prop.y, propKey).setOrigin(0.5, rendered.originY).setDepth(prop.y);
+      const img = this.add.image(prop.x, prop.y, propKey).setOrigin(0.5, originY).setDepth(prop.y);
       this.structures.push(img);
     }
 
@@ -349,13 +397,13 @@ export class CaveScene extends WorldScene {
 
     if (!state.floor) {
       prompt = 'Đi tới Lò Rèn, Cổng Hang Ngọc hoặc Suối Tinh Thể';
-      if (x < 176 || caveNear(p, CAVE_EXIT, 86)) {
-        prompt = 'E · Trở về Thị Trấn';
+      if (caveNear(p, CAVE_EXIT, CAVE_INTERACT_RADIUS.exit)) {
+        prompt = 'E · Trở về Thị Trấn (có xác nhận)';
         near = { kind: 'exit', label: 'Về Thị Trấn' };
-      } else if (caveNear(p, CAVE_SHOP, 122)) {
-        prompt = 'E · Mở Lò Rèn 6 Kiếm & Mua Bình Máu';
+      } else if (caveNear(p, CAVE_SHOP, CAVE_INTERACT_RADIUS.shop)) {
+        prompt = 'E · Mở Lò Rèn 6 Kiếm & Bán Khoáng Sản';
         near = { kind: 'shop', label: 'Lò Rèn & Bình Máu' };
-      } else if (caveNear(p, CAVE_GATE, 122)) {
+      } else if (caveNear(p, CAVE_GATE, CAVE_INTERACT_RADIUS.gate)) {
         prompt = 'E · Bước vào Hang Ngọc / Chọn Vùng Sinh Thái';
         near = { kind: 'gate', label: 'Cổng Hang Ngọc' };
       } else if (layout.hazards.some((h) => h.kind === 'healing_spring' && caveNear(p, h, h.radius + 16))) {
@@ -363,16 +411,16 @@ export class CaveScene extends WorldScene {
         near = { kind: 'spring', label: 'Suối Tinh Thể' };
       }
     } else {
-      prompt = 'F/Space: Đánh · Shift: Lướt Né · H: Bình Máu · 1–5: Võ Công · E: Tương tác';
-      if (x < 162 || caveNear(p, CAVE_EXIT, 88)) {
-        prompt = 'E · Rút về Trạm Cửa Hang và hồi phục';
+      prompt = 'F/Space: Đánh · Shift: Lướt Né · H: Bình Máu · 1–8: Võ Công · E: Tương tác';
+      if (caveNear(p, CAVE_EXIT, CAVE_INTERACT_RADIUS.exit)) {
+        prompt = 'E · Rút về Trạm Cửa Hang (có xác nhận)';
         near = { kind: 'exit', label: 'Về Cửa Hang' };
-      } else if (state.chest && !state.chest.opened && caveNear(p, state.chest, 86)) {
+      } else if (state.chest && !state.chest.opened && caveNear(p, state.chest, CAVE_INTERACT_RADIUS.chest)) {
         prompt = state.chest.unlocked
           ? 'E · Mở Rương Kho Báu Hang Ngọc!'
           : 'Hạ hết quái để mở khóa Rương Kho Báu';
         near = { kind: 'chest', label: 'Rương Kho Báu' };
-      } else if (layout.shrinePos && caveNear(p, layout.shrinePos, 88)) {
+      } else if (layout.shrinePos && caveNear(p, layout.shrinePos, CAVE_INTERACT_RADIUS.shrine)) {
         prompt =
           state.shrineChoices && state.shrineChoices.length > 0
             ? 'E · Nhận Cổ Ngữ Chúc Phúc (Chọn 1 trong 3)'
@@ -380,10 +428,10 @@ export class CaveScene extends WorldScene {
               ? 'Bệ Cổ Ngữ đã ban chúc phúc tầng này'
               : 'Dọn sạch quái để kích hoạt Bệ Cổ Ngữ';
         near = { kind: 'shrine', label: 'Bệ Cổ Ngữ' };
-      } else if (state.ores.some((o) => o.hp > 0 && caveNear(p, o, 76))) {
+      } else if (state.ores.some((o) => o.hp > 0 && caveNear(p, o, CAVE_INTERACT_RADIUS.ore))) {
         prompt = 'E · Khai thác mỏ quặng';
         near = { kind: 'ore', label: 'Đào Quặng' };
-      } else if (caveNear(p, CAVE_STAIRS, 96)) {
+      } else if (caveNear(p, CAVE_STAIRS, CAVE_INTERACT_RADIUS.stairs)) {
         prompt = state.cleared
           ? state.floor >= CAVE_MAX_FLOOR
             ? 'E · Hoàn thành Hang Ngọc & trở về Cửa Hang'

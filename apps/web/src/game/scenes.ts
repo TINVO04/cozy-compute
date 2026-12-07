@@ -98,6 +98,7 @@ import { RiverVesselTraffic } from './river-vessel-traffic';
 import { RIVER_BRIDGE } from '@cozy/game-data';
 import { boatPose } from './river-motion';
 import { FarmWorldController, preloadFarmWorldAssets, type FarmPlotData } from './farm-scene';
+import { useCave } from './cave-state';
 
 export type { FarmPlotData };
 
@@ -262,8 +263,10 @@ export abstract class WorldScene extends Phaser.Scene {
     if (!this.layer) return;
     const k = this.keys;
     const ui = useUi.getState();
+    const caveUi = this.scene.key === 'cave' ? useCave.getState() : null;
     const blocked =
       (this.scene.key === 'martial' && !!document.querySelector('.martial-backdrop')) ||
+      Boolean(caveUi?.blessingOpen || caveUi?.confirmAction) ||
       typing() ||
       ui.panel !== null ||
       ui.activity !== null ||
@@ -1032,13 +1035,14 @@ abstract class InteriorScene extends WorldScene {
     const ui = useUi.getState();
     const self = this.layer?.self?.container;
     const action =
-      self && !this.exiting && !typing() && !ui.panel && !ui.activity && !document.querySelector('.backdrop')
+      self && !this.exiting && !typing() && !ui.panel && !ui.activity
         ? this.nearestInteraction(self.x, self.y)
         : undefined;
     this.interactionHint?.setVisible(!!action);
     if (action && self && this.interactionHint) {
       const { width, height } = this.worldSize();
-      this.interactionHint.setText('E · ' + action.label);
+      const nextText = 'E · ' + action.label;
+      if (this.interactionHint.text !== nextText) this.interactionHint.setText(nextText);
       this.interactionHint.setPosition(
         Phaser.Math.Clamp(
           self.x,
@@ -2001,8 +2005,9 @@ export class CyberNetScene extends InteriorScene {
   }
   protected buildWorld() {
     const key = 'cybernet:interior';
-    if (this.textures.exists(key)) this.textures.remove(key);
-    this.textures.addCanvas(key, paintCyberNetInterior());
+    if (!this.textures.exists(key)) {
+      this.textures.addCanvas(key, paintCyberNetInterior());
+    }
     this.add.image(0, 0, key).setOrigin(0).setDepth(-10);
 
     // 1. Ambient Cyberpunk Esports Lighting (Cyan/Neon glow)
@@ -2636,7 +2641,11 @@ export class OceanScene extends WorldScene {
       const weather = useUi.getState().weather;
       const target = calculateBienHoaLighting(weather.solarHour, weather);
       this.ambientOverlay.fillColor = target.color;
-      this.ambientOverlay.alpha = Phaser.Math.Linear(this.ambientOverlay.alpha, target.alpha, 0.05);
+      const nextAlpha = Phaser.Math.Linear(this.ambientOverlay.alpha, target.alpha, 0.05);
+      const snappedAlpha = Math.abs(nextAlpha - target.alpha) < 0.002 ? target.alpha : nextAlpha;
+      this.ambientOverlay.alpha = snappedAlpha;
+      const shouldShow = snappedAlpha > 0.004;
+      if (this.ambientOverlay.visible !== shouldShow) this.ambientOverlay.setVisible(shouldShow);
     }
 
     const self = this.layer?.self?.container;
@@ -2644,7 +2653,8 @@ export class OceanScene extends WorldScene {
       self && !typing() && !useUi.getState().panel ? this.nearestInteraction(self.x, self.y) : undefined;
     this.interactionHint?.setVisible(!!action);
     if (action && self && this.interactionHint) {
-      this.interactionHint.setText('E · ' + action.label);
+      const nextText = 'E · ' + action.label;
+      if (this.interactionHint.text !== nextText) this.interactionHint.setText(nextText);
       this.interactionHint.setPosition(self.x, self.y - 42);
     }
   }

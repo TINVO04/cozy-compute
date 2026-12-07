@@ -9,7 +9,7 @@ import {
 } from '@cozy/game-data';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, type Me } from '../../lib/api';
+import { api, newIdempotencyKey, type Me } from '../../lib/api';
 import { jitteredPollInterval } from '../../lib/cooldown';
 import { qk } from '../../lib/queries';
 import { useUi } from '../../lib/store';
@@ -120,7 +120,7 @@ export function ResidentPanel({
     setFailure('');
     setMessage('');
     try {
-      await api(path, { body, idempotencyKey: crypto.randomUUID() });
+      await api(path, { body, idempotencyKey: newIdempotencyKey() });
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['resident'] }),
         qc.invalidateQueries({ queryKey: qk.farm(me.id) }),

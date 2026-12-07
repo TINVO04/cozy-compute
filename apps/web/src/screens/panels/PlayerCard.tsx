@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Flag, Home, Sprout, UserMinus, UserPlus, Volume2, VolumeX } from 'lucide-react';
 import { useState } from 'react';
 import { net } from '../../game/net';
-import { api, ApiError, formatDateSafe, type PlayerCard } from '../../lib/api';
+import { api, ApiError, formatDateSafe, newIdempotencyKey, type PlayerCard } from '../../lib/api';
 import { play } from '../../lib/sound';
 import { qk } from '../../lib/queries';
 import { sanitizeDisplayText } from '../../lib/sanitize';
@@ -199,7 +199,7 @@ function Card({ userId, onClose }: { userId: string; onClose: () => void }) {
               onClick={() => {
                 void api('/api/party', {
                   body: { kind: 'invite', value: p.id },
-                  idempotencyKey: crypto.randomUUID(),
+                  idempotencyKey: newIdempotencyKey(),
                 })
                   .then(() => useUi.getState().toast({ kind: 'success', title: 'Đã gửi lời mời tổ đội' }))
                   .catch(toastError);
