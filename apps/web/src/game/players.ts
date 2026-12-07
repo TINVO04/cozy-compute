@@ -39,6 +39,7 @@ import { SteamboatLights } from './boat-lights';
 import { BoatRowingController } from './boat-rowing';
 import { VehicleLights } from './vehicle-lights';
 import { ensureWingTexture, WING_FLAP_CONFIG } from '../art/wing-textures';
+import { isRightClickPointer } from './farm-pointer';
 
 interface PlayerSnapshot {
   userId: string;
@@ -164,7 +165,12 @@ export class Avatar {
     this.container.setSize(28, 56);
     this.container.setDepth(y);
     this.sprite.setInteractive({ useHandCursor: !isSelf, pixelPerfect: false });
-    if (!isSelf) this.sprite.on('pointerdown', () => useUi.getState().inspect(userId));
+    if (!isSelf) {
+      this.sprite.on('pointerdown', (pointer?: Phaser.Input.Pointer) => {
+        if (isRightClickPointer(pointer)) return;
+        useUi.getState().inspect(userId);
+      });
+    }
     this.target = { x, y };
     this.updateHeldFish();
     this.updateEquippedRodEffect();
@@ -1671,7 +1677,7 @@ export class PlayerLayer {
   private cleanup: (() => void)[] = [];
   private playerCleanup = new Map<string, (() => void)[]>();
   private world: { width: number; height: number; blockers: Rect[]; speed?: number };
-  private $: ReturnType<typeof getStateCallbacks>;
+  private $: ReturnType<typeof getStateCallbacks> | undefined;
 
   constructor(
     private scene: Phaser.Scene,
@@ -1682,27 +1688,29 @@ export class PlayerLayer {
     this.world = world;
     this.selfSessionId = room.sessionId;
     this.$ = getStateCallbacks(room);
-    const players = (
-      this.$(room.state as never) as unknown as {
-        players: {
-          onAdd: (cb: (p: PlayerSnapshot, k: string) => void, immediate?: boolean) => () => void;
-          onRemove: (cb: (p: PlayerSnapshot, k: string) => void) => () => void;
-        };
-      }
-    ).players;
-    this.cleanup.push(players.onAdd((p, sid) => this.add(p, sid), true));
-    this.cleanup.push(
-      players.onRemove((_p, sid) => {
-        this.playerCleanup.get(sid)?.forEach((fn) => fn());
-        this.playerCleanup.delete(sid);
-        if (this.avatars.get(sid) === this.self) {
-          this.self = null;
-          this.prediction = null;
+    if (this.$) {
+      const players = (
+        this.$(room.state as never) as unknown as {
+          players: {
+            onAdd: (cb: (p: PlayerSnapshot, k: string) => void, immediate?: boolean) => () => void;
+            onRemove: (cb: (p: PlayerSnapshot, k: string) => void) => () => void;
+          };
         }
-        this.avatars.get(sid)?.destroy();
-        this.avatars.delete(sid);
-      }),
-    );
+      ).players;
+      this.cleanup.push(players.onAdd((p, sid) => this.add(p, sid), true));
+      this.cleanup.push(
+        players.onRemove((_p, sid) => {
+          this.playerCleanup.get(sid)?.forEach((fn) => fn());
+          this.playerCleanup.delete(sid);
+          if (this.avatars.get(sid) === this.self) {
+            this.self = null;
+            this.prediction = null;
+          }
+          this.avatars.get(sid)?.destroy();
+          this.avatars.delete(sid);
+        }),
+      );
+    }
     this.cleanup.push(
       room.onMessage('chat', (m: { from: string; text: string }) => this.avatars.get(m.from)?.say(m.text)),
     );
@@ -1717,7 +1725,7 @@ export class PlayerLayer {
       });
     }
 
-    // Also listen to state updates in case initial snapshot was delayed
+    // Also listen to state updates in case initial snapshot was delayed or SchemaSerializer is absent
     const onState = (state: unknown) => {
       const s = state as { players?: Map<string, PlayerSnapshot>; simulationTime?: number };
       const receivedAt = performance.now();
@@ -1727,7 +1735,9 @@ export class PlayerLayer {
             this.add(p, sid);
           }
           const avatar = this.avatars.get(sid);
-          if (avatar && avatar !== this.self && s.simulationTime !== undefined) {
+          if (!this.$ && avatar && avatar === this.self && !this.scripted.has(sid)) {
+            this.prediction?.reconcile(p, this.world);
+          } else if (avatar && avatar !== this.self && s.simulationTime !== undefined) {
             avatar.interpolation.push(
               { x: p.x, y: p.y, dir: p.dir, moving: p.moving, time: s.simulationTime },
               receivedAt,
@@ -1797,44 +1807,46 @@ export class PlayerLayer {
         this.sendAcc = 50;
         this.scene.cameras.main.startFollow(av.container, true, 0.12, 0.12);
       }
-      const $p = this.$(p as never) as unknown as Callbacks;
-      this.playerCleanup.set(sid, [
-        $p.onChange(() => {
-          av.vehicle = p.vehicle || '';
-          av.isDrivingTractor = Boolean(p.isDrivingTractor);
-          av.tractorTier = Number(p.tractorTier ?? 0);
-          if (isSelf && !this.scripted.has(sid)) {
-            const key = this.scene.scene.key;
-            if (key === 'farm' || key === 'farm_valley') {
-              const farmStore = useFarmUi.getState();
-              farmStore.setTractorDriving(av.isDrivingTractor);
-              if (av.tractorTier > 0) farmStore.setTractorTier(av.tractorTier as TractorTier);
-              if (p.tractorMode) farmStore.setTractorMode(p.tractorMode as TractorSweepMode);
-            }
-            if (key === 'town' || key === 'farm' || key === 'farm_valley') {
-              if (av.isDrivingTractor) {
-                const tTier = Math.max(1, Math.min(3, av.tractorTier || 1)) as ActiveTractorTier;
-                this.world.speed = TRACTOR_SPEED_PX[tTier];
-              } else {
-                this.world.speed = av.vehicle ? drivingSpeed(av.vehicle, p.x, p.y, true) : PLAYER_SPEED;
+      if (this.$) {
+        const $p = this.$(p as never) as unknown as Callbacks;
+        this.playerCleanup.set(sid, [
+          $p.onChange(() => {
+            av.vehicle = p.vehicle || '';
+            av.isDrivingTractor = Boolean(p.isDrivingTractor);
+            av.tractorTier = Number(p.tractorTier ?? 0);
+            if (isSelf && !this.scripted.has(sid)) {
+              const key = this.scene.scene.key;
+              if (key === 'farm' || key === 'farm_valley') {
+                const farmStore = useFarmUi.getState();
+                farmStore.setTractorDriving(av.isDrivingTractor);
+                if (av.tractorTier > 0) farmStore.setTractorTier(av.tractorTier as TractorTier);
+                if (p.tractorMode) farmStore.setTractorMode(p.tractorMode as TractorSweepMode);
+              }
+              if (key === 'town' || key === 'farm' || key === 'farm_valley') {
+                if (av.isDrivingTractor) {
+                  const tTier = Math.max(1, Math.min(3, av.tractorTier || 1)) as ActiveTractorTier;
+                  this.world.speed = TRACTOR_SPEED_PX[tTier];
+                } else {
+                  this.world.speed = av.vehicle ? drivingSpeed(av.vehicle, p.x, p.y, true) : PLAYER_SPEED;
+                }
+              }
+              if (p.speed !== undefined) this.setWorldSpeed(p.speed);
+              this.prediction?.reconcile(p, this.world);
+            } else {
+              av.target = { x: p.x, y: p.y };
+              if (!(this.room.state as { simulationTime?: number }).simulationTime) {
+                av.dir = p.dir;
+                av.moving = p.moving;
+                av.updateAnim();
               }
             }
-            if (p.speed !== undefined) this.setWorldSpeed(p.speed);
-            this.prediction?.reconcile(p, this.world);
-          } else {
-            av.target = { x: p.x, y: p.y };
-            if (!(this.room.state as { simulationTime?: number }).simulationTime) {
-              av.dir = p.dir;
-              av.moving = p.moving;
-              av.updateAnim();
-            }
-          }
-          av.container.setAlpha(p.connected ? 1 : 0.45);
-        }),
-        $p.listen('appearance', (v) => av.setAppearance(parseAppearance(String(v)))),
-        $p.listen('status', (v) => av.setStatus(String(v ?? ''))),
-        $p.listen('emote', (v) => av.showEmote(String(v ?? ''))),
-      ]);
+            av.container.setAlpha(p.connected ? 1 : 0.45);
+          }),
+          $p.listen('appearance', (v) => av.setAppearance(parseAppearance(String(v)))),
+          $p.listen('status', (v) => av.setStatus(String(v ?? ''))),
+          $p.listen('emote', (v) => av.showEmote(String(v ?? ''))),
+        ]);
+      }
     } catch (err) {
       console.warn('[PlayerLayer] error adding avatar:', err);
     }
@@ -1842,6 +1854,25 @@ export class PlayerLayer {
 
   setInput(input: MoveInput) {
     this.input = input;
+  }
+
+  getSelfWorldPosition(): { x: number; y: number } | null {
+    if (this.prediction) return { ...this.prediction.position };
+    if (this.self) return { x: this.self.container.x, y: this.self.container.y };
+    return null;
+  }
+
+  getWorldConfig(): Readonly<{ width: number; height: number; blockers: Rect[]; speed: number }> {
+    return {
+      width: this.world.width,
+      height: this.world.height,
+      blockers: this.world.blockers,
+      speed: this.world.speed ?? PLAYER_SPEED,
+    };
+  }
+
+  isSelfScripted(): boolean {
+    return this.scripted.has(this.selfSessionId);
   }
 
   update(dtMs: number, time = 0) {

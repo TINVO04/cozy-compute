@@ -98,6 +98,11 @@ import { RiverVesselTraffic } from './river-vessel-traffic';
 import { RIVER_BRIDGE } from '@cozy/game-data';
 import { boatPose } from './river-motion';
 import { FarmWorldController, preloadFarmWorldAssets, type FarmPlotData } from './farm-scene';
+import { ClickToMoveController, directionFromDelta, type Point } from './click-to-move';
+import { useCave } from './cave-state';
+import { getSuppressedMoveKeys } from '../lib/skill-keybinds';
+import { isCanvasPointerEvent, isRightClickPointer, onPrimaryPointerDown } from './farm-pointer';
+import { MoveDestinationMarker } from './move-marker';
 
 export type { FarmPlotData };
 
@@ -129,10 +134,38 @@ export abstract class WorldScene extends Phaser.Scene {
     'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd',
     Phaser.Input.Keyboard.Key
   >;
+  protected clickToMove = new ClickToMoveController();
+  protected moveMarker: MoveDestinationMarker | null = null;
   private offRoom: (() => void) | null = null;
+  private rightHold: {
+    active: boolean;
+    startedAt: number;
+    startScreen: Point;
+    screen: Point;
+    steering: boolean;
+  } = {
+    active: false,
+    startedAt: 0,
+    startScreen: { x: 0, y: 0 },
+    screen: { x: 0, y: 0 },
+    steering: false,
+  };
 
   preload() {
     preloadBoatTextures(this);
+  }
+
+  private isWorldInputBlocked(allowWhileTyping = false): boolean {
+    const ui = useUi.getState();
+    return (
+      !!document.querySelector('.martial-backdrop') ||
+      !!document.querySelector('.backdrop') ||
+      (!allowWhileTyping && typing()) ||
+      ui.panel !== null ||
+      ui.activity !== null ||
+      ui.editingApartment ||
+      Boolean(this.layer?.isSelfScripted())
+    );
   }
 
   create() {
@@ -145,6 +178,8 @@ export abstract class WorldScene extends Phaser.Scene {
       { up: 'UP', down: 'DOWN', left: 'LEFT', right: 'RIGHT', w: 'W', a: 'A', s: 'S', d: 'D' },
       false,
     ) as typeof this.keys;
+    this.input.mouse?.disableContextMenu();
+    this.moveMarker = new MoveDestinationMarker(this);
     this.buildWorld();
     this.offRoom = net.onRoom((room) => this.bindRoom(room));
     // Loading can finish after a room snapshot arrives. Attach once the scene
@@ -152,6 +187,83 @@ export abstract class WorldScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.CREATE, () => {
       if (!this.layer && net.room) this.bindRoom(net.room);
     });
+
+    const onPointerDown = (pointer: Phaser.Input.Pointer) => {
+      if (!isRightClickPointer(pointer) || !isCanvasPointerEvent(this, pointer)) return;
+      if (this.isWorldInputBlocked(true)) return;
+      if (typing()) {
+        (document.activeElement as HTMLElement | null)?.blur?.();
+      }
+      if (!this.layer) return;
+      const selfPos = this.layer.getSelfWorldPosition();
+      if (!selfPos) return;
+
+      this.rightHold = {
+        active: true,
+        startedAt: performance.now(),
+        startScreen: { x: pointer.x, y: pointer.y },
+        screen: { x: pointer.x, y: pointer.y },
+        steering: false,
+      };
+
+      const wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      const res = this.clickToMove.setTarget(selfPos, { x: wp.x, y: wp.y }, this.layer.getWorldConfig());
+      if (res.status === 'moving') {
+        this.moveMarker?.clearHoldArrow();
+        this.moveMarker?.showTarget(res.target, res.rawTarget, res.adjusted, 'click');
+        play('click');
+      } else if (res.status === 'arrived') {
+        this.moveMarker?.clearHoldArrow();
+        this.moveMarker?.showBurstOnly(res.target);
+        play('click');
+      } else {
+        this.moveMarker?.clearHoldArrow();
+        this.moveMarker?.showBlocked(res.rawTarget);
+      }
+    };
+
+    const onPointerMove = (pointer: Phaser.Input.Pointer) => {
+      if (!this.rightHold.active) return;
+      this.rightHold.screen = { x: pointer.x, y: pointer.y };
+      if (
+        !this.rightHold.steering &&
+        Math.hypot(pointer.x - this.rightHold.startScreen.x, pointer.y - this.rightHold.startScreen.y) >= 12
+      ) {
+        this.rightHold.steering = true;
+        this.clickToMove.cancel();
+        this.moveMarker?.clearTarget();
+      }
+    };
+
+    const endRightHold = () => {
+      if (!this.rightHold.active) return;
+      if (this.rightHold.steering) {
+        this.moveMarker?.clearHoldArrow();
+      }
+      this.rightHold.active = false;
+      this.rightHold.steering = false;
+    };
+
+    const onPointerUp = (pointer: Phaser.Input.Pointer) => {
+      if (!this.rightHold.active) return;
+      const mouseEvent = pointer.event as { button?: number } | undefined;
+      const releasedRight =
+        pointer.button === 2 ||
+        mouseEvent?.button === 2 ||
+        (typeof pointer.rightButtonReleased === 'function' && pointer.rightButtonReleased()) ||
+        !pointer.rightButtonDown();
+      if (releasedRight) {
+        endRightHold();
+      }
+    };
+
+    const onWindowBlur = () => endRightHold();
+
+    this.input.on('pointerdown', onPointerDown);
+    this.input.on('pointermove', onPointerMove);
+    this.input.on('pointerup', onPointerUp);
+    window.addEventListener('blur', onWindowBlur);
+
     const onResize = () => this.fitCamera();
     const unsubZoom = useUi.subscribe((state, prevState) => {
       if (state.zoom !== prevState.zoom) {
@@ -162,8 +274,16 @@ export abstract class WorldScene extends Phaser.Scene {
       if (activeWorldScene === this) {
         registerActiveWorldScene(null);
       }
+      this.input.off('pointerdown', onPointerDown);
+      this.input.off('pointermove', onPointerMove);
+      this.input.off('pointerup', onPointerUp);
+      window.removeEventListener('blur', onWindowBlur);
       this.scale.off('resize', onResize);
       unsubZoom();
+      endRightHold();
+      this.clickToMove.cancel();
+      this.moveMarker?.destroy();
+      this.moveMarker = null;
       if (this.offRoom) {
         this.offRoom();
         this.offRoom = null;
@@ -217,6 +337,11 @@ export abstract class WorldScene extends Phaser.Scene {
   private bindRoom(room: Room) {
     if (!this.matchesRoom(room)) return;
     if (!this.sys || !this.sys.displayList || !this.scene.isActive()) return;
+    this.rightHold.active = false;
+    this.rightHold.steering = false;
+    this.clickToMove.cancel();
+    this.moveMarker?.clearTarget();
+    this.moveMarker?.clearHoldArrow();
     this.layer?.destroy();
     const size = this.worldSize();
     this.layer = new PlayerLayer(this, room, { ...size, blockers: this.blockers() }, (x, y) =>
@@ -230,16 +355,88 @@ export abstract class WorldScene extends Phaser.Scene {
   override update(time: number, delta: number) {
     if (!this.layer) return;
     const k = this.keys;
-    const blocked =
-      !!document.querySelector('.martial-backdrop') ||
-      typing() ||
-      useUi.getState().panel !== null ||
-      useUi.getState().activity !== null ||
-      useUi.getState().editingApartment;
-    const x = blocked ? 0 : (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0);
-    const y = blocked ? 0 : (k.down.isDown || k.s.isDown ? 1 : 0) - (k.up.isDown || k.w.isDown ? 1 : 0);
-    this.layer.setInput({ x, y });
+    const blocked = this.isWorldInputBlocked(false);
+    const uiState = useUi.getState();
+    const caveFloor = useCave.getState().snapshot?.floor ?? 0;
+    const suppressed = getSuppressedMoveKeys(uiState.skillKeybinds, this.scene.key, caveFloor);
+    const moveUp = k.up.isDown || (!suppressed.has('W') && k.w.isDown);
+    const moveDown = k.down.isDown || (!suppressed.has('S') && k.s.isDown);
+    const moveLeft = k.left.isDown || (!suppressed.has('A') && k.a.isDown);
+    const moveRight = k.right.isDown || (!suppressed.has('D') && k.d.isDown);
+    const kx = blocked ? 0 : (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
+    const ky = blocked ? 0 : (moveDown ? 1 : 0) - (moveUp ? 1 : 0);
+
+    if (this.rightHold.active) {
+      if (!this.input.activePointer.rightButtonDown()) {
+        this.rightHold.active = false;
+        this.rightHold.steering = false;
+        this.moveMarker?.clearHoldArrow();
+      } else if (!this.rightHold.steering && performance.now() - this.rightHold.startedAt >= 160) {
+        this.rightHold.steering = true;
+        this.clickToMove.cancel();
+        this.moveMarker?.clearTarget();
+      }
+    }
+
+    let input = { x: 0, y: 0 };
+    if (blocked) {
+      this.rightHold.active = false;
+      this.rightHold.steering = false;
+      this.moveMarker?.clearHoldArrow();
+      if (this.clickToMove.isActive()) {
+        this.clickToMove.cancel();
+        this.moveMarker?.clearTarget();
+      }
+    } else if (kx !== 0 || ky !== 0) {
+      this.rightHold.steering = false;
+      this.moveMarker?.clearHoldArrow();
+      if (this.clickToMove.isActive()) {
+        this.clickToMove.cancel();
+        this.moveMarker?.clearTarget();
+      }
+      input = { x: kx, y: ky };
+    } else if (this.rightHold.active && this.rightHold.steering) {
+      const selfPos = this.layer.getSelfWorldPosition();
+      if (selfPos) {
+        const wp = this.cameras.main.getWorldPoint(this.rightHold.screen.x, this.rightHold.screen.y);
+        const dx = wp.x - selfPos.x;
+        const dy = wp.y - selfPos.y;
+        input = directionFromDelta(dx, dy, 16);
+        if (Math.hypot(dx, dy) >= 16) {
+          this.moveMarker?.setHoldArrow(selfPos, Math.atan2(dy, dx));
+        } else {
+          this.moveMarker?.clearHoldArrow();
+        }
+      }
+    } else if (this.clickToMove.isActive()) {
+      const selfPos = this.layer.getSelfWorldPosition();
+      if (selfPos) {
+        const step = this.clickToMove.step(selfPos, delta, this.layer.getWorldConfig().speed);
+        input = step.input;
+        if (step.status === 'arrived' && step.target) {
+          this.moveMarker?.completeArrival(step.target);
+        } else if (step.status === 'cancelled') {
+          this.moveMarker?.clearTarget();
+        }
+      }
+    }
+
+    this.layer.setInput(input);
     this.layer.update(delta, time);
+    if (!blocked && kx === 0 && ky === 0 && this.rightHold.active && this.rightHold.steering) {
+      const updatedPos = this.layer.getSelfWorldPosition();
+      if (updatedPos) {
+        const wp = this.cameras.main.getWorldPoint(this.rightHold.screen.x, this.rightHold.screen.y);
+        const dx = wp.x - updatedPos.x;
+        const dy = wp.y - updatedPos.y;
+        if (Math.hypot(dx, dy) >= 16) {
+          this.moveMarker?.setHoldArrow(updatedPos, Math.atan2(dy, dx));
+        } else {
+          this.moveMarker?.clearHoldArrow();
+        }
+      }
+    }
+    this.moveMarker?.update(time, delta);
   }
 }
 
@@ -497,9 +694,9 @@ export class TownScene extends WorldScene {
       this.exiting = true;
       void net.goOcean();
     };
-    dockHit.on('pointerdown', embarkBoat);
+    onPrimaryPointerDown(dockHit, embarkBoat);
     dockedBoatContainer.setSize(56, 52).setInteractive({ useHandCursor: true });
-    dockedBoatContainer.on('pointerdown', embarkBoat);
+    onPrimaryPointerDown(dockedBoatContainer, embarkBoat);
 
     // Interactive Cầu Hóa An -> Bình Dương construction barricade
     const barrierX = 39 * TILE;
@@ -508,7 +705,7 @@ export class TownScene extends WorldScene {
       .zone(barrierX, barrierY, PIER.w + 16, 36)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    barHit.on('pointerdown', () => this.notifyBarricade());
+    onPrimaryPointerDown(barHit, () => this.notifyBarricade());
 
     const onKey = (event: KeyboardEvent) => {
       const ui = useUi.getState();
@@ -575,57 +772,59 @@ export class TownScene extends WorldScene {
       this.townLife?.dialogue(reply),
     );
     const $ = getStateCallbacks(room);
-    type DuckMap = {
-      onAdd: (cb: (d: { x: number; y: number }, k: string) => void, i?: boolean) => void;
-      onRemove: (cb: (d: unknown, k: string) => void) => void;
-    };
-    const root = $(room.state as never) as unknown as {
-      listen: (k: string, cb: (v: unknown) => void, immediate?: boolean) => () => void;
-    };
-    root.listen(
-      'event',
-      (ev) => {
-        this.ducks.forEach((d) => d.destroy());
-        this.ducks.clear();
-        if (!ev) return;
-        const ducks = ($(ev as never) as unknown as { ducks: DuckMap }).ducks;
-        ducks.onAdd((d, id) => {
-          const img = this.add.image(d.x, d.y, 'duck').setOrigin(0.5, 1).setDepth(d.y);
-          if (!useUi.getState().reducedMotion)
-            this.tweens.add({
-              targets: img,
-              y: d.y - 4,
-              yoyo: true,
-              repeat: -1,
-              duration: 600,
-              delay: Math.random() * 400,
-            });
-          this.ducks.set(id, img);
-        }, true);
-        ducks.onRemove((_d, id) => {
-          const img = this.ducks.get(id);
-          if (!img) return;
-          play('duck');
-          const reducedMotion =
-            useUi.getState().reducedMotion ||
-            (typeof window !== 'undefined' &&
-              window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-          if (reducedMotion) {
-            img.destroy();
-          } else {
-            this.tweens.add({
-              targets: img,
-              alpha: 0,
-              y: img.y - 20,
-              duration: 250,
-              onComplete: () => img.destroy(),
-            });
-          }
-          this.ducks.delete(id);
-        });
-      },
-      true,
-    );
+    if ($) {
+      type DuckMap = {
+        onAdd: (cb: (d: { x: number; y: number }, k: string) => void, i?: boolean) => void;
+        onRemove: (cb: (d: unknown, k: string) => void) => void;
+      };
+      const root = $(room.state as never) as unknown as {
+        listen: (k: string, cb: (v: unknown) => void, immediate?: boolean) => () => void;
+      };
+      root.listen(
+        'event',
+        (ev) => {
+          this.ducks.forEach((d) => d.destroy());
+          this.ducks.clear();
+          if (!ev) return;
+          const ducks = ($(ev as never) as unknown as { ducks: DuckMap }).ducks;
+          ducks.onAdd((d, id) => {
+            const img = this.add.image(d.x, d.y, 'duck').setOrigin(0.5, 1).setDepth(d.y);
+            if (!useUi.getState().reducedMotion)
+              this.tweens.add({
+                targets: img,
+                y: d.y - 4,
+                yoyo: true,
+                repeat: -1,
+                duration: 600,
+                delay: Math.random() * 400,
+              });
+            this.ducks.set(id, img);
+          }, true);
+          ducks.onRemove((_d, id) => {
+            const img = this.ducks.get(id);
+            if (!img) return;
+            play('duck');
+            const reducedMotion =
+              useUi.getState().reducedMotion ||
+              (typeof window !== 'undefined' &&
+                window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+            if (reducedMotion) {
+              img.destroy();
+            } else {
+              this.tweens.add({
+                targets: img,
+                alpha: 0,
+                y: img.y - 20,
+                duration: 250,
+                onComplete: () => img.destroy(),
+              });
+            }
+            this.ducks.delete(id);
+          });
+        },
+        true,
+      );
+    }
 
     // Sync remote player fishing visuals across all town players
     room.onMessage(
@@ -901,10 +1100,12 @@ export class ApartmentScene extends WorldScene {
     this.furniture.forEach((f) => f.destroy());
     this.furniture = objects.map((o) => {
       const img = this.furnitureImage(o);
-      if (o.itemId === 'furn_aquarium')
-        img.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+      if (o.itemId === 'furn_aquarium') {
+        img.setInteractive({ useHandCursor: true });
+        onPrimaryPointerDown(img, () => {
           if (!useUi.getState().editingApartment) useUi.getState().setPanel('aquarium');
         });
+      }
       const rotated = o.rotation === 90 || o.rotation === 270;
       const h = rotated ? o.size.w : o.size.h;
       img.setDepth(o.itemId.includes('rug') ? -5 : (o.y + h) * APT_TILE - 4);
@@ -1200,7 +1401,7 @@ export class CompanyScene extends InteriorScene {
 
       // Interactive on click / tap
       sprite.setInteractive({ useHandCursor: true });
-      sprite.on('pointerdown', () => this.showEmployeeDialogue(emp, container));
+      onPrimaryPointerDown(sprite, () => this.showEmployeeDialogue(emp, container));
       this.interactAt(emp.x, 6.5 * TILE, emp.name, () => this.showEmployeeDialogue(emp, container));
     }
 
@@ -1209,7 +1410,7 @@ export class CompanyScene extends InteriorScene {
       .zone(4.5 * TILE, 1.2 * TILE, 70, 44)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    wbHit.on('pointerdown', () => {
+    onPrimaryPointerDown(wbHit, () => {
       play('pop');
       useUi.getState().toast({
         kind: 'info',
@@ -1224,7 +1425,7 @@ export class CompanyScene extends InteriorScene {
       .zone(14 * TILE, 47, 60, 70)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    coffeeHit.on('pointerdown', () => {
+    onPrimaryPointerDown(coffeeHit, () => {
       play('pop');
       useUi.getState().toast({
         kind: 'reward',
@@ -1236,7 +1437,7 @@ export class CompanyScene extends InteriorScene {
 
     // 6. Interactive Server Rack Zone
     const srvHit = this.add.zone(60, 48, 52, 68).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    srvHit.on('pointerdown', () => {
+    onPrimaryPointerDown(srvHit, () => {
       play('click');
       useUi.getState().toast({
         kind: 'info',
@@ -1385,7 +1586,7 @@ export class UniversityScene extends InteriorScene {
 
       // Interactive on click / tap
       sprite.setInteractive({ useHandCursor: true });
-      sprite.on('pointerdown', () => this.showPersonDialogue(person, container));
+      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container));
       this.interactAt(person.x, person.y, person.name, () => this.showPersonDialogue(person, container));
     }
 
@@ -1414,7 +1615,7 @@ export class UniversityScene extends InteriorScene {
       .zone(18.5 * TILE, 11 * TILE, 160, 60)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    libraryHit.on('pointerdown', () => {
+    onPrimaryPointerDown(libraryHit, () => {
       play('pop');
       useUi.getState().toast({
         kind: 'info',
@@ -1429,7 +1630,7 @@ export class UniversityScene extends InteriorScene {
       .zone(7.2 * TILE, 16 * TILE, 200, 140)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    soccerHit.on('pointerdown', () => {
+    onPrimaryPointerDown(soccerHit, () => {
       play('coin');
       useUi.getState().toast({
         kind: 'reward',
@@ -1444,7 +1645,7 @@ export class UniversityScene extends InteriorScene {
       .zone(10 * TILE, 24 * TILE, 120, 80)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    basketballHit.on('pointerdown', () => {
+    onPrimaryPointerDown(basketballHit, () => {
       play('coin');
       useUi.getState().toast({
         kind: 'reward',
@@ -1459,7 +1660,7 @@ export class UniversityScene extends InteriorScene {
       .zone(31 * TILE, 24.5 * TILE, 120, 50)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    studioHit.on('pointerdown', () => {
+    onPrimaryPointerDown(studioHit, () => {
       play('pop');
       useUi.getState().toast({
         kind: 'info',
@@ -1474,7 +1675,7 @@ export class UniversityScene extends InteriorScene {
       .zone(29 * TILE, 3.5 * TILE, 120, 50)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    startupHit.on('pointerdown', () => {
+    onPrimaryPointerDown(startupHit, () => {
       play('coin');
       useUi.getState().toast({
         kind: 'reward',
@@ -1489,7 +1690,7 @@ export class UniversityScene extends InteriorScene {
       .zone(7 * TILE, 29 * TILE, 140, 50)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    canteenHit.on('pointerdown', () => {
+    onPrimaryPointerDown(canteenHit, () => {
       play('pop');
       useUi.getState().toast({
         kind: 'info',
@@ -1669,7 +1870,7 @@ export class ComGaScene extends InteriorScene {
       container.add(badgeText);
 
       sprite.setInteractive({ useHandCursor: true });
-      sprite.on('pointerdown', () => this.showPersonDialogue(person, container));
+      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container));
       this.interactAt(person.x, person.y, person.name, () => this.showPersonDialogue(person, container));
     }
 
@@ -1698,7 +1899,7 @@ export class ComGaScene extends InteriorScene {
       .zone(2.5 * TILE, 1.5 * TILE, 70, 45)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    fryerHit.on('pointerdown', () => {
+    onPrimaryPointerDown(fryerHit, () => {
       play('pop');
       useUi.getState().setPanel('kitchen');
     });
@@ -1709,7 +1910,7 @@ export class ComGaScene extends InteriorScene {
       .zone(11.5 * TILE, 1.5 * TILE, 70, 45)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    riceHit.on('pointerdown', () => {
+    onPrimaryPointerDown(riceHit, () => {
       play('pop');
       useUi.getState().setPanel('kitchen');
     });
@@ -1720,7 +1921,7 @@ export class ComGaScene extends InteriorScene {
       .zone(8.5 * TILE, 4.5 * TILE, 70, 40)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    tableHit.on('pointerdown', () => {
+    onPrimaryPointerDown(tableHit, () => {
       play('coin');
       useUi.getState().toast({
         kind: 'reward',
@@ -1836,7 +2037,7 @@ export class BidaScene extends InteriorScene {
       container.add(badgeText);
 
       sprite.setInteractive({ useHandCursor: true });
-      sprite.on('pointerdown', () => this.showPersonDialogue(person, container));
+      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container));
       this.interactAt(person.x, person.y, person.name, () => this.showPersonDialogue(person, container));
     }
 
@@ -1864,7 +2065,7 @@ export class BidaScene extends InteriorScene {
     // 4. Interactive Bida Tables -> Opens Bida Arena Matchmaking Panel!
     const addInteractiveTable = (name: string, x: number, y: number, w: number, h: number) => {
       const hitZone = this.add.zone(x, y, w, h).setOrigin(0.5).setInteractive({ useHandCursor: true });
-      hitZone.on('pointerdown', () => {
+      onPrimaryPointerDown(hitZone, () => {
         play('pop');
         useUi.getState().setPanel('bida');
         useUi.getState().toast({
@@ -1888,7 +2089,7 @@ export class BidaScene extends InteriorScene {
       .zone(13 * TILE, 2 * TILE, 90, 45)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    cueRackHit.on('pointerdown', () => {
+    onPrimaryPointerDown(cueRackHit, () => {
       play('pop');
       useUi.getState().toast({
         kind: 'reward',
@@ -1903,7 +2104,7 @@ export class BidaScene extends InteriorScene {
       .zone(3 * TILE, 2 * TILE, 90, 45)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    barHit.on('pointerdown', () => {
+    onPrimaryPointerDown(barHit, () => {
       play('pop');
       useUi.getState().toast({
         kind: 'info',
@@ -2002,14 +2203,14 @@ export class CyberNetScene extends InteriorScene {
           body: `Đã mở màn hình máy tính Windows 11 trạm ${st.name}!`,
         });
       };
-      hit.on('pointerdown', openStation);
+      onPrimaryPointerDown(hit, openStation);
       // Keyboard 'E' proximity interaction right in front of the chair (y: 206)
       this.interactAt(st.x, 206, `Bật máy ${st.name}`, openStation);
     }
 
     // 3. Interactive Cashier & Top-up Counter
     const cashierHit = this.add.zone(80, 72, 120, 48).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    cashierHit.on('pointerdown', () => {
+    onPrimaryPointerDown(cashierHit, () => {
       play('coin');
       useUi.getState().toast({
         kind: 'info',
@@ -2021,7 +2222,7 @@ export class CyberNetScene extends InteriorScene {
 
     // 4. Interactive Pantry, Drinks Fridge & Noodle Bar
     const pantryHit = this.add.zone(360, 72, 140, 50).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    pantryHit.on('pointerdown', () => {
+    onPrimaryPointerDown(pantryHit, () => {
       play('pop');
       useUi.getState().toast({
         kind: 'reward',
@@ -2054,7 +2255,8 @@ export class CyberNetScene extends InteriorScene {
         play('pop');
         useUi.getState().toast({ kind: 'info', title: person.name, body: person.dialogue });
       };
-      sprite.setInteractive({ useHandCursor: true }).on('pointerdown', talk);
+      sprite.setInteractive({ useHandCursor: true });
+      onPrimaryPointerDown(sprite, talk);
       this.interactAt(person.x, person.y, person.name, talk);
     }
   }

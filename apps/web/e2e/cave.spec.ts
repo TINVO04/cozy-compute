@@ -409,4 +409,60 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('allows switching Hang Ngoc skill keybinds to QWERASD and casting without HUD overflow', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/e2e/fixtures/cave.html?scenario=fungus-combat');
+    await waitForCaveFixture(page);
+
+    await page.getByRole('button', { name: 'Sửa phím dùng chiêu' }).click();
+    await expect(page.getByRole('dialog', { name: 'Tùy chỉnh phím dùng chiêu' })).toBeVisible();
+    await page.screenshot({ path: shotPath('cave-keybind-modal.png') });
+
+    await page.getByRole('button', { name: 'Q W E R A (Chuột phải)' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await assertNoHudOverflow(page, 1280, 720);
+    await expect(page.getByRole('button', { name: /Phím Q · Trảm phong/ })).toBeEnabled();
+    await expect(page.getByRole('button', { name: /Phím W · Kiếm khí/ })).toBeEnabled();
+    await page.screenshot({ path: shotPath('cave-qwerasd-hud.png') });
+
+    await page.evaluate(() => (window as unknown as { caveFixture: FixtureHandle }).caveFixture.clearSent());
+    await page.keyboard.press('q');
+    await page.keyboard.press('w');
+    const sent = await page.evaluate(
+      () => (window as unknown as { caveFixture: FixtureHandle }).caveFixture.sent,
+    );
+    expect(sent).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: 'cave:action', action: 'cast', skill: 'slash' }),
+        expect.objectContaining({ type: 'cave:action', action: 'cast', skill: 'wave' }),
+      ]),
+    );
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(120);
+    const dockBox = await page.locator('.cave-dock').boundingBox();
+    expect(dockBox).not.toBeNull();
+    expect(dockBox!.x).toBeGreaterThanOrEqual(0);
+    expect(dockBox!.x + dockBox!.width).toBeLessThanOrEqual(391);
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.getByRole('button', { name: 'Sửa phím dùng chiêu' }).click();
+    await page.getByRole('button', { name: 'Mặc định (1–5)' }).click();
+    await page.keyboard.press('Escape');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

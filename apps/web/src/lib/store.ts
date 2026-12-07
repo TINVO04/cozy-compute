@@ -1,6 +1,20 @@
-import { SHOWROOM_PEDESTALS, type FishShadowTier, type ShadowTierInfo, type ZoneId } from '@cozy/game-data';
+import {
+  SHOWROOM_PEDESTALS,
+  type FishShadowTier,
+  type MartialSkillId,
+  type ShadowTierInfo,
+  type ZoneId,
+} from '@cozy/game-data';
 import { create } from 'zustand';
 import { localStore, STORAGE_KEYS } from './storage';
+import {
+  DEFAULT_SKILL_KEYBINDS,
+  QWERASD_SKILL_KEYBINDS,
+  loadSkillKeybinds,
+  rebindSkillKey,
+  saveSkillKeybinds,
+  type SkillKeybindMap,
+} from './skill-keybinds';
 import {
   type AdminWeatherOverride,
   type WeatherTelemetry,
@@ -147,6 +161,9 @@ interface UiState {
   triggerWindGust: () => void;
   shadowTierConfig: Record<FishShadowTier, ShadowTierInfo> | null;
   setShadowTierConfig: (cfg: Record<FishShadowTier, ShadowTierInfo> | null) => void;
+  skillKeybinds: SkillKeybindMap;
+  setSkillKeybind: (skillId: MartialSkillId, key: string) => void;
+  applySkillKeybindPreset: (preset: 'default' | 'qwerasd') => void;
 }
 
 let nextId = 1;
@@ -154,6 +171,19 @@ let nextId = 1;
 export const useUi = create<UiState>((set) => ({
   shadowTierConfig: null,
   setShadowTierConfig: (shadowTierConfig) => set({ shadowTierConfig }),
+  skillKeybinds: loadSkillKeybinds(),
+  setSkillKeybind: (skillId, key) =>
+    set((s) => {
+      const next = rebindSkillKey(s.skillKeybinds, skillId, key);
+      if (next !== s.skillKeybinds) saveSkillKeybinds(next);
+      return { skillKeybinds: next };
+    }),
+  applySkillKeybindPreset: (preset) =>
+    set(() => {
+      const next = preset === 'qwerasd' ? { ...QWERASD_SKILL_KEYBINDS } : { ...DEFAULT_SKILL_KEYBINDS };
+      saveSkillKeybinds(next);
+      return { skillKeybinds: next };
+    }),
   panel: null,
   activity: null,
   zone: null,

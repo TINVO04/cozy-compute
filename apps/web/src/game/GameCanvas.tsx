@@ -55,7 +55,7 @@ export function GameCanvas() {
     });
     game.canvas?.setAttribute(
       'aria-label',
-      'Thế giới trò chơi. Dùng các phím mũi tên hoặc WASD để di chuyển.',
+      'Thế giới trò chơi. Dùng WASD, phím mũi tên hoặc nhấp chuột phải để di chuyển.',
     );
     return () => {
       game?.destroy(true);

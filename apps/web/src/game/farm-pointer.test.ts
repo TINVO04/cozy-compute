@@ -1,6 +1,11 @@
 import type Phaser from 'phaser';
-import { afterEach, describe, expect, it } from 'vitest';
-import { isCanvasPointerEvent } from './farm-pointer';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  isCanvasPointerEvent,
+  isPrimaryCanvasPointerEvent,
+  isRightClickPointer,
+  onPrimaryPointerDown,
+} from './farm-pointer';
 
 describe('isCanvasPointerEvent (DEF-1 HUD click hijack guard)', () => {
   afterEach(() => {
@@ -32,5 +37,67 @@ describe('isCanvasPointerEvent (DEF-1 HUD click hijack guard)', () => {
     const scene = { game: { canvas } } as unknown as Phaser.Scene;
     const pointer = { event: { target: canvas } } as unknown as Phaser.Input.Pointer;
     expect(isCanvasPointerEvent(scene, pointer)).toBe(false);
+  });
+});
+
+describe('right-click guards (isRightClickPointer / isPrimaryCanvasPointerEvent / onPrimaryPointerDown)', () => {
+  afterEach(() => {
+    delete (globalThis as { document?: unknown }).document;
+  });
+
+  it('detects right-click via rightButtonDown() or MouseEvent button=2/buttons=2', () => {
+    expect(isRightClickPointer(undefined)).toBe(false);
+    expect(isRightClickPointer({ rightButtonDown: () => false } as unknown as Phaser.Input.Pointer)).toBe(
+      false,
+    );
+    expect(isRightClickPointer({ rightButtonDown: () => true } as unknown as Phaser.Input.Pointer)).toBe(
+      true,
+    );
+    expect(isRightClickPointer({ event: { button: 2 } } as unknown as Phaser.Input.Pointer)).toBe(true);
+    expect(isRightClickPointer({ event: { buttons: 2 } } as unknown as Phaser.Input.Pointer)).toBe(true);
+  });
+
+  it('allows primary left-clicks on canvas and rejects right-clicks', () => {
+    const canvas = { tagName: 'CANVAS' };
+    (globalThis as { document?: unknown }).document = { querySelector: () => null };
+    const scene = { game: { canvas } } as unknown as Phaser.Scene;
+
+    const leftPointer = {
+      rightButtonDown: () => false,
+      event: { target: canvas, button: 0 },
+    } as unknown as Phaser.Input.Pointer;
+    const rightPointer = {
+      rightButtonDown: () => true,
+      event: { target: canvas, button: 2 },
+    } as unknown as Phaser.Input.Pointer;
+
+    expect(isPrimaryCanvasPointerEvent(scene, leftPointer)).toBe(true);
+    expect(isPrimaryCanvasPointerEvent(scene, rightPointer)).toBe(false);
+  });
+
+  it('onPrimaryPointerDown suppresses right-click but preserves left-click and programmatic emit', () => {
+    const listeners = new Map<string, (pointer?: Phaser.Input.Pointer) => void>();
+    const fakeObj = {
+      on: (event: string, cb: (pointer?: Phaser.Input.Pointer) => void) => {
+        listeners.set(event, cb);
+        return fakeObj;
+      },
+    } as unknown as Phaser.GameObjects.GameObject;
+
+    const handler = vi.fn();
+    onPrimaryPointerDown(fakeObj, handler);
+    const cb = listeners.get('pointerdown')!;
+
+    cb({ rightButtonDown: () => true } as unknown as Phaser.Input.Pointer);
+    expect(handler).not.toHaveBeenCalled();
+
+    const left = { rightButtonDown: () => false } as unknown as Phaser.Input.Pointer;
+    cb(left);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledWith(left);
+
+    // Programmatic hit.emit('pointerdown') passes undefined pointer (used by E-key interactions)
+    cb(undefined);
+    expect(handler).toHaveBeenCalledTimes(2);
   });
 });

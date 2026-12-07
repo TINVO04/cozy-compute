@@ -12,6 +12,7 @@ import {
 import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
 import { paintDetailedVendor } from '../art/town-vendor-art';
+import { onPrimaryPointerDown } from './farm-pointer';
 
 export const CAT_NAMES = [
   'Mèo Vàng Mướp',
@@ -390,10 +391,10 @@ export class TownLifeLayer {
         const root = this.scene.add.container(a.x, a.y, [shadow, art, bubble]).setName(`town-life:${a.id}`);
         if (a.kind === 'vendor') {
           root.setSize(60, 65).setInteractive({ useHandCursor: true });
-          root.on('pointerdown', () => this.talk(a.id));
+          onPrimaryPointerDown(root, () => this.talk(a.id));
         } else if (a.kind === 'cat') {
           root.setSize(32, 28).setInteractive({ useHandCursor: true });
-          root.on('pointerdown', () => {
+          onPrimaryPointerDown(root, () => {
             if (this.carriedCat) this.putDownCat();
             else this.pickUpCat(a);
           });

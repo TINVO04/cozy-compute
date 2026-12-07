@@ -20,12 +20,11 @@ import { WorldScene } from './scenes';
 import { net } from './net';
 import { useCave, type CaveInteractable } from './cave-state';
 import { useUi } from '../lib/store';
+import { findSkillByKeyboardEvent, getSuppressedMoveKeys } from '../lib/skill-keybinds';
 import { paintCaveDecorSprite, paintCaveObstacle, paintCaveWorld } from '../art/cave-world';
 import { CavePresentation } from './cave-presentation';
 import { MartialEffects } from './martial-effects';
 import { playHealingBloomVfx, playHitSparkVfx, playPoofVfx, playSwordSlashVfx, preloadPixelFx } from './vfx';
-
-const CORE_MARTIAL_SKILLS = MARTIAL_SKILLS.slice(0, 5);
 
 function createRequestId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -168,6 +167,17 @@ export class CaveScene extends WorldScene {
 
       const state = useCave.getState().snapshot;
       const lower = event.key.toLowerCase();
+      const binds = useUi.getState().skillKeybinds;
+
+      // Martial Arts Skills (customizable, default 1-5) take priority on combat floors (> 0)
+      if (state && state.floor > 0) {
+        const skill = findSkillByKeyboardEvent(event, binds, 5);
+        if (skill) {
+          event.preventDefault();
+          sendAction({ action: 'cast', skill: skill.id });
+          return;
+        }
+      }
 
       // Basic Attack: Space / F
       if (event.code === 'Space' || lower === 'f') {
@@ -200,14 +210,6 @@ export class CaveScene extends WorldScene {
       if (lower === 'e') {
         event.preventDefault();
         sendAction({ action: 'interact' });
-        return;
-      }
-
-      // Martial Arts Skills: 1-5 (only when no shrine blessing choice dialog is blocking)
-      const skill = CORE_MARTIAL_SKILLS.find((s) => s.key === event.key);
-      if (skill && state && state.floor > 0) {
-        event.preventDefault();
-        sendAction({ action: 'cast', skill: skill.id });
       }
     };
 
@@ -237,8 +239,14 @@ export class CaveScene extends WorldScene {
   private currentDodgeVector(): { dx: number; dy: number } {
     const k = this.keys;
     if (k) {
-      const dx = (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0);
-      const dy = (k.down.isDown || k.s.isDown ? 1 : 0) - (k.up.isDown || k.w.isDown ? 1 : 0);
+      const floor = useCave.getState().snapshot?.floor ?? 0;
+      const suppressed = getSuppressedMoveKeys(useUi.getState().skillKeybinds, 'cave', floor);
+      const dx =
+        (k.right.isDown || (!suppressed.has('D') && k.d.isDown) ? 1 : 0) -
+        (k.left.isDown || (!suppressed.has('A') && k.a.isDown) ? 1 : 0);
+      const dy =
+        (k.down.isDown || (!suppressed.has('S') && k.s.isDown) ? 1 : 0) -
+        (k.up.isDown || (!suppressed.has('W') && k.w.isDown) ? 1 : 0);
       if (dx !== 0 || dy !== 0) return { dx, dy };
     }
     // Fall back to avatar's facing direction (0: down, 1: left, 2: right, 3: up)

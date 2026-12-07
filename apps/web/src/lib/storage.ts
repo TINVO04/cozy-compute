@@ -5,6 +5,7 @@ export const STORAGE_KEYS = {
   RECONNECT: 'cozy.reconnect',
   MUTED: 'cozy.muted',
   ZOOM: 'cozy.zoom',
+  SKILL_KEYBINDS: 'cozy.skill_keybinds',
 } as const;
 
 function readStorage(kind: 'local' | 'session', key: string): string | null {
