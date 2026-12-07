@@ -620,6 +620,7 @@ export class FarmWorldController {
       occludeRect: { x: gh.x + 12, y: gh.y + 8, w: gh.w - 24, h: gh.h - 12 },
       normalOverAlpha: 0.55,
       fadedOverAlpha: 0.22,
+      pixelPerfect: true,
       name: 'farm:estate:greenhouse',
     });
 
@@ -972,6 +973,7 @@ export class FarmWorldController {
       occludeRect: { x: pav.x + 8, y: pav.y + 8, w: pav.w - 16, h: pav.h - 10 },
       normalOverAlpha: 0.96,
       fadedOverAlpha: 0.45,
+      pixelPerfect: true,
       name: 'farm_valley:estate:pavilion',
       run: pavRun,
     });
