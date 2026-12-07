@@ -7,6 +7,7 @@ import {
   type FishSpecies,
   type RodConfig,
 } from './activities.js';
+import { normalizeBoatId } from './items.js';
 import {
   MAP_HEIGHT,
   MAP_WIDTH,
@@ -24,6 +25,18 @@ export const FISHING_NIBBLE_DURATION_MS = 420;
 export const FISHING_APPROACH_MS = 2200;
 export const DEFAULT_QUICK_CAST_DISTANCE_PX = 52;
 export const MIN_POWER_CAST_DISTANCE_PX = 44;
+
+/** Minimum horizontal cast clearance in OceanScene so bobber & fishing line always clear the boat bow. */
+export function boatCastClearancePx(boatId?: string | null): {
+  minDistPx: number;
+  quickDistPx: number;
+  maxRangeBonusPx: number;
+} {
+  if (normalizeBoatId(boatId) === 'boat_trawler') {
+    return { minDistPx: 148, quickDistPx: 158, maxRangeBonusPx: 80 };
+  }
+  return { minDistPx: 108, quickDistPx: 118, maxRangeBonusPx: 42 };
+}
 
 export interface FishingBehaviorConfig {
   minNibbles: number;
@@ -96,7 +109,7 @@ export function effectiveShadowRetreatDistance(baseRetreatPx: number, shadowLeng
 
 /**
  * Computes and clamps a Power Cast (Giữ Space) landing coordinate inside valid water bounds.
- * `powerRatio` in [0, 1]: 0 = near quick-cast (~52px), 1 = rod's full `castRangePx`.
+ * `powerRatio` in [0, 1]: 0 = near quick-cast (clears boat bow on ocean), 1 = rod's full `castRangePx`.
  */
 export function computePowerCastTarget(params: {
   isOcean: boolean;
@@ -104,26 +117,34 @@ export function computePowerCastTarget(params: {
   selfY: number;
   powerRatio?: number;
   maxRangePx?: number;
+  boatId?: string | null;
 }): { waterX: number; waterY: number; facingDir: number; distancePx: number } {
   const { isOcean, selfX, selfY } = params;
-  const maxRange = Math.max(MIN_POWER_CAST_DISTANCE_PX, Math.min(340, params.maxRangePx ?? 140));
+  const boatClearance = isOcean ? boatCastClearancePx(params.boatId) : null;
+  const minDist = boatClearance ? boatClearance.minDistPx : MIN_POWER_CAST_DISTANCE_PX;
+  const quickDist = boatClearance ? boatClearance.quickDistPx : DEFAULT_QUICK_CAST_DISTANCE_PX;
+  const baseMaxRange = (params.maxRangePx ?? 140) + (boatClearance?.maxRangeBonusPx ?? 0);
+  const maxRange = Math.max(
+    boatClearance ? minDist + 48 : MIN_POWER_CAST_DISTANCE_PX,
+    Math.min(360, baseMaxRange),
+  );
   const clampedRatio =
     params.powerRatio === undefined || Number.isNaN(params.powerRatio)
       ? 0
       : Math.max(0, Math.min(1, params.powerRatio));
   const desiredDist =
     clampedRatio <= 0.02
-      ? Math.min(DEFAULT_QUICK_CAST_DISTANCE_PX, maxRange)
-      : Math.round(MIN_POWER_CAST_DISTANCE_PX + clampedRatio * (maxRange - MIN_POWER_CAST_DISTANCE_PX));
+      ? Math.min(quickDist, maxRange)
+      : Math.round(minDist + clampedRatio * (maxRange - minDist));
 
   let facingDir = 1;
   let dirX = -1;
   let dirY = 0;
 
   if (isOcean) {
-    facingDir = selfX < 120 ? 2 : 1;
+    facingDir = selfX < minDist + 52 ? 2 : 1;
     dirX = facingDir === 2 ? 1 : -1;
-    dirY = selfY > 950 ? -0.25 : 0.15;
+    dirY = selfY > 950 ? -0.22 : 0.16;
   } else if (selfY >= 910) {
     facingDir = 0;
     dirX = 0;
@@ -155,8 +176,9 @@ export function computePowerCastTarget(params: {
     return WATER.some((rect: Rect) => pointInRect(wx, wy, rect));
   };
 
-  // Sweep backward from desiredDist down to minimum safe offset until landing cleanly in water
-  for (let d = desiredDist; d >= 36; d -= 6) {
+  // On ocean, prefer clearing the boat bow in primary direction, then opposite side if blocked by shoreline/pier.
+  const preferredMinSweep = boatClearance ? Math.max(48, minDist - 18) : 36;
+  for (let d = desiredDist; d >= preferredMinSweep; d -= 6) {
     const wx = Math.round(selfX + ux * d);
     const wy = Math.round(selfY + uy * d);
     if (isValidWaterPoint(wx, wy)) {
@@ -164,9 +186,29 @@ export function computePowerCastTarget(params: {
     }
   }
 
-  const fallbackX = Math.round(selfX + ux * 48);
-  const fallbackY = Math.round(selfY + uy * 48);
-  return { waterX: fallbackX, waterY: fallbackY, facingDir, distancePx: 48 };
+  if (isOcean) {
+    const altFacing = facingDir === 2 ? 1 : 2;
+    const altUx = -ux;
+    for (let d = desiredDist; d >= preferredMinSweep; d -= 6) {
+      const wx = Math.round(selfX + altUx * d);
+      const wy = Math.round(selfY + uy * d);
+      if (isValidWaterPoint(wx, wy)) {
+        return { waterX: wx, waterY: wy, facingDir: altFacing, distancePx: d };
+      }
+    }
+    for (let d = preferredMinSweep - 6; d >= 48; d -= 6) {
+      const wx = Math.round(selfX + ux * d);
+      const wy = Math.round(selfY + uy * d);
+      if (isValidWaterPoint(wx, wy)) {
+        return { waterX: wx, waterY: wy, facingDir, distancePx: d };
+      }
+    }
+  }
+
+  const fallbackDist = boatClearance ? minDist : 48;
+  const fallbackX = Math.round(selfX + ux * fallbackDist);
+  const fallbackY = Math.round(selfY + uy * fallbackDist);
+  return { waterX: fallbackX, waterY: fallbackY, facingDir, distancePx: fallbackDist };
 }
 
 // ============================================================================

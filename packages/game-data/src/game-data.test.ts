@@ -204,5 +204,49 @@ describe('game-data items catalog', () => {
       maxRangePx: 260,
     });
     expect(castTarget.distancePx).toBeGreaterThan(50);
+
+    // Ocean casts clear boat bows cleanly even on quick-cast (powerRatio = 0) in open river water
+    const trawlerQuick = computePowerCastTarget({
+      isOcean: true,
+      selfX: 800,
+      selfY: 720,
+      powerRatio: 0,
+      maxRangePx: twigRod.castRangePx,
+      boatId: 'boat_trawler',
+    });
+    expect(trawlerQuick.distancePx).toBeGreaterThanOrEqual(148);
+    expect(Math.abs(trawlerQuick.waterX - 800)).toBeGreaterThan(135);
+
+    const trawlerMax = computePowerCastTarget({
+      isOcean: true,
+      selfX: 800,
+      selfY: 720,
+      powerRatio: 1,
+      maxRangePx: cosmosRod.castRangePx,
+      boatId: 'boat_trawler',
+    });
+    expect(trawlerMax.distancePx).toBeGreaterThan(trawlerQuick.distancePx);
+
+    const cutterQuick = computePowerCastTarget({
+      isOcean: true,
+      selfX: 800,
+      selfY: 720,
+      powerRatio: 0,
+      maxRangePx: twigRod.castRangePx,
+      boatId: 'boat_cutter',
+    });
+    expect(cutterQuick.distancePx).toBeGreaterThanOrEqual(108);
+    expect(cutterQuick.distancePx).toBeLessThan(trawlerQuick.distancePx);
+
+    // Near Cầu Hóa An bridge pillar, ocean cast still avoids the pillar blocker cleanly
+    const nearPillar = computePowerCastTarget({
+      isOcean: true,
+      selfX: 720,
+      selfY: 560,
+      powerRatio: 0,
+      maxRangePx: twigRod.castRangePx,
+      boatId: 'boat_cutter',
+    });
+    expect(nearPillar.distancePx).toBeGreaterThanOrEqual(90);
   });
 });

@@ -216,6 +216,8 @@ export function FishingActivity() {
       selfX: selfPos.x,
       selfY: selfPos.y,
       equippedRod,
+      boatId: me?.appearance.boat ?? null,
+      skinIndex: me?.appearance.skin,
     });
 
     return () => {
@@ -283,9 +285,19 @@ export function FishingActivity() {
       selfX: selfPos.x,
       selfY: selfPos.y,
       equippedRod,
+      boatId: me?.appearance.boat ?? null,
+      skinIndex: me?.appearance.skin,
     });
     setPhase({ kind: 'idle' });
-  }, [cancelCastCharge, me?.appearance.rod, me?.appearance.heldFish, qc, setPhase]);
+  }, [
+    cancelCastCharge,
+    me?.appearance.boat,
+    me?.appearance.rod,
+    me?.appearance.skin,
+    me?.appearance.heldFish,
+    qc,
+    setPhase,
+  ]);
 
   const cast = useCallback(
     async (powerRatio = 0) => {
@@ -361,6 +373,8 @@ export function FishingActivity() {
           waterY,
           facingDir,
           castPowerRatio: clampedRatio,
+          boatId: me?.appearance.boat ?? null,
+          skinIndex: me?.appearance.skin,
           shadowTier,
           customShadow,
           archetype: r.archetype,
@@ -419,7 +433,7 @@ export function FishingActivity() {
         close(null);
       }
     },
-    [cancelCastCharge, close, setPhase],
+    [cancelCastCharge, close, me?.appearance.boat, me?.appearance.skin, setPhase],
   );
 
   const startCastCharge = useCallback(() => {

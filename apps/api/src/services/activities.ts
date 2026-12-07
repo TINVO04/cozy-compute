@@ -257,6 +257,7 @@ export async function startFishing(ctx: AppContext, userId: string, options?: { 
 
   const pos = await ctx.positionOf(userId);
   const isOcean = Boolean(pos && pos.room === 'ocean');
+  let equippedBoatId: string | null = null;
 
   if (!isOcean) {
     await requireAt(ctx, userId, 'pier');
@@ -273,6 +274,7 @@ export async function startFishing(ctx: AppContext, userId: string, options?: { 
     if (!boatId || !BOATS[boatId]) {
       throw new AppError(409, 'no_boat_equipped', 'Bạn cần trang bị thuyền trước khi câu cá ngoài khơi.');
     }
+    equippedBoatId = boatId;
     const boat = BOATS[boatId];
     // Check if in abyssal trench without tier 4 boat
     const oceanZone = pos ? oceanZoneAt(pos.x, pos.y) : null;
@@ -397,6 +399,7 @@ export async function startFishing(ctx: AppContext, userId: string, options?: { 
     selfY: pos?.y ?? 800,
     powerRatio: options?.castPowerRatio,
     maxRangePx: rod.castRangePx,
+    boatId: equippedBoatId,
   });
   const maxMinigameWindowMs = tensionPlan.requiresMinigame
     ? tensionPlan.maxDurationMs

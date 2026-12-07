@@ -16,14 +16,16 @@ export class NodemailerService implements Mailer {
   constructor(config: Config, log?: FastifyBaseLogger) {
     this.log = log;
     this.from = config.EMAIL_FROM || config.SMTP_USER || 'no-reply@cozy.local';
-    if (config.SMTP_USER && config.SMTP_PASS) {
+    const smtpUser = config.SMTP_USER.trim();
+    const smtpPass = config.SMTP_PASS.replace(/\s+/g, '');
+    if (smtpUser && smtpPass) {
       this.transporter = nodemailer.createTransport({
         host: config.SMTP_HOST,
         port: config.SMTP_PORT,
         secure: config.SMTP_PORT === 465,
         auth: {
-          user: config.SMTP_USER,
-          pass: config.SMTP_PASS,
+          user: smtpUser,
+          pass: smtpPass,
         },
       });
     }

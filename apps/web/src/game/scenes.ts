@@ -189,6 +189,35 @@ export abstract class WorldScene extends Phaser.Scene {
     }
   }
 
+  getFishingSeatOffset(x: number, y: number) {
+    let bestAvatar: NonNullable<PlayerLayer['self']> | null = null;
+    let bestDist = 20;
+    for (const avatar of this.layer?.avatars.values() ?? []) {
+      const dist = Math.hypot(avatar.container.x - x, avatar.container.y - y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestAvatar = avatar;
+      }
+    }
+    if (bestAvatar) {
+      return {
+        x: bestAvatar.sprite.x,
+        y: bestAvatar.sprite.y - bestAvatar.baseSpriteY,
+        containerDepth: Math.round(bestAvatar.container.y),
+        boatId:
+          this.scene.key === 'ocean' ? (normalizeBoatId(bestAvatar.appearance.boat) ?? 'boat_coracle') : null,
+        skinIndex: bestAvatar.appearance.skin,
+      };
+    }
+    return {
+      x: 0,
+      y: 0,
+      containerDepth: Math.round(y),
+      boatId: null,
+      skinIndex: 1,
+    };
+  }
+
   protected abstract buildWorld(): void;
   protected abstract worldSize(): { width: number; height: number };
   protected abstract blockers(): Rect[];
@@ -2293,15 +2322,6 @@ export class OceanScene extends WorldScene {
   private riverSurface: RiverSurface | null = null;
   private bridgeTraffic: BridgeTraffic | null = null;
   private bridgeClock = { server: 0, received: 0 };
-
-  getFishingSeatOffset(x: number, y: number) {
-    for (const avatar of this.layer?.avatars.values() ?? []) {
-      if (Math.hypot(avatar.container.x - x, avatar.container.y - y) < 12) {
-        return { x: avatar.sprite.x, y: avatar.sprite.y - avatar.baseSpriteY };
-      }
-    }
-    return { x: 0, y: 0 };
-  }
   private interactions: { x: number; y: number; run: () => void; label: string }[] = [];
   private interactionHint: Phaser.GameObjects.Text | null = null;
   public fishingController: InWorldFishingController | null = null;

@@ -146,6 +146,15 @@ function drawChibiFishingRod(
     ctx.shadowBlur = 8;
   }
 
+  // Crisp outer ink outline for high readability over dark water & decks
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  ctx.lineTo(endX, endY);
+  ctx.strokeStyle = '#090d16';
+  ctx.lineWidth = 5.6;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
   // Shaft
   ctx.beginPath();
   ctx.moveTo(startX, startY);

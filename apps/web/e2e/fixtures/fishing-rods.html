@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fishing Rod Visual Redesign Verification</title>
+    <style>
+      body {
+        margin: 0;
+        background: #0f172a;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      import Phaser from 'phaser';
+      import { OceanScene, TownScene } from '/src/game/scenes.ts';
+      import { Avatar } from '/src/game/players.ts';
+      import { InWorldFishingController } from '/src/game/fishing.ts';
+      import { DEFAULT_APPEARANCE, FISHING_RODS, normalizeBoatId } from '@cozy/game-data';
+      import { useUi } from '/src/lib/store.ts';
+
+      const params = new URLSearchParams(location.search);
+      const mode = params.get('mode') || 'trawler_rain';
+
+      useUi.setState({
+        reducedMotion: false,
+        muted: true,
+        weather: {
+          ...useUi.getState().weather,
+          solarHour: mode === 'trawler_rain' ? 16.5 : 10.5,
+          condition: mode === 'trawler_rain' ? 'heavy_rain' : 'clear',
+          rainIntensity: mode === 'trawler_rain' ? 0.95 : 0,
+          cloudCover: mode === 'trawler_rain' ? 0.85 : 0.1,
+          windSpeedKmh: mode === 'trawler_rain' ? 26 : 8,
+        },
+      });
+      if (mode === 'trawler_rain') {
+        useUi.getState().setWeatherOverride?.({
+          enabled: true,
+          condition: 'heavy_rain',
+          rainIntensity: 0.95,
+          cloudCover: 0.85,
+          windSpeedKmh: 26,
+        });
+      }
+
+      class RodOceanPreview extends OceanScene {
+        create() {
+          super.create();
+          this.previewAvatars = [];
+          this.previewControllers = [];
+
+          // Register preview avatars into a lightweight seat lookup so getFishingSeatOffset works identically to live game
+          this.getFishingSeatOffset = (x, y) => {
+            let best = null;
+            let bestDist = 24;
+            for (const av of this.previewAvatars) {
+              const dist = Math.hypot(av.container.x - x, av.container.y - y);
+              if (dist < bestDist) {
+                bestDist = dist;
+                best = av;
+              }
+            }
+            if (best) {
+              return {
+                x: best.sprite.x,
+                y: best.sprite.y - best.baseSpriteY,
+                containerDepth: Math.round(best.container.y),
+                boatId: normalizeBoatId(best.appearance.boat) ?? 'boat_coracle',
+                skinIndex: best.appearance.skin,
+              };
+            }
+            return { x: 0, y: 0, containerDepth: Math.round(y), boatId: null, skinIndex: 1 };
+          };
+
+          const spawnAngler = (cfg) => {
+            const av = new Avatar(
+              this,
+              cfg.id,
+              cfg.name,
+              {
+                ...DEFAULT_APPEARANCE,
+                skin: cfg.skin ?? 1,
+                hairStyle: 'short',
+                hairColor: 1,
+                baseTop: 0,
+                hat: cfg.hat ?? null,
+                back: cfg.back ?? null,
+                boat: cfg.boat,
+                rod: cfg.rodId,
+                isFishing: true,
+              },
+              cfg.x,
+              cfg.y,
+              false,
+            );
+            av.setFacing(cfg.facingDir ?? 1);
+            av.container.setDepth(Math.round(av.container.y));
+            this.previewAvatars.push(av);
+
+            const ctrl = new InWorldFishingController(this, { isRemote: true });
+            const rod = FISHING_RODS[cfg.rodId] ?? FISHING_RODS.rod_twig;
+            if (cfg.state === 'ready' || cfg.state === 'charge') {
+              ctrl.holdRodReady({
+                selfX: cfg.x,
+                selfY: cfg.y,
+                equippedRod: rod,
+                boatId: cfg.boat,
+                skinIndex: cfg.skin ?? 1,
+              });
+              if (cfg.state === 'charge') {
+                ctrl.updatePowerCastAim(cfg.powerRatio ?? 0.85, rod);
+              }
+            } else {
+              ctrl.startCast({
+                selfX: cfg.x,
+                selfY: cfg.y,
+                facingDir: cfg.facingDir ?? 1,
+                castPowerRatio: cfg.powerRatio ?? 0,
+                boatId: cfg.boat,
+                skinIndex: cfg.skin ?? 1,
+                shadowTier: cfg.shadowTier ?? 4,
+                nibbleCount: 0,
+                nibbleTimes: [],
+                biteInMs: cfg.state === 'reeling' ? 60000 : 60000,
+                shadowDelayMs: 0,
+                equippedRod: rod,
+              });
+              if (cfg.state === 'reeling') {
+                ctrl.triggerBite();
+                ctrl.onMashReel(82);
+              }
+            }
+            this.previewControllers.push({ id: cfg.id, avatar: av, ctrl });
+            return { avatar: av, ctrl };
+          };
+
+          if (mode === 'trawler_rain') {
+            this.cameras.main.setZoom(2.15).centerOn(715, 760);
+            spawnAngler({
+              id: 'tinadmin',
+              name: 'TinAdmin',
+              x: 790,
+              y: 790,
+              boat: 'boat_trawler',
+              rodId: params.get('rod') || 'rod_pro_carbon',
+              hat: 'hat_crown',
+              facingDir: 1,
+              state: params.get('state') || 'cast',
+              powerRatio: Number(params.get('power') || 0),
+              shadowTier: 5,
+            });
+          } else if (mode === 'all_boats') {
+            this.cameras.main.setZoom(1.15).centerOn(780, 745);
+            const entries = [
+              { id: 'b1', name: 'Thuyền Thúng', x: 430, y: 710, boat: 'boat_coracle', rodId: 'rod_twig' },
+              {
+                id: 'b2',
+                name: 'Thuyền Tam Bản',
+                x: 700,
+                y: 755,
+                boat: 'boat_sampan',
+                rodId: 'rod_fiberglass',
+              },
+              {
+                id: 'b3',
+                name: 'Ca Nô Cao Tốc',
+                x: 960,
+                y: 715,
+                boat: 'boat_cutter',
+                rodId: 'rod_golden_legend',
+              },
+              {
+                id: 'b4',
+                name: 'Tàu Viễn Dương',
+                x: 1210,
+                y: 805,
+                boat: 'boat_trawler',
+                rodId: 'rod_eternal_cosmos',
+              },
+            ];
+            for (const e of entries) {
+              spawnAngler({ ...e, facingDir: 1, state: 'cast', shadowTier: 4 });
+            }
+          } else if (mode === 'rod_gallery') {
+            this.cameras.main.setZoom(1.24).centerOn(750, 815);
+            const rodIds = [
+              'rod_twig',
+              'rod_wooden',
+              'rod_fiberglass',
+              'rod_pro_carbon',
+              'rod_golden_legend',
+              'rod_abyssal',
+              'rod_divine_radiance',
+              'rod_eternal_cosmos',
+            ];
+            rodIds.forEach((rodId, idx) => {
+              const col = idx % 4;
+              const row = Math.floor(idx / 4);
+              const x = 420 + col * 245;
+              const y = 735 + row * 190;
+              const rodCfg = FISHING_RODS[rodId];
+              spawnAngler({
+                id: rodId,
+                name: `T${rodCfg.tier} ${rodCfg.name.replace('Cần ', '')}`,
+                x,
+                y,
+                boat: row === 0 ? 'boat_sampan' : 'boat_cutter',
+                rodId,
+                skin: idx % 5,
+                facingDir: 1,
+                state: 'cast',
+                shadowTier: Math.min(8, idx + 1),
+              });
+            });
+          }
+
+          window.rodVisualDebug = () =>
+            this.previewControllers.map(({ id, avatar, ctrl }) => ({
+              id,
+              avatarDepth: avatar.container.depth,
+              avatarX: avatar.container.x,
+              avatarY: avatar.container.y,
+              ...ctrl.getVisualDebugState(),
+            }));
+          window.rodPreviewScene = this;
+        }
+
+        update(time, delta) {
+          super.update(time, delta);
+          for (const av of this.previewAvatars ?? []) {
+            av.update(delta, time);
+            av.container.setDepth(Math.round(av.container.y));
+          }
+          for (const item of this.previewControllers ?? []) {
+            item.ctrl.update(time, delta);
+          }
+        }
+      }
+
+      class RodTownPreview extends TownScene {
+        create() {
+          super.create();
+          this.previewAvatars = [];
+          this.previewControllers = [];
+          this.cameras.main.setZoom(1.9).centerOn(1235, 865);
+
+          this.getFishingSeatOffset = (x, y) => {
+            let best = null;
+            let bestDist = 24;
+            for (const av of this.previewAvatars) {
+              const dist = Math.hypot(av.container.x - x, av.container.y - y);
+              if (dist < bestDist) {
+                bestDist = dist;
+                best = av;
+              }
+            }
+            if (best) {
+              return {
+                x: best.sprite.x,
+                y: best.sprite.y - best.baseSpriteY,
+                containerDepth: Math.round(best.container.y),
+                boatId: null,
+                skinIndex: best.appearance.skin,
+              };
+            }
+            return { x: 0, y: 0, containerDepth: Math.round(y), boatId: null, skinIndex: 1 };
+          };
+
+          const pierAnglers = [
+            {
+              id: 'pier_left',
+              name: 'Cầu Trái',
+              x: 1218,
+              y: 810,
+              facingDir: 1,
+              rodId: 'rod_golden_legend',
+              state: 'cast',
+            },
+            {
+              id: 'pier_right',
+              name: 'Cầu Phải',
+              x: 1272,
+              y: 845,
+              facingDir: 2,
+              rodId: 'rod_abyssal',
+              state: 'reeling',
+            },
+            {
+              id: 'pier_south',
+              name: 'Mũi Cầu',
+              x: 1244,
+              y: 916,
+              facingDir: 0,
+              rodId: 'rod_divine_radiance',
+              state: 'cast',
+            },
+          ];
+          for (const cfg of pierAnglers) {
+            const av = new Avatar(
+              this,
+              cfg.id,
+              cfg.name,
+              {
+                ...DEFAULT_APPEARANCE,
+                rod: cfg.rodId,
+                isFishing: true,
+              },
+              cfg.x,
+              cfg.y,
+              false,
+            );
+            av.setFacing(cfg.facingDir);
+            av.container.setDepth(Math.round(av.container.y));
+            this.previewAvatars.push(av);
+            const ctrl = new InWorldFishingController(this, { isRemote: true });
+            const rod = FISHING_RODS[cfg.rodId];
+            ctrl.startCast({
+              selfX: cfg.x,
+              selfY: cfg.y,
+              facingDir: cfg.facingDir,
+              castPowerRatio: 0.35,
+              shadowTier: 4,
+              nibbleCount: 0,
+              nibbleTimes: [],
+              biteInMs: 60000,
+              shadowDelayMs: 0,
+              equippedRod: rod,
+            });
+            if (cfg.state === 'reeling') {
+              ctrl.triggerBite();
+              ctrl.onMashReel(75);
+            }
+            this.previewControllers.push({ id: cfg.id, avatar: av, ctrl });
+          }
+
+          window.rodVisualDebug = () =>
+            this.previewControllers.map(({ id, avatar, ctrl }) => ({
+              id,
+              avatarDepth: avatar.container.depth,
+              avatarX: avatar.container.x,
+              avatarY: avatar.container.y,
+              ...ctrl.getVisualDebugState(),
+            }));
+          window.rodPreviewScene = this;
+        }
+
+        update(time, delta) {
+          super.update(time, delta);
+          for (const av of this.previewAvatars ?? []) {
+            av.update(delta, time);
+            av.container.setDepth(Math.round(av.container.y));
+          }
+          for (const item of this.previewControllers ?? []) {
+            item.ctrl.update(time, delta);
+          }
+        }
+      }
+
+      window.rodPreviewGame = new Phaser.Game({
+        type: Phaser.CANVAS,
+        pixelArt: true,
+        roundPixels: false,
+        scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+        audio: { noAudio: true },
+        banner: false,
+        scene: [mode === 'town_pier' ? RodTownPreview : RodOceanPreview],
+      });
+    </script>
+  </body>
+</html>

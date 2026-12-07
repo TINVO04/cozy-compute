@@ -69,7 +69,14 @@ export class OceanRoom extends BaseRoom {
       (client, msg) => {
         const p = this.state.players.get(client.sessionId);
         if (!p?.connected) return;
-        const sanitized = sanitizeRemoteCastPayload(true, p, client.sessionId, msg);
+        let boatId: string | null = null;
+        try {
+          const parsed = p.appearance ? (JSON.parse(p.appearance) as { boat?: string | null }) : null;
+          boatId = parsed?.boat ? normalizeBoatId(parsed.boat) : null;
+        } catch {
+          boatId = null;
+        }
+        const sanitized = sanitizeRemoteCastPayload(true, p, client.sessionId, msg, boatId);
         this.mythicBoss.registerBobber({
           sessionId: client.sessionId,
           userId: p.userId,

@@ -105,6 +105,7 @@ export function sanitizeRemoteCastPayload(
   player: { userId: string; name: string; x: number; y: number },
   sessionId: string,
   rawMsg: unknown,
+  boatId?: string | null,
 ) {
   const m = (typeof rawMsg === 'object' && rawMsg !== null ? rawMsg : {}) as Record<string, unknown>;
   const equippedRodId =
@@ -124,6 +125,7 @@ export function sanitizeRemoteCastPayload(
     selfY: player.y,
     powerRatio,
     maxRangePx: rod.castRangePx,
+    boatId: isOcean ? boatId : null,
   });
 
   const rawTier = Number(m.shadowTier);

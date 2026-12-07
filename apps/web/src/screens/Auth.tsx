@@ -412,6 +412,9 @@ export function AuthScreen({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [displayName, setDisplayName] = useState('');
+  const [emailVerificationRequired, setEmailVerificationRequired] = useState(
+    () => initialMode === 'reverify',
+  );
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(() => initialMode === 'reverify');
   const [sendingOtp, setSendingOtp] = useState(false);
@@ -519,6 +522,27 @@ export function AuthScreen({
   }
 
   useEffect(() => {
+    let active = true;
+    void api<{ emailVerificationRequired?: boolean }>('/auth/config')
+      .then((cfg) => {
+        if (!active) return;
+        const required = Boolean(cfg?.emailVerificationRequired);
+        setEmailVerificationRequired(required);
+        if (!required && mode === 'reverify') {
+          setMode('login');
+          setError(null);
+        }
+      })
+      .catch(() => {
+        // Keep current fallback if config request fails transiently; server enforces authoritatively.
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     if (otpCountdown <= 0) return;
     const timer = setInterval(() => {
       setOtpCountdown((c) => Math.max(0, c - 1));
@@ -580,7 +604,7 @@ export function AuthScreen({
     setError(null);
     setInfoMessage(null);
 
-    if (mode === 'register' && !otp.trim()) {
+    if (mode === 'register') {
       if (!displayName.trim() || displayName.length < 3) {
         reportError('Tên hiển thị phải có từ 3 đến 20 ký tự.');
         return;
@@ -594,19 +618,21 @@ export function AuthScreen({
         return;
       }
 
-      if (!otpSent) {
-        const sent = await handleSendOtp();
-        if (sent) {
-          setInfoMessage(
-            'Mã OTP xác thực đã được gửi về email của bạn! Vui lòng kiểm tra hộp thư (cả mục Spam/Thư rác) và nhập 6 chữ số vào ô bên dưới.',
-          );
+      if (emailVerificationRequired && !otp.trim()) {
+        if (!otpSent) {
+          const sent = await handleSendOtp();
+          if (sent) {
+            setInfoMessage(
+              'Mã OTP xác thực đã được gửi về email của bạn! Vui lòng kiểm tra hộp thư (cả mục Spam/Thư rác) và nhập 6 chữ số vào ô bên dưới.',
+            );
+            document.getElementById('otp')?.focus();
+          }
+          return;
+        } else {
+          reportError('Vui lòng nhập mã OTP 6 chữ số đã được gửi về email của bạn.');
           document.getElementById('otp')?.focus();
+          return;
         }
-        return;
-      } else {
-        reportError('Vui lòng nhập mã OTP 6 chữ số đã được gửi về email của bạn.');
-        document.getElementById('otp')?.focus();
-        return;
       }
     }
 
@@ -626,7 +652,12 @@ export function AuthScreen({
         });
       } else if (mode === 'register') {
         res = await api<{ token: string; user: Me }>('/auth/register', {
-          body: { email: normalizedEmail, password, displayName: displayName.trim(), otp: otp.trim() },
+          body: {
+            email: normalizedEmail,
+            password,
+            displayName: displayName.trim(),
+            ...(emailVerificationRequired && otp.trim() ? { otp: otp.trim() } : {}),
+          },
         });
       } else {
         res = await api<{ token: string; user: Me }>('/auth/reverify', {
@@ -652,6 +683,9 @@ export function AuthScreen({
             err.message ||
               'Địa chỉ IP hoặc tài khoản của bạn đang bị tạm hạn chế truy cập bởi hệ thống bảo vệ.',
           );
+        } else if (err.code === 'otp_required') {
+          setEmailVerificationRequired(true);
+          reportError(err.message || 'Hệ thống yêu cầu mã OTP qua email. Vui lòng bấm "Nhận mã OTP".');
         } else if (err.code === 'otp_locked') {
           setOtp('');
           reportError(
@@ -964,7 +998,7 @@ export function AuthScreen({
                   }}
                   required
                 />
-                {mode === 'register' ? (
+                {mode === 'register' && emailVerificationRequired ? (
                   <Button
                     type="button"
                     variant="secondary"
@@ -979,7 +1013,7 @@ export function AuthScreen({
               </div>
             </div>
 
-            {mode === 'register' ? (
+            {mode === 'register' && emailVerificationRequired ? (
               <div className="field auth-mode-reveal">
                 <label htmlFor="otp">Mã xác thực OTP</label>
                 <input
@@ -1024,7 +1058,7 @@ export function AuthScreen({
               </div>
             </div>
 
-            {mode === 'login' ? (
+            {mode === 'login' && emailVerificationRequired ? (
               <div className="auth-mode-reveal auth-reverify-wrap">
                 <button
                   type="button"

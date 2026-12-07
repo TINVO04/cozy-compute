@@ -2,8 +2,10 @@ import {
   FISHING_NIBBLE_DURATION_MS,
   FISHING_RODS,
   SHADOW_TIER_CONFIG,
+  SKIN_TONES,
   computePowerCastTarget,
   effectiveShadowRetreatDistance,
+  normalizeBoatId,
   type FishArchetype,
   type FishShadowTier,
   type FishingBehaviorConfig,
@@ -27,6 +29,8 @@ export interface FishingSessionParams {
   waterY?: number;
   facingDir?: number;
   castPowerRatio?: number;
+  boatId?: string | null;
+  skinIndex?: number;
   shadowTier: FishShadowTier;
   customShadow?: ShadowTierOverride | null;
   archetype?: FishArchetype;
@@ -40,6 +44,188 @@ export interface FishingSessionParams {
   equippedRod?: RodConfig;
   onNibble?: (index: number, isFakeout?: boolean) => void;
   onBite?: () => void;
+}
+
+export interface FishingSeatAnchor {
+  x: number;
+  y: number;
+  containerDepth: number;
+  boatId: string | null;
+  skinIndex?: number;
+}
+
+export interface FishingRodDebugState {
+  active: boolean;
+  isReadyOnly: boolean;
+  facingDir: number;
+  boatId: string | null;
+  rodId: string;
+  rodDepth: number;
+  lineDepth: number;
+  handX: number;
+  handY: number;
+  rodTipX: number;
+  rodTipY: number;
+  bobberX: number;
+  bobberY: number;
+  rodLengthPx: number;
+  castChargePower: number;
+}
+
+interface RodCraftPalette {
+  outlineHex: number;
+  bodyHex: number;
+  lightHex: number;
+  rimAccentHex?: number;
+  gripHex: number;
+  gripWrapHex: number;
+  pommelHex: number;
+  reelHex: number;
+  ferruleHex: number;
+  guideHex: number;
+  auraRibbonHex?: number;
+  tipAccentHex?: number;
+}
+
+function cssHexToNumber(hex: string | undefined, fallback: number): number {
+  if (!hex || typeof hex !== 'string') return fallback;
+  const cleaned = hex.trim().replace(/^#/, '');
+  const parsed = Number.parseInt(cleaned, 16);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function rodCraftPalette(rod: RodConfig): RodCraftPalette {
+  const rodCol = rod.visual?.rodHex ?? 0x854d0e;
+  const rodLight = rod.visual?.lightHex ?? 0xa16207;
+  const reelCol = rod.visual?.reelHex ?? 0x713f12;
+
+  switch (rod.id) {
+    case 'rod_twig':
+      return {
+        outlineHex: 0x090d16,
+        bodyHex: 0x9a5b1a,
+        lightHex: 0xd99b52,
+        gripHex: 0x7c4a1d,
+        gripWrapHex: 0xd6b588,
+        pommelHex: 0xb45309,
+        reelHex: 0x78350f,
+        ferruleHex: 0x5c3410,
+        guideHex: 0xe2e8f0,
+      };
+    case 'rod_wooden':
+      return {
+        outlineHex: 0x090d16,
+        bodyHex: 0xc97324,
+        lightHex: 0xf4b96b,
+        gripHex: 0xb88450,
+        gripWrapHex: 0x78350f,
+        pommelHex: 0xfbbf24,
+        reelHex: 0xd97706,
+        ferruleHex: 0xf59e0b,
+        guideHex: 0xf8fafc,
+      };
+    case 'rod_fiberglass':
+      return {
+        outlineHex: 0x090d16,
+        bodyHex: 0x0284c7,
+        lightHex: 0x7dd3fc,
+        rimAccentHex: 0xe0f2fe,
+        gripHex: 0x1e293b,
+        gripWrapHex: 0x38bdf8,
+        pommelHex: 0xe2e8f0,
+        reelHex: 0xe2e8f0,
+        ferruleHex: 0xf8fafc,
+        guideHex: 0xffffff,
+        tipAccentHex: 0x38bdf8,
+      };
+    case 'rod_pro_carbon':
+      return {
+        outlineHex: 0x050811,
+        bodyHex: 0x334155,
+        lightHex: 0xcbd5e1,
+        rimAccentHex: 0x94a3b8,
+        gripHex: 0x111827,
+        gripWrapHex: 0xef4444,
+        pommelHex: 0xf59e0b,
+        reelHex: 0xf59e0b,
+        ferruleHex: 0xef4444,
+        guideHex: 0xf8fafc,
+        tipAccentHex: 0xef4444,
+      };
+    case 'rod_golden_legend':
+      return {
+        outlineHex: 0x1c1205,
+        bodyHex: 0xf59e0b,
+        lightHex: 0xfef08a,
+        rimAccentHex: 0xffffff,
+        gripHex: 0x7f1d1d,
+        gripWrapHex: 0xfbbf24,
+        pommelHex: 0xfef08a,
+        reelHex: 0xfbbf24,
+        ferruleHex: 0xdc2626,
+        guideHex: 0xfef9c3,
+        auraRibbonHex: 0xfde047,
+        tipAccentHex: 0xef4444,
+      };
+    case 'rod_abyssal':
+      return {
+        outlineHex: 0x090516,
+        bodyHex: 0x6b21a8,
+        lightHex: 0xd8b4fe,
+        rimAccentHex: 0x22d3ee,
+        gripHex: 0x1e1b4b,
+        gripWrapHex: 0x06b6d4,
+        pommelHex: 0x22d3ee,
+        reelHex: 0x06b6d4,
+        ferruleHex: 0x22d3ee,
+        guideHex: 0xa5f3fc,
+        auraRibbonHex: 0x06b6d4,
+        tipAccentHex: 0x22d3ee,
+      };
+    case 'rod_divine_radiance':
+      return {
+        outlineHex: 0x0f172a,
+        bodyHex: 0xf1f5f9,
+        lightHex: 0xffffff,
+        rimAccentHex: 0xfde68a,
+        gripHex: 0x0369a1,
+        gripWrapHex: 0xfde047,
+        pommelHex: 0xfde047,
+        reelHex: 0x38bdf8,
+        ferruleHex: 0xf59e0b,
+        guideHex: 0xfef9c3,
+        auraRibbonHex: 0xfde68a,
+        tipAccentHex: 0xfde047,
+      };
+    case 'rod_eternal_cosmos':
+      return {
+        outlineHex: 0x090314,
+        bodyHex: 0x581c87,
+        lightHex: 0xf0abfc,
+        rimAccentHex: 0xfde047,
+        gripHex: 0x1e1033,
+        gripWrapHex: 0xe879f9,
+        pommelHex: 0xfde047,
+        reelHex: 0xfde047,
+        ferruleHex: 0xfde047,
+        guideHex: 0xf5d0fe,
+        auraRibbonHex: 0xe879f9,
+        tipAccentHex: 0xfde047,
+      };
+    default:
+      return {
+        outlineHex: 0x090d16,
+        bodyHex: rodCol,
+        lightHex: rodLight,
+        gripHex: 0x1e293b,
+        gripWrapHex: rodLight,
+        pommelHex: rodLight,
+        reelHex: reelCol,
+        ferruleHex: rodLight,
+        guideHex: 0xf8fafc,
+        auraRibbonHex: rod.visual?.auraHex,
+      };
+  }
 }
 
 export class InWorldFishingController {
@@ -101,6 +287,14 @@ export class InWorldFishingController {
   private readyRod: RodConfig | null = null;
   private readySelfX = 0;
   private readySelfY = 0;
+  private readyBoatId: string | null = null;
+  private readySkinIndex = 1;
+  private castChargePower = 0;
+  private castWhipStartAt = 0;
+  private lastHandX = 0;
+  private lastHandY = 0;
+  private lastBoatId: string | null = null;
+  private lastRodId = 'rod_twig';
 
   constructor(scene: Phaser.Scene, options?: { isRemote?: boolean }) {
     this.scene = scene;
@@ -117,14 +311,158 @@ export class InWorldFishingController {
     return this.facingDir;
   }
 
-  private seatOffset(x: number, y: number) {
-    return (
-      (
-        this.scene as Phaser.Scene & {
-          getFishingSeatOffset?: (x: number, y: number) => { x: number; y: number };
-        }
-      ).getFishingSeatOffset?.(x, y) ?? { x: 0, y: 0 }
-    );
+  getVisualDebugState(): FishingRodDebugState {
+    return {
+      active: this.active,
+      isReadyOnly: this.isReadyOnly,
+      facingDir: this.facingDir,
+      boatId: this.lastBoatId,
+      rodId: this.lastRodId,
+      rodDepth: this.rodGraphics?.depth ?? 0,
+      lineDepth: this.lineGraphics?.depth ?? 0,
+      handX: this.lastHandX,
+      handY: this.lastHandY,
+      rodTipX: this.rodTipX,
+      rodTipY: this.rodTipY,
+      bobberX: this.bobberCurrentX,
+      bobberY: this.bobberCurrentY,
+      rodLengthPx:
+        Math.round(Math.hypot(this.rodTipX - this.lastHandX, this.rodTipY - this.lastHandY) * 10) / 10,
+      castChargePower: this.castChargePower,
+    };
+  }
+
+  private seatOffset(x: number, y: number): FishingSeatAnchor {
+    const raw = (
+      this.scene as Phaser.Scene & {
+        getFishingSeatOffset?: (
+          x: number,
+          y: number,
+        ) => Partial<FishingSeatAnchor> & { x: number; y: number };
+      }
+    ).getFishingSeatOffset?.(x, y);
+    return {
+      x: raw?.x ?? 0,
+      y: raw?.y ?? 0,
+      containerDepth: raw?.containerDepth ?? Math.round(y),
+      boatId: raw?.boatId ?? null,
+      skinIndex: raw?.skinIndex,
+    };
+  }
+
+  /**
+   * Computes hand, butt, tip, and curved control point for the fishing rod so it always:
+   * 1. Clears the entire boat bow (including the 275px-wide Steamboat Trawler!)
+   * 2. Arches upward with a crisp heroic silhouette (convex parabolic flex under load)
+   * 3. Responds fluidly to Power Cast pullback, cast whip snap, nibbles, bite, and reeling.
+   */
+  private computeRodPose(opts: {
+    selfX: number;
+    selfY: number;
+    rod: RodConfig;
+    boatId: string | null;
+    time: number;
+    isReadyOnly: boolean;
+  }) {
+    const { selfX, selfY, rod, boatId, time, isReadyOnly } = opts;
+    const isOcean = this.scene.scene.key === 'ocean';
+    const normalizedBoat = boatId ? normalizeBoatId(boatId) : null;
+    const isTrawler = isOcean && normalizedBoat === 'boat_trawler';
+    const tierBonus = (Math.max(1, Math.min(8, rod.tier ?? 1)) - 1) * 2.4;
+
+    let handX = selfX;
+    let handY = selfY - 20;
+    let buttX = selfX;
+    let buttY = selfY - 13;
+    let tipX = selfX;
+    let tipY = selfY - 56;
+
+    const horizReach = isOcean ? (isTrawler ? 124 : 88) + tierBonus : 64 + tierBonus;
+    const vertRise = isOcean ? (isTrawler ? 78 : 68) + tierBonus * 0.6 : 56 + tierBonus * 0.65;
+
+    if (this.facingDir === 1) {
+      // Facing LEFT towards water
+      handX = selfX - 6;
+      handY = selfY - 19;
+      buttX = handX + (isTrawler ? 13 : 12);
+      buttY = handY + 6;
+      tipX = selfX - horizReach;
+      tipY = selfY - vertRise;
+    } else if (this.facingDir === 2) {
+      // Facing RIGHT towards water
+      handX = selfX + 6;
+      handY = selfY - 19;
+      buttX = handX - (isTrawler ? 13 : 12);
+      buttY = handY + 6;
+      tipX = selfX + horizReach;
+      tipY = selfY - vertRise;
+    } else {
+      // Facing DOWN (south) into open lake — proud diagonal forward-right arc
+      handX = selfX + 4;
+      handY = selfY - 19;
+      buttX = handX - 11;
+      buttY = handY + 5;
+      tipX = selfX + (48 + tierBonus * 0.75);
+      tipY = selfY - (44 + tierBonus * 0.5);
+    }
+
+    const sideSign = this.facingDir === 1 ? -1 : 1;
+    let bendArchLift = 6;
+
+    if (isReadyOnly) {
+      const breathe = Math.sin(time * 0.0032) * 1.6;
+      const charge = this.castChargePower;
+      if (charge > 0.01) {
+        // Pull rod cleanly back behind shoulder & lift higher while charging Power Cast
+        const quiver = charge > 0.72 ? Math.sin(time * 0.055) * (charge - 0.72) * 4.5 : 0;
+        tipX -= sideSign * (charge * 30) + quiver;
+        tipY -= charge * 22 + breathe * 0.4;
+        bendArchLift = 10 + charge * 10;
+      } else {
+        tipY += breathe;
+      }
+    } else {
+      // Cast whip forward spring for first 280ms after casting out
+      const sinceCastMs = Date.now() - this.castWhipStartAt;
+      let whipOffsetX = 0;
+      let whipOffsetY = 0;
+      if (sinceCastMs >= 0 && sinceCastMs < 280) {
+        const u = sinceCastMs / 280;
+        const whip = Math.sin(u * Math.PI * 1.15) * Math.pow(1 - u, 1.35);
+        whipOffsetX = sideSign * whip * 12;
+        whipOffsetY = whip * 20;
+        bendArchLift = 8 + whip * 10;
+      }
+
+      if (this.isReeling) {
+        // Heroic deep parabolic bend towards fighting fish
+        const pullIntensity = 18 + this.rodFlex * 0.85;
+        const dxToBobber = this.bobberCurrentX - tipX;
+        const dyToBobber = this.bobberCurrentY - tipY;
+        const distToBobber = Math.hypot(dxToBobber, dyToBobber) || 1;
+        tipX +=
+          (dxToBobber / distToBobber) * Math.min(14, pullIntensity * 0.38) + (Math.random() - 0.5) * 3.2;
+        tipY += pullIntensity + Math.sin(time * 0.045) * 2.2;
+        bendArchLift = 18 + this.rodFlex * 0.55;
+      } else if (this.isBite) {
+        // Sharp rhythmic strike bend
+        tipX += sideSign * 6 + Math.cos(time * 0.05) * 2.5;
+        tipY += 20 + Math.sin(time * 0.045) * 5;
+        bendArchLift = 16;
+      } else {
+        // Calm idle breathe + nibble dip
+        const breathe = Math.sin(time * 0.003) * 1.6;
+        const nibbleDip = Math.abs(this.bobberJitter) * 1.5;
+        tipX += whipOffsetX;
+        tipY += breathe + nibbleDip + whipOffsetY;
+      }
+    }
+
+    // Convex upward parabolic control point (negative Y in screen space arches upward like a real flexed rod!)
+    const midCtrlX = (handX + tipX) / 2 + sideSign * (this.isReeling || this.isBite ? 4 : 1);
+    const midCtrlY = (handY + tipY) / 2 - bendArchLift;
+
+    return { handX, handY, buttX, buttY, tipX, tipY, midCtrlX, midCtrlY };
   }
 
   triggerRemoteNibble(index: number) {
@@ -141,35 +479,61 @@ export class InWorldFishingController {
   }
 
   /** Puts character into fishing stance facing the water, holding their fishing rod in hand ready to cast */
-  holdRodReady(params: { selfX: number; selfY: number; equippedRod?: RodConfig }) {
+  holdRodReady(params: {
+    selfX: number;
+    selfY: number;
+    equippedRod?: RodConfig;
+    boatId?: string | null;
+    skinIndex?: number;
+  }) {
     this.cleanupVisuals();
     this.isLanding = false;
     this.active = true;
     this.isReadyOnly = true;
+    this.castChargePower = 0;
     this.readyRod = params.equippedRod ?? FISHING_RODS['rod_twig']!;
     this.readySelfX = params.selfX;
     this.readySelfY = params.selfY;
+    this.readyBoatId = params.boatId ?? null;
+    this.readySkinIndex = params.skinIndex ?? 1;
 
     const { selfX, selfY } = params;
-    let facingDir = 1;
-    if (this.scene.scene.key === 'ocean') {
-      facingDir = selfX < 120 ? 2 : 1;
-    } else if (selfY >= 910) {
-      facingDir = 0;
-    } else if (selfX > 1248) {
-      facingDir = 2;
-    }
-    this.facingDir = facingDir;
+    const isOcean = this.scene.scene.key === 'ocean';
+    const anchor = this.seatOffset(selfX, selfY);
+    const boatId = anchor.boatId ?? this.readyBoatId;
+    const resolved = computePowerCastTarget({
+      isOcean,
+      selfX,
+      selfY,
+      powerRatio: 0,
+      maxRangePx: this.readyRod.castRangePx,
+      boatId,
+    });
+    this.facingDir = resolved.facingDir;
 
     if (!this.isRemote) {
       (
         this.scene as unknown as { setSelfFishing?: (isFishing: boolean, dir?: number) => void }
-      ).setSelfFishing?.(true, facingDir);
+      ).setSelfFishing?.(true, this.facingDir);
     }
 
     if (!this.rodGraphics) {
-      this.rodGraphics = this.scene.add.graphics().setDepth(selfY + 4);
+      this.rodGraphics = this.scene.add.graphics().setDepth(anchor.containerDepth + 12);
     }
+
+    // Initialize live rod tip immediately so Power Cast aiming on frame 0 starts at the exact tip
+    const initialPose = this.computeRodPose({
+      selfX: selfX + anchor.x,
+      selfY: selfY + anchor.y,
+      rod: this.readyRod,
+      boatId,
+      time: 0,
+      isReadyOnly: true,
+    });
+    this.rodTipX = initialPose.tipX;
+    this.rodTipY = initialPose.tipY;
+    this.lastHandX = initialPose.handX;
+    this.lastHandY = initialPose.handY;
   }
 
   /** Starts in-world casting animation, places bobber on town lake, and spawns real water fish shadow */
@@ -179,6 +543,8 @@ export class InWorldFishingController {
     this.params = params;
     this.active = true;
     this.startTime = Date.now();
+    this.castWhipStartAt = this.startTime;
+    this.castChargePower = 0;
     this.biteAt = this.startTime + params.biteInMs;
     const shadowWait = params.shadowDelayMs ?? 7000 + Math.floor(Math.random() * 5001);
     this.shadowAppearAt = this.startTime + shadowWait;
@@ -193,12 +559,15 @@ export class InWorldFishingController {
     const { selfX, selfY } = params;
     const isOcean = this.scene.scene.key === 'ocean';
     const rod = params.equippedRod ?? FISHING_RODS['rod_twig']!;
+    const anchor = this.seatOffset(selfX, selfY);
+    const boatId = anchor.boatId ?? params.boatId ?? null;
     const resolvedTarget = computePowerCastTarget({
       isOcean,
       selfX,
       selfY,
       powerRatio: params.castPowerRatio,
       maxRangePx: rod.castRangePx,
+      boatId,
     });
 
     const waterX = params.waterX ?? resolvedTarget.waterX;
@@ -238,17 +607,17 @@ export class InWorldFishingController {
     this.bobberCurrentX = waterX;
     this.bobberCurrentY = waterY;
 
-    // Initial rod tip position extending from hands towards water
-    if (facingDir === 1) {
-      this.rodTipX = selfX - 46;
-      this.rodTipY = selfY - 36;
-    } else if (facingDir === 2) {
-      this.rodTipX = selfX + 46;
-      this.rodTipY = selfY - 36;
-    } else {
-      this.rodTipX = selfX + 22;
-      this.rodTipY = selfY - 2;
-    }
+    // Initial rod tip position aligned with our redesigned pose so frame 1 never jumps
+    const initialPose = this.computeRodPose({
+      selfX: selfX + anchor.x,
+      selfY: selfY + anchor.y,
+      rod,
+      boatId,
+      time: 0,
+      isReadyOnly: false,
+    });
+    this.rodTipX = initialPose.tipX;
+    this.rodTipY = initialPose.tipY;
 
     // Fish starting position in deep lake water
     this.fishStartX = waterX + approachDx;
@@ -257,9 +626,10 @@ export class InWorldFishingController {
     this.fishCurrentY = this.fishStartY;
     this.fishAngle = Math.atan2(waterY - this.fishStartY, waterX - this.fishStartX);
 
-    // 1. Line & Rod Graphics
-    this.rodGraphics = this.scene.add.graphics().setDepth(selfY + 4);
-    this.lineGraphics = this.scene.add.graphics().setDepth(selfY + 2);
+    // 1. Line & Rod Graphics (strictly in front of avatar + boat container depth!)
+    const baseDepth = anchor.containerDepth;
+    this.rodGraphics = this.scene.add.graphics().setDepth(baseDepth + 12);
+    this.lineGraphics = this.scene.add.graphics().setDepth(baseDepth + 11);
 
     // 2. Bobber in water
     this.bobberContainer = this.scene.add.container(waterX, waterY).setDepth(-7);
@@ -298,7 +668,7 @@ export class InWorldFishingController {
     // 4. BITE Exclamation Mark container
     this.exclamation = this.scene.add
       .container(waterX, waterY - 26)
-      .setDepth(waterY + 10)
+      .setDepth(Math.max(waterY + 12, baseDepth + 14))
       .setVisible(false);
     const exG = this.scene.add.graphics();
     // Red glow
@@ -317,37 +687,70 @@ export class InWorldFishingController {
   /** Renders expanding Power Cast aiming reticle on the water while player holds Space */
   updatePowerCastAim(powerRatio: number, equippedRod?: RodConfig) {
     if (!this.active || !this.isReadyOnly) return;
-    const rod = equippedRod ?? this.readyRod ?? FISHING_RODS['rod_twig']!;
+    this.castChargePower = Math.max(0, Math.min(1, powerRatio));
+    if (equippedRod) this.readyRod = equippedRod;
+    const rod = this.readyRod ?? FISHING_RODS['rod_twig']!;
+    const anchor = this.seatOffset(this.readySelfX, this.readySelfY);
+    const boatId = anchor.boatId ?? this.readyBoatId;
+    const pose = this.computeRodPose({
+      selfX: this.readySelfX + anchor.x,
+      selfY: this.readySelfY + anchor.y,
+      rod,
+      boatId,
+      time: Date.now(),
+      isReadyOnly: true,
+    });
+    this.rodTipX = pose.tipX;
+    this.rodTipY = pose.tipY;
+    this.renderPowerCastAim(anchor, rod, boatId, Date.now());
+  }
+
+  private renderPowerCastAim(anchor: FishingSeatAnchor, rod: RodConfig, boatId: string | null, time: number) {
     const isOcean = this.scene.scene.key === 'ocean';
     const target = computePowerCastTarget({
       isOcean,
       selfX: this.readySelfX,
       selfY: this.readySelfY,
-      powerRatio,
+      powerRatio: this.castChargePower,
       maxRangePx: rod.castRangePx,
+      boatId,
     });
     if (!this.aimGraphics) {
-      this.aimGraphics = this.scene.add.graphics().setDepth(this.readySelfY + 8);
+      this.aimGraphics = this.scene.add.graphics().setDepth(anchor.containerDepth + 10);
+    } else {
+      this.aimGraphics.setDepth(anchor.containerDepth + 10);
     }
     const g = this.aimGraphics;
     g.clear();
-    const color = powerRatio > 0.8 ? 0xfde047 : 0x38bdf8;
-    const pulse = 1 + Math.sin(Date.now() * 0.015) * 0.12;
-    g.fillStyle(color, 0.2);
+    const color = this.castChargePower > 0.8 ? 0xfde047 : 0x38bdf8;
+    const pulse = 1 + Math.sin(time * 0.015) * 0.12;
+    g.fillStyle(color, 0.22);
     g.fillEllipse(target.waterX, target.waterY, 26 * pulse, 14 * pulse);
-    g.lineStyle(2, color, 0.92);
+    g.lineStyle(2.2, color, 0.94);
     g.strokeEllipse(target.waterX, target.waterY, 22 * pulse, 11 * pulse);
     g.fillStyle(0xffffff, 0.95);
-    g.fillCircle(target.waterX, target.waterY, 2.5);
+    g.fillCircle(target.waterX, target.waterY, 2.6);
 
-    // Trajectory arc from rod tip to landing ring
-    g.lineStyle(1.2, color, 0.55);
+    // Dual-pass trajectory arc glued directly to the live cocked rod tip -> water landing ring
+    const midX = (this.rodTipX + target.waterX) / 2;
+    const midY = Math.min(this.rodTipY, target.waterY) - 20 - this.castChargePower * 24;
+    g.lineStyle(3, 0x090d16, 0.36);
     g.beginPath();
     g.moveTo(this.rodTipX, this.rodTipY);
-    const midX = (this.rodTipX + target.waterX) / 2;
-    const midY = Math.min(this.rodTipY, target.waterY) - 18 - powerRatio * 20;
-    for (let s = 1; s <= 10; s++) {
-      const t = s / 10;
+    for (let s = 1; s <= 12; s++) {
+      const t = s / 12;
+      const inv = 1 - t;
+      const px = inv * inv * this.rodTipX + 2 * inv * t * midX + t * t * target.waterX;
+      const py = inv * inv * this.rodTipY + 2 * inv * t * midY + t * t * target.waterY;
+      g.lineTo(px, py);
+    }
+    g.strokePath();
+
+    g.lineStyle(1.6, color, 0.84);
+    g.beginPath();
+    g.moveTo(this.rodTipX, this.rodTipY);
+    for (let s = 1; s <= 12; s++) {
+      const t = s / 12;
       const inv = 1 - t;
       const px = inv * inv * this.rodTipX + 2 * inv * t * midX + t * t * target.waterX;
       const py = inv * inv * this.rodTipY + 2 * inv * t * midY + t * t * target.waterY;
@@ -357,6 +760,7 @@ export class InWorldFishingController {
   }
 
   clearPowerCastAim() {
+    this.castChargePower = 0;
     this.aimGraphics?.destroy();
     this.aimGraphics = null;
   }
@@ -407,29 +811,31 @@ export class InWorldFishingController {
       return;
     }
 
+    const anchor = this.seatOffset(this.params.selfX, this.params.selfY);
     const startX = this.bobberCurrentX;
     const startY = this.bobberCurrentY;
-    const endX = this.params.selfX;
-    const endY = this.params.selfY - 20;
+    const endX = this.params.selfX + anchor.x;
+    const endY = this.params.selfY + anchor.y - 20;
+    const vaultDepth = Math.max(anchor.containerDepth + 20, endY + 20);
 
     // Big splash at catch location
     this.spawnSplashes(startX, startY, 14);
     this.spawnRipple(startX, startY, 2.2);
     playWaterGeyserVfx(this.scene, startX, startY + 6, { scale: 0.68, depth: startY + 5 });
-    playCatchBurstVfx(this.scene, endX, endY + 12, { scale: 0.85, depth: endY + 24 });
+    playCatchBurstVfx(this.scene, endX, endY + 12, { scale: 0.85, depth: vaultDepth + 4 });
 
     // Remove in-water visuals
     this.shadowGraphics?.clear();
     this.lineGraphics?.clear();
     this.bobberContainer?.setVisible(false);
 
-    // Parabolic vault arc for flying fish
-    const fishGraphic = this.scene.add.graphics().setDepth(endY + 20);
+    // Parabolic vault arc for flying fish (renders cleanly in front of boat hull!)
+    const fishGraphic = this.scene.add.graphics().setDepth(vaultDepth);
     const { baseWidth, baseHeight } = fishRenderDimensions(fishSpeciesId);
     this.flyingFish = this.scene.add
       .image(startX, startY, ensureFishTexture(this.scene, fishSpeciesId))
       .setDisplaySize(36, (36 * baseHeight) / baseWidth)
-      .setDepth(endY + 21);
+      .setDepth(vaultDepth + 1);
     this.landingFish = fishGraphic;
     let t = 0;
     const arcTween = this.scene.tweens.addCounter({
@@ -474,9 +880,12 @@ export class InWorldFishingController {
 
     const now = Date.now();
     const { nibbleTimes, shadowTier } = this.params;
-    const offset = this.seatOffset(this.params.selfX, this.params.selfY);
-    const selfX = this.params.selfX + offset.x;
-    const selfY = this.params.selfY + offset.y;
+    const anchor = this.seatOffset(this.params.selfX, this.params.selfY);
+    const selfX = this.params.selfX + anchor.x;
+    const selfY = this.params.selfY + anchor.y;
+    const boatId = anchor.boatId ?? this.params.boatId ?? null;
+    const skinIndex = anchor.skinIndex ?? this.params.skinIndex ?? 1;
+    const baseDepth = anchor.containerDepth;
     const rod = this.params.equippedRod ?? FISHING_RODS['rod_twig']!;
     const baseTierCfg =
       useUi.getState().shadowTierConfig?.[shadowTier] ??
@@ -484,62 +893,7 @@ export class InWorldFishingController {
       SHADOW_TIER_CONFIG[1];
     const tierCfg = this.params.customShadow ? { ...baseTierCfg, ...this.params.customShadow } : baseTierCfg;
 
-    // Compute Hand, Butt and Rod Coordinates based on character's facing direction
-    let handX = selfX;
-    let handY = selfY - 22;
-    let buttX = selfX;
-    let buttY = selfY - 16;
-    let tipTargetX = selfX;
-    let tipTargetY = selfY - 36;
-
-    if (this.facingDir === 1) {
-      // Facing LEFT towards water
-      handX = selfX - 8;
-      handY = selfY - 22;
-      buttX = handX + 11;
-      buttY = handY + 6;
-      tipTargetX = selfX - 46;
-      tipTargetY = selfY - 36;
-    } else if (this.facingDir === 2) {
-      // Facing RIGHT towards water
-      handX = selfX + 8;
-      handY = selfY - 22;
-      buttX = handX - 11;
-      buttY = handY + 6;
-      tipTargetX = selfX + 46;
-      tipTargetY = selfY - 36;
-    } else {
-      // Facing DOWN (south) into open lake
-      handX = selfX + 3;
-      handY = selfY - 20;
-      buttX = handX - 4;
-      buttY = handY - 10;
-      tipTargetX = selfX + 22;
-      tipTargetY = selfY - 2;
-    }
-
-    // Dynamic tip movement based on fishing phase
-    let tipDipY = 0;
-    let tipJitterX = 0;
-
-    if (this.isReeling) {
-      // Tug-of-war space mashing flex
-      tipDipY = 14 + this.rodFlex * 0.75;
-      tipJitterX = (Math.random() - 0.5) * 3;
-    } else if (this.isBite) {
-      // BITE bend
-      tipDipY = 15 + Math.sin(time * 0.04) * 4;
-      tipJitterX = Math.cos(time * 0.05) * 2;
-    } else {
-      // Idle breathing and nibble jolt
-      const breathe = Math.sin(time * 0.003) * 1.5;
-      tipDipY = breathe + Math.abs(this.bobberJitter) * 1.4;
-    }
-
-    this.rodTipX = tipTargetX + tipJitterX;
-    this.rodTipY = tipTargetY + tipDipY;
-
-    // Check Bite trigger
+    // Check Bite trigger before pose calculation so strike flex responds on the exact frame
     if (now >= this.biteAt && !this.isBite) {
       this.triggerBite();
     }
@@ -556,24 +910,69 @@ export class InWorldFishingController {
       this.exclamation.setPosition(this.bobberCurrentX, this.bobberCurrentY - 26 + exBounce);
     }
 
-    // 2. Draw Fishing Rod Held in Hands
-    this.renderRodVisuals(selfY, handX, handY, buttX, buttY, rod);
+    // 2. Compute Heroic Rod Pose & Render Fishing Rod Held in Hands
+    const pose = this.computeRodPose({
+      selfX,
+      selfY,
+      rod,
+      boatId,
+      time,
+      isReadyOnly: false,
+    });
+    this.rodTipX = pose.tipX;
+    this.rodTipY = pose.tipY;
+    this.lastHandX = pose.handX;
+    this.lastHandY = pose.handY;
+    this.lastBoatId = boatId;
+    this.lastRodId = rod.id;
 
-    // 3. Draw Fishing Line from tip to bobber
+    this.renderRodVisuals(
+      baseDepth,
+      pose.handX,
+      pose.handY,
+      pose.buttX,
+      pose.buttY,
+      pose.midCtrlX,
+      pose.midCtrlY,
+      rod,
+      skinIndex,
+      time,
+    );
+
+    // 3. Draw High-Contrast Dual-Pass Fishing Line from Tip Eyelet to Bobber Antenna
     if (this.lineGraphics) {
+      this.lineGraphics.setDepth(baseDepth + 11);
       this.lineGraphics.clear();
-      const sag = this.isBite || this.isReeling ? (Math.random() - 0.5) * 4 : 8;
+      const isFighting = this.isBite || this.isReeling;
+      const lineDist = Math.hypot(this.bobberCurrentX - this.rodTipX, this.bobberCurrentY - this.rodTipY);
+      const sag = isFighting ? (Math.random() - 0.5) * 2.4 : Math.min(18, Math.max(7, lineDist * 0.085));
       const midX = (this.rodTipX + this.bobberCurrentX) / 2;
       const midY = (this.rodTipY + this.bobberCurrentY) / 2 + sag;
+      const targetBobberY = this.bobberCurrentY - 7;
 
-      this.lineGraphics.lineStyle(1, 0xffffff, this.isReeling ? 0.95 : 0.7);
+      // Subtle dark backing stroke so the line stays crisp in sunlit daytime AND bright foam
+      this.lineGraphics.lineStyle(2.5, 0x08101c, isFighting ? 0.52 : 0.36);
       this.lineGraphics.beginPath();
       this.lineGraphics.moveTo(this.rodTipX, this.rodTipY);
-      for (let s = 1; s <= 8; s++) {
-        const p = s / 8;
+      for (let s = 1; s <= 10; s++) {
+        const p = s / 10;
         const inv = 1 - p;
         const px = inv * inv * this.rodTipX + 2 * inv * p * midX + p * p * this.bobberCurrentX;
-        const py = inv * inv * this.rodTipY + 2 * inv * p * midY + p * p * (this.bobberCurrentY - 6);
+        const py = inv * inv * this.rodTipY + 2 * inv * p * midY + p * p * targetBobberY;
+        this.lineGraphics.lineTo(px, py);
+      }
+      this.lineGraphics.strokePath();
+
+      // Primary taut fishing line (warm gold-white tension gleam while fighting)
+      const lineHex = isFighting ? 0xfef08a : 0xf8fafc;
+      this.lineGraphics.lineStyle(isFighting ? 1.6 : 1.35, lineHex, isFighting ? 0.98 : 0.88);
+      this.lineGraphics.beginPath();
+      this.lineGraphics.moveTo(this.rodTipX, this.rodTipY);
+      for (let s = 1; s <= 10; s++) {
+        const p = s / 10;
+        const inv = 1 - p;
+        const px = inv * inv * this.rodTipX + 2 * inv * p * midX + p * p * this.bobberCurrentX;
+        const py = inv * inv * this.rodTipY + 2 * inv * p * midY + p * p * targetBobberY;
         this.lineGraphics.lineTo(px, py);
       }
       this.lineGraphics.strokePath();
@@ -778,171 +1177,363 @@ export class InWorldFishingController {
   }
 
   private drawRodOnly(time: number) {
-    const offset = this.seatOffset(this.readySelfX, this.readySelfY);
-    const selfX = this.readySelfX + offset.x;
-    const selfY = this.readySelfY + offset.y;
+    const anchor = this.seatOffset(this.readySelfX, this.readySelfY);
+    const selfX = this.readySelfX + anchor.x;
+    const selfY = this.readySelfY + anchor.y;
+    const boatId = anchor.boatId ?? this.readyBoatId;
+    const skinIndex = anchor.skinIndex ?? this.readySkinIndex;
     const rod = this.readyRod ?? FISHING_RODS['rod_twig']!;
 
-    let handX = selfX;
-    let handY = selfY - 22;
-    let buttX = selfX;
-    let buttY = selfY - 16;
-    let tipTargetX = selfX;
-    let tipTargetY = selfY - 36;
+    const pose = this.computeRodPose({
+      selfX,
+      selfY,
+      rod,
+      boatId,
+      time,
+      isReadyOnly: true,
+    });
+    this.rodTipX = pose.tipX;
+    this.rodTipY = pose.tipY;
+    this.lastHandX = pose.handX;
+    this.lastHandY = pose.handY;
+    this.lastBoatId = boatId;
+    this.lastRodId = rod.id;
 
-    if (this.facingDir === 1) {
-      handX = selfX - 8;
-      handY = selfY - 22;
-      buttX = handX + 11;
-      buttY = handY + 6;
-      tipTargetX = selfX - 46;
-      tipTargetY = selfY - 36;
-    } else if (this.facingDir === 2) {
-      handX = selfX + 8;
-      handY = selfY - 22;
-      buttX = handX - 11;
-      buttY = handY + 6;
-      tipTargetX = selfX + 46;
-      tipTargetY = selfY - 36;
-    } else {
-      handX = selfX + 3;
-      handY = selfY - 20;
-      buttX = handX - 4;
-      buttY = handY - 10;
-      tipTargetX = selfX + 22;
-      tipTargetY = selfY - 2;
+    this.renderRodVisuals(
+      anchor.containerDepth,
+      pose.handX,
+      pose.handY,
+      pose.buttX,
+      pose.buttY,
+      pose.midCtrlX,
+      pose.midCtrlY,
+      rod,
+      skinIndex,
+      time,
+    );
+
+    if (this.castChargePower > 0.005) {
+      this.renderPowerCastAim(anchor, rod, boatId, time);
     }
-
-    const breathe = Math.sin(time * 0.003) * 1.5;
-    this.rodTipX = tipTargetX;
-    this.rodTipY = tipTargetY + breathe;
-
-    this.renderRodVisuals(selfY, handX, handY, buttX, buttY, rod);
   }
 
   private renderRodVisuals(
-    selfY: number,
+    baseDepth: number,
     handX: number,
     handY: number,
     buttX: number,
     buttY: number,
+    midCtrlX: number,
+    midCtrlY: number,
     rod: RodConfig,
+    skinIndex: number,
+    time: number,
   ) {
     if (!this.rodGraphics) return;
     const rg = this.rodGraphics;
     rg.clear();
-    rg.setDepth(selfY + 6);
+    // Always sort strictly in front of BOTH the boat hull and character sprite (container.depth === baseDepth)
+    rg.setDepth(baseDepth + 12);
 
-    const rodCol = rod.visual?.rodHex ?? 0x854d0e;
-    const rodLight = rod.visual?.lightHex ?? 0xa16207;
-    const reelCol = rod.visual?.reelHex ?? 0x713f12;
-
-    if (rod.visual?.auraHex !== undefined) {
-      rg.fillStyle(rod.visual.auraHex, 0.24);
-      rg.fillCircle((handX + this.rodTipX) / 2, (handY + this.rodTipY) / 2, 25);
-    }
-    if (rod.visual?.hasAstralRing) {
-      const ringAngle = Date.now() * 0.004;
-      rg.lineStyle(1.5, 0xfde047, 0.82);
-      rg.strokeEllipse(this.rodTipX, this.rodTipY, 18, 10);
-      rg.fillStyle(0xe879f9, 0.95);
-      rg.fillCircle(this.rodTipX + Math.cos(ringAngle) * 9, this.rodTipY + Math.sin(ringAngle) * 5, 2);
-    }
-
-    // A. Rod Grip / Handle (from butt to hand)
-    rg.lineStyle(4.5, 0x1e293b, 1);
-    rg.beginPath();
-    rg.moveTo(buttX, buttY);
-    rg.lineTo(handX, handY);
-    rg.strokePath();
-
-    // Butt cap (metallic trim)
-    rg.fillStyle(rodLight, 1);
-    rg.fillCircle(buttX, buttY, 2.5);
-
-    // B. Spinning Reel
-    const reelX = handX;
-    const reelY = handY + 4;
-    rg.fillStyle(0x0f172a, 1);
-    rg.fillCircle(reelX, reelY, 4);
-    rg.fillStyle(reelCol, 1);
-    rg.fillCircle(reelX, reelY, 3);
-    // Spool line band
-    rg.fillStyle(0xffffff, 0.85);
-    rg.fillRect(reelX - 2, reelY - 1.5, 4, 3);
-    // Reel crank
-    rg.lineStyle(1.5, 0x0f172a, 1);
-    rg.lineBetween(reelX - 2, reelY + 2, reelX - 4, reelY + 5);
-
-    // C. Curved Tapered Blank (Thân Cần Câu uốn cong)
-    const midCtrlX = (handX + this.rodTipX) / 2;
-    const midCtrlY = (handY + this.rodTipY) / 2 + (this.isReeling || this.isBite ? 8 : 2);
-
-    const segments = 10;
-    let prevX = handX;
-    let prevY = handY;
-
+    const style = rodCraftPalette(rod);
+    const segments = 14;
+    const pts: { x: number; y: number }[] = [{ x: handX, y: handY }];
     for (let s = 1; s <= segments; s++) {
       const p = s / segments;
       const inv = 1 - p;
-      const curX = inv * inv * handX + 2 * inv * p * midCtrlX + p * p * this.rodTipX;
-      const curY = inv * inv * handY + 2 * inv * p * midCtrlY + p * p * this.rodTipY;
-
-      // Taper width from 3.5px down to 1.2px
-      const w = 3.5 * (1 - p * 0.65);
-      rg.lineStyle(w, rodCol, 1);
-      rg.lineBetween(prevX, prevY, curX, curY);
-
-      // Highlight stripe along top of blank
-      rg.lineStyle(Math.max(1, w * 0.4), rodLight, 0.7);
-      rg.lineBetween(prevX, prevY - 0.5, curX, curY - 0.5);
-
-      prevX = curX;
-      prevY = curY;
-    }
-
-    // D. Guides (Khoen cần) along the blank
-    [0.32, 0.62, 0.88].forEach((gp) => {
-      const inv = 1 - gp;
-      const gx = inv * inv * handX + 2 * inv * gp * midCtrlX + gp * gp * this.rodTipX;
-      const gy = inv * inv * handY + 2 * inv * gp * midCtrlY + gp * gp * this.rodTipY;
-      rg.fillStyle(0xffffff, 0.9);
-      rg.fillCircle(gx, gy - 1.5, 1.5);
-    });
-
-    // E. Special rod flourishes
-    if (rod.id === 'rod_twig') {
-      const leafP = 0.38;
-      const lx =
-        (1 - leafP) * (1 - leafP) * handX + 2 * (1 - leafP) * leafP * midCtrlX + leafP * leafP * this.rodTipX;
-      const ly =
-        (1 - leafP) * (1 - leafP) * handY + 2 * (1 - leafP) * leafP * midCtrlY + leafP * leafP * this.rodTipY;
-      rg.fillStyle(0x22c55e, 1);
-      rg.fillEllipse(lx - 2, ly - 3, 5, 2.5);
-    } else if (rod.id === 'rod_pro_carbon') {
-      [0.32, 0.62].forEach((gp) => {
-        const inv = 1 - gp;
-        const gx = inv * inv * handX + 2 * inv * gp * midCtrlX + gp * gp * this.rodTipX;
-        const gy = inv * inv * handY + 2 * inv * gp * midCtrlY + gp * gp * this.rodTipY;
-        rg.fillStyle(0xef4444, 1);
-        rg.fillRect(gx - 1.5, gy - 2, 3, 4);
+      pts.push({
+        x: inv * inv * handX + 2 * inv * p * midCtrlX + p * p * this.rodTipX,
+        y: inv * inv * handY + 2 * inv * p * midCtrlY + p * p * this.rodTipY,
       });
-    } else if (rod.id === 'rod_golden_legend') {
-      rg.fillStyle(0xef4444, 1);
-      rg.fillCircle(this.rodTipX, this.rodTipY, 2.5);
     }
 
-    // F. Character's Hands Gripping Handle (Đôi bàn tay ôm chặt cán cần)
-    const skinColor = 0xf6d3b3;
-    rg.fillStyle(skinColor, 1);
-    rg.lineStyle(1, 0x1e293b, 0.8);
-    rg.fillCircle(handX, handY, 3.5);
-    rg.strokeCircle(handX, handY, 3.5);
+    const sampleCurve = (p: number) => {
+      const inv = 1 - p;
+      return {
+        x: inv * inv * handX + 2 * inv * p * midCtrlX + p * p * this.rodTipX,
+        y: inv * inv * handY + 2 * inv * p * midCtrlY + p * p * this.rodTipY,
+      };
+    };
 
-    const backHandX = buttX + (handX - buttX) * 0.45;
-    const backHandY = buttY + (handY - buttY) * 0.45;
-    rg.fillCircle(backHandX, backHandY, 3.2);
-    rg.strokeCircle(backHandX, backHandY, 3.2);
+    const sampleNormal = (p: number) => {
+      const tx = 2 * (1 - p) * (midCtrlX - handX) + 2 * p * (this.rodTipX - midCtrlX);
+      const ty = 2 * (1 - p) * (midCtrlY - handY) + 2 * p * (this.rodTipY - midCtrlY);
+      const len = Math.hypot(tx, ty) || 1;
+      // Normal pointing visually upward (-Y) along the rod blank
+      let nx = -ty / len;
+      let ny = tx / len;
+      if (ny > 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      return { nx, ny, tx: tx / len, ty: ty / len };
+    };
+
+    // 0. Sleek Linear Aura Ribbon along blank (Tier 5-8 legendary/sovereign/divine/eternal rods)
+    if (style.auraRibbonHex !== undefined) {
+      const auraPulse = 0.2 + Math.sin(time * 0.006) * 0.06;
+      for (let s = 1; s <= segments; s++) {
+        const p = s / segments;
+        const w = 11.5 * (1 - p * 0.35);
+        rg.lineStyle(w, style.auraRibbonHex, auraPulse);
+        rg.lineBetween(pts[s - 1]!.x, pts[s - 1]!.y, pts[s]!.x, pts[s]!.y);
+      }
+      rg.fillStyle(style.auraRibbonHex, auraPulse * 1.1);
+      rg.fillCircle(this.rodTipX, this.rodTipY, 7.5);
+    }
+
+    // A. Crafted Rod Grip & Handle (Butt -> Hand) with crisp dark ink silhouette
+    rg.lineStyle(7.6, style.outlineHex, 0.96);
+    rg.lineBetween(buttX, buttY, handX, handY);
+    rg.lineStyle(5.0, style.gripHex, 1);
+    rg.lineBetween(buttX, buttY, handX, handY);
+
+    // Tactile grip wrap accents along handle
+    const handleDx = handX - buttX;
+    const handleDy = handY - buttY;
+    for (const frac of [0.25, 0.5, 0.74]) {
+      const wx = buttX + handleDx * frac;
+      const wy = buttY + handleDy * frac;
+      rg.lineStyle(1.4, style.gripWrapHex, 0.9);
+      rg.lineBetween(wx - 1.5, wy - 2.2, wx + 1.5, wy + 2.2);
+    }
+
+    // Metallic pommel butt cap with dark rim & bright glint
+    rg.fillStyle(style.outlineHex, 0.96);
+    rg.fillCircle(buttX, buttY, 4.2);
+    rg.fillStyle(style.pommelHex, 1);
+    rg.fillCircle(buttX, buttY, 2.9);
+    rg.fillStyle(0xffffff, 0.7);
+    rg.fillCircle(buttX - 0.8, buttY - 0.8, 1.0);
+
+    // B. Spinning Reel (mounted on stem below foregrip, animated crank while reeling!)
+    const reelAnchor = sampleCurve(0.06);
+    const reelStemSide = this.facingDir === 1 ? -1 : 1;
+    const reelX = reelAnchor.x + reelStemSide * 2;
+    const reelY = reelAnchor.y + 6.5;
+
+    // Reel stem foot
+    rg.lineStyle(3.2, style.outlineHex, 0.95);
+    rg.lineBetween(reelAnchor.x, reelAnchor.y + 1, reelX, reelY);
+    rg.lineStyle(1.6, style.ferruleHex, 1);
+    rg.lineBetween(reelAnchor.x, reelAnchor.y + 1, reelX, reelY);
+
+    // Reel housing & spool
+    rg.fillStyle(style.outlineHex, 0.96);
+    rg.fillCircle(reelX, reelY, 5.4);
+    rg.fillStyle(style.reelHex, 1);
+    rg.fillCircle(reelX, reelY, 4.1);
+    // Spooled fishing line band
+    rg.fillStyle(0xf8fafc, 0.92);
+    rg.fillRect(reelX - 2.3, reelY - 1.6, 4.6, 3.0);
+    rg.lineStyle(1.1, style.outlineHex, 0.7);
+    rg.strokeRect(reelX - 2.3, reelY - 1.6, 4.6, 3.0);
+    // Specular glint on reel rim
+    rg.fillStyle(0xffffff, 0.75);
+    rg.fillCircle(reelX - 1.3, reelY - 2.1, 1.0);
+
+    // Animated spinning reel crank arm (rotates smoothly while reeling!)
+    const crankAngle = this.isReeling ? time * 0.028 : Math.PI * 0.72;
+    const crankEndX = reelX + Math.cos(crankAngle) * 5.2;
+    const crankEndY = reelY + Math.sin(crankAngle) * 5.2;
+    rg.lineStyle(2.4, style.outlineHex, 0.95);
+    rg.lineBetween(reelX, reelY, crankEndX, crankEndY);
+    rg.lineStyle(1.3, 0xe2e8f0, 1);
+    rg.lineBetween(reelX, reelY, crankEndX, crankEndY);
+    rg.fillStyle(style.pommelHex, 1);
+    rg.fillCircle(crankEndX, crankEndY, 1.8);
+
+    // C. Curved Tapered Blank — 3 High-Contrast Layered Passes (Ink Outline -> Body -> Specular Highlight)
+    // Pass 1: Bold dark outer silhouette so EVERY rod pops sharply against dark rain, ocean, and boat decks
+    for (let s = 1; s <= segments; s++) {
+      const p = s / segments;
+      const bodyW = 5.2 * (1 - p * 0.62); // 5.2px at grip -> 2.0px at tip
+      rg.lineStyle(bodyW + 2.8, style.outlineHex, 0.95);
+      rg.lineBetween(pts[s - 1]!.x, pts[s - 1]!.y, pts[s]!.x, pts[s]!.y);
+    }
+
+    // Pass 2: Rich tapered rod shaft core
+    for (let s = 1; s <= segments; s++) {
+      const p = s / segments;
+      const bodyW = 5.2 * (1 - p * 0.62);
+      rg.lineStyle(bodyW, style.bodyHex, 1);
+      rg.lineBetween(pts[s - 1]!.x, pts[s - 1]!.y, pts[s]!.x, pts[s]!.y);
+    }
+
+    // Pass 3: Crisp upper-bevel specular rim highlight (and bright metallic rim on dark rods)
+    for (let s = 1; s <= segments; s++) {
+      const p = s / segments;
+      const bodyW = 5.2 * (1 - p * 0.62);
+      const { nx, ny } = sampleNormal(p);
+      const off = Math.max(0.6, bodyW * 0.24);
+      rg.lineStyle(Math.max(1.2, bodyW * 0.42), style.lightHex, 0.92);
+      rg.lineBetween(
+        pts[s - 1]!.x + nx * off,
+        pts[s - 1]!.y + ny * off,
+        pts[s]!.x + nx * off,
+        pts[s]!.y + ny * off,
+      );
+      if (style.rimAccentHex !== undefined) {
+        rg.lineStyle(Math.max(0.85, bodyW * 0.22), style.rimAccentHex, 0.55);
+        rg.lineBetween(
+          pts[s - 1]!.x + nx * (off + 0.4),
+          pts[s - 1]!.y + ny * (off + 0.4),
+          pts[s]!.x + nx * (off + 0.4),
+          pts[s]!.y + ny * (off + 0.4),
+        );
+      }
+    }
+
+    // D. Ferrule section collars + Metallic Eyelet Guides (Khoen cần) + Guide Thread
+    const guideStops = [0.22, 0.46, 0.7, 0.9];
+    const guidePositions: { x: number; y: number }[] = [];
+    for (const gp of guideStops) {
+      const pt = sampleCurve(gp);
+      const { nx, ny } = sampleNormal(gp);
+      // Underside (towards water/line) is opposite of upward normal
+      const gx = pt.x - nx * 2.6;
+      const gy = pt.y - ny * 2.6;
+      guidePositions.push({ x: gx, y: gy });
+
+      // Ferrule wrap band around the blank at each guide
+      rg.lineStyle(2.6, style.ferruleHex, 0.95);
+      rg.lineBetween(pt.x - nx * 2.2, pt.y - ny * 2.2, pt.x + nx * 2.2, pt.y + ny * 2.2);
+
+      // Eyelet ring (dark rim + gleaming metallic eyelet)
+      rg.fillStyle(style.outlineHex, 0.95);
+      rg.fillCircle(gx, gy, 2.2);
+      rg.fillStyle(style.guideHex, 0.96);
+      rg.fillCircle(gx, gy, 1.25);
+    }
+
+    // Faint taut fishing line running from reel spool along the underside eyelets to the tip ring
+    rg.lineStyle(0.95, 0xf8fafc, 0.52);
+    rg.beginPath();
+    rg.moveTo(reelX, reelY - 1);
+    for (const gp of guidePositions) {
+      rg.lineTo(gp.x, gp.y);
+    }
+    rg.lineTo(this.rodTipX, this.rodTipY);
+    rg.strokePath();
+
+    // Tip-Top Eyelet Ring at exact (rodTipX, rodTipY)
+    rg.fillStyle(style.outlineHex, 0.96);
+    rg.fillCircle(this.rodTipX, this.rodTipY, 3.0);
+    rg.fillStyle(style.tipAccentHex ?? style.guideHex, 1);
+    rg.fillCircle(this.rodTipX, this.rodTipY, 1.8);
+
+    // E. Iconic Tier-Specific Craft Details (All 8 Rods Distinct!)
+    if (rod.id === 'rod_twig') {
+      // Twin vibrant green forest leaves sprouting from the wooden branch
+      for (const [lp, size] of [
+        [0.34, 1.0],
+        [0.58, 0.8],
+      ] as const) {
+        const pt = sampleCurve(lp);
+        const { nx, ny } = sampleNormal(lp);
+        const lx = pt.x + nx * 4.5;
+        const ly = pt.y + ny * 4.5;
+        rg.fillStyle(0x090d16, 0.9);
+        rg.fillEllipse(lx, ly, 8.5 * size, 4.6 * size);
+        rg.fillStyle(0x22c55e, 1);
+        rg.fillEllipse(lx, ly, 6.8 * size, 3.3 * size);
+        rg.fillStyle(0x86efac, 0.95);
+        rg.fillEllipse(lx - 0.6, ly - 0.5, 3.6 * size, 1.4 * size);
+      }
+    } else if (rod.id === 'rod_wooden') {
+      // Classic varnished bamboo node rings
+      for (const np of [0.28, 0.54, 0.78]) {
+        const pt = sampleCurve(np);
+        const { nx, ny } = sampleNormal(np);
+        rg.lineStyle(2.2, 0x451a03, 0.95);
+        rg.lineBetween(pt.x - nx * 2.5, pt.y - ny * 2.5, pt.x + nx * 2.5, pt.y + ny * 2.5);
+      }
+    } else if (rod.id === 'rod_fiberglass') {
+      // Sleek white-cyan racing stripes
+      for (const sp of [0.18, 0.36]) {
+        const pt = sampleCurve(sp);
+        const { nx, ny } = sampleNormal(sp);
+        rg.lineStyle(2.6, 0xffffff, 0.92);
+        rg.lineBetween(pt.x - nx * 2.4, pt.y - ny * 2.4, pt.x + nx * 2.4, pt.y + ny * 2.4);
+      }
+    } else if (rod.id === 'rod_pro_carbon') {
+      // Bold crimson racing wraps + ruby sight tip
+      for (const cp of [0.22, 0.46, 0.7]) {
+        const pt = sampleCurve(cp);
+        const { nx, ny } = sampleNormal(cp);
+        rg.lineStyle(3.2, 0xef4444, 0.96);
+        rg.lineBetween(pt.x - nx * 2.6, pt.y - ny * 2.6, pt.x + nx * 2.6, pt.y + ny * 2.6);
+      }
+      rg.fillStyle(0xfef08a, 0.9);
+      rg.fillCircle(this.rodTipX, this.rodTipY, 1.3);
+    } else if (rod.id === 'rod_golden_legend') {
+      // 24K golden crest gem at tip + sparkling royal glint
+      const sparkle = 3.2 + Math.sin(time * 0.01) * 1.0;
+      rg.fillStyle(0xef4444, 1);
+      rg.fillCircle(this.rodTipX, this.rodTipY, 2.7);
+      rg.lineStyle(1.4, 0xfef08a, 0.95);
+      rg.lineBetween(this.rodTipX - sparkle, this.rodTipY, this.rodTipX + sparkle, this.rodTipY);
+      rg.lineBetween(this.rodTipX, this.rodTipY - sparkle, this.rodTipX, this.rodTipY + sparkle);
+    } else if (rod.id === 'rod_abyssal') {
+      // Pulsing bioluminescent cyan runes + glowing abyssal crystal tip
+      const glow = 0.75 + Math.sin(time * 0.008) * 0.25;
+      for (const rp of [0.26, 0.52, 0.76]) {
+        const pt = sampleCurve(rp);
+        rg.fillStyle(0x22d3ee, glow);
+        rg.fillCircle(pt.x, pt.y, 2.3);
+      }
+      rg.fillStyle(0x22d3ee, 0.45);
+      rg.fillCircle(this.rodTipX, this.rodTipY, 5.5);
+      rg.fillStyle(0xffffff, 0.95);
+      rg.fillCircle(this.rodTipX, this.rodTipY, 2.0);
+    } else if (rod.id === 'rod_divine_radiance') {
+      // Radiant golden solar cross flare at tip + celestial rings along shaft
+      const ray = 5.5 + Math.sin(time * 0.01) * 1.4;
+      for (const hp of [0.32, 0.62]) {
+        const pt = sampleCurve(hp);
+        rg.lineStyle(1.6, 0xfde047, 0.95);
+        rg.strokeCircle(pt.x, pt.y, 4.2);
+      }
+      rg.lineStyle(1.8, 0xfde047, 0.95);
+      rg.lineBetween(this.rodTipX - ray, this.rodTipY, this.rodTipX + ray, this.rodTipY);
+      rg.lineBetween(this.rodTipX, this.rodTipY - ray, this.rodTipX, this.rodTipY + ray);
+      rg.fillStyle(0xffffff, 1);
+      rg.fillCircle(this.rodTipX, this.rodTipY, 2.4);
+    } else if (rod.id === 'rod_eternal_cosmos') {
+      // Orbiting golden Astral Ring + twin starlight moons around tip!
+      const ringAngle = time * 0.0045;
+      rg.lineStyle(2.0, 0xfde047, 0.92);
+      rg.strokeEllipse(this.rodTipX, this.rodTipY, 20, 10.5);
+      rg.lineStyle(1.2, 0x67e8f9, 0.72);
+      rg.strokeEllipse(this.rodTipX, this.rodTipY, 15, 14);
+      rg.fillStyle(0xe879f9, 1);
+      rg.fillCircle(this.rodTipX + Math.cos(ringAngle) * 10, this.rodTipY + Math.sin(ringAngle) * 5.2, 2.5);
+      rg.fillStyle(0x67e8f9, 1);
+      rg.fillCircle(
+        this.rodTipX + Math.cos(ringAngle + Math.PI) * 10,
+        this.rodTipY + Math.sin(ringAngle + Math.PI) * 5.2,
+        2.1,
+      );
+      rg.fillStyle(0xffffff, 1);
+      rg.fillCircle(this.rodTipX, this.rodTipY, 2.3);
+    }
+
+    // F. Character's Two Gripping Hands (Using Actual Character Skin Tone!)
+    const clampedSkin = Math.max(0, Math.min(SKIN_TONES.length - 1, Math.floor(skinIndex || 0)));
+    const skinColor = cssHexToNumber(SKIN_TONES[clampedSkin], 0xf6d3b3);
+
+    // Front hand wrapping reel seat / foregrip
+    rg.fillStyle(skinColor, 1);
+    rg.lineStyle(1.4, style.outlineHex, 0.95);
+    rg.fillCircle(handX, handY, 3.8);
+    rg.strokeCircle(handX, handY, 3.8);
+
+    // Rear hand gripping lower handle
+    const backHandX = buttX + handleDx * 0.42;
+    const backHandY = buttY + handleDy * 0.42;
+    rg.fillStyle(skinColor, 1);
+    rg.fillCircle(backHandX, backHandY, 3.3);
+    rg.strokeCircle(backHandX, backHandY, 3.3);
   }
 
   cleanupVisuals() {
@@ -980,6 +1571,7 @@ export class InWorldFishingController {
     this.active = false;
     this.isLanding = false;
     this.isReadyOnly = false;
+    this.castChargePower = 0;
     this.readyRod = null;
     this.params = null;
     if (!this.isRemote) {

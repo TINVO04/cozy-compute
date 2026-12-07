@@ -94,6 +94,13 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     await checkOtpDailyIpQuota(ctx, ip);
 
     const body = sendOtpSchema.parse(req.body);
+    if (!ctx.config.REQUIRE_EMAIL_VERIFICATION) {
+      return {
+        ok: true,
+        emailVerificationRequired: false,
+        message: 'Xác thực email hiện đang tạm tắt — bạn có thể tạo tài khoản trực tiếp.',
+      };
+    }
     const taken = await ctx.db.query<{ id: string; email_verified: boolean }>(
       'SELECT id, coalesce(email_verified, true) AS email_verified FROM users WHERE lower(email) = $1',
       [body.email],
@@ -137,6 +144,7 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
       const sent = await ctx.mailer.sendOtpEmail(body.email, otpCode);
       if (!sent) throw new Error('Mailer returned false (SMTP unconfigured or failed)');
     } catch (err) {
+      await ctx.redis.del(cooldownKey, `otp:${body.email}`).catch(() => undefined);
       ctx.log.error({ err, email: body.email }, 'Failed to deliver OTP email');
       throw new AppError(
         500,
@@ -292,7 +300,7 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     }
     if (u.status === 'suspended') throw new AppError(403, 'suspended', 'This account is suspended.');
     await clearLoginFailures(ctx, body.email, ip);
-    if (!u.email_verified) {
+    if (ctx.config.REQUIRE_EMAIL_VERIFICATION && !u.email_verified) {
       const otpCode = generateSecureOtp();
       const cooldownKey = `otp:cooldown:${body.email}`;
       const inCooldown = await ctx.redis.get(cooldownKey);
