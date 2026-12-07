@@ -5,6 +5,7 @@ export const STORAGE_KEYS = {
   RECONNECT: 'cozy.reconnect',
   MUTED: 'cozy.muted',
   ZOOM: 'cozy.zoom',
+  SKILL_KEYBINDS: 'cozy.skill_keybinds',
   GRAPHICS_QUALITY: 'cozy.graphics_quality',
 } as const;
 

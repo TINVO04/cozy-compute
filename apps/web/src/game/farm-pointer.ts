@@ -12,3 +12,36 @@ export function isCanvasPointerEvent(scene: Phaser.Scene, pointer?: Phaser.Input
   if (target && canvas && target !== canvas) return false;
   return true;
 }
+
+/**
+ * Returns true when a Phaser pointer event represents a right mouse button click/hold.
+ * Returns false for programmatic `emit('pointerdown')` calls where `pointer` is undefined.
+ */
+export function isRightClickPointer(pointer?: Phaser.Input.Pointer): boolean {
+  if (!pointer) return false;
+  if (typeof pointer.rightButtonDown === 'function' && pointer.rightButtonDown()) return true;
+  const mouseEvent = pointer.event as { button?: number; buttons?: number } | undefined;
+  return mouseEvent?.button === 2 || ((mouseEvent?.buttons ?? 0) & 2) !== 0;
+}
+
+/**
+ * Guards Phaser canvas pointer handlers so both React HUD overlay clicks and
+ * right-click movement clicks are ignored by primary left-click interactions.
+ */
+export function isPrimaryCanvasPointerEvent(scene: Phaser.Scene, pointer?: Phaser.Input.Pointer): boolean {
+  return isCanvasPointerEvent(scene, pointer) && !isRightClickPointer(pointer);
+}
+
+/**
+ * Attaches a `pointerdown` handler that suppresses right-click mouse events while
+ * preserving primary clicks and programmatic `emit('pointerdown')` calls (e.g. `E` key).
+ */
+export function onPrimaryPointerDown(
+  obj: Phaser.GameObjects.GameObject,
+  handler: (pointer?: Phaser.Input.Pointer) => void,
+): void {
+  obj.on('pointerdown', (pointer?: Phaser.Input.Pointer) => {
+    if (isRightClickPointer(pointer)) return;
+    handler(pointer);
+  });
+}

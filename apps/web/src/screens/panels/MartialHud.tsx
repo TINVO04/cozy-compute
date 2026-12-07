@@ -7,7 +7,9 @@ import {
   type MartialSnapshot,
 } from '@cozy/game-data';
 import { net } from '../../game/net';
+import { detectSkillPreset, findSkillByKeyboardEvent, getSuppressedMoveKeys } from '../../lib/skill-keybinds';
 import { useUi } from '../../lib/store';
+import { SkillKeybindModal } from './SkillKeybindModal';
 import './martial.css';
 
 const send = (action: string, extra = {}) => net.send('martial:action', { action, ...extra });
@@ -15,7 +17,9 @@ export function MartialHud() {
   const [state, setState] = useState<MartialSnapshot | null>(null);
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [keybindOpen, setKeybindOpen] = useState(false);
   const panel = useUi((s) => s.panel);
+  const skillKeybinds = useUi((s) => s.skillKeybinds);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -32,10 +36,26 @@ export function MartialHud() {
     if (open) menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
     const key = (e: KeyboardEvent) => {
       const el = document.activeElement as HTMLElement | null;
-      if (el?.matches('input, textarea, select') || el?.isContentEditable || panel || e.repeat) return;
+      if (
+        el?.matches('input, textarea, select') ||
+        el?.isContentEditable ||
+        panel ||
+        keybindOpen ||
+        e.repeat
+      ) {
+        return;
+      }
       if (e.key === 'Escape') {
         setOpen(false);
         triggerRef.current?.focus();
+      }
+      if (!open) {
+        const skill = findSkillByKeyboardEvent(e, skillKeybinds);
+        if (skill) {
+          e.preventDefault();
+          send('cast', { skill: skill.id });
+          return;
+        }
       }
       if (e.code === 'KeyE') {
         e.preventDefault();
@@ -59,17 +79,10 @@ export function MartialHud() {
           first?.focus();
         }
       }
-      if (!open) {
-        const skill = MARTIAL_SKILLS.find((s) => s.key === e.key);
-        if (skill) {
-          e.preventDefault();
-          send('cast', { skill: skill.id });
-        }
-      }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [open, panel]);
+  }, [open, panel, keybindOpen, skillKeybinds]);
   const sid = net.room?.sessionId;
   const me = state?.fighters.find((f) => f.sid === sid);
   const match = state?.match;
@@ -79,6 +92,9 @@ export function MartialHud() {
   const pos = net.room?.state?.players?.get(sid);
   const nearMaster = pos && caveNear(pos, MARTIAL_MASTER, 100);
   const name = (id: string) => state?.fighters.find((f) => f.sid === id)?.name ?? 'Võ sĩ';
+  const preset = detectSkillPreset(skillKeybinds);
+  const eIsSkill = MARTIAL_SKILLS.some((s) => skillKeybinds[s.id] === 'E');
+  const suppressedMove = getSuppressedMoveKeys(skillKeybinds, 'martial', 0);
   return (
     <div className="martial-hud">
       <div className="martial-heading">
@@ -87,7 +103,7 @@ export function MartialHud() {
           <span>{match ? name(match.a) + '  ⚔  ' + name(match.b) : 'Võ đường Bửu Long'}</span>
         </div>
         <button ref={triggerRef} onClick={() => setOpen(true)}>
-          Võ đường [E]
+          {eIsSkill ? 'Võ đường' : 'Võ đường [E]'}
         </button>
         <button onClick={() => void net.goTown('martial')}>
           {fighting ? 'Rời sân (xử thua)' : 'Về thị trấn'}
@@ -128,20 +144,32 @@ export function MartialHud() {
               'Đang kết nối võ đường…'
             )}
           </div>
-          <button
-            type="button"
-            className="martial-collapse-btn"
-            title={collapsed ? 'Hiện danh sách chiêu (H)' : 'Thu gọn danh sách chiêu (H)'}
-            aria-label={collapsed ? 'Hiện danh sách chiêu' : 'Thu gọn danh sách chiêu'}
-            onClick={() => setCollapsed((v) => !v)}
-          >
-            {collapsed ? 'Hiện chiêu ▴' : 'Thu gọn ▾'}
-          </button>
+          <div className="martial-vitals-actions">
+            <button
+              type="button"
+              className="martial-collapse-btn"
+              title="Tùy chỉnh phím dùng chiêu (1–8 / QWERASD)"
+              aria-label="Sửa phím chiêu"
+              onClick={() => setKeybindOpen(true)}
+            >
+              Phím: {preset === 'qwerasd' ? 'QWERASD' : preset === 'default' ? '1–8' : 'Tùy chỉnh'} ⚙
+            </button>
+            <button
+              type="button"
+              className="martial-collapse-btn"
+              title={collapsed ? 'Hiện danh sách chiêu (H)' : 'Thu gọn danh sách chiêu (H)'}
+              aria-label={collapsed ? 'Hiện danh sách chiêu' : 'Thu gọn danh sách chiêu'}
+              onClick={() => setCollapsed((v) => !v)}
+            >
+              {collapsed ? 'Hiện chiêu ▴' : 'Thu gọn ▾'}
+            </button>
+          </div>
         </div>
         <div className="martial-skills">
           {MARTIAL_SKILLS.map((s) => {
             const learned = me?.learned.includes(s.id);
             const remaining = Math.max(0, ((me?.cooldowns[s.id] ?? 0) - (state?.now ?? 0)) / 1000);
+            const keyLabel = skillKeybinds[s.id];
             return (
               <button
                 key={s.id}
@@ -151,10 +179,10 @@ export function MartialHud() {
                   (me?.energy ?? 0) < s.energy ||
                   (!!match && fighting && (state?.now ?? 0) < match.startsAt)
                 }
-                title={s.description + ' ' + s.energy + ' nội lực. Hồi ' + s.cooldown / 1000 + ' giây.'}
+                title={`[${keyLabel}] ${s.description} ${s.energy} nội lực. Hồi ${s.cooldown / 1000} giây.`}
                 onClick={() => send('cast', { skill: s.id })}
               >
-                <kbd>{s.key}</kbd>
+                <kbd>{keyLabel}</kbd>
                 <strong>{s.name}</strong>
                 <span>
                   {!learned
@@ -167,8 +195,13 @@ export function MartialHud() {
             );
           })}
         </div>
-        <small>WASD hướng kiếm · 1–8 chiêu · H ẩn/hiện · E võ đường</small>
+        <small>
+          {suppressedMove.size > 0
+            ? 'Chuột phải / Mũi tên hướng · Phím chiêu tùy chỉnh · H ẩn/hiện'
+            : 'WASD / Chuột phải · Phím chiêu tùy chỉnh · H ẩn/hiện · E võ đường'}
+        </small>
       </div>
+      <SkillKeybindModal open={keybindOpen} mode="martial" onClose={() => setKeybindOpen(false)} />
       {open ? (
         <div className="martial-backdrop backdrop" onClick={() => setOpen(false)}>
           <div

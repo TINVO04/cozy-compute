@@ -10,7 +10,7 @@ import Phaser from 'phaser';
 import { useFarmUi, type FarmNearbyTarget } from '../lib/farm-store';
 import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
-import { isCanvasPointerEvent } from './farm-pointer';
+import { isPrimaryCanvasPointerEvent } from './farm-pointer';
 
 const BOAT_TEXTURE_MAP: Record<MerchantBoatSpriteKey, string> = {
   merchant_boat_flower: 'farm:boat:flower',
@@ -116,7 +116,7 @@ export class FarmFloatingMarketManager {
       };
 
       sprite.setInteractive({ useHandCursor: true }).on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-        if (!isCanvasPointerEvent(this.scene, pointer)) return;
+        if (!isPrimaryCanvasPointerEvent(this.scene, pointer)) return;
         play('farm_boat_horn');
         useFarmUi.getState().setActiveMarketBoatId(boatInfo.boatId);
         useFarmUi.getState().requestFarmInteract(target);

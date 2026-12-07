@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { SHOWROOM_PEDESTALS, VEHICLE_DISPLAYS, vehicleById, type ShowroomPedestalDef } from '@cozy/game-data';
 import { ensureVehicleTexture } from '../art/vehicle';
 import { useUi } from '../lib/store';
+import { isRightClickPointer } from './farm-pointer';
 
 export const SHOWROOM_TEXTURE_KEY = 'showroom:interior:v2';
 export const SHOWROOM_PEDESTAL_WIDTH = 136;
@@ -745,7 +746,10 @@ export function populateShowroomElements(scene: Phaser.Scene): ShowroomDisplayCo
       .setOrigin(0.5);
     if (typeof leftBtn.setInteractive === 'function') {
       leftBtn.setInteractive({ useHandCursor: true });
-      leftBtn.on?.('pointerdown', () => useUi.getState().cycleShowroomPedestal(-1, pedestal.index));
+      leftBtn.on?.('pointerdown', (pointer?: Phaser.Input.Pointer) => {
+        if (isRightClickPointer(pointer)) return;
+        useUi.getState().cycleShowroomPedestal(-1, pedestal.index);
+      });
     }
 
     const rightBtn = scene.add
@@ -758,7 +762,10 @@ export function populateShowroomElements(scene: Phaser.Scene): ShowroomDisplayCo
       .setOrigin(0.5);
     if (typeof rightBtn.setInteractive === 'function') {
       rightBtn.setInteractive({ useHandCursor: true });
-      rightBtn.on?.('pointerdown', () => useUi.getState().cycleShowroomPedestal(1, pedestal.index));
+      rightBtn.on?.('pointerdown', (pointer?: Phaser.Input.Pointer) => {
+        if (isRightClickPointer(pointer)) return;
+        useUi.getState().cycleShowroomPedestal(1, pedestal.index);
+      });
     }
 
     labelContainer.add(categoryText);
