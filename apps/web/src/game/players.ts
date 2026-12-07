@@ -1823,6 +1823,7 @@ export class PlayerLayer {
   private $: ReturnType<typeof getStateCallbacks>;
   private crowdLod = new AdaptiveCrowdController();
   private remotePeersScratch: PeerPositionRef[] = [];
+  private lastRealFrameAt = 0;
   public lastCrowdSummary: CrowdFrameSummary | null = null;
 
   constructor(
@@ -1947,7 +1948,11 @@ export class PlayerLayer {
         this.seq = p.seq;
         this.lastSent = null;
         this.sendAcc = 50;
-        this.scene.cameras.main.startFollow(av.container, true, 0.12, 0.12);
+        const isTilemapScene = this.scene.scene.key === 'farm' || this.scene.scene.key === 'farm_valley';
+        if (this.scene.scene.key !== 'apartment') {
+          this.scene.cameras.main.centerOn(p.x, p.y);
+          this.scene.cameras.main.startFollow(av.container, isTilemapScene, 0.16, 0.16);
+        }
       }
       const $p = this.$(p as never) as unknown as Callbacks;
       this.playerCleanup.set(sid, [
@@ -1998,10 +2003,20 @@ export class PlayerLayer {
 
   update(dtMs: number, time = 0) {
     if (!this.room.connection.isOpen) return;
-    const dt = dtMs / 1000;
+    // Measure real wall-clock frame time so prediction stays clock-locked to the authoritative server
+    // and AdaptiveCrowdController sees true FPS drops (Phaser's `delta` is smoothed/clamped by TimeStep).
+    const now = performance.now();
+    const rawRealDt = this.lastRealFrameAt > 0 ? now - this.lastRealFrameAt : dtMs;
+    this.lastRealFrameAt = now;
+    const realDtMs =
+      Number.isFinite(rawRealDt) && rawRealDt >= 1 && rawRealDt <= 250
+        ? rawRealDt
+        : Math.max(1, Math.min(100, dtMs));
+    const moveDtMs = Math.min(100, realDtMs);
+    const dt = moveDtMs / 1000;
     // A sequence identifies a direction change, not a redundant repeat of a held key.
     // WebSockets are reliable: send changes immediately, with a 1 Hz keepalive.
-    this.sendAcc += dtMs;
+    this.sendAcc += moveDtMs;
     const changed = !this.lastSent || this.input.x !== this.lastSent.x || this.input.y !== this.lastSent.y;
     const sendInterval = 1000;
     if (this.self && (this.seq === 0 || changed || this.sendAcc >= sendInterval)) {
@@ -2024,8 +2039,8 @@ export class PlayerLayer {
           this.world.speed = av.vehicle ? drivingSpeed(av.vehicle, before.x, before.y, true) : PLAYER_SPEED;
         }
       }
-      const next = this.prediction.predict(this.seq, this.input, dtMs, this.world);
-      const display = smoothMovement(av.container, before, next, dtMs);
+      const next = this.prediction.predict(this.seq, this.input, moveDtMs, this.world);
+      const display = smoothMovement(av.container, before, next, moveDtMs);
       av.container.setPosition(display.x, display.y);
       if (moving) {
         if (this.input.x < 0) av.dir = 1;
@@ -2039,13 +2054,17 @@ export class PlayerLayer {
       } else if (moving) av.updateAnim();
       this.onSelfMove?.(next.x, next.y);
     }
+    // Keep camera follow frame-rate-independent across 60Hz/120Hz/144Hz displays and micro-hitches.
+    const cam = this.scene.cameras?.main;
+    if (cam && this.self && this.scene.scene.key !== 'apartment') {
+      const followLerp = 1 - Math.exp(-10 * dt);
+      cam.setLerp(followLerp, followLerp);
+    }
     // Interpolate remote players, apply adaptive crowd LOD & camera culling, run micro-animations, and depth-sort visible avatars.
-    const now = performance.now();
-    this.crowdLod.recordFrame(dtMs);
+    this.crowdLod.recordFrame(realDtMs);
 
     const ui = useUi.getState();
     const lighting = calculateBienHoaLighting(ui.weather.solarHour, ui.weather);
-    const cam = this.scene.cameras?.main;
     const viewport = buildPaddedViewport(cam?.worldView, 160);
     const focusX = this.self ? this.self.container.x : cam ? cam.worldView.centerX : 0;
     const focusY = this.self ? this.self.container.y : cam ? cam.worldView.centerY : 0;
@@ -2119,16 +2138,18 @@ export class PlayerLayer {
     for (const [sid, av] of this.avatars) {
       if (sid === this.selfSessionId) {
         av.setLod('full');
-        av.update(dtMs, time, selfCtx);
-        if (av.container.depth !== av.container.y) av.container.setDepth(av.container.y);
+        av.update(moveDtMs, time, selfCtx);
+        const depth = Math.round(av.container.y);
+        if (av.container.depth !== depth) av.container.setDepth(depth);
         continue;
       }
       const tier = tiers.get(sid) ?? 'full';
       av.setLod(tier);
       if (tier === 'offscreen') continue;
       av.updateAnim();
-      av.update(dtMs, time, tier === 'full' ? peerFullCtx : peerLiteCtx);
-      if (av.container.depth !== av.container.y) av.container.setDepth(av.container.y);
+      av.update(moveDtMs, time, tier === 'full' ? peerFullCtx : peerLiteCtx);
+      const depth = Math.round(av.container.y);
+      if (av.container.depth !== depth) av.container.setDepth(depth);
     }
   }
 

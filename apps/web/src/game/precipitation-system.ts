@@ -36,6 +36,22 @@ function isPointInFarmPond(x: number, y: number): boolean {
   return !FARM_BRIDGES.some((b) => pointInRect(x, y, b));
 }
 
+interface SplashParticle {
+  img: Phaser.GameObjects.Image;
+  kind: 'ripple' | 'bead' | 'bubble' | 'land';
+  active: boolean;
+  elapsed: number;
+  duration: number;
+  startY: number;
+  endY: number;
+  peakY: number;
+  startScaleX: number;
+  startScaleY: number;
+  endScaleX: number;
+  endScaleY: number;
+  startAlpha: number;
+}
+
 export class PrecipitationSystem {
   private scene: Phaser.Scene;
   private rainStreaks: Phaser.GameObjects.Graphics | null = null;
@@ -46,10 +62,10 @@ export class PrecipitationSystem {
   private autoLightningTimer: Phaser.Time.TimerEvent | null = null;
   private lastLightningAt = 0;
   private isFlashing = false;
-  private ripplePool: Phaser.GameObjects.Image[] = [];
-  private beadPool: Phaser.GameObjects.Image[] = [];
-  private bubblePool: Phaser.GameObjects.Image[] = [];
-  private landSplashPool: Phaser.GameObjects.Image[] = [];
+  private ripplePool: SplashParticle[] = [];
+  private beadPool: SplashParticle[] = [];
+  private bubblePool: SplashParticle[] = [];
+  private landSplashPool: SplashParticle[] = [];
   private rainCleared = true;
 
   constructor(scene: Phaser.Scene) {
@@ -64,26 +80,27 @@ export class PrecipitationSystem {
     const mapW = isOcean ? OCEAN_WIDTH : isFarm ? FARM_WIDTH : MAP_WIDTH;
     const mapH = isOcean ? OCEAN_HEIGHT : isFarm ? FARM_HEIGHT : MAP_HEIGHT;
 
-    // 1. Wet ground reflection sheen overlay (darkens and gives glistening sheen when wet)
+    // 1. Wet ground reflection sheen overlay (NORMAL blend avoids MULTIPLY WebGL pipeline flush)
     this.wetGroundOverlay = this.scene.add
       .rectangle(0, 0, mapW, mapH, 0x0f172a)
       .setOrigin(0, 0)
       .setDepth(-4)
       .setAlpha(0)
-      .setBlendMode(Phaser.BlendModes.MULTIPLY);
+      .setVisible(false);
 
     // 2. High-performance Canvas/Graphics Rain Streaks Batcher
     this.rainStreaks = this.scene.add.graphics();
     this.rainStreaks.setName('weather:rain');
     this.rainStreaks.setDepth(2900); // above props and players, below UI
 
-    // 3. Lightning flash screen overlay
+    // 3. Lightning flash screen overlay (hidden when idle)
     this.lightningFlash = this.scene.add
       .rectangle(0, 0, mapW, mapH, 0xf0fdf4)
       .setOrigin(0, 0)
       .setDepth(3500)
       .setAlpha(0)
-      .setBlendMode(Phaser.BlendModes.ADD);
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setVisible(false);
 
     // Initialize drop pool
     const POOL_SIZE = 350;
@@ -174,24 +191,26 @@ export class PrecipitationSystem {
 
   private setupSplashes() {
     this.splashTimer = this.scene.time.addEvent({
-      delay: 75,
+      delay: 110,
       loop: true,
       callback: () => {
         if (!this.scene.sys || !this.scene.scene.isActive()) return;
-        const weather = useUi.getState().weather;
-        if (weather.precipitationMm <= 0) return;
+        const ui = useUi.getState();
+        const weather = ui.weather;
+        if (weather.precipitationMm <= 0 || ui.reducedMotion) return;
 
+        const perfScale = ui.graphicsQuality === 'performance' ? 0.5 : 1;
         const isHeavy = weather.condition === 'thunderstorm' || weather.condition === 'heavy_rain';
         const isRain = weather.condition === 'rain';
 
-        // 1. Water impacts on Song Dong Nai & Fountain
-        const waterCount = isHeavy ? 14 : isRain ? 7 : 3;
+        // 1. Water impacts on Song Dong Nai & Fountain (zero-tween numeric animation!)
+        const waterCount = Math.max(1, Math.round((isHeavy ? 10 : isRain ? 6 : 2) * perfScale));
         for (let i = 0; i < waterCount; i++) {
           this.spawnWaterRainImpact(isHeavy, isRain);
         }
 
         // 2. Land impacts on streets & sidewalks
-        const landCount = isHeavy ? 5 : isRain ? 3 : 1;
+        const landCount = Math.max(1, Math.round((isHeavy ? 4 : isRain ? 2 : 1) * perfScale));
         const cam = this.scene.cameras.main;
         for (let i = 0; i < landCount; i++) {
           const sx = cam.worldView.x + Math.random() * cam.worldView.width;
@@ -211,14 +230,44 @@ export class PrecipitationSystem {
     });
   }
 
+  private acquireParticle(
+    pool: SplashParticle[],
+    cap: number,
+    key: string,
+    kind: SplashParticle['kind'],
+    fixedDepth: number,
+  ): SplashParticle | null {
+    for (let i = 0; i < pool.length; i++) {
+      if (!pool[i]!.active) return pool[i]!;
+    }
+    if (pool.length >= cap) return null;
+    const img = this.scene.add.image(0, 0, key).setOrigin(0.5, 0.5).setDepth(fixedDepth).setVisible(false);
+    const p: SplashParticle = {
+      img,
+      kind,
+      active: false,
+      elapsed: 0,
+      duration: 250,
+      startY: 0,
+      endY: 0,
+      peakY: 0,
+      startScaleX: 1,
+      startScaleY: 1,
+      endScaleX: 1,
+      endScaleY: 1,
+      startAlpha: 1,
+    };
+    pool.push(p);
+    return p;
+  }
+
   /**
-   * Spawns realistic rain ripples, upward water droplet beads, and floating rain bubbles
-   * specifically on the surface of Song Dong Nai, the farm aquaculture pond, and the central plaza fountain.
+   * Spawns zero-tween rain ripples, upward water droplet beads, and floating rain bubbles
+   * directly into pre-allocated pools (0 Phaser Tween allocations, 0 scene depthSort calls).
    */
   private spawnWaterRainImpact(isHeavy: boolean, isRain: boolean) {
     const cam = this.scene.cameras.main;
 
-    // Pick random point in water: either in Song Dong Nai, Farm pond, or Plaza Fountain
     let wx: number;
     let wy: number;
 
@@ -227,7 +276,6 @@ export class PrecipitationSystem {
       wy = cam.worldView.y + Math.random() * cam.worldView.height;
       if (wy >= RIVER_BRIDGE.top && wy <= RIVER_BRIDGE.bottom) return;
     } else if (this.scene.scene.key === 'farm') {
-      // Splash on both Lotus Pond (78%) and Lotus Brook (22%), skipping bridges & wooden pier
       const useBrook = FARM_WATER_RECTS.length > 1 && Math.random() < 0.22;
       const waterRect = useBrook ? FARM_WATER_RECTS[1]! : FARM_WATER_RECTS[0]!;
       const padX = Math.min(20, waterRect.w * 0.15);
@@ -238,19 +286,15 @@ export class PrecipitationSystem {
     } else {
       const inFountain = Math.random() < 0.2;
       if (inFountain) {
-        // Plaza Fountain pool: 736..800, 480..544
         wx = 740 + Math.random() * 56;
         wy = 484 + Math.random() * 54;
       } else {
-        // Song Dong Nai: 1124..1530, 644..1020
         wx = 1124 + Math.random() * 406;
         wy = 644 + Math.random() * 372;
-        // Skip if on pier
         if (wx >= 1216 && wx <= 1280 && wy >= 640 && wy <= 960) return;
       }
     }
 
-    // Only spawn if near camera view
     if (
       wx < cam.worldView.x - 40 ||
       wx > cam.worldView.x + cam.worldView.width + 40 ||
@@ -260,106 +304,105 @@ export class PrecipitationSystem {
       return;
     }
 
-    const acquire = (pool: Phaser.GameObjects.Image[], cap: number, key: string) => {
-      let img = pool.find((item) => !item.active);
-      if (!img) {
-        if (pool.length >= cap) return null;
-        img = this.scene.add.image(0, 0, key).setOrigin(0.5, 0.5);
-        pool.push(img);
-      }
-      return img.setActive(true).setVisible(true);
-    };
-
-    // 1. Concentric Expanding Water Wavelet Ripple (object-pooled)
-    const ripple = acquire(this.ripplePool, 42, 'particle:water_ripple');
+    // 1. Expanding water ripple
+    const ripple = this.acquireParticle(this.ripplePool, 36, 'particle:water_ripple', 'ripple', -7);
     if (ripple) {
-      ripple.setPosition(wx, wy).setScale(0.2, 0.2).setAlpha(0.85).setDepth(-7);
-      this.scene.tweens.add({
-        targets: ripple,
-        scaleX: 1.25 + Math.random() * 0.35,
-        scaleY: 0.75 + Math.random() * 0.25,
-        alpha: 0,
-        duration: 340 + Math.random() * 120,
-        ease: 'Cubic.easeOut',
-        onComplete: () => {
-          ripple.setActive(false).setVisible(false);
-        },
-      });
+      ripple.active = true;
+      ripple.elapsed = 0;
+      ripple.duration = 340 + Math.random() * 120;
+      ripple.startScaleX = 0.2;
+      ripple.startScaleY = 0.2;
+      ripple.endScaleX = 1.25 + Math.random() * 0.35;
+      ripple.endScaleY = 0.75 + Math.random() * 0.25;
+      ripple.startAlpha = 0.85;
+      ripple.img.setPosition(wx, wy).setScale(0.2, 0.2).setAlpha(0.85).setVisible(true);
     }
 
-    // 2. Upward Bouncing Water Droplet Bead (object-pooled)
+    // 2. Bouncing water droplet bead
     if (isRain || isHeavy) {
-      const bead = acquire(this.beadPool, 36, 'particle:water_bead');
+      const bead = this.acquireParticle(this.beadPool, 28, 'particle:water_bead', 'bead', -6);
       if (bead) {
-        bead
-          .setPosition(wx + (Math.random() * 4 - 2), wy)
-          .setScale(0.85)
-          .setAlpha(0.9)
-          .setDepth(-6);
-        const bounceHeight = 4 + Math.random() * 6;
-        this.scene.tweens.chain({
-          targets: bead,
-          tweens: [
-            { y: wy - bounceHeight, duration: 90, ease: 'Quad.easeOut' },
-            { y: wy + 1, alpha: 0, duration: 100, ease: 'Quad.easeIn' },
-          ],
-          onComplete: () => {
-            bead.setActive(false).setVisible(false);
-          },
-        });
+        const bx = wx + (Math.random() * 4 - 2);
+        bead.active = true;
+        bead.elapsed = 0;
+        bead.duration = 190;
+        bead.startY = wy;
+        bead.peakY = wy - (4 + Math.random() * 6);
+        bead.endY = wy + 1;
+        bead.startAlpha = 0.9;
+        bead.img.setPosition(bx, wy).setScale(0.85).setAlpha(0.9).setVisible(true);
       }
     }
 
-    // 3. Floating Rain Bubble on Water (object-pooled)
+    // 3. Floating rain bubble
     if (isHeavy && Math.random() < 0.28) {
-      const bubble = acquire(this.bubblePool, 20, 'particle:rain_bubble');
+      const bubble = this.acquireParticle(this.bubblePool, 16, 'particle:rain_bubble', 'bubble', -6);
       if (bubble) {
-        bubble
-          .setPosition(wx + (Math.random() * 6 - 3), wy + (Math.random() * 4 - 2))
-          .setScale(0.75 + Math.random() * 0.35)
-          .setAlpha(0.8)
-          .setDepth(-6);
-        this.scene.tweens.add({
-          targets: bubble,
-          y: wy + 2,
-          alpha: 0,
-          duration: 400 + Math.random() * 250,
-          ease: 'Sine.easeIn',
-          onComplete: () => {
-            bubble.setActive(false).setVisible(false);
-          },
-        });
+        const bx = wx + (Math.random() * 6 - 3);
+        const by = wy + (Math.random() * 4 - 2);
+        const sc = 0.75 + Math.random() * 0.35;
+        bubble.active = true;
+        bubble.elapsed = 0;
+        bubble.duration = 400 + Math.random() * 250;
+        bubble.startY = by;
+        bubble.endY = by + 2;
+        bubble.startAlpha = 0.8;
+        bubble.img.setPosition(bx, by).setScale(sc).setAlpha(0.8).setVisible(true);
       }
     }
   }
 
   private spawnLandSplash(sx: number, sy: number) {
-    let splash = this.landSplashPool.find((item) => !item.active);
-    if (!splash) {
-      if (this.landSplashPool.length >= 28) return;
-      splash = this.scene.add.image(sx, sy, 'particle:land_splash').setOrigin(0.5, 0.5);
-      this.landSplashPool.push(splash);
-    }
-    splash
-      .setActive(true)
-      .setVisible(true)
-      .setPosition(sx, sy)
-      .setScale(0.35, 0.35)
-      .setAlpha(0.65)
-      .setDepth(this.scene.scene.key === 'ocean' ? 1130 : sy - 1);
+    // Fixed ground-splash depth avoids triggering full-scene DisplayList.depthSort() on every raindrop!
+    const fixedDepth = this.scene.scene.key === 'ocean' ? 1130 : -3;
+    const splash = this.acquireParticle(this.landSplashPool, 24, 'particle:land_splash', 'land', fixedDepth);
+    if (!splash) return;
+    splash.active = true;
+    splash.elapsed = 0;
+    splash.duration = 200;
+    splash.startScaleX = 0.35;
+    splash.startScaleY = 0.35;
+    splash.endScaleX = 1.15;
+    splash.endScaleY = 0.95;
+    splash.startAlpha = 0.65;
+    splash.img.setPosition(sx, sy).setScale(0.35, 0.35).setAlpha(0.65).setVisible(true);
+  }
 
-    const target = splash;
-    this.scene.tweens.add({
-      targets: target,
-      scaleX: 1.15,
-      scaleY: 0.95,
-      alpha: 0,
-      duration: 200,
-      ease: 'Quad.easeOut',
-      onComplete: () => {
-        target.setActive(false).setVisible(false);
-      },
-    });
+  private stepSplashPool(pool: SplashParticle[], dtMs: number) {
+    for (let i = 0; i < pool.length; i++) {
+      const p = pool[i]!;
+      if (!p.active) continue;
+      p.elapsed += dtMs;
+      const t = p.elapsed / p.duration;
+      if (t >= 1) {
+        p.active = false;
+        p.img.setVisible(false);
+        continue;
+      }
+      if (p.kind === 'ripple' || p.kind === 'land') {
+        const inv = 1 - t;
+        const ease = 1 - inv * inv * (p.kind === 'ripple' ? inv : 1);
+        p.img.setScale(
+          p.startScaleX + (p.endScaleX - p.startScaleX) * ease,
+          p.startScaleY + (p.endScaleY - p.startScaleY) * ease,
+        );
+        p.img.alpha = p.startAlpha * (1 - ease);
+      } else if (p.kind === 'bead') {
+        if (t < 0.48) {
+          const u = t / 0.48;
+          const ease = 1 - (1 - u) * (1 - u);
+          p.img.y = p.startY + (p.peakY - p.startY) * ease;
+        } else {
+          const u = (t - 0.48) / 0.52;
+          const ease = u * u;
+          p.img.y = p.peakY + (p.endY - p.peakY) * ease;
+          p.img.alpha = p.startAlpha * (1 - ease);
+        }
+      } else {
+        p.img.y = p.startY + (p.endY - p.startY) * t;
+        p.img.alpha = p.startAlpha * (1 - t);
+      }
+    }
   }
 
   private setupAutoLightning() {
@@ -383,6 +426,7 @@ export class PrecipitationSystem {
   public triggerLightningStrike() {
     if (this.isFlashing || !this.lightningFlash) return;
     this.isFlashing = true;
+    this.lightningFlash.setVisible(true);
     play('thunder');
 
     // Double flash sequence (classic atmospheric lightning strike)
@@ -412,13 +456,21 @@ export class PrecipitationSystem {
       ],
       onComplete: () => {
         this.isFlashing = false;
+        this.lightningFlash?.setVisible(false);
       },
     });
   }
 
   update(_time: number, delta: number) {
-    const weather = useUi.getState().weather;
-    const reducedMotion = useUi.getState().reducedMotion;
+    const ui = useUi.getState();
+    const weather = ui.weather;
+    const reducedMotion = ui.reducedMotion;
+
+    // Step zero-tween pooled splash particles
+    this.stepSplashPool(this.ripplePool, delta);
+    this.stepSplashPool(this.beadPool, delta);
+    this.stepSplashPool(this.bubblePool, delta);
+    this.stepSplashPool(this.landSplashPool, delta);
 
     // 1. Check for Admin manual lightning trigger
     const adminLightningAt = weather.lightningTriggeredAt ?? 0;
@@ -427,17 +479,24 @@ export class PrecipitationSystem {
       this.triggerLightningStrike();
     }
 
-    // 2. Wet Ground Overlay
+    // 2. Wet Ground Overlay (hide when dry to avoid full-map overdraw)
     if (this.wetGroundOverlay) {
       const targetWetAlpha =
         weather.precipitationMm > 10
-          ? 0.38
+          ? 0.24
           : weather.precipitationMm > 2
-            ? 0.22
+            ? 0.14
             : weather.precipitationMm > 0
-              ? 0.12
+              ? 0.08
               : 0;
-      this.wetGroundOverlay.alpha = Phaser.Math.Linear(this.wetGroundOverlay.alpha, targetWetAlpha, 0.04);
+      const curWet = this.wetGroundOverlay.alpha;
+      const nextWet =
+        Math.abs(targetWetAlpha - curWet) < 0.002
+          ? targetWetAlpha
+          : Phaser.Math.Linear(curWet, targetWetAlpha, 0.04);
+      if (nextWet !== curWet) this.wetGroundOverlay.alpha = nextWet;
+      const showWet = nextWet >= 0.004;
+      if (this.wetGroundOverlay.visible !== showWet) this.wetGroundOverlay.setVisible(showWet);
     }
 
     // 3. Rain Streaks Single-Batch Rendering (1 beginPath + N segments + 1 strokePath)
@@ -519,13 +578,13 @@ export class PrecipitationSystem {
     this.wetGroundOverlay = null;
     this.lightningFlash?.destroy();
     this.lightningFlash = null;
-    this.ripplePool.forEach((i) => i.destroy());
+    this.ripplePool.forEach((p) => p.img.destroy());
     this.ripplePool = [];
-    this.beadPool.forEach((i) => i.destroy());
+    this.beadPool.forEach((p) => p.img.destroy());
     this.beadPool = [];
-    this.bubblePool.forEach((i) => i.destroy());
+    this.bubblePool.forEach((p) => p.img.destroy());
     this.bubblePool = [];
-    this.landSplashPool.forEach((i) => i.destroy());
+    this.landSplashPool.forEach((p) => p.img.destroy());
     this.landSplashPool = [];
     this.drops = [];
   }

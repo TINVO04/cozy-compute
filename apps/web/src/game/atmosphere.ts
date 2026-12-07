@@ -22,6 +22,8 @@ interface LightingRefs {
   lanternGlows: Phaser.GameObjects.Image[];
   kioskGlow: Phaser.GameObjects.Image | null;
   fountainGlow: Phaser.GameObjects.Image | null;
+  lastTint: number;
+  lastLampBrightness: number;
 }
 
 let activeLighting: LightingRefs | null = null;
@@ -457,6 +459,8 @@ export function setupTownLighting(scene: Phaser.Scene) {
     lanternGlows,
     kioskGlow,
     fountainGlow,
+    lastTint: -1,
+    lastLampBrightness: -1,
   };
 }
 
@@ -468,38 +472,55 @@ export function updateAtmosphere(_scene: Phaser.Scene, _time: number, _delta: nu
   const weather = useUi.getState().weather;
   const target = calculateBienHoaLighting(weather.solarHour, weather);
 
-  // Smoothly blend ambient filter alpha and color
-  activeLighting.ambientOverlay.setTint(target.color);
-  activeLighting.ambientOverlay.alpha = Phaser.Math.Linear(
-    activeLighting.ambientOverlay.alpha,
-    target.alpha,
-    0.05,
-  );
-
-  // Modulate streetlamp halos based on ambient night darkness (bright warm golden bloom)
-  const lampAlpha = 0.82 * target.lampBrightness;
-  for (const lamp of activeLighting.lampGlows) {
-    lamp.alpha = lampAlpha;
+  // Smoothly blend ambient filter alpha and color, hiding full-map overlay when transparent
+  if (activeLighting.lastTint !== target.color) {
+    activeLighting.ambientOverlay.setTint(target.color);
+    activeLighting.lastTint = target.color;
+  }
+  const curAlpha = activeLighting.ambientOverlay.alpha;
+  const nextAlpha =
+    Math.abs(target.alpha - curAlpha) < 0.002
+      ? target.alpha
+      : Phaser.Math.Linear(curAlpha, target.alpha, 0.05);
+  if (nextAlpha !== curAlpha) {
+    activeLighting.ambientOverlay.alpha = nextAlpha;
+  }
+  const showAmbient = nextAlpha >= 0.004;
+  if (activeLighting.ambientOverlay.visible !== showAmbient) {
+    activeLighting.ambientOverlay.setVisible(showAmbient);
   }
 
-  // Modulate warm pavement light pool on road tiles
-  const puddleAlpha = 0.72 * target.lampBrightness;
-  for (const puddle of activeLighting.lampPuddles) {
-    puddle.alpha = puddleAlpha;
-  }
+  // Dirty-check & hide all 42 ADD-blend lamps when daytime lampBrightness === 0 to avoid GPU batch flushes.
+  if (Math.abs(target.lampBrightness - activeLighting.lastLampBrightness) >= 0.004) {
+    activeLighting.lastLampBrightness = target.lampBrightness;
+    const lampsOn = target.lampBrightness >= 0.01;
+    const lampAlpha = 0.82 * target.lampBrightness;
+    for (let i = 0; i < activeLighting.lampGlows.length; i++) {
+      const lamp = activeLighting.lampGlows[i]!;
+      if (lamp.visible !== lampsOn) lamp.setVisible(lampsOn);
+      if (lampsOn) lamp.alpha = lampAlpha;
+    }
 
-  // Modulate carriage lanterns beside doors
-  const lanternAlpha = 0.45 * target.lampBrightness;
-  for (const lantern of activeLighting.lanternGlows) {
-    lantern.alpha = lanternAlpha;
-  }
+    const puddleAlpha = 0.72 * target.lampBrightness;
+    for (let i = 0; i < activeLighting.lampPuddles.length; i++) {
+      const puddle = activeLighting.lampPuddles[i]!;
+      if (puddle.visible !== lampsOn) puddle.setVisible(lampsOn);
+      if (lampsOn) puddle.alpha = puddleAlpha;
+    }
 
-  // CyberNet and Fountain bloom slightly boost in darkness
-  if (activeLighting.kioskGlow) {
-    activeLighting.kioskGlow.alpha = 0.55 + 0.35 * target.lampBrightness;
-  }
-  if (activeLighting.fountainGlow) {
-    activeLighting.fountainGlow.alpha = 0.5 + 0.32 * target.lampBrightness;
+    const lanternAlpha = 0.45 * target.lampBrightness;
+    for (let i = 0; i < activeLighting.lanternGlows.length; i++) {
+      const lantern = activeLighting.lanternGlows[i]!;
+      if (lantern.visible !== lampsOn) lantern.setVisible(lampsOn);
+      if (lampsOn) lantern.alpha = lanternAlpha;
+    }
+
+    if (activeLighting.kioskGlow) {
+      activeLighting.kioskGlow.alpha = 0.55 + 0.35 * target.lampBrightness;
+    }
+    if (activeLighting.fountainGlow) {
+      activeLighting.fountainGlow.alpha = 0.5 + 0.32 * target.lampBrightness;
+    }
   }
 }
 

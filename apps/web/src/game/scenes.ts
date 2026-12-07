@@ -137,7 +137,9 @@ export abstract class WorldScene extends Phaser.Scene {
 
   create() {
     registerActiveWorldScene(this);
-    this.cameras.main.setRoundPixels(true);
+    // Keep roundPixels on Tiled farm tilemaps to prevent seam lines; allow smooth sub-world-pixel
+    // scrolling on pre-baked maps (town, ocean, cave, interiors) to eliminate 2px camera judder.
+    this.cameras.main.setRoundPixels(this.scene.key === 'farm' || this.scene.key === 'farm_valley');
     this.cameras.main.setBackgroundColor('#2a2438');
     const kb = this.input.keyboard!;
     kb.disableGlobalCapture();

@@ -796,7 +796,7 @@ export abstract class BaseRoom extends Room<RoomState> {
         p.inputElapsedMs = nextElapsed;
         anyPlayerDirty = true;
       }
-      const moved = next.x !== p.x || next.y !== p.y;
+      const moved = Math.abs(next.x - p.x) > 1e-4 || Math.abs(next.y - p.y) > 1e-4;
       if (moved) {
         const nextDir =
           d.movement.input.x < 0
@@ -809,10 +809,9 @@ export abstract class BaseRoom extends Room<RoomState> {
                   ? 0
                   : p.dir;
         if (p.dir !== nextDir) p.dir = nextDir;
-        const qx = Math.round(next.x * 10) / 10;
-        const qy = Math.round(next.y * 10) / 10;
-        if (p.x !== qx) p.x = qx;
-        if (p.y !== qy) p.y = qy;
+        // Preserve full float32 precision (0 extra wire bytes) so diagonal walking never accumulates 0.1px drift vs client prediction.
+        p.x = next.x;
+        p.y = next.y;
         anyPlayerDirty = true;
       }
       if (p.moving !== moved) {
