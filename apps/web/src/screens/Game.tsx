@@ -37,12 +37,19 @@ import { useNavigate } from 'react-router';
 import { avatarPortrait } from '../art/avatar';
 import { MartialHud } from './panels/MartialHud';
 import { GameCanvas } from '../game/GameCanvas';
+import { useCave } from '../game/cave-state';
 import { net } from '../game/net';
-import { setLocalAppearance, setLocalHeldFish, townFishingController } from '../game/scenes';
+import {
+  activeWorldScene,
+  setLocalAppearance,
+  setLocalHeldFish,
+  townFishingController,
+} from '../game/scenes';
 import { computeStashHeldItem } from '../game/stash-held-item';
 import { api, num, session, type Appearance, type EventHub, type Me } from '../lib/api';
 import { formatCooldownVi, jitteredPollInterval, useCooldownRemaining } from '../lib/cooldown';
 import { qk } from '../lib/queries';
+import { isKeyBoundToActiveSkill } from '../lib/skill-keybinds';
 import { play } from '../lib/sound';
 import { isFarmRoomKind, useUi, type Panel } from '../lib/store';
 import { CafeActivity, DeliveryHud, FishingActivity, startDelivery } from './activities';
@@ -77,7 +84,6 @@ import { AdminWeatherModal } from './admin/AdminWeatherModal';
 import { Sidebar } from './Sidebar';
 import { Brand } from './Brand';
 import { CaveHud } from './panels/CaveHud';
-import { useCave } from '../game/cave-state';
 import { Button, CoinIcon, ConfirmDialog, Spinner, toastError } from '../ui/primitives';
 
 const EMOTES = [
@@ -811,8 +817,8 @@ function WorldHud({
     }
   }
 
-  const worldKeyStateRef = useRef({ panel, activity, action, delivery, runAction });
-  worldKeyStateRef.current = { panel, activity, action, delivery, runAction };
+  const worldKeyStateRef = useRef({ panel, activity, action, delivery, runAction, roomKind: room.kind });
+  worldKeyStateRef.current = { panel, activity, action, delivery, runAction, roomKind: room.kind };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -820,6 +826,10 @@ function WorldHud({
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
       const s = worldKeyStateRef.current;
       if (s.panel || s.activity || document.querySelector('.backdrop')) return;
+      const uiState = useUi.getState();
+      const activeRoom = activeWorldScene?.scene.key ?? s.roomKind;
+      const caveFloor = useCave.getState().snapshot?.floor ?? 0;
+      if (isKeyBoundToActiveSkill(e.key, uiState.skillKeybinds, activeRoom, caveFloor, e.code)) return;
       if ((e.key === 'e' || e.key === 'E') && s.action && !s.delivery) s.runAction();
       if (e.key === 'q' || e.key === 'Q') setEmotes((v) => !v);
       if (e.key === '=' || e.key === '+') {
@@ -1076,6 +1086,10 @@ function WorldHud({
                   <span>Di chuyển</span>
                 </div>
                 <div className="help-popover-row">
+                  <span className="kbd">Chuột phải</span>
+                  <span>Nhấp để đi / giữ để lái hướng</span>
+                </div>
+                <div className="help-popover-row">
                   <span className="kbd">E</span>
                   <span>Tương tác điểm đến</span>
                 </div>
@@ -1112,6 +1126,7 @@ function WorldHud({
             <span className="kbd">A</span>
             <span className="kbd">S</span>
             <span className="kbd">D</span>
+            <span className="kbd">Chuột phải</span>
             <span>di chuyển</span>
           </div>
           <div className="help-sep" />

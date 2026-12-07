@@ -10,7 +10,7 @@ import Phaser from 'phaser';
 import { useFarmUi, type FarmHelperMarker, type FarmNearbyTarget } from '../lib/farm-store';
 import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
-import { isCanvasPointerEvent } from './farm-pointer';
+import { isPrimaryCanvasPointerEvent } from './farm-pointer';
 
 type HumanHelperId = Exclude<FarmHelperId, 'ai_scarecrow'>;
 
@@ -229,7 +229,7 @@ export class FarmHelperVisualManager {
     this.aiScarecrowSprite
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-        if (!isCanvasPointerEvent(this.scene, pointer)) return;
+        if (!isPrimaryCanvasPointerEvent(this.scene, pointer)) return;
         play('pop');
         useFarmUi.getState().requestFarmInteract(this.getScarecrowTarget());
       });
@@ -404,7 +404,7 @@ export class FarmHelperVisualManager {
       };
 
       sprite.setInteractive({ useHandCursor: true }).on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-        if (!isCanvasPointerEvent(this.scene, pointer)) return;
+        if (!isPrimaryCanvasPointerEvent(this.scene, pointer)) return;
         play('pop');
         useFarmUi.getState().requestFarmInteract(this.actorTarget(actor));
       });

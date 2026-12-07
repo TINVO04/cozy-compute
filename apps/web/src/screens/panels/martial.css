@@ -142,6 +142,12 @@
   color: #8ce4cb;
   font-size: 10px;
 }
+.martial-vitals-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
 .martial-collapse-btn {
   background: #392c3a !important;
   border: 1px solid #8e7354 !important;

@@ -36,6 +36,7 @@ import {
   Gem,
   Hammer,
   Heart,
+  Keyboard,
   Lock,
   Map as MapIcon,
   Orbit,
@@ -58,9 +59,11 @@ import { net } from '../../game/net';
 import { newIdempotencyKey } from '../../lib/api';
 import { qk } from '../../lib/queries';
 import { play } from '../../lib/sound';
+import { detectSkillPreset } from '../../lib/skill-keybinds';
 import { useUi } from '../../lib/store';
 import { Button, CoinIcon, ConfirmDialog, Modal } from '../../ui/primitives';
 import { PixelFxSprite } from '../../vfx/PixelFxSprite';
+import { SkillKeybindModal } from './SkillKeybindModal';
 import './cave.css';
 
 const RESOURCE_SHORT_LABELS: Record<CaveResource, string> = {
@@ -128,9 +131,11 @@ export function CaveHud() {
   const confirmAction = useCave((s) => s.confirmAction);
   const setConfirmAction = useCave((s) => s.setConfirmAction);
   const panel = useUi((s) => s.panel);
+  const skillKeybinds = useUi((s) => s.skillKeybinds);
   const connected = useUi((s) => s.connection === 'online');
   const reducedMotion = useUi((s) => s.reducedMotion);
 
+  const [keybindOpen, setKeybindOpen] = useState(false);
   const [blessingDismissedKey, setBlessingDismissedKey] = useState<string | null>(null);
   const [celebratingBlessing, setCelebratingBlessing] = useState<CaveBlessingId | null>(null);
   const [comboBumpKey, setComboBumpKey] = useState(0);
@@ -269,6 +274,16 @@ export function CaveHud() {
   } as CSSProperties;
 
   const rarityInfo = RARITY_REGISTRY[weapon.rarity];
+  const keybindPreset = detectSkillPreset(skillKeybinds);
+  const eIsSkill = !isCamp && MARTIAL_SKILLS.some((s) => skillKeybinds[s.id] === 'E');
+  const fIsSkill = !isCamp && MARTIAL_SKILLS.some((s) => skillKeybinds[s.id] === 'F');
+  const caveSkillSummary = MARTIAL_SKILLS.map((s) => skillKeybinds[s.id]).join('/');
+  const displayPrompt = prompt
+    ? prompt
+        .replace('1–8: Võ Công', `${caveSkillSummary}: Võ Công`)
+        .replace('1–5: Võ Công', `${caveSkillSummary}: Võ Công`)
+        .replace(eIsSkill ? ' · E: Tương tác' : '', '')
+    : null;
 
   return (
     <div className={`cave-hud ${reducedMotion ? 'is-reduced-motion' : ''}`} style={hudStyle}>
@@ -592,12 +607,31 @@ export function CaveHud() {
       {/* BOTTOM-CENTER: CONTEXT PROMPT + ACTION DOCK */}
       {!panel ? (
         <div className="cave-dock-wrap">
-          {prompt ? (
-            <div className={`cave-prompt ${promptInteractive ? 'is-interactive' : ''}`} role="status">
-              <Sparkles size={13} aria-hidden="true" />
-              <span>{prompt}</span>
-            </div>
-          ) : null}
+          <div className="cave-prompt-row">
+            {displayPrompt ? (
+              <div className={`cave-prompt ${promptInteractive ? 'is-interactive' : ''}`} role="status">
+                <Sparkles size={13} aria-hidden="true" />
+                <span>{displayPrompt}</span>
+              </div>
+            ) : null}
+            <button
+              type="button"
+              className="cave-keybind-btn"
+              aria-label="Sửa phím dùng chiêu"
+              title="Đổi phím chiêu (1–8 / QWERASD / tùy chỉnh)"
+              onMouseDown={keepCanvasFocus}
+              onClick={() => {
+                play('click');
+                setKeybindOpen(true);
+              }}
+            >
+              <Keyboard size={13} aria-hidden="true" />
+              <span>
+                Phím:{' '}
+                {keybindPreset === 'qwerasd' ? 'QWERASD' : keybindPreset === 'default' ? '1–8' : 'Tùy chỉnh'}
+              </span>
+            </button>
+          </div>
 
           <div className="cave-dock" role="toolbar" aria-label="Thanh hành động Hang Ngọc">
             {isCamp ? (
@@ -651,6 +685,7 @@ export function CaveHud() {
                       const cdRatio = Math.min(1, remainingMs / Math.max(1, skill.cooldown));
                       const lackEnergy = combat.energy < skill.energy;
                       const isCasting = combat.casting === skill.id;
+                      const keyLabel = skillKeybinds[skill.id];
                       const statusText = !learned
                         ? 'Võ Đường'
                         : seconds > 0
@@ -667,10 +702,10 @@ export function CaveHud() {
                           style={{ '--skill-color': hexColor(skill.color) } as CSSProperties}
                           title={
                             learned
-                              ? `${skill.name}: ${skill.description} (${statusText})`
-                              : `${skill.name} (Chưa học · Học tại Đại hội Võ thuật Thị Trấn): ${skill.description}`
+                              ? `[${keyLabel}] ${skill.name}: ${skill.description} (${statusText})`
+                              : `[${keyLabel}] ${skill.name} (Chưa học · Học tại Đại hội Võ thuật Thị Trấn): ${skill.description}`
                           }
-                          aria-label={`Phím ${skill.key} · ${skill.name} · ${statusText}`}
+                          aria-label={`Phím ${keyLabel} · ${skill.name} · ${statusText}`}
                           disabled={
                             !connected ||
                             !learned ||
@@ -682,7 +717,7 @@ export function CaveHud() {
                           onMouseDown={keepCanvasFocus}
                           onClick={() => sendCaveAction({ action: 'cast', skill: skill.id })}
                         >
-                          <kbd>{skill.key}</kbd>
+                          <kbd>{keyLabel}</kbd>
                           <span className="cave-skill-dot" aria-hidden="true" />
                           <strong>{skill.name}</strong>
                           <small className="tabular">{statusText}</small>
@@ -705,16 +740,20 @@ export function CaveHud() {
                     type="button"
                     className="cave-slot cave-slot-attack"
                     disabled={!connected || state.hp <= 0 || Boolean(state.combat?.casting)}
-                    aria-label="Đánh thường (Space hoặc F)"
-                    title="Đánh thường bằng kiếm đang trang bị (Space / F)"
+                    aria-label={fIsSkill ? 'Đánh thường (Space)' : 'Đánh thường (Space hoặc F)'}
+                    title={
+                      fIsSkill
+                        ? 'Đánh thường bằng kiếm đang trang bị (Space)'
+                        : 'Đánh thường bằng kiếm đang trang bị (Space / F)'
+                    }
                     onMouseDown={keepCanvasFocus}
                     onClick={() => sendCaveAction({ action: 'attack' })}
                   >
-                    <kbd>F</kbd>
+                    <kbd>{fIsSkill ? 'Space' : 'F'}</kbd>
                     <Swords size={15} aria-hidden="true" />
                     <span className="cave-slot-text">
                       <strong>Đánh</strong>
-                      <small>Space/F</small>
+                      <small>{fIsSkill ? 'Space' : 'Space/F'}</small>
                     </span>
                   </button>
 
@@ -790,8 +829,12 @@ export function CaveHud() {
                     type="button"
                     className={`cave-slot cave-slot-interact ${promptInteractive ? 'is-highlight' : ''}`}
                     disabled={!connected}
-                    aria-label="Tương tác (E)"
-                    title="Mở rương, đào quặng hoặc đi qua cổng tầng kế tiếp (E)"
+                    aria-label={eIsSkill ? 'Tương tác' : 'Tương tác (E)'}
+                    title={
+                      eIsSkill
+                        ? 'Mở rương, đào quặng hoặc đi qua cổng tầng kế tiếp'
+                        : 'Mở rương, đào quặng hoặc đi qua cổng tầng kế tiếp (E)'
+                    }
                     onMouseDown={keepCanvasFocus}
                     onClick={() => {
                       if (nearInteractable?.kind === 'exit') {
@@ -801,7 +844,7 @@ export function CaveHud() {
                       sendCaveAction({ action: 'interact' });
                     }}
                   >
-                    <kbd>E</kbd>
+                    {eIsSkill ? null : <kbd>E</kbd>}
                     <Sparkles size={15} aria-hidden="true" />
                     <span className="cave-slot-text">
                       <strong>Tương tác</strong>
@@ -853,6 +896,8 @@ export function CaveHud() {
 
       {/* CAMP BLACKSMITH FORGE & 6-BIOME TELEPORT MODAL */}
       {panel === 'cave-shop' ? <CaveShop initialTab={shopTabFromStore} onClose={closeShop} /> : null}
+
+      <SkillKeybindModal open={keybindOpen} mode="cave" onClose={() => setKeybindOpen(false)} />
     </div>
   );
 }

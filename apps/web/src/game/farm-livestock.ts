@@ -17,7 +17,7 @@ import {
 import { useFarmUi } from '../lib/farm-store';
 import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
-import { isCanvasPointerEvent } from './farm-pointer';
+import { isPrimaryCanvasPointerEvent } from './farm-pointer';
 import { spawnPixelHeartPopup } from './farm-vfx';
 
 export type LivestockKind = 'chicken' | 'duck' | 'cow' | 'pig' | 'goat' | 'sheep';
@@ -228,7 +228,7 @@ export class FarmLivestockManager {
     if (opts.animalId) spr.setData('animalId', opts.animalId);
 
     spr.setInteractive({ useHandCursor: true }).on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (!isCanvasPointerEvent(this.scene, pointer)) return;
+      if (!isPrimaryCanvasPointerEvent(this.scene, pointer)) return;
       this.interactWithAnimal(spr, opts.label);
       const animalId = (spr.getData('animalId') as string | undefined) ?? opts.kind;
       const def = ANIMALS[opts.kind];

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Right-click movement & marker verification</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #2a2438;
+      }
+      #game-container {
+        width: 100vw;
+        height: 100vh;
+      }
+      canvas {
+        display: block;
+        image-rendering: pixelated;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game-container"></div>
+    <script type="module">
+      import Phaser from 'phaser';
+      import {
+        AuthoritativeMovement,
+        BLOCKERS,
+        DEFAULT_APPEARANCE,
+        MAP_HEIGHT,
+        MAP_WIDTH,
+        PLAYER_SPEED,
+        SPAWN,
+      } from '@cozy/game-data';
+      import { TownScene } from '/src/game/scenes.ts';
+      import { net } from '/src/game/net.ts';
+      import { useUi } from '/src/lib/store.ts';
+
+      const container = document.getElementById('game-container');
+      window.contextMenuTriggered = false;
+      container.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        window.contextMenuPrevented = true;
+      });
+      window.addEventListener('contextmenu', (e) => {
+        if (!e.defaultPrevented) window.contextMenuTriggered = true;
+      });
+
+      useUi.setState({
+        myUserId: 'e2e-user',
+        reducedMotion: false,
+        muted: true,
+        panel: null,
+        activity: null,
+        editingApartment: false,
+      });
+
+      const playerSnapshot = {
+        userId: 'e2e-user',
+        name: 'Cư dân Test',
+        status: '',
+        appearance: JSON.stringify(DEFAULT_APPEARANCE),
+        vehicle: '',
+        x: SPAWN.x,
+        y: SPAWN.y,
+        dir: 0,
+        moving: false,
+        seq: 0,
+        inputElapsedMs: 0,
+        speed: PLAYER_SPEED,
+        emote: '',
+        connected: true,
+        inEvent: false,
+      };
+
+      const stateListeners = new Set();
+      const onStateChange = (fn) => {
+        stateListeners.add(fn);
+        return () => stateListeners.delete(fn);
+      };
+      onStateChange.remove = (fn) => stateListeners.delete(fn);
+
+      const movement = new AuthoritativeMovement();
+      const roomState = {
+        players: new Map([['local-e2e', playerSnapshot]]),
+        simulationTime: 0,
+      };
+
+      const mockRoom = {
+        name: 'town',
+        sessionId: 'local-e2e',
+        connection: { isOpen: true },
+        state: roomState,
+        onStateChange,
+        onMessage: () => () => {},
+        send: (type, msg) => {
+          if (type === 'input') movement.accept(msg);
+        },
+      };
+
+      setInterval(() => {
+        roomState.simulationTime += 50;
+        const next = movement.advance({ x: playerSnapshot.x, y: playerSnapshot.y }, 50, {
+          blockers: BLOCKERS,
+          width: MAP_WIDTH,
+          height: MAP_HEIGHT,
+          speed: PLAYER_SPEED,
+        });
+        const moved = next.x !== playerSnapshot.x || next.y !== playerSnapshot.y;
+        if (moved) {
+          if (movement.input.x < 0) playerSnapshot.dir = 1;
+          else if (movement.input.x > 0) playerSnapshot.dir = 2;
+          else if (movement.input.y < 0) playerSnapshot.dir = 3;
+          else if (movement.input.y > 0) playerSnapshot.dir = 0;
+          playerSnapshot.x = Math.round(next.x * 10) / 10;
+          playerSnapshot.y = Math.round(next.y * 10) / 10;
+        }
+        playerSnapshot.seq = next.seq;
+        playerSnapshot.inputElapsedMs = next.inputElapsedMs;
+        playerSnapshot.moving = moved;
+        for (const fn of stateListeners) fn(roomState);
+      }, 50);
+
+      net.room = mockRoom;
+
+      const game = new Phaser.Game({
+        type: Phaser.CANVAS,
+        parent: container,
+        backgroundColor: '#2a2438',
+        pixelArt: true,
+        roundPixels: true,
+        scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+        input: { keyboard: true },
+        audio: { noAudio: true },
+        banner: false,
+        scene: [TownScene],
+      });
+
+      const getScene = () => game.scene.getScene('town');
+
+      window.clickMovePreview = {
+        game,
+        getScene,
+        getSelfPos: () => getScene()?.layer?.getSelfWorldPosition() ?? null,
+        getAvatarPos: () => {
+          const av = getScene()?.layer?.self;
+          return av ? { x: av.container.x, y: av.container.y } : null;
+        },
+        getActiveTarget: () => getScene()?.clickToMove?.getTarget() ?? null,
+        getRemainingWaypoints: () => [...(getScene()?.clickToMove?.getRemainingWaypoints() ?? [])],
+        getMarkerState: () => {
+          const marker = getScene()?.moveMarker;
+          return {
+            hasVisible: marker?.hasVisibleMarker?.() ?? false,
+            activeTarget: marker?.getActiveTarget?.() ?? null,
+            holdArrowVisible: marker?.isHoldArrowVisible?.() ?? false,
+            holdArrowAngle: marker?.getHoldArrowAngle?.() ?? null,
+          };
+        },
+        worldToScreen: (wx, wy) => {
+          const scene = getScene();
+          const cam = scene.cameras.main;
+          const rect = game.canvas.getBoundingClientRect();
+          return {
+            x: rect.left + (wx - cam.worldView.x) * cam.zoom,
+            y: rect.top + (wy - cam.worldView.y) * cam.zoom,
+          };
+        },
+        teleport: (wx, wy) => {
+          const scene = getScene();
+          movement.stop();
+          scene.clickToMove.cancel();
+          scene.moveMarker?.clearTarget();
+          scene.moveMarker?.clearHoldArrow();
+          playerSnapshot.x = wx;
+          playerSnapshot.y = wy;
+          if (scene.layer?.prediction) {
+            scene.layer.prediction.position = { x: wx, y: wy };
+          }
+          if (scene.layer?.self) {
+            scene.layer.self.container.setPosition(wx, wy);
+          }
+          scene.cameras.main.centerOn(wx, wy);
+          for (const fn of stateListeners) fn(roomState);
+        },
+      };
+    </script>
+  </body>
+</html>

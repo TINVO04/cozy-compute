@@ -15,7 +15,7 @@ import Phaser from 'phaser';
 import { useFarmUi, type FarmNearbyTarget } from '../lib/farm-store';
 import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
-import { isCanvasPointerEvent } from './farm-pointer';
+import { isPrimaryCanvasPointerEvent } from './farm-pointer';
 
 export const TRACTOR_TEXTURE_KEYS: Record<ActiveTractorTier, string> = {
   1: 'farm:tractor_lv1',
@@ -100,7 +100,7 @@ export class FarmTractorWorldSystem {
     this.parkedSprite
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-        if (!isCanvasPointerEvent(this.scene, pointer)) return;
+        if (!isPrimaryCanvasPointerEvent(this.scene, pointer)) return;
         play('pop');
         useFarmUi.getState().requestFarmInteract(this.getParkedTarget());
       });

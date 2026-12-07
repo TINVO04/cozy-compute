@@ -59,7 +59,7 @@ import { FarmFloatingMarketManager, preloadFloatingMarketAssets } from './farm-f
 import { FarmHelperVisualManager, preloadFarmHelperAssets } from './farm-helpers';
 import { FarmLivestockManager, preloadFarmLivestockAssets } from './farm-livestock';
 import { FarmLivingPropsSystem } from './farm-living-props';
-import { isCanvasPointerEvent } from './farm-pointer';
+import { isCanvasPointerEvent, isPrimaryCanvasPointerEvent } from './farm-pointer';
 import { FarmTractorWorldSystem, preloadFarmTractorAssets } from './farm-tractor';
 import { playFarmVfxEvent, preloadFarmVfx } from './farm-vfx';
 import { net } from './net';
@@ -481,7 +481,7 @@ export class FarmWorldController {
           : { useHandCursor: true },
       )
       .on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-        if (!isCanvasPointerEvent(this.scene, pointer)) return;
+        if (!isPrimaryCanvasPointerEvent(this.scene, pointer)) return;
         play('pop');
         if (run) run();
         else useFarmUi.getState().requestFarmInteract(target, { shiftKey: Boolean(pointer.event?.shiftKey) });
@@ -1152,7 +1152,7 @@ export class FarmWorldController {
           }
         });
         bed.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-          if (!isCanvasPointerEvent(this.scene, pointer)) return;
+          if (!isPrimaryCanvasPointerEvent(this.scene, pointer)) return;
           play('pop');
           useFarmUi
             .getState()
