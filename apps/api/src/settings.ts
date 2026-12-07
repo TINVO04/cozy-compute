@@ -84,11 +84,21 @@ export function settingSchema(key: SettingKey) {
   return schemas[key];
 }
 
+const RAW_SETTING_SQL = {
+  world_weather: `SELECT value FROM settings WHERE key = 'world_weather'`,
+  fish_sizes: `SELECT value FROM settings WHERE key = 'fish_sizes'`,
+  fish_shadow_tiers: `SELECT value FROM settings WHERE key = 'fish_shadow_tiers'`,
+  fish_species_shadows: `SELECT value FROM settings WHERE key = 'fish_species_shadows'`,
+  fishing_behavior_config: `SELECT value FROM settings WHERE key = 'fishing_behavior_config'`,
+} as const;
+
+export type RawSettingKey = keyof typeof RAW_SETTING_SQL;
+
 const rawSettingCache = new Map<string, { value: unknown; expiresAt: number }>();
 
 export async function getCachedRawSetting(
   q: Queryable,
-  key: string,
+  key: RawSettingKey,
   ttlMs = 30_000,
   bypassCache = false,
 ): Promise<unknown> {
@@ -97,7 +107,7 @@ export async function getCachedRawSetting(
     const hit = rawSettingCache.get(key);
     if (hit && now < hit.expiresAt) return hit.value;
   }
-  const r = await q.query<{ value: unknown }>('SELECT value FROM settings WHERE key = $1', [key]);
+  const r = await q.query<{ value: unknown }>(RAW_SETTING_SQL[key]);
   const value = r.rows[0]?.value;
   if (!bypassCache) {
     rawSettingCache.set(key, { value, expiresAt: now + ttlMs });
@@ -105,7 +115,7 @@ export async function getCachedRawSetting(
   return value;
 }
 
-export function invalidateRawSetting(key?: string): void {
+export function invalidateRawSetting(key?: RawSettingKey): void {
   if (key) {
     rawSettingCache.delete(key);
   } else {
