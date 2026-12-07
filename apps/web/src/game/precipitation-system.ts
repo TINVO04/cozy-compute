@@ -46,6 +46,11 @@ export class PrecipitationSystem {
   private autoLightningTimer: Phaser.Time.TimerEvent | null = null;
   private lastLightningAt = 0;
   private isFlashing = false;
+  private ripplePool: Phaser.GameObjects.Image[] = [];
+  private beadPool: Phaser.GameObjects.Image[] = [];
+  private bubblePool: Phaser.GameObjects.Image[] = [];
+  private landSplashPool: Phaser.GameObjects.Image[] = [];
+  private rainCleared = true;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -255,89 +260,105 @@ export class PrecipitationSystem {
       return;
     }
 
-    // 1. Concentric Expanding Water Wavelet Ripple
-    const ripple = this.scene.add
-      .image(wx, wy, 'particle:water_ripple')
-      .setOrigin(0.5, 0.5)
-      .setScale(0.2)
-      .setAlpha(0.85)
-      .setDepth(-7); // Above river ground (-10), below pier and boat
+    const acquire = (pool: Phaser.GameObjects.Image[], cap: number, key: string) => {
+      let img = pool.find((item) => !item.active);
+      if (!img) {
+        if (pool.length >= cap) return null;
+        img = this.scene.add.image(0, 0, key).setOrigin(0.5, 0.5);
+        pool.push(img);
+      }
+      return img.setActive(true).setVisible(true);
+    };
 
-    this.scene.tweens.add({
-      targets: ripple,
-      scaleX: 1.25 + Math.random() * 0.35,
-      scaleY: 0.75 + Math.random() * 0.25,
-      alpha: 0,
-      duration: 340 + Math.random() * 120,
-      ease: 'Cubic.easeOut',
-      onComplete: () => ripple.destroy(),
-    });
-
-    // 2. Upward Bouncing Water Droplet Bead (Raindrop Splash)
-    if (isRain || isHeavy) {
-      const bead = this.scene.add
-        .image(wx + (Math.random() * 4 - 2), wy, 'particle:water_bead')
-        .setOrigin(0.5, 0.5)
-        .setScale(0.85)
-        .setAlpha(0.9)
-        .setDepth(-6);
-
-      const bounceHeight = 4 + Math.random() * 6;
-      this.scene.tweens.chain({
-        targets: bead,
-        tweens: [
-          {
-            y: wy - bounceHeight,
-            duration: 90,
-            ease: 'Quad.easeOut',
-          },
-          {
-            y: wy + 1,
-            alpha: 0,
-            duration: 100,
-            ease: 'Quad.easeIn',
-          },
-        ],
-        onComplete: () => bead.destroy(),
+    // 1. Concentric Expanding Water Wavelet Ripple (object-pooled)
+    const ripple = acquire(this.ripplePool, 42, 'particle:water_ripple');
+    if (ripple) {
+      ripple.setPosition(wx, wy).setScale(0.2, 0.2).setAlpha(0.85).setDepth(-7);
+      this.scene.tweens.add({
+        targets: ripple,
+        scaleX: 1.25 + Math.random() * 0.35,
+        scaleY: 0.75 + Math.random() * 0.25,
+        alpha: 0,
+        duration: 340 + Math.random() * 120,
+        ease: 'Cubic.easeOut',
+        onComplete: () => {
+          ripple.setActive(false).setVisible(false);
+        },
       });
     }
 
-    // 3. Floating Rain Bubble on Water ("bong bóng mưa phập phồng")
-    if (isHeavy && Math.random() < 0.28) {
-      const bubble = this.scene.add
-        .image(wx + (Math.random() * 6 - 3), wy + (Math.random() * 4 - 2), 'particle:rain_bubble')
-        .setOrigin(0.5, 0.5)
-        .setScale(0.75 + Math.random() * 0.35)
-        .setAlpha(0.8)
-        .setDepth(-6);
+    // 2. Upward Bouncing Water Droplet Bead (object-pooled)
+    if (isRain || isHeavy) {
+      const bead = acquire(this.beadPool, 36, 'particle:water_bead');
+      if (bead) {
+        bead
+          .setPosition(wx + (Math.random() * 4 - 2), wy)
+          .setScale(0.85)
+          .setAlpha(0.9)
+          .setDepth(-6);
+        const bounceHeight = 4 + Math.random() * 6;
+        this.scene.tweens.chain({
+          targets: bead,
+          tweens: [
+            { y: wy - bounceHeight, duration: 90, ease: 'Quad.easeOut' },
+            { y: wy + 1, alpha: 0, duration: 100, ease: 'Quad.easeIn' },
+          ],
+          onComplete: () => {
+            bead.setActive(false).setVisible(false);
+          },
+        });
+      }
+    }
 
-      this.scene.tweens.add({
-        targets: bubble,
-        y: wy + 2,
-        alpha: 0,
-        duration: 400 + Math.random() * 250,
-        ease: 'Sine.easeIn',
-        onComplete: () => bubble.destroy(),
-      });
+    // 3. Floating Rain Bubble on Water (object-pooled)
+    if (isHeavy && Math.random() < 0.28) {
+      const bubble = acquire(this.bubblePool, 20, 'particle:rain_bubble');
+      if (bubble) {
+        bubble
+          .setPosition(wx + (Math.random() * 6 - 3), wy + (Math.random() * 4 - 2))
+          .setScale(0.75 + Math.random() * 0.35)
+          .setAlpha(0.8)
+          .setDepth(-6);
+        this.scene.tweens.add({
+          targets: bubble,
+          y: wy + 2,
+          alpha: 0,
+          duration: 400 + Math.random() * 250,
+          ease: 'Sine.easeIn',
+          onComplete: () => {
+            bubble.setActive(false).setVisible(false);
+          },
+        });
+      }
     }
   }
 
   private spawnLandSplash(sx: number, sy: number) {
-    const splash = this.scene.add
-      .image(sx, sy, 'particle:land_splash')
-      .setOrigin(0.5, 0.5)
-      .setScale(0.35)
+    let splash = this.landSplashPool.find((item) => !item.active);
+    if (!splash) {
+      if (this.landSplashPool.length >= 28) return;
+      splash = this.scene.add.image(sx, sy, 'particle:land_splash').setOrigin(0.5, 0.5);
+      this.landSplashPool.push(splash);
+    }
+    splash
+      .setActive(true)
+      .setVisible(true)
+      .setPosition(sx, sy)
+      .setScale(0.35, 0.35)
       .setAlpha(0.65)
       .setDepth(this.scene.scene.key === 'ocean' ? 1130 : sy - 1);
 
+    const target = splash;
     this.scene.tweens.add({
-      targets: splash,
+      targets: target,
       scaleX: 1.15,
       scaleY: 0.95,
       alpha: 0,
       duration: 200,
       ease: 'Quad.easeOut',
-      onComplete: () => splash.destroy(),
+      onComplete: () => {
+        target.setActive(false).setVisible(false);
+      },
     });
   }
 
@@ -419,15 +440,23 @@ export class PrecipitationSystem {
       this.wetGroundOverlay.alpha = Phaser.Math.Linear(this.wetGroundOverlay.alpha, targetWetAlpha, 0.04);
     }
 
-    // 3. Rain Streaks Batch Rendering
+    // 3. Rain Streaks Single-Batch Rendering (1 beginPath + N segments + 1 strokePath)
     if (!this.rainStreaks) return;
-    this.rainStreaks.clear();
 
     const precip = weather.precipitationMm;
-    if (precip <= 0 || reducedMotion) return;
+    if (precip <= 0 || reducedMotion) {
+      if (!this.rainCleared) {
+        this.rainStreaks.clear();
+        this.rainCleared = true;
+      }
+      return;
+    }
+    this.rainStreaks.clear();
+    this.rainCleared = false;
 
-    // Active drops count
-    const activeCount =
+    // Scale drop count smoothly under 'performance' graphics mode
+    const qualityScale = useUi.getState().graphicsQuality === 'performance' ? 0.55 : 1;
+    const baseCount =
       weather.condition === 'thunderstorm'
         ? 340
         : weather.condition === 'heavy_rain'
@@ -435,10 +464,12 @@ export class PrecipitationSystem {
           : weather.condition === 'rain'
             ? 150
             : 50;
+    const activeCount = Math.max(24, Math.round(baseCount * qualityScale));
 
     // Wind influence on slant angle
     const windKmh = weather.windSpeedKmh;
     const slantX = Math.min(18, Math.max(-18, (windKmh / 20) * 12));
+    const slantOffset = slantX * 0.7;
     const dtSeconds = delta / 1000;
 
     this.rainStreaks.lineStyle(
@@ -452,7 +483,9 @@ export class PrecipitationSystem {
     const viewRight = cam.worldView.x + cam.worldView.width + 100;
     const viewTop = cam.worldView.y - 100;
     const viewBottom = cam.worldView.y + cam.worldView.height + 100;
+    const viewW = viewRight - viewLeft;
 
+    this.rainStreaks.beginPath();
     for (let i = 0; i < activeCount; i++) {
       const d = this.drops[i]!;
       d.y += d.speed * dtSeconds;
@@ -461,7 +494,7 @@ export class PrecipitationSystem {
       // Wrap around viewport
       if (d.y > viewBottom) {
         d.y = viewTop;
-        d.x = viewLeft + Math.random() * (viewRight - viewLeft);
+        d.x = viewLeft + Math.random() * viewW;
       }
       if (d.x > viewRight) {
         d.x = viewLeft;
@@ -469,12 +502,10 @@ export class PrecipitationSystem {
         d.x = viewRight;
       }
 
-      // Draw line streak
-      this.rainStreaks.beginPath();
       this.rainStreaks.moveTo(d.x, d.y);
-      this.rainStreaks.lineTo(d.x - slantX * 0.7, d.y - d.length);
-      this.rainStreaks.strokePath();
+      this.rainStreaks.lineTo(d.x - slantOffset, d.y - d.length);
     }
+    this.rainStreaks.strokePath();
   }
 
   cleanup() {
@@ -488,6 +519,14 @@ export class PrecipitationSystem {
     this.wetGroundOverlay = null;
     this.lightningFlash?.destroy();
     this.lightningFlash = null;
+    this.ripplePool.forEach((i) => i.destroy());
+    this.ripplePool = [];
+    this.beadPool.forEach((i) => i.destroy());
+    this.beadPool = [];
+    this.bubblePool.forEach((i) => i.destroy());
+    this.bubblePool = [];
+    this.landSplashPool.forEach((i) => i.destroy());
+    this.landSplashPool = [];
     this.drops = [];
   }
 }

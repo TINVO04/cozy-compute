@@ -230,12 +230,13 @@ export abstract class WorldScene extends Phaser.Scene {
   override update(time: number, delta: number) {
     if (!this.layer) return;
     const k = this.keys;
+    const ui = useUi.getState();
     const blocked =
-      !!document.querySelector('.martial-backdrop') ||
+      (this.scene.key === 'martial' && !!document.querySelector('.martial-backdrop')) ||
       typing() ||
-      useUi.getState().panel !== null ||
-      useUi.getState().activity !== null ||
-      useUi.getState().editingApartment;
+      ui.panel !== null ||
+      ui.activity !== null ||
+      ui.editingApartment;
     const x = blocked ? 0 : (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0);
     const y = blocked ? 0 : (k.down.isDown || k.s.isDown ? 1 : 0) - (k.up.isDown || k.w.isDown ? 1 : 0);
     this.layer.setInput({ x, y });
@@ -266,6 +267,7 @@ export class TownScene extends WorldScene {
   private spawnCooldownUntil = 0;
   private windSystem: WindSystem | null = null;
   private precipSystem: PrecipitationSystem | null = null;
+  private townActorsBuf: TownActor[] = [];
 
   private notifyBarricade() {
     const now = Date.now();
@@ -346,7 +348,11 @@ export class TownScene extends WorldScene {
     super.update(time, delta);
     const actors = (net.room?.state as { townActors?: { values(): IterableIterator<TownActor> } } | undefined)
       ?.townActors;
-    this.townLife?.update(actors ? [...actors.values()] : [], time, delta, useUi.getState().weather);
+    this.townActorsBuf.length = 0;
+    if (actors) {
+      for (const a of actors.values()) this.townActorsBuf.push(a);
+    }
+    this.townLife?.update(this.townActorsBuf, time, delta, useUi.getState().weather);
     this.updateTraffic?.();
     this.syncDockedBoat();
     this.fishingController?.update(time, delta);

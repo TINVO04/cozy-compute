@@ -19,9 +19,15 @@ import {
 
 export class OceanRoom extends BaseRoom {
   public mythicBoss = new MythicBossRoomController(this, 'ocean');
+  private lastServerTimeBroadcast = 0;
 
   protected override tick(dtMs: number) {
-    this.state.serverTime = Date.now();
+    const now = Date.now();
+    // Broadcast serverTime at 1Hz (OceanScene smoothly interpolates up to 1000ms for bridge traffic).
+    if (now - this.lastServerTimeBroadcast >= 1000) {
+      this.lastServerTimeBroadcast = now;
+      this.state.serverTime = now;
+    }
     super.tick(dtMs);
     this.mythicBoss.tick(dtMs);
   }

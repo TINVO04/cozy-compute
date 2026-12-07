@@ -188,8 +188,8 @@ export async function buildApp(
     }
   });
 
-  // Session resolution runs AFTER Layer 1 anti-DDoS & IP block checks.
-  app.addHook('onRequest', authHook(ctx.db));
+  // Session resolution runs AFTER Layer 1 anti-DDoS & IP block checks (backed by revoke-safe Redis cache).
+  app.addHook('onRequest', authHook(ctx.db, ctx.redis));
 
   // Layer 2 (Post-Auth): Enforce User blocklist and per-user / route-tier rate limits.
   app.addHook('preHandler', async (req, reply) => {

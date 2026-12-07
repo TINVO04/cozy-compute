@@ -34,6 +34,7 @@ const schema = z.object({
     .transform((v) => v === 'true'),
   ALLOW_PRIVATE_UPSTREAM_URLS: z.string().optional(),
   MAX_ACTIVE_SESSIONS_PER_USER: z.coerce.number().int().min(1).max(100).default(10),
+  DB_POOL_MAX: z.coerce.number().int().min(5).max(100).default(30),
   ARGON2_MAX_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(8),
   OTP_DAILY_IP_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
   JOBS_ENABLED: z

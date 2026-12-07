@@ -14,6 +14,7 @@ import {
   Compass,
   Fish,
   Flame,
+  Gauge,
   Keyboard,
   LogOut,
   Map as MapIcon,
@@ -330,6 +331,8 @@ function TopBar({
   const room = useUi((s) => s.room);
   const muted = useUi((s) => s.muted);
   const setMuted = useUi((s) => s.setMuted);
+  const graphicsQuality = useUi((s) => s.graphicsQuality);
+  const setGraphicsQuality = useUi((s) => s.setGraphicsQuality);
   const [menu, setMenu] = useState(false);
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -581,6 +584,27 @@ function TopBar({
             <button role="menuitem" className="menu-item" onClick={() => setMuted(!muted)}>
               {muted ? <VolumeX size={16} /> : <Volume2 size={16} />} Âm thanh: {muted ? 'Tắt' : 'Bật'}
             </button>
+            <button
+              role="menuitem"
+              className="menu-item"
+              onClick={() =>
+                setGraphicsQuality(
+                  graphicsQuality === 'auto'
+                    ? 'performance'
+                    : graphicsQuality === 'performance'
+                      ? 'high'
+                      : 'auto',
+                )
+              }
+              title="Tự động tối ưu hiệu ứng khi đông người chơi, hoặc chọn Siêu mượt cho máy cấu hình thấp"
+            >
+              <Gauge size={16} /> Đồ họa:{' '}
+              {graphicsQuality === 'auto'
+                ? 'Tự động'
+                : graphicsQuality === 'performance'
+                  ? 'Siêu mượt'
+                  : 'Cao'}
+            </button>
             {me.role === 'admin' ? (
               <button role="menuitem" className="menu-item" onClick={() => navigate('/admin')}>
                 <Shield size={16} /> Bảng điều khiển quản trị
@@ -711,13 +735,8 @@ function WorldHud({
   const events = useQuery({
     queryKey: qk.events,
     queryFn: () => api<EventHub>('/events'),
-    refetchInterval: jitteredPollInterval(12_000),
+    refetchInterval: jitteredPollInterval(15_000),
   });
-  const [, force] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => force((x) => x + 1), 1000);
-    return () => clearInterval(t);
-  }, []);
 
   const action = (room.kind === 'town' || room.kind === 'ocean') && zone ? ZONE_ACTIONS[zone] : undefined;
   const zoneLabel = zone
@@ -801,12 +820,6 @@ function WorldHud({
   });
 
   const ev = events.data?.current;
-  const now = Date.now();
-  const serverSkew = events.data ? Date.parse(events.data.serverTime) - (events.dataUpdatedAt || now) : 0;
-  const remaining = ev
-    ? Math.max(0, Date.parse(ev.status === 'running' ? ev.endsAt : ev.startsAt) - (now + serverSkew))
-    : 0;
-  const mmss = `${Math.floor(remaining / 60000)}:${String(Math.floor(remaining / 1000) % 60).padStart(2, '0')}`;
 
   const tempText = Number.isFinite(weather.temperatureC) ? `${Math.round(weather.temperatureC)}°C` : '30°C';
   const timeText = weather.timeString && !weather.timeString.includes('NaN') ? weather.timeString : '--:--';
@@ -855,17 +868,13 @@ function WorldHud({
             </Button>
           ) : null}
         </div>
-        {ev ? (
-          <div className="event-chip">
-            <span>
-              {ev.title === 'Find the Duck' ? 'Truy tìm Vịt vàng' : ev.title}{' '}
-              {ev.status === 'running' ? 'kết thúc sau' : 'bắt đầu sau'}{' '}
-              <strong className="tabular">{mmss}</strong>
-            </span>
-            <Button size="sm" variant={ev.joined ? 'secondary' : 'reward'} onClick={() => setPanel('events')}>
-              {ev.joined ? (ev.status === 'running' ? `Điểm ${ev.myScore}` : 'Đã tham gia') : 'Tham gia'}
-            </Button>
-          </div>
+        {ev && events.data ? (
+          <EventCountdownChip
+            ev={ev}
+            serverTime={events.data.serverTime}
+            dataUpdatedAt={events.dataUpdatedAt}
+            onOpenEvents={() => setPanel('events')}
+          />
         ) : null}
       </div>
 
@@ -1111,6 +1120,41 @@ function WorldHud({
         </div>
       ) : null}
     </>
+  );
+}
+
+function EventCountdownChip({
+  ev,
+  serverTime,
+  dataUpdatedAt,
+  onOpenEvents,
+}: {
+  ev: NonNullable<EventHub['current']>;
+  serverTime: string;
+  dataUpdatedAt: number;
+  onOpenEvents: () => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const serverSkew = Date.parse(serverTime) - (dataUpdatedAt || now);
+  const remaining = Math.max(
+    0,
+    Date.parse(ev.status === 'running' ? ev.endsAt : ev.startsAt) - (now + serverSkew),
+  );
+  const mmss = `${Math.floor(remaining / 60000)}:${String(Math.floor(remaining / 1000) % 60).padStart(2, '0')}`;
+  return (
+    <div className="event-chip">
+      <span>
+        {ev.title === 'Find the Duck' ? 'Truy tìm Vịt vàng' : ev.title}{' '}
+        {ev.status === 'running' ? 'kết thúc sau' : 'bắt đầu sau'} <strong className="tabular">{mmss}</strong>
+      </span>
+      <Button size="sm" variant={ev.joined ? 'secondary' : 'reward'} onClick={onOpenEvents}>
+        {ev.joined ? (ev.status === 'running' ? `Điểm ${ev.myScore}` : 'Đã tham gia') : 'Tham gia'}
+      </Button>
+    </div>
   );
 }
 

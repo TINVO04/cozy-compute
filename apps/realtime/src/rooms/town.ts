@@ -65,23 +65,46 @@ export class TownRoom extends BaseRoom {
   private townLife = new TownLifeSimulation();
   private weather: TownEnvironment | null = null;
   public mythicBoss = new MythicBossRoomController(this, 'town');
+  private activeActorIds = new Set<string>();
+  private connectedPlayersBuf: PlayerState[] = [];
+  private townLifeSyncTick = 0;
+  private lastServerTimeBroadcast = 0;
 
   setWeather(w: TownEnvironment) {
     this.weather = w;
   }
 
   private syncTownLife() {
-    const active = new Set(this.townLife.actors.map((actor) => actor.id));
-    for (const id of this.state.townActors.keys()) {
-      if (!active.has(id)) this.state.townActors.delete(id);
+    this.activeActorIds.clear();
+    const actors = this.townLife.actors;
+    for (let i = 0; i < actors.length; i++) {
+      this.activeActorIds.add(actors[i]!.id);
     }
-    for (const actor of this.townLife.actors) {
+    for (const id of this.state.townActors.keys()) {
+      if (!this.activeActorIds.has(id)) this.state.townActors.delete(id);
+    }
+    for (let i = 0; i < actors.length; i++) {
+      const actor = actors[i]!;
       let state = this.state.townActors.get(actor.id);
       if (!state) {
         state = new TownActorState();
+        state.id = actor.id;
+        state.kind = actor.kind;
+        state.variant = actor.variant;
         this.state.townActors.set(actor.id, state);
       }
-      Object.assign(state, actor);
+      // Quantize ambient NPC coordinates to 0.5px and dirty-check every field so idle
+      // or subtly jittering actors do not trigger 20Hz full-object schema patches.
+      const qx = Math.round(actor.x * 2) / 2;
+      const qy = Math.round(actor.y * 2) / 2;
+      const qAlt = Math.round(actor.altitude * 2) / 2;
+      if (state.mode !== actor.mode) state.mode = actor.mode;
+      if (state.x !== qx) state.x = qx;
+      if (state.y !== qy) state.y = qy;
+      if (state.dir !== actor.dir) state.dir = actor.dir;
+      if (state.moving !== actor.moving) state.moving = actor.moving;
+      if (state.altitude !== qAlt) state.altitude = qAlt;
+      if (state.speech !== actor.speech) state.speech = actor.speech;
     }
   }
   override maxClients = 150;
@@ -445,11 +468,16 @@ export class TownRoom extends BaseRoom {
 
   protected override tick(dtMs: number) {
     this.trafficStepMs = Math.max(0, Math.min(250, dtMs));
-    this.state.serverTime = Date.now();
+    const now = Date.now();
+    // Broadcast serverTime at 1Hz (sufficient for traffic signals & clocks) to prevent empty 20Hz patches.
+    if (now - this.lastServerTimeBroadcast >= 1000) {
+      this.lastServerTimeBroadcast = now;
+      this.state.serverTime = now;
+    }
     super.tick(dtMs);
     this.mythicBoss.tick(dtMs);
-    if (this.state.serverTime - this.lastWeatherPoll >= 5000) {
-      this.lastWeatherPoll = this.state.serverTime;
+    if (now - this.lastWeatherPoll >= 5000) {
+      this.lastWeatherPoll = now;
       void (async () => {
         try {
           const raw = await getDeps().redis.get('world:weather');
@@ -465,35 +493,39 @@ export class TownRoom extends BaseRoom {
         this.townLife.updateCarrierPos(catId, { x: player.x, y: player.y });
       }
     }
-    const bienHoa = getBienHoaTime(null, new Date(this.state.serverTime));
+    const bienHoa = getBienHoaTime(null, new Date(now));
     const isOverridden = !!(this.weather as { isOverridden?: boolean } | null)?.isOverridden;
     const effectiveEnv: TownEnvironment = this.weather
       ? {
           ...this.weather,
           timePhase: isOverridden ? this.weather.timePhase : bienHoa.phase,
           solarHour: isOverridden ? this.weather.solarHour : bienHoa.solarHour,
-          now: this.state.serverTime,
+          now,
         }
       : {
           timePhase: bienHoa.phase,
           solarHour: bienHoa.solarHour,
-          now: this.state.serverTime,
+          now,
         };
-    this.townLife.update(
-      dtMs,
-      this.state.serverTime,
-      [...this.state.players.values()].filter((p) => p.connected),
-      effectiveEnv,
-    );
-    this.syncTownLife();
+    this.connectedPlayersBuf.length = 0;
+    this.state.players.forEach((p) => {
+      if (p.connected) this.connectedPlayersBuf.push(p);
+    });
+    this.townLife.update(dtMs, now, this.connectedPlayersBuf, effectiveEnv);
+    // Sync town ambient actors to Colyseus schema at 5Hz (every 4th tick) since clients smoothly interpolate them.
+    if ((this.townLifeSyncTick++ & 3) === 0 || this.carriedCats.size > 0) {
+      this.syncTownLife();
+    }
     if (this.trafficEnforcementEnabled) {
       for (const [userId, fine] of this.pendingFines) {
-        if (!fine.busy && Date.now() >= fine.retryAt) void this.settleFine(userId, fine);
+        if (!fine.busy && now >= fine.retryAt) void this.settleFine(userId, fine);
       }
     } else if (this.pendingFines.size > 0) {
       this.pendingFines.clear();
     }
-    for (const sid of this.traffic.keys()) if (!this.state.players.has(sid)) this.traffic.delete(sid);
+    if (this.traffic.size > 0) {
+      for (const sid of this.traffic.keys()) if (!this.state.players.has(sid)) this.traffic.delete(sid);
+    }
   }
 
   private async settleFine(

@@ -136,7 +136,7 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post('/internal/session', async (req, reply) => {
     await requireInternal(req, reply, ctx);
     const { token } = z.object({ token: z.string().max(200) }).parse(req.body);
-    const user = await resolveSession(ctx.db, token);
+    const user = await resolveSession(ctx.db, token, ctx.redis);
     if (!user || user.status !== 'active') throw unauthorized('Session expired. Please sign in again.');
     const p = await ctx.db.query<{ display_name: string; status_text: string; fame: number }>(
       'SELECT display_name, status_text, fame FROM profiles WHERE user_id = $1',

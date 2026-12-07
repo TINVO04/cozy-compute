@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>60-Player Crowd Performance & LOD Fixture</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #2a2438;
+      }
+      canvas {
+        display: block;
+        image-rendering: pixelated;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      import Phaser from 'phaser';
+      import { BLOCKERS, DEFAULT_APPEARANCE, MAP_HEIGHT, MAP_WIDTH } from '@cozy/game-data';
+      import { TownScene } from '/src/game/scenes.ts';
+      import { Avatar } from '/src/game/players.ts';
+      import { AdaptiveCrowdController, buildPaddedViewport } from '/src/game/crowd-lod.ts';
+      import { calculateBienHoaLighting } from '/src/game/weather-engine.ts';
+      import { useUi } from '/src/lib/store.ts';
+
+      useUi.setState({ reducedMotion: false, muted: true, graphicsQuality: 'auto' });
+
+      const WINGS = [
+        'wings_angel:#ffffff',
+        'wings_fairy:#f472b6',
+        'wings_cyber:#22d3ee',
+        'wings_demon:#ef4444',
+        'sparkle_aura:#fde047',
+      ];
+      const VEHICLES = ['car_ferrari_f40', 'car_tesla_model_s', 'motorcycle_ducati', 'bicycle_sky'];
+      const FISH = ['golden_dragon_fish', 'golden_koi', 'axolotl'];
+
+      class CrowdBenchScene extends TownScene {
+        avatars = [];
+        selfAvatar = null;
+        crowdLod = new AdaptiveCrowdController();
+        frameTimes = [];
+        lastSummary = null;
+
+        create() {
+          super.create();
+          this.cameras.main.setZoom(1.5);
+          this.cameras.main.centerOn(768, 576);
+
+          // Local player at Central Plaza
+          const selfApp = {
+            ...DEFAULT_APPEARANCE,
+            skin: 1,
+            hat: 'cone:#ef7a3a',
+            top: 'hoodie:#6366f1',
+            back: 'wings_angel:#ffffff',
+            heldFish: { speciesId: 'golden_dragon_fish', sizeCm: 175 },
+          };
+          this.selfAvatar = new Avatar(this, 'self_0', 'Bảo Biên Hòa', selfApp, 768, 576, true);
+          this.avatars.push({ id: 'self_0', av: this.selfAvatar, isSelf: true, vx: 0, vy: 0, phase: 0 });
+
+          // 60 remote players: 40 around visible plaza, 20 in outer districts (off-screen)
+          for (let i = 0; i < 60; i++) {
+            const isNear = i < 40;
+            const ring = Math.floor(i / 10);
+            const ang = ((i % 10) / 10) * Math.PI * 2 + ring * 0.35;
+            const radius = isNear ? 52 + ring * 58 : 560 + (i % 6) * 45;
+            const x = Math.max(80, Math.min(MAP_WIDTH - 80, Math.round(768 + Math.cos(ang) * radius)));
+            const y = Math.max(
+              90,
+              Math.min(MAP_HEIGHT - 80, Math.round(576 + Math.sin(ang) * radius * 0.65)),
+            );
+
+            const app = {
+              ...DEFAULT_APPEARANCE,
+              skin: i % 4,
+              baseTop: i % 6,
+              back: i % 2 === 0 ? WINGS[i % WINGS.length] : null,
+              hat: i % 5 === 0 ? 'diamond_crown:#67e8f9' : null,
+              heldFish: i % 6 === 1 ? { speciesId: FISH[i % FISH.length], sizeCm: 140 } : null,
+            };
+            const av = new Avatar(this, `peer_${i}`, `CưDân_${i + 1}`, app, x, y, false);
+            if (i % 4 === 2) {
+              av.vehicle = VEHICLES[i % VEHICLES.length];
+            }
+            av.moving = true;
+            av.dir = i % 4;
+            av.updateAnim(true);
+            this.avatars.push({
+              id: `peer_${i}`,
+              av,
+              isSelf: false,
+              baseX: x,
+              baseY: y,
+              phase: i * 0.6,
+            });
+          }
+
+          window.crowdHarness = {
+            scene: this,
+            setQuality: (q) => {
+              useUi.getState().setGraphicsQuality(q);
+              this.frameTimes = [];
+            },
+            setRain: (heavy) => {
+              useUi.getState().setWeatherOverride(
+                heavy
+                  ? {
+                      enabled: true,
+                      condition: 'thunderstorm',
+                      rainIntensity: 1,
+                      windSpeedKmh: 28,
+                      solarHour: 20.5,
+                    }
+                  : {
+                      enabled: true,
+                      condition: 'partly_cloudy',
+                      rainIntensity: 0,
+                      windSpeedKmh: 8,
+                      solarHour: 9.5,
+                    },
+              );
+              this.frameTimes = [];
+            },
+            resetSamples: () => {
+              this.frameTimes = [];
+            },
+            metrics: () => {
+              const sorted = [...this.frameTimes].sort((a, b) => a - b);
+              const avg = sorted.length ? sorted.reduce((a, b) => a + b, 0) / sorted.length : 0;
+              const p95 = sorted.length
+                ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))]
+                : 0;
+              const allTweens = this.tweens.getTweens();
+              const activeTweens = allTweens.filter((t) => !t.isPaused()).length;
+              const pausedTweens = allTweens.filter((t) => t.isPaused()).length;
+              let hiddenContainers = 0;
+              for (const item of this.avatars) {
+                if (!item.av.container.visible) hiddenContainers++;
+              }
+              return {
+                samples: sorted.length,
+                avgFrameMs: Number(avg.toFixed(2)),
+                p95FrameMs: Number(p95.toFixed(2)),
+                totalTweens: allTweens.length,
+                activeTweens,
+                pausedTweens,
+                hiddenContainers,
+                sharedVfxTextures:
+                  this.textures.exists('vfx:sparkle_star') && this.textures.exists('vfx:glow_mote'),
+                summary: this.lastSummary,
+              };
+            },
+          };
+        }
+
+        update(time, delta) {
+          super.update(time, delta);
+          if (delta > 0 && delta < 200) {
+            this.frameTimes.push(delta);
+            if (this.frameTimes.length > 240) this.frameTimes.shift();
+          }
+          this.crowdLod.recordFrame(delta);
+          const ui = useUi.getState();
+          const lighting = calculateBienHoaLighting(ui.weather.solarHour, ui.weather);
+          const vp = buildPaddedViewport(this.cameras.main.worldView, 160);
+
+          const peers = [];
+          for (const item of this.avatars) {
+            if (!item.isSelf) {
+              const ox = Math.cos(time * 0.0011 + item.phase) * 28;
+              const oy = Math.sin(time * 0.0009 + item.phase) * 16;
+              item.av.container.setPosition(item.baseX + ox, item.baseY + oy);
+              item.av.dir = ox >= 0 ? 2 : 1;
+              peers.push({ id: item.id, x: item.av.container.x, y: item.av.container.y });
+            }
+          }
+
+          const { tiers, summary } = this.crowdLod.classify(
+            this.selfAvatar.container.x,
+            this.selfAvatar.container.y,
+            peers,
+            vp,
+            ui.graphicsQuality,
+          );
+          this.lastSummary = summary;
+
+          const baseCtx = {
+            reducedMotion: ui.reducedMotion,
+            windSpeedKmh: ui.weather.windSpeedKmh,
+            lampBrightness: lighting.lampBrightness,
+          };
+
+          for (const item of this.avatars) {
+            if (item.isSelf) {
+              item.av.setLod('full');
+              item.av.update(delta, time, { ...baseCtx, allowDust: true, lod: 'full' });
+              item.av.container.setDepth(item.av.container.y);
+              continue;
+            }
+            const tier = tiers.get(item.id) ?? 'full';
+            item.av.setLod(tier);
+            if (tier === 'offscreen') continue;
+            item.av.updateAnim();
+            item.av.update(delta, time, {
+              ...baseCtx,
+              allowDust: tier === 'full' && summary.allowRemoteDust,
+              lod: tier,
+            });
+            if (item.av.container.depth !== item.av.container.y) {
+              item.av.container.setDepth(item.av.container.y);
+            }
+          }
+        }
+      }
+
+      window.crowdGame = new Phaser.Game({
+        type: Phaser.AUTO,
+        pixelArt: true,
+        roundPixels: true,
+        scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+        audio: { noAudio: true },
+        banner: false,
+        scene: [CrowdBenchScene],
+      });
+    </script>
+  </body>
+</html>
