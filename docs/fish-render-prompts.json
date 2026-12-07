@@ -1,5 +1,5 @@
 {
-  "status": "63/63 rendered fish assets installed; 0 pending",
+  "status": "73/73 rendered fish assets installed; 0 pending",
   "mode": "User-authorized Gemini HTTP generation and AGY built-in GenerateImage continuation",
   "proposed_model": "gemini-3.1-flash-image",
   "size": "Provider-selected; actual test sizes recorded in output/imagegen/gemini-test/reference-test-report.json",
@@ -665,6 +665,266 @@
       "prompt": "Use case: stylized-concept. Asset: individual collectible game bitmap. Match sculpted dimensional quality, detailed materials and glossy eyes of the three supplied STYLE REFERENCES (swordfish, rainbow guppy, golden dragon fish). One isolated complete subject facing left, subtle three-quarter volume. All appendages and effects within frame with at least 10 percent margin. Flat pure green #00FF00 backdrop for removal; zero green illumination on subject, no shadow on backdrop. No pixel art, flat vector, brush strokes, thick outlines, scene, typography or watermark. Effects confined close to silhouette, sharp modeled structures rather than mist or huge light discs. Subject: A regal abyssal kraken with black jade mantle armor, copper eclipse ring behind its mantle and individually modeled dark crimson arms with ember-red glowing sucker rings. Distinct separated coiling arms forming a throne-like silhouette, all tips inside frame. Powerful controlled eclipse accents.",
       "output": "apps/web/public/fish/kraken_eclipse-render.webp",
       "generation_route": "AGY built-in generate_image with all three style references"
+    },
+    {
+      "id": "kunpeng_divine_ray",
+      "name": "Côn Bằng Bắc Minh Thần Vương",
+      "rarity": "divine",
+      "habitat": "mythic",
+      "description": "Colossal celestial manta-eagle sovereign in brushed platinum and glacial sapphire crystal",
+      "subject": "Colossal celestial manta-eagle sovereign in brushed platinum and glacial sapphire crystal",
+      "prompt": "Colossal celestial manta-eagle sovereign in brushed platinum and glacial sapphire crystal",
+      "output": "apps/web/public/fish/kunpeng_divine_ray-render.webp"
+    },
+    {
+      "id": "xuanwu_divine_turtle",
+      "name": "Huyền Vũ Thánh Giáp Thần Vương",
+      "rarity": "divine",
+      "habitat": "mythic",
+      "description": "Ancient divine sea-turtle leviathan with white marble and 24k gold carapace and sapphire serpent crest",
+      "subject": "Ancient divine sea-turtle leviathan with white marble and 24k gold carapace and sapphire serpent crest",
+      "prompt": "Ancient divine sea-turtle leviathan with white marble and 24k gold carapace and sapphire serpent crest",
+      "output": "apps/web/public/fish/xuanwu_divine_turtle-render.webp"
+    },
+    {
+      "id": "baihu_divine_shark",
+      "name": "Bạch Hổ Hàn Băng Thần Vương",
+      "rarity": "divine",
+      "habitat": "mythic",
+      "description": "Armored tiger-shark warlord in brushed platinum with glowing ice-blue stripes and crystal dorsal fin",
+      "subject": "Armored tiger-shark warlord in brushed platinum with glowing ice-blue stripes and crystal dorsal fin",
+      "prompt": "Armored tiger-shark warlord in brushed platinum with glowing ice-blue stripes and crystal dorsal fin",
+      "output": "apps/web/public/fish/baihu_divine_shark-render.webp"
+    },
+    {
+      "id": "seraph_divine_oarfish",
+      "name": "Lục Dực Thánh Xà Ngân Hải",
+      "rarity": "divine",
+      "habitat": "mythic",
+      "description": "Royal celestial oarfish in pearl-silver scales with six angelic platinum-gold fin-wings",
+      "subject": "Royal celestial oarfish in pearl-silver scales with six angelic platinum-gold fin-wings",
+      "prompt": "Royal celestial oarfish in pearl-silver scales with six angelic platinum-gold fin-wings",
+      "output": "apps/web/public/fish/seraph_divine_oarfish-render.webp"
+    },
+    {
+      "id": "qilin_divine_arowana",
+      "name": "Kỳ Lân Bạch Ngọc Long Ngư",
+      "rarity": "divine",
+      "habitat": "mythic",
+      "description": "Imperial Qilin dragon-arowana with creamy white nephrite jade scales edged in 24k gold and golden crystal antlers",
+      "subject": "Imperial Qilin dragon-arowana with creamy white nephrite jade scales edged in 24k gold and golden crystal antlers",
+      "prompt": "Imperial Qilin dragon-arowana with creamy white nephrite jade scales edged in 24k gold and golden crystal antlers",
+      "output": "apps/web/public/fish/qilin_divine_arowana-render.webp"
+    },
+    {
+      "id": "ouroboros_eternal_wyrm",
+      "name": "Cổ Long Thời Gian Ouroboros",
+      "rarity": "eternal",
+      "habitat": "mythic",
+      "description": "Cosmic obsidian and amethyst sea-dragon wyrm coiled around a 24k gold astrolabe clockwork gear",
+      "subject": "Cosmic obsidian and amethyst sea-dragon wyrm coiled around a 24k gold astrolabe clockwork gear",
+      "prompt": "Cosmic obsidian and amethyst sea-dragon wyrm coiled around a 24k gold astrolabe clockwork gear",
+      "output": "apps/web/public/fish/ouroboros_eternal_wyrm-render.webp"
+    },
+    {
+      "id": "nebula_eternal_whale",
+      "name": "Tinh Côn Sáng Thế Vĩnh Hằng",
+      "rarity": "eternal",
+      "habitat": "mythic",
+      "description": "Semi-translucent royal-violet crystal whale revealing a golden spiral galaxy core inside its torso",
+      "subject": "Semi-translucent royal-violet crystal whale revealing a golden spiral galaxy core inside its torso",
+      "prompt": "Semi-translucent royal-violet crystal whale revealing a golden spiral galaxy core inside its torso",
+      "output": "apps/web/public/fish/nebula_eternal_whale-render.webp"
+    },
+    {
+      "id": "nautilus_eternal_emperor",
+      "name": "Hư Không Tinh Đế Cổ Loa",
+      "rarity": "eternal",
+      "habitat": "mythic",
+      "description": "Chambered nautilus with purple amethyst and diamond-studded gold Fibonacci shell clasping a diamond star",
+      "subject": "Chambered nautilus with purple amethyst and diamond-studded gold Fibonacci shell clasping a diamond star",
+      "prompt": "Chambered nautilus with purple amethyst and diamond-studded gold Fibonacci shell clasping a diamond star",
+      "output": "apps/web/public/fish/nautilus_eternal_emperor-render.webp"
+    },
+    {
+      "id": "phoenix_eternal_seadragon",
+      "name": "Chu Tước Tinh Hà Hải Long",
+      "rarity": "eternal",
+      "habitat": "mythic",
+      "description": "Royal-purple and gold armored seadragon with sweeping magenta crystal phoenix-plume fins",
+      "subject": "Royal-purple and gold armored seadragon with sweeping magenta crystal phoenix-plume fins",
+      "prompt": "Royal-purple and gold armored seadragon with sweeping magenta crystal phoenix-plume fins",
+      "output": "apps/web/public/fish/phoenix_eternal_seadragon-render.webp"
+    },
+    {
+      "id": "behemoth_eternal_leviathan",
+      "name": "Chúa Tể Vực Thẳm Vĩnh Hằng",
+      "rarity": "eternal",
+      "habitat": "mythic",
+      "description": "Armored black-obsidian and amethyst apex sea-behemoth with a golden celestial dorsal halo arch",
+      "subject": "Armored black-obsidian and amethyst apex sea-behemoth with a golden celestial dorsal halo arch",
+      "prompt": "Armored black-obsidian and amethyst apex sea-behemoth with a golden celestial dorsal halo arch",
+      "output": "apps/web/public/fish/behemoth_eternal_leviathan-render.webp"
+    },
+    {
+      "id": "climbing_perch_rain",
+      "prompt": "3D collectible fish render for climbing_perch_rain on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "mudskipper_zen",
+      "prompt": "3D collectible fish render for mudskipper_zen on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "silver_pomfret_coin",
+      "prompt": "3D collectible fish render for silver_pomfret_coin on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "goby_sleepy_sand",
+      "prompt": "3D collectible fish render for goby_sleepy_sand on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "mackerel_rush_hour",
+      "prompt": "3D collectible fish render for mackerel_rush_hour on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "red_snapper_lucky",
+      "prompt": "3D collectible fish render for red_snapper_lucky on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "climbing_gourami_tea",
+      "prompt": "3D collectible fish render for climbing_gourami_tea on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "spotted_scat_boba",
+      "prompt": "3D collectible fish render for spotted_scat_boba on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "needlefish_dart",
+      "prompt": "3D collectible fish render for needlefish_dart on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "mandarin_dragonet_silk",
+      "prompt": "3D collectible fish render for mandarin_dragonet_silk on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "mekong_barbel_king",
+      "prompt": "3D collectible fish render for mekong_barbel_king on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "moon_jelly_lantern",
+      "prompt": "3D collectible fish render for moon_jelly_lantern on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "flowerhorn_fengshui",
+      "prompt": "3D collectible fish render for flowerhorn_fengshui on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "sawfish_carpenter",
+      "prompt": "3D collectible fish render for sawfish_carpenter on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "jade_lotus_carp",
+      "prompt": "3D collectible fish render for jade_lotus_carp on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "whale_shark_starry",
+      "prompt": "3D collectible fish render for whale_shark_starry on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "coelacanth_timekeeper",
+      "prompt": "3D collectible fish render for coelacanth_timekeeper on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "giant_freshwater_stingray",
+      "prompt": "3D collectible fish render for giant_freshwater_stingray on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "imperial_oarfish_dragon",
+      "prompt": "3D collectible fish render for imperial_oarfish_dragon on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "bronze_drum_guardian_fish",
+      "prompt": "3D collectible fish render for bronze_drum_guardian_fish on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "clownfish_circus_master",
+      "prompt": "3D collectible fish render for clownfish_circus_master on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "snakehead_ironchef",
+      "prompt": "3D collectible fish render for snakehead_ironchef on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "axolotl_alchemist",
+      "prompt": "3D collectible fish render for axolotl_alchemist on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "anglerfish_neon_streamer",
+      "prompt": "3D collectible fish render for anglerfish_neon_streamer on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "sunfish_solar_emperor",
+      "prompt": "3D collectible fish render for sunfish_solar_emperor on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "manta_ray_celestial",
+      "prompt": "3D collectible fish render for manta_ray_celestial on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "arowana_crimson_sovereign",
+      "prompt": "3D collectible fish render for arowana_crimson_sovereign on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "narwhal_aurora_lance",
+      "prompt": "3D collectible fish render for narwhal_aurora_lance on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "beluga_lunar_sovereign",
+      "prompt": "3D collectible fish render for beluga_lunar_sovereign on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "alligator_gar_jade_titan",
+      "prompt": "3D collectible fish render for alligator_gar_jade_titan on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "zhuque_divine_betta",
+      "prompt": "3D collectible fish render for zhuque_divine_betta on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "qinglong_divine_sturgeon",
+      "prompt": "3D collectible fish render for qinglong_divine_sturgeon on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "yinglong_divine_leviathan",
+      "prompt": "3D collectible fish render for yinglong_divine_leviathan on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "bixi_divine_mosasaur",
+      "prompt": "3D collectible fish render for bixi_divine_mosasaur on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "tianhu_divine_kitsune_koi",
+      "prompt": "3D collectible fish render for tianhu_divine_kitsune_koi on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "chronos_eternal_manta",
+      "prompt": "3D collectible fish render for chronos_eternal_manta on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "singularity_eternal_angler",
+      "prompt": "3D collectible fish render for singularity_eternal_angler on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "astral_serpent_jormungandr",
+      "prompt": "3D collectible fish render for astral_serpent_jormungandr on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "primordial_lotus_jelly",
+      "prompt": "3D collectible fish render for primordial_lotus_jelly on solid #00FF00 chroma green background."
+    },
+    {
+      "id": "genesis_crown_dragon_whale",
+      "prompt": "3D collectible fish render for genesis_crown_dragon_whale on solid #00FF00 chroma green background."
     }
   ],
   "base_url": "http://127.0.0.1:8317/v1",
@@ -789,5 +1049,5 @@
     ],
     "last_error": null
   },
-  "collection_size": 63
+  "collection_size": 73
 }

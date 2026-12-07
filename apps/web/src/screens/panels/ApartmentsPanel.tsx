@@ -90,20 +90,28 @@ export function ApartmentsPanel({ me, onClose }: { me: Me; onClose: () => void }
           }
         />
       ) : (
-        <div className="grid-cards" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
+        <div
+          className="grid-cards"
+          style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 248px), 1fr))' }}
+        >
           {list.data.map((l, i) => {
             const theme = APARTMENT_THEMES.find((t) => t.id === l.themeId) ?? APARTMENT_THEMES[0];
             return (
               <article key={l.ownerId} className="card item-card">
                 <div
-                  className="item-art"
+                  className="apt-mini-room"
                   style={{
-                    height: 110,
-                    background: `linear-gradient(${hex(theme.wall)} 0 32%, ${hex(theme.trim)} 32% 38%, ${hex(theme.floor)} 38%)`,
+                    background: `linear-gradient(${hex(theme.wall)} 0 36%, ${hex(theme.trim)} 36% 42%, ${hex(theme.floor)} 42%)`,
                   }}
                 >
+                  <div className="apt-mini-window" aria-hidden="true" />
+                  <div className="apt-mini-lamp" aria-hidden="true" />
+                  <div className="apt-mini-rug" aria-hidden="true" />
                   {sort === 'score' && i < 3 ? (
-                    <span className="pill pill-warn" style={{ position: 'absolute', top: 8, left: 8 }}>
+                    <span
+                      className="pill pill-warn tabular"
+                      style={{ position: 'absolute', top: 8, left: 8, zIndex: 2 }}
+                    >
                       <Trophy size={12} /> #{i + 1}
                     </span>
                   ) : null}
@@ -115,9 +123,9 @@ export function ApartmentsPanel({ me, onClose }: { me: Me; onClose: () => void }
                     {l.ownerId === me.id ? ' (bạn)' : ''}
                   </span>
                 </div>
-                <div className="item-foot">
-                  <span className="muted" style={{ fontSize: 12 }}>
-                    Điểm {l.score} · {l.visits} lượt ghé · {l.objects} vật dụng
+                <div className="item-foot" style={{ gap: 8 }}>
+                  <span className="muted tabular" style={{ fontSize: 12, lineHeight: 1.35 }}>
+                    Điểm {l.score} · {l.visits} ghé · {l.objects} món
                   </span>
                   <Button size="sm" variant="primary" onClick={() => visit(l)}>
                     Ghé thăm

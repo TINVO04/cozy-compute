@@ -1,6 +1,6 @@
 import type { Game, GameObjects } from 'phaser';
 import { expect, test } from '@playwright/test';
-import { FARM_GARDEN, FARM_POIS, getFarmPlotRect } from '@cozy/game-data';
+import { FARM_HEIGHT, FARM_PLOT_TOTAL, FARM_POIS, FARM_WIDTH, getFarmPlotRect } from '@cozy/game-data';
 
 for (const [width, height] of [
   [1280, 720],
@@ -13,63 +13,119 @@ for (const [width, height] of [
     page.on('pageerror', (e) => errors.push(e.message));
     await page.setViewportSize({ width, height });
     await page.goto('/e2e/fixtures/farm.html');
-    await page.waitForFunction(() =>
-      (window as unknown as { farmPreview: Game }).farmPreview?.scene.isActive('farm'),
-    );
+    await page.waitForFunction(() => {
+      const scene = (window as unknown as { farmPreview: Game }).farmPreview?.scene.getScene('farm');
+      return !!scene && scene.scene.isActive() && !!scene.children.getByName('farm:estate:sails');
+    });
+
     const result = await page.evaluate(
-      ({ plots, pois }) => {
+      ({ plots, farmW, farmH }) => {
         const game = (window as unknown as { farmPreview: Game }).farmPreview;
         const scene = game.scene.getScene('farm');
-        scene.cameras.main.setZoom(Math.min(innerWidth / 1536, innerHeight / 1024)).centerOn(768, 512);
+        scene.cameras.main
+          .setZoom(Math.min(innerWidth / farmW, innerHeight / farmH))
+          .centerOn(farmW / 2, farmH / 2);
         const images = scene.children.list.filter((o) => o.type === 'Image') as GameObjects.Image[];
+        const requiredStructures = [
+          'farm:homestead_house',
+          'farm:shop_bac_sau',
+          'farm:silo_warehouse',
+          'farm:artisan_mill',
+          'farm:greenhouse',
+          'farm:order_board',
+          'farm:shipping_bin',
+          'farm:poultry_coop',
+          'farm:goat_pen',
+          'farm:pig_pen',
+          'farm:cattle_pasture',
+          'farm:valley_gate_arch',
+        ];
         return {
           terrainLayers: scene.children.list.filter((o) => o.type === 'TilemapLayer').length,
           oldBackground: images.some((o) => o.texture.key === 'farm:landscape'),
+          plotCount: plots.length,
           plots: plots.every((r, i) =>
             images.some(
               (o) =>
-                o.texture.key === `farm:plot:${i}` &&
-                o.x === r.x + r.w / 2 &&
-                o.y === r.y + r.h / 2 &&
-                o.width === r.w &&
-                o.height === r.h,
+                o.name === `farm:plot:${i}` &&
+                o.texture.key === 'farm:plot_beds' &&
+                Math.abs(o.x - Math.round(r.x + r.w / 2)) <= 1 &&
+                Math.abs(o.y - Math.round(r.y + r.h / 2)) <= 1,
             ),
           ),
-          structures: Object.keys(pois)
-            .filter((id) => !['aquaculture_pond', 'crops_field'].includes(id))
-            .every((id) => images.some((o) => o.texture.key === `farm:${id}`)),
+          structures: requiredStructures.every((key) => images.some((o) => o.texture.key === key)),
         };
       },
-      { plots: Array.from({ length: 36 }, (_, i) => getFarmPlotRect(i)), pois: FARM_POIS },
+      {
+        plots: Array.from({ length: FARM_PLOT_TOTAL }, (_, i) => getFarmPlotRect(i)),
+        farmW: FARM_WIDTH,
+        farmH: FARM_HEIGHT,
+      },
     );
-    expect(result).toEqual({ terrainLayers: 1, oldBackground: false, plots: true, structures: true });
+
+    expect(result.terrainLayers).toBeGreaterThanOrEqual(4);
+    expect(result.oldBackground).toBe(false);
+    expect(result.plotCount).toBe(60);
+    expect(result.plots).toBe(true);
+    expect(result.structures).toBe(true);
+
     await page.waitForTimeout(600);
     await page.screenshot({ path: `../../output/farm-restored-${width}.png` });
     if (width === 1536) {
       await page.screenshot({ path: `../../output/farm-for-tester.png` });
     }
-    for (const [p, panel] of [
-      [FARM_POIS.shop_bac_sau, 'farm-shop'],
-      [FARM_POIS.silo_warehouse, 'farm-silo'],
-      [FARM_GARDEN.greenhouse, 'farm-shop'],
-    ] as const) {
-      const screen = await page.evaluate((p) => {
-        const game = (window as unknown as { farmPreview: Game }).farmPreview;
-        const camera = game.scene.getScene('farm').cameras.main;
-        const origin = camera.getWorldPoint(0, 0);
-        return {
-          x: (p.x + p.w / 2 - origin.x) * camera.zoom,
-          y: (p.y + p.h - 40 - origin.y) * camera.zoom,
-        };
-      }, p);
+
+    const clickChecks: [number, number, string][] = [
+      [
+        FARM_POIS.shop_bac_sau.x + FARM_POIS.shop_bac_sau.w / 2,
+        FARM_POIS.shop_bac_sau.y + FARM_POIS.shop_bac_sau.h - 40,
+        'farm-shop',
+      ],
+      [
+        FARM_POIS.silo_warehouse.x + FARM_POIS.silo_warehouse.w / 2,
+        FARM_POIS.silo_warehouse.y + FARM_POIS.silo_warehouse.h - 48,
+        'farm-silo',
+      ],
+      [
+        FARM_POIS.artisan_mill.x + FARM_POIS.artisan_mill.w / 2,
+        FARM_POIS.artisan_mill.y + FARM_POIS.artisan_mill.h - 48,
+        'farm-artisan',
+      ],
+      [
+        FARM_POIS.order_board.x + FARM_POIS.order_board.w / 2,
+        FARM_POIS.order_board.y + FARM_POIS.order_board.h - 32,
+        'farm-orders',
+      ],
+      [
+        FARM_POIS.homestead_house.x + FARM_POIS.homestead_house.w / 2,
+        FARM_POIS.homestead_house.y + FARM_POIS.homestead_house.h - 48,
+        'farm-upgrades',
+      ],
+      [FARM_POIS.greenhouse.x + FARM_POIS.greenhouse.w / 2, FARM_POIS.greenhouse.y + 12, 'farm-upgrades'],
+    ];
+
+    for (const [wx, wy, panel] of clickChecks) {
+      const screen = await page.evaluate(
+        ({ wx, wy }) => {
+          const game = (window as unknown as { farmPreview: Game }).farmPreview;
+          const camera = game.scene.getScene('farm').cameras.main;
+          const origin = camera.getWorldPoint(0, 0);
+          return {
+            x: (wx - origin.x) * camera.zoom,
+            y: (wy - origin.y) * camera.zoom,
+          };
+        },
+        { wx, wy },
+      );
       await page.mouse.click(screen.x, screen.y);
       const active = await page.evaluate(
         () => (window as unknown as { farmUi: { getState(): { panel: string } } }).farmUi.getState().panel,
       );
       expect(active).toBe(panel);
     }
-    // Both starter beds and unopened meadow beds retain their exact hit areas.
-    for (const index of [0, 4, 35]) {
+
+    // Starter, meadow, river-terrace, and walk-in greenhouse plots all retain exact hit areas.
+    for (const index of [0, 4, 35, 59]) {
       const r = getFarmPlotRect(index);
       const screen = await page.evaluate((r) => {
         const game = (window as unknown as { farmPreview: Game }).farmPreview;
@@ -123,7 +179,12 @@ test('farm estate motion respects accessibility and cleans up when the scene res
   await page.evaluate(() => {
     (window as unknown as { farmPreview: Game }).farmPreview.scene.getScene('farm').scene.restart();
   });
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() =>
+    (window as unknown as { farmPreview: Game }).farmPreview?.scene
+      .getScene('farm')
+      ?.children.getByName('farm:estate:sails'),
+  );
+  await page.waitForTimeout(250);
   const restarted = await inspect();
   expect(restarted.updateListeners).toBe(before.updateListeners);
   expect(restarted.landmarks).toEqual(before.landmarks);

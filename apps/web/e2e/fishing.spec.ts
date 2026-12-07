@@ -165,18 +165,95 @@ for (const scenario of ['late', 'no-reel'] as const) {
   });
 }
 
-test('all six fish shadow tiers render without graphics errors', async ({ page }) => {
+test('all eight fish shadow tiers render without graphics errors', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/e2e/fixtures/fishing.html?shadows');
   await expect(page.locator('canvas')).toBeVisible();
   await page.waitForFunction(() => {
     const preview = (window as unknown as { fishingPreview: Game }).fishingPreview;
-    return preview?.scene
-      .getScene('town')
-      .children.list.some((child) => (child as GameObjects.Text).depth === 10002);
+    return (
+      preview?.scene
+        .getScene('town')
+        .children.list.filter((child) => (child as GameObjects.Text).depth === 10002).length === 8
+    );
   });
   if (process.env.E2E_SHOTS_DIR)
     await page.screenshot({ path: process.env.E2E_SHOTS_DIR + '/fish-shadows.png' });
   expect(errors).toEqual([]);
+});
+
+test('tension bar minigame reels divine fish during calm window and submits hold telemetry', async ({
+  page,
+}) => {
+  let receivedTelemetry: { holdIntervals?: unknown[]; durationMs?: number } | undefined;
+  await page.route('**/activities/fishing/start', (route) =>
+    route.fulfill({
+      json: {
+        runId: 'tension-run',
+        nonce: 'tension-nonce',
+        biteInMs: 400,
+        reactionWindowMs: 2500,
+        shadowTier: 7,
+        nibbleCount: 0,
+        nibbleOffsetsMs: [],
+        nibbleOrbitTurns: [],
+        shadowDelayMs: 0,
+        tensionPlan: {
+          seed: 777,
+          requiresMinigame: true,
+          fishRarity: 'divine',
+          fishRank: 7,
+          rodTier: 7,
+          isUnderpoweredRod: false,
+          initialProgress: 82,
+          maxDurationMs: 16000,
+          reelGainPerSec: 45,
+          passiveSlipPerSec: 4,
+          calmTensionRatePerSec: 12,
+          surgeTensionRatePerSec: 65,
+          coolRatePerSec: 45,
+          segments: [
+            { startMs: 0, endMs: 3000, state: 'calm', intensity: 1 },
+            { startMs: 3000, endMs: 4000, state: 'surge', intensity: 1 },
+          ],
+        },
+      },
+    }),
+  );
+  await page.route('**/activities/fishing/complete', async (route) => {
+    const body = route.request().postDataJSON() as {
+      tensionTelemetry?: { holdIntervals?: unknown[]; durationMs?: number };
+    };
+    receivedTelemetry = body.tensionTelemetry;
+    await route.fulfill({
+      json: {
+        outcome: 'caught',
+        fish: {
+          id: 'kunpeng_divine_ray',
+          name: 'Côn Bằng Bắc Minh Thần Vương',
+          rarity: 'divine',
+          description: 'Thánh thú Bắc Minh.',
+        },
+        sizeCm: 620,
+        weightKg: 980,
+        coin: 1350,
+        fame: 75,
+        shadowTier: 7,
+      },
+    });
+  });
+
+  await page.goto('/e2e/fixtures/fishing.html');
+  await page.getByRole('button', { name: /Quăng cần/ }).click();
+  await expect(page.getByRole('button', { name: /GIẬT NGAY/ })).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('region', { name: 'Thanh đấu lực câu cá' })).toBeVisible();
+  await page.keyboard.down('Space');
+  await expect(
+    page.getByRole('heading', { name: 'Bạn đã câu được Côn Bằng Bắc Minh Thần Vương!' }),
+  ).toBeVisible();
+  await page.keyboard.up('Space');
+  expect(receivedTelemetry?.holdIntervals?.length).toBeGreaterThan(0);
+  expect(receivedTelemetry?.durationMs).toBeGreaterThan(0);
 });

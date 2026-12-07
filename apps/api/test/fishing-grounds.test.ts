@@ -57,7 +57,7 @@ it('the server selects better fish on the river and top tiers only in deep water
   expect(river.candidate()?.rarity).toBe('epic');
   const deep = context({ room: 'ocean', x: 1100, y: 800, at: 100000 }, 'boat_trawler');
   await startFishing(deep.ctx, 'player');
-  expect(deep.candidate()?.rarity).toBe('sovereign');
+  expect(deep.candidate()?.rarity).toBe('eternal');
   expect(deep.stored()?.oceanZone).toBe('abyssal_trench');
 });
 

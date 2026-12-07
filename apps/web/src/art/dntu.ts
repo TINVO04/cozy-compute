@@ -2606,20 +2606,44 @@ export function drawDntuPerson(person: DntuPerson): HTMLCanvasElement {
     return c;
   }
 
+  // Ground contact shadow (outdoor standing campus NPC — no floating office chair!)
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(22, 44, 11, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Trousers & shoes grounded on contact shadow
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(15, 34, 14, 10);
   ctx.fillStyle = '#1e293b';
-  ctx.fillRect(10, 6, 24, 28);
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(12, 8, 20, 24);
+  ctx.fillRect(16, 34, 5, 8);
+  ctx.fillRect(23, 34, 5, 8);
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(15, 41, 6, 3);
+  ctx.fillRect(23, 41, 6, 3);
 
   if (person.avatarStyle.pose === 'lecturing') {
+    // Crisp silhouette outline + collared shirt & tie
+    ctx.fillStyle = INK;
+    ctx.fillRect(13, 17, 18, 19);
     ctx.fillStyle = shirtShadow;
-    ctx.fillRect(14, 18, 16, 22);
+    ctx.fillRect(14, 18, 16, 17);
     ctx.fillStyle = shirt;
-    ctx.fillRect(15, 18, 14, 20);
+    ctx.fillRect(15, 18, 14, 15);
+    // Arms & hands
+    ctx.fillStyle = shirt;
+    ctx.fillRect(10, 19, 4, 11);
+    ctx.fillRect(30, 19, 4, 11);
+    ctx.fillStyle = skin;
+    ctx.fillRect(10, 29, 4, 3);
+    ctx.fillRect(30, 29, 4, 3);
 
     ctx.fillStyle = '#b91c1c';
-    ctx.fillRect(21, 20, 2, 10);
+    ctx.fillRect(21, 19, 2, 11);
 
+    // Head with outline, hair, glasses & natural warm smile
+    ctx.fillStyle = INK;
+    ctx.fillRect(13, 5, 18, 14);
     ctx.fillStyle = hair;
     ctx.fillRect(14, 6, 16, 12);
     ctx.fillStyle = skin;
@@ -2629,32 +2653,43 @@ export function drawDntuPerson(person: DntuPerson): HTMLCanvasElement {
     ctx.lineWidth = 1;
     ctx.strokeRect(17, 12, 4, 3);
     ctx.strokeRect(23, 12, 4, 3);
-    ctx.fillStyle = '#16a34a';
+    ctx.fillStyle = '#b91c1c';
     ctx.fillRect(20, 16, 4, 1);
   } else {
+    // Standing campus NPC (students, coach, guard) with outline, torso, arms & badge/lanyard
+    ctx.fillStyle = INK;
+    ctx.fillRect(12, 17, 20, 19);
     ctx.fillStyle = shirtShadow;
-    ctx.fillRect(12, 18, 20, 22);
+    ctx.fillRect(13, 18, 18, 17);
     ctx.fillStyle = shirt;
-    ctx.fillRect(14, 18, 16, 20);
+    ctx.fillRect(14, 18, 16, 15);
 
     ctx.fillStyle = shirt;
-    ctx.fillRect(8, 26, 28, 6);
+    ctx.fillRect(9, 19, 4, 11);
+    ctx.fillRect(31, 19, 4, 11);
     ctx.fillStyle = skin;
-    ctx.fillRect(18, 30, 8, 4);
+    ctx.fillRect(9, 29, 4, 3);
+    ctx.fillRect(31, 29, 4, 3);
 
+    // Head with crisp dark outline
+    ctx.fillStyle = INK;
+    ctx.fillRect(12, 5, 20, 14);
     ctx.fillStyle = hair;
-    ctx.fillRect(13, 8, 18, 12);
+    ctx.fillRect(13, 6, 18, 12);
     ctx.fillStyle = skin;
-    ctx.fillRect(15, 12, 14, 8);
+    ctx.fillRect(15, 10, 14, 8);
 
     ctx.fillStyle = INK;
-    ctx.fillRect(18, 14, 2, 2);
-    ctx.fillRect(24, 14, 2, 2);
-
+    ctx.fillRect(18, 12, 2, 2);
+    ctx.fillRect(24, 12, 2, 2);
     ctx.fillStyle = '#b91c1c';
-    ctx.fillRect(20, 20, 4, 10);
+    ctx.fillRect(20, 16, 4, 1);
+
+    // Campus lanyard & ID card
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(21, 19, 2, 8);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(20, 28, 4, 4);
+    ctx.fillRect(20, 26, 4, 4);
   }
 
   return c;

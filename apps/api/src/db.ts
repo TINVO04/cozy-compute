@@ -10,7 +10,21 @@ export type Tx = pg.PoolClient;
 export type Queryable = pg.Pool | pg.PoolClient;
 
 export function createPool(connectionString: string, max = 10): Db {
-  return new pg.Pool({ connectionString, max });
+  const pool = new pg.Pool({
+    connectionString,
+    max,
+    statement_timeout: 15_000,
+    query_timeout: 15_000,
+    connectionTimeoutMillis: 5_000,
+    idleTimeoutMillis: 30_000,
+  });
+  pool.on('error', (err) => {
+    // Prevent unhandled 'error' events on idle clients from crashing the process.
+    if (process.env.NODE_ENV !== 'test') {
+      console.error('[pg.Pool] idle client error:', err.message);
+    }
+  });
+  return pool;
 }
 
 export async function withTx<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {

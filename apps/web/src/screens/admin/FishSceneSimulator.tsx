@@ -1,8 +1,11 @@
 import {
   DEFAULT_APPEARANCE,
   DEFAULT_FISHING_BEHAVIOR_CONFIG,
+  FISH_ARCHETYPE_REGISTRY,
   SHADOW_TIER_CONFIG,
+  effectiveShadowRetreatDistance,
   type Appearance,
+  type FishArchetype,
   type FishingBehaviorConfig,
   type FishShadowTier,
   type ShadowTierInfo,
@@ -74,6 +77,8 @@ export function FishSceneSimulator({
         wiggleSpeed: selectedSpecies.shadowWiggleSpeed ?? baseTierCfg.wiggleSpeed,
         hasCrown: selectedSpecies.shadowHasCrown ?? baseTierCfg.hasCrown ?? false,
         hasGlow: selectedSpecies.shadowHasGlow ?? baseTierCfg.hasGlow ?? false,
+        hasDivineHalo: selectedSpecies.shadowHasDivineHalo ?? baseTierCfg.hasDivineHalo ?? false,
+        hasEternalRings: selectedSpecies.shadowHasEternalRings ?? baseTierCfg.hasEternalRings ?? false,
       };
     }
     return baseTierCfg;
@@ -84,6 +89,9 @@ export function FishSceneSimulator({
   const [forceBite, setForceBite] = useState<boolean>(false);
   const [zoom, setZoom] = useState<number>(0.95);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [previewArchetype, setPreviewArchetype] = useState<FishArchetype>(
+    selectedSpecies?.archetype ?? 'cunning',
+  );
 
   // Timeline generated for each demo session
   const simTimelineRef = useRef<{
@@ -454,10 +462,12 @@ export function FishSceneSimulator({
         ctx.restore();
       }
 
-      // 9. In-Water Fish Shadow Movement Logic
+      // 9. In-Water Fish Shadow Movement Logic (with Archetype & Shadow-Scaled Retreat)
       const shadowAppearAt = tl.shadowAppearAt;
-      const retreatDist = behavior.retreatDistancePx ?? 80;
-      const dashSpeed = behavior.dashSpeedFactor ?? 1.4;
+      const archMeta = FISH_ARCHETYPE_REGISTRY[previewArchetype];
+      const rawRetreat = Math.round((behavior.retreatDistancePx ?? 80) * archMeta.retreatMultiplier);
+      const retreatDist = effectiveShadowRetreatDistance(rawRetreat, activeTierCfg.lengthPx);
+      const dashSpeed = (behavior.dashSpeedFactor ?? 1.4) * archMeta.dashSpeedMultiplier;
       const strikeLeadMs = Math.max(120, Math.round(200 / dashSpeed));
       const approachAngle = 0.25;
 
@@ -545,7 +555,7 @@ export function FishSceneSimulator({
 
     animId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animId);
-  }, [sessionKey, forceBite, zoom, soundEnabled, behavior, activeTierCfg, meQuery.data]);
+  }, [sessionKey, forceBite, zoom, soundEnabled, behavior, activeTierCfg, previewArchetype, meQuery.data]);
 
   return (
     <div
@@ -554,6 +564,9 @@ export function FishSceneSimulator({
         gridTemplateColumns: 'minmax(400px, 1.35fr) minmax(320px, 1fr)',
         gap: 16,
         alignItems: 'start',
+        width: '100%',
+        minWidth: 0,
+        maxWidth: '100%',
       }}
     >
       {/* LEFT: Canvas Scene Simulator Window */}
@@ -661,7 +674,7 @@ export function FishSceneSimulator({
                   background: selectedSpecies?.id === sp.id ? 'var(--primary)' : 'var(--surface-2)',
                   color: selectedSpecies?.id === sp.id ? '#fff' : 'var(--ink-2)',
                   fontWeight: selectedSpecies?.id === sp.id ? 700 : 500,
-                  transition: 'all 0.12s',
+                  transition: 'background-color 120ms ease, color 120ms ease',
                 }}
               >
                 {sp.name}
@@ -689,6 +702,53 @@ export function FishSceneSimulator({
 
         {/* Behavior Form Controls */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {/* 0. Fish Archetype Preview & Fake-out Toggle */}
+          <div className="card" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="row between">
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink)' }}>
+                🧠 Xem Trước 4 Tính Cách Cá (Archetypes)
+              </span>
+              <span className="pill pill-primary" style={{ fontSize: 10 }}>
+                {FISH_ARCHETYPE_REGISTRY[previewArchetype].label}
+              </span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+              {(['timid', 'steady', 'aggressive', 'cunning'] as const).map((arch) => {
+                const meta = FISH_ARCHETYPE_REGISTRY[arch];
+                const active = previewArchetype === arch;
+                return (
+                  <button
+                    key={arch}
+                    type="button"
+                    onClick={() => {
+                      setPreviewArchetype(arch);
+                      restartSimulation();
+                    }}
+                    className={`fstudio-tier-card ${active ? 'active' : ''}`}
+                    style={{ padding: '7px 10px' }}
+                  >
+                    <strong style={{ fontSize: 12 }}>{meta.label}</strong>
+                    <span className="muted" style={{ fontSize: 10.5 }}>
+                      {meta.description}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <label
+              className={`fstudio-check-card ${behavior.enableFakeout !== false ? 'checked' : ''}`}
+              style={{ marginTop: 2 }}
+            >
+              <input
+                type="checkbox"
+                checked={behavior.enableFakeout !== false}
+                onChange={(e) => setBehavior((prev) => ({ ...prev, enableFakeout: e.target.checked }))}
+              />
+              <Zap size={14} color="#a855f7" />
+              <span>Cho phép cá Cáo già / Khôn lỏi lao nhử giả sát phao (Fake-out)</span>
+            </label>
+          </div>
+
           {/* 1. Nibbles Min & Max */}
           <div className="card" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div className="row between">

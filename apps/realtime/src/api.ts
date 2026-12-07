@@ -1,4 +1,4 @@
-import type { Appearance, TrafficViolation, CaveAccount } from '@cozy/game-data';
+import type { Appearance, TrafficViolation, CaveAccount, CaveTransactionAction } from '@cozy/game-data';
 
 export interface SessionInfo {
   userId: string;
@@ -10,13 +10,34 @@ export interface SessionInfo {
   muted: string[];
 }
 
+export interface SecurityEventPayload {
+  source: 'realtime';
+  category:
+    | 'ws_flood'
+    | 'rate_limit'
+    | 'chat_spam'
+    | 'anti_cheat'
+    | 'origin_denied'
+    | 'malformed_packet'
+    | 'auth_denied';
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  action: string;
+  ip?: string;
+  userId?: string;
+  room?: string;
+  bucket?: string;
+  detail?: Record<string, unknown>;
+}
+
 export class ApiClient {
   cave(body: {
     userId: string;
-    action: 'load' | 'buy' | 'sell' | 'loot';
+    action: CaveTransactionAction;
     requestId: string;
     item?: string;
     quantity?: number;
+    floor?: number;
+    bonusPotion?: boolean;
   }) {
     return this.post<CaveAccount>('/internal/cave', body);
   }
@@ -25,12 +46,12 @@ export class ApiClient {
     private readonly secret: string,
   ) {}
 
-  private async post<T>(path: string, body: unknown): Promise<T> {
+  private async post<T>(path: string, body: unknown, timeoutMs = 5000): Promise<T> {
     const res = await fetch(`${this.baseUrl}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-internal-secret': this.secret },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
       const err = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
@@ -70,10 +91,20 @@ export class ApiClient {
   }
 
   farmAccess(ownerId: string, visitorId: string, farmToken?: string) {
-    return this.post<{ allowed: boolean; isOwner: boolean }>('/internal/farm-access', {
+    return this.post<{
+      allowed: boolean;
+      isOwner: boolean;
+      ownerName?: string;
+      tractorTier?: number;
+      tractorFuel?: number;
+    }>('/internal/farm-access', {
       ownerId,
       visitorId,
       farmToken,
     });
+  }
+
+  reportSecurityEvent(event: SecurityEventPayload) {
+    return this.post<{ ok: boolean }>('/internal/security/events', event, 3000);
   }
 }

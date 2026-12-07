@@ -213,10 +213,11 @@ export function paintComGaInterior(): HTMLCanvasElement {
   const exitY = (COMGA_ROWS - 1) * TILE;
   r(ctx, '#991b1b', exitX, exitY + 6, 2 * TILE, 26);
   r(ctx, '#dc2626', exitX + 2, exitY + 8, 2 * TILE - 4, 22);
-  ctx.font = '700 8px sans-serif';
+  ctx.font = '800 8px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fef08a';
-  ctx.fillText('LỐI RA THỊ TRẤN', exitX + TILE, exitY + 20);
+  ctx.fillText('LỐI RA THỊ TRẤN', exitX + TILE, exitY + 19);
 
   return c;
 }
@@ -229,7 +230,7 @@ export function drawComGaPerson(person: ComGaPerson): HTMLCanvasElement {
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
 
-  const skin = '#fcd34d';
+  const skin = '#f5cba7';
   const hair = person.avatarStyle.hairColor;
   const shirt = person.avatarStyle.shirtColor;
   const apron = person.avatarStyle.apronColor ?? '#dc2626';

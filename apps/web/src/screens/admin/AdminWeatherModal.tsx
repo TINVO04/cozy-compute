@@ -142,6 +142,9 @@ export function AdminWeatherModal({ onClose }: Props) {
   return (
     <div
       className="backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Admin Weather & Time Studio"
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -161,6 +164,7 @@ export function AdminWeatherModal({ onClose }: Props) {
           maxWidth: 680,
           maxHeight: '92vh',
           overflowY: 'auto',
+          overscrollBehavior: 'contain',
           padding: 24,
           boxShadow: '0 24px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.1)',
           background: 'linear-gradient(180deg, #18192a 0%, #121320 100%)',
@@ -203,10 +207,10 @@ export function AdminWeatherModal({ onClose }: Props) {
                 }}
               >
                 {syncStatus === 'syncing'
-                  ? '🔄 ĐANG ĐỒNG BỘ TOÀN SERVER...'
+                  ? 'ĐANG ĐỒNG BỘ TOÀN SERVER…'
                   : weather.isOverridden
-                    ? '🟡 ĐÃ ÁP DỤNG TOÀN SERVER'
-                    : '🟢 REALTIME BIÊN HÒA (TOÀN SERVER)'}
+                    ? 'ĐÃ ÁP DỤNG TOÀN SERVER'
+                    : 'REALTIME BIÊN HÒA (TOÀN SERVER)'}
               </span>
             </div>
             <p style={{ margin: '4px 0 0', fontSize: 12, color: '#94a3b8' }}>
@@ -234,6 +238,7 @@ export function AdminWeatherModal({ onClose }: Props) {
         {/* Telemetry Bar */}
         <ApplyWorldWeather />
         <div
+          className="tabular"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
@@ -533,7 +538,7 @@ export function AdminWeatherModal({ onClose }: Props) {
               }}
               onClick={handleTriggerLightning}
             >
-              <Zap size={14} color="#facc15" /> ⚡ Thử Sét Đánh (Lightning Flash & Thunder)
+              <Zap size={14} color="#facc15" /> Thử Sét Đánh (Lightning Flash & Thunder)
             </Button>
             <Button
               size="sm"
@@ -547,7 +552,7 @@ export function AdminWeatherModal({ onClose }: Props) {
               }}
               onClick={handleTriggerWindGust}
             >
-              <Wind size={14} color="#38bdf8" /> 🍃 Giật Gió Mạnh (Sudden Wind Gust)
+              <Wind size={14} color="#38bdf8" /> Giật Gió Mạnh (Sudden Wind Gust)
             </Button>
           </div>
         </div>

@@ -12,6 +12,7 @@ import { WorldScene } from './scenes';
 import { net } from './net';
 import { useUi } from '../lib/store';
 import { paintMartialHall } from './martial-art';
+import { playHealingBloomVfx, playHitSparkVfx, playPoofVfx, playSwordSlashVfx } from './vfx';
 
 export class MartialScene extends WorldScene {
   private exiting = false;
@@ -38,8 +39,27 @@ export class MartialScene extends WorldScene {
     const effects = new MartialEffects(this, (sid) => this.layer?.avatars.get(sid));
     const off = net.onRoomMessage<MartialEffect>('martial:effect', (e) => {
       effects.emit(e);
-      if (e.phase === 'windup' && e.sid)
-        this.layer?.scriptedMove(e.sid, e, e, MARTIAL_SKILLS.find((s) => s.id === e.skill)!.windup);
+      const skillDef = MARTIAL_SKILLS.find((s) => s.id === e.skill);
+      if (e.phase === 'cast') {
+        if (e.skill === 'heal') {
+          playHealingBloomVfx(this, e.x, e.y, { depth: 4600 });
+        } else if (e.skill !== 'guard') {
+          playSwordSlashVfx(this, e.x, e.y - 6, {
+            flipX: Math.cos(e.angle) < 0,
+            tint: skillDef?.color,
+            depth: 4600,
+          });
+        }
+      } else if (e.phase === 'hit') {
+        playHitSparkVfx(this, e.x, e.y - 12, {
+          flipX: Math.cos(e.angle) < 0,
+          tint: skillDef?.color,
+          depth: 4700,
+        });
+      } else if (e.phase === 'dash') {
+        playPoofVfx(this, e.x, e.y, { scale: 0.72, depth: 4550 });
+      }
+      if (e.phase === 'windup' && e.sid) this.layer?.scriptedMove(e.sid, e, e, skillDef!.windup);
       if (e.phase === 'dash' && e.sid && e.endX !== undefined && e.endY !== undefined)
         this.layer?.scriptedMove(e.sid, e, { x: e.endX, y: e.endY }, e.duration ?? 240);
     });

@@ -1,297 +1,434 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpCircle, Box, Egg, Package, Sprout, Wheat, X } from 'lucide-react';
+import {
+  ANIMALS,
+  ARTISAN_RECIPES,
+  ARTISAN_STATIONS,
+  CROP_QUALITIES,
+  CROPS,
+  getWarehouseTabForItem,
+  ORCHARD_TREES,
+  POND_FISHES,
+  WAREHOUSE_UPGRADE_TIERS,
+  type WarehouseTab,
+} from '@cozy/game-data';
+import { Anchor, ArrowUpCircle, BookOpen, Box, CheckCircle2, Cog, Pin, Truck } from 'lucide-react';
 import { useState } from 'react';
-import { api, ApiError, type Me } from '../../lib/api';
+import { num, type Me } from '../../lib/api';
+import {
+  computeCropRoi,
+  formatDurationVi,
+  getItemDisplay,
+  isItemSellableProduce,
+  useFarmActions,
+  useFarmSnapshot,
+} from '../../lib/farm-api';
+import { useFarmUi } from '../../lib/farm-store';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
-import { Button } from '../../ui/primitives';
+import { Button, CoinIcon, LoadingState, Modal, Progress } from '../../ui/primitives';
+import './farm.css';
 
-type SiloTab = 'crops' | 'animal_products' | 'seeds_stocks' | 'supplies';
-
-interface WarehouseItem {
-  id: string;
-  itemId: string;
-  quantity: number;
-  tab: string;
-}
-
-interface FarmMeResponse {
-  farm: { ownerId: string };
-  warehouse: { capacity: number; items: WarehouseItem[] };
-}
-
-const TAB_CONFIG: Record<SiloTab, { label: string; icon: typeof Wheat }> = {
-  crops: { label: 'Nông Sản', icon: Wheat },
-  animal_products: { label: 'Chăn Nuôi', icon: Egg },
-  seeds_stocks: { label: 'Hạt & Con Giống', icon: Sprout },
-  supplies: { label: 'Vật Tư', icon: Box },
-};
+const SILO_TABS: readonly { id: 'all' | WarehouseTab; label: string; icon: string }[] = [
+  { id: 'all', label: 'Tất cả', icon: '📦' },
+  { id: 'crops', label: 'Nông sản', icon: '🌾' },
+  { id: 'orchard', label: 'Trái cây', icon: '🍊' },
+  { id: 'animal_products', label: 'Chăn nuôi & Cá', icon: '🥚' },
+  { id: 'artisan', label: 'Thủ công', icon: '🍯' },
+  { id: 'seeds_stocks', label: 'Hạt & Giống', icon: '🌱' },
+  { id: 'supplies', label: 'Vật tư', icon: '🧪' },
+];
 
 export function FarmSiloPanel({ me, onClose }: { me: Me; onClose: () => void }) {
-  const qc = useQueryClient();
-  const [activeTab, setActiveTab] = useState<SiloTab>('crops');
-  const [upgrading, setUpgrading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const setPanel = useUi((s) => s.setPanel);
+  const [mode, setMode] = useState<'silo' | 'almanac'>('silo');
+  const [siloTab, setSiloTab] = useState<'all' | WarehouseTab>('all');
+  const [almanacSection, setAlmanacSection] = useState<'crops' | 'orchard' | 'animals' | 'artisan'>('crops');
 
-  const { data, refetch, isLoading } = useQuery({
-    queryKey: ['farm', 'me'],
-    queryFn: () => api<FarmMeResponse>('/api/farm/me'),
-  });
+  const { data: snapshot, isLoading } = useFarmSnapshot(me.id, me.id, true);
+  const actions = useFarmActions(me, me.id);
 
-  const isOwner = !data?.farm || data.farm.ownerId === me.id;
-  const items = data?.warehouse.items ?? [];
-  const capacity = data?.warehouse.capacity ?? 100;
-  const totalQuantity = items.reduce((acc, it) => acc + it.quantity, 0);
+  const items = snapshot?.warehouse.items ?? [];
+  const capacity = snapshot?.warehouse.capacity ?? 100;
+  const used = snapshot?.warehouse.used ?? items.reduce((sum, it) => sum + it.quantity, 0);
+  const nextTier = WAREHOUSE_UPGRADE_TIERS.find((t) => t.capacity > capacity) ?? null;
+  const nextCost = snapshot?.warehouse.nextUpgradeCost ?? nextTier?.upgradeCostCoin ?? null;
+  const nextCap = snapshot?.warehouse.nextUpgradeCapacity ?? nextTier?.capacity ?? null;
 
   const filteredItems = items.filter((it) => {
-    if (activeTab === 'crops') return it.tab === 'crops';
-    if (activeTab === 'animal_products') return it.tab === 'animal_products';
-    if (activeTab === 'seeds_stocks') return it.tab === 'seeds_stocks';
-    if (activeTab === 'supplies') return it.tab === 'supplies';
-    return true;
+    if (it.quantity <= 0) return false;
+    if (siloTab === 'all') return true;
+    return getWarehouseTabForItem(it.itemId) === siloTab;
   });
 
-  const handleUpgrade = async () => {
-    setUpgrading(true);
-    setErrorMsg(null);
-    try {
-      const res = await api<{ ok: boolean; newCapacity: number; coinBalance: number }>(
-        '/api/farm/warehouse/upgrade',
-        {
-          method: 'POST',
-          idempotencyKey: crypto.randomUUID(),
-        },
-      );
-      play('coin');
-      useUi.getState().toast({
-        kind: 'reward',
-        title: 'Nâng cấp kho thành công!',
-        body: `Sức chứa mới: ${res.newCapacity} ngăn chứa đồ.`,
-      });
-      await refetch();
-      await qc.invalidateQueries({ queryKey: ['me'] });
-    } catch (err) {
-      play('error');
-      setErrorMsg(err instanceof ApiError ? err.message : 'Không thể nâng cấp kho Silo.');
-    } finally {
-      setUpgrading(false);
-    }
+  const pinToFreeSeedSlot = (seedItemId: string) => {
+    const farmUi = useFarmUi.getState();
+    const existing = [4, 5, 6, 7].find((idx) => farmUi.pinnedSlots[idx] === seedItemId);
+    const targetSlot = existing ?? 4;
+    farmUi.pinSlotItem(targetSlot, seedItemId);
+    farmUi.setActiveSlot(targetSlot);
+    play('click');
+    useUi.getState().toast({
+      kind: 'success',
+      title: `Đã gắn vào Phím ${targetSlot + 1}!`,
+      body: `${getItemDisplay(seedItemId).name} sẵn sàng gieo nhanh ngoài ruộng.`,
+    });
   };
 
   return (
-    <div className="backdrop" onClick={onClose} role="dialog" aria-modal="true">
-      <div
-        className="panel"
-        style={{
-          maxWidth: 580,
-          background: 'linear-gradient(180deg, #24160c 0%, #150c06 100%)',
-          borderColor: '#b45309',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="panel-header" style={{ borderBottomColor: '#78350f' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Box size={20} color="#f59e0b" />
-            <span style={{ color: '#fef3c7', fontWeight: 700, fontSize: 16 }}>Nhà Kho Silo Nông Sản</span>
-          </div>
-          <button className="panel-close" onClick={onClose} aria-label="Đóng (Esc)">
-            <X size={18} />
-          </button>
-        </div>
-
-        <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {errorMsg ? (
-            <div
-              style={{
-                background: 'rgba(239, 68, 68, 0.15)',
-                border: '1px solid #ef4444',
-                color: '#fca5a5',
-                padding: '8px 12px',
-                borderRadius: 6,
-                fontSize: 13,
-              }}
-            >
-              {errorMsg}
-            </div>
-          ) : null}
-
-          {/* Capacity Progress Bar */}
-          <div
-            style={{
-              background: '#1c1008',
-              borderRadius: 8,
-              padding: '12px 16px',
-              border: '1px solid #78350f',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
+    <Modal
+      title="Nhà Kho Nông Sản Silo & Sổ Tay Nông Trại"
+      description="Quản lý tồn kho theo phẩm chất, nâng cấp sức chứa lên tới 1,000 ngăn và tra cứu cẩm nang nông trang."
+      onClose={onClose}
+      width={780}
+      footer={
+        <>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              play('click');
+              useFarmUi.getState().setOrderBoardTab('shipping');
+              setPanel('farm-orders');
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ color: '#d4b996', fontSize: 13 }}>
-                Sức Chứa Kho Silo: <strong style={{ color: '#fef08a' }}>{totalQuantity}</strong> / {capacity}{' '}
-                Ngăn
-              </span>
-              {isOwner ? (
-                <Button
-                  variant="ghost"
-                  onClick={() => void handleUpgrade()}
-                  disabled={upgrading || me.balances.coin < 1000}
-                  style={{
-                    fontSize: 12,
-                    padding: '4px 10px',
-                    borderColor: '#f59e0b',
-                    color: '#fef08a',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                >
-                  <ArrowUpCircle size={14} /> Nâng cấp (+50 ngăn, 1,000 Xu)
-                </Button>
-              ) : null}
-            </div>
-            <div
-              style={{ width: '100%', height: 8, background: '#0c0704', borderRadius: 4, overflow: 'hidden' }}
-            >
-              <div
-                style={{
-                  height: '100%',
-                  width: `${Math.min(100, (totalQuantity / capacity) * 100)}%`,
-                  background:
-                    totalQuantity >= capacity
-                      ? '#ef4444'
-                      : totalQuantity > capacity * 0.8
-                        ? '#f59e0b'
-                        : '#22c55e',
-                  transition: 'width 0.3s ease',
-                }}
-              />
-            </div>
-          </div>
-
-          {/* 4 Tabs */}
-          <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid #78350f', paddingBottom: 6 }}>
-            {(Object.keys(TAB_CONFIG) as SiloTab[]).map((tabKey) => {
-              const cfg = TAB_CONFIG[tabKey];
-              const Icon = cfg.icon;
-              const isSelected = activeTab === tabKey;
-              return (
-                <button
-                  key={tabKey}
-                  type="button"
-                  onClick={() => {
-                    play('click');
-                    setActiveTab(tabKey);
-                  }}
-                  style={{
-                    flex: 1,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6,
-                    padding: '8px 0',
-                    background: isSelected ? '#3f220d' : 'transparent',
-                    border: 'none',
-                    borderRadius: 6,
-                    color: isSelected ? '#fef08a' : '#a8a29e',
-                    fontSize: 13,
-                    fontWeight: isSelected ? 700 : 500,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <Icon size={16} />
-                  <span>{cfg.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Items Grid */}
-          {isLoading ? (
-            <div style={{ color: '#d4b996', textAlign: 'center', padding: 30 }}>
-              Đang kiểm tra kho Silo...
-            </div>
-          ) : filteredItems.length === 0 ? (
-            <div style={{ color: '#a8a29e', textAlign: 'center', padding: '36px 0', fontSize: 13 }}>
-              Danh mục này hiện chưa có vật phẩm trong kho Silo.
-            </div>
-          ) : (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))',
-                gap: 10,
-                maxHeight: 280,
-                overflowY: 'auto',
-                paddingRight: 4,
+            <Truck size={15} /> Mở Thùng Xuất Hàng
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              play('click');
+              setPanel('farm-market');
+            }}
+          >
+            <Anchor size={15} /> Cảng Chợ Nổi (+35%–65%)
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              play('click');
+              setPanel('farm-artisan');
+            }}
+          >
+            <Cog size={15} /> Xưởng Chế Biến
+          </Button>
+          <Button variant="ghost" onClick={onClose}>
+            Đóng (Esc)
+          </Button>
+        </>
+      }
+    >
+      {isLoading || !snapshot ? (
+        <LoadingState rows={4} />
+      ) : (
+        <div className="stack" style={{ gap: 14 }}>
+          {/* Primary Mode Switch: Silo vs Almanac */}
+          <div className="farm-tabs" role="tablist" aria-label="Chế độ xem Kho Silo">
+            <button
+              type="button"
+              role="tab"
+              className="farm-tab"
+              aria-selected={mode === 'silo'}
+              onClick={() => {
+                play('click');
+                setMode('silo');
               }}
             >
-              {filteredItems.map((item) => (
-                <div
-                  key={item.id}
-                  style={{
-                    background: '#1c1008',
-                    border: '1px solid #78350f',
-                    borderRadius: 8,
-                    padding: '10px 8px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 6,
-                    position: 'relative',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: 6,
-                      background: '#0c0704',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      border: '1px solid #5c3a21',
-                    }}
-                  >
-                    <Package size={22} color="#f59e0b" />
-                  </div>
-                  <span
-                    style={{
-                      color: '#fef3c7',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      textAlign: 'center',
-                      wordBreak: 'break-word',
-                      lineHeight: 1.2,
-                    }}
-                  >
-                    {item.itemId
-                      .replace(/^(item_|seed_|fish_)/, '')
-                      .replace(/_/g, ' ')
-                      .toUpperCase()}
+              <Box size={15} /> Kho Silo ({used}/{capacity})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="farm-tab"
+              aria-selected={mode === 'almanac'}
+              onClick={() => {
+                play('click');
+                setMode('almanac');
+              }}
+            >
+              <BookOpen size={15} /> Sổ Tay Nông Trại (Cẩm nang & ROI)
+            </button>
+          </div>
+
+          {mode === 'silo' ? (
+            <div className="stack" style={{ gap: 12 }}>
+              {/* Real Tiered Capacity Bar */}
+              <div className="farm-card" style={{ background: 'var(--surface-2)' }}>
+                <div className="farm-card-row" style={{ flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 13.5 }}>
+                    Sức chứa Kho Silo: <strong className="tabular">{used}</strong> /{' '}
+                    <strong className="tabular">{capacity}</strong> ngăn
                   </span>
-                  <span
-                    style={{
-                      position: 'absolute',
-                      top: 4,
-                      right: 4,
-                      background: '#b45309',
-                      color: '#ffffff',
-                      fontSize: 10,
-                      fontWeight: 700,
-                      borderRadius: 10,
-                      padding: '1px 5px',
-                    }}
-                  >
-                    x{item.quantity}
-                  </span>
+                  {nextCost !== null && nextCap !== null ? (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={me.balances.coin < nextCost || Boolean(actions.busyKey)}
+                      loading={actions.busyKey === 'upgrade:facility:silo'}
+                      onClick={() => void actions.upgradeFacility('silo')}
+                    >
+                      <ArrowUpCircle size={14} /> Nâng lên {nextCap} ngăn ({num(nextCost)} Xu)
+                    </Button>
+                  ) : (
+                    <span className="farm-tag farm-tag-roi">
+                      <CheckCircle2 size={13} /> Đạt sức chứa tối đa 1,000 ngăn
+                    </span>
+                  )}
                 </div>
-              ))}
+                <Progress
+                  value={used}
+                  max={capacity}
+                  tone={used >= capacity ? 'reward' : used > capacity * 0.8 ? 'reward' : 'success'}
+                />
+              </div>
+
+              {/* Category Filter Chips */}
+              <div className="farm-subtabs" role="group" aria-label="Lọc vật phẩm trong kho">
+                {SILO_TABS.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className="farm-chip-btn"
+                    aria-pressed={siloTab === t.id}
+                    onClick={() => {
+                      play('click');
+                      setSiloTab(t.id);
+                    }}
+                  >
+                    <span aria-hidden>{t.icon}</span> {t.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Items Grid */}
+              <div className="farm-scroll">
+                {filteredItems.length === 0 ? (
+                  <div
+                    className="farm-card"
+                    style={{ alignItems: 'center', textAlign: 'center', padding: 28 }}
+                  >
+                    <p className="muted">Danh mục này hiện chưa có vật phẩm trong Kho Silo.</p>
+                  </div>
+                ) : (
+                  <div className="farm-silo-grid">
+                    {filteredItems.map((it) => {
+                      const disp = getItemDisplay(it.itemId);
+                      const qDef = CROP_QUALITIES[it.quality] ?? CROP_QUALITIES.normal;
+                      const isSeed = it.itemId.startsWith('seed_');
+                      const isSellable = isItemSellableProduce(it.itemId);
+
+                      return (
+                        <article key={`${it.itemId}:${it.quality}`} className="farm-silo-card">
+                          <span className="farm-silo-qty">×{it.quantity}</span>
+                          <div className="farm-item-icon" aria-hidden>
+                            {disp.icon}
+                          </div>
+                          <strong style={{ fontSize: 12.5, lineHeight: 1.25 }}>{disp.name}</strong>
+                          {it.quality !== 'normal' ? (
+                            <span
+                              className="farm-tag"
+                              style={{ background: `${qDef.color}30`, border: `1px solid ${qDef.color}` }}
+                            >
+                              ★ {qDef.shortLabel}
+                            </span>
+                          ) : null}
+                          <span className="muted" style={{ fontSize: 11 }}>
+                            {num(disp.sellPrice)} Xu / {disp.unit}
+                          </span>
+                          {isSeed ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => pinToFreeSeedSlot(it.itemId)}
+                            >
+                              <Pin size={12} /> Gắn phím nóng
+                            </Button>
+                          ) : it.itemId === 'tractor_part' || it.itemId === 'tractor_bio_fuel' ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => {
+                                play('click');
+                                setPanel('farm-tractor');
+                              }}
+                            >
+                              🚜 Trạm Máy Cày →
+                            </Button>
+                          ) : it.itemId === 'helper_contract_voucher' || it.itemId === 'ai_scarecrow_chip' ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => {
+                                play('click');
+                                setPanel('farm-helpers');
+                              }}
+                            >
+                              🤖 Đội Trợ Lý →
+                            </Button>
+                          ) : isSellable ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                play('click');
+                                useFarmUi.getState().setOrderBoardTab('shipping');
+                                setPanel('farm-orders');
+                              }}
+                            >
+                              Xuất bán →
+                            </Button>
+                          ) : null}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            /* FARM ALMANAC TAB */
+            <div className="stack" style={{ gap: 10 }}>
+              <div className="farm-subtabs" role="group" aria-label="Danh mục Sổ Tay Nông Trại">
+                {[
+                  { id: 'crops', label: `🌾 Cây & Hoa (${Object.keys(CROPS).length})` },
+                  { id: 'orchard', label: `🍊 Cây ăn trái (${Object.keys(ORCHARD_TREES).length})` },
+                  {
+                    id: 'animals',
+                    label: `🐄 Chăn nuôi & Ao (${Object.keys(ANIMALS).length + Object.keys(POND_FISHES).length})`,
+                  },
+                  { id: 'artisan', label: `🍯 Thủ công (${Object.keys(ARTISAN_RECIPES).length})` },
+                ].map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className="farm-chip-btn"
+                    aria-pressed={almanacSection === s.id}
+                    onClick={() => {
+                      play('click');
+                      setAlmanacSection(s.id as typeof almanacSection);
+                    }}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="farm-scroll farm-card-grid">
+                {almanacSection === 'crops'
+                  ? Object.values(CROPS).map((crop) => {
+                      const roi = computeCropRoi(crop);
+                      return (
+                        <article key={crop.id} className="farm-card">
+                          <div className="farm-card-row">
+                            <strong style={{ fontSize: 13.5 }}>
+                              {getItemDisplay(crop.harvestItemId).icon} {crop.name}
+                            </strong>
+                            <span className="farm-tag farm-tag-sky">Lv.{crop.unlockLevel}</span>
+                          </div>
+                          <p className="muted" style={{ fontSize: 12 }}>
+                            {crop.description}
+                          </p>
+                          <div className="farm-meta-row">
+                            <span className="farm-tag">Giống: {num(crop.seedPrice)} Xu</span>
+                            <span className="farm-tag farm-tag-gold">
+                              <CoinIcon size={11} /> {num(crop.sellPrice)} Xu
+                            </span>
+                            <span className="farm-tag">{formatDurationVi(crop.growthDurationSec)}</span>
+                            <span className="farm-tag farm-tag-roi">+{roi.profitPerMin} Xu/p</span>
+                            {crop.valleyOnly ? (
+                              <span className="farm-tag farm-tag-epic">🌸 Thung Lũng Hoa</span>
+                            ) : null}
+                            {crop.greenhouseOnly ? (
+                              <span className="farm-tag farm-tag-sky">🌿 Nhà Kính</span>
+                            ) : null}
+                          </div>
+                        </article>
+                      );
+                    })
+                  : null}
+
+                {almanacSection === 'orchard'
+                  ? Object.values(ORCHARD_TREES).map((tree) => (
+                      <article key={tree.species} className="farm-card">
+                        <div className="farm-card-row">
+                          <strong style={{ fontSize: 13.5 }}>🍊 {tree.name}</strong>
+                          <span className="farm-tag farm-tag-sky">Lv.{tree.unlockLevel}</span>
+                        </div>
+                        <p className="muted" style={{ fontSize: 12 }}>
+                          {tree.description}
+                        </p>
+                        <div className="farm-meta-row">
+                          <span className="farm-tag">Giống: {num(tree.saplingPrice)} Xu</span>
+                          <span className="farm-tag farm-tag-gold">
+                            {num(tree.sellPrice)} Xu × ({tree.yieldMin}–{tree.yieldMax})
+                          </span>
+                          <span className="farm-tag farm-tag-roi">
+                            Tái thu {formatDurationVi(tree.regrowSec)}
+                          </span>
+                        </div>
+                      </article>
+                    ))
+                  : null}
+
+                {almanacSection === 'animals' ? (
+                  <>
+                    {Object.values(ANIMALS).map((a) => (
+                      <article key={a.type} className="farm-card">
+                        <strong style={{ fontSize: 13.5 }}>{a.name}</strong>
+                        <p className="muted" style={{ fontSize: 12 }}>
+                          {a.description}
+                        </p>
+                        <div className="farm-meta-row">
+                          <span className="farm-tag farm-tag-gold">
+                            {a.yieldName} ({num(a.yieldPrice)} Xu)
+                          </span>
+                          <span className="farm-tag">Chu kỳ: {formatDurationVi(a.feedIntervalSec)}</span>
+                          <span className="farm-tag">Ăn: {a.feedName}</span>
+                        </div>
+                      </article>
+                    ))}
+                    {Object.values(POND_FISHES).map((f) => (
+                      <article key={f.species} className="farm-card">
+                        <strong style={{ fontSize: 13.5 }}>🐟 {f.name}</strong>
+                        <p className="muted" style={{ fontSize: 12 }}>
+                          {f.description}
+                        </p>
+                        <div className="farm-meta-row">
+                          <span className="farm-tag farm-tag-gold">{num(f.pricePerKg)} Xu/kg</span>
+                          <span className="farm-tag">
+                            {f.marketWeightMinKg}–{f.marketWeightMaxKg} kg
+                          </span>
+                          <span className="farm-tag">{formatDurationVi(f.growthDurationSec)}</span>
+                        </div>
+                      </article>
+                    ))}
+                  </>
+                ) : null}
+
+                {almanacSection === 'artisan'
+                  ? Object.values(ARTISAN_RECIPES).map((r) => (
+                      <article key={r.id} className="farm-card">
+                        <div className="farm-card-row">
+                          <strong style={{ fontSize: 13.5 }}>
+                            {ARTISAN_STATIONS[r.stationId].icon} {r.name}
+                          </strong>
+                          <span className="farm-tag farm-tag-roi">+{r.valueAddPct}%</span>
+                        </div>
+                        <p className="muted" style={{ fontSize: 12 }}>
+                          {r.description}
+                        </p>
+                        <div className="farm-meta-row">
+                          <span className="farm-tag farm-tag-gold">
+                            {num(r.sellPrice)} Xu ×{r.outputQuantity}
+                          </span>
+                          <span className="farm-tag">{formatDurationVi(r.processDurationSec)}</span>
+                          <span className="farm-tag farm-tag-sky">Lv.{r.requiredFarmLevel}</span>
+                        </div>
+                      </article>
+                    ))
+                  : null}
+              </div>
             </div>
           )}
         </div>
-      </div>
-    </div>
+      )}
+    </Modal>
   );
 }

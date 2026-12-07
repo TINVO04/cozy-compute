@@ -8,23 +8,23 @@ import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/a
 import { qk, useRefreshEconomy } from '../../lib/queries';
 import { useUi } from '../../lib/store';
 import { Button, ErrorState, LoadingState, Panel, toastError } from '../../ui/primitives';
-const BRAND_COLORS: Record<string, { bg: string; color: string }> = {
-  Ducati: { bg: 'rgba(220, 38, 38, 0.2)', color: '#ef4444' },
-  Ferrari: { bg: 'rgba(239, 68, 68, 0.2)', color: '#ef4444' },
-  Lamborghini: { bg: 'rgba(234, 179, 8, 0.2)', color: '#facc15' },
-  'Mercedes-Benz': { bg: 'rgba(56, 189, 248, 0.2)', color: '#38bdf8' },
-  Porsche: { bg: 'rgba(14, 165, 233, 0.2)', color: '#38bdf8' },
-  Kawasaki: { bg: 'rgba(34, 197, 94, 0.2)', color: '#4ade80' },
-  Yamaha: { bg: 'rgba(37, 99, 235, 0.2)', color: '#60a5fa' },
-  BMW: { bg: 'rgba(234, 179, 8, 0.2)', color: '#facc15' },
-  Toyota: { bg: 'rgba(249, 115, 22, 0.2)', color: '#fb923c' },
-  Ford: { bg: 'rgba(59, 130, 246, 0.2)', color: '#60a5fa' },
-  Trek: { bg: 'rgba(2, 132, 199, 0.2)', color: '#38bdf8' },
-  Vespa: { bg: 'rgba(244, 63, 94, 0.2)', color: '#fb7185' },
-  Honda: { bg: 'rgba(14, 165, 233, 0.2)', color: '#38bdf8' },
-  'Harley-Davidson': { bg: 'rgba(113, 113, 122, 0.2)', color: '#d4d4d8' },
-  'Rolls-Royce': { bg: 'rgba(100, 116, 139, 0.2)', color: '#cbd5e1' },
-  Tesla: { bg: 'rgba(226, 232, 240, 0.2)', color: '#f1f5f9' },
+const BRAND_COLORS: Record<string, { bg: string; color: string; border: string }> = {
+  Ducati: { bg: '#fee2e2', color: '#991b1b', border: '#fca5a5' },
+  Ferrari: { bg: '#fee2e2', color: '#b91c1c', border: '#fca5a5' },
+  Lamborghini: { bg: '#fef3c7', color: '#92400e', border: '#fcd34d' },
+  'Mercedes-Benz': { bg: '#e0f2fe', color: '#075985', border: '#7dd3fc' },
+  Porsche: { bg: '#e0f2fe', color: '#0369a1', border: '#7dd3fc' },
+  Kawasaki: { bg: '#dcfce7', color: '#166534', border: '#86efac' },
+  Yamaha: { bg: '#dbeafe', color: '#1e40af', border: '#93c5fd' },
+  BMW: { bg: '#fef3c7', color: '#854d0e', border: '#fde047' },
+  Toyota: { bg: '#ffedd5', color: '#9a3412', border: '#fdba74' },
+  Ford: { bg: '#dbeafe', color: '#1d4ed8', border: '#93c5fd' },
+  Trek: { bg: '#e0f2fe', color: '#0369a1', border: '#7dd3fc' },
+  Vespa: { bg: '#ffe4e6', color: '#9f1239', border: '#fda4af' },
+  Honda: { bg: '#e0f2fe', color: '#0c4a6e', border: '#7dd3fc' },
+  'Harley-Davidson': { bg: '#f3f4f6', color: '#374151', border: '#d1d5db' },
+  'Rolls-Royce': { bg: '#eef2ff', color: '#3730a3', border: '#c7d2fe' },
+  Tesla: { bg: '#f1f5f9', color: '#1e293b', border: '#cbd5e1' },
 };
 
 type VehicleCategoryFilter =
@@ -76,20 +76,37 @@ function VehiclePreview({ id }: { id: string }) {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: 148 }}>
-      <img
-        src={src}
-        alt=""
-        width={144}
-        height={120}
-        style={{ imageRendering: 'pixelated', objectFit: 'contain', display: 'block' }}
-      />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-        <Button variant="secondary" size="sm" onClick={() => rotate(-1)} title="Xoay ngược chiều kim đồng hồ">
+    <div className="vshop-preview-col">
+      <div className="vshop-stage">
+        <img
+          src={src}
+          alt=""
+          width={144}
+          height={108}
+          style={{ imageRendering: 'pixelated', objectFit: 'contain', display: 'block' }}
+        />
+      </div>
+      <div className="vshop-rotate-bar">
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => rotate(-1)}
+          aria-label="Xoay xe ngược chiều kim đồng hồ"
+          title="Xoay ngược chiều kim đồng hồ"
+          style={{ minWidth: 32, padding: '0 8px' }}
+        >
           ◀
         </Button>
-        <Button variant="secondary" size="sm" onClick={() => rotate(1)} title="Xoay 360 độ">
-          Xoay 360° ({DIR_LABELS[dir] ?? 'Xoay'}) ▶
+        <span className="vshop-rotate-label">{DIR_LABELS[dir] ?? 'Xoay 360°'}</span>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => rotate(1)}
+          aria-label="Xoay xe theo chiều kim đồng hồ"
+          title="Xoay 360 độ"
+          style={{ minWidth: 32, padding: '0 8px' }}
+        >
+          ▶
         </Button>
       </div>
     </div>
@@ -136,186 +153,243 @@ export function VehicleShopPanel({ me, onClose }: { me: Me; onClose: () => void 
     },
     onError: (e) => toastError(e),
   });
+  const allVehicles = useMemo(() => (shop.data ?? []).filter((i) => i.type === 'vehicle'), [shop.data]);
+  const counts = useMemo(() => {
+    const c = { all: allVehicles.length, supercars: 0, luxury_muscle: 0, superbikes: 0, heritage_bicycle: 0 };
+    for (const v of allVehicles) {
+      const cat = VEHICLE_CATEGORIES[v.id];
+      if (cat) c[cat] += 1;
+    }
+    return c;
+  }, [allVehicles]);
+  const visibleVehicles = useMemo(
+    () =>
+      allVehicles.filter((i) => {
+        if (category === 'inspect') return i.id === displayId;
+        if (category === 'all') return true;
+        return VEHICLE_CATEGORIES[i.id] === category;
+      }),
+    [allVehicles, category, displayId],
+  );
+
   return (
     <Panel
       icon={<Car size={18} />}
       eyebrow="Gara Bạc Hà · Phòng trưng bày"
       title="Cửa hàng xe & gara"
+      actions={
+        <span className="pill tabular" style={{ fontWeight: 700, color: 'var(--ink-warn)' }}>
+          Ví: {num(me.balances.coin)} Xu
+        </span>
+      }
       onClose={onClose}
     >
-      <p>
-        Ví của bạn: <strong>{num(me.balances.coin)} Coin</strong>. Xe đã mua được lưu trong tài khoản.
-      </p>
-      <p className="muted">
-        Bấm Xoay xe để xem các hướng. Mua và chọn mẫu xe bạn thích, rồi ra sân gara và nhấn V để lên xe. Lái
-        bằng WASD hoặc phím mũi tên; thả phím để dừng. Đèn xe tự bật khi trời tối.
-      </p>
-      <div
-        role="note"
-        style={{ padding: 16, background: 'rgba(245, 190, 85, .12)', borderRadius: 12, marginBottom: 16 }}
-      >
-        Đèn đỏ: dừng trước vạch trắng. Đèn vàng: chuẩn bị dừng. Đèn xanh: được đi. Vượt đèn đỏ: 80 Coin. Lái
-        ngoài lòng đường hơn 1 giây: 40 Coin. Tiền phạt tối đa bằng số dư; xe tự dừng khi bị phạt.
-      </div>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
-        {room === 'showroom' && displayId ? (
-          <Button
-            variant={category === 'inspect' ? 'primary' : 'secondary'}
-            size="sm"
-            onClick={() => setCategory('inspect')}
-          >
-            Xe đang xem trên bục
-          </Button>
-        ) : null}
-        <Button
-          variant={category === 'all' ? 'primary' : 'secondary'}
-          size="sm"
-          onClick={() => setCategory('all')}
-        >
-          Tất cả (16)
-        </Button>
-        <Button
-          variant={category === 'supercars' ? 'primary' : 'secondary'}
-          size="sm"
-          onClick={() => setCategory('supercars')}
-        >
-          Siêu xe (4)
-        </Button>
-        <Button
-          variant={category === 'luxury_muscle' ? 'primary' : 'secondary'}
-          size="sm"
-          onClick={() => setCategory('luxury_muscle')}
-        >
-          Xe sang & Cơ bắp (4)
-        </Button>
-        <Button
-          variant={category === 'superbikes' ? 'primary' : 'secondary'}
-          size="sm"
-          onClick={() => setCategory('superbikes')}
-        >
-          Mô tô PKL (4)
-        </Button>
-        <Button
-          variant={category === 'heritage_bicycle' ? 'primary' : 'secondary'}
-          size="sm"
-          onClick={() => setCategory('heritage_bicycle')}
-        >
-          Xe phố & Xe đạp (4)
-        </Button>
-      </div>
-      {shop.isPending ? (
-        <LoadingState />
-      ) : shop.isError ? (
-        <ErrorState error={shop.error} onRetry={() => void shop.refetch()} />
-      ) : (
-        (shop.data ?? [])
-          .filter((i) => i.type === 'vehicle')
-          .filter((i) => {
-            if (category === 'inspect') return i.id === displayId;
-            if (category === 'all') return true;
-            return VEHICLE_CATEGORIES[i.id] === category;
-          })
-          .map((item) => {
-            const config = vehicleById(item.id);
-            const brandStyle = config?.brand
-              ? (BRAND_COLORS[config.brand] ?? { bg: 'rgba(255, 255, 255, 0.1)', color: '#e2e8f0' })
-              : null;
-            return (
-              <div
-                key={item.id}
-                className="row wrap"
-                style={{ gap: 24, padding: 16, borderBottom: '1px solid var(--border)' }}
-              >
-                <VehiclePreview id={item.id} />
-                <div style={{ flex: 1, minWidth: 180 }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      flexWrap: 'wrap',
-                      marginBottom: 4,
-                    }}
-                  >
-                    <h3 style={{ margin: 0 }}>{item.name}</h3>
-                    {config?.brand && brandStyle ? (
-                      <span
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 700,
-                          padding: '2px 8px',
-                          borderRadius: 6,
-                          background: brandStyle.bg,
-                          color: brandStyle.color,
-                          border: '1px solid currentColor',
-                        }}
-                      >
-                        {config.brand}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p>
-                    {config?.kind === 'bicycle'
-                      ? 'Xe đạp thể thao'
-                      : config?.kind === 'motorcycle'
-                        ? 'Mô tô / Xe máy'
-                        : 'Siêu xe / Ô tô'}
-                    {' · '}
-                    {num(item.price)} Coin · Tốc độ: {config?.speed} px/s (×
-                    {((config?.speed ?? 150) / 150).toFixed(1)})
-                    {config?.showroomTheme?.badge ? (
-                      <span
-                        style={{
-                          marginLeft: 8,
-                          padding: '1px 6px',
-                          fontSize: 10,
-                          fontWeight: 700,
-                          borderRadius: 4,
-                          background: 'rgba(78, 237, 202, 0.15)',
-                          color: '#a7f3d0',
-                          border: '1px solid rgba(78, 237, 202, 0.3)',
-                        }}
-                      >
-                        {config.showroomTheme.badge}
-                      </span>
-                    ) : null}
-                  </p>
-                  <p className="muted">
-                    {item.owned ? 'Đã sở hữu · dùng lại bất cứ lúc nào' : item.description}
-                  </p>
-                </div>
-                {item.owned ? (
-                  <Button disabled={item.equipped || equip.isPending} onClick={() => equip.mutate(item.id)}>
-                    {item.equipped ? 'Đang chọn' : 'Chọn xe'}
-                  </Button>
-                ) : (
-                  <Button
-                    disabled={
-                      room !== 'showroom' || !item.enabled || buy.isPending || me.balances.coin < item.price
-                    }
-                    onClick={() => buy.mutate(item)}
-                  >
-                    {buy.isPending && buy.variables?.id === item.id
-                      ? 'Đang mua…'
-                      : me.balances.coin < item.price
-                        ? 'Chưa đủ Coin'
-                        : `Mua · ${num(item.price)} Coin`}
-                  </Button>
-                )}
-              </div>
-            );
-          })
-      )}
-      {room === 'showroom' && me.appearance.vehicle ? (
-        <Button
-          onClick={() => {
-            onClose();
-            void net.goTown();
+      <div className="stack" style={{ gap: 14 }}>
+        <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
+          Bấm nút xoay để xem xe từ mọi góc. Mua và chọn mẫu xe bạn thích, rồi ra sân gara nhấn{' '}
+          <kbd className="kbd">V</kbd> để lên xe. Lái bằng WASD hoặc phím mũi tên; đèn xe tự bật khi trời tối.
+        </p>
+        <div
+          role="note"
+          style={{
+            padding: '12px 14px',
+            background: '#fffbeb',
+            border: '1px solid #fde68a',
+            color: '#78350f',
+            borderRadius: 12,
+            fontSize: 12.5,
+            lineHeight: 1.5,
           }}
         >
-          Ra sân gara · Nhấn V để lên xe
-        </Button>
-      ) : null}
+          <strong>Luật giao thông Biên Hòa:</strong> Đèn đỏ dừng trước vạch trắng, đèn vàng chuẩn bị dừng, đèn
+          xanh được đi. Vượt đèn đỏ phạt <strong className="tabular">80 Xu</strong>; chạy ngoài lòng đường hơn
+          1 giây phạt <strong className="tabular">40 Xu</strong>.
+        </div>
+        <div className="tabs" role="tablist" aria-label="Phân loại xe" style={{ alignSelf: 'flex-start' }}>
+          {room === 'showroom' && displayId ? (
+            <button
+              type="button"
+              role="tab"
+              className="tab"
+              aria-selected={category === 'inspect'}
+              onClick={() => setCategory('inspect')}
+            >
+              Xe trên bục
+            </button>
+          ) : null}
+          <button
+            type="button"
+            role="tab"
+            className="tab"
+            aria-selected={category === 'all'}
+            onClick={() => setCategory('all')}
+          >
+            Tất cả ({counts.all})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="tab"
+            aria-selected={category === 'supercars'}
+            onClick={() => setCategory('supercars')}
+          >
+            Siêu xe ({counts.supercars})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="tab"
+            aria-selected={category === 'luxury_muscle'}
+            onClick={() => setCategory('luxury_muscle')}
+          >
+            Xe sang & Cơ bắp ({counts.luxury_muscle})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="tab"
+            aria-selected={category === 'superbikes'}
+            onClick={() => setCategory('superbikes')}
+          >
+            Mô tô PKL ({counts.superbikes})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="tab"
+            aria-selected={category === 'heritage_bicycle'}
+            onClick={() => setCategory('heritage_bicycle')}
+          >
+            Xe phố & Xe đạp ({counts.heritage_bicycle})
+          </button>
+        </div>
+        {shop.isPending ? (
+          <LoadingState />
+        ) : shop.isError ? (
+          <ErrorState error={shop.error} onRetry={() => void shop.refetch()} />
+        ) : (
+          <div className="vshop-list">
+            {visibleVehicles.map((item) => {
+              const config = vehicleById(item.id);
+              const brandStyle = config?.brand
+                ? (BRAND_COLORS[config.brand] ?? { bg: '#f1f5f9', color: '#334155', border: '#cbd5e1' })
+                : null;
+              return (
+                <article
+                  key={item.id}
+                  className={`vshop-card ${item.equipped ? 'vshop-card--equipped' : item.owned ? 'vshop-card--owned' : ''}`}
+                >
+                  <VehiclePreview id={item.id} />
+                  <div className="vshop-info-col">
+                    <div className="stack" style={{ gap: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <h3 style={{ margin: 0, fontSize: 15, color: 'var(--ink)' }}>{item.name}</h3>
+                        {config?.brand && brandStyle ? (
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 700,
+                              padding: '2px 8px',
+                              borderRadius: 999,
+                              background: brandStyle.bg,
+                              color: brandStyle.color,
+                              border: `1px solid ${brandStyle.border}`,
+                            }}
+                          >
+                            {config.brand}
+                          </span>
+                        ) : null}
+                        {config?.showroomTheme?.badge ? (
+                          <span
+                            style={{
+                              padding: '2px 7px',
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              borderRadius: 999,
+                              background: '#dcfce7',
+                              color: '#166534',
+                              border: '1px solid #86efac',
+                            }}
+                          >
+                            {config.showroomTheme.badge}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="vshop-specs">
+                        <span className="pill" style={{ fontSize: 11 }}>
+                          {config?.kind === 'bicycle'
+                            ? 'Xe đạp thể thao'
+                            : config?.kind === 'motorcycle'
+                              ? 'Mô tô / Xe máy'
+                              : 'Siêu xe / Ô tô'}
+                        </span>
+                        <span className="pill pill-info" style={{ fontSize: 11 }}>
+                          Tốc độ {config?.speed} px/s (×{((config?.speed ?? 150) / 150).toFixed(1)})
+                        </span>
+                      </div>
+
+                      <p className="muted" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.45 }}>
+                        {item.owned ? 'Đã sở hữu · có thể chọn lái bất cứ lúc nào.' : item.description}
+                      </p>
+                    </div>
+
+                    <div
+                      className="row between wrap"
+                      style={{ gap: 10, paddingTop: 8, borderTop: '1px dashed var(--line)' }}
+                    >
+                      <strong className="tabular" style={{ fontSize: 15, color: 'var(--ink-warn)' }}>
+                        {num(item.price)} Xu
+                      </strong>
+                      {item.owned ? (
+                        <Button
+                          size="sm"
+                          variant={item.equipped ? 'secondary' : 'primary'}
+                          disabled={item.equipped || equip.isPending}
+                          onClick={() => equip.mutate(item.id)}
+                        >
+                          {item.equipped ? 'Đang chọn' : 'Chọn xe'}
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          disabled={
+                            room !== 'showroom' ||
+                            !item.enabled ||
+                            buy.isPending ||
+                            me.balances.coin < item.price
+                          }
+                          onClick={() => buy.mutate(item)}
+                        >
+                          {buy.isPending && buy.variables?.id === item.id
+                            ? 'Đang mua…'
+                            : me.balances.coin < item.price
+                              ? 'Chưa đủ Xu'
+                              : `Mua · ${num(item.price)} Xu`}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+        {room === 'showroom' && me.appearance.vehicle ? (
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Button
+              variant="reward"
+              onClick={() => {
+                onClose();
+                void net.goTown();
+              }}
+            >
+              Ra sân gara · Nhấn V để lên xe
+            </Button>
+          </div>
+        ) : null}
+      </div>
     </Panel>
   );
 }

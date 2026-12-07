@@ -1,9 +1,28 @@
-import { Room, type Client } from '@colyseus/core';
+import { ClientState, Room, ServerError, type AuthContext, type Client } from '@colyseus/core';
 import { AuthoritativeMovement, PLAYER_SPEED, TICK_RATE, type Rect } from '@cozy/game-data';
 import type { Redis } from 'ioredis';
 import type { ApiClient, SessionInfo } from '../api.js';
-import { cleanChat, EMOTES, type Emote } from '../chat.js';
+import { cleanChat, EMOTES, normalizeForDuplicateCheck, type Emote } from '../chat.js';
 import { PlayerState, RoomState } from '../schema.js';
+import { getSecurityConfig, resolveClientIp, WS_CLOSE } from '../security/config.js';
+import {
+  ClientSecurityTracker,
+  inspectPayload,
+  isPlainObject,
+  isSafeId,
+  type BucketSpec,
+  type PayloadCheckOptions,
+} from '../security/guard.js';
+import {
+  applyTempMute,
+  checkIpBlocked,
+  checkUserBlocked,
+  checkUserMuted,
+  recordStrikeAndMaybeBlock,
+  remainingSeconds,
+  reportRealtimeSecurityEvent,
+} from '../security/redis-security.js';
+import { getConnectionRegistry } from '../security/transport.js';
 
 export interface Deps {
   api: ApiClient;
@@ -26,13 +45,20 @@ export function getLatestWeather(): unknown {
   return latestWeather;
 }
 
+export interface AuthenticatedSession extends SessionInfo {
+  _clientIp?: string;
+  _lastRoom?: string | null;
+}
+
 export interface ClientData {
-  session: SessionInfo;
+  session: AuthenticatedSession;
+  ip: string;
   movement: AuthoritativeMovement;
   lastChatAt: number[];
   lastMoveAt: number;
   inputCount: number;
   inputWindowStart: number;
+  security: ClientSecurityTracker;
 }
 
 export interface WorldSpec {
@@ -42,81 +68,502 @@ export interface WorldSpec {
   spawn: { x: number; y: number };
 }
 
-/** Shared authoritative movement, chat and presence for town and apartment rooms. */
+export interface SecureMessageOptions {
+  bucket: string;
+  capacity: number;
+  refillPerSec: number;
+  maxBytes?: number;
+  maxDepth?: number;
+  requirePlainObject?: boolean;
+  rejectNonFinite?: boolean;
+  strikeWeight?: number;
+}
+
+export interface SecurityCooldownPayload {
+  kind: 'muted' | 'rate_limited' | 'ws_flood';
+  retryAfterSec: number;
+  bucket?: string;
+  text: string;
+}
+
+const MAX_MUTE_LIST = 200;
+
+function safeRedisCall(promise: Promise<unknown> | undefined) {
+  if (promise && typeof promise.catch === 'function') {
+    promise.catch(() => undefined);
+  }
+}
+
+/** Shared authoritative movement, chat, anti-spam/anti-DDoS guards and presence for all rooms. */
 export abstract class BaseRoom extends Room<RoomState> {
   protected abstract world(): WorldSpec;
   protected abstract presenceKey(): string;
   protected positionsPublished = new Map<string, number>();
   protected data = new Map<string, ClientData>();
+  /** Fallback security trackers when unit tests bypass setup()/onJoin(). */
+  private fallbackTrackers = new Map<string, ClientSecurityTracker>();
   /** userId -> sessionId, so reconnecting from a new tab replaces the old one. */
   private byUser = new Map<string, string>();
+  /** Sessions forcefully kicked/banned so onLeave() NEVER grants allowReconnection(). */
+  protected kickedSessions = new Set<string>();
 
-  protected setup() {
-    this.setState(new RoomState());
-    this.setPatchRate(1000 / TICK_RATE);
-    this.setSimulationInterval((dt) => this.tick(dt), 1000 / TICK_RATE);
+  /**
+   * Static pre-room authentication executed by Colyseus MatchMaker BEFORE createRoom()/onCreate().
+   * Prevents unauthenticated room creation, seat-reservation DoS, and pre-auth DB queries.
+   */
+  static override async onAuth(
+    _token: string,
+    options: Record<string, unknown> = {},
+    context?: AuthContext,
+  ): Promise<AuthenticatedSession> {
+    const cfg = getSecurityConfig();
+    const rawIp = context?.ip;
+    const ip = resolveClientIp(
+      {
+        socket: context?.req?.socket,
+        headers: (context?.req?.headers ?? context?.headers) as
+          Record<string, string | string[] | undefined> | undefined,
+        ip: Array.isArray(rawIp) ? rawIp[0] : rawIp,
+      },
+      cfg,
+    );
 
-    this.onMessage('input', (client, msg: { x?: number; y?: number; seq?: number }) => {
-      const d = this.data.get(client.sessionId);
-      if (!d) return;
-      const now = Date.now();
-      if (now - d.inputWindowStart > 1000) {
-        d.inputWindowStart = now;
-        d.inputCount = 0;
-      }
-      if (++d.inputCount > 60) return; // flood protection
-      d.movement.accept(msg);
+    const activeDeps = getDeps();
+    const ipBlock = await checkIpBlocked(activeDeps?.redis, ip);
+    if (ipBlock) {
+      reportRealtimeSecurityEvent(activeDeps, {
+        category: 'auth_denied',
+        severity: 'high',
+        action: 'reject_ip_blocked',
+        ip,
+        room: this.name,
+        bucket: 'ws.connect',
+        detail: { reason: ipBlock.reason },
+      });
+      throw new ServerError(WS_CLOSE.BLOCKED, 'IP của bạn đang tạm thời bị chặn kết nối.');
+    }
+
+    const token = options?.token;
+    if (typeof token !== 'string' || token.length === 0 || token.length > 200) {
+      throw new ServerError(4001, 'Missing session token');
+    }
+
+    const session = (await activeDeps.api.session(token)) as AuthenticatedSession;
+    const userBlock = await checkUserBlocked(activeDeps?.redis, session.userId);
+    if (userBlock) {
+      reportRealtimeSecurityEvent(activeDeps, {
+        category: 'auth_denied',
+        severity: 'high',
+        action: 'reject_user_blocked',
+        ip,
+        userId: session.userId,
+        room: this.name,
+        bucket: 'ws.connect',
+        detail: { reason: userBlock.reason },
+      });
+      throw new ServerError(WS_CLOSE.BLOCKED, 'Tài khoản của bạn đang bị tạm khóa kết nối.');
+    }
+
+    session._clientIp = ip;
+    return this.authorizeJoin(session, options ?? {}, context);
+  }
+
+  /** Subclasses override this static hook to enforce room-specific tickets/ACL before onCreate(). */
+  protected static async authorizeJoin(
+    session: AuthenticatedSession,
+    _options: Record<string, unknown>,
+    _context?: AuthContext,
+  ): Promise<AuthenticatedSession> {
+    return session;
+  }
+
+  protected getSecurityTracker(sessionId: string): ClientSecurityTracker {
+    const d = this.data.get(sessionId);
+    if (d) return d.security;
+    let tracker = this.fallbackTrackers.get(sessionId);
+    if (!tracker) {
+      tracker = new ClientSecurityTracker();
+      this.fallbackTrackers.set(sessionId, tracker);
+    }
+    return tracker;
+  }
+
+  protected logRoomError(phase: string, err: unknown) {
+    process.stderr.write(
+      JSON.stringify({
+        level: 'error',
+        time: new Date().toISOString(),
+        service: 'realtime',
+        msg: 'room error caught',
+        room: this.state?.kind ?? this.roomName ?? 'unknown',
+        roomId: this.roomId,
+        phase,
+        err: err instanceof Error ? err.message : String(err),
+      }) + '\n',
+    );
+  }
+
+  protected emitCooldown(client: Client, payload: SecurityCooldownPayload) {
+    client.send('security:cooldown', payload);
+    client.send('notice', { kind: 'warning', text: payload.text });
+  }
+
+  protected kickClient(client: Client | undefined, code: number, reason: string) {
+    if (!client) return;
+    this.kickedSessions.add(client.sessionId);
+    if (typeof client.leave === 'function') {
+      client.leave(code, reason);
+    }
+  }
+
+  protected handleSecurityViolation(
+    client: Client,
+    params: {
+      bucket: string;
+      category: 'ws_flood' | 'rate_limit' | 'chat_spam' | 'anti_cheat' | 'malformed_packet';
+      reason: string;
+      retryAfterSec: number;
+      weight?: number;
+      muteOnThreshold?: boolean;
+      warningText?: string;
+    },
+  ) {
+    const now = Date.now();
+    const tracker = this.getSecurityTracker(client.sessionId);
+    const strikes = tracker.addStrike(params.weight ?? 1, now);
+    const d = this.data.get(client.sessionId);
+    const p = this.state?.players?.get(client.sessionId);
+    const userId = d?.session.userId ?? p?.userId;
+    const ip = d?.ip ?? d?.session._clientIp ?? 'unknown';
+    const roomKind = this.state?.kind ?? this.roomName ?? 'room';
+    const cfg = getSecurityConfig();
+
+    reportRealtimeSecurityEvent(getDeps(), {
+      category: params.category,
+      severity: strikes >= 5 ? 'high' : strikes >= 3 ? 'medium' : 'low',
+      action: strikes >= 5 ? 'kick_ws_flood' : params.muteOnThreshold && strikes >= 3 ? 'temp_mute' : 'drop',
+      ip: ip !== 'unknown' ? ip : undefined,
+      userId,
+      room: roomKind,
+      bucket: params.bucket,
+      detail: { reason: params.reason, strikes },
     });
 
-    this.onMessage('chat', (client, msg: { text?: string }) => {
-      const d = this.data.get(client.sessionId);
-      const p = this.state.players.get(client.sessionId);
-      if (!d || !p || typeof msg?.text !== 'string') return;
+    // Progressive escalation: Strike >= 3 on chat -> temporary server-backed mute (60s -> 300s)
+    if (params.muteOnThreshold && strikes >= 3 && strikes < 5 && userId) {
+      const muteSec = strikes >= 4 ? 300 : 60;
+      tracker.mutedUntil = Math.max(tracker.mutedUntil, now + muteSec * 1000);
+      tracker.muteReason = 'Spam chat liên tục';
+      void applyTempMute(getDeps()?.redis, userId, muteSec, 'Tự động tắt chat do spam liên tục');
+      this.emitCooldown(client, {
+        kind: 'muted',
+        retryAfterSec: muteSec,
+        bucket: params.bucket,
+        text: `Bạn đã bị tạm tắt chat ${muteSec} giây do gửi tin quá nhanh hoặc lặp lại.`,
+      });
+      return;
+    }
+
+    // Strike >= 5: non-reconnectable 4029 ws_flood kick + distributed strike counter
+    if (strikes >= 5) {
+      const kickCooldownSec = 30;
+      this.emitCooldown(client, {
+        kind: 'ws_flood',
+        retryAfterSec: kickCooldownSec,
+        bucket: params.bucket,
+        text: 'Kết nối bị ngắt tạm thời do gửi quá nhiều yêu cầu. Vui lòng chờ 30 giây.',
+      });
+      if (ip !== 'unknown') {
+        void recordStrikeAndMaybeBlock(getDeps()?.redis, {
+          targetType: 'ip',
+          target: ip,
+          reason: `WS flood (${params.bucket})`,
+          autoBlockThreshold: 4,
+          blockDurationSec: 300,
+          disableAutoBan: cfg.disableAutoBan,
+        });
+      }
+      if (userId) {
+        void recordStrikeAndMaybeBlock(getDeps()?.redis, {
+          targetType: 'user',
+          target: userId,
+          reason: `WS flood (${params.bucket})`,
+          autoBlockThreshold: 4,
+          blockDurationSec: 300,
+          disableAutoBan: cfg.disableAutoBan,
+        });
+      }
+      this.kickClient(client, WS_CLOSE.WS_FLOOD, `ws_flood:${kickCooldownSec}`);
+      return;
+    }
+
+    // Strikes 1-2 (or non-mute 3-4): rate-limited warning notice
+    if (tracker.shouldEmitCooldownNotice(now)) {
+      this.emitCooldown(client, {
+        kind: 'rate_limited',
+        retryAfterSec: Math.max(1, params.retryAfterSec),
+        bucket: params.bucket,
+        text: params.warningText ?? 'Bạn thao tác quá nhanh. Vui lòng chậm lại một chút.',
+      });
+    }
+  }
+
+  /**
+   * Registers a hardened message handler backed by Colyseus's `onMessage`:
+   * enforces payload depth/size/prototype/NaN validation, global msg+byte budgets,
+   * per-message token bucket, progressive strikes, and crash-safe sync/async try/catch.
+   */
+  protected onSecureMessage<T = unknown>(
+    type: string,
+    opts: SecureMessageOptions,
+    handler: (client: Client, msg: T) => void | Promise<void>,
+  ) {
+    const spec: BucketSpec = {
+      bucket: opts.bucket,
+      capacity: opts.capacity,
+      refillPerSec: opts.refillPerSec,
+    };
+    const payloadOpts: PayloadCheckOptions = {
+      maxBytes: opts.maxBytes ?? 2048,
+      maxDepth: opts.maxDepth ?? 4,
+      rejectNonFinite: opts.rejectNonFinite ?? true,
+    };
+
+    return this.onMessage(type, (client, raw: unknown) => {
       const now = Date.now();
-      d.lastChatAt = d.lastChatAt.filter((t) => now - t < 10_000);
-      if (d.lastChatAt.length >= 5) {
-        client.send('notice', { kind: 'warning', text: 'You are chatting too fast. Take a breath.' });
+      const check = inspectPayload(raw, payloadOpts);
+      if (!check.ok) {
+        this.handleSecurityViolation(client, {
+          bucket: opts.bucket,
+          category: 'malformed_packet',
+          reason: check.reason,
+          retryAfterSec: 2,
+          weight: check.reason === 'prototype_pollution_key' ? 3 : 1,
+          warningText: 'Gói dữ liệu không hợp lệ đã bị từ chối.',
+        });
         return;
       }
-      const text = cleanChat(msg.text);
-      if (!text) return;
-      d.lastChatAt.push(now);
-      const payload = { from: client.sessionId, userId: p.userId, name: p.name, text, at: now };
-      // Deliver individually so each recipient's mute list is respected server-side.
-      for (const c of this.clients) {
-        const other = this.data.get(c.sessionId);
-        if (other?.session.muted.includes(p.userId)) continue;
-        c.send('chat', payload);
+
+      if (opts.requirePlainObject && raw !== undefined && !isPlainObject(raw)) {
+        this.handleSecurityViolation(client, {
+          bucket: opts.bucket,
+          category: 'malformed_packet',
+          reason: 'expected_plain_object',
+          retryAfterSec: 1,
+        });
+        return;
+      }
+
+      const cfg = getSecurityConfig();
+      const tracker = this.getSecurityTracker(client.sessionId);
+
+      const globalDecision = tracker.consumeGlobal(check.approxBytes, now);
+      if (!globalDecision.ok) {
+        this.handleSecurityViolation(client, {
+          bucket: 'ws.global',
+          category: 'ws_flood',
+          reason: globalDecision.reason ?? 'global_rate',
+          retryAfterSec: globalDecision.retryAfterSec,
+          weight: 2,
+        });
+        return;
+      }
+
+      const bucketDecision = tracker.consumeBucket(spec, cfg.rateLimitScale, now);
+      if (!bucketDecision.ok) {
+        this.handleSecurityViolation(client, {
+          bucket: opts.bucket,
+          category: 'rate_limit',
+          reason: 'bucket_exhausted',
+          retryAfterSec: bucketDecision.retryAfterSec,
+          weight: opts.strikeWeight ?? 1,
+        });
+        return;
+      }
+
+      try {
+        const res = handler(client, raw as T);
+        if (res && typeof (res as Promise<void>).catch === 'function') {
+          (res as Promise<void>).catch((err) => this.logRoomError(`onMessage:${type}`, err));
+        }
+      } catch (err) {
+        this.logRoomError(`onMessage:${type}`, err);
       }
     });
-
-    this.onMessage('emote', (client, msg: { emote?: string }) => {
-      const p = this.state.players.get(client.sessionId);
-      if (!p || !EMOTES.includes(msg?.emote as Emote)) return;
-      p.emote = msg.emote!;
-      p.emoteAt = Date.now();
-    });
-
-    this.onMessage('mute', (client, msg: { userId?: string; muted?: boolean }) => {
-      const d = this.data.get(client.sessionId);
-      if (!d || typeof msg?.userId !== 'string') return;
-      d.session.muted = d.session.muted.filter((id) => id !== msg.userId);
-      if (msg.muted) d.session.muted.push(msg.userId);
-    });
-
-    this.onMessage('ping', (client, msg: { t?: number }) => client.send('pong', { t: msg?.t ?? 0 }));
   }
 
-  override async onAuth(_client: Client, options: { token?: string }) {
-    if (typeof options?.token !== 'string') throw new Error('Missing session token');
-    return getDeps().api.session(options.token);
+  protected setup() {
+    this.seatReservationTime = getSecurityConfig().seatReservationTime;
+    this.setState(new RoomState());
+    this.setPatchRate(1000 / TICK_RATE);
+    this.setSimulationInterval((dt) => {
+      try {
+        this.tick(dt);
+      } catch (err) {
+        this.logRoomError('tick', err);
+      }
+    }, 1000 / TICK_RATE);
+
+    this.onSecureMessage<{ x?: number; y?: number; seq?: number }>(
+      'input',
+      {
+        bucket: 'ws.move',
+        capacity: 45,
+        refillPerSec: 30,
+        maxBytes: 256,
+        maxDepth: 2,
+        requirePlainObject: true,
+        rejectNonFinite: false, // AuthoritativeMovement safely sanitizes NaN/Infinity inputs
+      },
+      (client, msg) => {
+        const d = this.data.get(client.sessionId);
+        if (!d || !msg) return;
+        const now = Date.now();
+        if (now - d.inputWindowStart > 1000) {
+          d.inputWindowStart = now;
+          d.inputCount = 0;
+        }
+        if (++d.inputCount > Math.round(60 * getSecurityConfig().rateLimitScale)) return;
+        d.movement.accept(msg);
+      },
+    );
+
+    this.onSecureMessage<{ text?: string }>(
+      'chat',
+      {
+        bucket: 'ws.chat',
+        capacity: 6,
+        refillPerSec: 1.5,
+        maxBytes: 1536,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const d = this.data.get(client.sessionId);
+        const p = this.state.players.get(client.sessionId);
+        if (!d || !p || typeof msg?.text !== 'string') return;
+        const now = Date.now();
+
+        // Synchronous mute check (hydrated on join + updated live via sec:channel:block pub/sub)
+        // prevents async TOCTOU races under rapid multi-packet chat bursts.
+        if (d.security.mutedUntil > now) {
+          const retryAfterSec = Math.max(1, Math.ceil((d.security.mutedUntil - now) / 1000));
+          this.emitCooldown(client, {
+            kind: 'muted',
+            retryAfterSec,
+            bucket: 'ws.chat',
+            text: `Bạn đang bị tạm tắt chat (${retryAfterSec}s còn lại).`,
+          });
+          return;
+        }
+
+        const text = cleanChat(msg.text);
+        if (!text) return;
+
+        const dupKey = normalizeForDuplicateCheck(text);
+        const cadence = d.security.checkChatCadence(dupKey, getSecurityConfig().rateLimitScale, now);
+        if (!cadence.ok) {
+          const warningText =
+            cadence.reason === 'chat_duplicate'
+              ? 'Không gửi lặp lại cùng một tin nhắn liên tiếp.'
+              : 'Bạn đang chat quá nhanh. Hãy chờ một chút.';
+          this.handleSecurityViolation(client, {
+            bucket: 'ws.chat',
+            category: 'chat_spam',
+            reason: cadence.reason,
+            retryAfterSec: cadence.retryAfterSec,
+            muteOnThreshold: true,
+            warningText,
+          });
+          return;
+        }
+
+        d.security.recordChatAccepted(dupKey, now);
+        d.lastChatAt.push(now);
+        if (d.lastChatAt.length > 10) d.lastChatAt.shift();
+
+        const payload = { from: client.sessionId, userId: p.userId, name: p.name, text, at: now };
+        // Deliver individually so each recipient's mute list is respected server-side.
+        for (const c of this.clients) {
+          const other = this.data.get(c.sessionId);
+          if (other?.session.muted.includes(p.userId)) continue;
+          c.send('chat', payload);
+        }
+      },
+    );
+
+    this.onSecureMessage<{ emote?: string }>(
+      'emote',
+      {
+        bucket: 'ws.emote',
+        capacity: 2,
+        refillPerSec: 0.7,
+        maxBytes: 128,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p || !EMOTES.includes(msg?.emote as Emote)) return;
+        p.emote = msg.emote!;
+        p.emoteAt = Date.now();
+      },
+    );
+
+    this.onSecureMessage<{ userId?: string; muted?: boolean }>(
+      'mute',
+      {
+        bucket: 'ws.mute',
+        capacity: 5,
+        refillPerSec: 0.5,
+        maxBytes: 256,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const d = this.data.get(client.sessionId);
+        if (!d || !isSafeId(msg?.userId)) return;
+        d.session.muted = d.session.muted.filter((id) => id !== msg.userId);
+        if (msg.muted === true) {
+          if (d.session.muted.length >= MAX_MUTE_LIST) {
+            client.send('notice', {
+              kind: 'warning',
+              text: `Danh sách tắt tiếng đã đạt giới hạn tối đa (${MAX_MUTE_LIST}).`,
+            });
+            return;
+          }
+          d.session.muted.push(msg.userId);
+        }
+      },
+    );
+
+    this.onSecureMessage<{ t?: number }>(
+      'ping',
+      {
+        bucket: 'ws.ping',
+        capacity: 4,
+        refillPerSec: 2,
+        maxBytes: 128,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const t = typeof msg?.t === 'number' && Number.isFinite(msg.t) ? msg.t : 0;
+        client.send('pong', { t });
+      },
+    );
   }
 
-  override onJoin(client: Client, options: unknown, session: SessionInfo) {
+  /** Instance-level fallback for direct unit-test invocations; live Colyseus runs static onAuth first. */
+  override async onAuth(_client: Client, options: { token?: string }, context?: AuthContext) {
+    return BaseRoom.onAuth('', (options ?? {}) as Record<string, unknown>, context);
+  }
+
+  override onJoin(client: Client, options: unknown, session: AuthenticatedSession) {
     const previous = this.byUser.get(session.userId);
     if (previous && previous !== client.sessionId) {
       const old = this.clients.find((c) => c.sessionId === previous);
-      old?.leave(4001, 'Opened in another tab');
+      this.kickClient(old, WS_CLOSE.ANOTHER_TAB, 'Opened in another tab');
       this.removePlayer(previous);
     }
     this.byUser.set(session.userId, client.sessionId);
@@ -129,33 +576,93 @@ export abstract class BaseRoom extends Room<RoomState> {
     p.x = spawn.x;
     p.y = spawn.y;
     this.state.players.set(client.sessionId, p);
-    this.data.set(client.sessionId, {
-      session,
+
+    const security = new ClientSecurityTracker();
+    const clientData: ClientData = {
+      session: {
+        ...session,
+        muted: Array.isArray(session.muted) ? session.muted.slice(0, MAX_MUTE_LIST) : [],
+      },
+      ip: session._clientIp ?? 'unknown',
       movement: new AuthoritativeMovement(),
       lastChatAt: [],
       lastMoveAt: 0,
       inputCount: 0,
       inputWindowStart: 0,
+      security,
+    };
+    this.data.set(client.sessionId, clientData);
+    this.fallbackTrackers.delete(client.sessionId);
+    p.speed = this.playerSpeedFor(clientData, p);
+
+    // Register cross-room session cap so one account cannot multi-box unbounded rooms.
+    if (this.roomId) {
+      getConnectionRegistry().registerUserSession(session.userId, {
+        roomId: this.roomId,
+        sessionId: client.sessionId,
+        kick: () => this.kickClient(client, WS_CLOSE.ANOTHER_TAB, 'Opened in another tab'),
+      });
+    }
+
+    // Half-open JOINING handshake watchdog (closes RT-05 memory leak on stalled sockets).
+    const rawClient = client as Client & { state?: number; _enqueuedMessages?: unknown[] };
+    if (rawClient.state === ClientState.JOINING && this.clock) {
+      const timeoutMs = getSecurityConfig().joiningTimeoutMs;
+      this.clock.setTimeout(() => {
+        if (rawClient.state === ClientState.JOINING) {
+          reportRealtimeSecurityEvent(getDeps(), {
+            category: 'ws_flood',
+            severity: 'medium',
+            action: 'kick_joining_timeout',
+            ip: clientData.ip !== 'unknown' ? clientData.ip : undefined,
+            userId: session.userId,
+            room: this.state?.kind ?? this.roomName ?? 'room',
+            bucket: 'ws.connect',
+            detail: { timeoutMs },
+          });
+          this.kickClient(client, WS_CLOSE.POLICY_VIOLATION, 'Join handshake timeout');
+        }
+      }, timeoutMs);
+    }
+
+    // Hydrate any active Redis chat mute on join
+    void checkUserMuted(getDeps()?.redis, session.userId).then((mute) => {
+      if (mute) {
+        clientData.security.mutedUntil = Date.now() + remainingSeconds(mute) * 1000;
+        clientData.security.muteReason = mute.reason;
+      }
     });
-    p.speed = this.playerSpeedFor(this.data.get(client.sessionId)!, p);
+
     void this.publishPresence(session.userId);
     const currentW = getLatestWeather();
     if (currentW) client.send('weather:updated', currentW);
   }
 
-  protected spawnFor(_session: SessionInfo, _options?: unknown): { x: number; y: number } {
+  protected spawnFor(_session: AuthenticatedSession, _options?: unknown): { x: number; y: number } {
     return this.world().spawn;
   }
 
   override async onLeave(client: Client, consented: boolean) {
     const p = this.state.players.get(client.sessionId);
-    if (!p) return;
-    if (!consented) {
+    if (!p) {
+      this.kickedSessions.delete(client.sessionId);
+      this.fallbackTrackers.delete(client.sessionId);
+      return;
+    }
+    const wasKicked = this.kickedSessions.has(client.sessionId);
+    if (!consented && !wasKicked) {
       p.connected = false;
       const d = this.data.get(client.sessionId);
       d?.movement.stop();
       try {
         await this.allowReconnection(client, 20);
+        // Re-check blocklist after reconnect so accounts blocked mid-grace cannot slip back in.
+        const blocked = await checkUserBlocked(getDeps()?.redis, p.userId);
+        if (blocked || this.kickedSessions.has(client.sessionId)) {
+          this.kickClient(client, WS_CLOSE.BLOCKED, 'Account blocked');
+          this.removePlayer(client.sessionId);
+          return;
+        }
         p.connected = true;
         return;
       } catch {
@@ -165,20 +672,39 @@ export abstract class BaseRoom extends Room<RoomState> {
     this.removePlayer(client.sessionId);
   }
 
-  private removePlayer(sessionId: string) {
+  protected removePlayer(sessionId: string) {
     const p = this.state.players.get(sessionId);
+    this.kickedSessions.delete(sessionId);
+    this.fallbackTrackers.delete(sessionId);
     if (!p) return;
     this.state.players.delete(sessionId);
     this.data.delete(sessionId);
+    this.positionsPublished.delete(p.userId);
+    if (this.roomId) {
+      getConnectionRegistry().unregisterUserSession(p.userId, this.roomId, sessionId);
+    }
     if (this.byUser.get(p.userId) === sessionId) {
       this.byUser.delete(p.userId);
-      void getDeps().redis.hdel('presence:online', p.userId);
-      void getDeps().redis.hdel('positions', p.userId);
+      const redis = getDeps()?.redis;
+      if (redis) {
+        if (typeof redis.hdel === 'function') {
+          safeRedisCall(redis.hdel('presence:online', p.userId));
+          safeRedisCall(redis.hdel('positions', p.userId));
+        }
+        // Record server-authoritative last non-town room so TownRoom.spawnFor can verify `options.from`.
+        if (this.state.kind && this.state.kind !== 'town' && typeof redis.set === 'function') {
+          safeRedisCall(redis.set(`player:last_room:${p.userId}`, this.state.kind, 'EX', 120));
+        }
+      }
     }
   }
 
-  protected sessionFor(sessionId: string): SessionInfo | undefined {
+  protected sessionFor(sessionId: string): AuthenticatedSession | undefined {
     return this.data.get(sessionId)?.session;
+  }
+
+  protected sessionIdForUser(userId: string): string | undefined {
+    return this.byUser.get(userId);
   }
 
   protected clientForUser(userId: string): Client | undefined {
@@ -192,11 +718,17 @@ export abstract class BaseRoom extends Room<RoomState> {
   }
 
   private async publishPresence(userId: string) {
-    await getDeps().redis.hset(
-      'presence:online',
-      userId,
-      JSON.stringify({ room: this.presenceKey(), roomLabel: this.state.label, at: Date.now() }),
-    );
+    const redis = getDeps()?.redis;
+    if (!redis || typeof redis.hset !== 'function') return;
+    try {
+      await redis.hset(
+        'presence:online',
+        userId,
+        JSON.stringify({ room: this.presenceKey(), roomLabel: this.state.label, at: Date.now() }),
+      );
+    } catch {
+      // Non-fatal in transient Redis blips
+    }
   }
 
   protected playerSpeedFor(_d: ClientData, _p: PlayerState): number {
@@ -207,8 +739,22 @@ export abstract class BaseRoom extends Room<RoomState> {
     this.state.simulationTime += dtMs;
     const w = this.world();
     const now = Date.now();
+    const maxJoinQueue = getSecurityConfig().maxJoiningEnqueuedMessages;
     const positions: Record<string, string> = {};
     const presence: Record<string, string> = {};
+
+    // Guard against stalled JOINING sockets accumulating unbounded broadcast queues (RT-05).
+    for (const c of this.clients) {
+      const raw = c as Client & { state?: number; _enqueuedMessages?: unknown[] };
+      if (
+        raw.state === ClientState.JOINING &&
+        Array.isArray(raw._enqueuedMessages) &&
+        raw._enqueuedMessages.length > maxJoinQueue
+      ) {
+        this.kickClient(c, WS_CLOSE.POLICY_VIOLATION, 'Join queue overflow');
+      }
+    }
+
     this.state.players.forEach((p, sid) => {
       const d = this.data.get(sid);
       if (!d) return;
@@ -246,8 +792,11 @@ export abstract class BaseRoom extends Room<RoomState> {
       }
       this.afterMove(p, sid);
     });
-    if (Object.keys(positions).length) void getDeps().redis.hset('positions', positions);
-    if (Object.keys(presence).length) void getDeps().redis.hset('presence:online', presence);
+    const redis = getDeps()?.redis;
+    if (redis && typeof redis.hset === 'function') {
+      if (Object.keys(positions).length) safeRedisCall(redis.hset('positions', positions));
+      if (Object.keys(presence).length) safeRedisCall(redis.hset('presence:online', presence));
+    }
   }
 
   protected afterMove(_p: PlayerState, _sessionId: string) {}
@@ -267,10 +816,52 @@ export abstract class BaseRoom extends Room<RoomState> {
   }
 
   kick(userId: string, reason?: string) {
+    const client = this.clientForUser(userId);
+    if (!client) return;
     if (reason === 'email_unverified') {
-      this.clientForUser(userId)?.leave(4004, 'Email unverified');
+      this.kickClient(client, WS_CLOSE.EMAIL_UNVERIFIED, 'Email unverified');
+    } else if (reason === 'blocked' || reason === 'account_blocked' || reason === 'ip_blocked') {
+      this.kickClient(client, WS_CLOSE.BLOCKED, 'Account blocked');
+    } else if (reason === 'ws_flood') {
+      this.kickClient(client, WS_CLOSE.WS_FLOOD, 'ws_flood');
     } else {
-      this.clientForUser(userId)?.leave(4003, 'Account suspended');
+      this.kickClient(client, WS_CLOSE.SUSPENDED, 'Account suspended');
+    }
+  }
+
+  kickByIp(ip: string, reason = 'IP blocked') {
+    for (const [sid, d] of this.data) {
+      if (d.ip === ip) {
+        const c = this.clients.find((cl) => cl.sessionId === sid);
+        this.kickClient(c, WS_CLOSE.BLOCKED, reason);
+      }
+    }
+  }
+
+  applyMuteState(userId: string, expiresAtIso: string | undefined, reason = 'Quản trị viên tạm tắt chat') {
+    const sid = this.byUser.get(userId);
+    if (!sid) return;
+    const d = this.data.get(sid);
+    if (!d) return;
+    if (!expiresAtIso) {
+      d.security.mutedUntil = 0;
+      d.security.muteReason = '';
+      return;
+    }
+    const exp = Date.parse(expiresAtIso);
+    if (Number.isFinite(exp) && exp > Date.now()) {
+      d.security.mutedUntil = exp;
+      d.security.muteReason = reason;
+      const client = this.clients.find((c) => c.sessionId === sid);
+      if (client) {
+        const retryAfterSec = Math.max(1, Math.ceil((exp - Date.now()) / 1000));
+        this.emitCooldown(client, {
+          kind: 'muted',
+          retryAfterSec,
+          bucket: 'ws.chat',
+          text: `Bạn đã bị tạm tắt chat (${retryAfterSec}s): ${reason}`,
+        });
+      }
     }
   }
 }

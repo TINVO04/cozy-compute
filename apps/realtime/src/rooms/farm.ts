@@ -1,22 +1,24 @@
-import type { Client } from '@colyseus/core';
 import {
-  drivingSpeed,
   FARM_BLOCKERS,
   FARM_HEIGHT,
+  FARM_PLOT_TOTAL,
   FARM_SPAWN,
+  FARM_VALLEY_RETURN_SPAWN,
   FARM_WIDTH,
-  PLAYER_SPEED,
-  vehicleById,
+  type FarmMapKind,
 } from '@cozy/game-data';
-import type { SessionInfo } from '../api.js';
-import { BaseRoom, type ClientData, getDeps, type WorldSpec } from './base.js';
-import type { PlayerState } from '../schema.js';
+import { getDeps, type WorldSpec } from './base.js';
+import { BaseFarmRoom, type FarmSession } from './farm-base.js';
+import { reportRealtimeSecurityEvent } from '../security/redis-security.js';
+
+export type { FarmSession } from './farm-base.js';
 
 /** One room instance per farm owner (farm:${ownerId}). */
-export class FarmRoom extends BaseRoom {
-  override maxClients = 30;
-  private ownerId = '';
-  private userPermissions = new Map<string, { isOwner: boolean }>();
+export class FarmRoom extends BaseFarmRoom {
+  protected static override expectedMapKind: FarmMapKind = 'farm';
+  protected readonly farmMapKind: FarmMapKind = 'farm';
+  protected readonly plotIndexMin = 0;
+  protected readonly plotIndexMax = FARM_PLOT_TOTAL - 1;
 
   protected world(): WorldSpec {
     return {
@@ -27,109 +29,44 @@ export class FarmRoom extends BaseRoom {
     };
   }
 
-  protected presenceKey() {
-    return `farm:${this.ownerId}`;
+  protected defaultLabel() {
+    return 'Trang Trại Cá Nhân';
   }
 
-  override async onCreate(options: { ownerId: string }) {
-    this.ownerId = options.ownerId;
-    this.setup();
-    this.state.kind = 'farm';
-    this.state.label = 'Trang Trại Cá Nhân';
+  protected ownerLabel(ownerName: string) {
+    return `Trang Trại ${ownerName}`;
+  }
 
-    this.onMessage('farm:water', (client, msg: { plotIndex?: number }) => {
-      if (typeof msg?.plotIndex !== 'number' || msg.plotIndex < 0 || msg.plotIndex > 35) return;
-      const p = this.state.players.get(client.sessionId);
-      this.broadcast('farm:plot_watered', {
-        plotIndex: msg.plotIndex,
-        wateredBy: client.sessionId,
-        userId: p?.userId,
-        name: p?.name,
-        at: Date.now(),
+  override onCreate(options: { ownerId?: string }) {
+    super.onCreate(options);
+    this.onSecureMessage(
+      'farm:portal_valley',
+      { bucket: 'ws.farm.portal', capacity: 3, refillPerSec: 1, maxBytes: 256 },
+      async (client) => {
+        await this.issuePortalTicket(client, 'farm_valley', 'farm:travel_valley');
+      },
+    );
+  }
+
+  protected override spawnFor(session: FarmSession, options?: unknown): { x: number; y: number } {
+    const rawFrom = (options as { from?: unknown } | undefined)?.from;
+    const ticket = session._portalTicket;
+    if (ticket && ticket.from === 'farm_valley' && ticket.to === 'farm' && ticket.ownerId === this.ownerId) {
+      return { ...FARM_VALLEY_RETURN_SPAWN };
+    }
+    if (rawFrom === 'farm_valley') {
+      // Anti-teleport: client claimed return from Flower Valley without a verified server ticket.
+      reportRealtimeSecurityEvent(getDeps(), {
+        category: 'anti_cheat',
+        severity: 'medium',
+        action: 'reject_teleport_spawn',
+        ip: session._clientIp,
+        userId: session.userId,
+        room: 'farm',
+        bucket: 'ws.move',
+        detail: { claimedFrom: rawFrom, ownerId: this.ownerId },
       });
-    });
-
-    this.onMessage('farm:harvest', (client, msg: { plotIndex?: number }) => {
-      const p = this.state.players.get(client.sessionId);
-      if (!p) return;
-      const perm = this.userPermissions.get(p.userId);
-      if (!perm?.isOwner) {
-        client.send('notice', {
-          kind: 'error',
-          text: 'Khách không được phép thu hoạch nông sản của chủ trại!',
-        });
-        return;
-      }
-      if (typeof msg?.plotIndex !== 'number' || msg.plotIndex < 0 || msg.plotIndex > 35) return;
-      this.broadcast('farm:plot_harvested', {
-        plotIndex: msg.plotIndex,
-        harvestedBy: p.userId,
-        at: Date.now(),
-      });
-    });
-
-    this.onMessage('vehicle:toggle', (client) => {
-      const p = this.state.players.get(client.sessionId);
-      if (!p) return;
-      if (p.vehicle) {
-        p.vehicle = '';
-        const data = this.data.get(client.sessionId);
-        if (data) p.speed = this.playerSpeedFor(data, p);
-        return;
-      }
-      const vehicle = vehicleById(this.sessionFor(client.sessionId)?.appearance.vehicle);
-      if (!vehicle) {
-        client.send('notice', { kind: 'warning', text: 'Hãy mua và chọn xe tại Gara Bạc Hà trước.' });
-        return;
-      }
-      p.vehicle = vehicle.id;
-      const data = this.data.get(client.sessionId);
-      if (data) p.speed = this.playerSpeedFor(data, p);
-    });
-  }
-
-  override onJoin(client: Client, options: unknown, session: SessionInfo) {
-    super.onJoin(client, options, session);
-    const p = this.state.players.get(client.sessionId);
-    if (p) {
-      const optVehicle = (options as { vehicle?: string } | undefined)?.vehicle;
-      if (optVehicle && optVehicle === session.appearance.vehicle && vehicleById(optVehicle)) {
-        p.vehicle = optVehicle;
-        const data = this.data.get(client.sessionId);
-        if (data) p.speed = this.playerSpeedFor(data, p);
-      }
     }
-  }
-
-  protected override playerSpeedFor(_d: ClientData, p: PlayerState) {
-    return p.vehicle ? drivingSpeed(p.vehicle, p.x, p.y, true) : PLAYER_SPEED;
-  }
-
-  override async onAuth(client: Client, options: { token?: string; ownerId?: string; farmToken?: string }) {
-    const session = (await super.onAuth(client, options)) as SessionInfo;
-    const access = await getDeps().api.farmAccess(this.ownerId, session.userId, options.farmToken);
-    if (!access.allowed) {
-      throw new Error('Mật khẩu trang trại không chính xác hoặc trang trại đang riêng tư.');
-    }
-    this.userPermissions.set(session.userId, { isOwner: access.isOwner });
-    return session;
-  }
-
-  override async onLeave(client: Client, consented: boolean) {
-    const p = this.state.players.get(client.sessionId);
-    if (p) {
-      this.userPermissions.delete(p.userId);
-    }
-    await super.onLeave(client, consented);
-  }
-
-  get owner() {
-    return this.ownerId;
-  }
-
-  isClientOwner(sessionId: string): boolean {
-    const p = this.state.players.get(sessionId);
-    if (!p) return false;
-    return !!this.userPermissions.get(p.userId)?.isOwner;
+    return { ...FARM_SPAWN };
   }
 }

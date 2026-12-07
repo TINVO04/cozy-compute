@@ -23,8 +23,9 @@ COPY --from=builder /app/apps/api/package.json ./apps/api/
 COPY --from=builder /app/apps/api/dist/ ./apps/api/dist/
 COPY --from=builder /app/apps/api/migrations/ ./apps/api/migrations/
 
-RUN pnpm install --prod --frozen-lockfile
+RUN pnpm install --prod --frozen-lockfile && chown -R node:node /app
 
+USER node
 EXPOSE 8787
 
 CMD ["node", "apps/api/dist/index.js"]

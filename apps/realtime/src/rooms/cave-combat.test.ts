@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CAVE_BLOCKERS, isWalkable, type CaveEnemy } from '@cozy/game-data';
+import { CAVE_BLOCKERS, caveFloorLayout, isWalkable, type CaveEnemy } from '@cozy/game-data';
 import { CaveCombat } from './cave-combat.js';
 
 const player = () => ({ x: 400, y: 320, dir: 2, connected: true });
@@ -13,6 +13,7 @@ const enemy = (id: string, x: number, y: number): CaveEnemy => ({
   nextAttack: 0,
   windup: 0,
 });
+
 describe('dojo techniques in cave combat', () => {
   it('enforces learned skills, energy, cooldowns and a single active cast', () => {
     const c = new CaveCombat(vi.fn()),
@@ -29,7 +30,8 @@ describe('dojo techniques in cave combat', () => {
     c.cancel();
     expect(c.start('rain', p, 'p', 1500)).toBe(false);
   });
-  it('resolves area damage after windup, once per living enemy, using equipped weapon', () => {
+
+  it('resolves area damage after windup, once per living enemy, using any of the 6 equipped weapons', () => {
     const c = new CaveCombat(vi.fn()),
       p = player(),
       hit = vi.fn();
@@ -49,20 +51,56 @@ describe('dojo techniques in cave combat', () => {
       ['a', 28],
       ['b', 28],
     ]);
+
+    hit.mockClear();
+    c.energy = 100;
+    c.start('spin', p, 'p', 6000);
+    c.update(p, enemies, 'frost', 6500, 50, hit, vi.fn());
+    expect(hit.mock.calls.map(([e, n]) => [e.id, n])).toEqual([
+      ['a', 113],
+      ['b', 113],
+    ]);
   });
-  it('sweeps dash hits once and stops at cave walls', () => {
+
+  it('sweeps dash hits once and stops at cave outer walls and interior floor obstacles', () => {
     const c = new CaveCombat(vi.fn()),
-      p = { ...player(), x: 810 },
+      p = { ...player(), x: 1130 },
       hit = vi.fn();
     c.learned.push('wave');
     c.start('wave', p, 'p', 1000);
-    const enemies = [enemy('a', 856, 320)];
+    const enemies = [enemy('a', 1170, 320)];
     for (let i = 0; i < 9; i++) c.update(p, enemies, 'training', 1520 + i * 50, 50, hit, vi.fn());
     expect(hit).toHaveBeenCalledTimes(1);
-    expect(p.x).toBeLessThan(912);
-    expect(p.x).toBeGreaterThan(850);
+    expect(p.x).toBeLessThan(1216);
+    expect(p.x).toBeGreaterThan(1150);
     expect(isWalkable(p.x, p.y, CAVE_BLOCKERS)).toBe(true);
+
+    // Interior pillar collision on floor 1: pillar p1 is at x: 396..460, y: 236..276
+    const floor1Blockers = caveFloorLayout(1).blockers;
+    const p2 = { x: 350, y: 256, dir: 2, connected: true };
+    const c2 = new CaveCombat(vi.fn());
+    c2.learned.push('step');
+    c2.start('step', p2, 'p', 1000);
+    for (let i = 0; i < 8; i++) {
+      c2.update(p2, [], 'training', 1120 + i * 50, 50, vi.fn(), vi.fn(), { blockers: floor1Blockers });
+    }
+    expect(p2.x).toBeLessThan(396);
+    expect(isWalkable(p2.x, p2.y, floor1Blockers)).toBe(true);
   });
+
+  it('applies mana_storm cooldown reduction and energy regeneration multipliers', () => {
+    const c = new CaveCombat(vi.fn()),
+      p = player();
+    c.learned.push('spin');
+    expect(c.start('spin', p, 'p', 1000, { cooldownMult: 0.78 })).toBe(true);
+    // Spin base cooldown is 3400ms * 0.78 = 2652ms
+    expect(c.cooldowns.spin).toBe(1000 + Math.round(3400 * 0.78));
+    const energyAfterStart = c.energy;
+    c.cancel();
+    c.update(p, [], 'training', 1100, 100, vi.fn(), vi.fn(), { energyRegenMult: 1.8 });
+    expect(c.energy).toBeCloseTo(energyAfterStart + (12 * 1.8 * 100) / 1000, 5);
+  });
+
   it('cancels delayed attacks on disconnect and floor transitions', () => {
     const c = new CaveCombat(vi.fn()),
       p = player(),
@@ -78,6 +116,7 @@ describe('dojo techniques in cave combat', () => {
     c.update(p, [enemy('a', 440, 320)], 'training', 2300, 50, hit, vi.fn());
     expect(hit).not.toHaveBeenCalled();
   });
+
   it('supports defensive guard and delayed healing', () => {
     const emit = vi.fn(),
       heal = vi.fn().mockReturnValue(10);

@@ -165,11 +165,11 @@ describe('Adversarial Stress Test: Transform Matrix Isolation & BlitFrame Harden
     vi.unstubAllGlobals();
   });
 
-  describe('1. Empirical Stress Test: vehicleCanvas(id, 1, frame) Across All 18 Models', () => {
-    it('verifies exact inventory of 18 vehicle models under test', () => {
-      expect(ALL_18_MODELS.length).toBe(18);
+  describe('1. Empirical Stress Test: vehicleCanvas(id, 1, frame) Across All Models', () => {
+    it('verifies exact inventory of 24 vehicle models under test', () => {
+      expect(ALL_18_MODELS.length).toBe(CANONICAL_VEHICLE_IDS.length + 2);
       const unique = new Set(ALL_18_MODELS);
-      expect(unique.size).toBe(18);
+      expect(unique.size).toBe(ALL_18_MODELS.length);
     });
 
     it('empirically verifies equal save/restore counts and identity matrix across all 18 models x 4 frames', () => {

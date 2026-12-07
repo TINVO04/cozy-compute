@@ -59,6 +59,13 @@ export async function settings(root = process.env.COZY_DEPLOY_DIR ?? process.cwd
 }
 
 export function environment(config, release) {
+  const allowedOrigins = [
+    `https://${config.values.GAME_DOMAIN}`,
+    `http://127.0.0.1:${config.values.PROXY_PORT}`,
+    'tauri://localhost',
+    'http://tauri.localhost',
+    'https://tauri.localhost',
+  ].join(',');
   const env = {
     ...process.env,
     ...config.values,
@@ -67,7 +74,15 @@ export function environment(config, release) {
     REALTIME_HOST: '127.0.0.1',
     API_INTERNAL_URL: `http://127.0.0.1:${config.values.API_PORT}`,
     PUBLIC_WEB_ORIGIN: `https://${config.values.GAME_DOMAIN}`,
-    EXTRA_CORS_ORIGINS: `http://127.0.0.1:${config.values.PROXY_PORT}`,
+    EXTRA_CORS_ORIGINS: `http://127.0.0.1:${config.values.PROXY_PORT},tauri://localhost,http://tauri.localhost,https://tauri.localhost`,
+    ALLOWED_ORIGINS: config.values.ALLOWED_ORIGINS || allowedOrigins,
+    TRUST_PROXY: config.values.TRUST_PROXY || 'loopback',
+    TRUST_CLOUDFLARE_HEADERS: config.values.TRUST_CLOUDFLARE_HEADERS || 'false',
+    ALLOW_PRIVATE_UPSTREAM_URLS: config.values.ALLOW_PRIVATE_UPSTREAM_URLS || 'false',
+    MAX_WS_PER_IP: config.values.MAX_WS_PER_IP || '12',
+    MAX_WS_PER_USER: config.values.MAX_WS_PER_USER || '2',
+    MAX_REALTIME_CCU: config.values.MAX_REALTIME_CCU || '2000',
+    MAX_REALTIME_ROOMS: config.values.MAX_REALTIME_ROOMS || '500',
     PUBLIC_GATEWAY_URL: `https://${config.values.GAME_DOMAIN}/v1`,
     WEB_ROOT: join(release, 'apps', 'web', 'dist').replaceAll(String.fromCharCode(92), '/'),
   };

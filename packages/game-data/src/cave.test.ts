@@ -1,32 +1,105 @@
 import { describe, expect, it } from 'vitest';
-import { CAVE_BLOCKERS, CAVE_SPAWN, CAVE_STAIRS, caveFloor, caveSaleValue } from './cave.js';
-import { getTownReturnSpawn, MAP_HEIGHT, MAP_WIDTH, SPAWN } from './map.js';
+import {
+  CAVE_BIOMES,
+  CAVE_BLESSINGS,
+  CAVE_BLOCKERS,
+  CAVE_CHECKPOINTS,
+  CAVE_COMBO,
+  CAVE_DODGE,
+  CAVE_EXIT,
+  CAVE_GATE,
+  CAVE_HEIGHT,
+  CAVE_MAX_FLOOR,
+  CAVE_POTION,
+  CAVE_RESOURCES,
+  CAVE_SHOP,
+  CAVE_SPAWN,
+  CAVE_STAIRS,
+  CAVE_WEAPONS,
+  CAVE_WIDTH,
+  canSelectCaveFloor,
+  caveActiveBoss,
+  caveBiomeForFloor,
+  caveComboTier,
+  caveDodgeDestination,
+  caveEnemyLoot,
+  caveFloor,
+  caveFloorChest,
+  caveFloorLayout,
+  caveOreLoot,
+  caveSaleValue,
+  emptyCaveResources,
+  getBienHoaDateKey,
+  rollCaveBlessingChoices,
+  unlockedCaveCheckpoints,
+  type CaveEnemyKind,
+} from './cave.js';
+import { SWORDS } from './items.js';
+import { getTownReturnSpawn, MAP_HEIGHT, MAP_WIDTH, SPAWN, type Rect } from './map.js';
+import { martialDamage } from './martial.js';
 import { isWalkable } from './movement.js';
 
-describe('cave maps and economy', () => {
-  it('connects town spawn to the east road exit and returns outside its trigger', () => {
-    const queue = [{ x: Math.round(SPAWN.x / 16), y: Math.round(SPAWN.y / 16) }];
-    const seen = new Set<string>();
-    let found = false;
-    for (let i = 0; i < queue.length; i++) {
-      const p = queue[i]!;
-      const key = p.x + ',' + p.y;
+/** Grid BFS helper verifying walkability connectivity from `start` on a 16px grid. */
+function reachableGrid(
+  start: { x: number; y: number },
+  width: number,
+  height: number,
+  blockers: Rect[],
+  step = 16,
+): Set<string> {
+  const sx = Math.round(start.x / step);
+  const sy = Math.round(start.y / step);
+  const queue: { x: number; y: number }[] = [{ x: sx, y: sy }];
+  const seen = new Set<string>([`${sx},${sy}`]);
+
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i]!;
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const nx = cur.x + dx!;
+      const ny = cur.y + dy!;
+      const key = `${nx},${ny}`;
       if (seen.has(key)) continue;
+      const wx = nx * step;
+      const wy = ny * step;
+      if (wx <= 0 || wy <= 0 || wx >= width || wy >= height) continue;
+      if (!isWalkable(wx, wy, blockers)) continue;
       seen.add(key);
-      if (p.x * 16 >= 1488 && p.y * 16 >= 330 && p.y * 16 <= 374) {
+      queue.push({ x: nx, y: ny });
+    }
+  }
+  return seen;
+}
+
+function isReachablePoint(
+  seen: Set<string>,
+  target: { x: number; y: number },
+  step = 16,
+  radiusSteps = 2,
+): boolean {
+  const tx = Math.round(target.x / step);
+  const ty = Math.round(target.y / step);
+  for (let dx = -radiusSteps; dx <= radiusSteps; dx++) {
+    for (let dy = -radiusSteps; dy <= radiusSteps; dy++) {
+      if (seen.has(`${tx + dx},${ty + dy}`)) return true;
+    }
+  }
+  return false;
+}
+
+describe('cave maps, 6 biomes, roguelite systems and economy', () => {
+  it('connects town spawn to the east road exit and returns outside its trigger', () => {
+    const seen = reachableGrid(SPAWN, MAP_WIDTH, MAP_HEIGHT, undefined as unknown as Rect[], 16);
+    let found = false;
+    for (const key of seen) {
+      const [x, y] = key.split(',').map(Number);
+      if (x! * 16 >= 1488 && y! * 16 >= 330 && y! * 16 <= 374) {
         found = true;
         break;
-      }
-      for (const [dx, dy] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ]) {
-        const x = p.x + dx!,
-          y = p.y + dy!;
-        if (x > 0 && y > 0 && x * 16 < MAP_WIDTH && y * 16 < MAP_HEIGHT && isWalkable(x * 16, y * 16))
-          queue.push({ x, y });
       }
     }
     expect(found).toBe(true);
@@ -34,33 +107,230 @@ describe('cave maps and economy', () => {
     expect(isWalkable(back.x, back.y)).toBe(true);
     expect(back.x).toBeLessThan(1488);
   });
-  it('keeps all encounters reachable and increases difficulty through 18 tiers with daily lockout', () => {
-    expect(isWalkable(CAVE_SPAWN.x, CAVE_SPAWN.y, CAVE_BLOCKERS)).toBe(true);
-    expect(isWalkable(CAVE_STAIRS.x, CAVE_STAIRS.y, CAVE_BLOCKERS)).toBe(true);
-    for (let floor = 1; floor <= 18; floor++) {
-      const contents = caveFloor(floor);
-      for (const entity of [...contents.enemies, ...contents.ores])
-        expect(isWalkable(entity.x, entity.y, CAVE_BLOCKERS)).toBe(true);
-      if (floor <= 5) expect(contents.enemies.length).toBe(3 + floor);
-      else expect(contents.enemies.length).toBeGreaterThanOrEqual(6);
+
+  it('validates Floor 0 camp layout, walkability, connectivity and non-overlapping POIs', () => {
+    const camp = caveFloorLayout(0);
+    expect(camp.isCamp).toBe(true);
+    expect(camp.width).toBe(CAVE_WIDTH);
+    expect(camp.height).toBe(CAVE_HEIGHT);
+    expect(camp.chestPos).toBeNull();
+    expect(camp.shrinePos).toBeNull();
+
+    for (const pt of [CAVE_SPAWN, CAVE_EXIT, CAVE_SHOP, CAVE_GATE]) {
+      expect(isWalkable(pt.x, pt.y, camp.blockers)).toBe(true);
     }
-    // Floor 5 features golem
-    expect(caveFloor(5).enemies.some((e) => e.kind === 'golem')).toBe(true);
-    // Floor 18 features the ancient boss Colossus
-    expect(caveFloor(18).enemies.some((e) => e.kind === 'colossus')).toBe(true);
-    // Daily lockout clears monsters when already cleared today
-    const lockedToday = caveFloor(10, true);
-    expect(lockedToday.enemies.length).toBe(0);
-    expect(lockedToday.ores.length).toBe(0);
-    // Defeated enemies and mined nodes remain dead within the day
-    const partiallyDefeated = caveFloor(1, false, new Set(['enemy-0', 'enemy-2']), new Set(['ore-1']));
-    expect(partiallyDefeated.enemies.some((e) => e.id === 'enemy-0')).toBe(false);
-    expect(partiallyDefeated.enemies.some((e) => e.id === 'enemy-2')).toBe(false);
-    expect(partiallyDefeated.enemies.some((e) => e.id === 'enemy-1')).toBe(true);
-    expect(partiallyDefeated.ores.some((o) => o.id === 'ore-1')).toBe(false);
-    expect(partiallyDefeated.ores.some((o) => o.id === 'ore-0')).toBe(true);
-    // Floors beyond 18 throw
-    expect(() => caveFloor(19)).toThrow();
+    // Non-overlapping trigger zones
+    expect(Math.hypot(CAVE_SHOP.x - CAVE_GATE.x, CAVE_SHOP.y - CAVE_GATE.y)).toBeGreaterThanOrEqual(220);
+    expect(Math.hypot(CAVE_SHOP.x - CAVE_SPAWN.x, CAVE_SHOP.y - CAVE_SPAWN.y)).toBeGreaterThanOrEqual(220);
+
+    const seen = reachableGrid(CAVE_SPAWN, CAVE_WIDTH, CAVE_HEIGHT, camp.blockers);
+    expect(isReachablePoint(seen, CAVE_SHOP)).toBe(true);
+    expect(isReachablePoint(seen, CAVE_GATE)).toBe(true);
+    expect(isReachablePoint(seen, CAVE_EXIT)).toBe(true);
+  });
+
+  it('keeps all 18 floors walkable, BFS-reachable, hazard-fair, and properly populated', () => {
+    const seenEnemyKinds = new Set<CaveEnemyKind>();
+
+    for (let floor = 1; floor <= CAVE_MAX_FLOOR; floor++) {
+      const layout = caveFloorLayout(floor);
+      expect(layout.isCamp).toBe(false);
+      expect(layout.blockers.length).toBe(CAVE_BLOCKERS.length + layout.obstacles.length);
+      expect(layout.chestPos).not.toBeNull();
+      expect(layout.shrinePos).not.toBeNull();
+
+      // Core anchors must be walkable against floor-specific blockers
+      expect(isWalkable(CAVE_SPAWN.x, CAVE_SPAWN.y, layout.blockers)).toBe(true);
+      expect(isWalkable(CAVE_STAIRS.x, CAVE_STAIRS.y, layout.blockers)).toBe(true);
+      expect(isWalkable(layout.chestPos!.x, layout.chestPos!.y, layout.blockers)).toBe(true);
+      expect(isWalkable(layout.shrinePos!.x, layout.shrinePos!.y, layout.blockers)).toBe(true);
+
+      // No overlapping POI trigger polygons
+      expect(
+        Math.hypot(layout.chestPos!.x - layout.shrinePos!.x, layout.chestPos!.y - layout.shrinePos!.y),
+      ).toBeGreaterThanOrEqual(200);
+      expect(
+        Math.hypot(layout.chestPos!.x - CAVE_STAIRS.x, layout.chestPos!.y - CAVE_STAIRS.y),
+      ).toBeGreaterThanOrEqual(200);
+      expect(
+        Math.hypot(layout.shrinePos!.x - CAVE_STAIRS.x, layout.shrinePos!.y - CAVE_STAIRS.y),
+      ).toBeGreaterThanOrEqual(200);
+
+      // Spawn and Stairs must stay clear of damaging hazards
+      for (const h of layout.hazards) {
+        if (h.damagePerTick > 0) {
+          expect(Math.hypot(h.x - CAVE_SPAWN.x, h.y - CAVE_SPAWN.y)).toBeGreaterThan(h.radius + 32);
+          expect(Math.hypot(h.x - CAVE_STAIRS.x, h.y - CAVE_STAIRS.y)).toBeGreaterThan(h.radius + 32);
+        }
+      }
+
+      const contents = caveFloor(floor);
+      if (floor <= 5) expect(contents.enemies.length).toBe(3 + floor);
+      else expect(contents.enemies.length).toBeGreaterThanOrEqual(7);
+      expect(contents.ores.length).toBe(5);
+
+      const seen = reachableGrid(CAVE_SPAWN, CAVE_WIDTH, CAVE_HEIGHT, layout.blockers);
+      expect(isReachablePoint(seen, CAVE_STAIRS)).toBe(true);
+      expect(isReachablePoint(seen, layout.chestPos!)).toBe(true);
+      expect(isReachablePoint(seen, layout.shrinePos!)).toBe(true);
+
+      for (const entity of [...contents.enemies, ...contents.ores]) {
+        expect(isWalkable(entity.x, entity.y, layout.blockers)).toBe(true);
+        expect(isReachablePoint(seen, entity)).toBe(true);
+      }
+      for (const e of contents.enemies) seenEnemyKinds.add(e.kind);
+    }
+
+    // All 9 creature archetypes appear across the 18 floors
+    expect(seenEnemyKinds).toEqual(
+      new Set(['slime', 'bat', 'scorpion', 'serpent', 'golem', 'colossus', 'mimic', 'wraith', 'hound']),
+    );
+  });
+
+  it('defines 6 contiguous biomes with Mini-Bosses (T5, T10, T15) and Final Boss (T18)', () => {
+    expect(CAVE_BIOMES).toHaveLength(6);
+    for (let i = 0; i < CAVE_BIOMES.length; i++) {
+      const b = CAVE_BIOMES[i]!;
+      expect(b.index).toBe(i + 1);
+      expect(b.floorStart).toBe(i * 3 + 1);
+      expect(b.floorEnd).toBe(i * 3 + 3);
+      expect(b.checkpointFloor).toBe(CAVE_CHECKPOINTS[i]);
+      for (let f = b.floorStart; f <= b.floorEnd; f++) {
+        expect(caveBiomeForFloor(f).id).toBe(b.id);
+      }
+    }
+
+    for (const bossFloor of [5, 10, 15, 18]) {
+      const enemies = caveFloor(bossFloor).enemies;
+      const boss = caveActiveBoss(bossFloor, enemies);
+      expect(boss).not.toBeNull();
+      expect(boss!.maxPhases).toBe(bossFloor === 18 ? 3 : 2);
+      if (bossFloor === 5) expect(boss!.kind).toBe('golem');
+      if (bossFloor === 18) expect(boss!.kind).toBe('colossus');
+
+      // Defeating the boss clears the active boss summary
+      const defeated = enemies.map((e) => (e.isBoss ? { ...e, hp: 0 } : e));
+      expect(caveActiveBoss(bossFloor, defeated)).toBeNull();
+    }
+    expect(caveActiveBoss(1, caveFloor(1).enemies)).toBeNull();
+  });
+
+  it('synchronizes all 6 cave weapons with SWORDS and scales martial PvP damage safely', () => {
+    expect(CAVE_WEAPONS).toHaveLength(6);
+    let prevDamage = 0;
+    let prevPrice = -1;
+    let prevCrit = 0;
+    for (const w of CAVE_WEAPONS) {
+      const sword = SWORDS[w.swordItemId];
+      expect(sword).toBeDefined();
+      expect(sword!.name).toBe(w.name);
+      expect(sword!.damage).toBe(w.damage);
+      expect(w.damage).toBeGreaterThan(prevDamage);
+      expect(w.price).toBeGreaterThan(prevPrice);
+      expect(w.critChance).toBeGreaterThan(prevCrit);
+      expect(martialDamage(w.id, 'slash', false)).toBeGreaterThan(0);
+      prevDamage = w.damage;
+      prevPrice = w.price;
+      prevCrit = w.critChance;
+    }
+  });
+
+  it('balances 5-resource Faucet/Sink economy, loot bounds, and backward-compatible caveSaleValue', () => {
+    expect(CAVE_RESOURCES).toHaveLength(5);
+    for (let i = 1; i < CAVE_RESOURCES.length; i++) {
+      expect(CAVE_RESOURCES[i]!.price).toBeGreaterThan(CAVE_RESOURCES[i - 1]!.price);
+    }
+
+    // Legacy 3-resource compatibility + full 5-resource calculation
     expect(caveSaleValue({ stone: 3, iron: 2, crystal: 4 })).toBe(123);
+    expect(caveSaleValue({ stone: 3, iron: 2, crystal: 4, obsidian: 2, void_shard: 1 })).toBe(285);
+    expect(caveSaleValue(emptyCaveResources())).toBe(0);
+
+    // Compute total maximum daily faucet across all 18 floors (enemies + ores + chests)
+    const bag = emptyCaveResources();
+    for (let floor = 1; floor <= CAVE_MAX_FLOOR; floor++) {
+      const { enemies, ores } = caveFloor(floor);
+      for (const e of enemies) {
+        const drop = caveEnemyLoot(e, floor);
+        expect(drop.quantity).toBeGreaterThanOrEqual(1);
+        expect(drop.quantity).toBeLessThanOrEqual(20);
+        bag[drop.resource] += drop.quantity;
+      }
+      for (const o of ores) {
+        const qty = caveOreLoot(floor, false, o.resource);
+        const doubled = caveOreLoot(floor, true, o.resource);
+        expect(qty).toBeGreaterThanOrEqual(1);
+        expect(doubled).toBeLessThanOrEqual(20);
+        bag[o.resource] += qty;
+      }
+      const chest = caveFloorChest(floor, false, true);
+      expect(chest.rewardQuantity).toBeGreaterThanOrEqual(1);
+      expect(chest.rewardQuantity).toBeLessThanOrEqual(20);
+      bag[chest.rewardResource] += chest.rewardQuantity;
+    }
+
+    const totalDailyCoin = caveSaleValue(bag);
+    const totalWeaponSink = CAVE_WEAPONS.reduce((sum, w) => sum + w.price, 0);
+    expect(Number.isSafeInteger(totalDailyCoin)).toBe(true);
+    // Healthy progression: 1 full daily clear yields meaningful income (~30%-70% of total 6-sword sink), never hyper-inflating!
+    expect(totalDailyCoin).toBeGreaterThan(totalWeaponSink * 0.25);
+    expect(totalDailyCoin).toBeLessThan(totalWeaponSink * 0.85);
+    expect(CAVE_POTION.price).toBeGreaterThan(0);
+    expect(CAVE_POTION.maxStack).toBe(10);
+  });
+
+  it('enforces checkpoints, roguelite blessings, combo tiers, dodge bounds, and daily lockout', () => {
+    expect(unlockedCaveCheckpoints(0)).toEqual([1]);
+    expect(unlockedCaveCheckpoints(3)).toEqual([1, 4]);
+    expect(unlockedCaveCheckpoints(9)).toEqual([1, 4, 7, 10]);
+    expect(unlockedCaveCheckpoints(15)).toEqual([1, 4, 7, 10, 13, 16]);
+
+    expect(canSelectCaveFloor(1, 0)).toBe(true);
+    expect(canSelectCaveFloor(2, 0)).toBe(false);
+    expect(canSelectCaveFloor(4, 3)).toBe(true);
+    expect(canSelectCaveFloor(5, 3)).toBe(false);
+    expect(canSelectCaveFloor(0, 18)).toBe(false);
+    expect(canSelectCaveFloor(19, 18)).toBe(false);
+
+    expect(CAVE_BLESSINGS).toHaveLength(6);
+    const choices = rollCaveBlessingChoices(['lifesteal', 'crit_fury'], 42, 3);
+    expect(choices).toHaveLength(3);
+    expect(new Set(choices).size).toBe(3);
+    expect(choices).not.toContain('lifesteal');
+    expect(choices).not.toContain('crit_fury');
+    expect(rollCaveBlessingChoices(['lifesteal', 'crit_fury'], 42, 3)).toEqual(choices);
+
+    expect(caveComboTier(0).multiplier).toBe(1);
+    expect(caveComboTier(6).multiplier).toBe(1.2);
+    expect(caveComboTier(20).multiplier).toBe(1.5);
+    expect(CAVE_COMBO.windowMs).toBeGreaterThan(0);
+
+    // Dodge roll never clips walls or interior obstacles
+    const floor1 = caveFloorLayout(1);
+    const wallDodge = caveDodgeDestination({ x: 96, y: 416 }, Math.PI, floor1.blockers, CAVE_DODGE.distance);
+    expect(isWalkable(wallDodge.x, wallDodge.y, floor1.blockers)).toBe(true);
+    expect(wallDodge.x).toBeGreaterThanOrEqual(74);
+
+    const pillarDodge = caveDodgeDestination({ x: 368, y: 256 }, 0, floor1.blockers, CAVE_DODGE.distance);
+    expect(isWalkable(pillarDodge.x, pillarDodge.y, floor1.blockers)).toBe(true);
+    expect(pillarDodge.x).toBeLessThan(396);
+
+    // Daily lockout & partial clears
+    const lockedToday = caveFloor(10, true);
+    expect(lockedToday.enemies).toHaveLength(0);
+    expect(lockedToday.ores).toHaveLength(0);
+
+    const partial = caveFloor(1, false, new Set(['enemy-0', 'enemy-2']), new Set(['ore-1']));
+    expect(partial.enemies.some((e) => e.id === 'enemy-0')).toBe(false);
+    expect(partial.enemies.some((e) => e.id === 'enemy-2')).toBe(false);
+    expect(partial.enemies.some((e) => e.id === 'enemy-1')).toBe(true);
+    expect(partial.ores.some((o) => o.id === 'ore-1')).toBe(false);
+    expect(partial.ores.some((o) => o.id === 'ore-0')).toBe(true);
+
+    expect(() => caveFloor(0)).toThrow();
+    expect(() => caveFloor(19)).toThrow();
+    expect(() => caveFloorLayout(-1)).toThrow();
+    expect(() => caveFloorLayout(19)).toThrow();
+    expect(getBienHoaDateKey(Date.UTC(2026, 4, 1, 18, 0, 0))).toBe('2026-05-02');
   });
 });

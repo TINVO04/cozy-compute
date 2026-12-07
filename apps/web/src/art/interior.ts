@@ -43,7 +43,7 @@ class RoomPainter {
   }
 
   text(text: string, x: number, y: number, size: number, color: string, width?: number) {
-    this.ctx.font = '600 ' + size + 'px "Segoe UI", sans-serif';
+    this.ctx.font = `700 ${size}px "Inter Variable", Inter, system-ui, sans-serif`;
     this.ctx.fillStyle = color;
     this.ctx.textAlign = 'center';
     this.ctx.fillText(text, x, y, width);
@@ -285,9 +285,11 @@ class RoomPainter {
     this.text('</>', 256, 97, 14, p.ink);
     this.rect(246, 116, 20, 2, '#ead1a9');
     this.rect(254, 122, 4, 126, '#dcc3a1');
-    this.rug(192, 258, 128, 44, '#3d5148');
-    this.text('VietProDev', 256, 278, 13, '#e0e9d8');
-    this.text('Không gian làm việc chung', 256, 291, 7, '#bfd3bb', 110);
+    this.rug(176, 256, 160, 48, '#3d5148');
+    // Welcome rug frame trim (crisp 2x resolution typography is overlaid by CompanyScene)
+    this.rect(182, 262, 148, 36, '#33463e');
+    this.rect(182, 262, 148, 1, '#a8c3a0');
+    this.rect(182, 297, 148, 1, '#a8c3a0');
     return this.canvas;
   }
 }

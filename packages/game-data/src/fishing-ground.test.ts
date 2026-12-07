@@ -17,6 +17,9 @@ describe('fishing grounds', () => {
       expect(Math.min(...fish.map((f) => f.coin))).toBeGreaterThan(Math.max(...pond.map((f) => f.coin)));
     }
     expect(fishingGround('abyssal_trench').fish.some((f) => f.rarity === 'sovereign')).toBe(true);
+    expect(fishingGround('abyssal_trench').fish.some((f) => f.rarity === 'divine')).toBe(true);
+    expect(fishingGround('abyssal_trench').fish.some((f) => f.rarity === 'eternal')).toBe(true);
+    expect(fishingGround('abyssal_trench').fish.some((f) => f.habitat === 'ocean')).toBe(true);
   });
   it('resolves nested deep and return zones before the broad river', () => {
     expect(oceanZoneAt(1100, 800)).toBe('abyssal_trench');

@@ -42,7 +42,8 @@ test('real peers stay smooth with delayed movement packets and converge after st
     peers.push(first);
     await Promise.all(
       Array.from({ length: 8 }, async () => {
-        const peer = await new Client(ws).joinById(first.roomId, { token: await register() });
+        const peer = await new Client(ws).joinOrCreate('company', { token: await register() });
+        expect(peer.roomId).toBe(first.roomId);
         peers.push(peer);
       }),
     );

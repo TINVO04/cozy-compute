@@ -1,0 +1,50 @@
+{
+  "id": "cars/vinfast-vf9",
+  "name": "VinFast VF 9 Chủ Tịch",
+  "brand": "VinFast",
+  "category": "car",
+  "price": 3900,
+  "speed": 295,
+  "description": "SUV điện hạng sang full-size thiết kế Pininfarina bề thế, nổi bật với dải đèn LED cánh chim chữ V phát sáng trước sau đầy tự hào.",
+  "dimensions": {
+    "frameWidth": 48,
+    "frameHeight": 40,
+    "spritesheetWidth": 192,
+    "spritesheetHeight": 160,
+    "previewWidth": 144,
+    "previewHeight": 120,
+    "iconWidth": 48,
+    "iconHeight": 40
+  },
+  "anchorPoints": {
+    "contactY": 37,
+    "seat": {
+      "x": 24,
+      "y": 18
+    },
+    "center": {
+      "x": 24,
+      "y": 20
+    }
+  },
+  "lights": {
+    "headlight": {
+      "frontOffsetX": 20,
+      "frontOffsetY": 18,
+      "color": "#ffffff"
+    },
+    "taillight": {
+      "rearOffsetX": 18,
+      "rearOffsetY": 18,
+      "color": "#ef4444"
+    }
+  },
+  "colors": {
+    "primary": "#1e3a8a",
+    "secondary": "#0f172a",
+    "accent": "#3b82f6",
+    "trim": "#e2e8f0",
+    "glass": "#93c5fd",
+    "saddle": null
+  }
+}

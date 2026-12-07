@@ -38,7 +38,7 @@ const FILTERS = {
 export function ShopPanel({ kind, onClose }: { kind: 'clothing' | 'furniture'; onClose: () => void }) {
   const setPanel = useUi((s) => s.setPanel);
   const shop = useQuery({ queryKey: qk.shop, queryFn: () => api<ShopItem[]>('/shop') });
-  const me = useQuery<Me>({ queryKey: qk.me, enabled: false });
+  const me = useQuery<Me>({ queryKey: qk.me, queryFn: () => api<Me>('/me'), enabled: false });
   const [filter, setFilter] = useState<string>('all');
   const [onlyWished, setOnlyWished] = useState(false);
   const [confirm, setConfirm] = useState<ShopItem | null>(null);
@@ -145,7 +145,7 @@ export function ShopPanel({ kind, onClose }: { kind: 'clothing' | 'furniture'; o
             <input type="checkbox" checked={onlyWished} onChange={(e) => setOnlyWished(e.target.checked)} />{' '}
             Danh sách thích
           </label>
-          <span className="pill">
+          <span className="pill tabular">
             <CoinIcon size={12} /> {num(coin)} khả dụng
           </span>
         </div>

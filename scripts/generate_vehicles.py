@@ -61,6 +61,26 @@ VEHICLE_SPECS = [
         "description": "Xe đạp địa hình thể thao Trek chính hãng, khung nhôm Alpha Silver nhẹ bền.",
         "seat": {"x": 24, "y": 18},
     },
+    {
+        "category": "bicycles",
+        "model": "martin-107",
+        "id": "bicycles/martin-107",
+        "name": "Xe Đạp Học Sinh Martin 107",
+        "brand": "Martin 107",
+        "kind": "bicycle",
+        "price": 140,
+        "speed": 185,
+        "colors": {
+            "primary": "#cbd5e1",
+            "secondary": "#d97706",
+            "accent": "#f8fafc",
+            "trim": "#94a3b8",
+            "glass": "transparent",
+            "saddle": "#78350f",
+        },
+        "description": "Huyền thoại xe đạp inox tuổi học trò Việt Nam kèm giỏ mây đan trước ghi-đông và yên sau chở bạn dạo mát quanh trường DNTU.",
+        "seat": {"x": 24, "y": 18},
+    },
     # 7 Motorcycles
     {
         "category": "motorcycles",
@@ -201,6 +221,46 @@ VEHICLE_SPECS = [
         },
         "description": "Vua phượt địa hình BMW R 1250 GS Adventure động cơ Boxer ShiftCam, chinh phục mọi cung đường.",
         "seat": {"x": 24, "y": 18},
+    },
+    {
+        "category": "motorcycles",
+        "model": "vinfast-evo200",
+        "id": "motorcycles/vinfast-evo200",
+        "name": "Xe Máy Điện VinFast Evo200 Xanh",
+        "brand": "VinFast",
+        "kind": "motorcycle",
+        "price": 620,
+        "speed": 235,
+        "colors": {
+            "primary": "#06b6d4",
+            "secondary": "#fef3c7",
+            "accent": "#67e8f9",
+            "trim": "#e2e8f0",
+            "glass": "#cffafe",
+            "saddle": "#d97706",
+        },
+        "description": "Xe máy điện quốc dân sắc xanh ngọc thanh lịch, vận hành êm ru không tiếng ồn, lướt phố Biên Hòa cực tiết kiệm và thân thiện môi trường.",
+        "seat": {"x": 24, "y": 18},
+    },
+    {
+        "category": "motorcycles",
+        "model": "kawasaki-z1000",
+        "id": "motorcycles/kawasaki-z1000",
+        "name": "Kawasaki Z1000 Thần Sấm",
+        "brand": "Kawasaki",
+        "kind": "motorcycle",
+        "price": 2850,
+        "speed": 320,
+        "colors": {
+            "primary": "#10b981",
+            "secondary": "#0f172a",
+            "accent": "#34d399",
+            "trim": "#f59e0b",
+            "glass": "#a7f3d0",
+            "saddle": "#0f172a",
+        },
+        "description": "Thần Sấm Naked-bike PKL ngôn ngữ Sugomi hầm hố, đầu đèn gầm thấp dữ dằn cùng cặp pô đôi 4 nòng vàng đồng uy lực vang dội phố đêm.",
+        "seat": {"x": 24, "y": 17},
     },
     # 8 Cars
     {
@@ -363,6 +423,66 @@ VEHICLE_SPECS = [
         "description": "Quái vật tăng tốc thuần điện Tesla Model S Plaid 3 mô-tơ điện bứt phá ngoạn mục.",
         "seat": None,
     },
+    {
+        "category": "cars",
+        "model": "bagac-cabin-led",
+        "id": "cars/bagac-cabin-led",
+        "name": "Xe Ba Gác Cabin Độ Đèn LED Biên Hòa",
+        "brand": "Hoa Lâm Độ",
+        "kind": "car",
+        "price": 1350,
+        "speed": 225,
+        "colors": {
+            "primary": "#0284c7",
+            "secondary": "#ec4899",
+            "accent": "#22d3ee",
+            "trim": "#f59e0b",
+            "glass": "#bae6fd",
+            "saddle": None,
+        },
+        "description": "Chiến thần chở hàng đường phố Biên Hòa bản cabin kín che mưa nắng, thùng sau sơn xanh dương viền dải đèn LED neon hồng cyan cực cháy.",
+        "seat": None,
+    },
+    {
+        "category": "cars",
+        "model": "vinfast-vf9",
+        "id": "cars/vinfast-vf9",
+        "name": "VinFast VF 9 Chủ Tịch",
+        "brand": "VinFast",
+        "kind": "car",
+        "price": 3900,
+        "speed": 295,
+        "colors": {
+            "primary": "#1e3a8a",
+            "secondary": "#0f172a",
+            "accent": "#3b82f6",
+            "trim": "#e2e8f0",
+            "glass": "#93c5fd",
+            "saddle": None,
+        },
+        "description": "SUV điện hạng sang full-size thiết kế Pininfarina bề thế, nổi bật với dải đèn LED cánh chim chữ V phát sáng trước sau đầy tự hào.",
+        "seat": None,
+    },
+    {
+        "category": "cars",
+        "model": "astral-hyperion",
+        "id": "cars/astral-hyperion",
+        "name": "Siêu Xe Tinh Hà Hyperion",
+        "brand": "Astral Motors",
+        "kind": "car",
+        "price": 18000,
+        "speed": 340,
+        "colors": {
+            "primary": "#a855f7",
+            "secondary": "#0f172a",
+            "accent": "#e879f9",
+            "trim": "#fde047",
+            "glass": "#22d3ee",
+            "saddle": None,
+        },
+        "description": "Tuyệt tác siêu xe tương lai chế tác từ hợp kim thiên thạch tím ánh kim và vòm buồng lái pha lê cyan, biểu tượng danh giá tối thượng của thị trấn.",
+        "seat": None,
+    },
 ]
 
 
@@ -494,11 +614,11 @@ def generate_asset_pack(spec):
 
 
 def main():
-    print(f"Generating 16 WOW 2.5D Pixel Art vehicle asset packs into {ASSETS_DIR} & {PUBLIC_DIR}...")
+    print(f"Generating {len(VEHICLE_SPECS)} WOW 2.5D Pixel Art vehicle asset packs into {ASSETS_DIR} & {PUBLIC_DIR}...")
     for spec in VEHICLE_SPECS:
         generate_asset_pack(spec)
     generate_fallback()
-    print("All 16 WOW 2.5D vehicle asset packs successfully generated!")
+    print(f"All {len(VEHICLE_SPECS)} WOW 2.5D vehicle asset packs successfully generated!")
 
 if __name__ == "__main__":
     main()

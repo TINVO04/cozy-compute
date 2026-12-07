@@ -1,14 +1,15 @@
-import { FARM_GARDEN, FARM_POIS, TILE } from '@cozy/game-data';
-import type Phaser from 'phaser';
+import {
+  FARM_BEEHIVE_SLOTS,
+  FARM_GARDEN,
+  FARM_POIS,
+  FARM_VALLEY_SCENERY,
+  FARM_VALLEY_WATER_RECTS,
+  FARM_WATER_RECTS,
+  TILE,
+  type FarmMapKind,
+} from '@cozy/game-data';
+import Phaser from 'phaser';
 import { useUi } from '../lib/store';
-
-export interface AnimatedTreeConfig {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  sprite?: Phaser.GameObjects.GameObject;
-}
 
 export interface WaterPondConfig {
   x: number;
@@ -20,264 +21,572 @@ export interface WaterPondConfig {
 export interface ChimneyConfig {
   x: number;
   y: number;
+  kind?: 'home' | 'shop' | 'artisan';
+}
+
+interface AmbientButterfly {
+  baseX: number;
+  baseY: number;
+  phase: number;
+  sprite: Phaser.GameObjects.Image;
+}
+
+interface AmbientFirefly {
+  baseX: number;
+  baseY: number;
+  phase: number;
+  radius: number;
+  sprite: Phaser.GameObjects.Image;
 }
 
 export class FarmLivingPropsSystem {
   private scene: Phaser.Scene;
+  private mapKind: FarmMapKind = 'farm';
   private waterGraphics: Phaser.GameObjects.Graphics | null = null;
+  private swimmingFish: Phaser.GameObjects.Graphics | null = null;
   private smokeTimer: Phaser.Time.TimerEvent | null = null;
   private leafTimer: Phaser.Time.TimerEvent | null = null;
   private sparkleTimer: Phaser.Time.TimerEvent | null = null;
-  private swimmingFish: Phaser.GameObjects.Graphics | null = null;
   private fishProgress = 0;
+  private flightTime = 0;
   private trees: Phaser.GameObjects.Sprite[] = [];
-  private lanterns: Phaser.GameObjects.Arc[] = [];
-  private hangingSigns: Phaser.GameObjects.GameObject[] = [];
-  private pond: WaterPondConfig = FARM_POIS.aquaculture_pond;
-  private chimneys: ChimneyConfig[] = [FARM_POIS.shop_bac_sau, FARM_POIS.silo_warehouse].map((p) => ({
-    x: p.x + p.w - 13,
-    y: p.y - 30,
-  }));
+  private butterflies: AmbientButterfly[] = [];
+  private fireflies: AmbientFirefly[] = [];
+  private beeSwarms: Phaser.GameObjects.Sprite[] = [];
+  private waterwheel: Phaser.GameObjects.Sprite | null = null;
+  private windmillSails: Phaser.GameObjects.Image | null = null;
+  private aeratorTier = 0;
+  private artisanActive = false;
+  private pond: WaterPondConfig = FARM_WATER_RECTS[0] ?? FARM_POIS.aquaculture_pond;
+  private chimneys: ChimneyConfig[] = [
+    // Farmhouse right brick chimney
+    { x: 9.7 * TILE, y: 2.8 * TILE, kind: 'home' },
+    // Bác Sáu Shop chimney
+    { x: 23.8 * TILE, y: 4.1 * TILE, kind: 'shop' },
+    // Artisan Workshop brick kiln chimney
+    { x: 42.3 * TILE, y: 4.2 * TILE, kind: 'artisan' },
+  ];
 
-  constructor(scene: Phaser.Scene) {
+  constructor(scene: Phaser.Scene, mapKind: FarmMapKind = 'farm') {
     this.scene = scene;
+    this.mapKind = mapKind;
+    if (mapKind === 'farm_valley') {
+      this.pond = FARM_VALLEY_WATER_RECTS[0] ?? { x: 40 * TILE, y: 0, w: 16 * TILE, h: 40 * TILE };
+      this.chimneys = [
+        // Helper Lodge (NHÀ NHÂN CÔNG) right brick chimney
+        { x: 22.3 * TILE, y: 3.1 * TILE, kind: 'home' },
+      ];
+    }
   }
 
-  init(pondConfig?: WaterPondConfig) {
-    if (pondConfig) {
-      this.pond = pondConfig;
+  private ensureMicroTextures(): void {
+    if (!this.scene.textures.exists('farm:px:smoke')) {
+      const c = document.createElement('canvas');
+      c.width = 12;
+      c.height = 12;
+      const ctx = c.getContext('2d')!;
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = 'rgba(244, 240, 232, 0.72)';
+      ctx.fillRect(2, 2, 8, 8);
+      ctx.fillRect(4, 0, 4, 12);
+      ctx.fillRect(0, 4, 12, 4);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.fillRect(4, 2, 4, 4);
+      this.scene.textures.addCanvas('farm:px:smoke', c)?.setFilter?.(Phaser.Textures.FilterMode.NEAREST);
     }
 
-    this.initWaterSurface();
-    this.initChimneySmoke();
-    this.initTreeCanopySway();
-    this.initHangingProps();
+    if (!this.scene.textures.exists('farm:px:glint')) {
+      const c = document.createElement('canvas');
+      c.width = 10;
+      c.height = 10;
+      const ctx = c.getContext('2d')!;
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = '#a9e8e0';
+      ctx.fillRect(4, 0, 2, 10);
+      ctx.fillRect(0, 4, 10, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(4, 4, 2, 2);
+      this.scene.textures.addCanvas('farm:px:glint', c)?.setFilter?.(Phaser.Textures.FilterMode.NEAREST);
+    }
+
+    if (!this.scene.textures.exists('farm:px:leaf')) {
+      const c = document.createElement('canvas');
+      c.width = 8;
+      c.height = 6;
+      const ctx = c.getContext('2d')!;
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = '#8ec263';
+      ctx.fillRect(2, 0, 4, 4);
+      ctx.fillRect(0, 2, 8, 2);
+      ctx.fillStyle = '#b8d97c';
+      ctx.fillRect(2, 0, 2, 2);
+      this.scene.textures.addCanvas('farm:px:leaf', c)?.setFilter?.(Phaser.Textures.FilterMode.NEAREST);
+    }
+
+    if (!this.scene.textures.exists('farm:px:petal')) {
+      const c = document.createElement('canvas');
+      c.width = 8;
+      c.height = 6;
+      const ctx = c.getContext('2d')!;
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = '#f7c1ce';
+      ctx.fillRect(2, 0, 4, 4);
+      ctx.fillRect(0, 2, 8, 2);
+      ctx.fillStyle = '#ffe8ec';
+      ctx.fillRect(2, 0, 2, 2);
+      this.scene.textures.addCanvas('farm:px:petal', c)?.setFilter?.(Phaser.Textures.FilterMode.NEAREST);
+    }
+
+    if (!this.scene.textures.exists('farm:px:butterfly')) {
+      const c = document.createElement('canvas');
+      c.width = 14;
+      c.height = 10;
+      const ctx = c.getContext('2d')!;
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = '#d48261';
+      ctx.fillRect(0, 2, 6, 6);
+      ctx.fillRect(8, 2, 6, 6);
+      ctx.fillStyle = '#fce083';
+      ctx.fillRect(2, 2, 4, 4);
+      ctx.fillRect(8, 2, 4, 4);
+      ctx.fillStyle = '#473328';
+      ctx.fillRect(6, 2, 2, 6);
+      this.scene.textures.addCanvas('farm:px:butterfly', c)?.setFilter?.(Phaser.Textures.FilterMode.NEAREST);
+    }
+
+    if (!this.scene.textures.exists('farm:px:firefly')) {
+      const c = document.createElement('canvas');
+      c.width = 10;
+      c.height = 10;
+      const ctx = c.getContext('2d')!;
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = 'rgba(252, 224, 131, 0.35)';
+      ctx.fillRect(0, 2, 10, 6);
+      ctx.fillRect(2, 0, 6, 10);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(2, 2, 6, 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(4, 4, 2, 2);
+      this.scene.textures.addCanvas('farm:px:firefly', c)?.setFilter?.(Phaser.Textures.FilterMode.NEAREST);
+    }
   }
 
-  // =========================================================================
-  // 1. WATER SURFACE RIPPLES, CAUSTIC SHIMMER & SWIMMING FISH
-  // =========================================================================
-  private initWaterSurface() {
-    this.waterGraphics = this.scene.add.graphics();
-    this.waterGraphics.setDepth(-8); // Just above base ground water basin
+  init(pondConfig?: WaterPondConfig): void {
+    if (pondConfig) this.pond = pondConfig;
+    this.ensureMicroTextures();
+    this.initWaterSurface();
+    if (this.mapKind === 'farm') {
+      this.initWaterwheel();
+    }
+    this.initChimneySmoke();
+    this.initDriftingLeaves();
+    this.initAmbientCritters();
+  }
 
-    // Swimming fish shadow under water surface
-    this.swimmingFish = this.scene.add.graphics();
-    this.swimmingFish.setDepth(-8);
+  setWindmillSails(sails: Phaser.GameObjects.Image | null): void {
+    this.windmillSails = sails;
+  }
 
-    // Glistening water sparkles
+  setAeratorTier(tier: number): void {
+    this.aeratorTier = Math.max(0, tier);
+    if (!this.waterwheel || !this.waterwheel.active) return;
+    if (useUi.getState().reducedMotion) return;
+    const rate = tier >= 2 ? 12 : tier >= 1 ? 8 : 4;
+    if (this.scene.anims.exists('farm:waterwheel:spin')) {
+      this.waterwheel.anims.timeScale = rate / 6;
+    }
+  }
+
+  setArtisanActive(active: boolean): void {
+    this.artisanActive = active;
+  }
+
+  syncBeeSwarms(activeSlotIndices: number[]): void {
+    for (const s of this.beeSwarms) s.destroy();
+    this.beeSwarms = [];
+    if (this.mapKind !== 'farm' || !this.scene.textures.exists('farm:livestock:bees')) return;
+    const reduced = useUi.getState().reducedMotion;
+
+    for (const idx of activeSlotIndices) {
+      const slot = FARM_BEEHIVE_SLOTS[idx];
+      if (!slot) continue;
+      const swarm = this.scene.add
+        .sprite(Math.round(slot.x), Math.round(slot.y - 34), 'farm:livestock:bees', 0)
+        .setOrigin(0.5)
+        .setDepth(slot.y + 18);
+      if (!reduced && this.scene.anims.exists('farm:bees:loop')) {
+        swarm.play('farm:bees:loop');
+      }
+      this.beeSwarms.push(swarm);
+    }
+  }
+
+  private initWaterSurface(): void {
+    this.waterGraphics = this.scene.add.graphics().setDepth(-14);
+    this.swimmingFish = this.scene.add.graphics().setDepth(-13);
     this.sparkleTimer = this.scene.time.addEvent({
-      delay: 450,
+      delay: this.mapKind === 'farm_valley' ? 360 : 520,
       loop: true,
       callback: () => this.spawnWaterSparkle(),
     });
   }
 
-  private spawnWaterSparkle() {
-    if (!this.scene.sys.isActive() || useUi.getState().reducedMotion) return;
+  private initWaterwheel(): void {
+    if (!this.scene.textures.exists('farm:waterwheel_aerator')) return;
+    if (!this.scene.anims.exists('farm:waterwheel:spin')) {
+      this.scene.anims.create({
+        key: 'farm:waterwheel:spin',
+        frames: this.scene.anims.generateFrameNumbers('farm:waterwheel_aerator', { start: 0, end: 3 }),
+        frameRate: 6,
+        repeat: -1,
+      });
+    }
+    const wx = Math.round(this.pond.x + this.pond.w * 0.24);
+    const wy = Math.round(this.pond.y + this.pond.h * 0.64);
+    this.waterwheel = this.scene.add
+      .sprite(wx, wy, 'farm:waterwheel_aerator', 0)
+      .setOrigin(0.5, 0.5)
+      .setDepth(-7)
+      .setName('farm:estate:waterwheel');
+    if (!useUi.getState().reducedMotion) {
+      this.waterwheel.play('farm:waterwheel:spin');
+    }
+    this.setAeratorTier(this.aeratorTier);
+  }
 
-    // Polar sampling keeps glints within the organic inner shoreline.
-    const angle = Math.random() * Math.PI * 2;
-    const radius = Math.sqrt(Math.random()) * 0.65;
-    const px = this.pond.x + this.pond.w / 2 + (Math.cos(angle) * radius * this.pond.w) / 2;
-    const py = this.pond.y + this.pond.h / 2 + (Math.sin(angle) * radius * this.pond.h) / 2;
+  private spawnWaterSparkle(): void {
+    if (!this.scene.sys?.isActive() || useUi.getState().reducedMotion) return;
+    const onBrook = this.mapKind === 'farm' && Math.random() < 0.25 && FARM_WATER_RECTS.length > 1;
+    const rect = onBrook ? FARM_WATER_RECTS[1]! : this.pond;
+    const padX = Math.min(28, rect.w * 0.15);
+    const padY = Math.min(24, rect.h * 0.1);
+    const px = rect.x + padX + Math.random() * Math.max(4, rect.w - padX * 2);
+    const py = rect.y + padY + Math.random() * Math.max(4, rect.h - padY * 2);
 
-    const sparkle = this.scene.add
-      .text(px, py, '✦', {
-        fontSize: '11px',
-        color: '#e0f2fe',
-      })
+    const glint = this.scene.add
+      .image(Math.round(px), Math.round(py), 'farm:px:glint')
       .setOrigin(0.5)
       .setAlpha(0)
-      .setDepth(py);
+      .setScale(0.5)
+      .setDepth(-11);
 
     this.scene.tweens.add({
-      targets: sparkle,
-      alpha: { from: 0, to: 0.85 },
-      scale: { from: 0.5, to: 1.2 },
-      duration: 600,
+      targets: glint,
+      alpha: { from: 0, to: 0.9 },
+      scale: { from: 0.5, to: 1.0 },
+      duration: 540,
       yoyo: true,
       ease: 'Sine.easeInOut',
-      onComplete: () => sparkle.destroy(),
+      onComplete: () => {
+        if (glint.active) glint.destroy();
+      },
     });
   }
 
-  // =========================================================================
-  // 2. CHIMNEY SMOKE PARTICLES
-  // =========================================================================
-  private initChimneySmoke() {
+  private initChimneySmoke(): void {
     this.smokeTimer = this.scene.time.addEvent({
-      delay: 1100,
+      delay: 1150,
       loop: true,
       callback: () => {
         for (const ch of this.chimneys) {
-          this.spawnSmokePuff(ch.x, ch.y);
+          this.spawnSmokePuff(ch.x, ch.y, ch.kind === 'artisan' && this.artisanActive);
         }
       },
     });
   }
 
-  private spawnSmokePuff(x: number, y: number) {
-    if (!this.scene.sys.isActive() || useUi.getState().reducedMotion) return;
-
+  private spawnSmokePuff(x: number, y: number, warmBoost = false): void {
+    if (!this.scene.sys?.isActive() || useUi.getState().reducedMotion) return;
     const weather = useUi.getState().weather;
-    const windKmh = weather?.windSpeedKmh ?? 14;
+    const windKmh = weather?.windSpeedKmh ?? 12;
     const windDir = ((weather?.windDirectionDeg ?? 190) * Math.PI) / 180;
+    const driftX = Math.cos(windDir) * Math.min(54, windKmh * 1.6);
 
-    const driftX = Math.cos(windDir) * (windKmh * 1.5);
-    const puff = this.scene.add.circle(x, y, 4, 0xf1f5f9, 0.45);
-    puff.setDepth(y + 200);
+    const puff = this.scene.add
+      .image(Math.round(x), Math.round(y), 'farm:px:smoke')
+      .setOrigin(0.5)
+      .setDepth(2320)
+      .setAlpha(warmBoost ? 0.72 : 0.48)
+      .setScale(0.75);
+    if (warmBoost) puff.setTint(0xfef3c7);
 
     this.scene.tweens.add({
       targets: puff,
-      x: x + driftX,
-      y: y - (36 + Math.random() * 16),
-      scale: { from: 0.8, to: 2.8 },
-      alpha: { from: 0.5, to: 0 },
-      duration: 2200 + Math.random() * 400,
+      x: puff.x + driftX,
+      y: puff.y - (38 + Math.random() * 18),
+      scale: { from: 0.75, to: 2.1 },
+      alpha: { from: warmBoost ? 0.7 : 0.45, to: 0 },
+      duration: 2100 + Math.random() * 450,
       ease: 'Quad.easeOut',
-      onComplete: () => puff.destroy(),
+      onComplete: () => {
+        if (puff.active) puff.destroy();
+      },
     });
   }
 
-  // =========================================================================
-  // 3. TREE CANOPY WIND SWAY & DRIFTING LEAVES
-  // =========================================================================
-  private initTreeCanopySway() {
-    // Drifting leaf particles from orchard and oak trees
+  private initDriftingLeaves(): void {
     this.leafTimer = this.scene.time.addEvent({
-      delay: 3000,
+      delay: this.mapKind === 'farm_valley' ? 1400 : 2600,
       loop: true,
       callback: () => this.spawnDriftingLeaf(),
     });
   }
 
-  private spawnDriftingLeaf() {
-    if (!this.scene.sys.isActive() || useUi.getState().reducedMotion) return;
-
-    // Spawn near ancient oak tree or orchard
-    const tree = FARM_GARDEN.trees[Math.floor(Math.random() * FARM_GARDEN.trees.length)]!;
-    const startX = tree[0] * TILE;
-    const startY = tree[1] * TILE - 60;
-
+  private spawnDriftingLeaf(): void {
+    if (!this.scene.sys?.isActive() || useUi.getState().reducedMotion) return;
+    const trees = this.mapKind === 'farm_valley' ? FARM_VALLEY_SCENERY.trees : FARM_GARDEN.trees;
+    const tree = trees[Math.floor(Math.random() * trees.length)];
+    if (!tree) return;
+    const startX = tree[0] * TILE + (Math.random() - 0.5) * 32;
+    const startY = tree[1] * TILE - 56;
     const weather = useUi.getState().weather;
-    const windKmh = weather?.windSpeedKmh ?? 14;
-    const leafColors = [0x84cc16, 0x65a30d, 0xfacc15, 0xca8a04];
-    const color = leafColors[Math.floor(Math.random() * leafColors.length)];
+    const windKmh = weather?.windSpeedKmh ?? 12;
 
-    const leaf = this.scene.add.ellipse(startX, startY, 4, 2, color, 0.85);
-    leaf.setDepth(startY + 30);
+    const isValley = this.mapKind === 'farm_valley';
+    const texKey = isValley ? 'farm:px:petal' : 'farm:px:leaf';
+    const tints = isValley
+      ? [0xf7c1ce, 0xffe8ec, 0xe2d0f7, 0xfce083]
+      : [0x8ec263, 0xb8d97c, 0xf7c1ce, 0xfce083];
+    const leaf = this.scene.add
+      .image(Math.round(startX), Math.round(startY), texKey)
+      .setDepth(2310)
+      .setTint(tints[Math.floor(Math.random() * tints.length)]!)
+      .setAlpha(0.9);
 
     this.scene.tweens.add({
       targets: leaf,
-      x: startX + windKmh * 4.5,
-      y: startY + 45 + Math.random() * 25,
-      angle: 360,
-      alpha: { from: 0.85, to: 0 },
+      x: startX + windKmh * 4.2 + (isValley ? 26 : 0),
+      y: startY + 52 + Math.random() * 28,
+      angle: 220,
+      alpha: { from: 0.9, to: 0 },
       duration: 3200,
       ease: 'Sine.easeInOut',
-      onComplete: () => leaf.destroy(),
+      onComplete: () => {
+        if (leaf.active) leaf.destroy();
+      },
     });
   }
 
-  registerTree(treeSprite: Phaser.GameObjects.Sprite) {
+  private initAmbientCritters(): void {
+    const butterflySpots: [number, number][] =
+      this.mapKind === 'farm_valley'
+        ? [
+            [8 * TILE, 23 * TILE],
+            [11 * TILE, 25 * TILE],
+            [25 * TILE, 23 * TILE],
+            [28 * TILE, 25 * TILE],
+            [17.5 * TILE, 32 * TILE],
+            [30 * TILE, 7 * TILE],
+            [17.5 * TILE, 17 * TILE],
+          ]
+        : [
+            [13 * TILE, 8 * TILE],
+            [21 * TILE, 14 * TILE],
+            [47 * TILE, 21 * TILE],
+            [40 * TILE, 32 * TILE],
+            [57 * TILE, 25 * TILE],
+            [58 * TILE, 37 * TILE],
+            [10 * TILE, 19 * TILE],
+          ];
+    this.butterflies = butterflySpots.map(([x, y], i) => ({
+      baseX: x,
+      baseY: y,
+      phase: i * 1.7,
+      sprite: this.scene.add
+        .image(x, y, 'farm:px:butterfly')
+        .setDepth(y + 40)
+        .setName(`${this.mapKind}:estate:butterfly:${i}`),
+    }));
+
+    const fireflySpots: [number, number, number][] =
+      this.mapKind === 'farm_valley'
+        ? [
+            [9 * TILE, 23 * TILE, 38],
+            [26 * TILE, 23 * TILE, 38],
+            [17.5 * TILE, 33 * TILE, 42],
+            [38 * TILE, 12 * TILE, 34],
+            [38 * TILE, 20 * TILE, 34],
+            [38 * TILE, 28 * TILE, 34],
+            [43 * TILE, 16 * TILE, 40],
+            [43 * TILE, 24 * TILE, 40],
+            [30 * TILE, 8 * TILE, 30],
+          ]
+        : [
+            [52 * TILE, 8 * TILE, 42],
+            [56 * TILE, 10 * TILE, 36],
+            [52 * TILE, 24 * TILE, 30],
+            [58 * TILE, 28 * TILE, 38],
+            [58 * TILE, 38 * TILE, 34],
+            [37 * TILE, 29 * TILE, 40],
+            [47 * TILE, 21 * TILE, 28],
+            [9 * TILE, 11 * TILE, 30],
+          ];
+    this.fireflies = fireflySpots.map(([x, y, radius], i) => ({
+      baseX: x,
+      baseY: y,
+      radius,
+      phase: i * 2.1,
+      sprite: this.scene.add
+        .image(x, y, 'farm:px:firefly')
+        .setDepth(2720)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(0),
+    }));
+  }
+
+  registerTree(treeSprite: Phaser.GameObjects.Sprite): void {
     this.trees.push(treeSprite);
     if (useUi.getState().reducedMotion) return;
-
-    // Subtle sinusoidal canopy sway tween
-    treeSprite.setOrigin(0.5, 1.0); // bottom-anchored
+    treeSprite.setOrigin(0.5, 1.0);
     this.scene.tweens.add({
       targets: treeSprite,
-      angle: { from: -1.2, to: 1.2 },
-      duration: 2600 + Math.random() * 600,
+      angle: { from: -1.1, to: 1.1 },
+      duration: 2800 + Math.random() * 700,
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
     });
   }
 
-  // =========================================================================
-  // 4. HANGING LANTERN & SIGN PENDULUM SWAY
-  // =========================================================================
-  private initHangingProps() {
-    // Warm lantern glow over Shop Bac Sau and Silo
-    const lanternSpots = [FARM_POIS.shop_bac_sau, FARM_POIS.silo_warehouse].map((p) => ({
-      x: p.x + p.w / 2 - 42,
-      y: p.y + p.h - 36,
-    }));
+  update(time: number, delta: number): void {
+    if (!this.scene.sys?.isActive()) return;
+    const { reducedMotion, weather } = useUi.getState();
+    const step = Math.min(delta, 50);
 
-    for (const spot of lanternSpots) {
-      const glow = this.scene.add.circle(spot.x, spot.y, 14, 0xfde047, 0.25);
-      glow.setDepth(spot.y + 1);
-
-      // Warm breathing pulse
-      if (!useUi.getState().reducedMotion)
-        this.scene.tweens.add({
-          targets: glow,
-          scale: { from: 0.85, to: 1.2 },
-          alpha: { from: 0.15, to: 0.35 },
-          duration: 1600 + Math.random() * 400,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        });
-      this.lanterns.push(glow);
+    // Windmill sails rotation (modulated by live wind speed; pauses on reducedMotion)
+    if (this.windmillSails && this.windmillSails.active && !reducedMotion) {
+      const windFactor = Math.max(0.5, (weather?.windSpeedKmh ?? 12) / 14);
+      this.windmillSails.angle += step * 0.012 * windFactor;
     }
-  }
 
-  // =========================================================================
-  // FRAME UPDATE LOOP (Water sine waves & fish patrol)
-  // =========================================================================
-  update(time: number, delta: number) {
-    if (!this.waterGraphics || !this.scene.sys.isActive() || useUi.getState().reducedMotion) return;
+    // Daylight butterflies vs dusk/night fireflies
+    const solarHour = weather?.solarHour ?? 10;
+    const daylight = solarHour >= 6 && solarHour < 18 && (weather?.precipitationMm ?? 0) < 1;
+    const nightGlow = solarHour < 6 || solarHour >= 18;
 
+    if (!reducedMotion) {
+      this.flightTime += step * 0.001;
+    }
+
+    for (const b of this.butterflies) {
+      b.sprite.setVisible(daylight);
+      if (daylight && !reducedMotion) {
+        const p = this.flightTime + b.phase;
+        b.sprite.setPosition(
+          Math.round(b.baseX + Math.sin(p * 0.85) * 26),
+          Math.round(b.baseY + Math.cos(p * 1.35) * 12),
+        );
+        b.sprite.setScale(0.55 + Math.abs(Math.sin(p * 9.5)) * 0.45, 1);
+      }
+    }
+
+    for (const f of this.fireflies) {
+      f.sprite.setVisible(nightGlow);
+      if (nightGlow) {
+        const p = this.flightTime + f.phase;
+        if (!reducedMotion) {
+          f.sprite.setPosition(
+            Math.round(f.baseX + Math.sin(p * 0.6) * f.radius),
+            Math.round(f.baseY + Math.cos(p * 0.9) * (f.radius * 0.6)),
+          );
+        }
+        f.sprite.setAlpha(0.35 + 0.55 * (0.5 + 0.5 * Math.sin(p * 3.1)));
+      }
+    }
+
+    if (reducedMotion || !this.waterGraphics) return;
+
+    // Gentle pond/river ripple highlights & swimming koi/river fish shadows
     this.waterGraphics.clear();
-
     const t = time * 0.002;
     const { x, y, w, h } = this.pond;
-
-    // Draw 3 layers of soft gushing water ripples across the pond surface
-    for (let row = 0; row < 4; row++) {
-      const lineY = y + 40 + row * 45;
-      this.waterGraphics.lineStyle(1, 0xe0f2fe, 0.25);
+    const rowStep = this.mapKind === 'farm_valley' ? 76 : 56;
+    const rowCount = this.mapKind === 'farm_valley' ? 15 : 4;
+    for (let row = 0; row < rowCount; row++) {
+      const lineY = y + 36 + row * rowStep;
+      if (lineY > y + h - 24) continue;
+      this.waterGraphics.lineStyle(2, 0xe8faf5, 0.22);
       this.waterGraphics.beginPath();
-
-      const normalizedY = (lineY - y - h / 2) / (h / 2 - 34);
-      const halfWidth = Math.sqrt(Math.max(0, 1 - normalizedY ** 2)) * (w / 2 - 47);
-      const startX = x + w / 2 - halfWidth;
-      const endX = x + w / 2 + halfWidth;
-
-      for (let px = startX; px <= endX; px += 8) {
-        const offset = Math.sin(t * 1.5 + px * 0.04 + row) * 2.5;
-        if (px === startX || Math.floor((px - startX) / 8) % 8 === 0) {
+      const startX = x + 36;
+      const endX = x + w - 28;
+      for (let px = startX; px <= endX; px += 12) {
+        const offset = Math.sin(t * 1.4 + px * 0.03 + row * 1.2) * 2;
+        if (Math.floor((px - startX) / 12) % 5 < 2) {
           this.waterGraphics.moveTo(px, lineY + offset);
-        } else if (Math.floor((px - startX) / 8) % 8 < 4) {
-          this.waterGraphics.lineTo(px, lineY + offset);
-        } else {
-          this.waterGraphics.moveTo(px, lineY + offset);
+          this.waterGraphics.lineTo(px + 8, lineY + offset);
         }
       }
       this.waterGraphics.strokePath();
     }
 
-    // Swimming fish cruise animation
     if (this.swimmingFish) {
       this.swimmingFish.clear();
-      this.fishProgress += Math.min(delta, 50) * 0.000048;
-      const fx = x + w / 2 + Math.cos(this.fishProgress * 2.5) * (w * 0.3);
-      const fy = y + h / 2 + Math.sin(this.fishProgress * 1.8) * (h * 0.25);
-
-      // Dark translucent fish silhouette below water
-      this.swimmingFish.fillStyle(0x0c4a6e, 0.35);
-      this.swimmingFish.fillEllipse(fx, fy, 9, 3.5);
-      // Small tail
-      const tailX = fx - Math.cos(this.fishProgress * 2.5) * 5;
-      const tailY = fy - Math.sin(this.fishProgress * 1.8) * 3;
-      this.swimmingFish.fillTriangle(tailX, tailY, tailX - 4, tailY - 3, tailX - 4, tailY + 3);
+      this.fishProgress += step * 0.000055;
+      const fishes =
+        this.mapKind === 'farm_valley'
+          ? [
+              {
+                cx: x + w * 0.52,
+                cy: y + h * 0.22,
+                rx: w * 0.22,
+                ry: 72,
+                speed: 1.9,
+                phase: 0,
+                col: 0x1e5c70,
+              },
+              {
+                cx: x + w * 0.62,
+                cy: y + h * 0.58,
+                rx: w * 0.18,
+                ry: 90,
+                speed: -1.6,
+                phase: 1.9,
+                col: 0x1e5c70,
+              },
+              {
+                cx: x + w * 0.48,
+                cy: y + h * 0.82,
+                rx: w * 0.2,
+                ry: 60,
+                speed: 2.1,
+                phase: 3.4,
+                col: 0xd97706,
+              },
+            ]
+          : [
+              {
+                cx: x + w * 0.58,
+                cy: y + h * 0.52,
+                rx: w * 0.26,
+                ry: h * 0.24,
+                speed: 2.2,
+                phase: 0,
+                col: 0x1e5c70,
+              },
+              {
+                cx: x + w * 0.45,
+                cy: y + h * 0.45,
+                rx: w * 0.22,
+                ry: h * 0.2,
+                speed: -1.7,
+                phase: 2.1,
+                col: 0xd97706,
+              },
+            ];
+      for (const fish of fishes) {
+        const ang = this.fishProgress * fish.speed + fish.phase;
+        const fx = fish.cx + Math.cos(ang) * fish.rx;
+        const fy = fish.cy + Math.sin(ang * 0.85) * fish.ry;
+        this.swimmingFish.fillStyle(fish.col, 0.38);
+        this.swimmingFish.fillEllipse(fx, fy, 12, 4.5);
+        const dirX = -Math.sin(ang) * Math.sign(fish.speed);
+        const tailX = fx - dirX * 7;
+        this.swimmingFish.fillTriangle(tailX, fy, tailX - dirX * 4, fy - 3, tailX - dirX * 4, fy + 3);
+      }
     }
   }
 
-  cleanup() {
+  cleanup(): void {
     this.waterGraphics?.destroy();
     this.waterGraphics = null;
     this.swimmingFish?.destroy();
@@ -288,7 +597,15 @@ export class FarmLivingPropsSystem {
     this.leafTimer = null;
     this.sparkleTimer?.destroy();
     this.sparkleTimer = null;
-    this.lanterns.forEach((l) => l.destroy());
-    this.lanterns = [];
+    this.waterwheel?.destroy();
+    this.waterwheel = null;
+    for (const b of this.butterflies) b.sprite.destroy();
+    this.butterflies = [];
+    for (const f of this.fireflies) f.sprite.destroy();
+    this.fireflies = [];
+    for (const s of this.beeSwarms) s.destroy();
+    this.beeSwarms = [];
+    this.trees = [];
+    this.windmillSails = null;
   }
 }

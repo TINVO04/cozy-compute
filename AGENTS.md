@@ -9,3 +9,4 @@ This project adheres to the `game-crafting` skill specifications and the Claude 
 3. **Accessibility**: Full keyboard support (`WASD`/Arrows, `E` interact, `Q` emote, `Enter` chat, `Esc` dismiss).
 4. **Credential Security**: Master AI credentials live solely in server-side LiteLLM configuration. Virtual keys are sandboxed with model and balance caps.
 5. **Quality Gate**: Code changes must pass `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, and `pnpm test`.
+6. **Visual PDF Report on Delivery**: Sau khi hoàn thành bất kỳ tính năng, nâng cấp hay sửa lỗi nào, luôn xuất báo cáo PDF tiếng Việt kèm ảnh chụp màn hình trực quan đã qua rà soát từng trang, lưu vào đúng thư mục phân hệ trong `reports/<01..09-phan-he>/YYYY-MM-DD_Bao_Cao_<Ten>.pdf` (theo quy ước tại `reports/README.md`) và cập nhật mục lục `reports/README.md`.

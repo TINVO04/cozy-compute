@@ -42,11 +42,11 @@ function Preview() {
         }
         const shadows = scene.add.graphics().setScrollFactor(0).setDepth(10001);
         Object.values(SHADOW_TIER_CONFIG).forEach((tier, index) => {
-          const x = 220 + (index % 3) * 400;
-          const y = 220 + Math.floor(index / 3) * 280;
+          const x = 180 + (index % 4) * 305;
+          const y = 200 + Math.floor(index / 4) * 300;
           drawOrganicFishShadow(shadows, x, y, -0.25, 1200, tier, 1, false, false);
           scene.add
-            .text(x, y + 80, tier.label, { fontFamily: 'sans-serif', fontSize: '18px', color: '#123446' })
+            .text(x, y + 84, tier.label, { fontFamily: 'sans-serif', fontSize: '15px', color: '#123446' })
             .setOrigin(0.5)
             .setScrollFactor(0)
             .setDepth(10002);

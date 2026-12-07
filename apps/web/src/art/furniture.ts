@@ -36,16 +36,21 @@ export function drawFurniture(sprite: string, size: { w: number; h: number }): P
   switch (kind) {
     case 'chair':
       box(3, 3, 10, 12, WOOD);
+      box(3, 3, 10, 1, '#dfba87');
       box(4, 4, 8, 8, c);
       box(4, 4, 8, 2, l);
+      g.set(4, 4, '#ffffff');
       box(2, 14, 12, 6, c);
       box(3, 14, 10, 2, l);
+      g.set(3, 14, '#ffffff');
       box(2, 19, 12, 1, d);
       feet();
       break;
     case 'table':
       box(2, 10, W - 4, 9, WOOD);
       box(3, 10, W - 6, 2, '#dfba87');
+      box(4, 10, W - 10, 1, '#f7e6c4');
+      box(2, 18, W - 4, 1, '#86654a');
       box(3, 19, 2, 4, '#86654a');
       box(W - 5, 19, 2, 4, '#86654a');
       mug(6, 7);
@@ -54,11 +59,14 @@ export function drawFurniture(sprite: string, size: { w: number; h: number }): P
       break;
     case 'plant':
       box(4, 15, 8, 7, '#c28e75');
+      box(10, 16, 2, 6, '#9e6b54');
       box(3, 14, 10, 2, '#e1b59b');
+      box(4, 14, 5, 1, '#f7dfd0');
       g.line(8, 15, 8, 6, '#67805b');
       oval(4, 8, 3, 4, d);
       oval(11, 5, 3, 4, c);
       oval(7, 4, 3, 3, l);
+      g.set(6, 3, '#dcfce7');
       oval(12, 11, 3, 2, c);
       box(5, 18, 2, 3, '#dab092');
       break;
@@ -88,11 +96,14 @@ export function drawFurniture(sprite: string, size: { w: number; h: number }): P
       break;
     case 'lamp':
       box(7, 8, 2, 13, '#8e8067');
+      box(7, 10, 1, 10, '#bfb197');
       oval(8, 21, 5, 1, WOOD);
       box(4, 2, 8, 3, c);
+      box(5, 2, 5, 1, '#ffffff');
       box(2, 5, 12, 5, c);
       box(3, 5, 10, 1, l);
-      box(6, 10, 4, 1, '#f9e7af');
+      box(2, 9, 12, 1, d);
+      box(6, 10, 4, 1, '#fef08a');
       break;
     case 'bed':
       box(1, 3, W - 2, 10, WOOD);
@@ -307,6 +318,48 @@ export function drawFurniture(sprite: string, size: { w: number; h: number }): P
       );
       box(4, 20, 2, 3, '#8c7082');
       box(W - 6, 20, 2, 3, '#8c7082');
+      break;
+    case 'lucky_cat_gold':
+    case 'furn_lucky_cat_gold':
+      // Crimson silk zabuton cushion with golden corner tassels
+      box(2, 18, 12, 4, '#dc2626');
+      box(3, 18, 10, 1, '#f87171');
+      box(2, 21, 12, 1, '#991b1b');
+      g.set(2, 19, '#fbbf24');
+      g.set(13, 19, '#fbbf24');
+      // Plump 24K golden Maneki-neko body & seated paws
+      box(4, 11, 8, 7, '#f59e0b');
+      box(5, 12, 6, 5, '#fbbf24');
+      box(4, 17, 3, 2, '#fef08a');
+      box(9, 17, 3, 2, '#fef08a');
+      // Auspicious red collar & golden fortune bell
+      box(4, 11, 8, 1, '#dc2626');
+      box(7, 11, 2, 2, '#fef08a');
+      // Golden Koban coin held in front
+      box(6, 13, 4, 4, '#fde047');
+      box(7, 14, 2, 2, '#b45309');
+      // Round golden cat head & pointed ruby-lined ears
+      box(4, 5, 8, 6, '#fbbf24');
+      box(5, 5, 5, 1, '#fef9c3');
+      box(4, 3, 2, 2, '#f59e0b');
+      box(10, 3, 2, 2, '#f59e0b');
+      g.set(4, 4, '#f43f5e');
+      g.set(11, 4, '#f43f5e');
+      // Raised beckoning left paw (waving lucky paw!)
+      box(2, 6, 2, 5, '#fbbf24');
+      box(2, 6, 2, 2, '#fef08a');
+      g.set(2, 7, '#fb7185');
+      // Happy curved eyes, rosy cheeks & cute nose
+      g.set(5, 7, INK);
+      g.set(6, 7, INK);
+      g.set(9, 7, INK);
+      g.set(10, 7, INK);
+      g.set(4, 8, '#fb7185');
+      g.set(11, 8, '#fb7185');
+      box(7, 8, 2, 1, '#dc2626');
+      // Lucky starlight twinkle
+      g.set(13, 3, '#ffffff');
+      g.set(13, 2, '#fef08a');
       break;
     case 'snackcart':
       box(2, 8, W - 4, 2, c);

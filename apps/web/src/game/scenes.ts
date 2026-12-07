@@ -23,11 +23,9 @@ import {
   FARM_BLOCKERS,
   FARM_HEIGHT,
   FARM_WIDTH,
-  FARM_PLOT_TOTAL,
-  getFarmPlotRect,
-  getPlotUnlockPrice,
-  FARM_POIS,
-  FARM_GARDEN,
+  FARM_VALLEY_BLOCKERS,
+  FARM_VALLEY_HEIGHT,
+  FARM_VALLEY_WIDTH,
   OCEAN_BLOCKERS,
   OCEAN_HEIGHT,
   OCEAN_WIDTH,
@@ -39,25 +37,18 @@ import {
   ZONES,
   zoneAt,
   type Appearance,
+  type FishArchetype,
   type FishShadowTier,
   type Rect,
+  type ShadowTierInfo,
+  type ShadowTierOverride,
   type ZoneId,
 } from '@cozy/game-data';
 import { getStateCallbacks, type Room } from 'colyseus.js';
 import Phaser from 'phaser';
 import { duckGrid } from '../art/items';
-import { decorateFarm } from '../art/farm-scenery';
 import { paintOceanLandscape } from '../art/ocean-landscape';
 import { BOAT_WORLD_SCALE, boatWorldScaleFor, ensureBoatTexture, preloadBoatTextures } from '../art/boat';
-import {
-  paintShopBacSau,
-  paintSiloWarehouse,
-  paintPoultryCoop,
-  paintPigPen,
-  paintGoatPen,
-  paintCattlePasture,
-  paintPlotTile,
-} from '../art/farm-props';
 import { api } from '../lib/api';
 import { APT_ART_SIDE, APT_ART_TOP } from '../art/apartment';
 import { drawRotatedFurniture } from '../art/furniture';
@@ -100,15 +91,15 @@ import { TownLifeLayer } from './town-life';
 import type { TownActor } from '@cozy/game-data';
 import { net } from './net';
 import { PlayerLayer } from './players';
-import { InWorldFishingController } from './fishing';
+import { InWorldFishingController, InWorldMythicBossRenderer, type RoomMythicBossSnapshot } from './fishing';
 import { RiverSurface } from './river-surface';
 import { BridgeTraffic } from './bridge-traffic';
 import { RiverVesselTraffic } from './river-vessel-traffic';
 import { RIVER_BRIDGE } from '@cozy/game-data';
 import { boatPose } from './river-motion';
-import { FarmLivestockManager } from './farm-livestock';
-import { FarmLivingPropsSystem } from './farm-living-props';
-import { loadTiledFarmMap } from './tiled-farm';
+import { FarmWorldController, preloadFarmWorldAssets, type FarmPlotData } from './farm-scene';
+
+export type { FarmPlotData };
 
 /** Keyboard input is ignored while typing in React inputs. */
 function typing(): boolean {
@@ -267,6 +258,7 @@ export class TownScene extends WorldScene {
   private deliveryMarker: Phaser.GameObjects.Container | null = null;
   public fishingController: InWorldFishingController | null = null;
   public remoteFishingControllers = new Map<string, InWorldFishingController>();
+  private mythicBossRenderer: InWorldMythicBossRenderer | null = null;
   private exiting = false;
   private dockedBoatContainer: Phaser.GameObjects.Container | null = null;
   private lastBoatModel: string | null = '__init__';
@@ -359,6 +351,8 @@ export class TownScene extends WorldScene {
     this.syncDockedBoat();
     this.fishingController?.update(time, delta);
     this.remoteFishingControllers.forEach((ctrl) => ctrl.update(time, delta));
+    const activeBoss = (net.room?.state as { mythicBoss?: RoomMythicBossSnapshot } | undefined)?.mythicBoss;
+    this.mythicBossRenderer?.update(activeBoss, time, delta);
     this.windSystem?.update(time, delta);
     this.precipSystem?.update(time, delta);
     updateAtmosphere(this, time, delta);
@@ -405,10 +399,13 @@ export class TownScene extends WorldScene {
     });
     this.add
       .text(1440, 308, 'HANG NGỌC →', {
+        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
         fontSize: '12px',
+        fontStyle: 'bold',
         color: '#fff3c9',
         backgroundColor: '#32423c',
         padding: { x: 8, y: 6 },
+        resolution: 2,
       })
       .setOrigin(0.5)
       .setDepth(1200);
@@ -453,6 +450,12 @@ export class TownScene extends WorldScene {
 
     this.fishingController = new InWorldFishingController(this);
     townFishingController = this.fishingController;
+    this.mythicBossRenderer = new InWorldMythicBossRenderer(this);
+    if (!useUi.getState().shadowTierConfig) {
+      void api<Record<FishShadowTier, ShadowTierInfo>>('/activities/fishing/shadow-tiers')
+        .then((cfg) => useUi.getState().setShadowTierConfig(cfg))
+        .catch(() => undefined);
+    }
     townSelfPosProvider = () => this.getSelfPos();
 
     // Boat Slip docking visual at east pier edge (t(39, 27))
@@ -534,6 +537,8 @@ export class TownScene extends WorldScene {
       this.fishingController?.cleanup();
       this.remoteFishingControllers.forEach((ctrl) => ctrl.cleanup());
       this.remoteFishingControllers.clear();
+      this.mythicBossRenderer?.destroy();
+      this.mythicBossRenderer = null;
       townFishingController = null;
       townSelfPosProvider = null;
       this.windSystem?.cleanup();
@@ -601,13 +606,21 @@ export class TownScene extends WorldScene {
           const img = this.ducks.get(id);
           if (!img) return;
           play('duck');
-          this.tweens.add({
-            targets: img,
-            alpha: 0,
-            y: img.y - 20,
-            duration: 250,
-            onComplete: () => img.destroy(),
-          });
+          const reducedMotion =
+            useUi.getState().reducedMotion ||
+            (typeof window !== 'undefined' &&
+              window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+          if (reducedMotion) {
+            img.destroy();
+          } else {
+            this.tweens.add({
+              targets: img,
+              alpha: 0,
+              y: img.y - 20,
+              duration: 250,
+              onComplete: () => img.destroy(),
+            });
+          }
           this.ducks.delete(id);
         });
       },
@@ -621,8 +634,14 @@ export class TownScene extends WorldScene {
         sessionId: string;
         selfX: number;
         selfY: number;
+        waterX?: number;
+        waterY?: number;
         facingDir?: number;
+        castPowerRatio?: number;
         shadowTier?: FishShadowTier;
+        customShadow?: ShadowTierOverride | null;
+        archetype?: FishArchetype;
+        fakeoutIndices?: number[];
         biteInMs?: number;
         shadowDelayMs?: number;
         equippedRodId?: string;
@@ -640,7 +659,14 @@ export class TownScene extends WorldScene {
         ctrl.startCast({
           selfX: msg.selfX,
           selfY: msg.selfY,
+          waterX: msg.waterX,
+          waterY: msg.waterY,
+          facingDir: msg.facingDir,
+          castPowerRatio: msg.castPowerRatio,
           shadowTier: msg.shadowTier ?? 1,
+          customShadow: msg.customShadow ?? null,
+          archetype: msg.archetype,
+          fakeoutIndices: msg.fakeoutIndices,
           nibbleCount: msg.nibbleCount ?? 5,
           nibbleTimes: msg.nibbleOffsetsMs?.map((offsetMs) => Date.now() + offsetMs) ?? msg.nibbleTimes ?? [],
           nibbleOrbitTurns: msg.nibbleOrbitTurns,
@@ -650,6 +676,16 @@ export class TownScene extends WorldScene {
         });
       },
     );
+
+    room.onMessage('mythic_fish:announcement', (msg: { kind?: string; text?: string }) => {
+      if (!msg?.text) return;
+      play(msg.kind === 'caught' ? 'coin' : 'bite');
+      useUi.getState().toast({
+        kind: msg.kind === 'caught' ? 'reward' : 'info',
+        title: msg.kind === 'caught' ? '👑 KỲ TÍCH CÁ THẦN' : '🌊 SỰ KIỆN CÁ THẦN LIVE',
+        body: msg.text,
+      });
+    });
 
     room.onMessage('fishing:remote_nibble', (msg: { sessionId: string; nibbleIndex?: number }) => {
       if (!msg?.sessionId) return;
@@ -1081,6 +1117,28 @@ export class CompanyScene extends InteriorScene {
     }
     this.add.image(0, 0, officeKey).setOrigin(0).setDepth(-10);
 
+    // 1b. Crisp high-DPI welcome rug typography overlaid cleanly on floor rug
+    this.add
+      .text(256, 273, 'VietProDev', {
+        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#edf5e8',
+        resolution: 2,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(256, 289, 'Không gian làm việc chung', {
+        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
+        fontSize: '8.5px',
+        fontStyle: '600',
+        color: '#cce3c8',
+        resolution: 2,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
     // 2. Sleeping Employees with floating Zzz animations & click dialogues
     const zzzKey = 'vietprodev:zzz';
     if (!this.textures.exists(zzzKey)) {
@@ -1128,7 +1186,7 @@ export class CompanyScene extends InteriorScene {
       }
       const badgeText = this.add
         .text(0, 30, emp.name.replace(' ', '\n'), {
-          fontFamily: 'Inter, sans-serif',
+          fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
           fontSize: '10px',
           fontStyle: 'bold',
           color: '#d9efdf',
@@ -1594,7 +1652,7 @@ export class ComGaScene extends InteriorScene {
 
       const badgeText = this.add
         .text(0, -38, `${person.name} · ${person.role}`, {
-          fontFamily: 'Inter, sans-serif',
+          fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
           fontSize: '10px',
           fontStyle: 'bold',
           color: '#fef08a',
@@ -1603,6 +1661,11 @@ export class ComGaScene extends InteriorScene {
           resolution: 2,
         })
         .setOrigin(0.5, 0.5);
+      // Keep wide badges from clipping past left/right interior walls
+      const maxX = COMGA_COLS * TILE - 12 - badgeText.width / 2;
+      const minX = 12 + badgeText.width / 2;
+      const clampedX = Phaser.Math.Clamp(person.x, minX, maxX);
+      badgeText.setX(clampedX - person.x);
       container.add(badgeText);
 
       sprite.setInteractive({ useHandCursor: true });
@@ -1997,60 +2060,53 @@ export class CyberNetScene extends InteriorScene {
   }
 }
 
-export interface FarmPlotData {
-  plotIndex: number;
-  isUnlocked: boolean;
-  unlockPrice: number;
-  isTilled: boolean;
-  wateredAt: string | null;
-  cropId: string | null;
-  plantedAt: string | null;
-  growthStage: 'seed' | 'sprout' | 'blooming' | 'mature' | null;
-  isFertilized: boolean;
-}
-
 export class FarmScene extends WorldScene {
-  private interactions: { x: number; y: number; run: () => void; label: string }[] = [];
-  private interactionHint: Phaser.GameObjects.Text | null = null;
-  private keyE!: Phaser.Input.Keyboard.Key;
-  private plotSprites = new Map<number, Phaser.GameObjects.Image>();
-  private plotsData: FarmPlotData[] = [];
-  private refreshing = false;
-  private exiting = false;
-  private spawnCooldownUntil = 0;
-  private livestock: FarmLivestockManager | null = null;
-  private livingProps: FarmLivingPropsSystem | null = null;
-  private tiledMap: Phaser.Tilemaps.Tilemap | null = null;
-  private precipSystem: PrecipitationSystem | null = null;
-  private ambientOverlay: Phaser.GameObjects.Rectangle | null = null;
-  private farmLanternGlows: Phaser.GameObjects.Image[] = [];
+  private farmWorld: FarmWorldController | null = null;
 
   constructor() {
     super('farm');
   }
 
+  get livestock() {
+    return this.farmWorld?.livestock ?? null;
+  }
+
+  get livingProps() {
+    return this.farmWorld?.livingProps ?? null;
+  }
+
+  get precipSystem() {
+    return this.farmWorld?.precipSystem ?? null;
+  }
+
+  get ambientOverlay() {
+    return this.farmWorld?.ambientOverlay ?? null;
+  }
+
+  get farmLanternGlows() {
+    return this.farmWorld?.farmLanternGlows ?? [];
+  }
+
+  get tractorSystem() {
+    return this.farmWorld?.tractorSystem ?? null;
+  }
+
+  get helperManager() {
+    return this.farmWorld?.helperManager ?? null;
+  }
+
+  override preload() {
+    super.preload();
+    preloadFarmWorldAssets(this, 'farm');
+  }
+
   override create() {
-    this.exiting = false;
-    this.interactions = [];
-    this.spawnCooldownUntil = Date.now() + 1200;
-    this.events.once('shutdown', () => {
-      this.livestock?.destroy();
-      this.livestock = null;
-      this.livingProps?.cleanup();
-      this.livingProps = null;
-      this.tiledMap?.destroy();
-      this.tiledMap = null;
-      this.interactions = [];
-      this.interactionHint?.destroy();
-      this.interactionHint = null;
-      this.plotSprites.clear();
-      this.precipSystem?.cleanup();
-      this.precipSystem = null;
-      this.ambientOverlay?.destroy();
-      this.ambientOverlay = null;
-      this.farmLanternGlows.forEach((l) => l.destroy());
-      this.farmLanternGlows = [];
-    });
+    const teardown = () => {
+      this.farmWorld?.destroy();
+      this.farmWorld = null;
+    };
+    this.events.once('shutdown', teardown);
+    this.events.once('destroy', teardown);
     super.create();
   }
 
@@ -2070,12 +2126,12 @@ export class FarmScene extends WorldScene {
     const { width, height } = this.worldSize();
     const cam = this.cameras.main;
     const zoomMultiplier = useUi.getState().zoom;
-    // Match the town's viewing distance while keeping nearby routes visible.
+    // Calibrated viewing distance across the expanded 64x44 (2048x1408) farmstead.
     const baseZoom = Math.max(
-      0.9,
-      Math.min(1.5, Math.round(Math.min(this.scale.width / 960, this.scale.height / 640) * 100) / 100),
+      0.85,
+      Math.min(1.5, Math.round(Math.min(this.scale.width / 1024, this.scale.height / 680) * 100) / 100),
     );
-    const zoom = Math.max(0.75, Math.min(3.5, Math.round(baseZoom * zoomMultiplier * 100) / 100));
+    const zoom = Math.max(0.6, Math.min(3.5, Math.round(baseZoom * zoomMultiplier * 100) / 100));
     cam.setZoom(zoom);
     const vw = this.scale.width / zoom;
     const vh = this.scale.height / zoom;
@@ -2088,441 +2144,140 @@ export class FarmScene extends WorldScene {
   }
 
   protected override onSelfMove(x: number, y: number) {
-    // Check gate exit to town (western portal rows 2..4 at column 0..1)
-    if (
-      !this.exiting &&
-      Date.now() >= this.spawnCooldownUntil &&
-      x <= 1.0 * TILE &&
-      y >= 2 * TILE &&
-      y <= 4.8 * TILE
-    ) {
-      this.exiting = true;
-      play('pop');
-      const currentVehicle = this.layer?.self?.vehicle;
-      void net.goTown('farm', currentVehicle);
-    }
-  }
-
-  interactAt(x: number, y: number, label: string, run: () => void) {
-    this.interactions.push({ x, y, label, run });
-  }
-
-  private nearestInteraction(x: number, y: number) {
-    // Check nearest animated animal first (within 48px)
-    const animal = this.livestock?.getNearestAnimal(x, y, 48);
-    if (animal) {
-      const kind =
-        (animal.getData('kind') as string) || (animal.texture.key === 'sprout:cow' ? 'cow' : 'chicken');
-      const role = animal.getData('role') as string | undefined;
-
-      const label =
-        kind === 'duck'
-          ? 'Ngắm đàn vịt'
-          : kind === 'cow'
-            ? 'Vuốt ve bò sữa'
-            : kind === 'pig'
-              ? 'Xoa đầu heo mọi'
-              : kind === 'goat'
-                ? 'Vuốt ve dê núi'
-                : kind === 'sheep'
-                  ? 'Sờ lông cừu'
-                  : role === 'rooster'
-                    ? 'Vuốt ve gà trống'
-                    : role === 'chick'
-                      ? 'Vuốt ve gà con'
-                      : 'Vuốt ve gà mái';
-      const quote =
-        kind === 'duck'
-          ? 'Đàn vịt nối đuôi nhau bơi giữa những bông sen. 🦆'
-          : kind === 'cow'
-            ? 'Bò sữa thong thả nhai cỏ mật! 🐄'
-            : kind === 'pig'
-              ? 'Heo mọi ủi bùn vui vẻ! 🐷'
-              : kind === 'goat'
-                ? 'Dê bách thảo nhai rơm ngon lành! 🐐'
-                : kind === 'sheep'
-                  ? 'Cừu Phan Rang bông xù đáng yêu! 🐑'
-                  : role === 'rooster'
-                    ? 'Gà trống gáy vang ó o o đón bình minh! 🐓'
-                    : role === 'chick'
-                      ? 'Gà con lon ton mổ thóc cùng mẹ! 🐥'
-                      : 'Gà mái nhảy ổ cục ta cục tác đẻ trứng! 🐔';
-      return {
-        x: animal.x,
-        y: animal.y,
-        label,
-        run: () => {
-          this.livestock?.interactWithAnimal(animal, quote);
-        },
-      };
-    }
-
-    const nearest = this.interactions.reduce<(typeof this.interactions)[number] | undefined>(
-      (best, action) =>
-        !best || Math.hypot(action.x - x, action.y - y) < Math.hypot(best.x - x, best.y - y) ? action : best,
-      undefined,
-    );
-    return nearest && Math.hypot(nearest.x - x, nearest.y - y) <= 2.5 * TILE ? nearest : undefined;
+    this.farmWorld?.onSelfMove(x, y);
   }
 
   protected buildWorld() {
-    this.tiledMap = loadTiledFarmMap(this).map;
-
-    // 2. Animated Livestock Manager (Chickens, Ducks, Cows, Pigs, Goats, Sheep)
-    const livestock = new FarmLivestockManager(this);
-    this.livestock = livestock;
-    void livestock.loadAssets().then(() => {
-      if (this.livestock === livestock && !this.exiting && this.sys) {
-        livestock.spawnLivestock();
-      }
-    });
-
-    // 3. Living Props & Ambient Dynamics (water caustics, sparkles, chimney smoke, lanterns)
-    this.livingProps = new FarmLivingPropsSystem(this);
-    this.livingProps.init(FARM_POIS.aquaculture_pond);
-    for (const tree of decorateFarm(this)) this.livingProps.registerTree(tree);
-
-    // 4. Props & Buildings
-    if (!this.textures.exists('farm:shop_bac_sau')) {
-      this.textures.addCanvas('farm:shop_bac_sau', paintShopBacSau());
-    }
-    const shopP = FARM_POIS.shop_bac_sau;
-    const shopSprite = this.add
-      .image(shopP.x + shopP.w / 2, shopP.y + shopP.h - 8, 'farm:shop_bac_sau')
-      .setOrigin(0.5, 1.0)
-      .setDepth(shopP.y + shopP.h);
-    const openShop = () => {
-      play('pop');
-      useUi.getState().setPanel('farm-shop');
-    };
-    shopSprite.setInteractive({ useHandCursor: true }).on('pointerdown', openShop);
-    this.interactAt(shopP.x + shopP.w / 2, shopP.y + shopP.h + 6, 'Tiệm Bác Sáu', openShop);
-    const greenhouse = this.children.getByName('farm:estate:greenhouse') as Phaser.GameObjects.Image;
-    greenhouse.setInteractive({ useHandCursor: true }).on('pointerdown', openShop);
-    const nursery = FARM_GARDEN.greenhouse;
-    this.interactAt(
-      nursery.x + nursery.w / 2,
-      nursery.y + nursery.h + 10,
-      'Mua hạt giống ở vườn ươm',
-      openShop,
-    );
-
-    // Silo Warehouse
-    if (!this.textures.exists('farm:silo_warehouse')) {
-      this.textures.addCanvas('farm:silo_warehouse', paintSiloWarehouse());
-    }
-    const siloP = FARM_POIS.silo_warehouse;
-    const siloSprite = this.add
-      .image(siloP.x + siloP.w / 2, siloP.y + siloP.h, 'farm:silo_warehouse')
-      .setOrigin(0.5, 1.0)
-      .setDepth(siloP.y + siloP.h);
-    const openSilo = () => {
-      play('pop');
-      useUi.getState().setPanel('farm-silo');
-    };
-    siloSprite.setInteractive({ useHandCursor: true }).on('pointerdown', openSilo);
-    this.interactAt(siloP.x + siloP.w / 2, siloP.y + siloP.h + 10, 'Nhà kho Silo', openSilo);
-
-    // All pens share terrain depth (-6), allowing animals and players to stand inside without being obscured.
-    for (const [id, painter] of [
-      ['poultry_coop', paintPoultryCoop],
-      ['pig_pen', paintPigPen],
-      ['goat_pen', paintGoatPen],
-      ['cattle_pasture', paintCattlePasture],
-    ] as const) {
-      const p = FARM_POIS[id],
-        key = 'farm:' + id;
-      if (!this.textures.exists(key)) this.textures.addCanvas(key, painter());
-      this.add
-        .image(p.x, p.y - 32, key)
-        .setOrigin(0)
-        .setDepth(-6);
-    }
-    const poultryP = FARM_POIS.poultry_coop;
-    this.interactAt(poultryP.x + poultryP.w / 2, poultryP.y + poultryP.h + 10, 'Chuồng gia cầm', () => {
-      play('pop');
-      useUi.getState().setPanel('farm-care');
-    });
-
-    const cattleP = FARM_POIS.cattle_pasture;
-    this.interactAt(cattleP.x + cattleP.w / 2, cattleP.y + cattleP.h + 10, 'Đồng cỏ bò sữa', () => {
-      play('pop');
-      useUi.getState().toast({
-        kind: 'info',
-        title: 'Đồng Cỏ Bò Sữa',
-        body: 'Đàn bò sữa gặm cỏ thanh bình bên máng cỏ khô.',
-      });
-    });
-
-    const pigP = FARM_POIS.pig_pen;
-    this.interactAt(pigP.x + pigP.w / 2, pigP.y + pigP.h + 10, 'Chuồng heo', () => {
-      play('pop');
-      useUi.getState().setPanel('farm-care');
-    });
-
-    const goatP = FARM_POIS.goat_pen;
-    this.interactAt(goatP.x + goatP.w / 2, goatP.y + goatP.h + 10, 'Chuồng dê & cừu', () => {
-      play('pop');
-      useUi.getState().setPanel('farm-care');
-    });
-
-    // 5. Farm Weather & Atmospheric Lighting System
-    this.ambientOverlay = this.add
-      .rectangle(0, 0, FARM_WIDTH, FARM_HEIGHT, 0x070a24)
-      .setName('farm:ambient')
-      .setOrigin(0)
-      .setDepth(2600)
-      .setAlpha(0);
-
-    this.precipSystem = new PrecipitationSystem(this);
-    this.precipSystem.init();
-
-    // 6. Warm Lantern Blooms on Farmstead Buildings & Pen Posts
-    this.setupFarmLanterns();
-
-    // Center Park Bench & Ancient Stone Well
-    this.interactAt(FARM_GARDEN.well.x + 16, FARM_GARDEN.well.y + 42, 'Giếng nước cổ', () => {
-      play('pop');
-      useUi.getState().toast({
-        kind: 'info',
-        title: 'Giếng Nước Cổ',
-        body: 'Dòng nước giếng ngầm mát lạnh trong vắt của nông trang.',
-      });
-    });
-
-    this.interactAt(FARM_GARDEN.bench.x + 32, FARM_GARDEN.bench.y + 42, 'Ghế nghỉ chân', () => {
-      play('pop');
-      useUi.getState().toast({ kind: 'info', title: 'Ghế nghỉ chân', body: 'Nghỉ một lát dưới tán cây.' });
-    });
-
-    this.interactAt(
-      FARM_POIS.aquaculture_pond.x - 16,
-      FARM_POIS.aquaculture_pond.y + 128,
-      'Cầu tàu câu cá',
+    this.farmWorld = new FarmWorldController(
+      this,
       () => {
-        play('pop');
-        useUi.getState().setPanel('farm-care');
+        const s = this.layer?.self;
+        return s
+          ? { x: s.container.x, y: s.container.y, vehicle: s.vehicle, dir: s.dir, moving: s.moving }
+          : null;
       },
+      'farm',
     );
-
-    // Gate Exit to Town
-    this.interactAt(96, 130, 'Về thị trấn', () => {
-      if (this.exiting) return;
-      this.exiting = true;
-      play('pop');
-      const currentVehicle = this.layer?.self?.vehicle;
-      void net.goTown('farm', currentVehicle);
-    });
-
-    // 3. 36 Plots Grid Setup
-    for (let i = 0; i < FARM_PLOT_TOTAL; i++) {
-      const r = getFarmPlotRect(i);
-      const cx = r.x + r.w / 2;
-      const cy = r.y + r.h / 2;
-      const price = getPlotUnlockPrice(i);
-      const isStarter = i < 4;
-
-      const texKey = `farm:plot:${i}`;
-      if (!this.textures.exists(texKey)) {
-        this.textures.addCanvas(texKey, paintPlotTile(isStarter, false, undefined, undefined, price, i));
-      }
-      const sprite = this.add.image(cx, cy, texKey).setOrigin(0.5, 0.5).setDepth(-5);
-
-      const openPlot = () => {
-        play('pop');
-        useUi.getState().setActivePlotIndex(i);
-        useUi.getState().setPanel('farm-plot');
-      };
-      sprite.setInteractive({ useHandCursor: true }).on('pointerdown', openPlot);
-      this.interactAt(cx, cy, `Ô đất #${i + 1}`, openPlot);
-      this.plotSprites.set(i, sprite);
-    }
-
-    // Interaction Hint Text
-    this.interactionHint = this.add
-      .text(0, 0, '', {
-        fontFamily: 'Inter, sans-serif',
-        fontSize: '11px',
-        color: '#fef08a',
-        backgroundColor: 'rgba(15, 23, 42, 0.85)',
-        padding: { x: 8, y: 3 },
-      })
-      .setOrigin(0.5)
-      .setDepth(9999)
-      .setVisible(false);
-
-    // Keyboard E
-    this.keyE = this.input.keyboard!.addKey('E');
-    this.keyE.on('down', () => {
-      const self = this.layer?.self?.container;
-      if (!self || typing() || useUi.getState().panel) return;
-      const nearest = this.nearestInteraction(self.x, self.y);
-      if (nearest) nearest.run();
-    });
-
-    const refresh = () => void this.fetchFarmState();
-    window.addEventListener('farm:refresh', refresh);
-    this.events.once('shutdown', () => window.removeEventListener('farm:refresh', refresh));
-    this.time.addEvent({ delay: 5000, loop: true, callback: refresh });
-    void this.fetchFarmState();
-  }
-
-  async fetchFarmState() {
-    if (this.refreshing) return;
-    this.refreshing = true;
-    try {
-      const res = await api<{
-        farm: { isPublic: boolean; hasPassword: boolean };
-        plots: FarmPlotData[];
-      }>(
-        useUi.getState().room.ownerId === useUi.getState().myUserId
-          ? '/api/farm/me'
-          : `/api/farm/visit/${useUi.getState().room.ownerId}`,
-      );
-      if (res?.plots) {
-        this.plotsData = res.plots;
-        this.updatePlotsVisuals();
-      }
-    } catch {
-      // offline / not logged in
-    } finally {
-      this.refreshing = false;
-    }
-  }
-
-  private updatePlotsVisuals() {
-    for (const p of this.plotsData) {
-      const sprite = this.plotSprites.get(p.plotIndex);
-      if (!sprite) continue;
-      const isWatered = !!p.wateredAt;
-      const texKey = `farm:plot_dyn:${p.plotIndex}:${p.isUnlocked}:${isWatered}:${p.cropId ?? 'none'}:${p.growthStage ?? 'none'}`;
-      if (!this.textures.exists(texKey)) {
-        this.textures.addCanvas(
-          texKey,
-          paintPlotTile(
-            p.isUnlocked,
-            isWatered,
-            p.cropId ?? undefined,
-            p.growthStage ?? undefined,
-            p.unlockPrice,
-            p.plotIndex,
-          ),
-        );
-      }
-      sprite.setTexture(texKey);
-    }
+    this.farmWorld.init();
   }
 
   protected override onBind(room: Room) {
-    room.onMessage('farm:plot_watered', (msg: { plotIndex: number; name?: string }) => {
-      play('farm_water');
-      useUi.getState().toast({
-        kind: 'info',
-        title: 'Tưới nước thành công',
-        body: msg.name ? `${msg.name} vừa tưới nước ô đất #${msg.plotIndex + 1}!` : undefined,
-      });
-      void this.fetchFarmState();
-    });
-
-    room.onMessage('farm:plot_harvested', (msg: { plotIndex: number }) => {
-      play('farm_harvest');
-      useUi.getState().toast({
-        kind: 'reward',
-        title: 'Thu hoạch thành công',
-        body: `Đã thu hoạch nông sản từ ô đất #${msg.plotIndex + 1} vào kho Silo!`,
-      });
-      void this.fetchFarmState();
-    });
-
-    room.onMessage('farm:updated', () => {
-      void this.fetchFarmState();
-    });
-  }
-
-  private setupFarmLanterns() {
-    if (!this.textures.exists('glow:farm_lantern')) {
-      const c = document.createElement('canvas');
-      c.width = 64;
-      c.height = 64;
-      const ctx = c.getContext('2d')!;
-      const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-      grad.addColorStop(0, 'rgba(254, 240, 138, 0.9)');
-      grad.addColorStop(0.35, 'rgba(234, 179, 8, 0.45)');
-      grad.addColorStop(0.7, 'rgba(202, 138, 4, 0.15)');
-      grad.addColorStop(1, 'rgba(161, 98, 7, 0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 64, 64);
-      this.textures.addCanvas('glow:farm_lantern', c);
-    }
-
-    const shopP = FARM_POIS.shop_bac_sau;
-    const siloP = FARM_POIS.silo_warehouse;
-    const poultryP = FARM_POIS.poultry_coop;
-    const pigP = FARM_POIS.pig_pen;
-    const cattleP = FARM_POIS.cattle_pasture;
-    const goatP = FARM_POIS.goat_pen;
-    const well = FARM_GARDEN.well;
-
-    const lanternPositions = [
-      { x: shopP.x + shopP.w / 2, y: shopP.y + shopP.h - 10, depth: shopP.y + shopP.h + 2 },
-      { x: siloP.x + siloP.w / 2, y: siloP.y + siloP.h - 10, depth: siloP.y + siloP.h + 2 },
-      { x: poultryP.x + 20, y: poultryP.y + 12, depth: poultryP.y + 16 },
-      { x: pigP.x + 20, y: pigP.y + 12, depth: pigP.y + 16 },
-      { x: cattleP.x + 20, y: cattleP.y + 12, depth: cattleP.y + 16 },
-      { x: goatP.x + 20, y: goatP.y + 12, depth: goatP.y + 16 },
-      { x: well.x + 16, y: well.y + 16, depth: well.y + 40 },
-    ];
-
-    this.farmLanternGlows = [];
-    const reducedMotion = useUi.getState().reducedMotion;
-    for (const pos of lanternPositions) {
-      const glow = this.add
-        .image(pos.x, pos.y, 'glow:farm_lantern')
-        .setOrigin(0.5, 0.5)
-        .setDepth(pos.depth)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setAlpha(0);
-      this.farmLanternGlows.push(glow);
-
-      if (!reducedMotion) {
-        this.tweens.add({
-          targets: glow,
-          scale: { from: 0.94, to: 1.06 },
-          duration: 1600 + Math.random() * 800,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-          delay: Math.random() * 500,
-        });
-      }
-    }
+    this.farmWorld?.onBind(room);
   }
 
   override update(time: number, delta: number) {
     super.update(time, delta);
-    this.livingProps?.update(time, delta);
-    this.precipSystem?.update(time, delta);
+    this.farmWorld?.update(time, delta);
+  }
+}
 
-    if (this.ambientOverlay) {
-      const weather = useUi.getState().weather;
-      const target = calculateBienHoaLighting(weather.solarHour, weather);
-      this.ambientOverlay.fillColor = target.color;
-      this.ambientOverlay.alpha = Phaser.Math.Linear(this.ambientOverlay.alpha, target.alpha, 0.05);
+export class FarmValleyScene extends WorldScene {
+  private farmWorld: FarmWorldController | null = null;
 
-      const lampAlpha = 0.85 * target.lampBrightness;
-      for (const lamp of this.farmLanternGlows) {
-        lamp.alpha = lampAlpha;
-      }
-    }
+  constructor() {
+    super('farm_valley');
+  }
 
-    const self = this.layer?.self?.container;
-    const action =
-      self && !typing() && !useUi.getState().panel ? this.nearestInteraction(self.x, self.y) : undefined;
-    this.interactionHint?.setVisible(!!action);
-    if (action && self && this.interactionHint) {
-      this.interactionHint.setText('E · ' + action.label);
-      this.interactionHint.setPosition(self.x, self.y - 42);
-    }
+  get livingProps() {
+    return this.farmWorld?.livingProps ?? null;
+  }
+
+  get tractorSystem() {
+    return this.farmWorld?.tractorSystem ?? null;
+  }
+
+  get helperManager() {
+    return this.farmWorld?.helperManager ?? null;
+  }
+
+  get floatingMarket() {
+    return this.farmWorld?.floatingMarket ?? null;
+  }
+
+  get precipSystem() {
+    return this.farmWorld?.precipSystem ?? null;
+  }
+
+  get ambientOverlay() {
+    return this.farmWorld?.ambientOverlay ?? null;
+  }
+
+  get farmLanternGlows() {
+    return this.farmWorld?.farmLanternGlows ?? [];
+  }
+
+  override preload() {
+    super.preload();
+    preloadFarmWorldAssets(this, 'farm_valley');
+  }
+
+  override create() {
+    const teardown = () => {
+      this.farmWorld?.destroy();
+      this.farmWorld = null;
+    };
+    this.events.once('shutdown', teardown);
+    this.events.once('destroy', teardown);
+    super.create();
+  }
+
+  protected worldSize() {
+    return { width: FARM_VALLEY_WIDTH, height: FARM_VALLEY_HEIGHT };
+  }
+
+  protected blockers() {
+    return FARM_VALLEY_BLOCKERS;
+  }
+
+  protected matchesRoom(room: Room) {
+    return room.name === 'farm_valley';
+  }
+
+  protected override fitCamera() {
+    const { width, height } = this.worldSize();
+    const cam = this.cameras.main;
+    const zoomMultiplier = useUi.getState().zoom;
+    const baseZoom = Math.max(
+      0.85,
+      Math.min(1.5, Math.round(Math.min(this.scale.width / 1024, this.scale.height / 680) * 100) / 100),
+    );
+    const zoom = Math.max(0.6, Math.min(3.5, Math.round(baseZoom * zoomMultiplier * 100) / 100));
+    cam.setZoom(zoom);
+    const vw = this.scale.width / zoom;
+    const vh = this.scale.height / zoom;
+    cam.setBounds(
+      Math.min(0, (width - vw) / 2),
+      Math.min(0, (height - vh) / 2),
+      Math.max(width, vw),
+      Math.max(height, vh),
+    );
+  }
+
+  protected override onSelfMove(x: number, y: number) {
+    this.farmWorld?.onSelfMove(x, y);
+  }
+
+  protected buildWorld() {
+    this.farmWorld = new FarmWorldController(
+      this,
+      () => {
+        const s = this.layer?.self;
+        return s
+          ? { x: s.container.x, y: s.container.y, vehicle: s.vehicle, dir: s.dir, moving: s.moving }
+          : null;
+      },
+      'farm_valley',
+    );
+    this.farmWorld.init();
+  }
+
+  protected override onBind(room: Room) {
+    this.farmWorld?.onBind(room);
+  }
+
+  override update(time: number, delta: number) {
+    super.update(time, delta);
+    this.farmWorld?.update(time, delta);
   }
 }
 
@@ -2543,6 +2298,7 @@ export class OceanScene extends WorldScene {
   private interactionHint: Phaser.GameObjects.Text | null = null;
   public fishingController: InWorldFishingController | null = null;
   public remoteFishingControllers = new Map<string, InWorldFishingController>();
+  private mythicBossRenderer: InWorldMythicBossRenderer | null = null;
   private exiting = false;
   private precipSystem: PrecipitationSystem | null = null;
   private ambientOverlay: Phaser.GameObjects.Rectangle | null = null;
@@ -2557,6 +2313,13 @@ export class OceanScene extends WorldScene {
     this.lastOceanZone = null;
     this.interactions = [];
     super.create();
+    this.mythicBossRenderer?.destroy();
+    this.mythicBossRenderer = new InWorldMythicBossRenderer(this);
+    if (!useUi.getState().shadowTierConfig) {
+      void api<Record<FishShadowTier, ShadowTierInfo>>('/activities/fishing/shadow-tiers')
+        .then((cfg) => useUi.getState().setShadowTierConfig(cfg))
+        .catch(() => undefined);
+    }
 
     this.interactionHint = this.add
       .text(0, 0, '', {
@@ -2590,6 +2353,8 @@ export class OceanScene extends WorldScene {
       this.fishingController?.cleanup();
       this.remoteFishingControllers.forEach((ctrl) => ctrl.cleanup());
       this.remoteFishingControllers.clear();
+      this.mythicBossRenderer?.destroy();
+      this.mythicBossRenderer = null;
       if (townFishingController === this.fishingController) {
         townFishingController = null;
       }
@@ -2726,6 +2491,12 @@ export class OceanScene extends WorldScene {
     // 5. Fishing Controller
     this.fishingController = new InWorldFishingController(this);
     townFishingController = this.fishingController;
+    this.mythicBossRenderer = new InWorldMythicBossRenderer(this);
+    if (!useUi.getState().shadowTierConfig) {
+      void api<Record<FishShadowTier, ShadowTierInfo>>('/activities/fishing/shadow-tiers')
+        .then((cfg) => useUi.getState().setShadowTierConfig(cfg))
+        .catch(() => undefined);
+    }
     townSelfPosProvider = () => this.getSelfPos();
 
     // 6. Ambient Day/Night 24h lighting filter for Song Dong Nai
@@ -2748,8 +2519,14 @@ export class OceanScene extends WorldScene {
         sessionId: string;
         selfX: number;
         selfY: number;
+        waterX?: number;
+        waterY?: number;
         facingDir?: number;
+        castPowerRatio?: number;
         shadowTier?: FishShadowTier;
+        customShadow?: ShadowTierOverride | null;
+        archetype?: FishArchetype;
+        fakeoutIndices?: number[];
         biteInMs?: number;
         shadowDelayMs?: number;
         equippedRodId?: string;
@@ -2766,7 +2543,14 @@ export class OceanScene extends WorldScene {
         ctrl.startCast({
           selfX: msg.selfX,
           selfY: msg.selfY,
+          waterX: msg.waterX,
+          waterY: msg.waterY,
+          facingDir: msg.facingDir,
+          castPowerRatio: msg.castPowerRatio,
           shadowTier: msg.shadowTier ?? 1,
+          customShadow: msg.customShadow ?? null,
+          archetype: msg.archetype,
+          fakeoutIndices: msg.fakeoutIndices,
           nibbleCount: msg.nibbleCount ?? 5,
           nibbleTimes:
             msg.nibbleOffsetsMs?.map((offsetMs: number) => Date.now() + offsetMs) ?? msg.nibbleTimes ?? [],
@@ -2777,6 +2561,16 @@ export class OceanScene extends WorldScene {
         });
       },
     );
+
+    room.onMessage('mythic_fish:announcement', (msg: { kind?: string; text?: string }) => {
+      if (!msg?.text) return;
+      play(msg.kind === 'caught' ? 'coin' : 'bite');
+      useUi.getState().toast({
+        kind: msg.kind === 'caught' ? 'reward' : 'info',
+        title: msg.kind === 'caught' ? '👑 KỲ TÍCH CÁ THẦN' : '🌊 SỰ KIỆN CÁ THẦN LIVE',
+        body: msg.text,
+      });
+    });
 
     room.onMessage('fishing:remote_nibble', (msg: { sessionId: string; nibbleIndex?: number }) => {
       if (!msg?.sessionId) return;
@@ -2806,6 +2600,8 @@ export class OceanScene extends WorldScene {
     this.riverVessels?.update(time);
     this.fishingController?.update(time, delta);
     this.remoteFishingControllers.forEach((ctrl) => ctrl.update(time, delta));
+    const activeBoss = (net.room?.state as { mythicBoss?: RoomMythicBossSnapshot } | undefined)?.mythicBoss;
+    this.mythicBossRenderer?.update(activeBoss, time, delta);
     this.precipSystem?.update(time, delta);
 
     if (this.ambientOverlay) {

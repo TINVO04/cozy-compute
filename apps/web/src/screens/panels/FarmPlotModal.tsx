@@ -1,506 +1,514 @@
-import { CROPS, getPlotUnlockPrice, type CropId } from '@cozy/game-data';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Droplets, Lock, Sparkles, Sprout, Unlock, X } from 'lucide-react';
+import {
+  CROP_QUALITIES,
+  CROPS,
+  FARM_ZONE_UNLOCKS,
+  FERTILIZER_DEFS,
+  getCropGrowthProgress,
+  getFarmPlotBed,
+  getPlotUnlockPrice,
+  isValleySubZone,
+  SPRINKLER_DEFS,
+  type CropId,
+  type FertilizerType,
+} from '@cozy/game-data';
+import { Droplets, Lock, Sparkles, Sprout, Store, Unlock } from 'lucide-react';
 import { useState } from 'react';
-import { api, ApiError, type Me } from '../../lib/api';
+import { num, type Me } from '../../lib/api';
+import {
+  computeCropRoi,
+  formatDurationVi,
+  getItemDisplay,
+  getWarehouseStock,
+  useFarmActions,
+  useFarmClock,
+  useFarmSnapshot,
+} from '../../lib/farm-api';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
-import { Button, CoinIcon } from '../../ui/primitives';
-
-interface FarmPlotInfo {
-  plotIndex: number;
-  isUnlocked: boolean;
-  unlockPrice: number;
-  isTilled: boolean;
-  wateredAt: string | null;
-  cropId: string | null;
-  plantedAt: string | null;
-  growthStage: 'seed' | 'sprout' | 'blooming' | 'mature' | null;
-  isFertilized: boolean;
-}
-
-interface WarehouseItem {
-  id: string;
-  itemId: string;
-  quantity: number;
-  tab: string;
-}
-
-interface FarmMeResponse {
-  farm: { ownerId: string; isPublic: boolean; hasPassword: boolean };
-  plots: FarmPlotInfo[];
-  warehouse: { capacity: number; items: WarehouseItem[] };
-}
+import { Button, CoinIcon, LoadingState, Modal, Progress } from '../../ui/primitives';
+import './farm.css';
 
 export function FarmPlotModal({ me, onClose }: { me: Me; onClose: () => void }) {
   const plotIndex = useUi((s) => s.activePlotIndex);
-  const qc = useQueryClient();
-  const ownerId = useUi((s) => s.room.ownerId) ?? me.id;
+  const room = useUi((s) => s.room);
+  const setPanel = useUi((s) => s.setPanel);
   const [selectedSeed, setSelectedSeed] = useState<string>('');
-  const [useFertilizer, setUseFertilizer] = useState(false);
-  const [actionLoading, setActionLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [selectedFert, setSelectedFert] = useState<FertilizerType | ''>('');
 
-  const { data, refetch, isLoading } = useQuery({
-    queryKey: ['farm', ownerId],
-    queryFn: () => api<FarmMeResponse>(ownerId === me.id ? '/api/farm/me' : `/api/farm/visit/${ownerId}`),
-    refetchInterval: 5000,
-  });
+  const {
+    data: snapshot,
+    isLoading,
+    effectiveOwnerId,
+    isOwner,
+  } = useFarmSnapshot(room.ownerId, me.id, plotIndex !== null && plotIndex !== undefined);
+  const actions = useFarmActions(me, effectiveOwnerId);
+  const now = useFarmClock(plotIndex !== null && plotIndex !== undefined);
 
   if (plotIndex === null || plotIndex === undefined) return null;
 
-  const plot = data?.plots.find((p) => p.plotIndex === plotIndex);
-  const isOwner = !data?.farm || data.farm.ownerId === me.id;
-  const unlockCost = getPlotUnlockPrice(plotIndex);
+  const plot = snapshot?.plots.find((p) => p.plotIndex === plotIndex);
+  const bed = getFarmPlotBed(plotIndex);
+  const zoneDef = FARM_ZONE_UNLOCKS[bed.id];
+  const unlockedZones = new Set(snapshot?.farm.unlockedZones ?? ['homestead', 'field_starter']);
+  const zoneUnlocked = unlockedZones.has(bed.id);
+  const farmLevel = snapshot?.farm.level ?? 1;
+  const unlockCost = plot?.unlockPrice ?? getPlotUnlockPrice(plotIndex);
   const isLocked = plot ? !plot.isUnlocked : plotIndex >= 4;
 
-  const availableSeeds =
-    data?.warehouse.items.filter((item) => item.itemId.startsWith('seed_') && item.quantity > 0) ?? [];
-  const fertilizerItem = data?.warehouse.items.find((item) => item.itemId === 'fertilizer_bio');
-  const hasFertilizer = (fertilizerItem?.quantity ?? 0) > 0;
+  const availableSeeds = Object.values(CROPS)
+    .map((crop) => ({
+      crop,
+      stock: getWarehouseStock(snapshot, crop.seedItemId),
+    }))
+    .filter((entry) => entry.stock > 0);
 
-  // Unlock Plot
-  const handleUnlock = async () => {
-    setActionLoading(true);
-    setErrorMsg(null);
-    try {
-      await api('/api/farm/plots/unlock', {
-        method: 'POST',
-        idempotencyKey: crypto.randomUUID(),
-        body: { plotIndex },
-      });
-      play('coin');
-      useUi.getState().toast({ kind: 'reward', title: `Đã mở khóa ô đất #${plotIndex + 1} thành công!` });
-      await refetch();
-      window.dispatchEvent(new Event('farm:refresh'));
-      await qc.invalidateQueries({ queryKey: ['me'] });
-    } catch (err) {
-      play('error');
-      setErrorMsg(err instanceof ApiError ? err.message : 'Không thể mở khóa ô đất.');
-    } finally {
-      setActionLoading(false);
-    }
+  const isValleyPlot = isValleySubZone(bed.id);
+  const canSowCropOnBed = (crop: (typeof CROPS)[CropId]): boolean => {
+    if (crop.greenhouseOnly && bed.id !== 'greenhouse') return false;
+    if (crop.valleyOnly && !isValleyPlot) return false;
+    return true;
   };
 
-  // Water Plot
-  const handleWater = async () => {
-    setActionLoading(true);
-    setErrorMsg(null);
-    try {
-      const res = await api<{ ok: boolean; isGuestHelper?: boolean; fameAwarded?: number }>(
-        '/api/farm/plots/water',
-        {
-          method: 'POST',
-          body: { plotIndex, farmOwnerId: data?.farm.ownerId },
-        },
-      );
-      play('farm_water');
-      if (res.isGuestHelper) {
-        useUi.getState().toast({
-          kind: 'reward',
-          title: 'Tưới nước hộ thành công!',
-          body: `Bạn nhận được +${res.fameAwarded ?? 1} Điểm Danh Tiếng (Fame)!`,
-        });
-      } else {
-        useUi.getState().toast({ kind: 'info', title: `Đã tưới nước cho ô đất #${plotIndex + 1}!` });
-      }
-      await refetch();
-      window.dispatchEvent(new Event('farm:refresh'));
-      await qc.invalidateQueries({ queryKey: ['me'] });
-    } catch (err) {
-      play('error');
-      setErrorMsg(err instanceof ApiError ? err.message : 'Không thể tưới nước.');
-    } finally {
-      setActionLoading(false);
-    }
-  };
+  const effectiveSelectedSeed =
+    selectedSeed && availableSeeds.some((s) => s.crop.seedItemId === selectedSeed && canSowCropOnBed(s.crop))
+      ? selectedSeed
+      : (availableSeeds.find((s) => canSowCropOnBed(s.crop))?.crop.seedItemId ?? '');
 
-  // Plant Seed
-  const handlePlant = async () => {
-    if (!selectedSeed) {
-      setErrorMsg('Vui lòng chọn một loại hạt giống từ kho Silo.');
-      return;
-    }
-    setActionLoading(true);
-    setErrorMsg(null);
-    try {
-      await api('/api/farm/plots/plant', {
-        method: 'POST',
-        body: {
-          plotIndex,
-          seedItemId: selectedSeed,
-          useFertilizer,
-          farmOwnerId: data?.farm.ownerId,
-        },
-      });
-      play('farm_plant');
-      useUi.getState().toast({ kind: 'success', title: `Đã gieo hạt giống vào ô đất #${plotIndex + 1}!` });
-      await refetch();
-      window.dispatchEvent(new Event('farm:refresh'));
-    } catch (err) {
-      play('error');
-      setErrorMsg(err instanceof ApiError ? err.message : 'Không thể gieo hạt.');
-    } finally {
-      setActionLoading(false);
-    }
+  const fertStock = {
+    bio: getWarehouseStock(snapshot, 'fertilizer_bio'),
+    worm: getWarehouseStock(snapshot, 'fertilizer_worm'),
+    golden: getWarehouseStock(snapshot, 'fertilizer_golden'),
   };
-
-  // Harvest Plot
-  const handleHarvest = async () => {
-    setActionLoading(true);
-    setErrorMsg(null);
-    try {
-      const res = await api<{ ok: boolean; harvestedItem: string; quantity: number }>(
-        '/api/farm/plots/harvest',
-        {
-          method: 'POST',
-          body: { plotIndex, farmOwnerId: data?.farm.ownerId },
-        },
-      );
-      play('farm_harvest');
-      useUi.getState().toast({
-        kind: 'reward',
-        title: 'Thu hoạch bội thu!',
-        body: `Thu được ${res.quantity}x ${res.harvestedItem} chuyển thẳng vào kho Silo!`,
-      });
-      await refetch();
-      window.dispatchEvent(new Event('farm:refresh'));
-    } catch (err) {
-      play('error');
-      setErrorMsg(err instanceof ApiError ? err.message : 'Không thể thu hoạch nông sản.');
-    } finally {
-      setActionLoading(false);
-    }
-  };
+  const basicSprinklerStock = getWarehouseStock(snapshot, 'sprinkler_basic');
+  const goldSprinklerStock = getWarehouseStock(snapshot, 'sprinkler_gold');
 
   const cropDef = plot?.cropId ? CROPS[plot.cropId as CropId] : null;
+  const liveProgress =
+    plot?.plantedAt && cropDef
+      ? getCropGrowthProgress(
+          plot.plantedAt,
+          cropDef,
+          {
+            isFertilized: plot.isFertilized,
+            fertilizerType: plot.fertilizerType,
+            isMoist: plot.isMoist,
+            zoneSpeedBonusPct: zoneDef.speedBonusPct,
+            weatherSpeedMultiplier: zoneDef.weatherProof ? 1 : snapshot?.weatherBuff?.growthSpeedMultiplier,
+          },
+          now,
+        )
+      : null;
+
+  const isMature = plot?.growthStage === 'mature' || liveProgress?.stage === 'mature';
 
   return (
-    <div className="backdrop" onClick={onClose} role="dialog" aria-modal="true">
-      <div
-        className="panel"
-        style={{
-          maxWidth: 460,
-          background: 'linear-gradient(180deg, #24160c 0%, #150c06 100%)',
-          borderColor: '#b45309',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="panel-header" style={{ borderBottomColor: '#78350f' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Sprout size={20} color="#84cc16" />
-            <span style={{ color: '#fef3c7', fontWeight: 700, fontSize: 16 }}>
-              Ô Đất Nông Nghiệp #{plotIndex + 1}
+    <Modal
+      title={`Ô Đất #${plotIndex + 1} · ${zoneDef.label}`}
+      description={
+        zoneDef.autoMoisture
+          ? 'Luống Nhà Kính tưới ẩm tự động vĩnh viễn & chống mưa bão.'
+          : zoneDef.speedBonusPct > 0 || zoneDef.qualityBonusPct > 0 || zoneDef.yieldBonusChance > 0
+            ? `Thưởng khu vực: ${[
+                zoneDef.speedBonusPct > 0 ? `+${zoneDef.speedBonusPct}% tốc độ` : null,
+                zoneDef.qualityBonusPct > 0 ? `+${zoneDef.qualityBonusPct}% phẩm chất` : null,
+                zoneDef.yieldBonusChance > 0
+                  ? `+${Math.round(zoneDef.yieldBonusChance * 100)}% sản lượng`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}`
+            : 'Đất phù sa màu mỡ — tưới nước giúp tăng 1.5× tốc độ lớn và mở cơ hội nông sản Bạc/Vàng/Ngũ Sắc.'
+      }
+      onClose={onClose}
+      width={540}
+      footer={
+        <>
+          {isOwner ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                play('click');
+                setPanel('farm-shop');
+              }}
+            >
+              <Store size={15} /> Tiệm Bác Sáu
+            </Button>
+          ) : null}
+          <Button variant="ghost" onClick={onClose}>
+            Đóng (Esc)
+          </Button>
+        </>
+      }
+    >
+      {isLoading || !snapshot ? (
+        <LoadingState rows={3} />
+      ) : !zoneUnlocked ? (
+        /* Zone Locked State */
+        <div
+          className="farm-card is-locked"
+          style={{ alignItems: 'center', textAlign: 'center', padding: 20 }}
+        >
+          <Lock size={30} color="var(--gold)" />
+          <strong style={{ fontSize: 15 }}>Khu Vực “{zoneDef.label}” Chưa Mở Khóa</strong>
+          <p className="muted" style={{ fontSize: 13 }}>
+            {zoneDef.description}
+          </p>
+          <div className="farm-meta-row" style={{ justifyContent: 'center' }}>
+            <span className="farm-tag farm-tag-gold">
+              <CoinIcon size={12} /> {num(zoneDef.unlockCostCoin)} Xu
+            </span>
+            <span
+              className={`farm-tag ${farmLevel >= zoneDef.requiredFarmLevel ? 'farm-tag-roi' : 'farm-tag-danger'}`}
+            >
+              Yêu cầu Nông Trại Lv.{zoneDef.requiredFarmLevel}
             </span>
           </div>
-          <button className="panel-close" onClick={onClose} aria-label="Đóng (Esc)">
-            <X size={18} />
-          </button>
+          {isOwner ? (
+            <Button
+              variant="reward"
+              block
+              disabled={
+                farmLevel < zoneDef.requiredFarmLevel ||
+                me.balances.coin < zoneDef.unlockCostCoin ||
+                Boolean(actions.busyKey)
+              }
+              loading={actions.busyKey === `zone:${bed.id}`}
+              onClick={() => void actions.unlockZone(bed.id)}
+            >
+              <Unlock size={15} /> Mở Khóa Khu Vực ({num(zoneDef.unlockCostCoin)} Xu)
+            </Button>
+          ) : (
+            <p className="muted" style={{ fontSize: 12.5 }}>
+              Chỉ chủ trang trại mới có thể mở rộng khu vực này.
+            </p>
+          )}
         </div>
-
-        <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {errorMsg ? (
-            <div
-              style={{
-                background: 'rgba(239, 68, 68, 0.15)',
-                border: '1px solid #ef4444',
-                color: '#fca5a5',
-                padding: '8px 12px',
-                borderRadius: 6,
-                fontSize: 13,
-              }}
+      ) : isLocked ? (
+        /* Individual Plot Locked State */
+        <div
+          className="farm-card is-locked"
+          style={{ alignItems: 'center', textAlign: 'center', padding: 20 }}
+        >
+          <Lock size={30} color="var(--gold)" />
+          <strong style={{ fontSize: 15 }}>Ô Đất #{plotIndex + 1} Chưa Khai Hoang</strong>
+          <p className="muted" style={{ fontSize: 13 }}>
+            Khai hoang ô đất để mở rộng diện tích canh tác và thu hoạch nhiều mùa vụ cùng lúc.
+          </p>
+          <div className="farm-tag farm-tag-gold" style={{ fontSize: 14, padding: '6px 14px' }}>
+            <CoinIcon size={14} /> {num(unlockCost)} Xu
+          </div>
+          {isOwner ? (
+            <Button
+              variant="reward"
+              block
+              disabled={me.balances.coin < unlockCost || Boolean(actions.busyKey)}
+              loading={actions.busyKey === `unlock:${plotIndex}`}
+              onClick={() => void actions.unlockPlot(plotIndex)}
             >
-              {errorMsg}
-            </div>
-          ) : null}
-
-          {isLoading ? (
-            <div style={{ color: '#d4b996', textAlign: 'center', padding: 20 }}>
-              Đang tải thông tin mẫu đất...
-            </div>
-          ) : isLocked ? (
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 16,
-                alignItems: 'center',
-                padding: '10px 0',
-              }}
-            >
-              <div
-                style={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: '50%',
-                  background: 'rgba(245, 158, 11, 0.15)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  border: '2px solid #b45309',
-                }}
-              >
-                <Lock size={32} color="#f59e0b" />
-              </div>
-              <div style={{ textAlign: 'center' }}>
-                <h3 style={{ color: '#fef08a', margin: '0 0 6px 0', fontSize: 16 }}>
-                  Ô Đất Chưa Được Khai Hoang
-                </h3>
-                <p style={{ color: '#d4b996', margin: 0, fontSize: 13 }}>
-                  Khai hoang ô đất màu mỡ để mở rộng quy mô gieo trồng và sản lượng nông trại.
-                </p>
+              <Unlock size={15} /> Khai Hoang Ô #{plotIndex + 1} Ngay
+            </Button>
+          ) : (
+            <p className="muted" style={{ fontSize: 12.5 }}>
+              Chỉ chủ nông trại mới có thể khai hoang ô đất này.
+            </p>
+          )}
+        </div>
+      ) : (
+        /* Unlocked Plot Controls */
+        <div className="stack" style={{ gap: 12 }}>
+          {/* Soil Moisture, Till & Sprinkler Bar */}
+          <div className="farm-card" style={{ background: 'var(--surface-2)' }}>
+            <div className="farm-card-row" style={{ flexWrap: 'wrap' }}>
+              <div className="row" style={{ gap: 8 }}>
+                <Droplets size={18} color={plot?.isMoist ? '#0284c7' : '#94a3b8'} />
+                <div>
+                  <strong style={{ fontSize: 13.5 }}>
+                    {plot?.isMoist
+                      ? zoneDef.autoMoisture
+                        ? 'Nhà kính giữ ẩm tự động (+1.5×)'
+                        : plot.sprinklerTier && plot.sprinklerTier > 0
+                          ? `Vòi phun Lv.${plot.sprinklerTier} đang giữ ẩm (+1.5×)`
+                          : 'Đất đang ẩm (+1.5× tốc độ & mở phẩm chất)'
+                      : 'Đất khô (Tốc độ 1.0× — tưới để lên 1.5×)'}
+                  </strong>
+                  <div className="muted" style={{ fontSize: 12 }}>
+                    Tình trạng đất: {plot?.isTilled ? 'Đã xới tơi xốp' : 'Chưa xới đất'}
+                  </div>
+                </div>
               </div>
 
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  background: '#0c0704',
-                  padding: '10px 18px',
-                  borderRadius: 8,
-                  border: '1px solid #78350f',
-                }}
-              >
-                <span style={{ color: '#d4b996', fontSize: 13 }}>Chi phí mở khóa:</span>
-                <span
-                  style={{
-                    color: '#fde047',
-                    fontWeight: 700,
-                    fontSize: 16,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                  }}
+              <div className="row" style={{ gap: 6 }}>
+                {isOwner && !plot?.isTilled && !plot?.cropId ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={Boolean(actions.busyKey)}
+                    loading={actions.busyKey === `till:${plotIndex}`}
+                    onClick={() => void actions.tillPlots(plotIndex)}
+                  >
+                    ⛏️ Xới đất (+3 XP)
+                  </Button>
+                ) : null}
+                <Button
+                  size="sm"
+                  variant={plot?.isMoist ? 'ghost' : 'primary'}
+                  disabled={
+                    Boolean(actions.busyKey) || Boolean(plot?.isMoist) || (!plot?.cropId && !plot?.isTilled)
+                  }
+                  loading={actions.busyKey === `water:${plotIndex}`}
+                  onClick={() => void actions.waterPlots(plotIndex, [plotIndex], effectiveOwnerId)}
                 >
-                  <CoinIcon /> {unlockCost.toLocaleString()} Xu
+                  <Droplets size={14} />{' '}
+                  {plot?.isMoist ? 'Đã đủ ẩm' : isOwner ? 'Tưới nước' : 'Tưới hộ (+15 Fame)'}
+                </Button>
+              </div>
+            </div>
+
+            {/* Installable Sprinkler row */}
+            {isOwner &&
+            !zoneDef.autoMoisture &&
+            (basicSprinklerStock > 0 || goldSprinklerStock > 0) &&
+            (plot?.sprinklerTier ?? 0) < 2 ? (
+              <div className="row wrap" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+                <span style={{ fontSize: 12, fontWeight: 600 }}>💧 Lắp tưới tự động lên ô này:</span>
+                {basicSprinklerStock > 0 && (plot?.sprinklerTier ?? 0) < 1 ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={actions.busyKey === `sprinkler:${plotIndex}`}
+                    onClick={() => void actions.installSprinkler(plotIndex, 1)}
+                  >
+                    {SPRINKLER_DEFS[1].name} (Kho: {basicSprinklerStock})
+                  </Button>
+                ) : null}
+                {goldSprinklerStock > 0 ? (
+                  <Button
+                    size="sm"
+                    variant="reward"
+                    loading={actions.busyKey === `sprinkler:${plotIndex}`}
+                    onClick={() => void actions.installSprinkler(plotIndex, 2)}
+                  >
+                    {SPRINKLER_DEFS[2].name} (Kho: {goldSprinklerStock})
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          {/* Active Crop State */}
+          {plot?.cropId && cropDef ? (
+            <div className={`farm-card ${isMature ? 'is-ready' : ''}`}>
+              <div className="farm-card-row">
+                <div className="row" style={{ gap: 10 }}>
+                  <div className="farm-item-icon" aria-hidden>
+                    {getItemDisplay(cropDef.harvestItemId).icon}
+                  </div>
+                  <div>
+                    <strong style={{ fontSize: 15 }}>{cropDef.name}</strong>
+                    <div className="muted" style={{ fontSize: 12 }}>
+                      Sản lượng: {cropDef.baseYieldMin}–{cropDef.baseYieldMax} · Giá cơ bản{' '}
+                      {num(cropDef.sellPrice)} Xu
+                    </div>
+                  </div>
+                </div>
+                <span className={`farm-tag ${isMature ? 'farm-tag-roi' : 'farm-tag-sky'}`}>
+                  {isMature
+                    ? '✨ Chín rộ 100%'
+                    : plot.growthStage === 'blooming'
+                      ? 'Đơm hoa kết trái'
+                      : plot.growthStage === 'sprout'
+                        ? 'Cây con'
+                        : 'Hạt mầm'}
                 </span>
               </div>
 
-              {isOwner ? (
-                <Button
-                  variant="primary"
-                  onClick={() => void handleUnlock()}
-                  disabled={actionLoading || me.balances.coin < unlockCost}
-                  style={{
-                    width: '100%',
-                    background: '#d97706',
-                    borderColor: '#b45309',
-                    color: '#1c1917',
-                    fontWeight: 700,
-                  }}
-                >
-                  <Unlock size={16} /> {actionLoading ? 'Đang khai hoang...' : 'Khai Hoang Mẫu Đất Ngay'}
-                </Button>
-              ) : (
-                <div style={{ color: '#fca5a5', fontSize: 13 }}>
-                  Chỉ chủ nông trại mới có thể khai hoang ô đất này.
-                </div>
-              )}
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {/* Soil Moisture Indicator */}
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  background: '#1c1008',
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  border: '1px solid #78350f',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Droplets size={18} color={plot?.wateredAt ? '#38bdf8' : '#a8a29e'} />
-                  <span style={{ color: '#fef3c7', fontSize: 13 }}>
-                    Độ ẩm đất:{' '}
-                    {plot?.wateredAt ? 'Đất ẩm (Đang nuôi dưỡng mầm)' : 'Đất khô cằn (Cần tưới nước)'}
-                  </span>
-                </div>
-                <Button
-                  variant="ghost"
-                  onClick={() => void handleWater()}
-                  disabled={actionLoading || !!plot?.wateredAt || !plot?.cropId}
-                  style={{
-                    padding: '4px 10px',
-                    fontSize: 12,
-                    borderColor: '#38bdf8',
-                    color: plot?.wateredAt ? '#94a3b8' : '#38bdf8',
-                  }}
-                >
-                  {plot?.wateredAt ? 'Đã đủ ẩm' : isOwner ? 'Tưới nước' : 'Tưới nước hộ (+Fame)'}
-                </Button>
-              </div>
-
-              {/* Crop State */}
-              {plot?.cropId ? (
-                <div
-                  style={{
-                    background: '#1c1008',
-                    borderRadius: 8,
-                    padding: 16,
-                    border: '1px solid #78350f',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 12,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ color: '#fef08a', fontWeight: 700, fontSize: 15 }}>
-                      {cropDef?.name ?? plot.cropId}
-                    </span>
-                    <span
-                      style={{
-                        padding: '2px 8px',
-                        borderRadius: 12,
-                        fontSize: 11,
-                        fontWeight: 600,
-                        background:
-                          plot.growthStage === 'mature'
-                            ? '#16a34a'
-                            : plot.growthStage === 'blooming'
-                              ? '#eab308'
-                              : '#0284c7',
-                        color: '#ffffff',
-                      }}
-                    >
-                      {plot.growthStage === 'mature'
-                        ? 'Chín Rộ (Thu Hoạch)'
-                        : plot.growthStage === 'blooming'
-                          ? 'Đơm Hoa / Kết Trái'
-                          : plot.growthStage === 'sprout'
-                            ? 'Cây Con Phát Triển'
-                            : 'Mầm Non'}
+              {liveProgress ? (
+                <div className="farm-progress-wrap">
+                  <div className="farm-progress-meta">
+                    <span>Tiến độ sinh trưởng</span>
+                    <span>
+                      {isMature
+                        ? 'Sẵn sàng thu hoạch!'
+                        : `${liveProgress.progressPct}% · Còn ${formatDurationVi(liveProgress.remainingSec)}`}
                     </span>
                   </div>
-
-                  {plot.isFertilized ? (
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        color: '#84cc16',
-                        fontSize: 12,
-                      }}
-                    >
-                      <Sparkles size={14} /> Đã bón phân vi sinh sinh học (-50% thời gian lớn)
-                    </div>
-                  ) : null}
-
-                  {plot.growthStage === 'mature' && isOwner ? (
-                    <Button
-                      variant="primary"
-                      onClick={() => void handleHarvest()}
-                      disabled={actionLoading}
-                      style={{
-                        width: '100%',
-                        background: '#16a34a',
-                        borderColor: '#15803d',
-                        color: '#ffffff',
-                        fontWeight: 700,
-                        marginTop: 4,
-                      }}
-                    >
-                      <Sparkles size={16} />{' '}
-                      {actionLoading ? 'Đang gặt hái...' : 'Thu Hoạch Nông Sản Vào Silo'}
-                    </Button>
-                  ) : null}
-
-                  {!isOwner ? (
-                    <div style={{ color: '#d4b996', fontSize: 12, fontStyle: 'italic' }}>
-                      Khách viếng thăm chỉ có quyền tưới nước giúp đỡ, không thể tự ý thu hoạch của chủ trại.
-                    </div>
-                  ) : null}
-                </div>
-              ) : isOwner ? (
-                /* Sowing Interface */
-                <div
-                  style={{
-                    background: '#1c1008',
-                    borderRadius: 8,
-                    padding: 16,
-                    border: '1px solid #78350f',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 12,
-                  }}
-                >
-                  <span style={{ color: '#fef3c7', fontWeight: 600, fontSize: 14 }}>Gieo Trồng Cây Mới</span>
-
-                  {availableSeeds.length === 0 ? (
-                    <div style={{ color: '#d4b996', fontSize: 13, textAlign: 'center', padding: '10px 0' }}>
-                      Không có hạt giống trong kho Silo. Hãy ghé Tiệm Nông Nghiệp Bác Sáu để mua hạt giống!
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      <label style={{ color: '#d4b996', fontSize: 12 }}>Chọn hạt giống từ kho Silo:</label>
-                      <select
-                        value={selectedSeed}
-                        onChange={(e) => setSelectedSeed(e.target.value)}
-                        style={{
-                          background: '#0c0704',
-                          border: '1px solid #78350f',
-                          color: '#fef08a',
-                          padding: '8px 12px',
-                          borderRadius: 6,
-                          outline: 'none',
-                        }}
-                      >
-                        <option value="">-- Chọn hạt giống --</option>
-                        {availableSeeds.map((s) => (
-                          <option key={s.itemId} value={s.itemId}>
-                            {s.itemId.replace('seed_', '').toUpperCase()} (Còn {s.quantity} túi)
-                          </option>
-                        ))}
-                      </select>
-
-                      {hasFertilizer ? (
-                        <label
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            color: '#84cc16',
-                            fontSize: 13,
-                            cursor: 'pointer',
-                            marginTop: 4,
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={useFertilizer}
-                            onChange={(e) => setUseFertilizer(e.target.checked)}
-                          />
-                          Bón phân vi sinh sinh học (-50% thời gian lớn, còn {fertilizerItem?.quantity ?? 0}{' '}
-                          túi)
-                        </label>
-                      ) : null}
-
-                      <Button
-                        variant="primary"
-                        onClick={() => void handlePlant()}
-                        disabled={actionLoading || !selectedSeed}
-                        style={{
-                          marginTop: 6,
-                          background: '#65a30d',
-                          borderColor: '#4d7c0f',
-                          color: '#ffffff',
-                          fontWeight: 700,
-                        }}
-                      >
-                        <Sprout size={16} /> {actionLoading ? 'Đang gieo...' : 'Gieo Hạt Giống Xuống Đất'}
-                      </Button>
-                    </div>
-                  )}
+                  <Progress
+                    value={liveProgress.progressPct}
+                    max={100}
+                    tone={isMature ? 'success' : undefined}
+                  />
                 </div>
               ) : null}
+
+              {plot.isFertilized ? (
+                <span className="farm-tag farm-tag-roi">
+                  <Sparkles size={12} /> Đã bón {FERTILIZER_DEFS[plot.fertilizerType ?? 'bio'].name}
+                </span>
+              ) : isOwner && !isMature ? (
+                <div className="row wrap" style={{ gap: 6 }}>
+                  {(['bio', 'worm', 'golden'] as const)
+                    .filter((t) => fertStock[t] > 0)
+                    .map((t) => (
+                      <Button
+                        key={t}
+                        size="sm"
+                        variant="secondary"
+                        loading={actions.busyKey === `fert:${plotIndex}`}
+                        onClick={() => void actions.fertilizePlots(plotIndex, t)}
+                      >
+                        🧪 Bón {FERTILIZER_DEFS[t].name} ({fertStock[t]})
+                      </Button>
+                    ))}
+                </div>
+              ) : null}
+
+              {plot.cropQuality && plot.cropQuality !== 'normal' ? (
+                <span className="farm-tag farm-tag-gold">
+                  ★ Phẩm chất dự kiến: {CROP_QUALITIES[plot.cropQuality].label}
+                </span>
+              ) : null}
+
+              {isMature && isOwner ? (
+                <Button
+                  variant="reward"
+                  block
+                  loading={actions.busyKey === `harvest:${plotIndex}`}
+                  onClick={() => void actions.harvestPlots(plotIndex)}
+                >
+                  <Sparkles size={16} /> Thu Hoạch Nông Sản Vào Kho Silo
+                </Button>
+              ) : !isOwner ? (
+                <p className="muted" style={{ fontSize: 12 }}>
+                  Khách thăm trại có thể tưới nước hộ để nhận Danh tiếng, không thể tự ý thu hoạch của chủ
+                  trại.
+                </p>
+              ) : null}
             </div>
-          )}
+          ) : isOwner ? (
+            /* Sowing Interface */
+            <div className="farm-card stack" style={{ gap: 10 }}>
+              <strong style={{ fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Sprout size={16} color="#288f6a" /> Gieo Hạt Giống Mới
+              </strong>
+
+              {availableSeeds.length === 0 ? (
+                <div className="stack" style={{ gap: 10, alignItems: 'center', padding: '12px 0' }}>
+                  <p className="muted" style={{ fontSize: 13, textAlign: 'center' }}>
+                    Kho Silo đang hết hạt giống! Hãy ghé Tiệm Bác Sáu để mua giống mới.
+                  </p>
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      play('click');
+                      setPanel('farm-shop');
+                    }}
+                  >
+                    <Store size={15} /> Mở Tiệm Nông Nghiệp Bác Sáu
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
+                      gap: 8,
+                    }}
+                  >
+                    {availableSeeds.map(({ crop, stock }) => {
+                      const roi = computeCropRoi(crop);
+                      const disabledGreenhouse = Boolean(crop.greenhouseOnly && bed.id !== 'greenhouse');
+                      const disabledValley = Boolean(crop.valleyOnly && !isValleyPlot);
+                      const disabled = disabledGreenhouse || disabledValley;
+                      const selected = effectiveSelectedSeed === crop.seedItemId;
+                      return (
+                        <button
+                          key={crop.id}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => {
+                            play('click');
+                            setSelectedSeed(crop.seedItemId);
+                          }}
+                          style={{
+                            textAlign: 'left',
+                            padding: 9,
+                            borderRadius: 10,
+                            border: selected ? '2px solid var(--primary)' : '1.5px solid var(--line)',
+                            background: selected ? 'var(--primary-soft)' : 'var(--surface-2)',
+                            cursor: disabled ? 'not-allowed' : 'pointer',
+                            opacity: disabled ? 0.55 : 1,
+                          }}
+                        >
+                          <div className="farm-card-row">
+                            <strong style={{ fontSize: 12.5 }}>{crop.name}</strong>
+                            <span className="farm-tag">×{stock}</span>
+                          </div>
+                          <div className="muted" style={{ fontSize: 11, marginTop: 3 }}>
+                            {formatDurationVi(crop.growthDurationSec)} · +{roi.profitPerMin} Xu/p
+                          </div>
+                          {disabledGreenhouse ? (
+                            <div style={{ fontSize: 10.5, color: 'var(--danger)', marginTop: 2 }}>
+                              Chỉ trồng trong Nhà Kính
+                            </div>
+                          ) : disabledValley ? (
+                            <div style={{ fontSize: 10.5, color: 'var(--danger)', marginTop: 2 }}>
+                              Chỉ trồng tại Thung Lũng Hoa
+                            </div>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Fertilizer optional picker */}
+                  {fertStock.bio + fertStock.worm + fertStock.golden > 0 ? (
+                    <div className="farm-subtabs" role="group" aria-label="Chọn phân bón kèm theo">
+                      <button
+                        type="button"
+                        className="farm-chip-btn"
+                        aria-pressed={selectedFert === ''}
+                        onClick={() => setSelectedFert('')}
+                      >
+                        Không bón phân
+                      </button>
+                      {(['bio', 'worm', 'golden'] as const)
+                        .filter((t) => fertStock[t] > 0)
+                        .map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            className="farm-chip-btn"
+                            aria-pressed={selectedFert === t}
+                            onClick={() => setSelectedFert(t)}
+                          >
+                            🧪 {FERTILIZER_DEFS[t].name.replace('Phân ', '')} ({fertStock[t]})
+                          </button>
+                        ))}
+                    </div>
+                  ) : null}
+
+                  <Button
+                    variant="primary"
+                    block
+                    disabled={!effectiveSelectedSeed || Boolean(actions.busyKey)}
+                    loading={actions.busyKey === `plant:${plotIndex}`}
+                    onClick={() => {
+                      if (!effectiveSelectedSeed) return;
+                      void actions.plantPlots(plotIndex, effectiveSelectedSeed, {
+                        useFertilizer: Boolean(selectedFert),
+                        fertilizerType: selectedFert || undefined,
+                      });
+                    }}
+                  >
+                    <Sprout size={16} /> Gieo Hạt Giống Xuống Ô #{plotIndex + 1}
+                  </Button>
+                </>
+              )}
+            </div>
+          ) : null}
         </div>
-      </div>
-    </div>
+      )}
+    </Modal>
   );
 }

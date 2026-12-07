@@ -592,7 +592,7 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
               padding: '8px 12px',
               zIndex: 50,
               color: '#f8fafc',
-              transition: 'all 0.2s ease',
+              transition: 'width 180ms cubic-bezier(0.23, 1, 0.32, 1)',
             }}
           >
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
@@ -775,7 +775,7 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
               bottom: 48,
               left: '50%',
               transform: 'translateX(-50%)',
-              width: 500,
+              width: 'min(500px, calc(100% - 24px))',
               background: 'rgba(15, 23, 42, 0.95)',
               backdropFilter: 'blur(24px)',
               border: '1px solid rgba(56, 189, 248, 0.3)',
@@ -801,7 +801,7 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
               <Search size={16} color="#94a3b8" />
               <input
                 type="text"
-                placeholder="Nhập để tìm kiếm ứng dụng, trò chơi, file..."
+                placeholder="Nhập để tìm kiếm ứng dụng, trò chơi, file…"
                 style={{
                   background: 'none',
                   border: 'none',
@@ -999,7 +999,7 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
                       height: 3,
                       borderRadius: 2,
                       background: isActive ? '#38bdf8' : '#64748b',
-                      transition: 'all 0.2s ease',
+                      transition: 'width 180ms cubic-bezier(0.23, 1, 0.32, 1), background-color 180ms ease',
                     }}
                   />
                 </button>
@@ -1008,7 +1008,7 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
           </div>
 
           {/* System Tray (Right) */}
-          <div className="row" style={{ gap: 12, color: '#94a3b8', fontSize: 11 }}>
+          <div className="row tabular" style={{ gap: 12, color: '#94a3b8', fontSize: 11 }}>
             <button
               onClick={() => setSoundEnabled((prev) => !prev)}
               style={{
@@ -1101,7 +1101,7 @@ function WindowsDesktopIcon({
         gap: 4,
         cursor: 'pointer',
         position: 'relative',
-        transition: 'all 0.15s ease',
+        transition: 'background-color 140ms ease, border-color 140ms ease',
       }}
       onMouseEnter={(e) => {
         e.currentTarget.style.background = 'rgba(255, 255, 255, 0.1)';

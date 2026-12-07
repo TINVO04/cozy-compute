@@ -21,6 +21,7 @@ import { type Me } from '../../lib/api';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
 import { Button } from '../../ui/primitives';
+import './panels-polish.css';
 
 export interface TableSummary {
   id: string;
@@ -1058,24 +1059,32 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
 
   return (
     <div className="backdrop" role="dialog" aria-modal="true" aria-label="CLB Bida H2S Biên Hòa">
-      <div className="modal bida-modal" style={{ maxWidth: 860, width: '95vw', padding: 0 }}>
-        <div
-          className="modal-header"
-          style={{ padding: '12px 20px', background: '#09090b', borderBottom: '1px solid #27272a' }}
-        >
-          <div className="row" style={{ gap: 10 }}>
-            <span style={{ fontSize: 22 }}>🎱</span>
-            <div>
-              <h2 style={{ margin: 0, fontSize: 18, color: '#facc15', fontWeight: 800 }}>
+      <div className="modal bida-modal" style={{ maxWidth: 880, width: '95vw', padding: 0 }}>
+        <div className="bida-header">
+          <div className="row" style={{ gap: 12, minWidth: 0 }}>
+            <span style={{ fontSize: 22, flexShrink: 0 }} aria-hidden="true">
+              🎱
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <h2
+                style={{
+                  margin: 0,
+                  fontSize: 18,
+                  color: '#facc15',
+                  fontWeight: 800,
+                  letterSpacing: '-0.01em',
+                }}
+              >
                 CLB BIDA H2S · BIÊN HÒA
               </h2>
-              <span className="muted" style={{ fontSize: 12 }}>
+              <span style={{ fontSize: 12.5, color: '#a1a1aa' }}>
                 Trảng Dài · Bàn thi đấu chuẩn Tournament · Phòng lạnh 100%
               </span>
             </div>
           </div>
           <button
-            className="icon-btn"
+            type="button"
+            className="bida-close-btn"
             onClick={() => {
               handleLeaveTable();
               onClose();
@@ -1086,18 +1095,18 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
           </button>
         </div>
 
-        <div style={{ padding: 16 }}>
+        <div className="bida-body">
           {!activeMatch ? (
             <div>
-              <div className="row" style={{ justifyContent: 'space-between', marginBottom: 16 }}>
+              <div className="row between wrap" style={{ gap: 12, marginBottom: 16 }}>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: 16 }}>Danh Sách Bàn Thi Đấu</h3>
-                  <span className="muted" style={{ fontSize: 13 }}>
+                  <h3 style={{ margin: 0, fontSize: 16, color: '#f4f4f5' }}>Danh Sách Bàn Thi Đấu</h3>
+                  <span style={{ fontSize: 13, color: '#a1a1aa' }}>
                     Chọn bàn để giao lưu 1v1 hoặc tự tạo phòng thách đấu
                   </span>
                 </div>
-                <div className="row" style={{ gap: 8 }}>
-                  <Button variant="secondary" onClick={handleStartSolo}>
+                <div className="row wrap" style={{ gap: 8 }}>
+                  <Button variant="secondary" className="bida-solo-btn" onClick={handleStartSolo}>
                     <Play size={15} /> Luyện Tập Solo
                   </Button>
                   <Button variant="primary" onClick={() => setCreating(true)}>
@@ -1109,46 +1118,67 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
               {creating ? (
                 <div
                   style={{
-                    background: '#18181b',
+                    background: '#171c27',
                     padding: 16,
-                    borderRadius: 8,
-                    border: '1px solid #3f3f46',
+                    borderRadius: 12,
+                    border: '1px solid #2e374d',
                     marginBottom: 16,
                   }}
                 >
-                  <h4 style={{ margin: '0 0 12px', color: '#facc15' }}>Thiết Lập Bàn Bida Mới</h4>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+                  <h4 style={{ margin: '0 0 12px', color: '#facc15', fontSize: 15 }}>
+                    Thiết Lập Bàn Bida Mới
+                  </h4>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
+                      gap: 12,
+                      marginBottom: 12,
+                    }}
+                  >
                     <div>
-                      <label style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>Tên bàn đấu:</label>
+                      <label style={{ fontSize: 12, color: '#cbd5e1', display: 'block', marginBottom: 4 }}>
+                        Tên bàn đấu:
+                      </label>
                       <input
                         type="text"
                         value={tableName}
                         onChange={(e) => setTableName(e.target.value)}
                         className="input"
-                        style={{ width: '100%' }}
+                        style={{
+                          width: '100%',
+                          background: '#0f131c',
+                          borderColor: '#334155',
+                          color: '#f8fafc',
+                        }}
                         maxLength={35}
                       />
                     </div>
                     <div>
-                      <label style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
+                      <label style={{ fontSize: 12, color: '#cbd5e1', display: 'block', marginBottom: 4 }}>
                         Thể loại & Chế độ thi đấu:
                       </label>
                       <select
                         value={tableType}
                         onChange={(e) => setTableType(e.target.value as typeof tableType)}
                         className="input"
-                        style={{ width: '100%' }}
+                        style={{
+                          width: '100%',
+                          background: '#0f131c',
+                          borderColor: '#334155',
+                          color: '#f8fafc',
+                        }}
                       >
-                        <option value="8ball_2p">👥 8-Ball Pool (Đấu 2 Người Cùng Máy / Pass & Play)</option>
-                        <option value="8ball_ai">🤖 8-Ball Pool (Đấu Với AI Minh Long Hạng A)</option>
-                        <option value="carom_ai">🔴 Carom 3 Băng (Đấu Với Trọng Tài Huy)</option>
-                        <option value="practice">🎯 Luyện Tập Tự Do (Solo Practice)</option>
-                        <option value="online">🌐 8-Ball Pool Online (Chờ Người Chơi Khác)</option>
+                        <option value="8ball_2p">8-Ball Pool (Đấu 2 Người Cùng Máy / Pass & Play)</option>
+                        <option value="8ball_ai">8-Ball Pool (Đấu Với AI Minh Long Hạng A)</option>
+                        <option value="carom_ai">Carom 3 Băng (Đấu Với Trọng Tài Huy)</option>
+                        <option value="practice">Luyện Tập Tự Do (Solo Practice)</option>
+                        <option value="online">8-Ball Pool Online (Chờ Người Chơi Khác)</option>
                       </select>
                     </div>
                   </div>
                   <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
-                    <Button variant="secondary" onClick={() => setCreating(false)}>
+                    <Button variant="secondary" className="bida-solo-btn" onClick={() => setCreating(false)}>
                       Hủy
                     </Button>
                     <Button variant="primary" onClick={handleCreateRoom}>
@@ -1158,51 +1188,39 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
                 </div>
               ) : null}
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
-                  gap: 12,
-                }}
-              >
+              <div className="bida-table-grid">
                 {tables.map((tbl) => {
                   const isWaiting = tbl.status === 'waiting';
                   return (
                     <div
                       key={tbl.id}
+                      className="bida-table-card"
                       style={{
-                        background: '#18181b',
-                        borderRadius: 8,
-                        padding: 14,
-                        border: isWaiting ? '1px solid #10b981' : '1px solid #27272a',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
+                        borderColor: isWaiting ? '#10b981' : '#2a3140',
                       }}
                     >
-                      <div>
-                        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-                          <span style={{ fontWeight: 700, fontSize: 15, color: '#f8fafc' }}>{tbl.name}</span>
+                      <div className="stack" style={{ gap: 8 }}>
+                        <div className="row between" style={{ alignItems: 'flex-start', gap: 8 }}>
+                          <span style={{ fontWeight: 700, fontSize: 15, color: '#f8fafc', lineHeight: 1.3 }}>
+                            {tbl.name}
+                          </span>
                           <span
+                            className="bida-mode-badge"
                             style={{
-                              fontSize: 11,
-                              padding: '2px 6px',
-                              borderRadius: 4,
                               background: tbl.isLocal2P
-                                ? 'rgba(59, 130, 246, 0.2)'
+                                ? 'rgba(59, 130, 246, 0.22)'
                                 : tbl.isAi
-                                  ? 'rgba(168, 85, 247, 0.2)'
+                                  ? 'rgba(168, 85, 247, 0.22)'
                                   : isWaiting
-                                    ? 'rgba(16, 185, 129, 0.2)'
-                                    : 'rgba(234, 179, 8, 0.2)',
+                                    ? 'rgba(16, 185, 129, 0.22)'
+                                    : 'rgba(234, 179, 8, 0.22)',
                               color: tbl.isLocal2P
-                                ? '#60a5fa'
+                                ? '#93c5fd'
                                 : tbl.isAi
-                                  ? '#c084fc'
+                                  ? '#d8b4fe'
                                   : isWaiting
-                                    ? '#34d399'
-                                    : '#facc15',
-                              fontWeight: 600,
+                                    ? '#6ee7b7'
+                                    : '#fde047',
                             }}
                           >
                             {tbl.isLocal2P
@@ -1214,9 +1232,9 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
                                   : 'Đang thi đấu (2/2)'}
                           </span>
                         </div>
-                        <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
+                        <div style={{ fontSize: 13, color: '#a1a1aa', lineHeight: 1.55 }}>
                           Thể loại:{' '}
-                          <strong>
+                          <strong style={{ color: '#e4e4e7' }}>
                             {tbl.mode === '8ball'
                               ? '8-Ball Pool'
                               : tbl.mode === 'carom'
@@ -1224,17 +1242,17 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
                                 : 'Tập luyện'}
                           </strong>
                           <br />
-                          Chủ bàn: <strong>{tbl.hostName}</strong>
+                          Chủ bàn: <strong style={{ color: '#e4e4e7' }}>{tbl.hostName}</strong>
                           {tbl.guestName ? (
                             <>
                               {' '}
-                              vs <strong>{tbl.guestName}</strong>
+                              vs <strong style={{ color: '#e4e4e7' }}>{tbl.guestName}</strong>
                             </>
                           ) : null}
                         </div>
                       </div>
 
-                      <div className="row" style={{ justifyContent: 'flex-end', marginTop: 10 }}>
+                      <div className="row" style={{ justifyContent: 'flex-end' }}>
                         <Button variant="primary" size="sm" onClick={() => handleJoinTable(tbl)}>
                           <Play size={13} /> {tbl.status === 'playing' ? 'Xem trận' : 'Vào Bàn Đấu'}
                         </Button>
@@ -1247,23 +1265,23 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
           ) : (
             <div>
               <div
-                className="row"
+                className="row between wrap"
                 style={{
-                  justifyContent: 'space-between',
-                  background: '#18181b',
-                  padding: '10px 16px',
-                  borderRadius: 8,
+                  gap: 12,
+                  background: '#171c27',
+                  padding: '10px 14px',
+                  borderRadius: 10,
                   marginBottom: 12,
-                  border: '1px solid #27272a',
+                  border: '1px solid #2b3447',
                 }}
               >
-                <div className="row" style={{ gap: 16 }}>
-                  <Button variant="secondary" size="sm" onClick={handleLeaveTable}>
+                <div className="row wrap" style={{ gap: 12 }}>
+                  <Button variant="secondary" size="sm" className="bida-solo-btn" onClick={handleLeaveTable}>
                     <ChevronLeft size={15} /> Rời Bàn
                   </Button>
                   <div>
                     <strong style={{ fontSize: 15, color: '#facc15' }}>{activeMatch.name}</strong>
-                    <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>
+                    <span style={{ fontSize: 12, color: '#a1a1aa', marginLeft: 8 }}>
                       (
                       {activeMatch.mode === '8ball'
                         ? '8-Ball Pool'
@@ -1275,11 +1293,13 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
                   </div>
                 </div>
 
-                <div className="row" style={{ gap: 20, alignItems: 'center' }}>
+                <div className="row wrap tabular" style={{ gap: 16, alignItems: 'center' }}>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
                     <div className="row" style={{ gap: 8, alignItems: 'center' }}>
                       <span style={{ fontWeight: 800, color: '#38bdf8' }}>{activeMatch.hostName}:</span>
-                      <span style={{ fontSize: 18, fontWeight: 900 }}>{activeMatch.score1}</span>
+                      <span style={{ fontSize: 18, fontWeight: 900, color: '#ffffff' }}>
+                        {activeMatch.score1}
+                      </span>
                       {activeMatch.mode === '8ball' ? (
                         <span
                           style={{

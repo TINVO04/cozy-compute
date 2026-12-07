@@ -9,6 +9,7 @@ import {
   Server as ServerIcon,
 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { jitteredPollInterval } from '../../lib/cooldown';
 import { Button, ErrorState, LoadingState } from '../../ui/primitives';
 
 interface ServerStatus {
@@ -30,7 +31,7 @@ export function ServerPage() {
   const q = useQuery({
     queryKey: ['admin', 'server'],
     queryFn: () => api<ServerStatus>('/admin/server'),
-    refetchInterval: 10000,
+    refetchInterval: jitteredPollInterval(12_000, 'http:admin'),
   });
   if (q.isPending) return <LoadingState rows={5} />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
@@ -80,7 +81,7 @@ export function ServerPage() {
           detail={`PID ${d.process.pid} · chạy ${duration(d.process.uptimeSeconds)}`}
         />
       </section>
-      <section className="split" style={{ gridTemplateColumns: '1fr 1fr' }}>
+      <section className="admin-split-2">
         <article className="card" style={{ padding: 20 }}>
           <div className="section-title">
             <h3>Môi trường thực thi</h3>

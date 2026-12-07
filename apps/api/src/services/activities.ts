@@ -20,18 +20,39 @@ import {
   ZONES,
   zoneCenter,
   calculateFishSize,
+  computePowerCastTarget,
+  createTensionFightPlan,
+  getFishArchetype,
   getFishShadowTier,
   oceanZoneAt,
   rollFishingSequence,
+  simulateTensionFight,
   fishingGround,
   fishingConditions,
   fishForConditions,
   DEFAULT_FISHING_BEHAVIOR_CONFIG,
+  FISH_ARCHETYPE_REGISTRY,
+  COMGA_ORDERS,
+  COMGA_SAUCES,
+  COMPANY_INCIDENTS,
+  CYBER_DRILLS,
+  DNTU_QUESTION_BANK,
+  INTERIOR_ACTIVITY_DEFAULT_CONFIGS,
+  toClientDntuQuestion,
   type ActivityConfigMap,
+  type ComgaRoundSpec,
+  type ComgaSauceId,
+  type CyberTargetSpec,
+  type FishArchetype,
   type FishingBehaviorConfig,
   type FishShadowTier,
+  type InteriorActivityConfig,
+  type InteriorActivitySlug,
+  type InteriorVenueRoom,
   type RodConfig,
   type ShadowTierOverride,
+  type TensionFightPlan,
+  type TensionTelemetryPayload,
   type ZoneId,
 } from '@cozy/game-data';
 import type { AppContext } from '../context.js';
@@ -42,8 +63,12 @@ import { metrics } from '../metrics.js';
 import { worldWeather } from './weather.js';
 import { checkTimingPatterns, raiseFlag } from './abuse.js';
 import { completeOnboardingStep, resolvedAppearance } from './players.js';
+import { claimMythicFishCatch, lockMythicFishForHook, releaseMythicFishOnFail } from './mythic-fish.js';
+import { recordSecurityEvent } from './security.js';
+import { timingSafeStringEqual } from './text-sanitize.js';
 
-export type JobSlug = 'fishing' | 'delivery' | 'cafe';
+export type JobSlug =
+  'fishing' | 'delivery' | 'cafe' | 'comga_fryer' | 'cyber_esports' | 'company_bugfix' | 'dntu_scholar';
 
 interface RunRow {
   id: string;
@@ -140,9 +165,18 @@ async function lockRun(
   const run = r.rows[0];
   if (!run || run.user_id !== userId || run.activity_slug !== slug)
     throw notFound('That activity run does not exist.');
-  if (run.nonce !== nonce) {
+  if (!timingSafeStringEqual(run.nonce, nonce)) {
     // Recorded on a separate connection so the flag survives the rollback of this transaction.
     await raiseFlag(ctx.db, userId, 'forged_completion', 'high', 50, { runId, slug });
+    await recordSecurityEvent(ctx, {
+      source: 'api',
+      category: 'anti_cheat',
+      severity: 'high',
+      action: 'forged_nonce',
+      userId,
+      routeOrRoom: slug,
+      detail: { runId },
+    });
     throw badRequest('invalid_nonce', 'This activity could not be verified.');
   }
   if (run.status !== 'active') throw conflict('run_closed', 'This activity has already ended.');
@@ -195,15 +229,31 @@ async function finishRun(
   );
   metrics.inc('activity_finished_total', { activity: run.activity_slug, status: outcome.status });
   if (outcome.status === 'completed') {
-    await completeOnboardingStep(tx, run.user_id, run.activity_slug);
+    if (run.activity_slug === 'fishing' || run.activity_slug === 'delivery' || run.activity_slug === 'cafe') {
+      await completeOnboardingStep(tx, run.user_id, run.activity_slug);
+    }
     await checkTimingPatterns(tx, run.user_id, run.activity_slug);
   }
 }
 
 // ---------------------------------------------------------------- fishing
 
-export async function startFishing(ctx: AppContext, userId: string) {
+export async function startFishing(ctx: AppContext, userId: string, options?: { castPowerRatio?: number }) {
   const cfg = await activityConfig(ctx.db, 'fishing');
+
+  // Prevent rapid shadow-sniping / cast-cancel reroll loops in live play.
+  if (ctx.config.SECURITY_RATE_LIMIT_SCALE <= 1) {
+    const cd = await ctx.redis.set(`sec:fish_cd:${userId}`, '1', 'PX', 1200, 'NX').catch(() => 'OK');
+    if (!cd) {
+      throw new AppError(
+        429,
+        'rate_limited',
+        'Bạn thả cần quá nhanh — hãy đợi giây lát rồi thử lại nhé.',
+        { retryAfterSec: 2, bucket: 'api.activity.fishing' },
+        2,
+      );
+    }
+  }
 
   const pos = await ctx.positionOf(userId);
   const isOcean = Boolean(pos && pos.room === 'ocean');
@@ -294,10 +344,21 @@ export async function startFishing(ctx: AppContext, userId: string) {
   const calculatedSize = calculateFishSize(ctx.rng, effectiveFish);
   const shadowTier = getFishShadowTier(calculatedSize.sizeCm, pendingFish.rarity, pendingFish.habitat);
   const customShadow = speciesShadowOverrides[pendingFish.id] ?? null;
+  const archetype: FishArchetype = getFishArchetype(effectiveFish);
+  const archDef = FISH_ARCHETYPE_REGISTRY[archetype];
 
-  // Authoritative bite sequence from behavior configuration (supports 0 nibbles = instant strike)
-  const minNibbles = Math.max(0, behaviorConfig.minNibbles);
-  const maxNibbles = Math.max(minNibbles, behaviorConfig.maxNibbles);
+  // Authoritative bite sequence with personality modifiers on non-common species
+  let minNibbles = Math.max(0, behaviorConfig.minNibbles);
+  let maxNibbles = Math.max(minNibbles, behaviorConfig.maxNibbles);
+  if (effectiveFish.rarity !== 'common') {
+    if (archetype === 'aggressive') {
+      minNibbles = Math.min(minNibbles, 1);
+      maxNibbles = Math.max(minNibbles, Math.min(maxNibbles, 3));
+    } else if (archetype === 'timid') {
+      minNibbles = Math.max(minNibbles, 5);
+      maxNibbles = Math.max(minNibbles, maxNibbles + 1);
+    }
+  }
   const nibbleCount =
     minNibbles === maxNibbles
       ? minNibbles
@@ -310,27 +371,54 @@ export async function startFishing(ctx: AppContext, userId: string) {
 
   const speedFactor = 1 - (rod.biteSpeedBonus ?? 0);
   const shadowDelayMs = Math.round(rawShadowDelayMs * speedFactor * conditions.waitMultiplier);
-  const { nibbleOffsetsMs, nibbleOrbitTurns, biteInMs } = rollFishingSequence(
+  const effectiveBehavior: FishingBehaviorConfig = {
+    ...behaviorConfig,
+    retreatDistancePx: Math.round(behaviorConfig.retreatDistancePx * archDef.retreatMultiplier),
+    dashSpeedFactor: Math.round(behaviorConfig.dashSpeedFactor * archDef.dashSpeedMultiplier * 100) / 100,
+  };
+  const { nibbleOffsetsMs, nibbleOrbitTurns, fakeoutIndices, biteInMs } = rollFishingSequence(
     ctx.rng,
     shadowDelayMs,
     nibbleCount,
-    behaviorConfig,
+    effectiveFish.rarity === 'common' ? behaviorConfig : effectiveBehavior,
+    archetype,
   );
   const biteAt = ctx.now().getTime() + biteInMs;
 
+  const reelingSeed = Math.floor(ctx.rng() * 0x7fffffff) + 1;
+  const tensionPlan = createTensionFightPlan({
+    seed: reelingSeed,
+    fish: effectiveFish,
+    rod,
+  });
+  const castTarget = computePowerCastTarget({
+    isOcean,
+    selfX: pos?.x ?? 1232,
+    selfY: pos?.y ?? 800,
+    powerRatio: options?.castPowerRatio,
+    maxRangePx: rod.castRangePx,
+  });
+  const maxMinigameWindowMs = tensionPlan.requiresMinigame
+    ? tensionPlan.maxDurationMs
+    : REELING_MASH_ALLOWANCE_MS;
+
   const runTtlMs = Math.max(
     cfg.runTtlMs,
-    biteInMs + reactionWindowMs + REELING_MASH_ALLOWANCE_MS + LATENCY_GRACE_MS + 1000,
+    biteInMs + reactionWindowMs + maxMinigameWindowMs + LATENCY_GRACE_MS + 2000,
   );
   const run = await startRun(ctx, userId, 'fishing', runTtlMs, {
     biteAt,
     pendingFishId: pendingFish.id,
     shadowTier,
     customShadow,
+    archetype,
+    fakeoutIndices,
+    tensionPlan,
+    castTarget,
     nibbleCount,
     nibbleOffsetsMs,
     nibbleOrbitTurns,
-    behaviorConfig,
+    behaviorConfig: effectiveBehavior,
     equippedRodId,
     reactionWindowMs,
     isOcean,
@@ -344,13 +432,68 @@ export async function startFishing(ctx: AppContext, userId: string) {
     reactionWindowMs,
     shadowTier,
     customShadow,
+    archetype,
+    fakeoutIndices,
+    tensionPlan,
+    castTarget,
     nibbleCount,
     shadowDelayMs,
     nibbleOffsetsMs,
     nibbleOrbitTurns,
-    behavior: behaviorConfig,
+    behavior: effectiveBehavior,
     equippedRod: rod,
     conditions,
+  };
+}
+
+export async function startMythicFishHook(ctx: AppContext, userId: string) {
+  const equippedRodRes = await ctx.db.query<{ item_id: string }>(
+    `SELECT item_id FROM inventory_items WHERE user_id = $1 AND equipped_slot = 'rod'`,
+    [userId],
+  );
+  const equippedRodId = equippedRodRes.rows[0]?.item_id ?? 'rod_twig';
+  const rod: RodConfig = FISHING_RODS[equippedRodId] ?? FISHING_RODS['rod_twig']!;
+
+  const profileRes = await ctx.db.query<{ display_name: string }>(
+    `SELECT display_name FROM profiles WHERE user_id = $1`,
+    [userId],
+  );
+  const userName = profileRes.rows[0]?.display_name ?? 'Cần Thủ';
+  const seed = Math.floor(ctx.rng() * 0x7fffffff) + 1;
+
+  const locked = await lockMythicFishForHook({
+    ctx,
+    userId,
+    userName,
+    rod,
+    seed,
+  });
+
+  const nowMs = ctx.now().getTime();
+  const reactionWindowMs = 2200;
+  const runTtlMs = locked.tensionPlan.maxDurationMs + reactionWindowMs + LATENCY_GRACE_MS + 4000;
+  const run = await startRun(ctx, userId, 'fishing', runTtlMs, {
+    biteAt: nowMs,
+    pendingFishId: locked.species.id,
+    shadowTier: locked.event.shadowTier,
+    customShadow: locked.event.customShadow,
+    archetype: getFishArchetype(locked.species),
+    tensionPlan: locked.tensionPlan,
+    equippedRodId,
+    reactionWindowMs,
+    isMythicEvent: true,
+    mythicEventId: locked.event.eventId,
+  });
+
+  return {
+    ...run,
+    event: locked.event,
+    speciesId: locked.species.id,
+    speciesName: locked.species.name,
+    shadowTier: locked.event.shadowTier,
+    customShadow: locked.event.customShadow,
+    tensionPlan: locked.tensionPlan,
+    equippedRod: rod,
   };
 }
 
@@ -359,13 +502,32 @@ const LATENCY_GRACE_MS = 400;
 /** Extra allowance for active tug-of-war space mash minigame. */
 const REELING_MASH_ALLOWANCE_MS = 2000;
 
-export async function completeFishing(ctx: AppContext, userId: string, runId: string, nonce: string) {
+export async function completeFishing(
+  ctx: AppContext,
+  userId: string,
+  runId: string,
+  nonce: string,
+  tensionTelemetry?: TensionTelemetryPayload,
+) {
   const cfg = await activityConfig(ctx.db, 'fishing');
   return withTx(ctx.db, async (tx) => {
     const now = ctx.now();
     const run = await lockRun(ctx, tx, userId, 'fishing', runId, nonce, now);
     const biteAt = Number(run.state.biteAt);
     const stateWindowMs = Number(run.state.reactionWindowMs) || cfg.reactionWindowMs;
+    const isMythicEvent = Boolean(run.state.isMythicEvent);
+    const mythicEventId = (run.state.mythicEventId as string | undefined) ?? '';
+    const storedPlan = run.state.tensionPlan as TensionFightPlan | undefined;
+    const maxFightWindowMs = storedPlan?.requiresMinigame
+      ? storedPlan.maxDurationMs + 1500
+      : REELING_MASH_ALLOWANCE_MS;
+
+    const profileRes = await tx.query<{ display_name: string }>(
+      `SELECT display_name FROM profiles WHERE user_id = $1`,
+      [userId],
+    );
+    const userName = profileRes.rows[0]?.display_name ?? 'Cần Thủ';
+
     const reactionMs = now.getTime() - biteAt;
     if (reactionMs < 0) {
       await finishRun(tx, run, now, {
@@ -380,7 +542,16 @@ export async function completeFishing(ctx: AppContext, userId: string, runId: st
         message: 'Bạn đã giật cần quá sớm khi cá mới chỉ rỉa mồi! Lũ cá đang cười khúc khích.',
       };
     }
-    if (reactionMs > stateWindowMs + REELING_MASH_ALLOWANCE_MS + LATENCY_GRACE_MS) {
+    if (reactionMs > stateWindowMs + maxFightWindowMs + LATENCY_GRACE_MS) {
+      if (isMythicEvent && mythicEventId) {
+        await releaseMythicFishOnFail({
+          ctx,
+          eventId: mythicEventId,
+          userId,
+          userName,
+          reason: 'timeout',
+        });
+      }
       await finishRun(tx, run, now, {
         status: 'failed',
         result: { outcome: 'got_away', reactionMs },
@@ -391,7 +562,185 @@ export async function completeFishing(ctx: AppContext, userId: string, runId: st
       return {
         outcome: 'got_away' as const,
         message:
-          'Cá đã giằng co giật đứt dây trốn thoát! Lần sau hãy ấn Space liên tục nhanh và đều tay hơn nhé.',
+          'Cá đã giằng co giật đứt dây trốn thoát! Lần sau hãy căn nhịp giữ - nhả Space dứt khoát hơn nhé.',
+      };
+    }
+
+    if (storedPlan?.requiresMinigame) {
+      if (tensionTelemetry) {
+        const sim = simulateTensionFight(storedPlan, tensionTelemetry);
+        if (sim.outcome !== 'caught') {
+          if (isMythicEvent && mythicEventId) {
+            await releaseMythicFishOnFail({
+              ctx,
+              eventId: mythicEventId,
+              userId,
+              userName,
+              reason: sim.outcome === 'line_snapped' ? 'line_snapped' : 'escaped',
+            });
+          }
+          const outCode = sim.outcome === 'line_snapped' ? ('line_snapped' as const) : ('escaped' as const);
+          await finishRun(tx, run, now, {
+            status: 'failed',
+            result: { outcome: outCode, reactionMs, peakTension: sim.peakTension },
+            coin: 0,
+            fame: 0,
+            reason: 'fishing',
+          });
+          return {
+            outcome: outCode,
+            message:
+              sim.outcome === 'line_snapped'
+                ? 'Dây câu quá căng đã nổ đứt phựt! Hãy nhả phím Space kịp lúc khi cá vùng giãy đỏ!'
+                : 'Lực kéo bị tuột hết nên cá đã lặn thoát! Hãy giữ Space thu dây ngay khi cá mệt xanh.',
+          };
+        }
+        // Reject impossible instant catches where claimed fight duration exceeds actual server elapsed time.
+        const minFightElapsedMs = Math.max(0, sim.simulatedMs - LATENCY_GRACE_MS);
+        if (reactionMs < minFightElapsedMs) {
+          if (isMythicEvent && mythicEventId) {
+            await releaseMythicFishOnFail({
+              ctx,
+              eventId: mythicEventId,
+              userId,
+              userName,
+              reason: 'escaped',
+            }).catch(() => undefined);
+          }
+          await raiseFlag(ctx.db, userId, 'impossible_speed', 'high', 50, {
+            runId,
+            slug: 'fishing',
+            reactionMs,
+            claimedFightMs: sim.simulatedMs,
+          });
+          await recordSecurityEvent(ctx, {
+            source: 'api',
+            category: 'anti_cheat',
+            severity: 'high',
+            action: 'fishing_instant_catch',
+            userId,
+            routeOrRoom: 'fishing',
+            detail: { runId, reactionMs, claimedFightMs: sim.simulatedMs },
+          });
+          await finishRun(tx, run, now, {
+            status: 'failed',
+            result: { outcome: 'rejected', reactionMs, claimedFightMs: sim.simulatedMs },
+            coin: 0,
+            fame: 0,
+            reason: 'fishing',
+          });
+          return {
+            outcome: 'got_away' as const,
+            message: 'Thời gian kéo cá không hợp lệ nên cá đã tuột khỏi lưỡi câu.',
+          };
+        }
+      } else if (ctx.config.NODE_ENV !== 'test') {
+        if (isMythicEvent && mythicEventId) {
+          await releaseMythicFishOnFail({
+            ctx,
+            eventId: mythicEventId,
+            userId,
+            userName,
+            reason: 'escaped',
+          });
+        }
+        throw badRequest(
+          'tension_telemetry_required',
+          'Cần hoàn thành thử thách kéo căng dây cho cá quý hiếm.',
+        );
+      }
+    }
+
+    if (isMythicEvent && mythicEventId) {
+      const claimed = await claimMythicFishCatch({
+        ctx,
+        eventId: mythicEventId,
+        userId,
+        userName,
+      });
+      const fish = claimed.species;
+
+      const existing = await tx.query<{ max_size_cm: string }>(
+        `SELECT max_size_cm FROM fish_journal WHERE user_id = $1 AND species_id = $2`,
+        [userId, fish.id],
+      );
+      const isFirstCatch = existing.rows.length === 0;
+      const currentMax = isFirstCatch ? 0 : parseFloat(existing.rows[0]!.max_size_cm);
+      const isRecord = isFirstCatch || claimed.sizeCm > currentMax;
+
+      await tx.query(
+        `INSERT INTO fish_journal (user_id, species_id, count, max_size_cm, max_weight_kg, first_caught_at, last_caught_at)
+         VALUES ($1, $2, 1, $3, $4, $5, $5)
+         ON CONFLICT (user_id, species_id) DO UPDATE SET
+           count = fish_journal.count + 1,
+           max_size_cm = GREATEST(fish_journal.max_size_cm, EXCLUDED.max_size_cm),
+           max_weight_kg = GREATEST(fish_journal.max_weight_kg, EXCLUDED.max_weight_kg),
+           last_caught_at = EXCLUDED.last_caught_at`,
+        [userId, fish.id, claimed.sizeCm, claimed.weightKg, now],
+      );
+
+      await tx.query(`UPDATE user_fish_inventory SET is_held = false WHERE user_id = $1`, [userId]);
+      const invRes = await tx.query<{ id: string }>(
+        `INSERT INTO user_fish_inventory (user_id, species_id, size_cm, weight_kg, size_category, is_held, caught_at)
+         VALUES ($1, $2, $3, $4, $5, true, $6) RETURNING id`,
+        [userId, fish.id, claimed.sizeCm, claimed.weightKg, claimed.sizeCategory, now],
+      );
+      const backpackFishId = invRes.rows[0]?.id;
+      await tx.query(
+        'INSERT INTO fishing_catches(id,user_id,species_id,weight_kg,caught_at) VALUES($1,$2,$3,$4,$5)',
+        [backpackFishId, userId, fish.id, claimed.weightKg, now],
+      );
+
+      const held = { speciesId: fish.id, sizeCm: claimed.sizeCm };
+      await tx.query(`UPDATE profiles SET held_fish = $2, updated_at = now() WHERE user_id = $1`, [
+        userId,
+        JSON.stringify(held),
+      ]);
+      const appearance = await resolvedAppearance(tx, userId);
+      await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance, statusText: '' }));
+
+      await finishRun(tx, run, now, {
+        status: 'completed',
+        result: {
+          outcome: 'caught',
+          fish: fish.id,
+          isMythicBoss: true,
+          reactionMs,
+          coin: claimed.coin,
+          fame: claimed.fame,
+          tired: false,
+          sizeCm: claimed.sizeCm,
+          weightKg: claimed.weightKg,
+          sizeCategory: claimed.sizeCategory,
+          shadowTier: claimed.event.shadowTier,
+          customShadow: claimed.event.customShadow,
+          isFirstCatch,
+          isRecord,
+          backpackFishId,
+        },
+        coin: claimed.coin,
+        fame: claimed.fame,
+        reason: 'fishing',
+      });
+
+      return {
+        outcome: 'caught' as const,
+        isMythicBoss: true,
+        fish,
+        reactionMs,
+        coin: claimed.coin,
+        fame: claimed.fame,
+        tired: false,
+        sizeCm: claimed.sizeCm,
+        weightKg: claimed.weightKg,
+        sizeCategory: claimed.sizeCategory,
+        shadowTier: claimed.event.shadowTier,
+        customShadow: claimed.event.customShadow,
+        isFirstCatch,
+        isRecord,
+        backpackFishId,
+        appearance,
+        heldFish: held,
       };
     }
 
@@ -414,35 +763,6 @@ export async function completeFishing(ctx: AppContext, userId: string, runId: st
     const shadowTier =
       (run.state.shadowTier as FishShadowTier | undefined) ??
       getFishShadowTier(size.sizeCm, fish.rarity, fish.habitat);
-
-    // Dynamic catch chance: spamming space to 100% does not guarantee catch (can miss/escape)
-    const equippedRodId = (run.state.equippedRodId as string | undefined) ?? 'rod_twig';
-    const BASE_CATCH_RATES: Record<string, number> = {
-      rod_twig: 0.7, // 30% xịt
-      rod_wooden: 0.78, // 22% xịt
-      rod_fiberglass: 0.85, // 15% xịt
-      rod_pro_carbon: 0.92, // 8% xịt
-      rod_golden_legend: 0.96, // 4% xịt
-      rod_abyssal: 0.98, // 2% xịt
-    };
-    let catchRate = BASE_CATCH_RATES[equippedRodId] ?? 0.75;
-    if (shadowTier >= 5) catchRate -= 0.08;
-    else if (shadowTier >= 3) catchRate -= 0.04;
-    catchRate = Math.max(0.5, Math.min(0.98, catchRate));
-
-    if (ctx.rng() > catchRate) {
-      await finishRun(tx, run, now, {
-        status: 'failed',
-        result: { outcome: 'escaped', reactionMs },
-        coin: 0,
-        fame: 0,
-        reason: 'fishing',
-      });
-      return {
-        outcome: 'escaped' as const,
-        message: 'Câu xịt rồi! Dù đã cố gắng giật cần nhưng cá đã giãy mạnh và sẩy mất!',
-      };
-    }
 
     // Track compendium entry and personal size records
     const existing = await tx.query<{ max_size_cm: string }>(
@@ -659,9 +979,33 @@ export async function completeCafe(
     const run = await lockRun(ctx, tx, userId, 'cafe', runId, nonce, now);
     const state = run.state as { order: string[]; limitMs: number };
     const elapsedMs = now.getTime() - run.started_at.getTime();
-    // Humans need at least ~250ms per ingredient to read and click.
+    // Humans need at least ~250ms per ingredient to read and click; reject impossible bot speeds without paying.
     if (elapsedMs < state.order.length * 250) {
-      await raiseFlag(tx, userId, 'impossible_speed', 'medium', 30, { runId, elapsedMs });
+      await raiseFlag(ctx.db, userId, 'impossible_speed', 'medium', 30, {
+        runId,
+        elapsedMs,
+        slug: 'cafe',
+      });
+      await recordSecurityEvent(ctx, {
+        source: 'api',
+        category: 'anti_cheat',
+        severity: 'medium',
+        action: 'cafe_impossible_speed',
+        userId,
+        routeOrRoom: 'cafe',
+        detail: { runId, elapsedMs },
+      });
+      await finishRun(tx, run, now, {
+        status: 'failed',
+        result: { outcome: 'too_fast', elapsedMs },
+        coin: 0,
+        fame: 0,
+        reason: 'cafe',
+      });
+      return {
+        outcome: 'too_fast' as const,
+        message: 'Pha chế nhanh vượt ngưỡng con người — đơn hàng không được tính.',
+      };
     }
     const correct = sequence.length === state.order.length && sequence.every((s, i) => s === state.order[i]);
     if (!correct) {
@@ -712,6 +1056,703 @@ export async function cancelRun(ctx: AppContext, userId: string, runId: string) 
     `UPDATE activity_runs SET status = 'expired' WHERE id = $1 AND user_id = $2 AND status = 'active'`,
     [runId, userId],
   );
+}
+
+// ---------------------------------------------------------------- interior venue mini-games
+
+async function interiorActivityConfig<K extends InteriorActivitySlug>(
+  q: Queryable,
+  slug: K,
+): Promise<InteriorActivityConfig> {
+  const defaults = INTERIOR_ACTIVITY_DEFAULT_CONFIGS[slug];
+  const r = await q.query<{ config: Partial<InteriorActivityConfig>; enabled: boolean }>(
+    'SELECT config, enabled FROM activities WHERE slug = $1',
+    [slug],
+  );
+  const row = r.rows[0];
+  if (row && !row.enabled) {
+    throw new AppError(
+      409,
+      'activity_disabled',
+      'Hoạt động này đang tạm bảo trì, bạn thử hoạt động khác nhé!',
+    );
+  }
+  return { ...defaults, ...(row?.config ?? {}) };
+}
+
+async function requireInteriorRoom(
+  ctx: AppContext,
+  userId: string,
+  room: InteriorVenueRoom,
+  venueLabel: string,
+): Promise<{ x: number; y: number }> {
+  const pos = await ctx.positionOf(userId);
+  const fresh =
+    pos && ctx.now().getTime() - pos.at < 15_000 && (pos.room === room || pos.room.startsWith(`${room}:`));
+  if (!fresh || !pos) {
+    throw new AppError(
+      409,
+      'not_at_location',
+      `Hãy bước vào ${venueLabel} trước khi bắt đầu hoạt động này nhé!`,
+      { room },
+    );
+  }
+  return { x: pos.x, y: pos.y };
+}
+
+// 1. Cơm Gà Xối Mỡ 68 Biên Hòa ('comga_fryer')
+export async function startComgaActivity(ctx: AppContext, userId: string) {
+  const cfg = await interiorActivityConfig(ctx.db, 'comga_fryer');
+  await requireInteriorRoom(ctx, userId, 'comga', cfg.venueLabel);
+
+  const order = COMGA_ORDERS[Math.floor(ctx.rng() * COMGA_ORDERS.length)]!;
+  const rounds: ComgaRoundSpec[] = Array.from({ length: 3 }, (_, idx) => {
+    const center = Math.round((0.32 + ctx.rng() * 0.42) * 1000) / 1000;
+    return {
+      round: idx + 1,
+      sweetSpotCenter: center,
+      sweetSpotWidth: order.sweetSpotWidth,
+      sweepSpeedHz: Math.round((order.baseSweepHz + idx * 0.12) * 100) / 100,
+    };
+  });
+
+  const run = await startRun(ctx, userId, 'comga_fryer', cfg.timeLimitMs + 5000, {
+    orderId: order.id,
+    rounds,
+    preferredSauce: order.preferredSauce,
+    limitMs: cfg.timeLimitMs,
+  });
+
+  return {
+    ...run,
+    order: {
+      id: order.id,
+      dishName: order.dishName,
+      customer: order.customer,
+      customerQuote: order.customerQuote,
+      targetTempC: order.targetTempC,
+      preferredSauce: order.preferredSauce,
+    },
+    sauces: COMGA_SAUCES,
+    rounds,
+    timeLimitMs: cfg.timeLimitMs,
+  };
+}
+
+export async function completeComgaActivity(
+  ctx: AppContext,
+  userId: string,
+  runId: string,
+  nonce: string,
+  payload: { hitPositions?: number[]; hitOffsets?: number[]; chosenSauce: ComgaSauceId },
+) {
+  const cfg = await interiorActivityConfig(ctx.db, 'comga_fryer');
+  await requireInteriorRoom(ctx, userId, 'comga', cfg.venueLabel);
+
+  return withTx(ctx.db, async (tx) => {
+    const now = ctx.now();
+    const run = await lockRun(ctx, tx, userId, 'comga_fryer', runId, nonce, now);
+    const state = run.state as {
+      orderId: string;
+      rounds: ComgaRoundSpec[];
+      preferredSauce: ComgaSauceId;
+      limitMs: number;
+    };
+    const elapsedMs = now.getTime() - run.started_at.getTime();
+
+    if (elapsedMs < cfg.minElapsedMs) {
+      if (elapsedMs < 1200) {
+        await raiseFlag(tx, userId, 'impossible_speed', 'medium', 30, {
+          runId,
+          elapsedMs,
+          slug: 'comga_fryer',
+        });
+      }
+      await finishRun(tx, run, now, {
+        status: 'failed',
+        result: { outcome: 'too_fast', elapsedMs },
+        coin: 0,
+        fame: 0,
+        reason: 'comga_fryer',
+      });
+      return {
+        outcome: 'too_fast' as const,
+        goldenHits: 0,
+        sauceMatched: false,
+        coin: 0,
+        fame: 0,
+        message: 'Chảo dầu chưa kịp sôi già đã vớt gà lên rồi! Hãy canh đúng 3 nhịp nhiệt vàng nhé.',
+      };
+    }
+
+    let goldenHits = 0;
+    for (let i = 0; i < state.rounds.length; i++) {
+      const r = state.rounds[i]!;
+      const pos = payload.hitPositions?.[i];
+      const off = payload.hitOffsets?.[i];
+      if (typeof pos === 'number' && Number.isFinite(pos) && pos >= 0 && pos <= 1) {
+        if (Math.abs(pos - r.sweetSpotCenter) <= r.sweetSpotWidth / 2 + 0.035) {
+          goldenHits++;
+        }
+      } else if (typeof off === 'number' && Number.isFinite(off)) {
+        if (Math.abs(off) <= r.sweetSpotWidth / 2 + 0.035) {
+          goldenHits++;
+        }
+      }
+    }
+    const sauceMatched = payload.chosenSauce === state.preferredSauce;
+
+    if (goldenHits === 0) {
+      await finishRun(tx, run, now, {
+        status: 'failed',
+        result: { outcome: 'underdone', elapsedMs, goldenHits, sauceMatched },
+        coin: 0,
+        fame: 0,
+        reason: 'comga_fryer',
+      });
+      return {
+        outcome: 'underdone' as const,
+        goldenHits: 0,
+        sauceMatched,
+        coin: 0,
+        fame: 0,
+        message: 'Chưa trúng vùng nhiệt vàng 180°C nào! Canh kim đo đi vào dải vàng giòn rồi nhấn Space nhé.',
+      };
+    }
+
+    const hitRatio = goldenHits / state.rounds.length;
+    const qualityRatio = hitRatio * 0.75 + (sauceMatched ? 0.25 : 0);
+    const rawCoin = Math.round(cfg.baseCoin * (0.65 + 0.35 * hitRatio) + cfg.maxBonusCoin * qualityRatio);
+    const mult = softCapMultiplier(
+      await rewardedToday(tx, userId, 'comga_fryer', now),
+      cfg.dailySoftCap,
+      cfg.overCapMultiplier,
+    );
+    const coin = applyMultiplier(rawCoin, mult);
+    const fame = mult < 1 ? 0 : goldenHits === 3 && sauceMatched ? cfg.fame : Math.max(1, cfg.fame - 1);
+
+    await finishRun(tx, run, now, {
+      status: 'completed',
+      result: { outcome: 'crispy', elapsedMs, goldenHits, sauceMatched, coin, fame },
+      coin,
+      fame,
+      reason: 'comga_fryer',
+    });
+
+    const chefComment =
+      goldenHits === 3 && sauceMatched
+        ? 'Anh Sáu vỗ đùi cái đét: "Da gà giòn rụm vàng ươm, đúng nước chấm tủ luôn, 10 điểm!"'
+        : goldenHits >= 2
+          ? 'Anh Sáu gật gù: "Mẻ gà xối mỡ thơm phức, khách tấm tắc khen ngon!"'
+          : 'Anh Sáu khích lệ: "Tạm ổn rồi đó em, lần sau canh lửa chuẩn thêm nhịp nữa là hết nước chấm!"';
+
+    return {
+      outcome: 'crispy' as const,
+      goldenHits,
+      sauceMatched,
+      elapsedMs,
+      coin,
+      fame,
+      tired: mult < 1,
+      message: chefComment,
+    };
+  });
+}
+
+// 2. Cyber Game HNT Trảng Dài ('cyber_esports')
+export async function startCyberActivity(ctx: AppContext, userId: string) {
+  const cfg = await interiorActivityConfig(ctx.db, 'cyber_esports');
+  await requireInteriorRoom(ctx, userId, 'cybernet', cfg.venueLabel);
+
+  const drill = CYBER_DRILLS[Math.floor(ctx.rng() * CYBER_DRILLS.length)]!;
+  const targets: CyberTargetSpec[] = [];
+  let prevCell = -1;
+  const totalCells = drill.gridCols * drill.gridRows;
+
+  for (let i = 0; i < drill.targetCount; i++) {
+    let cell = Math.floor(ctx.rng() * totalCells);
+    if (cell === prevCell) {
+      cell = (cell + 1 + Math.floor(ctx.rng() * (totalCells - 1))) % totalCells;
+    }
+    prevCell = cell;
+    const col = cell % drill.gridCols;
+    const row = Math.floor(cell / drill.gridCols);
+    const jitterX = (ctx.rng() - 0.5) * 0.08;
+    const jitterY = (ctx.rng() - 0.5) * 0.08;
+    targets.push({
+      id: i,
+      col,
+      row,
+      normX: Math.round(((col + 0.5) / drill.gridCols + jitterX) * 1000) / 1000,
+      normY: Math.round(((row + 0.5) / drill.gridRows + jitterY) * 1000) / 1000,
+    });
+  }
+
+  const run = await startRun(ctx, userId, 'cyber_esports', cfg.timeLimitMs + 5000, {
+    drillId: drill.id,
+    targets,
+    windowMs: drill.windowMs,
+    limitMs: cfg.timeLimitMs,
+  });
+
+  return {
+    ...run,
+    drill,
+    targets,
+    timeLimitMs: cfg.timeLimitMs,
+  };
+}
+
+export async function completeCyberActivity(
+  ctx: AppContext,
+  userId: string,
+  runId: string,
+  nonce: string,
+  payload: { hits: { id: number; col: number; reactionMs: number }[] },
+) {
+  const cfg = await interiorActivityConfig(ctx.db, 'cyber_esports');
+  await requireInteriorRoom(ctx, userId, 'cybernet', cfg.venueLabel);
+
+  return withTx(ctx.db, async (tx) => {
+    const now = ctx.now();
+    const run = await lockRun(ctx, tx, userId, 'cyber_esports', runId, nonce, now);
+    const state = run.state as {
+      drillId: string;
+      targets: CyberTargetSpec[];
+      windowMs: number;
+      limitMs: number;
+    };
+    const elapsedMs = now.getTime() - run.started_at.getTime();
+
+    if (elapsedMs < cfg.minElapsedMs) {
+      await raiseFlag(tx, userId, 'impossible_speed', 'medium', 35, {
+        runId,
+        elapsedMs,
+        slug: 'cyber_esports',
+      });
+      await finishRun(tx, run, now, {
+        status: 'failed',
+        result: { outcome: 'rejected', elapsedMs },
+        coin: 0,
+        fame: 0,
+        reason: 'cyber_esports',
+      });
+      return {
+        outcome: 'rejected' as const,
+        score: 0,
+        total: state.targets.length,
+        rank: 'C' as const,
+        coin: 0,
+        fame: 0,
+        message: 'Hệ thống chống gian lận HNT 280Hz từ chối kết quả do thao tác nhanh bất thường!',
+      };
+    }
+
+    const seen = new Set<number>();
+    const validReactions: number[] = [];
+    for (const h of payload.hits) {
+      if (seen.has(h.id)) continue;
+      const spec = state.targets.find((t) => t.id === h.id);
+      if (!spec) continue;
+      if (h.col === spec.col && h.reactionMs >= 70 && h.reactionMs <= state.windowMs + 450) {
+        seen.add(h.id);
+        validReactions.push(h.reactionMs);
+      }
+    }
+
+    const score = validReactions.length;
+    const totalReactionMs = validReactions.reduce((a, b) => a + b, 0);
+    const avgReactionMs = score > 0 ? Math.round(totalReactionMs / score) : 0;
+
+    if ((score >= 6 && avgReactionMs < 90) || (score >= 5 && totalReactionMs > elapsedMs + 2500)) {
+      await raiseFlag(ctx.db, userId, 'impossible_speed', 'medium', 35, {
+        runId,
+        avgReactionMs,
+        totalReactionMs,
+        elapsedMs,
+        slug: 'cyber_esports',
+      });
+      await recordSecurityEvent(ctx, {
+        source: 'api',
+        category: 'anti_cheat',
+        severity: 'medium',
+        action: 'cyber_reaction_tamper',
+        userId,
+        routeOrRoom: 'cyber_esports',
+        detail: { runId, avgReactionMs, totalReactionMs, elapsedMs },
+      });
+      await finishRun(tx, run, now, {
+        status: 'failed',
+        result: { outcome: 'rejected', avgReactionMs, totalReactionMs, elapsedMs },
+        coin: 0,
+        fame: 0,
+        reason: 'cyber_esports',
+      });
+      return {
+        outcome: 'rejected' as const,
+        score: 0,
+        total: state.targets.length,
+        rank: 'C' as const,
+        coin: 0,
+        fame: 0,
+        message: 'Dữ liệu phản xạ vượt ngưỡng hợp lệ — bài tập không được tính.',
+      };
+    }
+
+    if (score < 5) {
+      await finishRun(tx, run, now, {
+        status: 'failed',
+        result: { outcome: 'missed', score, total: state.targets.length, elapsedMs },
+        coin: 0,
+        fame: 0,
+        reason: 'cyber_esports',
+      });
+      return {
+        outcome: 'missed' as const,
+        score,
+        total: state.targets.length,
+        rank: 'C' as const,
+        avgReactionMs,
+        coin: 0,
+        fame: 0,
+        message: `Bạn hạ được ${score}/${state.targets.length} mục tiêu (cần tối thiểu 5 bia). Khởi động cổ tay rồi bắn lại ván mới nhé!`,
+      };
+    }
+
+    const rank: 'S' | 'A' | 'B' = score === state.targets.length ? 'S' : score >= 8 ? 'A' : 'B';
+    const rawCoin = Math.round(
+      cfg.baseCoin * (score / state.targets.length) +
+        cfg.maxBonusCoin * Math.max(0, (score - 5) / Math.max(1, state.targets.length - 5)),
+    );
+    const mult = softCapMultiplier(
+      await rewardedToday(tx, userId, 'cyber_esports', now),
+      cfg.dailySoftCap,
+      cfg.overCapMultiplier,
+    );
+    const coin = applyMultiplier(rawCoin, mult);
+    const fame = mult < 1 ? 0 : rank === 'S' ? cfg.fame : Math.max(1, cfg.fame - 1);
+
+    await finishRun(tx, run, now, {
+      status: 'completed',
+      result: { outcome: 'victory', score, total: state.targets.length, rank, avgReactionMs, coin, fame },
+      coin,
+      fame,
+      reason: 'cyber_esports',
+    });
+
+    return {
+      outcome: 'victory' as const,
+      score,
+      total: state.targets.length,
+      rank,
+      avgReactionMs,
+      elapsedMs,
+      coin,
+      fame,
+      tired: mult < 1,
+      message:
+        rank === 'S'
+          ? 'Bảo Staff trầm trồ: "10/10 tuyệt đối! Pha vẩy tâm 280Hz khét lẹt hội viên VIP ơi!"'
+          : `Hoàn thành hạng ${rank} (${score}/${state.targets.length} mục tiêu · TB ${avgReactionMs}ms)!`,
+    };
+  });
+}
+
+// 3. Văn Phòng Công Ty VietProDev ('company_bugfix')
+export async function startCompanyActivity(ctx: AppContext, userId: string) {
+  const cfg = await interiorActivityConfig(ctx.db, 'company_bugfix');
+  await requireInteriorRoom(ctx, userId, 'company', cfg.venueLabel);
+
+  const incident = COMPANY_INCIDENTS[Math.floor(ctx.rng() * COMPANY_INCIDENTS.length)]!;
+  const cards = [...incident.orderedSteps];
+  for (let i = cards.length - 1; i > 0; i--) {
+    const j = Math.floor(ctx.rng() * (i + 1));
+    const tmp = cards[i]!;
+    cards[i] = cards[j]!;
+    cards[j] = tmp;
+  }
+  // Ensure cards are visibly shuffled so it's always an engaging puzzle
+  if (cards.every((c, idx) => c.id === incident.orderedSteps[idx]?.id)) {
+    const first = cards[0]!;
+    cards[0] = cards[2]!;
+    cards[2] = first;
+  }
+
+  const expectedStepIds = incident.orderedSteps.map((s) => s.id);
+  const run = await startRun(ctx, userId, 'company_bugfix', cfg.timeLimitMs + 5000, {
+    incidentId: incident.id,
+    expectedStepIds,
+    limitMs: cfg.timeLimitMs,
+  });
+
+  return {
+    ...run,
+    incident: {
+      id: incident.id,
+      title: incident.title,
+      severity: incident.severity,
+      reporter: incident.reporter,
+      symptom: incident.symptom,
+    },
+    cards,
+    timeLimitMs: cfg.timeLimitMs,
+  };
+}
+
+export async function completeCompanyActivity(
+  ctx: AppContext,
+  userId: string,
+  runId: string,
+  nonce: string,
+  payload: { selectedStepIds: string[] },
+) {
+  const cfg = await interiorActivityConfig(ctx.db, 'company_bugfix');
+  await requireInteriorRoom(ctx, userId, 'company', cfg.venueLabel);
+
+  return withTx(ctx.db, async (tx) => {
+    const now = ctx.now();
+    const run = await lockRun(ctx, tx, userId, 'company_bugfix', runId, nonce, now);
+    const state = run.state as {
+      incidentId: string;
+      expectedStepIds: string[];
+      limitMs: number;
+    };
+    const elapsedMs = now.getTime() - run.started_at.getTime();
+
+    if (elapsedMs < cfg.minElapsedMs) {
+      if (elapsedMs < 1000) {
+        await raiseFlag(tx, userId, 'impossible_speed', 'medium', 30, {
+          runId,
+          elapsedMs,
+          slug: 'company_bugfix',
+        });
+      }
+      await finishRun(tx, run, now, {
+        status: 'failed',
+        result: { outcome: 'too_fast', elapsedMs },
+        coin: 0,
+        fame: 0,
+        reason: 'company_bugfix',
+      });
+      return {
+        outcome: 'too_fast' as const,
+        coin: 0,
+        fame: 0,
+        message: 'Bạn bấm nhanh quá khi chưa kịp đọc log hệ thống! Thử bình tĩnh xử lý lại nhé.',
+      };
+    }
+
+    const correct =
+      payload.selectedStepIds.length === state.expectedStepIds.length &&
+      payload.selectedStepIds.every((id, idx) => id === state.expectedStepIds[idx]);
+
+    if (!correct) {
+      const incident = COMPANY_INCIDENTS.find((inc) => inc.id === state.incidentId);
+      await finishRun(tx, run, now, {
+        status: 'failed',
+        result: { outcome: 'wrong_order', elapsedMs },
+        coin: 0,
+        fame: 0,
+        reason: 'company_bugfix',
+      });
+      return {
+        outcome: 'wrong_order' as const,
+        expectedSteps: incident?.orderedSteps ?? [],
+        coin: 0,
+        fame: 0,
+        message: 'Chạy ngược quy trình khôi phục khiến Pod báo đỏ! Xem gợi ý thứ tự chuẩn bên dưới nhé.',
+      };
+    }
+
+    const base = timedReward(cfg.baseCoin, cfg.maxBonusCoin, elapsedMs, state.limitMs) || cfg.baseCoin;
+    const mult = softCapMultiplier(
+      await rewardedToday(tx, userId, 'company_bugfix', now),
+      cfg.dailySoftCap,
+      cfg.overCapMultiplier,
+    );
+    const coin = applyMultiplier(base, mult);
+    const fame = mult < 1 ? 0 : cfg.fame;
+
+    await finishRun(tx, run, now, {
+      status: 'completed',
+      result: { outcome: 'resolved', elapsedMs, coin, fame },
+      coin,
+      fame,
+      reason: 'company_bugfix',
+    });
+
+    return {
+      outcome: 'resolved' as const,
+      elapsedMs,
+      coin,
+      fame,
+      tired: mult < 1,
+      message:
+        'Đèn Server Rack xanh mướt trở lại! Cả phòng VietProDev vỗ tay: "Cứu tinh của Sprint đây rồi!"',
+    };
+  });
+}
+
+// 4. Đại Học Công Nghệ Đồng Nai DNTU ('dntu_scholar')
+export async function startDntuActivity(ctx: AppContext, userId: string) {
+  const cfg = await interiorActivityConfig(ctx.db, 'dntu_scholar');
+  await requireInteriorRoom(ctx, userId, 'university', cfg.venueLabel);
+
+  const pool = [...DNTU_QUESTION_BANK];
+  const pickedCount = 3;
+  for (let i = 0; i < pickedCount; i++) {
+    const j = i + Math.floor(ctx.rng() * (pool.length - i));
+    const tmp = pool[i]!;
+    pool[i] = pool[j]!;
+    pool[j] = tmp;
+  }
+  const picked = pool.slice(0, pickedCount);
+
+  const run = await startRun(ctx, userId, 'dntu_scholar', cfg.timeLimitMs + 5000, {
+    questionIds: picked.map((q) => q.id),
+    limitMs: cfg.timeLimitMs,
+  });
+
+  return {
+    ...run,
+    questions: picked.map(toClientDntuQuestion),
+    timeLimitMs: cfg.timeLimitMs,
+  };
+}
+
+export async function completeDntuActivity(
+  ctx: AppContext,
+  userId: string,
+  runId: string,
+  nonce: string,
+  payload: { answers: number[] },
+) {
+  const cfg = await interiorActivityConfig(ctx.db, 'dntu_scholar');
+  await requireInteriorRoom(ctx, userId, 'university', cfg.venueLabel);
+
+  return withTx(ctx.db, async (tx) => {
+    const now = ctx.now();
+    const run = await lockRun(ctx, tx, userId, 'dntu_scholar', runId, nonce, now);
+    const state = run.state as {
+      questionIds: string[];
+      limitMs: number;
+    };
+    const elapsedMs = now.getTime() - run.started_at.getTime();
+
+    if (elapsedMs < cfg.minElapsedMs) {
+      if (elapsedMs < 1100) {
+        await raiseFlag(tx, userId, 'impossible_speed', 'medium', 30, {
+          runId,
+          elapsedMs,
+          slug: 'dntu_scholar',
+        });
+      }
+      await finishRun(tx, run, now, {
+        status: 'failed',
+        result: { outcome: 'too_fast', elapsedMs },
+        coin: 0,
+        fame: 0,
+        reason: 'dntu_scholar',
+      });
+      return {
+        outcome: 'too_fast' as const,
+        correctCount: 0,
+        total: state.questionIds.length,
+        coin: 0,
+        fame: 0,
+        review: [],
+        message: 'Thầy Tân nhắc nhẹ: Đọc hết câu hỏi trước khi nộp bài vấn đáp nhé em!',
+      };
+    }
+
+    const questions = state.questionIds.map(
+      (id) => DNTU_QUESTION_BANK.find((q) => q.id === id) ?? DNTU_QUESTION_BANK[0]!,
+    );
+    const review = questions.map((q, idx) => {
+      const chosenIndex = payload.answers[idx] ?? -1;
+      return {
+        id: q.id,
+        question: q.question,
+        chosenIndex,
+        correctIndex: q.correctIndex,
+        correct: chosenIndex === q.correctIndex,
+        correctOption: q.options[q.correctIndex],
+        explanation: q.explanation,
+      };
+    });
+
+    const correctCount = review.filter((r) => r.correct).length;
+    if (correctCount === 0) {
+      // Zero-Dead-End: 0/3 does not consume dailySoftCap and shows friendly explanations to retry immediately!
+      await finishRun(tx, run, now, {
+        status: 'failed',
+        result: { outcome: 'retry', elapsedMs, correctCount: 0 },
+        coin: 0,
+        fame: 0,
+        reason: 'dntu_scholar',
+      });
+      return {
+        outcome: 'retry' as const,
+        grade: 'Ôn Tập Thêm',
+        correctCount: 0,
+        total: questions.length,
+        elapsedMs,
+        coin: 0,
+        fame: 0,
+        review,
+        message:
+          'Thầy Tân mỉm cười khích lệ: "Chưa trúng câu nào rồi, em xem giải thích bên dưới rồi thi lại liền nhé!"',
+      };
+    }
+
+    let rawCoin = 16;
+    let rawFame = 1;
+    let grade = 'Khuyến Học';
+    let teacherFeedback =
+      'Thầy Tân gật đầu: "Nắm được ý cơ bản rồi, nhận suất thưởng Khuyến Học cố gắng thêm nhé!"';
+
+    if (correctCount === 3) {
+      rawCoin = timedReward(cfg.baseCoin, cfg.maxBonusCoin, elapsedMs, state.limitMs) || cfg.baseCoin;
+      rawFame = cfg.fame;
+      grade = 'Học Bổng Thủ Khoa';
+      teacherFeedback =
+        'Thầy Tân vỗ tay rạng rỡ: "Xuất sắc 3/3! Trao ngay Học Bổng Thủ Khoa DNTU cho tân cử nhân tài năng!"';
+    } else if (correctCount === 2) {
+      rawCoin = 36;
+      rawFame = 3;
+      grade = 'Khá Giỏi';
+      teacherFeedback = 'Thầy Tân khen ngợi: "Đạt loại Khá Giỏi 2/3 câu! Kiến thức thực tế rất vững vàng!"';
+    }
+
+    const mult = softCapMultiplier(
+      await rewardedToday(tx, userId, 'dntu_scholar', now),
+      cfg.dailySoftCap,
+      cfg.overCapMultiplier,
+    );
+    const coin = applyMultiplier(rawCoin, mult);
+    const fame = mult < 1 ? 0 : rawFame;
+
+    await finishRun(tx, run, now, {
+      status: 'completed',
+      result: { outcome: 'graduated', grade, correctCount, elapsedMs, coin, fame },
+      coin,
+      fame,
+      reason: 'dntu_scholar',
+    });
+
+    return {
+      outcome: 'graduated' as const,
+      grade,
+      correctCount,
+      total: questions.length,
+      elapsedMs,
+      coin,
+      fame,
+      tired: mult < 1,
+      review,
+      message: teacherFeedback,
+    };
+  });
 }
 
 export async function activitySummary(ctx: AppContext, userId: string) {

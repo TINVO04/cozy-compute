@@ -1,7 +1,22 @@
-import { Redis } from 'ioredis';
+import { Redis, type RedisOptions } from 'ioredis';
 
-export function createRedis(url: string): Redis {
-  return new Redis(url, { maxRetriesPerRequest: 2, enableOfflineQueue: true, lazyConnect: false });
+export function createRedis(url: string, password?: string): Redis {
+  const opts: RedisOptions = {
+    maxRetriesPerRequest: 2,
+    enableOfflineQueue: true,
+    commandTimeout: 3000,
+    connectTimeout: 5000,
+    lazyConnect: false,
+    retryStrategy: (times: number) => Math.min(times * 150, 2000),
+    ...(password ? { password } : {}),
+  };
+  const client = new Redis(url, opts);
+  client.on('error', (err) => {
+    if (process.env.NODE_ENV !== 'test') {
+      console.error('[redis] connection error:', err.message);
+    }
+  });
+  return client;
 }
 
 export type { Redis };

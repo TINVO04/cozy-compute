@@ -1,5 +1,35 @@
-import type { ShadowTierInfo } from '@cozy/game-data';
+import { OCEAN_HEIGHT, OCEAN_WIDTH, TILE, type ShadowTierInfo } from '@cozy/game-data';
 import type Phaser from 'phaser';
+
+/**
+ * Builds a GeometryMask restricting fish shadows strictly to open water pixels:
+ * - In TownScene: covers WATER (cols 35..47, rows 20..31) while carving out PIER (cols 38..39, rows 20..29)
+ *   so even 1000px-5000px shadows glide underneath the wooden pier & grassy shore without spilling onto land.
+ * - In OceanScene: covers the navigable river/sea channel inside outer banks.
+ */
+export function createWaterSurfaceMask(scene: Phaser.Scene): {
+  mask: Phaser.Display.Masks.GeometryMask | null;
+  maskGraphics: Phaser.GameObjects.Graphics | null;
+} {
+  try {
+    if (!scene?.make?.graphics) return { mask: null, maskGraphics: null };
+    const mg = scene.make.graphics({ x: 0, y: 0 }, false);
+    mg.fillStyle(0xffffff, 1);
+    if (scene.scene?.key === 'ocean') {
+      mg.fillRect(32, 32, OCEAN_WIDTH - 64, OCEAN_HEIGHT - 64);
+    } else {
+      // Left of Pier (cols 35..38, rows 20..32)
+      mg.fillRect(35 * TILE, 20 * TILE, 3 * TILE, 12 * TILE);
+      // Right of Pier (cols 40..48, rows 20..32)
+      mg.fillRect(40 * TILE, 20 * TILE, 8 * TILE, 12 * TILE);
+      // South of Pier tip (cols 38..40, rows 30..32)
+      mg.fillRect(38 * TILE, 30 * TILE, 2 * TILE, 2 * TILE);
+    }
+    return { mask: mg.createGeometryMask(), maskGraphics: mg };
+  } catch {
+    return { mask: null, maskGraphics: null };
+  }
+}
 
 /**
  * Top-down realistic organic fish silhouette for Phaser 3:
@@ -48,8 +78,33 @@ export function drawOrganicFishShadow(
   g.translateCanvas(cx, cy);
   g.rotateCanvas(angle);
 
-  // 1. Ethereal Bioluminescent Glow / Mythic Aura
-  if (tier.hasGlow || tier.hasCrown) {
+  // 1. Ethereal Bioluminescent Glow / Mythic / Divine / Eternal Aura
+  if (tier.hasEternalRings) {
+    const pulse = 0.09 + Math.sin(time * 0.004) * 0.03;
+    g.fillStyle(0xa855f7, pulse * fadeAlpha);
+    g.fillEllipse(0, 0, len * 1.52, wid * 2.35);
+    g.fillStyle(0xfde047, pulse * 0.55 * fadeAlpha);
+    g.fillEllipse(0, 0, len * 1.18, wid * 1.65);
+
+    // Rotating Astral Astrolabe Rings underwater
+    const ringR = Math.max(wid * 0.92, len * 0.34);
+    g.lineStyle(1.6, 0xe879f9, 0.42 * fadeAlpha);
+    g.strokeCircle(0, 0, ringR);
+    g.lineStyle(1.2, 0xfde047, 0.48 * fadeAlpha);
+    for (let k = 0; k < 6; k++) {
+      const a = time * 0.0018 + (k * Math.PI) / 3;
+      g.fillStyle(k % 2 === 0 ? 0xfde047 : 0xe879f9, 0.72 * fadeAlpha);
+      g.fillCircle(Math.cos(a) * ringR, Math.sin(a) * ringR * 0.78, Math.max(2, wid * 0.035));
+    }
+  } else if (tier.hasDivineHalo) {
+    const pulse = 0.08 + Math.sin(time * 0.0035) * 0.025;
+    g.fillStyle(0xf8fafc, pulse * fadeAlpha);
+    g.fillEllipse(0, 0, len * 1.45, wid * 2.15);
+    g.fillStyle(0xfef08a, pulse * 0.7 * fadeAlpha);
+    g.fillEllipse(0, 0, len * 1.15, wid * 1.55);
+    g.lineStyle(1.4, 0xfef08a, 0.38 * fadeAlpha);
+    g.strokeEllipse(len * 0.22, 0, wid * 0.95, wid * 1.25);
+  } else if (tier.hasGlow || tier.hasCrown) {
     const glowColor = tier.hasCrown ? 0xfef08a : 0x38bdf8;
     const pulse = 0.05 + Math.sin(time * 0.003) * 0.02;
     g.fillStyle(glowColor, pulse * fadeAlpha);
@@ -187,8 +242,54 @@ export function drawCanvasOrganicFishShadow(
   ctx.translate(cx, cy);
   ctx.rotate(angle);
 
-  // 1. Bioluminescent Glow / Mythic Aura (Soft radial falloff gradient)
-  if (tier.hasGlow || tier.hasCrown) {
+  // 1. Bioluminescent Glow / Mythic / Divine / Eternal Aura (Soft radial falloff gradient)
+  if (tier.hasEternalRings) {
+    const glowR = Math.max(len * 0.78, wid * 1.55);
+    const glowGrad = ctx.createRadialGradient(0, 0, Math.max(1, wid * 0.18), 0, 0, glowR);
+    glowGrad.addColorStop(0, `rgba(232, 121, 249, ${0.38 * fadeAlpha})`);
+    glowGrad.addColorStop(0.45, `rgba(253, 224, 71, ${0.18 * fadeAlpha})`);
+    glowGrad.addColorStop(0.75, `rgba(168, 85, 247, ${0.1 * fadeAlpha})`);
+    glowGrad.addColorStop(1, 'rgba(88, 28, 135, 0)');
+    ctx.fillStyle = glowGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    const ringR = Math.max(wid * 0.92, len * 0.34);
+    ctx.save();
+    ctx.strokeStyle = `rgba(232, 121, 249, ${0.45 * fadeAlpha})`;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, ringR, ringR * 0.78, time * 0.0008, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (let k = 0; k < 6; k++) {
+      const a = time * 0.0018 + (k * Math.PI) / 3;
+      ctx.fillStyle =
+        k % 2 === 0 ? `rgba(253, 224, 71, ${0.82 * fadeAlpha})` : `rgba(232, 121, 249, ${0.82 * fadeAlpha})`;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * ringR, Math.sin(a) * ringR * 0.78, Math.max(2, wid * 0.035), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (tier.hasDivineHalo) {
+    const glowR = Math.max(len * 0.72, wid * 1.45);
+    const glowGrad = ctx.createRadialGradient(0, 0, Math.max(1, wid * 0.18), 0, 0, glowR);
+    glowGrad.addColorStop(0, `rgba(248, 250, 252, ${0.38 * fadeAlpha})`);
+    glowGrad.addColorStop(0.45, `rgba(253, 230, 138, ${0.2 * fadeAlpha})`);
+    glowGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = glowGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = `rgba(254, 240, 138, ${0.48 * fadeAlpha})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(len * 0.22, 0, wid * 0.52, wid * 0.72, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (tier.hasGlow || tier.hasCrown) {
     const glowR = Math.max(len * 0.65, wid * 1.3);
     const glowGrad = ctx.createRadialGradient(0, 0, Math.max(1, wid * 0.2), 0, 0, glowR);
     if (tier.hasCrown) {

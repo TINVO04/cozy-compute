@@ -1,5 +1,6 @@
 import { SHOWROOM_PEDESTALS, type FishShadowTier, type ShadowTierInfo, type ZoneId } from '@cozy/game-data';
 import { create } from 'zustand';
+import { localStore, STORAGE_KEYS } from './storage';
 import {
   type AdminWeatherOverride,
   type WeatherTelemetry,
@@ -22,7 +23,7 @@ export type Panel =
   | 'backpack'
   | 'tackle'
   | 'events'
-  | 'ai'
+  | 'daily'
   | 'friends'
   | 'apartments'
   | 'profile'
@@ -33,8 +34,34 @@ export type Panel =
   | 'farm-password'
   | 'farm-plot'
   | 'farm-silo'
-  | 'farm-shop';
+  | 'farm-shop'
+  | 'farm-barn'
+  | 'farm-artisan'
+  | 'farm-orders'
+  | 'farm-upgrades'
+  | 'farm-tractor'
+  | 'farm-helpers'
+  | 'farm-market';
 export type Activity = null | 'fishing' | 'delivery' | 'cafe';
+
+export type RoomKind =
+  | 'martial'
+  | 'town'
+  | 'showroom'
+  | 'apartment'
+  | 'company'
+  | 'university'
+  | 'comga'
+  | 'bida'
+  | 'cybernet'
+  | 'farm'
+  | 'farm_valley'
+  | 'ocean'
+  | 'cave';
+
+export function isFarmRoomKind(kind: RoomKind): kind is 'farm' | 'farm_valley' {
+  return kind === 'farm' || kind === 'farm_valley';
+}
 
 export interface Toast {
   id: number;
@@ -67,20 +94,10 @@ interface UiState {
   activity: Activity;
   zone: ZoneId | null;
   connection: 'connecting' | 'online' | 'reconnecting' | 'offline';
+  connectionNote: string | null;
+  connectionBlocked: boolean;
   room: {
-    kind:
-      | 'martial'
-      | 'town'
-      | 'showroom'
-      | 'apartment'
-      | 'company'
-      | 'university'
-      | 'comga'
-      | 'bida'
-      | 'cybernet'
-      | 'farm'
-      | 'ocean'
-      | 'cave';
+    kind: RoomKind;
     ownerId?: string;
     label: string;
   };
@@ -108,7 +125,9 @@ interface UiState {
   setActivity: (a: Activity) => void;
   setZone: (z: ZoneId | null) => void;
   setConnection: (c: UiState['connection']) => void;
+  setConnectionNote: (note: string | null, blocked?: boolean) => void;
   setRoom: (r: UiState['room']) => void;
+  resetSessionState: () => void;
   setMyUserId: (id: string | null) => void;
   toast: (t: Omit<Toast, 'id'>) => void;
   dismissToast: (id: number) => void;
@@ -139,6 +158,8 @@ export const useUi = create<UiState>((set) => ({
   activity: null,
   zone: null,
   connection: 'connecting',
+  connectionNote: null,
+  connectionBlocked: false,
   room: { kind: 'town', label: 'Town' },
   toasts: [],
   chat: [],
@@ -174,10 +195,10 @@ export const useUi = create<UiState>((set) => ({
   weatherOverride: null,
   reducedMotion:
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  muted: typeof localStorage !== 'undefined' && localStorage.getItem('cozy.muted') === '1',
+  muted: localStore.get(STORAGE_KEYS.MUTED) === '1',
   zoom: (() => {
     if (typeof window === 'undefined') return 1;
-    const v = parseFloat(localStorage.getItem('cozy.zoom') || '1');
+    const v = parseFloat(localStore.get(STORAGE_KEYS.ZOOM) || '1');
     return isNaN(v) ? 1 : Math.max(0.5, Math.min(2.5, v));
   })(),
   myUserId: null,
@@ -187,8 +208,35 @@ export const useUi = create<UiState>((set) => ({
   setFarmOwnerId: (farmOwnerId) => set({ farmOwnerId }),
   setActivity: (activity) => set({ activity }),
   setZone: (zone) => set({ zone }),
-  setConnection: (connection) => set({ connection }),
+  setConnection: (connection) =>
+    set((s) => ({
+      connection,
+      ...(connection === 'online' ? { connectionNote: null, connectionBlocked: false } : {}),
+      ...(connection === 'connecting' && !s.connectionBlocked ? { connectionNote: null } : {}),
+    })),
+  setConnectionNote: (connectionNote, blocked = false) => set({ connectionNote, connectionBlocked: blocked }),
   setRoom: (room) => set({ room }),
+  resetSessionState: () =>
+    set({
+      panel: null,
+      activity: null,
+      zone: null,
+      connection: 'connecting',
+      connectionNote: null,
+      connectionBlocked: false,
+      room: { kind: 'town', label: 'Town' },
+      chat: [],
+      delivery: null,
+      inspectUserId: null,
+      cyberStation: null,
+      showroomVehicle: null,
+      showroomPedestalIndex: null,
+      showroomPedestalOverrides: {},
+      editingApartment: false,
+      activePlotIndex: null,
+      farmOwnerId: null,
+      myUserId: null,
+    }),
   setMyUserId: (myUserId) => set({ myUserId }),
   toast: (t) => {
     const id = nextId++;
@@ -204,22 +252,14 @@ export const useUi = create<UiState>((set) => ({
   inspect: (inspectUserId) => set({ inspectUserId }),
   setEditingApartment: (editingApartment) => set({ editingApartment }),
   setMuted: (muted) => {
-    try {
-      localStorage.setItem('cozy.muted', muted ? '1' : '0');
-    } catch {
-      // localStorage may be disabled or full
-    }
+    localStore.set(STORAGE_KEYS.MUTED, muted ? '1' : '0');
     set({ muted });
   },
   setZoom: (z) => {
     set((s) => {
       const next = typeof z === 'function' ? z(s.zoom) : z;
       const clamped = Math.round(Math.max(0.5, Math.min(2.5, next)) * 100) / 100;
-      try {
-        localStorage.setItem('cozy.zoom', String(clamped));
-      } catch {
-        // localStorage may be disabled or full
-      }
+      localStore.set(STORAGE_KEYS.ZOOM, String(clamped));
       return { zoom: clamped };
     });
   },

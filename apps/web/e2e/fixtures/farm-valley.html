@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Farm Valley rendering fixture</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #85b876;
+      }
+      canvas {
+        display: block;
+        image-rendering: pixelated;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      import Phaser from 'phaser';
+      import { FarmValleyScene } from '/src/game/scenes.ts';
+      import { useFarmUi } from '/src/lib/farm-store.ts';
+      import { useUi } from '/src/lib/store.ts';
+      window.farmUi = useUi;
+      window.farmStore = useFarmUi;
+      useUi.setState({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
+      useUi.getState().setWeatherOverride({
+        condition: 'clear',
+        precipitationMm: 0,
+        solarHour: 10,
+        windSpeedKmh: 8,
+        windDirectionDeg: 190,
+        temperatureC: 27,
+      });
+      window.farmValleyPreview = new Phaser.Game({
+        type: Phaser.CANVAS,
+        pixelArt: true,
+        roundPixels: true,
+        scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+        audio: { noAudio: true },
+        banner: false,
+        scene: [FarmValleyScene],
+      });
+    </script>
+  </body>
+</html>

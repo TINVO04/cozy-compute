@@ -36,7 +36,7 @@ export function ShowroomHud() {
   return (
     <div className="hud-bottom" style={{ width: 'calc(100% - 32px)', maxWidth: 780 }}>
       <div className="prompt" role="status" style={{ flexWrap: 'wrap', justifyContent: 'center', gap: 10 }}>
-        <div className="prompt-text">
+        <div className="prompt-text tabular">
           <strong>
             {vehicle
               ? `${vehicle.name}${pedestal ? ` · ${pedestal.category} (${(currentIdx >= 0 ? currentIdx : 0) + 1}/${pedestal.vehicles.length})` : ''}`
@@ -44,7 +44,7 @@ export function ShowroomHud() {
           </strong>
           <span>
             {vehicle
-              ? `${vehicle.brand} · ${vehicle.price.toLocaleString('vi-VN')} Coin · Tốc độ: ${vehicle.speed} px/s (×${(vehicle.speed / 150).toFixed(1)}). Nhấn E hoặc nút ◀ ▶ để đổi xe trên bục.`
+              ? `${vehicle.brand} · ${vehicle.price.toLocaleString('vi-VN')} Xu · Tốc độ: ${vehicle.speed} px/s (×${(vehicle.speed / 150).toFixed(1)}). Nhấn E hoặc nút ◀ ▶ để đổi xe trên bục.`
               : 'WASD / mũi tên: đi quanh phòng · Đến gần một bục xe để xem và mua.'}
           </span>
         </div>

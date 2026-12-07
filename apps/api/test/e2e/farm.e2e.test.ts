@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { TOTAL_FARM_PLOTS } from '@cozy/game-data';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { api, createHarness, makeEligible, register, type Harness } from '../harness.js';
 
-// Default to local PostgreSQL 18 dev database on port 5432 if not explicitly set
+// Default to local PostgreSQL dev database on port 55432 if not explicitly set
 if (!process.env.TEST_DATABASE_URL) {
-  process.env.TEST_DATABASE_URL = 'postgres://cozy:cozy_dev_password@127.0.0.1:5432/cozy_test';
+  process.env.TEST_DATABASE_URL = 'postgres://cozy:cozy_dev_password@127.0.0.1:55432/cozy_test';
 }
 
 let h: Harness;
@@ -30,13 +31,31 @@ async function getProfileFame(userId: string): Promise<number> {
   return r.rows[0]?.fame ?? 0;
 }
 
+async function setFarmLevel(userId: string, level: number) {
+  await h.ctx.db.query(`UPDATE farms SET farm_level = $2, farm_xp = $3 WHERE user_id = $1`, [
+    userId,
+    level,
+    level * 500,
+  ]);
+}
+
+async function seedFarmSilo(userId: string, itemId: string, quantity: number) {
+  const farmRes = await h.ctx.db.query<{ id: string }>(`SELECT id FROM farms WHERE user_id = $1`, [userId]);
+  await h.ctx.db.query(
+    `INSERT INTO farm_warehouse_items (farm_id, item_id, category, quantity)
+     VALUES ($1, $2, 'crop', $3)
+     ON CONFLICT (farm_id, item_id) DO UPDATE SET quantity = farm_warehouse_items.quantity + EXCLUDED.quantity`,
+    [farmRes.rows[0]!.id, itemId, quantity],
+  );
+}
+
 describe('Cozy Farm System E2E Specification', () => {
   // ---------------------------------------------------------------------------
   // TIER 1: FEATURE COVERAGE (Core Functional Happy Paths)
   // ---------------------------------------------------------------------------
   describe('Tier 1: Feature Coverage', () => {
     describe('Core Feature 1: Farm State, Settings & Access Control', () => {
-      it('F1.1: initializes personal farm state on demand with 36 plots and 100-slot warehouse', async () => {
+      it(`F1.1: initializes personal farm state on demand with ${TOTAL_FARM_PLOTS} plots and 100-slot warehouse`, async () => {
         const owner = await register(h);
         const res = await api(h, 'GET', '/api/farm/me', { token: owner.token });
 
@@ -46,14 +65,14 @@ describe('Cozy Farm System E2E Specification', () => {
         expect(res.body.farm.isPublic).toBe(true);
         expect(res.body.farm.hasPassword).toBe(false);
 
-        // Grid plots validation
+        // Grid plots validation (60 main farm plots + 16 flower valley plots = 76 total)
         expect(Array.isArray(res.body.plots)).toBe(true);
-        expect(res.body.plots.length).toBe(36);
+        expect(res.body.plots.length).toBe(TOTAL_FARM_PLOTS);
         for (let i = 0; i < 4; i++) {
           expect(res.body.plots[i].plotIndex).toBe(i);
           expect(res.body.plots[i].isUnlocked).toBe(true);
         }
-        for (let i = 4; i < 36; i++) {
+        for (let i = 4; i < TOTAL_FARM_PLOTS; i++) {
           expect(res.body.plots[i].plotIndex).toBe(i);
           expect(res.body.plots[i].isUnlocked).toBe(false);
         }
@@ -357,6 +376,8 @@ describe('Cozy Farm System E2E Specification', () => {
       it('F3.4: applies bio-fertilizer to accelerate crop growth duration by 50%', async () => {
         const owner = await register(h);
         await makeEligible(h, owner.id, 5000);
+        await api(h, 'GET', '/api/farm/me', { token: owner.token });
+        await setFarmLevel(owner.id, 2);
 
         // Buy seed and fertilizer
         await api(h, 'POST', '/api/farm/shop/buy', {
@@ -611,12 +632,16 @@ describe('Cozy Farm System E2E Specification', () => {
         const contract = me.body.todayContracts[0];
         expect(contract).toBeDefined();
 
-        // Ensure player has the required item
-        await api(h, 'POST', '/api/farm/shop/buy', {
+        // Raw produce cannot be bought directly from Bác Sáu Shop (anti-arbitrage rule)
+        const buyRawBlocked = await api(h, 'POST', '/api/farm/shop/buy', {
           token: owner.token,
           headers: { 'Idempotency-Key': randomUUID() },
           body: { itemId: contract.requiredItemId, quantity: contract.requiredQuantity },
         });
+        expect(buyRawBlocked.status).toBe(400);
+
+        // Stock harvested produce into silo
+        await seedFarmSilo(owner.id, contract.requiredItemId, contract.requiredQuantity);
 
         const preFame = await getProfileFame(owner.id);
         const contractSell = await api(h, 'POST', '/api/farm/shop/sell', {
@@ -873,12 +898,12 @@ describe('Cozy Farm System E2E Specification', () => {
       expect(res.status).toBe(400);
     });
 
-    it('B2.2: rejects off-by-one upper bound plot index (36) on unlock', async () => {
+    it(`B2.2: rejects off-by-one upper bound plot index (${TOTAL_FARM_PLOTS}) on unlock`, async () => {
       const owner = await register(h);
       const res = await api(h, 'POST', '/api/farm/plots/unlock', {
         token: owner.token,
         headers: { 'Idempotency-Key': randomUUID() },
-        body: { plotIndex: 36 },
+        body: { plotIndex: TOTAL_FARM_PLOTS },
       });
       expect(res.status).toBe(400);
     });
@@ -1129,6 +1154,8 @@ describe('Cozy Farm System E2E Specification', () => {
     it('CIT-01: complete economic cultivation loop (Buy -> Plant -> Water -> Grow -> Harvest -> Sell Wholesale)', async () => {
       const owner = await register(h);
       await makeEligible(h, owner.id, 20000);
+      await api(h, 'GET', '/api/farm/me', { token: owner.token });
+      await setFarmLevel(owner.id, 2);
       const startCoins = await getLedgerCoin(owner.id);
 
       // 1. Buy seeds at shop
@@ -1328,12 +1355,8 @@ describe('Cozy Farm System E2E Specification', () => {
       const me = await api(h, 'GET', '/api/farm/me', { token: owner.token });
       const contract = me.body.todayContracts[0];
 
-      // Acquire required item
-      await api(h, 'POST', '/api/farm/shop/buy', {
-        token: owner.token,
-        headers: { 'Idempotency-Key': randomUUID() },
-        body: { itemId: contract.requiredItemId, quantity: contract.requiredQuantity },
-      });
+      // Stock harvested produce into silo
+      await seedFarmSilo(owner.id, contract.requiredItemId, contract.requiredQuantity);
 
       const fulfillRes = await api(h, 'POST', '/api/farm/shop/sell', {
         token: owner.token,
@@ -1357,6 +1380,8 @@ describe('Cozy Farm System E2E Specification', () => {
     it('S4.1: multi-crop 4-plot agricultural season with staggered schedules and wholesale delivery', async () => {
       const owner = await register(h);
       await makeEligible(h, owner.id, 50000);
+      await api(h, 'GET', '/api/farm/me', { token: owner.token });
+      await setFarmLevel(owner.id, 2);
 
       // Buy seeds for 4 plots
       await api(h, 'POST', '/api/farm/shop/buy', {

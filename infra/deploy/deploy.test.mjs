@@ -29,7 +29,16 @@ async function fixture(t) {
   }
   const token = join(root, 'tunnel-token.txt');
   await writeFile(token, 'test-only-token');
-  const secrets = `GAME_DOMAIN=game.example.com\nPOSTGRES_PASSWORD=test-only\nINTERNAL_SECRET=test-only\nLITELLM_MASTER_KEY=test-only\nLITELLM_SALT_KEY=test-only\nADMIN_EMAILS=admin@example.com\nCLOUDFLARE_TUNNEL_TOKEN_FILE=${token.replaceAll('\\', '/')}\n`;
+  const secrets =
+    [
+      'GAME_DOMAIN=game.example.com',
+      `POSTGRES_PASSWORD=${'1'.repeat(64)}`,
+      `INTERNAL_SECRET=${'2'.repeat(64)}`,
+      `LITELLM_MASTER_KEY=${'3'.repeat(64)}`,
+      `LITELLM_SALT_KEY=${'4'.repeat(64)}`,
+      'ADMIN_EMAILS=admin@example.com',
+      `CLOUDFLARE_TUNNEL_TOKEN_FILE=${token.replaceAll('\\', '/')}`,
+    ].join('\n') + '\n';
   await writeFile(join(root, '.env'), secrets);
   await writeFile(join(source, '.env'), 'never-copy-this-secret');
   const operations = [];
@@ -104,5 +113,21 @@ test('unsafe deployment roots and mismatched commits stop before calling Docker'
     deploy({ ...f, environment: { COZY_DEPLOY_DIR: f.root, GITHUB_SHA: previousSha } }),
     /tested/,
   );
+  assert.equal(f.operations.length, 0);
+});
+
+test('weak or duplicate production secrets are rejected before calling Docker', async (t) => {
+  const f = await fixture(t);
+  await writeFile(
+    join(f.root, '.env'),
+    f.secrets.replace(`INTERNAL_SECRET=${'2'.repeat(64)}`, 'INTERNAL_SECRET=dev-change-me'),
+  );
+  await assert.rejects(deploy(f), /strong production secret/);
+
+  await writeFile(
+    join(f.root, '.env'),
+    f.secrets.replace(`INTERNAL_SECRET=${'2'.repeat(64)}`, `INTERNAL_SECRET=${'1'.repeat(64)}`),
+  );
+  await assert.rejects(deploy(f), /distinct/);
   assert.equal(f.operations.length, 0);
 });

@@ -7,10 +7,11 @@ import { startJobs } from './jobs.js';
 import { migrate } from './migrate.js';
 import { createRedis } from './redis.js';
 import { NodemailerService } from './services/mailer.js';
+import { hydrateActiveBlocksFromDb } from './services/security.js';
 
 const config = loadConfig();
 const db = createPool(config.DATABASE_URL, 20);
-const redis = createRedis(config.REDIS_URL);
+const redis = createRedis(config.REDIS_URL, config.REDIS_PASSWORD || undefined);
 const gateway = new LiteLLMGateway(config.LITELLM_URL, config.LITELLM_MASTER_KEY);
 const mailer = new NodemailerService(config);
 
@@ -30,6 +31,8 @@ const { app, ctx } = await buildApp({
 mailer.setLogger?.(app.log);
 
 await migrate(db, (m) => app.log.info(m));
+const hydrated = await hydrateActiveBlocksFromDb(ctx);
+if (hydrated > 0) app.log.info({ hydrated }, 'hydrated active security blocks from database');
 const stopJobs = config.JOBS_ENABLED ? startJobs(ctx) : () => undefined;
 
 await app.listen({ port: config.API_PORT, host: config.API_HOST });

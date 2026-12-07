@@ -13,14 +13,17 @@ import {
   ScrollText,
   Server,
   Settings2,
+  ShieldAlert,
   Users,
 } from 'lucide-react';
 import { useNavigate, useLocation, Routes, Route, Navigate } from 'react-router';
 import { api, num, usd } from '../../lib/api';
+import { jitteredPollInterval } from '../../lib/cooldown';
 import { Brand } from '../Brand';
 import { ErrorState, LoadingState } from '../../ui/primitives';
 import { ModelsPage } from './Models';
 import { PolicyPage } from './Policy';
+import { SecurityPage } from './Security';
 import { ServerPage } from './Server';
 import { AuditPage, FlagsPage, KeysPage, LedgerPage, PlayersPage, ReportsPage, UsagePage } from './Tables';
 import { FishAdminPage } from './FishAdmin';
@@ -28,6 +31,7 @@ import { WeatherAdminPage } from './WeatherAdmin';
 
 const NAV = [
   ['', 'Tổng quan', Gauge],
+  ['security', 'Bảo mật & Chống DDoS', ShieldAlert],
   ['weather', 'Thời tiết & Ánh sáng', CloudSun],
   ['fish', 'Từ điển cá & Size', Fish],
   ['models', 'Mô hình AI', Bot],
@@ -49,16 +53,7 @@ export default function AdminScreen() {
     <div className="admin">
       <nav className="admin-nav" aria-label="Quản trị">
         <Brand />
-        <div
-          style={{
-            padding: '0 0 12px',
-            borderBottom: '1px solid var(--line)',
-            marginBottom: 8,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6,
-          }}
-        >
+        <div className="admin-nav-actions">
           <button
             className="btn btn-secondary"
             style={{
@@ -94,24 +89,18 @@ export default function AdminScreen() {
             <MapIcon size={16} /> Map Editor (32px)
           </button>
         </div>
-        {NAV.map(([id, label, Icon]) => (
-          <button
-            key={id}
-            className="nav-btn"
-            aria-current={section === id}
-            onClick={() => navigate(`/admin${id ? '/' + id : ''}`)}
-          >
-            <Icon size={17} /> {label}
-          </button>
-        ))}
-        <div style={{ marginTop: 'auto', paddingTop: 16, borderTop: '1px solid var(--line)' }}>
-          <button
-            className="nav-btn"
-            style={{ fontWeight: 600, color: 'var(--accent)' }}
-            onClick={() => navigate('/')}
-          >
-            <ArrowLeft size={17} /> Quay lại Game
-          </button>
+        <div className="admin-nav-links">
+          {NAV.map(([id, label, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              className="nav-btn"
+              aria-current={section === id ? 'page' : undefined}
+              onClick={() => navigate(`/admin${id ? '/' + id : ''}`)}
+            >
+              <Icon size={17} /> {label}
+            </button>
+          ))}
         </div>
       </nav>
       <main className="admin-main">
@@ -120,7 +109,9 @@ export default function AdminScreen() {
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            paddingBottom: 16,
+            flexWrap: 'wrap',
+            gap: 10,
+            paddingBottom: 14,
             marginBottom: 20,
             borderBottom: '1px solid var(--line)',
           }}
@@ -132,23 +123,13 @@ export default function AdminScreen() {
               {NAV.find(([id]) => id === section)?.[1] ?? 'Trang quản trị'}
             </strong>
           </div>
-          <button
-            className="btn btn-secondary"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-            onClick={() => navigate('/')}
-          >
-            <ArrowLeft size={16} /> Quay lại Game
-          </button>
+          <span className="pill" style={{ fontSize: 11.5 }}>
+            Cozy Biên Hòa Admin
+          </span>
         </div>
         <Routes>
           <Route index element={<Overview />} />
+          <Route path="security" element={<SecurityPage />} />
           <Route path="fish" element={<FishAdminPage />} />
           <Route path="models" element={<ModelsPage />} />
           <Route path="policy" element={<PolicyPage />} />
@@ -198,7 +179,7 @@ function Overview() {
   const q = useQuery({
     queryKey: ['admin', 'overview'],
     queryFn: () => api<OverviewData>('/admin/overview'),
-    refetchInterval: 15000,
+    refetchInterval: jitteredPollInterval(15_000, 'http:admin'),
   });
   const navigate = useNavigate();
   if (q.isPending) return <LoadingState rows={4} />;
@@ -214,6 +195,13 @@ function Overview() {
           <p className="muted">Trạng thái kinh tế thời gian thực và cổng kết nối AI.</p>
         </div>
         <div className="row">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => navigate('/admin/security')}
+          >
+            <ShieldAlert size={14} /> Bảo mật &amp; Chống DDoS
+          </button>
           <span className={`pill ${d.gatewayHealthy ? 'pill-success' : 'pill-danger'}`}>
             Cổng AI: {d.gatewayHealthy ? 'Hoạt động tốt' : 'Mất kết nối'}
           </span>
@@ -229,8 +217,8 @@ function Overview() {
           sub={`${num(d.stats.players)} tổng cộng · ${d.stats.new_today} mới hôm nay`}
         />
         <Kpi
-          label="Quỹ AI tuần"
-          value={`${usd(d.pool.remainingCents)} còn lại`}
+          label="Quỹ AI tuần (còn lại)"
+          value={usd(d.pool.remainingCents)}
           sub={`Đã đổi ${usd(d.pool.usedCents)} / ${usd(d.pool.totalCents)}`}
         />
         <Kpi
@@ -246,8 +234,16 @@ function Overview() {
         />
       </div>
       <div className="kpis">
-        <Kpi label="Xu phát hành (24h)" value={num(d.stats.coin_issued_today)} />
-        <Kpi label="Xu tiêu thụ (24h)" value={num(d.stats.coin_burned_today)} />
+        <Kpi
+          label="Xu phát hành (24h)"
+          value={num(d.stats.coin_issued_today)}
+          sub="Câu cá, sự kiện & nhiệm vụ"
+        />
+        <Kpi
+          label="Xu tiêu thụ (24h)"
+          value={num(d.stats.coin_burned_today)}
+          sub="Cửa hàng, nâng cấp & dịch vụ"
+        />
         <Kpi
           label="Lượt đổi thưởng (7 ngày)"
           value={num(red('mint', 'completed'))}
@@ -276,17 +272,26 @@ function Kpi({
 }) {
   return (
     <div
-      className="card stat"
+      className={`card stat ${onClick ? 'admin-stat-clickable' : ''}`}
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
-      style={onClick ? { cursor: 'pointer' } : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
     >
       <div className="stat-label">{label}</div>
-      <div className="stat-value" style={{ fontSize: 24 }}>
+      <div className="stat-value tabular" style={{ fontSize: 24 }}>
         {value}
       </div>
-      {sub ? <div className="stat-sub">{sub}</div> : null}
+      {sub ? <div className="stat-sub tabular">{sub}</div> : null}
     </div>
   );
 }

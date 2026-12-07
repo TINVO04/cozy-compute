@@ -1,13 +1,15 @@
 import Phaser from 'phaser';
 import {
+  FARM_BRIDGES,
   FARM_HEIGHT,
-  FARM_POIS,
+  FARM_WATER_RECTS,
   FARM_WIDTH,
   MAP_HEIGHT,
   MAP_WIDTH,
   OCEAN_HEIGHT,
   OCEAN_WIDTH,
   RIVER_BRIDGE,
+  pointInRect,
 } from '@cozy/game-data';
 import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
@@ -29,8 +31,9 @@ function isPointInWater(x: number, y: number): boolean {
 }
 
 function isPointInFarmPond(x: number, y: number): boolean {
-  const p = FARM_POIS.aquaculture_pond;
-  return x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h;
+  const inWater = FARM_WATER_RECTS.some((r) => pointInRect(x, y, r));
+  if (!inWater) return false;
+  return !FARM_BRIDGES.some((b) => pointInRect(x, y, b));
 }
 
 export class PrecipitationSystem {
@@ -219,9 +222,14 @@ export class PrecipitationSystem {
       wy = cam.worldView.y + Math.random() * cam.worldView.height;
       if (wy >= RIVER_BRIDGE.top && wy <= RIVER_BRIDGE.bottom) return;
     } else if (this.scene.scene.key === 'farm') {
-      const pond = FARM_POIS.aquaculture_pond;
-      wx = pond.x + 24 + Math.random() * (pond.w - 48);
-      wy = pond.y + 24 + Math.random() * (pond.h - 48);
+      // Splash on both Lotus Pond (78%) and Lotus Brook (22%), skipping bridges & wooden pier
+      const useBrook = FARM_WATER_RECTS.length > 1 && Math.random() < 0.22;
+      const waterRect = useBrook ? FARM_WATER_RECTS[1]! : FARM_WATER_RECTS[0]!;
+      const padX = Math.min(20, waterRect.w * 0.15);
+      const padY = Math.min(20, waterRect.h * 0.15);
+      wx = waterRect.x + padX + Math.random() * Math.max(8, waterRect.w - padX * 2);
+      wy = waterRect.y + padY + Math.random() * Math.max(8, waterRect.h - padY * 2);
+      if (FARM_BRIDGES.some((b) => pointInRect(wx, wy, b))) return;
     } else {
       const inFountain = Math.random() < 0.2;
       if (inFountain) {

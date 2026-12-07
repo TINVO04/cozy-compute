@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Flag, Home, UserMinus, UserPlus, Volume2, VolumeX } from 'lucide-react';
+import { Flag, Home, Sprout, UserMinus, UserPlus, Volume2, VolumeX } from 'lucide-react';
 import { useState } from 'react';
 import { net } from '../../game/net';
-import { api, formatDateSafe, type PlayerCard } from '../../lib/api';
+import { api, ApiError, formatDateSafe, type PlayerCard } from '../../lib/api';
+import { play } from '../../lib/sound';
 import { qk } from '../../lib/queries';
+import { sanitizeDisplayText } from '../../lib/sanitize';
 import { useUi } from '../../lib/store';
 import { Button, ErrorState, Modal, toastError } from '../../ui/primitives';
 
@@ -29,6 +31,7 @@ function Card({ userId, onClose }: { userId: string; onClose: () => void }) {
     queryFn: () => api<PlayerCard>(`/players/${userId}`),
   });
   const [reporting, setReporting] = useState(false);
+  const [visitingFarm, setVisitingFarm] = useState(false);
   const [reason, setReason] = useState<(typeof REPORT_REASONS)[number][0]>('harassment');
   const [details, setDetails] = useState('');
   const chat = useUi((s) => s.chat);
@@ -141,8 +144,13 @@ function Card({ userId, onClose }: { userId: string; onClose: () => void }) {
   }
 
   return (
-    <Modal title={p.displayName} description={p.statusText || p.title} onClose={onClose} width={440}>
-      <div className="row wrap" style={{ gap: 6 }}>
+    <Modal
+      title={sanitizeDisplayText(p.displayName, { maxLen: 32 }) || 'Cư dân'}
+      description={sanitizeDisplayText(p.statusText || p.title, { maxLen: 80 })}
+      onClose={onClose}
+      width={440}
+    >
+      <div className="row wrap tabular" style={{ gap: 6 }}>
         <span className="pill pill-primary">{p.title}</span>
         <span className="pill pill-reward">{p.fame} Danh tiếng</span>
         {p.apartment ? <span className="pill">Điểm căn hộ {p.apartment.score}</span> : null}
@@ -158,13 +166,33 @@ function Card({ userId, onClose }: { userId: string; onClose: () => void }) {
       {p.isSelf ? null : (
         <div className="stack" style={{ gap: 8 }}>
           <Button
+            loading={visitingFarm}
             onClick={() => {
-              onClose();
-              useUi.getState().setFarmOwnerId(p.id);
-              useUi.getState().setPanel('farm-password');
+              if (visitingFarm) return;
+              setVisitingFarm(true);
+              void api<{ ok: boolean; farmAuthToken: string }>('/api/farm/auth', {
+                method: 'POST',
+                body: { farmOwnerId: p.id },
+              })
+                .then((res) => {
+                  play('pop');
+                  onClose();
+                  void net.goFarm(p.id, `Nông trại của ${p.displayName}`, res.farmAuthToken);
+                })
+                .catch((err) => {
+                  if (err instanceof ApiError && err.status === 401) {
+                    onClose();
+                    useUi.getState().setFarmOwnerId(p.id);
+                    useUi.getState().setPanel('farm-password');
+                    return;
+                  }
+                  play('error');
+                  toastError(err, 'Không thể ghé nông trại');
+                })
+                .finally(() => setVisitingFarm(false));
             }}
           >
-            Ghé nông trại
+            <Sprout size={16} /> Ghé nông trại
           </Button>
           {p.isFriend ? (
             <Button

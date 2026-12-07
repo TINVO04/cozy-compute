@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, LoadingState, Panel } from '../../ui/primitives
 
 interface Entry {
   id: number;
-  currency: 'coin' | 'fame' | 'ai_credit';
+  currency: 'coin' | 'fame' | 'ai_credit' | (string & {});
   amount: number;
   balance_after: number;
   reason_type: string;
@@ -23,18 +23,21 @@ const REASONS: Record<string, string> = {
   event_reward: 'Thưởng sự kiện',
   traffic_fine: 'Phạt vi phạm giao thông',
   shop_purchase: 'Mua sắm tại cửa hàng',
-  ai_mint: 'Đổi thưởng AI Credit',
-  ai_key_allocate: 'Tạo khóa API',
-  ai_key_refund: 'Hoàn trả khóa API',
+  ai_mint: 'Thưởng hệ thống',
+  ai_key_allocate: 'Phân bổ phần thưởng',
+  ai_key_refund: 'Hoàn trả phần thưởng',
 };
 
 export function LedgerPanel({ onClose }: { onClose: () => void }) {
-  const [currency, setCurrency] = useState<'' | 'coin' | 'fame' | 'ai_credit'>('');
+  const [currency, setCurrency] = useState<'' | 'coin' | 'fame'>('');
   const ledger = useQuery({
     queryKey: qk.ledger(currency),
     queryFn: () => api<Entry[]>(`/me/ledger${currency ? `?currency=${currency}` : ''}`),
   });
   const fmt = (c: Entry['currency'], v: number) => (c === 'ai_credit' ? usd(v) : num(v));
+  const currencyLabel = (c: Entry['currency']) =>
+    c === 'coin' ? 'Xu' : c === 'fame' ? 'Danh tiếng' : 'Thưởng hệ thống';
+
   return (
     <Panel
       icon={<Receipt size={18} />}
@@ -48,7 +51,6 @@ export function LedgerPanel({ onClose }: { onClose: () => void }) {
               ['', 'Tất cả'],
               ['coin', 'Xu'],
               ['fame', 'Danh tiếng'],
-              ['ai_credit', 'AI Credit'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -72,10 +74,10 @@ export function LedgerPanel({ onClose }: { onClose: () => void }) {
         <EmptyState
           icon={<Receipt size={22} />}
           title="Chưa có giao dịch nào"
-          body="Mọi biến động Xu, Danh tiếng và AI Credit sẽ được ghi nhận tại đây."
+          body="Mọi biến động Xu và Danh tiếng của bạn sẽ được ghi nhận minh bạch tại đây."
         />
       ) : (
-        <div className="table-wrap" style={{ maxWidth: 900, margin: '0 auto' }}>
+        <div className="table-scroll-wrap" style={{ maxWidth: 920, margin: '0 auto' }}>
           <table className="table">
             <thead>
               <tr>
@@ -89,11 +91,9 @@ export function LedgerPanel({ onClose }: { onClose: () => void }) {
             <tbody>
               {ledger.data.map((e) => (
                 <tr key={e.id}>
-                  <td className="muted">{new Date(e.created_at).toLocaleString('vi-VN')}</td>
+                  <td className="muted tabular">{new Date(e.created_at).toLocaleString('vi-VN')}</td>
                   <td>{REASONS[e.reason_type] ?? e.reason_type}</td>
-                  <td>
-                    {e.currency === 'ai_credit' ? 'AI Credit' : e.currency === 'coin' ? 'Xu' : 'Danh tiếng'}
-                  </td>
+                  <td>{currencyLabel(e.currency)}</td>
                   <td className={`num ${e.amount >= 0 ? 'pos' : 'neg'}`}>
                     {e.amount >= 0 ? '+' : '−'}
                     {fmt(e.currency, Math.abs(e.amount))}

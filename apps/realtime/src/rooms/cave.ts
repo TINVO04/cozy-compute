@@ -1,143 +1,418 @@
 import { randomUUID } from 'node:crypto';
-import type { Client } from '@colyseus/core';
+import type { AuthContext, Client } from '@colyseus/core';
 import {
-  CAVE_BLOCKERS,
+  CAVE_BASE_MAX_HP,
+  CAVE_BLESSINGS,
+  CAVE_COMBO,
+  CAVE_DODGE,
+  CAVE_EXIT,
   CAVE_GATE,
   CAVE_HEIGHT,
   CAVE_MAX_FLOOR,
+  CAVE_POTION,
   CAVE_RESOURCES,
   CAVE_SHOP,
-  CAVE_SPAWN,
   CAVE_STAIRS,
-  CAVE_WEAPONS,
   CAVE_WIDTH,
-  caveFloor,
-  caveNear,
-  getBienHoaDateKey,
   MARTIAL_SKILLS,
+  canSelectCaveFloor,
+  caveActiveBoss,
+  caveComboTier,
+  caveDodgeDestination,
+  caveEnemyLoot,
+  caveFloor,
+  caveFloorChest,
+  caveFloorLayout,
+  caveFloorTitle,
+  caveNear,
+  caveOreLoot,
+  getBienHoaDateKey,
+  getCaveBlessing,
+  getCaveWeapon,
+  isWalkable,
+  rollCaveBlessingChoices,
   type CaveAccount,
+  type CaveAttackKind,
+  type CaveBlessingId,
+  type CaveChest,
+  type CaveComboState,
   type CaveEffect,
   type CaveEnemy,
+  type CaveFloorLayout,
   type CaveOre,
   type CaveResource,
   type CaveSnapshot,
+  type MartialSkillId,
 } from '@cozy/game-data';
-import type { SessionInfo } from '../api.js';
-import { BaseRoom, getDeps, type WorldSpec, type ClientData } from './base.js';
 import type { PlayerState } from '../schema.js';
+import { BaseRoom, getDeps, type AuthenticatedSession, type ClientData, type WorldSpec } from './base.js';
 import { CaveCombat } from './cave-combat.js';
+import { isSafeId } from '../security/guard.js';
+import { consumeEntryTicket, reportRealtimeSecurityEvent } from '../security/redis-security.js';
 
-/** Private expeditions share the MMO movement/chat protocol. All combat is simulated here. */
+interface PendingLoot {
+  requestId: string;
+  item: CaveResource;
+  quantity: number;
+  x: number;
+  y: number;
+  bonusPotion?: boolean;
+}
+
+interface ActiveDodge {
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+  elapsed: number;
+  duration: number;
+}
+
+interface EnemyDotState {
+  bleedTickAt: number;
+  bleedDmg: number;
+  burnTickAt: number;
+  burnDmg: number;
+}
+
+const REQUEST_ID_RE = /^[a-zA-Z0-9-]{8,80}$/;
+const ENEMY_ID_RE = /^enemy-\d+$/;
+const ORE_ID_RE = /^ore-\d+$/;
+
+interface CaveInitData {
+  account: CaveAccount;
+  learned: MartialSkillId[];
+  dailyDateKey: string;
+  clearedFloors: number[];
+  openedChests: number[];
+  killedPerFloor: Record<number, string[]>;
+  minedPerFloor: Record<number, string[]>;
+}
+
+export interface CaveSession extends AuthenticatedSession {
+  caveInit?: CaveInitData;
+}
+
+/** Private expeditions share the MMO movement/chat protocol. All combat is simulated authoritatively here. */
 export class CaveRoom extends BaseRoom {
   override maxClients = 1;
   private ownerId = '';
   private floor = 0;
-  private hp = 100;
+  private layout: CaveFloorLayout = caveFloorLayout(0);
+  private hp: number = CAVE_BASE_MAX_HP;
   private enemies: CaveEnemy[] = [];
   private ores: CaveOre[] = [];
+  private chest: CaveChest | null = null;
   private account: CaveAccount | null = null;
   private nextAction = 0;
   private lastSnapshot = 0;
   private busy = false;
+  private potionBusy = false;
   private runId = randomUUID();
-  private pendingLoot: { requestId: string; item: CaveResource; quantity: number; x: number; y: number }[] =
-    [];
+  private pendingLoot: PendingLoot[] = [];
+  private pendingProgressFloor = 0;
   private nextLootRetry = 0;
   private clearedToday = false;
   private dailyDateKey = '';
   private clearedFloors = new Set<number>();
+  private openedChests = new Set<number>();
   private killedPerFloor = new Map<number, Set<string>>();
   private minedPerFloor = new Map<number, Set<string>>();
+  private activeBlessings: CaveBlessingId[] = [];
+  private shrineChoices: CaveBlessingId[] | null = null;
+  private shrineClaimedFloors = new Set<number>();
+  private comboCount = 0;
+  private comboExpiresAt = 0;
+  private dodgeCooldownUntil = 0;
+  private dodgeInvulnUntil = 0;
+  private dodge: ActiveDodge | null = null;
+  private potionCooldownUntil = 0;
+  private usedPotionRequestIds = new Set<string>();
+  private hazardNextTick = new Map<string, number>();
+  private enemyDots = new Map<string, EnemyDotState>();
   private combat = new CaveCombat((effect) => this.broadcast('cave:martial', effect));
+  protected rng = () => Math.random();
+
+  private hasBlessing(id: CaveBlessingId): boolean {
+    return this.activeBlessings.includes(id);
+  }
+
+  private get maxHp(): number {
+    const bonus = this.hasBlessing('quartz_armor')
+      ? (getCaveBlessing('quartz_armor')?.stats.maxHpBonus ?? 30)
+      : 0;
+    return CAVE_BASE_MAX_HP + bonus;
+  }
 
   protected override playerSpeedFor(d: ClientData, p: PlayerState) {
-    return this.combat.busy || this.hp <= 0 ? 0 : super.playerSpeedFor(d, p);
+    if (this.combat.busy || this.dodge !== null || this.hp <= 0) return 0;
+    let speed = super.playerSpeedFor(d, p);
+    if (this.hasBlessing('swift_dodge')) {
+      speed *= getCaveBlessing('swift_dodge')?.stats.moveSpeedMult ?? 1.15;
+    }
+    for (const h of this.layout.hazards) {
+      if (h.slowFactor && Math.hypot(p.x - h.x, p.y - h.y) <= h.radius) {
+        speed *= h.slowFactor;
+        break;
+      }
+    }
+    return Math.round(speed * 10) / 10;
   }
 
   protected world(): WorldSpec {
-    return { width: CAVE_WIDTH, height: CAVE_HEIGHT, blockers: CAVE_BLOCKERS, spawn: CAVE_SPAWN };
+    return {
+      width: this.layout.width,
+      height: this.layout.height,
+      blockers: this.layout.blockers,
+      spawn: this.layout.spawn,
+    };
   }
+
   protected presenceKey() {
     return `cave:${this.ownerId}`;
   }
 
   override onCreate(options: { ownerId?: string }) {
-    if (!options.ownerId) throw new Error('Thiếu người khám phá.');
+    if (!isSafeId(options?.ownerId)) throw new Error('Thiếu người khám phá.');
     this.ownerId = options.ownerId;
     this.setup();
     this.state.kind = 'cave';
-    this.state.label = 'Cửa Hang Ngọc';
-    this.onMessage('cave:sync', (client) => this.snapshot(client));
-    this.onMessage('cave:action', (client, msg: unknown) => {
-      if (!msg || typeof msg !== 'object') return;
-      const action = (msg as { action?: unknown }).action;
-      if (typeof action !== 'string') return;
-      if (action === 'cast') {
-        const skill = (msg as { skill?: unknown }).skill;
-        const p = this.state.players.get(client.sessionId);
-        const now = Date.now();
-        if (
-          typeof skill === 'string' &&
-          p?.connected &&
-          this.floor &&
-          this.hp > 0 &&
-          now >= this.nextAction
-        ) {
-          if (this.combat.start(skill, p, client.sessionId, now)) {
-            this.nextAction = now + 450;
-            this.snapshot();
+    this.state.label = caveFloorTitle(0);
+    this.onSecureMessage(
+      'cave:sync',
+      { bucket: 'ws.cave.sync', capacity: 3, refillPerSec: 2, maxBytes: 128 },
+      (client) => {
+        if (!this.state.players.get(client.sessionId)?.connected) return;
+        this.snapshot(client);
+      },
+    );
+    this.onSecureMessage(
+      'cave:action',
+      { bucket: 'ws.cave.action', capacity: 14, refillPerSec: 10, maxBytes: 512 },
+      (client, msg: unknown) => {
+        if (!msg || typeof msg !== 'object') return;
+        const m = msg as Record<string, unknown>;
+        const action = m.action;
+        if (typeof action !== 'string') return;
+
+        if (action === 'cast') {
+          const skill = m.skill;
+          const p = this.state.players.get(client.sessionId);
+          const now = Date.now();
+          if (
+            typeof skill === 'string' &&
+            p?.connected &&
+            this.floor > 0 &&
+            this.hp > 0 &&
+            !this.dodge &&
+            now >= this.nextAction
+          ) {
+            const cdMult = this.hasBlessing('mana_storm')
+              ? (getCaveBlessing('mana_storm')?.stats.skillCooldownMult ?? 0.78)
+              : 1;
+            if (this.combat.start(skill, p, client.sessionId, now, { cooldownMult: cdMult })) {
+              this.nextAction = now + 450;
+              this.snapshot();
+            }
           }
+          return;
         }
-        return;
-      }
-      if (action === 'attack' || action === 'interact' || action === 'retreat') this.action(client, action);
-      else if (action === 'buy' || action === 'sell') {
-        const b = msg as { item?: unknown; requestId?: unknown };
-        if (typeof b.requestId !== 'string' || !/^[a-zA-Z0-9-]{8,80}$/.test(b.requestId)) return;
-        void this.trade(client, action, b.requestId, typeof b.item === 'string' ? b.item : undefined);
-      }
-    });
+
+        if (action === 'dodge') {
+          const dx = typeof m.dx === 'number' && Number.isFinite(m.dx) ? m.dx : undefined;
+          const dy = typeof m.dy === 'number' && Number.isFinite(m.dy) ? m.dy : undefined;
+          this.startDodge(client, dx, dy);
+          return;
+        }
+
+        if (action === 'potion') {
+          const reqId =
+            typeof m.requestId === 'string' && REQUEST_ID_RE.test(m.requestId) ? m.requestId : undefined;
+          void this.usePotion(client, reqId);
+          return;
+        }
+
+        if (action === 'choose_blessing') {
+          if (typeof m.blessing === 'string') {
+            this.chooseBlessing(client, m.blessing as CaveBlessingId);
+          }
+          return;
+        }
+
+        if (action === 'select_floor') {
+          if (typeof m.floor === 'number' && Number.isInteger(m.floor)) {
+            this.selectFloor(client, m.floor);
+          }
+          return;
+        }
+
+        if (action === 'attack' || action === 'interact' || action === 'retreat') {
+          this.action(client, action);
+          return;
+        }
+
+        if (action === 'buy' || action === 'sell' || action === 'buy_potion') {
+          if (typeof m.requestId !== 'string' || !REQUEST_ID_RE.test(m.requestId)) return;
+          const item = typeof m.item === 'string' && m.item.length <= 30 ? m.item : undefined;
+          const quantity =
+            typeof m.quantity === 'number' &&
+            Number.isInteger(m.quantity) &&
+            m.quantity >= 1 &&
+            m.quantity <= 20
+              ? m.quantity
+              : undefined;
+          if (m.quantity !== undefined && quantity === undefined) return;
+          void this.trade(client, action, m.requestId, item, quantity);
+        }
+      },
+    );
   }
 
-  override async onAuth(client: Client, options: { token?: string; ownerId?: string }) {
-    const session = (await super.onAuth(client, options)) as SessionInfo;
-    if (session.userId !== this.ownerId || !(await getDeps().redis.get(`cave:entry:${session.userId}`)))
+  private applyCaveInit(init: CaveInitData) {
+    this.account = init.account;
+    this.combat.learned = init.learned;
+    this.dailyDateKey = init.dailyDateKey;
+    this.clearedFloors.clear();
+    for (const f of init.clearedFloors) this.clearedFloors.add(f);
+    this.openedChests.clear();
+    for (const f of init.openedChests) this.openedChests.add(f);
+    this.killedPerFloor.clear();
+    for (const [fStr, ids] of Object.entries(init.killedPerFloor)) {
+      if (ids.length) this.killedPerFloor.set(Number(fStr), new Set(ids));
+    }
+    this.minedPerFloor.clear();
+    for (const [fStr, ids] of Object.entries(init.minedPerFloor)) {
+      if (ids.length) this.minedPerFloor.set(Number(fStr), new Set(ids));
+    }
+  }
+
+  protected static override async authorizeJoin(
+    session: AuthenticatedSession,
+    options: Record<string, unknown>,
+    _context?: AuthContext,
+  ): Promise<CaveSession> {
+    const ownerId = options?.ownerId;
+    if (!isSafeId(ownerId) || session.userId !== ownerId) {
       throw new Error('Hãy đi đến cuối đường bên phải thị trấn để vào hang.');
-    this.account = await getDeps().api.cave({
+    }
+    const redis = getDeps()?.redis;
+    if (!(await consumeEntryTicket(redis, `cave:entry:${session.userId}`))) {
+      throw new Error('Hãy đi đến cuối đường bên phải thị trấn để vào hang.');
+    }
+    const account = await getDeps().api.cave({
       userId: session.userId,
       action: 'load',
       requestId: randomUUID(),
     });
-    const learned = await getDeps().redis.smembers(`martial:skills:${session.userId}`);
-    this.combat.learned = MARTIAL_SKILLS.filter((s) => s.id === 'slash' || learned.includes(s.id)).map(
+    const rawLearned =
+      redis && typeof redis.smembers === 'function'
+        ? await redis.smembers(`martial:skills:${session.userId}`).catch(() => [])
+        : [];
+    const learned = MARTIAL_SKILLS.filter((s) => s.id === 'slash' || rawLearned.includes(s.id)).map(
       (s) => s.id,
     );
-    const redis = getDeps().redis;
     const dateKey = getBienHoaDateKey();
-    this.dailyDateKey = dateKey;
+    const clearedFloors: number[] = [];
+    const openedChests: number[] = [];
+    const killedPerFloor: Record<number, string[]> = {};
+    const minedPerFloor: Record<number, string[]> = {};
+
     if (redis && typeof redis.smembers === 'function') {
       try {
-        const rawCleared = await redis.smembers(`cave:cleared:${session.userId}:${dateKey}`);
+        const floorNums = Array.from({ length: CAVE_MAX_FLOOR }, (_, i) => i + 1);
+        const [rawCleared, rawChests, ...perFloorSets] = await Promise.all([
+          redis.smembers(`cave:cleared:${session.userId}:${dateKey}`),
+          redis.smembers(`cave:chests:${session.userId}:${dateKey}`),
+          ...floorNums.map((f) => redis.smembers(`cave:killed:${session.userId}:${dateKey}:${f}`)),
+          ...floorNums.map((f) => redis.smembers(`cave:mined:${session.userId}:${dateKey}:${f}`)),
+        ]);
         if (Array.isArray(rawCleared)) {
           for (const f of rawCleared) {
             const n = Number(f);
-            if (Number.isInteger(n) && n >= 1 && n <= CAVE_MAX_FLOOR) {
-              this.clearedFloors.add(n);
-            }
+            if (Number.isInteger(n) && n >= 1 && n <= CAVE_MAX_FLOOR) clearedFloors.push(n);
+          }
+        }
+        if (Array.isArray(rawChests)) {
+          for (const f of rawChests) {
+            const n = Number(f);
+            if (Number.isInteger(n) && n >= 1 && n <= CAVE_MAX_FLOOR) openedChests.push(n);
+          }
+        }
+        for (let i = 0; i < floorNums.length; i++) {
+          const f = floorNums[i]!;
+          const rawKilled = perFloorSets[i];
+          const rawMined = perFloorSets[floorNums.length + i];
+          if (Array.isArray(rawKilled)) {
+            const validKilled = rawKilled.filter((id) => typeof id === 'string' && ENEMY_ID_RE.test(id));
+            if (validKilled.length) killedPerFloor[f] = validKilled;
+          }
+          if (Array.isArray(rawMined)) {
+            const validMined = rawMined.filter((id) => typeof id === 'string' && ORE_ID_RE.test(id));
+            if (validMined.length) minedPerFloor[f] = validMined;
           }
         }
       } catch (err) {
         void err;
       }
     }
-    return session;
+
+    return {
+      ...session,
+      caveInit: {
+        account,
+        learned,
+        dailyDateKey: dateKey,
+        clearedFloors,
+        openedChests,
+        killedPerFloor,
+        minedPerFloor,
+      },
+    };
+  }
+
+  override async onAuth(
+    client: Client,
+    options: { token?: string; ownerId?: string },
+    context?: AuthContext,
+  ) {
+    const session = (await super.onAuth(client, options, context)) as AuthenticatedSession;
+    const authed = await CaveRoom.authorizeJoin(
+      session,
+      { ...options, ownerId: options?.ownerId ?? this.ownerId },
+      context,
+    );
+    if (authed.caveInit) {
+      this.applyCaveInit(authed.caveInit);
+    }
+    return authed;
+  }
+
+  override onJoin(client: Client, options: unknown, session: CaveSession) {
+    if (session.caveInit) {
+      this.applyCaveInit(session.caveInit);
+    }
+    super.onJoin(client, options, session);
+  }
+
+  private getComboState(now: number): CaveComboState {
+    if (this.comboCount > 0 && now > this.comboExpiresAt) {
+      this.comboCount = 0;
+      this.comboExpiresAt = 0;
+    }
+    const tier = caveComboTier(this.comboCount);
+    return {
+      count: this.comboCount,
+      multiplier: tier.multiplier,
+      label: tier.label,
+      expiresAt: this.comboExpiresAt,
+    };
   }
 
   private snapshot(client?: Client) {
     if (!this.account) return;
+    const now = Date.now();
     const data: CaveSnapshot = {
       floor: this.floor,
       hp: this.hp,
+      maxHp: this.maxHp,
       account: this.account,
       enemies: this.enemies,
       ores: this.ores,
@@ -145,8 +420,19 @@ export class CaveRoom extends BaseRoom {
       clearedToday: this.clearedToday,
       dailyDateKey: this.dailyDateKey,
       clearedFloorsToday: Array.from(this.clearedFloors),
+      biome: this.layout.biome,
+      layout: this.layout,
+      chest: this.chest,
+      shrineChoices: this.shrineChoices,
+      activeBlessings: [...this.activeBlessings],
+      combo: this.getComboState(now),
+      dodgeCooldownUntil: this.dodgeCooldownUntil,
+      dodgeInvulnUntil: this.dodgeInvulnUntil,
+      potionCooldownUntil: this.potionCooldownUntil,
+      hazards: this.layout.hazards,
+      boss: caveActiveBoss(this.floor, this.enemies),
       combat: {
-        now: Date.now(),
+        now,
         learned: this.combat.learned,
         energy: this.combat.energy,
         cooldowns: this.combat.cooldowns,
@@ -157,55 +443,247 @@ export class CaveRoom extends BaseRoom {
     if (client) client.send('cave:state', data);
     else this.broadcast('cave:state', data);
   }
+
   private effect(effect: CaveEffect) {
     this.broadcast('cave:effect', effect);
   }
+
   private notice(client: Client, text: string) {
     client.send('notice', { kind: 'info', text });
   }
 
+  private healPlayer(amount: number): number {
+    if (this.hp <= 0 || amount <= 0) return 0;
+    const restored = Math.min(amount, Math.max(0, this.maxHp - this.hp));
+    this.hp += restored;
+    return restored;
+  }
+
   private enterFloor(floor: number, client: Client) {
-    if (this.pendingLoot.length || this.busy) {
+    if (this.pendingLoot.length || this.busy || this.potionBusy) {
       this.notice(client, 'Đang cất vật phẩm vào túi. Vui lòng đợi một chút.');
       return;
     }
     const p = this.state.players.get(client.sessionId);
     if (!p) return;
+
     this.combat.cancel();
+    this.dodge = null;
+    this.dodgeInvulnUntil = 0;
+    this.hazardNextTick.clear();
+    this.enemyDots.clear();
+
     this.floor = floor;
+    this.layout = caveFloorLayout(floor);
+
     const dateKey = getBienHoaDateKey();
     if (this.dailyDateKey && this.dailyDateKey !== dateKey) {
       this.dailyDateKey = dateKey;
       this.clearedFloors.clear();
+      this.openedChests.clear();
       this.killedPerFloor.clear();
       this.minedPerFloor.clear();
     } else {
       this.dailyDateKey = dateKey;
     }
-    const clearedToday = this.clearedFloors.has(floor);
-    const killedIds = this.killedPerFloor.get(floor);
-    const minedIds = this.minedPerFloor.get(floor);
-    const contents = floor ? caveFloor(floor, clearedToday, killedIds, minedIds) : { enemies: [], ores: [] };
-    this.clearedToday = clearedToday || (floor > 0 && contents.enemies.length === 0);
-    this.state.label = floor
-      ? `Hang Ngọc · Tầng ${floor}${this.clearedToday ? ' (Đã chinh phục)' : ''}`
-      : 'Cửa Hang Ngọc';
+
     this.runId = randomUUID();
-    this.enemies = contents.enemies;
-    this.ores = contents.ores;
-    p.x = CAVE_SPAWN.x;
-    p.y = CAVE_SPAWN.y;
-    if (!floor) {
-      this.hp = 100;
+
+    if (floor === 0) {
+      this.activeBlessings = [];
+      this.shrineChoices = null;
+      this.shrineClaimedFloors.clear();
+      this.comboCount = 0;
+      this.comboExpiresAt = 0;
+      this.clearedToday = false;
+      this.enemies = [];
+      this.ores = [];
+      this.chest = null;
+      this.hp = this.maxHp;
       this.combat.energy = 100;
-    } else if (this.clearedToday) {
-      this.notice(
-        client,
-        `Tầng ${floor} đã chinh phục hôm nay! Quái sẽ hồi sinh sau 00:00 ngày mai. Cổng đã mở sẵn.`,
-      );
+      this.state.label = caveFloorTitle(0);
+    } else {
+      const clearedToday = this.clearedFloors.has(floor);
+      const killedIds = this.killedPerFloor.get(floor);
+      const minedIds = this.minedPerFloor.get(floor);
+      const contents = caveFloor(floor, clearedToday, killedIds, minedIds);
+      this.clearedToday = clearedToday || contents.enemies.length === 0;
+      this.enemies = contents.enemies;
+      this.ores = contents.ores;
+      this.chest = caveFloorChest(floor, this.openedChests.has(floor), this.clearedToday);
+      this.shrineChoices = null;
+      this.state.label = `${caveFloorTitle(floor)}${this.clearedToday ? ' (Đã chinh phục)' : ''}`;
+      if (this.clearedToday) {
+        this.notice(
+          client,
+          `Tầng ${floor} đã chinh phục hôm nay! Quái sẽ hồi sinh sau 00:00 ngày mai. Cổng đã mở sẵn.`,
+        );
+      }
     }
+
+    p.x = this.layout.spawn.x;
+    p.y = this.layout.spawn.y;
     this.nextAction = Date.now() + 600;
-    this.effect({ kind: 'portal', x: p.x, y: p.y });
+    this.effect({ kind: 'portal', x: p.x, y: p.y, color: this.layout.biome.palette.accentHex });
+    this.snapshot();
+  }
+
+  private selectFloor(client: Client, targetFloor: number) {
+    const p = this.state.players.get(client.sessionId);
+    if (!p?.connected || !this.account || this.floor !== 0 || this.hp <= 0) return;
+    if (!canSelectCaveFloor(targetFloor, this.account.highestFloor)) {
+      this.notice(client, 'Bạn chưa mở khóa tầng này. Hãy chinh phục tầng trước để mở mốc dịch chuyển.');
+      return;
+    }
+    this.enterFloor(targetFloor, client);
+  }
+
+  private startDodge(client: Client, dx?: number, dy?: number) {
+    const p = this.state.players.get(client.sessionId);
+    const now = Date.now();
+    if (!p?.connected || !this.account || this.hp <= 0 || this.combat.busy || this.dodge) return;
+    if (now < this.dodgeCooldownUntil) return;
+
+    let angle: number;
+    if (dx !== undefined && dy !== undefined && Math.hypot(dx, dy) > 0.01) {
+      angle = Math.atan2(dy, dx);
+      if (Math.abs(dx) >= Math.abs(dy)) p.dir = dx < 0 ? 1 : 2;
+      else p.dir = dy < 0 ? 3 : 0;
+    } else {
+      const moveInput = this.data.get(client.sessionId)?.movement.input;
+      if (moveInput && (moveInput.x !== 0 || moveInput.y !== 0)) {
+        angle = Math.atan2(moveInput.y, moveInput.x);
+      } else {
+        angle = [Math.PI / 2, Math.PI, 0, -Math.PI / 2][p.dir] ?? 0;
+      }
+    }
+
+    const from = { x: p.x, y: p.y };
+    const to = caveDodgeDestination(from, angle, this.layout.blockers, CAVE_DODGE.distance);
+    const cdMult = this.hasBlessing('swift_dodge')
+      ? (getCaveBlessing('swift_dodge')?.stats.dodgeCooldownMult ?? 0.65)
+      : 1;
+
+    this.dodgeCooldownUntil = now + Math.round(CAVE_DODGE.cooldownMs * cdMult);
+    this.dodgeInvulnUntil = now + CAVE_DODGE.invulnMs;
+    this.dodge = { from, to, elapsed: 0, duration: CAVE_DODGE.durationMs };
+
+    this.effect({
+      kind: 'dodge',
+      x: from.x,
+      y: from.y,
+      targetX: to.x,
+      targetY: to.y,
+      angle,
+      color: this.layout.biome.palette.accentHex,
+    });
+    this.snapshot();
+  }
+
+  private async usePotion(client: Client, requestId?: string) {
+    const p = this.state.players.get(client.sessionId);
+    const now = Date.now();
+    if (!p?.connected || !this.account || this.hp <= 0 || this.potionBusy) return;
+    if (now < this.potionCooldownUntil) return;
+    if (this.account.potions < 1) {
+      this.notice(client, 'Bạn đã hết Bình Huyết Ngọc! Mua thêm tại Lò Rèn Tầng 0.');
+      return;
+    }
+    if (this.hp >= this.maxHp) {
+      this.notice(client, 'Máu đã đầy, chưa cần uống Bình Huyết Ngọc.');
+      return;
+    }
+    if (this.busy) {
+      this.notice(client, 'Đang đồng bộ túi đồ, vui lòng thử lại ngay.');
+      return;
+    }
+
+    const effectiveReqId = requestId ?? `pot-${randomUUID()}`;
+    if (this.usedPotionRequestIds.has(effectiveReqId)) {
+      reportRealtimeSecurityEvent(getDeps(), {
+        category: 'anti_cheat',
+        severity: 'high',
+        action: 'reject_potion_replay',
+        userId: this.ownerId,
+        room: 'cave',
+        bucket: 'ws.cave.action',
+        detail: { requestId: effectiveReqId },
+      });
+      return;
+    }
+
+    const potionsBefore = this.account.potions;
+    this.potionBusy = true;
+    try {
+      const updated = await getDeps().api.cave({
+        userId: this.ownerId,
+        action: 'use_potion',
+        requestId: effectiveReqId,
+      });
+      this.account = updated;
+      this.usedPotionRequestIds.add(effectiveReqId);
+      if (this.usedPotionRequestIds.size > 200) {
+        const oldest = this.usedPotionRequestIds.values().next().value;
+        if (oldest !== undefined) this.usedPotionRequestIds.delete(oldest);
+      }
+      // Anti-replay: only heal if the authoritative backend actually decremented a potion.
+      if (updated.potions >= potionsBefore) {
+        reportRealtimeSecurityEvent(getDeps(), {
+          category: 'anti_cheat',
+          severity: 'high',
+          action: 'reject_potion_replay_db',
+          userId: this.ownerId,
+          room: 'cave',
+          bucket: 'ws.cave.action',
+          detail: { requestId: effectiveReqId, potionsBefore, potionsAfter: updated.potions },
+        });
+        this.notice(client, 'Yêu cầu uống Bình Huyết Ngọc không hợp lệ hoặc đã được sử dụng.');
+        this.snapshot();
+        return;
+      }
+      if (this.hp > 0) {
+        const healed = this.healPlayer(CAVE_POTION.healAmount);
+        this.potionCooldownUntil = Date.now() + CAVE_POTION.cooldownMs;
+        this.effect({
+          kind: 'potion',
+          x: p.x,
+          y: p.y,
+          amount: healed,
+          label: `+${healed} HP`,
+          color: 0x4ade80,
+        });
+      }
+      this.snapshot();
+    } catch (error) {
+      this.notice(client, error instanceof Error ? error.message : 'Không thể dùng Bình Huyết Ngọc.');
+    } finally {
+      this.potionBusy = false;
+    }
+  }
+
+  private chooseBlessing(client: Client, blessingId: CaveBlessingId) {
+    const p = this.state.players.get(client.sessionId);
+    if (!p?.connected || this.floor <= 0 || !this.shrineChoices) return;
+    if (!this.shrineChoices.includes(blessingId) || this.activeBlessings.includes(blessingId)) return;
+    const blessing = getCaveBlessing(blessingId);
+    if (!blessing) return;
+
+    this.activeBlessings.push(blessingId);
+    this.shrineChoices = null;
+    this.shrineClaimedFloors.add(this.floor);
+
+    if (blessing.stats.maxHpBonus) {
+      this.hp = Math.min(this.maxHp, this.hp + blessing.stats.maxHpBonus);
+    }
+
+    this.effect({
+      kind: 'blessing',
+      x: p.x,
+      y: p.y,
+      label: blessing.name,
+      color: blessing.colorHex,
+    });
+    this.notice(client, `✨ Đã nhận Cổ Ngữ ${blessing.name}: ${blessing.description}`);
     this.snapshot();
   }
 
@@ -213,21 +691,91 @@ export class CaveRoom extends BaseRoom {
     const p = this.state.players.get(client.sessionId);
     const now = Date.now();
     if (!p?.connected || !this.account || now < this.nextAction || this.hp <= 0) return;
-    if (this.combat.busy && action !== 'retreat') return;
+    if ((this.combat.busy || this.dodge) && action !== 'retreat') return;
     this.nextAction = now + 450;
+
     if (action === 'retreat') {
       this.enterFloor(0, client);
       return;
     }
-    if (!this.floor) {
+
+    if (this.floor === 0) {
       if (action !== 'interact') return;
-      if (caveNear(p, CAVE_GATE, 96)) this.enterFloor(1, client);
-      else if (caveNear(p, CAVE_SHOP, 110)) client.send('cave:shop', {});
-      else if (p.x < 160) client.send('cave:exit', {});
+      if (caveNear(p, CAVE_GATE, 108)) this.enterFloor(1, client);
+      else if (caveNear(p, CAVE_SHOP, 120)) client.send('cave:shop', {});
+      else if (p.x < 176 || caveNear(p, CAVE_EXIT, 76)) client.send('cave:exit', {});
       return;
     }
+
     if (action === 'interact') {
-      const ore = this.ores.find((o) => o.hp > 0 && caveNear(p, o, 66));
+      // 1. Floor Treasure Chest
+      if (this.chest && caveNear(p, this.chest, 84)) {
+        if (this.chest.opened) {
+          this.notice(client, 'Rương Kho Báu tầng này đã được mở hôm nay.');
+        } else if (!this.chest.unlocked) {
+          this.notice(client, 'Hạ hết quái trên tầng để mở khóa Rương Kho Báu!');
+        } else {
+          this.chest.opened = true;
+          this.openedChests.add(this.floor);
+          const dateKey = this.dailyDateKey || getBienHoaDateKey();
+          const redis = getDeps().redis;
+          if (redis && typeof redis.sadd === 'function') {
+            void redis.sadd(`cave:chests:${this.ownerId}:${dateKey}`, String(this.floor));
+            if (typeof redis.expire === 'function') {
+              void redis.expire(`cave:chests:${this.ownerId}:${dateKey}`, 86400 * 2);
+            }
+          }
+          const qty = Math.min(
+            20,
+            this.hasBlessing('double_miner') ? this.chest.rewardQuantity * 2 : this.chest.rewardQuantity,
+          );
+          const bonusPotion = Boolean(this.chest.bonusPotion);
+          this.loot(
+            `chest-${this.floor}`,
+            this.chest.rewardResource,
+            qty,
+            this.chest.x,
+            this.chest.y,
+            bonusPotion,
+          );
+          const res = CAVE_RESOURCES.find((r) => r.id === this.chest!.rewardResource)!;
+          this.effect({
+            kind: 'chest_open',
+            x: this.chest.x,
+            y: this.chest.y,
+            amount: qty,
+            label: bonusPotion ? `+${qty} ${res.name} & +1 Bình Máu!` : `+${qty} ${res.name}`,
+            color: this.chest.tier === 'void' ? 0xc084fc : this.chest.tier === 'gold' ? 0xfbbf24 : 0x5eead4,
+          });
+          if (
+            !this.shrineClaimedFloors.has(this.floor) &&
+            !this.shrineChoices &&
+            this.activeBlessings.length < CAVE_BLESSINGS.length
+          ) {
+            this.shrineChoices = rollCaveBlessingChoices(this.activeBlessings);
+          }
+        }
+        this.snapshot();
+        return;
+      }
+
+      // 2. Floor Blessing Shrine
+      if (this.layout.shrinePos && caveNear(p, this.layout.shrinePos, 84)) {
+        if (!this.clearedToday && this.enemies.some((e) => e.hp > 0)) {
+          this.notice(client, 'Hạ hết quái trên tầng để kích hoạt Bệ Cổ Ngữ Chúc Phúc.');
+        } else if (this.shrineClaimedFloors.has(this.floor)) {
+          this.notice(client, 'Bạn đã nhận Cổ Ngữ Chúc Phúc của tầng này.');
+        } else if (this.activeBlessings.length >= CAVE_BLESSINGS.length) {
+          this.notice(client, 'Bạn đã thu thập toàn bộ 6 Cổ Ngữ Chúc Phúc trong chuyến đi này!');
+        } else {
+          this.shrineChoices = this.shrineChoices ?? rollCaveBlessingChoices(this.activeBlessings);
+        }
+        this.snapshot();
+        return;
+      }
+
+      // 3. Ores
+      const ore = this.ores.find((o) => o.hp > 0 && caveNear(p, o, 72));
       if (ore) {
         ore.hp--;
         this.effect({ kind: 'mine', x: ore.x, y: ore.y });
@@ -246,141 +794,452 @@ export class CaveRoom extends BaseRoom {
               void redis.expire(`cave:mined:${this.ownerId}:${dateKey}:${this.floor}`, 86400 * 2);
             }
           }
-          this.loot(ore.id, ore.resource, 2 + Math.min(6, Math.floor(this.floor / 3)), ore.x, ore.y);
+          const qty = caveOreLoot(this.floor, this.hasBlessing('double_miner'), ore.resource);
+          this.loot(ore.id, ore.resource, qty, ore.x, ore.y);
         }
-      } else if (caveNear(p, CAVE_STAIRS)) {
-        if (!this.clearedToday && this.enemies.some((e) => e.hp > 0))
+      } else if (caveNear(p, CAVE_STAIRS, 84)) {
+        if (!this.clearedToday && this.enemies.some((e) => e.hp > 0)) {
           this.notice(client, 'Hạ hết quái để mở lối xuống tầng tiếp theo.');
-        else if (this.floor === CAVE_MAX_FLOOR) {
-          this.notice(client, 'Đã chinh phục đỉnh cao Hang Ngọc 18 Tầng! Trở về shop để bán chiến lợi phẩm.');
+        } else if (this.floor === CAVE_MAX_FLOOR) {
+          this.notice(client, 'Đã chinh phục đỉnh cao Hang Ngọc 18 Tầng! Trở về trạm để bán chiến lợi phẩm.');
           this.enterFloor(0, client);
-        } else this.enterFloor(this.floor + 1, client);
-      } else if (p.x < 160) this.enterFloor(0, client);
+        } else {
+          this.enterFloor(this.floor + 1, client);
+        }
+      } else if (p.x < 176 || caveNear(p, CAVE_EXIT, 76)) {
+        this.enterFloor(0, client);
+      }
     } else {
+      // Basic sword attack
+      const weapon = getCaveWeapon(this.account.weapon);
       const target = this.enemies
-        .filter((e) => e.hp > 0 && caveNear(p, e, 82))
+        .filter((e) => e.hp > 0 && caveNear(p, e, 88))
         .sort((a, b) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(p.x - b.x, p.y - b.y))[0];
       const angle = target
         ? Math.atan2(target.y - p.y, target.x - p.x)
-        : [Math.PI / 2, Math.PI, 0, -Math.PI / 2][p.dir];
+        : ([Math.PI / 2, Math.PI, 0, -Math.PI / 2][p.dir] ?? 0);
       this.effect({
         kind: 'slash',
         x: p.x,
         y: p.y,
         angle,
-        color: CAVE_WEAPONS.find((w) => w.id === this.account!.weapon)!.color,
+        color: weapon.color,
       });
       if (target) {
-        const damage = CAVE_WEAPONS.find((w) => w.id === this.account!.weapon)!.damage;
-        this.damageEnemy(target, damage);
+        this.damageEnemy(target, weapon.damage);
       }
     }
     this.snapshot();
   }
 
-  private damageEnemy(target: CaveEnemy, damage: number) {
-    if (target.hp <= 0) return;
-    target.hp = Math.max(0, target.hp - damage);
-    this.effect({ kind: 'hit', x: target.x, y: target.y, amount: damage });
-    if (!target.hp) {
-      this.effect({ kind: 'defeat', x: target.x, y: target.y });
-      let killed = this.killedPerFloor.get(this.floor);
-      if (!killed) {
-        killed = new Set();
-        this.killedPerFloor.set(this.floor, killed);
-      }
-      killed.add(target.id);
-      const dateKey = this.dailyDateKey || getBienHoaDateKey();
-      const redis = getDeps().redis;
-      if (redis && typeof redis.sadd === 'function') {
-        void redis.sadd(`cave:killed:${this.ownerId}:${dateKey}:${this.floor}`, target.id);
-        if (typeof redis.expire === 'function') {
-          void redis.expire(`cave:killed:${this.ownerId}:${dateKey}:${this.floor}`, 86400 * 2);
-        }
-      }
-      const lootQuantity =
-        target.kind === 'colossus'
-          ? 15
-          : target.kind === 'golem'
-            ? 6
-            : target.kind === 'serpent'
-              ? 4
-              : target.kind === 'scorpion'
-                ? 3
-                : 2;
-      const lootResource =
-        target.kind === 'colossus' || target.kind === 'golem' || this.floor >= 3 ? 'crystal' : 'iron';
-      this.loot(target.id, lootResource, lootQuantity, target.x, target.y);
+  private advanceBossPhase(enemy: CaveEnemy) {
+    if (!enemy.isBoss || enemy.hp <= 0) return;
+    const maxPhases = enemy.maxPhases ?? (this.floor === 18 ? 3 : 2);
+    const currentPhase = enemy.phase ?? 1;
 
-      // Check if all enemies on this floor are defeated
-      if (this.floor > 0 && this.enemies.every((e) => e.hp <= 0) && !this.clearedToday) {
-        this.clearedToday = true;
-        this.clearedFloors.add(this.floor);
-        if (redis && typeof redis.sadd === 'function') {
-          void redis.sadd(`cave:cleared:${this.ownerId}:${dateKey}`, String(this.floor));
-          if (typeof redis.expire === 'function') {
-            void redis.expire(`cave:cleared:${this.ownerId}:${dateKey}`, 86400 * 2);
-          }
-        }
-        const client = this.clients[0];
-        if (client) {
-          if (this.floor === CAVE_MAX_FLOOR) {
-            this.notice(client, '🎉 ĐÃ CHINH PHỤC TẦNG 18 HANG NGỌC! Tiêu diệt Chúa Tể Hư Không thành công!');
-          } else {
-            this.notice(client, `Đã chinh phục Tầng ${this.floor}/18! Cổng tầng tiếp theo đã mở.`);
-          }
-        }
+    if (maxPhases >= 3) {
+      if (currentPhase < 2 && enemy.hp <= enemy.maxHp * 0.65) {
+        enemy.phase = 2;
+        enemy.speed = Math.round((enemy.speed ?? 40) * 1.18);
+        enemy.attackKind = 'laser';
+        this.effect({
+          kind: 'boss_phase',
+          x: enemy.x,
+          y: enemy.y,
+          label: `${enemy.name ?? 'Chúa Tể Hư Không'} · GIAI ĐOẠN 2!`,
+          color: this.layout.biome.palette.accentHex,
+        });
+        this.broadcast('notice', {
+          kind: 'warning',
+          text: `⚠️ ${enemy.name ?? 'Chúa Tể Hư Không'} chuyển sang Giai Đoạn 2 — Chiêu thức cường hóa!`,
+        });
       }
-    }
-  }
-
-  private loot(id: string, item: CaveResource, quantity: number, x: number, y: number) {
-    this.pendingLoot.push({ requestId: `${this.runId}:${id}`, item, quantity, x, y });
-    void this.flushLoot();
-  }
-  private async flushLoot() {
-    if (this.busy || !this.pendingLoot.length || Date.now() < this.nextLootRetry) return;
-    this.busy = true;
-    const loot = this.pendingLoot[0]!;
-    try {
-      this.account = await getDeps().api.cave({ userId: this.ownerId, action: 'loot', ...loot });
-      this.pendingLoot.shift();
-      const resource = CAVE_RESOURCES.find((r) => r.id === loot.item)!;
+      if ((enemy.phase ?? 1) < 3 && enemy.hp <= enemy.maxHp * 0.35) {
+        enemy.phase = 3;
+        enemy.enraged = true;
+        enemy.speed = Math.round((enemy.speed ?? 47) * 1.22);
+        enemy.damage = Math.round((enemy.damage ?? 58) * 1.15);
+        enemy.attackKind = 'meteor';
+        this.effect({
+          kind: 'boss_phase',
+          x: enemy.x,
+          y: enemy.y,
+          label: `${enemy.name ?? 'Chúa Tể Hư Không'} · CUỒNG NỘ (P3)!`,
+          color: 0xe879f9,
+        });
+        this.broadcast('notice', {
+          kind: 'warning',
+          text: '⚠️ Chúa Tể Hư Không đã tiến vào trạng thái CUỒNG NỘ (Giai đoạn 3)!',
+        });
+      }
+    } else if (currentPhase < 2 && enemy.hp <= enemy.maxHp * 0.5) {
+      enemy.phase = 2;
+      enemy.enraged = true;
+      enemy.speed = Math.round((enemy.speed ?? 36) * 1.28);
+      enemy.damage = Math.round((enemy.damage ?? 30) * 1.15);
+      enemy.attackKind = this.floor === 10 ? 'laser' : 'meteor';
       this.effect({
-        kind: 'loot',
-        x: loot.x,
-        y: loot.y,
-        amount: loot.quantity,
-        label: resource.name,
-        color: resource.color,
+        kind: 'boss_phase',
+        x: enemy.x,
+        y: enemy.y,
+        label: `${enemy.name ?? 'Thủ Lĩnh'} · CUỒNG NỘ (P2)!`,
+        color: this.layout.biome.palette.accentHex,
       });
-      this.snapshot();
-    } catch {
-      this.nextLootRetry = Date.now() + 2000;
       this.broadcast('notice', {
         kind: 'warning',
-        text: 'Đang thử lưu lại chiến lợi phẩm. Hãy đợi trước khi rời hang.',
+        text: `⚠️ ${enemy.name ?? 'Thủ Lĩnh'} đã tiến vào Giai Đoạn 2 Cuồng Nộ!`,
       });
-    } finally {
-      this.busy = false;
     }
   }
 
-  private async trade(client: Client, action: 'buy' | 'sell', requestId: string, item?: string) {
+  private nextEnemyAttackKind(enemy: CaveEnemy): CaveAttackKind {
+    const cur = enemy.attackKind ?? 'melee';
+    if (enemy.isBoss) {
+      const phase = enemy.phase ?? 1;
+      if (this.floor === 18) {
+        if (phase >= 3) return cur === 'meteor' ? 'laser' : cur === 'laser' ? 'radial_burst' : 'meteor';
+        if (phase === 2) {
+          return cur === 'meteor'
+            ? 'laser'
+            : cur === 'laser'
+              ? 'radial_burst'
+              : cur === 'radial_burst'
+                ? 'cone_slam'
+                : 'meteor';
+        }
+        return cur === 'meteor' ? 'laser' : cur === 'laser' ? 'cone_slam' : 'meteor';
+      }
+      if (this.floor === 15) {
+        if (phase >= 2)
+          return cur === 'meteor' ? 'radial_burst' : cur === 'radial_burst' ? 'laser' : 'meteor';
+        return cur === 'meteor' ? 'cone_slam' : 'meteor';
+      }
+      if (this.floor === 10) {
+        if (phase >= 2) return cur === 'cone_slam' ? 'laser' : cur === 'laser' ? 'radial_burst' : 'cone_slam';
+        return cur === 'cone_slam' ? 'laser' : 'cone_slam';
+      }
+      // Floor 5 Mini-Boss
+      if (phase >= 2)
+        return cur === 'cone_slam' ? 'radial_burst' : cur === 'radial_burst' ? 'meteor' : 'cone_slam';
+      return cur === 'cone_slam' ? 'radial_burst' : 'cone_slam';
+    }
+    if (enemy.kind === 'colossus') {
+      return cur === 'laser' ? 'cone_slam' : cur === 'cone_slam' ? 'meteor' : 'laser';
+    }
+    return cur;
+  }
+
+  private damageEnemy(target: CaveEnemy, rawDamage: number, opts?: { isDoT?: boolean; isSplash?: boolean }) {
+    if (target.hp <= 0) return;
+    const now = Date.now();
+    let finalDamage = Math.max(1, Math.round(rawDamage));
+    let isCrit = false;
+
+    if (!opts?.isDoT && !opts?.isSplash) {
+      // Advance combo window
+      if (now > this.comboExpiresAt) this.comboCount = 0;
+      this.comboCount = Math.min(CAVE_COMBO.maxCount, this.comboCount + 1);
+      this.comboExpiresAt = now + CAVE_COMBO.windowMs;
+
+      const weapon = getCaveWeapon(this.account?.weapon ?? 'training');
+      const tier = caveComboTier(this.comboCount);
+      let dmg = rawDamage * tier.multiplier;
+
+      if (weapon.passiveKind === 'armor_break' && (target.isElite || target.isBoss)) {
+        dmg *= 1.15;
+      }
+
+      let critChance = weapon.critChance + tier.critBonus;
+      if (this.hasBlessing('crit_fury')) {
+        critChance += getCaveBlessing('crit_fury')?.stats.critChanceBonus ?? 0.2;
+      }
+      isCrit = this.rng() < Math.min(0.95, critChance);
+      if (isCrit) {
+        let critMult: number = CAVE_COMBO.critMultiplier;
+        if (weapon.passiveKind === 'frost_slow') critMult += 0.2;
+        if (this.hasBlessing('crit_fury')) {
+          critMult += getCaveBlessing('crit_fury')?.stats.critMultBonus ?? 0.25;
+        }
+        dmg *= critMult;
+      }
+
+      finalDamage = Math.max(1, Math.round(dmg));
+      target.hp = Math.max(0, target.hp - finalDamage);
+
+      if (isCrit) {
+        this.effect({
+          kind: 'crit',
+          x: target.x,
+          y: target.y,
+          amount: finalDamage,
+          label: 'CHÍ MẠNG!',
+          color: 0xfbbf24,
+        });
+      } else {
+        this.effect({ kind: 'hit', x: target.x, y: target.y, amount: finalDamage });
+      }
+
+      // Blessing: Lifesteal
+      if (this.hasBlessing('lifesteal') && this.hp > 0 && this.hp < this.maxHp) {
+        const ratio = getCaveBlessing('lifesteal')?.stats.lifestealRatio ?? 0.14;
+        this.healPlayer(Math.max(2, Math.round(finalDamage * ratio)));
+      }
+
+      // Weapon Passives
+      if (weapon.passiveKind === 'mana_siphon') {
+        this.combat.energy = Math.min(100, this.combat.energy + 6);
+      } else if (weapon.passiveKind === 'bleed' && target.hp > 0) {
+        target.statusBleedUntil = now + 3000;
+        const prev = this.enemyDots.get(target.id);
+        this.enemyDots.set(target.id, {
+          bleedTickAt: now + 1000,
+          bleedDmg: Math.max(2, Math.round((finalDamage * 0.2) / 3)),
+          burnTickAt: prev?.burnTickAt ?? 0,
+          burnDmg: prev?.burnDmg ?? 0,
+        });
+      } else if (weapon.passiveKind === 'burn') {
+        if (target.hp > 0) {
+          target.statusBurnUntil = now + 2500;
+          const prev = this.enemyDots.get(target.id);
+          this.enemyDots.set(target.id, {
+            bleedTickAt: prev?.bleedTickAt ?? 0,
+            bleedDmg: prev?.bleedDmg ?? 0,
+            burnTickAt: now + 1000,
+            burnDmg: Math.max(2, Math.round(finalDamage * 0.08)),
+          });
+        }
+        const splashDmg = Math.max(2, Math.round(finalDamage * 0.25));
+        for (const other of this.enemies) {
+          if (
+            other.id !== target.id &&
+            other.hp > 0 &&
+            Math.hypot(other.x - target.x, other.y - target.y) <= 104
+          ) {
+            other.statusBurnUntil = now + 2000;
+            this.damageEnemy(other, splashDmg, { isSplash: true });
+          }
+        }
+      } else if (weapon.passiveKind === 'frost_slow' && target.hp > 0) {
+        target.statusSlowUntil = now + 2500;
+      }
+    } else {
+      target.hp = Math.max(0, target.hp - finalDamage);
+      this.effect({
+        kind: 'hit',
+        x: target.x,
+        y: target.y,
+        amount: finalDamage,
+        color: opts?.isSplash ? 0xf97316 : undefined,
+      });
+    }
+
+    if (target.hp > 0) {
+      this.advanceBossPhase(target);
+      return;
+    }
+
+    // Enemy defeated
+    target.statusSlowUntil = undefined;
+    target.statusBurnUntil = undefined;
+    target.statusBleedUntil = undefined;
+    this.enemyDots.delete(target.id);
+
+    this.effect({ kind: 'defeat', x: target.x, y: target.y });
+    let killed = this.killedPerFloor.get(this.floor);
+    if (!killed) {
+      killed = new Set();
+      this.killedPerFloor.set(this.floor, killed);
+    }
+    killed.add(target.id);
+
+    const dateKey = this.dailyDateKey || getBienHoaDateKey();
+    const redis = getDeps().redis;
+    if (redis && typeof redis.sadd === 'function') {
+      void redis.sadd(`cave:killed:${this.ownerId}:${dateKey}:${this.floor}`, target.id);
+      if (typeof redis.expire === 'function') {
+        void redis.expire(`cave:killed:${this.ownerId}:${dateKey}:${this.floor}`, 86400 * 2);
+      }
+    }
+
+    const drop = caveEnemyLoot(target, this.floor);
+    this.loot(target.id, drop.resource, drop.quantity, target.x, target.y);
+
+    // Check if all enemies on this floor are defeated
+    if (this.floor > 0 && this.enemies.every((e) => e.hp <= 0) && !this.clearedToday) {
+      this.clearedToday = true;
+      this.clearedFloors.add(this.floor);
+      if (this.chest && !this.chest.opened) {
+        this.chest.unlocked = true;
+      }
+      if (
+        !this.shrineClaimedFloors.has(this.floor) &&
+        !this.shrineChoices &&
+        this.activeBlessings.length < CAVE_BLESSINGS.length
+      ) {
+        this.shrineChoices = rollCaveBlessingChoices(this.activeBlessings);
+      }
+      if (this.floor > (this.account?.highestFloor ?? 0)) {
+        this.pendingProgressFloor = Math.max(this.pendingProgressFloor, this.floor);
+      }
+      if (redis && typeof redis.sadd === 'function') {
+        void redis.sadd(`cave:cleared:${this.ownerId}:${dateKey}`, String(this.floor));
+        if (typeof redis.expire === 'function') {
+          void redis.expire(`cave:cleared:${this.ownerId}:${dateKey}`, 86400 * 2);
+        }
+      }
+      const client = this.clients[0];
+      if (client) {
+        if (this.floor === CAVE_MAX_FLOOR) {
+          this.notice(
+            client,
+            '🎉 ĐÃ CHINH PHỤC TẦNG 18 HANG NGỌC! Tiêu diệt Chúa Tể Hư Không thành công! Hãy mở Rương Kho Báu!',
+          );
+        } else {
+          this.notice(
+            client,
+            `Đã chinh phục Tầng ${this.floor}/${CAVE_MAX_FLOOR}! Rương Kho Báu, Cổ Ngữ Chúc Phúc & Cổng tầng tiếp đã mở.`,
+          );
+        }
+      }
+    }
+  }
+
+  private loot(
+    id: string,
+    item: CaveResource,
+    quantity: number,
+    x: number,
+    y: number,
+    bonusPotion?: boolean,
+  ) {
+    const dateKey = this.dailyDateKey || getBienHoaDateKey();
+    // Deterministic daily idempotency key prevents re-looting the same enemy/ore/chest on room recreate.
+    this.pendingLoot.push({
+      requestId: `cave:${dateKey}:f${this.floor}:${id}`,
+      item,
+      quantity,
+      x,
+      y,
+      bonusPotion,
+    });
+    void this.flushLoot();
+  }
+
+  private async flushLoot() {
+    if (this.busy || this.potionBusy || Date.now() < this.nextLootRetry) return;
+
+    if (this.pendingLoot.length) {
+      this.busy = true;
+      let succeeded = false;
+      const loot = this.pendingLoot[0]!;
+      try {
+        this.account = await getDeps().api.cave({
+          userId: this.ownerId,
+          action: 'loot',
+          requestId: loot.requestId,
+          item: loot.item,
+          quantity: loot.quantity,
+          ...(loot.bonusPotion ? { bonusPotion: true } : {}),
+        });
+        this.pendingLoot.shift();
+        succeeded = true;
+        const resource = CAVE_RESOURCES.find((r) => r.id === loot.item)!;
+        this.effect({
+          kind: 'loot',
+          x: loot.x,
+          y: loot.y,
+          amount: loot.quantity,
+          label: loot.bonusPotion ? `${resource.name} +1 Bình Máu` : resource.name,
+          color: resource.color,
+        });
+        this.snapshot();
+      } catch {
+        this.nextLootRetry = Date.now() + 2000;
+        this.broadcast('notice', {
+          kind: 'warning',
+          text: 'Đang thử lưu lại chiến lợi phẩm. Hãy đợi trước khi rời hang.',
+        });
+      } finally {
+        this.busy = false;
+      }
+      if (
+        succeeded &&
+        (this.pendingLoot.length || this.pendingProgressFloor > (this.account?.highestFloor ?? 0))
+      ) {
+        void this.flushLoot();
+      }
+      return;
+    }
+
+    if (this.pendingProgressFloor > (this.account?.highestFloor ?? 0)) {
+      this.busy = true;
+      const floorToSave = this.pendingProgressFloor;
+      try {
+        this.account = await getDeps().api.cave({
+          userId: this.ownerId,
+          action: 'progress',
+          floor: floorToSave,
+          requestId: `progress-${this.ownerId}-f${floorToSave}`,
+        });
+        if (this.pendingProgressFloor <= floorToSave) {
+          this.pendingProgressFloor = 0;
+        }
+        this.snapshot();
+      } catch {
+        this.nextLootRetry = Date.now() + 2000;
+      } finally {
+        this.busy = false;
+      }
+    }
+  }
+
+  private async trade(
+    client: Client,
+    action: 'buy' | 'sell' | 'buy_potion',
+    requestId: string,
+    item?: string,
+    quantity?: number,
+  ) {
     const p = this.state.players.get(client.sessionId);
-    if (!p?.connected || this.floor || this.busy || !caveNear(p, CAVE_SHOP, 110)) return;
+    if (!p?.connected || this.busy || this.potionBusy) return;
+    if (this.floor !== 0) {
+      client.send('cave:trade', {
+        ok: false,
+        message: 'Chỉ có thể giao dịch tại Trạm Cửa Hang (Tầng 0).',
+      });
+      return;
+    }
+    if (!caveNear(p, CAVE_SHOP, 120)) {
+      client.send('cave:trade', {
+        ok: false,
+        message: 'Hãy bước lại gần Lò Rèn ở giữa Trạm Cửa Hang để giao dịch.',
+      });
+      return;
+    }
     this.busy = true;
     try {
-      this.account = await getDeps().api.cave({ userId: this.ownerId, action, requestId, item });
+      this.account = await getDeps().api.cave({
+        userId: this.ownerId,
+        action,
+        requestId,
+        item,
+        quantity,
+      });
       this.snapshot();
+      const label =
+        action === 'buy'
+          ? 'Đã trang bị vũ khí!'
+          : action === 'buy_potion'
+            ? `+${quantity ?? 1} Bình Huyết Ngọc!`
+            : 'Đã nhận Coin!';
       this.effect({
         kind: 'loot',
         x: p.x,
         y: p.y,
-        label: action === 'buy' ? 'Đã trang bị vũ khí!' : 'Đã nhận Coin!',
-        color: 0xffd785,
+        label,
+        color: action === 'buy_potion' ? 0x4ade80 : 0xffd785,
       });
-      client.send('cave:trade', { ok: true });
+      client.send('cave:trade', { ok: true, message: label });
     } catch (error) {
       client.send('cave:trade', {
         ok: false,
@@ -391,12 +1250,144 @@ export class CaveRoom extends BaseRoom {
     }
   }
 
+  private moveEnemy(enemy: CaveEnemy, targetX: number, targetY: number, step: number) {
+    const blockers = this.layout.blockers;
+    const dx = targetX - enemy.x;
+    const dy = targetY - enemy.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1e-3 || step <= 0) return;
+
+    const tryMove = (nx: number, ny: number): boolean => {
+      if (nx < 74 || nx > CAVE_WIDTH - 74 || ny < 102 || ny > CAVE_HEIGHT - 76) return false;
+      if (!isWalkable(nx, ny, blockers)) return false;
+      enemy.x = Math.round(nx * 10) / 10;
+      enemy.y = Math.round(ny * 10) / 10;
+      return true;
+    };
+
+    const baseAngle = Math.atan2(dy, dx);
+    const ux = Math.cos(baseAngle);
+    const uy = Math.sin(baseAngle);
+
+    if (tryMove(enemy.x + ux * step, enemy.y + uy * step)) return;
+
+    if (Math.abs(ux) >= Math.abs(uy)) {
+      if (tryMove(enemy.x + Math.sign(ux) * step, enemy.y)) return;
+      if (Math.abs(uy) > 0.05 && tryMove(enemy.x, enemy.y + Math.sign(uy) * step)) return;
+    } else {
+      if (tryMove(enemy.x, enemy.y + Math.sign(uy) * step)) return;
+      if (Math.abs(ux) > 0.05 && tryMove(enemy.x + Math.sign(ux) * step, enemy.y)) return;
+    }
+
+    const flip = enemy.id.charCodeAt(enemy.id.length - 1) % 2 === 0 ? 1 : -1;
+    const offsets = [
+      Math.PI / 4,
+      -Math.PI / 4,
+      (Math.PI * 5) / 12,
+      -(Math.PI * 5) / 12,
+      (Math.PI * 7) / 12,
+      -(Math.PI * 7) / 12,
+    ];
+    for (const off of offsets) {
+      const a = baseAngle + off * flip;
+      if (tryMove(enemy.x + Math.cos(a) * step, enemy.y + Math.sin(a) * step)) return;
+    }
+  }
+
+  private applyPlayerDamage(
+    p: PlayerState,
+    rawDamage: number,
+    now: number,
+    effectKind: 'hurt' | 'hazard_tick',
+    label?: string,
+    color?: number,
+  ) {
+    if (now < this.dodgeInvulnUntil || this.hp <= 0) return;
+    const guardMult = now < this.combat.guardUntil ? 0.25 : 1;
+    const armorMult = this.hasBlessing('quartz_armor')
+      ? 1 - (getCaveBlessing('quartz_armor')?.stats.damageReduction ?? 0.2)
+      : 1;
+    const damage = Math.max(1, Math.ceil(rawDamage * guardMult * armorMult));
+    this.hp = Math.max(0, this.hp - damage);
+    this.effect({
+      kind: effectKind,
+      x: p.x,
+      y: p.y,
+      amount: effectKind === 'hazard_tick' ? -damage : damage,
+      ...(label ? { label } : {}),
+      ...(color !== undefined ? { color } : {}),
+    });
+  }
+
+  private updateHazards(p: PlayerState, now: number) {
+    for (const h of this.layout.hazards) {
+      if (Math.hypot(p.x - h.x, p.y - h.y) > h.radius) continue;
+      const nextAt = this.hazardNextTick.get(h.id) ?? 0;
+      if (now < nextAt) continue;
+      this.hazardNextTick.set(h.id, now + h.tickMs);
+
+      if (h.healPerTick > 0 && this.hp < this.maxHp) {
+        const healed = this.healPlayer(h.healPerTick);
+        if (healed > 0) {
+          this.effect({
+            kind: 'hazard_tick',
+            x: p.x,
+            y: p.y,
+            amount: healed,
+            label: `+${healed}`,
+            color: 0x4ade80,
+          });
+        }
+      } else if (h.damagePerTick > 0 && this.floor > 0) {
+        const hazardColor =
+          h.kind === 'frost_patch'
+            ? 0x38bdf8
+            : h.kind === 'poison_spore'
+              ? 0x84cc16
+              : h.kind === 'void_rift'
+                ? 0xc084fc
+                : 0xf97316;
+        this.applyPlayerDamage(p, h.damagePerTick, now, 'hazard_tick', h.label, hazardColor);
+        if (this.hp <= 0) break;
+      }
+    }
+  }
+
   protected override tick(dtMs: number) {
     super.tick(dtMs);
     const now = Date.now();
+    const clampedDt = Math.min(Math.max(dtMs, 0), 100);
     const p = this.state.players.values().next().value;
-    if (!p?.connected || this.hp <= 0) this.combat.cancel();
-    if (p?.connected && this.floor && this.hp > 0) {
+
+    if (!p?.connected || this.hp <= 0) {
+      this.combat.cancel();
+      this.dodge = null;
+    }
+
+    // Advance dodge roll interpolation (authoritative, validated against floor blockers)
+    if (p?.connected && this.hp > 0 && this.dodge) {
+      this.dodge.elapsed += clampedDt;
+      const t = Math.min(1, this.dodge.elapsed / this.dodge.duration);
+      p.x = Math.round((this.dodge.from.x + (this.dodge.to.x - this.dodge.from.x) * t) * 10) / 10;
+      p.y = Math.round((this.dodge.from.y + (this.dodge.to.y - this.dodge.from.y) * t) * 10) / 10;
+      if (t >= 1) this.dodge = null;
+    }
+
+    // Expire combo window passively
+    if (this.comboCount > 0 && now > this.comboExpiresAt) {
+      this.comboCount = 0;
+      this.comboExpiresAt = 0;
+    }
+
+    // Update environmental hazards (healing springs work on floor 0 too; damaging hazards only on floor > 0)
+    if (p?.connected && this.hp > 0) {
+      this.updateHazards(p, now);
+    }
+
+    if (p?.connected && this.floor > 0 && this.hp > 0) {
+      const energyRegenMult = this.hasBlessing('mana_storm')
+        ? (getCaveBlessing('mana_storm')?.stats.energyRegenMult ?? 1.8)
+        : 1;
       this.combat.update(
         p,
         this.enemies,
@@ -404,102 +1395,143 @@ export class CaveRoom extends BaseRoom {
         now,
         dtMs,
         (enemy, damage) => this.damageEnemy(enemy, damage),
-        (amount) => {
-          const restored = Math.min(amount, 100 - this.hp);
-          this.hp += restored;
-          return restored;
-        },
+        (amount) => this.healPlayer(amount),
+        { blockers: this.layout.blockers, energyRegenMult },
       );
-      for (const enemy of this.enemies) {
-        if (!enemy.hp) continue;
-        const distance = Math.hypot(p.x - enemy.x, p.y - enemy.y);
 
-        // Colossus Enrage phase: When HP drops to 35% or below
-        if (enemy.kind === 'colossus' && enemy.hp <= enemy.maxHp * 0.35 && !enemy.enraged) {
-          enemy.enraged = true;
-          enemy.speed = (enemy.speed ?? 36) * 1.4;
-          this.broadcast('notice', {
-            kind: 'warning',
-            text: '⚠️ Chúa Tể Hư Không đã tiến vào trạng thái CUỒNG NỘ!',
-          });
+      for (const enemy of this.enemies) {
+        if (enemy.hp <= 0) continue;
+
+        // Tick DoTs & expire statuses
+        if (enemy.statusSlowUntil && now >= enemy.statusSlowUntil) enemy.statusSlowUntil = undefined;
+        const dot = this.enemyDots.get(enemy.id);
+        if (enemy.statusBleedUntil) {
+          if (now >= enemy.statusBleedUntil) {
+            enemy.statusBleedUntil = undefined;
+          } else if (dot && dot.bleedDmg > 0 && now >= dot.bleedTickAt) {
+            dot.bleedTickAt = now + 1000;
+            this.damageEnemy(enemy, dot.bleedDmg, { isDoT: true });
+            if (enemy.hp <= 0) continue;
+          }
+        }
+        if (enemy.statusBurnUntil) {
+          if (now >= enemy.statusBurnUntil) {
+            enemy.statusBurnUntil = undefined;
+          } else if (dot && dot.burnDmg > 0 && now >= dot.burnTickAt) {
+            dot.burnTickAt = now + 1000;
+            this.damageEnemy(enemy, dot.burnDmg, { isDoT: true });
+            if (enemy.hp <= 0) continue;
+          }
         }
 
-        if (enemy.windup) {
+        // Boss phase safety check (in case HP was mutated directly or crossed threshold)
+        this.advanceBossPhase(enemy);
+
+        const distance = Math.hypot(p.x - enemy.x, p.y - enemy.y);
+        const attackKind = enemy.attackKind ?? 'melee';
+
+        if (enemy.windup > 0) {
           if (now >= enemy.windup) {
+            const lockedAngle = enemy.aimAngle ?? Math.atan2(p.y - enemy.y, p.x - enemy.x);
+            const lockedTargetX = enemy.targetX;
+            const lockedTargetY = enemy.targetY;
             enemy.windup = 0;
-            const cooldown = enemy.enraged ? 700 : enemy.kind === 'colossus' ? 950 : 1200;
+            enemy.windupDuration = undefined;
+            enemy.aimAngle = undefined;
+            enemy.targetX = undefined;
+            enemy.targetY = undefined;
+
+            const cooldown = enemy.enraged
+              ? 750
+              : enemy.isBoss
+                ? (enemy.phase ?? 1) >= 2
+                  ? 850
+                  : 950
+                : enemy.kind === 'hound' || enemy.kind === 'bat'
+                  ? 1050
+                  : 1200;
             enemy.nextAttack = now + cooldown;
-            const angle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
+
             let hit = false;
             let baseDamage =
               enemy.damage ??
-              (enemy.kind === 'colossus' ? 65 : enemy.kind === 'golem' ? 24 : 4 + this.floor * 2);
-            const attackKind = enemy.attackKind ?? 'melee';
+              (enemy.kind === 'colossus' ? 58 : enemy.kind === 'golem' ? 24 : 5 + this.floor * 2);
 
             if (attackKind === 'radial_burst') {
+              const burstRadius = enemy.isBoss ? 128 : 96;
               this.effect({
                 kind: 'radial_burst',
                 x: enemy.x,
                 y: enemy.y,
-                color: 0x34d399,
+                color: enemy.isBoss ? this.layout.biome.palette.accentHex : 0x34d399,
               });
-              if (distance <= 96) hit = true;
+              if (distance <= burstRadius) hit = true;
             } else if (attackKind === 'poison_spray') {
               this.effect({
                 kind: 'poison_spray',
                 x: enemy.x,
                 y: enemy.y,
-                angle,
+                angle: lockedAngle,
                 color: 0x84cc16,
               });
               const playerAngle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
-              const angleDiff = Math.atan2(Math.sin(playerAngle - angle), Math.cos(playerAngle - angle));
-              if (distance <= 140 && Math.abs(angleDiff) <= Math.PI / 4) hit = true;
+              const angleDiff = Math.atan2(
+                Math.sin(playerAngle - lockedAngle),
+                Math.cos(playerAngle - lockedAngle),
+              );
+              if (distance <= 145 && Math.abs(angleDiff) <= Math.PI / 4) hit = true;
             } else if (attackKind === 'cone_slam') {
-              const slamColor = enemy.kind === 'colossus' ? 0xc084fc : 0x38bdf8;
+              const slamColor = enemy.isBoss
+                ? this.layout.biome.palette.accentHex
+                : enemy.kind === 'colossus'
+                  ? 0xc084fc
+                  : 0x38bdf8;
               this.effect({
                 kind: 'cone_slam',
                 x: enemy.x,
                 y: enemy.y,
-                angle,
+                angle: lockedAngle,
                 color: slamColor,
               });
               const playerAngle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
-              const angleDiff = Math.atan2(Math.sin(playerAngle - angle), Math.cos(playerAngle - angle));
-              const hitRadius = enemy.kind === 'colossus' ? 140 : 115;
+              const angleDiff = Math.atan2(
+                Math.sin(playerAngle - lockedAngle),
+                Math.cos(playerAngle - lockedAngle),
+              );
+              const hitRadius = enemy.isBoss || enemy.kind === 'colossus' ? 145 : 118;
               if (distance <= hitRadius && Math.abs(angleDiff) <= Math.PI / 3) hit = true;
-              if (enemy.kind === 'colossus') enemy.attackKind = 'meteor';
             } else if (attackKind === 'meteor') {
-              const targetX = (enemy as { targetX?: number }).targetX ?? p.x;
-              const targetY = (enemy as { targetY?: number }).targetY ?? p.y;
+              const targetX = lockedTargetX ?? p.x;
+              const targetY = lockedTargetY ?? p.y;
               this.effect({
                 kind: 'meteor',
                 x: targetX,
                 y: targetY,
-                color: 0xa855f7,
+                color: this.floor === 15 ? 0xf97316 : 0xa855f7,
               });
-              if (Math.hypot(p.x - targetX, p.y - targetY) <= 85) {
+              if (Math.hypot(p.x - targetX, p.y - targetY) <= 86) {
                 hit = true;
-                baseDamage = Math.round(baseDamage * 1.25);
+                baseDamage = Math.round(baseDamage * 1.2);
               }
-              if (enemy.kind === 'colossus') enemy.attackKind = 'laser';
             } else if (attackKind === 'laser') {
-              const beamLen = 380;
-              const targetX = enemy.x + Math.cos(angle) * beamLen;
-              const targetY = enemy.y + Math.sin(angle) * beamLen;
+              const beamLen = enemy.isBoss || enemy.kind === 'colossus' ? 420 : 300;
+              const targetX = lockedTargetX ?? enemy.x + Math.cos(lockedAngle) * beamLen;
+              const targetY = lockedTargetY ?? enemy.y + Math.sin(lockedAngle) * beamLen;
               this.effect({
                 kind: 'laser',
                 x: enemy.x,
                 y: enemy.y,
                 targetX,
                 targetY,
-                angle,
-                color: 0x06b6d4,
+                angle: lockedAngle,
+                color: this.floor === 10 ? 0x38bdf8 : 0x06b6d4,
               });
               const dx = targetX - enemy.x;
               const dy = targetY - enemy.y;
               const lenSq = dx * dx + dy * dy;
-              const t = Math.max(0, Math.min(1, ((p.x - enemy.x) * dx + (p.y - enemy.y) * dy) / lenSq));
+              const t = lenSq
+                ? Math.max(0, Math.min(1, ((p.x - enemy.x) * dx + (p.y - enemy.y) * dy) / lenSq))
+                : 0;
               const projX = enemy.x + t * dx;
               const projY = enemy.y + t * dy;
               const distToBeam = Math.hypot(p.x - projX, p.y - projY);
@@ -507,54 +1539,103 @@ export class CaveRoom extends BaseRoom {
                 hit = true;
                 baseDamage = Math.round(baseDamage * 1.15);
               }
-              if (enemy.kind === 'colossus') enemy.attackKind = 'cone_slam';
             } else {
               const slashColor =
-                enemy.kind === 'serpent' ? 0x22c55e : enemy.kind === 'scorpion' ? 0xf59e0b : 0xff7b8d;
+                enemy.kind === 'serpent'
+                  ? 0x22c55e
+                  : enemy.kind === 'hound'
+                    ? 0xf97316
+                    : enemy.kind === 'scorpion'
+                      ? 0xf59e0b
+                      : 0xff7b8d;
               this.effect({
                 kind: 'slash',
                 x: enemy.x,
                 y: enemy.y,
-                angle,
+                angle: lockedAngle,
                 color: slashColor,
               });
-              const hitRange = enemy.kind === 'serpent' ? 82 : 64;
+              const hitRange = enemy.kind === 'serpent' ? 84 : 66;
               if (distance < hitRange) hit = true;
-              if (enemy.kind === 'colossus') enemy.attackKind = 'meteor';
             }
 
+            // Rotate boss / colossus attack pattern
+            enemy.attackKind = this.nextEnemyAttackKind(enemy);
+
             if (hit) {
-              const damage = Math.ceil(baseDamage * (now < this.combat.guardUntil ? 0.25 : 1));
-              this.hp = Math.max(0, this.hp - damage);
-              this.effect({ kind: 'hurt', x: p.x, y: p.y, amount: damage });
+              this.applyPlayerDamage(p, baseDamage, now, 'hurt');
             }
           }
-        } else if (
-          distance <
-            (enemy.kind === 'colossus'
-              ? 250
-              : enemy.attackKind === 'poison_spray'
-                ? 125
-                : enemy.kind === 'golem'
-                  ? 65
-                  : 48) &&
-          now >= enemy.nextAttack
-        ) {
-          const windupTime = enemy.kind === 'colossus' ? 850 : enemy.kind === 'golem' ? 750 : 600;
-          enemy.windup = now + windupTime;
-          if (enemy.attackKind === 'meteor') {
-            (enemy as { targetX?: number; targetY?: number }).targetX = p.x;
-            (enemy as { targetX?: number; targetY?: number }).targetY = p.y;
+        } else {
+          const triggerRange =
+            attackKind === 'meteor'
+              ? 280
+              : attackKind === 'laser'
+                ? enemy.isBoss || enemy.kind === 'colossus'
+                  ? 280
+                  : 240
+                : attackKind === 'poison_spray'
+                  ? 135
+                  : attackKind === 'cone_slam'
+                    ? enemy.isBoss
+                      ? 130
+                      : 100
+                    : attackKind === 'radial_burst'
+                      ? enemy.isBoss
+                        ? 110
+                        : 76
+                      : enemy.kind === 'serpent'
+                        ? 70
+                        : 52;
+
+          const aggroRange =
+            enemy.isBoss || enemy.kind === 'colossus'
+              ? 560
+              : enemy.kind === 'hound' || enemy.kind === 'wraith'
+                ? 380
+                : 320;
+          const stopDist = attackKind === 'laser' || attackKind === 'meteor' ? 96 : 38;
+
+          if (distance < triggerRange && now >= enemy.nextAttack) {
+            const windupDuration = enemy.isBoss
+              ? (enemy.phase ?? 1) >= 3
+                ? 620
+                : (enemy.phase ?? 1) >= 2
+                  ? 720
+                  : 880
+              : enemy.kind === 'golem' || enemy.kind === 'colossus'
+                ? 780
+                : enemy.kind === 'wraith'
+                  ? 740
+                  : enemy.kind === 'mimic'
+                    ? 650
+                    : 580;
+
+            enemy.windupDuration = windupDuration;
+            enemy.windup = now + windupDuration;
+            enemy.aimAngle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
+            if (attackKind === 'meteor') {
+              enemy.targetX = p.x;
+              enemy.targetY = p.y;
+            } else if (attackKind === 'laser') {
+              const beamLen = enemy.isBoss || enemy.kind === 'colossus' ? 420 : 300;
+              enemy.targetX = enemy.x + Math.cos(enemy.aimAngle) * beamLen;
+              enemy.targetY = enemy.y + Math.sin(enemy.aimAngle) * beamLen;
+            }
+          } else if (distance > stopDist && distance < aggroRange) {
+            let speed = enemy.speed ?? (enemy.kind === 'bat' ? 72 : enemy.kind === 'golem' ? 34 : 48);
+            if (enemy.statusSlowUntil && now < enemy.statusSlowUntil) {
+              speed *= 0.65;
+            }
+            const step = Math.min(distance - stopDist, (speed * clampedDt) / 1000);
+            this.moveEnemy(enemy, p.x, p.y, step);
           }
-        } else if (distance > 36 && distance < (enemy.kind === 'colossus' ? 420 : 250)) {
-          const speed = enemy.speed ?? (enemy.kind === 'bat' ? 72 : enemy.kind === 'golem' ? 32 : 48);
-          const step = Math.min(distance - 36, (speed * Math.min(dtMs, 100)) / 1000);
-          enemy.x += ((p.x - enemy.x) / distance) * step;
-          enemy.y += ((p.y - enemy.y) / distance) * step;
         }
-        if (!this.hp) break;
+
+        if (this.hp <= 0) break;
       }
-      if (!this.hp) {
+
+      if (this.hp <= 0) {
         const client = this.clients[0];
         if (client) {
           this.notice(client, 'Bạn đã kiệt sức. Được cứu về cửa hang, giữ lại tài nguyên đã nhặt.');
@@ -562,9 +1643,12 @@ export class CaveRoom extends BaseRoom {
         }
       }
     }
+
     // A save in flight may delay rescue; retry after durable loot completes.
-    if (!this.hp && !this.busy && !this.pendingLoot.length && this.clients[0])
+    if (this.hp <= 0 && !this.busy && !this.potionBusy && !this.pendingLoot.length && this.clients[0]) {
       this.enterFloor(0, this.clients[0]);
+    }
+
     if (now - this.lastSnapshot >= 100) {
       this.lastSnapshot = now;
       this.snapshot();

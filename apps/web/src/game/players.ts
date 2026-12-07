@@ -1,12 +1,15 @@
 import {
-  DEFAULT_APPEARANCE,
   drivingSpeed,
   vehicleById,
   PLAYER_SPEED,
+  TRACTOR_SPEED_PX,
   normalizeBoatId,
+  type ActiveTractorTier,
   type Appearance,
   type MoveInput,
   type Rect,
+  type TractorSweepMode,
+  type TractorTier,
 } from '@cozy/game-data';
 import { getStateCallbacks, type Room } from 'colyseus.js';
 import Phaser from 'phaser';
@@ -14,7 +17,10 @@ import { AVATAR_FEET_OFFSET, ensureAvatarTexture } from './avatars';
 import { spawnFootstepDust, spawnWaterWake } from './atmosphere';
 import { ensureVehicleTexture } from '../art/vehicle';
 import { ensureRiddenVehicleTexture } from '../art/rider';
-import type { Dir } from '../art/avatar';
+import { AV_FRAME_W, type Dir } from '../art/avatar';
+import { tractorTextureKey } from './farm-tractor';
+import { calculateBienHoaLighting } from './weather-engine';
+import { useFarmUi } from '../lib/farm-store';
 import {
   BOAT_SPRITE_ORIGIN_Y,
   BOAT_SPRITE_Y,
@@ -23,6 +29,7 @@ import {
   ensureBoatTexture,
 } from '../art/boat';
 import { useUi } from '../lib/store';
+import { parseSafeAppearance, sanitizeCanvasText } from '../lib/sanitize';
 import { fishRenderDimensions, getSpeciesData } from '../art/fish';
 import { ensureFishTexture } from './fish-texture';
 import { MovementPrediction, smoothMovement } from './movement-prediction';
@@ -49,6 +56,9 @@ interface PlayerSnapshot {
   emote: string;
   connected: boolean;
   inEvent: boolean;
+  isDrivingTractor?: boolean;
+  tractorTier?: number;
+  tractorMode?: string;
 }
 
 type Callbacks = {
@@ -116,6 +126,11 @@ export class Avatar {
   vehicleSprite: Phaser.GameObjects.Image | null = null;
   private ridingTwoWheeler = false;
   private vehicleLights: VehicleLights | null = null;
+  isDrivingTractor = false;
+  tractorTier = 0;
+  tractorSprite: Phaser.GameObjects.Image | null = null;
+  private tractorHeadlight: Phaser.GameObjects.Image | null = null;
+  private wasDrivingTractor = false;
 
   constructor(
     private scene: Phaser.Scene,
@@ -133,8 +148,9 @@ export class Avatar {
     this.baseLabelY = -AVATAR_FEET_OFFSET - 8;
     this.breathSeed = Math.random() * 100;
     this.sprite = scene.add.sprite(0, this.baseSpriteY, this.texKey, 0);
+    const safeName = sanitizeCanvasText(name, 32) || 'Cư dân';
     this.label = scene.add
-      .text(0, this.baseLabelY, name, {
+      .text(0, this.baseLabelY, safeName, {
         fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
         fontSize: '11px',
         fontStyle: '600',
@@ -258,7 +274,70 @@ export class Avatar {
     const reducedMotion = useUi.getState().reducedMotion;
 
     // --- 1. BACKDROP AURA (Rendered BEHIND the fish sprite) ---
-    if (rarity === 'sovereign' || rarity === 'defiant') {
+    if (rarity === 'eternal') {
+      const aura = this.scene.add.graphics();
+      aura.fillStyle(0x581c87, 0.36);
+      aura.fillEllipse(0, 0, targetW * 1.65, targetH * 1.75);
+      aura.fillStyle(0xe879f9, 0.28);
+      aura.fillEllipse(0, 0, targetW * 1.32, targetH * 1.42);
+      this.heldFishContainer.add(aura);
+
+      const astralRing = this.scene.add.graphics();
+      astralRing.lineStyle(2.2, 0xfde047, 0.82);
+      astralRing.strokeEllipse(0, 0, targetW * 1.48, targetH * 1.54);
+      astralRing.lineStyle(1.5, 0x67e8f9, 0.65);
+      astralRing.strokeEllipse(0, 0, targetW * 1.68, targetH * 1.24);
+      this.heldFishContainer.add(astralRing);
+
+      if (!reducedMotion) {
+        this.heldFishTweens.push(
+          this.scene.tweens.add({
+            targets: aura,
+            scaleX: 1.14,
+            scaleY: 1.14,
+            alpha: 0.85,
+            yoyo: true,
+            repeat: -1,
+            duration: 1100,
+            ease: 'Sine.easeInOut',
+          }),
+          this.scene.tweens.add({
+            targets: astralRing,
+            angle: 360,
+            repeat: -1,
+            duration: 7200,
+            ease: 'Linear',
+          }),
+        );
+      }
+    } else if (rarity === 'divine') {
+      const aura = this.scene.add.graphics();
+      aura.fillStyle(0xfef08a, 0.3);
+      aura.fillEllipse(0, 0, targetW * 1.58, targetH * 1.68);
+      aura.fillStyle(0xf8fafc, 0.45);
+      aura.fillEllipse(0, 0, targetW * 1.26, targetH * 1.36);
+      this.heldFishContainer.add(aura);
+
+      const halo = this.scene.add.graphics();
+      halo.lineStyle(2, 0xfde68a, 0.85);
+      halo.strokeEllipse(0, 0, targetW * 1.42, targetH * 1.48);
+      halo.lineStyle(1.2, 0x38bdf8, 0.6);
+      halo.strokeEllipse(0, 0, targetW * 1.6, targetH * 1.2);
+      this.heldFishContainer.add(halo);
+
+      if (!reducedMotion) {
+        this.heldFishTweens.push(
+          this.scene.tweens.add({
+            targets: halo,
+            alpha: 0.52,
+            yoyo: true,
+            repeat: -1,
+            duration: 1250,
+            ease: 'Sine.easeInOut',
+          }),
+        );
+      }
+    } else if (rarity === 'sovereign' || rarity === 'defiant') {
       const color = rarity === 'sovereign' ? 0x67e8f9 : 0xfb7185;
       const accent = rarity === 'sovereign' ? 0xc4b5fd : 0xfde68a;
       const halo = this.scene.add.graphics();
@@ -433,7 +512,21 @@ export class Avatar {
       }
     };
 
-    if (rarity === 'sovereign' || rarity === 'defiant') {
+    if (rarity === 'eternal' || rarity === 'divine') {
+      const primary = rarity === 'eternal' ? 0xe879f9 : 0xfef08a;
+      const accent = rarity === 'eternal' ? 0xfde047 : 0x38bdf8;
+      const count = rarity === 'eternal' ? 16 : 14;
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2;
+        addSparkleStar(
+          Math.cos(angle) * targetW * 0.56,
+          Math.sin(angle) * targetH * 0.6,
+          i % 3 === 0 ? 0xffffff : i % 2 === 0 ? primary : accent,
+          rarity === 'eternal' ? 5.2 : 4.8,
+          i * 130,
+        );
+      }
+    } else if (rarity === 'sovereign' || rarity === 'defiant') {
       const color = rarity === 'sovereign' ? 0x67e8f9 : 0xfb7185;
       const count = rarity === 'sovereign' ? 12 : 6;
       for (let i = 0; i < count; i++) {
@@ -666,7 +759,9 @@ export class Avatar {
     if (!rodId || this.appearance.heldFish || this.appearance.isFishing) return;
 
     let glowColor: number | null = null;
-    if (rodId === 'rod_golden_legend') glowColor = 0xf59e0b;
+    if (rodId === 'rod_eternal_cosmos') glowColor = 0xe879f9;
+    else if (rodId === 'rod_divine_radiance') glowColor = 0xfde68a;
+    else if (rodId === 'rod_golden_legend') glowColor = 0xf59e0b;
     else if (rodId === 'rod_abyssal') glowColor = 0x8b5cf6;
     else if (rodId === 'rod_pro_carbon') glowColor = 0xa855f7;
     else if (rodId === 'rod_fiberglass') glowColor = 0x38bdf8;
@@ -676,9 +771,9 @@ export class Avatar {
     this.rodGlowContainer = this.scene.add.container(0, this.boatSeatOffsetY);
     this.container.add(this.rodGlowContainer);
 
-    // Rod tip sparkles on player's back
+    // Rod tip sparkles on player's back (mirrors horizontally when facing left)
     const tip = this.scene.add.graphics();
-    tip.x = 8;
+    tip.x = this.dir === 1 ? -8 : 8;
     tip.y = -AVATAR_FEET_OFFSET + 8;
     tip.fillStyle(glowColor, 0.9);
     tip.fillCircle(0, 0, 3);
@@ -686,7 +781,10 @@ export class Avatar {
     tip.fillCircle(0, 0, 1.2);
     this.rodGlowContainer.add(tip);
 
-    if (!useUi.getState().reducedMotion) {
+    const reducedMotion =
+      useUi.getState().reducedMotion ||
+      (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if (!reducedMotion) {
       const tw = this.scene.tweens.add({
         targets: tip,
         scaleX: 1.5,
@@ -706,15 +804,20 @@ export class Avatar {
   }
 
   updateBackFacing() {
+    const isLeft = this.dir === 1;
+    const isRight = this.dir === 2;
+
+    if (this.rodGlowContainer && this.rodGlowContainer.list.length > 0) {
+      const tipObj = this.rodGlowContainer.list[0] as Phaser.GameObjects.Graphics;
+      tipObj.x = isLeft ? -8 : 8;
+    }
+
     if (!this.backGlowContainer) return;
     const def = vehicleById(this.vehicle);
     const kind = def?.kind;
     const driving =
       Boolean(this.vehicle) && (this.scene.scene.key === 'town' || this.scene.scene.key === 'farm');
     const riding = driving && (kind === 'bicycle' || kind === 'motorcycle');
-
-    const isLeft = this.dir === 1;
-    const isRight = this.dir === 2;
 
     const relX = riding ? (isLeft ? 9 : isRight ? -9 : 0) : isLeft ? 10 : isRight ? -10 : 0;
     const relY = riding ? -34 : this.sprite ? this.sprite.y + 4 : this.baseSpriteY + 4;
@@ -1097,19 +1200,19 @@ export class Avatar {
       }
     }
 
-    // --- HAT ACCESSORY: Diamond Crown Crown Flare ---
+    // --- HAT ACCESSORY: Diamond Crown Flare (anchored relative to backGlowContainer at y ≈ -24) ---
     if (hasHatEffect) {
-      const crownY = -AVATAR_FEET_OFFSET + 2;
-      addSparkleStar(this.backGlowContainer, 0, crownY, 0x67e8f9, 5.2, 0, 800);
-      addSparkleStar(this.backGlowContainer, -8, crownY + 4, 0xffffff, 3.8, 300, 700);
-      addSparkleStar(this.backGlowContainer, 8, crownY + 4, 0xffffff, 3.8, 600, 700);
+      const crownY = -27;
+      addSparkleStar(this.backGlowContainer, 0, crownY, 0x67e8f9, 4.8, 0, 800);
+      addSparkleStar(this.backGlowContainer, -8, crownY + 4, 0xffffff, 3.5, 300, 700);
+      addSparkleStar(this.backGlowContainer, 8, crownY + 4, 0xffffff, 3.5, 600, 700);
     }
 
-    // --- FACE ACCESSORY: Starlight Pin Twinkle ---
+    // --- FACE ACCESSORY: Starlight Pin Twinkle (anchored near temple) ---
     if (hasFaceEffect) {
       const pinX = 7;
-      const pinY = -AVATAR_FEET_OFFSET + 18;
-      addSparkleStar(this.backGlowContainer, pinX, pinY, 0xfde047, 3.6, 150, 750);
+      const pinY = -12;
+      addSparkleStar(this.backGlowContainer, pinX, pinY, 0xfde047, 3.4, 150, 750);
     }
 
     this.updateBackFacing();
@@ -1143,9 +1246,10 @@ export class Avatar {
   setStatus(text: string) {
     this.status?.destroy();
     this.status = null;
-    if (!text) return;
+    const safe = sanitizeCanvasText(text, 64);
+    if (!safe) return;
     this.status = this.scene.add
-      .text(0, -AVATAR_FEET_OFFSET - 26 + this.boatSeatOffsetY, text, {
+      .text(0, -AVATAR_FEET_OFFSET - 26 + this.boatSeatOffsetY, safe, {
         fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
         fontSize: '10px',
         color: '#2a2438',
@@ -1158,10 +1262,12 @@ export class Avatar {
   }
 
   say(text: string) {
+    const safe = sanitizeCanvasText(text, 140);
+    if (!safe) return;
     this.bubble?.destroy();
     this.bubbleTimer?.remove();
     const t = this.scene.add
-      .text(0, 0, text, {
+      .text(0, 0, safe, {
         fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
         fontSize: '12px',
         color: '#2a2438',
@@ -1309,8 +1415,10 @@ export class Avatar {
   }
 
   update(dtMs: number, time: number) {
+    const inFarmScene = this.scene.scene.key === 'farm' || this.scene.scene.key === 'farm_valley';
+    const drivingTractor = Boolean(this.isDrivingTractor) && inFarmScene;
     const driving =
-      Boolean(this.vehicle) && (this.scene.scene.key === 'town' || this.scene.scene.key === 'farm');
+      !drivingTractor && Boolean(this.vehicle) && (this.scene.scene.key === 'town' || inFarmScene);
     if (driving && !this.vehicleLights) this.vehicleLights = new VehicleLights(this.scene);
     this.vehicleLights?.update(driving ? this.vehicle : '', this.container.x, this.container.y, this.dir);
     const def = vehicleById(this.vehicle);
@@ -1321,11 +1429,78 @@ export class Avatar {
       this.sprite.setCrop();
       this.updateBackFacing();
     }
+    if (drivingTractor !== this.wasDrivingTractor) {
+      this.wasDrivingTractor = drivingTractor;
+      this.sprite.setCrop();
+      this.sprite.setPosition(0, this.baseSpriteY);
+      this.label.setY(this.baseLabelY + this.boatSeatOffsetY);
+    }
+
     this.sprite.setVisible(!driving);
-    this.heldFishContainer?.setVisible(!driving);
-    this.rodGlowContainer?.setVisible(!driving);
-    this.swordGlowContainer?.setVisible(!driving);
-    this.backGlowContainer?.setVisible(!driving || riding);
+    this.heldFishContainer?.setVisible(!driving && !drivingTractor);
+    this.rodGlowContainer?.setVisible(!driving && !drivingTractor);
+    this.swordGlowContainer?.setVisible(!driving && !drivingTractor);
+    this.backGlowContainer?.setVisible((!driving && !drivingTractor) || riding);
+
+    if (drivingTractor) {
+      const reduced = useUi.getState().reducedMotion;
+      const step = reduced ? 0 : this.moving ? Math.floor(time / 115) % 4 : Math.floor(time / 480) % 2;
+      const dir = this.dir >= 0 && this.dir <= 3 ? this.dir : 0;
+      const texKey = tractorTextureKey(this.tractorTier > 0 ? this.tractorTier : 1);
+      const frameIdx = dir * 4 + step;
+
+      if (this.scene.textures.exists(texKey)) {
+        if (!this.tractorSprite) {
+          this.tractorSprite = this.scene.add.image(0, 2, texKey, frameIdx).setOrigin(0.5, 0.88);
+          this.container.addAt(this.tractorSprite, 1);
+        }
+        this.tractorSprite.setTexture(texKey, frameIdx).setVisible(true);
+      }
+
+      // Position seated player avatar cleanly inside open tractor cab!
+      const bounce = !reduced && step % 2 === 1 ? -1 : 0;
+      const seatX = dir === 1 ? 11 : dir === 2 ? -11 : 0;
+      const seatY = (dir === 0 ? -31 : -32) + bounce;
+      this.sprite.stop();
+      this.sprite.setFrame(dir * 3);
+      this.sprite.setCrop(0, 0, AV_FRAME_W, 33);
+      this.sprite.setPosition(seatX, seatY);
+      this.label.setY(this.baseLabelY - 12);
+      if (this.tractorSprite) {
+        if (dir === 0) {
+          this.container.moveBelow(this.sprite, this.tractorSprite);
+        } else {
+          this.container.moveAbove(this.sprite, this.tractorSprite);
+        }
+      }
+      this.container.bringToTop(this.label);
+
+      // Warm additive headlamp glow in front of tractor at dusk/night!
+      const weather = useUi.getState().weather;
+      const lamp = calculateBienHoaLighting(weather.solarHour, weather).lampBrightness;
+      if (lamp > 0.06 && this.scene.textures.exists('glow:farm_lantern')) {
+        if (!this.tractorHeadlight) {
+          this.tractorHeadlight = this.scene.add
+            .image(0, 0, 'glow:farm_lantern')
+            .setOrigin(0.5)
+            .setDepth(2705)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setScale(1.15);
+        }
+        const hlX = this.container.x + (dir === 1 ? -34 : dir === 2 ? 34 : 0);
+        const hlY = this.container.y + (dir === 0 ? 18 : dir === 3 ? -48 : -14);
+        this.tractorHeadlight
+          .setPosition(Math.round(hlX), Math.round(hlY))
+          .setAlpha(lamp * 0.85)
+          .setVisible(true);
+      } else {
+        this.tractorHeadlight?.setVisible(false);
+      }
+    } else {
+      this.tractorSprite?.setVisible(false);
+      this.tractorHeadlight?.setVisible(false);
+    }
+
     if (driving) {
       const frame = this.moving && !useUi.getState().reducedMotion ? 1 + (Math.floor(time / 140) % 3) : 0;
       const key = riding
@@ -1339,6 +1514,18 @@ export class Avatar {
       // contactY=37 (61 in the composite) is aligned with the player ground point.
       this.vehicleSprite.y = riding ? -29 : -17;
     } else this.vehicleSprite?.setVisible(false);
+    if (drivingTractor) {
+      this.shadow?.setScale?.(1.35, 1.15);
+      this.shadow?.setAlpha?.(0.22);
+      if (this.moving && !useUi.getState().reducedMotion) {
+        this.dustTimer += dtMs;
+        if (this.dustTimer >= 165) {
+          this.dustTimer = 0;
+          spawnFootstepDust(this.scene, this.container.x, this.container.y + 4);
+        }
+      }
+      return;
+    }
     if (this.scene.scene.key === 'ocean') {
       this.updateBoat(time, dtMs);
       if (this.moving && !useUi.getState().reducedMotion) {
@@ -1437,6 +1624,10 @@ export class Avatar {
 
   destroy() {
     this.vehicleLights?.destroy();
+    this.tractorHeadlight?.destroy();
+    this.tractorHeadlight = null;
+    this.tractorSprite?.destroy();
+    this.tractorSprite = null;
     this.steamboatLights?.destroy();
     this.bubbleTimer?.remove();
     this.clearHeldFishEffects();
@@ -1455,13 +1646,7 @@ export class Avatar {
   }
 }
 
-const parseAppearance = (raw: string): Appearance => {
-  try {
-    return { ...DEFAULT_APPEARANCE, ...(JSON.parse(raw) as Appearance) };
-  } catch {
-    return DEFAULT_APPEARANCE;
-  }
-};
+const parseAppearance = (raw: string): Appearance => parseSafeAppearance(raw);
 
 /**
  * Renders all players in the current room. The local player is predicted with the same movement
@@ -1592,10 +1777,18 @@ export class PlayerLayer {
       const isSelf = sid === this.selfSessionId || (Boolean(myId) && p.userId === myId);
       const av = new Avatar(this.scene, p.userId, p.name, parseAppearance(p.appearance), p.x, p.y, isSelf);
       av.vehicle = p.vehicle || '';
+      av.isDrivingTractor = Boolean(p.isDrivingTractor);
+      av.tractorTier = Number(p.tractorTier ?? 0);
       av.setStatus(p.status);
       av.container.setAlpha(p.connected ? 1 : 0.45);
       this.avatars.set(sid, av);
       if (isSelf) {
+        if (this.scene.scene.key === 'farm' || this.scene.scene.key === 'farm_valley') {
+          const farmStore = useFarmUi.getState();
+          farmStore.setTractorDriving(av.isDrivingTractor);
+          if (av.tractorTier > 0) farmStore.setTractorTier(av.tractorTier as TractorTier);
+          if (p.tractorMode) farmStore.setTractorMode(p.tractorMode as TractorSweepMode);
+        }
         if (p.speed !== undefined) this.setWorldSpeed(p.speed);
         this.self = av;
         this.prediction = new MovementPrediction({ x: p.x, y: p.y });
@@ -1608,9 +1801,24 @@ export class PlayerLayer {
       this.playerCleanup.set(sid, [
         $p.onChange(() => {
           av.vehicle = p.vehicle || '';
+          av.isDrivingTractor = Boolean(p.isDrivingTractor);
+          av.tractorTier = Number(p.tractorTier ?? 0);
           if (isSelf && !this.scripted.has(sid)) {
-            if (this.scene.scene.key === 'town' || this.scene.scene.key === 'farm')
-              this.world.speed = av.vehicle ? drivingSpeed(av.vehicle, p.x, p.y, true) : PLAYER_SPEED;
+            const key = this.scene.scene.key;
+            if (key === 'farm' || key === 'farm_valley') {
+              const farmStore = useFarmUi.getState();
+              farmStore.setTractorDriving(av.isDrivingTractor);
+              if (av.tractorTier > 0) farmStore.setTractorTier(av.tractorTier as TractorTier);
+              if (p.tractorMode) farmStore.setTractorMode(p.tractorMode as TractorSweepMode);
+            }
+            if (key === 'town' || key === 'farm' || key === 'farm_valley') {
+              if (av.isDrivingTractor) {
+                const tTier = Math.max(1, Math.min(3, av.tractorTier || 1)) as ActiveTractorTier;
+                this.world.speed = TRACTOR_SPEED_PX[tTier];
+              } else {
+                this.world.speed = av.vehicle ? drivingSpeed(av.vehicle, p.x, p.y, true) : PLAYER_SPEED;
+              }
+            }
             if (p.speed !== undefined) this.setWorldSpeed(p.speed);
             this.prediction?.reconcile(p, this.world);
           } else {
@@ -1655,8 +1863,15 @@ export class PlayerLayer {
       const av = this.self;
       const moving = this.input.x !== 0 || this.input.y !== 0;
       const before = this.prediction.position;
-      if (this.scene.scene.key === 'town' || this.scene.scene.key === 'farm')
-        this.world.speed = av.vehicle ? drivingSpeed(av.vehicle, before.x, before.y, true) : PLAYER_SPEED;
+      const sceneKey = this.scene.scene.key;
+      if (sceneKey === 'town' || sceneKey === 'farm' || sceneKey === 'farm_valley') {
+        if (av.isDrivingTractor) {
+          const tTier = Math.max(1, Math.min(3, av.tractorTier || 1)) as ActiveTractorTier;
+          this.world.speed = TRACTOR_SPEED_PX[tTier];
+        } else {
+          this.world.speed = av.vehicle ? drivingSpeed(av.vehicle, before.x, before.y, true) : PLAYER_SPEED;
+        }
+      }
       const next = this.prediction.predict(this.seq, this.input, dtMs, this.world);
       const display = smoothMovement(av.container, before, next, dtMs);
       av.container.setPosition(display.x, display.y);

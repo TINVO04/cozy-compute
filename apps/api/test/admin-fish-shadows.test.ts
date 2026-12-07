@@ -55,6 +55,7 @@ describe('Admin Fish Shadow Tiers Management (/admin/fish/shadow-tiers)', () => 
       return { rows: [] };
     });
 
+    const redisStore: Record<string, string> = {};
     const ctx = {
       config: { NODE_ENV: 'test' },
       now: () => new Date(),
@@ -64,6 +65,16 @@ describe('Admin Fish Shadow Tiers Management (/admin/fish/shadow-tiers)', () => 
       },
       redis: {
         mget: vi.fn(async () => []),
+        get: vi.fn(async (k: string) => redisStore[k] ?? null),
+        set: vi.fn(async (k: string, v: string) => {
+          redisStore[k] = v;
+          return 'OK';
+        }),
+        del: vi.fn(async (k: string) => {
+          delete redisStore[k];
+          return 1;
+        }),
+        publish: vi.fn(async () => 1),
       },
     } as unknown as AppContext;
 
@@ -96,7 +107,7 @@ describe('Admin Fish Shadow Tiers Management (/admin/fish/shadow-tiers)', () => 
     return { app, auditCalls, settingsStore };
   }
 
-  it('GET /admin/fish/shadow-tiers returns all 6 shadow tiers with defaults', async () => {
+  it('GET /admin/fish/shadow-tiers returns all 8 shadow tiers with defaults', async () => {
     const { app } = createTestApp();
     const res = await app.inject({
       method: 'GET',
@@ -105,11 +116,54 @@ describe('Admin Fish Shadow Tiers Management (/admin/fish/shadow-tiers)', () => 
     });
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body);
-    expect(body).toHaveLength(6);
+    expect(body).toHaveLength(8);
     expect(body[0].tier).toBe(1);
     expect(body[5].tier).toBe(6);
     expect(body[5].hasCrown).toBe(true);
+    expect(body[6].tier).toBe(7);
+    expect(body[6].hasDivineHalo).toBe(true);
+    expect(body[7].tier).toBe(8);
+    expect(body[7].hasEternalRings).toBe(true);
     expect(body.every((t: { isOverridden: boolean }) => !t.isOverridden)).toBe(true);
+  });
+
+  it('POST /admin/fishing/mythic-event/summon and DELETE manage Livestream Mythic Fish Event', async () => {
+    const { app, auditCalls } = createTestApp();
+    const summonRes = await app.inject({
+      method: 'POST',
+      url: '/admin/fishing/mythic-event/summon',
+      headers: { 'x-test-role': 'admin' },
+      payload: {
+        speciesId: 'behemoth_eternal_leviathan',
+        roomKind: 'ocean',
+        durationSeconds: 600,
+        rewardMultiplier: 3,
+        weakenOnSnap: true,
+        shadowLengthPx: 920,
+        shadowWidthPx: 260,
+      },
+    });
+    expect(summonRes.statusCode).toBe(200);
+    const summoned = JSON.parse(summonRes.body);
+    expect(summoned.active.speciesId).toBe('behemoth_eternal_leviathan');
+    expect(summoned.active.shadowTier).toBe(8);
+    expect(summoned.active.customShadow.lengthPx).toBe(920);
+    expect(auditCalls.some((c: { sql: string }) => c.sql.includes('admin_audit_log'))).toBe(true);
+
+    const statusRes = await app.inject({
+      method: 'GET',
+      url: '/activities/fishing/mythic-event',
+    });
+    expect(statusRes.statusCode).toBe(200);
+    expect(JSON.parse(statusRes.body).active.speciesId).toBe('behemoth_eternal_leviathan');
+
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: '/admin/fishing/mythic-event',
+      headers: { 'x-test-role': 'admin' },
+    });
+    expect(delRes.statusCode).toBe(200);
+    expect(JSON.parse(delRes.body).dismissed).toBe(true);
   });
 
   it('PUT /admin/fish/shadow-tiers/6 allows setting unusually large (oversized) shadow dimensions', async () => {

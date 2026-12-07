@@ -1279,15 +1279,15 @@ function paintComGaBuilding(b: Building): HTMLCanvasElement {
 
   // Stainless kitchen exhaust chimney duct on right side of roof
   const chimX = w - 24;
-  rect(ctx, '#475569', chimX - 1, 0, 11, 18);
-  rect(ctx, '#cbd5e1', chimX, 0, 9, 17);
-  rect(ctx, '#f8fafc', chimX + 1, 0, 3, 17); // Chrome reflection
-  rect(ctx, '#64748b', chimX - 2, 0, 15, 4); // Rain cap
-  rect(ctx, '#94a3b8', chimX - 1, 0, 13, 2);
-  // Billowing fragrant steam puffs wafting out
-  rect(ctx, 'rgba(255, 255, 255, 0.75)', chimX + 3, -4, 4, 3);
-  rect(ctx, 'rgba(255, 255, 255, 0.55)', chimX + 6, -7, 5, 3);
-  rect(ctx, 'rgba(255, 255, 255, 0.35)', chimX + 9, -10, 6, 3);
+  rect(ctx, '#475569', chimX - 1, 6, 11, 14);
+  rect(ctx, '#cbd5e1', chimX, 6, 9, 13);
+  rect(ctx, '#f8fafc', chimX + 1, 6, 3, 13); // Chrome reflection
+  rect(ctx, '#64748b', chimX - 2, 5, 15, 3); // Rain cap
+  rect(ctx, '#94a3b8', chimX - 1, 5, 13, 1);
+  // Billowing fragrant steam puffs wafting upward cleanly inside canvas bounds (y >= 0)
+  rect(ctx, 'rgba(255, 255, 255, 0.78)', chimX + 2, 3, 4, 2);
+  rect(ctx, 'rgba(255, 255, 255, 0.58)', chimX + 5, 1, 5, 2);
+  rect(ctx, 'rgba(255, 255, 255, 0.36)', chimX + 9, 0, 5, 2);
 
   // 3. Second Floor Windows & Shophouse Architecture (y: 26..68, height = 42px)
   // Horizontal dividing beam
@@ -1769,27 +1769,100 @@ function paintCyberNetBuilding(b: Building): HTMLCanvasElement {
   canvas.width = b.rect.w + 8;
   canvas.height = b.rect.h + BUILDING_ROOF;
   const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
   const w = b.rect.w;
   const bottom = canvas.height - 2;
-  rect(ctx, '#020617', 0, 8, w + 8, bottom - 8);
-  rect(ctx, '#1e293b', 4, 12, w, bottom - 12);
-  for (let y = 16; y < bottom - 80; y += 9) rect(ctx, '#334155', 7, y, w - 6, 2);
-  rect(ctx, '#38bdf8', 4, bottom - 78, w, 3);
-  rect(ctx, '#0f172a', 8, bottom - 74, w - 8, 22);
-  ctx.font = '800 12px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#e0f2fe';
-  ctx.fillText('CYBER GAME HNT', canvas.width / 2, bottom - 58);
-  rect(ctx, '#a855f7', 4, bottom - 49, w, 2);
   const dx = 4 + b.door.x * TILE - b.rect.x;
-  rect(ctx, '#0284c7', dx + 8, bottom - 43, b.door.w * TILE - 16, 43);
-  rect(ctx, '#0c4a6e', dx + 11, bottom - 40, b.door.w * TILE - 22, 39);
-  rect(ctx, '#38bdf8', dx + (b.door.w * TILE) / 2, bottom - 40, 2, 39);
-  for (const x of [12, w - 28]) {
-    rect(ctx, '#020617', x, bottom - 40, 24, 24);
-    rect(ctx, '#2563eb', x + 3, bottom - 37, 18, 15);
-    rect(ctx, '#ec4899', x + 3, bottom - 21, 18, 2);
+  const doorW = b.door.w * TILE;
+
+  // Ground contact shadow
+  oval(ctx, 'rgba(15, 23, 42, 0.38)', w / 2 + 4, bottom + 1, w / 2 - 4, 4);
+
+  // Dark esports carbon-slate exterior cladding (y: 8..bottom)
+  rect(ctx, '#020617', 3, 8, w + 2, bottom - 8);
+  rect(ctx, '#0f172a', 4, 10, w, bottom - 10);
+  rect(ctx, '#1e293b', 6, 12, w - 4, bottom - 12);
+
+  // Rooftop cyber crown, RGB neon strip & dual AC condensers
+  rect(ctx, '#020617', 2, 7, w + 4, 5);
+  rect(ctx, '#38bdf8', 3, 8, Math.floor(w / 2), 2);
+  rect(ctx, '#a855f7', 3 + Math.floor(w / 2), 8, w + 2 - Math.floor(w / 2), 2);
+  for (const acX of [14, w - 26]) {
+    rect(ctx, '#334155', acX, 1, 18, 7);
+    rect(ctx, '#64748b', acX + 1, 2, 16, 5);
+    rect(ctx, '#0f172a', acX + 3, 3, 5, 3); // fan louver
+    rect(ctx, '#0f172a', acX + 10, 3, 5, 3);
   }
+  // Architectural ribbed acoustic panels on upper facade
+  for (let y = 14; y < bottom - 78; y += 6) {
+    rect(ctx, '#334155', 8, y, w - 8, 2);
+    rect(ctx, '#0f172a', 8, y + 2, w - 8, 1);
+  }
+
+  // Glowing Neon Esports Signboard: "CYBER GAME HNT"
+  const signTop = bottom - 76;
+  rect(ctx, '#38bdf8', 6, signTop - 2, w - 4, 2);
+  rect(ctx, '#020617', 6, signTop, w - 4, 24);
+  rect(ctx, '#0b1120', 8, signTop + 2, w - 8, 20);
+  // Side neon accent chevrons
+  rect(ctx, '#ec4899', 10, signTop + 4, 3, 16);
+  rect(ctx, '#38bdf8', w - 5, signTop + 4, 3, 16);
+  ctx.font = '800 10.5px "Inter Variable", Inter, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillText('CYBER GAME HNT', canvas.width / 2, signTop + 9, w - 24);
+  ctx.font = '700 6.5px "Inter Variable", Inter, system-ui, sans-serif';
+  ctx.fillStyle = '#c084fc';
+  ctx.fillText('ESPORTS ARENA · RTX 4090 · 24/7', canvas.width / 2, signTop + 17.5, w - 24);
+  rect(ctx, '#a855f7', 6, signTop + 24, w - 4, 2);
+
+  // Ground Floor Dark Storefront Band
+  const gfTop = signTop + 26;
+  rect(ctx, '#020617', 6, gfTop, w - 4, bottom - gfTop);
+
+  // Left Gaming Showcase Window (x = 8..dx - 4)
+  const leftW = dx - 12;
+  if (leftW > 12) {
+    rect(ctx, '#0f172a', 8, gfTop + 2, leftW, bottom - gfTop - 4);
+    rect(ctx, '#1e1b4b', 10, gfTop + 4, leftW - 4, bottom - gfTop - 8);
+    // Glowing dual-monitor gaming rig silhouette inside window
+    rect(ctx, '#020617', 12, bottom - 34, leftW - 8, 12);
+    rect(ctx, '#38bdf8', 13, bottom - 33, leftW - 10, 9);
+    rect(ctx, '#ec4899', 12, bottom - 20, leftW - 8, 2); // RGB desk strip
+    rect(ctx, '#334155', 11, bottom - 18, leftW - 6, 14);
+  }
+
+  // Entrance Automatic Glass Doors aligned to b.door
+  rect(ctx, '#020617', dx, bottom - 48, doorW, 48);
+  rect(ctx, '#0284c7', dx + 2, bottom - 46, doorW - 4, 44);
+  rect(ctx, '#0c4a6e', dx + 4, bottom - 44, doorW - 8, 40);
+  rect(ctx, '#38bdf8', dx + 6, bottom - 42, doorW - 12, 36);
+  rect(ctx, 'rgba(15, 23, 42, 0.55)', dx + 6, bottom - 42, doorW - 12, 36);
+  // Center sliding seam + neon handles + welcome mat
+  rect(ctx, '#38bdf8', dx + doorW / 2 - 1, bottom - 44, 2, 40);
+  rect(ctx, '#f472b6', dx + doorW / 2 - 5, bottom - 30, 2, 14);
+  rect(ctx, '#f472b6', dx + doorW / 2 + 3, bottom - 30, 2, 14);
+  rect(ctx, '#312e81', dx + 8, bottom - 4, doorW - 16, 4);
+
+  // Right Gaming Showcase Window (x = dx + doorW + 4 .. w)
+  const rightX = dx + doorW + 4;
+  const rightW = w - rightX;
+  if (rightW > 14) {
+    rect(ctx, '#0f172a', rightX, gfTop + 2, rightW, bottom - gfTop - 4);
+    rect(ctx, '#1e1b4b', rightX + 2, gfTop + 4, rightW - 4, bottom - gfTop - 8);
+    // Two glowing RGB esports monitors side-by-side inside right window
+    const monW = Math.min(18, Math.floor((rightW - 14) / 2));
+    for (let m = 0; m < 2; m++) {
+      const mx = rightX + 5 + m * (monW + 4);
+      rect(ctx, '#020617', mx, bottom - 34, monW, 12);
+      rect(ctx, m === 0 ? '#a855f7' : '#22d3ee', mx + 1, bottom - 33, monW - 2, 9);
+      rect(ctx, '#0f172a', mx + Math.floor(monW / 2) - 1, bottom - 22, 3, 4);
+    }
+    rect(ctx, '#38bdf8', rightX + 4, bottom - 18, rightW - 8, 2); // RGB desk underglow
+    rect(ctx, '#1e293b', rightX + 4, bottom - 16, rightW - 8, 12);
+  }
+
   return canvas;
 }
 
@@ -2087,13 +2160,14 @@ function paintModernCafeBuilding(b: Building): HTMLCanvasElement {
   rect(ctx, '#1e293b', 16, 94, w - 24, 18);
   // Warm LED backlight halo
   rect(ctx, 'rgba(254, 240, 138, 0.4)', 18, 95, w - 28, 16);
-  ctx.font = '800 10.5px sans-serif';
+  ctx.font = '800 10.5px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fef08a';
-  ctx.fillText('CÀ PHÊ BEAN THERE', canvas.width / 2, 104, w - 36);
-  ctx.font = '600 7px sans-serif';
+  ctx.fillText('CÀ PHÊ BEAN THERE', canvas.width / 2, 100, w - 36);
+  ctx.font = '700 6.5px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.fillStyle = '#cbd5e1';
-  ctx.fillText('CÀ PHÊ ĐẶC SẢN & RANG XAY MỘC', canvas.width / 2, 111, w - 36);
+  ctx.fillText('CÀ PHÊ ĐẶC SẢN & RANG XAY MỘC', canvas.width / 2, 108, w - 36);
 
   // Modern Industrial Steel Canopy projecting over ground floor (y: 114..119)
   rect(ctx, '#020617', 6, 114, w - 4, 5);
@@ -2127,9 +2201,9 @@ function paintModernCafeBuilding(b: Building): HTMLCanvasElement {
     rect(ctx, 'rgba(254, 240, 138, 0.5)', px - 4, 131, 9, 9); // glow
   }
 
-  // Right Wing Interior (x = dx + doorW + 6..w - 12):
+  // Right Wing Interior (x = dx + doorW + 8 .. w - 4):
   const rx = dx + doorW + 8;
-  const rw = w - 12 - rx;
+  const rw = w - 4 - rx;
   // Modern bookshelf & pourover coffee station
   rect(ctx, '#b45309', rx, bottom - 56, rw, 46);
   for (let by = bottom - 52; by < bottom - 14; by += 14) {
@@ -2205,13 +2279,14 @@ function paintModernFashionBuilding(b: Building): HTMLCanvasElement {
   rect(ctx, '#701a75', 12, 86, w - 16, 20); // deep royal magenta/plum
   rect(ctx, '#a21caf', 14, 88, w - 20, 16);
   // Neon script lettering
-  ctx.font = '800 11px sans-serif';
+  ctx.font = '800 11px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fdf4ff';
-  ctx.fillText('THREADBARE', canvas.width / 2, 97, w - 28);
-  ctx.font = '700 7px sans-serif';
-  ctx.fillStyle = '#f472b6';
-  ctx.fillText('THỜI TRANG GEN-Z & STREETWEAR', canvas.width / 2, 104, w - 28);
+  ctx.fillText('THREADBARE', canvas.width / 2, 93, w - 28);
+  ctx.font = '700 6.5px "Inter Variable", Inter, system-ui, sans-serif';
+  ctx.fillStyle = '#f9a8d4';
+  ctx.fillText('THỜI TRANG GEN-Z & STREETWEAR', canvas.width / 2, 101.5, w - 28);
 
   // Ground Floor Showcase Vitrine & Entrance (y: 110..bottom)
   rect(ctx, '#0f172a', 6, 110, w - 4, bottom - 110);
@@ -2245,9 +2320,9 @@ function paintModernFashionBuilding(b: Building): HTMLCanvasElement {
   // Luxury entrance runner carpet
   rect(ctx, '#831843', dx + 8, bottom - 4, doorW - 16, 4);
 
-  // Right Showcase Vitrine (x = dx + doorW + 4..w - 8):
+  // Right Showcase Vitrine (x = dx + doorW + 4 .. w):
   const rightX = dx + doorW + 4;
-  const rightW = w - 8 - rightX;
+  const rightW = w - rightX;
   rect(ctx, '#0f172a', rightX, 112, rightW, bottom - 114);
   rect(ctx, '#0284c7', rightX + 2, 114, rightW - 4, bottom - 118);
   rect(ctx, '#38bdf8', rightX + 4, 116, rightW - 8, bottom - 122);
@@ -2303,13 +2378,14 @@ function paintModernFurnitureBuilding(b: Building): HTMLCanvasElement {
   rect(ctx, '#0f172a', 10, 84, w - 12, 24);
   rect(ctx, '#1e293b', 12, 86, w - 16, 20);
   rect(ctx, '#334155', 13, 87, w - 18, 1);
-  ctx.font = '800 11px sans-serif';
+  ctx.font = '800 11px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fde68a';
-  ctx.fillText('SOFA SO GOOD', canvas.width / 2, 97, w - 28);
-  ctx.font = '700 7px sans-serif';
+  ctx.fillText('SOFA SO GOOD', canvas.width / 2, 93, w - 28);
+  ctx.font = '700 6.5px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.fillStyle = '#cbd5e1';
-  ctx.fillText('NỘI THẤT BẮC ÂU HIỆN ĐẠI', canvas.width / 2, 104, w - 28);
+  ctx.fillText('NỘI THẤT BẮC ÂU HIỆN ĐẠI', canvas.width / 2, 101.5, w - 28);
 
   // Ground Floor Showroom: Panoramic Glazing Display (y: 110..bottom)
   rect(ctx, '#0f172a', 6, 110, w - 4, bottom - 110);
@@ -2321,14 +2397,14 @@ function paintModernFurnitureBuilding(b: Building): HTMLCanvasElement {
   // Hardwood floor inside
   rect(ctx, '#92400e', 10, bottom - 28, leftW, 26);
   rect(ctx, '#b45309', 10, bottom - 26, leftW, 24);
-  // Modern terracotta curved lounge armchair
-  rect(ctx, '#7c2d12', 12, bottom - 46, 16, 24);
-  rect(ctx, '#ea580c', 13, bottom - 44, 14, 20);
-  rect(ctx, '#fdba74', 15, bottom - 40, 10, 8); // seat cushion
-  // Round marble coffee table with design book
-  rect(ctx, '#f8fafc', 30, bottom - 32, 14, 10);
-  rect(ctx, '#cbd5e1', 31, bottom - 31, 12, 8);
-  rect(ctx, '#0284c7', 33, bottom - 30, 6, 4); // design book
+  // Modern terracotta curved lounge armchair (fits cleanly inside left wing x = 10..32)
+  rect(ctx, '#7c2d12', 11, bottom - 46, 12, 24);
+  rect(ctx, '#ea580c', 12, bottom - 44, 10, 20);
+  rect(ctx, '#fdba74', 13, bottom - 40, 8, 8); // seat cushion
+  // Compact marble side table with design book (stays inside x = 24..32, zero door overlap)
+  rect(ctx, '#f8fafc', 24, bottom - 32, 8, 10);
+  rect(ctx, '#cbd5e1', 25, bottom - 31, 6, 8);
+  rect(ctx, '#0284c7', 26, bottom - 30, 4, 4); // design book
   // Minimalist black tripod floor lamp emitting warm cone of light
   rect(ctx, '#0f172a', 14, bottom - 66, 1, 24);
   rect(ctx, '#facc15', 11, bottom - 70, 7, 5); // lampshade
@@ -2345,9 +2421,9 @@ function paintModernFurnitureBuilding(b: Building): HTMLCanvasElement {
   rect(ctx, '#fef08a', dx + 16, bottom - 64, 4, 2);
   rect(ctx, '#fef08a', dx + doorW - 20, bottom - 64, 4, 2);
 
-  // Right Wing Showroom (x = dx + doorW + 4..w - 8):
+  // Right Wing Showroom (x = dx + doorW + 4 .. w):
   const rightX = dx + doorW + 4;
-  const rightW = w - 8 - rightX;
+  const rightW = w - rightX;
   rect(ctx, '#0f172a', rightX, 112, rightW, bottom - 114);
   rect(ctx, '#0284c7', rightX + 2, 114, rightW - 4, bottom - 118);
   rect(ctx, '#38bdf8', rightX + 4, 116, rightW - 8, bottom - 122);
@@ -2393,13 +2469,14 @@ function paintModernDeliveryBuilding(b: Building): HTMLCanvasElement {
   rect(ctx, '#020617', 6, 26, w - 4, 28);
   rect(ctx, '#0f172a', 8, 28, w - 8, 24);
   // Glowing cyan / orange branding
-  ctx.font = '800 10px sans-serif';
+  ctx.font = '800 10px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = '#38bdf8';
-  ctx.fillText('BƯU CỤC THÔNG MINH', canvas.width / 2, 39, w - 16);
-  ctx.font = '700 7px sans-serif';
+  ctx.fillText('BƯU CỤC THÔNG MINH', canvas.width / 2, 36, w - 16);
+  ctx.font = '700 6.5px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.fillStyle = '#fb923c';
-  ctx.fillText('GIAO NHẬN HỎA TỐC 24/7', canvas.width / 2, 47, w - 16);
+  ctx.fillText('GIAO NHẬN HỎA TỐC 24/7', canvas.width / 2, 44.5, w - 16);
 
   // Ground Floor: 24/7 Smart Locker Wall & Automated Hub (y: 56..bottom)
   rect(ctx, '#0f172a', 6, 56, w - 4, bottom - 56);
@@ -2443,18 +2520,19 @@ function paintModernDeliveryBuilding(b: Building): HTMLCanvasElement {
   rect(ctx, '#ea580c', dx + 8, bottom - 30, 4, 20);
   rect(ctx, '#ea580c', dx + doorW - 12, bottom - 30, 4, 20);
 
-  // Right Wing: Automated Sorting Window with Parcell Packages (x = dx + doorW + 6..w - 8):
-  const sortX = dx + doorW + 6;
-  const sortW = w - 8 - sortX;
+  // Right Wing: Automated Sorting Window with Parcel Packages (x = dx + doorW + 4 .. w):
+  const sortX = dx + doorW + 4;
+  const sortW = w - sortX;
   rect(ctx, '#1e293b', sortX, 58, sortW, bottom - 60);
   rect(ctx, '#0284c7', sortX + 2, 60, sortW - 4, bottom - 64);
   rect(ctx, '#38bdf8', sortX + 4, 62, sortW - 8, bottom - 68);
-  // Neatly stacked courier packages with shipping labels
-  rect(ctx, '#b45309', sortX + 6, bottom - 32, 14, 12);
-  rect(ctx, '#d97706', sortX + 7, bottom - 31, 12, 10);
-  rect(ctx, '#ffffff', sortX + 9, bottom - 28, 6, 4); // shipping label
-  rect(ctx, '#92400e', sortX + 16, bottom - 22, 10, 8);
-  rect(ctx, '#ffffff', sortX + 18, bottom - 20, 5, 3);
+  // Neatly stacked courier packages confined strictly inside sorting vitrine
+  const pkgMaxW = Math.max(8, sortW - 10);
+  rect(ctx, '#b45309', sortX + 5, bottom - 34, pkgMaxW, 12);
+  rect(ctx, '#d97706', sortX + 6, bottom - 33, pkgMaxW - 2, 10);
+  rect(ctx, '#ffffff', sortX + 7, bottom - 30, Math.min(6, pkgMaxW - 4), 4); // shipping label
+  rect(ctx, '#92400e', sortX + 5, bottom - 20, Math.max(7, pkgMaxW - 2), 9);
+  rect(ctx, '#ffffff', sortX + 7, bottom - 18, Math.min(5, pkgMaxW - 6), 3);
 
   return canvas;
 }
@@ -2494,14 +2572,15 @@ function paintModernFishingShopBuilding(b: Building): HTMLCanvasElement {
   // Neon Marine Signboard: "MARINA PRO ANGLER MART" (y: 26..50)
   rect(ctx, '#020617', 8, 26, w - 8, 24);
   rect(ctx, '#082f49', 10, 28, w - 12, 20);
-  // Neon cyan lettering
-  ctx.font = '800 10.5px sans-serif';
+  // Neon cyan lettering (centered cleanly inside plaque)
+  ctx.font = '800 10px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillText('ĐỒ CÂU BIỂN BÁC BA', canvas.width / 2, 38, w - 28);
-  ctx.font = '700 7px sans-serif';
-  ctx.fillStyle = '#67e8f9';
-  ctx.fillText('NGƯ CỤ & CHO THUÊ THUYỀN', canvas.width / 2, 45, w - 28);
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#7dd3fc';
+  ctx.fillText('ĐỒ CÂU BIỂN BÁC BA', canvas.width / 2, 34.5, w - 24);
+  ctx.font = '700 6.5px "Inter Variable", Inter, system-ui, sans-serif';
+  ctx.fillStyle = '#bae6fd';
+  ctx.fillText('NGƯ CỤ & CHO THUÊ THUYỀN', canvas.width / 2, 43, w - 24);
 
   // Ground Floor Marine Storefront (y: 52..bottom)
   rect(ctx, '#020617', 6, 52, w - 4, bottom - 52);
@@ -2526,25 +2605,25 @@ function paintModernFishingShopBuilding(b: Building): HTMLCanvasElement {
   // Stainless steel boat cleat door handle
   rect(ctx, '#0f172a', dx + doorW / 2 - 1, bottom - 56, 2, 52);
   rect(ctx, '#f8fafc', dx + doorW / 2 - 5, bottom - 36, 4, 12);
-  // Marine Safety Lifebuoy Ring on facade
-  const buoyX = dx - 10;
-  oval(ctx, '#ea580c', buoyX, bottom - 32, 7, 7);
-  oval(ctx, '#ffffff', buoyX, bottom - 32, 5, 5);
-  oval(ctx, '#0c4a6e', buoyX, bottom - 32, 3, 3);
 
-  // Right Showcase Vitrine (x = dx + doorW + 4..w - 8):
+  // Right Showcase Vitrine (x = dx + doorW + 4 .. w): balanced symmetric right margin!
   const rightX = dx + doorW + 4;
-  const rightW = w - 8 - rightX;
+  const rightW = w - rightX;
   rect(ctx, '#0c4a6e', rightX, 54, rightW, bottom - 56);
   rect(ctx, '#0284c7', rightX + 2, 56, rightW - 4, bottom - 60);
   rect(ctx, '#38bdf8', rightX + 4, 58, rightW - 8, bottom - 64);
   // Marine Fishfinder / GPS Console Screen
-  rect(ctx, '#0f172a', rightX + 6, bottom - 42, 18, 16);
-  rect(ctx, '#15803d', rightX + 8, bottom - 40, 14, 12);
-  rect(ctx, '#22c55e', rightX + 10, bottom - 36, 8, 2); // sonar echo pulse
+  rect(ctx, '#0f172a', rightX + 6, bottom - 44, 18, 16);
+  rect(ctx, '#15803d', rightX + 8, bottom - 42, 14, 12);
+  rect(ctx, '#22c55e', rightX + 10, bottom - 38, 8, 2); // sonar echo pulse
+  // Marine Safety Lifebuoy Ring displayed cleanly beside sonar (no longer overlaps left rod rack!)
+  const buoyX = rightX + rightW - 14;
+  oval(ctx, '#ea580c', buoyX, bottom - 36, 7, 7);
+  oval(ctx, '#ffffff', buoyX, bottom - 36, 5, 5);
+  oval(ctx, '#0284c7', buoyX, bottom - 36, 3, 3);
   // Lure tackle boxes on shelf
-  rect(ctx, '#f97316', rightX + 6, bottom - 20, 16, 6);
-  rect(ctx, '#3b82f6', rightX + 8, bottom - 14, 18, 6);
+  rect(ctx, '#f97316', rightX + 6, bottom - 20, 18, 6);
+  rect(ctx, '#3b82f6', rightX + 8, bottom - 14, 22, 6);
 
   return canvas;
 }

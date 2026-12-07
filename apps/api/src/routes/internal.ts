@@ -1,36 +1,111 @@
+import { CAVE_MAX_FLOOR } from '@cozy/game-data';
 import { issueTrafficFine } from '../services/traffic.js';
-import { timingSafeEqual } from 'node:crypto';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { resolveSession } from '../auth.js';
 import type { AppContext } from '../context.js';
 import { forbidden, unauthorized } from '../errors.js';
+import { raiseFlag } from '../services/abuse.js';
 import { resolvedAppearance } from '../services/players.js';
 import { caveTransaction } from '../services/cave.js';
+import { enforceRateLimit, recordSecurityEvent, resolveClientIp } from '../services/security.js';
+import { timingSafeStringEqual } from '../services/text-sanitize.js';
 
-function requireInternal(req: FastifyRequest, secret: string) {
-  const given = Buffer.from(String(req.headers['x-internal-secret'] ?? ''));
-  const expected = Buffer.from(secret);
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw forbidden();
+async function requireInternal(req: FastifyRequest, reply: FastifyReply, ctx: AppContext) {
+  const ip = req.clientIp ?? resolveClientIp(req, ctx.config);
+  const rawHeader = req.headers['x-internal-secret'];
+  const given = typeof rawHeader === 'string' ? rawHeader : '';
+  if (!given || !timingSafeStringEqual(given, ctx.config.INTERNAL_SECRET)) {
+    // Rate-limit and audit unauthorized attempts against /internal/* so exposed endpoints cannot be brute-forced.
+    await enforceRateLimit(ctx, reply, { bucket: 'internal.auth_fail', max: 10, windowMs: 60_000 }, ip, {
+      ip,
+      route: req.routeOptions.url ?? '/internal/*',
+    });
+    await recordSecurityEvent(
+      ctx,
+      {
+        source: 'api',
+        category: 'internal_auth_fail',
+        severity: 'high',
+        action: 'forbidden',
+        ip,
+        routeOrRoom: req.routeOptions.url ?? req.url,
+      },
+      { persistDb: true },
+    );
+    throw forbidden();
+  }
 }
 
 /** Endpoints used only by the realtime server. Protected by a shared secret and never routed publicly. */
 export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
-  app.post('/internal/cave', async (req) => {
-    requireInternal(req, ctx.config.INTERNAL_SECRET);
+  app.post('/internal/security/events', async (req, reply) => {
+    await requireInternal(req, reply, ctx);
+    const body = z
+      .object({
+        source: z.enum(['realtime', 'api']).default('realtime'),
+        category: z.string().trim().min(1).max(60),
+        severity: z.enum(['low', 'medium', 'high', 'critical']),
+        action: z.string().trim().min(1).max(80),
+        ip: z.string().trim().max(64).nullable().optional(),
+        userId: z.string().uuid().nullable().optional(),
+        room: z.string().trim().max(80).nullable().optional(),
+        routeOrRoom: z.string().trim().max(80).nullable().optional(),
+        bucket: z.string().trim().max(60).nullable().optional(),
+        detail: z.record(z.string(), z.unknown()).optional(),
+      })
+      .parse(req.body);
+
+    const serializedDetail = JSON.stringify(body.detail ?? {});
+    const safeDetail = serializedDetail.length <= 4096 ? (body.detail ?? {}) : { truncated: true };
+
+    const ev = await recordSecurityEvent(ctx, {
+      source: body.source,
+      category: body.category,
+      severity: body.severity,
+      action: body.action,
+      ip: body.ip ?? null,
+      userId: body.userId ?? null,
+      routeOrRoom: body.routeOrRoom ?? body.room ?? null,
+      bucket: body.bucket ?? null,
+      detail: safeDetail,
+    });
+
+    if (
+      body.userId &&
+      ev.category === 'anti_cheat' &&
+      (body.severity === 'high' || body.severity === 'critical')
+    ) {
+      await raiseFlag(
+        ctx.db,
+        body.userId,
+        `rt:${body.action.slice(0, 40)}`,
+        body.severity === 'critical' ? 'high' : 'medium',
+        body.severity === 'critical' ? 60 : 30,
+        { room: body.room ?? body.routeOrRoom, ...safeDetail },
+      ).catch(() => undefined);
+    }
+
+    return { ok: true, id: ev.id };
+  });
+
+  app.post('/internal/cave', async (req, reply) => {
+    await requireInternal(req, reply, ctx);
     const body = z
       .object({
         userId: z.string().uuid(),
-        action: z.enum(['load', 'buy', 'sell', 'loot']),
+        action: z.enum(['load', 'buy', 'sell', 'loot', 'buy_potion', 'use_potion', 'progress']),
         requestId: z.string().min(1).max(160),
         item: z.string().max(30).optional(),
         quantity: z.number().int().min(1).max(20).optional(),
+        floor: z.number().int().min(1).max(CAVE_MAX_FLOOR).optional(),
+        bonusPotion: z.boolean().optional(),
       })
       .parse(req.body);
     return caveTransaction(ctx, body);
   });
-  app.post('/internal/traffic-fine', async (req) => {
-    requireInternal(req, ctx.config.INTERNAL_SECRET);
+  app.post('/internal/traffic-fine', async (req, reply) => {
+    await requireInternal(req, reply, ctx);
     const b = z
       .object({
         userId: z.string().uuid(),
@@ -40,8 +115,8 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
       .parse(req.body);
     return issueTrafficFine(ctx, b.userId, b.ticketId, b.violation);
   });
-  app.post('/internal/bida/result', async (req) => {
-    requireInternal(req, ctx.config.INTERNAL_SECRET);
+  app.post('/internal/bida/result', async (req, reply) => {
+    await requireInternal(req, reply, ctx);
     const b = z
       .object({
         id: z.string().uuid(),
@@ -58,8 +133,8 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
     );
     return { ok: true };
   });
-  app.post('/internal/session', async (req) => {
-    requireInternal(req, ctx.config.INTERNAL_SECRET);
+  app.post('/internal/session', async (req, reply) => {
+    await requireInternal(req, reply, ctx);
     const { token } = z.object({ token: z.string().max(200) }).parse(req.body);
     const user = await resolveSession(ctx.db, token);
     if (!user || user.status !== 'active') throw unauthorized('Session expired. Please sign in again.');
@@ -81,8 +156,8 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
     };
   });
 
-  app.post('/internal/apartment', async (req) => {
-    requireInternal(req, ctx.config.INTERNAL_SECRET);
+  app.post('/internal/apartment', async (req, reply) => {
+    await requireInternal(req, reply, ctx);
     const b = z
       .object({ ownerId: z.string().uuid(), viewerId: z.string().uuid().nullable() })
       .parse(req.body);
@@ -116,30 +191,49 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
     };
   });
 
-  app.post('/internal/farm-access', async (req) => {
-    requireInternal(req, ctx.config.INTERNAL_SECRET);
+  app.post('/internal/farm-access', async (req, reply) => {
+    await requireInternal(req, reply, ctx);
     const b = z
       .object({
         ownerId: z.string().uuid(),
         visitorId: z.string().uuid(),
-        farmToken: z.string().optional(),
+        farmToken: z.string().max(128).optional(),
       })
       .parse(req.body);
 
-    if (b.ownerId === b.visitorId) {
-      return { allowed: true, isOwner: true };
-    }
+    const ownerProfile = await ctx.db.query<{ display_name: string }>(
+      'SELECT display_name FROM profiles WHERE user_id = $1',
+      [b.ownerId],
+    );
+    const ownerName = ownerProfile.rows[0]?.display_name;
 
     const farmRes = await ctx.db.query<{
+      id: string;
       is_public: boolean;
       password_hash: string | null;
       access_version: string;
-    }>('SELECT is_public, password_hash, access_version FROM farms WHERE user_id = $1', [b.ownerId]);
+      tractor_tier: number | null;
+      tractor_fuel: number | null;
+    }>(
+      `SELECT f.id, f.is_public, f.password_hash, f.access_version,
+              t.tier AS tractor_tier, t.fuel AS tractor_fuel
+         FROM farms f
+         LEFT JOIN farm_tractor t ON t.farm_id = f.id
+        WHERE f.user_id = $1`,
+      [b.ownerId],
+    );
     const farm = farmRes.rows[0];
+    const tractorTier = Number(farm?.tractor_tier ?? 0);
+    const tractorFuel = Number(farm?.tractor_fuel ?? 0);
+
+    if (b.ownerId === b.visitorId) {
+      return { allowed: true, isOwner: true, ownerName, tractorTier, tractorFuel };
+    }
+
     if (!farm) return { allowed: false, isOwner: false };
 
     if (farm.is_public) {
-      return { allowed: true, isOwner: false };
+      return { allowed: true, isOwner: false, ownerName, tractorTier };
     }
 
     if (b.farmToken) {
@@ -152,7 +246,7 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
             parsed.visitorId === b.visitorId &&
             parsed.farmVersion === farm.access_version
           ) {
-            return { allowed: true, isOwner: false };
+            return { allowed: true, isOwner: false, ownerName, tractorTier };
           }
         } catch {
           // ignore

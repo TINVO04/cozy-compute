@@ -165,8 +165,13 @@ export function paintCyberNetInterior(): HTMLCanvasElement {
   r(ctx, '#facc15', 398, 66, 6, 4); // Lòng đỏ trứng ốp la
   r(ctx, '#ef4444', 404, 65, 4, 3); // Lát xúc xích
 
-  // 5. DÃY MÁY TÍNH GAMING VIP ESPORTS (Row 1: Cols 2..12, Row 4..5)
+  // 5. DÃY MÁY TÍNH GAMING VIP ESPORTS (Row 1: Cols 2..12, Row 4..5 — aligned with CYBERNET_BLOCKERS)
   function drawGamingStation(gx: number, gy: number, label: string) {
+    // Contact shadow & subtle cyan RGB desk floor underglow
+    r(ctx, 'rgba(2, 6, 23, 0.45)', gx - 2, gy + 24, 74, 5);
+    r(ctx, 'rgba(56, 189, 248, 0.16)', gx + 2, gy + 24, 66, 3);
+    r(ctx, 'rgba(2, 6, 23, 0.35)', gx + 15, gy + 52, 24, 5);
+
     // Bàn máy tính gaming mặt kính cường lực đen có dải led
     r(ctx, '#0f172a', gx, gy, 70, 24);
     r(ctx, '#1e293b', gx + 1, gy + 1, 68, 22);
@@ -197,7 +202,7 @@ export function paintCyberNetInterior(): HTMLCanvasElement {
     r(ctx, '#334155', gx + 20, gy + 54, 14, 2);
 
     // Nhãn số máy
-    ctx.font = '700 6px sans-serif';
+    ctx.font = '700 6.5px "Inter Variable", Inter, system-ui, sans-serif';
     ctx.fillStyle = '#38bdf8';
     ctx.textAlign = 'center';
     ctx.fillText(label, gx + 27, gy - 2);
@@ -214,10 +219,11 @@ export function paintCyberNetInterior(): HTMLCanvasElement {
   const exitY = (CYBERNET_ROWS - 1) * TILE;
   r(ctx, '#1e293b', exitX, exitY + 6, 2 * TILE, 26);
   r(ctx, '#38bdf8', exitX + 2, exitY + 8, 2 * TILE - 4, 22);
-  ctx.font = '800 8px sans-serif';
+  ctx.font = '800 8px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = '#0f172a';
-  ctx.fillText('LỐI RA THỊ TRẤN', exitX + TILE, exitY + 20);
+  ctx.fillText('LỐI RA THỊ TRẤN', exitX + TILE, exitY + 19);
 
   return c;
 }
@@ -230,7 +236,7 @@ export function drawCyberNetPerson(person: CyberNetPerson): HTMLCanvasElement {
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
 
-  const skin = '#fcd34d';
+  const skin = '#f5cba7';
   const hair = person.avatarStyle.hairColor;
   const shirt = person.avatarStyle.shirtColor;
 
@@ -256,7 +262,7 @@ export function drawCyberNetPerson(person: CyberNetPerson): HTMLCanvasElement {
 
     r(ctx, '#1c1917', 18, 14, 2, 2);
     r(ctx, '#1c1917', 24, 14, 2, 2);
-    r(ctx, '#0284c7', 20, 17, 4, 1);
+    r(ctx, '#b91c1c', 20, 17, 4, 1);
   } else if (person.avatarStyle.pose === 'serving') {
     // Server holding tray with noodles and cold Sting
     r(ctx, shirt, 13, 18, 18, 22);
@@ -275,7 +281,7 @@ export function drawCyberNetPerson(person: CyberNetPerson): HTMLCanvasElement {
     r(ctx, skin, 16, 12, 12, 8);
     r(ctx, '#1c1917', 18, 14, 2, 2);
     r(ctx, '#1c1917', 24, 14, 2, 2);
-    r(ctx, '#10b981', 20, 17, 4, 1);
+    r(ctx, '#b91c1c', 20, 17, 4, 1);
   } else {
     // Pro gamer sitting with glowing RGB headphones, furiously gaming
     r(ctx, shirt, 14, 20, 16, 18);

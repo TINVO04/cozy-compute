@@ -107,7 +107,7 @@ function label(
   color = '#f4d79a',
   size = 9,
 ) {
-  ctx.font = `700 ${size}px sans-serif`;
+  ctx.font = `800 ${size}px "Inter Variable", Inter, system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = color;
@@ -396,105 +396,109 @@ function paintPagoda() {
   return c;
 }
 function paintCart(s: Scenery) {
-  const c = canvas(60, 70),
+  const c = canvas(60, 82),
     ctx = c.getContext('2d')!;
-  oval(ctx, 'rgba(40,55,35,0.2)', 30, 66, 26, 3);
+  const dy = 12; // Elevate awning & signage cleanly above vendor heads (zero text overlap!)
+  oval(ctx, 'rgba(40,55,35,0.2)', 30, 66 + dy, 26, 3);
   for (const x of [13, 47]) {
-    oval(ctx, '#33403a', x, 62, 5, 6);
-    oval(ctx, '#a7ada5', x, 62, 2, 3);
+    oval(ctx, '#33403a', x, 62 + dy, 5, 6);
+    oval(ctx, '#a7ada5', x, 62 + dy, 2, 3);
   }
-  box(ctx, '#515c53', 7, 38, 46, 22);
-  box(ctx, s.color, 8, 39, 44, 18);
-  for (let x = 9; x < 50; x += 7) box(ctx, shade(s.color, 0.15), x, 40, 1, 16);
-  box(ctx, '#cad5c9', 6, 36, 48, 4);
+  box(ctx, '#515c53', 7, 38 + dy, 46, 22);
+  box(ctx, s.color, 8, 39 + dy, 44, 18);
+  for (let x = 9; x < 50; x += 7) box(ctx, shade(s.color, 0.15), x, 40 + dy, 1, 16);
+  box(ctx, '#cad5c9', 6, 36 + dy, 48, 4);
   for (const x of [8, 50]) {
-    box(ctx, '#5f6657', x, 10, 2, 29);
-    box(ctx, '#dad7b8', x, 11, 1, 26);
+    box(ctx, '#5f6657', x, 10, 2, 29 + dy);
+    box(ctx, '#dad7b8', x, 11, 1, 26 + dy);
   }
-  tiles(ctx, 3, 3, 54, 13, '#8b5940');
-  box(ctx, '#efe0b9', 6, 18, 48, 12);
-  label(ctx, s.label!, 30, 24, 44, '#6f4730', 8);
+  // Compact terracotta roof canopy + elevated header signboard completely clear of vendor hats
+  tiles(ctx, 3, 1, 54, 10, '#8b5940');
+  box(ctx, '#5b3924', 5, 11, 50, 12);
+  box(ctx, '#fff6d6', 6, 12, 48, 10);
+  box(ctx, '#f3dfa8', 6, 21, 48, 1);
+  label(ctx, s.label!, 30, 17, 45, '#5c2d16', 7.5);
   if (s.id === 'bun-rieu') {
     // 🎨 Neo-Retro 16-Bit Deluxe: Cô Bảy Bún Riêu Cua
     // Stainless steel food stall counter with specular reflections
-    box(ctx, '#0f172a', 6, 35, 48, 5);
-    box(ctx, '#94a3b8', 7, 36, 46, 3);
-    box(ctx, '#f8fafc', 8, 36, 44, 1); // Specular highlight streak
+    box(ctx, '#0f172a', 6, 35 + dy, 48, 5);
+    box(ctx, '#94a3b8', 7, 36 + dy, 46, 3);
+    box(ctx, '#f8fafc', 8, 36 + dy, 44, 1); // Specular highlight streak
 
-    // Friendly Chef (Cô Bảy) in 1:3.5 proportions standing proudly at cart
-    oval(ctx, '#090d16', 43, 21, 6, 7); // Head outline
-    oval(ctx, '#fed7aa', 43, 21, 5, 6); // Skin
-    oval(ctx, '#fef08a', 44, 19, 3, 2); // Forehead highlight
-    box(ctx, '#090d16', 42, 20, 2, 2); // Eye iris
-    box(ctx, '#ffffff', 43, 20, 1, 1); // Eye twinkle
-    box(ctx, '#f43f5e', 41, 22, 2, 1); // Rosy blush
-    box(ctx, '#b91c1c', 43, 23, 2, 1); // Warm smile
+    // Friendly Chef (Cô Bảy) standing cleanly below signboard (y: 23..50)
+    oval(ctx, '#090d16', 43, 21 + dy, 6, 6); // Head outline
+    oval(ctx, '#fed7aa', 43, 21 + dy, 5, 5); // Skin
+    oval(ctx, '#fef08a', 44, 19 + dy, 3, 2); // Forehead highlight
+    box(ctx, '#090d16', 42, 20 + dy, 2, 2); // Eye iris
+    box(ctx, '#ffffff', 43, 20 + dy, 1, 1); // Eye twinkle
+    box(ctx, '#f43f5e', 41, 22 + dy, 2, 1); // Rosy blush
+    box(ctx, '#b91c1c', 43, 23 + dy, 2, 1); // Warm smile
 
-    // Traditional Nón lá with fine bamboo ribs & crimson ribbon
-    box(ctx, '#090d16', 34, 16, 18, 2);
-    box(ctx, '#ca8a04', 35, 15, 16, 2);
-    box(ctx, '#facc15', 37, 13, 12, 2);
-    box(ctx, '#fde047', 39, 11, 8, 2);
-    box(ctx, '#fef08a', 41, 9, 4, 2);
-    box(ctx, '#dc2626', 42, 22, 1, 4); // Red ribbon
+    // Traditional Nón lá with fine bamboo ribs & crimson ribbon (peaks at y=24, below signboard y=23)
+    box(ctx, '#090d16', 34, 17 + dy, 18, 2);
+    box(ctx, '#ca8a04', 35, 16 + dy, 16, 2);
+    box(ctx, '#facc15', 37, 14 + dy, 12, 2);
+    box(ctx, '#fde047', 39, 13 + dy, 8, 2);
+    box(ctx, '#fef08a', 41, 12 + dy, 4, 1);
+    box(ctx, '#dc2626', 42, 22 + dy, 1, 4); // Red ribbon
 
     // Áo bà ba (Forest emerald) & Cooking Apron (Crimson with underlighting)
-    box(ctx, '#090d16', 37, 26, 11, 12);
-    box(ctx, '#047857', 38, 27, 9, 10);
-    box(ctx, '#b91c1c', 39, 29, 7, 8); // Red apron
-    box(ctx, '#f97316', 39, 33, 7, 3); // Underlighting reflection from burner!
+    box(ctx, '#090d16', 37, 26 + dy, 11, 12);
+    box(ctx, '#047857', 38, 27 + dy, 9, 10);
+    box(ctx, '#b91c1c', 39, 29 + dy, 7, 8); // Red apron
+    box(ctx, '#f97316', 39, 33 + dy, 7, 3); // Underlighting reflection from burner!
 
     // Arm holding stainless soup ladle over broth pot
-    box(ctx, '#047857', 34, 28, 4, 4);
-    box(ctx, '#fed7aa', 31, 29, 3, 3);
-    box(ctx, '#64748b', 27, 28, 5, 2); // Ladle handle
-    box(ctx, '#cbd5e1', 25, 28, 3, 4); // Ladle spoon
+    box(ctx, '#047857', 34, 28 + dy, 4, 4);
+    box(ctx, '#fed7aa', 31, 29 + dy, 3, 3);
+    box(ctx, '#64748b', 27, 28 + dy, 5, 2); // Ladle handle
+    box(ctx, '#cbd5e1', 25, 28 + dy, 3, 4); // Ladle spoon
 
     // Large stainless steel crab broth cauldron (Nồi Bún Riêu sôi sùng sục)
-    oval(ctx, '#0f172a', 23, 34, 12, 5);
-    box(ctx, '#475569', 12, 29, 22, 6);
-    box(ctx, '#94a3b8', 13, 29, 20, 5);
-    box(ctx, '#f8fafc', 15, 29, 4, 5); // Metallic specular streak
-    oval(ctx, '#cbd5e1', 23, 29, 10, 3); // Rim
+    oval(ctx, '#0f172a', 23, 34 + dy, 12, 5);
+    box(ctx, '#475569', 12, 29 + dy, 22, 6);
+    box(ctx, '#94a3b8', 13, 29 + dy, 20, 5);
+    box(ctx, '#f8fafc', 15, 29 + dy, 4, 5); // Metallic specular streak
+    oval(ctx, '#cbd5e1', 23, 29 + dy, 10, 3); // Rim
 
     // Boiling broth with red annatto oil, crab roe & tofu
-    oval(ctx, '#c2410c', 23, 29, 8, 2); // Rich red broth
-    box(ctx, '#facc15', 20, 28, 3, 2); // Golden fried tofu cube
-    box(ctx, '#f97316', 24, 28, 3, 2); // Crab roe cluster (Gạch cua)
-    box(ctx, '#15803d', 22, 28, 2, 1); // Scallion greens
+    oval(ctx, '#c2410c', 23, 29 + dy, 8, 2); // Rich red broth
+    box(ctx, '#facc15', 20, 28 + dy, 3, 2); // Golden fried tofu cube
+    box(ctx, '#f97316', 24, 28 + dy, 3, 2); // Crab roe cluster (Gạch cua)
+    box(ctx, '#15803d', 22, 28 + dy, 2, 1); // Scallion greens
 
     // Burner fire glow underneath cauldron
-    box(ctx, '#f97316', 18, 35, 10, 2);
-    box(ctx, '#fef08a', 21, 35, 4, 1);
+    box(ctx, '#f97316', 18, 35 + dy, 10, 2);
+    box(ctx, '#fef08a', 21, 35 + dy, 4, 1);
 
-    // Layered steam plumes
-    oval(ctx, 'rgba(255,255,255,0.7)', 23, 24, 5, 3);
-    oval(ctx, 'rgba(255,255,255,0.45)', 24, 19, 4, 2);
-    oval(ctx, 'rgba(255,255,255,0.25)', 22, 14, 3, 2);
+    // Layered steam plumes rising neatly below signboard
+    oval(ctx, 'rgba(255,255,255,0.7)', 23, 24 + dy, 5, 3);
+    oval(ctx, 'rgba(255,255,255,0.45)', 24, 19 + dy, 4, 2);
+    oval(ctx, 'rgba(255,255,255,0.25)', 22, 15 + dy, 3, 2);
 
     // Fresh herb basket & noodle bowls
-    box(ctx, '#15803d', 42, 30, 8, 5); // Shredded water spinach & herbs
-    box(ctx, '#4ade80', 43, 29, 6, 2);
+    box(ctx, '#15803d', 42, 30 + dy, 8, 5); // Shredded water spinach & herbs
+    box(ctx, '#4ade80', 43, 29 + dy, 6, 2);
   } else {
-    // Fruit / beverage vendor standing at cart (16-bit)
-    oval(ctx, '#090d16', 42, 21, 6, 6);
-    oval(ctx, '#fed7aa', 42, 21, 5, 5);
-    box(ctx, '#090d16', 41, 20, 2, 2);
-    box(ctx, '#f43f5e', 40, 22, 2, 1);
+    // Fruit / beverage vendor standing cleanly below signboard (16-bit)
+    oval(ctx, '#090d16', 42, 21 + dy, 6, 6);
+    oval(ctx, '#fed7aa', 42, 21 + dy, 5, 5);
+    box(ctx, '#090d16', 41, 20 + dy, 2, 2);
+    box(ctx, '#f43f5e', 40, 22 + dy, 2, 1);
     // Sun visor
-    box(ctx, '#1d4ed8', 36, 15, 12, 3);
-    box(ctx, '#60a5fa', 42, 17, 6, 2);
+    box(ctx, '#1d4ed8', 36, 15 + dy, 12, 3);
+    box(ctx, '#60a5fa', 42, 17 + dy, 6, 2);
     // Outfit
-    box(ctx, '#c2410c', 37, 27, 10, 11);
-    box(ctx, '#fed7aa', 32, 29, 5, 3);
+    box(ctx, '#c2410c', 37, 27 + dy, 10, 11);
+    box(ctx, '#fed7aa', 32, 29 + dy, 5, 3);
 
-    box(ctx, '#dae1cb', 15, 27, 16, 10);
-    box(ctx, '#536b63', 18, 28, 9, 5);
-    oval(ctx, '#889389', 32, 31, 4, 4);
-    oval(ctx, '#dbe3d0', 32, 31, 2, 2);
+    box(ctx, '#dae1cb', 15, 27 + dy, 16, 10);
+    box(ctx, '#536b63', 18, 28 + dy, 9, 5);
+    oval(ctx, '#889389', 32, 31 + dy, 4, 4);
+    oval(ctx, '#dbe3d0', 32, 31 + dy, 2, 2);
     for (let x = 38; x < 50; x += 4) {
-      box(ctx, '#b4b974', x, 27, 2, 10);
-      box(ctx, '#e3d593', x, 29, 2, 1);
+      box(ctx, '#b4b974', x, 27 + dy, 2, 10);
+      box(ctx, '#e3d593', x, 29 + dy, 2, 1);
     }
   }
   return c;
@@ -627,11 +631,11 @@ function paintTempleGate() {
   box(ctx, '#7f1d1d', 6, 22, 98, 6);
   box(ctx, '#991b1b', 8, 23, 94, 4);
 
-  // 4. Central Signboard: "CHÙA BỬU LONG" (Hoành phi nền đỏ chữ vàng)
+  // 4. Central Signboard: "VÕ ĐƯỜNG" (Hoành phi nền đỏ chữ vàng căn giữa chuẩn)
   box(ctx, '#450a0a', 36, 28, 38, 14);
   box(ctx, '#ca8a04', 37, 29, 36, 12);
   box(ctx, '#991b1b', 38, 30, 34, 10);
-  label(ctx, 'VÕ ĐƯỜNG', 55, 38, 32, '#fef08a', 5.5);
+  label(ctx, 'VÕ ĐƯỜNG', 55, 35, 31, '#fef08a', 5.5);
 
   // 5. Multi-tiered curved terracotta tiled roofs (Mái ngói cong cổ kính)
   // Left & right flanking lower roofs
@@ -1012,7 +1016,7 @@ export function buildDetailedTown(scene: Phaser.Scene) {
   }
   scene.add
     .text(624, 695, 'GARA BẠC HÀ', {
-      fontFamily: 'sans-serif',
+      fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
       fontSize: '12px',
       fontStyle: 'bold',
       color: '#fff1bd',

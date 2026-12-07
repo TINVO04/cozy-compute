@@ -249,17 +249,39 @@ describe('packages/map-editor', () => {
 
       expect(validation.valid).toBe(true);
       expect(validation.errors).toHaveLength(0);
-      expect(map.id).toBe('farm-dong-nai-01');
+      expect(map.id).toBe('farm-dong-nai-02');
       expect(map.tileSize).toBe(32);
-      expect(map.width).toBe(48);
-      expect(map.height).toBe(32);
-      expect(map.farmPlots.length).toBe(12);
+      expect(map.width).toBe(64);
+      expect(map.height).toBe(44);
+      expect(map.farmPlots.length).toBe(60);
 
-      // Verify server collision export
+      // Verify server collision export (16 Farm 2.0 zones + 1 East Flower Valley Portal = 17 zones)
       const serverData = ServerCollisionExporter.exportForServer(map, defaultAssetRegistry);
       expect(serverData.blockers.length).toBeGreaterThan(0);
-      expect(serverData.zones.length).toBe(4);
-      expect(serverData.farmPlots.length).toBe(12);
+      expect(serverData.zones.length).toBe(17);
+      expect(serverData.farmPlots.length).toBe(60);
+    });
+
+    it('should validate the real maps/farm-valley.json sub-map file with 0 errors', () => {
+      const currentDir = path.dirname(fileURLToPath(import.meta.url));
+      const mapFilePath = path.resolve(currentDir, '../../../maps/farm-valley.json');
+      expect(fs.existsSync(mapFilePath)).toBe(true);
+
+      const rawJson = fs.readFileSync(mapFilePath, 'utf-8');
+      const { map, validation } = MapLoader.load(rawJson, { registry: defaultAssetRegistry });
+
+      expect(validation.valid).toBe(true);
+      expect(validation.errors).toHaveLength(0);
+      expect(map.id).toBe('farm-valley-01');
+      expect(map.tileSize).toBe(32);
+      expect(map.width).toBe(56);
+      expect(map.height).toBe(40);
+      expect(map.farmPlots.length).toBe(16);
+
+      const serverData = ServerCollisionExporter.exportForServer(map, defaultAssetRegistry);
+      expect(serverData.blockers.length).toBeGreaterThan(0);
+      expect(serverData.zones.length).toBe(8);
+      expect(serverData.farmPlots.length).toBe(16);
     });
   });
 

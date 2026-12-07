@@ -142,8 +142,13 @@ export async function finishEvent(ctx: AppContext, eventId: string) {
       'SELECT user_id FROM event_entries WHERE event_id = $1',
       [eventId],
     );
+    const maxDucks = Math.max(1, ev.config.ducks?.length ?? 14);
     const ranked = rankEvent(
-      entries.rows.map((e) => ({ userId: e.user_id, score: Number(scores[e.user_id] ?? 0) })),
+      entries.rows.map((e) => {
+        const raw = Number(scores[e.user_id] ?? 0);
+        const clamped = Number.isFinite(raw) ? Math.max(0, Math.min(maxDucks, Math.floor(raw))) : 0;
+        return { userId: e.user_id, score: clamped };
+      }),
       cfg,
     );
     for (const r of ranked) {

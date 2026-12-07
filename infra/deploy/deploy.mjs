@@ -151,6 +151,16 @@ export async function deploy({
   ]) {
     if (!settings[key]) throw new Error(`Missing ${key} in the server .env.`);
   }
+  const secretKeys = ['POSTGRES_PASSWORD', 'INTERNAL_SECRET', 'LITELLM_MASTER_KEY', 'LITELLM_SALT_KEY'];
+  for (const key of secretKeys) {
+    const val = settings[key];
+    if (val.length < 32 || /change-me|cozy_dev_password|sk-cozy-dev/i.test(val)) {
+      throw new Error(`${key} must be a strong production secret (at least 32 characters).`);
+    }
+  }
+  if (new Set(secretKeys.map((k) => settings[k])).size !== secretKeys.length) {
+    throw new Error('Production secrets must be distinct.');
+  }
   if (!/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/i.test(settings.GAME_DOMAIN))
     throw new Error('GAME_DOMAIN must be a hostname without a protocol or port.');
   if (!isAbsolute(settings.CLOUDFLARE_TUNNEL_TOKEN_FILE))

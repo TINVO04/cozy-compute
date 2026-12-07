@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { ServerCollisionExporter } from '@cozy/map-editor';
 import { defaultAssetRegistry } from '@cozy/game-assets';
+import { sanitizeDownloadFilename } from '../../lib/sanitize';
 
 export const Toolbar: React.FC = () => {
   const {
@@ -43,9 +44,9 @@ export const Toolbar: React.FC = () => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${map?.id || 'map'}.json`;
+      a.download = `${sanitizeDownloadFilename(map?.id, 'map')}.json`;
       a.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       alert(`Lỗi xuất map: ${(err as Error).message}`);
     }
@@ -60,9 +61,9 @@ export const Toolbar: React.FC = () => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${map.id}_server_collision.json`;
+      a.download = `${sanitizeDownloadFilename(map.id, 'map')}_server_collision.json`;
       a.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       alert(`Lỗi xuất server collision: ${(err as Error).message}`);
     }

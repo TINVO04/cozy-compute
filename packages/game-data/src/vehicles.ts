@@ -60,14 +60,18 @@ export interface VehicleDef {
 
 export const CANONICAL_VEHICLE_IDS = [
   'bicycle_sky',
+  'bicycle_martin_student',
   'motorcycle_coral',
+  'motorcycle_evo_xanh',
   'motorcycle_ducati',
   'motorcycle_honda_super_cub',
   'motorcycle_harley_fat_boy',
   'motorcycle_kawasaki_ninja_h2',
+  'motorcycle_z1000',
   'motorcycle_yamaha_r1',
   'motorcycle_bmw_r1250_gs',
   'car_mint',
+  'car_bagac_led',
   'car_lamborghini',
   'car_porsche',
   'car_toyota_supra_mk4',
@@ -75,6 +79,8 @@ export const CANONICAL_VEHICLE_IDS = [
   'car_ford_mustang',
   'car_rolls_royce_phantom',
   'car_tesla_model_s',
+  'car_vinfast_vf9',
+  'car_astral_hyperion',
 ] as const;
 
 export type CanonicalVehicleId = (typeof CANONICAL_VEHICLE_IDS)[number];
@@ -111,6 +117,40 @@ export const VEHICLES: Record<string, VehicleDef> = {
     showroomTheme: {
       accentColor: '#0284c7',
       badge: 'Xe đạp thể thao',
+      spotlightIntensity: 0.8,
+    },
+  },
+  bicycle_martin_student: {
+    id: 'bicycle_martin_student',
+    kind: 'bicycle',
+    name: 'Xe Đạp Học Sinh Martin 107',
+    brand: 'Martin 107',
+    price: 140,
+    speed: 185,
+    color: '#cbd5e1',
+    assetPath: 'bicycles/martin-107',
+    description:
+      'Huyền thoại xe đạp inox tuổi học trò Việt Nam kèm giỏ mây đan trước ghi-đông và yên sau chở bạn dạo mát quanh trường DNTU.',
+    dimensions: {
+      frameWidth: 48,
+      frameHeight: 40,
+      bodyWidth: 16,
+      bodyHeight: 30,
+      contactY: 37,
+    },
+    mounting: {
+      seat: { x: 24, y: 18 },
+      hideAvatar: false,
+      cropAvatar: { x: 0, y: 0, width: 32, height: 40 },
+      avatarOffsetY: -4,
+    },
+    lighting: {
+      headlight: { dx: 20, dy: 18 },
+      taillight: { dx: 18, dy: 18 },
+    },
+    showroomTheme: {
+      accentColor: '#94a3b8',
+      badge: 'Ký ức học trò',
       spotlightIntensity: 0.8,
     },
   },
@@ -346,6 +386,74 @@ export const VEHICLES: Record<string, VehicleDef> = {
       accentColor: '#eab308',
       badge: 'Vua phượt Adventure',
       spotlightIntensity: 0.95,
+    },
+  },
+  motorcycle_evo_xanh: {
+    id: 'motorcycle_evo_xanh',
+    kind: 'motorcycle',
+    name: 'Xe Máy Điện VinFast Evo200 Xanh',
+    brand: 'VinFast',
+    price: 620,
+    speed: 235,
+    color: '#06b6d4',
+    assetPath: 'motorcycles/vinfast-evo200',
+    description:
+      'Xe máy điện quốc dân sắc xanh ngọc thanh lịch, vận hành êm ru không tiếng ồn, lướt phố Biên Hòa cực tiết kiệm và thân thiện môi trường.',
+    dimensions: {
+      frameWidth: 48,
+      frameHeight: 40,
+      bodyWidth: 18,
+      bodyHeight: 28,
+      contactY: 37,
+    },
+    mounting: {
+      seat: { x: 24, y: 18 },
+      hideAvatar: false,
+      cropAvatar: { x: 0, y: 0, width: 32, height: 40 },
+      avatarOffsetY: -4,
+    },
+    lighting: {
+      headlight: { dx: 20, dy: 18 },
+      taillight: { dx: 18, dy: 18 },
+    },
+    showroomTheme: {
+      accentColor: '#06b6d4',
+      badge: 'Xe điện Xanh Việt Nam',
+      spotlightIntensity: 0.88,
+    },
+  },
+  motorcycle_z1000: {
+    id: 'motorcycle_z1000',
+    kind: 'motorcycle',
+    name: 'Kawasaki Z1000 Thần Sấm',
+    brand: 'Kawasaki',
+    price: 2850,
+    speed: 320,
+    color: '#10b981',
+    assetPath: 'motorcycles/kawasaki-z1000',
+    description:
+      'Thần Sấm Naked-bike PKL ngôn ngữ Sugomi hầm hố, đầu đèn gầm thấp dữ dằn cùng cặp pô đôi 4 nòng vàng đồng uy lực vang dội phố đêm.',
+    dimensions: {
+      frameWidth: 48,
+      frameHeight: 40,
+      bodyWidth: 20,
+      bodyHeight: 28,
+      contactY: 37,
+    },
+    mounting: {
+      seat: { x: 24, y: 17 },
+      hideAvatar: false,
+      cropAvatar: { x: 0, y: 0, width: 32, height: 40 },
+      avatarOffsetY: -4,
+    },
+    lighting: {
+      headlight: { dx: 20, dy: 18 },
+      taillight: { dx: 18, dy: 18 },
+    },
+    showroomTheme: {
+      accentColor: '#10b981',
+      badge: 'Thần Sấm Sugomi PKL',
+      spotlightIntensity: 1.0,
     },
   },
 
@@ -598,6 +706,102 @@ export const VEHICLES: Record<string, VehicleDef> = {
       spotlightIntensity: 0.95,
     },
   },
+  car_bagac_led: {
+    id: 'car_bagac_led',
+    kind: 'car',
+    name: 'Xe Ba Gác Cabin Độ Đèn LED Biên Hòa',
+    brand: 'Hoa Lâm Độ',
+    price: 1350,
+    speed: 225,
+    color: '#0284c7',
+    assetPath: 'cars/bagac-cabin-led',
+    description:
+      'Chiến thần chở hàng đường phố Biên Hòa bản cabin kín che mưa nắng, thùng sau sơn xanh dương viền dải đèn LED neon hồng cyan cực cháy.',
+    dimensions: {
+      frameWidth: 48,
+      frameHeight: 40,
+      bodyWidth: 32,
+      bodyHeight: 26,
+      contactY: 37,
+    },
+    mounting: {
+      seat: { x: 24, y: 18 },
+      hideAvatar: true,
+    },
+    lighting: {
+      headlight: { dx: 20, dy: 18 },
+      taillight: { dx: 18, dy: 18 },
+    },
+    showroomTheme: {
+      accentColor: '#ec4899',
+      badge: 'Huyền thoại Ba Gác LED',
+      spotlightIntensity: 0.92,
+    },
+  },
+  car_vinfast_vf9: {
+    id: 'car_vinfast_vf9',
+    kind: 'car',
+    name: 'VinFast VF 9 Chủ Tịch',
+    brand: 'VinFast',
+    price: 3900,
+    speed: 295,
+    color: '#1e3a8a',
+    assetPath: 'cars/vinfast-vf9',
+    description:
+      'SUV điện hạng sang full-size thiết kế Pininfarina bề thế, nổi bật với dải đèn LED cánh chim chữ V phát sáng trước sau đầy tự hào.',
+    dimensions: {
+      frameWidth: 48,
+      frameHeight: 40,
+      bodyWidth: 36,
+      bodyHeight: 26,
+      contactY: 37,
+    },
+    mounting: {
+      seat: { x: 24, y: 18 },
+      hideAvatar: true,
+    },
+    lighting: {
+      headlight: { dx: 20, dy: 18 },
+      taillight: { dx: 18, dy: 18 },
+    },
+    showroomTheme: {
+      accentColor: '#3b82f6',
+      badge: 'SUV Điện Hạng Sang VN',
+      spotlightIntensity: 0.98,
+    },
+  },
+  car_astral_hyperion: {
+    id: 'car_astral_hyperion',
+    kind: 'car',
+    name: 'Siêu Xe Tinh Hà Hyperion',
+    brand: 'Astral Motors',
+    price: 18000,
+    speed: 340,
+    color: '#a855f7',
+    assetPath: 'cars/astral-hyperion',
+    description:
+      'Tuyệt tác siêu xe tương lai chế tác từ hợp kim thiên thạch tím ánh kim và vòm buồng lái pha lê cyan, biểu tượng danh giá tối thượng của thị trấn.',
+    dimensions: {
+      frameWidth: 48,
+      frameHeight: 40,
+      bodyWidth: 38,
+      bodyHeight: 22,
+      contactY: 37,
+    },
+    mounting: {
+      seat: { x: 24, y: 18 },
+      hideAvatar: true,
+    },
+    lighting: {
+      headlight: { dx: 20, dy: 18 },
+      taillight: { dx: 18, dy: 18 },
+    },
+    showroomTheme: {
+      accentColor: '#c084fc',
+      badge: 'Tuyệt Tác Tinh Hà',
+      spotlightIntensity: 1.0,
+    },
+  },
 
   // === 2 BACKWARD COMPATIBILITY MODELS ===
   car_mercedes: {
@@ -686,6 +890,14 @@ export const VEHICLE_ALIASES: Record<string, string> = {
   'cars/ford-mustang': 'car_ford_mustang',
   'cars/rolls-royce-phantom': 'car_rolls_royce_phantom',
   'cars/tesla-model-s': 'car_tesla_model_s',
+  'bicycles/martin-107': 'bicycle_martin_student',
+  'motorcycles/vinfast-evo200': 'motorcycle_evo_xanh',
+  'motorcycles/vinfast-evo-xanh': 'motorcycle_evo_xanh',
+  'cars/bagac-cabin-led': 'car_bagac_led',
+  'cars/ba-gac-cabin-led': 'car_bagac_led',
+  'motorcycles/kawasaki-z1000': 'motorcycle_z1000',
+  'cars/vinfast-vf9': 'car_vinfast_vf9',
+  'cars/astral-hyperion': 'car_astral_hyperion',
 
   // Directory slugs without category prefix to canonical vehicle IDs
   'trek-marlin-7': 'bicycle_sky',
@@ -704,6 +916,14 @@ export const VEHICLE_ALIASES: Record<string, string> = {
   'ford-mustang': 'car_ford_mustang',
   'rolls-royce-phantom': 'car_rolls_royce_phantom',
   'tesla-model-s': 'car_tesla_model_s',
+  'martin-107': 'bicycle_martin_student',
+  'vinfast-evo200': 'motorcycle_evo_xanh',
+  'vinfast-evo-xanh': 'motorcycle_evo_xanh',
+  'bagac-cabin-led': 'car_bagac_led',
+  'ba-gac-cabin-led': 'car_bagac_led',
+  'kawasaki-z1000': 'motorcycle_z1000',
+  'vinfast-vf9': 'car_vinfast_vf9',
+  'astral-hyperion': 'car_astral_hyperion',
 };
 
 export const vehicleById = (id: string | null | undefined): VehicleDef | undefined => {
@@ -743,7 +963,13 @@ export const SHOWROOM_PEDESTALS: readonly ShowroomPedestalDef[] = [
     category: 'Siêu xe',
     x: 168,
     y: 156,
-    vehicles: ['car_ferrari_f40', 'car_lamborghini', 'car_porsche', 'car_toyota_supra_mk4'] as const,
+    vehicles: [
+      'car_ferrari_f40',
+      'car_lamborghini',
+      'car_porsche',
+      'car_toyota_supra_mk4',
+      'car_astral_hyperion',
+    ] as const,
   },
   {
     index: 1,
@@ -751,7 +977,14 @@ export const SHOWROOM_PEDESTALS: readonly ShowroomPedestalDef[] = [
     category: 'Xe sang & Cơ bắp',
     x: 472,
     y: 156,
-    vehicles: ['car_rolls_royce_phantom', 'car_mint', 'car_ford_mustang', 'car_tesla_model_s'] as const,
+    vehicles: [
+      'car_rolls_royce_phantom',
+      'car_mint',
+      'car_ford_mustang',
+      'car_tesla_model_s',
+      'car_vinfast_vf9',
+      'car_bagac_led',
+    ] as const,
   },
   {
     index: 2,
@@ -764,6 +997,7 @@ export const SHOWROOM_PEDESTALS: readonly ShowroomPedestalDef[] = [
       'motorcycle_kawasaki_ninja_h2',
       'motorcycle_yamaha_r1',
       'motorcycle_bmw_r1250_gs',
+      'motorcycle_z1000',
     ] as const,
   },
   {
@@ -777,6 +1011,8 @@ export const SHOWROOM_PEDESTALS: readonly ShowroomPedestalDef[] = [
       'motorcycle_honda_super_cub',
       'motorcycle_harley_fat_boy',
       'bicycle_sky',
+      'motorcycle_evo_xanh',
+      'bicycle_martin_student',
     ] as const,
   },
 ];

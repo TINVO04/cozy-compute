@@ -126,19 +126,9 @@ export function PolicyPage() {
       </header>
 
       {/* Thông báo bối cảnh New-API */}
-      <div
-        className="card"
-        style={{
-          padding: '14px 18px',
-          background: 'var(--surface-2)',
-          borderLeft: '4px solid var(--accent)',
-          display: 'flex',
-          gap: 12,
-          alignItems: 'flex-start',
-        }}
-      >
-        <Info size={20} style={{ color: 'var(--accent)', flexShrink: 0, marginTop: 2 }} />
-        <div style={{ fontSize: 13, lineHeight: 1.5 }}>
+      <div className="admin-callout" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+        <Info size={19} style={{ color: '#1d4ed8', flexShrink: 0, marginTop: 2 }} />
+        <div>
           <strong>Lưu ý về cơ chế vận hành:</strong> Dự án game này chỉ quản lý tính năng{' '}
           <strong>đổi thưởng Xu lấy hạn mức API</strong> cho người chơi. Mọi việc trừ tiền token, bảng giá
           model, RPM/TPM và phân phối kênh đều do hệ thống <strong>New-API</strong> bên ngoài của bạn tự động
@@ -149,7 +139,7 @@ export function PolicyPage() {
       {/* Tạm dừng khẩn cấp */}
       <section
         className={`card ${paused ? '' : 'danger-zone'}`}
-        style={{ padding: 20, display: 'flex', alignItems: 'center', gap: 16 }}
+        style={{ padding: 20, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}
       >
         {paused ? (
           <PauseCircle size={32} color="var(--danger)" />
@@ -174,7 +164,7 @@ export function PolicyPage() {
       {/* Nhóm 1: Tỷ giá quy đổi & Ngân sách thưởng */}
       <section className="card" style={{ padding: 20 }}>
         <div className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Coins size={20} style={{ color: 'var(--accent)' }} />
+          <Coins size={20} style={{ color: 'var(--primary)' }} />
           <div>
             <h3 style={{ margin: 0 }}>1. Tỷ giá quy đổi & Quỹ thưởng tuần</h3>
             <p className="muted" style={{ fontSize: 12, margin: '2px 0 0' }}>
@@ -184,7 +174,7 @@ export function PolicyPage() {
           </div>
         </div>
 
-        <div className="form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)', marginTop: 16 }}>
+        <div className="admin-split-2" style={{ marginTop: 16 }}>
           <div className="field">
             <label htmlFor="p-coinPerUsd">Tỷ giá Xu đổi lấy $1.00 USD AI Credit</label>
             <input
@@ -251,7 +241,7 @@ export function PolicyPage() {
       {/* Nhóm 2: Hạn mức cho mỗi lần đổi */}
       <section className="card" style={{ padding: 20 }}>
         <div className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Gift size={20} style={{ color: 'var(--accent)' }} />
+          <Gift size={20} style={{ color: 'var(--primary)' }} />
           <div>
             <h3 style={{ margin: 0 }}>2. Hạn mức mỗi lần bấm Đổi thưởng</h3>
             <p className="muted" style={{ fontSize: 12, margin: '2px 0 0' }}>
@@ -261,7 +251,7 @@ export function PolicyPage() {
           </div>
         </div>
 
-        <div className="form-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginTop: 16 }}>
+        <div className="admin-form-grid-3" style={{ marginTop: 16 }}>
           <div className="field">
             <label htmlFor="p-minMintCents">
               Mức đổi tối thiểu 1 lần ({centsToUsd(Number(policy.minMintCents))})
@@ -319,7 +309,7 @@ export function PolicyPage() {
       {/* Nhóm 3: Điều kiện nhận thưởng (Chống Bot & Clone) */}
       <section className="card" style={{ padding: 20 }}>
         <div className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <ShieldCheck size={20} style={{ color: 'var(--accent)' }} />
+          <ShieldCheck size={20} style={{ color: 'var(--primary)' }} />
           <div>
             <h3 style={{ margin: 0 }}>3. Điều kiện nhận thưởng (Chống Bot & Tạo tài khoản rác)</h3>
             <p className="muted" style={{ fontSize: 12, margin: '2px 0 0' }}>
@@ -328,7 +318,7 @@ export function PolicyPage() {
           </div>
         </div>
 
-        <div className="form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)', marginTop: 16 }}>
+        <div className="admin-split-2" style={{ marginTop: 16 }}>
           <div className="field">
             <label htmlFor="p-minAccountAgeHours">Tuổi tài khoản tối thiểu (giờ)</label>
             <input
@@ -406,7 +396,7 @@ export function PolicyPage() {
       {/* Nhóm 4: Quy định về Key cấp cho người chơi */}
       <section className="card" style={{ padding: 20 }}>
         <div className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Key size={20} style={{ color: 'var(--accent)' }} />
+          <Key size={20} style={{ color: 'var(--primary)' }} />
           <div>
             <h3 style={{ margin: 0 }}>4. Quy định về Khóa (API Key) cấp cho người chơi</h3>
             <p className="muted" style={{ fontSize: 12, margin: '2px 0 0' }}>
@@ -415,7 +405,7 @@ export function PolicyPage() {
           </div>
         </div>
 
-        <div className="form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)', marginTop: 16 }}>
+        <div className="admin-split-2" style={{ marginTop: 16 }}>
           <div className="field">
             <label htmlFor="p-maxActiveKeys">Số khóa hoạt động tối đa mỗi người chơi</label>
             <input
@@ -507,7 +497,7 @@ export function PolicyPage() {
             <CalendarPlus size={14} /> Bắt đầu sự kiện sau 60s
           </Button>
         </div>
-        <div className="form-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+        <div className="admin-form-grid-3">
           {(
             [
               ['intervalMinutes', 'Thời gian giữa các sự kiện (phút)'],
@@ -609,7 +599,7 @@ function ActivityEditor({ row }: { row: ActivityRow }) {
           </Button>
         </div>
       </div>
-      <div className="form-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+      <div className="admin-form-grid-4">
         {Object.entries(cfg).map(([k, v]) => (
           <div key={k} className="field">
             <label htmlFor={`${row.slug}-${k}`}>{k}</label>

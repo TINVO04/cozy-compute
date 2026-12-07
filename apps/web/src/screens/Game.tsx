@@ -5,15 +5,22 @@ import { ResidentPanel } from './panels/ResidentPanel';
 import { FISH, FISHING_RODS, OCEAN_ZONES, ZONES, type ZoneId } from '@cozy/game-data';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
+  Anchor,
   BookOpen,
   CalendarDays,
   ChevronDown,
   CloudSun,
   Compass,
+  Fish,
+  Flame,
+  Keyboard,
   LogOut,
   Map as MapIcon,
+  MessageCircle,
   Package,
   Receipt,
+  ScrollText,
   Shield,
   Smile,
   Sparkles,
@@ -32,12 +39,14 @@ import { GameCanvas } from '../game/GameCanvas';
 import { net } from '../game/net';
 import { setLocalAppearance, setLocalHeldFish, townFishingController } from '../game/scenes';
 import { computeStashHeldItem } from '../game/stash-held-item';
-import { api, num, session, usd, type Appearance, type EventHub, type Me } from '../lib/api';
+import { api, num, session, type Appearance, type EventHub, type Me } from '../lib/api';
+import { formatCooldownVi, jitteredPollInterval, useCooldownRemaining } from '../lib/cooldown';
 import { qk } from '../lib/queries';
 import { play } from '../lib/sound';
-import { useUi, type Panel } from '../lib/store';
+import { isFarmRoomKind, useUi, type Panel } from '../lib/store';
 import { CafeActivity, DeliveryHud, FishingActivity, startDelivery } from './activities';
-import { AiPanel } from './panels/AiPanel';
+import { DailyQuestsPanel, type DailyHubResponse } from './panels/DailyQuestsPanel';
+import { InteriorVenueHud } from './InteriorActivities';
 import { ApartmentEditor } from './panels/ApartmentEditor';
 import { ApartmentGuestView } from './panels/ApartmentGuestView';
 import { ApartmentsPanel } from './panels/ApartmentsPanel';
@@ -55,6 +64,14 @@ import { FarmPasswordModal } from './panels/FarmPasswordModal';
 import { FarmPlotModal } from './panels/FarmPlotModal';
 import { FarmSiloPanel } from './panels/FarmSiloPanel';
 import { FarmShopPanel } from './panels/FarmShopPanel';
+import { FarmHud } from './panels/FarmHud';
+import { FarmBarnPanel } from './panels/FarmBarnPanel';
+import { FarmArtisanPanel } from './panels/FarmArtisanPanel';
+import { FarmOrderBoardPanel } from './panels/FarmOrderBoardPanel';
+import { FarmUpgradesPanel } from './panels/FarmUpgradesPanel';
+import { FarmTractorPanel } from './panels/FarmTractorPanel';
+import { FarmHelpersPanel } from './panels/FarmHelpersPanel';
+import { FarmFloatingMarketPanel } from './panels/FarmFloatingMarketPanel';
 import { AdminWeatherModal } from './admin/AdminWeatherModal';
 import { Sidebar } from './Sidebar';
 import { Brand } from './Brand';
@@ -79,6 +96,7 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
   const activity = useUi((s) => s.activity);
   const room = useUi((s) => s.room);
   const [weatherModalOpen, setWeatherModalOpen] = useState(false);
+  const [mobileSocialOpen, setMobileSocialOpen] = useState(false);
 
   useEffect(() => {
     useUi.getState().setMyUserId(me.id);
@@ -195,50 +213,35 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
   return (
     <div className="shell">
       {!me.emailVerified ? (
-        <div
-          style={{
-            background: 'linear-gradient(90deg, #d97706, #b45309)',
-            color: '#fff',
-            padding: '7px 16px',
-            fontSize: 13,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            position: 'relative',
-            zIndex: 100,
-            fontWeight: 500,
-          }}
-        >
-          <span>⚠️ Tài khoản của bạn chưa được xác thực email (hoặc cần xác thực lại).</span>
-          <button
-            type="button"
-            style={{
-              background: '#fff',
-              color: '#b45309',
-              border: 'none',
-              fontWeight: 600,
-              padding: '3px 10px',
-              borderRadius: 4,
-              cursor: 'pointer',
-              fontSize: 12,
-            }}
-            onClick={() => setPanel('wardrobe')}
-          >
+        <div className="verify-banner" role="status">
+          <span className="verify-banner-msg">
+            <AlertTriangle size={15} aria-hidden="true" />
+            <span>Tài khoản của bạn chưa được xác thực email (hoặc cần xác thực lại).</span>
+          </span>
+          <button type="button" className="verify-banner-btn" onClick={() => setPanel('wardrobe')}>
             Xác thực ngay trong Hồ sơ
           </button>
         </div>
       ) : null}
-      <TopBar me={me} onSignedOut={onSignedOut} onOpenWeatherModal={() => setWeatherModalOpen(true)} />
+      <TopBar
+        me={me}
+        onSignedOut={onSignedOut}
+        onOpenWeatherModal={() => setWeatherModalOpen(true)}
+        mobileSocialOpen={mobileSocialOpen}
+        onToggleMobileSocial={() => setMobileSocialOpen((v) => !v)}
+      />
       <div className="stage">
         <main className="world" aria-label={room.label}>
           <GameCanvas />
           {room.kind === 'martial' ? <MartialHud /> : null}
           {room.kind === 'cave' ? <CaveHud /> : null}
+          {isFarmRoomKind(room.kind) ? <FarmHud me={me} /> : null}
           <WorldHud
             me={me}
             onOpenWeatherModal={() => setWeatherModalOpen(true)}
             onStashHeldItem={() => void stashHeldItem()}
           />
+          <InteriorVenueHud />
           {room.kind === 'showroom' ? <ShowroomHud /> : null}
           {activity === 'fishing' ? <FishingActivity /> : null}
           {activity === 'cafe' ? <CafeActivity /> : null}
@@ -281,7 +284,7 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
             />
           ) : null}
           {panel === 'events' ? <EventsPanel onClose={() => setPanel(null)} /> : null}
-          {panel === 'ai' ? <AiPanel onClose={() => setPanel(null)} /> : null}
+          {panel === 'daily' ? <DailyQuestsPanel me={me} onClose={() => setPanel(null)} /> : null}
           {panel === 'apartments' ? <ApartmentsPanel me={me} onClose={() => setPanel(null)} /> : null}
           {panel === 'ledger' ? <LedgerPanel onClose={() => setPanel(null)} /> : null}
           {panel === 'fishdex' ? <FishCompendium onClose={() => setPanel(null)} /> : null}
@@ -291,8 +294,17 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
           {panel === 'farm-plot' ? <FarmPlotModal me={me} onClose={() => setPanel(null)} /> : null}
           {panel === 'farm-silo' ? <FarmSiloPanel me={me} onClose={() => setPanel(null)} /> : null}
           {panel === 'farm-shop' ? <FarmShopPanel me={me} onClose={() => setPanel(null)} /> : null}
+          {panel === 'farm-barn' ? <FarmBarnPanel me={me} onClose={() => setPanel(null)} /> : null}
+          {panel === 'farm-artisan' ? <FarmArtisanPanel me={me} onClose={() => setPanel(null)} /> : null}
+          {panel === 'farm-orders' ? <FarmOrderBoardPanel me={me} onClose={() => setPanel(null)} /> : null}
+          {panel === 'farm-upgrades' ? <FarmUpgradesPanel me={me} onClose={() => setPanel(null)} /> : null}
+          {panel === 'farm-tractor' ? <FarmTractorPanel me={me} onClose={() => setPanel(null)} /> : null}
+          {panel === 'farm-helpers' ? <FarmHelpersPanel me={me} onClose={() => setPanel(null)} /> : null}
+          {panel === 'farm-market' ? (
+            <FarmFloatingMarketPanel me={me} onClose={() => setPanel(null)} />
+          ) : null}
         </main>
-        <Sidebar me={me} />
+        <Sidebar me={me} mobileOpen={mobileSocialOpen} onCloseMobile={() => setMobileSocialOpen(false)} />
       </div>
       <PlayerCardModal />
       {weatherModalOpen ? <AdminWeatherModal onClose={() => setWeatherModalOpen(false)} /> : null}
@@ -304,10 +316,14 @@ function TopBar({
   me,
   onSignedOut,
   onOpenWeatherModal,
+  mobileSocialOpen,
+  onToggleMobileSocial,
 }: {
   me: Me;
   onSignedOut: () => void;
   onOpenWeatherModal: () => void;
+  mobileSocialOpen: boolean;
+  onToggleMobileSocial: () => void;
 }) {
   const panel = useUi((s) => s.panel);
   const setPanel = useUi((s) => s.setPanel);
@@ -344,24 +360,47 @@ function TopBar({
     };
   }, [menu]);
 
+  const dailyHub = useQuery({
+    queryKey: ['daily-hub'],
+    queryFn: () => api<DailyHubResponse>('/daily'),
+    refetchInterval: jitteredPollInterval(30_000),
+  });
+  const claimableDaily =
+    (dailyHub.data?.quests.filter((q) => q.completed && !q.claimed).length ?? 0) +
+    (dailyHub.data?.chests.filter((c) => c.unlocked && !c.claimed).length ?? 0) +
+    (dailyHub.data?.streakMilestones.filter((m) => m.unlocked && !m.claimed).length ?? 0);
+
   const nav: {
     id: Panel | 'town' | 'admin' | 'weather';
     label: string;
+    title: string;
     icon: React.ReactNode;
     onClick: () => void;
     current: boolean;
+    badge?: number;
   }[] = [
     {
+      id: 'daily',
+      label: 'Nhiệm vụ',
+      title: 'Nhiệm vụ ngày',
+      icon: <Flame size={16} color="#ea580c" />,
+      onClick: () => setPanel(panel === 'daily' ? null : 'daily'),
+      current: panel === 'daily',
+      badge: claimableDaily,
+    },
+    {
       id: 'resident',
-      label: 'Sổ cư dân',
-      icon: <CalendarDays size={17} />,
+      label: 'Cư dân',
+      title: 'Sổ cư dân',
+      icon: <ScrollText size={16} />,
       onClick: () => setPanel('resident'),
       current: panel === 'resident',
     },
     {
       id: 'town',
       label: 'Thị trấn',
-      icon: <MapIcon size={17} />,
+      title: 'Thị trấn',
+      icon: <MapIcon size={16} />,
       onClick: () => {
         setPanel(null);
         if (room.kind !== 'town') void net.goTown();
@@ -370,15 +409,17 @@ function TopBar({
     },
     {
       id: 'backpack',
-      label: 'Balo (B)',
-      icon: <Package size={17} />,
+      label: 'Balo',
+      title: 'Balo (B)',
+      icon: <Package size={16} />,
       onClick: () => setPanel(panel === 'backpack' ? null : 'backpack'),
       current: panel === 'backpack' || panel === 'tackle' || panel === 'wardrobe',
     },
     {
       id: 'events',
-      label: 'Bảng tin sự kiện',
-      icon: <CalendarDays size={17} />,
+      label: 'Sự kiện',
+      title: 'Bảng tin sự kiện',
+      icon: <CalendarDays size={16} />,
       onClick: () => setPanel('events'),
       current: panel === 'events',
     },
@@ -386,15 +427,17 @@ function TopBar({
       ? [
           {
             id: 'weather' as const,
-            label: 'Thời tiết (Test)',
-            icon: <CloudSun size={17} color="#38bdf8" />,
+            label: 'Thời tiết',
+            title: 'Thời tiết (Test)',
+            icon: <CloudSun size={16} color="#0284c7" />,
             onClick: onOpenWeatherModal,
             current: false,
           },
           {
             id: 'admin' as const,
             label: 'Quản trị',
-            icon: <Shield size={17} color="var(--accent-coral, #ff7a60)" />,
+            title: 'Bảng điều khiển quản trị',
+            icon: <Shield size={16} color="var(--reward)" />,
             onClick: () => navigate('/admin'),
             current: false,
           },
@@ -415,27 +458,38 @@ function TopBar({
       <Brand />
       <nav className="nav" aria-label="Menu chính">
         {nav.map((n) => (
-          <button key={n.id} className="nav-btn" aria-current={n.current} onClick={n.onClick} title={n.label}>
+          <button
+            key={n.id}
+            type="button"
+            className="nav-btn"
+            aria-current={n.current ? 'page' : undefined}
+            aria-label={n.title}
+            onClick={n.onClick}
+            title={n.title}
+          >
             {n.icon}
             <span className="nav-label">{n.label}</span>
+            {n.badge && n.badge > 0 ? <span className="nav-badge tabular">{n.badge}</span> : null}
           </button>
         ))}
       </nav>
       <div className="balances">
         <button
+          type="button"
           className={`balance balance-coin ${bump ? 'bump' : ''}`}
           onClick={() => setPanel('ledger')}
-          title="Xu — chi tiêu tại cửa hàng, đổi lấy Tín dụng AI"
+          title="Xu — chi tiêu mua sắm cần câu, siêu xe, thuyền và nội thất"
         >
           <span className="balance-icon">
             <CoinIcon />
           </span>
           <span>
-            <div className="balance-value">{num(me.balances.coin)}</div>
+            <div className="balance-value tabular">{num(me.balances.coin)}</div>
             <div className="balance-label">Xu</div>
           </span>
         </button>
         <button
+          type="button"
           className="balance balance-fame"
           onClick={() => setPanel('ledger')}
           title="Danh tiếng — kiếm từ hoạt động và sự kiện"
@@ -444,27 +498,25 @@ function TopBar({
             <Star size={14} />
           </span>
           <span>
-            <div className="balance-value">{num(me.balances.fame)}</div>
+            <div className="balance-value tabular">{num(me.balances.fame)}</div>
             <div className="balance-label">Danh tiếng</div>
           </span>
         </button>
-        <button
-          className="balance balance-ai"
-          onClick={() => setPanel('ai')}
-          title="Tín dụng AI — cấp hạn mức cho khóa API"
-        >
-          <span className="balance-icon">
-            <Sparkles size={14} />
-          </span>
-          <span>
-            <div className="balance-value">{usd(me.balances.aiCreditCents)}</div>
-            <div className="balance-label">Tín dụng AI</div>
-          </span>
-        </button>
       </div>
-      <div style={{ position: 'relative' }} ref={menuRef}>
+      <button
+        type="button"
+        className="icon-btn mobile-social-btn"
+        aria-label="Mở bảng Trò chuyện và Bạn bè"
+        aria-expanded={mobileSocialOpen}
+        onClick={onToggleMobileSocial}
+      >
+        <MessageCircle size={18} />
+      </button>
+      <div className="topbar-menu-wrap" ref={menuRef}>
         <button
+          type="button"
           className="avatar-btn"
+          aria-label="Menu tài khoản"
           aria-haspopup="menu"
           aria-expanded={menu}
           onClick={() => setMenu((v) => !v)}
@@ -472,23 +524,18 @@ function TopBar({
           <span className="avatar-chip">
             <img src={avatarPortrait(me.appearance, 2)} alt="" />
           </span>
-          <ChevronDown size={16} />
+          <ChevronDown size={16} aria-hidden="true" />
         </button>
         {menu ? (
           <div className="menu" role="menu">
-            <div style={{ padding: '8px 10px 10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <div className="menu-profile">
+              <div className="menu-profile-row">
                 <strong>{me.displayName}</strong>
-                <span
-                  className={me.emailVerified ? 'pill pill-primary' : 'pill pill-warning'}
-                  style={{ fontSize: 10, padding: '1px 6px' }}
-                >
-                  {me.emailVerified ? '✓ Đã xác thực' : '⚠️ Chưa xác thực'}
+                <span className={me.emailVerified ? 'pill pill-primary' : 'pill pill-warn'}>
+                  {me.emailVerified ? 'Đã xác thực' : 'Chưa xác thực'}
                 </span>
               </div>
-              <div className="muted" style={{ fontSize: 12 }}>
-                {me.title}
-              </div>
+              <div className="muted menu-profile-title">{me.title}</div>
             </div>
             <div className="menu-sep" />
             <button
@@ -506,10 +553,20 @@ function TopBar({
               className="menu-item"
               onClick={() => {
                 setMenu(false);
+                setPanel('daily');
+              }}
+            >
+              <Flame size={16} /> Nhiệm vụ ngày & Rương báu
+            </button>
+            <button
+              role="menuitem"
+              className="menu-item"
+              onClick={() => {
+                setMenu(false);
                 setPanel('fishdex');
               }}
             >
-              <BookOpen size={16} /> Từ điển cá (55 loài)
+              <BookOpen size={16} /> Từ điển cá ({FISH.length} loài)
             </button>
             <button
               role="menuitem"
@@ -557,12 +614,15 @@ const ZONE_ACTIONS: Partial<Record<ZoneId, { cta: string; hint: string }>> = {
   furniture: { cta: 'Xem nội thất', hint: 'Vật phẩm trang trí căn hộ của bạn' },
   apartments: { cta: 'Về nhà', hint: 'Bước vào căn hộ của bạn' },
   events: { cta: 'Mở bảng sự kiện', hint: 'Tham gia sự kiện tiếp theo' },
-  ai_kiosk: { cta: 'Mở Trạm thưởng AI', hint: 'Đổi Xu lấy hạn mức API AI' },
-  vietprodev: { cta: 'Vào công ty', hint: 'Công ty công nghệ VietProDev' },
-  dntu: { cta: 'Vào trường ĐH', hint: 'Trường Đại học Công nghệ Đồng Nai' },
-  comga: { cta: 'Ăn cơm gà', hint: 'Quán Cơm Gà Xối Mỡ 68 Biên Hòa' },
+  ai_kiosk: {
+    cta: 'Mở Trạm Sôi Nổi',
+    hint: 'Nhận thưởng Nhiệm vụ ngày, Mở 4 Rương Năng Động & Giữ lửa chuyên cần',
+  },
+  vietprodev: { cta: 'Vào công ty', hint: 'Công ty VietProDev · Trực chiến Cứu Server Sprint nhận thưởng' },
+  dntu: { cta: 'Vào trường ĐH', hint: 'Đại học Công nghệ Đồng Nai · Vấn đáp Học Bổng Sinh Viên' },
+  comga: { cta: 'Vào quán Cơm Gà', hint: 'Cơm Gà Xối Mỡ 68 Biên Hòa · Phụ bếp xối mỡ da giòn' },
   bida: { cta: 'Vào quán Bida', hint: 'CLB Bida H2S Trảng Dài Biên Hòa (Giao lưu 1v1)' },
-  cybernet: { cta: 'Vào Cyber Game', hint: 'Cyber Game HNT Trảng Dài' },
+  cybernet: { cta: 'Vào Cyber Game', hint: 'Cyber Game HNT Trảng Dài · Đấu trường phản xạ Esports 280Hz' },
   farm_gate: { cta: 'Vào Trang Trại', hint: 'Trang trại nông thôn Nam Bộ' },
   coral_reef: {
     cta: 'Thả cần thượng nguồn',
@@ -620,10 +680,38 @@ function WorldHud({
   const setPanel = useUi((s) => s.setPanel);
   const setActivity = useUi((s) => s.setActivity);
   const [emotes, setEmotes] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const emotesRef = useRef<HTMLDivElement>(null);
+  const helpRef = useRef<HTMLDivElement>(null);
+  const lastEmoteAt = useRef(0);
+
+  useEffect(() => {
+    if (!emotes) return;
+    const onDown = (e: MouseEvent) => !emotesRef.current?.contains(e.target as Node) && setEmotes(false);
+    const onEsc = (e: KeyboardEvent) => e.key === 'Escape' && setEmotes(false);
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [emotes]);
+
+  useEffect(() => {
+    if (!helpOpen) return;
+    const onDown = (e: MouseEvent) => !helpRef.current?.contains(e.target as Node) && setHelpOpen(false);
+    const onEsc = (e: KeyboardEvent) => e.key === 'Escape' && setHelpOpen(false);
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [helpOpen]);
   const events = useQuery({
     queryKey: qk.events,
     queryFn: () => api<EventHub>('/events'),
-    refetchInterval: 10_000,
+    refetchInterval: jitteredPollInterval(12_000),
   });
   const [, force] = useState(0);
   useEffect(() => {
@@ -672,7 +760,7 @@ function WorldHud({
       case 'events':
         return setPanel('events');
       case 'ai_kiosk':
-        return setPanel('ai');
+        return setPanel('daily');
       case 'vietprodev':
         return void net.goCompany('Văn Phòng VietProDev');
       case 'dntu':
@@ -720,30 +808,31 @@ function WorldHud({
     : 0;
   const mmss = `${Math.floor(remaining / 60000)}:${String(Math.floor(remaining / 1000) % 60).padStart(2, '0')}`;
 
+  const tempText = Number.isFinite(weather.temperatureC) ? `${Math.round(weather.temperatureC)}°C` : '30°C';
+  const timeText = weather.timeString && !weather.timeString.includes('NaN') ? weather.timeString : '--:--';
+  const weatherLabel = weather.conditionLabelVi || 'Nắng ấm';
+  const windText = Number.isFinite(weather.windSpeedKmh) ? `${Math.round(weather.windSpeedKmh)} km/h` : '--';
+
   return (
     <>
       <div className="hud-top">
-        <div className="row">
+        <div className="hud-top-left">
           <div className="location-chip">
-            <span className="dot" />
-            <Compass size={14} style={{ color: 'var(--primary)', flex: 'none' }} />
+            <span className="dot" aria-hidden="true" />
+            <Compass size={14} className="location-chip-icon" aria-hidden="true" />
             <span>{room.kind === 'town' ? (zoneLabel ?? 'Thị trấn') : room.label}</span>
           </div>
           <button
-            className="location-chip"
-            style={{
-              cursor: me.role === 'admin' ? 'pointer' : 'default',
-              border: weather.isOverridden ? '1px solid #ca8a04' : '1px solid rgba(255, 255, 255, 0.1)',
-              background: weather.isOverridden ? 'rgba(234, 179, 8, 0.18)' : 'rgba(15, 23, 42, 0.8)',
-            }}
+            type="button"
+            className={`weather-chip ${weather.isOverridden ? 'weather-chip--override' : ''} ${me.role === 'admin' ? 'weather-chip--interactive' : ''}`}
             onClick={() => me.role === 'admin' && onOpenWeatherModal()}
-            title={`Thời tiết Biên Hòa: ${weather.conditionLabelVi} · Nhiệt độ ${weather.temperatureC}°C · Gió ${weather.windSpeedKmh} km/h ${me.role === 'admin' ? '(Nhấn để mở Bảng test thời tiết & thời gian)' : ''}`}
+            disabled={me.role !== 'admin'}
+            title={`Thời tiết Biên Hòa: ${weatherLabel} · Nhiệt độ ${tempText} · Gió ${windText}${me.role === 'admin' ? ' (Nhấn để mở Bảng test thời tiết & thời gian)' : ''}`}
           >
-            <span className="dot" style={{ backgroundColor: weather.isOverridden ? '#facc15' : '#22c55e' }} />
-            <CloudSun size={14} style={{ color: '#38bdf8', flex: 'none' }} />
-            <span>
-              Biên Hòa {weather.temperatureC}°C · {weather.timeString}
-              {me.role === 'admin' ? ' ⚡' : ''}
+            <span className="dot" aria-hidden="true" />
+            <CloudSun size={14} className="weather-chip-icon" aria-hidden="true" />
+            <span className="tabular">
+              Biên Hòa {tempText} · {timeText}
             </span>
           </button>
           {room.kind === 'apartment' ||
@@ -751,23 +840,27 @@ function WorldHud({
           room.kind === 'university' ||
           room.kind === 'comga' ||
           room.kind === 'bida' ||
-          room.kind === 'cybernet' ? (
-            <Button size="sm" onClick={() => void net.goTown()}>
+          room.kind === 'cybernet' ||
+          isFarmRoomKind(room.kind) ? (
+            <Button
+              size="sm"
+              onClick={() => void net.goTown(isFarmRoomKind(room.kind) ? room.kind : undefined)}
+            >
               <MapIcon size={15} /> Về thị trấn
             </Button>
           ) : null}
           {room.kind === 'bida' ? (
             <Button size="sm" variant="reward" onClick={() => setPanel('bida')}>
-              🎱 Bida Arena (Tạo phòng & Ghép đấu)
+              Bida Arena (Tạo phòng &amp; Ghép đấu)
             </Button>
           ) : null}
         </div>
         {ev ? (
           <div className="event-chip">
             <span>
-              {ev.status === 'running' ? '🦆 ' : ''}
               {ev.title === 'Find the Duck' ? 'Truy tìm Vịt vàng' : ev.title}{' '}
-              {ev.status === 'running' ? 'kết thúc sau' : 'bắt đầu sau'} <strong>{mmss}</strong>
+              {ev.status === 'running' ? 'kết thúc sau' : 'bắt đầu sau'}{' '}
+              <strong className="tabular">{mmss}</strong>
             </span>
             <Button size="sm" variant={ev.joined ? 'secondary' : 'reward'} onClick={() => setPanel('events')}>
               {ev.joined ? (ev.status === 'running' ? `Điểm ${ev.myScore}` : 'Đã tham gia') : 'Tham gia'}
@@ -780,49 +873,58 @@ function WorldHud({
         {delivery ? <DeliveryHud /> : null}
         {action && !activity && !panel && !(delivery && !deliveringHere) ? (
           <div className="prompt" role="status">
-            <div className="prompt-icon">
-              <Sparkles size={18} />
-            </div>
-            <div className="prompt-text">
-              <strong>
-                {zone === 'pier' && room.kind === 'town' ? 'Cầu Hóa An & Bến Thuyền Biên Hòa' : zoneLabel}
-              </strong>
-              <span>
-                {zone === 'pier' && room.kind === 'town'
-                  ? me.appearance.boat
-                    ? 'Câu cá thường ngay bến nhỏ, hoặc lên thuyền ra sông săn cá hiếm và cá lớn.'
-                    : 'Bến nhỏ có cá thường. Ghé Tiệm Bác Ba mua và trang bị thuyền để ra sông câu cá giá trị hơn.'
-                  : action.hint}
-              </span>
+            <div className="prompt-main">
+              <div className="prompt-icon" aria-hidden="true">
+                <Sparkles size={17} />
+              </div>
+              <div className="prompt-text">
+                <strong>
+                  {zone === 'pier' && room.kind === 'town' ? 'Cầu Hóa An & Bến Thuyền' : zoneLabel}
+                </strong>
+                <span>
+                  {zone === 'pier' && room.kind === 'town'
+                    ? me.appearance.boat
+                      ? 'Thả cần ngay bến nhỏ, hoặc lái thuyền ra Sông Đồng Nai săn cá hiếm.'
+                      : 'Bến nhỏ có cá thường. Ghé Tiệm Bác Ba sắm thuyền để ra sông săn cá quý.'
+                    : action.hint}
+                </span>
+              </div>
             </div>
             {zone === 'pier' && room.kind === 'town' ? (
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div className="prompt-actions">
                 {me.appearance.boat ? (
                   <>
                     <Button variant="reward" onClick={() => void net.goOcean()}>
-                      <span className="kbd">E</span>⛵ Lái thuyền ra Sông Đồng Nai
+                      <span className="kbd">E</span>
+                      <Anchor size={15} aria-hidden="true" />
+                      <span>Ra Sông Đồng Nai</span>
                     </Button>
                     <Button variant="secondary" onClick={() => setActivity('fishing')}>
-                      🎣 Thả cần câu
+                      <Fish size={15} aria-hidden="true" />
+                      <span>Thả cần câu</span>
                     </Button>
                   </>
                 ) : (
                   <>
                     <Button variant="primary" onClick={() => setActivity('fishing')}>
                       <span className="kbd">E</span>
-                      🎣 Thả cần câu
+                      <Fish size={15} aria-hidden="true" />
+                      <span>Thả cần câu</span>
                     </Button>
                     <Button variant="secondary" onClick={() => setPanel('shop-rods')}>
-                      ⛵ Tiệm Bác Ba (Mua thuyền)
+                      <Anchor size={15} aria-hidden="true" />
+                      <span>Tiệm Bác Ba</span>
                     </Button>
                   </>
                 )}
               </div>
             ) : (
-              <Button variant="primary" onClick={runAction}>
-                <span className="kbd">E</span>
-                {action.cta}
-              </Button>
+              <div className="prompt-actions">
+                <Button variant="primary" onClick={runAction}>
+                  <span className="kbd">E</span>
+                  <span>{action.cta}</span>
+                </Button>
+              </div>
             )}
           </div>
         ) : null}
@@ -830,8 +932,9 @@ function WorldHud({
 
       <div className="hud-tools">
         <VehicleControls me={me} />
-        <div style={{ position: 'relative' }}>
+        <div className="hud-tool-popover-wrap" ref={emotesRef}>
           <button
+            type="button"
             className="hud-tool"
             aria-pressed={emotes}
             aria-label="Cảm xúc (Q)"
@@ -845,8 +948,12 @@ function WorldHud({
               {EMOTES.map(([id, icon, label]) => (
                 <button
                   key={id}
+                  type="button"
                   role="menuitem"
                   onClick={() => {
+                    const now = Date.now();
+                    if (now - lastEmoteAt.current < 1200) return;
+                    lastEmoteAt.current = now;
                     net.send('emote', { emote: id });
                     setEmotes(false);
                   }}
@@ -860,19 +967,19 @@ function WorldHud({
         </div>
         {currentHeldInfo ? (
           <button
-            className="hud-tool"
-            style={{
-              borderColor: '#38bdf8',
-              background: 'rgba(56, 189, 248, 0.22)',
-            }}
+            type="button"
+            className="hud-tool hud-tool--held"
             aria-label={`Cất ${currentHeldInfo.name} vào balo (F)`}
             title={`Cất ${currentHeldInfo.name} vào balo (Nhấn F)`}
             onClick={onStashHeldItem}
           >
-            <span style={{ fontSize: 16 }}>{currentHeldInfo.icon}</span>
+            <span className="hud-tool-emoji" aria-hidden="true">
+              {currentHeldInfo.icon}
+            </span>
           </button>
         ) : null}
         <button
+          type="button"
           className="hud-tool"
           aria-label="Balo cá nhân (B)"
           title="Balo cá nhân (B)"
@@ -882,75 +989,139 @@ function WorldHud({
         </button>
       </div>
 
-      <div className="zoom-card" role="group" aria-label="Tầm nhìn bản đồ">
-        <button
-          className="zoom-btn"
-          title="Phóng to bản đồ (+ hoặc cuộn chuột lên)"
-          aria-label="Phóng to bản đồ"
-          onClick={() => useUi.getState().setZoom((z) => z + 0.15)}
-        >
-          <ZoomIn size={15} />
-        </button>
-        <button
-          className="zoom-level"
-          title="Nhấp để đặt lại 100% (Phím 0)"
-          aria-label={`Mức phóng to ${Math.round(zoom * 100)}%, nhấp để đặt lại 100%`}
-          onClick={() => useUi.getState().setZoom(1.0)}
-        >
-          <span>{Math.round(zoom * 100)}%</span>
-        </button>
-        <button
-          className="zoom-btn"
-          title="Thu nhỏ bản đồ (- hoặc cuộn chuột xuống)"
-          aria-label="Thu nhỏ bản đồ"
-          onClick={() => useUi.getState().setZoom((z) => z - 0.15)}
-        >
-          <ZoomOut size={15} />
-        </button>
+      <div className={`hud-right-controls ${isFarmRoomKind(room.kind) ? 'hud-right-controls--farm' : ''}`}>
+        <div className="zoom-card" role="group" aria-label="Tầm nhìn bản đồ">
+          <button
+            type="button"
+            className="zoom-btn"
+            title="Phóng to bản đồ (+ hoặc cuộn chuột lên)"
+            aria-label="Phóng to bản đồ"
+            onClick={() => useUi.getState().setZoom((z) => z + 0.15)}
+          >
+            <ZoomIn size={15} />
+          </button>
+          <button
+            type="button"
+            className="zoom-level tabular"
+            title="Nhấp để đặt lại 100% (Phím 0)"
+            aria-label={`Mức phóng to ${Math.round(zoom * 100)}%, nhấp để đặt lại 100%`}
+            onClick={() => useUi.getState().setZoom(1.0)}
+          >
+            <span>{Math.round(zoom * 100)}%</span>
+          </button>
+          <button
+            type="button"
+            className="zoom-btn"
+            title="Thu nhỏ bản đồ (- hoặc cuộn chuột xuống)"
+            aria-label="Thu nhỏ bản đồ"
+            onClick={() => useUi.getState().setZoom((z) => z - 0.15)}
+          >
+            <ZoomOut size={15} />
+          </button>
+        </div>
+
+        {!isFarmRoomKind(room.kind) ? (
+          <div className="help-toggle-wrap" ref={helpRef}>
+            <button
+              type="button"
+              className="zoom-card help-toggle-btn"
+              aria-expanded={helpOpen}
+              aria-label="Hướng dẫn phím tắt"
+              title="Phím tắt điều khiển"
+              onClick={() => setHelpOpen((v) => !v)}
+            >
+              <Keyboard size={16} aria-hidden="true" />
+              <span className="help-toggle-label">Phím tắt</span>
+            </button>
+            {helpOpen ? (
+              <div className="help-popover" role="region" aria-label="Danh sách phím tắt">
+                <div className="help-popover-row">
+                  <span className="help-group">
+                    <span className="kbd">W</span>
+                    <span className="kbd">A</span>
+                    <span className="kbd">S</span>
+                    <span className="kbd">D</span>
+                  </span>
+                  <span>Di chuyển</span>
+                </div>
+                <div className="help-popover-row">
+                  <span className="kbd">E</span>
+                  <span>Tương tác điểm đến</span>
+                </div>
+                <div className="help-popover-row">
+                  <span className="kbd">F</span>
+                  <span>Cất đồ đang cầm</span>
+                </div>
+                <div className="help-popover-row">
+                  <span className="kbd">B</span>
+                  <span>Mở Balo cá nhân</span>
+                </div>
+                <div className="help-popover-row">
+                  <span className="kbd">Q</span>
+                  <span>Biểu cảm nhanh</span>
+                </div>
+                <div className="help-popover-row">
+                  <span className="kbd">Enter</span>
+                  <span>Gửi tin trò chuyện</span>
+                </div>
+                <div className="help-popover-row">
+                  <span className="kbd">Cuộn</span>
+                  <span>Phóng to / thu nhỏ map</span>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
-      <div className="help-card" aria-hidden>
-        <div className="help-group">
-          <span className="kbd">W</span>
-          <span className="kbd">A</span>
-          <span className="kbd">S</span>
-          <span className="kbd">D</span>
-          <span>di chuyển</span>
+      {!isFarmRoomKind(room.kind) ? (
+        <div className="help-card" aria-hidden="true">
+          <div className="help-group">
+            <span className="kbd">W</span>
+            <span className="kbd">A</span>
+            <span className="kbd">S</span>
+            <span className="kbd">D</span>
+            <span>di chuyển</span>
+          </div>
+          <div className="help-sep" />
+          <div className="help-group">
+            <span className="kbd">E</span>
+            <span>tương tác</span>
+          </div>
+          <div className="help-sep" />
+          <div className="help-group">
+            <span className="kbd">F</span>
+            <span>cất đồ</span>
+          </div>
+          <div className="help-sep" />
+          <div className="help-group">
+            <span className="kbd">B</span>
+            <span>balo</span>
+          </div>
+          <div className="help-sep" />
+          <div className="help-group">
+            <span className="kbd">Enter</span>
+            <span>trò chuyện</span>
+          </div>
+          <div className="help-sep" />
+          <div className="help-group">
+            <span className="kbd">Cuộn</span>
+            <span>zoom</span>
+          </div>
         </div>
-        <div className="help-sep" />
-        <div className="help-group">
-          <span className="kbd">E</span>
-          <span>tương tác</span>
-        </div>
-        <div className="help-sep" />
-        <div className="help-group">
-          <span className="kbd">F</span>
-          <span>cất đồ</span>
-        </div>
-        <div className="help-sep" />
-        <div className="help-group">
-          <span className="kbd">B</span>
-          <span>balo</span>
-        </div>
-        <div className="help-sep" />
-        <div className="help-group">
-          <span className="kbd">Enter</span>
-          <span>trò chuyện</span>
-        </div>
-        <div className="help-sep" />
-        <div className="help-group">
-          <span className="kbd">Cuộn</span>
-          <span>zoom map</span>
-        </div>
-      </div>
+      ) : null}
     </>
   );
 }
 
 function ConnectionOverlay() {
   const connection = useUi((s) => s.connection);
+  const connectionNote = useUi((s) => s.connectionNote);
+  const connectionBlocked = useUi((s) => s.connectionBlocked);
+  const wsCooldown = useCooldownRemaining('ws:reconnect');
   if (connection === 'online') return null;
   const offline = connection === 'offline';
+  const coolingDown = wsCooldown.remainingSec > 0;
   return (
     <div className="conn-banner" role="alert">
       <div className="conn-card">
@@ -958,20 +1129,25 @@ function ConnectionOverlay() {
         <h3>
           {connection === 'connecting'
             ? 'Đang vào thị trấn…'
-            : offline
-              ? 'Bạn đã bị ngắt kết nối'
-              : 'Đang kết nối lại…'}
+            : connectionBlocked
+              ? 'Kết nối bị hạn chế'
+              : coolingDown
+                ? 'Tạm giới hạn tốc độ kết nối'
+                : offline
+                  ? 'Bạn đã bị ngắt kết nối'
+                  : 'Đang kết nối lại…'}
         </h3>
         <p className="muted">
-          {connection === 'connecting'
-            ? 'Đang tải khu phố…'
-            : offline
-              ? 'Phiên đăng nhập đã đóng. Có thể bạn đã mở game ở một thiết bị hoặc tab khác.'
-              : 'Mất kết nối tới máy chủ thị trấn. Dữ liệu của bạn được lưu an toàn trên máy chủ.'}
+          {connectionNote ||
+            (connection === 'connecting'
+              ? 'Đang tải khu phố…'
+              : offline
+                ? 'Phiên đăng nhập đã đóng. Có thể bạn đã mở game ở một thiết bị hoặc tab khác.'
+                : 'Mất kết nối tới máy chủ thị trấn. Dữ liệu của bạn được lưu an toàn trên máy chủ.')}
         </p>
-        {connection !== 'connecting' ? (
-          <Button variant="primary" onClick={() => net.retryNow()}>
-            Kết nối lại ngay
+        {connection !== 'connecting' && !connectionBlocked ? (
+          <Button variant="primary" disabled={coolingDown} onClick={() => net.retryNow()}>
+            {coolingDown ? `Thử lại sau ${formatCooldownVi(wsCooldown.remainingSec)}` : 'Kết nối lại ngay'}
           </Button>
         ) : null}
       </div>

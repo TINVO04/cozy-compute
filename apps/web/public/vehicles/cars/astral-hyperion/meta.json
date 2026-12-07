@@ -1,0 +1,50 @@
+{
+  "id": "cars/astral-hyperion",
+  "name": "Siêu Xe Tinh Hà Hyperion",
+  "brand": "Astral Motors",
+  "category": "car",
+  "price": 18000,
+  "speed": 340,
+  "description": "Tuyệt tác siêu xe tương lai chế tác từ hợp kim thiên thạch tím ánh kim và vòm buồng lái pha lê cyan, biểu tượng danh giá tối thượng của thị trấn.",
+  "dimensions": {
+    "frameWidth": 48,
+    "frameHeight": 40,
+    "spritesheetWidth": 192,
+    "spritesheetHeight": 160,
+    "previewWidth": 144,
+    "previewHeight": 120,
+    "iconWidth": 48,
+    "iconHeight": 40
+  },
+  "anchorPoints": {
+    "contactY": 37,
+    "seat": {
+      "x": 24,
+      "y": 18
+    },
+    "center": {
+      "x": 24,
+      "y": 20
+    }
+  },
+  "lights": {
+    "headlight": {
+      "frontOffsetX": 20,
+      "frontOffsetY": 18,
+      "color": "#ffffff"
+    },
+    "taillight": {
+      "rearOffsetX": 18,
+      "rearOffsetY": 18,
+      "color": "#ef4444"
+    }
+  },
+  "colors": {
+    "primary": "#a855f7",
+    "secondary": "#0f172a",
+    "accent": "#e879f9",
+    "trim": "#fde047",
+    "glass": "#22d3ee",
+    "saddle": null
+  }
+}

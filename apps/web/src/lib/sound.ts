@@ -33,6 +33,20 @@ type Cue =
   | 'farm_water'
   | 'farm_harvest'
   | 'farm_plant'
+  | 'farm_till'
+  | 'farm_fertilize'
+  | 'farm_pet'
+  | 'farm_animal_collect'
+  | 'farm_artisan_start'
+  | 'farm_artisan_done'
+  | 'farm_order_complete'
+  | 'farm_unlock'
+  | 'farm_level_up'
+  | 'farm_tractor_start'
+  | 'farm_tractor_sweep'
+  | 'farm_helper_sync'
+  | 'farm_boat_horn'
+  | 'farm_portal_warp'
   | 'thunder'
   | 'wind_gust';
 
@@ -67,6 +81,20 @@ const CUES: Record<Cue, { f: number[]; d: number; type: OscillatorType; vol: num
   farm_water: { f: [280, 360, 420], d: 0.08, type: 'triangle', vol: 0.06 },
   farm_harvest: { f: [587, 880, 1174], d: 0.1, type: 'triangle', vol: 0.07 },
   farm_plant: { f: [220, 330], d: 0.06, type: 'sine', vol: 0.05 },
+  farm_till: { f: [175, 130, 195], d: 0.055, type: 'triangle', vol: 0.06 },
+  farm_fertilize: { f: [440, 587, 740], d: 0.055, type: 'sine', vol: 0.05 },
+  farm_pet: { f: [523, 659, 784], d: 0.065, type: 'sine', vol: 0.055 },
+  farm_animal_collect: { f: [659, 880, 1046], d: 0.075, type: 'triangle', vol: 0.06 },
+  farm_artisan_start: { f: [311, 392, 466], d: 0.065, type: 'triangle', vol: 0.05 },
+  farm_artisan_done: { f: [587, 740, 880, 1175], d: 0.085, type: 'triangle', vol: 0.065 },
+  farm_order_complete: { f: [523, 659, 784, 1046, 1319], d: 0.095, type: 'square', vol: 0.055 },
+  farm_unlock: { f: [440, 554, 659, 880], d: 0.085, type: 'triangle', vol: 0.065 },
+  farm_level_up: { f: [523, 659, 784, 1046, 1568], d: 0.11, type: 'triangle', vol: 0.075 },
+  farm_tractor_start: { f: [110, 146, 130, 196], d: 0.075, type: 'sawtooth', vol: 0.045 },
+  farm_tractor_sweep: { f: [220, 330, 440, 587], d: 0.055, type: 'triangle', vol: 0.06 },
+  farm_helper_sync: { f: [523, 659, 784, 988, 1046], d: 0.065, type: 'sine', vol: 0.06 },
+  farm_boat_horn: { f: [196, 147, 294], d: 0.14, type: 'triangle', vol: 0.055 },
+  farm_portal_warp: { f: [440, 554, 659, 880, 1109], d: 0.06, type: 'sine', vol: 0.05 },
   thunder: { f: [85, 70, 58, 48, 40], d: 0.38, type: 'sawtooth', vol: 0.12 },
   wind_gust: { f: [140, 210, 175, 120], d: 0.28, type: 'sine', vol: 0.08 },
 };

@@ -73,13 +73,14 @@ export interface Harness {
   app: FastifyInstance;
   ctx: AppContext;
   gateway: FakeGateway;
+  mailer: FakeMailer;
   clock: { now: number };
   positions: Map<string, PlayerPosition>;
   rngQueue: number[];
   close: () => Promise<void>;
 }
 
-export async function createHarness(): Promise<Harness> {
+export async function createHarness(envOverrides: Partial<Record<string, string>> = {}): Promise<Harness> {
   const env = { ...process.env };
   env.DATABASE_URL =
     process.env.TEST_DATABASE_URL ?? 'postgres://cozy:cozy_dev_password@127.0.0.1:55432/cozy_test';
@@ -89,12 +90,15 @@ export async function createHarness(): Promise<Harness> {
   env.ADMIN_EMAILS = 'admin@test.local';
   env.NODE_ENV = 'test';
   env.AUTH_RATE_LIMIT_PER_MIN = '10000';
+  env.SECURITY_RATE_LIMIT_SCALE = '100';
+  env.DISABLE_AUTO_BAN = 'true';
   env.REQUIRE_EMAIL_VERIFICATION = 'false';
+  Object.assign(env, envOverrides);
   const config = loadConfig(env);
   const db = createPool(config.DATABASE_URL, 10);
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db);
-  const redis = createRedis(config.REDIS_URL);
+  const redis = createRedis(config.REDIS_URL, config.REDIS_PASSWORD || undefined);
   await redis.flushdb();
   const gateway = new FakeGateway();
   const mailer = new FakeMailer();
@@ -119,6 +123,7 @@ export async function createHarness(): Promise<Harness> {
     app,
     ctx,
     gateway,
+    mailer,
     clock,
     positions,
     rngQueue,
@@ -137,15 +142,25 @@ export async function api<T = any>(
   h: Harness,
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   url: string,
-  opts: { token?: string; body?: unknown; headers?: Record<string, string> } = {},
-): Promise<{ status: number; body: T }> {
+  opts: {
+    token?: string;
+    body?: unknown;
+    headers?: Record<string, string>;
+    remoteAddress?: string;
+  } = {},
+): Promise<{ status: number; body: T; headers: Record<string, string | number | string[] | undefined> }> {
   const res = await h.app.inject({
     method,
     url,
     payload: opts.body as object | undefined,
+    remoteAddress: opts.remoteAddress,
     headers: { ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}), ...(opts.headers ?? {}) },
   });
-  return { status: res.statusCode, body: res.body ? (JSON.parse(res.body) as T) : (undefined as T) };
+  return {
+    status: res.statusCode,
+    body: res.body ? (JSON.parse(res.body) as T) : (undefined as T),
+    headers: res.headers,
+  };
 }
 
 let counter = 0;

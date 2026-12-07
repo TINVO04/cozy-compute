@@ -139,17 +139,17 @@ export function WeatherAdminPage() {
           </p>
           {syncError && <p style={{ color: '#ef4444', fontSize: 13, margin: '4px 0 0' }}>⚠️ {syncError}</p>}
         </div>
-        <div className="row">
+        <div className="row wrap">
           <span
             className={`pill ${
-              syncStatus === 'syncing' ? 'pill-info' : weather.isOverridden ? 'pill-warning' : 'pill-success'
+              syncStatus === 'syncing' ? 'pill-info' : weather.isOverridden ? 'pill-warn' : 'pill-success'
             }`}
           >
             {syncStatus === 'syncing'
-              ? '🔄 Đang đồng bộ toàn server...'
+              ? 'Đang đồng bộ toàn server…'
               : weather.isOverridden
-                ? '🟡 Đang ghi đè toàn server'
-                : '🟢 Realtime Biên Hòa (Toàn server)'}
+                ? 'Đang ghi đè toàn server'
+                : 'Realtime Biên Hòa (Toàn server)'}
           </span>
           <Button
             size="sm"
@@ -166,54 +166,54 @@ export function WeatherAdminPage() {
       <ApplyWorldWeather />
       <section className="kpis">
         <article className="kpi">
-          <div className="kpi-icon" style={{ color: '#38bdf8' }}>
-            <Sun size={20} />
+          <div className="kpi-icon" style={{ color: '#0369a1' }}>
+            <Sun size={18} />
           </div>
           <div>
             <div className="kpi-val">{weather.secondsString}</div>
             <div className="kpi-label">Giờ Biên Hòa (GMT+7)</div>
-            <div className="kpi-sub muted">{weather.phaseLabelVi}</div>
+            <div className="kpi-sub">{weather.phaseLabelVi}</div>
           </div>
         </article>
 
         <article className="kpi">
-          <div className="kpi-icon" style={{ color: '#fbbf24' }}>
-            <Thermometer size={20} />
+          <div className="kpi-icon" style={{ color: '#b45309' }}>
+            <Thermometer size={18} />
           </div>
           <div>
             <div className="kpi-val">{weather.temperatureC}°C</div>
             <div className="kpi-label">Nhiệt độ hiện tại</div>
-            <div className="kpi-sub muted">Nhiệt đới Đông Nam Bộ</div>
+            <div className="kpi-sub">Nhiệt đới Đông Nam Bộ</div>
           </div>
         </article>
 
         <article className="kpi">
-          <div className="kpi-icon" style={{ color: '#4ade80' }}>
-            <CloudRain size={20} />
+          <div className="kpi-icon" style={{ color: '#15803d' }}>
+            <CloudRain size={18} />
           </div>
           <div>
             <div className="kpi-val" style={{ fontSize: 16 }}>
               {weather.conditionLabelVi}
             </div>
             <div className="kpi-label">Tình trạng thời tiết</div>
-            <div className="kpi-sub muted">{weather.precipitationMm} mm lượng mưa</div>
+            <div className="kpi-sub tabular">{weather.precipitationMm} mm lượng mưa</div>
           </div>
         </article>
 
         <article className="kpi">
-          <div className="kpi-icon" style={{ color: '#34d399' }}>
-            <Wind size={20} />
+          <div className="kpi-icon" style={{ color: '#0e7490' }}>
+            <Wind size={18} />
           </div>
           <div>
             <div className="kpi-val">{weather.windSpeedKmh} km/h</div>
             <div className="kpi-label">Vận tốc gió</div>
-            <div className="kpi-sub muted">Hướng {weather.windDirectionDeg}°</div>
+            <div className="kpi-sub tabular">Hướng {weather.windDirectionDeg}°</div>
           </div>
         </article>
       </section>
 
       {/* Control Panels */}
-      <div className="split" style={{ gridTemplateColumns: '1fr 1fr' }}>
+      <div className="admin-split-2">
         {/* Card 1: Time of Day */}
         <article className="card" style={{ padding: 20 }}>
           <div className="section-title">
@@ -371,38 +371,37 @@ export function WeatherAdminPage() {
       {/* Card 3: Instant Interactive Triggers */}
       <article className="card" style={{ padding: 20 }}>
         <div className="section-title">
-          <h3>⚡ Kích hoạt hiệu ứng tức thì (Instant Triggers)</h3>
+          <h3>Kích hoạt hiệu ứng tức thì (Instant Triggers)</h3>
           <span className="muted">Thử nghiệm phản ứng đồ họa & âm thanh ngay lập tức</span>
         </div>
 
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 12 }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
           <Button
             size="sm"
             variant="secondary"
             style={{
-              background: 'linear-gradient(135deg, rgba(234, 179, 8, 0.2) 0%, rgba(202, 138, 4, 0.35) 100%)',
-              borderColor: '#eab308',
-              color: '#fef08a',
+              background: '#fef3c7',
+              borderColor: '#f59e0b',
+              color: '#78350f',
               fontWeight: 700,
             }}
             onClick={handleTriggerLightning}
           >
-            <Zap size={16} color="#facc15" /> ⚡ Kích Sét Đánh (Lightning Strike & Thunder)
+            <Zap size={15} color="#b45309" /> Kích Sét Đánh (Lightning & Thunder)
           </Button>
 
           <Button
             size="sm"
             variant="secondary"
             style={{
-              background:
-                'linear-gradient(135deg, rgba(56, 189, 248, 0.15) 0%, rgba(14, 165, 233, 0.25) 100%)',
+              background: '#e0f2fe',
               borderColor: '#38bdf8',
-              color: '#e0f2fe',
+              color: '#0c4a6e',
               fontWeight: 700,
             }}
             onClick={handleTriggerWindGust}
           >
-            <Wind size={16} color="#38bdf8" /> 🍃 Giật Gió Mạnh (Sudden Wind Gust)
+            <Wind size={15} color="#0369a1" /> Giật Gió Mạnh (Sudden Wind Gust)
           </Button>
 
           <Button

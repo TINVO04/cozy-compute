@@ -1,8 +1,55 @@
-import type { Rarity } from './items.js';
+import { FISHING_RODS, RARITY_REGISTRY, type Rarity, type RodConfig } from './items.js';
+export { FISHING_RODS, RARITY_REGISTRY, type RodConfig };
 
 export type ActivitySlug = 'fishing' | 'delivery' | 'cafe' | 'event_duck';
 
 export type FishHabitat = 'ocean' | 'freshwater' | 'mythic';
+
+export type FishArchetype = 'timid' | 'steady' | 'aggressive' | 'cunning';
+
+export interface FishArchetypeDefinition {
+  id: FishArchetype;
+  label: string;
+  description: string;
+  retreatMultiplier: number;
+  dashSpeedMultiplier: number;
+  fakeoutChance: number;
+}
+
+export const FISH_ARCHETYPE_REGISTRY: Record<FishArchetype, FishArchetypeDefinition> = {
+  timid: {
+    id: 'timid',
+    label: 'Nhát cáy',
+    description: 'Bơi rình từ xa dè chừng, rỉa nhẹ thăm dò nhiều nhịp trước khi dám ngậm mồi.',
+    retreatMultiplier: 1.25,
+    dashSpeedMultiplier: 0.9,
+    fakeoutChance: 0,
+  },
+  steady: {
+    id: 'steady',
+    label: 'Điềm tĩnh',
+    description: 'Nhịp bơi và đớp mồi chuẩn mực, dễ quan sát và căn nhịp giật cần.',
+    retreatMultiplier: 1.0,
+    dashSpeedMultiplier: 1.0,
+    fakeoutChance: 0,
+  },
+  aggressive: {
+    id: 'aggressive',
+    label: 'Săn mồi hung hãn',
+    description: 'Áp sát quyết liệt và lao vút tới phao cực nhanh như tia chớp.',
+    retreatMultiplier: 0.92,
+    dashSpeedMultiplier: 1.55,
+    fakeoutChance: 0.15,
+  },
+  cunning: {
+    id: 'cunning',
+    label: 'Cáo già / Thần thoại',
+    description: 'Biết tung đòn nhử giả lao sát làm rung phao để lừa cần thủ giật sớm trước cú đớp thật.',
+    retreatMultiplier: 1.15,
+    dashSpeedMultiplier: 1.4,
+    fakeoutChance: 0.5,
+  },
+};
 
 export interface FishSpecies {
   id: string;
@@ -17,6 +64,8 @@ export interface FishSpecies {
   description: string;
   /** A new collectible derived from an existing species; rewards remain server-owned. */
   variantOf?: string;
+  /** Optional behavioral personality underwater before biting. */
+  archetype?: FishArchetype;
 }
 
 export const FISH: FishSpecies[] = [
@@ -201,8 +250,78 @@ export const FISH: FishSpecies[] = [
     maxSizeCm: 48,
     description: 'Xịt mực đen ngòm phản lực đẩy thân hình vút bay qua đầu các cần thủ trên cầu tàu.',
   },
+  {
+    id: 'climbing_perch_rain',
+    name: 'Cá Rô Đồng Vượt Vũ Môn Hụt',
+    rarity: 'common',
+    weight: 22,
+    coin: 18,
+    fame: 1,
+    habitat: 'freshwater',
+    minSizeCm: 8,
+    maxSizeCm: 20,
+    archetype: 'steady',
+    description:
+      'Cứ hễ trời Biên Hòa đổ mưa rào đầu hạ là xòe vây ngực cứng cáp lạch bạch trườn lên bờ đi dạo như khách bộ hành.',
+  },
+  {
+    id: 'mudskipper_zen',
+    name: 'Cá Thòi Lòi Ngồi Thiền',
+    rarity: 'common',
+    weight: 20,
+    coin: 22,
+    fame: 1,
+    habitat: 'ocean',
+    minSizeCm: 7,
+    maxSizeCm: 16,
+    archetype: 'timid',
+    description:
+      'Đôi mắt lồi tròn xoe ngước nhìn mây trời, nằm phơi nắng trên bãi bồi cửa biển suy ngẫm triết lý nhân sinh.',
+  },
+  {
+    id: 'silver_pomfret_coin',
+    name: 'Cá Chim Trắng Ví Dẹt',
+    rarity: 'common',
+    weight: 19,
+    coin: 26,
+    fame: 1,
+    habitat: 'ocean',
+    minSizeCm: 16,
+    maxSizeCm: 36,
+    archetype: 'timid',
+    description:
+      'Thân dẹt tròn ánh bạc lấp lánh như đồng xu lớn mới đúc nhưng lúc nào gặp cần thủ cũng than hết sạch tiền lẻ.',
+  },
+  {
+    id: 'goby_sleepy_sand',
+    name: 'Cá Bống Cát Ngủ Gật',
+    rarity: 'common',
+    weight: 21,
+    coin: 19,
+    fame: 1,
+    habitat: 'freshwater',
+    minSizeCm: 6,
+    maxSizeCm: 15,
+    archetype: 'timid',
+    description:
+      'Chuyên nằm lim dim dưới đáy cát sông Đồng Nai ngủ nướng, khi nào mồi câu rơi trúng chóp mũi mới giật mình đớp đại.',
+  },
+  {
+    id: 'mackerel_rush_hour',
+    name: 'Cá Thu Phố Giờ Tan Tầm',
+    rarity: 'common',
+    weight: 18,
+    coin: 29,
+    fame: 1,
+    habitat: 'ocean',
+    minSizeCm: 24,
+    maxSizeCm: 50,
+    archetype: 'steady',
+    description:
+      'Thân thuôn bạc vằn xanh óng ánh, bơi nối đuôi nhau vội vã y hệt dòng xe tan tầm qua cầu Hóa An mỗi chiều.',
+  },
 
-  // --- RARE (15 loài hiếm có) ---
+  // --- RARE (20 loài hiếm có) ---
   {
     id: 'disco_trout',
     name: 'Cá Hồi Vũ Trường',
@@ -385,8 +504,78 @@ export const FISH: FishSpecies[] = [
     maxSizeCm: 250,
     description: 'Thịt béo ngậy giàu Omega-3, bơi liên tục không ngừng nghỉ vì sợ không kịp chạy deadline.',
   },
+  {
+    id: 'red_snapper_lucky',
+    name: 'Cá Hồng Lộc Phát Đầu Năm',
+    rarity: 'rare',
+    weight: 12,
+    coin: 54,
+    fame: 3,
+    habitat: 'ocean',
+    minSizeCm: 32,
+    maxSizeCm: 74,
+    archetype: 'steady',
+    description:
+      'Khoác bộ vảy đỏ hồng tươi tắn như phong bao lì xì ngày Tết, ai câu được đầu tuần là cả khu phố rủ nhau xin vía may mắn.',
+  },
+  {
+    id: 'climbing_gourami_tea',
+    name: 'Cá Tai Tượng Mê Trà Đá',
+    rarity: 'rare',
+    weight: 13,
+    coin: 46,
+    fame: 2,
+    habitat: 'freshwater',
+    minSizeCm: 28,
+    maxSizeCm: 66,
+    archetype: 'steady',
+    description:
+      'Thân dẹp vảy xám ánh hồng trầm mặc, chiều chiều lại nổi gần chân cầu tàu hóng chuyện phiếm của mấy bàn trà đá vỉa hè.',
+  },
+  {
+    id: 'spotted_scat_boba',
+    name: 'Cá Nâu Trân Châu Đường Đen',
+    rarity: 'rare',
+    weight: 12,
+    coin: 52,
+    fame: 3,
+    habitat: 'freshwater',
+    minSizeCm: 16,
+    maxSizeCm: 38,
+    archetype: 'timid',
+    description:
+      'Mình tròn mũm mĩm màu trà sữa kem béo phủ kín những chấm đen bóng tròn xoe nhìn chẳng khác nào ly trà sữa full trân châu.',
+  },
+  {
+    id: 'needlefish_dart',
+    name: 'Cá Nhói Xanh Phóng Lao',
+    rarity: 'rare',
+    weight: 10,
+    coin: 62,
+    fame: 3,
+    habitat: 'ocean',
+    minSizeCm: 42,
+    maxSizeCm: 96,
+    archetype: 'aggressive',
+    description:
+      'Chiếc mỏ dài nhọn ánh xương ngọc bích lao vút sát mặt sóng nhanh như mũi lao bạc khiến phao câu giật bắn tung bọt trắng.',
+  },
+  {
+    id: 'mandarin_dragonet_silk',
+    name: 'Cá Trạng Nguyên Áo Gấm',
+    rarity: 'rare',
+    weight: 9,
+    coin: 74,
+    fame: 4,
+    habitat: 'ocean',
+    minSizeCm: 6,
+    maxSizeCm: 14,
+    archetype: 'timid',
+    description:
+      'Vóc dáng nhỏ nhắn nhưng khoác trên mình tấm áo lụa hoa văn xanh ngọc và cam lửa lộng lẫy như tân khoa Trạng Nguyên vinh quy.',
+  },
 
-  // --- EPIC (14 loài sử thi) ---
+  // --- EPIC (19 loài sử thi) ---
   {
     id: 'philosopher_eel',
     name: 'Lươn Triết Học',
@@ -562,8 +751,78 @@ export const FISH: FishSpecies[] = [
     description:
       'Chiếc sừng xoắn độc nhất vô nhị vươn cao, được đồn đại là dùng để bắt trộm sóng Wi-Fi từ các du thuyền.',
   },
+  {
+    id: 'mekong_barbel_king',
+    name: 'Cá Hô Vương Sông Cửu Long',
+    rarity: 'epic',
+    weight: 5,
+    coin: 138,
+    fame: 8,
+    habitat: 'freshwater',
+    minSizeCm: 110,
+    maxSizeCm: 250,
+    archetype: 'steady',
+    description:
+      'Đại ngư vảy lớn ánh đồng hồng lừng danh phương Nam, mỗi cú quẫy đuôi nặng trịch làm chao đảo cả mạn thuyền gỗ Bác Ba.',
+  },
+  {
+    id: 'moon_jelly_lantern',
+    name: 'Sứa Trăng Rằm Phố Cổ',
+    rarity: 'epic',
+    weight: 6,
+    coin: 128,
+    fame: 8,
+    habitat: 'ocean',
+    minSizeCm: 25,
+    maxSizeCm: 65,
+    archetype: 'timid',
+    description:
+      'Vòm dù trong vắt tỏa ánh trăng vàng dịu dàng như chiếc đèn lồng rằm tháng Tám lững lờ trôi giữa lòng đại dương đêm.',
+  },
+  {
+    id: 'flowerhorn_fengshui',
+    name: 'Cá La Hán Đầu Châu Đại Cát',
+    rarity: 'epic',
+    weight: 5,
+    coin: 155,
+    fame: 10,
+    habitat: 'freshwater',
+    minSizeCm: 26,
+    maxSizeCm: 48,
+    archetype: 'aggressive',
+    description:
+      'Chiếc đầu gù to tròn đỏ rực kèm hàng chữ châu kim tuyến chạy dọc hông, tính tình nóng nảy hễ thấy phao câu là lao ra húc.',
+  },
+  {
+    id: 'sawfish_carpenter',
+    name: 'Cá Đao Thợ Mộc Xẻ Sóng',
+    rarity: 'epic',
+    weight: 4,
+    coin: 168,
+    fame: 11,
+    habitat: 'ocean',
+    minSizeCm: 220,
+    maxSizeCm: 480,
+    archetype: 'aggressive',
+    description:
+      'Thanh đao mũi dài gắn hai hàng răng cưa thẳng tắp như thước thợ mộc lành nghề, chuyên tuần tra đáy cát vịnh sâu.',
+  },
+  {
+    id: 'jade_lotus_carp',
+    name: 'Cá Chép Thanh Liên Ngọc Bích',
+    rarity: 'epic',
+    weight: 4,
+    coin: 182,
+    fame: 12,
+    habitat: 'mythic',
+    minSizeCm: 45,
+    maxSizeCm: 105,
+    archetype: 'cunning',
+    description:
+      'Bộ vảy xanh ngọc bích trong vắt như ngọc phỉ thúy thượng hạng, vây đuôi xếp tầng mềm mại tựa đóa sen thanh khiết nở dưới trăng.',
+  },
 
-  // --- LEGENDARY (11 loài huyền thoại đỉnh cao) ---
+  // --- LEGENDARY (16 loài huyền thoại đỉnh cao) ---
   {
     id: 'killer_whale',
     name: 'Cá Voi Sát Thủ Trầm Tính',
@@ -706,6 +965,76 @@ export const FISH: FishSpecies[] = [
     description:
       'Đội mũ phớt chóp cao sang chảnh, mỗi lần cắn câu là bắt đầu càm ràm đòi tăng tiền thuê mặt nước.',
   },
+  {
+    id: 'whale_shark_starry',
+    name: 'Cá Nhám Voi Bầu Trời Đêm',
+    rarity: 'legendary',
+    weight: 2,
+    coin: 360,
+    fame: 20,
+    habitat: 'ocean',
+    minSizeCm: 750,
+    maxSizeCm: 1550,
+    archetype: 'steady',
+    description:
+      'Người khổng lồ hiền hòa của đại dương mang trọn cả bầu trời sao lấp lánh trên tấm lưng xanh thẫm mênh mông.',
+  },
+  {
+    id: 'coelacanth_timekeeper',
+    name: 'Cá Vây Tay Hóa Thạch Sống',
+    rarity: 'legendary',
+    weight: 2,
+    coin: 390,
+    fame: 22,
+    habitat: 'ocean',
+    minSizeCm: 110,
+    maxSizeCm: 200,
+    archetype: 'cunning',
+    description:
+      'Chứng nhân sống sót từ kỷ nguyên cổ đại 400 triệu năm trước với lớp vảy giáp xanh coban đốm bạc và đôi vây có khớp đặc dị.',
+  },
+  {
+    id: 'giant_freshwater_stingray',
+    name: 'Cá Đuối Ngự Giang Khổng Lồ',
+    rarity: 'legendary',
+    weight: 1.5,
+    coin: 430,
+    fame: 24,
+    habitat: 'freshwater',
+    minSizeCm: 240,
+    maxSizeCm: 500,
+    archetype: 'cunning',
+    description:
+      'Tấm áo choàng nâu đồng viền kim tuyến ẩn mình dưới vực sâu sông lớn, sải cánh rộng che rợp cả bóng thuyền tam bản.',
+  },
+  {
+    id: 'imperial_oarfish_dragon',
+    name: 'Cá Mái Chèo Hoàng Đế Báo Điềm',
+    rarity: 'legendary',
+    weight: 1,
+    coin: 490,
+    fame: 29,
+    habitat: 'ocean',
+    minSizeCm: 480,
+    maxSizeCm: 1100,
+    archetype: 'cunning',
+    description:
+      'Thân bạc dài uốn lượn như dải lụa ánh trăng với bờm vây lưng đỏ thắm rực rỡ tựa mào rồng trồi lên từ vực biển.',
+  },
+  {
+    id: 'bronze_drum_guardian_fish',
+    name: 'Linh Ngư Trống Đồng Lạc Việt',
+    rarity: 'legendary',
+    weight: 1,
+    coin: 545,
+    fame: 34,
+    habitat: 'mythic',
+    minSizeCm: 320,
+    maxSizeCm: 780,
+    archetype: 'cunning',
+    description:
+      'Linh ngư cổ đại mang thân đồng thau chạm nổi hoa văn chim Lạc và mặt trời mười bốn tia, mỗi nhịp vẫy đuôi ngân vang tiếng trống ngàn năm.',
+  },
 ];
 
 // Higher-tier variants are separate journal entries with their own art and reward weights.
@@ -766,6 +1095,81 @@ FISH.push(
       'Tóc xoăn bồng bềnh, kính sao và micro vỏ sò. Hát lệch nhịp đến mức cả đàn phải bơi ngược để theo kịp.',
   },
   {
+    id: 'clownfish_circus_master',
+    name: 'Cá Hề Đoàn Trưởng Rạp Xiếc',
+    rarity: 'defiant',
+    variantOf: 'clownfish',
+    weight: 0.27,
+    coin: 455,
+    fame: 28,
+    habitat: 'ocean',
+    minSizeCm: 45,
+    maxSizeCm: 98,
+    archetype: 'cunning',
+    description:
+      'Bờm vây cổ xếp nếp bồng bềnh như cổ áo quý tộc rạp xiếc đại dương, chuyên nhào lộn trêu ngươi phao câu trước khi chịu đớp mồi.',
+  },
+  {
+    id: 'snakehead_ironchef',
+    name: 'Cá Lóc Bếp Trưởng Thiết Giáp',
+    rarity: 'defiant',
+    variantOf: 'snakehead',
+    weight: 0.26,
+    coin: 475,
+    fame: 29,
+    habitat: 'freshwater',
+    minSizeCm: 75,
+    maxSizeCm: 165,
+    archetype: 'aggressive',
+    description:
+      'Khoác vảy thép đen tuyền ánh lửa đồng đỏ và bờm vây trán trắng muốt như mũ bếp trưởng, thề đổi vai người nấu chứ quyết không vào nồi.',
+  },
+  {
+    id: 'axolotl_alchemist',
+    name: 'Kỳ Nhông Giả Kim Thuật Sĩ',
+    rarity: 'defiant',
+    variantOf: 'axolotl',
+    weight: 0.25,
+    coin: 495,
+    fame: 30,
+    habitat: 'mythic',
+    minSizeCm: 48,
+    maxSizeCm: 105,
+    archetype: 'cunning',
+    description:
+      'Sáu nhánh mang hóa tinh thể tử ngọc phát sáng lấp lánh, tương truyền có thể luyện giọt sương đêm thành linh dược trường sinh.',
+  },
+  {
+    id: 'anglerfish_neon_streamer',
+    name: 'Cá Lồng Đèn Streamer Triệu View',
+    rarity: 'defiant',
+    variantOf: 'anglerfish',
+    weight: 0.24,
+    coin: 515,
+    fame: 31,
+    habitat: 'ocean',
+    minSizeCm: 65,
+    maxSizeCm: 145,
+    archetype: 'cunning',
+    description:
+      'Cần câu trước trán uốn thành vòng đèn livestream RGB rực rỡ, cứ tối đến là mở sảnh chiếu sáng cả một góc Rãnh Biển Sâu.',
+  },
+  {
+    id: 'sunfish_solar_emperor',
+    name: 'Cá Mặt Trời Thái Dương Nghịch Thiên',
+    rarity: 'defiant',
+    variantOf: 'sunfish_mola',
+    weight: 0.22,
+    coin: 535,
+    fame: 33,
+    habitat: 'mythic',
+    minSizeCm: 190,
+    maxSizeCm: 410,
+    archetype: 'steady',
+    description:
+      'Thân tròn rực sáng sắc hổ phách hoàng kim như vầng thái dương ban trưa, sưởi ấm cả vùng nước lạnh buốt ngoài khơi xa.',
+  },
+  {
     id: 'swordfish_void',
     name: 'Cá Kiếm Hư Không Đế Quân',
     rarity: 'sovereign',
@@ -818,10 +1222,407 @@ FISH.push(
     habitat: 'mythic',
     minSizeCm: 550,
     maxSizeCm: 1400,
+    archetype: 'cunning',
     description:
       'Áo giáp hắc ngọc, giác hút đỏ rực và vành nhật thực đồng đỏ. Xúc tu cuộn thành một ngai vàng giữa biển sâu.',
   },
+  {
+    id: 'manta_ray_celestial',
+    name: 'Hải Bằng Tinh Đồ Chí Tôn',
+    rarity: 'sovereign',
+    variantOf: 'manta_ray',
+    weight: 0.068,
+    coin: 760,
+    fame: 45,
+    habitat: 'ocean',
+    minSizeCm: 320,
+    maxSizeCm: 680,
+    archetype: 'cunning',
+    description:
+      'Đôi cánh xanh đêm thẳm khảm nguyên bản đồ chòm sao bạc nối bằng tia sáng thiên thanh, lướt đi tĩnh lặng như bầu trời đêm dưới đáy biển.',
+  },
+  {
+    id: 'arowana_crimson_sovereign',
+    name: 'Huyết Long Đế Vương Chí Tôn',
+    rarity: 'sovereign',
+    variantOf: 'arowana_dragon',
+    weight: 0.062,
+    coin: 790,
+    fame: 47,
+    habitat: 'freshwater',
+    minSizeCm: 150,
+    maxSizeCm: 340,
+    archetype: 'aggressive',
+    description:
+      'Bộ vảy hồng ngọc đỏ thẫm nạm viền vàng ròng 24K rực lửa, đôi râu rồng vươn thẳng rẽ sóng tỏa bá khí bậc đế vương.',
+  },
+  {
+    id: 'narwhal_aurora_lance',
+    name: 'Kỳ Lân Cực Quang Thánh Thương',
+    rarity: 'sovereign',
+    variantOf: 'narwhal',
+    weight: 0.058,
+    coin: 820,
+    fame: 49,
+    habitat: 'ocean',
+    minSizeCm: 420,
+    maxSizeCm: 780,
+    archetype: 'aggressive',
+    description:
+      'Chiếc sừng xoắn pha lê băng ngọc hội tụ bảy sắc cực quang phương Bắc, có thể xuyên qua cả những cơn bão tuyết dữ dội nhất.',
+  },
+  {
+    id: 'beluga_lunar_sovereign',
+    name: 'Bạch Kình Nguyệt Hoa Chí Tôn',
+    rarity: 'sovereign',
+    variantOf: 'beluga_whale',
+    weight: 0.052,
+    coin: 855,
+    fame: 52,
+    habitat: 'mythic',
+    minSizeCm: 380,
+    maxSizeCm: 720,
+    archetype: 'cunning',
+    description:
+      'Thân ngọc trai ánh bạc khắc ấn trăng khuyết lam băng trên vầng trán, mỗi nhịp thở phun ra sương mù ánh trăng thanh khiết.',
+  },
+  {
+    id: 'alligator_gar_jade_titan',
+    name: 'Cổ Ngạc Lục Bảo Trấn Giang',
+    rarity: 'sovereign',
+    variantOf: 'alligator_gar',
+    weight: 0.048,
+    coin: 885,
+    fame: 54,
+    habitat: 'freshwater',
+    minSizeCm: 220,
+    maxSizeCm: 490,
+    archetype: 'aggressive',
+    description:
+      'Thủy quái cổ đại khoác trọng giáp ngọc lục bảo nạm mạch vàng ròng, nằm trấn giữ long mạch sâu thẳm nhất của dòng Đồng Nai.',
+  },
+
+  // --- DIVINE / THẦN VƯƠNG (Bậc 7 - 10 Thần Thú Bạch Kim Thánh Quang) ---
+  {
+    id: 'kunpeng_divine_ray',
+    name: 'Côn Bằng Bắc Minh Thần Vương',
+    rarity: 'divine',
+    weight: 0.024,
+    coin: 1350,
+    fame: 75,
+    habitat: 'mythic',
+    minSizeCm: 320,
+    maxSizeCm: 780,
+    archetype: 'aggressive',
+    description:
+      'Đôi cánh cá đuối hóa lông vũ bạch kim khảm băng tinh bắc cực, mỗi nhịp vỗ rẽ đôi tầng nước sâu như đại bàng vỗ cánh hướng Bắc Minh.',
+  },
+  {
+    id: 'xuanwu_divine_turtle',
+    name: 'Huyền Vũ Thánh Giáp Thần Vương',
+    rarity: 'divine',
+    weight: 0.022,
+    coin: 1420,
+    fame: 78,
+    habitat: 'mythic',
+    minSizeCm: 280,
+    maxSizeCm: 650,
+    archetype: 'cunning',
+    description:
+      'Long quy thượng cổ mang mai cẩm thạch trắng chạm kim văn tinh đồ, trên lưng ngưng tụ mào thủy long lam ngọc trấn giữ mạch nước ngầm.',
+  },
+  {
+    id: 'baihu_divine_shark',
+    name: 'Bạch Hổ Hàn Băng Thần Vương',
+    rarity: 'divine',
+    weight: 0.02,
+    coin: 1480,
+    fame: 82,
+    habitat: 'mythic',
+    minSizeCm: 300,
+    maxSizeCm: 700,
+    archetype: 'aggressive',
+    description:
+      'Chiến thần đại dương khoác thiết giáp bạch kim vằn hổ lam băng, vây lưng sắc tựa hàn đao chém tan mọi luồng hải lưu dữ dội.',
+  },
+  {
+    id: 'seraph_divine_oarfish',
+    name: 'Lục Dực Thánh Xà Ngân Hải',
+    rarity: 'divine',
+    weight: 0.018,
+    coin: 1520,
+    fame: 85,
+    habitat: 'mythic',
+    minSizeCm: 400,
+    maxSizeCm: 950,
+    archetype: 'cunning',
+    description:
+      'Thân trường xà khảm xà cừ ngân bạch uốn lượn uy nghi, sáu vây ngực hóa cánh thiên sứ ánh kim chỉ hiện thân khi mặt nước lặng sóng.',
+  },
+  {
+    id: 'qilin_divine_arowana',
+    name: 'Kỳ Lân Bạch Ngọc Long Ngư',
+    rarity: 'divine',
+    weight: 0.016,
+    coin: 1600,
+    fame: 90,
+    habitat: 'mythic',
+    minSizeCm: 180,
+    maxSizeCm: 420,
+    archetype: 'cunning',
+    description:
+      'Vảy bạch ngọc nguyên khối viền vàng ròng 24K, cặp sừng kỳ lân hoàng kim tỏa cát tường chi khí cho bất kỳ cần thủ nào hữu duyên.',
+  },
+  {
+    id: 'zhuque_divine_betta',
+    name: 'Chu Tước Thánh Viêm Thần Vương',
+    rarity: 'divine',
+    weight: 0.023,
+    coin: 1390,
+    fame: 76,
+    habitat: 'mythic',
+    minSizeCm: 160,
+    maxSizeCm: 380,
+    archetype: 'aggressive',
+    description:
+      'Thần ngư phương Nam khoác chiến giáp bạch kim nạm hồng ngọc, bộ vây bung nở rực rỡ như đôi cánh Chu Tước dệt bằng thánh hỏa.',
+  },
+  {
+    id: 'qinglong_divine_sturgeon',
+    name: 'Thanh Long Ngọc Tủy Thần Vương',
+    rarity: 'divine',
+    weight: 0.021,
+    coin: 1460,
+    fame: 80,
+    habitat: 'mythic',
+    minSizeCm: 340,
+    maxSizeCm: 760,
+    archetype: 'cunning',
+    description:
+      'Thần ngư phương Đông mang giáp bạch ngọc điểm lam tinh chạm vân mây lành, hàng gai lưng hóa sừng rồng tỏa sinh khí vạn vật.',
+  },
+  {
+    id: 'yinglong_divine_leviathan',
+    name: 'Ứng Long Thiên Vũ Thần Vương',
+    rarity: 'divine',
+    weight: 0.019,
+    coin: 1540,
+    fame: 86,
+    habitat: 'mythic',
+    minSizeCm: 420,
+    maxSizeCm: 920,
+    archetype: 'aggressive',
+    description:
+      'Thủy long thượng cổ mọc đôi vây cánh thiên vũ bạch kim viền thánh quang, một tiếng gầm xoay chuyển cả dòng hải lưu biển lớn.',
+  },
+  {
+    id: 'bixi_divine_mosasaur',
+    name: 'Bá Hạ Kim Quy Hải Vương',
+    rarity: 'divine',
+    weight: 0.017,
+    coin: 1610,
+    fame: 89,
+    habitat: 'mythic',
+    minSizeCm: 380,
+    maxSizeCm: 860,
+    archetype: 'cunning',
+    description:
+      'Long tử thượng cổ khoác đại giáp cẩm thạch trắng khắc kim văn thần điển trên lưng, sức mạnh đủ nâng bổng cả hòn đảo ngọc.',
+  },
+  {
+    id: 'tianhu_divine_kitsune_koi',
+    name: 'Cửu Vĩ Thiên Hồ Linh Ngư',
+    rarity: 'divine',
+    weight: 0.015,
+    coin: 1680,
+    fame: 94,
+    habitat: 'mythic',
+    minSizeCm: 210,
+    maxSizeCm: 480,
+    archetype: 'cunning',
+    description:
+      'Linh ngư sứ trắng ánh kim mang chín dải đuôi lụa thánh quang viền hổ phách, chỉ xuất hiện dưới làn nước phản chiếu trăng rằm.',
+  },
+
+  // --- ETERNAL / VĨNH HẰNG (Bậc 8 - 10 Thực Thể Vũ Trụ Tối Thượng) ---
+  {
+    id: 'ouroboros_eternal_wyrm',
+    name: 'Cổ Long Thời Gian Ouroboros',
+    rarity: 'eternal',
+    weight: 0.009,
+    coin: 2600,
+    fame: 140,
+    habitat: 'mythic',
+    minSizeCm: 500,
+    maxSizeCm: 1250,
+    archetype: 'cunning',
+    description:
+      'Thần long hắc kim và thạch anh tím uốn vòng ôm trọn bánh răng tinh bàn thiên văn, mỗi vòng quay đảo ngược một nhịp thủy triều thời gian.',
+  },
+  {
+    id: 'nebula_eternal_whale',
+    name: 'Tinh Côn Sáng Thế Vĩnh Hằng',
+    rarity: 'eternal',
+    weight: 0.0075,
+    coin: 2800,
+    fame: 150,
+    habitat: 'mythic',
+    minSizeCm: 700,
+    maxSizeCm: 1800,
+    archetype: 'cunning',
+    description:
+      'Đại kình pha lê tím thẫm ôm trọn một xoáy thiên hà vàng rực đang chuyển động trong lồng ngực, vây khảm kim cương rẽ sóng tinh tú.',
+  },
+  {
+    id: 'nautilus_eternal_emperor',
+    name: 'Hư Không Tinh Đế Cổ Loa',
+    rarity: 'eternal',
+    weight: 0.008,
+    coin: 2700,
+    fame: 145,
+    habitat: 'mythic',
+    minSizeCm: 260,
+    maxSizeCm: 580,
+    archetype: 'cunning',
+    description:
+      'Vỏ xoắn ốc tỷ lệ vàng tạc từ tử ngọc nạm kim cương thiên văn, các xúc tu đế vương nâng niu ngôi sao bát giác nguyên thủy của biển cả.',
+  },
+  {
+    id: 'phoenix_eternal_seadragon',
+    name: 'Chu Tước Tinh Hà Hải Long',
+    rarity: 'eternal',
+    weight: 0.0065,
+    coin: 2950,
+    fame: 160,
+    habitat: 'mythic',
+    minSizeCm: 360,
+    maxSizeCm: 860,
+    archetype: 'aggressive',
+    description:
+      'Hải long quý tộc khoác giáp tử kim, hàng chục tán vây bung nở như đuôi phượng hoàng bất tử dệt bằng tinh vân tím và chỉ vàng.',
+  },
+  {
+    id: 'behemoth_eternal_leviathan',
+    name: 'Chúa Tể Vực Thẳm Vĩnh Hằng',
+    rarity: 'eternal',
+    weight: 0.005,
+    coin: 3200,
+    fame: 180,
+    habitat: 'mythic',
+    minSizeCm: 800,
+    maxSizeCm: 2200,
+    archetype: 'cunning',
+    description:
+      'Bá chủ tối thượng nơi đáy vực vĩnh hằng khoác trọng giáp hắc ngọc khảm tử tinh, trên lưng ngự trị Vòng Thần Hoàn hoàng kim bất diệt.',
+  },
+  {
+    id: 'chronos_eternal_manta',
+    name: 'Tinh Bàn Thời Không Hải Đế',
+    rarity: 'eternal',
+    weight: 0.0085,
+    coin: 2680,
+    fame: 144,
+    habitat: 'mythic',
+    minSizeCm: 560,
+    maxSizeCm: 1380,
+    archetype: 'cunning',
+    description:
+      'Đôi cánh hắc ngọc nạm tinh bàn đồng hồ thiên văn vàng ròng, mỗi nhịp vỗ cánh khép mở một vết nứt thời không tím thẫm.',
+  },
+  {
+    id: 'singularity_eternal_angler',
+    name: 'Thôn Tinh Chân Không Thần Ngư',
+    rarity: 'eternal',
+    weight: 0.0072,
+    coin: 2850,
+    fame: 155,
+    habitat: 'mythic',
+    minSizeCm: 480,
+    maxSizeCm: 1150,
+    archetype: 'aggressive',
+    description:
+      'Khoác trọng giáp tử tinh hắc kim, trước trán ngưng tụ một tiểu hố đen viền nhật thực hoàng kim hút trọn ánh sao đáy vực.',
+  },
+  {
+    id: 'astral_serpent_jormungandr',
+    name: 'Hoàn Vũ Tinh Xà Vĩnh Hằng',
+    rarity: 'eternal',
+    weight: 0.0062,
+    coin: 3050,
+    fame: 168,
+    habitat: 'mythic',
+    minSizeCm: 900,
+    maxSizeCm: 2400,
+    archetype: 'cunning',
+    description:
+      'Đại xà vũ trụ mang lớp vảy thạch anh tím khảm kim cương đa sắc, dọc sống lưng mọc hàng gai sao chổi vĩnh cửu.',
+  },
+  {
+    id: 'primordial_lotus_jelly',
+    name: 'Hỗn Nguyên Tử Liên Thần Mẫu',
+    rarity: 'eternal',
+    weight: 0.0055,
+    coin: 3220,
+    fame: 176,
+    habitat: 'mythic',
+    minSizeCm: 420,
+    maxSizeCm: 980,
+    archetype: 'cunning',
+    description:
+      'Tán dù pha lê tím hoàng gia xếp ba tầng như tòa sen sáng thế, các dải xúc tu chỉ vàng buông rủ ngàn vạn hạt bụi tinh hà.',
+  },
+  {
+    id: 'genesis_crown_dragon_whale',
+    name: 'Thái Sơ Long Kình Chí Thượng',
+    rarity: 'eternal',
+    weight: 0.0045,
+    coin: 3400,
+    fame: 190,
+    habitat: 'mythic',
+    minSizeCm: 950,
+    maxSizeCm: 2600,
+    archetype: 'cunning',
+    description:
+      'Thực thể tối thượng dung hợp rồng tổ và đại kình sáng thế, khoác giáp hắc kim tử ngọc cùng miện sừng thiên hà chói lọi.',
+  },
 );
+
+const AGGRESSIVE_SPECIES_IDS = new Set([
+  'piranha',
+  'snakehead',
+  'barracuda',
+  'swordfish',
+  'great_white_shark',
+  'hammerhead_shark',
+  'killer_whale',
+  'alligator_gar',
+  'electric_eel',
+  'swordfish_void',
+  'koi_storm',
+  'kunpeng_divine_ray',
+  'baihu_divine_shark',
+  'phoenix_eternal_seadragon',
+]);
+
+const TIMID_SPECIES_IDS = new Set([
+  'anxious_minnow',
+  'seahorse',
+  'guppy_rainbow',
+  'flying_fish',
+  'axolotl',
+  'pink_dolphin',
+  'ghost_shark',
+]);
+
+/** Resolves behavioral archetype for any species, defaulting cleanly by anatomy and rarity rank. */
+export function getFishArchetype(species: FishSpecies): FishArchetype {
+  if (species.archetype) return species.archetype;
+  if (AGGRESSIVE_SPECIES_IDS.has(species.id)) return 'aggressive';
+  if (TIMID_SPECIES_IDS.has(species.id)) return 'timid';
+  const rank = RARITY_REGISTRY[species.rarity]?.rank ?? 1;
+  if (rank >= 5 || species.habitat === 'mythic') return 'cunning';
+  return 'steady';
+}
 
 /**
  * Calculates randomized catch size and weight for a fish species.
@@ -854,7 +1655,9 @@ export function calculateFishSize(
   return { sizeCm, weightKg, sizeCategory };
 }
 
-export type FishShadowTier = 1 | 2 | 3 | 4 | 5 | 6;
+export type FishShadowTier = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+
+export const SHADOW_TIER_IDS: readonly FishShadowTier[] = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 
 export interface ShadowTierInfo {
   tier: FishShadowTier;
@@ -866,6 +1669,8 @@ export interface ShadowTierInfo {
   wiggleSpeed: number;
   hasCrown?: boolean;
   hasGlow?: boolean;
+  hasDivineHalo?: boolean;
+  hasEternalRings?: boolean;
   color: string;
 }
 
@@ -932,6 +1737,33 @@ export const SHADOW_TIER_CONFIG: Record<FishShadowTier, ShadowTierInfo> = {
     hasGlow: true,
     color: '#0a1422',
   },
+  7: {
+    tier: 7,
+    name: 'Thần Vương Thánh Quang',
+    label: 'Bóng 7 (Thần Vương Bạch Kim)',
+    lengthPx: 340,
+    widthPx: 102,
+    swimSpeed: 0.5,
+    wiggleSpeed: 0.52,
+    hasCrown: true,
+    hasGlow: true,
+    hasDivineHalo: true,
+    color: '#f8fafc',
+  },
+  8: {
+    tier: 8,
+    name: 'Vĩnh Hằng Tinh Hà',
+    label: 'Bóng 8 (Vĩnh Hằng Thần Hoàn)',
+    lengthPx: 440,
+    widthPx: 132,
+    swimSpeed: 0.44,
+    wiggleSpeed: 0.46,
+    hasCrown: true,
+    hasGlow: true,
+    hasDivineHalo: true,
+    hasEternalRings: true,
+    color: '#e879f9',
+  },
 };
 
 export interface ShadowTierOverride {
@@ -941,10 +1773,12 @@ export interface ShadowTierOverride {
   wiggleSpeed?: number;
   hasCrown?: boolean;
   hasGlow?: boolean;
+  hasDivineHalo?: boolean;
+  hasEternalRings?: boolean;
 }
 
 export function resolveShadowTier(tier: FishShadowTier, override?: ShadowTierOverride): ShadowTierInfo {
-  const base = SHADOW_TIER_CONFIG[tier];
+  const base = SHADOW_TIER_CONFIG[tier] ?? SHADOW_TIER_CONFIG[6];
   if (!override) return base;
   return {
     ...base,
@@ -954,10 +1788,14 @@ export function resolveShadowTier(tier: FishShadowTier, override?: ShadowTierOve
     wiggleSpeed: override.wiggleSpeed ?? base.wiggleSpeed,
     hasCrown: override.hasCrown ?? base.hasCrown,
     hasGlow: override.hasGlow ?? base.hasGlow,
+    hasDivineHalo: override.hasDivineHalo ?? base.hasDivineHalo,
+    hasEternalRings: override.hasEternalRings ?? base.hasEternalRings,
   };
 }
 
 export function getFishShadowTier(sizeCm: number, rarity?: string, habitat?: string): FishShadowTier {
+  if (rarity === 'eternal') return 8;
+  if (rarity === 'divine') return 7;
   if (
     habitat === 'mythic' ||
     rarity === 'defiant' ||

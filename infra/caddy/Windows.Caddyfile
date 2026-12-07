@@ -1,30 +1,109 @@
 {
   admin off
   auto_https off
+  servers {
+    # Windows production binds 127.0.0.1 strictly behind local cloudflared.
+    trusted_proxies static 127.0.0.1/32 ::1/128
+    trusted_proxies_strict
+    client_ip_headers CF-Connecting-IP
+    timeouts {
+      read_header 10s
+      read_body 20s
+      write 60s
+      idle 90s
+    }
+    max_header_size 16KB
+  }
+}
+
+(edge_security_headers) {
+  @https_origin {
+    expression `{http.request.scheme} == "https" || {http.request.header.X-Forwarded-Proto} == "https"`
+  }
+  header {
+    -Server
+    -X-Powered-By
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    Cross-Origin-Opener-Policy "same-origin"
+  }
+  header @https_origin Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+
+(web_csp_header) {
+  header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 }
 
 http://:{$PROXY_PORT} {
   bind 127.0.0.1
   encode zstd gzip
   root * {$WEB_ROOT}
+  import edge_security_headers
 
-  @private path /internal /internal/* /api/internal /api/internal/* /metrics /api/metrics /realtime/metrics
+  @disallowed_methods method TRACE TRACK CONNECT
+  handle @disallowed_methods {
+    respond 405
+  }
+
+  @private path /internal /internal/* /api/internal /api/internal/* /realtime/internal /realtime/internal/* /metrics /api/metrics /realtime/metrics /colyseus /colyseus/*
   handle @private {
     respond 404
   }
 
   handle_path /api/* {
+    request_body {
+      max_size 64KB
+    }
     reverse_proxy 127.0.0.1:{$API_PORT} {
-      header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+      header_up X-Real-IP {client_ip}
+      header_up X-Forwarded-For {client_ip}
+      header_up -CF-Connecting-IP
+      transport http {
+        dial_timeout 5s
+        response_header_timeout 30s
+        keepalive 60s
+      }
     }
   }
 
   handle_path /realtime/* {
-    reverse_proxy 127.0.0.1:{$REALTIME_PORT}
+    request_body {
+      max_size 16KB
+    }
+    reverse_proxy 127.0.0.1:{$REALTIME_PORT} {
+      flush_interval -1
+      stream_close_delay 5s
+      header_up X-Real-IP {client_ip}
+      header_up X-Forwarded-For {client_ip}
+      header_up -CF-Connecting-IP
+      transport http {
+        dial_timeout 5s
+        keepalive 60s
+      }
+    }
   }
 
+  @litellm_allowed path /v1/models /v1/models/* /v1/chat/completions /v1/completions /v1/embeddings /v1/responses
+  handle @litellm_allowed {
+    request_body {
+      max_size 2MB
+    }
+    reverse_proxy {$LITELLM_URL} {
+      flush_interval -1
+      header_up X-Real-IP {client_ip}
+      header_up X-Forwarded-For {client_ip}
+      header_up -CF-Connecting-IP
+      transport http {
+        dial_timeout 10s
+        response_header_timeout 120s
+        keepalive 60s
+      }
+    }
+  }
   handle /v1/* {
-    reverse_proxy {$LITELLM_URL}
+    respond 404
   }
 
   handle /assets/* {
@@ -38,6 +117,7 @@ http://:{$PROXY_PORT} {
   }
 
   handle {
+    import web_csp_header
     header Cache-Control "no-cache"
     try_files {path} /index.html
     file_server

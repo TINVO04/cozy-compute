@@ -40,13 +40,13 @@ export function itemIcon(
   }
 
   if (type === 'rod') {
-    const url = rodIcon(sprite, 64);
+    const url = rodIcon(sprite, 4);
     iconCache.set(key, url);
     return url;
   }
 
   if (type === 'sword') {
-    const url = swordIcon(sprite, 64);
+    const url = swordIcon(sprite, 4);
     iconCache.set(key, url);
     return url;
   }
@@ -65,6 +65,8 @@ export function itemIcon(
       'beret_artist',
       'halo_angel',
       'diamond_crown',
+      'non_la_bienhoa',
+      'hat_non_la_bienhoa',
     ];
     const faceKinds = [
       'glasses',
@@ -123,9 +125,9 @@ export function duckGrid(): PixelGrid {
   // Head
   g.rect(6, 1, 6, 6, y);
   g.rect(7, 1, 4, 1, yL);
-  g.set(9, 2, INK); // eye
-  g.set(9, 2, '#ffffff'); // eye catchlight twinkle
+  g.set(10, 2, INK); // crisp eye pupil
   g.set(10, 3, INK);
+  g.set(9, 2, '#ffffff'); // eye catchlight twinkle
 
   // Beak with smile curve
   g.rect(12, 3, 2, 3, '#e67e22');
@@ -148,33 +150,47 @@ export { drawFish, fishIcon } from './fish';
 export function drawCoffeeCup(sequence: string[] = []): PixelGrid {
   const g = new PixelGrid(20, 20);
 
-  // Ceramic mug body
-  g.rect(4, 7, 12, 11, '#f1f5f9');
-  g.rect(4, 7, 12, 1, '#ffffff'); // rim
-  g.rect(4, 17, 12, 1, '#cbd5e1'); // base
-  // Ceramic mug handle
-  g.rect(16, 9, 3, 6, '#f1f5f9');
-  g.rect(17, 10, 1, 4, '#ffffff');
+  // Ceramic saucer base rim
+  g.rect(3, 18, 14, 1, '#cbd5e1');
+  g.rect(5, 18, 10, 1, '#e2e8f0');
 
-  // Coffee beverage surface
+  // Ceramic mug body with high-contrast porcelain shading
+  g.rect(4, 7, 12, 11, '#f1f5f9');
+  g.rect(4, 7, 12, 1, '#ffffff'); // bright glazed rim
+  g.rect(5, 8, 2, 9, '#ffffff'); // left specular highlight streak
+  g.rect(14, 8, 2, 9, '#cbd5e1'); // right cylindrical shadow
+  g.rect(4, 17, 12, 1, '#94a3b8'); // crisp bottom bevel
+  // Ceramic mug handle with inner highlight
+  g.rect(16, 9, 3, 6, '#e2e8f0');
+  g.rect(16, 9, 2, 1, '#ffffff');
+  g.rect(17, 10, 1, 4, '#ffffff');
+  g.rect(16, 14, 3, 1, '#94a3b8');
+
+  // Coffee beverage surface & golden crema ring
   const hasMilk = sequence.includes('milk') || sequence.includes('oat') || sequence.includes('foam');
-  const brewCol = hasMilk ? '#b48356' : '#45220c';
-  g.rect(5, 8, 10, 4, brewCol);
+  const brewCol = hasMilk ? '#b48356' : '#3b1c08';
+  const cremaCol = hasMilk ? '#d6a577' : '#78350f';
+  g.rect(5, 8, 10, 4, cremaCol);
+  g.rect(6, 8, 8, 3, brewCol);
 
   // Latte art foam heart
   if (hasMilk) {
     g.rect(8, 8, 4, 2, '#fffbeb');
-    g.set(7, 8, '#fffbeb');
+    g.set(7, 8, '#ffffff');
     g.set(12, 8, '#fffbeb');
-    g.set(9, 10, '#fffbeb');
+    g.set(9, 10, '#ffffff');
     g.set(10, 10, '#fffbeb');
+  } else {
+    // Rich dark roast surface gleam
+    g.set(7, 8, '#92400e');
+    g.set(8, 8, '#b45309');
   }
 
   // Caramel drizzle
   if (sequence.includes('caramel')) {
-    g.set(7, 9, '#d97706');
+    g.set(7, 9, '#f59e0b');
     g.set(9, 9, '#d97706');
-    g.set(11, 9, '#d97706');
+    g.set(11, 9, '#f59e0b');
   }
 
   // Cinnamon dust specks
@@ -185,16 +201,19 @@ export function drawCoffeeCup(sequence: string[] = []): PixelGrid {
 
   // Ice cube
   if (sequence.includes('ice')) {
-    g.rect(6, 7, 3, 3, '#bae6fd');
+    g.rect(6, 7, 3, 3, '#7dd3fc');
+    g.rect(6, 7, 2, 2, '#bae6fd');
     g.set(7, 7, '#ffffff');
   }
 
-  // Rising aromatic steam curls
-  g.set(8, 4, 'rgba(255, 255, 255, 0.7)');
-  g.set(9, 3, 'rgba(255, 255, 255, 0.7)');
-  g.set(8, 2, 'rgba(255, 255, 255, 0.45)');
-  g.set(12, 5, 'rgba(255, 255, 255, 0.7)');
-  g.set(13, 4, 'rgba(255, 255, 255, 0.7)');
+  // Crisp rising aromatic steam curls
+  g.set(8, 5, 'rgba(255, 255, 255, 0.85)');
+  g.set(9, 4, 'rgba(255, 255, 255, 0.85)');
+  g.set(8, 3, 'rgba(255, 255, 255, 0.65)');
+  g.set(9, 2, 'rgba(255, 255, 255, 0.45)');
+  g.set(12, 5, 'rgba(255, 255, 255, 0.8)');
+  g.set(13, 4, 'rgba(255, 255, 255, 0.65)');
+  g.set(12, 3, 'rgba(255, 255, 255, 0.4)');
 
   g.outline(INK);
   return g;
@@ -333,6 +352,7 @@ export function drawFishingRod(sprite: string): PixelGrid {
       break;
     }
 
+    case 'carbon':
     case 'pro_carbon': {
       // High-modulus carbon fiber with matte black & diamond weave
       drawBlank('#334155', '#64748b', '#0f172a');
@@ -423,6 +443,68 @@ export function drawFishingRod(sprite: string): PixelGrid {
       g.set(10, 11, '#c084fc');
       break;
     }
+
+    case 'divine': {
+      // Tier 7: Brushed Platinum & Radiant Sacred Gold with glacial sapphire gem
+      drawBlank('#f8fafc', '#ffffff', '#94a3b8');
+      g.rect(4, 21, 3, 4, '#cbd5e1');
+      g.rect(5, 21, 2, 3, '#fde68a');
+      g.set(5, 22, '#ffffff');
+      // Sacred Platinum-Gold Reel with Sapphire core
+      g.rect(8, 17, 4, 4, '#fde68a');
+      g.set(9, 18, '#ffffff');
+      g.rect(7, 19, 3, 3, '#e2e8f0');
+      g.set(8, 20, '#38bdf8');
+      // Radiant gold guides
+      g.set(12, 13, '#fbbf24');
+      g.set(16, 9, '#fbbf24');
+      g.set(20, 5, '#fbbf24');
+      // Celestial silk line & sacred halo bobber
+      g.set(23, 4, '#ffffff');
+      g.set(23, 7, '#fef08a');
+      g.set(22, 10, '#ffffff');
+      g.rect(20, 10, 4, 2, '#fde68a');
+      g.set(21, 10, '#38bdf8');
+      g.rect(21, 12, 3, 2, '#f8fafc');
+      // Sacred light motes
+      g.set(25, 2, '#ffffff');
+      g.set(24, 1, '#fde68a');
+      g.set(18, 2, '#38bdf8');
+      g.set(14, 6, '#ffffff');
+      break;
+    }
+
+    case 'eternal': {
+      // Tier 8: Obsidian Void-Gold & Prismatic Diamond Astral Rod
+      drawBlank('#581c87', '#e879f9', '#1e1b4b');
+      g.rect(4, 21, 3, 4, '#1e1b4b');
+      g.rect(5, 21, 2, 3, '#f59e0b');
+      g.set(5, 22, '#fde047');
+      // Astral Clockwork Reel with Prismatic Diamond core
+      g.rect(8, 17, 4, 4, '#f59e0b');
+      g.set(9, 18, '#fde047');
+      g.rect(7, 19, 3, 3, '#3b0764');
+      g.set(8, 20, '#ffffff');
+      // Diamond guides
+      g.set(12, 13, '#fde047');
+      g.set(16, 9, '#e879f9');
+      g.set(20, 5, '#fde047');
+      // Starlight line & Eternal Crown bobber
+      g.set(23, 4, '#fde047');
+      g.set(23, 7, '#e879f9');
+      g.set(22, 10, '#67e8f9');
+      g.rect(20, 10, 4, 2, '#e879f9');
+      g.set(21, 10, '#fde047');
+      g.set(22, 10, '#ffffff');
+      g.rect(21, 12, 3, 2, '#3b0764');
+      // Astral ring & diamond stars
+      g.set(25, 2, '#fde047');
+      g.set(26, 3, '#e879f9');
+      g.set(23, 1, '#67e8f9');
+      g.set(18, 2, '#ffffff');
+      g.set(13, 6, '#fde047');
+      break;
+    }
   }
 
   g.outline(INK);
@@ -431,7 +513,8 @@ export function drawFishingRod(sprite: string): PixelGrid {
 
 const rodCache = new Map<string, string>();
 export function rodIcon(spriteOrId: string, scale = 4): string {
-  const key = spriteOrId + '@' + scale;
+  const safeScale = scale > 12 ? Math.max(2, Math.round(scale / 16)) : Math.max(1, scale);
+  const key = spriteOrId + '@' + safeScale;
   const hit = rodCache.get(key);
   if (hit) return hit;
   // If sprite is a full key like 'rod:twig:#8b5a2b', use directly; otherwise construct
@@ -442,13 +525,17 @@ export function rodIcon(spriteOrId: string, scale = 4): string {
       : spriteOrId === 'rod_fiberglass'
         ? 'rod:fiberglass:#06b6d4'
         : spriteOrId === 'rod_pro_carbon'
-          ? 'rod:carbon:#334155'
+          ? 'rod:pro_carbon:#334155'
           : spriteOrId === 'rod_golden_legend'
             ? 'rod:golden:#f59e0b'
             : spriteOrId === 'rod_abyssal'
               ? 'rod:abyssal:#8b5cf6'
-              : 'rod:twig:#8b5a2b';
-  const url = drawFishingRod(sprite).toCanvas(scale).toDataURL();
+              : spriteOrId === 'rod_divine_radiance' || spriteOrId === 'rod_divine'
+                ? 'rod:divine:#f8fafc'
+                : spriteOrId === 'rod_eternal_cosmos' || spriteOrId === 'rod_eternal'
+                  ? 'rod:eternal:#e879f9'
+                  : 'rod:twig:#8b5a2b';
+  const url = drawFishingRod(sprite).toCanvas(safeScale).toDataURL();
   rodCache.set(key, url);
   return url;
 }
@@ -518,8 +605,10 @@ export function drawSword(sprite: string): PixelGrid {
     auraCol = '#bae6fd';
   }
 
-  // 1. Pommel at (4, 23)
+  // 1. Pommel at (4, 23) with jewel highlight
   g.rect(4, 23, 2, 2, pommelCol);
+  g.set(4, 23, '#ffffff');
+  g.set(5, 23, pommelCol);
 
   // 2. Tassel dangling from pommel
   g.set(3, 24, tasselCol);
@@ -527,28 +616,31 @@ export function drawSword(sprite: string): PixelGrid {
   g.set(2, 26, tasselCol);
   g.set(3, 26, tasselCol);
 
-  // 3. Grip / Hilt with wrapped cords: from (5, 22) to (8, 19)
+  // 3. Grip / Hilt with high-contrast alternating tsuka cords: from (5, 22) to (8, 19)
   const grip = [
     [5, 22],
     [6, 21],
     [7, 20],
     [8, 19],
   ];
-  grip.forEach(([x, y]) => {
+  grip.forEach(([x, y], idx) => {
     g.set(x!, y!, hiltCol);
-    g.set(x! + 1, y!, '#f8fafc'); // wrapping cords
+    g.set(x! + 1, y!, idx % 2 === 0 ? '#ffffff' : '#cbd5e1');
   });
 
-  // 4. Crossguard with quillon wings: perpendicular diagonal around (9, 18)
-  g.set(8, 17, guardCol);
+  // 4. Crossguard with sculpted quillon tips & bright centerpiece around (9, 18)
+  g.set(7, 15, '#ffffff');
   g.set(7, 16, guardCol);
+  g.set(8, 17, guardCol);
   g.set(9, 18, guardCol);
   g.set(10, 19, guardCol);
   g.set(11, 20, guardCol);
-  // Guard centerpiece
+  g.set(12, 20, '#fef08a');
+  // Guard centerpiece gem
   g.set(9, 17, '#ffffff');
+  g.set(8, 18, '#fef9c3');
 
-  // 5. Blade extending from (10, 17) to (24, 3)
+  // 5. Blade extending from (10, 16) to (22, 4) with crisp fuller & razor specular edge
   const bladePoints = [
     [10, 16],
     [11, 15],
@@ -564,14 +656,14 @@ export function drawSword(sprite: string): PixelGrid {
     [21, 5],
     [22, 4],
   ];
-  bladePoints.forEach(([x, y]) => {
-    g.set(x!, y!, bladeDark); // lower edge shadow
-    g.set(x! + 1, y!, bladeCol); // fuller center ridge
-    g.set(x!, y! - 1, bladeHigh); // top edge specular gleam
+  bladePoints.forEach(([x, y], idx) => {
+    g.set(x!, y!, bladeDark); // lower bevel shadow
+    g.set(x! + 1, y!, bladeCol); // fuller core ridge
+    g.set(x!, y! - 1, idx % 3 === 1 ? '#ffffff' : bladeHigh); // crisp specular edge glint
     g.set(x! + 1, y! - 1, bladeHigh);
   });
 
-  // 6. Blade Tip
+  // 6. Blade Tip (strictly keeping (23, 3) & (24, 2) crisp!)
   g.set(23, 3, bladeCol);
   g.set(23, 2, bladeHigh);
   g.set(24, 2, '#ffffff'); // brilliant diamond glint at the point!
@@ -590,7 +682,8 @@ export function drawSword(sprite: string): PixelGrid {
 
 const swordCache = new Map<string, string>();
 export function swordIcon(spriteOrId: string, scale = 4): string {
-  const key = spriteOrId + '@' + scale;
+  const safeScale = scale > 12 ? Math.max(2, Math.round(scale / 16)) : Math.max(1, scale);
+  const key = spriteOrId + '@' + safeScale;
   const hit = swordCache.get(key);
   if (hit) return hit;
   const sprite = spriteOrId.startsWith('sword:')
@@ -606,7 +699,7 @@ export function swordIcon(spriteOrId: string, scale = 4): string {
             : spriteOrId === 'sword_frost'
               ? 'sword:frost:#38bdf8'
               : 'sword:training:#d9bea2';
-  const url = drawSword(sprite).toCanvas(scale).toDataURL();
+  const url = drawSword(sprite).toCanvas(safeScale).toDataURL();
   swordCache.set(key, url);
   return url;
 }

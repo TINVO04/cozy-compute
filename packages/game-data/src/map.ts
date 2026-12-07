@@ -235,7 +235,12 @@ export const ZONES: Zone[] = [
     rect: t(12, 22, 5, 1),
   },
   { id: 'events', label: 'Bảng Sự Kiện', prompt: 'Xem sự kiện hôm nay', rect: t(30, 12, 5, 5) },
-  { id: 'ai_kiosk', label: 'Trạm Thưởng AI', prompt: 'Mở trạm đổi thưởng AI', rect: t(19, 15, 3, 2) },
+  {
+    id: 'ai_kiosk',
+    label: 'Trạm Sôi Nổi Khu Phố',
+    prompt: 'Mở Nhiệm Vụ Ngày & Rương Năng Động',
+    rect: t(19, 15, 3, 2),
+  },
   { id: 'pier', label: 'Cầu Hóa An & Bến Thuyền', prompt: 'Bến Thuyền & Câu Cá', rect: t(37, 20, 5, 10) },
   {
     id: 'fishing_shop',
@@ -582,12 +587,12 @@ export const APARTMENT_THEMES = [
 export type ApartmentThemeId = (typeof APARTMENT_THEMES)[number]['id'];
 
 // ============================================================================
-// COZY FARM SYSTEM AUTHORITATIVE MAP SPECIFICATIONS & BOUNDARIES
+// COZY FARM SYSTEM AUTHORITATIVE MAP SPECIFICATIONS & BOUNDARIES (64×44 EXPANDED)
 // ============================================================================
 
-/** Master farm grid dimensions (48x32 rural landscape) */
-export const FARM_COLS = 48;
-export const FARM_ROWS = 32;
+/** Master farm grid dimensions (64x44 expanded rural estate = 2048x1408px) */
+export const FARM_COLS = 64;
+export const FARM_ROWS = 44;
 export const FARM_WIDTH = FARM_COLS * TILE;
 export const FARM_HEIGHT = FARM_ROWS * TILE;
 
@@ -597,22 +602,50 @@ export const FARM_MAP_ROWS = FARM_ROWS;
 export const FARM_MAP_WIDTH = FARM_WIDTH;
 export const FARM_MAP_HEIGHT = FARM_HEIGHT;
 
-/** Player spawns and portal transition targets */
-export const FARM_SPAWN = { x: 5 * TILE, y: 3.5 * TILE };
-export const FARM_GATE_EXIT = { x: 1 * TILE, y: 3.5 * TILE };
+/** Player spawns and portal transition targets (zero portal-bounce spacing) */
+export const FARM_SPAWN = { x: 4.5 * TILE, y: 16.5 * TILE };
+export const FARM_GATE_EXIT = { x: 1 * TILE, y: 16.5 * TILE };
 export const TOWN_FARM_PORTAL_SPAWN = { x: 2 * TILE, y: 11 * TILE };
-export const FARM_GATE_PORTAL: Rect = t(0, 2, 2, 3);
+export const FARM_GATE_PORTAL: Rect = t(0, 15, 2, 3);
+
+/** Bidirectional East Gate Portal linking Main Farmstead (64×44) <-> Flower Valley (56×40) */
+export const FARM_VALLEY_PORTAL: Rect = t(62, 15, 2, 3);
+export const FARM_VALLEY_PORTAL_EXIT = { x: 63 * TILE, y: 16.5 * TILE };
+export const FARM_VALLEY_RETURN_SPAWN = { x: 59.5 * TILE, y: 16.5 * TILE };
+
+export type FarmMapKind = 'farm' | 'farm_valley';
 
 export type FarmZoneId =
   | 'farm_gate'
+  | 'farm_valley_portal'
+  | 'farm_homestead'
+  | 'farm_orders'
+  | 'farm_shipping'
   | 'farm_shop'
   | 'farm_warehouse'
+  | 'farm_artisan'
   | 'farm_pond'
+  | 'farm_greenhouse'
   | 'farm_plots'
+  | 'farm_orchard'
+  | 'farm_apiary'
   | 'barn_poultry'
   | 'barn_cattle'
   | 'barn_pig'
   | 'barn_goat';
+
+export type FarmSubZoneId =
+  | 'homestead'
+  | 'field_starter'
+  | 'field_meadow'
+  | 'field_river'
+  | 'field_terrace'
+  | 'greenhouse'
+  | 'orchard_grove'
+  | 'valley_flower_terrace'
+  | 'valley_highland_terrace';
+
+export type FarmPlotSubZoneId = Exclude<FarmSubZoneId, 'homestead' | 'orchard_grove'>;
 
 export interface FarmZone {
   id: FarmZoneId;
@@ -621,15 +654,44 @@ export interface FarmZone {
   rect: Rect;
 }
 
+export interface FarmPlotBedDef {
+  id: FarmPlotSubZoneId;
+  mapKind: FarmMapKind;
+  label: string;
+  startIndex: number;
+  count: number;
+  cols: number;
+  rows: number;
+  originTileX: number;
+  originTileY: number;
+  rect: Rect;
+}
+
+export interface FarmSlotAnchor {
+  slotIndex: number;
+  x: number;
+  y: number;
+  rect: Rect;
+  blocker: Rect;
+}
+
+/** Authoritative non-overlapping POI rectangles across the 64×44 estate */
 export const FARM_POIS = {
-  shop_bac_sau: t(6, 6, 7, 4),
-  silo_warehouse: t(17, 4, 7, 5),
-  aquaculture_pond: t(29, 5, 13, 8),
-  poultry_coop: t(3, 15, 11, 5),
-  pig_pen: t(3, 24, 10, 5),
-  cattle_pasture: t(17, 24, 8, 5),
-  goat_pen: t(17, 17, 8, 4),
-  crops_field: t(33, 17, 12, 12),
+  homestead_house: t(3, 3, 8, 7),
+  order_board: t(12, 11, 2, 3),
+  shipping_bin: t(15, 11, 2, 3),
+  shop_bac_sau: t(18, 4, 7, 7),
+  silo_warehouse: t(27, 3, 7, 8),
+  artisan_mill: t(36, 3, 7, 8),
+  aquaculture_pond: t(46, 3, 15, 10),
+  poultry_coop: t(3, 20, 10, 8),
+  goat_pen: t(16, 20, 9, 8),
+  pig_pen: t(3, 32, 10, 8),
+  cattle_pasture: t(16, 32, 9, 8),
+  greenhouse: t(30, 19, 14, 5),
+  crops_field: t(31, 26, 18, 14),
+  orchard_grove: t(54, 19, 8, 15),
+  apiary_yard: t(54, 35, 8, 6),
 };
 
 export const FARM_SHELTER_WIDTH = {
@@ -640,150 +702,419 @@ export const FARM_SHELTER_WIDTH = {
 } as const;
 
 export const FARM_ZONES: FarmZone[] = [
-  { id: 'farm_gate', label: 'Cổng Về Thị Trấn', prompt: 'Trở về thị trấn', rect: FARM_GATE_PORTAL },
+  { id: 'farm_gate', label: 'Cổng Về Thị Trấn', prompt: 'Trở về thị trấn Biên Hòa', rect: FARM_GATE_PORTAL },
+  {
+    id: 'farm_valley_portal',
+    label: 'Cổng Thung Lũng Hoa',
+    prompt: 'Sang Thung Lũng Hoa & Cảng Chợ Nổi',
+    rect: FARM_VALLEY_PORTAL,
+  },
+  {
+    id: 'farm_homestead',
+    label: 'Nhà Chính Nông Trại',
+    prompt: 'Nâng cấp & Cài đặt nông trại',
+    rect: FARM_POIS.homestead_house,
+  },
+  {
+    id: 'farm_orders',
+    label: 'Bảng Hợp Đồng Giao Hàng',
+    prompt: 'Xem & Giao đơn hàng nông trại',
+    rect: FARM_POIS.order_board,
+  },
+  {
+    id: 'farm_shipping',
+    label: 'Thùng Xuất Hàng Nhanh',
+    prompt: 'Bán sỉ nông sản thưởng cấp độ',
+    rect: FARM_POIS.shipping_bin,
+  },
   {
     id: 'farm_shop',
     label: 'Tiệm Nông Nghiệp Bác Sáu',
-    prompt: 'Ghé tiệm Bác Sáu',
+    prompt: 'Ghé tiệm hạt giống & vật tư',
     rect: FARM_POIS.shop_bac_sau,
   },
   {
     id: 'farm_warehouse',
     label: 'Nhà Kho Nông Sản Silo',
-    prompt: 'Mở kho Silo',
+    prompt: 'Mở kho Silo & Sổ tay nông trại',
     rect: FARM_POIS.silo_warehouse,
   },
-  { id: 'farm_pond', label: 'Ao Thủy Sản', prompt: 'Ngắm ao cá', rect: FARM_POIS.aquaculture_pond },
-  { id: 'barn_poultry', label: 'Chuồng Gia Cầm', prompt: 'Chăm sóc gia cầm', rect: FARM_POIS.poultry_coop },
+  {
+    id: 'farm_artisan',
+    label: 'Cối Xay Gió & Xưởng Chế Biến',
+    prompt: 'Chế biến đặc sản thủ công',
+    rect: FARM_POIS.artisan_mill,
+  },
+  {
+    id: 'farm_pond',
+    label: 'Ao Sen Thủy Sản & Guồng Nước',
+    prompt: 'Chăm sóc & Thu hoạch ao cá',
+    rect: FARM_POIS.aquaculture_pond,
+  },
+  {
+    id: 'farm_greenhouse',
+    label: 'Nhà Kính Bốn Mùa',
+    prompt: 'Canh tác luống đất nhà kính',
+    rect: FARM_POIS.greenhouse,
+  },
+  {
+    id: 'farm_plots',
+    label: 'Khu Ruộng Canh Tác Mở Rộng',
+    prompt: 'Canh tác nông sản',
+    rect: FARM_POIS.crops_field,
+  },
+  {
+    id: 'farm_orchard',
+    label: 'Vườn Cây Ăn Trái Đồng Nai',
+    prompt: 'Trồng & Hái trái cây lâu năm',
+    rect: FARM_POIS.orchard_grove,
+  },
+  {
+    id: 'farm_apiary',
+    label: 'Trại Nuôi Ong Mật Hoa',
+    prompt: 'Thu hoạch mật ong rừng & hoa sen',
+    rect: FARM_POIS.apiary_yard,
+  },
+  { id: 'barn_poultry', label: 'Chuồng Gia Cầm', prompt: 'Chăm sóc gà vịt', rect: FARM_POIS.poultry_coop },
   { id: 'barn_cattle', label: 'Đồng Cỏ Bò Sữa', prompt: 'Chăm sóc bò sữa', rect: FARM_POIS.cattle_pasture },
-  { id: 'barn_pig', label: 'Chuồng Heo', prompt: 'Thăm đàn heo', rect: FARM_POIS.pig_pen },
-  { id: 'barn_goat', label: 'Chuồng Dê & Cừu', prompt: 'Thăm dê cừu', rect: FARM_POIS.goat_pen },
-  { id: 'farm_plots', label: 'Khu Đất Trồng Trọt', prompt: 'Canh tác nông sản', rect: FARM_POIS.crops_field },
+  { id: 'barn_pig', label: 'Chuồng Heo Vườn', prompt: 'Chăm sóc đàn heo', rect: FARM_POIS.pig_pen },
+  { id: 'barn_goat', label: 'Chuồng Dê & Cừu', prompt: 'Chăm sóc dê cừu', rect: FARM_POIS.goat_pen },
 ];
 
+/** Connected road & trail hierarchy: 4-tile main avenues, 3-tile spurs, 2-tile garden trails */
 export const FARM_PATHS: Rect[] = [
-  t(0, 2, 7, 3),
-  t(4, 4, 2, 9),
-  t(4, 11, 40, 3),
-  t(14, 11, 2, 19),
-  t(26, 11, 3, 19),
-  t(3, 21, 26, 2),
-  t(26, 14, 20, 2),
-  t(30, 14, 2, 16),
-  t(6, 9, 7, 3),
-  t(17, 8, 7, 4),
+  // Grand East-West Boulevard (4 tiles wide, West Gate -> Central Plaza -> North Bridge -> East Valley Portal)
+  t(0, 15, 64, 4),
+  // Grand North-South Central Avenue (4 tiles wide, Plaza -> South Walkway)
+  t(26, 11, 4, 31),
+  // North Market & Workshop Promenade (aprons linking Homestead, Orders, Shop, Silo, Artisan Mill & Pier)
+  t(3, 10, 42, 5),
+  // West Livestock Spine (3 tiles wide)
+  t(13, 18, 3, 24),
+  // Livestock Crossroad (3 tiles wide between north & south pens)
+  t(3, 28, 24, 4),
+  // South Livestock Walkway (2 tiles wide along south gates of pig & cattle pens)
+  t(3, 40, 27, 2),
+  // Greenhouse & Garden Promenade (2 tiles wide between Greenhouse and Outdoor Crop Fields)
+  t(29, 24, 21, 2),
+  // Crop Fields Center Stepping-Stone Aisle (2 tiles wide)
+  t(39, 25, 2, 16),
+  // Crop Fields Horizontal Cross Aisle & South Brook Bridge Approach (2 tiles wide)
+  t(30, 32, 24, 2),
+  // South Crop Border Walkway (2 tiles wide)
+  t(30, 40, 20, 2),
+  // East Pond Pier Approach (2 tiles wide west of pond)
+  t(44, 7, 4, 9),
+  // East Orchard & Apiary Trail (2 tiles wide east of Lotus Brook)
+  t(53, 18, 3, 23),
 ];
+
+/** Water rectangles for Pond & Lotus Brook (used by terrain & precipitation rendering) */
+export const FARM_WATER_RECTS: Rect[] = [
+  t(47, 4, 13, 9), // Lotus Aquaculture Pond basin
+  t(51, 13, 2, 29), // Lotus Brook flowing south from pond
+];
+
+/** Walkable wooden plank bridges & fishing pier spanning water */
+export const FARM_BRIDGES: Rect[] = [
+  t(50, 15, 4, 4), // North Boulevard Bridge over Lotus Brook (4 tiles wide)
+  t(50, 31, 4, 3), // South Orchard Bridge over Lotus Brook (3 tiles wide)
+  t(45, 7, 3, 3), // West Aquaculture Fishing Pier extending into Lotus Pond
+];
+
+/** Scenic estate props & woodland perimeter trees (footprint-only blockers derived below) */
 export const FARM_GARDEN = {
-  well: t(20, 13, 1, 1),
-  bench: t(23, 15, 2, 1),
-  greenhouse: { x: 242, y: 98, w: 204, h: 58 },
-  windmill: { x: 814, y: 236, w: 68, h: 36 },
-  flowerCart: { x: 224, y: 366, w: 80, h: 26 },
-  tractor: { x: 784, y: 302, w: 88, h: 34 },
+  well: t(46, 21, 1, 1),
+  bench: t(47, 23, 2, 1),
+  greenhouse: FARM_POIS.greenhouse,
+  windmill: t(37, 4, 2, 2),
+  flowerCart: { x: 12 * TILE + 8, y: 7 * TILE + 12, w: 64, h: 24 },
+  tractor: { x: 25 * TILE + 6, y: 4 * TILE + 12, w: 52, h: 28 },
   pergolaPosts: [
-    { x: 696, y: 507, w: 6, h: 13 },
-    { x: 810, y: 507, w: 6, h: 13 },
+    { x: 45 * TILE + 8, y: 22 * TILE + 8, w: 6, h: 12 },
+    { x: 49 * TILE - 14, y: 22 * TILE + 8, w: 6, h: 12 },
   ],
   trees: [
-    [18, 15],
-    [3, 7],
-    [14, 6],
-    [25, 3.5],
-    [44, 6],
-    [44, 11],
-    [2, 23],
-    [15, 29],
-    [28, 30],
-    // Orchard and perimeter shade; trunk collisions are derived below for both client and server.
-    [5.5, 2],
-    [14.8, 2.8],
-    [17, 2.2],
-    [30, 3],
-    [32.5, 3],
-    [35, 3],
-    [37.5, 3],
-    [40, 3],
-    [2, 12],
-    [46, 17],
-    [46, 22],
-    [46, 29],
-    [5, 32],
-    [8, 32],
-    [11, 32],
-    [19, 32],
-    [22, 32],
-    [25, 32],
-    // A layered woodland frame and informal orchard groves, clear of all entrances.
-    [1.1, 2],
-    [1, 7.8],
-    [1.2, 10.2],
-    [1.2, 14.8],
-    [1.1, 18.2],
-    [1.2, 21],
-    [1.2, 26],
-    [1.2, 29],
-    [1.2, 32],
-    [3, 2],
-    [3.2, 10.1],
-    [3.2, 14.3],
-    [47, 2.4],
-    [46, 4.2],
-    [47, 7.3],
-    [46.6, 9.5],
-    [47, 12.5],
-    [46.8, 15],
-    [47.2, 19.5],
-    [47, 25.5],
-    [47.2, 32],
-    [16, 2],
-    [19.5, 2],
-    [22.2, 2],
-    [27.5, 2.3],
-    [42.6, 2.2],
-    [32, 31.8],
-    [35, 32],
-    [38, 31.8],
-    [41, 32],
-    [44, 31.8],
-    [5, 13.8],
-    [13.2, 13.7],
+    // Northern woodland rim (row 1.6..2.2 — clear of buildings & entrances)
+    [2, 2],
+    [6, 1.8],
+    [11.5, 2],
+    [15, 2],
+    [20, 2],
+    [25.5, 2],
+    [30, 1.8],
+    [35, 2],
+    [40, 1.8],
+    [44.5, 2],
+    [50, 1.8],
+    [55, 1.8],
+    [60, 2],
+    [62, 3],
+    // Western woodland border (clear of West Gate rows 15..18!)
+    [1.6, 4],
+    [1.6, 8],
+    [1.6, 12],
+    [1.6, 20],
+    [1.6, 25],
+    [1.6, 30],
+    [1.6, 35],
+    [1.6, 40],
+    // Eastern woodland border (clear of orchard, apiary slots & East Valley Portal rows 15..18)
+    [62.2, 7],
+    [62.2, 12],
+    [61.8, 13.8],
+    [62.2, 18.7],
+    [62.2, 24],
+    [62.2, 30],
+    [62.2, 38],
+    [62.2, 42],
+    // Southern woodland rim (row 42.2 — south of all walkways!)
+    [4, 42.3],
+    [9, 42.3],
+    [14, 42.3],
+    [19, 42.3],
+    [24, 42.3],
+    [31, 42.3],
+    [36, 42.3],
+    [41, 42.3],
+    [46, 42.3],
+    [55, 42.3],
+    [59, 42.3],
+    // Interior accent shade trees (clear of all roads, doorways, and plots)
+    [14.5, 5],
+    [44.5, 12.5],
+    [49.5, 20.5],
+    [49.5, 28],
+    [49.5, 37.5],
   ] as const,
 };
 
-export const FARM_PLOT_TOTAL = 36;
-export const FARM_PLOT_COLS = 6;
+/** 6 Perennial Fruit Tree slots in the East Orchard Grove */
+export const FARM_ORCHARD_SLOTS: readonly FarmSlotAnchor[] = [
+  { slotIndex: 0, x: 56.5 * TILE, y: 21.5 * TILE },
+  { slotIndex: 1, x: 60.0 * TILE, y: 21.5 * TILE },
+  { slotIndex: 2, x: 56.5 * TILE, y: 26.5 * TILE },
+  { slotIndex: 3, x: 60.0 * TILE, y: 26.5 * TILE },
+  { slotIndex: 4, x: 56.5 * TILE, y: 31.5 * TILE },
+  { slotIndex: 5, x: 60.0 * TILE, y: 31.5 * TILE },
+].map((s) => ({
+  ...s,
+  rect: { x: s.x - 32, y: s.y - 48, w: 64, h: 64 },
+  blocker: { x: s.x - 8, y: s.y - 6, w: 16, h: 12 },
+}));
+
+/** 4 Langstroth Beehive slots in the Southeast Wildflower Apiary */
+export const FARM_BEEHIVE_SLOTS: readonly FarmSlotAnchor[] = [
+  { slotIndex: 0, x: 56.0 * TILE, y: 36.5 * TILE },
+  { slotIndex: 1, x: 60.0 * TILE, y: 36.5 * TILE },
+  { slotIndex: 2, x: 56.0 * TILE, y: 39.5 * TILE },
+  { slotIndex: 3, x: 60.0 * TILE, y: 39.5 * TILE },
+].map((s) => ({
+  ...s,
+  rect: { x: s.x - 24, y: s.y - 24, w: 48, h: 48 },
+  blocker: { x: s.x - 12, y: s.y - 8, w: 24, h: 16 },
+}));
+
+/** 5 Distinct Multi-Tier Crop Beds totaling 60 Main Farm Plots (0..59) */
+export const FARM_PLOT_BEDS: readonly FarmPlotBedDef[] = [
+  {
+    id: 'field_starter',
+    mapKind: 'farm',
+    label: 'Ruộng Khởi Đầu',
+    startIndex: 0,
+    count: 12,
+    cols: 4,
+    rows: 3,
+    originTileX: 31,
+    originTileY: 26,
+    rect: t(31, 26, 8, 6),
+  },
+  {
+    id: 'field_meadow',
+    mapKind: 'farm',
+    label: 'Ruộng Đồng Cỏ',
+    startIndex: 12,
+    count: 12,
+    cols: 4,
+    rows: 3,
+    originTileX: 41,
+    originTileY: 26,
+    rect: t(41, 26, 8, 6),
+  },
+  {
+    id: 'field_river',
+    mapKind: 'farm',
+    label: 'Ruộng Phù Sa Ven Suối',
+    startIndex: 24,
+    count: 12,
+    cols: 4,
+    rows: 3,
+    originTileX: 31,
+    originTileY: 34,
+    rect: t(31, 34, 8, 6),
+  },
+  {
+    id: 'field_terrace',
+    mapKind: 'farm',
+    label: 'Ruộng Bậc Nắng Nam',
+    startIndex: 36,
+    count: 12,
+    cols: 4,
+    rows: 3,
+    originTileX: 41,
+    originTileY: 34,
+    rect: t(41, 34, 8, 6),
+  },
+  {
+    id: 'greenhouse',
+    mapKind: 'farm',
+    label: 'Luống Nhà Kính Bốn Mùa',
+    startIndex: 48,
+    count: 12,
+    cols: 6,
+    rows: 2,
+    originTileX: 31,
+    originTileY: 20,
+    rect: t(31, 20, 12, 4),
+  },
+] as const;
+
+export const FARM_PLOT_TOTAL = 60;
+export const FARM_VALLEY_PLOT_START = 60;
+export const FARM_VALLEY_PLOT_TOTAL = 16;
+export const FARM_ALL_PLOT_TOTAL = FARM_PLOT_TOTAL + FARM_VALLEY_PLOT_TOTAL; // 76
+export const FARM_PLOT_COLS = 8;
 export const FARM_PLOT_ROWS = 6;
 export const FARM_STARTER_PLOTS = [0, 1, 2, 3] as const;
 
-export function getFarmPlotRect(index: number): Rect {
-  if (!Number.isInteger(index) || index < 0 || index >= FARM_PLOT_TOTAL)
-    throw new Error('Invalid plot index');
+/** 2 Specialty Terrace Crop Beds in Thung Lũng Hoa totaling 16 Valley Plots (60..75) */
+export const FARM_VALLEY_PLOT_BEDS: readonly FarmPlotBedDef[] = [
+  {
+    id: 'valley_flower_terrace',
+    mapKind: 'farm_valley',
+    label: 'Đồi Hoa Thơm Biên Hòa',
+    startIndex: 60,
+    count: 8,
+    cols: 4,
+    rows: 2,
+    originTileX: 5,
+    originTileY: 22,
+    rect: t(5, 22, 8, 4),
+  },
+  {
+    id: 'valley_highland_terrace',
+    mapKind: 'farm_valley',
+    label: 'Đồi Trà & Cà Phê Cao Nguyên',
+    startIndex: 68,
+    count: 8,
+    cols: 4,
+    rows: 2,
+    originTileX: 22,
+    originTileY: 22,
+    rect: t(22, 22, 8, 4),
+  },
+] as const;
+
+export const ALL_FARM_PLOT_BEDS: readonly FarmPlotBedDef[] = [...FARM_PLOT_BEDS, ...FARM_VALLEY_PLOT_BEDS];
+
+export function getFarmPlotBed(index: number): FarmPlotBedDef {
+  if (!Number.isInteger(index) || index < 0 || index >= FARM_ALL_PLOT_TOTAL) {
+    throw new Error(`Invalid plot index: ${index}`);
+  }
+  const bed = ALL_FARM_PLOT_BEDS.find((b) => index >= b.startIndex && index < b.startIndex + b.count);
+  if (!bed) throw new Error(`No bed found for plot index: ${index}`);
+  return bed;
+}
+
+export function getFarmPlotMapKind(index: number): FarmMapKind {
+  return getFarmPlotBed(index).mapKind;
+}
+
+function computeBedPlotRect(bed: FarmPlotBedDef, index: number): Rect {
+  const localIndex = index - bed.startIndex;
+  const col = localIndex % bed.cols;
+  const row = Math.floor(localIndex / bed.cols);
   return {
-    x: FARM_POIS.crops_field.x + (index % 6) * 64,
-    y: FARM_POIS.crops_field.y + Math.floor(index / 6) * 64,
+    x: bed.originTileX * TILE + col * 64,
+    y: bed.originTileY * TILE + row * 64,
     w: 56,
     h: 48,
   };
 }
 
+/** Main Farmstead (64×44) plot rect for indices 0..59. */
+export function getFarmPlotRect(index: number): Rect {
+  if (!Number.isInteger(index) || index < 0 || index >= FARM_PLOT_TOTAL) {
+    throw new Error(`Invalid main farm plot index: ${index} (expected 0..${FARM_PLOT_TOTAL - 1})`);
+  }
+  return computeBedPlotRect(getFarmPlotBed(index), index);
+}
+
+/** Flower Valley (56×40) plot rect for indices 60..75. */
+export function getFarmValleyPlotRect(index: number): Rect {
+  if (!Number.isInteger(index) || index < FARM_VALLEY_PLOT_START || index >= FARM_ALL_PLOT_TOTAL) {
+    throw new Error(
+      `Invalid valley plot index: ${index} (expected ${FARM_VALLEY_PLOT_START}..${FARM_ALL_PLOT_TOTAL - 1})`,
+    );
+  }
+  return computeBedPlotRect(getFarmPlotBed(index), index);
+}
+
+/** Map-local plot rect for any plot index 0..75 (resolves to main or valley coordinates). */
+export function getAnyFarmPlotRect(index: number): Rect {
+  return computeBedPlotRect(getFarmPlotBed(index), index);
+}
+
+/** Authoritative footprint-only blockers shared 1:1 by Colyseus FarmRoom and Phaser FarmScene */
 export const FARM_BLOCKERS: Rect[] = [
+  // Outer perimeter walls (West Gate & East Valley Portal both open rows 15..17)
   t(0, 0, FARM_COLS, 1),
   t(0, FARM_ROWS - 1, FARM_COLS, 1),
-  t(FARM_COLS - 1, 0, 1, FARM_ROWS),
-  t(0, 0, 1, 2),
-  t(0, 5, 1, FARM_ROWS - 5),
-  FARM_POIS.shop_bac_sau,
-  FARM_POIS.silo_warehouse,
-  FARM_POIS.aquaculture_pond,
+  t(FARM_COLS - 1, 0, 1, 15),
+  t(FARM_COLS - 1, 18, 1, FARM_ROWS - 18),
+  t(0, 0, 1, 15),
+  t(0, 18, 1, FARM_ROWS - 18),
+
+  // Footprint-only building bases (upper roofs render as depth 2200+ overhangs so players walk behind)
+  t(3.5, 6.5, 7, 3.5), // Homestead Farmhouse foundation
+  t(12.25, 11.5, 1.5, 1), // Order Board posts
+  t(15.25, 11.5, 1.5, 1), // Shipping Bin crate
+  t(18, 7.5, 7, 3.5), // Tiệm Bác Sáu foundation
+  t(27, 7.5, 7, 3.5), // Kho Silo foundation
+  t(36, 7.5, 7, 3.5), // Artisan Mill & Windmill foundation
+
+  // Lotus Pond water body (leaves west pier t(45, 7, 3, 3) open & walkable!)
+  t(48, 4, 12, 9),
+  t(47, 4, 1, 3),
+  t(47, 10, 1, 3),
+
+  // Lotus Brook water channel (leaves North Bridge rows 15..18 & South Bridge rows 31..33 open!)
+  t(51, 13, 2, 2),
+  t(51, 19, 2, 12),
+  t(51, 34, 2, 9),
+
+  // Glass Greenhouse conservatory walls (4-tile wide south entrance cols 35..38)
+  t(30, 19, 14, 1), // North glass wall
+  t(30, 19, 1, 5), // West glass wall
+  t(43, 19, 1, 5), // East glass wall
+  { x: 30 * TILE, y: 24 * TILE - 8, w: 5 * TILE, h: 8 }, // South-west glass wall
+  { x: 39 * TILE, y: 24 * TILE - 8, w: 5 * TILE, h: 8 }, // South-east glass wall
+
+  // Scenic garden props (footprint-only)
   FARM_GARDEN.well,
   FARM_GARDEN.bench,
-  FARM_GARDEN.greenhouse,
-  FARM_GARDEN.windmill,
   FARM_GARDEN.flowerCart,
   FARM_GARDEN.tractor,
   ...FARM_GARDEN.pergolaPosts,
+
+  // Woodland perimeter & accent tree trunks (16x12px footprint-only)
   ...FARM_GARDEN.trees.map(([x, y]) => ({ x: x * TILE - 8, y: y * TILE - 12, w: 16, h: 12 })),
-  // Pen rails have a two-tile entrance centered on their southern side.
+
+  // Orchard tree trunks & beehive stands (footprint-only)
+  ...FARM_ORCHARD_SLOTS.map((s) => s.blocker),
+  ...FARM_BEEHIVE_SLOTS.map((s) => s.blocker),
+
+  // Livestock pen rails (2-tile wide south gate) + lower-half shelter footprints
   ...(
     [
       [FARM_POIS.poultry_coop, FARM_SHELTER_WIDTH.poultry],
@@ -797,9 +1128,17 @@ export const FARM_BLOCKERS: Rect[] = [
     { x: p.x + p.w - 8, y: p.y, w: 8, h: p.h },
     { x: p.x, y: p.y + p.h - 8, w: p.w / 2 - TILE, h: 8 },
     { x: p.x + p.w / 2 + TILE, y: p.y + p.h - 8, w: p.w / 2 - TILE, h: 8 },
-    { x: p.x + 16, y: p.y + 12, w: shelterWidth, h: 48 },
+    { x: p.x + 16, y: p.y + 32, w: shelterWidth, h: 36 },
   ]),
 ];
+
+/** Helper returning the active FarmZoneId at a world point (or null). */
+export function farmZoneAt(x: number, y: number): FarmZoneId | null {
+  for (const z of FARM_ZONES) {
+    if (pointInRect(x, y, z.rect)) return z.id;
+  }
+  return null;
+}
 
 /** Consolidated Farm Map authoritative metadata */
 export const FARM_MAP = {
@@ -810,14 +1149,264 @@ export const FARM_MAP = {
   spawn: FARM_SPAWN,
   gateExit: FARM_GATE_EXIT,
   townSpawn: TOWN_FARM_PORTAL_SPAWN,
+  gatePortal: FARM_GATE_PORTAL,
+  valleyPortal: FARM_VALLEY_PORTAL,
+  valleyPortalExit: FARM_VALLEY_PORTAL_EXIT,
+  valleyReturnSpawn: FARM_VALLEY_RETURN_SPAWN,
   zones: FARM_ZONES,
   blockers: FARM_BLOCKERS,
   pois: FARM_POIS,
+  paths: FARM_PATHS,
+  water: FARM_WATER_RECTS,
+  bridges: FARM_BRIDGES,
+  plotBeds: FARM_PLOT_BEDS,
+  orchardSlots: FARM_ORCHARD_SLOTS,
+  beehiveSlots: FARM_BEEHIVE_SLOTS,
   plotTotal: FARM_PLOT_TOTAL,
   plotCols: FARM_PLOT_COLS,
   plotRows: FARM_PLOT_ROWS,
   starterPlots: FARM_STARTER_PLOTS,
   getPlotRect: getFarmPlotRect,
+  getPlotBed: getFarmPlotBed,
+} as const;
+
+// ============================================================================
+// FARM 3.0 CONNECTED SUB-MAP: THUNG LŨNG HOA & CẢNG CHỢ NỔI (56×40 TILES)
+// ============================================================================
+
+export const FARM_VALLEY_COLS = 56;
+export const FARM_VALLEY_ROWS = 40;
+export const FARM_VALLEY_WIDTH = FARM_VALLEY_COLS * TILE; // 1792px
+export const FARM_VALLEY_HEIGHT = FARM_VALLEY_ROWS * TILE; // 1280px
+
+/** West Return Portal linking Flower Valley back to Main Farmstead East Gate (zero bounce) */
+export const FARM_VALLEY_RETURN_PORTAL: Rect = t(0, 16, 2, 3);
+export const FARM_VALLEY_RETURN_EXIT = { x: 1 * TILE, y: 17.5 * TILE };
+export const FARM_VALLEY_SPAWN = { x: 4.5 * TILE, y: 17.5 * TILE };
+
+export type FarmValleyZoneId =
+  | 'valley_return_portal'
+  | 'valley_tractor_depot'
+  | 'valley_helper_lodge'
+  | 'valley_scarecrow_hub'
+  | 'valley_flower_terrace'
+  | 'valley_highland_terrace'
+  | 'valley_pavilion'
+  | 'valley_floating_market';
+
+export interface FarmValleyZone {
+  id: FarmValleyZoneId;
+  label: string;
+  prompt: string;
+  rect: Rect;
+}
+
+export interface FarmValleyBoatBerth {
+  berthIndex: 0 | 1 | 2;
+  label: string;
+  dockRect: Rect;
+  boatAnchor: { x: number; y: number };
+  interactPoint: { x: number; y: number };
+}
+
+/** Authoritative non-overlapping POI rectangles across the 56×40 Flower Valley & Wharf */
+export const FARM_VALLEY_POIS = {
+  return_portal: FARM_VALLEY_RETURN_PORTAL,
+  tractor_depot: t(5, 3, 8, 7),
+  helper_lodge: t(16, 3, 8, 7),
+  scarecrow_hub: t(27, 4, 6, 6),
+  flower_terrace: t(5, 22, 8, 4),
+  highland_terrace: t(22, 22, 8, 4),
+  pavilion: t(13, 30, 9, 6),
+  floating_market: t(35, 9, 5, 22),
+} as const;
+
+export const FARM_VALLEY_ZONES: FarmValleyZone[] = [
+  {
+    id: 'valley_return_portal',
+    label: 'Cổng Về Nông Trại Chính',
+    prompt: 'Quay lại Nông Trại Chính',
+    rect: FARM_VALLEY_POIS.return_portal,
+  },
+  {
+    id: 'valley_tractor_depot',
+    label: 'Nhà Xe Máy Cày & Nhiên Liệu',
+    prompt: 'Mở Trạm Máy Cày & Nạp Nhiên Liệu [T]',
+    rect: FARM_VALLEY_POIS.tractor_depot,
+  },
+  {
+    id: 'valley_helper_lodge',
+    label: 'Nhà Nghỉ Nhân Công Nông Trại',
+    prompt: 'Thuê & Quản lý Trợ Lý Nông Trại',
+    rect: FARM_VALLEY_POIS.helper_lodge,
+  },
+  {
+    id: 'valley_scarecrow_hub',
+    label: 'Trạm Bù Nhìn Trợ Lý AI',
+    prompt: 'Điều khiển Bù Nhìn Trợ Lý AI',
+    rect: FARM_VALLEY_POIS.scarecrow_hub,
+  },
+  {
+    id: 'valley_flower_terrace',
+    label: 'Đồi Hoa Thơm Biên Hòa',
+    prompt: 'Canh tác hoa đặc sản Thung Lũng',
+    rect: FARM_VALLEY_POIS.flower_terrace,
+  },
+  {
+    id: 'valley_highland_terrace',
+    label: 'Đồi Trà & Cà Phê Cao Nguyên',
+    prompt: 'Canh tác Trà Oolong & Cà Phê Đồng Nai',
+    rect: FARM_VALLEY_POIS.highland_terrace,
+  },
+  {
+    id: 'valley_pavilion',
+    label: 'Đình Vọng Hoa',
+    prompt: 'Thư giãn ngắm cảnh Thung Lũng Hoa',
+    rect: FARM_VALLEY_POIS.pavilion,
+  },
+  {
+    id: 'valley_floating_market',
+    label: 'Cảng Chợ Nổi Giao Thương',
+    prompt: 'Giao thương cùng Ghe Chợ Nổi',
+    rect: FARM_VALLEY_POIS.floating_market,
+  },
+];
+
+/** 3 Merchant Boat Berths moored along the Đồng Nai River Timber Quay */
+export const FARM_VALLEY_BOAT_BERTHS: readonly FarmValleyBoatBerth[] = [
+  {
+    berthIndex: 0,
+    label: 'Bến Ghe Bắc (Số 1)',
+    dockRect: t(37, 10, 3, 4),
+    boatAnchor: { x: 43.5 * TILE, y: 11.5 * TILE },
+    interactPoint: { x: 38.5 * TILE, y: 12.0 * TILE },
+  },
+  {
+    berthIndex: 1,
+    label: 'Bến Ghe Trung Tâm (Số 2)',
+    dockRect: t(37, 18, 3, 4),
+    boatAnchor: { x: 43.5 * TILE, y: 19.5 * TILE },
+    interactPoint: { x: 38.5 * TILE, y: 20.0 * TILE },
+  },
+  {
+    berthIndex: 2,
+    label: 'Bến Ghe Nam (Số 3)',
+    dockRect: t(37, 26, 3, 4),
+    boatAnchor: { x: 43.5 * TILE, y: 27.5 * TILE },
+    interactPoint: { x: 38.5 * TILE, y: 28.0 * TILE },
+  },
+] as const;
+
+/** Front concrete parking apron outside NHÀ XE MÁY CÀY */
+export const FARM_VALLEY_TRACTOR_PAD = { x: 9.0 * TILE, y: 11.2 * TILE };
+
+/** Connected road & tractor-friendly promenade hierarchy across 56×40 Flower Valley */
+export const FARM_VALLEY_PATHS: Rect[] = [
+  // Grand East-West Valley Avenue (West Return Portal -> Cảng Chợ Nổi Arch)
+  t(0, 16, 36, 3),
+  // North Operations Courtyard (Tractor Depot, Helper Lodge & Scarecrow Hub apron)
+  t(4, 11, 32, 5),
+  // Central North-South Floral Promenade (between Flower & Highland Terraces down to Pavilion)
+  t(16, 10, 3, 21),
+  // North Terrace Tractor Turnaround Apron
+  t(4, 19, 31, 3),
+  // South Terrace Tractor Turnaround Apron
+  t(4, 26, 31, 3),
+  // Cảng Chợ Nổi Timber Quay Boardwalk (cols 35..39, rows 5..35)
+  t(35, 5, 5, 31),
+];
+
+/** Đồng Nai River Channel bounding the eastern flank of Cảng Chợ Nổi */
+export const FARM_VALLEY_WATER_RECTS: Rect[] = [t(40, 0, 16, FARM_VALLEY_ROWS)];
+
+/** Scenic Flower Valley props & blossom tree coordinates (footprint-only blockers derived below) */
+export const FARM_VALLEY_SCENERY = {
+  pavilionPosts: [
+    { x: 13.3 * TILE, y: 30.6 * TILE, w: 12, h: 12 },
+    { x: 21.3 * TILE, y: 30.6 * TILE, w: 12, h: 12 },
+    { x: 13.3 * TILE, y: 35.0 * TILE, w: 12, h: 12 },
+    { x: 21.3 * TILE, y: 35.0 * TILE, w: 12, h: 12 },
+  ] as readonly Rect[],
+  trees: [
+    // Northern blossom woodland rim
+    [2.5, 1.8],
+    [14.5, 2.0],
+    [25.5, 2.0],
+    [34.5, 2.0],
+    [38.2, 2.2],
+    // Western woodland border (clear of Return Portal rows 16..18!)
+    [1.8, 5.0],
+    [1.8, 10.0],
+    [1.8, 13.5],
+    [1.8, 21.5],
+    [1.8, 27.5],
+    [1.8, 33.5],
+    // Southern valley rim
+    [4.0, 37.8],
+    [9.5, 37.8],
+    [24.5, 37.8],
+    [30.5, 37.8],
+    [36.5, 37.8],
+    // Interior accent blossoms (clear of all roads, terraces, and tractor aprons)
+    [3.2, 23.8],
+    [31.8, 23.8],
+    [10.5, 33.0],
+    [25.5, 33.0],
+  ] as const,
+};
+
+/** Authoritative footprint-only blockers shared 1:1 by Colyseus FarmValleyRoom and Phaser FarmValleyScene */
+export const FARM_VALLEY_BLOCKERS: Rect[] = [
+  // Outer perimeter walls (West Return Portal opens rows 16..18)
+  t(0, 0, FARM_VALLEY_COLS, 1),
+  t(0, FARM_VALLEY_ROWS - 1, FARM_VALLEY_COLS, 1),
+  t(0, 0, 1, 16),
+  t(0, 19, 1, FARM_VALLEY_ROWS - 19),
+
+  // Đồng Nai River Channel (east shoreline at col 40 — leaves timber wharf cols 35..39 walkable)
+  t(40, 0, 16, FARM_VALLEY_ROWS),
+
+  // Footprint-only building foundations (upper roofs render as depth 2200+ overhangs)
+  t(5.5, 6.0, 7, 3.5), // NHÀ XE MÁY CÀY foundation
+  t(16.5, 6.0, 7, 3.5), // NHÀ NHÂN CÔNG foundation
+  t(28.5, 6.5, 3, 2.5), // TRẠM BÙ NHÌN AI pedestal foundation
+
+  // Walk-under Đình Vọng Hoa corner pillars
+  ...FARM_VALLEY_SCENERY.pavilionPosts,
+
+  // Blossom woodland tree trunks (16x12px footprint-only)
+  ...FARM_VALLEY_SCENERY.trees.map(([x, y]) => ({ x: x * TILE - 8, y: y * TILE - 12, w: 16, h: 12 })),
+];
+
+/** Helper returning the active FarmValleyZoneId at a world point (or null). */
+export function farmValleyZoneAt(x: number, y: number): FarmValleyZoneId | null {
+  for (const z of FARM_VALLEY_ZONES) {
+    if (pointInRect(x, y, z.rect)) return z.id;
+  }
+  return null;
+}
+
+/** Consolidated Flower Valley & Floating Market sub-map authoritative metadata */
+export const FARM_VALLEY_MAP = {
+  cols: FARM_VALLEY_COLS,
+  rows: FARM_VALLEY_ROWS,
+  width: FARM_VALLEY_WIDTH,
+  height: FARM_VALLEY_HEIGHT,
+  spawn: FARM_VALLEY_SPAWN,
+  returnExit: FARM_VALLEY_RETURN_EXIT,
+  returnPortal: FARM_VALLEY_RETURN_PORTAL,
+  tractorPad: FARM_VALLEY_TRACTOR_PAD,
+  zones: FARM_VALLEY_ZONES,
+  blockers: FARM_VALLEY_BLOCKERS,
+  pois: FARM_VALLEY_POIS,
+  paths: FARM_VALLEY_PATHS,
+  water: FARM_VALLEY_WATER_RECTS,
+  boatBerths: FARM_VALLEY_BOAT_BERTHS,
+  plotBeds: FARM_VALLEY_PLOT_BEDS,
+  plotStart: FARM_VALLEY_PLOT_START,
+  plotTotal: FARM_VALLEY_PLOT_TOTAL,
+  getPlotRect: getFarmValleyPlotRect,
+  getPlotBed: getFarmPlotBed,
 } as const;
 
 // ============================================================================
@@ -904,6 +1493,7 @@ export function getTownReturnSpawn(from?: string): { x: number; y: number } {
       return { x: 45.5 * TILE, y: 11 * TILE };
     case 'farm':
     case 'farm_gate':
+    case 'farm_valley':
       return TOWN_FARM_PORTAL_SPAWN;
     case 'ocean':
     case 'pier':

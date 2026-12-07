@@ -2,6 +2,7 @@ import {
   ANIMALS,
   BAC_SAU_SHOP_ITEMS,
   CROPS,
+  getFarmItemMeta,
   POND_FISHES,
   type RESIDENT_QUESTS,
   RESIDENT_RECIPES,
@@ -9,6 +10,8 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, type Me } from '../../lib/api';
+import { jitteredPollInterval } from '../../lib/cooldown';
+import { qk } from '../../lib/queries';
 import { useUi } from '../../lib/store';
 import { Button, ErrorState, Modal } from '../../ui/primitives';
 import { fishIcon } from '../../art/fish';
@@ -17,8 +20,21 @@ import { PartyPanel } from './PartyPanel';
 
 type Tab = 'quests' | 'farm' | 'kitchen' | 'aquarium' | 'bida' | 'community';
 interface Farm {
-  animals: { id: string; type: string; name: string; fedAt: string | null; lastYieldAt: string | null }[];
-  pondFishes: { id: string; species: string; fedAt: string | null; weightKg: number }[];
+  animals: {
+    id: string;
+    type?: string;
+    animalType?: string;
+    name?: string;
+    fedAt: string | null;
+    lastYieldAt: string | null;
+  }[];
+  pondFishes: {
+    id: string;
+    species: string;
+    fedAt: string | null;
+    weightKg?: number;
+    currentWeightKg?: number;
+  }[];
   warehouse: { items: { itemId: string; quantity: number }[] };
 }
 interface Resident {
@@ -51,6 +67,7 @@ interface Records {
   }[];
 }
 const itemName = (id: string) =>
+  getFarmItemMeta(id)?.name ??
   Object.values(CROPS).find((c) => c.harvestItemId === id)?.name ??
   Object.values(ANIMALS).find((a) => a.yieldItemId === id)?.yieldName ??
   Object.values(POND_FISHES).find((f) => f.harvestItemId === id)?.name ??
@@ -76,13 +93,13 @@ export function ResidentPanel({
   const resident = useQuery({
     queryKey: ['resident'],
     queryFn: () => api<Resident>('/api/resident'),
-    refetchInterval: 10000,
+    refetchInterval: jitteredPollInterval(15_000),
   });
   const farm = useQuery({
-    queryKey: ['farm', 'me'],
+    queryKey: qk.farm(me.id),
     queryFn: () => api<Farm>('/api/farm/me'),
     enabled: tab === 'farm' || tab === 'kitchen',
-    refetchInterval: 5000,
+    refetchInterval: jitteredPollInterval(10_000),
   });
   const aquarium = useQuery({
     queryKey: ['aquarium', ownerId],
@@ -93,9 +110,10 @@ export function ResidentPanel({
     queryKey: ['bida-records'],
     queryFn: () => api<Records>('/api/bida/records'),
     enabled: tab === 'bida',
-    refetchInterval: 15000,
+    refetchInterval: jitteredPollInterval(20_000),
   });
-  const stock = (id: string) => farm.data?.warehouse.items.find((i) => i.itemId === id)?.quantity ?? 0;
+  const stock = (id: string) =>
+    farm.data?.warehouse.items.reduce((sum, i) => (i.itemId === id ? sum + i.quantity : sum), 0) ?? 0;
   async function act(path: string, body: unknown) {
     if (busy) return;
     setBusy(true);
@@ -103,7 +121,13 @@ export function ResidentPanel({
     setMessage('');
     try {
       await api(path, { body, idempotencyKey: crypto.randomUUID() });
-      await qc.invalidateQueries();
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['resident'] }),
+        qc.invalidateQueries({ queryKey: qk.farm(me.id) }),
+        qc.invalidateQueries({ queryKey: ['aquarium', ownerId] }),
+        qc.invalidateQueries({ queryKey: qk.me }),
+        qc.invalidateQueries({ queryKey: qk.shop }),
+      ]);
       setMessage('Đã cập nhật.');
       window.dispatchEvent(new Event('farm:refresh'));
     } catch (e) {
@@ -146,33 +170,48 @@ export function ResidentPanel({
         ))}
       </nav>
       {err ? <ErrorState error={err} /> : null}
-      <p role={failure ? 'alert' : 'status'} className={failure ? 'error-text' : 'muted'}>
-        {failure || message}
-      </p>
+      {failure || message ? (
+        <p
+          role={failure ? 'alert' : 'status'}
+          className={failure ? 'error-text' : 'muted'}
+          style={{ marginBottom: 12 }}
+        >
+          {failure || message}
+        </p>
+      ) : null}
       {resident.isLoading ? <p role="status">Đang mở sổ cư dân…</p> : null}
       {tab === 'quests' ? (
         <div className="resident-grid">
-          {resident.data?.quests.map((q) => (
-            <article className="resident-card" key={q.id}>
-              <small>{q.chapter}</small>
-              <h3>{q.name}</h3>
-              <p>{q.description}</p>
-              <progress
-                value={q.progress}
-                max={q.target}
-                aria-label={`${q.name}: ${q.progress}/${q.target}`}
-              />
-              <p>
-                {q.progress}/{q.target} · {q.coin} Xu · Kỷ niệm “{q.title}”
-              </p>
-              <Button
-                disabled={busy || q.claimed || q.progress < q.target}
-                onClick={() => void act('/api/resident/claim', { questId: q.id })}
-              >
-                {q.claimed ? 'Đã nhận kỷ niệm' : 'Nhận thưởng'}
-              </Button>
-            </article>
-          ))}
+          {resident.data?.quests.map((q) => {
+            const ready = !q.claimed && q.progress >= q.target;
+            return (
+              <article className="resident-card" key={q.id}>
+                <small style={{ color: 'var(--primary)', fontWeight: 700 }}>{q.chapter}</small>
+                <h3>{q.name}</h3>
+                <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                  {q.description}
+                </p>
+                <progress
+                  value={q.progress}
+                  max={q.target}
+                  aria-label={`${q.name}: ${q.progress}/${q.target}`}
+                />
+                <p className="tabular" style={{ margin: 0, fontSize: 13, color: 'var(--ink-2)' }}>
+                  <strong>
+                    {q.progress}/{q.target}
+                  </strong>{' '}
+                  · {q.coin} Xu · Kỷ niệm “{q.title}”
+                </p>
+                <Button
+                  variant={ready ? 'reward' : 'secondary'}
+                  disabled={busy || q.claimed || q.progress < q.target}
+                  onClick={() => void act('/api/resident/claim', { questId: q.id })}
+                >
+                  {q.claimed ? 'Đã nhận kỷ niệm' : 'Nhận thưởng'}
+                </Button>
+              </article>
+            );
+          })}
         </div>
       ) : null}
       {tab === 'farm' ? (
@@ -194,7 +233,8 @@ export function ResidentPanel({
                 </article>
               ))}
             {farm.data?.animals.map((a) => {
-              const def = Object.values(ANIMALS).find((d) => d.type === a.type);
+              const animalType = a.animalType ?? a.type;
+              const def = Object.values(ANIMALS).find((d) => d.type === animalType);
               if (!def) return null;
               const pending = !!a.fedAt && (!a.lastYieldAt || new Date(a.lastYieldAt) < new Date(a.fedAt));
               const seconds = pending
@@ -207,7 +247,7 @@ export function ResidentPanel({
                 : 0;
               return (
                 <article className="resident-card" key={a.id}>
-                  <h3>{a.name}</h3>
+                  <h3>{a.name ?? def.name}</h3>
                   <p>
                     {pending
                       ? seconds
@@ -262,7 +302,7 @@ export function ResidentPanel({
                 <article className="resident-card" key={f.id}>
                   <h3>{def.name}</h3>
                   <p>
-                    {f.weightKg} kg ·{' '}
+                    {(f.currentWeightKg ?? f.weightKg ?? 0.1).toFixed(2)} kg ·{' '}
                     {f.fedAt
                       ? seconds
                         ? `Còn ${seconds} giây`
@@ -298,8 +338,9 @@ export function ResidentPanel({
                 Đơn đang giao: {RESIDENT_RECIPES.find((r) => r.id === resident.data!.order!.recipe_id)?.name}
               </h3>
               <p>Khách: {RESIDENT_RECIPES.find((r) => r.id === resident.data!.order!.recipe_id)?.customer}</p>
-              <div className="resident-tabs">
+              <div className="resident-actions">
                 <Button
+                  variant="primary"
                   disabled={busy || room.kind !== resident.data.order.destination}
                   onClick={() => void act('/api/kitchen', { kind: 'deliver', id: resident.data!.order!.id })}
                 >
@@ -332,8 +373,9 @@ export function ResidentPanel({
                   Đã nấu: {stock(r.output)}
                   {r.unlocked ? '' : ` · Mở sau ${r.unlockOrders} đơn thành công`}
                 </p>
-                <div className="resident-tabs">
+                <div className="resident-actions">
                   <Button
+                    variant="primary"
                     disabled={
                       busy ||
                       !r.unlocked ||
@@ -404,9 +446,10 @@ export function ResidentPanel({
                     >
                       {f.favorite ? 'Bỏ yêu thích' : 'Giữ làm kỷ niệm'}
                     </Button>
-                    <label>
-                      Vị trí trưng bày
+                    <label className="field" style={{ gap: 4 }}>
+                      <span>Vị trí trưng bày</span>
                       <select
+                        className="select"
                         aria-label={`Trưng bày ${f.name}`}
                         value={f.slot ?? ''}
                         disabled={busy}
@@ -437,10 +480,13 @@ export function ResidentPanel({
         <div className="stack">
           <h3>Bảng thắng tuần này</h3>
           <p className="muted">Trận 8 bi và carom với người chơi khác được ghi nhận khi kết thúc ván.</p>
-          <ol>
-            {records.data?.leaderboard.map((p) => (
+          <ol className="resident-list">
+            {records.data?.leaderboard.map((p, idx) => (
               <li key={p.id}>
-                {p.name} · {p.wins} trận thắng
+                <span>
+                  <strong>#{idx + 1}</strong> {p.name}
+                </span>
+                <span className="pill pill-primary">{p.wins} trận thắng</span>
               </li>
             ))}
           </ol>

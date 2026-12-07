@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { clampInput, isWalkable, stepMovement, PLAYER_SPEED, PLAYER_RADIUS } from './movement.js';
-import { FISH, DEFAULT_ACTIVITY_CONFIG, SHADOW_TIER_CONFIG } from './activities.js';
-import { ITEM_SEEDS, STARTER_ITEMS, FISHING_RODS, BOATS } from './items.js';
+import { FISH, DEFAULT_ACTIVITY_CONFIG, SHADOW_TIER_CONFIG, SHADOW_TIER_IDS } from './activities.js';
+import { ITEM_SEEDS, STARTER_ITEMS, FISHING_RODS, BOATS, RARITY_ORDER } from './items.js';
 import { MAP_WIDTH, MAP_HEIGHT, BLOCKERS, SPAWN, zoneAt, pointInRect, ZONES } from './map.js';
 
 describe('game-data movement', () => {
@@ -67,17 +67,27 @@ describe('game-data movement', () => {
 });
 
 describe('game-data activities', () => {
-  it('adds distinct higher-tier variants with existing parents and valid size ranges', () => {
+  it('adds distinct higher-tier variants and pinnacle divine/eternal species with valid size ranges', () => {
     const ids = new Set(FISH.map((f) => f.id));
     expect(ids.size).toBe(FISH.length);
-    for (const rarity of ['defiant', 'sovereign']) {
+    expect(FISH.length).toBe(113);
+    for (const rarity of ['defiant', 'sovereign'] as const) {
       const variants = FISH.filter((f) => f.rarity === rarity);
-      expect(variants).toHaveLength(4);
+      expect(variants).toHaveLength(9);
       for (const fish of variants) {
         expect(ids.has(fish.variantOf!)).toBe(true);
         expect(fish.variantOf).not.toBe(fish.id);
         expect(fish.maxSizeCm).toBeGreaterThan(fish.minSizeCm);
         expect(fish.weight).toBeLessThan(1);
+      }
+    }
+    for (const rarity of ['divine', 'eternal'] as const) {
+      const gods = FISH.filter((f) => f.rarity === rarity);
+      expect(gods).toHaveLength(10);
+      for (const fish of gods) {
+        expect(fish.maxSizeCm).toBeGreaterThan(fish.minSizeCm);
+        expect(fish.weight).toBeGreaterThan(0);
+        expect(fish.weight).toBeLessThan(0.045);
       }
     }
   });
@@ -88,7 +98,7 @@ describe('game-data activities', () => {
       expect(fish.weight).toBeGreaterThan(0);
       expect(fish.coin).toBeGreaterThan(0);
       expect(fish.fame).toBeGreaterThanOrEqual(0);
-      expect(['common', 'rare', 'epic', 'legendary', 'defiant', 'sovereign']).toContain(fish.rarity);
+      expect(RARITY_ORDER).toContain(fish.rarity);
     }
   });
 
@@ -99,6 +109,13 @@ describe('game-data activities', () => {
     expect(DEFAULT_ACTIVITY_CONFIG.event_duck.placementCoin.length).toBe(3);
   });
 });
+
+import {
+  autoSolveTensionPlan,
+  computePowerCastTarget,
+  createTensionFightPlan,
+  simulateTensionFight,
+} from './fishing.js';
 
 describe('game-data items catalog', () => {
   it('has unique item ids across all item seeds', () => {
@@ -131,19 +148,20 @@ describe('game-data items catalog', () => {
     }
   });
 
-  it('configures fishing rods and shadow tiers correctly', () => {
+  it('configures fishing rods and all 8 shadow tiers correctly', () => {
     const rods = Object.values(FISHING_RODS);
-    expect(rods.length).toBeGreaterThanOrEqual(6);
+    expect(rods).toHaveLength(8);
     for (const rod of rods) {
       expect(rod.id).toMatch(/^rod_/);
       expect(rod.coinPrice).toBeGreaterThanOrEqual(0);
       expect(rod.shadowBonus).toBeGreaterThanOrEqual(0);
       expect(rod.reactionBonusMs).toBeGreaterThanOrEqual(0);
       expect(rod.biteSpeedBonus).toBeGreaterThanOrEqual(0);
+      expect(rod.castRangePx).toBeGreaterThanOrEqual(90);
+      expect(rod.tensionPower).toBeGreaterThan(0);
     }
 
-    // Shadow tiers 1-6
-    for (const tier of [1, 2, 3, 4, 5, 6] as const) {
+    for (const tier of SHADOW_TIER_IDS) {
       const cfg = SHADOW_TIER_CONFIG[tier];
       expect(cfg).toBeDefined();
       expect(cfg.lengthPx).toBeGreaterThan(0);
@@ -151,5 +169,40 @@ describe('game-data items catalog', () => {
       expect(cfg.swimSpeed).toBeGreaterThan(0);
     }
     expect(SHADOW_TIER_CONFIG[6].hasCrown).toBe(true);
+    expect(SHADOW_TIER_CONFIG[7].hasDivineHalo).toBe(true);
+    expect(SHADOW_TIER_CONFIG[8].hasEternalRings).toBe(true);
+  });
+
+  it('validates deterministic Tension Bar fights and Power Cast water bounds', () => {
+    const eternalFish = FISH.find((f) => f.id === 'behemoth_eternal_leviathan')!;
+    const cosmosRod = FISHING_RODS['rod_eternal_cosmos']!;
+    const twigRod = FISHING_RODS['rod_twig']!;
+
+    const planGoodRod = createTensionFightPlan({ seed: 4242, fish: eternalFish, rod: cosmosRod });
+    expect(planGoodRod.requiresMinigame).toBe(true);
+    expect(planGoodRod.isUnderpoweredRod).toBe(false);
+    const solved = autoSolveTensionPlan(planGoodRod);
+    const winResult = simulateTensionFight(planGoodRod, solved);
+    expect(winResult.outcome).toBe('caught');
+    expect(winResult.peakTension).toBeLessThan(100);
+
+    // Blindly holding Space forever with a twig rod against an Eternal Behemoth snaps the line!
+    const planWeakRod = createTensionFightPlan({ seed: 4242, fish: eternalFish, rod: twigRod });
+    expect(planWeakRod.isUnderpoweredRod).toBe(true);
+    const snapResult = simulateTensionFight(planWeakRod, {
+      holdIntervals: [{ startMs: 0, endMs: 15000 }],
+      durationMs: 15000,
+    });
+    expect(snapResult.outcome).toBe('line_snapped');
+
+    // Power Cast stays strictly inside Town Pond water bounds
+    const castTarget = computePowerCastTarget({
+      isOcean: false,
+      selfX: 1220,
+      selfY: 820,
+      powerRatio: 1,
+      maxRangePx: 260,
+    });
+    expect(castTarget.distancePx).toBeGreaterThan(50);
   });
 });

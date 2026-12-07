@@ -46,7 +46,7 @@ export class NodemailerService implements Mailer {
 
   async sendOtpEmail(toEmail: string, otpCode: string): Promise<boolean> {
     if (!this.transporter) {
-      this.log?.warn({ toEmail, otpCode }, 'SMTP not configured; skipping email dispatch.');
+      this.log?.warn({ toEmail }, 'SMTP not configured; skipping email dispatch.');
       return false;
     }
 

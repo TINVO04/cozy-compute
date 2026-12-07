@@ -73,8 +73,8 @@ describe('vehicles and traffic', () => {
     expect(next.x).toBeLessThanOrEqual(120);
   });
 
-  it('contains all 16 canonical vehicle models with correct categorization and specs', () => {
-    expect(CANONICAL_VEHICLE_IDS).toHaveLength(16);
+  it('contains all 22 canonical vehicle models with correct categorization and specs', () => {
+    expect(CANONICAL_VEHICLE_IDS).toHaveLength(22);
 
     const canonicalDefs = CANONICAL_VEHICLE_IDS.map((id) => {
       const v = vehicleById(id);
@@ -86,11 +86,11 @@ describe('vehicles and traffic', () => {
     const motorcycles = canonicalDefs.filter((v) => v.kind === 'motorcycle');
     const cars = canonicalDefs.filter((v) => v.kind === 'car');
 
-    expect(bicycles).toHaveLength(1);
-    expect(motorcycles).toHaveLength(7);
-    expect(cars).toHaveLength(8);
+    expect(bicycles).toHaveLength(2);
+    expect(motorcycles).toHaveLength(9);
+    expect(cars).toHaveLength(11);
 
-    // Verify 1 Bicycle
+    // Verify 2 Bicycles
     const bike = vehicleById('bicycle_sky')!;
     expect(bike.name).toBe('Trek Marlin 7 Gen 3');
     expect(bike.brand).toBe('Trek');
@@ -98,6 +98,14 @@ describe('vehicles and traffic', () => {
     expect(bike.speed).toBe(195);
     expect(bike.color).toBe('#0284c7');
     expect(bike.assetPath).toBe('bicycles/trek-marlin-7');
+
+    const martin = vehicleById('bicycle_martin_student')!;
+    expect(martin.name).toBe('Xe Đạp Học Sinh Martin 107');
+    expect(martin.brand).toBe('Martin 107');
+    expect(martin.price).toBe(140);
+    expect(martin.speed).toBe(185);
+    expect(martin.color).toBe('#cbd5e1');
+    expect(martin.assetPath).toBe('bicycles/martin-107');
 
     // Verify 7 Motorcycles
     const expectedMotorcycles: Record<
@@ -159,6 +167,22 @@ describe('vehicles and traffic', () => {
         speed: 260,
         color: '#eab308',
         assetPath: 'motorcycles/bmw-r1250-gs',
+      },
+      motorcycle_evo_xanh: {
+        name: 'Xe Máy Điện VinFast Evo200 Xanh',
+        brand: 'VinFast',
+        price: 620,
+        speed: 235,
+        color: '#06b6d4',
+        assetPath: 'motorcycles/vinfast-evo200',
+      },
+      motorcycle_z1000: {
+        name: 'Kawasaki Z1000 Thần Sấm',
+        brand: 'Kawasaki',
+        price: 2850,
+        speed: 320,
+        color: '#10b981',
+        assetPath: 'motorcycles/kawasaki-z1000',
       },
     };
 
@@ -242,6 +266,30 @@ describe('vehicles and traffic', () => {
         color: '#e2e8f0',
         assetPath: 'cars/tesla-model-s',
       },
+      car_bagac_led: {
+        name: 'Xe Ba Gác Cabin Độ Đèn LED Biên Hòa',
+        brand: 'Hoa Lâm Độ',
+        price: 1350,
+        speed: 225,
+        color: '#0284c7',
+        assetPath: 'cars/bagac-cabin-led',
+      },
+      car_vinfast_vf9: {
+        name: 'VinFast VF 9 Chủ Tịch',
+        brand: 'VinFast',
+        price: 3900,
+        speed: 295,
+        color: '#1e3a8a',
+        assetPath: 'cars/vinfast-vf9',
+      },
+      car_astral_hyperion: {
+        name: 'Siêu Xe Tinh Hà Hyperion',
+        brand: 'Astral Motors',
+        price: 18000,
+        speed: 340,
+        color: '#a855f7',
+        assetPath: 'cars/astral-hyperion',
+      },
     };
 
     for (const [id, expected] of Object.entries(expectedCars)) {
@@ -312,7 +360,13 @@ describe('vehicles and traffic', () => {
 
     // Resolves folder slug aliases
     expect(vehicleById('trek-marlin-7')?.id).toBe('bicycle_sky');
+    expect(vehicleById('martin-107')?.id).toBe('bicycle_martin_student');
     expect(vehicleById('ducati-panigale-v4')?.id).toBe('motorcycle_ducati');
+    expect(vehicleById('vinfast-evo200')?.id).toBe('motorcycle_evo_xanh');
+    expect(vehicleById('kawasaki-z1000')?.id).toBe('motorcycle_z1000');
+    expect(vehicleById('bagac-cabin-led')?.id).toBe('car_bagac_led');
+    expect(vehicleById('vinfast-vf9')?.id).toBe('car_vinfast_vf9');
+    expect(vehicleById('astral-hyperion')?.id).toBe('car_astral_hyperion');
     expect(vehicleById('tesla-model-s')?.id).toBe('car_tesla_model_s');
 
     // Handles null, undefined, unknown, and prototype injection cleanly

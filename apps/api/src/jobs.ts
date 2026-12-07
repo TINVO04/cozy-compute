@@ -24,5 +24,17 @@ export function startJobs(ctx: AppContext): () => void {
   };
   run('events', 2000, () => tickEvents(ctx));
   run('usage-sync', 60_000, () => syncUsage(ctx));
+  run('security-prune', 30 * 60_000, async () => {
+    await ctx.db.query(`DELETE FROM sessions WHERE expires_at < now()`).catch(() => undefined);
+    await ctx.db
+      .query(`DELETE FROM gameplay_actions WHERE created_at < now() - interval '14 days'`)
+      .catch(() => undefined);
+    await ctx.db
+      .query(`DELETE FROM security_events WHERE created_at < now() - interval '30 days'`)
+      .catch(() => undefined);
+    await ctx.db
+      .query(`DELETE FROM security_blocks WHERE expires_at < now() - interval '30 days'`)
+      .catch(() => undefined);
+  });
   return () => timers.forEach(clearInterval);
 }

@@ -17,7 +17,11 @@ import {
   TILE,
   type BidaBall,
 } from '@cozy/game-data';
+import { cleanChat } from '../chat.js';
 import { BaseRoom, getDeps, type WorldSpec } from './base.js';
+
+const MAX_ACTIVE_TABLES = 24;
+const BIDA_PAIR_COOLDOWN_SEC = 180;
 
 export interface BidaTable {
   id: string;
@@ -34,6 +38,7 @@ export interface BidaTable {
   turn: string;
   score1: number;
   score2: number;
+  shotsCount: number;
   balls: BidaBall[];
   hostGroup?: 'solid' | 'stripe';
   guestGroup?: 'solid' | 'stripe';
@@ -81,33 +86,57 @@ export class BidaRoom extends BaseRoom {
     this.setup();
     this.state.kind = 'bida';
     this.state.label = 'CLB Bida H2S Trảng Dài Biên Hòa';
-    this.onMessage('bida:watch', (client, msg: { tableId?: string }) => {
-      const table = typeof msg?.tableId === 'string' ? this.tables.get(msg.tableId) : undefined;
-      if (!table || this.hasTable(client.sessionId) || table.mode === 'practice') return;
-      this.spectators.set(client.sessionId, table.id);
-      client.send('bida:table_start', { ...table, simulating: this.shots.has(table.id), spectating: true });
-    });
-    this.onMessage('bida:unwatch', (client) => {
-      this.spectators.delete(client.sessionId);
-    });
 
-    this.onMessage('bida:get_tables', (client) => {
-      client.send('bida:tables_update', this.getTableSummaries());
-      const table = [...this.tables.values()].find((t) => this.isMember(t, client.sessionId));
-      if (table) client.send('bida:table_start', { ...table, simulating: this.shots.has(table.id) });
-    });
-
-    this.onMessage(
-      'bida:create_table',
-      (client, msg: { name?: string; mode?: '8ball' | 'carom' | 'practice' }) => {
+    this.onSecureMessage<{ tableId?: string }>(
+      'bida:watch',
+      { bucket: 'ws.bida.lobby', capacity: 6, refillPerSec: 2, maxBytes: 256 },
+      (client, msg) => {
         const p = this.state.players.get(client.sessionId);
-        if (!p || this.hasTable(client.sessionId) || !msg || typeof msg !== 'object') return;
+        if (!p?.connected) return;
+        const table = typeof msg?.tableId === 'string' ? this.tables.get(msg.tableId) : undefined;
+        if (!table || this.hasTable(client.sessionId) || table.mode === 'practice') return;
+        this.spectators.set(client.sessionId, table.id);
+        client.send('bida:table_start', { ...table, simulating: this.shots.has(table.id), spectating: true });
+      },
+    );
+
+    this.onSecureMessage(
+      'bida:unwatch',
+      { bucket: 'ws.bida.lobby', capacity: 6, refillPerSec: 2, maxBytes: 128 },
+      (client) => {
+        this.spectators.delete(client.sessionId);
+      },
+    );
+
+    this.onSecureMessage(
+      'bida:get_tables',
+      { bucket: 'ws.bida.lobby', capacity: 6, refillPerSec: 2, maxBytes: 128 },
+      (client) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected) return;
+        client.send('bida:tables_update', this.getTableSummaries());
+        const table = [...this.tables.values()].find((t) => this.isMember(t, client.sessionId));
+        if (table) client.send('bida:table_start', { ...table, simulating: this.shots.has(table.id) });
+      },
+    );
+
+    this.onSecureMessage<{ name?: string; mode?: '8ball' | 'carom' | 'practice' }>(
+      'bida:create_table',
+      { bucket: 'ws.bida.lobby', capacity: 6, refillPerSec: 2, maxBytes: 256 },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected || this.hasTable(client.sessionId) || !msg || typeof msg !== 'object') return;
+        if (this.tables.size >= MAX_ACTIVE_TABLES) {
+          client.send('notice', { kind: 'warning', text: 'Tất cả bàn bida đều đang có người chơi.' });
+          return;
+        }
         if (msg.mode !== undefined && !['8ball', 'carom', 'practice'].includes(msg.mode)) return;
         if (msg.name !== undefined && typeof msg.name !== 'string') return;
 
         const tableId = `table_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
         const mode = msg.mode ?? '8ball';
-        const name = msg.name?.trim() ? msg.name.trim().slice(0, 30) : `Bàn của ${p.name}`;
+        const cleaned = msg.name ? cleanChat(msg.name, 30) : '';
+        const name = cleaned || `Bàn của ${p.name}`;
 
         const isPractice = mode === 'practice';
         const balls = mode === 'carom' ? createCaromRack() : createStandard8BallRack();
@@ -124,6 +153,7 @@ export class BidaRoom extends BaseRoom {
           turn: client.sessionId,
           score1: 0,
           score2: 0,
+          shotsCount: 0,
           balls,
         };
 
@@ -133,128 +163,161 @@ export class BidaRoom extends BaseRoom {
       },
     );
 
-    this.onMessage('bida:join_table', (client, msg: { tableId?: string }) => {
-      if (!msg || typeof msg.tableId !== 'string') return;
-      const table = this.tables.get(msg.tableId);
-      const p = this.state.players.get(client.sessionId);
-      if (
-        !table ||
-        !p ||
-        table.mode === 'practice' ||
-        table.status !== 'waiting' ||
-        this.hasTable(client.sessionId)
-      )
-        return;
+    this.onSecureMessage<{ tableId?: string }>(
+      'bida:join_table',
+      { bucket: 'ws.bida.lobby', capacity: 6, refillPerSec: 2, maxBytes: 256 },
+      (client, msg) => {
+        if (!msg || typeof msg.tableId !== 'string') return;
+        const table = this.tables.get(msg.tableId);
+        const p = this.state.players.get(client.sessionId);
+        if (
+          !table ||
+          !p?.connected ||
+          table.hostUserId === p.userId ||
+          table.mode === 'practice' ||
+          table.status !== 'waiting' ||
+          this.hasTable(client.sessionId)
+        )
+          return;
 
-      table.guestId = client.sessionId;
-      table.guestUserId = p.userId;
-      table.guestName = p.name;
-      table.status = 'playing';
-      table.matchId = randomUUID();
-      table.balls = table.mode === 'carom' ? createCaromRack() : createStandard8BallRack();
-      table.turn = table.hostId;
+        table.guestId = client.sessionId;
+        table.guestUserId = p.userId;
+        table.guestName = p.name;
+        table.status = 'playing';
+        table.matchId = randomUUID();
+        table.shotsCount = 0;
+        table.balls = table.mode === 'carom' ? createCaromRack() : createStandard8BallRack();
+        table.turn = table.hostId;
 
-      this.sendToTable(table, 'bida:table_start', table);
-      this.broadcastTablesUpdate();
-    });
+        this.sendToTable(table, 'bida:table_start', table);
+        this.broadcastTablesUpdate();
+      },
+    );
 
-    this.onMessage('bida:leave_table', (client, msg: { tableId?: string }) => {
-      if (!msg || typeof msg.tableId !== 'string') return;
-      this.handlePlayerLeaveTable(client.sessionId, msg.tableId);
-    });
+    this.onSecureMessage<{ tableId?: string }>(
+      'bida:leave_table',
+      { bucket: 'ws.bida.lobby', capacity: 6, refillPerSec: 2, maxBytes: 256 },
+      (client, msg) => {
+        if (!msg || typeof msg.tableId !== 'string') return;
+        this.handlePlayerLeaveTable(client.sessionId, msg.tableId);
+      },
+    );
 
-    this.onMessage('bida:aim', (client, msg: { tableId?: string; angle?: number }) => {
-      if (
-        !msg ||
-        typeof msg.tableId !== 'string' ||
-        typeof msg.angle !== 'number' ||
-        !Number.isFinite(msg.angle)
-      )
-        return;
-      const table = this.tables.get(msg.tableId);
-      if (
-        !table ||
-        table.status !== 'playing' ||
-        !this.isMember(table, client.sessionId) ||
-        table.turn !== client.sessionId ||
-        this.shots.has(table.id)
-      )
-        return;
+    this.onSecureMessage<{ tableId?: string; angle?: number }>(
+      'bida:aim',
+      { bucket: 'ws.bida.aim', capacity: 20, refillPerSec: 15, maxBytes: 256, rejectNonFinite: false },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (
+          !p?.connected ||
+          !msg ||
+          typeof msg.tableId !== 'string' ||
+          typeof msg.angle !== 'number' ||
+          !Number.isFinite(msg.angle)
+        )
+          return;
+        const table = this.tables.get(msg.tableId);
+        if (
+          !table ||
+          table.status !== 'playing' ||
+          !this.isMember(table, client.sessionId) ||
+          table.turn !== client.sessionId ||
+          this.shots.has(table.id)
+        )
+          return;
 
-      const opponent = client.sessionId === table.hostId ? table.guestId : table.hostId;
-      if (opponent) {
-        const oppClient = this.clients.find((c) => c.sessionId === opponent);
-        oppClient?.send('bida:opponent_aim', { angle: msg.angle });
-      }
-    });
+        const opponent = client.sessionId === table.hostId ? table.guestId : table.hostId;
+        if (opponent) {
+          const oppClient = this.clients.find((c) => c.sessionId === opponent);
+          oppClient?.send('bida:opponent_aim', { angle: msg.angle });
+        }
+      },
+    );
 
-    this.onMessage('bida:shot', (client, msg: { tableId?: string; angle?: number; power?: number }) => {
-      if (
-        !msg ||
-        typeof msg.tableId !== 'string' ||
-        typeof msg.angle !== 'number' ||
-        typeof msg.power !== 'number' ||
-        !Number.isFinite(msg.angle) ||
-        !Number.isFinite(msg.power)
-      )
-        return;
-      const table = this.tables.get(msg.tableId);
-      if (
-        !table ||
-        table.status !== 'playing' ||
-        !this.isMember(table, client.sessionId) ||
-        table.turn !== client.sessionId ||
-        this.shots.has(table.id)
-      )
-        return;
-      const cue = table.balls.find((b) => b.id === 0 && !b.pocketed);
-      if (!cue) return;
-      const power = Math.min(100, Math.max(1, msg.power));
-      const angle = msg.angle % (Math.PI * 2);
-      const group = client.sessionId === table.hostId ? table.hostGroup : table.guestGroup;
-      this.shots.set(table.id, {
-        shooterId: client.sessionId,
-        elapsed: 0,
-        ticks: 0,
-        pocketed: [],
-        scratch: false,
-        eight: false,
-        legalTargets: getLegalTargetsForGroup(table.balls, group ?? null),
-        tracker: createBidaShotTracker(),
-      });
-      this.sendToTable(table, 'bida:shot_executed', { shooterId: client.sessionId, angle, power });
-      const force = 4 + (power / 100) * 32;
-      cue.vx = Math.cos(angle) * force;
-      cue.vy = Math.sin(angle) * force;
-    });
+    this.onSecureMessage<{ tableId?: string; angle?: number; power?: number }>(
+      'bida:shot',
+      { bucket: 'ws.bida.shot', capacity: 4, refillPerSec: 1.5, maxBytes: 256, rejectNonFinite: false },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (
+          !p?.connected ||
+          !msg ||
+          typeof msg.tableId !== 'string' ||
+          typeof msg.angle !== 'number' ||
+          typeof msg.power !== 'number' ||
+          !Number.isFinite(msg.angle) ||
+          !Number.isFinite(msg.power)
+        )
+          return;
+        const table = this.tables.get(msg.tableId);
+        if (
+          !table ||
+          table.status !== 'playing' ||
+          !this.isMember(table, client.sessionId) ||
+          table.turn !== client.sessionId ||
+          this.shots.has(table.id)
+        )
+          return;
+        const cue = table.balls.find((b) => b.id === 0 && !b.pocketed);
+        if (!cue) return;
+        const power = Math.min(100, Math.max(1, msg.power));
+        const angle = msg.angle % (Math.PI * 2);
+        const group = client.sessionId === table.hostId ? table.hostGroup : table.guestGroup;
+        table.shotsCount++;
+        this.shots.set(table.id, {
+          shooterId: client.sessionId,
+          elapsed: 0,
+          ticks: 0,
+          pocketed: [],
+          scratch: false,
+          eight: false,
+          legalTargets: getLegalTargetsForGroup(table.balls, group ?? null),
+          tracker: createBidaShotTracker(),
+        });
+        this.sendToTable(table, 'bida:shot_executed', { shooterId: client.sessionId, angle, power });
+        const force = 4 + (power / 100) * 32;
+        cue.vx = Math.cos(angle) * force;
+        cue.vy = Math.sin(angle) * force;
+      },
+    );
 
     // Client settlement claims are ignored. Only tick() can resolve a shot.
-    this.onMessage('bida:shot_settled', () => undefined);
+    this.onSecureMessage(
+      'bida:shot_settled',
+      { bucket: 'ws.bida.lobby', capacity: 4, refillPerSec: 1, maxBytes: 512 },
+      () => undefined,
+    );
 
-    this.onMessage('bida:rematch', (client, msg: { tableId?: string }) => {
-      if (!msg || typeof msg.tableId !== 'string') return;
-      const table = this.tables.get(msg.tableId);
-      if (
-        !table ||
-        !this.isMember(table, client.sessionId) ||
-        this.shots.has(table.id) ||
-        (table.mode !== 'practice' && table.status !== 'finished') ||
-        (table.mode !== 'practice' && !table.guestId)
-      )
-        return;
+    this.onSecureMessage<{ tableId?: string }>(
+      'bida:rematch',
+      { bucket: 'ws.bida.lobby', capacity: 6, refillPerSec: 2, maxBytes: 256 },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected || !msg || typeof msg.tableId !== 'string') return;
+        const table = this.tables.get(msg.tableId);
+        if (
+          !table ||
+          !this.isMember(table, client.sessionId) ||
+          this.shots.has(table.id) ||
+          (table.mode !== 'practice' && table.status !== 'finished') ||
+          (table.mode !== 'practice' && !table.guestId)
+        )
+          return;
 
-      table.balls = table.mode === 'carom' ? createCaromRack() : createStandard8BallRack();
-      table.status = 'playing';
-      table.matchId = randomUUID();
-      table.score1 = 0;
-      table.score2 = 0;
-      table.turn = table.hostId;
-      table.hostGroup = undefined;
-      table.guestGroup = undefined;
+        table.balls = table.mode === 'carom' ? createCaromRack() : createStandard8BallRack();
+        table.status = 'playing';
+        table.matchId = randomUUID();
+        table.score1 = 0;
+        table.score2 = 0;
+        table.shotsCount = 0;
+        table.turn = table.hostId;
+        table.hostGroup = undefined;
+        table.guestGroup = undefined;
 
-      this.sendToTable(table, 'bida:table_start', table);
-      this.broadcastTablesUpdate();
-    });
+        this.sendToTable(table, 'bida:table_start', table);
+        this.broadcastTablesUpdate();
+      },
+    );
   }
 
   protected override tick(dtMs: number) {
@@ -471,6 +534,10 @@ export class BidaRoom extends BaseRoom {
         });
       }
       this.tables.delete(tableId);
+      // Clean up spectators watching the removed table to prevent stale map leaks.
+      for (const [specSid, watchedId] of this.spectators) {
+        if (watchedId === tableId) this.spectators.delete(specSid);
+      }
       this.broadcastTablesUpdate();
     } else if (table.guestId === sessionId) {
       if (table.status === 'playing') {
@@ -489,11 +556,45 @@ export class BidaRoom extends BaseRoom {
       table.turn = table.hostId;
       table.score1 = 0;
       table.score2 = 0;
+      table.shotsCount = 0;
       table.hostGroup = undefined;
       table.guestGroup = undefined;
       this.sendToTable(table, 'bida:table_start', table);
       this.broadcastTablesUpdate();
     }
+  }
+
+  private async persistOfficialResult(
+    table: BidaTable,
+    result: {
+      id: string;
+      hostId: string;
+      guestId: string;
+      winnerId: string;
+      mode: '8ball' | 'carom';
+    },
+  ) {
+    // Anti-win-trading: require at least 2 shots in a match and enforce a 3-minute same-pair cooldown.
+    if (table.shotsCount < 2 || result.hostId === result.guestId) return;
+    const redis = getDeps()?.redis;
+    if (redis && typeof redis.set === 'function') {
+      try {
+        const pairKey = `bida:pair:${[result.hostId, result.guestId].sort().join(':')}`;
+        const acquired = await redis.set(pairKey, '1', 'EX', BIDA_PAIR_COOLDOWN_SEC, 'NX');
+        if (!acquired) return;
+      } catch {
+        // Proceed if Redis temporarily unavailable
+      }
+    }
+    void getDeps()
+      .api.bidaResult(result)
+      .catch(() => {
+        this.clock.setTimeout(() => {
+          void getDeps()
+            .api.bidaResult(result)
+            .catch((error) => console.error('bida result persistence failed', error));
+        }, 2000);
+      });
   }
 
   private sendToTable(table: BidaTable, event: string, payload: unknown) {
@@ -507,15 +608,7 @@ export class BidaRoom extends BaseRoom {
           winnerId: winner === table.hostId ? table.hostUserId : table.guestUserId,
           mode: table.mode,
         };
-        void getDeps()
-          .api.bidaResult(result)
-          .catch(() => {
-            this.clock.setTimeout(() => {
-              void getDeps()
-                .api.bidaResult(result)
-                .catch((error) => console.error('bida result persistence failed', error));
-            }, 2000);
-          });
+        void this.persistOfficialResult(table, result);
       }
     }
     for (const c of this.clients) {

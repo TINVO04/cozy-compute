@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Coins, RefreshCw, Search } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, num, usd, type AiKey } from '../../lib/api';
+import { jitteredPollInterval } from '../../lib/cooldown';
+import { sanitizeDisplayText } from '../../lib/sanitize';
 import { useUi } from '../../lib/store';
 import {
   Button,
@@ -48,11 +50,21 @@ function SearchBox({
   placeholder: string;
 }) {
   return (
-    <div style={{ position: 'relative', width: 320 }}>
-      <Search size={16} style={{ position: 'absolute', left: 12, top: 12, color: 'var(--muted)' }} />
+    <div style={{ position: 'relative', width: 'min(320px, 100%)' }}>
+      <Search
+        size={16}
+        style={{
+          position: 'absolute',
+          left: 12,
+          top: '50%',
+          transform: 'translateY(-50%)',
+          color: 'var(--muted)',
+          pointerEvents: 'none',
+        }}
+      />
       <input
         className="input"
-        style={{ paddingLeft: 36 }}
+        style={{ paddingLeft: 36, width: '100%' }}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -89,7 +101,7 @@ function Table<T>({
       </div>
     );
   return (
-    <div className="table-wrap">
+    <div className="table-scroll-wrap">
       <table className="table">
         <thead>
           <tr>
@@ -166,7 +178,7 @@ export function KeysPage() {
       title="Khóa API người chơi"
       sub="Các khóa ảo được cấp qua cổng Gateway. Khóa bí mật không bao giờ được lưu trữ."
       actions={
-        <div className="row">
+        <div className="row wrap">
           <select
             className="select"
             style={{ width: 150 }}
@@ -410,7 +422,7 @@ export function LedgerPage() {
       title="Sổ cái tài chính"
       sub="Mọi biến động số dư trong trò chơi. Số dư không bao giờ thay đổi mà không có bản ghi tại đây."
       actions={
-        <div className="row">
+        <div className="row wrap">
           <select
             className="select"
             style={{ width: 140 }}
@@ -507,7 +519,7 @@ export function PlayersPage() {
           room?: string | null;
         }[]
       >(`/admin/players?q=${encodeURIComponent(q)}`),
-    refetchInterval: 10000,
+    refetchInterval: jitteredPollInterval(12_000, 'http:admin'),
   });
 
   const [target, setTarget] = useState<null | { id: string; name: string; status: string }>(null);
@@ -796,7 +808,7 @@ export function PlayersPage() {
                     onClick={() => handleSendOtp(p.id)}
                     title="Gửi mã OTP xác thực lại tới email này"
                   >
-                    {sendingId === p.id ? 'Đang gửi...' : 'Gửi lại OTP mail'}
+                    {sendingId === p.id ? 'Đang gửi…' : 'Gửi lại OTP mail'}
                   </button>
                 )}
               </div>
@@ -807,7 +819,7 @@ export function PlayersPage() {
             'Xu',
             (p) => (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}>
-                <span style={{ fontWeight: 600, color: '#facc15' }}>{num(p.coin)}</span>
+                <span className="admin-coin-val">{num(p.coin)}</span>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
@@ -820,7 +832,7 @@ export function PlayersPage() {
                     setCoinReason('Thưởng sự kiện');
                   }}
                 >
-                  <Coins size={12} style={{ color: '#facc15' }} /> Sửa
+                  <Coins size={12} style={{ color: '#b45309' }} /> Sửa
                 </button>
               </div>
             ),
@@ -845,7 +857,7 @@ export function PlayersPage() {
                   title="Cộng, trừ hoặc đặt số dư Xu"
                   style={{ display: 'flex', alignItems: 'center', gap: 4 }}
                 >
-                  <Coins size={13} style={{ color: '#facc15' }} />
+                  <Coins size={13} style={{ color: '#b45309' }} />
                   Xu
                 </Button>
                 {p.role !== 'admin' && (
@@ -905,16 +917,15 @@ export function PlayersPage() {
           <div className="stack" style={{ gap: 14 }}>
             <div className="field">
               <label>Hành động</label>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
                 <button
                   type="button"
                   className="btn btn-sm"
                   style={{
-                    background:
-                      coinAction === 'add' ? 'rgba(16, 185, 129, 0.25)' : 'rgba(255, 255, 255, 0.05)',
-                    borderColor: coinAction === 'add' ? '#10b981' : 'rgba(255, 255, 255, 0.1)',
-                    color: coinAction === 'add' ? '#34d399' : '#94a3b8',
-                    fontWeight: 600,
+                    background: coinAction === 'add' ? '#dcfce7' : 'var(--surface-2)',
+                    borderColor: coinAction === 'add' ? '#16a34a' : 'var(--line-2)',
+                    color: coinAction === 'add' ? '#166534' : 'var(--ink-2)',
+                    fontWeight: 700,
                   }}
                   onClick={() => setCoinAction('add')}
                 >
@@ -924,25 +935,23 @@ export function PlayersPage() {
                   type="button"
                   className="btn btn-sm"
                   style={{
-                    background:
-                      coinAction === 'subtract' ? 'rgba(244, 63, 94, 0.25)' : 'rgba(255, 255, 255, 0.05)',
-                    borderColor: coinAction === 'subtract' ? '#f43f5e' : 'rgba(255, 255, 255, 0.1)',
-                    color: coinAction === 'subtract' ? '#fb7185' : '#94a3b8',
-                    fontWeight: 600,
+                    background: coinAction === 'subtract' ? '#fee2e2' : 'var(--surface-2)',
+                    borderColor: coinAction === 'subtract' ? '#dc2626' : 'var(--line-2)',
+                    color: coinAction === 'subtract' ? '#991b1b' : 'var(--ink-2)',
+                    fontWeight: 700,
                   }}
                   onClick={() => setCoinAction('subtract')}
                 >
-                  - Trừ Xu
+                  − Trừ Xu
                 </button>
                 <button
                   type="button"
                   className="btn btn-sm"
                   style={{
-                    background:
-                      coinAction === 'set' ? 'rgba(56, 189, 248, 0.25)' : 'rgba(255, 255, 255, 0.05)',
-                    borderColor: coinAction === 'set' ? '#38bdf8' : 'rgba(255, 255, 255, 0.1)',
-                    color: coinAction === 'set' ? '#38bdf8' : '#94a3b8',
-                    fontWeight: 600,
+                    background: coinAction === 'set' ? '#e0f2fe' : 'var(--surface-2)',
+                    borderColor: coinAction === 'set' ? '#0284c7' : 'var(--line-2)',
+                    color: coinAction === 'set' ? '#075985' : 'var(--ink-2)',
+                    fontWeight: 700,
                   }}
                   onClick={() => setCoinAction('set')}
                 >
@@ -963,18 +972,17 @@ export function PlayersPage() {
                 id="coinAmount"
                 type="number"
                 min="0"
-                className="input"
+                className="input tabular"
                 value={coinAmount}
                 onChange={(e) => setCoinAmount(e.target.value)}
-                placeholder="Nhập số xu..."
+                placeholder="Nhập số xu…"
               />
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
                 {[1000, 5000, 10000, 50000, 100000].map((val) => (
                   <button
                     key={val}
                     type="button"
-                    className="btn btn-ghost btn-sm"
-                    style={{ fontSize: 11, padding: '2px 6px' }}
+                    className="btn-xs tabular"
                     onClick={() => setCoinAmount(String(val))}
                   >
                     +{num(val)}
@@ -991,17 +999,11 @@ export function PlayersPage() {
                 className="input"
                 value={coinReason}
                 onChange={(e) => setCoinReason(e.target.value)}
-                placeholder="Lý do điều chỉnh..."
+                placeholder="Lý do điều chỉnh…"
               />
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
                 {['Thưởng sự kiện', 'Bồi thường lỗi', 'Admin hỗ trợ', 'Xử lý gian lận'].map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    style={{ fontSize: 11, padding: '2px 6px' }}
-                    onClick={() => setCoinReason(r)}
-                  >
+                  <button key={r} type="button" className="btn-xs" onClick={() => setCoinReason(r)}>
                     {r}
                   </button>
                 ))}
@@ -1011,10 +1013,10 @@ export function PlayersPage() {
             {/* Preview Box */}
             <div
               style={{
-                background: 'rgba(0, 0, 0, 0.3)',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid rgba(255, 255, 255, 0.08)',
+                background: 'var(--surface-2)',
+                padding: '12px 14px',
+                borderRadius: 10,
+                border: '1px solid var(--line)',
                 fontSize: 13,
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -1022,7 +1024,7 @@ export function PlayersPage() {
               }}
             >
               <span className="muted">Số dư sau khi lưu:</span>
-              <span style={{ fontWeight: 700, fontSize: 15, color: '#facc15' }}>
+              <span className="admin-coin-val" style={{ fontSize: 16 }}>
                 {(() => {
                   const amt = parseInt(coinAmount.replace(/,/g, ''), 10) || 0;
                   const next =
@@ -1038,8 +1040,8 @@ export function PlayersPage() {
 
             {coinAction === 'subtract' &&
               (parseInt(coinAmount.replace(/,/g, ''), 10) || 0) > targetCoin.currentCoin && (
-                <div style={{ color: '#f87171', fontSize: 12 }}>
-                  ⚠️ Số xu muốn trừ vượt quá số dư hiện có ({num(targetCoin.currentCoin)} xu).
+                <div className="error-text" style={{ fontSize: 12.5 }}>
+                  Số xu muốn trừ vượt quá số dư hiện có ({num(targetCoin.currentCoin)} xu).
                 </div>
               )}
           </div>
@@ -1237,10 +1239,14 @@ export function ReportsPage() {
             'Chi tiết',
             (r) => (
               <>
-                <div>{r.details}</div>
+                <div>{sanitizeDisplayText(r.details, { maxLen: 500 })}</div>
                 {r.context.recentChat?.length ? (
                   <div className="muted" style={{ fontSize: 12 }}>
-                    Trò chuyện: “{r.context.recentChat.map((c) => c.text).join('” “')}”
+                    Trò chuyện: “
+                    {r.context.recentChat
+                      .map((c) => sanitizeDisplayText(c.text, { maxLen: 140 }))
+                      .join('” “')}
+                    ”
                   </div>
                 ) : null}
               </>

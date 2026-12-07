@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, type Apartment } from '../../lib/api';
 import { qk } from '../../lib/queries';
+import { sanitizeDisplayText } from '../../lib/sanitize';
 import { useUi } from '../../lib/store';
 import { Button, EmptyState, ErrorState, IconButton, Modal, timeAgo, toastError } from '../../ui/primitives';
 
@@ -17,8 +18,12 @@ export function Guestbook({ apartment, onClose }: { apartment: Apartment; onClos
       ),
   });
   const [message, setMessage] = useState('');
+  const lastSignAt = useRef(0);
   const sign = useMutation({
-    mutationFn: () => api(`/apartments/${apartment.ownerId}/guestbook`, { body: { message } }),
+    mutationFn: () =>
+      api(`/apartments/${apartment.ownerId}/guestbook`, {
+        body: { message: sanitizeDisplayText(message, { maxLen: 200 }) },
+      }),
     onSuccess: () => {
       setMessage('');
       void qc.invalidateQueries({ queryKey: qk.guestbook(apartment.ownerId) });
@@ -43,10 +48,16 @@ export function Guestbook({ apartment, onClose }: { apartment: Apartment; onClos
     >
       {!apartment.isOwner ? (
         <form
-          className="row"
+          className="row wrap"
+          style={{ gap: 8 }}
           onSubmit={(e) => {
             e.preventDefault();
-            if (message.trim()) sign.mutate();
+            const now = Date.now();
+            if (now - lastSignAt.current < 1500) return;
+            if (sanitizeDisplayText(message, { maxLen: 200 })) {
+              lastSignAt.current = now;
+              sign.mutate();
+            }
           }}
         >
           <input
@@ -56,6 +67,7 @@ export function Guestbook({ apartment, onClose }: { apartment: Apartment; onClos
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             aria-label="Nội dung lưu bút"
+            style={{ flex: 1, minWidth: 200 }}
           />
           <Button type="submit" variant="primary" loading={sign.isPending} disabled={!message.trim()}>
             Gửi lời nhắn
@@ -94,13 +106,13 @@ export function Guestbook({ apartment, onClose }: { apartment: Apartment; onClos
                     }}
                     onClick={() => inspect(g.authorId)}
                   >
-                    {g.authorName}
+                    {sanitizeDisplayText(g.authorName, { maxLen: 32 })}
                   </button>
                   <span className="muted" style={{ fontSize: 12 }}>
                     {timeAgo(g.createdAt)}
                   </span>
                 </div>
-                <p style={{ fontSize: 14 }}>{g.message}</p>
+                <p style={{ fontSize: 14 }}>{sanitizeDisplayText(g.message, { maxLen: 200 })}</p>
               </div>
               {apartment.isOwner ? (
                 <IconButton label="Xóa lời nhắn" onClick={() => remove.mutate(g.id)}>

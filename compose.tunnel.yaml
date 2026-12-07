@@ -13,7 +13,11 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
+    pids_limit: 128
+    mem_limit: 256m
     restart: always
+    networks:
+      - edge
     command: ['tunnel', '--no-autoupdate', 'run', '--token-file', '/run/secrets/tunnel-token']
     secrets:
       - tunnel-token

@@ -50,7 +50,8 @@ export async function getBackpackFish(q: Queryable, userId: string): Promise<Bac
     `SELECT id, species_id, size_cm, weight_kg, size_category, is_held, is_favorite, aquarium_slot, caught_at
        FROM user_fish_inventory
       WHERE user_id = $1
-      ORDER BY caught_at DESC`,
+      ORDER BY caught_at DESC
+      LIMIT 500`,
     [userId],
   );
 
@@ -197,10 +198,11 @@ export async function sellAllFish(ctx: AppContext, userId: string) {
       if (fish.is_held) hadHeld = true;
     }
 
-    await tx.query(
-      `DELETE FROM user_fish_inventory WHERE user_id = $1 AND NOT is_favorite AND aquarium_slot IS NULL AND NOT is_held`,
-      [userId],
-    );
+    const lockedIds = r.rows.map((f) => f.id);
+    await tx.query(`DELETE FROM user_fish_inventory WHERE user_id = $1 AND id = ANY($2::uuid[])`, [
+      userId,
+      lockedIds,
+    ]);
 
     let appearance = null;
     if (hadHeld) {

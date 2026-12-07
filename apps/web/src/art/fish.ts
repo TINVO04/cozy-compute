@@ -55,12 +55,45 @@ export function fishRenderDimensions(
     speciesId === 'rubber_duck_leviathan' ||
     speciesId === 'abyssal_kraken' ||
     speciesId === 'giant_squid' ||
-    speciesId === 'golden_dragon_fish'
+    speciesId === 'golden_dragon_fish' ||
+    speciesId === 'kunpeng_divine_ray' ||
+    speciesId === 'xuanwu_divine_turtle' ||
+    speciesId === 'seraph_divine_oarfish' ||
+    speciesId === 'ouroboros_eternal_wyrm' ||
+    speciesId === 'nebula_eternal_whale' ||
+    speciesId === 'nautilus_eternal_emperor' ||
+    speciesId === 'phoenix_eternal_seadragon' ||
+    speciesId === 'behemoth_eternal_leviathan' ||
+    speciesId === 'whale_shark_starry' ||
+    speciesId === 'imperial_oarfish_dragon' ||
+    speciesId === 'bronze_drum_guardian_fish' ||
+    speciesId === 'qinglong_divine_sturgeon' ||
+    speciesId === 'yinglong_divine_leviathan' ||
+    speciesId === 'bixi_divine_mosasaur' ||
+    speciesId === 'chronos_eternal_manta' ||
+    speciesId === 'singularity_eternal_angler' ||
+    speciesId === 'astral_serpent_jormungandr' ||
+    speciesId === 'primordial_lotus_jelly' ||
+    speciesId === 'genesis_crown_dragon_whale'
   ) {
-    // Super Colossal / Mythic Leviathans (46 x 26)
+    // Super Colossal / Mythic / Divine / Eternal Leviathans (46 x 26)
     baseWidth = 46;
     baseHeight = 26;
   } else if (
+    speciesId === 'baihu_divine_shark' ||
+    speciesId === 'qilin_divine_arowana' ||
+    speciesId === 'zhuque_divine_betta' ||
+    speciesId === 'tianhu_divine_kitsune_koi' ||
+    speciesId === 'mekong_barbel_king' ||
+    speciesId === 'sawfish_carpenter' ||
+    speciesId === 'coelacanth_timekeeper' ||
+    speciesId === 'giant_freshwater_stingray' ||
+    speciesId === 'manta_ray_celestial' ||
+    speciesId === 'arowana_crimson_sovereign' ||
+    speciesId === 'narwhal_aurora_lance' ||
+    speciesId === 'beluga_lunar_sovereign' ||
+    speciesId === 'alligator_gar_jade_titan' ||
+    speciesId === 'sunfish_solar_emperor' ||
     speciesId === 'catfish_giant' ||
     speciesId === 'alligator_gar' ||
     speciesId === 'great_white_shark' ||
@@ -125,15 +158,49 @@ export function fishRenderDimensions(
  * Returns the unique CSS effect class for a legendary or epic fish.
  */
 export const FISH_EFFECT_CLASS: Record<string, string> = {
+  // Eternal (Vĩnh Hằng - Bậc 8 - 10 loài)
+  ouroboros_eternal_wyrm: 'fish-fx-eternal',
+  nebula_eternal_whale: 'fish-fx-eternal',
+  nautilus_eternal_emperor: 'fish-fx-eternal',
+  phoenix_eternal_seadragon: 'fish-fx-eternal',
+  behemoth_eternal_leviathan: 'fish-fx-eternal',
+  chronos_eternal_manta: 'fish-fx-eternal',
+  singularity_eternal_angler: 'fish-fx-eternal',
+  astral_serpent_jormungandr: 'fish-fx-eternal',
+  primordial_lotus_jelly: 'fish-fx-eternal',
+  genesis_crown_dragon_whale: 'fish-fx-eternal',
+  // Divine (Thần Vương - Bậc 7 - 10 loài)
+  kunpeng_divine_ray: 'fish-fx-divine',
+  xuanwu_divine_turtle: 'fish-fx-divine',
+  baihu_divine_shark: 'fish-fx-divine',
+  seraph_divine_oarfish: 'fish-fx-divine',
+  qilin_divine_arowana: 'fish-fx-divine',
+  zhuque_divine_betta: 'fish-fx-divine',
+  qinglong_divine_sturgeon: 'fish-fx-divine',
+  yinglong_divine_leviathan: 'fish-fx-divine',
+  bixi_divine_mosasaur: 'fish-fx-divine',
+  tianhu_divine_kitsune_koi: 'fish-fx-divine',
+  // Defiant (Nghịch Thiên - Bậc 5 - 9 loài)
   office_carp_ceo: 'fish-fx-defiant',
   pufferfish_gym: 'fish-fx-defiant',
   catfish_noodle: 'fish-fx-defiant',
   disco_trout_diva: 'fish-fx-defiant',
+  clownfish_circus_master: 'fish-fx-defiant',
+  snakehead_ironchef: 'fish-fx-defiant',
+  axolotl_alchemist: 'fish-fx-defiant',
+  anglerfish_neon_streamer: 'fish-fx-defiant',
+  sunfish_solar_emperor: 'fish-fx-defiant',
+  // Sovereign (Chí Tôn - Bậc 6 - 9 loài)
   swordfish_void: 'fish-fx-void',
   golden_dragon_astral: 'fish-fx-astral',
   koi_storm: 'fish-fx-storm',
   kraken_eclipse: 'fish-fx-eclipse',
-  // Legendary species unique lavish effects (11 loài)
+  manta_ray_celestial: 'fish-fx-astral',
+  arowana_crimson_sovereign: 'fish-fx-eclipse',
+  narwhal_aurora_lance: 'fish-fx-void',
+  beluga_lunar_sovereign: 'fish-fx-storm',
+  alligator_gar_jade_titan: 'fish-fx-astral',
+  // Legendary species unique lavish effects (16 loài)
   golden_dragon_fish: 'fish-fx-golden-dragon',
   rubber_duck_leviathan: 'fish-fx-rubber-duck',
   crypto_whale: 'fish-fx-crypto-whale',
@@ -145,6 +212,11 @@ export const FISH_EFFECT_CLASS: Record<string, string> = {
   killer_whale: 'fish-fx-killer-whale',
   humpback_whale: 'fish-fx-humpback-whale',
   landlord_pike: 'fish-fx-landlord-pike',
+  whale_shark_starry: 'fish-fx-blue-whale',
+  coelacanth_timekeeper: 'fish-fx-abyssal-kraken',
+  giant_freshwater_stingray: 'fish-fx-manta-ray',
+  imperial_oarfish_dragon: 'fish-fx-golden-dragon',
+  bronze_drum_guardian_fish: 'fish-fx-golden-dragon',
 
   // Epic species unique effects (14 loài)
   arowana_dragon: 'fish-fx-arowana',
@@ -188,6 +260,8 @@ export const ROD_EFFECT_CLASS: Record<string, string> = {
   rod_pro_carbon: 'rod-fx-carbon',
   rod_golden_legend: 'rod-fx-golden',
   rod_abyssal: 'rod-fx-abyssal',
+  rod_divine_radiance: 'rod-fx-divine',
+  rod_eternal_cosmos: 'rod-fx-eternal',
   // Backward compatibility aliases
   rod_golden: 'rod-fx-golden',
   rod_carbon: 'rod-fx-carbon',

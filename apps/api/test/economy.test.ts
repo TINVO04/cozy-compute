@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { FISH, zoneCenter } from '@cozy/game-data';
+import { FISH, autoSolveTensionPlan, zoneCenter } from '@cozy/game-data';
 import { api, createHarness, register, type Harness } from './harness.js';
 
 let h: Harness;
@@ -68,28 +68,32 @@ describe('auth', () => {
 });
 
 describe('fishing', () => {
-  it('catches a Chí Tôn variant with server-owned rewards, inventory and journal identity', async () => {
+  it('catches a pinnacle Vĩnh Hằng species via server-verified Tension Bar with server-owned rewards', async () => {
     const player = await register(h);
     h.positions.set(player.id, { room: 'ocean', x: 1100, y: 800, at: h.clock.now });
     await h.ctx.db.query(
-      `INSERT INTO inventory_items (user_id, item_id, quantity, equipped_slot) VALUES ($1, 'boat_trawler', 1, 'boat')`,
+      `INSERT INTO inventory_items (user_id, item_id, quantity, equipped_slot) VALUES ($1, 'boat_trawler', 1, 'boat'), ($1, 'rod_eternal_cosmos', 1, 'rod')`,
       [player.id],
     );
-    // The highest RNG roll selects the final species; completion uses the stored server candidate.
+    // The highest RNG roll selects the final species; completion validates deterministic Tension Bar inputs.
     h.rngQueue.push(0.999999);
-    const start = await api(h, 'POST', '/activities/fishing/start', { token: player.token });
+    const start = await api(h, 'POST', '/activities/fishing/start', {
+      token: player.token,
+      body: { castPowerRatio: 0.85 },
+    });
     expect(start.status).toBe(200);
-    h.clock.now += start.body.biteInMs + 300;
-    h.rngQueue.push(0); // Avoid the server's independent escape roll.
+    expect(start.body.tensionPlan.requiresMinigame).toBe(true);
+    const telemetry = autoSolveTensionPlan(start.body.tensionPlan);
+    h.clock.now += start.body.biteInMs + telemetry.durationMs + 200;
     const result = await api(h, 'POST', '/activities/fishing/complete', {
       token: player.token,
-      body: { runId: start.body.runId, nonce: start.body.nonce },
+      body: { runId: start.body.runId, nonce: start.body.nonce, tensionTelemetry: telemetry },
     });
-    const expected = FISH.find((fish) => fish.id === 'kraken_eclipse')!;
+    const expected = FISH.find((fish) => fish.id === 'genesis_crown_dragon_whale')!;
     expect(result.status).toBe(200);
     expect(result.body.outcome).toBe('caught');
     expect(result.body.fish.id).toBe(expected.id);
-    expect(result.body.fish.rarity).toBe('sovereign');
+    expect(result.body.fish.rarity).toBe('eternal');
     expect(result.body.coin).toBe(expected.coin);
     const inventory = await h.ctx.db.query<{ species_id: string }>(
       'SELECT species_id FROM user_fish_inventory WHERE user_id = $1',
@@ -102,6 +106,69 @@ describe('fishing', () => {
     expect(inventory.rows.map((row) => row.species_id)).toEqual([expected.id]);
     expect(journal.rows).toEqual([{ species_id: expected.id, count: 1 }]);
     expect((await ledgerSum(player.id, 'coin')).bal).toBe(300 + expected.coin);
+  });
+
+  it('rejects snapped Tension Bar lines and allows next player to catch escaped Mythic Fish Boss', async () => {
+    const adminUser = await register(h);
+    await h.ctx.db.query(`UPDATE users SET role = 'admin' WHERE id = $1`, [adminUser.id]);
+    const p1 = await register(h);
+    const p2 = await register(h);
+    h.positions.set(p1.id, { room: 'ocean', x: 900, y: 780, at: h.clock.now });
+    h.positions.set(p2.id, { room: 'ocean', x: 930, y: 780, at: h.clock.now });
+    await h.ctx.db.query(
+      `INSERT INTO inventory_items (user_id, item_id, quantity, equipped_slot) VALUES ($1, 'boat_coracle', 1, 'boat'), ($2, 'boat_trawler', 1, 'boat'), ($2, 'rod_divine_radiance', 1, 'rod')`,
+      [p1.id, p2.id],
+    );
+
+    const summon = await api(h, 'POST', '/admin/fishing/mythic-event/summon', {
+      token: adminUser.token,
+      body: {
+        speciesId: 'kunpeng_divine_ray',
+        roomKind: 'ocean',
+        durationSeconds: 600,
+        rewardMultiplier: 2,
+        weakenOnSnap: true,
+      },
+    });
+    expect(summon.status).toBe(200);
+
+    // Player 1 hooks with weak twig rod and holds Space non-stop -> line snaps!
+    const hook1 = await api(h, 'POST', '/activities/fishing/mythic-hook', { token: p1.token });
+    expect(hook1.status).toBe(200);
+    // While p1 is fighting, p2 cannot steal the hook lock
+    const busyHook = await api(h, 'POST', '/activities/fishing/mythic-hook', { token: p2.token });
+    expect(busyHook.status).toBe(409);
+
+    h.clock.now += 4000;
+    const snapDone = await api(h, 'POST', '/activities/fishing/complete', {
+      token: p1.token,
+      body: {
+        runId: hook1.body.runId,
+        nonce: hook1.body.nonce,
+        tensionTelemetry: { holdIntervals: [{ startMs: 0, endMs: 12000 }], durationMs: 12000 },
+      },
+    });
+    expect(snapDone.status).toBe(200);
+    expect(snapDone.body.outcome).toBe('line_snapped');
+
+    // Boss escaped with +1 exhaustionStack -> Player 2 immediately hooks and wins Jackpot!
+    const hook2 = await api(h, 'POST', '/activities/fishing/mythic-hook', { token: p2.token });
+    expect(hook2.status).toBe(200);
+    expect(hook2.body.event.exhaustionStacks).toBe(1);
+    const solved2 = autoSolveTensionPlan(hook2.body.tensionPlan);
+    h.clock.now += solved2.durationMs + 200;
+    const winDone = await api(h, 'POST', '/activities/fishing/complete', {
+      token: p2.token,
+      body: {
+        runId: hook2.body.runId,
+        nonce: hook2.body.nonce,
+        tensionTelemetry: solved2,
+      },
+    });
+    expect(winDone.status).toBe(200);
+    expect(winDone.body.outcome).toBe('caught');
+    expect(winDone.body.isMythicBoss).toBe(true);
+    expect(winDone.body.coin).toBe(1350 * 2);
   });
   it('keeps the longest nibble sequence valid through the catch window', async () => {
     const p = await register(h);

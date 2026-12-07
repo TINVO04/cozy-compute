@@ -1,4 +1,4 @@
-import { FISH, type FishHabitat, type FishSpecies } from '@cozy/game-data';
+import { FISH, RARITY_ORDER, RARITY_REGISTRY, type FishHabitat, type FishSpecies } from '@cozy/game-data';
 import { useQuery } from '@tanstack/react-query';
 import { BookOpen, HelpCircle, Lock, Search, Trophy } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -16,16 +16,26 @@ const HABITAT_LABELS: Record<FishHabitat, string> = {
   mythic: 'Huyền Bí',
 };
 
-const DEFAULT_RARITY = { label: 'Phổ biến', color: '#94a3b8', bg: 'rgba(148, 163, 184, 0.15)' };
+const DEFAULT_RARITY = { label: 'Phổ biến', color: '#57534e', bg: '#f1f5f9', border: '#cbd5e1' };
 
-const RARITY_LABELS: Record<FishRarity, { label: string; color: string; bg: string }> = {
-  common: { label: 'Phổ biến', color: '#94a3b8', bg: 'rgba(148, 163, 184, 0.15)' },
-  rare: { label: 'Hiếm có', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.15)' },
-  epic: { label: 'Sử thi', color: '#c084fc', bg: 'rgba(192, 132, 252, 0.15)' },
-  legendary: { label: 'Huyền thoại', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.18)' },
-  defiant: { label: 'Nghịch Thiên', color: '#fb7185', bg: 'rgba(251, 113, 133, 0.18)' },
-  sovereign: { label: 'Chí Tôn', color: '#67e8f9', bg: 'rgba(103, 232, 249, 0.18)' },
+const LIGHT_RARITY_PALETTE: Record<string, { color: string; bg: string; border: string }> = {
+  common: { color: '#57534e', bg: '#f1f5f9', border: '#cbd5e1' },
+  rare: { color: '#0369a1', bg: '#e0f2fe', border: '#7dd3fc' },
+  epic: { color: '#7e22ce', bg: '#f3e8ff', border: '#d8b4fe' },
+  legendary: { color: '#b45309', bg: '#fef3c7', border: '#fcd34d' },
+  defiant: { color: '#be123c', bg: '#ffe4e6', border: '#fda4af' },
+  sovereign: { color: '#0e7490', bg: '#cffafe', border: '#67e8f9' },
+  divine: { color: '#854d0e', bg: '#fef9c3', border: '#facc15' },
+  eternal: { color: '#86198f', bg: '#fae8ff', border: '#e879f9' },
 };
+
+const RARITY_LABELS: Record<FishRarity, { label: string; color: string; bg: string; border: string }> =
+  Object.fromEntries(
+    RARITY_ORDER.map((r) => {
+      const p = LIGHT_RARITY_PALETTE[r] ?? DEFAULT_RARITY;
+      return [r, { label: RARITY_REGISTRY[r].label, color: p.color, bg: p.bg, border: p.border }];
+    }),
+  ) as Record<FishRarity, { label: string; color: string; bg: string; border: string }>;
 
 export function FishCompendium({ onClose }: { onClose: () => void }) {
   useFishArt();
@@ -57,11 +67,11 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
     staleTime: 60000,
   });
 
-  const allSpecies = speciesQuery.data ?? FISH;
+  const allSpecies = Array.isArray(speciesQuery.data) ? speciesQuery.data : FISH;
 
   const totalSpecies = allSpecies.length;
   const caughtSpeciesCount = journalMap.size;
-  const progressPercent = Math.round((caughtSpeciesCount / totalSpecies) * 100);
+  const progressPercent = totalSpecies > 0 ? Math.round((caughtSpeciesCount / totalSpecies) * 100) : 0;
 
   const filteredFish = useMemo(() => {
     return allSpecies.filter((f) => {
@@ -94,8 +104,8 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
         {/* Progress header banner */}
         <div
           style={{
-            background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.15), rgba(99, 102, 241, 0.15))',
-            border: '1px solid rgba(56, 189, 248, 0.3)',
+            background: 'linear-gradient(135deg, #f0f9ff 0%, #f5f3ff 100%)',
+            border: '1px solid #bae6fd',
             borderRadius: 14,
             padding: '14px 18px',
             display: 'flex',
@@ -103,31 +113,34 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
             gap: 8,
           }}
         >
-          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="row" style={{ gap: 8, fontWeight: 700, fontSize: 15, color: '#38bdf8' }}>
-              <Trophy size={18} style={{ color: '#f59e0b' }} />
+          <div className="row between wrap" style={{ alignItems: 'center', gap: 8 }}>
+            <span className="row" style={{ gap: 8, fontWeight: 700, fontSize: 15, color: 'var(--ink-info)' }}>
+              <Trophy size={18} style={{ color: '#b45309' }} />
               Tiến Độ Khai Phá Thủy Cung
             </span>
-            <span className="pill pill-primary" style={{ fontWeight: 700 }}>
+            <span className="pill pill-primary tabular" style={{ fontWeight: 700 }}>
               {caughtSpeciesCount} / {totalSpecies} loài ({progressPercent}%)
             </span>
           </div>
-          <Progress value={caughtSpeciesCount} max={totalSpecies} />
-          <div className="muted" style={{ fontSize: 12 }}>
-            Khám phá {totalSpecies} loài và biến thể nước mặn, nước ngọt cùng huyền tích cổ xưa tại Wobbly
-            Pier!
+          <Progress value={caughtSpeciesCount} max={Math.max(1, totalSpecies)} />
+          <div className="muted" style={{ fontSize: 12.5 }}>
+            Khám phá <strong className="tabular">{totalSpecies}</strong> loài và biến thể nước mặn, nước ngọt
+            cùng huyền tích cổ xưa tại Cầu Hóa An & Bến Thuyền!
           </div>
         </div>
 
         {/* Filter controls */}
-        <div
-          className="row"
-          style={{ justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
-        >
-          <div className="tabs" role="tablist">
+        <div className="stack" style={{ gap: 10 }}>
+          <div
+            className="tabs"
+            role="tablist"
+            aria-label="Môi trường sinh thái"
+            style={{ alignSelf: 'flex-start' }}
+          >
             <button
+              type="button"
               role="tab"
-              className="tab"
+              className="tab tabular"
               aria-selected={habitat === 'all'}
               onClick={() => {
                 setHabitat('all');
@@ -137,8 +150,9 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
               Tất cả ({totalSpecies})
             </button>
             <button
+              type="button"
               role="tab"
-              className="tab"
+              className="tab tabular"
               aria-selected={habitat === 'ocean'}
               onClick={() => {
                 setHabitat('ocean');
@@ -148,8 +162,9 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
               Biển Cả ({allSpecies.filter((f) => f.habitat === 'ocean').length})
             </button>
             <button
+              type="button"
               role="tab"
-              className="tab"
+              className="tab tabular"
               aria-selected={habitat === 'freshwater'}
               onClick={() => {
                 setHabitat('freshwater');
@@ -159,8 +174,9 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
               Nước Ngọt ({allSpecies.filter((f) => f.habitat === 'freshwater').length})
             </button>
             <button
+              type="button"
               role="tab"
-              className="tab"
+              className="tab tabular"
               aria-selected={habitat === 'mythic'}
               onClick={() => {
                 setHabitat('mythic');
@@ -171,12 +187,12 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
             </button>
           </div>
 
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <div className="fcomp-filters">
             <select
+              className="select"
               aria-label="Lọc bậc cá"
               value={rarityFilter}
               onChange={(e) => setRarityFilter(e.target.value as FishRarity | 'all')}
-              style={{ minHeight: 44, maxWidth: '100%' }}
             >
               <option value="all">Mọi bậc cá</option>
               {Object.entries(RARITY_LABELS).map(([id, meta]) => (
@@ -187,35 +203,31 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
             </select>
             <div style={{ position: 'relative' }}>
               <input
+                className="input"
                 type="text"
+                aria-label="Tìm loài cá"
                 placeholder="Tìm loài cá…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                style={{
-                  padding: '6px 12px 6px 28px',
-                  fontSize: 13,
-                  borderRadius: 8,
-                  background: 'var(--surface-2)',
-                  border: '1px solid var(--border)',
-                  color: 'var(--text)',
-                }}
+                style={{ paddingLeft: 32, width: '100%' }}
               />
               <Search
-                size={14}
-                style={{ position: 'absolute', left: 8, top: 9, color: 'var(--text-muted)' }}
+                size={15}
+                style={{
+                  position: 'absolute',
+                  left: 10,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: 'var(--muted)',
+                  pointerEvents: 'none',
+                }}
               />
             </div>
             <select
+              className="select"
+              aria-label="Lọc trạng thái thu phục"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'all' | 'caught' | 'uncaught')}
-              style={{
-                padding: '6px 10px',
-                fontSize: 13,
-                borderRadius: 8,
-                background: 'var(--surface-2)',
-                border: '1px solid var(--border)',
-                color: 'var(--text)',
-              }}
             >
               <option value="all">Mọi trạng thái</option>
               <option value="caught">Đã bắt</option>
@@ -232,136 +244,75 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
             body="Hãy thử thay đổi từ khóa hoặc bộ lọc môi trường sinh thái."
           />
         ) : (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))',
-              gap: 12,
-              maxHeight: '62vh',
-              overflowY: 'auto',
-              paddingRight: 4,
-            }}
-          >
+          <div className="fcomp-grid">
             {filteredFish.map((fish) => {
               const entry = journalMap.get(fish.id);
               const isCaught = Boolean(entry);
               const rarityMeta = RARITY_LABELS[fish.rarity as FishRarity] ?? DEFAULT_RARITY;
 
               return (
-                <div
+                <button
                   key={fish.id}
-                  className={isCaught ? (FISH_EFFECT_CLASS[fish.id] ?? '') : ''}
+                  type="button"
+                  className={`fcomp-card ${isCaught ? (FISH_EFFECT_CLASS[fish.id] ?? '') : 'fcomp-card--locked'}`}
                   onClick={() => {
                     play('click');
                     setInspectFish({ fish, entry });
                   }}
-                  style={{
-                    background: isCaught ? 'var(--surface-1)' : 'rgba(15, 23, 42, 0.45)',
-                    border: isCaught
-                      ? `1px solid ${rarityMeta.color}44`
-                      : '1px dashed rgba(148, 163, 184, 0.25)',
-                    borderRadius: 12,
-                    padding: 12,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 8,
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                    position: 'relative',
-                    boxShadow: isCaught ? `0 4px 12px ${rarityMeta.color}15` : undefined,
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                    e.currentTarget.style.borderColor = isCaught ? rarityMeta.color : 'var(--primary)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'none';
-                    e.currentTarget.style.borderColor = isCaught
-                      ? `${rarityMeta.color}44`
-                      : 'rgba(148, 163, 184, 0.25)';
-                  }}
+                  style={isCaught ? { borderColor: rarityMeta.border } : undefined}
                 >
-                  {/* Habitat badge */}
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: 8,
-                      left: 8,
-                      fontSize: 10,
-                      fontWeight: 600,
-                      padding: '2px 6px',
-                      borderRadius: 6,
-                      background: 'rgba(15, 23, 42, 0.7)',
-                      color: '#94a3b8',
-                    }}
-                  >
-                    {HABITAT_LABELS[fish.habitat]}
-                  </div>
-
-                  {/* Catch count badge */}
-                  {isCaught ? (
-                    <div
+                  <div className="row between" style={{ width: '100%', gap: 4 }}>
+                    <span
                       style={{
-                        position: 'absolute',
-                        top: 8,
-                        right: 8,
                         fontSize: 10,
                         fontWeight: 700,
                         padding: '2px 6px',
                         borderRadius: 6,
-                        background: rarityMeta.bg,
-                        color: rarityMeta.color,
-                        border: `1px solid ${rarityMeta.color}55`,
+                        background: 'var(--surface-3)',
+                        color: 'var(--ink-2)',
                       }}
                     >
-                      x{entry?.count}
-                    </div>
-                  ) : (
-                    <div
-                      style={{
-                        position: 'absolute',
-                        top: 8,
-                        right: 8,
-                        fontSize: 10,
-                        color: '#64748b',
-                      }}
-                    >
-                      <Lock size={12} />
-                    </div>
-                  )}
+                      {HABITAT_LABELS[fish.habitat]}
+                    </span>
+
+                    {isCaught ? (
+                      <span
+                        className="tabular"
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 700,
+                          padding: '2px 6px',
+                          borderRadius: 6,
+                          background: rarityMeta.bg,
+                          color: rarityMeta.color,
+                          border: `1px solid ${rarityMeta.border}`,
+                        }}
+                      >
+                        ×{entry?.count}
+                      </span>
+                    ) : (
+                      <span style={{ color: 'var(--muted)', display: 'inline-flex', alignItems: 'center' }}>
+                        <Lock size={12} />
+                      </span>
+                    )}
+                  </div>
 
                   {/* Pixel Art Sprite */}
-                  <div
-                    style={{
-                      height: 80,
-                      width: '100%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      marginTop: 10,
-                    }}
-                  >
+                  <div className="fcomp-art">
                     <img
                       src={fishIcon(fish.id, 3, !isCaught)}
                       alt={isCaught ? fish.name : 'Chưa khám phá'}
                       className={isCaught ? 'fish-3d-float' : ''}
-                      style={{
-                        maxWidth: '90%',
-                        maxHeight: '90%',
-                        objectFit: 'contain',
-                        imageRendering: 'auto',
-                      }}
                     />
                   </div>
 
                   {/* Name and stats */}
-                  <div className="stack" style={{ gap: 2, textAlign: 'center', width: '100%' }}>
+                  <div className="stack" style={{ gap: 3, textAlign: 'center', width: '100%' }}>
                     <div
                       style={{
                         fontWeight: 700,
                         fontSize: 13,
-                        color: isCaught ? 'var(--text)' : '#64748b',
+                        color: isCaught ? 'var(--ink)' : 'var(--ink-2)',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
@@ -371,29 +322,31 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
                       {isCaught ? fish.name : '???'}
                     </div>
 
-                    <div className="row" style={{ justifyContent: 'center', gap: 6, fontSize: 11 }}>
-                      <span style={{ color: rarityMeta.color, fontWeight: 600 }}>{rarityMeta.label}</span>
-                    </div>
+                    <span style={{ color: rarityMeta.color, fontSize: 11, fontWeight: 700 }}>
+                      {rarityMeta.label}
+                    </span>
 
                     {isCaught && entry ? (
                       <div
+                        className="tabular"
                         style={{
                           fontSize: 11,
-                          color: '#38bdf8',
-                          fontWeight: 600,
-                          marginTop: 2,
-                          background: 'rgba(56, 189, 248, 0.1)',
-                          borderRadius: 4,
-                          padding: '2px 4px',
+                          color: 'var(--ink-info)',
+                          fontWeight: 700,
+                          background: '#e0f2fe',
+                          borderRadius: 6,
+                          padding: '2px 6px',
                         }}
                       >
                         Kỷ lục: {entry.maxSizeCm} cm
                       </div>
                     ) : (
-                      <div style={{ fontSize: 11, color: '#475569', fontStyle: 'italic' }}>Chưa thu phục</div>
+                      <div style={{ fontSize: 11, color: 'var(--muted)', fontStyle: 'italic' }}>
+                        Chưa thu phục
+                      </div>
                     )}
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -507,7 +460,7 @@ function FishDetailModal({
             style={{
               background: rarity.bg,
               color: rarity.color,
-              borderColor: rarity.color,
+              borderColor: rarity.border,
               fontWeight: 700,
             }}
           >
@@ -515,13 +468,9 @@ function FishDetailModal({
           </span>
           <span className="pill pill-primary">Khu vực: {HABITAT_LABELS[fish.habitat]}</span>
           {isCaught ? (
-            <span className="pill" style={{ background: 'rgba(34, 197, 94, 0.15)', color: '#22c55e' }}>
-              Đã bắt: {entry?.count} lần
-            </span>
+            <span className="pill pill-success tabular">Đã bắt: {entry?.count} lần</span>
           ) : (
-            <span className="pill" style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444' }}>
-              Chưa bắt được
-            </span>
+            <span className="pill pill-danger">Chưa bắt được</span>
           )}
         </div>
 
@@ -531,27 +480,28 @@ function FishDetailModal({
             fontSize: 14,
             lineHeight: 1.6,
             textAlign: 'center',
-            color: isCaught ? 'var(--text)' : 'var(--text-muted)',
+            color: isCaught ? 'var(--ink)' : 'var(--muted)',
             fontStyle: isCaught ? 'normal' : 'italic',
             padding: '0 12px',
           }}
         >
           {isCaught
             ? fish.description
-            : 'Loài cá bí ẩn mang hình dáng kỳ lạ này vẫn đang bơi lội dưới đáy sâu. Hãy thả cần câu thật chuẩn xác tại bến Wobbly Pier để khai phá nó!'}
+            : 'Loài cá bí ẩn mang hình dáng kỳ lạ này vẫn đang bơi lội dưới đáy sâu. Hãy thả cần câu thật chuẩn xác tại Cầu Hóa An & Bến Thuyền để khai phá nó!'}
         </div>
 
         {/* Personal Best Catch Record */}
         {isCaught && entry ? (
           <div
+            className="tabular"
             style={{
               width: '100%',
               background: 'var(--surface-2)',
-              border: '1px solid var(--border)',
+              border: '1px solid var(--line)',
               borderRadius: 12,
               padding: 14,
               display: 'grid',
-              gridTemplateColumns: 'repeat(2, 1fr)',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
               gap: 12,
             }}
           >
@@ -559,8 +509,8 @@ function FishDetailModal({
               <span className="muted" style={{ fontSize: 11 }}>
                 Chiều dài kỷ lục
               </span>
-              <strong style={{ fontSize: 16, color: '#38bdf8' }}>{entry.maxSizeCm} cm</strong>
-              <span className="muted" style={{ fontSize: 10 }}>
+              <strong style={{ fontSize: 16, color: 'var(--ink-info)' }}>{entry.maxSizeCm} cm</strong>
+              <span className="muted" style={{ fontSize: 10.5 }}>
                 (Khoảng size: {fish.minSizeCm} - {fish.maxSizeCm} cm)
               </span>
             </div>
@@ -568,8 +518,8 @@ function FishDetailModal({
               <span className="muted" style={{ fontSize: 11 }}>
                 Cân nặng kỷ lục
               </span>
-              <strong style={{ fontSize: 16, color: '#f59e0b' }}>{entry.maxWeightKg} kg</strong>
-              <span className="muted" style={{ fontSize: 10 }}>
+              <strong style={{ fontSize: 16, color: 'var(--ink-warn)' }}>{entry.maxWeightKg} kg</strong>
+              <span className="muted" style={{ fontSize: 10.5 }}>
                 Thước đo tỷ lệ thực tế
               </span>
             </div>
@@ -583,7 +533,10 @@ function FishDetailModal({
               <span className="muted" style={{ fontSize: 11 }}>
                 Giá trị giao dịch
               </span>
-              <span className="row" style={{ gap: 4, fontSize: 13, fontWeight: 700 }}>
+              <span
+                className="row"
+                style={{ gap: 4, fontSize: 13, fontWeight: 700, color: 'var(--ink-warn)' }}
+              >
                 <CoinIcon size={14} /> +{fish.coin} Xu
               </span>
             </div>

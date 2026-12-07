@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Client } from '@colyseus/core';
+import type { AuthContext, Client } from '@colyseus/core';
 import {
   MARTIAL_BLOCKERS,
   MARTIAL_DASH_MS,
@@ -22,9 +22,9 @@ import {
   type MartialRank,
   type MartialSnapshot,
 } from '@cozy/game-data';
-import type { SessionInfo } from '../api.js';
 import type { PlayerState } from '../schema.js';
-import { BaseRoom, getDeps, type ClientData } from './base.js';
+import { BaseRoom, getDeps, type AuthenticatedSession, type ClientData } from './base.js';
+import { consumeEntryTicket } from '../security/redis-security.js';
 
 type Cast = MartialEffect & { sid: string; at: number; matchId?: string };
 type Dash = {
@@ -34,6 +34,13 @@ type Dash = {
   elapsed: number;
   hit: boolean;
 };
+
+export interface MartialSession extends AuthenticatedSession {
+  martial: { weapon: MartialFighter['weapon']; learned: string[] };
+}
+
+const MAX_RESULT_RETRY_ATTEMPTS = 20;
+
 /** Inputs only: ownership, aiming, hit tests, timers and results all originate here. */
 export class MartialRoom extends BaseRoom {
   override maxClients = 100;
@@ -47,9 +54,10 @@ export class MartialRoom extends BaseRoom {
   private lastSnapshot = 0;
   private lastRankRefresh = 0;
   private nextRequest = new Map<string, number>();
+  private nextSocialAction = new Map<string, number>();
   private pendingResults = new Map<
     string,
-    { winner: MartialFighter; loser: MartialFighter; retryAt: number; busy: boolean }
+    { winner: MartialFighter; loser: MartialFighter; retryAt: number; busy: boolean; attempts: number }
   >();
 
   protected world() {
@@ -59,48 +67,68 @@ export class MartialRoom extends BaseRoom {
     return 'martial';
   }
   protected override playerSpeedFor(d: ClientData, p: PlayerState) {
-    const sid = this.clientForUser(p.userId)?.sessionId ?? '';
+    const sid = this.sessionIdForUser(p.userId) ?? '';
     return this.dashes.has(sid) || this.casts.some((c) => c.sid === sid) ? 0 : super.playerSpeedFor(d, p);
   }
   override onCreate() {
-    this.autoDispose = false;
+    // Allow empty arena rooms to dispose cleanly instead of leaking immortal intervals/timers.
+    this.autoDispose = true;
     this.setup();
     this.state.kind = 'martial';
     this.state.label = 'Đại hội Võ thuật';
-    this.onMessage('martial:action', (client, raw: unknown) => {
-      if (!this.state.players.get(client.sessionId)?.connected) return;
-      if (!raw || typeof raw !== 'object') return;
-      const msg = raw as { action?: unknown; target?: unknown; skill?: unknown };
-      const now = Date.now();
-      if (now < (this.nextRequest.get(client.sessionId) ?? 0)) return;
-      this.nextRequest.set(client.sessionId, now + 100);
-      if (msg.action === 'cast' && typeof msg.skill === 'string') this.cast(client, msg.skill);
-      else if (msg.action === 'learn' && typeof msg.skill === 'string') void this.learn(client, msg.skill);
-      else if (msg.action === 'invite' && typeof msg.target === 'string') this.invite(client, msg.target);
-      else if (msg.action === 'accept' && typeof msg.target === 'string') this.accept(client, msg.target);
-      else if (msg.action === 'decline')
-        this.invites = this.invites.filter((i) => i.to !== client.sessionId && i.from !== client.sessionId);
-      else if (msg.action === 'forfeit') this.forfeit(client.sessionId);
-      else if (msg.action === 'sync') this.snapshot(client);
-    });
+    this.onSecureMessage(
+      'martial:action',
+      { bucket: 'ws.martial.action', capacity: 14, refillPerSec: 10, maxBytes: 256 },
+      (client, raw: unknown) => {
+        if (!this.state.players.get(client.sessionId)?.connected) return;
+        if (!raw || typeof raw !== 'object') return;
+        const msg = raw as { action?: unknown; target?: unknown; skill?: unknown };
+        const now = Date.now();
+        if (now < (this.nextRequest.get(client.sessionId) ?? 0)) return;
+        this.nextRequest.set(client.sessionId, now + 100);
+        if (msg.action === 'cast' && typeof msg.skill === 'string') this.cast(client, msg.skill);
+        else if (msg.action === 'learn' && typeof msg.skill === 'string') void this.learn(client, msg.skill);
+        else if (msg.action === 'invite' && typeof msg.target === 'string') {
+          if (now < (this.nextSocialAction.get(client.sessionId) ?? 0)) return;
+          this.nextSocialAction.set(client.sessionId, now + 1000);
+          this.invite(client, msg.target);
+        } else if (msg.action === 'accept' && typeof msg.target === 'string') this.accept(client, msg.target);
+        else if (msg.action === 'decline') {
+          if (now < (this.nextSocialAction.get(client.sessionId) ?? 0)) return;
+          this.nextSocialAction.set(client.sessionId, now + 500);
+          this.invites = this.invites.filter((i) => i.to !== client.sessionId && i.from !== client.sessionId);
+        } else if (msg.action === 'forfeit') this.forfeit(client.sessionId);
+        else if (msg.action === 'sync') {
+          if (now < (this.nextSocialAction.get(client.sessionId) ?? 0)) return;
+          this.nextSocialAction.set(client.sessionId, now + 1000);
+          this.snapshot(client);
+        }
+      },
+    );
     void this.refreshRanks();
   }
 
-  override async onAuth(client: Client, options: { token?: string }) {
-    const session = (await super.onAuth(client, options)) as SessionInfo;
-    if (!(await getDeps().redis.getdel('martial:entry:' + session.userId)))
+  protected static override async authorizeJoin(
+    session: AuthenticatedSession,
+    _options: Record<string, unknown>,
+    _context?: AuthContext,
+  ): Promise<MartialSession> {
+    if (!(await consumeEntryTicket(getDeps()?.redis, 'martial:entry:' + session.userId))) {
       throw new Error('Hãy đến cổng chùa để vào Đại hội Võ thuật.');
+    }
     const [account, learned] = await Promise.all([
       getDeps().api.cave({ userId: session.userId, action: 'load', requestId: randomUUID() }),
       getDeps().redis.smembers(`martial:skills:${session.userId}`),
     ]);
     return { ...session, martial: { weapon: account.weapon, learned } };
   }
-  override onJoin(
-    client: Client,
-    options: unknown,
-    session: SessionInfo & { martial: { weapon: MartialFighter['weapon']; learned: string[] } },
-  ) {
+
+  override async onAuth(client: Client, options: { token?: string }, context?: AuthContext) {
+    const session = (await super.onAuth(client, options, context)) as AuthenticatedSession;
+    return MartialRoom.authorizeJoin(session, (options ?? {}) as Record<string, unknown>, context);
+  }
+
+  override onJoin(client: Client, options: unknown, session: MartialSession) {
     for (const f of this.fighters.values())
       if (f.userId === session.userId) {
         this.forfeit(f.sid);
@@ -130,6 +158,7 @@ export class MartialRoom extends BaseRoom {
     if (!this.state.players.has(client.sessionId)) {
       this.fighters.delete(client.sessionId);
       this.nextRequest.delete(client.sessionId);
+      this.nextSocialAction.delete(client.sessionId);
     }
   }
   private notice(client: Client, text: string) {
@@ -300,6 +329,8 @@ export class MartialRoom extends BaseRoom {
     this.match = null;
     this.casts = [];
     this.dashes.clear();
+    this.nextSocialAction.delete(match.a);
+    this.nextSocialAction.delete(match.b);
     const winner = winnerSid ? this.fighters.get(winnerSid) : undefined;
     const loser = winner ? this.fighters.get(match.a === winnerSid ? match.b : match.a) : undefined;
     this.result = winner ? `${winner.name} thắng trận!` : 'Hết giờ — hai võ sĩ hòa nhau.';
@@ -309,6 +340,7 @@ export class MartialRoom extends BaseRoom {
         loser: { ...loser },
         retryAt: 0,
         busy: false,
+        attempts: 0,
       });
     for (const sid of [match.a, match.b]) {
       const f = this.fighters.get(sid);
@@ -324,9 +356,10 @@ export class MartialRoom extends BaseRoom {
   }
   private async saveResult(
     id: string,
-    item: { winner: MartialFighter; loser: MartialFighter; retryAt: number; busy: boolean },
+    item: { winner: MartialFighter; loser: MartialFighter; retryAt: number; busy: boolean; attempts: number },
   ) {
     item.busy = true;
+    item.attempts++;
     try {
       // Atomic, idempotent Elo update across all arena rooms. Same pair earns rating once per 10 minutes.
       await getDeps().redis.eval(
@@ -353,7 +386,11 @@ export class MartialRoom extends BaseRoom {
       this.pendingResults.delete(id);
       await this.refreshRanks();
     } catch {
-      item.retryAt = Date.now() + 3000;
+      if (item.attempts >= MAX_RESULT_RETRY_ATTEMPTS) {
+        this.pendingResults.delete(id);
+      } else {
+        item.retryAt = Date.now() + 3000;
+      }
     } finally {
       item.busy = false;
     }
@@ -452,9 +489,13 @@ export class MartialRoom extends BaseRoom {
     this.casts = this.casts.filter((c) => c.at > now);
     for (const c of ready) this.resolve(c, now);
     if (this.match && now >= this.match.endsAt) {
-      const a = this.fighters.get(this.match.a)!,
-        b = this.fighters.get(this.match.b)!;
-      this.finish(a.hp === b.hp ? undefined : a.hp > b.hp ? a.sid : b.sid);
+      const a = this.fighters.get(this.match.a);
+      const b = this.fighters.get(this.match.b);
+      if (!a || !b) {
+        this.finish(a?.sid ?? b?.sid);
+      } else {
+        this.finish(a.hp === b.hp ? undefined : a.hp > b.hp ? a.sid : b.sid);
+      }
     }
     for (const [id, item] of this.pendingResults)
       if (!item.busy && now >= item.retryAt) void this.saveResult(id, item);

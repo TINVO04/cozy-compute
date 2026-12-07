@@ -212,9 +212,9 @@ export function paintBidaInterior(): HTMLCanvasElement {
   }
   r(ctx, '#78350f', 0, 60, BIDA_W, 4);
 
-  const signX = BIDA_W / 2 - 130;
+  const signX = 112;
   const signY = 10;
-  const signW = 260;
+  const signW = 240;
   const signH = 32;
 
   r(ctx, '#09090b', signX - 2, signY - 2, signW + 4, signH + 4);
@@ -222,51 +222,56 @@ export function paintBidaInterior(): HTMLCanvasElement {
   r(ctx, '#d4af37', signX + 1, signY + 1, signW - 2, signH - 2);
   r(ctx, '#0f172a', signX + 3, signY + 3, signW - 6, signH - 6);
 
-  oval(ctx, '#d4af37', signX + 22, signY + 16, 10, 10);
-  oval(ctx, '#09090b', signX + 22, signY + 16, 8, 8);
-  oval(ctx, '#f8fafc', signX + 22, signY + 16, 4, 4);
-  ctx.font = '800 6px sans-serif';
+  oval(ctx, '#d4af37', signX + 20, signY + 16, 10, 10);
+  oval(ctx, '#09090b', signX + 20, signY + 16, 8, 8);
+  oval(ctx, '#f8fafc', signX + 20, signY + 16, 4, 4);
+  ctx.font = '800 6px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.fillStyle = '#09090b';
   ctx.textAlign = 'center';
-  ctx.fillText('8', signX + 22, signY + 18);
+  ctx.textBaseline = 'middle';
+  ctx.fillText('8', signX + 20, signY + 16.5);
 
-  ctx.font = '900 11px "Inter", sans-serif';
+  ctx.font = '900 10.5px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.fillStyle = '#facc15';
   ctx.textAlign = 'center';
-  ctx.fillText('CLB BIDA H2S · BIÊN HÒA', signX + signW / 2 + 6, signY + 15);
+  ctx.fillText('CLB BIDA H2S · BIÊN HÒA', signX + signW / 2 + 8, signY + 12.5, signW - 44);
 
-  ctx.font = '600 6.5px "Inter", sans-serif';
+  ctx.font = '700 6.2px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.fillStyle = '#67e8f9';
-  ctx.fillText('BÀN THI ĐẤU QUỐC TẾ · TRẢNG DÀI · ĐỒNG NAI', signX + signW / 2 + 6, signY + 25);
+  ctx.fillText('BÀN THI ĐẤU QUỐC TẾ · TRẢNG DÀI · ĐỒNG NAI', signX + signW / 2 + 8, signY + 23, signW - 44);
 
-  function drawCueRack(rx: number, ry: number) {
-    r(ctx, '#451a03', rx, ry, 36, 40);
-    r(ctx, '#78350f', rx + 2, ry + 2, 32, 36);
+  function drawCueRack(rx: number, ry: number, compact = false) {
+    const rh = compact ? 28 : 40;
+    r(ctx, '#451a03', rx, ry, 36, rh);
+    r(ctx, '#78350f', rx + 2, ry + 2, 32, rh - 4);
     for (let i = 0; i < 6; i++) {
       const cx = rx + 5 + i * 5;
-      r(ctx, i % 2 === 0 ? '#fef08a' : '#09090b', cx, ry + 4, 2, 32);
-      r(ctx, '#38bdf8', cx, ry + 4, 2, 4);
-      r(ctx, '#d97706', cx, ry + 26, 2, 10);
+      r(ctx, i % 2 === 0 ? '#fef08a' : '#09090b', cx, ry + 4, 2, rh - 8);
+      r(ctx, '#38bdf8', cx, ry + 4, 2, 3);
+      r(ctx, '#d97706', cx, ry + rh - 12, 2, 8);
     }
-    r(ctx, '#291809', rx - 2, ry + 36, 40, 4);
-    r(ctx, '#0284c7', rx + 4, ry + 34, 4, 3);
-    r(ctx, '#0284c7', rx + 12, ry + 34, 4, 3);
+    r(ctx, '#291809', rx - 2, ry + rh - 4, 40, 4);
+    r(ctx, '#0284c7', rx + 4, ry + rh - 6, 4, 3);
+    r(ctx, '#0284c7', rx + 12, ry + rh - 6, 4, 3);
   }
 
-  drawCueRack(28, 12);
-  drawCueRack(BIDA_W - 64, 12);
+  // Left wall rack mounted cleanly above the bar counter (y=6..34 < barY=38.4, zero overlap!)
+  drawCueRack(40, 6, true);
+  drawCueRack(BIDA_W - 60, 10, false);
 
-  const boardX = BIDA_W - 145;
-  r(ctx, '#09090b', boardX, 12, 65, 34);
-  r(ctx, '#1e293b', boardX + 2, 14, 61, 30);
+  // Tournament scoreboard cleanly spaced between center signboard (ends x=352) and right cue rack (x=452)
+  const boardX = 368;
+  r(ctx, '#09090b', boardX, 10, 68, 34);
+  r(ctx, '#1e293b', boardX + 2, 12, 64, 30);
   ctx.font = '700 6px monospace';
   ctx.fillStyle = '#ef4444';
   ctx.textAlign = 'left';
-  ctx.fillText('TOURNAMENT LIVE', boardX + 5, 22);
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText('TOURNAMENT LIVE', boardX + 5, 20);
   ctx.fillStyle = '#22c55e';
-  ctx.fillText('P1: 80 PTS', boardX + 5, 30);
+  ctx.fillText('P1: 80 PTS', boardX + 5, 28);
   ctx.fillStyle = '#eab308';
-  ctx.fillText('P2: 60 PTS', boardX + 5, 38);
+  ctx.fillText('P2: 60 PTS', boardX + 5, 36);
 
   // 3. BAR COUNTER
   const barX = 1 * TILE + 4;
@@ -333,24 +338,37 @@ export function drawBidaPerson(person: BidaPerson): HTMLCanvasElement {
 
   const { hairColor, shirtColor, pose } = person.avatarStyle;
 
-  oval(ctx, hairColor, 16, 12, 7, 7);
-  oval(ctx, '#fed7aa', 16, 14, 5, 5);
+  // Ground contact shadow
+  oval(ctx, 'rgba(9, 9, 11, 0.36)', 16, 46, 9, 2.5);
+
+  // Head with crisp dark outline and warm peach skin
+  oval(ctx, '#09090b', 16, 12, 8, 8);
+  oval(ctx, hairColor, 16, 11, 7, 7);
+  oval(ctx, '#f5cba7', 16, 14, 5, 5);
   r(ctx, '#0f172a', 14, 13, 1, 2);
   r(ctx, '#0f172a', 18, 13, 1, 2);
-  r(ctx, '#9a3412', 15, 17, 3, 1);
+  r(ctx, '#b91c1c', 15, 17, 3, 1);
 
+  // Torso with crisp silhouette outline and arms
+  r(ctx, '#09090b', 10, 19, 12, 16);
   r(ctx, shirtColor, 11, 20, 10, 14);
+  r(ctx, shirtColor, 8, 21, 3, 9);
+  r(ctx, shirtColor, 21, 21, 3, 9);
+  r(ctx, '#f5cba7', 8, 29, 3, 3);
+  r(ctx, '#f5cba7', 21, 29, 3, 3);
 
   if (pose === 'manager' || pose === 'referee') {
     r(ctx, '#ffffff', 14, 20, 4, 3);
     r(ctx, '#09090b', 15, 23, 2, 7);
   }
 
+  // Trousers & shoes
+  r(ctx, '#09090b', 11, 34, 10, 11);
   r(ctx, '#1e293b', 12, 34, 4, 10);
   r(ctx, '#1e293b', 17, 34, 4, 10);
 
-  r(ctx, '#0f172a', 11, 44, 5, 3);
-  r(ctx, '#0f172a', 17, 44, 5, 3);
+  r(ctx, '#0f172a', 11, 43, 5, 3);
+  r(ctx, '#0f172a', 17, 43, 5, 3);
 
   if (pose === 'player') {
     ctx.strokeStyle = '#facc15';

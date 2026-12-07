@@ -4,9 +4,20 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: always
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 256
+    mem_limit: 256m
+    tmpfs:
+      - /tmp
     ports:
       - '80:80'
       - '443:443'
+    networks:
+      - edge
+      - app_internal
     environment:
       CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-${GAME_DOMAIN:-localhost}}
     volumes:
@@ -34,6 +45,18 @@ services:
       args:
         COZY_RELEASE_SHA: ${COZY_IMAGE_TAG:-local}
     restart: always
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 128
+    mem_limit: 128m
+    tmpfs:
+      - /tmp
+      - /data
+      - /config
+    networks:
+      - app_internal
 
   api:
     image: cozy-compute/api:${COZY_IMAGE_TAG:-local}
@@ -41,17 +64,34 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     restart: always
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 256
+    mem_limit: 768m
+    tmpfs:
+      - /tmp
+    networks:
+      - edge
+      - app_internal
+      - data_internal
     environment:
       NODE_ENV: production
       API_PORT: 8787
       API_HOST: 0.0.0.0
-      DATABASE_URL: postgres://${POSTGRES_USER:-cozy}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cozy}
-      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgres://${POSTGRES_USER:-cozy}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cozy}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       PUBLIC_WEB_ORIGIN: https://${GAME_DOMAIN:-localhost}
-      INTERNAL_SECRET: ${INTERNAL_SECRET}
+      EXTRA_CORS_ORIGINS: ${EXTRA_CORS_ORIGINS:-tauri://localhost,http://tauri.localhost,https://tauri.localhost}
+      TRUST_PROXY: ${TRUST_PROXY:-loopback,uniquelocal}
+      TRUST_CLOUDFLARE_HEADERS: ${TRUST_CLOUDFLARE_HEADERS:-false}
+      ALLOW_PRIVATE_UPSTREAM_URLS: ${ALLOW_PRIVATE_UPSTREAM_URLS:-false}
+      SECURITY_RATE_LIMIT_SCALE: ${SECURITY_RATE_LIMIT_SCALE:-1}
+      DISABLE_AUTO_BAN: ${DISABLE_AUTO_BAN:-false}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Set INTERNAL_SECRET}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-admin@cozy.local}
       LITELLM_URL: http://litellm:4000
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY}
       PUBLIC_GATEWAY_URL: https://${GAME_DOMAIN:-localhost}/v1
     healthcheck:
       test:
@@ -79,12 +119,29 @@ services:
       context: .
       dockerfile: apps/realtime/Dockerfile
     restart: always
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 256
+    mem_limit: 768m
+    tmpfs:
+      - /tmp
+    networks:
+      - app_internal
+      - data_internal
     environment:
       NODE_ENV: production
       REALTIME_PORT: 2567
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       API_INTERNAL_URL: http://api:8787
-      INTERNAL_SECRET: ${INTERNAL_SECRET}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Set INTERNAL_SECRET}
+      PUBLIC_WEB_ORIGIN: https://${GAME_DOMAIN:-localhost}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://${GAME_DOMAIN:-localhost},tauri://localhost,http://tauri.localhost,https://tauri.localhost}
+      TRUST_PROXY: ${TRUST_PROXY:-loopback,uniquelocal}
+      MAX_WS_PER_IP: ${MAX_WS_PER_IP:-12}
+      MAX_WS_PER_USER: ${MAX_WS_PER_USER:-2}
+      MAX_REALTIME_CCU: ${MAX_REALTIME_CCU:-2000}
+      MAX_REALTIME_ROOMS: ${MAX_REALTIME_ROOMS:-500}
     depends_on:
       redis:
         condition: service_healthy
@@ -105,9 +162,14 @@ services:
   postgres:
     image: postgres:17-alpine
     restart: always
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 256
+    mem_limit: 1g
+    networks:
+      - data_internal
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-cozy}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-cozy}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -121,11 +183,32 @@ services:
   redis:
     image: redis:7-alpine
     restart: always
-    command: ['redis-server', '--appendonly', 'yes']
+    cap_drop: [ALL]
+    cap_add: [SETGID, SETUID, CHOWN, DAC_OVERRIDE]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 128
+    mem_limit: 384m
+    networks:
+      - data_internal
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - |
+        set -- redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy volatile-lru --maxclients 1000 --timeout 300 --rename-command FLUSHALL "" --rename-command FLUSHDB "" --rename-command CONFIG "" --rename-command DEBUG "" --rename-command MODULE ""
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          set -- "$$@" --requirepass "$$REDIS_PASSWORD"
+        fi
+        exec "$$@"
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
+      test:
+        [
+          'CMD-SHELL',
+          'if [ -n "$$REDIS_PASSWORD" ]; then REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping; else redis-cli ping; fi',
+        ]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -133,11 +216,18 @@ services:
   litellm:
     image: ghcr.io/berriai/litellm:main-stable
     restart: always
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 256
+    mem_limit: 1g
+    networks:
+      - edge
+      - app_internal
+      - data_internal
     command: ['--config', '/etc/cozy-litellm/config.yaml', '--port', '4000']
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-cozy}:${POSTGRES_PASSWORD}@postgres:5432/litellm
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
-      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-cozy}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/litellm
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?Set LITELLM_SALT_KEY}
       STORE_MODEL_IN_DB: 'True'
       UPSTREAM_KEY_1: ${UPSTREAM_KEY_1:-}
       UPSTREAM_KEY_2: ${UPSTREAM_KEY_2:-}
@@ -156,6 +246,13 @@ services:
       timeout: 5s
       retries: 30
       start_period: 30s
+
+networks:
+  edge:
+  app_internal:
+    internal: true
+  data_internal:
+    internal: true
 
 volumes:
   pgdata:

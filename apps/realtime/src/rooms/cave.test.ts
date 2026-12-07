@@ -1,45 +1,81 @@
 import type { Client } from '@colyseus/core';
 import {
+  CAVE_DODGE,
   CAVE_GATE,
+  CAVE_POTION,
   CAVE_SHOP,
+  CAVE_SPAWN,
   CAVE_STAIRS,
   DEFAULT_APPEARANCE,
+  caveFloorLayout,
+  emptyCaveResources,
+  isWalkable,
   type CaveAccount,
+  type CaveBlessingId,
+  type CaveChest,
+  type CaveEffect,
   type CaveEnemy,
+  type CaveFloorLayout,
   type CaveOre,
 } from '@cozy/game-data';
 import type { Redis } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../api.js';
 import { PlayerState, RoomState } from '../schema.js';
-import { BaseRoom, setDeps } from './base.js';
+import { BaseRoom, setDeps, type WorldSpec } from './base.js';
 import { CaveRoom } from './cave.js';
 import type { CaveCombat } from './cave-combat.js';
 
 interface Internals {
   combat: CaveCombat;
   floor: number;
+  layout: CaveFloorLayout;
   hp: number;
+  maxHp: number;
   nextAction: number;
   busy: boolean;
   account: CaveAccount;
   enemies: CaveEnemy[];
   ores: CaveOre[];
+  chest: CaveChest | null;
+  shrineChoices: CaveBlessingId[] | null;
+  activeBlessings: CaveBlessingId[];
+  comboCount: number;
+  dodgeCooldownUntil: number;
+  dodgeInvulnUntil: number;
+  potionCooldownUntil: number;
+  rng: () => number;
   tick(dt: number): void;
+  world(): WorldSpec;
+  playerSpeedFor(d: unknown, p: PlayerState): number;
   flushLoot(): Promise<void>;
-  pendingLoot: { requestId: string; quantity: number }[];
+  pendingLoot: { requestId: string; quantity: number; bonusPotion?: boolean }[];
   clearedToday: boolean;
+  clearedFloors: Set<number>;
 }
+
 describe('authoritative cave expedition', () => {
   let room: CaveRoom, internal: Internals, player: PlayerState, client: Client;
   let handlers: Map<string, (client: Client, data: unknown) => void>;
   let api: ReturnType<typeof vi.fn>, ticket: ReturnType<typeof vi.fn>;
-  const account: CaveAccount = {
+  let broadcastSpy: ReturnType<typeof vi.fn>;
+
+  const makeAccount = (overrides: Partial<CaveAccount> = {}): CaveAccount => ({
     weapon: 'training',
-    resources: { stone: 0, iron: 0, crystal: 0 },
+    resources: emptyCaveResources(),
     coin: 1000,
-  };
+    potions: 2,
+    highestFloor: 0,
+    ...overrides,
+  });
+
   const send = (action: string, extra = {}) => handlers.get('cave:action')!(client, { action, ...extra });
+
+  const emittedEffects = (): CaveEffect[] =>
+    broadcastSpy.mock.calls
+      .filter(([ev]) => ev === 'cave:effect')
+      .map(([, payload]) => payload as CaveEffect);
+
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(10000);
@@ -56,7 +92,14 @@ describe('authoritative cave expedition', () => {
       appearance: DEFAULT_APPEARANCE,
       muted: [],
     });
-    api = vi.fn().mockResolvedValue(structuredClone(account));
+    api = vi.fn().mockImplementation(async (req: { action: string; floor?: number; quantity?: number }) => {
+      const cur = structuredClone(internal?.account ?? makeAccount());
+      if (req.action === 'use_potion') cur.potions = Math.max(0, cur.potions - 1);
+      if (req.action === 'buy_potion')
+        cur.potions = Math.min(CAVE_POTION.maxStack, cur.potions + (req.quantity ?? 1));
+      if (req.action === 'progress' && req.floor) cur.highestFloor = Math.max(cur.highestFloor, req.floor);
+      return cur;
+    });
     ticket = vi.fn().mockResolvedValue('1');
     setDeps({
       api: { cave: api } as unknown as ApiClient,
@@ -72,33 +115,39 @@ describe('authoritative cave expedition', () => {
       handlers.set(String(type), callback);
       return room;
     });
-    vi.spyOn(room, 'broadcast').mockImplementation(() => true);
+    broadcastSpy = vi.spyOn(room, 'broadcast').mockImplementation(() => true);
     client = { sessionId: 'session', send: vi.fn() } as unknown as Client;
     room.clients.push(client);
     player = new PlayerState();
     player.userId = 'owner';
-    player.x = 120;
-    player.y = 336;
+    player.x = CAVE_SPAWN.x;
+    player.y = CAVE_SPAWN.y;
     room.state.players.set(client.sessionId, player);
     room.onCreate({ ownerId: 'owner' });
     internal = room as unknown as Internals;
-    internal.account = structuredClone(account);
+    internal.account = makeAccount();
+    // Deterministic non-crit RNG by default so exact damage tests never flake.
+    internal.rng = () => 0.99;
   });
+
   afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
+
   const enter = () => {
     Object.assign(player, CAVE_GATE);
     send('interact');
     vi.advanceTimersByTime(700);
   };
+
   it('requires the town server entry ticket', async () => {
     ticket.mockResolvedValue(null);
     await expect(room.onAuth(client, {})).rejects.toThrow('cuối đường');
     ticket.mockResolvedValue('1');
     await expect(room.onAuth(client, {})).resolves.toMatchObject({ userId: 'owner' });
   });
+
   it('does not enter remotely or accept client floor/damage/loot claims', () => {
     send('interact', { floor: 5 });
     expect(internal.floor).toBe(0);
@@ -111,6 +160,7 @@ describe('authoritative cave expedition', () => {
     expect(enemy.hp).toBe(hp);
     expect(api).not.toHaveBeenCalled();
   });
+
   it('loads dojo ownership and applies skill kills through the durable loot path', async () => {
     await room.onAuth(client, {});
     expect(internal.combat.learned).toEqual(['slash', 'spin', 'guard', 'heal']);
@@ -133,6 +183,7 @@ describe('authoritative cave expedition', () => {
     internal.tick(50);
     expect(api).toHaveBeenCalledTimes(1);
   });
+
   it('reduces monster damage with guard and caps healing at full health', async () => {
     await room.onAuth(client, {});
     enter();
@@ -143,13 +194,14 @@ describe('authoritative cave expedition', () => {
     send('cast', { skill: 'guard' });
     internal.tick(50);
     expect(internal.hp).toBe(88);
-    player.x = 120;
+    player.x = 136;
     vi.advanceTimersByTime(500);
     send('cast', { skill: 'heal' });
     vi.advanceTimersByTime(800);
     internal.tick(50);
     expect(internal.hp).toBe(100);
   });
+
   it('limits attack cadence and grants each kill once with a server id', async () => {
     enter();
     const enemy = internal.enemies[0]!;
@@ -177,12 +229,14 @@ describe('authoritative cave expedition', () => {
     send('attack');
     expect(api).toHaveBeenCalledTimes(1);
   });
-  it('requires proximity and three swings to mine; cannot repeat a depleted node', async () => {
+
+  it('requires proximity and three swings to mine; double_miner doubles yield; cannot repeat depleted node', async () => {
     enter();
     const ore = internal.ores[0]!;
-    Object.assign(player, { x: 320, y: 320 });
+    Object.assign(player, { x: 500, y: 400 });
     send('interact');
     expect(ore.hp).toBe(3);
+    internal.activeBlessings.push('double_miner');
     Object.assign(player, { x: ore.x, y: ore.y + 40 });
     for (let i = 0; i < 3; i++) {
       vi.advanceTimersByTime(500);
@@ -191,22 +245,334 @@ describe('authoritative cave expedition', () => {
     await Promise.resolve();
     expect(ore.hp).toBe(0);
     expect(api).toHaveBeenCalledTimes(1);
+    expect(api).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'loot', item: ore.resource, quantity: 4 }),
+    );
     vi.advanceTimersByTime(500);
     send('interact');
     expect(api).toHaveBeenCalledTimes(1);
   });
-  it('opens stairs only after clearing the floor', () => {
+
+  it('loads dynamic floor blockers per floor and steers enemies cleanly around obstacles', () => {
+    expect(internal.world().blockers).toEqual(caveFloorLayout(0).blockers);
     enter();
-    Object.assign(player, CAVE_STAIRS);
+    expect(internal.world().blockers).toEqual(caveFloorLayout(1).blockers);
+
+    // Floor 1 has pillar p1 at x: 396..460, y: 236..276. Place enemy on left, player on right.
+    const enemy = internal.enemies[0]!;
+    enemy.x = 376;
+    enemy.y = 256;
+    player.x = 500;
+    player.y = 256;
+    for (let i = 0; i < 20; i++) {
+      vi.advanceTimersByTime(50);
+      internal.tick(50);
+      expect(isWalkable(enemy.x, enemy.y, internal.layout.blockers)).toBe(true);
+    }
+    // Enemy moved around the pillar instead of standing frozen or clipping through
+    expect(Math.hypot(enemy.x - 376, enemy.y - 256)).toBeGreaterThan(10);
+  });
+
+  it('supports dodge roll with obstacle clamping, i-frames, cooldown and swift_dodge blessing', () => {
+    enter();
+    const enemy = internal.enemies[0]!;
+    // Position player right next to enemy and facing into Floor 1 pillar p1 (x: 396..460, y: 236..276)
+    player.x = 340;
+    player.y = 256;
+    player.dir = 2;
+    enemy.x = 340;
+    enemy.y = 256;
+    enemy.windup = Date.now() + 50;
+
+    send('dodge', { dx: 1, dy: 0 });
+    expect(internal.dodgeCooldownUntil).toBe(Date.now() + CAVE_DODGE.cooldownMs);
+    expect(internal.dodgeInvulnUntil).toBe(Date.now() + CAVE_DODGE.invulnMs);
+    expect(emittedEffects().some((e) => e.kind === 'dodge')).toBe(true);
+
+    // Advance through enemy hit while in i-frames -> zero damage taken!
+    vi.advanceTimersByTime(100);
+    internal.tick(100);
+    expect(internal.hp).toBe(100);
+
+    // Finish dodge -> clamped cleanly outside pillar p1
+    vi.advanceTimersByTime(120);
+    internal.tick(100);
+    expect(player.x).toBeLessThan(396);
+    expect(isWalkable(player.x, player.y, internal.layout.blockers)).toBe(true);
+
+    // Swift dodge blessing cuts cooldown by 35% and boosts move speed by 15%
+    internal.activeBlessings.push('swift_dodge');
+    vi.advanceTimersByTime(CAVE_DODGE.cooldownMs);
+    const t0 = Date.now();
+    send('dodge', { dx: -1, dy: 0 });
+    expect(internal.dodgeCooldownUntil).toBe(t0 + Math.round(CAVE_DODGE.cooldownMs * 0.65));
+    // Two 100ms ticks finish the 200ms dodge roll
+    vi.advanceTimersByTime(100);
+    internal.tick(100);
+    vi.advanceTimersByTime(100);
+    internal.tick(100);
+    expect(internal.playerSpeedFor({}, player)).toBeCloseTo(150 * 1.15, 1);
+  });
+
+  it('consumes potions authoritatively with cooldown and heals up to maxHp', async () => {
+    enter();
+    internal.hp = 40;
+    send('potion', { requestId: 'potion-use-1' });
+    await Promise.resolve();
+    expect(api).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'use_potion', requestId: 'potion-use-1' }),
+    );
+    expect(internal.hp).toBe(40 + CAVE_POTION.healAmount);
+    expect(internal.account.potions).toBe(1);
+    expect(emittedEffects().some((e) => e.kind === 'potion' && e.amount === CAVE_POTION.healAmount)).toBe(
+      true,
+    );
+
+    // Blocked while on cooldown
+    send('potion', { requestId: 'potion-use-2' });
+    await Promise.resolve();
+    expect(api).toHaveBeenCalledTimes(1);
+
+    // After cooldown heals capped at maxHp (100)
+    vi.advanceTimersByTime(CAVE_POTION.cooldownMs + 100);
+    send('potion', { requestId: 'potion-use-2' });
+    await Promise.resolve();
+    expect(internal.hp).toBe(100);
+    expect(internal.account.potions).toBe(0);
+
+    // Cannot drink when empty
+    internal.hp = 50;
+    vi.advanceTimersByTime(CAVE_POTION.cooldownMs + 100);
+    send('potion', { requestId: 'potion-use-3' });
+    await Promise.resolve();
+    expect(api).toHaveBeenCalledTimes(2);
+  });
+
+  it('applies combo multiplier, crits, weapon passives (bleed/burn/frost/mana_siphon/armor_break) and lifesteal', () => {
+    enter();
+    const target = internal.enemies[0]!;
+    const neighbor = internal.enemies[1]!;
+    target.hp = 500;
+    target.maxHp = 500;
+    target.isElite = true;
+    neighbor.hp = 200;
+    neighbor.maxHp = 200;
+    neighbor.x = target.x + 50;
+    neighbor.y = target.y;
+    Object.assign(player, { x: target.x - 40, y: target.y });
+
+    // 1) Iron sword armor_break (+15% vs Elite/Boss)
+    internal.account.weapon = 'iron'; // base 22
+    send('attack');
+    expect(target.hp).toBe(500 - Math.round(22 * 1.15)); // 25
+
+    // 2) Crystal sword mana_siphon (+6 energy)
+    internal.account.weapon = 'crystal';
+    internal.combat.energy = 50;
+    vi.advanceTimersByTime(500);
+    send('attack');
+    expect(internal.combat.energy).toBe(56);
+
+    // 3) Ancient sword bleed (DoT over 3s) + Combo hit #3 (1.1x multiplier)
+    internal.account.weapon = 'ancient'; // base 55
+    const hpBeforeBleed = target.hp;
+    vi.advanceTimersByTime(500);
+    send('attack');
+    expect(internal.comboCount).toBe(3);
+    const bleedHitDmg = Math.round(55 * 1.1);
+    expect(target.hp).toBe(hpBeforeBleed - bleedHitDmg);
+    expect(target.statusBleedUntil).toBeGreaterThan(Date.now());
+    const hpAfterDirect = target.hp;
+    vi.advanceTimersByTime(1050);
+    internal.tick(50);
+    expect(target.hp).toBeLessThan(hpAfterDirect);
+
+    // 4) Flame sword burn splash (25% splash to neighbor within 104px)
+    internal.account.weapon = 'flame';
+    const neighborBefore = neighbor.hp;
+    vi.advanceTimersByTime(500);
+    send('attack');
+    expect(neighbor.hp).toBeLessThan(neighborBefore);
+
+    // 5) Frost sword crit + slow + lifesteal + crit_fury blessing
+    internal.account.weapon = 'frost';
+    internal.activeBlessings.push('lifesteal', 'crit_fury');
+    internal.hp = 50;
+    internal.rng = () => 0.01; // force crit
+    vi.advanceTimersByTime(500);
+    send('attack');
+    expect(emittedEffects().some((e) => e.kind === 'crit')).toBe(true);
+    expect(target.statusSlowUntil).toBeGreaterThan(Date.now());
+    expect(internal.hp).toBeGreaterThan(50);
+  });
+
+  it('unlocks floor chest & 3-card blessing shrine on floor clear, persists highestFloor, and supports select_floor', async () => {
+    enter();
+    expect(internal.chest?.unlocked).toBe(false);
+    expect(internal.shrineChoices).toBeNull();
+
+    // Defeat all enemies on floor 1
+    for (let i = 0; i < internal.enemies.length - 1; i++) internal.enemies[i]!.hp = 0;
+    const last = internal.enemies[internal.enemies.length - 1]!;
+    last.hp = 1;
+    Object.assign(player, { x: last.x - 30, y: last.y });
+    send('attack');
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(internal.clearedToday).toBe(true);
+    expect(internal.chest?.unlocked).toBe(true);
+    expect(internal.shrineChoices).toHaveLength(3);
+    expect(api).toHaveBeenCalledWith(expect.objectContaining({ action: 'progress', floor: 1 }));
+    expect(internal.account.highestFloor).toBe(1);
+
+    // Cannot pick an unoffered blessing
+    const unoffered = (
+      [
+        'lifesteal',
+        'swift_dodge',
+        'crit_fury',
+        'quartz_armor',
+        'mana_storm',
+        'double_miner',
+      ] as CaveBlessingId[]
+    ).find((b) => !internal.shrineChoices!.includes(b))!;
+    send('choose_blessing', { blessing: unoffered });
+    expect(internal.activeBlessings).toHaveLength(0);
+
+    // Pick offered blessing -> applies immediately & persists to Floor 2!
+    const picked = internal.shrineChoices![0]!;
+    send('choose_blessing', { blessing: picked });
+    expect(internal.activeBlessings).toEqual([picked]);
+    expect(internal.shrineChoices).toBeNull();
+
+    // Open chest once -> loot saved; cannot open twice
+    Object.assign(player, { x: internal.chest!.x, y: internal.chest!.y });
+    vi.advanceTimersByTime(500);
     send('interact');
-    expect(internal.floor).toBe(1);
-    internal.enemies.forEach((e) => {
-      e.hp = 0;
-    });
+    await Promise.resolve();
+    expect(internal.chest!.opened).toBe(true);
+    expect(emittedEffects().some((e) => e.kind === 'chest_open')).toBe(true);
+    const apiCountAfterChest = api.mock.calls.length;
+    vi.advanceTimersByTime(500);
+    send('interact');
+    expect(api.mock.calls.length).toBe(apiCountAfterChest);
+
+    // Advance to Floor 2 via stairs -> blessings persist across floors!
+    Object.assign(player, CAVE_STAIRS);
     vi.advanceTimersByTime(500);
     send('interact');
     expect(internal.floor).toBe(2);
+    expect(internal.activeBlessings).toEqual([picked]);
+
+    // Retreat to Floor 0 -> expedition resets blessings; select_floor allows unlocked floor 2, rejects locked floor 7
+    vi.advanceTimersByTime(700);
+    send('retreat');
+    expect(internal.floor).toBe(0);
+    expect(internal.activeBlessings).toEqual([]);
+
+    vi.advanceTimersByTime(700);
+    send('select_floor', { floor: 7 });
+    expect(internal.floor).toBe(0);
+
+    send('select_floor', { floor: 2 });
+    expect(internal.floor).toBe(2);
   });
+
+  it('triggers environmental hazards (healing spring, frost slow & lava damage) mitigated by quartz_armor', () => {
+    internal.account.highestFloor = 13;
+    send('select_floor', { floor: 13 });
+    vi.advanceTimersByTime(700);
+    internal.enemies = []; // isolate environmental hazards from monster aggro
+    const lava = internal.layout.hazards.find((h) => h.kind === 'lava_pool')!;
+    Object.assign(player, { x: lava.x, y: lava.y });
+    internal.tick(50);
+    expect(internal.hp).toBe(100 - lava.damagePerTick);
+    expect(emittedEffects().some((e) => e.kind === 'hazard_tick')).toBe(true);
+
+    // With quartz_armor, damage is reduced by 20% and maxHp is 130
+    internal.activeBlessings.push('quartz_armor');
+    expect(internal.maxHp).toBe(130);
+    const hpBefore = internal.hp;
+    vi.advanceTimersByTime(lava.tickMs + 100);
+    internal.tick(50);
+    expect(internal.hp).toBe(hpBefore - Math.ceil(lava.damagePerTick * 0.8));
+
+    // Frost patch on Floor 11 slows movement speed
+    vi.advanceTimersByTime(700);
+    send('retreat');
+    vi.advanceTimersByTime(700);
+    send('select_floor', { floor: 11 });
+    vi.advanceTimersByTime(700);
+    internal.enemies = [];
+    const frost = internal.layout.hazards.find((h) => h.kind === 'frost_patch')!;
+    Object.assign(player, { x: frost.x, y: frost.y });
+    expect(internal.playerSpeedFor({}, player)).toBeCloseTo(150 * (frost.slowFactor ?? 0.72), 1);
+
+    // Healing spring on Floor 2 restores HP
+    vi.advanceTimersByTime(700);
+    send('retreat');
+    vi.advanceTimersByTime(700);
+    send('select_floor', { floor: 2 });
+    vi.advanceTimersByTime(700);
+    internal.enemies = [];
+    const spring = internal.layout.hazards.find((h) => h.kind === 'healing_spring')!;
+    internal.hp = 60;
+    Object.assign(player, { x: spring.x, y: spring.y });
+    internal.tick(50);
+    expect(internal.hp).toBe(60 + spring.healPerTick);
+  });
+
+  it('drives multi-phase transitions for Mini-Boss (Floor 5) and 3-phase Final Boss (Floor 18)', () => {
+    internal.account.highestFloor = 18;
+    // Floor 5 Mini-Boss (2 phases)
+    send('select_floor', { floor: 5 });
+    vi.advanceTimersByTime(700);
+    const miniBoss = internal.enemies.find((e) => e.isBoss)!;
+    expect(miniBoss.phase).toBe(1);
+    miniBoss.hp = Math.floor(miniBoss.maxHp * 0.48);
+    Object.assign(player, { x: miniBoss.x - 40, y: miniBoss.y });
+    send('attack');
+    expect(miniBoss.phase).toBe(2);
+    expect(miniBoss.enraged).toBe(true);
+    expect(emittedEffects().some((e) => e.kind === 'boss_phase')).toBe(true);
+
+    // Floor 18 Final Boss (3 phases)
+    vi.advanceTimersByTime(700);
+    send('retreat');
+    vi.advanceTimersByTime(700);
+    send('select_floor', { floor: 18 });
+    vi.advanceTimersByTime(700);
+    const finalBoss = internal.enemies.find((e) => e.isBoss)!;
+    expect(finalBoss.phase).toBe(1);
+    expect(finalBoss.maxPhases).toBe(3);
+
+    finalBoss.hp = Math.floor(finalBoss.maxHp * 0.6);
+    internal.tick(50);
+    expect(finalBoss.phase).toBe(2);
+    expect(finalBoss.enraged).toBeFalsy();
+
+    finalBoss.hp = Math.floor(finalBoss.maxHp * 0.3);
+    internal.tick(50);
+    expect(finalBoss.phase).toBe(3);
+    expect(finalBoss.enraged).toBe(true);
+
+    // Telegraph locks meteor target so moving out dodges it cleanly
+    finalBoss.attackKind = 'meteor';
+    finalBoss.windup = 0;
+    finalBoss.nextAttack = 0;
+    Object.assign(player, { x: finalBoss.x - 100, y: finalBoss.y });
+    internal.tick(50);
+    expect(finalBoss.windup).toBeGreaterThan(0);
+    expect(finalBoss.targetX).toBe(player.x);
+    expect(finalBoss.targetY).toBe(player.y);
+    // Walk away from locked meteor spot
+    player.x = finalBoss.x - 280;
+    vi.advanceTimersByTime(800);
+    internal.tick(50);
+    expect(internal.hp).toBe(100);
+  });
+
   it('telegraphs attacks, permits dodging and rescues defeated players', () => {
     enter();
     const enemy = internal.enemies[0]!;
@@ -214,7 +580,7 @@ describe('authoritative cave expedition', () => {
     internal.tick(50);
     expect(internal.hp).toBe(100);
     expect(enemy.windup).toBeGreaterThan(0);
-    player.x = 100;
+    player.x = 136;
     vi.advanceTimersByTime(700);
     internal.tick(50);
     expect(internal.hp).toBe(100);
@@ -227,15 +593,25 @@ describe('authoritative cave expedition', () => {
     expect(internal.floor).toBe(0);
     expect(internal.hp).toBe(100);
   });
-  it('rejects remote shop transactions and serializes concurrent purchases', async () => {
+
+  it('rejects remote shop transactions and serializes concurrent purchases including buy_potion', async () => {
     send('buy', { requestId: 'purchase-123', item: 'iron' });
+    send('buy_potion', { requestId: 'potion-buy-1', quantity: 2 });
     expect(api).not.toHaveBeenCalled();
+
     Object.assign(player, CAVE_SHOP);
     send('buy', { requestId: 'purchase-123', item: 'iron' });
     send('buy', { requestId: 'purchase-456', item: 'crystal' });
     expect(api).toHaveBeenCalledTimes(1);
     await Promise.resolve();
+
+    send('buy_potion', { requestId: 'potion-buy-2', quantity: 2 });
+    await Promise.resolve();
+    expect(api).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'buy_potion', requestId: 'potion-buy-2', quantity: 2 }),
+    );
   });
+
   it('retries failed loot with the same id and prevents floor changes until saved', async () => {
     api.mockRejectedValueOnce(new Error('temporary outage'));
     enter();
@@ -253,6 +629,7 @@ describe('authoritative cave expedition', () => {
     expect(api.mock.calls[0]![0].requestId).toBe(api.mock.calls[1]![0].requestId);
     expect(internal.pendingLoot).toHaveLength(0);
   });
+
   it('enforces anti-farming: killed monsters remain dead when re-entering on the same day, respawn next day', async () => {
     enter();
     expect(internal.enemies.length).toBeGreaterThan(0);
@@ -273,24 +650,22 @@ describe('authoritative cave expedition', () => {
     vi.advanceTimersByTime(800);
     enter();
     expect(internal.floor).toBe(1);
-    // The defeated monster is NOT respawned!
     expect(internal.enemies.length).toBe(initialCount - 1);
     expect(internal.enemies.some((e) => e.id === target.id)).toBe(false);
 
-    // Kill remaining monsters on floor 1 to clear it
+    // Mark floor 1 cleared
     internal.enemies.forEach((e) => {
       e.hp = 0;
     });
-    // Trigger defeat check by clearing remaining
     internal.clearedToday = true;
-    (internal as unknown as { clearedFloors: Set<number> }).clearedFloors.add(1);
+    internal.clearedFloors.add(1);
 
     // Retreat to floor 0
     vi.advanceTimersByTime(800);
     send('retreat');
     expect(internal.floor).toBe(0);
 
-    // Re-entering cleared floor today has 0 monsters (clearedToday)
+    // Re-entering cleared floor today has 0 monsters
     vi.advanceTimersByTime(800);
     enter();
     expect(internal.floor).toBe(1);
@@ -303,7 +678,6 @@ describe('authoritative cave expedition', () => {
     vi.advanceTimersByTime(800);
     enter();
     expect(internal.floor).toBe(1);
-    // On the next day, monsters are respawned!
     expect(internal.enemies.length).toBe(initialCount);
   });
 });

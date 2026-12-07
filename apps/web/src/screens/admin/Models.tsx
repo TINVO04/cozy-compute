@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, Plus, RefreshCw, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../../lib/api';
+import { isSafeHttpUrl } from '../../lib/sanitize';
 import { useUi } from '../../lib/store';
 import { Button, EmptyState, ErrorState, LoadingState, Modal, Switch, toastError } from '../../ui/primitives';
 
@@ -101,7 +102,7 @@ export function ModelsPage() {
           />
         </div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-scroll-wrap">
           <table className="table">
             <thead>
               <tr>
@@ -202,7 +203,10 @@ function ModelForm({ model, onClose }: { model: Model | typeof BLANK; onClose: (
       let upstreamBaseUrl = f.upstreamBaseUrl.trim();
       if (!upstreamBaseUrl) throw new Error('Vui lòng nhập Base URL');
       if (!/^https?:\/\//i.test(upstreamBaseUrl)) {
-        upstreamBaseUrl = `http://${upstreamBaseUrl}`;
+        upstreamBaseUrl = `https://${upstreamBaseUrl}`;
+      }
+      if (!isSafeHttpUrl(upstreamBaseUrl)) {
+        throw new Error('Base URL không hợp lệ. Chỉ chấp nhận giao thức http:// hoặc https://.');
       }
 
       const secretRef = (f.secretRef || '').trim() || 'UPSTREAM_KEY_NEWAPI';
@@ -296,7 +300,8 @@ function ModelForm({ model, onClose }: { model: Model | typeof BLANK; onClose: (
             placeholder="http://host.docker.internal:3001/v1"
           />
           <span className="field-hint">
-            Địa chỉ Base URL cổng API New-API hoặc nhà cung cấp tương thích OpenAI.
+            Địa chỉ Base URL cổng API New-API hoặc nhà cung cấp tương thích OpenAI (môi trường production chỉ
+            cho phép HTTPS công khai để chống SSRF).
           </span>
         </div>
 
@@ -329,11 +334,11 @@ function ModelForm({ model, onClose }: { model: Model | typeof BLANK; onClose: (
             gap: 10,
             padding: '10px 14px',
             background: 'var(--surface-2)',
-            borderRadius: 8,
-            border: '1px solid var(--line-1)',
+            borderRadius: 10,
+            border: '1px solid var(--line)',
           }}
         >
-          <Zap size={16} style={{ color: 'var(--accent)' }} />
+          <Zap size={16} style={{ color: 'var(--primary)' }} />
           <div style={{ fontSize: 13, lineHeight: 1.4 }}>
             <div>
               Chuẩn kết nối: <strong>OpenAI Compatible</strong>

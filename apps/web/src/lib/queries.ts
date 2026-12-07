@@ -13,6 +13,8 @@ export const qk = {
   player: (id: string) => ['player', id] as const,
   ledger: (c: string) => ['ledger', c] as const,
   activities: ['activities'] as const,
+  farm: (ownerId: string) => ['farm', ownerId] as const,
+  farmMarket: (ownerId: string) => ['farm-market', ownerId] as const,
 };
 
 export function useMe() {

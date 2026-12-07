@@ -1,0 +1,48 @@
+export const STORAGE_KEYS = {
+  SESSION: 'cozy.session',
+  LAST_EMAIL: 'cozy.last_email',
+  AUTH_STATE: 'cozy.auth_state',
+  RECONNECT: 'cozy.reconnect',
+  MUTED: 'cozy.muted',
+  ZOOM: 'cozy.zoom',
+} as const;
+
+function readStorage(kind: 'local' | 'session', key: string): string | null {
+  try {
+    const store = kind === 'local' ? globalThis.localStorage : globalThis.sessionStorage;
+    if (!store) return null;
+    return store.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(kind: 'local' | 'session', key: string, value: string): void {
+  try {
+    const store = kind === 'local' ? globalThis.localStorage : globalThis.sessionStorage;
+    store?.setItem(key, value);
+  } catch {
+    // Ignore storage quota or strict sandbox SecurityError.
+  }
+}
+
+function removeStorage(kind: 'local' | 'session', key: string): void {
+  try {
+    const store = kind === 'local' ? globalThis.localStorage : globalThis.sessionStorage;
+    store?.removeItem(key);
+  } catch {
+    // Ignore storage access errors.
+  }
+}
+
+export const localStore = {
+  get: (key: string) => readStorage('local', key),
+  set: (key: string, value: string) => writeStorage('local', key, value),
+  remove: (key: string) => removeStorage('local', key),
+};
+
+export const sessionStore = {
+  get: (key: string) => readStorage('session', key),
+  set: (key: string, value: string) => writeStorage('session', key, value),
+  remove: (key: string) => removeStorage('session', key),
+};

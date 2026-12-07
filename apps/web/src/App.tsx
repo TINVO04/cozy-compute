@@ -1,18 +1,34 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router';
+import { net } from './game/net';
 import { AuthScreen } from './screens/Auth';
 import { GameScreen } from './screens/Game';
 import { session, setUnauthorizedHandler } from './lib/api';
+import { clearAllCooldowns } from './lib/cooldown';
+import { useFarmUi } from './lib/farm-store';
 import { useMe } from './lib/queries';
+import { localStore, sessionStore, STORAGE_KEYS } from './lib/storage';
+import { useUi } from './lib/store';
 import { Spinner, Toasts } from './ui/primitives';
 
 const AdminScreen = lazy(() => import('./screens/admin/Admin'));
 const EditorApp = lazy(() => import('./editor/EditorApp'));
 
+function clearAllClientSessionState(qc: QueryClient) {
+  void net.disconnect();
+  session.clear();
+  sessionStore.remove(STORAGE_KEYS.RECONNECT);
+  clearAllCooldowns();
+  useUi.getState().resetSessionState();
+  useFarmUi.getState().setSnapshot(null);
+  useFarmUi.getState().resetFarmSession();
+  qc.clear();
+}
+
 function FullLoader() {
   return (
-    <div style={{ display: 'grid', placeItems: 'center', height: '100vh', color: 'var(--primary)' }}>
+    <div className="full-loader">
       <Spinner />
     </div>
   );
@@ -24,7 +40,7 @@ export function App() {
     email?: string;
     message?: string;
   } | null>(() => {
-    const raw = sessionStorage.getItem('cozy.auth_state');
+    const raw = sessionStore.get(STORAGE_KEYS.AUTH_STATE);
     if (raw) {
       try {
         return JSON.parse(raw);
@@ -32,44 +48,56 @@ export function App() {
         /* ignore */
       }
     }
-    const lastEmail = localStorage.getItem('cozy.last_email');
+    const lastEmail = localStore.get(STORAGE_KEYS.LAST_EMAIL);
     return lastEmail ? { mode: 'login', email: lastEmail } : null;
   });
   const [hasSession, setHasSession] = useState(() => Boolean(session.get()));
   const qc = useQueryClient();
   const navigate = useNavigate();
 
+  const handleSignOut = useCallback(
+    (hint?: { mode?: 'login' | 'register' | 'reverify'; email?: string; message?: string }) => {
+      clearAllClientSessionState(qc);
+      setHasSession(false);
+      if (hint) {
+        setAuthState(hint);
+        sessionStore.set(STORAGE_KEYS.AUTH_STATE, JSON.stringify(hint));
+      } else {
+        const lastEmail = localStore.get(STORAGE_KEYS.LAST_EMAIL) || '';
+        setAuthState({ mode: 'login', email: lastEmail });
+        sessionStore.remove(STORAGE_KEYS.AUTH_STATE);
+      }
+      navigate('/');
+    },
+    [qc, navigate],
+  );
+
   useEffect(() => {
     setUnauthorizedHandler((hint) => {
-      session.clear();
-      qc.clear();
-      setHasSession(false);
-      const lastEmail = localStorage.getItem('cozy.last_email') || '';
-      const state = hint ?? { mode: 'login' as const, email: lastEmail };
-      setAuthState(state);
-      sessionStorage.setItem('cozy.auth_state', JSON.stringify(state));
-      navigate('/');
+      const lastEmail = localStore.get(STORAGE_KEYS.LAST_EMAIL) || '';
+      handleSignOut(hint ?? { mode: 'login', email: lastEmail });
     });
-  }, [qc, navigate]);
+  }, [handleSignOut]);
+
+  // Cross-tab logout synchronization: if another tab removes cozy.session, tear down this tab immediately.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEYS.SESSION && !e.newValue) {
+        handleSignOut({
+          mode: 'login',
+          email: localStore.get(STORAGE_KEYS.LAST_EMAIL) || '',
+          message: 'Bạn đã đăng xuất từ một thẻ trình duyệt khác.',
+        });
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [handleSignOut]);
 
   return (
     <>
       {hasSession ? (
-        <Authed
-          onSignedOut={(hint) => {
-            session.clear();
-            qc.clear();
-            setHasSession(false);
-            if (hint) {
-              setAuthState(hint);
-              sessionStorage.setItem('cozy.auth_state', JSON.stringify(hint));
-            } else {
-              const lastEmail = localStorage.getItem('cozy.last_email') || '';
-              setAuthState({ mode: 'login', email: lastEmail });
-              sessionStorage.removeItem('cozy.auth_state');
-            }
-          }}
-        />
+        <Authed onSignedOut={handleSignOut} />
       ) : (
         <AuthScreen
           initialMode={authState?.mode}
@@ -78,7 +106,7 @@ export function App() {
           onSignedIn={() => {
             setHasSession(true);
             setAuthState(null);
-            sessionStorage.removeItem('cozy.auth_state');
+            sessionStore.remove(STORAGE_KEYS.AUTH_STATE);
           }}
         />
       )}
@@ -96,7 +124,7 @@ function Authed({
 
   useEffect(() => {
     if (me.data?.email) {
-      localStorage.setItem('cozy.last_email', me.data.email);
+      localStore.set(STORAGE_KEYS.LAST_EMAIL, me.data.email);
     }
     if (me.data && !me.data.emailVerified) {
       onSignedOut({
@@ -111,7 +139,7 @@ function Authed({
   if (me.isPending) return <FullLoader />;
   if (me.isError || !me.data) {
     return (
-      <div className="state" style={{ height: '100vh' }}>
+      <div className="state full-state">
         <h3>Không thể tải thông tin tài khoản</h3>
         <p>{me.error instanceof Error ? me.error.message : ''}</p>
         <div className="row">
@@ -121,7 +149,6 @@ function Authed({
           <button
             className="btn btn-ghost"
             onClick={() => {
-              session.clear();
               onSignedOut();
             }}
           >
@@ -137,9 +164,13 @@ function Authed({
       <Route
         path="/editor"
         element={
-          <Suspense fallback={<FullLoader />}>
-            <EditorApp />
-          </Suspense>
+          me.data.role === 'admin' ? (
+            <Suspense fallback={<FullLoader />}>
+              <EditorApp />
+            </Suspense>
+          ) : (
+            <Navigate to="/" replace />
+          )
         }
       />
       <Route

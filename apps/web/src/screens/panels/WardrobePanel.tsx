@@ -143,7 +143,7 @@ export function WardrobePanel({ me, onClose }: { me: Me; onClose: () => void }) 
                 id="status"
                 className="input"
                 maxLength={60}
-                placeholder="ví dụ: Đang tìm vịt vàng..."
+                placeholder="Ví dụ: Đang tìm vịt vàng…"
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
               />
@@ -155,7 +155,7 @@ export function WardrobePanel({ me, onClose }: { me: Me; onClose: () => void }) 
               style={{
                 marginTop: 14,
                 paddingTop: 12,
-                borderTop: '1px solid var(--border-subtle, rgba(255,255,255,0.08))',
+                borderTop: '1px solid var(--line)',
               }}
             >
               <div
@@ -163,15 +163,16 @@ export function WardrobePanel({ me, onClose }: { me: Me; onClose: () => void }) 
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
+                  gap: 8,
                   marginBottom: 4,
                 }}
               >
-                <span style={{ fontSize: 12, color: 'var(--text-muted, #888)' }}>Email tài khoản:</span>
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>Email tài khoản:</span>
                 <span
-                  className={me.emailVerified ? 'pill pill-primary' : 'pill pill-warning'}
+                  className={me.emailVerified ? 'pill pill-success' : 'pill pill-warn'}
                   style={{ fontSize: 11, padding: '2px 8px' }}
                 >
-                  {me.emailVerified ? '✓ Đã xác thực' : '⚠️ Chưa xác thực'}
+                  {me.emailVerified ? '✓ Đã xác thực' : 'Chưa xác thực'}
                 </span>
               </div>
               <div style={{ fontSize: 13, fontWeight: 500, wordBreak: 'break-all' }}>{me.email}</div>
@@ -275,17 +276,17 @@ export function WardrobePanel({ me, onClose }: { me: Me; onClose: () => void }) 
             </div>
           </section>
           <section>
-            <div className="section-title">
+            <div className="section-title" style={{ flexWrap: 'wrap', gap: 8 }}>
               <h3>Trang phục, Cần câu & Kiếm của bạn</h3>
-              <div className="row" style={{ gap: 6 }}>
+              <div className="row wrap" style={{ gap: 6 }}>
                 <Button size="sm" variant="ghost" onClick={() => setPanel('shop-rods')}>
-                  🎣 Tiệm ngư cụ
+                  Tiệm ngư cụ
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setPanel('shop-swords')}>
-                  ⚔ Tiệm vũ khí
+                  Tiệm vũ khí
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setPanel('shop-fashion')}>
-                  👗 Tiệm thời trang
+                  Tiệm thời trang
                 </Button>
               </div>
             </div>
@@ -384,8 +385,10 @@ export function WardrobePanel({ me, onClose }: { me: Me; onClose: () => void }) 
           <div className="stack" style={{ gap: 12 }}>
             <div style={{ display: 'flex', gap: 8 }}>
               <input
-                className="input"
+                className="input tabular"
                 type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
                 maxLength={6}
                 autoFocus
                 placeholder="Nhập 6 số OTP"

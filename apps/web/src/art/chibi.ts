@@ -71,6 +71,20 @@ const ROD_VISUALS: Record<string, RodVisual> = {
     reelColor: '#7c3aed',
     glowColor: 'rgba(6, 182, 212, 0.7)',
   },
+  rod_divine_radiance: {
+    bodyColor: '#e2e8f0',
+    accentColor: '#fde68a',
+    reelColor: '#38bdf8',
+    glowColor: 'rgba(253, 230, 138, 0.75)',
+    hasGems: true,
+  },
+  rod_eternal_cosmos: {
+    bodyColor: '#581c87',
+    accentColor: '#e879f9',
+    reelColor: '#f59e0b',
+    glowColor: 'rgba(232, 121, 249, 0.8)',
+    hasGems: true,
+  },
 };
 
 function drawChibiFishingRod(
@@ -1720,6 +1734,7 @@ export function drawChibiAvatar(
     frame?: number;
     showFish?: boolean;
     showWings?: boolean;
+    showShadow?: boolean;
     ridingStyle?: RidingStyle;
     ridingLayer?: 'far' | 'near' | 'both';
     vehicleId?: string;
@@ -1734,6 +1749,7 @@ export function drawChibiAvatar(
     frame = 0,
     showFish = true,
     showWings = true,
+    showShadow = true,
     ridingStyle = 'sport',
     ridingLayer = 'both',
   } = options;
@@ -1853,7 +1869,7 @@ export function drawChibiAvatar(
   }
 
   // --- 1. SHADOW ON GROUND ---
-  if (pose !== 'riding') {
+  if (pose !== 'riding' && showShadow) {
     ctx.beginPath();
     ctx.ellipse(0, 48, 28, 9, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
@@ -2471,24 +2487,35 @@ export function drawChibiAvatar(
 
   if (!isBack) {
     if (!isSide) {
-      // Airbrushed cute rosy blush (Left & Right)
-      const gradL = ctx.createRadialGradient(-14, headY + 24, 2, -14, headY + 24, 9);
-      gradL.addColorStop(0, 'rgba(244, 63, 94, 0.38)');
+      // Airbrushed warm coral-rose blush (Left & Right) + soft cheekbone glow
+      const gradL = ctx.createRadialGradient(-14, headY + 24, 1.5, -14, headY + 24, 9.5);
+      gradL.addColorStop(0, 'rgba(251, 113, 133, 0.45)');
+      gradL.addColorStop(0.55, 'rgba(244, 63, 94, 0.20)');
       gradL.addColorStop(1, 'rgba(244, 63, 94, 0)');
       ctx.fillStyle = gradL;
       ctx.beginPath();
-      ctx.arc(-14, headY + 24, 9, 0, Math.PI * 2);
+      ctx.arc(-14, headY + 24, 9.5, 0, Math.PI * 2);
       ctx.fill();
 
-      const gradR = ctx.createRadialGradient(14, headY + 24, 2, 14, headY + 24, 9);
-      gradR.addColorStop(0, 'rgba(244, 63, 94, 0.38)');
+      const gradR = ctx.createRadialGradient(14, headY + 24, 1.5, 14, headY + 24, 9.5);
+      gradR.addColorStop(0, 'rgba(251, 113, 133, 0.45)');
+      gradR.addColorStop(0.55, 'rgba(244, 63, 94, 0.20)');
       gradR.addColorStop(1, 'rgba(244, 63, 94, 0)');
       ctx.fillStyle = gradR;
       ctx.beginPath();
-      ctx.arc(14, headY + 24, 9, 0, Math.PI * 2);
+      ctx.arc(14, headY + 24, 9.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Large Anime Eyes (Front View)
+      // Subtle warm cheek highlight dots
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
+      ctx.beginPath();
+      ctx.ellipse(-15.5, headY + 22.8, 1.6, 0.9, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(15.5, headY + 22.8, 1.6, 0.9, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Large Anime Eyes (Front View) with luminous iris crescent & rich double catchlights
       const drawEye = (x: number) => {
         // Upper thick lash line
         ctx.beginPath();
@@ -2497,19 +2524,26 @@ export function drawChibiAvatar(
         ctx.lineWidth = 3;
         ctx.stroke();
 
-        // Deep shiny pupil
+        // Deep shiny pupil base
         ctx.beginPath();
-        ctx.ellipse(x, headY + 22, 4.5, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(x, headY + 22, 4.6, 6.1, 0, 0, Math.PI * 2);
         ctx.fillStyle = '#1e293b';
         ctx.fill();
 
-        // Dual sparkling catchlights (twinkle)
+        // Luminous lower iris crescent
         ctx.beginPath();
-        ctx.arc(x - 1.5, headY + 20, 2, 0, Math.PI * 2);
+        ctx.ellipse(x, headY + 24.4, 3.3, 2.5, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(96, 165, 250, 0.46)';
+        ctx.fill();
+
+        // Richer double-catchlight twinkle (crisp primary oval + warm secondary gem dot)
+        ctx.beginPath();
+        ctx.ellipse(x - 1.6, headY + 19.8, 2.2, 1.8, -0.25, 0, Math.PI * 2);
         ctx.fillStyle = '#ffffff';
         ctx.fill();
         ctx.beginPath();
-        ctx.arc(x + 1.5, headY + 24, 1, 0, Math.PI * 2);
+        ctx.arc(x + 1.7, headY + 24.2, 1.25, 0, Math.PI * 2);
+        ctx.fillStyle = '#fef9c3';
         ctx.fill();
       };
 
@@ -2526,13 +2560,19 @@ export function drawChibiAvatar(
       // --- SIDE PROFILE FACE (Looking forward to -X) ---
       const eyeX = -10;
 
-      // Soft rosy blush under eye
-      const gradSide = ctx.createRadialGradient(eyeX, headY + 26, 1, eyeX, headY + 26, 7);
-      gradSide.addColorStop(0, 'rgba(244, 63, 94, 0.40)');
+      // Soft warm rosy blush under eye + cheekbone highlight
+      const gradSide = ctx.createRadialGradient(eyeX, headY + 26, 1, eyeX, headY + 26, 7.5);
+      gradSide.addColorStop(0, 'rgba(251, 113, 133, 0.46)');
+      gradSide.addColorStop(0.55, 'rgba(244, 63, 94, 0.20)');
       gradSide.addColorStop(1, 'rgba(244, 63, 94, 0)');
       ctx.fillStyle = gradSide;
       ctx.beginPath();
-      ctx.arc(eyeX, headY + 26, 7, 0, Math.PI * 2);
+      ctx.arc(eyeX, headY + 26, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(eyeX + 1.5, headY + 24.8, 1.4, 0.8, 0.2, 0, Math.PI * 2);
       ctx.fill();
 
       // Large Anime Profile Eye at front (-X) matching front-view anime catchlights
@@ -2545,17 +2585,24 @@ export function drawChibiAvatar(
 
       // Deep shiny pupil looking forward (-X)
       ctx.beginPath();
-      ctx.ellipse(eyeX, headY + 22, 4, 5.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(eyeX, headY + 22, 4.1, 5.6, 0, 0, Math.PI * 2);
       ctx.fillStyle = '#1e293b';
       ctx.fill();
 
-      // Dual sparkling catchlights (twinkle)
+      // Luminous lower iris crescent
       ctx.beginPath();
-      ctx.arc(eyeX - 1.5, headY + 20.5, 1.8, 0, Math.PI * 2);
+      ctx.ellipse(eyeX - 0.2, headY + 24.2, 2.8, 2.2, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(96, 165, 250, 0.44)';
+      ctx.fill();
+
+      // Richer double-catchlight twinkle
+      ctx.beginPath();
+      ctx.ellipse(eyeX - 1.5, headY + 20.2, 1.9, 1.6, -0.2, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(eyeX + 1.2, headY + 23.5, 1, 0, Math.PI * 2);
+      ctx.arc(eyeX + 1.3, headY + 23.8, 1.15, 0, Math.PI * 2);
+      ctx.fillStyle = '#fef9c3';
       ctx.fill();
 
       // Eyebrow
@@ -2574,18 +2621,194 @@ export function drawChibiAvatar(
     }
   }
 
-  // --- 6. FRONT HAIR & BANGS ---
+  // --- 6. FRONT HAIR, BACK-OF-HEAD COVERAGE, CROWN SHEEN & BANGS ---
   if (a.hairStyle !== 'bald') {
-    ctx.beginPath();
-    ctx.roundRect(-26, headY - 4, 52, 22, [18, 18, 8, 8]);
-    ctx.fillStyle = hair;
-    ctx.fill();
-    ctx.strokeStyle = '#1e1b2e';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
+    if (isBack) {
+      // Subtle peeking ears on both sides so the back silhouette stays expressive and symmetric
+      for (const earSign of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(earSign * 24, headY + 23, 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = skin;
+        ctx.fill();
+        ctx.strokeStyle = '#2d2238';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
 
-    // Bang tufts
-    if (!isBack) {
+      // Full sculpted back-of-head hair coverage (eliminates bald nape when dir === 3)
+      if (a.hairStyle === 'long') {
+        ctx.beginPath();
+        ctx.roundRect(-27, headY - 4, 54, 58, [18, 18, 14, 14]);
+        ctx.fillStyle = hair;
+        ctx.fill();
+        ctx.strokeStyle = '#1e1b2e';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Soft vertical flow shadows on long back hair
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+        ctx.beginPath();
+        ctx.roundRect(-25, headY + 24, 50, 28, [6, 6, 12, 12]);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.16)';
+        ctx.lineWidth = 1.6;
+        for (const sx of [-13, 0, 13]) {
+          ctx.beginPath();
+          ctx.moveTo(sx, headY + 22);
+          ctx.lineTo(sx, headY + 51);
+          ctx.stroke();
+        }
+      } else if (a.hairStyle === 'bun') {
+        ctx.beginPath();
+        ctx.roundRect(-25.5, headY - 4, 51, 39, [18, 18, 15, 15]);
+        ctx.fillStyle = hair;
+        ctx.fill();
+        ctx.strokeStyle = '#1e1b2e';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Lower nape shadow crescent
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.15)';
+        ctx.beginPath();
+        ctx.roundRect(-23, headY + 23, 46, 11, [4, 4, 11, 11]);
+        ctx.fill();
+
+        // Upward gathered bun + cute red ribbon cleanly visible from behind
+        ctx.beginPath();
+        ctx.arc(0, headY - 5, 13, 0, Math.PI * 2);
+        ctx.fillStyle = hair;
+        ctx.fill();
+        ctx.strokeStyle = '#1e1b2e';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.roundRect(-8, headY + 2, 16, 5.5, 3);
+        ctx.fillStyle = '#f43f5e';
+        ctx.fill();
+      } else {
+        // 'short' and 'spiky': full rounded back-of-head hair down to natural tapered nape
+        ctx.beginPath();
+        ctx.roundRect(-26, headY - 4, 52, 40, [18, 18, 14, 14]);
+        ctx.fillStyle = hair;
+        ctx.fill();
+        ctx.strokeStyle = '#1e1b2e';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Layered nape contour shadow for 2.5D volume
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.15)';
+        ctx.beginPath();
+        ctx.roundRect(-23.5, headY + 24, 47, 10.5, [4, 4, 10, 10]);
+        ctx.fill();
+
+        // Sculpted symmetric nape hair tips
+        ctx.fillStyle = hair;
+        ctx.beginPath();
+        ctx.moveTo(-18, headY + 34);
+        ctx.quadraticCurveTo(-12, headY + 39, -6, headY + 35);
+        ctx.quadraticCurveTo(0, headY + 40, 6, headY + 35);
+        ctx.quadraticCurveTo(12, headY + 39, 18, headY + 34);
+        ctx.closePath();
+        ctx.fill();
+
+        if (a.hairStyle === 'spiky') {
+          ctx.fillStyle = hair;
+          ctx.strokeStyle = '#1e1b2e';
+          ctx.lineWidth = 2;
+          const spikes = [
+            [-18, -3, -24, -12, -9, -5],
+            [-10, -5, -12, -16, -2, -6],
+            [-5, -6, 0, -18, 5, -6],
+            [2, -6, 12, -16, 10, -5],
+            [9, -5, 24, -12, 18, -3],
+          ] as const;
+          for (const [x1, y1, tx, ty, x2, y2] of spikes) {
+            ctx.beginPath();
+            ctx.moveTo(x1, headY + y1);
+            ctx.lineTo(tx, headY + ty);
+            ctx.lineTo(x2, headY + y2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Glossy angel-ring crown highlight across the back of the hair
+      ctx.beginPath();
+      ctx.ellipse(0, headY + 4, 17, 3.4, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(-6, headY + 3.5, 5.2, 1.7, -0.1, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 251, 235, 0.42)';
+      ctx.fill();
+    } else {
+      // Side profile nape hair covering rear skull behind ear (+X)
+      if (isSide) {
+        ctx.beginPath();
+        ctx.roundRect(8, headY + 8, 16, 29, [4, 12, 12, 4]);
+        ctx.fillStyle = hair;
+        ctx.fill();
+        ctx.strokeStyle = '#1e1b2e';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        // Re-draw subtle ear peeking out in front of sideburn/nape edge
+        ctx.beginPath();
+        ctx.arc(8, headY + 22, 4.3, -Math.PI / 2, Math.PI / 2);
+        ctx.fillStyle = skin;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(180, 83, 9, 0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.roundRect(-26, headY - 4, 52, 22, [18, 18, 8, 8]);
+      ctx.fillStyle = hair;
+      ctx.fill();
+      ctx.strokeStyle = '#1e1b2e';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Dynamic crown spikes for 'spiky' hair in front & side views
+      if (a.hairStyle === 'spiky') {
+        ctx.fillStyle = hair;
+        ctx.strokeStyle = '#1e1b2e';
+        ctx.lineWidth = 2;
+        const spikes = isSide
+          ? ([
+              [-14, -4, -18, -14, -6, -5],
+              [-5, -5, -4, -17, 4, -5],
+              [4, -5, 14, -15, 14, -3],
+            ] as const)
+          : ([
+              [-16, -4, -21, -13, -8, -5],
+              [-6, -5, 0, -17, 6, -5],
+              [8, -5, 21, -13, 16, -4],
+            ] as const);
+        for (const [x1, y1, tx, ty, x2, y2] of spikes) {
+          ctx.beginPath();
+          ctx.moveTo(x1, headY + y1);
+          ctx.lineTo(tx, headY + ty);
+          ctx.lineTo(x2, headY + y2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // Soft hair crown highlight sheen
+      ctx.beginPath();
+      ctx.ellipse(isSide ? -4 : 0, headY - 0.5, isSide ? 14 : 18, 3.6, isSide ? -0.08 : 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(isSide ? -8 : -6, headY - 1, 5.5, 1.8, -0.12, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 251, 235, 0.42)';
+      ctx.fill();
+
+      // Bang tufts
       if (!isSide) {
         ctx.beginPath();
         ctx.moveTo(-20, headY + 12);
@@ -2597,10 +2820,14 @@ export function drawChibiAvatar(
         ctx.fillStyle = hair;
         ctx.fill();
 
-        // Glossy shine highlight band
+        // Layered glossy angel-ring highlight band across crown & bangs
         ctx.beginPath();
-        ctx.ellipse(0, headY + 2, 16, 3, 0, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.ellipse(0, headY + 2, 16.5, 3.2, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(-7, headY + 1.5, 5, 1.6, -0.1, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
         ctx.fill();
       } else {
         // Profile bangs sweeping forward over forehead (-X)
@@ -2614,10 +2841,14 @@ export function drawChibiAvatar(
         ctx.fillStyle = hair;
         ctx.fill();
 
-        // Glossy shine highlight band towards front
+        // Layered glossy crown highlight band towards front
         ctx.beginPath();
-        ctx.ellipse(-6, headY + 2, 12, 3, -0.1, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.ellipse(-6, headY + 2, 12.5, 3.2, -0.1, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(-10, headY + 1.5, 4.2, 1.5, -0.15, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
         ctx.fill();
       }
     }
@@ -2712,9 +2943,9 @@ export function drawChibiAvatar(
       ctx.closePath();
       ctx.fill();
     } else if (face.kind === 'blush_anime') {
-      ctx.fillStyle = '#f43f5e';
       const cheeks = isSide ? [-10] : [-14, 14];
       cheeks.forEach((bx) => {
+        ctx.fillStyle = '#f43f5e';
         ctx.beginPath();
         ctx.arc(bx - 2, headY + 24, 2.5, 0, Math.PI * 2);
         ctx.arc(bx + 2, headY + 24, 2.5, 0, Math.PI * 2);
@@ -3169,6 +3400,105 @@ export function drawChibiAvatar(
       drawSparkleStar(ctx, 10, crownY - 12, 3.5, '#ffffff', '#67e8f9');
 
       ctx.restore();
+    } else if (hat.kind === 'non_la_bienhoa' || hat.kind === 'hat_non_la_bienhoa') {
+      // Vietnamese Nón Lá Biên Hòa: hand-woven golden palm cone with Dong Nai river wave & pink lotus art
+      ctx.save();
+
+      // 1. Soft silk chin-strap (quai nón lụa hồng) along jawline when facing front/side
+      if (!isBack) {
+        ctx.strokeStyle = '#f472b6';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        if (isSide) {
+          ctx.moveTo(-14, headY + 6);
+          ctx.quadraticCurveTo(-10, headY + 34, -2, headY + 36);
+        } else {
+          ctx.moveTo(-18, headY + 6);
+          ctx.quadraticCurveTo(0, headY + 42, 18, headY + 6);
+        }
+        ctx.stroke();
+      }
+
+      // 2. Underside shadow rim of conical brim
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath();
+      ctx.ellipse(0, headY + 5, 27, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3. Conical woven palm-leaf body (chóp nón lá)
+      const coneGrad = ctx.createLinearGradient(0, headY - 26, 0, headY + 5);
+      coneGrad.addColorStop(0, '#fef9c3');
+      coneGrad.addColorStop(0.55, '#fde68a');
+      coneGrad.addColorStop(1, hat.color || '#eab308');
+
+      ctx.fillStyle = coneGrad;
+      ctx.strokeStyle = '#a16207';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, headY - 26);
+      ctx.lineTo(28, headY + 4);
+      ctx.quadraticCurveTo(0, headY + 10, -28, headY + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 4. Concentric bamboo rib rings (vành nón tre thủ công)
+      ctx.strokeStyle = 'rgba(161, 98, 7, 0.42)';
+      ctx.lineWidth = 1;
+      [0.35, 0.62, 0.85].forEach((t) => {
+        const ry = headY - 26 + 30 * t;
+        const hw = 27.5 * t;
+        ctx.beginPath();
+        ctx.moveTo(-hw, ry);
+        ctx.quadraticCurveTo(0, ry + 4.5 * t, hw, ry);
+        ctx.stroke();
+      });
+
+      // 5. Hand-painted Dong Nai turquoise river ribbon along lower slope
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-21, headY + 0.5);
+      ctx.bezierCurveTo(-8, headY - 4, 8, headY + 5, 21, headY + 0.5);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-19, headY + 1.2);
+      ctx.bezierCurveTo(-7, headY - 3, 7, headY + 5.5, 19, headY + 1.2);
+      ctx.stroke();
+
+      // 6. Hand-painted pink lotus blossom & emerald leaf motif
+      const lx = isSide ? -7 : 0;
+      const ly = headY - 7;
+      // Lotus leaf pad
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath();
+      ctx.ellipse(lx, ly + 3.2, 6.5, 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Outer & center pink lotus petals
+      ctx.fillStyle = '#f472b6';
+      [-3.5, 3.5].forEach((dx) => {
+        ctx.beginPath();
+        ctx.ellipse(lx + dx, ly + 0.5, 2.5, 4, dx < 0 ? -0.35 : 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.fillStyle = '#fbcfe8';
+      ctx.beginPath();
+      ctx.ellipse(lx, ly - 0.5, 2.6, 4.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Golden lotus stamen & apex cap
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(lx, ly + 0.8, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath();
+      ctx.arc(0, headY - 25.5, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
     }
   }
 
@@ -3268,11 +3598,15 @@ export function drawChibiAvatar(
         // Drop shadow for hoisted fish
         const rarity = getSpeciesData(held.speciesId)?.rarity;
         ctx.shadowColor =
-          rarity === 'sovereign'
-            ? 'rgba(103, 232, 249, 0.7)'
-            : rarity === 'defiant'
-              ? 'rgba(251, 113, 133, 0.6)'
-              : 'rgba(56, 189, 248, 0.5)';
+          rarity === 'eternal'
+            ? 'rgba(232, 121, 249, 0.85)'
+            : rarity === 'divine'
+              ? 'rgba(253, 230, 138, 0.85)'
+              : rarity === 'sovereign'
+                ? 'rgba(103, 232, 249, 0.7)'
+                : rarity === 'defiant'
+                  ? 'rgba(251, 113, 133, 0.6)'
+                  : 'rgba(56, 189, 248, 0.5)';
         ctx.shadowBlur = 16;
         ctx.drawImage(fishCanvas, fishX, fishY, fishW, fishH);
         ctx.restore();
@@ -3541,11 +3875,13 @@ const chibiCache = new Map<string, string>();
 /**
  * Returns a high-definition 2D Chibi avatar data URL.
  */
-export function chibiAvatarPortrait(a: Appearance, size = 160): string {
-  const heldKey = a.heldFish
-    ? `${a.heldFish.speciesId}:${a.heldFish.sizeCm}:${fishArtRevision(a.heldFish.speciesId)}`
-    : 'none';
-  const key = `chibi:${a.skin}:${a.hairStyle}:${a.hairColor}:${a.baseTop}:${a.hat}:${a.top}:${a.face}:${a.back ?? ''}:${a.rod ?? ''}:${a.sword ?? ''}:${heldKey}:${size}`;
+export function chibiAvatarPortrait(a: Appearance, size = 160, dir: 0 | 1 | 2 | 3 = 0): string {
+  const showHeldFish = Boolean(a.heldFish) && size >= 96;
+  const heldKey =
+    showHeldFish && a.heldFish
+      ? `${a.heldFish.speciesId}:${a.heldFish.sizeCm}:${fishArtRevision(a.heldFish.speciesId)}`
+      : 'none';
+  const key = `chibi:${a.skin}:${a.hairStyle}:${a.hairColor}:${a.baseTop}:${a.hat}:${a.top}:${a.face}:${a.back ?? ''}:${a.rod ?? ''}:${a.sword ?? ''}:${heldKey}:${dir}:${size}`;
   const hit = chibiCache.get(key);
   if (hit) return hit;
 
@@ -3555,10 +3891,24 @@ export function chibiAvatarPortrait(a: Appearance, size = 160): string {
   const ctx = canvas.getContext('2d')!;
 
   const cx = size / 2;
-  const cy = size * 0.58;
-  const scale = size / 160;
-
-  drawChibiAvatar(ctx, a, { cx, cy, scale });
+  if (showHeldFish && a.heldFish) {
+    const heldCm = a.heldFish.sizeCm;
+    const dimensions = fishRenderDimensions(a.heldFish.speciesId);
+    const trophy = heldCm > 120;
+    const { scale, cy } = fitChibiWithFish(
+      size,
+      size,
+      heldCm,
+      dimensions.baseHeight / dimensions.baseWidth,
+      trophy,
+      size / 160,
+    );
+    drawChibiAvatar(ctx, a, { cx, cy, scale, dir });
+  } else {
+    const cy = size * 0.58;
+    const scale = size / 160;
+    drawChibiAvatar(ctx, a, { cx, cy, scale, dir, pose: 'idle', showFish: false });
+  }
   const url = canvas.toDataURL();
   chibiCache.set(key, url);
   return url;
@@ -3715,7 +4065,7 @@ export function chibiItemIcon(sprite: string, slot: 'hat' | 'top' | 'face' | 'ba
   const baseTop = 0;
 
   if (slot === 'hat') {
-    // Mannequin head focused on hat
+    // Mannequin head focused on hat with safe top headroom for tall hats (chef, witch, cone, crown)
     const dummyAppearance: Appearance = {
       skin: mannequinSkin,
       hairStyle: 'bald',
@@ -3725,27 +4075,29 @@ export function chibiItemIcon(sprite: string, slot: 'hat' | 'top' | 'face' | 'ba
     };
     drawChibiAvatar(ctx, dummyAppearance, {
       cx: size / 2,
-      cy: size * 0.82,
-      scale: (size / 100) * 1.15,
+      cy: size * 0.86,
+      scale: (size / 100) * 0.96,
       showFish: false,
+      showShadow: false,
     });
   } else if (slot === 'top') {
-    // Mannequin torso focused on outfit
+    // Mannequin bust focused cleanly on outfit silhouette
     const dummyAppearance: Appearance = {
       skin: mannequinSkin,
-      hairStyle: 'bald',
+      hairStyle: 'short',
       hairColor: 0,
       baseTop,
       top: sprite,
     };
     drawChibiAvatar(ctx, dummyAppearance, {
       cx: size / 2,
-      cy: size * 0.48,
-      scale: (size / 100) * 1.25,
+      cy: size * 0.54,
+      scale: (size / 100) * 0.96,
       showFish: false,
+      showShadow: false,
     });
   } else if (slot === 'back') {
-    // Mannequin showcase for wings and back accessories
+    // Mannequin showcase for wings and back accessories without clipping outer tips
     const dummyAppearance: Appearance = {
       skin: mannequinSkin,
       hairStyle: 'short',
@@ -3755,9 +4107,10 @@ export function chibiItemIcon(sprite: string, slot: 'hat' | 'top' | 'face' | 'ba
     };
     drawChibiAvatar(ctx, dummyAppearance, {
       cx: size / 2,
-      cy: size * 0.54,
-      scale: (size / 100) * 0.88,
+      cy: size * 0.55,
+      scale: (size / 100) * 0.74,
       showFish: false,
+      showShadow: false,
       dir: 0,
     });
   } else {
@@ -3772,8 +4125,9 @@ export function chibiItemIcon(sprite: string, slot: 'hat' | 'top' | 'face' | 'ba
     drawChibiAvatar(ctx, dummyAppearance, {
       cx: size / 2,
       cy: size * 0.72,
-      scale: (size / 100) * 1.2,
+      scale: (size / 100) * 1.15,
       showFish: false,
+      showShadow: false,
     });
   }
 

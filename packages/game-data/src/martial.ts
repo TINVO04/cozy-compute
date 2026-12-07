@@ -200,9 +200,16 @@ export function martialDashHits(
   return Math.hypot(target.x - from.x - t * dx, target.y - from.y - t * dy) <= 30;
 }
 export function martialDamage(weapon: CaveWeapon, skill: MartialSkillId, guarded: boolean) {
-  const base = { training: 12, iron: 16, crystal: 20 }[weapon];
+  const base: Record<CaveWeapon, number> = {
+    training: 12,
+    iron: 16,
+    crystal: 20,
+    ancient: 23,
+    flame: 26,
+    frost: 28,
+  };
   const move = MARTIAL_SKILLS.find((s) => s.id === skill)!;
-  return Math.max(0, Math.round(base * move.damage * (guarded ? 0.25 : 1)));
+  return Math.max(0, Math.round(base[weapon] * move.damage * (guarded ? 0.25 : 1)));
 }
 export function martialHits(
   skill: MartialSkillId,

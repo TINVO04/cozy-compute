@@ -2,24 +2,35 @@ import {
   FISHING_NIBBLE_DURATION_MS,
   FISHING_RODS,
   SHADOW_TIER_CONFIG,
+  computePowerCastTarget,
+  effectiveShadowRetreatDistance,
+  type FishArchetype,
   type FishShadowTier,
   type FishingBehaviorConfig,
   type RodConfig,
+  type ShadowTierInfo,
   type ShadowTierOverride,
 } from '@cozy/game-data';
 import type Phaser from 'phaser';
 import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
 import { fishNibblePose, fishStrikePose } from './fishing-motion';
-import { drawOrganicFishShadow } from './fish-shadow';
+import { createWaterSurfaceMask, drawOrganicFishShadow } from './fish-shadow';
 import { ensureFishTexture } from './fish-texture';
 import { fishRenderDimensions } from '../art/fish';
+import { playCatchBurstVfx, playWaterGeyserVfx, playWaterSplashVfx } from './vfx';
 
 export interface FishingSessionParams {
   selfX: number;
   selfY: number;
+  waterX?: number;
+  waterY?: number;
+  facingDir?: number;
+  castPowerRatio?: number;
   shadowTier: FishShadowTier;
   customShadow?: ShadowTierOverride | null;
+  archetype?: FishArchetype;
+  fakeoutIndices?: number[];
   nibbleCount: number;
   nibbleTimes: number[];
   nibbleOrbitTurns?: number[];
@@ -27,7 +38,7 @@ export interface FishingSessionParams {
   shadowDelayMs?: number;
   behavior?: Partial<FishingBehaviorConfig>;
   equippedRod?: RodConfig;
-  onNibble?: (index: number) => void;
+  onNibble?: (index: number, isFakeout?: boolean) => void;
   onBite?: () => void;
 }
 
@@ -45,6 +56,9 @@ export class InWorldFishingController {
   private lineGraphics: Phaser.GameObjects.Graphics | null = null;
   private rodGraphics: Phaser.GameObjects.Graphics | null = null;
   private shadowGraphics: Phaser.GameObjects.Graphics | null = null;
+  private shadowMask: Phaser.Display.Masks.GeometryMask | null = null;
+  private shadowMaskGraphics: Phaser.GameObjects.Graphics | null = null;
+  private aimGraphics: Phaser.GameObjects.Graphics | null = null;
   private bobberContainer: Phaser.GameObjects.Container | null = null;
   private bobberSprite: Phaser.GameObjects.Graphics | null = null;
   private exclamation: Phaser.GameObjects.Container | null = null;
@@ -177,35 +191,31 @@ export class InWorldFishingController {
     this.rodFlex = 0;
 
     const { selfX, selfY } = params;
+    const isOcean = this.scene.scene.key === 'ocean';
+    const rod = params.equippedRod ?? FISHING_RODS['rod_twig']!;
+    const resolvedTarget = computePowerCastTarget({
+      isOcean,
+      selfX,
+      selfY,
+      powerRatio: params.castPowerRatio,
+      maxRangePx: rod.castRangePx,
+    });
 
-    // Determine water target adjacent to pier walkway (x: 1216..1280, y: 640..960)
-    let waterX = selfX - 48;
-    let waterY = selfY + 12;
+    const waterX = params.waterX ?? resolvedTarget.waterX;
+    const waterY = params.waterY ?? resolvedTarget.waterY;
+    const facingDir = params.facingDir ?? resolvedTarget.facingDir;
+
     let approachDx = -100;
     let approachDy = 50;
-    let facingDir = 1; // 1 = facing left
-
-    if (this.scene.scene.key === 'ocean') {
-      // Cast across the current, keeping the float inside the river at either bank.
-      facingDir = selfX < 120 ? 2 : 1;
-      waterX = selfX + (facingDir === 2 ? 56 : -56);
-      waterY = selfY > 950 ? selfY - 20 : selfY + 12;
-      approachDx = facingDir === 2 ? 30 : -30;
-      approachDy = selfY > 900 ? -40 : 40;
-    } else if (selfY >= 910) {
-      // End of pier: cast southward into open lake
-      waterX = selfX;
-      waterY = selfY + 56;
+    if (isOcean) {
+      approachDx = facingDir === 2 ? 45 : -45;
+      approachDy = selfY > 900 ? -50 : 50;
+    } else if (facingDir === 0) {
       approachDx = 30;
       approachDy = 90;
-      facingDir = 0; // 0 = facing down
-    } else if (selfX > 1248) {
-      // Right side of pier
-      waterX = selfX + 48;
-      waterY = selfY + 12;
+    } else if (facingDir === 2) {
       approachDx = 100;
       approachDy = 50;
-      facingDir = 2; // 2 = facing right
     }
 
     this.facingDir = facingDir;
@@ -274,9 +284,16 @@ export class InWorldFishingController {
     // Initial cast splash
     if (!this.isRemote) play('splash');
     this.spawnRipple(waterX, waterY, 1.2);
+    playWaterSplashVfx(this.scene, waterX, waterY + 4, { scale: 0.55, depth: waterY + 3 });
 
-    // 3. Fish shadow under water
+    // 3. Fish shadow under water (masked strictly to water surface so giant shadows never spill onto pier/grass)
     this.shadowGraphics = this.scene.add.graphics().setDepth(-8);
+    const { mask, maskGraphics } = createWaterSurfaceMask(this.scene);
+    this.shadowMask = mask;
+    this.shadowMaskGraphics = maskGraphics;
+    if (mask) {
+      this.shadowGraphics.setMask(mask);
+    }
 
     // 4. BITE Exclamation Mark container
     this.exclamation = this.scene.add
@@ -297,6 +314,53 @@ export class InWorldFishingController {
     this.exclamation.add(exG);
   }
 
+  /** Renders expanding Power Cast aiming reticle on the water while player holds Space */
+  updatePowerCastAim(powerRatio: number, equippedRod?: RodConfig) {
+    if (!this.active || !this.isReadyOnly) return;
+    const rod = equippedRod ?? this.readyRod ?? FISHING_RODS['rod_twig']!;
+    const isOcean = this.scene.scene.key === 'ocean';
+    const target = computePowerCastTarget({
+      isOcean,
+      selfX: this.readySelfX,
+      selfY: this.readySelfY,
+      powerRatio,
+      maxRangePx: rod.castRangePx,
+    });
+    if (!this.aimGraphics) {
+      this.aimGraphics = this.scene.add.graphics().setDepth(this.readySelfY + 8);
+    }
+    const g = this.aimGraphics;
+    g.clear();
+    const color = powerRatio > 0.8 ? 0xfde047 : 0x38bdf8;
+    const pulse = 1 + Math.sin(Date.now() * 0.015) * 0.12;
+    g.fillStyle(color, 0.2);
+    g.fillEllipse(target.waterX, target.waterY, 26 * pulse, 14 * pulse);
+    g.lineStyle(2, color, 0.92);
+    g.strokeEllipse(target.waterX, target.waterY, 22 * pulse, 11 * pulse);
+    g.fillStyle(0xffffff, 0.95);
+    g.fillCircle(target.waterX, target.waterY, 2.5);
+
+    // Trajectory arc from rod tip to landing ring
+    g.lineStyle(1.2, color, 0.55);
+    g.beginPath();
+    g.moveTo(this.rodTipX, this.rodTipY);
+    const midX = (this.rodTipX + target.waterX) / 2;
+    const midY = Math.min(this.rodTipY, target.waterY) - 18 - powerRatio * 20;
+    for (let s = 1; s <= 10; s++) {
+      const t = s / 10;
+      const inv = 1 - t;
+      const px = inv * inv * this.rodTipX + 2 * inv * t * midX + t * t * target.waterX;
+      const py = inv * inv * this.rodTipY + 2 * inv * t * midY + t * t * target.waterY;
+      g.lineTo(px, py);
+    }
+    g.strokePath();
+  }
+
+  clearPowerCastAim() {
+    this.aimGraphics?.destroy();
+    this.aimGraphics = null;
+  }
+
   /** Triggers when BITE happens */
   triggerBite() {
     if (!this.active || this.isBite) return;
@@ -309,6 +373,10 @@ export class InWorldFishingController {
     this.exclamation?.setVisible(true);
     this.spawnRipple(this.bobberCurrentX, this.bobberCurrentY, 1.6);
     this.spawnSplashes(this.bobberCurrentX, this.bobberCurrentY, 8);
+    playWaterSplashVfx(this.scene, this.bobberCurrentX, this.bobberCurrentY + 4, {
+      scale: 0.72,
+      depth: this.bobberCurrentY + 4,
+    });
     this.params?.onBite?.();
   }
 
@@ -347,6 +415,8 @@ export class InWorldFishingController {
     // Big splash at catch location
     this.spawnSplashes(startX, startY, 14);
     this.spawnRipple(startX, startY, 2.2);
+    playWaterGeyserVfx(this.scene, startX, startY + 6, { scale: 0.68, depth: startY + 5 });
+    playCatchBurstVfx(this.scene, endX, endY + 12, { scale: 0.85, depth: endY + 24 });
 
     // Remove in-water visuals
     this.shadowGraphics?.clear();
@@ -527,8 +597,8 @@ export class InWorldFishingController {
           this.spawnRipple(this.fishStartX, this.fishStartY, 1.4);
         }
 
-        const retreatDist =
-          this.params.behavior?.retreatDistancePx ?? Math.max(65, Math.min(150, tierCfg.lengthPx * 0.42));
+        const baseRetreat = this.params.behavior?.retreatDistancePx ?? 80;
+        const retreatDist = effectiveShadowRetreatDistance(baseRetreat, tierCfg.lengthPx);
         const dashSpeed = this.params.behavior?.dashSpeedFactor ?? 1.4;
         const strikeLeadMs = Math.max(120, Math.round(200 / dashSpeed));
 
@@ -572,12 +642,21 @@ export class InWorldFishingController {
               activeNibbleIdx = i;
               if (now < nt + FISHING_NIBBLE_DURATION_MS && !this.playedNibbles.has(i)) {
                 this.playedNibbles.add(i);
+                const isFakeout = Boolean(this.params.fakeoutIndices?.includes(i));
                 if (!this.isRemote) {
                   play('nibble');
+                  if (isFakeout) play('splash');
                 }
-                this.bobberJitter = (Math.random() - 0.5) * 8;
-                this.spawnRipple(this.bobberCurrentX, this.bobberCurrentY, 1.15);
-                this.params.onNibble?.(i);
+                this.bobberJitter = (Math.random() - 0.5) * (isFakeout ? 15 : 8);
+                this.spawnRipple(this.bobberCurrentX, this.bobberCurrentY, isFakeout ? 1.55 : 1.15);
+                if (isFakeout) {
+                  this.spawnSplashes(this.bobberCurrentX, this.bobberCurrentY, 7);
+                  playWaterSplashVfx(this.scene, this.bobberCurrentX, this.bobberCurrentY + 4, {
+                    scale: 0.48,
+                    depth: this.bobberCurrentY + 3,
+                  });
+                }
+                this.params.onNibble?.(i, isFakeout);
               }
             } else {
               break;
@@ -754,39 +833,20 @@ export class InWorldFishingController {
     rg.clear();
     rg.setDepth(selfY + 6);
 
-    let rodCol = 0x854d0e; // twig
-    let rodLight = 0xa16207;
-    let reelCol = 0x713f12;
+    const rodCol = rod.visual?.rodHex ?? 0x854d0e;
+    const rodLight = rod.visual?.lightHex ?? 0xa16207;
+    const reelCol = rod.visual?.reelHex ?? 0x713f12;
 
-    if (rod.id === 'rod_wooden') {
-      rodCol = 0xb45309;
-      rodLight = 0xd97706;
-      reelCol = 0x451a03;
-    } else if (rod.id === 'rod_fiberglass') {
-      rodCol = 0x0284c7;
-      rodLight = 0x38bdf8;
-      reelCol = 0xe2e8f0;
-    } else if (rod.id === 'rod_pro_carbon') {
-      rodCol = 0x1e293b;
-      rodLight = 0x475569;
-      reelCol = 0xf59e0b;
-    } else if (rod.id === 'rod_golden_legend') {
-      rodCol = 0xf59e0b;
-      rodLight = 0xfef08a;
-      reelCol = 0xfbbf24;
-    } else if (rod.id === 'rod_abyssal') {
-      rodCol = 0x581c87;
-      rodLight = 0xc084fc;
-      reelCol = 0x06b6d4;
+    if (rod.visual?.auraHex !== undefined) {
+      rg.fillStyle(rod.visual.auraHex, 0.24);
+      rg.fillCircle((handX + this.rodTipX) / 2, (handY + this.rodTipY) / 2, 25);
     }
-
-    // Aura glow for legendary / abyssal rods
-    if (rod.id === 'rod_golden_legend') {
-      rg.fillStyle(0xfef08a, 0.22);
-      rg.fillCircle((handX + this.rodTipX) / 2, (handY + this.rodTipY) / 2, 24);
-    } else if (rod.id === 'rod_abyssal') {
-      rg.fillStyle(0x06b6d4, 0.22);
-      rg.fillCircle((handX + this.rodTipX) / 2, (handY + this.rodTipY) / 2, 22);
+    if (rod.visual?.hasAstralRing) {
+      const ringAngle = Date.now() * 0.004;
+      rg.lineStyle(1.5, 0xfde047, 0.82);
+      rg.strokeEllipse(this.rodTipX, this.rodTipY, 18, 10);
+      rg.fillStyle(0xe879f9, 0.95);
+      rg.fillCircle(this.rodTipX + Math.cos(ringAngle) * 9, this.rodTipY + Math.sin(ringAngle) * 5, 2);
     }
 
     // A. Rod Grip / Handle (from butt to hand)
@@ -892,8 +952,17 @@ export class InWorldFishingController {
     this.landingFish = null;
     this.lineGraphics?.destroy();
     this.lineGraphics = null;
-    this.shadowGraphics?.destroy();
-    this.shadowGraphics = null;
+    this.aimGraphics?.destroy();
+    this.aimGraphics = null;
+    if (this.shadowGraphics) {
+      this.shadowGraphics.clearMask(false);
+      this.shadowGraphics.destroy();
+      this.shadowGraphics = null;
+    }
+    this.shadowMask?.destroy();
+    this.shadowMask = null;
+    this.shadowMaskGraphics?.destroy();
+    this.shadowMaskGraphics = null;
     this.bobberContainer?.destroy();
     this.bobberContainer = null;
     this.bobberSprite = null;
@@ -919,5 +988,184 @@ export class InWorldFishingController {
     this.rodGraphics?.destroy();
     this.rodGraphics = null;
     this.cleanupVisuals();
+  }
+}
+
+export interface RoomMythicBossSnapshot {
+  eventId: string;
+  speciesId: string;
+  speciesName: string;
+  rarity: string;
+  title: string;
+  shadowTier: number;
+  lengthPx: number;
+  widthPx: number;
+  swimSpeed: number;
+  wiggleSpeed: number;
+  hasCrown: boolean;
+  hasGlow: boolean;
+  hasDivineHalo: boolean;
+  hasEternalRings: boolean;
+  x: number;
+  y: number;
+  angle: number;
+  mode: string;
+  hookedByName: string;
+  snapCount: number;
+  exhaustionStacks: number;
+}
+
+/**
+ * Renders the single roaming Mythic Fish Boss synchronized across all players in TownScene / OceanScene.
+ */
+export class InWorldMythicBossRenderer {
+  private scene: Phaser.Scene;
+  private shadowGraphics: Phaser.GameObjects.Graphics | null = null;
+  private mask: Phaser.Display.Masks.GeometryMask | null = null;
+  private maskGraphics: Phaser.GameObjects.Graphics | null = null;
+  private badge: Phaser.GameObjects.Text | null = null;
+  private curX = 0;
+  private curY = 0;
+  private curAngle = 0;
+  private initialized = false;
+  private lastEventId = '';
+  private lastRippleAt = 0;
+  private wakeRipples: { circle: Phaser.GameObjects.Arc; alpha: number; scale: number }[] = [];
+
+  constructor(scene: Phaser.Scene) {
+    this.scene = scene;
+  }
+
+  update(boss: RoomMythicBossSnapshot | undefined, time: number, delta: number) {
+    // Update existing wake ripples
+    this.wakeRipples = this.wakeRipples.filter((r) => {
+      r.scale += 0.022;
+      r.alpha -= 0.016;
+      r.circle.setScale(r.scale);
+      r.circle.setAlpha(r.alpha);
+      if (r.alpha <= 0) {
+        r.circle.destroy();
+        return false;
+      }
+      return true;
+    });
+
+    if (!boss || !boss.eventId) {
+      if (this.initialized) {
+        this.clearBossOnly();
+      }
+      return;
+    }
+
+    if (!this.shadowGraphics) {
+      this.shadowGraphics = this.scene.add.graphics().setDepth(-8);
+      const m = createWaterSurfaceMask(this.scene);
+      this.mask = m.mask;
+      this.maskGraphics = m.maskGraphics;
+      if (this.mask) this.shadowGraphics.setMask(this.mask);
+    }
+
+    if (!this.badge) {
+      this.badge = this.scene.add
+        .text(boss.x, boss.y - 36, '', {
+          fontFamily: 'Inter, system-ui, sans-serif',
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#fde047',
+          backgroundColor: 'rgba(15, 23, 42, 0.88)',
+          padding: { x: 8, y: 3 },
+          resolution: 2,
+        })
+        .setOrigin(0.5, 1)
+        .setDepth(2400);
+    }
+
+    if (!this.initialized || this.lastEventId !== boss.eventId) {
+      this.curX = boss.x;
+      this.curY = boss.y;
+      this.curAngle = boss.angle;
+      this.lastEventId = boss.eventId;
+      this.initialized = true;
+    } else {
+      const lerp = Math.min(1, (delta / 1000) * 8);
+      this.curX += (boss.x - this.curX) * lerp;
+      this.curY += (boss.y - this.curY) * lerp;
+      let da = ((boss.angle - this.curAngle + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (da < -Math.PI) da += Math.PI * 2;
+      this.curAngle += da * lerp;
+    }
+
+    const tierInfo: ShadowTierInfo = {
+      tier: (boss.shadowTier >= 1 && boss.shadowTier <= 8 ? boss.shadowTier : 6) as FishShadowTier,
+      name: boss.speciesName,
+      label: boss.title,
+      color: '#e879f9',
+      lengthPx: boss.lengthPx,
+      widthPx: boss.widthPx,
+      swimSpeed: boss.swimSpeed,
+      wiggleSpeed: boss.wiggleSpeed,
+      hasCrown: boss.hasCrown,
+      hasGlow: boss.hasGlow,
+      hasDivineHalo: boss.hasDivineHalo,
+      hasEternalRings: boss.hasEternalRings,
+    };
+
+    const isHooked = boss.mode === 'hooked' || boss.mode === 'biting';
+    const isStalking = boss.mode === 'stalking';
+
+    this.shadowGraphics.clear();
+    drawOrganicFishShadow(
+      this.shadowGraphics,
+      this.curX,
+      this.curY,
+      this.curAngle,
+      time,
+      tierInfo,
+      1,
+      isHooked,
+      isStalking,
+    );
+
+    const statusTag =
+      boss.mode === 'hooked' && boss.hookedByName
+        ? `⚡ Đang đấu cần với ${boss.hookedByName}!`
+        : boss.exhaustionStacks > 0
+          ? `👑 ${boss.speciesName} (Mệt -${boss.exhaustionStacks * 8}%)`
+          : `👑 CÁ THẦN: ${boss.speciesName}`;
+    this.badge.setText(statusTag);
+    this.badge.setPosition(this.curX, this.curY - Math.max(28, boss.widthPx * 0.45));
+
+    if (time - this.lastRippleAt > (isHooked ? 260 : 900)) {
+      this.lastRippleAt = time;
+      const c = this.scene.add
+        .circle(this.curX, this.curY, Math.max(16, boss.widthPx * 0.25), 0xffffff, 0)
+        .setDepth(-9);
+      c.setStrokeStyle(1.4, boss.hasEternalRings ? 0xe879f9 : 0xfde047, 0.65);
+      this.wakeRipples.push({ circle: c, alpha: 0.75, scale: 1 });
+    }
+  }
+
+  private clearBossOnly() {
+    this.initialized = false;
+    this.lastEventId = '';
+    this.shadowGraphics?.clear();
+    this.badge?.setVisible(false);
+    this.badge?.destroy();
+    this.badge = null;
+  }
+
+  destroy() {
+    this.clearBossOnly();
+    if (this.shadowGraphics) {
+      this.shadowGraphics.clearMask(false);
+      this.shadowGraphics.destroy();
+      this.shadowGraphics = null;
+    }
+    this.mask?.destroy();
+    this.mask = null;
+    this.maskGraphics?.destroy();
+    this.maskGraphics = null;
+    this.wakeRipples.forEach((r) => r.circle.destroy());
+    this.wakeRipples = [];
   }
 }

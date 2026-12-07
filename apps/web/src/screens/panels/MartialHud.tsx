@@ -252,7 +252,7 @@ export function MartialHud() {
                 <h3>Võ lâm bảng · toàn server</h3>
                 <p>Hạng đầu là đương kim vô địch. Cùng một cặp chỉ tính điểm một trận mỗi 10 phút.</p>
                 {state?.rankings.length ? (
-                  <ol className="martial-ranks">
+                  <ol className="martial-ranks tabular">
                     {state.rankings.map((r) => (
                       <li key={r.userId}>
                         <strong>{r.name}</strong>

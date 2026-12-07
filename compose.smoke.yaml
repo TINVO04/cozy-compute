@@ -4,12 +4,26 @@ services:
     environment:
       # Both smoke tests register peers from one IP within a minute (10 + 2 accounts).
       AUTH_RATE_LIMIT_PER_MIN: '100'
+      SECURITY_RATE_LIMIT_SCALE: '10'
+      DISABLE_AUTO_BAN: 'true'
+      ALLOW_LOOPBACK_ORIGINS: 'true'
+      ALLOW_PRIVATE_UPSTREAM_URLS: 'true'
+  realtime:
+    environment:
+      MAX_WS_PER_IP: '100'
+      SECURITY_RATE_LIMIT_SCALE: '10'
+      DISABLE_AUTO_BAN: 'true'
+      ALLOW_LOOPBACK_ORIGINS: 'true'
+      ALLOWED_ORIGINS: 'http://127.0.0.1,http://localhost,https://localhost'
   caddy:
     ports: !override ['127.0.0.1::80']
     environment:
       CADDY_SITE_ADDRESS: ':80'
   litellm:
     image: node:24-alpine
+    user: 'node'
+    read_only: true
+    cap_drop: [ALL]
     working_dir: /app
     command: ['node', 'server.mjs']
     environment:

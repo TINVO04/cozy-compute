@@ -4,13 +4,26 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App';
 import { ApiError } from './lib/api';
+import { computeJitteredBackoff } from './lib/cooldown';
 import './styles.css';
+import './screens/panels/panels-polish.css';
 
 const client = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: (count, err) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2,
+      retry: (count, err) => {
+        if (err instanceof ApiError) {
+          if (err.status >= 400 && err.status < 500) return false;
+          if (err.isRateLimited || err.isBlocked) return false;
+        }
+        return count < 2;
+      },
+      retryDelay: (attemptIndex) => computeJitteredBackoff(attemptIndex, 1000, 12_000),
       refetchOnWindowFocus: false,
+      refetchIntervalInBackground: false,
+    },
+    mutations: {
+      retry: false,
     },
   },
 });

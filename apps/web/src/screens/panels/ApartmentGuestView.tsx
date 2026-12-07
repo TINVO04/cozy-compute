@@ -52,13 +52,20 @@ export function ApartmentGuestView({ ownerId }: { ownerId: string }) {
   return (
     <>
       <div className="hud-bottom">
-        <Button onClick={() => useUi.getState().setPanel('aquarium')}>Bể cá & kỷ niệm</Button>
-        <Button onClick={() => setGuestbook(true)}>
-          <BookOpen size={16} /> Lưu bút
-        </Button>
-        <span className="pill">
-          {apt.data.name} · {apt.data.objects.length} món trang trí
-        </span>
+        <div className="apt-guest-hud">
+          <Button size="sm" onClick={() => useUi.getState().setPanel('aquarium')}>
+            Bể cá & kỷ niệm
+          </Button>
+          <Button size="sm" onClick={() => setGuestbook(true)}>
+            <BookOpen size={15} /> Lưu bút
+          </Button>
+          <span
+            className="pill tabular"
+            style={{ background: 'var(--surface-2)', height: 34, padding: '0 12px' }}
+          >
+            {apt.data.name} · {apt.data.objects.length} món trang trí
+          </span>
+        </div>
       </div>
       {guestbook ? <Guestbook apartment={apt.data} onClose={() => setGuestbook(false)} /> : null}
     </>

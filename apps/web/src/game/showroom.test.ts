@@ -248,22 +248,22 @@ describe('Showroom Interior Design & Vehicle Displays', () => {
     }
   });
 
-  it('allocates all 16 unique vehicles across 4 distinct categorized pedestals', () => {
+  it('allocates all 22 unique canonical vehicles across 4 distinct categorized pedestals', () => {
     expect(SHOWROOM_PEDESTALS).toHaveLength(4);
 
     const allVehicles: string[] = [];
     for (const p of SHOWROOM_PEDESTALS) {
-      expect(p.vehicles).toHaveLength(4);
+      expect(p.vehicles.length).toBeGreaterThanOrEqual(5);
       for (const vId of p.vehicles) {
         expect(VEHICLES[vId]).toBeDefined();
         allVehicles.push(vId);
       }
     }
 
-    // Exactly 16 vehicles with zero duplicates across pedestals
-    expect(allVehicles).toHaveLength(16);
+    // All 22 canonical vehicles with zero duplicates across pedestals
+    expect(allVehicles).toHaveLength(22);
     const uniqueVehicles = new Set(allVehicles);
-    expect(uniqueVehicles.size).toBe(16);
+    expect(uniqueVehicles.size).toBe(22);
 
     // Categories are correctly defined
     expect(SHOWROOM_PEDESTALS[0]?.category).toBe('Siêu xe');
@@ -282,7 +282,7 @@ describe('Showroom Interior Design & Vehicle Displays', () => {
     // Initial vehicle on pedestal 0
     expect(useUi.getState().showroomVehicle).toBe('car_ferrari_f40');
 
-    // Cycle forward on pedestal 0 (Ferrari F40 -> Lamborghini SVJ -> Porsche GT3 RS -> Supra MK4)
+    // Cycle forward on pedestal 0 (Ferrari F40 -> Lamborghini SVJ -> Porsche GT3 RS -> Supra MK4 -> Astral Hyperion)
     useUi.getState().cycleShowroomPedestal(1);
     expect(useUi.getState().showroomPedestalOverrides[0]).toBe('car_lamborghini');
     expect(useUi.getState().showroomVehicle).toBe('car_lamborghini');
@@ -295,6 +295,10 @@ describe('Showroom Interior Design & Vehicle Displays', () => {
     expect(useUi.getState().showroomPedestalOverrides[0]).toBe('car_toyota_supra_mk4');
     expect(useUi.getState().showroomVehicle).toBe('car_toyota_supra_mk4');
 
+    useUi.getState().cycleShowroomPedestal(1);
+    expect(useUi.getState().showroomPedestalOverrides[0]).toBe('car_astral_hyperion');
+    expect(useUi.getState().showroomVehicle).toBe('car_astral_hyperion');
+
     // Wrap around
     useUi.getState().cycleShowroomPedestal(1);
     expect(useUi.getState().showroomPedestalOverrides[0]).toBe('car_ferrari_f40');
@@ -302,8 +306,8 @@ describe('Showroom Interior Design & Vehicle Displays', () => {
 
     // Cycle backwards
     useUi.getState().cycleShowroomPedestal(-1);
-    expect(useUi.getState().showroomPedestalOverrides[0]).toBe('car_toyota_supra_mk4');
-    expect(useUi.getState().showroomVehicle).toBe('car_toyota_supra_mk4');
+    expect(useUi.getState().showroomPedestalOverrides[0]).toBe('car_astral_hyperion');
+    expect(useUi.getState().showroomVehicle).toBe('car_astral_hyperion');
   });
 });
 const VEICLE_DISPLAYS_COUNT = 4;

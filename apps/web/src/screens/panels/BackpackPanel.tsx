@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { setLocalAppearance, setLocalHeldFish } from '../../game/scenes';
-import { avatarPortrait } from '../../art/avatar';
+import { drawAvatar } from '../../art/avatar';
 import { chibiAvatarFull, chibiAvatarPortrait, chibiItemIcon } from '../../art/chibi';
 import { fishIcon, FISH_EFFECT_CLASS, ROD_EFFECT_CLASS } from '../../art/fish';
 import { itemIcon } from '../../art/items';
@@ -75,13 +75,19 @@ const SLOT_NAMES: Record<string, string> = {
 };
 
 const RARITY_COLORS: Record<string, string> = {
-  common: '#94a3b8',
-  rare: '#38bdf8',
-  epic: '#c084fc',
-  legendary: '#fbbf24',
-  defiant: '#fb7185',
-  sovereign: '#67e8f9',
+  common: '#57534e',
+  rare: '#0369a1',
+  epic: '#7e22ce',
+  legendary: '#b45309',
+  defiant: '#be123c',
+  sovereign: '#0e7490',
+  divine: '#a16207',
+  eternal: '#86198f',
 };
+
+function pixelPortrait(a: Appearance, scale = 5): string {
+  return drawAvatar(a, 0, 0).toCanvas(scale).toDataURL();
+}
 
 export function BackpackPanel({
   me,
@@ -302,53 +308,57 @@ export function BackpackPanel({
     >
       <div className="stack" style={{ gap: 16 }}>
         {/* Navigation Tabs */}
-        <div className="tabs" role="tablist">
+        <div className="bp-tabs-bar" role="tablist" aria-label="Danh mục Balo">
           <button
+            type="button"
             role="tab"
-            className="tab"
+            className="bp-tab-btn"
             aria-selected={activeTab === 'backpack'}
             onClick={() => {
               setActiveTab('backpack');
               play('click');
             }}
           >
-            <Package size={15} style={{ verticalAlign: -2, marginRight: 6 }} />
-            Balo & Ngư Sản ({fishList.length})
+            <Package size={15} />
+            Balo & Ngư Sản (<span className="tabular">{fishList.length}</span>)
           </button>
           <button
+            type="button"
             role="tab"
-            className="tab"
+            className="bp-tab-btn"
             aria-selected={activeTab === 'tackle'}
             onClick={() => {
               setActiveTab('tackle');
               play('click');
             }}
           >
-            <span style={{ marginRight: 6 }}>🎣</span>
-            Tủ Dụng Cụ Câu Cá ({ownedRodIds.size})
+            <Zap size={15} />
+            Tủ Cần Câu (<span className="tabular">{ownedRodIds.size}</span>)
           </button>
           <button
+            type="button"
             role="tab"
-            className="tab"
+            className="bp-tab-btn"
             aria-selected={activeTab === 'wardrobe'}
             onClick={() => {
               setActiveTab('wardrobe');
               play('click');
             }}
           >
-            <Shirt size={15} style={{ verticalAlign: -2, marginRight: 6 }} />
+            <Shirt size={15} />
             Tủ Đồ Thời Trang
           </button>
           <button
+            type="button"
             role="tab"
-            className="tab"
+            className="bp-tab-btn"
             aria-selected={activeTab === 'profile'}
             onClick={() => {
               setActiveTab('profile');
               play('click');
             }}
           >
-            <User size={15} style={{ verticalAlign: -2, marginRight: 6 }} />
+            <User size={15} />
             Hồ Sơ & Danh Hiệu
           </button>
         </div>
@@ -359,8 +369,8 @@ export function BackpackPanel({
             {/* Summary Bar */}
             <div
               style={{
-                background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(99, 102, 241, 0.12))',
-                border: '1px solid rgba(56, 189, 248, 0.3)',
+                background: 'linear-gradient(135deg, #f0f9ff 0%, #f5f3ff 100%)',
+                border: '1px solid #bae6fd',
                 borderRadius: 14,
                 padding: '14px 18px',
                 display: 'flex',
@@ -371,15 +381,15 @@ export function BackpackPanel({
               }}
             >
               <div className="stack" style={{ gap: 2 }}>
-                <div style={{ fontWeight: 700, fontSize: 15, color: '#38bdf8' }}>
+                <div className="tabular" style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink-info)' }}>
                   Kho Cá Trong Balo: {fishList.length} con
                 </div>
-                <div className="muted" style={{ fontSize: 12 }}>
-                  Tổng giá trị giao dịch ước tính: ~{num(totalBackpackCoin)} Xu
+                <div className="muted tabular" style={{ fontSize: 12.5 }}>
+                  Tổng giá trị ước tính: ~{num(totalBackpackCoin)} Xu
                 </div>
               </div>
 
-              <div className="row" style={{ gap: 8 }}>
+              <div className="row wrap" style={{ gap: 8 }}>
                 <Button variant="secondary" size="sm" onClick={() => setPanel('fishdex')}>
                   <BookOpen size={14} /> Từ Điển Cá ({discoveredCount}/{FISH.length})
                 </Button>
@@ -400,10 +410,10 @@ export function BackpackPanel({
             {me.appearance.heldFish ? (
               <div
                 style={{
-                  background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(99, 102, 241, 0.18))',
-                  border: '2px solid #38bdf8',
+                  background: 'linear-gradient(135deg, #eef2ff 0%, #f0f9ff 100%)',
+                  border: '1.5px solid var(--primary)',
                   borderRadius: 14,
-                  padding: '12px 18px',
+                  padding: '12px 16px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -417,60 +427,61 @@ export function BackpackPanel({
                       width: 68,
                       height: 78,
                       borderRadius: 10,
-                      background: 'rgba(0, 0, 0, 0.35)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
+                      background: 'var(--surface)',
+                      display: 'grid',
+                      placeItems: 'center',
                       overflow: 'hidden',
-                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      border: '1px solid var(--line)',
+                      padding: 4,
                     }}
                   >
                     <img
                       src={
                         avatarStyle === 'chibi'
                           ? chibiAvatarFull(me.appearance, 90, 110, { scale: 0.8, showFish: true })
-                          : avatarPortrait(me.appearance, 3)
+                          : pixelPortrait(me.appearance, 3)
                       }
                       alt="Nhân vật cầm cá"
                       style={{
                         maxHeight: '100%',
+                        maxWidth: '100%',
+                        objectFit: 'contain',
                         imageRendering: avatarStyle === 'chibi' ? 'auto' : 'pixelated',
                       }}
                     />
                   </div>
-                  <div className="stack" style={{ gap: 2 }}>
-                    <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+                  <div className="stack" style={{ gap: 3 }}>
+                    <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
                       <span className="pill pill-primary" style={{ fontSize: 11, fontWeight: 700 }}>
                         ĐANG CẦM TRÊN TAY
                       </span>
-                      <strong style={{ fontSize: 14, color: '#38bdf8' }}>
+                      <strong style={{ fontSize: 14.5, color: 'var(--ink)' }}>
                         {heldFishInfo?.name ?? me.appearance.heldFish.speciesId}
                       </strong>
                     </div>
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      Kích thước: <strong>{me.appearance.heldFish.sizeCm} cm</strong> · Mọi người trên phố đều
-                      nhìn thấy!
+                    <div className="muted tabular" style={{ fontSize: 12.5 }}>
+                      Kích thước:{' '}
+                      <strong style={{ color: 'var(--ink)' }}>{me.appearance.heldFish.sizeCm} cm</strong> ·
+                      Mọi người trên phố đều nhìn thấy!
                     </div>
                   </div>
                 </div>
 
-                <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
                   <div className="row" style={{ gap: 4 }}>
                     <button
                       type="button"
-                      className={`btn btn-xs ${avatarStyle === 'chibi' ? 'btn-primary' : 'btn-ghost'}`}
-                      style={{ fontSize: 11 }}
+                      className={`btn-xs ${avatarStyle === 'chibi' ? 'btn-primary' : ''}`}
                       onClick={() => setAvatarStyle('chibi')}
                     >
-                      ✨ HD Chibi
+                      HD Chibi
                     </button>
                     <button
                       type="button"
-                      className={`btn btn-xs ${avatarStyle === 'pixel' ? 'btn-primary' : 'btn-ghost'}`}
-                      style={{ fontSize: 11 }}
+                      className={`btn-xs ${avatarStyle === 'pixel' ? 'btn-primary' : ''}`}
                       onClick={() => setAvatarStyle('pixel')}
                     >
-                      👾 Pixel
+                      Pixel
                     </button>
                   </div>
                   <Button
@@ -496,105 +507,41 @@ export function BackpackPanel({
                 body="Hãy ghé Cầu Tàu (Wobbly Pier) để thả cần câu! Cá bắt được sẽ nằm an toàn trong balo, bạn có thể chọn cầm trên tay khoe người chơi khác hoặc mang tới cửa hàng bán lấy Xu."
               />
             ) : (
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-                  gap: 12,
-                  maxHeight: '56vh',
-                  overflowY: 'auto',
-                  paddingRight: 4,
-                }}
-              >
+              <div className="bp-fish-grid">
                 {fishList.map((fish) => {
-                  const rarityColor = RARITY_COLORS[fish.rarity] ?? '#94a3b8';
+                  const rarityColor = RARITY_COLORS[fish.rarity] ?? '#57534e';
                   return (
-                    <div
+                    <article
                       key={fish.id}
-                      style={{
-                        background: fish.isHeld
-                          ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.15), rgba(99, 102, 241, 0.15))'
-                          : 'var(--surface-1)',
-                        border: fish.isHeld ? '2px solid #38bdf8' : `1px solid ${rarityColor}44`,
-                        borderRadius: 12,
-                        padding: 12,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 10,
-                        position: 'relative',
-                        boxShadow: fish.isHeld ? '0 0 16px rgba(56, 189, 248, 0.3)' : undefined,
-                      }}
+                      className={`bp-fish-card ${fish.isHeld ? 'bp-fish-card--held' : ''}`}
                     >
-                      {/* Held Badge */}
-                      {fish.isHeld ? (
+                      <div className="bp-fish-card-head">
                         <div
-                          style={{
-                            position: 'absolute',
-                            top: 8,
-                            right: 8,
-                            fontSize: 10,
-                            fontWeight: 700,
-                            padding: '2px 8px',
-                            borderRadius: 6,
-                            background: '#38bdf8',
-                            color: '#0f172a',
-                          }}
+                          className={`bp-fish-thumb fish-3d-pedestal ${FISH_EFFECT_CLASS[fish.speciesId] ?? ''}`}
                         >
-                          Đang Cầm Trên Tay ✨
-                        </div>
-                      ) : null}
-
-                      {/* Header with icon and info */}
-                      <div className="row" style={{ gap: 12, alignItems: 'center' }}>
-                        <div
-                          className={`fish-3d-pedestal ${FISH_EFFECT_CLASS[fish.speciesId] ?? ''}`}
-                          style={{
-                            width: 68,
-                            height: 54,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            borderRadius: 10,
-                            padding: 3,
-                          }}
-                        >
-                          <img
-                            src={fishIcon(fish.speciesId, 3)}
-                            alt={fish.name}
-                            className="fish-3d-float"
-                            style={{
-                              maxWidth: '100%',
-                              maxHeight: '100%',
-                              objectFit: 'contain',
-                            }}
-                          />
+                          <img src={fishIcon(fish.speciesId, 3)} alt={fish.name} className="fish-3d-float" />
                         </div>
 
-                        <div className="stack" style={{ gap: 2, flex: 1, minWidth: 0 }}>
-                          <strong
-                            style={{
-                              fontSize: 13,
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                            }}
-                          >
+                        <div className="bp-fish-meta">
+                          {fish.isHeld ? <span className="bp-held-pill">Đang cầm trên tay</span> : null}
+                          <strong className="bp-fish-name" title={fish.name}>
                             {fish.name}
                           </strong>
-                          <div className="row" style={{ gap: 6, fontSize: 11 }}>
+                          <div className="row tabular" style={{ gap: 5, fontSize: 11.5 }}>
                             <span style={{ color: rarityColor, fontWeight: 700 }}>
                               {RARITY_LABELS[fish.rarity as Rarity] ?? fish.rarity}
                             </span>
                             <span className="muted">·</span>
-                            <span style={{ color: '#38bdf8' }}>{fish.sizeCm} cm</span>
+                            <span style={{ color: 'var(--ink-info)', fontWeight: 600 }}>
+                              {fish.sizeCm} cm
+                            </span>
                           </div>
-                          <div className="muted" style={{ fontSize: 11 }}>
+                          <div className="muted tabular" style={{ fontSize: 11.5 }}>
                             Nặng: {fish.weightKg} kg
                           </div>
                         </div>
                       </div>
 
-                      {/* Action buttons */}
                       <div className="row" style={{ gap: 6, marginTop: 'auto' }}>
                         {fish.isHeld ? (
                           <Button
@@ -626,10 +573,10 @@ export function BackpackPanel({
                           loading={sellFishMutation.isPending}
                           onClick={() => sellFishMutation.mutate(fish.id)}
                         >
-                          <CoinIcon size={12} /> Bán (+{fish.coinValue})
+                          <CoinIcon size={12} /> +{num(fish.coinValue)}
                         </Button>
                       </div>
-                    </div>
+                    </article>
                   );
                 })}
               </div>
@@ -643,8 +590,8 @@ export function BackpackPanel({
             {/* Guide & Tip Banner */}
             <div
               style={{
-                background: 'linear-gradient(135deg, rgba(6, 182, 212, 0.12), rgba(59, 130, 246, 0.12))',
-                border: '1px solid rgba(6, 182, 212, 0.3)',
+                background: 'linear-gradient(135deg, #ecfeff 0%, #f0f9ff 100%)',
+                border: '1px solid #a5f3fc',
                 borderRadius: 14,
                 padding: '14px 18px',
                 display: 'flex',
@@ -654,29 +601,16 @@ export function BackpackPanel({
                 gap: 14,
               }}
             >
-              <div className="row" style={{ gap: 12, alignItems: 'center' }}>
+              <div className="stack" style={{ gap: 2, flex: 1, minWidth: 220 }}>
                 <div
-                  style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 10,
-                    background: 'rgba(6, 182, 212, 0.2)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 22,
-                  }}
+                  className="tabular"
+                  style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--ink-info)' }}
                 >
-                  🎣
+                  Tủ Cần Câu Cá Của Bạn ({ownedRodsList.length} chiếc)
                 </div>
-                <div className="stack" style={{ gap: 2 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14, color: '#38bdf8' }}>
-                    Tủ Cần Câu Cá Của Bạn ({ownedRodsList.length} chiếc)
-                  </div>
-                  <div className="muted" style={{ fontSize: 12 }}>
-                    Chỉ hiển thị các cần câu bạn đã sở hữu. Cầm cần trên tay để tự do di chuyển (WASD) khắp
-                    thị trấn tới hồ câu!
-                  </div>
+                <div className="muted" style={{ fontSize: 12.5 }}>
+                  Chỉ hiển thị các cần câu bạn đã sở hữu. Cầm cần trên tay để tự do di chuyển (WASD) khắp thị
+                  trấn tới hồ câu.
                 </div>
               </div>
 
@@ -691,8 +625,8 @@ export function BackpackPanel({
             {equippedRodId && FISHING_RODS[equippedRodId] ? (
               <div
                 style={{
-                  background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.15), rgba(168, 85, 247, 0.15))',
-                  border: '2px solid #38bdf8',
+                  background: 'linear-gradient(135deg, #eef2ff 0%, #f0f9ff 100%)',
+                  border: '1.5px solid var(--primary)',
                   borderRadius: 14,
                   padding: '14px 18px',
                   display: 'flex',
@@ -708,12 +642,12 @@ export function BackpackPanel({
                     style={{
                       width: 60,
                       height: 60,
-                      borderRadius: 10,
-                      background: 'rgba(0, 0, 0, 0.35)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      borderRadius: 12,
+                      background: 'var(--surface)',
+                      display: 'grid',
+                      placeItems: 'center',
+                      border: '1px solid var(--line)',
+                      padding: 4,
                     }}
                   >
                     <img
@@ -723,15 +657,15 @@ export function BackpackPanel({
                     />
                   </div>
                   <div className="stack" style={{ gap: 3 }}>
-                    <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+                    <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
                       <span className="pill pill-primary" style={{ fontSize: 11, fontWeight: 700 }}>
                         ĐANG CẦM TRÊN TAY
                       </span>
-                      <strong style={{ fontSize: 14, color: '#38bdf8' }}>
+                      <strong style={{ fontSize: 14.5, color: 'var(--ink)' }}>
                         {FISHING_RODS[equippedRodId].name}
                       </strong>
                     </div>
-                    <div className="muted" style={{ fontSize: 12 }}>
+                    <div className="muted" style={{ fontSize: 12.5 }}>
                       {FISHING_RODS[equippedRodId].description}
                     </div>
                   </div>
@@ -757,144 +691,80 @@ export function BackpackPanel({
                 body="Hãy di chuyển đến Tiệm Ngư Cụ ở khu vực phía đông thị trấn để trang bị chiếc cần câu đầu tiên nhé!"
               />
             ) : (
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-                  gap: 14,
-                }}
-              >
+              <div className="fshop-grid">
                 {ownedRodsList.map((rod) => {
                   const isEquipped = equippedRodId === rod.id;
-                  const rarityColor = RARITY_COLORS[rod.rarity] ?? '#94a3b8';
+                  const rarityColor = RARITY_COLORS[rod.rarity] ?? '#57534e';
                   const fxClass = ROD_EFFECT_CLASS[rod.id] ?? '';
 
                   return (
                     <div
                       key={rod.id}
-                      className={`card ${fxClass}`}
-                      style={{
-                        padding: 14,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 10,
-                        position: 'relative',
-                        border: isEquipped ? '2px solid #38bdf8' : `1px solid ${rarityColor}44`,
-                        background: isEquipped
-                          ? 'linear-gradient(180deg, rgba(56, 189, 248, 0.12) 0%, var(--surface-1) 100%)'
-                          : 'var(--surface-1)',
-                        boxShadow: isEquipped ? '0 0 16px rgba(56, 189, 248, 0.25)' : undefined,
-                      }}
+                      className={`fshop-card ${isEquipped ? 'fshop-card--equipped' : ''} ${fxClass}`}
                     >
-                      {isEquipped ? (
-                        <span
-                          className="pill pill-primary"
-                          style={{
-                            position: 'absolute',
-                            top: 10,
-                            right: 10,
-                            fontSize: 10,
-                            fontWeight: 700,
-                            zIndex: 2,
-                          }}
-                        >
-                          ✓ Đang Cầm
-                        </span>
-                      ) : null}
-
                       <div className="row" style={{ gap: 12, alignItems: 'center' }}>
                         <div
                           style={{
-                            width: 64,
-                            height: 64,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            background: 'rgba(0, 0, 0, 0.28)',
+                            width: 60,
+                            height: 60,
+                            display: 'grid',
+                            placeItems: 'center',
+                            background: 'var(--surface-2)',
                             borderRadius: 10,
                             padding: 4,
-                            border: `1px solid ${rarityColor}33`,
+                            border: '1px solid var(--line)',
+                            flexShrink: 0,
                           }}
                         >
                           <img
                             src={itemIcon(rod.id, 'rod', { w: 1, h: 1 }, 4)}
                             alt={rod.name}
-                            style={{
-                              maxWidth: '90%',
-                              maxHeight: '90%',
-                              objectFit: 'contain',
-                              filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.5))',
-                            }}
+                            style={{ maxWidth: '88%', maxHeight: '88%', objectFit: 'contain' }}
                           />
                         </div>
 
                         <div className="stack" style={{ gap: 3, flex: 1, minWidth: 0 }}>
-                          <strong
-                            style={{
-                              fontSize: 14,
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                            }}
-                          >
-                            {rod.name}
-                          </strong>
-                          <div className="row" style={{ gap: 6, fontSize: 11 }}>
-                            <span style={{ color: rarityColor, fontWeight: 700 }}>
-                              {RARITY_LABELS[rod.rarity]}
-                            </span>
+                          <div className="row between" style={{ gap: 6, alignItems: 'center' }}>
+                            <strong
+                              style={{
+                                fontSize: 14,
+                                color: 'var(--ink)',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                            >
+                              {rod.name}
+                            </strong>
+                            {isEquipped ? (
+                              <span
+                                className="pill pill-success"
+                                style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 7px' }}
+                              >
+                                ✓ Đang cầm
+                              </span>
+                            ) : null}
                           </div>
+                          <span style={{ color: rarityColor, fontSize: 11.5, fontWeight: 700 }}>
+                            {RARITY_LABELS[rod.rarity]}
+                          </span>
                         </div>
                       </div>
 
-                      <p
-                        className="muted"
-                        style={{
-                          margin: 0,
-                          fontSize: 12,
-                          lineHeight: 1.45,
-                          minHeight: 34,
-                        }}
-                      >
+                      <p className="muted" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.45 }}>
                         {rod.description}
                       </p>
 
                       {/* Stat Badges */}
-                      <div className="row wrap" style={{ gap: 6, fontSize: 11 }}>
-                        <span
-                          className="pill"
-                          style={{
-                            background: 'rgba(56, 189, 248, 0.12)',
-                            color: '#38bdf8',
-                            fontSize: 11,
-                            padding: '2px 8px',
-                          }}
-                        >
-                          <Sparkles size={11} style={{ verticalAlign: -1, marginRight: 3 }} />
-                          Cá hiếm/bóng lớn: +{(rod.shadowBonus * 100).toFixed(0)}%
+                      <div className="row wrap tabular" style={{ gap: 6, fontSize: 11 }}>
+                        <span className="pill pill-info" style={{ fontSize: 11, padding: '2px 8px' }}>
+                          <Sparkles size={11} /> Bóng lớn +{(rod.shadowBonus * 100).toFixed(0)}%
                         </span>
-                        <span
-                          className="pill"
-                          style={{
-                            background: 'rgba(251, 191, 36, 0.12)',
-                            color: '#fbbf24',
-                            fontSize: 11,
-                            padding: '2px 8px',
-                          }}
-                        >
-                          <Zap size={11} style={{ verticalAlign: -1, marginRight: 3 }} />
-                          Phản xạ: +{rod.reactionBonusMs}ms
+                        <span className="pill pill-warn" style={{ fontSize: 11, padding: '2px 8px' }}>
+                          <Zap size={11} /> Phản xạ +{rod.reactionBonusMs}ms
                         </span>
-                        <span
-                          className="pill"
-                          style={{
-                            background: 'rgba(168, 85, 247, 0.12)',
-                            color: '#c084fc',
-                            fontSize: 11,
-                            padding: '2px 8px',
-                          }}
-                        >
-                          Cắn mồi: +{(rod.biteSpeedBonus * 100).toFixed(0)}%
+                        <span className="pill pill-primary" style={{ fontSize: 11, padding: '2px 8px' }}>
+                          Cắn mồi +{(rod.biteSpeedBonus * 100).toFixed(0)}%
                         </span>
                       </div>
 
@@ -917,7 +787,7 @@ export function BackpackPanel({
                             loading={equipItem.isPending && equipItem.variables?.itemId === rod.id}
                             onClick={() => equipItem.mutate({ itemId: rod.id, slot: 'rod' })}
                           >
-                            🎣 Cầm cần trên tay
+                            Cầm cần trên tay
                           </Button>
                         )}
                       </div>
@@ -936,31 +806,29 @@ export function BackpackPanel({
               <div className="preview-stage" style={{ position: 'relative' }}>
                 <img
                   src={
-                    avatarStyle === 'chibi' ? chibiAvatarPortrait(preview, 160) : avatarPortrait(preview, 6)
+                    avatarStyle === 'chibi' ? chibiAvatarPortrait(preview, 160) : pixelPortrait(preview, 6)
                   }
                   alt="Xem trước diện mạo"
                   style={{
                     imageRendering: avatarStyle === 'chibi' ? 'auto' : 'pixelated',
-                    filter: avatarStyle === 'chibi' ? 'drop-shadow(0 8px 18px rgba(0,0,0,0.35))' : 'none',
+                    filter: avatarStyle === 'chibi' ? 'drop-shadow(0 8px 18px rgba(40,33,54,0.22))' : 'none',
                   }}
                 />
               </div>
               <div className="row" style={{ justifyContent: 'center', gap: 6 }}>
                 <button
                   type="button"
-                  className={`btn btn-xs ${avatarStyle === 'chibi' ? 'btn-primary' : 'btn-ghost'}`}
-                  style={{ fontSize: 11, padding: '3px 8px' }}
+                  className={`btn-xs ${avatarStyle === 'chibi' ? 'btn-primary' : ''}`}
                   onClick={() => setAvatarStyle('chibi')}
                 >
-                  ✨ 2D HD Chibi
+                  2D HD Chibi
                 </button>
                 <button
                   type="button"
-                  className={`btn btn-xs ${avatarStyle === 'pixel' ? 'btn-primary' : 'btn-ghost'}`}
-                  style={{ fontSize: 11, padding: '3px 8px' }}
+                  className={`btn-xs ${avatarStyle === 'pixel' ? 'btn-primary' : ''}`}
                   onClick={() => setAvatarStyle('pixel')}
                 >
-                  👾 Pixel Cổ Điển
+                  Pixel Cổ Điển
                 </button>
               </div>
               <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
@@ -981,20 +849,20 @@ export function BackpackPanel({
               </Button>
             </div>
 
-            <div className="stack" style={{ gap: 20 }}>
+            <div className="stack" style={{ gap: 20, minWidth: 0 }}>
               {/* Currently Equipped Slots */}
-              <section className="stack" style={{ gap: 8 }}>
-                <div className="row between" style={{ alignItems: 'center' }}>
+              <section className="stack" style={{ gap: 8, minWidth: 0 }}>
+                <div className="row between wrap" style={{ alignItems: 'center', gap: 8 }}>
                   <h3 style={{ margin: 0 }}>Đang trang bị</h3>
-                  <div className="row" style={{ gap: 6 }}>
+                  <div className="row wrap" style={{ gap: 6 }}>
                     <Button size="sm" variant="ghost" onClick={() => setPanel('shop-fashion')}>
-                      👗 Cửa hàng thời trang
+                      Cửa hàng thời trang
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => setPanel('shop-rods')}>
-                      🎣 Tiệm cần câu
+                      Tiệm cần câu
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => setPanel('shop-swords')}>
-                      ⚔ Tiệm vũ khí
+                      Tiệm vũ khí
                     </Button>
                   </div>
                 </div>
@@ -1067,7 +935,7 @@ export function BackpackPanel({
               </section>
 
               {/* Owned Clothing & Equipment Wardrobe */}
-              <section className="stack" style={{ gap: 10 }}>
+              <section className="stack" style={{ gap: 10, minWidth: 0 }}>
                 <div className="row between wrap" style={{ alignItems: 'center', gap: 8 }}>
                   <div className="row" style={{ gap: 8, alignItems: 'center' }}>
                     <h3 style={{ margin: 0 }}>Kho Trang Phục & Cần Câu Của Bạn</h3>
@@ -1077,7 +945,11 @@ export function BackpackPanel({
                   </div>
 
                   {/* Filter tabs */}
-                  <div className="tabs" role="tablist" style={{ margin: 0, fontSize: 12 }}>
+                  <div
+                    className="tabs"
+                    role="tablist"
+                    style={{ margin: 0, fontSize: 12, flexWrap: 'wrap', maxWidth: '100%' }}
+                  >
                     <button
                       type="button"
                       role="tab"
@@ -1167,7 +1039,7 @@ export function BackpackPanel({
                   <div
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 160px), 1fr))',
                       gap: 12,
                     }}
                   >
@@ -1184,10 +1056,10 @@ export function BackpackPanel({
                             flexDirection: 'column',
                             gap: 8,
                             position: 'relative',
-                            border: isEquipped ? '1.5px solid #38bdf8' : '1px solid var(--border)',
+                            border: isEquipped ? '1.5px solid var(--primary)' : '1px solid var(--line)',
                             background: isEquipped
-                              ? 'linear-gradient(180deg, rgba(56, 189, 248, 0.12) 0%, var(--surface-1) 100%)'
-                              : 'var(--surface-1)',
+                              ? 'linear-gradient(180deg, #faf8ff 0%, var(--surface) 100%)'
+                              : 'var(--surface)',
                           }}
                         >
                           {isEquipped ? (
@@ -1197,9 +1069,9 @@ export function BackpackPanel({
                                 position: 'absolute',
                                 top: 8,
                                 right: 8,
-                                fontSize: 10,
+                                fontSize: 10.5,
                                 fontWeight: 700,
-                                padding: '2px 6px',
+                                padding: '2px 7px',
                                 zIndex: 2,
                               }}
                             >
@@ -1218,13 +1090,14 @@ export function BackpackPanel({
 
                           <div
                             style={{
-                              height: 90,
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              background: 'rgba(0, 0, 0, 0.25)',
-                              borderRadius: 8,
+                              height: 92,
+                              display: 'grid',
+                              placeItems: 'center',
+                              background: 'var(--surface-2)',
+                              border: '1px solid var(--line)',
+                              borderRadius: 10,
                               overflow: 'hidden',
+                              padding: 6,
                             }}
                           >
                             <img
@@ -1243,10 +1116,10 @@ export function BackpackPanel({
                               }
                               alt={item.name}
                               style={{
-                                maxHeight: '82%',
-                                maxWidth: '82%',
+                                maxHeight: '84%',
+                                maxWidth: '84%',
                                 objectFit: 'contain',
-                                filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.4))',
+                                filter: 'drop-shadow(0 3px 6px rgba(40,33,54,0.18))',
                               }}
                             />
                           </div>
@@ -1322,15 +1195,16 @@ export function BackpackPanel({
 
               {/* Skin Tone */}
               <section className="stack" style={{ gap: 8 }}>
-                <h3>Màu da</h3>
+                <h3 style={{ margin: 0 }}>Màu da</h3>
                 <div className="palette" role="radiogroup" aria-label="Màu da">
                   {SKIN_TONES.map((hex, idx) => (
                     <button
                       key={hex}
                       type="button"
                       role="radio"
+                      aria-label={`Màu da ${idx + 1}`}
                       aria-checked={draft.skin === idx}
-                      className="swatch"
+                      className={`swatch ${draft.skin === idx ? 'active' : ''}`}
                       style={{ background: hex }}
                       onClick={() => setDraft({ ...draft, skin: idx })}
                     />
@@ -1340,7 +1214,7 @@ export function BackpackPanel({
 
               {/* Hair Style & Color */}
               <section className="stack" style={{ gap: 8 }}>
-                <h3>Kiểu tóc</h3>
+                <h3 style={{ margin: 0 }}>Kiểu tóc</h3>
                 <div className="radio-grid">
                   {HAIR_STYLES.map((style) => (
                     <button
@@ -1359,8 +1233,9 @@ export function BackpackPanel({
                       key={hex}
                       type="button"
                       role="radio"
+                      aria-label={`Màu tóc ${idx + 1}`}
                       aria-checked={draft.hairColor === idx}
-                      className="swatch"
+                      className={`swatch ${draft.hairColor === idx ? 'active' : ''}`}
                       style={{ background: hex }}
                       onClick={() => setDraft({ ...draft, hairColor: idx })}
                     />
@@ -1370,15 +1245,16 @@ export function BackpackPanel({
 
               {/* Base Top Color */}
               <section className="stack" style={{ gap: 8 }}>
-                <h3>Màu áo mặc định</h3>
+                <h3 style={{ margin: 0 }}>Màu áo mặc định</h3>
                 <div className="palette" role="radiogroup" aria-label="Màu áo mặc định">
                   {TOP_COLORS.map((hex, idx) => (
                     <button
                       key={hex}
                       type="button"
                       role="radio"
+                      aria-label={`Màu áo ${idx + 1}`}
                       aria-checked={draft.baseTop === idx}
-                      className="swatch"
+                      className={`swatch ${draft.baseTop === idx ? 'active' : ''}`}
                       style={{ background: hex }}
                       onClick={() => setDraft({ ...draft, baseTop: idx })}
                     />
@@ -1389,57 +1265,64 @@ export function BackpackPanel({
           </div>
         ) : null}
 
-        {/* TAB 3: PROFILE & RECORDS */}
+        {/* TAB 4: PROFILE & RECORDS */}
         {activeTab === 'profile' ? (
           <div className="stack" style={{ gap: 16 }}>
             <div
               style={{
                 display: 'flex',
                 gap: 18,
-                background: 'var(--surface-1)',
-                border: '1px solid var(--border)',
+                background: 'var(--surface)',
+                border: '1px solid var(--line)',
                 borderRadius: 14,
                 padding: 18,
                 alignItems: 'center',
+                flexWrap: 'wrap',
               }}
             >
               <div
                 style={{
                   width: 84,
                   height: 104,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  background: 'rgba(0,0,0,0.2)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  background: 'var(--surface-2)',
+                  border: '1px solid var(--line)',
                   borderRadius: 12,
                   position: 'relative',
                   overflow: 'hidden',
+                  padding: 4,
                 }}
               >
                 <img
                   src={
                     avatarStyle === 'chibi'
                       ? chibiAvatarPortrait(me.appearance, 120)
-                      : avatarPortrait(me.appearance, 4)
+                      : pixelPortrait(me.appearance, 4)
                   }
                   alt={me.displayName}
                   style={{
                     maxHeight: '92%',
+                    maxWidth: '92%',
+                    objectFit: 'contain',
                     imageRendering: avatarStyle === 'chibi' ? 'auto' : 'pixelated',
                   }}
                 />
               </div>
 
-              <div className="stack" style={{ gap: 6, flex: 1 }}>
-                <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+              <div className="stack" style={{ gap: 6, flex: 1, minWidth: 200 }}>
+                <div className="row wrap" style={{ gap: 10, alignItems: 'center' }}>
                   <h2 style={{ margin: 0 }}>{me.displayName}</h2>
                   <span className="pill pill-primary">{me.title}</span>
                 </div>
                 <div className="muted" style={{ fontSize: 13 }}>
                   Gia nhập Cozy Town: {formatDateSafe(me.createdAt)}
                 </div>
-                <div className="row" style={{ gap: 16, marginTop: 4 }}>
-                  <span className="row" style={{ gap: 6, fontSize: 14, fontWeight: 700 }}>
+                <div className="row wrap tabular" style={{ gap: 16, marginTop: 4 }}>
+                  <span
+                    className="row"
+                    style={{ gap: 6, fontSize: 14, fontWeight: 700, color: 'var(--ink-warn)' }}
+                  >
                     <CoinIcon size={16} /> {num(me.balances.coin)} Xu
                   </span>
                   <span
@@ -1457,22 +1340,16 @@ export function BackpackPanel({
               <label htmlFor="profile-status" style={{ fontWeight: 600, fontSize: 14 }}>
                 Trạng thái hoạt động
               </label>
-              <div className="row" style={{ gap: 8 }}>
+              <div className="row wrap" style={{ gap: 8 }}>
                 <input
                   id="profile-status"
+                  className="input"
                   type="text"
                   maxLength={60}
                   placeholder="Ví dụ: Đang đi câu cá ngoài bến tàu…"
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
-                  style={{
-                    flex: 1,
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    background: 'var(--surface-2)',
-                    border: '1px solid var(--border)',
-                    color: 'var(--text)',
-                  }}
+                  style={{ flex: 1, minWidth: 200 }}
                 />
                 <Button
                   variant="primary"
@@ -1488,8 +1365,8 @@ export function BackpackPanel({
             {/* Fish Compendium Card */}
             <div
               style={{
-                background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.15), rgba(99, 102, 241, 0.15))',
-                border: '1px solid rgba(56, 189, 248, 0.3)',
+                background: 'linear-gradient(135deg, #f0f9ff 0%, #f5f3ff 100%)',
+                border: '1px solid #bae6fd',
                 borderRadius: 14,
                 padding: '16px 20px',
                 display: 'flex',
@@ -1500,12 +1377,15 @@ export function BackpackPanel({
               }}
             >
               <div className="stack" style={{ gap: 4 }}>
-                <span className="row" style={{ gap: 8, fontWeight: 700, fontSize: 16, color: '#38bdf8' }}>
-                  <BookOpen size={20} style={{ color: '#f59e0b' }} />
+                <span
+                  className="row"
+                  style={{ gap: 8, fontWeight: 700, fontSize: 16, color: 'var(--ink-info)' }}
+                >
+                  <BookOpen size={20} style={{ color: '#b45309' }} />
                   Bách Khoa Thủy Cung
                 </span>
-                <span className="muted" style={{ fontSize: 13 }}>
-                  Bạn đã thu phục {discoveredCount} / 55 loài cá bí ẩn!
+                <span className="muted tabular" style={{ fontSize: 13 }}>
+                  Bạn đã thu phục {discoveredCount} / {FISH.length} loài cá bí ẩn!
                 </span>
               </div>
               <Button

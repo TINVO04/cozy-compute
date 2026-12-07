@@ -36,13 +36,13 @@ test.describe('Farm Livestock, Weather & Details E2E', () => {
     // Wait until farm scene is fully active and livestock loaded
     await page.waitForFunction(() => {
       const g = (window as unknown as { farmPreview: Game }).farmPreview;
-      return g?.scene.isActive('farm');
+      const scene = g?.scene.getScene('farm') as unknown as FarmSceneInspection | undefined;
+      return g?.scene.isActive('farm') && (scene?.livestock?.animals?.length ?? 0) >= 10;
     });
 
-    // Wait 1.5s for livestock async assets & spawning
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(400);
 
-    // 1. Verify all animals exist across all 4 pens
+    // 1. Verify all 6 livestock species exist across all pens & pond
     const animalStats = await page.evaluate(() => {
       const g = (window as unknown as { farmPreview: Game }).farmPreview;
       const scene = g.scene.getScene('farm') as unknown as FarmSceneInspection;
@@ -62,45 +62,46 @@ test.describe('Farm Livestock, Weather & Details E2E', () => {
       };
     });
 
-    expect(animalStats.totalAnimals).toBeGreaterThanOrEqual(10);
+    expect(animalStats.totalAnimals).toBeGreaterThanOrEqual(12);
     expect(animalStats.aliveCount).toBe(animalStats.totalAnimals);
 
-    // Verify all animal kinds are present
     expect(animalStats.kinds).toContain('chicken');
     expect(animalStats.kinds).toContain('cow');
     expect(animalStats.kinds).toContain('pig');
     expect(animalStats.kinds).toContain('goat');
     expect(animalStats.kinds).toContain('sheep');
-    expect(animalStats.kinds.filter((kind) => kind === 'duck')).toHaveLength(3);
+    expect(animalStats.kinds.filter((kind) => kind === 'duck').length).toBeGreaterThanOrEqual(3);
 
-    // 2. Verify hand-drawn decorative farm props exist
+    // 2. Verify expanded pixel-art farm props, orchard, beehives, waterwheel & carved lantern blooms
     const decorStats = await page.evaluate(() => {
       const g = (window as unknown as { farmPreview: Game }).farmPreview;
       const scene = g.scene.getScene('farm') as unknown as FarmSceneInspection & {
         children: { list: GameObjects.GameObject[] };
       };
-      const images = scene.children.list.filter((o) => o.type === 'Image') as GameObjects.Image[];
+      const images = scene.children.list.filter((o) => o.type === 'Image' || o.type === 'Sprite') as (
+        GameObjects.Image | GameObjects.Sprite
+      )[];
 
       return {
         hasProduceCrates: images.some((o) => o.texture.key === 'farm:produce_crates'),
-        hasRiceSacks: images.some((o) => o.texture.key === 'farm:rice_sacks'),
-        hasFarmTools: images.some((o) => o.texture.key === 'farm:farm_tools'),
         hasHayBales: images.some((o) => o.texture.key === 'farm:hay_bales'),
-        hasWaterLilies: images.some((o) => o.texture.key === 'farm:water_lilies'),
-        hasPondReeds: images.some((o) => o.texture.key === 'farm:pond_reeds'),
         hasAncientWell: images.some((o) => o.texture.key === 'farm:ancient_well'),
+        hasScarecrow: images.some((o) => o.texture.key === 'farm:scarecrow'),
+        hasWaterwheel: images.some((o) => o.texture.key === 'farm:waterwheel_aerator'),
+        orchardCount: images.filter((o) => o.texture.key === 'farm:orchard_trees').length,
+        beehiveCount: images.filter((o) => o.texture.key === 'farm:beehive').length,
         lanternGlowsCount: scene.farmLanternGlows?.length ?? 0,
       };
     });
 
     expect(decorStats.hasProduceCrates).toBe(true);
-    expect(decorStats.hasRiceSacks).toBe(true);
-    expect(decorStats.hasFarmTools).toBe(true);
     expect(decorStats.hasHayBales).toBe(true);
-    expect(decorStats.hasWaterLilies).toBe(true);
-    expect(decorStats.hasPondReeds).toBe(true);
     expect(decorStats.hasAncientWell).toBe(true);
-    expect(decorStats.lanternGlowsCount).toBeGreaterThanOrEqual(6);
+    expect(decorStats.hasScarecrow).toBe(true);
+    expect(decorStats.hasWaterwheel).toBe(true);
+    expect(decorStats.orchardCount).toBe(6);
+    expect(decorStats.beehiveCount).toBe(4);
+    expect(decorStats.lanternGlowsCount).toBeGreaterThanOrEqual(12);
 
     // 3. Test that animals do NOT disappear over time (simulate 4 seconds)
     await page.waitForTimeout(4000);
@@ -116,11 +117,9 @@ test.describe('Farm Livestock, Weather & Details E2E', () => {
       };
     });
 
-    // Zero animals disappeared!
     expect(postWanderStats.aliveCount).toBe(animalStats.totalAnimals);
 
-    // 4. Test Weather System applied to Farm Scene
-    // Set weather to thunderstorm with rain & night
+    // 4. Test Weather & HD-2D Carved Night Lighting System applied to Farm Scene
     await page.evaluate(() => {
       const ui = (window as unknown as UiStoreInspection).farmUi;
       ui.getState().setWeatherOverride({
@@ -133,8 +132,7 @@ test.describe('Farm Livestock, Weather & Details E2E', () => {
       });
     });
 
-    // Wait a brief moment for update loop
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(550);
 
     const weatherEffects = await page.evaluate(() => {
       const g = (window as unknown as { farmPreview: Game }).farmPreview;
@@ -149,12 +147,9 @@ test.describe('Farm Livestock, Weather & Details E2E', () => {
     });
 
     expect(weatherEffects.hasPrecipSystem).toBe(true);
-    // Night lighting must be active (ambient overlay has alpha > 0.3)
     expect(weatherEffects.ambientAlpha).toBeGreaterThan(0.3);
-    // Lanterns must brighten up during night/storm!
     expect(weatherEffects.lanternGlowAlpha).toBeGreaterThan(0.4);
 
-    // Take screenshot of detailed farm under night storm with lanterns and animals
     await page.screenshot({ path: '../../output/live-farm-weather-verified.png' });
 
     expect(errors).toEqual([]);

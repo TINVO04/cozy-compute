@@ -10,18 +10,22 @@ import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
 import { Button, CoinIcon, ConfirmDialog, LoadingState, Panel, toastError } from '../../ui/primitives';
 
-const RARITY_COLORS: Record<string, { bg: string; border: string; text: string }> = {
-  common: { bg: 'rgba(148, 163, 184, 0.12)', border: '#64748b', text: '#cbd5e1' },
-  rare: { bg: 'rgba(56, 189, 248, 0.12)', border: '#0284c7', text: '#38bdf8' },
-  epic: { bg: 'rgba(192, 132, 252, 0.12)', border: '#9333ea', text: '#c084fc' },
-  legendary: { bg: 'rgba(251, 191, 36, 0.15)', border: '#d97706', text: '#fbbf24' },
+const RARITY_COLORS: Record<string, { bg: string; border: string; text: string; bar: string }> = {
+  common: { bg: '#f1f5f9', border: '#cbd5e1', text: '#475569', bar: '#94a3b8' },
+  rare: { bg: '#e0f2fe', border: '#7dd3fc', text: '#0369a1', bar: '#0284c7' },
+  epic: { bg: '#f3e8ff', border: '#d8b4fe', text: '#6d28d9', bar: '#7c3aed' },
+  legendary: { bg: '#fef3c7', border: '#fcd34d', text: '#b45309', bar: '#d97706' },
+  defiant: { bg: '#ffe4e6', border: '#fda4af', text: '#be123c', bar: '#e11d48' },
+  sovereign: { bg: '#cffafe', border: '#67e8f9', text: '#0e7490', bar: '#0891b2' },
+  divine: { bg: '#fef9c3', border: '#facc15', text: '#854d0e', bar: '#ca8a04' },
+  eternal: { bg: '#fae8ff', border: '#e879f9', text: '#86198f', bar: '#a21caf' },
 };
 
 const SEA_ZONE_LABELS: Record<string, { title: string; desc: string; color: string }> = {
-  shallows: { title: 'Đầm Lầy & Ven Bờ', desc: 'Vùng nước nông ven thị trấn', color: '#94a3b8' },
-  coastal: { title: 'Rạn San Hô Nông', desc: 'Vùng rạn san hô phát quang', color: '#38bdf8' },
-  open_sea: { title: 'Vịnh Biển Lộng', desc: 'Vùng nước sâu đón gió lớn', color: '#c084fc' },
-  abyss: { title: 'Rãnh Biển Sâu (Abyss)', desc: 'Vực thẳm đáy biển thần bí', color: '#fbbf24' },
+  shallows: { title: 'Đầm Lầy & Ven Bờ', desc: 'Vùng nước nông ven thị trấn', color: '#475569' },
+  coastal: { title: 'Rạn San Hô Nông', desc: 'Vùng rạn san hô phát quang', color: '#0369a1' },
+  open_sea: { title: 'Vịnh Biển Lộng', desc: 'Vùng nước sâu đón gió lớn', color: '#6d28d9' },
+  abyss: { title: 'Rãnh Biển Sâu (Abyss)', desc: 'Vực thẳm đáy biển thần bí', color: '#b45309' },
 };
 
 type ShopEntry = { kind: 'rod'; item: RodConfig } | { kind: 'boat'; item: BoatConfig };
@@ -155,63 +159,39 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
 
   return (
     <Panel
+      eyebrow="Cầu tàu & Bến cá Biên Hòa"
       title="Tiệm Ngư Cụ Bác Ba"
-      icon={<Anchor size={20} color="#38bdf8" />}
+      icon={<Anchor size={20} color="#0369a1" />}
       actions={
-        <span className="row" style={{ gap: 6, fontWeight: 700, color: 'var(--coin)' }}>
-          <CoinIcon size={16} /> {num(coin)} Xu
+        <span className="pill tabular" style={{ fontWeight: 700, color: 'var(--ink-warn)' }}>
+          <CoinIcon size={15} /> {num(coin)} Xu
         </span>
       }
       onClose={onClose}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="stack" style={{ gap: 16 }}>
         {/* Navigation Tabs Switcher */}
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-            paddingBottom: 8,
-          }}
-        >
+        <div className="tabs" role="tablist" aria-label="Danh mục ngư cụ" style={{ alignSelf: 'flex-start' }}>
           <button
             type="button"
-            className="btn btn-sm"
+            role="tab"
+            aria-selected={tab === 'rods'}
+            className="tab"
             onClick={() => setTab('rods')}
-            style={{
-              background: tab === 'rods' ? 'rgba(56, 189, 248, 0.2)' : 'transparent',
-              border: `1px solid ${tab === 'rods' ? '#38bdf8' : 'rgba(255, 255, 255, 0.1)'}`,
-              color: tab === 'rods' ? '#38bdf8' : '#94a3b8',
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              borderRadius: 8,
-              padding: '6px 14px',
-              cursor: 'pointer',
-            }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            <Anchor size={15} /> 🎣 Cần Câu Cá ({rodsList.length})
+            <Anchor size={15} /> Cần Câu Cá ({rodsList.length})
           </button>
 
           <button
             type="button"
-            className="btn btn-sm"
+            role="tab"
+            aria-selected={tab === 'boats'}
+            className="tab"
             onClick={() => setTab('boats')}
-            style={{
-              background: tab === 'boats' ? 'rgba(56, 189, 248, 0.2)' : 'transparent',
-              border: `1px solid ${tab === 'boats' ? '#38bdf8' : 'rgba(255, 255, 255, 0.1)'}`,
-              color: tab === 'boats' ? '#38bdf8' : '#94a3b8',
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              borderRadius: 8,
-              padding: '6px 14px',
-              cursor: 'pointer',
-            }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            <Ship size={15} /> ⛵ Bến Thuyền Ra Khơi ({boatsList.length})
+            <Ship size={15} /> Bến Thuyền Ra Khơi ({boatsList.length})
           </button>
         </div>
 
@@ -221,47 +201,56 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
             {/* Banner introduction */}
             <div
               style={{
-                background: 'linear-gradient(135deg, rgba(22, 52, 69, 0.85) 0%, rgba(15, 23, 42, 0.95) 100%)',
-                border: '1px solid rgba(56, 189, 248, 0.25)',
-                borderRadius: 12,
+                background: 'linear-gradient(135deg, #f0f9ff 0%, #faf4eb 100%)',
+                border: '1px solid #bae6fd',
+                borderRadius: 14,
                 padding: '14px 18px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 16,
+                flexWrap: 'wrap',
+                gap: 14,
               }}
             >
-              <div>
+              <div style={{ flex: 1, minWidth: 220 }}>
                 <h4
                   style={{
                     margin: '0 0 4px',
                     fontSize: 15,
-                    color: '#f8fafc',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
+                    color: 'var(--ink)',
+                    fontWeight: 700,
                   }}
                 >
-                  🎣 Ngư Cụ & Cần Câu Chuẩn Play Together
+                  Ngư Cụ & Cần Câu Chuẩn Play Together
                 </h4>
-                <p style={{ margin: 0, fontSize: 13, color: '#94a3b8', lineHeight: 1.4 }}>
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.45 }}>
                   Cần câu xịn giúp thu hút bóng cá to hơn (Bóng 4, 5, 6 Vương miện), cá cắn mồi nhanh hơn và
-                  kéo dài thời gian phản xạ!
+                  kéo dài thời gian phản xạ.
                 </p>
               </div>
-              <div style={{ textAlign: 'right', minWidth: 120 }}>
+              <div
+                style={{
+                  textAlign: 'right',
+                  minWidth: 130,
+                  padding: '8px 12px',
+                  borderRadius: 10,
+                  background: 'var(--surface)',
+                  border: '1px solid var(--line)',
+                }}
+              >
                 <span
                   style={{
-                    fontSize: 11,
-                    color: '#64748b',
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    color: 'var(--muted)',
                     display: 'block',
                     textTransform: 'uppercase',
-                    letterSpacing: 0.5,
+                    letterSpacing: '0.05em',
                   }}
                 >
                   Cần đang dùng
                 </span>
-                <span style={{ fontSize: 13, fontWeight: 700, color: '#38bdf8' }}>
+                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-info)' }}>
                   {FISHING_RODS[equippedRodId]?.name ?? 'Cần Cành Cây'}
                 </span>
               </div>
@@ -271,13 +260,7 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
             {shopQuery.isLoading ? (
               <LoadingState rows={3} />
             ) : (
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
-                  gap: 14,
-                }}
-              >
+              <div className="fshop-grid">
                 {rodsList.map((rod) => {
                   const status = ownedRods.get(rod.id);
                   const isOwned = status?.owned || (rod.id === 'rod_twig' && !status);
@@ -301,34 +284,25 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
                   return (
                     <div
                       key={rod.id}
-                      className={`card ${ROD_EFFECT_CLASS[rod.id] ?? ''}`}
-                      style={{
-                        background: isEquipped
-                          ? 'linear-gradient(180deg, rgba(6, 78, 59, 0.4) 0%, rgba(15, 23, 42, 0.85) 100%)'
-                          : 'rgba(24, 21, 35, 0.75)',
-                        border: `1.5px solid ${isEquipped ? '#10b981' : rStyle.border}`,
-                        borderRadius: 12,
-                        padding: 14,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 10,
-                        boxShadow: isEquipped ? '0 0 16px rgba(16, 185, 129, 0.25)' : undefined,
-                        position: 'relative',
-                        overflow: 'hidden',
-                      }}
+                      className={`fshop-card ${isEquipped ? 'fshop-card--equipped' : isOwned ? 'fshop-card--owned' : ''} ${ROD_EFFECT_CLASS[rod.id] ?? ''}`}
                     >
-                      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                      <div
+                        className="fshop-accent-bar"
+                        style={{ background: isEquipped ? 'var(--primary)' : rStyle.bar }}
+                      />
+
+                      <div style={{ display: 'flex', gap: 12, alignItems: 'center', paddingTop: 4 }}>
                         <div
                           style={{
-                            width: 58,
-                            height: 58,
-                            borderRadius: 10,
-                            background: 'rgba(15, 23, 42, 0.7)',
-                            border: `1px solid ${rStyle.border}`,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
+                            width: 60,
+                            height: 60,
+                            borderRadius: 12,
+                            background: 'var(--surface-2)',
+                            border: `1.5px solid ${rStyle.border}`,
+                            display: 'grid',
+                            placeItems: 'center',
                             flexShrink: 0,
+                            padding: 4,
                           }}
                         >
                           <img
@@ -343,10 +317,10 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                             <span
                               style={{
-                                fontSize: 10,
+                                fontSize: 10.5,
                                 fontWeight: 700,
-                                padding: '1px 6px',
-                                borderRadius: 4,
+                                padding: '2px 7px',
+                                borderRadius: 999,
                                 background: rStyle.bg,
                                 border: `1px solid ${rStyle.border}`,
                                 color: rStyle.text,
@@ -358,13 +332,13 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
                             {isEquipped && (
                               <span
                                 style={{
-                                  fontSize: 10,
+                                  fontSize: 10.5,
                                   fontWeight: 700,
-                                  padding: '1px 6px',
-                                  borderRadius: 4,
-                                  background: 'rgba(16, 185, 129, 0.2)',
-                                  color: '#34d399',
-                                  border: '1px solid #10b981',
+                                  padding: '2px 8px',
+                                  borderRadius: 999,
+                                  background: '#dcfce7',
+                                  color: '#166534',
+                                  border: '1px solid #86efac',
                                 }}
                               >
                                 ✓ Đang dùng
@@ -372,55 +346,49 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
                             )}
                           </div>
                           <h4
-                            style={{ margin: '4px 0 2px', fontSize: 15, color: '#f8fafc', fontWeight: 700 }}
+                            style={{
+                              margin: '5px 0 2px',
+                              fontSize: 15,
+                              color: 'var(--ink)',
+                              fontWeight: 700,
+                              lineHeight: 1.25,
+                            }}
                           >
                             {rod.name}
                           </h4>
-                          <p style={{ margin: 0, fontSize: 11, color: '#94a3b8', lineHeight: 1.3 }}>
+                          <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)', lineHeight: 1.35 }}>
                             {rod.description}
                           </p>
                         </div>
                       </div>
 
-                      <div
-                        style={{
-                          background: 'rgba(15, 23, 42, 0.45)',
-                          borderRadius: 8,
-                          padding: '8px 10px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 4,
-                          fontSize: 12,
-                        }}
-                      >
-                        <div
-                          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                        >
-                          <span style={{ color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <Trophy size={13} color="#f59e0b" /> Hút bóng cá:
+                      <div className="fshop-stats-box">
+                        <div className="fshop-stat-row">
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <Trophy size={13} color="#b45309" /> Hút bóng cá:
                           </span>
                           <strong style={{ color: rStyle.text }}>{maxTier}</strong>
                         </div>
-                        <div
-                          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                        >
-                          <span style={{ color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <Zap size={13} color="#38bdf8" /> Thời gian cắn mồi:
+                        <div className="fshop-stat-row">
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <Zap size={13} color="#0369a1" /> Tốc độ cắn mồi:
                           </span>
-                          <strong style={{ color: rod.biteSpeedBonus > 0 ? '#38bdf8' : '#94a3b8' }}>
+                          <strong
+                            style={{ color: rod.biteSpeedBonus > 0 ? 'var(--ink-info)' : 'var(--muted)' }}
+                          >
                             {rod.biteSpeedBonus > 0
-                              ? `Nhanh hơn +${Math.round(rod.biteSpeedBonus * 100)}%`
+                              ? `Nhanh +${Math.round(rod.biteSpeedBonus * 100)}%`
                               : 'Cơ bản'}
                           </strong>
                         </div>
-                        <div
-                          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                        >
-                          <span style={{ color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <Sparkles size={13} color="#a855f7" /> Cửa sổ phản xạ:
+                        <div className="fshop-stat-row">
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <Sparkles size={13} color="#6d28d9" /> Cửa sổ phản xạ:
                           </span>
-                          <strong style={{ color: rod.reactionBonusMs > 0 ? '#a855f7' : '#94a3b8' }}>
-                            {rod.reactionBonusMs > 0 ? `+${rod.reactionBonusMs}ms (Thoải mái)` : 'Tiêu chuẩn'}
+                          <strong
+                            style={{ color: rod.reactionBonusMs > 0 ? 'var(--ink-epic)' : 'var(--muted)' }}
+                          >
+                            {rod.reactionBonusMs > 0 ? `+${rod.reactionBonusMs}ms` : 'Tiêu chuẩn'}
                           </strong>
                         </div>
                       </div>
@@ -431,13 +399,13 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
                           justifyContent: 'space-between',
                           alignItems: 'center',
                           marginTop: 'auto',
-                          paddingTop: 4,
+                          paddingTop: 6,
+                          borderTop: '1px dashed var(--line)',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <div className="fshop-price-val">
                           <CoinIcon size={16} />
-                          <strong style={{ fontSize: 15, color: 'var(--coin)' }}>{num(rod.coinPrice)}</strong>
-                          <span style={{ fontSize: 12, color: '#94a3b8' }}>Xu</span>
+                          <span>{rod.coinPrice === 0 ? 'Miễn phí' : `${num(rod.coinPrice)} Xu`}</span>
                         </div>
 
                         <div>
@@ -461,7 +429,7 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
                               disabled={!canAfford || buyMutation.isPending}
                               onClick={() => setConfirmBuy({ kind: 'rod', item: rod })}
                             >
-                              Mua ngay
+                              {canAfford ? 'Mua ngay' : 'Thiếu Xu'}
                             </Button>
                           )}
                         </div>
@@ -480,43 +448,51 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
             {/* Boat Banner */}
             <div
               style={{
-                background:
-                  'linear-gradient(135deg, rgba(12, 74, 110, 0.85) 0%, rgba(15, 23, 42, 0.95) 100%)',
-                border: '1px solid rgba(56, 189, 248, 0.3)',
-                borderRadius: 12,
+                background: 'linear-gradient(135deg, #ecfeff 0%, #faf4eb 100%)',
+                border: '1px solid #a5f3fc',
+                borderRadius: 14,
                 padding: '14px 18px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 16,
+                flexWrap: 'wrap',
+                gap: 14,
               }}
             >
-              <div>
+              <div style={{ flex: 1, minWidth: 220 }}>
                 <h4
                   style={{
                     margin: '0 0 4px',
                     fontSize: 15,
-                    color: '#f8fafc',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
+                    color: 'var(--ink)',
+                    fontWeight: 700,
                   }}
                 >
-                  ⛵ Bến Thuyền Ra Khơi & Hải Trình Biển Sâu
+                  Bến Thuyền Ra Khơi & Hải Trình Biển Sâu
                 </h4>
-                <p style={{ margin: 0, fontSize: 13, color: '#94a3b8', lineHeight: 1.4 }}>
-                  Trang bị thuyền để xuất bến từ cầu tàu thị trấn! Lái thuyền vượt sóng ra biển khơi, khám phá
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.45 }}>
+                  Trang bị thuyền để xuất bến từ cầu tàu thị trấn. Lái thuyền vượt sóng ra biển khơi, khám phá
                   Rạn san hô, Đảo Thần Ngư và Rãnh Biển Sâu để câu những loài thủy quái cực hiếm.
                 </p>
               </div>
-              <div style={{ textAlign: 'right', minWidth: 130 }}>
+              <div
+                style={{
+                  textAlign: 'right',
+                  minWidth: 140,
+                  padding: '8px 12px',
+                  borderRadius: 10,
+                  background: 'var(--surface)',
+                  border: '1px solid var(--line)',
+                }}
+              >
                 <span
                   style={{
-                    fontSize: 11,
-                    color: '#64748b',
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    color: 'var(--muted)',
                     display: 'block',
                     textTransform: 'uppercase',
-                    letterSpacing: 0.5,
+                    letterSpacing: '0.05em',
                   }}
                 >
                   Thuyền đang trang bị
@@ -525,7 +501,7 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
                   style={{
                     fontSize: 13,
                     fontWeight: 700,
-                    color: equippedBoatId ? '#38bdf8' : '#94a3b8',
+                    color: equippedBoatId ? 'var(--ink-info)' : 'var(--muted)',
                   }}
                 >
                   {equippedBoatId
@@ -541,13 +517,7 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
             {shopQuery.isLoading ? (
               <LoadingState rows={3} />
             ) : (
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
-                  gap: 14,
-                }}
-              >
+              <div className="fshop-grid">
                 {boatsList.map((boat) => {
                   const boatName = boatDisplayName(boat);
                   const boatDescription = boatDisplayDescription(boat);
@@ -561,41 +531,32 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
                   return (
                     <div
                       key={boat.id}
-                      className="card"
-                      style={{
-                        background: isEquipped
-                          ? 'linear-gradient(180deg, rgba(6, 78, 59, 0.4) 0%, rgba(15, 23, 42, 0.85) 100%)'
-                          : 'rgba(24, 21, 35, 0.75)',
-                        border: `1.5px solid ${isEquipped ? '#10b981' : rStyle.border}`,
-                        borderRadius: 12,
-                        padding: 14,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 10,
-                        boxShadow: isEquipped ? '0 0 16px rgba(16, 185, 129, 0.25)' : undefined,
-                        position: 'relative',
-                        overflow: 'hidden',
-                      }}
+                      className={`fshop-card ${isEquipped ? 'fshop-card--equipped' : isOwned ? 'fshop-card--owned' : ''}`}
                     >
-                      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                      <div
+                        className="fshop-accent-bar"
+                        style={{ background: isEquipped ? 'var(--primary)' : rStyle.bar }}
+                      />
+
+                      <div style={{ display: 'flex', gap: 12, alignItems: 'center', paddingTop: 4 }}>
                         <div
                           style={{
                             width: 64,
                             height: 64,
-                            borderRadius: 10,
-                            background: 'rgba(15, 23, 42, 0.7)',
-                            border: `1px solid ${rStyle.border}`,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
+                            borderRadius: 12,
+                            background: 'var(--surface-2)',
+                            border: `1.5px solid ${rStyle.border}`,
+                            display: 'grid',
+                            placeItems: 'center',
                             flexShrink: 0,
+                            padding: 4,
                           }}
                         >
                           <img
                             src={boatIcon(boat.id)}
                             alt={boatName}
                             className="pixel"
-                            style={{ width: 56, height: 56, objectFit: 'contain' }}
+                            style={{ width: 54, height: 54, objectFit: 'contain' }}
                           />
                         </div>
 
@@ -603,10 +564,10 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                             <span
                               style={{
-                                fontSize: 10,
+                                fontSize: 10.5,
                                 fontWeight: 700,
-                                padding: '1px 6px',
-                                borderRadius: 4,
+                                padding: '2px 7px',
+                                borderRadius: 999,
                                 background: rStyle.bg,
                                 border: `1px solid ${rStyle.border}`,
                                 color: rStyle.text,
@@ -618,13 +579,13 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
                             {isEquipped && (
                               <span
                                 style={{
-                                  fontSize: 10,
+                                  fontSize: 10.5,
                                   fontWeight: 700,
-                                  padding: '1px 6px',
-                                  borderRadius: 4,
-                                  background: 'rgba(16, 185, 129, 0.2)',
-                                  color: '#34d399',
-                                  border: '1px solid #10b981',
+                                  padding: '2px 8px',
+                                  borderRadius: 999,
+                                  background: '#dcfce7',
+                                  color: '#166534',
+                                  border: '1px solid #86efac',
                                 }}
                               >
                                 ✓ Đang trang bị
@@ -632,51 +593,41 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
                             )}
                           </div>
                           <h4
-                            style={{ margin: '4px 0 2px', fontSize: 15, color: '#f8fafc', fontWeight: 700 }}
+                            style={{
+                              margin: '5px 0 2px',
+                              fontSize: 15,
+                              color: 'var(--ink)',
+                              fontWeight: 700,
+                              lineHeight: 1.25,
+                            }}
                           >
                             {boatName}
                           </h4>
-                          <p style={{ margin: 0, fontSize: 11, color: '#94a3b8', lineHeight: 1.3 }}>
+                          <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)', lineHeight: 1.35 }}>
                             {boatDescription}
                           </p>
                         </div>
                       </div>
 
                       {/* Boat Stats */}
-                      <div
-                        style={{
-                          background: 'rgba(15, 23, 42, 0.45)',
-                          borderRadius: 8,
-                          padding: '8px 10px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 4,
-                          fontSize: 12,
-                        }}
-                      >
-                        <div
-                          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                        >
-                          <span style={{ color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <Navigation size={13} color="#38bdf8" /> Tốc độ lướt sóng:
+                      <div className="fshop-stats-box">
+                        <div className="fshop-stat-row">
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <Navigation size={13} color="#0369a1" /> Tốc độ lướt sóng:
                           </span>
-                          <strong style={{ color: '#38bdf8' }}>{boat.speed} px/giây</strong>
+                          <strong style={{ color: 'var(--ink-info)' }}>{boat.speed} px/giây</strong>
                         </div>
-                        <div
-                          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                        >
-                          <span style={{ color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <Waves size={13} color={zoneInfo.color} /> Vùng biển cho phép:
+                        <div className="fshop-stat-row">
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <Waves size={13} color={zoneInfo.color} /> Vùng biển:
                           </span>
                           <strong style={{ color: zoneInfo.color }}>{zoneInfo.title}</strong>
                         </div>
-                        <div
-                          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                        >
-                          <span style={{ color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <Compass size={13} color="#f59e0b" /> Đặc quyền ra khơi:
+                        <div className="fshop-stat-row">
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <Compass size={13} color="#b45309" /> Khu vực:
                           </span>
-                          <span style={{ color: '#cbd5e1', fontSize: 11 }}>{zoneInfo.desc}</span>
+                          <span style={{ color: 'var(--ink-2)', fontSize: 11.5 }}>{zoneInfo.desc}</span>
                         </div>
                       </div>
 
@@ -687,15 +638,13 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
                           justifyContent: 'space-between',
                           alignItems: 'center',
                           marginTop: 'auto',
-                          paddingTop: 4,
+                          paddingTop: 6,
+                          borderTop: '1px dashed var(--line)',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <div className="fshop-price-val">
                           <CoinIcon size={16} />
-                          <strong style={{ fontSize: 15, color: 'var(--coin)' }}>
-                            {num(boat.coinPrice)}
-                          </strong>
-                          <span style={{ fontSize: 12, color: '#94a3b8' }}>Xu</span>
+                          <span>{num(boat.coinPrice)} Xu</span>
                         </div>
 
                         <div>
@@ -719,7 +668,7 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
                               disabled={!canAfford || buyMutation.isPending}
                               onClick={() => setConfirmBuy({ kind: 'boat', item: boat })}
                             >
-                              Mua thuyền
+                              {canAfford ? 'Mua thuyền' : 'Thiếu Xu'}
                             </Button>
                           )}
                         </div>

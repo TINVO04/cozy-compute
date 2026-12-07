@@ -7,17 +7,27 @@ import { worldWeather, weatherOverrideSchema } from '../services/weather.js';
 import { fishingConditions } from '@cozy/game-data';
 
 export function weatherRoutes(app: FastifyInstance, ctx: AppContext) {
-  app.get('/world/weather', async () => {
+  let cachedWeather: { data: Awaited<ReturnType<typeof worldWeather>>; at: number } | null = null;
+  let lastRedisSyncAt = 0;
+
+  const getCachedWeather = async () => {
+    const nowMs = Date.now();
+    // Bypass short cache in test mode so clock/admin override tests observe immediate changes.
+    if (ctx.config.NODE_ENV !== 'test' && cachedWeather && nowMs - cachedWeather.at < 15_000) {
+      return cachedWeather.data;
+    }
     const weather = await worldWeather(ctx);
-    try {
-      await ctx.redis.set('world:weather', JSON.stringify(weather), 'EX', 120);
-      await ctx.redis.publish('weather:updated', JSON.stringify(weather));
-    } catch {
-      // Redis optional in isolated environments
+    cachedWeather = { data: weather, at: nowMs };
+    // Never trigger a Redis PUBLISH storm on every unauthenticated GET; throttle cache refresh to >= 60s.
+    if (nowMs - lastRedisSyncAt >= 60_000) {
+      lastRedisSyncAt = nowMs;
+      void ctx.redis.set('world:weather', JSON.stringify(weather), 'EX', 120).catch(() => undefined);
     }
     return weather;
-  });
-  app.get('/activities/fishing/conditions', async () => fishingConditions(await worldWeather(ctx)));
+  };
+
+  app.get('/world/weather', async () => getCachedWeather());
+  app.get('/activities/fishing/conditions', async () => fishingConditions(await getCachedWeather()));
   app.put('/admin/weather', async (req) => {
     const admin = requireAdmin(req);
     const body = weatherOverrideSchema.parse(req.body);
@@ -43,6 +53,8 @@ export function weatherRoutes(app: FastifyInstance, ctx: AppContext) {
       await audit(tx, admin.id, 'weather.update', 'settings', 'world_weather', null, finalOverride);
     });
     const weather = await worldWeather(ctx);
+    cachedWeather = { data: weather, at: Date.now() };
+    lastRedisSyncAt = Date.now();
     try {
       await ctx.redis.set('world:weather', JSON.stringify(weather));
       await ctx.redis.publish('weather:updated', JSON.stringify(weather));

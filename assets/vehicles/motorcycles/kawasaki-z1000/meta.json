@@ -1,0 +1,50 @@
+{
+  "id": "motorcycles/kawasaki-z1000",
+  "name": "Kawasaki Z1000 Thần Sấm",
+  "brand": "Kawasaki",
+  "category": "motorcycle",
+  "price": 2850,
+  "speed": 320,
+  "description": "Thần Sấm Naked-bike PKL ngôn ngữ Sugomi hầm hố, đầu đèn gầm thấp dữ dằn cùng cặp pô đôi 4 nòng vàng đồng uy lực vang dội phố đêm.",
+  "dimensions": {
+    "frameWidth": 48,
+    "frameHeight": 40,
+    "spritesheetWidth": 192,
+    "spritesheetHeight": 160,
+    "previewWidth": 144,
+    "previewHeight": 120,
+    "iconWidth": 48,
+    "iconHeight": 40
+  },
+  "anchorPoints": {
+    "contactY": 37,
+    "seat": {
+      "x": 24,
+      "y": 17
+    },
+    "center": {
+      "x": 24,
+      "y": 20
+    }
+  },
+  "lights": {
+    "headlight": {
+      "frontOffsetX": 20,
+      "frontOffsetY": 18,
+      "color": "#ffffff"
+    },
+    "taillight": {
+      "rearOffsetX": 18,
+      "rearOffsetY": 18,
+      "color": "#ef4444"
+    }
+  },
+  "colors": {
+    "primary": "#10b981",
+    "secondary": "#0f172a",
+    "accent": "#34d399",
+    "trim": "#f59e0b",
+    "glass": "#a7f3d0",
+    "saddle": "#0f172a"
+  }
+}

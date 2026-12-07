@@ -3,6 +3,7 @@ import { CalendarDays, Trophy, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { duckGrid } from '../../art/items';
 import { api, type EventHub } from '../../lib/api';
+import { jitteredPollInterval } from '../../lib/cooldown';
 import { qk } from '../../lib/queries';
 import { useUi } from '../../lib/store';
 import {
@@ -25,7 +26,7 @@ export function EventsPanel({ onClose }: { onClose: () => void }) {
   const hub = useQuery({
     queryKey: qk.events,
     queryFn: () => api<EventHub>('/events'),
-    refetchInterval: 5000,
+    refetchInterval: jitteredPollInterval(10_000),
   });
   const [, tick] = useState(0);
   useEffect(() => {
@@ -54,7 +55,7 @@ export function EventsPanel({ onClose }: { onClose: () => void }) {
       ) : hub.isError ? (
         <ErrorState error={hub.error} onRetry={() => void hub.refetch()} />
       ) : (
-        <div className="split" style={{ gridTemplateColumns: '1.3fr 1fr' }}>
+        <div className="ev-split">
           <div className="stack">
             <CurrentEvent
               hub={hub.data}
@@ -149,46 +150,53 @@ function CurrentEvent({
   const full = ev.participants >= ev.maxPlayers && !ev.joined;
   return (
     <section className="card" style={{ overflow: 'hidden' }}>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 160px',
-          background: 'linear-gradient(135deg, #fcebe5, #fbf1d8)',
-        }}
-      >
-        <div style={{ padding: 24, display: 'grid', gap: 8 }}>
+      <div className="ev-hero-card">
+        <div style={{ display: 'grid', gap: 8 }}>
           <span
             className={`pill ${ev.status === 'running' ? 'pill-reward' : 'pill-primary'}`}
             style={{ justifySelf: 'start' }}
           >
             {ev.status === 'running' ? 'Đang diễn ra' : 'Đang mở đăng ký'}
           </span>
-          <h3 style={{ fontSize: 24, fontFamily: 'var(--font-pixel)' }}>
+          <h3
+            style={{
+              margin: 0,
+              fontSize: 22,
+              fontWeight: 800,
+              letterSpacing: '-0.02em',
+              color: 'var(--ink)',
+            }}
+          >
             {ev.title === 'Find the Duck' ? 'Truy tìm Vịt vàng' : ev.title}
           </h3>
-          <div className="row" style={{ gap: 16 }}>
-            <div>
-              <div className="stat-label">{ev.status === 'running' ? 'Kết thúc sau' : 'Bắt đầu sau'}</div>
-              <div className="tabular" style={{ fontSize: 28, fontWeight: 700 }}>
+          <div className="ev-stats-row">
+            <div className="ev-stat-cell">
+              <div className="stat-label">{ev.status === 'running' ? 'Còn lại' : 'Bắt đầu sau'}</div>
+              <div className="stat-val">
                 {mm}:{ss}
               </div>
             </div>
-            <div>
+            <div className="ev-stat-cell">
               <div className="stat-label">Người chơi</div>
-              <div className="row" style={{ fontSize: 20, fontWeight: 700 }}>
+              <div className="stat-val">
                 <Users size={18} /> {ev.participants}/{ev.maxPlayers}
               </div>
             </div>
             {ev.status === 'running' && ev.joined ? (
-              <div>
+              <div className="ev-stat-cell">
                 <div className="stat-label">Vịt của bạn</div>
-                <div style={{ fontSize: 28, fontWeight: 700 }}>{ev.myScore}</div>
+                <div className="stat-val">{ev.myScore}</div>
               </div>
             ) : null}
           </div>
         </div>
         <div style={{ display: 'grid', placeItems: 'center' }}>
-          <img src={duckUrl()} alt="" className="pixel" style={{ width: 96 }} />
+          <img
+            src={duckUrl()}
+            alt="Biểu tượng vịt vàng"
+            className="pixel"
+            style={{ width: 96, height: 96, objectFit: 'contain' }}
+          />
         </div>
       </div>
       <div style={{ padding: 20, display: 'grid', gap: 14 }}>

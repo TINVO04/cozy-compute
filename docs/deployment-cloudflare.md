@@ -84,7 +84,22 @@ Có thể tạm dừng tự deploy bằng cách đặt `AUTO_DEPLOY=false`. Nút
 | `/v1/*`              | LiteLLM cho các virtual key của người chơi           |
 | `/version.txt`       | SHA của web đã deploy                                |
 
-Web production được build với `VITE_API_URL=/api` và `VITE_REALTIME_URL=/realtime`. Người chơi chỉ dùng HTTPS/WSS trên domain, không kết nối cổng dev. Endpoint `/internal/*` và metrics bị chặn ở proxy công khai. Cloudflare không nên cache API, matchmaking hoặc `version.txt`, và không nên chèn trang challenge vào API/WebSocket; asset có hash được cache lâu, HTML yêu cầu kiểm tra lại khi tải.
+Web production được build với `VITE_API_URL=/api` và `VITE_REALTIME_URL=/realtime`. Người chơi chỉ dùng HTTPS/WSS trên domain, không kết nối cổng dev. Endpoint `/internal/*`, `/colyseus*`, metrics và các route quản trị dưới `/v1/*` bị chặn ở proxy công khai.
+
+## Tăng cường bảo mật & chống DDoS trên Cloudflare
+
+Xem chi tiết kiến trúc bảo mật 5 lớp tại [docs/security-architecture.md](security-architecture.md). Tối thiểu nên thiết lập các quy tắc sau trong Cloudflare Dashboard cho `play.devtizo.vip`:
+
+1. **SSL/TLS & WebSocket**: bật **Always Use HTTPS**, **Minimum TLS 1.2**, bật **WebSockets** và **HTTP/2 + HTTP/3**.
+2. **Cache Rules**: chọn **Bypass cache** cho `/api/*`, `/realtime/*`, `/v1/*` và `/version.txt`; chỉ cache dài hạn `/assets/*`. Không chèn Managed Challenge lên `/api/*` và `/realtime/*` với người chơi thông thường để tránh đứt kết nối WebSocket.
+3. **Transform Rules → Modify Request Header**: ghi đè tĩnh `X-Forwarded-For` bằng `ip.src` cho mọi request vào `play.devtizo.vip`. Caddy ở origin chỉ tin cậy `CF-Connecting-IP` từ proxy nội bộ (`trusted_proxies_strict`) và ghi đè lại `X-Forwarded-For` / `X-Real-IP` trước khi chuyển tiếp tới API và Realtime.
+4. **WAF Rate Limiting Rules** (tính theo `CF-Connecting-IP`):
+   - `/api/auth/login`, `/api/auth/register`, `/api/auth/send-otp`, `/api/auth/reverify`: tối đa `15 req / phút` → `Block` 60–300 giây.
+   - `/realtime/matchmake/*`: tối đa `30 req / phút` → `Block` 60 giây.
+   - `/v1/*`: tối đa `60 req / phút` → `Block` 60 giây.
+   - `/api/*`: tối đa `300 req / phút` → `Block` 60 giây.
+5. **WAF Custom Rules**: chặn ngay mọi request có path bắt đầu bằng `/internal`, chứa `/metrics`, hoặc dùng method `TRACE`/`TRACK`.
+6. **Secret & Redis**: ngoài 4 secret chính, nên đặt thêm `REDIS_PASSWORD` (32 byte hex) và cập nhật `REDIS_URL=redis://:<REDIS_PASSWORD>@redis:6379` trong `.env` production.
 
 ## Dữ liệu và vận hành
 

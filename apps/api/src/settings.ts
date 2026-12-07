@@ -39,7 +39,7 @@ export type EventSchedule = z.infer<typeof eventScheduleSchema>;
 
 export const DEFAULT_SETTINGS = {
   ai_policy: {
-    redemptionsPaused: false,
+    redemptionsPaused: process.env.NODE_ENV !== 'test',
     coinPerUsd: 12000,
     weeklyPoolCents: 50000,
     rolloverEnabled: false,

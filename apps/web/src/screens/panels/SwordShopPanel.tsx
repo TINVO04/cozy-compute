@@ -15,7 +15,7 @@ import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/a
 import { qk, useRefreshEconomy } from '../../lib/queries';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
-import { Button, Panel, toastError } from '../../ui/primitives';
+import { Button, CoinIcon, Panel, toastError } from '../../ui/primitives';
 
 export function SwordShopPanel({ me, onClose }: { me: Me; onClose: () => void }) {
   const qc = useQueryClient();
@@ -100,228 +100,126 @@ export function SwordShopPanel({ me, onClose }: { me: Me; onClose: () => void })
       icon={<Swords size={20} />}
       eyebrow="Binh Khí Phổ · Tiệm Rèn Hiệp Khách"
       title="Kho Binh Khí & Kiếm Thuật"
+      actions={
+        <span className="pill tabular" style={{ fontWeight: 700, color: 'var(--ink-warn)' }}>
+          <CoinIcon size={15} /> {num(me.balances.coin)} Xu
+        </span>
+      }
       onClose={onClose}
     >
-      <div className="split" style={{ gap: 20 }}>
-        {/* Left Column: Live Character Hero Preview with Slung Sword */}
-        <div className="sticky stack" style={{ minWidth: 260, gap: 14 }}>
-          <div className="preview-stage" style={{ position: 'relative', overflow: 'hidden' }}>
-            <img
-              src={avatarPortrait(previewAppearance, 7)}
-              alt="Xem trước kiếm vác chéo lưng"
-              style={{ imageRendering: 'pixelated' }}
-            />
-            <div
-              style={{
-                position: 'absolute',
-                bottom: 8,
-                left: 8,
-                right: 8,
-                display: 'flex',
-                justifyContent: 'center',
-                gap: 6,
-              }}
-            >
-              <Button
-                size="sm"
-                variant={previewDir === 3 ? 'primary' : 'secondary'}
-                onClick={() => setPreviewDir(3)}
-                title="Nhìn từ sau lưng (thấy rõ kiếm vác chéo lưng nhất)"
-              >
-                Sau lưng
-              </Button>
-              <Button
-                size="sm"
-                variant={previewDir === 0 ? 'primary' : 'secondary'}
-                onClick={() => setPreviewDir(0)}
-                title="Nhìn chính diện (thấy đai đeo chéo ngực & chuôi kiếm qua vai)"
-              >
-                Chính diện
-              </Button>
-              <Button
-                size="sm"
-                variant={previewDir === 1 ? 'primary' : 'secondary'}
-                onClick={() => setPreviewDir(1)}
-                title="Nhìn nghiêng"
-              >
-                Nghiêng
-              </Button>
-            </div>
-          </div>
-
-          <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div className="row between" style={{ alignItems: 'center' }}>
-              <strong style={{ fontSize: 15 }}>{selectedSword.name}</strong>
-              <span className={`pill r-${selectedSword.rarity}`} style={{ fontSize: 11, fontWeight: 700 }}>
-                {RARITY_LABELS[selectedSword.rarity as Rarity]}
-              </span>
-            </div>
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-              {selectedSword.description}
-            </p>
-            <div className="row between" style={{ marginTop: 6, fontSize: 12 }}>
-              <span className="muted">Sát thương uy lực:</span>
-              <strong style={{ color: '#ef4444' }}>+{selectedSword.damage} Sát thương</strong>
-            </div>
-            <div className="row between" style={{ fontSize: 12 }}>
-              <span className="muted">Phong cách đeo:</span>
-              <span style={{ color: '#38bdf8', fontWeight: 600 }}>Vác chéo lưng hiệp khách</span>
-            </div>
-          </div>
-
-          {/* Action button for selected sword */}
-          {isSelectedOwned ? (
-            <Button
-              variant={isSelectedEquipped ? 'secondary' : 'reward'}
-              block
-              loading={equip.isPending}
-              onClick={() => equip.mutate(isSelectedEquipped ? null : selectedSword.id)}
-            >
-              {isSelectedEquipped ? 'Hạ kiếm xuống' : '⚔ Vác kiếm chéo lưng'}
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              block
-              disabled={me.balances.coin < selectedSword.coinPrice}
-              loading={buy.isPending}
-              onClick={() => buy.mutate(selectedSword)}
-            >
-              Mua với {num(selectedSword.coinPrice)} Coin
-            </Button>
-          )}
-
-          <div className="row between" style={{ fontSize: 12, padding: '0 4px' }}>
-            <span className="muted">Túi tiền của bạn:</span>
-            <strong>{num(me.balances.coin)} Coin</strong>
-          </div>
-        </div>
-
-        {/* Right Column: Swords Grid Showcase */}
-        <div className="stack" style={{ gap: 14, flex: 1 }}>
+      <div className="sshop-split">
+        {/* Left Column: Swords Grid Showcase */}
+        <div className="stack" style={{ gap: 14, minWidth: 0 }}>
           <div className="row between wrap" style={{ alignItems: 'center', gap: 8 }}>
-            <h3 style={{ margin: 0 }}>Danh Sách Binh Khí Hiệp Khách</h3>
-            <span className="muted" style={{ fontSize: 12 }}>
-              Click để xem trước & trang bị vác chéo người
+            <h3 style={{ margin: 0, fontSize: 16 }}>Danh Sách Binh Khí Hiệp Khách</h3>
+            <span className="muted" style={{ fontSize: 12.5 }}>
+              Chọn thanh kiếm để xem thử các góc xoay & trang bị
             </span>
           </div>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))',
-              gap: 12,
-            }}
-          >
+          <div className="sshop-grid">
             {Object.values(SWORDS).map((sword) => {
               const isSelected = sword.id === selectedSwordId;
               const isOwned = sword.id === 'sword_training' || (ownedItems.get(sword.id)?.owned ?? 0) > 0;
               const isEquipped = currentlyEquippedId === sword.id;
 
               return (
-                <div
+                <article
                   key={sword.id}
-                  className="card"
-                  onClick={() => {
-                    setSelectedSwordId(sword.id);
-                    play('click');
-                  }}
+                  className={`sshop-card ${isSelected ? 'sshop-card--selected' : ''}`}
                   style={{
-                    padding: 12,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
                     position: 'relative',
-                    border: isSelected
-                      ? '2px solid #38bdf8'
-                      : isEquipped
-                        ? '1.5px solid #22c55e'
-                        : '1px solid var(--border)',
-                    background: isSelected
-                      ? 'linear-gradient(180deg, rgba(56, 189, 248, 0.12) 0%, var(--surface-1) 100%)'
-                      : isEquipped
-                        ? 'linear-gradient(180deg, rgba(34, 197, 94, 0.1) 0%, var(--surface-1) 100%)'
-                        : 'var(--surface-1)',
-                    transition: 'all 0.15s ease',
+                    borderColor: isSelected ? 'var(--primary)' : isEquipped ? '#16a34a' : undefined,
                   }}
                 >
-                  {isEquipped ? (
-                    <span
-                      className="pill pill-primary"
-                      style={{
-                        position: 'absolute',
-                        top: 8,
-                        right: 8,
-                        fontSize: 10,
-                        fontWeight: 700,
-                        padding: '2px 6px',
-                        background: '#16a34a',
-                        zIndex: 2,
-                      }}
-                    >
-                      ✓ Đang vác
-                    </span>
-                  ) : isOwned ? (
-                    <span
-                      className="pill"
-                      style={{
-                        position: 'absolute',
-                        top: 8,
-                        right: 8,
-                        fontSize: 10,
-                        fontWeight: 600,
-                        padding: '2px 6px',
-                        background: 'rgba(255,255,255,0.1)',
-                        zIndex: 2,
-                      }}
-                    >
-                      Đã sở hữu
-                    </span>
-                  ) : null}
-
-                  <div
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      setSelectedSwordId(sword.id);
+                      play('click');
+                    }}
                     style={{
-                      height: 100,
                       display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      background: 'rgba(0, 0, 0, 0.3)',
-                      borderRadius: 8,
-                      overflow: 'hidden',
+                      flexDirection: 'column',
+                      gap: 8,
+                      padding: 0,
+                      border: 'none',
+                      background: 'transparent',
+                      textAlign: 'left',
+                      color: 'inherit',
+                      font: 'inherit',
+                      cursor: 'pointer',
+                      width: '100%',
                     }}
                   >
-                    <img
-                      src={itemIcon(sword.sprite, 'sword', { w: 1, h: 1 }, 4)}
-                      alt={sword.name}
+                    <div
                       style={{
-                        maxHeight: '84%',
-                        maxWidth: '84%',
-                        objectFit: 'contain',
-                        filter: 'drop-shadow(0 4px 12px rgba(0,0,0,0.5))',
+                        position: 'relative',
+                        width: '100%',
+                        height: 104,
+                        display: 'grid',
+                        placeItems: 'center',
+                        background: 'var(--surface-2)',
+                        border: '1px solid var(--line)',
+                        borderRadius: 10,
+                        overflow: 'hidden',
+                        padding: 8,
                       }}
-                    />
-                  </div>
+                    >
+                      {isEquipped ? (
+                        <span
+                          className="sshop-equipped-pill"
+                          style={{ position: 'absolute', top: 6, right: 6, zIndex: 2 }}
+                        >
+                          ✓ Đang vác
+                        </span>
+                      ) : isOwned ? (
+                        <span
+                          className="pill"
+                          style={{
+                            position: 'absolute',
+                            top: 6,
+                            right: 6,
+                            fontSize: 10.5,
+                            padding: '2px 7px',
+                            zIndex: 2,
+                          }}
+                        >
+                          Đã sở hữu
+                        </span>
+                      ) : null}
+                      <img
+                        src={itemIcon(sword.sprite, 'sword', { w: 1, h: 1 }, 4)}
+                        alt={sword.name}
+                        style={{
+                          maxHeight: '84%',
+                          maxWidth: '84%',
+                          objectFit: 'contain',
+                          filter: 'drop-shadow(0 4px 8px rgba(40,33,54,0.22))',
+                        }}
+                      />
+                    </div>
 
-                  <div className="stack" style={{ gap: 2 }}>
-                    <div className="row between" style={{ alignItems: 'center' }}>
-                      <strong style={{ fontSize: 13 }}>{sword.name}</strong>
+                    <div className="stack" style={{ gap: 3 }}>
+                      <strong style={{ fontSize: 13.5, color: 'var(--ink)' }}>{sword.name}</strong>
+                      <div className="row between tabular" style={{ fontSize: 12 }}>
+                        <span style={{ color: 'var(--ink-danger)', fontWeight: 600 }}>
+                          +{sword.damage} Sát thương
+                        </span>
+                        <span style={{ fontWeight: 700, color: 'var(--ink-warn)' }}>
+                          {sword.coinPrice === 0 ? 'Miễn phí' : `${num(sword.coinPrice)} Xu`}
+                        </span>
+                      </div>
                     </div>
-                    <div className="row between" style={{ fontSize: 11 }}>
-                      <span className="muted">+{sword.damage} Sát thương</span>
-                      <span style={{ fontWeight: 600, color: '#f59e0b' }}>
-                        {sword.coinPrice === 0 ? 'Miễn phí' : `${num(sword.coinPrice)} C`}
-                      </span>
-                    </div>
-                  </div>
+                  </button>
 
                   <div style={{ marginTop: 'auto', paddingTop: 4 }}>
                     <Button
                       size="sm"
                       block
                       variant={isEquipped ? 'secondary' : isOwned ? 'reward' : 'primary'}
-                      onClick={(e) => {
-                        e.stopPropagation();
+                      onClick={() => {
                         setSelectedSwordId(sword.id);
                         if (isOwned) {
                           equip.mutate(isEquipped ? null : sword.id);
@@ -335,14 +233,108 @@ export function SwordShopPanel({ me, onClose }: { me: Me; onClose: () => void })
                         (buy.isPending && buy.variables?.id === sword.id)
                       }
                     >
-                      {isEquipped ? 'Hạ kiếm' : isOwned ? 'Vác kiếm' : `${num(sword.coinPrice)} Coin`}
+                      {isEquipped ? 'Hạ kiếm' : isOwned ? 'Vác kiếm' : `${num(sword.coinPrice)} Xu`}
                     </Button>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
         </div>
+
+        {/* Right Column: Live 3-Angle Character Preview with Slung Sword */}
+        <aside className="sshop-preview-panel">
+          <div className="sshop-stage">
+            <img
+              src={avatarPortrait(previewAppearance, 7, previewDir)}
+              alt={`Xem trước ${selectedSword.name} đeo chéo lưng`}
+            />
+          </div>
+
+          <div className="sshop-dir-row" role="group" aria-label="Góc xoay nhân vật">
+            <Button
+              size="sm"
+              variant={previewDir === 3 ? 'primary' : 'secondary'}
+              aria-pressed={previewDir === 3}
+              onClick={() => setPreviewDir(3)}
+              title="Nhìn từ sau lưng (thấy rõ kiếm vác chéo lưng nhất)"
+            >
+              Sau lưng
+            </Button>
+            <Button
+              size="sm"
+              variant={previewDir === 0 ? 'primary' : 'secondary'}
+              aria-pressed={previewDir === 0}
+              onClick={() => setPreviewDir(0)}
+              title="Nhìn chính diện (thấy đai đeo chéo ngực & chuôi kiếm qua vai)"
+            >
+              Chính diện
+            </Button>
+            <Button
+              size="sm"
+              variant={previewDir === 1 ? 'primary' : 'secondary'}
+              aria-pressed={previewDir === 1}
+              onClick={() => setPreviewDir(1)}
+              title="Nhìn nghiêng"
+            >
+              Nghiêng
+            </Button>
+          </div>
+
+          <div
+            style={{
+              width: '100%',
+              padding: 13,
+              borderRadius: 12,
+              background: 'var(--surface-2)',
+              border: '1px solid var(--line)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <div className="row between" style={{ alignItems: 'center', gap: 8 }}>
+              <strong style={{ fontSize: 15, color: 'var(--ink)' }}>{selectedSword.name}</strong>
+              <span className={`pill r-${selectedSword.rarity}`} style={{ fontSize: 11, fontWeight: 700 }}>
+                {RARITY_LABELS[selectedSword.rarity as Rarity]}
+              </span>
+            </div>
+            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2)', lineHeight: 1.45 }}>
+              {selectedSword.description}
+            </p>
+            <div className="row between tabular" style={{ marginTop: 4, fontSize: 12.5 }}>
+              <span className="muted">Sát thương uy lực:</span>
+              <strong style={{ color: 'var(--ink-danger)' }}>+{selectedSword.damage} Sát thương</strong>
+            </div>
+            <div className="row between" style={{ fontSize: 12.5 }}>
+              <span className="muted">Phong cách đeo:</span>
+              <span style={{ color: 'var(--ink-info)', fontWeight: 700 }}>Vác chéo lưng hiệp khách</span>
+            </div>
+          </div>
+
+          {isSelectedOwned ? (
+            <Button
+              variant={isSelectedEquipped ? 'secondary' : 'reward'}
+              block
+              loading={equip.isPending}
+              onClick={() => equip.mutate(isSelectedEquipped ? null : selectedSword.id)}
+            >
+              {isSelectedEquipped ? 'Hạ kiếm xuống' : 'Vác kiếm chéo lưng'}
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              block
+              disabled={me.balances.coin < selectedSword.coinPrice}
+              loading={buy.isPending}
+              onClick={() => buy.mutate(selectedSword)}
+            >
+              {me.balances.coin < selectedSword.coinPrice
+                ? `Thiếu Xu (${num(selectedSword.coinPrice)} Xu)`
+                : `Mua với ${num(selectedSword.coinPrice)} Xu`}
+            </Button>
+          )}
+        </aside>
       </div>
     </Panel>
   );

@@ -7,9 +7,13 @@ class Metrics {
   inc(name: string, labels: Labels = {}, by = 1): void {
     const key = Object.entries(labels)
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, v]) => `${k}="${v.replace(/"/g, '')}"`)
+      .map(
+        ([k, v]) =>
+          `${k.replace(/[^a-zA-Z0-9_]/g, '_')}="${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, '\\n')}"`,
+      )
       .join(',');
     const series = this.counters.get(name) ?? new Map<string, number>();
+    if (!series.has(key) && series.size >= 500) return;
     series.set(key, (series.get(key) ?? 0) + by);
     this.counters.set(name, series);
   }

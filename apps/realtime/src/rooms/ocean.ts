@@ -11,11 +11,19 @@ import {
 import type { SessionInfo } from '../api.js';
 import type { PlayerState } from '../schema.js';
 import { BaseRoom, type WorldSpec } from './base.js';
+import {
+  MythicBossRoomController,
+  sanitizeRemoteCastPayload,
+  sanitizeRemoteNibblePayload,
+} from '../mythic-boss.js';
 
 export class OceanRoom extends BaseRoom {
+  public mythicBoss = new MythicBossRoomController(this, 'ocean');
+
   protected override tick(dtMs: number) {
     this.state.serverTime = Date.now();
     super.tick(dtMs);
+    this.mythicBoss.tick(dtMs);
   }
   override maxClients = 150;
 
@@ -47,55 +55,60 @@ export class OceanRoom extends BaseRoom {
     this.setup();
     this.state.kind = 'ocean';
     this.state.label = 'Hải Trình Biển Sâu';
+    void this.mythicBoss.syncFromRedis();
 
-    this.onMessage('fishing:cast', (client, msg) => {
-      const p = this.state.players.get(client.sessionId);
-      if (!p) return;
-      this.broadcast(
-        'fishing:remote_cast',
-        {
+    this.onSecureMessage(
+      'fishing:cast',
+      { bucket: 'ws.fishing.cast', capacity: 2, refillPerSec: 1, maxBytes: 1536, rejectNonFinite: false },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected) return;
+        const sanitized = sanitizeRemoteCastPayload(true, p, client.sessionId, msg);
+        this.mythicBoss.registerBobber({
           sessionId: client.sessionId,
           userId: p.userId,
           name: p.name,
-          ...(typeof msg === 'object' && msg !== null ? msg : {}),
-        },
-        { except: client },
-      );
-    });
+          waterX: sanitized.waterX,
+          waterY: sanitized.waterY,
+          castAt: Date.now(),
+        });
+        this.broadcast('fishing:remote_cast', sanitized, { except: client });
+      },
+    );
 
-    this.onMessage('fishing:nibble', (client, msg) => {
-      this.broadcast(
-        'fishing:remote_nibble',
-        {
-          sessionId: client.sessionId,
-          ...(typeof msg === 'object' && msg !== null ? msg : {}),
-        },
-        { except: client },
-      );
-    });
+    this.onSecureMessage(
+      'fishing:nibble',
+      { bucket: 'ws.fishing.nibble', capacity: 6, refillPerSec: 4, maxBytes: 256 },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected || !this.mythicBoss.hasBobber(client.sessionId)) return;
+        const sanitized = sanitizeRemoteNibblePayload(client.sessionId, msg);
+        this.broadcast('fishing:remote_nibble', sanitized, { except: client });
+      },
+    );
 
-    this.onMessage('fishing:bite', (client) => {
-      this.broadcast(
-        'fishing:remote_bite',
-        {
-          sessionId: client.sessionId,
-        },
-        { except: client },
-      );
-    });
+    this.onSecureMessage(
+      'fishing:bite',
+      { bucket: 'ws.fishing.bite', capacity: 2, refillPerSec: 1, maxBytes: 128 },
+      (client) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected || !this.mythicBoss.hasBobber(client.sessionId)) return;
+        this.broadcast('fishing:remote_bite', { sessionId: client.sessionId }, { except: client });
+      },
+    );
 
-    this.onMessage('fishing:stop', (client) => {
-      this.broadcast(
-        'fishing:remote_stop',
-        {
-          sessionId: client.sessionId,
-        },
-        { except: client },
-      );
-    });
+    this.onSecureMessage(
+      'fishing:stop',
+      { bucket: 'ws.fishing.stop', capacity: 3, refillPerSec: 2, maxBytes: 128 },
+      (client) => {
+        this.mythicBoss.removeBobber(client.sessionId);
+        this.broadcast('fishing:remote_stop', { sessionId: client.sessionId }, { except: client });
+      },
+    );
   }
 
   override async onLeave(client: Client, consented: boolean) {
+    this.mythicBoss.removeBobber(client.sessionId);
     this.broadcast('fishing:remote_stop', { sessionId: client.sessionId });
     await super.onLeave(client, consented);
   }

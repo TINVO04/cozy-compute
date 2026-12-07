@@ -100,6 +100,9 @@ CAR_OUTLINES = {
     'rolls-royce-phantom': [(4, 24), (5, 19), (10, 19), (12, 10), (15, 8), (27, 8), (31, 17), (41, 17), (43, 20), (43, 30), (5, 31)],
     'ford-mustang': [(4, 23), (7, 20), (13, 20), (19, 13), (26, 13), (32, 20), (41, 21), (43, 24), (42, 31), (5, 31)],
     'tesla-model-s': [(4, 26), (8, 22), (14, 18), (19, 13), (25, 12), (29, 14), (34, 21), (41, 23), (43, 26), (41, 30), (6, 31)],
+    'bagac-cabin-led': [(5, 29), (5, 17), (25, 17), (26, 9), (36, 9), (40, 18), (42, 23), (41, 30), (5, 30)],
+    'vinfast-vf9': [(4, 29), (5, 15), (9, 10), (29, 9), (34, 17), (42, 19), (43, 24), (42, 31), (5, 31)],
+    'astral-hyperion': [(4, 26), (6, 20), (13, 18), (20, 13), (29, 14), (36, 20), (43, 25), (42, 30), (5, 30)],
 }
 
 
@@ -124,6 +127,9 @@ def car_side(spec, direction, frame):
         'rolls-royce-phantom': [(12, 18), (14, 10), (26, 10), (29, 18)],
         'ford-mustang': [(15, 20), (20, 14), (25, 14), (30, 20)],
         'tesla-model-s': [(12, 22), (20, 14), (25, 13), (29, 16), (32, 22)],
+        'bagac-cabin-led': [(28, 11), (35, 11), (38, 18), (28, 18)],
+        'vinfast-vf9': [(11, 11), (28, 11), (32, 17), (10, 17)],
+        'astral-hyperion': [(16, 19), (21, 14), (28, 15), (33, 20)],
     }
     p.glass(windows[model])
     p.line([(23, 15), (23, 21)], INK)
@@ -188,6 +194,43 @@ def car_side(spec, direction, frame):
         p.line([(18, 27), (28, 27)], WHITE)
         p.rect(39, 25, 3, 4, INK)
         p.line([(39, 25), (41, 25)], WHITE)
+    elif model == 'bagac-cabin-led':
+        # Enclosed Bien Hoa three-wheeler cabin + corrugated cargo bed + RGB LED underglow
+        p.rect(26, 8, 12, 2, '#f8fafc')  # white sun/rain roof cap
+        p.line([(26, 9), (26, 29)], INK)
+        p.rect(5, 16, 21, 2, '#f59e0b')  # wooden cargo stake rail
+        for ry in (20, 23, 26):
+            p.line([(6, ry), (24, ry)], light)
+            p.line([(6, ry+1), (24, ry+1)], dark)
+        # Custom neon pink/cyan/gold LED strip along lower cargo skirt!
+        for lx in range(6, 25, 4):
+            p.rect(lx, 29, 2, 1, '#ec4899')
+            p.rect(lx+2, 29, 2, 1, '#22d3ee')
+        p.rect(27, 29, 10, 1, '#fde047')
+        p.ellipse(39, 22, 3, 4, WHITE, CHROME)  # round single Cyclops headlamp
+    elif model == 'vinfast-vf9':
+        # Pininfarina full-size SUV with split C-pillar fin, flush chrome handles & V-LED signature
+        p.line([(10, 10), (28, 10)], CHROME)
+        p.poly([(13, 12), (16, 12), (14, 17), (11, 17)], INK)  # signature split C-pillar aero fin
+        p.line([(21, 11), (21, 28)], dark)
+        p.rect(17, 21, 3, 1, CHROME)
+        p.rect(24, 21, 3, 1, CHROME)
+        p.line([(6, 29), (40, 29)], CHROME)
+        p.line([(36, 21), (42, 21)], '#ffffff')  # front V-wing daytime LED wrap
+        p.line([(5, 19), (9, 19)], '#ef4444')    # rear V-wing LED wrap
+        if direction == 1:
+            p.rect(32, 20, 2, 2, '#38bdf8')  # front-left EV charge port indicator
+    elif model == 'astral-hyperion':
+        # Cosmic meteor-alloy hypercar with cyan crystal canopy & golden astral veins
+        p.poly([(17, 19), (21, 14), (28, 15), (33, 20)], '#22d3ee', INK)
+        p.line([(19, 15), (27, 15)], '#ecfeff')
+        p.poly([(7, 18), (9, 12), (15, 14), (14, 18)], dark, INK)  # dorsal astral shark-fin
+        p.line([(9, 12), (15, 14)], '#fde047')
+        p.line([(7, 24), (20, 22), (31, 24), (41, 26)], '#fde047')  # 24K gold astral energy vein
+        p.line([(14, 27), (30, 27)], '#e879f9')  # nebula underglow diffuser
+        p.line([(38, 24), (42, 25)], '#67e8f9')
+        if direction == 1:
+            p.dot(12, 21, '#67e8f9')  # astral core port on left flank
     else:  # Plaid: continuous glass fastback, flush handles, restrained chrome.
         p.line([(14, 17), (20, 12), (25, 12), (29, 14)], GLASS)
         p.rect(14, 24, 3, 1, CHROME)
@@ -213,6 +256,9 @@ CAR_TOP = {
     'rolls-royce-phantom': [(15, 3), (32, 3), (36, 7), (36, 32), (34, 37), (13, 37), (11, 32), (11, 7)],
     'ford-mustang': [(16, 5), (31, 5), (36, 11), (36, 21), (38, 25), (36, 36), (11, 36), (9, 25), (11, 21), (11, 11)],
     'tesla-model-s': [(18, 4), (29, 4), (34, 8), (37, 19), (36, 31), (33, 36), (14, 36), (11, 31), (10, 19), (13, 8)],
+    'bagac-cabin-led': [(14, 6), (33, 6), (36, 12), (36, 34), (34, 36), (13, 36), (11, 34), (11, 12)],
+    'vinfast-vf9': [(13, 4), (34, 4), (37, 8), (37, 34), (35, 37), (12, 37), (10, 34), (10, 8)],
+    'astral-hyperion': [(16, 4), (31, 4), (37, 12), (38, 29), (33, 36), (14, 36), (9, 29), (10, 12)],
 }
 
 
@@ -295,6 +341,26 @@ def car_vertical(spec, direction, frame):
                 p.rect(x, 29, 2, 4, RED)
                 p.rect(x, 29, 1, 3, '#ff9180')
             p.rect(11, 25, 26, 2, INK)
+        elif model == 'bagac-cabin-led':
+            # Corrugated cargo tailgate + neon pink/cyan LED rear bumper
+            for ry in (22, 25, 28):
+                p.line([(13, ry), (34, ry)], light)
+            p.rect(13, 32, 22, 2, '#ec4899')
+            p.rect(19, 32, 10, 2, '#22d3ee')
+            p.rect(20, 29, 8, 3, '#facc15')  # yellow cargo license plate
+        elif model == 'vinfast-vf9':
+            # Signature crimson VinFast V-wing rear light bar
+            p.line([(12, 27), (22, 30)], '#ef4444', 2)
+            p.line([(35, 27), (25, 30)], '#ef4444', 2)
+            p.line([(22, 29), (24, 31), (26, 29)], CHROME)
+            p.line([(14, 35), (33, 35)], CHROME)
+        elif model == 'astral-hyperion':
+            # Twin cosmic plasma thrusters & golden astral rear spine
+            p.line([(24, 6), (24, 21)], '#fde047')
+            p.line([(11, 26), (22, 29), (25, 29), (36, 26)], '#e879f9', 2)
+            p.ellipse(20, 31, 8, 4, '#67e8f9', INK)
+            p.rect(14, 33, 4, 2, '#fde047')
+            p.rect(30, 33, 4, 2, '#fde047')
         else:
             p.line([(14, 28), (19, 29), (28, 29), (33, 28)], '#f77a87')
             p.line([(15, 25), (32, 25)], dark)
@@ -352,6 +418,25 @@ def car_vertical(spec, direction, frame):
             p.poly([(19, 25), (21, 23), (27, 23), (29, 25)], INK)
             p.rect(12, 32, 5, 2, INK)
             p.rect(31, 32, 5, 2, INK)
+        elif model == 'bagac-cabin-led':
+            # Enclosed blue three-wheeler front cabin with center round headlamp & LED strip
+            p.rect(15, 6, 18, 2, '#f8fafc')
+            p.ellipse(21, 26, 6, 6, CHROME, INK)
+            p.ellipse(22, 27, 4, 4, WHITE)
+            p.rect(13, 33, 6, 2, '#22d3ee')
+            p.rect(29, 33, 6, 2, '#ec4899')
+        elif model == 'vinfast-vf9':
+            # Iconic illuminated white VinFast V-wing front LED bar & silver V emblem
+            p.line([(12, 27), (22, 30)], '#ffffff', 2)
+            p.line([(35, 27), (25, 30)], '#ffffff', 2)
+            p.line([(22, 28), (24, 31), (26, 28)], CHROME)
+            p.rect(16, 33, 16, 2, STEEL)
+        elif model == 'astral-hyperion':
+            # Crystalline cyan cockpit dome & golden V-lance front aero splitter
+            p.poly([(16, 12), (31, 12), (33, 21), (14, 21)], '#22d3ee', INK)
+            p.line([(13, 27), (21, 30)], '#67e8f9', 2)
+            p.line([(34, 27), (26, 30)], '#67e8f9', 2)
+            p.line([(16, 33), (24, 35), (31, 33)], '#fde047')
         else:
             p.glass([(18, 6), (29, 6), (32, 12), (15, 12)])
             p.line([(20, 28), (27, 28)], dark)
@@ -365,14 +450,14 @@ def motorcycle_side(spec, direction, frame):
     q.ellipse(5, 35, 38, 4, (12, 20, 29, 65))
     model, base = spec['model'], spec['colors']['primary']
     dark, light, shine = tone(base, .55), tone(base, 1.3), tone(base, 1.6)
-    wire = model in ('trek-marlin-7', 'honda-super-cub', 'bmw-r1250-gs')
+    wire = model in ('trek-marlin-7', 'martin-107', 'honda-super-cub', 'bmw-r1250-gs')
     for x in (10, 36):
         wheel(q, x, frame, 'wire' if wire else 'disc' if model == 'harley-davidson-fat-boy' else 'alloy', 6)
     p = Pixel(im, (0, 1, 0, -1)[frame])
     # Wheel-side differences are drawn BEFORE orienting the body. Vehicle left
     # has chain/final drive; right has exhaust and the unobstructed Ducati hub.
     p.line([(10, 31), (23, 28)], STEEL, 2)
-    p.line([(36, 31), (31, 17)], GOLD if model == 'ducati-panigale-v4' else STEEL, 2)
+    p.line([(36, 31), (31, 17)], GOLD if model in ('ducati-panigale-v4', 'kawasaki-z1000') else STEEL, 2)
     if model == 'trek-marlin-7':
         p.line([(10, 31), (22, 18), (25, 30), (10, 31)], dark, 2)
         p.line([(22, 18), (31, 16), (25, 30), (22, 18)], base, 2)
@@ -389,6 +474,33 @@ def motorcycle_side(spec, direction, frame):
         p.rect(20, 17, 8, 2, INK)
         p.line([(21, 17), (25, 17)], STEEL)
         p.dot(29, 22, CHROME)  # bottle cage boss
+    elif model == 'martin-107':
+        # Classic Vietnamese stainless steel double-curved student bicycle + rattan front basket + rear carrier
+        p.line([(6, 25), (10, 24), (14, 26)], CHROME)  # rear inox fender
+        p.line([(32, 26), (36, 24), (40, 26)], CHROME)  # front inox fender
+        p.rect(8, 20, 10, 2, CHROME)  # rear passenger rack (baga chở bạn)
+        p.line([(10, 21), (10, 30)], STEEL)
+        p.line([(16, 21), (21, 20)], STEEL)
+        # Double step-through curved inox tubes
+        p.line([(22, 18), (24, 30)], CHROME, 2)
+        p.line([(31, 16), (27, 26), (24, 30)], CHROME, 2)
+        p.line([(31, 19), (26, 28)], STEEL)
+        if direction == 2:  # right-side enclosed inox chain guard (hộp xích Martin)
+            p.poly([(10, 29), (25, 27), (26, 31), (10, 32)], CHROME, INK)
+        else:  # left-side rear kickstand
+            p.line([(12, 31), (8, 35)], STEEL, 2)
+        dx, dy = ((3, 0), (0, 3), (-3, 0), (0, -3))[frame]
+        p.line([(24, 30), (24+dx, 30+dy)], CHROME)
+        p.rect(23+dx, 30+dy, 3, 1, INK)
+        # Upright swept student handlebars + woven rattan basket (giỏ mây)
+        p.line([(31, 16), (30, 11), (28, 11)], CHROME)
+        p.rect(32, 13, 6, 6, '#d97706')
+        p.rect(32, 13, 6, 1, '#fbbf24')
+        p.line([(33, 15), (37, 15)], '#92400e')
+        p.line([(35, 14), (35, 18)], '#92400e')
+        # Vintage brown spring saddle at (20..26, 17..19)
+        p.rect(20, 17, 7, 2, '#78350f')
+        p.line([(21, 17), (25, 17)], '#b45309')
     else:
         p.poly([(18, 24), (26, 23), (29, 28), (26, 32), (19, 31)], INK)
         for y in (26, 28, 30):
@@ -410,6 +522,24 @@ def motorcycle_side(spec, direction, frame):
             p.ellipse(30, 12, 6, 5, CHROME, INK)
             p.dot(34, 14, WHITE)
             p.line([(32, 27), (36, 25), (40, 27)], light, 2)
+        elif model == 'vinfast-evo200':
+            # Sleek Teal-Cyan Vietnamese EV scooter with flat floorboard & round LED headlamp
+            p.poly([(7, 24), (10, 20), (18, 21), (21, 27), (17, 30), (8, 29)], base, dark)
+            p.line([(9, 23), (16, 22)], shine)
+            p.poly([(29, 14), (33, 14), (35, 23), (32, 29), (20, 29), (20, 27), (28, 26)], base, dark)
+            p.line([(20, 29), (32, 29)], INK, 2)  # flat EV battery floorboard
+            p.line([(7, 20), (11, 19)], CHROME)   # rear chrome grab handle
+            p.poly([(32, 27), (35, 24), (39, 24), (41, 27)], light, dark)
+            p.ellipse(31, 12, 6, 5, CHROME, INK)
+            p.dot(35, 14, '#ecfeff')
+        elif model == 'kawasaki-z1000':
+            # Sugomi streetfighter PKL: high muscular fuel tank hump + low predatory LED headlamp
+            p.poly([(6, 17), (13, 16), (19, 20), (22, 14), (29, 14), (32, 19), (36, 19), (40, 22), (34, 24), (29, 31), (20, 30), (17, 24)], base, dark)
+            p.line([(23, 15), (28, 15), (30, 18)], shine)
+            p.poly([(21, 22), (29, 21), (28, 27), (21, 27)], '#1e293b', INK)  # exposed Sugomi engine shroud
+            p.dot(25, 24, GOLD)
+            p.poly([(35, 18), (40, 20), (39, 23), (34, 22)], INK)  # crouched Sugomi headlamp cowl
+            p.lamp(37, 20, w=4)
         elif model == 'harley-davidson-fat-boy':
             p.poly([(7, 26), (8, 22), (13, 22), (18, 25), (17, 27)], base, STEEL)
             p.poly([(23, 18), (29, 17), (32, 20), (30, 23), (24, 23), (21, 21)], base, STEEL)
@@ -457,13 +587,20 @@ def motorcycle_side(spec, direction, frame):
         p.poly([(19, sy), (26, sy), (28, sy+2), (21, sy+3), (18, sy+1)], spec['colors']['saddle'], INK)
         p.line([(20, sy), (25, sy)], STEEL)
         p.line([(29, 16), (30, 13), (33, 13)], INK)
-        if model in ('vespa-primavera-150', 'honda-super-cub', 'harley-davidson-fat-boy'):
+        if model in ('vespa-primavera-150', 'vinfast-evo200', 'honda-super-cub', 'harley-davidson-fat-boy'):
             p.line([(30, 13), (28, 10)], STEEL)
             p.rect(27, 9, 3, 2, CHROME)
         if direction == 2:
             if model == 'harley-davidson-fat-boy':
                 p.line([(25, 28), (18, 31), (7, 31)], CHROME, 2)
                 p.line([(25, 30), (19, 33), (9, 33)], STEEL, 2)
+            elif model == 'vinfast-evo200':
+                p.ellipse(8, 29, 5, 5, CHROME, INK)  # silent rear electric hub motor
+                p.rect(13, 29, 4, 2, '#0284c7')
+            elif model == 'kawasaki-z1000':
+                # Twin-barrel brushed gold/copper Sugomi megaphone exhausts!
+                p.line([(25, 29), (16, 31), (8, 26)], GOLD, 2)
+                p.line([(24, 31), (16, 32), (9, 28)], '#f59e0b', 2)
             elif model != 'ducati-panigale-v4':
                 p.line([(26, 29), (18, 32), (9, 29)], STEEL, 2)
                 p.line([(10, 29), (17, 31)], CHROME)
@@ -471,9 +608,12 @@ def motorcycle_side(spec, direction, frame):
                 p.rect(23, 31, 6, 2, STEEL)
         else:
             p.line([(10, 31), (22, 29)], INK, 2)
-            p.line([(11, 31), (21, 29)], STEEL)
+            p.line([(11, 31), (21, 29)], '#10b981' if model == 'kawasaki-z1000' else STEEL)
             if model == 'honda-super-cub':
                 p.line([(10, 30), (23, 28)], light, 3)
+            elif model == 'vinfast-evo200':
+                p.line([(12, 24), (10, 30)], CHROME, 2)
+                p.line([(21, 30), (18, 34)], INK, 2)
     if direction == 1:
         im = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
     return im
@@ -503,13 +643,35 @@ def motorcycle_vertical(spec, direction, frame):
         p.rect(28, 29-frame%2, 3, 1, INK)
         p.lamp(22, 22 if rear else 24, rear, 4)
         return im
+    elif model == 'martin-107':
+        p.line([(23, 11), (23, 30)], CHROME, 2)
+        p.line([(22, 25), (22, 33)], STEEL)
+        p.line([(26, 25), (26, 33)], STEEL)
+        p.rect(20, 17, 8, 3, '#78350f')
+        p.line([(15, 22 if not rear else 12), (33, 22 if not rear else 12)], CHROME)
+        p.rect(14, 21 if not rear else 11, 3, 2, INK)
+        p.rect(31, 21 if not rear else 11, 3, 2, INK)
+        if not rear:
+            # Front rattan basket (giỏ mây học sinh)
+            p.rect(19, 19, 10, 6, '#d97706')
+            p.rect(19, 19, 10, 1, '#fbbf24')
+            p.line([(20, 22), (28, 22)], '#92400e')
+        else:
+            # Rear inox rack + red reflector
+            p.rect(20, 21, 8, 4, CHROME)
+            p.lamp(22, 25, True, 4)
+        p.rect(18, 28+frame%2, 3, 1, INK)
+        p.rect(28, 29-frame%2, 3, 1, INK)
+        return im
     silhouettes = {
         'vespa-primavera-150': [(21, 10), (27, 10), (30, 15), (31, 25), (28, 30), (20, 30), (17, 25), (18, 15)],
+        'vinfast-evo200': [(21, 10), (27, 10), (30, 15), (31, 25), (28, 30), (20, 30), (17, 25), (18, 15)],
         'honda-super-cub': [(22, 9), (26, 9), (28, 15), (31, 23), (29, 29), (19, 29), (17, 23), (20, 15)],
         'harley-davidson-fat-boy': [(21, 9), (27, 9), (30, 14), (30, 22), (28, 27), (20, 27), (18, 22), (18, 14)],
         'bmw-r1250-gs': [(21, 7), (27, 7), (30, 12), (30, 20), (33, 24), (29, 28), (26, 32), (22, 32), (19, 28), (15, 24), (18, 20), (18, 12)],
         'ducati-panigale-v4': [(23, 7), (25, 7), (28, 12), (29, 17), (33, 23), (30, 28), (26, 31), (22, 31), (18, 28), (15, 23), (19, 17), (20, 12)],
         'kawasaki-ninja-h2': [(23, 6), (25, 6), (29, 12), (28, 18), (34, 23), (29, 29), (24, 32), (19, 29), (14, 23), (20, 18), (19, 12)],
+        'kawasaki-z1000': [(22, 7), (26, 7), (29, 13), (31, 19), (34, 23), (30, 29), (26, 31), (22, 31), (18, 29), (14, 23), (17, 19), (19, 13)],
         'yamaha-yzf-r1': [(22, 8), (26, 8), (29, 14), (29, 18), (32, 22), (30, 29), (26, 31), (22, 31), (18, 29), (16, 22), (19, 18), (19, 14)],
     }
     p.poly(silhouettes[model], base, dark)
@@ -521,9 +683,12 @@ def motorcycle_vertical(spec, direction, frame):
     p.line([(14, hy), (20, hy+1), (28, hy+1), (34, hy)], STEEL)
     p.rect(13, hy-1, 3, 3, INK)
     p.rect(33, hy-1, 3, 3, INK)
-    if model == 'vespa-primavera-150':
+    if model in ('vespa-primavera-150', 'vinfast-evo200'):
         p.line([(19, 24), (20, 28), (28, 28), (29, 24)], CHROME)
-        p.rect(23, 24, 2, 5, STEEL)
+        if model == 'vinfast-evo200' and not rear:
+            p.line([(20, 25), (24, 28), (28, 25)], CHROME)  # VinFast V chest trim
+        else:
+            p.rect(23, 24, 2, 5, STEEL)
         p.ellipse(21, 22 if rear else 24, 6, 5, RED if rear else CHROME, INK)
         p.dot(23, 23 if rear else 25, '#fb8b8c' if rear else WHITE)
         p.line([(16, hy), (15, hy-4)], STEEL)
@@ -578,6 +743,13 @@ def motorcycle_vertical(spec, direction, frame):
             p.line([(18, 24), (19, 28), (22, 30)], '#65bb76')
             p.line([(30, 24), (29, 28), (26, 30)], '#65bb76')
             p.rect(22, 25, 4, 2, INK)
+        elif model == 'kawasaki-z1000':
+            p.rect(19, 30, 2, 4, GOLD)
+            p.rect(27, 30, 2, 4, GOLD)
+            if rear:
+                p.rect(28, 29, 4, 4, GOLD)  # dual right-side megaphone cans
+            else:
+                p.line([(19, 26), (24, 28), (29, 26)], '#ecfeff')  # Sugomi twin-LED glare
         else:
             p.dot(20, 27, WHITE)
             p.dot(28, 27, WHITE)

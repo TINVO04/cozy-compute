@@ -1,6 +1,9 @@
 import {
   FISH,
+  RARITY_ORDER,
+  RARITY_REGISTRY,
   type Appearance,
+  type FishArchetype,
   type FishHabitat,
   type FishShadowTier,
   type FishSpecies,
@@ -33,6 +36,9 @@ export interface AdminFishSpecies extends FishSpecies {
   shadowWiggleSpeed?: number;
   shadowHasCrown?: boolean;
   shadowHasGlow?: boolean;
+  shadowHasDivineHalo?: boolean;
+  shadowHasEternalRings?: boolean;
+  archetype?: FishArchetype;
 }
 
 const HABITAT_LABELS: Record<FishHabitat, string> = {
@@ -41,14 +47,9 @@ const HABITAT_LABELS: Record<FishHabitat, string> = {
   mythic: 'Huyền Bí',
 };
 
-const RARITY_LABELS: Record<string, { label: string; color: string }> = {
-  common: { label: 'Phổ biến', color: '#94a3b8' },
-  rare: { label: 'Hiếm có', color: '#38bdf8' },
-  epic: { label: 'Sử thi', color: '#c084fc' },
-  legendary: { label: 'Huyền thoại', color: '#fbbf24' },
-  defiant: { label: 'Nghịch Thiên', color: '#fb7185' },
-  sovereign: { label: 'Chí Tôn', color: '#67e8f9' },
-};
+const RARITY_LABELS: Record<string, { label: string; color: string }> = Object.fromEntries(
+  RARITY_ORDER.map((r) => [r, { label: RARITY_REGISTRY[r].label, color: RARITY_REGISTRY[r].color }]),
+);
 
 export function FishAdminPage() {
   useFishArt();
@@ -407,7 +408,7 @@ export function FishAdminPage() {
                         : 'var(--surface-2)',
                       border: isChecked ? '1px solid #38bdf8' : '1px solid transparent',
                       cursor: 'pointer',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 140ms ease, border-color 140ms ease',
                     }}
                   >
                     {/* Item Checkbox */}
@@ -1430,7 +1431,7 @@ function FishTunerWorkbench({
                     display: 'flex',
                     alignItems: 'flex-end',
                     justifyContent: 'center',
-                    transition: 'all 0.15s ease',
+                    transition: 'height 150ms ease',
                   }}
                 >
                   <img
@@ -1474,7 +1475,7 @@ function FishTunerWorkbench({
                       height: stageFishH,
                       imageRendering: 'auto',
                       filter: 'drop-shadow(0 12px 32px rgba(56, 189, 248, 0.45))',
-                      transition: 'all 0.1s ease',
+                      transition: 'width 120ms ease, height 120ms ease',
                     }}
                   />
                 </div>

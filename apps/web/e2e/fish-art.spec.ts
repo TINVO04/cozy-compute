@@ -26,12 +26,18 @@ test('higher tiers filter the admin catalog and retain distinct collectible iden
   await expect(page.getByRole('checkbox', { name: 'Cá Kiếm Hư Không Đế Quân', exact: true })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Cá Chép Tổng Tài Bất Ổn', exact: true })).toHaveCount(0);
   await expect(page.getByRole('checkbox', { name: 'Kraken Nhật Thực Bá Chủ', exact: true })).toBeVisible();
+  await filter.selectOption('divine');
+  await expect(
+    page.getByRole('checkbox', { name: 'Côn Bằng Bắc Minh Thần Vương', exact: true }),
+  ).toBeVisible();
+  await filter.selectOption('eternal');
+  await expect(page.getByRole('checkbox', { name: 'Chúa Tể Vực Thẳm Vĩnh Hằng', exact: true })).toBeVisible();
 });
 
 test('sovereign art effects respect reduced motion while keeping a visible static aura', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/e2e/fixtures/fish-art.html?variants');
-  await expect(page.locator('[data-species]')).toHaveCount(8);
+  await expect(page.locator('[data-species]')).toHaveCount(18);
   await expect(page.getByText('Chờ ảnh biến thể · tạm dùng ảnh gốc')).toHaveCount(0);
   const image = page.locator('[data-species="swordfish_void"] img');
   await expect(image).toBeVisible();

@@ -21,8 +21,10 @@
     <script type="module">
       import Phaser from 'phaser';
       import { FarmScene } from '/src/game/scenes.ts';
+      import { useFarmUi } from '/src/lib/farm-store.ts';
       import { useUi } from '/src/lib/store.ts';
       window.farmUi = useUi;
+      window.farmStore = useFarmUi;
       useUi.setState({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
       useUi.getState().setWeatherOverride({
         condition: 'clear',

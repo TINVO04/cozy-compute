@@ -172,13 +172,15 @@ export function paintOceanLandscape(): HTMLCanvasElement {
   // --- Navigation Clearance Arches / Water Spans under Cầu Hóa An ---
   // The water between piers is completely open for boats to pass!
   ctx.fillStyle = '#1e293b';
-  ctx.fillRect(700, bridgeY2 + bridgeH2, 136, 16);
+  ctx.fillRect(674, bridgeY2 + bridgeH2, 188, 16);
   ctx.fillStyle = '#0284c7';
-  ctx.fillRect(702, bridgeY2 + bridgeH2 + 2, 132, 12);
+  ctx.fillRect(676, bridgeY2 + bridgeH2 + 2, 184, 12);
   ctx.fillStyle = '#fde047';
-  ctx.font = '700 8px sans-serif';
+  ctx.font = '800 8px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('LUỒNG THÔNG THUYỀN (TĨNH KHÔNG 7M)', 768, bridgeY2 + bridgeH2 + 11);
+  ctx.textBaseline = 'middle';
+  ctx.fillText('LUỒNG THÔNG THUYỀN (TĨNH KHÔNG 7M)', 768, bridgeY2 + bridgeH2 + 8.5, 174);
+  ctx.textBaseline = 'alphabetic';
 
   // --- Intermediate concrete structural crossbeams in the median gap ---
   for (let bx = 0; bx < OCEAN_WIDTH; bx += 48) {

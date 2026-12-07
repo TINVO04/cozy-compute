@@ -675,7 +675,13 @@ export function drawAvatar(a: Appearance, dir: Dir, frame: 0 | 1 | 2): PixelGrid
 
         // Rare / Epic / Legendary prestige sparkles around held fish
         const sp = getSpeciesData(held.speciesId);
-        if (sp?.rarity === 'sovereign' || sp?.rarity === 'defiant') {
+        if (sp?.rarity === 'eternal' || sp?.rarity === 'divine') {
+          const color = sp.rarity === 'eternal' ? '#e879f9' : '#fde68a';
+          const accent = sp.rarity === 'eternal' ? '#fde047' : '#ffffff';
+          g.set(Math.max(0, ox - 1), oy - 1, color);
+          g.set(Math.min(AV_W - 1, ox + targetW), oy - 1, accent);
+          g.set(Math.floor(AV_W / 2), oy - 2, '#ffffff');
+        } else if (sp?.rarity === 'sovereign' || sp?.rarity === 'defiant') {
           const color = sp.rarity === 'sovereign' ? '#67e8f9' : '#fb7185';
           g.set(Math.max(0, ox - 1), oy - 1, color);
           g.set(Math.min(AV_W - 1, ox + targetW), oy - 1, '#ffffff');
@@ -719,6 +725,8 @@ export function drawAvatar(a: Appearance, dir: Dir, frame: 0 | 1 | 2): PixelGrid
       rod_pro_carbon: '#1e293b',
       rod_golden_legend: '#f59e0b',
       rod_abyssal: '#7c3aed',
+      rod_divine_radiance: '#e2e8f0',
+      rod_eternal_cosmos: '#581c87',
     };
     const rodId = normalizeRodId(a.rod);
     const rc = rodColors[rodId] ?? '#854d0e';
@@ -731,12 +739,18 @@ export function drawAvatar(a: Appearance, dir: Dir, frame: 0 | 1 | 2): PixelGrid
       g.set(12, 6 + bodyBob, rc);
       g.set(13, 3 + bodyBob, rc); // tip
       g.set(14, 5 + bodyBob, '#ef4444'); // bobber
-      // Glowing tip accents for rare / epic / legendary rods
+      // Glowing tip accents for rare / epic / legendary / divine / eternal rods
       if (rodId === 'rod_golden_legend') {
         g.set(13, 2 + bodyBob, '#fef08a');
         g.set(14, 1 + bodyBob, '#ffffff');
       } else if (rodId === 'rod_abyssal') {
         g.set(13, 2 + bodyBob, '#06b6d4');
+      } else if (rodId === 'rod_divine_radiance') {
+        g.set(13, 2 + bodyBob, '#fde68a');
+        g.set(14, 1 + bodyBob, '#38bdf8');
+      } else if (rodId === 'rod_eternal_cosmos') {
+        g.set(13, 2 + bodyBob, '#e879f9');
+        g.set(14, 1 + bodyBob, '#fde047');
         g.set(14, 1 + bodyBob, '#c084fc');
       } else if (rodId === 'rod_pro_carbon') {
         g.set(13, 2 + bodyBob, '#34d399');
@@ -1036,9 +1050,9 @@ export function appearanceKey(a: Appearance): string {
 export function avatarSheet(
   a: Appearance,
   scale = AV_SCALE,
-  options: { showWings?: boolean } = {},
+  options: { showWings?: boolean; showShadow?: boolean } = {},
 ): HTMLCanvasElement {
-  const { showWings = true } = options;
+  const { showWings = true, showShadow = showWings } = options;
   const c = document.createElement('canvas');
   const fw = scale === AV_SCALE ? AV_FRAME_W : Math.round(AV_FRAME_W * (scale / AV_SCALE));
   const fh = scale === AV_SCALE ? AV_FRAME_H : Math.round(AV_FRAME_H * (scale / AV_SCALE));
@@ -1055,8 +1069,8 @@ export function avatarSheet(
       ctx.clip();
 
       const cx = f * fw + fw / 2;
-      const cy = d * fh + 31;
-      const chibiScale = (fh / 56) * 0.42;
+      const cy = d * fh + Math.round(fh * (33 / 56));
+      const chibiScale = (fh / 56) * 0.4;
 
       drawChibiAvatar(ctx, a, {
         cx,
@@ -1066,6 +1080,7 @@ export function avatarSheet(
         frame: f as 0 | 1 | 2,
         showFish: false,
         showWings,
+        showShadow,
       });
       ctx.restore();
     }
@@ -1074,7 +1089,7 @@ export function avatarSheet(
 }
 
 /** Data URL portrait of an avatar, for UI surfaces. */
-export function avatarPortrait(a: Appearance, scale = 4): string {
+export function avatarPortrait(a: Appearance, scale = 4, dir: Dir = 0): string {
   const size = Math.max(64, scale * 24);
-  return chibiAvatarPortrait(a, size);
+  return chibiAvatarPortrait(a, size, dir);
 }

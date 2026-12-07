@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Least-privilege capability for the Cozy Compute main desktop window",
+  "windows": ["main"],
+  "permissions": [
+    "core:window:default",
+    "core:event:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://play.devtizo.vip/*" },
+        { "url": "https://play.devtizo.vip" },
+        { "url": "https://github.com/TINVO04/cozy-compute/*" },
+        { "url": "https://github.com/TINVO04/cozy-compute" }
+      ]
+    }
+  ]
+}

@@ -22,7 +22,9 @@ COPY --from=builder /app/packages/ ./packages/
 COPY --from=builder /app/apps/realtime/package.json ./apps/realtime/
 COPY --from=builder /app/apps/realtime/dist/ ./apps/realtime/dist/
 
-RUN pnpm install --prod --frozen-lockfile
+RUN pnpm install --prod --frozen-lockfile && chown -R node:node /app
+
+USER node
 
 EXPOSE 2567
 

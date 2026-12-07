@@ -196,16 +196,16 @@ export function drawZzzBubble(): HTMLCanvasElement {
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
 
-  ctx.font = '800 12px "Pixelify Sans", monospace, sans-serif';
+  ctx.font = '800 12px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.fillStyle = '#38bdf8';
   ctx.shadowColor = '#0284c7';
   ctx.shadowBlur = 4;
   ctx.fillText('Z', 6, 24);
 
-  ctx.font = '700 10px "Pixelify Sans", monospace, sans-serif';
+  ctx.font = '700 10px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.fillText('z', 14, 18);
 
-  ctx.font = '600 8px "Pixelify Sans", monospace, sans-serif';
+  ctx.font = '600 8px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.fillText('z', 22, 12);
 
   return c;

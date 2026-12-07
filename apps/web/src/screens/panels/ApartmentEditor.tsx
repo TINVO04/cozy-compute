@@ -37,7 +37,7 @@ function fits(objects: EditorObject[], cand: EditorObject, ignore = -1): boolean
 
 /** Owner-only apartment tools: guestbook, and an editor with placement grid, rotate, undo/redo, theme and publish. */
 export function ApartmentEditor() {
-  const me = useQuery<Me>({ queryKey: qk.me, enabled: false }).data!;
+  const me = useQuery<Me>({ queryKey: qk.me, queryFn: () => api<Me>('/me'), enabled: false }).data!;
   const room = useUi((s) => s.room);
   const editing = useUi((s) => s.editingApartment);
   const setEditing = useUi((s) => s.setEditingApartment);

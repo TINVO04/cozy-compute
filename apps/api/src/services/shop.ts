@@ -8,7 +8,7 @@ import { completeOnboardingStep, resolvedAppearance } from './players.js';
 
 interface ItemRow {
   id: string;
-  type: 'clothing' | 'furniture' | 'rod' | 'boat' | 'vehicle';
+  type: 'clothing' | 'furniture' | 'rod' | 'boat' | 'vehicle' | 'sword';
   slot: string | null;
   name: string;
   description: string;
@@ -103,26 +103,32 @@ async function purchase(
     const def = item.rows[0];
     if (!def || !def.enabled) throw notFound('That item is not for sale.');
     if (def.type === 'vehicle') {
-      const raw = await ctx.redis.hget('positions', userId);
-      let position: { room?: string; at?: number } | null = null;
-      try {
-        position = raw ? JSON.parse(raw) : null;
-      } catch {
-        /* Missing or stale presence cannot authorize a purchase. */
+      let position: { room?: string; at?: number } | null = await ctx.positionOf(userId);
+      if (!position) {
+        const raw = await ctx.redis.hget('positions', userId);
+        try {
+          position = raw ? (JSON.parse(raw) as { room?: string; at?: number }) : null;
+        } catch {
+          /* Missing or stale presence cannot authorize a purchase. */
+        }
       }
-      if (position?.room !== 'showroom' || !position.at || Date.now() - position.at > 15000)
+      const nowMs = Date.now();
+      if (position?.room !== 'showroom' || !position.at || nowMs - position.at > 15000)
         throw badRequest('visit_showroom', 'Hãy vào phòng trưng bày Gara Bạc Hà để mua xe.');
     }
-    if ((def.type === 'clothing' || def.type === 'rod' || def.type === 'vehicle') && quantity !== 1)
-      throw badRequest('invalid_quantity', 'Trang phục và cần câu chỉ mua từng cái một.');
+    const isSingleOwned =
+      def.type === 'clothing' ||
+      def.type === 'rod' ||
+      def.type === 'vehicle' ||
+      def.type === 'boat' ||
+      def.type === 'sword';
+    if (isSingleOwned && quantity !== 1)
+      throw badRequest('invalid_quantity', 'Trang bị cá nhân chỉ mua từng cái một.');
     const owned = await tx.query<{ quantity: number }>(
       'SELECT quantity FROM inventory_items WHERE user_id = $1 AND item_id = $2',
       [userId, itemId],
     );
-    if (
-      (def.type === 'clothing' || def.type === 'rod' || def.type === 'vehicle') &&
-      (owned.rows[0]?.quantity ?? 0) > 0
-    )
+    if (isSingleOwned && (owned.rows[0]?.quantity ?? 0) > 0)
       throw conflict('already_owned', 'Bạn đã sở hữu vật phẩm này rồi.');
     const total = def.coin_price * quantity;
     const ledger = await postLedger(tx, {

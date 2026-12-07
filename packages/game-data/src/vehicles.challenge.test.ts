@@ -67,7 +67,7 @@ describe('Adversarial Vehicle System Hardening (Tier 5)', () => {
     });
   });
 
-  describe('Road Geometry & Fit Across All 16 Vehicles', () => {
+  describe('Road Geometry & Fit Across All 22 Vehicles', () => {
     it('confirms every vehicle body width (<= 40 px) fits within narrowest town roads (40 px)', () => {
       for (const id of CANONICAL_VEHICLE_IDS) {
         const def = vehicleById(id)!;

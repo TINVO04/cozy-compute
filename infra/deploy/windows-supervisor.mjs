@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { access, mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -102,12 +103,23 @@ async function activate(version) {
   }
 }
 
+function isAuthorizedControl(headerValue, secret) {
+  if (typeof headerValue !== 'string' || !secret) return false;
+  const provided = createHash('sha256').update(headerValue).digest();
+  const expected = createHash('sha256').update(`Bearer ${secret}`).digest();
+  return timingSafeEqual(provided, expected);
+}
+
 const server = createServer(async (req, res) => {
   const send = (status, value) => {
-    res.writeHead(status, { 'content-type': 'application/json' });
+    res.writeHead(status, {
+      'content-type': 'application/json',
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'no-store',
+    });
     res.end(JSON.stringify(value));
   };
-  if (req.headers.authorization !== `Bearer ${config.values.CONTROL_SECRET}`) {
+  if (!isAuthorizedControl(req.headers.authorization, config.values.CONTROL_SECRET)) {
     send(401, { error: 'Unauthorized.' });
     return;
   }
@@ -142,9 +154,22 @@ const server = createServer(async (req, res) => {
     }
   } catch (error) {
     report(`Control failed: ${error.message}`);
-    send(500, { error: error.message });
+    const safeClientErrors = new Set([
+      'Supervisor is still starting.',
+      'Request too large.',
+      'Cannot stop during activation.',
+      'Another activation is in progress.',
+      'Invalid release version.',
+      'Invalid release path.',
+    ]);
+    send(safeClientErrors.has(error.message) ? 400 : 500, {
+      error: safeClientErrors.has(error.message) ? error.message : 'Supervisor operation failed.',
+    });
   }
 });
+server.headersTimeout = 10_000;
+server.requestTimeout = 15_000;
+server.keepAliveTimeout = 5_000;
 server.on('error', (error) => {
   report(`Control listener: ${error.code}`);
   process.exit(1);
@@ -191,6 +216,29 @@ launch(
     'yes',
     '--appendonly',
     'yes',
+    '--maxmemory',
+    '256mb',
+    '--maxmemory-policy',
+    'volatile-lru',
+    '--maxclients',
+    '1000',
+    '--timeout',
+    '300',
+    '--rename-command',
+    'FLUSHALL',
+    '',
+    '--rename-command',
+    'FLUSHDB',
+    '',
+    '--rename-command',
+    'CONFIG',
+    '',
+    '--rename-command',
+    'DEBUG',
+    '',
+    '--rename-command',
+    'MODULE',
+    '',
     '--dir',
     join(config.root, 'redis'),
   ],

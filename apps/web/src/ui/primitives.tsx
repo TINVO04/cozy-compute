@@ -1,7 +1,8 @@
 import { AlertTriangle, Check, CircleAlert, Info, Loader2, Sparkles, X } from 'lucide-react';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError } from '../lib/api';
+import { formatCooldownVi } from '../lib/cooldown';
 import { useUi } from '../lib/store';
 
 export function Spinner({ label = 'Đang tải' }: { label?: string }) {
@@ -30,9 +31,7 @@ export function Button({
       aria-busy={loading || undefined}
       className={`btn btn-${variant} ${size ? `btn-${size}` : ''} ${block ? 'btn-block' : ''} ${className}`}
     >
-      {loading ? (
-        <Loader2 size={16} className="spin-icon" style={{ animation: 'spin .7s linear infinite' }} />
-      ) : null}
+      {loading ? <Loader2 size={16} className="spin-icon" aria-hidden="true" /> : null}
       {children}
     </button>
   );
@@ -234,18 +233,47 @@ export function EmptyState({
 }
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const message = error instanceof ApiError ? error.message : 'Đã xảy ra sự cố không mong muốn.';
-  const forbidden = error instanceof ApiError && error.status === 403;
+  const apiErr = error instanceof ApiError ? error : null;
+  const message = apiErr ? apiErr.message : 'Đã xảy ra sự cố không mong muốn.';
+  const forbidden = Boolean(apiErr && apiErr.status === 403);
+  const blocked = Boolean(apiErr?.isBlocked);
+  const rateLimited = Boolean(apiErr?.isRateLimited);
+  const initialWait = rateLimited ? Math.max(0, apiErr?.retryAfterSec ?? 0) : 0;
+  const [waitSec, setWaitSec] = useState(initialWait);
+
+  useEffect(() => {
+    setWaitSec(initialWait);
+    if (initialWait <= 0) return;
+    const id = window.setInterval(() => {
+      setWaitSec((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(id);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [error, initialWait]);
+
+  const heading = blocked
+    ? 'Truy cập tạm thời bị hạn chế'
+    : forbidden
+      ? 'Bạn không có quyền truy cập'
+      : rateLimited
+        ? 'Bạn thao tác hơi nhanh'
+        : 'Không thể tải nội dung này';
+
   return (
     <div className="state state-error" role="alert">
       <div className="state-icon">
         <CircleAlert size={22} />
       </div>
-      <h3>{forbidden ? 'Bạn không có quyền truy cập' : 'Không thể tải nội dung này'}</h3>
+      <h3>{heading}</h3>
       <p>{message}</p>
-      {onRetry && !forbidden ? (
-        <Button onClick={onRetry} size="sm">
-          Thử lại
+      {onRetry && !forbidden && !blocked ? (
+        <Button onClick={onRetry} size="sm" disabled={waitSec > 0}>
+          {waitSec > 0 ? `Thử lại sau ${formatCooldownVi(waitSec)}` : 'Thử lại'}
         </Button>
       ) : null}
     </div>
@@ -284,7 +312,7 @@ export function Toasts() {
             <strong>{t.title}</strong>
             {t.body ? <span>{t.body}</span> : null}
           </div>
-          <button aria-label="Dismiss" onClick={() => dismiss(t.id)}>
+          <button type="button" aria-label="Đóng thông báo" onClick={() => dismiss(t.id)}>
             <X size={14} />
           </button>
         </div>
@@ -339,6 +367,18 @@ export function CoinIcon({ size = 14 }: { size?: number }) {
 }
 
 export function toastError(err: unknown, title = 'Đã có lỗi xảy ra') {
+  if (err instanceof ApiError) {
+    const body =
+      err.isRateLimited && err.retryAfterSec && !/\d/.test(err.message)
+        ? `${err.message} (Thử lại sau ${formatCooldownVi(err.retryAfterSec)})`
+        : err.message;
+    useUi.getState().toast({
+      kind: 'error',
+      title: err.isRateLimited ? 'Tạm giới hạn tốc độ' : err.isBlocked ? 'Truy cập bị hạn chế' : title,
+      body,
+    });
+    return;
+  }
   useUi.getState().toast({ kind: 'error', title, body: err instanceof Error ? err.message : undefined });
 }
 

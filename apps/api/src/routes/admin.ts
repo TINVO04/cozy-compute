@@ -1,3 +1,4 @@
+import net from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requireAdmin } from '../auth.js';
@@ -10,9 +11,23 @@ import { audit } from '../services/audit.js';
 import { scheduleNext, finishEvent } from '../services/events.js';
 import { getSetting, settingSchema, type SettingKey } from '../settings.js';
 import { getPresence } from '../redis.js';
+import * as mythicFish from '../services/mythic-fish.js';
+import {
+  createSecurityBlock,
+  generateSecureOtp,
+  getSecurityOverview,
+  listActiveBlocks,
+  listSecurityEvents,
+  removeSecurityBlock,
+  resolveClientIp,
+  storeOtpCode,
+} from '../services/security.js';
+import { escapeLikePattern, normalizeIp, validateUpstreamBaseUrl } from '../services/text-sanitize.js';
 import {
   FISH,
   SHADOW_TIER_CONFIG,
+  SHADOW_TIER_IDS,
+  getFishArchetype,
   getFishShadowTier,
   DEFAULT_FISHING_BEHAVIOR_CONFIG,
   type FishingBehaviorConfig,
@@ -187,6 +202,10 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post('/admin/models', async (req) => {
     const admin = requireAdmin(req);
     const b = modelInput.parse(req.body);
+    const urlCheck = validateUpstreamBaseUrl(b.upstreamBaseUrl, ctx.config.allowPrivateUpstreamUrls);
+    if (!urlCheck.ok) {
+      throw badRequest('invalid_upstream_url', urlCheck.reason);
+    }
     const created = await withTx(ctx.db, async (tx) => {
       const r = await tx
         .query<ai.ModelRow>(
@@ -238,6 +257,10 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     const admin = requireAdmin(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const b = modelInput.parse(req.body);
+    const urlCheck = validateUpstreamBaseUrl(b.upstreamBaseUrl, ctx.config.allowPrivateUpstreamUrls);
+    if (!urlCheck.ok) {
+      throw badRequest('invalid_upstream_url', urlCheck.reason);
+    }
     const after = await withTx(ctx.db, async (tx) => {
       const prev = await tx.query<ai.ModelRow>('SELECT * FROM model_deployments WHERE id = $1 FOR UPDATE', [
         id,
@@ -373,7 +396,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
       );
       const p = prev.rows[0];
       if (!p) throw notFound('Activity not found.');
-      const unknownKeys = Object.keys(b.config).filter((k) => !(k in p.config));
+      const unknownKeys = Object.keys(b.config).filter((k) => !Object.hasOwn(p.config, k));
       if (unknownKeys.length)
         throw badRequest('unknown_keys', `Unknown config keys: ${unknownKeys.join(', ')}`);
       const config = { ...p.config, ...b.config };
@@ -437,6 +460,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
 
       return {
         ...f,
+        archetype: getFishArchetype(f),
         minSizeCm,
         maxSizeCm,
         defaultMinSizeCm: f.minSizeCm,
@@ -451,6 +475,8 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         shadowWiggleSpeed: customShadow?.wiggleSpeed ?? baseTierCfg.wiggleSpeed,
         shadowHasCrown: customShadow?.hasCrown ?? baseTierCfg.hasCrown ?? false,
         shadowHasGlow: customShadow?.hasGlow ?? baseTierCfg.hasGlow ?? false,
+        shadowHasDivineHalo: customShadow?.hasDivineHalo ?? baseTierCfg.hasDivineHalo ?? false,
+        shadowHasEternalRings: customShadow?.hasEternalRings ?? baseTierCfg.hasEternalRings ?? false,
       };
     });
   });
@@ -604,6 +630,13 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
       })
       .parse(req.body);
 
+    const validSpecies = new Set(FISH.map((f) => f.id));
+    for (const id of b.ids) {
+      if (!validSpecies.has(id)) {
+        throw badRequest('invalid_species', `Unknown fish species ID: ${id}`);
+      }
+    }
+
     return withTx(ctx.db, async (tx) => {
       const r = await tx.query<{ value: unknown }>(
         `SELECT value FROM settings WHERE key = 'fish_sizes' FOR UPDATE`,
@@ -646,7 +679,32 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     wiggleSpeed: z.number().positive().max(50).optional(),
     hasCrown: z.boolean().optional(),
     hasGlow: z.boolean().optional(),
+    hasDivineHalo: z.boolean().optional(),
+    hasEternalRings: z.boolean().optional(),
   });
+
+  const formatAdminShadowTier = (tier: FishShadowTier, o?: ShadowTierOverride) => {
+    const base = SHADOW_TIER_CONFIG[tier];
+    return {
+      tier,
+      name: base.name,
+      label: base.label,
+      color: base.color,
+      lengthPx: o?.lengthPx ?? base.lengthPx,
+      widthPx: o?.widthPx ?? base.widthPx,
+      swimSpeed: o?.swimSpeed ?? base.swimSpeed,
+      wiggleSpeed: o?.wiggleSpeed ?? base.wiggleSpeed,
+      hasCrown: o?.hasCrown ?? base.hasCrown ?? false,
+      hasGlow: o?.hasGlow ?? base.hasGlow ?? false,
+      hasDivineHalo: o?.hasDivineHalo ?? base.hasDivineHalo ?? false,
+      hasEternalRings: o?.hasEternalRings ?? base.hasEternalRings ?? false,
+      defaultLengthPx: base.lengthPx,
+      defaultWidthPx: base.widthPx,
+      defaultSwimSpeed: base.swimSpeed,
+      defaultWiggleSpeed: base.wiggleSpeed,
+      isOverridden: Boolean(o),
+    };
+  };
 
   app.get('/admin/fish/shadow-tiers', async (req) => {
     requireAdmin(req);
@@ -654,32 +712,14 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
       `SELECT value FROM settings WHERE key = 'fish_shadow_tiers'`,
     );
     const overrides = parseFishShadowOverrides(r.rows[0]?.value);
-    return ([1, 2, 3, 4, 5, 6] as const).map((tier) => {
-      const base = SHADOW_TIER_CONFIG[tier];
-      const o = overrides[String(tier)] ?? overrides[tier];
-      return {
-        tier,
-        name: base.name,
-        label: base.label,
-        color: base.color,
-        lengthPx: o?.lengthPx ?? base.lengthPx,
-        widthPx: o?.widthPx ?? base.widthPx,
-        swimSpeed: o?.swimSpeed ?? base.swimSpeed,
-        wiggleSpeed: o?.wiggleSpeed ?? base.wiggleSpeed,
-        hasCrown: o?.hasCrown ?? base.hasCrown ?? false,
-        hasGlow: o?.hasGlow ?? base.hasGlow ?? false,
-        defaultLengthPx: base.lengthPx,
-        defaultWidthPx: base.widthPx,
-        defaultSwimSpeed: base.swimSpeed,
-        defaultWiggleSpeed: base.wiggleSpeed,
-        isOverridden: Boolean(o),
-      };
-    });
+    return SHADOW_TIER_IDS.map((tier) =>
+      formatAdminShadowTier(tier, overrides[String(tier)] ?? overrides[tier]),
+    );
   });
 
   app.put('/admin/fish/shadow-tiers/:tier', async (req) => {
     const admin = requireAdmin(req);
-    const { tier } = z.object({ tier: z.coerce.number().int().min(1).max(6) }).parse(req.params) as {
+    const { tier } = z.object({ tier: z.coerce.number().int().min(1).max(8) }).parse(req.params) as {
       tier: FishShadowTier;
     };
     const b = shadowTierInput.parse(req.body);
@@ -700,6 +740,8 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
           ...(b.wiggleSpeed !== undefined ? { wiggleSpeed: b.wiggleSpeed } : {}),
           ...(b.hasCrown !== undefined ? { hasCrown: b.hasCrown } : {}),
           ...(b.hasGlow !== undefined ? { hasGlow: b.hasGlow } : {}),
+          ...(b.hasDivineHalo !== undefined ? { hasDivineHalo: b.hasDivineHalo } : {}),
+          ...(b.hasEternalRings !== undefined ? { hasEternalRings: b.hasEternalRings } : {}),
         },
       };
 
@@ -719,24 +761,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         b,
       );
 
-      const o = updated[String(tier)];
-      return {
-        tier,
-        name: baseTier.name,
-        label: baseTier.label,
-        color: baseTier.color,
-        lengthPx: o?.lengthPx ?? baseTier.lengthPx,
-        widthPx: o?.widthPx ?? baseTier.widthPx,
-        swimSpeed: o?.swimSpeed ?? baseTier.swimSpeed,
-        wiggleSpeed: o?.wiggleSpeed ?? baseTier.wiggleSpeed,
-        hasCrown: o?.hasCrown ?? baseTier.hasCrown ?? false,
-        hasGlow: o?.hasGlow ?? baseTier.hasGlow ?? false,
-        defaultLengthPx: baseTier.lengthPx,
-        defaultWidthPx: baseTier.widthPx,
-        defaultSwimSpeed: baseTier.swimSpeed,
-        defaultWiggleSpeed: baseTier.wiggleSpeed,
-        isOverridden: true,
-      };
+      return formatAdminShadowTier(tier, updated[String(tier)]);
     });
   });
 
@@ -744,7 +769,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     const admin = requireAdmin(req);
     const b = z
       .object({
-        tiers: z.record(z.coerce.number().int().min(1).max(6), shadowTierInput),
+        tiers: z.record(z.coerce.number().int().min(1).max(8), shadowTierInput),
       })
       .parse(req.body);
 
@@ -763,6 +788,8 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
           ...(patch.wiggleSpeed !== undefined ? { wiggleSpeed: patch.wiggleSpeed } : {}),
           ...(patch.hasCrown !== undefined ? { hasCrown: patch.hasCrown } : {}),
           ...(patch.hasGlow !== undefined ? { hasGlow: patch.hasGlow } : {}),
+          ...(patch.hasDivineHalo !== undefined ? { hasDivineHalo: patch.hasDivineHalo } : {}),
+          ...(patch.hasEternalRings !== undefined ? { hasEternalRings: patch.hasEternalRings } : {}),
         };
       }
 
@@ -774,33 +801,15 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
 
       await audit(tx, admin.id, 'fish_shadow_tier.batch_update', 'fish_shadow_tier', 'batch', null, b);
 
-      return ([1, 2, 3, 4, 5, 6] as const).map((tier) => {
-        const base = SHADOW_TIER_CONFIG[tier];
-        const o = updated[String(tier)] ?? updated[tier];
-        return {
-          tier,
-          name: base.name,
-          label: base.label,
-          color: base.color,
-          lengthPx: o?.lengthPx ?? base.lengthPx,
-          widthPx: o?.widthPx ?? base.widthPx,
-          swimSpeed: o?.swimSpeed ?? base.swimSpeed,
-          wiggleSpeed: o?.wiggleSpeed ?? base.wiggleSpeed,
-          hasCrown: o?.hasCrown ?? base.hasCrown ?? false,
-          hasGlow: o?.hasGlow ?? base.hasGlow ?? false,
-          defaultLengthPx: base.lengthPx,
-          defaultWidthPx: base.widthPx,
-          defaultSwimSpeed: base.swimSpeed,
-          defaultWiggleSpeed: base.wiggleSpeed,
-          isOverridden: Boolean(o),
-        };
-      });
+      return SHADOW_TIER_IDS.map((tier) =>
+        formatAdminShadowTier(tier, updated[String(tier)] ?? updated[tier]),
+      );
     });
   });
 
   app.delete('/admin/fish/shadow-tiers/:tier', async (req) => {
     const admin = requireAdmin(req);
-    const { tier } = z.object({ tier: z.coerce.number().int().min(1).max(6) }).parse(req.params) as {
+    const { tier } = z.object({ tier: z.coerce.number().int().min(1).max(8) }).parse(req.params) as {
       tier: FishShadowTier;
     };
     return withTx(ctx.db, async (tx) => {
@@ -828,24 +837,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         null,
       );
 
-      const base = SHADOW_TIER_CONFIG[tier];
-      return {
-        tier,
-        name: base.name,
-        label: base.label,
-        color: base.color,
-        lengthPx: base.lengthPx,
-        widthPx: base.widthPx,
-        swimSpeed: base.swimSpeed,
-        wiggleSpeed: base.wiggleSpeed,
-        hasCrown: base.hasCrown ?? false,
-        hasGlow: base.hasGlow ?? false,
-        defaultLengthPx: base.lengthPx,
-        defaultWidthPx: base.widthPx,
-        defaultSwimSpeed: base.swimSpeed,
-        defaultWiggleSpeed: base.wiggleSpeed,
-        isOverridden: false,
-      };
+      return formatAdminShadowTier(tier);
     });
   });
 
@@ -854,26 +846,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     return withTx(ctx.db, async (tx) => {
       await tx.query(`DELETE FROM settings WHERE key = 'fish_shadow_tiers'`);
       await audit(tx, admin.id, 'fish_shadow_tier.reset_all', 'fish_shadow_tier', 'all', null, null);
-      return ([1, 2, 3, 4, 5, 6] as const).map((tier) => {
-        const base = SHADOW_TIER_CONFIG[tier];
-        return {
-          tier,
-          name: base.name,
-          label: base.label,
-          color: base.color,
-          lengthPx: base.lengthPx,
-          widthPx: base.widthPx,
-          swimSpeed: base.swimSpeed,
-          wiggleSpeed: base.wiggleSpeed,
-          hasCrown: base.hasCrown ?? false,
-          hasGlow: base.hasGlow ?? false,
-          defaultLengthPx: base.lengthPx,
-          defaultWidthPx: base.widthPx,
-          defaultSwimSpeed: base.swimSpeed,
-          defaultWiggleSpeed: base.wiggleSpeed,
-          isOverridden: false,
-        };
-      });
+      return SHADOW_TIER_IDS.map((tier) => formatAdminShadowTier(tier));
     });
   });
 
@@ -898,6 +871,8 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         wiggleSpeed: b.wiggleSpeed,
         hasCrown: b.hasCrown,
         hasGlow: b.hasGlow,
+        hasDivineHalo: b.hasDivineHalo,
+        hasEternalRings: b.hasEternalRings,
       };
 
       await tx.query(
@@ -926,6 +901,8 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         wiggleSpeed: current[id].wiggleSpeed ?? defaultCfg.wiggleSpeed,
         hasCrown: current[id].hasCrown ?? defaultCfg.hasCrown ?? false,
         hasGlow: current[id].hasGlow ?? defaultCfg.hasGlow ?? false,
+        hasDivineHalo: current[id].hasDivineHalo ?? defaultCfg.hasDivineHalo ?? false,
+        hasEternalRings: current[id].hasEternalRings ?? defaultCfg.hasEternalRings ?? false,
       };
     });
   });
@@ -993,6 +970,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
       shadowDelayMaxMs: z.number().int().min(500).max(60000),
       retreatDistancePx: z.number().min(30).max(300),
       dashSpeedFactor: z.number().min(0.2).max(5.0),
+      enableFakeout: z.boolean().optional(),
     })
     .refine((d) => d.minNibbles <= d.maxNibbles, {
       message: 'minNibbles must be <= maxNibbles',
@@ -1058,6 +1036,46 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     });
   });
 
+  // ── Mythic Fish Live Event Control (Livestream Admin Only) ──
+  app.get('/admin/fishing/mythic-event', async (req) => {
+    requireAdmin(req);
+    return mythicFish.getActiveMythicFish(ctx);
+  });
+
+  app.post('/admin/fishing/mythic-event/summon', async (req) => {
+    const admin = requireAdmin(req);
+    const b = z
+      .object({
+        speciesId: z.string().min(1).max(80),
+        roomKind: z.enum(['town', 'ocean']).default('ocean'),
+        title: z.string().trim().max(120).optional(),
+        durationSeconds: z.number().int().min(60).max(3600).default(600),
+        rewardMultiplier: z.number().min(1).max(10).default(2),
+        weakenOnSnap: z.boolean().default(true),
+        guaranteedGiantSize: z.boolean().default(true),
+        shadowLengthPx: z.number().positive().max(10000).optional(),
+        shadowWidthPx: z.number().positive().max(5000).optional(),
+        hasCrown: z.boolean().optional(),
+        hasGlow: z.boolean().optional(),
+        hasDivineHalo: z.boolean().optional(),
+        hasEternalRings: z.boolean().optional(),
+      })
+      .parse(req.body);
+
+    const active = await mythicFish.summonMythicFish(ctx, admin.id, b);
+    await audit(ctx.db, admin.id, 'mythic_fish.summon', 'mythic_fish', active.eventId, null, b);
+    return { active };
+  });
+
+  app.delete('/admin/fishing/mythic-event', async (req) => {
+    const admin = requireAdmin(req);
+    const res = await mythicFish.dismissMythicFish(ctx);
+    if (res.dismissed && res.eventId) {
+      await audit(ctx.db, admin.id, 'mythic_fish.dismiss', 'mythic_fish', res.eventId, null, null);
+    }
+    return res;
+  });
+
   app.post('/admin/events/schedule', async (req) => {
     const admin = requireAdmin(req);
     const b = z.object({ startInSeconds: z.number().int().min(10).max(3600) }).parse(req.body);
@@ -1079,6 +1097,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/admin/players', async (req) => {
     requireAdmin(req);
     const q = z.object({ q: z.string().trim().max(100).default('') }).parse(req.query);
+    const escaped = escapeLikePattern(q.q);
     const r = await ctx.db.query<{
       id: string;
       email: string;
@@ -1097,9 +1116,9 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
       `SELECT u.id, u.email, p.display_name, u.role, u.status, u.trust_score, b.coin, p.fame, b.ai_credit_cents, u.created_at, u.last_login_at,
               coalesce(u.email_verified, true) AS email_verified, u.email_verified_at
          FROM users u JOIN profiles p ON p.user_id = u.id JOIN balances b ON b.user_id = u.id
-        WHERE $1 = '' OR u.email ILIKE '%' || $1 || '%' OR p.display_name ILIKE '%' || $1 || '%' OR u.id::text = $1
+        WHERE $1 = '' OR u.email ILIKE '%' || $2 || '%' ESCAPE '\\' OR p.display_name ILIKE '%' || $2 || '%' ESCAPE '\\' OR u.id::text = $1
         ORDER BY u.created_at DESC LIMIT 50`,
-      [q.q],
+      [q.q, escaped],
     );
     const presence = await getPresence(
       ctx.redis,
@@ -1205,11 +1224,14 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
       .parse(req.body);
     if (id === admin.id) throw badRequest('self', 'You cannot change your own status.');
     await withTx(ctx.db, async (tx) => {
-      const prev = await tx.query<{ status: string; trust_score: number }>(
-        'SELECT status, trust_score FROM users WHERE id = $1 FOR UPDATE',
+      const prev = await tx.query<{ status: string; trust_score: number; role: string }>(
+        'SELECT status, trust_score, role FROM users WHERE id = $1 FOR UPDATE',
         [id],
       );
       if (!prev.rows[0]) throw notFound('Player not found.');
+      if (prev.rows[0].role === 'admin') {
+        throw forbidden('Không thể thay đổi trạng thái tài khoản Quản trị viên khác.');
+      }
       await tx.query('UPDATE users SET status = $2, trust_score = coalesce($3, trust_score) WHERE id = $1', [
         id,
         b.status,
@@ -1222,7 +1244,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         b.status === 'suspended' ? 'player.suspend' : 'player.update',
         'user',
         id,
-        prev.rows[0],
+        { status: prev.rows[0].status, trust_score: prev.rows[0].trust_score },
         b,
       );
     });
@@ -1268,7 +1290,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const body = z.object({ verified: z.boolean() }).parse(req.body);
 
-    return withTx(ctx.db, async (tx) => {
+    const updated = await withTx(ctx.db, async (tx) => {
       const prev = await tx.query<{ id: string; email: string; email_verified: boolean }>(
         'SELECT id, email, coalesce(email_verified, true) AS email_verified FROM users WHERE id = $1 FOR UPDATE',
         [id],
@@ -1282,24 +1304,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
       );
 
       if (!body.verified) {
-        // Hủy xác thực: Văng người chơi ra khỏi game ngay lập tức và xóa phiên đăng nhập
         await tx.query('DELETE FROM sessions WHERE user_id = $1', [id]);
-        await ctx.redis.publish(
-          'player:kick',
-          JSON.stringify({ userId: id, reason: 'email_unverified', email: user.email }),
-        );
-        await ctx.redis.hdel('presence:online', id);
-        await ctx.redis.hdel('positions', id);
-
-        // Tự động tạo và gửi mã OTP mới về email của người chơi để họ xác thực lại ngay lập tức
-        const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-        const otpKey = `otp:register:${user.email.toLowerCase()}`;
-        await ctx.redis.set(otpKey, otpCode, 'EX', 600);
-        try {
-          await ctx.mailer.sendOtpEmail(user.email, otpCode);
-        } catch (err) {
-          ctx.log.warn({ err, email: user.email }, 'Auto OTP send failed on admin unverify');
-        }
       }
 
       await audit(
@@ -1312,8 +1317,28 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         { email_verified: body.verified },
       );
 
-      return { ok: true, email_verified: body.verified };
+      return user;
     });
+
+    if (!body.verified) {
+      // Perform Redis kick + SMTP delivery AFTER committing the transaction so DB row locks are never held on I/O.
+      await ctx.redis.publish(
+        'player:kick',
+        JSON.stringify({ userId: id, reason: 'email_unverified', email: updated.email }),
+      );
+      await ctx.redis.hdel('presence:online', id);
+      await ctx.redis.hdel('positions', id);
+
+      const otpCode = generateSecureOtp();
+      await storeOtpCode(ctx, updated.email, otpCode, 600);
+      try {
+        await ctx.mailer.sendOtpEmail(updated.email, otpCode);
+      } catch (err) {
+        ctx.log.warn({ err, email: updated.email }, 'Auto OTP send failed on admin unverify');
+      }
+    }
+
+    return { ok: true, email_verified: body.verified };
   });
 
   app.post('/admin/players/:id/send-verification-email', async (req) => {
@@ -1326,9 +1351,8 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = r.rows[0];
     if (!user) throw notFound('Không tìm thấy người chơi.');
 
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const otpKey = `otp:register:${user.email.toLowerCase()}`;
-    await ctx.redis.set(otpKey, otpCode, 'EX', 600);
+    const otpCode = generateSecureOtp();
+    await storeOtpCode(ctx, user.email, otpCode, 600);
 
     try {
       const sent = await ctx.mailer.sendOtpEmail(user.email, otpCode);
@@ -1354,15 +1378,16 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     const q = z
       .object({ q: z.string().trim().max(100).default(''), status: z.string().max(20).default('') })
       .parse(req.query);
+    const escaped = escapeLikePattern(q.q);
     const r = await ctx.db.query<ai.KeyRow & { display_name: string; email: string; requests: number }>(
       `SELECT k.*, p.display_name, u.email,
               (SELECT coalesce(sum(request_count), 0)::int FROM ai_usage_ledger l WHERE l.player_ai_key_id = k.id) AS requests
          FROM player_ai_keys k JOIN profiles p ON p.user_id = k.user_id JOIN users u ON u.id = k.user_id
         WHERE k.status <> 'failed'
-          AND ($1 = '' OR u.email ILIKE '%' || $1 || '%' OR p.display_name ILIKE '%' || $1 || '%' OR k.id::text = $1 OR k.key_hint = $1)
+          AND ($1 = '' OR u.email ILIKE '%' || $3 || '%' ESCAPE '\\' OR p.display_name ILIKE '%' || $3 || '%' ESCAPE '\\' OR k.id::text = $1 OR k.key_hint = $1)
           AND ($2 = '' OR k.status = $2)
         ORDER BY k.created_at DESC LIMIT 100`,
-      [q.q, q.status],
+      [q.q, q.status, escaped],
     );
     const models = await ai.modelMap(ctx.db);
     return r.rows.map((k) => ({
@@ -1416,6 +1441,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         before: z.coerce.number().int().optional(),
       })
       .parse(req.query);
+    const escapedUser = escapeLikePattern(q.user);
     const r = await ctx.db.query<{
       id: number;
       user_id: string;
@@ -1430,10 +1456,10 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     }>(
       `SELECT l.id, l.user_id, p.display_name, l.currency, l.amount, l.balance_after, l.reason_type, l.reference_id, l.metadata, l.created_at
          FROM ledger_entries l JOIN profiles p ON p.user_id = l.user_id JOIN users u ON u.id = l.user_id
-        WHERE ($1 = '' OR u.email ILIKE '%' || $1 || '%' OR p.display_name ILIKE '%' || $1 || '%' OR l.user_id::text = $1)
+        WHERE ($1 = '' OR u.email ILIKE '%' || $5 || '%' ESCAPE '\\' OR p.display_name ILIKE '%' || $5 || '%' ESCAPE '\\' OR l.user_id::text = $1)
           AND ($2 = '' OR l.reason_type = $2) AND ($3 = '' OR l.currency = $3) AND ($4::bigint IS NULL OR l.id < $4)
         ORDER BY l.id DESC LIMIT 100`,
-      [q.user, q.reason, q.currency, q.before ?? null],
+      [q.user, q.reason, q.currency, q.before ?? null, escapedUser],
     );
     return r.rows.map((e) => ({ ...e, created_at: e.created_at.toISOString() }));
   });
@@ -1573,5 +1599,126 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     await ctx.db.query('UPDATE reports SET status = $2 WHERE id = $1', [id, b.status]);
     await audit(ctx.db, admin.id, `report.${b.status}`, 'report', id, null, b);
     return { ok: true };
+  });
+
+  // ---------------------------------------------------------------- security & anti-DDoS telemetry
+  app.get('/admin/security/overview', async (req) => {
+    requireAdmin(req);
+    const q = z.object({ window: z.enum(['15m', '1h', '24h']).default('1h') }).parse(req.query);
+    return getSecurityOverview(ctx, q.window);
+  });
+
+  app.get('/admin/security/blocks', async (req) => {
+    requireAdmin(req);
+    const q = z
+      .object({
+        type: z.enum(['all', 'ip', 'user', 'lockout', 'mute']).default('all'),
+        q: z.string().trim().max(100).default(''),
+      })
+      .parse(req.query);
+    return listActiveBlocks(ctx, q);
+  });
+
+  app.get('/admin/security/events', async (req) => {
+    requireAdmin(req);
+    const q = z
+      .object({
+        category: z.string().trim().max(60).default(''),
+        severity: z.enum(['', 'low', 'medium', 'high', 'critical']).default(''),
+        limit: z.coerce.number().int().min(1).max(200).default(100),
+      })
+      .parse(req.query);
+    return listSecurityEvents(ctx, {
+      category: q.category || undefined,
+      severity: q.severity || undefined,
+      limit: q.limit,
+    });
+  });
+
+  app.post('/admin/security/blocks', async (req, reply) => {
+    const admin = requireAdmin(req);
+    const b = z
+      .object({
+        targetType: z.enum(['ip', 'user', 'mute']),
+        target: z.string().trim().min(1).max(128),
+        durationSec: z
+          .number()
+          .int()
+          .min(60)
+          .max(30 * 86_400),
+        reason: z.string().trim().min(1).max(200),
+        kickSessions: z.boolean().optional(),
+      })
+      .parse(req.body);
+
+    let resolvedTarget = b.target;
+    if (b.targetType === 'ip') {
+      resolvedTarget = normalizeIp(b.target);
+      if (!net.isIP(resolvedTarget)) {
+        throw badRequest('invalid_ip', 'Địa chỉ IP không hợp lệ.');
+      }
+      const adminIp = req.clientIp ?? resolveClientIp(req, ctx.config);
+      if (resolvedTarget === adminIp) {
+        throw badRequest('self_block', 'Không thể tự chặn địa chỉ IP hiện tại của chính bạn.');
+      }
+    } else {
+      // Allow admin to specify user UUID, email, or displayName for Zero-Dead-Ends convenience.
+      let targetUser: { id: string; role: string } | undefined;
+      if (z.string().uuid().safeParse(b.target).success) {
+        const uRes = await ctx.db.query<{ id: string; role: string }>(
+          'SELECT id, role FROM users WHERE id = $1',
+          [b.target],
+        );
+        targetUser = uRes.rows[0];
+      } else {
+        const uRes = await ctx.db.query<{ id: string; role: string }>(
+          `SELECT u.id, u.role FROM users u JOIN profiles p ON p.user_id = u.id
+            WHERE lower(u.email) = lower($1) OR lower(p.display_name) = lower($1) LIMIT 1`,
+          [b.target],
+        );
+        targetUser = uRes.rows[0];
+      }
+      if (!targetUser) throw notFound('Không tìm thấy tài khoản người chơi này.');
+      if (targetUser.id === admin.id || targetUser.role === 'admin') {
+        throw forbidden('Không thể chặn hoặc tắt chat tài khoản Quản trị viên.');
+      }
+      resolvedTarget = targetUser.id;
+    }
+
+    const block = await createSecurityBlock(ctx, {
+      targetType: b.targetType,
+      target: resolvedTarget,
+      durationSec: b.durationSec,
+      reason: b.reason,
+      createdBy: admin.email,
+      kickSessions: b.kickSessions,
+    });
+    await audit(ctx.db, admin.id, `security.block.${b.targetType}`, 'security_block', resolvedTarget, null, {
+      durationSec: b.durationSec,
+      reason: b.reason,
+    });
+    return reply.status(201).send({ block });
+  });
+
+  app.delete('/admin/security/blocks/:targetType/:target', async (req) => {
+    const admin = requireAdmin(req);
+    const params = z
+      .object({
+        targetType: z.enum(['ip', 'user', 'lockout', 'mute']),
+        target: z.string().min(1).max(200),
+      })
+      .parse(req.params);
+    const decodedTarget = decodeURIComponent(params.target);
+    const removed = await removeSecurityBlock(ctx, params.targetType, decodedTarget, admin.email);
+    await audit(
+      ctx.db,
+      admin.id,
+      `security.unblock.${params.targetType}`,
+      'security_block',
+      decodedTarget,
+      null,
+      { removed },
+    );
+    return { ok: true, removed };
   });
 }

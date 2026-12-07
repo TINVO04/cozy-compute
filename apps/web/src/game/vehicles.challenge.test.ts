@@ -480,8 +480,8 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
     });
   });
 
-  describe('4. Frame Animation Cycles Across All 16 Vehicles', () => {
-    it('successfully renders procedural fallback canvas for all 288 permutations (18 vehicles x 4 dirs x 4 frames)', () => {
+  describe('4. Frame Animation Cycles Across All 22 Canonical + 2 Legacy Vehicles', () => {
+    it('successfully renders procedural fallback canvas for all permutations (24 vehicles x 4 dirs x 4 frames)', () => {
       const testModels = [...CANONICAL_VEHICLE_IDS, 'car_sunset', 'car_mercedes'];
       let totalRenderCount = 0;
 
@@ -497,7 +497,7 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
         }
       }
 
-      expect(totalRenderCount).toBe(18 * 4 * 4); // 288 render states
+      expect(totalRenderCount).toBe(testModels.length * 4 * 4);
     });
 
     it('renders bicycle pedal crank motion between alternating frames', () => {

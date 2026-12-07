@@ -1,0 +1,50 @@
+{
+  "id": "bicycles/martin-107",
+  "name": "Xe Đạp Học Sinh Martin 107",
+  "brand": "Martin 107",
+  "category": "bicycle",
+  "price": 140,
+  "speed": 185,
+  "description": "Huyền thoại xe đạp inox tuổi học trò Việt Nam kèm giỏ mây đan trước ghi-đông và yên sau chở bạn dạo mát quanh trường DNTU.",
+  "dimensions": {
+    "frameWidth": 48,
+    "frameHeight": 40,
+    "spritesheetWidth": 192,
+    "spritesheetHeight": 160,
+    "previewWidth": 144,
+    "previewHeight": 120,
+    "iconWidth": 48,
+    "iconHeight": 40
+  },
+  "anchorPoints": {
+    "contactY": 37,
+    "seat": {
+      "x": 24,
+      "y": 18
+    },
+    "center": {
+      "x": 24,
+      "y": 20
+    }
+  },
+  "lights": {
+    "headlight": {
+      "frontOffsetX": 20,
+      "frontOffsetY": 18,
+      "color": "#ffffff"
+    },
+    "taillight": {
+      "rearOffsetX": 18,
+      "rearOffsetY": 18,
+      "color": "#ef4444"
+    }
+  },
+  "colors": {
+    "primary": "#cbd5e1",
+    "secondary": "#d97706",
+    "accent": "#f8fafc",
+    "trim": "#94a3b8",
+    "glass": "transparent",
+    "saddle": "#78350f"
+  }
+}

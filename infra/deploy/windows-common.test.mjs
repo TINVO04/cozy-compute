@@ -63,6 +63,13 @@ test('native game binds locally and advertises one HTTPS domain for API and gate
   assert.equal(env.API_INTERNAL_URL, 'http://127.0.0.1:8788');
   assert.equal(env.PUBLIC_WEB_ORIGIN, 'https://play.example.com');
   assert.equal(env.PUBLIC_GATEWAY_URL, 'https://play.example.com/v1');
+  assert.equal(env.TRUST_PROXY, 'loopback');
+  assert.equal(env.TRUST_CLOUDFLARE_HEADERS, 'false');
+  assert.equal(env.ALLOW_PRIVATE_UPSTREAM_URLS, 'false');
+  assert.equal(env.MAX_WS_PER_IP, '12');
+  assert.equal(env.MAX_WS_PER_USER, '2');
+  assert(env.ALLOWED_ORIGINS.includes('https://play.example.com'));
+  assert(env.ALLOWED_ORIGINS.includes('tauri://localhost'));
   const ciConfig = { ...config, values: { ...config.values, GITHUB_TOKEN: 'private-ci-token' } };
   assert.equal(environment(ciConfig, config.root).GITHUB_TOKEN, undefined);
 });

@@ -12,6 +12,7 @@ import {
   CompanyScene,
   CyberNetScene,
   FarmScene,
+  FarmValleyScene,
   OceanScene,
   TownScene,
   UniversityScene,
@@ -48,6 +49,7 @@ export function GameCanvas() {
         BidaScene,
         CyberNetScene,
         FarmScene,
+        FarmValleyScene,
         OceanScene,
       ],
     });

@@ -15,7 +15,7 @@ export function paintProp(kind: TownPropKind): HTMLCanvasElement {
   const ctx = c.getContext('2d')!;
 
   if (['planter', 'crate', 'table', 'sign'].includes(kind)) {
-    c.width = kind === 'sign' ? 72 : kind === 'table' ? 52 : 40;
+    c.width = kind === 'sign' ? 96 : kind === 'table' ? 52 : 40;
     c.height = kind === 'sign' ? 54 : kind === 'table' ? 42 : 34;
     ctx.imageSmoothingEnabled = false;
     const box = (color: string, x: number, y: number, w: number, h: number) => {
@@ -52,19 +52,20 @@ export function paintProp(kind: TownPropKind): HTMLCanvasElement {
       box('#ecce94', 29, 9, 7, 3);
     } else {
       // Modern Urban Highway Direction Sign (Option 2: Modern Cozy Urban Indie)
-      box('#1e293b', 34, 15, 4, 37); // Dark steel post
-      box('#475569', 35, 15, 2, 37);
-      box('#0f172a', 2, 6, 68, 16);
-      box('#0284c7', 3, 7, 66, 14); // Cobalt blue reflective panel
-      box('#cbd5e1', 3, 7, 66, 1);
-      box('#0f172a', 2, 24, 68, 16);
-      box('#0284c7', 3, 25, 66, 14);
-      box('#cbd5e1', 3, 25, 66, 1);
-      ctx.font = '700 8px sans-serif';
+      box('#1e293b', 46, 15, 4, 37); // Dark steel post
+      box('#475569', 47, 15, 2, 37);
+      box('#0f172a', 2, 6, 92, 16);
+      box('#0284c7', 3, 7, 90, 14); // Cobalt blue reflective panel
+      box('#cbd5e1', 3, 7, 90, 1);
+      box('#0f172a', 2, 24, 92, 16);
+      box('#0284c7', 3, 25, 90, 14);
+      box('#cbd5e1', 3, 25, 90, 1);
+      ctx.font = '700 8px "Inter Variable", Inter, system-ui, sans-serif';
       ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
       ctx.fillStyle = '#ffffff';
-      ctx.fillText('CẦU HÓA AN →', 36, 17);
-      ctx.fillText('← PHỐ TRUNG TÂM', 36, 35);
+      ctx.fillText('CẦU HÓA AN →', 48, 14.5, 82);
+      ctx.fillText('← PHỐ TRUNG TÂM', 48, 32.5, 82);
     }
   } else if (kind === 'fountain') {
     c.width = 76;
@@ -269,16 +270,26 @@ export function paintProp(kind: TownPropKind): HTMLCanvasElement {
     ctx.fillRect(52, 58, 4, 4); // blue button
 
     // Marquee top header
+    ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = INK;
     ctx.fillRect(2, 2, 76, 13);
     ctx.fillStyle = '#f5c542';
     ctx.fillRect(3, 3, 74, 11);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#fff3b0';
     ctx.fillRect(3, 3, 74, 1); // gold sheen
+    // Crisp pixel star accents flanking title (replaces blurry emoji)
+    for (const sx of [7, 71]) {
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(sx, 7, 2, 3);
+      ctx.fillRect(sx - 1, 8, 4, 1);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx, 8, 2, 1);
+    }
     ctx.fillStyle = INK;
-    ctx.font = '700 9px "Pixelify Sans", monospace';
+    ctx.font = '800 8px "Inter Variable", Inter, system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('⚡ ĐỔI THƯỞNG ⚡', 40, 11.5);
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ĐỔI THƯỞNG', 40, 8.8, 56);
   } else if (kind === 'bench') {
     c.width = 52;
     c.height = 26;
@@ -319,46 +330,47 @@ export function paintProp(kind: TownPropKind): HTMLCanvasElement {
   } else {
     // Victorian Street Gaslamp
     c.width = 24;
-    c.height = 62;
+    c.height = 64;
+    ctx.imageSmoothingEnabled = false;
 
     // Base contact shadow
     ctx.fillStyle = 'rgba(28, 24, 38, 0.22)';
-    ctx.fillRect(6, 58, 12, 3);
+    ctx.fillRect(6, 60, 12, 3);
 
     // Fluted cast-iron lamp pole
     ctx.fillStyle = INK;
-    ctx.fillRect(10, 14, 4, 46);
+    ctx.fillRect(10, 16, 4, 46);
     ctx.fillStyle = '#3a4454';
-    ctx.fillRect(11, 14, 2, 46);
+    ctx.fillRect(11, 16, 2, 46);
 
     // Decorative stepped pedestal base
     ctx.fillStyle = INK;
-    ctx.fillRect(8, 54, 8, 6);
+    ctx.fillRect(8, 56, 8, 6);
     ctx.fillStyle = '#4c586c';
-    ctx.fillRect(9, 55, 6, 4);
+    ctx.fillRect(9, 57, 6, 4);
 
     // Warm radial light aura
     ctx.fillStyle = 'rgba(255, 230, 130, 0.22)';
     ctx.beginPath();
-    ctx.arc(12, 8, 11, 0, Math.PI * 2);
+    ctx.arc(12, 10, 11, 0, Math.PI * 2);
     ctx.fill();
 
     // Carriage glass lantern housing
     ctx.fillStyle = INK;
-    ctx.fillRect(5, 1, 14, 14);
+    ctx.fillRect(5, 3, 14, 14);
 
     // Warm incandescent glowing filament
     ctx.fillStyle = '#ffef9f';
-    ctx.fillRect(6, 2, 12, 12);
+    ctx.fillRect(6, 4, 12, 12);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(9, 5, 6, 6); // intense center glow
+    ctx.fillRect(9, 7, 6, 6); // intense center glow
 
-    // Iron corner ribs and roof peak
+    // Iron corner ribs and roof peak (finial sits cleanly inside y >= 0)
     ctx.fillStyle = INK;
-    ctx.fillRect(5, 0, 14, 2);
-    ctx.fillRect(11, -2, 2, 3); // finial spike
+    ctx.fillRect(5, 2, 14, 2);
+    ctx.fillRect(11, 0, 2, 3); // finial spike
     ctx.fillStyle = '#3a4454';
-    ctx.fillRect(5, 1, 14, 1);
+    ctx.fillRect(5, 3, 14, 1);
   }
 
   return c;

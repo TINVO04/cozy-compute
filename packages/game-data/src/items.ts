@@ -4,32 +4,194 @@ export { GEN_Z_FURNITURE, GEN_Z_FURNITURE_IDS } from './furniture.js';
 
 export type ItemType = 'clothing' | 'furniture' | 'rod' | 'boat' | 'vehicle' | 'sword';
 export type ClothingSlot = 'hat' | 'top' | 'face' | 'back' | 'rod' | 'boat' | 'vehicle' | 'sword';
-export type Rarity = 'common' | 'rare' | 'epic' | 'legendary' | 'defiant' | 'sovereign';
+export type Rarity =
+  'common' | 'rare' | 'epic' | 'legendary' | 'defiant' | 'sovereign' | 'divine' | 'eternal';
+
+export interface RarityTierDefinition {
+  id: Rarity;
+  rank: number;
+  label: string;
+  color: string;
+  accentColor: string;
+  bgTint: string;
+  hexPrimary: number;
+  hexAccent: number;
+  rollQualityFactor: number;
+  rollRodFactor: number;
+  requiresTensionMinigame: boolean;
+  baseFightDifficulty: number;
+}
+
+/**
+ * Single source of truth for all item & fish rarity tiers.
+ * Adding a higher tier here automatically propagates across economy rolls,
+ * Tension Bar minigame scaling, Compendium, Backpack, Admin, and Phaser auras.
+ */
+export const RARITY_ORDER: readonly Rarity[] = [
+  'common',
+  'rare',
+  'epic',
+  'legendary',
+  'defiant',
+  'sovereign',
+  'divine',
+  'eternal',
+] as const;
+
+export const RARITY_REGISTRY: Record<Rarity, RarityTierDefinition> = {
+  common: {
+    id: 'common',
+    rank: 1,
+    label: 'Phổ thông',
+    color: '#94a3b8',
+    accentColor: '#cbd5e1',
+    bgTint: 'rgba(148, 163, 184, 0.15)',
+    hexPrimary: 0x94a3b8,
+    hexAccent: 0xcbd5e1,
+    rollQualityFactor: 0,
+    rollRodFactor: 0,
+    requiresTensionMinigame: false,
+    baseFightDifficulty: 0,
+  },
+  rare: {
+    id: 'rare',
+    rank: 2,
+    label: 'Hiếm có',
+    color: '#38bdf8',
+    accentColor: '#7dd3fc',
+    bgTint: 'rgba(56, 189, 248, 0.15)',
+    hexPrimary: 0x38bdf8,
+    hexAccent: 0x7dd3fc,
+    rollQualityFactor: 1,
+    rollRodFactor: 0.4,
+    requiresTensionMinigame: false,
+    baseFightDifficulty: 0,
+  },
+  epic: {
+    id: 'epic',
+    rank: 3,
+    label: 'Sử thi',
+    color: '#c084fc',
+    accentColor: '#38bdf8',
+    bgTint: 'rgba(192, 132, 252, 0.16)',
+    hexPrimary: 0xc084fc,
+    hexAccent: 0x38bdf8,
+    rollQualityFactor: 2,
+    rollRodFactor: 1.0,
+    requiresTensionMinigame: true,
+    baseFightDifficulty: 1.0,
+  },
+  legendary: {
+    id: 'legendary',
+    rank: 4,
+    label: 'Huyền thoại',
+    color: '#fbbf24',
+    accentColor: '#fef08a',
+    bgTint: 'rgba(251, 191, 36, 0.18)',
+    hexPrimary: 0xfbbf24,
+    hexAccent: 0xfef08a,
+    rollQualityFactor: 3,
+    rollRodFactor: 1.8,
+    requiresTensionMinigame: true,
+    baseFightDifficulty: 1.65,
+  },
+  defiant: {
+    id: 'defiant',
+    rank: 5,
+    label: 'Nghịch Thiên',
+    color: '#fb7185',
+    accentColor: '#fde68a',
+    bgTint: 'rgba(251, 113, 133, 0.18)',
+    hexPrimary: 0xfb7185,
+    hexAccent: 0xfde68a,
+    rollQualityFactor: 3.5,
+    rollRodFactor: 2.0,
+    requiresTensionMinigame: true,
+    baseFightDifficulty: 2.25,
+  },
+  sovereign: {
+    id: 'sovereign',
+    rank: 6,
+    label: 'Chí Tôn',
+    color: '#67e8f9',
+    accentColor: '#c4b5fd',
+    bgTint: 'rgba(103, 232, 249, 0.18)',
+    hexPrimary: 0x67e8f9,
+    hexAccent: 0xc4b5fd,
+    rollQualityFactor: 4,
+    rollRodFactor: 2.2,
+    requiresTensionMinigame: true,
+    baseFightDifficulty: 2.95,
+  },
+  divine: {
+    id: 'divine',
+    rank: 7,
+    label: 'Thần Vương',
+    color: '#f8fafc',
+    accentColor: '#fde68a',
+    bgTint: 'rgba(253, 230, 138, 0.22)',
+    hexPrimary: 0xf8fafc,
+    hexAccent: 0xfde68a,
+    rollQualityFactor: 4.5,
+    rollRodFactor: 2.5,
+    requiresTensionMinigame: true,
+    baseFightDifficulty: 3.8,
+  },
+  eternal: {
+    id: 'eternal',
+    rank: 8,
+    label: 'Vĩnh Hằng',
+    color: '#e879f9',
+    accentColor: '#fde047',
+    bgTint: 'rgba(232, 121, 249, 0.22)',
+    hexPrimary: 0xe879f9,
+    hexAccent: 0xfde047,
+    rollQualityFactor: 5,
+    rollRodFactor: 2.8,
+    requiresTensionMinigame: true,
+    baseFightDifficulty: 4.75,
+  },
+};
 
 export const RARITY_LABELS: Record<Rarity, string> = {
-  common: 'Phổ thông',
-  rare: 'Hiếm có',
-  epic: 'Sử thi',
-  legendary: 'Huyền thoại',
-  defiant: 'Nghịch Thiên',
-  sovereign: 'Chí Tôn',
+  common: RARITY_REGISTRY.common.label,
+  rare: RARITY_REGISTRY.rare.label,
+  epic: RARITY_REGISTRY.epic.label,
+  legendary: RARITY_REGISTRY.legendary.label,
+  defiant: RARITY_REGISTRY.defiant.label,
+  sovereign: RARITY_REGISTRY.sovereign.label,
+  divine: RARITY_REGISTRY.divine.label,
+  eternal: RARITY_REGISTRY.eternal.label,
 };
+
+export interface RodVisualTheme {
+  rodHex: number;
+  lightHex: number;
+  reelHex: number;
+  auraHex?: number;
+  hasAstralRing?: boolean;
+}
 
 export interface RodConfig {
   id: string;
+  tier: number;
   name: string;
   description: string;
   coinPrice: number;
   rarity: Rarity;
   sprite: string;
-  shadowBonus: number; // Boost weight for large shadows & rare/epic/legendary fish
+  shadowBonus: number; // Boost weight for large shadows & rare/epic/legendary/mythic fish
   reactionBonusMs: number; // Widens reaction window (ms)
-  biteSpeedBonus: number; // Reduces wait time until bite (0 to 0.5)
+  biteSpeedBonus: number; // Reduces wait time until bite (0 to 0.65)
+  castRangePx: number; // Max power-cast distance when holding Space
+  tensionPower: number; // Pulling strength & line resilience in Tension Bar minigame
+  visual: RodVisualTheme;
 }
 
 export const FISHING_RODS: Record<string, RodConfig> = {
   rod_twig: {
     id: 'rod_twig',
+    tier: 1,
     name: 'Cần Cành Cây',
     description: 'Cần câu mộc mạc uốn từ nhánh cây khô nhặt ven hồ. Phù hợp câu các loài cá nhỏ bóng 1-2.',
     coinPrice: 60,
@@ -38,9 +200,13 @@ export const FISHING_RODS: Record<string, RodConfig> = {
     shadowBonus: 0,
     reactionBonusMs: 0,
     biteSpeedBonus: 0,
+    castRangePx: 96,
+    tensionPower: 1.0,
+    visual: { rodHex: 0x854d0e, lightHex: 0xa16207, reelHex: 0x713f12 },
   },
   rod_wooden: {
     id: 'rod_wooden',
+    tier: 2,
     name: 'Cần Gỗ Mộc',
     description: 'Thân gỗ thông đánh bóng kèm dây cước bền chắc, tăng tỷ lệ bóng 2-3 và phản xạ ổn định.',
     coinPrice: 350,
@@ -49,9 +215,13 @@ export const FISHING_RODS: Record<string, RodConfig> = {
     shadowBonus: 0.25,
     reactionBonusMs: 60,
     biteSpeedBonus: 0.08,
+    castRangePx: 115,
+    tensionPower: 1.35,
+    visual: { rodHex: 0xb45309, lightHex: 0xd97706, reelHex: 0x451a03 },
   },
   rod_fiberglass: {
     id: 'rod_fiberglass',
+    tier: 3,
     name: 'Cần Sợi Thủy Tinh',
     description: 'Sợi thủy tinh cao cấp dẻo dai đàn hồi. Tăng mạnh cơ hội chạm trán các loài cá bóng 3-4.',
     coinPrice: 1200,
@@ -60,9 +230,13 @@ export const FISHING_RODS: Record<string, RodConfig> = {
     shadowBonus: 0.6,
     reactionBonusMs: 140,
     biteSpeedBonus: 0.15,
+    castRangePx: 138,
+    tensionPower: 1.85,
+    visual: { rodHex: 0x0284c7, lightHex: 0x38bdf8, reelHex: 0xe2e8f0 },
   },
   rod_pro_carbon: {
     id: 'rod_pro_carbon',
+    tier: 4,
     name: 'Cần Carbon Chuyên Nghiệp',
     description:
       'Sợi carbon đúc nhiệt siêu nhẹ, độ nhạy cao. Nới rộng thời gian phản xạ +250ms, săn cá bóng 4-5.',
@@ -72,9 +246,13 @@ export const FISHING_RODS: Record<string, RodConfig> = {
     shadowBonus: 1.0,
     reactionBonusMs: 250,
     biteSpeedBonus: 0.25,
+    castRangePx: 162,
+    tensionPower: 2.45,
+    visual: { rodHex: 0x1e293b, lightHex: 0x475569, reelHex: 0xf59e0b },
   },
   rod_golden_legend: {
     id: 'rod_golden_legend',
+    tier: 5,
     name: 'Cần Vàng Thần Thoại',
     description:
       'Mạ vàng hoàng gia 24K nạm ngọc trai lấp lánh. Thu hút đặc biệt các loài thủy quái bóng 5 và bóng 6 vương miện!',
@@ -84,18 +262,63 @@ export const FISHING_RODS: Record<string, RodConfig> = {
     shadowBonus: 1.6,
     reactionBonusMs: 400,
     biteSpeedBonus: 0.35,
+    castRangePx: 185,
+    tensionPower: 3.15,
+    visual: { rodHex: 0xf59e0b, lightHex: 0xfef08a, reelHex: 0xfbbf24, auraHex: 0xfef08a },
   },
   rod_abyssal: {
     id: 'rod_abyssal',
+    tier: 6,
     name: 'Cần Biển Sâu Ma Thuật',
     description:
       'Chế tác từ xương cổ long ngàn năm phát quang lân tinh tím. Cá cắn mồi siêu nhanh, tối đa cơ hội bắt Leviathan!',
     coinPrice: 28000,
-    rarity: 'legendary',
+    rarity: 'sovereign',
     sprite: 'rod:abyssal:#8b5cf6',
     shadowBonus: 2.2,
     reactionBonusMs: 550,
     biteSpeedBonus: 0.5,
+    castRangePx: 205,
+    tensionPower: 3.9,
+    visual: { rodHex: 0x581c87, lightHex: 0xc084fc, reelHex: 0x06b6d4, auraHex: 0x06b6d4 },
+  },
+  rod_divine_radiance: {
+    id: 'rod_divine_radiance',
+    tier: 7,
+    name: 'Cần Thánh Quang Thần Vương',
+    description:
+      'Đúc từ bạch kim bắc cực khảm thánh ngọc và dây tơ thiên tằm vạn cân. Chế ngự nhẹ nhàng các thần thú bậc Thần Vương!',
+    coinPrice: 65000,
+    rarity: 'divine',
+    sprite: 'rod:divine:#f8fafc',
+    shadowBonus: 3.0,
+    reactionBonusMs: 680,
+    biteSpeedBonus: 0.55,
+    castRangePx: 230,
+    tensionPower: 4.9,
+    visual: { rodHex: 0xe2e8f0, lightHex: 0xfef08a, reelHex: 0x38bdf8, auraHex: 0xfde68a },
+  },
+  rod_eternal_cosmos: {
+    id: 'rod_eternal_cosmos',
+    tier: 8,
+    name: 'Cần Tinh Hà Vĩnh Hằng',
+    description:
+      'Thần khí tối thượng rèn từ hắc kim hư không và lõi kim cương đa sắc. Sở hữu tầm quăng cực đại và tinh hoàn trấn áp mọi Cá Thần Vĩnh Hằng!',
+    coinPrice: 150000,
+    rarity: 'eternal',
+    sprite: 'rod:eternal:#e879f9',
+    shadowBonus: 4.0,
+    reactionBonusMs: 820,
+    biteSpeedBonus: 0.62,
+    castRangePx: 260,
+    tensionPower: 6.2,
+    visual: {
+      rodHex: 0x3b0764,
+      lightHex: 0xe879f9,
+      reelHex: 0xfde047,
+      auraHex: 0xe879f9,
+      hasAstralRing: true,
+    },
   },
 };
 
@@ -103,13 +326,12 @@ export const FISHING_RODS: Record<string, RodConfig> = {
 export function normalizeRodId(rod?: string | null): string {
   if (!rod) return 'rod_twig';
   if (FISHING_RODS[rod]) return rod;
-  if (rod.includes('fiberglass')) return 'rod_fiberglass';
-  if (rod.includes('wooden')) return 'rod_wooden';
-  if (rod.includes('carbon')) return 'rod_pro_carbon';
-  if (rod.includes('golden')) return 'rod_golden_legend';
-  if (rod.includes('abyssal')) return 'rod_abyssal';
-  if (rod.includes('twig')) return 'rod_twig';
-  const match = Object.values(FISHING_RODS).find((r) => r.sprite === rod);
+  const match = Object.values(FISHING_RODS).find(
+    (r) =>
+      r.sprite === rod ||
+      rod.includes(r.id.replace(/^rod_/, '')) ||
+      rod.includes(r.sprite.split(':')[1] ?? '__'),
+  );
   if (match) return match.id;
   return 'rod_twig';
 }
@@ -649,6 +871,16 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
     description:
       'Được chế tác từ bạch kim và kim cương vạn mặt cắt, tỏa ra tia sáng khúc xạ cầu vồng rực rỡ.',
   },
+  {
+    id: 'hat_non_la_bienhoa',
+    type: 'clothing',
+    slot: 'hat',
+    sprite: 'non_la_bienhoa:#eab308',
+    name: 'Nón Lá Vẽ Tay Sông Phố',
+    rarity: 'epic',
+    coinPrice: 680,
+    description: 'Nón lá thủ công Biên Hòa vẽ tay sóng nước sông Đồng Nai và đóa sen hồng thanh khiết.',
+  },
   // clothing: wings & back accessories
   {
     id: 'back_wings_angel',
@@ -866,6 +1098,17 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
     rarity: 'rare',
     coinPrice: 850,
     description: 'Tháp cào móng 3 tầng lót đệm nhung êm ái cho hoàng thượng.',
+  },
+  {
+    id: 'furn_lucky_cat_gold',
+    type: 'furniture',
+    sprite: 'lucky_cat_gold',
+    size: { w: 1, h: 1 },
+    decor: 10,
+    name: 'Mèo Thần Tài Vẫy Tay',
+    rarity: 'legendary',
+    coinPrice: 880,
+    description: 'Mèo Maneki-neko mạ vàng ngồi đệm gấm đỏ vẫy gọi may mắn và tài lộc cho căn hộ.',
   },
 ];
 

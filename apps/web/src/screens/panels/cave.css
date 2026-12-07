@@ -1,176 +1,2074 @@
+/* ==========================================================================
+   Crystal Cave Action-RPG HUD & Modals
+   Craft: Emil Kowalski motion curve discipline + crisp subterranean palette
+   ========================================================================== */
+
+.cave-hud {
+  --cave-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --cave-surface: rgba(11, 20, 28, 0.9);
+  --cave-surface-2: rgba(17, 29, 40, 0.94);
+  --cave-border: rgba(140, 184, 194, 0.28);
+  --cave-ink: #eef7f8;
+  --cave-ink-soft: #b2ccd4;
+  --cave-gold: #fbcf70;
+  --cave-shadow: 0 12px 28px rgba(4, 10, 16, 0.48);
+
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  pointer-events: none;
+  color: var(--cave-ink);
+  font-family: var(--font);
+}
+
+.cave-hud *,
+.cave-hud *::before,
+.cave-hud *::after {
+  box-sizing: border-box;
+}
+
+/* --------------------------------------------------------------------------
+   TOP-LEFT: EXPEDITION STATUS CARD
+   -------------------------------------------------------------------------- */
 .cave-status {
   position: absolute;
-  top: 72px;
-  left: 16px;
-  width: min(300px, calc(100% - 32px));
-  padding: 16px;
-  border: 1px solid #627e7a;
-  border-radius: 12px;
-  background: #14252ef2;
-  color: #e5f2e8;
-  box-shadow: 0 8px 24px #09131d40;
-  pointer-events: none;
-}
-.cave-eyebrow {
-  font-size: 10px;
-  letter-spacing: 1.5px;
-  color: #afd8c9;
-}
-.cave-health-label {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 8px 0;
-  font-size: 13px;
-}
-.cave-status progress {
-  width: 100%;
-  height: 8px;
-  accent-color: #91d8ae;
-  display: block;
-  margin-bottom: 8px;
-}
-.cave-status small {
-  color: #c6d4dd;
-}
-.cave-resource-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 12px;
-  font-size: 11px;
-  color: #c7dddb;
-}
-.cave-resource-row b {
-  color: #ffe2a6;
-}
-.cave-actions {
-  position: absolute;
-  bottom: 76px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100% - 32px);
+  top: 62px;
+  left: 14px;
+  width: min(272px, calc(100% - 28px));
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--cave-border);
+  background: linear-gradient(165deg, rgba(16, 28, 38, 0.93) 0%, rgba(10, 17, 24, 0.94) 100%);
+  box-shadow: var(--cave-shadow);
   display: grid;
   gap: 8px;
-  justify-items: center;
+  pointer-events: none;
 }
-.cave-prompt {
-  color: #f5ecd9;
-  background: #14232fed;
-  border: 1px solid #506968;
+
+.cave-status-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cave-biome-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--cave-badge-bg, #134e4a);
+  color: var(--cave-badge-text, #99f6e4);
+  border: 1px solid color-mix(in srgb, var(--cave-accent, #5eead4) 40%, transparent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.cave-biome-badge span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cave-floor-pill {
+  flex: none;
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--cave-gold);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+/* Meters (HP + Energy) */
+.cave-meter {
+  display: grid;
+  gap: 4px;
+}
+
+.cave-meter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.cave-meter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--cave-ink-soft);
+  font-weight: 600;
+}
+
+.cave-hp-icon {
+  color: #fb7185;
+  flex: none;
+}
+
+.cave-en-icon {
+  color: #38bdf8;
+  flex: none;
+}
+
+.cave-low-tag {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(244, 63, 94, 0.24);
+  color: #fecdd3;
+  border: 1px solid rgba(251, 113, 133, 0.55);
+}
+
+.cave-guard-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(250, 204, 21, 0.2);
+  color: #fef08a;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+}
+
+.cave-bar-track {
+  position: relative;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(5, 11, 16, 0.85);
+  border: 1px solid rgba(160, 200, 210, 0.16);
+  overflow: hidden;
+}
+
+.cave-bar-track-sm {
+  height: 6px;
+}
+
+.cave-bar-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  border-radius: 999px;
+  transition: transform 200ms var(--cave-ease-out);
+}
+
+.cave-bar-hp.tone-healthy {
+  background: linear-gradient(90deg, #10b981 0%, #34d399 100%);
+}
+
+.cave-bar-hp.tone-warn {
+  background: linear-gradient(90deg, #d97706 0%, #fbbf24 100%);
+}
+
+.cave-bar-hp.tone-danger {
+  background: linear-gradient(90deg, #be123c 0%, #fb7185 100%);
+}
+
+.cave-bar-energy {
+  background: linear-gradient(90deg, #0284c7 0%, #38bdf8 100%);
+}
+
+.cave-meter.is-low-hp .cave-bar-track {
+  border-color: rgba(251, 113, 133, 0.72);
+  animation: cave-low-hp-pulse 900ms ease-in-out infinite;
+}
+
+@keyframes cave-low-hp-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.62;
+  }
+}
+
+/* Weapon Strip */
+.cave-weapon-strip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  background: rgba(6, 13, 20, 0.56);
+  border: 1px solid rgba(150, 195, 205, 0.16);
+}
+
+.cave-weapon-thumb {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
   border-radius: 8px;
-  padding: 8px 16px;
-  text-align: center;
+  background: rgba(15, 27, 38, 0.9);
+  border: 1.5px solid #8af5de;
+}
+
+.cave-weapon-info {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+
+.cave-weapon-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cave-weapon-stats {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--cave-gold);
+  line-height: 1.2;
+}
+
+.cave-weapon-passive {
+  font-size: 10.5px;
+  line-height: 1.32;
+  color: var(--cave-ink-soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Active Blessings */
+.cave-blessings-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  pointer-events: auto;
+}
+
+.cave-blessing-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--chip-color, #5eead4);
+  background: color-mix(in srgb, var(--chip-color, #5eead4) 15%, rgba(8, 15, 22, 0.92));
+  border: 1px solid color-mix(in srgb, var(--chip-color, #5eead4) 44%, transparent);
+}
+
+/* 5-Resource Satchel */
+.cave-resource-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(150, 195, 205, 0.14);
+  pointer-events: auto;
+}
+
+.cave-resource-cell {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 1px;
+  border-radius: 7px;
+  background: rgba(6, 13, 20, 0.45);
+}
+
+.cave-ore-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.cave-ore-name {
+  font-size: 9px;
+  letter-spacing: -0.02em;
+  color: var(--cave-ink-soft);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.cave-resource-cell b {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cave-gold);
+  line-height: 1.1;
+}
+
+/* --------------------------------------------------------------------------
+   TOP-CENTER: BOSS HEALTH BAR
+   -------------------------------------------------------------------------- */
+.cave-boss-bar {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(432px, calc(100% - 600px));
+  min-width: 248px;
+  padding: 10px 14px 9px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(36, 12, 18, 0.94) 0%, rgba(18, 9, 14, 0.95) 100%);
+  border: 1.5px solid rgba(249, 115, 22, 0.56);
+  box-shadow: 0 12px 30px rgba(10, 2, 6, 0.62);
+  display: grid;
+  gap: 6px;
+  pointer-events: none;
+  animation: cave-enter-soft 220ms var(--cave-ease-out);
+}
+
+.cave-boss-bar.is-final-boss {
+  background: linear-gradient(180deg, rgba(34, 14, 52, 0.95) 0%, rgba(16, 8, 28, 0.96) 100%);
+  border-color: rgba(192, 132, 252, 0.65);
+}
+
+.cave-boss-bar.is-enraged {
+  border-color: rgba(244, 63, 94, 0.85);
+}
+
+.cave-boss-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cave-boss-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cave-boss-crest {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+}
+
+.cave-boss-bar.is-final-boss .cave-boss-crest {
+  background: rgba(192, 132, 252, 0.22);
+  color: #e9d5ff;
+  border-color: rgba(192, 132, 252, 0.5);
+}
+
+.cave-boss-titles {
+  min-width: 0;
+  display: grid;
+}
+
+.cave-boss-titles strong {
+  font-family: var(--font);
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fff5f5;
+  letter-spacing: -0.015em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cave-boss-titles span {
+  font-size: 10.5px;
+  color: #f3c2c2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cave-boss-bar.is-final-boss .cave-boss-titles span {
+  color: #d8b4fe;
+}
+
+.cave-boss-phase {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fde68a;
+  border: 1px solid rgba(253, 230, 138, 0.3);
+  white-space: nowrap;
+}
+
+.cave-boss-phase.is-furious {
+  background: rgba(225, 29, 72, 0.3);
+  color: #fecdd3;
+  border-color: rgba(251, 113, 133, 0.72);
+}
+
+.cave-boss-track {
+  position: relative;
+  height: 13px;
+  border-radius: 999px;
+  background: rgba(8, 3, 6, 0.88);
+  border: 1px solid rgba(255, 200, 180, 0.22);
+  overflow: hidden;
+}
+
+.cave-boss-trail {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: #fde68a;
+  opacity: 0.72;
+  transition: transform 520ms var(--cave-ease-out);
+}
+
+.cave-boss-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #b91c1c 0%, #ef4444 52%, #f97316 100%);
+  transition: transform 160ms var(--cave-ease-out);
+}
+
+.cave-boss-bar.is-final-boss .cave-boss-fill {
+  background: linear-gradient(90deg, #7e22ce 0%, #c026d3 48%, #f43f5e 100%);
+}
+
+.cave-boss-notch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(12, 4, 10, 0.78);
+}
+
+.cave-boss-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: #f3c8c8;
+}
+
+.cave-boss-foot strong {
+  color: #fff;
+}
+
+/* --------------------------------------------------------------------------
+   TOP-RIGHT: FLOOR PROGRESS & COMBO COUNTER
+   -------------------------------------------------------------------------- */
+.cave-top-right {
+  position: absolute;
+  top: 62px;
+  right: 14px;
+  width: 210px;
+  display: grid;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.cave-progress-card {
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--cave-surface);
+  border: 1px solid var(--cave-border);
+  box-shadow: var(--cave-shadow);
+  display: grid;
+  gap: 7px;
+  pointer-events: auto;
+}
+
+.cave-progress-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
 }
-.cave-action-buttons {
+
+.cave-progress-head strong.is-cleared {
+  color: #6ee7b7;
+}
+
+.cave-gold-icon {
+  color: var(--cave-gold);
+  flex: none;
+}
+
+.cave-ok-icon {
+  color: #34d399;
+  flex: none;
+}
+
+.cave-enemy-icon {
+  color: #fb7185;
+  flex: none;
+}
+
+.cave-progress-lines {
+  display: grid;
+  gap: 4px;
+}
+
+.cave-progress-line {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--cave-ink-soft);
+}
+
+.cave-progress-line strong {
+  color: var(--cave-ink);
+}
+
+.cave-poi-list {
+  display: grid;
+  gap: 5px;
+}
+
+.cave-poi-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cave-poi-row.is-locked {
+  background: rgba(6, 13, 20, 0.45);
+  color: #8ba8b2;
+}
+
+.cave-poi-row.is-done {
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+}
+
+.cave-poi-row.is-ready-gold {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.48);
+}
+
+.cave-poi-row.is-ready-biome {
+  background: color-mix(in srgb, var(--cave-accent, #5eead4) 18%, rgba(8, 16, 22, 0.85));
+  color: var(--cave-ink);
+  border: 1px solid color-mix(in srgb, var(--cave-accent, #5eead4) 50%, transparent);
+}
+
+.cave-reopen-shrine {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  background: rgba(217, 119, 6, 0.25);
+  color: #fef08a;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 150ms var(--cave-ease-out),
+    transform 140ms var(--cave-ease-out);
+}
+
+.cave-reopen-shrine:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cave-reopen-shrine:hover {
+    background: rgba(217, 119, 6, 0.38);
+  }
+}
+
+/* Combo Counter Card */
+.cave-combo-card {
+  padding: 9px 12px 8px;
+  border-radius: 13px;
+  background: linear-gradient(155deg, rgba(25, 22, 36, 0.94) 0%, rgba(14, 18, 28, 0.95) 100%);
+  border: 1.5px solid rgba(94, 234, 212, 0.45);
+  box-shadow: var(--cave-shadow);
+  display: grid;
+  gap: 6px;
+  animation: cave-combo-pop 180ms var(--cave-ease-out);
+}
+
+.cave-combo-card.tier-2 {
+  border-color: rgba(251, 191, 36, 0.65);
+}
+
+.cave-combo-card.tier-3 {
+  border-color: rgba(249, 115, 22, 0.78);
+  background: linear-gradient(155deg, rgba(44, 22, 14, 0.94) 0%, rgba(20, 13, 14, 0.96) 100%);
+}
+
+.cave-combo-card.tier-4 {
+  border-color: rgba(244, 63, 94, 0.88);
+  background: linear-gradient(155deg, rgba(56, 14, 26, 0.96) 0%, rgba(24, 10, 20, 0.96) 100%);
+}
+
+@keyframes cave-combo-pop {
+  from {
+    transform: scale(1.06);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.cave-combo-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cave-combo-hits {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.cave-combo-hits strong {
+  font-family: var(--font);
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: #fff;
+}
+
+.cave-combo-hits span {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--cave-ink-soft);
+}
+
+.cave-combo-mult {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+
+.cave-combo-mult b {
+  font-family: var(--font);
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: var(--cave-gold);
+}
+
+.cave-combo-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #a7f3d0;
+}
+
+.cave-combo-card.tier-2 .cave-combo-label {
+  color: #fde68a;
+}
+
+.cave-combo-card.tier-3 .cave-combo-label {
+  color: #fdba74;
+}
+
+.cave-combo-crit-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(244, 63, 94, 0.28);
+  color: #ffe4e6;
+  border: 1px solid rgba(251, 113, 133, 0.65);
+}
+
+.cave-combo-timer-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.cave-combo-timer-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #fbbf24 0%, #f97316 100%);
+  transition: transform 110ms linear;
+}
+
+/* --------------------------------------------------------------------------
+   BLESSING ACQUIRED CELEBRATION
+   -------------------------------------------------------------------------- */
+.cave-blessing-celebrate {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 25;
+}
+
+.cave-blessing-fx-anchor {
+  display: grid;
+  place-items: center;
+  margin-bottom: -48px;
+}
+
+.cave-blessing-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(12, 20, 28, 0.94);
+  color: var(--chip-color, #fde68a);
+  border: 1.5px solid color-mix(in srgb, var(--chip-color, #fde68a) 68%, transparent);
+  box-shadow: var(--cave-shadow);
+  font-size: 13px;
+  font-weight: 700;
+  animation: cave-enter-soft 220ms var(--cave-ease-out);
+}
+
+/* --------------------------------------------------------------------------
+   BOTTOM-CENTER: PROMPT & ACTION DOCK
+   -------------------------------------------------------------------------- */
+.cave-dock-wrap {
+  position: absolute;
+  bottom: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 28px);
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  pointer-events: none;
+}
+
+.cave-prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(620px, calc(100vw - 48px));
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(11, 20, 28, 0.88);
+  border: 1px solid rgba(140, 184, 194, 0.34);
+  color: #e9f3f5;
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(4, 10, 16, 0.4);
+}
+
+.cave-prompt span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cave-prompt.is-interactive {
+  border-color: rgba(251, 191, 36, 0.6);
+  color: #fef08a;
+}
+
+.cave-dock {
+  pointer-events: auto;
+  padding: 6px 8px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, rgba(16, 28, 38, 0.94) 0%, rgba(10, 17, 25, 0.96) 100%);
+  border: 1px solid var(--cave-border);
+  box-shadow: var(--cave-shadow);
+}
+
+/* Outpost (Floor 0) Dock */
+.cave-camp-dock {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
 }
-.cave-action-buttons kbd {
-  font-size: 10px;
-  opacity: 0.85;
-}
-.cave-energy {
-  margin-top: 10px;
-  font-size: 11px;
-  color: #b4ddf2;
-}
-.cave-energy progress {
-  margin-top: 5px;
-  accent-color: #86ccea;
-}
-.cave-skillbar {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 5px;
-  width: min(760px, calc(100vw - 32px));
-}
-.cave-skill {
-  display: grid;
-  gap: 4px;
-  position: relative;
-  padding: 8px 4px;
-  min-height: 64px;
-  border: 1px solid;
-  border-radius: 7px;
-  background: #152730f5;
-  color: #f3ead7;
+
+.cave-act-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(150, 195, 205, 0.3);
+  background: rgba(24, 40, 52, 0.92);
+  color: var(--cave-ink);
+  font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
-  font: inherit;
+  transition:
+    background-color 150ms var(--cave-ease-out),
+    border-color 150ms var(--cave-ease-out),
+    transform 140ms var(--cave-ease-out);
 }
-.cave-skill kbd {
-  color: #ffe0a0;
-  font-size: 11px;
+
+.cave-act-btn kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(6, 12, 18, 0.75);
+  color: var(--cave-gold);
+  border: 1px solid rgba(251, 207, 112, 0.32);
 }
-.cave-skill strong {
-  font-size: 10px;
+
+.cave-act-btn.is-primary {
+  background: linear-gradient(180deg, #b45309 0%, #92400e 100%);
+  border-color: rgba(251, 191, 36, 0.52);
+  color: #fffbeb;
 }
-.cave-skill small {
-  font-size: 9px;
-  color: #b5cdd6;
+
+.cave-act-btn.is-biome {
+  background: linear-gradient(180deg, #0f766e 0%, #115e59 100%);
+  border-color: rgba(94, 234, 212, 0.5);
+  color: #f0fdfa;
 }
-.cave-skill:disabled {
-  opacity: 0.6;
-  cursor: default;
+
+.cave-act-btn.is-highlight {
+  border-color: rgba(251, 191, 36, 0.72);
+  background: rgba(120, 72, 18, 0.52);
+  color: #fef3c7;
 }
+
+.cave-act-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.cave-act-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cave-act-btn:focus-visible,
+.cave-slot:focus-visible,
 .cave-skill:focus-visible {
-  outline: 3px solid #fff0b5;
+  outline: 2.5px solid #fef08a;
   outline-offset: 2px;
 }
-.cave-skill:hover:enabled {
-  background: #304a52;
-}
-@media (max-width: 620px) {
-  .cave-skillbar {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+
+@media (hover: hover) and (pointer: fine) {
+  .cave-act-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    border-color: rgba(220, 245, 250, 0.6);
   }
 }
-.cave-shop-balance {
+
+/* Combat Dock (Floors 1-18) */
+.cave-combat-dock {
   display: flex;
-  justify-content: space-between;
-  padding: 12px 0;
-  color: #f5d797;
+  align-items: stretch;
+  gap: 6px;
 }
-.cave-shop-list {
-  display: grid;
-  gap: 8px;
-  margin: 16px 0;
-}
-.cave-shop-item {
+
+.cave-dock-group {
   display: flex;
-  gap: 16px;
+  gap: 5px;
+}
+
+.cave-dock-divider {
+  width: 1px;
+  margin: 4px 2px;
+  background: rgba(150, 195, 205, 0.2);
+}
+
+.cave-slot,
+.cave-skill {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  padding: 12px;
-  background: #ffffff06;
-  border: 1px solid #ffffff12;
-  border-radius: 8px;
+  justify-content: flex-end;
+  gap: 1.5px;
+  min-width: 72px;
+  height: 68px;
+  padding: 22px 6px 5px;
+  border-radius: 10px;
+  border: 1px solid rgba(150, 195, 205, 0.28);
+  background: rgba(20, 34, 46, 0.94);
+  color: var(--cave-ink);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 140ms var(--cave-ease-out),
+    border-color 140ms var(--cave-ease-out),
+    transform 130ms var(--cave-ease-out);
 }
-.cave-shop-item > div:not(.cave-sword) {
+
+.cave-slot kbd,
+.cave-skill kbd {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: rgba(5, 11, 16, 0.84);
+  color: var(--cave-gold);
+  z-index: 2;
+}
+
+.cave-slot strong,
+.cave-skill strong {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 2;
+}
+
+.cave-slot small,
+.cave-skill small {
+  font-size: 9px;
+  line-height: 1.1;
+  color: var(--cave-ink-soft);
+  white-space: nowrap;
+  z-index: 2;
+}
+
+.cave-slot svg {
+  flex: none;
+  margin-bottom: 0;
+  z-index: 2;
+}
+
+.cave-slot-attack {
+  background: linear-gradient(180deg, rgba(132, 34, 48, 0.92) 0%, rgba(88, 22, 34, 0.95) 100%);
+  border-color: rgba(251, 113, 133, 0.56);
+}
+
+.cave-slot-dodge {
+  min-width: 74px;
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.cave-slot-dodge.is-active {
+  border-color: #7dd3fc;
+  background: rgba(14, 116, 144, 0.55);
+}
+
+.cave-slot-potion {
+  min-width: 74px;
+  border-color: rgba(244, 63, 94, 0.45);
+}
+
+.cave-potion-count {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: rgba(190, 18, 60, 0.88);
+  color: #fff1f2;
+  z-index: 2;
+}
+
+.cave-slot-interact {
+  min-width: 76px;
+}
+
+.cave-slot-interact.is-highlight {
+  border-color: rgba(251, 191, 36, 0.78);
+  background: rgba(120, 74, 18, 0.48);
+}
+
+.cave-slot-retreat {
+  min-width: 76px;
+  padding-top: 10px;
+  justify-content: center;
+  background: rgba(18, 28, 38, 0.88);
+  border-color: rgba(150, 185, 195, 0.24);
+}
+
+.cave-skillbar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(84px, 94px));
+  gap: 5px;
+}
+
+.cave-skill {
+  min-width: 0;
+  border-color: color-mix(in srgb, var(--skill-color, #93c5fd) 48%, rgba(120, 160, 175, 0.25));
+}
+
+.cave-skill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--skill-color, #93c5fd);
+  margin-bottom: 1px;
+  z-index: 2;
+}
+
+.cave-skill.is-casting {
+  border-color: #fef08a;
+  background: rgba(100, 72, 22, 0.65);
+}
+
+.cave-skill.is-unlearned {
+  opacity: 0.48;
+}
+
+.cave-cd-curtain {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 10, 16, 0.68);
+  transform-origin: bottom center;
+  pointer-events: none;
+  z-index: 1;
+  transition: transform 110ms linear;
+}
+
+.cave-slot:active:not(:disabled),
+.cave-skill:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.cave-slot:disabled,
+.cave-skill:disabled {
+  opacity: 0.54;
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cave-slot:hover:enabled,
+  .cave-skill:hover:enabled {
+    transform: translateY(-1px);
+    background: rgba(34, 54, 70, 0.96);
+  }
+  .cave-slot-attack:hover:enabled {
+    background: linear-gradient(180deg, rgba(159, 42, 58, 0.96) 0%, rgba(108, 26, 40, 0.96) 100%);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   ROGUELITE BLESSING PICKER MODAL (3 CARDS)
+   -------------------------------------------------------------------------- */
+.cave-blessing-backdrop {
+  --cave-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  z-index: 55;
+  background: rgba(7, 11, 18, 0.72);
+  backdrop-filter: blur(5px);
+}
+
+.cave-blessing-backdrop.is-reduced-motion .cave-blessing-modal,
+.cave-blessing-backdrop.is-reduced-motion .cave-blessing-card {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none;
+}
+
+.cave-blessing-modal {
+  width: min(760px, 100%);
+  max-height: calc(100vh - 36px);
+  overflow: auto;
+  padding: 22px 24px 18px;
+  border-radius: 20px;
+  background: linear-gradient(175deg, #152230 0%, #0d1620 100%);
+  border: 1.5px solid rgba(251, 207, 112, 0.42);
+  box-shadow: 0 24px 64px rgba(2, 6, 12, 0.76);
+  color: #eef7f8;
+  display: grid;
+  gap: 18px;
+  transform-origin: center;
+  animation: cave-enter-soft 220ms var(--cave-ease-out);
+}
+
+.cave-blessing-header {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+}
+
+.cave-blessing-emblem {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  display: grid;
+  place-items: center;
+}
+
+.cave-blessing-sunburst {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.cave-blessing-crest {
+  position: relative;
+  z-index: 1;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(251, 191, 36, 0.25) 0%, rgba(120, 53, 15, 0.45) 100%);
+  border: 1.5px solid rgba(253, 224, 71, 0.65);
+  color: #fef08a;
+}
+
+.cave-blessing-header h2 {
+  font-family: var(--font);
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #fffbeb;
+}
+
+.cave-blessing-header p {
+  font-size: 13px;
+  color: #b7cfd6;
+  max-width: 52ch;
+}
+
+.cave-blessing-header kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: rgba(6, 12, 18, 0.85);
+  border: 1px solid rgba(251, 207, 112, 0.45);
+  color: #fde68a;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.cave-blessing-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid rgba(150, 195, 205, 0.24);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cde0e6;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--cave-ease-out),
+    transform 140ms var(--cave-ease-out);
+}
+
+.cave-blessing-close:active {
+  transform: scale(0.95);
+}
+
+.cave-blessing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.cave-blessing-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 16px 14px 14px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, rgba(22, 36, 48, 0.96) 0%, rgba(13, 22, 31, 0.98) 100%);
+  border: 1.5px solid color-mix(in srgb, var(--blessing-color, #5eead4) 44%, rgba(140, 180, 190, 0.2));
+  color: #eef7f8;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(8px) scale(0.96);
+  animation: cave-card-stagger 240ms var(--cave-ease-out) forwards;
+  animation-delay: calc(var(--stagger-index, 0) * 50ms);
+  transition:
+    border-color 160ms var(--cave-ease-out),
+    background-color 160ms var(--cave-ease-out),
+    transform 160ms var(--cave-ease-out),
+    box-shadow 160ms var(--cave-ease-out);
+}
+
+@keyframes cave-card-stagger {
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.cave-blessing-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cave-blessing-card-top kbd {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: rgba(6, 12, 18, 0.88);
+  border: 1px solid color-mix(in srgb, var(--blessing-color, #5eead4) 60%, transparent);
+  color: var(--blessing-color, #5eead4);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.cave-blessing-short {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--blessing-color, #5eead4) 16%, rgba(8, 16, 22, 0.9));
+  color: var(--blessing-color, #5eead4);
+}
+
+.cave-blessing-medallion {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--blessing-color, #5eead4);
+  background: color-mix(in srgb, var(--blessing-color, #5eead4) 16%, rgba(10, 18, 26, 0.96));
+  border: 1.5px solid color-mix(in srgb, var(--blessing-color, #5eead4) 60%, transparent);
+}
+
+.cave-blessing-card-burst {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.cave-blessing-card h3 {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.25;
+}
+
+.cave-blessing-card p {
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: #bfd4dc;
   flex: 1;
 }
-.cave-shop-item small {
+
+.cave-blessing-cta {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--blessing-color, #5eead4) 22%, rgba(10, 18, 26, 0.92));
+  border: 1px solid color-mix(in srgb, var(--blessing-color, #5eead4) 52%, transparent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cave-blessing-card:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.cave-blessing-card:focus-visible {
+  outline: 3px solid #fef08a;
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cave-blessing-card:hover:not(:disabled) {
+    transform: translateY(-4px);
+    border-color: var(--blessing-color, #5eead4);
+    box-shadow: 0 14px 28px rgba(4, 9, 14, 0.55);
+  }
+}
+
+.cave-blessing-foot {
+  display: flex;
+  justify-content: center;
+}
+
+.cave-blessing-later {
+  padding: 6px 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(150, 195, 205, 0.24);
+  background: transparent;
+  color: #a9c4cd;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--cave-ease-out),
+    color 140ms var(--cave-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cave-blessing-later:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   CAMP BLACKSMITH FORGE & 6-BIOME TELEPORT MODAL (Inside Cozy <Modal>)
+   -------------------------------------------------------------------------- */
+.cave-modal-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cave-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cave-modal-wallets {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cave-wallet-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.cave-wallet-chip.is-coin {
+  background: var(--gold-soft);
+  border-color: #ebd090;
+  color: #8a5600;
+}
+
+.cave-wallet-chip.is-potion {
+  background: var(--danger-soft);
+  border-color: #f3c1bb;
+  color: #a1291e;
+}
+
+.cave-forge-panel,
+.cave-map-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.cave-potion-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+}
+
+.cave-potion-info {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cave-potion-badge {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid #f0bbb5;
+}
+
+.cave-potion-info strong {
   display: block;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.cave-potion-stock {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.cave-potion-info small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.cave-potion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cave-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
   margin-top: 4px;
-  color: #aebcc8;
 }
-.cave-sword {
-  font-size: 32px;
+
+.cave-section-head h3 {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
 }
+
+.cave-section-head span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* 6 Weapons Grid */
+.cave-weapons-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cave-weapon-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border-radius: 13px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  transition: border-color 150ms var(--ease-out);
+}
+
+.cave-weapon-card.is-equipped {
+  background: #f2fbf7;
+  border-color: #7ccba8;
+}
+
+.cave-weapon-card.is-owned {
+  opacity: 0.8;
+}
+
+.cave-weapon-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cave-weapon-art {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #1b2533;
+  border: 1.5px solid #8af5de;
+}
+
+.cave-weapon-meta {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 3px;
+}
+
+.cave-weapon-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cave-weapon-name-row strong {
+  font-size: 13.5px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cave-rarity-tag {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.cave-rarity-tag.is-common {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.cave-rarity-tag.is-rare {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.cave-rarity-tag.is-epic {
+  background: #f3e8ff;
+  color: #6b21a8;
+}
+
+.cave-rarity-tag.is-legendary {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.cave-rarity-tag.is-defiant {
+  background: #ffe4e6;
+  color: #9f1239;
+}
+
+.cave-rarity-tag.is-sovereign {
+  background: #cffafe;
+  color: #155e75;
+}
+
+.cave-rarity-tag.is-divine,
+.cave-rarity-tag.is-eternal {
+  background: #fae8ff;
+  color: #701a75;
+}
+
+.cave-weapon-numbers {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.cave-weapon-desc {
+  font-size: 12px;
+  line-height: 1.42;
+  color: var(--ink-2);
+  flex: 1;
+}
+
+/* 5-Resource Merchant */
+.cave-ore-merchant {
+  display: grid;
+  gap: 10px;
+}
+
+.cave-ore-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cave-ore-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.cave-ore-gem {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: #0e1821;
+}
+
+.cave-ore-row-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.cave-ore-row-info strong {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.cave-ore-row-info small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cave-ore-row-right {
+  display: grid;
+  justify-items: end;
+  font-size: 12px;
+}
+
+.cave-ore-row-right span {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.cave-ore-row-right b {
+  color: #946400;
+}
+
 .cave-trade-message {
-  margin-top: 16px;
-  min-height: 24px;
-  color: #bcd5cd;
+  min-height: 20px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
 }
-@media (max-height: 650px) {
+
+.cave-trade-message.tone-ok {
+  color: var(--success);
+}
+
+.cave-trade-message.tone-err {
+  color: var(--danger);
+}
+
+/* Tab 2: 6 Biomes Map */
+.cave-map-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.cave-map-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cave-map-summary strong {
+  color: var(--ink);
+}
+
+.cave-biome-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cave-biome-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 13px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+}
+
+.cave-biome-card.is-locked {
+  opacity: 0.72;
+}
+
+.cave-biome-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cave-biome-range {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-bottom: 4px;
+}
+
+.cave-biome-card h4 {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.cave-biome-today {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-2);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-3);
+}
+
+.cave-biome-sub {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+.cave-biome-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cave-enemy-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+
+.cave-biome-boss {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: #9c2318;
+  font-size: 11.5px;
+}
+
+.cave-biome-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.cave-floor-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: auto;
+}
+
+.cave-floor-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 29px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    transform 130ms var(--ease-out);
+}
+
+.cave-floor-btn.is-done {
+  background: var(--success-soft);
+  border-color: rgba(40, 143, 106, 0.35);
+  color: var(--success);
+}
+
+.cave-floor-btn.is-boss:not(.is-done):not(:disabled) {
+  background: var(--reward-soft);
+  border-color: rgba(228, 100, 74, 0.4);
+  color: #b43922;
+}
+
+.cave-floor-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.cave-floor-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cave-floor-btn:hover:not(:disabled) {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   SHARED KEYFRAMES, RESPONSIVE BREAKPOINTS & REDUCED MOTION
+   -------------------------------------------------------------------------- */
+@keyframes cave-enter-soft {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.cave-blessing-modal,
+.cave-blessing-toast {
+  animation-name: cave-modal-enter;
+}
+
+@keyframes cave-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 960px) {
+  .cave-boss-bar {
+    top: 16px;
+    width: min(360px, calc(100% - 32px));
+  }
   .cave-status {
-    top: 60px;
-    padding: 8px 12px;
+    width: min(240px, calc(100% - 32px));
   }
-  .cave-actions {
-    bottom: 48px;
+  .cave-top-right {
+    width: 192px;
   }
+  .cave-combat-dock {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .cave-skillbar {
+    grid-template-columns: repeat(5, minmax(66px, 84px));
+  }
+  .cave-dock-divider {
+    display: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .cave-status {
+    top: 10px;
+    left: 10px;
+    width: calc(55% - 13px);
+    max-width: calc(55% - 13px);
+    overflow: hidden;
+    padding: 7px 8px;
+    gap: 4px;
+  }
+  .cave-status > * {
+    min-width: 0;
+  }
+  .cave-status-head {
+    gap: 4px;
+    min-width: 0;
+  }
+  .cave-biome-badge {
+    font-size: 9px;
+    padding: 2px 5px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .cave-floor-pill {
+    font-size: 9px;
+  }
+  .cave-meter-row {
+    font-size: 10px;
+  }
+  .cave-weapon-strip {
+    padding: 4px 6px;
+    gap: 5px;
+    min-width: 0;
+  }
+  .cave-weapon-thumb {
+    width: 24px;
+    height: 24px;
+  }
+  .cave-weapon-name {
+    font-size: 10.5px;
+  }
+  .cave-weapon-stats {
+    font-size: 9px;
+  }
+  .cave-weapon-passive,
+  .cave-blessings-strip,
+  .cave-resource-grid {
+    display: none;
+  }
+  .cave-top-right {
+    top: 10px;
+    right: 10px;
+    width: calc(45% - 13px);
+    max-width: calc(45% - 13px);
+    gap: 5px;
+  }
+  .cave-progress-card {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .cave-poi-row {
+    display: none;
+  }
+  .cave-combo-card {
+    padding: 5px 7px;
+    gap: 3px;
+  }
+  .cave-combo-hits strong {
+    font-size: 16px;
+  }
+  .cave-combo-mult b {
+    font-size: 12px;
+  }
+  .cave-boss-bar {
+    top: 158px;
+    width: calc(100% - 20px);
+    padding: 7px 10px;
+    gap: 4px;
+  }
+  .cave-boss-titles strong {
+    font-size: 12.5px;
+  }
+  .cave-boss-phase {
+    font-size: 10px;
+    padding: 2px 7px;
+  }
+  .cave-dock-wrap {
+    bottom: 10px;
+    gap: 5px;
+  }
+  .cave-weapons-grid,
+  .cave-ore-list,
+  .cave-biome-grid,
+  .cave-blessing-grid {
+    grid-template-columns: 1fr;
+  }
+  .cave-skillbar {
+    grid-template-columns: repeat(5, minmax(52px, 1fr));
+  }
+  .cave-slot,
+  .cave-skill {
+    min-width: 58px;
+    height: 64px;
+    padding: 18px 4px 5px;
+  }
+  .cave-slot-label,
+  .cave-skill-name {
+    line-height: 1.2;
+  }
+}
+
+@media (max-height: 680px) {
+  .cave-status,
+  .cave-boss-bar,
+  .cave-top-right {
+    top: 56px;
+  }
+  .cave-status {
+    padding: 9px 11px;
+    gap: 6px;
+  }
+  .cave-dock-wrap {
+    bottom: 58px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cave-meter.is-low-hp .cave-bar-track,
+  .cave-combo-card,
+  .cave-boss-bar,
+  .cave-blessing-modal,
+  .cave-blessing-card,
+  .cave-blessing-toast {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none;
+  }
+  .cave-boss-bar {
+    transform: translateX(-50%) !important;
+  }
+  .cave-bar-fill,
+  .cave-boss-trail,
+  .cave-boss-fill,
+  .cave-combo-timer-fill,
+  .cave-cd-curtain {
+    transition-duration: 0.001ms !important;
+  }
+}
+
+.cave-hud.is-reduced-motion .cave-meter.is-low-hp .cave-bar-track,
+.cave-hud.is-reduced-motion .cave-combo-card,
+.cave-hud.is-reduced-motion .cave-boss-bar,
+.cave-hud.is-reduced-motion .cave-blessing-toast {
+  animation: none !important;
 }

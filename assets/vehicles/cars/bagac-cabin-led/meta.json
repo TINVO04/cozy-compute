@@ -1,0 +1,50 @@
+{
+  "id": "cars/bagac-cabin-led",
+  "name": "Xe Ba Gác Cabin Độ Đèn LED Biên Hòa",
+  "brand": "Hoa Lâm Độ",
+  "category": "car",
+  "price": 1350,
+  "speed": 225,
+  "description": "Chiến thần chở hàng đường phố Biên Hòa bản cabin kín che mưa nắng, thùng sau sơn xanh dương viền dải đèn LED neon hồng cyan cực cháy.",
+  "dimensions": {
+    "frameWidth": 48,
+    "frameHeight": 40,
+    "spritesheetWidth": 192,
+    "spritesheetHeight": 160,
+    "previewWidth": 144,
+    "previewHeight": 120,
+    "iconWidth": 48,
+    "iconHeight": 40
+  },
+  "anchorPoints": {
+    "contactY": 37,
+    "seat": {
+      "x": 24,
+      "y": 18
+    },
+    "center": {
+      "x": 24,
+      "y": 20
+    }
+  },
+  "lights": {
+    "headlight": {
+      "frontOffsetX": 20,
+      "frontOffsetY": 18,
+      "color": "#ffffff"
+    },
+    "taillight": {
+      "rearOffsetX": 18,
+      "rearOffsetY": 18,
+      "color": "#ef4444"
+    }
+  },
+  "colors": {
+    "primary": "#0284c7",
+    "secondary": "#ec4899",
+    "accent": "#22d3ee",
+    "trim": "#f59e0b",
+    "glass": "#bae6fd",
+    "saddle": null
+  }
+}

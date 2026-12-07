@@ -1,7 +1,18 @@
 import pg from 'pg';
 const { Pool } = pg;
 
-const connectionString = process.env.DATABASE_URL || 'postgres://cozy:cozy_dev_password@127.0.0.1:5432/cozy';
+if (process.env.NODE_ENV === 'production' || process.env.ALLOW_DEV_GRANT_FUNDS !== 'true') {
+  console.error(
+    '[ABORT] grant-funds.mjs is a local development tool only. Set ALLOW_DEV_GRANT_FUNDS=true (and NODE_ENV!=production) to run.',
+  );
+  process.exit(1);
+}
+
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  console.error('[ABORT] DATABASE_URL environment variable must be set explicitly.');
+  process.exit(1);
+}
 const pool = new Pool({ connectionString });
 
 async function grantInfiniteMoney() {

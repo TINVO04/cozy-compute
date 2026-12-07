@@ -18,6 +18,9 @@ export class PlayerState extends Schema {
   @type('number') emoteAt = 0;
   @type('boolean') connected = true;
   @type('boolean') inEvent = false;
+  @type('boolean') isDrivingTractor = false;
+  @type('uint8') tractorTier = 0;
+  @type('string') tractorMode = 'till';
 }
 
 export class DuckState extends Schema {
@@ -46,6 +49,33 @@ export class TownActorState extends Schema {
   @type('string') speech = '';
 }
 
+export class MythicBossState extends Schema {
+  @type('string') eventId = '';
+  @type('string') speciesId = '';
+  @type('string') speciesName = '';
+  @type('string') rarity = '';
+  @type('string') title = '';
+  @type('uint8') shadowTier = 6;
+  @type('number') lengthPx = 340;
+  @type('number') widthPx = 102;
+  @type('number') swimSpeed = 0.5;
+  @type('number') wiggleSpeed = 0.5;
+  @type('boolean') hasCrown = true;
+  @type('boolean') hasGlow = true;
+  @type('boolean') hasDivineHalo = false;
+  @type('boolean') hasEternalRings = false;
+  @type('number') x = 0;
+  @type('number') y = 0;
+  @type('number') angle = 0;
+  @type('string') mode = 'roaming';
+  @type('string') targetSessionId = '';
+  @type('string') hookedByName = '';
+  @type('uint16') snapCount = 0;
+  @type('uint16') exhaustionStacks = 0;
+  @type('boolean') weakenOnSnap = true;
+  @type('number') endsAt = 0;
+}
+
 export class RoomState extends Schema {
   @type({ map: TownActorState }) townActors = new MapSchema<TownActorState>();
   @type('number') serverTime = 0;
@@ -54,4 +84,5 @@ export class RoomState extends Schema {
   @type('string') label = '';
   @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
   @type(EventState) event: EventState | undefined;
+  @type(MythicBossState) mythicBoss: MythicBossState | undefined;
 }

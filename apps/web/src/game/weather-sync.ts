@@ -1,29 +1,40 @@
 import { getBienHoaTime, PHASE_LABELS, type WeatherTelemetry } from '@cozy/game-data';
 import { api } from '../lib/api';
+import { getCooldownRemainingMs } from '../lib/cooldown';
 import { useUi } from '../lib/store';
 
 let snapshot: WeatherTelemetry | null = null;
 let receivedAt = 0;
-export function acceptWorldWeather(weather: WeatherTelemetry) {
+let lastPushAt = 0;
+
+export function acceptWorldWeather(weather: WeatherTelemetry, fromRealtime = true) {
   snapshot = weather;
   receivedAt = performance.now();
+  if (fromRealtime) lastPushAt = Date.now();
   useUi.getState().setWeatherTelemetry(weather);
 }
 
 export function startWeatherSync() {
   let stopped = false;
-  const sync = async () => {
+  const sync = async (initial = false) => {
+    if (stopped) return;
+    if (!initial && typeof document !== 'undefined' && document.hidden) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (getCooldownRemainingMs('http:global') > 0) return;
+    // Skip redundant HTTP polling if WebSocket already delivered a fresh weather push recently.
+    if (!initial && useUi.getState().connection === 'online' && Date.now() - lastPushAt < 55_000) return;
     try {
       const weather = await api<WeatherTelemetry>('/world/weather');
-      if (!stopped) acceptWorldWeather(weather);
+      if (!stopped) acceptWorldWeather(weather, false);
     } catch {
       /* Keep the last server snapshot during brief disconnects. */
     }
   };
-  void sync();
-  const poll = window.setInterval(() => void sync(), 30_000);
+  void sync(true);
+  const poll = window.setInterval(() => void sync(false), 60_000);
   const clock = window.setInterval(() => {
     if (!snapshot) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
     const hour = snapshot.timeFrozen
       ? snapshot.solarHour
       : (snapshot.solarHour + (performance.now() - receivedAt) / 3_600_000) % 24;

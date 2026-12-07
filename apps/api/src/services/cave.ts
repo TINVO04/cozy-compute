@@ -1,9 +1,13 @@
 import {
+  CAVE_MAX_FLOOR,
+  CAVE_POTION,
   CAVE_RESOURCES,
   CAVE_WEAPONS,
   caveSaleValue,
+  emptyCaveResources,
   type CaveAccount,
   type CaveResource,
+  type CaveTransactionAction,
   type CaveWeapon,
 } from '@cozy/game-data';
 import type { AppContext } from '../context.js';
@@ -13,25 +17,48 @@ import { postLedger } from '../ledger.js';
 
 export interface CaveTransaction {
   userId: string;
-  action: 'load' | 'buy' | 'sell' | 'loot';
+  action: CaveTransactionAction;
   requestId: string;
   item?: string;
   quantity?: number;
+  floor?: number;
+  bonusPotion?: boolean;
 }
+
+interface CaveAccountRow {
+  weapon: CaveWeapon;
+  stone: number;
+  iron: number;
+  crystal: number;
+  obsidian: number;
+  void_shard: number;
+  potions: number;
+  highest_floor: number;
+}
+
 /** Called only by the trusted simulation, never by a browser. Inventory and ledger commit together. */
 export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Promise<CaveAccount> {
   return withTx(ctx.db, async (tx) => {
     await tx.query('SELECT user_id FROM balances WHERE user_id = $1 FOR UPDATE', [b.userId]);
     await tx.query('INSERT INTO cave_accounts (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [b.userId]);
-    const result = await tx.query<{ weapon: CaveWeapon; stone: number; iron: number; crystal: number }>(
-      'SELECT * FROM cave_accounts WHERE user_id = $1 FOR UPDATE',
+    const result = await tx.query<CaveAccountRow>(
+      `SELECT weapon, stone, iron, crystal, obsidian, void_shard, potions, highest_floor
+       FROM cave_accounts WHERE user_id = $1 FOR UPDATE`,
       [b.userId],
     );
     const row = result.rows[0]!;
-    const account = {
+    const account: CaveAccount = {
       weapon: row.weapon,
-      resources: { stone: row.stone, iron: row.iron, crystal: row.crystal },
+      resources: {
+        stone: row.stone,
+        iron: row.iron,
+        crystal: row.crystal,
+        obsidian: row.obsidian,
+        void_shard: row.void_shard,
+      },
       coin: 0,
+      potions: row.potions,
+      highestFloor: row.highest_floor,
     };
     const previous = await tx.query(
       'SELECT 1 FROM cave_transactions WHERE user_id = $1 AND request_id = $2',
@@ -39,29 +66,69 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
     );
     if (b.action !== 'load' && !previous.rowCount) {
       let amount = 0;
+      let boughtSwordItemId: string | null = null;
+
       if (b.action === 'buy') {
         const index = CAVE_WEAPONS.findIndex((w) => w.id === b.item);
-        if (index <= CAVE_WEAPONS.findIndex((w) => w.id === account.weapon))
+        if (index < 0) throw badRequest('weapon_invalid', 'Vũ khí không hợp lệ.');
+        if (index <= CAVE_WEAPONS.findIndex((w) => w.id === account.weapon)) {
           throw badRequest('weapon_owned', 'Bạn đã sở hữu vũ khí này hoặc vũ khí mạnh hơn.');
-        const weapon = CAVE_WEAPONS[index];
-        if (!weapon) throw badRequest('weapon_invalid', 'Vũ khí không hợp lệ.');
+        }
+        const weapon = CAVE_WEAPONS[index]!;
         amount = -weapon.price;
         account.weapon = weapon.id;
+        boughtSwordItemId = weapon.swordItemId;
+      } else if (b.action === 'buy_potion') {
+        const qty = b.quantity ?? 1;
+        if (!Number.isInteger(qty) || qty < 1 || qty > CAVE_POTION.maxStack) {
+          throw badRequest('potion_invalid', 'Số lượng Bình Huyết Ngọc không hợp lệ.');
+        }
+        if (account.potions + qty > CAVE_POTION.maxStack) {
+          throw badRequest('potion_full', `Túi chỉ chứa tối đa ${CAVE_POTION.maxStack} Bình Huyết Ngọc.`);
+        }
+        amount = -(CAVE_POTION.price * qty);
+        account.potions += qty;
+      } else if (b.action === 'use_potion') {
+        if (account.potions < 1) {
+          throw badRequest('no_potion', 'Bạn đã hết Bình Huyết Ngọc.');
+        }
+        account.potions -= 1;
       } else if (b.action === 'sell') {
         amount = caveSaleValue(account.resources);
         if (!amount) throw badRequest('empty_bag', 'Bạn chưa có tài nguyên để bán.');
-        account.resources = { stone: 0, iron: 0, crystal: 0 };
+        account.resources = emptyCaveResources();
+      } else if (b.action === 'progress') {
+        if (!Number.isInteger(b.floor) || b.floor! < 1 || b.floor! > CAVE_MAX_FLOOR) {
+          throw badRequest('floor_invalid', 'Tầng hang không hợp lệ.');
+        }
+        if (b.floor! > account.highestFloor) {
+          account.highestFloor = b.floor!;
+        }
+      } else if (b.action === 'loot') {
+        if (b.item === 'potion') {
+          if (!Number.isInteger(b.quantity) || b.quantity! < 1 || b.quantity! > 3) {
+            throw badRequest('loot_invalid', 'Vật phẩm không hợp lệ.');
+          }
+          account.potions = Math.min(CAVE_POTION.maxStack, account.potions + b.quantity!);
+        } else {
+          if (
+            !CAVE_RESOURCES.some((r) => r.id === b.item) ||
+            !Number.isInteger(b.quantity) ||
+            b.quantity! < 1 ||
+            b.quantity! > 20
+          ) {
+            throw badRequest('loot_invalid', 'Vật phẩm không hợp lệ.');
+          }
+          account.resources[b.item as CaveResource] += b.quantity!;
+          if (b.bonusPotion) {
+            account.potions = Math.min(CAVE_POTION.maxStack, account.potions + 1);
+          }
+        }
       } else {
-        if (
-          !CAVE_RESOURCES.some((r) => r.id === b.item) ||
-          !Number.isInteger(b.quantity) ||
-          b.quantity! < 1 ||
-          b.quantity! > 20
-        )
-          throw badRequest('loot_invalid', 'Vật phẩm không hợp lệ.');
-        account.resources[b.item as CaveResource] += b.quantity!;
+        throw badRequest('action_invalid', 'Hành động hang ngọc không hợp lệ.');
       }
-      if (amount)
+
+      if (amount) {
         await postLedger(tx, {
           userId: b.userId,
           currency: 'coin',
@@ -69,8 +136,9 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
           reason: `cave_${b.action}`,
           idempotencyKey: `cave:${b.userId}:${b.requestId}`,
         });
-      if (b.action === 'buy') {
-        const swordItemId = `sword_${account.weapon}`;
+      }
+
+      if (boughtSwordItemId) {
         await tx.query(
           'UPDATE inventory_items SET equipped_slot = NULL WHERE user_id = $1 AND equipped_slot = $2',
           [b.userId, 'sword'],
@@ -79,16 +147,27 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
           `INSERT INTO inventory_items (user_id, item_id, quantity, equipped_slot)
            VALUES ($1, $2, 1, 'sword')
            ON CONFLICT (user_id, item_id) DO UPDATE SET equipped_slot = 'sword'`,
-          [b.userId, swordItemId],
+          [b.userId, boughtSwordItemId],
         );
       }
-      await tx.query('UPDATE cave_accounts SET weapon=$2, stone=$3, iron=$4, crystal=$5 WHERE user_id=$1', [
-        b.userId,
-        account.weapon,
-        account.resources.stone,
-        account.resources.iron,
-        account.resources.crystal,
-      ]);
+
+      await tx.query(
+        `UPDATE cave_accounts
+         SET weapon = $2, stone = $3, iron = $4, crystal = $5,
+             obsidian = $6, void_shard = $7, potions = $8, highest_floor = $9
+         WHERE user_id = $1`,
+        [
+          b.userId,
+          account.weapon,
+          account.resources.stone,
+          account.resources.iron,
+          account.resources.crystal,
+          account.resources.obsidian,
+          account.resources.void_shard,
+          account.potions,
+          account.highestFloor,
+        ],
+      );
       await tx.query('INSERT INTO cave_transactions (user_id, request_id) VALUES ($1,$2)', [
         b.userId,
         b.requestId,

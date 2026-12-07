@@ -82,6 +82,20 @@ export function partyAction(
         ]);
         const muted = await tx.query('SELECT 1 FROM mutes WHERE user_id=$1 AND muted_id=$2', [value, userId]);
         if (!friend.rowCount || muted.rowCount) throw forbidden('Không thể gửi lời mời cho người này.');
+        const pending = await tx.query<{ n: number }>(
+          'SELECT count(*)::int AS n FROM resident_party_invites WHERE party_id=$1 AND expires_at>$2',
+          [id, ctx.now()],
+        );
+        if ((pending.rows[0]?.n ?? 0) >= 10) {
+          throw badRequest('too_many_invites', 'Tổ đội đang có quá nhiều lời mời đang chờ.');
+        }
+        const recentInvite = await tx.query(
+          'SELECT 1 FROM resident_party_invites WHERE party_id=$1 AND user_id=$2 AND expires_at>$3',
+          [id, value, new Date(ctx.now().getTime() + 595_000)],
+        );
+        if (recentInvite.rowCount) {
+          throw badRequest('invite_cooldown', 'Vui lòng chờ vài giây trước khi gửi lại lời mời.');
+        }
         await tx.query(
           'INSERT INTO resident_party_invites(party_id,user_id,expires_at) VALUES($1,$2,$3) ON CONFLICT(party_id,user_id) DO UPDATE SET expires_at=EXCLUDED.expires_at',
           [id, value, new Date(ctx.now().getTime() + 600000)],

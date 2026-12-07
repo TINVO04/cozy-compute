@@ -13,11 +13,17 @@ import {
   PLAYER_SPEED,
   type TrafficViolation,
 } from '@cozy/game-data';
-import type { Client } from '@colyseus/core';
+import type { AuthContext, Client } from '@colyseus/core';
 import { BLOCKERS, getTownReturnSpawn, MAP_HEIGHT, MAP_WIDTH, SPAWN } from '@cozy/game-data';
-import type { SessionInfo } from '../api.js';
 import { DuckState, EventState, type PlayerState } from '../schema.js';
-import { BaseRoom, getDeps, type WorldSpec, type ClientData } from './base.js';
+import { BaseRoom, getDeps, type AuthenticatedSession, type WorldSpec, type ClientData } from './base.js';
+import {
+  isNearTownFishingWater,
+  MythicBossRoomController,
+  sanitizeRemoteCastPayload,
+  sanitizeRemoteNibblePayload,
+} from '../mythic-boss.js';
+import { consumeEntryTicket, reportRealtimeSecurityEvent } from '../security/redis-security.js';
 
 interface ActiveEvent {
   eventId: string;
@@ -29,9 +35,36 @@ interface ActiveEvent {
 
 const DUCK_RADIUS = 22;
 
+const RETURN_ROOM_ALIASES: Record<string, string> = {
+  showroom: 'showroom',
+  martial: 'martial',
+  cave: 'cave',
+  farm: 'farm',
+  farm_gate: 'farm',
+  farm_valley: 'farm',
+  ocean: 'ocean',
+  pier: 'ocean',
+  apartment: 'apartment',
+  apartments: 'apartment',
+  cybernet: 'cybernet',
+  company: 'company',
+  vietprodev: 'company',
+  university: 'university',
+  dntu: 'university',
+  comga: 'comga',
+  bida: 'bida',
+};
+
+function canonicalReturnRoom(name: string | null | undefined): string | null {
+  if (typeof name !== 'string') return null;
+  const key = name.trim().toLowerCase();
+  return RETURN_ROOM_ALIASES[key] ?? null;
+}
+
 export class TownRoom extends BaseRoom {
   private townLife = new TownLifeSimulation();
   private weather: TownEnvironment | null = null;
+  public mythicBoss = new MythicBossRoomController(this, 'town');
 
   setWeather(w: TownEnvironment) {
     this.weather = w;
@@ -72,36 +105,61 @@ export class TownRoom extends BaseRoom {
     return 'town';
   }
 
+  protected static override async authorizeJoin(
+    session: AuthenticatedSession,
+    _options: Record<string, unknown>,
+    _context?: AuthContext,
+  ): Promise<AuthenticatedSession> {
+    const lastRoom = await consumeEntryTicket(getDeps()?.redis, `player:last_room:${session.userId}`).catch(
+      () => null,
+    );
+    session._lastRoom = lastRoom;
+    return session;
+  }
+
+  override async onAuth(client: Client, options: { token?: string }, context?: AuthContext) {
+    const session = await super.onAuth(client, options, context);
+    return TownRoom.authorizeJoin(session, (options ?? {}) as Record<string, unknown>, context);
+  }
+
   override onCreate() {
     this.setup();
     this.state.kind = 'town';
-    this.onMessage('showroom:enter', async (client) => {
-      const p = this.state.players.get(client.sessionId);
-      if (!p?.connected || !onDriveway(p.x, p.y)) {
-        client.send('notice', {
-          kind: 'warning',
-          text: 'Đến cửa Gara Bạc Hà ở phía nam quảng trường để vào.',
-        });
-        return;
-      }
-      try {
-        await getDeps().redis.set('showroom:entry:' + p.userId, '1', 'EX', 30);
-        p.vehicle = '';
-        client.send('showroom:travel', {});
-      } catch {
-        client.send('notice', { kind: 'warning', text: 'Chưa mở được cửa gara. Hãy thử lại.' });
-      }
-    });
-    this.onMessage('martial:travel', async (client) => {
-      const p = this.state.players.get(client.sessionId);
-      if (!p?.connected || !caveNear(p, MARTIAL_DOOR, 100)) return;
-      try {
-        await getDeps().redis.set('martial:entry:' + p.userId, '1', 'EX', 30);
-        client.send('martial:travel', {});
-      } catch {
-        client.send('notice', { kind: 'warning', text: 'Chưa mở được võ đường. Hãy thử lại.' });
-      }
-    });
+    this.onSecureMessage(
+      'showroom:enter',
+      { bucket: 'ws.town.door', capacity: 2, refillPerSec: 1, maxBytes: 256 },
+      async (client) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected || !onDriveway(p.x, p.y)) {
+          client.send('notice', {
+            kind: 'warning',
+            text: 'Đến cửa Gara Bạc Hà ở phía nam quảng trường để vào.',
+          });
+          return;
+        }
+        try {
+          await getDeps().redis.set('showroom:entry:' + p.userId, '1', 'EX', 30);
+          p.vehicle = '';
+          client.send('showroom:travel', {});
+        } catch {
+          client.send('notice', { kind: 'warning', text: 'Chưa mở được cửa gara. Hãy thử lại.' });
+        }
+      },
+    );
+    this.onSecureMessage(
+      'martial:travel',
+      { bucket: 'ws.town.door', capacity: 2, refillPerSec: 1, maxBytes: 256 },
+      async (client) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected || !caveNear(p, MARTIAL_DOOR, 100)) return;
+        try {
+          await getDeps().redis.set('martial:entry:' + p.userId, '1', 'EX', 30);
+          client.send('martial:travel', {});
+        } catch {
+          client.send('notice', { kind: 'warning', text: 'Chưa mở được võ đường. Hãy thử lại.' });
+        }
+      },
+    );
     this.syncTownLife();
     void (async () => {
       try {
@@ -111,132 +169,163 @@ export class TownRoom extends BaseRoom {
         // Redis optional in tests or offline
       }
     })();
-    this.onMessage('town:talk', (client, message: unknown) => {
-      const player = this.state.players.get(client.sessionId);
-      if (!player?.connected || !message || typeof message !== 'object') return;
-      const reply = this.townLife.talk((message as { id?: unknown }).id, player);
-      if (!reply) return;
-      this.syncTownLife();
-      client.send('town:dialogue', reply);
-    });
-    this.onMessage('town:cat:pickup', (client, message: unknown) => {
-      const player = this.state.players.get(client.sessionId);
-      if (!player?.connected || !message || typeof message !== 'object') return;
-      const catId = (message as { id?: unknown }).id;
-      if (typeof catId !== 'string') return;
-      const cat = this.state.townActors.get(catId);
-      if (!cat || cat.kind !== 'cat') return;
-      if (Math.hypot(player.x - cat.x, player.y - cat.y) > 48) return;
-      if (cat.mode === 'carried' || [...this.carriedCats.values()].includes(catId)) return;
-
-      const success = this.townLife.pickUpCat(catId, client.sessionId, player);
-      if (success) {
-        this.carriedCats.set(client.sessionId, catId);
+    this.onSecureMessage(
+      'town:talk',
+      { bucket: 'ws.town.interact', capacity: 6, refillPerSec: 2, maxBytes: 256 },
+      (client, message: unknown) => {
+        const player = this.state.players.get(client.sessionId);
+        if (!player?.connected || !message || typeof message !== 'object') return;
+        const reply = this.townLife.talk((message as { id?: unknown }).id, player);
+        if (!reply) return;
         this.syncTownLife();
-      }
-    });
-    this.onMessage('town:cat:putdown', (client, _message: unknown) => {
-      const player = this.state.players.get(client.sessionId);
-      if (!player?.connected) return;
-      const catId = this.carriedCats.get(client.sessionId);
-      if (!catId) return;
+        client.send('town:dialogue', reply);
+      },
+    );
+    this.onSecureMessage(
+      'town:cat:pickup',
+      { bucket: 'ws.town.interact', capacity: 3, refillPerSec: 2, maxBytes: 256 },
+      (client, message: unknown) => {
+        const player = this.state.players.get(client.sessionId);
+        if (!player?.connected || !message || typeof message !== 'object') return;
+        // Prevent picking up a second cat which would permanently strand the first cat in 'carried' mode.
+        if (this.carriedCats.has(client.sessionId)) return;
+        const catId = (message as { id?: unknown }).id;
+        if (typeof catId !== 'string') return;
+        const cat = this.state.townActors.get(catId);
+        if (!cat || cat.kind !== 'cat') return;
+        if (Math.hypot(player.x - cat.x, player.y - cat.y) > 48) return;
+        if (cat.mode === 'carried' || [...this.carriedCats.values()].includes(catId)) return;
 
-      const dropPos = { x: player.x, y: player.y + 4 };
-      const success = this.townLife.putDownCat(catId, dropPos);
-      if (success) {
-        this.carriedCats.delete(client.sessionId);
-        this.syncTownLife();
-      }
-    });
-    this.onMessage('vehicle:toggle', (client) => {
-      const p = this.state.players.get(client.sessionId);
-      if (!p) return;
-      if (p.vehicle) {
-        p.vehicle = '';
-        return;
-      }
-      const vehicle = vehicleById(this.sessionFor(client.sessionId)?.appearance.vehicle);
-      const text = !vehicle
-        ? 'Hãy mua và chọn xe tại Gara Bạc Hà trước.'
-        : this.trafficEnforcementEnabled && this.pendingFines.has(p.userId)
-          ? 'Đang xử lý biên bản giao thông, vui lòng chờ.'
-          : this.trafficEnforcementEnabled && !onRoad(p.x, p.y) && !onDriveway(p.x, p.y)
-            ? 'Đến lòng đường hoặc sân gara để lên xe.'
-            : '';
-      if (text) {
-        client.send('notice', { kind: 'warning', text });
-        return;
-      }
-      p.vehicle = vehicle!.id;
-      this.traffic.set(client.sessionId, {
-        x: p.x,
-        y: p.y,
-        offRoadMs: 0,
-        lastFine: this.traffic.get(client.sessionId)?.lastFine ?? 0,
-      });
-    });
+        const success = this.townLife.pickUpCat(catId, client.sessionId, player);
+        if (success) {
+          this.carriedCats.set(client.sessionId, catId);
+          this.syncTownLife();
+        }
+      },
+    );
+    this.onSecureMessage(
+      'town:cat:putdown',
+      { bucket: 'ws.town.interact', capacity: 3, refillPerSec: 2, maxBytes: 256 },
+      (client, _message: unknown) => {
+        const player = this.state.players.get(client.sessionId);
+        if (!player?.connected) return;
+        const catId = this.carriedCats.get(client.sessionId);
+        if (!catId) return;
+
+        const dropPos = { x: player.x, y: player.y + 4 };
+        const success = this.townLife.putDownCat(catId, dropPos);
+        if (success) {
+          this.carriedCats.delete(client.sessionId);
+          this.syncTownLife();
+        }
+      },
+    );
+    this.onSecureMessage(
+      'vehicle:toggle',
+      { bucket: 'ws.vehicle', capacity: 3, refillPerSec: 2, maxBytes: 256 },
+      (client) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p) return;
+        if (p.vehicle) {
+          p.vehicle = '';
+          return;
+        }
+        const vehicle = vehicleById(this.sessionFor(client.sessionId)?.appearance.vehicle);
+        const text = !vehicle
+          ? 'Hãy mua và chọn xe tại Gara Bạc Hà trước.'
+          : this.trafficEnforcementEnabled && this.pendingFines.has(p.userId)
+            ? 'Đang xử lý biên bản giao thông, vui lòng chờ.'
+            : this.trafficEnforcementEnabled && !onRoad(p.x, p.y) && !onDriveway(p.x, p.y)
+              ? 'Đến lòng đường hoặc sân gara để lên xe.'
+              : '';
+        if (text) {
+          client.send('notice', { kind: 'warning', text });
+          return;
+        }
+        p.vehicle = vehicle!.id;
+        this.traffic.set(client.sessionId, {
+          x: p.x,
+          y: p.y,
+          offRoadMs: 0,
+          lastFine: this.traffic.get(client.sessionId)?.lastFine ?? 0,
+        });
+      },
+    );
     this.state.label = 'Town';
-    this.onMessage('cave:travel', async (client) => {
-      const p = this.state.players.get(client.sessionId);
-      if (!p || p.x < 46 * 32 || p.y < 320 || p.y > 384) return;
-      try {
-        await getDeps().redis.set(`cave:entry:${p.userId}`, '1', 'EX', 30);
-        client.send('cave:travel', {});
-      } catch {
-        client.send('notice', { kind: 'warning', text: 'Chưa thể mở lối vào hang. Hãy thử lại.' });
-      }
-    });
+    this.onSecureMessage(
+      'cave:travel',
+      { bucket: 'ws.town.door', capacity: 2, refillPerSec: 1, maxBytes: 256 },
+      async (client) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p || p.x < 46 * 32 || p.y < 320 || p.y > 384) return;
+        try {
+          await getDeps().redis.set(`cave:entry:${p.userId}`, '1', 'EX', 30);
+          client.send('cave:travel', {});
+        } catch {
+          client.send('notice', { kind: 'warning', text: 'Chưa thể mở lối vào hang. Hãy thử lại.' });
+        }
+      },
+    );
     this.eventTimer = setInterval(() => void this.syncEvent(), 1000);
     void this.syncEvent();
+    void this.mythicBoss.syncFromRedis();
 
-    this.onMessage('fishing:cast', (client, msg) => {
-      const p = this.state.players.get(client.sessionId);
-      if (!p) return;
-      this.broadcast(
-        'fishing:remote_cast',
-        {
+    this.onSecureMessage(
+      'fishing:cast',
+      { bucket: 'ws.fishing.cast', capacity: 2, refillPerSec: 1, maxBytes: 1536, rejectNonFinite: false },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected || p.vehicle) return;
+        if (!isNearTownFishingWater(p.x, p.y)) {
+          client.send('notice', { kind: 'warning', text: 'Hãy đứng gần hồ hoặc cầu tàu để thả cần câu!' });
+          return;
+        }
+        const sanitized = sanitizeRemoteCastPayload(false, p, client.sessionId, msg);
+        this.mythicBoss.registerBobber({
           sessionId: client.sessionId,
           userId: p.userId,
           name: p.name,
-          ...(typeof msg === 'object' && msg !== null ? msg : {}),
-        },
-        { except: client },
-      );
-    });
+          waterX: sanitized.waterX,
+          waterY: sanitized.waterY,
+          castAt: Date.now(),
+        });
+        this.broadcast('fishing:remote_cast', sanitized, { except: client });
+      },
+    );
 
-    this.onMessage('fishing:nibble', (client, msg) => {
-      this.broadcast(
-        'fishing:remote_nibble',
-        {
-          sessionId: client.sessionId,
-          ...(typeof msg === 'object' && msg !== null ? msg : {}),
-        },
-        { except: client },
-      );
-    });
+    this.onSecureMessage(
+      'fishing:nibble',
+      { bucket: 'ws.fishing.nibble', capacity: 6, refillPerSec: 4, maxBytes: 256 },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected || !this.mythicBoss.hasBobber(client.sessionId)) return;
+        const sanitized = sanitizeRemoteNibblePayload(client.sessionId, msg);
+        this.broadcast('fishing:remote_nibble', sanitized, { except: client });
+      },
+    );
 
-    this.onMessage('fishing:bite', (client) => {
-      this.broadcast(
-        'fishing:remote_bite',
-        {
-          sessionId: client.sessionId,
-        },
-        { except: client },
-      );
-    });
+    this.onSecureMessage(
+      'fishing:bite',
+      { bucket: 'ws.fishing.bite', capacity: 2, refillPerSec: 1, maxBytes: 128 },
+      (client) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected || !this.mythicBoss.hasBobber(client.sessionId)) return;
+        this.broadcast('fishing:remote_bite', { sessionId: client.sessionId }, { except: client });
+      },
+    );
 
-    this.onMessage('fishing:stop', (client) => {
-      this.broadcast(
-        'fishing:remote_stop',
-        {
-          sessionId: client.sessionId,
-        },
-        { except: client },
-      );
-    });
+    this.onSecureMessage(
+      'fishing:stop',
+      { bucket: 'ws.fishing.stop', capacity: 3, refillPerSec: 2, maxBytes: 128 },
+      (client) => {
+        this.mythicBoss.removeBobber(client.sessionId);
+        this.broadcast('fishing:remote_stop', { sessionId: client.sessionId }, { except: client });
+      },
+    );
   }
 
   override async onLeave(client: Client, consented: boolean) {
+    this.mythicBoss.removeBobber(client.sessionId);
     const catId = this.carriedCats.get(client.sessionId);
     if (catId) {
       const p = this.state.players.get(client.sessionId);
@@ -254,10 +343,26 @@ export class TownRoom extends BaseRoom {
     if (this.eventTimer) clearInterval(this.eventTimer);
   }
 
-  protected override spawnFor(_session: SessionInfo, options?: unknown): { x: number; y: number } {
-    const from = (options as { from?: string } | undefined)?.from;
-    if (from) {
-      return getTownReturnSpawn(from);
+  protected override spawnFor(session: AuthenticatedSession, options?: unknown): { x: number; y: number } {
+    const rawFrom = (options as { from?: unknown } | undefined)?.from;
+    const requestedFrom = typeof rawFrom === 'string' ? canonicalReturnRoom(rawFrom) : null;
+    const verifiedLastRoom = canonicalReturnRoom(session._lastRoom);
+
+    if (requestedFrom) {
+      if (verifiedLastRoom && requestedFrom === verifiedLastRoom) {
+        return getTownReturnSpawn(rawFrom as string);
+      }
+      // Anti-teleport: client claimed a return doorway without a matching server-recorded exit.
+      reportRealtimeSecurityEvent(getDeps(), {
+        category: 'anti_cheat',
+        severity: 'medium',
+        action: 'reject_teleport_spawn',
+        ip: session._clientIp,
+        userId: session.userId,
+        room: 'town',
+        bucket: 'ws.move',
+        detail: { claimedFrom: rawFrom, serverLastRoom: session._lastRoom ?? null },
+      });
     }
     // Scatter slightly so a crowd does not stack on one pixel when spawning in central plaza.
     return {
@@ -266,13 +371,19 @@ export class TownRoom extends BaseRoom {
     };
   }
 
-  override onJoin(client: Client, options: unknown, session: SessionInfo) {
+  override onJoin(client: Client, options: unknown, session: AuthenticatedSession) {
     super.onJoin(client, options, session);
     const p = this.state.players.get(client.sessionId);
     if (p) {
       p.inEvent = this.participants.has(session.userId);
       const optVehicle = (options as { vehicle?: string } | undefined)?.vehicle;
-      if (optVehicle && optVehicle === session.appearance.vehicle && vehicleById(optVehicle)) {
+      const canMountAtSpawn = !this.trafficEnforcementEnabled || !this.pendingFines.has(p.userId);
+      if (
+        optVehicle &&
+        optVehicle === session.appearance.vehicle &&
+        vehicleById(optVehicle) &&
+        canMountAtSpawn
+      ) {
         p.vehicle = optVehicle;
         this.traffic.set(client.sessionId, {
           x: p.x,
@@ -288,38 +399,44 @@ export class TownRoom extends BaseRoom {
 
   /** Mirrors the event the API is running (stored in Redis) into room state. */
   async syncEvent() {
-    const raw = await getDeps().redis.get('event:active');
-    const active = raw ? (JSON.parse(raw) as ActiveEvent) : null;
-    if (!active) {
-      if (this.state.event) {
-        this.state.event = undefined;
-        this.participants.clear();
-        this.state.players.forEach((p) => (p.inEvent = false));
+    try {
+      const redis = getDeps()?.redis;
+      if (!redis || typeof redis.get !== 'function') return;
+      const raw = await redis.get('event:active');
+      const active = raw ? (JSON.parse(raw) as ActiveEvent) : null;
+      if (!active) {
+        if (this.state.event) {
+          this.state.event = undefined;
+          this.participants.clear();
+          this.state.players.forEach((p) => (p.inEvent = false));
+        }
+        return;
       }
-      return;
+      if (this.state.event?.id === active.eventId) return;
+      const ev = new EventState();
+      ev.id = active.eventId;
+      ev.title = active.title;
+      ev.endsAt = Date.parse(active.endsAt);
+      const collected = await redis.smembers(`event:${active.eventId}:collected`);
+      for (const d of active.ducks) {
+        if (collected.includes(d.id)) continue;
+        const duck = new DuckState();
+        duck.x = d.x;
+        duck.y = d.y;
+        ev.ducks.set(d.id, duck);
+      }
+      const scores = await redis.hgetall(`event:${active.eventId}:scores`);
+      for (const [uid, s] of Object.entries(scores)) ev.scores.set(uid, Number(s));
+      this.participants = new Set(active.participants);
+      this.state.players.forEach((p) => (p.inEvent = this.participants.has(p.userId)));
+      this.state.event = ev;
+      this.broadcast('notice', {
+        kind: 'event',
+        text: `${active.title} đã bắt đầu! Hãy nhặt vịt quanh thị trấn!`,
+      });
+    } catch {
+      // Non-fatal on transient Redis/JSON error
     }
-    if (this.state.event?.id === active.eventId) return;
-    const ev = new EventState();
-    ev.id = active.eventId;
-    ev.title = active.title;
-    ev.endsAt = Date.parse(active.endsAt);
-    const collected = await getDeps().redis.smembers(`event:${active.eventId}:collected`);
-    for (const d of active.ducks) {
-      if (collected.includes(d.id)) continue;
-      const duck = new DuckState();
-      duck.x = d.x;
-      duck.y = d.y;
-      ev.ducks.set(d.id, duck);
-    }
-    const scores = await getDeps().redis.hgetall(`event:${active.eventId}:scores`);
-    for (const [uid, s] of Object.entries(scores)) ev.scores.set(uid, Number(s));
-    this.participants = new Set(active.participants);
-    this.state.players.forEach((p) => (p.inEvent = this.participants.has(p.userId)));
-    this.state.event = ev;
-    this.broadcast('notice', {
-      kind: 'event',
-      text: `${active.title} đã bắt đầu! Hãy nhặt vịt quanh thị trấn!`,
-    });
   }
 
   protected override playerSpeedFor(_d: ClientData, p: PlayerState) {
@@ -330,6 +447,7 @@ export class TownRoom extends BaseRoom {
     this.trafficStepMs = Math.max(0, Math.min(250, dtMs));
     this.state.serverTime = Date.now();
     super.tick(dtMs);
+    this.mythicBoss.tick(dtMs);
     if (this.state.serverTime - this.lastWeatherPoll >= 5000) {
       this.lastWeatherPoll = this.state.serverTime;
       void (async () => {
@@ -434,13 +552,17 @@ export class TownRoom extends BaseRoom {
   }
 
   private async collect(eventId: string, duckId: string, p: PlayerState) {
-    const { redis } = getDeps();
-    // SADD is atomic across processes: only the first collector scores.
-    const first = await redis.sadd(`event:${eventId}:collected`, duckId);
-    if (!first) return;
-    await redis.expire(`event:${eventId}:collected`, 3600);
-    const score = await redis.hincrby(`event:${eventId}:scores`, p.userId, 1);
-    this.state.event?.scores.set(p.userId, score);
-    this.broadcast('notice', { kind: 'duck', text: `${p.name} đã nhặt được 1 chú vịt!` });
+    try {
+      const { redis } = getDeps();
+      // SADD is atomic across processes: only the first collector scores.
+      const first = await redis.sadd(`event:${eventId}:collected`, duckId);
+      if (!first) return;
+      await redis.expire(`event:${eventId}:collected`, 3600);
+      const score = await redis.hincrby(`event:${eventId}:scores`, p.userId, 1);
+      this.state.event?.scores.set(p.userId, score);
+      this.broadcast('notice', { kind: 'duck', text: `${p.name} đã nhặt được 1 chú vịt!` });
+    } catch {
+      // Non-fatal on Redis blip
+    }
   }
 }

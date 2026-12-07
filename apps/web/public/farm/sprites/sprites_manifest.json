@@ -1,0 +1,285 @@
+{
+  "plotBeds": {
+    "file": "/farm/sprites/plot_beds.png",
+    "frameWidth": 56,
+    "frameHeight": 48,
+    "frames": {
+      "locked_0": 0,
+      "locked_1": 1,
+      "locked_2": 2,
+      "untilled": 3,
+      "tilled_dry": 4,
+      "tilled_wet": 5,
+      "greenhouse_dry": 6,
+      "greenhouse_wet": 7,
+      "fert_bio": 8,
+      "fert_worm": 9,
+      "fert_golden": 10,
+      "valley_locked": 11,
+      "valley_dry": 12,
+      "valley_wet": 13
+    }
+  },
+  "crops": {
+    "file": "/farm/sprites/crops_atlas.png",
+    "frameWidth": 56,
+    "frameHeight": 60,
+    "columns": 6,
+    "cropRows": {
+      "crop_rice": 0,
+      "crop_corn": 1,
+      "crop_watermelon": 2,
+      "crop_tomato": 3,
+      "crop_chili": 4,
+      "crop_carrot": 5,
+      "crop_sunflower": 6,
+      "crop_strawberry": 7,
+      "crop_golden_lotus": 8,
+      "crop_jasmine": 9,
+      "crop_lavender": 10,
+      "crop_oolong_tea": 11,
+      "crop_robusta_coffee": 12,
+      "crop_velvet_rose": 13
+    },
+    "stageCols": {
+      "seed": 0,
+      "sprout": 1,
+      "blooming": 2,
+      "mature": 3,
+      "mature_golden": 4,
+      "withered": 5
+    }
+  },
+  "livestock": {
+    "chicken": {
+      "file": "/farm/sprites/livestock_chicken.png",
+      "frameWidth": 32,
+      "frameHeight": 32,
+      "columns": 8,
+      "rows": {
+        "rooster": 0,
+        "hen": 1,
+        "chick": 2
+      }
+    },
+    "duck": {
+      "file": "/farm/sprites/livestock_duck.png",
+      "frameWidth": 32,
+      "frameHeight": 32,
+      "columns": 4,
+      "rows": {
+        "land": 0,
+        "swim": 1
+      }
+    },
+    "cow": {
+      "file": "/farm/sprites/livestock_cow.png",
+      "frameWidth": 52,
+      "frameHeight": 44,
+      "columns": 6
+    },
+    "pig": {
+      "file": "/farm/sprites/livestock_pig.png",
+      "frameWidth": 44,
+      "frameHeight": 36,
+      "columns": 6
+    },
+    "goat": {
+      "file": "/farm/sprites/livestock_goat.png",
+      "frameWidth": 44,
+      "frameHeight": 40,
+      "columns": 6
+    },
+    "sheep": {
+      "file": "/farm/sprites/livestock_sheep.png",
+      "frameWidth": 44,
+      "frameHeight": 40,
+      "columns": 6,
+      "rows": {
+        "fluffy": 0,
+        "sheared": 1
+      }
+    },
+    "bees": {
+      "file": "/farm/sprites/livestock_bees.png",
+      "frameWidth": 32,
+      "frameHeight": 32,
+      "columns": 4
+    }
+  },
+  "icons": {
+    "file": "/farm/sprites/farm_icons_atlas.png",
+    "frameWidth": 32,
+    "frameHeight": 32,
+    "icons": {
+      "egg": 0,
+      "duck_egg": 1,
+      "milk": 2,
+      "goat_milk": 3,
+      "wool": 4,
+      "truffle": 5,
+      "honey": 6,
+      "royal_honey": 7,
+      "fruit": 8,
+      "artisan_done": 9,
+      "order_ready": 10,
+      "hungry": 11,
+      "heart": 12,
+      "water_drop": 13,
+      "golden_star": 14,
+      "lock": 15,
+      "tractor": 16,
+      "helper_work": 17,
+      "surge_coin": 18,
+      "valley_portal": 19
+    }
+  },
+  "orchard": {
+    "file": "/farm/foliage/orchard_trees.png",
+    "frameWidth": 96,
+    "frameHeight": 112,
+    "columns": 4,
+    "speciesRows": {
+      "tree_mango": 0,
+      "tree_orange": 1,
+      "tree_pomelo": 2,
+      "tree_durian": 3
+    },
+    "stageCols": {
+      "sapling": 0,
+      "growing": 1,
+      "blossoming": 2,
+      "fruit_ready": 3
+    }
+  },
+  "v3": {
+    "boats": {
+      "merchant_boat_flower": {
+        "file": "/farm/sprites/merchant_boat_flower.png",
+        "width": 160,
+        "height": 96,
+        "lanternOffset": {
+          "x": -64,
+          "y": -18
+        }
+      },
+      "merchant_boat_produce": {
+        "file": "/farm/sprites/merchant_boat_produce.png",
+        "width": 160,
+        "height": 96,
+        "lanternOffset": {
+          "x": -64,
+          "y": -18
+        }
+      },
+      "merchant_boat_supply": {
+        "file": "/farm/sprites/merchant_boat_supply.png",
+        "width": 160,
+        "height": 96,
+        "lanternOffset": {
+          "x": -64,
+          "y": -18
+        }
+      }
+    },
+    "tractors": {
+      "tractor_lv1": {
+        "file": "/farm/sprites/tractor_lv1.png",
+        "frameWidth": 72,
+        "frameHeight": 72,
+        "columns": 4,
+        "rows": {
+          "down": 0,
+          "left": 1,
+          "right": 2,
+          "up": 3
+        }
+      },
+      "tractor_lv2": {
+        "file": "/farm/sprites/tractor_lv2.png",
+        "frameWidth": 72,
+        "frameHeight": 72,
+        "columns": 4,
+        "rows": {
+          "down": 0,
+          "left": 1,
+          "right": 2,
+          "up": 3
+        }
+      },
+      "tractor_lv3": {
+        "file": "/farm/sprites/tractor_lv3.png",
+        "frameWidth": 72,
+        "frameHeight": 72,
+        "columns": 4,
+        "rows": {
+          "down": 0,
+          "left": 1,
+          "right": 2,
+          "up": 3
+        }
+      }
+    },
+    "helpers": {
+      "helper_waterer": {
+        "file": "/farm/sprites/helper_waterer.png",
+        "frameWidth": 32,
+        "frameHeight": 48,
+        "columns": 6,
+        "rows": {
+          "down": 0,
+          "left": 1,
+          "right": 2,
+          "up": 3
+        }
+      },
+      "helper_harvester": {
+        "file": "/farm/sprites/helper_harvester.png",
+        "frameWidth": 32,
+        "frameHeight": 48,
+        "columns": 6,
+        "rows": {
+          "down": 0,
+          "left": 1,
+          "right": 2,
+          "up": 3
+        }
+      },
+      "helper_rancher": {
+        "file": "/farm/sprites/helper_rancher.png",
+        "frameWidth": 32,
+        "frameHeight": 48,
+        "columns": 6,
+        "rows": {
+          "down": 0,
+          "left": 1,
+          "right": 2,
+          "up": 3
+        }
+      },
+      "helper_botanist": {
+        "file": "/farm/sprites/helper_botanist.png",
+        "frameWidth": 32,
+        "frameHeight": 48,
+        "columns": 6,
+        "rows": {
+          "down": 0,
+          "left": 1,
+          "right": 2,
+          "up": 3
+        }
+      },
+      "ai_scarecrow": {
+        "file": "/farm/sprites/ai_scarecrow.png",
+        "frameWidth": 52,
+        "frameHeight": 72,
+        "columns": 4,
+        "rows": {
+          "lv1": 0,
+          "lv2": 1,
+          "lv3": 2
+        }
+      }
+    }
+  }
+}

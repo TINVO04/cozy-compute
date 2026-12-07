@@ -1,6 +1,8 @@
 import {
   DEFAULT_APPEARANCE,
   SHADOW_TIER_CONFIG,
+  SHADOW_TIER_IDS,
+  effectiveShadowRetreatDistance,
   type Appearance,
   type FishShadowTier,
   type ShadowTierInfo,
@@ -11,6 +13,7 @@ import {
   Crown,
   Fish,
   Lock,
+  Radio,
   RotateCcw,
   Ruler,
   Save,
@@ -27,6 +30,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { drawAvatar } from '../../art/avatar';
 import { fishIcon } from '../../art/fish';
 import { drawCanvasOrganicFishShadow } from '../../game/fish-shadow';
+import { fishNibblePose } from '../../game/fishing-motion';
 import { api, type Me } from '../../lib/api';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
@@ -34,6 +38,7 @@ import { Button } from '../../ui/primitives';
 import type { AdminFishSpecies } from './FishAdmin';
 import { FishSceneSimulator } from './FishSceneSimulator';
 import { FishSpeciesShadowTuner } from './FishSpeciesShadowTuner';
+import { MythicFishEventAdmin } from './MythicFishEventAdmin';
 
 export interface AdminShadowTier extends ShadowTierInfo {
   defaultLengthPx: number;
@@ -78,17 +83,29 @@ const TIER_METADATA: Record<
     bgTint: 'rgba(251, 191, 36, 0.1)',
   },
   6: {
-    label: 'Leviathan Thần Thoại 👑',
-    sampleFish: 'Cá voi xanh, thủy quái krakens, cá rồng thần',
+    label: 'Chí Tôn Leviathan 👑',
+    sampleFish: 'Cá voi xanh, thủy quái kraken, cá rồng thần',
     badgeColor: '#f43f5e',
     bgTint: 'rgba(244, 63, 94, 0.12)',
+  },
+  7: {
+    label: 'Thần Vương Thánh Quang ✨',
+    sampleFish: 'Côn Bằng Bắc Minh, Huyền Vũ, Bạch Hổ, Kỳ Lân',
+    badgeColor: '#eab308',
+    bgTint: 'rgba(234, 179, 8, 0.14)',
+  },
+  8: {
+    label: 'Chúa Tể Tinh Hà Vĩnh Hằng 🌌',
+    sampleFish: 'Ouroboros, Tinh Côn Sáng Thế, Chu Tước, Chúa Tể Vực Thẳm',
+    badgeColor: '#a855f7',
+    bgTint: 'rgba(168, 85, 247, 0.16)',
   },
 };
 
 export function FishShadowAdmin() {
   const qc = useQueryClient();
-  const [activeTab, setActiveTab] = useState<'tiers' | 'species' | 'behavior'>('tiers');
-  const [selectedTier, setSelectedTier] = useState<FishShadowTier>(6);
+  const [activeTab, setActiveTab] = useState<'tiers' | 'species' | 'behavior' | 'mythic'>('tiers');
+  const [selectedTier, setSelectedTier] = useState<FishShadowTier>(8);
   const [viewMode, setViewMode] = useState<'scene' | 'matrix'>('scene');
   const [zoom, setZoom] = useState<number>(0.85);
   const [lockAspectRatio, setLockAspectRatio] = useState<boolean>(true);
@@ -140,7 +157,7 @@ export function FishShadowAdmin() {
   // Local editable tiers map
   const [localTiers, setLocalTiers] = useState<Record<FishShadowTier, AdminShadowTier>>(() => {
     const init: Record<number, AdminShadowTier> = {};
-    for (const t of [1, 2, 3, 4, 5, 6] as const) {
+    for (const t of SHADOW_TIER_IDS) {
       const base = SHADOW_TIER_CONFIG[t];
       init[t] = {
         ...base,
@@ -410,46 +427,48 @@ export function FishShadowAdmin() {
           ctx.restore();
         }
 
-        // Active Fish Shadow swimming around bobber
+        // Active Fish Shadow stalking & dashing towards bobber (unified with in-game physics)
         const curTierCfg = localTiers[selectedTier] ?? SHADOW_TIER_CONFIG[selectedTier];
-        const swimRadius = Math.max(35, curTierCfg.lengthPx * 0.32);
-        const swimSpeedVal = curTierCfg.swimSpeed ?? 1.0;
+        const retreatDist = effectiveShadowRetreatDistance(75, curTierCfg.lengthPx);
+        const approachAngle = 0.24;
 
         let fishX: number;
         let fishY: number;
         let fishAngle: number;
+        let isRecoil = false;
 
         if (isBite) {
-          // Thrashing on bobber
           const thrash = Math.sin(elapsed * 0.04 * curTierCfg.wiggleSpeed) * 8;
           fishX = bobberX + Math.cos(elapsed * 0.02) * 6;
           fishY = bobberY + 6 + thrash;
           fishAngle = Math.atan2(bobberY - fishY, bobberX - fishX);
         } else if (isNibble) {
-          // Darting forward to nibble then recoiling
-          const nibbleCycle = (elapsed % 1200) / 1200;
-          const dist = swimRadius * (0.4 + Math.sin(nibbleCycle * Math.PI) * 0.5);
-          fishX = bobberX + Math.cos(1.2) * dist;
-          fishY = bobberY + Math.sin(1.2) * dist;
-          fishAngle = Math.atan2(bobberY - fishY, bobberX - fishX);
+          const cycleMs = elapsed % 1600;
+          const pose = fishNibblePose(cycleMs, 1180, approachAngle, {
+            retreatDistancePx: retreatDist,
+            dashSpeedFactor: 1.4,
+          });
+          fishX = bobberX + pose.x;
+          fishY = bobberY + pose.y;
+          fishAngle = pose.angle;
+          isRecoil = pose.isRecoil;
         } else {
-          // Calmly circling the float
-          const swimAngle = elapsed * 0.0009 * swimSpeedVal;
-          fishX = bobberX + Math.cos(swimAngle) * swimRadius;
-          fishY = bobberY + Math.sin(swimAngle * 1.4) * (swimRadius * 0.5);
-          fishAngle = swimAngle + Math.PI / 2;
+          const sway = Math.sin(elapsed * 0.003 * (curTierCfg.swimSpeed ?? 1.0)) * 5;
+          fishX = bobberX + Math.cos(approachAngle) * (retreatDist + sway);
+          fishY = bobberY + Math.sin(approachAngle) * (retreatDist + sway);
+          fishAngle = approachAngle + Math.PI + Math.cos(elapsed * 0.002) * 0.06;
         }
 
-        drawCanvasOrganicFishShadow(ctx, fishX, fishY, fishAngle, elapsed, curTierCfg, 1, isBite, isNibble);
+        drawCanvasOrganicFishShadow(ctx, fishX, fishY, fishAngle, elapsed, curTierCfg, 1, isBite, isRecoil);
       } else {
-        // ------------------ 6-TIER COMPARISON MATRIX MODE ------------------
+        // ------------------ 8-TIER COMPARISON MATRIX MODE ------------------
         ctx.translate(width / 2, height / 2);
         ctx.scale(zoom, zoom);
 
-        const allTiersList = ([1, 2, 3, 4, 5, 6] as const).map((t) => localTiers[t] ?? SHADOW_TIER_CONFIG[t]);
-        const rowHeight = 78;
+        const allTiersList = SHADOW_TIER_IDS.map((t) => localTiers[t] ?? SHADOW_TIER_CONFIG[t]);
+        const rowHeight = 60;
         const totalHeight = allTiersList.length * rowHeight;
-        const startY = -totalHeight / 2 + 36;
+        const startY = -totalHeight / 2 + 30;
 
         // Pixel Ruler Background Grid
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.15)';
@@ -477,29 +496,44 @@ export function FishShadowAdmin() {
           // Row background highlight for selected tier
           if (isCurrentSelected) {
             ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
-            ctx.fillRect(-380, cy - rowHeight / 2 + 4, 760, rowHeight - 8);
+            ctx.fillRect(-380, cy - rowHeight / 2 + 3, 760, rowHeight - 6);
             ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
             ctx.lineWidth = 1;
-            ctx.strokeRect(-380, cy - rowHeight / 2 + 4, 760, rowHeight - 8);
+            ctx.strokeRect(-380, cy - rowHeight / 2 + 3, 760, rowHeight - 6);
           }
 
           // Gentle swim motion
           const swimAngle = elapsed * 0.001 * tierCfg.swimSpeed + idx * 0.5;
-          const cx = 40 + Math.sin(swimAngle) * 20;
-          const heading = Math.PI + Math.cos(swimAngle) * 0.12;
+          const cx = 55 + Math.sin(swimAngle) * 18;
+          const heading = Math.PI + Math.cos(swimAngle) * 0.1;
 
           drawCanvasOrganicFishShadow(ctx, cx, cy, heading, elapsed, tierCfg, 1, false, false);
 
           // Tier Label & Info on the left
-          ctx.fillStyle = isCurrentSelected ? '#38bdf8' : tierCfg.hasCrown ? '#fbbf24' : '#e2e8f0';
-          ctx.font = isCurrentSelected ? 'bold 13px system-ui, sans-serif' : '12px system-ui, sans-serif';
+          ctx.fillStyle = isCurrentSelected
+            ? '#38bdf8'
+            : tierCfg.hasEternalRings
+              ? '#e879f9'
+              : tierCfg.hasDivineHalo
+                ? '#fde68a'
+                : tierCfg.hasCrown
+                  ? '#fbbf24'
+                  : '#e2e8f0';
+          ctx.font = isCurrentSelected ? 'bold 12.5px system-ui, sans-serif' : '11.5px system-ui, sans-serif';
           ctx.textAlign = 'right';
-          ctx.fillText(`Cấp ${tierCfg.tier}${tierCfg.hasCrown ? ' 👑' : ''}: ${tierCfg.name}`, -180, cy - 2);
+          const badgeIcon = tierCfg.hasEternalRings
+            ? ' 🌌'
+            : tierCfg.hasDivineHalo
+              ? ' ✨'
+              : tierCfg.hasCrown
+                ? ' 👑'
+                : '';
+          ctx.fillText(`Cấp ${tierCfg.tier}${badgeIcon}: ${tierCfg.name}`, -180, cy - 2);
 
           // Dimension badge
           ctx.fillStyle = '#94a3b8';
-          ctx.font = '11px monospace';
-          ctx.fillText(`${tierCfg.lengthPx} × ${tierCfg.widthPx} px`, -180, cy + 14);
+          ctx.font = '10.5px monospace';
+          ctx.fillText(`${tierCfg.lengthPx} × ${tierCfg.widthPx} px`, -180, cy + 12);
         });
       }
 
@@ -510,6 +544,7 @@ export function FishShadowAdmin() {
     animId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animId);
   }, [
+    activeTab,
     localTiers,
     selectedTier,
     viewMode,
@@ -534,6 +569,8 @@ export function FishShadowAdmin() {
           wiggleSpeed: data.wiggleSpeed,
           hasCrown: data.hasCrown,
           hasGlow: data.hasGlow,
+          hasDivineHalo: data.hasDivineHalo,
+          hasEternalRings: data.hasEternalRings,
         };
       }
       return api<AdminShadowTier[]>('/admin/fish/shadow-tiers', {
@@ -551,8 +588,8 @@ export function FishShadowAdmin() {
       qc.invalidateQueries({ queryKey: ['fishing-shadow-tiers'] });
       useUi.getState().toast({
         kind: 'success',
-        title: 'Đã lưu kích thước bóng cá',
-        body: 'Cấu hình 6 bậc bóng cá đã được đồng bộ toàn server!',
+        title: 'Đã lưu kích thước 8 bậc bóng cá',
+        body: 'Cấu hình 8 bậc bóng cá đã được đồng bộ toàn server!',
       });
     },
   });
@@ -564,7 +601,7 @@ export function FishShadowAdmin() {
       }),
     onSuccess: () => {
       const init: Record<number, AdminShadowTier> = {};
-      for (const t of [1, 2, 3, 4, 5, 6] as const) {
+      for (const t of SHADOW_TIER_IDS) {
         const base = SHADOW_TIER_CONFIG[t];
         init[t] = {
           ...base,
@@ -582,7 +619,7 @@ export function FishShadowAdmin() {
       useUi.getState().toast({
         kind: 'info',
         title: 'Đã khôi phục gốc',
-        body: 'Toàn bộ 6 cấp bóng cá đã được đưa về kích thước tiêu chuẩn ban đầu.',
+        body: 'Toàn bộ 8 cấp bóng cá đã được đưa về kích thước tiêu chuẩn ban đầu.',
       });
     },
   });
@@ -625,7 +662,7 @@ export function FishShadowAdmin() {
   // Preset Configurations
   const applyPreset = (preset: 'default' | 'distinct' | 'giant2x') => {
     const next: Record<number, AdminShadowTier> = { ...localTiers };
-    for (const t of [1, 2, 3, 4, 5, 6] as const) {
+    for (const t of SHADOW_TIER_IDS) {
       const base = SHADOW_TIER_CONFIG[t];
       let lengthPx = base.lengthPx;
       let widthPx = base.widthPx;
@@ -633,12 +670,23 @@ export function FishShadowAdmin() {
       const wiggleSpeed = base.wiggleSpeed;
       const hasCrown = base.hasCrown ?? false;
       const hasGlow = base.hasGlow ?? false;
+      const hasDivineHalo = base.hasDivineHalo ?? false;
+      const hasEternalRings = base.hasEternalRings ?? false;
 
       if (preset === 'default') {
         lengthPx = base.lengthPx;
         widthPx = base.widthPx;
       } else if (preset === 'distinct') {
-        const scaleMap = { 1: 1.0, 2: 1.25, 3: 1.5, 4: 1.8, 5: 2.2, 6: 2.8 };
+        const scaleMap: Record<FishShadowTier, number> = {
+          1: 1.0,
+          2: 1.25,
+          3: 1.5,
+          4: 1.8,
+          5: 2.2,
+          6: 2.6,
+          7: 3.0,
+          8: 3.4,
+        };
         lengthPx = Math.round(base.lengthPx * scaleMap[t]);
         widthPx = Math.round(base.widthPx * scaleMap[t]);
       } else if (preset === 'giant2x') {
@@ -662,6 +710,8 @@ export function FishShadowAdmin() {
         wiggleSpeed,
         hasCrown,
         hasGlow,
+        hasDivineHalo,
+        hasEternalRings,
       };
     }
     setLocalTiers(next as Record<FishShadowTier, AdminShadowTier>);
@@ -670,7 +720,6 @@ export function FishShadowAdmin() {
   const currentTierData = localTiers[selectedTier] ?? SHADOW_TIER_CONFIG[selectedTier];
   const currentMeta = TIER_METADATA[selectedTier];
 
-  // Tier badge color mapping to Tailwind classes
   return (
     <div className="fstudio-root">
       {/* ── Header ── */}
@@ -678,106 +727,93 @@ export function FishShadowAdmin() {
         <div className="fstudio-header-title">
           <Fish size={22} style={{ color: 'var(--primary)', flexShrink: 0 }} />
           <div>
-            <div className="row" style={{ gap: 8 }}>
-              <h2>Studio Quản Trị Kích Thước Bóng Cá</h2>
-              <span className="pill pill-primary">Chuẩn 6 Bậc (Tier 1 - 6)</span>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <h2>Studio Quản Trị Bóng Cá & Sự Kiện Cá Thần</h2>
+              <span className="pill pill-primary">Hệ 8 Bậc (Tier 1 - 8) · 4 Chuyên Mục</span>
             </div>
             <p className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-              Tinh chỉnh chiều dài, chiều rộng, vương miện và hiệu ứng bơi lội với khung xem trước thực tế
-              trong hồ nước.
+              Tinh chỉnh bóng cá 8 bậc, bóng riêng cho {allFish.length} loài, tính cách nhử mồi và triệu hồi
+              Cá Thần Livestream trực tiếp.
             </p>
           </div>
         </div>
 
-        <div className="row" style={{ gap: 8 }}>
-          <Button
-            variant="ghost"
-            size="sm"
-            loading={resetAllMutation.isPending}
-            onClick={() => resetAllMutation.mutate()}
-            style={{ color: 'var(--danger)', fontSize: 12 }}
-          >
-            <RotateCcw size={14} /> Khôi Phục Gốc
-          </Button>
+        {activeTab === 'tiers' && (
+          <div className="row" style={{ gap: 8 }}>
+            <Button
+              variant="ghost"
+              size="sm"
+              loading={resetAllMutation.isPending}
+              onClick={() => resetAllMutation.mutate()}
+              style={{ color: 'var(--danger)', fontSize: 12 }}
+            >
+              <RotateCcw size={14} /> Khôi Phục 8 Bậc Gốc
+            </Button>
 
-          <Button
-            variant="primary"
-            size="sm"
-            loading={saveAllMutation.isPending}
-            onClick={() => saveAllMutation.mutate()}
-            style={{ fontSize: 12, fontWeight: 700 }}
-          >
-            <Save size={14} /> Lưu Cấu Hình Toàn Server
-          </Button>
-        </div>
+            <Button
+              variant="primary"
+              size="sm"
+              loading={saveAllMutation.isPending}
+              onClick={() => saveAllMutation.mutate()}
+              style={{ fontSize: 12, fontWeight: 700 }}
+            >
+              <Save size={14} /> Lưu 8 Bậc Bóng Cá
+            </Button>
+          </div>
+        )}
       </div>
 
-      {/* ── Subtab Navigation ── */}
-      <div className="tabs" role="tablist" style={{ width: '100%', padding: 4 }}>
+      {/* ── Subtab Navigation (4 Tabs) ── */}
+      <div className="fstudio-tabs" role="tablist">
         <button
           type="button"
           role="tab"
-          className="tab"
+          className="fstudio-tab"
           aria-selected={activeTab === 'tiers'}
           onClick={() => setActiveTab('tiers')}
-          style={{
-            flex: 1,
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            height: 38,
-            fontWeight: activeTab === 'tiers' ? 700 : 600,
-          }}
         >
-          <Sliders size={15} /> Cấu Hình 6 Bậc Chuẩn (Tier 1 - Tier 6)
+          <Sliders size={15} /> 1. Cấu Hình 8 Bậc Chuẩn
         </button>
         <button
           type="button"
           role="tab"
-          className="tab"
+          className="fstudio-tab"
           aria-selected={activeTab === 'species'}
           onClick={() => setActiveTab('species')}
-          style={{
-            flex: 1,
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            height: 38,
-            fontWeight: activeTab === 'species' ? 700 : 600,
-          }}
         >
-          <Fish size={15} /> Tùy Chỉnh Theo Từng Loài Cá Cụ Thể ({allFish.length})
+          <Fish size={15} /> 2. Bóng Theo Từng Loài ({allFish.length})
         </button>
         <button
           type="button"
           role="tab"
-          className="tab"
+          className="fstudio-tab"
           aria-selected={activeTab === 'behavior'}
           onClick={() => setActiveTab('behavior')}
+        >
+          <Clock size={15} /> 3. Tính Cách & Nhịp Đớp Mồi
+        </button>
+        <button
+          type="button"
+          role="tab"
+          className="fstudio-tab"
+          aria-selected={activeTab === 'mythic'}
+          onClick={() => setActiveTab('mythic')}
           style={{
-            flex: 1,
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            height: 38,
-            fontWeight: activeTab === 'behavior' ? 700 : 600,
+            color: activeTab === 'mythic' ? '#dc2626' : undefined,
           }}
         >
-          <Clock size={15} /> Tinh Chỉnh Nhịp Đớp & Thời Gian Chờ (Bite Timing)
+          <Radio size={15} color="#ef4444" /> 4. Triệu Hồi Cá Thần LIVE
         </button>
       </div>
 
-      {/* ── TAB 1: Cấu Hình 6 Bậc ── */}
+      {/* ── TAB 1: Cấu Hình 8 Bậc ── */}
       {activeTab === 'tiers' && (
         <div className="fstudio-workbench">
           {/* Left Sidebar Controls */}
           <div className="fstudio-sidebar">
-            {/* 6-Tier Grid Selector */}
+            {/* 8-Tier Grid Selector */}
             <div className="fstudio-tier-grid">
-              {([1, 2, 3, 4, 5, 6] as const).map((t) => {
+              {SHADOW_TIER_IDS.map((t) => {
                 const data = localTiers[t] ?? SHADOW_TIER_CONFIG[t];
                 const isSel = selectedTier === t;
 
@@ -945,7 +981,7 @@ export function FishShadowAdmin() {
                 />
               </div>
 
-              {/* Crown & Glow Toggles */}
+              {/* Crown, Glow, Divine Halo & Eternal Rings Toggles */}
               <div className="fstudio-check-group">
                 <label className={`fstudio-check-card ${currentTierData.hasCrown ? 'checked' : ''}`}>
                   <input
@@ -965,6 +1001,26 @@ export function FishShadowAdmin() {
                   />
                   <Sparkles size={14} color="#0284c7" />
                   <span>Quầng Sáng Thần Bí</span>
+                </label>
+
+                <label className={`fstudio-check-card ${currentTierData.hasDivineHalo ? 'checked' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={currentTierData.hasDivineHalo ?? false}
+                    onChange={(e) => updateTier(selectedTier, { hasDivineHalo: e.target.checked })}
+                  />
+                  <Crown size={14} color="#eab308" />
+                  <span>Thánh Hoàn Bạch Kim</span>
+                </label>
+
+                <label className={`fstudio-check-card ${currentTierData.hasEternalRings ? 'checked' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={currentTierData.hasEternalRings ?? false}
+                    onChange={(e) => updateTier(selectedTier, { hasEternalRings: e.target.checked })}
+                  />
+                  <Sparkles size={14} color="#a855f7" />
+                  <span>Tinh Hoàn Vĩnh Hằng</span>
                 </label>
               </div>
 
@@ -1012,7 +1068,7 @@ export function FishShadowAdmin() {
                     className={`fstudio-glass-btn ${viewMode === 'matrix' ? 'active' : ''}`}
                   >
                     <Ruler size={13} />
-                    So Sánh Cả 6 Bậc
+                    So Sánh Cả 8 Bậc
                   </button>
                 </div>
 
@@ -1114,8 +1170,8 @@ export function FishShadowAdmin() {
             >
               <span style={{ color: 'var(--primary)', fontWeight: 700 }}>💡 Mẹo:</span>
               <span>
-                Chuyển sang chế độ <strong>So Sánh Cả 6 Bậc</strong> để xem tương quan kích thước trực quan
-                của toàn bộ 6 cấp bóng cá cùng lúc.
+                Chuyển sang chế độ <strong>So Sánh Cả 8 Bậc</strong> để xem tương quan kích thước trực quan
+                của toàn bộ 8 cấp bóng cá (bao gồm Thánh Hoàn Bạch Kim và Tinh Hoàn Vĩnh Hằng).
               </span>
             </div>
           </div>
@@ -1124,7 +1180,16 @@ export function FishShadowAdmin() {
 
       {/* ── TAB 2: Theo Loài Cá ── */}
       {activeTab === 'species' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+            minWidth: 0,
+            width: '100%',
+            maxWidth: '100%',
+          }}
+        >
           {/* Species Search and Filter Bar */}
           <div
             className="card"
@@ -1135,6 +1200,7 @@ export function FishShadowAdmin() {
               flexWrap: 'wrap',
               gap: 12,
               padding: '12px 16px',
+              minWidth: 0,
             }}
           >
             <div style={{ position: 'relative', flex: 1, minWidth: 260 }}>
@@ -1156,7 +1222,7 @@ export function FishShadowAdmin() {
               />
             </div>
 
-            <div className="row" style={{ gap: 6 }}>
+            <div className="row" style={{ gap: 6, flexShrink: 0 }}>
               <button
                 type="button"
                 onClick={() => setFishStatusFilter('all')}
@@ -1191,7 +1257,10 @@ export function FishShadowAdmin() {
               alignItems: 'center',
               gap: 8,
               overflowX: 'auto',
-              paddingBottom: 4,
+              paddingBottom: 6,
+              minWidth: 0,
+              width: '100%',
+              maxWidth: '100%',
             }}
           >
             {filteredSpecies.map((f) => {
@@ -1215,7 +1284,7 @@ export function FishShadowAdmin() {
                     borderColor: isSelected ? 'var(--primary)' : 'var(--line-2)',
                     background: isSelected ? 'var(--primary-soft)' : 'var(--surface)',
                     boxShadow: isSelected ? '0 0 0 2px var(--primary-glow)' : 'var(--shadow-1)',
-                    transition: 'all 0.12s',
+                    transition: 'background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease',
                   }}
                 >
                   <img
@@ -1264,6 +1333,9 @@ export function FishShadowAdmin() {
           onSelectSpecies={(id) => setSelectedFishId(id)}
         />
       )}
+
+      {/* ── TAB 4: Triệu Hồi Cá Thần LIVE ── */}
+      {activeTab === 'mythic' && <MythicFishEventAdmin allFish={allFish} />}
     </div>
   );
 }
@@ -1271,7 +1343,7 @@ export function FishShadowAdmin() {
 // ---------------------------------------------------------------- Canvas Artists
 
 /** Draws Authentic Cozy Wooden Skiff Boat */
-function drawAuthenticFishingBoat(ctx: CanvasRenderingContext2D, x: number, y: number, time: number) {
+export function drawAuthenticFishingBoat(ctx: CanvasRenderingContext2D, x: number, y: number, time: number) {
   ctx.save();
   ctx.translate(x, y);
 
@@ -1376,7 +1448,7 @@ function drawAuthenticFishingBoat(ctx: CanvasRenderingContext2D, x: number, y: n
 }
 
 /** Draws Authentic Player Character with drawAvatar, Rod and Crowned Nameplate */
-function drawAuthenticPlayerCharacter(
+export function drawAuthenticPlayerCharacter(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,

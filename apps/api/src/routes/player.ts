@@ -1,12 +1,14 @@
 import { fameTitle } from '@cozy/economy';
 import {
   FISH,
+  SHADOW_TIER_IDS,
   sanitizeAppearance,
   SHADOW_TIER_CONFIG,
   DEFAULT_FISHING_BEHAVIOR_CONFIG,
   type FishingBehaviorConfig,
   type ShadowTierInfo,
   type ShadowTierOverride,
+  type TensionTelemetryPayload,
 } from '@cozy/game-data';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -16,11 +18,24 @@ import { withTx } from '../db.js';
 import { AppError, badRequest, conflict, notFound } from '../errors.js';
 import { getPresence } from '../redis.js';
 import * as activities from '../services/activities.js';
+import * as mythicFish from '../services/mythic-fish.js';
 import * as ai from '../services/ai.js';
 import * as events from '../services/events.js';
 import { completeOnboardingStep, createPlayerRecords, playerSummary } from '../services/players.js';
 import * as shop from '../services/shop.js';
 import * as backpack from '../services/backpack.js';
+import {
+  checkLoginLockout,
+  checkOtpDailyIpQuota,
+  clearLoginFailures,
+  enforceRateLimit,
+  generateSecureOtp,
+  recordLoginFailure,
+  resolveClientIp,
+  storeOtpCode,
+  verifyAndConsumeOtp,
+} from '../services/security.js';
+import { sanitizeUserText } from '../services/text-sanitize.js';
 
 const idem = (headers: Record<string, unknown>) => {
   const v = headers['idempotency-key'];
@@ -28,6 +43,9 @@ const idem = (headers: Record<string, unknown>) => {
     throw badRequest('idempotency_key_required', 'Missing Idempotency-Key header.');
   return v;
 };
+
+const optionalIdem = (headers: Record<string, unknown>) =>
+  headers['idempotency-key'] ? idem(headers) : undefined;
 
 const credentials = z.object({
   email: z.string().trim().toLowerCase().email().max(200),
@@ -49,9 +67,10 @@ const registration = credentials.extend({
 const run = z.object({ runId: z.string().uuid(), nonce: z.string().min(10).max(64) });
 
 export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
-  const authLimit = {
-    config: { rateLimit: { max: ctx.config.AUTH_RATE_LIMIT_PER_MIN, timeWindow: '1 minute' } },
-  };
+  const otpPerMin = () =>
+    ctx.config.AUTH_RATE_LIMIT_PER_MIN >= 100
+      ? ctx.config.AUTH_RATE_LIMIT_PER_MIN
+      : Math.min(5, ctx.config.AUTH_RATE_LIMIT_PER_MIN);
 
   app.get('/auth/config', async () => {
     return {
@@ -59,7 +78,14 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     };
   });
 
-  app.post('/auth/send-otp', authLimit, async (req) => {
+  app.post('/auth/send-otp', async (req, reply) => {
+    const ip = req.clientIp ?? resolveClientIp(req, ctx.config);
+    await enforceRateLimit(ctx, reply, { bucket: 'auth.otp', max: otpPerMin(), windowMs: 60_000 }, ip, {
+      ip,
+      route: '/auth/send-otp',
+    });
+    await checkOtpDailyIpQuota(ctx, ip);
+
     const body = sendOtpSchema.parse(req.body);
     const taken = await ctx.db.query<{ id: string; email_verified: boolean }>(
       'SELECT id, coalesce(email_verified, true) AS email_verified FROM users WHERE lower(email) = $1',
@@ -67,33 +93,38 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     );
     const existing = taken.rows[0];
 
-    if (body.mode === 'register') {
-      if (existing && existing.email_verified) {
-        throw conflict('email_taken', 'Tài khoản với email này đã tồn tại. Vui lòng đăng nhập.');
-      }
-    } else if (body.mode === 'reverify') {
-      if (!existing) {
-        throw notFound('Không tìm thấy tài khoản với email này.');
-      }
-      if (existing.email_verified) {
-        throw badRequest(
-          'already_verified',
-          'Tài khoản này đã được xác thực email. Bạn có thể đăng nhập bình thường.',
-        );
-      }
-    }
-
     const cooldownKey = `otp:cooldown:${body.email}`;
     const inCooldown = await ctx.redis.get(cooldownKey);
     if (inCooldown) {
       const ttl = await ctx.redis.ttl(cooldownKey);
-      throw badRequest('cooldown', `Vui lòng đợi ${ttl > 0 ? ttl : 60} giây trước khi gửi lại mã OTP.`);
+      const sec = ttl > 0 ? ttl : 60;
+      reply.header('retry-after', String(sec));
+      throw new AppError(
+        429,
+        'cooldown',
+        `Vui lòng đợi ${sec} giây trước khi gửi lại mã OTP.`,
+        { retryAfterSec: sec, bucket: 'auth.otp' },
+        sec,
+      );
     }
 
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const otpKey = `otp:register:${body.email}`;
-    await ctx.redis.set(otpKey, otpCode, 'EX', 300);
+    // Anti-enumeration: never disclose whether an email is already registered or unverified.
+    const shouldActuallySend =
+      body.mode === 'register'
+        ? !(existing && existing.email_verified)
+        : Boolean(existing && !existing.email_verified);
+
     await ctx.redis.set(cooldownKey, '1', 'EX', 60);
+
+    if (!shouldActuallySend) {
+      return {
+        ok: true,
+        message: 'Nếu địa chỉ email hợp lệ, mã OTP đã được gửi đến hộp thư của bạn.',
+      };
+    }
+
+    const otpCode = generateSecureOtp();
+    await storeOtpCode(ctx, body.email, otpCode, 300);
 
     try {
       const sent = await ctx.mailer.sendOtpEmail(body.email, otpCode);
@@ -107,14 +138,24 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
       );
     }
 
-    return { ok: true, message: 'Mã OTP đã được gửi đến email của bạn.' };
+    return {
+      ok: true,
+      message: 'Nếu địa chỉ email hợp lệ, mã OTP đã được gửi đến hộp thư của bạn.',
+    };
   });
 
-  app.post('/auth/reverify', authLimit, async (req) => {
+  app.post('/auth/reverify', async (req, reply) => {
+    const ip = req.clientIp ?? resolveClientIp(req, ctx.config);
+    await enforceRateLimit(ctx, reply, { bucket: 'auth.otp', max: otpPerMin(), windowMs: 60_000 }, ip, {
+      ip,
+      route: '/auth/reverify',
+    });
     const reverifySchema = credentials.extend({
       otp: z.string().trim().length(6),
     });
     const body = reverifySchema.parse(req.body);
+    await checkLoginLockout(ctx, reply, body.email, ip);
+
     const r = await ctx.db.query<{ id: string; password_hash: string; status: string }>(
       'SELECT id, password_hash, status FROM users WHERE lower(email) = $1',
       [body.email],
@@ -124,15 +165,24 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
       u?.password_hash ?? '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$ZmFrZWhhc2hmYWtlaGFzaA',
       body.password,
     );
-    if (!u || !ok) throw new AppError(401, 'invalid_credentials', 'Email hoặc mật khẩu không chính xác.');
+    if (!u || !ok) {
+      const fail = await recordLoginFailure(ctx, body.email, ip, '/auth/reverify');
+      if (fail.locked && fail.retryAfterSec) {
+        reply.header('retry-after', String(fail.retryAfterSec));
+        throw new AppError(
+          429,
+          'account_locked',
+          `Tài khoản tạm thời bị khóa do đăng nhập sai nhiều lần. Vui lòng thử lại sau ${fail.retryAfterSec} giây.`,
+          { retryAfterSec: fail.retryAfterSec },
+          fail.retryAfterSec,
+        );
+      }
+      throw new AppError(401, 'invalid_credentials', 'Email hoặc mật khẩu không chính xác.');
+    }
     if (u.status === 'suspended') throw new AppError(403, 'suspended', 'Tài khoản này đã bị tạm khóa.');
 
-    const otpKey = `otp:register:${body.email}`;
-    const storedOtp = await ctx.redis.get(otpKey);
-    if (!storedOtp || storedOtp !== body.otp) {
-      throw badRequest('invalid_otp', 'Mã OTP không chính xác hoặc đã hết hạn.');
-    }
-    await ctx.redis.del(otpKey);
+    await verifyAndConsumeOtp(ctx, body.email, body.otp, ip);
+    await clearLoginFailures(ctx, body.email, ip);
 
     await ctx.db.query(
       'UPDATE users SET email_verified = true, email_verified_at = now(), last_login_at = now() WHERE id = $1',
@@ -140,25 +190,29 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     );
 
     const token = await createSession(ctx.db, u.id, ctx.config.SESSION_TTL_DAYS, {
-      ip: req.ip,
+      ip,
       userAgent: req.headers['user-agent'],
+      maxSessions: ctx.config.MAX_ACTIVE_SESSIONS_PER_USER,
     });
     return { token, user: await playerSummary(ctx.db, u.id) };
   });
 
-  app.post('/auth/register', authLimit, async (req) => {
+  app.post('/auth/register', async (req, reply) => {
+    const ip = req.clientIp ?? resolveClientIp(req, ctx.config);
+    await enforceRateLimit(
+      ctx,
+      reply,
+      { bucket: 'auth.register', max: ctx.config.AUTH_RATE_LIMIT_PER_MIN, windowMs: 60_000 },
+      ip,
+      { ip, route: '/auth/register' },
+    );
     const body = registration.parse(req.body);
 
     if (ctx.config.REQUIRE_EMAIL_VERIFICATION) {
       if (!body.otp) {
         throw badRequest('otp_required', 'Vui lòng nhập mã OTP đã nhận qua email.');
       }
-      const otpKey = `otp:register:${body.email}`;
-      const storedOtp = await ctx.redis.get(otpKey);
-      if (!storedOtp || storedOtp !== body.otp) {
-        throw badRequest('invalid_otp', 'Mã OTP không chính xác hoặc đã hết hạn.');
-      }
-      await ctx.redis.del(otpKey);
+      await verifyAndConsumeOtp(ctx, body.email, body.otp, ip);
     }
 
     const passwordHash = await hashPassword(body.password);
@@ -181,14 +235,25 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
       return id;
     });
     const token = await createSession(ctx.db, userId, ctx.config.SESSION_TTL_DAYS, {
-      ip: req.ip,
+      ip,
       userAgent: req.headers['user-agent'],
+      maxSessions: ctx.config.MAX_ACTIVE_SESSIONS_PER_USER,
     });
     return { token, user: await playerSummary(ctx.db, userId) };
   });
 
-  app.post('/auth/login', authLimit, async (req) => {
+  app.post('/auth/login', async (req, reply) => {
+    const ip = req.clientIp ?? resolveClientIp(req, ctx.config);
+    await enforceRateLimit(
+      ctx,
+      reply,
+      { bucket: 'auth.login', max: ctx.config.AUTH_RATE_LIMIT_PER_MIN, windowMs: 60_000 },
+      ip,
+      { ip, route: '/auth/login' },
+    );
     const body = credentials.parse(req.body);
+    await checkLoginLockout(ctx, reply, body.email, ip);
+
     const r = await ctx.db.query<{
       id: string;
       password_hash: string;
@@ -204,15 +269,28 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
       u?.password_hash ?? '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$ZmFrZWhhc2hmYWtlaGFzaA',
       body.password,
     );
-    if (!u || !ok) throw new AppError(401, 'invalid_credentials', 'Email or password is incorrect.');
+    if (!u || !ok) {
+      const fail = await recordLoginFailure(ctx, body.email, ip, '/auth/login');
+      if (fail.locked && fail.retryAfterSec) {
+        reply.header('retry-after', String(fail.retryAfterSec));
+        throw new AppError(
+          429,
+          'account_locked',
+          `Tài khoản tạm thời bị khóa do đăng nhập sai nhiều lần. Vui lòng thử lại sau ${fail.retryAfterSec} giây.`,
+          { retryAfterSec: fail.retryAfterSec },
+          fail.retryAfterSec,
+        );
+      }
+      throw new AppError(401, 'invalid_credentials', 'Email or password is incorrect.');
+    }
     if (u.status === 'suspended') throw new AppError(403, 'suspended', 'This account is suspended.');
+    await clearLoginFailures(ctx, body.email, ip);
     if (!u.email_verified) {
-      const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-      const otpKey = `otp:register:${body.email}`;
+      const otpCode = generateSecureOtp();
       const cooldownKey = `otp:cooldown:${body.email}`;
       const inCooldown = await ctx.redis.get(cooldownKey);
       if (!inCooldown) {
-        await ctx.redis.set(otpKey, otpCode, 'EX', 300);
+        await storeOtpCode(ctx, body.email, otpCode, 300);
         await ctx.redis.set(cooldownKey, '1', 'EX', 60);
         try {
           await ctx.mailer.sendOtpEmail(body.email, otpCode);
@@ -229,8 +307,9 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     }
     await ctx.db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [u.id]);
     const token = await createSession(ctx.db, u.id, ctx.config.SESSION_TTL_DAYS, {
-      ip: req.ip,
+      ip,
       userAgent: req.headers['user-agent'],
+      maxSessions: ctx.config.MAX_ACTIVE_SESSIONS_PER_USER,
     });
     return { token, user: await playerSummary(ctx.db, u.id) };
   });
@@ -245,17 +324,26 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     return playerSummary(ctx.db, user.id);
   });
 
-  app.post('/player/send-verification-otp', async (req) => {
+  app.post('/player/send-verification-otp', async (req, reply) => {
     const user = requireUser(req);
+    const ip = req.clientIp ?? resolveClientIp(req, ctx.config);
+    await checkOtpDailyIpQuota(ctx, ip);
     const cooldownKey = `otp:cooldown:${user.email}`;
     const inCooldown = await ctx.redis.get(cooldownKey);
     if (inCooldown) {
       const ttl = await ctx.redis.ttl(cooldownKey);
-      throw badRequest('cooldown', `Vui lòng đợi ${ttl > 0 ? ttl : 60} giây trước khi gửi lại mã OTP.`);
+      const sec = ttl > 0 ? ttl : 60;
+      reply.header('retry-after', String(sec));
+      throw new AppError(
+        429,
+        'cooldown',
+        `Vui lòng đợi ${sec} giây trước khi gửi lại mã OTP.`,
+        { retryAfterSec: sec, bucket: 'auth.otp' },
+        sec,
+      );
     }
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const otpKey = `otp:register:${user.email}`;
-    await ctx.redis.set(otpKey, otpCode, 'EX', 300);
+    const otpCode = generateSecureOtp();
+    await storeOtpCode(ctx, user.email, otpCode, 300);
     await ctx.redis.set(cooldownKey, '1', 'EX', 60);
     try {
       const sent = await ctx.mailer.sendOtpEmail(user.email, otpCode);
@@ -269,13 +357,9 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post('/player/verify-email', async (req) => {
     const user = requireUser(req);
+    const ip = req.clientIp ?? resolveClientIp(req, ctx.config);
     const body = z.object({ otp: z.string().trim().length(6) }).parse(req.body);
-    const otpKey = `otp:register:${user.email}`;
-    const storedOtp = await ctx.redis.get(otpKey);
-    if (!storedOtp || storedOtp !== body.otp) {
-      throw badRequest('invalid_otp', 'Mã OTP không chính xác hoặc đã hết hạn.');
-    }
-    await ctx.redis.del(otpKey);
+    await verifyAndConsumeOtp(ctx, user.email, body.otp, ip);
     await ctx.db.query('UPDATE users SET email_verified = true, email_verified_at = now() WHERE id = $1', [
       user.id,
     ]);
@@ -313,27 +397,76 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
       .object({ appearance: z.unknown(), statusText: z.string().trim().max(60).default('') })
       .parse(req.body);
     const appearance = sanitizeAppearance(body.appearance);
+    const cleanStatus = sanitizeUserText(body.statusText, { maxLen: 60 });
     await withTx(ctx.db, async (tx) => {
       await tx.query(
         'UPDATE profiles SET appearance = $2, status_text = $3, updated_at = now() WHERE user_id = $1',
-        [user.id, JSON.stringify(appearance), body.statusText],
+        [user.id, JSON.stringify(appearance), cleanStatus],
       );
       await completeOnboardingStep(tx, user.id, 'avatar');
     });
     const summary = await playerSummary(ctx.db, user.id);
     await ctx.redis.publish(
       'player:appearance',
-      JSON.stringify({ userId: user.id, appearance: summary!.appearance, statusText: body.statusText }),
+      JSON.stringify({ userId: user.id, appearance: summary!.appearance, statusText: cleanStatus }),
     );
     return summary;
   });
 
   // ---------------------------------------------------------------- activities
   app.get('/activities', async (req) => activities.activitySummary(ctx, requireUser(req).id));
-  app.post('/activities/fishing/start', async (req) => activities.startFishing(ctx, requireUser(req).id));
+  app.post('/activities/fishing/start', async (req) => {
+    const body = z
+      .object({ castPowerRatio: z.number().min(0).max(1).optional() })
+      .optional()
+      .parse(req.body ?? {});
+    return activities.startFishing(ctx, requireUser(req).id, body);
+  });
+  app.post('/activities/fishing/mythic-hook', async (req) =>
+    activities.startMythicFishHook(ctx, requireUser(req).id),
+  );
+  app.post('/activities/fishing/mythic-release', async (req) => {
+    const user = requireUser(req);
+    const body = z
+      .object({
+        eventId: z.string().uuid(),
+        reason: z.enum(['line_snapped', 'escaped', 'timeout']).default('line_snapped'),
+      })
+      .parse(req.body);
+    const pRes = await ctx.db.query<{ display_name: string }>(
+      `SELECT display_name FROM profiles WHERE user_id = $1`,
+      [user.id],
+    );
+    const updated = await mythicFish.releaseMythicFishOnFail({
+      ctx,
+      eventId: body.eventId,
+      userId: user.id,
+      userName: pRes.rows[0]?.display_name ?? 'Cần Thủ',
+      reason: body.reason,
+    });
+    return { ok: true, active: updated };
+  });
+  app.get('/activities/fishing/mythic-event', async () => mythicFish.getActiveMythicFish(ctx));
   app.post('/activities/fishing/complete', async (req) => {
-    const b = run.parse(req.body);
-    return activities.completeFishing(ctx, requireUser(req).id, b.runId, b.nonce);
+    const b = run
+      .extend({
+        tensionTelemetry: z
+          .object({
+            holdIntervals: z
+              .array(z.object({ startMs: z.number().min(0), endMs: z.number().min(0) }))
+              .max(300),
+            durationMs: z.number().min(0).max(60000),
+          })
+          .optional(),
+      })
+      .parse(req.body);
+    return activities.completeFishing(
+      ctx,
+      requireUser(req).id,
+      b.runId,
+      b.nonce,
+      b.tensionTelemetry as TensionTelemetryPayload | undefined,
+    );
   });
   app.get('/activities/fishing/journal', async (req) => activities.getFishJournal(ctx, requireUser(req).id));
   app.get('/activities/fishing/species', async () => {
@@ -358,7 +491,7 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     const overrides = (typeof raw === 'string' ? JSON.parse(raw) : raw) as
       Record<string, ShadowTierOverride> | undefined;
     const result: Record<number, ShadowTierInfo> = {};
-    for (const tier of [1, 2, 3, 4, 5, 6] as const) {
+    for (const tier of SHADOW_TIER_IDS) {
       const base = SHADOW_TIER_CONFIG[tier];
       const o = overrides?.[String(tier)] ?? overrides?.[tier];
       result[tier] = {
@@ -369,6 +502,8 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
         wiggleSpeed: o?.wiggleSpeed ?? base.wiggleSpeed,
         hasCrown: o?.hasCrown ?? base.hasCrown,
         hasGlow: o?.hasGlow ?? base.hasGlow,
+        hasDivineHalo: o?.hasDivineHalo ?? base.hasDivineHalo,
+        hasEternalRings: o?.hasEternalRings ?? base.hasEternalRings,
       };
     }
     return result;
@@ -418,6 +553,70 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     const b = run.extend({ sequence: z.array(z.string().max(20)).max(10) }).parse(req.body);
     return activities.completeCafe(ctx, requireUser(req).id, b.runId, b.nonce, b.sequence);
   });
+  app.post('/activities/comga_fryer/start', async (req) =>
+    activities.startComgaActivity(ctx, requireUser(req).id),
+  );
+  app.post('/activities/comga_fryer/complete', async (req) => {
+    const b = run
+      .extend({
+        hitPositions: z.array(z.number().min(0).max(1)).min(1).max(5).optional(),
+        hitOffsets: z.array(z.number().min(-1).max(1)).min(1).max(5).optional(),
+        chosenSauce: z.enum(['mam_toi_ot', 'xi_dau_hanh_phi']),
+      })
+      .parse(req.body);
+    return activities.completeComgaActivity(ctx, requireUser(req).id, b.runId, b.nonce, {
+      hitPositions: b.hitPositions,
+      hitOffsets: b.hitOffsets,
+      chosenSauce: b.chosenSauce,
+    });
+  });
+  app.post('/activities/cyber_esports/start', async (req) =>
+    activities.startCyberActivity(ctx, requireUser(req).id),
+  );
+  app.post('/activities/cyber_esports/complete', async (req) => {
+    const b = run
+      .extend({
+        hits: z
+          .array(
+            z.object({
+              id: z.number().int().min(0).max(30),
+              col: z.number().int().min(0).max(10),
+              reactionMs: z.number().min(0).max(30000),
+            }),
+          )
+          .max(20),
+      })
+      .parse(req.body);
+    return activities.completeCyberActivity(ctx, requireUser(req).id, b.runId, b.nonce, {
+      hits: b.hits,
+    });
+  });
+  app.post('/activities/company_bugfix/start', async (req) =>
+    activities.startCompanyActivity(ctx, requireUser(req).id),
+  );
+  app.post('/activities/company_bugfix/complete', async (req) => {
+    const b = run
+      .extend({
+        selectedStepIds: z.array(z.string().min(1).max(50)).max(8),
+      })
+      .parse(req.body);
+    return activities.completeCompanyActivity(ctx, requireUser(req).id, b.runId, b.nonce, {
+      selectedStepIds: b.selectedStepIds,
+    });
+  });
+  app.post('/activities/dntu_scholar/start', async (req) =>
+    activities.startDntuActivity(ctx, requireUser(req).id),
+  );
+  app.post('/activities/dntu_scholar/complete', async (req) => {
+    const b = run
+      .extend({
+        answers: z.array(z.number().int().min(-1).max(3)).length(3),
+      })
+      .parse(req.body);
+    return activities.completeDntuActivity(ctx, requireUser(req).id, b.runId, b.nonce, {
+      answers: b.answers,
+    });
+  });
   app.post('/activities/cancel', async (req) => {
     const b = z.object({ runId: z.string().uuid() }).parse(req.body);
     await activities.cancelRun(ctx, requireUser(req).id, b.runId);
@@ -440,7 +639,9 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/shop', async (req) => shop.catalog(ctx.db, requireUser(req).id));
   app.post('/shop/buy', async (req) => {
     const user = requireUser(req);
-    const b = z.object({ itemId: z.string().max(60), quantity: z.number().int().default(1) }).parse(req.body);
+    const b = z
+      .object({ itemId: z.string().min(1).max(60), quantity: z.number().int().min(1).max(10).default(1) })
+      .parse(req.body);
     return shop.buyItem(ctx, user.id, b.itemId, b.quantity, idem(req.headers));
   });
   app.post('/shop/wishlist', async (req) => {
@@ -491,17 +692,21 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
         name: z.string().trim().min(1).max(40),
         themeId: z.string().max(20),
         published: z.boolean(),
-        objects: z.array(
-          z.object({
-            itemId: z.string().max(60),
-            x: z.number().int(),
-            y: z.number().int(),
-            rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
-          }),
-        ),
+        objects: z
+          .array(
+            z.object({
+              itemId: z.string().max(60),
+              x: z.number().int().min(0).max(50),
+              y: z.number().int().min(0).max(50),
+              rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
+            }),
+          )
+          .max(60),
       })
       .parse(req.body);
-    return shop.saveApartment(ctx, user.id, b);
+    const cleanName = sanitizeUserText(b.name, { maxLen: 40 });
+    if (!cleanName) throw badRequest('invalid_name', 'Tên căn hộ không hợp lệ.');
+    return shop.saveApartment(ctx, user.id, { ...b, name: cleanName });
   });
   app.get('/apartments/:ownerId/guestbook', async (req) => {
     const user = requireUser(req);
@@ -527,21 +732,19 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
       authorName: g.display_name,
     }));
   });
-  app.post(
-    '/apartments/:ownerId/guestbook',
-    { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } },
-    async (req) => {
-      const user = requireUser(req);
-      const { ownerId } = z.object({ ownerId: z.string().uuid() }).parse(req.params);
-      const b = z.object({ message: z.string().trim().min(1).max(200) }).parse(req.body);
-      const apt = await shop.apartmentFor(ctx.db, ownerId, user.id);
-      await ctx.db.query(
-        'INSERT INTO guestbook_entries (apartment_id, author_id, message) VALUES ($1, $2, $3)',
-        [apt.id, user.id, b.message],
-      );
-      return { ok: true };
-    },
-  );
+  app.post('/apartments/:ownerId/guestbook', async (req) => {
+    const user = requireUser(req);
+    const { ownerId } = z.object({ ownerId: z.string().uuid() }).parse(req.params);
+    const b = z.object({ message: z.string().trim().min(1).max(200) }).parse(req.body);
+    const cleanMessage = sanitizeUserText(b.message, { maxLen: 200 });
+    if (!cleanMessage) throw badRequest('empty_message', 'Lời nhắn không được để trống.');
+    const apt = await shop.apartmentFor(ctx.db, ownerId, user.id);
+    await ctx.db.query(
+      'INSERT INTO guestbook_entries (apartment_id, author_id, message) VALUES ($1, $2, $3)',
+      [apt.id, user.id, cleanMessage],
+    );
+    return { ok: true };
+  });
   app.delete('/apartments/me/guestbook/:entryId', async (req) => {
     const user = requireUser(req);
     const { entryId } = z.object({ entryId: z.string().uuid() }).parse(req.params);
@@ -618,6 +821,13 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireUser(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     if (id === user.id) throw badRequest('self', 'You are already your own best friend.');
+    const count = await ctx.db.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM friends WHERE user_id = $1',
+      [user.id],
+    );
+    if ((count.rows[0]?.n ?? 0) >= 200) {
+      throw badRequest('friends_limit', 'Danh sách bạn bè đã đạt giới hạn 200 người.');
+    }
     await ctx.db.query(
       'INSERT INTO friends (user_id, friend_id) SELECT $1, user_id FROM profiles WHERE user_id = $2 ON CONFLICT DO NOTHING',
       [user.id, id],
@@ -642,6 +852,13 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireUser(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     if (id === user.id) throw badRequest('self', 'You cannot mute yourself.');
+    const count = await ctx.db.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM mutes WHERE user_id = $1',
+      [user.id],
+    );
+    if ((count.rows[0]?.n ?? 0) >= 200) {
+      throw badRequest('mutes_limit', 'Danh sách tắt tiếng đã đạt giới hạn 200 người.');
+    }
     await ctx.db.query(
       'INSERT INTO mutes (user_id, muted_id) SELECT $1, user_id FROM profiles WHERE user_id = $2 ON CONFLICT DO NOTHING',
       [user.id, id],
@@ -654,50 +871,53 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     await ctx.db.query('DELETE FROM mutes WHERE user_id = $1 AND muted_id = $2', [user.id, id]);
     return { ok: true };
   });
-  app.post('/reports', { config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req) => {
+  app.post('/reports', async (req) => {
     const user = requireUser(req);
     const b = z
       .object({
         targetId: z.string().uuid(),
         reason: z.enum(['harassment', 'spam', 'cheating', 'inappropriate_name', 'other']),
         details: z.string().trim().max(500).default(''),
-        context: z.record(z.string(), z.unknown()).default({}),
+        context: z.record(z.string().max(64), z.unknown()).default({}),
       })
       .parse(req.body);
     if (b.targetId === user.id) throw badRequest('self', 'You cannot report yourself.');
+    const ctxKeys = Object.keys(b.context);
+    const ctxJson = JSON.stringify(b.context);
+    if (ctxKeys.length > 20 || ctxJson.length > 4096) {
+      throw badRequest('context_too_large', 'Dữ liệu ngữ cảnh báo cáo vượt quá giới hạn cho phép.');
+    }
+    const cleanDetails = sanitizeUserText(b.details, { maxLen: 500, allowNewlines: true });
     await ctx.db.query(
       'INSERT INTO reports (reporter_id, target_id, reason, details, context) VALUES ($1,$2,$3,$4,$5)',
-      [user.id, b.targetId, b.reason, b.details, JSON.stringify(b.context)],
+      [user.id, b.targetId, b.reason, cleanDetails, ctxJson],
     );
     return { ok: true };
   });
 
   // ---------------------------------------------------------------- AI rewards
   app.get('/ai', async (req) => ai.aiOverview(ctx, requireUser(req).id));
-  app.post('/ai/mint', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+  app.post('/ai/mint', async (req) => {
     const user = requireUser(req);
-    const b = z.object({ cents: z.number().int() }).parse(req.body);
+    const b = z.object({ cents: z.number().int().min(1).max(1_000_000) }).parse(req.body);
     return ai.mintCredit(ctx, user.id, b.cents, idem(req.headers));
   });
-  app.post('/ai/keys', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+  app.post('/ai/keys', async (req) => {
     const user = requireUser(req);
     const b = z
       .object({
         modelIds: z.array(z.string().uuid()).min(1).max(10),
-        budgetCents: z.number().int(),
+        budgetCents: z.number().int().min(1).max(1_000_000),
         label: z.string().trim().min(1).max(40).default('My key'),
       })
       .parse(req.body);
-    return ai.createKey(ctx, user.id, b, idem(req.headers));
+    const cleanLabel = sanitizeUserText(b.label, { maxLen: 40 }) || 'My key';
+    return ai.createKey(ctx, user.id, { ...b, label: cleanLabel }, idem(req.headers));
   });
-  app.post(
-    '/ai/keys/:id/rotate',
-    { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } },
-    async (req) => {
-      const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-      return ai.rotateKey(ctx, requireUser(req).id, id);
-    },
-  );
+  app.post('/ai/keys/:id/rotate', async (req) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    return ai.rotateKey(ctx, requireUser(req).id, id, optionalIdem(req.headers));
+  });
   app.post('/ai/keys/:id/revoke', async (req) => {
     const user = requireUser(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);

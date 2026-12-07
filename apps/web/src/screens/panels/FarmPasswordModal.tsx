@@ -1,18 +1,30 @@
-import { Delete, KeyRound, Lock, X } from 'lucide-react';
+import { Delete, KeyRound, Lock } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { net } from '../../game/net';
 import { api, ApiError } from '../../lib/api';
+import { formatCooldownVi } from '../../lib/cooldown';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
-import { Button } from '../../ui/primitives';
+import { Button, Modal } from '../../ui/primitives';
+import './farm.css';
 
 export function FarmPasswordModal({ onClose }: { onClose: () => void }) {
   const farmOwnerId = useUi((s) => s.farmOwnerId);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [cooldownSec, setCooldownSec] = useState(0);
+
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const id = window.setInterval(() => {
+      setCooldownSec((c) => Math.max(0, c - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [cooldownSec]);
 
   const handleSubmit = useCallback(async () => {
+    if (cooldownSec > 0) return;
     if (!farmOwnerId) {
       setError('Thiếu mã trang trại của chủ nhà.');
       return;
@@ -22,17 +34,22 @@ export function FarmPasswordModal({ onClose }: { onClose: () => void }) {
     try {
       const res = await api<{ ok: boolean; farmAuthToken: string }>('/api/farm/auth', {
         method: 'POST',
-        body: { farmOwnerId, password },
+        body: { farmOwnerId, password: password.trim() || undefined },
       });
-      play('coin');
-      useUi
-        .getState()
-        .toast({ kind: 'success', title: 'Xác thực thành công!', body: 'Đang vào trang trại...' });
+      play('farm_unlock');
+      useUi.getState().toast({
+        kind: 'success',
+        title: 'Xác thực thành công!',
+        body: 'Đang mở cổng vào trang trại…',
+      });
       onClose();
       void net.goFarm(farmOwnerId, 'Trang Trại Bạn Bè', res.farmAuthToken);
     } catch (err) {
       play('error');
       if (err instanceof ApiError) {
+        if (err.isRateLimited) {
+          setCooldownSec(err.retryAfterSec ?? 15);
+        }
         setError(err.message || 'Mật khẩu trang trại không chính xác.');
       } else {
         setError('Không thể kết nối đến máy chủ.');
@@ -40,21 +57,18 @@ export function FarmPasswordModal({ onClose }: { onClose: () => void }) {
     } finally {
       setLoading(false);
     }
-  }, [farmOwnerId, password, onClose]);
+  }, [farmOwnerId, password, onClose, cooldownSec]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      } else if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !loading) {
         e.preventDefault();
         void handleSubmit();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handleSubmit, onClose]);
+  }, [handleSubmit, loading]);
 
   const pressNum = (num: string) => {
     play('click');
@@ -77,184 +91,95 @@ export function FarmPasswordModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div
-      className="backdrop"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Mật Khẩu Trang Trại"
+    <Modal
+      title="Trang Trại Riêng Tư"
+      description="Nhập mã PIN hoặc mật khẩu từ chủ trang trại để ghé thăm và giúp tưới nước, vuốt ve vật nuôi."
+      onClose={onClose}
+      width={420}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Đóng (Esc)
+          </Button>
+          <Button
+            variant="primary"
+            loading={loading}
+            disabled={cooldownSec > 0}
+            onClick={() => void handleSubmit()}
+          >
+            <Lock size={15} />{' '}
+            {cooldownSec > 0
+              ? `Chờ ${formatCooldownVi(cooldownSec)}`
+              : password.trim().length > 0
+                ? 'Mở cổng vào trại'
+                : 'Thử vào công khai'}
+          </Button>
+        </>
+      }
     >
-      <div
-        className="panel"
-        style={{
-          maxWidth: 420,
-          background: 'linear-gradient(180deg, #2e1c10 0%, #1c1008 100%)',
-          borderColor: '#b45309',
-          boxShadow: '0 20px 40px rgba(0,0,0,0.8), inset 0 1px 0 rgba(245, 158, 11, 0.2)',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="panel-header" style={{ borderBottomColor: '#78350f' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Lock size={20} color="#f59e0b" />
-            <span style={{ color: '#fef3c7', fontWeight: 700, fontSize: 16 }}>Trang Trại Riêng Tư</span>
+      <div className="stack" style={{ gap: 12 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '10px 12px',
+            borderRadius: 10,
+            border: '1.5px solid var(--line-2)',
+            background: 'var(--surface-2)',
+          }}
+        >
+          <KeyRound size={18} color="var(--gold)" aria-hidden />
+          <input
+            type="password"
+            maxLength={16}
+            autoComplete="off"
+            aria-label="Mật khẩu trang trại"
+            placeholder="Nhập mật khẩu hoặc để trống nếu công khai…"
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value.slice(0, 16));
+              setError(null);
+            }}
+            style={{
+              flex: 1,
+              background: 'transparent',
+              border: 'none',
+              fontSize: 15,
+              letterSpacing: password ? 3 : 0,
+              outline: 'none',
+            }}
+          />
+        </div>
+
+        {error ? (
+          <div className="farm-error-box" role="alert">
+            {error}
           </div>
-          <button className="panel-close" onClick={onClose} aria-label="Đóng (Esc)">
-            <X size={18} />
+        ) : null}
+
+        <div className="farm-keypad" role="group" aria-label="Bàn phím số nhập mã PIN">
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((n) => (
+            <button key={n} type="button" onClick={() => pressNum(n)}>
+              {n}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={pressClear}
+            style={{ fontSize: 13, color: 'var(--danger)' }}
+            aria-label="Xóa toàn bộ mật khẩu"
+          >
+            Xóa hết
+          </button>
+          <button type="button" onClick={() => pressNum('0')}>
+            0
+          </button>
+          <button type="button" onClick={pressBack} aria-label="Xóa một ký tự">
+            <Delete size={18} />
           </button>
         </div>
-
-        <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <p style={{ color: '#d4b996', fontSize: 13, margin: 0, lineHeight: 1.5, textAlign: 'center' }}>
-            Trang trại này đã được chủ nhà cài đặt bảo mật mật khẩu. Vui lòng nhập mật khẩu để vào tham quan.
-          </p>
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              background: '#0c0704',
-              border: '2px solid #78350f',
-              borderRadius: 8,
-              padding: '10px 14px',
-              gap: 10,
-            }}
-          >
-            <KeyRound size={18} color="#d97706" />
-            <input
-              type="password"
-              placeholder="Nhập mật khẩu..."
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                setError(null);
-              }}
-              autoFocus
-              style={{
-                flex: 1,
-                background: 'transparent',
-                border: 'none',
-                color: '#fef08a',
-                fontSize: 16,
-                letterSpacing: 4,
-                outline: 'none',
-              }}
-            />
-          </div>
-
-          {error ? (
-            <div
-              style={{
-                background: 'rgba(239, 68, 68, 0.15)',
-                border: '1px solid #ef4444',
-                color: '#fca5a5',
-                padding: '8px 12px',
-                borderRadius: 6,
-                fontSize: 13,
-                textAlign: 'center',
-              }}
-            >
-              {error}
-            </div>
-          ) : null}
-
-          {/* Virtual Numeric Keypad */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-            {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => pressNum(n)}
-                style={{
-                  background: '#3d2414',
-                  border: '1px solid #92400e',
-                  color: '#fef08a',
-                  padding: '12px 0',
-                  borderRadius: 6,
-                  fontSize: 18,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                {n}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={pressClear}
-              style={{
-                background: '#451a03',
-                border: '1px solid #78350f',
-                color: '#fca5a5',
-                padding: '12px 0',
-                borderRadius: 6,
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Xóa hết
-            </button>
-            <button
-              type="button"
-              onClick={() => pressNum('0')}
-              style={{
-                background: '#3d2414',
-                border: '1px solid #92400e',
-                color: '#fef08a',
-                padding: '12px 0',
-                borderRadius: 6,
-                fontSize: 18,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              0
-            </button>
-            <button
-              type="button"
-              onClick={pressBack}
-              style={{
-                background: '#451a03',
-                border: '1px solid #78350f',
-                color: '#fde047',
-                padding: '12px 0',
-                borderRadius: 6,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-              }}
-            >
-              <Delete size={18} />
-            </button>
-          </div>
-
-          <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
-            <Button
-              variant="ghost"
-              onClick={onClose}
-              style={{ flex: 1, borderColor: '#78350f', color: '#d4b996' }}
-            >
-              Quay lại thị trấn
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => void handleSubmit()}
-              disabled={loading || password.length === 0}
-              style={{
-                flex: 1,
-                background: '#d97706',
-                borderColor: '#b45309',
-                color: '#1c1917',
-                fontWeight: 700,
-              }}
-            >
-              {loading ? 'Đang kiểm tra...' : 'Vào Trang Trại'}
-            </Button>
-          </div>
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -1,4 +1,4 @@
-import { FISH, type FishSpecies } from '@cozy/game-data';
+import { FISH, RARITY_REGISTRY, type FishSpecies } from '@cozy/game-data';
 
 /** Uniform random in [0, 1). Injectable so reward math is testable and deterministic. */
 export type Rng = () => number;
@@ -27,15 +27,11 @@ export function rollFish(
   rodBonus: number = 0,
 ): FishSpecies {
   const quality = Math.max(0, Math.min(1, 1 - reactionMs / windowMs));
-  const boost: Record<FishSpecies['rarity'], number> = {
-    common: 1,
-    rare: 1 + quality + rodBonus * 0.4,
-    epic: 1 + quality * 2 + rodBonus * 1.0,
-    legendary: 1 + quality * 3 + rodBonus * 1.8,
-    defiant: 1 + quality * 3.5 + rodBonus * 2,
-    sovereign: 1 + quality * 4 + rodBonus * 2.2,
-  };
-  const weights = table.map((f) => f.weight * boost[f.rarity]);
+  const weights = table.map((f) => {
+    const meta = RARITY_REGISTRY[f.rarity];
+    const boost = meta ? 1 + quality * meta.rollQualityFactor + rodBonus * meta.rollRodFactor : 1;
+    return f.weight * boost;
+  });
   const total = weights.reduce((a, b) => a + b, 0);
   let roll = rng() * total;
   for (let i = 0; i < table.length; i++) {

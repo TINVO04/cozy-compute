@@ -419,7 +419,7 @@ describe('Empirical Map Geometry & Town Portal Challenge', () => {
   });
 
   // ==========================================================================
-  // CHALLENGE 4: Farm Map Reverse Topology & Symmetry
+  // CHALLENGE 4: Farm Map Reverse Topology & Symmetry (Expanded 64×44 Farm)
   // ==========================================================================
   describe('Farm Map Reverse Topology & Symmetry', () => {
     it('verifies Farm Map gate exit and town spawn coordinates alignment', () => {
@@ -429,29 +429,29 @@ describe('Empirical Map Geometry & Town Portal Challenge', () => {
       expect(FARM_MAP.gateExit).toEqual(FARM_GATE_EXIT);
       expect(FARM_MAP.townSpawn).toEqual(TOWN_FARM_PORTAL_SPAWN);
 
-      // FARM_GATE_EXIT (1 * TILE, 3.5 * TILE) should be walkable on Farm Map
+      // FARM_GATE_EXIT (1 * TILE, 16.5 * TILE) should be walkable on Farm Map
       expect(isWalkable(FARM_GATE_EXIT.x, FARM_GATE_EXIT.y, FARM_BLOCKERS)).toBe(true);
 
-      // FARM_SPAWN (5 * TILE, 3.5 * TILE) should be walkable on Farm Map
+      // FARM_SPAWN (4.5 * TILE, 16.5 * TILE) should be walkable on Farm Map
       expect(isWalkable(FARM_SPAWN.x, FARM_SPAWN.y, FARM_BLOCKERS)).toBe(true);
     });
 
-    it('verifies Farm Map western perimeter opens at rows 2..4 for the farm gate exit', () => {
+    it('verifies Farm Map western perimeter opens at rows 15..17 for the farm gate exit', () => {
       // In FARM_BLOCKERS:
-      // t(0, 0, 1, 2) -> rows 0..1 blocked
-      // t(0, 5, 1, FARM_ROWS - 5) -> rows 5..31 blocked
-      // rows 2..4 left open (y: 64..160)
+      // t(0, 0, 1, 15) -> rows 0..14 blocked
+      // t(0, 18, 1, FARM_ROWS - 18) -> rows 18..43 blocked
+      // rows 15..17 left open (y: 480..576)
       expect(isWalkable(16, 0 * TILE + 16, FARM_BLOCKERS)).toBe(false);
-      expect(isWalkable(16, 1 * TILE + 16, FARM_BLOCKERS)).toBe(false);
+      expect(isWalkable(16, 14 * TILE + 16, FARM_BLOCKERS)).toBe(false);
 
-      // Rows 2, 3, 4 are open
-      expect(isWalkable(16, 2 * TILE + 16, FARM_BLOCKERS)).toBe(true);
-      expect(isWalkable(16, 3 * TILE + 16, FARM_BLOCKERS)).toBe(true);
-      expect(isWalkable(16, 4 * TILE + 16, FARM_BLOCKERS)).toBe(true);
+      // Rows 15, 16, 17 are open
+      expect(isWalkable(16, 15 * TILE + 16, FARM_BLOCKERS)).toBe(true);
+      expect(isWalkable(16, 16 * TILE + 16, FARM_BLOCKERS)).toBe(true);
+      expect(isWalkable(16, 17 * TILE + 16, FARM_BLOCKERS)).toBe(true);
 
-      // Row 5 is blocked
-      expect(isWalkable(16, 5 * TILE + 16, FARM_BLOCKERS)).toBe(false);
-      expect(isWalkable(16, 30 * TILE + 16, FARM_BLOCKERS)).toBe(false);
+      // Row 18 and bottom rows are blocked
+      expect(isWalkable(16, 18 * TILE + 16, FARM_BLOCKERS)).toBe(false);
+      expect(isWalkable(16, 42 * TILE + 16, FARM_BLOCKERS)).toBe(false);
     });
   });
 });

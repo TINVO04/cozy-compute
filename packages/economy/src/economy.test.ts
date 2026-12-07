@@ -35,20 +35,24 @@ describe('fishing', () => {
       expect(rollFish(() => 0, 700, 1400, [fish, other], 0.5).id).toBe(fish.id);
     }
   });
-  it('keeps the highest tier rarer than the humorous tier and improves odds with better rods', () => {
+  it('keeps the highest tiers in strict rarity order and improves odds with better rods', () => {
     const shares = (rodBonus: number) => {
-      const counts = { legendary: 0, defiant: 0, sovereign: 0 };
-      for (let i = 0; i < 20000; i++) {
-        const rarity = rollFish(() => (i + 0.5) / 20000, 0, 1400, FISH, rodBonus).rarity;
+      const counts = { legendary: 0, defiant: 0, sovereign: 0, divine: 0, eternal: 0 };
+      for (let i = 0; i < 60000; i++) {
+        const rarity = rollFish(() => (i + 0.5) / 60000, 0, 1400, FISH, rodBonus).rarity;
         if (rarity in counts) counts[rarity as keyof typeof counts]++;
       }
       return counts;
     };
     const base = shares(0);
-    const betterRod = shares(0.85);
-    expect(base.sovereign).toBeGreaterThan(0);
+    const betterRod = shares(3.0);
+    expect(base.eternal).toBeGreaterThan(0);
+    expect(base.eternal).toBeLessThan(base.divine);
+    expect(base.divine).toBeLessThan(base.sovereign);
     expect(base.sovereign).toBeLessThan(base.defiant);
     expect(base.defiant).toBeLessThan(base.legendary);
+    expect(betterRod.eternal).toBeGreaterThan(base.eternal);
+    expect(betterRod.divine).toBeGreaterThan(base.divine);
     expect(betterRod.sovereign).toBeGreaterThan(base.sovereign);
     expect(betterRod.defiant).toBeGreaterThan(base.defiant);
   });

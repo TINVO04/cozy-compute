@@ -576,41 +576,89 @@ async function anyKey(ctx: AppContext, keyId: string): Promise<KeyRow> {
 }
 
 /** Issues a new secret carrying the remaining budget; the old secret stops working immediately. */
-export async function rotateKey(ctx: AppContext, userId: string, keyId: string) {
+export async function rotateKey(ctx: AppContext, userId: string, keyId: string, idempotencyKey?: string) {
   const policy = await getSetting(ctx.db, 'ai_policy');
   assertOpen(policy);
-  const old = await ownedKey(ctx, userId, keyId);
-  if (old.status !== 'active' || !old.gateway_key_id)
-    throw conflict('not_rotatable', 'Only active keys can be rotated.');
-  const info = await ctx.gateway.keyInfo(old.gateway_key_id).catch(() => null);
-  const spendCents = info ? info.spendUsd * 100 : old.spend_cents;
-  const remaining = Math.floor(old.budget_cents - spendCents);
-  if (remaining <= 0) throw conflict('key_exhausted', 'This key has no quota left to move to a new key.');
-  const models = await modelMap(ctx.db);
-  const modelNames = old.allowed_models
-    .map((id) => models.get(id))
-    .filter((m): m is ModelRow => Boolean(m?.enabled))
-    .map((m) => m.public_model_name);
-  if (!modelNames.length)
-    throw conflict('model_unavailable', 'The models on this key are no longer available.');
 
-  const created = await ctx.db.query<{ id: string }>(
-    `INSERT INTO player_ai_keys (user_id, key_alias, label, status, allowed_models, budget_cents, rpm, tpm, expires_at, rotated_from)
-     VALUES ($1, 'pending-' || gen_random_uuid(), $2, 'pending', $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [
-      userId,
-      old.label,
-      JSON.stringify(old.allowed_models),
-      remaining,
-      old.rpm,
-      old.tpm,
-      old.expires_at,
-      old.id,
-    ],
-  );
-  const newId = created.rows[0]!.id;
-  const alias = `cozy-${newId}`;
-  await ctx.db.query('UPDATE player_ai_keys SET key_alias = $2 WHERE id = $1', [newId, alias]);
+  // Atomically lock the old key and mark it 'rotating' inside a DB transaction so concurrent
+  // rotate requests cannot clone remaining budget into multiple active gateway keys.
+  const locked = await withTx(ctx.db, async (tx) => {
+    const r = await tx.query<KeyRow>('SELECT * FROM player_ai_keys WHERE id = $1 FOR UPDATE', [keyId]);
+    const old = r.rows[0];
+    if (!old || old.user_id !== userId) throw notFound('Key not found.');
+    if (old.status !== 'active' || !old.gateway_key_id) {
+      throw conflict('not_rotatable', 'Only active keys can be rotated.');
+    }
+    const inflight = await tx.query<{ id: string }>(
+      `SELECT id FROM player_ai_keys WHERE rotated_from = $1 AND status IN ('pending', 'active') LIMIT 1`,
+      [old.id],
+    );
+    if (inflight.rowCount) {
+      throw conflict('not_rotatable', 'Key rotation is already in progress.');
+    }
+    await tx.query(
+      `UPDATE player_ai_keys SET status = 'suspended', suspended_reason = 'rotating' WHERE id = $1`,
+      [old.id],
+    );
+    const created = await tx.query<{ id: string }>(
+      `INSERT INTO player_ai_keys (user_id, key_alias, label, status, allowed_models, budget_cents, rpm, tpm, expires_at, rotated_from)
+       VALUES ($1, 'pending-' || gen_random_uuid(), $2, 'pending', $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [
+        userId,
+        old.label,
+        JSON.stringify(old.allowed_models),
+        old.budget_cents,
+        old.rpm,
+        old.tpm,
+        old.expires_at,
+        old.id,
+      ],
+    );
+    const newId = created.rows[0]!.id;
+    const alias = `cozy-${newId}`;
+    await tx.query('UPDATE player_ai_keys SET key_alias = $2 WHERE id = $1', [newId, alias]);
+    return { old, newId, alias };
+  });
+
+  const { old, newId, alias } = locked;
+  const restoreOldOnAbort = async () => {
+    await withTx(ctx.db, async (tx) => {
+      await tx.query(
+        `UPDATE player_ai_keys SET status = 'active', suspended_reason = NULL
+          WHERE id = $1 AND status = 'suspended' AND suspended_reason = 'rotating'`,
+        [old.id],
+      );
+      await tx.query(`UPDATE player_ai_keys SET status = 'failed' WHERE id = $1 AND status = 'pending'`, [
+        newId,
+      ]);
+    });
+  };
+
+  let remaining: number;
+  let spendCents: number;
+  let modelNames: string[];
+  try {
+    const info = await ctx.gateway.keyInfo(old.gateway_key_id!).catch(() => null);
+    spendCents = info ? info.spendUsd * 100 : old.spend_cents;
+    remaining = Math.floor(old.budget_cents - spendCents);
+    if (remaining <= 0) {
+      await restoreOldOnAbort();
+      throw conflict('key_exhausted', 'This key has no quota left to move to a new key.');
+    }
+    const models = await modelMap(ctx.db);
+    modelNames = old.allowed_models
+      .map((id) => models.get(id))
+      .filter((m): m is ModelRow => Boolean(m?.enabled))
+      .map((m) => m.public_model_name);
+    if (!modelNames.length) {
+      await restoreOldOnAbort();
+      throw conflict('model_unavailable', 'The models on this key are no longer available.');
+    }
+  } catch (err) {
+    if (!(err instanceof AppError)) await restoreOldOnAbort();
+    throw err;
+  }
+
   let secret: { key: string; token: string };
   try {
     secret = await ctx.gateway.generateKey({
@@ -620,13 +668,18 @@ export async function rotateKey(ctx: AppContext, userId: string, keyId: string) 
       rpm: old.rpm,
       tpm: old.tpm,
       expiresAt: old.expires_at,
-      metadata: { game_user_id: userId, game_key_id: newId, rotated_from: old.id },
+      metadata: {
+        game_user_id: userId,
+        game_key_id: newId,
+        rotated_from: old.id,
+        ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+      },
     });
-    await ctx.gateway.deleteKey(old.gateway_key_id);
+    await ctx.gateway.deleteKey(old.gateway_key_id!);
   } catch (err) {
     ctx.log.error({ err, keyId }, 'rotation failed');
     await ctx.gateway.deleteKeyByAlias(alias).catch(() => undefined);
-    await ctx.db.query(`UPDATE player_ai_keys SET status = 'failed' WHERE id = $1`, [newId]);
+    await restoreOldOnAbort();
     throw new AppError(
       502,
       'gateway_unavailable',
@@ -635,12 +688,12 @@ export async function rotateKey(ctx: AppContext, userId: string, keyId: string) 
   }
   await withTx(ctx.db, async (tx) => {
     await tx.query(
-      `UPDATE player_ai_keys SET status = 'revoked', revoked_at = now(), spend_cents = $2 WHERE id = $1`,
+      `UPDATE player_ai_keys SET status = 'revoked', suspended_reason = NULL, revoked_at = now(), spend_cents = $2 WHERE id = $1`,
       [old.id, spendCents],
     );
     await tx.query(
-      `UPDATE player_ai_keys SET status = 'active', gateway_key_id = $2, key_hint = $3, last_synced_at = now() WHERE id = $1`,
-      [newId, secret.token, secret.key.slice(-4)],
+      `UPDATE player_ai_keys SET status = 'active', budget_cents = $4, gateway_key_id = $2, key_hint = $3, last_synced_at = now() WHERE id = $1`,
+      [newId, secret.token, secret.key.slice(-4), remaining],
     );
   });
   ctx.log.info({ oldKeyId: old.id, newKeyId: newId }, 'ai key rotated');

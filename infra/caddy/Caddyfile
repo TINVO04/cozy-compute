@@ -1,23 +1,111 @@
+{
+  # Keep admin strictly on loopback for Docker healthcheck & zero-downtime caddy reload.
+  admin 127.0.0.1:2019
+  servers {
+    # Trust only private bridge/loopback proxies (e.g., cloudflared container) and enforce strict parsing.
+    trusted_proxies static private_ranges
+    trusted_proxies_strict
+    # Only honor Cloudflare's edge header from trusted proxies; ignore client-forged X-Forwarded-For chains.
+    client_ip_headers CF-Connecting-IP
+    timeouts {
+      read_header 10s
+      read_body 20s
+      write 60s
+      idle 90s
+    }
+    max_header_size 16KB
+  }
+}
+
+(edge_security_headers) {
+  @https_origin {
+    expression `{http.request.scheme} == "https" || {http.request.header.X-Forwarded-Proto} == "https"`
+  }
+  header {
+    -Server
+    -X-Powered-By
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    Cross-Origin-Opener-Policy "same-origin"
+  }
+  header @https_origin Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+
+(web_csp_header) {
+  header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+}
+
 # Use a domain for direct HTTPS, or :80 behind Cloudflare Tunnel.
 {$CADDY_SITE_ADDRESS} {
   encode zstd gzip
+  import edge_security_headers
 
-  @private path /internal /internal/* /api/internal /api/internal/* /metrics /api/metrics /realtime/metrics
+  @disallowed_methods method TRACE TRACK CONNECT
+  handle @disallowed_methods {
+    respond 405
+  }
+
+  @private path /internal /internal/* /api/internal /api/internal/* /realtime/internal /realtime/internal/* /metrics /api/metrics /realtime/metrics /colyseus /colyseus/*
   handle @private {
     respond 404
   }
 
   handle_path /api/* {
-    reverse_proxy api:8787
+    request_body {
+      max_size 64KB
+    }
+    reverse_proxy api:8787 {
+      header_up X-Real-IP {client_ip}
+      header_up X-Forwarded-For {client_ip}
+      header_up -CF-Connecting-IP
+      transport http {
+        dial_timeout 5s
+        response_header_timeout 30s
+        keepalive 60s
+      }
+    }
   }
 
   # Colyseus uses POST matchmaking before opening its WebSocket.
   handle_path /realtime/* {
-    reverse_proxy realtime:2567
+    request_body {
+      max_size 16KB
+    }
+    reverse_proxy realtime:2567 {
+      flush_interval -1
+      stream_close_delay 5s
+      header_up X-Real-IP {client_ip}
+      header_up X-Forwarded-For {client_ip}
+      header_up -CF-Connecting-IP
+      transport http {
+        dial_timeout 5s
+        keepalive 60s
+      }
+    }
   }
 
+  # Expose strictly player-facing OpenAI-compatible inference endpoints on LiteLLM.
+  @litellm_allowed path /v1/models /v1/models/* /v1/chat/completions /v1/completions /v1/embeddings /v1/responses
+  handle @litellm_allowed {
+    request_body {
+      max_size 2MB
+    }
+    reverse_proxy litellm:4000 {
+      flush_interval -1
+      header_up X-Real-IP {client_ip}
+      header_up X-Forwarded-For {client_ip}
+      header_up -CF-Connecting-IP
+      transport http {
+        dial_timeout 10s
+        response_header_timeout 120s
+        keepalive 60s
+      }
+    }
+  }
   handle /v1/* {
-    reverse_proxy litellm:4000
+    respond 404
   }
 
   # Preserve older API URLs and desktop clients.
@@ -26,19 +114,63 @@
     not header Accept *text/html*
   }
   handle @legacyApi {
-    reverse_proxy api:8787
+    request_body {
+      max_size 64KB
+    }
+    reverse_proxy api:8787 {
+      header_up X-Real-IP {client_ip}
+      header_up X-Forwarded-For {client_ip}
+      header_up -CF-Connecting-IP
+      transport http {
+        dial_timeout 5s
+        response_header_timeout 30s
+        keepalive 60s
+      }
+    }
   }
 
   handle /matchmake/* {
-    reverse_proxy realtime:2567
+    request_body {
+      max_size 16KB
+    }
+    reverse_proxy realtime:2567 {
+      flush_interval -1
+      stream_close_delay 5s
+      header_up X-Real-IP {client_ip}
+      header_up X-Forwarded-For {client_ip}
+      header_up -CF-Connecting-IP
+      transport http {
+        dial_timeout 5s
+        keepalive 60s
+      }
+    }
   }
 
   @websocket header Upgrade websocket
   handle @websocket {
-    reverse_proxy realtime:2567
+    request_body {
+      max_size 16KB
+    }
+    reverse_proxy realtime:2567 {
+      flush_interval -1
+      stream_close_delay 5s
+      header_up X-Real-IP {client_ip}
+      header_up X-Forwarded-For {client_ip}
+      header_up -CF-Connecting-IP
+      transport http {
+        dial_timeout 5s
+        keepalive 60s
+      }
+    }
   }
 
   handle {
-    reverse_proxy web:80
+    import web_csp_header
+    reverse_proxy web:80 {
+      transport http {
+        dial_timeout 5s
+        keepalive 60s
+      }
+    }
   }
 }

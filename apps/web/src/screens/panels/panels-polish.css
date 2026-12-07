@@ -1,0 +1,1720 @@
+/* ============================================================================
+ * panels-polish.css
+ * Dedicated aesthetic, layout, aspect-ratio, contrast & responsive polish
+ * for Modals, Panels, Interior Mini-games, and Admin screens.
+ * Loaded immediately after styles.css in main.tsx.
+ * ============================================================================ */
+
+:root {
+  /* Safe fallback aliases for legacy / undefined custom properties across panels & admin */
+  --surface-1: var(--surface);
+  --border: var(--line);
+  --border-subtle: var(--line);
+  --line-1: var(--line);
+  --text: var(--ink);
+  --text-muted: var(--muted);
+  --text-secondary: var(--ink-2);
+  --coin: #9a5b00;
+  --accent: var(--primary);
+
+  /* High-contrast semantic ink tones for light cream surfaces (WCAG >= 4.5:1) */
+  --ink-info: #0369a1;
+  --ink-warn: #9a5b00;
+  --ink-success: #15803d;
+  --ink-danger: #b91c1c;
+  --ink-epic: #6d28d9;
+  --ink-legendary: #b45309;
+  --ink-defiant: #be123c;
+  --ink-sovereign: #0e7490;
+  --ink-divine: #a16207;
+  --ink-eternal: #86198f;
+}
+
+/* ── Global Panel / Modal Typography, Ergonomics & Scroll Containment ─────── */
+
+.panel-body,
+.modal,
+.admin-main {
+  overscroll-behavior: contain;
+}
+
+.panel button,
+.modal button,
+.admin button,
+.panel a,
+.modal a {
+  touch-action: manipulation;
+}
+
+/* Fix broken Vietnamese diacritics on eyebrows that inherited --font-pixel */
+.panel-title .eyebrow,
+.modal .eyebrow,
+.admin .eyebrow {
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.3;
+}
+
+.panel-title h2 {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+.tabular,
+.price,
+.stat-val,
+.kpi-val,
+.table td.num,
+.table th.num,
+.ledger-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Missing Shared Primitives & Utility Classes ──────────────────────────── */
+
+.btn-xs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-xs:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: var(--line-frame);
+  }
+}
+
+.btn-xs:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn-xs:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.btn-xs:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pill-warning {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #f3d285;
+}
+
+.pill-info {
+  background: #e0f2fe;
+  color: #075985;
+  border-color: #bae6fd;
+}
+
+.error-text {
+  color: var(--ink-danger);
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid #d7cef0;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--primary);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .link-btn:hover {
+    background: var(--primary-soft);
+    color: var(--primary-2);
+  }
+}
+
+.link-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ── Card Image & Badge Layering Discipline ───────────────────────────────── */
+
+.item-art {
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  height: auto;
+  min-height: 126px;
+  max-height: 146px;
+}
+
+.item-art img {
+  width: auto;
+  height: auto;
+  max-width: 84%;
+  max-height: 108px;
+  object-fit: contain;
+  display: block;
+}
+
+.item-art .owned-tag,
+.item-art .wish {
+  z-index: 2;
+}
+
+.item-card {
+  transition:
+    transform 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out),
+    border-color 160ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .item-card:hover {
+    border-color: var(--line-frame);
+    box-shadow: var(--shadow-sm);
+  }
+}
+
+/* ── Split & Stack Grid Min-Width Containment (Wardrobe, Backpack, Shops) ─── */
+
+.panel .stack,
+.panel .stack-lg,
+.modal .stack,
+.modal .stack-lg {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.split {
+  grid-template-columns: 232px minmax(0, 1fr);
+}
+
+.split > * {
+  min-width: 0;
+}
+
+/* ── Tabs Wrapping & Scroll Safety ────────────────────────────────────────── */
+
+.tabs {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.panel-body .tabs {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ── Backpack & Integrated Wardrobe (BackpackPanel.tsx) ───────────────────── */
+
+.bp-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+}
+
+.bp-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 13px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out);
+}
+
+.bp-tab-btn[aria-selected='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+  box-shadow: 0 1px 2px rgba(40, 33, 54, 0.08);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bp-tab-btn:hover:not([aria-selected='true']) {
+    color: var(--ink);
+    background: rgba(255, 253, 250, 0.55);
+  }
+}
+
+.bp-tab-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.bp-fish-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 228px), 1fr));
+  gap: 12px;
+}
+
+.bp-fish-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  box-shadow: 0 1px 3px rgba(40, 33, 54, 0.04);
+  transition:
+    border-color 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+
+.bp-fish-card--held {
+  border-color: var(--primary);
+  background: linear-gradient(180deg, #faf7ff 0%, var(--surface) 45%);
+  box-shadow: 0 4px 14px rgba(82, 66, 141, 0.14);
+}
+
+.bp-fish-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bp-fish-thumb {
+  width: 64px;
+  height: 52px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 4px;
+}
+
+.bp-fish-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.bp-fish-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bp-fish-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bp-fish-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.bp-held-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+/* Integrated Wardrobe inside Backpack (Tab 3) */
+.wardrobe-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+}
+
+.wardrobe-slot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 13px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(40, 33, 54, 0.04);
+}
+
+.wardrobe-slot-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.wardrobe-slot-current {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px dashed var(--line-2);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.wardrobe-slot-current img {
+  flex-shrink: 0;
+}
+
+.wardrobe-slot-current > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.palette .swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid rgba(40, 33, 54, 0.16);
+  cursor: pointer;
+  transition:
+    transform 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out),
+    border-color 140ms var(--ease-out);
+}
+
+.palette .swatch.active {
+  border-color: var(--primary);
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--primary);
+  transform: scale(1.08);
+}
+
+.palette .swatch:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.radio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 6px;
+}
+
+/* ── Fishing Shop (FishingShopPanel.tsx) — Light Cozy & Safe Rod Accents ──── */
+
+.fshop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 14px;
+}
+
+.fshop-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  box-shadow: 0 2px 6px rgba(40, 33, 54, 0.05);
+  overflow: hidden;
+  transition:
+    transform 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out),
+    border-color 160ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fshop-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+.fshop-card--equipped {
+  border-color: var(--primary);
+  box-shadow: 0 4px 16px rgba(82, 66, 141, 0.14);
+}
+
+.fshop-card--owned {
+  border-color: #86c9b0;
+}
+
+.fshop-accent-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+}
+
+.fshop-art-stage {
+  height: 82px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  padding: 8px;
+}
+
+.fshop-art-stage img {
+  max-width: 86%;
+  max-height: 66px;
+  object-fit: contain;
+}
+
+.fshop-stats-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fshop-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink-2);
+}
+
+.fshop-stat-row strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.fshop-price-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink-warn);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Override rod-fx-* inside FishingShop so light cozy cards stay 100% readable */
+.fshop-card.rod-fx-fiberglass,
+.fshop-card.rod-fx-carbon,
+.fshop-card.rod-fx-titanium,
+.fshop-card.rod-fx-starlight,
+.fshop-card.rod-fx-celestial,
+.fshop-card.rod-fx-imperial,
+.fshop-card.rod-fx-void {
+  background: var(--surface) !important;
+  color: var(--ink);
+}
+
+/* ── Sword Shop (SwordShopPanel.tsx) ──────────────────────────────────────── */
+
+.sshop-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 310px);
+  gap: 16px;
+  align-items: start;
+}
+
+.sshop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+}
+
+.sshop-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sshop-card:hover {
+    border-color: var(--line-frame);
+    box-shadow: var(--shadow-sm);
+    transform: translateY(-1px);
+  }
+}
+
+.sshop-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.sshop-card--selected {
+  border-color: var(--primary);
+  background: #faf8ff;
+  box-shadow: 0 4px 14px rgba(82, 66, 141, 0.14);
+}
+
+.sshop-preview-panel {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+}
+
+.sshop-stage {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-width: 240px;
+  border-radius: 16px;
+  background: radial-gradient(circle at 50% 42%, #ffffff 0%, var(--surface-2) 72%, var(--surface-3) 100%);
+  border: 1.5px solid var(--line);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 8px;
+}
+
+.sshop-stage img {
+  max-width: 92%;
+  max-height: 92%;
+  object-fit: contain;
+}
+
+.sshop-dir-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.sshop-equipped-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #15803d;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ── Vehicle Shop (VehicleShopPanel.tsx) ──────────────────────────────────── */
+
+.vshop-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr));
+  gap: 14px;
+}
+
+.vshop-card {
+  display: flex;
+  gap: 16px;
+  align-items: stretch;
+  padding: 15px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  box-shadow: 0 2px 6px rgba(40, 33, 54, 0.04);
+  transition:
+    border-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out);
+}
+
+.vshop-card--equipped {
+  border-color: var(--primary);
+  box-shadow: 0 4px 16px rgba(82, 66, 141, 0.14);
+}
+
+.vshop-card--owned {
+  border-color: #86c9b0;
+}
+
+.vshop-preview-col {
+  width: 174px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.vshop-stage {
+  width: 174px;
+  height: 120px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 60%, #ffffff 0%, var(--surface-2) 78%);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  overflow: hidden;
+}
+
+.vshop-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.vshop-rotate-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+}
+
+.vshop-rotate-label {
+  flex: 1;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vshop-info-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.vshop-specs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Vehicle HUD Controls (VehicleControls.tsx) — No Collision with Prompt ── */
+
+.vctrl-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.vctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    color 140ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+
+.vctrl-btn--mounted {
+  background: var(--primary);
+  border-color: var(--primary-2);
+  color: #ffffff;
+}
+
+.vctrl-btn:active {
+  transform: scale(0.97);
+}
+
+.vctrl-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.vctrl-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  z-index: 42;
+  min-width: 224px;
+  max-width: min(272px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(34, 28, 46, 0.94);
+  color: #f8f5f0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 28px rgba(24, 18, 36, 0.32);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px) scale(0.98);
+  transform-origin: bottom right;
+  transition:
+    opacity 150ms var(--ease-out),
+    transform 150ms var(--ease-out);
+}
+
+.vctrl-wrap:hover .vctrl-popover,
+.vctrl-wrap:focus-within .vctrl-popover {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* ── Fish Compendium (FishCompendium.tsx) ─────────────────────────────────── */
+
+.fcomp-filters {
+  display: grid;
+  grid-template-columns: minmax(150px, 210px) minmax(180px, 1fr) minmax(145px, 190px);
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.fcomp-filters .select,
+.fcomp-filters .input {
+  height: 40px;
+  margin: 0;
+}
+
+.fcomp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 152px), 1fr));
+  gap: 12px;
+}
+
+.fcomp-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 10px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  color: var(--ink);
+  font-family: var(--font);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    transform 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fcomp-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-sm);
+    border-color: var(--line-frame);
+  }
+}
+
+.fcomp-card:active {
+  transform: scale(0.98);
+}
+
+.fcomp-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.fcomp-card--locked {
+  background: var(--surface-2);
+  border-style: dashed;
+  border-color: var(--line-2);
+}
+
+.fcomp-art {
+  width: 100%;
+  height: 68px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--surface-2);
+  padding: 4px;
+}
+
+.fcomp-card--locked .fcomp-art {
+  background: var(--surface-3);
+}
+
+.fcomp-art img {
+  max-width: 88%;
+  max-height: 60px;
+  object-fit: contain;
+}
+
+/* ── Daily Quests (DailyQuestsPanel.tsx) — Mobile Safe ────────────────────── */
+
+.dq-milestone-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.dq-chest-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  text-align: center;
+  transition:
+    border-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out),
+    transform 150ms var(--ease-out);
+}
+
+.dq-chest-card--ready {
+  border-color: #d99216;
+  background: linear-gradient(180deg, #fffaf0 0%, var(--surface) 100%);
+  box-shadow: 0 4px 12px rgba(217, 146, 22, 0.16);
+}
+
+.dq-chest-card--claimed {
+  background: var(--surface-2);
+  opacity: 0.82;
+}
+
+.dq-quest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+
+.dq-quest-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  box-shadow: 0 1px 4px rgba(40, 33, 54, 0.04);
+  transition:
+    border-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out);
+}
+
+.dq-quest-card--claimable {
+  border-color: var(--reward);
+  background: linear-gradient(180deg, #fff8f5 0%, var(--surface) 55%);
+  box-shadow: 0 4px 14px rgba(228, 100, 74, 0.14);
+}
+
+.dq-quest-card--claimed {
+  background: var(--surface-2);
+  opacity: 0.85;
+}
+
+/* ── Events Panel (EventsPanel.tsx) ───────────────────────────────────────── */
+
+.ev-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.ev-hero-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 136px;
+  gap: 16px;
+  align-items: center;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fff6ea 0%, #fef0dc 100%);
+  border: 1.5px solid #eed6b5;
+}
+
+.ev-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+  align-items: end;
+}
+
+.ev-stat-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ev-stat-cell .stat-label {
+  white-space: nowrap;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+
+.ev-stat-cell .stat-val {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ── Apartments Preview & Guest HUD ───────────────────────────────────────── */
+
+.apt-mini-room {
+  position: relative;
+  height: 106px;
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.apt-mini-window {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  width: 34px;
+  height: 24px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #dff3ff 0%, #fff8dc 100%);
+  border: 2px solid rgba(40, 33, 54, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+}
+
+.apt-mini-window::before,
+.apt-mini-window::after {
+  content: '';
+  position: absolute;
+  background: rgba(40, 33, 54, 0.2);
+}
+
+.apt-mini-window::before {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  transform: translateX(-50%);
+}
+
+.apt-mini-window::after {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  transform: translateY(-50%);
+}
+
+.apt-mini-rug {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  width: 56%;
+  height: 18px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: rgba(255, 253, 250, 0.34);
+  border: 1px solid rgba(40, 33, 54, 0.14);
+}
+
+.apt-mini-lamp {
+  position: absolute;
+  bottom: 18px;
+  left: 18px;
+  width: 14px;
+  height: 26px;
+  border-radius: 4px 4px 2px 2px;
+  background: linear-gradient(180deg, #ffe8a3 0%, #f5c35e 52%, #6d5540 52%, #6d5540 100%);
+  border: 1px solid rgba(40, 33, 54, 0.2);
+}
+
+.apt-guest-hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-md);
+}
+
+/* ── Resident, Party & Community Panels ───────────────────────────────────── */
+
+.resident-modal {
+  max-width: min(820px, calc(100vw - 24px));
+}
+
+.resident-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.resident-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+}
+
+.resident-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 3px rgba(40, 33, 54, 0.04);
+}
+
+.resident-card h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.resident-card progress {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  appearance: none;
+  border: none;
+  background: var(--surface-3);
+}
+
+.resident-card progress::-webkit-progress-bar {
+  background: var(--surface-3);
+  border-radius: 999px;
+}
+
+.resident-card progress::-webkit-progress-value {
+  background: var(--primary);
+  border-radius: 999px;
+  transition: width 220ms var(--ease-out);
+}
+
+.resident-card progress::-moz-progress-bar {
+  background: var(--primary);
+  border-radius: 999px;
+}
+
+.resident-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.resident-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.resident-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Bida Arena Modal (BidaArenaPanel.tsx) — Cohesive Dark Billiards Lounge ── */
+
+.bida-modal {
+  background: #11131a !important;
+  color: #f4f4f5 !important;
+  border: 1.5px solid #2a3140 !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52) !important;
+}
+
+.bida-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  background: linear-gradient(180deg, #181c26 0%, #12151e 100%);
+  border-bottom: 1px solid #272d3c;
+}
+
+.bida-close-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid #30384b;
+  background: #1d2230;
+  color: #e4e4e7;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bida-close-btn:hover {
+    background: #2b3246;
+    border-color: #4b5563;
+    color: #ffffff;
+  }
+}
+
+.bida-close-btn:focus-visible {
+  outline: 2px solid #facc15;
+  outline-offset: 2px;
+}
+
+.bida-body {
+  padding: 18px 20px 20px;
+  background: #11131a;
+  color: #e4e4e7;
+}
+
+.bida-table-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 14px;
+}
+
+.bida-table-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #171d29 0%, #131822 100%);
+  border: 1.5px solid #233a34;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  transition:
+    border-color 150ms var(--ease-out),
+    transform 150ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bida-table-card:hover {
+    border-color: #10b981;
+    transform: translateY(-2px);
+  }
+}
+
+.bida-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bida-solo-btn {
+  background: #1f2534 !important;
+  color: #f4f4f5 !important;
+  border-color: #364057 !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bida-solo-btn:hover {
+    background: #2b3347 !important;
+    border-color: #4f5d7a !important;
+  }
+}
+
+/* ── Admin Screens & KPI Cards (Admin.tsx, WeatherAdmin.tsx, Policy.tsx...) ── */
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 15px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 3px rgba(40, 33, 54, 0.04);
+}
+
+.kpi-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--primary);
+}
+
+.kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.kpi-val {
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.15;
+}
+
+.kpi-sub {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.admin-callout {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.admin-form-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.admin-form-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.admin-split-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.admin-coin-val {
+  color: var(--ink-warn);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-stat-clickable {
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-stat-clickable:hover {
+    border-color: var(--primary);
+    box-shadow: var(--shadow-sm);
+    transform: translateY(-1px);
+  }
+}
+
+.admin-stat-clickable:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.admin-nav-actions {
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.table-scroll-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.table-scroll-wrap .table {
+  border: none;
+  border-radius: 0;
+}
+
+/* ── Activities & Interior Mini-games ─────────────────────────────────────── */
+
+.delivery-hud {
+  min-width: min(360px, calc(100vw - 32px));
+  max-width: calc(100vw - 24px);
+}
+
+/* ── Responsive Breakpoints (1024px, 820px, 640px, 440px) ─────────────────── */
+
+@media (max-width: 1024px) {
+  .admin {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: clip;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-nav {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    min-width: 0;
+    max-width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+    padding: 12px 16px;
+    gap: 10px;
+  }
+
+  .admin-nav-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 0 0 10px;
+    margin-bottom: 0;
+  }
+
+  .admin-nav-links {
+    display: flex;
+    flex-wrap: nowrap;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-nav-links .nav-btn,
+  .admin-nav-links a {
+    width: auto;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .admin-main {
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    padding: 16px 16px 40px;
+  }
+
+  .admin-head {
+    flex-wrap: wrap;
+  }
+
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-form-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 860px) {
+  .sshop-split,
+  .ev-split,
+  .admin-split-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .sshop-preview-panel {
+    position: static;
+    order: -1;
+  }
+
+  .fcomp-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .fcomp-filters .input {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+
+  .admin-form-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .panel {
+    inset: 8px;
+    border-radius: 16px;
+  }
+
+  .panel-head {
+    padding: 12px 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .panel-body {
+    padding: 14px;
+  }
+
+  .dq-milestone-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ev-hero-card {
+    grid-template-columns: 1fr;
+  }
+
+  .ev-stats-row {
+    gap: 8px;
+  }
+
+  .ev-stat-cell .stat-val {
+    font-size: 18px;
+  }
+
+  .vshop-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .vshop-preview-col {
+    width: 100%;
+  }
+
+  .vshop-stage {
+    width: 100%;
+    height: 130px;
+  }
+
+  .fcomp-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .bida-header {
+    padding: 13px 14px;
+  }
+
+  .bida-body {
+    padding: 14px;
+  }
+
+  .editor-bar {
+    flex-wrap: wrap;
+    max-width: calc(100vw - 20px);
+    padding: 8px 10px;
+  }
+
+  .ingredients {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-form-grid-3,
+  .admin-form-grid-4,
+  .kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 440px) {
+  .bp-tabs-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .bp-tabs-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .grid-cards {
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+    gap: 10px;
+  }
+}
+
+/* ── Reduced Motion Discipline ────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-xs,
+  .item-card,
+  .bp-fish-card,
+  .fshop-card,
+  .sshop-card,
+  .vshop-card,
+  .vctrl-btn,
+  .vctrl-popover,
+  .fcomp-card,
+  .dq-chest-card,
+  .dq-quest-card,
+  .bida-table-card,
+  .admin-stat-clickable,
+  .palette .swatch {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
+  }
+}

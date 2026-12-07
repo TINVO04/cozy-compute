@@ -1,5 +1,13 @@
 import type { Client } from '@colyseus/core';
-import { DEFAULT_APPEARANCE } from '@cozy/game-data';
+import {
+  DEFAULT_APPEARANCE,
+  FARM_COLS,
+  FARM_HEIGHT,
+  FARM_ROWS,
+  FARM_WIDTH,
+  getFarmPlotRect,
+  type WeatherTelemetry,
+} from '@cozy/game-data';
 import type { Redis } from 'ioredis';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { BaseRoom, setDeps, type WorldSpec } from './base.js';
@@ -12,7 +20,7 @@ type Handler = (client: Client, payload: unknown) => void;
 interface FarmRoomInternal {
   world(): WorldSpec;
   presenceKey(): string;
-  userPermissions: Map<string, { isOwner: boolean }>;
+  sessionPermissions: Map<string, { userId: string; isOwner: boolean }>;
 }
 
 describe('authoritative FarmRoom', () => {
@@ -25,6 +33,13 @@ describe('authoritative FarmRoom', () => {
   const send = (type: string, client: Client, data: unknown = {}) => {
     const handler = handlers.get(type);
     if (handler) handler(client, data);
+  };
+
+  const placeNearPlot = (sessionId: string, plotIndex: number) => {
+    const r = getFarmPlotRect(plotIndex);
+    const p = room.state.players.get(sessionId)!;
+    p.x = r.x + r.w / 2;
+    p.y = r.y + r.h / 2;
   };
 
   beforeEach(() => {
@@ -80,17 +95,19 @@ describe('authoritative FarmRoom', () => {
     vi.restoreAllMocks();
   });
 
-  it('configures world spec matching FARM specifications', () => {
+  it('configures expanded 64x44 world spec matching FARM specifications', () => {
     const world = (room as unknown as FarmRoomInternal).world();
-    expect(world.width).toBe(48 * 32);
-    expect(world.height).toBe(32 * 32);
+    expect(world.width).toBe(FARM_COLS * 32);
+    expect(world.height).toBe(FARM_ROWS * 32);
+    expect(world.width).toBe(FARM_WIDTH);
+    expect(world.height).toBe(FARM_HEIGHT);
     expect(world.blockers.length).toBeGreaterThan(0);
     expect(world.spawn).toBeDefined();
     expect((room as unknown as FarmRoomInternal).presenceKey()).toBe('farm:user_owner');
     expect(room.state.kind).toBe('farm');
   });
 
-  it('allows owner access and grants owner privileges', async () => {
+  it('allows owner access, grants session-keyed privileges, and updates owner room label', async () => {
     vi.spyOn(BaseRoom.prototype, 'onAuth').mockResolvedValue({
       userId: 'user_owner',
       role: 'player',
@@ -100,11 +117,12 @@ describe('authoritative FarmRoom', () => {
       appearance: DEFAULT_APPEARANCE,
       muted: [],
     });
-    mockApi.farmAccess.mockResolvedValue({ allowed: true, isOwner: true });
+    mockApi.farmAccess.mockResolvedValue({ allowed: true, isOwner: true, ownerName: 'Bảo' });
 
     const session = await room.onAuth(ownerClient, { ownerId: 'user_owner' });
     expect(session.userId).toBe('user_owner');
     expect(room.isClientOwner('sess_owner')).toBe(true);
+    expect(room.state.label).toBe('Trang Trại Bảo');
   });
 
   it('verifies visitor access with token and sets guest permissions', async () => {
@@ -141,8 +159,29 @@ describe('authoritative FarmRoom', () => {
     );
   });
 
-  it('allows both owner and guest to water crops (collaborative co-op)', () => {
+  it('retains owner permission across unconsented reconnection grace window and clears on actual leave', async () => {
+    (room as unknown as FarmRoomInternal).sessionPermissions.set('sess_owner', {
+      userId: 'user_owner',
+      isOwner: true,
+    });
+
+    // Simulate BaseRoom.onLeave reconnecting (player stays in state.players)
+    const baseLeave = vi.spyOn(BaseRoom.prototype, 'onLeave').mockResolvedValue(undefined);
+    await room.onLeave(ownerClient, false);
+    expect(room.isClientOwner('sess_owner')).toBe(true);
+
+    // Simulate permanent leave (player removed from state.players)
+    baseLeave.mockImplementation(async (client) => {
+      room.state.players.delete(client.sessionId);
+    });
+    await room.onLeave(ownerClient, true);
+    expect(room.isClientOwner('sess_owner')).toBe(false);
+  });
+
+  it('allows both owner and guest to water nearby crops across all 60 plots (collaborative co-op)', () => {
     const broadcastSpy = vi.spyOn(room, 'broadcast');
+    placeNearPlot('sess_guest', 2);
+    placeNearPlot('sess_owner', 55); // Greenhouse plot!
 
     send('farm:water', guestClient, { plotIndex: 2 });
     expect(broadcastSpy).toHaveBeenCalledWith(
@@ -154,24 +193,57 @@ describe('authoritative FarmRoom', () => {
       }),
     );
 
-    send('farm:water', ownerClient, { plotIndex: 0 });
+    send('farm:water', ownerClient, { plotIndex: 55 });
     expect(broadcastSpy).toHaveBeenCalledWith(
       'farm:plot_watered',
       expect.objectContaining({
-        plotIndex: 0,
+        plotIndex: 55,
         wateredBy: 'sess_owner',
         userId: 'user_owner',
       }),
     );
   });
 
-  it('allows owner to harvest but forbids guest from harvesting (anti-theft)', () => {
+  it('blocks cross-map spoofed water/harvest actions and rate-limits rapid spam', () => {
     const broadcastSpy = vi.spyOn(room, 'broadcast');
-    // Set permissions
-    (room as unknown as FarmRoomInternal).userPermissions.set('user_owner', { isOwner: true });
-    (room as unknown as FarmRoomInternal).userPermissions.set('user_guest', { isOwner: false });
+    (room as unknown as FarmRoomInternal).sessionPermissions.set('sess_owner', {
+      userId: 'user_owner',
+      isOwner: true,
+    });
 
-    // Guest attempts harvest -> denied with error notice
+    // Owner stands near West Gate (far from plot 55)
+    const pOwner = room.state.players.get('sess_owner')!;
+    pOwner.x = 144;
+    pOwner.y = 528;
+
+    send('farm:water', ownerClient, { plotIndex: 55 });
+    expect(broadcastSpy).not.toHaveBeenCalledWith('farm:plot_watered', expect.anything());
+    expect(ownerClient.send).toHaveBeenCalledWith('notice', expect.objectContaining({ kind: 'warning' }));
+
+    // Move guest next to plot 0 and send 7 rapid water packets (rate limit = 5/sec)
+    placeNearPlot('sess_guest', 0);
+    broadcastSpy.mockClear();
+    for (let i = 0; i < 7; i++) {
+      send('farm:water', guestClient, { plotIndex: 0 });
+    }
+    const waterCalls = broadcastSpy.mock.calls.filter(([evt]) => evt === 'farm:plot_watered');
+    expect(waterCalls.length).toBe(5);
+  });
+
+  it('allows owner to harvest nearby plot but forbids guest from harvesting (anti-theft)', () => {
+    const broadcastSpy = vi.spyOn(room, 'broadcast');
+    (room as unknown as FarmRoomInternal).sessionPermissions.set('sess_owner', {
+      userId: 'user_owner',
+      isOwner: true,
+    });
+    (room as unknown as FarmRoomInternal).sessionPermissions.set('sess_guest', {
+      userId: 'user_guest',
+      isOwner: false,
+    });
+
+    placeNearPlot('sess_guest', 1);
+    placeNearPlot('sess_owner', 1);
+
     send('farm:harvest', guestClient, { plotIndex: 1 });
     expect(guestClient.send).toHaveBeenCalledWith('notice', {
       kind: 'error',
@@ -179,13 +251,48 @@ describe('authoritative FarmRoom', () => {
     });
     expect(broadcastSpy).not.toHaveBeenCalledWith('farm:plot_harvested', expect.anything());
 
-    // Owner attempts harvest -> permitted
     send('farm:harvest', ownerClient, { plotIndex: 1 });
     expect(broadcastSpy).toHaveBeenCalledWith(
       'farm:plot_harvested',
       expect.objectContaining({
         plotIndex: 1,
         harvestedBy: 'user_owner',
+      }),
+    );
+  });
+
+  it('broadcasts authoritative Redis farm deltas and live weather buffs', () => {
+    const broadcastSpy = vi.spyOn(room, 'broadcast');
+
+    room.handleFarmDelta({
+      ownerId: 'user_owner',
+      actorId: 'user_owner',
+      kind: 'artisan',
+      stationId: 'grain_mill',
+      updatedAt: 123456,
+    });
+    expect(broadcastSpy).toHaveBeenCalledWith(
+      'farm:state_delta',
+      expect.objectContaining({
+        ownerId: 'user_owner',
+        kind: 'artisan',
+        stationId: 'grain_mill',
+      }),
+    );
+    expect(broadcastSpy).toHaveBeenCalledWith(
+      'farm:updated',
+      expect.objectContaining({
+        ownerId: 'user_owner',
+        kind: 'artisan',
+      }),
+    );
+
+    room.setWeather({ condition: 'rain' } as WeatherTelemetry);
+    expect(broadcastSpy).toHaveBeenCalledWith(
+      'farm:weather_buff',
+      expect.objectContaining({
+        condition: 'rain',
+        autoWatersOutdoor: true,
       }),
     );
   });
