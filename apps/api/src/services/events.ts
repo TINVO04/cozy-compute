@@ -218,40 +218,64 @@ export async function leaveEvent(ctx: AppContext, userId: string, eventId: strin
   });
 }
 
-export async function eventHub(ctx: AppContext, userId: string) {
-  const current = await ctx.db.query<EventRow & { joined: boolean }>(
-    `SELECT e.*, EXISTS (SELECT 1 FROM event_entries x WHERE x.event_id = e.id AND x.user_id = $1) AS joined
-       FROM events e WHERE e.status IN ('scheduled', 'running') ORDER BY e.starts_at LIMIT 1`,
-    [userId],
-  );
-  const history = await ctx.db.query<EventRow & { my_score: number | null; my_placement: number | null }>(
-    `SELECT e.*, x.score AS my_score, x.placement AS my_placement
-       FROM events e LEFT JOIN event_entries x ON x.event_id = e.id AND x.user_id = $1
-      WHERE e.status = 'finished' ORDER BY e.ends_at DESC LIMIT 10`,
-    [userId],
-  );
-  const winners = await ctx.db.query<{
-    event_id: string;
-    display_name: string;
-    score: number;
-    placement: number;
-  }>(
-    `SELECT x.event_id, p.display_name, x.score, x.placement FROM event_entries x JOIN profiles p ON p.user_id = x.user_id
-      WHERE x.event_id = ANY($1::uuid[]) AND x.placement <= 3 AND x.score > 0 ORDER BY x.placement`,
-    [history.rows.map((h) => h.id)],
-  );
+let cachedDuckEventCfg: { config: ActivityConfigMap['event_duck'] | undefined; expiresAt: number } | null =
+  null;
+
+async function getDuckEventConfig(ctx: AppContext): Promise<ActivityConfigMap['event_duck'] | undefined> {
+  const nowMs = Date.now();
+  if (ctx.config?.NODE_ENV !== 'test' && cachedDuckEventCfg && nowMs < cachedDuckEventCfg.expiresAt) {
+    return cachedDuckEventCfg.config;
+  }
   const cfg = await ctx.db.query<{ config: ActivityConfigMap['event_duck'] }>(
     `SELECT config FROM activities WHERE slug = 'event_duck'`,
   );
+  const config = cfg.rows[0]?.config;
+  if (ctx.config?.NODE_ENV !== 'test') {
+    cachedDuckEventCfg = { config, expiresAt: nowMs + 30_000 };
+  }
+  return config;
+}
+
+export async function eventHub(ctx: AppContext, userId: string) {
+  const [current, history, rewardsCfg] = await Promise.all([
+    ctx.db.query<EventRow & { joined: boolean }>(
+      `SELECT e.*, EXISTS (SELECT 1 FROM event_entries x WHERE x.event_id = e.id AND x.user_id = $1) AS joined
+         FROM events e WHERE e.status IN ('scheduled', 'running') ORDER BY e.starts_at LIMIT 1`,
+      [userId],
+    ),
+    ctx.db.query<EventRow & { my_score: number | null; my_placement: number | null }>(
+      `SELECT e.*, x.score AS my_score, x.placement AS my_placement
+         FROM events e LEFT JOIN event_entries x ON x.event_id = e.id AND x.user_id = $1
+        WHERE e.status = 'finished' ORDER BY e.ends_at DESC LIMIT 10`,
+      [userId],
+    ),
+    getDuckEventConfig(ctx),
+  ]);
   const c = current.rows[0];
-  let live: Record<string, number> = {};
-  if (c?.status === 'running')
-    live = Object.fromEntries(
-      Object.entries(await ctx.redis.hgetall(scoreKey(c.id))).map(([k, v]) => [k, Number(v)]),
-    );
+  const historyIds = history.rows.map((h) => h.id);
+  const [winnersRows, liveRaw] = await Promise.all([
+    historyIds.length > 0
+      ? ctx.db
+          .query<{
+            event_id: string;
+            display_name: string;
+            score: number;
+            placement: number;
+          }>(
+            `SELECT x.event_id, p.display_name, x.score, x.placement FROM event_entries x JOIN profiles p ON p.user_id = x.user_id
+              WHERE x.event_id = ANY($1::uuid[]) AND x.placement <= 3 AND x.score > 0 ORDER BY x.placement`,
+            [historyIds],
+          )
+          .then((r) => r.rows)
+      : Promise.resolve([]),
+    c?.status === 'running' ? ctx.redis.hgetall(scoreKey(c.id)) : Promise.resolve({}),
+  ]);
+  const live: Record<string, number> = Object.fromEntries(
+    Object.entries(liveRaw).map(([k, v]) => [k, Number(v)]),
+  );
   return {
     rules: DUCK_EVENT.rules,
-    rewards: cfg.rows[0]?.config,
+    rewards: rewardsCfg,
     serverTime: ctx.now().toISOString(),
     current: c
       ? {
@@ -273,7 +297,7 @@ export async function eventHub(ctx: AppContext, userId: string) {
       participants: h.participant_count,
       myScore: h.my_score,
       myPlacement: h.my_placement,
-      winners: winners.rows
+      winners: winnersRows
         .filter((w) => w.event_id === h.id)
         .map((w) => ({ name: w.display_name, score: w.score, placement: w.placement })),
     })),

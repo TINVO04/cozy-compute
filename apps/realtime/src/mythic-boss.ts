@@ -361,7 +361,8 @@ export class MythicBossRoomController {
 
   tick(dtMs: number) {
     const now = Date.now();
-    if (now - this.lastSyncAt > 2000) {
+    // Pub/Sub ('mythic_fish' channel) pushes immediately; 30s safety-net poll handles reconnect/expiry recovery.
+    if (now - this.lastSyncAt > 30_000) {
       this.lastSyncAt = now;
       // Prune expired ignoredUsers entries so the map stays bounded over long uptimes.
       for (const [uid, exp] of this.ignoredUsers) {

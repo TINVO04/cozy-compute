@@ -168,6 +168,10 @@ interface UiState {
   skillKeybinds: SkillKeybindMap;
   setSkillKeybind: (skillId: MartialSkillId, key: string) => void;
   applySkillKeybindPreset: (preset: 'default' | 'qwerasd') => void;
+  /** Number of currently mounted modal backdrops — avoids 60 FPS document.querySelector('.backdrop')! */
+  openModalCount: number;
+  incModalCount: () => void;
+  decModalCount: () => void;
 }
 
 let nextId = 1;
@@ -188,6 +192,9 @@ export const useUi = create<UiState>((set) => ({
       saveSkillKeybinds(next);
       return { skillKeybinds: next };
     }),
+  openModalCount: 0,
+  incModalCount: () => set((s) => ({ openModalCount: s.openModalCount + 1 })),
+  decModalCount: () => set((s) => ({ openModalCount: Math.max(0, s.openModalCount - 1) })),
   panel: null,
   activity: null,
   zone: null,

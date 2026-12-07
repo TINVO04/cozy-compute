@@ -621,7 +621,6 @@ export class FarmWorldController {
       normalOverAlpha: 0.55,
       fadedOverAlpha: 0.22,
       name: 'farm:estate:greenhouse',
-      pixelPerfect: true,
     });
 
     // 6. Farm Order Board & Shipping Bin
@@ -974,7 +973,6 @@ export class FarmWorldController {
       normalOverAlpha: 0.96,
       fadedOverAlpha: 0.45,
       name: 'farm_valley:estate:pavilion',
-      pixelPerfect: true,
       run: pavRun,
     });
 
@@ -1525,10 +1523,13 @@ export class FarmWorldController {
 
     const maskTexKey = `${this.mapKind}:darkness_mask`;
     if (!this.scene.textures.exists(maskTexKey)) {
+      // Render at 1/4 resolution (16x faster & 16x less VRAM: ~20.7MB -> ~1.3MB) with LINEAR upscale.
+      const scale = 0.25;
       const c = document.createElement('canvas');
-      c.width = this.mapWidth;
-      c.height = this.mapHeight;
+      c.width = Math.ceil(this.mapWidth * scale);
+      c.height = Math.ceil(this.mapHeight * scale);
       const ctx = c.getContext('2d')!;
+      ctx.scale(scale, scale);
       ctx.fillStyle = '#0b1230';
       ctx.fillRect(0, 0, this.mapWidth, this.mapHeight);
       ctx.globalCompositeOperation = 'destination-out';
@@ -1545,15 +1546,18 @@ export class FarmWorldController {
       }
 
       ctx.globalCompositeOperation = 'source-over';
-      this.scene.textures.addCanvas(maskTexKey, c);
+      const tex = this.scene.textures.addCanvas(maskTexKey, c);
+      tex?.setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
 
     const maskImg = this.scene.add
       .image(0, 0, maskTexKey)
       .setName(`${this.mapKind}:ambient`)
       .setOrigin(0, 0)
+      .setDisplaySize(this.mapWidth, this.mapHeight)
       .setDepth(2600)
-      .setAlpha(0) as Phaser.GameObjects.Image & { fillColor?: number };
+      .setAlpha(0)
+      .setVisible(false) as Phaser.GameObjects.Image & { fillColor?: number };
     maskImg.fillColor = 0x0b1230;
     this.ambientOverlay = maskImg;
 
@@ -1658,65 +1662,76 @@ export class FarmWorldController {
     net.requestFarmPortalMain();
   }
 
+  private roomUnsubs: Array<() => void> = [];
+
   public onBind(room: Room): void {
+    for (const unsub of this.roomUnsubs) unsub();
+    this.roomUnsubs = [];
     const myId = () => useUi.getState().myUserId;
 
-    room.onMessage(
-      'farm:plot_watered',
-      (msg: { plotIndex: number; plotIndices?: number[]; userId?: string; name?: string }) => {
-        play('farm_water');
-        playFarmVfxEvent(
-          this.scene,
-          { kind: 'water', plotIndex: msg.plotIndex, plotIndices: msg.plotIndices },
-          this.mapWidth / 2,
-          this.mapHeight / 2,
-          this.mapKind,
-        );
-        if (!msg.userId || msg.userId !== myId()) {
-          useUi.getState().toast({
-            kind: 'info',
-            title: 'Tưới nước thành công',
-            body: msg.name ? `${msg.name} vừa tưới nước ô đất #${msg.plotIndex + 1}!` : undefined,
-          });
-        }
-        emitFarmRefresh();
-      },
+    this.roomUnsubs.push(
+      room.onMessage(
+        'farm:plot_watered',
+        (msg: { plotIndex: number; plotIndices?: number[]; userId?: string; name?: string }) => {
+          play('farm_water');
+          playFarmVfxEvent(
+            this.scene,
+            { kind: 'water', plotIndex: msg.plotIndex, plotIndices: msg.plotIndices },
+            this.mapWidth / 2,
+            this.mapHeight / 2,
+            this.mapKind,
+          );
+          if (!msg.userId || msg.userId !== myId()) {
+            useUi.getState().toast({
+              kind: 'info',
+              title: 'Tưới nước thành công',
+              body: msg.name ? `${msg.name} vừa tưới nước ô đất #${msg.plotIndex + 1}!` : undefined,
+            });
+            emitFarmRefresh();
+          }
+        },
+      ),
     );
 
-    room.onMessage(
-      'farm:plot_harvested',
-      (msg: { plotIndex: number; plotIndices?: number[]; harvestedBy?: string }) => {
-        play('farm_harvest');
-        playFarmVfxEvent(
-          this.scene,
-          { kind: 'harvest', plotIndex: msg.plotIndex, plotIndices: msg.plotIndices },
-          this.mapWidth / 2,
-          this.mapHeight / 2,
-          this.mapKind,
-        );
-        if (!msg.harvestedBy || msg.harvestedBy !== myId()) {
-          useUi.getState().toast({
-            kind: 'reward',
-            title: 'Thu hoạch thành công',
-            body: `Đã thu hoạch nông sản từ ô đất #${msg.plotIndex + 1} vào kho Silo!`,
-          });
-        }
-        emitFarmRefresh();
-      },
+    this.roomUnsubs.push(
+      room.onMessage(
+        'farm:plot_harvested',
+        (msg: { plotIndex: number; plotIndices?: number[]; harvestedBy?: string }) => {
+          play('farm_harvest');
+          playFarmVfxEvent(
+            this.scene,
+            { kind: 'harvest', plotIndex: msg.plotIndex, plotIndices: msg.plotIndices },
+            this.mapWidth / 2,
+            this.mapHeight / 2,
+            this.mapKind,
+          );
+          if (!msg.harvestedBy || msg.harvestedBy !== myId()) {
+            useUi.getState().toast({
+              kind: 'reward',
+              title: 'Thu hoạch thành công',
+              body: `Đã thu hoạch nông sản từ ô đất #${msg.plotIndex + 1} vào kho Silo!`,
+            });
+            emitFarmRefresh();
+          }
+        },
+      ),
     );
 
-    room.onMessage(
-      'tractor:state',
-      (msg: { isDrivingTractor?: boolean; tractorTier?: TractorTier; tractorMode?: TractorSweepMode }) => {
-        const store = useFarmUi.getState();
-        if (typeof msg.isDrivingTractor === 'boolean') store.setTractorDriving(msg.isDrivingTractor);
-        if (typeof msg.tractorTier === 'number') store.setTractorTier(msg.tractorTier);
-        if (msg.tractorMode) store.setTractorMode(msg.tractorMode);
-      },
+    this.roomUnsubs.push(
+      room.onMessage(
+        'tractor:state',
+        (msg: { isDrivingTractor?: boolean; tractorTier?: TractorTier; tractorMode?: TractorSweepMode }) => {
+          const store = useFarmUi.getState();
+          if (typeof msg.isDrivingTractor === 'boolean') store.setTractorDriving(msg.isDrivingTractor);
+          if (typeof msg.tractorTier === 'number') store.setTractorTier(msg.tractorTier);
+          if (msg.tractorMode) store.setTractorMode(msg.tractorMode);
+        },
+      ),
     );
 
     const handleDelta = (delta?: {
       kind?: string;
+      actorId?: string;
       plotIndices?: number[];
       sweepMode?: TractorSweepMode;
       mapKind?: FarmMapKind;
@@ -1748,11 +1763,14 @@ export class FarmWorldController {
           this.mapKind,
         );
       }
-      emitFarmRefresh();
+      // Avoid redundant double-fetch when the current player's own mutation already invalidated the farm query.
+      if (!delta?.actorId || delta.actorId !== myId()) {
+        emitFarmRefresh();
+      }
     };
 
-    room.onMessage('farm:state_delta', handleDelta);
-    room.onMessage('farm:updated', handleDelta);
+    this.roomUnsubs.push(room.onMessage('farm:state_delta', handleDelta));
+    this.roomUnsubs.push(room.onMessage('farm:updated', handleDelta));
   }
 
   private findNearestTarget(x: number, y: number): WorldInteractable | null {
@@ -1903,22 +1921,36 @@ export class FarmWorldController {
     return { ...best, target: enrichedTarget };
   }
 
+  private lastTargetScanX = -9999;
+  private lastTargetScanY = -9999;
+  private lastTargetSnapRef: unknown = null;
+  private lastFoundTarget: WorldInteractable | null = null;
+  private lastHoverDrawKey = '';
+
   private drawPlotSelectionHighlight(selfX?: number, selfY?: number): void {
     if (!this.hoverGraphics) return;
-    this.hoverGraphics.clear();
 
     const state = useFarmUi.getState();
     const nearbyPlotIdx = state.nearbyTarget?.kind === 'plot' ? Number(state.nearbyTarget.id) : null;
 
-    // When driving the Farm Tractor, render the full color-coded Row/Bed Sweep lane highlight!
-    if (this.tractorSystem?.drawSweepPreview(this.hoverGraphics, selfX, selfY, nearbyPlotIdx)) {
-      return;
+    if (state.tractorDriving) {
+      this.lastHoverDrawKey = '';
+      this.hoverGraphics.clear();
+      if (this.tractorSystem?.drawSweepPreview(this.hoverGraphics, selfX, selfY, nearbyPlotIdx)) {
+        return;
+      }
     }
 
     let anchor = state.hoveredPlotIndex;
     if (anchor === null && selfX !== undefined && selfY !== undefined && nearbyPlotIdx !== null) {
       anchor = nearbyPlotIdx;
     }
+    const active = getActiveFarmTool(state);
+    const drawKey = `${anchor ?? 'none'}:${active.tool}:${active.aoeCount}`;
+    if (drawKey === this.lastHoverDrawKey) return;
+    this.lastHoverDrawKey = drawKey;
+    this.hoverGraphics.clear();
+
     if (
       anchor === null ||
       !Number.isInteger(anchor) ||
@@ -1929,7 +1961,6 @@ export class FarmWorldController {
       return;
     }
 
-    const active = getActiveFarmTool(state);
     const indices = computeAoePlotIndices(anchor, active.aoeCount);
     const strokeCol =
       active.tool === 'watering_can'
@@ -2002,10 +2033,25 @@ export class FarmWorldController {
       }
     }
 
-    // 3. Push Nearest Target to useFarmUi & Draw Tool AoE / Tractor Sweep Highlight (no DOM query per frame!)
+    // 3. Push Nearest Target to useFarmUi & Draw Tool AoE / Tractor Sweep Highlight (move-guarded!)
     const uiState = useUi.getState();
     const modalOpen = typing() || uiState.panel !== null || uiState.activity !== null;
-    const found = self && !modalOpen ? this.findNearestTarget(self.x, self.y) : null;
+    let found: WorldInteractable | null = null;
+    if (self && !modalOpen) {
+      const snapRef = useFarmUi.getState().snapshot;
+      const moved =
+        Math.abs(self.x - this.lastTargetScanX) > 2 || Math.abs(self.y - this.lastTargetScanY) > 2;
+      if (moved || snapRef !== this.lastTargetSnapRef) {
+        this.lastTargetScanX = self.x;
+        this.lastTargetScanY = self.y;
+        this.lastTargetSnapRef = snapRef;
+        this.lastFoundTarget = this.findNearestTarget(self.x, self.y);
+      }
+      found = this.lastFoundTarget;
+    } else {
+      this.lastFoundTarget = null;
+      this.lastTargetScanX = -9999;
+    }
     useFarmUi.getState().setNearbyTarget(found?.target ?? null);
     this.drawPlotSelectionHighlight(self?.x, self?.y);
 
@@ -2023,6 +2069,8 @@ export class FarmWorldController {
 
   public destroy(): void {
     this.destroyed = true;
+    for (const unsub of this.roomUnsubs) unsub();
+    this.roomUnsubs = [];
     this.unsubFarmStore?.();
     this.unsubFarmStore = null;
     this.unsubFarmVfx?.();

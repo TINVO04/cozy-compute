@@ -5,7 +5,6 @@ import { useMemo, useState } from 'react';
 import { fishIcon, fishRenderDimensions, FISH_EFFECT_CLASS } from '../../art/fish';
 import { api, formatDateSafe, type FishJournalEntry } from '../../lib/api';
 import { play } from '../../lib/sound';
-import { useFishArt } from '../../lib/use-fish-art';
 import { Button, CoinIcon, EmptyState, Modal, Panel, Progress } from '../../ui/primitives';
 
 type FishRarity = FishSpecies['rarity'];
@@ -38,7 +37,6 @@ const RARITY_LABELS: Record<FishRarity, { label: string; color: string; bg: stri
   ) as Record<FishRarity, { label: string; color: string; bg: string; border: string }>;
 
 export function FishCompendium({ onClose }: { onClose: () => void }) {
-  useFishArt();
   const [habitat, setHabitat] = useState<FishHabitat | 'all'>('all');
   const [rarityFilter, setRarityFilter] = useState<FishRarity | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'caught' | 'uncaught'>('all');
@@ -67,7 +65,22 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
     staleTime: 60000,
   });
 
-  const allSpecies = Array.isArray(speciesQuery.data) ? speciesQuery.data : FISH;
+  const allSpecies = useMemo(
+    () => (Array.isArray(speciesQuery.data) ? speciesQuery.data : FISH),
+    [speciesQuery.data],
+  );
+
+  const habitatCounts = useMemo(() => {
+    let ocean = 0;
+    let freshwater = 0;
+    let mythic = 0;
+    for (const f of allSpecies) {
+      if (f.habitat === 'ocean') ocean++;
+      else if (f.habitat === 'freshwater') freshwater++;
+      else if (f.habitat === 'mythic') mythic++;
+    }
+    return { ocean, freshwater, mythic };
+  }, [allSpecies]);
 
   const totalSpecies = allSpecies.length;
   const caughtSpeciesCount = journalMap.size;
@@ -159,7 +172,7 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
                 play('click');
               }}
             >
-              Biển Cả ({allSpecies.filter((f) => f.habitat === 'ocean').length})
+              Biển Cả ({habitatCounts.ocean})
             </button>
             <button
               type="button"
@@ -171,7 +184,7 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
                 play('click');
               }}
             >
-              Nước Ngọt ({allSpecies.filter((f) => f.habitat === 'freshwater').length})
+              Nước Ngọt ({habitatCounts.freshwater})
             </button>
             <button
               type="button"
@@ -183,7 +196,7 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
                 play('click');
               }}
             >
-              Huyền Bí ({allSpecies.filter((f) => f.habitat === 'mythic').length})
+              Huyền Bí ({habitatCounts.mythic})
             </button>
           </div>
 
@@ -297,12 +310,14 @@ export function FishCompendium({ onClose }: { onClose: () => void }) {
                     )}
                   </div>
 
-                  {/* Pixel Art Sprite */}
+                  {/* Pixel Art Sprite — static WebP + CSS silhouette avoids 113 synchronous canvas toDataURL encodes */}
                   <div className="fcomp-art">
                     <img
-                      src={fishIcon(fish.id, 3, !isCaught)}
+                      src={fishIcon(fish.id, 3, false)}
                       alt={isCaught ? fish.name : 'Chưa khám phá'}
-                      className={isCaught ? 'fish-3d-float' : ''}
+                      className={isCaught ? 'fish-3d-float' : 'fcomp-silhouette'}
+                      loading="lazy"
+                      decoding="async"
                     />
                   </div>
 
@@ -413,11 +428,10 @@ function FishDetailModal({
                 fontWeight: 800,
                 letterSpacing: 0.5,
                 color: rarity.color,
-                background: 'rgba(15, 23, 42, 0.75)',
+                background: 'rgba(15, 23, 42, 0.88)',
                 border: `1px solid ${rarity.color}44`,
                 padding: '2px 8px',
                 borderRadius: 6,
-                backdropFilter: 'blur(4px)',
                 zIndex: 2,
               }}
             >
@@ -426,9 +440,10 @@ function FishDetailModal({
           ) : null}
 
           <img
-            src={fishIcon(fish.id, displayScale, !isCaught)}
+            src={fishIcon(fish.id, displayScale, false)}
             alt={isCaught ? fish.name : '???'}
-            className={isCaught ? 'fish-3d-float' : ''}
+            className={isCaught ? 'fish-3d-float' : 'fcomp-silhouette'}
+            decoding="async"
             style={{
               maxWidth: '85%',
               maxHeight: '85%',

@@ -19,6 +19,8 @@ const client = new QueryClient({
         return count < 2;
       },
       retryDelay: (attemptIndex) => computeJitteredBackoff(attemptIndex, 1000, 12_000),
+      staleTime: 15_000,
+      gcTime: 5 * 60_000,
       refetchOnWindowFocus: false,
       refetchIntervalInBackground: false,
     },

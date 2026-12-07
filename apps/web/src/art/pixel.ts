@@ -44,13 +44,27 @@ export class PixelGrid {
   }
 
   drawTo(ctx: CanvasRenderingContext2D, ox: number, oy: number, scale: number) {
-    for (let y = 0; y < this.h; y++)
-      for (let x = 0; x < this.w; x++) {
-        const c = this.get(x, y);
-        if (!c) continue;
-        ctx.fillStyle = c;
-        ctx.fillRect(ox + x * scale, oy + y * scale, scale, scale);
+    let lastColor: string | null = null;
+    for (let y = 0; y < this.h; y++) {
+      const rowOffset = y * this.w;
+      let x = 0;
+      while (x < this.w) {
+        const c = this.px[rowOffset + x];
+        if (!c) {
+          x++;
+          continue;
+        }
+        // Horizontal run-length merge: collapse contiguous same-color pixels into 1 fillRect.
+        let run = 1;
+        while (x + run < this.w && this.px[rowOffset + x + run] === c) run++;
+        if (c !== lastColor) {
+          ctx.fillStyle = c;
+          lastColor = c;
+        }
+        ctx.fillRect(ox + x * scale, oy + y * scale, run * scale, scale);
+        x += run;
       }
+    }
   }
 
   ellipse(cx: number, cy: number, rx: number, ry: number, c: string | null) {

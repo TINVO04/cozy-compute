@@ -30,9 +30,11 @@ export function SkillKeybindModal({
       setListeningId(null);
       return;
     }
+    useUi.getState().incModalCount();
     const prevFocus = document.activeElement as HTMLElement | null;
     dialogRef.current?.querySelector<HTMLButtonElement>('.kb-preset-btn')?.focus();
     return () => {
+      useUi.getState().decModalCount();
       prevFocus?.focus?.();
     };
   }, [open]);

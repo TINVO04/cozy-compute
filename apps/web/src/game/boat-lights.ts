@@ -105,12 +105,16 @@ export class SteamboatLights {
     this.lantern.clear();
     this.lantern.fillStyle(0xffc85d, 0.55 * intensity).fillCircle(lampX, lampY, 5);
     this.lantern.fillStyle(0xfff2c0, 0.95 * intensity).fillCircle(lampX, lampY, 2.5);
+    this.lantern.setVisible(true);
   }
 
   hide() {
-    this.glow.setVisible(false);
-    this.reflection.setVisible(false);
-    this.lantern.clear();
+    if (this.glow.visible) this.glow.setVisible(false);
+    if (this.reflection.visible) this.reflection.setVisible(false);
+    if (this.lantern.visible) {
+      this.lantern.clear();
+      this.lantern.setVisible(false);
+    }
   }
 
   destroy() {

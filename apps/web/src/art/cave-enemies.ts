@@ -637,30 +637,32 @@ export function paintEliteBadge(): HTMLCanvasElement {
   return g.toCanvas(2);
 }
 
-/** Registers all 9 monster 8-frame spritesheets + Boss/Elite badges cleanly in Phaser textures. */
-export function ensureCaveEnemies(scene: Phaser.Scene): void {
+/** Lazily registers a single monster 8-frame spritesheet on first encounter (avoids 150ms Floor 0 Camp boot spike). */
+export function ensureCaveEnemyKind(scene: Phaser.Scene, kind: CaveEnemyKind): string {
+  const key = `cave:enemy:${kind}`;
+  if (scene.textures.exists(key)) return key;
   const nearest = getNearestFilterMode();
-
-  for (const kind of CAVE_ENEMY_KINDS) {
-    const key = `cave:enemy:${kind}`;
-    if (scene.textures.exists(key)) continue;
-    const sheet = document.createElement('canvas');
-    sheet.width = CAVE_ENEMY_FRAME_W * CAVE_ENEMY_FRAME_COUNT;
-    sheet.height = CAVE_ENEMY_FRAME_H;
-    const c = sheet.getContext('2d')!;
-    c.imageSmoothingEnabled = false;
+  const sheet = document.createElement('canvas');
+  sheet.width = CAVE_ENEMY_FRAME_W * CAVE_ENEMY_FRAME_COUNT;
+  sheet.height = CAVE_ENEMY_FRAME_H;
+  const c = sheet.getContext('2d')!;
+  c.imageSmoothingEnabled = false;
+  for (let i = 0; i < CAVE_ENEMY_FRAME_COUNT; i++) {
+    c.drawImage(caveEnemyFrame(kind, i), i * CAVE_ENEMY_FRAME_W, 0);
+  }
+  const texture = scene.textures.addCanvas(key, sheet);
+  if (texture) {
+    texture.setFilter(nearest);
     for (let i = 0; i < CAVE_ENEMY_FRAME_COUNT; i++) {
-      c.drawImage(caveEnemyFrame(kind, i), i * CAVE_ENEMY_FRAME_W, 0);
-    }
-    const texture = scene.textures.addCanvas(key, sheet);
-    if (texture) {
-      texture.setFilter(nearest);
-      for (let i = 0; i < CAVE_ENEMY_FRAME_COUNT; i++) {
-        texture.add(i, 0, i * CAVE_ENEMY_FRAME_W, 0, CAVE_ENEMY_FRAME_W, CAVE_ENEMY_FRAME_H);
-      }
+      texture.add(i, 0, i * CAVE_ENEMY_FRAME_W, 0, CAVE_ENEMY_FRAME_W, CAVE_ENEMY_FRAME_H);
     }
   }
+  return key;
+}
 
+/** Registers lightweight Boss Crown & Elite Star badges once. */
+export function ensureCaveEnemyBadges(scene: Phaser.Scene): void {
+  const nearest = getNearestFilterMode();
   if (!scene.textures.exists('cave:badge:boss_crown')) {
     const tex = scene.textures.addCanvas('cave:badge:boss_crown', paintBossCrownBadge());
     tex?.setFilter(nearest);
@@ -669,6 +671,14 @@ export function ensureCaveEnemies(scene: Phaser.Scene): void {
     const tex = scene.textures.addCanvas('cave:badge:elite_star', paintEliteBadge());
     tex?.setFilter(nearest);
   }
+}
+
+/** Registers all 9 monster 8-frame spritesheets + Boss/Elite badges cleanly in Phaser textures. */
+export function ensureCaveEnemies(scene: Phaser.Scene): void {
+  for (const kind of CAVE_ENEMY_KINDS) {
+    ensureCaveEnemyKind(scene, kind);
+  }
+  ensureCaveEnemyBadges(scene);
 }
 
 /** Display scale for each monster species, elevated for Elite & Boss encounters. */

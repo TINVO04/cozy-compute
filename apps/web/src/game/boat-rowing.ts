@@ -105,6 +105,10 @@ export class BoatRowingController {
   private splashTimer = 0;
   private currentOarType: BoatOarType = 'none';
   private strokePhase = 0;
+  private lastSkinHex = '';
+  private cachedSkinColor = 0xf1c27d;
+  private lastShirtHex = '';
+  private cachedShirtColor = 0x3b82f6;
 
   constructor(
     private scene: Phaser.Scene,
@@ -160,14 +164,21 @@ export class BoatRowingController {
     this.initVisuals(oarType);
 
     const reducedMotion = useUi.getState().reducedMotion;
-    const skinColor = Phaser.Display.Color.HexStringToColor(
-      SKIN_TONES[this.avatar.appearance.skin] ?? SKIN_TONES[1]!,
-    ).color;
+    const skinHex = SKIN_TONES[this.avatar.appearance.skin] ?? SKIN_TONES[1]!;
+    if (skinHex !== this.lastSkinHex) {
+      this.lastSkinHex = skinHex;
+      this.cachedSkinColor = Phaser.Display.Color.HexStringToColor(skinHex).color;
+    }
+    const skinColor = this.cachedSkinColor;
     const shirtHex =
       this.avatar.appearance.top?.split(':')[1] ??
       TOP_COLORS[this.avatar.appearance.baseTop] ??
       TOP_COLORS[0]!;
-    const shirtColor = Phaser.Display.Color.HexStringToColor(shirtHex).color;
+    if (shirtHex !== this.lastShirtHex) {
+      this.lastShirtHex = shirtHex;
+      this.cachedShirtColor = Phaser.Display.Color.HexStringToColor(shirtHex).color;
+    }
+    const shirtColor = this.cachedShirtColor;
 
     const side = dir === 1 || dir === 2;
     const isLeft = dir === 1;

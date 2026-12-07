@@ -67,22 +67,33 @@ export function paintTown(): HTMLCanvasElement {
   ctx.imageSmoothingEnabled = false;
   const rng = mulberry(42);
   rect(ctx, C.grass, 0, 0, MAP_WIDTH, MAP_HEIGHT);
-  // Broad tonal patches, with sparse tufts: ground stays quieter than landmarks.
+  // Broad tonal patches (native ctx.ellipse — 100 calls instead of ~6,000 1px scanline slices)
   for (let i = 0; i < 100; i++) {
-    oval(
-      ctx,
-      i % 2 ? '#96bc7c' : '#8bb173',
-      rng() * MAP_WIDTH,
-      rng() * MAP_HEIGHT,
-      28 + rng() * 55,
-      14 + rng() * 30,
-    );
+    ctx.fillStyle = i % 2 ? '#96bc7c' : '#8bb173';
+    const cx = rng() * MAP_WIDTH;
+    const cy = rng() * MAP_HEIGHT;
+    const rx = 28 + rng() * 55;
+    const ry = 14 + rng() * 30;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
+  const tuftsLight: number[] = [];
+  const tuftsDark: number[] = [];
   for (let i = 0; i < 6400; i++) {
     const x = Math.floor(rng() * MAP_WIDTH),
       y = Math.floor(rng() * MAP_HEIGHT);
-    rect(ctx, rng() > 0.5 ? C.grassLight : C.grassDark, x, y, 1, 2);
-    if (i % 4 === 0) rect(ctx, C.grassLight, x + 2, y + 1, 1, 2);
+    if (rng() > 0.5) tuftsLight.push(x, y);
+    else tuftsDark.push(x, y);
+    if (i % 4 === 0) tuftsLight.push(x + 2, y + 1);
+  }
+  ctx.fillStyle = C.grassLight;
+  for (let i = 0; i < tuftsLight.length; i += 2) {
+    ctx.fillRect(tuftsLight[i]!, tuftsLight[i + 1]!, 1, 2);
+  }
+  ctx.fillStyle = C.grassDark;
+  for (let i = 0; i < tuftsDark.length; i += 2) {
+    ctx.fillRect(tuftsDark[i]!, tuftsDark[i + 1]!, 1, 2);
   }
 
   // =========================================================================
@@ -112,33 +123,40 @@ export function paintTown(): HTMLCanvasElement {
     rect(ctx, '#b0b5ae', path.x + 1, path.y + 1, path.w - 2, 1);
   }
 
-  // 2. Asphalt Road Network (Màu nhựa đường nhạt dịu như cũ)
+  // 2. Asphalt Road Network (direct vector rect fills — 12 fillRect calls instead of ~45,000!)
   const streets = TOWN_ROADS;
   const onStreet = (x: number, y: number) => streets.some((r) => pointInRect(x, y, r));
 
-  for (let y = 320; y < 896; y += 2) {
-    for (let x = 32; x < 1504; x += 2) {
-      if (!onStreet(x, y)) continue;
-      // Soft natural asphalt base (màu nhạt tự nhiên như cũ)
-      rect(ctx, '#999e9b', x, y, 2, 2);
-
-      // Curb gutter along road perimeter
-      const isPerimeter =
-        !onStreet(x - 2, y) || !onStreet(x + 2, y) || !onStreet(x, y - 2) || !onStreet(x, y + 2);
-      if (isPerimeter) {
-        rect(ctx, '#7c8580', x, y, 2, 2);
-      }
-    }
+  // Pass 1: Curb gutter border around every street rect
+  ctx.fillStyle = '#7c8580';
+  for (const r of streets) {
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+  }
+  // Pass 2: Soft natural asphalt interior inset by 2px
+  ctx.fillStyle = '#999e9b';
+  for (const r of streets) {
+    ctx.fillRect(r.x + 2, r.y + 2, Math.max(0, r.w - 4), Math.max(0, r.h - 4));
+  }
+  // Pass 3: Clear interior curb seams where perpendicular roads cross
+  for (const j of INTERSECTIONS) {
+    ctx.fillRect(j.x - j.halfW + 2, j.y - j.halfH + 2, (j.halfW - 2) * 2, (j.halfH - 2) * 2);
   }
 
-  // Fine aggregate asphalt micro-speckles
+  // Fine aggregate asphalt micro-speckles (batched by color so fillStyle mutates only twice)
+  const specLight: number[] = [];
+  const specDark: number[] = [];
   for (let i = 0; i < 4200; i++) {
     const x = 32 + Math.floor(rng() * 1472),
       y = 320 + Math.floor(rng() * 576);
     if (onStreet(x, y)) {
-      rect(ctx, i % 2 ? '#a5aaa5' : '#8f9691', x, y, 1, 1);
+      if (i % 2) specLight.push(x, y);
+      else specDark.push(x, y);
     }
   }
+  ctx.fillStyle = '#a5aaa5';
+  for (let i = 0; i < specLight.length; i += 2) ctx.fillRect(specLight[i]!, specLight[i + 1]!, 1, 1);
+  ctx.fillStyle = '#8f9691';
+  for (let i = 0; i < specDark.length; i += 2) ctx.fillRect(specDark[i]!, specDark[i + 1]!, 1, 1);
 
   // Periodic storm sewer drainage grates along road gutters (Nắp cống thoát nước kim loại)
   for (const r of streets) {
@@ -169,19 +187,30 @@ export function paintTown(): HTMLCanvasElement {
     }
   }
 
-  // 3. Crisp Thermoplastic Road Edge Boundary Lines (Vạch liền mép đường)
+  // 3. Crisp Thermoplastic Road Edge Boundary Lines (contiguous spans instead of 1px loops)
+  ctx.fillStyle = '#f4f0e6';
   for (const r of streets) {
     if (r.w > r.h) {
-      for (let x = r.x + 2; x < r.x + r.w - 2; x++) {
-        if (INTERSECTIONS.some((j) => Math.abs(x - j.x) < j.halfW + 12)) continue;
-        rect(ctx, '#f4f0e6', x, r.y + 3, 1, 1);
-        rect(ctx, '#f4f0e6', x, r.y + r.h - 4, 1, 1);
+      let segStart = -1;
+      for (let x = r.x + 2; x <= r.x + r.w - 2; x++) {
+        const blocked = x === r.x + r.w - 2 || INTERSECTIONS.some((j) => Math.abs(x - j.x) < j.halfW + 12);
+        if (!blocked && segStart < 0) segStart = x;
+        else if (blocked && segStart >= 0) {
+          ctx.fillRect(segStart, r.y + 3, x - segStart, 1);
+          ctx.fillRect(segStart, r.y + r.h - 4, x - segStart, 1);
+          segStart = -1;
+        }
       }
     } else {
-      for (let y = r.y + 2; y < r.y + r.h - 2; y++) {
-        if (INTERSECTIONS.some((j) => Math.abs(y - j.y) < j.halfH + 12)) continue;
-        rect(ctx, '#f4f0e6', r.x + 3, y, 1, 1);
-        rect(ctx, '#f4f0e6', r.x + r.w - 4, y, 1, 1);
+      let segStart = -1;
+      for (let y = r.y + 2; y <= r.y + r.h - 2; y++) {
+        const blocked = y === r.y + r.h - 2 || INTERSECTIONS.some((j) => Math.abs(y - j.y) < j.halfH + 12);
+        if (!blocked && segStart < 0) segStart = y;
+        else if (blocked && segStart >= 0) {
+          ctx.fillRect(r.x + 3, segStart, 1, y - segStart);
+          ctx.fillRect(r.x + r.w - 4, segStart, 1, y - segStart);
+          segStart = -1;
+        }
       }
     }
   }
@@ -207,11 +236,17 @@ export function paintTown(): HTMLCanvasElement {
   }
 
   // Avenue 2 (East 4-Lane Grand Boulevard: x = 1036..1108, w = 72, center x = 1072):
-  // Double solid yellow center median line (Vạch đôi liền màu vàng nghệ chuẩn đô thị)
-  for (let y = 322; y < 894; y++) {
-    if (INTERSECTIONS.some((j) => Math.abs(y - j.y) < j.halfH + 16)) continue;
-    rect(ctx, ROAD_YELLOW, 1070, y, 1, 1);
-    rect(ctx, ROAD_YELLOW, 1073, y, 1, 1);
+  // Double solid yellow center median line (contiguous vertical spans)
+  ctx.fillStyle = ROAD_YELLOW;
+  let medianStart = -1;
+  for (let y = 322; y <= 894; y++) {
+    const blocked = y === 894 || INTERSECTIONS.some((j) => Math.abs(y - j.y) < j.halfH + 16);
+    if (!blocked && medianStart < 0) medianStart = y;
+    else if (blocked && medianStart >= 0) {
+      ctx.fillRect(1070, medianStart, 1, y - medianStart);
+      ctx.fillRect(1073, medianStart, 1, y - medianStart);
+      medianStart = -1;
+    }
   }
   // Dashed white lane markers dividing the dual lanes (x = 1054 and x = 1090):
   for (let y = 324; y < 892; y += 20) {

@@ -9,7 +9,7 @@ import { AppError, badRequest, forbidden, notFound } from '../errors.js';
 import * as ai from '../services/ai.js';
 import { audit } from '../services/audit.js';
 import { scheduleNext, finishEvent } from '../services/events.js';
-import { getSetting, settingSchema, type SettingKey } from '../settings.js';
+import { getSetting, invalidateRawSetting, settingSchema, type SettingKey } from '../settings.js';
 import { getPresence } from '../redis.js';
 import * as mythicFish from '../services/mythic-fish.js';
 import {
@@ -126,6 +126,20 @@ async function syncModelToGateway(ctx: AppContext, m: ai.ModelRow) {
 }
 
 export function adminRoutes(app: FastifyInstance, ctx: AppContext) {
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (
+      (req.method === 'PUT' || req.method === 'DELETE') &&
+      reply.statusCode < 400 &&
+      (req.url.startsWith('/admin/fish') || req.url.startsWith('/admin/fishing/behavior'))
+    ) {
+      invalidateRawSetting('fish_sizes');
+      invalidateRawSetting('fish_shadow_tiers');
+      invalidateRawSetting('fish_species_shadows');
+      invalidateRawSetting('fishing_behavior_config');
+    }
+    return payload;
+  });
+
   app.get('/admin/server', async (req) => {
     requireAdmin(req);
     const checks = await Promise.allSettled([

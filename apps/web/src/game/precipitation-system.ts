@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import {
   FARM_BRIDGES,
   FARM_HEIGHT,
+  FARM_VALLEY_HEIGHT,
+  FARM_VALLEY_WIDTH,
   FARM_WATER_RECTS,
   FARM_WIDTH,
   MAP_HEIGHT,
@@ -77,8 +79,15 @@ export class PrecipitationSystem {
 
     const isOcean = this.scene.scene.key === 'ocean';
     const isFarm = this.scene.scene.key === 'farm';
-    const mapW = isOcean ? OCEAN_WIDTH : isFarm ? FARM_WIDTH : MAP_WIDTH;
-    const mapH = isOcean ? OCEAN_HEIGHT : isFarm ? FARM_HEIGHT : MAP_HEIGHT;
+    const isFarmValley = this.scene.scene.key === 'farm_valley';
+    const mapW = isOcean ? OCEAN_WIDTH : isFarmValley ? FARM_VALLEY_WIDTH : isFarm ? FARM_WIDTH : MAP_WIDTH;
+    const mapH = isOcean
+      ? OCEAN_HEIGHT
+      : isFarmValley
+        ? FARM_VALLEY_HEIGHT
+        : isFarm
+          ? FARM_HEIGHT
+          : MAP_HEIGHT;
 
     // 1. Wet ground reflection sheen overlay (NORMAL blend avoids MULTIPLY WebGL pipeline flush)
     this.wetGroundOverlay = this.scene.add
@@ -216,12 +225,15 @@ export class PrecipitationSystem {
           const sx = cam.worldView.x + Math.random() * cam.worldView.width;
           const sy = cam.worldView.y + Math.random() * cam.worldView.height;
           const isFarmScene = this.scene.scene.key === 'farm';
+          const isValleyScene = this.scene.scene.key === 'farm_valley';
           const land =
             this.scene.scene.key === 'ocean'
               ? sy >= RIVER_BRIDGE.top && sy <= RIVER_BRIDGE.bottom
-              : isFarmScene
-                ? !isPointInFarmPond(sx, sy)
-                : !isPointInWater(sx, sy);
+              : isValleyScene
+                ? sx < FARM_VALLEY_WIDTH - 460
+                : isFarmScene
+                  ? !isPointInFarmPond(sx, sy)
+                  : !isPointInWater(sx, sy);
           if (land) {
             this.spawnLandSplash(sx, sy);
           }

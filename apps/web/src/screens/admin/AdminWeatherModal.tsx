@@ -96,11 +96,13 @@ export function AdminWeatherModal({ onClose }: Props) {
   }, []);
 
   useEffect(() => {
+    useUi.getState().incModalCount();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
+      useUi.getState().decModalCount();
       window.removeEventListener('keydown', onKey);
       if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
     };
@@ -150,8 +152,7 @@ export function AdminWeatherModal({ onClose }: Props) {
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 9000,
-        backgroundColor: 'rgba(5, 7, 18, 0.72)',
-        backdropFilter: 'blur(8px)',
+        backgroundColor: 'rgba(5, 7, 18, 0.78)',
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();

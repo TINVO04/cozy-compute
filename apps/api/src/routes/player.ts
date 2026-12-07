@@ -32,6 +32,7 @@ import { completeOnboardingStep, createPlayerRecords, playerSummary } from '../s
 import * as shop from '../services/shop.js';
 import * as backpack from '../services/backpack.js';
 import { caveTransaction } from '../services/cave.js';
+import { getCachedRawSetting } from '../settings.js';
 import {
   checkLoginLockout,
   checkOtpDailyIpQuota,
@@ -489,8 +490,7 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
   });
   app.get('/activities/fishing/journal', async (req) => activities.getFishJournal(ctx, requireUser(req).id));
   app.get('/activities/fishing/species', async () => {
-    const r = await ctx.db.query<{ value: unknown }>(`SELECT value FROM settings WHERE key = 'fish_sizes'`);
-    const rawSizes = r.rows[0]?.value;
+    const rawSizes = await getCachedRawSetting(ctx.db, 'fish_sizes', 30_000, ctx.config.NODE_ENV === 'test');
     const overrides = (typeof rawSizes === 'string' ? JSON.parse(rawSizes) : rawSizes) as
       Record<string, { minSizeCm: number; maxSizeCm: number }> | undefined;
     return FISH.map((f) => {
@@ -503,10 +503,12 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     });
   });
   app.get('/activities/fishing/shadow-tiers', async () => {
-    const r = await ctx.db.query<{ value: unknown }>(
-      `SELECT value FROM settings WHERE key = 'fish_shadow_tiers'`,
+    const raw = await getCachedRawSetting(
+      ctx.db,
+      'fish_shadow_tiers',
+      30_000,
+      ctx.config.NODE_ENV === 'test',
     );
-    const raw = r.rows[0]?.value;
     const overrides = (typeof raw === 'string' ? JSON.parse(raw) : raw) as
       Record<string, ShadowTierOverride> | undefined;
     const result: Record<number, ShadowTierInfo> = {};
@@ -528,19 +530,23 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     return result;
   });
   app.get('/activities/fishing/species-shadows', async () => {
-    const r = await ctx.db.query<{ value: unknown }>(
-      `SELECT value FROM settings WHERE key = 'fish_species_shadows'`,
+    const raw = await getCachedRawSetting(
+      ctx.db,
+      'fish_species_shadows',
+      30_000,
+      ctx.config.NODE_ENV === 'test',
     );
-    const raw = r.rows[0]?.value;
     const overrides = (typeof raw === 'string' ? JSON.parse(raw) : raw) as
       Record<string, ShadowTierOverride> | undefined;
     return overrides ?? {};
   });
   app.get('/activities/fishing/behavior', async () => {
-    const r = await ctx.db.query<{ value: unknown }>(
-      `SELECT value FROM settings WHERE key = 'fishing_behavior_config'`,
+    const raw = await getCachedRawSetting(
+      ctx.db,
+      'fishing_behavior_config',
+      30_000,
+      ctx.config.NODE_ENV === 'test',
     );
-    const raw = r.rows[0]?.value;
     const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
     const isOverridden = Boolean(parsed && typeof parsed === 'object');
     const config: FishingBehaviorConfig = {
@@ -698,11 +704,6 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
   });
   app.post('/backpack/ores/sell', async (req) => {
     const user = requireUser(req);
-    const before = await caveTransaction(ctx, {
-      userId: user.id,
-      action: 'load',
-      requestId: `pre-sell-${Date.now()}`,
-    });
     const reqId = optionalIdem(req.headers) ?? `bp-ore-${crypto.randomUUID()}`;
     const after = await caveTransaction(ctx, {
       userId: user.id,
@@ -711,7 +712,7 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     });
     return {
       ok: true,
-      coinEarned: Math.max(0, after.coin - before.coin),
+      coinEarned: Math.max(0, after.coinDelta ?? 0),
       coin: after.coin,
       resources: after.resources,
     };

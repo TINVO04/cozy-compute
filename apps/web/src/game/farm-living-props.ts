@@ -48,6 +48,7 @@ export class FarmLivingPropsSystem {
   private leafTimer: Phaser.Time.TimerEvent | null = null;
   private sparkleTimer: Phaser.Time.TimerEvent | null = null;
   private fishProgress = 0;
+  private waterRedrawAccMs = 50;
   private flightTime = 0;
   private trees: Phaser.GameObjects.Sprite[] = [];
   private butterflies: AmbientButterfly[] = [];
@@ -496,10 +497,30 @@ export class FarmLivingPropsSystem {
 
     if (reducedMotion || !this.waterGraphics) return;
 
+    // Throttle water ripple & swimming fish Graphics redraws to 20Hz + skip when pond/river is off-screen.
+    this.waterRedrawAccMs += step;
+    if (this.waterRedrawAccMs < 50) return;
+    const waterStep = this.waterRedrawAccMs;
+    this.waterRedrawAccMs = 0;
+
+    const cam = this.scene.cameras?.main;
+    const { x, y, w, h } = this.pond;
+    if (cam && cam.worldView.width > 0) {
+      const vw = cam.worldView;
+      const visible =
+        x + w >= vw.x - 48 && x <= vw.x + vw.width + 48 && y + h >= vw.y - 48 && y <= vw.y + vw.height + 48;
+      if (!visible) {
+        if (this.waterGraphics.visible) this.waterGraphics.setVisible(false);
+        if (this.swimmingFish?.visible) this.swimmingFish.setVisible(false);
+        return;
+      }
+    }
+    if (!this.waterGraphics.visible) this.waterGraphics.setVisible(true);
+    if (this.swimmingFish && !this.swimmingFish.visible) this.swimmingFish.setVisible(true);
+
     // Gentle pond/river ripple highlights & swimming koi/river fish shadows
     this.waterGraphics.clear();
     const t = time * 0.002;
-    const { x, y, w, h } = this.pond;
     const rowStep = this.mapKind === 'farm_valley' ? 76 : 56;
     const rowCount = this.mapKind === 'farm_valley' ? 15 : 4;
     for (let row = 0; row < rowCount; row++) {
@@ -521,7 +542,7 @@ export class FarmLivingPropsSystem {
 
     if (this.swimmingFish) {
       this.swimmingFish.clear();
-      this.fishProgress += step * 0.000055;
+      this.fishProgress += waterStep * 0.000055;
       const fishes =
         this.mapKind === 'farm_valley'
           ? [

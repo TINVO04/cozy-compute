@@ -4,6 +4,29 @@ import { useUi } from '../lib/store';
 import { play } from '../lib/sound';
 import type { Avatar } from './players';
 
+const SKILL_BY_ID = new Map(MARTIAL_SKILLS.map((s) => [s.id, s]));
+
+// Reusable point buffers for sword() — eliminates ~1,620 heap allocations/frame during sword-rain!
+const SWORD_PTS_4 = [
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+];
+const SWORD_PTS_5 = [
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+];
+const SWORD_COORDS_AURA = [-4, -9, 32, -8, 52, 0, 32, 8, -4, 9];
+const SWORD_COORDS_TOP = [0, -4, 30, -4, 44, 0, 0, 0];
+const SWORD_COORDS_BOT = [0, 0, 44, 0, 30, 4, 0, 4];
+const SWORD_COORDS_GUARD = [-4, -11, 1, -8, 2, 8, -4, 11, -2, 0];
+const SWORD_COORDS_GRIP = [-15, -2, -3, -2, -3, 2, -15, 2];
+const SWORD_COORDS_POMMEL = [-18, -3, -14, -3, -14, 3, -18, 3];
+
 type Slot = {
   g: Phaser.GameObjects.Graphics;
   text: Phaser.GameObjects.Text;
@@ -37,9 +60,10 @@ export class MartialEffects {
     }));
     scene.events.on('update', this.update, this);
     scene.events.once('shutdown', this.destroy, this);
+    scene.events.once('destroy', this.destroy, this);
   }
   emit(e: MartialEffect) {
-    const skill = MARTIAL_SKILLS.find((s) => s.id === e.skill);
+    const skill = SKILL_BY_ID.get(e.skill);
     if (!skill) return;
     const slot =
       this.slots.find((s) => !s.e) ??
@@ -87,7 +111,8 @@ export class MartialEffects {
         s.text.setVisible(false);
         continue;
       }
-      const skill = MARTIAL_SKILLS.find((v) => v.id === e.skill)!;
+      const skill = SKILL_BY_ID.get(e.skill);
+      if (!skill) continue;
       const g = s.g;
       g.clear()
         .setPosition(e.x, e.y - 14)
@@ -280,20 +305,24 @@ function sword(
 ) {
   const c = Math.cos(angle) * scale,
     s = Math.sin(angle) * scale;
-  const point = (u: number, v: number) => ({ x: x + c * u - s * v, y: y + s * u + c * v });
-  const poly = (coords: number[], fill: number, opacity: number) => {
-    g.fillStyle(fill, opacity).fillPoints(
-      Array.from({ length: coords.length / 2 }, (_, i) => point(coords[i * 2]!, coords[i * 2 + 1]!)),
-      true,
-    );
+  const drawPoly = (coords: number[], buf: { x: number; y: number }[], fill: number, opacity: number) => {
+    for (let i = 0; i < buf.length; i++) {
+      const u = coords[i * 2]!;
+      const v = coords[i * 2 + 1]!;
+      buf[i]!.x = x + c * u - s * v;
+      buf[i]!.y = y + s * u + c * v;
+    }
+    g.fillStyle(fill, opacity).fillPoints(buf, true);
   };
-  poly([-4, -9, 32, -8, 52, 0, 32, 8, -4, 9], color, alpha * 0.15);
-  poly([0, -4, 30, -4, 44, 0, 0, 0], 0xf4ffff, alpha);
-  poly([0, 0, 44, 0, 30, 4, 0, 4], color, alpha);
-  poly([-4, -11, 1, -8, 2, 8, -4, 11, -2, 0], 0xe8bd74, alpha);
-  poly([-15, -2, -3, -2, -3, 2, -15, 2], 0x3b5463, alpha);
-  poly([-18, -3, -14, -3, -14, 3, -18, 3], 0xf7d991, alpha);
-  const tip = point(-17, 0),
-    tail = point(-29, 8);
-  g.lineStyle(2, color, alpha * 0.8).lineBetween(tip.x, tip.y, tail.x, tail.y);
+  drawPoly(SWORD_COORDS_AURA, SWORD_PTS_5, color, alpha * 0.15);
+  drawPoly(SWORD_COORDS_TOP, SWORD_PTS_4, 0xf4ffff, alpha);
+  drawPoly(SWORD_COORDS_BOT, SWORD_PTS_4, color, alpha);
+  drawPoly(SWORD_COORDS_GUARD, SWORD_PTS_5, 0xe8bd74, alpha);
+  drawPoly(SWORD_COORDS_GRIP, SWORD_PTS_4, 0x3b5463, alpha);
+  drawPoly(SWORD_COORDS_POMMEL, SWORD_PTS_4, 0xf7d991, alpha);
+  const tipX = x + c * -17;
+  const tipY = y + s * -17;
+  const tailX = x + c * -29 - s * 8;
+  const tailY = y + s * -29 + c * 8;
+  g.lineStyle(2, color, alpha * 0.8).lineBetween(tipX, tipY, tailX, tailY);
 }

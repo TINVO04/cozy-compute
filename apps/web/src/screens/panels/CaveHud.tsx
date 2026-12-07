@@ -992,6 +992,7 @@ function BlessingPickerModal({
 
   // Capture-phase keyboard handler so 1 / 2 / 3 pick blessings instead of casting martial skills.
   useEffect(() => {
+    useUi.getState().incModalCount();
     const firstCard = modalRef.current?.querySelector<HTMLButtonElement>('.cave-blessing-card');
     firstCard?.focus();
 
@@ -1018,7 +1019,10 @@ function BlessingPickerModal({
     };
 
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    return () => {
+      useUi.getState().decModalCount();
+      window.removeEventListener('keydown', onKey, true);
+    };
   }, [choices, onDismiss, selectChoice]);
 
   return createPortal(

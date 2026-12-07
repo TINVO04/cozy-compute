@@ -15,7 +15,8 @@ import {
   enemyHpOffsetY,
   enemyScaleFor,
   enemyShadowSize,
-  ensureCaveEnemies,
+  ensureCaveEnemyBadges,
+  ensureCaveEnemyKind,
 } from '../art/cave-enemies';
 import { paintCaveChest, paintCaveOre, paintCaveShrine } from '../art/cave-world';
 import { useUi } from '../lib/store';
@@ -79,7 +80,8 @@ export class CavePresentation {
     private scene: Phaser.Scene,
     private player: () => { x: number; y: number; sprite?: Phaser.GameObjects.Sprite } | null,
   ) {
-    ensureCaveEnemies(scene);
+    // Only bake lightweight Boss/Elite badges upfront; enemy spritesheets bake lazily per archetype on first encounter!
+    ensureCaveEnemyBadges(scene);
     this.hazardsGfx = scene.add.graphics().setDepth(-12);
     this.warnings = scene.add.graphics().setDepth(-2);
     // Dedicated ground telegraph layer cleanly above floor/hazards/ambient halos, below upright actors.
@@ -569,7 +571,7 @@ export class CavePresentation {
 
       if (!a) {
         const shadowSz = enemyShadowSize(enemy);
-        const texKey = `cave:enemy:${enemy.kind}`;
+        const texKey = ensureCaveEnemyKind(this.scene, enemy.kind);
         const badgeKey = enemy.isBoss
           ? 'cave:badge:boss_crown'
           : enemy.isElite

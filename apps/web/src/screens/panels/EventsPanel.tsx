@@ -28,11 +28,6 @@ export function EventsPanel({ onClose }: { onClose: () => void }) {
     queryFn: () => api<EventHub>('/events'),
     refetchInterval: jitteredPollInterval(10_000),
   });
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => tick((x) => x + 1), 1000);
-    return () => clearInterval(t);
-  }, []);
   const join = useMutation({
     mutationFn: (v: { id: string; leave: boolean }) =>
       api(`/events/${v.id}/${v.leave ? 'leave' : 'join'}`, { body: {} }),
@@ -121,6 +116,34 @@ export function EventsPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
+function EventCountdown({
+  serverTime,
+  targetIso,
+  fetchedAt,
+}: {
+  serverTime: string;
+  targetIso: string;
+  fetchedAt: number;
+}) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      if (!document.hidden) tick((x) => x + 1);
+    }, 1000);
+    return () => clearInterval(t);
+  }, []);
+  const skew = fetchedAt > 0 ? Date.parse(serverTime) - fetchedAt : 0;
+  const target = Date.parse(targetIso);
+  const left = Math.max(0, target - (Date.now() + skew));
+  const mm = Math.floor(left / 60000);
+  const ss = String(Math.floor(left / 1000) % 60).padStart(2, '0');
+  return (
+    <>
+      {mm}:{ss}
+    </>
+  );
+}
+
 function CurrentEvent({
   hub,
   fetchedAt,
@@ -144,11 +167,6 @@ function CurrentEvent({
       </section>
     );
   }
-  const skew = fetchedAt > 0 ? Date.parse(hub.serverTime) - fetchedAt : 0;
-  const target = Date.parse(ev.status === 'running' ? ev.endsAt : ev.startsAt);
-  const left = Math.max(0, target - (Date.now() + skew));
-  const mm = Math.floor(left / 60000);
-  const ss = String(Math.floor(left / 1000) % 60).padStart(2, '0');
   const r = hub.rewards;
   const full = ev.participants >= ev.maxPlayers && !ev.joined;
   return (
@@ -175,8 +193,12 @@ function CurrentEvent({
           <div className="ev-stats-row">
             <div className="ev-stat-cell">
               <div className="stat-label">{ev.status === 'running' ? 'Còn lại' : 'Bắt đầu sau'}</div>
-              <div className="stat-val">
-                {mm}:{ss}
+              <div className="stat-val tabular">
+                <EventCountdown
+                  serverTime={hub.serverTime}
+                  targetIso={ev.status === 'running' ? ev.endsAt : ev.startsAt}
+                  fetchedAt={fetchedAt}
+                />
               </div>
             </div>
             <div className="ev-stat-cell">

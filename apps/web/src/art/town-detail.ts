@@ -998,20 +998,22 @@ export function buildDetailedTown(scene: Phaser.Scene) {
     if (s.kind === 'dealer') {
       const cars = [...SHOWROOM_PEDESTALS[0]!.vehicles, ...SHOWROOM_PEDESTALS[1]!.vehicles];
       const bikes = [...SHOWROOM_PEDESTALS[2]!.vehicles, ...SHOWROOM_PEDESTALS[3]!.vehicles];
-      const displays = cars.map((id, i) =>
-        texture(`dealer:selection:${i}`, () => paintVehicleDealer([id, bikes[i]!])),
-      );
+      // Lazy-bake dealer showcase variants on demand instead of baking all 7 cars+bikes synchronously on Town boot!
+      const ensureDisplay = (idx: number) =>
+        texture(`dealer:selection:${idx}`, () => paintVehicleDealer([cars[idx]!, bikes[idx]!]));
       let selection = 0;
-      scenery.setTexture(displays[0]!);
+      scenery.setTexture(ensureDisplay(0));
       const rotation = scene.time.addEvent({
         delay: 8000,
         loop: true,
         callback: () => {
-          selection = (selection + 1) % displays.length;
-          scenery.setTexture(displays[selection]!);
+          selection = (selection + 1) % cars.length;
+          scenery.setTexture(ensureDisplay(selection));
         },
       });
-      scene.events.once('shutdown', () => rotation.remove());
+      const stopRotation = () => rotation.remove();
+      scene.events.once('shutdown', stopRotation);
+      scene.events.once('destroy', stopRotation);
     }
   }
   scene.add

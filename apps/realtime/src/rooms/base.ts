@@ -114,6 +114,8 @@ export abstract class BaseRoom extends Room<RoomState> {
   protected reconnectedSessions = new Set<string>();
   /** Monotonic local simulation clock; flushed to RoomState only on state changes or 1Hz heartbeat. */
   private simTimeAcc = 0;
+  /** Shared room-wide 250ms tick bucket so moving players batch into 4 Redis HSETs/sec instead of 20. */
+  private posFlushTick = 0;
 
   /**
    * Static pre-room authentication executed by Colyseus MatchMaker BEFORE createRoom()/onCreate().
@@ -756,6 +758,7 @@ export abstract class BaseRoom extends Room<RoomState> {
 
   protected tick(dtMs: number) {
     this.simTimeAcc += dtMs;
+    const isMovingPosFlushBucket = this.posFlushTick++ % 5 === 0;
     const w = this.world();
     const now = Date.now();
     const maxJoinQueue = getSecurityConfig().maxJoiningEnqueuedMessages;
@@ -828,12 +831,12 @@ export abstract class BaseRoom extends Room<RoomState> {
         anyPlayerDirty = true;
       }
       // Publish authoritative positions for server-side activity validation:
-      // 4 Hz while moving, immediate flush on stop when resting coordinate differs, 0.2 Hz keepalive when idle.
+      // 4 Hz aligned to a shared room-wide bucket while moving, immediate flush on join/stop, 0.2 Hz keepalive when idle.
       const lastPos = this.positionsPublished.get(p.userId);
       const posDirty = !lastPos || lastPos.x !== p.x || lastPos.y !== p.y;
       const shouldPublishPos =
         !lastPos ||
-        (moved && posDirty && now - lastPos.at >= 250) ||
+        (moved && posDirty && isMovingPosFlushBucket) ||
         (!moved && posDirty) ||
         now - lastPos.at >= 5000;
       if (shouldPublishPos) {

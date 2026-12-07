@@ -45,6 +45,7 @@ export class CaveScene extends WorldScene {
   private structures: Phaser.GameObjects.GameObject[] = [];
   private presentation!: CavePresentation;
   private lastFloor = -1;
+  private cachedFloorKeys: string[] = [];
 
   constructor() {
     super('cave');
@@ -250,7 +251,10 @@ export class CaveScene extends WorldScene {
 
     window.addEventListener('keydown', onKeyDown);
 
-    this.events.once('shutdown', () => {
+    let cleaned = false;
+    const teardown = () => {
+      if (cleaned) return;
+      cleaned = true;
       this.clearStructures();
       this.presentation.destroy();
       offState();
@@ -260,7 +264,9 @@ export class CaveScene extends WorldScene {
       offExit();
       window.removeEventListener('keydown', onKeyDown);
       useCave.getState().reset();
-    });
+    };
+    this.events.once('shutdown', teardown);
+    this.events.once('destroy', teardown);
   }
 
   protected override onBind() {
@@ -310,6 +316,16 @@ export class CaveScene extends WorldScene {
     const key = `cave:world:v3:${safeFloor}`;
     if (!this.textures.exists(key)) {
       this.textures.addCanvas(key, paintCaveWorld(safeFloor));
+    }
+    // LRU cap of 2 cached cave ground textures (prevents ~78MB VRAM growth across 18 floors!)
+    const existingIdx = this.cachedFloorKeys.indexOf(key);
+    if (existingIdx >= 0) this.cachedFloorKeys.splice(existingIdx, 1);
+    this.cachedFloorKeys.push(key);
+    while (this.cachedFloorKeys.length > 2) {
+      const evictKey = this.cachedFloorKeys.shift();
+      if (evictKey && evictKey !== key && this.textures.exists(evictKey)) {
+        this.textures.remove(evictKey);
+      }
     }
     this.ground.add(this.add.image(0, 0, key).setOrigin(0));
 

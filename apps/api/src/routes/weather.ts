@@ -4,6 +4,7 @@ import { requireAdmin } from '../auth.js';
 import { withTx } from '../db.js';
 import { audit } from '../services/audit.js';
 import { worldWeather, weatherOverrideSchema } from '../services/weather.js';
+import { invalidateRawSetting } from '../settings.js';
 import { fishingConditions } from '@cozy/game-data';
 
 export function weatherRoutes(app: FastifyInstance, ctx: AppContext) {
@@ -52,6 +53,7 @@ export function weatherRoutes(app: FastifyInstance, ctx: AppContext) {
       );
       await audit(tx, admin.id, 'weather.update', 'settings', 'world_weather', null, finalOverride);
     });
+    invalidateRawSetting('world_weather');
     const weather = await worldWeather(ctx);
     cachedWeather = { data: weather, at: Date.now() };
     lastRedisSyncAt = Date.now();

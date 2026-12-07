@@ -37,11 +37,14 @@ let activeLighting: LightingRefs | null = null;
 export function ensureDarknessMaskTexture(scene: Phaser.Scene) {
   if (scene.textures.exists('atmosphere:darkness_mask')) return;
 
+  // Render darkness mask at 1/4 resolution (16x faster paint & 16x less VRAM: 6.3MB -> 0.4MB)
+  // and upscale cleanly with LINEAR filter for silky soft light cutouts.
+  const scale = 0.25;
   const canvas = document.createElement('canvas');
-  canvas.width = MAP_WIDTH;
-  canvas.height = MAP_HEIGHT;
+  canvas.width = Math.ceil(MAP_WIDTH * scale);
+  canvas.height = Math.ceil(MAP_HEIGHT * scale);
   const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
+  ctx.scale(scale, scale);
 
   // 1. Fill base night darkness mask (100% solid, will be tinted by ambient color & alpha in Phaser)
   ctx.fillStyle = '#ffffff';
@@ -122,7 +125,8 @@ export function ensureDarknessMaskTexture(scene: Phaser.Scene) {
   ctx.fill();
 
   ctx.globalCompositeOperation = 'source-over';
-  scene.textures.addCanvas('atmosphere:darkness_mask', canvas);
+  const tex = scene.textures.addCanvas('atmosphere:darkness_mask', canvas);
+  tex?.setFilter(Phaser.Textures.FilterMode.LINEAR);
 }
 
 function createRadialTexture(scene: Phaser.Scene, key: string, radius: number, stops: [number, string][]) {
@@ -328,8 +332,10 @@ export function setupTownLighting(scene: Phaser.Scene) {
   const ambientOverlay = scene.add
     .image(0, 0, 'atmosphere:darkness_mask')
     .setOrigin(0, 0)
+    .setDisplaySize(MAP_WIDTH, MAP_HEIGHT)
     .setDepth(2600)
-    .setAlpha(0);
+    .setAlpha(0)
+    .setVisible(false);
 
   const lampGlows: Phaser.GameObjects.Image[] = [];
   const lampPuddles: Phaser.GameObjects.Image[] = [];

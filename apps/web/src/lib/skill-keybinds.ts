@@ -143,10 +143,17 @@ export function findSkillByKeyboardEvent(
   return activeSkills.find((s) => binds[s.id] === key);
 }
 
+const EMPTY_WASD_SET: ReadonlySet<WasdKey> = new Set();
+let cachedSuppressedBinds: SkillKeybindMap | null = null;
+let cachedSuppressedRoom = '';
+let cachedSuppressedFloor = -1;
+let cachedSuppressedSet: ReadonlySet<WasdKey> = EMPTY_WASD_SET;
+
 /**
  * Returns the subset of `W/A/S/D` keys currently bound to active skills in the active combat
  * room (`martial` or `cave` floor > 0) so pressing them casts skills without moving or
  * cancelling right-click navigation. Arrow keys always remain active for movement.
+ * Cached by reference so 60 FPS `WorldScene.update()` allocates 0 Sets/frame!
  */
 export function getSuppressedMoveKeys(
   binds: SkillKeybindMap,
@@ -154,7 +161,14 @@ export function getSuppressedMoveKeys(
   caveFloor = 0,
 ): ReadonlySet<WasdKey> {
   const count = getActiveSkillCount(roomKind, caveFloor);
-  if (count === 0) return new Set();
+  if (count === 0) return EMPTY_WASD_SET;
+  if (
+    binds === cachedSuppressedBinds &&
+    roomKind === cachedSuppressedRoom &&
+    caveFloor === cachedSuppressedFloor
+  ) {
+    return cachedSuppressedSet;
+  }
   const suppressed = new Set<WasdKey>();
   for (let i = 0; i < count; i++) {
     const key = binds[MARTIAL_SKILLS[i]!.id];
@@ -162,6 +176,10 @@ export function getSuppressedMoveKeys(
       suppressed.add(key as WasdKey);
     }
   }
+  cachedSuppressedBinds = binds;
+  cachedSuppressedRoom = roomKind;
+  cachedSuppressedFloor = caveFloor;
+  cachedSuppressedSet = suppressed;
   return suppressed;
 }
 

@@ -103,8 +103,10 @@ import { useCave } from './cave-state';
 import { getSuppressedMoveKeys } from '../lib/skill-keybinds';
 import { isCanvasPointerEvent, isRightClickPointer, onPrimaryPointerDown } from './farm-pointer';
 import { MoveDestinationMarker } from './move-marker';
+import { bindSceneCleanup } from './scene-cleanup';
 
 export type { FarmPlotData };
+export { bindSceneCleanup };
 
 /** Keyboard input is ignored while typing in React inputs. */
 function typing(): boolean {
@@ -152,7 +154,7 @@ export abstract class WorldScene extends Phaser.Scene {
   };
 
   preload() {
-    preloadBoatTextures(this);
+    // Subclasses that display boats (TownScene, OceanScene) override preload().
   }
 
   private getSelfPosition(): { x: number; y: number } | null {
@@ -177,7 +179,7 @@ export abstract class WorldScene extends Phaser.Scene {
     return (
       (this.scene.key === 'martial' && !!document.querySelector('.martial-backdrop')) ||
       Boolean(caveUi?.blessingOpen || caveUi?.confirmAction) ||
-      !!document.querySelector('.backdrop') ||
+      ui.openModalCount > 0 ||
       (!allowWhileTyping && typing()) ||
       ui.panel !== null ||
       ui.activity !== null ||
@@ -513,6 +515,12 @@ export class TownScene extends WorldScene {
   private windSystem: WindSystem | null = null;
   private precipSystem: PrecipitationSystem | null = null;
   private townActorsBuf: TownActor[] = [];
+  private bindUnsubs: Array<() => void> = [];
+
+  override preload() {
+    super.preload();
+    preloadBoatTextures(this);
+  }
 
   private notifyBarricade() {
     const now = Date.now();
@@ -663,7 +671,7 @@ export class TownScene extends WorldScene {
     const offCave = net.onRoomMessage('cave:travel', () => {
       if (useUi.getState().room.kind === 'town') void net.goCave();
     });
-    this.events.once('shutdown', offCave);
+    bindSceneCleanup(this, offCave);
     this.updateTraffic = createTraffic(
       this,
       () => (net.room?.state as { serverTime?: number } | undefined)?.serverTime ?? 0,
@@ -777,20 +785,26 @@ export class TownScene extends WorldScene {
     this.unsubscribe = useUi.subscribe((s, prev) => {
       if (s.delivery !== prev.delivery) this.drawDeliveryMarker();
     });
-    this.events.once('shutdown', () => {
+    bindSceneCleanup(this, () => {
       this.offTownDialogue?.();
       this.offTownDialogue = null;
+      for (const unsub of this.bindUnsubs) unsub();
+      this.bindUnsubs = [];
       this.townLife?.destroy();
       this.townLife = null;
       this.updateTraffic = null;
       window.removeEventListener('keydown', onKey);
       this.unsubscribe?.();
+      this.unsubscribe = null;
       this.fishingController?.cleanup();
+      this.fishingController = null;
       this.remoteFishingControllers.forEach((ctrl) => ctrl.cleanup());
       this.remoteFishingControllers.clear();
       this.mythicBossRenderer?.destroy();
       this.mythicBossRenderer = null;
-      townFishingController = null;
+      if (townFishingController === null || townFishingController.getScene() === this) {
+        townFishingController = null;
+      }
       townSelfPosProvider = null;
       this.windSystem?.cleanup();
       this.windSystem = null;
@@ -825,6 +839,8 @@ export class TownScene extends WorldScene {
     this.offTownDialogue = room.onMessage('town:dialogue', (reply: { name: string; text: string }) =>
       this.townLife?.dialogue(reply),
     );
+    for (const unsub of this.bindUnsubs) unsub();
+    this.bindUnsubs = [];
     const $ = getStateCallbacks(room);
     if ($) {
       type DuckMap = {
@@ -834,7 +850,7 @@ export class TownScene extends WorldScene {
       const root = $(room.state as never) as unknown as {
         listen: (k: string, cb: (v: unknown) => void, immediate?: boolean) => () => void;
       };
-      root.listen(
+      const offEvent = root.listen(
         'event',
         (ev) => {
           this.ducks.forEach((d) => d.destroy());
@@ -878,86 +894,98 @@ export class TownScene extends WorldScene {
         },
         true,
       );
+      if (typeof offEvent === 'function') this.bindUnsubs.push(offEvent);
     }
 
     // Sync remote player fishing visuals across all town players
-    room.onMessage(
-      'fishing:remote_cast',
-      (msg: {
-        sessionId: string;
-        selfX: number;
-        selfY: number;
-        waterX?: number;
-        waterY?: number;
-        facingDir?: number;
-        castPowerRatio?: number;
-        shadowTier?: FishShadowTier;
-        customShadow?: ShadowTierOverride | null;
-        archetype?: FishArchetype;
-        fakeoutIndices?: number[];
-        biteInMs?: number;
-        shadowDelayMs?: number;
-        equippedRodId?: string;
-        nibbleCount?: number;
-        nibbleTimes?: number[];
-        nibbleOffsetsMs?: number[];
-        nibbleOrbitTurns?: number[];
-      }) => {
-        if (!msg?.sessionId) return;
-        this.remoteFishingControllers.get(msg.sessionId)?.cleanup();
-        const ctrl = new InWorldFishingController(this, { isRemote: true });
-        this.remoteFishingControllers.set(msg.sessionId, ctrl);
+    this.bindUnsubs.push(
+      room.onMessage(
+        'fishing:remote_cast',
+        (msg: {
+          sessionId: string;
+          selfX: number;
+          selfY: number;
+          waterX?: number;
+          waterY?: number;
+          facingDir?: number;
+          castPowerRatio?: number;
+          shadowTier?: FishShadowTier;
+          customShadow?: ShadowTierOverride | null;
+          archetype?: FishArchetype;
+          fakeoutIndices?: number[];
+          biteInMs?: number;
+          shadowDelayMs?: number;
+          equippedRodId?: string;
+          nibbleCount?: number;
+          nibbleTimes?: number[];
+          nibbleOffsetsMs?: number[];
+          nibbleOrbitTurns?: number[];
+        }) => {
+          if (!msg?.sessionId) return;
+          this.remoteFishingControllers.get(msg.sessionId)?.cleanup();
+          const ctrl = new InWorldFishingController(this, { isRemote: true });
+          this.remoteFishingControllers.set(msg.sessionId, ctrl);
 
-        const equippedRod = FISHING_RODS[msg.equippedRodId ?? 'rod_twig'] ?? FISHING_RODS['rod_twig']!;
-        ctrl.startCast({
-          selfX: msg.selfX,
-          selfY: msg.selfY,
-          waterX: msg.waterX,
-          waterY: msg.waterY,
-          facingDir: msg.facingDir,
-          castPowerRatio: msg.castPowerRatio,
-          shadowTier: msg.shadowTier ?? 1,
-          customShadow: msg.customShadow ?? null,
-          archetype: msg.archetype,
-          fakeoutIndices: msg.fakeoutIndices,
-          nibbleCount: msg.nibbleCount ?? 5,
-          nibbleTimes: msg.nibbleOffsetsMs?.map((offsetMs) => Date.now() + offsetMs) ?? msg.nibbleTimes ?? [],
-          nibbleOrbitTurns: msg.nibbleOrbitTurns,
-          biteInMs: msg.biteInMs ?? 15000,
-          shadowDelayMs: msg.shadowDelayMs ?? 8000,
-          equippedRod,
-        });
-      },
+          const equippedRod = FISHING_RODS[msg.equippedRodId ?? 'rod_twig'] ?? FISHING_RODS['rod_twig']!;
+          ctrl.startCast({
+            selfX: msg.selfX,
+            selfY: msg.selfY,
+            waterX: msg.waterX,
+            waterY: msg.waterY,
+            facingDir: msg.facingDir,
+            castPowerRatio: msg.castPowerRatio,
+            shadowTier: msg.shadowTier ?? 1,
+            customShadow: msg.customShadow ?? null,
+            archetype: msg.archetype,
+            fakeoutIndices: msg.fakeoutIndices,
+            nibbleCount: msg.nibbleCount ?? 5,
+            nibbleTimes:
+              msg.nibbleOffsetsMs?.map((offsetMs) => Date.now() + offsetMs) ?? msg.nibbleTimes ?? [],
+            nibbleOrbitTurns: msg.nibbleOrbitTurns,
+            biteInMs: msg.biteInMs ?? 15000,
+            shadowDelayMs: msg.shadowDelayMs ?? 8000,
+            equippedRod,
+          });
+        },
+      ),
     );
 
-    room.onMessage('mythic_fish:announcement', (msg: { kind?: string; text?: string }) => {
-      if (!msg?.text) return;
-      play(msg.kind === 'caught' ? 'coin' : 'bite');
-      useUi.getState().toast({
-        kind: msg.kind === 'caught' ? 'reward' : 'info',
-        title: msg.kind === 'caught' ? '👑 KỲ TÍCH CÁ THẦN' : '🌊 SỰ KIỆN CÁ THẦN LIVE',
-        body: msg.text,
-      });
-    });
+    this.bindUnsubs.push(
+      room.onMessage('mythic_fish:announcement', (msg: { kind?: string; text?: string }) => {
+        if (!msg?.text) return;
+        play(msg.kind === 'caught' ? 'coin' : 'bite');
+        useUi.getState().toast({
+          kind: msg.kind === 'caught' ? 'reward' : 'info',
+          title: msg.kind === 'caught' ? '👑 KỲ TÍCH CÁ THẦN' : '🌊 SỰ KIỆN CÁ THẦN LIVE',
+          body: msg.text,
+        });
+      }),
+    );
 
-    room.onMessage('fishing:remote_nibble', (msg: { sessionId: string; nibbleIndex?: number }) => {
-      if (!msg?.sessionId) return;
-      this.remoteFishingControllers.get(msg.sessionId)?.triggerRemoteNibble(msg.nibbleIndex ?? 0);
-    });
+    this.bindUnsubs.push(
+      room.onMessage('fishing:remote_nibble', (msg: { sessionId: string; nibbleIndex?: number }) => {
+        if (!msg?.sessionId) return;
+        this.remoteFishingControllers.get(msg.sessionId)?.triggerRemoteNibble(msg.nibbleIndex ?? 0);
+      }),
+    );
 
-    room.onMessage('fishing:remote_bite', (msg: { sessionId: string }) => {
-      if (!msg?.sessionId) return;
-      this.remoteFishingControllers.get(msg.sessionId)?.triggerRemoteBite();
-    });
+    this.bindUnsubs.push(
+      room.onMessage('fishing:remote_bite', (msg: { sessionId: string }) => {
+        if (!msg?.sessionId) return;
+        this.remoteFishingControllers.get(msg.sessionId)?.triggerRemoteBite();
+      }),
+    );
 
-    room.onMessage('fishing:remote_stop', (msg: { sessionId: string }) => {
-      if (!msg?.sessionId) return;
-      const ctrl = this.remoteFishingControllers.get(msg.sessionId);
-      if (ctrl) {
-        ctrl.cleanup();
-        this.remoteFishingControllers.delete(msg.sessionId);
-      }
-    });
+    this.bindUnsubs.push(
+      room.onMessage('fishing:remote_stop', (msg: { sessionId: string }) => {
+        if (!msg?.sessionId) return;
+        const ctrl = this.remoteFishingControllers.get(msg.sessionId);
+        if (ctrl) {
+          ctrl.cleanup();
+          this.remoteFishingControllers.delete(msg.sessionId);
+        }
+      }),
+    );
   }
 
   private lastZone: string | null = null;
@@ -1299,7 +1327,7 @@ abstract class InteriorScene extends WorldScene {
       this.nearestInteraction(x, y)?.run();
     };
     window.addEventListener('keydown', onKey);
-    this.events.once('shutdown', () => {
+    bindSceneCleanup(this, () => {
       window.removeEventListener('keydown', onKey);
       this.activeBubble?.destroy();
       this.activeBubble = null;
@@ -2046,10 +2074,9 @@ export class BidaScene extends InteriorScene {
   protected buildWorld() {
     // 1. CLB Bida H2S interior texture
     const texKey = 'bida:interior';
-    if (this.textures.exists(texKey)) {
-      this.textures.remove(texKey);
+    if (!this.textures.exists(texKey)) {
+      this.textures.addCanvas(texKey, paintBidaInterior());
     }
-    this.textures.addCanvas(texKey, paintBidaInterior());
     this.add.image(0, 0, texKey).setOrigin(0).setDepth(-10);
 
     // 2. Interactive Bida NPCs (Anh Tuấn, Minh Long, Huy Trọng Tài)
@@ -2552,9 +2579,15 @@ export class OceanScene extends WorldScene {
   private precipSystem: PrecipitationSystem | null = null;
   private ambientOverlay: Phaser.GameObjects.Rectangle | null = null;
   private riverVessels: RiverVesselTraffic | null = null;
+  private bindUnsubs: Array<() => void> = [];
 
   constructor() {
     super('ocean');
+  }
+
+  override preload() {
+    super.preload();
+    preloadBoatTextures(this);
   }
 
   override create() {
@@ -2562,13 +2595,6 @@ export class OceanScene extends WorldScene {
     this.lastOceanZone = null;
     this.interactions = [];
     super.create();
-    this.mythicBossRenderer?.destroy();
-    this.mythicBossRenderer = new InWorldMythicBossRenderer(this);
-    if (!useUi.getState().shadowTierConfig) {
-      void api<Record<FishShadowTier, ShadowTierInfo>>('/activities/fishing/shadow-tiers')
-        .then((cfg) => useUi.getState().setShadowTierConfig(cfg))
-        .catch(() => undefined);
-    }
 
     this.interactionHint = this.add
       .text(0, 0, '', {
@@ -2593,8 +2619,10 @@ export class OceanScene extends WorldScene {
     };
     window.addEventListener('keydown', onKey);
 
-    this.events.once('shutdown', () => {
+    bindSceneCleanup(this, () => {
       window.removeEventListener('keydown', onKey);
+      for (const unsub of this.bindUnsubs) unsub();
+      this.bindUnsubs = [];
       this.riverSurface?.destroy();
       this.riverSurface = null;
       this.bridgeTraffic?.destroy();
@@ -2607,6 +2635,8 @@ export class OceanScene extends WorldScene {
       if (townFishingController === this.fishingController) {
         townFishingController = null;
       }
+      this.fishingController = null;
+      townSelfPosProvider = null;
       this.precipSystem?.cleanup();
       this.precipSystem = null;
       this.riverVessels?.destroy();
@@ -2762,80 +2792,93 @@ export class OceanScene extends WorldScene {
   }
 
   protected override onBind(room: Room) {
-    room.onMessage(
-      'fishing:remote_cast',
-      (msg: {
-        sessionId: string;
-        selfX: number;
-        selfY: number;
-        waterX?: number;
-        waterY?: number;
-        facingDir?: number;
-        castPowerRatio?: number;
-        shadowTier?: FishShadowTier;
-        customShadow?: ShadowTierOverride | null;
-        archetype?: FishArchetype;
-        fakeoutIndices?: number[];
-        biteInMs?: number;
-        shadowDelayMs?: number;
-        equippedRodId?: string;
-        nibbleCount?: number;
-        nibbleTimes?: number[];
-        nibbleOffsetsMs?: number[];
-        nibbleOrbitTurns?: number[];
-      }) => {
-        if (!msg?.sessionId) return;
-        this.remoteFishingControllers.get(msg.sessionId)?.cleanup();
-        const ctrl = new InWorldFishingController(this, { isRemote: true });
-        this.remoteFishingControllers.set(msg.sessionId, ctrl);
-        const equippedRod = FISHING_RODS[msg.equippedRodId ?? 'rod_twig'] ?? FISHING_RODS['rod_twig']!;
-        ctrl.startCast({
-          selfX: msg.selfX,
-          selfY: msg.selfY,
-          waterX: msg.waterX,
-          waterY: msg.waterY,
-          facingDir: msg.facingDir,
-          castPowerRatio: msg.castPowerRatio,
-          shadowTier: msg.shadowTier ?? 1,
-          customShadow: msg.customShadow ?? null,
-          archetype: msg.archetype,
-          fakeoutIndices: msg.fakeoutIndices,
-          nibbleCount: msg.nibbleCount ?? 5,
-          nibbleTimes:
-            msg.nibbleOffsetsMs?.map((offsetMs: number) => Date.now() + offsetMs) ?? msg.nibbleTimes ?? [],
-          nibbleOrbitTurns: msg.nibbleOrbitTurns,
-          biteInMs: msg.biteInMs ?? 15000,
-          shadowDelayMs: msg.shadowDelayMs ?? 8000,
-          equippedRod,
-        });
-      },
+    for (const unsub of this.bindUnsubs) unsub();
+    this.bindUnsubs = [];
+
+    this.bindUnsubs.push(
+      room.onMessage(
+        'fishing:remote_cast',
+        (msg: {
+          sessionId: string;
+          selfX: number;
+          selfY: number;
+          waterX?: number;
+          waterY?: number;
+          facingDir?: number;
+          castPowerRatio?: number;
+          shadowTier?: FishShadowTier;
+          customShadow?: ShadowTierOverride | null;
+          archetype?: FishArchetype;
+          fakeoutIndices?: number[];
+          biteInMs?: number;
+          shadowDelayMs?: number;
+          equippedRodId?: string;
+          nibbleCount?: number;
+          nibbleTimes?: number[];
+          nibbleOffsetsMs?: number[];
+          nibbleOrbitTurns?: number[];
+        }) => {
+          if (!msg?.sessionId) return;
+          this.remoteFishingControllers.get(msg.sessionId)?.cleanup();
+          const ctrl = new InWorldFishingController(this, { isRemote: true });
+          this.remoteFishingControllers.set(msg.sessionId, ctrl);
+          const equippedRod = FISHING_RODS[msg.equippedRodId ?? 'rod_twig'] ?? FISHING_RODS['rod_twig']!;
+          ctrl.startCast({
+            selfX: msg.selfX,
+            selfY: msg.selfY,
+            waterX: msg.waterX,
+            waterY: msg.waterY,
+            facingDir: msg.facingDir,
+            castPowerRatio: msg.castPowerRatio,
+            shadowTier: msg.shadowTier ?? 1,
+            customShadow: msg.customShadow ?? null,
+            archetype: msg.archetype,
+            fakeoutIndices: msg.fakeoutIndices,
+            nibbleCount: msg.nibbleCount ?? 5,
+            nibbleTimes:
+              msg.nibbleOffsetsMs?.map((offsetMs: number) => Date.now() + offsetMs) ?? msg.nibbleTimes ?? [],
+            nibbleOrbitTurns: msg.nibbleOrbitTurns,
+            biteInMs: msg.biteInMs ?? 15000,
+            shadowDelayMs: msg.shadowDelayMs ?? 8000,
+            equippedRod,
+          });
+        },
+      ),
     );
 
-    room.onMessage('mythic_fish:announcement', (msg: { kind?: string; text?: string }) => {
-      if (!msg?.text) return;
-      play(msg.kind === 'caught' ? 'coin' : 'bite');
-      useUi.getState().toast({
-        kind: msg.kind === 'caught' ? 'reward' : 'info',
-        title: msg.kind === 'caught' ? '👑 KỲ TÍCH CÁ THẦN' : '🌊 SỰ KIỆN CÁ THẦN LIVE',
-        body: msg.text,
-      });
-    });
+    this.bindUnsubs.push(
+      room.onMessage('mythic_fish:announcement', (msg: { kind?: string; text?: string }) => {
+        if (!msg?.text) return;
+        play(msg.kind === 'caught' ? 'coin' : 'bite');
+        useUi.getState().toast({
+          kind: msg.kind === 'caught' ? 'reward' : 'info',
+          title: msg.kind === 'caught' ? '👑 KỲ TÍCH CÁ THẦN' : '🌊 SỰ KIỆN CÁ THẦN LIVE',
+          body: msg.text,
+        });
+      }),
+    );
 
-    room.onMessage('fishing:remote_nibble', (msg: { sessionId: string; nibbleIndex?: number }) => {
-      if (!msg?.sessionId) return;
-      this.remoteFishingControllers.get(msg.sessionId)?.triggerRemoteNibble(msg.nibbleIndex ?? 0);
-    });
+    this.bindUnsubs.push(
+      room.onMessage('fishing:remote_nibble', (msg: { sessionId: string; nibbleIndex?: number }) => {
+        if (!msg?.sessionId) return;
+        this.remoteFishingControllers.get(msg.sessionId)?.triggerRemoteNibble(msg.nibbleIndex ?? 0);
+      }),
+    );
 
-    room.onMessage('fishing:remote_bite', (msg: { sessionId: string }) => {
-      if (!msg?.sessionId) return;
-      this.remoteFishingControllers.get(msg.sessionId)?.triggerRemoteBite();
-    });
+    this.bindUnsubs.push(
+      room.onMessage('fishing:remote_bite', (msg: { sessionId: string }) => {
+        if (!msg?.sessionId) return;
+        this.remoteFishingControllers.get(msg.sessionId)?.triggerRemoteBite();
+      }),
+    );
 
-    room.onMessage('fishing:remote_stop', (msg: { sessionId: string }) => {
-      if (!msg?.sessionId) return;
-      this.remoteFishingControllers.get(msg.sessionId)?.cleanup();
-      this.remoteFishingControllers.delete(msg.sessionId);
-    });
+    this.bindUnsubs.push(
+      room.onMessage('fishing:remote_stop', (msg: { sessionId: string }) => {
+        if (!msg?.sessionId) return;
+        this.remoteFishingControllers.get(msg.sessionId)?.cleanup();
+        this.remoteFishingControllers.delete(msg.sessionId);
+      }),
+    );
   }
 
   override update(time: number, delta: number) {

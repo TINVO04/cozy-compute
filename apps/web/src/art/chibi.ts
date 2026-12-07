@@ -3879,7 +3879,25 @@ export function drawChibiAvatar(
   ctx.restore();
 }
 
+const CHIBI_CACHE_LIMIT = 256;
+const CHIBI_FULL_CACHE_LIMIT = 64;
+const CHIBI_TROPHY_CACHE_LIMIT = 32;
+const ITEM_ICON_CACHE_LIMIT = 256;
+
 const chibiCache = new Map<string, string>();
+const chibiFullCache = new Map<string, string>();
+const chibiTrophyCache = new Map<string, string>();
+
+function setBoundedCache(cache: Map<string, string>, key: string, value: string, limit: number): void {
+  if (cache.size >= limit) {
+    cache.delete(cache.keys().next().value!);
+  }
+  cache.set(key, value);
+}
+
+function appearanceCacheSig(a: Appearance): string {
+  return `${a.skin}:${a.hairStyle}:${a.hairColor}:${a.baseTop}:${a.hat ?? ''}:${a.top ?? ''}:${a.face ?? ''}:${a.back ?? ''}:${a.rod ?? ''}:${a.sword ?? ''}`;
+}
 
 /**
  * Returns a high-definition 2D Chibi avatar data URL.
@@ -3890,7 +3908,7 @@ export function chibiAvatarPortrait(a: Appearance, size = 160, dir: 0 | 1 | 2 | 
     showHeldFish && a.heldFish
       ? `${a.heldFish.speciesId}:${a.heldFish.sizeCm}:${fishArtRevision(a.heldFish.speciesId)}`
       : 'none';
-  const key = `chibi:${a.skin}:${a.hairStyle}:${a.hairColor}:${a.baseTop}:${a.hat}:${a.top}:${a.face}:${a.back ?? ''}:${a.rod ?? ''}:${a.sword ?? ''}:${heldKey}:${dir}:${size}`;
+  const key = `chibi:${appearanceCacheSig(a)}:${heldKey}:${dir}:${size}`;
   const hit = chibiCache.get(key);
   if (hit) return hit;
 
@@ -3919,7 +3937,7 @@ export function chibiAvatarPortrait(a: Appearance, size = 160, dir: 0 | 1 | 2 | 
     drawChibiAvatar(ctx, a, { cx, cy, scale, dir, pose: 'idle', showFish: false });
   }
   const url = canvas.toDataURL();
-  chibiCache.set(key, url);
+  setBoundedCache(chibiCache, key, url, CHIBI_CACHE_LIMIT);
   return url;
 }
 
@@ -3937,12 +3955,21 @@ export function chibiAvatarFull(
     scale?: number;
   } = {},
 ): string {
+  const showFish = options.showFish !== false;
+  const heldKey =
+    showFish && a.heldFish
+      ? `${a.heldFish.speciesId}:${a.heldFish.sizeCm}:${fishArtRevision(a.heldFish.speciesId)}`
+      : 'none';
+  const key = `full:${appearanceCacheSig(a)}:${heldKey}:${width}x${height}:${options.pose ?? ''}:${options.dir ?? 0}:${showFish}:${options.scale ?? ''}`;
+  const hit = chibiFullCache.get(key);
+  if (hit) return hit;
+
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
 
-  const heldCm = a.heldFish && options.showFish !== false ? a.heldFish.sizeCm : 0;
+  const heldCm = a.heldFish && showFish ? a.heldFish.sizeCm : 0;
   const baseScale = (width / 180) * 1.25;
   const dimensions = fishRenderDimensions(a.heldFish?.speciesId ?? '');
   const trophy = options.pose === 'trophy' || (options.pose !== 'holding' && heldCm > 120);
@@ -3965,7 +3992,9 @@ export function chibiAvatarFull(
     showFish: options.showFish,
   });
 
-  return canvas.toDataURL();
+  const url = canvas.toDataURL();
+  setBoundedCache(chibiFullCache, key, url, CHIBI_FULL_CACHE_LIMIT);
+  return url;
 }
 
 /**
@@ -3980,6 +4009,10 @@ export function chibiTrophyScene(
   width = 360,
   height = 260,
 ): string {
+  const key = `trophy:${appearanceCacheSig(a)}:${speciesId}:${sizeCm}:${fishArtRevision(speciesId)}:${width}x${height}`;
+  const hit = chibiTrophyCache.get(key);
+  if (hit) return hit;
+
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -4052,7 +4085,9 @@ export function chibiTrophyScene(
     ctx.stroke();
   });
 
-  return canvas.toDataURL();
+  const url = canvas.toDataURL();
+  setBoundedCache(chibiTrophyCache, key, url, CHIBI_TROPHY_CACHE_LIMIT);
+  return url;
 }
 
 const itemIconCache = new Map<string, string>();
@@ -4141,6 +4176,6 @@ export function chibiItemIcon(sprite: string, slot: 'hat' | 'top' | 'face' | 'ba
   }
 
   const url = canvas.toDataURL();
-  itemIconCache.set(key, url);
+  setBoundedCache(itemIconCache, key, url, ITEM_ICON_CACHE_LIMIT);
   return url;
 }

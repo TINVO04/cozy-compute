@@ -69,6 +69,7 @@ export function Modal({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useEffect(() => {
+    useUi.getState().incModalCount();
     const prev = document.activeElement as HTMLElement | null;
     const first = ref.current?.querySelector<HTMLElement>(
       'input, select, textarea, button:not([data-close])',
@@ -99,6 +100,7 @@ export function Modal({
     };
     window.addEventListener('keydown', onKey, true);
     return () => {
+      useUi.getState().decModalCount();
       window.removeEventListener('keydown', onKey, true);
       prev?.focus?.({ preventScroll: true });
     };

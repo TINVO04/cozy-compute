@@ -90,8 +90,20 @@ const RARITY_COLORS: Record<string, string> = {
   eternal: '#86198f',
 };
 
+const PIXEL_PORTRAIT_CACHE_LIMIT = 64;
+const pixelPortraitCache = new Map<string, string>();
+
 function pixelPortrait(a: Appearance, scale = 5): string {
-  return drawAvatar(a, 0, 0).toCanvas(scale).toDataURL();
+  const held = a.heldFish ? `${a.heldFish.speciesId}:${a.heldFish.sizeCm}` : '';
+  const key = `${a.skin}:${a.hairStyle}:${a.hairColor}:${a.baseTop}:${a.hat ?? ''}:${a.top ?? ''}:${a.face ?? ''}:${a.back ?? ''}:${a.rod ?? ''}:${a.sword ?? ''}:${held}:${scale}`;
+  const hit = pixelPortraitCache.get(key);
+  if (hit) return hit;
+  const url = drawAvatar(a, 0, 0).toCanvas(scale).toDataURL();
+  if (pixelPortraitCache.size >= PIXEL_PORTRAIT_CACHE_LIMIT) {
+    pixelPortraitCache.delete(pixelPortraitCache.keys().next().value!);
+  }
+  pixelPortraitCache.set(key, url);
+  return url;
 }
 
 export function BackpackPanel({
@@ -114,22 +126,31 @@ export function BackpackPanel({
   const fishQuery = useQuery({
     queryKey: ['backpack-fish'],
     queryFn: () => api<BackpackFish[]>('/backpack/fish'),
+    staleTime: 15_000,
   });
 
-  // Cave mineral / ore bag query
+  // Cave mineral / ore bag query (only needed on backpack tab)
   const oresQuery = useQuery({
     queryKey: ['backpack-ores'],
     queryFn: () =>
       api<{ resources: Record<CaveResource, number>; coin: number; highestFloor: number }>('/backpack/ores'),
+    enabled: activeTab === 'backpack',
+    staleTime: 15_000,
   });
 
   // Shop inventory query
-  const shop = useQuery({ queryKey: qk.shop, queryFn: () => api<ShopItem[]>('/shop') });
+  const shop = useQuery({
+    queryKey: qk.shop,
+    queryFn: () => api<ShopItem[]>('/shop'),
+    staleTime: 30_000,
+  });
 
-  // Fish journal query for compendium stats
+  // Fish journal query for compendium stats (only shown on backpack/profile tabs)
   const journalQuery = useQuery({
     queryKey: ['fish-journal'],
     queryFn: () => api<FishJournalEntry[]>('/activities/fishing/journal'),
+    enabled: activeTab === 'backpack' || activeTab === 'profile',
+    staleTime: 30_000,
   });
 
   // Wardrobe draft state
@@ -313,9 +334,14 @@ export function BackpackPanel({
     () => sellableFish.reduce((acc, f) => acc + f.coinValue, 0),
     [sellableFish],
   );
-  const ownedClothing = (shop.data ?? []).filter(
-    (i) =>
-      (i.type === 'clothing' || i.type === 'rod' || i.type === 'boat' || i.type === 'sword') && i.owned > 0,
+  const ownedClothing = useMemo(
+    () =>
+      (shop.data ?? []).filter(
+        (i) =>
+          (i.type === 'clothing' || i.type === 'rod' || i.type === 'boat' || i.type === 'sword') &&
+          i.owned > 0,
+      ),
+    [shop.data],
   );
   const [wardrobeFilter, setWardrobeFilter] = useState<
     'all' | 'hat' | 'top' | 'face' | 'back' | 'rod' | 'sword' | 'boat'
@@ -638,7 +664,13 @@ export function BackpackPanel({
                         <div
                           className={`bp-fish-thumb fish-3d-pedestal ${FISH_EFFECT_CLASS[fish.speciesId] ?? ''}`}
                         >
-                          <img src={fishIcon(fish.speciesId, 3)} alt={fish.name} className="fish-3d-float" />
+                          <img
+                            src={fishIcon(fish.speciesId, 3)}
+                            alt={fish.name}
+                            className="fish-3d-float"
+                            loading="lazy"
+                            decoding="async"
+                          />
                         </div>
 
                         <div className="bp-fish-meta">
@@ -838,6 +870,8 @@ export function BackpackPanel({
                           <img
                             src={itemIcon(rod.id, 'rod', { w: 1, h: 1 }, 4)}
                             alt={rod.name}
+                            loading="lazy"
+                            decoding="async"
                             style={{ maxWidth: '88%', maxHeight: '88%', objectFit: 'contain' }}
                           />
                         </div>
@@ -1234,6 +1268,8 @@ export function BackpackPanel({
                                         )
                               }
                               alt={item.name}
+                              loading="lazy"
+                              decoding="async"
                               style={{
                                 maxHeight: '84%',
                                 maxWidth: '84%',

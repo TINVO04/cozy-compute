@@ -670,8 +670,7 @@ img.pixel,
 .backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(28, 22, 40, 0.52);
-  backdrop-filter: blur(4px);
+  background: rgba(20, 16, 32, 0.64);
   z-index: 50;
   display: grid;
   place-items: center;
@@ -1846,8 +1845,7 @@ img.pixel,
   z-index: 25;
   display: grid;
   place-items: center;
-  background: rgba(28, 22, 40, 0.65);
-  backdrop-filter: blur(4px);
+  background: rgba(20, 16, 32, 0.74);
 }
 .conn-card {
   display: grid;
@@ -1963,7 +1961,9 @@ img.pixel,
   background: #ffffff;
   border: 1px solid var(--line);
   box-shadow: 0 1px 3px rgba(40, 33, 54, 0.04);
-  transition: transform 0.1s ease;
+  transition: border-color 0.12s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 54px;
 }
 .chat-line:hover {
   border-color: #d1c5b0;
@@ -2641,8 +2641,7 @@ img.pixel,
   z-index: 28;
   display: grid;
   place-items: center;
-  background: rgba(28, 22, 40, 0.45);
-  backdrop-filter: blur(4px);
+  background: rgba(20, 16, 32, 0.58);
   animation: fade 0.16s;
 }
 .activity-card {
@@ -3975,8 +3974,7 @@ img.pixel,
     display: block;
     position: fixed;
     inset: var(--topbar-h) 0 0 0;
-    background: rgba(28, 22, 40, 0.42);
-    backdrop-filter: blur(2px);
+    background: rgba(20, 16, 32, 0.54);
     z-index: 44;
   }
   .sidebar {
@@ -5236,8 +5234,7 @@ img.pixel,
   gap: 2px;
   padding: 3px;
   border-radius: 8px;
-  background: rgba(6, 17, 26, 0.85);
-  backdrop-filter: blur(8px);
+  background: rgba(6, 17, 26, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.15);
   pointer-events: auto;
 }

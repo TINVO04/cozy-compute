@@ -116,6 +116,52 @@ class Net {
     return this.queue;
   }
 
+  private async leaveRoomSafely(room: Room | null): Promise<void> {
+    if (!room) return;
+    const rawConn = (
+      room as unknown as {
+        connection?: {
+          ws?: { readyState?: number; close?: () => void };
+          transport?: { ws?: { readyState?: number; close?: () => void } };
+          isOpen?: boolean;
+          close?: () => void;
+        };
+      }
+    ).connection;
+    const ws = rawConn?.ws ?? rawConn?.transport?.ws;
+    const forceClose = () => {
+      try {
+        rawConn?.close?.();
+      } catch {
+        /* ignore */
+      }
+      try {
+        ws?.close?.();
+      } catch {
+        /* ignore */
+      }
+    };
+    // WebSocket.CONNECTING = 0, WebSocket.OPEN = 1
+    if (ws && typeof ws.readyState === 'number' && ws.readyState !== 0 && ws.readyState !== 1) {
+      forceClose();
+      return;
+    }
+    let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
+    try {
+      await Promise.race([
+        room.leave(true).catch(() => undefined),
+        new Promise<void>((resolve) => {
+          timer = globalThis.setTimeout(() => {
+            forceClose();
+            resolve();
+          }, 1200);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) globalThis.clearTimeout(timer);
+    }
+  }
+
   private async doConnect(target: Net['target'], gen: number): Promise<void> {
     if (gen !== this.generation) return;
     const ui = useUi.getState();
@@ -134,10 +180,14 @@ class Net {
 
     ui.setConnection(this.room ? 'reconnecting' : 'connecting');
     if (this.room) {
-      this.closedByUs = true;
-      await this.room.leave(true).catch(() => undefined);
+      const prev = this.room;
       this.room = null;
+      this.closedByUs = true;
+      await this.leaveRoomSafely(prev);
     }
+    if (gen !== this.generation) return;
+    // Reset closedByUs BEFORE joinOrCreate so any transient failure or fallback-to-town can schedule retries.
+    this.closedByUs = false;
     try {
       const room =
         target.name === 'cave'
@@ -175,7 +225,7 @@ class Net {
                             })
                           : await this.client.joinOrCreate('apartment', { token, ownerId: target.ownerId });
       if (gen !== this.generation) {
-        await room.leave(true).catch(() => undefined);
+        await this.leaveRoomSafely(room);
         return;
       }
       this.attach(room);
@@ -398,27 +448,43 @@ class Net {
       state.setConnection('reconnecting');
       const delay = computeJitteredBackoff(0, 700, 1200);
       window.clearTimeout(this.retryTimer);
-      this.retryTimer = window.setTimeout(() => void this.tryReconnect(room.reconnectionToken), delay);
+      const token = room.reconnectionToken;
+      this.retryTimer = window.setTimeout(() => void this.tryReconnect(token), delay);
     });
-    this.listeners.forEach((fn) => fn(room));
+    for (const fn of [...this.listeners]) {
+      try {
+        fn(room);
+      } catch (err) {
+        console.error('[net] room listener error', err);
+      }
+    }
   }
 
-  private async tryReconnect(token: string) {
-    if (this.closedByUs || !session.get()) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      this.pausedForOfflineOrHidden = true;
-      useUi.getState().setConnection('reconnecting');
-      useUi
-        .getState()
-        .setConnectionNote('Thiết bị đang mất kết nối mạng. Sẽ tự kết nối lại khi có mạng.', false);
-      return;
-    }
-    try {
-      const room = await this.client.reconnect(token);
-      this.attach(room);
-    } catch {
-      this.scheduleRetry();
-    }
+  private tryReconnect(token: string): Promise<void> {
+    if (this.closedByUs || !session.get()) return Promise.resolve();
+    const gen = ++this.generation;
+    this.queue = this.queue.then(async () => {
+      if (gen !== this.generation || this.closedByUs || !session.get()) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        this.pausedForOfflineOrHidden = true;
+        useUi.getState().setConnection('reconnecting');
+        useUi
+          .getState()
+          .setConnectionNote('Thiết bị đang mất kết nối mạng. Sẽ tự kết nối lại khi có mạng.', false);
+        return;
+      }
+      try {
+        const room = await this.client.reconnect(token);
+        if (gen !== this.generation || this.closedByUs) {
+          await this.leaveRoomSafely(room);
+          return;
+        }
+        this.attach(room);
+      } catch {
+        if (gen === this.generation) this.scheduleRetry();
+      }
+    });
+    return this.queue;
   }
 
   private scheduleRetry() {
@@ -491,6 +557,16 @@ class Net {
     const origin = from ?? (current !== 'town' ? current : undefined);
     useUi.getState().setRoom({ kind: 'town', label: 'Thị trấn' });
     return this.connect({ name: 'town', from: origin, vehicle });
+  }
+
+  /** Fresh initial entry into Town (e.g. login or returning from /admin) without stale `from` origin. */
+  goTownFresh() {
+    useUi.getState().setPanel(null);
+    useUi.getState().setZone(null);
+    useUi.getState().setActivity(null);
+    useUi.getState().setShowroomVehicle(null);
+    useUi.getState().setRoom({ kind: 'town', label: 'Thị trấn' });
+    return this.connect({ name: 'town' });
   }
 
   goCave() {
@@ -633,8 +709,8 @@ class Net {
   }
 
   async disconnect() {
-    this.generation++;
-    window.clearTimeout(this.retryTimer);
+    const gen = ++this.generation;
+    globalThis.clearTimeout(this.retryTimer);
     this.closedByUs = true;
     this.pausedForOfflineOrHidden = false;
     this.retry = 0;
@@ -643,8 +719,8 @@ class Net {
     const oldRoom = this.room;
     this.room = null;
     this.queue = this.queue.then(async () => {
-      this.closedByUs = true;
-      await oldRoom?.leave(true).catch(() => undefined);
+      if (gen === this.generation) this.closedByUs = true;
+      await this.leaveRoomSafely(oldRoom);
     });
     await this.queue;
   }

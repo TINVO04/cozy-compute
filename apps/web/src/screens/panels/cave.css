@@ -1209,8 +1209,7 @@
 .cave-blessing-backdrop {
   --cave-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   z-index: 55;
-  background: rgba(7, 11, 18, 0.72);
-  backdrop-filter: blur(5px);
+  background: rgba(7, 11, 18, 0.82);
 }
 
 .cave-blessing-backdrop.is-reduced-motion .cave-blessing-modal,

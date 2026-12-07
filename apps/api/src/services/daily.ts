@@ -294,9 +294,35 @@ async function grantExclusiveItemOrFallback(
   return { grantedItemId: itemId, fallbackCoin: 0 };
 }
 
+const DAILY_HUB_CACHE_TTL_SEC = 12;
+
+function dailyHubCacheKey(userId: string, dayKey: string): string {
+  return `daily:hub:${userId}:${dayKey}`;
+}
+
+export async function invalidateDailyHubCache(
+  ctx: AppContext,
+  userId: string,
+  dayKey?: string,
+): Promise<void> {
+  if (!ctx.redis || typeof ctx.redis.del !== 'function') return;
+  const key = dailyHubCacheKey(userId, dayKey ?? vietnamDayString(ctx.now()).dayKey);
+  await ctx.redis.del(key).catch(() => undefined);
+}
+
 export async function getDailyHubState(ctx: AppContext, userId: string) {
   const now = ctx.now();
   const { dayKey, startUtc, endUtc } = vietnamDayString(now);
+  const useCache = ctx.config?.NODE_ENV !== 'test' && ctx.redis && typeof ctx.redis.get === 'function';
+  const cacheKey = dailyHubCacheKey(userId, dayKey);
+  if (useCache) {
+    try {
+      const cached = await ctx.redis.get(cacheKey);
+      if (cached) return JSON.parse(cached);
+    } catch {
+      // Cache read failure falls through to authoritative DB query
+    }
+  }
 
   const [progressMap, questClaimsRes, chestClaimsRes, streakRow] = await Promise.all([
     computeQuestProgressMap(ctx.db, userId, startUtc, endUtc),
@@ -328,7 +354,7 @@ export async function getDailyHubState(ctx: AppContext, userId: string) {
 
   const maxAvailablePoints = DAILY_QUESTS.reduce((sum, q) => sum + q.points, 0);
 
-  return {
+  const payload = {
     dayKey,
     resetsAtUtc: endUtc.toISOString(),
     totalPoints,
@@ -362,10 +388,23 @@ export async function getDailyHubState(ctx: AppContext, userId: string) {
       claimed: claimedStreakSet.has(m.days),
     })),
   };
+
+  if (useCache && typeof ctx.redis.set === 'function') {
+    void ctx.redis
+      .set(cacheKey, JSON.stringify(payload), 'EX', DAILY_HUB_CACHE_TTL_SEC)
+      .catch(() => undefined);
+  }
+
+  return payload;
 }
 
-export function claimDailyQuest(ctx: AppContext, userId: string, idempotencyKey: string, questId: string) {
-  return gameplayAction(ctx, userId, idempotencyKey, `daily_quest:${questId}`, async (tx) => {
+export async function claimDailyQuest(
+  ctx: AppContext,
+  userId: string,
+  idempotencyKey: string,
+  questId: string,
+) {
+  const result = await gameplayAction(ctx, userId, idempotencyKey, `daily_quest:${questId}`, async (tx) => {
     const quest = DAILY_QUESTS.find((q) => q.id === questId);
     if (!quest) throw notFound('Không tìm thấy nhiệm vụ hàng ngày này.');
 
@@ -436,15 +475,17 @@ export function claimDailyQuest(ctx: AppContext, userId: string, idempotencyKey:
       fameBalance,
     };
   });
+  await invalidateDailyHubCache(ctx, userId, result.dayKey);
+  return result;
 }
 
-export function claimDailyChest(
+export async function claimDailyChest(
   ctx: AppContext,
   userId: string,
   idempotencyKey: string,
   milestone: ChestMilestone,
 ) {
-  return gameplayAction(ctx, userId, idempotencyKey, `daily_chest:${milestone}`, async (tx) => {
+  const result = await gameplayAction(ctx, userId, idempotencyKey, `daily_chest:${milestone}`, async (tx) => {
     const chest = DAILY_ACTIVITY_CHESTS.find((c) => c.milestone === milestone);
     if (!chest) throw notFound('Không tìm thấy mốc Rương Năng Động này.');
 
@@ -616,26 +657,33 @@ export function claimDailyChest(
       fameBalance: fameLedger.balanceAfter,
     };
   });
+  await invalidateDailyHubCache(ctx, userId, result.dayKey);
+  return result;
 }
 
-export function claimStreakMilestone(
+export async function claimStreakMilestone(
   ctx: AppContext,
   userId: string,
   idempotencyKey: string,
   streakDays: StreakTarget,
 ) {
-  return gameplayAction(ctx, userId, idempotencyKey, `daily_streak:${streakDays}`, async (tx) => {
-    const milestone = STREAK_MILESTONES.find((m) => m.days === streakDays);
-    if (!milestone) throw notFound('Không tìm thấy mốc thưởng chuỗi ngày này.');
+  const result = await gameplayAction(
+    ctx,
+    userId,
+    idempotencyKey,
+    `daily_streak:${streakDays}`,
+    async (tx) => {
+      const milestone = STREAK_MILESTONES.find((m) => m.days === streakDays);
+      if (!milestone) throw notFound('Không tìm thấy mốc thưởng chuỗi ngày này.');
 
-    const now = ctx.now();
-    const { dayKey } = vietnamDayString(now);
+      const now = ctx.now();
+      const { dayKey } = vietnamDayString(now);
 
-    await tx.query(`INSERT INTO daily_streaks (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [
-      userId,
-    ]);
-    const lockedRes = await tx.query<StreakRow>(
-      `SELECT user_id,
+      await tx.query(`INSERT INTO daily_streaks (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [
+        userId,
+      ]);
+      const lockedRes = await tx.query<StreakRow>(
+        `SELECT user_id,
               current_streak,
               best_streak,
               cycle_started_day::text AS cycle_started_day,
@@ -645,126 +693,129 @@ export function claimStreakMilestone(
          FROM daily_streaks
         WHERE user_id = $1
           FOR UPDATE`,
-      [userId],
-    );
-    const s = lockedRes.rows[0]!;
-    const projected = projectStreakView(s, dayKey);
-
-    if (projected.currentStreak < milestone.days || !projected.cycleStartedDay) {
-      throw badRequest(
-        'streak_not_reached',
-        `Cần chuỗi ${milestone.days} ngày sôi nổi liên tiếp (hiện tại: ${projected.currentStreak} ngày).`,
+        [userId],
       );
-    }
+      const s = lockedRes.rows[0]!;
+      const projected = projectStreakView(s, dayKey);
 
-    const cycleDay = projected.cycleStartedDay;
-    const already = await tx.query<{ streak_days: number }>(
-      `SELECT streak_days FROM daily_streak_milestones
-        WHERE user_id = $1 AND cycle_started_day = $2::date AND streak_days = $3`,
-      [userId, cycleDay, milestone.days],
-    );
-    if (already.rowCount) {
-      throw conflict('already_claimed', `Bạn đã nhận mốc ${milestone.label} trong chu kỳ này rồi.`);
-    }
-
-    let totalCoin = milestone.coin;
-    let bonusItemId: string | null = null;
-    let bonusItemName: string | null = null;
-    let duplicateFallbackCoin = 0;
-
-    if (milestone.rewardItemId) {
-      const drop = await grantExclusiveItemOrFallback(
-        tx,
-        userId,
-        milestone.rewardItemId,
-        milestone.duplicateFallbackCoin ?? 400,
-      );
-      if (drop.grantedItemId) {
-        bonusItemId = drop.grantedItemId;
-        bonusItemName = milestone.rewardItemName ?? milestone.rewardItemId;
-      } else {
-        duplicateFallbackCoin = drop.fallbackCoin;
-        totalCoin += duplicateFallbackCoin;
+      if (projected.currentStreak < milestone.days || !projected.cycleStartedDay) {
+        throw badRequest(
+          'streak_not_reached',
+          `Cần chuỗi ${milestone.days} ngày sôi nổi liên tiếp (hiện tại: ${projected.currentStreak} ngày).`,
+        );
       }
-    }
 
-    let nextShields = s.grace_shields;
-    if (milestone.grantGraceShield) {
-      nextShields = Math.min(3, s.grace_shields + milestone.grantGraceShield);
-    }
+      const cycleDay = projected.cycleStartedDay;
+      const already = await tx.query<{ streak_days: number }>(
+        `SELECT streak_days FROM daily_streak_milestones
+        WHERE user_id = $1 AND cycle_started_day = $2::date AND streak_days = $3`,
+        [userId, cycleDay, milestone.days],
+      );
+      if (already.rowCount) {
+        throw conflict('already_claimed', `Bạn đã nhận mốc ${milestone.label} trong chu kỳ này rồi.`);
+      }
 
-    const titles = parseUnlockedTitles(s.unlocked_titles);
-    if (milestone.rewardTitle && !titles.includes(milestone.rewardTitle)) {
-      titles.push(milestone.rewardTitle);
-    }
+      let totalCoin = milestone.coin;
+      let bonusItemId: string | null = null;
+      let bonusItemName: string | null = null;
+      let duplicateFallbackCoin = 0;
 
-    if (nextShields !== s.grace_shields || milestone.rewardTitle) {
-      await tx.query(
-        `UPDATE daily_streaks
+      if (milestone.rewardItemId) {
+        const drop = await grantExclusiveItemOrFallback(
+          tx,
+          userId,
+          milestone.rewardItemId,
+          milestone.duplicateFallbackCoin ?? 400,
+        );
+        if (drop.grantedItemId) {
+          bonusItemId = drop.grantedItemId;
+          bonusItemName = milestone.rewardItemName ?? milestone.rewardItemId;
+        } else {
+          duplicateFallbackCoin = drop.fallbackCoin;
+          totalCoin += duplicateFallbackCoin;
+        }
+      }
+
+      let nextShields = s.grace_shields;
+      if (milestone.grantGraceShield) {
+        nextShields = Math.min(3, s.grace_shields + milestone.grantGraceShield);
+      }
+
+      const titles = parseUnlockedTitles(s.unlocked_titles);
+      if (milestone.rewardTitle && !titles.includes(milestone.rewardTitle)) {
+        titles.push(milestone.rewardTitle);
+      }
+
+      if (nextShields !== s.grace_shields || milestone.rewardTitle) {
+        await tx.query(
+          `UPDATE daily_streaks
             SET grace_shields = $2,
                 unlocked_titles = $3::jsonb,
                 updated_at = $4
           WHERE user_id = $1`,
-        [userId, nextShields, JSON.stringify(titles), now],
-      );
-    }
+          [userId, nextShields, JSON.stringify(titles), now],
+        );
+      }
 
-    await tx.query(
-      `INSERT INTO daily_streak_milestones
+      await tx.query(
+        `INSERT INTO daily_streak_milestones
          (user_id, cycle_started_day, streak_days, coin_awarded, fame_awarded, bonus_item_id, reward_title, claimed_at)
        VALUES ($1, $2::date, $3, $4, $5, $6, $7, $8)`,
-      [
+        [
+          userId,
+          cycleDay,
+          milestone.days,
+          totalCoin,
+          milestone.fame,
+          bonusItemId,
+          milestone.rewardTitle ?? null,
+          now,
+        ],
+      );
+
+      const coinLedger = await postLedger(tx, {
         userId,
-        cycleDay,
-        milestone.days,
-        totalCoin,
-        milestone.fame,
-        bonusItemId,
-        milestone.rewardTitle ?? null,
-        now,
-      ],
-    );
+        currency: 'coin',
+        amount: totalCoin,
+        reason: 'daily_streak',
+        referenceId: `${cycleDay}:streak_${milestone.days}`,
+        idempotencyKey: `daily_streak:${userId}:${cycleDay}:${milestone.days}:coin`,
+        metadata: {
+          cycleStartedDay: cycleDay,
+          streakDays: milestone.days,
+          bonusItemId,
+          duplicateFallbackCoin,
+          rewardTitle: milestone.rewardTitle ?? null,
+        },
+      });
 
-    const coinLedger = await postLedger(tx, {
-      userId,
-      currency: 'coin',
-      amount: totalCoin,
-      reason: 'daily_streak',
-      referenceId: `${cycleDay}:streak_${milestone.days}`,
-      idempotencyKey: `daily_streak:${userId}:${cycleDay}:${milestone.days}:coin`,
-      metadata: {
-        cycleStartedDay: cycleDay,
+      const fameLedger = await postLedger(tx, {
+        userId,
+        currency: 'fame',
+        amount: milestone.fame,
+        reason: 'daily_streak',
+        referenceId: `${cycleDay}:streak_${milestone.days}`,
+        idempotencyKey: `daily_streak:${userId}:${cycleDay}:${milestone.days}:fame`,
+        metadata: { cycleStartedDay: cycleDay, streakDays: milestone.days },
+      });
+
+      return {
+        ok: true,
         streakDays: milestone.days,
+        label: milestone.label,
+        coinAwarded: totalCoin,
+        fameAwarded: milestone.fame,
         bonusItemId,
+        bonusItemName,
         duplicateFallbackCoin,
+        graceShields: nextShields,
         rewardTitle: milestone.rewardTitle ?? null,
-      },
-    });
-
-    const fameLedger = await postLedger(tx, {
-      userId,
-      currency: 'fame',
-      amount: milestone.fame,
-      reason: 'daily_streak',
-      referenceId: `${cycleDay}:streak_${milestone.days}`,
-      idempotencyKey: `daily_streak:${userId}:${cycleDay}:${milestone.days}:fame`,
-      metadata: { cycleStartedDay: cycleDay, streakDays: milestone.days },
-    });
-
-    return {
-      ok: true,
-      streakDays: milestone.days,
-      label: milestone.label,
-      coinAwarded: totalCoin,
-      fameAwarded: milestone.fame,
-      bonusItemId,
-      bonusItemName,
-      duplicateFallbackCoin,
-      graceShields: nextShields,
-      rewardTitle: milestone.rewardTitle ?? null,
-      unlockedTitles: titles,
-      coinBalance: coinLedger.balanceAfter,
-      fameBalance: fameLedger.balanceAfter,
-    };
-  });
+        unlockedTitles: titles,
+        coinBalance: coinLedger.balanceAfter,
+        fameBalance: fameLedger.balanceAfter,
+      };
+    },
+  );
+  await invalidateDailyHubCache(ctx, userId);
+  return result;
 }

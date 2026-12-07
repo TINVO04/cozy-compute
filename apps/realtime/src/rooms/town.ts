@@ -107,6 +107,30 @@ export class TownRoom extends BaseRoom {
       if (state.speech !== actor.speech) state.speech = actor.speech;
     }
   }
+
+  /** Fast 20Hz sync restricted strictly to currently carried cats so ambient NPCs remain at 5Hz. */
+  private syncCarriedCats() {
+    if (this.carriedCats.size === 0) return;
+    const actors = this.townLife.actors;
+    for (const catId of this.carriedCats.values()) {
+      const state = this.state.townActors.get(catId);
+      if (!state) continue;
+      for (let i = 0; i < actors.length; i++) {
+        const actor = actors[i]!;
+        if (actor.id !== catId) continue;
+        const qx = Math.round(actor.x * 2) / 2;
+        const qy = Math.round(actor.y * 2) / 2;
+        const qAlt = Math.round(actor.altitude * 2) / 2;
+        if (state.mode !== actor.mode) state.mode = actor.mode;
+        if (state.x !== qx) state.x = qx;
+        if (state.y !== qy) state.y = qy;
+        if (state.dir !== actor.dir) state.dir = actor.dir;
+        if (state.moving !== actor.moving) state.moving = actor.moving;
+        if (state.altitude !== qAlt) state.altitude = qAlt;
+        break;
+      }
+    }
+  }
   override maxClients = 150;
   trafficEnforcementEnabled = false;
   private trafficStepMs = 50;
@@ -289,7 +313,8 @@ export class TownRoom extends BaseRoom {
         }
       },
     );
-    this.eventTimer = setInterval(() => void this.syncEvent(), 1000);
+    // Pub/Sub ('events' channel) pushes immediately; 30s safety-net poll recovers missed notifications.
+    this.eventTimer = setInterval(() => void this.syncEvent(), 30_000);
     void this.syncEvent();
     void this.mythicBoss.syncFromRedis();
 
@@ -476,7 +501,8 @@ export class TownRoom extends BaseRoom {
     }
     super.tick(dtMs);
     this.mythicBoss.tick(dtMs);
-    if (now - this.lastWeatherPoll >= 5000) {
+    // Pub/Sub ('weather:updated' channel) pushes immediately; 30s safety-net poll keeps Redis in sync.
+    if (now - this.lastWeatherPoll >= 30_000) {
       this.lastWeatherPoll = now;
       void (async () => {
         try {
@@ -512,9 +538,12 @@ export class TownRoom extends BaseRoom {
       if (p.connected) this.connectedPlayersBuf.push(p);
     });
     this.townLife.update(dtMs, now, this.connectedPlayersBuf, effectiveEnv);
-    // Sync town ambient actors to Colyseus schema at 5Hz (every 4th tick) since clients smoothly interpolate them.
-    if ((this.townLifeSyncTick++ & 3) === 0 || this.carriedCats.size > 0) {
+    // Sync town ambient actors to Colyseus schema at 5Hz (every 4th tick) since clients smoothly interpolate them;
+    // when a cat is carried, only that carried cat updates on intermediate ticks.
+    if ((this.townLifeSyncTick++ & 3) === 0) {
       this.syncTownLife();
+    } else if (this.carriedCats.size > 0) {
+      this.syncCarriedCats();
     }
     if (this.trafficEnforcementEnabled) {
       for (const [userId, fine] of this.pendingFines) {

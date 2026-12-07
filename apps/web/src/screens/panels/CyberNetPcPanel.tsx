@@ -235,13 +235,18 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
   const [currentDate, setCurrentDate] = useState(new Date().toLocaleDateString('vi-VN'));
 
   useEffect(() => {
+    useUi.getState().incModalCount();
     const timer = setInterval(() => {
+      if (document.hidden) return;
       const now = new Date();
       setCurrentTime(now.toLocaleTimeString('vi-VN'));
       setCurrentDate(now.toLocaleDateString('vi-VN'));
       setTimeRemaining((prev) => Math.max(0, prev - 1));
     }, 1000);
-    return () => clearInterval(timer);
+    return () => {
+      useUi.getState().decModalCount();
+      clearInterval(timer);
+    };
   }, []);
 
   const formatCountdown = (seconds: number) => {
@@ -584,8 +589,7 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
               top: 12,
               right: 14,
               width: csmMinimized ? 160 : 250,
-              background: 'rgba(15, 23, 42, 0.94)',
-              backdropFilter: 'blur(16px)',
+              background: 'rgba(15, 23, 42, 0.96)',
               border: '1px solid rgba(56, 189, 248, 0.4)',
               borderRadius: 8,
               boxShadow: '0 8px 32px rgba(0,0,0,0.7)',
@@ -776,8 +780,7 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
               left: '50%',
               transform: 'translateX(-50%)',
               width: 'min(500px, calc(100% - 24px))',
-              background: 'rgba(15, 23, 42, 0.95)',
-              backdropFilter: 'blur(24px)',
+              background: 'rgba(15, 23, 42, 0.97)',
               border: '1px solid rgba(56, 189, 248, 0.3)',
               borderRadius: 12,
               boxShadow: '0 -15px 40px rgba(0,0,0,0.8)',
@@ -911,8 +914,7 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
         <div
           style={{
             height: 44,
-            background: 'rgba(15, 23, 42, 0.96)',
-            backdropFilter: 'blur(16px)',
+            background: 'rgba(15, 23, 42, 0.97)',
             borderTop: '1px solid #1e293b',
             display: 'flex',
             alignItems: 'center',

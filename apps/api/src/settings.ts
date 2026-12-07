@@ -83,3 +83,32 @@ export async function getSetting<K extends SettingKey>(
 export function settingSchema(key: SettingKey) {
   return schemas[key];
 }
+
+const rawSettingCache = new Map<string, { value: unknown; expiresAt: number }>();
+
+export async function getCachedRawSetting(
+  q: Queryable,
+  key: string,
+  ttlMs = 30_000,
+  bypassCache = false,
+): Promise<unknown> {
+  const now = Date.now();
+  if (!bypassCache) {
+    const hit = rawSettingCache.get(key);
+    if (hit && now < hit.expiresAt) return hit.value;
+  }
+  const r = await q.query<{ value: unknown }>('SELECT value FROM settings WHERE key = $1', [key]);
+  const value = r.rows[0]?.value;
+  if (!bypassCache) {
+    rawSettingCache.set(key, { value, expiresAt: now + ttlMs });
+  }
+  return value;
+}
+
+export function invalidateRawSetting(key?: string): void {
+  if (key) {
+    rawSettingCache.delete(key);
+  } else {
+    rawSettingCache.clear();
+  }
+}

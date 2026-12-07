@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Check, Compass, MessageCircle, Radio, Send, Sparkles, UserPlus, Users, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { net } from '../game/net';
 import { api, type Friend, type Me } from '../lib/api';
 import { formatCooldownVi, jitteredPollInterval, useCooldownRemaining } from '../lib/cooldown';
@@ -115,47 +115,53 @@ function Onboarding({ me }: { me: Me }) {
 const CHAT_SEND_COOLDOWN_MS = 800;
 const CHAT_DUPLICATE_WINDOW_MS = 3000;
 
-function Chat() {
+const ChatLog = memo(function ChatLog() {
   const chat = useUi((s) => s.chat);
-  const connection = useUi((s) => s.connection);
-  const room = useUi((s) => s.room);
+  const roomLabel = useUi((s) => s.room.label);
   const inspect = useUi((s) => s.inspect);
-  const [text, setText] = useState('');
-  const [localHint, setLocalHint] = useState<string | null>(null);
-  const lastSendRef = useRef<{ at: number; text: string }>({ at: 0, text: '' });
-  const muteCooldown = useCooldownRemaining('ws:chat');
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = log.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [chat.length]);
+
+  return (
+    <div className="chat-log" ref={log} aria-live="polite" aria-label={`Trò chuyện tại ${roomLabel}`}>
+      {chat.length === 0 ? (
+        <div className="chat-empty">
+          <Radio size={26} className="chat-empty-icon" aria-hidden="true" />
+          <p className="chat-empty-copy">
+            Kênh trò chuyện đang yên tĩnh. Nhấn <span className="kbd">Enter</span> để gửi lời chào — người
+            chơi ở gần sẽ nhìn thấy bong bóng trò chuyện trên đầu bạn.
+          </p>
+        </div>
+      ) : (
+        chat.map((c) => (
+          <div key={c.id} className="chat-line">
+            <div className="chat-line-header">
+              <button type="button" className="chat-sender" onClick={() => inspect(c.userId)}>
+                {sanitizeDisplayText(c.name, { maxLen: 32 }) || 'Cư dân'}
+              </button>
+              <time>{new Date(c.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
+            </div>
+            <div className="chat-text">{sanitizeDisplayText(c.text, { maxLen: 140 })}</div>
+          </div>
+        ))
+      )}
+    </div>
+  );
+});
+
+function ChatComposer() {
+  const connection = useUi((s) => s.connection);
+  const [text, setText] = useState('');
+  const [localHint, setLocalHint] = useState<string | null>(null);
+  const lastSendRef = useRef<{ at: number; text: string }>({ at: 0, text: '' });
+  const muteCooldown = useCooldownRemaining('ws:chat');
   const online = connection === 'online';
   const muted = muteCooldown.remainingSec > 0;
   return (
     <>
-      <div className="chat-log" ref={log} aria-live="polite" aria-label={`Trò chuyện tại ${room.label}`}>
-        {chat.length === 0 ? (
-          <div className="chat-empty">
-            <Radio size={26} className="chat-empty-icon" aria-hidden="true" />
-            <p className="chat-empty-copy">
-              Kênh trò chuyện đang yên tĩnh. Nhấn <span className="kbd">Enter</span> để gửi lời chào — người
-              chơi ở gần sẽ nhìn thấy bong bóng trò chuyện trên đầu bạn.
-            </p>
-          </div>
-        ) : (
-          chat.map((c) => (
-            <div key={c.id} className="chat-line">
-              <div className="chat-line-header">
-                <button type="button" className="chat-sender" onClick={() => inspect(c.userId)}>
-                  {sanitizeDisplayText(c.name, { maxLen: 32 }) || 'Cư dân'}
-                </button>
-                <time>{new Date(c.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
-              </div>
-              <div className="chat-text">{sanitizeDisplayText(c.text, { maxLen: 140 })}</div>
-            </div>
-          ))
-        )}
-      </div>
       {muted ? (
         <div
           className="callout callout-warn"
@@ -234,6 +240,15 @@ function Chat() {
           <Send size={16} />
         </button>
       </form>
+    </>
+  );
+}
+
+function Chat() {
+  return (
+    <>
+      <ChatLog />
+      <ChatComposer />
     </>
   );
 }

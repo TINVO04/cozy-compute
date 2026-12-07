@@ -109,8 +109,17 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
 
   useEffect(() => {
     useUi.getState().setMyUserId(me.id);
-    void net.goTown();
-    return () => void net.disconnect();
+    void net.goTownFresh();
+    return () => {
+      townFishingController?.cleanup();
+      const ui = useUi.getState();
+      ui.setPanel(null);
+      ui.setActivity(null);
+      ui.setZone(null);
+      ui.setShowroomVehicle(null);
+      ui.setRoom({ kind: 'town', label: 'Thị trấn' });
+      void net.disconnect();
+    };
   }, [me.id]);
 
   const stashHeldItem = useCallback(async () => {
@@ -1200,9 +1209,21 @@ function ConnectionOverlay() {
   const connectionNote = useUi((s) => s.connectionNote);
   const connectionBlocked = useUi((s) => s.connectionBlocked);
   const wsCooldown = useCooldownRemaining('ws:reconnect');
+  const [slowConnect, setSlowConnect] = useState(false);
+
+  useEffect(() => {
+    if (connection !== 'connecting') {
+      setSlowConnect(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlowConnect(true), 6000);
+    return () => window.clearTimeout(timer);
+  }, [connection]);
+
   if (connection === 'online') return null;
   const offline = connection === 'offline';
   const coolingDown = wsCooldown.remainingSec > 0;
+  const showRetry = (connection !== 'connecting' || slowConnect) && !connectionBlocked;
   return (
     <div className="conn-banner" role="alert">
       <div className="conn-card">
@@ -1221,12 +1242,14 @@ function ConnectionOverlay() {
         <p className="muted">
           {connectionNote ||
             (connection === 'connecting'
-              ? 'Đang tải khu phố…'
+              ? slowConnect
+                ? 'Kết nối đang mất nhiều thời gian hơn bình thường. Bạn có thể bấm thử lại ngay.'
+                : 'Đang tải khu phố…'
               : offline
                 ? 'Phiên đăng nhập đã đóng. Có thể bạn đã mở game ở một thiết bị hoặc tab khác.'
                 : 'Mất kết nối tới máy chủ thị trấn. Dữ liệu của bạn được lưu an toàn trên máy chủ.')}
         </p>
-        {connection !== 'connecting' && !connectionBlocked ? (
+        {showRetry ? (
           <Button variant="primary" disabled={coolingDown} onClick={() => net.retryNow()}>
             {coolingDown ? `Thử lại sau ${formatCooldownVi(wsCooldown.remainingSec)}` : 'Kết nối lại ngay'}
           </Button>

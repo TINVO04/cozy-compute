@@ -33,6 +33,7 @@ interface ActorView {
   art: Phaser.GameObjects.Graphics;
   shadow: Phaser.GameObjects.Ellipse;
   bubble: Phaser.GameObjects.Text;
+  idIdx: number;
   lastSpeech: string;
   lastPaintKey: string;
   lastShadowW: number;
@@ -41,11 +42,14 @@ interface ActorView {
 
 /** Server snapshots supply behavior; the client animates and interpolates artwork. */
 export class TownLifeLayer {
+  private destroyed = false;
   private views = new Map<string, ActorView>();
   private actors: TownActor[] = [];
   private activeIdsScratch = new Set<string>();
   private lastButtonText = '';
   private lastButtonHidden = true;
+  private lastButtonMode: 'cat' | 'vendor' | 'putdown' = 'vendor';
+  private lastCarriedCatTick = -1;
   private nearest: TownActor | undefined;
   private nearestCat: TownActor | undefined;
   private carriedCat: TownActor | null = null;
@@ -122,6 +126,7 @@ export class TownLifeLayer {
       'position:fixed;bottom:116px;left:50%;transform:translateX(-50%);z-index:25;padding:10px 16px;border:2px solid #e4be73;border-radius:12px;background:#252f32;color:#fff3d8;font:600 14px sans-serif;cursor:pointer;max-width:90vw';
     this.button.onclick = () => {
       if (this.carriedCat) this.putDownCat();
+      else if (this.nearest && this.lastButtonMode === 'vendor') this.talk(this.nearest.id);
       else if (this.nearestCat) this.pickUpCat(this.nearestCat);
       else if (this.nearest) this.talk(this.nearest.id);
     };
@@ -290,18 +295,34 @@ export class TownLifeLayer {
         this.carriedCatView.root.setPosition(pos.x, pos.y - 18);
         const carryDepth = Math.round(pos.y + 2);
         if (this.carriedCatView.root.depth !== carryDepth) this.carriedCatView.root.setDepth(carryDepth);
-        this.drawCarriedCat(this.carriedCatView.art, this.carriedCat, time);
+        const carryTick = Math.floor(time / 120);
+        if (carryTick !== this.lastCarriedCatTick) {
+          this.lastCarriedCatTick = carryTick;
+          this.drawCarriedCat(this.carriedCatView.art, this.carriedCat, time);
+        }
 
         const catName = CAT_NAMES[this.carriedCat.variant] ?? 'chú mèo';
-        this.button.hidden = !this.canInteract();
-        this.button.textContent = `E · Đặt ${catName} xuống đất`;
-        this.button.onclick = () => this.putDownCat();
+        const hideBtn = !this.canInteract();
+        if (hideBtn !== this.lastButtonHidden) {
+          this.button.hidden = hideBtn;
+          this.lastButtonHidden = hideBtn;
+        }
+        const label = `E · Đặt ${catName} xuống đất`;
+        if (label !== this.lastButtonText) {
+          this.button.textContent = label;
+          this.lastButtonText = label;
+        }
+        this.lastButtonMode = 'putdown';
       } else {
         if (this.carriedCatView) {
           this.carriedCatView.root.destroy(true);
           this.carriedCatView = null;
+          this.lastCarriedCatTick = -1;
         }
-        this.button.hidden = true;
+        if (!this.lastButtonHidden) {
+          this.button.hidden = true;
+          this.lastButtonHidden = true;
+        }
       }
 
       for (const [id, v] of this.views) {
@@ -323,18 +344,31 @@ export class TownLifeLayer {
       this.carriedCatView.root.setPosition(pos.x, pos.y - 18);
       const carryDepth = Math.round(pos.y + 2);
       if (this.carriedCatView.root.depth !== carryDepth) this.carriedCatView.root.setDepth(carryDepth);
-      this.drawCarriedCat(this.carriedCatView.art, this.carriedCat, time);
+      const carryTick = Math.floor(time / 120);
+      if (carryTick !== this.lastCarriedCatTick) {
+        this.lastCarriedCatTick = carryTick;
+        this.drawCarriedCat(this.carriedCatView.art, this.carriedCat, time);
+      }
 
       const catName = CAT_NAMES[this.carriedCat.variant] ?? 'chú mèo';
-      this.button.hidden = !this.canInteract();
-      this.button.textContent = `E · Đặt ${catName} xuống đất`;
-      this.button.onclick = () => this.putDownCat();
+      const hideBtn = !this.canInteract();
+      if (hideBtn !== this.lastButtonHidden) {
+        this.button.hidden = hideBtn;
+        this.lastButtonHidden = hideBtn;
+      }
+      const label = `E · Đặt ${catName} xuống đất`;
+      if (label !== this.lastButtonText) {
+        this.button.textContent = label;
+        this.lastButtonText = label;
+      }
+      this.lastButtonMode = 'putdown';
       this.nearest = undefined;
       this.nearestCat = undefined;
     } else {
       if (this.carriedCatView) {
         this.carriedCatView.root.destroy(true);
         this.carriedCatView = null;
+        this.lastCarriedCatTick = -1;
       }
 
       let bestCat: TownActor | undefined;
@@ -371,20 +405,14 @@ export class TownLifeLayer {
         let nextLabel = '';
         if (this.nearest && distVendor <= 52) {
           nextLabel = `E · Trò chuyện với ${STREET_VENDORS[this.nearest.variant]!.name}`;
-          this.button.onclick = () => {
-            if (this.nearest) this.talk(this.nearest.id);
-          };
+          this.lastButtonMode = 'vendor';
         } else if (this.nearestCat && distCat <= 34) {
           const catName = CAT_NAMES[this.nearestCat.variant] ?? 'mèo';
           nextLabel = `E · Bế ${catName}`;
-          this.button.onclick = () => {
-            if (this.nearestCat) this.pickUpCat(this.nearestCat);
-          };
+          this.lastButtonMode = 'cat';
         } else if (this.nearest) {
           nextLabel = `E · Trò chuyện với ${STREET_VENDORS[this.nearest.variant]!.name}`;
-          this.button.onclick = () => {
-            if (this.nearest) this.talk(this.nearest.id);
-          };
+          this.lastButtonMode = 'vendor';
         }
         if (nextLabel && nextLabel !== this.lastButtonText) {
           this.button.textContent = nextLabel;
@@ -444,6 +472,7 @@ export class TownLifeLayer {
           shadow,
           art,
           bubble,
+          idIdx: Number(a.id.split('-')[1] || 0),
           lastSpeech: '',
           lastPaintKey: '',
           lastShadowW: a.kind === 'vendor' ? 52 : 14,
@@ -465,8 +494,10 @@ export class TownLifeLayer {
       }
 
       const alpha = 1 - Math.exp(-Math.min(delta, 100) / 55);
-      v.root.x += (a.x - v.root.x) * alpha;
-      v.root.y += (a.y - v.root.y) * alpha;
+      const dx = a.x - v.root.x;
+      const dy = a.y - v.root.y;
+      v.root.x = Math.abs(dx) < 0.2 ? a.x : v.root.x + dx * alpha;
+      v.root.y = Math.abs(dy) < 0.2 ? a.y : v.root.y + dy * alpha;
 
       // Off-screen frustum culling: skip graphics redraw, depth sort, and text updates when out of view.
       const onScreen = v.root.x >= vpLeft && v.root.x <= vpRight && v.root.y >= vpTop && v.root.y <= vpBottom;
@@ -476,7 +507,8 @@ export class TownLifeLayer {
       }
       if (!v.root.visible) v.root.setVisible(true);
 
-      const nextDepth = v.root.y + (a.altitude > 0 ? 90 : 1);
+      // Quantize depth to integer pixels so asymptotic float lerp never triggers 60 FPS DisplayList sorts!
+      const nextDepth = Math.round(v.root.y) + (a.altitude > 0 ? 90 : 1);
       if (v.root.depth !== nextDepth) v.root.setDepth(nextDepth);
       if (v.art.y !== -a.altitude) v.art.setY(-a.altitude);
       const sw = a.kind === 'vendor' ? 52 : a.mode === 'sleeping' ? 22 : 14;
@@ -496,8 +528,7 @@ export class TownLifeLayer {
       if (v.bubble.visible !== bubbleVis) v.bubble.setVisible(bubbleVis);
 
       // Only clear & redraw Phaser Graphics when animation phase/pose actually changes (~7-10Hz vs 60Hz).
-      const idIdx = Number(a.id.split('-')[1] || 0);
-      const phase = Math.floor(time / (a.kind === 'pigeon' ? 95 : 150) + idIdx) % 4;
+      const phase = Math.floor(time / (a.kind === 'pigeon' ? 95 : 150) + v.idIdx) % 4;
       const sleepStep = a.kind === 'cat' && a.mode === 'sleeping' ? Math.floor(time / 120) : 0;
       const vendorTick = a.kind === 'vendor' ? Math.floor(time / 140) : 0;
       const paintKey = `${a.mode}:${a.dir}:${a.moving ? 1 : 0}:${phase}:${sleepStep}:${vendorTick}`;
@@ -598,6 +629,8 @@ export class TownLifeLayer {
   }
 
   destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
     this.grain.destroy();
     window.removeEventListener('keydown', this.keyHandler, true);
     this.button.remove();

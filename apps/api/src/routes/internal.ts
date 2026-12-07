@@ -138,12 +138,13 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
     const { token } = z.object({ token: z.string().max(200) }).parse(req.body);
     const user = await resolveSession(ctx.db, token, ctx.redis);
     if (!user || user.status !== 'active') throw unauthorized('Session expired. Please sign in again.');
-    const p = await ctx.db.query<{ display_name: string; status_text: string; fame: number }>(
-      'SELECT display_name, status_text, fame FROM profiles WHERE user_id = $1',
-      [user.id],
-    );
-    const muted = await ctx.db.query<{ muted_id: string }>('SELECT muted_id FROM mutes WHERE user_id = $1', [
-      user.id,
+    const [p, muted, appearance] = await Promise.all([
+      ctx.db.query<{ display_name: string; status_text: string; fame: number }>(
+        'SELECT display_name, status_text, fame FROM profiles WHERE user_id = $1',
+        [user.id],
+      ),
+      ctx.db.query<{ muted_id: string }>('SELECT muted_id FROM mutes WHERE user_id = $1', [user.id]),
+      resolvedAppearance(ctx.db, user.id),
     ]);
     return {
       userId: user.id,
@@ -151,7 +152,7 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
       displayName: p.rows[0]!.display_name,
       statusText: p.rows[0]!.status_text,
       fame: p.rows[0]!.fame,
-      appearance: await resolvedAppearance(ctx.db, user.id),
+      appearance,
       muted: muted.rows.map((m) => m.muted_id),
     };
   });
@@ -201,27 +202,27 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
       })
       .parse(req.body);
 
-    const ownerProfile = await ctx.db.query<{ display_name: string }>(
-      'SELECT display_name FROM profiles WHERE user_id = $1',
-      [b.ownerId],
-    );
+    const [ownerProfile, farmRes] = await Promise.all([
+      ctx.db.query<{ display_name: string }>('SELECT display_name FROM profiles WHERE user_id = $1', [
+        b.ownerId,
+      ]),
+      ctx.db.query<{
+        id: string;
+        is_public: boolean;
+        password_hash: string | null;
+        access_version: string;
+        tractor_tier: number | null;
+        tractor_fuel: number | null;
+      }>(
+        `SELECT f.id, f.is_public, f.password_hash, f.access_version,
+                t.tier AS tractor_tier, t.fuel AS tractor_fuel
+           FROM farms f
+           LEFT JOIN farm_tractor t ON t.farm_id = f.id
+          WHERE f.user_id = $1`,
+        [b.ownerId],
+      ),
+    ]);
     const ownerName = ownerProfile.rows[0]?.display_name;
-
-    const farmRes = await ctx.db.query<{
-      id: string;
-      is_public: boolean;
-      password_hash: string | null;
-      access_version: string;
-      tractor_tier: number | null;
-      tractor_fuel: number | null;
-    }>(
-      `SELECT f.id, f.is_public, f.password_hash, f.access_version,
-              t.tier AS tractor_tier, t.fuel AS tractor_fuel
-         FROM farms f
-         LEFT JOIN farm_tractor t ON t.farm_id = f.id
-        WHERE f.user_id = $1`,
-      [b.ownerId],
-    );
     const farm = farmRes.rows[0];
     const tractorTier = Number(farm?.tractor_tier ?? 0);
     const tractorFuel = Number(farm?.tractor_fuel ?? 0);

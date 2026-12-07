@@ -30,7 +30,16 @@ export function startWeatherSync() {
       /* Keep the last server snapshot during brief disconnects. */
     }
   };
-  void sync(true);
+  // Defer initial HTTP weather fetch briefly so WebSocket room join push (`weather:updated`)
+  // wins without triggering a duplicate HTTP burst on `/` mount or `/admin -> /` return!
+  const needsInitial = !snapshot || Date.now() - lastPushAt > 30_000;
+  const initialTimer = needsInitial
+    ? window.setTimeout(() => {
+        if (!stopped && Date.now() - lastPushAt > 15_000) {
+          void sync(true);
+        }
+      }, 900)
+    : undefined;
   const poll = window.setInterval(() => void sync(false), 60_000);
   let lastPublishedMinute = '';
   let lastPublishedPhase = '';
@@ -65,6 +74,7 @@ export function startWeatherSync() {
   }, 1000);
   return () => {
     stopped = true;
+    if (initialTimer !== undefined) window.clearTimeout(initialTimer);
     window.clearInterval(poll);
     window.clearInterval(clock);
   };

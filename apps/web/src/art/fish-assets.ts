@@ -237,7 +237,22 @@ const pending = new Map<string, Promise<void>>();
 const revisions = new Map<string, number>();
 const listeners = new Set<() => void>();
 let revision = 0;
+let notifyScheduled = false;
 const parents = new Map(FISH.filter((f) => f.variantOf).map((f) => [f.id, f.variantOf!]));
+
+function scheduleNotifyFishArt() {
+  if (notifyScheduled || listeners.size === 0) return;
+  notifyScheduled = true;
+  const flush = () => {
+    notifyScheduled = false;
+    listeners.forEach((listener) => listener());
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(flush);
+  } else {
+    queueMicrotask(flush);
+  }
+}
 
 function artSpecies(speciesId: string): string {
   return FISH_3D_ASSETS[speciesId] ? speciesId : (parents.get(speciesId) ?? speciesId);
@@ -264,7 +279,7 @@ export function loadFishArt(speciesId: string): Promise<void> {
       images.set(speciesId, image);
       revisions.set(speciesId, (revisions.get(speciesId) ?? 0) + 1);
       revision++;
-      listeners.forEach((listener) => listener());
+      scheduleNotifyFishArt();
       resolve();
     };
     // A failed asset keeps its illustration fallback without a render/retry loop.

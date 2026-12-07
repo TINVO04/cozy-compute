@@ -39,6 +39,8 @@ export class MoveDestinationMarker {
   private holdArrow: { x: number; y: number; angle: number } | null = null;
   private bursts: BurstSlot[] = [];
   private destroyed = false;
+  private hadDrawable = false;
+  private lastBeaconDepth = -9999;
 
   constructor(scene: Phaser.Scene) {
     this.beaconGraphics = scene.add.graphics().setDepth(10);
@@ -153,9 +155,6 @@ export class MoveDestinationMarker {
     const dt = Number.isFinite(delta) ? Math.max(0, Math.min(250, delta)) : 16;
     const reduced = useUi.getState().reducedMotion;
 
-    this.beaconGraphics.clear();
-    this.overlayGraphics.clear();
-
     let hasActiveBurst = false;
     for (let i = 0; i < this.bursts.length; i++) {
       const b = this.bursts[i]!;
@@ -169,19 +168,40 @@ export class MoveDestinationMarker {
     }
 
     if (!this.activeTarget && !this.holdArrow && !hasActiveBurst) {
+      if (this.hadDrawable) {
+        this.beaconGraphics.clear().setVisible(false);
+        this.overlayGraphics.clear().setVisible(false);
+        this.hadDrawable = false;
+      }
       return;
     }
 
+    if (!this.hadDrawable) {
+      this.beaconGraphics.setVisible(true);
+      this.overlayGraphics.setVisible(true);
+      this.hadDrawable = true;
+    }
+    this.beaconGraphics.clear();
+    this.overlayGraphics.clear();
+
     // 1. Basic isometric ground ring + center dot for quick-click destination
     if (this.activeTarget) {
-      this.beaconGraphics.setDepth(Math.max(-1, Math.round(this.activeTarget.y - 1)));
+      const nextDepth = Math.max(-1, Math.round(this.activeTarget.y - 1));
+      if (nextDepth !== this.lastBeaconDepth) {
+        this.lastBeaconDepth = nextDepth;
+        this.beaconGraphics.setDepth(nextDepth);
+      }
       this.drawBasicGroundRing(this.activeTarget.x, this.activeTarget.y, time, reduced);
     }
 
     // 2. Hold-to-steer directional arrow around player
     if (this.holdArrow) {
       if (!this.activeTarget) {
-        this.beaconGraphics.setDepth(Math.max(-1, Math.round(this.holdArrow.y - 1)));
+        const nextDepth = Math.max(-1, Math.round(this.holdArrow.y - 1));
+        if (nextDepth !== this.lastBeaconDepth) {
+          this.lastBeaconDepth = nextDepth;
+          this.beaconGraphics.setDepth(nextDepth);
+        }
       }
       this.drawHoldArrow(this.holdArrow.x, this.holdArrow.y, this.holdArrow.angle, time, reduced);
     }

@@ -99,31 +99,40 @@ export function GameCanvas() {
   }, []);
 
   useEffect(() => {
-    if (!game) return;
+    const currentGame = game;
+    if (!currentGame) return;
     const switchScene = () => {
-      if (!game) return;
+      if (!game || game !== currentGame || !game.scene?.isBooted) return;
       const target = roomKind;
       const activeScenes = game.scene.getScenes(true);
       const isTargetActive = activeScenes.some((s) => s.scene.key === target);
-      if (isTargetActive) return;
+      if (isTargetActive && activeScenes.length === 1) return;
 
       for (const s of activeScenes) {
         if (s.scene.key !== target) game.scene.stop(s.scene.key);
       }
-      game.scene.start(target);
+      if (!isTargetActive) {
+        game.scene.start(target);
+      }
     };
 
-    if (game.isBooted) {
-      if (roomKind !== 'town' || !game.scene.isActive('town')) {
+    // IMPORTANT: Phaser sets `game.isBooted = true` synchronously while `game.scene.isBooted`
+    // stays `false` until async TextureManager finishes emitting `'ready'`. Calling `scene.start()`
+    // before `scene.isBooted` queues dual `autoStart` scenes (causing Town + stale scene overlap!).
+    if (currentGame.scene?.isBooted) {
+      if (roomKind !== 'town' || !currentGame.scene.isActive('town')) {
         switchScene();
       }
-    } else {
-      game.events.once('ready', () => {
-        if (roomKind !== 'town') {
-          switchScene();
-        }
-      });
+      return;
     }
+
+    const onReady = () => {
+      switchScene();
+    };
+    currentGame.events.once('ready', onReady);
+    return () => {
+      currentGame.events.off('ready', onReady);
+    };
   }, [roomKind]);
 
   return <div ref={ref} className="game-canvas" onContextMenu={(e) => e.preventDefault()} />;

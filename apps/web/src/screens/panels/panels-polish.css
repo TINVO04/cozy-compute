@@ -332,6 +332,8 @@
   background: var(--surface);
   border: 1.5px solid var(--line);
   box-shadow: 0 1px 3px rgba(40, 33, 54, 0.04);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 138px;
   transition:
     border-color 160ms var(--ease-out),
     box-shadow 160ms var(--ease-out),
@@ -525,6 +527,8 @@
   border: 1.5px solid var(--line);
   box-shadow: 0 2px 6px rgba(40, 33, 54, 0.05);
   overflow: hidden;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 216px;
   transition:
     transform 160ms var(--ease-out),
     box-shadow 160ms var(--ease-out),
@@ -925,6 +929,8 @@
   font-family: var(--font);
   text-align: center;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 186px;
   transition:
     transform 160ms var(--ease-out),
     border-color 160ms var(--ease-out),
@@ -962,6 +968,32 @@
   border-radius: 10px;
   background: var(--surface-2);
   padding: 4px;
+}
+
+.fcomp-silhouette {
+  filter: brightness(0) opacity(0.32);
+}
+
+/* Dense grid GPU performance guard: keep showcase modals animated, silence infinite
+   multi-layer drop-shadow/float animations inside 20-113 card grids. */
+.fcomp-grid .fish-3d-float,
+.bp-fish-grid .fish-3d-float,
+.fshop-grid .fish-3d-float,
+.grid-cards .fish-3d-float {
+  animation: none;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.28));
+}
+
+.fcomp-grid [class*='fish-fx-'],
+.fcomp-grid [class*='fish-fx-'] img,
+.bp-fish-grid [class*='fish-fx-'],
+.bp-fish-grid [class*='fish-fx-'] img,
+.fshop-grid [class*='rod-fx-'],
+.fshop-grid [class*='rod-fx-']::after,
+.grid-cards [class*='fish-fx-'] img,
+.grid-cards [class*='rod-fx-'],
+.grid-cards [class*='rod-fx-']::after {
+  animation: none !important;
 }
 
 .fcomp-card--locked .fcomp-art {

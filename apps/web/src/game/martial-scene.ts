@@ -66,10 +66,15 @@ export class MartialScene extends WorldScene {
     const offState = net.onRoomMessage<MartialSnapshot>('martial:state', (s) => {
       this.snapshot = s;
     });
-    this.events.once('shutdown', () => {
+    let cleaned = false;
+    const teardown = () => {
+      if (cleaned) return;
+      cleaned = true;
       off();
       offState();
-    });
+    };
+    this.events.once('shutdown', teardown);
+    this.events.once('destroy', teardown);
   }
   protected override onSelfMove(x: number, y: number) {
     if (!this.exiting && y > 654 && x > 420 && x < 540) {
@@ -77,14 +82,24 @@ export class MartialScene extends WorldScene {
       void net.goTown('martial');
     }
   }
+  private hadHealthBars = false;
   override update(time: number, dt: number) {
     super.update(time, dt);
     const g = this.health;
     if (!g) return;
+    const match = this.snapshot?.match;
+    if (!match) {
+      if (this.hadHealthBars) {
+        g.clear();
+        this.hadHealthBars = false;
+      }
+      return;
+    }
     g.clear();
+    this.hadHealthBars = true;
     const players = net.room?.state?.players;
     for (const f of this.snapshot?.fighters ?? []) {
-      if (f.sid !== this.snapshot?.match?.a && f.sid !== this.snapshot?.match?.b) continue;
+      if (f.sid !== match.a && f.sid !== match.b) continue;
       const p = players?.get(f.sid);
       if (!p) continue;
       g.fillStyle(0x242332).fillRect(p.x - 23, p.y - 56, 46, 6);

@@ -97,6 +97,19 @@ function ensureSharedAvatarVfxTextures(scene: Phaser.Scene): boolean {
       scene.textures.addCanvas('vfx:glow_mote', c);
     }
   }
+  if (!scene.textures.exists('vfx:avatar_shadow')) {
+    const c = document.createElement('canvas');
+    c.width = 24;
+    c.height = 10;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = 'rgba(42, 36, 56, 0.25)';
+      ctx.beginPath();
+      ctx.ellipse(12, 5, 11, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      scene.textures.addCanvas('vfx:avatar_shadow', c);
+    }
+  }
   return scene.textures.exists('vfx:sparkle_star') && scene.textures.exists('vfx:glow_mote');
 }
 
@@ -148,7 +161,7 @@ const EMOTE_ICON: Record<string, string> = {
 export class Avatar {
   container: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Sprite;
-  shadow: Phaser.GameObjects.Ellipse;
+  shadow: Phaser.GameObjects.Image;
   label: Phaser.GameObjects.Text;
   status: Phaser.GameObjects.Text | null = null;
   bubble: Phaser.GameObjects.Container | null = null;
@@ -201,6 +214,7 @@ export class Avatar {
   tractorSprite: Phaser.GameObjects.Image | null = null;
   private tractorHeadlight: Phaser.GameObjects.Image | null = null;
   private wasDrivingTractor = false;
+  private lastTractorFrameKey = '';
 
   constructor(
     private scene: Phaser.Scene,
@@ -212,7 +226,8 @@ export class Avatar {
     isSelf: boolean,
   ) {
     this.appearance = appearance;
-    this.shadow = scene.add.ellipse(0, 0, 22, 8, 0x2a2438, 0.25);
+    ensureSharedAvatarVfxTextures(scene);
+    this.shadow = scene.add.image(0, 0, 'vfx:avatar_shadow');
     this.texKey = ensureAvatarTexture(scene, appearance);
     this.baseSpriteY = -AVATAR_FEET_OFFSET / 2 - 3;
     this.baseLabelY = -AVATAR_FEET_OFFSET - 8;
@@ -1605,31 +1620,38 @@ export class Avatar {
       const texKey = tractorTextureKey(this.tractorTier > 0 ? this.tractorTier : 1);
       const frameIdx = dir * 4 + step;
 
+      const tractorFrameKey = `${texKey}:${dir}:${step}`;
       if (this.scene.textures.exists(texKey)) {
         if (!this.tractorSprite) {
           this.tractorSprite = this.scene.add.image(0, 2, texKey, frameIdx).setOrigin(0.5, 0.88);
           this.container.addAt(this.tractorSprite, 1);
+          this.lastTractorFrameKey = '';
         }
-        this.tractorSprite.setTexture(texKey, frameIdx).setVisible(true);
+        if (this.lastTractorFrameKey !== tractorFrameKey || !this.tractorSprite.visible) {
+          this.tractorSprite.setTexture(texKey, frameIdx).setVisible(true);
+        }
       }
 
-      // Position seated player avatar cleanly inside open tractor cab!
-      const bounce = !reduced && step % 2 === 1 ? -1 : 0;
-      const seatX = dir === 1 ? 11 : dir === 2 ? -11 : 0;
-      const seatY = (dir === 0 ? -31 : -32) + bounce;
-      this.sprite.stop();
-      this.sprite.setFrame(dir * 3);
-      this.sprite.setCrop(0, 0, AV_FRAME_W, 33);
-      this.sprite.setPosition(seatX, seatY);
-      this.label.setY(this.baseLabelY - 12);
-      if (this.tractorSprite) {
-        if (dir === 0) {
-          this.container.moveBelow(this.sprite, this.tractorSprite);
-        } else {
-          this.container.moveAbove(this.sprite, this.tractorSprite);
+      if (this.lastTractorFrameKey !== tractorFrameKey) {
+        this.lastTractorFrameKey = tractorFrameKey;
+        // Position seated player avatar cleanly inside open tractor cab!
+        const bounce = !reduced && step % 2 === 1 ? -1 : 0;
+        const seatX = dir === 1 ? 11 : dir === 2 ? -11 : 0;
+        const seatY = (dir === 0 ? -31 : -32) + bounce;
+        this.sprite.stop();
+        this.sprite.setFrame(dir * 3);
+        this.sprite.setCrop(0, 0, AV_FRAME_W, 33);
+        this.sprite.setPosition(seatX, seatY);
+        this.label.setY(this.baseLabelY - 12);
+        if (this.tractorSprite) {
+          if (dir === 0) {
+            this.container.moveBelow(this.sprite, this.tractorSprite);
+          } else {
+            this.container.moveAbove(this.sprite, this.tractorSprite);
+          }
         }
+        this.container.bringToTop(this.label);
       }
-      this.container.bringToTop(this.label);
 
       // Warm additive headlamp glow in front of tractor at dusk/night!
       if (!isLite && lampBrightness > 0.06 && this.scene.textures.exists('glow:farm_lantern')) {

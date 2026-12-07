@@ -37,8 +37,10 @@ interface CaveAccountRow {
   highest_floor: number;
 }
 
+export type CaveTransactionResult = CaveAccount & { coinDelta?: number };
+
 /** Called only by the trusted simulation, never by a browser. Inventory and ledger commit together. */
-export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Promise<CaveAccount> {
+export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Promise<CaveTransactionResult> {
   return withTx(ctx.db, async (tx) => {
     await tx.query('SELECT user_id FROM balances WHERE user_id = $1 FOR UPDATE', [b.userId]);
     await tx.query('INSERT INTO cave_accounts (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [b.userId]);
@@ -77,6 +79,7 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
     }
 
     let publishAppearanceAfterTx = false;
+    let coinDelta = 0;
     const previous = await tx.query(
       'SELECT 1 FROM cave_transactions WHERE user_id = $1 AND request_id = $2',
       [b.userId, b.requestId],
@@ -156,6 +159,7 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
       }
 
       if (amount) {
+        coinDelta = amount;
         await postLedger(tx, {
           userId: b.userId,
           currency: 'coin',
@@ -208,6 +212,6 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
       const appearance = await resolvedAppearance(tx, b.userId);
       await ctx.redis.publish('player:appearance', JSON.stringify({ userId: b.userId, appearance }));
     }
-    return account;
+    return { ...account, coinDelta };
   });
 }

@@ -305,60 +305,82 @@ export class CaveRoom extends BaseRoom {
     if (!(await consumeEntryTicket(redis, `cave:entry:${session.userId}`))) {
       throw new Error('Hãy đi đến cuối đường bên phải thị trấn để vào hang.');
     }
-    const account = await getDeps().api.cave({
-      userId: session.userId,
-      action: 'load',
-      requestId: randomUUID(),
-    });
-    const rawLearned =
-      redis && typeof redis.smembers === 'function'
-        ? await redis.smembers(`martial:skills:${session.userId}`).catch(() => [])
-        : [];
+    const dateKey = getBienHoaDateKey();
+    const floorNums = Array.from({ length: CAVE_MAX_FLOOR }, (_, i) => i + 1);
+    const redisKeys = [
+      `martial:skills:${session.userId}`,
+      `cave:cleared:${session.userId}:${dateKey}`,
+      `cave:chests:${session.userId}:${dateKey}`,
+      ...floorNums.map((f) => `cave:killed:${session.userId}:${dateKey}:${f}`),
+      ...floorNums.map((f) => `cave:mined:${session.userId}:${dateKey}:${f}`),
+    ];
+
+    const loadRedisSets = async (): Promise<string[][]> => {
+      if (!redis || typeof redis.smembers !== 'function') return [];
+      try {
+        const pipeCapable = redis as typeof redis & {
+          pipeline?: () => {
+            smembers: (k: string) => unknown;
+            exec: () => Promise<[Error | null, unknown][] | null>;
+          };
+        };
+        if (typeof pipeCapable.pipeline === 'function') {
+          const pipe = pipeCapable.pipeline();
+          for (const key of redisKeys) pipe.smembers(key);
+          const results = await pipe.exec();
+          if (Array.isArray(results)) {
+            return results.map(([err, val]) => (!err && Array.isArray(val) ? (val as string[]) : []));
+          }
+        }
+        return await Promise.all(redisKeys.map((key) => redis.smembers(key).catch(() => [])));
+      } catch {
+        return [];
+      }
+    };
+
+    const [account, redisSets] = await Promise.all([
+      getDeps().api.cave({
+        userId: session.userId,
+        action: 'load',
+        requestId: randomUUID(),
+      }),
+      loadRedisSets(),
+    ]);
+
+    const rawLearned = redisSets[0] ?? [];
     const learned = MARTIAL_SKILLS.filter((s) => s.id === 'slash' || rawLearned.includes(s.id)).map(
       (s) => s.id,
     );
-    const dateKey = getBienHoaDateKey();
     const clearedFloors: number[] = [];
     const openedChests: number[] = [];
     const killedPerFloor: Record<number, string[]> = {};
     const minedPerFloor: Record<number, string[]> = {};
 
-    if (redis && typeof redis.smembers === 'function') {
-      try {
-        const floorNums = Array.from({ length: CAVE_MAX_FLOOR }, (_, i) => i + 1);
-        const [rawCleared, rawChests, ...perFloorSets] = await Promise.all([
-          redis.smembers(`cave:cleared:${session.userId}:${dateKey}`),
-          redis.smembers(`cave:chests:${session.userId}:${dateKey}`),
-          ...floorNums.map((f) => redis.smembers(`cave:killed:${session.userId}:${dateKey}:${f}`)),
-          ...floorNums.map((f) => redis.smembers(`cave:mined:${session.userId}:${dateKey}:${f}`)),
-        ]);
-        if (Array.isArray(rawCleared)) {
-          for (const f of rawCleared) {
-            const n = Number(f);
-            if (Number.isInteger(n) && n >= 1 && n <= CAVE_MAX_FLOOR) clearedFloors.push(n);
-          }
-        }
-        if (Array.isArray(rawChests)) {
-          for (const f of rawChests) {
-            const n = Number(f);
-            if (Number.isInteger(n) && n >= 1 && n <= CAVE_MAX_FLOOR) openedChests.push(n);
-          }
-        }
-        for (let i = 0; i < floorNums.length; i++) {
-          const f = floorNums[i]!;
-          const rawKilled = perFloorSets[i];
-          const rawMined = perFloorSets[floorNums.length + i];
-          if (Array.isArray(rawKilled)) {
-            const validKilled = rawKilled.filter((id) => typeof id === 'string' && ENEMY_ID_RE.test(id));
-            if (validKilled.length) killedPerFloor[f] = validKilled;
-          }
-          if (Array.isArray(rawMined)) {
-            const validMined = rawMined.filter((id) => typeof id === 'string' && ORE_ID_RE.test(id));
-            if (validMined.length) minedPerFloor[f] = validMined;
-          }
-        }
-      } catch (err) {
-        void err;
+    const rawCleared = redisSets[1];
+    const rawChests = redisSets[2];
+    if (Array.isArray(rawCleared)) {
+      for (const f of rawCleared) {
+        const n = Number(f);
+        if (Number.isInteger(n) && n >= 1 && n <= CAVE_MAX_FLOOR) clearedFloors.push(n);
+      }
+    }
+    if (Array.isArray(rawChests)) {
+      for (const f of rawChests) {
+        const n = Number(f);
+        if (Number.isInteger(n) && n >= 1 && n <= CAVE_MAX_FLOOR) openedChests.push(n);
+      }
+    }
+    for (let i = 0; i < floorNums.length; i++) {
+      const f = floorNums[i]!;
+      const rawKilled = redisSets[3 + i];
+      const rawMined = redisSets[3 + floorNums.length + i];
+      if (Array.isArray(rawKilled)) {
+        const validKilled = rawKilled.filter((id) => typeof id === 'string' && ENEMY_ID_RE.test(id));
+        if (validKilled.length) killedPerFloor[f] = validKilled;
+      }
+      if (Array.isArray(rawMined)) {
+        const validMined = rawMined.filter((id) => typeof id === 'string' && ORE_ID_RE.test(id));
+        if (validMined.length) minedPerFloor[f] = validMined;
       }
     }
 

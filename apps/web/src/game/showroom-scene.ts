@@ -101,15 +101,27 @@ export class ShowroomScene extends WorldScene {
     this.spotlights = this.add.graphics().setDepth(80);
     this.particles = this.add.graphics().setDepth(350);
 
-    this.events.once('shutdown', () => {
+    let cleaned = false;
+    const teardown = () => {
+      if (cleaned) return;
+      cleaned = true;
       this.unsubscribeUi?.();
+      this.unsubscribeUi = undefined;
       this.displayController?.destroy();
+      this.displayController = undefined;
       this.spotlights?.destroy();
+      this.spotlights = undefined;
       this.particles?.destroy();
+      this.particles = undefined;
       useUi.getState().setShowroomVehicle(null);
       useUi.getState().setShowroomPedestalIndex(null);
-    });
+    };
+    this.events.once('shutdown', teardown);
+    this.events.once('destroy', teardown);
   }
+
+  private lastFxDrawMs = -100;
+  private lastStaticKey = '';
 
   override update(time: number, dt: number) {
     super.update(time, dt);
@@ -118,6 +130,17 @@ export class ShowroomScene extends WorldScene {
     const activeVehicle = useUi.getState().showroomVehicle;
     const activePedestal = useUi.getState().showroomPedestalIndex;
     const overrides = useUi.getState().showroomPedestalOverrides;
+
+    // In reducedMotion, skip redundant 60 FPS Graphics clears once static spotlights/motes are drawn.
+    if (reduced) {
+      const key = `${activeVehicle ?? ''}:${activePedestal ?? ''}:${Object.values(overrides).join(',')}`;
+      if (key === this.lastStaticKey) return;
+      this.lastStaticKey = key;
+    } else {
+      this.lastStaticKey = '';
+      if (time - this.lastFxDrawMs < 33) return;
+      this.lastFxDrawMs = time;
+    }
 
     // 1. Dynamic Overhead Spotlight Beams & Floor Specular Pools
     if (this.spotlights) {

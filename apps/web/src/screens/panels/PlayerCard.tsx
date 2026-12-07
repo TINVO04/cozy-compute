@@ -34,7 +34,6 @@ function Card({ userId, onClose }: { userId: string; onClose: () => void }) {
   const [visitingFarm, setVisitingFarm] = useState(false);
   const [reason, setReason] = useState<(typeof REPORT_REASONS)[number][0]>('harassment');
   const [details, setDetails] = useState('');
-  const chat = useUi((s) => s.chat);
 
   const toggle = useMutation({
     mutationFn: async (what: 'friend' | 'mute') => {
@@ -60,8 +59,9 @@ function Card({ userId, onClose }: { userId: string; onClose: () => void }) {
           reason,
           details,
           context: {
-            recentChat: chat
-              .filter((c) => c.userId === userId)
+            recentChat: useUi
+              .getState()
+              .chat.filter((c) => c.userId === userId)
               .slice(-10)
               .map((c) => ({ text: c.text, at: c.at })),
           },

@@ -1473,30 +1473,42 @@ export function drawFishSilhouette(speciesId: string): PixelGrid {
   return sil;
 }
 
+const FISH_ICON_CACHE_LIMIT = 256;
 const fishIconCache = new Map<string, string>();
 
 /**
  * All current UI surfaces use the same illustration as avatars and world textures.
+ * Returns static `/fish/*.webp` URLs immediately when available so FishCompendium & Backpack
+ * never block the main thread with 113x synchronous 512px `canvas.toDataURL()` PNG encodes!
  */
 export function fishIcon(speciesId: string, scale = 4, silhouette = false): string {
-  if (!silhouette && FISH_3D_ASSETS[speciesId] && loadedFishArt(speciesId)) {
-    return FISH_3D_ASSETS[speciesId];
+  const staticUrl = FISH_3D_ASSETS[speciesId];
+  if (!silhouette && staticUrl) {
+    return staticUrl;
   }
 
-  const key = `${speciesId}@scale=${scale}@${silhouette ? 'sil' : 'lit'}@${fishArtRevision(speciesId)}`;
+  const clampedScale = Math.max(2, Math.min(scale, 6));
+  const key = `${speciesId}@scale=${clampedScale}@${silhouette ? 'sil' : 'lit'}@${fishArtRevision(speciesId)}`;
   const hit = fishIconCache.get(key);
-  if (hit) return hit;
+  if (hit) {
+    fishIconCache.delete(key);
+    fishIconCache.set(key, hit);
+    return hit;
+  }
 
   if (typeof document === 'undefined') return '';
 
   const { baseWidth, baseHeight } = fishRenderDimensions(speciesId);
   const canvas = getHDFishCanvas(
     speciesId,
-    baseWidth * Math.max(scale, 16),
-    baseHeight * Math.max(scale, 16),
+    Math.min(160, baseWidth * clampedScale),
+    Math.min(160, baseHeight * clampedScale),
     silhouette,
   );
   const url = canvas.toDataURL();
+  if (fishIconCache.size >= FISH_ICON_CACHE_LIMIT) {
+    fishIconCache.delete(fishIconCache.keys().next().value!);
+  }
   fishIconCache.set(key, url);
   return url;
 }

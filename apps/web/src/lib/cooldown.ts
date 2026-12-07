@@ -157,33 +157,41 @@ export function useCooldownRemaining(bucket: string): { remainingSec: number; re
   return state;
 }
 
+type PollIntervalFn = (query: { state: { error: unknown } }) => number | false;
+const stablePollIntervalCache = new Map<string, PollIntervalFn>();
+
 /**
- * Builds a jittered, rate-limit-aware `refetchInterval` callback for TanStack Query.
+ * Builds a stable, jittered, rate-limit-aware `refetchInterval` callback for TanStack Query.
+ * - Memoized by `(baseMs, bucket)` with fixed per-session ±15% jitter so React re-renders
+ *   NEVER replace the callback reference or reset TanStack Query's interval timer!
  * - Stops polling on 401/403 (unauthorized/blocked)
  * - Backs off past any active rate-limit cooldown on `global` or the named bucket
- * - Applies ±15% random jitter to desynchronize background polling across clients
- * - Automatically respects TanStack Query's `refetchIntervalInBackground: false`
  */
-export function jitteredPollInterval(
-  baseMs: number,
-  bucket?: string,
-): (query: { state: { error: unknown } }) => number | false {
-  return (query) => {
+export function jitteredPollInterval(baseMs: number, bucket?: string): PollIntervalFn {
+  const cacheKey = `${baseMs}:${bucket ?? ''}`;
+  const cached = stablePollIntervalCache.get(cacheKey);
+  if (cached) return cached;
+
+  const jitter = 0.85 + Math.random() * 0.3;
+  const jitteredBase = Math.round(baseMs * jitter);
+
+  const fn: PollIntervalFn = (query) => {
     const err = query.state.error as { status?: number } | null;
     if (err && (err.status === 401 || err.status === 403)) {
       return false;
     }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      return Math.max(baseMs * 2, 30_000);
+      return Math.max(jitteredBase * 2, 30_000);
     }
     const globalWait = getCooldownRemainingMs('http:global');
     const bucketWait = bucket ? getCooldownRemainingMs(bucket) : 0;
     const waitMs = Math.max(globalWait, bucketWait);
-    const jitter = 0.85 + Math.random() * 0.3;
-    const jitteredBase = Math.round(baseMs * jitter);
     if (waitMs > 0) {
       return Math.max(jitteredBase, waitMs + 1500);
     }
     return jitteredBase;
   };
+
+  stablePollIntervalCache.set(cacheKey, fn);
+  return fn;
 }

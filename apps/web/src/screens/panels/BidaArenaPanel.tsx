@@ -166,10 +166,20 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
   const [opponentAim, setOpponentAim] = useState(0);
   const powerDirectionRef = useRef<1 | -1>(1);
   const chargingRef = useRef(false);
+  const drawTableRef = useRef<() => void>(() => undefined);
+  const lastAimSentAtRef = useRef(0);
   const keyboardHandlersRef = useRef({
     down: (_event: KeyboardEvent) => {},
     up: (_event: KeyboardEvent) => {},
   });
+
+  const sendAimThrottled = useCallback((tableId: string, angle: number) => {
+    if (!net.isConnected()) return;
+    const now = performance.now();
+    if (now - lastAimSentAtRef.current < 50) return;
+    lastAimSentAtRef.current = now;
+    net.send('bida:aim', { tableId, angle });
+  }, []);
 
   useEffect(() => {
     net.send('bida:get_tables', {});
@@ -271,13 +281,14 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
     };
   }, []);
 
+  const hasActiveMatch = Boolean(activeMatch);
   useEffect(() => {
-    if (!activeMatch) return;
+    if (!hasActiveMatch) return;
 
     let running = true;
     const render = () => {
       if (!running) return;
-      drawTable();
+      drawTableRef.current();
       animFrameRef.current = requestAnimationFrame(render);
     };
     animFrameRef.current = requestAnimationFrame(render);
@@ -285,8 +296,9 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
     return () => {
       running = false;
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
     };
-  });
+  }, [hasActiveMatch]);
 
   const isMyTurn = Boolean(
     activeMatch &&
@@ -386,16 +398,16 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
         setAimAngle((a) => {
           const next = a - 0.03;
-          if (activeMatch.online && net.isConnected()) {
-            net.send('bida:aim', { tableId: activeMatch.id, angle: next });
+          if (activeMatch.online) {
+            sendAimThrottled(activeMatch.id, next);
           }
           return next;
         });
       } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
         setAimAngle((a) => {
           const next = a + 0.03;
-          if (activeMatch.online && net.isConnected()) {
-            net.send('bida:aim', { tableId: activeMatch.id, angle: next });
+          if (activeMatch.online) {
+            sendAimThrottled(activeMatch.id, next);
           }
           return next;
         });
@@ -908,6 +920,7 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
       ctx.stroke();
     }
   }, [activeMatch, isMyTurn, aimAngle, opponentAim, power, isSimulating]);
+  drawTableRef.current = drawTable;
 
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!activeMatch || !isMyTurn || isSimulating) return;
@@ -923,8 +936,8 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
     const angle = Math.atan2(my - cueBall.y, mx - cueBall.x);
     setAimAngle(angle);
 
-    if (activeMatch.online && net.isConnected()) {
-      net.send('bida:aim', { tableId: activeMatch.id, angle });
+    if (activeMatch.online) {
+      sendAimThrottled(activeMatch.id, angle);
     }
   };
 
@@ -1074,6 +1087,7 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
   };
 
   useEffect(() => {
+    useUi.getState().incModalCount();
     const close = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -1081,7 +1095,10 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
       }
     };
     window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
+    return () => {
+      useUi.getState().decModalCount();
+      window.removeEventListener('keydown', close);
+    };
   }, [onClose]);
 
   return (

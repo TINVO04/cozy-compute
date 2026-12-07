@@ -37,15 +37,28 @@ export function VehicleControls({ me }: { me: Me }) {
     [qc, refresh],
   );
   useEffect(() => {
-    const timer = window.setInterval(() => {
+    let lastDriving = false;
+    let lastCanMount = false;
+    const syncVehicle = () => {
+      if (document.hidden) return;
       const ui = useUi.getState();
       if (ui.room.kind !== 'town' && !isFarmRoomKind(ui.room.kind)) return;
       const state = net.room?.state as
         { players?: Map<string, { vehicle?: string; x: number; y: number }> } | undefined;
       const player = state?.players?.get(net.room?.sessionId ?? '');
-      setDriving(Boolean(player?.vehicle));
-      setCanMount(Boolean(player));
-    }, 250);
+      const nextDriving = Boolean(player?.vehicle);
+      const nextCanMount = Boolean(player);
+      if (nextDriving !== lastDriving) {
+        lastDriving = nextDriving;
+        setDriving(nextDriving);
+      }
+      if (nextCanMount !== lastCanMount) {
+        lastCanMount = nextCanMount;
+        setCanMount(nextCanMount);
+      }
+    };
+    syncVehicle();
+    const timer = window.setInterval(syncVehicle, 350);
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       const ui = useUi.getState();
@@ -54,7 +67,7 @@ export function VehicleControls({ me }: { me: Me }) {
         el.closest('input, textarea, select, [contenteditable=true]') ||
         ui.panel ||
         ui.activity ||
-        document.querySelector('.backdrop')
+        ui.openModalCount > 0
       )
         return;
       if (e.key.toLowerCase() === 'v' && (ui.room.kind === 'town' || isFarmRoomKind(ui.room.kind))) {

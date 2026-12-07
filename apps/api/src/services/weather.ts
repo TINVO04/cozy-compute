@@ -7,6 +7,7 @@ import {
 } from '@cozy/game-data';
 import { z } from 'zod';
 import type { AppContext } from '../context.js';
+import { getCachedRawSetting } from '../settings.js';
 
 export const weatherOverrideSchema = z
   .object({
@@ -87,10 +88,8 @@ export function createWeatherFeed(fetcher: typeof fetch = fetch, clock: () => nu
 const liveWeather = createWeatherFeed();
 
 export async function worldWeather(ctx: AppContext) {
-  const result = await ctx.db.query<{ value: unknown }>(
-    `SELECT value FROM settings WHERE key = 'world_weather'`,
-  );
-  const parsed = weatherOverrideSchema.safeParse(result.rows[0]?.value);
+  const raw = await getCachedRawSetting(ctx.db, 'world_weather', 15_000, ctx.config?.NODE_ENV === 'test');
+  const parsed = weatherOverrideSchema.safeParse(raw);
   const override: AdminWeatherOverride | null = parsed.success ? parsed.data : null;
   const live = ctx.config?.NODE_ENV === 'test' ? fallback : await liveWeather();
   return resolveEffectiveTelemetry(override, live, ctx.now());

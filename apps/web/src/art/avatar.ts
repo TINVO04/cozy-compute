@@ -1046,6 +1046,30 @@ export function appearanceKey(a: Appearance): string {
   ].join('|');
 }
 
+/**
+ * Coarse texture-cache key for `avatarSheet(..., { showWings: false })`.
+ * Because the base body sheet renders with `showFish: false, showWings: false`,
+ * swapping held fish species/sizes or wings NEVER needs to re-bake 12 Chibi frames!
+ */
+export function avatarSheetKey(a: Appearance): string {
+  const fishPose = !a.heldFish ? '' : a.heldFish.sizeCm > 120 ? 'trophy' : 'holding';
+  const nonWingBack = a.back && !a.back.startsWith('wings_') ? a.back : '';
+  return [
+    a.skin,
+    a.hairStyle,
+    a.hairColor,
+    a.baseTop,
+    a.hat ?? '',
+    a.top ?? '',
+    a.face ?? '',
+    nonWingBack,
+    a.rod ?? '',
+    a.sword ?? '',
+    fishPose,
+    a.isFishing ? 'fishing' : '',
+  ].join('|');
+}
+
 /** Sprite sheet canvas: rows = dir (down, left, right, up), cols = frame (idle, stepA, stepB). */
 export function avatarSheet(
   a: Appearance,
