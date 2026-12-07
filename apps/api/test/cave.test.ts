@@ -109,13 +109,26 @@ it('rejects public loot claims; persists 5 resources, 6 swords, potions, highest
 
   // Grant coin and buy top-tier weapons through frost (verifies updated DB CHECK constraint + inventory_items equip!)
   await makeEligible(h, p.id, 30_000);
+  let coinAfterFrost = 0;
   for (const weapon of ['crystal', 'ancient', 'flame', 'frost'] as const) {
     const r = await transaction({ action: 'buy', item: weapon, requestId: `buy-${weapon}` });
     expect(r.status).toBe(200);
     expect(r.body.weapon).toBe(weapon);
+    coinAfterFrost = r.body.coin;
   }
-  const downgrade = await transaction({ action: 'buy', item: 'flame', requestId: 'buy-downgrade' });
-  expect(downgrade.status).toBe(400);
+  // Free re-equip of owned lower-tier sword (flame) and back to frost costs 0 coin; re-buying active sword returns 400.
+  const reequipFlame = await transaction({ action: 'buy', item: 'flame', requestId: 'reequip-flame' });
+  expect(reequipFlame.status).toBe(200);
+  expect(reequipFlame.body.weapon).toBe('flame');
+  expect(reequipFlame.body.coin).toBe(coinAfterFrost);
+
+  const reequipFrost = await transaction({ action: 'buy', item: 'frost', requestId: 'reequip-frost' });
+  expect(reequipFrost.status).toBe(200);
+  expect(reequipFrost.body.weapon).toBe('frost');
+  expect(reequipFrost.body.coin).toBe(coinAfterFrost);
+
+  const duplicateActive = await transaction({ action: 'buy', item: 'frost', requestId: 'buy-dup-active' });
+  expect(duplicateActive.status).toBe(400);
 
   // Reject exceeding potion maxStack (currently 4, buying 7 would be 11 > 10)
   const overfill = await transaction({ action: 'buy_potion', quantity: 7, requestId: 'buy-pot-over' });
