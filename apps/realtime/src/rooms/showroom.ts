@@ -1,4 +1,4 @@
-import type { AuthContext, Client } from '@colyseus/core';
+import type { AuthContext } from '@colyseus/core';
 import { SHOWROOM, SHOWROOM_BLOCKERS } from '@cozy/game-data';
 import { BaseRoom, getDeps, type AuthenticatedSession } from './base.js';
 import { consumeEntryTicket } from '../security/redis-security.js';
@@ -25,9 +25,5 @@ export class ShowroomRoom extends BaseRoom {
       throw new Error('Hãy đến cửa Gara Bạc Hà và nhấn E để vào.');
     }
     return session;
-  }
-  override async onAuth(client: Client, options: { token?: string }, context?: AuthContext) {
-    const session = await super.onAuth(client, options, context);
-    return ShowroomRoom.authorizeJoin(session, (options ?? {}) as Record<string, unknown>, context);
   }
 }

@@ -398,23 +398,6 @@ export class CaveRoom extends BaseRoom {
     };
   }
 
-  override async onAuth(
-    client: Client,
-    options: { token?: string; ownerId?: string },
-    context?: AuthContext,
-  ) {
-    const session = (await super.onAuth(client, options, context)) as AuthenticatedSession;
-    const authed = await CaveRoom.authorizeJoin(
-      session,
-      { ...options, ownerId: options?.ownerId ?? this.ownerId },
-      context,
-    );
-    if (authed.caveInit) {
-      this.applyCaveInit(authed.caveInit);
-    }
-    return authed;
-  }
-
   override onJoin(client: Client, options: unknown, session: CaveSession) {
     if (session.caveInit) {
       this.applyCaveInit(session.caveInit);

@@ -123,11 +123,6 @@ export class MartialRoom extends BaseRoom {
     return { ...session, martial: { weapon: account.weapon, learned } };
   }
 
-  override async onAuth(client: Client, options: { token?: string }, context?: AuthContext) {
-    const session = (await super.onAuth(client, options, context)) as AuthenticatedSession;
-    return MartialRoom.authorizeJoin(session, (options ?? {}) as Record<string, unknown>, context);
-  }
-
   override onJoin(client: Client, options: unknown, session: MartialSession) {
     for (const f of this.fighters.values())
       if (f.userId === session.userId) {

@@ -24,7 +24,7 @@ export const COMGA_PEOPLE: ComGaPerson[] = [
     name: 'Anh Sáu',
     role: 'Chủ Quán Cơm Gà 68 Biên Hòa',
     x: 2.8 * TILE,
-    y: 2.2 * TILE,
+    y: 3.35 * TILE,
     dialogue:
       'Cơm gà xối mỡ 68 Biên Hòa xin chào! Đùi gà góc tư da giòn rụm, thịt mềm mọng nước, xối mỡ nóng hổi ăn kèm cơm chiên cà chua thơm phức nha em ơi!',
     avatarStyle: {
@@ -53,7 +53,7 @@ export const COMGA_PEOPLE: ComGaPerson[] = [
     name: 'Chú Ba Shipper',
     role: 'Tài xế giao đồ ăn Biên Hòa',
     x: 10.5 * TILE,
-    y: 2.2 * TILE,
+    y: 3.35 * TILE,
     dialogue:
       'Quán 68 trưa nào cũng nổ đơn ầm ầm. Đang chờ lấy 5 phần cơm gà xối mỡ đùi góc tư giao gấp qua tiệm net Cyber HNT cho mấy bạn cày game nè!',
     avatarStyle: {
@@ -209,15 +209,16 @@ export function paintComGaInterior(): HTMLCanvasElement {
   drawDiningTable(260, 148, 110);
 
   // 7. EXIT DOOR MAT (Thảm đỏ dẫn ra thị trấn ở cửa phía Nam)
-  const exitX = 6 * TILE;
+  const exitW = 3 * TILE;
+  const exitX = 5.5 * TILE;
   const exitY = (COMGA_ROWS - 1) * TILE;
-  r(ctx, '#991b1b', exitX, exitY + 6, 2 * TILE, 26);
-  r(ctx, '#dc2626', exitX + 2, exitY + 8, 2 * TILE - 4, 22);
+  r(ctx, '#991b1b', exitX, exitY + 6, exitW, 26);
+  r(ctx, '#dc2626', exitX + 2, exitY + 8, exitW - 4, 22);
   ctx.font = '800 8px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fef08a';
-  ctx.fillText('LỐI RA THỊ TRẤN', exitX + TILE, exitY + 19);
+  ctx.fillText('LỐI RA THỊ TRẤN', exitX + exitW / 2, exitY + 19, exitW - 14);
 
   return c;
 }

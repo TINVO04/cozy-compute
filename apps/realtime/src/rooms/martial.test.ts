@@ -1,6 +1,7 @@
 import type { Client } from '@colyseus/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_APPEARANCE,
   martialHits,
   martialDamage,
   martialDashEnd,
@@ -9,7 +10,7 @@ import {
   type MartialMatch,
 } from '@cozy/game-data';
 import { BaseRoom, setDeps, type Deps } from './base.js';
-import { MartialRoom } from './martial.js';
+import { MartialRoom, type MartialSession } from './martial.js';
 import { PlayerState, RoomState } from '../schema.js';
 
 type Internals = {
@@ -182,16 +183,34 @@ describe('server-authoritative martial arts', () => {
     expect(martialDamage('crystal', 'slash', true)).toBe(5);
   });
   it('rejects direct entry and loads weapons from the trusted API after a door ticket', async () => {
-    const session = { userId: 'a', displayName: 'A' };
-    vi.spyOn(BaseRoom.prototype, 'onAuth').mockResolvedValue(session as never);
+    const session = {
+      userId: 'a',
+      role: 'player',
+      displayName: 'A',
+      statusText: '',
+      fame: 0,
+      appearance: DEFAULT_APPEARANCE,
+      muted: [],
+    };
+    const sessionApi = vi.fn().mockResolvedValue(session);
     const cave = vi.fn().mockResolvedValue({ weapon: 'crystal' });
     const smembers = vi.fn().mockResolvedValue(['wave', 'fabricated']);
-    setDeps({ api: { cave }, redis: { ...redis, smembers } } as unknown as Deps);
-    await expect(room.onAuth(a, {})).rejects.toThrow('cổng chùa');
+    const get = vi.fn().mockResolvedValue(null);
+    setDeps({
+      api: { session: sessionApi, cave },
+      redis: { ...redis, get, smembers, hset: vi.fn(), hdel: vi.fn() },
+    } as unknown as Deps);
+    await expect(MartialRoom.onAuth('', { token: 'tok-a' })).rejects.toThrow('cổng chùa');
     expect(cave).not.toHaveBeenCalled();
     redis.getdel.mockResolvedValueOnce('1' as never);
-    await expect(room.onAuth(a, {})).resolves.toMatchObject({ martial: { weapon: 'crystal' } });
+    const authed = (await MartialRoom.onAuth('', { token: 'tok-a' })) as MartialSession;
+    expect(authed).toMatchObject({ martial: { weapon: 'crystal' } });
     expect(cave).toHaveBeenCalledWith(expect.objectContaining({ userId: 'a', action: 'load' }));
+    room.onJoin(a, {}, authed);
+    expect(internal.fighters.get('a')).toMatchObject({
+      weapon: 'crystal',
+      learned: ['slash', 'wave'],
+    });
   });
   it('limits energy and records a disconnect as a forfeit', async () => {
     start();

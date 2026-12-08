@@ -22,7 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../api.js';
 import { PlayerState, RoomState } from '../schema.js';
 import { BaseRoom, setDeps, type WorldSpec } from './base.js';
-import { CaveRoom } from './cave.js';
+import { CaveRoom, type CaveSession } from './cave.js';
 import type { CaveCombat } from './cave-combat.js';
 
 interface Internals {
@@ -56,7 +56,7 @@ interface Internals {
 describe('authoritative cave expedition', () => {
   let room: CaveRoom, internal: Internals, player: PlayerState, client: Client;
   let handlers: Map<string, (client: Client, data: unknown) => void>;
-  let api: ReturnType<typeof vi.fn>, ticket: ReturnType<typeof vi.fn>;
+  let api: ReturnType<typeof vi.fn>, ticket: ReturnType<typeof vi.fn<() => Promise<string | null>>>;
   let broadcastSpy: ReturnType<typeof vi.fn>;
 
   const makeAccount = (overrides: Partial<CaveAccount> = {}): CaveAccount => ({
@@ -82,7 +82,7 @@ describe('authoritative cave expedition', () => {
     vi.spyOn(BaseRoom.prototype as unknown as { tick(dt: number): void }, 'tick').mockImplementation(
       () => undefined,
     );
-    vi.spyOn(BaseRoom.prototype, 'onAuth').mockResolvedValue({
+    const sessionApi = vi.fn().mockResolvedValue({
       userId: 'owner',
       role: 'player',
       displayName: 'Explorer',
@@ -99,12 +99,15 @@ describe('authoritative cave expedition', () => {
       if (req.action === 'progress' && req.floor) cur.highestFloor = Math.max(cur.highestFloor, req.floor);
       return cur;
     });
-    ticket = vi.fn().mockResolvedValue('1');
+    ticket = vi.fn<() => Promise<string | null>>().mockResolvedValue('1');
     setDeps({
-      api: { cave: api } as unknown as ApiClient,
+      api: { cave: api, session: sessionApi } as unknown as ApiClient,
       redis: {
-        get: ticket,
+        get: vi.fn(async (key: string) => (key.startsWith('cave:entry:') ? ticket() : null)),
+        getdel: vi.fn(async (key: string) => (key.startsWith('cave:entry:') ? ticket() : null)),
         smembers: vi.fn().mockResolvedValue(['spin', 'guard', 'heal', 'invalid']),
+        hset: vi.fn(),
+        hdel: vi.fn(),
       } as unknown as Redis,
     });
     room = new CaveRoom();
@@ -142,9 +145,11 @@ describe('authoritative cave expedition', () => {
 
   it('requires the town server entry ticket', async () => {
     ticket.mockResolvedValue(null);
-    await expect(room.onAuth(client, {})).rejects.toThrow('cuối đường');
+    await expect(CaveRoom.onAuth('', { token: 'tok', ownerId: 'owner' })).rejects.toThrow('cuối đường');
     ticket.mockResolvedValue('1');
-    await expect(room.onAuth(client, {})).resolves.toMatchObject({ userId: 'owner' });
+    await expect(CaveRoom.onAuth('', { token: 'tok', ownerId: 'owner' })).resolves.toMatchObject({
+      userId: 'owner',
+    });
   });
 
   it('does not enter remotely or accept client floor/damage/loot claims', () => {
@@ -161,7 +166,9 @@ describe('authoritative cave expedition', () => {
   });
 
   it('loads dojo ownership and applies skill kills through the durable loot path', async () => {
-    await room.onAuth(client, {});
+    const session = (await CaveRoom.onAuth('', { token: 'tok', ownerId: 'owner' })) as CaveSession;
+    room.onJoin(client, { ownerId: 'owner' }, session);
+    player = room.state.players.get(client.sessionId)!;
     expect(internal.combat.learned).toEqual(['slash', 'spin', 'guard', 'heal']);
     api.mockClear();
     enter();
@@ -184,7 +191,9 @@ describe('authoritative cave expedition', () => {
   });
 
   it('reduces monster damage with guard and caps healing at full health', async () => {
-    await room.onAuth(client, {});
+    const session = (await CaveRoom.onAuth('', { token: 'tok', ownerId: 'owner' })) as CaveSession;
+    room.onJoin(client, { ownerId: 'owner' }, session);
+    player = room.state.players.get(client.sessionId)!;
     enter();
     const enemy = internal.enemies[0]!;
     Object.assign(player, { x: enemy.x, y: enemy.y });

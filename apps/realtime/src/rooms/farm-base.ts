@@ -26,6 +26,8 @@ import { consumeEntryTicket } from '../security/redis-security.js';
 const FARM_PLOT_ACTION_MAX_DIST_PX = 260;
 const FARM_ACTION_RATE_WINDOW_MS = 1000;
 const FARM_ACTION_RATE_MAX = 5;
+const PUBLIC_FARM_ACCESS_CACHE_TTL_MS = 3000;
+const PUBLIC_FARM_ACCESS_CACHE_MAX_ENTRIES = 1000;
 
 export interface FarmAccessInfo {
   allowed: boolean;
@@ -33,6 +35,90 @@ export interface FarmAccessInfo {
   ownerName?: string;
   tractorTier?: number;
   tractorFuel?: number;
+}
+
+interface PublicFarmAccessCacheEntry {
+  value: FarmAccessInfo;
+  expiresAt: number;
+}
+
+/**
+ * Short-TTL cache for non-owner public farm access (never caches private/denied/PIN-token responses).
+ * Prevents 19+ concurrent visitors from redundantly hammering /internal/farm-access on the same public farm.
+ */
+const publicFarmAccessCache = new Map<string, PublicFarmAccessCacheEntry>();
+const publicFarmAccessInFlight = new Map<string, Promise<FarmAccessInfo>>();
+
+export function invalidatePublicFarmAccessCache(ownerId?: string): void {
+  if (ownerId) {
+    publicFarmAccessCache.delete(ownerId);
+    publicFarmAccessInFlight.delete(ownerId);
+    return;
+  }
+  publicFarmAccessCache.clear();
+  publicFarmAccessInFlight.clear();
+}
+
+async function resolveFarmAccess(
+  ownerId: string,
+  visitorId: string,
+  farmToken?: string,
+): Promise<FarmAccessInfo> {
+  const canUsePublicCache = !farmToken && visitorId !== ownerId;
+  if (!canUsePublicCache) {
+    return getDeps().api.farmAccess(ownerId, visitorId, farmToken);
+  }
+
+  const now = Date.now();
+  const cached = publicFarmAccessCache.get(ownerId);
+  if (cached) {
+    if (cached.expiresAt > now) {
+      return { ...cached.value };
+    }
+    publicFarmAccessCache.delete(ownerId);
+  }
+
+  const pending = publicFarmAccessInFlight.get(ownerId);
+  if (pending) {
+    const resolved = await pending;
+    return { ...resolved };
+  }
+
+  const request = getDeps().api.farmAccess(ownerId, visitorId, undefined);
+  publicFarmAccessInFlight.set(ownerId, request);
+  try {
+    const access = await request;
+    // Only cache confirmed non-owner public access if this exact request was not invalidated mid-flight.
+    if (publicFarmAccessInFlight.get(ownerId) === request && access.allowed && !access.isOwner) {
+      if (publicFarmAccessCache.size >= PUBLIC_FARM_ACCESS_CACHE_MAX_ENTRIES) {
+        const sweepNow = Date.now();
+        for (const [k, v] of publicFarmAccessCache) {
+          if (v.expiresAt <= sweepNow) publicFarmAccessCache.delete(k);
+        }
+        if (publicFarmAccessCache.size >= PUBLIC_FARM_ACCESS_CACHE_MAX_ENTRIES) {
+          const oldestKey = publicFarmAccessCache.keys().next().value;
+          if (oldestKey !== undefined) publicFarmAccessCache.delete(oldestKey);
+        }
+      }
+      const entryValue: FarmAccessInfo = {
+        allowed: true,
+        isOwner: false,
+        ...(access.ownerName !== undefined ? { ownerName: access.ownerName } : {}),
+        ...(access.tractorTier !== undefined ? { tractorTier: access.tractorTier } : {}),
+        ...(access.tractorFuel !== undefined ? { tractorFuel: access.tractorFuel } : {}),
+      };
+      publicFarmAccessCache.set(ownerId, {
+        value: entryValue,
+        expiresAt: Date.now() + PUBLIC_FARM_ACCESS_CACHE_TTL_MS,
+      });
+      return { ...entryValue };
+    }
+    return access;
+  } finally {
+    if (publicFarmAccessInFlight.get(ownerId) === request) {
+      publicFarmAccessInFlight.delete(ownerId);
+    }
+  }
 }
 
 export interface FarmSession extends AuthenticatedSession {
@@ -120,12 +206,17 @@ export abstract class BaseFarmRoom extends BaseRoom {
   handleFarmDelta(delta: Partial<FarmStateDelta> & { ownerId?: string; privacyChanged?: boolean }) {
     const now = Date.now();
     const updatedAt = typeof delta.updatedAt === 'number' ? delta.updatedAt : now;
+    const kindStr = String(delta.kind ?? '');
+    const targetOwnerId = delta.ownerId ?? this.ownerId;
+    const isPrivacyChange = Boolean(delta.privacyChanged || kindStr === 'privacy' || kindStr === 'settings');
+    const isTractorChange = kindStr === 'tractor' || kindStr === 'tractor_sweep';
+
+    if ((isPrivacyChange || isTractorChange) && targetOwnerId) {
+      invalidatePublicFarmAccessCache(targetOwnerId);
+    }
 
     // Keep server-authoritative tractor tier in sync immediately on unlock/upgrade deltas
-    if (
-      (delta.kind === 'tractor' || delta.kind === 'tractor_sweep') &&
-      typeof delta.tractorTier === 'number'
-    ) {
+    if (isTractorChange && typeof delta.tractorTier === 'number') {
       const nextTier = normalizeTractorTier(delta.tractorTier);
       this.ownerTractorTier = nextTier;
       for (const [sid, perm] of this.sessionPermissions) {
@@ -167,8 +258,7 @@ export abstract class BaseFarmRoom extends BaseRoom {
       updatedAt,
     });
 
-    const kindStr = String(delta.kind ?? '');
-    if (delta.privacyChanged || kindStr === 'privacy' || kindStr === 'settings') {
+    if (isPrivacyChange) {
       void this.revalidateGuestAccess();
     }
   }
@@ -208,38 +298,40 @@ export abstract class BaseFarmRoom extends BaseRoom {
       typeof options?.farmToken === 'string' && options.farmToken.length <= 128
         ? options.farmToken
         : undefined;
-    const access = await getDeps().api.farmAccess(ownerId, session.userId, farmToken);
+    const redis = getDeps()?.redis;
+    const ticketKey = portalTicketRedisKey(session.userId);
+    const [access, rawTicket] = await Promise.all([
+      resolveFarmAccess(ownerId, session.userId, farmToken),
+      redis && typeof redis.get === 'function'
+        ? redis.get(ticketKey).catch(() => null)
+        : Promise.resolve(null),
+    ]);
     if (!access.allowed) {
       throw new Error('Mật khẩu trang trại không chính xác hoặc trang trại đang riêng tư.');
     }
 
     let portalTicket: FarmPortalTicket | null = null;
-    const redis = getDeps()?.redis;
-    if (redis && typeof redis.get === 'function') {
+    if (rawTicket && redis) {
       try {
-        const key = portalTicketRedisKey(session.userId);
-        const raw = await redis.get(key);
-        if (raw) {
-          const parsed = JSON.parse(raw) as Partial<FarmPortalTicket>;
-          if (
-            parsed &&
-            parsed.ownerId === ownerId &&
-            parsed.to === this.expectedMapKind &&
-            (parsed.from === 'farm' || parsed.from === 'farm_valley')
-          ) {
-            const consumedRaw = await consumeEntryTicket(redis, key);
-            if (consumedRaw) {
-              const verified = JSON.parse(consumedRaw) as Partial<FarmPortalTicket>;
-              if (verified.ownerId === ownerId && verified.to === this.expectedMapKind) {
-                portalTicket = {
-                  from: verified.from === 'farm_valley' ? 'farm_valley' : 'farm',
-                  to: this.expectedMapKind,
-                  ownerId,
-                  isDrivingTractor: Boolean(verified.isDrivingTractor),
-                  tractorTier: normalizeTractorTier(verified.tractorTier),
-                  tractorMode: normalizeTractorMode(verified.tractorMode),
-                };
-              }
+        const parsed = JSON.parse(rawTicket) as Partial<FarmPortalTicket>;
+        if (
+          parsed &&
+          parsed.ownerId === ownerId &&
+          parsed.to === this.expectedMapKind &&
+          (parsed.from === 'farm' || parsed.from === 'farm_valley')
+        ) {
+          const consumedRaw = await consumeEntryTicket(redis, ticketKey);
+          if (consumedRaw) {
+            const verified = JSON.parse(consumedRaw) as Partial<FarmPortalTicket>;
+            if (verified.ownerId === ownerId && verified.to === this.expectedMapKind) {
+              portalTicket = {
+                from: verified.from === 'farm_valley' ? 'farm_valley' : 'farm',
+                to: this.expectedMapKind,
+                ownerId,
+                isDrivingTractor: Boolean(verified.isDrivingTractor),
+                tractorTier: normalizeTractorTier(verified.tractorTier),
+                tractorMode: normalizeTractorMode(verified.tractorMode),
+              };
             }
           }
         }
@@ -461,7 +553,8 @@ export abstract class BaseFarmRoom extends BaseRoom {
   override onJoin(client: Client, options: unknown, session: FarmSession) {
     if (session.farmAccess) {
       if (session.farmAccess.ownerName) {
-        this.state.label = this.ownerLabel(session.farmAccess.ownerName);
+        const nextLabel = this.ownerLabel(session.farmAccess.ownerName);
+        if (this.state.label !== nextLabel) this.state.label = nextLabel;
       }
       if (typeof session.farmAccess.tractorTier === 'number') {
         this.ownerTractorTier = normalizeTractorTier(session.farmAccess.tractorTier);
@@ -523,31 +616,6 @@ export abstract class BaseFarmRoom extends BaseRoom {
         this.actionRates.delete(sid);
       }
     }
-  }
-
-  override async onAuth(
-    client: Client,
-    options: { token?: string; ownerId?: string; farmToken?: string },
-    context?: AuthContext,
-  ) {
-    const session = (await super.onAuth(client, options, context)) as AuthenticatedSession;
-    const ctor = this.constructor as typeof BaseFarmRoom;
-    const authed = await ctor.authorizeJoin(
-      session,
-      { ...options, ownerId: options?.ownerId ?? this.ownerId },
-      context,
-    );
-    if (authed.farmAccess?.ownerName) {
-      this.state.label = this.ownerLabel(authed.farmAccess.ownerName);
-    }
-    if (typeof authed.farmAccess?.tractorTier === 'number') {
-      this.ownerTractorTier = normalizeTractorTier(authed.farmAccess.tractorTier);
-    }
-    this.sessionPermissions.set(client.sessionId, {
-      userId: authed.userId,
-      isOwner: Boolean(authed.farmAccess?.isOwner),
-    });
-    return authed;
   }
 
   override async onLeave(client: Client, consented: boolean) {

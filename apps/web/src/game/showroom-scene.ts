@@ -34,9 +34,15 @@ export class ShowroomScene extends WorldScene {
   protected override fitCamera() {
     const zoom = Math.max(
       1,
-      Math.floor(Math.min(this.scale.width / SHOWROOM.width, this.scale.height / SHOWROOM.height)),
+      Math.min(
+        2.5,
+        Math.floor(
+          Math.min((this.scale.width - 16) / SHOWROOM.width, (this.scale.height - 16) / SHOWROOM.height) * 20,
+        ) / 20,
+      ),
     );
     const camera = this.cameras.main;
+    camera.setBackgroundColor('#12181b');
     camera.setZoom(zoom);
     const width = this.scale.width / zoom;
     const height = this.scale.height / zoom;

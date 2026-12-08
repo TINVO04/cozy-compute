@@ -11,6 +11,7 @@ import {
 import type { Redis } from 'ioredis';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { BaseRoom, setDeps, type WorldSpec } from './base.js';
+import { invalidatePublicFarmAccessCache, portalTicketRedisKey, type FarmSession } from './farm-base.js';
 import { FarmRoom } from './farm.js';
 import { PlayerState, RoomState } from '../schema.js';
 import type { ApiClient } from '../api.js';
@@ -29,6 +30,12 @@ describe('authoritative FarmRoom', () => {
   let ownerClient: Client;
   let guestClient: Client;
   let mockApi: { farmAccess: ReturnType<typeof vi.fn>; session: ReturnType<typeof vi.fn> };
+  let mockRedis: {
+    get: ReturnType<typeof vi.fn>;
+    getdel: ReturnType<typeof vi.fn>;
+    hset: ReturnType<typeof vi.fn>;
+    hdel: ReturnType<typeof vi.fn>;
+  };
 
   const send = (type: string, client: Client, data: unknown = {}) => {
     const handler = handlers.get(type);
@@ -43,6 +50,7 @@ describe('authoritative FarmRoom', () => {
   };
 
   beforeEach(() => {
+    invalidatePublicFarmAccessCache();
     handlers = new Map();
     vi.spyOn(BaseRoom.prototype as unknown as { setup(): void }, 'setup').mockImplementation(() => undefined);
     vi.spyOn(BaseRoom.prototype as unknown as { tick(dt: number): void }, 'tick').mockImplementation(
@@ -53,9 +61,15 @@ describe('authoritative FarmRoom', () => {
       farmAccess: vi.fn(),
       session: vi.fn(),
     };
+    mockRedis = {
+      get: vi.fn().mockResolvedValue(null),
+      getdel: vi.fn().mockResolvedValue(null),
+      hset: vi.fn(),
+      hdel: vi.fn(),
+    };
     setDeps({
       api: mockApi as unknown as ApiClient,
-      redis: { hset: vi.fn(), hdel: vi.fn() } as unknown as Redis,
+      redis: mockRedis as unknown as Redis,
     });
 
     room = new FarmRoom();
@@ -92,6 +106,7 @@ describe('authoritative FarmRoom', () => {
   });
 
   afterEach(() => {
+    invalidatePublicFarmAccessCache();
     vi.restoreAllMocks();
   });
 
@@ -108,7 +123,7 @@ describe('authoritative FarmRoom', () => {
   });
 
   it('allows owner access, grants session-keyed privileges, and updates owner room label', async () => {
-    vi.spyOn(BaseRoom.prototype, 'onAuth').mockResolvedValue({
+    mockApi.session.mockResolvedValue({
       userId: 'user_owner',
       role: 'player',
       displayName: 'Chủ Trại',
@@ -119,14 +134,18 @@ describe('authoritative FarmRoom', () => {
     });
     mockApi.farmAccess.mockResolvedValue({ allowed: true, isOwner: true, ownerName: 'Bảo' });
 
-    const session = await room.onAuth(ownerClient, { ownerId: 'user_owner' });
+    const session = (await FarmRoom.onAuth('', {
+      token: 'owner-tok',
+      ownerId: 'user_owner',
+    })) as FarmSession;
+    room.onJoin(ownerClient, { ownerId: 'user_owner' }, session);
     expect(session.userId).toBe('user_owner');
     expect(room.isClientOwner('sess_owner')).toBe(true);
     expect(room.state.label).toBe('Trang Trại Bảo');
   });
 
   it('verifies visitor access with token and sets guest permissions', async () => {
-    vi.spyOn(BaseRoom.prototype, 'onAuth').mockResolvedValue({
+    mockApi.session.mockResolvedValue({
       userId: 'user_guest',
       role: 'player',
       displayName: 'Khách Viếng Thăm',
@@ -137,13 +156,18 @@ describe('authoritative FarmRoom', () => {
     });
     mockApi.farmAccess.mockResolvedValue({ allowed: true, isOwner: false });
 
-    const session = await room.onAuth(guestClient, { ownerId: 'user_owner', farmToken: 'valid-token' });
+    const session = (await FarmRoom.onAuth('', {
+      token: 'guest-tok',
+      ownerId: 'user_owner',
+      farmToken: 'valid-token',
+    })) as FarmSession;
+    room.onJoin(guestClient, { ownerId: 'user_owner', farmToken: 'valid-token' }, session);
     expect(session.userId).toBe('user_guest');
     expect(room.isClientOwner('sess_guest')).toBe(false);
   });
 
-  it('rejects visitor if access is denied by api', async () => {
-    vi.spyOn(BaseRoom.prototype, 'onAuth').mockResolvedValue({
+  it('rejects visitor if access is denied by api and does not consume portal ticket', async () => {
+    mockApi.session.mockResolvedValue({
       userId: 'user_stranger',
       role: 'player',
       displayName: 'Kẻ Lạ',
@@ -153,10 +177,112 @@ describe('authoritative FarmRoom', () => {
       muted: [],
     });
     mockApi.farmAccess.mockResolvedValue({ allowed: false, isOwner: false });
+    mockRedis.get.mockImplementation(async (key: string) =>
+      key === portalTicketRedisKey('user_stranger')
+        ? JSON.stringify({
+            from: 'farm_valley',
+            to: 'farm',
+            ownerId: 'user_owner',
+            isDrivingTractor: false,
+            tractorTier: 0,
+            tractorMode: 'till',
+          })
+        : null,
+    );
 
-    await expect(room.onAuth(guestClient, { ownerId: 'user_owner', farmToken: 'bad-token' })).rejects.toThrow(
+    await expect(
+      FarmRoom.onAuth('', { token: 'stranger-tok', ownerId: 'user_owner', farmToken: 'bad-token' }),
+    ).rejects.toThrow('Mật khẩu trang trại không chính xác hoặc trang trại đang riêng tư.');
+    expect(mockRedis.getdel).not.toHaveBeenCalled();
+  });
+
+  it('caches public non-owner farm access briefly, invalidates on privacy/tractor deltas, and guards unchanged label writes', async () => {
+    mockApi.session.mockImplementation(async (tok: string) => ({
+      userId: tok,
+      role: 'player',
+      displayName: tok,
+      statusText: '',
+      fame: 0,
+      appearance: DEFAULT_APPEARANCE,
+      muted: [],
+    }));
+    mockApi.farmAccess.mockResolvedValue({
+      allowed: true,
+      isOwner: false,
+      ownerName: 'Bảo',
+      tractorTier: 1,
+    });
+
+    // Two concurrent public guests share a single /internal/farm-access lookup
+    const [g1, g2] = (await Promise.all([
+      FarmRoom.onAuth('', { token: 'guest_1', ownerId: 'user_owner' }),
+      FarmRoom.onAuth('', { token: 'guest_2', ownerId: 'user_owner' }),
+    ])) as [FarmSession, FarmSession];
+    expect(mockApi.farmAccess).toHaveBeenCalledTimes(1);
+    expect(g1.farmAccess).toMatchObject({ allowed: true, isOwner: false, ownerName: 'Bảo', tractorTier: 1 });
+    expect(g2.farmAccess).toMatchObject({ allowed: true, isOwner: false, ownerName: 'Bảo', tractorTier: 1 });
+
+    // 3rd guest within TTL also hits cache; owner join always bypasses public cache
+    await FarmRoom.onAuth('', { token: 'guest_3', ownerId: 'user_owner' });
+    expect(mockApi.farmAccess).toHaveBeenCalledTimes(1);
+
+    mockApi.farmAccess.mockResolvedValueOnce({
+      allowed: true,
+      isOwner: true,
+      ownerName: 'Bảo',
+      tractorTier: 1,
+      tractorFuel: 80,
+    });
+    const ownerAuthed = (await FarmRoom.onAuth('', {
+      token: 'user_owner',
+      ownerId: 'user_owner',
+    })) as FarmSession;
+    expect(ownerAuthed.farmAccess?.isOwner).toBe(true);
+    expect(mockApi.farmAccess).toHaveBeenCalledTimes(2);
+
+    // Privacy delta immediately invalidates public cache so denied access is never served stale
+    mockApi.farmAccess.mockResolvedValueOnce({ allowed: false, isOwner: false });
+    room.handleFarmDelta({ ownerId: 'user_owner', kind: 'settings' });
+    await expect(FarmRoom.onAuth('', { token: 'guest_4', ownerId: 'user_owner' })).rejects.toThrow(
       'Mật khẩu trang trại không chính xác hoặc trang trại đang riêng tư.',
     );
+
+    // Denied responses are never cached
+    mockApi.farmAccess.mockResolvedValueOnce({
+      allowed: true,
+      isOwner: false,
+      ownerName: 'Bảo',
+      tractorTier: 2,
+    });
+    const g5 = (await FarmRoom.onAuth('', { token: 'guest_5', ownerId: 'user_owner' })) as FarmSession;
+    expect(g5.farmAccess?.tractorTier).toBe(2);
+
+    // Tractor delta immediately invalidates public cache
+    room.handleFarmDelta({ ownerId: 'user_owner', kind: 'tractor', tractorTier: 3 });
+    mockApi.farmAccess.mockResolvedValueOnce({
+      allowed: true,
+      isOwner: false,
+      ownerName: 'Bảo',
+      tractorTier: 3,
+    });
+    const g6 = (await FarmRoom.onAuth('', { token: 'guest_6', ownerId: 'user_owner' })) as FarmSession;
+    expect(g6.farmAccess?.tractorTier).toBe(3);
+
+    // Subsequent onJoin with identical owner label skips redundant schema setter write
+    room.onJoin(ownerClient, { ownerId: 'user_owner' }, ownerAuthed);
+    expect(room.state.label).toBe('Trang Trại Bảo');
+    let labelWrites = 0;
+    let currentLabel = room.state.label;
+    Object.defineProperty(room.state, 'label', {
+      configurable: true,
+      get: () => currentLabel,
+      set: (v: string) => {
+        labelWrites++;
+        currentLabel = v;
+      },
+    });
+    room.onJoin(guestClient, { ownerId: 'user_owner' }, g1);
+    expect(labelWrites).toBe(0);
   });
 
   it('retains owner permission across unconsented reconnection grace window and clears on actual leave', async () => {

@@ -202,38 +202,39 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
       })
       .parse(req.body);
 
-    const [ownerProfile, farmRes] = await Promise.all([
-      ctx.db.query<{ display_name: string }>('SELECT display_name FROM profiles WHERE user_id = $1', [
-        b.ownerId,
-      ]),
-      ctx.db.query<{
-        id: string;
-        is_public: boolean;
-        password_hash: string | null;
-        access_version: string;
-        tractor_tier: number | null;
-        tractor_fuel: number | null;
-      }>(
-        `SELECT f.id, f.is_public, f.password_hash, f.access_version,
-                t.tier AS tractor_tier, t.fuel AS tractor_fuel
-           FROM farms f
-           LEFT JOIN farm_tractor t ON t.farm_id = f.id
-          WHERE f.user_id = $1`,
-        [b.ownerId],
-      ),
-    ]);
-    const ownerName = ownerProfile.rows[0]?.display_name;
-    const farm = farmRes.rows[0];
-    const tractorTier = Number(farm?.tractor_tier ?? 0);
-    const tractorFuel = Number(farm?.tractor_fuel ?? 0);
+    const accessRes = await ctx.db.query<{
+      display_name: string | null;
+      farm_id: string | null;
+      is_public: boolean | null;
+      access_version: string | null;
+      tractor_tier: number | null;
+      tractor_fuel: number | null;
+    }>(
+      `SELECT p.display_name,
+              f.id AS farm_id,
+              f.is_public,
+              f.access_version,
+              t.tier AS tractor_tier,
+              t.fuel AS tractor_fuel
+         FROM (SELECT $1::uuid AS user_id) u
+         LEFT JOIN profiles p ON p.user_id = u.user_id
+         LEFT JOIN farms f ON f.user_id = u.user_id
+         LEFT JOIN farm_tractor t ON t.farm_id = f.id`,
+      [b.ownerId],
+    );
+    const row = accessRes.rows[0];
+    const ownerName = row?.display_name ?? undefined;
+    const hasFarm = Boolean(row?.farm_id);
+    const tractorTier = Number(row?.tractor_tier ?? 0);
+    const tractorFuel = Number(row?.tractor_fuel ?? 0);
 
     if (b.ownerId === b.visitorId) {
       return { allowed: true, isOwner: true, ownerName, tractorTier, tractorFuel };
     }
 
-    if (!farm) return { allowed: false, isOwner: false };
+    if (!hasFarm) return { allowed: false, isOwner: false };
 
-    if (farm.is_public) {
+    if (row?.is_public) {
       return { allowed: true, isOwner: false, ownerName, tractorTier };
     }
 
@@ -245,7 +246,8 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
           if (
             parsed.ownerId === b.ownerId &&
             parsed.visitorId === b.visitorId &&
-            parsed.farmVersion === farm.access_version
+            row?.access_version !== null &&
+            parsed.farmVersion === row?.access_version
           ) {
             return { allowed: true, isOwner: false, ownerName, tractorTier };
           }

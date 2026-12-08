@@ -53,7 +53,7 @@ export const DNTU_PEOPLE: DntuPerson[] = [
     name: 'Thầy Tân',
     role: 'Giảng viên DNTU',
     x: 29.5 * TILE,
-    y: 17.5 * TILE,
+    y: 16.85 * TILE,
     dialogue: 'Các em ơi các em lớn rồi mà! Cố gắng học tập, nghiên cứu và rèn luyện thật tốt tại DNTU nhé!',
     avatarStyle: {
       hairColor: '#1c1917',
@@ -107,8 +107,8 @@ export const DNTU_PEOPLE: DntuPerson[] = [
     id: 'bao_ve_dntu',
     name: 'Bác Bảo Vệ Năm',
     role: 'Bảo Vệ Cổng Chính',
-    x: 43.2 * TILE,
-    y: 17.5 * TILE,
+    x: 42.2 * TILE,
+    y: 18.0 * TILE,
     dialogue:
       'Chào mừng các bạn sinh viên và phụ huynh đến với Đại học Công nghệ Đồng Nai! Nhớ đeo thẻ sinh viên và giữ gìn khuôn viên xanh sạch đẹp nhé!',
     avatarStyle: {

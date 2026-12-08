@@ -22,8 +22,8 @@ export const CYBERNET_PEOPLE: CyberNetPerson[] = [
     id: 'kien_quan_ly',
     name: 'Kiên Quản Lý',
     role: 'Chủ & Quản Trị Cyber HNT',
-    x: 2.8 * TILE,
-    y: 2.2 * TILE,
+    x: 1.75 * TILE,
+    y: 3.5 * TILE,
     dialogue:
       'Chào mừng người anh em tới Cyber Game HNT Trảng Dài! Máy cấu hình Core i7, RTX 4070, màn 240Hz combat bao mượt. Nạp 50k tặng 20k, anh em cần gọi mì xào Sting đỏ cứ bấm phím gọi nhân viên nhé!',
     avatarStyle: {
@@ -36,8 +36,8 @@ export const CYBERNET_PEOPLE: CyberNetPerson[] = [
     id: 'duy_ganh_team',
     name: 'Duy Gánh Team',
     role: 'Cao Thủ Thách Đấu LMHT',
-    x: 5.5 * TILE,
-    y: 4.8 * TILE,
+    x: 5.0 * TILE,
+    y: 6.0 * TILE,
     dialogue:
       'Gank bot lẹ anh em ơi, penta kill đến nơi rồi! Máy ở Cyber HNT FPS 300 combat mượt không tụt một khung hình nào, leo rank sướng tay vãi!',
     avatarStyle: {
@@ -50,8 +50,8 @@ export const CYBERNET_PEOPLE: CyberNetPerson[] = [
     id: 'bao_staff',
     name: 'Bảo Staff',
     role: 'Phục Vụ Nước & Mì Gói',
-    x: 10.5 * TILE,
-    y: 2.2 * TILE,
+    x: 11.4 * TILE,
+    y: 3.5 * TILE,
     dialogue:
       'Mì tôm xào bò 2 trứng ốp la và chai Sting dâu ướp lạnh của máy VIP 08 có liền đây ạ! Chúc các cơ thủ combat thắng trận nhé!',
     avatarStyle: {
@@ -214,16 +214,17 @@ export function paintCyberNetInterior(): HTMLCanvasElement {
   drawGamingStation(236, 144, 'VIP 03');
   drawGamingStation(332, 144, 'VIP 04');
 
-  // 6. EXIT DOOR MAT (Thảm đỏ dẫn ra thị trấn ở cửa phía Nam)
-  const exitX = 7 * TILE;
+  // 6. EXIT DOOR MAT (Thảm xanh dẫn ra thị trấn ở cửa phía Nam)
+  const exitW = 3 * TILE;
+  const exitX = 6.5 * TILE;
   const exitY = (CYBERNET_ROWS - 1) * TILE;
-  r(ctx, '#1e293b', exitX, exitY + 6, 2 * TILE, 26);
-  r(ctx, '#38bdf8', exitX + 2, exitY + 8, 2 * TILE - 4, 22);
+  r(ctx, '#1e293b', exitX, exitY + 6, exitW, 26);
+  r(ctx, '#38bdf8', exitX + 2, exitY + 8, exitW - 4, 22);
   ctx.font = '800 8px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#0f172a';
-  ctx.fillText('LỐI RA THỊ TRẤN', exitX + TILE, exitY + 19);
+  ctx.fillText('LỐI RA THỊ TRẤN', exitX + exitW / 2, exitY + 19, exitW - 14);
 
   return c;
 }

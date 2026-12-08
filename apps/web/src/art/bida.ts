@@ -22,8 +22,8 @@ export const BIDA_PEOPLE: BidaPerson[] = [
     id: 'tuan_quan_ly',
     name: 'Anh Tuấn',
     role: 'Chủ & Quản Lý CLB H2S',
-    x: 3.2 * TILE,
-    y: 2.2 * TILE,
+    x: 4.3 * TILE,
+    y: 3.15 * TILE,
     dialogue:
       'Chào mừng bạn đến với CLB Bida H2S Trảng Dài Biên Hòa! Toàn bộ bàn thi đấu chuẩn tournament quốc tế, băng cao su Đài Loan và vải nỉ Min cao cấp. Bạn có thể nhấn E vào bất kỳ bàn bida nào để tạo phòng đấu 1v1 hoặc luyện tập nhé!',
     avatarStyle: {
@@ -36,8 +36,8 @@ export const BIDA_PEOPLE: BidaPerson[] = [
     id: 'minh_long_co_thu',
     name: 'Minh Long',
     role: 'Cơ Thủ Hạng A Biên Hòa',
-    x: 6.8 * TILE,
-    y: 5.2 * TILE,
+    x: 7.8 * TILE,
+    y: 7.25 * TILE,
     dialogue:
       'Cơ Predator carbon của tôi đã mài sẵn đầu tẩy Kamui rồi! Ai muốn solo 8-Ball hay Carom 3 Băng thì tạo phòng vào so tài kiếm Xu giao lưu nào!',
     avatarStyle: {
@@ -50,8 +50,8 @@ export const BIDA_PEOPLE: BidaPerson[] = [
     id: 'huy_trong_tai',
     name: 'Trọng Tài Huy',
     role: 'Trọng Tài & Hướng Dẫn',
-    x: 13.5 * TILE,
-    y: 5.2 * TILE,
+    x: 11.8 * TILE,
+    y: 7.65 * TILE,
     dialogue:
       'Luật thi đấu chuẩn: Ăn bi hợp lệ được đánh tiếp, bi cái vào lỗ (scratch) sẽ bị phạt nhường lượt! Hãy chọn bàn bida, nhấn E hoặc bấm nút Bida Arena để vào trận!',
     avatarStyle: {
@@ -323,7 +323,8 @@ export function paintBidaInterior(): HTMLCanvasElement {
   ctx.font = '800 6.5px "Inter", sans-serif';
   ctx.fillStyle = '#991b1b';
   ctx.textAlign = 'center';
-  ctx.fillText('WELCOME · CLB BIDA H2S', doorX + doorW / 2, BIDA_H - 7);
+  ctx.textBaseline = 'middle';
+  ctx.fillText('LỐI RA · CLB BIDA H2S', doorX + doorW / 2, BIDA_H - 9, doorW - 14);
 
   return c;
 }

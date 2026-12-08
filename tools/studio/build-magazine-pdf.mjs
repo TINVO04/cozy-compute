@@ -462,14 +462,13 @@ const html = `<!DOCTYPE html>
     background: #1c1917;
   }
   .tag {
-    position: absolute;
-    top: 3.5mm;
-    left: 3.5mm;
+    display: inline-block;
     font-size: 7.5pt;
     font-weight: 800;
-    padding: 1mm 2.4mm;
+    padding: 0.9mm 2.6mm;
     border-radius: 999px;
     letter-spacing: 0.06em;
+    margin-bottom: 1.8mm;
   }
   .tag-before { background: rgba(153, 27, 27, 0.9); color: #fff; }
   .tag-after { background: rgba(22, 101, 52, 0.92); color: #fff; }

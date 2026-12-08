@@ -566,11 +566,6 @@ export abstract class BaseRoom extends Room<RoomState> {
     );
   }
 
-  /** Instance-level fallback for direct unit-test invocations; live Colyseus runs static onAuth first. */
-  override async onAuth(_client: Client, options: { token?: string }, context?: AuthContext) {
-    return BaseRoom.onAuth('', (options ?? {}) as Record<string, unknown>, context);
-  }
-
   override onJoin(client: Client, options: unknown, session: AuthenticatedSession) {
     const previous = this.byUser.get(session.userId);
     if (previous && previous !== client.sessionId) {

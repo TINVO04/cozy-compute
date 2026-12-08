@@ -70,19 +70,6 @@ export class ApartmentRoom extends BaseRoom {
     }
   }
 
-  override async onAuth(
-    client: Client,
-    options: { token?: string; ownerId?: string },
-    context?: AuthContext,
-  ) {
-    const session = (await super.onAuth(client, options, context)) as AuthenticatedSession;
-    return ApartmentRoom.authorizeJoin(
-      session,
-      { ...options, ownerId: options?.ownerId ?? this.ownerId },
-      context,
-    );
-  }
-
   override onJoin(client: Client, options: unknown, session: ApartmentSession) {
     if (this.blockers.length <= 1 && session.apartmentInit) {
       this.state.label = `${session.apartmentInit.ownerName}'s apartment`;

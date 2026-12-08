@@ -16,3 +16,9 @@
   - Đã xây công cụ `pnpm studio:visual` (`apps/web/e2e/studio-visual-audit.spec.ts`), chụp đủ 13/13 cảnh trong 32.4s (0 lỗi trang).
   - Visual Critic mở soi bằng mắt thật từng ảnh và phát hiện **7 lỗi thẩm mỹ P1** nổi bật tại Cơm Gà 68 (4.5/10), CyberNet HNT (4.0/10), Bida H2S (5.0/10), Căn hộ (6.0/10), DNTU (6.8/10), Showroom (6.8/10) và Võ Đường (8.6/10) — đã ghi đủ vào `BACKLOG.json`.
 - **Bước kế tiếp**: Chạy **Wave 1.3 & 1.4** (quét 37 bảng giao diện + diệt sạch toàn bộ 10 lỗi Pha 1) → rồi bước sang **Pha 2 Wave 2.1: Đại tu & Mở rộng Quán Cơm Gà 68**!
+
+## 2026-12-08 (Chiều) — Hoàn Tất Pha 1 (Wave 1.3 – 1.4): Diệt Sạch 10/10 Lỗi & 20 Người Chơi 14/14 PASS
+- **Thi công 3 nhóm Builder song song + 1 vòng Visual Critic Reject & Sửa vòng 2**:
+  - Sửa triệt để toàn bộ 10 ticket `STUDIO-001`..`STUDIO-010`: zoom mượt trọn màn hình cho CyberNet/Bida/Showroom/Căn hộ (4× diện tích), sửa sạch chồng nhãn NPC (qua vòng 2 soi lại bằng mắt thật), thảm lối ra vừa khung, DNTU đủ 6 nhãn tên nổi trên tòa nhà, Võ Đường sạch chạm chữ, Showroom đổi `Coin` → `Xu`, giao diện đăng nhập Mobile 390px chuẩn, Nông Trại 20 người vào phòng nhanh hơn 12.5× (`541ms` → `43ms`), 0 cảnh báo `onAuth` trên 13 phòng.
+- **Kiểm định**: 26/26 Playwright E2E PASS + 14/14 `studio:soak20` 20U PASS (ping P95 2–10ms) + Xuất PDF tạp chí 4 trang Trước ↔ Sau đã soi từng trang.
+- **Bước kế tiếp**: Đẩy live Pha 1 và khởi động **Pha 2 — Wave 2.1: Đại Tu & Mở Rộng Quy Mô Lớn Quán Cơm Gà 68 (`comga`)**!

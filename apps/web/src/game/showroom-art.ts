@@ -207,20 +207,23 @@ export function buildShowroomTexture(scene: Phaser.Scene): string {
   // Screen glossy diagonal reflection
   line('rgba(255, 255, 255, 0.25)', 52, 44, 76, 66, 2);
 
-  // Right: Price & Exchange Board (x: 504 to 592, y: 41 to 69)
-  r('#101619', 502, 40, 92, 30);
-  r('#211b12', 504, 42, 88, 26);
-  r('#3b2d18', 505, 43, 86, 24);
+  // Right: Price & Exchange Board (x: 500 to 608, y: 40 to 70)
+  r('#101619', 500, 40, 108, 30);
+  r('#211b12', 502, 42, 104, 26);
+  r('#3b2d18', 503, 43, 102, 24);
   ctx.save();
   ctx.font = 'bold 7px monospace';
   ctx.fillStyle = '#ffd54f';
-  ctx.fillText('BẢNG GIÁ NIÊM YẾT', 510, 49);
+  ctx.textAlign = 'center';
+  ctx.fillText('BẢNG GIÁ NIÊM YẾT', 554, 49, 98);
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 6px monospace';
   ctx.fillStyle = '#69f0ae';
-  ctx.fillText('MINT: 1,200C  SUNSET: 3.2K', 508, 57);
+  ctx.fillText('MINT: 1,200Xu · SUN: 3.2K', 506, 57, 96);
   ctx.fillStyle = '#ff8a80';
-  ctx.fillText('SAN HO: 700C  MAY XANH: 200', 508, 64);
+  ctx.fillText('SAN HÔ: 700Xu · MÂY: 200Xu', 506, 64, 96);
   ctx.restore();
-  line('rgba(255, 255, 255, 0.2)', 508, 44, 532, 66, 2);
+  line('rgba(255, 255, 255, 0.2)', 506, 44, 530, 66, 2);
 
   // Framed technical blueprints (x: 146 to 186, y: 42 to 68)
   r('#0a1926', 146, 42, 40, 26);
@@ -723,7 +726,7 @@ export function populateShowroomElements(scene: Phaser.Scene): ShowroomDisplayCo
       .text(
         0,
         13,
-        `${vehicle.price.toLocaleString('vi-VN')} Coin · ×${(vehicle.speed / 150).toFixed(1)} tốc độ`,
+        `${vehicle.price.toLocaleString('vi-VN')} Xu · ×${(vehicle.speed / 150).toFixed(1)} tốc độ`,
         {
           fontFamily: 'Inter, system-ui, sans-serif',
           fontSize: '8.5px',
@@ -774,9 +777,9 @@ export function populateShowroomElements(scene: Phaser.Scene): ShowroomDisplayCo
     labelContainer.add(leftBtn);
     labelContainer.add(rightBtn);
 
-    // Key prompt badge floating above the interactive kiosk
-    const kx = display.x - 68;
-    const ky = display.y + 22;
+    // Key prompt badge floating cleanly above the front-left interactive kiosk screen
+    const kx = display.x - 78;
+    const ky = display.y - 4;
     const badge = scene.add.container(kx, ky).setDepth(display.y + 25);
     const bg = scene.add.graphics();
     bg.fillStyle(0x0f2722, 0.9).fillRoundedRect(-14, -8, 28, 16, 4);
@@ -803,7 +806,7 @@ export function populateShowroomElements(scene: Phaser.Scene): ShowroomDisplayCo
   }
 
   // 4. Dealership Sales Advisor NPC ("Tư vấn viên Minh Quân") at reception desk
-  createShowroomAdvisor(scene, 563, 75);
+  createShowroomAdvisor(scene, 575, 92);
 
   return {
     updatePedestal(pedestalIndex: number, vehicleId: string) {
@@ -816,7 +819,7 @@ export function populateShowroomElements(scene: Phaser.Scene): ShowroomDisplayCo
       slot.vehicleImg.texture?.setFilter?.(0);
       slot.title.setText?.(v.name);
       slot.priceText.setText?.(
-        `${v.price.toLocaleString('vi-VN')} Coin · ×${(v.speed / 150).toFixed(1)} tốc độ`,
+        `${v.price.toLocaleString('vi-VN')} Xu · ×${(v.speed / 150).toFixed(1)} tốc độ`,
       );
       const vIdx = slot.pedestal.vehicles.indexOf(vehicleId);
       slot.categoryText.setText?.(
@@ -882,19 +885,31 @@ function createShowroomAdvisor(scene: Phaser.Scene, x: number, y: number) {
 
   const advisor = scene.add.image(x, y, npcKey).setDepth(y + 20);
 
-  // Floating advisor name tag & speech cue
-  const tag = scene.add.container(x, y - 26).setDepth(y + 30);
+  // Advisor name tag placed below the reception desk, clear of wall Price Board (y: 40..70) and Pedestal 1 (x <= 545)
+  const tag = scene.add.container(x + 6, y + 36).setDepth(y + 48);
   const tagGfx = scene.add.graphics();
-  tagGfx.fillStyle(0x132328, 0.88).fillRoundedRect(-48, -9, 96, 18, 5);
-  tagGfx.lineStyle(1, 0x4eedca, 0.7).strokeRoundedRect(-48, -9, 96, 18, 5);
+  tagGfx.fillStyle(0x132328, 0.92).fillRoundedRect(-33, -12, 66, 24, 5);
+  tagGfx.lineStyle(1, 0x4eedca, 0.8).strokeRoundedRect(-33, -12, 66, 24, 5);
   tag.add(tagGfx);
   tag.add(
     scene.add
-      .text(0, 0, 'Tư vấn viên Minh Quân', {
+      .text(0, -5, 'Tư vấn viên', {
         fontFamily: 'Inter, system-ui, sans-serif',
-        fontSize: '8px',
-        color: '#bbf7d0',
+        fontSize: '7.5px',
+        color: '#6ee7b7',
         fontStyle: 'bold',
+        resolution: 2,
+      })
+      .setOrigin(0.5),
+  );
+  tag.add(
+    scene.add
+      .text(0, 5, 'Minh Quân', {
+        fontFamily: 'Inter, system-ui, sans-serif',
+        fontSize: '8.5px',
+        color: '#ecfdf5',
+        fontStyle: 'bold',
+        resolution: 2,
       })
       .setOrigin(0.5),
   );

@@ -164,11 +164,6 @@ export class TownRoom extends BaseRoom {
     return session;
   }
 
-  override async onAuth(client: Client, options: { token?: string }, context?: AuthContext) {
-    const session = await super.onAuth(client, options, context);
-    return TownRoom.authorizeJoin(session, (options ?? {}) as Record<string, unknown>, context);
-  }
-
   override onCreate() {
     this.setup();
     this.state.kind = 'town';

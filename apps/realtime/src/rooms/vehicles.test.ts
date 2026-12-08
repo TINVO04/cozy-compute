@@ -21,7 +21,15 @@ beforeEach(() => {
   setDeps({
     api: {
       trafficFine: fine,
-      session: vi.fn().mockResolvedValue({ userId: 'player' }),
+      session: vi.fn().mockResolvedValue({
+        userId: 'player',
+        role: 'player',
+        displayName: 'Driver',
+        statusText: '',
+        fame: 0,
+        appearance: { ...DEFAULT_APPEARANCE, vehicle: 'car_mint' },
+        muted: [],
+      }),
     } as unknown as ApiClient,
     redis: {
       get: vi.fn().mockResolvedValue(null),
@@ -123,10 +131,16 @@ it('only grants showroom entry at the physical garage door and dismounts the dri
 });
 it('rejects direct showroom joins without a server entry pass', async () => {
   const showroom = new ShowroomRoom();
-  await expect(showroom.onAuth(client, { token: 'test' })).rejects.toThrow('Gara Bạc Hà');
+  showroom.setState(new RoomState());
+  showroom.onCreate();
+  await expect(ShowroomRoom.onAuth('', { token: 'test' })).rejects.toThrow('Gara Bạc Hà');
   vi.mocked(getDeps().redis.getdel).mockResolvedValueOnce('1');
-  await expect(showroom.onAuth(client, { token: 'test' })).resolves.toMatchObject({ userId: 'player' });
-  await expect(showroom.onAuth(client, { token: 'test' })).rejects.toThrow();
+  const authed = await ShowroomRoom.onAuth('', { token: 'test' });
+  expect(authed).toMatchObject({ userId: 'player' });
+  const showroomClient = { sessionId: 'visitor', send: vi.fn() } as unknown as Client;
+  showroom.onJoin(showroomClient, {}, authed);
+  expect(showroom.state.players.get('visitor')?.userId).toBe('player');
+  await expect(ShowroomRoom.onAuth('', { token: 'test' })).rejects.toThrow();
 });
 it.each([
   ['bicycle_sky', 195],

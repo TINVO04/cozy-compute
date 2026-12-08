@@ -1065,10 +1065,11 @@ export class ApartmentScene extends WorldScene {
 
   protected override fitCamera() {
     const cam = this.cameras.main;
+    cam.setBackgroundColor('#1b1824');
     const width = APARTMENT_COLS * APT_TILE + APT_ART_SIDE * 2;
     const height = APARTMENT_ROWS * APT_TILE + APT_ART_TOP + 16;
     const editorSpace = useUi.getState().editingApartment ? this.editorHeight : 0;
-    const availableHeight = Math.max(180, this.scale.height - editorSpace - (editorSpace ? 16 : 64));
+    const availableHeight = Math.max(180, this.scale.height - editorSpace - 16);
     const zoom = Math.max(
       1,
       Math.min(3, Math.floor(Math.min((this.scale.width - 48) / width, availableHeight / height))),
@@ -1086,7 +1087,7 @@ export class ApartmentScene extends WorldScene {
     );
     cam.centerOn(
       (APARTMENT_COLS * APT_TILE) / 2,
-      (APARTMENT_ROWS * APT_TILE - APT_ART_TOP) / 2 + editorSpace / (2 * zoom),
+      (APARTMENT_ROWS * APT_TILE - APT_ART_TOP + 16) / 2 + editorSpace / (2 * zoom),
     );
   }
 
@@ -1240,16 +1241,23 @@ export class ApartmentScene extends WorldScene {
 abstract class InteriorScene extends WorldScene {
   protected activeBubble: Phaser.GameObjects.Container | null = null;
   protected exiting = false;
+  protected integerZoom = false;
   private interactions: { x: number; y: number; run: () => void; label: string }[] = [];
   private interactionHint: Phaser.GameObjects.Text | null = null;
 
   protected override fitCamera() {
     super.fitCamera();
     const { width, height } = this.worldSize();
-    const baseZoom = Math.max(
-      1,
-      Math.min(3, Math.floor(Math.min(this.scale.width / width, this.scale.height / height))),
-    );
+    const baseZoom = this.integerZoom
+      ? Math.max(1, Math.min(3, Math.floor(Math.min(this.scale.width / width, this.scale.height / height))))
+      : Math.max(
+          1,
+          Math.min(
+            3,
+            Math.floor(Math.min((this.scale.width - 24) / width, (this.scale.height - 24) / height) * 20) /
+              20,
+          ),
+        );
     const zoom = Math.max(0.5, Math.min(4, baseZoom * useUi.getState().zoom));
     const vw = this.scale.width / zoom;
     const vh = this.scale.height / zoom;
@@ -1377,6 +1385,8 @@ abstract class InteriorScene extends WorldScene {
 }
 
 export class CompanyScene extends InteriorScene {
+  protected override integerZoom = true;
+
   constructor() {
     super('company');
   }
@@ -1653,9 +1663,10 @@ export class UniversityScene extends InteriorScene {
         });
       }
 
-      // Name & role badge
+      // Name & role badge (direct scene text at depth 2600 so gates/buildings never occlude it
+      // while keeping Container count === 6 for campus.spec.ts)
       const badgeText = this.add
-        .text(0, -38, `${person.name} · ${person.role}`, {
+        .text(person.x, person.y - 38, `${person.name} · ${person.role}`, {
           fontFamily: 'Inter, sans-serif',
           fontSize: '10px',
           fontStyle: 'bold',
@@ -1664,8 +1675,11 @@ export class UniversityScene extends InteriorScene {
           padding: { x: 5, y: 2 },
           resolution: 2,
         })
-        .setOrigin(0.5, 0.5);
-      container.add(badgeText);
+        .setOrigin(0.5, 0.5)
+        .setDepth(2600);
+      const minX = 12 + badgeText.width / 2;
+      const maxX = DNTU_COLS * TILE - 12 - badgeText.width / 2;
+      badgeText.setX(Phaser.Math.Clamp(person.x, minX, maxX));
 
       // Interactive on click / tap
       sprite.setInteractive({ useHandCursor: true });
@@ -1935,9 +1949,9 @@ export class ComGaScene extends InteriorScene {
       }
 
       const badgeText = this.add
-        .text(0, -38, `${person.name} · ${person.role}`, {
+        .text(0, -36, person.name, {
           fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-          fontSize: '10px',
+          fontSize: '8.5px',
           fontStyle: 'bold',
           color: '#fef08a',
           backgroundColor: 'rgba(153, 27, 27, 0.88)',
@@ -1945,7 +1959,7 @@ export class ComGaScene extends InteriorScene {
           resolution: 2,
         })
         .setOrigin(0.5, 0.5);
-      // Keep wide badges from clipping past left/right interior walls
+      // Keep badges from clipping past left/right interior walls
       const maxX = COMGA_COLS * TILE - 12 - badgeText.width / 2;
       const minX = 12 + badgeText.width / 2;
       const clampedX = Phaser.Math.Clamp(person.x, minX, maxX);
@@ -2106,9 +2120,9 @@ export class BidaScene extends InteriorScene {
       }
 
       const badgeText = this.add
-        .text(0, -38, `${person.name} · ${person.role}`, {
-          fontFamily: 'Inter, sans-serif',
-          fontSize: '10px',
+        .text(0, -36, person.name, {
+          fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
+          fontSize: '8.5px',
           fontStyle: 'bold',
           color: '#34d399',
           backgroundColor: 'rgba(6, 78, 59, 0.92)',
@@ -2116,6 +2130,10 @@ export class BidaScene extends InteriorScene {
           resolution: 2,
         })
         .setOrigin(0.5, 0.5);
+      const minX = 12 + badgeText.width / 2;
+      const maxX = BIDA_COLS * TILE - 12 - badgeText.width / 2;
+      const clampedX = Phaser.Math.Clamp(person.x, minX, maxX);
+      badgeText.setX(clampedX - person.x);
       container.add(badgeText);
 
       sprite.setInteractive({ useHandCursor: true });
@@ -2323,17 +2341,21 @@ export class CyberNetScene extends InteriorScene {
         .image(person.x, person.y, tex)
         .setOrigin(0.5, 0.7)
         .setDepth(person.y + 12);
-      this.add
+      const badgeText = this.add
         .text(person.x, person.y - 38, person.name, {
-          fontFamily: 'Inter, sans-serif',
-          fontSize: '10px',
+          fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
+          fontSize: '8.5px',
+          fontStyle: 'bold',
           color: '#e0f2fe',
-          backgroundColor: '#0f172a',
+          backgroundColor: 'rgba(15, 23, 42, 0.9)',
           padding: { x: 5, y: 2 },
           resolution: 2,
         })
         .setOrigin(0.5)
         .setDepth(person.y + 13);
+      const minX = 12 + badgeText.width / 2;
+      const maxX = CYBERNET_COLS * TILE - 12 - badgeText.width / 2;
+      badgeText.setX(Phaser.Math.Clamp(person.x, minX, maxX));
       const talk = () => {
         play('pop');
         useUi.getState().toast({ kind: 'info', title: person.name, body: person.dialogue });

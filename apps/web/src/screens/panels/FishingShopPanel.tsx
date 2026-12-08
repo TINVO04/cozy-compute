@@ -221,7 +221,7 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
                     fontWeight: 700,
                   }}
                 >
-                  Ngư Cụ & Cần Câu Chuẩn Play Together
+                  Ngư Cụ & Cần Câu Sông Đồng Nai
                 </h4>
                 <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.45 }}>
                   Cần câu xịn giúp thu hút bóng cá to hơn (Bóng 4, 5, 6 Vương miện), cá cắn mồi nhanh hơn và

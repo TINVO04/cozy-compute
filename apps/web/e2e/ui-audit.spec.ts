@@ -907,6 +907,7 @@ async function installApiMocks(page: Page) {
         body: JSON.stringify(body),
       });
 
+    if (p.endsWith('/auth/config')) return json({ emailVerificationRequired: true });
     if (p.endsWith('/me')) return json(MOCK_ME);
     if (p.endsWith('/world/weather') || p.includes('/weather')) return json(MOCK_WEATHER);
     if (p.endsWith('/daily')) return json(MOCK_DAILY);
@@ -966,6 +967,19 @@ test.describe('Cozy Biên Hòa — Comprehensive UI/UX & 2D Art Audit E2E', () =
         consoleErrors.push(m.text());
       }
     });
+
+    await page.route('**/auth/config', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: {
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'GET, OPTIONS',
+          'access-control-allow-headers': '*',
+        },
+        body: JSON.stringify({ emailVerificationRequired: true }),
+      }),
+    );
 
     // 1. Desktop 1280x720 (Login)
     await page.setViewportSize({ width: 1280, height: 720 });
