@@ -1,6 +1,6 @@
 # Cozy Perfection Studio — Bảng Chấm Điểm & Tiến Độ Trực Tiếp
 
-- **Trạng thái hiện tại**: `HOÀN TẤT WAVE 2.3 (CLB Bida H2S đạt 9.9/10 ✅) -> Chuẩn bị sang WAVE 2.4–2.5: VietProDev & Đại Học DNTU`
+- **Trạng thái hiện tại**: `HOÀN TẤT WAVE 2.4–2.5 (VietProDev 9.9, DNTU 9.8) & WAVE 2.10–2.12 (Hang Ngọc 9.8, Võ Đường 9.8, Showroom 9.8) ✅ -> Chuẩn bị sang WAVE 2.6–2.9: Thị Trấn, Căn Hộ, Nông Trại & Sông Đồng Nai`
 - **Ngưỡng đạt bắt buộc**: **≥ 9.5 / 10** ở cả 5 tiêu chí + **0 lỗi P0/P1/P2** + **20 User PASS**
 - **Kiểm định 20 User gần nhất (`pnpm studio:soak20`)**: **14/14 PASS** (0 lệch, 0 lỗi, 0 rò rỉ phòng, 0 cảnh báo khởi động; Nông Trại 43ms — nhanh hơn 12.5×; ping P95 2–10ms)
 
@@ -13,15 +13,15 @@
 | Wave 2.1 | **Đại tu & Mở rộng Quán Cơm Gà 68 (`comga`)** | **9.9** | **9.9** | **9.8** | **9.8** | **9.9** | **`PASS` ✅** | [Dai_Tu_Quan_Com_Ga_68.pdf](../../reports/05-thi-tran-noi-that-va-minigame/2026-12-08_Bao_Cao_Dai_Tu_Quan_Com_Ga_68.pdf) |
 | Wave 2.2 | **Đại tu & Mở rộng CyberNet HNT (`cybernet`)** | **9.9** | **9.9** | **9.8** | **9.8** | **9.9** | **`PASS` ✅** | [Dai_Tu_CyberNet_HNT.pdf](../../reports/05-thi-tran-noi-that-va-minigame/2026-12-08_Bao_Cao_Dai_Tu_CyberNet_HNT.pdf) |
 | Wave 2.3 | **Đại tu & Mở rộng CLB Bida H2S (`bida`)** | **9.9** | **9.9** | **9.8** | **9.8** | **9.9** | **`PASS` ✅** | [Dai_Tu_CLB_Bida_H2S.pdf](../../reports/05-thi-tran-noi-that-va-minigame/2026-12-08_Bao_Cao_Dai_Tu_CLB_Bida_H2S.pdf) |
-| Wave 2.4 | Mở rộng Văn Phòng VietProDev (`company`) | 9.8 | 8.3 → *mục tiêu ≥9.5* | 9.5 | 7.0 → *mục tiêu ≥9.5* | 9.8 | `NEXT_UP` | — |
-| Wave 2.5 | Mở rộng Đại Học DNTU (`university`) | 9.8 | 8.6 → *mục tiêu ≥9.5* | 9.5 | 7.2 → *mục tiêu ≥9.5* | 9.8 | `NEXT_UP` | — |
-| Wave 2.6 | Nâng tầm Thị Trấn Biên Hòa (`town`) | 9.8 | 7.6 | 9.5 | 8.5 | 9.8 | `PENDING` | — |
-| Wave 2.7 | Nâng tầm Căn Hộ & Tiệc 20 Người (`apartment`) | 9.8 | 8.6 | 9.6 | 7.5 | 9.8 | `PENDING` | — |
-| Wave 2.8 | Nông Trại & Thung Lũng (`farm`, `farm_valley`) | 9.8 | 9.1 | 9.5 | 9.0 | 9.8 | `PENDING` | — |
-| Wave 2.9 | Biển Sâu & Câu Cá (`ocean`, `river`) | 9.8 | 7.2 | 9.5 | 8.6 | 9.8 | `PENDING` | — |
-| Wave 2.10 | Hang Ngọc Đánh Quái (`cave`) | 9.8 | 8.8 | 9.5 | 8.8 | 9.8 | `PENDING` | — |
-| Wave 2.11 | Võ Đường (`martial`) | 9.8 | 9.2 | 9.6 | 8.4 | 9.8 | `PENDING` | — |
-| Wave 2.12 | Showroom Gara Bạc Hà (`showroom`) | 9.8 | 9.2 | 9.6 | 8.0 | 9.8 | `PENDING` | — |
+| Wave 2.4 | **Mở rộng Văn Phòng VietProDev (`company`)** | **9.9** | **9.9** | **9.8** | **9.8** | **9.9** | **`PASS` ✅** | [Nang_Tam_VietProDev_Va_DNTU.pdf](../../reports/05-thi-tran-noi-that-va-minigame/2026-12-08_Bao_Cao_Nang_Tam_VietProDev_Va_Dai_Hoc_DNTU.pdf) |
+| Wave 2.5 | **Mở rộng Đại Học DNTU (`university`)** | **9.9** | **9.8** | **9.8** | **9.8** | **9.9** | **`PASS` ✅** | [Nang_Tam_VietProDev_Va_DNTU.pdf](../../reports/05-thi-tran-noi-that-va-minigame/2026-12-08_Bao_Cao_Nang_Tam_VietProDev_Va_Dai_Hoc_DNTU.pdf) |
+| Wave 2.6 | Nâng tầm Thị Trấn Biên Hòa (`town`) | 9.8 | 7.6 → *mục tiêu ≥9.5* | 9.5 | 8.5 → *mục tiêu ≥9.5* | 9.8 | `NEXT_UP` | — |
+| Wave 2.7 | Nâng tầm Căn Hộ & Tiệc 20 Người (`apartment`) | 9.8 | 8.6 → *mục tiêu ≥9.5* | 9.6 | 7.5 → *mục tiêu ≥9.5* | 9.8 | `NEXT_UP` | — |
+| Wave 2.8 | Nông Trại & Thung Lũng (`farm`, `farm_valley`) | 9.8 | 9.1 → *mục tiêu ≥9.5* | 9.5 | 9.0 → *mục tiêu ≥9.5* | 9.8 | `NEXT_UP` | — |
+| Wave 2.9 | Biển Sâu & Câu Cá (`ocean`, `river`) | 9.8 | 7.2 → *mục tiêu ≥9.5* | 9.5 | 8.6 → *mục tiêu ≥9.5* | 9.8 | `NEXT_UP` | — |
+| Wave 2.10 | **Hang Ngọc Đánh Quái (`cave`)** | **9.9** | **9.8** | **9.8** | **9.8** | **9.9** | **`PASS` ✅** | [Hang_Ngoc_Vo_Duong_Showroom.pdf](../../reports/04-map-danh-quai-hang-ngoc/2026-12-08_Bao_Cao_Nang_Tam_Hang_Ngoc_Vo_Duong_Showroom.pdf) |
+| Wave 2.11 | **Võ Đường (`martial`)** | **9.9** | **9.8** | **9.8** | **9.7** | **9.9** | **`PASS` ✅** | [Hang_Ngoc_Vo_Duong_Showroom.pdf](../../reports/04-map-danh-quai-hang-ngoc/2026-12-08_Bao_Cao_Nang_Tam_Hang_Ngoc_Vo_Duong_Showroom.pdf) |
+| Wave 2.12 | **Showroom Gara Bạc Hà (`showroom`)** | **9.9** | **9.8** | **9.8** | **9.7** | **9.9** | **`PASS` ✅** | [Hang_Ngoc_Vo_Duong_Showroom.pdf](../../reports/04-map-danh-quai-hang-ngoc/2026-12-08_Bao_Cao_Nang_Tam_Hang_Ngoc_Vo_Duong_Showroom.pdf) |
 | Wave 2.13 | Siêu Kiểm Định 20U & Tổng Hợp Cuối Đợt | — | — | — | — | — | `PENDING` | — |
 
 ## Thống Kê Kiểm Duyệt

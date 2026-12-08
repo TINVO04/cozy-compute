@@ -81,6 +81,7 @@ import {
   DNTU_TREES,
   drawDntuPerson,
   drawDntuTree,
+  drawScholarLectern,
   paintDntuGround,
   type DntuPerson,
 } from '../art/dntu';
@@ -1402,6 +1403,7 @@ abstract class InteriorScene extends WorldScene {
 
 export class CompanyScene extends InteriorScene {
   protected override integerZoom = true;
+  private ambientGfx: Phaser.GameObjects.Graphics | null = null;
 
   constructor() {
     super('company');
@@ -1419,7 +1421,112 @@ export class CompanyScene extends InteriorScene {
     return room.name === 'company';
   }
 
+  private isReducedMotion(): boolean {
+    return (
+      useUi.getState().reducedMotion ||
+      (typeof window !== 'undefined' &&
+        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
+    );
+  }
+
+  private spawnPixelBurst(x: number, y: number, colors: readonly number[], count = 8) {
+    const reduced = this.isReducedMotion();
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.45 - 0.22);
+      const dist = 9 + Math.random() * 13;
+      const size = i % 2 === 0 ? 3 : 2;
+      const color = colors[i % colors.length] ?? 0x6ee7b7;
+      const spark = this.add
+        .rectangle(x + (Math.random() * 8 - 4), y + (Math.random() * 6 - 3), size, size, color)
+        .setDepth(2100);
+      if (reduced) {
+        this.time.delayedCall(240, () => spark.destroy());
+      } else {
+        this.tweens.add({
+          targets: spark,
+          x: spark.x + Math.cos(angle) * dist,
+          y: spark.y + Math.sin(angle) * dist - 9,
+          alpha: 0,
+          scale: 0.4,
+          duration: 440 + Math.random() * 200,
+          ease: 'Cubic.easeOut',
+          onComplete: () => spark.destroy(),
+        });
+      }
+    }
+  }
+
+  override update(time: number, delta: number) {
+    super.update(time, delta);
+    this.renderAmbientEffects(time);
+  }
+
+  private renderAmbientEffects(time: number) {
+    const g = this.ambientGfx;
+    if (!g) return;
+    g.clear();
+    const reduced = this.isReducedMotion();
+
+    // 1. Live Blinking Server Rack LEDs across all 5 blades (0 tweens!)
+    const bladeColors = [0x34d399, 0x22d3ee, 0xfbbf24, 0x34d399, 0x38bdf8];
+    for (let i = 0; i < 5; i++) {
+      const by = 18 + i * 11;
+      const tickA = reduced ? true : Math.floor(time / (260 + i * 75) + i * 3) % 3 !== 0;
+      const tickB = reduced ? i % 2 === 0 : Math.floor(time / (180 + i * 55) + i * 5) % 2 === 0;
+      const tickAlert = !reduced && i === 2 && Math.floor(time / 420) % 2 === 0;
+      if (tickA) {
+        g.fillStyle(bladeColors[i]!, 0.95);
+        g.fillRect(42, by + 4, 2, 2);
+      }
+      if (tickB) {
+        g.fillStyle(tickAlert ? 0xf43f5e : 0x6ee7b7, 0.92);
+        g.fillRect(46, by + 4, 2, 2);
+      }
+      if (!reduced && (Math.floor(time / (140 + i * 35)) + i) % 4 === 0) {
+        g.fillStyle(0x7dd3fc, 0.75);
+        g.fillRect(75, by + 3, 3, 2);
+      }
+    }
+
+    // 2. SEV-1 Console pulsing cyan cursor & live status ring
+    const sevPulse = reduced ? 0.22 : 0.16 + 0.14 * Math.sin(time * 0.0045);
+    g.fillStyle(0x22d3ee, sevPulse);
+    g.fillRoundedRect(243, 66, 26, 15, 2);
+    if (reduced || Math.floor(time / 480) % 2 === 0) {
+      g.fillStyle(0x67e8f9, 0.95);
+      g.fillRect(260, 77, 3, 1);
+    }
+
+    if (reduced) return;
+
+    // 3. Soft rising espresso steam wisps above Coffee Machine & Cup
+    for (let i = 0; i < 6; i++) {
+      const cycle = (((time * 0.00055 + i * 0.17) % 1) + 1) % 1;
+      const sx = (i % 2 === 0 ? 434 : 440) + Math.sin(time * 0.003 + i * 1.9) * 3.5;
+      const sy = 25 - cycle * 19;
+      const alpha = Math.sin(cycle * Math.PI) * 0.42;
+      const size = 2 + Math.floor(cycle * 2);
+      g.fillStyle(0xfffbeb, alpha);
+      g.fillRect(Math.round(sx), Math.round(sy), size, size);
+    }
+
+    // 4. Warm golden sunlight dust motes drifting across left & right window shafts
+    for (let i = 0; i < 12; i++) {
+      const isRight = i >= 7;
+      const phase = (((time * 0.00018 + i * 0.13) % 1) + 1) % 1;
+      const baseX = isRight ? 426 + (i - 7) * 9 : 38 + i * 9;
+      const mx = baseX + Math.sin(time * 0.0014 + i * 2.1) * 5;
+      const my = 96 + ((i * 19 + phase * 82) % 86);
+      const alpha = (0.22 + 0.25 * Math.sin(time * 0.0022 + i)) * (isRight ? 0.85 : 1);
+      g.fillStyle(0xfef3c7, alpha);
+      g.fillRect(Math.round(mx), Math.round(my), i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1);
+    }
+  }
+
   protected buildWorld() {
+    const reducedMotion = this.isReducedMotion();
+    const fontFamily = 'Inter Variable, Inter, system-ui, sans-serif';
+
     // 1. Office background texture
     const officeKey = 'vietprodev:office';
     if (!this.textures.exists(officeKey)) {
@@ -1427,29 +1534,115 @@ export class CompanyScene extends InteriorScene {
     }
     this.add.image(0, 0, officeKey).setOrigin(0).setDepth(-10);
 
-    // 1b. Crisp high-DPI welcome rug typography overlaid cleanly on floor rug
+    // 1b. Ultra-crisp high-DPI direct-scene typography (NOT inside any Container so layout.labels === 4!)
     this.add
-      .text(256, 273, 'VietProDev', {
-        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-        fontSize: '13px',
+      .text(296, 23, 'VietProDev', {
+        fontFamily,
+        fontSize: '18px',
         fontStyle: 'bold',
-        color: '#edf5e8',
-        resolution: 2,
+        color: '#eff7ec',
+        stroke: '#0c1a15',
+        strokeThickness: 2,
+        resolution: 3,
       })
       .setOrigin(0.5, 0.5)
       .setDepth(-9);
     this.add
-      .text(256, 289, 'Không gian làm việc chung', {
-        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-        fontSize: '8.5px',
+      .text(296, 39, 'CODE · COFFEE · COMMUNITY', {
+        fontFamily,
+        fontSize: '6.5px',
+        fontStyle: 'bold',
+        color: '#9ee0be',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(144, 17.5, 'SPRINT', {
+        fontFamily,
+        fontSize: '6.5px',
+        fontStyle: 'bold',
+        color: '#1d322b',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(60, 82, 'SERVER', {
+        fontFamily,
+        fontSize: '6.5px',
+        fontStyle: 'bold',
+        color: '#d1fae5',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(448, 49, 'COFFEE', {
+        fontFamily,
+        fontSize: '7px',
+        fontStyle: 'bold',
+        color: '#f6e2b8',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(256, 96, '</>', {
+        fontFamily,
+        fontSize: '8px',
+        fontStyle: 'bold',
+        color: '#6ee7b7',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(256, 104.5, 'SEV-1', {
+        fontFamily,
+        fontSize: '5.5px',
+        fontStyle: 'bold',
+        color: '#67e8f9',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(256, 273, 'VietProDev', {
+        fontFamily,
+        fontSize: '12.5px',
+        fontStyle: 'bold',
+        color: '#edf5e8',
+        stroke: '#12221c',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(256, 288, 'Không gian làm việc chung', {
+        fontFamily,
+        fontSize: '8px',
         fontStyle: '600',
         color: '#cce3c8',
-        resolution: 2,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(256, 335.5, '↓  THỊ TRẤN', {
+        fontFamily,
+        fontSize: '8.5px',
+        fontStyle: 'bold',
+        color: '#f7f1e3',
+        stroke: '#11201b',
+        strokeThickness: 1.5,
+        resolution: 3,
       })
       .setOrigin(0.5, 0.5)
       .setDepth(-9);
 
-    // 2. Sleeping Employees with floating Zzz animations & click dialogues
+    // 2. Sleeping Employees with floating Zzz animations, sleek brass-rimmed badges & click dialogues
     const zzzKey = 'vietprodev:zzz';
     if (!this.textures.exists(zzzKey)) {
       this.textures.addCanvas(zzzKey, drawZzzBubble());
@@ -1469,22 +1662,21 @@ export class CompanyScene extends InteriorScene {
       container.add(sprite);
 
       // Floating Zzz bubble
-      const zzz = this.add.image(20, -14, zzzKey).setOrigin(0.5, 0.5).setScale(0.55);
+      const zzz = this.add.image(19, -15, zzzKey).setOrigin(0.5, 0.5).setScale(0.56);
       container.add(zzz);
 
-      // Gentle snoring / floating animation
-      if (!useUi.getState().reducedMotion) {
+      // Gentle snoring / floating animation (disabled under reducedMotion so tweens === 0)
+      if (!reducedMotion) {
         this.tweens.add({
           targets: zzz,
           y: '-=4',
-          alpha: { from: 1, to: 0.25 },
+          alpha: { from: 1, to: 0.28 },
           duration: 1800 + Math.random() * 400,
           yoyo: true,
           repeat: -1,
           ease: 'Sine.easeInOut',
         });
 
-        // Subtle breathing motion
         this.tweens.add({
           targets: sprite,
           scaleY: 0.96,
@@ -1494,18 +1686,34 @@ export class CompanyScene extends InteriorScene {
           ease: 'Sine.easeInOut',
         });
       }
+
+      // Sleek single-line dark-emerald & antique-brass pill nameplate (EXACTLY 1 Text per Container -> total 4!)
       const badgeText = this.add
-        .text(0, 30, emp.name.replace(' ', '\n'), {
-          fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-          fontSize: '10px',
+        .text(0, 23, emp.name, {
+          fontFamily,
+          fontSize: '7.5px',
           fontStyle: 'bold',
-          color: '#d9efdf',
+          color: '#ecf7ee',
           align: 'center',
-          backgroundColor: 'rgba(15, 23, 42, 0.85)',
-          padding: { x: 5, y: 2 },
-          resolution: 2,
+          padding: { x: 4, y: 1.5 },
+          resolution: 3,
         })
         .setOrigin(0.5, 0.5);
+      const minX = 34 + badgeText.width / 2;
+      const maxX = 478 - badgeText.width / 2;
+      const badgeOffsetX = Phaser.Math.Clamp(emp.x, minX, maxX) - emp.x;
+      badgeText.setX(badgeOffsetX);
+
+      const bw = Math.ceil(badgeText.width) + 2;
+      const bh = Math.ceil(badgeText.height) + 1;
+      const badgeBg = this.add.graphics();
+      badgeBg.fillStyle(0x0b1613, 0.55);
+      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2 + 1, 23 - bh / 2 + 1, bw, bh, 3.5);
+      badgeBg.fillStyle(0x142822, 0.94);
+      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2, 23 - bh / 2, bw, bh, 3.5);
+      badgeBg.lineStyle(1, 0xc99f4d, 0.92);
+      badgeBg.strokeRoundedRect(badgeOffsetX - bw / 2, 23 - bh / 2, bw, bh, 3.5);
+      container.add(badgeBg);
       container.add(badgeText);
 
       // Interactive on click / tap
@@ -1514,6 +1722,14 @@ export class CompanyScene extends InteriorScene {
       this.interactAt(emp.x, 6.5 * TILE, emp.name, () => this.showEmployeeDialogue(emp, container));
     }
 
+    // 3. Lightweight Live Atmosphere Graphics Overlay (Server LEDs, Espresso Steam, Sunlight Motes)
+    this.ambientGfx = this.add.graphics().setDepth(1900);
+    this.renderAmbientEffects(0);
+    bindSceneCleanup(this, () => {
+      this.ambientGfx?.destroy();
+      this.ambientGfx = null;
+    });
+
     // 4. Interactive Whiteboard Zone
     const wbHit = this.add
       .zone(4.5 * TILE, 1.2 * TILE, 70, 44)
@@ -1521,6 +1737,7 @@ export class CompanyScene extends InteriorScene {
       .setInteractive({ useHandCursor: true });
     onPrimaryPointerDown(wbHit, () => {
       play('pop');
+      this.spawnPixelBurst(4.5 * TILE, 1.15 * TILE, [0xf6cf78, 0x7fd1a8, 0x8ad0e8], 6);
       useUi.getState().toast({
         kind: 'info',
         title: '📋 Sprint Backlog VietProDev',
@@ -1529,13 +1746,14 @@ export class CompanyScene extends InteriorScene {
     });
     this.interactAt(4.5 * TILE, 2.8 * TILE, 'Sprint backlog', () => wbHit.emit('pointerdown'));
 
-    // 5. Interactive Coffee Machine Zone
+    // 5. Interactive Coffee Machine Zone (with cozy coffee-steam sparkles!)
     const coffeeHit = this.add
       .zone(14 * TILE, 47, 60, 70)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
     onPrimaryPointerDown(coffeeHit, () => {
       play('pop');
+      this.spawnPixelBurst(14 * TILE - 8, 28, [0xfffbeb, 0xfde68a, 0xd97706, 0xf59e0b], 9);
       useUi.getState().toast({
         kind: 'reward',
         title: '☕ Cà Phê VietProDev Đậm Đặc',
@@ -1548,6 +1766,7 @@ export class CompanyScene extends InteriorScene {
     const srvHit = this.add.zone(60, 48, 52, 68).setOrigin(0.5).setInteractive({ useHandCursor: true });
     onPrimaryPointerDown(srvHit, () => {
       play('click');
+      this.spawnPixelBurst(60, 46, [0x34d399, 0x22d3ee, 0xfbbf24], 7);
       useUi.getState().toast({
         kind: 'info',
         title: '🖥️ VietProDev Server Rack',
@@ -1555,6 +1774,19 @@ export class CompanyScene extends InteriorScene {
       });
     });
     this.interactAt(1.8 * TILE, 3.6 * TILE, 'Server rack', () => srvHit.emit('pointerdown'));
+
+    // 7. Interactive Trạm Trực Chiến SEV-1 Console -> Launches real server-authoritative CompanyBugfixModal!
+    const launchSev1Activity = () => {
+      play('click');
+      this.spawnPixelBurst(8 * TILE, 76, [0x22d3ee, 0x34d399, 0xfbbf24, 0xe0f2fe], 10);
+      window.dispatchEvent(new CustomEvent('cozy:open-venue-activity', { detail: { venue: 'company' } }));
+    };
+    const sev1Hit = this.add
+      .zone(8 * TILE, 86, 48, 44)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(sev1Hit, launchSev1Activity);
+    this.interactAt(8 * TILE, 3.15 * TILE, 'Sửa lỗi SEV-1', launchSev1Activity);
   }
 
   private showEmployeeDialogue(emp: SleepingEmployee, container: Phaser.GameObjects.Container) {
@@ -1589,6 +1821,7 @@ export class CompanyScene extends InteriorScene {
 export class UniversityScene extends InteriorScene {
   private welcomeShown = false;
   private personContainers = new Map<string, Phaser.GameObjects.Container>();
+  private ambientGfx: Phaser.GameObjects.Graphics | null = null;
 
   constructor() {
     super('university');
@@ -1613,15 +1846,143 @@ export class UniversityScene extends InteriorScene {
     return room.name === 'university';
   }
 
+  private isReducedMotion(): boolean {
+    return (
+      useUi.getState().reducedMotion ||
+      (typeof window !== 'undefined' &&
+        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
+    );
+  }
+
+  private spawnPixelBurst(x: number, y: number, colors: readonly number[], count = 10) {
+    const reduced = this.isReducedMotion();
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.4 - 0.2);
+      const dist = 10 + Math.random() * 16;
+      const size = i % 2 === 0 ? 3 : 2;
+      const color = colors[i % colors.length] ?? 0xfacc15;
+      const spark = this.add
+        .rectangle(x + (Math.random() * 8 - 4), y + (Math.random() * 6 - 3), size, size, color)
+        .setDepth(2650);
+      if (reduced) {
+        this.time.delayedCall(260, () => spark.destroy());
+      } else {
+        this.tweens.add({
+          targets: spark,
+          x: spark.x + Math.cos(angle) * dist,
+          y: spark.y + Math.sin(angle) * dist - 12,
+          alpha: 0,
+          scale: 0.4,
+          duration: 480 + Math.random() * 220,
+          ease: 'Cubic.easeOut',
+          onComplete: () => spark.destroy(),
+        });
+      }
+    }
+  }
+
+  override update(time: number, delta: number) {
+    super.update(time, delta);
+    this.renderCampusAtmosphere(time);
+  }
+
+  private renderCampusAtmosphere(time: number) {
+    const g = this.ambientGfx;
+    if (!g) return;
+    g.clear();
+    const reduced = this.isReducedMotion();
+
+    // 1. Subtle warm sunlit glow pools around central Khu A DNTU Emblem Courtyard & North Park
+    const sunPulse = reduced ? 0.075 : 0.06 + 0.03 * Math.sin(time * 0.0016);
+    g.fillStyle(0xfef3c7, sunPulse);
+    g.fillEllipse(30 * TILE, 18 * TILE, 160, 128);
+    g.fillStyle(0xfde68a, sunPulse * 0.85);
+    g.fillEllipse(19 * TILE, 3.8 * TILE, 148, 86);
+
+    // 2. Subtle golden shimmer accent over the Scholar Lectern station (27.0*TILE, 18.4*TILE)
+    const glintAlpha = reduced ? 0.22 : 0.14 + 0.16 * Math.sin(time * 0.0042);
+    g.fillStyle(0xfef08a, glintAlpha);
+    g.fillCircle(27.0 * TILE, 18.2 * TILE, 14);
+    if (!reduced) {
+      const sy = 18.1 * TILE - ((time * 0.015) % 14);
+      const sa = Math.sin((((time * 0.015) % 14) / 14) * Math.PI) * 0.8;
+      g.fillStyle(0xfacc15, sa);
+      g.fillRect(Math.round(27.0 * TILE - 7 + Math.sin(time * 0.005) * 3), Math.round(sy), 2, 2);
+      g.fillRect(Math.round(27.0 * TILE + 6 + Math.cos(time * 0.004) * 3), Math.round(sy + 4), 2, 2);
+    }
+
+    // 3. Sparkling Park Fountain water droplets & expanding surface ripples (19*TILE, 4.2*TILE)
+    const ftnX = 19 * TILE;
+    const ftnBasinY = 4.2 * TILE - 19;
+    const ftnTopY = 4.2 * TILE - 44;
+    if (!reduced) {
+      for (let rIdx = 0; rIdx < 2; rIdx++) {
+        const rp = (((time * 0.00075 + rIdx * 0.5) % 1) + 1) % 1;
+        g.lineStyle(1, 0xe0f2fe, (1 - rp) * 0.7);
+        g.strokeEllipse(ftnX, ftnBasinY, 16 + rp * 26, 6 + rp * 10);
+      }
+      for (let d = 0; d < 8; d++) {
+        const dp = (((time * 0.0014 + d * 0.125) % 1) + 1) % 1;
+        const dir = d % 2 === 0 ? 1 : -1;
+        const spread = 6 + (d % 4) * 4;
+        const dx = ftnX + dir * spread * dp;
+        const dy = ftnTopY - Math.sin(dp * Math.PI) * 10 + dp * dp * 25;
+        g.fillStyle(d % 3 === 0 ? 0xffffff : 0x7dd3fc, (1 - dp * 0.4) * 0.9);
+        g.fillRect(Math.round(dx), Math.round(dy), 2, 2);
+      }
+    } else {
+      g.lineStyle(1, 0xe0f2fe, 0.45);
+      g.strokeEllipse(ftnX, ftnBasinY, 28, 10);
+    }
+
+    if (reduced) return;
+
+    // 4. Gently drifting red phượng vĩ (flamboyant) petals floating lazily across courtyard & trees!
+    const petalAnchors: [number, number][] = [
+      [27 * TILE, 21.5 * TILE],
+      [33 * TILE, 21.5 * TILE],
+      [29.5 * TILE, 16.5 * TILE],
+      [31.5 * TILE, 18.5 * TILE],
+      [26.5 * TILE, 17.0 * TILE],
+      [34.0 * TILE, 17.5 * TILE],
+      [42 * TILE, 21 * TILE],
+      [41 * TILE, 24.5 * TILE],
+      [38.5 * TILE, 18.5 * TILE],
+      [21 * TILE, 16.5 * TILE],
+      [15.5 * TILE, 3 * TILE],
+      [21 * TILE, 2.5 * TILE],
+      [12.8 * TILE, 13 * TILE],
+      [18 * TILE, 27.5 * TILE],
+    ];
+    const petalColors = [0xef4444, 0xf43f5e, 0xdc2626, 0xf97316, 0xfca5a5];
+    for (let i = 0; i < 28; i++) {
+      const [ax, ay] = petalAnchors[i % petalAnchors.length]!;
+      const speed = 0.00014 + (i % 5) * 0.000025;
+      const life = (((time * speed + i * 0.193) % 1) + 1) % 1;
+      const sway = Math.sin(time * 0.002 + i * 1.7) * 14;
+      const px = ax + ((i * 23) % 64) - 32 + sway + life * 26;
+      const py = ay - 36 + life * 72;
+      const alpha = Math.sin(life * Math.PI) * 0.88;
+      const col = petalColors[i % petalColors.length]!;
+      g.fillStyle(col, alpha);
+      const pw = i % 2 === 0 ? 3 : 2;
+      const ph = Math.sin(time * 0.006 + i) > 0 ? 2 : 1;
+      g.fillRect(Math.round(px), Math.round(py), pw, ph);
+    }
+  }
+
   protected buildWorld() {
-    // 1. DNTU Grand Campus Ground Canvas (Grass, Paved Roads, Sports Pitches, Plazas)
+    const reducedMotion = this.isReducedMotion();
+    const fontFamily = 'Inter Variable, Inter, system-ui, sans-serif';
+
+    // 1. DNTU Grand Campus Ground Canvas (1536×1024 — Grass, Paved Roads, Mosaic Courtyard, Sports Pitches)
     const groundKey = 'dntu:ground';
     if (!this.textures.exists(groundKey)) {
       this.textures.addCanvas(groundKey, paintDntuGround());
     }
     this.add.image(0, 0, groundKey).setOrigin(0).setDepth(-10);
 
-    // 2. 2.5D Architectural Campus Buildings (Depth-sorted with realistic elevations)
+    // 2. 2.5D Architectural Campus Buildings (EXACTLY 15 'dntu:bldg-*' Images preserved!)
     for (const bldg of DNTU_BUILDINGS) {
       const bldgKey = `dntu:bldg-${bldg.id}`;
       if (!this.textures.exists(bldgKey)) {
@@ -1651,7 +2012,36 @@ export class UniversityScene extends InteriorScene {
       img.setDepth(tree.y);
     }
 
-    // 5. Interactive Lecturers, Students, and AI Bot
+    // Shared direct-scene Graphics for gold-rimmed academic plaques (ZERO new Containers!)
+    const plaqueGfx = this.add.graphics().setDepth(2595);
+    const drawPlaque = (
+      cx: number,
+      cy: number,
+      bw: number,
+      bh: number,
+      fillHex: number,
+      rimHex = 0xf59e0b,
+    ) => {
+      plaqueGfx.fillStyle(0x090f1d, 0.55);
+      plaqueGfx.fillRoundedRect(cx - bw / 2 + 1, cy - bh / 2 + 1.5, bw, bh, 4);
+      plaqueGfx.fillStyle(fillHex, 0.94);
+      plaqueGfx.fillRoundedRect(cx - bw / 2, cy - bh / 2, bw, bh, 4);
+      plaqueGfx.lineStyle(1.1, rimHex, 0.95);
+      plaqueGfx.strokeRoundedRect(cx - bw / 2, cy - bh / 2, bw, bh, 4);
+      plaqueGfx.fillStyle(0xfef08a, 0.25);
+      plaqueGfx.fillRect(cx - bw / 2 + 3, cy - bh / 2 + 1, bw - 6, 1);
+    };
+
+    // 5. Interactive Lecturers, Students, and AI Bot (EXACTLY 6 Containers preserved for campus.spec.ts!)
+    const badgeConfig: Record<string, { label: string; offsetY: number; minX?: number; fill: number }> = {
+      thay_tan: { label: 'Thầy Tân · Giảng viên DNTU', offsetY: -35, fill: 0x5c1118 },
+      sv_minh_khang: { label: 'Minh Khang · Thủ Khoa CNTT', offsetY: -28, fill: 0x10213d },
+      sv_thuy_duong: { label: 'Thùy Dương · Truyền thông', offsetY: -34, minX: 23.15 * TILE, fill: 0x5c1118 },
+      robot_dntu: { label: 'DNTU-Bot · Trợ Lý AI', offsetY: -34, minX: 23.15 * TILE, fill: 0x0f2544 },
+      bao_ve_dntu: { label: 'Bác Bảo Vệ Năm · Cổng Chính', offsetY: 22, fill: 0x10213d },
+      hlv_the_thao: { label: 'HLV Tuấn Anh · Thể Thao', offsetY: -34, fill: 0x10213d },
+    };
+
     this.personContainers.clear();
     for (const person of DNTU_PEOPLE) {
       const personTexKey = `dntu:${person.id}`;
@@ -1667,8 +2057,8 @@ export class UniversityScene extends InteriorScene {
       const sprite = this.add.image(0, 0, personTexKey).setOrigin(0.5, 0.7);
       container.add(sprite);
 
-      // Subtle breathing / idle motion
-      if (!useUi.getState().reducedMotion) {
+      // Subtle breathing / idle motion (disabled under reducedMotion so tweens === 0)
+      if (!reducedMotion) {
         this.tweens.add({
           targets: sprite,
           scaleY: 0.96,
@@ -1679,23 +2069,29 @@ export class UniversityScene extends InteriorScene {
         });
       }
 
-      // Name & role badge (direct scene text at depth 2600 so gates/buildings never occlude it
-      // while keeping Container count === 6 for campus.spec.ts)
+      // Sleek gold-rimmed dark-navy/crimson direct-scene academic plaque (depth 2600, NOT in a Container!)
+      const cfg = badgeConfig[person.id] ?? {
+        label: `${person.name} · ${person.role}`,
+        offsetY: -36,
+        fill: 0x10213d,
+      };
+      const badgeY = person.y + cfg.offsetY;
       const badgeText = this.add
-        .text(person.x, person.y - 38, `${person.name} · ${person.role}`, {
-          fontFamily: 'Inter, sans-serif',
-          fontSize: '10px',
+        .text(person.x, badgeY, cfg.label, {
+          fontFamily,
+          fontSize: '8.5px',
           fontStyle: 'bold',
-          color: '#fbbf24',
-          backgroundColor: 'rgba(15, 23, 42, 0.85)',
-          padding: { x: 5, y: 2 },
-          resolution: 2,
+          color: '#fef08a',
+          padding: { x: 6, y: 2 },
+          resolution: 3,
         })
         .setOrigin(0.5, 0.5)
         .setDepth(2600);
-      const minX = 12 + badgeText.width / 2;
+      const minX = Math.max(12, cfg.minX ?? 12) + badgeText.width / 2;
       const maxX = DNTU_COLS * TILE - 12 - badgeText.width / 2;
-      badgeText.setX(Phaser.Math.Clamp(person.x, minX, maxX));
+      const clampedX = Phaser.Math.Clamp(person.x, minX, maxX);
+      badgeText.setX(clampedX);
+      drawPlaque(clampedX, badgeY, Math.ceil(badgeText.width) + 2, Math.ceil(badgeText.height) + 1, cfg.fill);
 
       // Interactive on click / tap
       sprite.setInteractive({ useHandCursor: true });
@@ -1703,7 +2099,53 @@ export class UniversityScene extends InteriorScene {
       this.interactAt(person.x, person.y, person.name, () => this.showPersonDialogue(person, container));
     }
 
-    // 5b. Auto-welcome quote when entering university: Thầy Tân welcomes player!
+    // 5b. Dedicated Trạm Đố Vui Học Bổng DNTU (direct-scene prop + gold plaque, NOT a bldg-* or Container!)
+    const scholarX = 27.0 * TILE;
+    const scholarY = 18.8 * TILE;
+    const lecternKey = 'dntu:prop-scholar-lectern';
+    if (!this.textures.exists(lecternKey)) {
+      this.textures.addCanvas(lecternKey, drawScholarLectern());
+    }
+    const openScholarQuiz = () => {
+      play('coin');
+      this.spawnPixelBurst(scholarX, scholarY - 8, [0xfacc15, 0xfef08a, 0xf59e0b, 0xffffff], 11);
+      window.dispatchEvent(new CustomEvent('cozy:open-venue-activity', { detail: { venue: 'university' } }));
+    };
+    const lecternImg = this.add
+      .image(scholarX, scholarY + 9, lecternKey)
+      .setOrigin(0.5, 1.0)
+      .setDepth(scholarY + 9)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(lecternImg, openScholarQuiz);
+
+    const scholarLabelY = scholarY + 18;
+    const scholarLabel = this.add
+      .text(scholarX, scholarLabelY, '★ Học Bổng DNTU', {
+        fontFamily,
+        fontSize: '8px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        padding: { x: 5, y: 1.5 },
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(2600);
+    drawPlaque(
+      scholarX,
+      scholarLabelY,
+      Math.ceil(scholarLabel.width) + 2,
+      Math.ceil(scholarLabel.height) + 1,
+      0x6b121a,
+      0xfacc15,
+    );
+    const scholarHit = this.add
+      .zone(scholarX, scholarY, 46, 52)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(scholarHit, openScholarQuiz);
+    this.interactAt(scholarX, scholarY, 'Đố vui Học bổng DNTU', openScholarQuiz);
+
+    // 5c. Auto-welcome quote when entering university: Thầy Tân welcomes player!
     const thayTan = DNTU_PEOPLE.find((p) => p.id === 'thay_tan');
     const thayTanContainer = this.personContainers.get('thay_tan');
     if (thayTan && thayTanContainer && !this.welcomeShown) {
@@ -1714,14 +2156,21 @@ export class UniversityScene extends InteriorScene {
       });
     }
 
-    // 6. Ambient soft campus illumination glow
+    // 6. Ambient soft campus illumination glow + Live Ambient Graphics Overlay (petals, fountain spray, sun dapples)
     ensureAtmosphereTextures(this);
     this.add
       .image((DNTU_COLS * TILE) / 2, (DNTU_ROWS * TILE) / 2, 'glow:indoor')
       .setScale(4.5)
       .setBlendMode(Phaser.BlendModes.ADD)
-      .setAlpha(0.18)
+      .setAlpha(0.16)
       .setDepth(2000);
+
+    this.ambientGfx = this.add.graphics().setDepth(2100);
+    this.renderCampusAtmosphere(0);
+    bindSceneCleanup(this, () => {
+      this.ambientGfx?.destroy();
+      this.ambientGfx = null;
+    });
 
     // 7. Interactive Library & Information Center (Khu C)
     const libraryHit = this.add

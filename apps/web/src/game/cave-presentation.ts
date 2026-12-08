@@ -291,13 +291,36 @@ export class CavePresentation {
       this.motes.fillStyle(0xfff4cc, 0.38 + flicker * 0.34).fillRect(torch.x - 1, torch.y - 4, 2, 5);
     }
 
-    // Floor 0 Special Landmarks: Cozy Flickering Campfire Flames & Ancient Gate Swirling Rune Portal!
+    // Floor 0 Special Landmarks: Cozy Flickering Campfire Flames, Forge Chimney Sparks & Smoke, Furnace Spill, and Ancient Gate Portal!
     if (layout.isCamp) {
       const fx = 612;
       const fy = 569;
       const sway = reduced ? 0 : Math.sin(time / 95) * 2.5;
       const hBoost = reduced ? 0 : Math.sin(time / 68) * 3;
       this.warnings.fillStyle(0xff8c2b, 0.08 + flicker * 0.05).fillEllipse(fx, fy + 4, 150, 88);
+      // Warm breathing blacksmith furnace spill halo outside Forge arch (603, 294)
+      this.warnings.fillStyle(0xff8f2b, 0.09 + flicker * 0.06).fillEllipse(603, 304, 134, 62);
+      this.warnings.fillStyle(0xffd466, 0.06 + flicker * 0.05).fillEllipse(603, 292, 72, 30);
+
+      // Rising warm smoke puffs & chimney ember sparks from Forge stone chimney (604, 82)
+      const chX = 604;
+      const chY = 78;
+      for (let i = 0; i < 5; i++) {
+        const p = reduced ? 0.16 + i * 0.18 : (time * 0.00032 + i * 0.2) % 1;
+        const sx = chX + p * 26 + Math.sin(p * 4.2 + i * 1.9) * 5;
+        const sy = chY - p * 48;
+        const sr = 6 + p * 11;
+        const smokeAlpha = (1 - p) * (reduced ? 0.24 : 0.32);
+        this.motes.fillStyle(i % 2 === 0 ? 0xf1e5d3 : 0xd8e0e8, smokeAlpha).fillCircle(sx, sy, sr);
+      }
+      for (let i = 0; i < 7; i++) {
+        const p = reduced ? 0.12 + i * 0.13 : (time * 0.00062 + i * 0.14) % 1;
+        const ex = chX - 5 + (i % 3) * 5 + p * 18 + Math.sin(p * 6 + i * 2.1) * 7;
+        const ey = chY - 2 - p * 56;
+        const emberCol = i % 2 === 0 ? 0xfef08a : 0xff8a2b;
+        this.motes.fillStyle(emberCol, (1 - p) * 0.95).fillRect(ex, ey, 2.5, 2.5);
+      }
+
       // Layered flame tongues
       this.motes
         .fillStyle(0xea580c, 0.9)
@@ -318,7 +341,48 @@ export class CavePresentation {
       this.drawActivePortalVortex(CAVE_GATE.x, 275, 0x5eead4, time, reduced);
     }
 
-    // Biome-tailored floating particles (28 motes across 1280×800)
+    // Pulsing 4-point crystal diamond glints on all crystal_cluster & ice_shard props (0 tweens!)
+    const drawCrystalGlint = (gx: number, gy: number, color: number, phaseSeed: number) => {
+      const wave = reduced
+        ? 0.65
+        : 0.35 + Math.pow(Math.max(0, Math.sin(time * 0.0038 + phaseSeed)), 2) * 0.65;
+      const arm = 2 + Math.round(wave * 3.2);
+      this.warnings.fillStyle(color, 0.05 + wave * 0.07).fillEllipse(gx, gy + 12, 42, 20);
+      this.motes.fillStyle(color, 0.4 + wave * 0.55).fillRect(gx - arm, gy, arm * 2 + 1, 1);
+      this.motes.fillStyle(color, 0.4 + wave * 0.55).fillRect(gx, gy - arm, 1, arm * 2 + 1);
+      this.motes.fillStyle(0xffffff, 0.55 + wave * 0.45).fillRect(gx - 1, gy - 1, 3, 3);
+    };
+
+    for (let i = 0; i < layout.decorProps.length; i++) {
+      const prop = layout.decorProps[i]!;
+      if (prop.kind === 'crystal_cluster' || prop.kind === 'ice_shard') {
+        const s = prop.scale ?? 1;
+        const col = prop.color ?? (prop.kind === 'ice_shard' ? 0xbae6fd : accentHex);
+        drawCrystalGlint(prop.x, prop.y - Math.round(18 * s), col, i * 1.9 + prop.x * 0.05);
+      }
+    }
+    if (layout.isCamp) {
+      // Extra glints on the Gate flanking crystals & ore-clearing mineral veins
+      drawCrystalGlint(1192, 314, 0x5eead4, 1.1);
+      drawCrystalGlint(1168, 376, 0x2dd4bf, 2.4);
+      drawCrystalGlint(932, 330, 0x38bdf8, 3.7);
+      drawCrystalGlint(992, 456, 0x5eead4, 4.9);
+      drawCrystalGlint(952, 510, 0xfbbf24, 5.8);
+      drawCrystalGlint(802, 510, 0x5eead4, 6.6);
+    } else {
+      // Stronger biome floor ambient light pools on dungeon floors (Floors 1..18)
+      const drift = reduced ? 0 : Math.sin(time * 0.0009) * 26;
+      const poolAlpha = reduced ? 0.055 : 0.05 + Math.sin(time * 0.0018) * 0.025;
+      this.warnings.fillStyle(accentHex, poolAlpha).fillEllipse(340 + drift, 260, 220, 110);
+      this.warnings.fillStyle(accentHex, poolAlpha * 0.9).fillEllipse(860 - drift, 530, 240, 120);
+      if (particleKind === 'ember' || particleKind === 'void_mote') {
+        this.warnings
+          .fillStyle(particleKind === 'ember' ? 0xf97316 : 0xc084fc, poolAlpha * 1.15)
+          .fillEllipse(604, 408, 310, 150);
+      }
+    }
+
+    // Biome-tailored floating particles (36 motes across 1280×800 with subtle luminous halos)
     const moteColor =
       state.floor === 0
         ? 0xfef08a
@@ -334,7 +398,7 @@ export class CavePresentation {
                   ? 0xc084fc
                   : accentHex;
 
-    for (let i = 0; i < 28; i++) {
+    for (let i = 0; i < 36; i++) {
       const driftX = reduced
         ? 0
         : particleKind === 'snow'
@@ -350,8 +414,12 @@ export class CavePresentation {
 
       const x = 80 + ((((i * 173.41 + driftX) % 1120) + 1120) % 1120);
       const y = 112 + ((((i * 119.83 + driftY) % 596) + 596) % 596);
-      const sz = particleKind === 'void_mote' || i % 5 === 0 ? 2 : 1.5;
-      this.motes.fillStyle(moteColor, 0.18 + (i % 3) * 0.09).fillRect(x, y, sz, sz);
+      const sz = particleKind === 'void_mote' || i % 4 === 0 ? 2.5 : 1.5;
+      const alpha = 0.22 + (i % 3) * 0.11;
+      if (i % 4 === 0) {
+        this.motes.fillStyle(moteColor, alpha * 0.32).fillCircle(x + sz * 0.5, y + sz * 0.5, 4.5);
+      }
+      this.motes.fillStyle(moteColor, alpha).fillRect(x, y, sz, sz);
     }
   }
 

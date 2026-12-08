@@ -37,3 +37,8 @@
 - Mở rộng CLB Bida H2S lên `20×13` (`640×416px`), 4 bàn thi đấu quốc tế (Pool 8-Ball, Carom 3 Băng, VIP Pool, Chung Kết H2S), sàn gỗ óc chó, thảm đỏ bi 8 vàng, 6 đèn tường đồng, quầy bar espresso bốc khói, bảng tỉ số trực tiếp + 2 tủ cúp vàng, giá 8 cơ Carbon Pro + phấn lơ Kamui, 2 góc sofa da khán giả và 5 NPC sống động.
 - Kiểm định: `bida` 20 người chơi PASS (`ping P95=13ms`, 0 lỗi, 0 lệch), `venues.spec.ts` + `bida.spec.ts` 6/6 PASS, Visual Critic chấm **9.9/10**, xuất & duyệt PDF 3 trang `2026-12-08_Bao_Cao_Dai_Tu_CLB_Bida_H2S.pdf`.
 - **Bước kế tiếp**: Đẩy live Wave 2.3 và triển khai ngay **Wave 2.4–2.5: Nâng Tầm Văn Phòng VietProDev & Đại Học DNTU**!
+
+## 2026-12-08 (Chiều) — Hoàn Tất Wave 2.4–2.5 (VietProDev 9.9, DNTU 9.8) & Wave 2.10–2.12 (Hang Ngọc 9.8, Võ Đường 9.8, Showroom 9.8) ✅
+- **5 bản đồ lớn đồng loạt đạt 9.8–9.9/10** và pass 100% E2E (`interior-render`, `campus`, `cave`, `martial`, `showroom` — tổng 17/17 E2E PASS + 7/7 unit test + 20-user soak PASS).
+- Đã xuất & soi duyệt từng trang 2 cuốn PDF tạp chí mới: `2026-12-08_Bao_Cao_Nang_Tam_VietProDev_Va_Dai_Hoc_DNTU.pdf` (4 trang) và `2026-12-08_Bao_Cao_Nang_Tam_Hang_Ngoc_Vo_Duong_Showroom.pdf` (4 trang).
+- **Bước kế tiếp**: Đẩy live 5 bản đồ lên `master`, rồi tiến hành 4 bản đồ cuối cùng (**Wave 2.6–2.7 Thị Trấn & Căn Hộ + Wave 2.8–2.9 Nông Trại/Thung Lũng & Sông Đồng Nai/Biển Sâu**) và **Wave 2.13 Siêu Kiểm Định 20 Người Chơi + Cuốn PDF Tổng Hợp Cuối Đợt**!

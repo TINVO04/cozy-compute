@@ -33,6 +33,7 @@ export class MartialScene extends WorldScene {
   protected buildWorld() {
     this.exiting = false;
     this.snapshot = null;
+    this.cameras.main.setBackgroundColor('#1c302f');
     useUi.getState().setZone(null);
     paintMartialHall(this);
     this.health = this.add.graphics().setDepth(4000);
@@ -97,6 +98,20 @@ export class MartialScene extends WorldScene {
     }
     g.clear();
     this.hadHealthBars = true;
+    // Pulsing golden-jade dueling aura around the Yin-Yang ring (480, 355, r=196) inside existing Graphics
+    const reduced = useUi.getState().reducedMotion;
+    const pulse = reduced ? 0.55 : 0.4 + Math.sin(time * 0.0042) * 0.35;
+    g.lineStyle(4, 0x5eead4, 0.14 + pulse * 0.18).strokeEllipse(480, 355, 404, 384);
+    g.lineStyle(2, 0xf6ca6b, 0.28 + pulse * 0.32).strokeEllipse(480, 355, 392, 372);
+    if (!reduced) {
+      const orbit = time * 0.0014;
+      for (let i = 0; i < 4; i++) {
+        const a = orbit + (i * Math.PI) / 2;
+        const ox = 480 + Math.cos(a) * 196;
+        const oy = 355 + Math.sin(a) * 186;
+        g.fillStyle(i % 2 === 0 ? 0xfce39c : 0x86efdc, 0.72).fillCircle(ox, oy, 3);
+      }
+    }
     const players = net.room?.state?.players;
     for (const f of this.snapshot?.fighters ?? []) {
       if (f.sid !== match.a && f.sid !== match.b) continue;

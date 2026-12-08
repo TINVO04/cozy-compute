@@ -211,45 +211,80 @@ export function buildShowroomTexture(scene: Phaser.Scene): string {
   r('#101619', 500, 40, 108, 30);
   r('#211b12', 502, 42, 104, 26);
   r('#3b2d18', 503, 43, 102, 24);
+  // Brushed gold corner accent pins on price board
+  r('#d4af37', 501, 41, 2, 2);
+  r('#d4af37', 605, 41, 2, 2);
+  r('#d4af37', 501, 67, 2, 2);
+  r('#d4af37', 605, 67, 2, 2);
   ctx.save();
   ctx.font = 'bold 7px monospace';
   ctx.fillStyle = '#ffd54f';
   ctx.textAlign = 'center';
   ctx.fillText('BẢNG GIÁ NIÊM YẾT', 554, 49, 98);
-  ctx.textAlign = 'left';
   ctx.font = 'bold 6px monospace';
   ctx.fillStyle = '#69f0ae';
-  ctx.fillText('MINT: 1,200Xu · SUN: 3.2K', 506, 57, 96);
+  ctx.fillText('FERRARI · ROLLS-ROYCE', 554, 57, 98);
   ctx.fillStyle = '#ff8a80';
-  ctx.fillText('SAN HÔ: 700Xu · MÂY: 200Xu', 506, 64, 96);
+  ctx.fillText('DUCATI · VESPA', 554, 64, 98);
   ctx.restore();
   line('rgba(255, 255, 255, 0.2)', 506, 44, 530, 66, 2);
 
-  // Framed technical blueprints (x: 146 to 186, y: 42 to 68)
-  r('#0a1926', 146, 42, 40, 26);
-  r('#10304a', 148, 44, 36, 22);
+  // Framed technical blueprints (x: 144 to 184, y: 42 to 68)
+  r('#0a1926', 144, 42, 40, 26);
+  r('#10304a', 146, 44, 36, 22);
   // White blueprint chassis line art
-  line('#80bfff', 152, 58, 180, 58, 1);
-  line('#80bfff', 155, 58, 160, 50, 1);
-  line('#80bfff', 160, 50, 172, 50, 1);
-  line('#80bfff', 172, 50, 177, 58, 1);
-  circle('#80bfff', 157, 58, 2);
-  circle('#80bfff', 173, 58, 2);
-  r('#d4af37', 146, 42, 40, 1); // Gold frame
-  r('#d4af37', 146, 67, 40, 1);
-  r('#d4af37', 146, 42, 1, 26);
-  r('#d4af37', 185, 42, 1, 26);
+  line('#80bfff', 150, 58, 178, 58, 1);
+  line('#80bfff', 153, 58, 158, 50, 1);
+  line('#80bfff', 158, 50, 170, 50, 1);
+  line('#80bfff', 170, 50, 175, 58, 1);
+  circle('#80bfff', 155, 58, 2);
+  circle('#80bfff', 171, 58, 2);
+  r('#d4af37', 144, 42, 40, 1); // Gold frame
+  r('#d4af37', 144, 67, 40, 1);
+  r('#d4af37', 144, 42, 1, 26);
+  r('#d4af37', 183, 42, 1, 26);
 
-  // Floating Trophy & Award Shelf (x: 454 to 494, y: 56)
-  r('#4a5b63', 452, 56, 44, 3);
-  r('#687d87', 452, 56, 44, 1);
-  // Golden Championship Cups
+  // Warm Brass Architectural Wall Sconces flanking GARA BẠC HÀ marquee (x = 189 & x = 449)
+  for (const sx of [189, 449]) {
+    ellipse('rgba(255, 206, 102, 0.16)', sx, 55, 11, 16);
+    ellipse('rgba(255, 232, 160, 0.24)', sx, 55, 6, 11);
+    r('#6e531d', sx - 3, 45, 6, 20); // Brass wall mount backplate
+    r('#d4af37', sx - 3, 45, 6, 3); // Upper brass finial cap
+    r('#f7dc88', sx - 2, 45, 4, 1);
+    r('#d4af37', sx - 3, 62, 6, 3); // Lower brass finial cap
+    r('#ffd873', sx - 2, 48, 4, 14); // Frosted warm amber glass diffuser
+    r('#fffbe6', sx - 1, 50, 2, 10); // Luminous warm core filament
+  }
+
+  // Recessed Warm-Gold LED Niche + Golden Laurel Crest behind the 3-Cup Trophy Shelf (x: 453 to 497)
+  r('#0f1417', 453, 40, 44, 29); // Outer dark steel bezel
+  r('#1e1711', 455, 42, 40, 25); // Recessed espresso velvet alcove
+  // Inner warm-gold LED cove lighting strip along top and upper walls
+  r('#e6c35c', 455, 42, 40, 1);
+  r('#fff4cc', 457, 43, 36, 1);
+  r('rgba(255, 214, 102, 0.22)', 455, 42, 1, 24);
+  r('rgba(255, 214, 102, 0.22)', 494, 42, 1, 24);
+  ellipse('rgba(255, 214, 102, 0.18)', 475, 53, 18, 11);
+  // Engraved Golden Laurel Wreath Crest centered above championship cups
+  strokeEllipse('#d4af37', 475, 48, 9, 4, 1);
+  r('#1e1711', 471, 44, 8, 2); // Open laurel crown top gap
+  for (const dx of [-8, -6, -4, 4, 6, 8]) {
+    r('#ffeaa7', 475 + dx, 47 + (Math.abs(dx) < 6 ? 2 : 0), 2, 1);
+  }
+  r('#f5d061', 474, 45, 3, 3); // Central laurel star emblem
+  r('#fff9db', 475, 46, 1, 1);
+  // Floating Trophy & Award Shelf with underside LED accent
+  r('#4a5b63', 455, 60, 40, 3);
+  r('#8aa0aa', 455, 60, 40, 1);
+  r('rgba(255, 224, 130, 0.45)', 457, 63, 36, 1);
+  // 3 Golden Championship Cups inside the lit niche
   for (let i = 0; i < 3; i++) {
-    const tx = 458 + i * 14;
-    r('#d4af37', tx - 3, 51, 6, 5); // Cup bowl
-    r('#ffeaa7', tx - 2, 52, 4, 3);
-    r('#c59b27', tx - 1, 54, 2, 2); // Stem
-    r('#997316', tx - 2, 55, 4, 1); // Base
+    const tx = 463 + i * 12;
+    r('#d4af37', tx - 3, 53, 6, 5); // Cup bowl
+    r('#ffeaa7', tx - 2, 54, 4, 3);
+    r('#fffbe6', tx - 2, 54, 1, 2); // Specular glint
+    r('#c59b27', tx - 1, 58, 2, 2); // Stem
+    r('#997316', tx - 2, 59, 4, 1); // Base
   }
 
   // -------------------------------------------------------------
@@ -297,7 +332,36 @@ export function buildShowroomTexture(scene: Phaser.Scene): string {
     }
   }
 
-  // Central Showroom Floor Compass Medallion (x: 320, y: 232)
+  // Sleek Dark-Granite & Brushed-Brass Central VIP Runway Inlay (x: 286 to 354, y: 84 to 412)
+  r('#6d5624', 286, 84, 68, 328); // Outer antique brass border
+  r('#e6c669', 287, 84, 66, 328); // Bright gold trim highlight
+  r('#141d20', 289, 84, 62, 328); // Recessed dark granite channel
+  for (let ry = 84; ry < 412; ry += 32) {
+    const slabIdx = Math.floor(ry / 32);
+    const slabH = Math.min(31, 412 - ry);
+    const slabTone = slabIdx % 2 === 0 ? '#1c282c' : '#223035';
+    r(slabTone, 290, ry, 60, slabH);
+    r('#32464d', 290, ry, 60, 1); // Polished stone top bevel
+    r('#11181a', 290, ry + slabH - 1, 60, 1); // Hairline grout joint
+    // Subtle dark-granite mineral vein & angled glass-wax sheen on alternating slabs
+    if (slabIdx % 2 === 0) {
+      line('#2a3b41', 298, ry + 6, 316, ry + 22, 1);
+      line('rgba(255, 255, 255, 0.08)', 304, ry + 26, 336, ry + 4, 2);
+    } else {
+      line('#29383e', 324, ry + 8, 342, ry + 24, 1);
+      line('rgba(255, 255, 255, 0.06)', 298, ry + 24, 326, ry + 6, 1);
+    }
+    // Subtle gold inlay border studs along runway edges
+    r('#d4af37', 294, ry + 14, 2, 2);
+    r('#d4af37', 344, ry + 14, 2, 2);
+  }
+  // Twin fine brass pinstripes running down the granite runway
+  r('#c9a244', 292, 84, 1, 328);
+  r('#c9a244', 347, 84, 1, 328);
+
+  // Central Showroom Floor Compass Medallion (x: 320, y: 232) anchored inside runway collar
+  ellipse('#131c1f', 320, 232, 45, 29);
+  strokeEllipse('#e6c669', 320, 232, 43, 27, 2);
   ellipse('#1a292c', 320, 232, 38, 24);
   ellipse('#263d42', 320, 232, 34, 21);
   ellipse('#d4af37', 320, 232, 30, 18);
@@ -379,6 +443,29 @@ export function buildShowroomTexture(scene: Phaser.Scene): string {
   // -------------------------------------------------------------
   // 8. VIP LOUNGE & CONSULTATION CORNER (Top-Right: x: 524 to 614, y: 78 to 126)
   // -------------------------------------------------------------
+  // Plush Dark-Emerald & Gold-Trimmed VIP Lounge Rug (x: 526 to 613, y: 79 to 126)
+  r('rgba(10, 18, 20, 0.36)', 524, 81, 91, 47); // Soft carpet drop shadow
+  r('#12463a', 526, 79, 87, 47); // Deep emerald velvet base
+  r('#e6c35c', 527, 80, 85, 45); // Outer gold woven border
+  r('#165445', 529, 82, 81, 41); // Rich emerald inner pile
+  r('#1e6b58', 532, 85, 75, 35); // Highlighted center field
+  for (let ry = 87; ry < 120; ry += 4) {
+    line('#247b65', 534, ry, 605, ry, 1); // Fine plush carpet texture weave
+  }
+  // Ornate gold corner squares & inner piping
+  r('#f5d87e', 528, 81, 3, 3);
+  r('#f5d87e', 608, 81, 3, 3);
+  r('#f5d87e', 528, 121, 3, 3);
+  r('#f5d87e', 608, 121, 3, 3);
+  ctx.strokeStyle = '#d4af37';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(532, 85, 75, 35);
+  // Subtle gold fringe tassels along left and right edges of VIP rug
+  for (let fy = 81; fy <= 124; fy += 4) {
+    r('#f0cf72', 524, fy, 2, 2);
+    r('#f0cf72', 613, fy, 2, 2);
+  }
+
   // Executive Consultation Desk (Modern curved desk)
   r('#151e21', 536, 82, 54, 26); // Desk shadow
   r('#2c3e50', 538, 80, 50, 22); // Desk body
@@ -397,7 +484,6 @@ export function buildShowroomTexture(scene: Phaser.Scene): string {
 
   // Tufted Cognac Leather Lounge Armchair
   r('#1a2124', 590, 84, 22, 22); // Chair shadow
-  r('#8e44ad', 592, 82, 18, 18);
   r('#a0522d', 592, 82, 18, 18); // Leather seat
   r('#cd853f', 594, 84, 14, 14); // Cushion
   r('#6e3713', 592, 80, 18, 3); // Armrest top
@@ -604,8 +690,17 @@ export function buildShowroomTexture(scene: Phaser.Scene): string {
   return SHOWROOM_TEXTURE_KEY;
 }
 
+export const SHOWROOM_ADVISOR_TIPS: readonly string[] = [
+  '🏎️ Siêu xe Ferrari F40 (335 px/s) và Lamborghini SVJ (340 px/s) dẫn đầu tốc độ trên đại lộ Biên Hòa!',
+  '💡 Nhấn E hoặc bấm mũi tên ◀ ▶ ở từng bục xoay để ngắm đủ 22 mẫu xe chính hãng tại Gara Bạc Hà.',
+  '🏍️ Muốn lướt phố cực bốc? Ducati Panigale V4 S (310 px/s) và Kawasaki Ninja H2 (330 px/s) luôn sẵn sàng!',
+  '🏁 Mua xe xong, ra sân gara chọn xe từ Kho Xe để chạy thử và họp mặt Car-Meet cùng bạn bè nhé!',
+  '👑 Rolls-Royce Phantom VIII & Siêu Xe Tinh Hà Hyperion là biểu tượng sưu tầm đẳng cấp nhất thị trấn!',
+];
+
 export interface ShowroomDisplayController {
   updatePedestal: (pedestalIndex: number, vehicleId: string) => void;
+  triggerAdvisorTip: () => void;
   destroy: () => void;
 }
 
@@ -806,7 +901,7 @@ export function populateShowroomElements(scene: Phaser.Scene): ShowroomDisplayCo
   }
 
   // 4. Dealership Sales Advisor NPC ("Tư vấn viên Minh Quân") at reception desk
-  createShowroomAdvisor(scene, 575, 92);
+  const triggerAdvisorTip = createShowroomAdvisor(scene, 575, 92);
 
   return {
     updatePedestal(pedestalIndex: number, vehicleId: string) {
@@ -836,14 +931,15 @@ export function populateShowroomElements(scene: Phaser.Scene): ShowroomDisplayCo
         });
       }
     },
+    triggerAdvisorTip,
     destroy() {},
   };
 }
 
 /**
- * Creates the showroom advisor NPC sprite and floating dialogue badge.
+ * Creates the showroom advisor NPC sprite and floating interactive dialogue badge.
  */
-function createShowroomAdvisor(scene: Phaser.Scene, x: number, y: number) {
+function createShowroomAdvisor(scene: Phaser.Scene, x: number, y: number): () => void {
   const npcKey = 'showroom:npc:advisor';
   if (!scene.textures.exists(npcKey)) {
     const c = document.createElement('canvas');
@@ -885,8 +981,38 @@ function createShowroomAdvisor(scene: Phaser.Scene, x: number, y: number) {
 
   const advisor = scene.add.image(x, y, npcKey).setDepth(y + 20);
 
+  let tipIdx = 0;
+  const triggerAdvisorTip = () => {
+    const tip = SHOWROOM_ADVISOR_TIPS[tipIdx % SHOWROOM_ADVISOR_TIPS.length]!;
+    tipIdx += 1;
+    useUi.getState().toast({
+      kind: 'info',
+      title: '🧑‍💼 Tư vấn viên Minh Quân',
+      body: tip,
+    });
+    if (scene.tweens?.add && !useUi.getState().reducedMotion) {
+      scene.tweens.add({
+        targets: advisor,
+        y: y - 4,
+        duration: 140,
+        yoyo: true,
+        ease: 'Quad.easeOut',
+      });
+    }
+  };
+
+  if (typeof advisor.setInteractive === 'function') {
+    advisor.setInteractive({ useHandCursor: true });
+    if (typeof advisor.on === 'function') {
+      advisor.on('pointerdown', (pointer?: Phaser.Input.Pointer) => {
+        if (isRightClickPointer(pointer)) return;
+        triggerAdvisorTip();
+      });
+    }
+  }
+
   // Advisor name tag placed below the reception desk, clear of wall Price Board (y: 40..70) and Pedestal 1 (x <= 545)
-  const tag = scene.add.container(x + 6, y + 36).setDepth(y + 48);
+  const tag = scene.add.container(x + 7, y + 34).setDepth(y + 48);
   const tagGfx = scene.add.graphics();
   tagGfx.fillStyle(0x132328, 0.92).fillRoundedRect(-33, -12, 66, 24, 5);
   tagGfx.lineStyle(1, 0x4eedca, 0.8).strokeRoundedRect(-33, -12, 66, 24, 5);
@@ -913,6 +1039,16 @@ function createShowroomAdvisor(scene: Phaser.Scene, x: number, y: number) {
       })
       .setOrigin(0.5),
   );
+  if (typeof tag.setSize === 'function' && typeof tag.setInteractive === 'function') {
+    tag.setSize(66, 24);
+    tag.setInteractive({ useHandCursor: true });
+    if (typeof tag.on === 'function') {
+      tag.on('pointerdown', (pointer?: Phaser.Input.Pointer) => {
+        if (isRightClickPointer(pointer)) return;
+        triggerAdvisorTip();
+      });
+    }
+  }
 
   // Gentle breath tween on advisor
   scene.tweens.add({
@@ -923,4 +1059,6 @@ function createShowroomAdvisor(scene: Phaser.Scene, x: number, y: number) {
     repeat: -1,
     ease: 'Sine.easeInOut',
   });
+
+  return triggerAdvisorTip;
 }
