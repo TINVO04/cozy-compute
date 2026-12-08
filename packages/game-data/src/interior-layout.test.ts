@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BIDA_COLS,
+  BIDA_ROWS,
   COMGA_BLOCKERS,
   COMGA_COLS,
   COMGA_ROWS,
@@ -8,6 +10,12 @@ import {
   COMPANY_BLOCKERS,
   COMPANY_DESKS,
   COMPANY_SPAWN,
+  CYBERNET_BLOCKERS,
+  CYBERNET_COLS,
+  CYBERNET_DESK_BANKS,
+  CYBERNET_ROWS,
+  CYBERNET_SPAWN,
+  CYBERNET_STATIONS,
   TILE,
   type Rect,
 } from './map.js';
@@ -134,6 +142,88 @@ describe('comga interior layout (18x12 flagship shophouse)', () => {
       expect(
         accessible.some((p) => Math.hypot(p.x - x, p.y - y) <= 2 * TILE),
         `comga interaction ${x},${y}`,
+      ).toBe(true);
+    }
+  });
+});
+
+describe('cybernet interior layout (20x13 flagship esports cyber cafe)', () => {
+  it('decouples 20x13 cybernet from 16x12 bida and keeps spawn, >=64px aisles, and 4-tile south exit walkable', () => {
+    expect(CYBERNET_COLS).toBe(20);
+    expect(CYBERNET_ROWS).toBe(13);
+    expect(BIDA_COLS).toBe(16);
+    expect(BIDA_ROWS).toBe(12);
+    expect(isWalkable(CYBERNET_SPAWN.x, CYBERNET_SPAWN.y, CYBERNET_BLOCKERS)).toBe(true);
+
+    // Wide horizontal aisles: counter promenade (y=4*TILE), mid cross-aisle (y=7.25*TILE), south foyer (y=10*TILE)
+    for (let x = 1.5 * TILE; x <= 18.5 * TILE; x += 8) {
+      expect(isWalkable(x, 4 * TILE, CYBERNET_BLOCKERS), 'counter promenade at x=' + x).toBe(true);
+      expect(isWalkable(x, 7.25 * TILE, CYBERNET_BLOCKERS), 'mid cross-aisle at x=' + x).toBe(true);
+      expect(isWalkable(x, 10 * TILE, CYBERNET_BLOCKERS), 'south foyer at x=' + x).toBe(true);
+    }
+
+    // Wide vertical aisles: west outer (x=2*TILE), central neon runway (x=10*TILE), east outer (x=18*TILE)
+    for (let y = 3.5 * TILE; y <= 10.5 * TILE; y += 8) {
+      expect(isWalkable(2 * TILE, y, CYBERNET_BLOCKERS), 'west outer aisle at y=' + y).toBe(true);
+      expect(isWalkable(10 * TILE, y, CYBERNET_BLOCKERS), 'central neon runway at y=' + y).toBe(true);
+      expect(isWalkable(18 * TILE, y, CYBERNET_BLOCKERS), 'east outer aisle at y=' + y).toBe(true);
+    }
+
+    // 4-tile south exit doorway (cols 8..12) is unobstructed through the exit probe coordinate
+    for (let x = 8.5 * TILE; x <= 11.5 * TILE; x += 8) {
+      expect(isWalkable(x, 12.4 * TILE, CYBERNET_BLOCKERS), 'south exit at x=' + x).toBe(true);
+    }
+  });
+
+  it('blocks back service/stage counter, all 4 perimeter walls, all 10 PC stations, and both corner lounges', () => {
+    expect(CYBERNET_DESK_BANKS).toHaveLength(4);
+    expect(CYBERNET_STATIONS).toHaveLength(10);
+    expect(isWalkable(10 * TILE, 2 * TILE, CYBERNET_BLOCKERS)).toBe(false);
+    expect(isWalkable(0.5 * TILE, 6.5 * TILE, CYBERNET_BLOCKERS)).toBe(false);
+    expect(isWalkable(19.5 * TILE, 6.5 * TILE, CYBERNET_BLOCKERS)).toBe(false);
+    expect(isWalkable(4 * TILE, 12.5 * TILE, CYBERNET_BLOCKERS)).toBe(false);
+    expect(isWalkable(16 * TILE, 12.5 * TILE, CYBERNET_BLOCKERS)).toBe(false);
+    // Bottom-corner lounge sofas & cyber-palm footprints
+    expect(isWalkable(74, 364, CYBERNET_BLOCKERS)).toBe(false);
+    expect(isWalkable(566, 364, CYBERNET_BLOCKERS)).toBe(false);
+
+    for (const station of CYBERNET_STATIONS) {
+      expect(
+        isWalkable(
+          station.rect.x + station.rect.w / 2,
+          station.rect.y + station.rect.h / 2,
+          CYBERNET_BLOCKERS,
+        ),
+        station.name + ' center blocked',
+      ).toBe(false);
+      expect(
+        isWalkable(station.interactX, station.interactY, CYBERNET_BLOCKERS),
+        station.name + ' interact point walkable',
+      ).toBe(true);
+    }
+  });
+
+  it('lets keyboard players reach all 10 PC stations, counter zones, trophy stage, lounges, and 5 NPCs via BFS', () => {
+    const startGrid = { x: 10 * TILE, y: 10.5 * TILE };
+    expect(isWalkable(startGrid.x, startGrid.y, CYBERNET_BLOCKERS)).toBe(true);
+    const accessible = reachable(startGrid, CYBERNET_BLOCKERS, CYBERNET_COLS, CYBERNET_ROWS);
+    const interactions: [number, number, string][] = [
+      ...CYBERNET_STATIONS.map((s): [number, number, string] => [s.interactX, s.interactY, s.name]),
+      [74, 114, 'Quầy Thu Ngân CSM'],
+      [320, 114, 'Sân Khấu & Bảng Xếp Hạng HNT'],
+      [570, 114, 'Quầy Mì Trứng & Tủ Sting'],
+      [118, 360, 'Sofa Nghỉ Ngơi Trái'],
+      [522, 360, 'Sofa Nghỉ Ngơi Phải'],
+      [114, 116, 'Kiên Quản Lý'],
+      [408, 116, 'Hùng Đội Trưởng'],
+      [528, 116, 'Bảo Staff'],
+      [222, 206, 'Duy Gánh Team'],
+      [123, 308, 'Linh Streamer'],
+    ];
+    for (const [x, y, label] of interactions) {
+      expect(
+        accessible.some((p) => Math.hypot(p.x - x, p.y - y) <= 2 * TILE),
+        `cybernet interaction ${label} (${x},${y})`,
       ).toBe(true);
     }
   });

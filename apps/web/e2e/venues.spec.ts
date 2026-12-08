@@ -36,8 +36,9 @@ for (const kind of ['comga', 'bida', 'cybernet']) {
       const before = scene.cameras.main.zoom;
       preview.interiorUi.getState().setZoom(1.3);
       const after = scene.cameras.main.zoom;
-      for (let i = 0; i < 10; i++)
-        scene.onSelfMove((kind === 'comga' ? 9 : 8) * 32, (kind === 'comga' ? 11.4 : 10.5) * 32);
+      const exitX = kind === 'comga' ? 9 * 32 : kind === 'cybernet' ? 10 * 32 : 8 * 32;
+      const exitY = kind === 'comga' ? 11.4 * 32 : kind === 'cybernet' ? 12.4 * 32 : 10.5 * 32;
+      for (let i = 0; i < 10; i++) scene.onSelfMove(exitX, exitY);
       return { before, after, textures, exits: preview.exitRequests };
     }, kind);
     expect(result.textures).toContain(kind + ':interior');

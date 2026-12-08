@@ -461,19 +461,150 @@ export const BIDA_BLOCKERS: Rect[] = [
   t(9.5, BIDA_ROWS - 1, 6.5, 1), // Bottom right wall
 ];
 
-/** Backward compatibility aliases for CyberNet */
-export const CYBERNET_COLS = BIDA_COLS;
-export const CYBERNET_ROWS = BIDA_ROWS;
-export const CYBERNET_SPAWN = BIDA_SPAWN;
+/** CyberNet HNT — Trảng Dài Biên Hòa interior grid & constants (20×13 Esports Cyber Cafe) */
+export const CYBERNET_COLS = 20;
+export const CYBERNET_ROWS = 13;
+export const CYBERNET_SPAWN = { x: 10 * TILE, y: 10.7 * TILE };
+
+export type CyberNetStationTier = 'vip' | 'pro' | 'stream';
+
+export interface CyberNetStation {
+  id: string;
+  name: string;
+  tier: CyberNetStationTier;
+  rect: Rect;
+  x: number;
+  y: number;
+  interactX: number;
+  interactY: number;
+}
+
+/** 4 symmetrical PC desk banks flanking the 3-tile central neon esports runway (cols 8.5..11.5) */
+export const CYBERNET_DESK_BANKS: Rect[] = [
+  t(3, 5, 5.5, 1.25), // Upper-Left VIP Wing (VIP 01..02) — x: 96..272, y: 160..200
+  t(11.5, 5, 5.5, 1.25), // Upper-Right VIP Wing (VIP 03..04) — x: 368..544, y: 160..200
+  t(3, 8.25, 5.5, 1.25), // Lower-Left Stream+Pro Wing (STREAM 01, PRO 01..02) — x: 96..272, y: 264..304
+  t(11.5, 8.25, 5.5, 1.25), // Lower-Right Pro+Stream Wing (PRO 03..04, STREAM 02) — x: 368..544, y: 264..304
+];
+
+/** 10 interactive RGB gaming PC stations packed 1:1 inside CYBERNET_DESK_BANKS */
+export const CYBERNET_STATIONS: CyberNetStation[] = [
+  // Upper-Left VIP Wing (spacious 88×40 VIP rigs)
+  {
+    id: 'vip_01',
+    name: 'VIP 01',
+    tier: 'vip',
+    rect: { x: 96, y: 160, w: 88, h: 40 },
+    x: 140,
+    y: 180,
+    interactX: 140,
+    interactY: 214,
+  },
+  {
+    id: 'vip_02',
+    name: 'VIP 02',
+    tier: 'vip',
+    rect: { x: 184, y: 160, w: 88, h: 40 },
+    x: 228,
+    y: 180,
+    interactX: 248,
+    interactY: 216,
+  },
+  // Upper-Right VIP Wing
+  {
+    id: 'vip_03',
+    name: 'VIP 03',
+    tier: 'vip',
+    rect: { x: 368, y: 160, w: 88, h: 40 },
+    x: 412,
+    y: 180,
+    interactX: 412,
+    interactY: 214,
+  },
+  {
+    id: 'vip_04',
+    name: 'VIP 04',
+    tier: 'vip',
+    rect: { x: 456, y: 160, w: 88, h: 40 },
+    x: 500,
+    y: 180,
+    interactX: 500,
+    interactY: 214,
+  },
+  // Lower-Left Streamer Booth + Pro Arena Wing
+  {
+    id: 'stream_01',
+    name: 'STREAM 01',
+    tier: 'stream',
+    rect: { x: 96, y: 264, w: 62, h: 40 },
+    x: 127,
+    y: 284,
+    interactX: 108,
+    interactY: 320,
+  },
+  {
+    id: 'pro_01',
+    name: 'PRO 01',
+    tier: 'pro',
+    rect: { x: 158, y: 264, w: 57, h: 40 },
+    x: 186.5,
+    y: 284,
+    interactX: 186.5,
+    interactY: 318,
+  },
+  {
+    id: 'pro_02',
+    name: 'PRO 02',
+    tier: 'pro',
+    rect: { x: 215, y: 264, w: 57, h: 40 },
+    x: 243.5,
+    y: 284,
+    interactX: 243.5,
+    interactY: 318,
+  },
+  // Lower-Right Pro Arena Wing + Streamer Booth
+  {
+    id: 'pro_03',
+    name: 'PRO 03',
+    tier: 'pro',
+    rect: { x: 368, y: 264, w: 57, h: 40 },
+    x: 396.5,
+    y: 284,
+    interactX: 396.5,
+    interactY: 318,
+  },
+  {
+    id: 'pro_04',
+    name: 'PRO 04',
+    tier: 'pro',
+    rect: { x: 425, y: 264, w: 57, h: 40 },
+    x: 453.5,
+    y: 284,
+    interactX: 453.5,
+    interactY: 318,
+  },
+  {
+    id: 'stream_02',
+    name: 'STREAM 02',
+    tier: 'stream',
+    rect: { x: 482, y: 264, w: 62, h: 40 },
+    x: 513,
+    y: 284,
+    interactX: 513,
+    interactY: 318,
+  },
+];
+
 export const CYBERNET_BLOCKERS: Rect[] = [
-  t(0, 0, CYBERNET_COLS, 1.5),
-  t(0.5, 1.5, 4, 1.5),
-  t(9, 1.4, 4.5, 1.6),
-  ...[36, 132, 236, 332].flatMap((x) => [{ x, y: 144, w: 70, h: 56 }]),
-  t(0, 0, 0.5, CYBERNET_ROWS),
-  t(CYBERNET_COLS - 0.5, 0, 0.5, CYBERNET_ROWS),
-  t(0, CYBERNET_ROWS - 1, 6.5, 1),
-  t(9.5, CYBERNET_ROWS - 1, 6.5, 1),
+  t(0, 0, CYBERNET_COLS, 3), // Back acoustic wall & continuous 3-zone Esports service/stage counter
+  ...CYBERNET_DESK_BANKS, // 4 desk-bank rectangles housing all 10 PC stations with >=64px aisles around every bank
+  t(0, 0, 1, CYBERNET_ROWS), // Left acoustic wall with vertical RGB light pillars & esports posters
+  t(CYBERNET_COLS - 1, 0, 1, CYBERNET_ROWS), // Right acoustic wall with vertical RGB light pillars & esports posters
+  t(0, CYBERNET_ROWS - 1, 8, 1), // Bottom-left street-front glass wall (leaves cols 8..12 = 4-tile south doorway)
+  t(12, CYBERNET_ROWS - 1, 8, 1), // Bottom-right street-front glass wall
+  // Twin bottom-corner neon lounge sofas, energy-drink tables & cyber-palm plants
+  { x: 36, y: 346, w: 76, h: 36 },
+  { x: 528, y: 346, w: 76, h: 36 },
 ];
 
 /** DNTU University campus map grid & constants (48x32 master campus) */

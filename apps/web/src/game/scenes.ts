@@ -53,7 +53,13 @@ import { api } from '../lib/api';
 import { APT_ART_SIDE, APT_ART_TOP } from '../art/apartment';
 import { drawRotatedFurniture } from '../art/furniture';
 import { COMGA_PEOPLE, drawComGaPerson, paintComGaInterior, type ComGaPerson } from '../art/comga';
-import { CYBERNET_PEOPLE, drawCyberNetPerson, paintCyberNetInterior } from '../art/cybernet';
+import {
+  CYBERNET_PEOPLE,
+  CYBERNET_STATION_LAYOUT,
+  drawCyberNetPerson,
+  paintCyberNetInterior,
+  type CyberNetPerson,
+} from '../art/cybernet';
 import { BIDA_PEOPLE, drawBidaPerson, paintBidaInterior, type BidaPerson } from '../art/bida';
 import {
   drawSleepingEmployee,
@@ -2498,125 +2504,513 @@ export class BidaScene extends InteriorScene {
 }
 
 export class CyberNetScene extends InteriorScene {
+  private welcomeShown = false;
+  private personContainers = new Map<string, Phaser.GameObjects.Container>();
+
   constructor() {
     super('cybernet');
   }
+
   protected worldSize() {
     return { width: CYBERNET_COLS * TILE, height: CYBERNET_ROWS * TILE };
   }
+
   protected blockers() {
     return CYBERNET_BLOCKERS;
   }
+
   protected matchesRoom(room: Room) {
     return room.name === 'cybernet';
   }
+
+  override create() {
+    super.create();
+    this.cameras.main.setBackgroundColor('#090d18');
+  }
+
   protected override onSelfMove(x: number, y: number) {
-    if (!this.exiting && y >= 10.4 * TILE && x >= 6.8 * TILE && x <= 9.2 * TILE) {
+    if (!this.exiting && y >= (CYBERNET_ROWS - 0.8) * TILE && x >= 8 * TILE && x <= 12 * TILE) {
       this.exiting = true;
       void net.goTown('cybernet');
     }
   }
+
+  private spawnPixelBurst(x: number, y: number, colors: readonly number[], count = 8) {
+    const reduced = useUi.getState().reducedMotion;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.45 - 0.22);
+      const dist = 10 + Math.random() * 14;
+      const size = i % 2 === 0 ? 3 : 2;
+      const color = colors[i % colors.length] ?? 0x22d3ee;
+      const spark = this.add
+        .rectangle(x + (Math.random() * 8 - 4), y + (Math.random() * 6 - 3), size, size, color)
+        .setDepth(2100);
+      if (reduced) {
+        this.time.delayedCall(260, () => spark.destroy());
+      } else {
+        this.tweens.add({
+          targets: spark,
+          x: spark.x + Math.cos(angle) * dist,
+          y: spark.y + Math.sin(angle) * dist - 10,
+          alpha: 0,
+          scale: 0.4,
+          duration: 460 + Math.random() * 220,
+          ease: 'Cubic.easeOut',
+          onComplete: () => spark.destroy(),
+        });
+      }
+    }
+  }
+
   protected buildWorld() {
+    const reducedMotion = useUi.getState().reducedMotion;
+
+    // 1. CyberNet HNT 20×13 Esports Cyber Cafe interior texture (preserve 'cybernet:interior' key!)
     const key = 'cybernet:interior';
     if (!this.textures.exists(key)) {
       this.textures.addCanvas(key, paintCyberNetInterior());
     }
     this.add.image(0, 0, key).setOrigin(0).setDepth(-10);
 
-    // 1. Ambient Cyberpunk Esports Lighting (Cyan/Neon glow)
-    ensureAtmosphereTextures(this);
+    // 1b. Ultra-crisp high-DPI (resolution: 3) Vietnamese signage overlaid cleanly on painted neon frames
+    const fontFamily = 'Inter Variable, Inter, system-ui, sans-serif';
+    // Main Neon Esports Marquee
     this.add
-      .image((CYBERNET_COLS * TILE) / 2, (CYBERNET_ROWS * TILE) / 2, 'glow:indoor')
-      .setScale(2.5)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setTint(0x06b6d4)
-      .setAlpha(0.16)
-      .setDepth(2000);
+      .text(320, 17.5, '⚡ CYBER GAME HNT · TRẢNG DÀI BIÊN HÒA ⚡', {
+        fontFamily,
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#38bdf8',
+        stroke: '#020617',
+        strokeThickness: 2,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(320, 30.5, 'RTX 4070 · 240HZ CURVED · ESPORTS ARENA 5V5', {
+        fontFamily,
+        fontSize: '6px',
+        fontStyle: 'bold',
+        color: '#f472b6',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
 
-    // 2. Interactive Gaming PC Stations (VIP 01 - VIP 04)
-    const stations = [
-      { name: 'VIP 01', x: 36 + 35, y: 144 + 24 },
-      { name: 'VIP 02', x: 132 + 35, y: 144 + 24 },
-      { name: 'VIP 03', x: 236 + 35, y: 144 + 24 },
-      { name: 'VIP 04', x: 332 + 35, y: 144 + 24 },
-    ];
+    // Left Back-Wall Gold Promo Board
+    this.add
+      .text(92, 18.5, 'NẠP 50K TẶNG 20K', {
+        fontFamily,
+        fontSize: '7px',
+        fontStyle: 'bold',
+        color: '#fbbf24',
+        stroke: '#451a03',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(92, 28.5, 'QUẦY CSM · TẶNG NƯỚC', {
+        fontFamily,
+        fontSize: '5px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
 
-    for (const st of stations) {
-      // Interactive rectangle for direct mouse click / tap
-      const hit = this.add
-        .rectangle(st.x, st.y, 74, 58, 0x38bdf8, 0.001)
-        .setOrigin(0.5)
-        .setInteractive({ useHandCursor: true });
+    // Right Back-Wall Pantry Neon Board
+    this.add
+      .text(548, 18.5, 'STING & MÌ TRỨNG', {
+        fontFamily,
+        fontSize: '7px',
+        fontStyle: 'bold',
+        color: '#f87171',
+        stroke: '#450a0a',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(548, 28.5, 'PHỤC VỤ TẬN MÁY 24/7', {
+        fontFamily,
+        fontSize: '5px',
+        fontStyle: 'bold',
+        color: '#67e8f9',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Center Live Esports Ranking Jumbotron Screen
+    this.add
+      .text(320, 54.5, '🏆 BẢNG XẾP HẠNG HNT', {
+        fontFamily,
+        fontSize: '6px',
+        fontStyle: 'bold',
+        color: '#fbbf24',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(320, 66.5, 'TOP 1 DUY · TOP 2 LINH · TOP 3 HÙNG', {
+        fontFamily,
+        fontSize: '5px',
+        fontStyle: 'bold',
+        color: '#e0f2fe',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Crisp South Entrance Mat Signage
+    this.add
+      .text(320, 400, '↓ LỐI RA THỊ TRẤN', {
+        fontFamily,
+        fontSize: '8px',
+        fontStyle: 'bold',
+        color: '#e0f2fe',
+        stroke: '#020617',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Micro crisp poster titles on the 4 side-wall esports posters
+    for (const [px, py, title, color] of [
+      [15, 173, 'HNT', '#fde047'],
+      [15, 297, '240Hz', '#67e8f9'],
+      [625, 173, 'RTX', '#4ade80'],
+      [625, 297, '5V5', '#f0abfc'],
+    ] as const) {
+      this.add
+        .text(px, py, title, {
+          fontFamily,
+          fontSize: '4.8px',
+          fontStyle: 'bold',
+          color,
+          stroke: '#020617',
+          strokeThickness: 1,
+          resolution: 3,
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(-9);
+    }
+
+    // 2. All 10 Interactive Gaming PC Stations (VIP 01..04, PRO 01..04, STREAM 01..02)
+    for (const st of CYBERNET_STATION_LAYOUT) {
+      const tagColor = st.tier === 'stream' ? '#f9a8d4' : st.tier === 'vip' ? '#67e8f9' : '#c4b5fd';
+      const burstColors =
+        st.tier === 'stream'
+          ? [0xf472b6, 0xfbcfe8, 0xa855f7]
+          : st.tier === 'vip'
+            ? [0x22d3ee, 0xa5f3fc, 0x38bdf8]
+            : [0xa855f7, 0x22d3ee, 0xe879f9];
+
+      // Crisp high-DPI station tag cleanly aligned inside zone frame above each monitor bezel
+      this.add
+        .text(st.x, st.rect.y - 6.5, st.name, {
+          fontFamily,
+          fontSize: '6px',
+          fontStyle: 'bold',
+          color: tagColor,
+          stroke: '#020617',
+          strokeThickness: 1.5,
+          resolution: 3,
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(-9);
+
       const openStation = () => {
         play('pop');
+        this.spawnPixelBurst(st.x, st.rect.y + 12, burstColors, 7);
         useUi.getState().setCyberStation(st.name);
         useUi.getState().setPanel('cybernet');
         useUi.getState().toast({
           kind: 'info',
           title: `🖥️ Máy Trạm ${st.name}`,
-          body: `Đã mở màn hình máy tính Windows 11 trạm ${st.name}!`,
+          body: `Đã mở màn hình Windows 11 Esports 240Hz tại trạm ${st.name}!`,
         });
       };
+
+      const hit = this.add
+        .rectangle(st.x, st.y, st.rect.w - 2, st.rect.h, 0x22d3ee, 0.001)
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true });
       onPrimaryPointerDown(hit, openStation);
-      // Keyboard 'E' proximity interaction right in front of the chair (y: 206)
-      this.interactAt(st.x, 206, `Bật máy ${st.name}`, openStation);
+      this.interactAt(st.interactX, st.interactY, `Bật máy ${st.name}`, openStation);
     }
 
-    // 3. Interactive Cashier & Top-up Counter
-    const cashierHit = this.add.zone(80, 72, 120, 48).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    onPrimaryPointerDown(cashierHit, () => {
+    // 3. Five Living Animated Esports NPCs with Below-Feet Sleek Neon Nameplates
+    this.personContainers.clear();
+    for (const person of CYBERNET_PEOPLE) {
+      const tex = `cybernet:${person.id}`;
+      if (!this.textures.exists(tex)) {
+        this.textures.addCanvas(tex, drawCyberNetPerson(person));
+      }
+
+      const container = this.add.container(person.x, person.y);
+      container.setDepth(person.y + 12);
+      this.personContainers.set(person.id, container);
+
+      const sprite = this.add.image(0, 0, tex).setOrigin(0.5, 0.7);
+      container.add(sprite);
+
+      if (!reducedMotion) {
+        this.tweens.add({
+          targets: sprite,
+          scaleY: 0.96,
+          duration: 1200 + Math.random() * 320,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+
+      // Compact dark-obsidian neon-rimmed nameplate tucked cleanly BELOW feet (ZERO overlap on monitors/banners/heads!)
+      const badgeText = this.add
+        .text(0, 19, person.name, {
+          fontFamily,
+          fontSize: '8px',
+          fontStyle: 'bold',
+          color: '#f0f9ff',
+          padding: { x: 5, y: 1.5 },
+          resolution: 3,
+        })
+        .setOrigin(0.5, 0.5);
+      const minX = TILE + 6 + badgeText.width / 2;
+      const maxX = CYBERNET_COLS * TILE - TILE - 6 - badgeText.width / 2;
+      const badgeOffsetX = Phaser.Math.Clamp(person.x, minX, maxX) - person.x;
+      badgeText.setX(badgeOffsetX);
+
+      const bw = Math.ceil(badgeText.width) + 2;
+      const bh = Math.ceil(badgeText.height) + 1;
+      const badgeBg = this.add.graphics();
+      badgeBg.fillStyle(0x091124, 0.94);
+      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2, 19 - bh / 2, bw, bh, 3);
+      badgeBg.lineStyle(1, person.badgeAccent ?? 0x22d3ee, 0.92);
+      badgeBg.strokeRoundedRect(badgeOffsetX - bw / 2, 19 - bh / 2, bw, bh, 3);
+      container.add(badgeBg);
+      container.add(badgeText);
+
+      sprite.setInteractive({ useHandCursor: true });
+      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container));
+      this.interactAt(person.x, person.y, person.name, () => this.showPersonDialogue(person, container));
+    }
+
+    // Auto-welcome from Kiên Quản Lý 500ms after entering (dismissed cleanly on Escape!)
+    const kien = CYBERNET_PEOPLE.find((p) => p.id === 'kien_quan_ly');
+    const kienContainer = this.personContainers.get('kien_quan_ly');
+    if (kien && kienContainer && !this.welcomeShown) {
+      this.time.delayedCall(500, () => {
+        if (this.activeBubble || this.exiting) return;
+        this.welcomeShown = true;
+        this.showPersonDialogue(kien, kienContainer);
+      });
+    }
+
+    // 4. Live Ambient RGB Phaser Atmosphere: Pulsing Cyan/Magenta Halos + Rising Noodle Steam Wisps
+    ensureAtmosphereTextures(this);
+
+    const rgbHalos: [number, number, number, number, number][] = [
+      [184, 178, 0x22d3ee, 1.45, 0.14], // Left VIP Wing cyan glow
+      [456, 178, 0x22d3ee, 1.45, 0.14], // Right VIP Wing cyan glow
+      [184, 282, 0xe879f9, 1.45, 0.13], // Left Pro/Stream Wing magenta glow
+      [456, 282, 0xe879f9, 1.45, 0.13], // Right Pro/Stream Wing magenta glow
+      [320, 74, 0x38bdf8, 1.5, 0.16], // Center Esports Trophy Stage cyan spotlight
+    ];
+    rgbHalos.forEach(([hx, hy, tint, scale, alpha], idx) => {
+      const halo = this.add
+        .image(hx, hy, 'glow:indoor')
+        .setScale(scale)
+        .setTint(tint)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(alpha)
+        .setDepth(1990);
+      if (!reducedMotion) {
+        this.tweens.add({
+          targets: halo,
+          alpha: { from: alpha * 0.75, to: alpha * 1.35 },
+          scale: { from: scale * 0.96, to: scale * 1.06 },
+          duration: 2200 + idx * 340,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    });
+
+    // Twin marquee cyan/magenta spotlight flares flanking the main header
+    for (const [sx, tint] of [
+      [157, 0x22d3ee],
+      [483, 0xe879f9],
+    ] as const) {
+      const flare = this.add
+        .image(sx, 22, 'glow:lantern')
+        .setScale(0.45)
+        .setTint(tint)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(0.28)
+        .setDepth(1990);
+      if (!reducedMotion) {
+        this.tweens.add({
+          targets: flare,
+          alpha: { from: 0.2, to: 0.38 },
+          duration: 1700,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    }
+
+    // Subtle rising culinary steam wisps above the sizzling induction noodle cooker on the right bar
+    if (!reducedMotion) {
+      const steamPool: Phaser.GameObjects.Image[] = [];
+      const MAX_STEAM = 8;
+      const emitNoodleSteam = () => {
+        if (!this.sys || !this.sys.displayList || !this.scene.isActive()) return;
+        let puff = steamPool.find((img) => !img.active);
+        if (!puff) {
+          if (steamPool.length >= MAX_STEAM) return;
+          puff = this.add.image(538, 63, 'particle:smoke').setOrigin(0.5);
+          steamPool.push(puff);
+        }
+        puff
+          .setActive(true)
+          .setVisible(true)
+          .setTint(0xfff7ed)
+          .setPosition(538 + (Math.random() * 10 - 5), 63)
+          .setScale(0.28)
+          .setAlpha(0.45)
+          .setDepth(1985);
+        const target = puff;
+        this.tweens.add({
+          targets: target,
+          y: 41 - Math.random() * 8,
+          x: target.x + (Math.random() * 8 - 4),
+          scale: 0.78,
+          alpha: 0,
+          duration: 1500 + Math.random() * 320,
+          ease: 'Quad.easeOut',
+          onComplete: () => {
+            target.setActive(false).setVisible(false);
+          },
+        });
+      };
+      this.time.delayedCall(250, emitNoodleSteam);
+      this.time.addEvent({
+        delay: 760,
+        loop: true,
+        callback: emitNoodleSteam,
+      });
+    }
+
+    // 5. Interactive Station: Sân Khấu & Bảng Xếp Hạng HNT -> Dispatches REAL CyberEsportsModal!
+    const openEsportsArena = () => {
       play('coin');
+      this.spawnPixelBurst(320, 68, [0x22d3ee, 0xfbbf24, 0xe879f9, 0xffffff], 10);
+      window.dispatchEvent(new CustomEvent('cozy:open-venue-activity', { detail: { venue: 'cybernet' } }));
+    };
+    const stageHit = this.add.zone(320, 68, 224, 46).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(stageHit, openEsportsArena);
+    this.interactAt(320, 114, 'Luyện phản xạ Esports HNT', openEsportsArena);
+
+    // 6. Interactive Station: Quầy Thu Ngân CSM (Left Counter & Promo Sign)
+    const triggerCashier = () => {
+      play('coin');
+      this.spawnPixelBurst(114, 72, [0xfbbf24, 0x22d3ee, 0xfef08a], 8);
       useUi.getState().toast({
         kind: 'info',
-        title: '💳 Quầy Thu Ngân & Nạp Tiền CSM',
-        body: 'Cyber Game HNT Trảng Dài: Nạp 50k tặng 20k, miễn phí đồ uống! Máy Core i7 14700K + RTX 4070.',
+        title: '💳 Quầy Thu Ngân & Nạp Giờ CSM',
+        body: 'Cyber Game HNT Trảng Dài: Nạp 50k tặng 20k, tặng nước tăng lực miễn phí! Toàn bộ dàn Core i7 14700K · RTX 4070 · 240Hz Curved.',
       });
-    });
-    this.interactAt(80, 88, 'Quầy thu ngân', () => cashierHit.emit('pointerdown'));
+    };
+    const cashierHit = this.add.zone(114, 72, 162, 44).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(cashierHit, triggerCashier);
+    const promoSignHit = this.add
+      .zone(92, 23, 112, 30)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(promoSignHit, triggerCashier);
+    this.interactAt(74, 114, 'Quầy Thu Ngân CSM', triggerCashier);
 
-    // 4. Interactive Pantry, Drinks Fridge & Noodle Bar
-    const pantryHit = this.add.zone(360, 72, 140, 50).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    onPrimaryPointerDown(pantryHit, () => {
+    // 7. Interactive Station: Quầy Mì Trứng & Tủ Sting (Right Counter & Pantry Sign)
+    const triggerNoodleBar = () => {
       play('pop');
+      this.spawnPixelBurst(538, 68, [0xef4444, 0xf59e0b, 0xfef08a, 0x22d3ee], 10);
       useUi.getState().toast({
         kind: 'reward',
-        title: '🍜 Bếp Mì & Tủ Sting Ướp Lạnh',
-        body: 'Sting dâu lạnh buốt & mì xào bò thơm phức! Bạn có thể bấm gọi món ngay trên máy tính phòng net.',
+        title: '🍜 Quầy Mì Trứng & Tủ Sting HNT',
+        body: '🍜 Làm tô mì xào trứng + chai Sting dâu mát lạnh — sẵn sàng gánh team!',
       });
-    });
-    this.interactAt(360, 88, 'Bếp mì & tủ nước', () => pantryHit.emit('pointerdown'));
+    };
+    const pantryHit = this.add.zone(526, 72, 162, 44).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(pantryHit, triggerNoodleBar);
+    const pantrySignHit = this.add
+      .zone(548, 23, 112, 30)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(pantrySignHit, triggerNoodleBar);
+    this.interactAt(570, 114, 'Quầy Mì Trứng & Tủ Sting', triggerNoodleBar);
 
-    // 5. Interactive NPCs
-    for (const person of CYBERNET_PEOPLE) {
-      const tex = 'cybernet:' + person.id;
-      if (!this.textures.exists(tex)) this.textures.addCanvas(tex, drawCyberNetPerson(person));
-      const sprite = this.add
-        .image(person.x, person.y, tex)
-        .setOrigin(0.5, 0.7)
-        .setDepth(person.y + 12);
-      const badgeText = this.add
-        .text(person.x, person.y - 38, person.name, {
-          fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-          fontSize: '8.5px',
-          fontStyle: 'bold',
-          color: '#e0f2fe',
-          backgroundColor: 'rgba(15, 23, 42, 0.9)',
-          padding: { x: 5, y: 2 },
-          resolution: 2,
-        })
-        .setOrigin(0.5)
-        .setDepth(person.y + 13);
-      const minX = 12 + badgeText.width / 2;
-      const maxX = CYBERNET_COLS * TILE - 12 - badgeText.width / 2;
-      badgeText.setX(Phaser.Math.Clamp(person.x, minX, maxX));
-      const talk = () => {
-        play('pop');
-        useUi.getState().toast({ kind: 'info', title: person.name, body: person.dialogue });
-      };
-      sprite.setInteractive({ useHandCursor: true });
-      onPrimaryPointerDown(sprite, talk);
-      this.interactAt(person.x, person.y, person.name, talk);
-    }
+    // 8. Interactive Station: Twin Bottom-Corner Neon Lounge Sofas
+    const relaxAtLounge = (lx: number, ly: number, sideLabel: string) => {
+      play('pop');
+      this.spawnPixelBurst(lx, ly, [0x22d3ee, 0xe879f9, 0x34d399], 8);
+      useUi.getState().toast({
+        kind: 'info',
+        title: `🛋️ Góc Sofa Nghỉ Ngơi (${sideLabel})`,
+        body: 'Thả lỏng cổ tay, nhấp ngụm Sting mát lạnh và chém gió cùng đồng đội trước khi bấm tìm trận rank tiếp theo!',
+      });
+    };
+    const leftLoungeHit = this.add
+      .zone(74, 364, 76, 36)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(leftLoungeHit, () => relaxAtLounge(74, 356, 'Cánh Trái'));
+    this.interactAt(118, 360, 'Góc Sofa Nghỉ Ngơi', () => relaxAtLounge(74, 356, 'Cánh Trái'));
+
+    const rightLoungeHit = this.add
+      .zone(566, 364, 76, 36)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(rightLoungeHit, () => relaxAtLounge(566, 356, 'Cánh Phải'));
+    this.interactAt(522, 360, 'Góc Sofa Nghỉ Ngơi', () => relaxAtLounge(566, 356, 'Cánh Phải'));
+  }
+
+  private showPersonDialogue(person: CyberNetPerson, container: Phaser.GameObjects.Container) {
+    play('pop');
+    useUi.getState().toast({ kind: 'info', title: `${person.name} · ${person.role}`, body: person.dialogue });
+    this.activeBubble?.destroy();
+
+    const bubble = this.add.container(container.x, container.y - 52);
+    bubble.setDepth(9999);
+
+    const txt = this.add
+      .text(0, 0, `"${person.dialogue}"`, {
+        fontFamily: 'Inter, sans-serif',
+        fontSize: '10.5px',
+        color: '#e0f2fe',
+        backgroundColor: 'rgba(9, 17, 36, 0.96)',
+        padding: { x: 8, y: 5 },
+        wordWrap: { width: 216 },
+        align: 'center',
+        resolution: 2,
+      })
+      .setOrigin(0.5, 0.5);
+
+    bubble.add(txt);
+    this.containBubble(bubble, txt);
+    this.activeBubble = bubble;
+
+    this.expireBubble(bubble);
   }
 }
 

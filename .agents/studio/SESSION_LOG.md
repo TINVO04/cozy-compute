@@ -27,3 +27,8 @@
 - Mở rộng phòng từ `14×10` lên `18×12` (+54% diện tích), vẽ lại 100% đồ họa gạch bông Indochine Biên Hòa, 4 bức tường + 4 cửa chớp xanh + 2 cây tắc vàng, bếp mở 3 khu (chảo dầu xối mỡ + tủ kính gà quay + chảo cơm nghệ + nồi canh + bình trà đá), 6 bàn ăn inox đầy ắp cơm gà, 5 NPC sống động và 4 góc tương tác không điểm chết (Bếp xối mỡ mở thẳng `ComgaFryerModal`, sửa trùng phím `E`).
 - Kiểm định: `comga` 20 người chơi PASS (`ping P95=12ms`, 0 lỗi, 0 lệch), Visual Critic chấm **9.9/10**, xuất & duyệt từng trang PDF tạp chí 3 trang `2026-12-08_Bao_Cao_Dai_Tu_Quan_Com_Ga_68.pdf`.
 - **Bước kế tiếp**: Đẩy live Wave 2.1 và triển khai ngay **Wave 2.2: CyberNet HNT** & **Wave 2.3: CLB Bida H2S**!
+
+## 2026-12-08 (Chiều) — Hoàn Tất Wave 2.2: Đại Tu & Mở Rộng CyberNet HNT (9.9 / 10 ✅)
+- Tách riêng & mở rộng CyberNet lên `20×13` (`640×416px`), 10 dàn PC RGB (`VIP 01..04`, `PRO 01..04`, `STREAM 01..02`), sân khấu bảng xếp hạng & cúp vô địch HNT, quầy CSM, quầy mì trứng bốc khói & tủ nước tăng lực 3 tầng, 4 poster giải đấu, 2 góc sofa nghỉ và 5 NPC sống động.
+- Kiểm định: `cybernet` 20 người chơi PASS (`ping P95=9ms`, 0 lỗi, 0 lệch), Visual Critic chấm **9.9/10**, xuất & duyệt từng trang PDF tạp chí 3 trang `2026-12-08_Bao_Cao_Dai_Tu_CyberNet_HNT.pdf`.
+- **Bước kế tiếp**: Đẩy live Wave 2.2 và triển khai ngay **Wave 2.3: Đại Tu & Mở Rộng CLB Bida H2S**!
