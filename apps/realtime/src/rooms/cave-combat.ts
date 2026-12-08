@@ -22,11 +22,13 @@ type Cast = MartialEffect & { at: number };
 export interface CaveCombatStartOpts {
   cooldownMult?: number;
   enemies?: readonly CaveEnemy[];
+  onStepStart?: (now: number) => void;
 }
 
 export interface CaveCombatUpdateOpts {
   blockers?: Rect[];
   energyRegenMult?: number;
+  onStepDash?: (from: { x: number; y: number }, to: { x: number; y: number }, now: number) => void;
 }
 
 /** Reuses the dojo skill definitions; only the authoritative room can supply ownership or targets. */
@@ -52,6 +54,10 @@ export class CaveCombat {
 
   get casting() {
     return this.cast?.skill ?? this.dash?.cast.skill ?? null;
+  }
+
+  isGuarding(now: number): boolean {
+    return now < this.guardUntil;
   }
 
   cancel() {
@@ -133,6 +139,9 @@ export class CaveCombat {
       this.emit({ ...effect, phase: 'cast' });
     } else {
       this.cast = effect;
+      if (move.id === 'step') {
+        opts?.onStepStart?.(now);
+      }
       this.emit(effect);
     }
     return true;
@@ -171,6 +180,15 @@ export class CaveCombat {
           if (enemy.hp > 0 && !d.hit.has(enemy.id) && martialDashHits(from, p, enemy)) {
             d.hit.add(enemy.id);
             hit(enemy, damage('wave'));
+            this.emit({
+              skill: 'wave',
+              sid: d.cast.sid,
+              sessionId: d.cast.sid,
+              phase: 'hit',
+              x: enemy.x,
+              y: enemy.y,
+              angle: d.cast.angle,
+            });
           }
         }
       }
@@ -196,6 +214,9 @@ export class CaveCombat {
         to = { x, y };
       }
       this.dash = { cast, from, to, elapsed: 0, hit: new Set() };
+      if (cast.skill === 'step') {
+        opts?.onStepDash?.(from, to, now);
+      }
       this.emit({ ...cast, ...from, phase: 'dash', endX: to.x, endY: to.y, duration: MARTIAL_DASH_MS });
       return;
     }
@@ -206,10 +227,51 @@ export class CaveCombat {
     }
 
     this.emit({ ...cast, phase: 'cast' });
+    let hitCount = 0;
     for (const enemy of enemies) {
       if (enemy.hp > 0 && martialHits(cast.skill, cast, enemy, cast.angle)) {
+        hitCount++;
         hit(enemy, damage(cast.skill));
+        this.emit({
+          skill: cast.skill,
+          sid: cast.sid,
+          sessionId: cast.sid,
+          phase: 'hit',
+          x: enemy.x,
+          y: enemy.y,
+          angle: cast.angle,
+        });
+        // Spin (Liên hoa kiếm) gently pushes non-boss enemies outward by 28px safely clamped to walkable bounds.
+        if (cast.skill === 'spin' && !enemy.isBoss && enemy.hp > 0) {
+          const dx = enemy.x - p.x;
+          const dy = enemy.y - p.y;
+          const dist = Math.hypot(dx, dy);
+          const pushAngle = dist > 0.01 ? Math.atan2(dy, dx) : cast.angle;
+          let px = enemy.x;
+          let py = enemy.y;
+          for (let step = 2; step <= 28; step += 2) {
+            const nx = enemy.x + Math.cos(pushAngle) * step;
+            const ny = enemy.y + Math.sin(pushAngle) * step;
+            if (
+              nx < 74 ||
+              nx > CAVE_WIDTH - 74 ||
+              ny < 102 ||
+              ny > CAVE_HEIGHT - 76 ||
+              !isWalkable(nx, ny, blockers)
+            ) {
+              break;
+            }
+            px = Math.round(nx * 10) / 10;
+            py = Math.round(ny * 10) / 10;
+          }
+          enemy.x = px;
+          enemy.y = py;
+        }
       }
+    }
+    // Slash (Trảm phong) restores +5 energy when striking >= 1 enemy.
+    if (cast.skill === 'slash' && hitCount > 0) {
+      this.energy = Math.min(100, this.energy + 5);
     }
   }
 }

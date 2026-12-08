@@ -13,6 +13,7 @@ import {
   RARITY_REGISTRY,
   canSelectCaveFloor,
   caveBiomeForFloor,
+  caveDifficultyTierForFloor,
   caveSaleValue,
   getCaveBlessing,
   getCaveWeapon,
@@ -267,6 +268,8 @@ export function CaveHud() {
 
   const isCamp = state.floor === 0;
   const biome = state.biome ?? caveBiomeForFloor(state.floor);
+  const difficultyTier = isCamp ? null : (state.difficultyTier ?? caveDifficultyTierForFloor(state.floor));
+  const basicComboStep = !isCamp && state.comboStep ? state.comboStep : null;
   const weapon = getCaveWeapon(state.account.weapon);
   const maxHp = Math.max(1, state.maxHp || CAVE_BASE_MAX_HP);
   const hpRatio = Math.max(0, Math.min(1, state.hp / maxHp));
@@ -344,6 +347,19 @@ export function CaveHud() {
               : `TẦNG ${state.floor}/${CAVE_MAX_FLOOR}`}
           </span>
         </div>
+
+        {difficultyTier ? (
+          <div className="cave-difficulty-row">
+            <span
+              className="cave-difficulty-pill"
+              style={{ '--tier-color': hexColor(difficultyTier.color) } as CSSProperties}
+              title={`Độ khó tầng hiện tại: ${difficultyTier.label}`}
+            >
+              <span className="cave-difficulty-dot" aria-hidden="true" />
+              <span>{difficultyTier.label}</span>
+            </span>
+          </div>
+        ) : null}
 
         {/* HP Meter */}
         <div className={`cave-meter ${isLowHp ? 'is-low-hp' : ''}`}>
@@ -863,7 +879,23 @@ export function CaveHud() {
                     <kbd>{fIsSkill ? 'Space' : 'F'}</kbd>
                     <Swords size={15} aria-hidden="true" />
                     <span className="cave-slot-text">
-                      <strong>Đánh</strong>
+                      <strong className="cave-attack-head">
+                        <span>Đánh</span>
+                        {basicComboStep ? (
+                          <span
+                            className={`cave-combo-dots ${basicComboStep === 3 ? 'is-finisher' : ''}`}
+                            aria-label={`Nhịp combo ${basicComboStep}/3`}
+                          >
+                            {[1, 2, 3].map((step) => (
+                              <i
+                                key={step}
+                                className={step <= basicComboStep ? 'is-lit' : ''}
+                                aria-hidden="true"
+                              />
+                            ))}
+                          </span>
+                        ) : null}
+                      </strong>
                       <small>{fIsSkill ? 'Space' : 'Space/F'}</small>
                     </span>
                   </button>
@@ -1092,6 +1124,12 @@ function BossHealthBar({
           <span key={mark} className="cave-boss-notch" style={{ left: `${mark}%` }} aria-hidden="true" />
         ))}
       </div>
+
+      {boss.skillLabel ? (
+        <div className="cave-boss-skill-callout" role="status" aria-live="polite">
+          <span>⚠ {boss.skillLabel.toLocaleUpperCase('vi-VN')}!</span>
+        </div>
+      ) : null}
 
       <div className="cave-boss-foot tabular">
         <span>

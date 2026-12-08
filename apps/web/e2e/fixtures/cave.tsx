@@ -4,13 +4,17 @@ import {
   CAVE_MAX_FLOOR,
   CAVE_WIDTH,
   caveActiveBoss,
+  caveDifficultyTierForFloor,
   caveFloor,
   caveFloorChest,
   caveFloorLayout,
   type CaveAccount,
   type CaveBlessingId,
+  type CaveDifficultyTier,
   type CaveEffect,
   type CaveEnemy,
+  type CaveHazard,
+  type CaveProjectile,
   type CaveSnapshot,
   type MartialEffect,
 } from '@cozy/game-data';
@@ -27,7 +31,15 @@ import { CaveHud } from '../../src/screens/panels/CaveHud';
 import '../../src/styles.css';
 
 export type CaveScenarioName =
-  'camp' | 'fungus-combat' | 'lava-combat' | 'boss-18' | 'blessing-modal' | 'forge-modal' | 'map-modal';
+  | 'camp'
+  | 'fungus-combat'
+  | 'lava-combat'
+  | 'boss-18'
+  | 'frost-boss-10'
+  | 'amber-boss-5'
+  | 'blessing-modal'
+  | 'forge-modal'
+  | 'map-modal';
 
 interface SentMessage {
   type: string;
@@ -156,6 +168,7 @@ function buildFloorSnapshot(
     comboCount?: number;
     comboMult?: number;
     comboLabel?: string;
+    comboStep?: 1 | 2 | 3;
     dodgeCdMs?: number;
     potionCdMs?: number;
     energy?: number;
@@ -163,6 +176,9 @@ function buildFloorSnapshot(
     chestUnlocked?: boolean;
     chestOpened?: boolean;
     clearedFloorsToday?: number[];
+    hazards?: CaveHazard[];
+    projectiles?: CaveProjectile[];
+    difficultyTier?: CaveDifficultyTier;
     prompt?: string;
   },
 ): { snapshot: CaveSnapshot; prompt: string } {
@@ -201,9 +217,12 @@ function buildFloorSnapshot(
       label: opts?.comboLabel ?? '',
       expiresAt: opts?.comboCount ? now + 3200 : 0,
     },
+    ...(safeFloor > 0 ? { comboStep: opts?.comboStep ?? 1 } : {}),
     dodgeCooldownUntil: opts?.dodgeCdMs ? now + opts.dodgeCdMs : 0,
     potionCooldownUntil: opts?.potionCdMs ? now + opts.potionCdMs : 0,
-    hazards: layout.hazards,
+    hazards: opts?.hazards ?? layout.hazards,
+    projectiles: opts?.projectiles ?? [],
+    difficultyTier: opts?.difficultyTier ?? caveDifficultyTierForFloor(safeFloor),
     boss: caveActiveBoss(safeFloor, enemies),
     combat: {
       now,
@@ -308,6 +327,7 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
       comboCount: 11,
       comboMult: 1.35,
       comboLabel: 'Cuồng Phong!',
+      comboStep: 2,
       dodgeCdMs: 1400,
       energy: 68,
       guardRemainingMs: 1800,
@@ -316,45 +336,229 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
     return;
   }
 
-  if (name === 'lava-combat') {
+  if (name === 'amber-boss-5') {
     const now = nextMockNow();
-    const generated = caveFloor(15);
-    const enemies: CaveEnemy[] = generated.enemies.map((e) => {
+    const generated = caveFloor(5);
+    const enemies: CaveEnemy[] = generated.enemies.map((e, i) => {
       if (e.isBoss) {
         return {
           ...e,
+          bossVariant: 'amber',
+          x: 720,
+          y: 416,
+          hp: Math.round(e.maxHp * 0.56),
+          phase: 1,
+          maxPhases: 2,
+          aiState: 'windup',
+          windup: now + 360,
+          windupDuration: 1050,
+          attackKind: 'dash_strike',
+          aimAngle: Math.PI,
+          targetX: 470,
+          targetY: 416,
+          skillLabel: 'Húc Cự Thạch',
+        };
+      }
+      if (i === 1) {
+        return {
+          ...e,
+          hp: Math.round(e.maxHp * 0.72),
+          aiState: 'move',
+        };
+      }
+      return { ...e, hp: Math.round(e.maxHp * 0.8) };
+    });
+
+    const { snapshot, prompt } = buildFloorSnapshot(5, {
+      now,
+      hp: 88,
+      maxHp: 100,
+      account: { weapon: 'iron', coin: 1450, potions: 3, highestFloor: 6 },
+      enemies,
+      activeBlessings: ['swift_dodge'],
+      comboCount: 6,
+      comboMult: 1.2,
+      comboLabel: 'Sắc Bén!',
+      comboStep: 1,
+      difficultyTier: caveDifficultyTierForFloor(5),
+      energy: 78,
+      prompt: 'Né đường húc Cự Thạch [Shift] · Phản công khi Boss choáng!',
+    });
+    applySnapshot(gameInstance, snapshot, prompt, null);
+    return;
+  }
+
+  if (name === 'frost-boss-10') {
+    const now = nextMockNow();
+    const generated = caveFloor(10);
+    const enemies: CaveEnemy[] = generated.enemies.map((e, i) => {
+      if (e.isBoss) {
+        return {
+          ...e,
+          bossVariant: 'frost',
+          x: 640,
+          y: 408,
+          hp: Math.round(e.maxHp * 0.48),
+          phase: 2,
+          maxPhases: 2,
+          enraged: true,
+          aiState: 'windup',
+          windup: now + 350,
+          windupDuration: 920,
+          attackKind: 'ring_nova',
+          skillLabel: 'Vòng Băng Giá',
+        };
+      }
+      if (i === 1) {
+        return {
+          ...e,
+          isElite: true,
+          affix: 'swift',
+          name: 'Oán Linh Tuyết Tinh Anh',
+          x: 840,
+          y: 300,
+          hp: Math.round(e.maxHp * 0.7),
+          aiState: 'windup',
+          windup: now + 420,
+          windupDuration: 880,
+          attackKind: 'orb_fan',
+          aimAngle: Math.PI * 0.9,
+        };
+      }
+      return { ...e, hp: Math.round(e.maxHp * 0.78) };
+    });
+
+    const projectiles: CaveProjectile[] = [
+      {
+        id: 'frost-p1',
+        x: 730,
+        y: 332,
+        vx: -250,
+        vy: -55,
+        radius: 10,
+        damage: 18,
+        color: 0x38bdf8,
+        kind: 'frost',
+        expiresAt: now + 1800,
+      },
+      {
+        id: 'frost-p2',
+        x: 716,
+        y: 356,
+        vx: -260,
+        vy: 15,
+        radius: 10,
+        damage: 18,
+        color: 0x38bdf8,
+        kind: 'frost',
+        expiresAt: now + 1800,
+      },
+      {
+        id: 'frost-p3',
+        x: 734,
+        y: 384,
+        vx: -245,
+        vy: 85,
+        radius: 10,
+        damage: 18,
+        color: 0x38bdf8,
+        kind: 'frost',
+        expiresAt: now + 1800,
+      },
+    ];
+
+    const { snapshot, prompt } = buildFloorSnapshot(10, {
+      now,
+      hp: 96,
+      maxHp: 130,
+      account: { weapon: 'ancient', coin: 6180, potions: 4, highestFloor: 12 },
+      enemies,
+      projectiles,
+      activeBlessings: ['lifesteal', 'quartz_armor'],
+      comboCount: 12,
+      comboMult: 1.35,
+      comboLabel: 'Cuồng Phong!',
+      comboStep: 2,
+      difficultyTier: caveDifficultyTierForFloor(10),
+      energy: 84,
+      prompt: 'Bước vào tâm an toàn xanh ngọc hoặc lướt né Vòng Băng Giá [Shift]!',
+    });
+    applySnapshot(gameInstance, snapshot, prompt, null);
+    return;
+  }
+
+  if (name === 'lava-combat') {
+    const now = nextMockNow();
+    const generated = caveFloor(15);
+    const enemies: CaveEnemy[] = generated.enemies.map((e, i) => {
+      if (e.isBoss) {
+        return {
+          ...e,
+          bossVariant: 'magma',
+          x: 660,
+          y: 416,
           hp: Math.round(e.maxHp * 0.44),
           phase: 2,
           maxPhases: 2,
           enraged: true,
+          aiState: 'windup',
           windup: now + 340,
-          windupDuration: 820,
-          attackKind: 'meteor',
-          targetX: 520,
-          targetY: 420,
+          windupDuration: 920,
+          attackKind: 'ring_nova',
+          skillLabel: 'Vòng Lửa Dung Nham',
           statusBurnUntil: now + 3000,
+        };
+      }
+      if (i === 1) {
+        return {
+          ...e,
+          isElite: true,
+          affix: 'shielded',
+          hp: Math.round(e.maxHp * 0.65),
+          aiState: 'windup',
+          windup: now + 380,
+          windupDuration: 840,
+          attackKind: 'dash_strike',
+          aimAngle: Math.PI * 0.96,
+          targetX: e.x - 190,
+          targetY: e.y + 18,
         };
       }
       return {
         ...e,
-        hp: Math.round(e.maxHp * 0.65),
-        windup: now + 380,
-        windupDuration: 700,
-        attackKind: 'cone_slam',
-        aimAngle: Math.PI * 0.92,
+        hp: Math.round(e.maxHp * 0.7),
+        aiState: 'move',
       };
     });
 
+    const layout15 = caveFloorLayout(15);
     const { snapshot, prompt } = buildFloorSnapshot(15, {
       now,
       hp: 76,
       maxHp: 130,
       account: { weapon: 'flame', coin: 9420, potions: 5, highestFloor: 16 },
       enemies,
+      hazards: [
+        ...layout15.hazards,
+        {
+          id: 'temp-lava-15',
+          kind: 'lava_pool',
+          x: 520,
+          y: 452,
+          radius: 44,
+          damagePerTick: 7,
+          healPerTick: 0,
+          tickMs: 1000,
+          label: 'Dung Nham Nóng',
+          expiresAt: now + 2600,
+        },
+      ],
       activeBlessings: ['lifesteal', 'crit_fury', 'quartz_armor'],
       comboCount: 14,
       comboMult: 1.35,
       comboLabel: 'Cuồng Phong!',
+      comboStep: 3,
+      difficultyTier: caveDifficultyTierForFloor(15),
       energy: 82,
     });
     applySnapshot(gameInstance, snapshot, prompt, null);
@@ -364,33 +568,84 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
   if (name === 'boss-18') {
     const now = nextMockNow();
     const generated = caveFloor(18);
-    const enemies: CaveEnemy[] = generated.enemies.map((e) => {
+    const enemies: CaveEnemy[] = generated.enemies.map((e, i) => {
       if (e.isBoss) {
         return {
           ...e,
+          bossVariant: 'void',
           x: 780,
           y: 416,
           hp: Math.round(e.maxHp * 0.42),
           phase: 2,
           maxPhases: 3,
           enraged: true,
+          aiState: 'windup',
           windup: now + 360,
-          windupDuration: 850,
-          attackKind: 'meteor',
-          targetX: 490,
-          targetY: 416,
+          windupDuration: 920,
+          attackKind: 'cross_laser',
+          aimAngle: Math.PI / 4,
+          skillLabel: 'Chữ Thập Hư Không',
           statusSlowUntil: now + 2200,
+        };
+      }
+      if (i === 1) {
+        return {
+          ...e,
+          isElite: true,
+          affix: 'blink',
+          hp: Math.round(e.maxHp * 0.58),
+          aiState: 'windup',
+          windup: now + 440,
+          windupDuration: 780,
+          attackKind: 'laser',
+          aimAngle: Math.PI,
         };
       }
       return {
         ...e,
-        hp: Math.round(e.maxHp * 0.55),
-        windup: now + 440,
-        windupDuration: 780,
-        attackKind: 'laser',
-        aimAngle: Math.PI,
+        hp: Math.round(e.maxHp * 0.62),
+        aiState: 'move',
       };
     });
+
+    const voidProjectiles: CaveProjectile[] = [
+      {
+        id: 'void-p1',
+        x: 610,
+        y: 348,
+        vx: -270,
+        vy: -72,
+        radius: 10,
+        damage: 34,
+        color: 0xe879f9,
+        kind: 'void',
+        expiresAt: now + 1800,
+      },
+      {
+        id: 'void-p2',
+        x: 590,
+        y: 416,
+        vx: -285,
+        vy: 0,
+        radius: 10,
+        damage: 34,
+        color: 0xe879f9,
+        kind: 'void',
+        expiresAt: now + 1800,
+      },
+      {
+        id: 'void-p3',
+        x: 612,
+        y: 484,
+        vx: -270,
+        vy: 72,
+        radius: 10,
+        damage: 34,
+        color: 0xe879f9,
+        kind: 'void',
+        expiresAt: now + 1800,
+      },
+    ];
 
     const { snapshot, prompt } = buildFloorSnapshot(18, {
       now,
@@ -404,12 +659,15 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
         resources: { stone: 32, iron: 21, crystal: 14, obsidian: 9, void_shard: 6 },
       },
       enemies,
+      projectiles: voidProjectiles,
       activeBlessings: ['lifesteal', 'crit_fury', 'quartz_armor'],
       comboCount: 18,
       comboMult: 1.5,
       comboLabel: 'TUYỆT KỸ!',
+      comboStep: 3,
+      difficultyTier: caveDifficultyTierForFloor(18),
       energy: 92,
-      prompt: 'Né thiên thạch Hư Không [Shift] · Hồi máu [H] · Tung chiêu Võ Đường [1–8]',
+      prompt: 'Né Chữ Thập Hư Không [Shift] · Hồi máu [H] · Tung chiêu Võ Đường [1–8]',
     });
     applySnapshot(gameInstance, snapshot, prompt, null);
     return;

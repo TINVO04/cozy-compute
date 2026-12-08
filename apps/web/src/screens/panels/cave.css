@@ -85,6 +85,41 @@
   white-space: nowrap;
 }
 
+/* Compact Difficulty Tier pill tucked directly beneath biome header (combat floors only) */
+.cave-difficulty-row {
+  display: flex;
+  align-items: center;
+  margin-top: -3px;
+}
+
+.cave-difficulty-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1.5px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.015em;
+  color: color-mix(in srgb, var(--tier-color, #5eead4) 88%, #ffffff);
+  background: color-mix(in srgb, var(--tier-color, #5eead4) 15%, rgba(6, 13, 20, 0.88));
+  border: 1px solid color-mix(in srgb, var(--tier-color, #5eead4) 45%, transparent);
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cave-difficulty-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--tier-color, #5eead4);
+  box-shadow: 0 0 6px var(--tier-color, #5eead4);
+}
+
 /* Meters (HP + Energy) */
 .cave-meter {
   display: grid;
@@ -473,6 +508,53 @@
   align-items: center;
   font-size: 11px;
   color: #f3c8c8;
+}
+
+.cave-boss-skill-callout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 2.5px 9px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    rgba(185, 28, 28, 0.42) 0%,
+    rgba(234, 88, 12, 0.48) 50%,
+    rgba(185, 28, 28, 0.42) 100%
+  );
+  border: 1px solid rgba(251, 191, 36, 0.72);
+  color: #fef08a;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  text-shadow: 0 1px 4px rgba(10, 2, 6, 0.85);
+  animation: cave-boss-skill-pulse 720ms ease-in-out infinite;
+}
+
+.cave-boss-bar.is-final-boss .cave-boss-skill-callout {
+  background: linear-gradient(
+    90deg,
+    rgba(126, 34, 206, 0.48) 0%,
+    rgba(217, 70, 239, 0.52) 50%,
+    rgba(126, 34, 206, 0.48) 100%
+  );
+  border-color: rgba(240, 171, 252, 0.82);
+  color: #fae8ff;
+}
+
+@keyframes cave-boss-skill-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    border-color: rgba(251, 191, 36, 0.88);
+  }
+  50% {
+    opacity: 0.78;
+    border-color: rgba(248, 113, 113, 0.95);
+  }
 }
 
 .cave-boss-foot strong {
@@ -1233,8 +1315,45 @@
 }
 
 .cave-slot-attack {
+  min-width: 110px;
   background: linear-gradient(180deg, rgba(132, 34, 48, 0.92) 0%, rgba(88, 22, 34, 0.95) 100%);
   border-color: rgba(251, 113, 133, 0.56);
+}
+
+.cave-attack-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cave-combo-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  flex: none;
+}
+
+.cave-combo-dots i {
+  display: block;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  transition:
+    background-color 120ms var(--cave-ease-out),
+    transform 120ms var(--cave-ease-out);
+}
+
+.cave-combo-dots i.is-lit {
+  background: #fda4af;
+  border-color: #fff1f2;
+}
+
+.cave-combo-dots.is-finisher i.is-lit {
+  background: #fbbf24;
+  border-color: #fef9c3;
+  box-shadow: 0 0 5px rgba(251, 191, 36, 0.85);
 }
 
 .cave-slot-dodge {
@@ -2310,9 +2429,22 @@
 
 @container cave-hud (max-width: 819px) {
   .cave-status {
-    width: min(204px, calc(50% - 16px));
+    width: min(214px, calc(50% - 16px));
     padding: 9px 10px;
     gap: 6px;
+  }
+  .cave-status > * {
+    min-width: 0;
+  }
+  .cave-status-head {
+    gap: 5px;
+  }
+  .cave-biome-badge {
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+  .cave-floor-pill {
+    font-size: 10px;
   }
   .cave-top-right {
     width: min(176px, calc(44% - 16px));
@@ -2391,6 +2523,7 @@
   .cave-weapon-stats {
     font-size: 9px;
   }
+  .cave-difficulty-row,
   .cave-weapon-passive,
   .cave-blessings-strip,
   .cave-resource-grid {
@@ -2458,6 +2591,13 @@
     height: 34px;
     padding: 0 6px;
   }
+  .cave-combo-dots {
+    gap: 2px;
+  }
+  .cave-combo-dots i {
+    width: 3.5px;
+    height: 3.5px;
+  }
   .cave-skill {
     min-width: 0;
     min-height: 52px;
@@ -2504,6 +2644,7 @@
   .cave-meter.is-low-hp .cave-bar-track,
   .cave-combo-card,
   .cave-boss-bar,
+  .cave-boss-skill-callout,
   .cave-blessing-modal,
   .cave-blessing-card,
   .cave-blessing-toast {
@@ -2526,6 +2667,7 @@
 .cave-hud.is-reduced-motion .cave-meter.is-low-hp .cave-bar-track,
 .cave-hud.is-reduced-motion .cave-combo-card,
 .cave-hud.is-reduced-motion .cave-boss-bar,
+.cave-hud.is-reduced-motion .cave-boss-skill-callout,
 .cave-hud.is-reduced-motion .cave-blessing-toast {
   animation: none !important;
 }

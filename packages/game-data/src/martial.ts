@@ -28,7 +28,7 @@ export const MARTIAL_SKILLS = [
     id: 'slash',
     key: '1',
     name: 'Trảm phong',
-    description: 'Chém hình quạt phía trước.',
+    description: 'Chém hình quạt phía trước. Đánh trúng hồi +5 Nội lực trong Hang Ngọc.',
     range: 86,
     damage: 1,
     cooldown: 650,
@@ -52,7 +52,7 @@ export const MARTIAL_SKILLS = [
     id: 'spin',
     key: '3',
     name: 'Liên hoa kiếm',
-    description: 'Triệu hồi sáu phi kiếm, xoay thành liên hoa chém quanh người.',
+    description: 'Triệu hồi sáu phi kiếm xoay thành liên hoa chém quanh người, đẩy lùi nhẹ quái thường.',
     range: 112,
     damage: 1.25,
     cooldown: 3400,
@@ -64,7 +64,7 @@ export const MARTIAL_SKILLS = [
     id: 'guard',
     key: '4',
     name: 'Kim chung tráo',
-    description: 'Dựng kiếm trận hộ thân, giảm 75% sát thương trong 1 giây.',
+    description: 'Dựng kiếm trận hộ thân giảm 75% sát thương trong 1 giây; đỡ đòn quái kích hoạt Phản Chấn.',
     range: 0,
     damage: 0,
     cooldown: 4500,
@@ -100,7 +100,8 @@ export const MARTIAL_SKILLS = [
     id: 'step',
     key: '7',
     name: 'Ảnh bộ',
-    description: 'Lướt theo hướng nhìn, để lại tàn ảnh. Không gây sát thương.',
+    description:
+      'Lướt nhanh theo hướng nhìn (miễn thương ngắn), để lại Ảnh Phân Thân phát nổ trong Hang Ngọc.',
     range: 0,
     damage: 0,
     cooldown: 2300,
@@ -163,6 +164,7 @@ export interface MartialEffect {
   skill: MartialSkillId;
   phase: 'windup' | 'cast' | 'hit' | 'dash';
   sid?: string;
+  sessionId?: string;
   targetSid?: string;
   duration?: number;
   endX?: number;

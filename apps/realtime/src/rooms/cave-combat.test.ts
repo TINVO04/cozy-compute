@@ -163,5 +163,54 @@ describe('dojo techniques in cave combat', () => {
     c.cancelCast();
     expect(c.busy).toBe(false);
     expect(c.guardUntil).toBe(6000);
+    expect(c.isGuarding(5500)).toBe(true);
+    expect(c.isGuarding(6001)).toBe(false);
+  });
+
+  it('restores +5 energy on slash hit, pushes non-boss enemies on spin, emits phase:hit, and invokes step decoy hooks', () => {
+    const emit = vi.fn();
+    const c = new CaveCombat(emit);
+    c.learned.push('spin', 'step');
+    const p = { x: 400, y: 320, dir: 2, connected: true };
+
+    // 1. Slash (Trảm phong) grants +5 energy when hitting >= 1 enemy and emits phase: 'hit'
+    c.energy = 50;
+    const hitEnemy = enemy('s1', 450, 320);
+    c.start('slash', p, 'sess-1', 1000, { enemies: [hitEnemy] });
+    c.update(p, [hitEnemy], 'iron', 1200, 50, vi.fn(), vi.fn());
+    expect(c.energy).toBeCloseTo(50 + (12 * 50) / 1000 + 5, 5);
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: 'sess-1',
+        skill: 'slash',
+        phase: 'hit',
+        x: 450,
+        y: 320,
+      }),
+    );
+
+    // Whiffed slash does NOT grant +5 bonus energy
+    c.energy = 50;
+    c.start('slash', p, 'sess-1', 2000, { enemies: [] });
+    c.update(p, [], 'iron', 2200, 50, vi.fn(), vi.fn());
+    expect(c.energy).toBeCloseTo(50 + (12 * 50) / 1000, 5);
+
+    // 2. Spin (Liên hoa kiếm) pushes non-boss enemies outward by 28px, does NOT push boss
+    const mob = enemy('m1', 440, 320);
+    const boss = { ...enemy('boss', 360, 320), isBoss: true };
+    c.energy = 100;
+    c.start('spin', p, 'sess-1', 3000, { enemies: [mob, boss] });
+    c.update(p, [mob, boss], 'iron', 3500, 50, vi.fn(), vi.fn());
+    expect(mob.x).toBe(468); // pushed +28px east away from player at x=400
+    expect(boss.x).toBe(360); // boss stays anchored
+
+    // 3. Step (Ảnh bộ) triggers onStepStart and onStepDash hooks
+    const onStepStart = vi.fn();
+    const onStepDash = vi.fn();
+    c.energy = 100;
+    expect(c.start('step', p, 'sess-1', 7000, { onStepStart })).toBe(true);
+    expect(onStepStart).toHaveBeenCalledWith(7000);
+    c.update(p, [], 'iron', 7120, 50, vi.fn(), vi.fn(), { onStepDash });
+    expect(onStepDash).toHaveBeenCalledWith({ x: 400, y: 320 }, expect.objectContaining({ y: 320 }), 7120);
   });
 });

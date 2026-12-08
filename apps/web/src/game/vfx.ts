@@ -194,18 +194,270 @@ export const PIXEL_FX_MANIFEST = {
     pivotY: 64,
     columns: 11,
   },
+  'double-slash': {
+    id: 'melee/double-slash',
+    fps: 24,
+    loop: false,
+    frames: 20,
+    frameWidth: 164,
+    frameHeight: 108,
+    pivotX: 44,
+    pivotY: 92,
+    columns: 4,
+  },
+  'heavy-cleave': {
+    id: 'melee/heavy-cleave',
+    fps: 22,
+    loop: false,
+    frames: 43,
+    frameWidth: 208,
+    frameHeight: 116,
+    pivotX: 68,
+    pivotY: 96,
+    columns: 5,
+  },
+  'thrust-wave': {
+    id: 'melee/thrust',
+    fps: 24,
+    loop: false,
+    frames: 19,
+    frameWidth: 196,
+    frameHeight: 76,
+    pivotX: 34,
+    pivotY: 62,
+    columns: 3,
+  },
+  'spin-slash': {
+    id: 'melee/spin-slash',
+    fps: 24,
+    loop: false,
+    frames: 20,
+    frameWidth: 208,
+    frameHeight: 104,
+    pivotX: 104,
+    pivotY: 84,
+    columns: 4,
+  },
+  'divine-shield': {
+    id: 'holy/divine-shield',
+    fps: 18,
+    loop: true,
+    frames: 43,
+    frameWidth: 88,
+    frameHeight: 84,
+    pivotX: 44,
+    pivotY: 68,
+    columns: 7,
+  },
+  'shield-block': {
+    id: 'impacts/shield-block',
+    fps: 24,
+    loop: false,
+    frames: 27,
+    frameWidth: 148,
+    frameHeight: 104,
+    pivotX: 40,
+    pivotY: 88,
+    columns: 5,
+  },
+  'chain-lightning': {
+    id: 'lightning/chain-lightning',
+    fps: 24,
+    loop: false,
+    frames: 44,
+    frameWidth: 248,
+    frameHeight: 104,
+    pivotX: 40,
+    pivotY: 82,
+    columns: 5,
+  },
+  'lightning-strike': {
+    id: 'lightning/lightning-strike',
+    fps: 20,
+    loop: false,
+    frames: 61,
+    frameWidth: 240,
+    frameHeight: 264,
+    pivotX: 120,
+    pivotY: 228,
+    columns: 9,
+  },
+  'star-fall': {
+    id: 'arcane/star-fall',
+    fps: 20,
+    loop: false,
+    frames: 51,
+    frameWidth: 232,
+    frameHeight: 172,
+    pivotX: 124,
+    pivotY: 150,
+    columns: 7,
+  },
+  'magic-circle': {
+    id: 'arcane/magic-circle-cast',
+    fps: 16,
+    loop: false,
+    frames: 63,
+    frameWidth: 200,
+    frameHeight: 220,
+    pivotX: 100,
+    pivotY: 192,
+    columns: 9,
+  },
+  'shadow-rift': {
+    id: 'spawn/spawn-portal',
+    fps: 16,
+    loop: false,
+    frames: 62,
+    frameWidth: 208,
+    frameHeight: 150,
+    pivotX: 104,
+    pivotY: 122,
+    columns: 7,
+  },
+  'dark-explosion': {
+    id: 'shadow/dark-explosion',
+    fps: 14,
+    loop: false,
+    frames: 54,
+    frameWidth: 280,
+    frameHeight: 248,
+    pivotX: 140,
+    pivotY: 206,
+    columns: 7,
+  },
+  'holy-heal': {
+    id: 'holy/heal-aoe',
+    fps: 18,
+    loop: false,
+    frames: 53,
+    frameWidth: 256,
+    frameHeight: 136,
+    pivotX: 128,
+    pivotY: 104,
+    columns: 6,
+  },
+  'claw-swipe': {
+    id: 'melee/claw-swipe',
+    fps: 24,
+    loop: false,
+    frames: 23,
+    frameWidth: 128,
+    frameHeight: 96,
+    pivotX: 36,
+    pivotY: 84,
+    columns: 5,
+  },
+  'hammer-smash': {
+    id: 'melee/hammer-smash',
+    fps: 20,
+    loop: false,
+    frames: 41,
+    frameWidth: 208,
+    frameHeight: 112,
+    pivotX: 80,
+    pivotY: 92,
+    columns: 5,
+  },
+  'acid-splash': {
+    id: 'nature/acid-splash',
+    fps: 18,
+    loop: false,
+    frames: 51,
+    frameWidth: 184,
+    frameHeight: 116,
+    pivotX: 92,
+    pivotY: 100,
+    columns: 6,
+  },
+  'frost-nova': {
+    id: 'ice/frost-nova',
+    fps: 18,
+    loop: false,
+    frames: 62,
+    frameWidth: 288,
+    frameHeight: 192,
+    pivotX: 144,
+    pivotY: 150,
+    columns: 7,
+  },
+  'fire-ring': {
+    id: 'fire/fire-ring',
+    fps: 18,
+    loop: false,
+    frames: 71,
+    frameWidth: 224,
+    frameHeight: 128,
+    pivotX: 112,
+    pivotY: 92,
+    columns: 7,
+  },
+  'arcane-beam': {
+    id: 'arcane/arcane-beam',
+    fps: 22,
+    loop: true,
+    frames: 26,
+    frameWidth: 264,
+    frameHeight: 100,
+    pivotX: 26,
+    pivotY: 84,
+    columns: 4,
+  },
+  'void-orb': {
+    id: 'shadow/void-orb',
+    fps: 16,
+    loop: true,
+    frames: 51,
+    frameWidth: 168,
+    frameHeight: 160,
+    pivotX: 84,
+    pivotY: 150,
+    columns: 7,
+  },
 } as const satisfies Record<string, PixelFxMeta>;
+
+export const COMBAT_PIXEL_FX: readonly PixelFxName[] = [
+  'sword-slash',
+  'double-slash',
+  'heavy-cleave',
+  'thrust-wave',
+  'spin-slash',
+  'divine-shield',
+  'shield-block',
+  'chain-lightning',
+  'lightning-strike',
+  'star-fall',
+  'magic-circle',
+  'shadow-rift',
+  'dark-explosion',
+  'holy-heal',
+  'healing-bloom',
+  'hit-spark',
+  'heavy-landing',
+  'poof',
+  'claw-swipe',
+  'hammer-smash',
+  'acid-splash',
+  'frost-nova',
+  'fire-ring',
+  'arcane-beam',
+  'void-orb',
+];
 
 export type PixelFxName = keyof typeof PIXEL_FX_MANIFEST;
 
 export interface SpawnPixelFxOptions {
   scale?: number;
+  scaleX?: number;
+  scaleY?: number;
   depth?: number;
   tint?: number;
   flipX?: boolean;
   rotation?: number;
   alpha?: number;
   durationMs?: number;
+  blendMode?: Phaser.BlendModes | number;
+  onSpawn?: (sprite: Phaser.GameObjects.Sprite) => void;
 }
 
 const decodedImages = new Map<PixelFxName, HTMLImageElement>();
@@ -356,6 +608,9 @@ function instantiatePixelFxSprite(
   if (opts?.scale !== undefined) {
     sprite.setScale(opts.scale);
   }
+  if (opts?.scaleX !== undefined || opts?.scaleY !== undefined) {
+    sprite.setScale(opts.scaleX ?? opts.scale ?? 1, opts.scaleY ?? opts.scale ?? 1);
+  }
   if (opts?.flipX !== undefined) {
     sprite.setFlipX(flipX);
   }
@@ -367,6 +622,9 @@ function instantiatePixelFxSprite(
   }
   if (opts?.alpha !== undefined) {
     sprite.setAlpha(opts.alpha);
+  }
+  if (opts?.blendMode !== undefined && typeof sprite.setBlendMode === 'function') {
+    sprite.setBlendMode(opts.blendMode);
   }
 
   const cleanup = () => {
@@ -380,10 +638,14 @@ function instantiatePixelFxSprite(
 
   if (!meta.loop) {
     sprite.once('animationcomplete', cleanup);
+    if (opts?.durationMs && opts.durationMs > 0) {
+      scene.time?.delayedCall?.(opts.durationMs, cleanup);
+    }
   } else if (opts?.durationMs && opts.durationMs > 0) {
     scene.time?.delayedCall?.(opts.durationMs, cleanup);
   }
 
+  opts?.onSpawn?.(sprite);
   sprite.play(animKey);
 }
 

@@ -24,10 +24,11 @@ import { useCave, type CaveInteractable } from './cave-state';
 import { newIdempotencyKey } from '../lib/api';
 import { useUi } from '../lib/store';
 import { findSkillByKeyboardEvent, getSuppressedMoveKeys } from '../lib/skill-keybinds';
+import { ensureCaveEnemyTextures } from '../art/cave-enemies';
 import { paintCaveDecorSprite, paintCaveObstacle, paintCaveWorld } from '../art/cave-world';
 import { CavePresentation } from './cave-presentation';
 import { MartialEffects } from './martial-effects';
-import { playHealingBloomVfx, playHitSparkVfx, playPoofVfx, playSwordSlashVfx, preloadPixelFx } from './vfx';
+import { COMBAT_PIXEL_FX, preloadPixelFx } from './vfx';
 
 interface CachedObstacleMeta {
   worldX: number;
@@ -44,6 +45,7 @@ export class CaveScene extends WorldScene {
   private ground!: Phaser.GameObjects.Container;
   private structures: Phaser.GameObjects.GameObject[] = [];
   private presentation!: CavePresentation;
+  private martialFx!: MartialEffects;
   private lastFloor = -1;
   private cachedFloorKeys: string[] = [];
 
@@ -98,16 +100,16 @@ export class CaveScene extends WorldScene {
     this.ground = this.add.container(0, 0).setDepth(-20);
     this.presentation = new CavePresentation(this, () => {
       const self = this.layer?.self;
-      return self ? { x: self.container.x, y: self.container.y, sprite: self.sprite } : null;
+      return self
+        ? { x: self.container.x, y: self.container.y, sprite: self.sprite, container: self.container }
+        : null;
     });
+    this.presentation.bindPlayerContainer(this.layer?.self?.container ?? null);
 
-    // Warm up combat & reward pixelfx spritesheets asynchronously
+    // Register all 12 16-frame monster/mini-boss spritesheets and warm up all combat & reward pixelfx sheets
+    ensureCaveEnemyTextures(this);
     void preloadPixelFx([
-      'sword-slash',
-      'hit-spark',
-      'heavy-landing',
-      'poof',
-      'healing-bloom',
+      ...COMBAT_PIXEL_FX,
       'collect-burst',
       'chest-open',
       'confetti',
@@ -117,29 +119,13 @@ export class CaveScene extends WorldScene {
 
     this.drawGround(0);
 
-    const martial = new MartialEffects(this, (sid) => this.layer?.avatars.get(sid));
+    this.martialFx = new MartialEffects(this, (sid) => this.layer?.avatars.get(sid));
     const offMartial = net.onRoomMessage<MartialEffect>('cave:martial', (effect) => {
-      martial.emit(effect);
+      const casterContainer =
+        (effect.sid ? this.layer?.avatars.get(effect.sid)?.container : undefined) ??
+        this.layer?.self?.container;
+      this.martialFx.play(effect, casterContainer);
       const skillDef = MARTIAL_SKILLS.find((s) => s.id === effect.skill);
-      if (effect.phase === 'cast') {
-        if (effect.skill === 'heal') {
-          playHealingBloomVfx(this, effect.x, effect.y, { depth: effect.y + 110 });
-        } else if (effect.skill !== 'guard' && effect.skill !== 'step') {
-          playSwordSlashVfx(this, effect.x, effect.y - 6, {
-            flipX: Math.cos(effect.angle) < 0,
-            tint: skillDef?.color,
-            depth: effect.y + 105,
-          });
-        }
-      } else if (effect.phase === 'hit') {
-        playHitSparkVfx(this, effect.x, effect.y - 12, {
-          flipX: Math.cos(effect.angle) < 0,
-          tint: skillDef?.color,
-          depth: 1450,
-        });
-      } else if (effect.phase === 'dash') {
-        playPoofVfx(this, effect.x, effect.y, { scale: 0.72, depth: effect.y + 85 });
-      }
       if (effect.phase === 'windup' && effect.sid && skillDef) {
         this.layer?.scriptedMove(effect.sid, effect, effect, skillDef.windup);
       }
@@ -158,7 +144,7 @@ export class CaveScene extends WorldScene {
       const layout = state.layout ?? caveFloorLayout(state.floor);
       if (this.lastFloor !== state.floor) {
         this.layer?.clearScripted();
-        martial.clear();
+        this.martialFx.clear();
         useCave.getState().setConfirmAction(null);
         this.drawGround(state.floor);
         this.layer?.setWorldBlockers(layout.blockers);
@@ -326,6 +312,7 @@ export class CaveScene extends WorldScene {
   }
 
   protected override onBind() {
+    this.presentation?.bindPlayerContainer(this.layer?.self?.container ?? null);
     const state = useCave.getState().snapshot;
     if (state) {
       this.layer?.setWorldBlockers((state.layout ?? caveFloorLayout(state.floor)).blockers);
@@ -549,6 +536,7 @@ export class CaveScene extends WorldScene {
       this.drawGround(state.floor);
       this.layer?.setWorldBlockers((state.layout ?? caveFloorLayout(state.floor)).blockers);
     }
+    this.presentation?.bindPlayerContainer(this.layer?.self?.container ?? null);
     this.presentation?.update(state, time, delta);
   }
 

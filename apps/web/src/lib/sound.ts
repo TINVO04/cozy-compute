@@ -2,7 +2,7 @@ import { useUi } from './store';
 
 let ctx: AudioContext | null = null;
 
-type Cue =
+export type Cue =
   | 'cave_swing'
   | 'cave_hit'
   | 'cave_hurt'
@@ -10,6 +10,14 @@ type Cue =
   | 'cave_loot'
   | 'cave_defeat'
   | 'cave_telegraph'
+  | 'cave_counter'
+  | 'cave_decoy'
+  | 'cave_blink'
+  | 'cave_orb'
+  | 'cave_nova'
+  | 'cave_charge'
+  | 'cave_combo3'
+  | 'cave_boss_roar'
   | 'coin'
   | 'click'
   | 'error'
@@ -51,7 +59,25 @@ type Cue =
   | 'thunder'
   | 'wind_gust';
 
-const CUES: Record<Cue, { f: number[]; d: number; type: OscillatorType; vol: number }> = {
+interface SimpleCue {
+  f: number[];
+  d: number;
+  type: OscillatorType;
+  vol: number;
+}
+
+interface LayeredTone {
+  f: number;
+  to?: number;
+  d: number;
+  type: OscillatorType;
+  vol: number;
+  at?: number;
+}
+
+type CueSpec = SimpleCue | { tones: LayeredTone[] };
+
+const CUES: Record<Cue, CueSpec> = {
   cave_swing: { f: [390, 230, 120], d: 0.025, type: 'triangle', vol: 0.045 },
   cave_hit: { f: [140, 65, 95], d: 0.035, type: 'triangle', vol: 0.075 },
   cave_hurt: { f: [185, 90], d: 0.07, type: 'sine', vol: 0.06 },
@@ -59,6 +85,76 @@ const CUES: Record<Cue, { f: number[]; d: number; type: OscillatorType; vol: num
   cave_loot: { f: [784, 1175, 1568], d: 0.06, type: 'sine', vol: 0.04 },
   cave_defeat: { f: [220, 155, 82], d: 0.055, type: 'triangle', vol: 0.05 },
   cave_telegraph: { f: [520, 740], d: 0.045, type: 'triangle', vol: 0.032 },
+  // Kim Chung Tráo Phản Chấn: crisp resonant golden bell clang + rising harmonic shimmer
+  cave_counter: {
+    tones: [
+      { f: 784, to: 792, d: 0.24, type: 'triangle', vol: 0.065, at: 0 },
+      { f: 2164, to: 2110, d: 0.16, type: 'sine', vol: 0.032, at: 0 },
+      { f: 1047, d: 0.11, type: 'sine', vol: 0.044, at: 0.042 },
+      { f: 1568, d: 0.15, type: 'sine', vol: 0.04, at: 0.088 },
+      { f: 2093, d: 0.19, type: 'triangle', vol: 0.03, at: 0.135 },
+    ],
+  },
+  // Ảnh Bộ Phân Thân: shadowy whoosh + crisp arcane snap-pop
+  cave_decoy: {
+    tones: [
+      { f: 290, to: 92, d: 0.11, type: 'triangle', vol: 0.055, at: 0 },
+      { f: 145, to: 68, d: 0.12, type: 'sine', vol: 0.045, at: 0.01 },
+      { f: 920, to: 1480, d: 0.045, type: 'square', vol: 0.04, at: 0.062 },
+      { f: 622, to: 466, d: 0.095, type: 'sine', vol: 0.03, at: 0.088 },
+    ],
+  },
+  // Ethereal phase-shift sweep (Wraith / Boss / Ảnh Bộ teleport)
+  cave_blink: {
+    tones: [
+      { f: 340, to: 1240, d: 0.085, type: 'sine', vol: 0.046, at: 0 },
+      { f: 680, to: 1560, d: 0.08, type: 'triangle', vol: 0.028, at: 0.015 },
+      { f: 1175, to: 587, d: 0.09, type: 'sine', vol: 0.034, at: 0.072 },
+    ],
+  },
+  // Mystic energy launch chirp (orb_fan / spirit blades)
+  cave_orb: {
+    tones: [
+      { f: 520, to: 1140, d: 0.055, type: 'sine', vol: 0.044, at: 0 },
+      { f: 1320, to: 880, d: 0.055, type: 'triangle', vol: 0.03, at: 0.034 },
+    ],
+  },
+  // Deep resonant bass bloom + crystalline chime (ring_nova / ultimate cast)
+  cave_nova: {
+    tones: [
+      { f: 130, to: 52, d: 0.28, type: 'sine', vol: 0.075, at: 0 },
+      { f: 260, to: 130, d: 0.22, type: 'triangle', vol: 0.045, at: 0.01 },
+      { f: 1047, d: 0.16, type: 'sine', vol: 0.038, at: 0.03 },
+      { f: 1319, d: 0.18, type: 'sine', vol: 0.034, at: 0.065 },
+      { f: 2093, d: 0.21, type: 'sine', vol: 0.028, at: 0.1 },
+    ],
+  },
+  // Heavy rumbling rush whoosh (dash_strike / charge)
+  cave_charge: {
+    tones: [
+      { f: 95, to: 175, d: 0.12, type: 'sawtooth', vol: 0.046, at: 0 },
+      { f: 340, to: 110, d: 0.15, type: 'triangle', vol: 0.06, at: 0.038 },
+      { f: 140, to: 55, d: 0.11, type: 'sine', vol: 0.064, at: 0.105 },
+    ],
+  },
+  // Weighty blade cleave ring + sharp crack (Basic Hit #3 finisher)
+  cave_combo3: {
+    tones: [
+      { f: 640, to: 190, d: 0.055, type: 'sawtooth', vol: 0.062, at: 0 },
+      { f: 210, to: 78, d: 0.1, type: 'triangle', vol: 0.075, at: 0.015 },
+      { f: 1480, to: 1397, d: 0.17, type: 'sine', vol: 0.04, at: 0.024 },
+    ],
+  },
+  // Ominous low dramatic chord on Boss Phase 2/3 shift
+  cave_boss_roar: {
+    tones: [
+      { f: 73, to: 69, d: 0.42, type: 'sawtooth', vol: 0.064, at: 0 },
+      { f: 110, to: 98, d: 0.38, type: 'triangle', vol: 0.052, at: 0.02 },
+      { f: 155, to: 138, d: 0.34, type: 'sawtooth', vol: 0.04, at: 0.04 },
+      { f: 175, to: 146, d: 0.36, type: 'sine', vol: 0.045, at: 0.06 },
+      { f: 311, to: 233, d: 0.32, type: 'triangle', vol: 0.036, at: 0.1 },
+    ],
+  },
   coin: { f: [988, 1319], d: 0.08, type: 'square', vol: 0.05 },
   click: { f: [660], d: 0.03, type: 'triangle', vol: 0.05 },
   error: { f: [220, 180], d: 0.1, type: 'sawtooth', vol: 0.04 },
@@ -107,7 +203,26 @@ export function play(cue: Cue) {
   try {
     ctx ??= new AudioContext();
     const spec = CUES[cue];
-    let t = ctx.currentTime;
+    const now = ctx.currentTime;
+    if ('tones' in spec) {
+      for (const tone of spec.tones) {
+        const start = now + (tone.at ?? 0);
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = tone.type;
+        osc.frequency.setValueAtTime(tone.f, start);
+        if (tone.to !== undefined && tone.to > 0) {
+          osc.frequency.exponentialRampToValueAtTime(tone.to, start + tone.d);
+        }
+        gain.gain.setValueAtTime(tone.vol, start);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + tone.d);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + tone.d);
+      }
+      return;
+    }
+    let t = now;
     for (const f of spec.f) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();

@@ -12,14 +12,22 @@ import { WorldScene } from './scenes';
 import { net } from './net';
 import { useUi } from '../lib/store';
 import { paintMartialHall } from './martial-art';
-import { playHealingBloomVfx, playHitSparkVfx, playPoofVfx, playSwordSlashVfx } from './vfx';
+import { COMBAT_PIXEL_FX, preloadPixelFx } from './vfx';
 
 export class MartialScene extends WorldScene {
   private exiting = false;
   private health?: Phaser.GameObjects.Graphics;
+  private effects?: MartialEffects;
   private snapshot: MartialSnapshot | null = null;
   constructor() {
     super('martial');
+  }
+  private isMotionReduced(): boolean {
+    return (
+      useUi.getState().reducedMotion ||
+      (typeof window !== 'undefined' &&
+        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
+    );
   }
   protected worldSize() {
     return { width: MARTIAL_WIDTH, height: MARTIAL_HEIGHT };
@@ -35,34 +43,35 @@ export class MartialScene extends WorldScene {
     this.snapshot = null;
     this.cameras.main.setBackgroundColor('#1c302f');
     useUi.getState().setZone(null);
+    void preloadPixelFx(COMBAT_PIXEL_FX);
     paintMartialHall(this);
     this.health = this.add.graphics().setDepth(4000);
-    const effects = new MartialEffects(this, (sid) => this.layer?.avatars.get(sid));
+    this.effects = new MartialEffects(this, (sid) => this.layer?.avatars.get(sid));
     const off = net.onRoomMessage<MartialEffect>('martial:effect', (e) => {
-      effects.emit(e);
-      const skillDef = MARTIAL_SKILLS.find((s) => s.id === e.skill);
-      if (e.phase === 'cast') {
-        if (e.skill === 'heal') {
-          playHealingBloomVfx(this, e.x, e.y, { depth: 4600 });
-        } else if (e.skill !== 'guard') {
-          playSwordSlashVfx(this, e.x, e.y - 6, {
-            flipX: Math.cos(e.angle) < 0,
-            tint: skillDef?.color,
-            depth: 4600,
-          });
+      const sid = e.sid ?? e.sessionId;
+      const casterContainer = sid ? this.layer?.avatars.get(sid)?.container : undefined;
+      this.effects?.play(e, casterContainer);
+
+      if (!this.isMotionReduced()) {
+        if (e.phase === 'hit') {
+          const heavy = e.skill === 'rain' || e.skill === 'bolt' || e.skill === 'wave' || e.skill === 'guard';
+          this.cameras.main.shake(heavy ? 135 : 85, heavy ? 0.0034 : 0.002);
+        } else if (e.phase === 'cast') {
+          if (e.skill === 'rain') {
+            this.cameras.main.shake(160, 0.004);
+          } else if (e.skill === 'spin') {
+            this.cameras.main.shake(95, 0.0022);
+          }
         }
-      } else if (e.phase === 'hit') {
-        playHitSparkVfx(this, e.x, e.y - 12, {
-          flipX: Math.cos(e.angle) < 0,
-          tint: skillDef?.color,
-          depth: 4700,
-        });
-      } else if (e.phase === 'dash') {
-        playPoofVfx(this, e.x, e.y, { scale: 0.72, depth: 4550 });
       }
-      if (e.phase === 'windup' && e.sid) this.layer?.scriptedMove(e.sid, e, e, skillDef!.windup);
-      if (e.phase === 'dash' && e.sid && e.endX !== undefined && e.endY !== undefined)
-        this.layer?.scriptedMove(e.sid, e, { x: e.endX, y: e.endY }, e.duration ?? 240);
+
+      const skillDef = MARTIAL_SKILLS.find((s) => s.id === e.skill);
+      if (e.phase === 'windup' && sid && skillDef) {
+        this.layer?.scriptedMove(sid, e, e, skillDef.windup);
+      }
+      if (e.phase === 'dash' && sid && e.endX !== undefined && e.endY !== undefined) {
+        this.layer?.scriptedMove(sid, e, { x: e.endX, y: e.endY }, e.duration ?? 240);
+      }
     });
     const offState = net.onRoomMessage<MartialSnapshot>('martial:state', (s) => {
       this.snapshot = s;
@@ -73,6 +82,7 @@ export class MartialScene extends WorldScene {
       cleaned = true;
       off();
       offState();
+      this.effects = undefined;
     };
     this.events.once('shutdown', teardown);
     this.events.once('destroy', teardown);
@@ -99,7 +109,7 @@ export class MartialScene extends WorldScene {
     g.clear();
     this.hadHealthBars = true;
     // Pulsing golden-jade dueling aura around the Yin-Yang ring (480, 355, r=196) inside existing Graphics
-    const reduced = useUi.getState().reducedMotion;
+    const reduced = this.isMotionReduced();
     const pulse = reduced ? 0.55 : 0.4 + Math.sin(time * 0.0042) * 0.35;
     g.lineStyle(4, 0x5eead4, 0.14 + pulse * 0.18).strokeEllipse(480, 355, 404, 384);
     g.lineStyle(2, 0xf6ca6b, 0.28 + pulse * 0.32).strokeEllipse(480, 355, 392, 372);

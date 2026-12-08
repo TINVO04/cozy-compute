@@ -6,18 +6,26 @@ import {
   caveFloorLayout,
   type CaveChest,
   type CaveEffect,
+  type CaveEliteAffix,
   type CaveEnemy,
   type CaveHazard,
+  type CaveProjectile,
   type CaveSnapshot,
+  type CaveWeapon,
 } from '@cozy/game-data';
 import {
+  caveEnemyStateAnimKey,
   enemyBiomeTint,
   enemyHpOffsetY,
   enemyScaleFor,
   enemyShadowSize,
-  ensureCaveEnemyBadges,
   ensureCaveEnemyKind,
+  ensureCaveEnemyTextures,
+  resolveCaveEnemySpriteVariant,
+  type CaveEnemyAnimState,
+  type CaveEnemySpriteVariant,
 } from '../art/cave-enemies';
+import { drawSword } from '../art/items';
 import { paintCaveChest, paintCaveOre, paintCaveShrine } from '../art/cave-world';
 import { useUi } from '../lib/store';
 import { play } from '../lib/sound';
@@ -28,25 +36,67 @@ import {
   playHealingBloomVfx,
   playHitSparkVfx,
   playPoofVfx,
-  playSwordSlashVfx,
   spawnPixelFx,
+  type PixelFxName,
 } from './vfx';
 
+type PlayerRef = {
+  x: number;
+  y: number;
+  sprite?: Phaser.GameObjects.Sprite;
+  container?: Phaser.GameObjects.Container;
+};
+
 type Actor = {
-  sprite: Phaser.GameObjects.Image;
+  sprite: Phaser.GameObjects.Sprite;
+  variant: CaveEnemySpriteVariant;
+  animState: CaveEnemyAnimState;
   shadow: Phaser.GameObjects.Ellipse;
   hp: Phaser.GameObjects.Graphics;
   badge: Phaser.GameObjects.Image | null;
   nameplate: Phaser.GameObjects.Text | null;
   x: number;
   y: number;
+  prevServerX: number;
+  prevServerY: number;
+  facingLeft: boolean;
   hit: number;
+  hitStopUntil: number;
   dead: boolean;
   phase: number;
   lastHp: number;
   hpDrawKey: string;
   isBoss: boolean;
   isElite: boolean;
+};
+
+type LiveProjectile = {
+  id: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  color: number;
+  kind: CaveProjectile['kind'];
+  expiresAt: number;
+  sprite: Phaser.GameObjects.Sprite | null;
+};
+
+const WEAPON_SLASH_COLOR: Record<CaveWeapon, number> = {
+  training: 0xfde6c4,
+  iron: 0xc3dfed,
+  crystal: 0x5eead4,
+  ancient: 0xf43f5e,
+  flame: 0xf97316,
+  frost: 0x38bdf8,
+};
+
+const AFFIX_VISUAL: Record<CaveEliteAffix, { color: number; accent: number; tag: string }> = {
+  swift: { color: 0x22d3ee, accent: 0xa5f3fc, tag: '⚡ Thần Tốc' },
+  volatile: { color: 0xf97316, accent: 0xfca5a5, tag: '🔥 Bộc Phá' },
+  shielded: { color: 0xfbbf24, accent: 0x38bdf8, tag: '🛡 Hộ Giáp' },
+  blink: { color: 0xc084fc, accent: 0xf0abfc, tag: '🌀 Hư Không' },
 };
 
 function setDepthSafe(obj: { depth: number; setDepth: (d: number) => unknown }, depth: number) {
@@ -56,9 +106,15 @@ function setDepthSafe(obj: { depth: number; setDepth: (d: number) => unknown }, 
 export class CavePresentation {
   private actors = new Map<string, Actor>();
   private ores = new Map<string, Phaser.GameObjects.Image>();
+  private liveProjectiles = new Map<string, LiveProjectile>();
+  private hazardFirstSeen = new Map<string, number>();
   private seenOreIds = new Set<string>();
   private seenEnemyIds = new Set<string>();
+  private seenProjectileIds = new Set<string>();
+  private seenHazardIds = new Set<string>();
   private transientObjects = new Set<Phaser.GameObjects.GameObject>();
+  private transientTimers = new Set<Phaser.Time.TimerEvent>();
+  private boundPlayerContainer: Phaser.GameObjects.Container | null = null;
   private chestSprite: Phaser.GameObjects.Image | null = null;
   private chestTag: Phaser.GameObjects.Text | null = null;
   private chestTexKey = '';
@@ -69,34 +125,104 @@ export class CavePresentation {
   private warnings: Phaser.GameObjects.Graphics;
   private telegraphs: Phaser.GameObjects.Graphics;
   private telegraphOverlay: Phaser.GameObjects.Graphics;
+  private projectileGfx: Phaser.GameObjects.Graphics;
   private telegraphTop: Phaser.GameObjects.Graphics;
   private offscreenWarnings: Phaser.GameObjects.Graphics;
   private motes: Phaser.GameObjects.Graphics;
   private lastCombatNow = 0;
   private clockOffsetMs = 0;
   private mockFixedClock: number | null = null;
+  private lastProjectileSource: readonly CaveProjectile[] | undefined = undefined;
   private windupSfxPlayed = new Map<string, number>();
   private lastTelegraphSfxAt = 0;
   private floor = -1;
+  private currentWeapon: CaveWeapon = 'training';
   private swing = 0;
 
   constructor(
     private scene: Phaser.Scene,
-    private player: () => { x: number; y: number; sprite?: Phaser.GameObjects.Sprite } | null,
+    private player: () => PlayerRef | null,
   ) {
-    // Only bake lightweight Boss/Elite badges upfront; enemy spritesheets bake lazily per archetype on first encounter!
-    ensureCaveEnemyBadges(scene);
+    // Register all 12 16-frame monster & bespoke Mini-Boss spritesheets, 48 state animations, and badges.
+    ensureCaveEnemyTextures(scene);
     this.hazardsGfx = scene.add.graphics().setDepth(-12);
     this.warnings = scene.add.graphics().setDepth(-2);
     // Dedicated ground telegraph layer cleanly above floor/hazards/ambient halos, below upright actors.
     this.telegraphs = scene.add.graphics().setDepth(4);
-    // High-visibility telegraph overlay ABOVE pillars, mushrooms, shadows & giant bosses (below '!' at 960).
+    // High-visibility telegraph overlay ABOVE pillars, mushrooms, shadows & giant bosses (below projectiles at 910).
     this.telegraphOverlay = scene.add.graphics().setDepth(850);
+    // Crisp traveling projectiles layer cleanly above floor & telegraph overlays, below top warning badges.
+    this.projectileGfx = scene.add.graphics().setDepth(910);
     // Overhead warning markers ("!" triangle + lock-on indicators) always legible above actors & obstacles.
     this.telegraphTop = scene.add.graphics().setDepth(960);
     // Screen-space off-screen edge warning chevrons whenever a winding-up hazard is outside the camera view.
     this.offscreenWarnings = scene.add.graphics().setDepth(970).setScrollFactor(0);
     this.motes = scene.add.graphics().setDepth(950);
+  }
+
+  public bindPlayerContainer(container: Phaser.GameObjects.Container | null) {
+    this.boundPlayerContainer = container;
+  }
+
+  private isReducedMotion(): boolean {
+    return (
+      useUi.getState().reducedMotion ||
+      (typeof window !== 'undefined' &&
+        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
+    );
+  }
+
+  private isSceneActive(): boolean {
+    return typeof this.scene.scene?.isActive === 'function' ? this.scene.scene.isActive() : true;
+  }
+
+  private getPlayerSprite(): Phaser.GameObjects.Sprite | null {
+    const ref = this.player();
+    if (ref?.sprite?.active) return ref.sprite;
+    const container = this.boundPlayerContainer ?? ref?.container;
+    if (!container?.active || !Array.isArray(container.list)) return null;
+    for (const child of container.list) {
+      if (child.type === 'Sprite' && child.active) {
+        return child as Phaser.GameObjects.Sprite;
+      }
+    }
+    return null;
+  }
+
+  private triggerPlayerLunge(angle: number, distance = 9) {
+    if (this.isReducedMotion()) return;
+    const sprite = this.getPlayerSprite();
+    if (!sprite?.active) return;
+    this.scene.tweens?.killTweensOf?.(sprite);
+    sprite.x = 0;
+    const cos = Math.cos(angle);
+    const impulseX =
+      Math.abs(cos) > 0.25 ? Math.sign(cos) * distance : (cos < 0 ? -1 : 1) * (distance * 0.55);
+    this.scene.tweens.add({
+      targets: sprite,
+      x: Math.round(impulseX),
+      duration: 62,
+      ease: 'Quad.Out',
+      onComplete: () => {
+        if (!this.isSceneActive() || !sprite.active) return;
+        this.scene.tweens.add({
+          targets: sprite,
+          x: 0,
+          duration: 115,
+          ease: 'Cubic.Out',
+        });
+      },
+    });
+  }
+
+  private ensureSwordTexture(weaponId: CaveWeapon): string {
+    const key = `cave:sword:${weaponId}`;
+    if (!this.scene.textures.exists(key)) {
+      const canvas = drawSword(`sword:${weaponId}`).toCanvas(2);
+      const tex = this.scene.textures.addCanvas(key, canvas);
+      tex?.setFilter?.(1 as Phaser.Textures.FilterMode);
+    }
+    return key;
   }
 
   private resolveClockNow(snapshot: CaveSnapshot): number {
@@ -127,16 +253,46 @@ export class CavePresentation {
     return obj;
   }
 
+  private trackTimer(delayMs: number, cb: () => void): Phaser.Time.TimerEvent {
+    const ev = this.scene.time.delayedCall(delayMs, () => {
+      this.transientTimers.delete(ev);
+      if (!this.isSceneActive()) return;
+      cb();
+    });
+    this.transientTimers.add(ev);
+    return ev;
+  }
+
   private clearTransients() {
+    for (const ev of Array.from(this.transientTimers)) {
+      ev.remove(false);
+    }
+    this.transientTimers.clear();
     for (const obj of Array.from(this.transientObjects)) {
       this.scene.tweens?.killTweensOf?.(obj);
       if (obj.active) obj.destroy();
     }
     this.transientObjects.clear();
+    const pSprite = this.getPlayerSprite();
+    if (pSprite?.active) {
+      this.scene.tweens?.killTweensOf?.(pSprite);
+      pSprite.x = 0;
+    }
+  }
+
+  private clearProjectiles() {
+    for (const lp of this.liveProjectiles.values()) {
+      if (lp.sprite?.active) lp.sprite.destroy();
+    }
+    this.liveProjectiles.clear();
+    this.lastProjectileSource = undefined;
+    this.projectileGfx.clear();
   }
 
   reset() {
     this.clearTransients();
+    this.clearProjectiles();
+    this.hazardFirstSeen.clear();
     for (const a of this.actors.values()) {
       this.scene.tweens?.killTweensOf?.(a.sprite);
       a.sprite.destroy();
@@ -158,10 +314,13 @@ export class CavePresentation {
     this.shrineTag?.destroy();
     this.shrineTag = null;
     this.shrineTexKey = '';
+    this.hazardsGfx.clear();
+    this.warnings.clear();
     this.telegraphs.clear();
     this.telegraphOverlay.clear();
     this.telegraphTop.clear();
     this.offscreenWarnings.clear();
+    this.motes.clear();
     this.windupSfxPlayed.clear();
   }
 
@@ -170,8 +329,11 @@ export class CavePresentation {
       this.reset();
       this.floor = state.floor;
     }
+    if (state.account?.weapon) {
+      this.currentWeapon = state.account.weapon;
+    }
 
-    const reduced = useUi.getState().reducedMotion;
+    const reduced = this.isReducedMotion();
     const layout = state.layout ?? caveFloorLayout(state.floor);
     const biome = state.biome ?? layout.biome;
     const now = this.resolveClockNow(state);
@@ -180,13 +342,14 @@ export class CavePresentation {
     this.warnings.clear();
     this.telegraphs.clear();
     this.telegraphOverlay.clear();
+    this.projectileGfx.clear();
     this.telegraphTop.clear();
     this.offscreenWarnings.clear();
     this.motes.clear();
 
-    // 1. Animated Hazards (Healing Springs, Lava Pools, Poison Spores, Frost Patches, Void Rifts)
+    // 1. Animated Hazards (Permanent biome hazards + dynamic temporary venom/lava pools with expiresAt)
     const hazards = state.hazards ?? layout.hazards;
-    this.drawHazards(hazards, time, reduced);
+    this.drawHazards(hazards, now, time, reduced);
 
     // 2. Campfire flames, Ancient Gate seal, Wall Torches & Biome-specific ambient particles
     this.drawTorchesAndAtmosphere(state, layout, biome.palette.accentHex, biome.particleKind, time, reduced);
@@ -208,80 +371,128 @@ export class CavePresentation {
     // 5. 5-Tier Ore Nodes (Y-sorted)
     this.syncOres(state, time, reduced);
 
-    // 6. All 9 Enemy Species, Elite/Boss Badges & Auras, Status FX, and Ground Attack Telegraphs
+    // 6. All 12 Enemy/Mini-Boss 16-Frame State Machines, Elite Affixes, Status FX & 5-Shape Telegraphs
     this.syncEnemies(state, biome.id, now, time, delta, reduced);
 
-    // 7. Cleared Floor Active Descent Portal Vortex at CAVE_STAIRS
+    // 7. Real Traveling Projectiles with 60 FPS velocity extrapolation between server snapshots
+    this.syncProjectiles(state.projectiles, now, time, delta, reduced);
+
+    // 8. Cleared Floor Active Descent Portal Vortex at CAVE_STAIRS
     if (state.floor > 0 && state.cleared) {
       this.drawActivePortalVortex(CAVE_STAIRS.x, CAVE_STAIRS.y + 6, biome.palette.accentHex, time, reduced);
     }
   }
 
-  private drawHazards(hazards: readonly CaveHazard[], time: number, reduced: boolean) {
+  private drawHazards(hazards: readonly CaveHazard[], now: number, time: number, reduced: boolean) {
     const t = reduced ? 0 : time * 0.0025;
+    this.seenHazardIds.clear();
+
     for (let idx = 0; idx < hazards.length; idx++) {
       const h = hazards[idx]!;
+      this.seenHazardIds.add(h.id);
+
+      let alphaScale = 1;
+      const isTemporary = h.expiresAt !== undefined;
+      if (isTemporary) {
+        if (now >= h.expiresAt!) continue;
+        let firstSeen = this.hazardFirstSeen.get(h.id);
+        if (firstSeen === undefined) {
+          firstSeen = time;
+          this.hazardFirstSeen.set(h.id, firstSeen);
+        }
+        const fadeIn = reduced ? 1 : Math.min(1, Math.max(0.25, (time - firstSeen) / 240));
+        const remMs = h.expiresAt! - now;
+        const fadeOut = remMs < 650 ? Math.max(0.15, remMs / 650) : 1;
+        alphaScale = fadeIn * fadeOut;
+      }
+
       const r = h.radius;
       const ry = r * 0.6;
       const pulse = reduced ? 0.5 : 0.5 + Math.sin(t * 2 + idx * 1.7) * 0.5;
 
       if (h.kind === 'healing_spring') {
-        // Shimmering turquoise healing ripples & floating green-aqua '+' sparkles
         const ringProg = reduced ? 0.65 : (time * 0.0005 + idx * 0.37) % 1;
-        this.hazardsGfx.lineStyle(2, 0x5eead4, 0.35 + pulse * 0.3).strokeEllipse(h.x, h.y, r * 1.9, ry * 1.9);
         this.hazardsGfx
-          .lineStyle(1.5, 0xa7f3d0, (1 - ringProg) * 0.75)
+          .lineStyle(2, 0x5eead4, (0.35 + pulse * 0.3) * alphaScale)
+          .strokeEllipse(h.x, h.y, r * 1.9, ry * 1.9);
+        this.hazardsGfx
+          .lineStyle(1.5, 0xa7f3d0, (1 - ringProg) * 0.75 * alphaScale)
           .strokeEllipse(h.x, h.y, r * (0.4 + ringProg * 1.4), ry * (0.4 + ringProg * 1.4));
         for (let i = 0; i < 4; i++) {
           const ang = i * (Math.PI / 2) + t * 0.6;
           const sx = h.x + Math.cos(ang) * (r * 0.55);
           const sy = h.y + Math.sin(ang) * (ry * 0.5) - (reduced ? 4 : (time * 0.02 + i * 11) % 18);
-          this.motes.fillStyle(0x6ee7b7, 0.75).fillRect(sx - 2, sy, 5, 1);
-          this.motes.fillStyle(0x6ee7b7, 0.75).fillRect(sx, sy - 2, 1, 5);
+          this.motes.fillStyle(0x6ee7b7, 0.75 * alphaScale).fillRect(sx - 2, sy, 5, 1);
+          this.motes.fillStyle(0x6ee7b7, 0.75 * alphaScale).fillRect(sx, sy - 2, 1, 5);
         }
       } else if (h.kind === 'lava_pool') {
         this.hazardsGfx
-          .lineStyle(2, 0xf97316, 0.4 + pulse * 0.35)
+          .lineStyle(isTemporary ? 2.6 : 2, 0xf97316, (0.42 + pulse * 0.36) * alphaScale)
           .strokeEllipse(h.x, h.y, r * 1.95, ry * 1.95);
-        this.hazardsGfx.fillStyle(0xef4444, 0.1 + pulse * 0.1).fillEllipse(h.x, h.y, r * 1.7, ry * 1.7);
-        for (let i = 0; i < 3; i++) {
+        this.hazardsGfx
+          .fillStyle(0xef4444, (isTemporary ? 0.18 : 0.1) + pulse * 0.12 * alphaScale)
+          .fillEllipse(h.x, h.y, r * 1.72, ry * 1.72);
+        if (isTemporary) {
+          this.hazardsGfx
+            .lineStyle(1.4, 0xfef08a, (0.45 + pulse * 0.35) * alphaScale)
+            .strokeEllipse(h.x, h.y, r * 1.45, ry * 1.45);
+        }
+        const bubbleCount = isTemporary ? 5 : 3;
+        for (let i = 0; i < bubbleCount; i++) {
           const bx = h.x + Math.cos(idx * 3 + i * 2.1) * (r * 0.45);
           const by = h.y + Math.sin(idx * 2 + i * 2.4) * (ry * 0.4);
-          const br = 2 + (reduced ? 2 : Math.abs(Math.sin(t * 2.2 + i * 1.8)) * 4.5);
-          this.hazardsGfx.lineStyle(1.5, 0xfef08a, 0.75).strokeCircle(bx, by, br);
+          const br = 2 + (reduced ? 2 : Math.abs(Math.sin(t * 2.4 + i * 1.8)) * 4.5);
+          this.hazardsGfx.lineStyle(1.5, 0xfef08a, 0.78 * alphaScale).strokeCircle(bx, by, br);
         }
       } else if (h.kind === 'poison_spore') {
-        this.hazardsGfx.fillStyle(0x84cc16, 0.09 + pulse * 0.07).fillEllipse(h.x, h.y, r * 1.95, ry * 1.95);
         this.hazardsGfx
-          .lineStyle(1.5, 0xa3e635, 0.4 + pulse * 0.3)
+          .fillStyle(0x84cc16, (isTemporary ? 0.17 : 0.09) + pulse * 0.09 * alphaScale)
+          .fillEllipse(h.x, h.y, r * 1.95, ry * 1.95);
+        this.hazardsGfx
+          .lineStyle(isTemporary ? 2.4 : 1.5, 0xa3e635, (0.42 + pulse * 0.34) * alphaScale)
           .strokeEllipse(h.x, h.y, r * 1.95, ry * 1.95);
-        for (let i = 0; i < 5; i++) {
-          const ang = (i * Math.PI * 2) / 5 + t * 0.5;
-          const sx = h.x + Math.cos(ang) * (r * 0.58);
-          const sy = h.y + Math.sin(ang) * (ry * 0.54) - (reduced ? 3 : (time * 0.015 + i * 8) % 14);
-          this.motes.fillStyle(0xbef264, 0.55).fillCircle(sx, sy, 2.2);
+        if (isTemporary) {
+          this.hazardsGfx
+            .lineStyle(1.4, 0xd9f99d, (0.5 + pulse * 0.35) * alphaScale)
+            .strokeEllipse(h.x, h.y, r * 1.38, ry * 1.38);
+        }
+        const sporeCount = isTemporary ? 6 : 5;
+        for (let i = 0; i < sporeCount; i++) {
+          const ang = (i * Math.PI * 2) / sporeCount + t * 0.65;
+          const sx = h.x + Math.cos(ang) * (r * 0.56);
+          const sy = h.y + Math.sin(ang) * (ry * 0.52) - (reduced ? 3 : (time * 0.018 + i * 8) % 15);
+          this.motes.fillStyle(0xbef264, 0.65 * alphaScale).fillCircle(sx, sy, isTemporary ? 2.6 : 2.2);
         }
       } else if (h.kind === 'frost_patch') {
-        this.hazardsGfx.fillStyle(0x38bdf8, 0.12 + pulse * 0.06).fillEllipse(h.x, h.y, r * 1.95, ry * 1.95);
         this.hazardsGfx
-          .lineStyle(1.5, 0xbae6fd, 0.55 + pulse * 0.25)
+          .fillStyle(0x38bdf8, (0.12 + pulse * 0.06) * alphaScale)
+          .fillEllipse(h.x, h.y, r * 1.95, ry * 1.95);
+        this.hazardsGfx
+          .lineStyle(1.5, 0xbae6fd, (0.55 + pulse * 0.25) * alphaScale)
           .strokeEllipse(h.x, h.y, r * 1.9, ry * 1.9);
-        // Geometric crystal snowflake spokes
-        this.hazardsGfx.lineStyle(1, 0xe0f2fe, 0.5);
+        this.hazardsGfx.lineStyle(1, 0xe0f2fe, 0.5 * alphaScale);
         for (let i = 0; i < 6; i++) {
           const a = (i * Math.PI) / 3 + (reduced ? 0 : t * 0.12);
           this.hazardsGfx.lineBetween(h.x, h.y, h.x + Math.cos(a) * r * 0.65, h.y + Math.sin(a) * ry * 0.65);
         }
       } else if (h.kind === 'void_rift') {
-        this.hazardsGfx.fillStyle(0x581c87, 0.18 + pulse * 0.12).fillEllipse(h.x, h.y, r * 1.85, ry * 1.85);
         this.hazardsGfx
-          .lineStyle(2, 0xe879f9, 0.55 + pulse * 0.35)
+          .fillStyle(0x581c87, (0.18 + pulse * 0.12) * alphaScale)
+          .fillEllipse(h.x, h.y, r * 1.85, ry * 1.85);
+        this.hazardsGfx
+          .lineStyle(2, 0xe879f9, (0.55 + pulse * 0.35) * alphaScale)
           .strokeEllipse(h.x, h.y, r * 1.9, ry * 1.9);
         const rot = reduced ? 0 : t * 1.2;
-        this.hazardsGfx.lineStyle(2, 0x38bdf8, 0.7);
+        this.hazardsGfx.lineStyle(2, 0x38bdf8, 0.7 * alphaScale);
         this.hazardsGfx.beginPath();
         this.hazardsGfx.arc(h.x, h.y, r * 0.45, rot, rot + Math.PI * 1.15);
         this.hazardsGfx.strokePath();
+      }
+    }
+
+    for (const id of Array.from(this.hazardFirstSeen.keys())) {
+      if (!this.seenHazardIds.has(id)) {
+        this.hazardFirstSeen.delete(id);
       }
     }
   }
@@ -312,11 +523,9 @@ export class CavePresentation {
       const sway = reduced ? 0 : Math.sin(time / 95) * 2.5;
       const hBoost = reduced ? 0 : Math.sin(time / 68) * 3;
       this.warnings.fillStyle(0xff8c2b, 0.08 + flicker * 0.05).fillEllipse(fx, fy + 4, 150, 88);
-      // Warm breathing blacksmith furnace spill halo outside Forge arch (603, 294)
       this.warnings.fillStyle(0xff8f2b, 0.09 + flicker * 0.06).fillEllipse(603, 304, 134, 62);
       this.warnings.fillStyle(0xffd466, 0.06 + flicker * 0.05).fillEllipse(603, 292, 72, 30);
 
-      // Rising warm smoke puffs & chimney ember sparks from Forge stone chimney (604, 82)
       const chX = 604;
       const chY = 78;
       for (let i = 0; i < 5; i++) {
@@ -335,7 +544,6 @@ export class CavePresentation {
         this.motes.fillStyle(emberCol, (1 - p) * 0.95).fillRect(ex, ey, 2.5, 2.5);
       }
 
-      // Layered flame tongues
       this.motes
         .fillStyle(0xea580c, 0.9)
         .fillTriangle(fx - 10, fy + 2, fx + 10, fy + 2, fx + sway, fy - 18 - hBoost);
@@ -343,7 +551,6 @@ export class CavePresentation {
         .fillStyle(0xfacc15, 0.95)
         .fillTriangle(fx - 6, fy + 1, fx + 6, fy + 1, fx + sway * 0.7, fy - 13 - hBoost * 0.7);
       this.motes.fillStyle(0xffffff, 0.9).fillCircle(fx, fy - 3, 3);
-      // Rising cozy campfire sparks
       for (let i = 0; i < 6; i++) {
         const p = reduced ? i / 6 : (time * 0.00055 + i * 0.17) % 1;
         const sx = fx + Math.sin(i * 2.3 + p * 5) * 14;
@@ -351,11 +558,9 @@ export class CavePresentation {
         this.motes.fillStyle(i % 2 === 0 ? 0xfef08a : 0xfb923c, (1 - p) * 0.85).fillRect(sx, sy, 2, 2);
       }
 
-      // Ancient Gate swirling mystical rune portal centered inside the cave archway (y = 275)
       this.drawActivePortalVortex(CAVE_GATE.x, 275, 0x5eead4, time, reduced);
     }
 
-    // Pulsing 4-point crystal diamond glints on all crystal_cluster & ice_shard props (0 tweens!)
     const drawCrystalGlint = (gx: number, gy: number, color: number, phaseSeed: number) => {
       const wave = reduced
         ? 0.65
@@ -376,7 +581,6 @@ export class CavePresentation {
       }
     }
     if (layout.isCamp) {
-      // Extra glints on the Gate flanking crystals & ore-clearing mineral veins
       drawCrystalGlint(1192, 314, 0x5eead4, 1.1);
       drawCrystalGlint(1168, 376, 0x2dd4bf, 2.4);
       drawCrystalGlint(932, 330, 0x38bdf8, 3.7);
@@ -384,7 +588,6 @@ export class CavePresentation {
       drawCrystalGlint(952, 510, 0xfbbf24, 5.8);
       drawCrystalGlint(802, 510, 0x5eead4, 6.6);
     } else {
-      // Stronger biome floor ambient light pools on dungeon floors (Floors 1..18)
       const drift = reduced ? 0 : Math.sin(time * 0.0009) * 26;
       const poolAlpha = reduced ? 0.055 : 0.05 + Math.sin(time * 0.0018) * 0.025;
       this.warnings.fillStyle(accentHex, poolAlpha).fillEllipse(340 + drift, 260, 220, 110);
@@ -396,7 +599,6 @@ export class CavePresentation {
       }
     }
 
-    // Biome-tailored floating particles (36 motes across 1280×800 with subtle luminous halos)
     const moteColor =
       state.floor === 0
         ? 0xfef08a
@@ -595,7 +797,6 @@ export class CavePresentation {
         setDepthSafe(img, ore.y);
       }
 
-      // Subtle crystalline twinkle on high-tier ore nodes
       if (ore.resource === 'crystal' || ore.resource === 'obsidian' || ore.resource === 'void_shard') {
         const sparkCol =
           ore.resource === 'void_shard' ? 0xe879f9 : ore.resource === 'obsidian' ? 0xf97316 : 0x5eead4;
@@ -611,6 +812,30 @@ export class CavePresentation {
     }
   }
 
+  private drawHexRing(
+    gfx: Phaser.GameObjects.Graphics,
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    rot: number,
+    color: number,
+    alpha: number,
+    width = 2,
+  ) {
+    gfx.lineStyle(width, color, alpha);
+    gfx.beginPath();
+    for (let i = 0; i <= 6; i++) {
+      const a = rot + (i * Math.PI) / 3;
+      const px = cx + Math.cos(a) * rx;
+      const py = cy + Math.sin(a) * ry;
+      if (i === 0) gfx.moveTo(px, py);
+      else gfx.lineTo(px, py);
+    }
+    gfx.closePath();
+    gfx.strokePath();
+  }
+
   private syncEnemies(
     state: CaveSnapshot,
     biomeId: CaveSnapshot['biome']['id'],
@@ -620,6 +845,7 @@ export class CavePresentation {
     reduced: boolean,
   ) {
     this.seenEnemyIds.clear();
+    const playerRef = this.player();
 
     for (const enemy of state.enemies) {
       this.seenEnemyIds.add(enemy.id);
@@ -628,6 +854,7 @@ export class CavePresentation {
       if (enemy.hp <= 0) {
         if (a && !a.dead) {
           a.dead = true;
+          a.sprite.anims?.stop?.();
           a.shadow.setVisible(false);
           a.hp.clear();
           a.badge?.setVisible(false);
@@ -651,9 +878,11 @@ export class CavePresentation {
         continue;
       }
 
+      const variant = resolveCaveEnemySpriteVariant(enemy.kind, enemy.bossVariant);
+      const texKey = ensureCaveEnemyKind(this.scene, variant);
+
       if (!a) {
         const shadowSz = enemyShadowSize(enemy);
-        const texKey = ensureCaveEnemyKind(this.scene, enemy.kind);
         const badgeKey = enemy.isBoss
           ? 'cave:badge:boss_crown'
           : enemy.isElite
@@ -661,7 +890,7 @@ export class CavePresentation {
             : null;
         const badge = badgeKey ? this.scene.add.image(enemy.x, enemy.y, badgeKey).setOrigin(0.5, 1) : null;
         const nameplate =
-          enemy.isBoss || enemy.isElite
+          enemy.isBoss || enemy.isElite || enemy.affix
             ? this.scene.add
                 .text(enemy.x, enemy.y, '', {
                   fontFamily: 'Inter, sans-serif',
@@ -675,15 +904,24 @@ export class CavePresentation {
                 .setOrigin(0.5, 1)
             : null;
 
+        const sprite = this.scene.add.sprite(enemy.x, enemy.y, texKey, 0).setOrigin(0.5, 0.89);
+        const initFacingLeft = playerRef ? playerRef.x < enemy.x : enemy.x > 640;
+
         a = {
-          sprite: this.scene.add.image(enemy.x, enemy.y, texKey, 0).setOrigin(0.5, 0.89),
+          sprite,
+          variant,
+          animState: 'idle',
           shadow: this.scene.add.ellipse(enemy.x, enemy.y, shadowSz.w, shadowSz.h, 0x070e18, 0.44),
           hp: this.scene.add.graphics(),
           badge,
           nameplate,
           x: enemy.x,
           y: enemy.y,
+          prevServerX: enemy.x,
+          prevServerY: enemy.y,
+          facingLeft: initFacingLeft,
           hit: 0,
+          hitStopUntil: 0,
           dead: false,
           phase: this.actors.size * 97,
           lastHp: enemy.hp,
@@ -692,6 +930,13 @@ export class CavePresentation {
           isElite: Boolean(enemy.isElite),
         };
         this.actors.set(enemy.id, a);
+      } else if (a.variant !== variant) {
+        a.variant = variant;
+        a.sprite.anims?.stop?.();
+        a.sprite.setTexture(texKey, 0);
+        a.animState = 'idle';
+        const shadowSz = enemyShadowSize(enemy);
+        a.shadow.setSize(shadowSz.w, shadowSz.h);
       }
 
       // Detect HP drop directly from snapshot so white hit flash works reliably
@@ -702,16 +947,88 @@ export class CavePresentation {
 
       const dx = enemy.x - a.x;
       const dy = enemy.y - a.y;
-      const blend = 1 - Math.exp(-Math.max(1, delta) / 65);
-      a.x += dx * blend;
-      a.y += dy * blend;
+      const distDelta = Math.hypot(dx, dy);
+      if (enemy.aiState === 'blink' || distDelta > 190) {
+        a.x = enemy.x;
+        a.y = enemy.y;
+      } else {
+        const blend =
+          distDelta > 95 ? Math.min(1, Math.max(1, delta) / 48) : 1 - Math.exp(-Math.max(1, delta) / 65);
+        a.x += dx * blend;
+        a.y += dy * blend;
+      }
 
-      const moving = Math.hypot(dx, dy) > 0.8;
-      const animPeriod = enemy.kind === 'bat' || enemy.kind === 'hound' ? 68 : moving ? 92 : 155;
-      const frame = reduced ? 0 : Math.floor((time + a.phase) / animPeriod) % 8;
+      const movedSinceSnap =
+        distDelta > 0.6 || Math.hypot(enemy.x - a.prevServerX, enemy.y - a.prevServerY) > 0.6;
+      a.prevServerX = enemy.x;
+      a.prevServerY = enemy.y;
+
       const isHit = this.scene.time.now < a.hit;
-      const wind = enemy.windup > 0 && enemy.windup >= now - 150;
+      const inHitStop = !reduced && this.scene.time.now < a.hitStopUntil;
+      const isWindup = enemy.aiState === 'windup' || (enemy.windup > 0 && enemy.windup >= now - 120);
+      const isRecover =
+        !isWindup && (enemy.aiState === 'recover' || Boolean(enemy.recoverUntil && enemy.recoverUntil > now));
+      const isAttack =
+        !isWindup &&
+        !isRecover &&
+        (enemy.aiState === 'attack' || Boolean(enemy.attackAnimUntil && enemy.attackAnimUntil > now));
+      const isMoving = !isWindup && !isRecover && !isAttack && (enemy.aiState === 'move' || movedSinceSnap);
+
+      const desiredState: CaveEnemyAnimState = isWindup
+        ? 'windup'
+        : isAttack
+          ? 'attack'
+          : isRecover
+            ? 'idle'
+            : isMoving
+              ? 'move'
+              : 'idle';
+
+      // Smooth facing (all 12 16-frame sheets default to facing RIGHT!)
+      if ((isWindup || isAttack) && enemy.aimAngle !== undefined) {
+        const c = Math.cos(enemy.aimAngle);
+        if (Math.abs(c) > 0.08) a.facingLeft = c < 0;
+      } else if (Math.abs(dx) > 0.5) {
+        a.facingLeft = dx < 0;
+      } else if (playerRef && Math.abs(playerRef.x - a.x) > 16) {
+        a.facingLeft = playerRef.x < a.x;
+      }
+      a.sprite.setFlipX(a.facingLeft);
+
+      // Drive 16-frame state machine (or deterministic static pose under reducedMotion / hit-stop!)
+      if (reduced || inHitStop) {
+        a.sprite.anims?.stop?.();
+        const staticFrame =
+          desiredState === 'windup' ? 10 : desiredState === 'attack' ? 13 : desiredState === 'move' ? 5 : 0;
+        a.sprite.setFrame(staticFrame);
+        a.animState = desiredState;
+      } else {
+        const animKey = caveEnemyStateAnimKey(variant, desiredState);
+        const currentKey = a.sprite.anims?.currentAnim?.key;
+        const isPlaying = Boolean(a.sprite.anims?.isPlaying);
+        if (
+          this.scene.anims?.exists(animKey) &&
+          (a.animState !== desiredState ||
+            currentKey !== animKey ||
+            ((desiredState === 'idle' || desiredState === 'move') && !isPlaying))
+        ) {
+          a.sprite.play(animKey, true);
+        }
+        a.animState = desiredState;
+      }
+
+      // Dynamic recoil / attack lunge / dizzy stumble offsets
       const recoil = isHit && !reduced ? Math.sin(((a.hit - this.scene.time.now) / 130) * Math.PI) * 5 : 0;
+      let lungeX = 0;
+      let lungeY = 0;
+      if (isAttack && !reduced) {
+        const attackAngle = enemy.aimAngle ?? (a.facingLeft ? Math.PI : 0);
+        const rem = Math.max(0, (enemy.attackAnimUntil ?? now + 160) - now);
+        const frac = Math.sin(Math.min(1, rem / 320) * Math.PI);
+        lungeX = Math.cos(attackAngle) * frac * (enemy.isBoss ? 14 : 9);
+        lungeY = Math.sin(attackAngle) * frac * (enemy.isBoss ? 8 : 5);
+      }
+      const stumbleX = isRecover && !reduced ? Math.sin(time * 0.026 + a.phase) * 2.5 : 0;
 
       // Status effects
       const isSlowed = Boolean(enemy.statusSlowUntil && enemy.statusSlowUntil > now);
@@ -720,19 +1037,18 @@ export class CavePresentation {
 
       a.sprite
         .setVisible(true)
-        .setFrame(wind ? 3 : frame)
-        .setPosition(Math.round(a.x + recoil), Math.round(a.y));
+        .setPosition(Math.round(a.x + recoil + lungeX + stumbleX), Math.round(a.y + lungeY));
       setDepthSafe(a.sprite, Math.round(a.y));
 
-      if (Math.abs(dx) > 0.8) a.sprite.setFlipX(dx < 0);
-
-      // Tint priority: Hit-Flash -> Enraged Boss -> Windup -> Status -> Biome Variant
+      // Tint priority: Hit-Flash -> Recover Punish Window -> Enraged Boss -> Windup -> Status -> Biome Variant
       const biomeTint = enemyBiomeTint(enemy, biomeId);
-      if (isHit) {
+      if (isHit || inHitStop) {
         a.sprite.setTintFill(0xffffff);
+      } else if (isRecover) {
+        a.sprite.setTint(0xfde68a);
       } else if (enemy.enraged) {
         a.sprite.setTint(reduced || Math.sin(time / 85) > 0 ? 0xf87171 : 0xe879f9);
-      } else if (wind) {
+      } else if (isWindup) {
         a.sprite.setTint(0xffbfa8);
       } else if (isSlowed) {
         a.sprite.setTint(0x7dd3fc);
@@ -745,26 +1061,98 @@ export class CavePresentation {
       }
 
       const scale = enemyScaleFor(enemy);
-      const squashX = wind && !reduced ? 1.08 : 1;
-      const squashY = wind && !reduced ? 0.9 : 1;
+      const squashX = isWindup && !reduced ? 1.07 : isRecover && !reduced ? 0.96 : 1;
+      const squashY = isWindup && !reduced ? 0.92 : isRecover && !reduced ? 1.04 : 1;
       a.sprite.setScale(scale * squashX, scale * squashY);
       a.shadow.setVisible(true).setPosition(a.x, a.y + 2);
       setDepthSafe(a.shadow, Math.round(a.y) - 1);
 
-      // Elite & Boss Ground Aura Rings!
+      // Elite, Boss & Affix Ground Aura Rings!
       if (enemy.isBoss) {
-        const auraR = enemy.kind === 'colossus' ? 68 : 54;
+        const auraR = enemy.kind === 'colossus' ? 68 : 56;
         const pulse = reduced ? 0.65 : 0.55 + Math.sin(time * 0.007) * 0.35;
-        const bossCol = enemy.enraged || (enemy.phase ?? 1) >= 2 ? 0xef4444 : 0xc084fc;
+        const bossCol =
+          enemy.enraged || (enemy.phase ?? 1) >= 2
+            ? 0xef4444
+            : enemy.bossVariant === 'amber'
+              ? 0xf59e0b
+              : enemy.bossVariant === 'frost'
+                ? 0x38bdf8
+                : enemy.bossVariant === 'magma'
+                  ? 0xf97316
+                  : 0xc084fc;
         this.warnings
-          .lineStyle(2.5, bossCol, 0.55 + pulse * 0.35)
+          .lineStyle(2.5, bossCol, 0.58 + pulse * 0.34)
           .strokeEllipse(a.x, a.y + 2, auraR * 2, auraR * 0.9);
         this.warnings
-          .lineStyle(1.2, 0xfde047, 0.4 + pulse * 0.3)
+          .lineStyle(1.2, 0xfde047, 0.42 + pulse * 0.3)
           .strokeEllipse(a.x, a.y + 2, auraR * 1.5, auraR * 0.68);
+      } else if (enemy.affix) {
+        const aff = AFFIX_VISUAL[enemy.affix];
+        const pulse = reduced ? 0.65 : 0.52 + Math.sin(time * 0.008 + a.phase) * 0.35;
+        if (enemy.affix === 'shielded') {
+          this.drawHexRing(
+            this.warnings,
+            a.x,
+            a.y + 2,
+            38,
+            18,
+            reduced ? 0 : time * 0.001,
+            aff.color,
+            0.85,
+            2.2,
+          );
+          this.drawHexRing(
+            this.warnings,
+            a.x,
+            a.y + 2,
+            31,
+            14,
+            reduced ? 0.5 : -time * 0.0012,
+            aff.accent,
+            0.65,
+            1.4,
+          );
+        } else if (enemy.affix === 'swift') {
+          this.warnings.lineStyle(2.2, aff.color, 0.62 + pulse * 0.32).strokeEllipse(a.x, a.y + 2, 76, 34);
+          this.warnings.lineStyle(1.4, aff.accent, 0.55).strokeEllipse(a.x, a.y + 2, 62, 26);
+          if (!reduced) {
+            const ang = (time * 0.009 + a.phase) % (Math.PI * 2);
+            this.motes
+              .fillStyle(aff.accent, 0.85)
+              .fillCircle(a.x + Math.cos(ang) * 34, a.y + Math.sin(ang) * 14, 2.4);
+          }
+        } else if (enemy.affix === 'volatile') {
+          this.warnings.lineStyle(2.4, aff.color, 0.65 + pulse * 0.32).strokeEllipse(a.x, a.y + 2, 78, 36);
+          this.warnings.fillStyle(0xef4444, 0.1 + pulse * 0.09).fillEllipse(a.x, a.y + 2, 66, 28);
+          const ey = a.y - 12 - (reduced ? 4 : (time * 0.032 + a.phase) % 24);
+          this.motes.fillStyle(0xfef08a, 0.88).fillRect(a.x - 14, ey, 2.5, 2.5);
+          this.motes.fillStyle(0xf97316, 0.88).fillRect(a.x + 12, ey + 6, 2.5, 2.5);
+        } else {
+          // blink
+          this.warnings.lineStyle(2.2, aff.color, 0.62 + pulse * 0.34).strokeEllipse(a.x, a.y + 2, 76, 35);
+          const rot = reduced ? 0 : time * 0.0045;
+          this.warnings.lineStyle(2, aff.accent, 0.8);
+          this.warnings.beginPath();
+          this.warnings.arc(a.x, a.y + 2, 26, rot, rot + Math.PI * 0.9);
+          this.warnings.strokePath();
+        }
       } else if (enemy.isElite) {
         const pulse = reduced ? 0.6 : 0.5 + Math.sin(time * 0.006) * 0.3;
         this.warnings.lineStyle(1.8, 0xf59e0b, 0.5 + pulse * 0.3).strokeEllipse(a.x, a.y + 2, 74, 34);
+      }
+
+      // Windup glowing ground charge ring directly underfoot
+      if (isWindup) {
+        const chargePulse = reduced ? 0.75 : 0.6 + Math.sin(time * 0.022) * 0.35;
+        const ringW = enemy.isBoss ? 92 : 60;
+        const ringH = enemy.isBoss ? 40 : 26;
+        this.warnings
+          .lineStyle(2.4, 0xfbbf24, 0.55 + chargePulse * 0.4)
+          .strokeEllipse(a.x, a.y + 2, ringW, ringH);
+        this.warnings
+          .fillStyle(0xff3b3b, 0.14 + chargePulse * 0.12)
+          .fillEllipse(a.x, a.y + 2, ringW * 0.82, ringH * 0.82);
       }
 
       // Status effect visual indicators around enemy
@@ -780,12 +1168,25 @@ export class CavePresentation {
         this.motes.fillStyle(0xe11d48, 0.9).fillRect(a.x + 12, a.y - 18, 3, 5);
       }
 
-      // HP Bar, Crown/Elite Badge & Nameplate
+      // HP Bar, Crown/Elite Badge & Nameplate (including Elite Affix Vietnamese tag!)
       const hpOffsetY = enemyHpOffsetY(enemy);
       this.drawEnemyOverhead(a, enemy, hpOffsetY, time, reduced);
 
-      // Ground Attack Telegraph Warning!
-      if (wind) {
+      // Dizzy orbiting stun-stars during recover punish window!
+      if (isRecover) {
+        const starCy = a.y - hpOffsetY + 14;
+        for (let i = 0; i < 3; i++) {
+          const ang = (i * Math.PI * 2) / 3 + (reduced ? 0 : time * 0.0085);
+          const sx = a.x + Math.cos(ang) * 18;
+          const sy = starCy + Math.sin(ang) * 6;
+          this.motes.fillStyle(0xfde047, 0.95).fillRect(sx - 2, sy, 5, 1.5);
+          this.motes.fillStyle(0xfde047, 0.95).fillRect(sx, sy - 2, 1.5, 5);
+          this.motes.fillStyle(0xffffff, 1).fillRect(sx - 0.5, sy - 0.5, 2, 2);
+        }
+      }
+
+      // Authoritative Ground Attack Telegraph Warning!
+      if (isWindup && enemy.windup > 0) {
         this.drawEnemyTelegraph(a, enemy, now, hpOffsetY, time, reduced);
       }
     }
@@ -802,6 +1203,215 @@ export class CavePresentation {
         this.actors.delete(id);
       }
     }
+  }
+
+  private syncProjectiles(
+    projectiles: readonly CaveProjectile[] | undefined,
+    now: number,
+    time: number,
+    delta: number,
+    reduced: boolean,
+  ) {
+    if (!projectiles || projectiles.length === 0) {
+      if (this.liveProjectiles.size > 0) {
+        this.clearProjectiles();
+      }
+      return;
+    }
+
+    const snapshotChanged = this.lastProjectileSource !== projectiles;
+    this.lastProjectileSource = projectiles;
+    const dtSec = Math.min(0.05, Math.max(0, delta / 1000));
+    const allowExtrapolation = !reduced && this.mockFixedClock === null;
+
+    this.seenProjectileIds.clear();
+
+    for (const pr of projectiles) {
+      if (pr.expiresAt > 0 && now >= pr.expiresAt) continue;
+      this.seenProjectileIds.add(pr.id);
+
+      let lp = this.liveProjectiles.get(pr.id);
+      if (!lp) {
+        let orbSprite: Phaser.GameObjects.Sprite | null = null;
+        if (
+          pr.kind === 'void' &&
+          !reduced &&
+          this.scene.textures.exists('vfx:void-orb') &&
+          this.scene.anims.exists('vfx:anim:void-orb')
+        ) {
+          orbSprite = this.scene.add
+            .sprite(pr.x, pr.y, 'vfx:void-orb', 0)
+            .setOrigin(0.5, 0.94)
+            .setScale(0.32)
+            .setAlpha(0.84)
+            .setDepth(912);
+          orbSprite.play('vfx:anim:void-orb');
+        }
+        lp = {
+          id: pr.id,
+          x: pr.x,
+          y: pr.y,
+          vx: pr.vx,
+          vy: pr.vy,
+          radius: pr.radius,
+          color: pr.color,
+          kind: pr.kind,
+          expiresAt: pr.expiresAt,
+          sprite: orbSprite,
+        };
+        this.liveProjectiles.set(pr.id, lp);
+      } else {
+        lp.vx = pr.vx;
+        lp.vy = pr.vy;
+        lp.radius = pr.radius;
+        lp.color = pr.color;
+        lp.expiresAt = pr.expiresAt;
+        if (snapshotChanged) {
+          const err = Math.hypot(pr.x - lp.x, pr.y - lp.y);
+          if (err > 38 || !allowExtrapolation) {
+            lp.x = pr.x;
+            lp.y = pr.y;
+          } else {
+            lp.x += (pr.x - lp.x) * 0.55;
+            lp.y += (pr.y - lp.y) * 0.55;
+          }
+        } else if (allowExtrapolation) {
+          lp.x += lp.vx * dtSec;
+          lp.y += lp.vy * dtSec;
+        }
+      }
+
+      if (lp.sprite?.active) {
+        lp.sprite.setPosition(Math.round(lp.x), Math.round(lp.y + 8));
+      }
+
+      this.drawProjectile(lp, time, reduced);
+    }
+
+    for (const [id, lp] of this.liveProjectiles) {
+      if (!this.seenProjectileIds.has(id)) {
+        if (lp.sprite?.active) lp.sprite.destroy();
+        this.liveProjectiles.delete(id);
+      }
+    }
+  }
+
+  private drawProjectile(lp: LiveProjectile, time: number, reduced: boolean) {
+    const g = this.projectileGfx;
+    const x = lp.x;
+    const y = lp.y;
+    const r = Math.max(7, lp.radius);
+    const ang = Math.atan2(lp.vy, lp.vx);
+    const tx = -Math.cos(ang);
+    const ty = -Math.sin(ang);
+    const pulse = reduced ? 0.65 : 0.65 + Math.sin(time * 0.018 + x * 0.05) * 0.35;
+
+    if (lp.kind === 'venom') {
+      // Dripping chartreuse tail bubbles
+      for (let i = 1; i <= 3; i++) {
+        const bx = x + tx * (i * 8.5) + Math.sin(time * 0.015 + i * 2) * (reduced ? 0 : 2);
+        const by = y + ty * (i * 8.5) + (i === 2 ? 2.5 : -1);
+        g.fillStyle(0x84cc16, 0.72 - i * 0.18).fillCircle(bx, by, Math.max(2, 5.2 - i * 1.1));
+      }
+      g.fillStyle(0x84cc16, 0.35).fillCircle(x, y, r + 4);
+      g.fillStyle(0xa3e635, 0.96).fillCircle(x, y, r);
+      g.lineStyle(1.6, 0x14532d, 0.95).strokeCircle(x, y, r);
+      g.fillStyle(0x14532d, 0.95).fillCircle(x + 1, y + 1, r * 0.45);
+      g.fillStyle(0xecfccb, 1).fillRect(x - 3, y - 3, 3, 2);
+      return;
+    }
+
+    if (lp.kind === 'shadow') {
+      // Wispy violet-indigo wraith smoke tail
+      for (let i = 1; i <= 4; i++) {
+        const sway = reduced ? 0 : Math.sin(time * 0.016 + i * 1.7) * 3.5;
+        const bx = x + tx * (i * 7.5) - ty * sway;
+        const by = y + ty * (i * 7.5) + tx * sway;
+        g.fillStyle(i % 2 === 0 ? 0x581c87 : 0xa855f7, 0.68 - i * 0.14).fillCircle(
+          bx,
+          by,
+          Math.max(2, 6 - i),
+        );
+      }
+      g.fillStyle(0x581c87, 0.45).fillCircle(x, y, r + 4.5);
+      g.fillStyle(0xa855f7, 0.92).fillCircle(x, y, r);
+      g.lineStyle(1.5, 0xf0abfc, 0.9).strokeCircle(x, y, r * 0.85);
+      g.fillStyle(0xfaf5ff, 0.98).fillCircle(x - 1, y - 1, r * 0.42);
+      return;
+    }
+
+    if (lp.kind === 'frost') {
+      // Crystalline glint wake
+      for (let i = 1; i <= 3; i++) {
+        const gx = x + tx * (i * 9.5);
+        const gy = y + ty * (i * 9.5);
+        g.fillStyle(0xbae6fd, 0.78 - i * 0.2).fillRect(gx - 2, gy - 2, 4, 4);
+      }
+      // Faceted spinning diamond ice shard aligned with velocity
+      const tipX = x + Math.cos(ang) * (r + 5);
+      const tipY = y + Math.sin(ang) * (r + 5);
+      const backX = x - Math.cos(ang) * (r + 3);
+      const backY = y - Math.sin(ang) * (r + 3);
+      const sideX = -Math.sin(ang) * (r * 0.72);
+      const sideY = Math.cos(ang) * (r * 0.72);
+      g.fillStyle(0x38bdf8, 0.34).fillCircle(x, y, r + 4);
+      g.fillStyle(0x0284c7, 0.96).fillPoints(
+        [
+          { x: tipX, y: tipY },
+          { x: x + sideX, y: y + sideY },
+          { x: backX, y: backY },
+          { x: x - sideX, y: y - sideY },
+        ],
+        true,
+      );
+      g.fillStyle(0x7dd3fc, 0.98).fillPoints(
+        [
+          { x: tipX, y: tipY },
+          { x: x + sideX * 0.65, y: y + sideY * 0.65 },
+          { x: x, y: y },
+          { x: x - sideX * 0.65, y: y - sideY * 0.65 },
+        ],
+        true,
+      );
+      g.lineStyle(1.4, 0xffffff, 0.95).lineBetween(x, y, tipX, tipY);
+      return;
+    }
+
+    if (lp.kind === 'magma') {
+      // Flickering trailing embers
+      for (let i = 1; i <= 4; i++) {
+        const jitter = reduced ? 0 : Math.sin(time * 0.025 + i * 2.3) * 3;
+        const ex = x + tx * (i * 8) - ty * jitter;
+        const ey = y + ty * (i * 8) + tx * jitter;
+        const col = i % 2 === 0 ? 0xfef08a : 0xf97316;
+        g.fillStyle(col, 0.85 - i * 0.16).fillRect(ex - 2.5, ey - 2.5, 5 - i * 0.6, 5 - i * 0.6);
+      }
+      g.fillStyle(0xdc2626, 0.44).fillCircle(x, y, r + 5);
+      g.fillStyle(0xf97316, 0.96).fillCircle(x, y, r);
+      g.fillStyle(0xfef08a, 0.98).fillCircle(x, y, r * 0.62);
+      g.fillStyle(0xffffff, 1).fillCircle(x - 1, y - 1, r * 0.3);
+      return;
+    }
+
+    // 'void': cosmic black-violet star-orb with bright magenta corona & spinning orbital ring
+    for (let i = 1; i <= 3; i++) {
+      const vxTail = x + tx * (i * 9);
+      const vyTail = y + ty * (i * 9);
+      g.fillStyle(i % 2 === 0 ? 0x67e8f9 : 0xe879f9, 0.65 - i * 0.16).fillCircle(
+        vxTail,
+        vyTail,
+        4.2 - i * 0.8,
+      );
+    }
+    g.fillStyle(0xc026d3, 0.36 + pulse * 0.15).fillCircle(x, y, r + 6);
+    g.fillStyle(0x1e0738, 0.98).fillCircle(x, y, r * 0.88);
+    g.lineStyle(2.2, 0xe879f9, 0.96).strokeCircle(x, y, r * 0.92);
+    const orbitRot = reduced ? 0.5 : time * 0.008;
+    const ox1 = Math.cos(orbitRot) * (r + 4);
+    const oy1 = Math.sin(orbitRot) * (r * 0.62);
+    g.lineStyle(1.4, 0x67e8f9, 0.88).strokeEllipse(x, y, (r + 4) * 2, r * 0.62 * 2);
+    g.fillStyle(0xffffff, 1).fillCircle(x + ox1, y + oy1, 2.2);
+    g.fillStyle(0x67e8f9, 0.95).fillCircle(x - ox1, y - oy1, 2);
   }
 
   private drawEnemyOverhead(a: Actor, enemy: CaveEnemy, hpOffsetY: number, time: number, reduced: boolean) {
@@ -843,7 +1453,6 @@ export class CavePresentation {
         a.hp.fillStyle(fillCol, 1).fillRect(-width / 2, 0, barW, height);
         a.hp.fillStyle(0xffffff, 0.45).fillRect(-width / 2, 0, barW, 1);
 
-        // Phase notch ticks aligned 1:1 with server advanceBossPhase thresholds (35% / 65% or 50%)
         if (enemy.isBoss && enemy.maxPhases && enemy.maxPhases > 1) {
           const marks = enemy.maxPhases >= 3 ? [0.35, 0.65] : [0.5];
           for (const frac of marks) {
@@ -857,8 +1466,9 @@ export class CavePresentation {
     const badgeHover = reduced ? 0 : Math.sin(time * 0.006 + a.phase) * 2;
     if (a.nameplate) {
       const phaseTag = enemy.isBoss && enemy.phase && enemy.phase > 1 ? ` · P${enemy.phase}` : '';
+      const affixTag = !enemy.isBoss && enemy.affix ? ` · ${AFFIX_VISUAL[enemy.affix].tag}` : '';
       const prefix = enemy.isBoss ? '👑 ' : '★ ';
-      const text = `${prefix}${enemy.name ?? 'Tinh Anh'}${phaseTag}`;
+      const text = `${prefix}${enemy.name ?? 'Tinh Anh'}${phaseTag}${affixTag}`;
       if (a.nameplate.text !== text) a.nameplate.setText(text);
       a.nameplate.setVisible(true).setPosition(Math.round(a.x), barY - 6);
       setDepthSafe(a.nameplate, depthBase + 18);
@@ -939,7 +1549,6 @@ export class CavePresentation {
     const pulse = reduced ? 0.85 : 0.68 + Math.sin(time * 0.018) * 0.32;
     const sz = isBoss ? 15 : 12;
     const og = this.offscreenWarnings;
-    // Outer crimson pill + directional pointer arrow toward off-screen danger
     og.fillStyle(0x090d16, 0.85).fillCircle(sx, sy, sz + 3);
     og.fillStyle(urgent ? 0xfbbf24 : 0xff3b3b, pulse).fillCircle(sx, sy, sz);
     og.lineStyle(2, 0xfef08a, 0.95).strokeCircle(sx, sy, sz);
@@ -952,9 +1561,18 @@ export class CavePresentation {
       urgent ? 0xfef08a : 0xff3b3b,
       0.98,
     );
-    // Bold "!" inside badge
     og.fillStyle(0x090d16, 1).fillRect(sx - 1.5, sy - 6, 3, 7);
     og.fillStyle(0x090d16, 1).fillRect(sx - 1.5, sy + 3, 3, 2.5);
+  }
+
+  private orbFanLaneCount(enemy: CaveEnemy): number {
+    const phase = enemy.phase ?? 1;
+    if (enemy.isBoss && enemy.bossVariant === 'void') return phase >= 3 ? 5 : phase >= 2 ? 4 : 3;
+    if (enemy.isBoss && (enemy.bossVariant === 'frost' || enemy.bossVariant === 'magma')) {
+      return phase >= 2 ? 4 : 3;
+    }
+    if (enemy.kind === 'scorpion') return this.floor >= 7 ? 3 : 2;
+    return 3;
   }
 
   private drawEnemyTelegraph(
@@ -976,9 +1594,15 @@ export class CavePresentation {
     const geom = caveAttackGeometry(enemy);
     const p = this.player();
 
-    // Subtle throttled warning SFX when elite, boss, laser, or meteor windups start!
+    // Subtle throttled warning SFX when major telegraphs start!
     if (
-      (enemy.isBoss || enemy.isElite || geom.kind === 'laser' || geom.kind === 'meteor') &&
+      (enemy.isBoss ||
+        enemy.isElite ||
+        geom.kind === 'laser' ||
+        geom.kind === 'cross_laser' ||
+        geom.kind === 'ring_nova' ||
+        geom.kind === 'dash_strike' ||
+        geom.kind === 'meteor') &&
       this.windupSfxPlayed.get(enemy.id) !== enemy.windup
     ) {
       this.windupSfxPlayed.set(enemy.id, enemy.windup);
@@ -1004,14 +1628,11 @@ export class CavePresentation {
 
     if (geom.kind === 'radial_burst') {
       const maxR = geom.radius;
-      // Ground fill (depth 4)
       g.fillStyle(0x090d16, 0.36).fillCircle(ox, oy, maxR);
       g.fillStyle(0xff3b3b, 0.16 + progress * 0.28).fillCircle(ox, oy, maxR * progress);
-      // Upper high-visibility warning overlay (depth 850) — never obscured by obstacles or huge bosses!
       ov.lineStyle(3.2, crimson, 0.86 + progress * 0.14).strokeCircle(ox, oy, maxR);
       ov.lineStyle(1.6, amber, 0.7 * pulse).strokeCircle(ox, oy, maxR - 3);
       ov.lineStyle(2.4, amber, 0.78 + progress * 0.22).strokeCircle(ox, oy, maxR * progress);
-      // 4 perimeter warning crosshairs
       ov.lineStyle(2, amber, 0.85);
       for (let i = 0; i < 4; i++) {
         const ang = (i * Math.PI) / 2;
@@ -1023,90 +1644,109 @@ export class CavePresentation {
         );
       }
       this.drawOffscreenWarningChevron(ox, oy, urgentFlash, Boolean(enemy.isBoss), time, reduced);
-    } else if (geom.kind === 'poison_spray') {
+    } else if (geom.kind === 'poison_spray' || geom.kind === 'cone_slam' || geom.kind === 'orb_fan') {
       const coneLen = geom.radius;
       const startA = aimAngle - geom.halfAngle;
       const endA = aimAngle + geom.halfAngle;
-      // Ground fill (depth 4): dark contrast backing + toxic-amber fill
-      g.fillStyle(0x090d16, 0.38);
+      const isOrbFan = geom.kind === 'orb_fan';
+
+      g.fillStyle(0x090d16, isOrbFan ? 0.32 : 0.38);
       g.beginPath();
       g.moveTo(ox, oy);
       g.arc(ox, oy, coneLen, startA, endA);
       g.closePath();
       g.fillPath();
-      g.fillStyle(0xf97316, 0.16 + progress * 0.26);
+
+      const fillTint =
+        geom.kind === 'poison_spray'
+          ? 0xf97316
+          : isOrbFan
+            ? enemy.bossVariant === 'frost'
+              ? 0x38bdf8
+              : enemy.bossVariant === 'void'
+                ? 0xe879f9
+                : 0xf97316
+            : enemy.enraged
+              ? 0xf97316
+              : 0xff3b3b;
+      g.fillStyle(fillTint, (isOrbFan ? 0.11 : 0.16) + progress * (isOrbFan ? 0.18 : 0.28));
       g.beginPath();
       g.moveTo(ox, oy);
       g.arc(ox, oy, coneLen * progress, startA, endA);
       g.closePath();
       g.fillPath();
-      // Upper overlay (depth 850): high-contrast crimson-amber warning rim pops even on green Fungus floors!
-      ov.lineStyle(3.2, crimson, 0.94);
+
+      ov.lineStyle(isOrbFan ? 2.6 : 3.3, crimson, isOrbFan ? 0.86 : 0.95);
       ov.beginPath();
       ov.moveTo(ox, oy);
       ov.arc(ox, oy, coneLen, startA, endA);
       ov.closePath();
       ov.strokePath();
+
       ov.lineStyle(2.2, amber, 0.9);
       ov.beginPath();
       ov.arc(ox, oy, coneLen * progress, startA, endA);
       ov.strokePath();
-      // Directional chevron arrows fanning forward inside poison cone
-      for (const offset of [-geom.halfAngle * 0.45, 0, geom.halfAngle * 0.45]) {
-        const ca = aimAngle + offset;
-        const dist = coneLen * Math.max(0.45, Math.min(0.84, progress));
-        this.drawArrowhead(ov, ox + Math.cos(ca) * dist, oy + Math.sin(ca) * dist, ca, 7, amber, 0.92);
-      }
-      this.drawOffscreenWarningChevron(ox, oy, urgentFlash, Boolean(enemy.isBoss), time, reduced);
-    } else if (geom.kind === 'cone_slam') {
-      const hitRadius = geom.radius;
-      const startA = aimAngle - geom.halfAngle;
-      const endA = aimAngle + geom.halfAngle;
-      // Ground fill (depth 4)
-      g.fillStyle(0x090d16, 0.38);
-      g.beginPath();
-      g.moveTo(ox, oy);
-      g.arc(ox, oy, hitRadius, startA, endA);
-      g.closePath();
-      g.fillPath();
-      g.fillStyle(enemy.enraged ? 0xf97316 : 0xff3b3b, 0.16 + progress * 0.3);
-      g.beginPath();
-      g.moveTo(ox, oy);
-      g.arc(ox, oy, hitRadius * progress, startA, endA);
-      g.closePath();
-      g.fillPath();
-      // Upper overlay (depth 850): sweeping sector boundary + charge arc + forward chevrons
-      ov.lineStyle(3.4, crimson, 0.95);
-      ov.beginPath();
-      ov.moveTo(ox, oy);
-      ov.arc(ox, oy, hitRadius, startA, endA);
-      ov.closePath();
-      ov.strokePath();
-      ov.lineStyle(2.4, amber, 0.92);
-      ov.beginPath();
-      ov.arc(ox, oy, hitRadius * progress, startA, endA);
-      ov.strokePath();
-      for (const offset of [-geom.halfAngle * 0.55, 0, geom.halfAngle * 0.55]) {
-        const ca = aimAngle + offset;
-        const dist = hitRadius * Math.max(0.46, Math.min(0.84, progress));
-        this.drawArrowhead(ov, ox + Math.cos(ca) * dist, oy + Math.sin(ca) * dist, ca, 8, amber, 0.95);
+
+      if (isOrbFan) {
+        // Individual dotted projectile trajectory lanes + traveling bead preview + lane arrowheads!
+        const lanes = this.orbFanLaneCount(enemy);
+        const dotColor = urgentFlash ? 0xffffff : 0xfef08a;
+        const laneShift = reduced ? 0 : (time * 0.09) % 18;
+        for (let i = 0; i < lanes; i++) {
+          const laneAngle =
+            lanes === 1 ? aimAngle : aimAngle - geom.halfAngle + (2 * geom.halfAngle * i) / (lanes - 1);
+          const lx = Math.cos(laneAngle);
+          const ly = Math.sin(laneAngle);
+          ov.lineStyle(1.8, dotColor, 0.82);
+          for (let d = 22 + laneShift; d < coneLen - 16; d += 18) {
+            const dEnd = Math.min(coneLen - 14, d + 8);
+            ov.lineBetween(ox + lx * d, oy + ly * d, ox + lx * dEnd, oy + ly * dEnd);
+          }
+          // Glowing orb bead sliding along lane with charge progress
+          const beadR = 24 + (coneLen - 40) * progress;
+          ov.fillStyle(crimson, 0.95).fillCircle(ox + lx * beadR, oy + ly * beadR, 4.5);
+          ov.fillStyle(0xffffff, 0.95).fillCircle(ox + lx * beadR, oy + ly * beadR, 2.2);
+          // Crisp lane arrowhead at rim
+          this.drawArrowhead(
+            ov,
+            ox + lx * (coneLen - 8),
+            oy + ly * (coneLen - 8),
+            laneAngle,
+            6.5,
+            amber,
+            0.95,
+          );
+        }
+      } else {
+        const spreadFrac = geom.kind === 'cone_slam' ? 0.55 : 0.45;
+        for (const offset of [-geom.halfAngle * spreadFrac, 0, geom.halfAngle * spreadFrac]) {
+          const ca = aimAngle + offset;
+          const dist = coneLen * Math.max(0.45, Math.min(0.84, progress));
+          this.drawArrowhead(
+            ov,
+            ox + Math.cos(ca) * dist,
+            oy + Math.sin(ca) * dist,
+            ca,
+            geom.kind === 'cone_slam' ? 8 : 7,
+            amber,
+            0.94,
+          );
+        }
       }
       this.drawOffscreenWarningChevron(ox, oy, urgentFlash, Boolean(enemy.isBoss), time, reduced);
     } else if (geom.kind === 'meteor') {
       const tx = enemy.targetX ?? fallbackX;
       const ty = enemy.targetY ?? fallbackY;
       const r = geom.radius;
-      // Ground fill (depth 4)
       g.fillStyle(0x090d16, 0.44).fillCircle(tx, ty, r);
       g.fillStyle(0xff3b3b, 0.16 + progress * 0.32).fillCircle(tx, ty, r * progress);
-      // Upper overlay (depth 850): bullseye target ring + shrinking lock-on circle + crosshairs
       ov.lineStyle(3.4, crimson, 0.96).strokeCircle(tx, ty, r);
       ov.lineStyle(1.6, amber, 0.72 * pulse).strokeCircle(tx, ty, r - 4);
       ov.lineStyle(2.6, amber, 0.94).strokeCircle(tx, ty, Math.max(8, r * (1 - progress * 0.78)));
       ov.lineStyle(2.2, amber, 0.9);
       ov.lineBetween(tx - 26, ty, tx + 26, ty);
       ov.lineBetween(tx, ty - 26, tx, ty + 26);
-      // Trajectory sightline from caster to impact zone
       top.lineStyle(2, 0xfbbf24, 0.5 + progress * 0.42);
       const steps = 8;
       for (let i = 0; i < steps; i += 2) {
@@ -1114,7 +1754,6 @@ export class CavePresentation {
         const f1 = Math.min(1, (i + 1) / steps);
         top.lineBetween(ox + (tx - ox) * f0, oy + (ty - oy) * f0, ox + (tx - ox) * f1, oy + (ty - oy) * f1);
       }
-      // Falling meteor preview starting during the final 140ms of windup!
       if (remaining <= 140) {
         const fallT = Math.max(0, Math.min(1, 1 - remaining / 140));
         const mx = tx - 24 * (1 - fallT);
@@ -1125,18 +1764,20 @@ export class CavePresentation {
         top.fillStyle(0xffffff, 1).fillCircle(mx - 2, my - 2, 5);
       }
       this.drawOffscreenWarningChevron(tx, ty, urgentFlash, Boolean(enemy.isBoss), time, reduced);
-    } else if (geom.kind === 'laser') {
+    } else if (geom.kind === 'laser' || geom.kind === 'dash_strike') {
       const endX = enemy.targetX ?? ox + Math.cos(aimAngle) * geom.length;
       const endY = enemy.targetY ?? oy + Math.sin(aimAngle) * geom.length;
       const dx = endX - ox;
       const dy = endY - oy;
       const len = Math.max(1, Math.hypot(dx, dy));
-      const nx = -dy / len;
-      const ny = dx / len;
-      const hw = geom.halfWidth; // Exact server half-width (26px -> 52px full danger lane!)
-      const curHw = Math.max(4, hw * progress);
+      const ux = dx / len;
+      const uy = dy / len;
+      const nx = -uy;
+      const ny = ux;
+      const hw = geom.halfWidth;
+      const isDash = geom.kind === 'dash_strike';
 
-      // 1) Ground dark contrast corridor + expanding crimson fill matching exact server hitbox
+      // Ground dark contrast corridor
       g.fillStyle(0x090d16, 0.42).fillPoints(
         [
           { x: ox + nx * hw, y: oy + ny * hw },
@@ -1146,37 +1787,202 @@ export class CavePresentation {
         ],
         true,
       );
-      g.fillStyle(urgentFlash ? 0xf97316 : 0xff3b3b, 0.18 + progress * 0.3).fillPoints(
-        [
-          { x: ox + nx * curHw, y: oy + ny * curHw },
-          { x: endX + nx * curHw, y: endY + ny * curHw },
-          { x: endX - nx * curHw, y: endY - ny * curHw },
-          { x: ox - nx * curHw, y: oy - ny * curHw },
-        ],
-        true,
-      );
-      // 2) Upper overlay (depth 850): crisp glowing crimson/amber danger rail borders + end caps + directional arrowheads!
-      ov.lineStyle(3.2, crimson, 0.96);
-      ov.lineBetween(ox + nx * hw, oy + ny * hw, endX + nx * hw, endY + ny * hw);
-      ov.lineBetween(ox - nx * hw, oy - ny * hw, endX - nx * hw, endY - ny * hw);
-      ov.lineBetween(endX + nx * hw, endY + ny * hw, endX - nx * hw, endY - ny * hw);
-      ov.lineBetween(ox + nx * hw, oy + ny * hw, ox - nx * hw, oy - ny * hw);
-      // Inner pulsing amber charge rails
-      ov.lineStyle(1.6, amber, 0.72 * pulse);
-      ov.lineBetween(ox + nx * curHw, oy + ny * curHw, endX + nx * curHw, endY + ny * curHw);
-      ov.lineBetween(ox - nx * curHw, oy - ny * curHw, endX - nx * curHw, endY - ny * curHw);
-      // Pulsing centerline + forward directional arrowheads along beam corridor
-      ov.lineStyle(2 + progress * 2.5, urgentFlash ? 0xffffff : 0xfbbf24, 0.8 + progress * 0.2);
-      ov.lineBetween(ox, oy, endX, endY);
-      const arrowCount = Math.max(2, Math.floor(len / 95));
-      const slide = reduced ? 0 : ((time * 0.0018) % 1) / arrowCount;
-      for (let i = 0; i < arrowCount; i++) {
-        const f = Math.min(0.92, (i + 0.5) / arrowCount + slide);
-        this.drawArrowhead(ov, ox + dx * f, oy + dy * f, aimAngle, 8, amber, 0.95);
+
+      if (isDash) {
+        // Bull-charge runway fill advancing forward along the charge distance!
+        const fillEndX = ox + dx * progress;
+        const fillEndY = oy + dy * progress;
+        g.fillStyle(urgentFlash ? 0xfbbf24 : 0xf97316, 0.22 + progress * 0.34).fillPoints(
+          [
+            { x: ox + nx * hw, y: oy + ny * hw },
+            { x: fillEndX + nx * hw, y: fillEndY + ny * hw },
+            { x: fillEndX - nx * hw, y: fillEndY - ny * hw },
+            { x: ox - nx * hw, y: oy - ny * hw },
+          ],
+          true,
+        );
+        // Outer amber-crimson runway borders
+        ov.lineStyle(3.4, crimson, 0.96);
+        ov.lineBetween(ox + nx * hw, oy + ny * hw, endX + nx * hw, endY + ny * hw);
+        ov.lineBetween(ox - nx * hw, oy - ny * hw, endX - nx * hw, endY - ny * hw);
+        ov.lineBetween(ox + nx * hw, oy + ny * hw, ox - nx * hw, oy - ny * hw);
+
+        // Animated marching chevron arrows pointing forward along the runway!
+        const chevCount = Math.max(3, Math.floor(len / 52));
+        const slide = reduced ? 0 : ((time * 0.0024) % 1) / chevCount;
+        ov.lineStyle(2.6, amber, 0.92);
+        for (let i = 0; i < chevCount; i++) {
+          const f = Math.min(0.92, (i + 0.35) / chevCount + slide);
+          const cx = ox + dx * f;
+          const cy = oy + dy * f;
+          const wingBack = 10;
+          const wingSpan = hw * 0.6;
+          ov.lineBetween(
+            cx - ux * wingBack + nx * wingSpan,
+            cy - uy * wingBack + ny * wingSpan,
+            cx + ux * 6,
+            cy + uy * 6,
+          );
+          ov.lineBetween(
+            cx - ux * wingBack - nx * wingSpan,
+            cy - uy * wingBack - ny * wingSpan,
+            cx + ux * 6,
+            cy + uy * 6,
+          );
+        }
+
+        // Crisp impact bracket at destination (endX, endY)!
+        ov.lineStyle(3.4, amber, 0.98);
+        ov.lineBetween(
+          endX + nx * (hw + 4),
+          endY + ny * (hw + 4),
+          endX - nx * (hw + 4),
+          endY - ny * (hw + 4),
+        );
+        ov.lineBetween(
+          endX + nx * (hw + 4),
+          endY + ny * (hw + 4),
+          endX + nx * (hw + 4) - ux * 14,
+          endY + ny * (hw + 4) - uy * 14,
+        );
+        ov.lineBetween(
+          endX - nx * (hw + 4),
+          endY - ny * (hw + 4),
+          endX - nx * (hw + 4) - ux * 14,
+          endY - ny * (hw + 4) - uy * 14,
+        );
+        ov.lineStyle(2, crimson, 0.92).strokeCircle(endX, endY, hw * 0.72);
+      } else {
+        const curHw = Math.max(4, hw * progress);
+        g.fillStyle(urgentFlash ? 0xf97316 : 0xff3b3b, 0.18 + progress * 0.3).fillPoints(
+          [
+            { x: ox + nx * curHw, y: oy + ny * curHw },
+            { x: endX + nx * curHw, y: endY + ny * curHw },
+            { x: endX - nx * curHw, y: endY - ny * curHw },
+            { x: ox - nx * curHw, y: oy - ny * curHw },
+          ],
+          true,
+        );
+        ov.lineStyle(3.2, crimson, 0.96);
+        ov.lineBetween(ox + nx * hw, oy + ny * hw, endX + nx * hw, endY + ny * hw);
+        ov.lineBetween(ox - nx * hw, oy - ny * hw, endX - nx * hw, endY - ny * hw);
+        ov.lineBetween(endX + nx * hw, endY + ny * hw, endX - nx * hw, endY - ny * hw);
+        ov.lineBetween(ox + nx * hw, oy + ny * hw, ox - nx * hw, oy - ny * hw);
+        ov.lineStyle(1.6, amber, 0.72 * pulse);
+        ov.lineBetween(ox + nx * curHw, oy + ny * curHw, endX + nx * curHw, endY + ny * curHw);
+        ov.lineBetween(ox - nx * curHw, oy - ny * curHw, endX - nx * curHw, endY - ny * curHw);
+        ov.lineStyle(2 + progress * 2.5, urgentFlash ? 0xffffff : 0xfbbf24, 0.8 + progress * 0.2);
+        ov.lineBetween(ox, oy, endX, endY);
+        const arrowCount = Math.max(2, Math.floor(len / 95));
+        const slide = reduced ? 0 : ((time * 0.0018) % 1) / arrowCount;
+        for (let i = 0; i < arrowCount; i++) {
+          const f = Math.min(0.92, (i + 0.5) / arrowCount + slide);
+          this.drawArrowhead(ov, ox + dx * f, oy + dy * f, aimAngle, 8, amber, 0.95);
+        }
+        top.fillStyle(0xff3b3b, 0.55).fillCircle(ox, oy, 8 + progress * 6);
+        top.fillStyle(0xfef08a, 0.92).fillCircle(ox, oy, 4 + progress * 4);
       }
-      // 3) Bright converging charge core at caster
-      top.fillStyle(0xff3b3b, 0.55).fillCircle(ox, oy, 8 + progress * 6);
-      top.fillStyle(0xfef08a, 0.92).fillCircle(ox, oy, 4 + progress * 4);
+      this.drawOffscreenWarningChevron(ox, oy, urgentFlash, Boolean(enemy.isBoss), time, reduced);
+    } else if (geom.kind === 'ring_nova') {
+      // NEW ring_nova — Glowing Crimson-Orange DANGER DONUT + Emerald-Cyan SAFE INNER EYE!
+      const innerR = geom.innerRadius;
+      const outerR = geom.outerRadius;
+      const bandW = Math.max(8, outerR - innerR);
+      const midR = innerR + bandW * 0.5;
+      const sweepOuter = innerR + bandW * progress;
+      const sweepW = Math.max(4, sweepOuter - innerR);
+
+      // Ground layer (depth 4): dark contrast donut + charge sweep donut + cool emerald-cyan SAFE inner eye!
+      g.lineStyle(bandW, 0x090d16, 0.42).strokeCircle(ox, oy, midR);
+      g.lineStyle(sweepW, urgentFlash ? 0xf97316 : 0xff3b3b, 0.22 + progress * 0.3).strokeCircle(
+        ox,
+        oy,
+        innerR + sweepW * 0.5,
+      );
+      g.fillStyle(0x10b981, 0.16 + pulse * 0.08).fillCircle(ox, oy, Math.max(8, innerR - 2));
+
+      // Upper overlay (depth 850): outer danger border, inner danger border, charge sweep ring, dashed safe inner ring!
+      ov.lineStyle(3.4, crimson, 0.96).strokeCircle(ox, oy, outerR);
+      ov.lineStyle(1.6, amber, 0.75 * pulse).strokeCircle(ox, oy, outerR - 3);
+      ov.lineStyle(3.2, crimson, 0.96).strokeCircle(ox, oy, innerR);
+      ov.lineStyle(2.4, amber, 0.9).strokeCircle(ox, oy, sweepOuter);
+
+      // Subtle dashed emerald-cyan SAFE ring inside inner eye (0 .. innerRadius)
+      const safeR = Math.max(12, innerR - 6);
+      const safeSegs = 12;
+      const safeSpin = reduced ? 0 : time * 0.0012;
+      ov.lineStyle(2, 0x34d399, 0.78 + pulse * 0.2);
+      for (let i = 0; i < safeSegs; i++) {
+        const a0 = safeSpin + (i * Math.PI * 2) / safeSegs;
+        const a1 = a0 + (Math.PI * 2) / (safeSegs * 1.85);
+        ov.beginPath();
+        ov.arc(ox, oy, safeR, a0, a1);
+        ov.strokePath();
+      }
+      // Subtle emerald center diamond signifying safe eye
+      ov.lineStyle(1.6, 0x5eead4, 0.72).strokeCircle(ox, oy, 12);
+      this.drawOffscreenWarningChevron(ox, oy, urgentFlash, Boolean(enemy.isBoss), time, reduced);
+    } else if (geom.kind === 'cross_laser') {
+      // NEW cross_laser — Twin Perpendicular Bidirectional Corridors with outward arrowheads on all 4 arms!
+      const halfLen = geom.length * 0.5;
+      const hw = geom.halfWidth;
+      const curHw = Math.max(4, hw * progress);
+      const axes = [aimAngle, aimAngle + Math.PI / 2];
+
+      for (const axisAngle of axes) {
+        const ux = Math.cos(axisAngle);
+        const uy = Math.sin(axisAngle);
+        const nx = -uy;
+        const ny = ux;
+        const sx = ox - ux * halfLen;
+        const sy = oy - uy * halfLen;
+        const ex = ox + ux * halfLen;
+        const ey = oy + uy * halfLen;
+
+        // Ground dark corridor + expanding crimson fill
+        g.fillStyle(0x090d16, 0.42).fillPoints(
+          [
+            { x: sx + nx * hw, y: sy + ny * hw },
+            { x: ex + nx * hw, y: ey + ny * hw },
+            { x: ex - nx * hw, y: ey - ny * hw },
+            { x: sx - nx * hw, y: sy - ny * hw },
+          ],
+          true,
+        );
+        g.fillStyle(urgentFlash ? 0xf97316 : 0xff3b3b, 0.18 + progress * 0.3).fillPoints(
+          [
+            { x: sx + nx * curHw, y: sy + ny * curHw },
+            { x: ex + nx * curHw, y: ey + ny * curHw },
+            { x: ex - nx * curHw, y: ey - ny * curHw },
+            { x: sx - nx * curHw, y: sy - ny * curHw },
+          ],
+          true,
+        );
+
+        // Upper overlay glowing crimson borders + end caps + amber centerline
+        ov.lineStyle(3.2, crimson, 0.96);
+        ov.lineBetween(sx + nx * hw, sy + ny * hw, ex + nx * hw, ey + ny * hw);
+        ov.lineBetween(sx - nx * hw, sy - ny * hw, ex - nx * hw, ey - ny * hw);
+        ov.lineBetween(sx + nx * hw, sy + ny * hw, sx - nx * hw, sy - ny * hw);
+        ov.lineBetween(ex + nx * hw, ey + ny * hw, ex - nx * hw, ey - ny * hw);
+        ov.lineStyle(2 + progress * 2.2, urgentFlash ? 0xffffff : 0xfbbf24, 0.85 + progress * 0.15);
+        ov.lineBetween(sx, sy, ex, ey);
+
+        // Outward arrowheads on BOTH arms of this axis (4 arms total!)
+        const slide = reduced ? 0 : ((time * 0.002) % 1) * 0.28;
+        for (const dirSign of [1, -1]) {
+          const armAngle = dirSign > 0 ? axisAngle : axisAngle + Math.PI;
+          for (const baseFrac of [0.35, 0.7]) {
+            const f = Math.min(0.92, baseFrac + slide);
+            const ax = ox + ux * dirSign * halfLen * f;
+            const ay = oy + uy * dirSign * halfLen * f;
+            this.drawArrowhead(ov, ax, ay, armAngle, 7.5, amber, 0.95);
+          }
+        }
+      }
+      // Bright converging nexus flare at center
+      top.fillStyle(0xff3b3b, 0.58).fillCircle(ox, oy, 9 + progress * 6);
+      top.fillStyle(0xfef08a, 0.94).fillCircle(ox, oy, 4 + progress * 4);
       this.drawOffscreenWarningChevron(ox, oy, urgentFlash, Boolean(enemy.isBoss), time, reduced);
     } else {
       // Exact circular melee danger zone matching server hit radius + lunge direction arrow!
@@ -1185,7 +1991,6 @@ export class CavePresentation {
       g.fillStyle(0xff3b3b, 0.14 + progress * 0.28).fillCircle(ox, oy, r * progress);
       ov.lineStyle(3, crimson, 0.88 + progress * 0.12).strokeCircle(ox, oy, r);
       ov.lineStyle(2, amber, 0.82).strokeCircle(ox, oy, r * progress);
-      // Lunge direction arrow pointing from caster toward target
       const arrowLen = Math.min(r * 0.78, Math.max(26, r * progress));
       ov.lineStyle(2.5, amber, 0.9);
       ov.lineBetween(ox, oy, ox + Math.cos(aimAngle) * arrowLen, oy + Math.sin(aimAngle) * arrowLen);
@@ -1216,7 +2021,6 @@ export class CavePresentation {
     top
       .lineStyle(1.5, 0xfef08a, 0.95)
       .strokeTriangle(a.x, warnY - triH, a.x - triW, warnY, a.x + triW, warnY);
-    // Exclamation mark inside warning triangle
     top.fillStyle(0x090d16, 1).fillRect(a.x - 1.5, warnY - triH + 5, 3, Math.max(4, triH - 10));
     top.fillStyle(0x090d16, 1).fillRect(a.x - 1.5, warnY - 3.5, 3, 2.5);
   }
@@ -1230,7 +2034,7 @@ export class CavePresentation {
     opts?: { fontSize?: string; rise?: number; duration?: number; popScale?: number; depth?: number },
   ) {
     const s = this.scene;
-    const reduced = useUi.getState().reducedMotion;
+    const reduced = this.isReducedMotion();
     const t = this.trackTransient(
       s.add
         .text(Math.round(x), Math.round(y), text, {
@@ -1247,7 +2051,7 @@ export class CavePresentation {
     );
 
     if (reduced) {
-      s.time.delayedCall(680, () => t.active && t.destroy());
+      this.trackTimer(680, () => t.active && t.destroy());
       return;
     }
 
@@ -1275,7 +2079,10 @@ export class CavePresentation {
   /** Renders combat, movement, loot, chest, shrine, potion, and boss-phase effects with pixelfx & game juice. */
   effect(e: CaveEffect) {
     const s = this.scene;
-    const reduced = useUi.getState().reducedMotion;
+    const reduced = this.isReducedMotion();
+    const trackSpawn = (sp: Phaser.GameObjects.Sprite) => {
+      this.trackTransient(sp);
+    };
     const color =
       e.color ??
       (e.kind === 'crit'
@@ -1292,37 +2099,39 @@ export class CavePresentation {
 
     if (e.kind === 'dodge') {
       play('cyber_dash');
-      playPoofVfx(s, e.x, e.y, { scale: 0.72, tint: 0x7dd3fc, depth: e.y + 85 });
+      playPoofVfx(s, e.x, e.y, { scale: 0.72, tint: 0x7dd3fc, depth: e.y + 85, onSpawn: trackSpawn });
       const tx = e.targetX ?? e.x;
       const ty = e.targetY ?? e.y;
       if (!reduced) {
-        // Crisp 4-ghost cyan dash afterimage trail
+        // 4 crisp translucent ghost afterimages along the dodge path
         for (let i = 0; i < 4; i++) {
           const frac = i / 4;
           const gx = e.x + (tx - e.x) * frac;
           const gy = e.y + (ty - e.y) * frac;
-          const ghost = s.add
-            .graphics()
-            .setPosition(gx, gy - 16)
-            .setDepth(gy - 1);
-          ghost.fillStyle(0x38bdf8, 0.35 - i * 0.06).fillEllipse(0, 0, 20, 34);
-          ghost.fillStyle(0xe0f2fe, 0.45 - i * 0.08).fillCircle(0, -14, 7);
+          const ghost = this.trackTransient(
+            s.add
+              .graphics()
+              .setPosition(gx, gy - 16)
+              .setDepth(gy - 1),
+          );
+          ghost.fillStyle(0x38bdf8, 0.36 - i * 0.06).fillEllipse(0, 0, 20, 34);
+          ghost.fillStyle(0xe0f2fe, 0.48 - i * 0.08).fillCircle(0, -14, 7);
           s.tweens.add({
             targets: ghost,
             alpha: 0,
-            scaleX: 0.75,
+            scaleX: 0.72,
             duration: 240 - i * 35,
             ease: 'Quad.Out',
-            onComplete: () => ghost.destroy(),
+            onComplete: () => ghost.active && ghost.destroy(),
           });
         }
-        const streak = s.add.graphics().setDepth(e.y + 40);
-        streak.lineStyle(3, 0xbae6fd, 0.75).lineBetween(e.x, e.y - 16, tx, ty - 16);
+        const streak = this.trackTransient(s.add.graphics().setDepth(e.y + 40));
+        streak.lineStyle(3, 0xbae6fd, 0.78).lineBetween(e.x, e.y - 16, tx, ty - 16);
         s.tweens.add({
           targets: streak,
           alpha: 0,
           duration: 210,
-          onComplete: () => streak.destroy(),
+          onComplete: () => streak.active && streak.destroy(),
         });
       }
       this.spawnFloatingText(tx, ty - 48, e.label ?? 'LƯỚT NÉ!', '#7dd3fc', {
@@ -1333,25 +2142,429 @@ export class CavePresentation {
       return;
     }
 
+    if (e.kind === 'counter') {
+      // Kim Chung Tráo — PHẢN CHẤN!
+      play('cave_counter');
+      spawnPixelFx(s, 'shield-block', e.x, e.y - 10, {
+        scale: 1.05,
+        tint: 0xfde047,
+        depth: e.y + 115,
+        onSpawn: trackSpawn,
+      });
+      const maxR = e.radius ?? 110;
+      const ring = this.trackTransient(
+        s.add
+          .graphics()
+          .setPosition(e.x, e.y)
+          .setDepth(e.y + 110),
+      );
+      if (reduced) {
+        ring.lineStyle(3.5, 0xfde047, 0.9).strokeCircle(0, 0, maxR);
+        ring.lineStyle(2, 0xffffff, 0.85).strokeCircle(0, 0, maxR * 0.72);
+        this.trackTimer(280, () => ring.active && ring.destroy());
+      } else {
+        s.cameras.main.shake(110, 0.0045);
+        s.tweens.addCounter({
+          from: 14,
+          to: maxR,
+          duration: 320,
+          ease: 'Cubic.Out',
+          onUpdate: (tw) => {
+            if (!ring.active) return;
+            const v = tw.getValue() ?? 14;
+            const alpha = Math.max(0, 1 - v / maxR);
+            ring.clear();
+            ring.lineStyle(4.5, 0xfde047, alpha).strokeCircle(0, 0, v);
+            ring.lineStyle(2.2, 0xffffff, alpha * 0.9).strokeCircle(0, 0, v * 0.78);
+          },
+          onComplete: () => ring.active && ring.destroy(),
+        });
+      }
+      this.spawnFloatingText(e.x, e.y - 58, '⚡ PHẢN CHẤN!', '#fde047', {
+        fontSize: '18px',
+        rise: 46,
+        duration: 820,
+        popScale: 1.35,
+        depth: 1620,
+      });
+      return;
+    }
+
+    if (e.kind === 'decoy_burst') {
+      // Ảnh Bộ — Ảnh Phân Thân!
+      play('cave_decoy');
+      spawnPixelFx(s, 'dark-explosion', e.x, e.y, {
+        scale: 0.62,
+        tint: 0xc084fc,
+        depth: e.y + 110,
+        onSpawn: trackSpawn,
+      });
+      const maxR = e.radius ?? 84;
+      const ring = this.trackTransient(
+        s.add
+          .graphics()
+          .setPosition(e.x, e.y)
+          .setDepth(e.y + 108),
+      );
+      if (reduced) {
+        ring.lineStyle(3, 0xc084fc, 0.9).strokeCircle(0, 0, maxR);
+        this.trackTimer(260, () => ring.active && ring.destroy());
+      } else {
+        s.cameras.main.shake(100, 0.004);
+        s.tweens.addCounter({
+          from: 10,
+          to: maxR,
+          duration: 300,
+          ease: 'Cubic.Out',
+          onUpdate: (tw) => {
+            if (!ring.active) return;
+            const v = tw.getValue() ?? 10;
+            const alpha = Math.max(0, 1 - v / maxR);
+            ring.clear();
+            ring.lineStyle(3.5, 0xc084fc, alpha).strokeCircle(0, 0, v);
+            ring.lineStyle(2, 0x67e8f9, alpha * 0.9).strokeCircle(0, 0, v * 0.7);
+          },
+          onComplete: () => ring.active && ring.destroy(),
+        });
+      }
+      this.spawnFloatingText(e.x, e.y - 54, 'Ảnh Phân Thân!', '#e9d5ff', {
+        fontSize: '15px',
+        rise: 40,
+        duration: 780,
+        popScale: 1.25,
+        depth: 1610,
+      });
+      return;
+    }
+
+    if (e.kind === 'enemy_blink') {
+      play('cave_blink');
+      const fx = e.fromX ?? e.x;
+      const fy = e.fromY ?? e.y;
+      const blinkCol = e.color ?? 0xa855f7;
+      spawnPixelFx(s, 'shadow-rift', fx, fy, {
+        scale: 0.55,
+        tint: blinkCol,
+        durationMs: 520,
+        depth: fy + 95,
+        onSpawn: trackSpawn,
+      });
+      spawnPixelFx(s, 'shadow-rift', e.x, e.y, {
+        scale: 0.55,
+        tint: blinkCol,
+        durationMs: 520,
+        depth: e.y + 95,
+        onSpawn: trackSpawn,
+      });
+      const line = this.trackTransient(s.add.graphics().setDepth(Math.max(fy, e.y) + 92));
+      line.lineStyle(4, blinkCol, 0.55).lineBetween(fx, fy - 18, e.x, e.y - 18);
+      line.lineStyle(1.6, 0xf5d0fe, 0.9).lineBetween(fx, fy - 18, e.x, e.y - 18);
+      if (reduced) {
+        this.trackTimer(260, () => line.active && line.destroy());
+      } else {
+        s.tweens.add({
+          targets: line,
+          alpha: 0,
+          duration: 320,
+          ease: 'Quad.Out',
+          onComplete: () => line.active && line.destroy(),
+        });
+      }
+      return;
+    }
+
+    if (e.kind === 'volatile_burst') {
+      const r = e.radius ?? 92;
+      if (e.damage === 0) {
+        // Initial 900ms countdown telegraph ring after Volatile Elite dies!
+        play('cave_telegraph');
+        const warn = this.trackTransient(
+          s.add
+            .graphics()
+            .setPosition(e.x, e.y)
+            .setDepth(e.y + 94),
+        );
+        if (reduced) {
+          warn.fillStyle(0xf97316, 0.22).fillCircle(0, 0, r);
+          warn.lineStyle(3, 0xf43f5e, 0.95).strokeCircle(0, 0, r);
+          this.trackTimer(820, () => warn.active && warn.destroy());
+        } else {
+          s.tweens.addCounter({
+            from: 0.12,
+            to: 1,
+            duration: 860,
+            ease: 'Linear',
+            onUpdate: (tw) => {
+              if (!warn.active) return;
+              const p = tw.getValue() ?? 0.12;
+              warn.clear();
+              warn.fillStyle(0xef4444, 0.12 + p * 0.24).fillCircle(0, 0, r * p);
+              warn.lineStyle(3.2, p > 0.72 ? 0xfbbf24 : 0xf43f5e, 0.95).strokeCircle(0, 0, r);
+              warn.lineStyle(2, 0xfef08a, 0.85).strokeCircle(0, 0, r * p);
+            },
+            onComplete: () => warn.active && warn.destroy(),
+          });
+        }
+        this.spawnFloatingText(e.x, e.y - 54, '💥 BỘC PHÁ!', '#fb923c', {
+          fontSize: '15px',
+          rise: 32,
+          duration: 780,
+          popScale: 1.25,
+          depth: 1610,
+        });
+        return;
+      }
+
+      // Detonation!
+      play('cave_defeat');
+      spawnPixelFx(s, 'dark-explosion', e.x, e.y, {
+        scale: 0.65,
+        tint: 0xf97316,
+        depth: e.y + 115,
+        onSpawn: trackSpawn,
+      });
+      const blast = this.trackTransient(
+        s.add
+          .graphics()
+          .setPosition(e.x, e.y)
+          .setDepth(e.y + 112),
+      );
+      if (reduced) {
+        blast.lineStyle(4, 0xf97316, 0.92).strokeCircle(0, 0, r);
+        this.trackTimer(280, () => blast.active && blast.destroy());
+      } else {
+        s.cameras.main.shake(140, 0.0065);
+        s.tweens.addCounter({
+          from: 14,
+          to: r,
+          duration: 320,
+          ease: 'Cubic.Out',
+          onUpdate: (tw) => {
+            if (!blast.active) return;
+            const v = tw.getValue() ?? 14;
+            const alpha = Math.max(0, 1 - v / r);
+            blast.clear();
+            blast.lineStyle(5, 0xf97316, alpha).strokeCircle(0, 0, v);
+            blast.lineStyle(2.5, 0xfef08a, alpha).strokeCircle(0, 0, v * 0.75);
+          },
+          onComplete: () => blast.active && blast.destroy(),
+        });
+      }
+      this.spawnFloatingText(e.x, e.y - 58, '💥 BỘC PHÁ!', '#fca5a5', {
+        fontSize: '17px',
+        rise: 40,
+        duration: 780,
+        popScale: 1.3,
+        depth: 1620,
+      });
+      return;
+    }
+
+    if (e.kind === 'ring_nova') {
+      play('cave_nova');
+      const innerR = e.innerRadius ?? 68;
+      const outerR = e.outerRadius ?? 180;
+      const variantFx: PixelFxName =
+        e.variant === 'frost'
+          ? 'frost-nova'
+          : e.variant === 'magma'
+            ? 'fire-ring'
+            : e.variant === 'void'
+              ? 'dark-explosion'
+              : 'hammer-smash';
+      const variantScale =
+        e.variant === 'frost' ? 0.88 : e.variant === 'magma' ? 1.05 : e.variant === 'void' ? 0.82 : 1.08;
+      spawnPixelFx(s, variantFx, e.x, e.y, {
+        scale: variantScale,
+        tint: e.variant === 'amber' || !e.variant ? (e.color ?? 0xf59e0b) : undefined,
+        depth: e.y + 108,
+        onSpawn: trackSpawn,
+      });
+
+      const novaCol =
+        e.color ??
+        (e.variant === 'frost'
+          ? 0x38bdf8
+          : e.variant === 'magma'
+            ? 0xf97316
+            : e.variant === 'void'
+              ? 0xe879f9
+              : 0xf59e0b);
+      const donut = this.trackTransient(
+        s.add
+          .graphics()
+          .setPosition(e.x, e.y)
+          .setDepth(e.y + 104),
+      );
+      if (reduced) {
+        donut.lineStyle(outerR - innerR, novaCol, 0.32).strokeCircle(0, 0, (innerR + outerR) * 0.5);
+        donut.lineStyle(3, 0xffffff, 0.85).strokeCircle(0, 0, outerR);
+        donut.lineStyle(2.5, 0x34d399, 0.85).strokeCircle(0, 0, innerR);
+        this.trackTimer(300, () => donut.active && donut.destroy());
+      } else {
+        s.cameras.main.shake(150, 0.0065);
+        s.tweens.addCounter({
+          from: 0,
+          to: 1,
+          duration: 380,
+          ease: 'Cubic.Out',
+          onUpdate: (tw) => {
+            if (!donut.active) return;
+            const t = tw.getValue() ?? 0;
+            const alpha = Math.max(0, 1 - t);
+            const curR = innerR + (outerR - innerR) * t;
+            donut.clear();
+            donut.lineStyle(12 + (1 - t) * 14, novaCol, alpha * 0.62).strokeCircle(0, 0, curR);
+            donut.lineStyle(3, 0xffffff, alpha * 0.9).strokeCircle(0, 0, curR);
+          },
+          onComplete: () => donut.active && donut.destroy(),
+        });
+      }
+      return;
+    }
+
+    if (e.kind === 'cross_laser') {
+      play('cyber_slash');
+      const baseAng = e.angle ?? 0;
+      const halfLen = (e.length ?? 360) * 0.5;
+      const hw = e.halfWidth ?? 24;
+      const beamCol = e.color ?? 0xe879f9;
+
+      for (const armAng of [baseAng, baseAng + Math.PI, baseAng + Math.PI / 2, baseAng - Math.PI / 2]) {
+        spawnPixelFx(s, 'arcane-beam', e.x, e.y, {
+          rotation: armAng,
+          scaleX: Math.max(0.35, halfLen / 225),
+          scaleY: 0.66,
+          tint: beamCol,
+          durationMs: 420,
+          depth: 1595,
+          onSpawn: trackSpawn,
+        });
+      }
+
+      const beams = this.trackTransient(s.add.graphics().setDepth(1600));
+      for (const axisAng of [baseAng, baseAng + Math.PI / 2]) {
+        const dx = Math.cos(axisAng) * halfLen;
+        const dy = Math.sin(axisAng) * halfLen;
+        beams.lineStyle(hw * 2, 0xff3b3b, 0.34).lineBetween(e.x - dx, e.y - dy, e.x + dx, e.y + dy);
+        beams.lineStyle(hw * 1.05, beamCol, 0.85).lineBetween(e.x - dx, e.y - dy, e.x + dx, e.y + dy);
+        beams.lineStyle(8, 0xffffff, 0.98).lineBetween(e.x - dx, e.y - dy, e.x + dx, e.y + dy);
+      }
+      beams.fillStyle(beamCol, 0.72).fillCircle(e.x, e.y, 20);
+      beams.fillStyle(0xffffff, 0.98).fillCircle(e.x, e.y, 11);
+
+      if (reduced) {
+        this.trackTimer(280, () => beams.active && beams.destroy());
+      } else {
+        s.cameras.main.shake(125, 0.0055);
+        s.tweens.add({
+          targets: beams,
+          alpha: 0,
+          duration: 360,
+          ease: 'Sine.In',
+          onComplete: () => beams.active && beams.destroy(),
+        });
+      }
+      return;
+    }
+
+    if (e.kind === 'dash_strike') {
+      play('cave_charge');
+      const fx = e.fromX ?? e.x;
+      const fy = e.fromY ?? e.y;
+      const tx = e.toX ?? e.targetX ?? e.x;
+      const ty = e.toY ?? e.targetY ?? e.y;
+      spawnPixelFx(s, 'heavy-landing', tx, ty, {
+        scale: 0.88,
+        tint: color,
+        depth: ty + 98,
+        onSpawn: trackSpawn,
+      });
+
+      const trail = this.trackTransient(s.add.graphics().setDepth(Math.max(fy, ty) + 92));
+      trail.lineStyle(18, color, 0.3).lineBetween(fx, fy - 8, tx, ty - 8);
+      trail.lineStyle(6, 0xfef08a, 0.72).lineBetween(fx, fy - 8, tx, ty - 8);
+
+      if (reduced) {
+        this.trackTimer(260, () => trail.active && trail.destroy());
+        return;
+      }
+      s.cameras.main.shake(115, 0.0048);
+      s.tweens.add({
+        targets: trail,
+        alpha: 0,
+        duration: 300,
+        ease: 'Quad.Out',
+        onComplete: () => trail.active && trail.destroy(),
+      });
+      for (let i = 0; i < 6; i++) {
+        const frac = i / 5;
+        const px = fx + (tx - fx) * frac;
+        const py = fy + (ty - fy) * frac;
+        const puff = this.trackTransient(
+          s.add.circle(px, py - 4, 5 + (i % 2) * 2, i % 2 === 0 ? color : 0xfef08a, 0.75).setDepth(py + 94),
+        );
+        s.tweens.add({
+          targets: puff,
+          y: py - 18,
+          scale: 1.6,
+          alpha: 0,
+          duration: 280 + i * 25,
+          ease: 'Quad.Out',
+          onComplete: () => puff.active && puff.destroy(),
+        });
+      }
+      return;
+    }
+
+    if (e.kind === 'orb_fan') {
+      play('cave_orb');
+      const flash = this.trackTransient(
+        s.add
+          .graphics()
+          .setPosition(e.x, e.y)
+          .setDepth(e.y + 96),
+      );
+      flash.lineStyle(3, color, 0.88).strokeCircle(0, 0, 22);
+      flash.fillStyle(0xffffff, 0.7).fillCircle(0, 0, 8);
+      if (reduced) {
+        this.trackTimer(180, () => flash.active && flash.destroy());
+      } else {
+        s.tweens.add({
+          targets: flash,
+          scaleX: 1.8,
+          scaleY: 1.8,
+          alpha: 0,
+          duration: 210,
+          ease: 'Quad.Out',
+          onComplete: () => flash.active && flash.destroy(),
+        });
+      }
+      return;
+    }
+
     if (e.kind === 'potion') {
       play('cave_loot');
-      playHealingBloomVfx(s, e.x, e.y, { scale: 0.9, depth: e.y + 100 });
+      playHealingBloomVfx(s, e.x, e.y, { scale: 0.9, depth: e.y + 100, onSpawn: trackSpawn });
       if (!reduced) {
-        const ring = s.add
-          .graphics()
-          .setPosition(e.x, e.y - 10)
-          .setDepth(e.y + 90);
+        const ring = this.trackTransient(
+          s.add
+            .graphics()
+            .setPosition(e.x, e.y - 10)
+            .setDepth(e.y + 90),
+        );
         s.tweens.addCounter({
           from: 10,
           to: 54,
           duration: 380,
           ease: 'Quad.Out',
           onUpdate: (tw) => {
+            if (!ring.active) return;
             const v = tw.getValue() ?? 10;
             ring.clear();
             ring.lineStyle(3, 0x4ade80, 1 - v / 54).strokeEllipse(0, 6, v * 1.4, v * 0.7);
           },
-          onComplete: () => ring.destroy(),
+          onComplete: () => ring.active && ring.destroy(),
         });
       }
       this.spawnFloatingText(e.x, e.y - 52, `+${e.amount ?? 45} HP`, '#4ade80', {
@@ -1364,12 +2577,14 @@ export class CavePresentation {
 
     if (e.kind === 'chest_open') {
       play('cave_loot');
-      spawnPixelFx(s, 'chest-open', e.x, e.y, { scale: 0.85, depth: e.y + 115 });
-      playConfettiVfx(s, e.x, e.y - 12, { scale: 0.75, depth: e.y + 125 });
+      spawnPixelFx(s, 'chest-open', e.x, e.y, { scale: 0.85, depth: e.y + 115, onSpawn: trackSpawn });
+      playConfettiVfx(s, e.x, e.y - 12, { scale: 0.75, depth: e.y + 125, onSpawn: trackSpawn });
       if (!reduced) {
         for (let i = 0; i < 12; i++) {
           const ang = (i * Math.PI * 2) / 12;
-          const gem = s.add.rectangle(e.x, e.y - 14, 5, 5, i % 2 === 0 ? 0xfacc15 : color).setDepth(1420);
+          const gem = this.trackTransient(
+            s.add.rectangle(e.x, e.y - 14, 5, 5, i % 2 === 0 ? 0xfacc15 : color).setDepth(1420),
+          );
           s.tweens.add({
             targets: gem,
             x: e.x + Math.cos(ang) * (34 + (i % 3) * 14),
@@ -1378,7 +2593,7 @@ export class CavePresentation {
             angle: 180,
             duration: 460 + i * 24,
             ease: 'Cubic.Out',
-            onComplete: () => gem.destroy(),
+            onComplete: () => gem.active && gem.destroy(),
           });
         }
       }
@@ -1398,13 +2613,16 @@ export class CavePresentation {
         tint: color,
         durationMs: 1100,
         depth: e.y + 110,
+        onSpawn: trackSpawn,
       });
-      playHealingBloomVfx(s, e.x, e.y, { scale: 0.85, tint: color, depth: e.y + 112 });
+      playHealingBloomVfx(s, e.x, e.y, { scale: 0.85, tint: color, depth: e.y + 112, onSpawn: trackSpawn });
       if (!reduced) {
-        const pillar = s.add
-          .graphics()
-          .setPosition(e.x, e.y)
-          .setDepth(e.y + 108);
+        const pillar = this.trackTransient(
+          s.add
+            .graphics()
+            .setPosition(e.x, e.y)
+            .setDepth(e.y + 108),
+        );
         pillar.fillStyle(color, 0.22).fillRect(-26, -150, 52, 155);
         pillar.fillStyle(0xffffff, 0.3).fillRect(-8, -150, 16, 155);
         s.tweens.add({
@@ -1413,7 +2631,7 @@ export class CavePresentation {
           scaleX: 1.6,
           duration: 620,
           ease: 'Quad.Out',
-          onComplete: () => pillar.destroy(),
+          onComplete: () => pillar.active && pillar.destroy(),
         });
       }
       this.spawnFloatingText(e.x, e.y - 64, e.label ? `✦ ${e.label}` : '✦ CHÚC PHÚC CỔ NGỮ!', '#f5d0fe', {
@@ -1426,23 +2644,24 @@ export class CavePresentation {
     }
 
     if (e.kind === 'boss_phase') {
-      play('cave_defeat');
-      playFireworkVfx(s, e.x, e.y - 20, { scale: 0.95, tint: color, depth: 1520 });
+      play('cave_boss_roar');
+      playFireworkVfx(s, e.x, e.y - 20, { scale: 0.95, tint: color, depth: 1520, onSpawn: trackSpawn });
       if (!reduced) {
         s.cameras.main.shake(220, 0.0075);
-        const wave = s.add.graphics().setPosition(e.x, e.y).setDepth(1500);
+        const wave = this.trackTransient(s.add.graphics().setPosition(e.x, e.y).setDepth(1500));
         s.tweens.addCounter({
           from: 18,
           to: 185,
           duration: 520,
           ease: 'Cubic.Out',
           onUpdate: (tw) => {
+            if (!wave.active) return;
             const v = tw.getValue() ?? 18;
             wave.clear();
             wave.lineStyle(5, 0xef4444, 1 - v / 185).strokeCircle(0, 0, v);
             wave.lineStyle(2, 0xe879f9, 1 - v / 185).strokeCircle(0, 0, v * 0.72);
           },
-          onComplete: () => wave.destroy(),
+          onComplete: () => wave.active && wave.destroy(),
         });
       }
       this.spawnFloatingText(e.x, e.y - 94, e.label ?? '🔥 CUỒNG NỘ!', '#fca5a5', {
@@ -1476,47 +2695,59 @@ export class CavePresentation {
 
     if (e.kind === 'portal') {
       play('pop');
-      playPoofVfx(s, e.x, e.y, { scale: 0.95, tint: color, depth: e.y + 110 });
+      playPoofVfx(s, e.x, e.y, { scale: 0.95, tint: color, depth: e.y + 110, onSpawn: trackSpawn });
       return;
     }
 
     if (e.kind === 'radial_burst') {
       play('cave_swing');
-      // Always use crimson-orange hostility palette (never healing-teal!)
+      spawnPixelFx(s, 'heavy-landing', e.x, e.y, {
+        scale: 0.84,
+        tint: 0xff3b3b,
+        depth: e.y + 96,
+        onSpawn: trackSpawn,
+      });
       const burstRingCol = 0xff3b3b;
       const burstNeedleCol = 0xf97316;
       if (reduced) {
-        const ring = s.add
-          .graphics()
-          .setPosition(e.x, e.y)
-          .setDepth(e.y + 98);
+        const ring = this.trackTransient(
+          s.add
+            .graphics()
+            .setPosition(e.x, e.y)
+            .setDepth(e.y + 98),
+        );
         ring.lineStyle(3.5, burstRingCol, 0.85).strokeCircle(0, 0, 96);
-        s.time.delayedCall(260, () => ring.active && ring.destroy());
+        this.trackTimer(260, () => ring.active && ring.destroy());
         return;
       }
-      const ring = s.add
-        .graphics()
-        .setPosition(e.x, e.y)
-        .setDepth(e.y + 98);
+      const ring = this.trackTransient(
+        s.add
+          .graphics()
+          .setPosition(e.x, e.y)
+          .setDepth(e.y + 98),
+      );
       s.tweens.addCounter({
         from: 10,
         to: 102,
         duration: 340,
         ease: 'Quad.Out',
         onUpdate: (tw) => {
+          if (!ring.active) return;
           const val = tw.getValue() ?? 0;
           ring.clear();
           ring.lineStyle(3.5, burstRingCol, 1 - val / 102).strokeCircle(0, 0, val);
           ring.lineStyle(2, 0xfbbf24, (1 - val / 102) * 0.85).strokeCircle(0, 0, val * 0.78);
         },
-        onComplete: () => ring.destroy(),
+        onComplete: () => ring.active && ring.destroy(),
       });
       for (let i = 0; i < 8; i++) {
         const ang = (i * Math.PI) / 4;
-        const needle = s.add
-          .graphics()
-          .setPosition(e.x, e.y)
-          .setDepth(e.y + 99);
+        const needle = this.trackTransient(
+          s.add
+            .graphics()
+            .setPosition(e.x, e.y)
+            .setDepth(e.y + 99),
+        );
         needle.rotation = ang;
         needle.fillStyle(burstNeedleCol).fillPoints(
           [
@@ -1536,7 +2767,7 @@ export class CavePresentation {
           scale: 0.4,
           duration: 320,
           ease: 'Cubic.Out',
-          onComplete: () => needle.destroy(),
+          onComplete: () => needle.active && needle.destroy(),
         });
       }
       return;
@@ -1544,13 +2775,20 @@ export class CavePresentation {
 
     if (e.kind === 'cone_slam') {
       play('cave_hit');
-      spawnPixelFx(s, 'heavy-landing', e.x, e.y, { scale: 0.85, tint: color, depth: e.y + 95 });
       const ang = e.angle ?? 0;
       const slamColor = e.color ?? 0x38bdf8;
-      const fissure = s.add
-        .graphics()
-        .setPosition(e.x, e.y)
-        .setDepth(e.y - 1);
+      spawnPixelFx(s, 'hammer-smash', e.x + Math.cos(ang) * 28, e.y + Math.sin(ang) * 20, {
+        scale: 0.92,
+        tint: slamColor,
+        depth: e.y + 96,
+        onSpawn: trackSpawn,
+      });
+      const fissure = this.trackTransient(
+        s.add
+          .graphics()
+          .setPosition(e.x, e.y)
+          .setDepth(e.y - 1),
+      );
       fissure.lineStyle(3, 0x090d16, 0.9);
       for (let i = -2; i <= 2; i++) {
         const fa = ang + (i * Math.PI) / 10;
@@ -1563,7 +2801,7 @@ export class CavePresentation {
         fissure.lineBetween(0, 0, Math.cos(fa) * 98, Math.sin(fa) * 98);
       }
       if (reduced) {
-        s.time.delayedCall(340, () => fissure.active && fissure.destroy());
+        this.trackTimer(340, () => fissure.active && fissure.destroy());
         return;
       }
       s.cameras.main.shake(130, 0.006);
@@ -1572,14 +2810,16 @@ export class CavePresentation {
         alpha: 0,
         delay: 200,
         duration: 400,
-        onComplete: () => fissure.destroy(),
+        onComplete: () => fissure.active && fissure.destroy(),
       });
       for (let i = 0; i < 12; i++) {
         const ra = ang - Math.PI / 3 + (Math.random() * Math.PI * 2) / 3;
         const dist = 32 + Math.random() * 88;
-        const chunk = s.add
-          .rectangle(e.x, e.y, 4 + Math.random() * 4, 4 + Math.random() * 4, slamColor)
-          .setDepth(e.y + 100);
+        const chunk = this.trackTransient(
+          s.add
+            .rectangle(e.x, e.y, 4 + Math.random() * 4, 4 + Math.random() * 4, slamColor)
+            .setDepth(e.y + 100),
+        );
         s.tweens.add({
           targets: chunk,
           x: e.x + Math.cos(ra) * dist,
@@ -1589,7 +2829,7 @@ export class CavePresentation {
           alpha: 0,
           duration: 350 + Math.random() * 150,
           ease: 'Quad.Out',
-          onComplete: () => chunk.destroy(),
+          onComplete: () => chunk.active && chunk.destroy(),
         });
       }
       return;
@@ -1598,24 +2838,32 @@ export class CavePresentation {
     if (e.kind === 'poison_spray') {
       play('cave_swing');
       const ang = e.angle ?? 0;
+      spawnPixelFx(s, 'acid-splash', e.x + Math.cos(ang) * 44, e.y + Math.sin(ang) * 44, {
+        scale: 0.88,
+        tint: 0xa3e635,
+        depth: e.y + 98,
+        onSpawn: trackSpawn,
+      });
       if (reduced) {
-        const arcG = s.add
-          .graphics()
-          .setPosition(e.x, e.y)
-          .setDepth(e.y + 90);
+        const arcG = this.trackTransient(
+          s.add
+            .graphics()
+            .setPosition(e.x, e.y)
+            .setDepth(e.y + 90),
+        );
         arcG.fillStyle(0x84cc16, 0.35);
         arcG.beginPath();
         arcG.moveTo(0, 0);
         arcG.arc(0, 0, 120, ang - Math.PI / 4, ang + Math.PI / 4);
         arcG.closePath();
         arcG.fillPath();
-        s.time.delayedCall(260, () => arcG.active && arcG.destroy());
+        this.trackTimer(260, () => arcG.active && arcG.destroy());
         return;
       }
       for (let i = 0; i < 14; i++) {
         const spread = ang - Math.PI / 4 + (Math.random() * Math.PI) / 2;
         const dist = 42 + Math.random() * 98;
-        const drop = s.add.ellipse(e.x, e.y, 6, 4, 0x84cc16).setDepth(e.y + 100);
+        const drop = this.trackTransient(s.add.ellipse(e.x, e.y, 6, 4, 0x84cc16).setDepth(e.y + 100));
         drop.rotation = spread;
         s.tweens.add({
           targets: drop,
@@ -1624,7 +2872,7 @@ export class CavePresentation {
           duration: 220 + Math.random() * 120,
           ease: 'Quad.Out',
           onComplete: () => {
-            if (!drop.active) return;
+            if (!this.isSceneActive() || !drop.active) return;
             drop.setFillStyle(0x22c55e, 0.7).setScale(1.5, 0.8);
             s.tweens.add({
               targets: drop,
@@ -1632,7 +2880,7 @@ export class CavePresentation {
               scaleX: 2.2,
               scaleY: 1.2,
               duration: 360,
-              onComplete: () => drop.destroy(),
+              onComplete: () => drop.active && drop.destroy(),
             });
           },
         });
@@ -1642,24 +2890,32 @@ export class CavePresentation {
 
     if (e.kind === 'meteor') {
       play('cave_defeat');
+      const isVoid = this.floor >= 16 || e.color === 0xa855f7 || e.color === 0xc084fc || e.color === 0xe879f9;
+      const craterFill = isVoid ? 0x3b0764 : 0x451a03;
+      const craterRim = isVoid ? 0xa855f7 : 0xf97316;
+      const ringCol = isVoid ? 0xd8b4fe : 0xfbbf24;
+
       if (reduced) {
-        const crater = s.add
-          .graphics()
-          .setPosition(e.x, e.y)
-          .setDepth(e.y - 1);
-        crater.fillStyle(0x3b0764, 0.7).fillEllipse(0, 0, 74, 38);
-        crater.lineStyle(2, 0xa855f7, 0.9).strokeEllipse(0, 0, 74, 38);
-        s.time.delayedCall(380, () => crater.active && crater.destroy());
+        const crater = this.trackTransient(
+          s.add
+            .graphics()
+            .setPosition(e.x, e.y)
+            .setDepth(e.y - 1),
+        );
+        crater.fillStyle(craterFill, 0.7).fillEllipse(0, 0, 74, 38);
+        crater.lineStyle(2, craterRim, 0.9).strokeEllipse(0, 0, 74, 38);
+        this.trackTimer(380, () => crater.active && crater.destroy());
         return;
       }
+
       const meteor = this.trackTransient(
         s.add
           .graphics()
           .setPosition(e.x - 18, e.y - 180)
           .setDepth(1600),
       );
-      meteor.fillStyle(0x7c3aed, 0.85).fillCircle(0, 0, 14);
-      meteor.fillStyle(0xc084fc, 0.95).fillCircle(-2, -2, 9);
+      meteor.fillStyle(isVoid ? 0x7c3aed : 0xdc2626, 0.88).fillCircle(0, 0, 14);
+      meteor.fillStyle(isVoid ? 0xc084fc : 0xf97316, 0.96).fillCircle(-2, -2, 9);
       meteor.fillStyle(0xffffff, 1).fillCircle(-3, -3, 4);
 
       s.tweens.add({
@@ -1669,18 +2925,22 @@ export class CavePresentation {
         duration: 110,
         ease: 'Quad.In',
         onComplete: () => {
-          if (!this.scene.scene.isActive()) return;
+          if (!this.isSceneActive()) return;
           if (meteor.active) meteor.destroy();
           s.cameras.main.shake(150, 0.008);
-          playPoofVfx(s, e.x, e.y, { tint: 0xc084fc, scale: 0.95, depth: e.y + 106 });
+          spawnPixelFx(s, isVoid ? 'dark-explosion' : 'fire-ring', e.x, e.y, {
+            scale: isVoid ? 0.68 : 0.78,
+            depth: e.y + 106,
+            onSpawn: trackSpawn,
+          });
           const crater = this.trackTransient(
             s.add
               .graphics()
               .setPosition(e.x, e.y)
               .setDepth(e.y - 1),
           );
-          crater.fillStyle(0x3b0764, 0.7).fillEllipse(0, 0, 74, 38);
-          crater.lineStyle(2, 0xa855f7, 0.9).strokeEllipse(0, 0, 74, 38);
+          crater.fillStyle(craterFill, 0.72).fillEllipse(0, 0, 76, 40);
+          crater.lineStyle(2, craterRim, 0.9).strokeEllipse(0, 0, 76, 40);
           s.tweens.add({
             targets: crater,
             alpha: 0,
@@ -1697,7 +2957,7 @@ export class CavePresentation {
               if (!ring.active) return;
               const val = tw.getValue() ?? 0;
               ring.clear();
-              ring.lineStyle(4, 0xd8b4fe, 1 - val / 88).strokeCircle(0, 0, val);
+              ring.lineStyle(4, ringCol, 1 - val / 88).strokeCircle(0, 0, val);
             },
             onComplete: () => ring.active && ring.destroy(),
           });
@@ -1710,109 +2970,252 @@ export class CavePresentation {
       play('cave_swing');
       const targetX = e.targetX ?? e.x + 300;
       const targetY = e.targetY ?? e.y;
-      const beam = s.add.graphics().setDepth(1600);
+      const beamLen = Math.max(40, Math.hypot(targetX - e.x, targetY - e.y));
+      const beamAng = e.angle ?? Math.atan2(targetY - e.y, targetX - e.x);
+      spawnPixelFx(s, 'arcane-beam', e.x, e.y, {
+        rotation: beamAng,
+        scaleX: beamLen / 225,
+        scaleY: 0.72,
+        tint: e.color ?? 0x38bdf8,
+        durationMs: 360,
+        depth: 1595,
+        onSpawn: trackSpawn,
+      });
+
+      const beam = this.trackTransient(s.add.graphics().setDepth(1600));
       // Match fired laser width 1:1 with authoritative hitbox (halfWidth = 26 -> 52px outer glow + 28px bright core)
       beam.lineStyle(52, 0xff3b3b, 0.34).lineBetween(e.x, e.y, targetX, targetY);
       beam.lineStyle(28, e.color ?? 0x38bdf8, 0.85).lineBetween(e.x, e.y, targetX, targetY);
       beam.lineStyle(10, 0xffffff, 0.98).lineBetween(e.x, e.y, targetX, targetY);
       if (reduced) {
-        s.time.delayedCall(260, () => beam.active && beam.destroy());
+        this.trackTimer(260, () => beam.active && beam.destroy());
         return;
       }
-      s.cameras.main.shake(80, 0.003);
+      s.cameras.main.shake(85, 0.0032);
       s.tweens.add({
         targets: beam,
         alpha: 0,
         duration: 300,
         ease: 'Sine.In',
-        onComplete: () => beam.destroy(),
+        onComplete: () => beam.active && beam.destroy(),
       });
       return;
     }
 
     if (e.kind === 'slash') {
-      play('cave_swing');
       const angle = e.angle ?? 0;
-      playSwordSlashVfx(s, e.x, e.y - 6, {
-        flipX: Math.cos(angle) < 0,
-        tint: color,
-        depth: e.y + 102,
-      });
-      const reverse = ++this.swing % 2 ? 1 : -1;
-      const sword = s.add
-        .graphics()
-        .setPosition(e.x, e.y - 17)
-        .setDepth(e.y + 100);
-      sword.rotation = reduced ? angle : angle - reverse * 1.5;
-      sword.fillStyle(0x202b38).fillPoints(
-        [
-          { x: 10, y: -4 },
-          { x: 46, y: -3 },
-          { x: 56, y: 0 },
-          { x: 46, y: 3 },
-          { x: 10, y: 4 },
-        ],
-        true,
-      );
-      sword.fillStyle(color).fillPoints(
-        [
-          { x: 15, y: -2 },
-          { x: 45, y: -2 },
-          { x: 54, y: 0 },
-          { x: 15, y: 2 },
-        ],
-        true,
-      );
-      sword.lineStyle(1, 0xf8ffff).lineBetween(16, -2, 46, -2);
-      sword.fillStyle(0xe4bc75).fillRect(12, -9, 3, 18);
-      sword.fillStyle(0x86543c).fillRect(1, -2, 11, 4);
-      sword.fillStyle(0xc6a271).fillRect(0, -3, 3, 6);
 
-      if (reduced) {
-        s.time.delayedCall(150, () => sword.active && sword.destroy());
+      // Monster Melee — ZERO human swords for beasts!
+      if (e.isMonster) {
+        play('cave_swing');
+        const ek = e.enemyKind;
+        if (ek === 'bat' || ek === 'hound' || ek === 'mimic') {
+          spawnPixelFx(s, 'claw-swipe', e.x, e.y - 10, {
+            rotation: angle,
+            scale: 0.85,
+            tint: color,
+            depth: e.y + 102,
+            onSpawn: trackSpawn,
+          });
+          // Crisp 3-claw scratch visual (visible even under reducedMotion!)
+          const claws = this.trackTransient(
+            s.add
+              .graphics()
+              .setPosition(e.x + Math.cos(angle) * 26, e.y - 12 + Math.sin(angle) * 20)
+              .setDepth(e.y + 103),
+          );
+          claws.rotation = angle;
+          claws.lineStyle(2.4, color, 0.92);
+          for (const dy of [-9, 0, 9]) {
+            claws.lineBetween(-12, dy - 3, 14, dy + 3);
+          }
+          if (reduced) {
+            this.trackTimer(160, () => claws.active && claws.destroy());
+          } else {
+            s.tweens.add({
+              targets: claws,
+              alpha: 0,
+              scaleX: 1.3,
+              duration: 180,
+              ease: 'Quad.Out',
+              onComplete: () => claws.active && claws.destroy(),
+            });
+          }
+        } else if (ek === 'scorpion' || ek === 'serpent') {
+          spawnPixelFx(s, 'acid-splash', e.x + Math.cos(angle) * 26, e.y + Math.sin(angle) * 26, {
+            scale: 0.62,
+            tint: color,
+            depth: e.y + 102,
+            onSpawn: trackSpawn,
+          });
+        } else {
+          spawnPixelFx(s, 'heavy-landing', e.x + Math.cos(angle) * 22, e.y + Math.sin(angle) * 22, {
+            scale: 0.58,
+            tint: color,
+            depth: e.y + 102,
+            onSpawn: trackSpawn,
+          });
+        }
         return;
       }
 
+      // Player Basic Sword 3-Hit Combo!
+      const comboStep = e.comboStep ?? (((this.swing++ % 3) + 1) as 1 | 2 | 3);
+      const weaponId: CaveWeapon = e.weaponId ?? this.currentWeapon;
+      const slashColor = e.weaponId
+        ? WEAPON_SLASH_COLOR[weaponId]
+        : (e.color ?? WEAPON_SLASH_COLOR[weaponId]);
+
+      play(comboStep === 3 ? 'cave_combo3' : 'cave_swing');
+
+      const slashFxName: PixelFxName =
+        comboStep === 3 ? 'heavy-cleave' : comboStep === 2 ? 'double-slash' : 'sword-slash';
+      const slashScale = comboStep === 3 ? 0.96 : comboStep === 2 ? 0.92 : 0.9;
+      spawnPixelFx(s, slashFxName, e.x, e.y - 10, {
+        rotation: angle,
+        scaleX: slashScale,
+        scaleY: Math.cos(angle) < 0 ? -slashScale : slashScale,
+        tint: slashColor,
+        depth: e.y + 103,
+        onSpawn: trackSpawn,
+      });
+
+      // Snappy player body lunge toward attack angle (skipped under reducedMotion)
+      this.triggerPlayerLunge(angle, comboStep === 3 ? 11 : 8);
+
+      // Drawn pixel sword sprite whipping cleanly from player's hand!
+      const swordTexKey = this.ensureSwordTexture(weaponId);
+      const reverse = comboStep === 2 ? -1 : 1;
+      const baseRot = angle + Math.PI / 4; // drawSword points at -45 deg
+      const swordImg = this.trackTransient(
+        s.add
+          .image(e.x, e.y - 16, swordTexKey)
+          .setOrigin(0.24, 0.78)
+          .setScale(comboStep === 3 ? 1.18 : 1.0)
+          .setDepth(e.y + 104),
+      );
+      swordImg.rotation = reduced ? baseRot : baseRot - reverse * (comboStep === 3 ? 1.75 : 1.45);
+
+      if (reduced) {
+        this.trackTimer(150, () => swordImg.active && swordImg.destroy());
+        return;
+      }
+
+      // Hit 2 cross-flash sparks / Hit 3 Finisher 45ms hit-stop flash + micro shake + gold spark burst!
+      if (comboStep === 2) {
+        const xSpark = this.trackTransient(
+          s.add
+            .graphics()
+            .setPosition(e.x + Math.cos(angle) * 42, e.y - 14 + Math.sin(angle) * 32)
+            .setDepth(e.y + 106),
+        );
+        xSpark.lineStyle(2.5, slashColor, 0.95).lineBetween(-12, -12, 12, 12).lineBetween(-12, 12, 12, -12);
+        xSpark.lineStyle(1.4, 0xffffff, 0.95).lineBetween(-8, -8, 8, 8).lineBetween(-8, 8, 8, -8);
+        s.tweens.add({
+          targets: xSpark,
+          scaleX: 1.5,
+          scaleY: 1.5,
+          alpha: 0,
+          duration: 160,
+          ease: 'Quad.Out',
+          onComplete: () => xSpark.active && xSpark.destroy(),
+        });
+      } else if (comboStep === 3) {
+        s.cameras.main.shake(90, 0.004);
+        // Brief 45ms visual hit-stop flash on nearby struck enemies!
+        const impactX = e.x + Math.cos(angle) * 52;
+        const impactY = e.y + Math.sin(angle) * 42;
+        for (const a of this.actors.values()) {
+          if (!a.dead && Math.hypot(a.x - impactX, a.y - impactY) <= 78) {
+            a.hitStopUntil = s.time.now + 45;
+          }
+        }
+        const burstFlash = this.trackTransient(
+          s.add
+            .graphics()
+            .setPosition(impactX, impactY - 12)
+            .setDepth(e.y + 108),
+        );
+        burstFlash.fillStyle(0xffffff, 0.72).fillCircle(0, 0, 14);
+        burstFlash.lineStyle(3, 0xfbbf24, 0.95).strokeCircle(0, 0, 22);
+        s.tweens.add({
+          targets: burstFlash,
+          scaleX: 1.85,
+          scaleY: 1.85,
+          alpha: 0,
+          duration: 165,
+          ease: 'Cubic.Out',
+          onComplete: () => burstFlash.active && burstFlash.destroy(),
+        });
+        for (let i = 0; i < 8; i++) {
+          const sa = angle - 0.9 + (i / 7) * 1.8;
+          const sp = this.trackTransient(
+            s.add
+              .rectangle(impactX, impactY - 12, 4, 4, i % 2 === 0 ? 0xfde047 : slashColor)
+              .setDepth(e.y + 109),
+          );
+          s.tweens.add({
+            targets: sp,
+            x: impactX + Math.cos(sa) * (32 + (i % 3) * 14),
+            y: impactY - 12 + Math.sin(sa) * (28 + (i % 2) * 12),
+            alpha: 0,
+            scale: 0.2,
+            duration: 210 + i * 16,
+            ease: 'Quad.Out',
+            onComplete: () => sp.active && sp.destroy(),
+          });
+        }
+      }
+
+      // Snappy 2-stage sword whip + arc trail
       s.tweens.add({
-        targets: sword,
-        rotation: angle - reverse * 1.85,
-        duration: 55,
+        targets: swordImg,
+        rotation: baseRot - reverse * (comboStep === 3 ? 1.95 : 1.7),
+        duration: 45,
         ease: 'Sine.Out',
         onComplete: () => {
-          if (!this.scene.scene.isActive() || !sword.active) return;
+          if (!this.isSceneActive() || !swordImg.active) return;
           const trail = this.trackTransient(
             s.add
               .graphics()
-              .setPosition(e.x, e.y - 17)
-              .setDepth(e.y + 99),
+              .setPosition(e.x, e.y - 16)
+              .setDepth(e.y + 101),
           );
-          for (let i = 0; i < 6; i++) {
+          const arcSpan = comboStep === 3 ? 1.35 : 1.05;
+          for (let i = 0; i < 5; i++) {
             trail
-              .lineStyle(2 + i * 0.45, color, 0.09 + i * 0.04)
+              .lineStyle(2 + i * 0.5, slashColor, 0.12 + i * 0.05)
               .beginPath()
-              .arc(0, 0, 42 + i, angle - reverse * 1.15, angle + reverse * 0.9, reverse < 0)
+              .arc(
+                0,
+                0,
+                (comboStep === 3 ? 48 : 40) + i * 1.5,
+                angle - reverse * arcSpan,
+                angle + reverse * arcSpan,
+                reverse < 0,
+              )
               .strokePath();
           }
           s.tweens.add({
             targets: trail,
             alpha: 0,
-            duration: 170,
+            duration: 160,
             onComplete: () => trail.active && trail.destroy(),
           });
           s.tweens.add({
-            targets: sword,
-            rotation: angle + reverse * 1.25,
-            duration: 85,
+            targets: swordImg,
+            rotation: baseRot + reverse * (comboStep === 3 ? 1.45 : 1.2),
+            duration: 82,
             ease: 'Cubic.Out',
             onComplete: () => {
-              if (!this.scene.scene.isActive() || !sword.active) return;
+              if (!this.isSceneActive() || !swordImg.active) return;
               s.tweens.add({
-                targets: sword,
-                rotation: angle + reverse * 0.7,
+                targets: swordImg,
+                rotation: baseRot + reverse * 0.8,
                 alpha: 0,
-                duration: 140,
+                duration: 120,
                 ease: 'Sine.Out',
-                onComplete: () => sword.active && sword.destroy(),
+                onComplete: () => swordImg.active && swordImg.destroy(),
               });
             },
           });
@@ -1828,16 +3231,22 @@ export class CavePresentation {
         tint: isCrit ? 0xfde047 : color,
         scale: isCrit ? 1.15 : 0.85,
         depth: 1440,
+        onSpawn: trackSpawn,
       });
 
       for (const a of this.actors.values()) {
-        if (Math.hypot(a.x - e.x, a.y - e.y) < 44) a.hit = s.time.now + 145;
+        if (Math.hypot(a.x - e.x, a.y - e.y) < 44) {
+          a.hit = s.time.now + 145;
+          if (isCrit && !reduced) a.hitStopUntil = s.time.now + 38;
+        }
       }
 
-      const spark = s.add
-        .graphics()
-        .setPosition(e.x, e.y - 26)
-        .setDepth(1430);
+      const spark = this.trackTransient(
+        s.add
+          .graphics()
+          .setPosition(e.x, e.y - 26)
+          .setDepth(1430),
+      );
       const spLen = isCrit ? 17 : 12;
       spark.lineStyle(isCrit ? 4 : 3, isCrit ? 0xfef08a : 0xfff4d4);
       spark.lineBetween(-spLen, -spLen, spLen, spLen).lineBetween(-spLen + 2, spLen, spLen - 2, -spLen);
@@ -1846,7 +3255,7 @@ export class CavePresentation {
       }
 
       if (reduced) {
-        s.time.delayedCall(140, () => spark.active && spark.destroy());
+        this.trackTimer(140, () => spark.active && spark.destroy());
       } else {
         s.tweens.add({
           targets: spark,
@@ -1854,28 +3263,79 @@ export class CavePresentation {
           scaleY: isCrit ? 1.9 : 1.5,
           alpha: 0,
           duration: isCrit ? 180 : 130,
-          onComplete: () => spark.destroy(),
+          onComplete: () => spark.active && spark.destroy(),
         });
         if (isCrit) s.cameras.main.shake(90, 0.0035);
+
+        // Elemental weapon procs: Flame ember sparks & Frost crystalline shard glimmers!
+        const isFlameProc = e.kind !== 'hurt' && (e.color === 0xf97316 || this.currentWeapon === 'flame');
+        const isFrostProc = e.kind !== 'hurt' && (e.color === 0x38bdf8 || this.currentWeapon === 'frost');
+        if (isFlameProc) {
+          for (let i = 0; i < 6; i++) {
+            const ang = (i * Math.PI * 2) / 6 + 0.3;
+            const ember = this.trackTransient(
+              s.add.rectangle(e.x, e.y - 18, 3.5, 3.5, i % 2 === 0 ? 0xf97316 : 0xfef08a).setDepth(1445),
+            );
+            s.tweens.add({
+              targets: ember,
+              x: e.x + Math.cos(ang) * 26,
+              y: e.y - 34 + Math.sin(ang) * 16,
+              alpha: 0,
+              scale: 0.3,
+              duration: 280 + i * 24,
+              ease: 'Quad.Out',
+              onComplete: () => ember.active && ember.destroy(),
+            });
+          }
+        } else if (isFrostProc) {
+          for (let i = 0; i < 5; i++) {
+            const ang = (i * Math.PI * 2) / 5;
+            const shard = this.trackTransient(
+              s.add
+                .graphics()
+                .setPosition(e.x, e.y - 20)
+                .setDepth(1445),
+            );
+            shard.fillStyle(i % 2 === 0 ? 0x7dd3fc : 0xe0f2fe, 0.95).fillPoints(
+              [
+                { x: 0, y: -5 },
+                { x: 3.5, y: 0 },
+                { x: 0, y: 5 },
+                { x: -3.5, y: 0 },
+              ],
+              true,
+            );
+            s.tweens.add({
+              targets: shard,
+              x: e.x + Math.cos(ang) * 24,
+              y: e.y - 20 + Math.sin(ang) * 20,
+              alpha: 0,
+              angle: 90,
+              duration: 260 + i * 24,
+              ease: 'Quad.Out',
+              onComplete: () => shard.active && shard.destroy(),
+            });
+          }
+        }
       }
 
       if (e.kind === 'hurt') {
-        const p = this.player();
-        p?.sprite?.setTint(0xff9a94);
-        s.time.delayedCall(130, () => p?.sprite?.active && p.sprite.clearTint());
+        const pSprite = this.getPlayerSprite();
+        pSprite?.setTint(0xff9a94);
+        this.trackTimer(130, () => pSprite?.active && pSprite.clearTint());
         if (!reduced) s.cameras.main.shake(80, 0.0022);
       }
     } else if (e.kind === 'loot') {
       play('cave_loot');
-      playCatchBurstVfx(s, e.x, e.y - 8, { tint: color, scale: 0.78, depth: 1320 });
+      playCatchBurstVfx(s, e.x, e.y - 8, { tint: color, scale: 0.78, depth: 1320, onSpawn: trackSpawn });
     } else if (e.kind === 'mine') {
       play('cave_mine');
-      playHitSparkVfx(s, e.x, e.y - 16, { tint: color, scale: 0.65, depth: 1420 });
+      playHitSparkVfx(s, e.x, e.y - 16, { tint: color, scale: 0.65, depth: 1420, onSpawn: trackSpawn });
     } else if (e.kind === 'defeat') {
       play('cave_defeat');
-      playPoofVfx(s, e.x, e.y, { tint: color, scale: 0.98, depth: e.y + 105 });
+      playPoofVfx(s, e.x, e.y, { tint: color, scale: 0.98, depth: e.y + 105, onSpawn: trackSpawn });
       if (e.label?.includes('Boss') || e.label?.includes('Chúa Tể')) {
-        playFireworkVfx(s, e.x, e.y - 24, { scale: 0.9, depth: 1560 });
+        playFireworkVfx(s, e.x, e.y - 24, { scale: 0.9, depth: 1560, onSpawn: trackSpawn });
       }
     }
 
@@ -1891,7 +3351,9 @@ export class CavePresentation {
             : 6;
     for (let i = 0; i < count; i++) {
       const ang = (i * Math.PI * 2) / count;
-      const particle = s.add.rectangle(e.x, e.y - 16, (i % 3) + 2, (i % 3) + 2, color, 0.92).setDepth(1300);
+      const particle = this.trackTransient(
+        s.add.rectangle(e.x, e.y - 16, (i % 3) + 2, (i % 3) + 2, color, 0.92).setDepth(1300),
+      );
       s.tweens.add({
         targets: particle,
         x: e.x + Math.cos(ang) * (20 + i * 2.5),
@@ -1901,16 +3363,18 @@ export class CavePresentation {
         angle: 90,
         duration: 260 + i * 22,
         ease: 'Quad.Out',
-        onComplete: () => particle.destroy(),
+        onComplete: () => particle.active && particle.destroy(),
       });
     }
 
     // Bouncing loot gem magnetizing into player (skip tween when reduced!)
     if (e.kind === 'loot' && e.amount && !reduced) {
-      const gem = s.add
-        .graphics()
-        .setPosition(e.x, e.y - 18)
-        .setDepth(1305);
+      const gem = this.trackTransient(
+        s.add
+          .graphics()
+          .setPosition(e.x, e.y - 18)
+          .setDepth(1305),
+      );
       gem.fillStyle(color).fillPoints(
         [
           { x: 0, y: -10 },
@@ -1927,7 +3391,7 @@ export class CavePresentation {
         duration: 210,
         ease: 'Back.Out',
         onComplete: () => {
-          if (!this.scene.scene.isActive() || !gem.active) return;
+          if (!this.isSceneActive() || !gem.active) return;
           const p = this.player();
           s.tweens.add({
             targets: gem,
@@ -1975,10 +3439,12 @@ export class CavePresentation {
 
   destroy() {
     this.reset();
+    this.boundPlayerContainer = null;
     this.hazardsGfx.destroy();
     this.warnings.destroy();
     this.telegraphs.destroy();
     this.telegraphOverlay.destroy();
+    this.projectileGfx.destroy();
     this.telegraphTop.destroy();
     this.offscreenWarnings.destroy();
     this.motes.destroy();

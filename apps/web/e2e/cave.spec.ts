@@ -9,7 +9,15 @@ interface FixtureHandle {
   showFloor: (floor: number) => void;
   showScenario: (
     name:
-      'camp' | 'fungus-combat' | 'lava-combat' | 'boss-18' | 'blessing-modal' | 'forge-modal' | 'map-modal',
+      | 'camp'
+      | 'fungus-combat'
+      | 'lava-combat'
+      | 'boss-18'
+      | 'amber-boss-5'
+      | 'frost-boss-10'
+      | 'blessing-modal'
+      | 'forge-modal'
+      | 'map-modal',
   ) => void;
   showEffect: (effect: Record<string, unknown>) => void;
   showMartial: (effect: Record<string, unknown>) => void;
@@ -556,5 +564,45 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     expect(pageErrors).toEqual([]);
+  });
+
+  test('renders bespoke T5 Amber Boss, T10 Frost Boss, new telegraphs & upgraded skill bursts cleanly', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/e2e/fixtures/cave.html?scenario=amber-boss-5');
+    await waitForCaveFixture(page);
+    await page.waitForTimeout(200);
+    await expect(page.getByLabel(/Thanh máu Boss Cự Thạch Hộ Mỏ Cổ/)).toBeVisible();
+    await assertNoHudOverflow(page, 1280, 720);
+    await page.evaluate(() => {
+      const fx = (window as unknown as { caveFixture: FixtureHandle }).caveFixture;
+      fx.showEffect({ kind: 'counter', x: 480, y: 416, radius: 110, damage: 44 });
+      fx.showEffect({ kind: 'slash', x: 520, y: 416, angle: 0, comboStep: 3, weaponId: 'flame' });
+    });
+    await page.waitForTimeout(160);
+    await page.screenshot({ path: shotPath('cave-boss-05-amber.png') });
+
+    // T10 Frost Monarch with Ring Nova (Safe Inner Eye) + Traveling Frost Projectiles + Orb Fan
+    await page.evaluate(() => {
+      const fx = (window as unknown as { caveFixture: FixtureHandle }).caveFixture;
+      fx.showScenario('frost-boss-10');
+      fx.showMartial({ skill: 'rain', phase: 'cast', x: 520, y: 416, angle: 0 });
+      fx.showMartial({ skill: 'bolt', phase: 'cast', x: 460, y: 416, angle: 0 });
+    });
+    await page.waitForTimeout(220);
+    await expect(page.getByLabel(/Thanh máu Boss Băng Đế Huyền Tinh/)).toBeVisible();
+    await assertNoHudOverflow(page, 1280, 720);
+    await page.screenshot({ path: shotPath('cave-boss-10-frost.png') });
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
   });
 });
