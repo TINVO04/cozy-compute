@@ -1,10 +1,53 @@
-import { BUILDINGS, MAP_HEIGHT, MAP_WIDTH, TILE, TOWN_LAMPS, TOWN_PROPS } from '@cozy/game-data';
+import { BUILDINGS, MAP_HEIGHT, MAP_WIDTH, PIER, TILE, TOWN_LAMPS, TOWN_PROPS } from '@cozy/game-data';
 import Phaser from 'phaser';
 import { BUILDING_ROOF } from '../art/town';
 import { useUi } from '../lib/store';
 import { calculateBienHoaLighting } from './weather-engine';
 
 export { calculateBienHoaLighting };
+
+function isReducedMotion(): boolean {
+  return (
+    useUi.getState().reducedMotion ||
+    (typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
+  );
+}
+
+/** Buildings that actually feature a kitchen or coffee-roaster exhaust chimney flue. */
+const CHIMNEY_BUILDINGS = new Set(['comga', 'cafe']);
+
+/** Plaza fountain mosaic bollard lamp coordinates (aligned with paintTown mosaic promenade). */
+const FOUNTAIN_BOLLARDS: readonly { x: number; y: number }[] = [
+  { x: 24 * TILE, y: 516 - 62 },
+  { x: 24 * TILE, y: 516 + 62 },
+  { x: 24 * TILE - 82, y: 516 },
+  { x: 24 * TILE + 82, y: 516 },
+];
+
+/** Cầu Hóa An bridge deck streetlamp coordinates (aligned with paintTown bridge lamps). */
+const BRIDGE_LAMPS: readonly { x: number; y: number }[] = (() => {
+  const pts: { x: number; y: number }[] = [];
+  for (let py = PIER.y + 24; py < PIER.y + PIER.h - 20; py += 56) {
+    pts.push({ x: PIER.x - 7, y: py - 5 });
+    pts.push({ x: PIER.x + PIER.w + 7, y: py - 5 });
+  }
+  return pts;
+})();
+
+/** Warm hero architectural dusk/night facade pools: Bcons Plaza, Cơm Gà 68 & Café Bean There. */
+const HERO_FACADE_LIGHTS: readonly { x: number; y: number; rx: number; ry: number; depth: number }[] = [
+  // Bcons Plaza grand lobby & twin ground-floor shophouses
+  { x: 41 * TILE, y: 304, rx: 64, ry: 38, depth: 326 },
+  { x: 38.5 * TILE, y: 304, rx: 40, ry: 26, depth: 326 },
+  { x: 43.5 * TILE, y: 304, rx: 40, ry: 26, depth: 326 },
+  // Cơm Gà 68 warm open dining showcase & illuminated red-gold awning
+  { x: 14.5 * TILE, y: 492, rx: 62, ry: 34, depth: 516 },
+  { x: 14.5 * TILE, y: 444, rx: 56, ry: 24, depth: 516 },
+  // Café Bean There glass roastery showroom & timber terrace
+  { x: 7.5 * TILE, y: 242, rx: 72, ry: 36, depth: 262 },
+  { x: 5.5 * TILE, y: 274, rx: 48, ry: 26, depth: 262 },
+];
 
 /**
  * 2026 HD-2D Atmospheric & Day/Night Rendering System
@@ -112,17 +155,53 @@ export function ensureDarknessMaskTexture(scene: Phaser.Scene) {
   ctx.arc(kioskX, kioskY, 46, 0, Math.PI * 2);
   ctx.fill();
 
-  // 2.4 Cut out Fountain water shimmer pool
+  // 2.4 Cut out Fountain water shimmer pool & 4 cardinal plaza fountain bollards
   const fountainX = 24 * TILE;
-  const fountainY = 17 * TILE - 24;
-  const fountainCut = ctx.createRadialGradient(fountainX, fountainY, 0, fountainX, fountainY, 58);
+  const fountainY = 516;
+  const fountainCut = ctx.createRadialGradient(fountainX, fountainY, 0, fountainX, fountainY, 64);
   fountainCut.addColorStop(0, 'rgba(0, 0, 0, 0.85)');
   fountainCut.addColorStop(0.7, 'rgba(0, 0, 0, 0.35)');
   fountainCut.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = fountainCut;
   ctx.beginPath();
-  ctx.arc(fountainX, fountainY, 58, 0, Math.PI * 2);
+  ctx.arc(fountainX, fountainY, 64, 0, Math.PI * 2);
   ctx.fill();
+
+  for (const pt of FOUNTAIN_BOLLARDS) {
+    const bolCut = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, 28);
+    bolCut.addColorStop(0, 'rgba(0, 0, 0, 0.88)');
+    bolCut.addColorStop(0.55, 'rgba(0, 0, 0, 0.44)');
+    bolCut.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = bolCut;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 28, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2.5 Cut out Cầu Hóa An bridge deck streetlamps
+  for (const pt of BRIDGE_LAMPS) {
+    const bCut = ctx.createRadialGradient(pt.x, pt.y + 8, 0, pt.x, pt.y + 8, 34);
+    bCut.addColorStop(0, 'rgba(0, 0, 0, 0.90)');
+    bCut.addColorStop(0.55, 'rgba(0, 0, 0, 0.48)');
+    bCut.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = bCut;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y + 8, 34, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2.6 Cut out warm dusk/night facade pools for Bcons Plaza, Cơm Gà 68 & Café Bean There
+  for (const fl of HERO_FACADE_LIGHTS) {
+    const r = Math.max(fl.rx, fl.ry);
+    const fCut = ctx.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, r);
+    fCut.addColorStop(0, 'rgba(0, 0, 0, 0.88)');
+    fCut.addColorStop(0.55, 'rgba(0, 0, 0, 0.45)');
+    fCut.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = fCut;
+    ctx.beginPath();
+    ctx.ellipse(fl.x, fl.y, fl.rx, fl.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   ctx.globalCompositeOperation = 'source-over';
   const tex = scene.textures.addCanvas('atmosphere:darkness_mask', canvas);
@@ -325,7 +404,7 @@ export function ensureAtmosphereTextures(scene: Phaser.Scene) {
 export function setupTownLighting(scene: Phaser.Scene) {
   ensureAtmosphereTextures(scene);
   ensureDarknessMaskTexture(scene);
-  const reducedMotion = useUi.getState().reducedMotion;
+  const reducedMotion = isReducedMotion();
 
   // 0. Ambient Day/Night & Weather Color Filter Overlay with True Streetlight Cutouts
   // Uses dynamic darkness mask with holes carved out at all lamps, kiosks & entrances!
@@ -403,6 +482,42 @@ export function setupTownLighting(scene: Phaser.Scene) {
 
     lanternGlows.push(glow);
   });
+
+  // 2b. Cầu Hóa An bridge streetlamp golden halos (dim cleanly to invisible during day)
+  for (const pt of BRIDGE_LAMPS) {
+    const glow = scene.add
+      .image(pt.x, pt.y, 'glow:streetlamp')
+      .setOrigin(0.5, 0.5)
+      .setScale(0.88)
+      .setDepth(pt.y + 40)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0);
+    lampGlows.push(glow);
+  }
+
+  // 2c. Plaza Fountain stone bollard warm amber halos
+  for (const pt of FOUNTAIN_BOLLARDS) {
+    const glow = scene.add
+      .image(pt.x, pt.y - 2, 'glow:lantern')
+      .setOrigin(0.5, 0.5)
+      .setScale(0.75)
+      .setDepth(pt.y + 6)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0);
+    lanternGlows.push(glow);
+  }
+
+  // 2d. Bcons Plaza entrance, Cơm Gà 68 & Café Bean There warm dusk/night facade halos
+  for (const fl of HERO_FACADE_LIGHTS) {
+    const glow = scene.add
+      .image(fl.x, fl.y, 'glow:indoor')
+      .setOrigin(0.5, 0.5)
+      .setScale(fl.rx / 46, fl.ry / 36)
+      .setDepth(fl.depth)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0);
+    lanternGlows.push(glow);
+  }
 
   // 3. AI Kiosk Neon Hologram Glow
   const kioskProp = TOWN_PROPS.find((p) => p.kind === 'kiosk');
@@ -531,15 +646,15 @@ export function cleanupAtmosphere() {
  */
 export function setupTownParticles(scene: Phaser.Scene) {
   ensureAtmosphereTextures(scene);
-  const reducedMotion = useUi.getState().reducedMotion;
+  const reducedMotion = isReducedMotion();
   if (reducedMotion) return;
 
-  // 1. Chimney Smoke Emitters for each building (frustum-culled & pooled)
+  // 1. Chimney / Roaster Exhaust Smoke ONLY on buildings with real kitchen/roaster flues (Cơm Gà 68 & Café Bean There)
   const smokePool: Phaser.GameObjects.Image[] = [];
-  const MAX_SMOKE_POOL = 24;
-  BUILDINGS.forEach((b) => {
-    const chimX = b.rect.x + b.rect.w - 14;
-    const chimY = b.rect.y - BUILDING_ROOF + 2;
+  const MAX_SMOKE_POOL = 14;
+  BUILDINGS.filter((b) => CHIMNEY_BUILDINGS.has(b.id)).forEach((b) => {
+    const chimX = b.rect.x + b.rect.w - 23;
+    const chimY = b.rect.y - BUILDING_ROOF + 4;
     const depth = b.rect.y + b.rect.h + 10;
 
     const spawnPuff = () => {

@@ -640,11 +640,16 @@ function TopBar({
           }
           confirmLabel="Về Thị trấn"
           danger={caveFloor > 0}
+          guardDelayMs={350}
           onClose={() => setConfirmLeaveCave(false)}
           onConfirm={() => {
             setConfirmLeaveCave(false);
             setPanel(null);
-            void net.goTown('cave');
+            if (net.isConnected()) {
+              net.send('cave:action', { action: 'exit_town' });
+            } else {
+              void net.goTown('cave');
+            }
           }}
         />
       ) : null}

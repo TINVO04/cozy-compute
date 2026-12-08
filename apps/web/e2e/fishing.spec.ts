@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { simulateTensionFight, type TensionFightPlan } from '@cozy/game-data';
 import type { Game, GameObjects } from 'phaser';
 
 test('rapid reel inputs submit once and Space preserves the catch result', async ({ page }) => {
@@ -269,4 +270,108 @@ test('tension bar minigame reels divine fish during calm window and submits hold
   await page.keyboard.up('Space');
   expect(receivedTelemetry?.holdIntervals?.length).toBeGreaterThan(0);
   expect(receivedTelemetry?.durationMs).toBeGreaterThan(0);
+});
+
+test('rapid Space tapping and continuous Space hold across pointerleave both reel reliably', async ({
+  page,
+}) => {
+  const tapPlan: TensionFightPlan = {
+    seed: 901,
+    requiresMinigame: true,
+    fishRarity: 'legendary',
+    fishRank: 6,
+    rodTier: 7,
+    isUnderpoweredRod: false,
+    initialProgress: 22,
+    maxDurationMs: 16000,
+    reelGainPerSec: 28,
+    passiveSlipPerSec: 4,
+    calmTensionRatePerSec: 12,
+    surgeTensionRatePerSec: 65,
+    coolRatePerSec: 45,
+    segments: [{ startMs: 0, endMs: 16000, state: 'calm', intensity: 1 }],
+  };
+  let serverOutcome = 'none';
+
+  await page.route('**/activities/fishing/start', (route) =>
+    route.fulfill({
+      json: {
+        runId: 'tension-tap-run',
+        nonce: 'tension-tap-nonce',
+        biteInMs: 300,
+        reactionWindowMs: 2500,
+        shadowTier: 6,
+        nibbleCount: 0,
+        nibbleOffsetsMs: [],
+        nibbleOrbitTurns: [],
+        shadowDelayMs: 0,
+        tensionPlan: tapPlan,
+      },
+    }),
+  );
+  await page.route('**/activities/fishing/complete', (route) => {
+    const body = route.request().postDataJSON() as {
+      tensionTelemetry?: { holdIntervals: Array<{ startMs: number; endMs: number }>; durationMs: number };
+    };
+    const replay = body.tensionTelemetry
+      ? simulateTensionFight(tapPlan, body.tensionTelemetry)
+      : { outcome: 'escaped' };
+    serverOutcome = replay.outcome;
+    return route.fulfill({
+      json:
+        replay.outcome === 'caught'
+          ? {
+              outcome: 'caught',
+              fish: {
+                id: 'golden_arowana',
+                name: 'Cá Rồng Kim Long',
+                rarity: 'legendary',
+                description: 'Linh ngư Sông Đồng Nai.',
+              },
+              sizeCm: 210,
+              weightKg: 62,
+              coin: 620,
+              fame: 32,
+              shadowTier: 6,
+            }
+          : { outcome: replay.outcome, message: 'Server replay rejected catch.' },
+    });
+  });
+
+  await page.goto('/e2e/fixtures/fishing.html');
+  await expect(page.getByRole('button', { name: /Quăng cần/ })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: /Quăng cần/ }).click();
+  await expect(page.getByRole('button', { name: /GIẬT NGAY/ })).toBeVisible({ timeout: 10_000 });
+
+  // 1) Press & HOLD Space continuously from bite -> reeling (must start reeling without lifting Space)
+  await page.keyboard.down('Space');
+  const tensionWidget = page.getByRole('region', { name: 'Thanh đấu lực câu cá' });
+  await expect(tensionWidget).toBeVisible();
+
+  // Move pointer across and off the hold button while Space is held — must NOT cancel Space hold
+  const holdBtn = page.getByRole('button', { name: /GIỮ ĐỂ THU DÂY|ĐANG THU DÂY/ });
+  const box = await holdBtn.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.move(10, 10);
+
+  await expect
+    .poll(async () => {
+      const txt = (await tensionWidget.textContent()) ?? '';
+      const m = txt.match(/Thu dây:\s*(\d+)%/);
+      return m ? Number(m[1]) : 0;
+    })
+    .toBeGreaterThan(36);
+
+  // 2) Lift Space, then rapidly tap Space ("bấm space") until server-verified caught
+  await page.keyboard.up('Space');
+  for (let i = 0; i < 45; i++) {
+    if (serverOutcome !== 'none') break;
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(80);
+  }
+  await expect(page.getByRole('heading', { name: 'Bạn đã câu được Cá Rồng Kim Long!' })).toBeVisible({
+    timeout: 8_000,
+  });
+  expect(serverOutcome).toBe('caught');
 });

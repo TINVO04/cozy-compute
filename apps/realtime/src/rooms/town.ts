@@ -365,6 +365,38 @@ export class TownRoom extends BaseRoom {
         this.broadcast('fishing:remote_stop', { sessionId: client.sessionId }, { except: client });
       },
     );
+
+    this.onSecureMessage<{ wish?: unknown }>(
+      'town:plaza:lantern',
+      { bucket: 'ws.plaza.lantern', capacity: 3, refillPerSec: 0.4, maxBytes: 128 },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected) return;
+        const fountainX = 24 * 32;
+        const fountainY = 17 * 32;
+        // Require player to be in or near the Central Plaza around the fountain
+        if (Math.hypot(p.x - fountainX, p.y - fountainY) > 340) return;
+        const rawWish = typeof msg?.wish === 'string' ? msg.wish : '';
+        const cleaned = Array.from(rawWish)
+          .filter((ch) => {
+            const code = ch.charCodeAt(0);
+            return code >= 32 && code !== 127 && ch !== '<' && ch !== '>';
+          })
+          .join('')
+          .trim()
+          .slice(0, 48);
+        const wish = cleaned || 'Bình an & may mắn ✨';
+        const jitterX = Math.round((Math.random() - 0.5) * 34);
+        const jitterY = Math.round((Math.random() - 0.5) * 18);
+        this.broadcast('town:plaza:lantern', {
+          userId: p.userId,
+          name: p.name,
+          x: fountainX + jitterX,
+          y: 516 + jitterY,
+          wish,
+        });
+      },
+    );
   }
 
   override async onLeave(client: Client, consented: boolean) {

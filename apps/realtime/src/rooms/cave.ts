@@ -107,7 +107,10 @@ export class CaveRoom extends BaseRoom {
   private nextAction = 0;
   private lastSnapshot = 0;
   private busy = false;
+  private tradeBusy = false;
+  private floorTransitionBusy = false;
   private potionBusy = false;
+  private flushPromise: Promise<void> | null = null;
   private runId = randomUUID();
   private pendingLoot: PendingLoot[] = [];
   private pendingProgressFloor = 0;
@@ -216,11 +219,26 @@ export class CaveRoom extends BaseRoom {
             const cdMult = this.hasBlessing('mana_storm')
               ? (getCaveBlessing('mana_storm')?.stats.skillCooldownMult ?? 0.78)
               : 1;
-            if (this.combat.start(skill, p, client.sessionId, now, { cooldownMult: cdMult })) {
+            if (
+              this.combat.start(skill, p, client.sessionId, now, {
+                cooldownMult: cdMult,
+                enemies: this.enemies,
+              })
+            ) {
               this.nextAction = now + 450;
               this.snapshot();
             }
           }
+          return;
+        }
+
+        if (action === 'refresh') {
+          void this.refreshAccount(client);
+          return;
+        }
+
+        if (action === 'exit_town') {
+          void this.confirmExitTown(client);
           return;
         }
 
@@ -406,17 +424,23 @@ export class CaveRoom extends BaseRoom {
   }
 
   override async onLeave(client: Client, consented: boolean) {
-    if (this.pendingLoot.length > 0 || this.pendingProgressFloor > (this.account?.highestFloor ?? 0)) {
-      this.nextLootRetry = 0;
-      await this.flushLoot().catch(() => undefined);
+    if (
+      this.flushPromise ||
+      this.pendingLoot.length > 0 ||
+      this.pendingProgressFloor > (this.account?.highestFloor ?? 0)
+    ) {
+      await this.flushLoot(true).catch(() => undefined);
     }
     return super.onLeave(client, consented);
   }
 
   override async onDispose() {
-    if (this.pendingLoot.length > 0 || this.pendingProgressFloor > (this.account?.highestFloor ?? 0)) {
-      this.nextLootRetry = 0;
-      await this.flushLoot().catch(() => undefined);
+    if (
+      this.flushPromise ||
+      this.pendingLoot.length > 0 ||
+      this.pendingProgressFloor > (this.account?.highestFloor ?? 0)
+    ) {
+      await this.flushLoot(true).catch(() => undefined);
     }
     return super.onDispose?.();
   }
@@ -489,10 +513,49 @@ export class CaveRoom extends BaseRoom {
   }
 
   private enterFloor(floor: number, client: Client) {
-    if (this.pendingLoot.length || this.busy || this.potionBusy) {
+    if (
+      this.pendingLoot.length === 0 &&
+      !this.flushPromise &&
+      !this.busy &&
+      !this.tradeBusy &&
+      !this.potionBusy &&
+      !this.floorTransitionBusy
+    ) {
+      this.applyEnterFloor(floor, client);
+      return;
+    }
+
+    // If a retry backoff is active (e.g., temporary API outage) or another non-flush operation is busy, block transition safely.
+    if (
+      this.floorTransitionBusy ||
+      this.tradeBusy ||
+      this.potionBusy ||
+      (this.pendingLoot.length > 0 && Date.now() < this.nextLootRetry)
+    ) {
       this.notice(client, 'Đang cất vật phẩm vào túi. Vui lòng đợi một chút.');
       return;
     }
+
+    void this.enterFloorAfterFlush(floor, client);
+  }
+
+  private async enterFloorAfterFlush(floor: number, client: Client) {
+    this.floorTransitionBusy = true;
+    try {
+      await this.flushLoot(false);
+      if (this.pendingLoot.length > 0 || this.busy || this.tradeBusy || this.potionBusy) {
+        this.notice(client, 'Đang cất vật phẩm vào túi. Vui lòng đợi một chút.');
+        return;
+      }
+      const p = this.state.players.get(client.sessionId);
+      if (!p?.connected) return;
+      this.applyEnterFloor(floor, client);
+    } finally {
+      this.floorTransitionBusy = false;
+    }
+  }
+
+  private applyEnterFloor(floor: number, client: Client) {
     const p = this.state.players.get(client.sessionId);
     if (!p) return;
 
@@ -537,6 +600,10 @@ export class CaveRoom extends BaseRoom {
       const minedIds = this.minedPerFloor.get(floor);
       const contents = caveFloor(floor, clearedToday, killedIds, minedIds);
       this.clearedToday = clearedToday || contents.enemies.length === 0;
+      const spawnGraceUntil = Date.now() + 1500;
+      for (const enemy of contents.enemies) {
+        enemy.nextAttack = spawnGraceUntil;
+      }
       this.enemies = contents.enemies;
       this.ores = contents.ores;
       this.chest = caveFloorChest(floor, this.openedChests.has(floor), this.clearedToday);
@@ -557,6 +624,42 @@ export class CaveRoom extends BaseRoom {
     this.snapshot();
   }
 
+  private async refreshAccount(client: Client) {
+    const p = this.state.players.get(client.sessionId);
+    if (!p?.connected) return;
+    if (this.flushPromise) {
+      await this.flushPromise.catch(() => undefined);
+    }
+    if (this.busy || this.tradeBusy || this.potionBusy) return;
+    try {
+      this.account = await getDeps().api.cave({
+        userId: this.ownerId,
+        action: 'load',
+        requestId: randomUUID(),
+      });
+      this.snapshot();
+    } catch {
+      // Ignore transient refresh failure; next snapshot/action will re-sync
+    }
+  }
+
+  private async confirmExitTown(client: Client) {
+    const p = this.state.players.get(client.sessionId);
+    if (!p?.connected) return;
+    if (
+      this.flushPromise ||
+      this.pendingLoot.length > 0 ||
+      this.pendingProgressFloor > (this.account?.highestFloor ?? 0)
+    ) {
+      await this.flushLoot(true).catch(() => undefined);
+    }
+    if (this.pendingLoot.length > 0) {
+      this.notice(client, 'Đang cất vật phẩm vào túi. Vui lòng thử lại sau 1 giây.');
+      return;
+    }
+    client.send('cave:exit', {});
+  }
+
   private selectFloor(client: Client, targetFloor: number) {
     const p = this.state.players.get(client.sessionId);
     if (!p?.connected || !this.account || this.floor !== 0 || this.hp <= 0) return;
@@ -570,8 +673,12 @@ export class CaveRoom extends BaseRoom {
   private startDodge(client: Client, dx?: number, dy?: number) {
     const p = this.state.players.get(client.sessionId);
     const now = Date.now();
-    if (!p?.connected || !this.account || this.hp <= 0 || this.combat.busy || this.dodge) return;
+    if (!p?.connected || !this.account || this.hp <= 0 || this.dodge) return;
     if (now < this.dodgeCooldownUntil) return;
+    // Allow reactive Shift dodge to cancel active martial skill windup / dash!
+    if (this.combat.busy) {
+      this.combat.cancelCast();
+    }
 
     let angle: number;
     if (dx !== undefined && dy !== undefined && Math.hypot(dx, dy) > 0.01) {
@@ -728,7 +835,10 @@ export class CaveRoom extends BaseRoom {
       if (action !== 'interact') return;
       if (caveNear(p, CAVE_GATE, CAVE_INTERACT_RADIUS.gate)) this.enterFloor(1, client);
       else if (caveNear(p, CAVE_SHOP, CAVE_INTERACT_RADIUS.shop)) client.send('cave:shop', {});
-      else if (caveNear(p, CAVE_EXIT, CAVE_INTERACT_RADIUS.exit)) client.send('cave:exit', {});
+      else if (caveNear(p, CAVE_EXIT, CAVE_INTERACT_RADIUS.exit)) {
+        // Server-enforced confirmation: NEVER auto-warp out to town on accidental E press.
+        client.send('cave:confirm_exit', { mode: 'exit_town' });
+      }
       return;
     }
 
@@ -826,13 +936,19 @@ export class CaveRoom extends BaseRoom {
         if (!this.clearedToday && this.enemies.some((e) => e.hp > 0)) {
           this.notice(client, 'Hạ hết quái để mở lối xuống tầng tiếp theo.');
         } else if (this.floor === CAVE_MAX_FLOOR) {
-          this.notice(client, 'Đã chinh phục đỉnh cao Hang Ngọc 18 Tầng! Trở về trạm để bán chiến lợi phẩm.');
-          this.enterFloor(0, client);
+          // Require confirmation on Floor 18 so players don't lose an unlooted Void Chest or ores!
+          client.send('cave:confirm_exit', { mode: 'retreat', reason: 'floor18' });
         } else {
           this.enterFloor(this.floor + 1, client);
         }
       } else if (caveNear(p, CAVE_EXIT, CAVE_INTERACT_RADIUS.exit)) {
-        this.enterFloor(0, client);
+        const floorCleared = this.clearedToday || this.enemies.every((e) => e.hp <= 0);
+        if (!floorCleared) {
+          // Ignore exit interaction during active combat so kiting near the left wall never pops up or retreats!
+          this.notice(client, 'Hạ hết quái hoặc bấm nút Rút lui nếu muốn về Trạm.');
+        } else {
+          client.send('cave:confirm_exit', { mode: 'retreat' });
+        }
       }
     } else {
       // Basic sword attack
@@ -896,7 +1012,7 @@ export class CaveRoom extends BaseRoom {
         enemy.phase = 3;
         enemy.enraged = true;
         enemy.speed = Math.round((enemy.speed ?? 47) * 1.22);
-        enemy.damage = Math.round((enemy.damage ?? 58) * 1.15);
+        enemy.damage = Math.round((enemy.damage ?? 42) * 1.15);
         enemy.attackKind = 'meteor';
         resetWindupForPhaseShift();
         this.effect({
@@ -1166,80 +1282,99 @@ export class CaveRoom extends BaseRoom {
     void this.flushLoot();
   }
 
-  private async flushLoot() {
-    if (this.busy || this.potionBusy || Date.now() < this.nextLootRetry) return;
-
-    if (this.pendingLoot.length) {
-      this.busy = true;
-      let succeeded = false;
-      const loot = this.pendingLoot[0]!;
-      try {
-        this.account = await getDeps().api.cave({
-          userId: this.ownerId,
-          action: 'loot',
-          requestId: loot.requestId,
-          item: loot.item,
-          quantity: loot.quantity,
-          ...(loot.bonusPotion ? { bonusPotion: true } : {}),
-        });
-        this.pendingLoot.shift();
-        succeeded = true;
-        const resource = CAVE_RESOURCES.find((r) => r.id === loot.item)!;
-        this.effect({
-          kind: 'loot',
-          x: loot.x,
-          y: loot.y,
-          amount: loot.quantity,
-          label: loot.bonusPotion ? `${resource.name} +1 Bình Máu` : resource.name,
-          color: resource.color,
-        });
-        this.snapshot();
-      } catch (err) {
-        const status =
-          err && typeof err === 'object' && 'status' in err
-            ? Number((err as { status?: unknown }).status)
-            : 0;
-        if (status >= 400 && status < 500) {
-          // Permanent client/validation error: drop malformed item so rescue/floor exit never soft-locks.
-          this.pendingLoot.shift();
-        } else {
-          this.nextLootRetry = Date.now() + 2000;
-          this.broadcast('notice', {
-            kind: 'warning',
-            text: 'Đang thử lưu lại chiến lợi phẩm. Hãy đợi trước khi rời hang.',
-          });
+  private flushLoot(force = false): Promise<void> {
+    if (force) this.nextLootRetry = 0;
+    if (this.flushPromise) {
+      if (!force) return this.flushPromise;
+      return this.flushPromise.then(() => {
+        if (this.pendingLoot.length > 0 || this.pendingProgressFloor > (this.account?.highestFloor ?? 0)) {
+          return this.flushLoot(true);
         }
-      } finally {
-        this.busy = false;
-      }
-      if (
-        succeeded &&
-        (this.pendingLoot.length || this.pendingProgressFloor > (this.account?.highestFloor ?? 0))
-      ) {
-        void this.flushLoot();
-      }
-      return;
+        return undefined;
+      });
     }
+    if (this.busy || this.potionBusy || Date.now() < this.nextLootRetry) {
+      return Promise.resolve();
+    }
+    if (this.pendingLoot.length === 0 && this.pendingProgressFloor <= (this.account?.highestFloor ?? 0)) {
+      return Promise.resolve();
+    }
+    const run = this.drainLootQueue();
+    this.flushPromise = run;
+    return run;
+  }
 
-    if (this.pendingProgressFloor > (this.account?.highestFloor ?? 0)) {
-      this.busy = true;
-      const floorToSave = this.pendingProgressFloor;
-      try {
-        this.account = await getDeps().api.cave({
-          userId: this.ownerId,
-          action: 'progress',
-          floor: floorToSave,
-          requestId: `progress-${this.ownerId}-f${floorToSave}`,
-        });
-        if (this.pendingProgressFloor <= floorToSave) {
-          this.pendingProgressFloor = 0;
+  private async drainLootQueue(): Promise<void> {
+    this.busy = true;
+    try {
+      while (
+        Date.now() >= this.nextLootRetry &&
+        (this.pendingLoot.length > 0 || this.pendingProgressFloor > (this.account?.highestFloor ?? 0))
+      ) {
+        if (this.pendingLoot.length > 0) {
+          const loot = this.pendingLoot[0]!;
+          try {
+            this.account = await getDeps().api.cave({
+              userId: this.ownerId,
+              action: 'loot',
+              requestId: loot.requestId,
+              item: loot.item,
+              quantity: loot.quantity,
+              ...(loot.bonusPotion ? { bonusPotion: true } : {}),
+            });
+            this.pendingLoot.shift();
+            const resource = CAVE_RESOURCES.find((r) => r.id === loot.item)!;
+            this.effect({
+              kind: 'loot',
+              x: loot.x,
+              y: loot.y,
+              amount: loot.quantity,
+              label: loot.bonusPotion ? `${resource.name} +1 Bình Máu` : resource.name,
+              color: resource.color,
+            });
+            this.snapshot();
+          } catch (err) {
+            const status =
+              err && typeof err === 'object' && 'status' in err
+                ? Number((err as { status?: unknown }).status)
+                : 0;
+            if (status >= 400 && status < 500) {
+              // Permanent client/validation error: drop malformed item so rescue/floor exit never soft-locks.
+              this.pendingLoot.shift();
+            } else {
+              this.nextLootRetry = Date.now() + 2000;
+              this.broadcast('notice', {
+                kind: 'warning',
+                text: 'Đang thử lưu lại chiến lợi phẩm. Hãy đợi trước khi rời hang.',
+              });
+              break;
+            }
+          }
+          continue;
         }
-        this.snapshot();
-      } catch {
-        this.nextLootRetry = Date.now() + 2000;
-      } finally {
-        this.busy = false;
+
+        if (this.pendingProgressFloor > (this.account?.highestFloor ?? 0)) {
+          const floorToSave = this.pendingProgressFloor;
+          try {
+            this.account = await getDeps().api.cave({
+              userId: this.ownerId,
+              action: 'progress',
+              floor: floorToSave,
+              requestId: `progress-${this.ownerId}-f${floorToSave}`,
+            });
+            if (this.pendingProgressFloor <= floorToSave) {
+              this.pendingProgressFloor = 0;
+            }
+            this.snapshot();
+          } catch {
+            this.nextLootRetry = Date.now() + 2000;
+            break;
+          }
+        }
       }
+    } finally {
+      this.busy = false;
+      this.flushPromise = null;
     }
   }
 
@@ -1259,55 +1394,75 @@ export class CaveRoom extends BaseRoom {
       });
       return;
     }
-    if (this.busy || this.potionBusy) {
+    if (this.tradeBusy || this.potionBusy || (this.busy && !this.flushPromise)) {
       client.send('cave:trade', {
         ok: false,
         message: 'Đang đồng bộ túi đồ, vui lòng bấm lại sau 1 giây.',
       });
       return;
     }
-    if (this.pendingLoot.length > 0) {
-      this.nextLootRetry = 0;
-      await this.flushLoot();
-      if (this.busy || this.potionBusy) {
+    this.tradeBusy = true;
+    try {
+      if (
+        this.flushPromise ||
+        this.pendingLoot.length > 0 ||
+        this.pendingProgressFloor > (this.account?.highestFloor ?? 0)
+      ) {
+        await this.flushLoot(true);
+        if (this.pendingLoot.length > 0 || this.busy || this.potionBusy) {
+          client.send('cave:trade', {
+            ok: false,
+            message: 'Đang lưu chiến lợi phẩm, vui lòng thử lại sau 1 giây.',
+          });
+          return;
+        }
+      }
+
+      this.busy = true;
+      try {
+        this.account = await getDeps().api.cave({
+          userId: this.ownerId,
+          action,
+          requestId,
+          item,
+          quantity,
+        });
+        this.snapshot();
+        const label =
+          action === 'buy'
+            ? 'Đã trang bị vũ khí!'
+            : action === 'buy_potion'
+              ? `+${quantity ?? 1} Bình Huyết Ngọc!`
+              : 'Đã bán khoáng sản và nhận Xu!';
+        this.effect({
+          kind: 'loot',
+          x: p.x,
+          y: p.y,
+          label,
+          color: action === 'buy_potion' ? 0x4ade80 : 0xffd785,
+        });
+        client.send('cave:trade', { ok: true, message: label });
+      } catch (error) {
+        // Reload authoritative account state from Postgres so phantom unsellable ores never get stuck in HUD!
+        try {
+          this.account = await getDeps().api.cave({
+            userId: this.ownerId,
+            action: 'load',
+            requestId: randomUUID(),
+          });
+          this.snapshot();
+        } catch {
+          // Ignore reload error if API is unavailable
+        }
         client.send('cave:trade', {
           ok: false,
-          message: 'Đang lưu chiến lợi phẩm, vui lòng thử lại sau 1 giây.',
+          message: error instanceof Error ? error.message : 'Giao dịch thất bại.',
         });
-        return;
+      } finally {
+        this.busy = false;
       }
-    }
-    this.busy = true;
-    try {
-      this.account = await getDeps().api.cave({
-        userId: this.ownerId,
-        action,
-        requestId,
-        item,
-        quantity,
-      });
-      this.snapshot();
-      const label =
-        action === 'buy'
-          ? 'Đã trang bị vũ khí!'
-          : action === 'buy_potion'
-            ? `+${quantity ?? 1} Bình Huyết Ngọc!`
-            : 'Đã bán khoáng sản và nhận Xu!';
-      this.effect({
-        kind: 'loot',
-        x: p.x,
-        y: p.y,
-        label,
-        color: action === 'buy_potion' ? 0x4ade80 : 0xffd785,
-      });
-      client.send('cave:trade', { ok: true, message: label });
-    } catch (error) {
-      client.send('cave:trade', {
-        ok: false,
-        message: error instanceof Error ? error.message : 'Giao dịch thất bại.',
-      });
     } finally {
-      this.busy = false;
+      this.tradeBusy = false;
     }
   }
 
@@ -1483,6 +1638,11 @@ export class CaveRoom extends BaseRoom {
         { blockers: this.layout.blockers, energyRegenMult },
       );
 
+      let activeMobWindups = 0;
+      for (const e of this.enemies) {
+        if (e.hp > 0 && !e.isBoss && e.windup > 0) activeMobWindups++;
+      }
+
       for (const enemy of this.enemies) {
         if (enemy.hp <= 0) continue;
 
@@ -1527,23 +1687,29 @@ export class CaveRoom extends BaseRoom {
             enemy.aimAngle = undefined;
             enemy.targetX = undefined;
             enemy.targetY = undefined;
+            if (!enemy.isBoss) activeMobWindups = Math.max(0, activeMobWindups - 1);
             urgentSnapshot = true;
 
-            const cooldown = enemy.enraged
-              ? 780
-              : enemy.isBoss
-                ? (enemy.phase ?? 1) >= 2
-                  ? 900
-                  : 1000
-                : enemy.kind === 'hound' || enemy.kind === 'bat'
-                  ? 1050
-                  : 1200;
+            const cooldown = enemy.isBoss
+              ? (enemy.phase ?? 1) >= 3
+                ? 1200
+                : (enemy.phase ?? 1) >= 2 || enemy.enraged
+                  ? 1350
+                  : 1550
+              : enemy.isElite ||
+                  enemy.kind === 'wraith' ||
+                  enemy.kind === 'golem' ||
+                  enemy.kind === 'colossus'
+                ? 1850
+                : enemy.kind === 'bat' || enemy.kind === 'hound' || enemy.kind === 'serpent'
+                  ? 1450
+                  : 1650;
             enemy.nextAttack = now + cooldown;
 
             let hit = false;
             let baseDamage =
               enemy.damage ??
-              (enemy.kind === 'colossus' ? 58 : enemy.kind === 'golem' ? 24 : 5 + this.floor * 2);
+              (enemy.kind === 'colossus' ? 42 : enemy.kind === 'golem' ? 18 : 5 + this.floor * 2);
 
             if (geom.kind === 'radial_burst') {
               this.effect({
@@ -1614,15 +1780,17 @@ export class CaveRoom extends BaseRoom {
               const dx = targetX - enemy.x;
               const dy = targetY - enemy.y;
               const lenSq = dx * dx + dy * dy;
-              const t = lenSq
-                ? Math.max(0, Math.min(1, ((p.x - enemy.x) * dx + (p.y - enemy.y) * dy) / lenSq))
-                : 0;
-              const projX = enemy.x + t * dx;
-              const projY = enemy.y + t * dy;
-              const distToBeam = Math.hypot(p.x - projX, p.y - projY);
-              if (distToBeam <= geom.halfWidth && distance <= geom.length) {
-                hit = true;
-                baseDamage = Math.round(baseDamage * 1.15);
+              const rawDot = (p.x - enemy.x) * dx + (p.y - enemy.y) * dy;
+              // Require rawDot >= 0 so targets BEHIND the caster are never hit by a forward beam!
+              if (lenSq > 0 && rawDot >= 0) {
+                const t = Math.min(1, rawDot / lenSq);
+                const projX = enemy.x + t * dx;
+                const projY = enemy.y + t * dy;
+                const distToBeam = Math.hypot(p.x - projX, p.y - projY);
+                if (distToBeam <= geom.halfWidth && distance <= geom.length) {
+                  hit = true;
+                  baseDamage = Math.round(baseDamage * 1.15);
+                }
               }
             } else {
               const slashColor =
@@ -1681,32 +1849,47 @@ export class CaveRoom extends BaseRoom {
           const stopDist = attackKind === 'laser' || attackKind === 'meteor' ? 96 : 38;
 
           if (distance < triggerRange && now >= enemy.nextAttack) {
-            const windupDuration = enemy.isBoss
-              ? (enemy.phase ?? 1) >= 3
-                ? 780
-                : (enemy.phase ?? 1) >= 2
-                  ? 880
-                  : 1000
-              : enemy.kind === 'golem' || enemy.kind === 'colossus'
-                ? 920
-                : enemy.kind === 'wraith'
-                  ? 860
-                  : enemy.kind === 'mimic' || enemy.kind === 'scorpion' || enemy.kind === 'serpent'
-                    ? 740
-                    : 650;
+            // Pack attack staggering: at most 2 non-boss mobs wind up simultaneously (boss always acts independently).
+            if (enemy.isBoss || activeMobWindups < 2) {
+              const windupDuration = enemy.isBoss
+                ? (enemy.phase ?? 1) >= 3
+                  ? 900
+                  : (enemy.phase ?? 1) >= 2
+                    ? 1000
+                    : 1150
+                : enemy.kind === 'golem' || enemy.kind === 'colossus'
+                  ? 1100
+                  : enemy.kind === 'wraith' || enemy.isElite
+                    ? 1000
+                    : enemy.kind === 'bat' || enemy.kind === 'hound' || enemy.kind === 'serpent'
+                      ? 800
+                      : 850;
 
-            enemy.windupDuration = windupDuration;
-            enemy.windup = now + windupDuration;
-            enemy.aimAngle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
-            if (geom.kind === 'meteor') {
-              enemy.targetX = p.x;
-              enemy.targetY = p.y;
-            } else if (geom.kind === 'laser') {
-              enemy.targetX = enemy.x + Math.cos(enemy.aimAngle) * geom.length;
-              enemy.targetY = enemy.y + Math.sin(enemy.aimAngle) * geom.length;
+              enemy.windupDuration = windupDuration;
+              enemy.windup = now + windupDuration;
+              enemy.aimAngle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
+              if (geom.kind === 'meteor') {
+                enemy.targetX = p.x;
+                enemy.targetY = p.y;
+              } else if (geom.kind === 'laser') {
+                enemy.targetX = enemy.x + Math.cos(enemy.aimAngle) * geom.length;
+                enemy.targetY = enemy.y + Math.sin(enemy.aimAngle) * geom.length;
+              }
+              if (!enemy.isBoss) activeMobWindups++;
+              // Push telegraph snapshot immediately (0ms delay instead of waiting up to 100ms).
+              urgentSnapshot = true;
+            } else {
+              // Stagger queued mob slightly so packs chain fair readable attacks instead of overlapping carpets.
+              enemy.nextAttack = now + 260;
+              if (distance > stopDist && distance < aggroRange) {
+                let speed = enemy.speed ?? (enemy.kind === 'bat' ? 72 : enemy.kind === 'golem' ? 34 : 48);
+                if (enemy.statusSlowUntil && now < enemy.statusSlowUntil) {
+                  speed *= 0.65;
+                }
+                const step = Math.min(distance - stopDist, (speed * clampedDt) / 1000);
+                this.moveEnemy(enemy, p.x, p.y, step);
+              }
             }
-            // Push telegraph snapshot immediately (0ms delay instead of waiting up to 100ms).
-            urgentSnapshot = true;
           } else if (distance > stopDist && distance < aggroRange) {
             let speed = enemy.speed ?? (enemy.kind === 'bat' ? 72 : enemy.kind === 'golem' ? 34 : 48);
             if (enemy.statusSlowUntil && now < enemy.statusSlowUntil) {

@@ -73,6 +73,8 @@ function selectUserRouteRule(method: string, routeUrl: string): RateLimitRule | 
   if (
     routeUrl === '/shop/buy' ||
     routeUrl.startsWith('/backpack/fish/') ||
+    routeUrl === '/backpack/ores' ||
+    routeUrl.startsWith('/backpack/ores/') ||
     routeUrl.startsWith('/api/farm/shop/') ||
     routeUrl.startsWith('/api/farm/shipping/') ||
     routeUrl.startsWith('/api/farm/upgrades/') ||

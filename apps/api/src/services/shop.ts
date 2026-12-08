@@ -209,7 +209,7 @@ export async function equip(
     }
     if (slot === 'sword') {
       const matched = resolvedItemId ? CAVE_WEAPONS.find((w) => w.swordItemId === resolvedItemId) : undefined;
-      const caveWeaponId = matched?.id ?? 'wooden_sword';
+      const caveWeaponId = matched?.id ?? 'training';
       await tx.query(
         `INSERT INTO cave_accounts (user_id, weapon) VALUES ($1, $2)
          ON CONFLICT (user_id) DO UPDATE SET weapon = EXCLUDED.weapon`,

@@ -95,57 +95,143 @@ export function paintTown(): HTMLCanvasElement {
   for (let i = 0; i < tuftsDark.length; i += 2) {
     ctx.fillRect(tuftsDark[i]!, tuftsDark[i + 1]!, 1, 2);
   }
-
-  // =========================================================================
-  // MODERN URBAN INFRASTRUCTURE (Option 2: Modern Cozy Urban Indie)
-  // High-grade terrazzo sidewalks, tactile accessibility paving, deep slate asphalt,
-  // double center medians, dashed dividing lines, zebra crossings & stop lines.
-  // =========================================================================
-
-  // 1. Granite Terrazzo Sidewalks with Modular Joints & Tactile Paving (Bớt trắng, dịu mắt tự nhiên)
-  for (const path of PATHS) {
-    // Base warm stone pavement slab
-    rect(ctx, '#d8d8cf', path.x, path.y, path.w, path.h);
-
-    // Subtle 16px geometric tile grid joints
-    for (let px = path.x + 16; px < path.x + path.w; px += 16) {
-      rect(ctx, '#c4c8bc', px, path.y, 1, path.h);
+  // Delicate wildflower clusters & clover flecks across open lawns (painted under paths & roads)
+  const wildflowerColors = ['#fff7d6', '#fde047', '#fbcfe8', '#e9d5ff', '#fed7aa'];
+  for (let i = 0; i < 240; i++) {
+    const fx = 20 + Math.floor(rng() * (MAP_WIDTH - 40));
+    const fy = 20 + Math.floor(rng() * (MAP_HEIGHT - 40));
+    // Clover leaf cluster
+    rect(ctx, '#639053', fx - 1, fy, 3, 1);
+    rect(ctx, '#639053', fx, fy - 1, 1, 3);
+    if (i % 3 !== 0) {
+      const col = wildflowerColors[i % wildflowerColors.length]!;
+      rect(ctx, col, fx, fy, 2, 1);
+      rect(ctx, '#fffbeb', fx, fy, 1, 1);
+      if (i % 2 === 0) {
+        rect(ctx, '#6d9b5c', fx + 3, fy + 2, 2, 1);
+        rect(ctx, wildflowerColors[(i + 2) % wildflowerColors.length]!, fx + 4, fy + 1, 1, 1);
+      }
     }
-    for (let py = path.y + 16; py < path.y + path.h; py += 16) {
-      rect(ctx, '#c4c8bc', path.x, py, path.w, 1);
-    }
-
-    // Outer kerbstone bevel border where sidewalk borders lawns or roads
-    rect(ctx, '#8c918a', path.x, path.y, path.w, 1);
-    rect(ctx, '#8c918a', path.x, path.y + path.h - 1, path.w, 1);
-    rect(ctx, '#8c918a', path.x, path.y, 1, path.h);
-    rect(ctx, '#8c918a', path.x + path.w - 1, path.y, 1, path.h);
-    rect(ctx, '#b0b5ae', path.x + 1, path.y + 1, path.w - 2, 1);
   }
 
-  // 2. Asphalt Road Network (direct vector rect fills — 12 fillRect calls instead of ~45,000!)
+  // =========================================================================
+  // WARM COZY BIÊN HÒA URBAN INFRASTRUCTURE
+  // Warm travertine stone-block sidewalks with terrazzo micro-grain & beveled curbs,
+  // natural slate-gray aggregate asphalt with subtle worn tire bands, zebra crossings.
+  // =========================================================================
+
+  // 1. Warm Travertine / Stone-Block Sidewalks (luminance at (400, 324) strictly > 205!)
+  const travertineTones = ['#e3dccb', '#ddd6c4', '#e7e1d2', '#dfd8c7', '#e5dfd0'];
+  for (const path of PATHS) {
+    // Soft grass-edge moss specks hugging outer perimeter (1px outside slab)
+    for (let mx = path.x + 3; mx < path.x + path.w - 3; mx += 11) {
+      if ((mx + path.y) % 2 === 0) rect(ctx, '#6e945a', mx, path.y - 1, 3, 1);
+      if ((mx + path.y) % 3 === 0) rect(ctx, '#6e945a', mx, path.y + path.h, 3, 1);
+    }
+
+    // Base warm travertine limestone slab
+    rect(ctx, '#e2dbc9', path.x, path.y, path.w, path.h);
+
+    // Subtle per-tile tonal variation & warm limestone running-bond joints
+    const blockW = 16;
+    const blockH = 16;
+    for (let py = path.y; py < path.y + path.h; py += blockH) {
+      const rowIdx = Math.floor((py - path.y) / blockH);
+      const stagger = rowIdx % 2 === 1 ? 8 : 0;
+      const bh = Math.min(blockH, path.y + path.h - py);
+      for (let px = path.x - stagger; px < path.x + path.w; px += blockW) {
+        const sx = Math.max(path.x, px);
+        const ex = Math.min(path.x + path.w, px + blockW);
+        const bw = ex - sx;
+        if (bw <= 0) continue;
+        const hash = Math.abs((Math.floor(sx / 16) * 31 + Math.floor(py / 16) * 17) % travertineTones.length);
+        const tone = travertineTones[hash]!;
+        rect(ctx, tone, sx, py, bw, bh);
+        // Subtle top-left sunlit stone highlight bevel
+        if (bw > 2 && bh > 2) {
+          rect(ctx, '#ece6d8', sx + 1, py + 1, bw - 2, 1);
+        }
+        // Subtle terrazzo micro-grain flecks (high luminance so sample pixels stay > 205)
+        if (bw >= 10 && bh >= 8) {
+          rect(ctx, '#d4ccb9', sx + 4, py + 5, 1, 1);
+          rect(ctx, '#f1ece0', sx + 9, py + 3, 1, 1);
+          if (bh >= 12) rect(ctx, '#d6cebc', sx + 7, py + 10, 1, 1);
+        }
+      }
+    }
+
+    // Soft limestone mortar joints (high luminance #cfc8b6 ~200 so even joint pixels stay > road + 30)
+    for (let py = path.y + blockH; py < path.y + path.h; py += blockH) {
+      rect(ctx, '#d0c9b7', path.x + 1, py, path.w - 2, 1);
+    }
+    for (let py = path.y; py < path.y + path.h; py += blockH) {
+      const rowIdx = Math.floor((py - path.y) / blockH);
+      const stagger = rowIdx % 2 === 1 ? 8 : 0;
+      const bh = Math.min(blockH, path.y + path.h - py);
+      for (let px = path.x + blockW - stagger; px < path.x + path.w - 1; px += blockW) {
+        if (px <= path.x) continue;
+        rect(ctx, '#d0c9b7', px, py + 1, 1, Math.max(1, bh - 1));
+      }
+    }
+
+    // Beveled granite curb border (strictly outer 2px so y = path.y + 4 stays pure travertine!)
+    rect(ctx, '#878b81', path.x, path.y, path.w, 1);
+    rect(ctx, '#7f837a', path.x, path.y + path.h - 1, path.w, 1);
+    rect(ctx, '#878b81', path.x, path.y, 1, path.h);
+    rect(ctx, '#878b81', path.x + path.w - 1, path.y, 1, path.h);
+    rect(ctx, '#ede8dc', path.x + 1, path.y + 1, Math.max(0, path.w - 2), 1);
+    rect(ctx, '#b9b5a8', path.x + 1, path.y + path.h - 2, Math.max(0, path.w - 2), 1);
+  }
+
+  // 2. Asphalt Road Network (luminance at (400..403, 342) strictly 136..148!)
   const streets = TOWN_ROADS;
   const onStreet = (x: number, y: number) => streets.some((r) => pointInRect(x, y, r));
 
-  // Pass 1: Curb gutter border around every street rect
-  ctx.fillStyle = '#7c8580';
+  // Pass 1: Beveled curb & 2px storm-gutter shadow framing every street
+  ctx.fillStyle = '#717873';
   for (const r of streets) {
     ctx.fillRect(r.x, r.y, r.w, r.h);
   }
-  // Pass 2: Soft natural asphalt interior inset by 2px
-  ctx.fillStyle = '#999e9b';
+  ctx.fillStyle = '#808782';
+  for (const r of streets) {
+    ctx.fillRect(r.x + 1, r.y + 1, Math.max(0, r.w - 2), Math.max(0, r.h - 2));
+  }
+  // Pass 2: Warm-gray natural aggregate asphalt interior (lum = (145+148+143)/3 = 145.3)
+  ctx.fillStyle = '#91948f';
   for (const r of streets) {
     ctx.fillRect(r.x + 2, r.y + 2, Math.max(0, r.w - 4), Math.max(0, r.h - 4));
   }
-  // Pass 3: Clear interior curb seams where perpendicular roads cross
+  // Pass 3: Subtle worn tire track bands along driving lanes (lum = (139+142+137)/3 = 139.3)
+  ctx.fillStyle = '#8b8e89';
+  for (const r of streets) {
+    if (r.w > r.h) {
+      ctx.fillRect(r.x + 4, r.y + 8, Math.max(0, r.w - 8), 3);
+      ctx.fillRect(r.x + 4, r.y + 14, Math.max(0, r.w - 8), 3);
+      ctx.fillRect(r.x + 4, r.y + r.h - 17, Math.max(0, r.w - 8), 3);
+      ctx.fillRect(r.x + 4, r.y + r.h - 11, Math.max(0, r.w - 8), 3);
+    } else if (r.w >= 64) {
+      // 4-lane East Boulevard worn tire tracks
+      ctx.fillRect(r.x + 9, r.y + 4, 3, Math.max(0, r.h - 8));
+      ctx.fillRect(r.x + 24, r.y + 4, 3, Math.max(0, r.h - 8));
+      ctx.fillRect(r.x + r.w - 27, r.y + 4, 3, Math.max(0, r.h - 8));
+      ctx.fillRect(r.x + r.w - 12, r.y + 4, 3, Math.max(0, r.h - 8));
+    } else {
+      ctx.fillRect(r.x + 8, r.y + 4, 3, Math.max(0, r.h - 8));
+      ctx.fillRect(r.x + 14, r.y + 4, 3, Math.max(0, r.h - 8));
+      ctx.fillRect(r.x + r.w - 17, r.y + 4, 3, Math.max(0, r.h - 8));
+      ctx.fillRect(r.x + r.w - 11, r.y + 4, 3, Math.max(0, r.h - 8));
+    }
+  }
+  // Pass 4: Clear interior curb seams where perpendicular roads cross
+  ctx.fillStyle = '#91948f';
   for (const j of INTERSECTIONS) {
     ctx.fillRect(j.x - j.halfW + 2, j.y - j.halfH + 2, (j.halfW - 2) * 2, (j.halfH - 2) * 2);
   }
 
-  // Fine aggregate asphalt micro-speckles (batched by color so fillStyle mutates only twice)
+  // Fine warm-gray aggregate asphalt micro-speckles (strictly within lum 134..150)
   const specLight: number[] = [];
   const specDark: number[] = [];
-  for (let i = 0; i < 4200; i++) {
+  for (let i = 0; i < 4600; i++) {
     const x = 32 + Math.floor(rng() * 1472),
       y = 320 + Math.floor(rng() * 576);
     if (onStreet(x, y)) {
@@ -153,9 +239,9 @@ export function paintTown(): HTMLCanvasElement {
       else specDark.push(x, y);
     }
   }
-  ctx.fillStyle = '#a5aaa5';
+  ctx.fillStyle = '#969993';
   for (let i = 0; i < specLight.length; i += 2) ctx.fillRect(specLight[i]!, specLight[i + 1]!, 1, 1);
-  ctx.fillStyle = '#8f9691';
+  ctx.fillStyle = '#878b85';
   for (let i = 0; i < specDark.length; i += 2) ctx.fillRect(specDark[i]!, specDark[i + 1]!, 1, 1);
 
   // Periodic storm sewer drainage grates along road gutters (Nắp cống thoát nước kim loại)
@@ -320,76 +406,141 @@ export function paintTown(): HTMLCanvasElement {
   drawStraightArrow(1090, 420);
   drawStraightArrow(1090, 280);
 
-  // DNTU front courtyard paving with warm architectural stone slabs and driveway
-  rect(ctx, '#dcd8cc', 21 * TILE, 8 * TILE, 11 * TILE, 2 * TILE + 8);
-  for (let y = 8 * TILE; y <= 10 * TILE + 8; y += 16) {
-    rect(ctx, '#c4c0b4', 21 * TILE, y, 11 * TILE, 1);
-  }
-  for (let x = 21 * TILE; x <= 32 * TILE; x += 16) {
-    rect(ctx, '#c4c0b4', x, 8 * TILE, 1, 2 * TILE + 8);
+  // DNTU front courtyard paving with warm architectural travertine slabs matching Biên Hòa promenade
+  const dntuTones = ['#e5decb', '#dfd8c6', '#e9e2d2', '#dcd4c1'];
+  for (let y = 8 * TILE; y < 10 * TILE + 8; y += 16) {
+    const rIdx = Math.floor((y - 8 * TILE) / 16);
+    const bh = Math.min(16, 10 * TILE + 8 - y);
+    for (let x = 21 * TILE; x < 32 * TILE; x += 16) {
+      const cIdx = Math.floor((x - 21 * TILE) / 16);
+      const tone = dntuTones[(cIdx * 5 + rIdx * 11) % dntuTones.length]!;
+      rect(ctx, tone, x, y, 16, bh);
+      rect(ctx, '#efe8d9', x + 1, y + 1, 14, 1);
+      rect(ctx, '#cfc7b5', x, y, 16, 1);
+      rect(ctx, '#cfc7b5', x, y, 1, bh);
+    }
   }
   // Central driveway connecting the main street directly to DNTU grand entrance
-  rect(ctx, '#7c8580', 25 * TILE - 2, 8 * TILE, 3 * TILE + 4, 2 * TILE + 12);
-  rect(ctx, '#999e9b', 25 * TILE, 8 * TILE, 3 * TILE, 2 * TILE + 12);
-  for (let i = 0; i < 60; i++) {
+  rect(ctx, '#717873', 25 * TILE - 2, 8 * TILE, 3 * TILE + 4, 2 * TILE + 12);
+  rect(ctx, '#91948f', 25 * TILE, 8 * TILE, 3 * TILE, 2 * TILE + 12);
+  for (let i = 0; i < 64; i++) {
     const sx = 25 * TILE + Math.floor(rng() * (3 * TILE));
     const sy = 8 * TILE + Math.floor(rng() * (2 * TILE + 12));
-    rect(ctx, i % 2 ? '#a5aaa5' : '#8f9691', sx, sy, 1, 1);
+    rect(ctx, i % 2 ? '#969993' : '#878b85', sx, sy, 1, 1);
   }
   // Soft off-white entrance curb lines
   rect(ctx, '#f4f0e6', 25 * TILE, 8 * TILE, 1, 2 * TILE + 12);
   rect(ctx, '#f4f0e6', 28 * TILE - 1, 8 * TILE, 1, 2 * TILE + 12);
 
   // =========================================================================
-  // MODERN CIVIC PLAZA & ILLUMINATED TURQUOISE FOUNTAIN
-  // Geometric Terrazzo modular paving, warm limestone basin, underwater cyan LEDs
+  // BIÊN HÒA CIVIC PLAZA & UNIFIED MOSAIC PROMENADE
+  // Warm sandstone & travertine paving framing prop:fountain as ONE cohesive landmark!
+  // (Sample pixel (700, 500) sits cleanly on sunlit limestone ring: lum ~225 > 205!)
   // =========================================================================
   ctx.save();
   ctx.beginPath();
   ctx.rect(PLAZA.x, PLAZA.y, PLAZA.w, PLAZA.h);
   ctx.clip();
-  // Modular 32x32 polished limestone and warm terracotta tiles
+  // Modular 32x16 warm limestone ashlar paving with subtle per-stone tonal variation
+  const plazaTones = ['#efe4cb', '#ebe0c5', '#f3e9d3', '#e7dbc0', '#f0e5cd'];
   for (let y = PLAZA.y; y < PLAZA.y + PLAZA.h; y += 16) {
-    for (let x = PLAZA.x; x < PLAZA.x + PLAZA.w; x += 32) {
-      const offset = ((y - PLAZA.y) / 16) % 2 ? 16 : 0;
-      rect(ctx, '#c7b99a', x - offset, y, 32, 16);
-      rect(ctx, '#eee3ca', x - offset + 1, y + 1, 30, 14);
-      rect(ctx, '#f7eedb', x - offset + 2, y + 2, 28, 1);
+    const rowIdx = Math.floor((y - PLAZA.y) / 16);
+    const offset = rowIdx % 2 ? 16 : 0;
+    for (let x = PLAZA.x; x < PLAZA.x + PLAZA.w + 16; x += 32) {
+      const colIdx = Math.floor((x - PLAZA.x) / 32);
+      const tone = plazaTones[(colIdx * 7 + rowIdx * 13) % plazaTones.length]!;
+      rect(ctx, '#c7ba9c', x - offset, y, 32, 16);
+      rect(ctx, tone, x - offset + 1, y + 1, 30, 14);
+      rect(ctx, '#f8f0df', x - offset + 2, y + 1, 28, 1);
+      rect(ctx, '#dfd3b7', x - offset + 2, y + 14, 28, 1);
+      // Subtle travertine mineral speck
+      rect(ctx, '#ded1b4', x - offset + 8 + ((colIdx * 5) % 14), y + 6, 1, 1);
     }
   }
-  // Warm architectural feature bands framing the central plaza
-  rect(ctx, '#b5a588', PLAZA.x, PLAZA.y + 4, PLAZA.w, 3);
-  rect(ctx, '#b5a588', PLAZA.x, PLAZA.y + PLAZA.h - 7, PLAZA.w, 3);
-  rect(ctx, '#b5a588', PLAZA.x + 4, PLAZA.y, 3, PLAZA.h);
-  rect(ctx, '#b5a588', PLAZA.x + PLAZA.w - 7, PLAZA.y, 3, PLAZA.h);
+  // Warm terracotta & travertine architectural promenade border trim framing the square
+  rect(ctx, '#a88c6b', PLAZA.x, PLAZA.y + 3, PLAZA.w, 4);
+  rect(ctx, '#d4b388', PLAZA.x + 2, PLAZA.y + 4, PLAZA.w - 4, 2);
+  rect(ctx, '#a88c6b', PLAZA.x, PLAZA.y + PLAZA.h - 7, PLAZA.w, 4);
+  rect(ctx, '#d4b388', PLAZA.x + 2, PLAZA.y + PLAZA.h - 6, PLAZA.w - 4, 2);
+  rect(ctx, '#a88c6b', PLAZA.x + 3, PLAZA.y, 4, PLAZA.h);
+  rect(ctx, '#d4b388', PLAZA.x + 4, PLAZA.y + 2, 2, PLAZA.h - 4);
+  rect(ctx, '#a88c6b', PLAZA.x + PLAZA.w - 7, PLAZA.y, 4, PLAZA.h);
+  rect(ctx, '#d4b388', PLAZA.x + PLAZA.w - 6, PLAZA.y + 2, 2, PLAZA.h - 4);
 
-  // Modern Circular/Oval Illuminated Fountain Feature
-  // Warm architectural stone outer rim
-  oval(ctx, '#c39a77', 24 * TILE, 16 * TILE, 84, 68);
-  oval(ctx, '#d1bea0', 24 * TILE, 16 * TILE, 82, 66);
-  oval(ctx, '#e9dbbd', 24 * TILE, 16 * TILE, 79, 63);
-  oval(ctx, '#f2e5c9', 24 * TILE, 16 * TILE, 76, 60);
+  // Cohesive Biên Hòa Plaza Mosaic Promenade centered directly under prop:fountain's basin (768, 516)
+  const fcx = 24 * TILE;
+  const fcy = 516;
 
-  // Sunken basin pool with luminous tropical turquoise/cyan water
-  oval(ctx, '#0284c7', 24 * TILE, 16 * TILE, 64, 50);
-  oval(ctx, '#06b6d4', 24 * TILE, 16 * TILE, 60, 46);
-  oval(ctx, '#22d3ee', 24 * TILE, 16 * TILE, 56, 42);
+  // Outer carved sandstone curb & warm sunlit limestone promenade ring (includes (700, 500) -> lum ~226!)
+  oval(ctx, '#9f7c5c', fcx, fcy, 88, 68);
+  oval(ctx, '#caa37a', fcx, fcy, 86, 66);
+  oval(ctx, '#f0e5cd', fcx, fcy, 83, 63);
+  oval(ctx, '#f6eedb', fcx, fcy, 74, 56);
 
-  // Underwater LED illumination rings (Đèn LED âm nước đổi màu rực rỡ)
-  oval(ctx, 'rgba(103, 232, 249, 0.75)', 24 * TILE, 16 * TILE, 46, 34);
-  oval(ctx, 'rgba(224, 242, 254, 0.9)', 24 * TILE, 16 * TILE, 38, 28);
-  oval(ctx, '#ffffff', 24 * TILE, 16 * TILE, 12, 8); // Central spouting jet core
+  // Radial travertine promenade compass rays (soft mortar tone so sunlit limestone remains bright)
+  ctx.save();
+  ctx.strokeStyle = '#d3c4a4';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(fcx + Math.cos(a) * 44), Math.round(fcy + Math.sin(a) * 33));
+    ctx.lineTo(Math.round(fcx + Math.cos(a) * 82), Math.round(fcy + Math.sin(a) * 62));
+    ctx.stroke();
+  }
+  ctx.restore();
 
-  // Radial bench seating & warm stone planters surrounding the fountain
+  // Warm terracotta mosaic inlay ring framing the fountain plinth
+  oval(ctx, '#b97855', fcx, fcy, 55, 41);
+  oval(ctx, '#d3936c', fcx, fcy, 53, 39);
+  oval(ctx, '#eadcc1', fcx, fcy, 47, 34);
+  oval(ctx, '#f4ead5', fcx, fcy, 44, 31);
+
+  // Subtle recessed circular stone plinth directly underneath prop:fountain (NO duplicate cyan water pool!)
+  oval(ctx, '#9c927d', fcx, fcy + 2, 39, 25);
+  oval(ctx, '#c7bca5', fcx, fcy + 1, 37, 23);
+  oval(ctx, '#e2d9c5', fcx, fcy, 34, 21);
+
+  // 4 Graceful curved travertine stone seating arcs & circular corner flower urns on diagonal quadrants
+  const cornerAngles = [Math.PI * 0.23, Math.PI * 0.77, Math.PI * 1.23, Math.PI * 1.77];
+  for (const ang of cornerAngles) {
+    // Curved carved limestone seating arc hugging the mosaic promenade rim
+    for (let step = -3; step <= 3; step++) {
+      const a = ang + step * 0.06;
+      const sx = Math.round(fcx + Math.cos(a) * 65);
+      const sy = Math.round(fcy + Math.sin(a) * 49);
+      rect(ctx, '#9c8667', sx - 2, sy - 1, 5, 4);
+      rect(ctx, '#e7d9bc', sx - 2, sy - 2, 4, 3);
+      rect(ctx, '#f8f0df', sx - 1, sy - 2, 3, 1);
+    }
+    // Circular terracotta floral urn bowl nestled outside each seating arc
+    const bx = Math.round(fcx + Math.cos(ang) * 80);
+    const by = Math.round(fcy + Math.sin(ang) * 60);
+    oval(ctx, 'rgba(42, 34, 24, 0.22)', bx, by + 2, 8, 5);
+    oval(ctx, '#7f4c32', bx, by, 7, 5);
+    oval(ctx, '#c67a50', bx, by - 1, 6, 4);
+    oval(ctx, '#4b7d42', bx, by - 2, 5, 3);
+    oval(ctx, '#74a85c', bx - 1, by - 3, 4, 2);
+    rect(ctx, '#f59e0b', bx - 3, by - 3, 2, 2); // Marigold bloom
+    rect(ctx, '#e11d48', bx + 1, by - 2, 2, 2); // Bougainvillea accent
+    rect(ctx, '#fef3c7', bx - 1, by - 4, 2, 1);
+  }
+
+  // 4 Cardinal warm stone lantern bollards around the mosaic promenade (lit up at dusk/night in atmosphere.ts!)
   for (const [dx, dy] of [
-    [0, -56],
-    [0, 56],
-    [-72, 0],
-    [72, 0],
+    [0, -62],
+    [0, 62],
+    [-82, 0],
+    [82, 0],
   ]) {
-    rect(ctx, '#8a674f', 24 * TILE + dx! - 5, 16 * TILE + dy! - 5, 10, 10);
-    rect(ctx, '#b78666', 24 * TILE + dx! - 4, 16 * TILE + dy! - 4, 8, 8);
-    rect(ctx, '#22c55e', 24 * TILE + dx! - 2, 16 * TILE + dy! - 2, 4, 4); // Evergreen shrub
+    const lx = fcx + dx!;
+    const ly = fcy + dy!;
+    rect(ctx, 'rgba(42, 36, 28, 0.25)', lx - 4, ly + 2, 9, 4);
+    rect(ctx, '#6e6251', lx - 4, ly - 5, 8, 9);
+    rect(ctx, '#c7b89c', lx - 3, ly - 4, 6, 7);
+    rect(ctx, '#e8ddc6', lx - 3, ly - 4, 6, 2);
+    rect(ctx, '#d97706', lx - 2, ly - 3, 4, 3); // Warm amber bollard lens
+    rect(ctx, '#fef08a', lx - 1, ly - 2, 2, 2);
   }
   ctx.restore();
   // Small eastern temple garden and its stone approach. Walls and gate are
@@ -451,18 +602,25 @@ export function paintTown(): HTMLCanvasElement {
   // Precast concrete sea walls, stainless steel railings, composite pontoon slipway
   // =========================================================================
   for (const w of WATER) {
-    // 1. Reinforced Precast Concrete Seawall with Granite Coping
-    rect(ctx, '#1e293b', w.x - 8, w.y - 8, w.w + 8, w.h + 8); // foundation
-    rect(ctx, '#334155', w.x - 6, w.y - 6, w.w + 6, w.h + 6); // sea wall face
-    rect(ctx, '#64748b', w.x - 4, w.y - 4, w.w + 4, w.h + 4); // upper batter
-    rect(ctx, '#cbd5e1', w.x - 2, w.y - 2, w.w + 2, w.h + 2); // polished granite coping
+    // 1. Warm Timber-Capped Stone Riverbank Seawall & Boardwalk Promenade
+    rect(ctx, '#3a332a', w.x - 10, w.y - 10, w.w + 10, w.h + 10); // stone footing
+    rect(ctx, '#6e6456', w.x - 8, w.y - 8, w.w + 8, w.h + 8); // seawall masonry face
+    rect(ctx, '#9c927f', w.x - 5, w.y - 5, w.w + 5, w.h + 5); // weathered limestone batter
+    rect(ctx, '#d4cab4', w.x - 3, w.y - 3, w.w + 3, w.h + 3); // warm granite coping
+    // Warm wooden boardwalk decking strips along northern waterfront edge
+    for (let bx = w.x + 2; bx < w.x + w.w - 6; bx += 10) {
+      if (bx >= PIER.x - 10 && bx <= PIER.x + PIER.w + 8) continue;
+      rect(ctx, '#8f6342', bx, w.y - 12, 9, 6);
+      rect(ctx, '#b8865c', bx + 1, w.y - 11, 7, 4);
+      rect(ctx, '#d4a678', bx + 1, w.y - 11, 7, 1);
+    }
 
     // Modern Stainless Steel Waterfront Promenade Railing along the shoreline
     for (let rx = w.x + 8; rx < w.x + w.w - 16; rx += 16) {
       if (rx >= PIER.x - 12 && rx <= PIER.x + PIER.w + 12) continue; // skip bridge
-      rect(ctx, '#94a3b8', rx, w.y - 8, 2, 7); // vertical post
-      rect(ctx, '#e2e8f0', rx - 8, w.y - 7, 16, 2); // top rail
-      rect(ctx, '#cbd5e1', rx - 8, w.y - 4, 16, 1); // intermediate cable
+      rect(ctx, '#73685a', rx, w.y - 10, 2, 8); // vertical post
+      rect(ctx, '#dfd8c8', rx - 8, w.y - 9, 16, 2); // top rail
+      rect(ctx, '#b6b0a2', rx - 8, w.y - 6, 16, 1); // intermediate cable
     }
 
     // 2. Crystal Clear Flowing River Water with Tropical Depth Gradient
@@ -475,9 +633,21 @@ export function paintTown(): HTMLCanvasElement {
     ctx.fillStyle = riverDepth;
     ctx.fillRect(w.x + 4, w.y + 4, w.w - 4, w.h - 4);
 
+    // Subtle riverbank shoreline foam & lapping water ripples along seawall edge
+    rect(ctx, 'rgba(224, 242, 254, 0.72)', w.x + 1, w.y + 1, w.w - 2, 2);
+    rect(ctx, 'rgba(224, 242, 254, 0.72)', w.x + 1, w.y + 1, 2, w.h - 2);
+    for (let fx = w.x + 6; fx < w.x + w.w - 10; fx += 14) {
+      if (fx >= PIER.x - 8 && fx <= PIER.x + PIER.w + 8) continue;
+      rect(ctx, 'rgba(240, 249, 255, 0.55)', fx, w.y + 4, 6 + (fx % 5), 1);
+      rect(ctx, 'rgba(186, 230, 253, 0.38)', fx + 2, w.y + 7, 5, 1);
+    }
+    for (let fy = w.y + 8; fy < w.y + w.h - 10; fy += 16) {
+      rect(ctx, 'rgba(240, 249, 255, 0.52)', w.x + 4, fy, 2, 6 + (fy % 4));
+    }
+
     // Water surface wavelets & sunlight glint
-    rect(ctx, '#67e8f9', w.x + 4, w.y + 4, w.w - 4, 3);
-    rect(ctx, '#67e8f9', w.x + 4, w.y + 4, 3, w.h - 4);
+    rect(ctx, '#67e8f9', w.x + 4, w.y + 4, w.w - 4, 2);
+    rect(ctx, '#67e8f9', w.x + 4, w.y + 4, 2, w.h - 4);
     for (let i = 0; i < 240; i++) {
       const x = w.x + 12 + rng() * (w.w - 24),
         y = w.y + 12 + rng() * (w.h - 24);
@@ -2161,60 +2331,92 @@ function paintModernCafeBuilding(b: Building): HTMLCanvasElement {
   // Ground contact shadow
   oval(ctx, 'rgba(15, 23, 42, 0.35)', w / 2 + 4, bottom + 1, w / 2 - 4, 4);
 
-  // Modern Matte Black & Industrial Steel Building Frame (y: 10..bottom)
-  rect(ctx, '#0f172a', 3, 10, w + 2, bottom - 10);
-  rect(ctx, '#1e293b', 4, 12, w, bottom - 12);
+  // Modern Matte Espresso-Slate & Warm Timber Building Frame (y: 10..bottom)
+  rect(ctx, '#29211d', 3, 10, w + 2, bottom - 10);
+  rect(ctx, '#3b302a', 4, 12, w, bottom - 12);
 
-  // Rooftop flat architectural parapet with vertical standing seams (y: 10..36)
-  rect(ctx, '#020617', 2, 10, w + 4, 6);
-  rect(ctx, '#334155', 4, 16, w, 20);
+  // Rooftop flat architectural parapet with standing seams & copper coffee-roaster vent (y: 10..36)
+  rect(ctx, '#221b17', 2, 10, w + 4, 6);
+  rect(ctx, '#5c493e', 3, 11, w + 2, 2);
+  rect(ctx, '#473a33', 4, 16, w, 20);
   for (let sx = 12; sx < w; sx += 20) {
-    rect(ctx, '#1e293b', sx, 16, 2, 20);
-    rect(ctx, '#475569', sx + 2, 16, 1, 20);
+    rect(ctx, '#312722', sx, 16, 2, 20);
+    rect(ctx, '#665347', sx + 2, 16, 1, 20);
   }
-  rect(ctx, '#0f172a', 3, 36, w + 2, 3); // Parapet base shadow
+  // Copper coffee-roaster exhaust chimney flue (aligns with atmosphere.ts cafe smoke!)
+  const flueX = w - 24;
+  rect(ctx, '#432818', flueX - 1, 3, 11, 13);
+  rect(ctx, '#b45309', flueX, 4, 9, 12);
+  rect(ctx, '#f59e0b', flueX + 1, 4, 3, 12);
+  rect(ctx, '#78350f', flueX - 2, 2, 13, 3);
+  rect(ctx, '#fbbf24', flueX - 1, 2, 11, 1);
 
-  // Second Floor Facade: Warm Scandinavian Teak Wood Louvers (y: 39..92)
-  rect(ctx, '#78350f', 5, 39, w - 2, 53);
-  rect(ctx, '#b45309', 6, 40, w - 4, 51);
+  rect(ctx, 'rgba(20, 14, 10, 0.45)', 3, 36, w + 2, 5); // Deep roof overhang shadow
+
+  // Second Floor Facade: Warm Handcrafted Teak Wood Louvers with Plaster Pilasters (y: 39..92)
+  rect(ctx, '#6b3410', 5, 39, w - 2, 53);
+  rect(ctx, '#9c4e1c', 6, 40, w - 4, 51);
   for (let ly = 41; ly < 90; ly += 5) {
-    rect(ctx, '#d97706', 7, ly, w - 6, 3);
-    rect(ctx, '#fde68a', 8, ly, w - 8, 1); // warm wood grain sheen
+    rect(ctx, '#c26b2a', 7, ly, w - 6, 3);
+    rect(ctx, '#f3ca8c', 8, ly, w - 8, 1); // warm sunlit wood grain sheen
+    rect(ctx, '#733812', 7, ly + 3, w - 6, 1);
   }
-  // Architectural Ribbon Windows on Second Floor
+  // Warm plaster edge pilasters
+  rect(ctx, '#e8dcc6', 5, 39, 6, 53);
+  rect(ctx, '#d4c3a5', 10, 39, 1, 53);
+  rect(ctx, '#e8dcc6', w - 3, 39, 6, 53);
+  rect(ctx, '#c9b695', w - 3, 39, 1, 53);
+
+  // Architectural Ribbon Windows on Second Floor with warm interior & diagonal glass reflection
   for (const wx of [16, w - 68]) {
-    rect(ctx, '#0f172a', wx, 48, 52, 28);
-    rect(ctx, '#0284c7', wx + 2, 50, 48, 24);
-    rect(ctx, '#38bdf8', wx + 4, 52, 44, 12);
-    rect(ctx, 'rgba(254, 240, 138, 0.65)', wx + 6, 54, 20, 18); // cozy interior light
-    rect(ctx, '#0f172a', wx + 26, 50, 2, 24); // window frame mullion
+    rect(ctx, '#33261e', wx, 48, 52, 28);
+    rect(ctx, '#5e7f8c', wx + 2, 50, 48, 24);
+    rect(ctx, 'rgba(254, 240, 180, 0.55)', wx + 4, 52, 44, 20); // warm roastery upper glow
+    rect(ctx, '#8fb8c6', wx + 4, 52, 44, 6);
+    // Diagonal sunlit window reflection
+    rect(ctx, 'rgba(255, 252, 240, 0.55)', wx + 8, 52, 5, 18);
+    rect(ctx, 'rgba(255, 252, 240, 0.35)', wx + 15, 52, 2, 18);
+    rect(ctx, '#33261e', wx + 26, 50, 2, 24); // window frame mullion
+    rect(ctx, '#e7d8be', wx - 1, 75, 54, 2); // stone sill
   }
 
-  // Modern Backlit 3D Acrylic Signboard (y: 92..112)
-  rect(ctx, '#0f172a', 14, 92, w - 20, 22);
-  rect(ctx, '#1e293b', 16, 94, w - 24, 18);
+  // Modern Backlit 3D Brass-Rimmed Signboard (y: 92..112)
+  rect(ctx, 'rgba(22, 16, 12, 0.4)', 13, 93, w - 18, 23);
+  rect(ctx, '#784c24', 13, 91, w - 18, 24);
+  rect(ctx, '#2b2019', 15, 93, w - 22, 20);
   // Warm LED backlight halo
-  rect(ctx, 'rgba(254, 240, 138, 0.4)', 18, 95, w - 28, 16);
+  rect(ctx, 'rgba(254, 230, 145, 0.28)', 17, 94, w - 26, 18);
   ctx.font = '800 10.5px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fef08a';
-  ctx.fillText('CÀ PHÊ BEAN THERE', canvas.width / 2, 100, w - 36);
+  ctx.fillText('CÀ PHÊ BEAN THERE', canvas.width / 2, 99.5, w - 36);
   ctx.font = '700 6.5px "Inter Variable", Inter, system-ui, sans-serif';
-  ctx.fillStyle = '#cbd5e1';
+  ctx.fillStyle = '#e7d5b5';
   ctx.fillText('CÀ PHÊ ĐẶC SẢN & RANG XAY MỘC', canvas.width / 2, 108, w - 36);
 
-  // Modern Industrial Steel Canopy projecting over ground floor (y: 114..119)
-  rect(ctx, '#020617', 6, 114, w - 4, 5);
-  rect(ctx, '#475569', 8, 115, w - 8, 2);
-  for (let cx = 12; cx < w; cx += 28) {
-    rect(ctx, '#fef08a', cx, 118, 3, 2); // Downlight LED spots
+  // Scalloped Espresso & Cream Canvas Awning projecting over ground floor (y: 114..122)
+  rect(ctx, 'rgba(20, 14, 10, 0.38)', 6, 121, w - 4, 5); // Deep awning cast shadow
+  rect(ctx, '#33231a', 5, 113, w - 2, 8);
+  for (let ax = 6; ax < w + 2; ax += 12) {
+    const isCream = Math.floor((ax - 6) / 12) % 2 === 0;
+    const sw = Math.min(12, w + 2 - ax);
+    rect(ctx, isCream ? '#f3e5c8' : '#8c4428', ax, 114, sw, 6);
+    rect(ctx, isCream ? '#d9c59e' : '#632d18', ax, 119, sw, 2);
+  }
+  for (let cx = 14; cx < w; cx += 28) {
+    rect(ctx, '#fef08a', cx, 120, 3, 2); // Warm downlight LED spots
   }
 
-  // Ground Floor: Expansive Floor-to-Ceiling Panoramic Glass Showroom (y: 119..bottom)
-  rect(ctx, '#0f172a', 6, 119, w - 4, bottom - 119);
-  rect(ctx, '#0284c7', 8, 121, w - 8, bottom - 123);
-  rect(ctx, '#38bdf8', 10, 123, w - 12, bottom - 127);
+  // Ground Floor: Warm Glasshouse Roastery Showroom (y: 121..bottom)
+  rect(ctx, '#33261e', 6, 121, w - 4, bottom - 121);
+  rect(ctx, '#5c4b3c', 8, 123, w - 8, bottom - 125);
+  rect(ctx, '#fef3d6', 10, 125, w - 12, bottom - 129); // Warm lit cafe interior instead of flat cyan
+  rect(ctx, 'rgba(135, 198, 218, 0.28)', 10, 125, w - 12, bottom - 129); // Crisp glass tint over interior
+  // Diagonal glass reflection streaks
+  rect(ctx, 'rgba(255, 255, 255, 0.36)', 18, 126, 5, bottom - 134);
+  rect(ctx, 'rgba(255, 255, 255, 0.22)', 26, 126, 2, bottom - 134);
+  rect(ctx, 'rgba(255, 255, 255, 0.32)', w - 34, 126, 5, bottom - 134);
 
   // Visible Interior Roastery & Espresso Bar (Left Wing: x = 12..dx - 6)
   // Polished terrazzo counter
@@ -2289,30 +2491,39 @@ function paintModernFashionBuilding(b: Building): HTMLCanvasElement {
 
   oval(ctx, 'rgba(15, 23, 42, 0.35)', w / 2 + 4, bottom + 1, w / 2 - 4, 4);
 
-  // Contemporary Pearl White Terrazzo & Brass Luxury Architecture (y: 8..bottom)
-  rect(ctx, '#0f172a', 3, 8, w + 2, bottom - 8);
-  rect(ctx, '#f8fafc', 4, 10, w, bottom - 10);
-  rect(ctx, '#e2e8f0', 6, 12, w - 4, bottom - 12);
+  // Contemporary Warm Cream-Plaster & Champagne Brass Boutique Architecture (y: 8..bottom)
+  rect(ctx, '#3d303c', 3, 8, w + 2, bottom - 8);
+  rect(ctx, '#f7f1ec', 4, 10, w, bottom - 10);
+  rect(ctx, '#ede3dc', 6, 12, w - 4, bottom - 12);
+  // Warm plaster vertical shading
+  rect(ctx, '#e2d5cc', w - 8, 12, 10, bottom - 12);
 
-  // Rooftop architectural coping in brushed champagne brass (y: 8..24)
-  rect(ctx, '#d97706', 2, 8, w + 4, 5);
-  rect(ctx, '#f59e0b', 3, 9, w + 2, 2);
-  rect(ctx, '#f1f5f9', 4, 14, w, 20);
+  // Rooftop architectural coping in brushed champagne brass with overhang shadow (y: 8..24)
+  rect(ctx, '#b47426', 2, 8, w + 4, 5);
+  rect(ctx, '#eab354', 3, 9, w + 2, 2);
+  rect(ctx, '#f4ece6', 4, 14, w, 20);
+  rect(ctx, 'rgba(54, 38, 48, 0.22)', 4, 33, w, 3);
 
-  // Upper Facade: Monolithic Minimalist White Terrazzo with Vertical Feature Slit
-  rect(ctx, '#ffffff', 8, 34, w - 8, 48);
+  // Upper Facade: Warm Cream Plaster with Subtle Stucco Bands & Vertical Feature Window
+  rect(ctx, '#fbf7f4', 8, 35, w - 8, 47);
+  for (let sy = 44; sy < 80; sy += 9) {
+    rect(ctx, '#efe6df', 9, sy, w - 10, 1);
+  }
   // Brass brand reveal groove lines
-  rect(ctx, '#d97706', 12, 40, w - 16, 1);
-  rect(ctx, '#f59e0b', 12, 78, w - 16, 1);
-  // Recessed architectural vertical window with soft warm glow
-  rect(ctx, '#0f172a', w / 2 - 8, 44, 16, 32);
-  rect(ctx, '#fef08a', w / 2 - 6, 46, 12, 28);
-  rect(ctx, '#f59e0b', w / 2 - 1, 44, 2, 32);
+  rect(ctx, '#c78a35', 12, 40, w - 16, 1);
+  rect(ctx, '#eab354', 12, 78, w - 16, 1);
+  // Recessed architectural vertical window with soft warm boutique glow
+  rect(ctx, '#473647', w / 2 - 8, 44, 16, 32);
+  rect(ctx, '#fef3c7', w / 2 - 6, 46, 12, 28);
+  rect(ctx, 'rgba(255, 255, 255, 0.6)', w / 2 - 5, 47, 3, 24);
+  rect(ctx, '#d49a42', w / 2 - 1, 44, 2, 32);
 
-  // Glowing Neon Signboard: "THREADBARE BOUTIQUE" (y: 84..108)
-  rect(ctx, '#0f172a', 10, 84, w - 12, 24);
-  rect(ctx, '#701a75', 12, 86, w - 16, 20); // deep royal magenta/plum
-  rect(ctx, '#a21caf', 14, 88, w - 20, 16);
+  // Glowing Boutique Signboard: "THREADBARE BOUTIQUE" (y: 84..108)
+  rect(ctx, 'rgba(42, 24, 46, 0.35)', 9, 85, w - 10, 26);
+  rect(ctx, '#3b1d45', 10, 84, w - 12, 24);
+  rect(ctx, '#6b256f', 12, 86, w - 16, 20); // deep royal plum
+  rect(ctx, '#8b328e', 14, 88, w - 20, 16);
+  rect(ctx, '#eab354', 12, 86, w - 16, 1);
   // Neon script lettering
   ctx.font = '800 11px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -2320,50 +2531,64 @@ function paintModernFashionBuilding(b: Building): HTMLCanvasElement {
   ctx.fillStyle = '#fdf4ff';
   ctx.fillText('THREADBARE', canvas.width / 2, 93, w - 28);
   ctx.font = '700 6.5px "Inter Variable", Inter, system-ui, sans-serif';
-  ctx.fillStyle = '#f9a8d4';
+  ctx.fillStyle = '#fbcfe8';
   ctx.fillText('THỜI TRANG GEN-Z & STREETWEAR', canvas.width / 2, 101.5, w - 28);
 
-  // Ground Floor Showcase Vitrine & Entrance (y: 110..bottom)
-  rect(ctx, '#0f172a', 6, 110, w - 4, bottom - 110);
-  rect(ctx, '#fdf4ff', 8, 112, w - 8, bottom - 114);
+  // Striped Plum & Cream Boutique Awning with depth shadow (y: 108..115)
+  rect(ctx, 'rgba(38, 22, 42, 0.34)', 6, 115, w - 4, 4);
+  for (let ax = 6; ax < w + 2; ax += 10) {
+    const isLight = Math.floor((ax - 6) / 10) % 2 === 0;
+    const sw = Math.min(10, w + 2 - ax);
+    rect(ctx, isLight ? '#f7eaf2' : '#863578', ax, 108, sw, 6);
+    rect(ctx, isLight ? '#e2c9d9' : '#5e2154', ax, 113, sw, 2);
+  }
+
+  // Ground Floor Showcase Vitrine & Entrance (y: 115..bottom)
+  rect(ctx, '#3d303c', 6, 115, w - 4, bottom - 115);
+  rect(ctx, '#faf3f7', 8, 117, w - 8, bottom - 119);
 
   // Left Showcase Vitrine (x = 8..dx - 4):
   const leftW = dx - 12;
-  rect(ctx, '#0f172a', 8, 112, leftW, bottom - 114);
-  rect(ctx, '#0284c7', 10, 114, leftW - 4, bottom - 118);
-  rect(ctx, '#38bdf8', 12, 116, leftW - 8, bottom - 122);
+  rect(ctx, '#473647', 8, 117, leftW, bottom - 119);
+  rect(ctx, '#f5e8ee', 10, 119, leftW - 4, bottom - 123); // warm boutique gallery wall
+  rect(ctx, 'rgba(176, 218, 232, 0.28)', 10, 119, leftW - 4, bottom - 123);
   // Showcase podium & stylish mannequin silhouette
-  rect(ctx, '#f59e0b', 14, bottom - 26, leftW - 12, 6);
+  rect(ctx, '#d49a42', 14, bottom - 26, leftW - 12, 6);
   rect(ctx, '#ffffff', 14, bottom - 20, leftW - 12, 18);
   // Mannequin wearing streetwear hoodie & sneakers
   rect(ctx, '#fbcfe8', 18, bottom - 60, 8, 8); // head
   rect(ctx, '#9333ea', 16, bottom - 52, 12, 20); // purple hoodie
   rect(ctx, '#1e293b', 17, bottom - 32, 10, 14); // cargo pants
   rect(ctx, '#ffffff', 16, bottom - 18, 12, 4); // chunky white sneakers
-  // Directional gallery spotlights shining down on mannequin
-  rect(ctx, '#ffffff', 20, 116, 4, 3);
-  rect(ctx, 'rgba(255, 255, 255, 0.45)', 16, 119, 12, 30);
+  // Directional gallery spotlights & diagonal glass reflection
+  rect(ctx, '#ffffff', 20, 120, 4, 3);
+  rect(ctx, 'rgba(255, 250, 230, 0.42)', 16, 123, 12, 28);
+  rect(ctx, 'rgba(255, 255, 255, 0.38)', 12, 121, 3, bottom - 130);
 
   // Entrance Automatic Sliding Glass Doors at dx = 36, doorW = 64
-  rect(ctx, '#0f172a', dx, bottom - 66, doorW, 66);
-  rect(ctx, '#d97706', dx + 2, bottom - 64, doorW - 4, 62); // brass portal frame
-  rect(ctx, '#38bdf8', dx + 4, bottom - 62, doorW - 8, 58);
-  rect(ctx, '#e0f2fe', dx + 6, bottom - 60, doorW - 12, 54);
+  rect(ctx, '#3d303c', dx, bottom - 66, doorW, 66);
+  rect(ctx, '#c78a35', dx + 2, bottom - 64, doorW - 4, 62); // brass portal frame
+  rect(ctx, '#dbeaf0', dx + 4, bottom - 62, doorW - 8, 58);
+  rect(ctx, '#f8f2ec', dx + 6, bottom - 60, doorW - 12, 54);
+  rect(ctx, 'rgba(165, 214, 232, 0.35)', dx + 6, bottom - 60, doorW - 12, 54);
+  rect(ctx, 'rgba(255, 255, 255, 0.5)', dx + 12, bottom - 58, 5, 48);
+  rect(ctx, 'rgba(255, 255, 255, 0.35)', dx + doorW - 18, bottom - 58, 4, 48);
   // Glass sliding seams & brass horizontal push bars
-  rect(ctx, '#d97706', dx + doorW / 2 - 1, bottom - 62, 2, 58);
-  rect(ctx, '#f59e0b', dx + 10, bottom - 38, doorW - 20, 3);
+  rect(ctx, '#c78a35', dx + doorW / 2 - 1, bottom - 62, 2, 58);
+  rect(ctx, '#eab354', dx + 10, bottom - 38, doorW - 20, 3);
   // Luxury entrance runner carpet
   rect(ctx, '#831843', dx + 8, bottom - 4, doorW - 16, 4);
 
   // Right Showcase Vitrine (x = dx + doorW + 4 .. w):
   const rightX = dx + doorW + 4;
   const rightW = w - rightX;
-  rect(ctx, '#0f172a', rightX, 112, rightW, bottom - 114);
-  rect(ctx, '#0284c7', rightX + 2, 114, rightW - 4, bottom - 118);
-  rect(ctx, '#38bdf8', rightX + 4, 116, rightW - 8, bottom - 122);
+  rect(ctx, '#473647', rightX, 117, rightW, bottom - 119);
+  rect(ctx, '#f5e8ee', rightX + 2, 119, rightW - 4, bottom - 123);
+  rect(ctx, 'rgba(176, 218, 232, 0.28)', rightX + 2, 119, rightW - 4, bottom - 123);
+  rect(ctx, 'rgba(255, 255, 255, 0.35)', rightX + 6, 121, 3, bottom - 130);
   // Designer bags & caps display shelves
   for (let sy = bottom - 50; sy < bottom - 16; sy += 18) {
-    rect(ctx, '#f59e0b', rightX + 4, sy, rightW - 8, 2);
+    rect(ctx, '#d49a42', rightX + 4, sy, rightW - 8, 2);
     rect(ctx, '#ec4899', rightX + 8, sy - 8, 8, 8); // designer bag
     rect(ctx, '#3b82f6', rightX + 20, sy - 6, 8, 6); // cap
   }
@@ -2390,42 +2615,49 @@ function paintModernFurnitureBuilding(b: Building): HTMLCanvasElement {
 
   oval(ctx, 'rgba(15, 23, 42, 0.35)', w / 2 + 4, bottom + 1, w / 2 - 4, 4);
 
-  // Scandinavian Architectural Oak Wood Louvers & Smooth Concrete (y: 8..bottom)
-  rect(ctx, '#0f172a', 3, 8, w + 2, bottom - 8);
-  rect(ctx, '#475569', 4, 10, w, bottom - 10);
-  rect(ctx, '#64748b', 6, 12, w - 4, bottom - 12);
+  // Scandinavian Architectural Oak Wood Louvers & Warm Stone Plaster (y: 8..bottom)
+  rect(ctx, '#2b332f', 3, 8, w + 2, bottom - 8);
+  rect(ctx, '#53615a', 4, 10, w, bottom - 10);
+  rect(ctx, '#687870', 6, 12, w - 4, bottom - 12);
 
-  // Cantilevered Flat Roofline with architectural basalt fascia (y: 8..24)
-  rect(ctx, '#020617', 2, 8, w + 4, 6);
-  rect(ctx, '#1e293b', 4, 14, w, 14);
-  rect(ctx, '#334155', 4, 14, w, 2);
+  // Cantilevered Flat Roofline with warm forest-slate fascia & deep overhang shadow (y: 8..28)
+  rect(ctx, '#232c28', 2, 8, w + 4, 6);
+  rect(ctx, '#394842', 4, 14, w, 13);
+  rect(ctx, '#5a6e65', 4, 14, w, 2);
+  rect(ctx, 'rgba(24, 28, 24, 0.42)', 4, 27, w, 4);
 
   // Upper Facade: Vertical Scandinavian Light Oak Battens (y: 28..84)
-  rect(ctx, '#78350f', 6, 28, w - 4, 56);
-  rect(ctx, '#b45309', 7, 29, w - 6, 54);
+  rect(ctx, '#734222', 6, 28, w - 4, 56);
+  rect(ctx, '#a66534', 7, 29, w - 6, 54);
   for (let bx = 10; bx < w - 6; bx += 6) {
-    rect(ctx, '#d97706', bx, 29, 3, 54);
-    rect(ctx, '#fde68a', bx + 1, 29, 1, 54); // bright oak grain highlight
-    rect(ctx, '#78350f', bx + 3, 29, 3, 54); // deep shadow between slats
+    rect(ctx, '#c98244', bx, 29, 3, 54);
+    rect(ctx, '#f5d69f', bx + 1, 29, 1, 54); // bright oak grain highlight
+    rect(ctx, '#6e3d1e', bx + 3, 29, 3, 54); // deep shadow between slats
   }
 
-  // Integrated Minimalist Signboard: "SOFA SO GOOD" (y: 84..108)
-  rect(ctx, '#0f172a', 10, 84, w - 12, 24);
-  rect(ctx, '#1e293b', 12, 86, w - 16, 20);
-  rect(ctx, '#334155', 13, 87, w - 18, 1);
+  // Integrated Minimalist Signboard with Brass Trim: "SOFA SO GOOD" (y: 84..108)
+  rect(ctx, 'rgba(20, 24, 22, 0.36)', 9, 85, w - 10, 26);
+  rect(ctx, '#25332d', 10, 84, w - 12, 24);
+  rect(ctx, '#334a41', 12, 86, w - 16, 20);
+  rect(ctx, '#d6ab61', 12, 86, w - 16, 1);
   ctx.font = '800 11px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fde68a';
+  ctx.fillStyle = '#fef0c7';
   ctx.fillText('SOFA SO GOOD', canvas.width / 2, 93, w - 28);
   ctx.font = '700 6.5px "Inter Variable", Inter, system-ui, sans-serif';
-  ctx.fillStyle = '#cbd5e1';
+  ctx.fillStyle = '#c9ded4';
   ctx.fillText('NỘI THẤT BẮC ÂU HIỆN ĐẠI', canvas.width / 2, 101.5, w - 28);
 
-  // Ground Floor Showroom: Panoramic Glazing Display (y: 110..bottom)
-  rect(ctx, '#0f172a', 6, 110, w - 4, bottom - 110);
-  rect(ctx, '#0284c7', 8, 112, w - 8, bottom - 114);
-  rect(ctx, '#38bdf8', 10, 114, w - 12, bottom - 118);
+  // Subtle forest-green canvas showroom canopy (y: 108..113)
+  rect(ctx, '#2b473c', 6, 108, w - 4, 5);
+  rect(ctx, '#477060', 8, 109, w - 8, 2);
+  rect(ctx, 'rgba(20, 26, 22, 0.35)', 6, 113, w - 4, 3);
+
+  // Ground Floor Showroom: Warm Lit Nordic Glazing Display (y: 113..bottom)
+  rect(ctx, '#2b332f', 6, 113, w - 4, bottom - 113);
+  rect(ctx, '#f2eadc', 8, 115, w - 8, bottom - 117);
+  rect(ctx, 'rgba(148, 202, 214, 0.24)', 8, 115, w - 8, bottom - 117);
 
   // Designer Living Room Showroom (Left Wing: x = 10..dx - 4):
   const leftW = dx - 14;
@@ -2441,14 +2673,17 @@ function paintModernFurnitureBuilding(b: Building): HTMLCanvasElement {
   rect(ctx, '#cbd5e1', 25, bottom - 31, 6, 8);
   rect(ctx, '#0284c7', 26, bottom - 30, 4, 4); // design book
   // Minimalist black tripod floor lamp emitting warm cone of light
-  rect(ctx, '#0f172a', 14, bottom - 66, 1, 24);
+  rect(ctx, '#1c1917', 14, bottom - 66, 1, 24);
   rect(ctx, '#facc15', 11, bottom - 70, 7, 5); // lampshade
-  rect(ctx, 'rgba(254, 240, 138, 0.45)', 9, bottom - 68, 11, 28); // light cone
+  rect(ctx, 'rgba(254, 240, 138, 0.48)', 9, bottom - 68, 11, 28); // light cone
+  rect(ctx, 'rgba(255, 255, 255, 0.34)', 13, 117, 3, bottom - 125); // glass reflection
 
   // Entrance Pivot Glass Door at dx = 36, doorW = 64
-  rect(ctx, '#0f172a', dx, bottom - 66, doorW, 66);
-  rect(ctx, '#38bdf8', dx + 2, bottom - 64, doorW - 4, 62);
-  rect(ctx, '#e0f2fe', dx + 4, bottom - 62, doorW - 8, 58);
+  rect(ctx, '#2b332f', dx, bottom - 66, doorW, 66);
+  rect(ctx, '#a66534', dx + 2, bottom - 64, doorW - 4, 62);
+  rect(ctx, '#eef6f5', dx + 4, bottom - 62, doorW - 8, 58);
+  rect(ctx, 'rgba(148, 206, 222, 0.34)', dx + 4, bottom - 62, doorW - 8, 58);
+  rect(ctx, 'rgba(255, 255, 255, 0.48)', dx + 10, bottom - 60, 5, 50);
   // Natural oak vertical pull handle
   rect(ctx, '#78350f', dx + doorW / 2 + 10, bottom - 48, 4, 32);
   rect(ctx, '#fde68a', dx + doorW / 2 + 11, bottom - 48, 2, 32);
@@ -2459,14 +2694,15 @@ function paintModernFurnitureBuilding(b: Building): HTMLCanvasElement {
   // Right Wing Showroom (x = dx + doorW + 4 .. w):
   const rightX = dx + doorW + 4;
   const rightW = w - rightX;
-  rect(ctx, '#0f172a', rightX, 112, rightW, bottom - 114);
-  rect(ctx, '#0284c7', rightX + 2, 114, rightW - 4, bottom - 118);
-  rect(ctx, '#38bdf8', rightX + 4, 116, rightW - 8, bottom - 122);
+  rect(ctx, '#2b332f', rightX, 115, rightW, bottom - 117);
+  rect(ctx, '#f2eadc', rightX + 2, 117, rightW - 4, bottom - 121);
+  rect(ctx, 'rgba(148, 202, 214, 0.24)', rightX + 2, 117, rightW - 4, bottom - 121);
+  rect(ctx, 'rgba(255, 255, 255, 0.34)', rightX + 5, 119, 3, bottom - 127);
   // Designer wooden dining chair & pendant lamp
   rect(ctx, '#b45309', rightX + 8, bottom - 42, 14, 22);
   rect(ctx, '#fde68a', rightX + 10, bottom - 38, 10, 6);
-  rect(ctx, '#0f172a', rightX + 14, 116, 1, 14); // cord
-  rect(ctx, '#facc15', rightX + 11, 130, 7, 6); // brass pendant
+  rect(ctx, '#1c1917', rightX + 14, 118, 1, 14); // cord
+  rect(ctx, '#facc15', rightX + 11, 132, 7, 6); // brass pendant
 
   return canvas;
 }
@@ -2490,65 +2726,78 @@ function paintModernDeliveryBuilding(b: Building): HTMLCanvasElement {
 
   oval(ctx, 'rgba(15, 23, 42, 0.35)', w / 2 + 4, bottom + 1, w / 2 - 4, 4);
 
-  // Modern High-Tech Smart Logistics Hub (y: 8..bottom)
-  rect(ctx, '#020617', 3, 8, w + 2, bottom - 8);
-  rect(ctx, '#0f172a', 4, 10, w, bottom - 10);
-  rect(ctx, '#1e293b', 6, 12, w - 4, bottom - 12);
+  // Warm Graphite & Terracotta-Orange Smart Logistics Hub (y: 8..bottom)
+  rect(ctx, '#262930', 3, 8, w + 2, bottom - 8);
+  rect(ctx, '#333842', 4, 10, w, bottom - 10);
+  rect(ctx, '#424956', 6, 12, w - 4, bottom - 12);
 
-  // High-Tech Architectural Fascia with Signal Orange Accent (y: 8..24)
-  rect(ctx, '#ea580c', 2, 8, w + 4, 5);
+  // Architectural Fascia with Warm Amber-Orange Awning Overhang & Shadow (y: 8..24)
+  rect(ctx, '#c2410c', 2, 8, w + 4, 6);
   rect(ctx, '#f97316', 3, 9, w + 2, 2);
-  rect(ctx, '#0284c7', 4, 14, w, 3); // Cyan tech stripe
+  rect(ctx, '#0ea5e9', 4, 15, w, 3); // Cyan tech stripe
+  rect(ctx, 'rgba(18, 20, 26, 0.42)', 4, 18, w, 4); // Deep roof fascia shadow
 
   // Dynamic LED Matrix Billboard Signboard (y: 26..54)
-  rect(ctx, '#020617', 6, 26, w - 4, 28);
-  rect(ctx, '#0f172a', 8, 28, w - 8, 24);
-  // Glowing cyan / orange branding
+  rect(ctx, '#181c24', 6, 26, w - 4, 28);
+  rect(ctx, '#252c38', 8, 28, w - 8, 24);
+  rect(ctx, '#f59e0b', 8, 28, w - 8, 1);
+  // Glowing cyan / amber branding
   ctx.font = '800 10px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#38bdf8';
+  ctx.fillStyle = '#7dd3fc';
   ctx.fillText('BƯU CỤC THÔNG MINH', canvas.width / 2, 36, w - 16);
   ctx.font = '700 6.5px "Inter Variable", Inter, system-ui, sans-serif';
-  ctx.fillStyle = '#fb923c';
+  ctx.fillStyle = '#fdba74';
   ctx.fillText('GIAO NHẬN HỎA TỐC 24/7', canvas.width / 2, 44.5, w - 16);
 
-  // Ground Floor: 24/7 Smart Locker Wall & Automated Hub (y: 56..bottom)
-  rect(ctx, '#0f172a', 6, 56, w - 4, bottom - 56);
+  // Orange-striped Express Rain Canopy (y: 53..59)
+  rect(ctx, 'rgba(15, 18, 24, 0.36)', 6, 58, w - 4, 4);
+  for (let ax = 6; ax < w + 2; ax += 10) {
+    const isLight = Math.floor((ax - 6) / 10) % 2 === 0;
+    const sw = Math.min(10, w + 2 - ax);
+    rect(ctx, isLight ? '#fed7aa' : '#ea580c', ax, 53, sw, 5);
+    rect(ctx, isLight ? '#fdba74' : '#9a3412', ax, 57, sw, 1);
+  }
+
+  // Ground Floor: 24/7 Smart Locker Wall & Automated Hub (y: 59..bottom)
+  rect(ctx, '#262930', 6, 59, w - 4, bottom - 59);
 
   // Left Wing: 24/7 Smart Parcel Locker Grid (x = 8..dx - 6):
   const lockerW = dx - 14;
-  rect(ctx, '#1e293b', 8, 58, lockerW, bottom - 60);
-  rect(ctx, '#334155', 10, 60, lockerW - 4, bottom - 64);
+  rect(ctx, '#333b48', 8, 60, lockerW, bottom - 62);
+  rect(ctx, '#475161', 10, 62, lockerW - 4, bottom - 66);
   // Grid of individual parcel lockers
   const cols = 3;
   const colW = Math.floor((lockerW - 8) / cols);
   for (let c = 0; c < cols; c++) {
     const lx = 12 + c * colW;
-    for (let ly = 62; ly < bottom - 12; ly += 16) {
-      rect(ctx, '#0f172a', lx, ly, colW - 2, 14);
-      rect(ctx, '#475569', lx + 1, ly + 1, colW - 4, 12);
+    for (let ly = 64; ly < bottom - 12; ly += 16) {
+      rect(ctx, '#262c36', lx, ly, colW - 2, 14);
+      rect(ctx, '#5c6778', lx + 1, ly + 1, colW - 4, 12);
+      rect(ctx, '#7a8699', lx + 1, ly + 1, colW - 4, 1);
       // Status LEDs: green = available, amber = package ready
       const isGreen = (c + ly) % 2 === 0;
       rect(ctx, isGreen ? '#22c55e' : '#facc15', lx + colW - 5, ly + 3, 2, 2);
-      rect(ctx, '#94a3b8', lx + 3, ly + 6, colW - 8, 2); // handle slot
+      rect(ctx, '#cbd5e1', lx + 3, ly + 6, colW - 8, 2); // handle slot
     }
   }
   // Central touchscreen kiosk terminal
-  rect(ctx, '#0284c7', 24, 76, 18, 16);
-  rect(ctx, '#38bdf8', 25, 77, 16, 14);
-  rect(ctx, '#ffffff', 28, 80, 10, 8); // QR scanner pad
+  rect(ctx, '#0284c7', 24, 78, 18, 16);
+  rect(ctx, '#38bdf8', 25, 79, 16, 14);
+  rect(ctx, '#ffffff', 28, 82, 10, 8); // QR scanner pad
 
   // Entrance Automated Glass Sliding Doors at dx = 68, doorW = 64
-  rect(ctx, '#020617', dx, bottom - 72, doorW, 72);
+  rect(ctx, '#202630', dx, bottom - 72, doorW, 72);
   rect(ctx, '#0284c7', dx + 2, bottom - 70, doorW - 4, 68);
-  rect(ctx, '#38bdf8', dx + 4, bottom - 68, doorW - 8, 64);
-  rect(ctx, '#e0f2fe', dx + 6, bottom - 66, doorW - 12, 60);
+  rect(ctx, '#f4efe6', dx + 4, bottom - 68, doorW - 8, 64);
+  rect(ctx, 'rgba(125, 211, 252, 0.36)', dx + 4, bottom - 68, doorW - 8, 64);
+  rect(ctx, 'rgba(255, 255, 255, 0.5)', dx + 10, bottom - 52, 4, 42);
   // Digital entrance header
-  rect(ctx, '#0f172a', dx + 6, bottom - 66, doorW - 12, 12);
+  rect(ctx, '#1e293b', dx + 6, bottom - 66, doorW - 12, 12);
   ctx.font = '700 7px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#38bdf8';
+  ctx.fillStyle = '#7dd3fc';
   ctx.fillText('GỬI & NHẬN', dx + doorW / 2, bottom - 58, doorW - 16);
   // High-visibility cyan edge markers & door sensors
   rect(ctx, '#0284c7', dx + doorW / 2 - 1, bottom - 54, 2, 50);
@@ -2558,15 +2807,16 @@ function paintModernDeliveryBuilding(b: Building): HTMLCanvasElement {
   // Right Wing: Automated Sorting Window with Parcel Packages (x = dx + doorW + 4 .. w):
   const sortX = dx + doorW + 4;
   const sortW = w - sortX;
-  rect(ctx, '#1e293b', sortX, 58, sortW, bottom - 60);
-  rect(ctx, '#0284c7', sortX + 2, 60, sortW - 4, bottom - 64);
-  rect(ctx, '#38bdf8', sortX + 4, 62, sortW - 8, bottom - 68);
+  rect(ctx, '#2b3440', sortX, 60, sortW, bottom - 62);
+  rect(ctx, '#f2e8d6', sortX + 2, 62, sortW - 4, bottom - 66);
+  rect(ctx, 'rgba(125, 211, 252, 0.28)', sortX + 2, 62, sortW - 4, bottom - 66);
+  rect(ctx, 'rgba(255, 255, 255, 0.4)', sortX + 5, 64, 3, bottom - 74);
   // Neatly stacked courier packages confined strictly inside sorting vitrine
   const pkgMaxW = Math.max(8, sortW - 10);
-  rect(ctx, '#b45309', sortX + 5, bottom - 34, pkgMaxW, 12);
-  rect(ctx, '#d97706', sortX + 6, bottom - 33, pkgMaxW - 2, 10);
+  rect(ctx, '#9a5422', sortX + 5, bottom - 34, pkgMaxW, 12);
+  rect(ctx, '#d48640', sortX + 6, bottom - 33, pkgMaxW - 2, 10);
   rect(ctx, '#ffffff', sortX + 7, bottom - 30, Math.min(6, pkgMaxW - 4), 4); // shipping label
-  rect(ctx, '#92400e', sortX + 5, bottom - 20, Math.max(7, pkgMaxW - 2), 9);
+  rect(ctx, '#8c4b1e', sortX + 5, bottom - 20, Math.max(7, pkgMaxW - 2), 9);
   rect(ctx, '#ffffff', sortX + 7, bottom - 18, Math.min(5, pkgMaxW - 6), 3);
 
   return canvas;
@@ -2591,62 +2841,82 @@ function paintModernFishingShopBuilding(b: Building): HTMLCanvasElement {
 
   oval(ctx, 'rgba(15, 23, 42, 0.35)', w / 2 + 4, bottom + 1, w / 2 - 4, 4);
 
-  // Coastal Marine Contemporary Cladding in Ocean Navy & Carbon (y: 8..bottom)
-  rect(ctx, '#020617', 3, 8, w + 2, bottom - 8);
-  rect(ctx, '#0c4a6e', 4, 10, w, bottom - 10);
-  rect(ctx, '#0369a1', 6, 12, w - 4, bottom - 12);
+  // Coastal Riverfront Timber-Clad & Marine-Teal Angler Mart (y: 8..bottom)
+  rect(ctx, '#1e323d', 3, 8, w + 2, bottom - 8);
+  rect(ctx, '#285269', 4, 10, w, bottom - 10);
+  rect(ctx, '#31647d', 6, 12, w - 4, bottom - 12);
+  // Horizontal shiplap coastal siding planks
+  for (let sy = 14; sy < bottom - 4; sy += 6) {
+    rect(ctx, '#23495c', 6, sy, w - 4, 1);
+    rect(ctx, '#3f7691', 6, sy + 1, w - 4, 1);
+  }
 
-  // Architectural Coastal Parapet with Marine Antenna Mast (y: 8..24)
-  rect(ctx, '#0f172a', 2, 8, w + 4, 5);
-  rect(ctx, '#38bdf8', 3, 9, w + 2, 2); // Cyan marine trim
-  rect(ctx, '#075985', 4, 14, w, 12);
+  // Architectural Coastal Parapet with Warm Driftwood Trim & Antenna Mast (y: 8..24)
+  rect(ctx, '#2b3d4a', 2, 8, w + 4, 5);
+  rect(ctx, '#7dd3fc', 3, 9, w + 2, 2); // Sky-blue marine trim
+  rect(ctx, '#1f4359', 4, 14, w, 10);
+  rect(ctx, 'rgba(15, 28, 38, 0.42)', 4, 23, w, 4); // Roof overhang shadow
   // Marine radio antenna & wind anemometer
   rect(ctx, '#f8fafc', w - 18, 0, 2, 14);
   rect(ctx, '#ef4444', w - 21, 0, 8, 3); // wind cup
 
-  // Neon Marine Signboard: "MARINA PRO ANGLER MART" (y: 26..50)
-  rect(ctx, '#020617', 8, 26, w - 8, 24);
-  rect(ctx, '#082f49', 10, 28, w - 12, 20);
-  // Neon cyan lettering (centered cleanly inside plaque)
+  // Warm Wood-Framed Marine Signboard: "ĐỒ CÂU BIỂN BÁC BA" (y: 26..50)
+  rect(ctx, 'rgba(15, 28, 38, 0.35)', 7, 27, w - 6, 25);
+  rect(ctx, '#6b4226', 7, 25, w - 6, 25);
+  rect(ctx, '#12364d', 9, 27, w - 10, 21);
+  rect(ctx, '#d4a159', 9, 27, w - 10, 1);
+  // Neon cyan & warm cream lettering (centered cleanly inside plaque)
   ctx.font = '800 10px "Inter Variable", Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#7dd3fc';
-  ctx.fillText('ĐỒ CÂU BIỂN BÁC BA', canvas.width / 2, 34.5, w - 24);
+  ctx.fillStyle = '#fef3c7';
+  ctx.fillText('ĐỒ CÂU BIỂN BÁC BA', canvas.width / 2, 34, w - 24);
   ctx.font = '700 6.5px "Inter Variable", Inter, system-ui, sans-serif';
-  ctx.fillStyle = '#bae6fd';
-  ctx.fillText('NGƯ CỤ & CHO THUÊ THUYỀN', canvas.width / 2, 43, w - 24);
+  ctx.fillStyle = '#7dd3fc';
+  ctx.fillText('NGƯ CỤ & CHO THUÊ THUYỀN', canvas.width / 2, 42.5, w - 24);
 
-  // Ground Floor Marine Storefront (y: 52..bottom)
-  rect(ctx, '#020617', 6, 52, w - 4, bottom - 52);
+  // Striped Coastal Blue & Cream Canvas Awning (y: 50..56)
+  rect(ctx, 'rgba(14, 24, 34, 0.36)', 6, 55, w - 4, 4);
+  for (let ax = 6; ax < w + 2; ax += 10) {
+    const isCream = Math.floor((ax - 6) / 10) % 2 === 0;
+    const sw = Math.min(10, w + 2 - ax);
+    rect(ctx, isCream ? '#f3ebd8' : '#1d6f8a', ax, 50, sw, 5);
+    rect(ctx, isCream ? '#d6caa8' : '#134c61', ax, 54, sw, 1);
+  }
+
+  // Ground Floor Marine Storefront (y: 56..bottom)
+  rect(ctx, '#1e323d', 6, 56, w - 4, bottom - 56);
 
   // Left Showcase Vitrine (x = 8..dx - 4):
   const leftW = dx - 12;
-  rect(ctx, '#0c4a6e', 8, 54, leftW, bottom - 56);
-  rect(ctx, '#0284c7', 10, 56, leftW - 4, bottom - 60);
-  rect(ctx, '#38bdf8', 12, 58, leftW - 8, bottom - 64);
+  rect(ctx, '#5c3c24', 8, 58, leftW, bottom - 60);
+  rect(ctx, '#f2e8d4', 10, 60, leftW - 4, bottom - 64);
+  rect(ctx, 'rgba(104, 188, 214, 0.32)', 10, 60, leftW - 4, bottom - 64);
+  rect(ctx, 'rgba(255, 255, 255, 0.42)', 12, 62, 3, bottom - 72);
   // Vertical Carbon Fishing Rods on Stainless Steel Rack
   for (let rx = 14; rx < leftW + 4; rx += 5) {
-    rect(ctx, '#0f172a', rx, bottom - 48, 1, 38); // carbon blank
+    rect(ctx, '#1e293b', rx, bottom - 48, 1, 38); // carbon blank
     rect(ctx, '#f8fafc', rx - 1, bottom - 30, 3, 2); // line guide
     rect(ctx, '#eab308', rx - 1, bottom - 18, 3, 6); // metallic spinning reel
   }
 
   // Entrance Marine Weather-Sealed Glass Door at dx = 36, doorW = 64
-  rect(ctx, '#020617', dx, bottom - 60, doorW, 60);
-  rect(ctx, '#0284c7', dx + 2, bottom - 58, doorW - 4, 56);
-  rect(ctx, '#38bdf8', dx + 4, bottom - 56, doorW - 8, 52);
-  rect(ctx, '#e0f2fe', dx + 6, bottom - 54, doorW - 12, 48);
+  rect(ctx, '#1e323d', dx, bottom - 60, doorW, 60);
+  rect(ctx, '#7a4b2a', dx + 2, bottom - 58, doorW - 4, 56);
+  rect(ctx, '#e6f3f6', dx + 4, bottom - 56, doorW - 8, 52);
+  rect(ctx, 'rgba(125, 211, 252, 0.34)', dx + 4, bottom - 56, doorW - 8, 52);
+  rect(ctx, 'rgba(255, 255, 255, 0.48)', dx + 10, bottom - 54, 4, 44);
   // Stainless steel boat cleat door handle
-  rect(ctx, '#0f172a', dx + doorW / 2 - 1, bottom - 56, 2, 52);
+  rect(ctx, '#1e323d', dx + doorW / 2 - 1, bottom - 56, 2, 52);
   rect(ctx, '#f8fafc', dx + doorW / 2 - 5, bottom - 36, 4, 12);
 
   // Right Showcase Vitrine (x = dx + doorW + 4 .. w): balanced symmetric right margin!
   const rightX = dx + doorW + 4;
   const rightW = w - rightX;
-  rect(ctx, '#0c4a6e', rightX, 54, rightW, bottom - 56);
-  rect(ctx, '#0284c7', rightX + 2, 56, rightW - 4, bottom - 60);
-  rect(ctx, '#38bdf8', rightX + 4, 58, rightW - 8, bottom - 64);
+  rect(ctx, '#5c3c24', rightX, 58, rightW, bottom - 60);
+  rect(ctx, '#f2e8d4', rightX + 2, 60, rightW - 4, bottom - 64);
+  rect(ctx, 'rgba(104, 188, 214, 0.32)', rightX + 2, 60, rightW - 4, bottom - 64);
+  rect(ctx, 'rgba(255, 255, 255, 0.4)', rightX + 5, 62, 3, bottom - 72);
   // Marine Fishfinder / GPS Console Screen
   rect(ctx, '#0f172a', rightX + 6, bottom - 44, 18, 16);
   rect(ctx, '#15803d', rightX + 8, bottom - 42, 14, 12);

@@ -521,4 +521,40 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('all 8 skills remain unclipped in sidebar-constrained viewports and Retreat enforces misclick guard', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+
+    // Simulate 1024x768 with 276px Chat Sidebar open => 748px world container (4x2 skill grid)
+    await page.setViewportSize({ width: 748, height: 704 });
+    await page.goto('/e2e/fixtures/cave.html?scenario=fungus-combat');
+    await waitForCaveFixture(page);
+    await assertNoHudOverflow(page, 748, 704);
+
+    const skillButtons = page.locator('.cave-skillbar .cave-skill');
+    await expect(skillButtons).toHaveCount(8);
+    for (let i = 0; i < 8; i++) {
+      const box = await skillButtons.nth(i).boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(748);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(704);
+    }
+    await page.screenshot({ path: shotPath('cave-sidebar-4x2.png') });
+
+    // Retreat button must open ConfirmDialog with Hủy focused and Confirm button armed only after guardDelayMs
+    await page.getByRole('button', { name: /Rút về Trạm/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const confirmBtn = dialog.getByRole('button', { name: /Rút về Cửa Hang/ });
+    await expect(confirmBtn).toBeDisabled();
+    await expect(confirmBtn).toBeEnabled({ timeout: 1500 });
+    await dialog.getByRole('button', { name: 'Hủy' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    expect(pageErrors).toEqual([]);
+  });
 });

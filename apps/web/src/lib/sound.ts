@@ -9,6 +9,7 @@ type Cue =
   | 'cave_mine'
   | 'cave_loot'
   | 'cave_defeat'
+  | 'cave_telegraph'
   | 'coin'
   | 'click'
   | 'error'
@@ -57,6 +58,7 @@ const CUES: Record<Cue, { f: number[]; d: number; type: OscillatorType; vol: num
   cave_mine: { f: [1450, 850, 410], d: 0.025, type: 'sine', vol: 0.045 },
   cave_loot: { f: [784, 1175, 1568], d: 0.06, type: 'sine', vol: 0.04 },
   cave_defeat: { f: [220, 155, 82], d: 0.055, type: 'triangle', vol: 0.05 },
+  cave_telegraph: { f: [520, 740], d: 0.045, type: 'triangle', vol: 0.032 },
   coin: { f: [988, 1319], d: 0.08, type: 'square', vol: 0.05 },
   click: { f: [660], d: 0.03, type: 'triangle', vol: 0.05 },
   error: { f: [220, 180], d: 0.1, type: 'sawtooth', vol: 0.04 },

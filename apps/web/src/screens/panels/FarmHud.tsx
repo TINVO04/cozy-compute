@@ -43,6 +43,7 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
+import { getStateCallbacks } from 'colyseus.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { net } from '../../game/net';
 import type { Me } from '../../lib/api';
@@ -465,6 +466,67 @@ export function FarmHud({ me }: { me: Me }) {
   const [pickingSlot, setPickingSlot] = useState<number | null>(null);
   const [pickingTractorSeed, setPickingTractorSeed] = useState(false);
   const [minimapView, setMinimapView] = useState<FarmMapKind>(mapKind);
+  const [guestCount, setGuestCount] = useState(0);
+
+  // Live co-op guest counter from Colyseus farm/valley room state
+  useEffect(() => {
+    let cleanupRoomListeners: (() => void) | null = null;
+    const offRoom = net.onRoom((r) => {
+      cleanupRoomListeners?.();
+      cleanupRoomListeners = null;
+
+      type RoomPlayerLike = { userId?: string; connected?: boolean };
+      let lastGuests = -1;
+      const countGuests = (stateOverride?: unknown) => {
+        const st = (stateOverride ?? r.state) as { players?: Map<string, RoomPlayerLike> } | undefined;
+        const players = st?.players;
+        let guests = 0;
+        if (players && typeof players.forEach === 'function') {
+          players.forEach((p) => {
+            if (!p || p.connected === false) return;
+            if (!p.userId || p.userId !== effectiveOwnerId) {
+              guests += 1;
+            }
+          });
+        }
+        if (guests !== lastGuests) {
+          lastGuests = guests;
+          setGuestCount(guests);
+        }
+      };
+
+      countGuests();
+      const unsubs: Array<() => void> = [];
+      try {
+        const $ = getStateCallbacks(r);
+        if ($) {
+          const playersCb = (
+            $(r.state as never) as unknown as {
+              players?: {
+                onAdd?: (cb: () => void, immediate?: boolean) => () => void;
+                onRemove?: (cb: () => void) => () => void;
+              };
+            }
+          )?.players;
+          if (playersCb?.onAdd) unsubs.push(playersCb.onAdd(() => countGuests(), false));
+          if (playersCb?.onRemove) unsubs.push(playersCb.onRemove(() => countGuests()));
+        }
+      } catch {
+        // Fallback to room.onStateChange below when schema callbacks are unavailable
+      }
+      const onState = (state: unknown) => countGuests(state);
+      r.onStateChange(onState as never);
+      unsubs.push(() => r.onStateChange.remove(onState as never));
+      cleanupRoomListeners = () => {
+        for (const fn of unsubs) fn();
+      };
+    });
+
+    return () => {
+      cleanupRoomListeners?.();
+      offRoom();
+    };
+  }, [effectiveOwnerId]);
 
   // Keep store activeFarmMap & minimap tab synced cleanly across farm <-> farm_valley transitions
   useEffect(() => {
@@ -1375,6 +1437,22 @@ export function FarmHud({ me }: { me: Me }) {
             </span>
           </div>
         )}
+
+        {/* Compact Co-op Visitor & Watering Buff Pill whenever guests are present */}
+        {guestCount > 0 ? (
+          <div
+            className="farm-pill farm-visitor-pill"
+            role="status"
+            aria-live="polite"
+            title={`Có ${guestCount} khách đang tham quan vườn — Tưới nước phụ giúp cây lớn nhanh hơn 1.5× và nhận +15 Danh tiếng!`}
+          >
+            <span aria-hidden>👥</span>
+            <span>
+              {guestCount} khách đang thăm vườn
+              <span className="farm-pill-label-lg"> · Tưới phụ +tốc độ lớn</span>
+            </span>
+          </div>
+        ) : null}
       </div>
 
       {/* Top-Right Status Radar (Capped <= 3 inline pills) & Dual-Map Collapsible Mini-Map */}

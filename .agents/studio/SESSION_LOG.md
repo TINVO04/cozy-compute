@@ -42,3 +42,17 @@
 - **5 bản đồ lớn đồng loạt đạt 9.8–9.9/10** và pass 100% E2E (`interior-render`, `campus`, `cave`, `martial`, `showroom` — tổng 17/17 E2E PASS + 7/7 unit test + 20-user soak PASS).
 - Đã xuất & soi duyệt từng trang 2 cuốn PDF tạp chí mới: `2026-12-08_Bao_Cao_Nang_Tam_VietProDev_Va_Dai_Hoc_DNTU.pdf` (4 trang) và `2026-12-08_Bao_Cao_Nang_Tam_Hang_Ngoc_Vo_Duong_Showroom.pdf` (4 trang).
 - **Bước kế tiếp**: Đẩy live 5 bản đồ lên `master`, rồi tiến hành 4 bản đồ cuối cùng (**Wave 2.6–2.7 Thị Trấn & Căn Hộ + Wave 2.8–2.9 Nông Trại/Thung Lũng & Sông Đồng Nai/Biển Sâu**) và **Wave 2.13 Siêu Kiểm Định 20 Người Chơi + Cuốn PDF Tổng Hợp Cuối Đợt**!
+
+## 2026-12-08 (Chiều Muộn) — HOÀN TẤT WAVE 2.6–2.9 & WAVE 2.13 SIÊU KIỂM ĐỊNH TOÀN GAME (13/13 BẢN ĐỒ ĐẠT 9.7–9.9/10 ✅)
+- Hoàn thành 4 khu vực cuối: **Thị Trấn Biên Hòa (9.8/10)**, **Chung Cư Bcons & Căn Hộ tiệc 20 người (9.9/10)**, **Nông Trại & Thung Lũng Hoa (9.8/10)**, **Sông Đồng Nai & Cầu Hóa An (9.7/10)**.
+- **Siêu Kiểm Định Cuối Đợt**: 499/499 unit test PASS + 10/10 Playwright visual & bridge E2E PASS + **14/14 `studio:soak20` 20 người chơi PASS** (0 lỗi, 0 lệch vị trí, 0 rò rỉ phòng, 0 cảnh báo khởi động).
+- Xuất & duyệt từng trang 2 cuốn PDF cuối cùng (`Wave 2.6–2.9` 4 trang + `Album Tổng Hợp 13 Bản Đồ` 6 trang), đẩy live lên `https://play.devtizo.vip` và xác minh CI/production!
+
+## 2026-12-08 (Tối) — Đợt Sửa Nóng 5 Lỗi Thực Tế Người Chơi (Câu Cá Space · Bán Khoáng Sản · Hang Ngọc 8 Chiêu / Chống Bấm Nhầm / Đường Cảnh Báo Quái) ✅
+- **Xử lý tận gốc 5/5 phản hồi thực tế từ Minh Khang & Chibao**:
+  1. **Câu cá phím Space**: Tách riêng giữ phím / bấm nhấp nhanh (`260ms` tap-pulse tự ngắt khi vào pha Đỏ) / giữ chuột (`pointerleave` không hủy phím `Space`), giữ nguyên trạng thái kéo khi chuyển `bite → reeling`, tự blur `#chat-input` sau khi gửi và khi click chuột trái vào canvas, sửa payload giải phóng Cá Thần & làm sáng số Xu thưởng nền tối.
+  2. **Bán khoáng sản**: Xả trọn hàng đợi `pendingLoot` một lượt trước khi bán/rời phòng, gắn `.status` lỗi trên `ApiClient` tránh kẹt vĩnh viễn, xóa stale cache 15s ở Balo + đồng bộ `action: 'refresh'` về `CaveRoom`, đưa bảng **Thu Mua 5 Loại Quặng** lên ngay đầu Lò Rèn, sửa `wooden_sword` → `training`.
+  3. **Hang Ngọc đủ 8 chiêu rõ nét**: `@container` theo bề rộng thực (khi mở khung Chat), bỏ cắt chữ `...` bằng 2 dòng sắc nét, tự chia lưới `4×2` trên màn hẹp, thêm nhãn 8/8 chiêu tại Trạm, toast hướng dẫn cho chiêu chưa học & phím `G` tương tác cho `QWERASD`.
+  4. **Chống bấm nhầm quay về Hang Ngọc**: Xóa thoát không xác nhận phía máy chủ, chặn phím `E` thoát khi đang đánh quái, dời nút `Về Thị Trấn` khỏi Cổng Hang Ngọc vào chân thẻ trái, thêm độ trễ chống bấm nhầm `350ms` trên `ConfirmDialog`, tự đóng khi di chuyển `WASD` và bọc xác nhận cho các bảng chuyển phòng.
+  5. **Đường cảnh báo & cân bằng quái Hang Ngọc**: Nới góc camera chiến trường, thêm lớp đường cảnh báo đỏ-vàng có mũi tên chỉ hướng nổi ở `depth = 850` + mũi tên mép màn hình + sửa lỗi lệch giờ máy tính, sửa tia laser không trúng sau lưng và khớp độ rộng `26px`, giãn nhịp ra chiêu (tối đa 2 quái thường cùng lúc), giảm sát thương tầng cao ~25%, hồi `Shift` né `1550ms` kèm hủy hoạt ảnh chiêu và tự ngắm bán cầu.
+- **Kiểm định**: `format:check`, `lint`, `typecheck` (8/8) PASS + **518/518** unit test PASS + **16/16** Cave/Fishing/UI-Audit E2E PASS + **14/14** `studio:soak20` 20 người chơi PASS (0 lỗi, 0 lệch, 0 rò rỉ). Xuất & soi duyệt từng trang PDF tạp chí 4 trang `2026-12-08_Bao_Cao_Sua_5_Loi_Cau_Ca_Khoang_San_Va_Hang_Ngoc.pdf`.

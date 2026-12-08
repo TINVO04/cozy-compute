@@ -9,6 +9,7 @@ import type {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Award, Check, Compass, Flame, Gift, Shield, Sparkles, Star } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { guardCaveNavigation } from '../../game/cave-state';
 import { net } from '../../game/net';
 import { api, newIdempotencyKey, num, type Me } from '../../lib/api';
 import { jitteredPollInterval } from '../../lib/cooldown';
@@ -206,55 +207,71 @@ export function DailyQuestsPanel({ onClose }: { onClose: () => void; me?: Me }) 
 
   function handleQuickNavigate(dest: DailyNavDestination) {
     play('click');
-    onClose();
-    switch (dest) {
-      case 'comga':
-        void net.goComGa('Cơm Gà Xối Mỡ 68 Biên Hòa');
-        return;
-      case 'cybernet':
-        void net.goCyberNet('Cyber Game HNT Trảng Dài');
-        return;
-      case 'company':
-        void net.goCompany('Văn Phòng VietProDev');
-        return;
-      case 'university':
-        void net.goUniversity('Đại Học Công Nghệ Đồng Nai (DNTU)');
-        return;
-      case 'bida':
-        void net.goBida('CLB Bida H2S Trảng Dài (Biên Hòa)');
-        return;
-      case 'farm':
-        if (myUserId) {
-          void net.goFarm(myUserId, 'Trang Trại Cá Nhân');
+    const destLabels: Record<DailyNavDestination, string> = {
+      comga: 'Cơm Gà Xối Mỡ 68',
+      cybernet: 'Cyber Game HNT',
+      company: 'Văn Phòng VietProDev',
+      university: 'Đại Học Công Nghệ Đồng Nai',
+      bida: 'CLB Bida H2S',
+      farm: 'Trang Trại Cá Nhân',
+      pier: 'Bến Câu Cá Thị Trấn',
+      cafe: 'Tiệm Cà Phê Thị Trấn',
+      town: 'Thị Trấn Biên Hòa',
+    };
+    guardCaveNavigation(
+      () => {
+        onClose();
+        switch (dest) {
+          case 'comga':
+            void net.goComGa('Cơm Gà Xối Mỡ 68 Biên Hòa');
+            return;
+          case 'cybernet':
+            void net.goCyberNet('Cyber Game HNT Trảng Dài');
+            return;
+          case 'company':
+            void net.goCompany('Văn Phòng VietProDev');
+            return;
+          case 'university':
+            void net.goUniversity('Đại Học Công Nghệ Đồng Nai (DNTU)');
+            return;
+          case 'bida':
+            void net.goBida('CLB Bida H2S Trảng Dài (Biên Hòa)');
+            return;
+          case 'farm':
+            if (myUserId) {
+              void net.goFarm(myUserId, 'Trang Trại Cá Nhân');
+            }
+            return;
+          case 'pier':
+            if (roomKind !== 'town' && roomKind !== 'ocean') {
+              void net.goTown();
+            }
+            useUi.getState().toast({
+              kind: 'info',
+              title: '🎣 Hướng dẫn đi câu cá',
+              body: 'Di chuyển về phía Đông Nam thị trấn (Cầu Hóa An & Bến Thuyền) rồi nhấn phím E để thả cần!',
+            });
+            return;
+          case 'cafe':
+            if (roomKind !== 'town') {
+              void net.goTown();
+            }
+            useUi.getState().toast({
+              kind: 'info',
+              title: '☕ Nhịp sống phố phường',
+              body: 'Ghé Tiệm Cà Phê Bean There hoặc Trạm Giao Hàng Siêu Tốc ở phía Tây thị trấn rồi nhấn E!',
+            });
+            return;
+          case 'town':
+          default:
+            if (roomKind !== 'town') {
+              void net.goTown();
+            }
+            return;
         }
-        return;
-      case 'pier':
-        if (roomKind !== 'town' && roomKind !== 'ocean') {
-          void net.goTown();
-        }
-        useUi.getState().toast({
-          kind: 'info',
-          title: '🎣 Hướng dẫn đi câu cá',
-          body: 'Di chuyển về phía Đông Nam thị trấn (Cầu Hóa An & Bến Thuyền) rồi nhấn phím E để thả cần!',
-        });
-        return;
-      case 'cafe':
-        if (roomKind !== 'town') {
-          void net.goTown();
-        }
-        useUi.getState().toast({
-          kind: 'info',
-          title: '☕ Nhịp sống phố phường',
-          body: 'Ghé Tiệm Cà Phê Bean There hoặc Trạm Giao Hàng Siêu Tốc ở phía Tây thị trấn rồi nhấn E!',
-        });
-        return;
-      case 'town':
-      default:
-        if (roomKind !== 'town') {
-          void net.goTown();
-        }
-        return;
-    }
+      },
+      { destinationLabel: destLabels[dest] },
+    );
   }
 
   const data = hub.data;

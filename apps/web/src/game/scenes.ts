@@ -224,7 +224,20 @@ export abstract class WorldScene extends Phaser.Scene {
     });
 
     const onPointerDown = (pointer: Phaser.Input.Pointer) => {
-      if (!isRightClickPointer(pointer) || !isCanvasPointerEvent(this, pointer)) return;
+      if (!isCanvasPointerEvent(this, pointer)) return;
+      if (useUi.getState().openModalCount === 0 && !document.querySelector('.backdrop')) {
+        const active = document.activeElement;
+        if (
+          active instanceof HTMLElement &&
+          active !== document.body &&
+          active !== document.documentElement &&
+          active !== this.game?.canvas &&
+          !active.closest('.modal, .backdrop')
+        ) {
+          active.blur();
+        }
+      }
+      if (!isRightClickPointer(pointer)) return;
       if (this.isWorldInputBlocked(true)) return;
       if (typing()) {
         (document.activeElement as HTMLElement | null)?.blur?.();
@@ -529,6 +542,124 @@ export class TownScene extends WorldScene {
   private precipSystem: PrecipitationSystem | null = null;
   private townActorsBuf: TownActor[] = [];
   private bindUnsubs: Array<() => void> = [];
+  private plazaLanternGfx: Phaser.GameObjects.Graphics | null = null;
+  private plazaLanterns: Array<{
+    x: number;
+    y: number;
+    bornAt: number;
+    duration: number;
+    driftX: number;
+    riseY: number;
+    hue: number;
+    phase: number;
+  }> = [];
+  private plazaRipples: Array<{ x: number; y: number; bornAt: number; duration: number }> = [];
+  private lastLanternLaunchAt = 0;
+
+  private isReducedMotion(): boolean {
+    return (
+      useUi.getState().reducedMotion ||
+      (typeof window !== 'undefined' &&
+        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
+    );
+  }
+
+  private spawnPlazaLantern(payload: {
+    userId?: string;
+    name?: string;
+    x?: number;
+    y?: number;
+    wish?: string;
+  }) {
+    const now = this.time?.now ?? performance.now();
+    const x = typeof payload.x === 'number' && Number.isFinite(payload.x) ? payload.x : 24 * TILE;
+    const y = typeof payload.y === 'number' && Number.isFinite(payload.y) ? payload.y : 516;
+    const colors = [0xfef08a, 0xfbbf24, 0xfdba74, 0xfde68a];
+    if (this.plazaLanterns.length >= 24) this.plazaLanterns.shift();
+    this.plazaLanterns.push({
+      x,
+      y,
+      bornAt: now,
+      duration: this.isReducedMotion() ? 1600 : 4200,
+      driftX: (Math.random() - 0.5) * 28,
+      riseY: 82 + Math.random() * 34,
+      hue: colors[Math.floor(Math.random() * colors.length)] ?? 0xfbbf24,
+      phase: Math.random() * Math.PI * 2,
+    });
+    for (let i = 0; i < 2; i++) {
+      if (this.plazaRipples.length >= 16) this.plazaRipples.shift();
+      this.plazaRipples.push({
+        x: 24 * TILE + (Math.random() - 0.5) * 24,
+        y: 516 + (Math.random() - 0.5) * 12,
+        bornAt: now + i * 220,
+        duration: 1300,
+      });
+    }
+  }
+
+  private renderPlazaLanterns(time: number) {
+    const g = this.plazaLanternGfx;
+    if (!g) return;
+    if (this.plazaLanterns.length === 0 && this.plazaRipples.length === 0) {
+      g.clear();
+      return;
+    }
+    g.clear();
+    const reduced = this.isReducedMotion();
+
+    // Expanding crystalline water ripple sparkles in the fountain basin
+    for (let i = this.plazaRipples.length - 1; i >= 0; i--) {
+      const r = this.plazaRipples[i]!;
+      const elapsed = time - r.bornAt;
+      if (elapsed < 0) continue;
+      if (elapsed >= r.duration) {
+        this.plazaRipples.splice(i, 1);
+        continue;
+      }
+      const p = elapsed / r.duration;
+      const alpha = (1 - p) * 0.72;
+      g.lineStyle(1.2, 0xe0f2fe, alpha);
+      g.strokeEllipse(r.x, r.y, 12 + p * 34, 6 + p * 16);
+      if (p < 0.5) {
+        g.fillStyle(0xffffff, (0.5 - p) * 1.4);
+        g.fillRect(Math.round(r.x - 1), Math.round(r.y - 1), 2, 2);
+      }
+    }
+
+    // Glowing golden floating wish lanterns visible across the whole 20+ player plaza
+    for (let i = this.plazaLanterns.length - 1; i >= 0; i--) {
+      const l = this.plazaLanterns[i]!;
+      const elapsed = time - l.bornAt;
+      if (elapsed >= l.duration) {
+        this.plazaLanterns.splice(i, 1);
+        continue;
+      }
+      const p = Math.max(0, elapsed / l.duration);
+      const fade = p < 0.14 ? p / 0.14 : p > 0.78 ? (1 - p) / 0.22 : 1;
+      const sway = reduced ? 0 : Math.sin(time * 0.003 + l.phase) * 7 + l.driftX * p;
+      const lx = Math.round(l.x + sway);
+      const ly = Math.round(l.y - (reduced ? 18 : p * l.riseY));
+
+      // Outer warm golden radiance halo
+      g.fillStyle(0xf59e0b, 0.22 * fade);
+      g.fillCircle(lx, ly, 12);
+      g.fillStyle(0xfef08a, 0.34 * fade);
+      g.fillCircle(lx, ly, 7);
+      // Sky lantern paper silhouette
+      g.fillStyle(0x9a3412, 0.9 * fade);
+      g.fillRoundedRect(lx - 4, ly - 5, 8, 9, 2);
+      g.fillStyle(l.hue, 0.95 * fade);
+      g.fillRoundedRect(lx - 3, ly - 4, 6, 7, 1);
+      // Incandescent lantern flame core
+      g.fillStyle(0xffffff, 0.95 * fade);
+      g.fillRect(lx - 1, ly, 2, 2);
+      // Trailing sparkle dust
+      if (!reduced) {
+        g.fillStyle(0xfef08a, 0.65 * fade);
+        g.fillRect(lx + ((i % 2) * 2 - 1), ly + 6 + (Math.floor(time / 120) % 4), 1, 1);
+      }
+    }
+  }
 
   override preload() {
     super.preload();
@@ -627,6 +758,7 @@ export class TownScene extends WorldScene {
     this.mythicBossRenderer?.update(activeBoss, time, delta);
     this.windSystem?.update(time, delta);
     this.precipSystem?.update(time, delta);
+    this.renderPlazaLanterns(time);
     updateAtmosphere(this, time, delta);
     const dockBoat =
       this.lastBoatModel &&
@@ -782,6 +914,37 @@ export class TownScene extends WorldScene {
       .setInteractive({ useHandCursor: true });
     onPrimaryPointerDown(barHit, () => this.notifyBarricade());
 
+    // 20-Player Central Plaza Fountain Wish Lanterns (click fountain or press E nearby!)
+    this.plazaLanternGfx = this.add.graphics().setDepth(1850);
+    const plazaWishes = [
+      'Bình an & may mắn cho Biên Hòa ✨',
+      'Gặp thêm nhiều bạn mới vui vẻ 🏮',
+      'Hôm nay câu được Cá Thần 🐟✨',
+      'Vạn sự hanh thông · Chill mỗi ngày 💛',
+    ];
+    const launchPlazaLantern = () => {
+      const now = Date.now();
+      if (now - this.lastLanternLaunchAt < 1200) return;
+      this.lastLanternLaunchAt = now;
+      play('coin');
+      const wish = plazaWishes[Math.floor(Math.random() * plazaWishes.length)]!;
+      if (net.isConnected() && net.room?.name === 'town') {
+        net.send('town:plaza:lantern', { wish });
+      } else {
+        this.spawnPlazaLantern({ name: 'Bạn', x: 24 * TILE, y: 516, wish });
+      }
+      useUi.getState().toast({
+        kind: 'reward',
+        title: '🏮 Đèn Hoa Đăng Quảng Trường',
+        body: `Bạn vừa thả một chiếc đèn ước nguyện: “${wish}”`,
+      });
+    };
+    const fountainHit = this.add
+      .zone(24 * TILE, 516, 82, 62)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(fountainHit, launchPlazaLantern);
+
     const onKey = (event: KeyboardEvent) => {
       const ui = useUi.getState();
       if (event.repeat || typing() || ui.panel || ui.activity || document.querySelector('.backdrop')) return;
@@ -791,6 +954,8 @@ export class TownScene extends WorldScene {
         embarkBoat();
       } else if (Math.hypot(x - barrierX, y - barrierY) <= 3.0 * TILE) {
         this.notifyBarricade();
+      } else if (Math.hypot(x - 24 * TILE, y - 17 * TILE) <= 3.2 * TILE) {
+        launchPlazaLantern();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -823,6 +988,10 @@ export class TownScene extends WorldScene {
       this.windSystem = null;
       this.precipSystem?.cleanup();
       this.precipSystem = null;
+      this.plazaLanternGfx?.destroy();
+      this.plazaLanternGfx = null;
+      this.plazaLanterns = [];
+      this.plazaRipples = [];
       cleanupAtmosphere();
     });
     this.drawDeliveryMarker();
@@ -999,6 +1168,16 @@ export class TownScene extends WorldScene {
         }
       }),
     );
+
+    this.bindUnsubs.push(
+      room.onMessage(
+        'town:plaza:lantern',
+        (msg: { userId?: string; name?: string; x?: number; y?: number; wish?: string }) => {
+          if (!msg) return;
+          this.spawnPlazaLantern(msg);
+        },
+      ),
+    );
   }
 
   private lastZone: string | null = null;
@@ -1058,18 +1237,58 @@ export interface EditorObject {
   size: { w: number; h: number };
 }
 
+type ApartmentPartyMode = 'none' | 'chill' | 'disco' | 'rooftop';
+type ApartmentPartyAction = 'toast' | 'cheer' | 'confetti';
+
+const LIGHT_ITEM_TINTS: Record<string, { tint: number; scale: number; alpha: number }> = {
+  furn_lamp: { tint: 0xffd680, scale: 1.35, alpha: 0.24 },
+  furn_mushroom: { tint: 0xf9a8d4, scale: 1.25, alpha: 0.24 },
+  furn_tv: { tint: 0x93c5fd, scale: 1.3, alpha: 0.18 },
+  furn_aquarium: { tint: 0x38bdf8, scale: 1.45, alpha: 0.24 },
+  furn_arcade_machine: { tint: 0xc084fc, scale: 1.35, alpha: 0.22 },
+  furn_desk: { tint: 0xa5b4fc, scale: 1.2, alpha: 0.16 },
+};
+
 export class ApartmentScene extends WorldScene {
   private floor: Phaser.GameObjects.Image | null = null;
+  private backdropFrame: Phaser.GameObjects.Graphics | null = null;
+  private backdropLabel: Phaser.GameObjects.Text | null = null;
+  private furnitureShadows: Phaser.GameObjects.Graphics | null = null;
   private furniture: Phaser.GameObjects.Image[] = [];
+  private lightPools: Phaser.GameObjects.Image[] = [];
   private grid: Phaser.GameObjects.Graphics | null = null;
   private ghost: Phaser.GameObjects.Image | null = null;
   private furnitureBlockers: Rect[] = [];
   private roomGlow: Phaser.GameObjects.Image | null = null;
   private placementMarker: Phaser.GameObjects.Graphics | null = null;
   private editorHeight = 230;
+  private partyGfx: Phaser.GameObjects.Graphics | null = null;
+  private partyMode: ApartmentPartyMode = 'none';
+  private partyHearts = 0;
+  private partyParticles: Array<{
+    kind: ApartmentPartyAction;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    color: number;
+    size: number;
+    bornAt: number;
+    duration: number;
+    phase: number;
+  }> = [];
+  private bindUnsubs: Array<() => void> = [];
 
   constructor() {
     super('apartment');
+  }
+
+  private isReducedMotion(): boolean {
+    return (
+      useUi.getState().reducedMotion ||
+      (typeof window !== 'undefined' &&
+        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
+    );
   }
 
   protected worldSize() {
@@ -1078,7 +1297,7 @@ export class ApartmentScene extends WorldScene {
 
   protected override fitCamera() {
     const cam = this.cameras.main;
-    cam.setBackgroundColor('#1b1824');
+    cam.setBackgroundColor('#171923');
     const width = APARTMENT_COLS * APT_TILE + APT_ART_SIDE * 2;
     const height = APARTMENT_ROWS * APT_TILE + APT_ART_TOP + 16;
     const editorSpace = useUi.getState().editingApartment ? this.editorHeight : 0;
@@ -1112,17 +1331,276 @@ export class ApartmentScene extends WorldScene {
     return room.name === 'apartment';
   }
 
+  private drawArchitecturalBackdrop() {
+    this.backdropFrame?.destroy();
+    this.backdropLabel?.destroy();
+    const g = this.add.graphics().setDepth(-15);
+    this.backdropFrame = g;
+
+    const shellLeft = -APT_ART_SIDE; // -12
+    const shellTop = -APT_ART_TOP; // -48
+    const shellW = APARTMENT_COLS * APT_TILE + APT_ART_SIDE * 2; // 408
+    const shellH = APARTMENT_ROWS * APT_TILE + APT_ART_TOP + 16; // 352
+
+    // Subtle dark-slate blueprint drafting grid surrounding the cutaway shell
+    g.lineStyle(1, 0x94a3b8, 0.045);
+    for (let x = -480; x <= 880; x += 32) {
+      g.lineBetween(x, -300, x, 640);
+    }
+    for (let y = -300; y <= 640; y += 32) {
+      g.lineBetween(-480, y, 880, y);
+    }
+
+    // Outer recessed floorplan mat & soft multi-layer cutaway ambient drop shadow (tight vertical fit for 1280x720!)
+    g.fillStyle(0x0b0d14, 0.65);
+    g.fillRoundedRect(shellLeft - 12, shellTop - 4, shellW + 24, shellH + 8, 6);
+    g.fillStyle(0x111521, 0.92);
+    g.fillRoundedRect(shellLeft - 7, shellTop - 3, shellW + 14, shellH + 6, 4);
+    g.lineStyle(1, 0x64748b, 0.34);
+    g.strokeRoundedRect(shellLeft - 7, shellTop - 3, shellW + 14, shellH + 6, 4);
+
+    // Crisp warm brass corner registration ticks fully visible inside every desktop viewport
+    g.lineStyle(1.5, 0xd4a654, 0.58);
+    const l = shellLeft - 7;
+    const r = shellLeft + shellW + 7;
+    const topY = shellTop - 3;
+    const botY = shellTop + shellH + 3;
+    const tick = 11;
+    g.lineBetween(l, topY, l + tick, topY);
+    g.lineBetween(l, topY, l, topY + tick);
+    g.lineBetween(r - tick, topY, r, topY);
+    g.lineBetween(r, topY, r, topY + tick);
+    g.lineBetween(l, botY, l + tick, botY);
+    g.lineBetween(l, botY - tick, l, botY);
+    g.lineBetween(r - tick, botY, r, botY);
+    g.lineBetween(r, botY - tick, r, botY);
+
+    // Architectural blueprint dimension guide lines in left & right side margins
+    g.lineStyle(1, 0x94a3b8, 0.16);
+    g.lineBetween(l - 14, topY + 12, l - 14, botY - 12);
+    g.lineBetween(l - 18, topY + 12, l - 10, topY + 12);
+    g.lineBetween(l - 18, botY - 12, l - 10, botY - 12);
+    g.lineBetween(r + 14, topY + 12, r + 14, botY - 12);
+    g.lineBetween(r + 10, topY + 12, r + 18, topY + 12);
+    g.lineBetween(r + 10, botY - 12, r + 18, botY - 12);
+
+    // Subtle elevation floorplan stamp cleanly positioned in the right blueprint margin (never clipped at 1280x720!)
+    this.backdropLabel = this.add
+      .text(r + 28, shellTop + shellH / 2, 'BCONS PLAZA\nBIÊN HÒA\n12 × 9M', {
+        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
+        fontSize: '6.5px',
+        fontStyle: 'bold',
+        color: '#94a3b8',
+        align: 'left',
+        lineSpacing: 4,
+        resolution: 3,
+      })
+      .setOrigin(0, 0.5)
+      .setAlpha(0.45)
+      .setDepth(-14);
+  }
+
+  private spawnPartyBurst(action: ApartmentPartyAction) {
+    const now = this.time?.now ?? performance.now();
+    const roomW = APARTMENT_COLS * APT_TILE;
+    const roomH = APARTMENT_ROWS * APT_TILE;
+    const reduced = this.isReducedMotion();
+    const count = action === 'confetti' ? 24 : action === 'cheer' ? 14 : 16;
+    const palette =
+      action === 'toast'
+        ? [0xfef08a, 0xfbbf24, 0xfde68a, 0xffffff]
+        : action === 'cheer'
+          ? [0xf43f5e, 0xfb7185, 0xfda4af, 0xfecdd3]
+          : [0xf43f5e, 0x38bdf8, 0xfacc15, 0x4ade80, 0xc084fc, 0xfb923c];
+
+    for (let i = 0; i < count; i++) {
+      if (this.partyParticles.length >= 120) this.partyParticles.shift();
+      const x =
+        action === 'confetti'
+          ? 24 + Math.random() * (roomW - 48)
+          : roomW / 2 + (Math.random() - 0.5) * (roomW * 0.65);
+      const y = action === 'confetti' ? 28 + Math.random() * 44 : roomH * 0.55 + (Math.random() - 0.5) * 90;
+      this.partyParticles.push({
+        kind: action,
+        x,
+        y,
+        vx: (Math.random() - 0.5) * (action === 'confetti' ? 28 : 18),
+        vy: action === 'confetti' ? 38 + Math.random() * 34 : -(28 + Math.random() * 32),
+        color: palette[i % palette.length] ?? 0xfef08a,
+        size: action === 'cheer' ? 4 : 3,
+        bornAt: now,
+        duration: reduced ? 1000 : 1700 + Math.random() * 700,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  private renderPartyAtmosphere(time: number) {
+    const g = this.partyGfx;
+    if (!g) return;
+    if (this.partyMode === 'none' && this.partyParticles.length === 0) {
+      g.clear();
+      return;
+    }
+    g.clear();
+    const reduced = this.isReducedMotion();
+    const roomW = APARTMENT_COLS * APT_TILE;
+    const roomH = APARTMENT_ROWS * APT_TILE;
+
+    // 1. Synchronized House Party ambient lighting overlay (0 Phaser tweens!)
+    if (this.partyMode === 'chill') {
+      const pulse = reduced ? 0.08 : 0.065 + 0.025 * Math.sin(time * 0.002);
+      g.fillStyle(0xf59e0b, pulse);
+      g.fillRect(0, APT_TILE, roomW, roomH - APT_TILE);
+      // Warm fairy string-light garland across top wall
+      g.lineStyle(1, 0x92400e, 0.5);
+      for (let x = 16; x < roomW - 16; x += 28) {
+        const sag = Math.sin((x / roomW) * Math.PI * 3) * 4;
+        const glow = reduced ? 0.7 : 0.55 + 0.3 * Math.sin(time * 0.003 + x);
+        g.fillStyle(0xfef08a, glow * 0.35);
+        g.fillCircle(x, 12 + sag, 6);
+        g.fillStyle(0xfffbeb, glow);
+        g.fillRect(x - 1, Math.round(11 + sag), 2, 2);
+      }
+    } else if (this.partyMode === 'disco') {
+      const t = reduced ? 0 : time * 0.0022;
+      g.fillStyle(0x312e81, 0.1);
+      g.fillRect(0, APT_TILE, roomW, roomH - APT_TILE);
+      const spots: [number, number, number][] = [
+        [roomW * 0.32 + Math.cos(t) * 52, roomH * 0.52 + Math.sin(t * 1.3) * 32, 0xf472b6],
+        [roomW * 0.68 + Math.sin(t * 1.1) * 52, roomH * 0.56 + Math.cos(t) * 32, 0x38bdf8],
+        [roomW * 0.5 + Math.cos(t * 1.5) * 44, roomH * 0.44 + Math.sin(t * 0.9) * 28, 0xfacc15],
+      ];
+      for (const [sx, sy, col] of spots) {
+        g.fillStyle(col, 0.14);
+        g.fillCircle(Math.round(sx), Math.round(sy), 42);
+        g.fillStyle(col, 0.22);
+        g.fillCircle(Math.round(sx), Math.round(sy), 18);
+      }
+      // Mini shimmering disco ball under window top frame
+      g.fillStyle(0xe2e8f0, 0.9);
+      g.fillCircle(roomW / 2, 14, 5);
+      g.fillStyle(0xffffff, 0.95);
+      g.fillRect(roomW / 2 - 2, 12, 2, 2);
+    } else if (this.partyMode === 'rooftop') {
+      g.fillStyle(0x1e1b4b, 0.11);
+      g.fillRect(0, APT_TILE, roomW, roomH - APT_TILE);
+      // Warm rooftop sky lanterns & starlight bokeh drifting across corners
+      for (let i = 0; i < 10; i++) {
+        const bx = 26 + ((i * 41) % (roomW - 52));
+        const by = 46 + ((i * 29) % (roomH - 80)) + (reduced ? 0 : Math.sin(time * 0.0018 + i) * 5);
+        const a = reduced ? 0.45 : 0.3 + 0.25 * Math.sin(time * 0.0025 + i * 1.4);
+        g.fillStyle(i % 2 === 0 ? 0xfbbf24 : 0x7dd3fc, a * 0.45);
+        g.fillCircle(Math.round(bx), Math.round(by), 8);
+        g.fillStyle(0xfffbeb, a);
+        g.fillRect(Math.round(bx) - 1, Math.round(by) - 1, 2, 2);
+      }
+    }
+
+    // 2. Synchronized 20-player House Party celebration particles (toast / cheer / confetti)
+    for (let i = this.partyParticles.length - 1; i >= 0; i--) {
+      const p = this.partyParticles[i]!;
+      const elapsed = time - p.bornAt;
+      if (elapsed >= p.duration) {
+        this.partyParticles.splice(i, 1);
+        continue;
+      }
+      const prog = Math.max(0, elapsed / p.duration);
+      const sec = reduced ? 0.2 : elapsed / 1000;
+      const alpha = prog > 0.72 ? (1 - prog) / 0.28 : 1;
+      const px = Math.round(p.x + p.vx * sec + (reduced ? 0 : Math.sin(time * 0.006 + p.phase) * 5));
+      const py = Math.round(p.y + p.vy * sec);
+
+      if (p.kind === 'cheer') {
+        // Crisp tiny pixel heart
+        g.fillStyle(p.color, 0.92 * alpha);
+        g.fillRect(px - 2, py - 1, 2, 2);
+        g.fillRect(px + 1, py - 1, 2, 2);
+        g.fillRect(px - 1, py, 3, 2);
+        g.fillRect(px, py + 2, 1, 1);
+      } else if (p.kind === 'toast') {
+        // Golden sparkling champagne bubbles
+        g.fillStyle(p.color, 0.35 * alpha);
+        g.fillCircle(px, py, 4);
+        g.fillStyle(0xffffff, 0.9 * alpha);
+        g.fillRect(px - 1, py - 1, 2, 2);
+      } else {
+        // Fluttering celebration confetti rectangles
+        g.fillStyle(p.color, 0.94 * alpha);
+        const w = !reduced && Math.sin(time * 0.012 + p.phase) > 0 ? 3 : 2;
+        g.fillRect(px, py, w, 3);
+      }
+    }
+  }
+
+  override update(time: number, delta: number) {
+    super.update(time, delta);
+    this.renderPartyAtmosphere(time);
+  }
+
   protected buildWorld() {
+    this.drawArchitecturalBackdrop();
+    this.partyGfx = this.add.graphics().setDepth(2100);
     this.renderRoom('cozy', []);
     this.game.events.on('apartment:render', this.onRender, this);
     this.game.events.on('apartment:ghost', this.onGhost, this);
     this.game.events.on('apartment:cursor', this.onCursor, this);
     this.game.events.on('apartment:editor-height', this.onEditorHeight, this);
+
+    const onPartyAction = (ev: Event) => {
+      const action = (ev as CustomEvent<{ action?: ApartmentPartyAction }>).detail?.action;
+      if (action !== 'toast' && action !== 'cheer' && action !== 'confetti') return;
+      if (net.isConnected() && net.room?.name === 'apartment') {
+        net.send('apartment:party:action', { action });
+      } else {
+        if (action === 'cheer') this.partyHearts += 1;
+        this.spawnPartyBurst(action);
+        window.dispatchEvent(
+          new CustomEvent('cozy:apartment-party-state', {
+            detail: { partyMode: this.partyMode, hearts: this.partyHearts },
+          }),
+        );
+      }
+    };
+    const onPartySet = (ev: Event) => {
+      const mode = (ev as CustomEvent<{ mode?: ApartmentPartyMode }>).detail?.mode;
+      if (mode !== 'none' && mode !== 'chill' && mode !== 'disco' && mode !== 'rooftop') return;
+      if (net.isConnected() && net.room?.name === 'apartment') {
+        net.send('apartment:party:set', { mode });
+      } else {
+        this.partyMode = mode;
+        window.dispatchEvent(
+          new CustomEvent('cozy:apartment-party-state', {
+            detail: { partyMode: this.partyMode, hearts: this.partyHearts },
+          }),
+        );
+      }
+    };
+    window.addEventListener('cozy:apartment-party-action', onPartyAction);
+    window.addEventListener('cozy:apartment-party-set', onPartySet);
+
     this.events.once('shutdown', () => {
       this.game.events.off('apartment:render', this.onRender, this);
       this.game.events.off('apartment:ghost', this.onGhost, this);
       this.game.events.off('apartment:cursor', this.onCursor, this);
       this.game.events.off('apartment:editor-height', this.onEditorHeight, this);
+      window.removeEventListener('cozy:apartment-party-action', onPartyAction);
+      window.removeEventListener('cozy:apartment-party-set', onPartySet);
+      for (const unsub of this.bindUnsubs) unsub();
+      this.bindUnsubs = [];
+      this.backdropFrame?.destroy();
+      this.backdropFrame = null;
+      this.backdropLabel?.destroy();
+      this.backdropLabel = null;
+      this.furnitureShadows?.destroy();
+      this.furnitureShadows = null;
+      this.lightPools.forEach((p) => p.destroy());
+      this.lightPools = [];
+      this.partyGfx?.destroy();
+      this.partyGfx = null;
+      this.partyParticles = [];
+      this.partyMode = 'none';
+      this.partyHearts = 0;
       this.floor = null;
       this.furniture = [];
       this.grid = null;
@@ -1193,6 +1671,17 @@ export class ApartmentScene extends WorldScene {
     if (!this.textures.exists(key)) this.textures.addCanvas(key, paintApartment(themeId));
     this.floor?.destroy();
     this.floor = this.add.image(-APT_ART_SIDE, -APT_ART_TOP, key).setOrigin(0).setDepth(-10);
+
+    // Soft grounded contact shadows beneath every non-rug furniture piece
+    this.furnitureShadows?.destroy();
+    const shadows = this.add.graphics().setDepth(-6);
+    this.furnitureShadows = shadows;
+
+    // Clear previous per-item radial light pools
+    this.lightPools.forEach((p) => p.destroy());
+    this.lightPools = [];
+    ensureAtmosphereTextures(this);
+
     this.furniture.forEach((f) => f.destroy());
     this.furniture = objects.map((o) => {
       const img = this.furnitureImage(o);
@@ -1203,8 +1692,45 @@ export class ApartmentScene extends WorldScene {
         });
       }
       const rotated = o.rotation === 90 || o.rotation === 270;
+      const w = rotated ? o.size.h : o.size.w;
       const h = rotated ? o.size.w : o.size.h;
-      img.setDepth(o.itemId.includes('rug') ? -5 : (o.y + h) * APT_TILE - 4);
+      const isRug = o.itemId.includes('rug');
+      img.setDepth(isRug ? -5 : (o.y + h) * APT_TILE - 4);
+
+      if (!isRug) {
+        const sx = o.x * APT_TILE;
+        const sy = (o.y + h) * APT_TILE;
+        const sw = w * APT_TILE;
+        shadows.fillStyle(0x14101c, 0.2);
+        shadows.fillEllipse(sx + sw / 2, sy - 2, sw * 0.92, Math.max(8, Math.min(16, h * 9)));
+        shadows.fillStyle(0x14101c, 0.14);
+        shadows.fillRoundedRect(sx + 3, sy - 6, Math.max(8, sw - 6), 6, 3);
+      }
+
+      // Dynamic additive radial light pools for lamps, TVs, aquariums, arcades & desks
+      const lightCfg =
+        LIGHT_ITEM_TINTS[o.itemId] ??
+        (o.sprite.startsWith('lamp')
+          ? LIGHT_ITEM_TINTS.furn_lamp
+          : o.sprite.startsWith('mushroom')
+            ? LIGHT_ITEM_TINTS.furn_mushroom
+            : o.sprite.startsWith('aquarium')
+              ? LIGHT_ITEM_TINTS.furn_aquarium
+              : undefined);
+      if (lightCfg) {
+        const cx = (o.x + w / 2) * APT_TILE;
+        const cy = (o.y + h / 2) * APT_TILE;
+        const pool = this.add
+          .image(cx, cy, 'glow:indoor')
+          .setOrigin(0.5)
+          .setScale(lightCfg.scale)
+          .setTint(lightCfg.tint)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setAlpha(themeId === 'night' ? lightCfg.alpha * 1.45 : lightCfg.alpha)
+          .setDepth(1950);
+        this.lightPools.push(pool);
+      }
+
       return img;
     });
     this.furnitureBlockers = objects
@@ -1216,7 +1742,6 @@ export class ApartmentScene extends WorldScene {
         return { x: o.x * APT_TILE + 3, y: o.y * APT_TILE + 6, w: w * APT_TILE - 6, h: h * APT_TILE - 8 };
       });
     this.layer?.setWorldBlockers(this.blockers());
-    ensureAtmosphereTextures(this);
     if (!this.roomGlow) {
       this.roomGlow = this.add
         .image((APARTMENT_COLS * APT_TILE) / 2, (APARTMENT_ROWS * APT_TILE) / 2 + 10, 'glow:indoor')
@@ -1224,7 +1749,7 @@ export class ApartmentScene extends WorldScene {
         .setBlendMode(Phaser.BlendModes.ADD)
         .setAlpha(0.12)
         .setDepth(2000);
-      if (!useUi.getState().reducedMotion) {
+      if (!this.isReducedMotion()) {
         this.tweens.add({
           targets: this.roomGlow,
           alpha: { from: 0.09, to: 0.15 },
@@ -1247,7 +1772,42 @@ export class ApartmentScene extends WorldScene {
 
   protected override onBind(room: Room) {
     this.fitCamera();
-    room.onMessage('layout', () => this.game.events.emit('apartment:layout-changed'));
+    for (const unsub of this.bindUnsubs) unsub();
+    this.bindUnsubs = [];
+    this.bindUnsubs.push(room.onMessage('layout', () => this.game.events.emit('apartment:layout-changed')));
+    this.bindUnsubs.push(
+      room.onMessage(
+        'apartment:party:state',
+        (msg: {
+          partyMode?: ApartmentPartyMode;
+          guestCount?: number;
+          hearts?: number;
+          hostName?: string;
+        }) => {
+          if (!msg) return;
+          if (msg.partyMode) this.partyMode = msg.partyMode;
+          if (typeof msg.hearts === 'number') this.partyHearts = msg.hearts;
+          window.dispatchEvent(new CustomEvent('cozy:apartment-party-state', { detail: msg }));
+        },
+      ),
+    );
+    this.bindUnsubs.push(
+      room.onMessage(
+        'apartment:party:action',
+        (msg: { userId?: string; name?: string; action?: ApartmentPartyAction; hearts?: number }) => {
+          if (!msg?.action) return;
+          if (typeof msg.hearts === 'number') {
+            this.partyHearts = msg.hearts;
+            window.dispatchEvent(
+              new CustomEvent('cozy:apartment-party-state', {
+                detail: { partyMode: this.partyMode, hearts: this.partyHearts },
+              }),
+            );
+          }
+          this.spawnPartyBurst(msg.action);
+        },
+      ),
+    );
   }
 }
 
@@ -3874,6 +4434,7 @@ export class FarmScene extends WorldScene {
       Math.max(width, vw),
       Math.max(height, vh),
     );
+    if (!this.layer?.self) cam.centerOn(vw / 2, vh / 2);
   }
 
   protected override onSelfMove(x: number, y: number) {
@@ -3984,6 +4545,7 @@ export class FarmValleyScene extends WorldScene {
       Math.max(width, vw),
       Math.max(height, vh),
     );
+    if (!this.layer?.self) cam.centerOn(vw / 2, vh / 2);
   }
 
   protected override onSelfMove(x: number, y: number) {
@@ -4043,6 +4605,7 @@ export class OceanScene extends WorldScene {
     this.lastOceanZone = null;
     this.interactions = [];
     super.create();
+    this.cameras.main.setBackgroundColor('#1f4b46');
 
     this.interactionHint = this.add
       .text(0, 0, '', {
@@ -4195,7 +4758,7 @@ export class OceanScene extends WorldScene {
       .image(0, 0, texKey)
       .setName('river:bridge-deck')
       .setOrigin(0)
-      .setCrop(0, RIVER_BRIDGE.top - 32, OCEAN_WIDTH, RIVER_BRIDGE.bottom - RIVER_BRIDGE.top + 56)
+      .setCrop(0, RIVER_BRIDGE.top - 48, OCEAN_WIDTH, RIVER_BRIDGE.bottom - RIVER_BRIDGE.top + 80)
       .setDepth(1100);
     this.bridgeClock = { server: 0, received: 0 };
     this.bridgeTraffic = new BridgeTraffic(this);

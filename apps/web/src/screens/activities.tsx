@@ -4,6 +4,7 @@ import {
   FISHING_RODS,
   RARITY_LABELS,
   SHADOW_TIER_CONFIG,
+  getTensionSegmentAt,
   stepTensionState,
   type FishArchetype,
   type FishingConditions,
@@ -47,14 +48,14 @@ function errorToast(err: unknown) {
   play('error');
 }
 
-function Reward({ coin, fame }: { coin: number; fame: number }) {
+function Reward({ coin, fame, tone = 'light' }: { coin: number; fame: number; tone?: 'light' | 'dark' }) {
   return (
     <div className="row" style={{ justifyContent: 'center', gap: 16, fontSize: 18, fontWeight: 700 }}>
-      <span className="row" style={{ gap: 6 }}>
+      <span className="row" style={{ gap: 6, color: tone === 'dark' ? '#fde047' : undefined }}>
         <CoinIcon size={18} /> +{coin}
       </span>
       {fame ? (
-        <span className="row" style={{ gap: 6, color: 'var(--reward)' }}>
+        <span className="row" style={{ gap: 6, color: tone === 'dark' ? '#fb923c' : 'var(--reward)' }}>
           <Star size={18} /> +{fame}
         </span>
       ) : null}
@@ -114,6 +115,7 @@ type FishPhase =
       tensionVal: number;
       segmentState: 'calm' | 'surge';
       isMythicEvent?: boolean;
+      mythicEventId?: string;
       mythicSpeciesName?: string;
     }
   | {
@@ -135,6 +137,61 @@ type FishPhase =
       isRecord?: boolean;
     };
 
+export const FISHING_SPACE_TAP_PULSE_MS = 260;
+
+export function isFishingSpaceKey(e: { code?: string; key?: string; keyCode?: number }): boolean {
+  return e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar' || e.keyCode === 32;
+}
+
+export function computeReelHolding(
+  spaceKeyDown: boolean,
+  pointerHold: boolean,
+  tapPulseUntil: number,
+  nowMs: number,
+): boolean {
+  return spaceKeyDown || pointerHold || nowMs < tapPulseUntil;
+}
+
+export function appendReelHoldTick(
+  intervals: Array<{ startMs: number; endMs: number }>,
+  elapsedMs: number,
+  tickMs: number,
+  holding: boolean,
+): void {
+  if (!holding) return;
+  const prevIv = intervals[intervals.length - 1];
+  if (prevIv && prevIv.endMs === elapsedMs) {
+    prevIv.endMs = elapsedMs + tickMs;
+  } else {
+    intervals.push({ startMs: elapsedMs, endMs: elapsedMs + tickMs });
+  }
+}
+
+export function blurDistractingFocusForFishing(
+  doc: Document | undefined = typeof document !== 'undefined' ? document : undefined,
+): boolean {
+  if (!doc) return false;
+  const el = doc.activeElement;
+  if (!el || typeof (el as HTMLElement).blur !== 'function') return false;
+  const isButton =
+    typeof el.matches === 'function' ? el.matches('button, [role="button"]') : el.tagName === 'BUTTON';
+  if (isButton) {
+    (el as HTMLElement).blur();
+    return true;
+  }
+  if (el.id === 'chat-input') {
+    const val =
+      'value' in el && typeof (el as HTMLInputElement).value === 'string'
+        ? (el as HTMLInputElement).value
+        : '';
+    if (val.trim().length === 0) {
+      (el as HTMLElement).blur();
+      return true;
+    }
+  }
+  return false;
+}
+
 export function FishingActivity() {
   useFishArt();
   const close = useUi((s) => s.setActivity);
@@ -151,12 +208,55 @@ export function FishingActivity() {
   const aimPowerRef = useRef<number>(0);
   const chargeRafRef = useRef<number | null>(null);
 
-  const isHoldingReelRef = useRef<boolean>(false);
+  const spaceKeyDownRef = useRef<boolean>(false);
+  const pointerHoldRef = useRef<boolean>(false);
+  const tapPulseUntilRef = useRef<number>(0);
+  const holdingReelUiRef = useRef<boolean>(false);
   const holdIntervalsRef = useRef<Array<{ startMs: number; endMs: number }>>([]);
   const progressBarFillRef = useRef<HTMLDivElement>(null);
   const progressLabelRef = useRef<HTMLSpanElement>(null);
   const tensionBarFillRef = useRef<HTMLDivElement>(null);
   const tensionLabelRef = useRef<HTMLSpanElement>(null);
+
+  const syncHoldingReelUi = useCallback((holding: boolean) => {
+    if (holdingReelUiRef.current !== holding) {
+      holdingReelUiRef.current = holding;
+      setHoldingReelUi(holding);
+    }
+  }, []);
+
+  const resetReelInputs = useCallback(() => {
+    spaceKeyDownRef.current = false;
+    pointerHoldRef.current = false;
+    tapPulseUntilRef.current = 0;
+    syncHoldingReelUi(false);
+  }, [syncHoldingReelUi]);
+
+  const applyTensionMeterDom = useCallback((progress: number, tension: number) => {
+    const clampedProg = Math.min(100, Math.max(0, progress));
+    const clampedTens = Math.min(100, Math.max(0, tension));
+
+    if (progressBarFillRef.current) {
+      progressBarFillRef.current.style.transform = `scaleX(${clampedProg / 100})`;
+    }
+    if (progressLabelRef.current) {
+      progressLabelRef.current.textContent = `Thu dây: ${Math.round(clampedProg)}%`;
+    }
+    if (tensionBarFillRef.current) {
+      tensionBarFillRef.current.style.transform = `scaleX(${clampedTens / 100})`;
+      tensionBarFillRef.current.style.background =
+        clampedTens >= 75
+          ? 'linear-gradient(90deg, #f97316 0%, #dc2626 100%)'
+          : clampedTens >= 45
+            ? 'linear-gradient(90deg, #eab308 0%, #f97316 100%)'
+            : 'linear-gradient(90deg, #38bdf8 0%, #22c55e 100%)';
+    }
+    if (tensionLabelRef.current) {
+      tensionLabelRef.current.textContent = `${Math.round(clampedTens)}%`;
+      tensionLabelRef.current.style.color =
+        clampedTens >= 75 ? '#ef4444' : clampedTens >= 45 ? '#fbbf24' : '#94a3b8';
+    }
+  }, []);
   const finishCatchRef = useRef<
     (
       p: {
@@ -239,7 +339,10 @@ export function FishingActivity() {
     return () => {
       mounted.current = false;
       cancelCastCharge();
-      isHoldingReelRef.current = false;
+      spaceKeyDownRef.current = false;
+      pointerHoldRef.current = false;
+      tapPulseUntilRef.current = 0;
+      holdingReelUiRef.current = false;
       townFishingController?.cleanup();
       net.send('fishing:stop', {});
     };
@@ -281,8 +384,7 @@ export function FishingActivity() {
   // Return to ready stance holding fishing rod (e.g. after catch, pressing Enter)
   const returnToRodReady = useCallback(() => {
     cancelCastCharge();
-    isHoldingReelRef.current = false;
-    setHoldingReelUi(false);
+    resetReelInputs();
     net.send('fishing:stop', {});
     if (me?.appearance.heldFish) {
       void api('/backpack/fish/unhold', { method: 'POST' }).catch(() => undefined);
@@ -312,6 +414,7 @@ export function FishingActivity() {
     me?.appearance.skin,
     me?.appearance.heldFish,
     qc,
+    resetReelInputs,
     setPhase,
   ]);
 
@@ -503,8 +606,7 @@ export function FishingActivity() {
     ) => {
       const curKind = phaseRef.current.kind;
       if (curKind !== 'reeling' && curKind !== 'waiting' && curKind !== 'bite') return;
-      isHoldingReelRef.current = false;
-      setHoldingReelUi(false);
+      resetReelInputs();
       setPhase({ kind: 'resolving' });
       try {
         const r = await api<{
@@ -629,14 +731,17 @@ export function FishingActivity() {
         setPhase({ kind: 'idle' });
       }
     },
-    [refresh, qc, setPhase],
+    [refresh, qc, resetReelInputs, setPhase],
   );
   finishCatchRef.current = finishCatch;
 
   const releaseMythicIfActive = useCallback(() => {
     const p = phaseRef.current;
-    if (p.kind === 'reeling' && p.isMythicEvent) {
-      void api('/activities/fishing/mythic-release', { method: 'POST', body: {} }).catch(() => undefined);
+    if (p.kind === 'reeling' && p.isMythicEvent && p.mythicEventId) {
+      void api('/activities/fishing/mythic-release', {
+        method: 'POST',
+        body: { eventId: p.mythicEventId, reason: 'escaped' },
+      }).catch(() => undefined);
     }
   }, []);
 
@@ -647,11 +752,13 @@ export function FishingActivity() {
 
     // 1. Roaming Mythic Fish Boss Bite!
     if (p.kind === 'bite' && p.mythicOffer) {
+      const offerEventId = p.mythicOffer.eventId;
       play('reel');
       setPhase({ kind: 'starting' });
       void api<{
         runId: string;
         nonce: string;
+        event?: { eventId: string };
         speciesId: string;
         speciesName: string;
         shadowTier: FishShadowTier;
@@ -661,8 +768,11 @@ export function FishingActivity() {
       }>('/activities/fishing/mythic-hook', { method: 'POST', body: {} })
         .then((m) => {
           if (!mounted.current) return;
-          isHoldingReelRef.current = false;
-          setHoldingReelUi(false);
+          // Preserve spaceKeyDownRef so holding Space across bite -> reeling begins reeling immediately.
+          pointerHoldRef.current = false;
+          syncHoldingReelUi(
+            computeReelHolding(spaceKeyDownRef.current, false, tapPulseUntilRef.current, performance.now()),
+          );
           holdIntervalsRef.current = [];
           townFishingController?.onMashReel(m.tensionPlan.initialProgress);
           setPhase({
@@ -678,6 +788,7 @@ export function FishingActivity() {
             tensionVal: 0,
             segmentState: 'calm',
             isMythicEvent: true,
+            mythicEventId: m.event?.eventId ?? offerEventId,
             mythicSpeciesName: m.speciesName,
           });
         })
@@ -699,8 +810,11 @@ export function FishingActivity() {
 
     // 3. Skill-based Tension Bar Minigame on Epic -> Eternal fish
     if (p.tensionPlan?.requiresMinigame) {
-      isHoldingReelRef.current = false;
-      setHoldingReelUi(false);
+      // Preserve spaceKeyDownRef so holding Space across bite -> reeling begins reeling immediately.
+      pointerHoldRef.current = false;
+      syncHoldingReelUi(
+        computeReelHolding(spaceKeyDownRef.current, false, tapPulseUntilRef.current, performance.now()),
+      );
       holdIntervalsRef.current = [];
       townFishingController?.onMashReel(p.tensionPlan.initialProgress);
       play('reel');
@@ -735,7 +849,7 @@ export function FishingActivity() {
     });
     townFishingController?.onMashReel(30);
     play('reel');
-  }, [finishCatch, returnToRodReady, setPhase]);
+  }, [finishCatch, returnToRodReady, setPhase, syncHoldingReelUi]);
 
   // Mash reel key/button (used in legacy 'mash' mode)
   const mashReel = useCallback(() => {
@@ -834,9 +948,24 @@ export function FishingActivity() {
     return () => clearInterval(interval);
   }, [phase.kind, reelingMode, setPhase]);
 
+  // Blur distracting button or empty chat focus when entering bite/reeling so Space reels reliably.
+  useEffect(() => {
+    if (phase.kind === 'bite' || phase.kind === 'reeling') {
+      blurDistractingFocusForFishing();
+    }
+  }, [phase.kind]);
+
+  // Populate initial tension bars/labels synchronously on mount via dedicated leaf nodes (no React text corruption).
+  const tensionRunId = phase.kind === 'reeling' && phase.mode === 'tension' ? phase.runId : null;
+  useLayoutEffect(() => {
+    if (!tensionRunId) return;
+    const curPhase = phaseRef.current;
+    if (curPhase.kind !== 'reeling' || curPhase.mode !== 'tension' || !curPhase.tensionPlan) return;
+    applyTensionMeterDom(curPhase.mashProgress, curPhase.tensionVal);
+  }, [tensionRunId, applyTensionMeterDom]);
+
   // Deterministic 20ms-tick Tension Bar Minigame loop (matches server simulateTensionFight bit-for-bit).
   // Decoupled via finishCatchRef + direct DOM bar transforms so React re-renders NEVER reset `sim`!
-  const tensionRunId = phase.kind === 'reeling' && phase.mode === 'tension' ? phase.runId : null;
   useEffect(() => {
     if (!tensionRunId) return;
     const curPhase = phaseRef.current;
@@ -867,19 +996,28 @@ export function FishingActivity() {
 
       let stateChanged = false;
       let latestSeg: 'calm' | 'surge' = lastSeg;
+      let lastHolding = computeReelHolding(
+        spaceKeyDownRef.current,
+        pointerHoldRef.current,
+        tapPulseUntilRef.current,
+        now,
+      );
 
       while (accMs >= 20) {
         accMs -= 20;
-        const holding = isHoldingReelRef.current;
-        if (holding) {
-          const ivs = holdIntervalsRef.current;
-          const prevIv = ivs[ivs.length - 1];
-          if (prevIv && prevIv.endMs === sim.elapsedMs) {
-            prevIv.endMs = sim.elapsedMs + 20;
-          } else {
-            ivs.push({ startMs: sim.elapsedMs, endMs: sim.elapsedMs + 20 });
-          }
+        const nextSeg = getTensionSegmentAt(plan, sim.elapsedMs).state;
+        // Clear any trailing Space tap-pulse on calm -> surge transition so a prior tap never snaps the line!
+        if (nextSeg === 'surge' && lastSeg !== 'surge') {
+          tapPulseUntilRef.current = 0;
         }
+        const holding = computeReelHolding(
+          spaceKeyDownRef.current,
+          pointerHoldRef.current,
+          tapPulseUntilRef.current,
+          performance.now(),
+        );
+        lastHolding = holding;
+        appendReelHoldTick(holdIntervalsRef.current, sim.elapsedMs, 20, holding);
 
         const step = stepTensionState(plan, sim, 20, holding);
         sim = { progress: step.progress, tension: step.tension, elapsedMs: step.elapsedMs };
@@ -895,8 +1033,7 @@ export function FishingActivity() {
         if (step.outcome !== 'ongoing') {
           finished = true;
           clearInterval(timerId);
-          isHoldingReelRef.current = false;
-          setHoldingReelUi(false);
+          resetReelInputs();
           void finishCatchRef.current(runSnapshot, {
             holdIntervals: [...holdIntervalsRef.current],
             durationMs: step.elapsedMs,
@@ -905,30 +1042,10 @@ export function FishingActivity() {
         }
       }
 
-      if (stateChanged && phaseRef.current.kind === 'reeling') {
-        const clampedProg = Math.min(100, Math.max(0, sim.progress));
-        const clampedTens = Math.min(100, Math.max(0, sim.tension));
+      syncHoldingReelUi(lastHolding);
 
-        if (progressBarFillRef.current) {
-          progressBarFillRef.current.style.transform = `scaleX(${clampedProg / 100})`;
-        }
-        if (progressLabelRef.current) {
-          progressLabelRef.current.textContent = `Thu dây: ${Math.round(clampedProg)}%`;
-        }
-        if (tensionBarFillRef.current) {
-          tensionBarFillRef.current.style.transform = `scaleX(${clampedTens / 100})`;
-          tensionBarFillRef.current.style.background =
-            clampedTens >= 75
-              ? 'linear-gradient(90deg, #f97316 0%, #dc2626 100%)'
-              : clampedTens >= 45
-                ? 'linear-gradient(90deg, #eab308 0%, #f97316 100%)'
-                : 'linear-gradient(90deg, #38bdf8 0%, #22c55e 100%)';
-        }
-        if (tensionLabelRef.current) {
-          tensionLabelRef.current.textContent = `${Math.round(clampedTens)}%`;
-          tensionLabelRef.current.style.color =
-            clampedTens >= 75 ? '#ef4444' : clampedTens >= 45 ? '#fbbf24' : '#94a3b8';
-        }
+      if (stateChanged && phaseRef.current.kind === 'reeling') {
+        applyTensionMeterDom(sim.progress, sim.tension);
 
         if (latestSeg !== lastSeg || now - lastReactSyncAt >= 200) {
           lastSeg = latestSeg;
@@ -948,35 +1065,79 @@ export function FishingActivity() {
     }, 25);
 
     return () => clearInterval(timerId);
-  }, [tensionRunId, setPhase]);
+  }, [tensionRunId, applyTensionMeterDom, resetReelInputs, setPhase, syncHoldingReelUi]);
 
-  // Space / Enter / B / Esc keyboard shortcuts (with Power Cast hold & Tension Bar hold)
+  // Space / Enter / B / Esc keyboard shortcuts (with Power Cast hold, Tension Bar hold & tap-pulse latch)
   useLayoutEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const ui = useUi.getState();
+      if (ui.panel || ui.openModalCount > 0 || document.querySelector('.backdrop')) return;
+
       const el = document.activeElement;
-      if (useUi.getState().panel || el?.matches('input, textarea, select, [contenteditable="true"]')) return;
+      const isSpace = isFishingSpaceKey(e);
       const p = phaseRef.current;
-      // Space belongs to the fishing action, never to dismissing its result.
-      if (e.code === 'Space' && p.kind === 'result') {
-        e.preventDefault();
-        return;
+
+      if (el?.matches('input, textarea, select, [contenteditable="true"]')) {
+        const isEmptyChatInput =
+          el.id === 'chat-input' && el instanceof HTMLInputElement && el.value.trim().length === 0;
+        if (isSpace && isEmptyChatInput && (p.kind === 'bite' || p.kind === 'reeling')) {
+          el.blur();
+        } else {
+          return;
+        }
       }
 
-      // Allow holding Space during Tension Bar reeling (even on repeat events)
-      if (p.kind === 'reeling' && p.mode === 'tension' && (e.code === 'Space' || e.key === ' ')) {
+      if (isSpace) {
+        const isFocusedIdleFishingBtn =
+          p.kind === 'idle' &&
+          Boolean(
+            el?.closest(
+              '.fishing-inworld-hud button, .fishing-inworld-hud a, .fishing-inworld-hud [role="button"]',
+            ),
+          );
+        if (isFocusedIdleFishingBtn) return;
+
         e.preventDefault();
-        if (!isHoldingReelRef.current) {
-          isHoldingReelRef.current = true;
-          setHoldingReelUi(true);
+        if (el instanceof HTMLElement && el.closest('button, a, [role="button"]')) {
+          el.blur();
+        }
+
+        spaceKeyDownRef.current = true;
+        if (!e.repeat) {
+          tapPulseUntilRef.current = Math.max(
+            tapPulseUntilRef.current,
+            performance.now() + FISHING_SPACE_TAP_PULSE_MS,
+          );
+        }
+
+        // Space belongs to the fishing action, never to dismissing its result.
+        if (p.kind === 'result') {
+          return;
+        }
+
+        // Allow holding or rapidly tapping Space during Tension Bar reeling (even on repeat events)
+        if (p.kind === 'reeling' && p.mode === 'tension') {
+          syncHoldingReelUi(true);
+          return;
+        }
+
+        if (e.repeat) return;
+
+        if (p.kind === 'idle') {
+          startCastCharge();
+        } else if (p.kind === 'bite' || (p.kind === 'waiting' && Date.now() >= p.biteAt)) {
+          hookFish();
+        } else if (p.kind === 'reeling' && p.mode === 'mash') {
+          mashReel();
         }
         return;
       }
 
       if (e.repeat) {
-        if (e.code === 'Space' || e.key === 'Enter') e.preventDefault();
+        if (e.key === 'Enter') e.preventDefault();
         return;
       }
-      if (el?.closest('button, a, [role="button"]') && (e.code === 'Space' || e.key === 'Enter')) return;
+      if (el?.closest('button, a, [role="button"]') && e.key === 'Enter') return;
 
       if (e.code === 'KeyF' || e.key === 'f' || e.key === 'F') {
         e.preventDefault();
@@ -995,22 +1156,11 @@ export function FishingActivity() {
         e.preventDefault();
         cancelCastCharge();
         releaseMythicIfActive();
+        resetReelInputs();
         townFishingController?.cleanup();
         net.send('fishing:stop', {});
         close(null);
         setPanel('backpack');
-        return;
-      }
-
-      if (e.code === 'Space' || e.key === ' ') {
-        e.preventDefault();
-        if (p.kind === 'idle') {
-          startCastCharge();
-        } else if (p.kind === 'bite' || (p.kind === 'waiting' && Date.now() >= p.biteAt)) {
-          hookFish();
-        } else if (p.kind === 'reeling' && p.mode === 'mash') {
-          mashReel();
-        }
         return;
       }
 
@@ -1030,7 +1180,7 @@ export function FishingActivity() {
       if (e.key === 'Escape') {
         cancelCastCharge();
         releaseMythicIfActive();
-        isHoldingReelRef.current = false;
+        resetReelInputs();
         townFishingController?.cleanup();
         net.send('fishing:stop', {});
         close(null);
@@ -1038,33 +1188,32 @@ export function FishingActivity() {
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space' || e.key === ' ') {
-        if (isChargingCastRef.current) {
-          e.preventDefault();
-          releaseCastCharge();
-        }
-        if (isHoldingReelRef.current) {
-          isHoldingReelRef.current = false;
-          setHoldingReelUi(false);
-        }
+      if (!isFishingSpaceKey(e)) return;
+      if (isChargingCastRef.current) {
+        e.preventDefault();
+        releaseCastCharge();
       }
+      // Keep tapPulseUntilRef intact so short (<25ms) taps still apply cleanly on the next 25ms tick.
+      spaceKeyDownRef.current = false;
+      syncHoldingReelUi(
+        computeReelHolding(false, pointerHoldRef.current, tapPulseUntilRef.current, performance.now()),
+      );
     };
 
-    const onBlur = () => {
+    const onBlurOrVisibilityChange = () => {
       if (isChargingCastRef.current) cancelCastCharge();
-      if (isHoldingReelRef.current) {
-        isHoldingReelRef.current = false;
-        setHoldingReelUi(false);
-      }
+      resetReelInputs();
     };
 
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onBlur);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', onBlurOrVisibilityChange);
+    document.addEventListener('visibilitychange', onBlurOrVisibilityChange);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onBlurOrVisibilityChange);
+      document.removeEventListener('visibilitychange', onBlurOrVisibilityChange);
     };
   }, [
     cancelCastCharge,
@@ -1074,9 +1223,11 @@ export function FishingActivity() {
     mashReel,
     releaseCastCharge,
     releaseMythicIfActive,
+    resetReelInputs,
     returnToRodReady,
     setPanel,
     startCastCharge,
+    syncHoldingReelUi,
   ]);
 
   const shadowTier: FishShadowTier | undefined =
@@ -1363,9 +1514,7 @@ export function FishingActivity() {
                 ? '🔴 CÁ GIÃY DỮ DỘI — NHẢ SPACE XẢ DÂY!'
                 : '🟢 CÁ ĐANG MỆT — GIỮ SPACE THU DÂY!'}
             </span>
-            <span ref={progressLabelRef} style={{ fontSize: 12, fontWeight: 800, color: '#38bdf8' }}>
-              Thu dây: {Math.round(phase.mashProgress)}%
-            </span>
+            <span ref={progressLabelRef} style={{ fontSize: 12, fontWeight: 800, color: '#38bdf8' }} />
           </div>
 
           <div className="fishing-meter-track" title="Tiến độ thu dây kéo cá vào bờ">
@@ -1375,7 +1524,6 @@ export function FishingActivity() {
               style={{
                 width: '100%',
                 transformOrigin: 'left center',
-                transform: `scaleX(${Math.min(100, Math.max(0, phase.mashProgress)) / 100})`,
               }}
             />
           </div>
@@ -1388,11 +1536,8 @@ export function FishingActivity() {
               ref={tensionLabelRef}
               style={{
                 fontWeight: 800,
-                color: phase.tensionVal >= 75 ? '#ef4444' : phase.tensionVal >= 45 ? '#fbbf24' : '#94a3b8',
               }}
-            >
-              {Math.round(phase.tensionVal)}%
-            </span>
+            />
           </div>
 
           <div className="fishing-tension-track" title="Độ căng dây câu">
@@ -1402,13 +1547,6 @@ export function FishingActivity() {
               style={{
                 width: '100%',
                 transformOrigin: 'left center',
-                transform: `scaleX(${Math.min(100, Math.max(0, phase.tensionVal)) / 100})`,
-                background:
-                  phase.tensionVal >= 75
-                    ? 'linear-gradient(90deg, #f97316 0%, #dc2626 100%)'
-                    : phase.tensionVal >= 45
-                      ? 'linear-gradient(90deg, #eab308 0%, #f97316 100%)'
-                      : 'linear-gradient(90deg, #38bdf8 0%, #22c55e 100%)',
               }}
             />
           </div>
@@ -1430,20 +1568,42 @@ export function FishingActivity() {
             }}
             onPointerDown={(e) => {
               e.preventDefault();
-              isHoldingReelRef.current = true;
-              setHoldingReelUi(true);
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              pointerHoldRef.current = true;
+              syncHoldingReelUi(true);
             }}
             onPointerUp={() => {
-              isHoldingReelRef.current = false;
-              setHoldingReelUi(false);
+              pointerHoldRef.current = false;
+              syncHoldingReelUi(
+                computeReelHolding(
+                  spaceKeyDownRef.current,
+                  false,
+                  tapPulseUntilRef.current,
+                  performance.now(),
+                ),
+              );
             }}
             onPointerCancel={() => {
-              isHoldingReelRef.current = false;
-              setHoldingReelUi(false);
+              pointerHoldRef.current = false;
+              syncHoldingReelUi(
+                computeReelHolding(
+                  spaceKeyDownRef.current,
+                  false,
+                  tapPulseUntilRef.current,
+                  performance.now(),
+                ),
+              );
             }}
-            onPointerLeave={() => {
-              isHoldingReelRef.current = false;
-              setHoldingReelUi(false);
+            onLostPointerCapture={() => {
+              pointerHoldRef.current = false;
+              syncHoldingReelUi(
+                computeReelHolding(
+                  spaceKeyDownRef.current,
+                  false,
+                  tapPulseUntilRef.current,
+                  performance.now(),
+                ),
+              );
             }}
           >
             {holdingReelUi ? '🎣 ĐANG THU DÂY…' : '⚡ GIỮ ĐỂ THU DÂY'}{' '}
@@ -1678,7 +1838,7 @@ export function FishingActivity() {
             )}
             <p className="fishing-result-key-hint">Kết quả được giữ lại. Nhấn Enter để cầm cần câu tiếp.</p>
 
-            {phase.good ? <Reward coin={phase.coin ?? 0} fame={phase.fame ?? 0} /> : null}
+            {phase.good ? <Reward coin={phase.coin ?? 0} fame={phase.fame ?? 0} tone="dark" /> : null}
 
             <div className="row" style={{ justifyContent: 'center', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
               <Button

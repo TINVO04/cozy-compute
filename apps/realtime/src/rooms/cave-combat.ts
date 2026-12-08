@@ -21,6 +21,7 @@ type Cast = MartialEffect & { at: number };
 
 export interface CaveCombatStartOpts {
   cooldownMult?: number;
+  enemies?: readonly CaveEnemy[];
 }
 
 export interface CaveCombatUpdateOpts {
@@ -59,6 +60,49 @@ export class CaveCombat {
     this.guardUntil = 0;
   }
 
+  /** Cancels an active skill windup or dash (e.g., reactive Shift dodge) without stripping Guard shield. */
+  cancelCast() {
+    this.cast = null;
+    this.dash = null;
+  }
+
+  private resolveAimAngle(
+    move: (typeof MARTIAL_SKILLS)[number],
+    p: Position,
+    enemies?: readonly CaveEnemy[],
+  ): number {
+    const baseAngle = [Math.PI / 2, Math.PI, 0, -Math.PI / 2][p.dir] ?? 0;
+    if (
+      !enemies ||
+      enemies.length === 0 ||
+      move.range <= 0 ||
+      move.id === 'spin' ||
+      move.id === 'guard' ||
+      move.id === 'step' ||
+      move.id === 'heal'
+    ) {
+      return baseAngle;
+    }
+    const maxRange = move.id === 'rain' ? Math.max(move.range, 180) : move.range;
+    let bestAngle: number | null = null;
+    let bestDist = Infinity;
+    for (const enemy of enemies) {
+      if (enemy.hp <= 0) continue;
+      const dx = enemy.x - p.x;
+      const dy = enemy.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxRange || dist < 1e-3) continue;
+      const angle = Math.atan2(dy, dx);
+      const diff = Math.atan2(Math.sin(angle - baseAngle), Math.cos(angle - baseAngle));
+      // Target nearest living enemy inside the player's facing hemisphere (plus subtle diagonal tolerance)
+      if (Math.abs(diff) <= Math.PI / 2 + 0.25 && dist < bestDist) {
+        bestDist = dist;
+        bestAngle = angle;
+      }
+    }
+    return bestAngle ?? baseAngle;
+  }
+
   start(id: string, p: Position, sid: string, now: number, opts?: CaveCombatStartOpts) {
     const move = MARTIAL_SKILLS.find((s) => s.id === id);
     if (
@@ -74,13 +118,14 @@ export class CaveCombat {
     const cdMult = opts?.cooldownMult ?? 1;
     this.energy -= move.energy;
     this.cooldowns[move.id] = now + Math.round(move.cooldown * cdMult);
+    const angle = this.resolveAimAngle(move, p, opts?.enemies);
     const effect: Cast = {
       skill: move.id,
       sid,
       phase: 'windup',
       x: p.x,
       y: p.y,
-      angle: [Math.PI / 2, Math.PI, 0, -Math.PI / 2][p.dir] ?? 0,
+      angle,
       at: now + move.windup,
     };
     if (move.id === 'guard') {

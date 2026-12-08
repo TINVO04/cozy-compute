@@ -267,9 +267,15 @@ export class BridgeTraffic {
       const startX = Math.max(16, Math.floor(viewMinX / 64) * 64 + 16);
       const endX = Math.min(RIVER_BRIDGE.width, viewMaxX);
       for (let x = startX; x < endX; x += 64) {
-        for (const y of [RIVER_BRIDGE.top - 9, RIVER_BRIDGE.bottom + 8]) {
-          lights.fillStyle(0xffdc8c, brightness * 0.12).fillCircle(x, y, 22);
-          lights.fillStyle(0xffedb8, brightness * 0.9).fillRect(x - 2, y - 1, 6, 3);
+        if (!(x >= 384 && x <= 676)) {
+          const yTop = RIVER_BRIDGE.top - 9;
+          lights.fillStyle(0xffdc8c, brightness * 0.12).fillCircle(x, yTop, 22);
+          lights.fillStyle(0xffedb8, brightness * 0.9).fillRect(x - 2, yTop - 1, 6, 3);
+        }
+        if (!(x >= 668 && x <= 868)) {
+          const yBot = RIVER_BRIDGE.bottom + 8;
+          lights.fillStyle(0xffdc8c, brightness * 0.12).fillCircle(x, yBot, 22);
+          lights.fillStyle(0xffedb8, brightness * 0.9).fillRect(x - 2, yBot - 1, 6, 3);
         }
       }
     }

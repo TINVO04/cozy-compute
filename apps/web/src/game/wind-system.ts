@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { TILE } from '@cozy/game-data';
 import {
+  ensureCafeSignTextures,
   ensureFlagDntuTextures,
   ensureFlagVietnamTextures,
   ensureFountainWaterTextures,
@@ -8,6 +9,18 @@ import {
   ensureWindParticleTextures,
 } from '../art/town-wind-props';
 import { useUi } from '../lib/store';
+
+function isReducedMotion(): boolean {
+  return (
+    useUi.getState().reducedMotion ||
+    (typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
+  );
+}
+
+const COMGA_AWNING_X = 384; // Cơm Gà 68 rect.x = 12 * 32 = 384
+const COMGA_AWNING_BOTTOM_Y = 458; // world top (384 - 30) + awning bottom (93 + 11) = 458
+const COMGA_AWNING_W = 160;
 
 interface SwayingTree {
   image: Phaser.GameObjects.Image;
@@ -43,6 +56,7 @@ export class WindSystem {
   private fountainSpout: Phaser.GameObjects.Sprite | null = null;
   private fountainCascades: Phaser.GameObjects.Sprite | null = null;
   private awningFringe: Phaser.GameObjects.Graphics | null = null;
+  private cafeSign: Phaser.GameObjects.Image | null = null;
   private particleTimer: Phaser.Time.TimerEvent | null = null;
   private petalPool: Phaser.GameObjects.Image[] = [];
   private lastAwningRedrawAt = 0;
@@ -57,12 +71,14 @@ export class WindSystem {
     ensureFlagDntuTextures(this.scene);
     ensureWindParticleTextures(this.scene);
     ensurePinwheelTextures(this.scene);
+    ensureCafeSignTextures(this.scene);
     ensureFountainWaterTextures(this.scene);
 
     this.registerTrees();
     this.setupFlags();
     this.setupCurtains();
     this.setupAwningFringe();
+    this.setupCafeSign();
     this.setupPinwheels();
     this.setupFountainAnimation();
     this.setupPetalParticles();
@@ -243,21 +259,29 @@ export class WindSystem {
   }
 
   /**
-   * Creates animated wavy scalloped fringe for Com Ga 68 awning.
-   * Com Ga 68: x = 11 * 32 = 352, y = 16 * 32 = 512
+   * Creates animated wavy scalloped fringe aligned cleanly under Cơm Gà 68's awning.
+   * Cơm Gà 68: rect.x = 12 * 32 = 384, rect.y = 12 * 32 = 384, awning bottom world Y = 458.
    */
   private setupAwningFringe() {
-    const comGaX = 352;
-    const comGaY = 512;
-    const awnW = 160;
-    const awnBottomY = comGaY + 74; // bottom edge of awning
-
     const g = this.scene.add.graphics();
-    g.setDepth(comGaY + 160 + 8);
+    // Building depth is 384 + 128 - 4 = 508; render cleanly in front of facade (512).
+    g.setDepth(512);
     this.awningFringe = g;
 
     // Draw initial wavy fringe
-    this.drawAwningFringe(comGaX, awnBottomY, awnW, 0);
+    this.drawAwningFringe(COMGA_AWNING_X, COMGA_AWNING_BOTTOM_Y, COMGA_AWNING_W, 0);
+  }
+
+  /**
+   * Hangs a gently swaying wooden café signboard beneath Café Bean There's canopy.
+   * Café Bean There: rect = t(4, 3, 7, 5) -> x = 128..352, world top = 66, canopy bottom = 186, depth = 252.
+   */
+  private setupCafeSign() {
+    this.cafeSign = this.scene.add
+      .image(328, 185, 'prop:sign:cafe')
+      .setOrigin(0.5, 0)
+      .setDepth(256)
+      .setScale(0.95);
   }
 
   private drawAwningFringe(x: number, y: number, w: number, offset: number) {
@@ -281,7 +305,7 @@ export class WindSystem {
    * Environmental wind particles: Bougainvillea red petals and golden leaves.
    */
   private setupPetalParticles() {
-    if (useUi.getState().reducedMotion) return;
+    if (isReducedMotion()) return;
 
     this.particleTimer = this.scene.time.addEvent({
       delay: 750,
@@ -353,7 +377,7 @@ export class WindSystem {
   update(time: number, _delta: number) {
     const ui = useUi.getState();
     const weather = ui.weather;
-    const reducedMotion = ui.reducedMotion;
+    const reducedMotion = isReducedMotion();
 
     const windKmh = weather.windSpeedKmh;
     const gustTriggered = weather.windGustTriggeredAt ?? 0;
@@ -425,11 +449,29 @@ export class WindSystem {
 
     // 4. Update Com Ga 68 Awning Fringe (throttled to ~15 FPS and culled when off-screen)
     if (!reducedMotion && this.awningFringe && time - this.lastAwningRedrawAt >= 66) {
-      const comGaX = 11 * TILE;
-      const awnBottomY = 16 * TILE + 74;
-      if (comGaX + 160 >= vpLeft && comGaX <= vpRight && awnBottomY >= vpTop && awnBottomY <= vpBottom) {
+      if (
+        COMGA_AWNING_X + COMGA_AWNING_W >= vpLeft &&
+        COMGA_AWNING_X <= vpRight &&
+        COMGA_AWNING_BOTTOM_Y >= vpTop &&
+        COMGA_AWNING_BOTTOM_Y <= vpBottom
+      ) {
         this.lastAwningRedrawAt = time;
-        this.drawAwningFringe(comGaX, awnBottomY, 160, time * 0.0035);
+        this.drawAwningFringe(COMGA_AWNING_X, COMGA_AWNING_BOTTOM_Y, COMGA_AWNING_W, time * 0.0035);
+      }
+    }
+
+    // 4b. Gentle pendulum breeze sway for Café Bean There hanging wooden signboard
+    if (this.cafeSign) {
+      if (reducedMotion) {
+        this.cafeSign.angle = 0;
+      } else if (
+        this.cafeSign.x >= vpLeft &&
+        this.cafeSign.x <= vpRight &&
+        this.cafeSign.y >= vpTop &&
+        this.cafeSign.y <= vpBottom
+      ) {
+        const swayAmp = Math.min(7, 1.8 + windKmh * 0.1 * naturalGust);
+        this.cafeSign.angle = Math.sin(time * 0.0024) * swayAmp;
       }
     }
 
@@ -450,6 +492,8 @@ export class WindSystem {
     this.petalPool = [];
     this.awningFringe?.destroy();
     this.awningFringe = null;
+    this.cafeSign?.destroy();
+    this.cafeSign = null;
     this.flags.forEach((f) => f.sprite.destroy());
     this.flags = [];
     this.curtains.forEach((c) => c.image.destroy());

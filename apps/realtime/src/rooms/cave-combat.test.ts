@@ -134,4 +134,34 @@ describe('dojo techniques in cave combat', () => {
       expect.objectContaining({ skill: 'heal', phase: 'cast', amount: 10 }),
     );
   });
+
+  it('auto-aims directional skills toward the nearest enemy in the facing hemisphere and falls back to p.dir', () => {
+    const emit = vi.fn();
+    const c = new CaveCombat(emit);
+    c.learned.push('bolt');
+    const p = { x: 400, y: 320, dir: 2, connected: true }; // facing East (angle 0)
+
+    // Enemy slightly diagonally ahead (East-South-East) + another enemy behind (West)
+    const enemies = [enemy('behind', 320, 320), enemy('ahead', 520, 370)];
+    expect(c.start('bolt', p, 'p', 1000, { enemies })).toBe(true);
+    const expectedAngle = Math.atan2(370 - 320, 520 - 400);
+    expect(emit).toHaveBeenCalledWith(expect.objectContaining({ skill: 'bolt', angle: expectedAngle }));
+
+    // Verify bolt hits that diagonal enemy when resolved
+    const hit = vi.fn();
+    c.update(p, enemies, 'training', 1650, 50, hit, vi.fn());
+    expect(hit).toHaveBeenCalledTimes(1);
+    expect(hit.mock.calls[0]![0].id).toBe('ahead');
+
+    // cancelCast clears windup/dash while preserving active Guard shield
+    c.learned.push('guard', 'rain');
+    c.energy = 100;
+    c.start('guard', p, 'p', 5000);
+    expect(c.guardUntil).toBe(6000);
+    c.start('rain', p, 'p', 5100, { enemies });
+    expect(c.busy).toBe(true);
+    c.cancelCast();
+    expect(c.busy).toBe(false);
+    expect(c.guardUntil).toBe(6000);
+  });
 });

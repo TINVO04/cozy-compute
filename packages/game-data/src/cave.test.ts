@@ -19,6 +19,7 @@ import {
   CAVE_WIDTH,
   canSelectCaveFloor,
   caveActiveBoss,
+  caveAttackGeometry,
   caveBiomeForFloor,
   caveComboTier,
   caveDodgeDestination,
@@ -332,5 +333,21 @@ describe('cave maps, 6 biomes, roguelite systems and economy', () => {
     expect(() => caveFloorLayout(-1)).toThrow();
     expect(() => caveFloorLayout(19)).toThrow();
     expect(getBienHoaDateKey(Date.UTC(2026, 4, 1, 18, 0, 0))).toBe('2026-05-02');
+  });
+
+  it('enforces fair combat geometry (laser halfWidth = 26), dodge cooldown (1550ms), and balanced damage scaling', () => {
+    expect(CAVE_DODGE.cooldownMs).toBe(1550);
+
+    const wraithLaser = caveAttackGeometry({ kind: 'wraith', attackKind: 'laser', isBoss: false });
+    expect(wraithLaser).toEqual({ kind: 'laser', length: 300, halfWidth: 26 });
+
+    const bossLaser = caveAttackGeometry({ kind: 'colossus', attackKind: 'laser', isBoss: true });
+    expect(bossLaser).toEqual({ kind: 'laser', length: 420, halfWidth: 26 });
+
+    // Even Floor 18 Final Boss base damage is balanced against 100 base HP (never an unfair 1-shot trap)
+    const f18Boss = caveFloor(18).enemies.find((e) => e.isBoss)!;
+    expect(f18Boss.damage).toBeLessThanOrEqual(45);
+    const f5Boss = caveFloor(5).enemies.find((e) => e.isBoss)!;
+    expect(f5Boss.damage).toBeLessThanOrEqual(20);
   });
 });

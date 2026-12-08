@@ -1,10 +1,10 @@
 {
   "studioVersion": "1.0.0",
   "activePhase": 2,
-  "activeWave": "wave-2.6-2.9",
+  "activeWave": "complete",
   "passThreshold": 9.5,
   "targetConcurrentUsers": 20,
-  "updatedAt": "2026-12-08T15:48:00+07:00",
+  "updatedAt": "2026-12-08T16:15:00+07:00",
   "tickets": [
     {
       "id": "STUDIO-001",
@@ -223,8 +223,8 @@
       "category": "expansion",
       "owner": "Wave 2.6-2.7 Town & Apartment Builder",
       "title": "Nâng tầm Thị Trấn Biên Hòa (vỉa hè đá, hợp nhất đài phun quảng trường, sửa viền mái hiên Cơm Gà & khói nhà mái bằng, ánh sáng đêm, lễ hội quảng trường 20 người) & Căn Hộ Bcons (tổ chức tiệc 20 người, ánh sáng đèn từng món, khung nền ấm cúng)",
-      "evidence": ".agents/studio/ROADMAP.md",
-      "status": "in_progress",
+      "evidence": ".agents/studio/artifacts/visual/wave-2.6-2.7/",
+      "status": "done",
       "rejections": 0
     },
     {
@@ -236,8 +236,8 @@
       "category": "expansion",
       "owner": "Wave 2.8-2.9 Farm & Ocean Builder",
       "title": "Nâng tầm Nông Trại/Thung Lũng (sửa cắt mép trái cổng, chỉ báo khách thăm & tưới phụ 20 người) & Sông Đồng Nai/Biển Sâu (sửa 2 biển cầu bị cột/người che, bờ sông tự nhiên + cá bơi, giao diện săn Cá Thần 20 người)",
-      "evidence": ".agents/studio/ROADMAP.md",
-      "status": "in_progress",
+      "evidence": ".agents/studio/artifacts/visual/wave-2.8-2.9/",
+      "status": "done",
       "rejections": 0
     }
   ]

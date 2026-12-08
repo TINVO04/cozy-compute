@@ -54,8 +54,13 @@ export class ApiClient {
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
-      const err = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-      throw new Error(err.error?.message ?? `api ${path} ${res.status}`);
+      const err = (await res.json().catch(() => ({}))) as {
+        error?: { code?: string; message?: string };
+      };
+      throw Object.assign(new Error(err.error?.message ?? `api ${path} ${res.status}`), {
+        status: res.status,
+        ...(err.error?.code ? { code: err.error.code } : {}),
+      });
     }
     return (await res.json()) as T;
   }

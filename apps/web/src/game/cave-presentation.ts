@@ -68,11 +68,15 @@ export class CavePresentation {
   private hazardsGfx: Phaser.GameObjects.Graphics;
   private warnings: Phaser.GameObjects.Graphics;
   private telegraphs: Phaser.GameObjects.Graphics;
+  private telegraphOverlay: Phaser.GameObjects.Graphics;
   private telegraphTop: Phaser.GameObjects.Graphics;
+  private offscreenWarnings: Phaser.GameObjects.Graphics;
   private motes: Phaser.GameObjects.Graphics;
   private lastCombatNow = 0;
   private clockOffsetMs = 0;
   private mockFixedClock: number | null = null;
+  private windupSfxPlayed = new Map<string, number>();
+  private lastTelegraphSfxAt = 0;
   private floor = -1;
   private swing = 0;
 
@@ -86,8 +90,12 @@ export class CavePresentation {
     this.warnings = scene.add.graphics().setDepth(-2);
     // Dedicated ground telegraph layer cleanly above floor/hazards/ambient halos, below upright actors.
     this.telegraphs = scene.add.graphics().setDepth(4);
+    // High-visibility telegraph overlay ABOVE pillars, mushrooms, shadows & giant bosses (below '!' at 960).
+    this.telegraphOverlay = scene.add.graphics().setDepth(850);
     // Overhead warning markers ("!" triangle + lock-on indicators) always legible above actors & obstacles.
     this.telegraphTop = scene.add.graphics().setDepth(960);
+    // Screen-space off-screen edge warning chevrons whenever a winding-up hazard is outside the camera view.
+    this.offscreenWarnings = scene.add.graphics().setDepth(970).setScrollFactor(0);
     this.motes = scene.add.graphics().setDepth(950);
   }
 
@@ -95,8 +103,9 @@ export class CavePresentation {
     const combatNow = snapshot.combat?.now;
     const localNow = Date.now();
     if (typeof combatNow === 'number' && combatNow > 0) {
-      if (Math.abs(localNow - combatNow) > 60_000) {
-        // Headless / visual preview fixture using deterministic mock clock
+      // Only headless visual preview fixtures use small synthetic timestamps (< 1e12).
+      // Real epoch timestamps ALWAYS use localNow + clockOffsetMs so client clock skew >60s never freezes telegraph fills!
+      if (combatNow < 1_000_000_000_000) {
         this.mockFixedClock = combatNow;
         return combatNow;
       }
@@ -150,7 +159,10 @@ export class CavePresentation {
     this.shrineTag = null;
     this.shrineTexKey = '';
     this.telegraphs.clear();
+    this.telegraphOverlay.clear();
     this.telegraphTop.clear();
+    this.offscreenWarnings.clear();
+    this.windupSfxPlayed.clear();
   }
 
   update(state: CaveSnapshot, time: number, delta: number) {
@@ -167,7 +179,9 @@ export class CavePresentation {
     this.hazardsGfx.clear();
     this.warnings.clear();
     this.telegraphs.clear();
+    this.telegraphOverlay.clear();
     this.telegraphTop.clear();
+    this.offscreenWarnings.clear();
     this.motes.clear();
 
     // 1. Animated Hazards (Healing Springs, Lava Pools, Poison Spores, Frost Patches, Void Rifts)
@@ -859,6 +873,90 @@ export class CavePresentation {
     }
   }
 
+  private drawArrowhead(
+    gfx: Phaser.GameObjects.Graphics,
+    x: number,
+    y: number,
+    angle: number,
+    size: number,
+    color: number,
+    alpha: number,
+  ) {
+    const back = angle + Math.PI;
+    const wing = 0.56;
+    const tipX = x + Math.cos(angle) * size;
+    const tipY = y + Math.sin(angle) * size;
+    const leftX = x + Math.cos(back + wing) * size * 0.85;
+    const leftY = y + Math.sin(back + wing) * size * 0.85;
+    const rightX = x + Math.cos(back - wing) * size * 0.85;
+    const rightY = y + Math.sin(back - wing) * size * 0.85;
+    gfx.fillStyle(color, alpha).fillTriangle(tipX, tipY, leftX, leftY, rightX, rightY);
+    gfx.lineStyle(1.4, 0x090d16, alpha * 0.9).strokeTriangle(tipX, tipY, leftX, leftY, rightX, rightY);
+  }
+
+  private drawOffscreenWarningChevron(
+    worldX: number,
+    worldY: number,
+    urgent: boolean,
+    isBoss: boolean,
+    time: number,
+    reduced: boolean,
+  ) {
+    const cam = this.scene.cameras?.main;
+    if (!cam || !cam.worldView || cam.worldView.width <= 0 || cam.worldView.height <= 0) return;
+    const wv = cam.worldView;
+    const padWorld = 18;
+    if (
+      worldX >= wv.left + padWorld &&
+      worldX <= wv.right - padWorld &&
+      worldY >= wv.top + padWorld &&
+      worldY <= wv.bottom - padWorld
+    ) {
+      return;
+    }
+
+    const sw = Math.max(1, cam.width);
+    const sh = Math.max(1, cam.height);
+    const cx = sw * 0.5;
+    const cy = sh * 0.5;
+    const angle = Math.atan2(worldY - wv.centerY, worldX - wv.centerX);
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+
+    const marginX = 34;
+    const marginTop = 76;
+    const marginBottom = 96;
+    const halfW = Math.max(20, cx - marginX);
+    const maxUp = Math.max(20, cy - marginTop);
+    const maxDown = Math.max(20, sh - marginBottom - cy);
+
+    const tx = Math.abs(cos) > 1e-4 ? halfW / Math.abs(cos) : Infinity;
+    const ty = sin < -1e-4 ? maxUp / -sin : sin > 1e-4 ? maxDown / sin : Infinity;
+    const dist = Math.min(tx, ty);
+    const sx = cx + cos * dist;
+    const sy = cy + sin * dist;
+
+    const pulse = reduced ? 0.85 : 0.68 + Math.sin(time * 0.018) * 0.32;
+    const sz = isBoss ? 15 : 12;
+    const og = this.offscreenWarnings;
+    // Outer crimson pill + directional pointer arrow toward off-screen danger
+    og.fillStyle(0x090d16, 0.85).fillCircle(sx, sy, sz + 3);
+    og.fillStyle(urgent ? 0xfbbf24 : 0xff3b3b, pulse).fillCircle(sx, sy, sz);
+    og.lineStyle(2, 0xfef08a, 0.95).strokeCircle(sx, sy, sz);
+    this.drawArrowhead(
+      og,
+      sx + cos * (sz + 6),
+      sy + sin * (sz + 6),
+      angle,
+      isBoss ? 10 : 8,
+      urgent ? 0xfef08a : 0xff3b3b,
+      0.98,
+    );
+    // Bold "!" inside badge
+    og.fillStyle(0x090d16, 1).fillRect(sx - 1.5, sy - 6, 3, 7);
+    og.fillStyle(0x090d16, 1).fillRect(sx - 1.5, sy + 3, 3, 2.5);
+  }
+
   private drawEnemyTelegraph(
     a: Actor,
     enemy: CaveEnemy,
@@ -869,14 +967,27 @@ export class CavePresentation {
   ) {
     const totalWindup =
       enemy.windupDuration ??
-      (enemy.isBoss ? 900 : enemy.kind === 'colossus' || enemy.kind === 'golem' ? 920 : 740);
+      (enemy.isBoss ? 1150 : enemy.kind === 'colossus' || enemy.kind === 'golem' ? 1100 : 850);
     const remaining = Math.max(0, enemy.windup - now);
     const progress = Math.max(
-      0.1,
+      0.08,
       Math.min(1, 1 - Math.min(totalWindup, remaining) / Math.max(1, totalWindup)),
     );
     const geom = caveAttackGeometry(enemy);
     const p = this.player();
+
+    // Subtle throttled warning SFX when elite, boss, laser, or meteor windups start!
+    if (
+      (enemy.isBoss || enemy.isElite || geom.kind === 'laser' || geom.kind === 'meteor') &&
+      this.windupSfxPlayed.get(enemy.id) !== enemy.windup
+    ) {
+      this.windupSfxPlayed.set(enemy.id, enemy.windup);
+      if (time - this.lastTelegraphSfxAt >= 480) {
+        this.lastTelegraphSfxAt = time;
+        play('cave_telegraph');
+      }
+    }
+
     // Anchor telegraphs at authoritative server (enemy.x, enemy.y) so danger zones match exact damage checks!
     const ox = enemy.x;
     const oy = enemy.y;
@@ -884,97 +995,136 @@ export class CavePresentation {
     const fallbackY = p?.y ?? oy;
     const aimAngle = enemy.aimAngle ?? Math.atan2(fallbackY - oy, fallbackX - ox);
     const g = this.telegraphs;
+    const ov = this.telegraphOverlay;
     const top = this.telegraphTop;
-    const urgentFlash = progress > 0.78 && !reduced && Math.sin(time * 0.045) > 0;
-    const edgeAccent = urgentFlash ? 0xfef08a : 0xf43f5e;
+    const pulse = reduced ? 0.85 : 0.72 + Math.sin(time * 0.022) * 0.28;
+    const urgentFlash = progress > 0.76 && !reduced && Math.sin(time * 0.045) > 0;
+    const crimson = urgentFlash ? 0xfbbf24 : 0xff3b3b;
+    const amber = urgentFlash ? 0xffffff : 0xfbbf24;
 
     if (geom.kind === 'radial_burst') {
       const maxR = geom.radius;
-      // High-contrast dark danger backdrop + unmistakable crimson/gold warning ring (never friendly teal!)
-      g.fillStyle(0x090d16, 0.34).fillCircle(ox, oy, maxR);
-      g.fillStyle(0xef4444, 0.14 + progress * 0.28).fillCircle(ox, oy, maxR * progress);
-      g.lineStyle(3, edgeAccent, 0.82 + progress * 0.18).strokeCircle(ox, oy, maxR);
-      g.lineStyle(2, 0xfef08a, 0.7 + progress * 0.3).strokeCircle(ox, oy, maxR * progress);
-      g.lineStyle(1.2, 0xfca5a5, 0.55).strokeCircle(ox, oy, maxR * 0.5);
+      // Ground fill (depth 4)
+      g.fillStyle(0x090d16, 0.36).fillCircle(ox, oy, maxR);
+      g.fillStyle(0xff3b3b, 0.16 + progress * 0.28).fillCircle(ox, oy, maxR * progress);
+      // Upper high-visibility warning overlay (depth 850) — never obscured by obstacles or huge bosses!
+      ov.lineStyle(3.2, crimson, 0.86 + progress * 0.14).strokeCircle(ox, oy, maxR);
+      ov.lineStyle(1.6, amber, 0.7 * pulse).strokeCircle(ox, oy, maxR - 3);
+      ov.lineStyle(2.4, amber, 0.78 + progress * 0.22).strokeCircle(ox, oy, maxR * progress);
+      // 4 perimeter warning crosshairs
+      ov.lineStyle(2, amber, 0.85);
+      for (let i = 0; i < 4; i++) {
+        const ang = (i * Math.PI) / 2;
+        ov.lineBetween(
+          ox + Math.cos(ang) * (maxR - 10),
+          oy + Math.sin(ang) * (maxR - 10),
+          ox + Math.cos(ang) * (maxR + 4),
+          oy + Math.sin(ang) * (maxR + 4),
+        );
+      }
+      this.drawOffscreenWarningChevron(ox, oy, urgentFlash, Boolean(enemy.isBoss), time, reduced);
     } else if (geom.kind === 'poison_spray') {
       const coneLen = geom.radius;
       const startA = aimAngle - geom.halfAngle;
       const endA = aimAngle + geom.halfAngle;
-      // Dark contrast backing makes poison cone pop clearly even on green Fungus floors
-      g.fillStyle(0x090d16, 0.36);
+      // Ground fill (depth 4): dark contrast backing + toxic-amber fill
+      g.fillStyle(0x090d16, 0.38);
       g.beginPath();
       g.moveTo(ox, oy);
       g.arc(ox, oy, coneLen, startA, endA);
       g.closePath();
       g.fillPath();
-      // Expanding toxic-amber fill
-      g.fillStyle(0xa3e635, 0.18 + progress * 0.28);
+      g.fillStyle(0xf97316, 0.16 + progress * 0.26);
       g.beginPath();
       g.moveTo(ox, oy);
       g.arc(ox, oy, coneLen * progress, startA, endA);
       g.closePath();
       g.fillPath();
-      // High-contrast warning amber/crimson outer border + leading arc
-      g.lineStyle(3, urgentFlash ? 0xfef08a : 0xf97316, 0.9);
-      g.beginPath();
-      g.moveTo(ox, oy);
-      g.arc(ox, oy, coneLen, startA, endA);
-      g.closePath();
-      g.strokePath();
-      g.lineStyle(2, 0xfef08a, 0.85);
-      g.beginPath();
-      g.arc(ox, oy, coneLen * progress, startA, endA);
-      g.strokePath();
+      // Upper overlay (depth 850): high-contrast crimson-amber warning rim pops even on green Fungus floors!
+      ov.lineStyle(3.2, crimson, 0.94);
+      ov.beginPath();
+      ov.moveTo(ox, oy);
+      ov.arc(ox, oy, coneLen, startA, endA);
+      ov.closePath();
+      ov.strokePath();
+      ov.lineStyle(2.2, amber, 0.9);
+      ov.beginPath();
+      ov.arc(ox, oy, coneLen * progress, startA, endA);
+      ov.strokePath();
+      // Directional chevron arrows fanning forward inside poison cone
+      for (const offset of [-geom.halfAngle * 0.45, 0, geom.halfAngle * 0.45]) {
+        const ca = aimAngle + offset;
+        const dist = coneLen * Math.max(0.45, Math.min(0.84, progress));
+        this.drawArrowhead(ov, ox + Math.cos(ca) * dist, oy + Math.sin(ca) * dist, ca, 7, amber, 0.92);
+      }
+      this.drawOffscreenWarningChevron(ox, oy, urgentFlash, Boolean(enemy.isBoss), time, reduced);
     } else if (geom.kind === 'cone_slam') {
       const hitRadius = geom.radius;
       const startA = aimAngle - geom.halfAngle;
       const endA = aimAngle + geom.halfAngle;
-      const fillCol = enemy.enraged ? 0xf97316 : 0xef4444;
-      // Dark contrast shadow backing
-      g.fillStyle(0x090d16, 0.36);
+      // Ground fill (depth 4)
+      g.fillStyle(0x090d16, 0.38);
       g.beginPath();
       g.moveTo(ox, oy);
       g.arc(ox, oy, hitRadius, startA, endA);
       g.closePath();
       g.fillPath();
-      // Expanding radial slam fill
-      g.fillStyle(fillCol, 0.16 + progress * 0.3);
+      g.fillStyle(enemy.enraged ? 0xf97316 : 0xff3b3b, 0.16 + progress * 0.3);
       g.beginPath();
       g.moveTo(ox, oy);
       g.arc(ox, oy, hitRadius * progress, startA, endA);
       g.closePath();
       g.fillPath();
-      // Bold danger boundary + gold inner shockwave rim
-      g.lineStyle(3, edgeAccent, 0.92);
-      g.beginPath();
-      g.moveTo(ox, oy);
-      g.arc(ox, oy, hitRadius, startA, endA);
-      g.closePath();
-      g.strokePath();
-      g.lineStyle(2, 0xfef08a, 0.85);
-      g.beginPath();
-      g.arc(ox, oy, hitRadius * progress, startA, endA);
-      g.strokePath();
+      // Upper overlay (depth 850): sweeping sector boundary + charge arc + forward chevrons
+      ov.lineStyle(3.4, crimson, 0.95);
+      ov.beginPath();
+      ov.moveTo(ox, oy);
+      ov.arc(ox, oy, hitRadius, startA, endA);
+      ov.closePath();
+      ov.strokePath();
+      ov.lineStyle(2.4, amber, 0.92);
+      ov.beginPath();
+      ov.arc(ox, oy, hitRadius * progress, startA, endA);
+      ov.strokePath();
+      for (const offset of [-geom.halfAngle * 0.55, 0, geom.halfAngle * 0.55]) {
+        const ca = aimAngle + offset;
+        const dist = hitRadius * Math.max(0.46, Math.min(0.84, progress));
+        this.drawArrowhead(ov, ox + Math.cos(ca) * dist, oy + Math.sin(ca) * dist, ca, 8, amber, 0.95);
+      }
+      this.drawOffscreenWarningChevron(ox, oy, urgentFlash, Boolean(enemy.isBoss), time, reduced);
     } else if (geom.kind === 'meteor') {
       const tx = enemy.targetX ?? fallbackX;
       const ty = enemy.targetY ?? fallbackY;
       const r = geom.radius;
-      // Dark contrast disc + vivid crimson/gold target zone (high-contrast even on purple Void Sanctum!)
-      g.fillStyle(0x090d16, 0.42).fillCircle(tx, ty, r);
-      g.fillStyle(0xf43f5e, 0.16 + progress * 0.32).fillCircle(tx, ty, r * progress);
-      g.lineStyle(3.2, edgeAccent, 0.95).strokeCircle(tx, ty, r);
-      g.lineStyle(2.2, 0xfef08a, 0.92).strokeCircle(tx, ty, Math.max(8, r * (1 - progress * 0.78)));
-      // Crosshair & trajectory sightline from caster to impact zone
-      g.lineStyle(2, 0xfef08a, 0.85);
-      g.lineBetween(tx - 24, ty, tx + 24, ty);
-      g.lineBetween(tx, ty - 24, tx, ty + 24);
-      top.lineStyle(2, 0xfde047, 0.45 + progress * 0.4);
+      // Ground fill (depth 4)
+      g.fillStyle(0x090d16, 0.44).fillCircle(tx, ty, r);
+      g.fillStyle(0xff3b3b, 0.16 + progress * 0.32).fillCircle(tx, ty, r * progress);
+      // Upper overlay (depth 850): bullseye target ring + shrinking lock-on circle + crosshairs
+      ov.lineStyle(3.4, crimson, 0.96).strokeCircle(tx, ty, r);
+      ov.lineStyle(1.6, amber, 0.72 * pulse).strokeCircle(tx, ty, r - 4);
+      ov.lineStyle(2.6, amber, 0.94).strokeCircle(tx, ty, Math.max(8, r * (1 - progress * 0.78)));
+      ov.lineStyle(2.2, amber, 0.9);
+      ov.lineBetween(tx - 26, ty, tx + 26, ty);
+      ov.lineBetween(tx, ty - 26, tx, ty + 26);
+      // Trajectory sightline from caster to impact zone
+      top.lineStyle(2, 0xfbbf24, 0.5 + progress * 0.42);
       const steps = 8;
       for (let i = 0; i < steps; i += 2) {
         const f0 = i / steps;
         const f1 = Math.min(1, (i + 1) / steps);
         top.lineBetween(ox + (tx - ox) * f0, oy + (ty - oy) * f0, ox + (tx - ox) * f1, oy + (ty - oy) * f1);
       }
+      // Falling meteor preview starting during the final 140ms of windup!
+      if (remaining <= 140) {
+        const fallT = Math.max(0, Math.min(1, 1 - remaining / 140));
+        const mx = tx - 24 * (1 - fallT);
+        const my = ty - 190 * (1 - fallT);
+        top.lineStyle(6, 0xff3b3b, 0.55).lineBetween(mx - 10, my - 38, mx, my);
+        top.fillStyle(0xf97316, 0.85).fillCircle(mx, my, 15);
+        top.fillStyle(0xfbbf24, 0.95).fillCircle(mx - 1, my - 1, 10);
+        top.fillStyle(0xffffff, 1).fillCircle(mx - 2, my - 2, 5);
+      }
+      this.drawOffscreenWarningChevron(tx, ty, urgentFlash, Boolean(enemy.isBoss), time, reduced);
     } else if (geom.kind === 'laser') {
       const endX = enemy.targetX ?? ox + Math.cos(aimAngle) * geom.length;
       const endY = enemy.targetY ?? oy + Math.sin(aimAngle) * geom.length;
@@ -983,11 +1133,11 @@ export class CavePresentation {
       const len = Math.max(1, Math.hypot(dx, dy));
       const nx = -dy / len;
       const ny = dx / len;
-      const hw = geom.halfWidth; // Exact server half-width (42px -> 84px full danger lane!)
-      const curHw = Math.max(6, hw * progress);
+      const hw = geom.halfWidth; // Exact server half-width (26px -> 52px full danger lane!)
+      const curHw = Math.max(4, hw * progress);
 
-      // 1) Dark contrast corridor matching exact 84px server hitbox
-      g.fillStyle(0x090d16, 0.4).fillPoints(
+      // 1) Ground dark contrast corridor + expanding crimson fill matching exact server hitbox
+      g.fillStyle(0x090d16, 0.42).fillPoints(
         [
           { x: ox + nx * hw, y: oy + ny * hw },
           { x: endX + nx * hw, y: endY + ny * hw },
@@ -996,8 +1146,7 @@ export class CavePresentation {
         ],
         true,
       );
-      // 2) Expanding crimson/cyan energy fill from center outward to full 84px width
-      g.fillStyle(urgentFlash ? 0xf97316 : 0xf43f5e, 0.16 + progress * 0.28).fillPoints(
+      g.fillStyle(urgentFlash ? 0xf97316 : 0xff3b3b, 0.18 + progress * 0.3).fillPoints(
         [
           { x: ox + nx * curHw, y: oy + ny * curHw },
           { x: endX + nx * curHw, y: endY + ny * curHw },
@@ -1006,22 +1155,50 @@ export class CavePresentation {
         ],
         true,
       );
-      // 3) Crisp outer danger rail borders on both sides of the 84px corridor + end caps
-      g.lineStyle(3, edgeAccent, 0.94);
-      g.lineBetween(ox + nx * hw, oy + ny * hw, endX + nx * hw, endY + ny * hw);
-      g.lineBetween(ox - nx * hw, oy - ny * hw, endX - nx * hw, endY - ny * hw);
-      g.lineBetween(endX + nx * hw, endY + ny * hw, endX - nx * hw, endY - ny * hw);
-      // 4) Bright converging laser core sightline on top layer
-      top.lineStyle(2 + progress * 3, urgentFlash ? 0xffffff : 0x67e8f9, 0.75 + progress * 0.25);
-      top.lineBetween(ox, oy, endX, endY);
-      top.fillStyle(0xfef08a, 0.85).fillCircle(ox, oy, 5 + progress * 5);
+      // 2) Upper overlay (depth 850): crisp glowing crimson/amber danger rail borders + end caps + directional arrowheads!
+      ov.lineStyle(3.2, crimson, 0.96);
+      ov.lineBetween(ox + nx * hw, oy + ny * hw, endX + nx * hw, endY + ny * hw);
+      ov.lineBetween(ox - nx * hw, oy - ny * hw, endX - nx * hw, endY - ny * hw);
+      ov.lineBetween(endX + nx * hw, endY + ny * hw, endX - nx * hw, endY - ny * hw);
+      ov.lineBetween(ox + nx * hw, oy + ny * hw, ox - nx * hw, oy - ny * hw);
+      // Inner pulsing amber charge rails
+      ov.lineStyle(1.6, amber, 0.72 * pulse);
+      ov.lineBetween(ox + nx * curHw, oy + ny * curHw, endX + nx * curHw, endY + ny * curHw);
+      ov.lineBetween(ox - nx * curHw, oy - ny * curHw, endX - nx * curHw, endY - ny * curHw);
+      // Pulsing centerline + forward directional arrowheads along beam corridor
+      ov.lineStyle(2 + progress * 2.5, urgentFlash ? 0xffffff : 0xfbbf24, 0.8 + progress * 0.2);
+      ov.lineBetween(ox, oy, endX, endY);
+      const arrowCount = Math.max(2, Math.floor(len / 95));
+      const slide = reduced ? 0 : ((time * 0.0018) % 1) / arrowCount;
+      for (let i = 0; i < arrowCount; i++) {
+        const f = Math.min(0.92, (i + 0.5) / arrowCount + slide);
+        this.drawArrowhead(ov, ox + dx * f, oy + dy * f, aimAngle, 8, amber, 0.95);
+      }
+      // 3) Bright converging charge core at caster
+      top.fillStyle(0xff3b3b, 0.55).fillCircle(ox, oy, 8 + progress * 6);
+      top.fillStyle(0xfef08a, 0.92).fillCircle(ox, oy, 4 + progress * 4);
+      this.drawOffscreenWarningChevron(ox, oy, urgentFlash, Boolean(enemy.isBoss), time, reduced);
     } else {
-      // Exact circular melee danger zone matching server hit radius (84px serpent / 66px hound & bat)
+      // Exact circular melee danger zone matching server hit radius + lunge direction arrow!
       const r = geom.radius;
-      g.fillStyle(0x090d16, 0.3).fillCircle(ox, oy, r);
-      g.fillStyle(0xef4444, 0.14 + progress * 0.26).fillCircle(ox, oy, r * progress);
-      g.lineStyle(2.8, edgeAccent, 0.85 + progress * 0.15).strokeCircle(ox, oy, r);
-      g.lineStyle(1.8, 0xfef08a, 0.75).strokeCircle(ox, oy, r * progress);
+      g.fillStyle(0x090d16, 0.34).fillCircle(ox, oy, r);
+      g.fillStyle(0xff3b3b, 0.14 + progress * 0.28).fillCircle(ox, oy, r * progress);
+      ov.lineStyle(3, crimson, 0.88 + progress * 0.12).strokeCircle(ox, oy, r);
+      ov.lineStyle(2, amber, 0.82).strokeCircle(ox, oy, r * progress);
+      // Lunge direction arrow pointing from caster toward target
+      const arrowLen = Math.min(r * 0.78, Math.max(26, r * progress));
+      ov.lineStyle(2.5, amber, 0.9);
+      ov.lineBetween(ox, oy, ox + Math.cos(aimAngle) * arrowLen, oy + Math.sin(aimAngle) * arrowLen);
+      this.drawArrowhead(
+        ov,
+        ox + Math.cos(aimAngle) * arrowLen,
+        oy + Math.sin(aimAngle) * arrowLen,
+        aimAngle,
+        7.5,
+        amber,
+        0.95,
+      );
+      this.drawOffscreenWarningChevron(ox, oy, urgentFlash, Boolean(enemy.isBoss), time, reduced);
     }
 
     // Overhead high-contrast "!" warning badge above every winding-up enemy (always legible above crowds!)
@@ -1034,7 +1211,7 @@ export class CavePresentation {
       .fillStyle(0x090d16, 0.92)
       .fillTriangle(a.x, warnY - triH - 2, a.x - triW - 2, warnY + 2, a.x + triW + 2, warnY + 2);
     top
-      .fillStyle(urgentFlash ? 0xfef08a : 0xf43f5e, 1)
+      .fillStyle(urgentFlash ? 0xfef08a : 0xff3b3b, 1)
       .fillTriangle(a.x, warnY - triH, a.x - triW, warnY, a.x + triW, warnY);
     top
       .lineStyle(1.5, 0xfef08a, 0.95)
@@ -1305,12 +1482,15 @@ export class CavePresentation {
 
     if (e.kind === 'radial_burst') {
       play('cave_swing');
+      // Always use crimson-orange hostility palette (never healing-teal!)
+      const burstRingCol = 0xff3b3b;
+      const burstNeedleCol = 0xf97316;
       if (reduced) {
         const ring = s.add
           .graphics()
           .setPosition(e.x, e.y)
           .setDepth(e.y + 98);
-        ring.lineStyle(3, 0x2dd4bf, 0.8).strokeCircle(0, 0, 88);
+        ring.lineStyle(3.5, burstRingCol, 0.85).strokeCircle(0, 0, 96);
         s.time.delayedCall(260, () => ring.active && ring.destroy());
         return;
       }
@@ -1326,7 +1506,8 @@ export class CavePresentation {
         onUpdate: (tw) => {
           const val = tw.getValue() ?? 0;
           ring.clear();
-          ring.lineStyle(3, 0x2dd4bf, 1 - val / 102).strokeCircle(0, 0, val);
+          ring.lineStyle(3.5, burstRingCol, 1 - val / 102).strokeCircle(0, 0, val);
+          ring.lineStyle(2, 0xfbbf24, (1 - val / 102) * 0.85).strokeCircle(0, 0, val * 0.78);
         },
         onComplete: () => ring.destroy(),
       });
@@ -1337,16 +1518,16 @@ export class CavePresentation {
           .setPosition(e.x, e.y)
           .setDepth(e.y + 99);
         needle.rotation = ang;
-        needle.fillStyle(0x34d399).fillPoints(
+        needle.fillStyle(burstNeedleCol).fillPoints(
           [
-            { x: -3, y: 0 },
-            { x: 0, y: -8 },
-            { x: 3, y: 0 },
-            { x: 0, y: 8 },
+            { x: -3.5, y: 0 },
+            { x: 0, y: -9 },
+            { x: 3.5, y: 0 },
+            { x: 0, y: 9 },
           ],
           true,
         );
-        needle.lineStyle(1, 0xecfdf5).lineBetween(0, -6, 0, 6);
+        needle.lineStyle(1.2, 0xfef08a).lineBetween(0, -7, 0, 7);
         s.tweens.add({
           targets: needle,
           x: e.x + Math.cos(ang) * 96,
@@ -1527,12 +1708,13 @@ export class CavePresentation {
 
     if (e.kind === 'laser') {
       play('cave_swing');
-      const targetX = e.targetX ?? e.x + 350;
+      const targetX = e.targetX ?? e.x + 300;
       const targetY = e.targetY ?? e.y;
       const beam = s.add.graphics().setDepth(1600);
-      beam.lineStyle(16, 0x06b6d4, 0.35).lineBetween(e.x, e.y, targetX, targetY);
-      beam.lineStyle(7, 0x38bdf8, 0.85).lineBetween(e.x, e.y, targetX, targetY);
-      beam.lineStyle(3, 0xffffff, 1).lineBetween(e.x, e.y, targetX, targetY);
+      // Match fired laser width 1:1 with authoritative hitbox (halfWidth = 26 -> 52px outer glow + 28px bright core)
+      beam.lineStyle(52, 0xff3b3b, 0.34).lineBetween(e.x, e.y, targetX, targetY);
+      beam.lineStyle(28, e.color ?? 0x38bdf8, 0.85).lineBetween(e.x, e.y, targetX, targetY);
+      beam.lineStyle(10, 0xffffff, 0.98).lineBetween(e.x, e.y, targetX, targetY);
       if (reduced) {
         s.time.delayedCall(260, () => beam.active && beam.destroy());
         return;
@@ -1796,7 +1978,9 @@ export class CavePresentation {
     this.hazardsGfx.destroy();
     this.warnings.destroy();
     this.telegraphs.destroy();
+    this.telegraphOverlay.destroy();
     this.telegraphTop.destroy();
+    this.offscreenWarnings.destroy();
     this.motes.destroy();
   }
 }

@@ -156,6 +156,7 @@ function ChatComposer() {
   const connection = useUi((s) => s.connection);
   const [text, setText] = useState('');
   const [localHint, setLocalHint] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const lastSendRef = useRef<{ at: number; text: string }>({ at: 0, text: '' });
   const muteCooldown = useCooldownRemaining('ws:chat');
   const online = connection === 'online';
@@ -190,7 +191,10 @@ function ChatComposer() {
           e.preventDefault();
           if (!online || muted) return;
           const cleaned = sanitizeDisplayText(text, { maxLen: 140 });
-          if (!cleaned) return;
+          if (!cleaned) {
+            inputRef.current?.blur();
+            return;
+          }
           const now = Date.now();
           if (now - lastSendRef.current.at < CHAT_SEND_COOLDOWN_MS) {
             setLocalHint('Bạn nhắn hơi nhanh, vui lòng chậm lại một chút nhé.');
@@ -207,9 +211,17 @@ function ChatComposer() {
           setLocalHint(null);
           net.send('chat', { text: cleaned });
           setText('');
+          inputRef.current?.blur();
+          if (
+            document.activeElement instanceof HTMLElement &&
+            e.currentTarget.contains(document.activeElement)
+          ) {
+            document.activeElement.blur();
+          }
         }}
       >
         <input
+          ref={inputRef}
           id="chat-input"
           className="input"
           placeholder={

@@ -1,11 +1,13 @@
 import type { Client } from '@colyseus/core';
 import {
   CAVE_DODGE,
+  CAVE_EXIT,
   CAVE_GATE,
   CAVE_POTION,
   CAVE_SPAWN,
   CAVE_STAIRS,
   DEFAULT_APPEARANCE,
+  caveAttackGeometry,
   caveFloorLayout,
   emptyCaveResources,
   isWalkable,
@@ -581,22 +583,35 @@ describe('authoritative cave expedition', () => {
     expect(internal.hp).toBe(100);
   });
 
-  it('telegraphs attacks, permits dodging and rescues defeated players', () => {
+  it('telegraphs attacks with floor-entry spawn grace, permits dodging and rescues defeated players', () => {
     enter();
     const enemy = internal.enemies[0]!;
     Object.assign(player, { x: enemy.x, y: enemy.y });
+    // Floor-entry 1500ms spawn grace prevents instant swing during camera fade-in (enter() only advanced 700ms)
+    internal.tick(50);
+    expect(internal.hp).toBe(100);
+    expect(enemy.windup).toBe(0);
+
+    // After spawn grace expires, enemy starts a fair 850ms windup telegraph
+    vi.advanceTimersByTime(900);
     internal.tick(50);
     expect(internal.hp).toBe(100);
     expect(enemy.windup).toBeGreaterThan(0);
+    expect(enemy.windupDuration).toBe(850);
+
+    // Move out of range before windup completes -> dodged cleanly
     player.x = 136;
-    vi.advanceTimersByTime(700);
+    vi.advanceTimersByTime(900);
     internal.tick(50);
     expect(internal.hp).toBe(100);
+
+    // Wait for fair 1650ms cooldown, stand inside hit zone at 1 HP -> defeated & rescued to Floor 0
     Object.assign(player, { x: enemy.x, y: enemy.y });
     internal.hp = 1;
-    vi.advanceTimersByTime(1300);
+    vi.advanceTimersByTime(1700);
     internal.tick(50);
-    vi.advanceTimersByTime(700);
+    expect(enemy.windup).toBeGreaterThan(0);
+    vi.advanceTimersByTime(900);
     internal.tick(50);
     expect(internal.floor).toBe(0);
     expect(internal.hp).toBe(100);
@@ -726,5 +741,186 @@ describe('authoritative cave expedition', () => {
     enter();
     expect(internal.floor).toBe(1);
     expect(internal.enemies.length).toBe(initialCount);
+  });
+
+  it('drains multi-item pendingLoot completely before trade(sell), reloads on trade error, and supports action=refresh', async () => {
+    // Queue 3 pending loots while on Floor 0 and immediately issue sell -> all 3 loots MUST finish before sell!
+    const callOrder: string[] = [];
+    api.mockImplementation(async (req: { action: string; item?: string; quantity?: number }) => {
+      callOrder.push(req.action === 'loot' ? `loot:${req.item}:${req.quantity}` : req.action);
+      const cur = structuredClone(internal.account);
+      if (req.action === 'loot' && req.item && req.quantity) {
+        cur.resources[req.item as keyof typeof cur.resources] += req.quantity;
+      } else if (req.action === 'sell') {
+        cur.coin += 500;
+        cur.resources = emptyCaveResources();
+      } else if (req.action === 'load') {
+        cur.coin = 777;
+        cur.resources = emptyCaveResources();
+      }
+      return cur;
+    });
+
+    internal.pendingLoot.push(
+      { requestId: 'loot-a', item: 'stone', quantity: 2, x: 100, y: 100 } as never,
+      { requestId: 'loot-b', item: 'iron', quantity: 3, x: 120, y: 100 } as never,
+      { requestId: 'loot-c', item: 'crystal', quantity: 1, x: 140, y: 100 } as never,
+    );
+
+    send('sell', { requestId: 'sell-after-drain-1' });
+    // Wait for microtasks to finish draining all 3 loots + sell
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+
+    expect(callOrder).toEqual(['loot:stone:2', 'loot:iron:3', 'loot:crystal:1', 'sell']);
+    expect(internal.pendingLoot).toHaveLength(0);
+    expect(internal.account.coin).toBe(1500);
+    expect(internal.account.resources.crystal).toBe(0);
+
+    // Trade failure MUST reload authoritative account via action='load' so phantom ores never stick in HUD!
+    internal.account.resources.iron = 99;
+    api.mockRejectedValueOnce(new Error('Không còn khoáng sản để bán.'));
+    send('sell', { requestId: 'sell-phantom-1' });
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(internal.account.resources.iron).toBe(0);
+    expect(internal.account.coin).toBe(777);
+    expect(client.send).toHaveBeenCalledWith(
+      'cave:trade',
+      expect.objectContaining({ ok: false, message: 'Không còn khoáng sản để bán.' }),
+    );
+
+    // Explicit refresh action reloads Postgres state and pushes updated snapshot
+    api.mockResolvedValueOnce(makeAccount({ coin: 2026, resources: { ...emptyCaveResources(), stone: 5 } }));
+    send('refresh');
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    expect(internal.account.coin).toBe(2026);
+    expect(internal.account.resources.stone).toBe(5);
+  });
+
+  it('never auto-warps on CAVE_EXIT interact: emits cave:confirm_exit on Floor 0/cleared floors and ignores during active combat', async () => {
+    // 1. Floor 0 near CAVE_EXIT -> emits cave:confirm_exit (NEVER instant cave:exit!)
+    Object.assign(player, CAVE_EXIT);
+    send('interact');
+    expect(client.send).not.toHaveBeenCalledWith('cave:exit', expect.anything());
+    expect(client.send).toHaveBeenCalledWith('cave:confirm_exit', { mode: 'exit_town' });
+
+    // Explicit exit_town flushes and emits cave:exit
+    send('exit_town');
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    expect(client.send).toHaveBeenCalledWith('cave:exit', {});
+    (client.send as ReturnType<typeof vi.fn>).mockClear();
+
+    // 2. Active combat floor near CAVE_EXIT (monsters alive!) -> IGNORED, never retreats or opens confirm dialog
+    vi.advanceTimersByTime(700);
+    enter();
+    expect(internal.floor).toBe(1);
+    Object.assign(player, CAVE_EXIT);
+    vi.advanceTimersByTime(700);
+    send('interact');
+    expect(internal.floor).toBe(1);
+    expect(client.send).not.toHaveBeenCalledWith('cave:confirm_exit', expect.anything());
+    expect(client.send).not.toHaveBeenCalledWith('cave:exit', expect.anything());
+
+    // 3. Cleared combat floor near CAVE_EXIT -> emits cave:confirm_exit { mode: 'retreat' }, stays on floor until confirmed
+    internal.enemies.forEach((e) => {
+      e.hp = 0;
+    });
+    internal.clearedToday = true;
+    vi.advanceTimersByTime(700);
+    send('interact');
+    expect(internal.floor).toBe(1);
+    expect(client.send).toHaveBeenCalledWith('cave:confirm_exit', { mode: 'retreat' });
+
+    // 4. Floor 18 cleared stairs -> emits cave:confirm_exit with reason: 'floor18' instead of instantly wiping unlooted Void Chest
+    (client.send as ReturnType<typeof vi.fn>).mockClear();
+    vi.advanceTimersByTime(700);
+    send('retreat');
+    internal.account.highestFloor = 18;
+    vi.advanceTimersByTime(700);
+    send('select_floor', { floor: 18 });
+    vi.advanceTimersByTime(700);
+    internal.enemies.forEach((e) => {
+      e.hp = 0;
+    });
+    internal.clearedToday = true;
+    Object.assign(player, CAVE_STAIRS);
+    vi.advanceTimersByTime(700);
+    send('interact');
+    expect(internal.floor).toBe(18);
+    expect(client.send).toHaveBeenCalledWith('cave:confirm_exit', { mode: 'retreat', reason: 'floor18' });
+  });
+
+  it('rejects laser hits behind the caster (rawDot < 0) and enforces tightened halfWidth = 26', () => {
+    internal.account.highestFloor = 10;
+    send('select_floor', { floor: 10 });
+    vi.advanceTimersByTime(700);
+    const wraith = internal.enemies.find((e) => e.attackKind === 'laser')!;
+    // Isolate wraith
+    internal.enemies = [wraith];
+    wraith.x = 600;
+    wraith.y = 400;
+    const geom = caveAttackGeometry(wraith);
+    expect(geom).toEqual({ kind: 'laser', length: 300, halfWidth: 26 });
+    if (geom.kind !== 'laser') throw new Error('expected laser geometry');
+
+    // Case 1: Player standing 18px BEHIND caster along negative beam direction -> MUST NOT HIT!
+    wraith.aimAngle = 0; // firing East (+x)
+    wraith.targetX = wraith.x + geom.length;
+    wraith.targetY = wraith.y;
+    wraith.windup = Date.now();
+    player.x = wraith.x - 18;
+    player.y = wraith.y;
+    internal.tick(50);
+    expect(internal.hp).toBe(100);
+
+    // Case 2: Player standing forward (x + 120) but 34px perpendicular (outside halfWidth = 26) -> MUST NOT HIT!
+    wraith.attackKind = 'laser';
+    wraith.aimAngle = 0;
+    wraith.targetX = wraith.x + geom.length;
+    wraith.targetY = wraith.y;
+    wraith.windup = Date.now();
+    player.x = wraith.x + 120;
+    player.y = wraith.y + 34;
+    internal.tick(50);
+    expect(internal.hp).toBe(100);
+
+    // Case 3: Player standing forward (x + 120) and 20px off centerline (<= 26) -> HITS!
+    wraith.attackKind = 'laser';
+    wraith.aimAngle = 0;
+    wraith.targetX = wraith.x + geom.length;
+    wraith.targetY = wraith.y;
+    wraith.windup = Date.now();
+    player.x = wraith.x + 120;
+    player.y = wraith.y + 20;
+    internal.tick(50);
+    expect(internal.hp).toBeLessThan(100);
+  });
+
+  it('caps simultaneous non-boss mob windups at 2 (pack stagger) and allows Shift Dodge to cancel skill windup', () => {
+    enter();
+    // Place all 4 Floor 1 enemies right next to the player and expire spawn grace
+    for (const enemy of internal.enemies) {
+      enemy.x = 500;
+      enemy.y = 400;
+      enemy.nextAttack = 0;
+      enemy.windup = 0;
+    }
+    player.x = 500;
+    player.y = 400;
+    internal.tick(50);
+    const windingMobs = internal.enemies.filter((e) => !e.isBoss && e.windup > 0);
+    expect(windingMobs.length).toBe(2);
+
+    // Start a long-windup martial skill (rain = 950ms windup), then press Shift Dodge -> cancels windup cleanly!
+    internal.combat.learned = ['slash', 'rain'];
+    internal.combat.energy = 100;
+    vi.advanceTimersByTime(600);
+    send('cast', { skill: 'rain' });
+    expect(internal.combat.busy).toBe(true);
+    expect(internal.combat.casting).toBe('rain');
+
+    send('dodge', { dx: -1, dy: 0 });
+    expect(internal.combat.busy).toBe(false);
+    expect(internal.combat.casting).toBeNull();
+    expect(internal.dodgeInvulnUntil).toBeGreaterThan(Date.now());
   });
 });

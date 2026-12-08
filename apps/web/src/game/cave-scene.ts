@@ -64,6 +64,34 @@ export class CaveScene extends WorldScene {
     return room.name === 'cave';
   }
 
+  /**
+   * Calibrates Cave combat viewport (~960x600 world px on desktop) so Bosses & Wraiths never
+   * cast off-screen, while clamping zoom >= minFillZoom so Floor 0 and combat floors show zero black voids.
+   */
+  protected override fitCamera() {
+    const { width, height } = this.worldSize();
+    const cam = this.cameras.main;
+    const scaleW = Math.max(1, this.scale.width);
+    const scaleH = Math.max(1, this.scale.height);
+    const zoomMultiplier = useUi.getState().zoom;
+    const minFillZoom = Math.max(scaleW / width, scaleH / height);
+    const rawBase = Math.max(0.78, Math.min(1.35, Math.min(scaleW / 980, scaleH / 600)));
+    const baseZoom = Math.max(minFillZoom, Math.round(rawBase * 100) / 100);
+    const zoom = Math.max(minFillZoom, Math.min(3.0, Math.round(baseZoom * zoomMultiplier * 100) / 100));
+    cam.setZoom(zoom);
+    const vw = scaleW / zoom;
+    const vh = scaleH / zoom;
+    cam.setBounds(
+      Math.min(0, (width - vw) / 2),
+      Math.min(0, (height - vh) / 2),
+      Math.max(width, vw),
+      Math.max(height, vh),
+    );
+    if (!this.layer?.self) {
+      cam.centerOn(width / 2, height / 2);
+    }
+  }
+
   protected buildWorld() {
     this.lastFloor = -1;
     useCave.getState().reset();
@@ -175,23 +203,58 @@ export class CaveScene extends WorldScene {
     const offExit = net.onRoomMessage('cave:exit', () => {
       void net.goTown('cave');
     });
+    const offConfirmExit = net.onRoomMessage<{ mode?: 'retreat' | 'exit_town'; reason?: 'floor18' }>(
+      'cave:confirm_exit',
+      (payload) => {
+        const mode = payload?.mode === 'exit_town' ? 'exit_town' : 'retreat';
+        useCave.getState().setConfirmAction(mode, payload?.reason === 'floor18' ? 'floor18' : null);
+      },
+    );
 
     const sendAction = (msg: CaveActionMessage) => net.send('cave:action', msg);
 
+    const MOVE_DISMISS_CODES = new Set([
+      'KeyW',
+      'KeyA',
+      'KeyS',
+      'KeyD',
+      'ArrowUp',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowRight',
+    ]);
+
     const onKeyDown = (event: KeyboardEvent) => {
+      const targetEl = event.target instanceof HTMLElement ? event.target : null;
+      const isTextField = Boolean(
+        targetEl && (targetEl.matches('input, textarea, select') || targetEl.isContentEditable),
+      );
+
+      // Never freeze a player inside an exit confirm dialog during active combat if they press movement keys!
+      const caveStore = useCave.getState();
+      if (
+        !isTextField &&
+        caveStore.confirmAction &&
+        caveStore.snapshot &&
+        caveStore.snapshot.floor > 0 &&
+        MOVE_DISMISS_CODES.has(event.code)
+      ) {
+        caveStore.clearPendingNav();
+        return;
+      }
+
       if (
         event.defaultPrevented ||
         event.repeat ||
         useUi.getState().panel ||
         useUi.getState().activity ||
         document.querySelector('.backdrop, [role="dialog"]') ||
-        (event.target instanceof HTMLElement &&
-          (event.target.matches('input, textarea, select') || event.target.isContentEditable))
+        isTextField
       ) {
         return;
       }
 
-      const state = useCave.getState().snapshot;
+      const state = caveStore.snapshot;
       const lower = event.key.toLowerCase();
       const binds = useUi.getState().skillKeybinds;
 
@@ -205,7 +268,7 @@ export class CaveScene extends WorldScene {
         }
       }
 
-      // Basic Attack: Space / F
+      // Basic Attack: Space / F (F only when not bound to an active skill, which was handled above)
       if (event.code === 'Space' || lower === 'f') {
         if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return;
         event.preventDefault();
@@ -213,7 +276,7 @@ export class CaveScene extends WorldScene {
         return;
       }
 
-      // Dodge Roll: Shift
+      // Dodge Roll: Shift (cancels active skill windup on server!)
       if (event.key === 'Shift') {
         if (state && state.floor > 0) {
           event.preventDefault();
@@ -232,18 +295,10 @@ export class CaveScene extends WorldScene {
         return;
       }
 
-      // Interact: E (Forge, Gate, Ore, Chest, Shrine, Stairs; Exit requires confirmation!)
-      if (lower === 'e') {
+      // Interact: E (or fallback G when E is bound to a skill in QWERASD preset)
+      const eIsSkill = Boolean(state && state.floor > 0 && MARTIAL_SKILLS.some((s) => binds[s.id] === 'E'));
+      if ((!eIsSkill && lower === 'e') || (eIsSkill && lower === 'g')) {
         event.preventDefault();
-        const self = this.layer?.self;
-        if (
-          state &&
-          self &&
-          caveNear({ x: self.container.x, y: self.container.y }, CAVE_EXIT, CAVE_INTERACT_RADIUS.exit)
-        ) {
-          useCave.getState().setConfirmAction(state.floor > 0 ? 'retreat' : 'exit_town');
-          return;
-        }
         sendAction({ action: 'interact' });
         return;
       }
@@ -262,6 +317,7 @@ export class CaveScene extends WorldScene {
       offMartial();
       offShop();
       offExit();
+      offConfirmExit();
       window.removeEventListener('keydown', onKeyDown);
       useCave.getState().reset();
     };
@@ -438,31 +494,36 @@ export class CaveScene extends WorldScene {
         near = { kind: 'spring', label: 'Suối Tinh Thể' };
       }
     } else {
-      prompt = 'F/Space: Đánh · Shift: Lướt Né · H: Bình Máu · 1–8: Võ Công · E: Tương tác';
-      if (caveNear(p, CAVE_EXIT, CAVE_INTERACT_RADIUS.exit)) {
-        prompt = 'E · Rút về Trạm Cửa Hang (có xác nhận)';
+      const binds = useUi.getState().skillKeybinds;
+      const eIsSkill = MARTIAL_SKILLS.some((s) => binds[s.id] === 'E');
+      const fIsSkill = MARTIAL_SKILLS.some((s) => binds[s.id] === 'F');
+      const interactKey = eIsSkill ? 'G' : 'E';
+      const attackHint = fIsSkill ? 'Space: Đánh' : 'F/Space: Đánh';
+      prompt = `${attackHint} · Shift: Lướt Né · H: Bình Máu · 1–8: Võ Công · ${interactKey}: Tương tác`;
+      if (state.cleared && caveNear(p, CAVE_EXIT, CAVE_INTERACT_RADIUS.exit)) {
+        prompt = `${interactKey} · Rút về Trạm Cửa Hang (có xác nhận)`;
         near = { kind: 'exit', label: 'Về Cửa Hang' };
       } else if (state.chest && !state.chest.opened && caveNear(p, state.chest, CAVE_INTERACT_RADIUS.chest)) {
         prompt = state.chest.unlocked
-          ? 'E · Mở Rương Kho Báu Hang Ngọc!'
+          ? `${interactKey} · Mở Rương Kho Báu Hang Ngọc!`
           : 'Hạ hết quái để mở khóa Rương Kho Báu';
         near = { kind: 'chest', label: 'Rương Kho Báu' };
       } else if (layout.shrinePos && caveNear(p, layout.shrinePos, CAVE_INTERACT_RADIUS.shrine)) {
         prompt =
           state.shrineChoices && state.shrineChoices.length > 0
-            ? 'E · Nhận Cổ Ngữ Chúc Phúc (Chọn 1 trong 3)'
+            ? `${interactKey} · Nhận Cổ Ngữ Chúc Phúc (Chọn 1 trong 3)`
             : state.cleared
               ? 'Bệ Cổ Ngữ đã ban chúc phúc tầng này'
               : 'Dọn sạch quái để kích hoạt Bệ Cổ Ngữ';
         near = { kind: 'shrine', label: 'Bệ Cổ Ngữ' };
       } else if (state.ores.some((o) => o.hp > 0 && caveNear(p, o, CAVE_INTERACT_RADIUS.ore))) {
-        prompt = 'E · Khai thác mỏ quặng';
+        prompt = `${interactKey} · Khai thác mỏ quặng`;
         near = { kind: 'ore', label: 'Đào Quặng' };
       } else if (caveNear(p, CAVE_STAIRS, CAVE_INTERACT_RADIUS.stairs)) {
         prompt = state.cleared
           ? state.floor >= CAVE_MAX_FLOOR
-            ? 'E · Hoàn thành Hang Ngọc & trở về Cửa Hang'
-            : `E · Xuống Tầng ${state.floor + 1}`
+            ? `${interactKey} · Hoàn thành Hang Ngọc & về Trạm (có xác nhận)`
+            : `${interactKey} · Xuống Tầng ${state.floor + 1}`
           : 'Hạ hết quái để mở Cổng Tầng Kế Tiếp';
         near = { kind: 'stairs', label: 'Cổng Tầng Kế' };
       }

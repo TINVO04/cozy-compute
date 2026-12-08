@@ -54,6 +54,7 @@ import {
   type FarmVfxEvent,
 } from '../lib/farm-store';
 import { play } from '../lib/sound';
+import { sanitizeCanvasText } from '../lib/sanitize';
 import { useUi } from '../lib/store';
 import { FarmFloatingMarketManager, preloadFloatingMarketAssets } from './farm-floating-market';
 import { FarmHelperVisualManager, preloadFarmHelperAssets } from './farm-helpers';
@@ -286,6 +287,8 @@ export class FarmWorldController {
   private keyE: Phaser.Input.Keyboard.Key | null = null;
   private unsubFarmStore: (() => void) | null = null;
   private unsubFarmVfx: (() => void) | null = null;
+  private coopPopups = new Set<Phaser.GameObjects.Text>();
+  private coopPopupTimers = new Set<Phaser.Time.TimerEvent>();
   private exiting = false;
   private destroyed = false;
   private spawnCooldownUntil = 0;
@@ -991,7 +994,7 @@ export class FarmWorldController {
     };
     if (this.scene.textures.exists('farm:valley_return_arch')) {
       const rArch = this.scene.add
-        .image(Math.round(2.4 * TILE), Math.round(19.2 * TILE), 'farm:valley_return_arch')
+        .image(Math.round(2.55 * TILE), Math.round(19.2 * TILE), 'farm:valley_return_arch')
         .setOrigin(0.5, 1)
         .setDepth(Math.round(19.2 * TILE))
         .setName('farm_valley:estate:return_arch');
@@ -999,7 +1002,7 @@ export class FarmWorldController {
     }
     if (this.scene.textures.exists('farm:valley_return_arch:over')) {
       const rOver = this.scene.add
-        .image(Math.round(2.4 * TILE), Math.round(19.2 * TILE), 'farm:valley_return_arch:over')
+        .image(Math.round(2.55 * TILE), Math.round(19.2 * TILE), 'farm:valley_return_arch:over')
         .setOrigin(0.5, 1)
         .setDepth(2250);
       this.overhangs.push({
@@ -1479,7 +1482,7 @@ export class FarmWorldController {
     const lanternSpots: { x: number; y: number; r: number }[] =
       this.mapKind === 'farm_valley'
         ? [
-            { x: 2.4 * TILE, y: 17.5 * TILE, r: 96 }, // West Return Portal Arch
+            { x: 2.55 * TILE, y: 17.5 * TILE, r: 96 }, // West Return Portal Arch
             { x: 9.0 * TILE, y: 7.4 * TILE, r: 108 }, // Tractor Depot open bay work light
             { x: 14.2 * TILE, y: 10.0 * TILE, r: 84 }, // Courtyard Twin Lantern West
             { x: 20.0 * TILE, y: 7.8 * TILE, r: 102 }, // Helper Lodge porch windows
@@ -1664,6 +1667,74 @@ export class FarmWorldController {
     net.requestFarmPortalMain();
   }
 
+  private spawnCoopWateringPopup(plotIndex: number, helperName?: string): void {
+    if (this.destroyed || !this.scene.sys?.isActive()) return;
+    if (
+      !Number.isInteger(plotIndex) ||
+      plotIndex < this.plotStart ||
+      plotIndex >= this.plotStart + this.plotCount ||
+      plotIndex >= FARM_ALL_PLOT_TOTAL
+    ) {
+      return;
+    }
+
+    const r = getAnyFarmPlotRect(plotIndex);
+    const cx = Math.round(r.x + r.w / 2);
+    const startY = Math.round(r.y - 6);
+    const safeName = sanitizeCanvasText(helperName ?? '', 20) || 'Bạn bè';
+    const reduced = useUi.getState().reducedMotion;
+
+    const popup = this.scene.add
+      .text(cx, startY, `+1 Tưới phụ · ${safeName} 💧`, {
+        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
+        fontSize: '11.5px',
+        fontStyle: '700',
+        color: '#e0f2fe',
+        backgroundColor: 'rgba(12, 42, 62, 0.92)',
+        stroke: '#0f172a',
+        strokeThickness: 2,
+        padding: { x: 8, y: 3 },
+        resolution: 2,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(3240);
+
+    this.coopPopups.add(popup);
+    let cleaned = false;
+    let timer: Phaser.Time.TimerEvent | null = null;
+    const dispose = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (timer) {
+        this.coopPopupTimers.delete(timer);
+        timer.remove(false);
+        timer = null;
+      }
+      this.coopPopups.delete(popup);
+      if (popup.active) popup.destroy();
+    };
+
+    if (!reduced) {
+      this.scene.tweens.add({
+        targets: popup,
+        y: startY - 32,
+        duration: 1600,
+        ease: 'Cubic.easeOut',
+      });
+      this.scene.tweens.add({
+        targets: popup,
+        alpha: { from: 1, to: 0 },
+        delay: 1120,
+        duration: 480,
+        ease: 'Quad.easeIn',
+        onComplete: dispose,
+      });
+    }
+
+    timer = this.scene.time.delayedCall(1600, dispose);
+    this.coopPopupTimers.add(timer);
+  }
+
   private roomUnsubs: Array<() => void> = [];
 
   public onBind(room: Room): void {
@@ -1684,6 +1755,13 @@ export class FarmWorldController {
             this.mapKind,
           );
           if (!msg.userId || msg.userId !== myId()) {
+            const candidateIdx =
+              Array.isArray(msg.plotIndices) && msg.plotIndices.length > 0
+                ? (msg.plotIndices.find(
+                    (idx) => idx >= this.plotStart && idx < this.plotStart + this.plotCount,
+                  ) ?? msg.plotIndex)
+                : msg.plotIndex;
+            this.spawnCoopWateringPopup(candidateIdx, msg.name);
             useUi.getState().toast({
               kind: 'info',
               title: 'Tưới nước thành công',
@@ -2099,6 +2177,12 @@ export class FarmWorldController {
     this.interactionHint = null;
     for (const l of this.farmLanternGlows) l.destroy();
     this.farmLanternGlows = [];
+    for (const timer of this.coopPopupTimers) timer.remove(false);
+    this.coopPopupTimers.clear();
+    for (const popup of this.coopPopups) {
+      if (popup.active) popup.destroy();
+    }
+    this.coopPopups.clear();
     for (const b of this.statusBadges.values()) b.destroy();
     this.statusBadges.clear();
     for (const s of this.plotSprinklers.values()) s.destroy();
