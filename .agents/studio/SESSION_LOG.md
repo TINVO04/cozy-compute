@@ -1,0 +1,18 @@
+# Cozy Perfection Studio — Nhật Ký Phiên Làm Việc
+
+## 2026-12-08 (Sáng) — Khởi Tạo Hệ Thống Cozy Perfection Studio & Chạy Đánh Giá Nền Wave 1.1 + 1.2
+- **Quyết định đã chốt cùng Chủ dự án (`/grill-me` 6/6)**:
+  1. Đóng gói bền vững trong `.agents/` (Skills, Bảng điểm, Backlog, Lộ trình) + công cụ test 20 user + soi ảnh Playwright + tạo PDF tạp chí gọn nhẹ.
+  2. Chạy cuốn chiếu 2 Pha: Pha 1 quét sạch lỗi + 20 user trên đủ 13 map; Pha 2 mở rộng quy mô lớn & làm đẹp từng Quán/Nhà/Map.
+  3. Tự trị gần như toàn diện (chỉ dừng hỏi nhanh khi đụng kinh tế lớn, xóa tính năng cũ hoặc migration rủi ro).
+  4. Test 20 user trên môi trường local tách biệt; mỗi chặng đạt ≥ 9.5/10 + PASS toàn bộ Quality Gate thì đẩy thẳng lên `master` để deploy live `https://play.devtizo.vip`.
+  5. Định hướng sáng tạo: "Thị Trấn Biên Hòa Sống Động" (5 quán/tòa nhà nội thất + toàn bộ map thế giới & hoạt động co-op 20 người).
+  6. Báo cáo PDF phong cách tạp chí 3–5 trang cho từng Map/Tính năng (~70% ảnh Trước↔Sau, ~30% gạch đầu dòng ngôn ngữ người chơi, cấm thuật ngữ lập trình) + 1 PDF tổng hợp cuối đợt.
+- **Wave 1.1 (Kiểm Định 20 Người Chơi trên 13 Phòng)**:
+  - Đã xây công cụ `pnpm studio:soak20` (`apps/realtime/scripts/soak-20-users.ts`).
+  - Kết quả thực tế: **14/14 PASS** (13 phòng + bài test 20 người chuyển phòng liên tục 5 lượt), **0 lệch vị trí**, **0 lỗi**, **0 rò rỉ phòng**, độ trễ P95 chỉ **2–23ms**.
+  - Ghi nhận điểm cần tối ưu: `farm` joinAvg 541ms (STUDIO-009) & cảnh báo trùng `onAuth` (STUDIO-010).
+- **Wave 1.2 (Visual Critic Chụp & Soi Ảnh 13 Bản Đồ & Quán Nội Thất)**:
+  - Đã xây công cụ `pnpm studio:visual` (`apps/web/e2e/studio-visual-audit.spec.ts`), chụp đủ 13/13 cảnh trong 32.4s (0 lỗi trang).
+  - Visual Critic mở soi bằng mắt thật từng ảnh và phát hiện **7 lỗi thẩm mỹ P1** nổi bật tại Cơm Gà 68 (4.5/10), CyberNet HNT (4.0/10), Bida H2S (5.0/10), Căn hộ (6.0/10), DNTU (6.8/10), Showroom (6.8/10) và Võ Đường (8.6/10) — đã ghi đủ vào `BACKLOG.json`.
+- **Bước kế tiếp**: Chạy **Wave 1.3 & 1.4** (quét 37 bảng giao diện + diệt sạch toàn bộ 10 lỗi Pha 1) → rồi bước sang **Pha 2 Wave 2.1: Đại tu & Mở rộng Quán Cơm Gà 68**!

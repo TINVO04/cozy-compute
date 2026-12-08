@@ -21,4 +21,5 @@ apps/web/output/
 output/
 __pycache__/
 *.pyc
+.agents/studio/artifacts/
 
