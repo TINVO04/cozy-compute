@@ -417,20 +417,30 @@ export const DELIVERY_DESTINATIONS: ZoneId[] = [
   'bida',
 ];
 
-/** Cơm Gà Xối Mỡ 68 Biên Hòa interior grid & constants */
-export const COMGA_COLS = 14;
-export const COMGA_ROWS = 10;
-export const COMGA_SPAWN = { x: 7 * TILE, y: 7.8 * TILE };
+/** Cơm Gà Xối Mỡ 68 Biên Hòa interior grid & constants (18×12 Biên Hòa Indochine shophouse) */
+export const COMGA_COLS = 18;
+export const COMGA_ROWS = 12;
+export const COMGA_SPAWN = { x: 9 * TILE, y: 9.8 * TILE };
+export const COMGA_TABLES: Rect[] = [
+  // Row 1 dining tables (2.5-tile wide vertical aisles between columns for 20-player flow)
+  t(2, 5, 3, 1),
+  t(7.5, 5, 3, 1),
+  t(13, 5, 3, 1),
+  // Row 2 dining tables
+  t(2, 8, 3, 1),
+  t(7.5, 8, 3, 1),
+  t(13, 8, 3, 1),
+];
 export const COMGA_BLOCKERS: Rect[] = [
-  t(0, 0, COMGA_COLS, 2), // Back kitchen wall with stainless counter & glass chicken warmer
-  t(1, 1, 3, 2), // Chicken fryer & boiling soup cauldrons
-  t(10, 1, 3, 2), // Sauce, rice & drink prep station
-  t(2, 4, 3, 2), // Stainless dining table 1
-  t(8, 4, 4, 2), // Stainless dining table 2
-  t(0, 0, 1, COMGA_ROWS), // Left wall
-  t(COMGA_COLS - 1, 0, 1, COMGA_ROWS), // Right wall
-  t(0, COMGA_ROWS - 1, 5, 1), // Bottom left wall
-  t(9, COMGA_ROWS - 1, 5, 1), // Bottom right wall
+  t(0, 0, COMGA_COLS, 3), // Back wall & continuous 3-zone open kitchen counter (fryer/showcase, rice/soup, tea/pickup)
+  ...COMGA_TABLES, // 6 dining tables (strictly 1:1 aligned with visual tabletops + tucked red stools)
+  t(0, 0, 1, COMGA_ROWS), // Left Indochine wall with green louvered windows
+  t(COMGA_COLS - 1, 0, 1, COMGA_ROWS), // Right Indochine wall with green louvered windows
+  t(0, COMGA_ROWS - 1, 7, 1), // Bottom-left street-front wall (leaves cols 7..11 = 4-tile south exit doorway)
+  t(11, COMGA_ROWS - 1, 7, 1), // Bottom-right street-front wall
+  // Potted lucky kumquat trees (cây tắc quả vàng) tucked cleanly into bottom corners
+  { x: 34, y: 328, w: 26, h: 24 },
+  { x: 516, y: 328, w: 26, h: 24 },
 ];
 
 /** CLB Bida H2S Trảng Dài (Biên Hòa) interior grid & constants */

@@ -1,10 +1,10 @@
 {
   "studioVersion": "1.0.0",
   "activePhase": 2,
-  "activeWave": "wave-2.1",
+  "activeWave": "wave-2.2",
   "passThreshold": 9.5,
   "targetConcurrentUsers": 20,
-  "updatedAt": "2026-12-08T14:25:00+07:00",
+  "updatedAt": "2026-12-08T14:48:00+07:00",
   "tickets": [
     {
       "id": "STUDIO-001",
@@ -145,6 +145,32 @@
       "category": "expansion",
       "owner": "World & Venue Architect",
       "title": "Đại tu & mở rộng Quán Cơm Gà 68: Không gian Biên Hòa sống động 20 chỗ, bếp rực lửa khói thơm, tủ kính gà quay vàng rụm, quầy trà đá, thêm bàn ăn/tranh tường/đèn lồng/quạt trần & minigame đứng bếp/chạy bàn sâu hơn",
+      "evidence": ".agents/studio/artifacts/visual/wave-2.1/02-comga-after.png",
+      "status": "done",
+      "rejections": 0
+    },
+    {
+      "id": "STUDIO-012",
+      "phase": 2,
+      "wave": "wave-2.2",
+      "map": "cybernet",
+      "severity": "P1",
+      "category": "expansion",
+      "owner": "Wave 2.2 CyberNet Flagship Builder",
+      "title": "Đại tu & mở rộng CyberNet HNT: Không gian Gaming Esports 20x13 sống động (Khu Thường + Khu VIP + Sân Khấu Thi Đấu 5v5), 10 dàn PC RGB, quầy mì trứng Sting, 5 NPC, tương tác trực tiếp luyện phản xạ/mở máy VIP & test 20 người chơi",
+      "evidence": ".agents/studio/ROADMAP.md",
+      "status": "in_progress",
+      "rejections": 0
+    },
+    {
+      "id": "STUDIO-013",
+      "phase": 2,
+      "wave": "wave-2.3",
+      "map": "bida",
+      "severity": "P1",
+      "category": "expansion",
+      "owner": "Wave 2.3 Bida Flagship Builder",
+      "title": "Đại tu & mở rộng CLB Bida H2S: Không gian CLB sang trọng 20x13 với 4 bàn thi đấu đèn chùm phát sáng, bảng tỷ số trực tiếp, quầy bar pha chế, khu ghế sofa khán giả 20 người, 5 NPC & tương tác đầy đủ",
       "evidence": ".agents/studio/ROADMAP.md",
       "status": "open",
       "rejections": 0

@@ -103,10 +103,27 @@ export function InteriorVenueHud() {
     }
   }, [roomKind, panel, activity]);
 
-  // Press E shortcut inside the venue (when no other modal/input is open) to launch the venue mini-game
+  // Allow in-world Phaser interactive stations (e.g. Bếp Xối Mỡ Da Giòn) to launch the venue minigame directly
+  useEffect(() => {
+    const onOpenActivity = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ venue?: string }>).detail;
+      const targetVenue = detail?.venue ?? roomKind;
+      if (!isInteriorVenue(targetVenue)) return;
+      if (targetVenue !== roomKind) return;
+      if (panel || activity) return;
+      setOpenVenue(targetVenue);
+    };
+    window.addEventListener('cozy:open-venue-activity', onOpenActivity);
+    return () => window.removeEventListener('cozy:open-venue-activity', onOpenActivity);
+  }, [roomKind, panel, activity]);
+
+  // Press E shortcut inside the venue (when no other modal/input is open and scene did not consume E) to launch the venue mini-game
   useEffect(() => {
     if (!isInteriorVenue(roomKind) || panel || activity || openVenue) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const handledAt = (window as Window & { __cozySceneHandledE?: number }).__cozySceneHandledE ?? 0;
+      if (performance.now() - handledAt < 80) return;
       const el = document.activeElement;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
       if (document.querySelector('.backdrop')) return;

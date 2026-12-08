@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { COMPANY_BLOCKERS, COMPANY_DESKS, COMPANY_SPAWN, TILE, type Rect } from './map.js';
+import {
+  COMGA_BLOCKERS,
+  COMGA_COLS,
+  COMGA_ROWS,
+  COMGA_SPAWN,
+  COMGA_TABLES,
+  COMPANY_BLOCKERS,
+  COMPANY_DESKS,
+  COMPANY_SPAWN,
+  TILE,
+  type Rect,
+} from './map.js';
 import { isWalkable, PLAYER_SPEED, stepMovement } from './movement.js';
 
-function reachable(spawn: { x: number; y: number }, blockers: Rect[]) {
+function reachable(spawn: { x: number; y: number }, blockers: Rect[], cols = 16, rows = 11) {
   const queue = [spawn];
   const visited = new Set<string>([spawn.x + ',' + spawn.y]);
   const step = TILE / 2;
@@ -14,11 +25,12 @@ function reachable(spawn: { x: number; y: number }, blockers: Rect[]) {
       { x: 0, y: -1 },
     ]) {
       const next = stepMovement(queue[i]!, input, step / PLAYER_SPEED, {
-        width: 16 * TILE,
-        height: 11 * TILE,
+        width: cols * TILE,
+        height: rows * TILE,
         blockers,
       });
-      if (next.x < step || next.x > 15 * TILE || next.y < step || next.y > 10 * TILE) continue;
+      if (next.x < step || next.x > (cols - 1) * TILE || next.y < step || next.y > (rows - 1) * TILE)
+        continue;
       if (next.x % step || next.y % step) continue;
       const key = next.x + ',' + next.y;
       if (visited.has(key)) continue;
@@ -68,3 +80,61 @@ for (const room of [
     });
   });
 }
+
+describe('comga interior layout (18x12 flagship shophouse)', () => {
+  it('keeps spawn, main aisles, counter promenade and 4-tile south exit walkable', () => {
+    expect(COMGA_COLS).toBe(18);
+    expect(COMGA_ROWS).toBe(12);
+    expect(isWalkable(COMGA_SPAWN.x, COMGA_SPAWN.y, COMGA_BLOCKERS)).toBe(true);
+    // Counter promenade (y = 4*TILE) and mid dining cross-aisle (y = 7*TILE) span wall to wall
+    for (let x = 1.5 * TILE; x <= 16.5 * TILE; x += 8) {
+      expect(isWalkable(x, 4 * TILE, COMGA_BLOCKERS), 'counter promenade at x=' + x).toBe(true);
+      expect(isWalkable(x, 7 * TILE, COMGA_BLOCKERS), 'mid aisle at x=' + x).toBe(true);
+    }
+    // Both 2.5-tile vertical aisles (x = 6.25*TILE & x = 11.75*TILE) run smoothly from counter to south foyer
+    for (let y = 3.5 * TILE; y <= 10.5 * TILE; y += 8) {
+      expect(isWalkable(6.25 * TILE, y, COMGA_BLOCKERS), 'left main aisle at y=' + y).toBe(true);
+      expect(isWalkable(11.75 * TILE, y, COMGA_BLOCKERS), 'right main aisle at y=' + y).toBe(true);
+    }
+    // South exit doorway (cols 7..11) is unobstructed all the way through the exit trigger
+    for (let x = 7.5 * TILE; x <= 10.5 * TILE; x += 8) {
+      expect(isWalkable(x, 11.4 * TILE, COMGA_BLOCKERS), 'south exit at x=' + x).toBe(true);
+    }
+  });
+
+  it('blocks back kitchen counter, all 4 perimeter walls and all 6 dining tables', () => {
+    expect(COMGA_TABLES).toHaveLength(6);
+    expect(isWalkable(9 * TILE, 2 * TILE, COMGA_BLOCKERS)).toBe(false);
+    expect(isWalkable(0.5 * TILE, 6 * TILE, COMGA_BLOCKERS)).toBe(false);
+    expect(isWalkable(17.5 * TILE, 6 * TILE, COMGA_BLOCKERS)).toBe(false);
+    expect(isWalkable(3 * TILE, 11.5 * TILE, COMGA_BLOCKERS)).toBe(false);
+    expect(isWalkable(15 * TILE, 11.5 * TILE, COMGA_BLOCKERS)).toBe(false);
+    for (const table of COMGA_TABLES) {
+      expect(isWalkable(table.x + table.w / 2, table.y + table.h / 2, COMGA_BLOCKERS)).toBe(false);
+    }
+  });
+
+  it('lets keyboard players reach every station and NPC from spawn', () => {
+    const startGrid = { x: 9 * TILE, y: 10 * TILE };
+    expect(isWalkable(startGrid.x, startGrid.y, COMGA_BLOCKERS)).toBe(true);
+    const accessible = reachable(startGrid, COMGA_BLOCKERS, COMGA_COLS, COMGA_ROWS);
+    const interactions: [number, number][] = [
+      [2.0 * TILE, 3.5 * TILE], // Bếp Xối Mỡ Da Giòn
+      [7.3 * TILE, 3.5 * TILE], // Quầy Cơm Nghệ & Bếp Nông Sản
+      [16.0 * TILE, 3.5 * TILE], // Bình Trà Đá Miễn Phí
+      [9.0 * TILE, 6.45 * TILE], // Bàn Ăn Cơm Gà 68 (Table 2)
+      [9.0 * TILE, 7.65 * TILE], // Bàn Ăn Cơm Gà 68 (Table 5)
+      [3.65 * TILE, 3.55 * TILE], // Anh Sáu
+      [9.0 * TILE, 3.55 * TILE], // Chị Lan
+      [14.0 * TILE, 3.55 * TILE], // Chú Ba Shipper
+      [3.5 * TILE, 6.55 * TILE], // Bé Vy
+      [14.5 * TILE, 9.55 * TILE], // Ông Tư
+    ];
+    for (const [x, y] of interactions) {
+      expect(
+        accessible.some((p) => Math.hypot(p.x - x, p.y - y) <= 2 * TILE),
+        `comga interaction ${x},${y}`,
+      ).toBe(true);
+    }
+  });
+});

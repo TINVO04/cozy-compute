@@ -1332,11 +1332,15 @@ abstract class InteriorScene extends WorldScene {
       }
       if (event.key.toLowerCase() !== 'e' || this.exiting || !this.layer?.self) return;
       const { x, y } = this.layer.self.container;
-      this.nearestInteraction(x, y)?.run();
+      const action = this.nearestInteraction(x, y);
+      if (!action) return;
+      event.preventDefault();
+      (window as Window & { __cozySceneHandledE?: number }).__cozySceneHandledE = performance.now();
+      action.run();
     };
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     bindSceneCleanup(this, () => {
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       this.activeBubble?.destroy();
       this.activeBubble = null;
       this.interactions = [];
@@ -1908,21 +1912,109 @@ export class ComGaScene extends InteriorScene {
   }
 
   protected override onSelfMove(x: number, y: number) {
-    if (!this.exiting && y >= 9.2 * TILE && x >= 5.5 * TILE && x <= 8.5 * TILE) {
+    if (!this.exiting && y >= (COMGA_ROWS - 0.8) * TILE && x >= 7 * TILE && x <= 11 * TILE) {
       this.exiting = true;
       void net.goTown('comga');
     }
   }
 
+  private spawnPixelBurst(x: number, y: number, colors: readonly number[], count = 8) {
+    const reduced = useUi.getState().reducedMotion;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.45 - 0.22);
+      const dist = 10 + Math.random() * 14;
+      const size = i % 2 === 0 ? 3 : 2;
+      const color = colors[i % colors.length] ?? 0xfef08a;
+      const spark = this.add
+        .rectangle(x + (Math.random() * 8 - 4), y + (Math.random() * 6 - 3), size, size, color)
+        .setDepth(2100);
+      if (reduced) {
+        this.time.delayedCall(260, () => spark.destroy());
+      } else {
+        this.tweens.add({
+          targets: spark,
+          x: spark.x + Math.cos(angle) * dist,
+          y: spark.y + Math.sin(angle) * dist - 10,
+          alpha: 0,
+          scale: 0.4,
+          duration: 460 + Math.random() * 220,
+          ease: 'Cubic.easeOut',
+          onComplete: () => spark.destroy(),
+        });
+      }
+    }
+  }
+
   protected buildWorld() {
-    // 1. Cơm Gà 68 interior texture
+    const reducedMotion = useUi.getState().reducedMotion;
+
+    // 1. Cơm Gà 68 18×12 Indochine interior canvas texture (preserve 'comga:interior' key!)
     const texKey = 'comga:interior';
     if (!this.textures.exists(texKey)) {
       this.textures.addCanvas(texKey, paintComGaInterior());
     }
     this.add.image(0, 0, texKey).setOrigin(0).setDepth(-10);
 
-    // 2. Interactive NPCs (Anh Sáu, Bé Vy, Chú Ba)
+    // 1b. Ultra-crisp high-DPI Vietnamese signage overlaid cleanly on painted Indochine frames
+    const fontFamily = 'Inter Variable, Inter, system-ui, sans-serif';
+    this.add
+      .text(288, 17, '🍗 CƠM GÀ XỐI MỠ 68 · BIÊN HÒA 🍗', {
+        fontFamily,
+        fontSize: '10.5px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        stroke: '#450a0a',
+        strokeThickness: 2,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(288, 29.5, 'ĐẶC SẢN GIA TRUYỀN · ĐÙI GÓC TƯ · GỎI GÀ XÉ PHAY', {
+        fontFamily,
+        fontSize: '6px',
+        fontStyle: 'bold',
+        color: '#fde68a',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(78, 15, 'THỰC ĐƠN 68', {
+        fontFamily,
+        fontSize: '6px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(518, 68, 'TRÀ ĐÁ', {
+        fontFamily,
+        fontSize: '6px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        stroke: '#0c4a6e',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(288, 368, '↓ LỐI RA THỊ TRẤN', {
+        fontFamily,
+        fontSize: '8px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        stroke: '#450a0a',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // 2. Five Living Interactive Biên Hòa NPCs (Anh Sáu, Chị Lan, Chú Ba Shipper, Bé Vy, Ông Tư)
     this.personContainers.clear();
     for (const person of COMGA_PEOPLE) {
       const personTexKey = `comga:${person.id}`;
@@ -1937,33 +2029,41 @@ export class ComGaScene extends InteriorScene {
       const sprite = this.add.image(0, 0, personTexKey).setOrigin(0.5, 0.7);
       container.add(sprite);
 
-      if (!useUi.getState().reducedMotion) {
+      if (!reducedMotion) {
         this.tweens.add({
           targets: sprite,
           scaleY: 0.96,
-          duration: 1200 + Math.random() * 300,
+          duration: 1200 + Math.random() * 320,
           yoyo: true,
           repeat: -1,
           ease: 'Sine.easeInOut',
         });
       }
 
+      // Compact gold-rimmed crimson lacquer nameplate tucked cleanly below feet (ZERO overlap on signboard, counters, or plates!)
       const badgeText = this.add
-        .text(0, -36, person.name, {
-          fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-          fontSize: '8.5px',
+        .text(0, 19, person.name, {
+          fontFamily,
+          fontSize: '8px',
           fontStyle: 'bold',
           color: '#fef08a',
-          backgroundColor: 'rgba(153, 27, 27, 0.88)',
-          padding: { x: 5, y: 2 },
-          resolution: 2,
+          padding: { x: 5, y: 1.5 },
+          resolution: 3,
         })
         .setOrigin(0.5, 0.5);
-      // Keep badges from clipping past left/right interior walls
-      const maxX = COMGA_COLS * TILE - 12 - badgeText.width / 2;
-      const minX = 12 + badgeText.width / 2;
-      const clampedX = Phaser.Math.Clamp(person.x, minX, maxX);
-      badgeText.setX(clampedX - person.x);
+      const minX = TILE + 6 + badgeText.width / 2;
+      const maxX = COMGA_COLS * TILE - TILE - 6 - badgeText.width / 2;
+      const badgeOffsetX = Phaser.Math.Clamp(person.x, minX, maxX) - person.x;
+      badgeText.setX(badgeOffsetX);
+
+      const bw = Math.ceil(badgeText.width) + 2;
+      const bh = Math.ceil(badgeText.height) + 1;
+      const badgeBg = this.add.graphics();
+      badgeBg.fillStyle(0x5c1414, 0.92);
+      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2, 19 - bh / 2, bw, bh, 3);
+      badgeBg.lineStyle(1, 0xf59e0b, 0.9);
+      badgeBg.strokeRoundedRect(badgeOffsetX - bw / 2, 19 - bh / 2, bw, bh, 3);
+      container.add(badgeBg);
       container.add(badgeText);
 
       sprite.setInteractive({ useHandCursor: true });
@@ -1982,69 +2082,222 @@ export class ComGaScene extends InteriorScene {
       });
     }
 
-    // 3. Ambient warm golden lighting
+    // 3. Live Ambient Atmosphere: 4 Softly Breathing Hanging-Lantern Halos + Rising Kitchen Steam Wisps
     ensureAtmosphereTextures(this);
-    this.add
-      .image((COMGA_COLS * TILE) / 2, (COMGA_ROWS * TILE) / 2, 'glow:indoor')
-      .setScale(2.2)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setAlpha(0.24)
-      .setDepth(2000);
 
-    // 4. Interactive Crispy Chicken Fryer Station
+    const lanternSpots: [number, number][] = [
+      [4.7 * TILE, 5.2 * TILE],
+      [13.3 * TILE, 5.2 * TILE],
+      [4.7 * TILE, 8.2 * TILE],
+      [13.3 * TILE, 8.2 * TILE],
+    ];
+    lanternSpots.forEach(([lx, ly], idx) => {
+      const halo = this.add
+        .image(lx, ly, 'glow:indoor')
+        .setScale(1.45)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(0.18)
+        .setDepth(1990);
+      if (!reducedMotion) {
+        this.tweens.add({
+          targets: halo,
+          alpha: { from: 0.14, to: 0.24 },
+          scale: { from: 1.4, to: 1.54 },
+          duration: 2400 + idx * 320,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    });
+
+    // Warm crimson-amber lantern point glows flanking the main signboard
+    for (const lx of [130, 446]) {
+      const glow = this.add
+        .image(lx, 18, 'glow:lantern')
+        .setScale(0.55)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(0.32)
+        .setDepth(1990);
+      if (!reducedMotion) {
+        this.tweens.add({
+          targets: glow,
+          alpha: { from: 0.24, to: 0.4 },
+          duration: 1800,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    }
+
+    // Soft rising white/warm culinary steam wisps over Fryer, Rice Wok & Soup Cauldron
+    if (!reducedMotion) {
+      const steamSources = [
+        { x: 2.0 * TILE, y: 2.05 * TILE, tint: 0xfff7ed, delay: 780 }, // Fryer oil steam
+        { x: 7.25 * TILE, y: 2.0 * TILE, tint: 0xffffff, delay: 920 }, // Turmeric rice wok
+        { x: 10.35 * TILE, y: 2.0 * TILE, tint: 0xf8fafc, delay: 860 }, // Cải ngọt soup cauldron
+      ];
+      const steamPool: Phaser.GameObjects.Image[] = [];
+      const MAX_STEAM = 18;
+      for (const src of steamSources) {
+        this.time.addEvent({
+          delay: src.delay,
+          loop: true,
+          callback: () => {
+            if (!this.sys || !this.sys.displayList || !this.scene.isActive()) return;
+            let puff = steamPool.find((img) => !img.active);
+            if (!puff) {
+              if (steamPool.length >= MAX_STEAM) return;
+              puff = this.add.image(src.x, src.y, 'particle:smoke').setOrigin(0.5);
+              steamPool.push(puff);
+            }
+            puff
+              .setActive(true)
+              .setVisible(true)
+              .setTint(src.tint)
+              .setPosition(src.x + (Math.random() * 12 - 6), src.y)
+              .setScale(0.32)
+              .setAlpha(0.45)
+              .setDepth(1985);
+            const target = puff;
+            this.tweens.add({
+              targets: target,
+              y: src.y - 22 - Math.random() * 10,
+              x: target.x + (Math.random() * 10 - 5),
+              scale: 0.85,
+              alpha: 0,
+              duration: 1550 + Math.random() * 350,
+              ease: 'Quad.easeOut',
+              onComplete: () => {
+                target.setActive(false).setVisible(false);
+              },
+            });
+          },
+        });
+      }
+    }
+
+    // 4. Interactive Station 1: Bếp Xối Mỡ Da Giòn -> Opens REAL ComgaFryerModal Minigame!
+    const openFryerMinigame = () => {
+      play('pop');
+      this.spawnPixelBurst(2.0 * TILE, 2.2 * TILE, [0xf59e0b, 0xfef08a, 0xef4444], 7);
+      window.dispatchEvent(new CustomEvent('cozy:open-venue-activity', { detail: { venue: 'comga' } }));
+    };
     const fryerHit = this.add
-      .zone(2.5 * TILE, 1.5 * TILE, 70, 45)
+      .zone(2.0 * TILE, 2.35 * TILE, 58, 44)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    onPrimaryPointerDown(fryerHit, () => {
+    onPrimaryPointerDown(fryerHit, openFryerMinigame);
+    const showcaseHit = this.add
+      .zone(5.15 * TILE, 2.15 * TILE, 56, 44)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(showcaseHit, openFryerMinigame);
+    this.interactAt(2.0 * TILE, 3.5 * TILE, 'Bếp Xối Mỡ Da Giòn', openFryerMinigame);
+
+    // 5. Interactive Station 2: Quầy Cơm Nghệ & Bếp Nông Sản -> Opens Farm-to-Table Kitchen Panel!
+    const openKitchenPanel = () => {
       play('pop');
       useUi.getState().setPanel('kitchen');
-    });
-    this.interactAt(2.5 * TILE, 3.2 * TILE, 'Bếp chiên gà', () => fryerHit.emit('pointerdown'));
-
-    // 5. Interactive Tomato Rice & Soup Pot Station
+    };
     const riceHit = this.add
-      .zone(11.5 * TILE, 1.5 * TILE, 70, 45)
+      .zone(7.25 * TILE, 2.35 * TILE, 64, 44)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    onPrimaryPointerDown(riceHit, () => {
-      play('pop');
-      useUi.getState().setPanel('kitchen');
-    });
-    this.interactAt(11.5 * TILE, 3.2 * TILE, 'Quầy cơm chiên', () => riceHit.emit('pointerdown'));
+    onPrimaryPointerDown(riceHit, openKitchenPanel);
+    const soupHit = this.add
+      .zone(10.65 * TILE, 2.35 * TILE, 60, 44)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(soupHit, openKitchenPanel);
+    this.interactAt(7.3 * TILE, 3.5 * TILE, 'Quầy Cơm Nghệ · Bếp Nông Sản', openKitchenPanel);
 
-    // 6. Interactive Stainless Dining Table
-    const tableHit = this.add
-      .zone(8.5 * TILE, 4.5 * TILE, 70, 40)
-      .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true });
-    onPrimaryPointerDown(tableHit, () => {
-      play('coin');
+    // 6. Interactive Station 3: Bình Trà Đá Miễn Phí -> Cyan/White Sparkle Burst + Refreshing Toast!
+    const pourIcedTea = () => {
+      play('splash');
+      this.spawnPixelBurst(16.15 * TILE, 2.35 * TILE, [0x38bdf8, 0xbae6fd, 0xffffff, 0x0ea5e9], 10);
       useUi.getState().toast({
         kind: 'reward',
-        title: '🥢 Bàn Ăn Inox Quán 68',
-        body: 'Đầy đủ hũ dưa leo đồ chua giòn ngọt, ớt tỏi băm ngâm xì dầu và trà đá Biên Hòa mát rượi giải ngấy!',
+        title: '🧊 Bình Trà Đá Miễn Phí 68',
+        body: '🧊 Rót ly trà đá chanh miễn phí — mát rượi giữa trưa Biên Hòa!',
+      });
+    };
+    const teaHit = this.add
+      .zone(16.15 * TILE, 2.25 * TILE, 50, 46)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(teaHit, pourIcedTea);
+    this.interactAt(16.0 * TILE, 3.5 * TILE, 'Bình Trà Đá Miễn Phí', pourIcedTea);
+
+    // 7. Interactive Station 4: Bàn Ăn Cơm Gà 68 (Table 2 & Table 5) -> Golden Sparkles + Cozy Dining Toast!
+    const enjoyDiningTable = (tx: number, ty: number) => {
+      play('coin');
+      this.spawnPixelBurst(tx, ty, [0xfbbf24, 0xfef08a, 0xf97316, 0xffffff], 9);
+      useUi.getState().toast({
+        kind: 'reward',
+        title: '🍗 Bàn Ăn Cơm Gà 68 Biên Hòa',
+        body: 'Cùng bạn bè thưởng thức đùi gà góc tư da giòn rụm, cơm đỏ nghệ tơi hạt, canh cải ngọt và đồ chua giòn mát!',
+      });
+    };
+    const table2Hit = this.add
+      .zone(9.0 * TILE, 5.5 * TILE, 96, 36)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(table2Hit, () => enjoyDiningTable(9.0 * TILE, 5.4 * TILE));
+    this.interactAt(9.0 * TILE, 6.45 * TILE, 'Bàn Ăn Cơm Gà 68', () =>
+      enjoyDiningTable(9.0 * TILE, 5.4 * TILE),
+    );
+
+    const table5Hit = this.add
+      .zone(9.0 * TILE, 8.5 * TILE, 96, 36)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(table5Hit, () => enjoyDiningTable(9.0 * TILE, 8.4 * TILE));
+    // Anchor on Table 5 north dining-aisle edge so COMGA_SPAWN (9*TILE, 9.8*TILE) stays clean for quick E fryer launch
+    this.interactAt(9.0 * TILE, 7.65 * TILE, 'Bàn Ăn Cơm Gà 68', () =>
+      enjoyDiningTable(9.0 * TILE, 8.4 * TILE),
+    );
+
+    // 8. Clickable Wall Storytelling Props (Menu Board & Vintage Calendar / Biên Hòa Ceramic Shelf)
+    const menuHit = this.add.zone(78, 25, 88, 36).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(menuHit, () => {
+      play('click');
+      useUi.getState().toast({
+        kind: 'info',
+        title: '📋 Thực Đơn Cơm Gà Xối Mỡ 68',
+        body: 'Đùi Góc Tư Da Giòn 45k · Cánh Gà Mắm Tỏi 38k · Gỏi Gà Xé Phay 55k · Trà Đá Chanh Miễn Phí 0đ!',
       });
     });
-    this.interactAt(8.5 * TILE, 6.2 * TILE, 'Bàn ăn inox', () => tableHit.emit('pointerdown'));
+
+    const shelfHit = this.add.zone(497, 25, 88, 36).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(shelfHit, () => {
+      play('pop');
+      this.spawnPixelBurst(503, 25, [0xfbbf24, 0xfef08a, 0x2dd4bf], 6);
+      useUi.getState().toast({
+        kind: 'info',
+        title: '🐱 Mèo Thần Tài & Gốm Biên Hòa',
+        body: 'Bình gốm men trổ đồng truyền thống Biên Hòa bên cạnh chú Mèo Thần Tài vẫy tay cầu chúc quán 68 luôn đắt khách!',
+      });
+    });
   }
 
   private showPersonDialogue(person: ComGaPerson, container: Phaser.GameObjects.Container) {
     play('pop');
-    useUi.getState().toast({ kind: 'info', title: person.name, body: person.dialogue });
+    useUi.getState().toast({ kind: 'info', title: `${person.name} · ${person.role}`, body: person.dialogue });
     this.activeBubble?.destroy();
 
-    const bubble = this.add.container(container.x, container.y - 56);
+    const bubble = this.add.container(container.x, container.y - 52);
     bubble.setDepth(9999);
 
     const txt = this.add
       .text(0, 0, `"${person.dialogue}"`, {
         fontFamily: 'Inter, sans-serif',
-        fontSize: '11px',
+        fontSize: '10.5px',
         color: '#fef08a',
-        backgroundColor: 'rgba(127, 29, 29, 0.95)',
+        backgroundColor: 'rgba(115, 22, 22, 0.96)',
         padding: { x: 8, y: 5 },
-        wordWrap: { width: 200 },
+        wordWrap: { width: 210 },
         align: 'center',
         resolution: 2,
       })

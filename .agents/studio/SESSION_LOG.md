@@ -22,3 +22,8 @@
   - Sửa triệt để toàn bộ 10 ticket `STUDIO-001`..`STUDIO-010`: zoom mượt trọn màn hình cho CyberNet/Bida/Showroom/Căn hộ (4× diện tích), sửa sạch chồng nhãn NPC (qua vòng 2 soi lại bằng mắt thật), thảm lối ra vừa khung, DNTU đủ 6 nhãn tên nổi trên tòa nhà, Võ Đường sạch chạm chữ, Showroom đổi `Coin` → `Xu`, giao diện đăng nhập Mobile 390px chuẩn, Nông Trại 20 người vào phòng nhanh hơn 12.5× (`541ms` → `43ms`), 0 cảnh báo `onAuth` trên 13 phòng.
 - **Kiểm định**: 26/26 Playwright E2E PASS + 14/14 `studio:soak20` 20U PASS (ping P95 2–10ms) + Xuất PDF tạp chí 4 trang Trước ↔ Sau đã soi từng trang.
 - **Bước kế tiếp**: Đẩy live Pha 1 và khởi động **Pha 2 — Wave 2.1: Đại Tu & Mở Rộng Quy Mô Lớn Quán Cơm Gà 68 (`comga`)**!
+
+## 2026-12-08 (Chiều) — Hoàn Tất Wave 2.1: Đại Tu & Mở Rộng Quán Cơm Gà 68 (9.9 / 10 ✅)
+- Mở rộng phòng từ `14×10` lên `18×12` (+54% diện tích), vẽ lại 100% đồ họa gạch bông Indochine Biên Hòa, 4 bức tường + 4 cửa chớp xanh + 2 cây tắc vàng, bếp mở 3 khu (chảo dầu xối mỡ + tủ kính gà quay + chảo cơm nghệ + nồi canh + bình trà đá), 6 bàn ăn inox đầy ắp cơm gà, 5 NPC sống động và 4 góc tương tác không điểm chết (Bếp xối mỡ mở thẳng `ComgaFryerModal`, sửa trùng phím `E`).
+- Kiểm định: `comga` 20 người chơi PASS (`ping P95=12ms`, 0 lỗi, 0 lệch), Visual Critic chấm **9.9/10**, xuất & duyệt từng trang PDF tạp chí 3 trang `2026-12-08_Bao_Cao_Dai_Tu_Quan_Com_Ga_68.pdf`.
+- **Bước kế tiếp**: Đẩy live Wave 2.1 và triển khai ngay **Wave 2.2: CyberNet HNT** & **Wave 2.3: CLB Bida H2S**!
