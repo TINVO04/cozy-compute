@@ -7,6 +7,8 @@ import {
   type StepPhysicsResult,
 } from './billiards.js';
 import {
+  BIDA_BLOCKERS,
+  BIDA_SPAWN,
   DELIVERY_DESTINATIONS,
   ZONES,
   BLOCKERS,
@@ -57,5 +59,6 @@ describe('billiards and venue regressions', () => {
         expect(isWalkable(center.x, center.y, BLOCKERS), id).toBe(true);
     }
     expect(isWalkable(CYBERNET_SPAWN.x, CYBERNET_SPAWN.y, CYBERNET_BLOCKERS)).toBe(true);
+    expect(isWalkable(BIDA_SPAWN.x, BIDA_SPAWN.y, BIDA_BLOCKERS)).toBe(true);
   });
 });

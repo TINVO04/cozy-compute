@@ -443,22 +443,98 @@ export const COMGA_BLOCKERS: Rect[] = [
   { x: 516, y: 328, w: 26, h: 24 },
 ];
 
-/** CLB Bida H2S Trảng Dài (Biên Hòa) interior grid & constants */
-export const BIDA_COLS = 16;
-export const BIDA_ROWS = 12;
-export const BIDA_SPAWN = { x: 8 * TILE, y: 9.6 * TILE };
+/** CLB Bida H2S Trảng Dài (Biên Hòa) interior grid & constants (20×13 Championship Billiards Lounge) */
+export const BIDA_COLS = 20;
+export const BIDA_ROWS = 13;
+export const BIDA_SPAWN = { x: 10 * TILE, y: 10.7 * TILE };
+
+export type BidaTableKind = 'pool' | 'carom';
+
+export interface BidaTableDef {
+  id: string;
+  name: string;
+  shortLabel: string;
+  kind: BidaTableKind;
+  feltColor: string;
+  carpetColor: string;
+  trimColor: string;
+  rect: Rect;
+  x: number;
+  y: number;
+  interactX: number;
+  interactY: number;
+}
+
+/** 4 championship tables symmetrically arranged in a 2×2 arena flanking the grand crimson-gold center runway (cols 8.5..11.5) */
+export const BIDA_TABLES: BidaTableDef[] = [
+  {
+    id: 'table_1',
+    name: 'BÀN 01 · POOL 8-BALL',
+    shortLabel: 'BÀN 01 · POOL 8-BALL',
+    kind: 'pool',
+    feltColor: '#047857',
+    carpetColor: '#052e2b',
+    trimColor: '#d4af37',
+    rect: { x: 82, y: 152, w: 156, h: 64 },
+    x: 160,
+    y: 184,
+    interactX: 160,
+    interactY: 234,
+  },
+  {
+    id: 'table_2',
+    name: 'BÀN 02 · CAROM 3 BĂNG',
+    shortLabel: 'BÀN 02 · CAROM 3 BĂNG',
+    kind: 'carom',
+    feltColor: '#1d4ed8',
+    carpetColor: '#0f1f3d',
+    trimColor: '#d4af37',
+    rect: { x: 402, y: 152, w: 156, h: 64 },
+    x: 480,
+    y: 184,
+    interactX: 480,
+    interactY: 234,
+  },
+  {
+    id: 'table_3',
+    name: 'BÀN 03 · VIP POOL',
+    shortLabel: 'BÀN 03 · VIP POOL',
+    kind: 'pool',
+    feltColor: '#065f46',
+    carpetColor: '#2c0d16',
+    trimColor: '#e11d48',
+    rect: { x: 82, y: 256, w: 156, h: 64 },
+    x: 160,
+    y: 288,
+    interactX: 160,
+    interactY: 336,
+  },
+  {
+    id: 'table_4',
+    name: 'BÀN 04 · CHUNG KẾT H2S',
+    shortLabel: 'BÀN 04 · CHUNG KẾT H2S',
+    kind: 'carom',
+    feltColor: '#1e3a8a',
+    carpetColor: '#310b19',
+    trimColor: '#f59e0b',
+    rect: { x: 402, y: 256, w: 156, h: 64 },
+    x: 480,
+    y: 288,
+    interactX: 480,
+    interactY: 336,
+  },
+];
+
 export const BIDA_BLOCKERS: Rect[] = [
-  t(0, 0, BIDA_COLS, 2), // Back wall with cue racks, scoreboard & beverage bar
-  t(1, 1, 4, 1.8), // Reception & refreshment bar counter
-  t(11, 1, 4, 1.8), // Professional carbon cue locker & trophy display
-  t(1.8, 3.8, 4.8, 2.5), // Bida Table 1 (Pool 8-Ball - Left Upper)
-  t(9.4, 3.8, 4.8, 2.5), // Bida Table 2 (Carom 3 Băng - Right Upper)
-  t(1.8, 7.2, 4.8, 2.5), // Bida Table 3 (VIP Arena Table - Left Lower)
-  t(10.2, 7.6, 4.8, 2.0), // Spectator lounge sofas & VIP seating (Right Lower)
-  t(0, 0, 1, BIDA_ROWS), // Left wall
-  t(BIDA_COLS - 1, 0, 1, BIDA_ROWS), // Right wall
-  t(0, BIDA_ROWS - 1, 6.5, 1), // Bottom left wall
-  t(9.5, BIDA_ROWS - 1, 6.5, 1), // Bottom right wall
+  t(0, 0, BIDA_COLS, 3), // Back mahogany wall & continuous 3-zone Bar / Trophy Scoreboard / Pro Cue counter
+  ...BIDA_TABLES.map((tbl) => tbl.rect), // 4 championship tables symmetrically arranged in 2×2 arena
+  t(0, 0, 1, BIDA_ROWS), // Left mahogany paneled wall with brass sconces & framed billiards plaques
+  t(BIDA_COLS - 1, 0, 1, BIDA_ROWS), // Right mahogany paneled wall with brass sconces & framed billiards plaques
+  t(0, BIDA_ROWS - 1, 8, 1), // Bottom-left street-front glass wall (leaves cols 8..12 = 4-tile south exit doorway)
+  t(12, BIDA_ROWS - 1, 8, 1), // Bottom-right street-front glass wall
+  // Twin bottom-corner tufted burgundy leather spectator sofas, brass coffee tables & potted indoor palms
+  { x: 34, y: 348, w: 84, h: 34 },
+  { x: 522, y: 348, w: 84, h: 34 },
 ];
 
 /** CyberNet HNT — Trảng Dài Biên Hòa interior grid & constants (20×13 Esports Cyber Cafe) */

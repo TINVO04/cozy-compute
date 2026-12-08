@@ -32,3 +32,8 @@
 - Tách riêng & mở rộng CyberNet lên `20×13` (`640×416px`), 10 dàn PC RGB (`VIP 01..04`, `PRO 01..04`, `STREAM 01..02`), sân khấu bảng xếp hạng & cúp vô địch HNT, quầy CSM, quầy mì trứng bốc khói & tủ nước tăng lực 3 tầng, 4 poster giải đấu, 2 góc sofa nghỉ và 5 NPC sống động.
 - Kiểm định: `cybernet` 20 người chơi PASS (`ping P95=9ms`, 0 lỗi, 0 lệch), Visual Critic chấm **9.9/10**, xuất & duyệt từng trang PDF tạp chí 3 trang `2026-12-08_Bao_Cao_Dai_Tu_CyberNet_HNT.pdf`.
 - **Bước kế tiếp**: Đẩy live Wave 2.2 và triển khai ngay **Wave 2.3: Đại Tu & Mở Rộng CLB Bida H2S**!
+
+## 2026-12-08 (Chiều) — Hoàn Tất Wave 2.3: Đại Tu & Mở Rộng CLB Bida H2S (9.9 / 10 ✅)
+- Mở rộng CLB Bida H2S lên `20×13` (`640×416px`), 4 bàn thi đấu quốc tế (Pool 8-Ball, Carom 3 Băng, VIP Pool, Chung Kết H2S), sàn gỗ óc chó, thảm đỏ bi 8 vàng, 6 đèn tường đồng, quầy bar espresso bốc khói, bảng tỉ số trực tiếp + 2 tủ cúp vàng, giá 8 cơ Carbon Pro + phấn lơ Kamui, 2 góc sofa da khán giả và 5 NPC sống động.
+- Kiểm định: `bida` 20 người chơi PASS (`ping P95=13ms`, 0 lỗi, 0 lệch), `venues.spec.ts` + `bida.spec.ts` 6/6 PASS, Visual Critic chấm **9.9/10**, xuất & duyệt PDF 3 trang `2026-12-08_Bao_Cao_Dai_Tu_CLB_Bida_H2S.pdf`.
+- **Bước kế tiếp**: Đẩy live Wave 2.3 và triển khai ngay **Wave 2.4–2.5: Nâng Tầm Văn Phòng VietProDev & Đại Học DNTU**!

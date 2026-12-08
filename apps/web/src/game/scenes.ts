@@ -60,7 +60,13 @@ import {
   paintCyberNetInterior,
   type CyberNetPerson,
 } from '../art/cybernet';
-import { BIDA_PEOPLE, drawBidaPerson, paintBidaInterior, type BidaPerson } from '../art/bida';
+import {
+  BIDA_PEOPLE,
+  BIDA_TABLE_LAYOUT,
+  drawBidaPerson,
+  paintBidaInterior,
+  type BidaPerson,
+} from '../art/bida';
 import {
   drawSleepingEmployee,
   drawZzzBubble,
@@ -2337,22 +2343,240 @@ export class BidaScene extends InteriorScene {
     return room.name === 'bida';
   }
 
+  override create() {
+    super.create();
+    this.cameras.main.setBackgroundColor('#120a07');
+  }
+
   protected override onSelfMove(x: number, y: number) {
-    if (!this.exiting && y >= 10.4 * TILE && x >= 6.8 * TILE && x <= 9.2 * TILE) {
+    if (!this.exiting && y >= (BIDA_ROWS - 0.8) * TILE && x >= 8 * TILE && x <= 12 * TILE) {
       this.exiting = true;
       void net.goTown('bida');
     }
   }
 
+  private spawnPixelBurst(x: number, y: number, colors: readonly number[], count = 8) {
+    const reduced = useUi.getState().reducedMotion;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.45 - 0.22);
+      const dist = 10 + Math.random() * 14;
+      const size = i % 2 === 0 ? 3 : 2;
+      const color = colors[i % colors.length] ?? 0xfacc15;
+      const spark = this.add
+        .rectangle(x + (Math.random() * 8 - 4), y + (Math.random() * 6 - 3), size, size, color)
+        .setDepth(2100);
+      if (reduced) {
+        this.time.delayedCall(260, () => spark.destroy());
+      } else {
+        this.tweens.add({
+          targets: spark,
+          x: spark.x + Math.cos(angle) * dist,
+          y: spark.y + Math.sin(angle) * dist - 10,
+          alpha: 0,
+          scale: 0.4,
+          duration: 460 + Math.random() * 220,
+          ease: 'Cubic.easeOut',
+          onComplete: () => spark.destroy(),
+        });
+      }
+    }
+  }
+
   protected buildWorld() {
-    // 1. CLB Bida H2S interior texture
+    const reducedMotion = useUi.getState().reducedMotion;
+
+    // 1. CLB Bida H2S 20×13 Luxury Mahogany & Brass Lounge texture (preserve 'bida:interior' key!)
     const texKey = 'bida:interior';
     if (!this.textures.exists(texKey)) {
       this.textures.addCanvas(texKey, paintBidaInterior());
     }
     this.add.image(0, 0, texKey).setOrigin(0).setDepth(-10);
 
-    // 2. Interactive Bida NPCs (Anh Tuấn, Minh Long, Huy Trọng Tài)
+    // 1b. Ultra-crisp high-DPI (resolution: 3) Vietnamese signage overlaid cleanly on gilded frames
+    const fontFamily = 'Inter Variable, Inter, system-ui, sans-serif';
+    // Main Velvet-Black Gold-Rimmed Marquee (flanked by twin pixel-art golden 8-ball medallions!)
+    this.add
+      .text(320, 17.5, 'CLB BIDA H2S · BIÊN HÒA', {
+        fontFamily,
+        fontSize: '10.5px',
+        fontStyle: 'bold',
+        color: '#fde047',
+        stroke: '#160c08',
+        strokeThickness: 2,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(320, 30.5, 'BÀN THI ĐẤU QUỐC TẾ · POOL 8-BALL & CAROM 3 BĂNG', {
+        fontFamily,
+        fontSize: '5.8px',
+        fontStyle: 'bold',
+        color: '#6ee7b7',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Left Back-Wall Bar Plaque
+    this.add
+      .text(92, 18.5, 'QUẦY BAR H2S', {
+        fontFamily,
+        fontSize: '7px',
+        fontStyle: 'bold',
+        color: '#fde047',
+        stroke: '#260b10',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(92, 28.5, 'CÀ PHÊ SỮA ĐÁ · NƯỚC MÁT', {
+        fontFamily,
+        fontSize: '4.9px',
+        fontStyle: 'bold',
+        color: '#fcd34d',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Right Back-Wall Carbon Cue Pro Plaque
+    this.add
+      .text(548, 18.5, 'CƠ CARBON PRO', {
+        fontFamily,
+        fontSize: '7px',
+        fontStyle: 'bold',
+        color: '#67e8f9',
+        stroke: '#042f2e',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(548, 28.5, 'PREDATOR · PHẤN LƠ KAMUI', {
+        fontFamily,
+        fontSize: '4.9px',
+        fontStyle: 'bold',
+        color: '#fde68a',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Center Live Tournament Scoreboard LED Header & Match Readout
+    this.add
+      .text(320, 54.5, '🏆 GIẢI ĐẤU H2S OPEN · LIVE', {
+        fontFamily,
+        fontSize: '5.8px',
+        fontStyle: 'bold',
+        color: '#fde047',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(320, 66, 'MINH LONG 8 - 6 ANH TUẤN', {
+        fontFamily,
+        fontSize: '5.2px',
+        fontStyle: 'bold',
+        color: '#6ee7b7',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Crisp South Entrance Mat Signage
+    this.add
+      .text(320, 400, '↓ LỐI RA THỊ TRẤN', {
+        fontFamily,
+        fontSize: '8px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        stroke: '#450a0a',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Micro crisp plaque titles on the 4 side-wall billiards art frames
+    for (const [px, py, title, color] of [
+      [15, 167, '8-BALL', '#fde047'],
+      [15, 291, 'CAROM', '#93c5fd'],
+      [625, 167, 'H2S', '#fde047'],
+      [625, 291, 'CUE', '#67e8f9'],
+    ] as const) {
+      this.add
+        .text(px, py, title, {
+          fontFamily,
+          fontSize: '4.4px',
+          fontStyle: 'bold',
+          color,
+          stroke: '#160c08',
+          strokeThickness: 1,
+          resolution: 3,
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(-9);
+    }
+
+    // 2. All 4 Interactive Championship Billiards Tables (2×2 Arena -> Opens BidaArenaPanel!)
+    for (const tbl of BIDA_TABLE_LAYOUT) {
+      const labelColor =
+        tbl.id === 'table_4'
+          ? '#fde047'
+          : tbl.id === 'table_3'
+            ? '#fda4af'
+            : tbl.kind === 'carom'
+              ? '#93c5fd'
+              : '#6ee7b7';
+      const burstColors =
+        tbl.id === 'table_4'
+          ? [0xf59e0b, 0xfef08a, 0x3b82f6]
+          : tbl.kind === 'carom'
+            ? [0x38bdf8, 0xfacc15, 0xef4444]
+            : [0x10b981, 0xfde047, 0xffffff];
+
+      // Crisp high-DPI table label neatly aligned below table bottom rail (ZERO overlap on balls or sofas!)
+      this.add
+        .text(tbl.x, tbl.rect.y + tbl.rect.h + 12, tbl.shortLabel, {
+          fontFamily,
+          fontSize: '6.5px',
+          fontStyle: 'bold',
+          color: labelColor,
+          stroke: '#160c08',
+          strokeThickness: 2.2,
+          resolution: 3,
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(-9);
+
+      const openTableArena = () => {
+        play('pop');
+        this.spawnPixelBurst(tbl.x, tbl.y, burstColors, 8);
+        useUi.getState().setPanel('bida');
+        useUi.getState().toast({
+          kind: 'info',
+          title: `🎱 ${tbl.name}`,
+          body:
+            tbl.kind === 'carom'
+              ? `Đang mở sảnh Bida Arena tại ${tbl.name}! Thử sức Carom 3 Băng chuẩn quốc tế hoặc tạo phòng 1v1 ngay.`
+              : `Đang mở sảnh Bida Arena tại ${tbl.name}! Tạo phòng đấu Pool 8-Ball 1v1 hoặc luyện đi cơ solo ngay bây giờ.`,
+        });
+      };
+
+      const hitZone = this.add
+        .zone(tbl.x, tbl.y, tbl.rect.w, tbl.rect.h)
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true });
+      onPrimaryPointerDown(hitZone, openTableArena);
+      this.interactAt(tbl.interactX, tbl.interactY, tbl.name, openTableArena);
+    }
+
+    // 3. Five Outlined Animated Billiards Lounge NPCs with Below-Feet Gold-Rimmed Nameplates
     this.personContainers.clear();
     for (const person of BIDA_PEOPLE) {
       const personTexKey = `bida:${person.id}`;
@@ -2367,32 +2591,41 @@ export class BidaScene extends InteriorScene {
       const sprite = this.add.image(0, 0, personTexKey).setOrigin(0.5, 0.7);
       container.add(sprite);
 
-      if (!useUi.getState().reducedMotion) {
+      if (!reducedMotion) {
         this.tweens.add({
           targets: sprite,
           scaleY: 0.96,
-          duration: 1200 + Math.random() * 300,
+          duration: 1200 + Math.random() * 320,
           yoyo: true,
           repeat: -1,
           ease: 'Sine.easeInOut',
         });
       }
 
+      // Sleek gold-rimmed deep-emerald/burgundy nameplate tucked cleanly BELOW feet (ZERO overlap!)
       const badgeText = this.add
-        .text(0, -36, person.name, {
-          fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-          fontSize: '8.5px',
+        .text(0, 19, person.name, {
+          fontFamily,
+          fontSize: '8px',
           fontStyle: 'bold',
-          color: '#34d399',
-          backgroundColor: 'rgba(6, 78, 59, 0.92)',
-          padding: { x: 5, y: 2 },
-          resolution: 2,
+          color: '#fef9c3',
+          padding: { x: 5, y: 1.5 },
+          resolution: 3,
         })
         .setOrigin(0.5, 0.5);
-      const minX = 12 + badgeText.width / 2;
-      const maxX = BIDA_COLS * TILE - 12 - badgeText.width / 2;
-      const clampedX = Phaser.Math.Clamp(person.x, minX, maxX);
-      badgeText.setX(clampedX - person.x);
+      const minX = TILE + 6 + badgeText.width / 2;
+      const maxX = BIDA_COLS * TILE - TILE - 6 - badgeText.width / 2;
+      const badgeOffsetX = Phaser.Math.Clamp(person.x, minX, maxX) - person.x;
+      badgeText.setX(badgeOffsetX);
+
+      const bw = Math.ceil(badgeText.width) + 2;
+      const bh = Math.ceil(badgeText.height) + 1;
+      const badgeBg = this.add.graphics();
+      badgeBg.fillStyle(person.badgeBg ?? 0x064e3b, 0.94);
+      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2, 19 - bh / 2, bw, bh, 3);
+      badgeBg.lineStyle(1, person.badgeAccent ?? 0xf59e0b, 0.92);
+      badgeBg.strokeRoundedRect(badgeOffsetX - bw / 2, 19 - bh / 2, bw, bh, 3);
+      container.add(badgeBg);
       container.add(badgeText);
 
       sprite.setInteractive({ useHandCursor: true });
@@ -2400,7 +2633,7 @@ export class BidaScene extends InteriorScene {
       this.interactAt(person.x, person.y, person.name, () => this.showPersonDialogue(person, container));
     }
 
-    // Auto-welcome when entering: Anh Tuấn greets player
+    // Auto-welcome from Anh Tuấn 500ms after entering (dismissed cleanly on Escape!)
     const tuan = BIDA_PEOPLE.find((p) => p.id === 'tuan_quan_ly');
     const tuanContainer = this.personContainers.get('tuan_quan_ly');
     if (tuan && tuanContainer && !this.welcomeShown) {
@@ -2411,83 +2644,180 @@ export class BidaScene extends InteriorScene {
       });
     }
 
-    // 3. Ambient Club Lighting (Warm emerald & gold tournament arena glow)
+    // 4. Live Ambient Warm Club Phaser Atmosphere: 4 Breathing Pendant Light Pools + Rising Espresso Steam!
     ensureAtmosphereTextures(this);
-    this.add
-      .image((BIDA_COLS * TILE) / 2, (BIDA_ROWS * TILE) / 2, 'glow:indoor')
-      .setScale(2.5)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setTint(0x10b981)
-      .setAlpha(0.18)
-      .setDepth(2000);
 
-    // 4. Interactive Bida Tables -> Opens Bida Arena Matchmaking Panel!
-    const addInteractiveTable = (name: string, x: number, y: number, w: number, h: number) => {
-      const hitZone = this.add.zone(x, y, w, h).setOrigin(0.5).setInteractive({ useHandCursor: true });
-      onPrimaryPointerDown(hitZone, () => {
-        play('pop');
-        useUi.getState().setPanel('bida');
-        useUi.getState().toast({
-          kind: 'info',
-          title: `🎱 ${name}`,
-          body: 'Đang mở sảnh Bida Arena! Bạn có thể tạo phòng 1v1 hoặc tập luyện solo ngay bây giờ.',
+    BIDA_TABLE_LAYOUT.forEach((tbl, idx) => {
+      const tint = tbl.id === 'table_4' ? 0xfbbf24 : tbl.kind === 'carom' ? 0x60a5fa : 0x34d399;
+      const pool = this.add
+        .image(tbl.x, tbl.y, 'glow:indoor')
+        .setScale(1.42)
+        .setTint(tint)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(0.15)
+        .setDepth(1990);
+      if (!reducedMotion) {
+        this.tweens.add({
+          targets: pool,
+          alpha: { from: 0.11, to: 0.21 },
+          scale: { from: 1.36, to: 1.5 },
+          duration: 2300 + idx * 340,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
         });
+      }
+    });
+
+    // Twin warm brass wall-lantern glows flanking the main marquee
+    for (const sx of [156, 484]) {
+      const lanternGlow = this.add
+        .image(sx, 21, 'glow:lantern')
+        .setScale(0.46)
+        .setTint(0xfbbf24)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(0.28)
+        .setDepth(1990);
+      if (!reducedMotion) {
+        this.tweens.add({
+          targets: lanternGlow,
+          alpha: { from: 0.2, to: 0.38 },
+          duration: 1850,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    }
+
+    // Soft rising espresso steam wisps above the gleaming brass espresso machine at the left bar
+    if (!reducedMotion) {
+      const steamPool: Phaser.GameObjects.Image[] = [];
+      const MAX_STEAM = 8;
+      const emitEspressoSteam = () => {
+        if (!this.sys || !this.sys.displayList || !this.scene.isActive()) return;
+        let puff = steamPool.find((img) => !img.active);
+        if (!puff) {
+          if (steamPool.length >= MAX_STEAM) return;
+          puff = this.add.image(56, 47, 'particle:smoke').setOrigin(0.5);
+          steamPool.push(puff);
+        }
+        puff
+          .setActive(true)
+          .setVisible(true)
+          .setTint(0xfffbeb)
+          .setPosition(56 + (Math.random() * 10 - 5), 48)
+          .setScale(0.26)
+          .setAlpha(0.42)
+          .setDepth(1985);
+        const target = puff;
+        this.tweens.add({
+          targets: target,
+          y: 26 - Math.random() * 8,
+          x: target.x + (Math.random() * 8 - 4),
+          scale: 0.72,
+          alpha: 0,
+          duration: 1500 + Math.random() * 340,
+          ease: 'Quad.easeOut',
+          onComplete: () => {
+            target.setActive(false).setVisible(false);
+          },
+        });
+      };
+      this.time.delayedCall(260, emitEspressoSteam);
+      this.time.addEvent({
+        delay: 780,
+        loop: true,
+        callback: emitEspressoSteam,
       });
-      this.interactAt(x, y + h / 2 + 16, name, () => hitZone.emit('pointerdown'));
-    };
+    }
 
-    // Table 1: Pool 8-Ball Tournament Table (Left Upper)
-    addInteractiveTable('Bàn 1: Pool 8-Ball Thi Đấu', 4.2 * TILE, 5.05 * TILE, 120, 65);
-    // Table 2: Carom 3 Băng (Right Upper)
-    addInteractiveTable('Bàn 2: Carom 3 Băng Quốc Tế', 11.8 * TILE, 5.05 * TILE, 120, 65);
-    // Table 3: VIP Arena Table (Left Lower)
-    addInteractiveTable('Bàn 3: VIP Arena Tranh Cúp', 4.2 * TILE, 8.45 * TILE, 120, 65);
-
-    // 5. Interactive Carbon Cue Rack & Trophy Cabinet
-    const cueRackHit = this.add
-      .zone(13 * TILE, 2 * TILE, 90, 45)
-      .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true });
-    onPrimaryPointerDown(cueRackHit, () => {
-      play('pop');
+    // 5. Interactive Zone: Bảng Tỉ Số Giải Đấu & Tủ Cúp H2S (Center Back Stage)
+    const openTournamentStage = () => {
+      play('coin');
+      this.spawnPixelBurst(320, 66, [0xfacc15, 0xfef08a, 0x10b981, 0xffffff], 10);
+      useUi.getState().setPanel('bida');
       useUi.getState().toast({
         kind: 'reward',
-        title: '🏆 Tủ Cơ Predator & Cúp Vô Địch',
-        body: 'Dàn cơ Predator P3 Carbon đỉnh cao, bóng Aramith Tournament TV Pro-Cup. Cơ mướt, trợ lực cực đầm tay!',
+        title: '🏆 Giải Đấu H2S Open · Bảng Tỉ Số & Tủ Cúp',
+        body: 'Trận tiêu điểm đang diễn ra: Minh Long 8 - 6 Anh Tuấn! Chọn bàn thi đấu ngay để tranh cúp vàng H2S Biên Hòa.',
       });
-    });
-    this.interactAt(13 * TILE, 3.2 * TILE, 'Tủ cơ & cúp', () => cueRackHit.emit('pointerdown'));
-
-    // 6. Interactive Reception & Refreshments Bar
-    const barHit = this.add
-      .zone(3 * TILE, 2 * TILE, 90, 45)
+    };
+    const scoreboardHit = this.add
+      .zone(320, 66, 226, 44)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    onPrimaryPointerDown(barHit, () => {
+    onPrimaryPointerDown(scoreboardHit, openTournamentStage);
+    this.interactAt(320, 114, 'Bảng Tỉ Số & Tủ Cúp H2S', openTournamentStage);
+
+    // 6. Interactive Zone: Quầy Bar & Cà Phê H2S (Left Counter & Signboard)
+    const orderCoffeeBar = () => {
       play('pop');
+      this.spawnPixelBurst(115, 68, [0xf59e0b, 0xfef3c7, 0xfbbf24, 0xd97706], 9);
+      useUi.getState().toast({
+        kind: 'reward',
+        title: '☕ Quầy Bar & Cà Phê H2S',
+        body: '☕ Thưởng thức ly cà phê sữa đá H2S — tỉnh táo đi cơ mượt như nhung!',
+      });
+    };
+    const barHit = this.add.zone(115, 68, 162, 44).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(barHit, orderCoffeeBar);
+    const barSignHit = this.add.zone(92, 23, 112, 30).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(barSignHit, orderCoffeeBar);
+    this.interactAt(115, 114, 'Quầy Bar & Cà Phê H2S', orderCoffeeBar);
+
+    // 7. Interactive Zone: Giá Cơ Carbon Pro & Tủ Phấn Lơ (Right Counter & Signboard)
+    const inspectProCues = () => {
+      play('coin');
+      this.spawnPixelBurst(525, 68, [0x38bdf8, 0xbae6fd, 0xfde047, 0xffffff], 10);
       useUi.getState().toast({
         kind: 'info',
-        title: '🍹 Quầy Pha Chế & Giải Khát H2S',
-        body: 'Phục vụ Cà phê sữa đá Biên Hòa, Sinh tố bơ, Mì xào bò & Cơm chiên giòn rụm tiếp sức các cơ thủ 24/7!',
+        title: '🎯 Giá Cơ Carbon Pro & Phấn Lơ Kamui',
+        body: 'Dàn cơ Predator Carbon & Maple tuyển chọn, phấn lơ xanh Kamui siêu bám đầu tẩy và bộ bi Aramith Pro-Cup chuẩn giải!',
       });
-    });
-    this.interactAt(3 * TILE, 3.2 * TILE, 'Quầy giải khát', () => barHit.emit('pointerdown'));
+    };
+    const cueRackHit = this.add.zone(525, 68, 162, 44).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(cueRackHit, inspectProCues);
+    const cueSignHit = this.add.zone(548, 23, 112, 30).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(cueSignHit, inspectProCues);
+    this.interactAt(525, 114, 'Giá Cơ Carbon Pro', inspectProCues);
+
+    // 8. Interactive Zones: Twin Bottom-Corner Tufted Burgundy Leather Spectator Sofas
+    const cheerFromSofa = (lx: number, ly: number, sideLabel: string) => {
+      play('pop');
+      this.spawnPixelBurst(lx, ly, [0xfb7185, 0xfde047, 0x34d399], 8);
+      useUi.getState().toast({
+        kind: 'info',
+        title: `🛋️ Khu Sofa Khán Giả VIP (${sideLabel})`,
+        body: 'Ngả lưng trên ghế da burgundy êm ái, nhâm nhi cà phê sữa đá và cổ vũ bạn bè trổ tài đánh 3 băng đỉnh cao!',
+      });
+    };
+    const leftSofaHit = this.add.zone(76, 365, 84, 34).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(leftSofaHit, () => cheerFromSofa(76, 358, 'Cánh Trái'));
+    this.interactAt(126, 360, 'Sofa Khán Giả VIP', () => cheerFromSofa(76, 358, 'Cánh Trái'));
+
+    const rightSofaHit = this.add
+      .zone(564, 365, 84, 34)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(rightSofaHit, () => cheerFromSofa(564, 358, 'Cánh Phải'));
+    this.interactAt(514, 360, 'Sofa Khán Giả VIP', () => cheerFromSofa(564, 358, 'Cánh Phải'));
   }
 
   private showPersonDialogue(person: BidaPerson, container: Phaser.GameObjects.Container) {
     play('pop');
-    useUi.getState().toast({ kind: 'info', title: person.name, body: person.dialogue });
+    useUi.getState().toast({ kind: 'info', title: `${person.name} · ${person.role}`, body: person.dialogue });
     this.activeBubble?.destroy();
 
-    const bubble = this.add.container(container.x, container.y - 56);
+    const bubble = this.add.container(container.x, container.y - 52);
     bubble.setDepth(9999);
 
     const txt = this.add
       .text(0, 0, `"${person.dialogue}"`, {
         fontFamily: 'Inter, sans-serif',
-        fontSize: '11px',
-        color: '#e0f2fe',
-        backgroundColor: 'rgba(6, 78, 59, 0.95)',
+        fontSize: '10.5px',
+        color: '#fef9c3',
+        backgroundColor: 'rgba(26, 15, 11, 0.96)',
         padding: { x: 8, y: 5 },
         wordWrap: { width: 220 },
         align: 'center',

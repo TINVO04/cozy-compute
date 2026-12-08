@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BIDA_BLOCKERS,
   BIDA_COLS,
   BIDA_ROWS,
+  BIDA_SPAWN,
+  BIDA_TABLES,
   COMGA_BLOCKERS,
   COMGA_COLS,
   COMGA_ROWS,
@@ -148,11 +151,10 @@ describe('comga interior layout (18x12 flagship shophouse)', () => {
 });
 
 describe('cybernet interior layout (20x13 flagship esports cyber cafe)', () => {
-  it('decouples 20x13 cybernet from 16x12 bida and keeps spawn, >=64px aisles, and 4-tile south exit walkable', () => {
+  it('decouples cybernet blockers from bida and keeps spawn, >=64px aisles, and 4-tile south exit walkable', () => {
     expect(CYBERNET_COLS).toBe(20);
     expect(CYBERNET_ROWS).toBe(13);
-    expect(BIDA_COLS).toBe(16);
-    expect(BIDA_ROWS).toBe(12);
+    expect(CYBERNET_BLOCKERS).not.toEqual(BIDA_BLOCKERS);
     expect(isWalkable(CYBERNET_SPAWN.x, CYBERNET_SPAWN.y, CYBERNET_BLOCKERS)).toBe(true);
 
     // Wide horizontal aisles: counter promenade (y=4*TILE), mid cross-aisle (y=7.25*TILE), south foyer (y=10*TILE)
@@ -224,6 +226,81 @@ describe('cybernet interior layout (20x13 flagship esports cyber cafe)', () => {
       expect(
         accessible.some((p) => Math.hypot(p.x - x, p.y - y) <= 2 * TILE),
         `cybernet interaction ${label} (${x},${y})`,
+      ).toBe(true);
+    }
+  });
+});
+
+describe('bida interior layout (20x13 flagship championship billiards lounge)', () => {
+  it('keeps spawn, grand crimson runway, perimeter aisles, and 4-tile south exit walkable', () => {
+    expect(BIDA_COLS).toBe(20);
+    expect(BIDA_ROWS).toBe(13);
+    expect(isWalkable(BIDA_SPAWN.x, BIDA_SPAWN.y, BIDA_BLOCKERS)).toBe(true);
+
+    // Wide horizontal aisles: counter promenade (y=4*TILE), mid cross-aisle (y=7.5*TILE), south foyer (y=10.5*TILE)
+    for (let x = 1.5 * TILE; x <= 18.5 * TILE; x += 8) {
+      expect(isWalkable(x, 4 * TILE, BIDA_BLOCKERS), 'counter promenade at x=' + x).toBe(true);
+      expect(isWalkable(x, 7.5 * TILE, BIDA_BLOCKERS), 'mid cross-aisle at x=' + x).toBe(true);
+      expect(isWalkable(x, 10.5 * TILE, BIDA_BLOCKERS), 'south foyer at x=' + x).toBe(true);
+    }
+
+    // Wide vertical aisles: west outer (x=2*TILE), grand central crimson runway (x=10*TILE), east outer (x=18*TILE)
+    for (let y = 3.5 * TILE; y <= 10.5 * TILE; y += 8) {
+      expect(isWalkable(2 * TILE, y, BIDA_BLOCKERS), 'west outer aisle at y=' + y).toBe(true);
+      expect(isWalkable(10 * TILE, y, BIDA_BLOCKERS), 'grand central runway at y=' + y).toBe(true);
+      expect(isWalkable(18 * TILE, y, BIDA_BLOCKERS), 'east outer aisle at y=' + y).toBe(true);
+    }
+
+    // 4-tile south exit doorway (cols 8..12) is unobstructed through the exit probe coordinate
+    for (let x = 8.5 * TILE; x <= 11.5 * TILE; x += 8) {
+      expect(isWalkable(x, 12.4 * TILE, BIDA_BLOCKERS), 'south exit at x=' + x).toBe(true);
+    }
+  });
+
+  it('blocks back 3-zone lounge counter, all 4 mahogany walls, all 4 tournament tables, and both corner sofas', () => {
+    expect(BIDA_TABLES).toHaveLength(4);
+    expect(isWalkable(10 * TILE, 2 * TILE, BIDA_BLOCKERS)).toBe(false);
+    expect(isWalkable(0.5 * TILE, 6.5 * TILE, BIDA_BLOCKERS)).toBe(false);
+    expect(isWalkable(19.5 * TILE, 6.5 * TILE, BIDA_BLOCKERS)).toBe(false);
+    expect(isWalkable(4 * TILE, 12.5 * TILE, BIDA_BLOCKERS)).toBe(false);
+    expect(isWalkable(16 * TILE, 12.5 * TILE, BIDA_BLOCKERS)).toBe(false);
+    // Twin bottom-corner spectator lounge sofas & coffee tables
+    expect(isWalkable(76, 365, BIDA_BLOCKERS)).toBe(false);
+    expect(isWalkable(564, 365, BIDA_BLOCKERS)).toBe(false);
+
+    for (const table of BIDA_TABLES) {
+      expect(
+        isWalkable(table.rect.x + table.rect.w / 2, table.rect.y + table.rect.h / 2, BIDA_BLOCKERS),
+        table.name + ' center blocked',
+      ).toBe(false);
+      expect(
+        isWalkable(table.interactX, table.interactY, BIDA_BLOCKERS),
+        table.name + ' interact point walkable',
+      ).toBe(true);
+    }
+  });
+
+  it('lets keyboard players reach all 4 championship tables, bar, trophy scoreboard, cue rack, sofas, and 5 NPCs via BFS', () => {
+    const startGrid = { x: 10 * TILE, y: 10.5 * TILE };
+    expect(isWalkable(startGrid.x, startGrid.y, BIDA_BLOCKERS)).toBe(true);
+    const accessible = reachable(startGrid, BIDA_BLOCKERS, BIDA_COLS, BIDA_ROWS);
+    const interactions: [number, number, string][] = [
+      ...BIDA_TABLES.map((tbl): [number, number, string] => [tbl.interactX, tbl.interactY, tbl.name]),
+      [115, 114, 'Quầy Bar & Cà Phê H2S'],
+      [320, 114, 'Bảng Tỉ Số & Tủ Cúp H2S'],
+      [525, 114, 'Giá Cơ Carbon Pro & Phấn Lơ'],
+      [126, 360, 'Sofa Khán Giả Trái'],
+      [514, 360, 'Sofa Khán Giả Phải'],
+      [220, 113, 'Anh Tuấn'],
+      [420, 113, 'Trọng Tài Huy'],
+      [86, 113, 'Lan Pha Chế'],
+      [320, 186, 'Minh Long'],
+      [564, 359, 'Khang Cổ Vũ'],
+    ];
+    for (const [x, y, label] of interactions) {
+      expect(
+        accessible.some((p) => Math.hypot(p.x - x, p.y - y) <= 2 * TILE),
+        `bida interaction ${label} (${x},${y})`,
       ).toBe(true);
     }
   });
