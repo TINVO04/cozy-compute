@@ -82,7 +82,12 @@ async function loadHorrorConfig(q: Queryable): Promise<HorrorActivityConfig> {
 
 function normalizeDayKey(v: string | Date): string {
   if (typeof v === 'string') return v.slice(0, 10);
-  return v.toISOString().slice(0, 10);
+  // node-postgres parses Postgres `date` columns as local midnight (`new Date(y, m, d)`),
+  // so calling `toISOString()` shifts positive-offset timezones (e.g. UTC+7) back by 1 day.
+  const y = v.getFullYear();
+  const m = String(v.getMonth() + 1).padStart(2, '0');
+  const d = String(v.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 const LOBBY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -291,9 +296,10 @@ export async function completeHorrorRun(
 
   const summary = await withTx(ctx.db, async (tx) => {
     const cfg = await loadHorrorConfig(tx);
-    const r = await tx.query<HorrorRunRow>('SELECT * FROM horror_runs WHERE id = $1 FOR UPDATE', [
-      params.runId,
-    ]);
+    const r = await tx.query<HorrorRunRow>(
+      `SELECT *, to_char(started_day, 'YYYY-MM-DD') AS started_day FROM horror_runs WHERE id = $1 FOR UPDATE`,
+      [params.runId],
+    );
     const run = r.rows[0];
     if (!run || run.user_id !== params.userId) {
       throw notFound('Lượt chơi kinh dị không tồn tại.');
@@ -466,7 +472,7 @@ export async function completeHorrorRun(
     );
 
     // Record ledger entries with run-locked idempotency keys
-    await postLedger(tx, {
+    const coinLedger = await postLedger(tx, {
       userId: params.userId,
       currency: 'coin',
       amount: coinAwarded,
@@ -492,8 +498,8 @@ export async function completeHorrorRun(
 
     // Mirror completion into activity_runs so daily quest `dq_interior_2` counts VietProDev Ca Đêm!
     await tx.query(
-      `INSERT INTO activity_runs (user_id, activity_slug, nonce, state, status, started_at, expires_at, completed_at, reward_coin, reward_fame)
-       VALUES ($1, $2, $3, $4::jsonb, 'completed', $5, $6, $7, $8, $9)`,
+      `INSERT INTO activity_runs (user_id, activity_slug, nonce, state, status, started_at, expires_at, completed_at, result, reward_ledger_id)
+       VALUES ($1, $2, $3, $4::jsonb, 'completed', $5, $6, $7, $8::jsonb, $9)`,
       [
         params.userId,
         HORROR_CONFIG.rewards.activitySlug,
@@ -502,8 +508,15 @@ export async function completeHorrorRun(
         run.started_at,
         now,
         now,
-        coinAwarded,
-        fameAwarded,
+        JSON.stringify({
+          outcome: 'escaped',
+          ending,
+          clearMs: measuredClearMs,
+          caughtCount: safeCaught,
+          coin: coinAwarded,
+          fame: fameAwarded,
+        }),
+        coinLedger.id,
       ],
     );
 
