@@ -7,11 +7,14 @@ import {
   ASCENT_RANGE_PLAYER_SPAWN,
   ASCENT_SITES,
   VAL_AGENTS,
+  VAL_BUYABLE_WEAPONS,
   VAL_ECONOMY,
   VAL_SHIELDS,
   VAL_TIMERS,
   VAL_WEAPONS,
+  VAL_WEAPON_IDS,
   ValorantMatchSim,
+  createDefaultWeaponAmmo,
   getActiveMapBoxes,
   getFloorHeightAt,
   hasLineOfSight3D,
@@ -814,5 +817,289 @@ describe('VALORANT Weapons, Armor, Economy, Spike & Halftime Rules', () => {
       expect(Number.isFinite(p.y)).toBe(true);
       expect(Number.isFinite(p.z)).toBe(true);
     }
+  });
+
+  it('populates all 18 authentic VALORANT weapons with valid categories, prices, descriptions, and default ammo', () => {
+    const expectedIds = [
+      'knife',
+      'classic',
+      'shorty',
+      'frenzy',
+      'ghost',
+      'sheriff',
+      'stinger',
+      'spectre',
+      'bucky',
+      'judge',
+      'bulldog',
+      'guardian',
+      'phantom',
+      'vandal',
+      'marshal',
+      'operator',
+      'ares',
+      'odin',
+    ] as const;
+
+    const validCategories = new Set(['melee', 'sidearm', 'smg', 'shotgun', 'rifle', 'sniper', 'heavy']);
+    expect(VAL_WEAPON_IDS).toHaveLength(18);
+    expect(VAL_BUYABLE_WEAPONS).toHaveLength(17);
+    expect(Object.keys(VAL_WEAPONS)).toHaveLength(18);
+
+    const ammo = createDefaultWeaponAmmo();
+    expect(Object.keys(ammo)).toHaveLength(18);
+
+    for (const id of expectedIds) {
+      const spec = VAL_WEAPONS[id];
+      expect(spec).toBeDefined();
+      expect(spec.id).toBe(id);
+      expect(validCategories.has(spec.category)).toBe(true);
+      expect(spec.price).toBeGreaterThanOrEqual(0);
+      expect(spec.shortDescVi.length).toBeGreaterThan(10);
+      expect(ammo[id]).toEqual({ mag: spec.magSize, reserve: spec.reserveMax });
+    }
+
+    // Spot-check authentic shotgun pellets, Bulldog ADS burst, Sniper zoom, Heavy penetration
+    expect(VAL_WEAPONS.shorty.pellets).toBe(12);
+    expect(VAL_WEAPONS.bucky.pellets).toBe(15);
+    expect(VAL_WEAPONS.judge.pellets).toBe(12);
+    expect(VAL_WEAPONS.bulldog.adsBurstCount).toBe(3);
+    expect(VAL_WEAPONS.marshal.adsZoom).toBe(3.5);
+    expect(VAL_WEAPONS.operator.dualZoom).toBe(5.0);
+    expect(VAL_WEAPONS.odin.magSize).toBe(100);
+    expect(VAL_WEAPONS.ares.penetration).toBe('high');
+  });
+
+  it('fires multi-pellet Bucky & Shorty blasts consuming 1 shell, emitting all pellet tracers, and dealing lethal close-range damage', () => {
+    const { sim, atk, def } = createDuelInCombat('jett', 'phoenix', 2026);
+
+    // 1. Bucky (15 pellets, 1 shell consumed) lethal at 4.5m vs 100 HP + 50 Heavy Shield!
+    atk.x = 25.5;
+    atk.y = 0;
+    atk.z = 22.0;
+    atk.primary = 'bucky';
+    atk.activeSlot = 'primary';
+    atk.ammo.bucky = { mag: 5, reserve: 10 };
+
+    def.x = 25.5;
+    def.y = 0;
+    def.z = 17.5; // 4.5m away (well within 8m falloff)
+    def.hp = 100;
+    def.shield = 50;
+    def.maxShield = 50;
+
+    const aimBody = valDirectionToAim(def.x - atk.x, def.y + 1.15 - (atk.y + 1.62), def.z - atk.z);
+    const eventsBefore = sim.getSnapshot().events.length;
+    expect(sim.handleShoot('p1', { aimYaw: aimBody.yaw, aimPitch: aimBody.pitch }).ok).toBe(true);
+
+    // Exactly 1 shell consumed while casting all 15 pellet tracers!
+    expect(atk.ammo.bucky.mag).toBe(4);
+    const buckyEvents = sim.getSnapshot().events.slice(eventsBefore);
+    const buckyShots = buckyEvents.filter((e) => e.kind === 'shot' && e.weaponId === 'bucky');
+    const buckyHits = buckyEvents.filter((e) => e.kind === 'hit' && e.weaponId === 'bucky');
+    expect(buckyShots).toHaveLength(15);
+    expect(buckyHits).toHaveLength(1); // Summed cleanly into 1 blast hit!
+    expect(buckyHits[0]!.damage).toBeGreaterThanOrEqual(150);
+    expect(def.alive).toBe(false);
+
+    // 2. Shorty (12 pellets, 1 shell consumed) lethal at 3.5m vs 100 HP target
+    const { sim: sim2, atk: atk2, def: def2 } = createDuelInCombat('omen', 'sage', 2027);
+    atk2.x = 25.5;
+    atk2.y = 0;
+    atk2.z = 21.0;
+    atk2.secondary = 'shorty';
+    atk2.activeSlot = 'secondary';
+    atk2.ammo.shorty = { mag: 2, reserve: 6 };
+
+    def2.x = 25.5;
+    def2.y = 0;
+    def2.z = 17.5; // 3.5m away (within 7m falloff)
+    def2.hp = 100;
+    def2.shield = 0;
+
+    const aimShorty = valDirectionToAim(def2.x - atk2.x, def2.y + 1.15 - (atk2.y + 1.62), def2.z - atk2.z);
+    const beforeShorty = sim2.getSnapshot().events.length;
+    expect(sim2.handleShoot('p1', { aimYaw: aimShorty.yaw, aimPitch: aimShorty.pitch }).ok).toBe(true);
+    expect(atk2.ammo.shorty.mag).toBe(1);
+    const shortyEvents = sim2.getSnapshot().events.slice(beforeShorty);
+    expect(shortyEvents.filter((e) => e.kind === 'shot' && e.weaponId === 'shorty')).toHaveLength(12);
+    expect(def2.alive).toBe(false);
+
+    // 3. Bulldog ADS fires a tight 3-round burst consuming 3 ammo!
+    const { sim: sim3, atk: atk3, def: def3 } = createDuelInCombat('sova', 'jett', 2028);
+    atk3.x = 25.5;
+    atk3.y = 0;
+    atk3.z = 26.0;
+    atk3.primary = 'bulldog';
+    atk3.activeSlot = 'primary';
+    atk3.ammo.bulldog = { mag: 24, reserve: 72 };
+
+    def3.x = 25.5;
+    def3.y = 0;
+    def3.z = 16.0;
+    def3.hp = 100;
+    def3.shield = 0;
+
+    const aimBulldog = valDirectionToAim(def3.x - atk3.x, def3.y + 1.05 - (atk3.y + 1.62), def3.z - atk3.z);
+    const beforeBulldog = sim3.getSnapshot().events.length;
+    expect(sim3.handleShoot('p1', { aimYaw: aimBulldog.yaw, aimPitch: aimBulldog.pitch, ads: true }).ok).toBe(
+      true,
+    );
+    expect(atk3.ammo.bulldog.mag).toBe(21);
+    const bulldogShots = sim3
+      .getSnapshot()
+      .events.slice(beforeBulldog)
+      .filter((e) => e.kind === 'shot' && e.weaponId === 'bulldog');
+    expect(bulldogShots).toHaveLength(3);
+    expect(def3.alive).toBe(false); // 3 * 35 = 105 body damage kills 100 HP!
+  });
+
+  it('applies authentic 280ms bullet tagging slowing movement to 38% then restores normal speed', () => {
+    const { sim, atk, def } = createDuelInCombat('jett', 'sage', 3030);
+
+    atk.x = 25.5;
+    atk.y = 0;
+    atk.z = 26.0;
+    atk.primary = 'spectre';
+    atk.activeSlot = 'primary';
+    atk.ammo.spectre = { mag: 30, reserve: 90 };
+
+    def.x = 25.5;
+    def.y = 0;
+    def.z = 16.0;
+    def.hp = 100;
+    def.shield = 50;
+    def.primary = 'vandal';
+    def.activeSlot = 'primary';
+
+    // Measure untagged movement distance over 0.1s (Vandal = 5.4 m/s -> ~0.54m)
+    const untaggedStartZ = def.z;
+    sim.applyInput(
+      'p2',
+      { seq: 1, forward: 1, right: 0, yaw: 0, pitch: 0, jump: false, crouch: false, walk: false },
+      0.1,
+    );
+    const untaggedDist = untaggedStartZ - def.z;
+    expect(untaggedDist).toBeCloseTo(0.54, 2);
+
+    // Shoot defender with Spectre body shot (26 dmg) -> triggers 280ms bullet tag!
+    def.z = 16.0;
+    const nowBeforeShot = sim.getNow();
+    const aimBody = valDirectionToAim(def.x - atk.x, def.y + 1.05 - (atk.y + 1.62), def.z - atk.z);
+    expect(sim.handleShoot('p1', { aimYaw: aimBody.yaw, aimPitch: aimBody.pitch }).ok).toBe(true);
+    expect(def.alive).toBe(true);
+    expect(def.taggedUntil).toBe(nowBeforeShot + 280);
+
+    // While tagged, movement speed is 0.38x (5.4 * 0.38 * 0.1 = 0.2052m)
+    const taggedStartZ = def.z;
+    sim.applyInput(
+      'p2',
+      { seq: 2, forward: 1, right: 0, yaw: 0, pitch: 0, jump: false, crouch: false, walk: false },
+      0.1,
+    );
+    const taggedDist = taggedStartZ - def.z;
+    expect(taggedDist).toBeCloseTo(VAL_WEAPONS.vandal.moveSpeed * 0.38 * 0.1, 2);
+    expect(taggedDist).toBeLessThan(untaggedDist * 0.45);
+
+    // After 300ms (past 280ms tag window), tag clears and full speed resumes!
+    stepSeconds(sim, 0.3);
+    expect(def.taggedUntil).toBe(0);
+    const recoveredStartZ = def.z;
+    sim.applyInput(
+      'p2',
+      { seq: 3, forward: 1, right: 0, yaw: 0, pitch: 0, jump: false, crouch: false, walk: false },
+      0.1,
+    );
+    expect(recoveredStartZ - def.z).toBeCloseTo(0.54, 2);
+  });
+
+  it('emits escalating per-round kill streaks (1, 2, 3...) with agent metadata and resets to 1 on the next round', () => {
+    const sim = new ValorantMatchSim({
+      matchId: 'test-streaks',
+      mode: 'swiftplay_5v5',
+      hostId: 'ace1',
+      hostName: 'Xạ Thủ',
+      seed: 8080,
+    });
+    sim.startQuickMatch('ace1', 'Xạ Thủ', 'swiftplay_5v5', 'jett');
+    sim.setBuyReady('ace1', true);
+    expect(sim.getPhase()).toBe('combat');
+
+    const shooter = sim.getParticipant('ace1')!;
+    shooter.primary = 'vandal';
+    shooter.activeSlot = 'primary';
+    shooter.ammo.vandal = { mag: 25, reserve: 75 };
+    shooter.x = 25.5;
+    shooter.y = 0;
+    shooter.z = 26.0;
+
+    // Eliminate 3 defenders in Round 1 -> kill events emit streak 1, 2, 3 with agent: 'jett'
+    const defenders = sim
+      .getSnapshot()
+      .participants.filter((p) => p.team === 'defense')
+      .map((p) => sim.getParticipant(p.id)!);
+    expect(defenders).toHaveLength(5);
+
+    // Kill all 5 defenders one by one -> verify 1, 2, 3, 4, 5 (ACE!)
+    for (let i = 0; i < 5; i++) {
+      const target = defenders[i]!;
+      target.x = 25.5;
+      target.y = 0;
+      target.z = 16.0;
+      target.hp = 100;
+      target.shield = 0;
+      shooter.nextFireAt = 0;
+
+      const aimHead = valDirectionToAim(
+        target.x - shooter.x,
+        target.y + 1.62 - (shooter.y + 1.62),
+        target.z - shooter.z,
+      );
+      expect(sim.handleShoot('ace1', { aimYaw: aimHead.yaw, aimPitch: aimHead.pitch }).ok).toBe(true);
+      expect(target.alive).toBe(false);
+    }
+
+    const r1Kills = sim.getSnapshot().events.filter((e) => e.kind === 'kill' && e.actorId === 'ace1');
+    expect(r1Kills.map((e) => e.streak)).toEqual([1, 2, 3, 4, 5]);
+    expect(r1Kills.every((e) => e.agent === 'jett')).toBe(true);
+
+    // Advance into Round 2 -> kill streak resets cleanly to 1!
+    stepSeconds(sim, 0.1);
+    expect(sim.getPhase()).toBe('round_end');
+    stepSeconds(sim, 4.1);
+    expect(sim.getPhase()).toBe('buy');
+    sim.setBuyReady('ace1', true);
+    expect(sim.getPhase()).toBe('combat');
+
+    shooter.x = 25.5;
+    shooter.y = 0;
+    shooter.z = 26.0;
+    shooter.primary = 'vandal';
+    shooter.activeSlot = 'primary';
+    shooter.ammo.vandal = { mag: 25, reserve: 75 };
+    shooter.nextFireAt = 0;
+
+    const r2Target = defenders[0]!;
+    r2Target.x = 25.5;
+    r2Target.y = 0;
+    r2Target.z = 16.0;
+    r2Target.hp = 100;
+    r2Target.shield = 0;
+
+    const eventsBeforeR2Kill = sim.getSnapshot().events.length;
+    const aimR2 = valDirectionToAim(
+      r2Target.x - shooter.x,
+      r2Target.y + 1.62 - (shooter.y + 1.62),
+      r2Target.z - shooter.z,
+    );
+    expect(sim.handleShoot('ace1', { aimYaw: aimR2.yaw, aimPitch: aimR2.pitch }).ok).toBe(true);
+
+    const r2Kill = sim
+      .getSnapshot()
+      .events.slice(eventsBeforeR2Kill)
+      .find((e) => e.kind === 'kill' && e.actorId === 'ace1');
+    expect(r2Kill).toBeDefined();
+    expect(r2Kill?.streak).toBe(1);
+    expect(r2Kill?.agent).toBe('jett');
   });
 });

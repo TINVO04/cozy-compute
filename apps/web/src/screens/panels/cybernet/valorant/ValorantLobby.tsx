@@ -1,4 +1,11 @@
-import type { ValGameMode, ValLobbySummary, ValMatchSnapshot, ValTeam } from '@cozy/game-data';
+import {
+  VAL_AGENT_IDS,
+  type ValAgentId,
+  type ValGameMode,
+  type ValLobbySummary,
+  type ValMatchSnapshot,
+  type ValTeam,
+} from '@cozy/game-data';
 import {
   ArrowLeftRight,
   Crosshair,
@@ -14,6 +21,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useState } from 'react';
+import { AgentPortraitSvg } from './icons';
 
 export interface ValorantLobbyProps {
   playerName: string;
@@ -56,7 +64,7 @@ const MODE_CARDS: readonly ModeCardMeta[] = [
     badge: '1v1 DUEL',
     badgeClass: 'is-teal',
     summary:
-      'Đối đầu tay đôi căng thẳng tại Khu A + Đường Giữa Mid. Chọn Đặc Vụ, quản lý kinh tế mua súng, đặt và gỡ Spike.',
+      'Đối đầu tay đôi căng thẳng tại Khu A + Đường Giữa Mid. Chọn Đặc Vụ, quản lý kinh tế 18 vũ khí, đặt và gỡ Spike.',
     footerLeft: 'Site A + Mid',
     footerRight: 'PvP hoặc Bot Pro',
   },
@@ -76,7 +84,7 @@ const MODE_CARDS: readonly ModeCardMeta[] = [
     badge: '9,000 CREDS',
     badgeClass: 'is-gold',
     summary:
-      '9,000 Creds miễn phí không giới hạn! Tự do thử cả 8 khẩu súng, ống ngắm Operator 2.5×/5.0× và toàn bộ 20 kỹ năng của 5 Đặc Vụ.',
+      '9,000 Creds miễn phí không giới hạn! Tự do thử đủ 18 vũ khí chuẩn VALORANT (Vandal, Phantom, Operator, Marshal, Odin...) và 20 kỹ năng.',
     footerLeft: 'Đạn vô hạn',
     footerRight: '5 Bia Di Chuyển',
   },
@@ -93,6 +101,11 @@ function getModeLabel(mode: ValGameMode): string {
     case 'range':
       return 'The Range';
   }
+}
+
+function getPreviewAgent(slotIdx: number, assigned: ValAgentId | null): ValAgentId {
+  if (assigned) return assigned;
+  return VAL_AGENT_IDS[slotIdx % VAL_AGENT_IDS.length] ?? 'jett';
 }
 
 export function ValorantLobby({
@@ -159,16 +172,21 @@ export function ValorantLobby({
               if (!member) {
                 return (
                   <div key={idx} className="val-roster-slot is-empty">
-                    <span>Ô trống #{idx + 1}</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <span className="val-roster-empty-badge">?</span>Ô trống #{idx + 1}
+                    </span>
                     <span style={{ fontSize: 10 }}>Tự động điền Bot</span>
                   </div>
                 );
               }
               return (
                 <div key={member.id} className={`val-roster-slot ${member.id === myId ? 'is-me' : ''}`}>
-                  <span>
-                    {member.name}
-                    {member.id === activeSnapshot.hostId ? ' ★' : ''}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <AgentPortraitSvg agent={getPreviewAgent(idx, member.agent)} size={24} />
+                    <span>
+                      {member.name}
+                      {member.id === activeSnapshot.hostId ? ' ★' : ''}
+                    </span>
                   </span>
                   <span style={{ fontSize: 10, color: '#00f5d4' }}>
                     {member.id === myId ? 'BẠN' : 'NGƯỜI CHƠI'}
@@ -192,7 +210,8 @@ export function ValorantLobby({
               if (!member) {
                 return (
                   <div key={idx} className="val-roster-slot is-empty">
-                    <span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <span className="val-roster-empty-badge">?</span>
                       {activeSnapshot.mode === 'coop_bots'
                         ? `Đội Bot Phòng Thủ #${idx + 1}`
                         : `Ô trống #${idx + 1}`}
@@ -203,9 +222,12 @@ export function ValorantLobby({
               }
               return (
                 <div key={member.id} className={`val-roster-slot ${member.id === myId ? 'is-me' : ''}`}>
-                  <span>
-                    {member.name}
-                    {member.id === activeSnapshot.hostId ? ' ★' : ''}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <AgentPortraitSvg agent={getPreviewAgent(idx, member.agent)} size={24} />
+                    <span>
+                      {member.name}
+                      {member.id === activeSnapshot.hostId ? ' ★' : ''}
+                    </span>
                   </span>
                   <span style={{ fontSize: 10, color: '#00f5d4' }}>
                     {member.id === myId ? 'BẠN' : 'NGƯỜI CHƠI'}
@@ -254,6 +276,11 @@ export function ValorantLobby({
         </div>
 
         <div className="val-header-meta">
+          <div className="val-lobby-agent-preview" aria-hidden="true">
+            {VAL_AGENT_IDS.map((ag) => (
+              <AgentPortraitSvg key={ag} agent={ag} size={24} />
+            ))}
+          </div>
           <div className="val-net-pill" style={{ color: '#ece8e1' }}>
             <Crosshair size={13} color="#ff4655" />
             <span>{playerName}</span>
@@ -312,7 +339,7 @@ export function ValorantLobby({
           <div className="val-solo-launch-bar">
             <div className="val-solo-launch-copy">
               <strong>{selectedMeta.title}</strong>
-              <span>5 Đặc Vụ · 20 Kỹ Năng · 8 Vũ Khí Chuẩn · Đặt &amp; Gỡ Spike 3D</span>
+              <span>5 Đặc Vụ 3D · 20 Kỹ Năng · 18 Vũ Khí Chuẩn Riot · Đặt &amp; Gỡ Spike</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button type="button" className="val-btn is-crimson" onClick={() => onStartSolo(selectedMode)}>
@@ -342,7 +369,7 @@ export function ValorantLobby({
               <kbd>Ctrl</kbd> Ngồi
             </span>
             <span className="val-key-chip">
-              <kbd>B</kbd> Mua đồ
+              <kbd>B</kbd> Kho vũ khí
             </span>
             <span className="val-key-chip">
               <kbd>C/Q/E/X</kbd> Kỹ năng

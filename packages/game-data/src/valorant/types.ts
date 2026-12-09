@@ -3,9 +3,28 @@ export type ValAgentId = 'jett' | 'phoenix' | 'omen' | 'sova' | 'sage';
 export type ValAgentRole = 'Duelist' | 'Controller' | 'Initiator' | 'Sentinel';
 
 export type ValWeaponId =
-  'knife' | 'classic' | 'ghost' | 'sheriff' | 'spectre' | 'guardian' | 'phantom' | 'vandal' | 'operator';
+  | 'knife'
+  | 'classic'
+  | 'shorty'
+  | 'frenzy'
+  | 'ghost'
+  | 'sheriff'
+  | 'stinger'
+  | 'spectre'
+  | 'bucky'
+  | 'judge'
+  | 'bulldog'
+  | 'guardian'
+  | 'phantom'
+  | 'vandal'
+  | 'marshal'
+  | 'operator'
+  | 'ares'
+  | 'odin';
 
 export type ValWeaponSlot = 'primary' | 'secondary' | 'melee';
+
+export type ValWeaponCategory = 'melee' | 'sidearm' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'heavy';
 
 export type ValShieldId = 'none' | 'light' | 'heavy';
 
@@ -86,6 +105,7 @@ export interface ValWeaponSpec {
   name: string;
   skinName: string;
   slot: ValWeaponSlot;
+  category: ValWeaponCategory;
   price: number;
   fireRate: number;
   magSize: number;
@@ -110,8 +130,12 @@ export interface ValWeaponSpec {
   auto: boolean;
   suppressed: boolean;
   burstCount: number;
+  adsBurstCount?: number;
+  pellets?: number;
+  pelletSpread?: number;
   penetration: ValPenetration;
   accentColor: string;
+  shortDescVi: string;
 }
 
 export interface ValShieldSpec {
@@ -332,6 +356,7 @@ export interface ValParticipantState {
   nearsightUntil: number;
   revealUntil: number;
   slowUntil: number;
+  taggedUntil: number;
   healUntil: number;
   buyReady: boolean;
   makingNoise: boolean;
@@ -343,11 +368,13 @@ export type ValTransientEventKind =
   | 'shot'
   | 'hit'
   | 'kill'
+  | 'ability'
   | 'flash_pop'
   | 'smoke_pop'
   | 'shock_blast'
   | 'recon_pulse'
   | 'hunters_beam'
+  | 'ice_wall'
   | 'ice_break'
   | 'tp'
   | 'dash'
@@ -368,10 +395,12 @@ export interface ValTransientEvent {
   victimId?: string;
   victimName?: string;
   team?: ValTeam;
+  agent?: ValAgentId;
   weaponId?: ValWeaponId;
   abilitySlot?: ValAbilitySlot;
   headshot?: boolean;
   damage?: number;
+  streak?: number;
   x?: number;
   y?: number;
   z?: number;

@@ -1,6 +1,6 @@
 import { VAL_AGENTS, type ValMatchSnapshot, type ValParticipantState, type ValTeam } from '@cozy/game-data';
 import { Award, LogOut, RotateCcw, Skull, X } from 'lucide-react';
-import { AgentEmblemSvg } from './ValorantAgentSelect';
+import { AgentPortraitSvg, WeaponSilhouetteSvg } from './icons';
 
 export interface ValorantScoreboardProps {
   snapshot: ValMatchSnapshot;
@@ -59,12 +59,12 @@ function TeamTable({
         <thead>
           <tr>
             <th>Đặc Vụ &amp; Tên</th>
+            <th>Chiêu Cuối</th>
             <th>K / D / A</th>
             <th>HS</th>
-            <th>Sát Thương</th>
+            <th>Trang Bị</th>
             <th>Creds</th>
-            <th>Chiêu Cuối</th>
-            {showLiveStatus ? <th>Trạng Thái</th> : null}
+            {showLiveStatus ? <th>Trạng Thái</th> : <th>Sát Thương</th>}
           </tr>
         </thead>
         <tbody>
@@ -72,14 +72,15 @@ function TeamTable({
             const agent = p.agent ?? 'jett';
             const spec = VAL_AGENTS[agent];
             const ultReady = p.ultPoints >= p.ultMax;
+            const equippedWeapon = p.primary ?? p.secondary;
             return (
               <tr
                 key={p.id}
                 className={`val-sb-row ${p.id === myId ? 'is-me' : ''} ${!p.alive && showLiveStatus ? 'is-dead' : ''}`}
               >
                 <td>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                    <AgentEmblemSvg agent={agent} size={22} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <AgentPortraitSvg agent={agent} size={26} />
                     <div>
                       <div style={{ fontWeight: 900, color: p.id === myId ? '#f5c542' : '#ffffff' }}>
                         {p.name}
@@ -88,16 +89,6 @@ function TeamTable({
                       <div style={{ fontSize: 9.5, color: spec.palette.accent }}>{spec.name}</div>
                     </div>
                   </div>
-                </td>
-                <td className="val-mono" style={{ fontWeight: 900, color: '#ffffff' }}>
-                  {p.kills} / {p.deaths} / {p.assists}
-                </td>
-                <td className="val-mono" style={{ color: '#f5c542' }}>
-                  {p.headshots} ({getHsRate(p)}%)
-                </td>
-                <td className="val-mono">{p.damageDealt}</td>
-                <td className="val-mono" style={{ color: '#00f5d4' }}>
-                  ¤ {p.creds.toLocaleString('en-US')}
                 </td>
                 <td className="val-mono">
                   {ultReady ? (
@@ -118,6 +109,23 @@ function TeamTable({
                     </span>
                   )}
                 </td>
+                <td className="val-mono" style={{ fontWeight: 900, color: '#ffffff' }}>
+                  {p.kills} / {p.deaths} / {p.assists}
+                </td>
+                <td className="val-mono" style={{ color: '#f5c542' }}>
+                  {p.headshots} ({getHsRate(p)}%)
+                </td>
+                <td>
+                  <WeaponSilhouetteSvg
+                    weapon={equippedWeapon}
+                    width={46}
+                    height={16}
+                    color={p.alive ? '#ece8e1' : '#64748b'}
+                  />
+                </td>
+                <td className="val-mono" style={{ color: '#00f5d4' }}>
+                  ¤ {p.creds.toLocaleString('en-US')}
+                </td>
                 {showLiveStatus ? (
                   <td style={{ fontSize: 10, fontWeight: 800 }}>
                     {p.alive ? (
@@ -130,7 +138,9 @@ function TeamTable({
                       </span>
                     )}
                   </td>
-                ) : null}
+                ) : (
+                  <td className="val-mono">{p.damageDealt}</td>
+                )}
               </tr>
             );
           })}
@@ -208,7 +218,7 @@ export function ValorantScoreboard({
         {isMatchEnd && mvp ? (
           <div className="val-mvp-banner">
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <AgentEmblemSvg agent={mvp.agent ?? 'jett'} size={48} />
+              <AgentPortraitSvg agent={mvp.agent ?? 'jett'} size={52} />
               <div>
                 <div
                   style={{

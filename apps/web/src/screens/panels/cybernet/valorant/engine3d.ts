@@ -5,6 +5,7 @@ import {
   ASCENT_MAP_RAMPS,
   ASCENT_SITES,
   ASCENT_WIDTH,
+  VAL_AGENTS,
   VAL_PLAYER_EYE_CROUCH,
   VAL_PLAYER_EYE_STAND,
   type ValAbilitySlot,
@@ -64,6 +65,14 @@ interface FloatingIslandHandle {
   phase: number;
 }
 
+interface ShowcaseMote {
+  mesh: THREE.Mesh;
+  angle: number;
+  radius: number;
+  baseY: number;
+  speed: number;
+}
+
 function normalizeAngleDelta(delta: number): number {
   let d = delta;
   while (d > Math.PI) d -= Math.PI * 2;
@@ -101,7 +110,8 @@ function detectSoftwareWebGL(): boolean {
 
 /**
  * Creates a BoxGeometry with world-space scaled UVs per face so wide Ascent walls
- * never stretch textures and sandstone walls always anchor wainscot at the ground.
+ * never stretch textures, sandstone anchors terracotta cornice & ground AO cleanly,
+ * and brick anchors ground AO without squashing bricks on low walls.
  */
 function createTiledBoxGeometry(
   w: number,
@@ -124,8 +134,10 @@ function createTiledBoxGeometry(
   ];
 
   const isCrate = material === 'radianite' || material === 'wood' || material === 'metal';
-  const clampWallV = material === 'sandstone' || material === 'trim';
-  const tileSize = material === 'sandstone' ? 3.5 : material === 'roof' ? 2.0 : 2.4;
+  const clampWallV = material === 'sandstone' || material === 'trim' || material === 'glass';
+  const isBrick = material === 'brick';
+  const tileSize =
+    material === 'sandstone' ? 4.2 : material === 'brick' ? 3.2 : material === 'roof' ? 2.2 : 2.6;
 
   for (let f = 0; f < 6; f++) {
     const dims = faceDims[f];
@@ -141,13 +153,16 @@ function createTiledBoxGeometry(
       uScale = fw > 2.6 ? Math.max(1, Math.round(fw / 2.0)) : 1;
       vScale = fh > 2.6 ? Math.max(1, Math.round(fh / 2.0)) : 1;
     } else if (clampWallV && isTopOrBottom) {
-      // Sample warm stucco region rather than stripe/wainscot on wall tops
       uScale = Math.max(0.5, fw / tileSize);
-      vScale = 0.28;
-      vOffset = 0.62;
+      vScale = 0.25;
+      vOffset = 0.56;
     } else if (clampWallV) {
       uScale = Math.max(0.5, fw / tileSize);
       vScale = 1;
+    } else if (isBrick && !isTopOrBottom) {
+      uScale = Math.max(0.5, fw / tileSize);
+      vScale = Math.min(1, Math.max(0.42, fh / 5.6));
+      vOffset = 0;
     } else {
       uScale = Math.max(0.5, fw / tileSize);
       vScale = Math.max(0.5, fh / tileSize);
@@ -210,28 +225,24 @@ function createRampGeometry(ramp: ValMapRamp): THREE.BufferGeometry {
   const w = Math.max(0.1, x2 - x1);
   const d = Math.max(0.1, z2 - z1);
   const slopeLen = Math.hypot(ramp.axis === 'x' ? w : d, ramp.yHigh - ramp.yLow);
-  const tile = 2.0;
+  const tile = 2.2;
 
   // Top sloped surface (CCW outward normal pointing +Y)
   pushTri(A1, D1, C1, [0, 0], [0, slopeLen / tile], [w / tile, slopeLen / tile]);
   pushTri(A1, C1, B1, [0, 0], [w / tile, slopeLen / tile], [w / tile, 0]);
 
-  // +Z face
   if (yD > yLow + 0.001 || yC > yLow + 0.001) {
     pushTri(D0, C0, C1, [0, 0], [w / tile, 0], [w / tile, (yC - yLow) / tile]);
     pushTri(D0, C1, D1, [0, 0], [w / tile, (yC - yLow) / tile], [0, (yD - yLow) / tile]);
   }
-  // -Z face
   if (yA > yLow + 0.001 || yB > yLow + 0.001) {
     pushTri(B0, A0, A1, [0, 0], [w / tile, 0], [w / tile, (yA - yLow) / tile]);
     pushTri(B0, A1, B1, [0, 0], [w / tile, (yA - yLow) / tile], [0, (yB - yLow) / tile]);
   }
-  // +X face
   if (yB > yLow + 0.001 || yC > yLow + 0.001) {
     pushTri(C0, B0, B1, [0, 0], [d / tile, 0], [d / tile, (yB - yLow) / tile]);
     pushTri(C0, B1, C1, [0, 0], [d / tile, (yB - yLow) / tile], [0, (yC - yLow) / tile]);
   }
-  // -X face
   if (yA > yLow + 0.001 || yD > yLow + 0.001) {
     pushTri(A0, D0, D1, [0, 0], [d / tile, 0], [d / tile, (yD - yLow) / tile]);
     pushTri(A0, D1, A1, [0, 0], [d / tile, (yD - yLow) / tile], [0, (yA - yLow) / tile]);
@@ -261,8 +272,14 @@ export class Valorant3DEngine {
   private readonly floatingIslands: FloatingIslandHandle[] = [];
   private readonly participantRigs = new Map<string, SmoothedParticipant>();
 
-  // Optional single-context 3D showcase for Agent Select
-  private readonly showcaseGroup = new THREE.Group();
+  // Dedicated Single-Context Live 3D Agent Select Stage
+  private readonly showcaseScene: THREE.Scene;
+  private readonly showcaseCamera: THREE.PerspectiveCamera;
+  private readonly showcaseStageGroup = new THREE.Group();
+  private showcaseRimLight: THREE.DirectionalLight | null = null;
+  private showcaseAccentRingMat: THREE.MeshBasicMaterial | null = null;
+  private showcaseOuterRing: THREE.Mesh | null = null;
+  private readonly showcaseMotes: ShowcaseMote[] = [];
   private showcaseRig: ValAgentRigHandle | null = null;
   private showcaseAgentId: ValAgentId | null = null;
 
@@ -280,6 +297,12 @@ export class Valorant3DEngine {
   private contextLost = false;
   private disposed = false;
 
+  // Mouse sway tracking (supports explicit feedMouseDelta AND graceful fallback from camera rotation)
+  private externalMouseFed = false;
+  private lastCamYaw = 0;
+  private lastCamPitch = 0;
+  private hasLastCamRot = false;
+
   private readonly handleContextLost = (ev: Event): void => {
     ev.preventDefault();
     this.contextLost = true;
@@ -293,6 +316,9 @@ export class Valorant3DEngine {
     this.worldScene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.08, 320);
     this.camera.rotation.order = 'YXZ';
+
+    this.showcaseScene = new THREE.Scene();
+    this.showcaseCamera = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 60);
 
     const detectedSoftware = options.preferLowQuality ? true : detectSoftwareWebGL();
     this.lowQuality = detectedSoftware;
@@ -313,17 +339,17 @@ export class Valorant3DEngine {
       renderer.setPixelRatio(detectedSoftware ? 1 : Math.min(dpr, 1.75));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.autoClear = false;
+      // Rich stylized Riot ACESFilmic tone mapping on both HW and SW WebGL
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
 
       if (!detectedSoftware) {
-        renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.08;
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       } else {
         renderer.shadowMap.enabled = false;
       }
 
-      // Double-check live context renderer string in case probe differed
       const gl = renderer.getContext();
       const debugExt = gl.getExtension('WEBGL_debug_renderer_info');
       const liveRenderer = String(
@@ -361,13 +387,11 @@ export class Valorant3DEngine {
 
     this.setupAtmosphereAndLighting();
     this.buildAscentMapGeometry();
+    this.buildAscentArchitecturalDetails();
     this.buildAscentOutsideVista();
     this.worldScene.add(this.vfx.group);
 
-    // Agent Select 3D Showcase Plinth (tucked near Ascent Mid courtyard, hidden during match)
-    this.buildShowcasePlinth();
-    this.showcaseGroup.visible = false;
-    this.worldScene.add(this.showcaseGroup);
+    this.buildShowcaseStage();
 
     const rect = canvas.getBoundingClientRect();
     const initW = Math.max(1, Math.round(rect.width || canvas.width || 960));
@@ -388,10 +412,11 @@ export class Valorant3DEngine {
   private setupAtmosphereAndLighting(): void {
     if (!this.textures) return;
 
-    this.worldScene.fog = new THREE.FogExp2(0xc8d8e8, 0.0075);
+    // Warm crisp Mediterranean aerial horizon haze
+    this.worldScene.fog = new THREE.FogExp2(0xd6e4f2, 0.0055);
 
-    // Procedural Golden-Hour Ascent Sky Dome
-    const skyGeo = this.trackGeo(new THREE.SphereGeometry(220, this.lowQuality ? 20 : 32, 16));
+    // Radiant Golden-Hour Ascent Sky Dome (1024x512)
+    const skyGeo = this.trackGeo(new THREE.SphereGeometry(220, this.lowQuality ? 22 : 36, 18));
     const skyMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         map: this.textures.skyDome,
@@ -404,45 +429,45 @@ export class Valorant3DEngine {
     skyMesh.position.set(ASCENT_WIDTH * 0.5, 4, ASCENT_DEPTH * 0.5);
     this.worldScene.add(skyMesh);
 
-    // Mediterranean Sky-to-Warm-Limestone Hemisphere Fill
-    const hemi = new THREE.HemisphereLight(0x93c5fd, 0x8b7355, 0.78);
-    hemi.position.set(ASCENT_WIDTH * 0.5, 40, ASCENT_DEPTH * 0.5);
+    // Vibrant Sky-to-Warm-Limestone Hemisphere Bounce
+    const hemi = new THREE.HemisphereLight(0x8ec5ff, 0xc4a47c, 0.92);
+    hemi.position.set(ASCENT_WIDTH * 0.5, 42, ASCENT_DEPTH * 0.5);
     this.worldScene.add(hemi);
 
-    // Warm Golden-Hour Mediterranean Sun Light
-    const sun = new THREE.DirectionalLight(0xfff4e0, 1.38);
-    sun.position.set(-14, 34, 16);
+    // Crisp Golden-Hour Mediterranean Sun Light
+    const sun = new THREE.DirectionalLight(0xfff1d6, 1.65);
+    sun.position.set(-16, 36, 18);
     sun.target.position.set(ASCENT_WIDTH * 0.5, 0, ASCENT_DEPTH * 0.5);
     if (!this.lowQuality) {
       sun.castShadow = true;
       sun.shadow.mapSize.width = 1024;
       sun.shadow.mapSize.height = 1024;
       sun.shadow.camera.near = 4;
-      sun.shadow.camera.far = 110;
-      sun.shadow.camera.left = -36;
-      sun.shadow.camera.right = 36;
-      sun.shadow.camera.top = 34;
-      sun.shadow.camera.bottom = -34;
-      sun.shadow.bias = -0.0006;
+      sun.shadow.camera.far = 115;
+      sun.shadow.camera.left = -38;
+      sun.shadow.camera.right = 38;
+      sun.shadow.camera.top = 36;
+      sun.shadow.camera.bottom = -36;
+      sun.shadow.bias = -0.0005;
     }
     this.worldScene.add(sun);
     this.worldScene.add(sun.target);
 
-    // Cool subtle rim bounce from opposite Adriatic horizon so shadow sides stay readable
-    const bounce = new THREE.DirectionalLight(0x93c5fd, 0.34);
-    bounce.position.set(64, 18, 52);
-    this.worldScene.add(bounce);
+    // Cool Adriatic Sky Rim Fill so shadowed walls glow with rich blue-violet Mediterranean depth
+    const rimFill = new THREE.DirectionalLight(0x7cb8ff, 0.44);
+    rimFill.position.set(66, 20, 54);
+    this.worldScene.add(rimFill);
   }
 
   private buildAscentMapGeometry(): void {
     if (!this.textures) return;
 
-    // 1. Matte Ascent Piazza Limestone Cobble Floor
-    this.textures.floor.repeat.set(14, 12);
+    // 1. Sunlit Ascent Piazza Travertine Flagstone Floor
+    this.textures.floor.repeat.set(10, 8.5);
     const floorMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: this.textures.floor,
-        roughness: 0.88,
+        roughness: 0.86,
         metalness: 0.04,
       }),
     );
@@ -458,30 +483,30 @@ export class Valorant3DEngine {
       sandstone: this.trackMat(
         new THREE.MeshStandardMaterial({
           map: this.textures.materials.sandstone,
-          roughness: 0.82,
-          metalness: 0.04,
+          roughness: 0.84,
+          metalness: 0.03,
         }),
       ),
       slate: this.trackMat(
         new THREE.MeshStandardMaterial({
           map: this.textures.materials.slate,
           roughness: 0.78,
-          metalness: 0.1,
+          metalness: 0.08,
         }),
       ),
       radianite: this.trackMat(
         new THREE.MeshStandardMaterial({
           map: this.textures.materials.radianite,
           emissive: 0x064e3b,
-          emissiveIntensity: 0.38,
-          roughness: 0.42,
+          emissiveIntensity: 0.42,
+          roughness: 0.4,
           metalness: 0.58,
         }),
       ),
       wood: this.trackMat(
         new THREE.MeshStandardMaterial({
           map: this.textures.materials.wood,
-          roughness: 0.85,
+          roughness: 0.84,
           metalness: 0.05,
         }),
       ),
@@ -496,50 +521,50 @@ export class Valorant3DEngine {
         new THREE.MeshStandardMaterial({
           map: this.textures.materials.metal,
           emissive: 0x082f49,
-          emissiveIntensity: 0.28,
-          roughness: 0.38,
+          emissiveIntensity: 0.3,
+          roughness: 0.36,
           metalness: 0.72,
         }),
       ),
       arch: this.trackMat(
         new THREE.MeshStandardMaterial({
           map: this.textures.materials.arch,
-          roughness: 0.76,
-          metalness: 0.06,
+          roughness: 0.78,
+          metalness: 0.05,
         }),
       ),
       trim: this.trackMat(
         new THREE.MeshStandardMaterial({
           map: this.textures.materials.trim,
-          roughness: 0.72,
-          metalness: 0.08,
+          roughness: 0.74,
+          metalness: 0.06,
         }),
       ),
       roof: this.trackMat(
         new THREE.MeshStandardMaterial({
           map: this.textures.materials.roof,
           roughness: 0.8,
-          metalness: 0.05,
+          metalness: 0.04,
         }),
       ),
       glass: this.trackMat(
         new THREE.MeshStandardMaterial({
           map: this.textures.materials.glass,
-          roughness: 0.18,
-          metalness: 0.3,
+          roughness: 0.16,
+          metalness: 0.28,
           transparent: true,
-          opacity: 0.75,
+          opacity: 0.78,
         }),
       ),
     };
 
-    // Animated Translucent Energy Curtain Materials for Buy Barriers & 1v1 Seals
+    // Clean Translucent Vertical Energy Curtain Materials for Buy Barriers & 1v1 Seals
     const buyBarrierAtkMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         map: this.textures.buyBarrier,
-        color: 0x38bdf8,
+        color: 0x67e8f9,
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.56,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
@@ -548,9 +573,9 @@ export class Valorant3DEngine {
     const buyBarrierDefMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         map: this.textures.buyBarrier,
-        color: 0x22d3ee,
+        color: 0x38bdf8,
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.56,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
@@ -561,14 +586,14 @@ export class Valorant3DEngine {
         map: this.textures.buyBarrier,
         color: 0xff4655,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.52,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
     );
 
-    // 3. Instantiate Every Static & Dynamic Box from ASCENT_MAP_BOXES
+    // 3. Instantiate Every Collision-Matched Box from ASCENT_MAP_BOXES
     for (const box of ASCENT_MAP_BOXES) {
       this.addMapBox(box, boxMaterials, buyBarrierAtkMat, buyBarrierDefMat, seal1v1Mat);
     }
@@ -591,7 +616,7 @@ export class Valorant3DEngine {
         new THREE.MeshBasicMaterial({
           map: decalTex,
           transparent: true,
-          opacity: 0.92,
+          opacity: 0.9,
           depthWrite: false,
           polygonOffset: true,
           polygonOffsetFactor: -2,
@@ -600,34 +625,9 @@ export class Valorant3DEngine {
       const decalGeo = this.trackGeo(new THREE.PlaneGeometry(sw, sd));
       const decal = new THREE.Mesh(decalGeo, decalMat);
       decal.rotation.x = -Math.PI / 2;
-      decal.position.set((site.x1 + site.x2) * 0.5, site.y + 0.025, (site.z1 + site.z2) * 0.5);
+      decal.position.set((site.x1 + site.x2) * 0.5, site.y + 0.022, (site.z1 + site.z2) * 0.5);
       this.worldScene.add(decal);
     }
-
-    // 6. Iconic Wall-Mounted Site A / Site B Callout Banners (purely visual flush decals)
-    const addBanner = (siteId: 'A' | 'B', x: number, y: number, z: number, rotY: number, size = 1.65) => {
-      if (!this.textures) return;
-      const mat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          map: siteId === 'A' ? this.textures.bannerA : this.textures.bannerB,
-          emissive: siteId === 'A' ? 0x450a0a : 0x451a03,
-          emissiveIntensity: 0.35,
-          roughness: 0.55,
-        }),
-      );
-      const mesh = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(size, size)), mat);
-      mesh.position.set(x, y, z);
-      mesh.rotation.y = rotY;
-      this.worldScene.add(mesh);
-    };
-
-    // Facing Attackers at A Main & B Main gates + inside Site A & Site B
-    addBanner('A', 7.0, 4.95, 23.24, 0, 1.8);
-    addBanner('A', 7.0, 4.95, 21.76, Math.PI, 1.6);
-    addBanner('A', 17.46, 4.95, 14.35, -Math.PI / 2, 1.5);
-    addBanner('B', 40.7, 4.95, 23.24, 0, 1.8);
-    addBanner('B', 40.7, 4.95, 21.76, Math.PI, 1.6);
-    addBanner('B', 30.54, 4.95, 13.2, Math.PI / 2, 1.5);
   }
 
   private addMapBox(
@@ -673,29 +673,459 @@ export class Valorant3DEngine {
   }
 
   /**
-   * Builds Ascent's signature outside-the-walls floating Venetian skyline:
-   * Bell Tower (Campanile), terracotta villas, cypress trees & hovering sky islands!
+   * Purely visual non-colliding architectural richness pass on Ascent:
+   * Overhanging terracotta Venetian roof eaves, recessed arched windows with sky-blue
+   * shutters (#4f83a8) & stone sills, wrought-iron Juliet balconies, carved stone arch
+   * keystones, overhead Venetian festival pennant cables, warm wall lanterns,
+   * terracotta olive/cypress planters, and clean A / B / MID architectural signage!
+   */
+  private buildAscentArchitecturalDetails(): void {
+    if (!this.textures) return;
+
+    const archDetailsGroup = new THREE.Group();
+    archDetailsGroup.name = 'ascent_arch_details';
+
+    // Shared stylized architectural materials
+    const roofTileMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: this.textures.materials.roof,
+        color: 0xe6926c,
+        roughness: 0.78,
+        metalness: 0.04,
+      }),
+    );
+    const stoneTrimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xe8ddc8, roughness: 0.78, metalness: 0.04 }),
+    );
+    const shutterBlueMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x4f83a8, roughness: 0.7, metalness: 0.06 }),
+    );
+    const windowGlassMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x203850,
+        emissive: 0x102235,
+        emissiveIntensity: 0.32,
+        roughness: 0.16,
+        metalness: 0.45,
+      }),
+    );
+    const timberMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x5c3c24, roughness: 0.86, metalness: 0.05 }),
+    );
+    const ironMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x1e2630, roughness: 0.48, metalness: 0.72 }),
+    );
+    const cableMat = this.trackMat(new THREE.LineBasicMaterial({ color: 0x24303e }));
+    const lanternGlowMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfff3c4,
+        emissive: 0xfbbf24,
+        emissiveIntensity: 1.85,
+        roughness: 0.18,
+      }),
+    );
+    const terracottaPotMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xc26c48, roughness: 0.82, metalness: 0.04 }),
+    );
+    const oliveLeafMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x4a7346, roughness: 0.85, metalness: 0.02 }),
+    );
+    const oliveLeafBrightMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x628c56, roughness: 0.85, metalness: 0.02 }),
+    );
+
+    const pennantMats = [
+      this.trackMat(
+        new THREE.MeshStandardMaterial({ color: 0xd9534f, roughness: 0.72, side: THREE.DoubleSide }),
+      ),
+      this.trackMat(
+        new THREE.MeshStandardMaterial({ color: 0xf0be52, roughness: 0.72, side: THREE.DoubleSide }),
+      ),
+      this.trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x4f83a8, roughness: 0.72, side: THREE.DoubleSide }),
+      ),
+      this.trackMat(
+        new THREE.MeshStandardMaterial({ color: 0xf4ebd9, roughness: 0.72, side: THREE.DoubleSide }),
+      ),
+    ];
+
+    const addBox = (
+      parent: THREE.Object3D,
+      w: number,
+      h: number,
+      d: number,
+      pos: [number, number, number],
+      mat: THREE.Material,
+      rot: [number, number, number] = [0, 0, 0],
+    ) => {
+      const m = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(w, h, d)), mat);
+      m.position.set(pos[0], pos[1], pos[2]);
+      m.rotation.set(rot[0], rot[1], rot[2]);
+      parent.add(m);
+      return m;
+    };
+
+    // 1. Overhanging Terracotta-Tiled Venetian Roof Eaves crowning perimeter walls & A Heaven!
+    const addRoofEave = (len: number, x: number, y: number, z: number, rotY: number, overhang = 1.05) => {
+      const eave = new THREE.Group();
+      eave.position.set(x, y, z);
+      eave.rotation.y = rotY;
+      // Sloped terracotta tiled eave overhanging gracefully toward courtyard (+Z in local space)
+      addBox(eave, len, 0.16, overhang, [0, 0.16, overhang * 0.34], roofTileMat, [0.34, 0, 0]);
+      // Stone ridge coping bar
+      addBox(eave, len, 0.18, 0.28, [0, 0.34, -0.05], stoneTrimMat);
+      // Warm timber rafter tails tucked underneath eave
+      const step = 3.2;
+      const count = Math.max(2, Math.floor(len / step));
+      for (let i = 0; i <= count; i++) {
+        const rx = -len * 0.48 + (i / count) * (len * 0.96);
+        addBox(eave, 0.14, 0.14, overhang * 0.85, [rx, -0.02, overhang * 0.25], timberMat);
+      }
+      archDetailsGroup.add(eave);
+    };
+
+    // Perimeter inner overhanging eaves
+    addRoofEave(46, 24, 6.48, 1.0, 0, 1.15);
+    addRoofEave(46, 24, 6.48, 39.0, Math.PI, 1.15);
+    addRoofEave(38, 1.0, 6.48, 20, Math.PI / 2, 1.15);
+    addRoofEave(38, 47.0, 6.48, 20, -Math.PI / 2, 1.15);
+
+    // Pitched Venetian terracotta overhang crowning A Heaven!
+    addRoofEave(9.4, 8.5, 6.18, 10.45, 0, 1.1);
+    addBox(archDetailsGroup, 9.5, 0.28, 3.9, [8.5, 6.32, 8.75], roofTileMat);
+
+    // Terracotta coping ridges crowning interior dividing courtyard walls
+    addBox(archDetailsGroup, 1.56, 0.22, 16.2, [18.15, 6.6, 16.5], roofTileMat);
+    addBox(archDetailsGroup, 1.56, 0.22, 16.2, [29.85, 6.6, 16.5], roofTileMat);
+    addBox(archDetailsGroup, 16.7, 0.22, 1.66, [9.25, 6.6, 22.5], roofTileMat);
+    addBox(archDetailsGroup, 16.7, 0.22, 1.66, [38.75, 6.6, 22.5], roofTileMat);
+
+    // 2. Recessed Arched Venetian Windows with Sky-Blue Wooden Shutters (#4f83a8) & Stone Sills
+    const windowGlassGeo = this.trackGeo(new THREE.BoxGeometry(1.18, 1.48, 0.08));
+    const windowArchTopGeo = this.trackGeo(
+      new THREE.CylinderGeometry(0.59, 0.59, 0.09, 12, 1, false, 0, Math.PI),
+    );
+    const shutterGeo = this.trackGeo(new THREE.BoxGeometry(0.56, 1.52, 0.07));
+    const sillGeo = this.trackGeo(new THREE.BoxGeometry(1.58, 0.16, 0.34));
+    const lintelGeo = this.trackGeo(new THREE.BoxGeometry(1.48, 0.14, 0.22));
+    const mullionVGeo = this.trackGeo(new THREE.BoxGeometry(0.06, 1.48, 0.11));
+    const mullionHGeo = this.trackGeo(new THREE.BoxGeometry(1.18, 0.06, 0.11));
+    const balconyBarGeo = this.trackGeo(new THREE.BoxGeometry(0.04, 0.62, 0.04));
+
+    const addVenetianWindow = (x: number, y: number, z: number, rotY: number, withBalcony = false) => {
+      const wg = new THREE.Group();
+      wg.position.set(x, y, z);
+      wg.rotation.y = rotY;
+
+      // Dark glass pane + semicircular Venetian arch fanlight
+      const pane = new THREE.Mesh(windowGlassGeo, windowGlassMat);
+      pane.position.set(0, 0, 0.03);
+      wg.add(pane);
+
+      const archTop = new THREE.Mesh(windowArchTopGeo, windowGlassMat);
+      archTop.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+      archTop.position.set(0, 0.74, 0.03);
+      wg.add(archTop);
+
+      // Crisp cream window cross-mullions
+      const mv = new THREE.Mesh(mullionVGeo, stoneTrimMat);
+      mv.position.set(0, 0, 0.05);
+      wg.add(mv);
+      const mh = new THREE.Mesh(mullionHGeo, stoneTrimMat);
+      mh.position.set(0, 0.15, 0.05);
+      wg.add(mh);
+
+      // Warm carved limestone sill & header lintel
+      const sill = new THREE.Mesh(sillGeo, stoneTrimMat);
+      sill.position.set(0, -0.82, 0.14);
+      wg.add(sill);
+
+      const lintel = new THREE.Mesh(lintelGeo, stoneTrimMat);
+      lintel.position.set(0, 1.34, 0.1);
+      wg.add(lintel);
+
+      // Pair of open sky-blue Venetian wooden shutters (#4f83a8) angled invitingly!
+      const leftShutter = new THREE.Mesh(shutterGeo, shutterBlueMat);
+      leftShutter.position.set(-0.88, 0, 0.11);
+      leftShutter.rotation.y = 0.24;
+      wg.add(leftShutter);
+
+      const rightShutter = new THREE.Mesh(shutterGeo, shutterBlueMat);
+      rightShutter.position.set(0.88, 0, 0.11);
+      rightShutter.rotation.y = -0.24;
+      wg.add(rightShutter);
+
+      // Optional wrought-iron Juliet mini balcony
+      if (withBalcony) {
+        addBox(wg, 1.72, 0.08, 0.52, [0, -0.88, 0.28], stoneTrimMat);
+        addBox(wg, 1.72, 0.06, 0.06, [0, -0.26, 0.52], ironMat);
+        addBox(wg, 0.06, 0.06, 0.52, [-0.84, -0.26, 0.28], ironMat);
+        addBox(wg, 0.06, 0.06, 0.52, [0.84, -0.26, 0.28], ironMat);
+        for (let b = -3; b <= 3; b++) {
+          const bar = new THREE.Mesh(balconyBarGeo, ironMat);
+          bar.position.set(b * 0.26, -0.56, 0.52);
+          wg.add(bar);
+        }
+      }
+
+      archDetailsGroup.add(wg);
+    };
+
+    // Curated high-elevation Venetian windows framing every Ascent courtyard & lane
+    addVenetianWindow(10.5, 4.45, 1.02, 0, false);
+    addVenetianWindow(24.0, 4.45, 1.02, 0, true);
+    addVenetianWindow(38.0, 4.45, 1.02, 0, false);
+
+    addVenetianWindow(12.0, 4.45, 38.98, Math.PI, false);
+    addVenetianWindow(24.0, 4.45, 38.98, Math.PI, true);
+    addVenetianWindow(36.0, 4.45, 38.98, Math.PI, false);
+
+    addVenetianWindow(1.02, 4.45, 14.0, Math.PI / 2, true);
+    addVenetianWindow(1.02, 4.45, 19.6, Math.PI / 2, false);
+    addVenetianWindow(1.02, 4.45, 33.8, Math.PI / 2, false);
+
+    addVenetianWindow(46.98, 4.45, 13.8, -Math.PI / 2, true);
+    addVenetianWindow(46.98, 4.45, 19.4, -Math.PI / 2, false);
+    addVenetianWindow(46.98, 4.45, 33.8, -Math.PI / 2, false);
+
+    // Mid Courtyard & Site A/B inner facing upper windows
+    addVenetianWindow(18.82, 4.5, 20.0, Math.PI / 2, true);
+    addVenetianWindow(29.18, 4.5, 20.0, -Math.PI / 2, true);
+    addVenetianWindow(13.5, 4.5, 21.78, Math.PI, false);
+    addVenetianWindow(34.5, 4.5, 21.78, Math.PI, false);
+
+    // 3. Carved Stone Archway Keystones, Molding Cornices & Mid Pillar Capitals
+    const addArchKeystoneTrim = (
+      x: number,
+      y: number,
+      z: number,
+      span: number,
+      depth: number,
+      rotY: number,
+    ) => {
+      const ag = new THREE.Group();
+      ag.position.set(x, y, z);
+      ag.rotation.y = rotY;
+      // Molded lower soffit trim & protruding carved central stone keystone
+      addBox(ag, span + 0.3, 0.24, depth + 0.26, [0, 0.12, 0], stoneTrimMat);
+      addBox(ag, 0.62, 0.72, depth + 0.36, [0, 0.38, 0], stoneTrimMat);
+      // Flanking carved arch shoulder brackets
+      addBox(ag, 0.36, 0.44, depth + 0.28, [-span * 0.47, -0.14, 0], stoneTrimMat);
+      addBox(ag, 0.36, 0.44, depth + 0.28, [span * 0.47, -0.14, 0], stoneTrimMat);
+      archDetailsGroup.add(ag);
+    };
+
+    // A Main, B Main, A Tree, Mid Market, and Grand Mid Arch
+    addArchKeystoneTrim(7.0, 3.6, 22.5, 5.0, 1.4, 0);
+    addArchKeystoneTrim(40.7, 3.6, 22.5, 5.0, 1.4, 0);
+    addArchKeystoneTrim(18.15, 3.5, 14.35, 4.3, 1.3, Math.PI / 2);
+    addArchKeystoneTrim(29.85, 3.6, 13.2, 4.0, 1.3, Math.PI / 2);
+    addArchKeystoneTrim(24.0, 4.2, 23.5, 8.4, 1.4, 0);
+
+    // Molded column plinths & capitals on Mid Arch West & East pillars
+    for (const px of [20.5, 27.5]) {
+      addBox(archDetailsGroup, 1.66, 0.28, 1.66, [px, 0.14, 23.5], stoneTrimMat);
+      addBox(archDetailsGroup, 1.68, 0.26, 1.68, [px, 4.08, 23.5], stoneTrimMat);
+    }
+
+    // 4. Hanging Overhead Venetian Festival Pennant Cables across Mid Courtyard, Site A & Site B!
+    const pennantTriGeo = this.trackGeo(new THREE.ConeGeometry(0.24, 0.46, 3));
+    const addPennantCable = (
+      x1: number,
+      y1: number,
+      z1: number,
+      x2: number,
+      y2: number,
+      z2: number,
+      sag: number,
+      flagCount: number,
+    ) => {
+      const start = new THREE.Vector3(x1, y1, z1);
+      const end = new THREE.Vector3(x2, y2, z2);
+      const pts: THREE.Vector3[] = [];
+      const segs = 12;
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const p = new THREE.Vector3().lerpVectors(start, end, t);
+        p.y -= Math.sin(t * Math.PI) * sag;
+        pts.push(p);
+      }
+      const lineGeo = this.trackGeo(new THREE.BufferGeometry().setFromPoints(pts));
+      const line = new THREE.Line(lineGeo, cableMat);
+      archDetailsGroup.add(line);
+
+      const dirAngle = Math.atan2(-(z2 - z1), x2 - x1);
+      for (let i = 1; i <= flagCount; i++) {
+        const t = i / (flagCount + 1);
+        const p = new THREE.Vector3().lerpVectors(start, end, t);
+        p.y -= Math.sin(t * Math.PI) * sag + 0.22;
+        const flagMat = pennantMats[i % pennantMats.length] ?? pennantMats[0];
+        if (!flagMat) continue;
+        const flag = new THREE.Mesh(pennantTriGeo, flagMat);
+        flag.position.copy(p);
+        flag.rotation.set(Math.PI, dirAngle, 0);
+        flag.scale.set(1.0, 1.0, 0.08);
+        archDetailsGroup.add(flag);
+      }
+    };
+
+    addPennantCable(18.8, 5.75, 16.5, 29.2, 5.75, 16.5, 0.72, 11);
+    addPennantCable(18.8, 5.85, 21.0, 29.2, 5.85, 21.0, 0.68, 11);
+    addPennantCable(1.0, 5.85, 15.2, 17.5, 5.85, 15.2, 0.95, 14);
+    addPennantCable(30.5, 5.85, 16.6, 47.0, 5.85, 16.6, 0.95, 14);
+
+    // 5. Warm Wrought-Iron Venetian Wall Lanterns beside major archways
+    const lanternGlassGeo = this.trackGeo(new THREE.OctahedronGeometry(0.16, 0));
+    const lanternCapGeo = this.trackGeo(new THREE.ConeGeometry(0.22, 0.16, 6));
+    const addWallLantern = (x: number, y: number, z: number, nx: number, nz: number) => {
+      const lg = new THREE.Group();
+      lg.position.set(x, y, z);
+      // Bracket arm sticking outward from wall along normal (nx, nz)
+      addBox(lg, 0.08, 0.32, 0.08, [0, 0, 0], ironMat);
+      addBox(
+        lg,
+        Math.abs(nx) > 0.5 ? 0.36 : 0.06,
+        0.06,
+        Math.abs(nz) > 0.5 ? 0.36 : 0.06,
+        [nx * 0.18, 0.1, nz * 0.18],
+        ironMat,
+      );
+      const glow = new THREE.Mesh(lanternGlassGeo, lanternGlowMat);
+      glow.position.set(nx * 0.3, -0.04, nz * 0.3);
+      glow.scale.set(0.85, 1.35, 0.85);
+      lg.add(glow);
+      const cap = new THREE.Mesh(lanternCapGeo, ironMat);
+      cap.position.set(nx * 0.3, 0.16, nz * 0.3);
+      lg.add(cap);
+      archDetailsGroup.add(lg);
+    };
+
+    addWallLantern(4.1, 3.1, 23.22, 0, 1);
+    addWallLantern(9.9, 3.1, 23.22, 0, 1);
+    addWallLantern(37.8, 3.1, 23.22, 0, 1);
+    addWallLantern(43.6, 3.1, 23.22, 0, 1);
+    addWallLantern(20.5, 3.15, 24.22, 0, 1);
+    addWallLantern(27.5, 3.15, 24.22, 0, 1);
+    addWallLantern(20.5, 3.15, 22.78, 0, -1);
+    addWallLantern(27.5, 3.15, 22.78, 0, -1);
+    addWallLantern(17.48, 3.1, 11.8, -1, 0);
+    addWallLantern(30.52, 3.1, 15.6, 1, 0);
+
+    // 6. Terracotta Planters with Stylized Mediterranean Cypress / Olive Foliage
+    // Placed strictly in recessed decorative corners / atop high ledges (zero gameplay blocking!)
+    const potGeo = this.trackGeo(new THREE.CylinderGeometry(0.42, 0.28, 0.56, 10));
+    const potRimGeo = this.trackGeo(new THREE.TorusGeometry(0.42, 0.055, 6, 12));
+    const bushGeo = this.trackGeo(new THREE.DodecahedronGeometry(0.48, 0));
+    const cypressMiniGeo = this.trackGeo(new THREE.ConeGeometry(0.36, 1.7, 7));
+
+    const addTerracottaPlanter = (x: number, y: number, z: number, tallCypress: boolean) => {
+      const pg = new THREE.Group();
+      pg.position.set(x, y, z);
+
+      const pot = new THREE.Mesh(potGeo, terracottaPotMat);
+      pot.position.y = 0.28;
+      pg.add(pot);
+
+      const rim = new THREE.Mesh(potRimGeo, terracottaPotMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.55;
+      pg.add(rim);
+
+      if (tallCypress) {
+        const tree = new THREE.Mesh(cypressMiniGeo, oliveLeafMat);
+        tree.position.y = 1.38;
+        pg.add(tree);
+      } else {
+        const b1 = new THREE.Mesh(bushGeo, oliveLeafMat);
+        b1.position.set(0, 0.85, 0);
+        pg.add(b1);
+        const b2 = new THREE.Mesh(bushGeo, oliveLeafBrightMat);
+        b2.position.set(0.22, 1.05, -0.14);
+        b2.scale.setScalar(0.68);
+        pg.add(b2);
+      }
+
+      archDetailsGroup.add(pg);
+    };
+
+    // Recessed perimeter corners + atop A Heaven high roof corners
+    addTerracottaPlanter(1.55, 0, 1.55, true);
+    addTerracottaPlanter(46.45, 0, 1.55, true);
+    addTerracottaPlanter(1.55, 0, 38.45, true);
+    addTerracottaPlanter(46.45, 0, 38.45, true);
+    addTerracottaPlanter(16.95, 0, 21.25, false);
+    addTerracottaPlanter(31.05, 0, 21.25, false);
+    addTerracottaPlanter(4.6, 6.46, 10.0, false);
+    addTerracottaPlanter(12.4, 6.46, 10.0, false);
+
+    // 7. Clean Architectural Callout Plaques ('A', 'B', 'MID')
+    const addSignPlaque = (
+      kind: 'A' | 'B' | 'MID',
+      x: number,
+      y: number,
+      z: number,
+      rotY: number,
+      size = 1.55,
+    ) => {
+      if (!this.textures) return;
+      const tex =
+        kind === 'A' ? this.textures.bannerA : kind === 'B' ? this.textures.bannerB : this.textures.bannerMid;
+      const mat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          map: tex,
+          emissive: kind === 'A' ? 0x3b0a0f : kind === 'B' ? 0x3b1f05 : 0x092438,
+          emissiveIntensity: 0.28,
+          roughness: 0.52,
+        }),
+      );
+      const mesh = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(size, size)), mat);
+      mesh.position.set(x, y, z);
+      mesh.rotation.y = rotY;
+      archDetailsGroup.add(mesh);
+    };
+
+    // Site A & Site B plaques
+    addSignPlaque('A', 7.0, 5.15, 23.23, 0, 1.72);
+    addSignPlaque('A', 7.0, 5.15, 21.77, Math.PI, 1.55);
+    addSignPlaque('A', 17.47, 5.1, 14.35, -Math.PI / 2, 1.45);
+    addSignPlaque('B', 40.7, 5.15, 23.23, 0, 1.72);
+    addSignPlaque('B', 40.7, 5.15, 21.77, Math.PI, 1.55);
+    addSignPlaque('B', 30.53, 5.1, 13.2, Math.PI / 2, 1.45);
+    // Mid Arch architectural plaques (proud of lintel trim so MID lettering never clips!)
+    addSignPlaque('MID', 24.0, 4.72, 24.38, 0, 1.25);
+    addSignPlaque('MID', 24.0, 4.72, 22.62, Math.PI, 1.25);
+
+    this.worldScene.add(archDetailsGroup);
+  }
+
+  /**
+   * Builds Ascent's signature sunlit outside-the-walls floating Venetian skyline:
+   * Bell Tower (Campanile), shuttered terracotta villas, layered Mediterranean cypresses
+   * & hovering Ascent sky islands with Radianite levitation crystals!
    */
   private buildAscentOutsideVista(): void {
     if (!this.textures) return;
 
     const stuccoMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xe6d2b3, roughness: 0.85, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({ color: 0xf0e4cf, roughness: 0.84, metalness: 0.03 }),
     );
     const warmOchreMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xd9a87e, roughness: 0.85, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({ color: 0xdfb48c, roughness: 0.84, metalness: 0.03 }),
     );
     const terracottaMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: this.textures.materials.roof,
-        color: 0xd87a58,
+        color: 0xde825c,
         roughness: 0.78,
       }),
     );
-    const cypressMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x264d36, roughness: 0.9 }));
-    const stoneCliffMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x6b675e, roughness: 0.92 }));
+    const shutterVistaMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x4f83a8, roughness: 0.75 }),
+    );
+    const cypressMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x2f5e3e, roughness: 0.9 }));
+    const stoneCliffMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x767065, roughness: 0.92 }));
     const radianiteGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x2dd4bf }));
-    const darkArchMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 }));
+    const darkArchMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e2b3c, roughness: 0.72 }));
 
     const addBox = (
       parent: THREE.Object3D,
@@ -716,38 +1146,38 @@ export class Valorant3DEngine {
     const tower = new THREE.Group();
     tower.position.set(-14, 0, -14);
     addBox(tower, 7.2, 23, 7.2, 0, 11.5, 0, warmOchreMat);
-    addBox(tower, 8.0, 1.2, 8.0, 0, 23.4, 0, stuccoMat);
-    // Belfry arches
-    addBox(tower, 6.2, 4.8, 6.2, 0, 26.2, 0, stuccoMat);
-    addBox(tower, 2.4, 3.4, 6.4, 0, 26.0, 0, darkArchMat);
-    addBox(tower, 6.4, 3.4, 2.4, 0, 26.0, 0, darkArchMat);
-    // Clock dial
-    const clock = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.65, 1.65, 0.35, 16)), stuccoMat);
+    addBox(tower, 8.2, 1.2, 8.2, 0, 23.4, 0, stuccoMat);
+    addBox(tower, 6.4, 4.8, 6.4, 0, 26.2, 0, stuccoMat);
+    addBox(tower, 2.4, 3.4, 6.6, 0, 26.0, 0, darkArchMat);
+    addBox(tower, 6.6, 3.4, 2.4, 0, 26.0, 0, darkArchMat);
+    const clock = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.7, 1.7, 0.35, 16)), stuccoMat);
     clock.rotation.x = Math.PI / 2;
     clock.position.set(0, 19.2, 3.65);
     tower.add(clock);
-    // Terracotta pyramid spire
-    const spire = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(5.3, 8.5, 4)), terracottaMat);
-    spire.position.set(0, 32.8, 0);
+    const spire = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(5.4, 8.8, 4)), terracottaMat);
+    spire.position.set(0, 33.0, 0);
     spire.rotation.y = Math.PI / 4;
     tower.add(spire);
     this.worldScene.add(tower);
 
-    // 2. Surrounding Venetian Terracotta-Roofed Palazzos & Villas outside the 48x40 arena
+    // 2. Surrounding Venetian Terracotta-Roofed Palazzos with sky-blue shuttered windows
     const villas: { x: number; z: number; w: number; h: number; d: number; ochre?: boolean }[] = [
-      { x: 10, z: -11, w: 14, h: 11.5, d: 9 },
-      { x: 34, z: -12, w: 16, h: 13.5, d: 10, ochre: true },
-      { x: 58, z: 6, w: 11, h: 12.0, d: 16 },
-      { x: 58, z: 28, w: 12, h: 10.5, d: 14, ochre: true },
-      { x: -11, z: 16, w: 11, h: 12.5, d: 15, ochre: true },
-      { x: -12, z: 34, w: 10, h: 10.0, d: 12 },
-      { x: 18, z: 51, w: 16, h: 11.0, d: 10 },
-      { x: 40, z: 52, w: 14, h: 12.5, d: 10, ochre: true },
+      { x: 10, z: -11, w: 14, h: 11.8, d: 9 },
+      { x: 34, z: -12, w: 16, h: 13.8, d: 10, ochre: true },
+      { x: 58, z: 6, w: 11, h: 12.2, d: 16 },
+      { x: 58, z: 28, w: 12, h: 10.8, d: 14, ochre: true },
+      { x: -11, z: 16, w: 11, h: 12.6, d: 15, ochre: true },
+      { x: -12, z: 34, w: 10, h: 10.2, d: 12 },
+      { x: 18, z: 51, w: 16, h: 11.2, d: 10 },
+      { x: 40, z: 52, w: 14, h: 12.8, d: 10, ochre: true },
     ];
     for (const v of villas) {
       const g = new THREE.Group();
       addBox(g, v.w, v.h, v.d, v.x, v.h * 0.5 - 1, v.z, v.ochre ? warmOchreMat : stuccoMat);
-      // Sloped terracotta gable roof
+      // Decorative stone stringcourse + sky-blue shutter accents
+      addBox(g, v.w + 0.35, 0.35, v.d + 0.35, v.x, v.h - 1.3, v.z, stuccoMat);
+      addBox(g, 1.5, 1.8, v.d + 0.25, v.x - v.w * 0.22, v.h - 3.6, v.z, shutterVistaMat);
+      addBox(g, 1.5, 1.8, v.d + 0.25, v.x + v.w * 0.22, v.h - 3.6, v.z, shutterVistaMat);
       const roof = new THREE.Mesh(
         this.trackGeo(new THREE.ConeGeometry(Math.max(v.w, v.d) * 0.72, 3.8, 4)),
         terracottaMat,
@@ -768,14 +1198,14 @@ export class Valorant3DEngine {
       [6.0, 0, 45.5],
       [30.0, 0, 46.0],
     ];
-    const cypressConeGeo = this.trackGeo(new THREE.ConeGeometry(1.45, 9.5, 7));
+    const cypressConeGeo = this.trackGeo(new THREE.ConeGeometry(1.5, 9.8, 8));
     for (const [cx, cy, cz] of cypressCoords) {
       const tree = new THREE.Mesh(cypressConeGeo, cypressMat);
-      tree.position.set(cx, cy + 5.2, cz);
+      tree.position.set(cx, cy + 5.3, cz);
       this.worldScene.add(tree);
     }
 
-    // 4. Floating Ascent Sky Islands (hovering gently with glowing Radianite undersides!)
+    // 4. Floating Ascent Sky Islands hovering gently with glowing Radianite crystals
     const islandSpecs: { x: number; y: number; z: number; scale: number; phase: number }[] = [
       { x: 24, y: 22, z: -42, scale: 1.35, phase: 0.0 },
       { x: 84, y: 18, z: 12, scale: 1.1, phase: 2.1 },
@@ -783,7 +1213,6 @@ export class Valorant3DEngine {
     ];
     for (const isl of islandSpecs) {
       const g = new THREE.Group();
-      // Top villa terrace slab + tapered rocky underside
       const top = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(8.5, 7.2, 2.2, 8)), stuccoMat);
       top.position.y = 1.1;
       g.add(top);
@@ -793,12 +1222,10 @@ export class Valorant3DEngine {
       cliff.position.y = -5.2;
       g.add(cliff);
 
-      // Glowing Radianite levitation crystal beneath island
       const crystal = new THREE.Mesh(this.trackGeo(new THREE.OctahedronGeometry(2.0, 0)), radianiteGlowMat);
       crystal.position.y = -11.2;
       g.add(crystal);
 
-      // Tiny terracotta villa roof perched on the floating island
       addBox(g, 5.2, 4.2, 4.6, 0, 4.2, 0, warmOchreMat);
       const miniRoof = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(4.2, 2.5, 4)), terracottaMat);
       miniRoof.position.y = 7.4;
@@ -812,24 +1239,134 @@ export class Valorant3DEngine {
     }
   }
 
-  private buildShowcasePlinth(): void {
-    const plinthMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.72 }),
-    );
-    const ringMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: 0xff4655, transparent: true, opacity: 0.85 }),
-    );
-    const base = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.15, 1.35, 0.24, 24)), plinthMat);
-    base.position.y = 0.12;
-    this.showcaseGroup.add(base);
+  /**
+   * Builds the dramatic single-context VALORANT Agent Select 3D Stage:
+   * Illuminated obsidian-teal circular pedestal, dramatic 3-point key + Agent-colored
+   * rim lighting, sleek VALORANT backdrop monoliths & floating Radianite dust motes!
+   */
+  private buildShowcaseStage(): void {
+    this.showcaseScene.background = new THREE.Color(0x0c1420);
+    this.showcaseScene.fog = new THREE.FogExp2(0x0c1420, 0.048);
 
-    const ring = new THREE.Mesh(this.trackGeo(new THREE.TorusGeometry(1.18, 0.035, 8, 28)), ringMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.24;
-    this.showcaseGroup.add(ring);
+    // 3-point heroic Agent Select studio lighting
+    const hemi = new THREE.HemisphereLight(0x8ec5ff, 0x1c2536, 0.88);
+    this.showcaseScene.add(hemi);
 
-    // Position showcase stage cleanly in sunlit Ascent Mid Courtyard
-    this.showcaseGroup.position.set(24.0, 0, 15.0);
+    const keyLight = new THREE.DirectionalLight(0xfff4e2, 1.75);
+    keyLight.position.set(2.8, 4.5, 4.2);
+    this.showcaseScene.add(keyLight);
+
+    this.showcaseRimLight = new THREE.DirectionalLight(0x38bdf8, 1.55);
+    this.showcaseRimLight.position.set(-3.4, 2.8, -3.2);
+    this.showcaseScene.add(this.showcaseRimLight);
+
+    // Sleek matte obsidian studio floor
+    const floorMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x111a27, roughness: 0.42, metalness: 0.45 }),
+    );
+    const stageFloor = new THREE.Mesh(this.trackGeo(new THREE.CircleGeometry(14, 36)), floorMat);
+    stageFloor.rotation.x = -Math.PI / 2;
+    this.showcaseScene.add(stageFloor);
+
+    // Sleek illuminated circular VALORANT pedestal
+    const plinthDarkMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x172232, roughness: 0.3, metalness: 0.78 }),
+    );
+    const plinthTrimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x33475e, roughness: 0.25, metalness: 0.85 }),
+    );
+    this.showcaseAccentRingMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.9,
+      }),
+    );
+
+    const lowerBase = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(1.18, 1.38, 0.14, 32)),
+      plinthDarkMat,
+    );
+    lowerBase.position.y = 0.07;
+    this.showcaseStageGroup.add(lowerBase);
+
+    const upperBase = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.96, 1.06, 0.1, 32)),
+      plinthTrimMat,
+    );
+    upperBase.position.y = 0.19;
+    this.showcaseStageGroup.add(upperBase);
+
+    const innerRing = new THREE.Mesh(
+      this.trackGeo(new THREE.TorusGeometry(0.98, 0.024, 8, 36)),
+      this.showcaseAccentRingMat,
+    );
+    innerRing.rotation.x = Math.PI / 2;
+    innerRing.position.y = 0.245;
+    this.showcaseStageGroup.add(innerRing);
+
+    this.showcaseOuterRing = new THREE.Mesh(
+      this.trackGeo(new THREE.RingGeometry(1.36, 1.44, 36)),
+      this.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.42,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      ),
+    );
+    this.showcaseOuterRing.rotation.x = -Math.PI / 2;
+    this.showcaseOuterRing.position.y = 0.015;
+    this.showcaseStageGroup.add(this.showcaseOuterRing);
+
+    // Sleek angled VALORANT architectural backdrop monolith pillars behind pedestal
+    const monoMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x162231, roughness: 0.52, metalness: 0.55 }),
+    );
+    const pillarPositions: [number, number, number, number][] = [
+      [-3.4, 3.0, -4.6, 0.28],
+      [-1.5, 3.4, -5.2, 0.12],
+      [1.5, 3.4, -5.2, -0.12],
+      [3.4, 3.0, -4.6, -0.28],
+    ];
+    for (const [px, py, pz, ry] of pillarPositions) {
+      const p = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.15, 6.2, 0.28)), monoMat);
+      p.position.set(px, py, pz);
+      p.rotation.y = ry;
+      this.showcaseStageGroup.add(p);
+
+      const trim = new THREE.Mesh(
+        this.trackGeo(new THREE.BoxGeometry(0.06, 5.4, 0.31)),
+        this.showcaseAccentRingMat,
+      );
+      trim.position.set(px, py, pz);
+      trim.rotation.y = ry;
+      this.showcaseStageGroup.add(trim);
+    }
+
+    // Floating atmospheric Radianite dust motes orbiting gently around Agent
+    const moteGeo = this.trackGeo(new THREE.OctahedronGeometry(0.022, 0));
+    const moteCount = this.lowQuality ? 14 : 24;
+    for (let i = 0; i < moteCount; i++) {
+      const mote = new THREE.Mesh(moteGeo, this.showcaseAccentRingMat);
+      const angle = (i / moteCount) * Math.PI * 2;
+      const radius = 0.85 + (i % 5) * 0.28;
+      const baseY = 0.35 + ((i * 0.37) % 1.9);
+      mote.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
+      this.showcaseStageGroup.add(mote);
+      this.showcaseMotes.push({
+        mesh: mote,
+        angle,
+        radius,
+        baseY,
+        speed: 0.35 + (i % 4) * 0.14,
+      });
+    }
+
+    this.showcaseScene.add(this.showcaseStageGroup);
   }
 
   setShowcaseAgent(agentId: ValAgentId | null): void {
@@ -837,19 +1374,31 @@ export class Valorant3DEngine {
     this.showcaseAgentId = agentId;
 
     if (this.showcaseRig) {
-      this.showcaseGroup.remove(this.showcaseRig.group);
+      this.showcaseStageGroup.remove(this.showcaseRig.group);
       this.showcaseRig.dispose();
       this.showcaseRig = null;
     }
 
     if (agentId) {
-      this.showcaseRig = createAgentRig(agentId, false);
+      const accentHex = VAL_AGENTS[agentId].palette.accent;
+      this.showcaseRimLight?.color.set(accentHex);
+      this.showcaseAccentRingMat?.color.set(accentHex);
+      if (this.showcaseOuterRing && this.showcaseOuterRing.material instanceof THREE.MeshBasicMaterial) {
+        this.showcaseOuterRing.material.color.set(accentHex);
+      }
+
+      this.showcaseRig = createAgentRig(agentId, false, { showcase: true });
       this.showcaseRig.group.position.set(0, 0.24, 0);
-      this.showcaseGroup.add(this.showcaseRig.group);
-      this.showcaseGroup.visible = true;
-    } else {
-      this.showcaseGroup.visible = false;
+      this.showcaseStageGroup.add(this.showcaseRig.group);
     }
+  }
+
+  /**
+   * Feeds pointer mouse delta into the first-person viewmodel for silky VALORANT look-sway!
+   */
+  feedMouseDelta(dx: number, dy: number): void {
+    this.externalMouseFed = true;
+    this.viewmodel?.feedMouseDelta(dx, dy);
   }
 
   syncSnapshot(
@@ -861,7 +1410,6 @@ export class Valorant3DEngine {
     this.viewerId = viewerId;
     this.localOverride = localOverride;
 
-    // Toggle Buy Phase barriers & 1v1 Seals
     const showBuyBarriers = snapshot.phase === 'buy' && snapshot.mode !== 'range';
     for (const mesh of this.buyBarrierMeshes) {
       mesh.visible = showBuyBarriers;
@@ -871,7 +1419,6 @@ export class Valorant3DEngine {
       mesh.visible = show1v1Seals;
     }
 
-    // Sync VFX & capture newly arrived events to trigger agent muzzle/hit flashes
     const freshEvents = this.vfx ? this.vfx.syncSnapshot(snapshot) : [];
     for (const ev of freshEvents) {
       if (ev.kind === 'shot' && ev.actorId && ev.actorId !== viewerId) {
@@ -882,7 +1429,6 @@ export class Valorant3DEngine {
       }
     }
 
-    // Sync participant 3D agent rigs
     const viewer = snapshot.participants.find((p) => p.id === viewerId) ?? null;
     const viewerTeam = viewer?.team ?? 'attack';
     const seenIds = new Set<string>();
@@ -954,8 +1500,11 @@ export class Valorant3DEngine {
   resize(width: number, height: number): void {
     const safeW = Math.max(1, Math.round(width));
     const safeH = Math.max(1, Math.round(height));
-    this.camera.aspect = safeW / safeH;
+    const aspect = safeW / safeH;
+    this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
+    this.showcaseCamera.aspect = aspect;
+    this.showcaseCamera.updateProjectionMatrix();
     this.viewmodel?.resize(safeW, safeH);
     this.renderer?.setSize(safeW, safeH, false);
   }
@@ -978,13 +1527,65 @@ export class Valorant3DEngine {
       return this.computeRenderState(snapshot, viewer, this.camera.position);
     }
 
-    // 1. Animate Buy Barrier texture scroll & floating Ascent sky islands
-    this.textures.buyBarrier.offset.y = (this.textures.buyBarrier.offset.y + dt * 0.28) % 1;
+    // ---- MODE A: LIVE 3D AGENT SELECT TURNTABLE STAGE (Single WebGL Context!) ----
+    if (this.showcaseRig && this.showcaseAgentId) {
+      const heroWeapon: ValWeaponId =
+        this.showcaseAgentId === 'jett'
+          ? 'operator'
+          : this.showcaseAgentId === 'phoenix'
+            ? 'vandal'
+            : this.showcaseAgentId === 'omen'
+              ? 'phantom'
+              : this.showcaseAgentId === 'sova'
+                ? 'guardian'
+                : 'spectre';
+
+      this.showcaseRig.updateState({
+        x: 0,
+        y: 0.24,
+        z: 0,
+        yaw: Math.PI + Math.sin(this.elapsedSec * 0.65) * 0.45,
+        pitch: 0,
+        speed: 0,
+        crouch: false,
+        alive: true,
+        revealed: false,
+        weaponId: heroWeapon,
+        dtSec: dt,
+        timeSec: this.elapsedSec,
+        showcase: true,
+      });
+
+      // Animate floating Radianite dust motes & subtle floor aura pulse
+      for (const m of this.showcaseMotes) {
+        m.angle += dt * m.speed;
+        const yLoop = ((m.baseY + this.elapsedSec * 0.28) % 2.15) + 0.25;
+        m.mesh.position.set(Math.cos(m.angle) * m.radius, yLoop, Math.sin(m.angle) * m.radius);
+        m.mesh.rotation.y += dt * 1.8;
+      }
+      if (this.showcaseOuterRing) {
+        const pulse = 1.0 + Math.sin(this.elapsedSec * 2.2) * 0.04;
+        this.showcaseOuterRing.scale.setScalar(pulse);
+      }
+
+      // Dramatic heroic 3/4 framing from boots to crown
+      this.showcaseCamera.position.set(0.28 + Math.sin(this.elapsedSec * 0.4) * 0.12, 1.38, 3.65);
+      this.showcaseCamera.lookAt(0, 1.18, 0);
+
+      this.renderer.clear(true, true, true);
+      this.renderer.render(this.showcaseScene, this.showcaseCamera);
+      return this.computeRenderState(snapshot, viewer, this.showcaseCamera.position);
+    }
+
+    // ---- MODE B: SUN-DRENCHED ASCENT 3D ARENA + FIRST-PERSON VIEWMODEL ----
+
+    // 1. Gently shimmer Buy Barrier energy horizontally (keeps floor emitter grounded!) & hover islands
+    this.textures.buyBarrier.offset.x = (this.textures.buyBarrier.offset.x + dt * 0.14) % 1;
     for (const isl of this.floatingIslands) {
       isl.group.position.y = isl.baseY + Math.sin(this.elapsedSec * 0.65 + isl.phase) * 0.65;
     }
 
-    // 2. Smooth FOV transition for ADS / Operator Sniper Zoom
+    // 2. Smooth FOV transition for ADS / Sniper Zoom
     this.currentAdsZoom += (this.targetAdsZoom - this.currentAdsZoom) * Math.min(1, dt * 16);
     const nextFov = Math.max(14, Math.min(BASE_FOV, BASE_FOV / this.currentAdsZoom));
     if (Math.abs(this.camera.fov - nextFov) > 0.05) {
@@ -992,7 +1593,7 @@ export class Valorant3DEngine {
       this.camera.updateProjectionMatrix();
     }
 
-    // 3. Determine Camera Mode: Showcase / Lobby Panorama / First-Person / Spectator
+    // 3. Determine Camera Mode: Lobby Panorama / Local First-Person / Spectator
     let hideFirstPersonId: string | null = null;
     let showViewmodel = false;
     let activeWeapon: ValWeaponId = 'vandal';
@@ -1003,36 +1604,15 @@ export class Valorant3DEngine {
     let bladeStormKnives = 0;
     let huntersFuryActive = false;
 
-    if (this.showcaseRig && this.showcaseAgentId) {
-      // Single-context Agent Select 3D Showcase framing
-      const stagePos = this.showcaseGroup.position;
-      this.camera.position.set(stagePos.x + 0.15, 1.48, stagePos.z + 3.05);
-      this.camera.lookAt(stagePos.x, 1.22, stagePos.z);
-      this.showcaseRig.updateState({
-        x: 0,
-        y: 0.24,
-        z: 0,
-        yaw: Math.PI + Math.sin(this.elapsedSec * 0.75) * 0.42,
-        pitch: 0,
-        speed: 0,
-        crouch: false,
-        alive: true,
-        revealed: false,
-        weaponId: 'vandal',
-        dtSec: dt,
-        timeSec: this.elapsedSec,
-      });
-    } else if (!snapshot || snapshot.phase === 'lobby' || snapshot.phase === 'agent_select') {
-      // Sweeping golden-hour Ascent architectural vista camera
+    if (!snapshot || snapshot.phase === 'lobby' || snapshot.phase === 'agent_select') {
       const orbitA = this.elapsedSec * 0.16;
       this.camera.position.set(
         24 + Math.cos(orbitA) * 14.5,
         8.2 + Math.sin(orbitA * 1.4) * 1.1,
         20 + Math.sin(orbitA) * 11.0,
       );
-      this.camera.lookAt(18, 2.2, 16);
+      this.camera.lookAt(18, 2.4, 16);
     } else if (viewer && viewer.alive && this.localOverride) {
-      // Zero-latency local first-person camera
       const lo = this.localOverride;
       const eyeY = lo.y + (lo.crouch ? VAL_PLAYER_EYE_CROUCH : VAL_PLAYER_EYE_STAND);
       this.camera.position.set(lo.x, eyeY, lo.z);
@@ -1048,7 +1628,6 @@ export class Valorant3DEngine {
       bladeStormKnives = viewer.bladeStormKnives;
       huntersFuryActive = viewer.huntersFuryShots > 0 && snapshot.now <= viewer.huntersFuryUntil;
     } else if (viewer && viewer.alive) {
-      // Server-authoritative fallback for local first-person camera
       const eyeY = viewer.y + (viewer.crouch ? VAL_PLAYER_EYE_CROUCH : VAL_PLAYER_EYE_STAND);
       this.camera.position.set(viewer.x, eyeY, viewer.z);
       this.camera.rotation.set(viewer.pitch, viewer.yaw, 0, 'YXZ');
@@ -1063,7 +1642,6 @@ export class Valorant3DEngine {
       bladeStormKnives = viewer.bladeStormKnives;
       huntersFuryActive = viewer.huntersFuryShots > 0 && snapshot.now <= viewer.huntersFuryUntil;
     } else {
-      // Spectator mode: smoothly follow alive teammate (or any alive participant)
       const specTarget =
         snapshot.participants.find(
           (p) => p.alive && viewer && p.team === viewer.team && p.id !== viewer.id,
@@ -1096,19 +1674,35 @@ export class Valorant3DEngine {
       }
     }
 
-    // 4. Smoothly interpolate & animate all 3D agent models
+    // Fallback subtle look-sway derived from camera rotation if caller has not invoked feedMouseDelta
+    if (showViewmodel) {
+      if (!this.externalMouseFed && this.hasLastCamRot) {
+        const dYaw = normalizeAngleDelta(this.camera.rotation.y - this.lastCamYaw);
+        const dPitch = this.camera.rotation.x - this.lastCamPitch;
+        if (Math.abs(dYaw) < 0.8 && Math.abs(dPitch) < 0.8) {
+          this.viewmodel.feedMouseDelta(-dYaw * 240, -dPitch * 240);
+        }
+      }
+      this.lastCamYaw = this.camera.rotation.y;
+      this.lastCamPitch = this.camera.rotation.x;
+      this.hasLastCamRot = true;
+    } else {
+      this.hasLastCamRot = false;
+    }
+    this.externalMouseFed = false;
+
+    // 4. Smoothly interpolate & animate all 3D agent rigs
     const damp = 1 - Math.exp(-18 * dt);
     if (snapshot) {
       for (const p of snapshot.participants) {
         const entry = this.participantRigs.get(p.id);
         if (!entry) continue;
 
-        const hideRig = p.id === hideFirstPersonId || Boolean(this.showcaseRig);
+        const hideRig = p.id === hideFirstPersonId;
         entry.rig.group.visible = !hideRig;
 
         const jumpDist = Math.hypot(p.x - entry.x, p.y - entry.y, p.z - entry.z);
         if (jumpDist > 4.0) {
-          // Teleport / round respawn snap
           entry.x = p.x;
           entry.y = p.y;
           entry.z = p.z;
@@ -1221,6 +1815,7 @@ export class Valorant3DEngine {
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored, false);
 
     if (this.showcaseRig) {
+      this.showcaseStageGroup.remove(this.showcaseRig.group);
       this.showcaseRig.dispose();
       this.showcaseRig = null;
     }

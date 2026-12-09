@@ -1,7 +1,7 @@
 /* ==========================================================================
-   VALORANT PROTOCOL 3D — AUTHENTIC TACTICAL DESIGN SYSTEM
+   VALORANT PROTOCOL 3D — 1:1 RIOT VALORANT TACTICAL DESIGN SYSTEM
    Signature Palette: Obsidian #0f1923 · Crimson #ff4655 · Alabaster #ece8e1
-                      Tactical Teal #00f5d4 · Steel Slate #768079
+                      Tactical Teal #00f5d4 · Gold #f5c542 · Steel Slate #768079
    Performance: ZERO backdrop-filter for locked 60 FPS WebGL rendering.
    ========================================================================== */
 
@@ -93,7 +93,7 @@
   background: var(--val-crimson);
   border-color: #ff7a85;
   color: #ffffff;
-  box-shadow: 0 6px 20px rgba(255, 70, 85, 0.32);
+  box-shadow: 0 6px 20px rgba(255, 70, 85, 0.34);
 }
 
 .val-btn.is-crimson:hover:not(:disabled) {
@@ -113,8 +113,8 @@
 }
 
 .val-btn.is-ghost {
-  background: rgba(15, 25, 35, 0.85);
-  border-color: rgba(236, 232, 225, 0.22);
+  background: rgba(15, 25, 35, 0.88);
+  border-color: rgba(236, 232, 225, 0.24);
   color: var(--val-alabaster);
 }
 
@@ -122,6 +122,43 @@
   padding: 5px 10px;
   font-size: 10.5px;
   letter-spacing: 0.06em;
+}
+
+/* Diamond Charge Pips (Shared across Buy Menu & HUD) */
+.val-diamond-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.val-diamond-pips.is-compact {
+  gap: 5px;
+}
+
+.val-diamond-pip {
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: rgba(236, 232, 225, 0.14);
+  border: 1px solid rgba(236, 232, 225, 0.34);
+  display: inline-block;
+}
+
+.val-diamond-pip.is-xs {
+  width: 5px;
+  height: 5px;
+}
+
+.val-diamond-pip.is-filled {
+  background: var(--val-teal);
+  border-color: #99fff0;
+  box-shadow: 0 0 6px rgba(0, 245, 212, 0.7);
+}
+
+.val-diamond-pip.is-ult.is-filled {
+  background: var(--val-gold);
+  border-color: #fef08a;
+  box-shadow: 0 0 6px rgba(245, 197, 66, 0.7);
 }
 
 /* ==========================================================================
@@ -135,6 +172,11 @@
   height: 100%;
   background: #091017;
   cursor: crosshair;
+  z-index: 1;
+}
+
+.val-canvas-stage.is-showcase {
+  cursor: default;
 }
 
 .val-canvas-stage canvas {
@@ -222,6 +264,15 @@
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.val-lobby-agent-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 5px;
+  background: rgba(15, 25, 35, 0.8);
+  border: 1px solid var(--val-border);
 }
 
 .val-net-pill {
@@ -530,7 +581,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px;
+  padding: 7px 10px;
   background: #0f1923;
   border: 1px solid rgba(236, 232, 225, 0.1);
   font-size: 12px;
@@ -549,8 +600,19 @@
   border-style: dashed;
 }
 
+.val-roster-empty-badge {
+  width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px dashed rgba(236, 232, 225, 0.2);
+  font-style: normal;
+  font-size: 11px;
+  color: var(--val-slate);
+}
+
 /* ==========================================================================
-   2. AGENT SELECT SCREEN
+   2. AGENT SELECT SCREEN (TRANSPARENT OVER LIVE 3D SHOWCASE!)
    ========================================================================== */
 
 .val-select-screen {
@@ -558,36 +620,66 @@
   inset: 0;
   display: flex;
   flex-direction: column;
-  padding: 14px 18px;
-  gap: 12px;
-  overflow-y: auto;
-  background:
-    radial-gradient(circle at 60% 24%, rgba(255, 70, 85, 0.16) 0%, transparent 48%),
-    linear-gradient(180deg, #101b27 0%, #0b131b 100%);
+  padding: 12px 16px 14px;
+  gap: 10px;
+  overflow: hidden;
+  /* Subtle edge vignette keeps 3D spotlight center wide open */
+  background: radial-gradient(
+    ellipse 52% 62% at 50% 46%,
+    transparent 0%,
+    rgba(9, 16, 23, 0.24) 60%,
+    rgba(7, 13, 20, 0.72) 100%
+  );
   z-index: 32;
 }
 
+.val-select-watermark {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(92px, 14vw, 178px);
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.09;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 0;
+}
+
 .val-select-top {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--val-border);
+  padding: 6px 10px;
+  background: rgba(11, 18, 26, 0.78);
+  border: 1px solid var(--val-border);
+  flex-shrink: 0;
+}
+
+.val-select-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
 }
 
 .val-select-timer {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 4px 18px;
-  background: #162330;
+  padding: 3px 20px;
+  background: rgba(15, 25, 35, 0.94);
   border: 1px solid var(--val-crimson);
   clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 100%, 0 100%);
 }
 
 .val-select-timer-lbl {
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 900;
   letter-spacing: 0.16em;
   color: var(--val-crimson);
@@ -595,36 +687,41 @@
 }
 
 .val-select-timer-num {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 900;
   color: #ffffff;
   line-height: 1.05;
 }
 
-.val-select-main {
+.val-select-stage {
+  position: relative;
+  z-index: 2;
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: 224px minmax(0, 1fr) 292px;
+  gap: 12px;
+  align-items: stretch;
 }
 
 .val-select-roster {
-  background: #131f2b;
+  background: rgba(11, 18, 26, 0.8);
   border: 1px solid var(--val-border);
+  border-left: 2px solid var(--val-teal);
   padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  align-self: start;
 }
 
 .val-select-ally {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 8px;
-  background: #0e1822;
-  border: 1px solid rgba(236, 232, 225, 0.1);
+  padding: 6px 8px;
+  background: rgba(15, 25, 35, 0.86);
+  border: 1px solid rgba(236, 232, 225, 0.11);
 }
 
 .val-select-ally.is-locked {
@@ -635,163 +732,340 @@
   border-color: var(--val-gold);
 }
 
-.val-select-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 0;
-}
-
-.val-agent-hero-card {
+.val-select-ally-avatar {
+  width: 36px;
+  height: 36px;
   display: grid;
-  grid-template-columns: 156px minmax(0, 1fr);
-  gap: 14px;
-  padding: 12px 14px;
-  background: #14202c;
-  border: 1px solid var(--val-border);
-  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+  place-items: center;
+  flex-shrink: 0;
 }
 
-.val-agent-portrait-box {
-  height: 156px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #0c141d;
-  border: 1px solid rgba(236, 232, 225, 0.14);
-  position: relative;
+.val-select-ally-unknown {
+  width: 34px;
+  height: 34px;
+  border: 1px dashed rgba(236, 232, 225, 0.28);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: var(--val-slate);
+}
+
+.val-select-ally-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.val-select-ally-name {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #ffffff;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.val-ability-preview-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 8px;
+.val-select-ally.is-me .val-select-ally-name {
+  color: var(--val-gold);
 }
 
-.val-ability-preview-item {
-  padding: 7px 9px;
-  background: #0e1720;
-  border: 1px solid rgba(236, 232, 225, 0.11);
+.val-select-ally-status {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--val-muted);
+  margin-top: 1px;
+}
+
+.val-select-ally-status.is-locked {
+  color: var(--val-teal);
+}
+
+/* Open center window for live 3D Agent on spotlight pedestal */
+.val-select-3d-window {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+  padding-bottom: 6px;
 }
 
-.val-ability-preview-head {
+.val-select-3d-pedestal-tag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 16px;
+  background: rgba(9, 16, 23, 0.64);
+  border-bottom: 2px solid var(--val-crimson);
+}
+
+.val-select-3d-role {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.val-select-3d-name {
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #ffffff;
+  line-height: 1;
+}
+
+/* Right Column: Translucent Agent Details & Abilities */
+.val-select-info-card {
+  background: rgba(11, 18, 26, 0.84);
+  border: 1px solid var(--val-border);
+  border-right: 2px solid var(--val-crimson);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  align-self: start;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+
+.val-select-info-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.val-select-info-role {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.val-select-info-name {
+  margin: 1px 0 0;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ffffff;
+  line-height: 1.05;
+}
+
+.val-select-ult-tag {
+  font-size: 9.5px;
+  font-weight: 900;
+  color: var(--val-gold);
+  background: rgba(245, 197, 66, 0.14);
+  border: 1px solid rgba(245, 197, 66, 0.42);
+  padding: 2px 7px;
+}
+
+.val-select-info-tagline {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.38;
+  color: #cbd5d0;
+}
+
+.val-select-abilities-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.val-select-ab-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  background: rgba(16, 26, 36, 0.9);
+  border: 1px solid rgba(236, 232, 225, 0.1);
+}
+
+.val-select-ab-row.is-ult {
+  border-color: rgba(245, 197, 66, 0.32);
+  background: rgba(34, 28, 16, 0.84);
+}
+
+.val-select-ab-icon {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  background: rgba(9, 16, 23, 0.85);
+  border: 1px solid rgba(236, 232, 225, 0.12);
+  flex-shrink: 0;
+}
+
+.val-select-ab-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.val-select-ab-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  font-size: 11px;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.val-select-ab-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
   font-weight: 900;
   color: #ffffff;
+}
+
+.val-select-ab-cost {
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--val-teal);
+}
+
+.val-select-ab-copy p {
+  margin: 0;
+  font-size: 9.5px;
+  line-height: 1.32;
+  color: var(--val-muted);
 }
 
 .val-ability-key-tag {
   display: inline-grid;
   place-items: center;
-  min-width: 20px;
-  height: 18px;
-  padding: 0 4px;
+  min-width: 17px;
+  height: 16px;
+  padding: 0 3px;
   background: var(--val-crimson);
   color: #ffffff;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 900;
   font-family: ui-monospace, monospace;
 }
 
-.val-ability-preview-item p {
-  margin: 0;
-  font-size: 10px;
-  line-height: 1.36;
-  color: var(--val-muted);
+.val-ability-key-tag.is-ult {
+  background: #b45309;
+  color: #fef08a;
 }
 
-.val-agent-cards-row {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 9px;
+/* Bottom Center: Lock-In CTA + 5-Agent Square Portrait Bar */
+.val-select-bottom-dock {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.val-lockin-btn {
+  min-width: 268px;
+  padding: 10px 28px;
+  font-size: 12.5px;
+  letter-spacing: 0.15em;
+}
+
+.val-agent-portrait-dock {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(11, 18, 26, 0.88);
+  border: 1px solid var(--val-border);
 }
 
 .val-agent-card {
   position: relative;
-  padding: 10px 8px 9px;
+  width: 82px;
+  padding: 6px 5px 5px;
   background: #14212e;
-  border: 1px solid var(--val-border);
+  border: 1px solid rgba(236, 232, 225, 0.16);
   color: var(--val-alabaster);
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);
+  gap: 3px;
   transition:
-    transform 120ms ease,
-    border-color 120ms ease,
-    background-color 120ms ease;
+    transform 110ms ease,
+    border-color 110ms ease,
+    background-color 110ms ease;
 }
 
 .val-agent-card:hover:not(:disabled) {
   transform: translateY(-2px);
-  background: #1c2d3d;
+  background: #1d2f40;
   border-color: var(--val-alabaster);
 }
 
 .val-agent-card.is-picked {
   border-color: var(--val-crimson);
-  background: linear-gradient(180deg, rgba(255, 70, 85, 0.22) 0%, #152230 100%);
+  background: linear-gradient(180deg, rgba(255, 70, 85, 0.28) 0%, #162433 100%);
   box-shadow: inset 0 3px 0 var(--val-crimson);
 }
 
 .val-agent-card.is-taken {
-  opacity: 0.42;
+  opacity: 0.38;
   cursor: not-allowed;
 }
 
-.val-select-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-top: 4px;
+.val-agent-card-portrait {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  background: #0c141d;
+  border: 1px solid rgba(236, 232, 225, 0.12);
 }
 
-.val-lockin-btn {
-  min-width: 240px;
-  padding: 12px 24px;
-  font-size: 13px;
-  letter-spacing: 0.14em;
+.val-agent-card-name {
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.val-agent-card-role {
+  font-size: 8.5px;
+  font-weight: 800;
+  text-transform: uppercase;
 }
 
 /* ==========================================================================
-   3. BUY MENU OVERLAY ([B])
+   3. 1:1 RIOT VALORANT BUY MENU ARMORY ([B])
    ========================================================================== */
 
 .val-buy-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(9, 15, 22, 0.91);
+  background: rgba(8, 14, 21, 0.88);
   z-index: 42;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px;
+  padding: 10px 14px;
 }
 
-.val-buy-modal {
-  width: min(980px, 100%);
+.val-buy-modal.val-armory-modal {
+  width: min(1136px, 100%);
   max-height: 100%;
-  overflow-y: auto;
-  background: #0f1923;
-  border: 1px solid rgba(236, 232, 225, 0.25);
+  overflow: hidden;
+  background: #0d1620;
+  border: 1px solid rgba(236, 232, 225, 0.22);
   border-top: 3px solid var(--val-crimson);
-  padding: 14px 16px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.85);
+  gap: 8px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.88);
 }
 
 .val-buy-header {
@@ -799,160 +1073,613 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
-  padding-bottom: 10px;
+  padding-bottom: 7px;
   border-bottom: 1px solid var(--val-border);
+  flex-shrink: 0;
 }
 
 .val-creds-display {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  align-items: center;
+  gap: 10px;
 }
 
 .val-creds-now {
   font-size: 24px;
   font-weight: 900;
   color: var(--val-teal);
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.val-creds-divider {
+  width: 1px;
+  height: 24px;
+  background: var(--val-border);
 }
 
 .val-creds-next {
-  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  font-size: 9px;
   color: var(--val-muted);
-  font-weight: 700;
+  font-weight: 800;
+  letter-spacing: 0.08em;
 }
 
-.val-buy-columns {
+.val-creds-next strong {
+  font-size: 12px;
+  color: var(--val-alabaster);
+}
+
+.val-buy-center-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.val-buy-phase-label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--val-alabaster);
+}
+
+.val-buy-countdown {
+  padding: 3px 9px;
+  background: #172330;
+  border: 1px solid rgba(255, 70, 85, 0.65);
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #ff8f98;
+}
+
+.val-buy-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* Main Armory Grid: Team Loadout + 5 Authentic Riot Columns */
+.val-armory-grid {
   display: grid;
-  grid-template-columns: 0.92fr 1.25fr 0.95fr 1.08fr;
-  gap: 11px;
+  grid-template-columns: 162px 0.9fr 0.98fr 1.12fr 0.98fr 1.24fr;
+  gap: 8px;
+  min-height: 0;
 }
 
 .val-buy-col {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
+  min-width: 0;
 }
 
 .val-buy-col-title {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 900;
   letter-spacing: 0.15em;
   text-transform: uppercase;
   color: var(--val-muted);
-  padding-bottom: 4px;
+  padding-bottom: 3px;
   border-bottom: 1px solid var(--val-border);
+  white-space: nowrap;
 }
 
-.val-buy-item {
-  position: relative;
-  text-align: left;
-  padding: 8px 10px;
-  background: #162330;
-  border: 1px solid rgba(236, 232, 225, 0.14);
-  color: var(--val-alabaster);
-  cursor: pointer;
+/* Far-Left Team Economy & Loadout Strip */
+.val-team-loadout-col {
+  background: rgba(16, 26, 37, 0.72);
+  border: 1px solid rgba(236, 232, 225, 0.1);
+  padding: 6px;
+}
+
+.val-team-loadout-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.val-ally-loadout-row {
+  padding: 4px 5px;
+  background: #101b26;
+  border: 1px solid rgba(236, 232, 225, 0.08);
   display: flex;
   flex-direction: column;
   gap: 3px;
-  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
-  transition:
-    background-color 110ms ease,
-    border-color 110ms ease;
 }
 
-.val-buy-item:hover:not(:disabled) {
-  background: #1f3142;
-  border-color: var(--val-alabaster);
+.val-ally-loadout-row.is-me {
+  border-color: rgba(0, 245, 212, 0.45);
+  background: rgba(0, 245, 212, 0.07);
 }
 
-.val-buy-item.is-owned {
-  background: linear-gradient(90deg, rgba(0, 245, 212, 0.18) 0%, #162533 100%);
-  border-color: var(--val-teal);
-}
-
-.val-buy-item.is-cant-afford {
-  opacity: 0.48;
-}
-
-.val-buy-item-row {
+.val-ally-loadout-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
+  min-width: 0;
 }
 
-.val-buy-item-name {
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+.val-ally-loadout-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.val-ally-loadout-name {
+  font-size: 9.5px;
+  font-weight: 800;
   color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.val-buy-item-price {
-  font-size: 11px;
+.val-ally-loadout-row.is-me .val-ally-loadout-name {
+  color: var(--val-gold);
+}
+
+.val-ally-loadout-creds {
+  font-size: 9px;
   font-weight: 800;
   color: var(--val-teal);
 }
 
-.val-buy-item-sub {
-  font-size: 10px;
-  color: var(--val-muted);
-  line-height: 1.3;
+.val-ally-loadout-gear {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-top: 2px;
+  border-top: 1px solid rgba(236, 232, 225, 0.06);
 }
 
-.val-weapon-stats-box {
+.val-ally-shield-pill {
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 4px;
+  background: #1a2736;
+  color: var(--val-slate);
+  border: 1px solid rgba(236, 232, 225, 0.12);
+}
+
+.val-ally-shield-pill.is-light {
+  color: #7dd3fc;
+  border-color: rgba(125, 211, 252, 0.4);
+}
+
+.val-ally-shield-pill.is-heavy {
+  color: var(--val-teal);
+  border-color: rgba(0, 245, 212, 0.5);
+}
+
+.val-armory-refund-hint {
   margin-top: auto;
-  padding: 9px 10px;
-  background: #111b25;
-  border: 1px solid var(--val-border);
+  padding-top: 4px;
+  font-size: 8.5px;
+  line-height: 1.3;
+  color: var(--val-muted);
+}
+
+/* Weapon Columns */
+.val-buy-stack {
   display: flex;
   flex-direction: column;
   gap: 5px;
 }
 
-.val-stat-bar-row {
-  display: grid;
-  grid-template-columns: 74px 1fr 44px;
-  align-items: center;
-  gap: 6px;
-  font-size: 10px;
-  color: var(--val-muted);
-}
-
-.val-stat-track {
-  height: 5px;
-  background: #233344;
-  overflow: hidden;
-}
-
-.val-stat-fill {
-  height: 100%;
-  background: var(--val-crimson);
-}
-
-.val-charge-pips {
-  display: flex;
+.val-buy-stack.is-sidearms {
   gap: 4px;
-  margin-top: 3px;
 }
 
-.val-charge-pip {
-  width: 14px;
-  height: 5px;
-  background: #253646;
-  border: 1px solid rgba(236, 232, 225, 0.22);
+.val-buy-stack.is-rifles {
+  flex: 1;
+  justify-content: space-between;
 }
 
-.val-charge-pip.is-filled {
-  background: var(--val-teal);
+.val-buy-item {
+  position: relative;
+  text-align: left;
+  padding: 5px 8px;
+  background: #14212e;
+  border: 1px solid rgba(236, 232, 225, 0.13);
+  color: var(--val-alabaster);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+  transition:
+    background-color 100ms ease,
+    border-color 100ms ease;
+}
+
+.val-armory-card.is-sidearm {
+  min-height: 55px;
+}
+
+.val-armory-card.is-standard {
+  min-height: 67px;
+}
+
+.val-armory-card.is-rifle {
+  min-height: 73px;
+}
+
+.val-buy-item:hover:not(:disabled),
+.val-buy-item.is-inspected:not(:disabled) {
+  background: #1d2f41;
+  border-color: rgba(236, 232, 225, 0.55);
+}
+
+.val-buy-item.is-owned {
+  background: linear-gradient(90deg, rgba(0, 245, 212, 0.2) 0%, #152534 100%);
   border-color: var(--val-teal);
 }
 
+.val-buy-item.is-cant-afford {
+  opacity: 0.42;
+}
+
+.val-armory-card-top,
+.val-armory-card-bot,
+.val-buy-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.val-armory-price {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--val-teal);
+}
+
+.val-armory-owned-tag {
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  padding: 1px 4px;
+  background: rgba(0, 245, 212, 0.18);
+  border: 1px solid rgba(0, 245, 212, 0.55);
+  color: var(--val-teal);
+}
+
+.val-armory-mini-tag {
+  font-size: 8px;
+  font-weight: 900;
+  padding: 1px 4px;
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+}
+
+.val-armory-sil-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  pointer-events: none;
+}
+
+.val-buy-item-name {
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.val-armory-subtag {
+  font-size: 8.5px;
+  color: var(--val-muted);
+}
+
+/* Column 5: Shields + Authentic Riot Damage Table */
+.val-shield-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.val-shield-card {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 6px 9px;
+  min-height: 46px;
+}
+
+.val-shield-card-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.val-damage-panel {
+  flex: 1;
+  background: #101a24;
+  border: 1px solid var(--val-border);
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.val-damage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border-bottom: 1px solid rgba(236, 232, 225, 0.08);
+  padding-bottom: 5px;
+}
+
+.val-damage-gun-name {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.val-damage-gun-skin {
+  font-size: 8.5px;
+  color: var(--val-teal);
+  font-weight: 700;
+}
+
+.val-damage-desc {
+  font-size: 9px;
+  line-height: 1.32;
+  color: var(--val-muted);
+}
+
+.val-damage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+}
+
+.val-damage-table th {
+  text-align: right;
+  font-size: 8.5px;
+  font-weight: 800;
+  color: var(--val-muted);
+  text-transform: uppercase;
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--val-border);
+}
+
+.val-damage-table th:first-child,
+.val-damage-table td:first-child {
+  text-align: left;
+}
+
+.val-damage-table td {
+  text-align: right;
+  padding: 3px 4px;
+  font-weight: 800;
+  color: var(--val-alabaster);
+  border-bottom: 1px solid rgba(236, 232, 225, 0.06);
+}
+
+.val-damage-table td.is-head-lbl {
+  color: #ff8f98;
+}
+
+.val-damage-table td.is-head-val {
+  color: #ffffff;
+  font-weight: 900;
+}
+
+.val-damage-meta-grid {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(236, 232, 225, 0.08);
+}
+
+.val-damage-meta-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: #152230;
+  padding: 3px 5px;
+}
+
+.val-damage-meta-cell span {
+  font-size: 8px;
+  color: var(--val-muted);
+  text-transform: uppercase;
+}
+
+.val-damage-meta-cell strong {
+  font-size: 9.5px;
+  color: #ffffff;
+  font-weight: 900;
+}
+
+/* Bottom Full-Width Abilities Row */
+.val-armory-abilities-bar {
+  border-top: 1px solid var(--val-border);
+  padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.val-armory-abilities-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--val-muted);
+}
+
+.val-armory-abilities-tip {
+  color: var(--val-teal);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.val-armory-abilities-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.val-armory-ab-wrap {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  background: #14212e;
+  border: 1px solid rgba(236, 232, 225, 0.14);
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
+}
+
+.val-armory-ab-wrap.is-owned {
+  border-color: var(--val-teal);
+  background: linear-gradient(90deg, rgba(0, 245, 212, 0.16) 0%, #142230 100%);
+}
+
+.val-armory-ab-wrap.is-cant-afford {
+  opacity: 0.45;
+}
+
+.val-armory-ab-wrap.is-ult {
+  border-color: rgba(245, 197, 66, 0.36);
+  background: #181e28;
+}
+
+.val-armory-ab-wrap.is-ult.is-ult-ready {
+  border-color: var(--val-gold);
+  background: linear-gradient(90deg, rgba(245, 197, 66, 0.2) 0%, #18212b 100%);
+}
+
+.val-armory-ab-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--val-alabaster);
+  cursor: pointer;
+  text-align: left;
+}
+
+.val-armory-ab-btn.is-static {
+  cursor: default;
+}
+
+.val-armory-ab-btn:hover:not(:disabled):not(.is-static) {
+  background: rgba(236, 232, 225, 0.06);
+}
+
+.val-armory-ab-btn:disabled {
+  cursor: not-allowed;
+}
+
+.val-armory-ab-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: #0d1620;
+  border: 1px solid rgba(236, 232, 225, 0.12);
+  flex-shrink: 0;
+}
+
+.val-armory-ab-icon.is-ult {
+  border-color: rgba(245, 197, 66, 0.4);
+}
+
+.val-armory-ab-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.val-armory-ab-top,
+.val-armory-ab-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.val-armory-ab-key {
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 4px;
+  background: #233344;
+  color: var(--val-teal);
+}
+
+.val-armory-ab-key.is-ult {
+  background: #423214;
+  color: var(--val-gold);
+}
+
+.val-armory-ab-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.val-armory-ult-pts {
+  font-size: 9.5px;
+  font-weight: 900;
+  color: var(--val-gold);
+}
+
+.val-armory-ab-count {
+  font-size: 8.5px;
+  color: var(--val-muted);
+  font-weight: 800;
+}
+
+.val-armory-ab-refund {
+  width: 24px;
+  border: 0;
+  border-left: 1px solid rgba(236, 232, 225, 0.12);
+  background: rgba(15, 25, 35, 0.85);
+  color: var(--val-muted);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.val-armory-ab-refund:hover {
+  color: #ff8f98;
+  background: rgba(255, 70, 85, 0.18);
+}
+
 /* ==========================================================================
-   4. IN-GAME TACTICAL HUD
+   4. IN-GAME 1:1 RIOT VALORANT TACTICAL HUD
    ========================================================================== */
 
 .val-hud-layer {
@@ -1014,7 +1741,7 @@
   z-index: 13;
 }
 
-/* Operator Dual-Zoom Sniper Scope Overlay */
+/* Operator (2.5x / 5.0x) & Marshal (3.5x) Optical Sniper Scope Overlay */
 .val-scope-overlay {
   position: absolute;
   inset: 0;
@@ -1085,6 +1812,39 @@
   border: 1px solid rgba(255, 70, 85, 0.55);
 }
 
+/* Holographic Reflex Sight Overlay when ADS-ing Rifles / SMGs / Heavy */
+.val-ads-reflex {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 14;
+}
+
+.val-ads-reflex-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 124px;
+  height: 90px;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid rgba(0, 245, 212, 0.32);
+  border-radius: 16px;
+  box-shadow: inset 0 0 18px rgba(0, 245, 212, 0.08);
+}
+
+.val-ads-reflex-tag {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 54px);
+  transform: translateX(-50%);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: rgba(0, 245, 212, 0.8);
+  background: rgba(9, 16, 23, 0.65);
+  padding: 1px 6px;
+}
+
 /* Dynamic VALORANT Crosshair */
 .val-crosshair {
   position: absolute;
@@ -1144,11 +1904,11 @@
   width: fit-content;
 }
 
-/* Top-Center Scoreboard & Round Clock */
+/* Top-Center Scoreboard & Real Agent Head Portraits */
 .val-top-bar {
   position: absolute;
   top: 8px;
-  left: 44%;
+  left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
@@ -1162,44 +1922,70 @@
   gap: 3px;
 }
 
-.val-agent-pip {
-  width: 21px;
-  height: 24px;
-  background: rgba(15, 25, 35, 0.92);
-  border: 1px solid rgba(236, 232, 225, 0.22);
+.val-agent-portrait-pip {
+  position: relative;
+  width: 28px;
+  height: 30px;
+  background: rgba(11, 18, 26, 0.9);
+  border: 1px solid rgba(236, 232, 225, 0.2);
   display: grid;
   place-items: center;
-  font-size: 9.5px;
-  font-weight: 900;
-  position: relative;
+  overflow: hidden;
 }
 
-.val-agent-pip.is-ally {
-  border-bottom: 2px solid var(--val-teal);
+.val-agent-portrait-pip.is-ally {
+  border-bottom: 2.5px solid var(--val-teal);
 }
 
-.val-agent-pip.is-enemy {
-  border-bottom: 2px solid var(--val-crimson);
+.val-agent-portrait-pip.is-enemy {
+  border-bottom: 2.5px solid var(--val-crimson);
 }
 
-.val-agent-pip.is-dead {
-  opacity: 0.32;
+.val-agent-portrait-pip.is-viewed {
+  border-color: var(--val-gold);
+}
+
+.val-agent-portrait-pip.is-dead {
+  opacity: 0.42;
   filter: grayscale(1);
+}
+
+.val-portrait-dead-x {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 900;
+  color: #ff4655;
+  text-shadow: 0 1px 3px #000000;
+  background: rgba(9, 14, 20, 0.48);
+}
+
+.val-portrait-spike-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--val-gold);
+  box-shadow: 0 0 5px var(--val-gold);
 }
 
 .val-score-core {
   display: flex;
   align-items: center;
-  background: rgba(12, 20, 29, 0.95);
+  background: rgba(11, 18, 26, 0.94);
   border: 1px solid var(--val-border-strong);
-  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 100%, 0 100%);
-  padding: 0 6px;
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 100%, 0 100%);
+  padding: 0 7px;
 }
 
 .val-score-num {
   min-width: 28px;
   text-align: center;
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 900;
   padding: 3px 5px;
 }
@@ -1213,11 +1999,18 @@
 }
 
 .val-clock-box {
-  min-width: 68px;
+  min-width: 72px;
   padding: 3px 8px;
   text-align: center;
   border-left: 1px solid var(--val-border);
   border-right: 1px solid var(--val-border);
+}
+
+.val-clock-spike-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
 }
 
 .val-clock-val {
@@ -1229,7 +2022,7 @@
 
 .val-clock-val.is-spike {
   color: #ff4655;
-  animation: valSpikePulse 0.7s infinite alternate;
+  animation: valSpikePulse 0.65s infinite alternate;
 }
 
 @keyframes valSpikePulse {
@@ -1237,22 +2030,22 @@
     opacity: 1;
   }
   to {
-    opacity: 0.55;
+    opacity: 0.5;
   }
 }
 
 .val-clock-sub {
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--val-muted);
 }
 
-/* Top-Right Kill Feed + Quick Utility Bar */
+/* Top-Right Compact Utility Bar + Silhouette Kill Feed */
 .val-top-right {
   position: absolute;
-  top: 10px;
+  top: 8px;
   right: 10px;
   display: flex;
   flex-direction: column;
@@ -1264,24 +2057,24 @@
 .val-quick-tools {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
 
 .val-tool-btn {
-  padding: 3.5px 7px;
-  font-size: 9.5px;
+  padding: 3px 6.5px;
+  font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  background: rgba(15, 25, 35, 0.92);
+  background: rgba(11, 18, 26, 0.84);
   border: 1px solid var(--val-border);
   color: var(--val-alabaster);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 3.5px;
+  gap: 3px;
 }
 
 .val-tool-btn:hover {
@@ -1305,40 +2098,130 @@
 .val-kill-row {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 9px;
-  background: rgba(12, 20, 28, 0.92);
+  gap: 7px;
+  padding: 4px 10px;
+  background: rgba(11, 18, 26, 0.88);
   border-right: 3px solid var(--val-crimson);
   font-size: 10.5px;
   font-weight: 800;
+  clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%, 0 6px);
 }
 
 .val-kill-row.is-ally-kill {
   border-right-color: var(--val-teal);
+  background: linear-gradient(90deg, rgba(11, 18, 26, 0.88) 0%, rgba(12, 42, 46, 0.9) 100%);
+}
+
+.val-kill-name {
+  white-space: nowrap;
+}
+
+.val-kill-weapon-sil {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2px;
 }
 
 .val-kill-weapon {
-  font-size: 9.5px;
+  font-size: 9px;
   padding: 1px 5px;
   background: rgba(236, 232, 225, 0.1);
   color: var(--val-alabaster);
   text-transform: uppercase;
 }
 
-.val-kill-hs {
-  color: var(--val-gold);
-  font-size: 10px;
-  font-weight: 900;
+.val-hs-star {
+  flex-shrink: 0;
 }
 
-/* Round Phase & Kill Streak Banners */
+/* Left-Side Voice Radio Comms Subtitles */
+.val-radio-strip {
+  position: absolute;
+  left: 12px;
+  bottom: 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: 310px;
+  z-index: 22;
+  pointer-events: none;
+}
+
+.val-radio-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px 4px 6px;
+  background: rgba(10, 17, 25, 0.86);
+  border-left: 2.5px solid var(--val-teal);
+  font-size: 10px;
+  line-height: 1.3;
+  animation: valRadioIn 180ms ease-out;
+}
+
+.val-radio-line.is-announcer {
+  background: rgba(22, 16, 24, 0.9);
+}
+
+.val-radio-protocol-badge {
+  width: 18px;
+  height: 18px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 10px;
+  color: var(--val-crimson);
+  background: rgba(255, 70, 85, 0.16);
+  flex-shrink: 0;
+}
+
+.val-radio-speaker {
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.val-radio-text {
+  color: var(--val-alabaster);
+  font-weight: 600;
+}
+
+@keyframes valRadioIn {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Subtle Bottom-Left Pointer Lock Hint */
+.val-lock-hint-bl {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  padding: 3px 9px;
+  background: rgba(10, 17, 25, 0.78);
+  border-left: 2px solid var(--val-crimson);
+  color: var(--val-muted);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  z-index: 21;
+}
+
+/* Round Phase Banners */
 .val-phase-banner {
   position: absolute;
-  top: 64px;
+  top: 56px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 7px 24px;
-  background: rgba(15, 25, 35, 0.94);
+  padding: 6px 24px;
+  background: rgba(12, 20, 29, 0.92);
   border-top: 2px solid var(--val-crimson);
   border-bottom: 2px solid var(--val-crimson);
   text-align: center;
@@ -1351,7 +2234,7 @@
 }
 
 .val-phase-banner-title {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 900;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -1359,31 +2242,87 @@
 }
 
 .val-phase-banner-sub {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   color: var(--val-muted);
   margin-top: 1px;
 }
 
-/* Center Prompts (Ability Context, Sova Bow Charge, Spike Plant/Defuse, Kill Emblem) */
+/* Spectator Banner */
+.val-spectator-bar {
+  position: absolute;
+  top: 100px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  background: rgba(15, 25, 35, 0.92);
+  border: 1px solid var(--val-gold);
+  color: var(--val-gold);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  z-index: 23;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Center Action Stack (Kill Banner Medallion, Spike Progress, Sova Charge, Context Prompts) */
 .val-center-stack {
   position: absolute;
   left: 50%;
-  bottom: 112px;
+  bottom: 92px;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   z-index: 22;
 }
 
+/* Animated Metallic Winged Kill Banner Medallion */
+.val-kill-medallion-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  animation: valMedallionPop 280ms cubic-bezier(0.2, 1.35, 0.38, 1);
+}
+
+.val-kill-medallion-label {
+  padding: 2px 12px;
+  background: rgba(14, 20, 28, 0.92);
+  border-top: 1px solid rgba(255, 70, 85, 0.7);
+  border-bottom: 1px solid rgba(245, 197, 66, 0.55);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+@keyframes valMedallionPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.52) translateY(10px);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.08) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
 .val-context-pill {
-  padding: 5px 13px;
-  background: rgba(15, 25, 35, 0.94);
+  padding: 4px 12px;
+  background: rgba(12, 20, 29, 0.92);
   border: 1px solid var(--val-teal);
   color: var(--val-alabaster);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1396,9 +2335,9 @@
 }
 
 .val-progress-card {
-  width: 260px;
-  padding: 8px 12px;
-  background: rgba(11, 18, 26, 0.95);
+  width: 256px;
+  padding: 7px 11px;
+  background: rgba(11, 18, 26, 0.94);
   border: 1px solid var(--val-border-strong);
 }
 
@@ -1406,7 +2345,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 900;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1415,7 +2354,7 @@
 
 .val-progress-track {
   position: relative;
-  height: 9px;
+  height: 8px;
   background: #1f2e3d;
   overflow: hidden;
 }
@@ -1439,301 +2378,379 @@
   box-shadow: 0 0 8px var(--val-teal);
 }
 
-.val-kill-emblem {
-  padding: 6px 18px;
-  background: linear-gradient(90deg, rgba(255, 70, 85, 0.92), rgba(180, 32, 46, 0.95));
-  border: 1px solid #ffd1d5;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 900;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
-}
+/* ==========================================================================
+   BOTTOM-CENTER UNIFIED ICONIC RIOT VALORANT TACTICAL BAR
+   ========================================================================== */
 
-/* Spectator Banner */
-.val-spectator-bar {
-  position: absolute;
-  top: 108px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 6px 14px;
-  background: rgba(15, 25, 35, 0.94);
-  border: 1px solid var(--val-gold);
-  color: var(--val-gold);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  z-index: 23;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* Pointer Lock Resume Hint — unobtrusive pill above bottom HUD (never blocks center sightline!) */
-.val-lock-prompt {
+.val-tactical-dock {
   position: absolute;
   left: 50%;
-  bottom: 92px;
-  transform: translateX(-50%);
-  padding: 4px 12px;
-  background: rgba(15, 25, 35, 0.86);
-  border: 1px solid rgba(255, 70, 85, 0.5);
-  color: var(--val-alabaster);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  z-index: 21;
-}
-
-/* Bottom HUD Bar: Vitals (Left) · Abilities (Center) · Weapon & Ammo (Right) */
-.val-bottom-bar {
-  position: absolute;
-  left: 10px;
-  right: 10px;
   bottom: 10px;
-  display: grid;
-  grid-template-columns: 185px minmax(0, 1fr) 288px;
-  align-items: end;
-  gap: 8px;
-  z-index: 22;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 18px 7px;
+  background: rgba(11, 18, 26, 0.86);
+  border: 1px solid rgba(236, 232, 225, 0.16);
+  border-bottom: 2px solid rgba(0, 245, 212, 0.42);
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 100%, 0 100%);
+  z-index: 23;
 }
 
-.val-vitals-box {
-  background: rgba(12, 20, 29, 0.94);
-  border: 1px solid var(--val-border);
-  border-left: 3px solid var(--val-teal);
-  padding: 8px 11px;
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+/* Left Cluster: Shield + HP */
+.val-dock-vitals {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.val-dock-shield {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.val-dock-shield-num {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--val-teal);
+  line-height: 1;
+  min-width: 22px;
+}
+
+.val-dock-vsep {
+  width: 1px;
+  height: 30px;
+  background: rgba(236, 232, 225, 0.16);
+}
+
+.val-dock-hp-wrap {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 58px;
 }
 
-.val-vitals-nums {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.val-vital-group {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-}
-
-.val-vital-lbl {
-  font-size: 9px;
+.val-dock-hp-num {
+  font-size: 28px;
   font-weight: 900;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--val-muted);
-}
-
-.val-hp-val {
-  font-size: 26px;
-  font-weight: 900;
-  line-height: 1;
+  line-height: 0.95;
   color: #ffffff;
 }
 
-.val-hp-val.is-low {
+.val-dock-hp-num.is-low {
   color: var(--val-crimson);
 }
 
-.val-shield-val {
-  font-size: 18px;
-  font-weight: 900;
-  line-height: 1;
-  color: var(--val-teal);
-}
-
-.val-vital-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.val-bar-track {
-  height: 5px;
-  background: #203040;
+.val-dock-hp-track {
+  width: 58px;
+  height: 4px;
+  background: rgba(236, 232, 225, 0.14);
   overflow: hidden;
 }
 
-.val-bar-fill-hp {
+.val-dock-hp-fill {
   height: 100%;
   background: var(--val-alabaster);
   transition: width 90ms linear;
 }
 
-.val-bar-fill-hp.is-low {
+.val-dock-hp-fill.is-low {
   background: var(--val-crimson);
 }
 
-.val-bar-fill-shield {
-  height: 100%;
-  background: var(--val-teal);
-  transition: width 90ms linear;
-}
-
-/* Abilities Strip */
-.val-abilities-strip {
+/* Center Cluster: C, Q, E Square Icon Tiles + Angled Hexagonal Ultimate Core [X] */
+.val-dock-abilities {
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 7px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-left: 1px solid rgba(236, 232, 225, 0.14);
+  border-right: 1px solid rgba(236, 232, 225, 0.14);
 }
 
-.val-ab-slot {
+.val-dock-ab {
   position: relative;
-  min-width: 104px;
-  padding: 6px 8px 7px;
-  background: rgba(13, 22, 31, 0.94);
-  border: 1px solid var(--val-border);
-  color: var(--val-alabaster);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
+  padding: 3px 6px 4px;
+  border: 1px solid rgba(236, 232, 225, 0.12);
+  background: rgba(16, 26, 37, 0.78);
+  color: var(--val-alabaster);
   cursor: pointer;
-  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
+  min-width: 44px;
   transition:
     border-color 110ms ease,
     background-color 110ms ease;
 }
 
-.val-ab-slot.is-equipped {
+.val-dock-ab:hover {
+  border-color: rgba(236, 232, 225, 0.45);
+}
+
+.val-dock-ab.is-equipped {
   border-color: var(--val-crimson);
-  background: rgba(255, 70, 85, 0.24);
-  box-shadow: inset 0 -2px 0 var(--val-crimson);
+  background: rgba(255, 70, 85, 0.22);
 }
 
-.val-ab-slot.is-ult-ready {
-  border-color: var(--val-gold);
-  background: linear-gradient(180deg, rgba(245, 197, 66, 0.26) 0%, rgba(15, 25, 35, 0.95) 100%);
-  box-shadow: 0 0 14px rgba(245, 197, 66, 0.34);
+.val-dock-ab.is-empty {
+  opacity: 0.42;
 }
 
-.val-ab-slot.is-empty {
-  opacity: 0.45;
+.val-dock-ab-key {
+  font-size: 8.5px;
+  font-weight: 900;
+  color: var(--val-muted);
+  line-height: 1;
 }
 
-.val-ab-key {
-  font-size: 9.5px;
+.val-dock-ab-icon-box {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+}
+
+.val-dock-ab-cd {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(9, 14, 20, 0.78);
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--val-gold);
+}
+
+/* Central Angled Hexagonal Ultimate Slot [X] */
+.val-dock-ult-hex {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  min-width: 58px;
+}
+
+.val-ult-hex-shell {
+  width: 40px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: #1b2a38;
+  clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+  box-shadow: inset 0 0 0 1.5px rgba(236, 232, 225, 0.26);
+  transition: transform 120ms ease;
+}
+
+.val-dock-ult-hex:hover .val-ult-hex-shell {
+  transform: scale(1.06);
+}
+
+.val-dock-ult-hex.is-ready .val-ult-hex-shell {
+  background: linear-gradient(135deg, #00f5d4 0%, #f5c542 100%);
+  box-shadow: 0 0 18px rgba(0, 245, 212, 0.55);
+  animation: valUltPulse 1.5s infinite alternate;
+}
+
+.val-dock-ult-hex.is-equipped .val-ult-hex-shell {
+  background: var(--val-crimson);
+}
+
+@keyframes valUltPulse {
+  from {
+    filter: brightness(0.95);
+  }
+  to {
+    filter: brightness(1.18);
+  }
+}
+
+.val-dock-ult-key {
+  position: absolute;
+  top: -2px;
+  right: 6px;
+  font-size: 8.5px;
+  font-weight: 900;
+  padding: 0 3px;
+  background: #0f1923;
+  color: var(--val-gold);
+  border: 1px solid rgba(245, 197, 66, 0.45);
+}
+
+.val-dock-ult-pips {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.val-dock-ult-pip {
+  width: 5px;
+  height: 3.5px;
+  background: rgba(236, 232, 225, 0.16);
+}
+
+.val-dock-ult-pip.is-on {
+  background: var(--val-teal);
+}
+
+.val-dock-ult-hex.is-ready .val-dock-ult-pip.is-on {
+  background: var(--val-gold);
+}
+
+/* Right Cluster: Ammo + Weapon Title */
+.val-dock-ammo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 96px;
+}
+
+.val-dock-ammo-main {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  line-height: 0.95;
+}
+
+.val-dock-ammo-mag {
+  font-size: 28px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.val-dock-ammo-mag.is-low {
+  color: var(--val-crimson);
+}
+
+.val-dock-ammo-sep {
+  font-size: 13px;
+  color: var(--val-slate);
+  font-weight: 700;
+}
+
+.val-dock-ammo-res {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--val-muted);
+}
+
+.val-dock-ammo-melee {
+  font-size: 15px;
   font-weight: 900;
   color: var(--val-teal);
   letter-spacing: 0.08em;
 }
 
-.val-ab-name {
+.val-dock-weapon-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  width: 100%;
+}
+
+.val-dock-weapon-name {
   font-size: 9px;
-  font-weight: 800;
-  text-transform: uppercase;
-  white-space: nowrap;
-  max-width: 118px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.val-ult-pips {
-  display: flex;
-  gap: 2px;
-}
-
-.val-ult-pip {
-  width: 7px;
-  height: 4px;
-  background: #273748;
-}
-
-.val-ult-pip.is-on {
-  background: var(--val-gold);
-}
-
-/* Weapon & Ammo Box (Bottom-Right) */
-.val-weapon-box {
-  background: rgba(12, 20, 29, 0.94);
-  border: 1px solid var(--val-border);
-  border-right: 3px solid var(--val-crimson);
-  padding: 8px 11px;
-  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.val-ammo-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.val-weapon-title {
-  font-size: 11px;
   font-weight: 900;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--val-alabaster);
 }
 
-.val-ammo-nums {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-}
-
-.val-ammo-mag {
-  font-size: 24px;
-  font-weight: 900;
-  line-height: 1;
-  color: #ffffff;
-}
-
-.val-ammo-mag.is-low {
-  color: var(--val-crimson);
-}
-
-.val-ammo-res {
-  font-size: 12px;
+.val-dock-creds-mini {
+  font-size: 9.5px;
   font-weight: 800;
-  color: var(--val-muted);
+  color: var(--val-teal);
 }
 
-.val-loadout-strip {
+.val-dock-reload-track {
+  width: 48px;
+  height: 4px;
+  background: rgba(236, 232, 225, 0.16);
+  overflow: hidden;
+}
+
+.val-dock-reload-fill {
+  height: 100%;
+  background: var(--val-teal);
+}
+
+/* ==========================================================================
+   BOTTOM-RIGHT VERTICAL WEAPON SILHOUETTE STACK (1:1 RIOT VALORANT)
+   ========================================================================== */
+
+.val-weapon-stack {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
   display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 4px;
-  flex-wrap: wrap;
+  z-index: 23;
 }
 
-.val-slot-pill {
-  flex: 1 1 auto;
-  min-width: 56px;
-  padding: 3px 5px;
-  font-size: 9px;
-  font-weight: 800;
-  text-transform: uppercase;
-  background: #172432;
-  border: 1px solid rgba(236, 232, 225, 0.14);
+.val-weapon-stack-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 4px 8px 4px 12px;
+  background: rgba(11, 18, 26, 0.62);
+  border: 0;
+  border-right: 2px solid rgba(236, 232, 225, 0.16);
   color: var(--val-muted);
   cursor: pointer;
-  text-align: center;
-  white-space: nowrap;
+  min-width: 96px;
+  transition:
+    background-color 110ms ease,
+    border-color 110ms ease;
 }
 
-.val-slot-pill.is-active {
-  border-color: var(--val-crimson);
-  background: rgba(255, 70, 85, 0.22);
+.val-weapon-stack-row:hover:not(:disabled) {
+  background: rgba(22, 34, 46, 0.82);
+}
+
+.val-weapon-stack-row.is-active {
+  background: linear-gradient(90deg, rgba(11, 18, 26, 0.45) 0%, rgba(0, 245, 212, 0.2) 100%);
+  border-right: 3px solid var(--val-teal);
   color: #ffffff;
 }
 
-.val-slot-pill.is-spike {
-  border-color: var(--val-gold);
+.val-weapon-stack-row.is-spike {
+  background: linear-gradient(90deg, rgba(11, 18, 26, 0.55) 0%, rgba(245, 197, 66, 0.2) 100%);
+  border-right: 3px solid var(--val-gold);
+  cursor: default;
+}
+
+.val-stack-spike-lbl {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
   color: var(--val-gold);
+}
+
+.val-stack-key {
+  font-size: 9.5px;
+  font-weight: 900;
+  color: var(--val-muted);
+  min-width: 10px;
+  text-align: right;
+}
+
+.val-weapon-stack-row.is-active .val-stack-key {
+  color: var(--val-teal);
 }
 
 /* ==========================================================================
@@ -1784,7 +2801,7 @@
 }
 
 .val-scoreboard-card {
-  width: min(860px, 100%);
+  width: min(880px, 100%);
   max-height: 100%;
   overflow-y: auto;
   background: #0f1923;
@@ -1864,7 +2881,7 @@
 /* Settings Popover inside Top-Right HUD */
 .val-settings-pop {
   position: absolute;
-  top: 34px;
+  top: 30px;
   right: 0;
   width: 224px;
   padding: 10px 12px;
@@ -1886,20 +2903,42 @@
   color: var(--val-alabaster);
 }
 
-@media (max-width: 900px) {
+/* ==========================================================================
+   RESPONSIVE FALLBACKS
+   ========================================================================== */
+
+@media (max-width: 980px) {
   .val-lobby-grid {
     grid-template-columns: 1fr;
   }
 
-  .val-buy-columns {
+  .val-buy-modal.val-armory-modal {
+    overflow-y: auto;
+  }
+
+  .val-armory-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .val-bottom-bar {
-    grid-template-columns: 168px minmax(0, 1fr) 195px;
+  .val-armory-abilities-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .val-select-main {
+  .val-select-stage {
     grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+
+  .val-select-3d-window {
+    min-height: 120px;
+  }
+
+  .val-tactical-dock {
+    gap: 8px;
+    padding: 5px 10px;
+  }
+
+  .val-weapon-stack {
+    display: none;
   }
 }
