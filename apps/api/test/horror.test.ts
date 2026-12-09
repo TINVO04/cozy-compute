@@ -151,12 +151,12 @@ describe('VietProDev Horror API (server-authoritative rewards, tickets & leaderb
       payload: { userId: p2.id, partySize: 4, lobbyCode: coopTicket.body.lobbyCode },
     });
     const runCoop = startCoop.json() as { runId: string };
-    h.clock.now += 520_000;
+    h.clock.now += 480_000; // <= speedFastMs (8 min) -> full +200 speed bonus
     const compCoop = await h.app.inject({
       method: 'POST',
       url: '/internal/horror/complete',
       headers: { 'content-type': 'application/json', 'x-internal-secret': h.ctx.config.INTERNAL_SECRET },
-      payload: { runId: runCoop.runId, userId: p2.id, clearMs: 520_000, caughtCount: 0, partySize: 4 },
+      payload: { runId: runCoop.runId, userId: p2.id, clearMs: 480_000, caughtCount: 0, partySize: 4 },
     });
     expect(compCoop.statusCode).toBe(200);
     const sCoop = compCoop.json();
