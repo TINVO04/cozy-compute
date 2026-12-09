@@ -188,24 +188,28 @@ export abstract class WorldScene extends Phaser.Scene {
 
   private isWorldInputBlocked(allowWhileTyping = false): boolean {
     const ui = useUi.getState();
-    const caveUi = this.scene.key === 'cave' ? useCave.getState() : null;
-    return (
-      (this.scene.key === 'martial' && !!document.querySelector('.martial-backdrop')) ||
-      Boolean(caveUi?.blessingOpen || caveUi?.confirmAction) ||
+    if (
       ui.openModalCount > 0 ||
-      (!allowWhileTyping && typing()) ||
       ui.panel !== null ||
       ui.activity !== null ||
       ui.editingApartment ||
+      (!allowWhileTyping && typing()) ||
       Boolean(this.layer?.isSelfScripted?.())
-    );
+    ) {
+      return true;
+    }
+    if (this.scene.key === 'cave') {
+      const caveUi = useCave.getState();
+      if (caveUi.blessingOpen || caveUi.confirmAction) return true;
+    }
+    return this.scene.key === 'martial' && !!document.querySelector('.martial-backdrop');
   }
 
   create() {
     registerActiveWorldScene(this);
-    // Keep roundPixels on Tiled farm tilemaps to prevent seam lines; allow smooth sub-world-pixel
-    // scrolling on pre-baked maps (town, ocean, cave, interiors) to eliminate 2px camera judder.
-    this.cameras.main.setRoundPixels(this.scene.key === 'farm' || this.scene.key === 'farm_valley');
+    // Keep smooth sub-world-pixel scrolling across all worlds (including Farm / Farm Valley)
+    // so camera follow never suffers Math.floor(scrollX) judder.
+    this.cameras.main.setRoundPixels(false);
     this.cameras.main.setBackgroundColor('#2a2438');
     const kb = this.input.keyboard!;
     kb.disableGlobalCapture();
@@ -520,6 +524,46 @@ export abstract class WorldScene extends Phaser.Scene {
 export let townFishingController: InWorldFishingController | null = null;
 let townSelfPosProvider: (() => { x: number; y: number } | null) | null = null;
 
+const PLAZA_LANTERN_COLORS = [0xfef08a, 0xfbbf24, 0xfdba74, 0xfde68a] as const;
+const COMPANY_BLADE_COLORS = [0x34d399, 0x22d3ee, 0xfbbf24, 0x34d399, 0x38bdf8] as const;
+const COMPANY_MUG_CENTERS: readonly (readonly [number, number])[] = [
+  [147.3, 159],
+  [339.3, 159],
+];
+const DNTU_PETAL_ANCHORS: readonly (readonly [number, number])[] = [
+  [27 * TILE, 21.5 * TILE],
+  [33 * TILE, 21.5 * TILE],
+  [29.5 * TILE, 16.5 * TILE],
+  [31.5 * TILE, 18.5 * TILE],
+  [26.5 * TILE, 17.0 * TILE],
+  [34.0 * TILE, 17.5 * TILE],
+  [42 * TILE, 21 * TILE],
+  [41 * TILE, 24.5 * TILE],
+  [38.5 * TILE, 18.5 * TILE],
+  [21 * TILE, 16.5 * TILE],
+  [15.5 * TILE, 3 * TILE],
+  [21 * TILE, 2.5 * TILE],
+  [12.8 * TILE, 13 * TILE],
+  [18 * TILE, 27.5 * TILE],
+];
+const DNTU_PETAL_COLORS = [0xef4444, 0xf43f5e, 0xdc2626, 0xf97316, 0xfca5a5] as const;
+
+function demoEaseOut(u: number): number {
+  return 1 - (1 - u) * (1 - u);
+}
+
+function demoLerp(a: number, b: number, u: number): number {
+  return a + (b - a) * u;
+}
+
+function isReducedMotionInit(): boolean {
+  return (
+    useUi.getState().reducedMotion ||
+    (typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
+  );
+}
+
 export function getTownSelfPosition(): { x: number; y: number } {
   return townSelfPosProvider?.() ?? { x: 38 * 32, y: 27 * 32 };
 }
@@ -555,14 +599,7 @@ export class TownScene extends WorldScene {
   }> = [];
   private plazaRipples: Array<{ x: number; y: number; bornAt: number; duration: number }> = [];
   private lastLanternLaunchAt = 0;
-
-  private isReducedMotion(): boolean {
-    return (
-      useUi.getState().reducedMotion ||
-      (typeof window !== 'undefined' &&
-        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
-    );
-  }
+  private hadPlazaLanterns = false;
 
   private spawnPlazaLantern(payload: {
     userId?: string;
@@ -574,16 +611,15 @@ export class TownScene extends WorldScene {
     const now = this.time?.now ?? performance.now();
     const x = typeof payload.x === 'number' && Number.isFinite(payload.x) ? payload.x : 24 * TILE;
     const y = typeof payload.y === 'number' && Number.isFinite(payload.y) ? payload.y : 516;
-    const colors = [0xfef08a, 0xfbbf24, 0xfdba74, 0xfde68a];
     if (this.plazaLanterns.length >= 24) this.plazaLanterns.shift();
     this.plazaLanterns.push({
       x,
       y,
       bornAt: now,
-      duration: this.isReducedMotion() ? 1600 : 4200,
+      duration: useUi.getState().reducedMotion ? 1600 : 4200,
       driftX: (Math.random() - 0.5) * 28,
       riseY: 82 + Math.random() * 34,
-      hue: colors[Math.floor(Math.random() * colors.length)] ?? 0xfbbf24,
+      hue: PLAZA_LANTERN_COLORS[Math.floor(Math.random() * PLAZA_LANTERN_COLORS.length)] ?? 0xfbbf24,
       phase: Math.random() * Math.PI * 2,
     });
     for (let i = 0; i < 2; i++) {
@@ -601,11 +637,15 @@ export class TownScene extends WorldScene {
     const g = this.plazaLanternGfx;
     if (!g) return;
     if (this.plazaLanterns.length === 0 && this.plazaRipples.length === 0) {
-      g.clear();
+      if (this.hadPlazaLanterns) {
+        g.clear();
+        this.hadPlazaLanterns = false;
+      }
       return;
     }
+    this.hadPlazaLanterns = true;
     g.clear();
-    const reduced = this.isReducedMotion();
+    const reduced = useUi.getState().reducedMotion;
 
     // Expanding crystalline water ripple sparkles in the fountain basin
     for (let i = this.plazaRipples.length - 1; i >= 0; i--) {
@@ -686,6 +726,7 @@ export class TownScene extends WorldScene {
     this.exiting = false;
     this.lastBoatModel = '__init__';
     this.lastBarricadeToast = 0;
+    this.hadPlazaLanterns = false;
     this.spawnCooldownUntil = Date.now() + 1200;
     super.create();
   }
@@ -822,14 +863,24 @@ export class TownScene extends WorldScene {
       () => (net.room?.state as { serverTime?: number } | undefined)?.serverTime ?? 0,
     );
     if (!this.textures.exists('duck')) this.textures.addCanvas('duck', duckGrid().toCanvas(2));
-    // water shimmer
-    if (!useUi.getState().reducedMotion) {
+    // water shimmer (skipped under reducedMotion & graphicsQuality === 'performance')
+    if (!isReducedMotionInit()) {
       const shimmer = this.add.graphics().setDepth(-9);
       let tt = 0;
+      let shimmerCleared = true;
       this.time.addEvent({
         loop: true,
         delay: 120,
         callback: () => {
+          const ui = useUi.getState();
+          if (ui.reducedMotion || ui.graphicsQuality === 'performance') {
+            if (!shimmerCleared) {
+              shimmer.clear();
+              shimmerCleared = true;
+            }
+            return;
+          }
+          shimmerCleared = false;
           tt++;
           shimmer.clear();
           shimmer.fillStyle(0xd6f1fa, 0.7);
@@ -992,6 +1043,7 @@ export class TownScene extends WorldScene {
       this.plazaLanternGfx = null;
       this.plazaLanterns = [];
       this.plazaRipples = [];
+      this.hadPlazaLanterns = false;
       cleanupAtmosphere();
     });
     this.drawDeliveryMarker();
@@ -1278,17 +1330,11 @@ export class ApartmentScene extends WorldScene {
     phase: number;
   }> = [];
   private bindUnsubs: Array<() => void> = [];
+  private hadPartyGlow = false;
+  private lastPartyReducedMode: ApartmentPartyMode | null = null;
 
   constructor() {
     super('apartment');
-  }
-
-  private isReducedMotion(): boolean {
-    return (
-      useUi.getState().reducedMotion ||
-      (typeof window !== 'undefined' &&
-        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
-    );
   }
 
   protected worldSize() {
@@ -1404,7 +1450,7 @@ export class ApartmentScene extends WorldScene {
     const now = this.time?.now ?? performance.now();
     const roomW = APARTMENT_COLS * APT_TILE;
     const roomH = APARTMENT_ROWS * APT_TILE;
-    const reduced = this.isReducedMotion();
+    const reduced = useUi.getState().reducedMotion;
     const count = action === 'confetti' ? 24 : action === 'cheer' ? 14 : 16;
     const palette =
       action === 'toast'
@@ -1439,11 +1485,20 @@ export class ApartmentScene extends WorldScene {
     const g = this.partyGfx;
     if (!g) return;
     if (this.partyMode === 'none' && this.partyParticles.length === 0) {
-      g.clear();
+      if (this.hadPartyGlow) {
+        g.clear();
+        this.hadPartyGlow = false;
+        this.lastPartyReducedMode = null;
+      }
       return;
     }
+    const reduced = useUi.getState().reducedMotion;
+    if (reduced && this.partyParticles.length === 0 && this.lastPartyReducedMode === this.partyMode) {
+      return;
+    }
+    this.hadPartyGlow = true;
+    this.lastPartyReducedMode = reduced && this.partyParticles.length === 0 ? this.partyMode : null;
     g.clear();
-    const reduced = this.isReducedMotion();
     const roomW = APARTMENT_COLS * APT_TILE;
     const roomH = APARTMENT_ROWS * APT_TILE;
 
@@ -1601,6 +1656,8 @@ export class ApartmentScene extends WorldScene {
       this.partyParticles = [];
       this.partyMode = 'none';
       this.partyHearts = 0;
+      this.hadPartyGlow = false;
+      this.lastPartyReducedMode = null;
       this.floor = null;
       this.furniture = [];
       this.grid = null;
@@ -1749,7 +1806,7 @@ export class ApartmentScene extends WorldScene {
         .setBlendMode(Phaser.BlendModes.ADD)
         .setAlpha(0.12)
         .setDepth(2000);
-      if (!this.isReducedMotion()) {
+      if (!isReducedMotionInit()) {
         this.tweens.add({
           targets: this.roomGlow,
           alpha: { from: 0.09, to: 0.15 },
@@ -1964,6 +2021,8 @@ abstract class InteriorScene extends WorldScene {
 export class CompanyScene extends InteriorScene {
   protected override integerZoom = true;
   private ambientGfx: Phaser.GameObjects.Graphics | null = null;
+  private lastAmbientDrawAt = -Infinity;
+  private drewReducedAmbient = false;
 
   constructor() {
     super('company');
@@ -1981,16 +2040,8 @@ export class CompanyScene extends InteriorScene {
     return room.name === 'company';
   }
 
-  private isReducedMotion(): boolean {
-    return (
-      useUi.getState().reducedMotion ||
-      (typeof window !== 'undefined' &&
-        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
-    );
-  }
-
   private spawnPixelBurst(x: number, y: number, colors: readonly number[], count = 8) {
-    const reduced = this.isReducedMotion();
+    const reduced = useUi.getState().reducedMotion;
     for (let i = 0; i < count; i++) {
       const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.45 - 0.22);
       const dist = 9 + Math.random() * 13;
@@ -2021,21 +2072,30 @@ export class CompanyScene extends InteriorScene {
     this.renderAmbientEffects(time);
   }
 
-  private renderAmbientEffects(time: number) {
+  private renderAmbientEffects(time: number, force = false) {
     const g = this.ambientGfx;
     if (!g) return;
+    const ui = useUi.getState();
+    const reduced = force ? isReducedMotionInit() : ui.reducedMotion;
+    if (reduced) {
+      if (this.drewReducedAmbient && !force) return;
+      this.drewReducedAmbient = true;
+    } else {
+      this.drewReducedAmbient = false;
+      const cadence = ui.graphicsQuality === 'performance' ? 90 : 50;
+      if (!force && time - this.lastAmbientDrawAt < cadence) return;
+    }
+    this.lastAmbientDrawAt = time;
     g.clear();
-    const reduced = this.isReducedMotion();
 
     // 1. Live Smoked-Glass Server Rack LEDs with subtle glowing halos across all 5 blades (0 tweens!)
-    const bladeColors = [0x34d399, 0x22d3ee, 0xfbbf24, 0x34d399, 0x38bdf8];
     for (let i = 0; i < 5; i++) {
       const by = 18 + i * 11;
       const tickA = reduced ? true : Math.floor(time / (260 + i * 75) + i * 3) % 3 !== 0;
       const tickB = reduced ? i % 2 === 0 : Math.floor(time / (180 + i * 55) + i * 5) % 2 === 0;
       const tickAlert = !reduced && i === 2 && Math.floor(time / 420) % 2 === 0;
       if (tickA) {
-        const colA = bladeColors[i]!;
+        const colA = COMPANY_BLADE_COLORS[i]!;
         g.fillStyle(colA, 0.22);
         g.fillCircle(43, by + 5, 3.4);
         g.fillStyle(colA, 0.96);
@@ -2138,12 +2198,8 @@ export class CompanyScene extends InteriorScene {
     }
 
     // Hot coffee mug steam wisps on Mr. Hải's desk (x≈147.3, y≈159) & Nguyệt Quế's desk (x≈339.3, y≈159)
-    const mugCenters: readonly [number, number][] = [
-      [147.3, 159],
-      [339.3, 159],
-    ];
-    for (let m = 0; m < mugCenters.length; m++) {
-      const [mx, my] = mugCenters[m]!;
+    for (let m = 0; m < COMPANY_MUG_CENTERS.length; m++) {
+      const [mx, my] = COMPANY_MUG_CENTERS[m]!;
       for (let i = 0; i < 3; i++) {
         const cycle = (((time * 0.00046 + i * 0.333 + m * 0.21) % 1) + 1) % 1;
         const wx = mx + Math.sin(time * 0.0026 + i * 2.1 + m) * 2.1;
@@ -2172,7 +2228,9 @@ export class CompanyScene extends InteriorScene {
   }
 
   protected buildWorld() {
-    const reducedMotion = this.isReducedMotion();
+    const reducedMotion = isReducedMotionInit();
+    this.lastAmbientDrawAt = -Infinity;
+    this.drewReducedAmbient = false;
     const fontFamily = 'Inter Variable, Inter, system-ui, sans-serif';
 
     // 1. Office background texture (supports both 512×352 and 2× HD 1024×704 cleanly!)
@@ -2383,10 +2441,12 @@ export class CompanyScene extends InteriorScene {
 
     // 3. Lightweight Live Atmosphere Graphics Overlay (Server LEDs, Espresso Steam, Sunlight Motes)
     this.ambientGfx = this.add.graphics().setDepth(1900);
-    this.renderAmbientEffects(0);
+    this.renderAmbientEffects(0, true);
     bindSceneCleanup(this, () => {
       this.ambientGfx?.destroy();
       this.ambientGfx = null;
+      this.lastAmbientDrawAt = -Infinity;
+      this.drewReducedAmbient = false;
     });
 
     // 4. Interactive Whiteboard Zone
@@ -2481,6 +2541,8 @@ export class UniversityScene extends InteriorScene {
   private welcomeShown = false;
   private personContainers = new Map<string, Phaser.GameObjects.Container>();
   private ambientGfx: Phaser.GameObjects.Graphics | null = null;
+  private lastAmbientDrawAt = -Infinity;
+  private drewReducedAmbient = false;
 
   constructor() {
     super('university');
@@ -2505,16 +2567,8 @@ export class UniversityScene extends InteriorScene {
     return room.name === 'university';
   }
 
-  private isReducedMotion(): boolean {
-    return (
-      useUi.getState().reducedMotion ||
-      (typeof window !== 'undefined' &&
-        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
-    );
-  }
-
   private spawnPixelBurst(x: number, y: number, colors: readonly number[], count = 10) {
-    const reduced = this.isReducedMotion();
+    const reduced = useUi.getState().reducedMotion;
     for (let i = 0; i < count; i++) {
       const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.4 - 0.2);
       const dist = 10 + Math.random() * 16;
@@ -2545,11 +2599,21 @@ export class UniversityScene extends InteriorScene {
     this.renderCampusAtmosphere(time);
   }
 
-  private renderCampusAtmosphere(time: number) {
+  private renderCampusAtmosphere(time: number, force = false) {
     const g = this.ambientGfx;
     if (!g) return;
+    const ui = useUi.getState();
+    const reduced = force ? isReducedMotionInit() : ui.reducedMotion;
+    if (reduced) {
+      if (this.drewReducedAmbient && !force) return;
+      this.drewReducedAmbient = true;
+    } else {
+      this.drewReducedAmbient = false;
+      const cadence = ui.graphicsQuality === 'performance' ? 90 : 50;
+      if (!force && time - this.lastAmbientDrawAt < cadence) return;
+    }
+    this.lastAmbientDrawAt = time;
     g.clear();
-    const reduced = this.isReducedMotion();
 
     // 1. Subtle warm sunlit glow pools around central Khu A DNTU Emblem Courtyard & North Park
     const sunPulse = reduced ? 0.075 : 0.06 + 0.03 * Math.sin(time * 0.0016);
@@ -2597,32 +2661,15 @@ export class UniversityScene extends InteriorScene {
     if (reduced) return;
 
     // 4. Gently drifting red phượng vĩ (flamboyant) petals floating lazily across courtyard & trees!
-    const petalAnchors: [number, number][] = [
-      [27 * TILE, 21.5 * TILE],
-      [33 * TILE, 21.5 * TILE],
-      [29.5 * TILE, 16.5 * TILE],
-      [31.5 * TILE, 18.5 * TILE],
-      [26.5 * TILE, 17.0 * TILE],
-      [34.0 * TILE, 17.5 * TILE],
-      [42 * TILE, 21 * TILE],
-      [41 * TILE, 24.5 * TILE],
-      [38.5 * TILE, 18.5 * TILE],
-      [21 * TILE, 16.5 * TILE],
-      [15.5 * TILE, 3 * TILE],
-      [21 * TILE, 2.5 * TILE],
-      [12.8 * TILE, 13 * TILE],
-      [18 * TILE, 27.5 * TILE],
-    ];
-    const petalColors = [0xef4444, 0xf43f5e, 0xdc2626, 0xf97316, 0xfca5a5];
     for (let i = 0; i < 28; i++) {
-      const [ax, ay] = petalAnchors[i % petalAnchors.length]!;
+      const [ax, ay] = DNTU_PETAL_ANCHORS[i % DNTU_PETAL_ANCHORS.length]!;
       const speed = 0.00014 + (i % 5) * 0.000025;
       const life = (((time * speed + i * 0.193) % 1) + 1) % 1;
       const sway = Math.sin(time * 0.002 + i * 1.7) * 14;
       const px = ax + ((i * 23) % 64) - 32 + sway + life * 26;
       const py = ay - 36 + life * 72;
       const alpha = Math.sin(life * Math.PI) * 0.88;
-      const col = petalColors[i % petalColors.length]!;
+      const col = DNTU_PETAL_COLORS[i % DNTU_PETAL_COLORS.length]!;
       g.fillStyle(col, alpha);
       const pw = i % 2 === 0 ? 3 : 2;
       const ph = Math.sin(time * 0.006 + i) > 0 ? 2 : 1;
@@ -2631,7 +2678,9 @@ export class UniversityScene extends InteriorScene {
   }
 
   protected buildWorld() {
-    const reducedMotion = this.isReducedMotion();
+    const reducedMotion = isReducedMotionInit();
+    this.lastAmbientDrawAt = -Infinity;
+    this.drewReducedAmbient = false;
     const fontFamily = 'Inter Variable, Inter, system-ui, sans-serif';
 
     // 1. DNTU Grand Campus Ground Canvas (1536×1024 — Grass, Paved Roads, Mosaic Courtyard, Sports Pitches)
@@ -2825,10 +2874,12 @@ export class UniversityScene extends InteriorScene {
       .setDepth(2000);
 
     this.ambientGfx = this.add.graphics().setDepth(2100);
-    this.renderCampusAtmosphere(0);
+    this.renderCampusAtmosphere(0, true);
     bindSceneCleanup(this, () => {
       this.ambientGfx?.destroy();
       this.ambientGfx = null;
+      this.lastAmbientDrawAt = -Infinity;
+      this.drewReducedAmbient = false;
     });
 
     // 7. Interactive Library & Information Center (Khu C)
@@ -3437,6 +3488,8 @@ export class BidaScene extends InteriorScene {
   private personContainers = new Map<string, Phaser.GameObjects.Container>();
   private demoGfx: Phaser.GameObjects.Graphics | null = null;
   private demoElapsed = 0;
+  private demoDrawAccMs = 0;
+  private drewReducedDemo = false;
   private emitSteamFn: (() => void) | null = null;
 
   constructor(key = 'bida') {
@@ -3462,8 +3515,22 @@ export class BidaScene extends InteriorScene {
 
   override update(time: number, delta: number) {
     super.update(time, delta);
-    if (this.demoGfx && !useUi.getState().reducedMotion) {
-      this.demoElapsed += Math.min(delta, 50) * 0.001;
+    if (!this.demoGfx) return;
+    const ui = useUi.getState();
+    if (ui.reducedMotion) {
+      if (!this.drewReducedDemo) {
+        this.drewReducedDemo = true;
+        this.renderLiveDemoOverlay(this.demoElapsed);
+      }
+      return;
+    }
+    this.drewReducedDemo = false;
+    const stepMs = Math.min(delta, 50);
+    this.demoElapsed += stepMs * 0.001;
+    this.demoDrawAccMs += stepMs;
+    const cadence = ui.graphicsQuality === 'performance' ? 90 : 50;
+    if (this.demoDrawAccMs >= cadence) {
+      this.demoDrawAccMs = 0;
       this.renderLiveDemoOverlay(this.demoElapsed);
     }
   }
@@ -3508,8 +3575,8 @@ export class BidaScene extends InteriorScene {
     if (!g) return;
     g.clear();
 
-    const easeOut = (u: number) => 1 - (1 - u) * (1 - u);
-    const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
+    const easeOut = demoEaseOut;
+    const lerp = demoLerp;
 
     const drawMiniBall = (bx: number, by: number, color: number, rad: number, striped = false, alpha = 1) => {
       g.fillStyle(0x050a0e, 0.46 * alpha);
@@ -3797,8 +3864,10 @@ export class BidaScene extends InteriorScene {
   }
 
   protected buildWorld() {
-    const reducedMotion = useUi.getState().reducedMotion;
+    const reducedMotion = isReducedMotionInit();
     this.demoElapsed = 0;
+    this.demoDrawAccMs = 0;
+    this.drewReducedDemo = false;
     this.demoGfx = null;
     this.emitSteamFn = null;
 
@@ -5095,10 +5164,17 @@ export class FarmScene extends WorldScene {
   }
 
   protected override onBind(room: Room) {
+    if (this.layer?.self) {
+      this.cameras.main.startFollow(this.layer.self.container, false, 0.16, 0.16);
+    }
+    this.cameras.main.setRoundPixels(false);
     this.farmWorld?.onBind(room);
   }
 
   override update(time: number, delta: number) {
+    if (this.cameras.main.roundPixels) {
+      this.cameras.main.setRoundPixels(false);
+    }
     super.update(time, delta);
     this.farmWorld?.update(time, delta);
   }
@@ -5206,10 +5282,17 @@ export class FarmValleyScene extends WorldScene {
   }
 
   protected override onBind(room: Room) {
+    if (this.layer?.self) {
+      this.cameras.main.startFollow(this.layer.self.container, false, 0.16, 0.16);
+    }
+    this.cameras.main.setRoundPixels(false);
     this.farmWorld?.onBind(room);
   }
 
   override update(time: number, delta: number) {
+    if (this.cameras.main.roundPixels) {
+      this.cameras.main.setRoundPixels(false);
+    }
     super.update(time, delta);
     this.farmWorld?.update(time, delta);
   }

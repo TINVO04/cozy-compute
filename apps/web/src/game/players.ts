@@ -42,13 +42,13 @@ import { ensureWingTexture, WING_FLAP_CONFIG } from '../art/wing-textures';
 import { isRightClickPointer } from './farm-pointer';
 import {
   AdaptiveCrowdController,
-  buildPaddedViewport,
   type AvatarLodTier,
   type CrowdFrameSummary,
   type PeerPositionRef,
+  type ViewportRect,
 } from './crowd-lod';
 
-/** Pre-baked tiny white textures tinted via Image.setTint so sparkles & motes batch into 1 WebGL draw call. */
+/** Pre-baked tiny white textures tinted via Image.setTint so sparkles, halos & motes batch into 1 WebGL draw call. */
 function ensureSharedAvatarVfxTextures(scene: Phaser.Scene): boolean {
   if (!scene.textures) return false;
   if (!scene.textures.exists('vfx:sparkle_star') && typeof document !== 'undefined') {
@@ -97,7 +97,62 @@ function ensureSharedAvatarVfxTextures(scene: Phaser.Scene): boolean {
       scene.textures.addCanvas('vfx:glow_mote', c);
     }
   }
-  if (!scene.textures.exists('vfx:avatar_shadow')) {
+  if (!scene.textures.exists('vfx:aura_glow') && typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(0.45, 'rgba(255,255,255,0.72)');
+      grad.addColorStop(0.75, 'rgba(255,255,255,0.28)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
+      scene.textures.addCanvas('vfx:aura_glow', c);
+    }
+  }
+  if (!scene.textures.exists('vfx:aura_ring') && typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(32, 32, 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(32, 32, 26, 0, Math.PI * 2);
+      ctx.stroke();
+      scene.textures.addCanvas('vfx:aura_ring', c);
+    }
+  }
+  if (!scene.textures.exists('vfx:sunburst_rays') && typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      const rays = 8;
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < rays; i++) {
+        const ang = (i / rays) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(32 + Math.cos(ang) * 7, 32 + Math.sin(ang) * 7);
+        ctx.lineTo(32 + Math.cos(ang) * 30, 32 + Math.sin(ang) * 30);
+        ctx.stroke();
+      }
+      scene.textures.addCanvas('vfx:sunburst_rays', c);
+    }
+  }
+  if (!scene.textures.exists('vfx:avatar_shadow') && typeof document !== 'undefined') {
     const c = document.createElement('canvas');
     c.width = 24;
     c.height = 10;
@@ -110,7 +165,12 @@ function ensureSharedAvatarVfxTextures(scene: Phaser.Scene): boolean {
       scene.textures.addCanvas('vfx:avatar_shadow', c);
     }
   }
-  return scene.textures.exists('vfx:sparkle_star') && scene.textures.exists('vfx:glow_mote');
+  return (
+    scene.textures.exists('vfx:sparkle_star') &&
+    scene.textures.exists('vfx:glow_mote') &&
+    scene.textures.exists('vfx:aura_glow') &&
+    scene.textures.exists('vfx:aura_ring')
+  );
 }
 
 export interface AvatarFrameContext {
@@ -176,6 +236,8 @@ export class Avatar {
   breathSeed = 0;
   dustTimer = 0;
   heldFishContainer: Phaser.GameObjects.Container | null = null;
+  heldFishBackVfx: Phaser.GameObjects.Container | null = null;
+  heldFishFrontVfx: Phaser.GameObjects.Container | null = null;
   heldFishSprite: Phaser.GameObjects.Image | null = null;
   heldFishBaseY = 0;
   heldFishKey: string | null = null;
@@ -204,6 +266,14 @@ export class Avatar {
   private steamboatLights: SteamboatLights | null = null;
   private boatRowing: BoatRowingController | null = null;
   interpolation = new MovementInterpolation();
+  private hasPushedRemoteSnapshot = false;
+  private lastRemoteX = 0;
+  private lastRemoteY = 0;
+  private lastRemoteDir = 0;
+  private lastRemoteMoving = false;
+  private lastRemoteSimTime = -Infinity;
+  private lastSkippedSimTime = -Infinity;
+  private lastSkippedReceivedAt = 0;
   private animationState = '';
   vehicle = '';
   vehicleSprite: Phaser.GameObjects.Image | null = null;
@@ -262,6 +332,46 @@ export class Avatar {
     this.updateEquippedBackEffect();
   }
 
+  pushRemoteSnapshot(x: number, y: number, dir: number, moving: boolean, time: number, receivedAt: number) {
+    if (time <= this.lastRemoteSimTime) return;
+    // Skip redundant stationary snapshots for idle peers while keeping the first settle snapshot
+    // and bridging the latest skipped tick when movement resumes so interpolation stays jump-free.
+    if (
+      this.hasPushedRemoteSnapshot &&
+      !moving &&
+      !this.lastRemoteMoving &&
+      x === this.lastRemoteX &&
+      y === this.lastRemoteY &&
+      dir === this.lastRemoteDir
+    ) {
+      if (time > this.lastSkippedSimTime) {
+        this.lastSkippedSimTime = time;
+        this.lastSkippedReceivedAt = receivedAt;
+      }
+      return;
+    }
+    if (this.lastSkippedSimTime > this.lastRemoteSimTime && this.lastSkippedSimTime < time) {
+      this.interpolation.push(
+        {
+          x: this.lastRemoteX,
+          y: this.lastRemoteY,
+          dir: this.lastRemoteDir,
+          moving: false,
+          time: this.lastSkippedSimTime,
+        },
+        this.lastSkippedReceivedAt,
+      );
+    }
+    this.lastSkippedSimTime = -Infinity;
+    this.hasPushedRemoteSnapshot = true;
+    this.lastRemoteX = x;
+    this.lastRemoteY = y;
+    this.lastRemoteDir = dir;
+    this.lastRemoteMoving = moving;
+    this.lastRemoteSimTime = time;
+    this.interpolation.push({ x, y, dir, moving, time }, receivedAt);
+  }
+
   clearHeldFishEffects() {
     for (const t of this.heldFishTweens) {
       t.stop();
@@ -269,6 +379,8 @@ export class Avatar {
     }
     this.heldFishTweens = [];
     this.facingDependentEffects = [];
+    this.heldFishBackVfx = null;
+    this.heldFishFrontVfx = null;
   }
 
   clearRodEffects() {
@@ -361,6 +473,8 @@ export class Avatar {
     if (tier === 'lite') {
       // Keep avatar, wings silhouette, vehicle, boat, nameplate & bubbles crisp; mute secondary glow/mote tweens.
       this.backDecorContainer?.setVisible(false);
+      this.heldFishBackVfx?.setVisible(false);
+      this.heldFishFrontVfx?.setVisible(false);
       pauseAll(this.wingTweens, false);
       pauseAll(this.backTweens, true);
       pauseAll(this.rodTweens, true);
@@ -368,6 +482,8 @@ export class Avatar {
       pauseAll(this.heldFishTweens, true);
     } else {
       this.backDecorContainer?.setVisible(true);
+      this.heldFishBackVfx?.setVisible(true);
+      this.heldFishFrontVfx?.setVisible(true);
       pauseAll(this.wingTweens, false);
       pauseAll(this.backTweens, false);
       pauseAll(this.rodTweens, false);
@@ -415,22 +531,67 @@ export class Avatar {
     const sp = getSpeciesData(speciesId);
     const rarity = sp?.rarity ?? 'common';
     const reducedMotion = useUi.getState().reducedMotion;
+    const hasBatchedVfx = ensureSharedAvatarVfxTextures(this.scene);
 
-    // --- 1. BACKDROP AURA (Rendered BEHIND the fish sprite) ---
+    const backVfx = this.scene.add.container(0, 0);
+    this.heldFishBackVfx = backVfx;
+    this.heldFishContainer.add(backVfx);
+
+    const addAuraGlowLayer = (
+      parent: Phaser.GameObjects.Container,
+      w: number,
+      h: number,
+      color: number,
+      alpha: number,
+    ) => {
+      if (hasBatchedVfx) {
+        const img = this.scene.add.image(0, 0, 'vfx:aura_glow');
+        img.setTint(color);
+        img.setAlpha(alpha);
+        img.setScale(w / 64, h / 64);
+        parent.add(img);
+        return img;
+      }
+      const g = this.scene.add.graphics();
+      g.fillStyle(color, alpha);
+      g.fillEllipse(0, 0, w, h);
+      parent.add(g);
+      return g;
+    };
+
+    const addAuraRingLayer = (
+      parent: Phaser.GameObjects.Container,
+      w: number,
+      h: number,
+      color: number,
+      alpha: number,
+    ) => {
+      if (hasBatchedVfx) {
+        const img = this.scene.add.image(0, 0, 'vfx:aura_ring');
+        img.setTint(color);
+        img.setAlpha(alpha);
+        img.setScale(w / 52, h / 52);
+        parent.add(img);
+        return img;
+      }
+      const g = this.scene.add.graphics();
+      g.lineStyle(2, color, alpha);
+      g.strokeEllipse(0, 0, w, h);
+      parent.add(g);
+      return g;
+    };
+
+    // --- 1. BACKDROP AURA (Rendered BEHIND the fish sprite using shared batched textures) ---
     if (rarity === 'eternal') {
-      const aura = this.scene.add.graphics();
-      aura.fillStyle(0x581c87, 0.36);
-      aura.fillEllipse(0, 0, targetW * 1.65, targetH * 1.75);
-      aura.fillStyle(0xe879f9, 0.28);
-      aura.fillEllipse(0, 0, targetW * 1.32, targetH * 1.42);
-      this.heldFishContainer.add(aura);
+      const aura = this.scene.add.container(0, 0);
+      addAuraGlowLayer(aura, targetW * 1.65, targetH * 1.75, 0x581c87, 0.52);
+      addAuraGlowLayer(aura, targetW * 1.32, targetH * 1.42, 0xe879f9, 0.42);
+      backVfx.add(aura);
 
-      const astralRing = this.scene.add.graphics();
-      astralRing.lineStyle(2.2, 0xfde047, 0.82);
-      astralRing.strokeEllipse(0, 0, targetW * 1.48, targetH * 1.54);
-      astralRing.lineStyle(1.5, 0x67e8f9, 0.65);
-      astralRing.strokeEllipse(0, 0, targetW * 1.68, targetH * 1.24);
-      this.heldFishContainer.add(astralRing);
+      const astralRing = this.scene.add.container(0, 0);
+      addAuraRingLayer(astralRing, targetW * 1.48, targetH * 1.54, 0xfde047, 0.82);
+      addAuraRingLayer(astralRing, targetW * 1.68, targetH * 1.24, 0x67e8f9, 0.65);
+      backVfx.add(astralRing);
 
       if (!reducedMotion) {
         this.heldFishTweens.push(
@@ -454,19 +615,15 @@ export class Avatar {
         );
       }
     } else if (rarity === 'divine') {
-      const aura = this.scene.add.graphics();
-      aura.fillStyle(0xfef08a, 0.3);
-      aura.fillEllipse(0, 0, targetW * 1.58, targetH * 1.68);
-      aura.fillStyle(0xf8fafc, 0.45);
-      aura.fillEllipse(0, 0, targetW * 1.26, targetH * 1.36);
-      this.heldFishContainer.add(aura);
+      const aura = this.scene.add.container(0, 0);
+      addAuraGlowLayer(aura, targetW * 1.58, targetH * 1.68, 0xfef08a, 0.44);
+      addAuraGlowLayer(aura, targetW * 1.26, targetH * 1.36, 0xf8fafc, 0.54);
+      backVfx.add(aura);
 
-      const halo = this.scene.add.graphics();
-      halo.lineStyle(2, 0xfde68a, 0.85);
-      halo.strokeEllipse(0, 0, targetW * 1.42, targetH * 1.48);
-      halo.lineStyle(1.2, 0x38bdf8, 0.6);
-      halo.strokeEllipse(0, 0, targetW * 1.6, targetH * 1.2);
-      this.heldFishContainer.add(halo);
+      const halo = this.scene.add.container(0, 0);
+      addAuraRingLayer(halo, targetW * 1.42, targetH * 1.48, 0xfde68a, 0.85);
+      addAuraRingLayer(halo, targetW * 1.6, targetH * 1.2, 0x38bdf8, 0.6);
+      backVfx.add(halo);
 
       if (!reducedMotion) {
         this.heldFishTweens.push(
@@ -483,12 +640,10 @@ export class Avatar {
     } else if (rarity === 'sovereign' || rarity === 'defiant') {
       const color = rarity === 'sovereign' ? 0x67e8f9 : 0xfb7185;
       const accent = rarity === 'sovereign' ? 0xc4b5fd : 0xfde68a;
-      const halo = this.scene.add.graphics();
-      halo.lineStyle(2, color, 0.65);
-      halo.strokeEllipse(0, 0, targetW * 1.36, targetH * 1.5);
-      halo.lineStyle(1, accent, 0.5);
-      halo.strokeEllipse(0, 0, targetW * 1.56, targetH * 1.18);
-      this.heldFishContainer.add(halo);
+      const halo = this.scene.add.container(0, 0);
+      addAuraRingLayer(halo, targetW * 1.36, targetH * 1.5, color, 0.65);
+      addAuraRingLayer(halo, targetW * 1.56, targetH * 1.18, accent, 0.5);
+      backVfx.add(halo);
       if (!reducedMotion) {
         this.heldFishTweens.push(
           this.scene.tweens.add({
@@ -503,24 +658,31 @@ export class Avatar {
       }
     } else if (rarity === 'legendary') {
       // Golden Celestial Sunburst Corona
-      const aura = this.scene.add.graphics();
-      aura.fillStyle(0xd97706, 0.32);
-      aura.fillEllipse(0, 0, targetW * 1.6, targetH * 1.7);
-      aura.fillStyle(0xf59e0b, 0.48);
-      aura.fillEllipse(0, 0, targetW * 1.3, targetH * 1.4);
-      aura.fillStyle(0xfde047, 0.62);
-      aura.fillEllipse(0, 0, targetW * 1.05, targetH * 1.15);
-      this.heldFishContainer.add(aura);
+      const aura = this.scene.add.container(0, 0);
+      addAuraGlowLayer(aura, targetW * 1.6, targetH * 1.7, 0xd97706, 0.44);
+      addAuraGlowLayer(aura, targetW * 1.3, targetH * 1.4, 0xf59e0b, 0.56);
+      addAuraGlowLayer(aura, targetW * 1.05, targetH * 1.15, 0xfde047, 0.65);
+      backVfx.add(aura);
 
-      const sunburst = this.scene.add.graphics();
-      const rays = 8;
       const rayLen = Math.max(targetW, targetH) * 0.72;
-      sunburst.lineStyle(2, 0xfef08a, 0.65);
-      for (let i = 0; i < rays; i++) {
-        const ang = (i / rays) * Math.PI * 2;
-        sunburst.lineBetween(0, 0, Math.cos(ang) * rayLen, Math.sin(ang) * rayLen * (targetH / targetW));
+      let sunburst: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+      if (hasBatchedVfx && this.scene.textures.exists('vfx:sunburst_rays')) {
+        const img = this.scene.add.image(0, 0, 'vfx:sunburst_rays');
+        img.setTint(0xfef08a);
+        img.setAlpha(0.7);
+        img.setScale((rayLen * 2) / 60, (rayLen * 2 * (targetH / targetW)) / 60);
+        sunburst = img;
+      } else {
+        const g = this.scene.add.graphics();
+        const rays = 8;
+        g.lineStyle(2, 0xfef08a, 0.65);
+        for (let i = 0; i < rays; i++) {
+          const ang = (i / rays) * Math.PI * 2;
+          g.lineBetween(0, 0, Math.cos(ang) * rayLen, Math.sin(ang) * rayLen * (targetH / targetW));
+        }
+        sunburst = g;
       }
-      this.heldFishContainer.add(sunburst);
+      backVfx.add(sunburst);
 
       if (!reducedMotion) {
         this.heldFishTweens.push(
@@ -545,19 +707,13 @@ export class Avatar {
       }
     } else if (rarity === 'epic') {
       // Cosmic Nebula Amethyst / Cyan Aura
-      const aura = this.scene.add.graphics();
-      aura.fillStyle(0x6b21a8, 0.3);
-      aura.fillEllipse(0, 0, targetW * 1.5, targetH * 1.6);
-      aura.fillStyle(0xa855f7, 0.45);
-      aura.fillEllipse(0, 0, targetW * 1.25, targetH * 1.35);
-      aura.fillStyle(0xe879f9, 0.55);
-      aura.fillEllipse(0, 0, targetW * 1.05, targetH * 1.15);
-      this.heldFishContainer.add(aura);
+      const aura = this.scene.add.container(0, 0);
+      addAuraGlowLayer(aura, targetW * 1.5, targetH * 1.6, 0x6b21a8, 0.42);
+      addAuraGlowLayer(aura, targetW * 1.25, targetH * 1.35, 0xa855f7, 0.54);
+      addAuraGlowLayer(aura, targetW * 1.05, targetH * 1.15, 0xe879f9, 0.6);
+      backVfx.add(aura);
 
-      const ring = this.scene.add.graphics();
-      ring.lineStyle(1.8, 0x38bdf8, 0.6);
-      ring.strokeEllipse(0, 0, targetW * 1.22, targetH * 1.28);
-      this.heldFishContainer.add(ring);
+      const ring = addAuraRingLayer(backVfx, targetW * 1.22, targetH * 1.28, 0x38bdf8, 0.6);
 
       if (!reducedMotion) {
         this.heldFishTweens.push(
@@ -582,14 +738,11 @@ export class Avatar {
       }
     } else if (rarity === 'rare') {
       // Shimmering Sapphire Aqua Aura
-      const aura = this.scene.add.graphics();
-      aura.fillStyle(0x0369a1, 0.28);
-      aura.fillEllipse(0, 0, targetW * 1.38, targetH * 1.48);
-      aura.fillStyle(0x0284c7, 0.42);
-      aura.fillEllipse(0, 0, targetW * 1.15, targetH * 1.25);
-      aura.fillStyle(0x38bdf8, 0.55);
-      aura.fillEllipse(0, 0, targetW * 0.95, targetH * 1.05);
-      this.heldFishContainer.add(aura);
+      const aura = this.scene.add.container(0, 0);
+      addAuraGlowLayer(aura, targetW * 1.38, targetH * 1.48, 0x0369a1, 0.4);
+      addAuraGlowLayer(aura, targetW * 1.15, targetH * 1.25, 0x0284c7, 0.5);
+      addAuraGlowLayer(aura, targetW * 0.95, targetH * 1.05, 0x38bdf8, 0.58);
+      backVfx.add(aura);
 
       if (!reducedMotion) {
         this.heldFishTweens.push(
@@ -612,37 +765,52 @@ export class Avatar {
     this.heldFishSprite.setDisplaySize(targetW, targetH);
     this.heldFishContainer.add(this.heldFishSprite);
 
-    // --- 3. FOREGROUND PARTICLES & SPARKLING STARS ---
-    const addSparkleStar = (relX: number, relY: number, color: number, size: number, delayMs: number) => {
-      const spk = this.scene.add.graphics();
-      const initialX = this.dir === 1 ? -relX : relX;
-      spk.x = initialX;
-      spk.y = relY;
-      spk.fillStyle(color, 1);
-      spk.beginPath();
-      spk.moveTo(0, -size);
-      spk.lineTo(size * 0.35, -size * 0.35);
-      spk.lineTo(size, 0);
-      spk.lineTo(size * 0.35, size * 0.35);
-      spk.lineTo(0, size);
-      spk.lineTo(-size * 0.35, size * 0.35);
-      spk.lineTo(-size, 0);
-      spk.lineTo(-size * 0.35, -size * 0.35);
-      spk.closePath();
-      spk.fillPath();
-      spk.fillStyle(0xffffff, 0.95);
-      spk.fillRect(-0.75, -0.75, 1.5, 1.5);
+    const frontVfx = this.scene.add.container(0, 0);
+    this.heldFishFrontVfx = frontVfx;
+    this.heldFishContainer.add(frontVfx);
 
-      this.heldFishContainer!.add(spk);
+    // --- 3. FOREGROUND PARTICLES & SPARKLING STARS (Batched via shared texture) ---
+    const addSparkleStar = (relX: number, relY: number, color: number, size: number, delayMs: number) => {
+      const initialX = this.dir === 1 ? -relX : relX;
+      let spk: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+      const baseScale = hasBatchedVfx ? size / 4.5 : 1;
+      if (hasBatchedVfx) {
+        const img = this.scene.add.image(initialX, relY, 'vfx:sparkle_star');
+        img.setBlendMode(Phaser.BlendModes.ADD);
+        img.setTint(color);
+        img.setScale(baseScale);
+        spk = img;
+      } else {
+        const g = this.scene.add.graphics();
+        g.x = initialX;
+        g.y = relY;
+        g.fillStyle(color, 1);
+        g.beginPath();
+        g.moveTo(0, -size);
+        g.lineTo(size * 0.35, -size * 0.35);
+        g.lineTo(size, 0);
+        g.lineTo(size * 0.35, size * 0.35);
+        g.lineTo(0, size);
+        g.lineTo(-size * 0.35, size * 0.35);
+        g.lineTo(-size, 0);
+        g.lineTo(-size * 0.35, -size * 0.35);
+        g.closePath();
+        g.fillPath();
+        g.fillStyle(0xffffff, 0.95);
+        g.fillRect(-0.75, -0.75, 1.5, 1.5);
+        spk = g;
+      }
+
+      frontVfx.add(spk);
       this.facingDependentEffects.push({ obj: spk, baseRelX: relX });
 
       if (!reducedMotion) {
-        spk.setScale(0.2);
+        spk.setScale(0.2 * baseScale);
         spk.setAlpha(0);
         const tw = this.scene.tweens.add({
           targets: spk,
-          scaleX: 1.25,
-          scaleY: 1.25,
+          scaleX: 1.25 * baseScale,
+          scaleY: 1.25 * baseScale,
           alpha: 1,
           y: relY - 4,
           yoyo: true,
@@ -653,6 +821,33 @@ export class Avatar {
         });
         this.heldFishTweens.push(tw);
       }
+    };
+
+    const addGlowingBeacon = (relX: number, relY: number, outerColor: number, radiusPx: number) => {
+      const startX = this.dir === 1 ? -relX : relX;
+      const beacon = this.scene.add.container(startX, relY);
+      if (hasBatchedVfx) {
+        const glow = this.scene.add.image(0, 0, 'vfx:aura_glow');
+        glow.setBlendMode(Phaser.BlendModes.ADD);
+        glow.setTint(outerColor);
+        glow.setAlpha(0.85);
+        glow.setScale((radiusPx * 2.2) / 64);
+        const core = this.scene.add.image(0, 0, 'vfx:glow_mote');
+        core.setBlendMode(Phaser.BlendModes.ADD);
+        core.setTint(0xffffff);
+        core.setScale(Math.max(0.75, radiusPx / 5));
+        beacon.add([glow, core]);
+      } else {
+        const g = this.scene.add.graphics();
+        g.fillStyle(outerColor, 0.85);
+        g.fillCircle(0, 0, radiusPx);
+        g.fillStyle(0xffffff, 1);
+        g.fillCircle(0, 0, Math.max(1.5, radiusPx * 0.45));
+        beacon.add(g);
+      }
+      frontVfx.add(beacon);
+      this.facingDependentEffects.push({ obj: beacon, baseRelX: relX });
+      return beacon;
     };
 
     if (rarity === 'eternal' || rarity === 'divine') {
@@ -715,29 +910,41 @@ export class Avatar {
       addSparkleStar(targetW * 0.25, targetH * 0.2, 0xffffff, 2, 400);
     }
 
-    // --- 4. SPECIES-SPECIFIC UNIQUE EFFECTS ---
+    // --- 4. SPECIES-SPECIFIC UNIQUE EFFECTS (Batched shared textures) ---
     if (speciesId === 'narwhal') {
       // Cá Kỳ Lân Bắt Sóng Wi-Fi: Expanding concentric Wi-Fi wave pulses from horn!
       const hornBaseX = targetW * 0.44;
       const hornBaseY = -targetH * 0.08;
+      const baseWaveScale = hasBatchedVfx ? 14 / 52 : 1;
 
       for (let w = 0; w < 3; w++) {
-        const wave = this.scene.add.graphics();
         const startX = this.dir === 1 ? -hornBaseX : hornBaseX;
-        wave.x = startX;
-        wave.y = hornBaseY;
-        wave.lineStyle(2.5, 0x38bdf8, 0.95);
-        wave.strokeCircle(0, 0, 7);
-        this.heldFishContainer.add(wave);
+        let wave: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+        if (hasBatchedVfx) {
+          const img = this.scene.add.image(startX, hornBaseY, 'vfx:aura_ring');
+          img.setBlendMode(Phaser.BlendModes.ADD);
+          img.setTint(0x38bdf8);
+          img.setAlpha(0.95);
+          img.setScale(baseWaveScale);
+          wave = img;
+        } else {
+          const g = this.scene.add.graphics();
+          g.x = startX;
+          g.y = hornBaseY;
+          g.lineStyle(2.5, 0x38bdf8, 0.95);
+          g.strokeCircle(0, 0, 7);
+          wave = g;
+        }
+        frontVfx.add(wave);
         this.facingDependentEffects.push({ obj: wave, baseRelX: hornBaseX });
 
         if (!reducedMotion) {
-          wave.setScale(0.25);
+          wave.setScale(0.25 * baseWaveScale);
           wave.setAlpha(0.95);
           const tw = this.scene.tweens.add({
             targets: wave,
-            scaleX: 2.8,
-            scaleY: 2.8,
+            scaleX: 2.8 * baseWaveScale,
+            scaleY: 2.8 * baseWaveScale,
             alpha: 0,
             repeat: -1,
             duration: 1500,
@@ -749,17 +956,7 @@ export class Avatar {
       }
 
       // Horn tip glowing beacon
-      const beacon = this.scene.add.graphics();
-      const beaconX = this.dir === 1 ? -hornBaseX : hornBaseX;
-      beacon.x = beaconX;
-      beacon.y = hornBaseY;
-      beacon.fillStyle(0x38bdf8, 0.95);
-      beacon.fillCircle(0, 0, 4);
-      beacon.fillStyle(0xffffff, 1);
-      beacon.fillCircle(0, 0, 2);
-      this.heldFishContainer.add(beacon);
-      this.facingDependentEffects.push({ obj: beacon, baseRelX: hornBaseX });
-
+      const beacon = addGlowingBeacon(hornBaseX, hornBaseY, 0x38bdf8, 4);
       if (!reducedMotion) {
         const beaconTw = this.scene.tweens.add({
           targets: beacon,
@@ -777,19 +974,7 @@ export class Avatar {
       // Cá Lồng Đèn: Glowing pulsing deep-sea lantern beacon
       const bulbBaseX = targetW * 0.28;
       const bulbBaseY = -targetH * 0.44;
-
-      const lantern = this.scene.add.graphics();
-      const lanternX = this.dir === 1 ? -bulbBaseX : bulbBaseX;
-      lantern.x = lanternX;
-      lantern.y = bulbBaseY;
-      lantern.fillStyle(0xfde047, 0.45);
-      lantern.fillCircle(0, 0, 10);
-      lantern.fillStyle(0xfacc15, 0.85);
-      lantern.fillCircle(0, 0, 5);
-      lantern.fillStyle(0xffffff, 1);
-      lantern.fillCircle(0, 0, 2.5);
-      this.heldFishContainer.add(lantern);
-      this.facingDependentEffects.push({ obj: lantern, baseRelX: bulbBaseX });
+      const lantern = addGlowingBeacon(bulbBaseX, bulbBaseY, 0xfde047, 9);
 
       if (!reducedMotion) {
         const lanternTw = this.scene.tweens.add({
@@ -806,12 +991,28 @@ export class Avatar {
       }
     } else if (speciesId === 'electric_catfish' || speciesId === 'electric_eel') {
       // Crackling high-voltage lightning sparks
-      const sparks = this.scene.add.graphics();
-      sparks.lineStyle(1.5, 0xfef08a, 0.9);
-      sparks.lineBetween(-targetW * 0.25, -targetH * 0.2, targetW * 0.2, -targetH * 0.15);
-      sparks.lineStyle(1.5, 0x38bdf8, 0.9);
-      sparks.lineBetween(-targetW * 0.2, targetH * 0.2, targetW * 0.25, targetH * 0.15);
-      this.heldFishContainer.add(sparks);
+      const sparks = this.scene.add.container(0, 0);
+      if (hasBatchedVfx) {
+        const arcA = this.scene.add.image(-targetW * 0.03, -targetH * 0.17, 'vfx:sparkle_star');
+        arcA.setBlendMode(Phaser.BlendModes.ADD);
+        arcA.setTint(0xfef08a);
+        arcA.setScale((targetW * 0.45) / 14, 0.32);
+        arcA.setRotation(0.08);
+        const arcB = this.scene.add.image(targetW * 0.03, targetH * 0.17, 'vfx:sparkle_star');
+        arcB.setBlendMode(Phaser.BlendModes.ADD);
+        arcB.setTint(0x38bdf8);
+        arcB.setScale((targetW * 0.45) / 14, 0.32);
+        arcB.setRotation(-0.08);
+        sparks.add([arcA, arcB]);
+      } else {
+        const g = this.scene.add.graphics();
+        g.lineStyle(1.5, 0xfef08a, 0.9);
+        g.lineBetween(-targetW * 0.25, -targetH * 0.2, targetW * 0.2, -targetH * 0.15);
+        g.lineStyle(1.5, 0x38bdf8, 0.9);
+        g.lineBetween(-targetW * 0.2, targetH * 0.2, targetW * 0.25, targetH * 0.15);
+        sparks.add(g);
+      }
+      frontVfx.add(sparks);
 
       if (!reducedMotion) {
         this.heldFishTweens.push(
@@ -829,16 +1030,7 @@ export class Avatar {
       // Crown jewels sparkles atop giant duck head
       const crownX = targetW * 0.32;
       const crownY = -targetH * 0.42;
-      const crownGlow = this.scene.add.graphics();
-      const startX = this.dir === 1 ? -crownX : crownX;
-      crownGlow.x = startX;
-      crownGlow.y = crownY;
-      crownGlow.fillStyle(0xf59e0b, 0.85);
-      crownGlow.fillCircle(0, 0, 5);
-      crownGlow.fillStyle(0xffffff, 1);
-      crownGlow.fillCircle(0, 0, 2);
-      this.heldFishContainer.add(crownGlow);
-      this.facingDependentEffects.push({ obj: crownGlow, baseRelX: crownX });
+      const crownGlow = addGlowingBeacon(crownX, crownY, 0xf59e0b, 5);
 
       if (!reducedMotion) {
         this.heldFishTweens.push(
@@ -853,6 +1045,14 @@ export class Avatar {
             ease: 'Sine.easeInOut',
           }),
         );
+      }
+    }
+
+    if (this.lodTier === 'lite' || this.lodTier === 'offscreen') {
+      backVfx.setVisible(false);
+      frontVfx.setVisible(false);
+      for (let i = 0; i < this.heldFishTweens.length; i++) {
+        this.heldFishTweens[i]!.pause?.();
       }
     }
 
@@ -924,9 +1124,7 @@ export class Avatar {
     tip.fillCircle(0, 0, 1.2);
     this.rodGlowContainer.add(tip);
 
-    const reducedMotion =
-      useUi.getState().reducedMotion ||
-      (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const reducedMotion = useUi.getState().reducedMotion;
     if (!reducedMotion) {
       const tw = this.scene.tweens.add({
         targets: tip,
@@ -1854,7 +2052,32 @@ export class PlayerLayer {
   private world: { width: number; height: number; blockers: Rect[]; speed?: number };
   private $: ReturnType<typeof getStateCallbacks> | undefined;
   private crowdLod = new AdaptiveCrowdController();
+  private readonly remotePeerPool: PeerPositionRef[] = [];
   private remotePeersScratch: PeerPositionRef[] = [];
+  private readonly viewportScratch: ViewportRect = { left: 0, right: 0, top: 0, bottom: 0 };
+  private readonly selfCtxScratch: AvatarFrameContext = {
+    reducedMotion: false,
+    windSpeedKmh: 0,
+    lampBrightness: 0,
+    allowDust: true,
+    lod: 'full',
+  };
+  private readonly remoteFullCtxScratch: AvatarFrameContext = {
+    reducedMotion: false,
+    windSpeedKmh: 0,
+    lampBrightness: 0,
+    allowDust: true,
+    lod: 'full',
+  };
+  private readonly remoteLiteCtxScratch: AvatarFrameContext = {
+    reducedMotion: false,
+    windSpeedKmh: 0,
+    lampBrightness: 0,
+    allowDust: false,
+    lod: 'lite',
+  };
+  private lastSelfMoveX = Number.NaN;
+  private lastSelfMoveY = Number.NaN;
   private lastRealFrameAt = 0;
   public lastCrowdSummary: CrowdFrameSummary | null = null;
 
@@ -1884,6 +2107,8 @@ export class PlayerLayer {
           if (this.avatars.get(sid) === this.self) {
             this.self = null;
             this.prediction = null;
+            this.lastSelfMoveX = Number.NaN;
+            this.lastSelfMoveY = Number.NaN;
           }
           this.avatars.get(sid)?.destroy();
           this.avatars.delete(sid);
@@ -1917,10 +2142,7 @@ export class PlayerLayer {
           if (!this.$ && avatar && avatar === this.self && !this.scripted.has(sid)) {
             this.prediction?.reconcile(p, this.world);
           } else if (avatar && avatar !== this.self && s.simulationTime !== undefined) {
-            avatar.interpolation.push(
-              { x: p.x, y: p.y, dir: p.dir, moving: p.moving, time: s.simulationTime },
-              receivedAt,
-            );
+            avatar.pushRemoteSnapshot(p.x, p.y, p.dir, p.moving, s.simulationTime, receivedAt);
           }
         });
       }
@@ -1936,6 +2158,7 @@ export class PlayerLayer {
   }
 
   setWorldSpeed(speed: number) {
+    if (this.world.speed === speed) return;
     this.world = { ...this.world, speed };
   }
 
@@ -1981,13 +2204,16 @@ export class PlayerLayer {
         if (p.speed !== undefined) this.setWorldSpeed(p.speed);
         this.self = av;
         this.prediction = new MovementPrediction({ x: p.x, y: p.y });
+        this.lastSelfMoveX = Number.NaN;
+        this.lastSelfMoveY = Number.NaN;
         this.seq = p.seq;
         this.lastSent = null;
         this.sendAcc = 50;
-        const isTilemapScene = this.scene.scene.key === 'farm' || this.scene.scene.key === 'farm_valley';
         if (this.scene.scene.key !== 'apartment') {
-          this.scene.cameras.main.centerOn(p.x, p.y);
-          this.scene.cameras.main.startFollow(av.container, isTilemapScene, 0.16, 0.16);
+          const cam = this.scene.cameras.main;
+          cam.setRoundPixels(false);
+          cam.centerOn(p.x, p.y);
+          cam.startFollow(av.container, false, 0.24, 0.24);
         }
       }
       if (this.$) {
@@ -2109,12 +2335,19 @@ export class PlayerLayer {
         av.moving = moving;
         av.updateAnim();
       } else if (moving) av.updateAnim();
-      this.onSelfMove?.(next.x, next.y);
+      if (next.x !== this.lastSelfMoveX || next.y !== this.lastSelfMoveY) {
+        this.lastSelfMoveX = next.x;
+        this.lastSelfMoveY = next.y;
+        this.onSelfMove?.(next.x, next.y);
+      }
     }
-    // Keep camera follow frame-rate-independent across 60Hz/120Hz/144Hz displays and micro-hitches.
+    // Keep camera follow frame-rate-independent across 60Hz/120Hz/144Hz displays with zero sub-pixel lag judder.
     const cam = this.scene.cameras?.main;
     if (cam && this.self && this.scene.scene.key !== 'apartment') {
-      const followLerp = 1 - Math.exp(-10 * dt);
+      if (cam.roundPixels) cam.setRoundPixels(false);
+      const activeSpeed = this.world.speed ?? PLAYER_SPEED;
+      const followRate = activeSpeed > 220 ? 24 : 16;
+      const followLerp = 1 - Math.exp((-followRate * realDtMs) / 1000);
       cam.setLerp(followLerp, followLerp);
     }
     // Interpolate remote players, apply adaptive crowd LOD & camera culling, run micro-animations, and depth-sort visible avatars.
@@ -2122,12 +2355,20 @@ export class PlayerLayer {
 
     const ui = useUi.getState();
     const lighting = calculateBienHoaLighting(ui.weather.solarHour, ui.weather);
-    const viewport = buildPaddedViewport(cam?.worldView, 160);
+    let viewport: ViewportRect | null = null;
+    const worldView = cam?.worldView;
+    if (worldView && worldView.width > 0 && worldView.height > 0) {
+      this.viewportScratch.left = worldView.x - 160;
+      this.viewportScratch.right = worldView.x + worldView.width + 160;
+      this.viewportScratch.top = worldView.y - 160;
+      this.viewportScratch.bottom = worldView.y + worldView.height + 160;
+      viewport = this.viewportScratch;
+    }
     const focusX = this.self ? this.self.container.x : cam ? cam.worldView.centerX : 0;
     const focusY = this.self ? this.self.container.y : cam ? cam.worldView.centerY : 0;
 
     // 1. Advance positions for all remote players first so frustum culling checks current coordinates.
-    this.remotePeersScratch.length = 0;
+    let remoteCount = 0;
     for (const [sid, av] of this.avatars) {
       const motion = this.scripted.get(sid);
       if (motion) {
@@ -2139,8 +2380,13 @@ export class PlayerLayer {
         );
         if (t >= 1) {
           this.scripted.delete(sid);
-          if (sid === this.selfSessionId) this.prediction = new MovementPrediction(motion.to);
-          else av.target = { ...motion.to };
+          if (sid === this.selfSessionId) {
+            this.prediction = new MovementPrediction(motion.to);
+            this.lastSelfMoveX = Number.NaN;
+            this.lastSelfMoveY = Number.NaN;
+          } else {
+            av.target = { ...motion.to };
+          }
         }
       } else if (sid !== this.selfSessionId) {
         const sample = av.interpolation.sample(now);
@@ -2155,9 +2401,20 @@ export class PlayerLayer {
         }
       }
       if (sid !== this.selfSessionId) {
-        this.remotePeersScratch.push({ id: sid, x: av.container.x, y: av.container.y });
+        let entry = this.remotePeerPool[remoteCount];
+        if (!entry) {
+          entry = { id: sid, x: av.container.x, y: av.container.y };
+          this.remotePeerPool.push(entry);
+        } else {
+          entry.id = sid;
+          entry.x = av.container.x;
+          entry.y = av.container.y;
+        }
+        this.remotePeersScratch[remoteCount] = entry;
+        remoteCount++;
       }
     }
+    this.remotePeersScratch.length = remoteCount;
 
     // 2. Classify visible vs off-screen & full-VFX vs crowd-lite tiers once per frame.
     const { tiers, summary } = this.crowdLod.classify(
@@ -2169,28 +2426,27 @@ export class PlayerLayer {
     );
     this.lastCrowdSummary = summary;
 
-    // 3. Reuse a single per-frame context object (0 Zustand/lighting calls inside avatar loop).
-    const selfCtx: AvatarFrameContext = {
-      reducedMotion: ui.reducedMotion,
-      windSpeedKmh: ui.weather.windSpeedKmh,
-      lampBrightness: lighting.lampBrightness,
-      allowDust: true,
-      lod: 'full',
-    };
-    const peerFullCtx: AvatarFrameContext = {
-      reducedMotion: ui.reducedMotion,
-      windSpeedKmh: ui.weather.windSpeedKmh,
-      lampBrightness: lighting.lampBrightness,
-      allowDust: summary.allowRemoteDust,
-      lod: 'full',
-    };
-    const peerLiteCtx: AvatarFrameContext = {
-      reducedMotion: ui.reducedMotion,
-      windSpeedKmh: ui.weather.windSpeedKmh,
-      lampBrightness: lighting.lampBrightness,
-      allowDust: false,
-      lod: 'lite',
-    };
+    // 3. Reuse pre-allocated per-frame scratch context objects (0 heap allocations in hot loop).
+    const selfCtx = this.selfCtxScratch;
+    selfCtx.reducedMotion = ui.reducedMotion;
+    selfCtx.windSpeedKmh = ui.weather.windSpeedKmh;
+    selfCtx.lampBrightness = lighting.lampBrightness;
+    selfCtx.allowDust = true;
+    selfCtx.lod = 'full';
+
+    const peerFullCtx = this.remoteFullCtxScratch;
+    peerFullCtx.reducedMotion = ui.reducedMotion;
+    peerFullCtx.windSpeedKmh = ui.weather.windSpeedKmh;
+    peerFullCtx.lampBrightness = lighting.lampBrightness;
+    peerFullCtx.allowDust = summary.allowRemoteDust;
+    peerFullCtx.lod = 'full';
+
+    const peerLiteCtx = this.remoteLiteCtxScratch;
+    peerLiteCtx.reducedMotion = ui.reducedMotion;
+    peerLiteCtx.windSpeedKmh = ui.weather.windSpeedKmh;
+    peerLiteCtx.lampBrightness = lighting.lampBrightness;
+    peerLiteCtx.allowDust = false;
+    peerLiteCtx.lod = 'lite';
 
     for (const [sid, av] of this.avatars) {
       if (sid === this.selfSessionId) {

@@ -10,7 +10,7 @@ import {
 } from '../art/town-wind-props';
 import { useUi } from '../lib/store';
 
-function isReducedMotion(): boolean {
+function isReducedMotionInit(): boolean {
   return (
     useUi.getState().reducedMotion ||
     (typeof window !== 'undefined' &&
@@ -61,12 +61,16 @@ export class WindSystem {
   private petalPool: Phaser.GameObjects.Image[] = [];
   private lastAwningRedrawAt = 0;
   private lastGustTriggerAt = 0;
+  private lastPerfSwayAt = -Infinity;
+  private perfDeltaAcc = 0;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
   }
 
   init() {
+    this.lastPerfSwayAt = -Infinity;
+    this.perfDeltaAcc = 0;
     ensureFlagVietnamTextures(this.scene);
     ensureFlagDntuTextures(this.scene);
     ensureWindParticleTextures(this.scene);
@@ -305,18 +309,20 @@ export class WindSystem {
    * Environmental wind particles: Bougainvillea red petals and golden leaves.
    */
   private setupPetalParticles() {
-    if (isReducedMotion()) return;
+    if (isReducedMotionInit()) return;
 
     this.particleTimer = this.scene.time.addEvent({
       delay: 750,
       loop: true,
       callback: () => {
         if (!this.scene.sys || !this.scene.scene.isActive()) return;
-        const weather = useUi.getState().weather;
+        const ui = useUi.getState();
+        if (ui.reducedMotion) return;
+        const weather = ui.weather;
         const windKmh = weather.windSpeedKmh;
 
-        // Higher wind -> spawn more particles
-        const spawnCount = windKmh > 30 ? 3 : windKmh > 15 ? 2 : 1;
+        // Higher wind -> spawn more particles (capped under performance mode)
+        const spawnCount = ui.graphicsQuality === 'performance' ? 1 : windKmh > 30 ? 3 : windKmh > 15 ? 2 : 1;
 
         for (let i = 0; i < spawnCount; i++) {
           this.spawnWindPetal(windKmh);
@@ -326,10 +332,18 @@ export class WindSystem {
   }
 
   private spawnWindPetal(windKmh: number) {
-    if (
-      useUi.getState().graphicsQuality === 'performance' &&
-      this.petalPool.filter((p) => p.active).length >= 6
-    ) {
+    const isPerf = useUi.getState().graphicsQuality === 'performance';
+    let p: Phaser.GameObjects.Image | undefined;
+    let activeCount = 0;
+    for (let i = 0; i < this.petalPool.length; i++) {
+      const item = this.petalPool[i]!;
+      if (item.active) {
+        activeCount++;
+      } else if (!p) {
+        p = item;
+      }
+    }
+    if (isPerf && activeCount >= 6) {
       return;
     }
     const isLeaf = Math.random() < 0.25;
@@ -340,7 +354,6 @@ export class WindSystem {
     const startX = cam.worldView.x - 20 + Math.random() * (cam.worldView.width * 0.7);
     const startY = cam.worldView.y + Math.random() * cam.worldView.height;
 
-    let p = this.petalPool.find((item) => !item.active);
     if (!p) {
       if (this.petalPool.length >= 24) return;
       p = this.scene.add.image(startX, startY, tex).setOrigin(0.5, 0.5).setDepth(3000);
@@ -377,7 +390,19 @@ export class WindSystem {
   update(time: number, _delta: number) {
     const ui = useUi.getState();
     const weather = ui.weather;
-    const reducedMotion = isReducedMotion();
+    const reducedMotion = ui.reducedMotion;
+    const isPerf = ui.graphicsQuality === 'performance';
+
+    let effDelta = _delta;
+    if (isPerf) {
+      this.perfDeltaAcc += _delta;
+      if (time - this.lastPerfSwayAt < 50) return;
+      effDelta = this.perfDeltaAcc;
+      this.perfDeltaAcc = 0;
+      this.lastPerfSwayAt = time;
+    } else {
+      this.perfDeltaAcc = 0;
+    }
 
     const windKmh = weather.windSpeedKmh;
     const gustTriggered = weather.windGustTriggeredAt ?? 0;
@@ -395,7 +420,7 @@ export class WindSystem {
     // Natural oscillating gust wave
     const naturalGust = 1.0 + Math.sin(time * 0.001) * 0.25 + gustBoost;
 
-    // Camera frustum bounds (padded) to skip off-screen tree/curtain/awning math.
+    // Camera frustum bounds (padded) to skip off-screen tree/flag/curtain/awning/pinwheel math.
     const cam = this.scene.cameras?.main;
     const vw = cam && cam.worldView.width > 0 ? cam.worldView : null;
     const vpLeft = vw ? vw.x - 100 : -Infinity;
@@ -424,16 +449,19 @@ export class WindSystem {
       }
     }
 
-    // 2. Update Fluttering Flags (Frame rate & angle sway proportional to wind speed)
+    // 2. Update Fluttering Flags (only within camera viewport)
     const flagFps = Math.min(20, Math.max(6, Math.round(windKmh * 0.65 * naturalGust)));
-    for (const f of this.flags) {
-      const anim = f.sprite.anims.currentAnim;
+    const lift = Math.min(6, (windKmh / 24) * 3 * naturalGust);
+    const flagWave = reducedMotion ? 0 : Math.sin(time * 0.004) * 1.5 - lift;
+    for (let i = 0; i < this.flags.length; i++) {
+      const f = this.flags[i]!;
+      const sp = f.sprite;
+      if (sp.x < vpLeft || sp.x > vpRight || sp.y < vpTop || sp.y > vpBottom) continue;
+      const anim = sp.anims.currentAnim;
       if (anim) {
-        f.sprite.anims.timeScale = flagFps / 10;
+        sp.anims.timeScale = reducedMotion ? 0 : flagFps / 10;
       }
-      // Flag lift tilt in strong wind
-      const lift = Math.min(6, (windKmh / 24) * 3 * naturalGust);
-      f.sprite.angle = f.baseAngle + (Math.sin(time * 0.004) * 1.5 - lift);
+      sp.angle = f.baseAngle + flagWave;
     }
 
     // 3. Update Swaying Apartment Curtains (only when visible)
@@ -447,8 +475,9 @@ export class WindSystem {
       }
     }
 
-    // 4. Update Com Ga 68 Awning Fringe (throttled to ~15 FPS and culled when off-screen)
-    if (!reducedMotion && this.awningFringe && time - this.lastAwningRedrawAt >= 66) {
+    // 4. Update Com Ga 68 Awning Fringe (throttled to ~15 FPS, or 10 FPS in performance mode, culled off-screen)
+    const awningCadence = isPerf ? 100 : 66;
+    if (!reducedMotion && this.awningFringe && time - this.lastAwningRedrawAt >= awningCadence) {
       if (
         COMGA_AWNING_X + COMGA_AWNING_W >= vpLeft &&
         COMGA_AWNING_X <= vpRight &&
@@ -475,17 +504,23 @@ export class WindSystem {
       }
     }
 
-    // 5. Update Spinning Pinwheels on Vendor Carts (Rotates continuously in front of carts)
+    // 5. Update Spinning Pinwheels on Vendor Carts (frustum-culled)
     if (!reducedMotion && this.pinwheels.length > 0) {
-      const dtScale = _delta / 16.6;
+      const dtScale = effDelta / 16.6;
       const spinSpeed = (windKmh * 0.45 + 3.0) * dtScale;
-      for (const p of this.pinwheels) {
+      for (let i = 0; i < this.pinwheels.length; i++) {
+        const p = this.pinwheels[i]!;
+        if (p.sprite.x < vpLeft || p.sprite.x > vpRight || p.sprite.y < vpTop || p.sprite.y > vpBottom) {
+          continue;
+        }
         p.sprite.angle += spinSpeed * p.baseSpeed;
       }
     }
   }
 
   cleanup() {
+    this.lastPerfSwayAt = -Infinity;
+    this.perfDeltaAcc = 0;
     this.particleTimer?.destroy();
     this.particleTimer = null;
     this.petalPool.forEach((p) => p.destroy());

@@ -65,11 +65,20 @@ interface LightingRefs {
   lanternGlows: Phaser.GameObjects.Image[];
   kioskGlow: Phaser.GameObjects.Image | null;
   fountainGlow: Phaser.GameObjects.Image | null;
+  lampTweens: Phaser.Tweens.Tween[];
   lastTint: number;
   lastLampBrightness: number;
+  lastLampTweensPaused: boolean | null;
+}
+
+interface FireflyRefs {
+  sprites: Phaser.GameObjects.Image[];
+  tweens: Phaser.Tweens.Tween[];
+  lastHidden: boolean | null;
 }
 
 let activeLighting: LightingRefs | null = null;
+let activeFireflies: FireflyRefs | null = null;
 
 /**
  * Creates dynamic ambient darkness mask with illuminated light cutouts:
@@ -419,6 +428,7 @@ export function setupTownLighting(scene: Phaser.Scene) {
   const lampGlows: Phaser.GameObjects.Image[] = [];
   const lampPuddles: Phaser.GameObjects.Image[] = [];
   const lanternGlows: Phaser.GameObjects.Image[] = [];
+  const lampTweens: Phaser.Tweens.Tween[] = [];
 
   // 1. Streetlamp Halos & Ground Puddles (6 lamps)
   TOWN_LAMPS.forEach(({ x: tx, y: ty }) => {
@@ -447,25 +457,29 @@ export function setupTownLighting(scene: Phaser.Scene) {
 
     if (!reducedMotion) {
       const dur = 1600 + Math.random() * 800;
-      scene.tweens.add({
-        targets: glow,
-        scale: { from: 0.96, to: 1.05 },
-        duration: dur,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-        delay: Math.random() * 600,
-      });
-      scene.tweens.add({
-        targets: puddle,
-        scaleX: { from: 0.95, to: 1.05 },
-        scaleY: { from: 0.95, to: 1.05 },
-        duration: dur,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-        delay: Math.random() * 600,
-      });
+      lampTweens.push(
+        scene.tweens.add({
+          targets: glow,
+          scale: { from: 0.96, to: 1.05 },
+          duration: dur,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+          delay: Math.random() * 600,
+        }),
+      );
+      lampTweens.push(
+        scene.tweens.add({
+          targets: puddle,
+          scaleX: { from: 0.95, to: 1.05 },
+          scaleY: { from: 0.95, to: 1.05 },
+          duration: dur,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+          delay: Math.random() * 600,
+        }),
+      );
     }
   });
 
@@ -531,14 +545,16 @@ export function setupTownLighting(scene: Phaser.Scene) {
     .setAlpha(0.82);
 
   if (!reducedMotion) {
-    scene.tweens.add({
-      targets: kioskGlow,
-      scale: { from: 0.95, to: 1.08 },
-      duration: 1400,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut',
-    });
+    lampTweens.push(
+      scene.tweens.add({
+        targets: kioskGlow,
+        scale: { from: 0.95, to: 1.08 },
+        duration: 1400,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      }),
+    );
   }
 
   // 4. Central Fountain Crystalline Shimmer Glow
@@ -552,14 +568,16 @@ export function setupTownLighting(scene: Phaser.Scene) {
     .setAlpha(0.68);
 
   if (!reducedMotion) {
-    scene.tweens.add({
-      targets: fountainGlow,
-      scale: { from: 0.96, to: 1.06 },
-      duration: 2200,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut',
-    });
+    lampTweens.push(
+      scene.tweens.add({
+        targets: fountainGlow,
+        scale: { from: 0.96, to: 1.06 },
+        duration: 2200,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      }),
+    );
   }
 
   activeLighting = {
@@ -569,8 +587,10 @@ export function setupTownLighting(scene: Phaser.Scene) {
     lanternGlows,
     kioskGlow,
     fountainGlow,
+    lampTweens,
     lastTint: -1,
     lastLampBrightness: -1,
+    lastLampTweensPaused: null,
   };
 }
 
@@ -578,8 +598,30 @@ export function setupTownLighting(scene: Phaser.Scene) {
  * Updates dynamic ambient lighting filter and streetlamp intensity each frame.
  */
 export function updateAtmosphere(_scene: Phaser.Scene, _time: number, _delta: number) {
+  const ui = useUi.getState();
+  const isPerf = ui.graphicsQuality === 'performance';
+
+  // Pause/hide ADD-blend firefly tweens in performance mode or reducedMotion
+  if (activeFireflies) {
+    const hideFireflies = isPerf || ui.reducedMotion;
+    if (activeFireflies.lastHidden !== hideFireflies) {
+      activeFireflies.lastHidden = hideFireflies;
+      for (let i = 0; i < activeFireflies.sprites.length; i++) {
+        activeFireflies.sprites[i]!.setVisible(!hideFireflies);
+      }
+      for (let i = 0; i < activeFireflies.tweens.length; i++) {
+        const tw = activeFireflies.tweens[i]!;
+        if (hideFireflies) {
+          if (!tw.isPaused()) tw.pause();
+        } else if (tw.isPaused()) {
+          tw.resume();
+        }
+      }
+    }
+  }
+
   if (!activeLighting) return;
-  const weather = useUi.getState().weather;
+  const weather = ui.weather;
   const target = calculateBienHoaLighting(weather.solarHour, weather);
 
   // Smoothly blend ambient filter alpha and color, hiding full-map overlay when transparent
@@ -600,10 +642,24 @@ export function updateAtmosphere(_scene: Phaser.Scene, _time: number, _delta: nu
     activeLighting.ambientOverlay.setVisible(showAmbient);
   }
 
+  const lampsOn = target.lampBrightness >= 0.01;
+  // Pause streetlamp/puddle/kiosk/fountain breathing tweens during daytime (!lampsOn) or performance mode
+  const shouldPauseLampTweens = !lampsOn || isPerf || ui.reducedMotion;
+  if (activeLighting.lastLampTweensPaused !== shouldPauseLampTweens) {
+    activeLighting.lastLampTweensPaused = shouldPauseLampTweens;
+    for (let i = 0; i < activeLighting.lampTweens.length; i++) {
+      const tw = activeLighting.lampTweens[i]!;
+      if (shouldPauseLampTweens) {
+        if (!tw.isPaused()) tw.pause();
+      } else if (tw.isPaused()) {
+        tw.resume();
+      }
+    }
+  }
+
   // Dirty-check & hide all 42 ADD-blend lamps when daytime lampBrightness === 0 to avoid GPU batch flushes.
   if (Math.abs(target.lampBrightness - activeLighting.lastLampBrightness) >= 0.004) {
     activeLighting.lastLampBrightness = target.lampBrightness;
-    const lampsOn = target.lampBrightness >= 0.01;
     const lampAlpha = 0.82 * target.lampBrightness;
     for (let i = 0; i < activeLighting.lampGlows.length; i++) {
       const lamp = activeLighting.lampGlows[i]!;
@@ -636,6 +692,7 @@ export function updateAtmosphere(_scene: Phaser.Scene, _time: number, _delta: nu
 
 export function cleanupAtmosphere() {
   activeLighting = null;
+  activeFireflies = null;
 }
 
 /**
@@ -708,8 +765,11 @@ export function setupTownParticles(scene: Phaser.Scene) {
     });
   });
 
-  // 2. Ambient Floating Golden Fireflies / Pollen
+  // 2. Ambient Floating Golden Fireflies / Pollen (paused & hidden under graphicsQuality === 'performance')
   const FIREFLY_COUNT = 12;
+  const fireflySprites: Phaser.GameObjects.Image[] = [];
+  const fireflyTweens: Phaser.Tweens.Tween[] = [];
+  const startHidden = useUi.getState().graphicsQuality === 'performance';
   for (let i = 0; i < FIREFLY_COUNT; i++) {
     const startX = Math.random() * (MAP_WIDTH - 200) + 100;
     const startY = Math.random() * (MAP_HEIGHT - 180) + 90;
@@ -719,13 +779,14 @@ export function setupTownParticles(scene: Phaser.Scene) {
       .setScale(0.7 + Math.random() * 0.5)
       .setAlpha(0.25 + Math.random() * 0.5)
       .setBlendMode(Phaser.BlendModes.ADD)
+      .setVisible(!startHidden)
       .setDepth(3000); // float above players and props
 
     const driftDuration = 4000 + Math.random() * 3000;
     const targetX = startX + (Math.random() * 60 - 30);
     const targetY = startY + (Math.random() * 40 - 20);
 
-    scene.tweens.add({
+    const tw = scene.tweens.add({
       targets: firefly,
       x: targetX,
       y: targetY,
@@ -736,7 +797,15 @@ export function setupTownParticles(scene: Phaser.Scene) {
       ease: 'Sine.easeInOut',
       delay: Math.random() * 2000,
     });
+    if (startHidden) tw.pause();
+    fireflySprites.push(firefly);
+    fireflyTweens.push(tw);
   }
+  activeFireflies = {
+    sprites: fireflySprites,
+    tweens: fireflyTweens,
+    lastHidden: startHidden,
+  };
 
   // 3. Water Ripple Wavelets (around fountain and pier — frustum-culled & pooled)
   const ripplePool: Phaser.GameObjects.Image[] = [];
@@ -806,6 +875,10 @@ const MAX_DUST_POOL = 48;
 
 export function spawnFootstepDust(scene: Phaser.Scene, x: number, y: number) {
   if (!scene.sys || !scene.sys.displayList || !scene.scene.isActive()) return;
+  const ui = useUi.getState();
+  if (ui.reducedMotion) return;
+  const isPerf = ui.graphicsQuality === 'performance';
+  if (isPerf && Math.random() < 0.55) return;
   const cam = scene.cameras?.main;
   if (cam && cam.worldView.width > 0) {
     const vw = cam.worldView;
@@ -820,10 +893,22 @@ export function spawnFootstepDust(scene: Phaser.Scene, x: number, y: number) {
     dustPools.set(scene, pool);
     scene.events.once('shutdown', () => dustPools.delete(scene));
   }
-  let dust = pool.find((item) => !item.active);
+  let dust: Phaser.GameObjects.Image | undefined;
+  let activeCount = 0;
+  for (let i = 0; i < pool.length; i++) {
+    const item = pool[i]!;
+    if (item.active) {
+      activeCount++;
+    } else if (!dust) {
+      dust = item;
+    }
+  }
+  const poolCap = isPerf ? 12 : MAX_DUST_POOL;
+  if (activeCount >= poolCap) return;
   if (!dust) {
     if (pool.length >= MAX_DUST_POOL) return;
-    dust = scene.add.image(x, y, 'particle:dust').setOrigin(0.5, 0.5);
+    // Fixed integer depth (-5) prevents triggering Phaser full-scene depthSort() on every footstep!
+    dust = scene.add.image(x, y, 'particle:dust').setOrigin(0.5, 0.5).setDepth(-5);
     pool.push(dust);
   }
   dust
@@ -831,8 +916,7 @@ export function spawnFootstepDust(scene: Phaser.Scene, x: number, y: number) {
     .setVisible(true)
     .setPosition(x + (Math.random() * 6 - 3), y + 1)
     .setScale(0.6)
-    .setAlpha(0.5)
-    .setDepth(y - 1);
+    .setAlpha(0.5);
 
   const puff = dust;
   scene.tweens.add({
@@ -855,16 +939,39 @@ const wakePools = new WeakMap<Phaser.Scene, Phaser.GameObjects.Graphics[]>();
 
 export function spawnWaterWake(scene: Phaser.Scene, x: number, y: number, dir = 0) {
   if (!scene.sys || !scene.sys.displayList || !scene.scene.isActive()) return;
+  const ui = useUi.getState();
+  if (ui.reducedMotion) return;
+  const isPerf = ui.graphicsQuality === 'performance';
+  if (isPerf && Math.random() < 0.5) return;
+  const cam = scene.cameras?.main;
+  if (cam && cam.worldView.width > 0) {
+    const vw = cam.worldView;
+    if (x < vw.x - 64 || x > vw.x + vw.width + 64 || y < vw.y - 64 || y > vw.y + vw.height + 64) {
+      return;
+    }
+  }
   let pool = wakePools.get(scene);
   if (!pool) {
     pool = [];
     wakePools.set(scene, pool);
     scene.events.once('shutdown', () => wakePools.delete(scene));
   }
-  let wake = pool.find((item) => !item.active);
+  let wake: Phaser.GameObjects.Graphics | undefined;
+  let activeCount = 0;
+  for (let i = 0; i < pool.length; i++) {
+    const item = pool[i]!;
+    if (item.active) {
+      activeCount++;
+    } else if (!wake) {
+      wake = item;
+    }
+  }
+  const poolCap = isPerf ? 24 : 96;
+  if (activeCount >= poolCap) return;
   if (!wake) {
     if (pool.length >= 96) return;
-    wake = scene.add.graphics();
+    // Fixed integer depth (-7) avoids per-wake scene depthSort() churn!
+    wake = scene.add.graphics().setDepth(-7);
     pool.push(wake);
   }
   const dx = dir === 1 ? -1 : dir === 2 ? 1 : 0;
@@ -872,10 +979,7 @@ export function spawnWaterWake(scene: Phaser.Scene, x: number, y: number, dir = 
   wake.clear().lineStyle(1.5, 0xcce7de, 0.48);
   wake.beginPath().moveTo(-10, -7).lineTo(-5, 0).lineTo(5, 0).lineTo(10, -7).strokePath();
   wake.setActive(true).setVisible(true).setAlpha(1).setScale(1);
-  wake
-    .setPosition(x - dx * 20, y - dy * 20 + 4)
-    .setRotation(Math.atan2(-dx, dy))
-    .setDepth(y - 2);
+  wake.setPosition(x - dx * 20, y - dy * 20 + 4).setRotation(Math.atan2(-dx, dy));
   const ripple = wake;
 
   scene.tweens.add({

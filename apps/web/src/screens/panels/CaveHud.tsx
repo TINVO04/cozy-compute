@@ -52,7 +52,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { swordIcon } from '../../art/items';
 import { useCave } from '../../game/cave-state';
@@ -124,6 +124,300 @@ function BlessingGlyph({ id, size = 16 }: { id: CaveBlessingId; size?: number })
   }
 }
 
+let caveServerClockOffsetMs = 0;
+
+function caveEffectiveNow(): number {
+  return Date.now() + caveServerClockOffsetMs;
+}
+
+/**
+ * Isolated 100ms countdown hook used strictly by leaf cooldown widgets.
+ * Starts its interval ONLY while `untilMs > caveEffectiveNow()` and clears immediately upon expiry,
+ * eliminating 10Hz root re-renders of the full CaveHud tree during combat.
+ */
+function useLiveRemainingMs(untilMs: number): number {
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    if (untilMs <= 0 || untilMs - caveEffectiveNow() <= 0) return;
+
+    const id = window.setInterval(() => {
+      setTick((t) => t + 1);
+      if (untilMs - caveEffectiveNow() <= 0) {
+        window.clearInterval(id);
+      }
+    }, 100);
+
+    return () => window.clearInterval(id);
+  }, [untilMs]);
+
+  return untilMs > 0 ? Math.max(0, untilMs - caveEffectiveNow()) : 0;
+}
+
+/** One-shot expiry timer for short active status windows (guard / dodge invuln) without 10Hz polling. */
+function useActiveUntil(untilMs: number): boolean {
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const rem = untilMs - caveEffectiveNow();
+    if (untilMs <= 0 || rem <= 0) return;
+    const id = window.setTimeout(() => setTick((t) => t + 1), rem + 20);
+    return () => window.clearTimeout(id);
+  }, [untilMs]);
+
+  return untilMs > 0 && untilMs > caveEffectiveNow();
+}
+
+const CaveGuardBadge = memo(function CaveGuardBadge({ guardUntil }: { guardUntil: number }) {
+  const isGuarding = useActiveUntil(guardUntil);
+  if (!isGuarding) return null;
+  return (
+    <em className="cave-guard-tag">
+      <Shield size={10} aria-hidden="true" /> HỘ THÂN
+    </em>
+  );
+});
+
+const CaveComboCard = memo(function CaveComboCard({
+  count,
+  multiplier,
+  label,
+  expiresAt,
+}: {
+  count: number;
+  multiplier: number;
+  label: string;
+  expiresAt: number;
+}) {
+  const [bumpKey, setBumpKey] = useState(0);
+  const prevCountRef = useRef(0);
+
+  useEffect(() => {
+    if (count > prevCountRef.current && count > 0) {
+      setBumpKey((k) => k + 1);
+    }
+    prevCountRef.current = count;
+  }, [count]);
+
+  const remainingMs = useLiveRemainingMs(count > 0 && expiresAt > 0 ? expiresAt : 0);
+  const comboTimeLeftMs = expiresAt > 0 ? remainingMs : CAVE_COMBO.windowMs;
+  const comboActive = count > 0 && (expiresAt <= 0 || comboTimeLeftMs > 0);
+  if (!comboActive) return null;
+
+  const comboTimerRatio = Math.max(0, Math.min(1, comboTimeLeftMs / CAVE_COMBO.windowMs));
+  const comboTierLevel = multiplier >= 1.5 ? 4 : multiplier >= 1.35 ? 3 : multiplier >= 1.2 ? 2 : 1;
+
+  return (
+    <div
+      key={bumpKey}
+      className={`cave-combo-card tier-${comboTierLevel}`}
+      role="status"
+      aria-label={`Chuỗi liên kích ${count}, hệ số ${formatMultiplier(multiplier)}`}
+    >
+      <div className="cave-combo-main">
+        <div className="cave-combo-hits">
+          <strong className="tabular">{count}</strong>
+          <span>COMBO</span>
+        </div>
+        <div className="cave-combo-mult">
+          <b className="tabular">{formatMultiplier(multiplier)}</b>
+          {multiplier >= 1.5 ? (
+            <span className="cave-combo-crit-tag">CHÍ MẠNG</span>
+          ) : label ? (
+            <span className="cave-combo-label">{label}</span>
+          ) : null}
+        </div>
+      </div>
+      <div className="cave-combo-timer-track" aria-hidden="true">
+        <div className="cave-combo-timer-fill" style={{ transform: `scaleX(${comboTimerRatio})` }} />
+      </div>
+    </div>
+  );
+});
+
+const CaveSkillButton = memo(function CaveSkillButton({
+  skill,
+  keyLabel,
+  learned,
+  cooldownUntil,
+  lackEnergy,
+  isCasting,
+  anyCasting,
+  isDead,
+  connected,
+  onKeepFocus,
+}: {
+  skill: (typeof MARTIAL_SKILLS)[number];
+  keyLabel: string;
+  learned: boolean;
+  cooldownUntil: number;
+  lackEnergy: boolean;
+  isCasting: boolean;
+  anyCasting: boolean;
+  isDead: boolean;
+  connected: boolean;
+  onKeepFocus: (e: React.MouseEvent) => void;
+}) {
+  const remainingMs = useLiveRemainingMs(learned ? cooldownUntil : 0);
+  const seconds = remainingMs / 1000;
+  const cdRatio = Math.min(1, remainingMs / Math.max(1, skill.cooldown));
+  const statusText = !learned
+    ? 'Chưa học'
+    : seconds > 0
+      ? `${seconds.toFixed(1)}s`
+      : lackEnergy
+        ? 'Thiếu NL'
+        : `${skill.energy} NL`;
+
+  return (
+    <button
+      type="button"
+      className={`cave-skill ${isCasting ? 'is-casting' : ''} ${!learned ? 'is-locked is-unlearned' : ''}`}
+      style={{ '--skill-color': hexColor(skill.color) } as CSSProperties}
+      title={
+        learned
+          ? `[${keyLabel}] ${skill.name}: ${skill.description} (${statusText})`
+          : `[${keyLabel}] ${skill.name} (Chưa học · Ghé Đại hội Võ thuật Thị Trấn để học miễn phí!): ${skill.description}`
+      }
+      aria-label={`Phím ${keyLabel} · ${skill.name} · ${statusText}`}
+      disabled={!connected || (learned && (seconds > 0 || lackEnergy || anyCasting || isDead))}
+      onMouseDown={onKeepFocus}
+      onClick={() => {
+        if (!learned) {
+          play('error');
+          useUi.getState().toast({
+            kind: 'info',
+            title: `Chưa học chiêu ${skill.name}`,
+            body: 'Ghé Đại hội Võ thuật (Thị trấn) để học miễn phí!',
+          });
+          return;
+        }
+        sendCaveAction({ action: 'cast', skill: skill.id });
+      }}
+    >
+      <kbd>{keyLabel}</kbd>
+      {learned ? (
+        <span className="cave-skill-dot" aria-hidden="true" />
+      ) : (
+        <span className="cave-skill-lock" aria-hidden="true">
+          <Lock size={9} />
+        </span>
+      )}
+      <strong>{skill.name}</strong>
+      <small className="tabular">{statusText}</small>
+      {learned && seconds > 0 ? (
+        <span className="cave-cd-curtain" style={{ transform: `scaleY(${cdRatio})` }} aria-hidden="true" />
+      ) : null}
+    </button>
+  );
+});
+
+const CaveDodgeButton = memo(function CaveDodgeButton({
+  dodgeCooldownUntil,
+  dodgeInvulnUntil,
+  swiftDodge,
+  isDead,
+  connected,
+  onKeepFocus,
+}: {
+  dodgeCooldownUntil: number;
+  dodgeInvulnUntil: number;
+  swiftDodge: boolean;
+  isDead: boolean;
+  connected: boolean;
+  onKeepFocus: (e: React.MouseEvent) => void;
+}) {
+  const dodgeRemainingMs = useLiveRemainingMs(dodgeCooldownUntil);
+  const dodgeDurationMs = swiftDodge ? CAVE_DODGE.cooldownMs * 0.65 : CAVE_DODGE.cooldownMs;
+  const dodgeCdRatio = Math.min(1, dodgeRemainingMs / dodgeDurationMs);
+  const isDodgeInvuln = useActiveUntil(dodgeInvulnUntil);
+
+  return (
+    <button
+      type="button"
+      className={`cave-slot cave-slot-dodge ${isDodgeInvuln ? 'is-active' : ''}`}
+      disabled={!connected || isDead || dodgeRemainingMs > 0}
+      aria-label={
+        dodgeRemainingMs > 0
+          ? `Lướt né đang hồi ${(dodgeRemainingMs / 1000).toFixed(1)} giây`
+          : 'Lướt né (Shift)'
+      }
+      title="Lướt nhanh né đòn quái và nhận thoáng bất tử (Shift)"
+      onMouseDown={onKeepFocus}
+      onClick={() => sendCaveAction({ action: 'dodge' })}
+    >
+      <kbd>Shift</kbd>
+      <Wind size={15} aria-hidden="true" />
+      <span className="cave-slot-text">
+        <strong>Lướt Né</strong>
+        <small className="tabular">
+          {dodgeRemainingMs > 0 ? `${(dodgeRemainingMs / 1000).toFixed(1)}s` : 'Sẵn sàng'}
+        </small>
+      </span>
+      {dodgeRemainingMs > 0 ? (
+        <span
+          className="cave-cd-curtain"
+          style={{ transform: `scaleY(${dodgeCdRatio})` }}
+          aria-hidden="true"
+        />
+      ) : null}
+    </button>
+  );
+});
+
+const CavePotionButton = memo(function CavePotionButton({
+  potionCooldownUntil,
+  potions,
+  hpFull,
+  isDead,
+  connected,
+  onKeepFocus,
+}: {
+  potionCooldownUntil: number;
+  potions: number;
+  hpFull: boolean;
+  isDead: boolean;
+  connected: boolean;
+  onKeepFocus: (e: React.MouseEvent) => void;
+}) {
+  const potionRemainingMs = useLiveRemainingMs(potionCooldownUntil);
+  const potionCdRatio = Math.min(1, potionRemainingMs / CAVE_POTION.cooldownMs);
+
+  return (
+    <button
+      type="button"
+      className="cave-slot cave-slot-potion"
+      disabled={!connected || isDead || hpFull || potions <= 0 || potionRemainingMs > 0}
+      aria-label={`Uống Bình Máu (H), còn ${potions} bình`}
+      title={`Uống ${CAVE_POTION.name}: hồi +${CAVE_POTION.healAmount} HP (Phím H)`}
+      onMouseDown={onKeepFocus}
+      onClick={() => sendCaveAction({ action: 'potion', requestId: newIdempotencyKey() })}
+    >
+      <kbd>H</kbd>
+      <FlaskConical size={15} aria-hidden="true" />
+      <span className="cave-slot-text">
+        <strong>
+          Bình Máu <em className="cave-potion-inline tabular">×{potions}</em>
+        </strong>
+        <small className="tabular">
+          {potionRemainingMs > 0
+            ? `${(potionRemainingMs / 1000).toFixed(1)}s`
+            : potions > 0
+              ? `+${CAVE_POTION.healAmount} HP`
+              : 'Hết bình'}
+        </small>
+      </span>
+      {potionRemainingMs > 0 ? (
+        <span
+          className="cave-cd-curtain"
+          style={{ transform: `scaleY(${potionCdRatio})` }}
+          aria-hidden="true"
+        />
+      ) : null}
+    </button>
+  );
+});
+
 export function CaveHud() {
   const qc = useQueryClient();
   const state = useCave((s) => s.snapshot);
@@ -144,42 +438,13 @@ export function CaveHud() {
   const [campSkillsExpanded, setCampSkillsExpanded] = useState(false);
   const [blessingDismissedKey, setBlessingDismissedKey] = useState<string | null>(null);
   const [celebratingBlessing, setCelebratingBlessing] = useState<CaveBlessingId | null>(null);
-  const [comboBumpKey, setComboBumpKey] = useState(0);
-  const prevComboRef = useRef(0);
   const prevResourceSigRef = useRef<string | null>(null);
   const prevPanelRef = useRef(panel);
 
-  // Track clock delta against server combat.now without triggering an extra state update on every snapshot.
-  const [clockTick, setClockTick] = useState(() => Date.now());
-  const clockOffsetRef = useRef(0);
+  // Sync server clock offset without triggering any root state updates or 10Hz intervals.
   if (state?.combat?.now) {
-    clockOffsetRef.current = state.combat.now - Date.now();
+    caveServerClockOffsetMs = state.combat.now - Date.now();
   }
-
-  const effectiveNow = state?.combat?.now
-    ? Math.max(state.combat.now, clockTick + clockOffsetRef.current)
-    : clockTick;
-
-  const hasLiveTimer = useMemo(() => {
-    if (!state) return false;
-    const now = state.combat?.now ?? Date.now();
-    if (state.dodgeCooldownUntil > now) return true;
-    if (state.potionCooldownUntil > now) return true;
-    if ((state.combo?.count ?? 0) > 0 && (state.combo?.expiresAt ?? 0) > now) return true;
-    if (state.combat) {
-      if (state.combat.guardUntil > now) return true;
-      for (const skill of MARTIAL_SKILLS) {
-        if ((state.combat.cooldowns[skill.id] ?? 0) > now) return true;
-      }
-    }
-    return false;
-  }, [state]);
-
-  useEffect(() => {
-    if (!hasLiveTimer) return;
-    const id = window.setInterval(() => setClockTick(Date.now()), 100);
-    return () => window.clearInterval(id);
-  }, [hasLiveTimer]);
 
   // Keep Backpack ores & wallet 100% in sync whenever Cave resources/coin change.
   const resourceSig = state
@@ -213,15 +478,6 @@ export function CaveHud() {
     window.addEventListener('cozy:cave-refresh', onRefresh);
     return () => window.removeEventListener('cozy:cave-refresh', onRefresh);
   }, []);
-
-  // Pulse combo badge cleanly when hit count increases.
-  const comboCount = state?.combo?.count ?? 0;
-  useEffect(() => {
-    if (comboCount > prevComboRef.current && comboCount > 0) {
-      setComboBumpKey((k) => k + 1);
-    }
-    prevComboRef.current = comboCount;
-  }, [comboCount]);
 
   // Clear temporary celebration burst after effect completes.
   useEffect(() => {
@@ -278,7 +534,8 @@ export function CaveHud() {
 
   const energy = Math.max(0, Math.min(100, state.combat?.energy ?? 100));
   const energyRatio = energy / 100;
-  const isGuarding = Boolean(state.combat && state.combat.guardUntil > effectiveNow);
+  const snapshotNow = state.combat?.now ?? caveEffectiveNow();
+  const guardUntil = state.combat && state.combat.guardUntil > snapshotNow ? state.combat.guardUntil : 0;
 
   const aliveEnemies = state.enemies.filter((e) => e.hp > 0);
   const aliveCount = aliveEnemies.length;
@@ -288,23 +545,15 @@ export function CaveHud() {
   const potions = state.account.potions ?? 0;
   const highestFloor = state.account.highestFloor ?? 0;
 
-  const dodgeRemainingMs = Math.max(0, (state.dodgeCooldownUntil ?? 0) - effectiveNow);
-  const dodgeDurationMs = activeBlessings.includes('swift_dodge')
-    ? CAVE_DODGE.cooldownMs * 0.65
-    : CAVE_DODGE.cooldownMs;
-  const dodgeCdRatio = Math.min(1, dodgeRemainingMs / dodgeDurationMs);
-  const isDodgeInvuln = Boolean(state.dodgeInvulnUntil && state.dodgeInvulnUntil > effectiveNow);
-
-  const potionRemainingMs = Math.max(0, (state.potionCooldownUntil ?? 0) - effectiveNow);
-  const potionCdRatio = Math.min(1, potionRemainingMs / CAVE_POTION.cooldownMs);
+  const dodgeCooldownUntil =
+    (state.dodgeCooldownUntil ?? 0) > snapshotNow ? (state.dodgeCooldownUntil ?? 0) : 0;
+  const dodgeInvulnUntil = (state.dodgeInvulnUntil ?? 0) > snapshotNow ? (state.dodgeInvulnUntil ?? 0) : 0;
+  const potionCooldownUntil =
+    (state.potionCooldownUntil ?? 0) > snapshotNow ? (state.potionCooldownUntil ?? 0) : 0;
+  const swiftDodge = activeBlessings.includes('swift_dodge');
+  const isDead = state.hp <= 0;
 
   const combo = state.combo ?? { count: 0, multiplier: 1, label: '', expiresAt: 0 };
-  const comboTimeLeftMs =
-    combo.expiresAt > 0 ? Math.max(0, combo.expiresAt - effectiveNow) : CAVE_COMBO.windowMs;
-  const comboActive = combo.count > 0 && (combo.expiresAt <= 0 || comboTimeLeftMs > 0);
-  const comboTimerRatio = Math.max(0, Math.min(1, comboTimeLeftMs / CAVE_COMBO.windowMs));
-  const comboTierLevel =
-    combo.multiplier >= 1.5 ? 4 : combo.multiplier >= 1.35 ? 3 : combo.multiplier >= 1.2 ? 2 : 1;
 
   const activeBoss = state.boss && state.boss.hp > 0 ? state.boss : null;
   const promptInteractive =
@@ -395,11 +644,7 @@ export function CaveHud() {
               <span className="cave-meter-label">
                 <Zap size={12} className="cave-en-icon" aria-hidden="true" />
                 <span>Nội lực</span>
-                {isGuarding ? (
-                  <em className="cave-guard-tag">
-                    <Shield size={10} aria-hidden="true" /> HỘ THÂN
-                  </em>
-                ) : null}
+                {guardUntil > 0 ? <CaveGuardBadge guardUntil={guardUntil} /> : null}
               </span>
               <strong className="tabular">{Math.floor(energy)}/100</strong>
             </div>
@@ -669,32 +914,14 @@ export function CaveHud() {
           )}
         </div>
 
-        {/* COMBO COUNTER */}
-        {comboActive ? (
-          <div
-            key={comboBumpKey}
-            className={`cave-combo-card tier-${comboTierLevel}`}
-            role="status"
-            aria-label={`Chuỗi liên kích ${combo.count}, hệ số ${formatMultiplier(combo.multiplier)}`}
-          >
-            <div className="cave-combo-main">
-              <div className="cave-combo-hits">
-                <strong className="tabular">{combo.count}</strong>
-                <span>COMBO</span>
-              </div>
-              <div className="cave-combo-mult">
-                <b className="tabular">{formatMultiplier(combo.multiplier)}</b>
-                {combo.multiplier >= 1.5 ? (
-                  <span className="cave-combo-crit-tag">CHÍ MẠNG</span>
-                ) : combo.label ? (
-                  <span className="cave-combo-label">{combo.label}</span>
-                ) : null}
-              </div>
-            </div>
-            <div className="cave-combo-timer-track" aria-hidden="true">
-              <div className="cave-combo-timer-fill" style={{ transform: `scaleX(${comboTimerRatio})` }} />
-            </div>
-          </div>
+        {/* COMBO COUNTER (isolated timer leaf) */}
+        {combo.count > 0 ? (
+          <CaveComboCard
+            count={combo.count}
+            multiplier={combo.multiplier}
+            label={combo.label}
+            expiresAt={combo.expiresAt}
+          />
         ) : null}
       </aside>
 
@@ -792,70 +1019,23 @@ export function CaveHud() {
                   <div className="cave-skillbar" role="group" aria-label="8 chiêu thức Võ Đường">
                     {MARTIAL_SKILLS.map((skill) => {
                       const combat = state.combat!;
-                      const learned = combat.learned.includes(skill.id);
-                      const remainingMs = Math.max(0, (combat.cooldowns[skill.id] ?? 0) - effectiveNow);
-                      const seconds = remainingMs / 1000;
-                      const cdRatio = Math.min(1, remainingMs / Math.max(1, skill.cooldown));
-                      const lackEnergy = combat.energy < skill.energy;
-                      const isCasting = combat.casting === skill.id;
-                      const keyLabel = skillKeybinds[skill.id];
-                      const statusText = !learned
-                        ? 'Chưa học'
-                        : seconds > 0
-                          ? `${seconds.toFixed(1)}s`
-                          : lackEnergy
-                            ? 'Thiếu NL'
-                            : `${skill.energy} NL`;
-
+                      const learned = learnedSkillSet.has(skill.id);
+                      const rawCdUntil = combat.cooldowns[skill.id] ?? 0;
+                      const cooldownUntil = rawCdUntil > snapshotNow ? rawCdUntil : 0;
                       return (
-                        <button
+                        <CaveSkillButton
                           key={skill.id}
-                          type="button"
-                          className={`cave-skill ${isCasting ? 'is-casting' : ''} ${!learned ? 'is-locked is-unlearned' : ''}`}
-                          style={{ '--skill-color': hexColor(skill.color) } as CSSProperties}
-                          title={
-                            learned
-                              ? `[${keyLabel}] ${skill.name}: ${skill.description} (${statusText})`
-                              : `[${keyLabel}] ${skill.name} (Chưa học · Ghé Đại hội Võ thuật Thị Trấn để học miễn phí!): ${skill.description}`
-                          }
-                          aria-label={`Phím ${keyLabel} · ${skill.name} · ${statusText}`}
-                          disabled={
-                            !connected ||
-                            (learned &&
-                              (seconds > 0 || lackEnergy || Boolean(combat.casting) || state.hp <= 0))
-                          }
-                          onMouseDown={keepCanvasFocus}
-                          onClick={() => {
-                            if (!learned) {
-                              play('error');
-                              useUi.getState().toast({
-                                kind: 'info',
-                                title: `Chưa học chiêu ${skill.name}`,
-                                body: 'Ghé Đại hội Võ thuật (Thị trấn) để học miễn phí!',
-                              });
-                              return;
-                            }
-                            sendCaveAction({ action: 'cast', skill: skill.id });
-                          }}
-                        >
-                          <kbd>{keyLabel}</kbd>
-                          {learned ? (
-                            <span className="cave-skill-dot" aria-hidden="true" />
-                          ) : (
-                            <span className="cave-skill-lock" aria-hidden="true">
-                              <Lock size={9} />
-                            </span>
-                          )}
-                          <strong>{skill.name}</strong>
-                          <small className="tabular">{statusText}</small>
-                          {learned && seconds > 0 ? (
-                            <span
-                              className="cave-cd-curtain"
-                              style={{ transform: `scaleY(${cdRatio})` }}
-                              aria-hidden="true"
-                            />
-                          ) : null}
-                        </button>
+                          skill={skill}
+                          keyLabel={skillKeybinds[skill.id]}
+                          learned={learned}
+                          cooldownUntil={cooldownUntil}
+                          lackEnergy={combat.energy < skill.energy}
+                          isCasting={combat.casting === skill.id}
+                          anyCasting={Boolean(combat.casting)}
+                          isDead={isDead}
+                          connected={connected}
+                          onKeepFocus={keepCanvasFocus}
+                        />
                       );
                     })}
                   </div>
@@ -900,73 +1080,23 @@ export function CaveHud() {
                     </span>
                   </button>
 
-                  <button
-                    type="button"
-                    className={`cave-slot cave-slot-dodge ${isDodgeInvuln ? 'is-active' : ''}`}
-                    disabled={!connected || state.hp <= 0 || dodgeRemainingMs > 0}
-                    aria-label={
-                      dodgeRemainingMs > 0
-                        ? `Lướt né đang hồi ${(dodgeRemainingMs / 1000).toFixed(1)} giây`
-                        : 'Lướt né (Shift)'
-                    }
-                    title="Lướt nhanh né đòn quái và nhận thoáng bất tử (Shift)"
-                    onMouseDown={keepCanvasFocus}
-                    onClick={() => sendCaveAction({ action: 'dodge' })}
-                  >
-                    <kbd>Shift</kbd>
-                    <Wind size={15} aria-hidden="true" />
-                    <span className="cave-slot-text">
-                      <strong>Lướt Né</strong>
-                      <small className="tabular">
-                        {dodgeRemainingMs > 0 ? `${(dodgeRemainingMs / 1000).toFixed(1)}s` : 'Sẵn sàng'}
-                      </small>
-                    </span>
-                    {dodgeRemainingMs > 0 ? (
-                      <span
-                        className="cave-cd-curtain"
-                        style={{ transform: `scaleY(${dodgeCdRatio})` }}
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                  </button>
+                  <CaveDodgeButton
+                    dodgeCooldownUntil={dodgeCooldownUntil}
+                    dodgeInvulnUntil={dodgeInvulnUntil}
+                    swiftDodge={swiftDodge}
+                    isDead={isDead}
+                    connected={connected}
+                    onKeepFocus={keepCanvasFocus}
+                  />
 
-                  <button
-                    type="button"
-                    className="cave-slot cave-slot-potion"
-                    disabled={
-                      !connected ||
-                      state.hp <= 0 ||
-                      state.hp >= maxHp ||
-                      potions <= 0 ||
-                      potionRemainingMs > 0
-                    }
-                    aria-label={`Uống Bình Máu (H), còn ${potions} bình`}
-                    title={`Uống ${CAVE_POTION.name}: hồi +${CAVE_POTION.healAmount} HP (Phím H)`}
-                    onMouseDown={keepCanvasFocus}
-                    onClick={() => sendCaveAction({ action: 'potion', requestId: newIdempotencyKey() })}
-                  >
-                    <kbd>H</kbd>
-                    <FlaskConical size={15} aria-hidden="true" />
-                    <span className="cave-slot-text">
-                      <strong>
-                        Bình Máu <em className="cave-potion-inline tabular">×{potions}</em>
-                      </strong>
-                      <small className="tabular">
-                        {potionRemainingMs > 0
-                          ? `${(potionRemainingMs / 1000).toFixed(1)}s`
-                          : potions > 0
-                            ? `+${CAVE_POTION.healAmount} HP`
-                            : 'Hết bình'}
-                      </small>
-                    </span>
-                    {potionRemainingMs > 0 ? (
-                      <span
-                        className="cave-cd-curtain"
-                        style={{ transform: `scaleY(${potionCdRatio})` }}
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                  </button>
+                  <CavePotionButton
+                    potionCooldownUntil={potionCooldownUntil}
+                    potions={potions}
+                    hpFull={state.hp >= maxHp}
+                    isDead={isDead}
+                    connected={connected}
+                    onKeepFocus={keepCanvasFocus}
+                  />
 
                   <button
                     type="button"

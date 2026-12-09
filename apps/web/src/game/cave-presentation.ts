@@ -129,6 +129,18 @@ export class CavePresentation {
   private telegraphTop: Phaser.GameObjects.Graphics;
   private offscreenWarnings: Phaser.GameObjects.Graphics;
   private motes: Phaser.GameObjects.Graphics;
+  private hadHazards = false;
+  private hadWarnings = false;
+  private hadTelegraphs = false;
+  private hadProjectiles = false;
+  private hadOffscreen = false;
+  private frameDrewHazards = false;
+  private frameDrewWarnings = false;
+  private frameDrewTelegraphs = false;
+  private frameDrewProjectiles = false;
+  private frameDrewOffscreen = false;
+  private lastMotesDrawAt = -Infinity;
+  private drewStaticMotesKey = '';
   private lastCombatNow = 0;
   private clockOffsetMs = 0;
   private mockFixedClock: number | null = null;
@@ -165,11 +177,49 @@ export class CavePresentation {
   }
 
   private isReducedMotion(): boolean {
-    return (
-      useUi.getState().reducedMotion ||
-      (typeof window !== 'undefined' &&
-        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
-    );
+    return useUi.getState().reducedMotion;
+  }
+
+  private prepareHazards() {
+    if (!this.frameDrewHazards) {
+      this.hazardsGfx.clear();
+      this.frameDrewHazards = true;
+      this.hadHazards = true;
+    }
+  }
+
+  private prepareWarnings() {
+    if (!this.frameDrewWarnings) {
+      this.warnings.clear();
+      this.frameDrewWarnings = true;
+      this.hadWarnings = true;
+    }
+  }
+
+  private prepareTelegraphs() {
+    if (!this.frameDrewTelegraphs) {
+      this.telegraphs.clear();
+      this.telegraphOverlay.clear();
+      this.telegraphTop.clear();
+      this.frameDrewTelegraphs = true;
+      this.hadTelegraphs = true;
+    }
+  }
+
+  private prepareProjectiles() {
+    if (!this.frameDrewProjectiles) {
+      this.projectileGfx.clear();
+      this.frameDrewProjectiles = true;
+      this.hadProjectiles = true;
+    }
+  }
+
+  private prepareOffscreen() {
+    if (!this.frameDrewOffscreen) {
+      this.offscreenWarnings.clear();
+      this.frameDrewOffscreen = true;
+      this.hadOffscreen = true;
+    }
   }
 
   private isSceneActive(): boolean {
@@ -286,7 +336,10 @@ export class CavePresentation {
     }
     this.liveProjectiles.clear();
     this.lastProjectileSource = undefined;
-    this.projectileGfx.clear();
+    if (this.hadProjectiles) {
+      this.projectileGfx.clear();
+      this.hadProjectiles = false;
+    }
   }
 
   reset() {
@@ -321,6 +374,13 @@ export class CavePresentation {
     this.telegraphTop.clear();
     this.offscreenWarnings.clear();
     this.motes.clear();
+    this.hadHazards = false;
+    this.hadWarnings = false;
+    this.hadTelegraphs = false;
+    this.hadProjectiles = false;
+    this.hadOffscreen = false;
+    this.lastMotesDrawAt = -Infinity;
+    this.drewStaticMotesKey = '';
     this.windupSfxPlayed.clear();
   }
 
@@ -333,26 +393,55 @@ export class CavePresentation {
       this.currentWeapon = state.account.weapon;
     }
 
-    const reduced = this.isReducedMotion();
+    const ui = useUi.getState();
+    const reduced = ui.reducedMotion;
+    const isPerf = ui.graphicsQuality === 'performance';
     const layout = state.layout ?? caveFloorLayout(state.floor);
     const biome = state.biome ?? layout.biome;
     const now = this.resolveClockNow(state);
 
-    this.hazardsGfx.clear();
-    this.warnings.clear();
-    this.telegraphs.clear();
-    this.telegraphOverlay.clear();
-    this.projectileGfx.clear();
-    this.telegraphTop.clear();
-    this.offscreenWarnings.clear();
-    this.motes.clear();
+    this.frameDrewHazards = false;
+    this.frameDrewWarnings = false;
+    this.frameDrewTelegraphs = false;
+    this.frameDrewProjectiles = false;
+    this.frameDrewOffscreen = false;
+
+    const hazards = state.hazards ?? layout.hazards;
+
+    // Throttle ambient motes Graphics redraw to 20Hz (90ms in performance mode; 1 static frame in reducedMotion)
+    let redrawMotes = false;
+    if (reduced) {
+      const staticKey = `${state.floor}:${state.cleared ? 1 : 0}:${hazards.length}:${state.ores.length}:${state.enemies.length}`;
+      if (this.drewStaticMotesKey !== staticKey) {
+        this.drewStaticMotesKey = staticKey;
+        redrawMotes = true;
+      }
+    } else {
+      this.drewStaticMotesKey = '';
+      const motesCadence = isPerf ? 90 : 50;
+      if (time - this.lastMotesDrawAt >= motesCadence) {
+        this.lastMotesDrawAt = time;
+        redrawMotes = true;
+      }
+    }
+    if (redrawMotes) {
+      this.motes.clear();
+    }
 
     // 1. Animated Hazards (Permanent biome hazards + dynamic temporary venom/lava pools with expiresAt)
-    const hazards = state.hazards ?? layout.hazards;
-    this.drawHazards(hazards, now, time, reduced);
+    this.drawHazards(hazards, now, time, reduced, redrawMotes);
 
     // 2. Campfire flames, Ancient Gate seal, Wall Torches & Biome-specific ambient particles
-    this.drawTorchesAndAtmosphere(state, layout, biome.palette.accentHex, biome.particleKind, time, reduced);
+    this.drawTorchesAndAtmosphere(
+      state,
+      layout,
+      biome.palette.accentHex,
+      biome.particleKind,
+      time,
+      reduced,
+      redrawMotes,
+      isPerf,
+    );
 
     // 3. Floor Treasure Chest (Y-sorted)
     this.syncChest(state.chest ?? null, time, reduced);
@@ -369,21 +458,62 @@ export class CavePresentation {
     );
 
     // 5. 5-Tier Ore Nodes (Y-sorted)
-    this.syncOres(state, time, reduced);
+    this.syncOres(state, time, reduced, redrawMotes);
 
     // 6. All 12 Enemy/Mini-Boss 16-Frame State Machines, Elite Affixes, Status FX & 5-Shape Telegraphs
-    this.syncEnemies(state, biome.id, now, time, delta, reduced);
+    this.syncEnemies(state, biome.id, now, time, delta, reduced, redrawMotes);
 
     // 7. Real Traveling Projectiles with 60 FPS velocity extrapolation between server snapshots
     this.syncProjectiles(state.projectiles, now, time, delta, reduced);
 
     // 8. Cleared Floor Active Descent Portal Vortex at CAVE_STAIRS
     if (state.floor > 0 && state.cleared) {
-      this.drawActivePortalVortex(CAVE_STAIRS.x, CAVE_STAIRS.y + 6, biome.palette.accentHex, time, reduced);
+      this.drawActivePortalVortex(
+        CAVE_STAIRS.x,
+        CAVE_STAIRS.y + 6,
+        biome.palette.accentHex,
+        time,
+        reduced,
+        redrawMotes,
+      );
+    }
+
+    // Dirty-guarded cleanup: only clear layers that previously had geometry and drew 0 items this frame.
+    if (!this.frameDrewHazards && this.hadHazards) {
+      this.hazardsGfx.clear();
+      this.hadHazards = false;
+    }
+    if (!this.frameDrewWarnings && this.hadWarnings) {
+      this.warnings.clear();
+      this.hadWarnings = false;
+    }
+    if (!this.frameDrewTelegraphs && this.hadTelegraphs) {
+      this.telegraphs.clear();
+      this.telegraphOverlay.clear();
+      this.telegraphTop.clear();
+      this.hadTelegraphs = false;
+    }
+    if (!this.frameDrewProjectiles && this.hadProjectiles) {
+      this.projectileGfx.clear();
+      this.hadProjectiles = false;
+    }
+    if (!this.frameDrewOffscreen && this.hadOffscreen) {
+      this.offscreenWarnings.clear();
+      this.hadOffscreen = false;
     }
   }
 
-  private drawHazards(hazards: readonly CaveHazard[], now: number, time: number, reduced: boolean) {
+  private drawHazards(
+    hazards: readonly CaveHazard[],
+    now: number,
+    time: number,
+    reduced: boolean,
+    redrawMotes: boolean,
+  ) {
+    if (hazards.length === 0) {
+      if (this.hazardFirstSeen.size > 0) this.hazardFirstSeen.clear();
+      return;
+    }
     const t = reduced ? 0 : time * 0.0025;
     this.seenHazardIds.clear();
 
@@ -406,6 +536,7 @@ export class CavePresentation {
         alphaScale = fadeIn * fadeOut;
       }
 
+      this.prepareHazards();
       const r = h.radius;
       const ry = r * 0.6;
       const pulse = reduced ? 0.5 : 0.5 + Math.sin(t * 2 + idx * 1.7) * 0.5;
@@ -418,12 +549,14 @@ export class CavePresentation {
         this.hazardsGfx
           .lineStyle(1.5, 0xa7f3d0, (1 - ringProg) * 0.75 * alphaScale)
           .strokeEllipse(h.x, h.y, r * (0.4 + ringProg * 1.4), ry * (0.4 + ringProg * 1.4));
-        for (let i = 0; i < 4; i++) {
-          const ang = i * (Math.PI / 2) + t * 0.6;
-          const sx = h.x + Math.cos(ang) * (r * 0.55);
-          const sy = h.y + Math.sin(ang) * (ry * 0.5) - (reduced ? 4 : (time * 0.02 + i * 11) % 18);
-          this.motes.fillStyle(0x6ee7b7, 0.75 * alphaScale).fillRect(sx - 2, sy, 5, 1);
-          this.motes.fillStyle(0x6ee7b7, 0.75 * alphaScale).fillRect(sx, sy - 2, 1, 5);
+        if (redrawMotes) {
+          for (let i = 0; i < 4; i++) {
+            const ang = i * (Math.PI / 2) + t * 0.6;
+            const sx = h.x + Math.cos(ang) * (r * 0.55);
+            const sy = h.y + Math.sin(ang) * (ry * 0.5) - (reduced ? 4 : (time * 0.02 + i * 11) % 18);
+            this.motes.fillStyle(0x6ee7b7, 0.75 * alphaScale).fillRect(sx - 2, sy, 5, 1);
+            this.motes.fillStyle(0x6ee7b7, 0.75 * alphaScale).fillRect(sx, sy - 2, 1, 5);
+          }
         }
       } else if (h.kind === 'lava_pool') {
         this.hazardsGfx
@@ -456,12 +589,14 @@ export class CavePresentation {
             .lineStyle(1.4, 0xd9f99d, (0.5 + pulse * 0.35) * alphaScale)
             .strokeEllipse(h.x, h.y, r * 1.38, ry * 1.38);
         }
-        const sporeCount = isTemporary ? 6 : 5;
-        for (let i = 0; i < sporeCount; i++) {
-          const ang = (i * Math.PI * 2) / sporeCount + t * 0.65;
-          const sx = h.x + Math.cos(ang) * (r * 0.56);
-          const sy = h.y + Math.sin(ang) * (ry * 0.52) - (reduced ? 3 : (time * 0.018 + i * 8) % 15);
-          this.motes.fillStyle(0xbef264, 0.65 * alphaScale).fillCircle(sx, sy, isTemporary ? 2.6 : 2.2);
+        if (redrawMotes) {
+          const sporeCount = isTemporary ? 6 : 5;
+          for (let i = 0; i < sporeCount; i++) {
+            const ang = (i * Math.PI * 2) / sporeCount + t * 0.65;
+            const sx = h.x + Math.cos(ang) * (r * 0.56);
+            const sy = h.y + Math.sin(ang) * (ry * 0.52) - (reduced ? 3 : (time * 0.018 + i * 8) % 15);
+            this.motes.fillStyle(0xbef264, 0.65 * alphaScale).fillCircle(sx, sy, isTemporary ? 2.6 : 2.2);
+          }
         }
       } else if (h.kind === 'frost_patch') {
         this.hazardsGfx
@@ -490,9 +625,11 @@ export class CavePresentation {
       }
     }
 
-    for (const id of Array.from(this.hazardFirstSeen.keys())) {
-      if (!this.seenHazardIds.has(id)) {
-        this.hazardFirstSeen.delete(id);
+    if (this.hazardFirstSeen.size > 0) {
+      for (const id of this.hazardFirstSeen.keys()) {
+        if (!this.seenHazardIds.has(id)) {
+          this.hazardFirstSeen.delete(id);
+        }
       }
     }
   }
@@ -504,16 +641,23 @@ export class CavePresentation {
     particleKind: string,
     time: number,
     reduced: boolean,
+    redrawMotes: boolean,
+    isPerf: boolean,
   ) {
     const flicker = reduced ? 0.5 : 0.5 + Math.sin(time / 170) * 0.22 + Math.sin(time / 79) * 0.14;
 
     // Warm/biome lantern halos & animated flame tips
-    for (const torch of layout.torches) {
-      const r = torch.radius * 0.65;
-      this.warnings
-        .fillStyle(torch.color, 0.04 + flicker * 0.03)
-        .fillEllipse(torch.x, torch.y, r * 1.4, r * 0.9);
-      this.motes.fillStyle(0xfff4cc, 0.38 + flicker * 0.34).fillRect(torch.x - 1, torch.y - 4, 2, 5);
+    if (layout.torches.length > 0) {
+      this.prepareWarnings();
+      for (const torch of layout.torches) {
+        const r = torch.radius * 0.65;
+        this.warnings
+          .fillStyle(torch.color, 0.04 + flicker * 0.03)
+          .fillEllipse(torch.x, torch.y, r * 1.4, r * 0.9);
+        if (redrawMotes) {
+          this.motes.fillStyle(0xfff4cc, 0.38 + flicker * 0.34).fillRect(torch.x - 1, torch.y - 4, 2, 5);
+        }
+      }
     }
 
     // Floor 0 Special Landmarks: Cozy Flickering Campfire Flames, Forge Chimney Sparks & Smoke, Furnace Spill, and Ancient Gate Portal!
@@ -522,43 +666,46 @@ export class CavePresentation {
       const fy = 569;
       const sway = reduced ? 0 : Math.sin(time / 95) * 2.5;
       const hBoost = reduced ? 0 : Math.sin(time / 68) * 3;
+      this.prepareWarnings();
       this.warnings.fillStyle(0xff8c2b, 0.08 + flicker * 0.05).fillEllipse(fx, fy + 4, 150, 88);
       this.warnings.fillStyle(0xff8f2b, 0.09 + flicker * 0.06).fillEllipse(603, 304, 134, 62);
       this.warnings.fillStyle(0xffd466, 0.06 + flicker * 0.05).fillEllipse(603, 292, 72, 30);
 
-      const chX = 604;
-      const chY = 78;
-      for (let i = 0; i < 5; i++) {
-        const p = reduced ? 0.16 + i * 0.18 : (time * 0.00032 + i * 0.2) % 1;
-        const sx = chX + p * 26 + Math.sin(p * 4.2 + i * 1.9) * 5;
-        const sy = chY - p * 48;
-        const sr = 6 + p * 11;
-        const smokeAlpha = (1 - p) * (reduced ? 0.24 : 0.32);
-        this.motes.fillStyle(i % 2 === 0 ? 0xf1e5d3 : 0xd8e0e8, smokeAlpha).fillCircle(sx, sy, sr);
-      }
-      for (let i = 0; i < 7; i++) {
-        const p = reduced ? 0.12 + i * 0.13 : (time * 0.00062 + i * 0.14) % 1;
-        const ex = chX - 5 + (i % 3) * 5 + p * 18 + Math.sin(p * 6 + i * 2.1) * 7;
-        const ey = chY - 2 - p * 56;
-        const emberCol = i % 2 === 0 ? 0xfef08a : 0xff8a2b;
-        this.motes.fillStyle(emberCol, (1 - p) * 0.95).fillRect(ex, ey, 2.5, 2.5);
+      if (redrawMotes) {
+        const chX = 604;
+        const chY = 78;
+        for (let i = 0; i < 5; i++) {
+          const p = reduced ? 0.16 + i * 0.18 : (time * 0.00032 + i * 0.2) % 1;
+          const sx = chX + p * 26 + Math.sin(p * 4.2 + i * 1.9) * 5;
+          const sy = chY - p * 48;
+          const sr = 6 + p * 11;
+          const smokeAlpha = (1 - p) * (reduced ? 0.24 : 0.32);
+          this.motes.fillStyle(i % 2 === 0 ? 0xf1e5d3 : 0xd8e0e8, smokeAlpha).fillCircle(sx, sy, sr);
+        }
+        for (let i = 0; i < 7; i++) {
+          const p = reduced ? 0.12 + i * 0.13 : (time * 0.00062 + i * 0.14) % 1;
+          const ex = chX - 5 + (i % 3) * 5 + p * 18 + Math.sin(p * 6 + i * 2.1) * 7;
+          const ey = chY - 2 - p * 56;
+          const emberCol = i % 2 === 0 ? 0xfef08a : 0xff8a2b;
+          this.motes.fillStyle(emberCol, (1 - p) * 0.95).fillRect(ex, ey, 2.5, 2.5);
+        }
+
+        this.motes
+          .fillStyle(0xea580c, 0.9)
+          .fillTriangle(fx - 10, fy + 2, fx + 10, fy + 2, fx + sway, fy - 18 - hBoost);
+        this.motes
+          .fillStyle(0xfacc15, 0.95)
+          .fillTriangle(fx - 6, fy + 1, fx + 6, fy + 1, fx + sway * 0.7, fy - 13 - hBoost * 0.7);
+        this.motes.fillStyle(0xffffff, 0.9).fillCircle(fx, fy - 3, 3);
+        for (let i = 0; i < 6; i++) {
+          const p = reduced ? i / 6 : (time * 0.00055 + i * 0.17) % 1;
+          const sx = fx + Math.sin(i * 2.3 + p * 5) * 14;
+          const sy = fy - 10 - p * 44;
+          this.motes.fillStyle(i % 2 === 0 ? 0xfef08a : 0xfb923c, (1 - p) * 0.85).fillRect(sx, sy, 2, 2);
+        }
       }
 
-      this.motes
-        .fillStyle(0xea580c, 0.9)
-        .fillTriangle(fx - 10, fy + 2, fx + 10, fy + 2, fx + sway, fy - 18 - hBoost);
-      this.motes
-        .fillStyle(0xfacc15, 0.95)
-        .fillTriangle(fx - 6, fy + 1, fx + 6, fy + 1, fx + sway * 0.7, fy - 13 - hBoost * 0.7);
-      this.motes.fillStyle(0xffffff, 0.9).fillCircle(fx, fy - 3, 3);
-      for (let i = 0; i < 6; i++) {
-        const p = reduced ? i / 6 : (time * 0.00055 + i * 0.17) % 1;
-        const sx = fx + Math.sin(i * 2.3 + p * 5) * 14;
-        const sy = fy - 10 - p * 44;
-        this.motes.fillStyle(i % 2 === 0 ? 0xfef08a : 0xfb923c, (1 - p) * 0.85).fillRect(sx, sy, 2, 2);
-      }
-
-      this.drawActivePortalVortex(CAVE_GATE.x, 275, 0x5eead4, time, reduced);
+      this.drawActivePortalVortex(CAVE_GATE.x, 275, 0x5eead4, time, reduced, redrawMotes);
     }
 
     const drawCrystalGlint = (gx: number, gy: number, color: number, phaseSeed: number) => {
@@ -566,10 +713,13 @@ export class CavePresentation {
         ? 0.65
         : 0.35 + Math.pow(Math.max(0, Math.sin(time * 0.0038 + phaseSeed)), 2) * 0.65;
       const arm = 2 + Math.round(wave * 3.2);
+      this.prepareWarnings();
       this.warnings.fillStyle(color, 0.05 + wave * 0.07).fillEllipse(gx, gy + 12, 42, 20);
-      this.motes.fillStyle(color, 0.4 + wave * 0.55).fillRect(gx - arm, gy, arm * 2 + 1, 1);
-      this.motes.fillStyle(color, 0.4 + wave * 0.55).fillRect(gx, gy - arm, 1, arm * 2 + 1);
-      this.motes.fillStyle(0xffffff, 0.55 + wave * 0.45).fillRect(gx - 1, gy - 1, 3, 3);
+      if (redrawMotes) {
+        this.motes.fillStyle(color, 0.4 + wave * 0.55).fillRect(gx - arm, gy, arm * 2 + 1, 1);
+        this.motes.fillStyle(color, 0.4 + wave * 0.55).fillRect(gx, gy - arm, 1, arm * 2 + 1);
+        this.motes.fillStyle(0xffffff, 0.55 + wave * 0.45).fillRect(gx - 1, gy - 1, 3, 3);
+      }
     };
 
     for (let i = 0; i < layout.decorProps.length; i++) {
@@ -587,7 +737,8 @@ export class CavePresentation {
       drawCrystalGlint(992, 456, 0x5eead4, 4.9);
       drawCrystalGlint(952, 510, 0xfbbf24, 5.8);
       drawCrystalGlint(802, 510, 0x5eead4, 6.6);
-    } else {
+    } else if (!isPerf) {
+      this.prepareWarnings();
       const drift = reduced ? 0 : Math.sin(time * 0.0009) * 26;
       const poolAlpha = reduced ? 0.055 : 0.05 + Math.sin(time * 0.0018) * 0.025;
       this.warnings.fillStyle(accentHex, poolAlpha).fillEllipse(340 + drift, 260, 220, 110);
@@ -598,6 +749,8 @@ export class CavePresentation {
           .fillEllipse(604, 408, 310, 150);
       }
     }
+
+    if (!redrawMotes) return;
 
     const moteColor =
       state.floor === 0
@@ -614,7 +767,8 @@ export class CavePresentation {
                   ? 0xc084fc
                   : accentHex;
 
-    for (let i = 0; i < 36; i++) {
+    const moteCount = isPerf ? 18 : 36;
+    for (let i = 0; i < moteCount; i++) {
       const driftX = reduced
         ? 0
         : particleKind === 'snow'
@@ -639,11 +793,19 @@ export class CavePresentation {
     }
   }
 
-  private drawActivePortalVortex(x: number, y: number, color: number, time: number, reduced: boolean) {
+  private drawActivePortalVortex(
+    x: number,
+    y: number,
+    color: number,
+    time: number,
+    reduced: boolean,
+    redrawMotes: boolean,
+  ) {
+    this.prepareWarnings();
     const pulse = reduced ? 0.6 : 0.55 + Math.sin(time * 0.005) * 0.35;
     this.warnings.lineStyle(2.5, color, 0.65 + pulse * 0.3).strokeEllipse(x, y, 108, 46);
     this.warnings.fillStyle(color, 0.08 + pulse * 0.09).fillEllipse(x, y, 92, 38);
-    if (!reduced) {
+    if (!reduced && redrawMotes) {
       const rot = time * 0.003;
       this.motes.lineStyle(2, 0xffffff, 0.55);
       this.motes.beginPath();
@@ -684,6 +846,7 @@ export class CavePresentation {
     setDepthSafe(this.chestSprite, chest.y);
 
     if (chest.unlocked && !chest.opened) {
+      this.prepareWarnings();
       const pulse = reduced ? 0.65 : 0.55 + Math.sin(time * 0.007) * 0.35;
       const auraColor = chest.tier === 'void' ? 0xe879f9 : chest.tier === 'silver' ? 0x38bdf8 : 0xfacc15;
       this.warnings.lineStyle(2, auraColor, 0.6 + pulse * 0.35).strokeEllipse(chest.x, chest.y + 4, 72, 32);
@@ -747,6 +910,7 @@ export class CavePresentation {
     setDepthSafe(this.shrineSprite, shrinePos.y);
 
     if (active) {
+      this.prepareWarnings();
       const pulse = reduced ? 0.65 : 0.55 + Math.sin(time * 0.006) * 0.35;
       this.warnings
         .lineStyle(2, accentHex, 0.6 + pulse * 0.35)
@@ -774,7 +938,7 @@ export class CavePresentation {
     }
   }
 
-  private syncOres(state: CaveSnapshot, time: number, reduced: boolean) {
+  private syncOres(state: CaveSnapshot, time: number, reduced: boolean, redrawMotes: boolean) {
     this.seenOreIds.clear();
     for (const ore of state.ores) {
       let img = this.ores.get(ore.id);
@@ -797,7 +961,10 @@ export class CavePresentation {
         setDepthSafe(img, ore.y);
       }
 
-      if (ore.resource === 'crystal' || ore.resource === 'obsidian' || ore.resource === 'void_shard') {
+      if (
+        redrawMotes &&
+        (ore.resource === 'crystal' || ore.resource === 'obsidian' || ore.resource === 'void_shard')
+      ) {
         const sparkCol =
           ore.resource === 'void_shard' ? 0xe879f9 : ore.resource === 'obsidian' ? 0xf97316 : 0x5eead4;
         const gl = reduced ? 0.55 : 0.3 + Math.abs(Math.sin(time * 0.004 + ore.x)) * 0.6;
@@ -843,6 +1010,7 @@ export class CavePresentation {
     time: number,
     delta: number,
     reduced: boolean,
+    redrawMotes: boolean,
   ) {
     this.seenEnemyIds.clear();
     const playerRef = this.player();
@@ -1069,6 +1237,7 @@ export class CavePresentation {
 
       // Elite, Boss & Affix Ground Aura Rings!
       if (enemy.isBoss) {
+        this.prepareWarnings();
         const auraR = enemy.kind === 'colossus' ? 68 : 56;
         const pulse = reduced ? 0.65 : 0.55 + Math.sin(time * 0.007) * 0.35;
         const bossCol =
@@ -1088,6 +1257,7 @@ export class CavePresentation {
           .lineStyle(1.2, 0xfde047, 0.42 + pulse * 0.3)
           .strokeEllipse(a.x, a.y + 2, auraR * 1.5, auraR * 0.68);
       } else if (enemy.affix) {
+        this.prepareWarnings();
         const aff = AFFIX_VISUAL[enemy.affix];
         const pulse = reduced ? 0.65 : 0.52 + Math.sin(time * 0.008 + a.phase) * 0.35;
         if (enemy.affix === 'shielded') {
@@ -1116,7 +1286,7 @@ export class CavePresentation {
         } else if (enemy.affix === 'swift') {
           this.warnings.lineStyle(2.2, aff.color, 0.62 + pulse * 0.32).strokeEllipse(a.x, a.y + 2, 76, 34);
           this.warnings.lineStyle(1.4, aff.accent, 0.55).strokeEllipse(a.x, a.y + 2, 62, 26);
-          if (!reduced) {
+          if (!reduced && redrawMotes) {
             const ang = (time * 0.009 + a.phase) % (Math.PI * 2);
             this.motes
               .fillStyle(aff.accent, 0.85)
@@ -1125,9 +1295,11 @@ export class CavePresentation {
         } else if (enemy.affix === 'volatile') {
           this.warnings.lineStyle(2.4, aff.color, 0.65 + pulse * 0.32).strokeEllipse(a.x, a.y + 2, 78, 36);
           this.warnings.fillStyle(0xef4444, 0.1 + pulse * 0.09).fillEllipse(a.x, a.y + 2, 66, 28);
-          const ey = a.y - 12 - (reduced ? 4 : (time * 0.032 + a.phase) % 24);
-          this.motes.fillStyle(0xfef08a, 0.88).fillRect(a.x - 14, ey, 2.5, 2.5);
-          this.motes.fillStyle(0xf97316, 0.88).fillRect(a.x + 12, ey + 6, 2.5, 2.5);
+          if (redrawMotes) {
+            const ey = a.y - 12 - (reduced ? 4 : (time * 0.032 + a.phase) % 24);
+            this.motes.fillStyle(0xfef08a, 0.88).fillRect(a.x - 14, ey, 2.5, 2.5);
+            this.motes.fillStyle(0xf97316, 0.88).fillRect(a.x + 12, ey + 6, 2.5, 2.5);
+          }
         } else {
           // blink
           this.warnings.lineStyle(2.2, aff.color, 0.62 + pulse * 0.34).strokeEllipse(a.x, a.y + 2, 76, 35);
@@ -1138,12 +1310,14 @@ export class CavePresentation {
           this.warnings.strokePath();
         }
       } else if (enemy.isElite) {
+        this.prepareWarnings();
         const pulse = reduced ? 0.6 : 0.5 + Math.sin(time * 0.006) * 0.3;
         this.warnings.lineStyle(1.8, 0xf59e0b, 0.5 + pulse * 0.3).strokeEllipse(a.x, a.y + 2, 74, 34);
       }
 
       // Windup glowing ground charge ring directly underfoot
       if (isWindup) {
+        this.prepareWarnings();
         const chargePulse = reduced ? 0.75 : 0.6 + Math.sin(time * 0.022) * 0.35;
         const ringW = enemy.isBoss ? 92 : 60;
         const ringH = enemy.isBoss ? 40 : 26;
@@ -1157,14 +1331,15 @@ export class CavePresentation {
 
       // Status effect visual indicators around enemy
       if (isSlowed) {
+        this.prepareWarnings();
         this.warnings.lineStyle(1.5, 0x38bdf8, 0.75).strokeEllipse(a.x, a.y + 2, 54, 24);
       }
-      if (isBurning) {
+      if (isBurning && redrawMotes) {
         const by = a.y - 26 - (reduced ? 0 : (time * 0.04) % 18);
         this.motes.fillStyle(0xf97316, 0.85).fillCircle(a.x - 10, by, 3);
         this.motes.fillStyle(0xfef08a, 0.9).fillCircle(a.x + 8, by + 5, 2);
       }
-      if (isBleeding) {
+      if (isBleeding && redrawMotes) {
         this.motes.fillStyle(0xe11d48, 0.9).fillRect(a.x + 12, a.y - 18, 3, 5);
       }
 
@@ -1173,7 +1348,7 @@ export class CavePresentation {
       this.drawEnemyOverhead(a, enemy, hpOffsetY, time, reduced);
 
       // Dizzy orbiting stun-stars during recover punish window!
-      if (isRecover) {
+      if (isRecover && redrawMotes) {
         const starCy = a.y - hpOffsetY + 14;
         for (let i = 0; i < 3; i++) {
           const ang = (i * Math.PI * 2) / 3 + (reduced ? 0 : time * 0.0085);
@@ -1297,6 +1472,7 @@ export class CavePresentation {
   }
 
   private drawProjectile(lp: LiveProjectile, time: number, reduced: boolean) {
+    this.prepareProjectiles();
     const g = this.projectileGfx;
     const x = lp.x;
     const y = lp.y;
@@ -1548,6 +1724,7 @@ export class CavePresentation {
 
     const pulse = reduced ? 0.85 : 0.68 + Math.sin(time * 0.018) * 0.32;
     const sz = isBoss ? 15 : 12;
+    this.prepareOffscreen();
     const og = this.offscreenWarnings;
     og.fillStyle(0x090d16, 0.85).fillCircle(sx, sy, sz + 3);
     og.fillStyle(urgent ? 0xfbbf24 : 0xff3b3b, pulse).fillCircle(sx, sy, sz);
@@ -1613,6 +1790,7 @@ export class CavePresentation {
     }
 
     // Anchor telegraphs at authoritative server (enemy.x, enemy.y) so danger zones match exact damage checks!
+    this.prepareTelegraphs();
     const ox = enemy.x;
     const oy = enemy.y;
     const fallbackX = p?.x ?? ox + 80;

@@ -5,6 +5,7 @@ import { ResidentPanel } from './panels/ResidentPanel';
 import { FISH, FISHING_RODS, OCEAN_ZONES, ZONES, type ZoneId } from '@cozy/game-data';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Activity,
   AlertTriangle,
   Anchor,
   BookOpen,
@@ -32,7 +33,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { avatarPortrait } from '../art/avatar';
 import { MartialHud } from './panels/MartialHud';
@@ -340,6 +341,8 @@ function TopBar({
   const setMuted = useUi((s) => s.setMuted);
   const graphicsQuality = useUi((s) => s.graphicsQuality);
   const setGraphicsQuality = useUi((s) => s.setGraphicsQuality);
+  const showFps = useUi((s) => s.showFps);
+  const setShowFps = useUi((s) => s.setShowFps);
   const [menu, setMenu] = useState(false);
   const [confirmLeaveCave, setConfirmLeaveCave] = useState(false);
   const caveFloor = useCave((s) => s.snapshot?.floor ?? 0);
@@ -519,6 +522,7 @@ function TopBar({
           </span>
         </button>
       </div>
+      <FpsBadge />
       <button
         type="button"
         className="icon-btn mobile-social-btn"
@@ -618,6 +622,14 @@ function TopBar({
                   ? 'Siêu mượt'
                   : 'Cao'}
             </button>
+            <button
+              role="menuitem"
+              className="menu-item"
+              onClick={() => setShowFps(!showFps)}
+              title="Hiển thị bộ đếm FPS và thời gian khung hình trực tiếp trên thanh trên cùng"
+            >
+              <Activity size={16} /> Hiện FPS: {showFps ? 'Bật' : 'Tắt'}
+            </button>
             {me.role === 'admin' ? (
               <button role="menuitem" className="menu-item" onClick={() => navigate('/admin')}>
                 <Shield size={16} /> Bảng điều khiển quản trị
@@ -656,6 +668,28 @@ function TopBar({
     </header>
   );
 }
+
+/** Isolated 1Hz FPS & frame-time readout so enabling it NEVER re-renders TopBar or GameScreen. */
+const FpsBadge = memo(function FpsBadge() {
+  const showFps = useUi((s) => s.showFps);
+  const perfStats = useUi((s) => (s.showFps ? s.perfStats : null));
+  if (!showFps) return null;
+
+  const fps = Math.max(0, Math.round(perfStats?.fps ?? 0));
+  const frameMs = Math.max(0, Math.round(perfStats?.frameMs ?? 0));
+  const tone = fps >= 55 ? 'good' : fps >= 35 ? 'warn' : 'low';
+
+  return (
+    <span
+      className={`fps-badge fps-badge--${tone} tabular`}
+      role="status"
+      aria-live="off"
+      title={`Hiệu năng khung hình: ${fps} FPS (${frameMs}ms / khung)`}
+    >
+      {fps} FPS · {frameMs}ms
+    </span>
+  );
+});
 
 const ZONE_ACTIONS: Partial<Record<ZoneId, { cta: string; hint: string }>> = {
   martial: { cta: 'Vào Đại hội Võ thuật', hint: 'Học chiêu, luyện kiếm và tỷ thí cùng người chơi' },

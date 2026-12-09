@@ -54,6 +54,8 @@ export class FarmLivingPropsSystem {
   private waterRedrawAccMs = 50;
   private flightTime = 0;
   private trees: Phaser.GameObjects.Sprite[] = [];
+  private treeTweens: Phaser.Tweens.Tween[] = [];
+  private lastPerfTreesPaused: boolean | null = null;
   private butterflies: AmbientButterfly[] = [];
   private fireflies: AmbientFirefly[] = [];
   private beeSwarms: Phaser.GameObjects.Sprite[] = [];
@@ -276,7 +278,9 @@ export class FarmLivingPropsSystem {
   }
 
   private spawnWaterSparkle(): void {
-    if (!this.scene.sys?.isActive() || useUi.getState().reducedMotion) return;
+    const ui = useUi.getState();
+    if (!this.scene.sys?.isActive() || ui.reducedMotion) return;
+    if (ui.graphicsQuality === 'performance' && Math.random() < 0.7) return;
     const onBrook = this.mapKind === 'farm' && Math.random() < 0.25 && FARM_WATER_RECTS.length > 1;
     const rect = onBrook ? FARM_WATER_RECTS[1]! : this.pond;
     const padX = Math.min(28, rect.w * 0.15);
@@ -317,8 +321,10 @@ export class FarmLivingPropsSystem {
   }
 
   private spawnSmokePuff(x: number, y: number, warmBoost = false): void {
-    if (!this.scene.sys?.isActive() || useUi.getState().reducedMotion) return;
-    const weather = useUi.getState().weather;
+    const ui = useUi.getState();
+    if (!this.scene.sys?.isActive() || ui.reducedMotion) return;
+    if (ui.graphicsQuality === 'performance' && Math.random() < 0.7) return;
+    const weather = ui.weather;
     const windKmh = weather?.windSpeedKmh ?? 12;
     const windDir = ((weather?.windDirectionDeg ?? 190) * Math.PI) / 180;
     const driftX = Math.cos(windDir) * Math.min(54, windKmh * 1.6);
@@ -354,13 +360,15 @@ export class FarmLivingPropsSystem {
   }
 
   private spawnDriftingLeaf(): void {
-    if (!this.scene.sys?.isActive() || useUi.getState().reducedMotion) return;
+    const ui = useUi.getState();
+    if (!this.scene.sys?.isActive() || ui.reducedMotion) return;
+    if (ui.graphicsQuality === 'performance' && Math.random() < 0.7) return;
     const trees = this.mapKind === 'farm_valley' ? FARM_VALLEY_SCENERY.trees : FARM_GARDEN.trees;
     const tree = trees[Math.floor(Math.random() * trees.length)];
     if (!tree) return;
     const startX = tree[0] * TILE + (Math.random() - 0.5) * 32;
     const startY = tree[1] * TILE - 56;
-    const weather = useUi.getState().weather;
+    const weather = ui.weather;
     const windKmh = weather?.windSpeedKmh ?? 12;
 
     const isValley = this.mapKind === 'farm_valley';
@@ -397,9 +405,11 @@ export class FarmLivingPropsSystem {
   }
 
   private spawnDaylightSunMote(): void {
-    if (!this.scene.sys?.isActive() || useUi.getState().reducedMotion) return;
+    const ui = useUi.getState();
+    if (!this.scene.sys?.isActive() || ui.reducedMotion) return;
+    if (ui.graphicsQuality === 'performance' && Math.random() < 0.7) return;
     if (this.ambientMotes.size >= 14) return;
-    const weather = useUi.getState().weather;
+    const weather = ui.weather;
     const solarHour = weather?.solarHour ?? 10;
     const isClearDaylight =
       solarHour >= 6.5 &&
@@ -528,9 +538,10 @@ export class FarmLivingPropsSystem {
 
   registerTree(treeSprite: Phaser.GameObjects.Sprite): void {
     this.trees.push(treeSprite);
-    if (useUi.getState().reducedMotion) return;
+    const ui = useUi.getState();
+    if (ui.reducedMotion) return;
     treeSprite.setOrigin(0.5, 1.0);
-    this.scene.tweens.add({
+    const tw = this.scene.tweens.add({
       targets: treeSprite,
       angle: { from: -1.1, to: 1.1 },
       duration: 2800 + Math.random() * 700,
@@ -538,12 +549,31 @@ export class FarmLivingPropsSystem {
       repeat: -1,
       ease: 'Sine.easeInOut',
     });
+    if (ui.graphicsQuality === 'performance') {
+      tw.pause();
+    }
+    this.treeTweens.push(tw);
   }
 
   update(time: number, delta: number): void {
     if (!this.scene.sys?.isActive()) return;
-    const { reducedMotion, weather } = useUi.getState();
+    const { reducedMotion, weather, graphicsQuality } = useUi.getState();
+    const isPerf = graphicsQuality === 'performance';
     const step = Math.min(delta, 50);
+
+    // Pause tree sway tweens in performance mode or reducedMotion
+    const pauseTrees = isPerf || reducedMotion;
+    if (this.lastPerfTreesPaused !== pauseTrees) {
+      this.lastPerfTreesPaused = pauseTrees;
+      for (let i = 0; i < this.treeTweens.length; i++) {
+        const tw = this.treeTweens[i]!;
+        if (pauseTrees) {
+          if (!tw.isPaused()) tw.pause();
+        } else if (tw.isPaused()) {
+          tw.resume();
+        }
+      }
+    }
 
     // Windmill sails rotation (modulated by live wind speed; pauses on reducedMotion)
     if (this.windmillSails && this.windmillSails.active && !reducedMotion) {
@@ -588,9 +618,9 @@ export class FarmLivingPropsSystem {
 
     if (reducedMotion || !this.waterGraphics) return;
 
-    // Throttle water ripple & swimming fish Graphics redraws to 20Hz + skip when pond/river is off-screen.
+    // Throttle water ripple & swimming fish Graphics redraws to 20Hz (11Hz in performance) + skip off-screen.
     this.waterRedrawAccMs += step;
-    if (this.waterRedrawAccMs < 50) return;
+    if (this.waterRedrawAccMs < (isPerf ? 90 : 50)) return;
     const waterStep = this.waterRedrawAccMs;
     this.waterRedrawAccMs = 0;
 
@@ -757,6 +787,8 @@ export class FarmLivingPropsSystem {
     for (const s of this.beeSwarms) s.destroy();
     this.beeSwarms = [];
     this.trees = [];
+    this.treeTweens = [];
+    this.lastPerfTreesPaused = null;
     this.windmillSails = null;
   }
 

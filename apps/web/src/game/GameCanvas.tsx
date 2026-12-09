@@ -20,6 +20,35 @@ import {
 
 export let game: Phaser.Game | null = null;
 
+const SOFTWARE_WEBGL_RE =
+  /(swiftshader|subzero|software|llvmpipe|softpipe|lavapipe|microsoft basic render|warp|mesa offscreen)/i;
+
+/**
+ * Detect whether the browser provides a true hardware-accelerated WebGL context.
+ * Chromium can still return a WebGL context via ANGLE Vulkan SwiftShader even with
+ * `failIfMajorPerformanceCaveat: true`, burning ~40ms/frame (20-26 FPS) on CPU.
+ * Falling back to Phaser.CANVAS on software rasterizers yields locked 60 FPS (~1.6ms render).
+ */
+function hasHardwareWebGL(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl', {
+      failIfMajorPerformanceCaveat: true,
+      powerPreference: 'high-performance',
+    });
+    if (!gl) return false;
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = String(
+      (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : null) ?? gl.getParameter(gl.RENDERER) ?? '',
+    );
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    if (SOFTWARE_WEBGL_RE.test(renderer)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function GameCanvas() {
   useEffect(() => startWeatherSync(), []);
   const ref = useRef<HTMLDivElement>(null);
@@ -27,16 +56,21 @@ export function GameCanvas() {
 
   useEffect(() => {
     if (!ref.current) return;
-    game = new Phaser.Game({
-      type: Phaser.AUTO,
+    const currentGame = new Phaser.Game({
+      type: hasHardwareWebGL() ? Phaser.WEBGL : Phaser.CANVAS,
       parent: ref.current,
       backgroundColor: '#2a2438',
-      pixelArt: true,
       roundPixels: false,
       render: {
-        pixelArt: true,
+        pixelArt: false,
         antialias: false,
+        antialiasGL: false,
+        roundPixels: false,
         powerPreference: 'high-performance',
+      },
+      fps: {
+        smoothStep: false,
+        deltaHistory: 1,
       },
       scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
       input: { keyboard: true, mouse: { preventDefaultWheel: false } },
@@ -58,13 +92,51 @@ export function GameCanvas() {
         OceanScene,
       ],
     });
-    game.canvas?.setAttribute(
+    game = currentGame;
+    currentGame.canvas?.setAttribute(
       'aria-label',
       'Thế giới trò chơi. Dùng WASD, phím mũi tên hoặc nhấp chuột phải để di chuyển.',
     );
+
+    // Lightweight 1 Hz FPS / frame-time telemetry ticker (zero Zustand/React updates while showFps is false).
+    let lastPerfAt = 0;
+    let lastReportAt = 0;
+    let frameCount = 0;
+    let emaFrameMs = 16.67;
+
+    const onPostStep = () => {
+      const now = performance.now();
+      if (lastPerfAt > 0) {
+        const dt = now - lastPerfAt;
+        if (dt > 0 && dt < 250) {
+          emaFrameMs = emaFrameMs * 0.9 + dt * 0.1;
+        }
+      }
+      lastPerfAt = now;
+      frameCount++;
+
+      if (lastReportAt === 0) {
+        lastReportAt = now;
+        return;
+      }
+      const elapsed = now - lastReportAt;
+      if (elapsed >= 1000) {
+        const ui = useUi.getState();
+        if (ui.showFps) {
+          const fps = Math.round((frameCount * 1000) / elapsed);
+          const frameMs = Math.round(emaFrameMs * 10) / 10;
+          ui.setPerfStats(fps, frameMs);
+        }
+        frameCount = 0;
+        lastReportAt = now;
+      }
+    };
+    currentGame.events.on('poststep', onPostStep);
+
     return () => {
-      game?.destroy(true);
-      game = null;
+      currentGame.events.off('poststep', onPostStep);
+      currentGame.destroy(true);
+      if (game === currentGame) game = null;
     };
   }, []);
 

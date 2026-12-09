@@ -88,6 +88,9 @@ export interface SecurityCooldownPayload {
 }
 
 const MAX_MUTE_LIST = 200;
+const FIXED_SIM_STEP_MS = Math.round(1000 / TICK_RATE);
+const MAX_SIM_DT_MS = 250;
+const MAX_SIM_SUBSTEPS = 3;
 
 function safeRedisCall(promise: Promise<unknown> | undefined) {
   if (promise && typeof promise.catch === 'function') {
@@ -114,6 +117,8 @@ export abstract class BaseRoom extends Room<RoomState> {
   protected reconnectedSessions = new Set<string>();
   /** Monotonic local simulation clock; flushed to RoomState only on state changes or 1Hz heartbeat. */
   private simTimeAcc = 0;
+  /** Fixed-step accumulator centered at half-step so Windows 15.6ms timer jitter never causes 0-2-0-2 beat oscillation. */
+  private simStepAcc = FIXED_SIM_STEP_MS * 0.5;
   /** Shared room-wide 250ms tick bucket so moving players batch into 4 Redis HSETs/sec instead of 20. */
   private posFlushTick = 0;
 
@@ -405,14 +410,24 @@ export abstract class BaseRoom extends Room<RoomState> {
   protected setup() {
     this.seatReservationTime = getSecurityConfig().seatReservationTime;
     this.setState(new RoomState());
-    this.setPatchRate(1000 / TICK_RATE);
+    this.setPatchRate(FIXED_SIM_STEP_MS);
     this.setSimulationInterval((dt) => {
       try {
-        this.tick(dt);
+        const clampedDt = Number.isFinite(dt) ? Math.max(0, Math.min(MAX_SIM_DT_MS, dt)) : FIXED_SIM_STEP_MS;
+        this.simStepAcc += clampedDt;
+        let substeps = 0;
+        while (this.simStepAcc >= FIXED_SIM_STEP_MS && substeps < MAX_SIM_SUBSTEPS) {
+          this.simStepAcc -= FIXED_SIM_STEP_MS;
+          this.tick(FIXED_SIM_STEP_MS);
+          substeps += 1;
+        }
+        if (substeps >= MAX_SIM_SUBSTEPS && this.simStepAcc >= FIXED_SIM_STEP_MS) {
+          this.simStepAcc = FIXED_SIM_STEP_MS * 0.5;
+        }
       } catch (err) {
         this.logRoomError('tick', err);
       }
-    }, 1000 / TICK_RATE);
+    }, FIXED_SIM_STEP_MS);
 
     this.onSecureMessage<{ x?: number; y?: number; seq?: number }>(
       'input',
@@ -752,7 +767,8 @@ export abstract class BaseRoom extends Room<RoomState> {
   }
 
   protected tick(dtMs: number) {
-    this.simTimeAcc += dtMs;
+    const stepMs = Number.isFinite(dtMs) ? Math.max(0, Math.min(MAX_SIM_DT_MS, dtMs)) : FIXED_SIM_STEP_MS;
+    this.simTimeAcc += stepMs;
     const isMovingPosFlushBucket = this.posFlushTick++ % 5 === 0;
     const w = this.world();
     const now = Date.now();
@@ -784,7 +800,7 @@ export abstract class BaseRoom extends Room<RoomState> {
         p.speed = nextSpeed;
         anyPlayerDirty = true;
       }
-      const next = d.movement.advance({ x: p.x, y: p.y }, dtMs, {
+      const next = d.movement.advance({ x: p.x, y: p.y }, stepMs, {
         blockers: w.blockers,
         width: w.width,
         height: w.height,

@@ -9,6 +9,7 @@ import {
   type FarmMapKind,
   type FarmSnapshot,
   type TractorSweepMode,
+  type TractorSweepScope,
   type TractorTier,
 } from '@cozy/game-data';
 import Phaser from 'phaser';
@@ -56,6 +57,15 @@ export function sweepModeHighlightColor(mode: TractorSweepMode): number {
   }
 }
 
+export interface TractorSweepPreview {
+  anchor: number | null;
+  indices: number[];
+  mode: TractorSweepMode;
+  scope: TractorSweepScope;
+  previewKey: string;
+  drawKey: string;
+}
+
 /**
  * Manages the interactive Parked Tractor prop (auto-hides when mounted!),
  * live Tractor Sweep lane highlight graphics, and ambient tractor exhaust puffs.
@@ -64,7 +74,10 @@ export class FarmTractorWorldSystem {
   private parkedSprite: Phaser.GameObjects.Image | null = null;
   private parkedBadge: Phaser.GameObjects.Image | null = null;
   private exhaustAccMs = 0;
+  private activeExhaustPuffs = 0;
   private tier: TractorTier = 0;
+  private lastParkedKey = '';
+  private lastPreviewKey = '';
 
   constructor(
     private scene: Phaser.Scene,
@@ -145,6 +158,10 @@ export class FarmTractorWorldSystem {
     if (!this.parkedSprite || !this.parkedSprite.active) return;
     const ui = useFarmUi.getState();
     const mounted = ui.tractorDriving;
+    const stateKey = `${mounted ? 1 : 0}:${this.tier}`;
+    if (stateKey === this.lastParkedKey) return;
+    this.lastParkedKey = stateKey;
+
     const activeTier = (this.tier > 0 ? this.tier : 1) as ActiveTractorTier;
     const texKey = tractorTextureKey(activeTier);
 
@@ -164,22 +181,21 @@ export class FarmTractorWorldSystem {
   }
 
   /**
-   * Computes and draws the live atomic Row/Bed Tractor Sweep footprint when mounted,
-   * and pushes `tractorPreviewPlotIndices` to `useFarmUi` for the HUD `[Space/E] Quét (N ô)` CTA.
-   * Returns true if tractor sweep preview handled `hoverGraphics`.
+   * Computes the current tractor sweep preview and a dirty-check draw key so
+   * `FarmWorldController` only clears & redraws `hoverGraphics` when the sweep changes.
    */
-  drawSweepPreview(
-    hoverGraphics: Phaser.GameObjects.Graphics,
+  resolveSweepPreview(
     selfX?: number,
     selfY?: number,
     nearbyPlotIndex?: number | null,
-  ): boolean {
+  ): TractorSweepPreview | null {
     const state = useFarmUi.getState();
     if (!state.tractorDriving) {
-      if (state.tractorPreviewPlotIndices.length > 0) {
+      if (this.lastPreviewKey !== '' || state.tractorPreviewPlotIndices.length > 0) {
+        this.lastPreviewKey = '';
         state.setTractorPreviewPlotIndices([]);
       }
-      return false;
+      return null;
     }
 
     const tier = (state.tractorTier > 0 ? state.tractorTier : 1) as ActiveTractorTier;
@@ -188,7 +204,7 @@ export class FarmTractorWorldSystem {
       anchor = nearbyPlotIndex ?? null;
     }
     if (anchor === null && selfX !== undefined && selfY !== undefined) {
-      // Find closest plot on active map within 2.2 tiles of tractor nose!
+      // Find closest plot on active map within 2.25 tiles of tractor nose!
       const start = this.mapKind === 'farm_valley' ? 60 : 0;
       const count = this.mapKind === 'farm_valley' ? 16 : 60;
       let bestIdx: number | null = null;
@@ -205,33 +221,76 @@ export class FarmTractorWorldSystem {
     }
 
     if (anchor === null || getFarmPlotMapKind(anchor) !== this.mapKind) {
-      if (state.tractorPreviewPlotIndices.length > 0) {
-        state.setTractorPreviewPlotIndices([]);
-      }
-      return true;
+      return {
+        anchor: null,
+        indices: [],
+        mode: state.tractorMode,
+        scope: state.tractorScope,
+        previewKey: 'none',
+        drawKey: `tractor:none:${state.tractorMode}:${state.tractorScope}:none`,
+      };
     }
 
     const indices = getTractorSweepTargetPlots(tier, anchor, state.tractorScope);
-    state.setTractorPreviewPlotIndices(indices);
+    const previewKey = indices.length > 0 ? indices.join(',') : 'none';
+    return {
+      anchor,
+      indices,
+      mode: state.tractorMode,
+      scope: state.tractorScope,
+      previewKey,
+      drawKey: `tractor:${anchor}:${state.tractorMode}:${state.tractorScope}:${previewKey}`,
+    };
+  }
 
-    const col = sweepModeHighlightColor(state.tractorMode);
-    for (const idx of indices) {
+  /** Renders a resolved tractor sweep preview onto `hoverGraphics` and syncs HUD preview indices on change. */
+  renderSweepPreview(hoverGraphics: Phaser.GameObjects.Graphics, preview: TractorSweepPreview): void {
+    const state = useFarmUi.getState();
+    if (preview.previewKey !== this.lastPreviewKey) {
+      this.lastPreviewKey = preview.previewKey;
+      state.setTractorPreviewPlotIndices(preview.indices);
+    }
+    if (preview.anchor === null || preview.indices.length === 0) return;
+
+    const col = sweepModeHighlightColor(preview.mode);
+    for (let i = 0; i < preview.indices.length; i++) {
+      const idx = preview.indices[i]!;
       const r = getAnyFarmPlotRect(idx);
-      const isPrimary = idx === anchor;
+      const isPrimary = idx === preview.anchor;
       hoverGraphics.lineStyle(isPrimary ? 2.5 : 2, col, isPrimary ? 0.98 : 0.78);
       hoverGraphics.fillStyle(col, isPrimary ? 0.22 : 0.13);
       hoverGraphics.fillRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
       hoverGraphics.strokeRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
     }
+  }
+
+  /**
+   * Computes and draws the live atomic Row/Bed Tractor Sweep footprint when mounted,
+   * and pushes `tractorPreviewPlotIndices` to `useFarmUi` for the HUD `[Space/E] Quét (N ô)` CTA.
+   * Returns true if tractor sweep preview handled `hoverGraphics`.
+   */
+  drawSweepPreview(
+    hoverGraphics: Phaser.GameObjects.Graphics,
+    selfX?: number,
+    selfY?: number,
+    nearbyPlotIndex?: number | null,
+  ): boolean {
+    const preview = this.resolveSweepPreview(selfX, selfY, nearbyPlotIndex);
+    if (!preview) return false;
+    this.renderSweepPreview(hoverGraphics, preview);
     return true;
   }
 
   /** Spawns tiny crisp pixel exhaust smoke puffs when self is driving the tractor! */
   update(delta: number, self?: { x: number; y: number; dir?: number; moving?: boolean } | null): void {
     this.refreshParkedVisual();
-    if (!self || !useFarmUi.getState().tractorDriving || useUi.getState().reducedMotion) return;
+    const ui = useUi.getState();
+    if (!self || !useFarmUi.getState().tractorDriving || ui.reducedMotion) return;
 
-    const interval = self.moving ? 190 : 620;
+    const isPerf = ui.graphicsQuality === 'performance';
+    if (isPerf && this.activeExhaustPuffs >= 2) return;
+
+    const interval = isPerf ? (self.moving ? 520 : 1400) : self.moving ? 190 : 620;
     this.exhaustAccMs += Math.min(delta, 50);
     if (this.exhaustAccMs < interval) return;
     this.exhaustAccMs = 0;
@@ -247,6 +306,7 @@ export class FarmTractorWorldSystem {
       .setScale(self.moving ? 0.58 : 0.44)
       .setAlpha(0.55);
 
+    this.activeExhaustPuffs++;
     this.scene.tweens.add({
       targets: puff,
       x: puff.x + (dir === 2 ? -14 : dir === 1 ? 14 : (Math.random() - 0.5) * 8),
@@ -256,6 +316,7 @@ export class FarmTractorWorldSystem {
       duration: 780,
       ease: 'Quad.easeOut',
       onComplete: () => {
+        this.activeExhaustPuffs = Math.max(0, this.activeExhaustPuffs - 1);
         if (puff.active) puff.destroy();
       },
     });
@@ -266,5 +327,8 @@ export class FarmTractorWorldSystem {
     this.parkedSprite = null;
     this.parkedBadge?.destroy();
     this.parkedBadge = null;
+    this.lastParkedKey = '';
+    this.lastPreviewKey = '';
+    this.activeExhaustPuffs = 0;
   }
 }

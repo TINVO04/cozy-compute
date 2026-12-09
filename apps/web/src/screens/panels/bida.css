@@ -12,10 +12,8 @@
   place-items: center;
   padding: 12px;
   background:
-    radial-gradient(ellipse at 50% 20%, rgba(16, 85, 68, 0.24) 0%, rgba(6, 8, 12, 0.86) 72%),
-    rgba(5, 7, 11, 0.78);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+    radial-gradient(ellipse at 50% 20%, rgba(16, 76, 60, 0.26) 0%, rgba(8, 10, 15, 0.94) 72%),
+    rgba(6, 8, 13, 0.92);
 }
 
 .bida-modal.bida-pro-modal {
@@ -1334,25 +1332,25 @@
   max-width: calc(100% - 28px);
   overflow: hidden;
   text-overflow: ellipsis;
-  backdrop-filter: blur(8px);
+  background: rgba(12, 14, 20, 0.96);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52);
   animation: bida-toast-in 180ms ease-out;
 }
 
 .bida-event-toast.tone-foul {
-  background: rgba(127, 29, 29, 0.92);
+  background: rgba(112, 24, 24, 0.97);
   border: 1px solid #f87171;
   color: #fee2e2;
 }
 
 .bida-event-toast.tone-point {
-  background: rgba(6, 78, 59, 0.92);
+  background: rgba(6, 72, 54, 0.97);
   border: 1px solid #34d399;
   color: #d1fae5;
 }
 
 .bida-event-toast.tone-gold {
-  background: rgba(45, 31, 10, 0.92);
+  background: rgba(42, 28, 10, 0.97);
   border: 1px solid #facc15;
   color: #fef08a;
 }
@@ -1745,8 +1743,7 @@
   display: grid;
   place-items: center;
   padding: 18px;
-  background: rgba(5, 7, 12, 0.84);
-  backdrop-filter: blur(6px);
+  background: radial-gradient(circle at 50% 35%, rgba(28, 22, 16, 0.92) 0%, rgba(5, 7, 12, 0.96) 75%);
 }
 
 .bida-win-card {

@@ -145,6 +145,10 @@ interface UiState {
   muted: boolean;
   graphicsQuality: GraphicsQuality;
   setGraphicsQuality: (q: GraphicsQuality) => void;
+  showFps: boolean;
+  setShowFps: (v: boolean) => void;
+  perfStats: { fps: number; frameMs: number };
+  setPerfStats: (fps: number, frameMs: number) => void;
   myUserId: string | null;
   activePlotIndex: number | null;
   farmOwnerId: string | null;
@@ -189,8 +193,36 @@ interface UiState {
 }
 
 let nextId = 1;
+const SHOW_FPS_STORAGE_KEY = 'cozy.show_fps';
 
-export const useUi = create<UiState>((set) => ({
+function readInitialGraphicsQuality(): GraphicsQuality {
+  const saved = localStore.get(STORAGE_KEYS.GRAPHICS_QUALITY);
+  if (saved === 'high' || saved === 'performance' || saved === 'auto') return saved;
+  return 'auto';
+}
+
+function readInitialShowFps(): boolean {
+  const saved = localStore.get(SHOW_FPS_STORAGE_KEY);
+  return saved === '1' || saved === 'true';
+}
+
+function readInitialReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function syncDocumentQuality(quality: GraphicsQuality): void {
+  if (typeof document !== 'undefined' && document.documentElement) {
+    if (document.documentElement.dataset.quality !== quality) {
+      document.documentElement.dataset.quality = quality;
+    }
+  }
+}
+
+const initialGraphicsQuality = readInitialGraphicsQuality();
+syncDocumentQuality(initialGraphicsQuality);
+
+export const useUi = create<UiState>((set, get) => ({
   shadowTierConfig: null,
   setShadowTierConfig: (shadowTierConfig) => set({ shadowTierConfig }),
   skillKeybinds: loadSkillKeybinds(),
@@ -226,8 +258,12 @@ export const useUi = create<UiState>((set) => ({
   showroomVehicle: null,
   showroomPedestalIndex: null,
   showroomPedestalOverrides: {},
-  setShowroomVehicle: (showroomVehicle) => set({ showroomVehicle }),
-  setShowroomPedestalIndex: (showroomPedestalIndex) => set({ showroomPedestalIndex }),
+  setShowroomVehicle: (showroomVehicle) => {
+    if (get().showroomVehicle !== showroomVehicle) set({ showroomVehicle });
+  },
+  setShowroomPedestalIndex: (showroomPedestalIndex) => {
+    if (get().showroomPedestalIndex !== showroomPedestalIndex) set({ showroomPedestalIndex });
+  },
   cycleShowroomPedestal: (direction = 1, pedestalIndex) =>
     set((state) => {
       const targetIndex = pedestalIndex ?? state.showroomPedestalIndex;
@@ -250,17 +286,26 @@ export const useUi = create<UiState>((set) => ({
   farmOwnerId: null,
   weather: resolveEffectiveTelemetry(null, null),
   weatherOverride: null,
-  reducedMotion:
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  reducedMotion: readInitialReducedMotion(),
   muted: localStore.get(STORAGE_KEYS.MUTED) === '1',
-  graphicsQuality: (() => {
-    const saved = localStore.get(STORAGE_KEYS.GRAPHICS_QUALITY);
-    if (saved === 'high' || saved === 'performance' || saved === 'auto') return saved;
-    return 'auto';
-  })(),
+  graphicsQuality: initialGraphicsQuality,
   setGraphicsQuality: (graphicsQuality) => {
+    syncDocumentQuality(graphicsQuality);
+    if (get().graphicsQuality === graphicsQuality) return;
     localStore.set(STORAGE_KEYS.GRAPHICS_QUALITY, graphicsQuality);
     set({ graphicsQuality });
+  },
+  showFps: readInitialShowFps(),
+  setShowFps: (showFps) => {
+    if (get().showFps === showFps) return;
+    localStore.set(SHOW_FPS_STORAGE_KEY, showFps ? '1' : '0');
+    set({ showFps });
+  },
+  perfStats: { fps: 0, frameMs: 0 },
+  setPerfStats: (fps, frameMs) => {
+    const cur = get().perfStats;
+    if (cur.fps === fps && cur.frameMs === frameMs) return;
+    set({ perfStats: { fps, frameMs } });
   },
   zoom: (() => {
     if (typeof window === 'undefined') return 1;
@@ -269,13 +314,23 @@ export const useUi = create<UiState>((set) => ({
   })(),
   myUserId: null,
   setPanel: (panel) => set(panel === 'cybernet' ? { panel } : { panel, cyberIntent: null }),
-  setCyberStation: (cyberStation) => set({ cyberStation }),
+  setCyberStation: (cyberStation) => {
+    if (get().cyberStation !== cyberStation) set({ cyberStation });
+  },
   setCyberIntent: (cyberIntent) => set({ cyberIntent }),
   setBidaIntent: (bidaIntent) => set({ bidaIntent }),
-  setActivePlotIndex: (activePlotIndex) => set({ activePlotIndex }),
-  setFarmOwnerId: (farmOwnerId) => set({ farmOwnerId }),
-  setActivity: (activity) => set({ activity }),
-  setZone: (zone) => set({ zone }),
+  setActivePlotIndex: (activePlotIndex) => {
+    if (get().activePlotIndex !== activePlotIndex) set({ activePlotIndex });
+  },
+  setFarmOwnerId: (farmOwnerId) => {
+    if (get().farmOwnerId !== farmOwnerId) set({ farmOwnerId });
+  },
+  setActivity: (activity) => {
+    if (get().activity !== activity) set({ activity });
+  },
+  setZone: (zone) => {
+    if (get().zone !== zone) set({ zone });
+  },
   setConnection: (connection) =>
     set((s) => ({
       connection,
@@ -322,16 +377,17 @@ export const useUi = create<UiState>((set) => ({
   inspect: (inspectUserId) => set({ inspectUserId }),
   setEditingApartment: (editingApartment) => set({ editingApartment }),
   setMuted: (muted) => {
+    if (get().muted === muted) return;
     localStore.set(STORAGE_KEYS.MUTED, muted ? '1' : '0');
     set({ muted });
   },
   setZoom: (z) => {
-    set((s) => {
-      const next = typeof z === 'function' ? z(s.zoom) : z;
-      const clamped = Math.round(Math.max(0.5, Math.min(2.5, next)) * 100) / 100;
-      localStore.set(STORAGE_KEYS.ZOOM, String(clamped));
-      return { zoom: clamped };
-    });
+    const current = get().zoom;
+    const next = typeof z === 'function' ? z(current) : z;
+    const clamped = Math.round(Math.max(0.5, Math.min(2.5, next)) * 100) / 100;
+    if (current === clamped) return;
+    localStore.set(STORAGE_KEYS.ZOOM, String(clamped));
+    set({ zoom: clamped });
   },
   setWeatherTelemetry: (weather) =>
     set({
@@ -392,3 +448,17 @@ export const useUi = create<UiState>((set) => ({
     });
   },
 }));
+
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const onReducedMotionChange = (event: MediaQueryListEvent) => {
+    if (useUi.getState().reducedMotion !== event.matches) {
+      useUi.setState({ reducedMotion: event.matches });
+    }
+  };
+  if (typeof reducedMotionQuery.addEventListener === 'function') {
+    reducedMotionQuery.addEventListener('change', onReducedMotionChange);
+  } else if (typeof reducedMotionQuery.addListener === 'function') {
+    reducedMotionQuery.addListener(onReducedMotionChange);
+  }
+}

@@ -22,13 +22,6 @@ export class MartialScene extends WorldScene {
   constructor() {
     super('martial');
   }
-  private isMotionReduced(): boolean {
-    return (
-      useUi.getState().reducedMotion ||
-      (typeof window !== 'undefined' &&
-        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
-    );
-  }
   protected worldSize() {
     return { width: MARTIAL_WIDTH, height: MARTIAL_HEIGHT };
   }
@@ -41,6 +34,7 @@ export class MartialScene extends WorldScene {
   protected buildWorld() {
     this.exiting = false;
     this.snapshot = null;
+    this.hadHealthBars = false;
     this.cameras.main.setBackgroundColor('#1c302f');
     useUi.getState().setZone(null);
     void preloadPixelFx(COMBAT_PIXEL_FX);
@@ -52,7 +46,7 @@ export class MartialScene extends WorldScene {
       const casterContainer = sid ? this.layer?.avatars.get(sid)?.container : undefined;
       this.effects?.play(e, casterContainer);
 
-      if (!this.isMotionReduced()) {
+      if (!useUi.getState().reducedMotion) {
         if (e.phase === 'hit') {
           const heavy = e.skill === 'rain' || e.skill === 'bolt' || e.skill === 'wave' || e.skill === 'guard';
           this.cameras.main.shake(heavy ? 135 : 85, heavy ? 0.0034 : 0.002);
@@ -109,7 +103,7 @@ export class MartialScene extends WorldScene {
     g.clear();
     this.hadHealthBars = true;
     // Pulsing golden-jade dueling aura around the Yin-Yang ring (480, 355, r=196) inside existing Graphics
-    const reduced = this.isMotionReduced();
+    const reduced = useUi.getState().reducedMotion;
     const pulse = reduced ? 0.55 : 0.4 + Math.sin(time * 0.0042) * 0.35;
     g.lineStyle(4, 0x5eead4, 0.14 + pulse * 0.18).strokeEllipse(480, 355, 404, 384);
     g.lineStyle(2, 0xf6ca6b, 0.28 + pulse * 0.32).strokeEllipse(480, 355, 392, 372);

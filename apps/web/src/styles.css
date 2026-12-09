@@ -1105,6 +1105,36 @@ img.pixel,
   position: relative;
   flex-shrink: 0;
 }
+.fps-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  user-select: none;
+  border: 1px solid transparent;
+}
+.fps-badge--good {
+  background: #e1f4ec;
+  color: #166534;
+  border-color: rgba(22, 101, 52, 0.25);
+}
+.fps-badge--warn {
+  background: #fdf3de;
+  color: #92400e;
+  border-color: rgba(180, 83, 9, 0.28);
+}
+.fps-badge--low {
+  background: #fbe6e3;
+  color: #b91c1c;
+  border-color: rgba(185, 28, 28, 0.28);
+}
 .menu-profile {
   padding: 8px 10px 10px;
 }
@@ -4120,6 +4150,11 @@ img.pixel,
     font-size: 9.5px;
     padding: 1.5px 4px;
   }
+  .topbar .fps-badge {
+    height: 24px;
+    padding: 0 6px;
+    font-size: 10px;
+  }
 }
 
 /* ==========================================================================
@@ -5289,4 +5324,28 @@ img.pixel,
   object-fit: contain;
   min-width: 0;
   max-width: 100%;
+}
+
+/* ----------------------------------------------------- Graphics Quality: Performance */
+/* Eliminates continuous compositor & multi-layer drop-shadow repaints over WebGL. */
+[data-quality='performance'] .pulse-beacon,
+[data-quality='performance'] .location-chip .dot,
+[data-quality='performance'] .weather-chip .dot,
+[data-quality='performance'] .presence.on,
+[data-quality='performance'] .fish-3d-float,
+[data-quality='performance'] [class*='rod-fx-'],
+[data-quality='performance'] [class*='rod-fx-']::after,
+[data-quality='performance'] [class*='fish-fx-'] img,
+[data-quality='performance'] [class*='fish-fx-'] .fish-art-wrap {
+  animation: none !important;
+}
+
+[data-quality='performance'] .fish-3d-float,
+[data-quality='performance'] [class*='fish-fx-'] img,
+[data-quality='performance'] [class*='fish-fx-'] .fish-art-wrap {
+  filter: none !important;
+}
+
+[data-quality='performance'] [class*='rod-fx-'] {
+  box-shadow: none !important;
 }

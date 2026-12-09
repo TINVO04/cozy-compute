@@ -214,6 +214,22 @@ test('TopBar account menu switches Graphics Quality (Tự động / Siêu mượ
   await gfxItem.click();
   await expect(gfxItem).toContainText('Đồ họa: Siêu mượt');
   expect(await page.evaluate(() => localStorage.getItem('cozy.graphics_quality'))).toBe('performance');
+  expect(await page.evaluate(() => document.documentElement.dataset.quality)).toBe('performance');
+
+  // Verify live FPS monitor toggle & TopBar FPS badge
+  const fpsItem = page.getByRole('menuitem', { name: /Hiện FPS:/ });
+  await expect(fpsItem).toBeVisible();
+  await expect(fpsItem).toContainText('Hiện FPS: Tắt');
+  await fpsItem.click();
+  await expect(fpsItem).toContainText('Hiện FPS: Bật');
+  expect(await page.evaluate(() => localStorage.getItem('cozy.show_fps'))).toBe('1');
+  await expect(page.locator('.fps-badge')).toBeVisible({ timeout: 5_000 });
+  await page.waitForTimeout(1200);
+  if (process.env.E2E_SHOTS_DIR) {
+    await page.screenshot({ path: `${process.env.E2E_SHOTS_DIR}/graphics-fps-hud.png` });
+  }
+  await fpsItem.click();
+  await expect(page.locator('.fps-badge')).toHaveCount(0);
 
   await gfxItem.click();
   await expect(gfxItem).toContainText('Đồ họa: Cao');
