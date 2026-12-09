@@ -140,6 +140,8 @@ export function InteriorVenueHud() {
   if (!isInteriorVenue(roomKind) || panel || activity) return null;
 
   const meta = VENUE_PROMPTS[roomKind];
+  const isCyber = roomKind === 'cybernet';
+  const isCompany = roomKind === 'company';
 
   return (
     <>
@@ -147,7 +149,7 @@ export function InteriorVenueHud() {
         <div
           role="region"
           aria-label="Hoạt động tại điểm đến"
-          className={roomKind === 'cybernet' ? 'cn-venue-hud' : undefined}
+          className={isCyber ? 'cn-venue-hud' : undefined}
           style={{
             position: 'absolute',
             left: '50%',
@@ -155,11 +157,17 @@ export function InteriorVenueHud() {
             transform: 'translateX(-50%)',
             zIndex: 28,
             width: 'min(640px, calc(100% - 28px))',
-            background: 'rgba(255, 253, 250, 0.98)',
-            border: '2px solid var(--line-frame, #bba990)',
+            background: isCompany
+              ? 'linear-gradient(135deg, rgba(11, 27, 23, 0.96) 0%, rgba(19, 42, 36, 0.97) 100%)'
+              : 'rgba(255, 253, 250, 0.98)',
+            border: isCompany
+              ? '1.5px solid rgba(201, 159, 77, 0.78)'
+              : '2px solid var(--line-frame, #bba990)',
             borderRadius: 16,
             padding: '10px 14px',
-            boxShadow: '0 12px 32px rgba(28, 22, 40, 0.24)',
+            boxShadow: isCompany
+              ? '0 14px 36px rgba(5, 16, 13, 0.44), inset 0 1px 0 rgba(110, 231, 183, 0.16)'
+              : '0 12px 32px rgba(28, 22, 40, 0.24)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -173,32 +181,39 @@ export function InteriorVenueHud() {
                 width: 38,
                 height: 38,
                 borderRadius: 11,
-                background:
-                  roomKind === 'cybernet' ? 'rgba(34, 211, 238, 0.14)' : 'var(--gold-soft, #fdf3de)',
-                border: roomKind === 'cybernet' ? '1px solid #22d3ee' : '1px solid #f59e0b',
+                background: isCyber
+                  ? 'rgba(34, 211, 238, 0.14)'
+                  : isCompany
+                    ? 'rgba(16, 185, 129, 0.16)'
+                    : 'var(--gold-soft, #fdf3de)',
+                border: isCyber
+                  ? '1px solid #22d3ee'
+                  : isCompany
+                    ? '1px solid rgba(52, 211, 153, 0.65)'
+                    : '1px solid #f59e0b',
                 display: 'grid',
                 placeItems: 'center',
-                color: roomKind === 'cybernet' ? '#22d3ee' : '#d97706',
+                color: isCyber ? '#22d3ee' : isCompany ? '#34d399' : '#d97706',
                 flexShrink: 0,
               }}
             >
-              <Sparkles size={18} />
+              {isCompany ? <Terminal size={18} /> : <Sparkles size={18} />}
             </div>
             <div style={{ minWidth: 0 }}>
               <div
                 style={{
                   fontWeight: 800,
                   fontSize: 13.5,
-                  color: roomKind === 'cybernet' ? '#f8fafc' : 'var(--ink)',
+                  color: isCyber ? '#f8fafc' : isCompany ? '#ecfdf5' : 'var(--ink)',
                 }}
               >
                 {meta.cta}
               </div>
               <div
-                className={roomKind === 'cybernet' ? undefined : 'muted'}
+                className={isCyber || isCompany ? undefined : 'muted'}
                 style={{
                   fontSize: 12,
-                  color: roomKind === 'cybernet' ? '#94a3b8' : undefined,
+                  color: isCyber ? '#94a3b8' : isCompany ? '#a7f3d0' : undefined,
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                 }}
@@ -797,43 +812,156 @@ function CompanyBugfixModal({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       width={680}
     >
+      <style>{`
+        @keyframes vpdSevPulse {
+          0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.55), 0 0 12px rgba(225, 29, 72, 0.45); }
+          50% { box-shadow: 0 0 0 4px rgba(244, 63, 94, 0), 0 0 18px rgba(244, 63, 94, 0.72); }
+        }
+        .vpd-sev-pill {
+          animation: vpdSevPulse 1.8s ease-in-out infinite;
+        }
+        .vpd-runbook-btn {
+          transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
+        }
+        .vpd-runbook-btn:not(:disabled):hover {
+          background: linear-gradient(135deg, #102e28 0%, #163d34 100%) !important;
+          border-color: #34d399 !important;
+          box-shadow: 0 6px 20px rgba(16, 185, 129, 0.22), inset 0 1px 0 rgba(110, 231, 183, 0.16);
+          transform: translateY(-1px);
+        }
+        .vpd-runbook-btn:not(:disabled):focus-visible {
+          outline: 2px solid #6ee7b7;
+          outline-offset: 2px;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .vpd-sev-pill { animation: none; }
+          .vpd-runbook-btn { transition: none; }
+          .vpd-runbook-btn:not(:disabled):hover { transform: none; }
+        }
+      `}</style>
+
       {loading ? <p role="status">Đang tải nhật ký cảnh báo Server Rack…</p> : null}
 
       {!loading && sessionData && !result ? (
         <div className="stack" style={{ gap: 14 }}>
-          {/* Incident Alert Card */}
+          {/* VietProDev SRE Incident Terminal */}
           <div
             style={{
-              background: '#0f172a',
-              color: '#f8fafc',
+              background: 'linear-gradient(180deg, #071412 0%, #0b1d19 100%)',
+              color: '#ecfdf5',
               borderRadius: 14,
-              padding: '14px 16px',
-              border: '1.5px solid #ef4444',
+              border: '1.5px solid rgba(244, 63, 94, 0.52)',
+              boxShadow: '0 14px 32px rgba(4, 14, 12, 0.34), inset 0 1px 0 rgba(110, 231, 183, 0.1)',
+              overflow: 'hidden',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            {/* macOS-style SRE Terminal Header Bar */}
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+                padding: '8px 14px',
+                background: 'rgba(14, 34, 29, 0.95)',
+                borderBottom: '1px solid rgba(52, 211, 153, 0.18)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                <div
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
+                  aria-hidden="true"
+                >
+                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#ef4444' }} />
+                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#f59e0b' }} />
+                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#10b981' }} />
+                </div>
+                <span
+                  style={{
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#99f6e4',
+                    letterSpacing: '0.02em',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  vietprodev-prod-sre-01
+                </span>
+              </div>
               <span
+                className="vpd-sev-pill"
                 style={{
                   fontSize: 11,
                   fontWeight: 800,
-                  background: '#dc2626',
+                  background: 'linear-gradient(135deg, #dc2626 0%, #e11d48 100%)',
                   color: '#fff',
-                  padding: '2px 8px',
+                  padding: '3px 10px',
                   borderRadius: 999,
+                  letterSpacing: '0.03em',
+                  flexShrink: 0,
                 }}
               >
                 🚨 {sessionData.incident.severity}
               </span>
-              <span style={{ fontSize: 12, color: '#94a3b8' }}>Báo bởi: {sessionData.incident.reporter}</span>
             </div>
-            <h3 style={{ fontSize: 15, marginTop: 8, color: '#fca5a5' }}>{sessionData.incident.title}</h3>
-            <p style={{ fontSize: 12.5, color: '#cbd5e1', marginTop: 4 }}>{sessionData.incident.symptom}</p>
+
+            {/* Incident Log Body */}
+            <div style={{ padding: '13px 16px 15px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                  fontSize: 11.5,
+                }}
+              >
+                <span style={{ fontFamily: 'var(--font-mono)', color: '#34d399', fontWeight: 700 }}>
+                  $ tail -n 1 /var/log/vietprodev-incident.log
+                </span>
+                <span style={{ color: '#94a3b8' }}>Báo bởi: {sessionData.incident.reporter}</span>
+              </div>
+              <h3 style={{ fontSize: 15.5, marginTop: 8, color: '#fda4af', fontWeight: 800 }}>
+                {sessionData.incident.title}
+              </h3>
+              <p
+                style={{
+                  fontSize: 12.5,
+                  color: '#d1fae5',
+                  marginTop: 6,
+                  paddingLeft: 10,
+                  borderLeft: '2px solid rgba(251, 113, 133, 0.55)',
+                  lineHeight: 1.5,
+                }}
+              >
+                {sessionData.incident.symptom}
+              </p>
+            </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong style={{ fontSize: 13.5 }}>
-              Đã chạy {selectedIds.length}/{sessionData.cards.length} bước khôi phục:
-            </strong>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <strong style={{ fontSize: 13.5 }}>
+                Đã chạy {selectedIds.length}/{sessionData.cards.length} bước khôi phục:
+              </strong>
+              <div style={{ display: 'flex', gap: 4 }} aria-hidden="true">
+                {sessionData.cards.map((c, i) => (
+                  <span
+                    key={c.id}
+                    style={{
+                      width: 18,
+                      height: 5,
+                      borderRadius: 999,
+                      background: i < selectedIds.length ? '#10b981' : 'rgba(15, 36, 31, 0.18)',
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
             {selectedIds.length > 0 && !submitting ? (
               <Button size="sm" variant="ghost" onClick={() => setSelectedIds([])}>
                 Đặt lại thứ tự
@@ -849,6 +977,7 @@ function CompanyBugfixModal({ onClose }: { onClose: () => void }) {
                 <button
                   key={card.id}
                   type="button"
+                  className="vpd-runbook-btn"
                   disabled={chosen || submitting}
                   onClick={() => pickCard(card.id)}
                   style={{
@@ -856,8 +985,13 @@ function CompanyBugfixModal({ onClose }: { onClose: () => void }) {
                     padding: '12px 14px',
                     borderRadius: 12,
                     cursor: chosen ? 'default' : 'pointer',
-                    background: chosen ? '#ecfdf5' : 'var(--surface, #fffdfa)',
-                    border: chosen ? '2px solid #10b981' : '1.5px solid var(--line-2, #d3c6af)',
+                    background: chosen
+                      ? 'linear-gradient(135deg, #064e3b 0%, #065f46 100%)'
+                      : 'linear-gradient(135deg, #0a1f1c 0%, #102a25 100%)',
+                    border: chosen ? '2px solid #34d399' : '1.5px solid rgba(45, 212, 191, 0.3)',
+                    boxShadow: chosen
+                      ? '0 6px 18px rgba(16, 185, 129, 0.22), inset 0 1px 0 rgba(167, 243, 208, 0.2)'
+                      : '0 4px 12px rgba(4, 15, 13, 0.22)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -870,30 +1004,45 @@ function CompanyBugfixModal({ onClose }: { onClose: () => void }) {
                         fontFamily: 'var(--font-mono)',
                         fontSize: 12.5,
                         fontWeight: 700,
-                        color: '#4338ca',
+                        color: chosen ? '#a7f3d0' : '#5eead4',
                       }}
                     >
                       <Terminal size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} />[{idx + 1}]{' '}
                       {card.command}
                     </div>
-                    <div style={{ fontSize: 13, color: 'var(--ink)', marginTop: 2 }}>{card.label}</div>
+                    <div style={{ fontSize: 13, color: '#ecfdf5', opacity: 0.92, marginTop: 3 }}>
+                      {card.label}
+                    </div>
                   </div>
                   {chosen ? (
                     <span
                       style={{
-                        background: '#10b981',
-                        color: '#fff',
+                        background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                        color: '#ecfdf5',
                         fontWeight: 800,
                         fontSize: 12,
                         padding: '4px 10px',
                         borderRadius: 999,
+                        border: '1px solid rgba(167, 243, 208, 0.45)',
+                        boxShadow: '0 0 12px rgba(16, 185, 129, 0.4)',
                         flexShrink: 0,
                       }}
                     >
                       Bước #{orderPos + 1} ✓
                     </span>
                   ) : (
-                    <kbd style={{ fontSize: 12, padding: '3px 8px', borderRadius: 6, background: '#efe6d5' }}>
+                    <kbd
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        padding: '3px 9px',
+                        borderRadius: 7,
+                        background: 'rgba(15, 39, 34, 0.95)',
+                        border: '1px solid rgba(52, 211, 153, 0.38)',
+                        color: '#a7f3d0',
+                        flexShrink: 0,
+                      }}
+                    >
                       Phím {idx + 1}
                     </kbd>
                   )}
@@ -919,17 +1068,20 @@ function CompanyBugfixModal({ onClose }: { onClose: () => void }) {
           {result.expectedSteps && result.expectedSteps.length > 0 ? (
             <div
               style={{
-                background: 'var(--surface-2, #faf4eb)',
+                background: 'linear-gradient(180deg, #081714 0%, #0d221d 100%)',
+                border: '1px solid rgba(52, 211, 153, 0.35)',
+                color: '#d1fae5',
                 borderRadius: 12,
-                padding: '10px 14px',
+                padding: '12px 15px',
                 fontSize: 12.5,
               }}
             >
-              <strong>Thứ tự chuẩn của Runbook VietProDev:</strong>
-              <ol style={{ margin: '6px 0 0', paddingLeft: 20 }}>
+              <strong style={{ color: '#6ee7b7' }}>Thứ tự chuẩn của Runbook VietProDev:</strong>
+              <ol style={{ margin: '7px 0 0', paddingLeft: 20, lineHeight: 1.6 }}>
                 {result.expectedSteps.map((s) => (
                   <li key={s.id}>
-                    <code>{s.command}</code> — {s.label}
+                    <code style={{ color: '#5eead4', fontFamily: 'var(--font-mono)' }}>{s.command}</code> —{' '}
+                    {s.label}
                   </li>
                 ))}
               </ol>

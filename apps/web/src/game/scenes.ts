@@ -2027,7 +2027,7 @@ export class CompanyScene extends InteriorScene {
     g.clear();
     const reduced = this.isReducedMotion();
 
-    // 1. Live Blinking Server Rack LEDs across all 5 blades (0 tweens!)
+    // 1. Live Smoked-Glass Server Rack LEDs with subtle glowing halos across all 5 blades (0 tweens!)
     const bladeColors = [0x34d399, 0x22d3ee, 0xfbbf24, 0x34d399, 0x38bdf8];
     for (let i = 0; i < 5; i++) {
       const by = 18 + i * 11;
@@ -2035,51 +2035,139 @@ export class CompanyScene extends InteriorScene {
       const tickB = reduced ? i % 2 === 0 : Math.floor(time / (180 + i * 55) + i * 5) % 2 === 0;
       const tickAlert = !reduced && i === 2 && Math.floor(time / 420) % 2 === 0;
       if (tickA) {
-        g.fillStyle(bladeColors[i]!, 0.95);
+        const colA = bladeColors[i]!;
+        g.fillStyle(colA, 0.22);
+        g.fillCircle(43, by + 5, 3.4);
+        g.fillStyle(colA, 0.96);
         g.fillRect(42, by + 4, 2, 2);
       }
       if (tickB) {
-        g.fillStyle(tickAlert ? 0xf43f5e : 0x6ee7b7, 0.92);
+        const colB = tickAlert ? 0xf43f5e : 0x6ee7b7;
+        g.fillStyle(colB, tickAlert ? 0.28 : 0.2);
+        g.fillCircle(47, by + 5, 3.1);
+        g.fillStyle(colB, 0.94);
         g.fillRect(46, by + 4, 2, 2);
       }
       if (!reduced && (Math.floor(time / (140 + i * 35)) + i) % 4 === 0) {
-        g.fillStyle(0x7dd3fc, 0.75);
+        g.fillStyle(0x7dd3fc, 0.22);
+        g.fillCircle(76.5, by + 4, 3);
+        g.fillStyle(0x7dd3fc, 0.85);
         g.fillRect(75, by + 3, 3, 2);
       }
     }
 
-    // 2. SEV-1 Console pulsing cyan cursor & live status ring
+    // 2. Pulsing Cyan SEV-1 DevOps Terminal Glow at (256, 73)
     const sevPulse = reduced ? 0.22 : 0.16 + 0.14 * Math.sin(time * 0.0045);
+    g.fillStyle(0x06b6d4, sevPulse * 0.45);
+    g.fillRoundedRect(240, 64, 32, 19, 3.5);
     g.fillStyle(0x22d3ee, sevPulse);
     g.fillRoundedRect(243, 66, 26, 15, 2);
     if (reduced || Math.floor(time / 480) % 2 === 0) {
-      g.fillStyle(0x67e8f9, 0.95);
+      g.fillStyle(0x67e8f9, 0.96);
       g.fillRect(260, 77, 3, 1);
     }
+    const sevAlertAlpha = reduced ? 0.65 : 0.45 + 0.5 * (0.5 + 0.5 * Math.sin(time * 0.007));
+    g.fillStyle(0xf43f5e, sevAlertAlpha * 0.35);
+    g.fillCircle(262, 71.5, 3);
+    g.fillStyle(0xfb7185, sevAlertAlpha);
+    g.fillRect(261, 71, 2, 1);
 
     if (reduced) return;
 
-    // 3. Soft rising espresso steam wisps above Coffee Machine & Cup
-    for (let i = 0; i < 6; i++) {
-      const cycle = (((time * 0.00055 + i * 0.17) % 1) + 1) % 1;
-      const sx = (i % 2 === 0 ? 434 : 440) + Math.sin(time * 0.003 + i * 1.9) * 3.5;
-      const sy = 25 - cycle * 19;
-      const alpha = Math.sin(cycle * Math.PI) * 0.42;
-      const size = 2 + Math.floor(cycle * 2);
-      g.fillStyle(0xfffbeb, alpha);
-      g.fillRect(Math.round(sx), Math.round(sy), size, size);
+    // 3. Subtle Live Dual-Monitor Code/Chart Activity aligned to 2× HD workstations
+    // 3a. Mr. Hải (Tech Lead) — blinking VS Code IDE cursor & glowing CI/CD check heartbeat
+    const haiBlink = Math.floor(time / 420) % 2 === 0;
+    const haiCursorX = 117.2 + (Math.floor(time / 1300) % 3) * 1.5;
+    g.fillStyle(0x38bdf8, 0.06 + 0.035 * Math.sin(time * 0.0025));
+    g.fillRect(106.5, 138, 26, 13.2);
+    if (haiBlink) {
+      g.fillStyle(0x67e8f9, 0.36);
+      g.fillCircle(haiCursorX + 0.6, 149.8, 2.2);
+      g.fillStyle(0xe0f2fe, 0.96);
+      g.fillRect(haiCursorX, 149.1, 1.4, 1.4);
+    }
+    const ciIdx = Math.floor(time / 650) % 4;
+    g.fillStyle(0x34d399, 0.42);
+    g.fillCircle(139, 140.6 + ciIdx * 2.8, 1.9);
+
+    // 3b. Hoàng Tuấn (Frontend Dev) — subtle Figma card shimmer & live mobile mockup accent
+    const tuanShimmer = 0.08 + 0.1 * (0.5 + 0.5 * Math.sin(time * 0.0032 + 1.1));
+    g.fillStyle(0xfdf2f8, tuanShimmer);
+    g.fillRoundedRect(172.8, 140.5, 9.5, 4.2, 0.9);
+    if (Math.floor(time / 700) % 2 === 0) {
+      g.fillStyle(0x7dd3fc, 0.72);
+      g.fillRect(203.4, 144.8, 5.4, 1);
     }
 
-    // 4. Warm golden sunlight dust motes drifting across left & right window shafts
-    for (let i = 0; i < 12; i++) {
-      const isRight = i >= 7;
-      const phase = (((time * 0.00018 + i * 0.13) % 1) + 1) % 1;
-      const baseX = isRight ? 426 + (i - 7) * 9 : 38 + i * 9;
-      const mx = baseX + Math.sin(time * 0.0014 + i * 2.1) * 5;
-      const my = 96 + ((i * 19 + phase * 82) % 86);
-      const alpha = (0.22 + 0.25 * Math.sin(time * 0.0022 + i)) * (isRight ? 0.85 : 1);
-      g.fillStyle(0xfef3c7, alpha);
-      g.fillRect(Math.round(mx), Math.round(my), i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1);
+    // 3c. Nguyệt Quế (Backend Dev) — live pulsing Grafana telemetry peak beacon & K8s node heartbeat
+    const peakPulse = 0.5 + 0.5 * Math.sin(time * 0.0045);
+    g.fillStyle(0x34d399, 0.14 + peakPulse * 0.24);
+    g.fillCircle(317.6, 141.4, 2.2 + peakPulse * 1.4);
+    g.fillStyle(0xecfdf5, 0.75 + peakPulse * 0.25);
+    g.fillCircle(317.6, 141.4, 1.0);
+    const k8sNode = Math.floor(time / 520) % 3;
+    g.fillStyle(k8sNode === 1 ? 0x6ee7b7 : 0x7dd3fc, 0.85);
+    g.fillRect(300.2 + k8sNode * 3.6, 139.7, 2.8, 2.2);
+    if (Math.floor(time / 340) % 2 === 0) {
+      g.fillStyle(0x6ee7b7, 0.85);
+      g.fillRect(330.4, 147.9, 6.2, 1);
+    }
+
+    // 3d. Phượng Lành (Intern Tester / QC) — periodic emerald test-pass glow on Kanban Done & spec runner
+    const qaPassWave = 0.5 + 0.5 * Math.sin(time * 0.0048 + 2.2);
+    if (qaPassWave > 0.56) {
+      const qaAlpha = Math.min(1, (qaPassWave - 0.56) * 2.0);
+      g.fillStyle(0x34d399, qaAlpha * 0.34);
+      g.fillCircle(383.6, 142.2, 4.0);
+      g.fillStyle(0xa7f3d0, qaAlpha * 0.85);
+      g.fillRoundedRect(381.2, 140.7, 4.8, 3.0, 0.7);
+      g.fillRect(394.4, 140.1, 7.4, 1.1);
+    }
+
+    // 4. Silky Rising Steam Wisps above the La Marzocco Espresso Bar AND hot desk coffee mugs
+    for (let i = 0; i < 6; i++) {
+      const cycle = (((time * 0.00052 + i * 0.167) % 1) + 1) % 1;
+      const sx = (i % 2 === 0 ? 433.5 : 438.5) + Math.sin(time * 0.0028 + i * 1.9) * 3.2;
+      const sy = 25 - cycle * 19;
+      const alpha = Math.sin(cycle * Math.PI) * 0.36;
+      const radius = 1.3 + cycle * 1.6;
+      g.fillStyle(0xfffbeb, alpha * 0.55);
+      g.fillCircle(sx, sy, radius * 1.45);
+      g.fillStyle(0xffffff, alpha);
+      g.fillCircle(sx, sy, radius * 0.78);
+    }
+
+    // Hot coffee mug steam wisps on Mr. Hải's desk (x≈147.3, y≈159) & Nguyệt Quế's desk (x≈339.3, y≈159)
+    const mugCenters: readonly [number, number][] = [
+      [147.3, 159],
+      [339.3, 159],
+    ];
+    for (let m = 0; m < mugCenters.length; m++) {
+      const [mx, my] = mugCenters[m]!;
+      for (let i = 0; i < 3; i++) {
+        const cycle = (((time * 0.00046 + i * 0.333 + m * 0.21) % 1) + 1) % 1;
+        const wx = mx + Math.sin(time * 0.0026 + i * 2.1 + m) * 2.1;
+        const wy = my - cycle * 11.5;
+        const alpha = Math.sin(cycle * Math.PI) * 0.34;
+        const radius = 0.9 + cycle * 1.1;
+        g.fillStyle(0xfffbeb, alpha);
+        g.fillCircle(wx, wy, radius);
+      }
+    }
+
+    // 5. Warm Golden Sunlight Dust Motes drifting lazily through left & right loft window sunbeams
+    for (let i = 0; i < 14; i++) {
+      const isRight = i >= 8;
+      const phase = (((time * 0.00017 + i * 0.11) % 1) + 1) % 1;
+      const baseX = isRight ? 422 + (i - 8) * 8.5 : 36 + i * 9;
+      const mx = baseX + Math.sin(time * 0.0013 + i * 2.1) * 5.2;
+      const my = 96 + ((i * 19 + phase * 84) % 86);
+      const alpha = (0.2 + 0.26 * Math.sin(time * 0.002 + i * 1.3)) * (isRight ? 0.85 : 1);
+      const coreR = i % 3 === 0 ? 1.15 : 0.75;
+      g.fillStyle(0xfde68a, alpha * 0.38);
+      g.fillCircle(mx, my, coreR * 2.1);
+      g.fillStyle(0xfffbeb, alpha);
+      g.fillCircle(mx, my, coreR);
     }
   }
 
@@ -2087,12 +2175,16 @@ export class CompanyScene extends InteriorScene {
     const reducedMotion = this.isReducedMotion();
     const fontFamily = 'Inter Variable, Inter, system-ui, sans-serif';
 
-    // 1. Office background texture
+    // 1. Office background texture (supports both 512×352 and 2× HD 1024×704 cleanly!)
     const officeKey = 'vietprodev:office';
     if (!this.textures.exists(officeKey)) {
       this.textures.addCanvas(officeKey, paintCompanyOffice());
     }
-    this.add.image(0, 0, officeKey).setOrigin(0).setDepth(-10);
+    this.add
+      .image(0, 0, officeKey)
+      .setOrigin(0)
+      .setDisplaySize(COMPANY_COLS * TILE, COMPANY_ROWS * TILE)
+      .setDepth(-10);
 
     // 1b. Ultra-crisp high-DPI direct-scene typography (NOT inside any Container so layout.labels === 4!)
     this.add
@@ -2202,7 +2294,7 @@ export class CompanyScene extends InteriorScene {
       .setOrigin(0.5, 0.5)
       .setDepth(-9);
 
-    // 2. Sleeping Employees with floating Zzz animations, sleek brass-rimmed badges & click dialogues
+    // 2. Sleeping Employees (2× HD 88×96 -> 44×48) with 2× HD floating Zzz animations & dark-forest glass pills
     const zzzKey = 'vietprodev:zzz';
     if (!this.textures.exists(zzzKey)) {
       this.textures.addCanvas(zzzKey, drawZzzBubble());
@@ -2217,16 +2309,17 @@ export class CompanyScene extends InteriorScene {
       const container = this.add.container(emp.x, emp.y);
       container.setDepth(emp.y + 12);
 
-      // Character sprite
-      const sprite = this.add.image(0, 0, empTexKey).setOrigin(0.5, 0.7);
+      // 2× HD Character sprite scaled cleanly to 44×48 world footprint
+      const sprite = this.add.image(0, 0, empTexKey).setOrigin(0.5, 0.7).setDisplaySize(44, 48);
       container.add(sprite);
 
-      // Floating Zzz bubble
-      const zzz = this.add.image(19, -15, zzzKey).setOrigin(0.5, 0.5).setScale(0.56);
+      // 2× HD Floating Zzz bubble (64×64 -> scale 0.28)
+      const zzz = this.add.image(19, -15, zzzKey).setOrigin(0.5, 0.5).setScale(0.28);
       container.add(zzz);
 
       // Gentle snoring / floating animation (disabled under reducedMotion so tweens === 0)
       if (!reducedMotion) {
+        const baseScaleY = sprite.scaleY;
         this.tweens.add({
           targets: zzz,
           y: '-=4',
@@ -2239,7 +2332,7 @@ export class CompanyScene extends InteriorScene {
 
         this.tweens.add({
           targets: sprite,
-          scaleY: 0.96,
+          scaleY: baseScaleY * 0.96,
           duration: 1200 + Math.random() * 300,
           yoyo: true,
           repeat: -1,
@@ -2247,13 +2340,13 @@ export class CompanyScene extends InteriorScene {
         });
       }
 
-      // Sleek single-line dark-emerald & antique-brass pill nameplate (EXACTLY 1 Text per Container -> total 4!)
+      // Sleek dark-forest glass pill nameplate with antique-gold 1px rim (EXACTLY 1 Text per Container -> total 4!)
       const badgeText = this.add
         .text(0, 23, emp.name, {
           fontFamily,
           fontSize: '7.5px',
           fontStyle: 'bold',
-          color: '#ecf7ee',
+          color: '#ecfdf5',
           align: 'center',
           padding: { x: 4, y: 1.5 },
           resolution: 3,
@@ -2264,15 +2357,21 @@ export class CompanyScene extends InteriorScene {
       const badgeOffsetX = Phaser.Math.Clamp(emp.x, minX, maxX) - emp.x;
       badgeText.setX(badgeOffsetX);
 
-      const bw = Math.ceil(badgeText.width) + 2;
+      const bw = Math.ceil(badgeText.width) + 3;
       const bh = Math.ceil(badgeText.height) + 1;
       const badgeBg = this.add.graphics();
-      badgeBg.fillStyle(0x0b1613, 0.55);
-      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2 + 1, 23 - bh / 2 + 1, bw, bh, 3.5);
-      badgeBg.fillStyle(0x142822, 0.94);
-      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2, 23 - bh / 2, bw, bh, 3.5);
-      badgeBg.lineStyle(1, 0xc99f4d, 0.92);
-      badgeBg.strokeRoundedRect(badgeOffsetX - bw / 2, 23 - bh / 2, bw, bh, 3.5);
+      // Soft contact shadow
+      badgeBg.fillStyle(0x06100d, 0.58);
+      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2 + 1, 23 - bh / 2 + 1.2, bw, bh, 4);
+      // Dark-forest glass fill
+      badgeBg.fillStyle(0x0e231c, 0.92);
+      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2, 23 - bh / 2, bw, bh, 4);
+      // Subtle frosted glass upper highlight
+      badgeBg.fillStyle(0x6ee7b7, 0.13);
+      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2 + 1, 23 - bh / 2 + 0.8, bw - 2, bh * 0.44, 3);
+      // Crisp antique-gold 1px border
+      badgeBg.lineStyle(1, 0xd4aa5a, 0.94);
+      badgeBg.strokeRoundedRect(badgeOffsetX - bw / 2, 23 - bh / 2, bw, bh, 4);
       container.add(badgeBg);
       container.add(badgeText);
 
@@ -2361,8 +2460,8 @@ export class CompanyScene extends InteriorScene {
       .text(0, 0, `"${emp.dialogue}"`, {
         fontFamily: 'Inter, sans-serif',
         fontSize: '11px',
-        color: '#f8fafc',
-        backgroundColor: 'rgba(15, 23, 42, 0.95)',
+        color: '#ecfdf5',
+        backgroundColor: 'rgba(12, 27, 23, 0.96)',
         padding: { x: 8, y: 5 },
         wordWrap: { width: 180 },
         align: 'center',
