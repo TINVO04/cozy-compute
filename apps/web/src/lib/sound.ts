@@ -44,6 +44,12 @@ export type Cue =
   | 'cyber_ult'
   | 'cyber_victory'
   | 'cyber_order'
+  | 'cyber_sniper'
+  | 'cyber_reload'
+  | 'cyber_hitmarker'
+  | 'cyber_gold'
+  | 'cyber_kill_streak'
+  | 'cyber_keyclick'
   | 'farm_water'
   | 'farm_harvest'
   | 'farm_plant'
@@ -271,14 +277,172 @@ const CUES: Record<Cue, CueSpec> = {
     tones: [{ f: 190, to: 95, d: 0.056, type: 'sine', vol: 0.056, at: 0 }],
     noise: [{ d: 0.026, vol: 0.032, filter: 'lowpass', freq: 500, q: 0.8, at: 0 }],
   },
-  cyber_shot: { f: [450, 180, 80], d: 0.05, type: 'sawtooth', vol: 0.08 },
-  cyber_headshot: { f: [1760, 2637], d: 0.08, type: 'square', vol: 0.09 },
-  cyber_slash: { f: [620, 310], d: 0.06, type: 'sine', vol: 0.07 },
-  cyber_dash: { f: [300, 600], d: 0.05, type: 'sine', vol: 0.06 },
-  cyber_windwall: { f: [200, 320, 240], d: 0.1, type: 'triangle', vol: 0.07 },
-  cyber_ult: { f: [440, 660, 880, 1100], d: 0.14, type: 'square', vol: 0.08 },
-  cyber_victory: { f: [523, 659, 784, 1046, 1318], d: 0.15, type: 'triangle', vol: 0.08 },
-  cyber_order: { f: [784, 1046], d: 0.08, type: 'triangle', vol: 0.06 },
+  // Punchy Vandal rifle shot: bandpass muzzle crack + deep chest body punch + mechanical bolt click
+  cyber_shot: {
+    tones: [
+      { f: 215, to: 48, d: 0.085, type: 'triangle', vol: 0.085, at: 0 },
+      { f: 118, to: 38, d: 0.095, type: 'sine', vol: 0.08, at: 0 },
+      { f: 1720, to: 920, d: 0.022, type: 'triangle', vol: 0.032, at: 0.034 },
+    ],
+    noise: [
+      { d: 0.048, vol: 0.09, filter: 'bandpass', freq: 1850, q: 1.1, at: 0 },
+      { d: 0.018, vol: 0.068, filter: 'highpass', freq: 3400, q: 0.9, at: 0 },
+      { d: 0.018, vol: 0.04, filter: 'bandpass', freq: 4300, q: 2.6, at: 0.036 },
+    ],
+  },
+  // Iconic crisp tactical FPS headshot dink + ascending harmonic bell chime
+  cyber_headshot: {
+    tones: [
+      { f: 2489, to: 2349, d: 0.064, type: 'triangle', vol: 0.068, at: 0 },
+      { f: 4186, to: 3951, d: 0.048, type: 'sine', vol: 0.042, at: 0 },
+      { f: 1175, d: 0.135, type: 'sine', vol: 0.052, at: 0.03 },
+      { f: 1760, d: 0.175, type: 'sine', vol: 0.05, at: 0.068 },
+      { f: 2637, d: 0.21, type: 'sine', vol: 0.034, at: 0.105 },
+    ],
+    noise: [{ d: 0.024, vol: 0.072, filter: 'bandpass', freq: 3850, q: 2.5, at: 0 }],
+  },
+  // Razor blade cleave: highpass air whoosh + singing steel resonance
+  cyber_slash: {
+    tones: [
+      { f: 1480, to: 420, d: 0.074, type: 'triangle', vol: 0.052, at: 0 },
+      { f: 2860, to: 2520, d: 0.125, type: 'sine', vol: 0.032, at: 0.014 },
+      { f: 360, to: 138, d: 0.068, type: 'sine', vol: 0.042, at: 0 },
+    ],
+    noise: [
+      { d: 0.082, vol: 0.064, filter: 'highpass', freq: 2650, q: 1.3, at: 0 },
+      { d: 0.068, vol: 0.048, filter: 'bandpass', freq: 1450, q: 1.8, at: 0.012 },
+    ],
+  },
+  // Quick aerodynamic wind-rush dash swoosh
+  cyber_dash: {
+    tones: [
+      { f: 260, to: 760, d: 0.084, type: 'sine', vol: 0.048, at: 0 },
+      { f: 520, to: 1180, d: 0.074, type: 'triangle', vol: 0.026, at: 0.016 },
+    ],
+    noise: [
+      { d: 0.105, vol: 0.058, filter: 'bandpass', freq: 1920, q: 1.2, at: 0 },
+      { d: 0.085, vol: 0.034, filter: 'highpass', freq: 3150, q: 1.0, at: 0.042 },
+    ],
+  },
+  // Sweeping Yasuo wind barrier + resonant harmonic shimmer chord
+  cyber_windwall: {
+    tones: [
+      { f: 185, to: 330, d: 0.19, type: 'triangle', vol: 0.048, at: 0 },
+      { f: 587, to: 622, d: 0.23, type: 'sine', vol: 0.036, at: 0.028 },
+      { f: 880, to: 932, d: 0.24, type: 'sine', vol: 0.032, at: 0.054 },
+      { f: 1319, to: 1397, d: 0.25, type: 'triangle', vol: 0.022, at: 0.078 },
+    ],
+    noise: [
+      { d: 0.18, vol: 0.06, filter: 'bandpass', freq: 980, q: 1.4, at: 0 },
+      { d: 0.16, vol: 0.042, filter: 'highpass', freq: 2250, q: 1.1, at: 0.055 },
+    ],
+  },
+  // Dramatic MOBA ultimate impact: deep cinematic sub-drop + triple steel chimes
+  cyber_ult: {
+    tones: [
+      { f: 152, to: 42, d: 0.31, type: 'sine', vol: 0.088, at: 0 },
+      { f: 242, to: 72, d: 0.22, type: 'sawtooth', vol: 0.042, at: 0 },
+      { f: 880, to: 855, d: 0.18, type: 'triangle', vol: 0.052, at: 0.04 },
+      { f: 1319, to: 1290, d: 0.2, type: 'sine', vol: 0.048, at: 0.105 },
+      { f: 1760, to: 1720, d: 0.26, type: 'sine', vol: 0.05, at: 0.17 },
+      { f: 2637, d: 0.24, type: 'sine', vol: 0.026, at: 0.185 },
+    ],
+    noise: [
+      { d: 0.155, vol: 0.078, filter: 'lowpass', freq: 680, q: 1.1, at: 0 },
+      { d: 0.115, vol: 0.052, filter: 'highpass', freq: 2950, q: 1.5, at: 0.03 },
+    ],
+  },
+  // Triumphal warm esports brass/synth championship victory fanfare
+  cyber_victory: {
+    tones: [
+      { f: 262, d: 0.44, type: 'triangle', vol: 0.04, at: 0 },
+      { f: 523, d: 0.2, type: 'triangle', vol: 0.054, at: 0 },
+      { f: 659, d: 0.2, type: 'triangle', vol: 0.054, at: 0.095 },
+      { f: 784, d: 0.24, type: 'triangle', vol: 0.058, at: 0.19 },
+      { f: 1047, d: 0.45, type: 'sine', vol: 0.064, at: 0.29 },
+      { f: 1047, d: 0.42, type: 'triangle', vol: 0.036, at: 0.29 },
+      { f: 1319, d: 0.4, type: 'sine', vol: 0.034, at: 0.33 },
+      { f: 1568, d: 0.44, type: 'sine', vol: 0.026, at: 0.36 },
+    ],
+  },
+  // Crisp kitchen service bell + bright POS terminal confirmation chime
+  cyber_order: {
+    tones: [
+      { f: 1568, to: 1560, d: 0.25, type: 'sine', vol: 0.054, at: 0 },
+      { f: 3136, to: 3110, d: 0.17, type: 'sine', vol: 0.026, at: 0 },
+      { f: 1047, d: 0.09, type: 'triangle', vol: 0.042, at: 0.075 },
+      { f: 1319, d: 0.15, type: 'sine', vol: 0.046, at: 0.14 },
+    ],
+    noise: [{ d: 0.014, vol: 0.036, filter: 'highpass', freq: 4500, q: 2.0, at: 0 }],
+  },
+  // Heavy thunderous Operator sniper crack + deep cavernous sub-reverb + bolt rack
+  cyber_sniper: {
+    tones: [
+      { f: 138, to: 32, d: 0.28, type: 'sine', vol: 0.1, at: 0 },
+      { f: 265, to: 52, d: 0.18, type: 'sawtooth', vol: 0.052, at: 0 },
+      { f: 1960, to: 1120, d: 0.032, type: 'triangle', vol: 0.034, at: 0.16 },
+    ],
+    noise: [
+      { d: 0.065, vol: 0.1, filter: 'bandpass', freq: 1400, q: 0.9, at: 0 },
+      { d: 0.03, vol: 0.078, filter: 'highpass', freq: 3200, q: 1.0, at: 0 },
+      { d: 0.22, vol: 0.05, filter: 'lowpass', freq: 480, q: 0.8, at: 0.045 },
+    ],
+  },
+  // Tactile mechanical magazine release, mag seat thud & chamber bolt clack
+  cyber_reload: {
+    tones: [
+      { f: 920, to: 540, d: 0.03, type: 'triangle', vol: 0.04, at: 0 },
+      { f: 480, to: 260, d: 0.04, type: 'triangle', vol: 0.05, at: 0.11 },
+      { f: 1460, to: 2180, d: 0.032, type: 'sine', vol: 0.036, at: 0.21 },
+      { f: 1840, to: 980, d: 0.026, type: 'triangle', vol: 0.04, at: 0.245 },
+    ],
+    noise: [
+      { d: 0.022, vol: 0.048, filter: 'bandpass', freq: 2400, q: 2.4, at: 0 },
+      { d: 0.028, vol: 0.055, filter: 'bandpass', freq: 1200, q: 1.8, at: 0.11 },
+      { d: 0.026, vol: 0.058, filter: 'highpass', freq: 3600, q: 2.2, at: 0.21 },
+    ],
+  },
+  // Ultra-crisp short tactical body hitmarker tick
+  cyber_hitmarker: {
+    tones: [
+      { f: 1980, to: 1320, d: 0.024, type: 'triangle', vol: 0.052, at: 0 },
+      { f: 320, to: 140, d: 0.022, type: 'sine', vol: 0.04, at: 0 },
+    ],
+    noise: [{ d: 0.012, vol: 0.062, filter: 'bandpass', freq: 3400, q: 2.5, at: 0 }],
+  },
+  // Satisfying MOBA last-hit gold coin sparkle
+  cyber_gold: {
+    tones: [
+      { f: 1319, d: 0.075, type: 'sine', vol: 0.052, at: 0 },
+      { f: 1976, d: 0.11, type: 'sine', vol: 0.054, at: 0.052 },
+      { f: 2637, d: 0.14, type: 'triangle', vol: 0.034, at: 0.095 },
+      { f: 3951, d: 0.12, type: 'sine', vol: 0.02, at: 0.12 },
+    ],
+    noise: [{ d: 0.015, vol: 0.03, filter: 'highpass', freq: 5200, q: 2.0, at: 0 }],
+  },
+  // Exciting double/triple/ace kill streak ascending power chord
+  cyber_kill_streak: {
+    tones: [
+      { f: 440, d: 0.24, type: 'triangle', vol: 0.044, at: 0 },
+      { f: 880, d: 0.14, type: 'triangle', vol: 0.052, at: 0 },
+      { f: 1109, d: 0.16, type: 'sine', vol: 0.054, at: 0.065 },
+      { f: 1319, d: 0.2, type: 'sine', vol: 0.056, at: 0.13 },
+      { f: 1760, d: 0.3, type: 'sine', vol: 0.06, at: 0.195 },
+      { f: 2637, d: 0.28, type: 'sine', vol: 0.028, at: 0.22 },
+    ],
+    noise: [{ d: 0.03, vol: 0.042, filter: 'highpass', freq: 3800, q: 1.6, at: 0 }],
+  },
+  // Crisp tactile mechanical keyboard key switch click + PBT thock
+  cyber_keyclick: {
+    tones: [
+      { f: 2850, to: 1620, d: 0.014, type: 'triangle', vol: 0.04, at: 0 },
+      { f: 420, to: 185, d: 0.022, type: 'sine', vol: 0.044, at: 0.006 },
+    ],
+    noise: [
+      { d: 0.011, vol: 0.06, filter: 'bandpass', freq: 3600, q: 2.6, at: 0 },
+      { d: 0.016, vol: 0.04, filter: 'bandpass', freq: 950, q: 1.6, at: 0.008 },
+    ],
+  },
   farm_water: { f: [280, 360, 420], d: 0.08, type: 'triangle', vol: 0.06 },
   farm_harvest: { f: [587, 880, 1174], d: 0.1, type: 'triangle', vol: 0.07 },
   farm_plant: { f: [220, 330], d: 0.06, type: 'sine', vol: 0.05 },

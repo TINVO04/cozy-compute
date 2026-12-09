@@ -111,6 +111,10 @@ export interface BidaOpenIntent {
   mode?: '8ball' | 'carom' | '9ball';
 }
 
+export interface CyberOpenIntent {
+  app?: 'thispc' | 'lol' | 'valorant' | 'aimlab' | 'food' | 'specs' | 'browser' | 'music' | 'recycle';
+}
+
 interface UiState {
   panel: Panel;
   activity: Activity;
@@ -128,6 +132,7 @@ interface UiState {
   delivery: DeliveryJob | null;
   inspectUserId: string | null;
   cyberStation: string | null;
+  cyberIntent: CyberOpenIntent | null;
   bidaIntent: BidaOpenIntent | null;
   showroomVehicle: string | null;
   showroomPedestalIndex: number | null;
@@ -145,6 +150,7 @@ interface UiState {
   farmOwnerId: string | null;
   setPanel: (p: Panel) => void;
   setCyberStation: (station: string | null) => void;
+  setCyberIntent: (intent: CyberOpenIntent | null) => void;
   setBidaIntent: (intent: BidaOpenIntent | null) => void;
   setActivePlotIndex: (idx: number | null) => void;
   setFarmOwnerId: (id: string | null) => void;
@@ -215,6 +221,7 @@ export const useUi = create<UiState>((set) => ({
   delivery: null,
   inspectUserId: null,
   cyberStation: null,
+  cyberIntent: null,
   bidaIntent: null,
   showroomVehicle: null,
   showroomPedestalIndex: null,
@@ -261,8 +268,9 @@ export const useUi = create<UiState>((set) => ({
     return isNaN(v) ? 1 : Math.max(0.5, Math.min(2.5, v));
   })(),
   myUserId: null,
-  setPanel: (panel) => set({ panel }),
+  setPanel: (panel) => set(panel === 'cybernet' ? { panel } : { panel, cyberIntent: null }),
   setCyberStation: (cyberStation) => set({ cyberStation }),
+  setCyberIntent: (cyberIntent) => set({ cyberIntent }),
   setBidaIntent: (bidaIntent) => set({ bidaIntent }),
   setActivePlotIndex: (activePlotIndex) => set({ activePlotIndex }),
   setFarmOwnerId: (farmOwnerId) => set({ farmOwnerId }),
@@ -289,6 +297,7 @@ export const useUi = create<UiState>((set) => ({
       delivery: null,
       inspectUserId: null,
       cyberStation: null,
+      cyberIntent: null,
       bidaIntent: null,
       showroomVehicle: null,
       showroomPedestalIndex: null,

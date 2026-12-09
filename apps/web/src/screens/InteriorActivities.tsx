@@ -3,15 +3,12 @@ import type {
   ComgaSauceId,
   ComgaSauceOption,
   CompanyFixStep,
-  CyberDrillSpec,
-  CyberTargetSpec,
   DntuClientQuestion,
   InteriorVenueRoom,
 } from '@cozy/game-data';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
-  Crosshair,
   Flame,
   GraduationCap,
   RotateCcw,
@@ -26,6 +23,8 @@ import { qk, useRefreshEconomy } from '../lib/queries';
 import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
 import { Button, CoinIcon, Modal, toastError } from '../ui/primitives';
+import { AimLabReflexGame } from './panels/cybernet/AimLabReflexGame';
+import './panels/cybernet/cybernet.css';
 
 const VENUE_PROMPTS: Record<
   InteriorVenueRoom,
@@ -148,6 +147,7 @@ export function InteriorVenueHud() {
         <div
           role="region"
           aria-label="Hoạt động tại điểm đến"
+          className={roomKind === 'cybernet' ? 'cn-venue-hud' : undefined}
           style={{
             position: 'absolute',
             left: '50%',
@@ -173,19 +173,36 @@ export function InteriorVenueHud() {
                 width: 38,
                 height: 38,
                 borderRadius: 11,
-                background: 'var(--gold-soft, #fdf3de)',
-                border: '1px solid #f59e0b',
+                background:
+                  roomKind === 'cybernet' ? 'rgba(34, 211, 238, 0.14)' : 'var(--gold-soft, #fdf3de)',
+                border: roomKind === 'cybernet' ? '1px solid #22d3ee' : '1px solid #f59e0b',
                 display: 'grid',
                 placeItems: 'center',
-                color: '#d97706',
+                color: roomKind === 'cybernet' ? '#22d3ee' : '#d97706',
                 flexShrink: 0,
               }}
             >
               <Sparkles size={18} />
             </div>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--ink)' }}>{meta.cta}</div>
-              <div className="muted" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div
+                style={{
+                  fontWeight: 800,
+                  fontSize: 13.5,
+                  color: roomKind === 'cybernet' ? '#f8fafc' : 'var(--ink)',
+                }}
+              >
+                {meta.cta}
+              </div>
+              <div
+                className={roomKind === 'cybernet' ? undefined : 'muted'}
+                style={{
+                  fontSize: 12,
+                  color: roomKind === 'cybernet' ? '#94a3b8' : undefined,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
                 {meta.subtitle}
               </div>
             </div>
@@ -620,320 +637,15 @@ function ComgaFryerModal({ onClose }: { onClose: () => void }) {
 // 2. CYBER GAME HNT TRẢNG DÀI — 10-TARGET ESPORTS REFLEX MONITOR
 // ============================================================================
 
-interface CyberStartPayload {
-  runId: string;
-  nonce: string;
-  drill: CyberDrillSpec;
-  targets: CyberTargetSpec[];
-  timeLimitMs: number;
-}
-
-interface CyberResultPayload {
-  outcome: 'victory' | 'missed' | 'rejected';
-  score: number;
-  total: number;
-  rank: 'S' | 'A' | 'B' | 'C';
-  avgReactionMs?: number;
-  coin: number;
-  fame: number;
-  tired?: boolean;
-  message: string;
-}
-
 function CyberEsportsModal({ onClose }: { onClose: () => void }) {
-  const qc = useQueryClient();
-  const refreshEconomy = useRefreshEconomy();
-  const [sessionData, setSessionData] = useState<CyberStartPayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [targetIdx, setTargetIdx] = useState(0);
-  const [hits, setHits] = useState<{ id: number; col: number; reactionMs: number }[]>([]);
-  const [result, setResult] = useState<CyberResultPayload | null>(null);
-
-  const startedAtRef = useRef<number>(Date.now());
-  const targetShownAtRef = useRef<number>(Date.now());
-  const activeRunIdRef = useRef<string | null>(null);
-  const hitsRef = useRef<{ id: number; col: number; reactionMs: number }[]>([]);
-
-  const startDrill = useCallback(async () => {
-    setLoading(true);
-    setResult(null);
-    setTargetIdx(0);
-    setHits([]);
-    hitsRef.current = [];
-    try {
-      const data = await api<CyberStartPayload>('/activities/cyber_esports/start', { body: {} });
-      const now = Date.now();
-      startedAtRef.current = now;
-      targetShownAtRef.current = now;
-      activeRunIdRef.current = data.runId;
-      setSessionData(data);
-    } catch (err) {
-      toastError(err, 'Không thể khởi động bài tập Esports');
-      onClose();
-    } finally {
-      setLoading(false);
-    }
-  }, [onClose]);
-
-  useEffect(() => {
-    void startDrill();
-    return () => {
-      if (activeRunIdRef.current) {
-        void api('/activities/cancel', { body: { runId: activeRunIdRef.current } }).catch(() => undefined);
-      }
-    };
-  }, [startDrill]);
-
-  const submitDrill = useCallback(
-    async (finalHits: { id: number; col: number; reactionMs: number }[]) => {
-      if (!sessionData || submitting) return;
-      setSubmitting(true);
-      try {
-        await ensureMinimumHumanElapsed(startedAtRef.current, 2150);
-        const res = await api<CyberResultPayload>('/activities/cyber_esports/complete', {
-          body: {
-            runId: sessionData.runId,
-            nonce: sessionData.nonce,
-            hits: finalHits,
-          },
-        });
-        activeRunIdRef.current = null;
-        setResult(res);
-        if (res.outcome === 'victory') {
-          play('cyber_victory');
-          notifyVenueReward(res.coin, res.fame, `${sessionData.drill.title} (Hạng ${res.rank})`, res.tired);
-          refreshEconomy();
-          void qc.invalidateQueries({ queryKey: ['daily-hub'] });
-          void qc.invalidateQueries({ queryKey: qk.activities });
-        } else {
-          play('error');
-        }
-      } catch (err) {
-        toastError(err, 'Không thể gửi kết quả Esports');
-      } finally {
-        setSubmitting(false);
-      }
-    },
-    [qc, refreshEconomy, sessionData, submitting],
-  );
-
-  const advanceOrFinish = useCallback(
-    (nextHits: { id: number; col: number; reactionMs: number }[], curIdx: number) => {
-      if (!sessionData) return;
-      if (curIdx + 1 >= sessionData.targets.length) {
-        void submitDrill(nextHits);
-      } else {
-        targetShownAtRef.current = Date.now();
-        setTargetIdx(curIdx + 1);
-      }
-    },
-    [sessionData, submitDrill],
-  );
-
-  // Per-target timeout window
-  useEffect(() => {
-    if (!sessionData || loading || submitting || result) return;
-    if (targetIdx >= sessionData.targets.length) return;
-    const timer = window.setTimeout(() => {
-      play('error');
-      advanceOrFinish(hitsRef.current, targetIdx);
-    }, sessionData.drill.windowMs);
-    return () => window.clearTimeout(timer);
-  }, [advanceOrFinish, loading, result, sessionData, submitting, targetIdx]);
-
-  const fireColumn = useCallback(
-    (col: number, clickedRow?: number) => {
-      if (!sessionData || loading || submitting || result) return;
-      const active = sessionData.targets[targetIdx];
-      if (!active) return;
-      const reactionMs = Math.max(95, Date.now() - targetShownAtRef.current);
-      const isHit = active.col === col && (clickedRow === undefined || active.row === clickedRow);
-      if (isHit) {
-        play('cyber_headshot');
-        const updated = [...hitsRef.current, { id: active.id, col: active.col, reactionMs }];
-        hitsRef.current = updated;
-        setHits(updated);
-        advanceOrFinish(updated, targetIdx);
-      } else {
-        play('cyber_shot');
-        advanceOrFinish(hitsRef.current, targetIdx);
-      }
-    },
-    [advanceOrFinish, loading, result, sessionData, submitting, targetIdx],
-  );
-
-  // Keyboard support: 1-4 shoots lane 1-4; Enter restarts on result
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (loading || submitting || e.repeat) return;
-      if (result) {
-        if (e.key === 'Enter' || e.code === 'Space') {
-          e.preventDefault();
-          void startDrill();
-        }
-        return;
-      }
-      if (['1', '2', '3', '4'].includes(e.key)) {
-        e.preventDefault();
-        fireColumn(Number(e.key) - 1);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [fireColumn, loading, result, startDrill, submitting]);
-
-  const activeTarget = sessionData?.targets[targetIdx] ?? null;
-
   return (
     <Modal
       title={VENUE_PROMPTS.cybernet.modalTitle}
       description={VENUE_PROMPTS.cybernet.modalSubtitle}
       onClose={onClose}
-      width={680}
+      width={720}
     >
-      {loading ? <p role="status">Đang khởi động màn hình ROG 280Hz…</p> : null}
-
-      {!loading && sessionData && !result ? (
-        <div
-          style={{
-            background: 'radial-gradient(circle at 50% 35%, #0f172a 0%, #020617 100%)',
-            border: '3px solid #38bdf8',
-            borderRadius: 16,
-            padding: 16,
-            color: '#f8fafc',
-            boxShadow: '0 0 28px rgba(56, 189, 248, 0.25)',
-          }}
-        >
-          {/* Monitor Header */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 12,
-              fontSize: 12.5,
-              borderBottom: '1px solid #1e293b',
-              paddingBottom: 8,
-            }}
-          >
-            <span style={{ color: '#38bdf8', fontWeight: 800 }}>⚡ {sessionData.drill.title}</span>
-            <div className="tabular" style={{ display: 'flex', gap: 14, fontWeight: 800 }}>
-              <span>
-                BIA: {Math.min(targetIdx + 1, sessionData.targets.length)}/{sessionData.targets.length}
-              </span>
-              <span style={{ color: '#4ade80' }}>TRÚNG: {hits.length}</span>
-            </div>
-          </div>
-
-          {/* 4x3 Aim Reflex Grid */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-              gap: 10,
-              marginBottom: 12,
-            }}
-          >
-            {Array.from({ length: 12 }, (_, cellIdx) => {
-              const col = cellIdx % 4;
-              const row = Math.floor(cellIdx / 4);
-              const isTarget = activeTarget?.col === col && activeTarget?.row === row;
-              return (
-                <button
-                  key={cellIdx}
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => fireColumn(col, row)}
-                  aria-label={isTarget ? `Bia mục tiêu cột ${col + 1}` : `Ô trống cột ${col + 1}`}
-                  style={{
-                    height: 82,
-                    borderRadius: 12,
-                    cursor: 'crosshair',
-                    border: isTarget ? '2px solid #f43f5e' : '1px solid rgba(56, 189, 248, 0.22)',
-                    background: isTarget
-                      ? 'radial-gradient(circle, rgba(244,63,94,0.42) 0%, rgba(15,23,42,0.9) 75%)'
-                      : 'rgba(15, 23, 42, 0.65)',
-                    boxShadow: isTarget ? '0 0 22px rgba(244, 63, 94, 0.65)' : 'none',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 4,
-                    color: '#fff',
-                    transition: 'transform 0.08s ease',
-                  }}
-                >
-                  {isTarget ? (
-                    <>
-                      <Crosshair size={28} color="#fb7185" />
-                      <span style={{ fontSize: 10.5, fontWeight: 900, color: '#fda4af' }}>
-                        PHÍM {col + 1} · BẮN!
-                      </span>
-                    </>
-                  ) : (
-                    <span style={{ fontSize: 11, color: '#475569', fontWeight: 700 }}>Cột {col + 1}</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <p style={{ fontSize: 12, color: '#94a3b8', textAlign: 'center' }}>{sessionData.drill.coachLine}</p>
-        </div>
-      ) : null}
-
-      {result ? (
-        <div className="stack" style={{ gap: 14, textAlign: 'center', padding: '8px 0' }}>
-          <div
-            style={{
-              display: 'inline-grid',
-              placeItems: 'center',
-              width: 64,
-              height: 64,
-              margin: '0 auto',
-              borderRadius: '50%',
-              fontSize: 28,
-              fontWeight: 900,
-              color: '#fff',
-              background:
-                result.rank === 'S'
-                  ? 'linear-gradient(135deg, #f59e0b, #ec4899)'
-                  : result.outcome === 'victory'
-                    ? 'linear-gradient(135deg, #0284c7, #6366f1)'
-                    : '#64748b',
-            }}
-          >
-            {result.rank}
-          </div>
-          <h3>
-            Hạ gục {result.score}/{result.total} mục tiêu · Hạng {result.rank}
-          </h3>
-          <p className="muted">{result.message}</p>
-          {result.coin > 0 ? (
-            <div
-              style={{ display: 'flex', justifyContent: 'center', gap: 16, fontSize: 18, fontWeight: 800 }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <CoinIcon size={18} /> +{result.coin} Xu
-              </span>
-              {result.fame > 0 ? (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#d97706' }}>
-                  <Star size={18} /> +{result.fame} Danh tiếng
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 10 }}>
-            <Button variant="ghost" onClick={onClose}>
-              Rời máy tập (Esc)
-            </Button>
-            <Button variant="reward" onClick={() => void startDrill()}>
-              <RotateCcw size={15} /> Bắn ván mới (Enter)
-            </Button>
-          </div>
-        </div>
-      ) : null}
+      <AimLabReflexGame onClose={onClose} compact />
     </Modal>
   );
 }

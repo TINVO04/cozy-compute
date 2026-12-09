@@ -4274,6 +4274,9 @@ export class BidaScene extends InteriorScene {
 export class CyberNetScene extends InteriorScene {
   private welcomeShown = false;
   private personContainers = new Map<string, Phaser.GameObjects.Container>();
+  private ambientGfx: Phaser.GameObjects.Graphics | null = null;
+  private ambientTimer: Phaser.Time.TimerEvent | null = null;
+  private ambientTick = 0;
 
   constructor() {
     super('cybernet');
@@ -4356,9 +4359,9 @@ export class CyberNetScene extends InteriorScene {
       .setOrigin(0.5, 0.5)
       .setDepth(-9);
     this.add
-      .text(320, 30.5, 'RTX 4070 · 240HZ CURVED · ESPORTS ARENA 5V5', {
+      .text(320, 30.5, 'RTX 4070 Ti SUPER · 280Hz FAST IPS · ESPORTS ARENA 5V5', {
         fontFamily,
-        fontSize: '6px',
+        fontSize: '5.5px',
         fontStyle: 'bold',
         color: '#f472b6',
         resolution: 3,
@@ -4452,15 +4455,15 @@ export class CyberNetScene extends InteriorScene {
 
     // Micro crisp poster titles on the 4 side-wall esports posters
     for (const [px, py, title, color] of [
-      [15, 173, 'HNT', '#fde047'],
-      [15, 297, '240Hz', '#67e8f9'],
-      [625, 173, 'RTX', '#4ade80'],
-      [625, 297, '5V5', '#f0abfc'],
+      [15, 171, 'HNT', '#fde047'],
+      [15, 295, '280Hz', '#67e8f9'],
+      [625, 171, '4070Ti', '#4ade80'],
+      [625, 295, '5V5', '#f0abfc'],
     ] as const) {
       this.add
         .text(px, py, title, {
           fontFamily,
-          fontSize: '4.8px',
+          fontSize: '4.5px',
           fontStyle: 'bold',
           color,
           stroke: '#020617',
@@ -4496,14 +4499,15 @@ export class CyberNetScene extends InteriorScene {
         .setDepth(-9);
 
       const openStation = () => {
-        play('pop');
+        play('cyber_keyclick');
         this.spawnPixelBurst(st.x, st.rect.y + 12, burstColors, 7);
         useUi.getState().setCyberStation(st.name);
+        useUi.getState().setCyberIntent(null);
         useUi.getState().setPanel('cybernet');
         useUi.getState().toast({
           kind: 'info',
           title: `🖥️ Máy Trạm ${st.name}`,
-          body: `Đã mở màn hình Windows 11 Esports 240Hz tại trạm ${st.name}!`,
+          body: `Đã mở màn hình Windows 11 Esports 280Hz tại trạm ${st.name}!`,
         });
       };
 
@@ -4638,47 +4642,29 @@ export class CyberNetScene extends InteriorScene {
       }
     }
 
-    // Subtle rising culinary steam wisps above the sizzling induction noodle cooker on the right bar
+    // Single lightweight live ambient Graphics layer (monitor gameplay flashes, scrolling stream chat,
+    // LIVE dot, runway/fridge/stage RGB shimmer & rising noodle steam — 100% skipped under reducedMotion!)
     if (!reducedMotion) {
-      const steamPool: Phaser.GameObjects.Image[] = [];
-      const MAX_STEAM = 8;
-      const emitNoodleSteam = () => {
-        if (!this.sys || !this.sys.displayList || !this.scene.isActive()) return;
-        let puff = steamPool.find((img) => !img.active);
-        if (!puff) {
-          if (steamPool.length >= MAX_STEAM) return;
-          puff = this.add.image(538, 63, 'particle:smoke').setOrigin(0.5);
-          steamPool.push(puff);
-        }
-        puff
-          .setActive(true)
-          .setVisible(true)
-          .setTint(0xfff7ed)
-          .setPosition(538 + (Math.random() * 10 - 5), 63)
-          .setScale(0.28)
-          .setAlpha(0.45)
-          .setDepth(1985);
-        const target = puff;
-        this.tweens.add({
-          targets: target,
-          y: 41 - Math.random() * 8,
-          x: target.x + (Math.random() * 8 - 4),
-          scale: 0.78,
-          alpha: 0,
-          duration: 1500 + Math.random() * 320,
-          ease: 'Quad.easeOut',
-          onComplete: () => {
-            target.setActive(false).setVisible(false);
-          },
-        });
-      };
-      this.time.delayedCall(250, emitNoodleSteam);
-      this.time.addEvent({
-        delay: 760,
+      this.ambientTick = 0;
+      this.ambientGfx = this.add.graphics().setDepth(-8);
+      this.renderCyberAmbientFrame(0);
+      this.ambientTimer = this.time.addEvent({
+        delay: 140,
         loop: true,
-        callback: emitNoodleSteam,
+        callback: () => {
+          this.ambientTick += 1;
+          this.renderCyberAmbientFrame(this.ambientTick);
+        },
       });
     }
+
+    bindSceneCleanup(this, () => {
+      this.ambientTimer?.remove(false);
+      this.ambientTimer = null;
+      this.ambientGfx?.destroy();
+      this.ambientGfx = null;
+      this.personContainers.clear();
+    });
 
     // 5. Interactive Station: Sân Khấu & Bảng Xếp Hạng HNT -> Dispatches REAL CyberEsportsModal!
     const openEsportsArena = () => {
@@ -4690,14 +4676,17 @@ export class CyberNetScene extends InteriorScene {
     onPrimaryPointerDown(stageHit, openEsportsArena);
     this.interactAt(320, 114, 'Luyện phản xạ Esports HNT', openEsportsArena);
 
-    // 6. Interactive Station: Quầy Thu Ngân CSM (Left Counter & Promo Sign)
+    // 6. Zero-Dead-End Station: Quầy Thu Ngân CSM (Left Counter & Promo Sign -> Opens Specs & Rates App!)
     const triggerCashier = () => {
       play('coin');
       this.spawnPixelBurst(114, 72, [0xfbbf24, 0x22d3ee, 0xfef08a], 8);
+      useUi.getState().setCyberStation('QUẦY CSM');
+      useUi.getState().setCyberIntent({ app: 'specs' });
+      useUi.getState().setPanel('cybernet');
       useUi.getState().toast({
         kind: 'info',
         title: '💳 Quầy Thu Ngân & Nạp Giờ CSM',
-        body: 'Cyber Game HNT Trảng Dài: Nạp 50k tặng 20k, tặng nước tăng lực miễn phí! Toàn bộ dàn Core i7 14700K · RTX 4070 · 240Hz Curved.',
+        body: 'Cyber Game HNT Trảng Dài: Nạp 50k tặng 20k! Đang mở Bảng Cấu Hình & Bảng Giá RTX 4070 Ti SUPER · 280Hz.',
       });
     };
     const cashierHit = this.add.zone(114, 72, 162, 44).setOrigin(0.5).setInteractive({ useHandCursor: true });
@@ -4709,14 +4698,17 @@ export class CyberNetScene extends InteriorScene {
     onPrimaryPointerDown(promoSignHit, triggerCashier);
     this.interactAt(74, 114, 'Quầy Thu Ngân CSM', triggerCashier);
 
-    // 7. Interactive Station: Quầy Mì Trứng & Tủ Sting (Right Counter & Pantry Sign)
+    // 7. Zero-Dead-End Station: Quầy Mì Trứng & Tủ Sting (Right Counter & Pantry Sign -> Opens Food & Drink App!)
     const triggerNoodleBar = () => {
-      play('pop');
+      play('cyber_order');
       this.spawnPixelBurst(538, 68, [0xef4444, 0xf59e0b, 0xfef08a, 0x22d3ee], 10);
+      useUi.getState().setCyberStation('BẾP NET HNT');
+      useUi.getState().setCyberIntent({ app: 'food' });
+      useUi.getState().setPanel('cybernet');
       useUi.getState().toast({
         kind: 'reward',
         title: '🍜 Quầy Mì Trứng & Tủ Sting HNT',
-        body: '🍜 Làm tô mì xào trứng + chai Sting dâu mát lạnh — sẵn sàng gánh team!',
+        body: 'Đang mở Menu Gọi Món 24/7 — Mì xào bò 2 trứng ốp la lòng đào & Sting dâu ướp lạnh!',
       });
     };
     const pantryHit = this.add.zone(526, 72, 162, 44).setOrigin(0.5).setInteractive({ useHandCursor: true });
@@ -4779,6 +4771,125 @@ export class CyberNetScene extends InteriorScene {
     this.activeBubble = bubble;
 
     this.expireBubble(bubble);
+  }
+
+  /** Lightweight 7Hz single-Graphics pass for monitor gameplay flashes, stream chat/LIVE dot, RGB shimmer & noodle steam */
+  private renderCyberAmbientFrame(tick: number) {
+    const g = this.ambientGfx;
+    if (!g || !this.sys || !this.sys.displayList || !this.scene.isActive()) return;
+    g.clear();
+
+    const chatPalette = [0xf472b6, 0x22d3ee, 0xfde047, 0x4ade80, 0xe879f9, 0x38bdf8] as const;
+
+    // 1. Live gameplay flashes, scrolling streamer chat & blinking LIVE indicator across all 10 PC monitors
+    CYBERNET_STATION_LAYOUT.forEach((st, idx) => {
+      const { x, y } = st.rect;
+      const phase = (tick + idx * 5) % 16;
+
+      if (st.tier === 'stream') {
+        // Gameplay flicker on main stream screen
+        g.fillStyle(phase % 2 === 0 ? 0x67e8f9 : 0xfde047, 0.55);
+        g.fillRect(x + 10 + (phase % 8), y + 5 + (phase % 3), 3, 2);
+
+        // Blinking crimson LIVE indicator dot in facecam PiP box
+        const liveOn = (tick + idx * 2) % 8 < 5;
+        g.fillStyle(liveOn ? 0xff2a55 : 0x450a0a, liveOn ? 0.96 : 0.7);
+        g.fillRect(x + 23, y + 9, 2, 2);
+        if (liveOn) {
+          g.fillStyle(0xfda4af, 0.75);
+          g.fillRect(x + 23, y + 9, 1, 1);
+        }
+
+        // Scrolling colorful viewer chat lines on vertical side chat monitor
+        g.fillStyle(0x0c1324, 0.95);
+        g.fillRect(x + 34, y + 3, 9, 12);
+        const scroll = Math.floor((tick + idx * 3) / 2);
+        for (let row = 0; row < 5; row++) {
+          const ci = (row + scroll) % chatPalette.length;
+          const lineW = 4 + ((row * 3 + scroll) % 4);
+          g.fillStyle(chatPalette[ci]!, 0.9);
+          g.fillRect(x + 35, y + 4 + row * 2, lineW, 1);
+        }
+      } else if (st.tier === 'vip') {
+        if (idx % 2 === 0) {
+          // MOBA spell clash spark + minimap ping
+          g.fillStyle(phase % 3 === 0 ? 0xfef08a : 0x67e8f9, 0.72);
+          g.fillRect(x + 25 + (phase % 14), y + 6 + (phase % 4), 3, 2);
+          g.fillStyle(0x38bdf8, 0.8);
+          g.fillRect(x + 48 + (phase % 4), y + 10 + (phase % 3), 1, 1);
+        } else {
+          // Valorant FPS muzzle spark / crosshair reticle pulse
+          if (phase % 5 < 2) {
+            g.fillStyle(0xfef08a, 0.8);
+            g.fillRect(x + 35, y + 7, 3, 2);
+          }
+          g.fillStyle(0x22d3ee, 0.6);
+          g.fillRect(x + 36, y + 7, 1, 3);
+        }
+        // Subtle RGB cooling fan highlight on RTX 4070 Ti SUPER glass tower
+        const fanColors = [0x67e8f9, 0xd8b4fe, 0xf9a8d4] as const;
+        const activeFan = (tick + idx) % 3;
+        g.fillStyle(fanColors[activeFan]!, 0.75);
+        g.fillRect(x + 78, y + 5 + activeFan * 5, 3, 2);
+      } else {
+        // PRO 280Hz Fast-IPS combat flash + compact tower RGB fan pulse
+        g.fillStyle(phase % 2 === 0 ? 0xfbbf24 : 0x38bdf8, 0.65);
+        g.fillRect(x + 11 + (phase % 16), y + 5 + (phase % 5), 3, 2);
+        const fanRow = (tick + idx) % 2;
+        g.fillStyle(fanRow === 0 ? 0xe9d5ff : 0xa5f3fc, 0.65);
+        g.fillRect(x + 45, y + 5 + fanRow * 7, 3, 3);
+      }
+    });
+
+    // 2. Breathing RGB strip shimmer along central runway rails, active chevron, championship stage & 3-tier fridge
+    const pulse = 0.5 + 0.5 * Math.sin(tick * 0.35);
+    // Sliding specular pulse glints gliding north up both runway cyan tubes
+    for (let i = 0; i < 3; i++) {
+      const py = 374 - ((tick * 5 + i * 92) % 268);
+      g.fillStyle(0xffffff, 0.55);
+      g.fillRect(275, py, 3, 14);
+      g.fillRect(362, py, 3, 14);
+      g.fillStyle(0x22d3ee, 0.3);
+      g.fillRect(273, py - 2, 7, 18);
+      g.fillRect(360, py - 2, 7, 18);
+    }
+    // Sequential glowing wave on central runway chevrons pointing toward Championship Stage
+    const chevrons = [362, 334, 306, 126] as const;
+    const activeChev = chevrons[Math.floor(tick / 4) % chevrons.length]!;
+    g.fillStyle(0xf8fafc, 0.62);
+    g.fillRect(317, activeChev, 6, 2);
+    g.fillStyle(0x67e8f9, 0.45);
+    g.fillRect(313, activeChev + 2, 4, 2);
+    g.fillRect(323, activeChev + 2, 4, 2);
+
+    // Championship stage gold trim breathing shimmer + live jumbotron equalizer motion
+    g.fillStyle(0xfef08a, 0.14 + pulse * 0.24);
+    g.fillRect(205, 79, 230, 2);
+    for (let b = 0; b < 18; b++) {
+      const bh = 1 + ((tick + b * 3) % 4);
+      const bc = b % 3 === 0 ? 0x22d3ee : b % 3 === 1 ? 0xe879f9 : 0xfbbf24;
+      g.fillStyle(0x060c1a, 0.92);
+      g.fillRect(263 + b * 6, 71, 4, 5);
+      g.fillStyle(bc, 0.88);
+      g.fillRect(263 + b * 6, 76 - bh, 4, bh);
+    }
+
+    // 3-tier beverage fridge chilled LED breathing sheen + induction stove warm ring glow
+    g.fillStyle(0xe0f2fe, 0.16 + pulse * 0.3);
+    g.fillRect(451, 48, 58, 2);
+    g.fillStyle(0xf97316, 0.18 + (1 - pulse) * 0.2);
+    g.fillCircle(538, 68, 12);
+
+    // 3. Rising translucent white noodle-steam wisps above induction cooker (538, 62)
+    for (let i = 0; i < 4; i++) {
+      const progress = (tick * 0.065 + i * 0.25) % 1;
+      const sx = 538 + Math.sin(progress * Math.PI * 2 + i * 1.7) * 3.8 + (i - 1.5) * 1.3;
+      const sy = 62 - progress * 20;
+      const radius = 1.4 + progress * 2.3;
+      const alpha = Math.sin(progress * Math.PI) * 0.42;
+      g.fillStyle(0xfff7ed, alpha);
+      g.fillCircle(sx, sy, radius);
+    }
   }
 }
 
