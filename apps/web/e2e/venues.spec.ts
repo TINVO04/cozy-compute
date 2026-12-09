@@ -14,11 +14,11 @@ for (const kind of ['comga', 'bida', 'cybernet']) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/e2e/fixtures/interiors.html');
     await page.waitForFunction(() =>
-      (window as unknown as Preview).interiorPreview?.scene.isActive('university'),
+      (window as unknown as Preview).interiorPreview?.scene.isActive('company'),
     );
     await page.evaluate((kind) => {
       const preview = window as unknown as Preview;
-      preview.interiorPreview.scene.stop('university');
+      preview.interiorPreview.scene.stop('company');
       preview.interiorPreview.scene.start(kind);
     }, kind);
     await page.waitForFunction(
@@ -36,8 +36,9 @@ for (const kind of ['comga', 'bida', 'cybernet']) {
       const before = scene.cameras.main.zoom;
       preview.interiorUi.getState().setZoom(1.3);
       const after = scene.cameras.main.zoom;
-      for (let i = 0; i < 10; i++)
-        scene.onSelfMove((kind === 'comga' ? 9 : 8) * 32, (kind === 'comga' ? 11.4 : 10.5) * 32);
+      const exitX = kind === 'comga' ? 9 * 32 : 10 * 32;
+      const exitY = kind === 'comga' ? 11.4 * 32 : 12.4 * 32;
+      for (let i = 0; i < 10; i++) scene.onSelfMove(exitX, exitY);
       return { before, after, textures, exits: preview.exitRequests };
     }, kind);
     expect(result.textures).toContain(kind + ':interior');

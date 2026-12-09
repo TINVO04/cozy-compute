@@ -13,16 +13,21 @@ import { SkillKeybindModal } from './SkillKeybindModal';
 import './martial.css';
 
 const send = (action: string, extra = {}) => net.send('martial:action', { action, ...extra });
+const CHEER_EMOTES = ['thumbs', 'heart', 'wave'] as const;
+
 export function MartialHud() {
   const [state, setState] = useState<MartialSnapshot | null>(null);
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [keybindOpen, setKeybindOpen] = useState(false);
+  const [cheered, setCheered] = useState(false);
   const panel = useUi((s) => s.panel);
   const activeDialogue = useUi((s) => s.activeDialogue);
   const skillKeybinds = useUi((s) => s.skillKeybinds);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const lastCheerAtRef = useRef(0);
+  const cheerCountRef = useRef(0);
   useEffect(() => {
     const off = net.onRoomMessage<MartialSnapshot>('martial:state', setState);
     const offRoom = net.onRoom((room) => {
@@ -97,16 +102,74 @@ export function MartialHud() {
   const pos = net.room?.state?.players?.get(sid);
   const nearMaster = pos && caveNear(pos, MARTIAL_MASTER, 100);
   const name = (id: string) => state?.fighters.find((f) => f.sid === id)?.name ?? 'Võ sĩ';
+  const fighterCount = state?.fighters.length ?? 0;
+  const spectatorCount = match ? Math.max(0, fighterCount - 2) : fighterCount;
   const preset = detectSkillPreset(skillKeybinds);
   const eIsSkill = MARTIAL_SKILLS.some((s) => skillKeybinds[s.id] === 'E');
   const suppressedMove = getSuppressedMoveKeys(skillKeybinds, 'martial', 0);
+  const handleCheer = () => {
+    const now = Date.now();
+    if (now - lastCheerAtRef.current < 1500) return;
+    lastCheerAtRef.current = now;
+    const emote = CHEER_EMOTES[cheerCountRef.current % CHEER_EMOTES.length]!;
+    cheerCountRef.current += 1;
+    net.send('emote', { emote });
+    useUi.getState().toast({
+      kind: 'info',
+      title: '👏 Cổ vũ võ đài!',
+      body: match
+        ? `Khán đài vang dội cổ vũ cho ${name(match.a)} ⚔ ${name(match.b)}!`
+        : 'Khí thế Võ đường Bửu Long dâng cao!',
+    });
+    setCheered(true);
+    window.setTimeout(() => setCheered(false), 1400);
+  };
   return (
     <div className="martial-hud">
       <div className="martial-heading">
         <div>
-          <strong>Đại hội Võ thuật</strong>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <strong>Đại hội Võ thuật</strong>
+            {fighterCount > 0 ? (
+              <span
+                role="status"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  marginTop: 0,
+                  padding: '2px 7px',
+                  borderRadius: 999,
+                  background: 'rgba(94, 234, 212, 0.14)',
+                  border: '1px solid rgba(134, 239, 220, 0.42)',
+                  color: '#a7f3d0',
+                  fontSize: 10,
+                  fontWeight: 600,
+                  lineHeight: 1.3,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {match
+                  ? `👀 ${spectatorCount} khán giả · ${fighterCount} tại sân`
+                  : `👥 ${fighterCount} tại võ đường`}
+              </span>
+            ) : null}
+          </div>
           <span>{match ? name(match.a) + '  ⚔  ' + name(match.b) : 'Võ đường Bửu Long'}</span>
         </div>
+        <button
+          type="button"
+          onClick={handleCheer}
+          style={{
+            padding: '7px 10px',
+            fontSize: 11,
+            whiteSpace: 'nowrap',
+            borderColor: cheered ? '#f6d78a' : undefined,
+            background: cheered ? '#68434e' : undefined,
+          }}
+        >
+          👏 Cổ vũ võ đài!
+        </button>
         <button ref={triggerRef} onClick={() => setOpen(true)}>
           {eIsSkill ? 'Võ đường' : 'Võ đường [E]'}
         </button>

@@ -1,10 +1,10 @@
 {
   "studioVersion": "1.0.0",
   "activePhase": 2,
-  "activeWave": "wave-2.2",
+  "activeWave": "complete",
   "passThreshold": 9.5,
   "targetConcurrentUsers": 20,
-  "updatedAt": "2026-12-08T14:48:00+07:00",
+  "updatedAt": "2026-12-08T16:15:00+07:00",
   "tickets": [
     {
       "id": "STUDIO-001",
@@ -158,8 +158,8 @@
       "category": "expansion",
       "owner": "Wave 2.2 CyberNet Flagship Builder",
       "title": "Đại tu & mở rộng CyberNet HNT: Không gian Gaming Esports 20x13 sống động (Khu Thường + Khu VIP + Sân Khấu Thi Đấu 5v5), 10 dàn PC RGB, quầy mì trứng Sting, 5 NPC, tương tác trực tiếp luyện phản xạ/mở máy VIP & test 20 người chơi",
-      "evidence": ".agents/studio/ROADMAP.md",
-      "status": "in_progress",
+      "evidence": ".agents/studio/artifacts/visual/wave-2.2/03-cybernet-after.png",
+      "status": "done",
       "rejections": 0
     },
     {
@@ -171,8 +171,73 @@
       "category": "expansion",
       "owner": "Wave 2.3 Bida Flagship Builder",
       "title": "Đại tu & mở rộng CLB Bida H2S: Không gian CLB sang trọng 20x13 với 4 bàn thi đấu đèn chùm phát sáng, bảng tỷ số trực tiếp, quầy bar pha chế, khu ghế sofa khán giả 20 người, 5 NPC & tương tác đầy đủ",
-      "evidence": ".agents/studio/ROADMAP.md",
-      "status": "open",
+      "evidence": ".agents/studio/artifacts/visual/wave-2.3/04-bida-after.png",
+      "status": "done",
+      "rejections": 0
+    },
+    {
+      "id": "STUDIO-014",
+      "phase": 2,
+      "wave": "wave-2.4",
+      "map": "company",
+      "severity": "P1",
+      "category": "expansion",
+      "owner": "Wave 2.4-2.5 VietProDev & DNTU Builder",
+      "title": "Nâng tầm Văn phòng VietProDev: Trau chuốt thẩm mỹ phòng công nghệ ấm cúng (bảng Sprint chi tiết, Server LED nhấp nháy, góc cà phê bốc khói, kệ sách/cúp/áp phích công nghệ, nối thẳng Server Rack/Bảng Sprint vào trò chơi Sửa Lỗi Hệ Thống)",
+      "evidence": ".agents/studio/artifacts/visual/wave-2.4-2.5/05-company.png",
+      "status": "done",
+      "rejections": 0
+    },
+    {
+      "id": "STUDIO-015",
+      "phase": 2,
+      "wave": "wave-2.5",
+      "map": "university",
+      "severity": "P1",
+      "category": "expansion",
+      "owner": "Wave 2.4-2.5 VietProDev & DNTU Builder",
+      "title": "Nâng tầm Đại học DNTU: Tăng chiều sâu khuôn viên (hiệu ứng ánh nắng/lá rơi, đài phun nước chuyển động, biển chỉ dẫn sắc nét, nhấn E tại Bục Giảng/Thư Viện mở trực tiếp Đố Vui Học Bổng DNTU kiếm Xu, nâng cấp lời thoại & bầu không khí 20 sinh viên)",
+      "evidence": ".agents/studio/artifacts/visual/wave-2.4-2.5/06-university.png",
+      "status": "done",
+      "rejections": 0
+    },
+    {
+      "id": "STUDIO-016",
+      "phase": 2,
+      "wave": "wave-2.10-2.12",
+      "map": "cave,martial,showroom",
+      "severity": "P1",
+      "category": "expansion",
+      "owner": "Wave 2.10-2.12 Cave, Martial & Showroom Builder",
+      "title": "Nâng tầm Hang Ngọc (đường đá phiến, trại thám hiểm, quặng phát sáng, lò rèn bốc lửa), Võ Đường (câu đối đỏ, bát quái, lư hương, nút Cổ vũ) và Showroom (thảm đá trung tâm, đèn xoay đổi màu, Tư vấn viên tương tác)",
+      "evidence": ".agents/studio/artifacts/visual/wave-2.10-2.12/",
+      "status": "done",
+      "rejections": 0
+    },
+    {
+      "id": "STUDIO-017",
+      "phase": 2,
+      "wave": "wave-2.6-2.7",
+      "map": "town,apartment",
+      "severity": "P1",
+      "category": "expansion",
+      "owner": "Wave 2.6-2.7 Town & Apartment Builder",
+      "title": "Nâng tầm Thị Trấn Biên Hòa (vỉa hè đá, hợp nhất đài phun quảng trường, sửa viền mái hiên Cơm Gà & khói nhà mái bằng, ánh sáng đêm, lễ hội quảng trường 20 người) & Căn Hộ Bcons (tổ chức tiệc 20 người, ánh sáng đèn từng món, khung nền ấm cúng)",
+      "evidence": ".agents/studio/artifacts/visual/wave-2.6-2.7/",
+      "status": "done",
+      "rejections": 0
+    },
+    {
+      "id": "STUDIO-018",
+      "phase": 2,
+      "wave": "wave-2.8-2.9",
+      "map": "farm,farm_valley,ocean",
+      "severity": "P1",
+      "category": "expansion",
+      "owner": "Wave 2.8-2.9 Farm & Ocean Builder",
+      "title": "Nâng tầm Nông Trại/Thung Lũng (sửa cắt mép trái cổng, chỉ báo khách thăm & tưới phụ 20 người) & Sông Đồng Nai/Biển Sâu (sửa 2 biển cầu bị cột/người che, bờ sông tự nhiên + cá bơi, giao diện săn Cá Thần 20 người)",
+      "evidence": ".agents/studio/artifacts/visual/wave-2.8-2.9/",
+      "status": "done",
       "rejections": 0
     }
   ]

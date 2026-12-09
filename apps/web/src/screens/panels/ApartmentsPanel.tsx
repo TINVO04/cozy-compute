@@ -2,6 +2,7 @@ import { APARTMENT_THEMES } from '@cozy/game-data';
 import { useQuery } from '@tanstack/react-query';
 import { DoorOpen, Home, Trophy } from 'lucide-react';
 import { useState } from 'react';
+import { guardCaveNavigation } from '../../game/cave-state';
 import { net } from '../../game/net';
 import { api, type Me } from '../../lib/api';
 import { qk } from '../../lib/queries';
@@ -28,15 +29,22 @@ export function ApartmentsPanel({ me, onClose }: { me: Me; onClose: () => void }
   const setPanel = useUi((s) => s.setPanel);
 
   function visit(l: Listing) {
-    setPanel(null);
-    if (l.ownerId !== me.id) void api(`/apartments/${l.ownerId}/visit`, { body: {} }).catch(() => undefined);
-    void net.goApartment(l.ownerId, l.ownerId === me.id ? 'Căn hộ của bạn' : `Căn hộ của ${l.ownerName}`);
+    const label = l.ownerId === me.id ? 'Căn hộ của bạn' : `Căn hộ của ${l.ownerName}`;
+    guardCaveNavigation(
+      () => {
+        setPanel(null);
+        if (l.ownerId !== me.id)
+          void api(`/apartments/${l.ownerId}/visit`, { body: {} }).catch(() => undefined);
+        void net.goApartment(l.ownerId, label);
+      },
+      { destinationLabel: label },
+    );
   }
 
   return (
     <Panel
       icon={<Home size={18} />}
-      eyebrow="Chung Cư Hơi Bị Ám"
+      eyebrow="Chung Cư Bcons Plaza"
       title="Tham quan căn hộ"
       onClose={onClose}
       actions={

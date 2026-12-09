@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../api.js';
 import { ApartmentRoom } from '../rooms/apartment.js';
 import { setDeps } from '../rooms/base.js';
-import { UniversityRoom } from '../rooms/university.js';
+import { CompanyRoom } from '../rooms/company.js';
 import { MartialRoom } from '../rooms/martial.js';
 import { TownRoom } from '../rooms/town.js';
 import type { RoomState } from '../schema.js';
@@ -259,7 +259,7 @@ describe('transport security: IP resolution, Origin validation, HTTP matchmake s
     });
 
     server.define('town', TownRoom);
-    server.define('university', UniversityRoom);
+    server.define('company', CompanyRoom);
     server.define('martial', MartialRoom);
     server.define('apartment', ApartmentRoom).filterBy(['ownerId']);
 
@@ -326,14 +326,14 @@ describe('transport security: IP resolution, Origin validation, HTTP matchmake s
       expect(apartmentSpy).not.toHaveBeenCalled();
       expect(matchMaker.stats.local.roomCount).toBe(0);
 
-      // 7. Valid client joins UniversityRoom, gets kicked (4003 suspended), and CANNOT bypass ban via reconnect()!
+      // 7. Valid client joins CompanyRoom, gets kicked (4003 suspended), and CANNOT bypass ban via reconnect()!
       const c1 = new Client(baseWs);
-      const r1 = await c1.joinOrCreate<RoomState>('university', { token: 'valid-alice' });
+      const r1 = await c1.joinOrCreate<RoomState>('company', { token: 'valid-alice' });
       rooms.push(r1);
       const reconnectToken = r1.reconnectionToken;
       const closed = new Promise<number>((resolve) => r1.onLeave((code) => resolve(code)));
 
-      const localRoom = matchMaker.getLocalRoomById(r1.roomId) as UniversityRoom;
+      const localRoom = matchMaker.getLocalRoomById(r1.roomId) as CompanyRoom;
       localRoom.kick('alice', 'suspended');
       const closeCode = await closed;
       expect(closeCode).toBe(WS_CLOSE.SUSPENDED);
@@ -343,27 +343,25 @@ describe('transport security: IP resolution, Origin validation, HTTP matchmake s
       await expect(c1.reconnect(reconnectToken)).rejects.toThrow();
 
       // 8. Multi-room single-account cap (maxWsPerUser = 1): opening a 2nd room kicks the 1st with 4001
-      const rMulti1 = await new Client(baseWs).joinOrCreate<RoomState>('university', {
-        token: 'valid-multi',
-      });
+      const rMulti1 = await new Client(baseWs).joinOrCreate<RoomState>('company', { token: 'valid-multi' });
       const evictedCode = new Promise<number>((resolve) => rMulti1.onLeave((code) => resolve(code)));
       const rMulti2 = await new Client(baseWs).joinOrCreate<RoomState>('town', { token: 'valid-multi' });
       expect(await evictedCode).toBe(WS_CLOSE.ANOTHER_TAB);
       await rMulti2.leave(true);
 
       // 9. Per-IP concurrent WS cap (maxWsPerIp = 2): 2 distinct users succeed, 3rd rejected
-      const rA = await new Client(baseWs).joinOrCreate<RoomState>('university', { token: 'valid-userA' });
+      const rA = await new Client(baseWs).joinOrCreate<RoomState>('company', { token: 'valid-userA' });
       rooms.push(rA);
-      const rB = await new Client(baseWs).joinOrCreate<RoomState>('university', { token: 'valid-userB' });
+      const rB = await new Client(baseWs).joinOrCreate<RoomState>('company', { token: 'valid-userB' });
       rooms.push(rB);
       await expect(
-        new Client(baseWs).joinOrCreate<RoomState>('university', { token: 'valid-userC' }),
+        new Client(baseWs).joinOrCreate<RoomState>('company', { token: 'valid-userC' }),
       ).rejects.toThrow();
 
       // 10. HTTP matchmake burst hits 429 + Retry-After + X-RateLimit-* (without XFF spoofing bypass)
       let saw429 = false;
       for (let i = 0; i < 20; i++) {
-        const burstRes = await fetch(`${baseHttp}/matchmake/joinOrCreate/university`, {
+        const burstRes = await fetch(`${baseHttp}/matchmake/joinOrCreate/company`, {
           method: 'POST',
           headers: {
             'content-type': 'application/json',

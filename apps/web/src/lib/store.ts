@@ -70,6 +70,7 @@ export type RoomKind =
   | 'town'
   | 'showroom'
   | 'apartment'
+  | 'company'
   | 'horror'
   | 'university'
   | 'comga'
@@ -121,6 +122,16 @@ export interface ActiveNpcDialogue {
   reactionNonce: number;
 }
 
+export interface BidaOpenIntent {
+  tab?: 'lobby' | 'cues' | 'leaderboard' | 'rules';
+  tableId?: string;
+  mode?: '8ball' | 'carom' | '9ball';
+}
+
+export interface CyberOpenIntent {
+  app?: 'thispc' | 'lol' | 'valorant' | 'aimlab' | 'food' | 'specs' | 'browser' | 'music' | 'recycle';
+}
+
 interface UiState {
   activeDialogue: ActiveNpcDialogue | null;
   openNpcDialogue: (npcId: string, opts?: { pages?: string[]; mood?: NpcMood; openShop?: boolean }) => void;
@@ -144,6 +155,8 @@ interface UiState {
   delivery: DeliveryJob | null;
   inspectUserId: string | null;
   cyberStation: string | null;
+  cyberIntent: CyberOpenIntent | null;
+  bidaIntent: BidaOpenIntent | null;
   showroomVehicle: string | null;
   showroomPedestalIndex: number | null;
   showroomPedestalOverrides: Record<number, string>;
@@ -155,11 +168,17 @@ interface UiState {
   muted: boolean;
   graphicsQuality: GraphicsQuality;
   setGraphicsQuality: (q: GraphicsQuality) => void;
+  showFps: boolean;
+  setShowFps: (v: boolean) => void;
+  perfStats: { fps: number; frameMs: number };
+  setPerfStats: (fps: number, frameMs: number) => void;
   myUserId: string | null;
   activePlotIndex: number | null;
   farmOwnerId: string | null;
   setPanel: (p: Panel) => void;
   setCyberStation: (station: string | null) => void;
+  setCyberIntent: (intent: CyberOpenIntent | null) => void;
+  setBidaIntent: (intent: BidaOpenIntent | null) => void;
   setActivePlotIndex: (idx: number | null) => void;
   setFarmOwnerId: (id: string | null) => void;
   setActivity: (a: Activity) => void;
@@ -220,7 +239,36 @@ function buildShopDialogue(npcId: string, shopPanel: NpcShopPanelId): ActiveNpcD
   };
 }
 
-export const useUi = create<UiState>((set) => ({
+const SHOW_FPS_STORAGE_KEY = 'cozy.show_fps';
+
+function readInitialGraphicsQuality(): GraphicsQuality {
+  const saved = localStore.get(STORAGE_KEYS.GRAPHICS_QUALITY);
+  if (saved === 'high' || saved === 'performance' || saved === 'auto') return saved;
+  return 'auto';
+}
+
+function readInitialShowFps(): boolean {
+  const saved = localStore.get(SHOW_FPS_STORAGE_KEY);
+  return saved === '1' || saved === 'true';
+}
+
+function readInitialReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function syncDocumentQuality(quality: GraphicsQuality): void {
+  if (typeof document !== 'undefined' && document.documentElement) {
+    if (document.documentElement.dataset.quality !== quality) {
+      document.documentElement.dataset.quality = quality;
+    }
+  }
+}
+
+const initialGraphicsQuality = readInitialGraphicsQuality();
+syncDocumentQuality(initialGraphicsQuality);
+
+export const useUi = create<UiState>((set, get) => ({
   activeDialogue: null,
   openNpcDialogue: (npcId, opts) =>
     set((s) => {
@@ -337,11 +385,17 @@ export const useUi = create<UiState>((set) => ({
   delivery: null,
   inspectUserId: null,
   cyberStation: null,
+  cyberIntent: null,
+  bidaIntent: null,
   showroomVehicle: null,
   showroomPedestalIndex: null,
   showroomPedestalOverrides: {},
-  setShowroomVehicle: (showroomVehicle) => set({ showroomVehicle }),
-  setShowroomPedestalIndex: (showroomPedestalIndex) => set({ showroomPedestalIndex }),
+  setShowroomVehicle: (showroomVehicle) => {
+    if (get().showroomVehicle !== showroomVehicle) set({ showroomVehicle });
+  },
+  setShowroomPedestalIndex: (showroomPedestalIndex) => {
+    if (get().showroomPedestalIndex !== showroomPedestalIndex) set({ showroomPedestalIndex });
+  },
   cycleShowroomPedestal: (direction = 1, pedestalIndex) =>
     set((state) => {
       const targetIndex = pedestalIndex ?? state.showroomPedestalIndex;
@@ -364,17 +418,26 @@ export const useUi = create<UiState>((set) => ({
   farmOwnerId: null,
   weather: resolveEffectiveTelemetry(null, null),
   weatherOverride: null,
-  reducedMotion:
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  reducedMotion: readInitialReducedMotion(),
   muted: localStore.get(STORAGE_KEYS.MUTED) === '1',
-  graphicsQuality: (() => {
-    const saved = localStore.get(STORAGE_KEYS.GRAPHICS_QUALITY);
-    if (saved === 'high' || saved === 'performance' || saved === 'auto') return saved;
-    return 'auto';
-  })(),
+  graphicsQuality: initialGraphicsQuality,
   setGraphicsQuality: (graphicsQuality) => {
+    syncDocumentQuality(graphicsQuality);
+    if (get().graphicsQuality === graphicsQuality) return;
     localStore.set(STORAGE_KEYS.GRAPHICS_QUALITY, graphicsQuality);
     set({ graphicsQuality });
+  },
+  showFps: readInitialShowFps(),
+  setShowFps: (showFps) => {
+    if (get().showFps === showFps) return;
+    localStore.set(SHOW_FPS_STORAGE_KEY, showFps ? '1' : '0');
+    set({ showFps });
+  },
+  perfStats: { fps: 0, frameMs: 0 },
+  setPerfStats: (fps, frameMs) => {
+    const cur = get().perfStats;
+    if (cur.fps === fps && cur.frameMs === frameMs) return;
+    set({ perfStats: { fps, frameMs } });
   },
   zoom: (() => {
     if (typeof window === 'undefined') return 1;
@@ -384,30 +447,44 @@ export const useUi = create<UiState>((set) => ({
   myUserId: null,
   setPanel: (panel) =>
     set((s) => {
+      const cyberReset = panel === 'cybernet' ? {} : { cyberIntent: null };
       if (isNpcShopPanel(panel)) {
         const current = s.activeDialogue;
         if (current && current.shopPanel === panel) {
-          return { panel };
+          return { panel, ...cyberReset };
         }
         const shopNpc = getShopNpcForPanel(panel);
         return {
           panel,
+          ...cyberReset,
           activeDialogue: buildShopDialogue(shopNpc.id, panel),
         };
       }
       if (panel === null && s.activeDialogue?.shopPanel) {
-        return { panel: null, activeDialogue: null };
+        return { panel: null, ...cyberReset, activeDialogue: null };
       }
       if (panel !== null && s.activeDialogue) {
-        return { panel, activeDialogue: null };
+        return { panel, ...cyberReset, activeDialogue: null };
       }
-      return { panel };
+      return { panel, ...cyberReset };
     }),
-  setCyberStation: (cyberStation) => set({ cyberStation }),
-  setActivePlotIndex: (activePlotIndex) => set({ activePlotIndex }),
-  setFarmOwnerId: (farmOwnerId) => set({ farmOwnerId }),
-  setActivity: (activity) => set({ activity }),
-  setZone: (zone) => set({ zone }),
+  setCyberStation: (cyberStation) => {
+    if (get().cyberStation !== cyberStation) set({ cyberStation });
+  },
+  setCyberIntent: (cyberIntent) => set({ cyberIntent }),
+  setBidaIntent: (bidaIntent) => set({ bidaIntent }),
+  setActivePlotIndex: (activePlotIndex) => {
+    if (get().activePlotIndex !== activePlotIndex) set({ activePlotIndex });
+  },
+  setFarmOwnerId: (farmOwnerId) => {
+    if (get().farmOwnerId !== farmOwnerId) set({ farmOwnerId });
+  },
+  setActivity: (activity) => {
+    if (get().activity !== activity) set({ activity });
+  },
+  setZone: (zone) => {
+    if (get().zone !== zone) set({ zone });
+  },
   setConnection: (connection) =>
     set((s) => ({
       connection,
@@ -430,6 +507,8 @@ export const useUi = create<UiState>((set) => ({
       delivery: null,
       inspectUserId: null,
       cyberStation: null,
+      cyberIntent: null,
+      bidaIntent: null,
       showroomVehicle: null,
       showroomPedestalIndex: null,
       showroomPedestalOverrides: {},
@@ -453,16 +532,17 @@ export const useUi = create<UiState>((set) => ({
   inspect: (inspectUserId) => set({ inspectUserId }),
   setEditingApartment: (editingApartment) => set({ editingApartment }),
   setMuted: (muted) => {
+    if (get().muted === muted) return;
     localStore.set(STORAGE_KEYS.MUTED, muted ? '1' : '0');
     set({ muted });
   },
   setZoom: (z) => {
-    set((s) => {
-      const next = typeof z === 'function' ? z(s.zoom) : z;
-      const clamped = Math.round(Math.max(0.5, Math.min(2.5, next)) * 100) / 100;
-      localStore.set(STORAGE_KEYS.ZOOM, String(clamped));
-      return { zoom: clamped };
-    });
+    const current = get().zoom;
+    const next = typeof z === 'function' ? z(current) : z;
+    const clamped = Math.round(Math.max(0.5, Math.min(2.5, next)) * 100) / 100;
+    if (current === clamped) return;
+    localStore.set(STORAGE_KEYS.ZOOM, String(clamped));
+    set({ zoom: clamped });
   },
   setWeatherTelemetry: (weather) =>
     set({
@@ -523,3 +603,17 @@ export const useUi = create<UiState>((set) => ({
     });
   },
 }));
+
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const onReducedMotionChange = (event: MediaQueryListEvent) => {
+    if (useUi.getState().reducedMotion !== event.matches) {
+      useUi.setState({ reducedMotion: event.matches });
+    }
+  };
+  if (typeof reducedMotionQuery.addEventListener === 'function') {
+    reducedMotionQuery.addEventListener('change', onReducedMotionChange);
+  } else if (typeof reducedMotionQuery.addListener === 'function') {
+    reducedMotionQuery.addListener(onReducedMotionChange);
+  }
+}

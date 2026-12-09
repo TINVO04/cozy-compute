@@ -128,6 +128,7 @@ export const CAVE_WEAPONS: readonly CaveWeaponConfig[] = [
 ] as const;
 
 export type CaveWeapon = (typeof CAVE_WEAPONS)[number]['id'];
+export type CaveWeaponId = CaveWeapon;
 
 export function getCaveWeapon(id: CaveWeapon): CaveWeaponConfig {
   return CAVE_WEAPONS.find((w) => w.id === id) ?? CAVE_WEAPONS[0]!;
@@ -162,7 +163,7 @@ export const CAVE_DODGE = {
   distance: 112,
   durationMs: 200,
   invulnMs: 320,
-  cooldownMs: 2200,
+  cooldownMs: 1550,
   energyCost: 0,
 } as const;
 
@@ -311,7 +312,55 @@ export function rollCaveBlessingChoices(
 export type CaveEnemyKind =
   'slime' | 'bat' | 'scorpion' | 'serpent' | 'golem' | 'colossus' | 'mimic' | 'wraith' | 'hound';
 
-export type CaveAttackKind = 'melee' | 'cone_slam' | 'radial_burst' | 'poison_spray' | 'meteor' | 'laser';
+export type CaveAttackKind =
+  | 'melee'
+  | 'cone_slam'
+  | 'radial_burst'
+  | 'poison_spray'
+  | 'meteor'
+  | 'laser'
+  | 'dash_strike'
+  | 'orb_fan'
+  | 'ring_nova'
+  | 'cross_laser';
+
+export type CaveBossVariant = 'amber' | 'frost' | 'magma' | 'void';
+export type CaveEliteAffix = 'swift' | 'volatile' | 'shielded' | 'blink';
+export type CaveEnemyAiState = 'idle' | 'move' | 'windup' | 'attack' | 'recover' | 'blink';
+
+export interface CaveProjectile {
+  id: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  color: number;
+  kind: 'venom' | 'shadow' | 'frost' | 'magma' | 'void';
+  expiresAt: number;
+}
+
+export interface CaveDifficultyTier {
+  tier: number;
+  label: string;
+  color: number;
+}
+
+export const CAVE_DIFFICULTY_TIERS: readonly CaveDifficultyTier[] = [
+  { tier: 1, label: 'Cấp 1 · Nhập Môn', color: 0x5eead4 },
+  { tier: 2, label: 'Cấp 2 · Trung Cấp', color: 0xf59e0b },
+  { tier: 3, label: 'Cấp 3 · Khá Khó', color: 0x4ade80 },
+  { tier: 4, label: 'Cấp 4 · Khó', color: 0x38bdf8 },
+  { tier: 5, label: 'Cấp 5 · Rất Khó', color: 0xf97316 },
+  { tier: 6, label: 'Cấp 6 · Cực Khó', color: 0xc084fc },
+] as const;
+
+export function caveDifficultyTierForFloor(floor: number): CaveDifficultyTier {
+  if (floor <= 0) return CAVE_DIFFICULTY_TIERS[0]!;
+  const idx = Math.max(0, Math.min(CAVE_DIFFICULTY_TIERS.length - 1, Math.floor((floor - 1) / 3)));
+  return CAVE_DIFFICULTY_TIERS[idx]!;
+}
 
 export type CaveBiomeId =
   'moss_sapphire' | 'amber_mine' | 'glowing_fungus' | 'crystal_frost' | 'ancient_forge' | 'void_sanctum';
@@ -584,6 +633,7 @@ export interface CaveHazard {
   slowFactor?: number;
   tickMs: number;
   label: string;
+  expiresAt?: number;
 }
 
 export interface CaveTorch {
@@ -677,6 +727,12 @@ export interface CaveEnemy {
   enraged?: boolean;
   isBoss?: boolean;
   isElite?: boolean;
+  bossVariant?: CaveBossVariant;
+  affix?: CaveEliteAffix;
+  aiState?: CaveEnemyAiState;
+  attackAnimUntil?: number;
+  recoverUntil?: number;
+  skillLabel?: string;
   phase?: number;
   maxPhases?: number;
   statusSlowUntil?: number;
@@ -696,6 +752,8 @@ export interface CaveBossSummary {
   id: string;
   name: string;
   kind: CaveEnemyKind;
+  bossVariant?: CaveBossVariant;
+  skillLabel?: string;
   hp: number;
   maxHp: number;
   phase: number;
@@ -729,12 +787,17 @@ export interface CaveSnapshot {
   shrineChoices: CaveBlessingId[] | null;
   activeBlessings: CaveBlessingId[];
   combo: CaveComboState;
+  comboStep?: 1 | 2 | 3;
   dodgeCooldownUntil: number;
   dodgeInvulnUntil?: number;
   potionCooldownUntil: number;
   hazards: CaveHazard[];
+  projectiles?: CaveProjectile[];
+  difficultyTier?: CaveDifficultyTier;
   boss: CaveBossSummary | null;
 }
+
+export type CaveState = CaveSnapshot;
 
 export type CaveEffectKind =
   | 'slash'
@@ -755,7 +818,15 @@ export type CaveEffectKind =
   | 'blessing'
   | 'potion'
   | 'boss_phase'
-  | 'hazard_tick';
+  | 'hazard_tick'
+  | 'counter'
+  | 'decoy_burst'
+  | 'enemy_blink'
+  | 'dash_strike'
+  | 'ring_nova'
+  | 'cross_laser'
+  | 'orb_fan'
+  | 'volatile_burst';
 
 export interface CaveEffect {
   kind: CaveEffectKind;
@@ -767,12 +838,31 @@ export interface CaveEffect {
   amount?: number;
   label?: string;
   color?: number;
+  comboStep?: 1 | 2 | 3;
+  weaponId?: CaveWeapon;
+  isMonster?: boolean;
+  enemyKind?: CaveEnemyKind;
+  radius?: number;
+  damage?: number;
+  fromX?: number;
+  fromY?: number;
+  toX?: number;
+  toY?: number;
+  innerRadius?: number;
+  outerRadius?: number;
+  variant?: CaveBossVariant;
+  length?: number;
+  halfWidth?: number;
+  count?: number;
+  projKind?: CaveProjectile['kind'];
 }
 
 export type CaveActionMessage =
   | { action: 'attack' }
   | { action: 'interact' }
   | { action: 'retreat' }
+  | { action: 'exit_town' }
+  | { action: 'refresh' }
   | { action: 'dodge'; dx?: number; dy?: number }
   | { action: 'potion'; requestId?: string }
   | { action: 'cast'; skill: MartialSkillId }
@@ -1652,6 +1742,8 @@ export function caveActiveBoss(floor: number, enemies: readonly CaveEnemy[]): Ca
     id: boss.id,
     name: boss.name ?? 'Thủ Lĩnh Hang Ngọc',
     kind: boss.kind,
+    ...(boss.bossVariant ? { bossVariant: boss.bossVariant } : {}),
+    ...(boss.skillLabel ? { skillLabel: boss.skillLabel } : {}),
     hp: boss.hp,
     maxHp: boss.maxHp,
     phase: boss.phase ?? 1,
@@ -1678,6 +1770,16 @@ export function caveDodgeDestination(
     end = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
   }
   return end;
+}
+
+/** Deterministic Elite Affix assigned to T7..18 Elite monsters (keeps T1..6 beginner-friendly). */
+export function caveEliteAffixForFloor(floor: number, index = 0): CaveEliteAffix | undefined {
+  if (floor < 7) return undefined;
+  if (floor <= 8) return 'swift';
+  if (floor <= 12) return 'volatile';
+  if (floor <= 15) return 'shielded';
+  if (floor <= 17) return index === 1 ? 'volatile' : 'blink';
+  return 'shielded';
 }
 
 /** Generates monsters and ores for any of the 18 cave tiers, guaranteed walkable against the floor's 2.5D blockers. */
@@ -1715,17 +1817,19 @@ export function caveFloor(
     let damage = 6 + floor * 2;
     let isBoss = false;
     let isElite = false;
+    let bossVariant: CaveBossVariant | undefined;
     let maxPhases: number | undefined;
 
     if (floor === 18) {
       if (i === 0) {
         kind = 'colossus';
-        attackKind = 'meteor';
+        attackKind = 'laser';
         name = 'Chúa Tể Hư Không Cổ Đại';
         hp = 2400;
         speed = 40;
-        damage = 58;
+        damage = 42;
         isBoss = true;
+        bossVariant = 'void';
         maxPhases = 3;
       } else if (i <= 3) {
         kind = 'golem';
@@ -1733,7 +1837,7 @@ export function caveFloor(
         name = 'Hộ Vệ Hắc Diện';
         hp = 620;
         speed = 42;
-        damage = 38;
+        damage = 28;
         isElite = i === 1;
       } else if (i <= 5) {
         kind = 'wraith';
@@ -1741,14 +1845,14 @@ export function caveFloor(
         name = 'Oán Linh Tinh Tú';
         hp = 520;
         speed = 64;
-        damage = 34;
+        damage = 25;
       } else {
         kind = 'hound';
         attackKind = 'melee';
         name = 'Sát Thủ Hư Không';
         hp = 470;
         speed = 86;
-        damage = 32;
+        damage = 24;
       }
     } else if (floor >= 16) {
       if (i === 0) {
@@ -1757,7 +1861,7 @@ export function caveFloor(
         name = 'Cự Nhân Hư Không';
         hp = 820 + (floor - 16) * 160;
         speed = 38;
-        damage = 44;
+        damage = 33;
         isElite = true;
       } else if (floor === 17 && i === 1) {
         kind = 'mimic';
@@ -1765,7 +1869,7 @@ export function caveFloor(
         name = 'Rương Hư Không';
         hp = 620;
         speed = 54;
-        damage = 36;
+        damage = 27;
         isElite = true;
       } else if (i % 3 === 0) {
         kind = 'golem';
@@ -1773,31 +1877,32 @@ export function caveFloor(
         name = 'Người Đá Hắc Diện';
         hp = 540 + (floor - 16) * 50;
         speed = 40;
-        damage = 35;
+        damage = 26;
       } else if (i % 3 === 1) {
         kind = 'wraith';
         attackKind = 'laser';
         name = 'Oán Linh Hư Không';
         hp = 460 + (floor - 16) * 40;
         speed = 64;
-        damage = 32;
+        damage = 24;
       } else {
         kind = 'hound';
         attackKind = 'melee';
         name = 'Ma Khuyển Hư Vô';
         hp = 430 + (floor - 16) * 40;
         speed = 84;
-        damage = 30;
+        damage = 22;
       }
     } else if (floor >= 13) {
       if (floor === 15 && i === 0) {
         kind = 'golem';
-        attackKind = 'meteor';
+        attackKind = 'dash_strike';
         name = 'Hỏa Ngục Thần Tượng';
         hp = 1350;
         speed = 38;
-        damage = 46;
+        damage = 34;
         isBoss = true;
+        bossVariant = 'magma';
         maxPhases = 2;
       } else if (floor === 13 && i === 0) {
         kind = 'mimic';
@@ -1805,7 +1910,7 @@ export function caveFloor(
         name = 'Rương Dung Nham Cổ';
         hp = 460;
         speed = 54;
-        damage = 32;
+        damage = 24;
         isElite = true;
       } else if (i % 3 === 0) {
         kind = 'golem';
@@ -1813,31 +1918,33 @@ export function caveFloor(
         name = 'Người Đá Dung Nham';
         hp = 440 + (floor - 13) * 45;
         speed = 38;
-        damage = 30 + (floor - 13) * 2;
+        damage = 22 + (floor - 13) * 2;
+        isElite = floor === 14 && i === 0;
       } else if (i % 3 === 1) {
         kind = 'hound';
         attackKind = 'melee';
         name = 'Hỏa Khuyển Cổ';
         hp = 350 + (floor - 13) * 35;
         speed = 82;
-        damage = 27 + (floor - 13) * 2;
+        damage = 20 + (floor - 13);
       } else {
         kind = floor === 14 && i === 2 ? 'wraith' : 'serpent';
-        attackKind = kind === 'wraith' ? 'laser' : 'melee';
+        attackKind = kind === 'wraith' ? 'laser' : 'poison_spray';
         name = kind === 'wraith' ? 'Tro Linh Lò Rèn' : 'Hỏa Xà Dung Nham';
         hp = 370 + (floor - 13) * 35;
         speed = 66;
-        damage = 28 + (floor - 13) * 2;
+        damage = 21 + (floor - 13);
       }
     } else if (floor >= 10) {
       if (floor === 10 && i === 0) {
         kind = 'golem';
-        attackKind = 'cone_slam';
+        attackKind = 'orb_fan';
         name = 'Băng Đế Huyền Tinh';
         hp = 720;
         speed = 36;
-        damage = 34;
+        damage = 25;
         isBoss = true;
+        bossVariant = 'frost';
         maxPhases = 2;
       } else if (floor === 11 && i === 0) {
         kind = 'mimic';
@@ -1845,7 +1952,7 @@ export function caveFloor(
         name = 'Rương Băng Cổ';
         hp = 360;
         speed = 52;
-        damage = 26;
+        damage = 20;
         isElite = true;
       } else if (i % 3 === 0) {
         kind = 'wraith';
@@ -1853,21 +1960,22 @@ export function caveFloor(
         name = 'Oán Linh Tuyết';
         hp = 260 + (floor - 10) * 22;
         speed = 62;
-        damage = 24 + (floor - 10) * 2;
+        damage = 18 + (floor - 10);
       } else if (i % 3 === 1) {
         kind = 'hound';
         attackKind = 'melee';
         name = 'Sói Băng Huyền Tinh';
         hp = 250 + (floor - 10) * 20;
         speed = 80;
-        damage = 22 + (floor - 10) * 2;
+        damage = 16 + (floor - 10);
       } else {
         kind = floor === 12 && i === 2 ? 'golem' : 'serpent';
-        attackKind = kind === 'golem' ? 'cone_slam' : 'melee';
+        attackKind = kind === 'golem' ? 'cone_slam' : 'poison_spray';
         name = kind === 'golem' ? 'Người Đá Huyền Tinh' : 'Băng Xà Ngọc Bích';
         hp = kind === 'golem' ? 380 : 280 + (floor - 10) * 22;
         speed = kind === 'golem' ? 36 : 64;
-        damage = 24 + (floor - 10) * 2;
+        damage = 18 + (floor - 10);
+        isElite = floor === 12 && i === 2;
       }
     } else if (floor >= 7) {
       if (floor === 8 && i === 0) {
@@ -1876,7 +1984,7 @@ export function caveFloor(
         name = 'Rương Nấm Dạ Quang';
         hp = 240;
         speed = 50;
-        damage = 20;
+        damage = 15;
         isElite = true;
       } else if (floor === 9 && i === 0) {
         kind = 'golem';
@@ -1884,29 +1992,30 @@ export function caveFloor(
         name = 'Người Đá Dạ Quang';
         hp = 310;
         speed = 36;
-        damage = 22;
+        damage = 17;
         isElite = true;
       } else if (i % 3 === 0) {
         kind = 'serpent';
-        attackKind = 'melee';
+        attackKind = 'poison_spray';
         name = 'Rắn Ngọc Bích';
         hp = 165 + (floor - 7) * 25;
         speed = 62;
-        damage = 17 + (floor - 7) * 2;
+        damage = 13 + (floor - 7);
+        isElite = floor === 7 && i === 0;
       } else if (i % 3 === 1) {
         kind = 'scorpion';
-        attackKind = 'poison_spray';
+        attackKind = 'orb_fan';
         name = 'Bọ Cạp Dạ Quang';
         hp = 150 + (floor - 7) * 22;
         speed = 52;
-        damage = 16 + (floor - 7) * 2;
+        damage = 12 + (floor - 7);
       } else {
         kind = 'wraith';
-        attackKind = 'poison_spray';
+        attackKind = 'orb_fan';
         name = 'Oán Linh Bào Tử';
         hp = 145 + (floor - 7) * 25;
         speed = 60;
-        damage = 18 + (floor - 7) * 2;
+        damage = 14 + (floor - 7);
       }
     } else if (floor >= 4) {
       if (floor === 5 && i === 0) {
@@ -1915,8 +2024,9 @@ export function caveFloor(
         name = 'Cự Thạch Hộ Mỏ Cổ';
         hp = 320;
         speed = 34;
-        damage = 24;
+        damage = 18;
         isBoss = true;
+        bossVariant = 'amber';
         maxPhases = 2;
       } else if ((floor === 4 || floor === 6) && i === 0) {
         kind = 'mimic';
@@ -1924,29 +2034,29 @@ export function caveFloor(
         name = 'Rương Quái Hổ Phách';
         hp = 130 + (floor - 4) * 15;
         speed = 48;
-        damage = 15 + (floor - 4) * 2;
+        damage = 12 + (floor - 4) * 2;
         isElite = true;
       } else if (i % 3 === 0) {
         kind = 'scorpion';
-        attackKind = 'poison_spray';
+        attackKind = 'orb_fan';
         name = 'Bọ Cạp Hổ Phách';
         hp = 88 + (floor - 4) * 14;
         speed = 50;
-        damage = 12 + (floor - 4) * 2;
+        damage = 10 + (floor - 4);
       } else if (i % 3 === 1) {
         kind = 'bat';
         attackKind = 'melee';
         name = 'Dơi Hầm Mỏ';
         hp = 74 + (floor - 4) * 10;
         speed = 74;
-        damage = 10 + (floor - 4) * 2;
+        damage = 8 + (floor - 4);
       } else {
         kind = 'hound';
         attackKind = 'melee';
         name = 'Chó Săn Hầm Mỏ';
         hp = 84 + (floor - 4) * 12;
         speed = 78;
-        damage = 12 + (floor - 4) * 2;
+        damage = 10 + (floor - 4);
       }
     } else {
       // Floors 1..3: Hang Rêu Lam Ngọc
@@ -1990,6 +2100,8 @@ export function caveFloor(
     );
     used.push(pos);
 
+    const affix = isElite && !isBoss ? caveEliteAffixForFloor(floor, i) : undefined;
+
     return {
       id: `enemy-${i}`,
       kind,
@@ -2005,6 +2117,9 @@ export function caveFloor(
       damage,
       isBoss,
       isElite,
+      aiState: 'idle',
+      ...(bossVariant ? { bossVariant } : {}),
+      ...(affix ? { affix } : {}),
       ...(isBoss ? { phase: 1, maxPhases } : {}),
     };
   });
@@ -2043,24 +2158,50 @@ export function caveNear(a: { x: number; y: number }, b: { x: number; y: number 
   return Math.hypot(a.x - b.x, a.y - b.y) <= range;
 }
 
+export type CaveAttackShape = 'circle' | 'cone' | 'line' | 'ring' | 'cross';
+
 export type CaveAttackGeometry =
   | { kind: 'laser'; length: number; halfWidth: number }
   | { kind: 'meteor'; radius: number }
   | { kind: 'cone_slam'; radius: number; halfAngle: number }
   | { kind: 'poison_spray'; radius: number; halfAngle: number }
   | { kind: 'radial_burst'; radius: number }
-  | { kind: 'melee'; radius: number };
+  | { kind: 'melee'; radius: number }
+  | { kind: 'dash_strike'; shape: 'line'; length: number; halfWidth: number }
+  | { kind: 'orb_fan'; shape: 'cone'; radius: number; halfAngle: number }
+  | { kind: 'ring_nova'; shape: 'ring'; innerRadius: number; outerRadius: number }
+  | { kind: 'cross_laser'; shape: 'cross'; length: number; halfWidth: number };
+
+export function caveAttackShape(geom: CaveAttackGeometry): CaveAttackShape {
+  switch (geom.kind) {
+    case 'laser':
+    case 'dash_strike':
+      return 'line';
+    case 'cone_slam':
+    case 'poison_spray':
+    case 'orb_fan':
+      return 'cone';
+    case 'ring_nova':
+      return 'ring';
+    case 'cross_laser':
+      return 'cross';
+    case 'meteor':
+    case 'radial_burst':
+    case 'melee':
+      return 'circle';
+  }
+}
 
 /** Authoritative hitbox geometry shared 1:1 by CaveRoom damage checks and CavePresentation telegraphs. */
 export function caveAttackGeometry(
-  enemy: Pick<CaveEnemy, 'attackKind' | 'kind' | 'isBoss'>,
+  enemy: Pick<CaveEnemy, 'attackKind' | 'kind' | 'isBoss'> & { phase?: number },
 ): CaveAttackGeometry {
   const attackKind = enemy.attackKind ?? 'melee';
   if (attackKind === 'laser') {
     return {
       kind: 'laser',
       length: enemy.isBoss || enemy.kind === 'colossus' ? 420 : 300,
-      halfWidth: 42,
+      halfWidth: 26,
     };
   }
   if (attackKind === 'meteor') {
@@ -2078,6 +2219,38 @@ export function caveAttackGeometry(
   }
   if (attackKind === 'radial_burst') {
     return { kind: 'radial_burst', radius: enemy.isBoss ? 128 : 96 };
+  }
+  if (attackKind === 'dash_strike') {
+    return {
+      kind: 'dash_strike',
+      shape: 'line',
+      length: enemy.isBoss ? 250 : enemy.kind === 'golem' ? 210 : 175,
+      halfWidth: enemy.isBoss ? 30 : 24,
+    };
+  }
+  if (attackKind === 'orb_fan') {
+    return {
+      kind: 'orb_fan',
+      shape: 'cone',
+      radius: enemy.isBoss ? 240 : 190,
+      halfAngle: enemy.isBoss ? 0.65 : 0.45,
+    };
+  }
+  if (attackKind === 'ring_nova') {
+    return {
+      kind: 'ring_nova',
+      shape: 'ring',
+      innerRadius: 68,
+      outerRadius: enemy.isBoss ? 188 : 156,
+    };
+  }
+  if (attackKind === 'cross_laser') {
+    return {
+      kind: 'cross_laser',
+      shape: 'cross',
+      length: enemy.isBoss ? 360 : 280,
+      halfWidth: 24,
+    };
   }
   return { kind: 'melee', radius: enemy.kind === 'serpent' ? 84 : 66 };
 }

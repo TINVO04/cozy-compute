@@ -43,7 +43,8 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { getStateCallbacks } from 'colyseus.js';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { net } from '../../game/net';
 import type { Me } from '../../lib/api';
 import {
@@ -438,7 +439,6 @@ export function FarmHud({ me }: { me: Me }) {
 
   const { data: snapshot, effectiveOwnerId, isOwner } = useFarmSnapshot(room.ownerId, me.id, true);
   const actions = useFarmActions(me, effectiveOwnerId);
-  const now = useFarmClock(true);
 
   const activeSlot = useFarmUi((s) => s.activeSlot);
   const setActiveSlot = useFarmUi((s) => s.setActiveSlot);
@@ -465,6 +465,103 @@ export function FarmHud({ me }: { me: Me }) {
   const [pickingSlot, setPickingSlot] = useState<number | null>(null);
   const [pickingTractorSeed, setPickingTractorSeed] = useState(false);
   const [minimapView, setMinimapView] = useState<FarmMapKind>(mapKind);
+  const [guestCount, setGuestCount] = useState(0);
+  const [artisanReadyEpoch, setArtisanReadyEpoch] = useState(0);
+
+  // Live co-op guest counter: strictly event-driven via players.onAdd / onRemove (+ 1 initial count)
+  // so 20Hz Colyseus movement patches NEVER iterate peers or re-render FarmHud.
+  useEffect(() => {
+    let cleanupRoomListeners: (() => void) | null = null;
+    const offRoom = net.onRoom((r) => {
+      cleanupRoomListeners?.();
+      cleanupRoomListeners = null;
+
+      type RoomPlayerLike = { userId?: string; connected?: boolean };
+      let lastGuests = -1;
+      const countGuests = (stateOverride?: unknown) => {
+        const st = (stateOverride ?? r.state) as { players?: Map<string, RoomPlayerLike> } | undefined;
+        const players = st?.players;
+        let guests = 0;
+        if (players && typeof players.forEach === 'function') {
+          players.forEach((p) => {
+            if (!p || p.connected === false) return;
+            if (!p.userId || p.userId !== effectiveOwnerId) {
+              guests += 1;
+            }
+          });
+        }
+        if (guests !== lastGuests) {
+          lastGuests = guests;
+          setGuestCount(guests);
+        }
+      };
+
+      countGuests();
+      const unsubs: Array<() => void> = [];
+      const playerUnsubs = new Map<string, () => void>();
+      let hasEventDrivenPlayers = false;
+      try {
+        const $ = getStateCallbacks(r);
+        if ($) {
+          const playersCb = (
+            $(r.state as never) as unknown as {
+              players?: {
+                onAdd?: (cb: (p: RoomPlayerLike, sid: string) => void, immediate?: boolean) => () => void;
+                onRemove?: (cb: (p: RoomPlayerLike, sid: string) => void) => () => void;
+              };
+            }
+          )?.players;
+          if (playersCb?.onAdd && playersCb?.onRemove) {
+            hasEventDrivenPlayers = true;
+            unsubs.push(
+              playersCb.onAdd((p, sid) => {
+                countGuests();
+                try {
+                  const pCb = $(p as never) as unknown as {
+                    listen?: (prop: string, cb: () => void) => () => void;
+                  };
+                  if (pCb?.listen) {
+                    playerUnsubs.get(sid)?.();
+                    playerUnsubs.set(
+                      sid,
+                      pCb.listen('connected', () => countGuests()),
+                    );
+                  }
+                } catch {
+                  // Ignore if field listener is unavailable on this schema object
+                }
+              }, true),
+            );
+            unsubs.push(
+              playersCb.onRemove((_p, sid) => {
+                playerUnsubs.get(sid)?.();
+                playerUnsubs.delete(sid);
+                countGuests();
+              }),
+            );
+          }
+        }
+      } catch {
+        // Fallback below when schema callbacks are unavailable
+      }
+      if (!hasEventDrivenPlayers) {
+        // One-shot initial state hydration only — never attach a 20Hz onStateChange peer loop.
+        const onInitialState = (state: unknown) => countGuests(state);
+        r.onStateChange.once(onInitialState as never);
+        unsubs.push(() => r.onStateChange.remove(onInitialState as never));
+      }
+      cleanupRoomListeners = () => {
+        for (const fn of playerUnsubs.values()) fn();
+        playerUnsubs.clear();
+        for (const fn of unsubs) fn();
+      };
+    });
+
+    return () => {
+      cleanupRoomListeners?.();
+      offRoom();
+    };
+  }, [effectiveOwnerId]);
 
   // Keep store activeFarmMap & minimap tab synced cleanly across farm <-> farm_valley transitions
   useEffect(() => {
@@ -522,7 +619,6 @@ export function FarmHud({ me }: { me: Me }) {
   const tractorFuel = tractor?.fuel ?? 0;
   const tractorMaxFuel = tractor?.maxFuel ?? 100;
   const tractorFuelPct = tractorMaxFuel > 0 ? Math.round((tractorFuel / tractorMaxFuel) * 100) : 0;
-  const tractorCooldownRemMs = Math.max(0, tractorCooldownUntilMs - now);
 
   // Resolve active candidate & eligible plots for Tractor Sweep
   const candidateTractorPlots = useMemo(() => {
@@ -1136,9 +1232,34 @@ export function FarmHud({ me }: { me: Me }) {
     toggleTractorMount,
   ]);
 
+  // Wake up radarItems ONLY at the exact moment the next processing artisan job completes (0Hz idle).
+  const nextArtisanReadyAt = useMemo(() => {
+    void artisanReadyEpoch;
+    if (!snapshot?.artisanJobs?.length) return null;
+    const nowMs = Date.now();
+    let earliest: number | null = null;
+    for (const j of snapshot.artisanJobs) {
+      if (j.status !== 'processing') continue;
+      const readyMs = Date.parse(j.readyAt);
+      if (Number.isFinite(readyMs) && readyMs > nowMs && (earliest === null || readyMs < earliest)) {
+        earliest = readyMs;
+      }
+    }
+    return earliest;
+  }, [artisanReadyEpoch, snapshot]);
+
+  useEffect(() => {
+    if (nextArtisanReadyAt === null) return;
+    const delayMs = Math.max(50, Math.min(nextArtisanReadyAt - Date.now() + 50, 2_147_483_647));
+    const id = window.setTimeout(() => setArtisanReadyEpoch((e) => e + 1), delayMs);
+    return () => window.clearTimeout(id);
+  }, [nextArtisanReadyAt]);
+
   // Ready status radar counters (prioritized, capped to 3 inline pills so 720p has zero overlap!)
   const radarItems = useMemo(() => {
+    void artisanReadyEpoch;
     if (!snapshot) return [];
+    const nowMs = Date.now();
     const items: { id: string; label: string; title: string; gold?: boolean; onClick: () => void }[] = [];
 
     const maxSurge = snapshot.floatingMarket?.maxSurgePct ?? 0;
@@ -1195,7 +1316,7 @@ export function FarmHud({ me }: { me: Me }) {
     }
 
     const readyArtisan = snapshot.artisanJobs.filter(
-      (j) => j.status === 'ready' || (j.status === 'processing' && Date.parse(j.readyAt) <= now),
+      (j) => j.status === 'ready' || (j.status === 'processing' && Date.parse(j.readyAt) <= nowMs),
     ).length;
     if (readyArtisan > 0) {
       items.push({
@@ -1233,7 +1354,7 @@ export function FarmHud({ me }: { me: Me }) {
     }
 
     return items;
-  }, [isOwner, now, openPoi, setActiveSlot, setPanel, snapshot]);
+  }, [artisanReadyEpoch, isOwner, openPoi, setActiveSlot, setPanel, snapshot]);
 
   const visibleRadarItems = radarItems.slice(0, 3);
   const overflowRadarCount = Math.max(0, radarItems.length - 3);
@@ -1245,16 +1366,6 @@ export function FarmHud({ me }: { me: Me }) {
     }
     return FARM_ZONES.find((z) => z.id === currentSubZone)?.label ?? 'Khuôn Viên Nông Trại';
   }, [currentSubZone, mapKind]);
-
-  const contextPrompt = buildContextPrompt(
-    nearbyTarget,
-    snapshot ?? null,
-    isOwner,
-    activeSlot,
-    pinnedSlots,
-    activeFertilizerId,
-    now,
-  );
 
   const tools = snapshot?.farm.tools ?? { hoe: 1, watering_can: 1, scythe: 1 };
   const farmLevel = snapshot?.farm.level ?? 1;
@@ -1379,6 +1490,22 @@ export function FarmHud({ me }: { me: Me }) {
             </span>
           </div>
         )}
+
+        {/* Compact Co-op Visitor & Watering Buff Pill whenever guests are present */}
+        {guestCount > 0 ? (
+          <div
+            className="farm-pill farm-visitor-pill"
+            role="status"
+            aria-live="polite"
+            title={`Có ${guestCount} khách đang tham quan vườn — Tưới nước phụ giúp cây lớn nhanh hơn 1.5× và nhận +15 Danh tiếng!`}
+          >
+            <span aria-hidden>👥</span>
+            <span>
+              {guestCount} khách đang thăm vườn
+              <span className="farm-pill-label-lg"> · Tưới phụ +tốc độ lớn</span>
+            </span>
+          </div>
+        ) : null}
       </div>
 
       {/* Top-Right Status Radar (Capped <= 3 inline pills) & Dual-Map Collapsible Mini-Map */}
@@ -1625,22 +1752,17 @@ export function FarmHud({ me }: { me: Me }) {
       {/* Bottom-Center Dock: Contextual Prompt + (On-Foot 1-9 Hotbar OR Driving Tractor Control Bar) */}
       {!panel && !activity ? (
         <div className="farm-bottom-dock">
-          {contextPrompt && nearbyTarget && (!tractorDriving || nearbyTarget.kind !== 'plot') ? (
-            <div className="farm-context-prompt" role="status" aria-live="polite">
-              <div className="farm-context-text">
-                <strong>{contextPrompt.title}</strong>
-                <span>{contextPrompt.subtitle}</span>
-              </div>
-              <button
-                type="button"
-                className="farm-context-btn"
-                disabled={Boolean(actions.busyKey)}
-                onClick={() => handleInteract(nearbyTarget)}
-              >
-                <span className="farm-kbd">E</span>
-                {contextPrompt.cta}
-              </button>
-            </div>
+          {nearbyTarget && (!tractorDriving || nearbyTarget.kind !== 'plot') ? (
+            <FarmContextPrompt
+              nearbyTarget={nearbyTarget}
+              snapshot={snapshot ?? null}
+              isOwner={isOwner}
+              activeSlot={activeSlot}
+              pinnedSlots={pinnedSlots}
+              activeFertilizerId={activeFertilizerId}
+              busy={Boolean(actions.busyKey)}
+              onInteract={handleInteract}
+            />
           ) : null}
 
           {/* Seed Picker Popover (Shared by Hotbar Slots 5–8 & Tractor Plant Mode) */}
@@ -1826,25 +1948,16 @@ export function FarmHud({ me }: { me: Me }) {
                 </button>
               ) : null}
 
-              {/* Primary Execute Sweep Button */}
-              <button
-                type="button"
-                className="farm-tractor-sweep-btn"
-                disabled={
-                  Boolean(actions.busyKey) ||
-                  tractorCooldownRemMs > 0 ||
-                  tractorFuel < (tractorDef?.fuelPerSweep ?? 5)
-                }
-                onClick={executeTractorSweep}
-                title={`[Space / E] ${TRACTOR_MODE_META[tractorMode].label} (${eligibleTractorPlots.length} ô hợp lệ · -${tractorDef?.fuelPerSweep ?? 5} ⛽)`}
-              >
-                <span className="farm-kbd">Space</span>
-                <span>
-                  {tractorCooldownRemMs > 0
-                    ? `Chờ ${(tractorCooldownRemMs / 1000).toFixed(1)}g`
-                    : `${TRACTOR_MODE_META[tractorMode].short} (${eligibleTractorPlots.length})`}
-                </span>
-              </button>
+              {/* Primary Execute Sweep Button (isolated cooldown clock leaf) */}
+              <FarmTractorSweepButton
+                tractorCooldownUntilMs={tractorCooldownUntilMs}
+                busy={Boolean(actions.busyKey)}
+                insufficientFuel={tractorFuel < (tractorDef?.fuelPerSweep ?? 5)}
+                fuelPerSweep={tractorDef?.fuelPerSweep ?? 5}
+                tractorMode={tractorMode}
+                eligibleCount={eligibleTractorPlots.length}
+                onSweep={executeTractorSweep}
+              />
 
               {/* Dismount & Depot Settings */}
               <button
@@ -2058,6 +2171,120 @@ export function FarmHud({ me }: { me: Me }) {
     </>
   );
 }
+
+/**
+ * Isolated bottom context prompt so the 1Hz crop-growth countdown ONLY runs when the player
+ * stands next to a growing crop plot — NEVER triggering 1Hz root FarmHud re-renders while walking.
+ */
+const FarmContextPrompt = memo(function FarmContextPrompt({
+  nearbyTarget,
+  snapshot,
+  isOwner,
+  activeSlot,
+  pinnedSlots,
+  activeFertilizerId,
+  busy,
+  onInteract,
+}: {
+  nearbyTarget: FarmNearbyTarget;
+  snapshot: FarmSnapshot | null;
+  isOwner: boolean;
+  activeSlot: number;
+  pinnedSlots: Record<number, string | null>;
+  activeFertilizerId: string | null;
+  busy: boolean;
+  onInteract: (target: FarmNearbyTarget) => void;
+}) {
+  const needsLiveCropClock = useMemo(() => {
+    if (nearbyTarget.kind !== 'plot') return false;
+    const plotIndex = Number(nearbyTarget.id);
+    const plot = snapshot?.plots.find((p) => p.plotIndex === plotIndex);
+    return Boolean(plot?.isUnlocked && plot.cropId && plot.plantedAt && plot.growthStage !== 'mature');
+  }, [nearbyTarget, snapshot]);
+
+  const now = useFarmClock(needsLiveCropClock);
+  const contextPrompt = buildContextPrompt(
+    nearbyTarget,
+    snapshot,
+    isOwner,
+    activeSlot,
+    pinnedSlots,
+    activeFertilizerId,
+    now,
+  );
+  if (!contextPrompt) return null;
+
+  return (
+    <div className="farm-context-prompt" role="status" aria-live="polite">
+      <div className="farm-context-text">
+        <strong>{contextPrompt.title}</strong>
+        <span>{contextPrompt.subtitle}</span>
+      </div>
+      <button
+        type="button"
+        className="farm-context-btn"
+        disabled={busy}
+        onClick={() => onInteract(nearbyTarget)}
+      >
+        <span className="farm-kbd">E</span>
+        {contextPrompt.cta}
+      </button>
+    </div>
+  );
+});
+
+/** Isolated tractor sweep button whose cooldown timer runs ONLY during the short post-sweep cooldown. */
+const FarmTractorSweepButton = memo(function FarmTractorSweepButton({
+  tractorCooldownUntilMs,
+  busy,
+  insufficientFuel,
+  fuelPerSweep,
+  tractorMode,
+  eligibleCount,
+  onSweep,
+}: {
+  tractorCooldownUntilMs: number;
+  busy: boolean;
+  insufficientFuel: boolean;
+  fuelPerSweep: number;
+  tractorMode: TractorSweepMode;
+  eligibleCount: number;
+  onSweep: () => void;
+}) {
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    if (tractorCooldownUntilMs <= Date.now()) return;
+
+    const id = window.setInterval(() => {
+      setTick((t) => t + 1);
+      if (tractorCooldownUntilMs <= Date.now()) {
+        window.clearInterval(id);
+      }
+    }, 100);
+
+    return () => window.clearInterval(id);
+  }, [tractorCooldownUntilMs]);
+
+  const remMs = Math.max(0, tractorCooldownUntilMs - Date.now());
+
+  return (
+    <button
+      type="button"
+      className="farm-tractor-sweep-btn"
+      disabled={busy || remMs > 0 || insufficientFuel}
+      onClick={onSweep}
+      title={`[Space / E] ${TRACTOR_MODE_META[tractorMode].label} (${eligibleCount} ô hợp lệ · -${fuelPerSweep} ⛽)`}
+    >
+      <span className="farm-kbd">Space</span>
+      <span>
+        {remMs > 0
+          ? `Chờ ${(remMs / 1000).toFixed(1)}g`
+          : `${TRACTOR_MODE_META[tractorMode].short} (${eligibleCount})`}
+      </span>
+    </button>
+  );
+});
 
 /** Isolated live minimap markers so tile-steps & 450ms helper ticks never re-render FarmHud when closed. */
 function FarmMinimapLiveDots({

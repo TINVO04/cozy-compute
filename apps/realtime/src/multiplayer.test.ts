@@ -8,8 +8,8 @@ import type { Redis } from 'ioredis';
 import { expect, it, vi } from 'vitest';
 import type { ApiClient } from './api.js';
 import { setDeps } from './rooms/base.js';
+import { CompanyRoom } from './rooms/company.js';
 import { OceanRoom } from './rooms/ocean.js';
-import { UniversityRoom } from './rooms/university.js';
 import type { RoomState } from './schema.js';
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -35,14 +35,14 @@ it('synchronizes ten simultaneous WebSocket peers and server-owned boat speed', 
     greet: false,
     gracefullyShutdown: false,
   });
-  server.define('university', UniversityRoom);
+  server.define('company', CompanyRoom);
   server.define('ocean', OceanRoom);
   const rooms: Room<RoomState>[] = [];
   try {
     await server.listen(0, '127.0.0.1');
     const ws = `ws://127.0.0.1:${(http.address() as AddressInfo).port}`;
     // Create the room once, then join the remaining clients concurrently.
-    const first = await new Client(ws).joinOrCreate<RoomState>('university', { token: 'peer0' });
+    const first = await new Client(ws).joinOrCreate<RoomState>('company', { token: 'peer0' });
     rooms.push(first);
     await Promise.all(
       Array.from({ length: 9 }, async (_, i) => {

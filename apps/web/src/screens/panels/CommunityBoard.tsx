@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { guardCaveNavigation } from '../../game/cave-state';
 import { net } from '../../game/net';
 import { api, newIdempotencyKey } from '../../lib/api';
 import { jitteredPollInterval } from '../../lib/cooldown';
@@ -66,8 +67,13 @@ export function CommunityBoard({ userId, onClose }: { userId: string; onClose: (
               <Button
                 variant="primary"
                 onClick={() => {
-                  onClose();
-                  void net.goApartment(h.id, `Nhà của ${h.name}`);
+                  guardCaveNavigation(
+                    () => {
+                      onClose();
+                      void net.goApartment(h.id, `Nhà của ${h.name}`);
+                    },
+                    { destinationLabel: `Nhà của ${h.name}` },
+                  );
                 }}
               >
                 Ghé thăm

@@ -161,6 +161,7 @@ export function ConfirmDialog({
   confirmLabel,
   danger,
   loading,
+  guardDelayMs,
   onConfirm,
   onClose,
 }: {
@@ -169,9 +170,23 @@ export function ConfirmDialog({
   confirmLabel: string;
   danger?: boolean;
   loading?: boolean;
+  guardDelayMs?: number;
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const effectiveGuardMs = guardDelayMs ?? (danger ? 350 : 0);
+  const [armed, setArmed] = useState(effectiveGuardMs <= 0);
+
+  useEffect(() => {
+    if (effectiveGuardMs <= 0) {
+      setArmed(true);
+      return;
+    }
+    setArmed(false);
+    const id = window.setTimeout(() => setArmed(true), effectiveGuardMs);
+    return () => window.clearTimeout(id);
+  }, [effectiveGuardMs]);
+
   return (
     <Modal
       title={title}
@@ -181,7 +196,14 @@ export function ConfirmDialog({
           <Button variant="ghost" onClick={onClose}>
             Hủy
           </Button>
-          <Button variant={danger ? 'danger' : 'primary'} loading={loading} onClick={onConfirm}>
+          <Button
+            variant={danger ? 'danger' : 'primary'}
+            loading={loading}
+            disabled={!armed}
+            aria-label={confirmLabel}
+            style={!armed ? { opacity: 0.65, cursor: 'wait' } : undefined}
+            onClick={onConfirm}
+          >
             {confirmLabel}
           </Button>
         </>

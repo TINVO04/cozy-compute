@@ -34,6 +34,7 @@ import {
   FISH_ARCHETYPE_REGISTRY,
   COMGA_ORDERS,
   COMGA_SAUCES,
+  COMPANY_INCIDENTS,
   CYBER_DRILLS,
   DNTU_QUESTION_BANK,
   INTERIOR_ACTIVITY_DEFAULT_CONFIGS,
@@ -66,7 +67,8 @@ import { claimMythicFishCatch, lockMythicFishForHook, releaseMythicFishOnFail } 
 import { recordSecurityEvent } from './security.js';
 import { timingSafeStringEqual } from './text-sanitize.js';
 
-export type JobSlug = 'fishing' | 'delivery' | 'cafe' | 'comga_fryer' | 'cyber_esports' | 'dntu_scholar';
+export type JobSlug =
+  'fishing' | 'delivery' | 'cafe' | 'comga_fryer' | 'cyber_esports' | 'company_bugfix' | 'dntu_scholar';
 
 interface RunRow {
   id: string;
@@ -1463,7 +1465,142 @@ export async function completeCyberActivity(
   });
 }
 
-// 3. Đại Học Công Nghệ Đồng Nai DNTU ('dntu_scholar')
+// 3. Văn Phòng Công Ty VietProDev ('company_bugfix')
+export async function startCompanyActivity(ctx: AppContext, userId: string) {
+  const cfg = await interiorActivityConfig(ctx.db, 'company_bugfix');
+  await requireInteriorRoom(ctx, userId, 'company', cfg.venueLabel);
+
+  const incident = COMPANY_INCIDENTS[Math.floor(ctx.rng() * COMPANY_INCIDENTS.length)]!;
+  const cards = [...incident.orderedSteps];
+  for (let i = cards.length - 1; i > 0; i--) {
+    const j = Math.floor(ctx.rng() * (i + 1));
+    const tmp = cards[i]!;
+    cards[i] = cards[j]!;
+    cards[j] = tmp;
+  }
+  // Ensure cards are visibly shuffled so it's always an engaging puzzle
+  if (cards.every((c, idx) => c.id === incident.orderedSteps[idx]?.id)) {
+    const first = cards[0]!;
+    cards[0] = cards[2]!;
+    cards[2] = first;
+  }
+
+  const expectedStepIds = incident.orderedSteps.map((s) => s.id);
+  const run = await startRun(ctx, userId, 'company_bugfix', cfg.timeLimitMs + 5000, {
+    incidentId: incident.id,
+    expectedStepIds,
+    limitMs: cfg.timeLimitMs,
+  });
+
+  return {
+    ...run,
+    incident: {
+      id: incident.id,
+      title: incident.title,
+      severity: incident.severity,
+      reporter: incident.reporter,
+      symptom: incident.symptom,
+    },
+    cards,
+    timeLimitMs: cfg.timeLimitMs,
+  };
+}
+
+export async function completeCompanyActivity(
+  ctx: AppContext,
+  userId: string,
+  runId: string,
+  nonce: string,
+  payload: { selectedStepIds: string[] },
+) {
+  const cfg = await interiorActivityConfig(ctx.db, 'company_bugfix');
+  await requireInteriorRoom(ctx, userId, 'company', cfg.venueLabel);
+
+  return withTx(ctx.db, async (tx) => {
+    const now = ctx.now();
+    const run = await lockRun(ctx, tx, userId, 'company_bugfix', runId, nonce, now);
+    const state = run.state as {
+      incidentId: string;
+      expectedStepIds: string[];
+      limitMs: number;
+    };
+    const elapsedMs = now.getTime() - run.started_at.getTime();
+
+    if (elapsedMs < cfg.minElapsedMs) {
+      if (elapsedMs < 1000) {
+        await raiseFlag(tx, userId, 'impossible_speed', 'medium', 30, {
+          runId,
+          elapsedMs,
+          slug: 'company_bugfix',
+        });
+      }
+      await finishRun(tx, run, now, {
+        status: 'failed',
+        result: { outcome: 'too_fast', elapsedMs },
+        coin: 0,
+        fame: 0,
+        reason: 'company_bugfix',
+      });
+      return {
+        outcome: 'too_fast' as const,
+        coin: 0,
+        fame: 0,
+        message: 'Bạn bấm nhanh quá khi chưa kịp đọc log hệ thống! Thử bình tĩnh xử lý lại nhé.',
+      };
+    }
+
+    const correct =
+      payload.selectedStepIds.length === state.expectedStepIds.length &&
+      payload.selectedStepIds.every((id, idx) => id === state.expectedStepIds[idx]);
+
+    if (!correct) {
+      const incident = COMPANY_INCIDENTS.find((inc) => inc.id === state.incidentId);
+      await finishRun(tx, run, now, {
+        status: 'failed',
+        result: { outcome: 'wrong_order', elapsedMs },
+        coin: 0,
+        fame: 0,
+        reason: 'company_bugfix',
+      });
+      return {
+        outcome: 'wrong_order' as const,
+        expectedSteps: incident?.orderedSteps ?? [],
+        coin: 0,
+        fame: 0,
+        message: 'Chạy ngược quy trình khôi phục khiến Pod báo đỏ! Xem gợi ý thứ tự chuẩn bên dưới nhé.',
+      };
+    }
+
+    const base = timedReward(cfg.baseCoin, cfg.maxBonusCoin, elapsedMs, state.limitMs) || cfg.baseCoin;
+    const mult = softCapMultiplier(
+      await rewardedToday(tx, userId, 'company_bugfix', now),
+      cfg.dailySoftCap,
+      cfg.overCapMultiplier,
+    );
+    const coin = applyMultiplier(base, mult);
+    const fame = mult < 1 ? 0 : cfg.fame;
+
+    await finishRun(tx, run, now, {
+      status: 'completed',
+      result: { outcome: 'resolved', elapsedMs, coin, fame },
+      coin,
+      fame,
+      reason: 'company_bugfix',
+    });
+
+    return {
+      outcome: 'resolved' as const,
+      elapsedMs,
+      coin,
+      fame,
+      tired: mult < 1,
+      message:
+        'Đèn Server Rack xanh mướt trở lại! Cả phòng VietProDev vỗ tay: "Cứu tinh của Sprint đây rồi!"',
+    };
+  });
+}
+
+// 4. Đại Học Công Nghệ Đồng Nai DNTU ('dntu_scholar')
 export async function startDntuActivity(ctx: AppContext, userId: string) {
   const cfg = await interiorActivityConfig(ctx.db, 'dntu_scholar');
   await requireInteriorRoom(ctx, userId, 'university', cfg.venueLabel);

@@ -441,5 +441,205 @@
     "frameSize": [128, 128],
     "pivot": [64, 64],
     "columns": 11
+  },
+  "double-slash": {
+    "id": "melee/double-slash",
+    "name": "Double slash",
+    "fps": 24,
+    "loop": false,
+    "frames": 20,
+    "frameSize": [164, 108],
+    "pivot": [44, 92],
+    "columns": 4
+  },
+  "heavy-cleave": {
+    "id": "melee/heavy-cleave",
+    "name": "Heavy cleave",
+    "fps": 22,
+    "loop": false,
+    "frames": 43,
+    "frameSize": [208, 116],
+    "pivot": [68, 96],
+    "columns": 5
+  },
+  "thrust-wave": {
+    "id": "melee/thrust",
+    "name": "Thrust",
+    "fps": 24,
+    "loop": false,
+    "frames": 19,
+    "frameSize": [196, 76],
+    "pivot": [34, 62],
+    "columns": 3
+  },
+  "spin-slash": {
+    "id": "melee/spin-slash",
+    "name": "Spin slash",
+    "fps": 24,
+    "loop": false,
+    "frames": 20,
+    "frameSize": [208, 104],
+    "pivot": [104, 84],
+    "columns": 4
+  },
+  "divine-shield": {
+    "id": "holy/divine-shield",
+    "name": "Divine shield",
+    "fps": 18,
+    "loop": true,
+    "frames": 43,
+    "frameSize": [88, 84],
+    "pivot": [44, 68],
+    "columns": 7
+  },
+  "shield-block": {
+    "id": "impacts/shield-block",
+    "name": "Shield block",
+    "fps": 24,
+    "loop": false,
+    "frames": 27,
+    "frameSize": [148, 104],
+    "pivot": [40, 88],
+    "columns": 5
+  },
+  "chain-lightning": {
+    "id": "lightning/chain-lightning",
+    "name": "Chain lightning",
+    "fps": 24,
+    "loop": false,
+    "frames": 44,
+    "frameSize": [248, 104],
+    "pivot": [40, 82],
+    "columns": 5
+  },
+  "lightning-strike": {
+    "id": "lightning/lightning-strike",
+    "name": "Lightning strike",
+    "fps": 20,
+    "loop": false,
+    "frames": 61,
+    "frameSize": [240, 264],
+    "pivot": [120, 228],
+    "columns": 9
+  },
+  "star-fall": {
+    "id": "arcane/star-fall",
+    "name": "Star fall",
+    "fps": 20,
+    "loop": false,
+    "frames": 51,
+    "frameSize": [232, 172],
+    "pivot": [124, 150],
+    "columns": 7
+  },
+  "magic-circle": {
+    "id": "arcane/magic-circle-cast",
+    "name": "Magic circle cast",
+    "fps": 16,
+    "loop": false,
+    "frames": 63,
+    "frameSize": [200, 220],
+    "pivot": [100, 192],
+    "columns": 9
+  },
+  "shadow-rift": {
+    "id": "spawn/spawn-portal",
+    "name": "Spawn portal",
+    "fps": 16,
+    "loop": false,
+    "frames": 62,
+    "frameSize": [208, 150],
+    "pivot": [104, 122],
+    "columns": 7
+  },
+  "dark-explosion": {
+    "id": "shadow/dark-explosion",
+    "name": "Dark explosion",
+    "fps": 14,
+    "loop": false,
+    "frames": 54,
+    "frameSize": [280, 248],
+    "pivot": [140, 206],
+    "columns": 7
+  },
+  "holy-heal": {
+    "id": "holy/heal-aoe",
+    "name": "Healing ring",
+    "fps": 18,
+    "loop": false,
+    "frames": 53,
+    "frameSize": [256, 136],
+    "pivot": [128, 104],
+    "columns": 6
+  },
+  "claw-swipe": {
+    "id": "melee/claw-swipe",
+    "name": "Claw swipe",
+    "fps": 24,
+    "loop": false,
+    "frames": 23,
+    "frameSize": [128, 96],
+    "pivot": [36, 84],
+    "columns": 5
+  },
+  "hammer-smash": {
+    "id": "melee/hammer-smash",
+    "name": "Hammer smash",
+    "fps": 20,
+    "loop": false,
+    "frames": 41,
+    "frameSize": [208, 112],
+    "pivot": [80, 92],
+    "columns": 5
+  },
+  "acid-splash": {
+    "id": "nature/acid-splash",
+    "name": "Acid splash",
+    "fps": 18,
+    "loop": false,
+    "frames": 51,
+    "frameSize": [184, 116],
+    "pivot": [92, 100],
+    "columns": 6
+  },
+  "frost-nova": {
+    "id": "ice/frost-nova",
+    "name": "Frost nova",
+    "fps": 18,
+    "loop": false,
+    "frames": 62,
+    "frameSize": [288, 192],
+    "pivot": [144, 150],
+    "columns": 7
+  },
+  "fire-ring": {
+    "id": "fire/fire-ring",
+    "name": "Fire ring",
+    "fps": 18,
+    "loop": false,
+    "frames": 71,
+    "frameSize": [224, 128],
+    "pivot": [112, 92],
+    "columns": 7
+  },
+  "arcane-beam": {
+    "id": "arcane/arcane-beam",
+    "name": "Arcane beam",
+    "fps": 22,
+    "loop": true,
+    "frames": 26,
+    "frameSize": [264, 100],
+    "pivot": [26, 84],
+    "columns": 4
+  },
+  "void-orb": {
+    "id": "shadow/void-orb",
+    "name": "Void orb",
+    "fps": 16,
+    "loop": true,
+    "frames": 51,
+    "frameSize": [168, 160],
+    "pivot": [84, 150],
+    "columns": 7
   }
 }

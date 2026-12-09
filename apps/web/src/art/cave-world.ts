@@ -229,51 +229,172 @@ function paintCampGround(c: Ctx, layout: ReturnType<typeof caveFloorLayout>, r: 
     oval(c, shade(CAVE_CAMP_THEME.floor, r() * 0.14 - 0.07), x, y, rx, ry);
   }
 
-  // Main warm cobblestone expedition road: Spawn (136,416) -> Forge (500,344) -> Gate (1096,400)
+  // Main warm organic flagstone expedition road: Pass 1 = seamless worn dirt underlays, Pass 2 = irregular flagstones
+  const drawDirtUnderlay = (x0: number, y0: number, x1: number, y1: number, halfWidth: number) => {
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const dirtSteps = Math.max(2, Math.floor(dist / 10));
+    for (let s = 0; s <= dirtSteps; s++) {
+      const t = s / dirtSteps;
+      const cx = x0 + (x1 - x0) * t + (r() * 4 - 2);
+      const cy = y0 + (y1 - y0) * t + (r() * 4 - 2);
+      oval(c, '#47554270', cx, cy, halfWidth + 11, halfWidth * 0.72 + 7);
+      oval(c, s % 2 === 0 ? '#685f4b' : '#5e5644', cx, cy, halfWidth + 6, halfWidth * 0.66 + 4);
+      oval(c, '#776d56', cx + (r() * 6 - 3), cy + (r() * 4 - 2), halfWidth * 0.72, halfWidth * 0.45);
+    }
+  };
+
   const drawCobbleStrip = (x0: number, y0: number, x1: number, y1: number, halfWidth: number) => {
     const dist = Math.hypot(x1 - x0, y1 - y0);
-    const steps = Math.max(1, Math.floor(dist / 16));
     const ux = (x1 - x0) / dist;
     const uy = (y1 - y0) / dist;
     const nx = -uy;
     const ny = ux;
-    for (let s = 0; s <= steps; s++) {
-      const cx = x0 + ux * (s * 16);
-      const cy = y0 + uy * (s * 16);
-      for (let off = -halfWidth; off <= halfWidth; off += 15) {
-        const px = cx + nx * off + ((s % 2) * 5 - 2);
-        const py = cy + ny * off + (r() * 3 - 1.5);
-        poly(c, ['#a99f82', '#b7ac8e', '#9b947c'][Math.floor(r() * 3)]!, [
-          [px - 6, py - 5],
-          [px + 7, py - 4],
-          [px + 8, py + 5],
-          [px - 7, py + 6],
+
+    // Varied-width irregular flagstones with warm bevel highlights & mossy stone joints
+    const stonePalette = ['#a79e83', '#b5aa8d', '#968f78', '#bfb496', '#8d8873', '#aca288'];
+    let along = 4;
+    let rowIdx = 0;
+    while (along < dist - 4) {
+      const rowStep = 13 + Math.floor(r() * 5);
+      const cx = x0 + ux * along;
+      const cy = y0 + uy * along;
+      let across = -halfWidth + 2 + (rowIdx % 2) * 5;
+      while (across <= halfWidth - 3) {
+        const sw = 10 + Math.floor(r() * 10); // Varied stone width (10..19)
+        const sh = 8 + Math.floor(r() * 6); // Varied stone length (8..13)
+        const jx = r() * 3 - 1.5;
+        const jy = r() * 3 - 1.5;
+        const px = cx + nx * (across + sw * 0.4) + jx;
+        const py = cy + ny * (across + sw * 0.4) + jy;
+        const hw = sw * 0.48;
+        const hh = sh * 0.48;
+        const c1 = r() * 2.2 - 1.1;
+        const c2 = r() * 2.2 - 1.1;
+        const base = stonePalette[Math.floor(r() * stonePalette.length)]!;
+
+        // Dark packed-earth crevice shadow under stone
+        poly(c, '#4c4639', [
+          [px - hw - 1, py - hh + 1],
+          [px + hw + 1, py - hh + 1],
+          [px + hw + 1, py + hh + 2],
+          [px - hw - 1, py + hh + 2],
         ]);
-        rect(c, '#cfc4a4', px - 4, py - 4, 9, 2);
-        rect(c, '#6e6858', px - 5, py + 5, 11, 1);
+        // Irregular bevelled flagstone body
+        poly(c, base, [
+          [px - hw + c1, py - hh],
+          [px + hw, py - hh + c2],
+          [px + hw - c1 * 0.6, py + hh],
+          [px - hw, py + hh - c2 * 0.5],
+        ]);
+        // Warm top sunlit bevel highlight & lower shade lip
+        rect(c, shade(base, 0.22), px - hw + 2, py - hh + 1, Math.max(4, sw - 5), 2);
+        rect(c, shade(base, -0.24), px - hw + 1, py + hh - 1, Math.max(4, sw - 3), 1);
+
+        // Occasional lush moss tufts tucked in flagstone joints
+        if (r() < 0.24) {
+          const mx = px + (r() > 0.5 ? hw : -hw);
+          const my = py + (r() * 4 - 2);
+          oval(c, '#4a6e4a', mx, my, 3.5, 2);
+          rect(c, '#789c62', mx - 1, my - 1, 3, 1);
+        }
+
+        across += sw + 3 + Math.floor(r() * 3);
       }
+
+      // Scattered smooth border pebbles hugging road edges
+      for (const side of [-1, 1]) {
+        if (r() < 0.65) {
+          const edgeOff = side * (halfWidth + 5 + r() * 7);
+          const bx = cx + nx * edgeOff + (r() * 6 - 3);
+          const by = cy + ny * edgeOff + (r() * 6 - 3);
+          const prx = 2.5 + r() * 3;
+          const pry = 1.8 + r() * 2;
+          oval(c, '#565143', bx, by + 1, prx + 0.8, pry + 0.5);
+          oval(c, r() > 0.45 ? '#9f9882' : '#7f8375', bx, by, prx, pry);
+          rect(c, '#cfc6ab', bx - 1, by - 1, Math.max(2, prx), 1);
+        }
+      }
+
+      along += rowStep;
+      rowIdx++;
     }
   };
 
+  // Pass 1: All worn dirt underlays first so 3-way junctions merge cleanly with zero seam cuts
+  drawDirtUnderlay(74, CAVE_SPAWN.y, CAVE_SHOP.x, CAVE_SHOP.y + 64, 30);
+  drawDirtUnderlay(CAVE_SHOP.x, CAVE_SHOP.y + 64, CAVE_GATE.x, CAVE_GATE.y, 30);
+  drawDirtUnderlay(CAVE_SHOP.x, CAVE_SHOP.y + 76, 612, 560, 18);
+  drawDirtUnderlay(560, 564, 290, 588, 16);
+  drawDirtUnderlay(656, 560, 766, 550, 11);
+
+  // Pass 2: All varied flagstones layered seamlessly over the unified dirt roadbed
   drawCobbleStrip(74, CAVE_SPAWN.y, CAVE_SHOP.x, CAVE_SHOP.y + 64, 30);
   drawCobbleStrip(CAVE_SHOP.x, CAVE_SHOP.y + 64, CAVE_GATE.x, CAVE_GATE.y, 30);
-  // Plaza paving in front of Forge & Potion Counter
+
+  // Handcrafted irregular stone plaza paving in front of Forge & Potion Counter
+  const plazaX0 = CAVE_SHOP.x - 142;
+  const plazaY0 = CAVE_SHOP.y - 54;
+  const plazaW = 286;
+  const plazaH = 82;
+  oval(c, '#4954437a', CAVE_SHOP.x, plazaY0 + plazaH * 0.52, plazaW * 0.54, plazaH * 0.62);
+  rect(c, '#5d5645', plazaX0, plazaY0, plazaW, plazaH);
+  for (let i = 0; i < 40; i++) {
+    oval(
+      c,
+      i % 2 === 0 ? '#6b624f' : '#534c3e',
+      plazaX0 + 12 + r() * (plazaW - 24),
+      plazaY0 + 8 + r() * (plazaH - 16),
+      14 + r() * 18,
+      6 + r() * 7,
+    );
+  }
+  const plazaPalette = ['#b4a98c', '#a19980', '#c0b496', '#948d78', '#aba085'];
   for (let row = 0; row < 5; row++) {
-    for (let col = 0; col < 17; col++) {
-      const px = CAVE_SHOP.x - 132 + col * 17 + (row % 2) * 7;
-      const py = CAVE_SHOP.y - 50 + row * 15;
-      poly(c, ['#b2a78b', '#9e977f', '#bfb497'][(row + col) % 3]!, [
-        [px, py],
-        [px + 14, py + 1],
-        [px + 15, py + 11],
-        [px - 1, py + 12],
+    let px = plazaX0 + 4 + (row % 2) * 8;
+    const py = plazaY0 + 4 + row * 15;
+    while (px < plazaX0 + plazaW - 14) {
+      const sw = 13 + Math.floor(r() * 12);
+      const sh = 11 + Math.floor(r() * 3);
+      const clampedW = Math.min(sw, plazaX0 + plazaW - 4 - px);
+      const isNearFurnace = px > CAVE_SHOP.x + 64;
+      const base = isNearFurnace
+        ? shade(plazaPalette[Math.floor(r() * plazaPalette.length)]!, -0.06)
+        : plazaPalette[Math.floor(r() * plazaPalette.length)]!;
+      const j = r() * 1.6 - 0.8;
+      poly(c, '#4b4538', [
+        [px - 1, py + 1],
+        [px + clampedW + 1, py + 1],
+        [px + clampedW + 1, py + sh + 2],
+        [px - 1, py + sh + 2],
       ]);
-      rect(c, '#d5c9a9', px + 2, py + 1, 10, 2);
+      poly(c, base, [
+        [px + j, py],
+        [px + clampedW, py + 1],
+        [px + clampedW - j * 0.5, py + sh],
+        [px, py + sh - 1],
+      ]);
+      rect(c, shade(base, 0.2), px + 2, py + 1, Math.max(4, clampedW - 4), 2);
+      if (r() < 0.2 && (row === 0 || row === 4 || px < plazaX0 + 48)) {
+        oval(c, '#4f734d', px + clampedW, py + sh - 2, 3.5, 2);
+        rect(c, '#7fa367', px + clampedW - 1, py + sh - 3, 2, 1);
+      }
+      px += clampedW + 3;
     }
   }
-  // Cozy dirt path curving down to Campfire (612, 574) & Crystal Spring (248, 596)
+  // Smooth border pebbles around the Forge plaza rim
+  for (let i = 0; i < 24; i++) {
+    const px = plazaX0 - 6 + r() * (plazaW + 12);
+    const py = i % 2 === 0 ? plazaY0 - 4 + r() * 6 : plazaY0 + plazaH + r() * 6;
+    oval(c, '#524c3e', px, py + 1, 4, 2.5);
+    oval(c, '#a39c85', px, py, 3.2, 2);
+    rect(c, '#d5ccb2', px - 1, py - 1, 2, 1);
+  }
+
+  // Cozy winding flagstone paths curving down to Campfire (612, 574) & Crystal Spring (248, 596)
   drawCobbleStrip(CAVE_SHOP.x, CAVE_SHOP.y + 76, 612, 560, 18);
   drawCobbleStrip(560, 564, 290, 588, 16);
+  // Stepping-stone expedition spur connecting campfire clearing to minecart loading rails
+  drawCobbleStrip(656, 560, 766, 550, 11);
 
   // Camp Crystal Healing Spring Basin at (248, 596, r=56)
   for (const h of layout.hazards) {
@@ -296,13 +417,184 @@ function paintCampGround(c: Ctx, layout: ReturnType<typeof caveFloorLayout>, r: 
     }
   }
 
+  // === RIGHT-MID EXPEDITION CAMP CLEARING STORYTELLING (x: 680..1040, y: 420..650) ===
+  // 1. Mossy stepped stone ruins & ancient carved trail markers (x: 726..856, y: 432..494)
+  oval(c, '#32483990', 792, 464, 68, 30);
+  const ruinSlabs: [number, number, number, number][] = [
+    [734, 444, 54, 24],
+    [792, 440, 48, 22],
+    [752, 466, 62, 22],
+    [818, 462, 34, 20],
+  ];
+  for (const [rx, ry, rw, rh] of ruinSlabs) {
+    rect(c, '#3e4742', rx, ry + 2, rw, rh);
+    rect(c, '#7a847b', rx + 1, ry, rw - 2, rh - 2);
+    rect(c, '#a6ae9d', rx + 2, ry + 1, rw - 5, 2);
+    rect(c, '#566059', rx + Math.floor(rw * 0.45), ry + 3, 1, rh - 6);
+    oval(c, '#46704e', rx + 6, ry + rh - 4, 9, 4);
+    oval(c, '#7ca367', rx + 5, ry + rh - 5, 5, 2);
+  }
+  // Carved ancient directional rune stone inset in the mossy ruin center
+  rect(c, '#2d3a3c', 777, 455, 14, 14);
+  rect(c, '#5eead4', 782, 458, 4, 8);
+  rect(c, '#5eead4', 780, 460, 8, 3);
+  rect(c, '#ecfeff', 783, 459, 2, 4);
+  glow(c, 784, 462, '#5eead4', 34, 0.16);
+
+  // 2. Organic mossy bedrock outcrop with jagged turquoise & amber mineral fissures (x: 882..1016, y: 432..498)
+  poly(c, '#3c4d4488', [
+    [892, 466],
+    [918, 442],
+    [968, 438],
+    [1012, 456],
+    [1002, 486],
+    [952, 492],
+    [902, 484],
+  ]);
+  poly(c, '#56645e', [
+    [900, 464],
+    [926, 446],
+    [966, 444],
+    [998, 460],
+    [986, 480],
+    [940, 482],
+  ]);
+  poly(c, '#6a7870', [
+    [912, 462],
+    [934, 450],
+    [964, 449],
+    [984, 462],
+    [962, 474],
+    [928, 474],
+  ]);
+  // Jagged natural mineral crack branching organically through the bedrock
+  const veinPts: [number, number][] = [
+    [912, 466],
+    [930, 456],
+    [946, 460],
+    [964, 452],
+    [982, 462],
+    [992, 468],
+  ];
+  for (let i = 0; i < veinPts.length - 1; i++) {
+    const [x1, y1] = veinPts[i]!;
+    const [x2, y2] = veinPts[i + 1]!;
+    stroke(c, '#1c3b3d', x1, y1, x2, y2, 4);
+    stroke(c, '#2dd4bf', x1, y1, x2, y2, 2);
+    stroke(c, '#ccfbf1', x1 + 1, y1, x2, y2, 1);
+  }
+  // Short secondary amber-gold vein fork
+  stroke(c, '#4d331d', 946, 460, 956, 472, 3);
+  stroke(c, '#4d331d', 956, 472, 974, 476, 3);
+  stroke(c, '#f59e0b', 946, 460, 956, 472, 1.5);
+  stroke(c, '#fbbf24', 956, 472, 974, 476, 1.5);
+  // Moss cushions hugging the bedrock edge
+  oval(c, '#436b4a', 918, 478, 12, 5);
+  oval(c, '#6f965d', 916, 476, 7, 3);
+  oval(c, '#436b4a', 974, 446, 10, 4);
+  glow(c, 954, 460, '#5eead4', 56, 0.16);
+  crystal(c, 992, 468, 17, '#5eead4');
+  crystal(c, 912, 472, 13, '#fbbf24');
+  crystal(c, 956, 458, 11, '#7eeed5');
+
+  // 3. Woven expedition camp rug, rolled bedroll & visible supply sacks beside campfire (x: 652..756, y: 520..596)
+  // Soft shadow + terracotta & jade expedition rug
+  rect(c, '#212d2570', 658, 550, 68, 46);
+  rect(c, '#7c342b', 656, 548, 66, 44);
+  rect(c, '#a24739', 659, 551, 60, 38);
+  rect(c, '#d7aa5c', 662, 554, 54, 32);
+  rect(c, '#2b615d', 665, 557, 48, 26);
+  // Geometric diamond weave motif in center of rug
+  poly(c, '#e8c474', [
+    [689, 560],
+    [701, 570],
+    [689, 580],
+    [677, 570],
+  ]);
+  poly(c, '#b34c3d', [
+    [689, 564],
+    [695, 570],
+    [689, 576],
+    [683, 570],
+  ]);
+  rect(c, '#fff3cf', 688, 569, 2, 2);
+  // Cream carpet tassels along left & right rug ends
+  for (let fy = 550; fy <= 590; fy += 4) {
+    rect(c, '#e6d7b5', 652, fy, 4, 2);
+    rect(c, '#e6d7b5', 722, fy, 4, 2);
+  }
+  // Rolled canvas explorer bedroll perched along upper rug edge
+  oval(c, '#1c242066', 690, 546, 22, 6);
+  rect(c, '#8d7552', 670, 538, 40, 10);
+  rect(c, '#ccb48a', 671, 539, 38, 4);
+  rect(c, '#543422', 679, 538, 3, 10);
+  rect(c, '#543422', 698, 538, 3, 10);
+  oval(c, '#b59a70', 670, 543, 3, 5);
+  oval(c, '#705a3e', 710, 543, 3, 5);
+  // Plump burlap expedition supply sacks tucked visibly right beside rug & above the bottom HUD dock
+  const drawSupplySack = (sx: number, sy: number, tint: string) => {
+    oval(c, '#1b272266', sx, sy + 7, 13, 5);
+    oval(c, shade(tint, -0.3), sx, sy, 11, 9);
+    oval(c, tint, sx - 1, sy - 1, 9, 7);
+    oval(c, shade(tint, 0.25), sx - 3, sy - 4, 5, 3);
+    rect(c, '#5c3c24', sx - 5, sy - 9, 10, 2); // tied rope neck
+    oval(c, shade(tint, -0.1), sx, sy - 11, 5, 3);
+  };
+  drawSupplySack(684, 520, '#b69868');
+  drawSupplySack(706, 524, '#a6875a');
+  drawSupplySack(740, 544, '#9d835d');
+  // Resting miner's pickaxe on ground beside rug & supply sacks
+  stroke(c, '#6b472d', 728, 574, 746, 590, 3);
+  stroke(c, '#a87950', 729, 574, 745, 588, 1);
+  stroke(c, '#94a3b8', 723, 579, 735, 569, 3);
+  stroke(c, '#e2e8f0', 724, 578, 734, 570, 1);
+
+  // 4. Minecart timber gravel ballast bed, rail stoppers & shimmering ore heaps (x: 750..1016, y: 512..616)
+  // Crushed slate-gravel ballast bed underneath the minecart spur
+  oval(c, '#3e4c4988', 878, 554, 132, 42);
+  rect(c, '#535e5c', 758, 524, 240, 58);
+  for (let i = 0; i < 110; i++) {
+    const gx = 758 + r() * 240;
+    const gy = 522 + r() * 62;
+    const col = i % 3 === 0 ? '#6e7b78' : i % 3 === 1 ? '#45504f' : '#85918b';
+    rect(c, col, gx, gy, 2 + Math.floor(r() * 4), 2);
+  }
   // Minecart spur tracks on lower-right camp clearing around minecart (874, 552)
   for (let x = 770; x < 985; x += 18) {
     rect(c, '#3d332c', x, 528, 5, 50);
     rect(c, '#90785a', x + 1, 529, 2, 48);
   }
-  stroke(c, '#7a858a', 762, 535, 992, 535, 3);
-  stroke(c, '#404a4f', 762, 571, 992, 571, 3);
+  stroke(c, '#8c989e', 762, 535, 994, 535, 3);
+  stroke(c, '#c7d2d6', 762, 535, 994, 535, 1);
+  stroke(c, '#404a4f', 762, 571, 994, 571, 3);
+  stroke(c, '#7e8a90', 762, 571, 994, 571, 1);
+  // Heavy timber buffer stoppers at rail ends
+  for (const bx of [758, 992]) {
+    rect(c, '#3a291f', bx, 527, 7, 52);
+    rect(c, '#8b6343', bx + 1, 528, 4, 48);
+    rect(c, '#b88c5e', bx + 1, 528, 2, 46);
+  }
+  // Shimmering sorted ore heaps flanking the minecart tracks
+  const drawOreHeap = (hx: number, hy: number, gemCol: string, secondaryCol: string) => {
+    oval(c, '#1c262466', hx, hy + 7, 26, 10);
+    oval(c, '#4c575c', hx, hy + 2, 23, 10);
+    oval(c, '#667378', hx - 3, hy - 1, 18, 8);
+    for (let i = 0; i < 6; i++) {
+      const ox = hx - 13 + i * 5 + (i % 2) * 2;
+      const oy = hy + 1 - (i % 3) * 3;
+      oval(c, i % 2 === 0 ? gemCol : secondaryCol, ox, oy, 4.5, 3.2);
+      rect(c, '#ffffff', ox - 1, oy - 2, 2, 1);
+    }
+    glow(c, hx, hy - 2, gemCol, 36, 0.16);
+  };
+  drawOreHeap(802, 514, '#5eead4', '#94a3b8');
+  drawOreHeap(952, 514, '#f59e0b', '#d99a64');
+  drawOreHeap(832, 602, '#e2a36b', '#8d99a2');
+  drawOreHeap(946, 604, '#38bdf8', '#5eead4');
+  // Wooden ore-sorting plank & shovel beside lower ore heap
+  rect(c, '#4a3525', 866, 598, 46, 12);
+  rect(c, '#9e764d', 868, 599, 42, 9);
+  rect(c, '#c49b6c', 869, 600, 40, 2);
 
   // Soft ground contact shadows under camp obstacles
   for (const obs of layout.obstacles) {
@@ -315,6 +607,11 @@ function paintCampGround(c: Ctx, layout: ReturnType<typeof caveFloorLayout>, r: 
       Math.max(12, obs.rect.h * 0.32),
     );
   }
+
+  // Warm orange furnace spill light pooling onto the cobblestones outside the Forge arch!
+  glow(c, 603, 306, '#ff8b2b', 96, 0.3);
+  glow(c, 603, 294, '#ffd466', 48, 0.24);
+  oval(c, '#ff983833', 603, 314, 42, 18);
 
   // Continuous 2.5D northern mountain cliff wall (y: 0..96) with mossy overhanging vines
   for (let x = -24; x < CAVE_WIDTH + 32; x += 68) {
@@ -365,19 +662,24 @@ function paintCampGround(c: Ctx, layout: ReturnType<typeof caveFloorLayout>, r: 
     drawTree(c, tx, ty, ts);
   }
 
-  // Crystal clusters on camp ground
+  // Crystal clusters on camp ground + extra glowing cyan clusters flanking CỔNG HANG NGỌC!
   for (const prop of layout.decorProps) {
     if (prop.kind === 'crystal_cluster') {
       crystal(c, prop.x, prop.y, Math.round(28 * (prop.scale ?? 1)), hexNumToCss(prop.color ?? 0x5eead4));
     }
   }
+  crystal(c, 932, 344, 21, '#38bdf8');
+  crystal(c, 1192, 336, 32, '#5eead4');
+  crystal(c, 1168, 392, 24, '#2dd4bf');
+  crystal(c, 1022, 396, 19, '#7eeed5');
 
   // Wildflowers & meadow grass blades across walkable lawn
   for (let i = 0; i < 180; i++) {
     const x = 90 + r() * (CAVE_WIDTH - 180);
     const y = 135 + r() * (CAVE_HEIGHT - 230);
-    // Keep cobblestones & forge plaza tidy
+    // Keep cobblestones, forge plaza, expedition rug & minecart ballast tidy
     if (y > 290 && y < 455 && x > 80 && x < 1140) continue;
+    if (x > 648 && x < 1018 && y > 426 && y < 626) continue;
     if (Math.hypot(x - 248, y - 596) < 76) continue;
     stroke(c, '#466444', x, y, x - 2, y - 6);
     stroke(c, '#9cad68', x + 2, y, x + 4, y - 5);

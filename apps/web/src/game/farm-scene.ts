@@ -54,6 +54,7 @@ import {
   type FarmVfxEvent,
 } from '../lib/farm-store';
 import { play } from '../lib/sound';
+import { sanitizeCanvasText } from '../lib/sanitize';
 import { useUi } from '../lib/store';
 import { FarmFloatingMarketManager, preloadFloatingMarketAssets } from './farm-floating-market';
 import { FarmHelperVisualManager, preloadFarmHelperAssets } from './farm-helpers';
@@ -269,6 +270,10 @@ export class FarmWorldController {
   public precipSystem: PrecipitationSystem | null = null;
   public ambientOverlay: (Phaser.GameObjects.Image & { fillColor?: number }) | null = null;
   public farmLanternGlows: Phaser.GameObjects.Image[] = [];
+  private farmLanternTweens: Phaser.Tweens.Tween[] = [];
+  private lastLightingColor = -1;
+  private lastLampAlpha = -1;
+  private lastLanternTweensPaused: boolean | null = null;
 
   private loadedMap: LoadedTiledFarmMap | null = null;
   private plotBeds = new Map<number, Phaser.GameObjects.Image>();
@@ -286,6 +291,8 @@ export class FarmWorldController {
   private keyE: Phaser.Input.Keyboard.Key | null = null;
   private unsubFarmStore: (() => void) | null = null;
   private unsubFarmVfx: (() => void) | null = null;
+  private coopPopups = new Set<Phaser.GameObjects.Text>();
+  private coopPopupTimers = new Set<Phaser.Time.TimerEvent>();
   private exiting = false;
   private destroyed = false;
   private spawnCooldownUntil = 0;
@@ -997,7 +1004,7 @@ export class FarmWorldController {
     };
     if (this.scene.textures.exists('farm:valley_return_arch')) {
       const rArch = this.scene.add
-        .image(Math.round(2.4 * TILE), Math.round(19.2 * TILE), 'farm:valley_return_arch')
+        .image(Math.round(2.55 * TILE), Math.round(19.2 * TILE), 'farm:valley_return_arch')
         .setOrigin(0.5, 1)
         .setDepth(Math.round(19.2 * TILE))
         .setName('farm_valley:estate:return_arch');
@@ -1005,7 +1012,7 @@ export class FarmWorldController {
     }
     if (this.scene.textures.exists('farm:valley_return_arch:over')) {
       const rOver = this.scene.add
-        .image(Math.round(2.4 * TILE), Math.round(19.2 * TILE), 'farm:valley_return_arch:over')
+        .image(Math.round(2.55 * TILE), Math.round(19.2 * TILE), 'farm:valley_return_arch:over')
         .setOrigin(0.5, 1)
         .setDepth(2250);
       this.overhangs.push({
@@ -1485,7 +1492,7 @@ export class FarmWorldController {
     const lanternSpots: { x: number; y: number; r: number }[] =
       this.mapKind === 'farm_valley'
         ? [
-            { x: 2.4 * TILE, y: 17.5 * TILE, r: 96 }, // West Return Portal Arch
+            { x: 2.55 * TILE, y: 17.5 * TILE, r: 96 }, // West Return Portal Arch
             { x: 9.0 * TILE, y: 7.4 * TILE, r: 108 }, // Tractor Depot open bay work light
             { x: 14.2 * TILE, y: 10.0 * TILE, r: 84 }, // Courtyard Twin Lantern West
             { x: 20.0 * TILE, y: 7.8 * TILE, r: 102 }, // Helper Lodge porch windows
@@ -1585,6 +1592,10 @@ export class FarmWorldController {
     }
 
     this.farmLanternGlows = [];
+    this.farmLanternTweens = [];
+    this.lastLightingColor = -1;
+    this.lastLampAlpha = -1;
+    this.lastLanternTweensPaused = null;
     const reduced = useUi.getState().reducedMotion;
     for (const spot of lanternSpots) {
       const glow = this.scene.add
@@ -1592,18 +1603,21 @@ export class FarmWorldController {
         .setOrigin(0.5, 0.5)
         .setDepth(2700)
         .setBlendMode(Phaser.BlendModes.ADD)
-        .setAlpha(0);
+        .setAlpha(0)
+        .setVisible(false);
       this.farmLanternGlows.push(glow);
       if (!reduced) {
-        this.scene.tweens.add({
-          targets: glow,
-          scale: { from: 0.94, to: 1.07 },
-          duration: 1650 + Math.random() * 750,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-          delay: Math.random() * 500,
-        });
+        this.farmLanternTweens.push(
+          this.scene.tweens.add({
+            targets: glow,
+            scale: { from: 0.94, to: 1.07 },
+            duration: 1650 + Math.random() * 750,
+            yoyo: true,
+            repeat: -1,
+            ease: 'Sine.easeInOut',
+            delay: Math.random() * 500,
+          }),
+        );
       }
     }
   }
@@ -1670,6 +1684,74 @@ export class FarmWorldController {
     net.requestFarmPortalMain();
   }
 
+  private spawnCoopWateringPopup(plotIndex: number, helperName?: string): void {
+    if (this.destroyed || !this.scene.sys?.isActive()) return;
+    if (
+      !Number.isInteger(plotIndex) ||
+      plotIndex < this.plotStart ||
+      plotIndex >= this.plotStart + this.plotCount ||
+      plotIndex >= FARM_ALL_PLOT_TOTAL
+    ) {
+      return;
+    }
+
+    const r = getAnyFarmPlotRect(plotIndex);
+    const cx = Math.round(r.x + r.w / 2);
+    const startY = Math.round(r.y - 6);
+    const safeName = sanitizeCanvasText(helperName ?? '', 20) || 'Bạn bè';
+    const reduced = useUi.getState().reducedMotion;
+
+    const popup = this.scene.add
+      .text(cx, startY, `+1 Tưới phụ · ${safeName} 💧`, {
+        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
+        fontSize: '11.5px',
+        fontStyle: '700',
+        color: '#e0f2fe',
+        backgroundColor: 'rgba(12, 42, 62, 0.92)',
+        stroke: '#0f172a',
+        strokeThickness: 2,
+        padding: { x: 8, y: 3 },
+        resolution: 2,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(3240);
+
+    this.coopPopups.add(popup);
+    let cleaned = false;
+    let timer: Phaser.Time.TimerEvent | null = null;
+    const dispose = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (timer) {
+        this.coopPopupTimers.delete(timer);
+        timer.remove(false);
+        timer = null;
+      }
+      this.coopPopups.delete(popup);
+      if (popup.active) popup.destroy();
+    };
+
+    if (!reduced) {
+      this.scene.tweens.add({
+        targets: popup,
+        y: startY - 32,
+        duration: 1600,
+        ease: 'Cubic.easeOut',
+      });
+      this.scene.tweens.add({
+        targets: popup,
+        alpha: { from: 1, to: 0 },
+        delay: 1120,
+        duration: 480,
+        ease: 'Quad.easeIn',
+        onComplete: dispose,
+      });
+    }
+
+    timer = this.scene.time.delayedCall(1600, dispose);
+    this.coopPopupTimers.add(timer);
+  }
+
   private roomUnsubs: Array<() => void> = [];
 
   public onBind(room: Room): void {
@@ -1690,6 +1772,13 @@ export class FarmWorldController {
             this.mapKind,
           );
           if (!msg.userId || msg.userId !== myId()) {
+            const candidateIdx =
+              Array.isArray(msg.plotIndices) && msg.plotIndices.length > 0
+                ? (msg.plotIndices.find(
+                    (idx) => idx >= this.plotStart && idx < this.plotStart + this.plotCount,
+                  ) ?? msg.plotIndex)
+                : msg.plotIndex;
+            this.spawnCoopWateringPopup(candidateIdx, msg.name);
             useUi.getState().toast({
               kind: 'info',
               title: 'Tưới nước thành công',
@@ -1941,12 +2030,17 @@ export class FarmWorldController {
     const state = useFarmUi.getState();
     const nearbyPlotIdx = state.nearbyTarget?.kind === 'plot' ? Number(state.nearbyTarget.id) : null;
 
-    if (state.tractorDriving) {
-      this.lastHoverDrawKey = '';
-      this.hoverGraphics.clear();
-      if (this.tractorSystem?.drawSweepPreview(this.hoverGraphics, selfX, selfY, nearbyPlotIdx)) {
+    if (state.tractorDriving && this.tractorSystem) {
+      const preview = this.tractorSystem.resolveSweepPreview(selfX, selfY, nearbyPlotIdx);
+      if (preview) {
+        if (preview.drawKey === this.lastHoverDrawKey) return;
+        this.lastHoverDrawKey = preview.drawKey;
+        this.hoverGraphics.clear();
+        this.tractorSystem.renderSweepPreview(this.hoverGraphics, preview);
         return;
       }
+    } else if (state.tractorPreviewPlotIndices.length > 0) {
+      state.setTractorPreviewPlotIndices([]);
     }
 
     let anchor = state.hoveredPlotIndex;
@@ -2002,33 +2096,66 @@ export class FarmWorldController {
     this.helperManager?.update(time, delta);
 
     // 1. Update HD-2D Carved Night Lighting, Warm Lantern Blooms & River Boat Reflections
+    const uiState = useUi.getState();
+    const dtSec = Math.min(0.05, Math.max(0.001, delta / 1000));
     let lampBrightness = 0;
     if (this.ambientOverlay) {
-      const weather = useUi.getState().weather;
+      const weather = uiState.weather;
       const target = calculateBienHoaLighting(weather.solarHour, weather);
-      this.ambientOverlay.fillColor = target.color;
-      const nextAlpha = Phaser.Math.Linear(this.ambientOverlay.alpha, target.alpha, 0.06);
-      const snappedAlpha = Math.abs(nextAlpha - target.alpha) < 0.002 ? target.alpha : nextAlpha;
-      this.ambientOverlay.alpha = snappedAlpha;
-      const showAmbient = snappedAlpha > 0.004;
+      if (this.lastLightingColor !== target.color) {
+        this.ambientOverlay.fillColor = target.color;
+        this.lastLightingColor = target.color;
+      }
+      const curAlpha = this.ambientOverlay.alpha;
+      const lightBlend = 1 - Math.exp(-4 * dtSec);
+      const nextAlpha =
+        Math.abs(target.alpha - curAlpha) < 0.002
+          ? target.alpha
+          : curAlpha + (target.alpha - curAlpha) * lightBlend;
+      if (nextAlpha !== curAlpha) {
+        this.ambientOverlay.alpha = nextAlpha;
+      }
+      const showAmbient = nextAlpha > 0.004;
       if (this.ambientOverlay.visible !== showAmbient) this.ambientOverlay.setVisible(showAmbient);
       lampBrightness = target.lampBrightness;
 
       const lampAlpha = 0.88 * lampBrightness;
       const showLamps = lampAlpha > 0.01;
-      for (const lamp of this.farmLanternGlows) {
-        if (lamp.visible !== showLamps) lamp.setVisible(showLamps);
-        if (showLamps) lamp.alpha = lampAlpha;
+      const pauseLanternTweens =
+        !showLamps || uiState.graphicsQuality === 'performance' || uiState.reducedMotion;
+      if (this.lastLanternTweensPaused !== pauseLanternTweens) {
+        this.lastLanternTweensPaused = pauseLanternTweens;
+        for (let i = 0; i < this.farmLanternTweens.length; i++) {
+          const tw = this.farmLanternTweens[i]!;
+          if (pauseLanternTweens) {
+            if (!tw.isPaused()) tw.pause();
+          } else if (tw.isPaused()) {
+            tw.resume();
+          }
+        }
+      }
+      if (Math.abs(lampAlpha - this.lastLampAlpha) >= 0.004 || (!showLamps && this.lastLampAlpha > 0)) {
+        this.lastLampAlpha = showLamps ? lampAlpha : 0;
+        for (let i = 0; i < this.farmLanternGlows.length; i++) {
+          const lamp = this.farmLanternGlows[i]!;
+          if (lamp.visible !== showLamps) lamp.setVisible(showLamps);
+          if (showLamps) lamp.alpha = lampAlpha;
+        }
       }
     }
     this.floatingMarket?.update(time, lampBrightness);
 
-    // 2. Smooth 2.5D Overhang Occlusion Fade
+    // 2. Smooth 2.5D Overhang Occlusion Fade (dt-independent damping + 0.005 snap)
     if (self) {
-      for (const ov of this.overhangs) {
+      const ovBlend = 1 - Math.exp(-10 * dtSec);
+      for (let i = 0; i < this.overhangs.length; i++) {
+        const ov = this.overhangs[i]!;
         const inside = pointInRect(self.x, self.y, ov.occludeRect);
         const targetAlpha = inside ? ov.fadedAlpha : ov.normalAlpha;
-        ov.sprite.alpha = Phaser.Math.Linear(ov.sprite.alpha, targetAlpha, 0.12);
+        const cur = ov.sprite.alpha;
+        if (cur === targetAlpha) continue;
+        const diff = targetAlpha - cur;
+        ov.sprite.alpha = Math.abs(diff) <= 0.005 ? targetAlpha : cur + diff * ovBlend;
       }
 
       if (this.shippingBinSprite && this.shippingBinSprite.active) {
@@ -2042,7 +2169,6 @@ export class FarmWorldController {
     }
 
     // 3. Push Nearest Target to useFarmUi & Draw Tool AoE / Tractor Sweep Highlight (move-guarded!)
-    const uiState = useUi.getState();
     const modalOpen =
       typing() || uiState.panel !== null || uiState.activity !== null || uiState.activeDialogue !== null;
     let found: WorldInteractable | null = null;
@@ -2106,6 +2232,16 @@ export class FarmWorldController {
     this.interactionHint = null;
     for (const l of this.farmLanternGlows) l.destroy();
     this.farmLanternGlows = [];
+    this.farmLanternTweens = [];
+    this.lastLightingColor = -1;
+    this.lastLampAlpha = -1;
+    this.lastLanternTweensPaused = null;
+    for (const timer of this.coopPopupTimers) timer.remove(false);
+    this.coopPopupTimers.clear();
+    for (const popup of this.coopPopups) {
+      if (popup.active) popup.destroy();
+    }
+    this.coopPopups.clear();
     for (const b of this.statusBadges.values()) b.destroy();
     this.statusBadges.clear();
     for (const s of this.plotSprinklers.values()) s.destroy();

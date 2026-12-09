@@ -5,6 +5,9 @@ import {
   COMGA_BLOCKERS,
   COMGA_COLS,
   COMGA_ROWS,
+  COMPANY_BLOCKERS,
+  COMPANY_COLS,
+  COMPANY_ROWS,
   CYBERNET_BLOCKERS,
   CYBERNET_COLS,
   CYBERNET_ROWS,
@@ -50,8 +53,27 @@ import { api } from '../lib/api';
 import { APT_ART_SIDE, APT_ART_TOP } from '../art/apartment';
 import { drawRotatedFurniture } from '../art/furniture';
 import { COMGA_PEOPLE, drawComGaPerson, paintComGaInterior, type ComGaPerson } from '../art/comga';
-import { CYBERNET_PEOPLE, drawCyberNetPerson, paintCyberNetInterior } from '../art/cybernet';
-import { BIDA_PEOPLE, drawBidaPerson, paintBidaInterior, type BidaPerson } from '../art/bida';
+import {
+  CYBERNET_PEOPLE,
+  CYBERNET_STATION_LAYOUT,
+  drawCyberNetPerson,
+  paintCyberNetInterior,
+  type CyberNetPerson,
+} from '../art/cybernet';
+import {
+  BIDA_PEOPLE,
+  BIDA_TABLE_LAYOUT,
+  drawBidaPerson,
+  paintBidaInterior,
+  type BidaPerson,
+} from '../art/bida';
+import {
+  drawSleepingEmployee,
+  drawZzzBubble,
+  paintCompanyOffice,
+  SLEEPING_EMPLOYEES,
+  type SleepingEmployee,
+} from '../art/company';
 import {
   DNTU_BUILDINGS,
   DNTU_PEOPLE,
@@ -59,6 +81,7 @@ import {
   DNTU_TREES,
   drawDntuPerson,
   drawDntuTree,
+  drawScholarLectern,
   paintDntuGround,
   type DntuPerson,
 } from '../art/dntu';
@@ -166,25 +189,30 @@ export abstract class WorldScene extends Phaser.Scene {
 
   private isWorldInputBlocked(allowWhileTyping = false): boolean {
     const ui = useUi.getState();
-    const caveUi = this.scene.key === 'cave' ? useCave.getState() : null;
-    return (
-      (this.scene.key === 'martial' && !!document.querySelector('.martial-backdrop')) ||
-      Boolean(caveUi?.blessingOpen || caveUi?.confirmAction) ||
+    if (
       ui.openModalCount > 0 ||
       ui.activeDialogue !== null ||
       (!allowWhileTyping && typing()) ||
       ui.panel !== null ||
       ui.activity !== null ||
       ui.editingApartment ||
+      (!allowWhileTyping && typing()) ||
       Boolean(this.layer?.isSelfScripted?.())
-    );
+    ) {
+      return true;
+    }
+    if (this.scene.key === 'cave') {
+      const caveUi = useCave.getState();
+      if (caveUi.blessingOpen || caveUi.confirmAction) return true;
+    }
+    return this.scene.key === 'martial' && !!document.querySelector('.martial-backdrop');
   }
 
   create() {
     registerActiveWorldScene(this);
-    // Keep roundPixels on Tiled farm tilemaps to prevent seam lines; allow smooth sub-world-pixel
-    // scrolling on pre-baked maps (town, ocean, cave, interiors) to eliminate 2px camera judder.
-    this.cameras.main.setRoundPixels(this.scene.key === 'farm' || this.scene.key === 'farm_valley');
+    // Keep smooth sub-world-pixel scrolling across all worlds (including Farm / Farm Valley)
+    // so camera follow never suffers Math.floor(scrollX) judder.
+    this.cameras.main.setRoundPixels(false);
     this.cameras.main.setBackgroundColor('#2a2438');
     const kb = this.input.keyboard!;
     kb.disableGlobalCapture();
@@ -203,7 +231,20 @@ export abstract class WorldScene extends Phaser.Scene {
     });
 
     const onPointerDown = (pointer: Phaser.Input.Pointer) => {
-      if (!isRightClickPointer(pointer) || !isCanvasPointerEvent(this, pointer)) return;
+      if (!isCanvasPointerEvent(this, pointer)) return;
+      if (useUi.getState().openModalCount === 0 && !document.querySelector('.backdrop')) {
+        const active = document.activeElement;
+        if (
+          active instanceof HTMLElement &&
+          active !== document.body &&
+          active !== document.documentElement &&
+          active !== this.game?.canvas &&
+          !active.closest('.modal, .backdrop')
+        ) {
+          active.blur();
+        }
+      }
+      if (!isRightClickPointer(pointer)) return;
       if (this.isWorldInputBlocked(true)) return;
       if (typing()) {
         (document.activeElement as HTMLElement | null)?.blur?.();
@@ -486,6 +527,46 @@ export abstract class WorldScene extends Phaser.Scene {
 export let townFishingController: InWorldFishingController | null = null;
 let townSelfPosProvider: (() => { x: number; y: number } | null) | null = null;
 
+const PLAZA_LANTERN_COLORS = [0xfef08a, 0xfbbf24, 0xfdba74, 0xfde68a] as const;
+const COMPANY_BLADE_COLORS = [0x34d399, 0x22d3ee, 0xfbbf24, 0x34d399, 0x38bdf8] as const;
+const COMPANY_MUG_CENTERS: readonly (readonly [number, number])[] = [
+  [147.3, 159],
+  [339.3, 159],
+];
+const DNTU_PETAL_ANCHORS: readonly (readonly [number, number])[] = [
+  [27 * TILE, 21.5 * TILE],
+  [33 * TILE, 21.5 * TILE],
+  [29.5 * TILE, 16.5 * TILE],
+  [31.5 * TILE, 18.5 * TILE],
+  [26.5 * TILE, 17.0 * TILE],
+  [34.0 * TILE, 17.5 * TILE],
+  [42 * TILE, 21 * TILE],
+  [41 * TILE, 24.5 * TILE],
+  [38.5 * TILE, 18.5 * TILE],
+  [21 * TILE, 16.5 * TILE],
+  [15.5 * TILE, 3 * TILE],
+  [21 * TILE, 2.5 * TILE],
+  [12.8 * TILE, 13 * TILE],
+  [18 * TILE, 27.5 * TILE],
+];
+const DNTU_PETAL_COLORS = [0xef4444, 0xf43f5e, 0xdc2626, 0xf97316, 0xfca5a5] as const;
+
+function demoEaseOut(u: number): number {
+  return 1 - (1 - u) * (1 - u);
+}
+
+function demoLerp(a: number, b: number, u: number): number {
+  return a + (b - a) * u;
+}
+
+function isReducedMotionInit(): boolean {
+  return (
+    useUi.getState().reducedMotion ||
+    (typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
+  );
+}
+
 export function getTownSelfPosition(): { x: number; y: number } {
   return townSelfPosProvider?.() ?? { x: 38 * 32, y: 27 * 32 };
 }
@@ -508,6 +589,120 @@ export class TownScene extends WorldScene {
   private precipSystem: PrecipitationSystem | null = null;
   private townActorsBuf: TownActor[] = [];
   private bindUnsubs: Array<() => void> = [];
+  private plazaLanternGfx: Phaser.GameObjects.Graphics | null = null;
+  private plazaLanterns: Array<{
+    x: number;
+    y: number;
+    bornAt: number;
+    duration: number;
+    driftX: number;
+    riseY: number;
+    hue: number;
+    phase: number;
+  }> = [];
+  private plazaRipples: Array<{ x: number; y: number; bornAt: number; duration: number }> = [];
+  private lastLanternLaunchAt = 0;
+  private hadPlazaLanterns = false;
+
+  private spawnPlazaLantern(payload: {
+    userId?: string;
+    name?: string;
+    x?: number;
+    y?: number;
+    wish?: string;
+  }) {
+    const now = this.time?.now ?? performance.now();
+    const x = typeof payload.x === 'number' && Number.isFinite(payload.x) ? payload.x : 24 * TILE;
+    const y = typeof payload.y === 'number' && Number.isFinite(payload.y) ? payload.y : 516;
+    if (this.plazaLanterns.length >= 24) this.plazaLanterns.shift();
+    this.plazaLanterns.push({
+      x,
+      y,
+      bornAt: now,
+      duration: useUi.getState().reducedMotion ? 1600 : 4200,
+      driftX: (Math.random() - 0.5) * 28,
+      riseY: 82 + Math.random() * 34,
+      hue: PLAZA_LANTERN_COLORS[Math.floor(Math.random() * PLAZA_LANTERN_COLORS.length)] ?? 0xfbbf24,
+      phase: Math.random() * Math.PI * 2,
+    });
+    for (let i = 0; i < 2; i++) {
+      if (this.plazaRipples.length >= 16) this.plazaRipples.shift();
+      this.plazaRipples.push({
+        x: 24 * TILE + (Math.random() - 0.5) * 24,
+        y: 516 + (Math.random() - 0.5) * 12,
+        bornAt: now + i * 220,
+        duration: 1300,
+      });
+    }
+  }
+
+  private renderPlazaLanterns(time: number) {
+    const g = this.plazaLanternGfx;
+    if (!g) return;
+    if (this.plazaLanterns.length === 0 && this.plazaRipples.length === 0) {
+      if (this.hadPlazaLanterns) {
+        g.clear();
+        this.hadPlazaLanterns = false;
+      }
+      return;
+    }
+    this.hadPlazaLanterns = true;
+    g.clear();
+    const reduced = useUi.getState().reducedMotion;
+
+    // Expanding crystalline water ripple sparkles in the fountain basin
+    for (let i = this.plazaRipples.length - 1; i >= 0; i--) {
+      const r = this.plazaRipples[i]!;
+      const elapsed = time - r.bornAt;
+      if (elapsed < 0) continue;
+      if (elapsed >= r.duration) {
+        this.plazaRipples.splice(i, 1);
+        continue;
+      }
+      const p = elapsed / r.duration;
+      const alpha = (1 - p) * 0.72;
+      g.lineStyle(1.2, 0xe0f2fe, alpha);
+      g.strokeEllipse(r.x, r.y, 12 + p * 34, 6 + p * 16);
+      if (p < 0.5) {
+        g.fillStyle(0xffffff, (0.5 - p) * 1.4);
+        g.fillRect(Math.round(r.x - 1), Math.round(r.y - 1), 2, 2);
+      }
+    }
+
+    // Glowing golden floating wish lanterns visible across the whole 20+ player plaza
+    for (let i = this.plazaLanterns.length - 1; i >= 0; i--) {
+      const l = this.plazaLanterns[i]!;
+      const elapsed = time - l.bornAt;
+      if (elapsed >= l.duration) {
+        this.plazaLanterns.splice(i, 1);
+        continue;
+      }
+      const p = Math.max(0, elapsed / l.duration);
+      const fade = p < 0.14 ? p / 0.14 : p > 0.78 ? (1 - p) / 0.22 : 1;
+      const sway = reduced ? 0 : Math.sin(time * 0.003 + l.phase) * 7 + l.driftX * p;
+      const lx = Math.round(l.x + sway);
+      const ly = Math.round(l.y - (reduced ? 18 : p * l.riseY));
+
+      // Outer warm golden radiance halo
+      g.fillStyle(0xf59e0b, 0.22 * fade);
+      g.fillCircle(lx, ly, 12);
+      g.fillStyle(0xfef08a, 0.34 * fade);
+      g.fillCircle(lx, ly, 7);
+      // Sky lantern paper silhouette
+      g.fillStyle(0x9a3412, 0.9 * fade);
+      g.fillRoundedRect(lx - 4, ly - 5, 8, 9, 2);
+      g.fillStyle(l.hue, 0.95 * fade);
+      g.fillRoundedRect(lx - 3, ly - 4, 6, 7, 1);
+      // Incandescent lantern flame core
+      g.fillStyle(0xffffff, 0.95 * fade);
+      g.fillRect(lx - 1, ly, 2, 2);
+      // Trailing sparkle dust
+      if (!reduced) {
+        g.fillStyle(0xfef08a, 0.65 * fade);
+        g.fillRect(lx + ((i % 2) * 2 - 1), ly + 6 + (Math.floor(time / 120) % 4), 1, 1);
+      }
+    }
+  }
 
   override preload() {
     super.preload();
@@ -534,6 +729,7 @@ export class TownScene extends WorldScene {
     this.exiting = false;
     this.lastBoatModel = '__init__';
     this.lastBarricadeToast = 0;
+    this.hadPlazaLanterns = false;
     this.spawnCooldownUntil = Date.now() + 1200;
     super.create();
   }
@@ -606,6 +802,7 @@ export class TownScene extends WorldScene {
     this.mythicBossRenderer?.update(activeBoss, time, delta);
     this.windSystem?.update(time, delta);
     this.precipSystem?.update(time, delta);
+    this.renderPlazaLanterns(time);
     updateAtmosphere(this, time, delta);
     const dockBoat =
       this.lastBoatModel &&
@@ -669,14 +866,24 @@ export class TownScene extends WorldScene {
       () => (net.room?.state as { serverTime?: number } | undefined)?.serverTime ?? 0,
     );
     if (!this.textures.exists('duck')) this.textures.addCanvas('duck', duckGrid().toCanvas(2));
-    // water shimmer
-    if (!useUi.getState().reducedMotion) {
+    // water shimmer (skipped under reducedMotion & graphicsQuality === 'performance')
+    if (!isReducedMotionInit()) {
       const shimmer = this.add.graphics().setDepth(-9);
       let tt = 0;
+      let shimmerCleared = true;
       this.time.addEvent({
         loop: true,
         delay: 120,
         callback: () => {
+          const ui = useUi.getState();
+          if (ui.reducedMotion || ui.graphicsQuality === 'performance') {
+            if (!shimmerCleared) {
+              shimmer.clear();
+              shimmerCleared = true;
+            }
+            return;
+          }
+          shimmerCleared = false;
           tt++;
           shimmer.clear();
           shimmer.fillStyle(0xd6f1fa, 0.7);
@@ -761,6 +968,37 @@ export class TownScene extends WorldScene {
       .setInteractive({ useHandCursor: true });
     onPrimaryPointerDown(barHit, () => this.notifyBarricade());
 
+    // 20-Player Central Plaza Fountain Wish Lanterns (click fountain or press E nearby!)
+    this.plazaLanternGfx = this.add.graphics().setDepth(1850);
+    const plazaWishes = [
+      'Bình an & may mắn cho Biên Hòa ✨',
+      'Gặp thêm nhiều bạn mới vui vẻ 🏮',
+      'Hôm nay câu được Cá Thần 🐟✨',
+      'Vạn sự hanh thông · Chill mỗi ngày 💛',
+    ];
+    const launchPlazaLantern = () => {
+      const now = Date.now();
+      if (now - this.lastLanternLaunchAt < 1200) return;
+      this.lastLanternLaunchAt = now;
+      play('coin');
+      const wish = plazaWishes[Math.floor(Math.random() * plazaWishes.length)]!;
+      if (net.isConnected() && net.room?.name === 'town') {
+        net.send('town:plaza:lantern', { wish });
+      } else {
+        this.spawnPlazaLantern({ name: 'Bạn', x: 24 * TILE, y: 516, wish });
+      }
+      useUi.getState().toast({
+        kind: 'reward',
+        title: '🏮 Đèn Hoa Đăng Quảng Trường',
+        body: `Bạn vừa thả một chiếc đèn ước nguyện: “${wish}”`,
+      });
+    };
+    const fountainHit = this.add
+      .zone(24 * TILE, 516, 82, 62)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(fountainHit, launchPlazaLantern);
+
     const onKey = (event: KeyboardEvent) => {
       const ui = useUi.getState();
       if (
@@ -778,6 +1016,8 @@ export class TownScene extends WorldScene {
         embarkBoat();
       } else if (Math.hypot(x - barrierX, y - barrierY) <= 3.0 * TILE) {
         this.notifyBarricade();
+      } else if (Math.hypot(x - 24 * TILE, y - 17 * TILE) <= 3.2 * TILE) {
+        launchPlazaLantern();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -810,6 +1050,11 @@ export class TownScene extends WorldScene {
       this.windSystem = null;
       this.precipSystem?.cleanup();
       this.precipSystem = null;
+      this.plazaLanternGfx?.destroy();
+      this.plazaLanternGfx = null;
+      this.plazaLanterns = [];
+      this.plazaRipples = [];
+      this.hadPlazaLanterns = false;
       cleanupAtmosphere();
     });
     this.drawDeliveryMarker();
@@ -988,6 +1233,16 @@ export class TownScene extends WorldScene {
         }
       }),
     );
+
+    this.bindUnsubs.push(
+      room.onMessage(
+        'town:plaza:lantern',
+        (msg: { userId?: string; name?: string; x?: number; y?: number; wish?: string }) => {
+          if (!msg) return;
+          this.spawnPlazaLantern(msg);
+        },
+      ),
+    );
   }
 
   private lastZone: string | null = null;
@@ -1047,15 +1302,49 @@ export interface EditorObject {
   size: { w: number; h: number };
 }
 
+type ApartmentPartyMode = 'none' | 'chill' | 'disco' | 'rooftop';
+type ApartmentPartyAction = 'toast' | 'cheer' | 'confetti';
+
+const LIGHT_ITEM_TINTS: Record<string, { tint: number; scale: number; alpha: number }> = {
+  furn_lamp: { tint: 0xffd680, scale: 1.35, alpha: 0.24 },
+  furn_mushroom: { tint: 0xf9a8d4, scale: 1.25, alpha: 0.24 },
+  furn_tv: { tint: 0x93c5fd, scale: 1.3, alpha: 0.18 },
+  furn_aquarium: { tint: 0x38bdf8, scale: 1.45, alpha: 0.24 },
+  furn_arcade_machine: { tint: 0xc084fc, scale: 1.35, alpha: 0.22 },
+  furn_desk: { tint: 0xa5b4fc, scale: 1.2, alpha: 0.16 },
+};
+
 export class ApartmentScene extends WorldScene {
   private floor: Phaser.GameObjects.Image | null = null;
+  private backdropFrame: Phaser.GameObjects.Graphics | null = null;
+  private backdropLabel: Phaser.GameObjects.Text | null = null;
+  private furnitureShadows: Phaser.GameObjects.Graphics | null = null;
   private furniture: Phaser.GameObjects.Image[] = [];
+  private lightPools: Phaser.GameObjects.Image[] = [];
   private grid: Phaser.GameObjects.Graphics | null = null;
   private ghost: Phaser.GameObjects.Image | null = null;
   private furnitureBlockers: Rect[] = [];
   private roomGlow: Phaser.GameObjects.Image | null = null;
   private placementMarker: Phaser.GameObjects.Graphics | null = null;
   private editorHeight = 230;
+  private partyGfx: Phaser.GameObjects.Graphics | null = null;
+  private partyMode: ApartmentPartyMode = 'none';
+  private partyHearts = 0;
+  private partyParticles: Array<{
+    kind: ApartmentPartyAction;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    color: number;
+    size: number;
+    bornAt: number;
+    duration: number;
+    phase: number;
+  }> = [];
+  private bindUnsubs: Array<() => void> = [];
+  private hadPartyGlow = false;
+  private lastPartyReducedMode: ApartmentPartyMode | null = null;
 
   constructor() {
     super('apartment');
@@ -1067,7 +1356,7 @@ export class ApartmentScene extends WorldScene {
 
   protected override fitCamera() {
     const cam = this.cameras.main;
-    cam.setBackgroundColor('#1b1824');
+    cam.setBackgroundColor('#171923');
     const width = APARTMENT_COLS * APT_TILE + APT_ART_SIDE * 2;
     const height = APARTMENT_ROWS * APT_TILE + APT_ART_TOP + 16;
     const editorSpace = useUi.getState().editingApartment ? this.editorHeight : 0;
@@ -1101,17 +1390,287 @@ export class ApartmentScene extends WorldScene {
     return room.name === 'apartment';
   }
 
+  private drawArchitecturalBackdrop() {
+    this.backdropFrame?.destroy();
+    this.backdropLabel?.destroy();
+    const g = this.add.graphics().setDepth(-15);
+    this.backdropFrame = g;
+
+    const shellLeft = -APT_ART_SIDE; // -12
+    const shellTop = -APT_ART_TOP; // -48
+    const shellW = APARTMENT_COLS * APT_TILE + APT_ART_SIDE * 2; // 408
+    const shellH = APARTMENT_ROWS * APT_TILE + APT_ART_TOP + 16; // 352
+
+    // Subtle dark-slate blueprint drafting grid surrounding the cutaway shell
+    g.lineStyle(1, 0x94a3b8, 0.045);
+    for (let x = -480; x <= 880; x += 32) {
+      g.lineBetween(x, -300, x, 640);
+    }
+    for (let y = -300; y <= 640; y += 32) {
+      g.lineBetween(-480, y, 880, y);
+    }
+
+    // Outer recessed floorplan mat & soft multi-layer cutaway ambient drop shadow (tight vertical fit for 1280x720!)
+    g.fillStyle(0x0b0d14, 0.65);
+    g.fillRoundedRect(shellLeft - 12, shellTop - 4, shellW + 24, shellH + 8, 6);
+    g.fillStyle(0x111521, 0.92);
+    g.fillRoundedRect(shellLeft - 7, shellTop - 3, shellW + 14, shellH + 6, 4);
+    g.lineStyle(1, 0x64748b, 0.34);
+    g.strokeRoundedRect(shellLeft - 7, shellTop - 3, shellW + 14, shellH + 6, 4);
+
+    // Crisp warm brass corner registration ticks fully visible inside every desktop viewport
+    g.lineStyle(1.5, 0xd4a654, 0.58);
+    const l = shellLeft - 7;
+    const r = shellLeft + shellW + 7;
+    const topY = shellTop - 3;
+    const botY = shellTop + shellH + 3;
+    const tick = 11;
+    g.lineBetween(l, topY, l + tick, topY);
+    g.lineBetween(l, topY, l, topY + tick);
+    g.lineBetween(r - tick, topY, r, topY);
+    g.lineBetween(r, topY, r, topY + tick);
+    g.lineBetween(l, botY, l + tick, botY);
+    g.lineBetween(l, botY - tick, l, botY);
+    g.lineBetween(r - tick, botY, r, botY);
+    g.lineBetween(r, botY - tick, r, botY);
+
+    // Architectural blueprint dimension guide lines in left & right side margins
+    g.lineStyle(1, 0x94a3b8, 0.16);
+    g.lineBetween(l - 14, topY + 12, l - 14, botY - 12);
+    g.lineBetween(l - 18, topY + 12, l - 10, topY + 12);
+    g.lineBetween(l - 18, botY - 12, l - 10, botY - 12);
+    g.lineBetween(r + 14, topY + 12, r + 14, botY - 12);
+    g.lineBetween(r + 10, topY + 12, r + 18, topY + 12);
+    g.lineBetween(r + 10, botY - 12, r + 18, botY - 12);
+
+    // Subtle elevation floorplan stamp cleanly positioned in the right blueprint margin (never clipped at 1280x720!)
+    this.backdropLabel = this.add
+      .text(r + 28, shellTop + shellH / 2, 'BCONS PLAZA\nBIÊN HÒA\n12 × 9M', {
+        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
+        fontSize: '6.5px',
+        fontStyle: 'bold',
+        color: '#94a3b8',
+        align: 'left',
+        lineSpacing: 4,
+        resolution: 3,
+      })
+      .setOrigin(0, 0.5)
+      .setAlpha(0.45)
+      .setDepth(-14);
+  }
+
+  private spawnPartyBurst(action: ApartmentPartyAction) {
+    const now = this.time?.now ?? performance.now();
+    const roomW = APARTMENT_COLS * APT_TILE;
+    const roomH = APARTMENT_ROWS * APT_TILE;
+    const reduced = useUi.getState().reducedMotion;
+    const count = action === 'confetti' ? 24 : action === 'cheer' ? 14 : 16;
+    const palette =
+      action === 'toast'
+        ? [0xfef08a, 0xfbbf24, 0xfde68a, 0xffffff]
+        : action === 'cheer'
+          ? [0xf43f5e, 0xfb7185, 0xfda4af, 0xfecdd3]
+          : [0xf43f5e, 0x38bdf8, 0xfacc15, 0x4ade80, 0xc084fc, 0xfb923c];
+
+    for (let i = 0; i < count; i++) {
+      if (this.partyParticles.length >= 120) this.partyParticles.shift();
+      const x =
+        action === 'confetti'
+          ? 24 + Math.random() * (roomW - 48)
+          : roomW / 2 + (Math.random() - 0.5) * (roomW * 0.65);
+      const y = action === 'confetti' ? 28 + Math.random() * 44 : roomH * 0.55 + (Math.random() - 0.5) * 90;
+      this.partyParticles.push({
+        kind: action,
+        x,
+        y,
+        vx: (Math.random() - 0.5) * (action === 'confetti' ? 28 : 18),
+        vy: action === 'confetti' ? 38 + Math.random() * 34 : -(28 + Math.random() * 32),
+        color: palette[i % palette.length] ?? 0xfef08a,
+        size: action === 'cheer' ? 4 : 3,
+        bornAt: now,
+        duration: reduced ? 1000 : 1700 + Math.random() * 700,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  private renderPartyAtmosphere(time: number) {
+    const g = this.partyGfx;
+    if (!g) return;
+    if (this.partyMode === 'none' && this.partyParticles.length === 0) {
+      if (this.hadPartyGlow) {
+        g.clear();
+        this.hadPartyGlow = false;
+        this.lastPartyReducedMode = null;
+      }
+      return;
+    }
+    const reduced = useUi.getState().reducedMotion;
+    if (reduced && this.partyParticles.length === 0 && this.lastPartyReducedMode === this.partyMode) {
+      return;
+    }
+    this.hadPartyGlow = true;
+    this.lastPartyReducedMode = reduced && this.partyParticles.length === 0 ? this.partyMode : null;
+    g.clear();
+    const roomW = APARTMENT_COLS * APT_TILE;
+    const roomH = APARTMENT_ROWS * APT_TILE;
+
+    // 1. Synchronized House Party ambient lighting overlay (0 Phaser tweens!)
+    if (this.partyMode === 'chill') {
+      const pulse = reduced ? 0.08 : 0.065 + 0.025 * Math.sin(time * 0.002);
+      g.fillStyle(0xf59e0b, pulse);
+      g.fillRect(0, APT_TILE, roomW, roomH - APT_TILE);
+      // Warm fairy string-light garland across top wall
+      g.lineStyle(1, 0x92400e, 0.5);
+      for (let x = 16; x < roomW - 16; x += 28) {
+        const sag = Math.sin((x / roomW) * Math.PI * 3) * 4;
+        const glow = reduced ? 0.7 : 0.55 + 0.3 * Math.sin(time * 0.003 + x);
+        g.fillStyle(0xfef08a, glow * 0.35);
+        g.fillCircle(x, 12 + sag, 6);
+        g.fillStyle(0xfffbeb, glow);
+        g.fillRect(x - 1, Math.round(11 + sag), 2, 2);
+      }
+    } else if (this.partyMode === 'disco') {
+      const t = reduced ? 0 : time * 0.0022;
+      g.fillStyle(0x312e81, 0.1);
+      g.fillRect(0, APT_TILE, roomW, roomH - APT_TILE);
+      const spots: [number, number, number][] = [
+        [roomW * 0.32 + Math.cos(t) * 52, roomH * 0.52 + Math.sin(t * 1.3) * 32, 0xf472b6],
+        [roomW * 0.68 + Math.sin(t * 1.1) * 52, roomH * 0.56 + Math.cos(t) * 32, 0x38bdf8],
+        [roomW * 0.5 + Math.cos(t * 1.5) * 44, roomH * 0.44 + Math.sin(t * 0.9) * 28, 0xfacc15],
+      ];
+      for (const [sx, sy, col] of spots) {
+        g.fillStyle(col, 0.14);
+        g.fillCircle(Math.round(sx), Math.round(sy), 42);
+        g.fillStyle(col, 0.22);
+        g.fillCircle(Math.round(sx), Math.round(sy), 18);
+      }
+      // Mini shimmering disco ball under window top frame
+      g.fillStyle(0xe2e8f0, 0.9);
+      g.fillCircle(roomW / 2, 14, 5);
+      g.fillStyle(0xffffff, 0.95);
+      g.fillRect(roomW / 2 - 2, 12, 2, 2);
+    } else if (this.partyMode === 'rooftop') {
+      g.fillStyle(0x1e1b4b, 0.11);
+      g.fillRect(0, APT_TILE, roomW, roomH - APT_TILE);
+      // Warm rooftop sky lanterns & starlight bokeh drifting across corners
+      for (let i = 0; i < 10; i++) {
+        const bx = 26 + ((i * 41) % (roomW - 52));
+        const by = 46 + ((i * 29) % (roomH - 80)) + (reduced ? 0 : Math.sin(time * 0.0018 + i) * 5);
+        const a = reduced ? 0.45 : 0.3 + 0.25 * Math.sin(time * 0.0025 + i * 1.4);
+        g.fillStyle(i % 2 === 0 ? 0xfbbf24 : 0x7dd3fc, a * 0.45);
+        g.fillCircle(Math.round(bx), Math.round(by), 8);
+        g.fillStyle(0xfffbeb, a);
+        g.fillRect(Math.round(bx) - 1, Math.round(by) - 1, 2, 2);
+      }
+    }
+
+    // 2. Synchronized 20-player House Party celebration particles (toast / cheer / confetti)
+    for (let i = this.partyParticles.length - 1; i >= 0; i--) {
+      const p = this.partyParticles[i]!;
+      const elapsed = time - p.bornAt;
+      if (elapsed >= p.duration) {
+        this.partyParticles.splice(i, 1);
+        continue;
+      }
+      const prog = Math.max(0, elapsed / p.duration);
+      const sec = reduced ? 0.2 : elapsed / 1000;
+      const alpha = prog > 0.72 ? (1 - prog) / 0.28 : 1;
+      const px = Math.round(p.x + p.vx * sec + (reduced ? 0 : Math.sin(time * 0.006 + p.phase) * 5));
+      const py = Math.round(p.y + p.vy * sec);
+
+      if (p.kind === 'cheer') {
+        // Crisp tiny pixel heart
+        g.fillStyle(p.color, 0.92 * alpha);
+        g.fillRect(px - 2, py - 1, 2, 2);
+        g.fillRect(px + 1, py - 1, 2, 2);
+        g.fillRect(px - 1, py, 3, 2);
+        g.fillRect(px, py + 2, 1, 1);
+      } else if (p.kind === 'toast') {
+        // Golden sparkling champagne bubbles
+        g.fillStyle(p.color, 0.35 * alpha);
+        g.fillCircle(px, py, 4);
+        g.fillStyle(0xffffff, 0.9 * alpha);
+        g.fillRect(px - 1, py - 1, 2, 2);
+      } else {
+        // Fluttering celebration confetti rectangles
+        g.fillStyle(p.color, 0.94 * alpha);
+        const w = !reduced && Math.sin(time * 0.012 + p.phase) > 0 ? 3 : 2;
+        g.fillRect(px, py, w, 3);
+      }
+    }
+  }
+
+  override update(time: number, delta: number) {
+    super.update(time, delta);
+    this.renderPartyAtmosphere(time);
+  }
+
   protected buildWorld() {
+    this.drawArchitecturalBackdrop();
+    this.partyGfx = this.add.graphics().setDepth(2100);
     this.renderRoom('cozy', []);
     this.game.events.on('apartment:render', this.onRender, this);
     this.game.events.on('apartment:ghost', this.onGhost, this);
     this.game.events.on('apartment:cursor', this.onCursor, this);
     this.game.events.on('apartment:editor-height', this.onEditorHeight, this);
+
+    const onPartyAction = (ev: Event) => {
+      const action = (ev as CustomEvent<{ action?: ApartmentPartyAction }>).detail?.action;
+      if (action !== 'toast' && action !== 'cheer' && action !== 'confetti') return;
+      if (net.isConnected() && net.room?.name === 'apartment') {
+        net.send('apartment:party:action', { action });
+      } else {
+        if (action === 'cheer') this.partyHearts += 1;
+        this.spawnPartyBurst(action);
+        window.dispatchEvent(
+          new CustomEvent('cozy:apartment-party-state', {
+            detail: { partyMode: this.partyMode, hearts: this.partyHearts },
+          }),
+        );
+      }
+    };
+    const onPartySet = (ev: Event) => {
+      const mode = (ev as CustomEvent<{ mode?: ApartmentPartyMode }>).detail?.mode;
+      if (mode !== 'none' && mode !== 'chill' && mode !== 'disco' && mode !== 'rooftop') return;
+      if (net.isConnected() && net.room?.name === 'apartment') {
+        net.send('apartment:party:set', { mode });
+      } else {
+        this.partyMode = mode;
+        window.dispatchEvent(
+          new CustomEvent('cozy:apartment-party-state', {
+            detail: { partyMode: this.partyMode, hearts: this.partyHearts },
+          }),
+        );
+      }
+    };
+    window.addEventListener('cozy:apartment-party-action', onPartyAction);
+    window.addEventListener('cozy:apartment-party-set', onPartySet);
+
     this.events.once('shutdown', () => {
       this.game.events.off('apartment:render', this.onRender, this);
       this.game.events.off('apartment:ghost', this.onGhost, this);
       this.game.events.off('apartment:cursor', this.onCursor, this);
       this.game.events.off('apartment:editor-height', this.onEditorHeight, this);
+      window.removeEventListener('cozy:apartment-party-action', onPartyAction);
+      window.removeEventListener('cozy:apartment-party-set', onPartySet);
+      for (const unsub of this.bindUnsubs) unsub();
+      this.bindUnsubs = [];
+      this.backdropFrame?.destroy();
+      this.backdropFrame = null;
+      this.backdropLabel?.destroy();
+      this.backdropLabel = null;
+      this.furnitureShadows?.destroy();
+      this.furnitureShadows = null;
+      this.lightPools.forEach((p) => p.destroy());
+      this.lightPools = [];
+      this.partyGfx?.destroy();
+      this.partyGfx = null;
+      this.partyParticles = [];
+      this.partyMode = 'none';
+      this.partyHearts = 0;
+      this.hadPartyGlow = false;
+      this.lastPartyReducedMode = null;
       this.floor = null;
       this.furniture = [];
       this.grid = null;
@@ -1182,6 +1741,17 @@ export class ApartmentScene extends WorldScene {
     if (!this.textures.exists(key)) this.textures.addCanvas(key, paintApartment(themeId));
     this.floor?.destroy();
     this.floor = this.add.image(-APT_ART_SIDE, -APT_ART_TOP, key).setOrigin(0).setDepth(-10);
+
+    // Soft grounded contact shadows beneath every non-rug furniture piece
+    this.furnitureShadows?.destroy();
+    const shadows = this.add.graphics().setDepth(-6);
+    this.furnitureShadows = shadows;
+
+    // Clear previous per-item radial light pools
+    this.lightPools.forEach((p) => p.destroy());
+    this.lightPools = [];
+    ensureAtmosphereTextures(this);
+
     this.furniture.forEach((f) => f.destroy());
     this.furniture = objects.map((o) => {
       const img = this.furnitureImage(o);
@@ -1192,8 +1762,45 @@ export class ApartmentScene extends WorldScene {
         });
       }
       const rotated = o.rotation === 90 || o.rotation === 270;
+      const w = rotated ? o.size.h : o.size.w;
       const h = rotated ? o.size.w : o.size.h;
-      img.setDepth(o.itemId.includes('rug') ? -5 : (o.y + h) * APT_TILE - 4);
+      const isRug = o.itemId.includes('rug');
+      img.setDepth(isRug ? -5 : (o.y + h) * APT_TILE - 4);
+
+      if (!isRug) {
+        const sx = o.x * APT_TILE;
+        const sy = (o.y + h) * APT_TILE;
+        const sw = w * APT_TILE;
+        shadows.fillStyle(0x14101c, 0.2);
+        shadows.fillEllipse(sx + sw / 2, sy - 2, sw * 0.92, Math.max(8, Math.min(16, h * 9)));
+        shadows.fillStyle(0x14101c, 0.14);
+        shadows.fillRoundedRect(sx + 3, sy - 6, Math.max(8, sw - 6), 6, 3);
+      }
+
+      // Dynamic additive radial light pools for lamps, TVs, aquariums, arcades & desks
+      const lightCfg =
+        LIGHT_ITEM_TINTS[o.itemId] ??
+        (o.sprite.startsWith('lamp')
+          ? LIGHT_ITEM_TINTS.furn_lamp
+          : o.sprite.startsWith('mushroom')
+            ? LIGHT_ITEM_TINTS.furn_mushroom
+            : o.sprite.startsWith('aquarium')
+              ? LIGHT_ITEM_TINTS.furn_aquarium
+              : undefined);
+      if (lightCfg) {
+        const cx = (o.x + w / 2) * APT_TILE;
+        const cy = (o.y + h / 2) * APT_TILE;
+        const pool = this.add
+          .image(cx, cy, 'glow:indoor')
+          .setOrigin(0.5)
+          .setScale(lightCfg.scale)
+          .setTint(lightCfg.tint)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setAlpha(themeId === 'night' ? lightCfg.alpha * 1.45 : lightCfg.alpha)
+          .setDepth(1950);
+        this.lightPools.push(pool);
+      }
+
       return img;
     });
     this.furnitureBlockers = objects
@@ -1205,7 +1812,6 @@ export class ApartmentScene extends WorldScene {
         return { x: o.x * APT_TILE + 3, y: o.y * APT_TILE + 6, w: w * APT_TILE - 6, h: h * APT_TILE - 8 };
       });
     this.layer?.setWorldBlockers(this.blockers());
-    ensureAtmosphereTextures(this);
     if (!this.roomGlow) {
       this.roomGlow = this.add
         .image((APARTMENT_COLS * APT_TILE) / 2, (APARTMENT_ROWS * APT_TILE) / 2 + 10, 'glow:indoor')
@@ -1213,7 +1819,7 @@ export class ApartmentScene extends WorldScene {
         .setBlendMode(Phaser.BlendModes.ADD)
         .setAlpha(0.12)
         .setDepth(2000);
-      if (!useUi.getState().reducedMotion) {
+      if (!isReducedMotionInit()) {
         this.tweens.add({
           targets: this.roomGlow,
           alpha: { from: 0.09, to: 0.15 },
@@ -1236,7 +1842,42 @@ export class ApartmentScene extends WorldScene {
 
   protected override onBind(room: Room) {
     this.fitCamera();
-    room.onMessage('layout', () => this.game.events.emit('apartment:layout-changed'));
+    for (const unsub of this.bindUnsubs) unsub();
+    this.bindUnsubs = [];
+    this.bindUnsubs.push(room.onMessage('layout', () => this.game.events.emit('apartment:layout-changed')));
+    this.bindUnsubs.push(
+      room.onMessage(
+        'apartment:party:state',
+        (msg: {
+          partyMode?: ApartmentPartyMode;
+          guestCount?: number;
+          hearts?: number;
+          hostName?: string;
+        }) => {
+          if (!msg) return;
+          if (msg.partyMode) this.partyMode = msg.partyMode;
+          if (typeof msg.hearts === 'number') this.partyHearts = msg.hearts;
+          window.dispatchEvent(new CustomEvent('cozy:apartment-party-state', { detail: msg }));
+        },
+      ),
+    );
+    this.bindUnsubs.push(
+      room.onMessage(
+        'apartment:party:action',
+        (msg: { userId?: string; name?: string; action?: ApartmentPartyAction; hearts?: number }) => {
+          if (!msg?.action) return;
+          if (typeof msg.hearts === 'number') {
+            this.partyHearts = msg.hearts;
+            window.dispatchEvent(
+              new CustomEvent('cozy:apartment-party-state', {
+                detail: { partyMode: this.partyMode, hearts: this.partyHearts },
+              }),
+            );
+          }
+          this.spawnPartyBurst(msg.action);
+        },
+      ),
+    );
   }
 }
 
@@ -1398,9 +2039,531 @@ abstract class InteriorScene extends WorldScene {
   }
 }
 
+export class CompanyScene extends InteriorScene {
+  protected override integerZoom = true;
+  private ambientGfx: Phaser.GameObjects.Graphics | null = null;
+  private lastAmbientDrawAt = -Infinity;
+  private drewReducedAmbient = false;
+
+  constructor() {
+    super('company');
+  }
+
+  protected worldSize() {
+    return { width: COMPANY_COLS * TILE, height: COMPANY_ROWS * TILE };
+  }
+
+  protected blockers() {
+    return COMPANY_BLOCKERS;
+  }
+
+  protected matchesRoom(room: Room) {
+    return room.name === 'company';
+  }
+
+  private spawnPixelBurst(x: number, y: number, colors: readonly number[], count = 8) {
+    const reduced = useUi.getState().reducedMotion;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.45 - 0.22);
+      const dist = 9 + Math.random() * 13;
+      const size = i % 2 === 0 ? 3 : 2;
+      const color = colors[i % colors.length] ?? 0x6ee7b7;
+      const spark = this.add
+        .rectangle(x + (Math.random() * 8 - 4), y + (Math.random() * 6 - 3), size, size, color)
+        .setDepth(2100);
+      if (reduced) {
+        this.time.delayedCall(240, () => spark.destroy());
+      } else {
+        this.tweens.add({
+          targets: spark,
+          x: spark.x + Math.cos(angle) * dist,
+          y: spark.y + Math.sin(angle) * dist - 9,
+          alpha: 0,
+          scale: 0.4,
+          duration: 440 + Math.random() * 200,
+          ease: 'Cubic.easeOut',
+          onComplete: () => spark.destroy(),
+        });
+      }
+    }
+  }
+
+  override update(time: number, delta: number) {
+    super.update(time, delta);
+    this.renderAmbientEffects(time);
+  }
+
+  private renderAmbientEffects(time: number, force = false) {
+    const g = this.ambientGfx;
+    if (!g) return;
+    const ui = useUi.getState();
+    const reduced = force ? isReducedMotionInit() : ui.reducedMotion;
+    if (reduced) {
+      if (this.drewReducedAmbient && !force) return;
+      this.drewReducedAmbient = true;
+    } else {
+      this.drewReducedAmbient = false;
+      const cadence = ui.graphicsQuality === 'performance' ? 90 : 50;
+      if (!force && time - this.lastAmbientDrawAt < cadence) return;
+    }
+    this.lastAmbientDrawAt = time;
+    g.clear();
+
+    // 1. Live Smoked-Glass Server Rack LEDs with subtle glowing halos across all 5 blades (0 tweens!)
+    for (let i = 0; i < 5; i++) {
+      const by = 18 + i * 11;
+      const tickA = reduced ? true : Math.floor(time / (260 + i * 75) + i * 3) % 3 !== 0;
+      const tickB = reduced ? i % 2 === 0 : Math.floor(time / (180 + i * 55) + i * 5) % 2 === 0;
+      const tickAlert = !reduced && i === 2 && Math.floor(time / 420) % 2 === 0;
+      if (tickA) {
+        const colA = COMPANY_BLADE_COLORS[i]!;
+        g.fillStyle(colA, 0.22);
+        g.fillCircle(43, by + 5, 3.4);
+        g.fillStyle(colA, 0.96);
+        g.fillRect(42, by + 4, 2, 2);
+      }
+      if (tickB) {
+        const colB = tickAlert ? 0xf43f5e : 0x6ee7b7;
+        g.fillStyle(colB, tickAlert ? 0.28 : 0.2);
+        g.fillCircle(47, by + 5, 3.1);
+        g.fillStyle(colB, 0.94);
+        g.fillRect(46, by + 4, 2, 2);
+      }
+      if (!reduced && (Math.floor(time / (140 + i * 35)) + i) % 4 === 0) {
+        g.fillStyle(0x7dd3fc, 0.22);
+        g.fillCircle(76.5, by + 4, 3);
+        g.fillStyle(0x7dd3fc, 0.85);
+        g.fillRect(75, by + 3, 3, 2);
+      }
+    }
+
+    // 2. Pulsing Cyan SEV-1 DevOps Terminal Glow at (256, 73)
+    const sevPulse = reduced ? 0.22 : 0.16 + 0.14 * Math.sin(time * 0.0045);
+    g.fillStyle(0x06b6d4, sevPulse * 0.45);
+    g.fillRoundedRect(240, 64, 32, 19, 3.5);
+    g.fillStyle(0x22d3ee, sevPulse);
+    g.fillRoundedRect(243, 66, 26, 15, 2);
+    if (reduced || Math.floor(time / 480) % 2 === 0) {
+      g.fillStyle(0x67e8f9, 0.96);
+      g.fillRect(260, 77, 3, 1);
+    }
+    const sevAlertAlpha = reduced ? 0.65 : 0.45 + 0.5 * (0.5 + 0.5 * Math.sin(time * 0.007));
+    g.fillStyle(0xf43f5e, sevAlertAlpha * 0.35);
+    g.fillCircle(262, 71.5, 3);
+    g.fillStyle(0xfb7185, sevAlertAlpha);
+    g.fillRect(261, 71, 2, 1);
+
+    if (reduced) return;
+
+    // 3. Subtle Live Dual-Monitor Code/Chart Activity aligned to 2× HD workstations
+    // 3a. Mr. Hải (Tech Lead) — blinking VS Code IDE cursor & glowing CI/CD check heartbeat
+    const haiBlink = Math.floor(time / 420) % 2 === 0;
+    const haiCursorX = 117.2 + (Math.floor(time / 1300) % 3) * 1.5;
+    g.fillStyle(0x38bdf8, 0.06 + 0.035 * Math.sin(time * 0.0025));
+    g.fillRect(106.5, 138, 26, 13.2);
+    if (haiBlink) {
+      g.fillStyle(0x67e8f9, 0.36);
+      g.fillCircle(haiCursorX + 0.6, 149.8, 2.2);
+      g.fillStyle(0xe0f2fe, 0.96);
+      g.fillRect(haiCursorX, 149.1, 1.4, 1.4);
+    }
+    const ciIdx = Math.floor(time / 650) % 4;
+    g.fillStyle(0x34d399, 0.42);
+    g.fillCircle(139, 140.6 + ciIdx * 2.8, 1.9);
+
+    // 3b. Hoàng Tuấn (Frontend Dev) — subtle Figma card shimmer & live mobile mockup accent
+    const tuanShimmer = 0.08 + 0.1 * (0.5 + 0.5 * Math.sin(time * 0.0032 + 1.1));
+    g.fillStyle(0xfdf2f8, tuanShimmer);
+    g.fillRoundedRect(172.8, 140.5, 9.5, 4.2, 0.9);
+    if (Math.floor(time / 700) % 2 === 0) {
+      g.fillStyle(0x7dd3fc, 0.72);
+      g.fillRect(203.4, 144.8, 5.4, 1);
+    }
+
+    // 3c. Nguyệt Quế (Backend Dev) — live pulsing Grafana telemetry peak beacon & K8s node heartbeat
+    const peakPulse = 0.5 + 0.5 * Math.sin(time * 0.0045);
+    g.fillStyle(0x34d399, 0.14 + peakPulse * 0.24);
+    g.fillCircle(317.6, 141.4, 2.2 + peakPulse * 1.4);
+    g.fillStyle(0xecfdf5, 0.75 + peakPulse * 0.25);
+    g.fillCircle(317.6, 141.4, 1.0);
+    const k8sNode = Math.floor(time / 520) % 3;
+    g.fillStyle(k8sNode === 1 ? 0x6ee7b7 : 0x7dd3fc, 0.85);
+    g.fillRect(300.2 + k8sNode * 3.6, 139.7, 2.8, 2.2);
+    if (Math.floor(time / 340) % 2 === 0) {
+      g.fillStyle(0x6ee7b7, 0.85);
+      g.fillRect(330.4, 147.9, 6.2, 1);
+    }
+
+    // 3d. Phượng Lành (Intern Tester / QC) — periodic emerald test-pass glow on Kanban Done & spec runner
+    const qaPassWave = 0.5 + 0.5 * Math.sin(time * 0.0048 + 2.2);
+    if (qaPassWave > 0.56) {
+      const qaAlpha = Math.min(1, (qaPassWave - 0.56) * 2.0);
+      g.fillStyle(0x34d399, qaAlpha * 0.34);
+      g.fillCircle(383.6, 142.2, 4.0);
+      g.fillStyle(0xa7f3d0, qaAlpha * 0.85);
+      g.fillRoundedRect(381.2, 140.7, 4.8, 3.0, 0.7);
+      g.fillRect(394.4, 140.1, 7.4, 1.1);
+    }
+
+    // 4. Silky Rising Steam Wisps above the La Marzocco Espresso Bar AND hot desk coffee mugs
+    for (let i = 0; i < 6; i++) {
+      const cycle = (((time * 0.00052 + i * 0.167) % 1) + 1) % 1;
+      const sx = (i % 2 === 0 ? 433.5 : 438.5) + Math.sin(time * 0.0028 + i * 1.9) * 3.2;
+      const sy = 25 - cycle * 19;
+      const alpha = Math.sin(cycle * Math.PI) * 0.36;
+      const radius = 1.3 + cycle * 1.6;
+      g.fillStyle(0xfffbeb, alpha * 0.55);
+      g.fillCircle(sx, sy, radius * 1.45);
+      g.fillStyle(0xffffff, alpha);
+      g.fillCircle(sx, sy, radius * 0.78);
+    }
+
+    // Hot coffee mug steam wisps on Mr. Hải's desk (x≈147.3, y≈159) & Nguyệt Quế's desk (x≈339.3, y≈159)
+    for (let m = 0; m < COMPANY_MUG_CENTERS.length; m++) {
+      const [mx, my] = COMPANY_MUG_CENTERS[m]!;
+      for (let i = 0; i < 3; i++) {
+        const cycle = (((time * 0.00046 + i * 0.333 + m * 0.21) % 1) + 1) % 1;
+        const wx = mx + Math.sin(time * 0.0026 + i * 2.1 + m) * 2.1;
+        const wy = my - cycle * 11.5;
+        const alpha = Math.sin(cycle * Math.PI) * 0.34;
+        const radius = 0.9 + cycle * 1.1;
+        g.fillStyle(0xfffbeb, alpha);
+        g.fillCircle(wx, wy, radius);
+      }
+    }
+
+    // 5. Warm Golden Sunlight Dust Motes drifting lazily through left & right loft window sunbeams
+    for (let i = 0; i < 14; i++) {
+      const isRight = i >= 8;
+      const phase = (((time * 0.00017 + i * 0.11) % 1) + 1) % 1;
+      const baseX = isRight ? 422 + (i - 8) * 8.5 : 36 + i * 9;
+      const mx = baseX + Math.sin(time * 0.0013 + i * 2.1) * 5.2;
+      const my = 96 + ((i * 19 + phase * 84) % 86);
+      const alpha = (0.2 + 0.26 * Math.sin(time * 0.002 + i * 1.3)) * (isRight ? 0.85 : 1);
+      const coreR = i % 3 === 0 ? 1.15 : 0.75;
+      g.fillStyle(0xfde68a, alpha * 0.38);
+      g.fillCircle(mx, my, coreR * 2.1);
+      g.fillStyle(0xfffbeb, alpha);
+      g.fillCircle(mx, my, coreR);
+    }
+  }
+
+  protected buildWorld() {
+    const reducedMotion = isReducedMotionInit();
+    this.lastAmbientDrawAt = -Infinity;
+    this.drewReducedAmbient = false;
+    const fontFamily = 'Inter Variable, Inter, system-ui, sans-serif';
+
+    // 1. Office background texture (supports both 512×352 and 2× HD 1024×704 cleanly!)
+    const officeKey = 'vietprodev:office';
+    if (!this.textures.exists(officeKey)) {
+      this.textures.addCanvas(officeKey, paintCompanyOffice());
+    }
+    this.add
+      .image(0, 0, officeKey)
+      .setOrigin(0)
+      .setDisplaySize(COMPANY_COLS * TILE, COMPANY_ROWS * TILE)
+      .setDepth(-10);
+
+    // 1b. Ultra-crisp high-DPI direct-scene typography (NOT inside any Container so layout.labels === 4!)
+    this.add
+      .text(296, 23, 'VietProDev', {
+        fontFamily,
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color: '#eff7ec',
+        stroke: '#0c1a15',
+        strokeThickness: 2,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(296, 39, 'CODE · COFFEE · COMMUNITY', {
+        fontFamily,
+        fontSize: '6.5px',
+        fontStyle: 'bold',
+        color: '#9ee0be',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(144, 17.5, 'SPRINT', {
+        fontFamily,
+        fontSize: '6.5px',
+        fontStyle: 'bold',
+        color: '#1d322b',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(60, 82, 'SERVER', {
+        fontFamily,
+        fontSize: '6.5px',
+        fontStyle: 'bold',
+        color: '#d1fae5',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(448, 49, 'COFFEE', {
+        fontFamily,
+        fontSize: '7px',
+        fontStyle: 'bold',
+        color: '#f6e2b8',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(256, 96, '</>', {
+        fontFamily,
+        fontSize: '8px',
+        fontStyle: 'bold',
+        color: '#6ee7b7',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(256, 104.5, 'SEV-1', {
+        fontFamily,
+        fontSize: '5.5px',
+        fontStyle: 'bold',
+        color: '#67e8f9',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(256, 273, 'VietProDev', {
+        fontFamily,
+        fontSize: '12.5px',
+        fontStyle: 'bold',
+        color: '#edf5e8',
+        stroke: '#12221c',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(256, 288, 'Không gian làm việc chung', {
+        fontFamily,
+        fontSize: '8px',
+        fontStyle: '600',
+        color: '#cce3c8',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(256, 335.5, '↓  THỊ TRẤN', {
+        fontFamily,
+        fontSize: '8.5px',
+        fontStyle: 'bold',
+        color: '#f7f1e3',
+        stroke: '#11201b',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // 2. Sleeping Employees (2× HD 88×96 -> 44×48) with 2× HD floating Zzz animations & dark-forest glass pills
+    const zzzKey = 'vietprodev:zzz';
+    if (!this.textures.exists(zzzKey)) {
+      this.textures.addCanvas(zzzKey, drawZzzBubble());
+    }
+
+    for (const emp of SLEEPING_EMPLOYEES) {
+      const empTexKey = `emp:${emp.id}`;
+      if (!this.textures.exists(empTexKey)) {
+        this.textures.addCanvas(empTexKey, drawSleepingEmployee(emp));
+      }
+
+      const container = this.add.container(emp.x, emp.y);
+      container.setDepth(emp.y + 12);
+
+      // 2× HD Character sprite scaled cleanly to 44×48 world footprint
+      const sprite = this.add.image(0, 0, empTexKey).setOrigin(0.5, 0.7).setDisplaySize(44, 48);
+      container.add(sprite);
+
+      // 2× HD Floating Zzz bubble (64×64 -> scale 0.28)
+      const zzz = this.add.image(19, -15, zzzKey).setOrigin(0.5, 0.5).setScale(0.28);
+      container.add(zzz);
+
+      // Gentle snoring / floating animation (disabled under reducedMotion so tweens === 0)
+      if (!reducedMotion) {
+        const baseScaleY = sprite.scaleY;
+        this.tweens.add({
+          targets: zzz,
+          y: '-=4',
+          alpha: { from: 1, to: 0.28 },
+          duration: 1800 + Math.random() * 400,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+
+        this.tweens.add({
+          targets: sprite,
+          scaleY: baseScaleY * 0.96,
+          duration: 1200 + Math.random() * 300,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+
+      // Sleek dark-forest glass pill nameplate with antique-gold 1px rim (EXACTLY 1 Text per Container -> total 4!)
+      const badgeText = this.add
+        .text(0, 23, emp.name, {
+          fontFamily,
+          fontSize: '7.5px',
+          fontStyle: 'bold',
+          color: '#ecfdf5',
+          align: 'center',
+          padding: { x: 4, y: 1.5 },
+          resolution: 3,
+        })
+        .setOrigin(0.5, 0.5);
+      const minX = 34 + badgeText.width / 2;
+      const maxX = 478 - badgeText.width / 2;
+      const badgeOffsetX = Phaser.Math.Clamp(emp.x, minX, maxX) - emp.x;
+      badgeText.setX(badgeOffsetX);
+
+      const bw = Math.ceil(badgeText.width) + 3;
+      const bh = Math.ceil(badgeText.height) + 1;
+      const badgeBg = this.add.graphics();
+      // Soft contact shadow
+      badgeBg.fillStyle(0x06100d, 0.58);
+      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2 + 1, 23 - bh / 2 + 1.2, bw, bh, 4);
+      // Dark-forest glass fill
+      badgeBg.fillStyle(0x0e231c, 0.92);
+      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2, 23 - bh / 2, bw, bh, 4);
+      // Subtle frosted glass upper highlight
+      badgeBg.fillStyle(0x6ee7b7, 0.13);
+      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2 + 1, 23 - bh / 2 + 0.8, bw - 2, bh * 0.44, 3);
+      // Crisp antique-gold 1px border
+      badgeBg.lineStyle(1, 0xd4aa5a, 0.94);
+      badgeBg.strokeRoundedRect(badgeOffsetX - bw / 2, 23 - bh / 2, bw, bh, 4);
+      container.add(badgeBg);
+      container.add(badgeText);
+
+      // Interactive on click / tap
+      sprite.setInteractive({ useHandCursor: true });
+      onPrimaryPointerDown(sprite, () => this.showEmployeeDialogue(emp, container));
+      this.interactAt(emp.x, 6.5 * TILE, emp.name, () => this.showEmployeeDialogue(emp, container));
+    }
+
+    // 3. Lightweight Live Atmosphere Graphics Overlay (Server LEDs, Espresso Steam, Sunlight Motes)
+    this.ambientGfx = this.add.graphics().setDepth(1900);
+    this.renderAmbientEffects(0, true);
+    bindSceneCleanup(this, () => {
+      this.ambientGfx?.destroy();
+      this.ambientGfx = null;
+      this.lastAmbientDrawAt = -Infinity;
+      this.drewReducedAmbient = false;
+    });
+
+    // 4. Interactive Whiteboard Zone
+    const wbHit = this.add
+      .zone(4.5 * TILE, 1.2 * TILE, 70, 44)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(wbHit, () => {
+      play('pop');
+      this.spawnPixelBurst(4.5 * TILE, 1.15 * TILE, [0xf6cf78, 0x7fd1a8, 0x8ad0e8], 6);
+      useUi.getState().toast({
+        kind: 'info',
+        title: '📋 Sprint Backlog VietProDev',
+        body: 'Sprint 99: Fix 1 bug -> sinh ra 5 bug mới. Deadline: Hôm qua. Đang giải quyết bằng 42 ly cà phê!',
+      });
+    });
+    this.interactAt(4.5 * TILE, 2.8 * TILE, 'Sprint backlog', () => wbHit.emit('pointerdown'));
+
+    // 5. Interactive Coffee Machine Zone (with cozy coffee-steam sparkles!)
+    const coffeeHit = this.add
+      .zone(14 * TILE, 47, 60, 70)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(coffeeHit, () => {
+      play('pop');
+      this.spawnPixelBurst(14 * TILE - 8, 28, [0xfffbeb, 0xfde68a, 0xd97706, 0xf59e0b], 9);
+      useUi.getState().toast({
+        kind: 'reward',
+        title: '☕ Cà Phê VietProDev Đậm Đặc',
+        body: 'Bạn đã nhấp một ngụm cà phê phin đậm đặc. Hồi phục 100% năng lượng lập trình viên!',
+      });
+    });
+    this.interactAt(14 * TILE, 3.6 * TILE, 'Cà phê', () => coffeeHit.emit('pointerdown'));
+
+    // 6. Interactive Server Rack Zone
+    const srvHit = this.add.zone(60, 48, 52, 68).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(srvHit, () => {
+      play('click');
+      this.spawnPixelBurst(60, 46, [0x34d399, 0x22d3ee, 0xfbbf24], 7);
+      useUi.getState().toast({
+        kind: 'info',
+        title: '🖥️ VietProDev Server Rack',
+        body: 'CPU: 99.8% | RAM: 63.9/64GB | Kubernetes: 14 Pods CrashLoopBackOff. Đang chờ dev thức dậy!',
+      });
+    });
+    this.interactAt(1.8 * TILE, 3.6 * TILE, 'Server rack', () => srvHit.emit('pointerdown'));
+
+    // 7. Interactive Trạm Trực Chiến SEV-1 Console -> Launches real server-authoritative CompanyBugfixModal!
+    const launchSev1Activity = () => {
+      play('click');
+      this.spawnPixelBurst(8 * TILE, 76, [0x22d3ee, 0x34d399, 0xfbbf24, 0xe0f2fe], 10);
+      window.dispatchEvent(new CustomEvent('cozy:open-venue-activity', { detail: { venue: 'company' } }));
+    };
+    const sev1Hit = this.add
+      .zone(8 * TILE, 86, 48, 44)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(sev1Hit, launchSev1Activity);
+    this.interactAt(8 * TILE, 3.15 * TILE, 'Sửa lỗi SEV-1', launchSev1Activity);
+  }
+
+  private showEmployeeDialogue(emp: SleepingEmployee, container: Phaser.GameObjects.Container) {
+    play('pop');
+    useUi.getState().toast({ kind: 'info', title: emp.name, body: emp.role + ' — ' + emp.dialogue });
+    this.activeBubble?.destroy();
+
+    const bubble = this.add.container(container.x, container.y - 56);
+    bubble.setDepth(9999);
+
+    const txt = this.add
+      .text(0, 0, `"${emp.dialogue}"`, {
+        fontFamily: 'Inter, sans-serif',
+        fontSize: '11px',
+        color: '#ecfdf5',
+        backgroundColor: 'rgba(12, 27, 23, 0.96)',
+        padding: { x: 8, y: 5 },
+        wordWrap: { width: 180 },
+        align: 'center',
+        resolution: 2,
+      })
+      .setOrigin(0.5, 0.5);
+
+    bubble.add(txt);
+    this.containBubble(bubble, txt);
+    this.activeBubble = bubble;
+
+    this.expireBubble(bubble);
+  }
+}
+
 export class UniversityScene extends InteriorScene {
   private welcomeShown = false;
   private personContainers = new Map<string, Phaser.GameObjects.Container>();
+  private ambientGfx: Phaser.GameObjects.Graphics | null = null;
+  private lastAmbientDrawAt = -Infinity;
+  private drewReducedAmbient = false;
 
   constructor() {
     super('university');
@@ -1425,15 +2588,130 @@ export class UniversityScene extends InteriorScene {
     return room.name === 'university';
   }
 
+  private spawnPixelBurst(x: number, y: number, colors: readonly number[], count = 10) {
+    const reduced = useUi.getState().reducedMotion;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.4 - 0.2);
+      const dist = 10 + Math.random() * 16;
+      const size = i % 2 === 0 ? 3 : 2;
+      const color = colors[i % colors.length] ?? 0xfacc15;
+      const spark = this.add
+        .rectangle(x + (Math.random() * 8 - 4), y + (Math.random() * 6 - 3), size, size, color)
+        .setDepth(2650);
+      if (reduced) {
+        this.time.delayedCall(260, () => spark.destroy());
+      } else {
+        this.tweens.add({
+          targets: spark,
+          x: spark.x + Math.cos(angle) * dist,
+          y: spark.y + Math.sin(angle) * dist - 12,
+          alpha: 0,
+          scale: 0.4,
+          duration: 480 + Math.random() * 220,
+          ease: 'Cubic.easeOut',
+          onComplete: () => spark.destroy(),
+        });
+      }
+    }
+  }
+
+  override update(time: number, delta: number) {
+    super.update(time, delta);
+    this.renderCampusAtmosphere(time);
+  }
+
+  private renderCampusAtmosphere(time: number, force = false) {
+    const g = this.ambientGfx;
+    if (!g) return;
+    const ui = useUi.getState();
+    const reduced = force ? isReducedMotionInit() : ui.reducedMotion;
+    if (reduced) {
+      if (this.drewReducedAmbient && !force) return;
+      this.drewReducedAmbient = true;
+    } else {
+      this.drewReducedAmbient = false;
+      const cadence = ui.graphicsQuality === 'performance' ? 90 : 50;
+      if (!force && time - this.lastAmbientDrawAt < cadence) return;
+    }
+    this.lastAmbientDrawAt = time;
+    g.clear();
+
+    // 1. Subtle warm sunlit glow pools around central Khu A DNTU Emblem Courtyard & North Park
+    const sunPulse = reduced ? 0.075 : 0.06 + 0.03 * Math.sin(time * 0.0016);
+    g.fillStyle(0xfef3c7, sunPulse);
+    g.fillEllipse(30 * TILE, 18 * TILE, 160, 128);
+    g.fillStyle(0xfde68a, sunPulse * 0.85);
+    g.fillEllipse(19 * TILE, 3.8 * TILE, 148, 86);
+
+    // 2. Subtle golden shimmer accent over the Scholar Lectern station (27.0*TILE, 18.4*TILE)
+    const glintAlpha = reduced ? 0.22 : 0.14 + 0.16 * Math.sin(time * 0.0042);
+    g.fillStyle(0xfef08a, glintAlpha);
+    g.fillCircle(27.0 * TILE, 18.2 * TILE, 14);
+    if (!reduced) {
+      const sy = 18.1 * TILE - ((time * 0.015) % 14);
+      const sa = Math.sin((((time * 0.015) % 14) / 14) * Math.PI) * 0.8;
+      g.fillStyle(0xfacc15, sa);
+      g.fillRect(Math.round(27.0 * TILE - 7 + Math.sin(time * 0.005) * 3), Math.round(sy), 2, 2);
+      g.fillRect(Math.round(27.0 * TILE + 6 + Math.cos(time * 0.004) * 3), Math.round(sy + 4), 2, 2);
+    }
+
+    // 3. Sparkling Park Fountain water droplets & expanding surface ripples (19*TILE, 4.2*TILE)
+    const ftnX = 19 * TILE;
+    const ftnBasinY = 4.2 * TILE - 19;
+    const ftnTopY = 4.2 * TILE - 44;
+    if (!reduced) {
+      for (let rIdx = 0; rIdx < 2; rIdx++) {
+        const rp = (((time * 0.00075 + rIdx * 0.5) % 1) + 1) % 1;
+        g.lineStyle(1, 0xe0f2fe, (1 - rp) * 0.7);
+        g.strokeEllipse(ftnX, ftnBasinY, 16 + rp * 26, 6 + rp * 10);
+      }
+      for (let d = 0; d < 8; d++) {
+        const dp = (((time * 0.0014 + d * 0.125) % 1) + 1) % 1;
+        const dir = d % 2 === 0 ? 1 : -1;
+        const spread = 6 + (d % 4) * 4;
+        const dx = ftnX + dir * spread * dp;
+        const dy = ftnTopY - Math.sin(dp * Math.PI) * 10 + dp * dp * 25;
+        g.fillStyle(d % 3 === 0 ? 0xffffff : 0x7dd3fc, (1 - dp * 0.4) * 0.9);
+        g.fillRect(Math.round(dx), Math.round(dy), 2, 2);
+      }
+    } else {
+      g.lineStyle(1, 0xe0f2fe, 0.45);
+      g.strokeEllipse(ftnX, ftnBasinY, 28, 10);
+    }
+
+    if (reduced) return;
+
+    // 4. Gently drifting red phượng vĩ (flamboyant) petals floating lazily across courtyard & trees!
+    for (let i = 0; i < 28; i++) {
+      const [ax, ay] = DNTU_PETAL_ANCHORS[i % DNTU_PETAL_ANCHORS.length]!;
+      const speed = 0.00014 + (i % 5) * 0.000025;
+      const life = (((time * speed + i * 0.193) % 1) + 1) % 1;
+      const sway = Math.sin(time * 0.002 + i * 1.7) * 14;
+      const px = ax + ((i * 23) % 64) - 32 + sway + life * 26;
+      const py = ay - 36 + life * 72;
+      const alpha = Math.sin(life * Math.PI) * 0.88;
+      const col = DNTU_PETAL_COLORS[i % DNTU_PETAL_COLORS.length]!;
+      g.fillStyle(col, alpha);
+      const pw = i % 2 === 0 ? 3 : 2;
+      const ph = Math.sin(time * 0.006 + i) > 0 ? 2 : 1;
+      g.fillRect(Math.round(px), Math.round(py), pw, ph);
+    }
+  }
+
   protected buildWorld() {
-    // 1. DNTU Grand Campus Ground Canvas (Grass, Paved Roads, Sports Pitches, Plazas)
+    const reducedMotion = isReducedMotionInit();
+    this.lastAmbientDrawAt = -Infinity;
+    this.drewReducedAmbient = false;
+    const fontFamily = 'Inter Variable, Inter, system-ui, sans-serif';
+
+    // 1. DNTU Grand Campus Ground Canvas (1536×1024 — Grass, Paved Roads, Mosaic Courtyard, Sports Pitches)
     const groundKey = 'dntu:ground';
     if (!this.textures.exists(groundKey)) {
       this.textures.addCanvas(groundKey, paintDntuGround());
     }
     this.add.image(0, 0, groundKey).setOrigin(0).setDepth(-10);
 
-    // 2. 2.5D Architectural Campus Buildings (Depth-sorted with realistic elevations)
+    // 2. 2.5D Architectural Campus Buildings (EXACTLY 15 'dntu:bldg-*' Images preserved!)
     for (const bldg of DNTU_BUILDINGS) {
       const bldgKey = `dntu:bldg-${bldg.id}`;
       if (!this.textures.exists(bldgKey)) {
@@ -1463,7 +2741,36 @@ export class UniversityScene extends InteriorScene {
       img.setDepth(tree.y);
     }
 
-    // 5. Interactive Lecturers, Students, and AI Bot
+    // Shared direct-scene Graphics for gold-rimmed academic plaques (ZERO new Containers!)
+    const plaqueGfx = this.add.graphics().setDepth(2595);
+    const drawPlaque = (
+      cx: number,
+      cy: number,
+      bw: number,
+      bh: number,
+      fillHex: number,
+      rimHex = 0xf59e0b,
+    ) => {
+      plaqueGfx.fillStyle(0x090f1d, 0.55);
+      plaqueGfx.fillRoundedRect(cx - bw / 2 + 1, cy - bh / 2 + 1.5, bw, bh, 4);
+      plaqueGfx.fillStyle(fillHex, 0.94);
+      plaqueGfx.fillRoundedRect(cx - bw / 2, cy - bh / 2, bw, bh, 4);
+      plaqueGfx.lineStyle(1.1, rimHex, 0.95);
+      plaqueGfx.strokeRoundedRect(cx - bw / 2, cy - bh / 2, bw, bh, 4);
+      plaqueGfx.fillStyle(0xfef08a, 0.25);
+      plaqueGfx.fillRect(cx - bw / 2 + 3, cy - bh / 2 + 1, bw - 6, 1);
+    };
+
+    // 5. Interactive Lecturers, Students, and AI Bot (EXACTLY 6 Containers preserved for campus.spec.ts!)
+    const badgeConfig: Record<string, { label: string; offsetY: number; minX?: number; fill: number }> = {
+      thay_tan: { label: 'Thầy Tân · Giảng viên DNTU', offsetY: -35, fill: 0x5c1118 },
+      sv_minh_khang: { label: 'Minh Khang · Thủ Khoa CNTT', offsetY: -28, fill: 0x10213d },
+      sv_thuy_duong: { label: 'Thùy Dương · Truyền thông', offsetY: -34, minX: 23.15 * TILE, fill: 0x5c1118 },
+      robot_dntu: { label: 'DNTU-Bot · Trợ Lý AI', offsetY: -34, minX: 23.15 * TILE, fill: 0x0f2544 },
+      bao_ve_dntu: { label: 'Bác Bảo Vệ Năm · Cổng Chính', offsetY: 22, fill: 0x10213d },
+      hlv_the_thao: { label: 'HLV Tuấn Anh · Thể Thao', offsetY: -34, fill: 0x10213d },
+    };
+
     this.personContainers.clear();
     for (const person of DNTU_PEOPLE) {
       const personTexKey = `dntu:${person.id}`;
@@ -1479,8 +2786,8 @@ export class UniversityScene extends InteriorScene {
       const sprite = this.add.image(0, 0, personTexKey).setOrigin(0.5, 0.7);
       container.add(sprite);
 
-      // Subtle breathing / idle motion
-      if (!useUi.getState().reducedMotion) {
+      // Subtle breathing / idle motion (disabled under reducedMotion so tweens === 0)
+      if (!reducedMotion) {
         this.tweens.add({
           targets: sprite,
           scaleY: 0.96,
@@ -1491,23 +2798,29 @@ export class UniversityScene extends InteriorScene {
         });
       }
 
-      // Name & role badge (direct scene text at depth 2600 so gates/buildings never occlude it
-      // while keeping Container count === 6 for campus.spec.ts)
+      // Sleek gold-rimmed dark-navy/crimson direct-scene academic plaque (depth 2600, NOT in a Container!)
+      const cfg = badgeConfig[person.id] ?? {
+        label: `${person.name} · ${person.role}`,
+        offsetY: -36,
+        fill: 0x10213d,
+      };
+      const badgeY = person.y + cfg.offsetY;
       const badgeText = this.add
-        .text(person.x, person.y - 38, `${person.name} · ${person.role}`, {
-          fontFamily: 'Inter, sans-serif',
-          fontSize: '10px',
+        .text(person.x, badgeY, cfg.label, {
+          fontFamily,
+          fontSize: '8.5px',
           fontStyle: 'bold',
-          color: '#fbbf24',
-          backgroundColor: 'rgba(15, 23, 42, 0.85)',
-          padding: { x: 5, y: 2 },
-          resolution: 2,
+          color: '#fef08a',
+          padding: { x: 6, y: 2 },
+          resolution: 3,
         })
         .setOrigin(0.5, 0.5)
         .setDepth(2600);
-      const minX = 12 + badgeText.width / 2;
+      const minX = Math.max(12, cfg.minX ?? 12) + badgeText.width / 2;
       const maxX = DNTU_COLS * TILE - 12 - badgeText.width / 2;
-      badgeText.setX(Phaser.Math.Clamp(person.x, minX, maxX));
+      const clampedX = Phaser.Math.Clamp(person.x, minX, maxX);
+      badgeText.setX(clampedX);
+      drawPlaque(clampedX, badgeY, Math.ceil(badgeText.width) + 2, Math.ceil(badgeText.height) + 1, cfg.fill);
 
       // Interactive on click / tap
       sprite.setInteractive({ useHandCursor: true });
@@ -1517,7 +2830,53 @@ export class UniversityScene extends InteriorScene {
       );
     }
 
-    // 5b. Auto-welcome quote when entering university: Thầy Tân welcomes player!
+    // 5b. Dedicated Trạm Đố Vui Học Bổng DNTU (direct-scene prop + gold plaque, NOT a bldg-* or Container!)
+    const scholarX = 27.0 * TILE;
+    const scholarY = 18.8 * TILE;
+    const lecternKey = 'dntu:prop-scholar-lectern';
+    if (!this.textures.exists(lecternKey)) {
+      this.textures.addCanvas(lecternKey, drawScholarLectern());
+    }
+    const openScholarQuiz = () => {
+      play('coin');
+      this.spawnPixelBurst(scholarX, scholarY - 8, [0xfacc15, 0xfef08a, 0xf59e0b, 0xffffff], 11);
+      window.dispatchEvent(new CustomEvent('cozy:open-venue-activity', { detail: { venue: 'university' } }));
+    };
+    const lecternImg = this.add
+      .image(scholarX, scholarY + 9, lecternKey)
+      .setOrigin(0.5, 1.0)
+      .setDepth(scholarY + 9)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(lecternImg, openScholarQuiz);
+
+    const scholarLabelY = scholarY + 18;
+    const scholarLabel = this.add
+      .text(scholarX, scholarLabelY, '★ Học Bổng DNTU', {
+        fontFamily,
+        fontSize: '8px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        padding: { x: 5, y: 1.5 },
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(2600);
+    drawPlaque(
+      scholarX,
+      scholarLabelY,
+      Math.ceil(scholarLabel.width) + 2,
+      Math.ceil(scholarLabel.height) + 1,
+      0x6b121a,
+      0xfacc15,
+    );
+    const scholarHit = this.add
+      .zone(scholarX, scholarY, 46, 52)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(scholarHit, openScholarQuiz);
+    this.interactAt(scholarX, scholarY, 'Đố vui Học bổng DNTU', openScholarQuiz);
+
+    // 5c. Auto-welcome quote when entering university: Thầy Tân welcomes player!
     const thayTan = DNTU_PEOPLE.find((p) => p.id === 'thay_tan');
     const thayTanContainer = this.personContainers.get('thay_tan');
     if (thayTan && thayTanContainer && !this.welcomeShown) {
@@ -1528,14 +2887,23 @@ export class UniversityScene extends InteriorScene {
       });
     }
 
-    // 6. Ambient soft campus illumination glow
+    // 6. Ambient soft campus illumination glow + Live Ambient Graphics Overlay (petals, fountain spray, sun dapples)
     ensureAtmosphereTextures(this);
     this.add
       .image((DNTU_COLS * TILE) / 2, (DNTU_ROWS * TILE) / 2, 'glow:indoor')
       .setScale(4.5)
       .setBlendMode(Phaser.BlendModes.ADD)
-      .setAlpha(0.18)
+      .setAlpha(0.16)
       .setDepth(2000);
+
+    this.ambientGfx = this.add.graphics().setDepth(2100);
+    this.renderCampusAtmosphere(0, true);
+    bindSceneCleanup(this, () => {
+      this.ambientGfx?.destroy();
+      this.ambientGfx = null;
+      this.lastAmbientDrawAt = -Infinity;
+      this.drewReducedAmbient = false;
+    });
 
     // 7. Interactive Library & Information Center (Khu C)
     const libraryHit = this.add
@@ -2144,8 +3512,14 @@ export class ComGaScene extends InteriorScene {
 }
 
 export class BidaScene extends InteriorScene {
+  private static builtWithReducedMotion: boolean | null = null;
   private welcomeShown = false;
   private personContainers = new Map<string, Phaser.GameObjects.Container>();
+  private demoGfx: Phaser.GameObjects.Graphics | null = null;
+  private demoElapsed = 0;
+  private demoDrawAccMs = 0;
+  private drewReducedDemo = false;
+  private emitSteamFn: (() => void) | null = null;
 
   constructor(key = 'bida') {
     super(key);
@@ -2163,22 +3537,659 @@ export class BidaScene extends InteriorScene {
     return room.name === 'bida';
   }
 
+  override create() {
+    super.create();
+    this.cameras.main.setBackgroundColor('#120a07');
+  }
+
+  override update(time: number, delta: number) {
+    super.update(time, delta);
+    if (!this.demoGfx) return;
+    const ui = useUi.getState();
+    if (ui.reducedMotion) {
+      if (!this.drewReducedDemo) {
+        this.drewReducedDemo = true;
+        this.renderLiveDemoOverlay(this.demoElapsed);
+      }
+      return;
+    }
+    this.drewReducedDemo = false;
+    const stepMs = Math.min(delta, 50);
+    this.demoElapsed += stepMs * 0.001;
+    this.demoDrawAccMs += stepMs;
+    const cadence = ui.graphicsQuality === 'performance' ? 90 : 50;
+    if (this.demoDrawAccMs >= cadence) {
+      this.demoDrawAccMs = 0;
+      this.renderLiveDemoOverlay(this.demoElapsed);
+    }
+  }
+
   protected override onSelfMove(x: number, y: number) {
-    if (!this.exiting && y >= 10.4 * TILE && x >= 6.8 * TILE && x <= 9.2 * TILE) {
+    if (!this.exiting && y >= (BIDA_ROWS - 0.8) * TILE && x >= 8 * TILE && x <= 12 * TILE) {
       this.exiting = true;
       void net.goTown('bida');
     }
   }
 
+  private spawnPixelBurst(x: number, y: number, colors: readonly number[], count = 8) {
+    const reduced = useUi.getState().reducedMotion;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.45 - 0.22);
+      const dist = 10 + Math.random() * 14;
+      const size = i % 2 === 0 ? 3 : 2;
+      const color = colors[i % colors.length] ?? 0xfacc15;
+      const spark = this.add
+        .rectangle(x + (Math.random() * 8 - 4), y + (Math.random() * 6 - 3), size, size, color)
+        .setDepth(2100);
+      if (reduced) {
+        this.time.delayedCall(260, () => spark.destroy());
+      } else {
+        this.tweens.add({
+          targets: spark,
+          x: spark.x + Math.cos(angle) * dist,
+          y: spark.y + Math.sin(angle) * dist - 10,
+          alpha: 0,
+          scale: 0.4,
+          duration: 460 + Math.random() * 220,
+          ease: 'Cubic.easeOut',
+          onComplete: () => spark.destroy(),
+        });
+      }
+    }
+  }
+
+  /** Renders live miniature demonstration shots, cue-tip glints & overhead LED sheen on 1 Graphics object (zero per-frame allocs). */
+  private renderLiveDemoOverlay(t: number) {
+    const g = this.demoGfx;
+    if (!g) return;
+    g.clear();
+
+    const easeOut = demoEaseOut;
+    const lerp = demoLerp;
+
+    const drawMiniBall = (bx: number, by: number, color: number, rad: number, striped = false, alpha = 1) => {
+      g.fillStyle(0x050a0e, 0.46 * alpha);
+      g.fillEllipse(bx + 1, by + 1.5, rad * 2.1, rad * 1.6);
+      g.fillStyle(striped ? 0xf8fafc : color, alpha);
+      g.fillCircle(bx, by, rad);
+      if (striped) {
+        g.fillStyle(color, alpha);
+        g.fillRect(bx - rad * 0.85, by - 0.9, rad * 1.7, 1.8);
+      }
+      g.fillStyle(0xffffff, 0.92 * alpha);
+      g.fillRect(bx - 1.1, by - 1.2, 1.2, 1.2);
+    };
+
+    const drawMiniCue = (bx: number, by: number, angle: number, pullback: number, alpha: number) => {
+      const tipDist = 4 + pullback;
+      const buttDist = tipDist + 26;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const tx = bx - cos * tipDist;
+      const ty = by - sin * tipDist;
+      const mx = bx - cos * (tipDist + 13);
+      const my = by - sin * (tipDist + 13);
+      const ex = bx - cos * buttDist;
+      const ey = by - sin * buttDist;
+      g.lineStyle(2.2, 0x111827, alpha);
+      g.lineBetween(mx, my, ex, ey);
+      g.lineStyle(1.6, 0xfde68a, alpha);
+      g.lineBetween(tx, ty, mx, my);
+      g.fillStyle(0x38bdf8, alpha);
+      g.fillCircle(tx, ty, 1.3);
+      // Crisp Kamui cue-tip glint
+      if (pullback < 2.2) {
+        g.fillStyle(0xfffbeb, 0.75 * alpha);
+        g.fillRect(tx - 1, ty - 1, 2, 2);
+      }
+    };
+
+    // -----------------------------------------------------------------------
+    // 1. TABLE 2 (Carom 3 Băng — felt x: 410..550, y: 160..208): 3-Cushion Bank!
+    // -----------------------------------------------------------------------
+    {
+      const cyc = t % 8.0;
+      let wx = 442;
+      let wy = 186;
+      let yx = 470;
+      let yy = 184;
+      let rx = 456;
+      let ry = 171;
+      let ringAlpha = 0;
+      let ringR = 0;
+
+      if (cyc < 1.15) {
+        // Aim & draw cue smoothly behind White ball
+        const pull = cyc < 0.75 ? (cyc / 0.75) * 6 : (1 - (cyc - 0.75) / 0.4) * 6;
+        drawMiniCue(wx, wy, -0.07, pull, 0.92);
+      } else if (cyc < 1.7) {
+        // White approaches Yellow
+        const u = (cyc - 1.15) / 0.55;
+        wx = lerp(442, 464, u);
+        wy = lerp(186, 184, u);
+      } else if (cyc < 2.55) {
+        // Cushion 1 (Top rail at 482, 163) while Yellow glances to lower-right
+        const u = (cyc - 1.7) / 0.85;
+        wx = lerp(464, 496, u);
+        wy = lerp(184, 163, u);
+        yx = lerp(470, 502, easeOut(u));
+        yy = lerp(184, 198, easeOut(u));
+      } else if (cyc < 3.4) {
+        // Cushion 2 (Right rail at 546, 186)
+        const u = (cyc - 2.55) / 0.85;
+        wx = lerp(496, 546, u);
+        wy = lerp(163, 186, u);
+        yx = 502;
+        yy = 198;
+      } else if (cyc < 4.35) {
+        // Cushion 3 (Bottom rail at 504, 205)
+        const u = (cyc - 3.4) / 0.95;
+        wx = lerp(546, 504, u);
+        wy = lerp(186, 205, u);
+        yx = 502;
+        yy = 198;
+      } else if (cyc < 5.35) {
+        // Glides cleanly into Red ball at (458, 173) -> 3-Cushion Score!
+        const u = easeOut((cyc - 4.35) / 1.0);
+        wx = lerp(504, 461, u);
+        wy = lerp(205, 175, u);
+        yx = 502;
+        yy = 198;
+        if (u > 0.78) {
+          const hitU = (u - 0.78) / 0.22;
+          rx = lerp(456, 444, easeOut(hitU));
+          ry = lerp(171, 166, easeOut(hitU));
+          ringAlpha = (1 - hitU) * 0.85;
+          ringR = 3 + hitU * 8;
+        }
+      } else if (cyc < 7.0) {
+        wx = 461;
+        wy = 175;
+        yx = 502;
+        yy = 198;
+        rx = 444;
+        ry = 166;
+      } else {
+        // Smooth reset glide
+        const u = easeOut((cyc - 7.0) / 1.0);
+        wx = lerp(461, 442, u);
+        wy = lerp(175, 186, u);
+        yx = lerp(502, 470, u);
+        yy = lerp(198, 184, u);
+        rx = lerp(444, 456, u);
+        ry = lerp(166, 171, u);
+      }
+
+      if (ringAlpha > 0.02) {
+        g.lineStyle(1.4, 0xfde047, ringAlpha);
+        g.strokeCircle(rx, ry, ringR);
+      }
+      drawMiniBall(yx, yy, 0xfacc15, 2.9);
+      drawMiniBall(rx, ry, 0xef4444, 2.9);
+      drawMiniBall(wx, wy, 0xf8fafc, 2.9);
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. TABLE 3 (VIP Pool & 9-Ball — felt x: 90..230, y: 264..312): Corner Pot!
+    // -----------------------------------------------------------------------
+    {
+      const cyc = (t + 2.3) % 7.2;
+      let cx = 128;
+      let cy = 294;
+      let b9x = 186;
+      let b9y = 279;
+      let b9Alpha = 1;
+      let potRingA = 0;
+      let potRingR = 0;
+
+      if (cyc < 1.1) {
+        const pull = cyc < 0.72 ? (cyc / 0.72) * 5.5 : (1 - (cyc - 0.72) / 0.38) * 5.5;
+        drawMiniCue(cx, cy, -0.25, pull, 0.92);
+      } else if (cyc < 1.75) {
+        const u = (cyc - 1.1) / 0.65;
+        cx = lerp(128, 181, u);
+        cy = lerp(294, 281, u);
+      } else if (cyc < 2.95) {
+        // 9-Ball streaks straight into top-right pocket (228, 266) while White draws gracefully to center!
+        const u = (cyc - 1.75) / 1.2;
+        const pU = Math.min(1, u * 1.18);
+        b9x = lerp(186, 228, pU);
+        b9y = lerp(279, 266, pU);
+        b9Alpha = pU > 0.82 ? Math.max(0, 1 - (pU - 0.82) / 0.18) : 1;
+        if (pU > 0.76) {
+          const rU = (pU - 0.76) / 0.24;
+          potRingA = (1 - rU) * 0.9;
+          potRingR = 3 + rU * 7.5;
+        }
+        cx = lerp(181, 166, easeOut(u));
+        cy = lerp(281, 290, easeOut(u));
+      } else if (cyc < 6.0) {
+        cx = 166;
+        cy = 290;
+        b9Alpha = 0;
+      } else {
+        // Smooth respot shimmer
+        const u = easeOut((cyc - 6.0) / 1.2);
+        cx = lerp(166, 128, u);
+        cy = lerp(290, 294, u);
+        b9Alpha = u;
+      }
+
+      if (potRingA > 0.02) {
+        g.lineStyle(1.4, 0xfde047, potRingA);
+        g.strokeCircle(228, 266, potRingR);
+      }
+      if (b9Alpha > 0.02) {
+        drawMiniBall(b9x, b9y, 0xfacc15, 2.6, true, b9Alpha);
+      }
+      drawMiniBall(cx, cy, 0xf8fafc, 2.65);
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. TABLE 4 (Chung Kết H2S — felt x: 410..550, y: 264..312): Finals Carom!
+    // -----------------------------------------------------------------------
+    {
+      const cyc = (t + 4.8) % 9.0;
+      let wx = 446;
+      let wy = 295;
+      let rx = 474;
+      let ry = 297;
+      let yx = 464;
+      let yy = 275;
+      let finalsRingA = 0;
+      let finalsRingR = 0;
+
+      if (cyc < 1.25) {
+        const pull = cyc < 0.85 ? (cyc / 0.85) * 6 : (1 - (cyc - 0.85) / 0.4) * 6;
+        drawMiniCue(wx, wy, 0.08, pull, 0.94);
+      } else if (cyc < 1.8) {
+        const u = (cyc - 1.25) / 0.55;
+        wx = lerp(446, 469, u);
+        wy = lerp(295, 297, u);
+      } else if (cyc < 2.6) {
+        // Cushion 1 (Bottom rail 496, 309) while Red rolls toward right-bottom
+        const u = (cyc - 1.8) / 0.8;
+        wx = lerp(469, 496, u);
+        wy = lerp(297, 309, u);
+        rx = lerp(474, 526, easeOut(u));
+        ry = lerp(297, 295, easeOut(u));
+      } else if (cyc < 3.55) {
+        // Cushion 2 (Right rail 546, 286)
+        const u = (cyc - 2.6) / 0.95;
+        wx = lerp(496, 546, u);
+        wy = lerp(309, 286, u);
+        rx = 526;
+        ry = 295;
+      } else if (cyc < 4.55) {
+        // Cushion 3 (Top rail 506, 267)
+        const u = (cyc - 3.55) / 1.0;
+        wx = lerp(546, 506, u);
+        wy = lerp(286, 267, u);
+        rx = 526;
+        ry = 295;
+      } else if (cyc < 5.65) {
+        // Glides cleanly to kiss Yellow ball at (464, 275)!
+        const u = easeOut((cyc - 4.55) / 1.1);
+        wx = lerp(506, 469, u);
+        wy = lerp(267, 276, u);
+        rx = 526;
+        ry = 295;
+        if (u > 0.8) {
+          const hitU = (u - 0.8) / 0.2;
+          yx = lerp(464, 452, easeOut(hitU));
+          yy = lerp(275, 279, easeOut(hitU));
+          finalsRingA = (1 - hitU) * 0.92;
+          finalsRingR = 3 + hitU * 9;
+        }
+      } else if (cyc < 7.8) {
+        wx = 469;
+        wy = 276;
+        rx = 526;
+        ry = 295;
+        yx = 452;
+        yy = 279;
+      } else {
+        const u = easeOut((cyc - 7.8) / 1.2);
+        wx = lerp(469, 446, u);
+        wy = lerp(276, 295, u);
+        rx = lerp(526, 474, u);
+        ry = lerp(295, 297, u);
+        yx = lerp(452, 464, u);
+        yy = lerp(279, 275, u);
+      }
+
+      if (finalsRingA > 0.02) {
+        g.lineStyle(1.6, 0xfef08a, finalsRingA);
+        g.strokeCircle(yx, yy, finalsRingR);
+      }
+      drawMiniBall(rx, ry, 0xef4444, 2.95);
+      drawMiniBall(yx, yy, 0xfacc15, 2.95);
+      drawMiniBall(wx, wy, 0xf8fafc, 2.95);
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. Subtle Animated Overhead LED Canopy Sheen & Trophy / Cue-Tip Glints
+    // -----------------------------------------------------------------------
+    const sheenWave = (Math.sin(t * 1.45) + 1) * 0.5;
+    for (let i = 0; i < BIDA_TABLE_LAYOUT.length; i++) {
+      const tbl = BIDA_TABLE_LAYOUT[i]!;
+      const barW = 102;
+      const barX = tbl.rect.x + (tbl.rect.w - barW) / 2;
+      const barY = tbl.rect.y - 5;
+      const sweepOffset = (t * 22 + i * 29) % (barW - 18);
+      g.fillStyle(tbl.id === 'table_4' ? 0xfef08a : 0xffffff, 0.14 + sheenWave * 0.16);
+      g.fillRect(barX + sweepOffset, barY, 18, 1.5);
+    }
+
+    // Twinkling star glints on the golden Championship Cups in the back glass vaults
+    const glintA = 0.25 + 0.65 * Math.abs(Math.sin(t * 2.1));
+    const glintB = 0.25 + 0.65 * Math.abs(Math.sin(t * 2.1 + 1.5));
+    g.fillStyle(0xffffff, glintA);
+    g.fillRect(216, 54, 5, 1);
+    g.fillRect(218, 52, 1, 5);
+    g.fillStyle(0xffffff, glintB);
+    g.fillRect(408, 54, 5, 1);
+    g.fillRect(410, 52, 1, 5);
+  }
+
   protected buildWorld() {
-    // 1. CLB Bida H2S interior texture
+    const reducedMotion = isReducedMotionInit();
+    this.demoElapsed = 0;
+    this.demoDrawAccMs = 0;
+    this.drewReducedDemo = false;
+    this.demoGfx = null;
+    this.emitSteamFn = null;
+
+    // 1. CLB Bida H2S 20×13 Luxury Matchroom / Predator Lounge texture (preserve 'bida:interior' key!)
     const texKey = 'bida:interior';
+    if (this.textures.exists(texKey) && BidaScene.builtWithReducedMotion !== reducedMotion) {
+      this.textures.remove(texKey);
+    }
     if (!this.textures.exists(texKey)) {
-      this.textures.addCanvas(texKey, paintBidaInterior());
+      this.textures.addCanvas(texKey, paintBidaInterior({ staticDemoBalls: reducedMotion }));
+      BidaScene.builtWithReducedMotion = reducedMotion;
     }
     this.add.image(0, 0, texKey).setOrigin(0).setDepth(-10);
 
-    // 2. Interactive Bida NPCs (Anh Tuấn, Minh Long, Huy Trọng Tài)
+    // 1b. Ultra-crisp high-DPI (resolution: 3) Vietnamese signage overlaid cleanly on gilded frames
+    const fontFamily = 'Inter Variable, Inter, system-ui, sans-serif';
+    this.add
+      .text(320, 17.5, 'CLB BIDA H2S · BIÊN HÒA', {
+        fontFamily,
+        fontSize: '10.5px',
+        fontStyle: 'bold',
+        color: '#fde047',
+        stroke: '#160c08',
+        strokeThickness: 2,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(320, 30.5, 'PRO CHAMPIONSHIP · POOL 8-BALL · 9-BALL & CAROM 3 BĂNG', {
+        fontFamily,
+        fontSize: '5.5px',
+        fontStyle: 'bold',
+        color: '#6ee7b7',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Left Back-Wall Craft Bar Plaque
+    this.add
+      .text(91, 18.5, 'QUẦY BAR H2S', {
+        fontFamily,
+        fontSize: '7px',
+        fontStyle: 'bold',
+        color: '#fde047',
+        stroke: '#260b10',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(91, 28.5, 'ESPRESSO · COLD BREW', {
+        fontFamily,
+        fontSize: '4.9px',
+        fontStyle: 'bold',
+        color: '#fcd34d',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Right Back-Wall Carbon Cue Pro Plaque
+    this.add
+      .text(549, 18.5, 'CƠ CARBON PRO', {
+        fontFamily,
+        fontSize: '7px',
+        fontStyle: 'bold',
+        color: '#67e8f9',
+        stroke: '#042f2e',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(549, 28.5, 'PREDATOR · MEZZ · KAMUI', {
+        fontFamily,
+        fontSize: '4.9px',
+        fontStyle: 'bold',
+        color: '#fde68a',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Center Live Tournament LED TV Header & Match Readout
+    this.add
+      .text(320, 54, '🏆 GIẢI ĐẤU H2S OPEN · LIVE TV', {
+        fontFamily,
+        fontSize: '5.5px',
+        fontStyle: 'bold',
+        color: '#fde047',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(320, 66, 'MINH LONG  8  -  6  ANH TUẤN', {
+        fontFamily,
+        fontSize: '5.1px',
+        fontStyle: 'bold',
+        color: '#6ee7b7',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Crisp South Entrance Mat Signage
+    this.add
+      .text(320, 400, '↓ LỐI RA THỊ TRẤN', {
+        fontFamily,
+        fontSize: '8px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        stroke: '#450a0a',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Micro crisp poster titles on the 4 side-wall championship club posters
+    for (const [px, py, title, color] of [
+      [15, 167, '8-BALL', '#fde047'],
+      [15, 291, 'CAROM', '#93c5fd'],
+      [625, 167, 'H2S', '#fde047'],
+      [625, 291, 'CUE', '#67e8f9'],
+    ] as const) {
+      this.add
+        .text(px, py, title, {
+          fontFamily,
+          fontSize: '4.4px',
+          fontStyle: 'bold',
+          color,
+          stroke: '#160c08',
+          strokeThickness: 1,
+          resolution: 3,
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(-9);
+    }
+
+    // 2. All 4 Interactive Championship Tables + Brass Number Pendants (01..04) & Live Status Badges
+    const tableUiMeta: Record<
+      string,
+      {
+        num: string;
+        mode: '8ball' | 'carom' | '9ball';
+        displayTitle: string;
+        statusText: string;
+        statusBg: number;
+        statusStroke: number;
+        statusFg: string;
+        labelColor: string;
+        burstColors: readonly number[];
+        toastBody: string;
+      }
+    > = {
+      table_1: {
+        num: '01',
+        mode: '8ball',
+        displayTitle: 'BÀN 01 · POOL 8-BALL',
+        statusText: '● MỞ',
+        statusBg: 0x064e3b,
+        statusStroke: 0x34d399,
+        statusFg: '#a7f3d0',
+        labelColor: '#6ee7b7',
+        burstColors: [0x10b981, 0xfde047, 0xffffff],
+        toastBody: 'Đang vào Bàn 01 · Pool 8-Ball! Chọn đấu 1v1 cùng bạn bè hoặc tập đi chấm ngay.',
+      },
+      table_2: {
+        num: '02',
+        mode: 'carom',
+        displayTitle: 'BÀN 02 · CAROM 3 BĂNG',
+        statusText: '● LIVE',
+        statusBg: 0x1e3a8a,
+        statusStroke: 0x38bdf8,
+        statusFg: '#bae6fd',
+        labelColor: '#93c5fd',
+        burstColors: [0x38bdf8, 0xfacc15, 0xef4444],
+        toastBody: 'Đang vào Bàn 02 · Carom 3 Băng chuẩn UMB! Chinh phục những cú đánh 3 băng nghệ thuật.',
+      },
+      table_3: {
+        num: '03',
+        mode: '9ball',
+        displayTitle: 'BÀN 03 · VIP 9-BALL',
+        statusText: '★ VIP',
+        statusBg: 0x581022,
+        statusStroke: 0xfb7185,
+        statusFg: '#fecdd3',
+        labelColor: '#fda4af',
+        burstColors: [0xfb7185, 0xfacc15, 0x34d399],
+        toastBody: 'Đang vào Bàn 03 · VIP Pool & 9-Ball! Dọn bàn tốc độ từ bi 1 đến bi 9 vàng rực.',
+      },
+      table_4: {
+        num: '04',
+        mode: '8ball',
+        displayTitle: 'BÀN 04 · CHUNG KẾT',
+        statusText: '★ LIVE',
+        statusBg: 0x451a03,
+        statusStroke: 0xfacc15,
+        statusFg: '#fef08a',
+        labelColor: '#fde047',
+        burstColors: [0xf59e0b, 0xfef08a, 0x3b82f6],
+        toastBody:
+          'Đang bước lên Sân Khấu Chung Kết Bàn 04 H2S Open! Khẳng định đẳng cấp cơ thủ số 1 Biên Hòa.',
+      },
+    };
+
+    const pendantGfx = this.add.graphics().setDepth(-8);
+
+    for (const tbl of BIDA_TABLE_LAYOUT) {
+      const meta = tableUiMeta[tbl.id] ?? tableUiMeta.table_1!;
+
+      // Overhead Brushed-Brass Table Number Pendant ('01'..'04') mounted cleanly on canopy center
+      const px = tbl.x;
+      const py = tbl.rect.y - 6.5;
+      pendantGfx.fillStyle(0x0b0f17, 0.96);
+      pendantGfx.fillRoundedRect(px - 10, py - 4.5, 20, 9, 2.5);
+      pendantGfx.lineStyle(1, tbl.id === 'table_4' ? 0xfef08a : 0xd4af37, 0.96);
+      pendantGfx.strokeRoundedRect(px - 10, py - 4.5, 20, 9, 2.5);
+      this.add
+        .text(px, py, meta.num, {
+          fontFamily,
+          fontSize: '5.8px',
+          fontStyle: 'bold',
+          color: '#fef08a',
+          resolution: 3,
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(-8);
+
+      // Crisp Bottom Table Label + Inline Live Match Status Badge (zero overlap with NPCs or sofas!)
+      const labelY = tbl.rect.y + tbl.rect.h + 12;
+      const centerShiftX = tbl.id === 'table_4' ? tbl.x - 18 : tbl.x - 15;
+      const titleText = this.add
+        .text(centerShiftX, labelY, meta.displayTitle, {
+          fontFamily,
+          fontSize: '6.2px',
+          fontStyle: 'bold',
+          color: meta.labelColor,
+          stroke: '#160c08',
+          strokeThickness: 2.2,
+          resolution: 3,
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(-8);
+
+      const badgeX = titleText.x + titleText.width / 2 + 15;
+      const statusTxt = this.add
+        .text(badgeX, labelY, meta.statusText, {
+          fontFamily,
+          fontSize: '5px',
+          fontStyle: 'bold',
+          color: meta.statusFg,
+          resolution: 3,
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(-8);
+      const sw = Math.ceil(statusTxt.width) + 6;
+      const sh = 9;
+      pendantGfx.fillStyle(meta.statusBg, 0.95);
+      pendantGfx.fillRoundedRect(badgeX - sw / 2, labelY - sh / 2, sw, sh, 2.5);
+      pendantGfx.lineStyle(0.9, meta.statusStroke, 0.92);
+      pendantGfx.strokeRoundedRect(badgeX - sw / 2, labelY - sh / 2, sw, sh, 2.5);
+
+      const openTableArena = () => {
+        play('bida_cue_strike');
+        this.spawnPixelBurst(tbl.x, tbl.y, meta.burstColors, 8);
+        useUi.getState().setBidaIntent({
+          tab: 'lobby',
+          tableId: tbl.id,
+          mode: meta.mode,
+        });
+        useUi.getState().setPanel('bida');
+        useUi.getState().toast({
+          kind: 'info',
+          title: `🎱 ${tbl.name}`,
+          body: meta.toastBody,
+        });
+      };
+
+      const hitZone = this.add
+        .zone(tbl.x, tbl.y, tbl.rect.w, tbl.rect.h)
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true });
+      onPrimaryPointerDown(hitZone, openTableArena);
+      this.interactAt(tbl.interactX, tbl.interactY, tbl.name, openTableArena);
+    }
+
+    // 3. Five Outlined Animated Billiards Lounge NPCs with Below-Feet Gold-Rimmed Nameplates
     this.personContainers.clear();
     for (const person of BIDA_PEOPLE) {
       const personTexKey = `bida:${person.id}`;
@@ -2193,32 +4204,41 @@ export class BidaScene extends InteriorScene {
       const sprite = this.add.image(0, 0, personTexKey).setOrigin(0.5, 0.7);
       container.add(sprite);
 
-      if (!useUi.getState().reducedMotion) {
+      if (!reducedMotion) {
         this.tweens.add({
           targets: sprite,
           scaleY: 0.96,
-          duration: 1200 + Math.random() * 300,
+          duration: 1200 + Math.random() * 320,
           yoyo: true,
           repeat: -1,
           ease: 'Sine.easeInOut',
         });
       }
 
+      // Sleek gold-rimmed nameplate tucked cleanly BELOW feet (ZERO overlap or bottom-wall clip!)
       const badgeText = this.add
-        .text(0, -36, person.name, {
-          fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-          fontSize: '8.5px',
+        .text(0, 19, person.name, {
+          fontFamily,
+          fontSize: '8px',
           fontStyle: 'bold',
-          color: '#34d399',
-          backgroundColor: 'rgba(6, 78, 59, 0.92)',
-          padding: { x: 5, y: 2 },
-          resolution: 2,
+          color: '#fef9c3',
+          padding: { x: 5, y: 1.5 },
+          resolution: 3,
         })
         .setOrigin(0.5, 0.5);
-      const minX = 12 + badgeText.width / 2;
-      const maxX = BIDA_COLS * TILE - 12 - badgeText.width / 2;
-      const clampedX = Phaser.Math.Clamp(person.x, minX, maxX);
-      badgeText.setX(clampedX - person.x);
+      const minX = TILE + 6 + badgeText.width / 2;
+      const maxX = BIDA_COLS * TILE - TILE - 6 - badgeText.width / 2;
+      const badgeOffsetX = Phaser.Math.Clamp(person.x, minX, maxX) - person.x;
+      badgeText.setX(badgeOffsetX);
+
+      const bw = Math.ceil(badgeText.width) + 2;
+      const bh = Math.ceil(badgeText.height) + 1;
+      const badgeBg = this.add.graphics();
+      badgeBg.fillStyle(person.badgeBg ?? 0x064e3b, 0.94);
+      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2, 19 - bh / 2, bw, bh, 3);
+      badgeBg.lineStyle(1, person.badgeAccent ?? 0xf59e0b, 0.92);
+      badgeBg.strokeRoundedRect(badgeOffsetX - bw / 2, 19 - bh / 2, bw, bh, 3);
+      container.add(badgeBg);
       container.add(badgeText);
 
       sprite.setInteractive({ useHandCursor: true });
@@ -2228,7 +4248,7 @@ export class BidaScene extends InteriorScene {
       );
     }
 
-    // Auto-welcome when entering: Anh Tuấn greets player
+    // Auto-welcome from Anh Tuấn 500ms after entering (dismissed cleanly on Escape!)
     const tuan = BIDA_PEOPLE.find((p) => p.id === 'tuan_quan_ly');
     const tuanContainer = this.personContainers.get('tuan_quan_ly');
     if (tuan && tuanContainer && !this.welcomeShown) {
@@ -2239,67 +4259,186 @@ export class BidaScene extends InteriorScene {
       });
     }
 
-    // 3. Ambient Club Lighting (Warm emerald & gold tournament arena glow)
+    // 4. Live Animated Miniature Billiard Balls & Canopy Sheen Layer (depth = 420, 100% skipped under reducedMotion!)
+    if (!reducedMotion) {
+      this.demoGfx = this.add.graphics().setDepth(420);
+      this.renderLiveDemoOverlay(0);
+    }
+
+    // 5. Live Ambient Warm Club Phaser Atmosphere: 4 Breathing Pendant Light Pools + Rising Espresso Steam!
     ensureAtmosphereTextures(this);
-    this.add
-      .image((BIDA_COLS * TILE) / 2, (BIDA_ROWS * TILE) / 2, 'glow:indoor')
-      .setScale(2.5)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setTint(0x10b981)
-      .setAlpha(0.18)
-      .setDepth(2000);
 
-    // 4. Interactive Bida Tables -> Opens Bida Arena Matchmaking Panel!
-    const addInteractiveTable = (name: string, x: number, y: number, w: number, h: number) => {
-      const hitZone = this.add.zone(x, y, w, h).setOrigin(0.5).setInteractive({ useHandCursor: true });
-      onPrimaryPointerDown(hitZone, () => {
-        play('pop');
-        useUi.getState().setPanel('bida');
-        useUi.getState().toast({
-          kind: 'info',
-          title: `🎱 ${name}`,
-          body: 'Đang mở sảnh Bida Arena! Bạn có thể tạo phòng 1v1 hoặc tập luyện solo ngay bây giờ.',
+    BIDA_TABLE_LAYOUT.forEach((tbl, idx) => {
+      const tint = tbl.id === 'table_4' ? 0xfbbf24 : tbl.kind === 'carom' ? 0x60a5fa : 0x34d399;
+      const pool = this.add
+        .image(tbl.x, tbl.y, 'glow:indoor')
+        .setScale(tbl.id === 'table_4' ? 1.54 : 1.42)
+        .setTint(tint)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(tbl.id === 'table_4' ? 0.19 : 0.15)
+        .setDepth(1990);
+      if (!reducedMotion) {
+        this.tweens.add({
+          targets: pool,
+          alpha: { from: tbl.id === 'table_4' ? 0.14 : 0.11, to: tbl.id === 'table_4' ? 0.25 : 0.21 },
+          scale: { from: 1.38, to: tbl.id === 'table_4' ? 1.6 : 1.5 },
+          duration: 2300 + idx * 340,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
         });
+      }
+    });
+
+    // Twin warm brass architectural wall-wash lantern glows flanking the main marquee
+    for (const sx of [155, 485]) {
+      const lanternGlow = this.add
+        .image(sx, 21, 'glow:lantern')
+        .setScale(0.46)
+        .setTint(0xfbbf24)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(0.28)
+        .setDepth(1990);
+      if (!reducedMotion) {
+        this.tweens.add({
+          targets: lanternGlow,
+          alpha: { from: 0.2, to: 0.38 },
+          duration: 1850,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    }
+
+    // Soft rising espresso steam wisps above the Italian espresso machine (skipped under reducedMotion!)
+    if (!reducedMotion) {
+      const steamPool: Phaser.GameObjects.Image[] = [];
+      const MAX_STEAM = 10;
+      const emitEspressoSteam = () => {
+        if (!this.sys || !this.sys.displayList || !this.scene.isActive()) return;
+        let puff = steamPool.find((img) => !img.active);
+        if (!puff) {
+          if (steamPool.length >= MAX_STEAM) return;
+          puff = this.add.image(56, 47, 'particle:smoke').setOrigin(0.5);
+          steamPool.push(puff);
+        }
+        puff
+          .setActive(true)
+          .setVisible(true)
+          .setTint(0xfffbeb)
+          .setPosition(55 + (Math.random() * 12 - 6), 47)
+          .setScale(0.26)
+          .setAlpha(0.42)
+          .setDepth(1985);
+        const target = puff;
+        this.tweens.add({
+          targets: target,
+          y: 24 - Math.random() * 8,
+          x: target.x + (Math.random() * 8 - 4),
+          scale: 0.72,
+          alpha: 0,
+          duration: 1500 + Math.random() * 340,
+          ease: 'Quad.easeOut',
+          onComplete: () => {
+            target.setActive(false).setVisible(false);
+          },
+        });
+      };
+      this.emitSteamFn = emitEspressoSteam;
+      this.time.delayedCall(260, emitEspressoSteam);
+      this.time.addEvent({
+        delay: 780,
+        loop: true,
+        callback: emitEspressoSteam,
       });
-      this.interactAt(x, y + h / 2 + 16, name, () => hitZone.emit('pointerdown'));
-    };
+    }
 
-    // Table 1: Pool 8-Ball Tournament Table (Left Upper)
-    addInteractiveTable('Bàn 1: Pool 8-Ball Thi Đấu', 4.2 * TILE, 5.05 * TILE, 120, 65);
-    // Table 2: Carom 3 Băng (Right Upper)
-    addInteractiveTable('Bàn 2: Carom 3 Băng Quốc Tế', 11.8 * TILE, 5.05 * TILE, 120, 65);
-    // Table 3: VIP Arena Table (Left Lower)
-    addInteractiveTable('Bàn 3: VIP Arena Tranh Cúp', 4.2 * TILE, 8.45 * TILE, 120, 65);
+    bindSceneCleanup(this, () => {
+      this.demoGfx?.destroy();
+      this.demoGfx = null;
+      this.emitSteamFn = null;
+      this.personContainers.clear();
+    });
 
-    // 5. Interactive Carbon Cue Rack & Trophy Cabinet
-    const cueRackHit = this.add
-      .zone(13 * TILE, 2 * TILE, 90, 45)
-      .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true });
-    onPrimaryPointerDown(cueRackHit, () => {
-      play('pop');
+    // 6. Zero-Dead-End Prop: Bảng Tỉ Số Giải Đấu H2S -> Opens Leaderboard Tab directly!
+    const openTournamentStage = () => {
+      play('coin');
+      this.spawnPixelBurst(320, 66, [0xfacc15, 0xfef08a, 0x10b981, 0xffffff], 10);
+      useUi.getState().setBidaIntent({ tab: 'leaderboard' });
+      useUi.getState().setPanel('bida');
       useUi.getState().toast({
         kind: 'reward',
-        title: '🏆 Tủ Cơ Predator & Cúp Vô Địch',
-        body: 'Dàn cơ Predator P3 Carbon đỉnh cao, bóng Aramith Tournament TV Pro-Cup. Cơ mướt, trợ lực cực đầm tay!',
+        title: '🏆 Bảng Tỉ Số & Xếp Hạng Giải Đấu H2S',
+        body: 'Trận tiêu điểm LED TV: Minh Long 8 - 6 Anh Tuấn! Đang mở Bảng Xếp Hạng Cơ Thủ H2S Biên Hòa.',
       });
-    });
-    this.interactAt(13 * TILE, 3.2 * TILE, 'Tủ cơ & cúp', () => cueRackHit.emit('pointerdown'));
-
-    // 6. Interactive Reception & Refreshments Bar
-    const barHit = this.add
-      .zone(3 * TILE, 2 * TILE, 90, 45)
+    };
+    const scoreboardHit = this.add
+      .zone(320, 66, 226, 44)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    onPrimaryPointerDown(barHit, () => {
+    onPrimaryPointerDown(scoreboardHit, openTournamentStage);
+    this.interactAt(320, 114, 'Bảng Tỉ Số Giải Đấu H2S', openTournamentStage);
+
+    // 7. Zero-Dead-End Prop: Quầy Bar H2S Craft Lounge -> Cozy sound + coffee steam burst + Barista toast!
+    const orderCoffeeBar = () => {
       play('pop');
+      this.spawnPixelBurst(115, 68, [0xf59e0b, 0xfef3c7, 0xfbbf24, 0xd97706], 9);
+      if (this.emitSteamFn) {
+        this.emitSteamFn();
+        this.time.delayedCall(140, () => this.emitSteamFn?.());
+        this.time.delayedCall(280, () => this.emitSteamFn?.());
+      }
+      useUi.getState().toast({
+        kind: 'reward',
+        title: '☕ Quầy Bar H2S · Lan Pha Chế',
+        body: '“Một ly Espresso Cà Phê Sữa Đá mát lạnh vừa pha xong — chúc cơ thủ ngắm chuẩn, đi chấm ngọt lịm nhé!”',
+      });
+    };
+    const barHit = this.add.zone(115, 68, 162, 44).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(barHit, orderCoffeeBar);
+    const barSignHit = this.add.zone(91, 23, 114, 30).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(barSignHit, orderCoffeeBar);
+    this.interactAt(115, 114, 'Quầy Bar H2S', orderCoffeeBar);
+
+    // 8. Zero-Dead-End Prop: Giá Cơ Carbon Pro -> Opens Pro Cue Gallery Tab directly!
+    const inspectProCues = () => {
+      play('bida_chalk');
+      this.spawnPixelBurst(525, 68, [0x38bdf8, 0xbae6fd, 0xfde047, 0xffffff], 10);
+      useUi.getState().setBidaIntent({ tab: 'cues' });
+      useUi.getState().setPanel('bida');
       useUi.getState().toast({
         kind: 'info',
-        title: '🍹 Quầy Pha Chế & Giải Khát H2S',
-        body: 'Phục vụ Cà phê sữa đá Biên Hòa, Sinh tố bơ, Mì xào bò & Cơm chiên giòn rụm tiếp sức các cơ thủ 24/7!',
+        title: '🎯 Tủ Cơ Carbon Pro & Phấn Lơ Kamui',
+        body: 'Đang mở Bộ Sưu Tập Cơ Pro: Predator Carbon, Maple Classic, Mezz Emerald, Longoni Carom & H2S Gold Master!',
       });
-    });
-    this.interactAt(3 * TILE, 3.2 * TILE, 'Quầy giải khát', () => barHit.emit('pointerdown'));
+    };
+    const cueRackHit = this.add.zone(525, 68, 162, 44).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(cueRackHit, inspectProCues);
+    const cueSignHit = this.add.zone(549, 23, 114, 30).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(cueSignHit, inspectProCues);
+    this.interactAt(525, 114, 'Giá Cơ Carbon Pro', inspectProCues);
+
+    // 9. Interactive Zones: Twin Bottom-Corner Tufted Burgundy Chesterfield VIP Spectator Sofas
+    const cheerFromSofa = (lx: number, ly: number, sideLabel: string) => {
+      play('pop');
+      this.spawnPixelBurst(lx, ly, [0xfb7185, 0xfde047, 0x34d399], 8);
+      useUi.getState().toast({
+        kind: 'info',
+        title: `🛋️ Khu Sofa Khán Giả VIP (${sideLabel})`,
+        body: 'Ngả lưng trên ghế da Chesterfield êm ái, đặt ly cà phê trên bàn cẩm thạch và thưởng thức những đường cơ đỉnh cao!',
+      });
+    };
+    const leftSofaHit = this.add.zone(76, 365, 84, 34).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(leftSofaHit, () => cheerFromSofa(76, 358, 'Cánh Trái'));
+    this.interactAt(126, 360, 'Sofa Khán Giả VIP', () => cheerFromSofa(76, 358, 'Cánh Trái'));
+
+    const rightSofaHit = this.add
+      .zone(564, 365, 84, 34)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(rightSofaHit, () => cheerFromSofa(564, 358, 'Cánh Phải'));
+    this.interactAt(514, 360, 'Sofa Khán Giả VIP', () => cheerFromSofa(564, 358, 'Cánh Phải'));
   }
 
   private showPersonDialogue(person: BidaPerson, container: Phaser.GameObjects.Container, fromUser = true) {
@@ -2309,15 +4448,15 @@ export class BidaScene extends InteriorScene {
     }
     this.activeBubble?.destroy();
 
-    const bubble = this.add.container(container.x, container.y - 56);
+    const bubble = this.add.container(container.x, container.y - 52);
     bubble.setDepth(9999);
 
     const txt = this.add
       .text(0, 0, `"${person.dialogue}"`, {
         fontFamily: 'Inter, sans-serif',
-        fontSize: '11px',
-        color: '#e0f2fe',
-        backgroundColor: 'rgba(6, 78, 59, 0.95)',
+        fontSize: '10.5px',
+        color: '#fef9c3',
+        backgroundColor: 'rgba(26, 15, 11, 0.96)',
         padding: { x: 8, y: 5 },
         wordWrap: { width: 220 },
         align: 'center',
@@ -2334,124 +4473,623 @@ export class BidaScene extends InteriorScene {
 }
 
 export class CyberNetScene extends InteriorScene {
+  private welcomeShown = false;
+  private personContainers = new Map<string, Phaser.GameObjects.Container>();
+  private ambientGfx: Phaser.GameObjects.Graphics | null = null;
+  private ambientTimer: Phaser.Time.TimerEvent | null = null;
+  private ambientTick = 0;
+
   constructor() {
     super('cybernet');
   }
+
   protected worldSize() {
     return { width: CYBERNET_COLS * TILE, height: CYBERNET_ROWS * TILE };
   }
+
   protected blockers() {
     return CYBERNET_BLOCKERS;
   }
+
   protected matchesRoom(room: Room) {
     return room.name === 'cybernet';
   }
+
+  override create() {
+    super.create();
+    this.cameras.main.setBackgroundColor('#090d18');
+  }
+
   protected override onSelfMove(x: number, y: number) {
-    if (!this.exiting && y >= 10.4 * TILE && x >= 6.8 * TILE && x <= 9.2 * TILE) {
+    if (!this.exiting && y >= (CYBERNET_ROWS - 0.8) * TILE && x >= 8 * TILE && x <= 12 * TILE) {
       this.exiting = true;
       void net.goTown('cybernet');
     }
   }
+
+  private spawnPixelBurst(x: number, y: number, colors: readonly number[], count = 8) {
+    const reduced = useUi.getState().reducedMotion;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.45 - 0.22);
+      const dist = 10 + Math.random() * 14;
+      const size = i % 2 === 0 ? 3 : 2;
+      const color = colors[i % colors.length] ?? 0x22d3ee;
+      const spark = this.add
+        .rectangle(x + (Math.random() * 8 - 4), y + (Math.random() * 6 - 3), size, size, color)
+        .setDepth(2100);
+      if (reduced) {
+        this.time.delayedCall(260, () => spark.destroy());
+      } else {
+        this.tweens.add({
+          targets: spark,
+          x: spark.x + Math.cos(angle) * dist,
+          y: spark.y + Math.sin(angle) * dist - 10,
+          alpha: 0,
+          scale: 0.4,
+          duration: 460 + Math.random() * 220,
+          ease: 'Cubic.easeOut',
+          onComplete: () => spark.destroy(),
+        });
+      }
+    }
+  }
+
   protected buildWorld() {
+    const reducedMotion = useUi.getState().reducedMotion;
+
+    // 1. CyberNet HNT 20×13 Esports Cyber Cafe interior texture (preserve 'cybernet:interior' key!)
     const key = 'cybernet:interior';
     if (!this.textures.exists(key)) {
       this.textures.addCanvas(key, paintCyberNetInterior());
     }
     this.add.image(0, 0, key).setOrigin(0).setDepth(-10);
 
-    // 1. Ambient Cyberpunk Esports Lighting (Cyan/Neon glow)
-    ensureAtmosphereTextures(this);
+    // 1b. Ultra-crisp high-DPI (resolution: 3) Vietnamese signage overlaid cleanly on painted neon frames
+    const fontFamily = 'Inter Variable, Inter, system-ui, sans-serif';
+    // Main Neon Esports Marquee
     this.add
-      .image((CYBERNET_COLS * TILE) / 2, (CYBERNET_ROWS * TILE) / 2, 'glow:indoor')
-      .setScale(2.5)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setTint(0x06b6d4)
-      .setAlpha(0.16)
-      .setDepth(2000);
+      .text(320, 17.5, '⚡ CYBER GAME HNT · TRẢNG DÀI BIÊN HÒA ⚡', {
+        fontFamily,
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#38bdf8',
+        stroke: '#020617',
+        strokeThickness: 2,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(320, 30.5, 'RTX 4070 Ti SUPER · 280Hz FAST IPS · ESPORTS ARENA 5V5', {
+        fontFamily,
+        fontSize: '5.5px',
+        fontStyle: 'bold',
+        color: '#f472b6',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
 
-    // 2. Interactive Gaming PC Stations (VIP 01 - VIP 04)
-    const stations = [
-      { name: 'VIP 01', x: 36 + 35, y: 144 + 24 },
-      { name: 'VIP 02', x: 132 + 35, y: 144 + 24 },
-      { name: 'VIP 03', x: 236 + 35, y: 144 + 24 },
-      { name: 'VIP 04', x: 332 + 35, y: 144 + 24 },
-    ];
+    // Left Back-Wall Gold Promo Board
+    this.add
+      .text(92, 18.5, 'NẠP 50K TẶNG 20K', {
+        fontFamily,
+        fontSize: '7px',
+        fontStyle: 'bold',
+        color: '#fbbf24',
+        stroke: '#451a03',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(92, 28.5, 'QUẦY CSM · TẶNG NƯỚC', {
+        fontFamily,
+        fontSize: '5px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
 
-    for (const st of stations) {
-      // Interactive rectangle for direct mouse click / tap
-      const hit = this.add
-        .rectangle(st.x, st.y, 74, 58, 0x38bdf8, 0.001)
-        .setOrigin(0.5)
-        .setInteractive({ useHandCursor: true });
+    // Right Back-Wall Pantry Neon Board
+    this.add
+      .text(548, 18.5, 'STING & MÌ TRỨNG', {
+        fontFamily,
+        fontSize: '7px',
+        fontStyle: 'bold',
+        color: '#f87171',
+        stroke: '#450a0a',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(548, 28.5, 'PHỤC VỤ TẬN MÁY 24/7', {
+        fontFamily,
+        fontSize: '5px',
+        fontStyle: 'bold',
+        color: '#67e8f9',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Center Live Esports Ranking Jumbotron Screen
+    this.add
+      .text(320, 54.5, '🏆 BẢNG XẾP HẠNG HNT', {
+        fontFamily,
+        fontSize: '6px',
+        fontStyle: 'bold',
+        color: '#fbbf24',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+    this.add
+      .text(320, 66.5, 'TOP 1 DUY · TOP 2 LINH · TOP 3 HÙNG', {
+        fontFamily,
+        fontSize: '5px',
+        fontStyle: 'bold',
+        color: '#e0f2fe',
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Crisp South Entrance Mat Signage
+    this.add
+      .text(320, 400, '↓ LỐI RA THỊ TRẤN', {
+        fontFamily,
+        fontSize: '8px',
+        fontStyle: 'bold',
+        color: '#e0f2fe',
+        stroke: '#020617',
+        strokeThickness: 1.5,
+        resolution: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(-9);
+
+    // Micro crisp poster titles on the 4 side-wall esports posters
+    for (const [px, py, title, color] of [
+      [15, 171, 'HNT', '#fde047'],
+      [15, 295, '280Hz', '#67e8f9'],
+      [625, 171, '4070Ti', '#4ade80'],
+      [625, 295, '5V5', '#f0abfc'],
+    ] as const) {
+      this.add
+        .text(px, py, title, {
+          fontFamily,
+          fontSize: '4.5px',
+          fontStyle: 'bold',
+          color,
+          stroke: '#020617',
+          strokeThickness: 1,
+          resolution: 3,
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(-9);
+    }
+
+    // 2. All 10 Interactive Gaming PC Stations (VIP 01..04, PRO 01..04, STREAM 01..02)
+    for (const st of CYBERNET_STATION_LAYOUT) {
+      const tagColor = st.tier === 'stream' ? '#f9a8d4' : st.tier === 'vip' ? '#67e8f9' : '#c4b5fd';
+      const burstColors =
+        st.tier === 'stream'
+          ? [0xf472b6, 0xfbcfe8, 0xa855f7]
+          : st.tier === 'vip'
+            ? [0x22d3ee, 0xa5f3fc, 0x38bdf8]
+            : [0xa855f7, 0x22d3ee, 0xe879f9];
+
+      // Crisp high-DPI station tag cleanly aligned inside zone frame above each monitor bezel
+      this.add
+        .text(st.x, st.rect.y - 6.5, st.name, {
+          fontFamily,
+          fontSize: '6px',
+          fontStyle: 'bold',
+          color: tagColor,
+          stroke: '#020617',
+          strokeThickness: 1.5,
+          resolution: 3,
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(-9);
+
       const openStation = () => {
-        play('pop');
+        play('cyber_keyclick');
+        this.spawnPixelBurst(st.x, st.rect.y + 12, burstColors, 7);
         useUi.getState().setCyberStation(st.name);
+        useUi.getState().setCyberIntent(null);
         useUi.getState().setPanel('cybernet');
         useUi.getState().toast({
           kind: 'info',
           title: `🖥️ Máy Trạm ${st.name}`,
-          body: `Đã mở màn hình máy tính Windows 11 trạm ${st.name}!`,
+          body: `Đã mở màn hình Windows 11 Esports 280Hz tại trạm ${st.name}!`,
         });
       };
+
+      const hit = this.add
+        .rectangle(st.x, st.y, st.rect.w - 2, st.rect.h, 0x22d3ee, 0.001)
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true });
       onPrimaryPointerDown(hit, openStation);
-      // Keyboard 'E' proximity interaction right in front of the chair (y: 206)
-      this.interactAt(st.x, 206, `Bật máy ${st.name}`, openStation);
+      this.interactAt(st.interactX, st.interactY, `Bật máy ${st.name}`, openStation);
     }
 
-    // 3. Interactive Cashier & Top-up Counter
-    const cashierHit = this.add.zone(80, 72, 120, 48).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    onPrimaryPointerDown(cashierHit, () => {
+    // 3. Five Living Animated Esports NPCs with Below-Feet Sleek Neon Nameplates
+    this.personContainers.clear();
+    for (const person of CYBERNET_PEOPLE) {
+      const tex = `cybernet:${person.id}`;
+      if (!this.textures.exists(tex)) {
+        this.textures.addCanvas(tex, drawCyberNetPerson(person));
+      }
+
+      const container = this.add.container(person.x, person.y);
+      container.setDepth(person.y + 12);
+      this.personContainers.set(person.id, container);
+
+      const sprite = this.add.image(0, 0, tex).setOrigin(0.5, 0.7);
+      container.add(sprite);
+
+      if (!reducedMotion) {
+        this.tweens.add({
+          targets: sprite,
+          scaleY: 0.96,
+          duration: 1200 + Math.random() * 320,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+
+      // Compact dark-obsidian neon-rimmed nameplate tucked cleanly BELOW feet (ZERO overlap on monitors/banners/heads!)
+      const badgeText = this.add
+        .text(0, 19, person.name, {
+          fontFamily,
+          fontSize: '8px',
+          fontStyle: 'bold',
+          color: '#f0f9ff',
+          padding: { x: 5, y: 1.5 },
+          resolution: 3,
+        })
+        .setOrigin(0.5, 0.5);
+      const minX = TILE + 6 + badgeText.width / 2;
+      const maxX = CYBERNET_COLS * TILE - TILE - 6 - badgeText.width / 2;
+      const badgeOffsetX = Phaser.Math.Clamp(person.x, minX, maxX) - person.x;
+      badgeText.setX(badgeOffsetX);
+
+      const bw = Math.ceil(badgeText.width) + 2;
+      const bh = Math.ceil(badgeText.height) + 1;
+      const badgeBg = this.add.graphics();
+      badgeBg.fillStyle(0x091124, 0.94);
+      badgeBg.fillRoundedRect(badgeOffsetX - bw / 2, 19 - bh / 2, bw, bh, 3);
+      badgeBg.lineStyle(1, person.badgeAccent ?? 0x22d3ee, 0.92);
+      badgeBg.strokeRoundedRect(badgeOffsetX - bw / 2, 19 - bh / 2, bw, bh, 3);
+      container.add(badgeBg);
+      container.add(badgeText);
+
+      sprite.setInteractive({ useHandCursor: true });
+      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container));
+      this.interactAt(person.x, person.y, person.name, () => this.showPersonDialogue(person, container));
+    }
+
+    // Auto-welcome from Kiên Quản Lý 500ms after entering (dismissed cleanly on Escape!)
+    const kien = CYBERNET_PEOPLE.find((p) => p.id === 'kien_quan_ly');
+    const kienContainer = this.personContainers.get('kien_quan_ly');
+    if (kien && kienContainer && !this.welcomeShown) {
+      this.time.delayedCall(500, () => {
+        if (this.activeBubble || this.exiting) return;
+        this.welcomeShown = true;
+        this.showPersonDialogue(kien, kienContainer);
+      });
+    }
+
+    // 4. Live Ambient RGB Phaser Atmosphere: Pulsing Cyan/Magenta Halos + Rising Noodle Steam Wisps
+    ensureAtmosphereTextures(this);
+
+    const rgbHalos: [number, number, number, number, number][] = [
+      [184, 178, 0x22d3ee, 1.45, 0.14], // Left VIP Wing cyan glow
+      [456, 178, 0x22d3ee, 1.45, 0.14], // Right VIP Wing cyan glow
+      [184, 282, 0xe879f9, 1.45, 0.13], // Left Pro/Stream Wing magenta glow
+      [456, 282, 0xe879f9, 1.45, 0.13], // Right Pro/Stream Wing magenta glow
+      [320, 74, 0x38bdf8, 1.5, 0.16], // Center Esports Trophy Stage cyan spotlight
+    ];
+    rgbHalos.forEach(([hx, hy, tint, scale, alpha], idx) => {
+      const halo = this.add
+        .image(hx, hy, 'glow:indoor')
+        .setScale(scale)
+        .setTint(tint)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(alpha)
+        .setDepth(1990);
+      if (!reducedMotion) {
+        this.tweens.add({
+          targets: halo,
+          alpha: { from: alpha * 0.75, to: alpha * 1.35 },
+          scale: { from: scale * 0.96, to: scale * 1.06 },
+          duration: 2200 + idx * 340,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    });
+
+    // Twin marquee cyan/magenta spotlight flares flanking the main header
+    for (const [sx, tint] of [
+      [157, 0x22d3ee],
+      [483, 0xe879f9],
+    ] as const) {
+      const flare = this.add
+        .image(sx, 22, 'glow:lantern')
+        .setScale(0.45)
+        .setTint(tint)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(0.28)
+        .setDepth(1990);
+      if (!reducedMotion) {
+        this.tweens.add({
+          targets: flare,
+          alpha: { from: 0.2, to: 0.38 },
+          duration: 1700,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    }
+
+    // Single lightweight live ambient Graphics layer (monitor gameplay flashes, scrolling stream chat,
+    // LIVE dot, runway/fridge/stage RGB shimmer & rising noodle steam — 100% skipped under reducedMotion!)
+    if (!reducedMotion) {
+      this.ambientTick = 0;
+      this.ambientGfx = this.add.graphics().setDepth(-8);
+      this.renderCyberAmbientFrame(0);
+      this.ambientTimer = this.time.addEvent({
+        delay: 140,
+        loop: true,
+        callback: () => {
+          this.ambientTick += 1;
+          this.renderCyberAmbientFrame(this.ambientTick);
+        },
+      });
+    }
+
+    bindSceneCleanup(this, () => {
+      this.ambientTimer?.remove(false);
+      this.ambientTimer = null;
+      this.ambientGfx?.destroy();
+      this.ambientGfx = null;
+      this.personContainers.clear();
+    });
+
+    // 5. Interactive Station: Sân Khấu & Bảng Xếp Hạng HNT -> Dispatches REAL CyberEsportsModal!
+    const openEsportsArena = () => {
       play('coin');
+      this.spawnPixelBurst(320, 68, [0x22d3ee, 0xfbbf24, 0xe879f9, 0xffffff], 10);
+      window.dispatchEvent(new CustomEvent('cozy:open-venue-activity', { detail: { venue: 'cybernet' } }));
+    };
+    const stageHit = this.add.zone(320, 68, 224, 46).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(stageHit, openEsportsArena);
+    this.interactAt(320, 114, 'Luyện phản xạ Esports HNT', openEsportsArena);
+
+    // 6. Zero-Dead-End Station: Quầy Thu Ngân CSM (Left Counter & Promo Sign -> Opens Specs & Rates App!)
+    const triggerCashier = () => {
+      play('coin');
+      this.spawnPixelBurst(114, 72, [0xfbbf24, 0x22d3ee, 0xfef08a], 8);
+      useUi.getState().setCyberStation('QUẦY CSM');
+      useUi.getState().setCyberIntent({ app: 'specs' });
+      useUi.getState().setPanel('cybernet');
       useUi.getState().toast({
         kind: 'info',
-        title: '💳 Quầy Thu Ngân & Nạp Tiền CSM',
-        body: 'Cyber Game HNT Trảng Dài: Nạp 50k tặng 20k, miễn phí đồ uống! Máy Core i7 14700K + RTX 4070.',
+        title: '💳 Quầy Thu Ngân & Nạp Giờ CSM',
+        body: 'Cyber Game HNT Trảng Dài: Nạp 50k tặng 20k! Đang mở Bảng Cấu Hình & Bảng Giá RTX 4070 Ti SUPER · 280Hz.',
       });
-    });
-    this.interactAt(80, 88, 'Quầy thu ngân', () => cashierHit.emit('pointerdown'));
+    };
+    const cashierHit = this.add.zone(114, 72, 162, 44).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(cashierHit, triggerCashier);
+    const promoSignHit = this.add
+      .zone(92, 23, 112, 30)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(promoSignHit, triggerCashier);
+    this.interactAt(74, 114, 'Quầy Thu Ngân CSM', triggerCashier);
 
-    // 4. Interactive Pantry, Drinks Fridge & Noodle Bar
-    const pantryHit = this.add.zone(360, 72, 140, 50).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    onPrimaryPointerDown(pantryHit, () => {
-      play('pop');
+    // 7. Zero-Dead-End Station: Quầy Mì Trứng & Tủ Sting (Right Counter & Pantry Sign -> Opens Food & Drink App!)
+    const triggerNoodleBar = () => {
+      play('cyber_order');
+      this.spawnPixelBurst(538, 68, [0xef4444, 0xf59e0b, 0xfef08a, 0x22d3ee], 10);
+      useUi.getState().setCyberStation('BẾP NET HNT');
+      useUi.getState().setCyberIntent({ app: 'food' });
+      useUi.getState().setPanel('cybernet');
       useUi.getState().toast({
         kind: 'reward',
-        title: '🍜 Bếp Mì & Tủ Sting Ướp Lạnh',
-        body: 'Sting dâu lạnh buốt & mì xào bò thơm phức! Bạn có thể bấm gọi món ngay trên máy tính phòng net.',
+        title: '🍜 Quầy Mì Trứng & Tủ Sting HNT',
+        body: 'Đang mở Menu Gọi Món 24/7 — Mì xào bò 2 trứng ốp la lòng đào & Sting dâu ướp lạnh!',
       });
-    });
-    this.interactAt(360, 88, 'Bếp mì & tủ nước', () => pantryHit.emit('pointerdown'));
+    };
+    const pantryHit = this.add.zone(526, 72, 162, 44).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(pantryHit, triggerNoodleBar);
+    const pantrySignHit = this.add
+      .zone(548, 23, 112, 30)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(pantrySignHit, triggerNoodleBar);
+    this.interactAt(570, 114, 'Quầy Mì Trứng & Tủ Sting', triggerNoodleBar);
 
-    // 5. Interactive NPCs
-    for (const person of CYBERNET_PEOPLE) {
-      const tex = 'cybernet:' + person.id;
-      if (!this.textures.exists(tex)) this.textures.addCanvas(tex, drawCyberNetPerson(person));
-      const sprite = this.add
-        .image(person.x, person.y, tex)
-        .setOrigin(0.5, 0.7)
-        .setDepth(person.y + 12);
-      const badgeText = this.add
-        .text(person.x, person.y - 38, person.name, {
-          fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-          fontSize: '8.5px',
-          fontStyle: 'bold',
-          color: '#e0f2fe',
-          backgroundColor: 'rgba(15, 23, 42, 0.9)',
-          padding: { x: 5, y: 2 },
-          resolution: 2,
-        })
-        .setOrigin(0.5)
-        .setDepth(person.y + 13);
-      const minX = 12 + badgeText.width / 2;
-      const maxX = CYBERNET_COLS * TILE - 12 - badgeText.width / 2;
-      badgeText.setX(Phaser.Math.Clamp(person.x, minX, maxX));
-      const talk = () => {
-        play('pop');
-        useUi.getState().openNpcDialogue(person.id);
-      };
-      sprite.setInteractive({ useHandCursor: true });
-      onPrimaryPointerDown(sprite, talk);
-      this.interactAt(person.x, person.y, person.name, talk);
+    // 8. Interactive Station: Twin Bottom-Corner Neon Lounge Sofas
+    const relaxAtLounge = (lx: number, ly: number, sideLabel: string) => {
+      play('pop');
+      this.spawnPixelBurst(lx, ly, [0x22d3ee, 0xe879f9, 0x34d399], 8);
+      useUi.getState().toast({
+        kind: 'info',
+        title: `🛋️ Góc Sofa Nghỉ Ngơi (${sideLabel})`,
+        body: 'Thả lỏng cổ tay, nhấp ngụm Sting mát lạnh và chém gió cùng đồng đội trước khi bấm tìm trận rank tiếp theo!',
+      });
+    };
+    const leftLoungeHit = this.add
+      .zone(74, 364, 76, 36)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(leftLoungeHit, () => relaxAtLounge(74, 356, 'Cánh Trái'));
+    this.interactAt(118, 360, 'Góc Sofa Nghỉ Ngơi', () => relaxAtLounge(74, 356, 'Cánh Trái'));
+
+    const rightLoungeHit = this.add
+      .zone(566, 364, 76, 36)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(rightLoungeHit, () => relaxAtLounge(566, 356, 'Cánh Phải'));
+    this.interactAt(522, 360, 'Góc Sofa Nghỉ Ngơi', () => relaxAtLounge(566, 356, 'Cánh Phải'));
+  }
+
+  private showPersonDialogue(person: CyberNetPerson, container: Phaser.GameObjects.Container) {
+    play('pop');
+    useUi.getState().openNpcDialogue(person.id);
+    this.activeBubble?.destroy();
+
+    const bubble = this.add.container(container.x, container.y - 52);
+    bubble.setDepth(9999);
+
+    const txt = this.add
+      .text(0, 0, `"${person.dialogue}"`, {
+        fontFamily: 'Inter, sans-serif',
+        fontSize: '10.5px',
+        color: '#e0f2fe',
+        backgroundColor: 'rgba(9, 17, 36, 0.96)',
+        padding: { x: 8, y: 5 },
+        wordWrap: { width: 216 },
+        align: 'center',
+        resolution: 2,
+      })
+      .setOrigin(0.5, 0.5);
+
+    bubble.add(txt);
+    this.containBubble(bubble, txt);
+    this.activeBubble = bubble;
+
+    this.expireBubble(bubble);
+  }
+
+  /** Lightweight 7Hz single-Graphics pass for monitor gameplay flashes, stream chat/LIVE dot, RGB shimmer & noodle steam */
+  private renderCyberAmbientFrame(tick: number) {
+    const g = this.ambientGfx;
+    if (!g || !this.sys || !this.sys.displayList || !this.scene.isActive()) return;
+    g.clear();
+
+    const chatPalette = [0xf472b6, 0x22d3ee, 0xfde047, 0x4ade80, 0xe879f9, 0x38bdf8] as const;
+
+    // 1. Live gameplay flashes, scrolling streamer chat & blinking LIVE indicator across all 10 PC monitors
+    CYBERNET_STATION_LAYOUT.forEach((st, idx) => {
+      const { x, y } = st.rect;
+      const phase = (tick + idx * 5) % 16;
+
+      if (st.tier === 'stream') {
+        // Gameplay flicker on main stream screen
+        g.fillStyle(phase % 2 === 0 ? 0x67e8f9 : 0xfde047, 0.55);
+        g.fillRect(x + 10 + (phase % 8), y + 5 + (phase % 3), 3, 2);
+
+        // Blinking crimson LIVE indicator dot in facecam PiP box
+        const liveOn = (tick + idx * 2) % 8 < 5;
+        g.fillStyle(liveOn ? 0xff2a55 : 0x450a0a, liveOn ? 0.96 : 0.7);
+        g.fillRect(x + 23, y + 9, 2, 2);
+        if (liveOn) {
+          g.fillStyle(0xfda4af, 0.75);
+          g.fillRect(x + 23, y + 9, 1, 1);
+        }
+
+        // Scrolling colorful viewer chat lines on vertical side chat monitor
+        g.fillStyle(0x0c1324, 0.95);
+        g.fillRect(x + 34, y + 3, 9, 12);
+        const scroll = Math.floor((tick + idx * 3) / 2);
+        for (let row = 0; row < 5; row++) {
+          const ci = (row + scroll) % chatPalette.length;
+          const lineW = 4 + ((row * 3 + scroll) % 4);
+          g.fillStyle(chatPalette[ci]!, 0.9);
+          g.fillRect(x + 35, y + 4 + row * 2, lineW, 1);
+        }
+      } else if (st.tier === 'vip') {
+        if (idx % 2 === 0) {
+          // MOBA spell clash spark + minimap ping
+          g.fillStyle(phase % 3 === 0 ? 0xfef08a : 0x67e8f9, 0.72);
+          g.fillRect(x + 25 + (phase % 14), y + 6 + (phase % 4), 3, 2);
+          g.fillStyle(0x38bdf8, 0.8);
+          g.fillRect(x + 48 + (phase % 4), y + 10 + (phase % 3), 1, 1);
+        } else {
+          // Valorant FPS muzzle spark / crosshair reticle pulse
+          if (phase % 5 < 2) {
+            g.fillStyle(0xfef08a, 0.8);
+            g.fillRect(x + 35, y + 7, 3, 2);
+          }
+          g.fillStyle(0x22d3ee, 0.6);
+          g.fillRect(x + 36, y + 7, 1, 3);
+        }
+        // Subtle RGB cooling fan highlight on RTX 4070 Ti SUPER glass tower
+        const fanColors = [0x67e8f9, 0xd8b4fe, 0xf9a8d4] as const;
+        const activeFan = (tick + idx) % 3;
+        g.fillStyle(fanColors[activeFan]!, 0.75);
+        g.fillRect(x + 78, y + 5 + activeFan * 5, 3, 2);
+      } else {
+        // PRO 280Hz Fast-IPS combat flash + compact tower RGB fan pulse
+        g.fillStyle(phase % 2 === 0 ? 0xfbbf24 : 0x38bdf8, 0.65);
+        g.fillRect(x + 11 + (phase % 16), y + 5 + (phase % 5), 3, 2);
+        const fanRow = (tick + idx) % 2;
+        g.fillStyle(fanRow === 0 ? 0xe9d5ff : 0xa5f3fc, 0.65);
+        g.fillRect(x + 45, y + 5 + fanRow * 7, 3, 3);
+      }
+    });
+
+    // 2. Breathing RGB strip shimmer along central runway rails, active chevron, championship stage & 3-tier fridge
+    const pulse = 0.5 + 0.5 * Math.sin(tick * 0.35);
+    // Sliding specular pulse glints gliding north up both runway cyan tubes
+    for (let i = 0; i < 3; i++) {
+      const py = 374 - ((tick * 5 + i * 92) % 268);
+      g.fillStyle(0xffffff, 0.55);
+      g.fillRect(275, py, 3, 14);
+      g.fillRect(362, py, 3, 14);
+      g.fillStyle(0x22d3ee, 0.3);
+      g.fillRect(273, py - 2, 7, 18);
+      g.fillRect(360, py - 2, 7, 18);
+    }
+    // Sequential glowing wave on central runway chevrons pointing toward Championship Stage
+    const chevrons = [362, 334, 306, 126] as const;
+    const activeChev = chevrons[Math.floor(tick / 4) % chevrons.length]!;
+    g.fillStyle(0xf8fafc, 0.62);
+    g.fillRect(317, activeChev, 6, 2);
+    g.fillStyle(0x67e8f9, 0.45);
+    g.fillRect(313, activeChev + 2, 4, 2);
+    g.fillRect(323, activeChev + 2, 4, 2);
+
+    // Championship stage gold trim breathing shimmer + live jumbotron equalizer motion
+    g.fillStyle(0xfef08a, 0.14 + pulse * 0.24);
+    g.fillRect(205, 79, 230, 2);
+    for (let b = 0; b < 18; b++) {
+      const bh = 1 + ((tick + b * 3) % 4);
+      const bc = b % 3 === 0 ? 0x22d3ee : b % 3 === 1 ? 0xe879f9 : 0xfbbf24;
+      g.fillStyle(0x060c1a, 0.92);
+      g.fillRect(263 + b * 6, 71, 4, 5);
+      g.fillStyle(bc, 0.88);
+      g.fillRect(263 + b * 6, 76 - bh, 4, bh);
+    }
+
+    // 3-tier beverage fridge chilled LED breathing sheen + induction stove warm ring glow
+    g.fillStyle(0xe0f2fe, 0.16 + pulse * 0.3);
+    g.fillRect(451, 48, 58, 2);
+    g.fillStyle(0xf97316, 0.18 + (1 - pulse) * 0.2);
+    g.fillCircle(538, 68, 12);
+
+    // 3. Rising translucent white noodle-steam wisps above induction cooker (538, 62)
+    for (let i = 0; i < 4; i++) {
+      const progress = (tick * 0.065 + i * 0.25) % 1;
+      const sx = 538 + Math.sin(progress * Math.PI * 2 + i * 1.7) * 3.8 + (i - 1.5) * 1.3;
+      const sy = 62 - progress * 20;
+      const radius = 1.4 + progress * 2.3;
+      const alpha = Math.sin(progress * Math.PI) * 0.42;
+      g.fillStyle(0xfff7ed, alpha);
+      g.fillCircle(sx, sy, radius);
     }
   }
 }
@@ -2537,6 +5175,7 @@ export class FarmScene extends WorldScene {
       Math.max(width, vw),
       Math.max(height, vh),
     );
+    if (!this.layer?.self) cam.centerOn(vw / 2, vh / 2);
   }
 
   protected override onSelfMove(x: number, y: number) {
@@ -2558,10 +5197,17 @@ export class FarmScene extends WorldScene {
   }
 
   protected override onBind(room: Room) {
+    if (this.layer?.self) {
+      this.cameras.main.startFollow(this.layer.self.container, false, 0.16, 0.16);
+    }
+    this.cameras.main.setRoundPixels(false);
     this.farmWorld?.onBind(room);
   }
 
   override update(time: number, delta: number) {
+    if (this.cameras.main.roundPixels) {
+      this.cameras.main.setRoundPixels(false);
+    }
     super.update(time, delta);
     this.farmWorld?.update(time, delta);
   }
@@ -2647,6 +5293,7 @@ export class FarmValleyScene extends WorldScene {
       Math.max(width, vw),
       Math.max(height, vh),
     );
+    if (!this.layer?.self) cam.centerOn(vw / 2, vh / 2);
   }
 
   protected override onSelfMove(x: number, y: number) {
@@ -2668,10 +5315,17 @@ export class FarmValleyScene extends WorldScene {
   }
 
   protected override onBind(room: Room) {
+    if (this.layer?.self) {
+      this.cameras.main.startFollow(this.layer.self.container, false, 0.16, 0.16);
+    }
+    this.cameras.main.setRoundPixels(false);
     this.farmWorld?.onBind(room);
   }
 
   override update(time: number, delta: number) {
+    if (this.cameras.main.roundPixels) {
+      this.cameras.main.setRoundPixels(false);
+    }
     super.update(time, delta);
     this.farmWorld?.update(time, delta);
   }
@@ -2706,6 +5360,7 @@ export class OceanScene extends WorldScene {
     this.lastOceanZone = null;
     this.interactions = [];
     super.create();
+    this.cameras.main.setBackgroundColor('#1f4b46');
 
     this.interactionHint = this.add
       .text(0, 0, '', {
@@ -2866,7 +5521,7 @@ export class OceanScene extends WorldScene {
       .image(0, 0, texKey)
       .setName('river:bridge-deck')
       .setOrigin(0)
-      .setCrop(0, RIVER_BRIDGE.top - 32, OCEAN_WIDTH, RIVER_BRIDGE.bottom - RIVER_BRIDGE.top + 56)
+      .setCrop(0, RIVER_BRIDGE.top - 48, OCEAN_WIDTH, RIVER_BRIDGE.bottom - RIVER_BRIDGE.top + 80)
       .setDepth(1100);
     this.bridgeClock = { server: 0, received: 0 };
     this.bridgeTraffic = new BridgeTraffic(this);

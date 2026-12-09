@@ -16,6 +16,10 @@ export class SteamboatLights {
   private glow: Phaser.GameObjects.Image;
   private reflection: Phaser.GameObjects.Image;
   private lantern: Phaser.GameObjects.Graphics;
+  private lastLightCheckAt = -Infinity;
+  private lastSolarHour = -1;
+  private cachedIntensity = 0;
+  private lastLanternAlpha = -1;
 
   constructor(scene: Phaser.Scene) {
     if (!scene.textures.exists(GLOW_TEXTURE)) {
@@ -74,9 +78,17 @@ export class SteamboatLights {
 
     const { weather, reducedMotion } = useUi.getState();
     const hour = weather.solarHour;
-    const fallsIntoTwilightOrNight = hour >= 16.75 || hour < 8;
-    const brightness = calculateBienHoaLighting(hour, weather).lampBrightness;
-    const intensity = fallsIntoTwilightOrNight ? Phaser.Math.Clamp(brightness, 0, 1) : 0;
+    // Cache Bien Hoa lighting calculation at 2Hz (500ms) or immediately on solarHour change
+    if (time - this.lastLightCheckAt >= 500 || hour !== this.lastSolarHour) {
+      this.lastLightCheckAt = time;
+      this.lastSolarHour = hour;
+      const fallsIntoTwilightOrNight = hour >= 16.75 || hour < 8;
+      const brightness = fallsIntoTwilightOrNight
+        ? calculateBienHoaLighting(hour, weather).lampBrightness
+        : 0;
+      this.cachedIntensity = fallsIntoTwilightOrNight ? Phaser.Math.Clamp(brightness, 0, 1) : 0;
+    }
+    const intensity = this.cachedIntensity;
     if (intensity < 0.035) {
       this.hide();
       return;
@@ -102,10 +114,16 @@ export class SteamboatLights {
       .setAlpha(0.28 * intensity * flicker)
       .setVisible(true);
 
-    this.lantern.clear();
-    this.lantern.fillStyle(0xffc85d, 0.55 * intensity).fillCircle(lampX, lampY, 5);
-    this.lantern.fillStyle(0xfff2c0, 0.95 * intensity).fillCircle(lampX, lampY, 2.5);
-    this.lantern.setVisible(true);
+    // Draw lantern core in local coordinates (0, 0) and move via setPosition;
+    // only clear & rebuild geometry when brightness meaningfully shifts (>= 0.02).
+    this.lantern.setPosition(lampX, lampY);
+    if (!this.lantern.visible || Math.abs(intensity - this.lastLanternAlpha) >= 0.02) {
+      this.lastLanternAlpha = intensity;
+      this.lantern.clear();
+      this.lantern.fillStyle(0xffc85d, 0.55 * intensity).fillCircle(0, 0, 5);
+      this.lantern.fillStyle(0xfff2c0, 0.95 * intensity).fillCircle(0, 0, 2.5);
+      this.lantern.setVisible(true);
+    }
   }
 
   hide() {
@@ -115,6 +133,7 @@ export class SteamboatLights {
       this.lantern.clear();
       this.lantern.setVisible(false);
     }
+    this.lastLanternAlpha = -1;
   }
 
   destroy() {

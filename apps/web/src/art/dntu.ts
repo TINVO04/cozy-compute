@@ -146,7 +146,7 @@ function oval(ctx: CanvasRenderingContext2D, color: string, cx: number, cy: numb
   ctx.fill();
 }
 
-/** Draws realistic paved roads with individual stone pavers, mortar seams, and stone curbs */
+/** Draws realistic paved roads with stone pavers, mortar seams, limestone curbs & optional ceremonial edging */
 function drawPavedRoad(
   ctx: CanvasRenderingContext2D,
   rx: number,
@@ -154,9 +154,13 @@ function drawPavedRoad(
   rw: number,
   rh: number,
   seed = 42,
+  ceremonial = false,
 ) {
   const rng = mulberry(seed);
-  r(ctx, '#8e8467', rx - 2, ry - 2, rw + 4, rh + 4);
+  // Subtle botanical shadow & double-toned limestone curb
+  r(ctx, 'rgba(35, 52, 28, 0.24)', rx - 3, ry - 3, rw + 6, rh + 6);
+  r(ctx, '#7a7157', rx - 2, ry - 2, rw + 4, rh + 4);
+  r(ctx, '#cfc3a1', rx - 1, ry - 1, rw + 2, rh + 2);
   r(ctx, '#d4caa9', rx, ry, rw, rh);
 
   for (let y = ry; y < ry + rh - 4; y += 8) {
@@ -164,15 +168,28 @@ function drawPavedRoad(
       const isAlt = ((y - ry) / 8) % 2 === 1;
       const ox = isAlt ? x + 6 : x;
       if (ox + 10 > rx + rw) continue;
-      const paverColor = rng() > 0.5 ? '#eee4c9' : rng() > 0.3 ? '#e5dab9' : '#dfd2af';
-      r(ctx, '#b7ab8b', ox, y, 11, 7);
+      const roll = rng();
+      const paverColor =
+        roll > 0.65 ? '#f2e8ce' : roll > 0.35 ? '#e7dcbe' : roll > 0.14 ? '#dfd2af' : '#eadec0';
+      r(ctx, '#b2a685', ox, y, 11, 7);
       r(ctx, paverColor, ox + 1, y + 1, 9, 5);
-      r(ctx, '#fef9e7', ox + 1, y + 1, 9, 1);
+      r(ctx, '#fffbeb', ox + 1, y + 1, 9, 1);
+    }
+  }
+
+  // Ceremonial sandstone-and-terracotta promenade bands along the Grand Boulevard
+  if (ceremonial && rh >= 4 * TILE) {
+    for (const bandY of [ry + 6, ry + rh - 10]) {
+      r(ctx, '#a64d2b', rx + 2, bandY, rw - 4, 4);
+      r(ctx, '#d97736', rx + 2, bandY + 1, rw - 4, 2);
+      for (let bx = rx + 6; bx < rx + rw - 8; bx += 16) {
+        r(ctx, '#fef3c7', bx, bandY + 1, 6, 2);
+      }
     }
   }
 }
 
-/** Draws flower beds with terracotta brick edging and blooming flowers */
+/** Draws sculpted flower beds with stepped terracotta brick edging and layered blooming flowers */
 function drawFlowerBed(
   ctx: CanvasRenderingContext2D,
   fx: number,
@@ -182,18 +199,30 @@ function drawFlowerBed(
   seed = 7,
 ) {
   const rng = mulberry(seed);
-  r(ctx, '#7c2d12', fx - 2, fy - 2, fw + 4, fh + 4);
+  r(ctx, 'rgba(28, 36, 20, 0.3)', fx - 3, fy - 1, fw + 6, fh + 5);
+  r(ctx, '#6e260e', fx - 2, fy - 2, fw + 4, fh + 4);
   r(ctx, '#c2410c', fx - 1, fy - 1, fw + 2, fh + 2);
-  r(ctx, '#2d4529', fx, fy, fw, fh);
-  r(ctx, '#3f6339', fx + 1, fy + 1, fw - 2, fh - 2);
+  r(ctx, '#ea580c', fx - 1, fy - 1, fw + 2, 1);
+  // Subtle brick joints along rim
+  for (let bx = fx + 6; bx < fx + fw; bx += 8) {
+    r(ctx, '#7c2d12', bx, fy - 2, 1, 2);
+    r(ctx, '#7c2d12', bx, fy + fh, 1, 2);
+  }
+  r(ctx, '#263d22', fx, fy, fw, fh);
+  r(ctx, '#385d33', fx + 1, fy + 1, fw - 2, fh - 2);
 
-  for (let i = 0; i < (fw * fh) / 36; i++) {
-    const px = fx + 3 + rng() * (fw - 6);
-    const py = fy + 3 + rng() * (fh - 6);
-    const flowerColor = ['#ef4444', '#f43f5e', '#facc15', '#fb923c', '#ffffff'][Math.floor(rng() * 5)]!;
-    oval(ctx, '#16a34a', px, py, 3, 2.5);
-    r(ctx, flowerColor, px - 1, py - 1, 3, 3);
-    r(ctx, '#fef08a', px, py, 1, 1);
+  // Leafy foliage clusters + vivid multi-petal blossoms
+  const count = Math.max(8, Math.floor((fw * fh) / 28));
+  for (let i = 0; i < count; i++) {
+    const px = fx + 3 + rng() * Math.max(2, fw - 6);
+    const py = fy + 2 + rng() * Math.max(2, fh - 4);
+    const flowerColor = ['#ef4444', '#f43f5e', '#facc15', '#fb923c', '#ffffff', '#f472b6'][
+      Math.floor(rng() * 6)
+    ]!;
+    oval(ctx, '#15803d', px, py, 3.5, 2.5);
+    oval(ctx, '#22c55e', px - 0.5, py - 0.5, 2.2, 1.5);
+    r(ctx, flowerColor, px - 1.5, py - 1.5, 3, 3);
+    r(ctx, '#fef08a', px - 0.5, py - 0.5, 1, 1);
   }
 }
 
@@ -209,30 +238,33 @@ export function paintDntuGround(): HTMLCanvasElement {
 
   const rng = mulberry(2026);
 
-  // 1. Lush Green Lawn Base
-  r(ctx, '#82aa67', 0, 0, DNTU_W, DNTU_H);
+  // 1. Lush Sunlit Campus Lawn Base with dappled glades & clover tufts
+  r(ctx, '#7da762', 0, 0, DNTU_W, DNTU_H);
 
-  for (let i = 0; i < 90; i++) {
-    oval(
-      ctx,
-      i % 2 === 0 ? '#8eb872' : '#769f5c',
-      rng() * DNTU_W,
-      rng() * DNTU_H,
-      40 + rng() * 80,
-      25 + rng() * 45,
-    );
+  // Layered organic tonal patches (warm sunlit pools & cool shaded hollows)
+  for (let i = 0; i < 110; i++) {
+    const tone = i % 3 === 0 ? '#8fba71' : i % 3 === 1 ? '#729c58' : '#96c278';
+    oval(ctx, tone, rng() * DNTU_W, rng() * DNTU_H, 36 + rng() * 78, 22 + rng() * 44);
+  }
+  // Soft warm golden afternoon sunlight pools across the grounds
+  for (let i = 0; i < 28; i++) {
+    oval(ctx, 'rgba(254, 243, 199, 0.11)', rng() * DNTU_W, rng() * DNTU_H, 34 + rng() * 58, 18 + rng() * 34);
   }
 
-  for (let i = 0; i < 5000; i++) {
+  // Fine dual-tone grass blades & occasional delicate campus lawn clover flowers
+  for (let i = 0; i < 5600; i++) {
     const gx = Math.floor(rng() * DNTU_W);
     const gy = Math.floor(rng() * DNTU_H);
-    r(ctx, rng() > 0.5 ? '#9ac57c' : '#6b9253', gx, gy, 1, 2);
-    if (i % 4 === 0) r(ctx, '#a6d187', gx + 2, gy + 1, 1, 2);
+    r(ctx, rng() > 0.5 ? '#9bc77e' : '#658c4d', gx, gy, 1, 2);
+    if (i % 4 === 0) r(ctx, '#aad48c', gx + 2, gy + 1, 1, 2);
+    if (i % 42 === 0) {
+      r(ctx, i % 84 === 0 ? '#fef9c3' : '#ffffff', gx, gy, 2, 2);
+    }
   }
 
   // 2. PAVED PROMENADES & ROADS
   // Grand Boulevard connecting Gate 1 through the Grand Archway into Sân Trường:
-  drawPavedRoad(ctx, 23 * TILE, 15.5 * TILE, 25 * TILE, 7.5 * TILE, 101);
+  drawPavedRoad(ctx, 23 * TILE, 15.5 * TILE, 25 * TILE, 7.5 * TILE, 101, true);
 
   drawPavedRoad(ctx, 35.5 * TILE, 2 * TILE, 3.5 * TILE, 28 * TILE, 102);
   drawPavedRoad(ctx, 12 * TILE, 15 * TILE, 25 * TILE, 3.2 * TILE, 103);
@@ -259,30 +291,100 @@ export function paintDntuGround(): HTMLCanvasElement {
     }
   }
 
-  // 3. KHU A GRAND COURTYARD (Sân Trong Khu A)
+  // 3. KHU A GRAND COURTYARD (Sân Trong Khu A — Ornamental Terracotta-Gold Mosaic Plaza)
   const courtX = 25 * TILE + 8;
   const courtY = 13 * TILE + 2;
   const courtW = 10 * TILE - 16;
   const courtH = 10 * TILE - 4;
 
+  // Perimeter stone curb & warm terracotta-gold mosaic framing border
+  r(ctx, '#7a7157', courtX - 2, courtY - 2, courtW + 4, courtH + 4);
   r(ctx, '#d4caa9', courtX, courtY, courtW, courtH);
   for (let cy = courtY; cy < courtY + courtH; cy += 16) {
     for (let cx = courtX; cx < courtX + courtW; cx += 16) {
-      const isAlt = (Math.floor((cx - courtX) / 16) + Math.floor((cy - courtY) / 16)) % 2 === 0;
-      r(ctx, isAlt ? '#eee4c9' : '#e2d7b5', cx + 1, cy + 1, 14, 14);
-      r(ctx, '#fff9e6', cx + 2, cy + 2, 12, 1);
+      const colIdx = Math.floor((cx - courtX) / 16);
+      const rowIdx = Math.floor((cy - courtY) / 16);
+      const isAlt = (colIdx + rowIdx) % 2 === 0;
+      r(ctx, isAlt ? '#f0e7cd' : '#e4dab9', cx + 1, cy + 1, 14, 14);
+      r(ctx, '#fffbf0', cx + 2, cy + 2, 12, 1);
+      // Subtle granite corner diamond dot on alternating tiles
+      if ((colIdx + rowIdx) % 4 === 0) {
+        r(ctx, '#d8cba6', cx + 7, cy + 7, 2, 2);
+      }
     }
   }
 
-  // Central Compass Star Emblem
+  // Ornamental double mosaic border framing Khu A Courtyard
+  r(ctx, '#9a3412', courtX + 6, courtY + 14, courtW - 12, 3);
+  r(ctx, '#9a3412', courtX + 6, courtY + courtH - 17, courtW - 12, 3);
+  r(ctx, '#9a3412', courtX + 6, courtY + 14, 3, courtH - 28);
+  r(ctx, '#9a3412', courtX + courtW - 9, courtY + 14, 3, courtH - 28);
+  r(ctx, '#eab308', courtX + 7, courtY + 15, courtW - 14, 1);
+  r(ctx, '#eab308', courtX + 7, courtY + courtH - 16, courtW - 14, 1);
+  r(ctx, '#eab308', courtX + 7, courtY + 15, 1, courtH - 30);
+  r(ctx, '#eab308', courtX + courtW - 8, courtY + 15, 1, courtH - 30);
+  // Decorative corner courtyard rosettes
+  for (const [rx, ry] of [
+    [courtX + 12, courtY + 20],
+    [courtX + courtW - 16, courtY + 20],
+    [courtX + 12, courtY + courtH - 24],
+    [courtX + courtW - 16, courtY + courtH - 24],
+  ]) {
+    r(ctx, '#b91c1c', rx!, ry!, 6, 6);
+    r(ctx, '#fef08a', rx! + 1, ry! + 1, 4, 4);
+    r(ctx, '#b91c1c', rx! + 2, ry! + 2, 2, 2);
+  }
+
+  // Central Ornamental Terracotta-Gold Mosaic Compass Ring & DNTU Seal
   const midCourtx = courtX + courtW / 2;
   const midCourty = courtY + courtH / 2;
-  oval(ctx, '#7c2d12', midCourtx, midCourty, 38, 38);
-  oval(ctx, '#b91c1c', midCourtx, midCourty, 36, 36);
-  oval(ctx, '#fef08a', midCourtx, midCourty, 32, 32);
-  oval(ctx, '#b91c1c', midCourtx, midCourty, 28, 28);
-  ctx.font = '900 9px sans-serif';
-  ctx.fillStyle = '#ffffff';
+  // Outer radial travertine & gold mosaic apron
+  oval(ctx, '#c7b993', midCourtx, midCourty, 64, 64);
+  oval(ctx, '#f5ecd4', midCourtx, midCourty, 61, 61);
+  oval(ctx, '#b45309', midCourtx, midCourty, 55, 55);
+  oval(ctx, '#fef3c7', midCourtx, midCourty, 53, 53);
+  oval(ctx, '#e7dab6', midCourtx, midCourty, 48, 48);
+
+  // 8-point golden-terracotta compass star rays radiating from the DNTU medallion
+  for (let i = 0; i < 8; i++) {
+    const angle = (i * Math.PI) / 4;
+    const isCardinal = i % 2 === 0;
+    const tipR = isCardinal ? 58 : 49;
+    const sideR = 34;
+    const spread = isCardinal ? 0.16 : 0.12;
+    ctx.fillStyle = isCardinal ? '#b91c1c' : '#d97706';
+    ctx.beginPath();
+    ctx.moveTo(midCourtx + Math.cos(angle) * tipR, midCourty + Math.sin(angle) * tipR);
+    ctx.lineTo(midCourtx + Math.cos(angle + spread) * sideR, midCourty + Math.sin(angle + spread) * sideR);
+    ctx.lineTo(midCourtx + Math.cos(angle - spread) * sideR, midCourty + Math.sin(angle - spread) * sideR);
+    ctx.closePath();
+    ctx.fill();
+    // Bright gold highlight facet on each compass ray
+    ctx.fillStyle = isCardinal ? '#facc15' : '#fde68a';
+    ctx.beginPath();
+    ctx.moveTo(midCourtx + Math.cos(angle) * (tipR - 3), midCourty + Math.sin(angle) * (tipR - 3));
+    ctx.lineTo(
+      midCourtx + Math.cos(angle + spread * 0.45) * (sideR + 2),
+      midCourty + Math.sin(angle + spread * 0.45) * (sideR + 2),
+    );
+    ctx.lineTo(midCourtx + Math.cos(angle) * (sideR + 1), midCourty + Math.sin(angle) * (sideR + 1));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Concentric DNTU Academic Emblem Seal
+  oval(ctx, '#7c2d12', midCourtx, midCourty, 40, 40);
+  oval(ctx, '#ca8a04', midCourtx, midCourty, 38, 38);
+  oval(ctx, '#b91c1c', midCourtx, midCourty, 35, 35);
+  oval(ctx, '#fef08a', midCourtx, midCourty, 31, 31);
+  oval(ctx, '#991b1b', midCourtx, midCourty, 28, 28);
+  // Subtle gold laurel dots around seal perimeter
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI * 2) / 12;
+    r(ctx, '#fef08a', midCourtx + Math.cos(a) * 32.5 - 1, midCourty + Math.sin(a) * 32.5 - 1, 2, 2);
+  }
+  ctx.font = '900 10px "Inter Variable", Inter, sans-serif';
+  ctx.fillStyle = '#fef9c3';
   ctx.textAlign = 'center';
   ctx.fillText('DNTU', midCourtx, midCourty + 3.5);
 
@@ -402,22 +504,51 @@ export function paintDntuGround(): HTMLCanvasElement {
     }
   }
 
-  // Công Viên DNTU
+  // Công Viên DNTU & Refined Park Fountain Tile Plaza
   const parkX = 14 * TILE;
   const parkY = 1 * TILE;
   const parkW = 10 * TILE;
   const parkH = 5.5 * TILE;
-  oval(ctx, '#8ab86e', parkX + parkW / 2, parkY + parkH / 2, parkW / 2 - 8, parkH / 2 - 4);
-  for (let px = parkX + 16; px < parkX + parkW - 16; px += 28) {
-    oval(ctx, '#dfd4b4', px + 10, parkY + 36, 14, 9);
-    oval(ctx, '#efe6ce', px + 11, parkY + 35, 12, 7);
+  const parkCx = parkX + parkW / 2;
+  const parkCy = parkY + parkH / 2;
+  oval(ctx, '#6b9453', parkCx, parkCy, parkW / 2 - 4, parkH / 2 - 2);
+  oval(ctx, '#8ec070', parkCx, parkCy, parkW / 2 - 8, parkH / 2 - 5);
+  // Concentric travertine & terracotta fountain plaza apron centered under fountain (19*TILE, 4.2*TILE - 12)
+  const ftnCx = 19 * TILE;
+  const ftnCy = 4.2 * TILE - 14;
+  oval(ctx, '#8c8062', ftnCx, ftnCy, 62, 34);
+  oval(ctx, '#ece2c6', ftnCx, ftnCy, 59, 31);
+  oval(ctx, '#c2410c', ftnCx, ftnCy, 51, 26);
+  oval(ctx, '#f5ecd4', ftnCx, ftnCy, 49, 24);
+  // Radial plaza stone divider spokes
+  for (let i = 0; i < 8; i++) {
+    const ang = (i * Math.PI) / 4;
+    ctx.strokeStyle = '#c9bc98';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(ftnCx, ftnCy);
+    ctx.lineTo(ftnCx + Math.cos(ang) * 58, ftnCy + Math.sin(ang) * 30);
+    ctx.stroke();
   }
+  oval(ctx, '#d4caa9', ftnCx, ftnCy, 34, 17);
+  // Stepping stone garden paths fanning out through the park
+  for (let px = parkX + 16; px < parkX + parkW - 16; px += 26) {
+    oval(ctx, '#bfb392', px + 10, parkY + 36, 13, 8);
+    oval(ctx, '#f3ead2', px + 11, parkY + 35, 11, 6);
+  }
+  for (let py = ftnCy + 34; py <= parkY + parkH + 4; py += 16) {
+    oval(ctx, '#bfb392', ftnCx, py, 14, 7);
+    oval(ctx, '#f3ead2', ftnCx, py - 1, 12, 5);
+  }
+  // Delicate park flower beds flanking fountain apron
+  drawFlowerBed(ctx, parkX + 20, parkY + 116, 48, 12, 15);
+  drawFlowerBed(ctx, parkX + parkW - 68, parkY + 116, 48, 12, 16);
 
-  // Landscaped Flower Beds
+  // Landscaped Flower Beds along Grand Boulevard & Khu A Courtyard
   drawFlowerBed(ctx, 43 * TILE + 4, 25 * TILE + 2, 4 * TILE - 8, 12, 11);
   drawFlowerBed(ctx, 43 * TILE + 4, 14.8 * TILE, 4 * TILE - 8, 12, 12);
-  drawFlowerBed(ctx, 25 * TILE + 4, 13 * TILE + 4, 9 * TILE - 8, 10, 13);
-  drawFlowerBed(ctx, 25 * TILE + 4, 22 * TILE + 6, 9 * TILE - 8, 10, 14);
+  drawFlowerBed(ctx, 25 * TILE + 8, 13 * TILE + 4, 9 * TILE - 16, 10, 13);
+  drawFlowerBed(ctx, 25 * TILE + 8, 22 * TILE + 6, 9 * TILE - 16, 10, 14);
 
   // Perimeter Fences
   const drawFence = (fx: number, fy: number, fw: number, fh: number) => {
@@ -2073,16 +2204,26 @@ function drawLecturePodium(): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
 
-  r(ctx, 'rgba(0,0,0,0.3)', 2, 28, 64, 6);
-  r(ctx, '#5c220e', 4, 10, 60, 20);
+  // Ground contact shadow + beveled mahogany stage plinth
+  r(ctx, 'rgba(15, 23, 42, 0.32)', 2, 29, 64, 6);
+  r(ctx, '#3b1509', 3, 9, 62, 22);
+  r(ctx, '#7c2d12', 4, 10, 60, 20);
+  r(ctx, '#f59e0b', 5, 11, 58, 18);
   r(ctx, '#fef3c7', 6, 12, 56, 16);
-  r(ctx, '#b91c1c', 10, 14, 48, 12);
-  ctx.font = '800 6.5px sans-serif';
+  // Crimson ceremonial banner drape with gold trim & crisp centered label
+  r(ctx, '#991b1b', 7, 13, 54, 14);
+  r(ctx, '#b91c1c', 8, 14, 52, 12);
+  r(ctx, '#facc15', 8, 14, 52, 1);
+  r(ctx, '#facc15', 8, 25, 52, 1);
+  ctx.font = '800 5.8px "Inter Variable", Inter, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fef08a';
-  ctx.fillText('BỤC GIẢNG DNTU', 34, 23);
-  r(ctx, '#0f172a', 32, 2, 2, 8);
-  r(ctx, '#cbd5e1', 31, 0, 4, 3);
+  ctx.fillText('BỤC GIẢNG DNTU', 34, 22.3, 48);
+  // Brass gooseneck microphone + lectern notes
+  r(ctx, '#fef9c3', 16, 7, 10, 3);
+  r(ctx, '#0f172a', 33, 2, 2, 9);
+  r(ctx, '#94a3b8', 32, 0, 4, 3);
+  r(ctx, '#e2e8f0', 33, 0, 2, 1);
   return canvas;
 }
 
@@ -2093,16 +2234,81 @@ function drawFountain(): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
 
-  oval(ctx, 'rgba(30, 45, 55, 0.4)', 34, 44, 30, 10);
-  oval(ctx, '#94a3b8', 34, 36, 28, 14);
-  oval(ctx, '#cbd5e1', 34, 35, 26, 12);
-  oval(ctx, '#0284c7', 34, 35, 22, 9);
-  oval(ctx, '#38bdf8', 34, 34, 18, 6);
+  // Sculpted 2-tier limestone marble fountain with deep turquoise water & foam arcs
+  oval(ctx, 'rgba(20, 36, 48, 0.36)', 34, 45, 31, 10);
+  oval(ctx, '#64748b', 34, 38, 30, 15);
+  oval(ctx, '#cbd5e1', 34, 36, 28, 14);
+  oval(ctx, '#f1f5f9', 34, 35, 26, 12);
+  oval(ctx, '#0369a1', 34, 35, 23, 9.5);
+  oval(ctx, '#0ea5e9', 34, 34, 20, 7.5);
+  oval(ctx, '#38bdf8', 34, 34, 16, 5.5);
+  oval(ctx, 'rgba(224, 242, 254, 0.7)', 34, 33, 12, 3.5);
 
-  r(ctx, '#64748b', 32, 18, 4, 18);
-  oval(ctx, '#f8fafc', 34, 16, 6, 4);
-  oval(ctx, '#38bdf8', 34, 10, 8, 12);
-  oval(ctx, '#ffffff', 34, 6, 4, 6);
+  // Carved marble tier pedestal
+  r(ctx, '#475569', 31, 17, 6, 18);
+  r(ctx, '#cbd5e1', 32, 17, 4, 17);
+  r(ctx, '#f8fafc', 32, 18, 2, 14);
+  oval(ctx, '#94a3b8', 34, 19, 10, 4.5);
+  oval(ctx, '#f8fafc', 34, 18, 9, 3.5);
+  oval(ctx, '#38bdf8', 34, 18, 6, 2);
+
+  // Shimmering water plume crown
+  oval(ctx, '#38bdf8', 34, 11, 8, 9);
+  oval(ctx, '#bae6fd', 34, 9, 5, 7);
+  oval(ctx, '#ffffff', 34, 6, 3, 5);
+  r(ctx, '#e0f2fe', 25, 20, 2, 6);
+  r(ctx, '#e0f2fe', 41, 20, 2, 6);
+  return canvas;
+}
+
+/** Miniature golden scholar lectern for the interactive Trạm Đố Vui Học Bổng DNTU station */
+export function drawScholarLectern(): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = 40;
+  canvas.height = 46;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+
+  // Soft courtyard contact shadow
+  oval(ctx, 'rgba(24, 20, 14, 0.34)', 20, 41, 15, 4.5);
+
+  // Stepped gold-rimmed crimson stone plinth
+  r(ctx, INK, 6, 34, 28, 8);
+  r(ctx, '#991b1b', 7, 35, 26, 6);
+  r(ctx, '#ca8a04', 8, 35, 24, 2);
+  r(ctx, '#fef08a', 9, 35, 22, 1);
+
+  // Carved mahogany-and-brass scholar pedestal column
+  r(ctx, INK, 14, 20, 12, 16);
+  r(ctx, '#7c2d12', 15, 21, 10, 14);
+  r(ctx, '#b45309', 16, 21, 3, 14);
+  // Crimson ceremonial banner strip with gold emblem down column front
+  r(ctx, '#b91c1c', 18, 22, 4, 11);
+  r(ctx, '#facc15', 19, 24, 2, 2);
+  r(ctx, '#facc15', 19, 28, 2, 3);
+
+  // Angled brass-rimmed reading desk holding open illuminated golden book
+  r(ctx, INK, 6, 11, 28, 12);
+  r(ctx, '#ca8a04', 7, 12, 26, 10);
+  r(ctx, '#fef08a', 8, 12, 24, 2);
+  r(ctx, '#7c2d12', 8, 14, 24, 7);
+  // Open ivory parchment pages with gold text lines
+  r(ctx, '#fffbeb', 10, 13, 9, 7);
+  r(ctx, '#fef3c7', 21, 13, 9, 7);
+  r(ctx, '#d97706', 19, 13, 2, 7); // book spine
+  r(ctx, '#92400e', 12, 15, 5, 1);
+  r(ctx, '#92400e', 12, 17, 6, 1);
+  r(ctx, '#92400e', 23, 15, 5, 1);
+  r(ctx, '#92400e', 23, 17, 4, 1);
+
+  // Floating miniature golden graduation mortarboard & sparkle star crest above book
+  r(ctx, INK, 13, 4, 14, 5);
+  r(ctx, '#1e3a8a', 14, 5, 12, 3);
+  r(ctx, '#facc15', 14, 5, 12, 1);
+  r(ctx, '#facc15', 25, 6, 2, 4); // gold tassel
+  r(ctx, '#fef08a', 19, 1, 2, 3); // golden star glint
+  r(ctx, '#fef08a', 18, 2, 4, 1);
+
   return canvas;
 }
 
@@ -2573,123 +2779,255 @@ export function drawDntuPerson(person: DntuPerson): HTMLCanvasElement {
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
 
-  const skin = '#f8d0b0';
+  const skin = '#f8d2b2';
+  const skinShadow = '#dfa780';
   const hair = person.avatarStyle.hairColor;
+  const hairHi = shade(hair, 0.32);
   const shirt = person.avatarStyle.shirtColor;
-  const shirtShadow = shade(shirt, -0.25);
+  const shirtShadow = shade(shirt, -0.26);
+  const shirtHi = shade(shirt, 0.22);
 
   if (person.avatarStyle.pose === 'robot') {
+    // Contact shadow + hover glow ring
+    oval(ctx, 'rgba(15, 23, 42, 0.30)', 22, 45, 11, 3);
+    ctx.fillStyle = INK;
+    ctx.fillRect(13, 37, 18, 8);
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(14, 38, 16, 6);
     ctx.fillStyle = '#38bdf8';
     ctx.fillRect(16, 40, 12, 2);
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillRect(19, 40, 6, 1);
 
+    // Outlined glossy ceramic-white AI torso + DNTU sapphire chest panel + gold core
+    ctx.fillStyle = INK;
+    ctx.fillRect(11, 19, 22, 19);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(12, 20, 20, 17);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(12, 20, 20, 18);
+    ctx.fillRect(12, 20, 17, 15);
+    ctx.fillStyle = '#0369a1';
+    ctx.fillRect(14, 23, 16, 11);
     ctx.fillStyle = '#0284c7';
-    ctx.fillRect(14, 24, 16, 10);
+    ctx.fillRect(15, 24, 14, 9);
     ctx.fillStyle = '#facc15';
-    ctx.fillRect(20, 27, 4, 4);
+    ctx.fillRect(20, 26, 4, 5);
+    ctx.fillStyle = '#fef9c3';
+    ctx.fillRect(21, 27, 2, 2);
+    // Floating robotic side arms
+    ctx.fillStyle = INK;
+    ctx.fillRect(7, 22, 4, 10);
+    ctx.fillRect(33, 22, 4, 10);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(8, 23, 2, 8);
+    ctx.fillRect(34, 23, 2, 8);
 
+    // Outlined rounded visor head with bright cyan digital eyes
+    ctx.fillStyle = INK;
+    ctx.fillRect(13, 5, 18, 15);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(14, 6, 16, 13);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(14, 6, 16, 14);
+    ctx.fillRect(14, 6, 13, 11);
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(16, 9, 12, 6);
+    ctx.fillRect(16, 9, 12, 7);
     ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(18, 11, 3, 2);
-    ctx.fillRect(23, 11, 3, 2);
+    ctx.fillRect(18, 11, 3, 3);
+    ctx.fillRect(23, 11, 3, 3);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillRect(18, 11, 1, 1);
+    ctx.fillRect(23, 11, 1, 1);
 
+    // Antenna & red telemetry beacon
+    ctx.fillStyle = INK;
+    ctx.fillRect(20, 0, 4, 5);
     ctx.fillStyle = '#94a3b8';
-    ctx.fillRect(21, 2, 2, 4);
+    ctx.fillRect(21, 2, 2, 3);
     ctx.fillStyle = '#ef4444';
     ctx.fillRect(20, 0, 4, 3);
+    ctx.fillStyle = '#fca5a5';
+    ctx.fillRect(21, 0, 2, 1);
     return c;
   }
 
-  // Ground contact shadow (outdoor standing campus NPC — no floating office chair!)
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
-  ctx.beginPath();
-  ctx.ellipse(22, 44, 11, 3, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // Ground contact shadow (outdoor standing campus NPC)
+  oval(ctx, 'rgba(15, 23, 42, 0.30)', 22, 44, 11, 3);
 
-  // Trousers & shoes grounded on contact shadow
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(15, 34, 14, 10);
+  // Outlined trousers & shoes grounded on contact shadow
+  ctx.fillStyle = INK;
+  ctx.fillRect(14, 33, 16, 12);
   ctx.fillStyle = '#1e293b';
-  ctx.fillRect(16, 34, 5, 8);
-  ctx.fillRect(23, 34, 5, 8);
+  ctx.fillRect(15, 34, 6, 8);
+  ctx.fillRect(23, 34, 6, 8);
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(16, 34, 2, 7);
+  ctx.fillRect(24, 34, 2, 7);
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(15, 41, 6, 3);
   ctx.fillRect(23, 41, 6, 3);
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(16, 41, 3, 1);
+  ctx.fillRect(24, 41, 3, 1);
 
   if (person.avatarStyle.pose === 'lecturing') {
-    // Crisp silhouette outline + collared shirt & tie
+    const isGuard = person.id === 'bao_ve_dntu';
+    const isCoach = person.id === 'hlv_the_thao';
+
+    // Crisp silhouette outline + shaded collared uniform/shirt
     ctx.fillStyle = INK;
-    ctx.fillRect(13, 17, 18, 19);
+    ctx.fillRect(12, 17, 20, 18);
     ctx.fillStyle = shirtShadow;
-    ctx.fillRect(14, 18, 16, 17);
+    ctx.fillRect(13, 18, 18, 16);
     ctx.fillStyle = shirt;
-    ctx.fillRect(15, 18, 14, 15);
-    // Arms & hands
-    ctx.fillStyle = shirt;
-    ctx.fillRect(10, 19, 4, 11);
-    ctx.fillRect(30, 19, 4, 11);
-    ctx.fillStyle = skin;
-    ctx.fillRect(10, 29, 4, 3);
-    ctx.fillRect(30, 29, 4, 3);
+    ctx.fillRect(14, 18, 16, 15);
+    ctx.fillStyle = shirtHi;
+    ctx.fillRect(15, 19, 14, 3);
+    // Crisp white shirt collar
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(18, 18, 8, 3);
 
-    ctx.fillStyle = '#b91c1c';
-    ctx.fillRect(21, 19, 2, 11);
-
-    // Head with outline, hair, glasses & natural warm smile
+    // Outlined arms & hands
     ctx.fillStyle = INK;
-    ctx.fillRect(13, 5, 18, 14);
+    ctx.fillRect(9, 18, 5, 14);
+    ctx.fillRect(30, 18, 5, 14);
+    ctx.fillStyle = shirt;
+    ctx.fillRect(10, 19, 3, 10);
+    ctx.fillRect(31, 19, 3, 10);
+    ctx.fillStyle = skin;
+    ctx.fillRect(10, 29, 3, 2);
+    ctx.fillRect(31, 29, 3, 2);
+
+    if (isGuard) {
+      // Gold shoulder epaulets & security badge
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(13, 18, 4, 2);
+      ctx.fillRect(27, 18, 4, 2);
+      ctx.fillRect(25, 22, 3, 3);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(13, 32, 18, 2); // belt
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(21, 32, 2, 2);
+    } else if (isCoach) {
+      // Athletic white collar stripes & silver whistle lanyard
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(14, 22, 16, 2);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(21, 19, 2, 7);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(20, 26, 4, 3);
+    } else {
+      // Thầy Tân's crimson tie & golden lapel pin
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(21, 19, 2, 12);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(21, 20, 1, 9);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(25, 22, 2, 2);
+    }
+
+    // Head with crisp dark outline, hair highlight & natural warm smile
+    ctx.fillStyle = INK;
+    ctx.fillRect(13, 4, 18, 15);
     ctx.fillStyle = hair;
-    ctx.fillRect(14, 6, 16, 12);
+    ctx.fillRect(14, 5, 16, 13);
+    ctx.fillStyle = hairHi;
+    ctx.fillRect(16, 6, 10, 2);
+    if (isGuard) {
+      // Crisp security peaked cap with gold emblem
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(13, 3, 18, 5);
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(14, 4, 16, 3);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(21, 5, 2, 2);
+    }
     ctx.fillStyle = skin;
     ctx.fillRect(16, 10, 12, 8);
+    ctx.fillStyle = skinShadow;
+    ctx.fillRect(16, 16, 12, 2);
 
-    ctx.strokeStyle = '#1c1917';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(17, 12, 4, 3);
-    ctx.strokeRect(23, 12, 4, 3);
+    if (!isGuard && !isCoach) {
+      // Thầy Tân's crisp eyeglasses
+      ctx.strokeStyle = '#1c1917';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(17, 12, 4, 3);
+      ctx.strokeRect(23, 12, 4, 3);
+      ctx.fillStyle = '#1c1917';
+      ctx.fillRect(21, 13, 2, 1);
+    } else {
+      ctx.fillStyle = INK;
+      ctx.fillRect(18, 12, 2, 2);
+      ctx.fillRect(24, 12, 2, 2);
+    }
     ctx.fillStyle = '#b91c1c';
     ctx.fillRect(20, 16, 4, 1);
   } else {
-    // Standing campus NPC (students, coach, guard) with outline, torso, arms & badge/lanyard
+    const isFemale = person.id === 'sv_thuy_duong';
+    // Outlined standing DNTU student with crisp uniform collar, shading & crimson-gold DNTU lanyard
     ctx.fillStyle = INK;
-    ctx.fillRect(12, 17, 20, 19);
+    ctx.fillRect(12, 17, 20, 18);
     ctx.fillStyle = shirtShadow;
-    ctx.fillRect(13, 18, 18, 17);
+    ctx.fillRect(13, 18, 18, 16);
     ctx.fillStyle = shirt;
     ctx.fillRect(14, 18, 16, 15);
+    ctx.fillStyle = shirtHi;
+    ctx.fillRect(15, 19, 14, 3);
+    // Crisp white DNTU polo collar
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(17, 18, 10, 2);
 
-    ctx.fillStyle = shirt;
-    ctx.fillRect(9, 19, 4, 11);
-    ctx.fillRect(31, 19, 4, 11);
-    ctx.fillStyle = skin;
-    ctx.fillRect(9, 29, 4, 3);
-    ctx.fillRect(31, 29, 4, 3);
-
-    // Head with crisp dark outline
+    // Outlined arms & hands
     ctx.fillStyle = INK;
-    ctx.fillRect(12, 5, 20, 14);
+    ctx.fillRect(8, 18, 5, 14);
+    ctx.fillRect(31, 18, 5, 14);
+    ctx.fillStyle = shirt;
+    ctx.fillRect(9, 19, 3, 10);
+    ctx.fillRect(32, 19, 3, 10);
+    ctx.fillStyle = skin;
+    ctx.fillRect(9, 29, 3, 2);
+    ctx.fillRect(32, 29, 3, 2);
+
+    // Head with crisp dark outline & layered hair highlight
+    ctx.fillStyle = INK;
+    ctx.fillRect(12, 4, 20, 15);
     ctx.fillStyle = hair;
-    ctx.fillRect(13, 6, 18, 12);
+    ctx.fillRect(13, 5, 18, 13);
+    ctx.fillStyle = hairHi;
+    ctx.fillRect(15, 6, 12, 2);
+    if (isFemale) {
+      // Shoulder-length chestnut hair locks + warm gold hairclip
+      ctx.fillStyle = hair;
+      ctx.fillRect(12, 12, 3, 9);
+      ctx.fillRect(29, 12, 3, 9);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(26, 8, 3, 2);
+    }
     ctx.fillStyle = skin;
     ctx.fillRect(15, 10, 14, 8);
+    ctx.fillStyle = skinShadow;
+    ctx.fillRect(15, 16, 14, 2);
 
     ctx.fillStyle = INK;
     ctx.fillRect(18, 12, 2, 2);
     ctx.fillRect(24, 12, 2, 2);
+    ctx.fillStyle = '#f5a5a5';
+    ctx.fillRect(16, 14, 2, 1);
+    ctx.fillRect(26, 14, 2, 1);
     ctx.fillStyle = '#b91c1c';
     ctx.fillRect(20, 16, 4, 1);
 
-    // Campus lanyard & ID card
+    // Crisp DNTU crimson-gold lanyard & white student ID card
     ctx.fillStyle = '#b91c1c';
-    ctx.fillRect(21, 19, 2, 8);
+    ctx.fillRect(19, 19, 2, 6);
+    ctx.fillRect(23, 19, 2, 6);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(21, 24, 2, 2);
+    ctx.fillStyle = INK;
+    ctx.fillRect(19, 25, 6, 6);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(20, 26, 4, 4);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(20, 26, 4, 1);
   }
 
   return c;

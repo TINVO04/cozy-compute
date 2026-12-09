@@ -5,6 +5,7 @@ import {
   VEHICLE_DISPLAYS,
   getPedestalForPosition,
   showroomDisplayAt,
+  vehicleById,
 } from '@cozy/game-data';
 import type { Room } from 'colyseus.js';
 import { useUi } from '../lib/store';
@@ -16,8 +17,16 @@ import {
   type ShowroomDisplayController,
 } from './showroom-art';
 
+function parseHexColor(hex: string | undefined, fallback: number): number {
+  if (!hex || !hex.startsWith('#')) return fallback;
+  const parsed = Number.parseInt(hex.slice(1), 16);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
 export class ShowroomScene extends WorldScene {
   private exiting = false;
+  private nearAdvisor = false;
+  private lastAdvisorTipAt = 0;
   private spotlights?: Phaser.GameObjects.Graphics;
   private particles?: Phaser.GameObjects.Graphics;
   private displayController?: ShowroomDisplayController;
@@ -70,6 +79,19 @@ export class ShowroomScene extends WorldScene {
     const pedestal = getPedestalForPosition(x, y);
     useUi.getState().setShowroomPedestalIndex(pedestal ? pedestal.index : null);
 
+    // Proximity greeting & rotating tips when walking up to Advisor Minh Quân (575, 92)
+    const advisorDist = Math.hypot(x - 575, y - 92);
+    if (advisorDist <= 72) {
+      const now = Date.now();
+      if (!this.nearAdvisor && now - this.lastAdvisorTipAt >= 5500) {
+        this.lastAdvisorTipAt = now;
+        this.displayController?.triggerAdvisorTip();
+      }
+      this.nearAdvisor = true;
+    } else if (advisorDist > 92) {
+      this.nearAdvisor = false;
+    }
+
     // Walk through automatic sliding glass doors to seamlessly exit back to town forecourt
     if (!this.exiting && y > 434 && x > 268 && x < 372) {
       this.exiting = true;
@@ -79,6 +101,7 @@ export class ShowroomScene extends WorldScene {
 
   protected buildWorld() {
     this.exiting = false;
+    this.nearAdvisor = false;
 
     // Generate and cache authentic luxury showroom pixel-art canvas texture
     buildShowroomTexture(this);
@@ -157,46 +180,88 @@ export class ShowroomScene extends WorldScene {
         const pedestal = SHOWROOM_PEDESTALS[i]!;
         const display = VEHICLE_DISPLAYS[i] ?? { id: pedestal.vehicles[0]!, x: pedestal.x, y: pedestal.y };
         const currentVehicleId = overrides[pedestal.index] ?? pedestal.vehicles[0];
+        const vehicle = vehicleById(currentVehicleId);
+        const accentHex = parseHexColor(vehicle?.showroomTheme?.accentColor ?? vehicle?.color, 0x4eedca);
         const isActive = activePedestal === pedestal.index || activeVehicle === currentVehicleId;
         const pulse = reduced ? 0.1 : 0.09 + Math.sin(time / 800 + display.x) * 0.025;
         const beamAlpha = isActive ? 0.2 : pulse;
         const poolAlpha = isActive ? 0.16 : pulse * 0.8;
 
-        // Overhead directional spotlight cone (ceiling track lamp down to vehicle platform)
+        // Gentle ceiling gimbal spotlight sway (±6px when !reduced)
+        const gimbalSway = reduced ? 0 : Math.sin(time / 1150 + i * 1.45) * 6;
         const topX = display.x;
         const topY = 28;
+        const botX = display.x + gimbalSway;
         const botY = display.y - 10;
         const topW = 6;
         const botW = isActive ? 52 : 44;
 
-        // Conical spotlight beam
-        g.fillStyle(isActive ? 0xfff3cc : 0xffffff, beamAlpha * 0.7);
+        // Outer vehicle-accent tinted spotlight wash cone
+        g.fillStyle(accentHex, isActive ? 0.13 : beamAlpha * 0.58);
+        g.beginPath();
+        g.moveTo(topX - (topW + 2), topY);
+        g.lineTo(topX + (topW + 2), topY);
+        g.lineTo(botX + botW + 7, botY + 4);
+        g.lineTo(botX - botW - 7, botY + 4);
+        g.closePath();
+        g.fillPath();
+
+        // Warm-luxury conical spotlight beam
+        g.fillStyle(isActive ? 0xfff3cc : 0xffffff, beamAlpha * 0.65);
         g.beginPath();
         g.moveTo(topX - topW, topY);
         g.lineTo(topX + topW, topY);
-        g.lineTo(topX + botW, botY);
-        g.lineTo(topX - botW, botY);
+        g.lineTo(botX + botW, botY);
+        g.lineTo(botX - botW, botY);
         g.closePath();
         g.fillPath();
 
         // Inner core bright ray
-        g.fillStyle(0xffffff, beamAlpha * 0.9);
+        g.fillStyle(0xffffff, beamAlpha * 0.85);
         g.beginPath();
         g.moveTo(topX - 2, topY);
         g.lineTo(topX + 2, topY);
-        g.lineTo(topX + botW * 0.45, botY);
-        g.lineTo(topX - botW * 0.45, botY);
+        g.lineTo(botX + botW * 0.45, botY);
+        g.lineTo(botX - botW * 0.45, botY);
         g.closePath();
         g.fillPath();
 
-        // Specular light reflection pool on the turntable floor
+        // Specular light reflection pool on the turntable floor (tinted outer + warm core)
+        g.fillStyle(accentHex, poolAlpha * 0.55);
+        g.fillEllipse(botX, display.y + 4, isActive ? 104 : 88, isActive ? 40 : 33);
         g.fillStyle(isActive ? 0xfffae6 : 0xffffff, poolAlpha);
-        g.fillEllipse(display.x, display.y + 4, isActive ? 92 : 78, isActive ? 34 : 28);
+        g.fillEllipse(botX, display.y + 4, isActive ? 88 : 74, isActive ? 32 : 26);
+
+        // Rotating specular light highlight arcs gliding around each turntable ring
+        const rx = 46;
+        const ry = 20;
+        const rot = reduced ? i * 0.9 : time * 0.0014 + i * 1.57;
+        const drawEllipticalArc = (
+          startAngle: number,
+          sweep: number,
+          color: number,
+          alpha: number,
+          width: number,
+        ) => {
+          const segs = 8;
+          g.lineStyle(width, color, alpha);
+          g.beginPath();
+          for (let s = 0; s <= segs; s++) {
+            const a = startAngle + (sweep * s) / segs;
+            const px = display.x + Math.cos(a) * rx;
+            const py = display.y - 2 + Math.sin(a) * ry;
+            if (s === 0) g.moveTo(px, py);
+            else g.lineTo(px, py);
+          }
+          g.strokePath();
+        };
+        drawEllipticalArc(rot, 0.72, 0xfffbeb, isActive ? 0.85 : 0.48, isActive ? 2 : 1.5);
+        drawEllipticalArc(rot + Math.PI, 0.64, accentHex, isActive ? 0.78 : 0.42, 1.5);
 
         // Active selection illuminated pulsing ring
         if (isActive && !reduced) {
           const ringPulse = 0.5 + Math.sin(time / 250) * 0.4;
-          g.lineStyle(2, 0x4eedca, ringPulse);
+          g.lineStyle(2, accentHex, ringPulse);
           g.strokeEllipse(display.x, display.y - 2, 98, 38);
         }
       }

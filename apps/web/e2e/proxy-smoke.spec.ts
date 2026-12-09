@@ -58,7 +58,7 @@ test('production proxy serves the SPA, authenticated API and multiplayer over th
     await peer.leave();
   }
   // New interiors must authenticate and synchronize peers through the production proxy too.
-  for (const name of ['comga', 'university']) {
+  for (const name of ['company', 'university']) {
     const client = new Client(ws + '/realtime');
     const first = await client.joinOrCreate<{ players: { size: number }; kind: string }>(name, {
       token: owner.token,

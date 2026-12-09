@@ -27,3 +27,32 @@
 - Mở rộng phòng từ `14×10` lên `18×12` (+54% diện tích), vẽ lại 100% đồ họa gạch bông Indochine Biên Hòa, 4 bức tường + 4 cửa chớp xanh + 2 cây tắc vàng, bếp mở 3 khu (chảo dầu xối mỡ + tủ kính gà quay + chảo cơm nghệ + nồi canh + bình trà đá), 6 bàn ăn inox đầy ắp cơm gà, 5 NPC sống động và 4 góc tương tác không điểm chết (Bếp xối mỡ mở thẳng `ComgaFryerModal`, sửa trùng phím `E`).
 - Kiểm định: `comga` 20 người chơi PASS (`ping P95=12ms`, 0 lỗi, 0 lệch), Visual Critic chấm **9.9/10**, xuất & duyệt từng trang PDF tạp chí 3 trang `2026-12-08_Bao_Cao_Dai_Tu_Quan_Com_Ga_68.pdf`.
 - **Bước kế tiếp**: Đẩy live Wave 2.1 và triển khai ngay **Wave 2.2: CyberNet HNT** & **Wave 2.3: CLB Bida H2S**!
+
+## 2026-12-08 (Chiều) — Hoàn Tất Wave 2.2: Đại Tu & Mở Rộng CyberNet HNT (9.9 / 10 ✅)
+- Tách riêng & mở rộng CyberNet lên `20×13` (`640×416px`), 10 dàn PC RGB (`VIP 01..04`, `PRO 01..04`, `STREAM 01..02`), sân khấu bảng xếp hạng & cúp vô địch HNT, quầy CSM, quầy mì trứng bốc khói & tủ nước tăng lực 3 tầng, 4 poster giải đấu, 2 góc sofa nghỉ và 5 NPC sống động.
+- Kiểm định: `cybernet` 20 người chơi PASS (`ping P95=9ms`, 0 lỗi, 0 lệch), Visual Critic chấm **9.9/10**, xuất & duyệt từng trang PDF tạp chí 3 trang `2026-12-08_Bao_Cao_Dai_Tu_CyberNet_HNT.pdf`.
+- **Bước kế tiếp**: Đẩy live Wave 2.2 và triển khai ngay **Wave 2.3: Đại Tu & Mở Rộng CLB Bida H2S**!
+
+## 2026-12-08 (Chiều) — Hoàn Tất Wave 2.3: Đại Tu & Mở Rộng CLB Bida H2S (9.9 / 10 ✅)
+- Mở rộng CLB Bida H2S lên `20×13` (`640×416px`), 4 bàn thi đấu quốc tế (Pool 8-Ball, Carom 3 Băng, VIP Pool, Chung Kết H2S), sàn gỗ óc chó, thảm đỏ bi 8 vàng, 6 đèn tường đồng, quầy bar espresso bốc khói, bảng tỉ số trực tiếp + 2 tủ cúp vàng, giá 8 cơ Carbon Pro + phấn lơ Kamui, 2 góc sofa da khán giả và 5 NPC sống động.
+- Kiểm định: `bida` 20 người chơi PASS (`ping P95=13ms`, 0 lỗi, 0 lệch), `venues.spec.ts` + `bida.spec.ts` 6/6 PASS, Visual Critic chấm **9.9/10**, xuất & duyệt PDF 3 trang `2026-12-08_Bao_Cao_Dai_Tu_CLB_Bida_H2S.pdf`.
+- **Bước kế tiếp**: Đẩy live Wave 2.3 và triển khai ngay **Wave 2.4–2.5: Nâng Tầm Văn Phòng VietProDev & Đại Học DNTU**!
+
+## 2026-12-08 (Chiều) — Hoàn Tất Wave 2.4–2.5 (VietProDev 9.9, DNTU 9.8) & Wave 2.10–2.12 (Hang Ngọc 9.8, Võ Đường 9.8, Showroom 9.8) ✅
+- **5 bản đồ lớn đồng loạt đạt 9.8–9.9/10** và pass 100% E2E (`interior-render`, `campus`, `cave`, `martial`, `showroom` — tổng 17/17 E2E PASS + 7/7 unit test + 20-user soak PASS).
+- Đã xuất & soi duyệt từng trang 2 cuốn PDF tạp chí mới: `2026-12-08_Bao_Cao_Nang_Tam_VietProDev_Va_Dai_Hoc_DNTU.pdf` (4 trang) và `2026-12-08_Bao_Cao_Nang_Tam_Hang_Ngoc_Vo_Duong_Showroom.pdf` (4 trang).
+- **Bước kế tiếp**: Đẩy live 5 bản đồ lên `master`, rồi tiến hành 4 bản đồ cuối cùng (**Wave 2.6–2.7 Thị Trấn & Căn Hộ + Wave 2.8–2.9 Nông Trại/Thung Lũng & Sông Đồng Nai/Biển Sâu**) và **Wave 2.13 Siêu Kiểm Định 20 Người Chơi + Cuốn PDF Tổng Hợp Cuối Đợt**!
+
+## 2026-12-08 (Chiều Muộn) — HOÀN TẤT WAVE 2.6–2.9 & WAVE 2.13 SIÊU KIỂM ĐỊNH TOÀN GAME (13/13 BẢN ĐỒ ĐẠT 9.7–9.9/10 ✅)
+- Hoàn thành 4 khu vực cuối: **Thị Trấn Biên Hòa (9.8/10)**, **Chung Cư Bcons & Căn Hộ tiệc 20 người (9.9/10)**, **Nông Trại & Thung Lũng Hoa (9.8/10)**, **Sông Đồng Nai & Cầu Hóa An (9.7/10)**.
+- **Siêu Kiểm Định Cuối Đợt**: 499/499 unit test PASS + 10/10 Playwright visual & bridge E2E PASS + **14/14 `studio:soak20` 20 người chơi PASS** (0 lỗi, 0 lệch vị trí, 0 rò rỉ phòng, 0 cảnh báo khởi động).
+- Xuất & duyệt từng trang 2 cuốn PDF cuối cùng (`Wave 2.6–2.9` 4 trang + `Album Tổng Hợp 13 Bản Đồ` 6 trang), đẩy live lên `https://play.devtizo.vip` và xác minh CI/production!
+
+## 2026-12-08 (Tối) — Đợt Sửa Nóng 5 Lỗi Thực Tế Người Chơi (Câu Cá Space · Bán Khoáng Sản · Hang Ngọc 8 Chiêu / Chống Bấm Nhầm / Đường Cảnh Báo Quái) ✅
+- **Xử lý tận gốc 5/5 phản hồi thực tế từ Minh Khang & Chibao**:
+  1. **Câu cá phím Space**: Tách riêng giữ phím / bấm nhấp nhanh (`260ms` tap-pulse tự ngắt khi vào pha Đỏ) / giữ chuột (`pointerleave` không hủy phím `Space`), giữ nguyên trạng thái kéo khi chuyển `bite → reeling`, tự blur `#chat-input` sau khi gửi và khi click chuột trái vào canvas, sửa payload giải phóng Cá Thần & làm sáng số Xu thưởng nền tối.
+  2. **Bán khoáng sản**: Xả trọn hàng đợi `pendingLoot` một lượt trước khi bán/rời phòng, gắn `.status` lỗi trên `ApiClient` tránh kẹt vĩnh viễn, xóa stale cache 15s ở Balo + đồng bộ `action: 'refresh'` về `CaveRoom`, đưa bảng **Thu Mua 5 Loại Quặng** lên ngay đầu Lò Rèn, sửa `wooden_sword` → `training`.
+  3. **Hang Ngọc đủ 8 chiêu rõ nét**: `@container` theo bề rộng thực (khi mở khung Chat), bỏ cắt chữ `...` bằng 2 dòng sắc nét, tự chia lưới `4×2` trên màn hẹp, thêm nhãn 8/8 chiêu tại Trạm, toast hướng dẫn cho chiêu chưa học & phím `G` tương tác cho `QWERASD`.
+  4. **Chống bấm nhầm quay về Hang Ngọc**: Xóa thoát không xác nhận phía máy chủ, chặn phím `E` thoát khi đang đánh quái, dời nút `Về Thị Trấn` khỏi Cổng Hang Ngọc vào chân thẻ trái, thêm độ trễ chống bấm nhầm `350ms` trên `ConfirmDialog`, tự đóng khi di chuyển `WASD` và bọc xác nhận cho các bảng chuyển phòng.
+  5. **Đường cảnh báo & cân bằng quái Hang Ngọc**: Nới góc camera chiến trường, thêm lớp đường cảnh báo đỏ-vàng có mũi tên chỉ hướng nổi ở `depth = 850` + mũi tên mép màn hình + sửa lỗi lệch giờ máy tính, sửa tia laser không trúng sau lưng và khớp độ rộng `26px`, giãn nhịp ra chiêu (tối đa 2 quái thường cùng lúc), giảm sát thương tầng cao ~25%, hồi `Shift` né `1550ms` kèm hủy hoạt ảnh chiêu và tự ngắm bán cầu.
+- **Kiểm định**: `format:check`, `lint`, `typecheck` (8/8) PASS + **518/518** unit test PASS + **16/16** Cave/Fishing/UI-Audit E2E PASS + **14/14** `studio:soak20` 20 người chơi PASS (0 lỗi, 0 lệch, 0 rò rỉ). Xuất & soi duyệt từng trang PDF tạp chí 4 trang `2026-12-08_Bao_Cao_Sua_5_Loi_Cau_Ca_Khoang_San_Va_Hang_Ngoc.pdf`.

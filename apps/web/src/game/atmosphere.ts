@@ -1,10 +1,53 @@
-import { BUILDINGS, MAP_HEIGHT, MAP_WIDTH, TILE, TOWN_LAMPS, TOWN_PROPS } from '@cozy/game-data';
+import { BUILDINGS, MAP_HEIGHT, MAP_WIDTH, PIER, TILE, TOWN_LAMPS, TOWN_PROPS } from '@cozy/game-data';
 import Phaser from 'phaser';
 import { BUILDING_ROOF } from '../art/town';
 import { useUi } from '../lib/store';
 import { calculateBienHoaLighting } from './weather-engine';
 
 export { calculateBienHoaLighting };
+
+function isReducedMotion(): boolean {
+  return (
+    useUi.getState().reducedMotion ||
+    (typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
+  );
+}
+
+/** Buildings that actually feature a kitchen or coffee-roaster exhaust chimney flue. */
+const CHIMNEY_BUILDINGS = new Set(['comga', 'cafe']);
+
+/** Plaza fountain mosaic bollard lamp coordinates (aligned with paintTown mosaic promenade). */
+const FOUNTAIN_BOLLARDS: readonly { x: number; y: number }[] = [
+  { x: 24 * TILE, y: 516 - 62 },
+  { x: 24 * TILE, y: 516 + 62 },
+  { x: 24 * TILE - 82, y: 516 },
+  { x: 24 * TILE + 82, y: 516 },
+];
+
+/** Cầu Hóa An bridge deck streetlamp coordinates (aligned with paintTown bridge lamps). */
+const BRIDGE_LAMPS: readonly { x: number; y: number }[] = (() => {
+  const pts: { x: number; y: number }[] = [];
+  for (let py = PIER.y + 24; py < PIER.y + PIER.h - 20; py += 56) {
+    pts.push({ x: PIER.x - 7, y: py - 5 });
+    pts.push({ x: PIER.x + PIER.w + 7, y: py - 5 });
+  }
+  return pts;
+})();
+
+/** Warm hero architectural dusk/night facade pools: Bcons Plaza, Cơm Gà 68 & Café Bean There. */
+const HERO_FACADE_LIGHTS: readonly { x: number; y: number; rx: number; ry: number; depth: number }[] = [
+  // Bcons Plaza grand lobby & twin ground-floor shophouses
+  { x: 41 * TILE, y: 304, rx: 64, ry: 38, depth: 326 },
+  { x: 38.5 * TILE, y: 304, rx: 40, ry: 26, depth: 326 },
+  { x: 43.5 * TILE, y: 304, rx: 40, ry: 26, depth: 326 },
+  // Cơm Gà 68 warm open dining showcase & illuminated red-gold awning
+  { x: 14.5 * TILE, y: 492, rx: 62, ry: 34, depth: 516 },
+  { x: 14.5 * TILE, y: 444, rx: 56, ry: 24, depth: 516 },
+  // Café Bean There glass roastery showroom & timber terrace
+  { x: 7.5 * TILE, y: 242, rx: 72, ry: 36, depth: 262 },
+  { x: 5.5 * TILE, y: 274, rx: 48, ry: 26, depth: 262 },
+];
 
 /**
  * 2026 HD-2D Atmospheric & Day/Night Rendering System
@@ -22,11 +65,20 @@ interface LightingRefs {
   lanternGlows: Phaser.GameObjects.Image[];
   kioskGlow: Phaser.GameObjects.Image | null;
   fountainGlow: Phaser.GameObjects.Image | null;
+  lampTweens: Phaser.Tweens.Tween[];
   lastTint: number;
   lastLampBrightness: number;
+  lastLampTweensPaused: boolean | null;
+}
+
+interface FireflyRefs {
+  sprites: Phaser.GameObjects.Image[];
+  tweens: Phaser.Tweens.Tween[];
+  lastHidden: boolean | null;
 }
 
 let activeLighting: LightingRefs | null = null;
+let activeFireflies: FireflyRefs | null = null;
 
 /**
  * Creates dynamic ambient darkness mask with illuminated light cutouts:
@@ -112,17 +164,53 @@ export function ensureDarknessMaskTexture(scene: Phaser.Scene) {
   ctx.arc(kioskX, kioskY, 46, 0, Math.PI * 2);
   ctx.fill();
 
-  // 2.4 Cut out Fountain water shimmer pool
+  // 2.4 Cut out Fountain water shimmer pool & 4 cardinal plaza fountain bollards
   const fountainX = 24 * TILE;
-  const fountainY = 17 * TILE - 24;
-  const fountainCut = ctx.createRadialGradient(fountainX, fountainY, 0, fountainX, fountainY, 58);
+  const fountainY = 516;
+  const fountainCut = ctx.createRadialGradient(fountainX, fountainY, 0, fountainX, fountainY, 64);
   fountainCut.addColorStop(0, 'rgba(0, 0, 0, 0.85)');
   fountainCut.addColorStop(0.7, 'rgba(0, 0, 0, 0.35)');
   fountainCut.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = fountainCut;
   ctx.beginPath();
-  ctx.arc(fountainX, fountainY, 58, 0, Math.PI * 2);
+  ctx.arc(fountainX, fountainY, 64, 0, Math.PI * 2);
   ctx.fill();
+
+  for (const pt of FOUNTAIN_BOLLARDS) {
+    const bolCut = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, 28);
+    bolCut.addColorStop(0, 'rgba(0, 0, 0, 0.88)');
+    bolCut.addColorStop(0.55, 'rgba(0, 0, 0, 0.44)');
+    bolCut.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = bolCut;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 28, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2.5 Cut out Cầu Hóa An bridge deck streetlamps
+  for (const pt of BRIDGE_LAMPS) {
+    const bCut = ctx.createRadialGradient(pt.x, pt.y + 8, 0, pt.x, pt.y + 8, 34);
+    bCut.addColorStop(0, 'rgba(0, 0, 0, 0.90)');
+    bCut.addColorStop(0.55, 'rgba(0, 0, 0, 0.48)');
+    bCut.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = bCut;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y + 8, 34, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2.6 Cut out warm dusk/night facade pools for Bcons Plaza, Cơm Gà 68 & Café Bean There
+  for (const fl of HERO_FACADE_LIGHTS) {
+    const r = Math.max(fl.rx, fl.ry);
+    const fCut = ctx.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, r);
+    fCut.addColorStop(0, 'rgba(0, 0, 0, 0.88)');
+    fCut.addColorStop(0.55, 'rgba(0, 0, 0, 0.45)');
+    fCut.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = fCut;
+    ctx.beginPath();
+    ctx.ellipse(fl.x, fl.y, fl.rx, fl.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   ctx.globalCompositeOperation = 'source-over';
   const tex = scene.textures.addCanvas('atmosphere:darkness_mask', canvas);
@@ -325,7 +413,7 @@ export function ensureAtmosphereTextures(scene: Phaser.Scene) {
 export function setupTownLighting(scene: Phaser.Scene) {
   ensureAtmosphereTextures(scene);
   ensureDarknessMaskTexture(scene);
-  const reducedMotion = useUi.getState().reducedMotion;
+  const reducedMotion = isReducedMotion();
 
   // 0. Ambient Day/Night & Weather Color Filter Overlay with True Streetlight Cutouts
   // Uses dynamic darkness mask with holes carved out at all lamps, kiosks & entrances!
@@ -340,6 +428,7 @@ export function setupTownLighting(scene: Phaser.Scene) {
   const lampGlows: Phaser.GameObjects.Image[] = [];
   const lampPuddles: Phaser.GameObjects.Image[] = [];
   const lanternGlows: Phaser.GameObjects.Image[] = [];
+  const lampTweens: Phaser.Tweens.Tween[] = [];
 
   // 1. Streetlamp Halos & Ground Puddles (6 lamps)
   TOWN_LAMPS.forEach(({ x: tx, y: ty }) => {
@@ -368,25 +457,29 @@ export function setupTownLighting(scene: Phaser.Scene) {
 
     if (!reducedMotion) {
       const dur = 1600 + Math.random() * 800;
-      scene.tweens.add({
-        targets: glow,
-        scale: { from: 0.96, to: 1.05 },
-        duration: dur,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-        delay: Math.random() * 600,
-      });
-      scene.tweens.add({
-        targets: puddle,
-        scaleX: { from: 0.95, to: 1.05 },
-        scaleY: { from: 0.95, to: 1.05 },
-        duration: dur,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-        delay: Math.random() * 600,
-      });
+      lampTweens.push(
+        scene.tweens.add({
+          targets: glow,
+          scale: { from: 0.96, to: 1.05 },
+          duration: dur,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+          delay: Math.random() * 600,
+        }),
+      );
+      lampTweens.push(
+        scene.tweens.add({
+          targets: puddle,
+          scaleX: { from: 0.95, to: 1.05 },
+          scaleY: { from: 0.95, to: 1.05 },
+          duration: dur,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+          delay: Math.random() * 600,
+        }),
+      );
     }
   });
 
@@ -404,6 +497,42 @@ export function setupTownLighting(scene: Phaser.Scene) {
     lanternGlows.push(glow);
   });
 
+  // 2b. Cầu Hóa An bridge streetlamp golden halos (dim cleanly to invisible during day)
+  for (const pt of BRIDGE_LAMPS) {
+    const glow = scene.add
+      .image(pt.x, pt.y, 'glow:streetlamp')
+      .setOrigin(0.5, 0.5)
+      .setScale(0.88)
+      .setDepth(pt.y + 40)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0);
+    lampGlows.push(glow);
+  }
+
+  // 2c. Plaza Fountain stone bollard warm amber halos
+  for (const pt of FOUNTAIN_BOLLARDS) {
+    const glow = scene.add
+      .image(pt.x, pt.y - 2, 'glow:lantern')
+      .setOrigin(0.5, 0.5)
+      .setScale(0.75)
+      .setDepth(pt.y + 6)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0);
+    lanternGlows.push(glow);
+  }
+
+  // 2d. Bcons Plaza entrance, Cơm Gà 68 & Café Bean There warm dusk/night facade halos
+  for (const fl of HERO_FACADE_LIGHTS) {
+    const glow = scene.add
+      .image(fl.x, fl.y, 'glow:indoor')
+      .setOrigin(0.5, 0.5)
+      .setScale(fl.rx / 46, fl.ry / 36)
+      .setDepth(fl.depth)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0);
+    lanternGlows.push(glow);
+  }
+
   // 3. AI Kiosk Neon Hologram Glow
   const kioskProp = TOWN_PROPS.find((p) => p.kind === 'kiosk');
   const kioskX = (kioskProp?.x ?? 20) * TILE;
@@ -416,14 +545,16 @@ export function setupTownLighting(scene: Phaser.Scene) {
     .setAlpha(0.82);
 
   if (!reducedMotion) {
-    scene.tweens.add({
-      targets: kioskGlow,
-      scale: { from: 0.95, to: 1.08 },
-      duration: 1400,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut',
-    });
+    lampTweens.push(
+      scene.tweens.add({
+        targets: kioskGlow,
+        scale: { from: 0.95, to: 1.08 },
+        duration: 1400,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      }),
+    );
   }
 
   // 4. Central Fountain Crystalline Shimmer Glow
@@ -437,14 +568,16 @@ export function setupTownLighting(scene: Phaser.Scene) {
     .setAlpha(0.68);
 
   if (!reducedMotion) {
-    scene.tweens.add({
-      targets: fountainGlow,
-      scale: { from: 0.96, to: 1.06 },
-      duration: 2200,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut',
-    });
+    lampTweens.push(
+      scene.tweens.add({
+        targets: fountainGlow,
+        scale: { from: 0.96, to: 1.06 },
+        duration: 2200,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      }),
+    );
   }
 
   activeLighting = {
@@ -454,8 +587,10 @@ export function setupTownLighting(scene: Phaser.Scene) {
     lanternGlows,
     kioskGlow,
     fountainGlow,
+    lampTweens,
     lastTint: -1,
     lastLampBrightness: -1,
+    lastLampTweensPaused: null,
   };
 }
 
@@ -463,8 +598,30 @@ export function setupTownLighting(scene: Phaser.Scene) {
  * Updates dynamic ambient lighting filter and streetlamp intensity each frame.
  */
 export function updateAtmosphere(_scene: Phaser.Scene, _time: number, _delta: number) {
+  const ui = useUi.getState();
+  const isPerf = ui.graphicsQuality === 'performance';
+
+  // Pause/hide ADD-blend firefly tweens in performance mode or reducedMotion
+  if (activeFireflies) {
+    const hideFireflies = isPerf || ui.reducedMotion;
+    if (activeFireflies.lastHidden !== hideFireflies) {
+      activeFireflies.lastHidden = hideFireflies;
+      for (let i = 0; i < activeFireflies.sprites.length; i++) {
+        activeFireflies.sprites[i]!.setVisible(!hideFireflies);
+      }
+      for (let i = 0; i < activeFireflies.tweens.length; i++) {
+        const tw = activeFireflies.tweens[i]!;
+        if (hideFireflies) {
+          if (!tw.isPaused()) tw.pause();
+        } else if (tw.isPaused()) {
+          tw.resume();
+        }
+      }
+    }
+  }
+
   if (!activeLighting) return;
-  const weather = useUi.getState().weather;
+  const weather = ui.weather;
   const target = calculateBienHoaLighting(weather.solarHour, weather);
 
   // Smoothly blend ambient filter alpha and color, hiding full-map overlay when transparent
@@ -485,10 +642,24 @@ export function updateAtmosphere(_scene: Phaser.Scene, _time: number, _delta: nu
     activeLighting.ambientOverlay.setVisible(showAmbient);
   }
 
+  const lampsOn = target.lampBrightness >= 0.01;
+  // Pause streetlamp/puddle/kiosk/fountain breathing tweens during daytime (!lampsOn) or performance mode
+  const shouldPauseLampTweens = !lampsOn || isPerf || ui.reducedMotion;
+  if (activeLighting.lastLampTweensPaused !== shouldPauseLampTweens) {
+    activeLighting.lastLampTweensPaused = shouldPauseLampTweens;
+    for (let i = 0; i < activeLighting.lampTweens.length; i++) {
+      const tw = activeLighting.lampTweens[i]!;
+      if (shouldPauseLampTweens) {
+        if (!tw.isPaused()) tw.pause();
+      } else if (tw.isPaused()) {
+        tw.resume();
+      }
+    }
+  }
+
   // Dirty-check & hide all 42 ADD-blend lamps when daytime lampBrightness === 0 to avoid GPU batch flushes.
   if (Math.abs(target.lampBrightness - activeLighting.lastLampBrightness) >= 0.004) {
     activeLighting.lastLampBrightness = target.lampBrightness;
-    const lampsOn = target.lampBrightness >= 0.01;
     const lampAlpha = 0.82 * target.lampBrightness;
     for (let i = 0; i < activeLighting.lampGlows.length; i++) {
       const lamp = activeLighting.lampGlows[i]!;
@@ -521,6 +692,7 @@ export function updateAtmosphere(_scene: Phaser.Scene, _time: number, _delta: nu
 
 export function cleanupAtmosphere() {
   activeLighting = null;
+  activeFireflies = null;
 }
 
 /**
@@ -531,15 +703,15 @@ export function cleanupAtmosphere() {
  */
 export function setupTownParticles(scene: Phaser.Scene) {
   ensureAtmosphereTextures(scene);
-  const reducedMotion = useUi.getState().reducedMotion;
+  const reducedMotion = isReducedMotion();
   if (reducedMotion) return;
 
-  // 1. Chimney Smoke Emitters for each building (frustum-culled & pooled)
+  // 1. Chimney / Roaster Exhaust Smoke ONLY on buildings with real kitchen/roaster flues (Cơm Gà 68 & Café Bean There)
   const smokePool: Phaser.GameObjects.Image[] = [];
-  const MAX_SMOKE_POOL = 24;
-  BUILDINGS.forEach((b) => {
-    const chimX = b.rect.x + b.rect.w - 14;
-    const chimY = b.rect.y - BUILDING_ROOF + 2;
+  const MAX_SMOKE_POOL = 14;
+  BUILDINGS.filter((b) => CHIMNEY_BUILDINGS.has(b.id)).forEach((b) => {
+    const chimX = b.rect.x + b.rect.w - 23;
+    const chimY = b.rect.y - BUILDING_ROOF + 4;
     const depth = b.rect.y + b.rect.h + 10;
 
     const spawnPuff = () => {
@@ -593,8 +765,11 @@ export function setupTownParticles(scene: Phaser.Scene) {
     });
   });
 
-  // 2. Ambient Floating Golden Fireflies / Pollen
+  // 2. Ambient Floating Golden Fireflies / Pollen (paused & hidden under graphicsQuality === 'performance')
   const FIREFLY_COUNT = 12;
+  const fireflySprites: Phaser.GameObjects.Image[] = [];
+  const fireflyTweens: Phaser.Tweens.Tween[] = [];
+  const startHidden = useUi.getState().graphicsQuality === 'performance';
   for (let i = 0; i < FIREFLY_COUNT; i++) {
     const startX = Math.random() * (MAP_WIDTH - 200) + 100;
     const startY = Math.random() * (MAP_HEIGHT - 180) + 90;
@@ -604,13 +779,14 @@ export function setupTownParticles(scene: Phaser.Scene) {
       .setScale(0.7 + Math.random() * 0.5)
       .setAlpha(0.25 + Math.random() * 0.5)
       .setBlendMode(Phaser.BlendModes.ADD)
+      .setVisible(!startHidden)
       .setDepth(3000); // float above players and props
 
     const driftDuration = 4000 + Math.random() * 3000;
     const targetX = startX + (Math.random() * 60 - 30);
     const targetY = startY + (Math.random() * 40 - 20);
 
-    scene.tweens.add({
+    const tw = scene.tweens.add({
       targets: firefly,
       x: targetX,
       y: targetY,
@@ -621,7 +797,15 @@ export function setupTownParticles(scene: Phaser.Scene) {
       ease: 'Sine.easeInOut',
       delay: Math.random() * 2000,
     });
+    if (startHidden) tw.pause();
+    fireflySprites.push(firefly);
+    fireflyTweens.push(tw);
   }
+  activeFireflies = {
+    sprites: fireflySprites,
+    tweens: fireflyTweens,
+    lastHidden: startHidden,
+  };
 
   // 3. Water Ripple Wavelets (around fountain and pier — frustum-culled & pooled)
   const ripplePool: Phaser.GameObjects.Image[] = [];
@@ -691,6 +875,10 @@ const MAX_DUST_POOL = 48;
 
 export function spawnFootstepDust(scene: Phaser.Scene, x: number, y: number) {
   if (!scene.sys || !scene.sys.displayList || !scene.scene.isActive()) return;
+  const ui = useUi.getState();
+  if (ui.reducedMotion) return;
+  const isPerf = ui.graphicsQuality === 'performance';
+  if (isPerf && Math.random() < 0.55) return;
   const cam = scene.cameras?.main;
   if (cam && cam.worldView.width > 0) {
     const vw = cam.worldView;
@@ -705,10 +893,22 @@ export function spawnFootstepDust(scene: Phaser.Scene, x: number, y: number) {
     dustPools.set(scene, pool);
     scene.events.once('shutdown', () => dustPools.delete(scene));
   }
-  let dust = pool.find((item) => !item.active);
+  let dust: Phaser.GameObjects.Image | undefined;
+  let activeCount = 0;
+  for (let i = 0; i < pool.length; i++) {
+    const item = pool[i]!;
+    if (item.active) {
+      activeCount++;
+    } else if (!dust) {
+      dust = item;
+    }
+  }
+  const poolCap = isPerf ? 12 : MAX_DUST_POOL;
+  if (activeCount >= poolCap) return;
   if (!dust) {
     if (pool.length >= MAX_DUST_POOL) return;
-    dust = scene.add.image(x, y, 'particle:dust').setOrigin(0.5, 0.5);
+    // Fixed integer depth (-5) prevents triggering Phaser full-scene depthSort() on every footstep!
+    dust = scene.add.image(x, y, 'particle:dust').setOrigin(0.5, 0.5).setDepth(-5);
     pool.push(dust);
   }
   dust
@@ -716,8 +916,7 @@ export function spawnFootstepDust(scene: Phaser.Scene, x: number, y: number) {
     .setVisible(true)
     .setPosition(x + (Math.random() * 6 - 3), y + 1)
     .setScale(0.6)
-    .setAlpha(0.5)
-    .setDepth(y - 1);
+    .setAlpha(0.5);
 
   const puff = dust;
   scene.tweens.add({
@@ -740,16 +939,39 @@ const wakePools = new WeakMap<Phaser.Scene, Phaser.GameObjects.Graphics[]>();
 
 export function spawnWaterWake(scene: Phaser.Scene, x: number, y: number, dir = 0) {
   if (!scene.sys || !scene.sys.displayList || !scene.scene.isActive()) return;
+  const ui = useUi.getState();
+  if (ui.reducedMotion) return;
+  const isPerf = ui.graphicsQuality === 'performance';
+  if (isPerf && Math.random() < 0.5) return;
+  const cam = scene.cameras?.main;
+  if (cam && cam.worldView.width > 0) {
+    const vw = cam.worldView;
+    if (x < vw.x - 64 || x > vw.x + vw.width + 64 || y < vw.y - 64 || y > vw.y + vw.height + 64) {
+      return;
+    }
+  }
   let pool = wakePools.get(scene);
   if (!pool) {
     pool = [];
     wakePools.set(scene, pool);
     scene.events.once('shutdown', () => wakePools.delete(scene));
   }
-  let wake = pool.find((item) => !item.active);
+  let wake: Phaser.GameObjects.Graphics | undefined;
+  let activeCount = 0;
+  for (let i = 0; i < pool.length; i++) {
+    const item = pool[i]!;
+    if (item.active) {
+      activeCount++;
+    } else if (!wake) {
+      wake = item;
+    }
+  }
+  const poolCap = isPerf ? 24 : 96;
+  if (activeCount >= poolCap) return;
   if (!wake) {
     if (pool.length >= 96) return;
-    wake = scene.add.graphics();
+    // Fixed integer depth (-7) avoids per-wake scene depthSort() churn!
+    wake = scene.add.graphics().setDepth(-7);
     pool.push(wake);
   }
   const dx = dir === 1 ? -1 : dir === 2 ? 1 : 0;
@@ -757,10 +979,7 @@ export function spawnWaterWake(scene: Phaser.Scene, x: number, y: number, dir = 
   wake.clear().lineStyle(1.5, 0xcce7de, 0.48);
   wake.beginPath().moveTo(-10, -7).lineTo(-5, 0).lineTo(5, 0).lineTo(10, -7).strokePath();
   wake.setActive(true).setVisible(true).setAlpha(1).setScale(1);
-  wake
-    .setPosition(x - dx * 20, y - dy * 20 + 4)
-    .setRotation(Math.atan2(-dx, dy))
-    .setDepth(y - 2);
+  wake.setPosition(x - dx * 20, y - dy * 20 + 4).setRotation(Math.atan2(-dx, dy));
   const ripple = wake;
 
   scene.tweens.add({

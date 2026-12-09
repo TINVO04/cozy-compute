@@ -22,11 +22,30 @@ export interface ApartmentSession extends AuthenticatedSession {
   };
 }
 
+export type ApartmentPartyMode = 'none' | 'chill' | 'disco' | 'rooftop';
+export type ApartmentPartyAction = 'toast' | 'cheer' | 'confetti';
+
+const PARTY_MODES = new Set<ApartmentPartyMode>(['none', 'chill', 'disco', 'rooftop']);
+const PARTY_ACTIONS = new Set<ApartmentPartyAction>(['toast', 'cheer', 'confetti']);
+
 /** One room instance per apartment owner. Movement collides with the saved furniture layout. */
 export class ApartmentRoom extends BaseRoom {
   override maxClients = 25;
   private ownerId = '';
+  private ownerName = '';
   private blockers: Rect[] = [];
+  private partyMode: ApartmentPartyMode = 'none';
+  private partyHearts = 0;
+
+  private partyStatePayload() {
+    const hostName = this.ownerName || this.state.label.replace(/'s apartment$/i, '').trim() || 'Chủ căn hộ';
+    return {
+      partyMode: this.partyMode,
+      guestCount: this.state.players.size,
+      hearts: this.partyHearts,
+      hostName,
+    };
+  }
 
   protected world(): WorldSpec {
     return {
@@ -62,6 +81,38 @@ export class ApartmentRoom extends BaseRoom {
     this.ownerId = options.ownerId;
     this.setup();
     this.state.kind = 'apartment';
+
+    this.onSecureMessage<{ mode?: unknown }>(
+      'apartment:party:set',
+      { bucket: 'ws.apt.party.set', capacity: 4, refillPerSec: 1, maxBytes: 128 },
+      (client, msg) => {
+        const d = this.data.get(client.sessionId);
+        if (!d || d.session.userId !== this.ownerId) return;
+        const mode = msg?.mode;
+        if (typeof mode !== 'string' || !PARTY_MODES.has(mode as ApartmentPartyMode)) return;
+        this.partyMode = mode as ApartmentPartyMode;
+        this.broadcast('apartment:party:state', this.partyStatePayload());
+      },
+    );
+
+    this.onSecureMessage<{ action?: unknown }>(
+      'apartment:party:action',
+      { bucket: 'ws.apt.party.action', capacity: 4, refillPerSec: 0.8, maxBytes: 128 },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected) return;
+        const action = msg?.action;
+        if (typeof action !== 'string' || !PARTY_ACTIONS.has(action as ApartmentPartyAction)) return;
+        if (action === 'cheer') this.partyHearts += 1;
+        this.broadcast('apartment:party:action', {
+          userId: p.userId,
+          name: p.name,
+          action,
+          hearts: this.partyHearts,
+        });
+      },
+    );
+
     try {
       await this.reloadLayout();
     } catch {
@@ -71,15 +122,27 @@ export class ApartmentRoom extends BaseRoom {
   }
 
   override onJoin(client: Client, options: unknown, session: ApartmentSession) {
+    if (session.apartmentInit?.ownerName) {
+      this.ownerName = session.apartmentInit.ownerName;
+    }
     if (this.blockers.length <= 1 && session.apartmentInit) {
       this.state.label = `${session.apartmentInit.ownerName}'s apartment`;
       this.applyLayout(session.apartmentInit.objects);
     }
     super.onJoin(client, options, session);
+    const partyState = this.partyStatePayload();
+    client.send('apartment:party:state', partyState);
+    this.broadcast('apartment:party:state', partyState, { except: client });
+  }
+
+  override async onLeave(client: Client, consented: boolean) {
+    await super.onLeave(client, consented);
+    this.broadcast('apartment:party:state', this.partyStatePayload());
   }
 
   async reloadLayout() {
     const apt = await getDeps().api.apartment(this.ownerId, null);
+    this.ownerName = apt.ownerName;
     this.state.label = `${apt.ownerName}'s apartment`;
     this.applyLayout(apt.objects);
 

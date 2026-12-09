@@ -13,6 +13,15 @@ import { Button, ConfirmDialog, ErrorState, LoadingState, Switch, toastError } f
 import { Guestbook } from './Guestbook';
 
 type Rot = 0 | 90 | 180 | 270;
+type PartyMode = 'none' | 'chill' | 'disco' | 'rooftop';
+const PARTY_CYCLE: readonly PartyMode[] = ['none', 'chill', 'disco', 'rooftop'];
+const PARTY_LABELS: Record<PartyMode, string> = {
+  none: 'Tắt',
+  chill: 'Chill',
+  disco: 'Disco',
+  rooftop: 'Sân thượng',
+};
+
 interface Layout {
   name: string;
   themeId: string;
@@ -54,6 +63,8 @@ export function ApartmentEditor() {
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [guestbook, setGuestbook] = useState(false);
   const [collection, setCollection] = useState<'all' | 'genz'>('all');
+  const [partyMode, setPartyMode] = useState<PartyMode>('none');
+  const [partyHearts, setPartyHearts] = useState(0);
   const placementCursor = useRef({ x: 5, y: 4 });
   const editorBar = useRef<HTMLDivElement>(null);
   const layout = history[cursor];
@@ -281,6 +292,24 @@ export function ApartmentEditor() {
 
   useEffect(() => () => setEditing(false), [setEditing]);
 
+  useEffect(() => {
+    const onPartyState = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ partyMode?: PartyMode; hearts?: number }>).detail;
+      if (!detail) return;
+      if (detail.partyMode && PARTY_CYCLE.includes(detail.partyMode)) setPartyMode(detail.partyMode);
+      if (typeof detail.hearts === 'number') setPartyHearts(detail.hearts);
+    };
+    window.addEventListener('cozy:apartment-party-state', onPartyState);
+    return () => window.removeEventListener('cozy:apartment-party-state', onPartyState);
+  }, []);
+
+  const cyclePartyMode = () => {
+    const next = PARTY_CYCLE[(PARTY_CYCLE.indexOf(partyMode) + 1) % PARTY_CYCLE.length] ?? 'none';
+    setPartyMode(next);
+    play('pop');
+    window.dispatchEvent(new CustomEvent('cozy:apartment-party-set', { detail: { mode: next } }));
+  };
+
   if (apt.isError)
     return (
       <div className="hud-bottom">
@@ -303,6 +332,14 @@ export function ApartmentEditor() {
           </Button>
           <Button onClick={() => setGuestbook(true)}>
             <BookOpen size={16} /> Lưu bút
+          </Button>
+          <Button
+            variant={partyMode === 'none' ? 'ghost' : 'primary'}
+            onClick={cyclePartyMode}
+            title="Chuyển chế độ Tiệc 20 Người cho khách đang ghé thăm"
+          >
+            🎉 Tiệc 20 Người: {PARTY_LABELS[partyMode]}
+            {partyHearts > 0 ? ` · ❤️ ${partyHearts}` : ''}
           </Button>
           <span className="pill" style={{ background: '#fff', height: 38, padding: '0 12px' }}>
             Điểm {apt.data?.score ?? 0} · {apt.data?.visits ?? 0} lượt ghé ·{' '}

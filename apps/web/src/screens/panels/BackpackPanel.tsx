@@ -20,6 +20,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen,
   Check,
+  CircleAlert,
   CircleDollarSign,
   Gem,
   Hand,
@@ -32,6 +33,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { net } from '../../game/net';
 import { setLocalAppearance, setLocalHeldFish } from '../../game/scenes';
 import { drawAvatar } from '../../art/avatar';
 import { chibiAvatarFull, chibiAvatarPortrait, chibiItemIcon } from '../../art/chibi';
@@ -39,6 +41,7 @@ import { fishIcon, FISH_EFFECT_CLASS, ROD_EFFECT_CLASS } from '../../art/fish';
 import { itemIcon } from '../../art/items';
 import {
   api,
+  ApiError,
   formatDateSafe,
   newIdempotencyKey,
   num,
@@ -129,13 +132,14 @@ export function BackpackPanel({
     staleTime: 15_000,
   });
 
-  // Cave mineral / ore bag query (only needed on backpack tab)
+  // Cave mineral / ore bag query (only needed on backpack tab; always fetch fresh so recent cave loot shows immediately)
   const oresQuery = useQuery({
     queryKey: ['backpack-ores'],
     queryFn: () =>
       api<{ resources: Record<CaveResource, number>; coin: number; highestFloor: number }>('/backpack/ores'),
     enabled: activeTab === 'backpack',
-    staleTime: 15_000,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   // Shop inventory query
@@ -175,7 +179,7 @@ export function BackpackPanel({
   // Sell all cave ores mutation
   const sellAllOresMutation = useMutation({
     mutationFn: () =>
-      api<{ ok: boolean; coinEarned: number; resources: Record<CaveResource, number> }>(
+      api<{ ok: boolean; coinEarned: number; coin?: number; resources: Record<CaveResource, number> }>(
         '/backpack/ores/sell',
         {
           method: 'POST',
@@ -185,15 +189,27 @@ export function BackpackPanel({
       ),
     onSuccess: (data) => {
       play('coin');
+      qc.setQueryData(
+        ['backpack-ores'],
+        (old: { resources: Record<CaveResource, number>; coin: number; highestFloor: number } | undefined) =>
+          old ? { ...old, resources: data.resources, coin: data.coin ?? old.coin + data.coinEarned } : old,
+      );
       void qc.invalidateQueries({ queryKey: ['backpack-ores'] });
       refresh();
+      if (useUi.getState().room.kind === 'cave' || net.room?.name === 'cave') {
+        net.send('cave:action', { action: 'refresh' });
+      }
       useUi.getState().toast({
         kind: 'reward',
         title: 'Đã bán toàn bộ khoáng sản!',
         body: `Nhận +${num(data.coinEarned)} Xu từ quặng Hang Ngọc.`,
       });
     },
-    onError: (err) => toastError(err, 'Không thể bán khoáng sản'),
+    onError: (err) => {
+      play('error');
+      toastError(err, 'Không thể bán khoáng sản');
+      void qc.invalidateQueries({ queryKey: ['backpack-ores'] });
+    },
   });
 
   const oreResources = oresQuery.data?.resources;
@@ -477,8 +493,10 @@ export function BackpackPanel({
             {/* Cave Minerals / Ores Bag (Sellable directly from Backpack!) */}
             <div
               style={{
-                background: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)',
-                border: '1px solid #fcd34d',
+                background: oresQuery.isError
+                  ? 'linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)'
+                  : 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)',
+                border: oresQuery.isError ? '1px solid #fca5a5' : '1px solid #fcd34d',
                 borderRadius: 14,
                 padding: '12px 16px',
                 display: 'flex',
@@ -486,69 +504,136 @@ export function BackpackPanel({
                 gap: 10,
               }}
             >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 10,
-                }}
-              >
-                <div className="stack" style={{ gap: 2 }}>
-                  <div
-                    className="row tabular"
-                    style={{ gap: 6, fontWeight: 700, fontSize: 14.5, color: '#92400e' }}
-                  >
-                    <Gem size={15} aria-hidden="true" />
-                    <span>Khoáng Sản Hang Ngọc: {totalOreCount} quặng</span>
-                  </div>
-                  <div className="muted tabular" style={{ fontSize: 12 }}>
-                    Giá trị quy đổi: ~{num(totalOreCoin)} Xu (có thể bán trực tiếp tại đây hoặc tại Lò Rèn
-                    Hang Ngọc)
-                  </div>
-                </div>
-                <Button
-                  variant="reward"
-                  size="sm"
-                  disabled={totalOreCoin <= 0 || sellAllOresMutation.isPending}
-                  loading={sellAllOresMutation.isPending}
-                  onClick={() => sellAllOresMutation.mutate()}
+              {oresQuery.isError ? (
+                <div
+                  role="alert"
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                  }}
                 >
-                  <CircleDollarSign size={14} />{' '}
-                  {totalOreCoin > 0 ? `Bán khoáng sản (+${num(totalOreCoin)} Xu)` : 'Chưa có khoáng sản'}
-                </Button>
-              </div>
-              <div className="row wrap" style={{ gap: 8 }}>
-                {CAVE_RESOURCES.map((r) => {
-                  const qty = oreResources?.[r.id] ?? 0;
-                  return (
-                    <span
-                      key={r.id}
-                      className="pill tabular"
-                      style={{
-                        background: qty > 0 ? '#ffffff' : 'rgba(255,255,255,0.55)',
-                        border: '1px solid rgba(180, 83, 9, 0.25)',
-                        color: qty > 0 ? '#1e293b' : '#78716c',
-                        fontSize: 12,
-                        gap: 5,
-                      }}
+                  <div className="stack" style={{ gap: 2 }}>
+                    <div
+                      className="row"
+                      style={{ gap: 6, fontWeight: 700, fontSize: 14.5, color: '#991b1b' }}
                     >
-                      <span
-                        style={{
-                          width: 8,
-                          height: 8,
-                          borderRadius: 99,
-                          background: `#${r.color.toString(16).padStart(6, '0')}`,
-                          display: 'inline-block',
-                        }}
-                      />
-                      <span>{r.name}:</span>
-                      <strong>×{qty}</strong>
-                    </span>
-                  );
-                })}
-              </div>
+                      <CircleAlert size={15} aria-hidden="true" />
+                      <span>Không tải được túi khoáng sản</span>
+                    </div>
+                    <div className="muted" style={{ fontSize: 12 }}>
+                      {oresQuery.error instanceof ApiError
+                        ? oresQuery.error.message
+                        : 'Không thể đồng bộ quặng Hang Ngọc lúc này. Vui lòng thử lại.'}
+                    </div>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={oresQuery.isFetching}
+                    onClick={() => void oresQuery.refetch()}
+                  >
+                    <RotateCcw size={13} /> Thử lại
+                  </Button>
+                </div>
+              ) : oresQuery.isPending ? (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  aria-busy="true"
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                  }}
+                >
+                  <div className="stack" style={{ gap: 2 }}>
+                    <div
+                      className="row"
+                      style={{ gap: 6, fontWeight: 700, fontSize: 14.5, color: '#92400e' }}
+                    >
+                      <Gem size={15} aria-hidden="true" />
+                      <span>Đang tải khoáng sản...</span>
+                    </div>
+                    <div className="muted" style={{ fontSize: 12 }}>
+                      Đang đồng bộ số lượng quặng Hang Ngọc từ máy chủ…
+                    </div>
+                  </div>
+                  <Button variant="reward" size="sm" loading disabled>
+                    Đang tải…
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: 10,
+                    }}
+                  >
+                    <div className="stack" style={{ gap: 2 }}>
+                      <div
+                        className="row tabular"
+                        style={{ gap: 6, fontWeight: 700, fontSize: 14.5, color: '#92400e' }}
+                      >
+                        <Gem size={15} aria-hidden="true" />
+                        <span>Khoáng Sản Hang Ngọc: {totalOreCount} quặng</span>
+                      </div>
+                      <div className="muted tabular" style={{ fontSize: 12 }}>
+                        Giá trị quy đổi: ~{num(totalOreCoin)} Xu (có thể bán trực tiếp tại đây hoặc tại Lò Rèn
+                        Hang Ngọc)
+                      </div>
+                    </div>
+                    <Button
+                      variant="reward"
+                      size="sm"
+                      disabled={totalOreCoin <= 0 || sellAllOresMutation.isPending}
+                      loading={sellAllOresMutation.isPending}
+                      onClick={() => sellAllOresMutation.mutate()}
+                    >
+                      <CircleDollarSign size={14} />{' '}
+                      {totalOreCoin > 0 ? `Bán khoáng sản (+${num(totalOreCoin)} Xu)` : 'Chưa có khoáng sản'}
+                    </Button>
+                  </div>
+                  <div className="row wrap" style={{ gap: 8 }}>
+                    {CAVE_RESOURCES.map((r) => {
+                      const qty = oreResources?.[r.id] ?? 0;
+                      return (
+                        <span
+                          key={r.id}
+                          className="pill tabular"
+                          style={{
+                            background: qty > 0 ? '#ffffff' : 'rgba(255,255,255,0.55)',
+                            border: '1px solid rgba(180, 83, 9, 0.25)',
+                            color: qty > 0 ? '#1e293b' : '#78716c',
+                            fontSize: 12,
+                            gap: 5,
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: 99,
+                              background: `#${r.color.toString(16).padStart(6, '0')}`,
+                              display: 'inline-block',
+                            }}
+                          />
+                          <span>{r.name}:</span>
+                          <strong>×{qty}</strong>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Active Held Fish Showcase */}

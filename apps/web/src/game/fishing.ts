@@ -20,6 +20,7 @@ import { fishNibblePose, fishStrikePose } from './fishing-motion';
 import { createWaterSurfaceMask, drawOrganicFishShadow } from './fish-shadow';
 import { ensureFishTexture } from './fish-texture';
 import { fishRenderDimensions } from '../art/fish';
+import { net } from './net';
 import { playCatchBurstVfx, playWaterGeyserVfx, playWaterSplashVfx } from './vfx';
 
 export interface FishingSessionParams {
@@ -228,6 +229,19 @@ function rodCraftPalette(rod: RodConfig): RodCraftPalette {
   }
 }
 
+const ROD_CURVE_SEGMENTS = 14;
+const ROD_HANDLE_WRAP_FRACS = [0.25, 0.5, 0.74] as const;
+const ROD_GUIDE_STOPS = [0.22, 0.46, 0.7, 0.9] as const;
+const ROD_TWIG_LEAVES: readonly (readonly [number, number])[] = [
+  [0.34, 1.0],
+  [0.58, 0.8],
+];
+const ROD_WOODEN_NODES = [0.28, 0.54, 0.78] as const;
+const ROD_FIBERGLASS_STRIPES = [0.18, 0.36] as const;
+const ROD_CARBON_WRAPS = [0.22, 0.46, 0.7] as const;
+const ROD_ABYSSAL_RUNES = [0.26, 0.52, 0.76] as const;
+const ROD_DIVINE_RINGS = [0.32, 0.62] as const;
+
 export class InWorldFishingController {
   private scene: Phaser.Scene;
   private active = false;
@@ -295,6 +309,16 @@ export class InWorldFishingController {
   private lastHandY = 0;
   private lastBoatId: string | null = null;
   private lastRodId = 'rod_twig';
+  private lastRemoteRedrawAt = -Infinity;
+  // Pre-allocated curve & guide point buffers to eliminate per-frame heap allocations.
+  private readonly rodCurvePts: { x: number; y: number }[] = Array.from(
+    { length: ROD_CURVE_SEGMENTS + 1 },
+    () => ({ x: 0, y: 0 }),
+  );
+  private readonly rodGuidePts: { x: number; y: number }[] = Array.from(
+    { length: ROD_GUIDE_STOPS.length },
+    () => ({ x: 0, y: 0 }),
+  );
 
   constructor(scene: Phaser.Scene, options?: { isRemote?: boolean }) {
     this.scene = scene;
@@ -487,6 +511,7 @@ export class InWorldFishingController {
     skinIndex?: number;
   }) {
     this.cleanupVisuals();
+    this.lastRemoteRedrawAt = -Infinity;
     this.isLanding = false;
     this.active = true;
     this.isReadyOnly = true;
@@ -539,6 +564,7 @@ export class InWorldFishingController {
   /** Starts in-world casting animation, places bobber on town lake, and spawns real water fish shadow */
   startCast(params: FishingSessionParams) {
     this.cleanup();
+    this.lastRemoteRedrawAt = -Infinity;
     this.isReadyOnly = false;
     this.params = params;
     this.active = true;
@@ -869,15 +895,83 @@ export class InWorldFishingController {
     this.landingTween = arcTween;
   }
 
+  private isRemoteOffCamera(ax: number, ay: number, bx?: number, by?: number): boolean {
+    const cam = this.scene.cameras?.main;
+    if (!cam || cam.worldView.width <= 0) return false;
+    const vw = cam.worldView;
+    const minX = vw.x - 140;
+    const maxX = vw.x + vw.width + 140;
+    const minY = vw.y - 140;
+    const maxY = vw.y + vw.height + 140;
+    if (ax >= minX && ax <= maxX && ay >= minY && ay <= maxY) return false;
+    if (bx !== undefined && by !== undefined && bx >= minX && bx <= maxX && by >= minY && by <= maxY) {
+      return false;
+    }
+    return true;
+  }
+
+  private updateRipplesAndSplashes(dtScale: number) {
+    // 6. Update Ripples (in-place backward swap-remove, frame-rate independent)
+    for (let i = this.ripples.length - 1; i >= 0; i--) {
+      const r = this.ripples[i]!;
+      r.scale += 0.025 * dtScale;
+      r.alpha -= 0.02 * dtScale;
+      if (r.alpha <= 0) {
+        r.circle.destroy();
+        const last = this.ripples.pop()!;
+        if (i < this.ripples.length) this.ripples[i] = last;
+      } else {
+        r.circle.setScale(r.scale);
+        r.circle.setAlpha(r.alpha);
+      }
+    }
+
+    // 7. Update Splashes (in-place backward swap-remove, frame-rate independent)
+    for (let i = this.splashes.length - 1; i >= 0; i--) {
+      const s = this.splashes[i]!;
+      s.x += s.vx * dtScale;
+      s.y += s.vy * dtScale;
+      s.vy += 0.2 * dtScale;
+      s.alpha -= 0.04 * dtScale;
+      if (s.alpha <= 0) {
+        s.p.destroy();
+        const last = this.splashes.pop()!;
+        if (i < this.splashes.length) this.splashes[i] = last;
+      } else {
+        s.p.setPosition(s.x, s.y);
+        s.p.setAlpha(s.alpha);
+      }
+    }
+  }
+
   /** Called every frame in TownScene update */
   update(time: number, _delta: number) {
     if (!this.active) return;
     if (this.isLanding) return;
+    const dtScale = Math.min(3, Math.max(0.1, (_delta || 16.6667) / 16.6667));
     if (this.isReadyOnly) {
+      if (this.isRemote) {
+        if (this.isRemoteOffCamera(this.readySelfX, this.readySelfY)) return;
+        if (time - this.lastRemoteRedrawAt < 50) return;
+        this.lastRemoteRedrawAt = time;
+      }
       this.drawRodOnly(time);
       return;
     }
     if (!this.params) return;
+
+    // Frustum-cull off-screen remote anglers & throttle on-screen remote redraws to 20Hz (50ms)
+    if (this.isRemote) {
+      if (this.isRemoteOffCamera(this.params.selfX, this.params.selfY, this.bobberBaseX, this.bobberBaseY)) {
+        this.updateRipplesAndSplashes(dtScale);
+        return;
+      }
+      if (time - this.lastRemoteRedrawAt < 50) {
+        this.updateRipplesAndSplashes(dtScale);
+        return;
+      }
+      this.lastRemoteRedrawAt = time;
+    }
 
     const now = Date.now();
     const { nibbleTimes, shadowTier } = this.params;
@@ -903,7 +997,7 @@ export class InWorldFishingController {
     const wave = Math.sin(time * 0.004) * 2;
     this.bobberCurrentX = this.bobberBaseX + this.bobberJitter;
     this.bobberCurrentY = this.bobberBaseY + wave + (this.isBite ? 4 : 0);
-    this.bobberJitter *= 0.85;
+    this.bobberJitter *= Math.pow(0.85, dtScale);
     this.bobberContainer?.setPosition(this.bobberCurrentX, this.bobberCurrentY);
 
     if (this.isBite && this.exclamation) {
@@ -1127,33 +1221,7 @@ export class InWorldFishingController {
       );
     }
 
-    // 6. Update Ripples
-    this.ripples = this.ripples.filter((r) => {
-      r.scale += 0.025;
-      r.alpha -= 0.02;
-      r.circle.setScale(r.scale);
-      r.circle.setAlpha(r.alpha);
-      if (r.alpha <= 0) {
-        r.circle.destroy();
-        return false;
-      }
-      return true;
-    });
-
-    // 7. Update Splashes
-    this.splashes = this.splashes.filter((s) => {
-      s.x += s.vx;
-      s.y += s.vy;
-      s.vy += 0.2;
-      s.alpha -= 0.04;
-      s.p.setPosition(s.x, s.y);
-      s.p.setAlpha(s.alpha);
-      if (s.alpha <= 0) {
-        s.p.destroy();
-        return false;
-      }
-      return true;
-    });
+    this.updateRipplesAndSplashes(dtScale);
   }
 
   private spawnRipple(x: number, y: number, initialScale = 1) {
@@ -1240,15 +1308,16 @@ export class InWorldFishingController {
     if (rg.depth !== rodDepth) rg.setDepth(rodDepth);
 
     const style = rodCraftPalette(rod);
-    const segments = 14;
-    const pts: { x: number; y: number }[] = [{ x: handX, y: handY }];
+    const segments = ROD_CURVE_SEGMENTS;
+    const pts = this.rodCurvePts;
+    pts[0]!.x = handX;
+    pts[0]!.y = handY;
     for (let s = 1; s <= segments; s++) {
       const p = s / segments;
       const inv = 1 - p;
-      pts.push({
-        x: inv * inv * handX + 2 * inv * p * midCtrlX + p * p * this.rodTipX,
-        y: inv * inv * handY + 2 * inv * p * midCtrlY + p * p * this.rodTipY,
-      });
+      const pt = pts[s]!;
+      pt.x = inv * inv * handX + 2 * inv * p * midCtrlX + p * p * this.rodTipX;
+      pt.y = inv * inv * handY + 2 * inv * p * midCtrlY + p * p * this.rodTipY;
     }
 
     const sampleCurve = (p: number) => {
@@ -1295,7 +1364,8 @@ export class InWorldFishingController {
     // Tactile grip wrap accents along handle
     const handleDx = handX - buttX;
     const handleDy = handY - buttY;
-    for (const frac of [0.25, 0.5, 0.74]) {
+    for (let i = 0; i < ROD_HANDLE_WRAP_FRACS.length; i++) {
+      const frac = ROD_HANDLE_WRAP_FRACS[i]!;
       const wx = buttX + handleDx * frac;
       const wy = buttY + handleDy * frac;
       rg.lineStyle(1.4, style.gripWrapHex, 0.9);
@@ -1389,15 +1459,17 @@ export class InWorldFishingController {
     }
 
     // D. Ferrule section collars + Metallic Eyelet Guides (Khoen cần) + Guide Thread
-    const guideStops = [0.22, 0.46, 0.7, 0.9];
-    const guidePositions: { x: number; y: number }[] = [];
-    for (const gp of guideStops) {
+    const guidePositions = this.rodGuidePts;
+    for (let i = 0; i < ROD_GUIDE_STOPS.length; i++) {
+      const gp = ROD_GUIDE_STOPS[i]!;
       const pt = sampleCurve(gp);
       const { nx, ny } = sampleNormal(gp);
       // Underside (towards water/line) is opposite of upward normal
       const gx = pt.x - nx * 2.6;
       const gy = pt.y - ny * 2.6;
-      guidePositions.push({ x: gx, y: gy });
+      const slot = guidePositions[i]!;
+      slot.x = gx;
+      slot.y = gy;
 
       // Ferrule wrap band around the blank at each guide
       rg.lineStyle(2.6, style.ferruleHex, 0.95);
@@ -1414,7 +1486,8 @@ export class InWorldFishingController {
     rg.lineStyle(0.95, 0xf8fafc, 0.52);
     rg.beginPath();
     rg.moveTo(reelX, reelY - 1);
-    for (const gp of guidePositions) {
+    for (let i = 0; i < guidePositions.length; i++) {
+      const gp = guidePositions[i]!;
       rg.lineTo(gp.x, gp.y);
     }
     rg.lineTo(this.rodTipX, this.rodTipY);
@@ -1429,10 +1502,8 @@ export class InWorldFishingController {
     // E. Iconic Tier-Specific Craft Details (All 8 Rods Distinct!)
     if (rod.id === 'rod_twig') {
       // Twin vibrant green forest leaves sprouting from the wooden branch
-      for (const [lp, size] of [
-        [0.34, 1.0],
-        [0.58, 0.8],
-      ] as const) {
+      for (let i = 0; i < ROD_TWIG_LEAVES.length; i++) {
+        const [lp, size] = ROD_TWIG_LEAVES[i]!;
         const pt = sampleCurve(lp);
         const { nx, ny } = sampleNormal(lp);
         const lx = pt.x + nx * 4.5;
@@ -1446,7 +1517,8 @@ export class InWorldFishingController {
       }
     } else if (rod.id === 'rod_wooden') {
       // Classic varnished bamboo node rings
-      for (const np of [0.28, 0.54, 0.78]) {
+      for (let i = 0; i < ROD_WOODEN_NODES.length; i++) {
+        const np = ROD_WOODEN_NODES[i]!;
         const pt = sampleCurve(np);
         const { nx, ny } = sampleNormal(np);
         rg.lineStyle(2.2, 0x451a03, 0.95);
@@ -1454,7 +1526,8 @@ export class InWorldFishingController {
       }
     } else if (rod.id === 'rod_fiberglass') {
       // Sleek white-cyan racing stripes
-      for (const sp of [0.18, 0.36]) {
+      for (let i = 0; i < ROD_FIBERGLASS_STRIPES.length; i++) {
+        const sp = ROD_FIBERGLASS_STRIPES[i]!;
         const pt = sampleCurve(sp);
         const { nx, ny } = sampleNormal(sp);
         rg.lineStyle(2.6, 0xffffff, 0.92);
@@ -1462,7 +1535,8 @@ export class InWorldFishingController {
       }
     } else if (rod.id === 'rod_pro_carbon') {
       // Bold crimson racing wraps + ruby sight tip
-      for (const cp of [0.22, 0.46, 0.7]) {
+      for (let i = 0; i < ROD_CARBON_WRAPS.length; i++) {
+        const cp = ROD_CARBON_WRAPS[i]!;
         const pt = sampleCurve(cp);
         const { nx, ny } = sampleNormal(cp);
         rg.lineStyle(3.2, 0xef4444, 0.96);
@@ -1481,8 +1555,8 @@ export class InWorldFishingController {
     } else if (rod.id === 'rod_abyssal') {
       // Pulsing bioluminescent cyan runes + glowing abyssal crystal tip
       const glow = 0.75 + Math.sin(time * 0.008) * 0.25;
-      for (const rp of [0.26, 0.52, 0.76]) {
-        const pt = sampleCurve(rp);
+      for (let i = 0; i < ROD_ABYSSAL_RUNES.length; i++) {
+        const pt = sampleCurve(ROD_ABYSSAL_RUNES[i]!);
         rg.fillStyle(0x22d3ee, glow);
         rg.fillCircle(pt.x, pt.y, 2.3);
       }
@@ -1493,8 +1567,8 @@ export class InWorldFishingController {
     } else if (rod.id === 'rod_divine_radiance') {
       // Radiant golden solar cross flare at tip + celestial rings along shaft
       const ray = 5.5 + Math.sin(time * 0.01) * 1.4;
-      for (const hp of [0.32, 0.62]) {
-        const pt = sampleCurve(hp);
+      for (let i = 0; i < ROD_DIVINE_RINGS.length; i++) {
+        const pt = sampleCurve(ROD_DIVINE_RINGS[i]!);
         rg.lineStyle(1.6, 0xfde047, 0.95);
         rg.strokeCircle(pt.x, pt.y, 4.2);
       }
@@ -1611,7 +1685,9 @@ export interface RoomMythicBossSnapshot {
 }
 
 /**
- * Renders the single roaming Mythic Fish Boss synchronized across all players in TownScene / OceanScene.
+ * Renders the single roaming Mythic Fish Boss synchronized across all players in TownScene / OceanScene,
+ * including a golden-violet co-op whirlpool target ring, live angler & exhaustion progress banner,
+ * and a camera-edge directional off-screen boss pointer indicator.
  */
 export class InWorldMythicBossRenderer {
   private scene: Phaser.Scene;
@@ -1619,31 +1695,228 @@ export class InWorldMythicBossRenderer {
   private mask: Phaser.Display.Masks.GeometryMask | null = null;
   private maskGraphics: Phaser.GameObjects.Graphics | null = null;
   private badge: Phaser.GameObjects.Text | null = null;
+  private badgeBar: Phaser.GameObjects.Graphics | null = null;
+  private offscreenPointer: Phaser.GameObjects.Container | null = null;
+  private pointerArrow: Phaser.GameObjects.Graphics | null = null;
+  private pointerLabel: Phaser.GameObjects.Text | null = null;
   private curX = 0;
   private curY = 0;
   private curAngle = 0;
   private initialized = false;
   private lastEventId = '';
   private lastRippleAt = 0;
+  private lastAnglerScanAt = -Infinity;
+  private cachedNearbyAnglers = 0;
+  private hadBadgeBar = false;
+  private lastBadgeBarKey = '';
   private wakeRipples: { circle: Phaser.GameObjects.Arc; alpha: number; scale: number }[] = [];
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
   }
 
+  private countNearbyAnglers(isHooked: boolean): number {
+    const state = net.room?.state as
+      { players?: Map<string, { x?: number; y?: number; connected?: boolean }> } | undefined;
+    const players = state?.players;
+    const radius = this.scene.scene.key === 'ocean' ? 420 : 320;
+    let count = 0;
+    if (players && typeof players.forEach === 'function') {
+      players.forEach((p) => {
+        if (!p || p.connected === false) return;
+        if (typeof p.x !== 'number' || typeof p.y !== 'number') return;
+        if (Math.hypot(p.x - this.curX, p.y - this.curY) <= radius) {
+          count += 1;
+        }
+      });
+    }
+    if (isHooked) count = Math.max(1, count);
+    return count;
+  }
+
+  private drawCoopWhirlpoolRing(
+    g: Phaser.GameObjects.Graphics,
+    boss: RoomMythicBossSnapshot,
+    time: number,
+    isHooked: boolean,
+    nearbyAnglers: number,
+    reduced: boolean,
+  ): void {
+    const rx = Math.max(54, boss.lengthPx * 0.25);
+    const ry = rx * 0.56;
+    const t = reduced ? 0 : time;
+    const pulse = reduced ? 1 : 1 + Math.sin(t * 0.005) * (isHooked ? 0.08 : 0.045);
+    const coopBoost = isHooked || nearbyAnglers >= 2 ? 1.25 : 1;
+
+    // Soft violet abyssal whirlpool glow pool beneath boss
+    g.fillStyle(0x7c3aed, Math.min(0.24, 0.11 * coopBoost));
+    g.fillEllipse(this.curX, this.curY, rx * 2.05 * pulse, ry * 2.05 * pulse);
+    g.fillStyle(0xfde047, Math.min(0.16, 0.06 * coopBoost));
+    g.fillEllipse(this.curX, this.curY, rx * 1.25 * pulse, ry * 1.25 * pulse);
+
+    // Outer rotating golden-violet segmented target ring (6 orbital arcs)
+    const outerRot = t * (isHooked ? 0.0021 : 0.0011);
+    const segments = 6;
+    const arcSpan = (Math.PI * 2) / segments;
+    for (let i = 0; i < segments; i++) {
+      const startA = outerRot + i * arcSpan;
+      const endA = startA + arcSpan * 0.58;
+      const isGold = i % 2 === 0;
+      g.lineStyle(isHooked ? 2.6 : 2.1, isGold ? 0xfde047 : 0xc084fc, Math.min(0.92, 0.62 * coopBoost));
+      g.beginPath();
+      const steps = 8;
+      for (let s = 0; s <= steps; s++) {
+        const a = startA + ((endA - startA) * s) / steps;
+        const px = this.curX + Math.cos(a) * rx * pulse;
+        const py = this.curY + Math.sin(a) * ry * pulse;
+        if (s === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.strokePath();
+    }
+
+    // Inner counter-rotating swirl vortex filaments
+    const innerRot = -t * (isHooked ? 0.0028 : 0.0015);
+    for (let i = 0; i < 3; i++) {
+      const baseA = innerRot + (i * Math.PI * 2) / 3;
+      g.lineStyle(1.6, i === 0 ? 0xfef08a : 0xe879f9, Math.min(0.8, 0.48 * coopBoost));
+      g.beginPath();
+      for (let s = 0; s <= 10; s++) {
+        const u = s / 10;
+        const a = baseA + u * 1.45;
+        const rScale = (0.86 - u * 0.34) * pulse;
+        const px = this.curX + Math.cos(a) * rx * rScale;
+        const py = this.curY + Math.sin(a) * ry * rScale;
+        if (s === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.strokePath();
+    }
+
+    // Crisp outer focus halo when hooked or surrounded by co-op anglers
+    if (isHooked || nearbyAnglers >= 2) {
+      g.lineStyle(1.4, 0xfef08a, 0.46);
+      g.strokeEllipse(this.curX, this.curY, rx * 2.28 * pulse, ry * 2.28 * pulse);
+    }
+  }
+
+  private updateOffscreenPointer(
+    boss: RoomMythicBossSnapshot,
+    time: number,
+    nearbyAnglers: number,
+    exhaustPct: number,
+    reduced: boolean,
+  ): void {
+    const cam = this.scene.cameras?.main;
+    if (!cam || cam.worldView.width <= 0 || cam.worldView.height <= 0) {
+      this.offscreenPointer?.setVisible(false);
+      return;
+    }
+
+    const vw = cam.worldView;
+    const onScreen =
+      this.curX >= vw.x + 12 &&
+      this.curX <= vw.x + vw.width - 12 &&
+      this.curY >= vw.y + 12 &&
+      this.curY <= vw.y + vw.height - 12;
+
+    if (onScreen) {
+      if (this.offscreenPointer?.visible) this.offscreenPointer.setVisible(false);
+      return;
+    }
+
+    if (!this.offscreenPointer) {
+      const arrow = this.scene.add.graphics();
+      arrow.fillStyle(0x1e1b4b, 0.92);
+      arrow.fillTriangle(14, 0, -9, -9, -5, 0);
+      arrow.fillTriangle(14, 0, -5, 0, -9, 9);
+      arrow.fillStyle(0xfde047, 1);
+      arrow.fillTriangle(11, 0, -6, -6.5, -3, 0);
+      arrow.fillStyle(0xe879f9, 1);
+      arrow.fillTriangle(11, 0, -3, 0, -6, 6.5);
+      arrow.lineStyle(1.4, 0xfef08a, 0.95);
+      arrow.strokeTriangle(12, 0, -7, -7, -7, 7);
+
+      const label = this.scene.add
+        .text(0, 18, '', {
+          fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
+          fontSize: '10.5px',
+          fontStyle: '700',
+          color: '#fef08a',
+          backgroundColor: 'rgba(24, 16, 48, 0.92)',
+          padding: { x: 7, y: 3 },
+          resolution: 2,
+        })
+        .setOrigin(0.5, 0);
+
+      this.pointerArrow = arrow;
+      this.pointerLabel = label;
+      this.offscreenPointer = this.scene.add
+        .container(0, 0, [arrow, label])
+        .setScrollFactor(0)
+        .setDepth(2500);
+    }
+
+    const centerWorldX = vw.x + vw.width / 2;
+    const centerWorldY = vw.y + vw.height / 2;
+    const dx = this.curX - centerWorldX;
+    const dy = this.curY - centerWorldY;
+    const angle = Math.atan2(dy, dx);
+    const distMeters = Math.max(1, Math.round(Math.hypot(dx, dy) / 16));
+
+    const padX = Math.min(118, cam.width * 0.24);
+    const padTop = 76;
+    const padBottom = 104;
+    const halfW = Math.max(40, cam.width / 2 - padX);
+    const halfH = Math.max(40, (cam.height - padTop - padBottom) / 2);
+    const midY = padTop + halfH;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    const scaleX = Math.abs(cosA) > 0.001 ? halfW / Math.abs(cosA) : Infinity;
+    const scaleY = Math.abs(sinA) > 0.001 ? halfH / Math.abs(sinA) : Infinity;
+    const edgeDist = Math.min(scaleX, scaleY);
+
+    const screenX = Math.round(cam.width / 2 + cosA * edgeDist);
+    const screenY = Math.round(midY + sinA * edgeDist);
+
+    this.offscreenPointer.setVisible(true).setPosition(screenX, screenY);
+    if (this.pointerArrow) {
+      const pulse = reduced ? 1 : 1 + Math.sin(time * 0.0065) * 0.09;
+      this.pointerArrow.setRotation(angle).setScale(pulse);
+    }
+    if (this.pointerLabel) {
+      const labelText =
+        nearbyAnglers > 1
+          ? `👑 CÁ THẦN · ${nearbyAnglers} cần thủ · ${distMeters}m`
+          : exhaustPct > 0
+            ? `👑 ${boss.speciesName} -${exhaustPct}% · ${distMeters}m`
+            : `👑 CÁ THẦN · ${distMeters}m`;
+      if (this.pointerLabel.text !== labelText) {
+        this.pointerLabel.setText(labelText);
+      }
+      // Flip label above arrow when near the bottom viewport edge
+      this.pointerLabel.setY(screenY > cam.height - 132 ? -32 : 14);
+    }
+  }
+
   update(boss: RoomMythicBossSnapshot | undefined, time: number, delta: number) {
-    // Update existing wake ripples
-    this.wakeRipples = this.wakeRipples.filter((r) => {
-      r.scale += 0.022;
-      r.alpha -= 0.016;
-      r.circle.setScale(r.scale);
-      r.circle.setAlpha(r.alpha);
+    const reduced = useUi.getState().reducedMotion;
+    const dtScale = Math.min(3, Math.max(0.1, (delta || 16.6667) / 16.6667));
+
+    // Update existing wake ripples in-place (zero per-frame array allocation, frame-rate independent)
+    for (let i = this.wakeRipples.length - 1; i >= 0; i--) {
+      const r = this.wakeRipples[i]!;
+      r.scale += 0.022 * dtScale;
+      r.alpha -= 0.016 * dtScale;
       if (r.alpha <= 0) {
         r.circle.destroy();
-        return false;
+        const last = this.wakeRipples.pop()!;
+        if (i < this.wakeRipples.length) this.wakeRipples[i] = last;
+      } else {
+        r.circle.setScale(r.scale);
+        r.circle.setAlpha(r.alpha);
       }
-      return true;
-    });
+    }
 
     if (!boss || !boss.eventId) {
       if (this.initialized) {
@@ -1658,23 +1931,24 @@ export class InWorldMythicBossRenderer {
       this.mask = m.mask;
       this.maskGraphics = m.maskGraphics;
       if (this.mask) this.shadowGraphics.setMask(this.mask);
-    } else if (!this.shadowGraphics.visible) {
-      this.shadowGraphics.setVisible(true);
     }
 
     if (!this.badge) {
       this.badge = this.scene.add
         .text(boss.x, boss.y - 36, '', {
-          fontFamily: 'Inter, system-ui, sans-serif',
+          fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
           fontSize: '11px',
           fontStyle: 'bold',
           color: '#fde047',
-          backgroundColor: 'rgba(15, 23, 42, 0.88)',
+          backgroundColor: 'rgba(18, 16, 36, 0.9)',
           padding: { x: 8, y: 3 },
           resolution: 2,
         })
         .setOrigin(0.5, 1)
         .setDepth(2400);
+    }
+    if (!this.badgeBar) {
+      this.badgeBar = this.scene.add.graphics().setDepth(2399);
     }
 
     if (!this.initialized || this.lastEventId !== boss.eventId) {
@@ -1683,6 +1957,9 @@ export class InWorldMythicBossRenderer {
       this.curAngle = boss.angle;
       this.lastEventId = boss.eventId;
       this.initialized = true;
+      this.lastAnglerScanAt = -Infinity;
+      this.hadBadgeBar = false;
+      this.lastBadgeBarKey = '';
     } else {
       const lerp = Math.min(1, (delta / 1000) * 8);
       this.curX += (boss.x - this.curX) * lerp;
@@ -1692,65 +1969,144 @@ export class InWorldMythicBossRenderer {
       this.curAngle += da * lerp;
     }
 
-    const tierInfo: ShadowTierInfo = {
-      tier: (boss.shadowTier >= 1 && boss.shadowTier <= 8 ? boss.shadowTier : 6) as FishShadowTier,
-      name: boss.speciesName,
-      label: boss.title,
-      color: '#e879f9',
-      lengthPx: boss.lengthPx,
-      widthPx: boss.widthPx,
-      swimSpeed: boss.swimSpeed,
-      wiggleSpeed: boss.wiggleSpeed,
-      hasCrown: boss.hasCrown,
-      hasGlow: boss.hasGlow,
-      hasDivineHalo: boss.hasDivineHalo,
-      hasEternalRings: boss.hasEternalRings,
-    };
-
     const isHooked = boss.mode === 'hooked' || boss.mode === 'biting';
     const isStalking = boss.mode === 'stalking';
-
-    this.shadowGraphics.clear();
-    drawOrganicFishShadow(
-      this.shadowGraphics,
-      this.curX,
-      this.curY,
-      this.curAngle,
-      time,
-      tierInfo,
-      1,
-      isHooked,
-      isStalking,
-    );
-
-    const statusTag =
-      boss.mode === 'hooked' && boss.hookedByName
-        ? `⚡ Đang đấu cần với ${boss.hookedByName}!`
-        : boss.exhaustionStacks > 0
-          ? `👑 ${boss.speciesName} (Mệt -${boss.exhaustionStacks * 8}%)`
-          : `👑 CÁ THẦN: ${boss.speciesName}`;
-    if (this.badge.text !== statusTag) {
-      this.badge.setText(statusTag);
+    // Throttle angler proximity scan to 2Hz (500ms)
+    if (time - this.lastAnglerScanAt >= 500) {
+      this.lastAnglerScanAt = time;
+      this.cachedNearbyAnglers = this.countNearbyAnglers(isHooked);
     }
-    this.badge.setPosition(this.curX, this.curY - Math.max(28, boss.widthPx * 0.45));
+    const nearbyAnglers = isHooked ? Math.max(1, this.cachedNearbyAnglers) : this.cachedNearbyAnglers;
+    const exhaustPct = Math.min(80, Math.max(0, (boss.exhaustionStacks ?? 0) * 8));
 
-    if (time - this.lastRippleAt > (isHooked ? 260 : 900)) {
-      this.lastRippleAt = time;
-      const c = this.scene.add
-        .circle(this.curX, this.curY, Math.max(16, boss.widthPx * 0.25), 0xffffff, 0)
-        .setDepth(-9);
-      c.setStrokeStyle(1.4, boss.hasEternalRings ? 0xe879f9 : 0xfde047, 0.65);
-      this.wakeRipples.push({ circle: c, alpha: 0.75, scale: 1 });
+    // Frustum-cull boss shadow/badge redraws when completely off-camera!
+    const cam = this.scene.cameras?.main;
+    let bossOnCamera = true;
+    if (cam && cam.worldView.width > 0) {
+      const vw = cam.worldView;
+      const margin = Math.max(140, boss.lengthPx);
+      bossOnCamera =
+        this.curX >= vw.x - margin &&
+        this.curX <= vw.x + vw.width + margin &&
+        this.curY >= vw.y - margin &&
+        this.curY <= vw.y + vw.height + margin;
     }
+
+    if (bossOnCamera) {
+      if (!this.shadowGraphics.visible) this.shadowGraphics.setVisible(true);
+      if (!this.badge.visible) this.badge.setVisible(true);
+      if (!this.badgeBar.visible) this.badgeBar.setVisible(true);
+
+      const tierInfo: ShadowTierInfo = {
+        tier: (boss.shadowTier >= 1 && boss.shadowTier <= 8 ? boss.shadowTier : 6) as FishShadowTier,
+        name: boss.speciesName,
+        label: boss.title,
+        color: '#e879f9',
+        lengthPx: boss.lengthPx,
+        widthPx: boss.widthPx,
+        swimSpeed: boss.swimSpeed,
+        wiggleSpeed: boss.wiggleSpeed,
+        hasCrown: boss.hasCrown,
+        hasGlow: boss.hasGlow,
+        hasDivineHalo: boss.hasDivineHalo,
+        hasEternalRings: boss.hasEternalRings,
+      };
+
+      this.shadowGraphics.clear();
+      this.drawCoopWhirlpoolRing(this.shadowGraphics, boss, time, isHooked, nearbyAnglers, reduced);
+      drawOrganicFishShadow(
+        this.shadowGraphics,
+        this.curX,
+        this.curY,
+        this.curAngle,
+        time,
+        tierInfo,
+        1,
+        isHooked,
+        isStalking,
+      );
+
+      const statusTag =
+        boss.mode === 'hooked' && boss.hookedByName
+          ? nearbyAnglers > 1
+            ? `⚡ ${boss.hookedByName} đang đấu · Mệt -${exhaustPct}% · ${nearbyAnglers} cần thủ`
+            : exhaustPct > 0
+              ? `⚡ Đang đấu cần với ${boss.hookedByName} · Mệt -${exhaustPct}%`
+              : `⚡ Đang đấu cần với ${boss.hookedByName}!`
+          : nearbyAnglers > 1
+            ? `👑 CÁ THẦN · Mệt -${exhaustPct}% · ${nearbyAnglers} cần thủ quanh đây`
+            : exhaustPct > 0
+              ? `👑 CÁ THẦN: ${boss.speciesName} · Mệt -${exhaustPct}%`
+              : `👑 CÁ THẦN: ${boss.speciesName}`;
+      if (this.badge.text !== statusTag) {
+        this.badge.setText(statusTag);
+      }
+      const badgeY = this.curY - Math.max(30, boss.widthPx * 0.46);
+      this.badge.setPosition(this.curX, badgeY);
+
+      // Sleek exhaustion progress bar right under the co-op boss banner (dirty-checked!)
+      if (exhaustPct > 0 || nearbyAnglers > 1) {
+        const barW = 116;
+        const barH = 5;
+        const bx = Math.round(this.curX - barW / 2);
+        const by = Math.round(badgeY + 2);
+        const barKey = `${bx}:${by}:${exhaustPct}`;
+        if (!this.hadBadgeBar || barKey !== this.lastBadgeBarKey) {
+          this.hadBadgeBar = true;
+          this.lastBadgeBarKey = barKey;
+          this.badgeBar.clear();
+          const ratio = Math.min(1, exhaustPct / 80);
+          this.badgeBar.fillStyle(0x0f172a, 0.88);
+          this.badgeBar.fillRoundedRect(bx, by, barW, barH, 2.5);
+          if (ratio > 0) {
+            this.badgeBar.fillStyle(0xe879f9, 0.92);
+            this.badgeBar.fillRoundedRect(bx + 1, by + 1, Math.max(4, (barW - 2) * ratio), barH - 2, 2);
+            this.badgeBar.fillStyle(0xfde047, 0.85);
+            this.badgeBar.fillRoundedRect(bx + 1, by + 1, Math.max(3, (barW - 2) * ratio), 1.5, 1);
+          }
+          this.badgeBar.lineStyle(1, 0xc084fc, 0.72);
+          this.badgeBar.strokeRoundedRect(bx, by, barW, barH, 2.5);
+        }
+      } else if (this.hadBadgeBar) {
+        this.badgeBar.clear();
+        this.hadBadgeBar = false;
+        this.lastBadgeBarKey = '';
+      }
+
+      if (!reduced && time - this.lastRippleAt > (isHooked ? 260 : 900)) {
+        this.lastRippleAt = time;
+        const c = this.scene.add
+          .circle(this.curX, this.curY, Math.max(16, boss.widthPx * 0.25), 0xffffff, 0)
+          .setDepth(-9);
+        c.setStrokeStyle(1.4, boss.hasEternalRings ? 0xe879f9 : 0xfde047, 0.65);
+        this.wakeRipples.push({ circle: c, alpha: 0.75, scale: 1 });
+      }
+    } else {
+      if (this.shadowGraphics.visible) this.shadowGraphics.setVisible(false);
+      if (this.badge.visible) this.badge.setVisible(false);
+      if (this.badgeBar.visible) this.badgeBar.setVisible(false);
+    }
+
+    this.updateOffscreenPointer(boss, time, nearbyAnglers, exhaustPct, reduced);
   }
 
   private clearBossOnly() {
     this.initialized = false;
     this.lastEventId = '';
+    this.lastAnglerScanAt = -Infinity;
+    this.cachedNearbyAnglers = 0;
+    this.hadBadgeBar = false;
+    this.lastBadgeBarKey = '';
     this.shadowGraphics?.clear().setVisible(false);
     this.badge?.setVisible(false);
     this.badge?.destroy();
     this.badge = null;
+    this.badgeBar?.destroy();
+    this.badgeBar = null;
+    this.offscreenPointer?.destroy(true);
+    this.offscreenPointer = null;
+    this.pointerArrow = null;
+    this.pointerLabel = null;
   }
 
   destroy() {

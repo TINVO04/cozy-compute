@@ -109,6 +109,8 @@ export class BoatRowingController {
   private cachedSkinColor = 0xf1c27d;
   private lastShirtHex = '';
   private cachedShirtColor = 0x3b82f6;
+  private lastPoseKey = '';
+  private hadArmsGraphics = false;
 
   constructor(
     private scene: Phaser.Scene,
@@ -132,6 +134,8 @@ export class BoatRowingController {
     this.leftOarSprite = null;
     this.rightOarSprite = null;
     this.armsGraphics.clear();
+    this.hadArmsGraphics = false;
+    this.lastPoseKey = '';
 
     if (type === 'kayak_double') {
       const tex = ensurePaddleTexture(this.scene);
@@ -163,7 +167,9 @@ export class BoatRowingController {
     this.container.setVisible(true);
     this.initVisuals(oarType);
 
-    const reducedMotion = useUi.getState().reducedMotion;
+    const ui = useUi.getState();
+    const reducedMotion = ui.reducedMotion;
+    const isPerf = ui.graphicsQuality === 'performance';
     const skinHex = SKIN_TONES[this.avatar.appearance.skin] ?? SKIN_TONES[1]!;
     if (skinHex !== this.lastSkinHex) {
       this.lastSkinHex = skinHex;
@@ -200,6 +206,7 @@ export class BoatRowingController {
         skinColor,
         shirtColor,
         reducedMotion,
+        isPerf,
         pose,
       );
     } else if (oarType === 'sampan_oars' && this.leftOarSprite && this.rightOarSprite) {
@@ -213,6 +220,7 @@ export class BoatRowingController {
         skinColor,
         shirtColor,
         reducedMotion,
+        isPerf,
         pose,
       );
     }
@@ -228,23 +236,31 @@ export class BoatRowingController {
     skinColor: number,
     shirtColor: number,
     reducedMotion: boolean,
+    isPerf: boolean,
     pose: { heave: number; roll: number },
   ) {
     const paddle = this.paddleSprite!;
-    this.armsGraphics.clear();
 
     if (!isMoving || reducedMotion) {
-      // Idle resting pose across lap
+      // Idle resting pose across lap — dirty-checked so stationary kayaks skip armsGraphics.clear()!
       const idleAngle = side ? (isLeft ? -0.22 : 0.22) : 0.05;
-      const idleBob = Math.sin(time * 0.003) * 0.8;
+      const idleBob = reducedMotion || isPerf ? 0 : Math.round(Math.sin(time * 0.003) * 0.8 * 2) / 2;
       const py = -2 + idleBob;
       const px = side ? (isLeft ? -2 : 2) : 0;
-      paddle.setPosition(px, py).setRotation(idleAngle).setScale(1.1);
+      const poseKey = `kayak_idle:${px}:${py}:${idleAngle}:${skinColor}:${shirtColor}`;
+      if (poseKey === this.lastPoseKey) return;
+      this.lastPoseKey = poseKey;
 
-      // Render relaxed arms holding shaft
+      paddle.setPosition(px, py).setRotation(idleAngle).setScale(1.1);
+      this.armsGraphics.clear();
+      this.hadArmsGraphics = true;
       this.drawRowerHands(paddle.x, paddle.y, idleAngle, skinColor, shirtColor);
       return;
     }
+
+    this.lastPoseKey = '';
+    this.armsGraphics.clear();
+    this.hadArmsGraphics = true;
 
     // Active Kayak Paddling Cycle (720ms per cycle)
     const cycleMs = 720;
@@ -279,14 +295,15 @@ export class BoatRowingController {
 
     // Spawn water droplet splash and foam ripples when blade enters water
     this.splashTimer += dtMs;
-    if (sweep > 0.65 && this.splashTimer >= 140) {
+    const splashCooldown = isPerf ? 280 : 140;
+    if (sweep > 0.65 && this.splashTimer >= splashCooldown) {
       this.splashTimer = 0;
       const tipDistance = 26;
       const dipDir = isFirstStroke ? -1 : 1;
       const bladeWorldX = this.avatar.container.x + paddle.x + Math.cos(strokeAngle) * (tipDistance * dipDir);
       const bladeWorldY =
         this.avatar.container.y + paddle.y + Math.sin(strokeAngle) * (tipDistance * dipDir) + 8;
-      this.spawnOarSplash(bladeWorldX, bladeWorldY);
+      this.spawnOarSplash(bladeWorldX, bladeWorldY, isPerf);
     }
   }
 
@@ -297,16 +314,23 @@ export class BoatRowingController {
     dir: number,
     side: boolean,
     isLeft: boolean,
-    skinColor: number,
-    shirtColor: number,
+    _skinColor: number,
+    _shirtColor: number,
     reducedMotion: boolean,
+    isPerf: boolean,
     pose: { heave: number; roll: number },
   ) {
     const oarL = this.leftOarSprite!;
     const oarR = this.rightOarSprite!;
-    this.armsGraphics.clear();
+    if (this.hadArmsGraphics) {
+      this.armsGraphics.clear();
+      this.hadArmsGraphics = false;
+    }
 
     if (!isMoving || reducedMotion) {
+      const poseKey = `sampan_idle:${side ? 1 : 0}:${isLeft ? 1 : 0}`;
+      if (poseKey === this.lastPoseKey) return;
+      this.lastPoseKey = poseKey;
       // Resting oars flat along oarlocks
       if (side) {
         oarL.setPosition(isLeft ? -4 : 4, -4).setRotation(isLeft ? 0.35 : -0.35);
@@ -317,6 +341,8 @@ export class BoatRowingController {
       }
       return;
     }
+
+    this.lastPoseKey = '';
 
     // Classic Sculling / Dual-Oar Row Cycle (800ms per cycle)
     const cycleMs = 800;
@@ -345,10 +371,13 @@ export class BoatRowingController {
 
     // Water splashes when oars catch water during drive
     this.splashTimer += dtMs;
-    if (isDrive && strokeP > 0.2 && strokeP < 0.7 && this.splashTimer >= 180) {
+    const splashCooldown = isPerf ? 360 : 180;
+    if (isDrive && strokeP > 0.2 && strokeP < 0.7 && this.splashTimer >= splashCooldown) {
       this.splashTimer = 0;
-      this.spawnOarSplash(this.avatar.container.x - 20, this.avatar.container.y + 6);
-      this.spawnOarSplash(this.avatar.container.x + 20, this.avatar.container.y + 6);
+      this.spawnOarSplash(this.avatar.container.x - 20, this.avatar.container.y + 6, isPerf);
+      if (!isPerf) {
+        this.spawnOarSplash(this.avatar.container.x + 20, this.avatar.container.y + 6, isPerf);
+      }
     }
   }
 
@@ -378,10 +407,10 @@ export class BoatRowingController {
     g.fillCircle(gripR.x, gripR.y, 2.2);
   }
 
-  private spawnOarSplash(x: number, y: number) {
-    // Elegant expanding water ripple ring
+  private spawnOarSplash(x: number, y: number, isPerf = false) {
+    // Fixed depth (-8) prevents triggering Phaser full-scene depthSort() on every oar splash!
     const ripple = this.scene.add.ellipse(x, y, 6, 3, 0xffffff, 0.6);
-    ripple.setDepth(y - 1);
+    ripple.setDepth(-8);
     this.scene.tweens.add({
       targets: ripple,
       scaleX: 2.5,
@@ -392,10 +421,11 @@ export class BoatRowingController {
       onComplete: () => ripple.destroy(),
     });
 
-    // Upward translucent water droplets
-    for (let i = 0; i < 2; i++) {
+    // Upward translucent water droplets (reduced density under performance mode)
+    const dropCount = isPerf ? 1 : 2;
+    for (let i = 0; i < dropCount; i++) {
       const drop = this.scene.add.circle(x + (Math.random() * 8 - 4), y - 2, 1.2, 0xbae6fd, 0.8);
-      drop.setDepth(y);
+      drop.setDepth(-8);
       this.scene.tweens.add({
         targets: drop,
         y: drop.y - 6 - Math.random() * 4,
@@ -416,7 +446,11 @@ export class BoatRowingController {
     this.paddleSprite = null;
     this.leftOarSprite = null;
     this.rightOarSprite = null;
-    this.armsGraphics.clear();
+    if (this.hadArmsGraphics) {
+      this.armsGraphics.clear();
+      this.hadArmsGraphics = false;
+    }
+    this.lastPoseKey = '';
     this.currentOarType = 'none';
   }
 

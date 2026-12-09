@@ -5,6 +5,7 @@ import {
   CAVE_BLOCKERS,
   CAVE_CHECKPOINTS,
   CAVE_COMBO,
+  CAVE_DIFFICULTY_TIERS,
   CAVE_DODGE,
   CAVE_EXIT,
   CAVE_GATE,
@@ -19,9 +20,13 @@ import {
   CAVE_WIDTH,
   canSelectCaveFloor,
   caveActiveBoss,
+  caveAttackGeometry,
+  caveAttackShape,
   caveBiomeForFloor,
   caveComboTier,
+  caveDifficultyTierForFloor,
   caveDodgeDestination,
+  caveEliteAffixForFloor,
   caveEnemyLoot,
   caveFloor,
   caveFloorChest,
@@ -332,5 +337,133 @@ describe('cave maps, 6 biomes, roguelite systems and economy', () => {
     expect(() => caveFloorLayout(-1)).toThrow();
     expect(() => caveFloorLayout(19)).toThrow();
     expect(getBienHoaDateKey(Date.UTC(2026, 4, 1, 18, 0, 0))).toBe('2026-05-02');
+  });
+
+  it('enforces fair combat geometry (laser halfWidth = 26), dodge cooldown (1550ms), and balanced damage scaling', () => {
+    expect(CAVE_DODGE.cooldownMs).toBe(1550);
+
+    const wraithLaser = caveAttackGeometry({ kind: 'wraith', attackKind: 'laser', isBoss: false });
+    expect(wraithLaser).toEqual({ kind: 'laser', length: 300, halfWidth: 26 });
+
+    const bossLaser = caveAttackGeometry({ kind: 'colossus', attackKind: 'laser', isBoss: true });
+    expect(bossLaser).toEqual({ kind: 'laser', length: 420, halfWidth: 26 });
+
+    // Even Floor 18 Final Boss base damage is balanced against 100 base HP (never an unfair 1-shot trap)
+    const f18Boss = caveFloor(18).enemies.find((e) => e.isBoss)!;
+    expect(f18Boss.damage).toBeLessThanOrEqual(45);
+    const f5Boss = caveFloor(5).enemies.find((e) => e.isBoss)!;
+    expect(f5Boss.damage).toBeLessThanOrEqual(20);
+  });
+
+  it('defines 4 new attack geometries, 4 boss variants, 6 difficulty tiers, and deterministic T7-18 elite affixes', () => {
+    // 1. All 4 new attack geometries (boss vs non-boss) + all 5 attack shapes
+    expect(caveAttackGeometry({ kind: 'hound', attackKind: 'dash_strike', isBoss: false })).toEqual({
+      kind: 'dash_strike',
+      shape: 'line',
+      length: 175,
+      halfWidth: 24,
+    });
+    expect(caveAttackGeometry({ kind: 'golem', attackKind: 'dash_strike', isBoss: false })).toEqual({
+      kind: 'dash_strike',
+      shape: 'line',
+      length: 210,
+      halfWidth: 24,
+    });
+    expect(caveAttackGeometry({ kind: 'golem', attackKind: 'dash_strike', isBoss: true })).toEqual({
+      kind: 'dash_strike',
+      shape: 'line',
+      length: 250,
+      halfWidth: 30,
+    });
+
+    expect(caveAttackGeometry({ kind: 'scorpion', attackKind: 'orb_fan', isBoss: false })).toEqual({
+      kind: 'orb_fan',
+      shape: 'cone',
+      radius: 190,
+      halfAngle: 0.45,
+    });
+    expect(caveAttackGeometry({ kind: 'colossus', attackKind: 'orb_fan', isBoss: true })).toEqual({
+      kind: 'orb_fan',
+      shape: 'cone',
+      radius: 240,
+      halfAngle: 0.65,
+    });
+
+    expect(caveAttackGeometry({ kind: 'golem', attackKind: 'ring_nova', isBoss: false })).toEqual({
+      kind: 'ring_nova',
+      shape: 'ring',
+      innerRadius: 68,
+      outerRadius: 156,
+    });
+    expect(caveAttackGeometry({ kind: 'colossus', attackKind: 'ring_nova', isBoss: true })).toEqual({
+      kind: 'ring_nova',
+      shape: 'ring',
+      innerRadius: 68,
+      outerRadius: 188,
+    });
+
+    expect(caveAttackGeometry({ kind: 'wraith', attackKind: 'cross_laser', isBoss: false })).toEqual({
+      kind: 'cross_laser',
+      shape: 'cross',
+      length: 280,
+      halfWidth: 24,
+    });
+    expect(caveAttackGeometry({ kind: 'colossus', attackKind: 'cross_laser', isBoss: true })).toEqual({
+      kind: 'cross_laser',
+      shape: 'cross',
+      length: 360,
+      halfWidth: 24,
+    });
+
+    expect(
+      caveAttackShape(caveAttackGeometry({ kind: 'slime', attackKind: 'radial_burst', isBoss: false })),
+    ).toBe('circle');
+    expect(
+      caveAttackShape(caveAttackGeometry({ kind: 'scorpion', attackKind: 'orb_fan', isBoss: false })),
+    ).toBe('cone');
+    expect(
+      caveAttackShape(caveAttackGeometry({ kind: 'hound', attackKind: 'dash_strike', isBoss: false })),
+    ).toBe('line');
+    expect(
+      caveAttackShape(caveAttackGeometry({ kind: 'golem', attackKind: 'ring_nova', isBoss: true })),
+    ).toBe('ring');
+    expect(
+      caveAttackShape(caveAttackGeometry({ kind: 'colossus', attackKind: 'cross_laser', isBoss: true })),
+    ).toBe('cross');
+
+    // 2. All 4 bossVariant tags on T5, T10, T15, T18
+    const expectedVariants = [
+      [5, 'amber'],
+      [10, 'frost'],
+      [15, 'magma'],
+      [18, 'void'],
+    ] as const;
+    for (const [floor, variant] of expectedVariants) {
+      const enemies = caveFloor(floor).enemies;
+      const boss = enemies.find((e) => e.isBoss)!;
+      expect(boss.bossVariant).toBe(variant);
+      expect(caveActiveBoss(floor, enemies)?.bossVariant).toBe(variant);
+    }
+
+    // 3. All 6 difficulty tiers across floors 1..18
+    expect(CAVE_DIFFICULTY_TIERS).toHaveLength(6);
+    expect(caveDifficultyTierForFloor(1).label).toBe('Cấp 1 · Nhập Môn');
+    expect(caveDifficultyTierForFloor(5).label).toBe('Cấp 2 · Trung Cấp');
+    expect(caveDifficultyTierForFloor(8).label).toBe('Cấp 3 · Khá Khó');
+    expect(caveDifficultyTierForFloor(11).label).toBe('Cấp 4 · Khó');
+    expect(caveDifficultyTierForFloor(14).label).toBe('Cấp 5 · Rất Khó');
+    expect(caveDifficultyTierForFloor(18).label).toBe('Cấp 6 · Cực Khó');
+
+    // 4. Deterministic Elite Affixes on T7..18 (and none on T1..6)
+    expect(caveEliteAffixForFloor(3)).toBeUndefined();
+    expect(caveEliteAffixForFloor(6)).toBeUndefined();
+    expect(caveFloor(7).enemies.find((e) => e.isElite)?.affix).toBe('swift');
+    expect(caveFloor(8).enemies.find((e) => e.isElite)?.affix).toBe('swift');
+    expect(caveFloor(9).enemies.find((e) => e.isElite)?.affix).toBe('volatile');
+    expect(caveFloor(11).enemies.find((e) => e.isElite)?.affix).toBe('volatile');
+    expect(caveFloor(13).enemies.find((e) => e.isElite)?.affix).toBe('shielded');
+    expect(caveFloor(14).enemies.find((e) => e.isElite)?.affix).toBe('shielded');
+    expect(caveFloor(16).enemies.find((e) => e.isElite)?.affix).toBe('blink');
+    expect(caveFloor(17).enemies.find((e) => e.isElite)?.affix).toBe('blink');
   });
 });

@@ -1,11 +1,13 @@
 import type { Client } from '@colyseus/core';
 import {
   CAVE_DODGE,
+  CAVE_EXIT,
   CAVE_GATE,
   CAVE_POTION,
   CAVE_SPAWN,
   CAVE_STAIRS,
   DEFAULT_APPEARANCE,
+  caveAttackGeometry,
   caveFloorLayout,
   emptyCaveResources,
   isWalkable,
@@ -15,7 +17,9 @@ import {
   type CaveEffect,
   type CaveEnemy,
   type CaveFloorLayout,
+  type CaveHazard,
   type CaveOre,
+  type CaveProjectile,
 } from '@cozy/game-data';
 import type { Redis } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -40,9 +44,12 @@ interface Internals {
   shrineChoices: CaveBlessingId[] | null;
   activeBlessings: CaveBlessingId[];
   comboCount: number;
+  basicComboStep: 1 | 2 | 3;
   dodgeCooldownUntil: number;
   dodgeInvulnUntil: number;
   potionCooldownUntil: number;
+  projectiles: CaveProjectile[];
+  tempHazards: CaveHazard[];
   rng: () => number;
   tick(dt: number): void;
   world(): WorldSpec;
@@ -381,14 +388,17 @@ describe('authoritative cave expedition', () => {
     send('attack');
     expect(internal.combat.energy).toBe(56);
 
-    // 3) Ancient sword bleed (DoT over 3s) + Combo hit #3 (1.1x multiplier)
+    // 3) Ancient sword bleed (DoT over 3s) + 3-Hit Combo Finisher (1.25x & cleaves neighbor within 104px!)
     internal.account.weapon = 'ancient'; // base 55
     const hpBeforeBleed = target.hp;
+    const neighborBeforeCleave = neighbor.hp;
     vi.advanceTimersByTime(500);
     send('attack');
-    expect(internal.comboCount).toBe(3);
-    const bleedHitDmg = Math.round(55 * 1.1);
+    // Hit 3 Finisher strikes both target (combo #3 -> 1.1x) and neighbor (combo #4)
+    expect(internal.comboCount).toBe(4);
+    const bleedHitDmg = Math.round(55 * 1.25 * 1.1);
     expect(target.hp).toBe(hpBeforeBleed - bleedHitDmg);
+    expect(neighbor.hp).toBeLessThan(neighborBeforeCleave);
     expect(target.statusBleedUntil).toBeGreaterThan(Date.now());
     const hpAfterDirect = target.hp;
     vi.advanceTimersByTime(1050);
@@ -581,22 +591,35 @@ describe('authoritative cave expedition', () => {
     expect(internal.hp).toBe(100);
   });
 
-  it('telegraphs attacks, permits dodging and rescues defeated players', () => {
+  it('telegraphs attacks with floor-entry spawn grace, permits dodging and rescues defeated players', () => {
     enter();
     const enemy = internal.enemies[0]!;
     Object.assign(player, { x: enemy.x, y: enemy.y });
+    // Floor-entry 1500ms spawn grace prevents instant swing during camera fade-in (enter() only advanced 700ms)
+    internal.tick(50);
+    expect(internal.hp).toBe(100);
+    expect(enemy.windup).toBe(0);
+
+    // After spawn grace expires, enemy starts a fair 850ms windup telegraph
+    vi.advanceTimersByTime(900);
     internal.tick(50);
     expect(internal.hp).toBe(100);
     expect(enemy.windup).toBeGreaterThan(0);
+    expect(enemy.windupDuration).toBe(850);
+
+    // Move out of range before windup completes -> dodged cleanly
     player.x = 136;
-    vi.advanceTimersByTime(700);
+    vi.advanceTimersByTime(900);
     internal.tick(50);
     expect(internal.hp).toBe(100);
+
+    // Wait for fair 1650ms cooldown, stand inside hit zone at 1 HP -> defeated & rescued to Floor 0
     Object.assign(player, { x: enemy.x, y: enemy.y });
     internal.hp = 1;
-    vi.advanceTimersByTime(1300);
+    vi.advanceTimersByTime(1700);
     internal.tick(50);
-    vi.advanceTimersByTime(700);
+    expect(enemy.windup).toBeGreaterThan(0);
+    vi.advanceTimersByTime(900);
     internal.tick(50);
     expect(internal.floor).toBe(0);
     expect(internal.hp).toBe(100);
@@ -726,5 +749,584 @@ describe('authoritative cave expedition', () => {
     enter();
     expect(internal.floor).toBe(1);
     expect(internal.enemies.length).toBe(initialCount);
+  });
+
+  it('drains multi-item pendingLoot completely before trade(sell), reloads on trade error, and supports action=refresh', async () => {
+    // Queue 3 pending loots while on Floor 0 and immediately issue sell -> all 3 loots MUST finish before sell!
+    const callOrder: string[] = [];
+    api.mockImplementation(async (req: { action: string; item?: string; quantity?: number }) => {
+      callOrder.push(req.action === 'loot' ? `loot:${req.item}:${req.quantity}` : req.action);
+      const cur = structuredClone(internal.account);
+      if (req.action === 'loot' && req.item && req.quantity) {
+        cur.resources[req.item as keyof typeof cur.resources] += req.quantity;
+      } else if (req.action === 'sell') {
+        cur.coin += 500;
+        cur.resources = emptyCaveResources();
+      } else if (req.action === 'load') {
+        cur.coin = 777;
+        cur.resources = emptyCaveResources();
+      }
+      return cur;
+    });
+
+    internal.pendingLoot.push(
+      { requestId: 'loot-a', item: 'stone', quantity: 2, x: 100, y: 100 } as never,
+      { requestId: 'loot-b', item: 'iron', quantity: 3, x: 120, y: 100 } as never,
+      { requestId: 'loot-c', item: 'crystal', quantity: 1, x: 140, y: 100 } as never,
+    );
+
+    send('sell', { requestId: 'sell-after-drain-1' });
+    // Wait for microtasks to finish draining all 3 loots + sell
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+
+    expect(callOrder).toEqual(['loot:stone:2', 'loot:iron:3', 'loot:crystal:1', 'sell']);
+    expect(internal.pendingLoot).toHaveLength(0);
+    expect(internal.account.coin).toBe(1500);
+    expect(internal.account.resources.crystal).toBe(0);
+
+    // Trade failure MUST reload authoritative account via action='load' so phantom ores never stick in HUD!
+    internal.account.resources.iron = 99;
+    api.mockRejectedValueOnce(new Error('Không còn khoáng sản để bán.'));
+    send('sell', { requestId: 'sell-phantom-1' });
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(internal.account.resources.iron).toBe(0);
+    expect(internal.account.coin).toBe(777);
+    expect(client.send).toHaveBeenCalledWith(
+      'cave:trade',
+      expect.objectContaining({ ok: false, message: 'Không còn khoáng sản để bán.' }),
+    );
+
+    // Explicit refresh action reloads Postgres state and pushes updated snapshot
+    api.mockResolvedValueOnce(makeAccount({ coin: 2026, resources: { ...emptyCaveResources(), stone: 5 } }));
+    send('refresh');
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    expect(internal.account.coin).toBe(2026);
+    expect(internal.account.resources.stone).toBe(5);
+  });
+
+  it('never auto-warps on CAVE_EXIT interact: emits cave:confirm_exit on Floor 0/cleared floors and ignores during active combat', async () => {
+    // 1. Floor 0 near CAVE_EXIT -> emits cave:confirm_exit (NEVER instant cave:exit!)
+    Object.assign(player, CAVE_EXIT);
+    send('interact');
+    expect(client.send).not.toHaveBeenCalledWith('cave:exit', expect.anything());
+    expect(client.send).toHaveBeenCalledWith('cave:confirm_exit', { mode: 'exit_town' });
+
+    // Explicit exit_town flushes and emits cave:exit
+    send('exit_town');
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    expect(client.send).toHaveBeenCalledWith('cave:exit', {});
+    (client.send as ReturnType<typeof vi.fn>).mockClear();
+
+    // 2. Active combat floor near CAVE_EXIT (monsters alive!) -> IGNORED, never retreats or opens confirm dialog
+    vi.advanceTimersByTime(700);
+    enter();
+    expect(internal.floor).toBe(1);
+    Object.assign(player, CAVE_EXIT);
+    vi.advanceTimersByTime(700);
+    send('interact');
+    expect(internal.floor).toBe(1);
+    expect(client.send).not.toHaveBeenCalledWith('cave:confirm_exit', expect.anything());
+    expect(client.send).not.toHaveBeenCalledWith('cave:exit', expect.anything());
+
+    // 3. Cleared combat floor near CAVE_EXIT -> emits cave:confirm_exit { mode: 'retreat' }, stays on floor until confirmed
+    internal.enemies.forEach((e) => {
+      e.hp = 0;
+    });
+    internal.clearedToday = true;
+    vi.advanceTimersByTime(700);
+    send('interact');
+    expect(internal.floor).toBe(1);
+    expect(client.send).toHaveBeenCalledWith('cave:confirm_exit', { mode: 'retreat' });
+
+    // 4. Floor 18 cleared stairs -> emits cave:confirm_exit with reason: 'floor18' instead of instantly wiping unlooted Void Chest
+    (client.send as ReturnType<typeof vi.fn>).mockClear();
+    vi.advanceTimersByTime(700);
+    send('retreat');
+    internal.account.highestFloor = 18;
+    vi.advanceTimersByTime(700);
+    send('select_floor', { floor: 18 });
+    vi.advanceTimersByTime(700);
+    internal.enemies.forEach((e) => {
+      e.hp = 0;
+    });
+    internal.clearedToday = true;
+    Object.assign(player, CAVE_STAIRS);
+    vi.advanceTimersByTime(700);
+    send('interact');
+    expect(internal.floor).toBe(18);
+    expect(client.send).toHaveBeenCalledWith('cave:confirm_exit', { mode: 'retreat', reason: 'floor18' });
+  });
+
+  it('rejects laser hits behind the caster (rawDot < 0) and enforces tightened halfWidth = 26', () => {
+    internal.account.highestFloor = 10;
+    send('select_floor', { floor: 10 });
+    vi.advanceTimersByTime(700);
+    const wraith = internal.enemies.find((e) => e.attackKind === 'laser')!;
+    // Isolate wraith
+    internal.enemies = [wraith];
+    wraith.x = 600;
+    wraith.y = 400;
+    const geom = caveAttackGeometry(wraith);
+    expect(geom).toEqual({ kind: 'laser', length: 300, halfWidth: 26 });
+    if (geom.kind !== 'laser') throw new Error('expected laser geometry');
+
+    // Case 1: Player standing 18px BEHIND caster along negative beam direction -> MUST NOT HIT!
+    wraith.aimAngle = 0; // firing East (+x)
+    wraith.targetX = wraith.x + geom.length;
+    wraith.targetY = wraith.y;
+    wraith.windup = Date.now();
+    player.x = wraith.x - 18;
+    player.y = wraith.y;
+    internal.tick(50);
+    expect(internal.hp).toBe(100);
+
+    // Case 2: Player standing forward (x + 120) but 34px perpendicular (outside halfWidth = 26) -> MUST NOT HIT!
+    wraith.attackKind = 'laser';
+    wraith.aimAngle = 0;
+    wraith.targetX = wraith.x + geom.length;
+    wraith.targetY = wraith.y;
+    wraith.windup = Date.now();
+    player.x = wraith.x + 120;
+    player.y = wraith.y + 34;
+    internal.tick(50);
+    expect(internal.hp).toBe(100);
+
+    // Case 3: Player standing forward (x + 120) and 20px off centerline (<= 26) -> HITS!
+    wraith.attackKind = 'laser';
+    wraith.aimAngle = 0;
+    wraith.targetX = wraith.x + geom.length;
+    wraith.targetY = wraith.y;
+    wraith.windup = Date.now();
+    player.x = wraith.x + 120;
+    player.y = wraith.y + 20;
+    internal.tick(50);
+    expect(internal.hp).toBeLessThan(100);
+  });
+
+  it('caps simultaneous non-boss mob windups at 2 (pack stagger) and allows Shift Dodge to cancel skill windup', () => {
+    enter();
+    // Place all 4 Floor 1 enemies right next to the player and expire spawn grace
+    for (const enemy of internal.enemies) {
+      enemy.x = 500;
+      enemy.y = 400;
+      enemy.nextAttack = 0;
+      enemy.windup = 0;
+    }
+    player.x = 500;
+    player.y = 400;
+    internal.tick(50);
+    const windingMobs = internal.enemies.filter((e) => !e.isBoss && e.windup > 0);
+    expect(windingMobs.length).toBe(2);
+
+    // Start a long-windup martial skill (rain = 950ms windup), then press Shift Dodge -> cancels windup cleanly!
+    internal.combat.learned = ['slash', 'rain'];
+    internal.combat.energy = 100;
+    vi.advanceTimersByTime(600);
+    send('cast', { skill: 'rain' });
+    expect(internal.combat.busy).toBe(true);
+    expect(internal.combat.casting).toBe('rain');
+
+    send('dodge', { dx: -1, dy: 0 });
+    expect(internal.combat.busy).toBe(false);
+    expect(internal.combat.casting).toBeNull();
+    expect(internal.dodgeInvulnUntil).toBeGreaterThan(Date.now());
+  });
+
+  it('executes Basic 3-Hit Sword Combo (1.0x -> 1.05x -> 1.25x 2-target cleave) with weaponId & comboStep effects', () => {
+    enter();
+    internal.account.weapon = 'iron'; // base 22
+    const e1 = internal.enemies[0]!;
+    const e2 = internal.enemies[1]!;
+    const e3 = internal.enemies[2]!;
+    e1.hp = 300;
+    e1.maxHp = 300;
+    e2.hp = 300;
+    e2.maxHp = 300;
+    e3.hp = 300;
+    e3.maxHp = 300;
+    // Place e1 at 50px east, e2 at 96px east-south-east (outside 88/92px, inside Hit 3 104px ±1.15 rad!), e3 behind
+    player.x = 500;
+    player.y = 400;
+    e1.x = 550;
+    e1.y = 400;
+    e2.x = 590;
+    e2.y = 430;
+    e3.x = 450;
+    e3.y = 400;
+
+    // Hit 1: 1.0x (22), hits only e1
+    send('attack');
+    expect(e1.hp).toBe(300 - 22);
+    expect(e2.hp).toBe(300);
+    expect(e3.hp).toBe(300);
+    expect(emittedEffects().at(-2)).toMatchObject({ kind: 'slash', comboStep: 1, weaponId: 'iron' });
+
+    // Hit 2: 1.05x (round(22 * 1.05) = 23), hits only e1
+    vi.advanceTimersByTime(500);
+    send('attack');
+    expect(e1.hp).toBe(300 - 22 - Math.round(22 * 1.05));
+    expect(e2.hp).toBe(300);
+
+    // Hit 3 Finisher: 1.25x + combo tier 3 (1.1x) -> cleaves e1 AND e2, misses e3 behind!
+    const e1Before3 = e1.hp;
+    vi.advanceTimersByTime(500);
+    send('attack');
+    expect(e1.hp).toBe(e1Before3 - Math.round(22 * 1.25 * 1.1));
+    expect(e2.hp).toBe(300 - Math.round(22 * 1.25 * 1.1));
+    expect(e3.hp).toBe(300);
+    expect(
+      emittedEffects().some((fx) => fx.kind === 'slash' && fx.comboStep === 3 && fx.weaponId === 'iron'),
+    ).toBe(true);
+
+    // Waiting > 1150ms resets basic combo step back to Hit 1
+    vi.advanceTimersByTime(1300);
+    internal.tick(50);
+    expect(internal.basicComboStep).toBe(1);
+  });
+
+  it('triggers Kim chung tráo Phản Chấn counter burst and Ảnh bộ i-frames + Shadow Decoy detonation', () => {
+    enter();
+    internal.account.weapon = 'crystal'; // base 36
+    internal.combat.learned = ['slash', 'guard', 'step'];
+    const e1 = internal.enemies[0]!;
+    e1.hp = 200;
+    e1.maxHp = 200;
+    e1.damage = 20;
+    player.x = 500;
+    player.y = 400;
+    e1.x = 540;
+    e1.y = 400;
+    internal.enemies = [e1];
+
+    // 1. Cast guard (cost 24 -> energy 76), let enemy strike hit while guarding -> Phản Chấn triggers!
+    internal.combat.energy = 100;
+    send('cast', { skill: 'guard' });
+    expect(internal.combat.energy).toBe(76);
+    e1.windup = Date.now();
+    internal.tick(50);
+
+    // Guard reduced damage to ceil(20 * 0.25) = 5; Phản Chấn dealt round(36 * 1.1) = 40 & refunded +15 energy!
+    expect(internal.hp).toBe(95);
+    expect(e1.hp).toBe(200 - Math.round(36 * 1.1));
+    expect(internal.combat.energy).toBeGreaterThanOrEqual(91);
+    expect(emittedEffects().some((fx) => fx.kind === 'counter' && fx.radius === 110)).toBe(true);
+
+    // 2. Cast step (Ảnh bộ) -> grants 280ms i-frames + drops Shadow Decoy at start spot that explodes 400ms later!
+    vi.advanceTimersByTime(1100);
+    player.x = 500;
+    player.y = 400;
+    player.dir = 1; // dash West away from e1 at 540
+    e1.x = 540;
+    e1.y = 400;
+    e1.hp = 200;
+    e1.nextAttack = Date.now() + 99999;
+    const hpBeforeStep = internal.hp;
+
+    send('cast', { skill: 'step' });
+    expect(internal.dodgeInvulnUntil).toBeGreaterThanOrEqual(Date.now() + 280);
+    // Advance 120ms to launch step dash -> decoy registered at (500, 400), i-frames refreshed!
+    vi.advanceTimersByTime(120);
+    internal.tick(50);
+    expect(internal.dodgeInvulnUntil).toBeGreaterThanOrEqual(Date.now() + 280);
+
+    // Incoming hit during step i-frames deals 0 damage!
+    e1.windup = Date.now();
+    e1.attackKind = 'radial_burst';
+    internal.tick(50);
+    expect(internal.hp).toBe(hpBeforeStep);
+
+    // Advance 420ms -> Shadow Decoy detonates at (500, 400) dealing round(36 * 0.75) = 27 to e1 (40px away <= 84px)!
+    const e1BeforeDecoy = e1.hp;
+    vi.advanceTimersByTime(420);
+    internal.tick(50);
+    expect(emittedEffects().some((fx) => fx.kind === 'decoy_burst' && fx.radius === 84)).toBe(true);
+    expect(e1.hp).toBeLessThan(e1BeforeDecoy);
+  });
+
+  it('enforces ring_nova donut safety (inner eye < 68px & outer > radius safe, ring hits)', () => {
+    internal.account.highestFloor = 10;
+    send('select_floor', { floor: 10 });
+    vi.advanceTimersByTime(700);
+    const boss = internal.enemies.find((e) => e.isBoss)!;
+    internal.enemies = [boss];
+    boss.x = 600;
+    boss.y = 400;
+    boss.phase = 2;
+
+    // 1. Inside safe inner eye (dist = 40 < 68) -> 0 damage!
+    boss.attackKind = 'ring_nova';
+    boss.windup = Date.now();
+    player.x = 640;
+    player.y = 400;
+    internal.tick(50);
+    expect(internal.hp).toBe(100);
+    expect(
+      emittedEffects().some(
+        (fx) => fx.kind === 'ring_nova' && fx.innerRadius === 68 && fx.outerRadius === 188,
+      ),
+    ).toBe(true);
+
+    // 2. Outside outerRadius (dist = 220 > 188) -> 0 damage!
+    boss.attackKind = 'ring_nova';
+    boss.windup = Date.now();
+    player.x = 820;
+    player.y = 400;
+    internal.tick(50);
+    expect(internal.hp).toBe(100);
+
+    // 3. Inside danger ring (dist = 120, between 68 and 188) -> HITS!
+    boss.attackKind = 'ring_nova';
+    boss.windup = Date.now();
+    player.x = 720;
+    player.y = 400;
+    internal.tick(50);
+    expect(internal.hp).toBeLessThan(100);
+  });
+
+  it('simulates orb_fan traveling projectiles that collide with pillars and damage un-dodged players', () => {
+    internal.account.highestFloor = 4;
+    send('select_floor', { floor: 4 });
+    vi.advanceTimersByTime(700);
+    const scorpion = internal.enemies.find((e) => e.kind === 'scorpion')!;
+    internal.enemies = [scorpion];
+    scorpion.x = 500;
+    scorpion.y = 400;
+    scorpion.attackKind = 'orb_fan';
+    scorpion.aimAngle = 0; // firing East
+    scorpion.windup = Date.now();
+    player.x = 620;
+    player.y = 400;
+
+    internal.tick(50);
+    expect(emittedEffects().some((fx) => fx.kind === 'orb_fan' && fx.projKind === 'venom')).toBe(true);
+    expect(internal.projectiles.length).toBe(2); // T4 scorpion fires 2 venom bolts
+
+    // Advance projectile straight into player (centerline projectile manually aimed for deterministic hit)
+    internal.projectiles = [
+      {
+        id: 'proj-test-hit',
+        x: 560,
+        y: 400,
+        vx: 240,
+        vy: 0,
+        radius: 10,
+        damage: 12,
+        color: 0x84cc16,
+        kind: 'venom',
+        expiresAt: Date.now() + 2400,
+      },
+    ];
+    for (let i = 0; i < 6; i++) {
+      vi.advanceTimersByTime(50);
+      internal.tick(50);
+    }
+    expect(internal.hp).toBe(88);
+    expect(internal.projectiles).toHaveLength(0);
+
+    // Pillar cover blocks incoming projectile! Floor 4 pillar m1 is at x: 356..424, y: 232..274
+    internal.hp = 100;
+    player.x = 460;
+    player.y = 252;
+    internal.projectiles = [
+      {
+        id: 'proj-test-cover',
+        x: 330,
+        y: 252,
+        vx: 240,
+        vy: 0,
+        radius: 10,
+        damage: 15,
+        color: 0x84cc16,
+        kind: 'venom',
+        expiresAt: Date.now() + 2400,
+      },
+    ];
+    for (let i = 0; i < 6; i++) {
+      vi.advanceTimersByTime(50);
+      internal.tick(50);
+    }
+    expect(internal.hp).toBe(100);
+    expect(internal.projectiles).toHaveLength(0);
+  });
+
+  it('executes dash_strike corridor lunge with obstacle clamping and 480ms recover punish window', () => {
+    internal.account.highestFloor = 5;
+    send('select_floor', { floor: 5 });
+    vi.advanceTimersByTime(700);
+    const boss = internal.enemies.find((e) => e.isBoss)!;
+    internal.enemies = [boss];
+    boss.x = 500;
+    boss.y = 400;
+    boss.attackKind = 'dash_strike';
+    boss.aimAngle = 0; // lunging East up to 250px
+    boss.windup = Date.now();
+    player.x = 620;
+    player.y = 405; // inside halfWidth = 30 corridor!
+
+    const t0 = Date.now();
+    internal.tick(50);
+    expect(boss.x).toBeGreaterThan(700);
+    expect(boss.recoverUntil).toBe(t0 + 480);
+    expect(boss.aiState).toBe('recover');
+    expect(internal.hp).toBeLessThan(100);
+    expect(emittedEffects().some((fx) => fx.kind === 'dash_strike' && fx.fromX === 500)).toBe(true);
+
+    // During recover window, boss stays rooted and cannot move or start windup
+    const posAfterDash = boss.x;
+    boss.nextAttack = 0;
+    vi.advanceTimersByTime(200);
+    internal.tick(50);
+    expect(boss.x).toBe(posAfterDash);
+    expect(boss.windup).toBe(0);
+    expect(boss.aiState).toBe('recover');
+  });
+
+  it('resolves cross_laser along both perpendicular axes while keeping diagonal quadrants safe', () => {
+    internal.account.highestFloor = 18;
+    send('select_floor', { floor: 18 });
+    vi.advanceTimersByTime(700);
+    const boss = internal.enemies.find((e) => e.isBoss)!;
+    internal.enemies = [boss];
+    boss.x = 600;
+    boss.y = 400;
+    boss.phase = 2;
+
+    // 1. Diagonal 45° safe quadrant (dx=90, dy=90) -> MISS!
+    boss.attackKind = 'cross_laser';
+    boss.aimAngle = 0;
+    boss.windup = Date.now();
+    player.x = 690;
+    player.y = 490;
+    internal.tick(50);
+    expect(internal.hp).toBe(100);
+    expect(
+      emittedEffects().some((fx) => fx.kind === 'cross_laser' && fx.length === 360 && fx.halfWidth === 24),
+    ).toBe(true);
+
+    // 2. Horizontal beam (negative side dx=-120, dy=10) -> HIT!
+    boss.attackKind = 'cross_laser';
+    boss.aimAngle = 0;
+    boss.windup = Date.now();
+    player.x = 480;
+    player.y = 410;
+    internal.tick(50);
+    const hpAfterBeam1 = internal.hp;
+    expect(hpAfterBeam1).toBeLessThan(100);
+
+    // 3. Perpendicular vertical beam (dx=8, dy=130) -> HIT!
+    boss.attackKind = 'cross_laser';
+    boss.aimAngle = 0;
+    boss.windup = Date.now();
+    player.x = 608;
+    player.y = 530;
+    internal.tick(50);
+    expect(internal.hp).toBeLessThan(hpAfterBeam1);
+  });
+
+  it('applies elite affixes (shielded/volatile/blink), serpent/magma temp hazards, and monster melee slash metadata', async () => {
+    // 1. Shielded Elite on Floor 13 reduces non-crit basic attacks by 22%, while skills deal full damage
+    internal.account.highestFloor = 18;
+    send('select_floor', { floor: 13 });
+    vi.advanceTimersByTime(700);
+    internal.account.weapon = 'frost'; // base 90
+    const shielded = internal.enemies.find((e) => e.affix === 'shielded')!;
+    shielded.hp = 500;
+    shielded.maxHp = 500;
+    internal.enemies = [shielded];
+    player.x = shielded.x - 40;
+    player.y = shielded.y;
+    send('attack');
+    expect(shielded.hp).toBe(500 - Math.round(90 * 0.78));
+
+    // 2. Volatile Elite on Floor 9 leaves a 900ms crimson death nova (92px, 18 dmg)
+    vi.advanceTimersByTime(700);
+    send('retreat');
+    vi.advanceTimersByTime(700);
+    send('select_floor', { floor: 9 });
+    vi.advanceTimersByTime(700);
+    const vol = internal.enemies.find((e) => e.affix === 'volatile')!;
+    vol.hp = 1;
+    internal.enemies = [vol];
+    player.x = vol.x - 30;
+    player.y = vol.y;
+    send('attack');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(vol.hp).toBe(0);
+    expect(emittedEffects().some((fx) => fx.kind === 'volatile_burst' && fx.radius === 92)).toBe(true);
+    // Player stays inside 92px after 950ms -> takes 18 damage!
+    vi.advanceTimersByTime(950);
+    internal.tick(50);
+    expect(internal.hp).toBe(100 - 18);
+
+    // 3. T7 Serpent poison_spray creates a temporary 3500ms venom pool that expires cleanly
+    vi.advanceTimersByTime(700);
+    send('retreat');
+    await Promise.resolve();
+    await Promise.resolve();
+    vi.advanceTimersByTime(700);
+    send('select_floor', { floor: 7 });
+    vi.advanceTimersByTime(700);
+    const serpent = internal.enemies.find((e) => e.kind === 'serpent')!;
+    internal.enemies = [serpent];
+    serpent.x = 600;
+    serpent.y = 400;
+    serpent.attackKind = 'poison_spray';
+    serpent.aimAngle = 0;
+    serpent.windup = Date.now();
+    player.x = 400;
+    player.y = 400;
+    internal.tick(50);
+    expect(internal.tempHazards).toHaveLength(1);
+    expect(internal.tempHazards[0]!.kind).toBe('poison_spore');
+    vi.advanceTimersByTime(3600);
+    internal.tick(50);
+    expect(internal.tempHazards).toHaveLength(0);
+
+    // 4. Monster melee emits isMonster: true & enemyKind on slash effect
+    serpent.attackKind = 'melee';
+    serpent.windup = Date.now();
+    internal.tick(50);
+    expect(
+      emittedEffects().some(
+        (fx) => fx.kind === 'slash' && fx.isMonster === true && fx.enemyKind === 'serpent',
+      ),
+    ).toBe(true);
+
+    // 5. Wraith phase-blinks safely every 5500ms emitting enemy_blink, and T18 Boss sets signature skillLabel
+    vi.advanceTimersByTime(700);
+    send('retreat');
+    await Promise.resolve();
+    await Promise.resolve();
+    vi.advanceTimersByTime(700);
+    send('select_floor', { floor: 18 });
+    vi.advanceTimersByTime(700);
+    const boss = internal.enemies.find((e) => e.isBoss)!;
+    const wraith = internal.enemies.find((e) => e.kind === 'wraith')!;
+    internal.enemies = [boss, wraith];
+    wraith.x = 600;
+    wraith.y = 400;
+    wraith.nextAttack = Date.now() + 20000;
+    player.x = 460;
+    player.y = 400;
+    // Initialize runtime, then advance past 5500ms blink timer
+    internal.tick(50);
+    vi.advanceTimersByTime(5600);
+    internal.tick(50);
+    expect(emittedEffects().some((fx) => fx.kind === 'enemy_blink')).toBe(true);
+    expect(isWalkable(wraith.x, wraith.y, internal.layout.blockers)).toBe(true);
+
+    // Boss windup populates Vietnamese signature skillLabel (e.g. 'Chữ Thập Hư Không' on P2 cross_laser)
+    boss.phase = 2;
+    boss.attackKind = 'cross_laser';
+    boss.nextAttack = 0;
+    boss.windup = 0;
+    boss.x = 600;
+    boss.y = 400;
+    player.x = 500;
+    player.y = 400;
+    internal.tick(50);
+    expect(boss.windup).toBeGreaterThan(0);
+    expect(boss.skillLabel).toBe('Chữ Thập Hư Không');
   });
 });

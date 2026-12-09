@@ -34,15 +34,16 @@ export function daysBetweenDayKeys(fromDayKey: string, toDayKey: string): number
 // 2. INTERIOR VENUE ACTIVITY SLUGS & TUNING KNOBS
 // ============================================================================
 
-export type InteriorActivitySlug = 'comga_fryer' | 'cyber_esports' | 'dntu_scholar';
+export type InteriorActivitySlug = 'comga_fryer' | 'cyber_esports' | 'company_bugfix' | 'dntu_scholar';
 
 export const INTERIOR_ACTIVITY_SLUGS: readonly InteriorActivitySlug[] = [
   'comga_fryer',
   'cyber_esports',
+  'company_bugfix',
   'dntu_scholar',
 ] as const;
 
-export type InteriorVenueRoom = 'comga' | 'cybernet' | 'university';
+export type InteriorVenueRoom = 'comga' | 'cybernet' | 'company' | 'university';
 
 export interface InteriorActivityConfig {
   room: InteriorVenueRoom;
@@ -76,6 +77,17 @@ export const INTERIOR_ACTIVITY_DEFAULT_CONFIGS: Record<InteriorActivitySlug, Int
     fame: 3,
     timeLimitMs: 28000,
     minElapsedMs: 2000,
+    dailySoftCap: 25,
+    overCapMultiplier: 0.25,
+  },
+  company_bugfix: {
+    room: 'company',
+    venueLabel: 'Văn Phòng Công Ty VietProDev',
+    baseCoin: 42,
+    maxBonusCoin: 23,
+    fame: 4,
+    timeLimitMs: 30000,
+    minElapsedMs: 1800,
     dailySoftCap: 25,
     overCapMultiplier: 0.25,
   },
@@ -159,7 +171,7 @@ export const DAILY_QUESTS: readonly DailyQuestDefinition[] = [
   {
     id: 'dq_interior_2',
     title: 'Dạo Quanh Tiệm Quán',
-    description: 'Hoàn thành 2 hoạt động tại Cơm Gà 68, Cyber HNT, DNTU hoặc thoát VietProDev Ca Đêm.',
+    description: 'Hoàn thành 2 hoạt động tại Cơm Gà 68, Cyber HNT, VietProDev hoặc trường DNTU.',
     icon: '🏮',
     target: 2,
     points: 25,

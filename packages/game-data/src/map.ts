@@ -443,37 +443,244 @@ export const COMGA_BLOCKERS: Rect[] = [
   { x: 516, y: 328, w: 26, h: 24 },
 ];
 
-/** CLB Bida H2S Trảng Dài (Biên Hòa) interior grid & constants */
-export const BIDA_COLS = 16;
-export const BIDA_ROWS = 12;
-export const BIDA_SPAWN = { x: 8 * TILE, y: 9.6 * TILE };
-export const BIDA_BLOCKERS: Rect[] = [
-  t(0, 0, BIDA_COLS, 2), // Back wall with cue racks, scoreboard & beverage bar
-  t(1, 1, 4, 1.8), // Reception & refreshment bar counter
-  t(11, 1, 4, 1.8), // Professional carbon cue locker & trophy display
-  t(1.8, 3.8, 4.8, 2.5), // Bida Table 1 (Pool 8-Ball - Left Upper)
-  t(9.4, 3.8, 4.8, 2.5), // Bida Table 2 (Carom 3 Băng - Right Upper)
-  t(1.8, 7.2, 4.8, 2.5), // Bida Table 3 (VIP Arena Table - Left Lower)
-  t(10.2, 7.6, 4.8, 2.0), // Spectator lounge sofas & VIP seating (Right Lower)
-  t(0, 0, 1, BIDA_ROWS), // Left wall
-  t(BIDA_COLS - 1, 0, 1, BIDA_ROWS), // Right wall
-  t(0, BIDA_ROWS - 1, 6.5, 1), // Bottom left wall
-  t(9.5, BIDA_ROWS - 1, 6.5, 1), // Bottom right wall
+/** CLB Bida H2S Trảng Dài (Biên Hòa) interior grid & constants (20×13 Championship Billiards Lounge) */
+export const BIDA_COLS = 20;
+export const BIDA_ROWS = 13;
+export const BIDA_SPAWN = { x: 10 * TILE, y: 10.7 * TILE };
+
+export type BidaTableKind = 'pool' | 'carom';
+
+export interface BidaTableDef {
+  id: string;
+  name: string;
+  shortLabel: string;
+  kind: BidaTableKind;
+  feltColor: string;
+  carpetColor: string;
+  trimColor: string;
+  rect: Rect;
+  x: number;
+  y: number;
+  interactX: number;
+  interactY: number;
+}
+
+/** 4 championship tables symmetrically arranged in a 2×2 arena flanking the grand crimson-gold center runway (cols 8.5..11.5) */
+export const BIDA_TABLES: BidaTableDef[] = [
+  {
+    id: 'table_1',
+    name: 'BÀN 01 · POOL 8-BALL',
+    shortLabel: 'BÀN 01 · POOL 8-BALL',
+    kind: 'pool',
+    feltColor: '#047857',
+    carpetColor: '#052e2b',
+    trimColor: '#d4af37',
+    rect: { x: 82, y: 152, w: 156, h: 64 },
+    x: 160,
+    y: 184,
+    interactX: 160,
+    interactY: 234,
+  },
+  {
+    id: 'table_2',
+    name: 'BÀN 02 · CAROM 3 BĂNG',
+    shortLabel: 'BÀN 02 · CAROM 3 BĂNG',
+    kind: 'carom',
+    feltColor: '#1d4ed8',
+    carpetColor: '#0f1f3d',
+    trimColor: '#d4af37',
+    rect: { x: 402, y: 152, w: 156, h: 64 },
+    x: 480,
+    y: 184,
+    interactX: 480,
+    interactY: 234,
+  },
+  {
+    id: 'table_3',
+    name: 'BÀN 03 · VIP POOL',
+    shortLabel: 'BÀN 03 · VIP POOL',
+    kind: 'pool',
+    feltColor: '#065f46',
+    carpetColor: '#2c0d16',
+    trimColor: '#e11d48',
+    rect: { x: 82, y: 256, w: 156, h: 64 },
+    x: 160,
+    y: 288,
+    interactX: 160,
+    interactY: 336,
+  },
+  {
+    id: 'table_4',
+    name: 'BÀN 04 · CHUNG KẾT H2S',
+    shortLabel: 'BÀN 04 · CHUNG KẾT H2S',
+    kind: 'carom',
+    feltColor: '#1e3a8a',
+    carpetColor: '#310b19',
+    trimColor: '#f59e0b',
+    rect: { x: 402, y: 256, w: 156, h: 64 },
+    x: 480,
+    y: 288,
+    interactX: 480,
+    interactY: 336,
+  },
 ];
 
-/** Backward compatibility aliases for CyberNet */
-export const CYBERNET_COLS = BIDA_COLS;
-export const CYBERNET_ROWS = BIDA_ROWS;
-export const CYBERNET_SPAWN = BIDA_SPAWN;
+export const BIDA_BLOCKERS: Rect[] = [
+  t(0, 0, BIDA_COLS, 3), // Back mahogany wall & continuous 3-zone Bar / Trophy Scoreboard / Pro Cue counter
+  ...BIDA_TABLES.map((tbl) => tbl.rect), // 4 championship tables symmetrically arranged in 2×2 arena
+  t(0, 0, 1, BIDA_ROWS), // Left mahogany paneled wall with brass sconces & framed billiards plaques
+  t(BIDA_COLS - 1, 0, 1, BIDA_ROWS), // Right mahogany paneled wall with brass sconces & framed billiards plaques
+  t(0, BIDA_ROWS - 1, 8, 1), // Bottom-left street-front glass wall (leaves cols 8..12 = 4-tile south exit doorway)
+  t(12, BIDA_ROWS - 1, 8, 1), // Bottom-right street-front glass wall
+  // Twin bottom-corner tufted burgundy leather spectator sofas, brass coffee tables & potted indoor palms
+  { x: 34, y: 348, w: 84, h: 34 },
+  { x: 522, y: 348, w: 84, h: 34 },
+];
+
+/** CyberNet HNT — Trảng Dài Biên Hòa interior grid & constants (20×13 Esports Cyber Cafe) */
+export const CYBERNET_COLS = 20;
+export const CYBERNET_ROWS = 13;
+export const CYBERNET_SPAWN = { x: 10 * TILE, y: 10.7 * TILE };
+
+export type CyberNetStationTier = 'vip' | 'pro' | 'stream';
+
+export interface CyberNetStation {
+  id: string;
+  name: string;
+  tier: CyberNetStationTier;
+  rect: Rect;
+  x: number;
+  y: number;
+  interactX: number;
+  interactY: number;
+}
+
+/** 4 symmetrical PC desk banks flanking the 3-tile central neon esports runway (cols 8.5..11.5) */
+export const CYBERNET_DESK_BANKS: Rect[] = [
+  t(3, 5, 5.5, 1.25), // Upper-Left VIP Wing (VIP 01..02) — x: 96..272, y: 160..200
+  t(11.5, 5, 5.5, 1.25), // Upper-Right VIP Wing (VIP 03..04) — x: 368..544, y: 160..200
+  t(3, 8.25, 5.5, 1.25), // Lower-Left Stream+Pro Wing (STREAM 01, PRO 01..02) — x: 96..272, y: 264..304
+  t(11.5, 8.25, 5.5, 1.25), // Lower-Right Pro+Stream Wing (PRO 03..04, STREAM 02) — x: 368..544, y: 264..304
+];
+
+/** 10 interactive RGB gaming PC stations packed 1:1 inside CYBERNET_DESK_BANKS */
+export const CYBERNET_STATIONS: CyberNetStation[] = [
+  // Upper-Left VIP Wing (spacious 88×40 VIP rigs)
+  {
+    id: 'vip_01',
+    name: 'VIP 01',
+    tier: 'vip',
+    rect: { x: 96, y: 160, w: 88, h: 40 },
+    x: 140,
+    y: 180,
+    interactX: 140,
+    interactY: 214,
+  },
+  {
+    id: 'vip_02',
+    name: 'VIP 02',
+    tier: 'vip',
+    rect: { x: 184, y: 160, w: 88, h: 40 },
+    x: 228,
+    y: 180,
+    interactX: 248,
+    interactY: 216,
+  },
+  // Upper-Right VIP Wing
+  {
+    id: 'vip_03',
+    name: 'VIP 03',
+    tier: 'vip',
+    rect: { x: 368, y: 160, w: 88, h: 40 },
+    x: 412,
+    y: 180,
+    interactX: 412,
+    interactY: 214,
+  },
+  {
+    id: 'vip_04',
+    name: 'VIP 04',
+    tier: 'vip',
+    rect: { x: 456, y: 160, w: 88, h: 40 },
+    x: 500,
+    y: 180,
+    interactX: 500,
+    interactY: 214,
+  },
+  // Lower-Left Streamer Booth + Pro Arena Wing
+  {
+    id: 'stream_01',
+    name: 'STREAM 01',
+    tier: 'stream',
+    rect: { x: 96, y: 264, w: 62, h: 40 },
+    x: 127,
+    y: 284,
+    interactX: 108,
+    interactY: 320,
+  },
+  {
+    id: 'pro_01',
+    name: 'PRO 01',
+    tier: 'pro',
+    rect: { x: 158, y: 264, w: 57, h: 40 },
+    x: 186.5,
+    y: 284,
+    interactX: 186.5,
+    interactY: 318,
+  },
+  {
+    id: 'pro_02',
+    name: 'PRO 02',
+    tier: 'pro',
+    rect: { x: 215, y: 264, w: 57, h: 40 },
+    x: 243.5,
+    y: 284,
+    interactX: 243.5,
+    interactY: 318,
+  },
+  // Lower-Right Pro Arena Wing + Streamer Booth
+  {
+    id: 'pro_03',
+    name: 'PRO 03',
+    tier: 'pro',
+    rect: { x: 368, y: 264, w: 57, h: 40 },
+    x: 396.5,
+    y: 284,
+    interactX: 396.5,
+    interactY: 318,
+  },
+  {
+    id: 'pro_04',
+    name: 'PRO 04',
+    tier: 'pro',
+    rect: { x: 425, y: 264, w: 57, h: 40 },
+    x: 453.5,
+    y: 284,
+    interactX: 453.5,
+    interactY: 318,
+  },
+  {
+    id: 'stream_02',
+    name: 'STREAM 02',
+    tier: 'stream',
+    rect: { x: 482, y: 264, w: 62, h: 40 },
+    x: 513,
+    y: 284,
+    interactX: 513,
+    interactY: 318,
+  },
+];
+
 export const CYBERNET_BLOCKERS: Rect[] = [
-  t(0, 0, CYBERNET_COLS, 1.5),
-  t(0.5, 1.5, 4, 1.5),
-  t(9, 1.4, 4.5, 1.6),
-  ...[36, 132, 236, 332].flatMap((x) => [{ x, y: 144, w: 70, h: 56 }]),
-  t(0, 0, 0.5, CYBERNET_ROWS),
-  t(CYBERNET_COLS - 0.5, 0, 0.5, CYBERNET_ROWS),
-  t(0, CYBERNET_ROWS - 1, 6.5, 1),
-  t(9.5, CYBERNET_ROWS - 1, 6.5, 1),
+  t(0, 0, CYBERNET_COLS, 3), // Back acoustic wall & continuous 3-zone Esports service/stage counter
+  ...CYBERNET_DESK_BANKS, // 4 desk-bank rectangles housing all 10 PC stations with >=64px aisles around every bank
+  t(0, 0, 1, CYBERNET_ROWS), // Left acoustic wall with vertical RGB light pillars & esports posters
+  t(CYBERNET_COLS - 1, 0, 1, CYBERNET_ROWS), // Right acoustic wall with vertical RGB light pillars & esports posters
+  t(0, CYBERNET_ROWS - 1, 8, 1), // Bottom-left street-front glass wall (leaves cols 8..12 = 4-tile south doorway)
+  t(12, CYBERNET_ROWS - 1, 8, 1), // Bottom-right street-front glass wall
+  // Twin bottom-corner neon lounge sofas, energy-drink tables & cyber-palm plants
+  { x: 36, y: 346, w: 76, h: 36 },
+  { x: 528, y: 346, w: 76, h: 36 },
 ];
 
 /** DNTU University campus map grid & constants (48x32 master campus) */
@@ -523,6 +730,22 @@ export const DNTU_BLOCKERS: Rect[] = [
 
   // Khu Sáng Tạo Khởi Nghiệp (North)
   t(24, 1, 10, 5),
+];
+
+/** VietDevPro office interior grid & constants */
+export const COMPANY_COLS = 16;
+export const COMPANY_ROWS = 11;
+export const COMPANY_SPAWN = { x: 8 * TILE, y: 9.5 * TILE };
+export const COMPANY_DESKS: Rect[] = [t(3, 4, 4, 2), t(9, 4, 4, 2)];
+export const COMPANY_BLOCKERS: Rect[] = [
+  t(0, 0, COMPANY_COLS, 2), // Back wall with whiteboard, monitors, etc.
+  ...COMPANY_DESKS, // Two workstation islands; center aisle stays open.
+  t(1, 1, 2, 2), // Server rack in top-left corner
+  t(13, 1, 2, 2), // Coffee & water station in top-right corner
+  t(0, 0, 1, COMPANY_ROWS), // Left wall
+  t(COMPANY_COLS - 1, 0, 1, COMPANY_ROWS), // Right wall
+  t(0, COMPANY_ROWS - 1, 6, 1), // Bottom left wall
+  t(10, COMPANY_ROWS - 1, 6, 1), // Bottom right wall
 ];
 
 /** Apartment interior grid. */

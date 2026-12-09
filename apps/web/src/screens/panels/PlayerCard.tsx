@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Flag, Home, Sprout, UserMinus, UserPlus, Volume2, VolumeX } from 'lucide-react';
 import { useState } from 'react';
+import { guardCaveNavigation } from '../../game/cave-state';
 import { net } from '../../game/net';
 import { api, ApiError, formatDateSafe, newIdempotencyKey, type PlayerCard } from '../../lib/api';
 import { play } from '../../lib/sound';
@@ -169,27 +170,32 @@ function Card({ userId, onClose }: { userId: string; onClose: () => void }) {
             loading={visitingFarm}
             onClick={() => {
               if (visitingFarm) return;
-              setVisitingFarm(true);
-              void api<{ ok: boolean; farmAuthToken: string }>('/api/farm/auth', {
-                method: 'POST',
-                body: { farmOwnerId: p.id },
-              })
-                .then((res) => {
-                  play('pop');
-                  onClose();
-                  void net.goFarm(p.id, `Nông trại của ${p.displayName}`, res.farmAuthToken);
-                })
-                .catch((err) => {
-                  if (err instanceof ApiError && err.status === 401) {
-                    onClose();
-                    useUi.getState().setFarmOwnerId(p.id);
-                    useUi.getState().setPanel('farm-password');
-                    return;
-                  }
-                  play('error');
-                  toastError(err, 'Không thể ghé nông trại');
-                })
-                .finally(() => setVisitingFarm(false));
+              guardCaveNavigation(
+                () => {
+                  setVisitingFarm(true);
+                  void api<{ ok: boolean; farmAuthToken: string }>('/api/farm/auth', {
+                    method: 'POST',
+                    body: { farmOwnerId: p.id },
+                  })
+                    .then((res) => {
+                      play('pop');
+                      onClose();
+                      void net.goFarm(p.id, `Nông trại của ${p.displayName}`, res.farmAuthToken);
+                    })
+                    .catch((err) => {
+                      if (err instanceof ApiError && err.status === 401) {
+                        onClose();
+                        useUi.getState().setFarmOwnerId(p.id);
+                        useUi.getState().setPanel('farm-password');
+                        return;
+                      }
+                      play('error');
+                      toastError(err, 'Không thể ghé nông trại');
+                    })
+                    .finally(() => setVisitingFarm(false));
+                },
+                { destinationLabel: `Nông trại của ${p.displayName}` },
+              );
             }}
           >
             <Sprout size={16} /> Ghé nông trại
@@ -222,9 +228,14 @@ function Card({ userId, onClose }: { userId: string; onClose: () => void }) {
               <Button
                 style={{ flex: 1 }}
                 onClick={() => {
-                  onClose();
-                  void api(`/apartments/${p.id}/visit`, { body: {} }).catch(() => undefined);
-                  void net.goApartment(p.id, `Căn hộ của ${p.displayName}`);
+                  guardCaveNavigation(
+                    () => {
+                      onClose();
+                      void api(`/apartments/${p.id}/visit`, { body: {} }).catch(() => undefined);
+                      void net.goApartment(p.id, `Căn hộ của ${p.displayName}`);
+                    },
+                    { destinationLabel: `Căn hộ của ${p.displayName}` },
+                  );
                 }}
               >
                 <Home size={16} /> Ghé căn hộ

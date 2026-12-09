@@ -60,6 +60,7 @@ class Net {
         lobbyCode?: string | null;
         partyId?: string | null;
       }
+    | { name: 'company' }
     | { name: 'university' }
     | { name: 'comga' }
     | { name: 'bida' }
@@ -212,7 +213,8 @@ class Net {
                 ? await this.client.joinOrCreate('university', { token })
                 : target.name === 'comga'
                   ? await this.client.joinOrCreate('comga', { token })
-                  : target.name === 'bida' ||
+                  : target.name === 'company' ||
+                      target.name === 'bida' ||
                       target.name === 'cybernet' ||
                       target.name === 'martial' ||
                       target.name === 'showroom'
@@ -660,6 +662,12 @@ class Net {
       lobbyCode: ticket.lobbyCode,
       partyId: ticket.partyId,
     });
+  }
+
+  goCompany(label = 'Văn Phòng VietProDev') {
+    useUi.getState().closeNpcDialogue();
+    useUi.getState().setRoom({ kind: 'company', label });
+    return this.connect({ name: 'company' });
   }
 
   goUniversity(label = 'Đại Học Công Nghệ Đồng Nai (DNTU)') {

@@ -616,6 +616,19 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
       hits: b.hits,
     });
   });
+  app.post('/activities/company_bugfix/start', async (req) =>
+    activities.startCompanyActivity(ctx, requireUser(req).id),
+  );
+  app.post('/activities/company_bugfix/complete', async (req) => {
+    const b = run
+      .extend({
+        selectedStepIds: z.array(z.string().min(1).max(50)).max(8),
+      })
+      .parse(req.body);
+    return activities.completeCompanyActivity(ctx, requireUser(req).id, b.runId, b.nonce, {
+      selectedStepIds: b.selectedStepIds,
+    });
+  });
   app.post('/activities/dntu_scholar/start', async (req) =>
     activities.startDntuActivity(ctx, requireUser(req).id),
   );

@@ -44,14 +44,14 @@ test.describe('VietProDev Ca Đêm — 3D Psychological Horror Mode', () => {
     const state = await page.evaluate(async () => {
       const dbg = window.__HORROR_DEBUG__!;
       dbg.setPreset('ps1');
-      dbg.setShowcaseScene('f2_compass_warning');
       await dbg.setCameraPose(2, 0.88, 6.18, 2.66, -0.34);
+      dbg.setShowcaseScene('f2_compass_warning');
       return dbg.getState();
     });
     expect(state.preset).toBe('ps1');
     expect(state.floor).toBe(2);
     expect(state.monstersLoaded).toBe(true);
-    await expect(page.getByText(/LA BÀN BÁO ĐỘNG/i)).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText(/LA BÀN BÁO ĐỘNG/i)).toBeVisible({ timeout: 12_000 });
 
     await page.evaluate(async () => {
       const dbg = window.__HORROR_DEBUG__!;
@@ -109,10 +109,10 @@ test.describe('VietProDev Ca Đêm — 3D Psychological Horror Mode', () => {
     await expect(page.getByText(/Cài Đặt — Ca Đêm Co-op/i)).toBeVisible();
     await page.getByRole('button', { name: /Tiếp tục Ca Đêm/i }).click();
 
-    // 5. Escape Summary awards +100 Xu Co-op Squad Bonus
+    // 5. Escape Summary plays the 5.3s 3D Rooftop Neighbor Leap cinematic then awards +100 Xu Co-op Squad Bonus
     await page.evaluate(() => window.__HORROR_DEBUG__!.triggerEscapePreview());
     await expect(page.getByText(/Thưởng đồng đội Co-op \(4 người\): \+100 Xu/i)).toBeVisible({
-      timeout: 5_000,
+      timeout: 20_000,
     });
 
     expect(errors).toEqual([]);

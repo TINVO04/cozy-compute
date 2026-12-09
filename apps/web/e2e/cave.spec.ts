@@ -9,7 +9,15 @@ interface FixtureHandle {
   showFloor: (floor: number) => void;
   showScenario: (
     name:
-      'camp' | 'fungus-combat' | 'lava-combat' | 'boss-18' | 'blessing-modal' | 'forge-modal' | 'map-modal',
+      | 'camp'
+      | 'fungus-combat'
+      | 'lava-combat'
+      | 'boss-18'
+      | 'amber-boss-5'
+      | 'frost-boss-10'
+      | 'blessing-modal'
+      | 'forge-modal'
+      | 'map-modal',
   ) => void;
   showEffect: (effect: Record<string, unknown>) => void;
   showMartial: (effect: Record<string, unknown>) => void;
@@ -517,6 +525,82 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
     await page.getByRole('button', { name: 'Sửa phím dùng chiêu' }).click();
     await page.getByRole('button', { name: 'Mặc định (1–8)' }).click();
     await page.keyboard.press('Escape');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('all 8 skills remain unclipped in sidebar-constrained viewports and Retreat enforces misclick guard', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+
+    // Simulate 1024x768 with 276px Chat Sidebar open => 748px world container (4x2 skill grid)
+    await page.setViewportSize({ width: 748, height: 704 });
+    await page.goto('/e2e/fixtures/cave.html?scenario=fungus-combat');
+    await waitForCaveFixture(page);
+    await assertNoHudOverflow(page, 748, 704);
+
+    const skillButtons = page.locator('.cave-skillbar .cave-skill');
+    await expect(skillButtons).toHaveCount(8);
+    for (let i = 0; i < 8; i++) {
+      const box = await skillButtons.nth(i).boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(748);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(704);
+    }
+    await page.screenshot({ path: shotPath('cave-sidebar-4x2.png') });
+
+    // Retreat button must open ConfirmDialog with Hủy focused and Confirm button armed only after guardDelayMs
+    await page.getByRole('button', { name: /Rút về Trạm/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const confirmBtn = dialog.getByRole('button', { name: /Rút về Cửa Hang/ });
+    await expect(confirmBtn).toBeDisabled();
+    await expect(confirmBtn).toBeEnabled({ timeout: 1500 });
+    await dialog.getByRole('button', { name: 'Hủy' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('renders bespoke T5 Amber Boss, T10 Frost Boss, new telegraphs & upgraded skill bursts cleanly', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/e2e/fixtures/cave.html?scenario=amber-boss-5');
+    await waitForCaveFixture(page);
+    await page.waitForTimeout(200);
+    await expect(page.getByLabel(/Thanh máu Boss Cự Thạch Hộ Mỏ Cổ/)).toBeVisible();
+    await assertNoHudOverflow(page, 1280, 720);
+    await page.evaluate(() => {
+      const fx = (window as unknown as { caveFixture: FixtureHandle }).caveFixture;
+      fx.showEffect({ kind: 'counter', x: 480, y: 416, radius: 110, damage: 44 });
+      fx.showEffect({ kind: 'slash', x: 520, y: 416, angle: 0, comboStep: 3, weaponId: 'flame' });
+    });
+    await page.waitForTimeout(160);
+    await page.screenshot({ path: shotPath('cave-boss-05-amber.png') });
+
+    // T10 Frost Monarch with Ring Nova (Safe Inner Eye) + Traveling Frost Projectiles + Orb Fan
+    await page.evaluate(() => {
+      const fx = (window as unknown as { caveFixture: FixtureHandle }).caveFixture;
+      fx.showScenario('frost-boss-10');
+      fx.showMartial({ skill: 'rain', phase: 'cast', x: 520, y: 416, angle: 0 });
+      fx.showMartial({ skill: 'bolt', phase: 'cast', x: 460, y: 416, angle: 0 });
+    });
+    await page.waitForTimeout(220);
+    await expect(page.getByLabel(/Thanh máu Boss Băng Đế Huyền Tinh/)).toBeVisible();
+    await assertNoHudOverflow(page, 1280, 720);
+    await page.screenshot({ path: shotPath('cave-boss-10-frost.png') });
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

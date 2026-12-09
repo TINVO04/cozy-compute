@@ -21,6 +21,7 @@ const INTERIOR_SCENES = [
   { id: '02-comga', sceneKey: 'comga', label: 'Quán Cơm Gà 68' },
   { id: '03-cybernet', sceneKey: 'cybernet', label: 'CyberNet HNT' },
   { id: '04-bida', sceneKey: 'bida', label: 'CLB Bida H2S' },
+  { id: '05-company', sceneKey: 'company', label: 'Văn phòng VietProDev' },
   { id: '06-university', sceneKey: 'university', label: 'Đại học DNTU' },
 ] as const;
 
@@ -61,7 +62,7 @@ test.describe('Cozy Perfection Studio — Visual Critic Capture Suite (13 Worlds
     );
     await page.waitForSelector('canvas', { timeout: 15_000 });
 
-    let activeKey = 'university';
+    let activeKey = 'company';
     for (const item of INTERIOR_SCENES) {
       const startErrs = errors.length;
       await page.evaluate(

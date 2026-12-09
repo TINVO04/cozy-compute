@@ -51,6 +51,7 @@ test('eight sword animations finish cleanly with a bounded effect pool', async (
   await page.goto('/e2e/fixtures/martial.html');
   await expect(page.getByText('Thể lực 84/100')).toBeVisible();
   await expect(page.locator('.martial-skills button')).toHaveCount(8);
+  const shotsDir = process.env.E2E_SHOTS_DIR;
   for (const skill of ['slash', 'wave', 'spin', 'guard', 'bolt', 'rain', 'step', 'heal']) {
     await page.evaluate(
       (skill) => (window as unknown as { martialEffect(id: string): void }).martialEffect(skill),
@@ -60,6 +61,13 @@ test('eight sword animations finish cleanly with a bounded effect pool', async (
     if (skill === 'rain' || skill === 'spin') {
       await page.waitForTimeout(skill === 'rain' ? 650 : 280);
       await page.screenshot({ path: '../../output/martial-' + skill + '-summon.png' });
+      if (shotsDir) {
+        await page.waitForTimeout(skill === 'rain' ? 420 : 320);
+        await page.screenshot({ path: path.join(shotsDir, 'martial-' + skill + '-cast.png') });
+      }
+    } else if (shotsDir && (skill === 'bolt' || skill === 'guard' || skill === 'wave' || skill === 'heal')) {
+      await page.waitForTimeout(skill === 'bolt' ? 760 : skill === 'wave' ? 640 : 280);
+      await page.screenshot({ path: path.join(shotsDir, 'martial-' + skill + '-cast.png') });
     }
     await page.waitForTimeout(1600);
   }

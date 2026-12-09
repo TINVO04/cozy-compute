@@ -39,11 +39,32 @@ export function ShowroomHud() {
     <div className="hud-bottom" style={{ width: 'calc(100% - 32px)', maxWidth: 780 }}>
       <div className="prompt" role="status" style={{ flexWrap: 'wrap', justifyContent: 'center', gap: 10 }}>
         <div className="prompt-text tabular">
-          <strong>
-            {vehicle
-              ? `${vehicle.name}${pedestal ? ` · ${pedestal.category} (${(currentIdx >= 0 ? currentIdx : 0) + 1}/${pedestal.vehicles.length})` : ''}`
-              : 'Chào mừng đến Gara Bạc Hà'}
-          </strong>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <strong>
+              {vehicle
+                ? `${vehicle.name}${pedestal ? ` · ${pedestal.category} (${(currentIdx >= 0 ? currentIdx : 0) + 1}/${pedestal.vehicles.length})` : ''}`
+                : 'Chào mừng đến Gara Bạc Hà'}
+            </strong>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                padding: '2px 8px',
+                borderRadius: 999,
+                fontSize: 10.5,
+                fontWeight: 600,
+                background: vehicle ? 'rgba(46, 204, 113, 0.16)' : 'rgba(255, 213, 79, 0.14)',
+                border: vehicle ? '1px solid rgba(110, 231, 183, 0.45)' : '1px solid rgba(255, 213, 79, 0.4)',
+                color: vehicle ? '#a7f3d0' : '#fde68a',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {vehicle
+                ? '🏁 Lái thử & họp mặt Car-Meet ngoài sân gara'
+                : '✨ 22 xe chính hãng · Bấm Minh Quân ở góc VIP để tư vấn'}
+            </span>
+          </div>
           <span>
             {vehicle
               ? `${vehicle.brand} · ${vehicle.price.toLocaleString('vi-VN')} Xu · Tốc độ: ${vehicle.speed} px/s (×${(vehicle.speed / 150).toFixed(1)}). Nhấn E hoặc nút ◀ ▶ để đổi xe trên bục.`

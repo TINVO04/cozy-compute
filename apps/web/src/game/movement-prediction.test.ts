@@ -116,4 +116,61 @@ describe('movement reconciliation', () => {
     prediction.reconcile({ x: 1885, y: 100, seq: 1, inputElapsedMs: 11900 }, world);
     expect(prediction.position.x).toBeCloseTo(1900);
   });
+
+  for (const rttMs of [5, 18]) {
+    for (const fps of [60, 144]) {
+      for (const speed of [150, 360]) {
+        it(`eliminates 20Hz micro-rubberbanding at low RTT (${rttMs}ms), ${fps} FPS, speed ${speed} px/s`, () => {
+          const frameMs = 1000 / fps;
+          const oneWay = rttMs / 2;
+          const moveWorld = { ...world, speed };
+          const prediction = new MovementPrediction({ x: 100, y: 100 });
+          const server = new AuthoritativeMovement();
+          let state = { x: 100, y: 100, seq: 0, inputElapsedMs: 0 };
+          let display = { x: 100, y: 100 };
+          const packets: { at: number; seq: number; input: typeof right }[] = [];
+          const snapshots: { at: number; state: typeof state }[] = [];
+          // Start server tick phase at 12ms so the 1st 50ms tick returns before client predicts 50ms.
+          let nextTick = 12,
+            nextSend = 0,
+            seq = 0,
+            lastInput = idle,
+            worstBackward = 0,
+            snaps = 0;
+          for (let now = 0; now < 7500; now += frameMs) {
+            const input = now < 4000 ? right : idle;
+            if (now >= nextSend || input !== lastInput) {
+              if (seq === 0 || input !== lastInput) seq++;
+              const at = now + oneWay;
+              packets.push({ at: Math.max(at, (packets.at(-1)?.at ?? 0) + 0.1), seq, input });
+              nextSend = now + 1000;
+              lastInput = input;
+            }
+            while (nextTick <= now) {
+              while (packets[0] && packets[0].at <= nextTick) {
+                const packet = packets.shift()!;
+                server.accept({ ...packet.input, seq: packet.seq });
+              }
+              state = server.advance(state, 50, moveWorld);
+              const at = nextTick + oneWay;
+              snapshots.push({ at: Math.max(at, (snapshots.at(-1)?.at ?? 0) + 0.1), state: { ...state } });
+              nextTick += 50;
+            }
+            while (snapshots[0] && snapshots[0].at <= now)
+              prediction.reconcile(snapshots.shift()!.state, moveWorld);
+            const before = prediction.position;
+            const after = prediction.predict(seq, input, frameMs, moveWorld);
+            const rendered = smoothMovement(display, before, after, frameMs);
+            if (now < 4000) worstBackward = Math.max(worstBackward, display.x - rendered.x);
+            if (Math.abs(rendered.x - display.x) > 15) snaps++;
+            display = rendered;
+          }
+          expect(worstBackward).toBe(0);
+          expect(snaps).toBe(0);
+          expect(display.x).toBeCloseTo(state.x, 2);
+          expect(prediction.position.x).toBeCloseTo(state.x, 2);
+        });
+      }
+    }
+  }
 });

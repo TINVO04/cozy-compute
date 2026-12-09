@@ -19,6 +19,8 @@
   pointer-events: none;
   color: var(--cave-ink);
   font-family: var(--font);
+  container-type: inline-size;
+  container-name: cave-hud;
 }
 
 .cave-hud *,
@@ -81,6 +83,41 @@
   color: var(--cave-gold);
   letter-spacing: 0.03em;
   white-space: nowrap;
+}
+
+/* Compact Difficulty Tier pill tucked directly beneath biome header (combat floors only) */
+.cave-difficulty-row {
+  display: flex;
+  align-items: center;
+  margin-top: -3px;
+}
+
+.cave-difficulty-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1.5px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.015em;
+  color: color-mix(in srgb, var(--tier-color, #5eead4) 88%, #ffffff);
+  background: color-mix(in srgb, var(--tier-color, #5eead4) 15%, rgba(6, 13, 20, 0.88));
+  border: 1px solid color-mix(in srgb, var(--tier-color, #5eead4) 45%, transparent);
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cave-difficulty-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--tier-color, #5eead4);
+  box-shadow: 0 0 6px var(--tier-color, #5eead4);
 }
 
 /* Meters (HP + Energy) */
@@ -309,6 +346,15 @@
   line-height: 1.1;
 }
 
+/* Status card footer with subdued secondary retreat/exit pill (away from right-side combat & Gate) */
+.cave-status-foot {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 6px;
+  border-top: 1px solid rgba(150, 195, 205, 0.14);
+  pointer-events: auto;
+}
+
 /* --------------------------------------------------------------------------
    TOP-CENTER: BOSS HEALTH BAR
    -------------------------------------------------------------------------- */
@@ -317,8 +363,8 @@
   top: 62px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(432px, calc(100% - 600px));
-  min-width: 248px;
+  width: min(420px, calc(100% - 560px));
+  min-width: 240px;
   padding: 10px 14px 9px;
   border-radius: 14px;
   background: linear-gradient(180deg, rgba(36, 12, 18, 0.94) 0%, rgba(18, 9, 14, 0.95) 100%);
@@ -464,6 +510,51 @@
   color: #f3c8c8;
 }
 
+.cave-boss-skill-callout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 2.5px 9px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    rgba(185, 28, 28, 0.42) 0%,
+    rgba(234, 88, 12, 0.48) 50%,
+    rgba(185, 28, 28, 0.42) 100%
+  );
+  border: 1px solid rgba(251, 191, 36, 0.72);
+  color: #fef08a;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  text-shadow: 0 1px 4px rgba(10, 2, 6, 0.85);
+  animation: cave-boss-skill-pulse 720ms ease-in-out infinite;
+}
+
+.cave-boss-bar.is-final-boss .cave-boss-skill-callout {
+  background: linear-gradient(
+    90deg,
+    rgba(126, 34, 206, 0.48) 0%,
+    rgba(217, 70, 239, 0.52) 50%,
+    rgba(126, 34, 206, 0.48) 100%
+  );
+  border-color: rgba(240, 171, 252, 0.82);
+  color: #fae8ff;
+}
+
+@keyframes cave-boss-skill-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
 .cave-boss-foot strong {
   color: #fff;
 }
@@ -534,6 +625,88 @@
   color: var(--cave-ink);
 }
 
+/* Floor 0 learned martial skills indicator & toggle breakdown */
+.cave-camp-skills-toggle {
+  margin-top: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(94, 234, 212, 0.3);
+  background: rgba(13, 34, 42, 0.72);
+  color: #ccfbf1;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--cave-ease-out),
+    border-color 140ms var(--cave-ease-out);
+}
+
+.cave-camp-skills-toggle:hover {
+  background: rgba(19, 54, 62, 0.85);
+  border-color: rgba(94, 234, 212, 0.6);
+}
+
+.cave-camp-skills-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cave-camp-skills-list {
+  margin-top: 4px;
+  display: grid;
+  gap: 3px;
+  padding: 6px;
+  border-radius: 8px;
+  background: rgba(6, 13, 20, 0.75);
+  border: 1px solid rgba(150, 195, 205, 0.16);
+}
+
+.cave-camp-skill-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+
+.cave-camp-skill-item.is-learned {
+  color: #a7f3d0;
+}
+
+.cave-camp-skill-item.is-locked {
+  color: #8ba3ad;
+}
+
+.cave-camp-skill-item kbd {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(5, 11, 16, 0.85);
+  color: var(--cave-gold);
+}
+
+.cave-camp-skill-item span {
+  flex: 1;
+  min-width: 0;
+}
+
+.cave-camp-skills-tip {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(150, 195, 205, 0.14);
+  font-size: 9.5px;
+  line-height: 1.3;
+  color: #fde68a;
+}
+
 .cave-poi-list {
   display: grid;
   gap: 5px;
@@ -594,24 +767,22 @@
   transform: scale(0.97);
 }
 
-/* Safe Retreat Button isolated in top-right away from combat keys */
+/* Compact subdued Retreat / Exit pill tucked inside top-left status card footer */
 .cave-retreat-btn {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  width: 100%;
-  height: 32px;
+  gap: 5px;
+  height: 26px;
   padding: 0 10px;
-  border-radius: 10px;
-  border: 1px solid rgba(251, 113, 133, 0.36);
-  background: rgba(24, 22, 34, 0.9);
+  border-radius: 999px;
+  border: 1px solid rgba(251, 113, 133, 0.34);
+  background: rgba(34, 18, 28, 0.78);
   color: #fecdd3;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: var(--cave-shadow);
   transition:
     background-color 140ms var(--cave-ease-out),
     border-color 140ms var(--cave-ease-out),
@@ -619,9 +790,9 @@
 }
 
 .cave-retreat-btn.is-town {
-  border-color: rgba(148, 197, 214, 0.34);
-  background: rgba(15, 26, 36, 0.9);
-  color: #dbeafe;
+  border-color: rgba(148, 197, 214, 0.32);
+  background: rgba(16, 28, 38, 0.78);
+  color: #cbd5e1;
 }
 
 .cave-retreat-btn:active:not(:disabled) {
@@ -819,6 +990,8 @@
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100% - 28px);
+  min-width: 0;
+  box-sizing: border-box;
   display: grid;
   justify-items: center;
   gap: 7px;
@@ -831,7 +1004,8 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  max-width: min(760px, calc(100vw - 28px));
+  max-width: min(760px, 100%);
+  min-width: 0;
   pointer-events: none;
 }
 
@@ -839,7 +1013,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: min(560px, calc(100vw - 48px));
+  max-width: min(560px, 100%);
+  min-width: 0;
   padding: 5px 12px;
   border-radius: 999px;
   background: rgba(11, 20, 28, 0.88);
@@ -894,6 +1069,9 @@
 
 .cave-dock {
   pointer-events: auto;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 6px 8px;
   border-radius: 15px;
   background: linear-gradient(180deg, rgba(16, 28, 38, 0.94) 0%, rgba(10, 17, 25, 0.96) 100%);
@@ -979,11 +1157,14 @@
   }
 }
 
-/* Combat Dock (Floors 1-18): Clean 2-row layout showing all 8 skills (1-8) + 4 core actions with zero clipping */
+/* Combat Dock (Floors 1-18): Container-query responsive 8 skills (1x8 >= 820px, 4x2 <= 819px) + 4 core actions */
 .cave-combat-dock {
   display: grid;
   justify-items: center;
   gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .cave-dock-group {
@@ -1058,10 +1239,10 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  gap: 1.5px;
+  gap: 2px;
   min-width: 0;
-  height: 54px;
-  padding: 16px 4px 4px;
+  min-height: 60px;
+  padding: 17px 5px 5px;
   border-radius: 9px;
   border: 1px solid color-mix(in srgb, var(--skill-color, #93c5fd) 50%, rgba(120, 160, 175, 0.28));
   background: rgba(19, 33, 45, 0.94);
@@ -1089,8 +1270,7 @@
   z-index: 2;
 }
 
-.cave-slot strong,
-.cave-skill strong {
+.cave-slot strong {
   font-size: 10.5px;
   font-weight: 700;
   line-height: 1.15;
@@ -1098,6 +1278,22 @@
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+  z-index: 2;
+}
+
+/* Crisp 2-line wrap on all 8 skill names: ZERO ellipsis truncation! */
+.cave-skill strong {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.12;
+  text-align: center;
+  white-space: normal;
+  word-break: break-word;
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   z-index: 2;
 }
 
@@ -1117,8 +1313,45 @@
 }
 
 .cave-slot-attack {
+  min-width: 110px;
   background: linear-gradient(180deg, rgba(132, 34, 48, 0.92) 0%, rgba(88, 22, 34, 0.95) 100%);
   border-color: rgba(251, 113, 133, 0.56);
+}
+
+.cave-attack-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cave-combo-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  flex: none;
+}
+
+.cave-combo-dots i {
+  display: block;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  transition:
+    background-color 120ms var(--cave-ease-out),
+    transform 120ms var(--cave-ease-out);
+}
+
+.cave-combo-dots i.is-lit {
+  background: #fda4af;
+  border-color: #fff1f2;
+}
+
+.cave-combo-dots.is-finisher i.is-lit {
+  background: #fbbf24;
+  border-color: #fef9c3;
+  box-shadow: 0 0 5px rgba(251, 191, 36, 0.85);
 }
 
 .cave-slot-dodge {
@@ -1147,8 +1380,11 @@
 
 .cave-skillbar {
   display: grid;
-  grid-template-columns: repeat(8, minmax(66px, 76px));
-  gap: 4px;
+  grid-template-columns: repeat(8, minmax(84px, 98px));
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .cave-skill-dot {
@@ -1162,13 +1398,33 @@
   z-index: 2;
 }
 
+.cave-skill-lock {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  color: #94a3b8;
+  display: inline-flex;
+  align-items: center;
+  z-index: 2;
+}
+
 .cave-skill.is-casting {
   border-color: #fef08a;
   background: rgba(100, 72, 22, 0.65);
 }
 
+.cave-skill.is-locked,
 .cave-skill.is-unlearned {
-  opacity: 0.48;
+  opacity: 0.72;
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.42);
+  background: rgba(14, 24, 34, 0.86);
+  cursor: pointer;
+}
+
+.cave-skill.is-locked strong,
+.cave-skill.is-locked small {
+  color: #a9c0cc;
 }
 
 .cave-cd-curtain {
@@ -1531,6 +1787,137 @@
 .cave-map-panel {
   display: grid;
   gap: 16px;
+}
+
+/* Prominent Top Mineral Buyback Bar inside Lò Rèn tab */
+.cave-ore-top-bar {
+  display: grid;
+  gap: 11px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+}
+
+.cave-ore-top-bar.has-ores {
+  background: linear-gradient(150deg, #fffdf5 0%, #fef7e0 100%);
+  border-color: #eab308;
+  box-shadow: 0 6px 18px rgba(180, 120, 12, 0.12);
+}
+
+.cave-ore-top-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cave-ore-top-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cave-ore-top-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--gold-soft);
+  border: 1px solid #ebd090;
+}
+
+.cave-ore-top-title h3 {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--ink);
+  margin: 0;
+}
+
+.cave-ore-top-title small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.cave-ore-total-pill {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  background: var(--gold-soft);
+  color: #8a5600;
+  border: 1px solid #e7c26d;
+}
+
+.cave-ore-chips {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cave-ore-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--line);
+  opacity: 0.72;
+  min-width: 0;
+}
+
+.cave-ore-chip.is-stocked {
+  opacity: 1;
+  background: #ffffff;
+  border-color: #e5c67e;
+}
+
+.cave-ore-chip-gem {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: #0e1821;
+}
+
+.cave-ore-chip-text {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 1px;
+}
+
+.cave-ore-chip-text strong {
+  font-size: 11px;
+  line-height: 1.15;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cave-ore-chip-text small {
+  font-size: 10px;
+  line-height: 1.15;
+  color: #946400;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .cave-ore-chips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .cave-potion-bar {
@@ -2016,30 +2403,81 @@
   }
 }
 
-@media (max-width: 960px) {
-  .cave-boss-bar {
-    top: 16px;
-    width: min(360px, calc(100% - 32px));
-  }
+/* ==========================================================================
+   CONTAINER-QUERY RESPONSIVE RULES (responds to .world's REAL inner width,
+   even when the 324px/276px Chat Sidebar is open!)
+   ========================================================================== */
+@container cave-hud (max-width: 979px) {
   .cave-status {
-    width: min(240px, calc(100% - 32px));
+    width: min(244px, calc(100% - 28px));
   }
   .cave-top-right {
-    width: 192px;
+    width: 194px;
   }
-  .cave-combat-dock {
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .cave-skillbar {
-    grid-template-columns: repeat(8, minmax(56px, 68px));
+  .cave-boss-bar {
+    top: 62px;
+    left: calc(50% + 12px);
+    width: min(320px, calc(100% - 492px));
+    min-width: 210px;
   }
   .cave-dock-divider {
     display: none;
   }
 }
 
-@media (max-width: 680px) {
+@container cave-hud (max-width: 819px) {
+  .cave-status {
+    width: min(214px, calc(50% - 16px));
+    padding: 9px 10px;
+    gap: 6px;
+  }
+  .cave-status > * {
+    min-width: 0;
+  }
+  .cave-status-head {
+    gap: 5px;
+  }
+  .cave-biome-badge {
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+  .cave-floor-pill {
+    font-size: 10px;
+  }
+  .cave-top-right {
+    width: min(176px, calc(44% - 16px));
+  }
+  .cave-boss-bar {
+    top: 62px;
+    left: calc(50% + 12px);
+    width: min(260px, calc(100% - 424px));
+    min-width: 190px;
+    padding: 8px 11px;
+  }
+  .cave-dock-wrap {
+    width: calc(100% - 24px);
+    bottom: 62px;
+  }
+  .cave-dock {
+    width: 100%;
+    padding: 6px 7px;
+  }
+  .cave-combat-dock {
+    width: 100%;
+  }
+  /* Clean 4x2 grid so ALL 8 skills remain 100% visible, spacious, and unclipped! */
+  .cave-skillbar {
+    width: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .cave-skill {
+    min-height: 54px;
+    padding: 16px 4px 4px;
+  }
+}
+
+@container cave-hud (max-width: 680px) {
   .cave-status {
     top: 10px;
     left: 10px;
@@ -2083,10 +2521,19 @@
   .cave-weapon-stats {
     font-size: 9px;
   }
+  .cave-difficulty-row,
   .cave-weapon-passive,
   .cave-blessings-strip,
   .cave-resource-grid {
     display: none;
+  }
+  .cave-status-foot {
+    padding-top: 4px;
+  }
+  .cave-retreat-btn {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 9.5px;
   }
   .cave-top-right {
     top: 10px;
@@ -2113,8 +2560,10 @@
     font-size: 12px;
   }
   .cave-boss-bar {
-    top: 158px;
+    top: 162px;
+    left: 50%;
     width: calc(100% - 20px);
+    min-width: 0;
     padding: 7px 10px;
     gap: 4px;
   }
@@ -2126,31 +2575,43 @@
     padding: 2px 7px;
   }
   .cave-dock-wrap {
-    bottom: 10px;
+    width: calc(100% - 16px);
+    max-width: calc(100% - 16px);
+    bottom: 56px;
     gap: 5px;
   }
+  .cave-skillbar {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .cave-slot {
+    min-width: 78px;
+    height: 34px;
+    padding: 0 6px;
+  }
+  .cave-combo-dots {
+    gap: 2px;
+  }
+  .cave-combo-dots i {
+    width: 3.5px;
+    height: 3.5px;
+  }
+  .cave-skill {
+    min-width: 0;
+    min-height: 52px;
+    padding: 15px 3px 4px;
+  }
+  .cave-skill strong {
+    font-size: 9.8px;
+  }
+}
+
+@media (max-width: 680px) {
   .cave-weapons-grid,
   .cave-ore-list,
   .cave-biome-grid,
   .cave-blessing-grid {
     grid-template-columns: 1fr;
-  }
-  .cave-skillbar {
-    grid-template-columns: repeat(4, minmax(60px, 1fr));
-  }
-  .cave-slot {
-    min-width: 82px;
-    height: 34px;
-    padding: 0 6px;
-  }
-  .cave-skill {
-    min-width: 0;
-    height: 48px;
-    padding: 15px 3px 4px;
-  }
-  .cave-slot-label,
-  .cave-skill-name {
-    line-height: 1.2;
   }
 }
 
@@ -2161,11 +2622,19 @@
     top: 56px;
   }
   .cave-status {
-    padding: 9px 11px;
-    gap: 6px;
+    padding: 8px 10px;
+    gap: 5px;
   }
   .cave-dock-wrap {
-    bottom: 58px;
+    bottom: 64px;
+    gap: 5px;
+  }
+  .cave-dock {
+    padding: 5px 7px;
+  }
+  .cave-skill {
+    min-height: 54px;
+    padding: 15px 4px 4px;
   }
 }
 
@@ -2173,6 +2642,7 @@
   .cave-meter.is-low-hp .cave-bar-track,
   .cave-combo-card,
   .cave-boss-bar,
+  .cave-boss-skill-callout,
   .cave-blessing-modal,
   .cave-blessing-card,
   .cave-blessing-toast {
@@ -2195,6 +2665,7 @@
 .cave-hud.is-reduced-motion .cave-meter.is-low-hp .cave-bar-track,
 .cave-hud.is-reduced-motion .cave-combo-card,
 .cave-hud.is-reduced-motion .cave-boss-bar,
+.cave-hud.is-reduced-motion .cave-boss-skill-callout,
 .cave-hud.is-reduced-motion .cave-blessing-toast {
   animation: none !important;
 }
