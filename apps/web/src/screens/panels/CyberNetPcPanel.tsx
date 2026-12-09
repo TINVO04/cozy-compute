@@ -19,7 +19,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type Me } from '../../lib/api';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
@@ -37,8 +37,11 @@ import {
 } from './cybernet/CyberApps';
 import { LolMobaGame } from './cybernet/LolMobaGame';
 import { type CyberWindowApp } from './cybernet/types';
-import { ValorantFpsGame } from './cybernet/ValorantFpsGame';
 import './cybernet/cybernet.css';
+
+const ValorantFpsGame = lazy(() =>
+  import('./cybernet/ValorantFpsGame').then((m) => ({ default: m.ValorantFpsGame })),
+);
 
 interface WindowState {
   app: CyberWindowApp;
@@ -82,14 +85,15 @@ const APP_REGISTRY: AppRegistryEntry[] = [
   },
   {
     app: 'valorant',
-    label: 'Valorant 3D',
+    label: 'VALORANT 3D',
     shortLabel: 'Valorant',
-    title: '🎯 Valorant Tactical FPS Pro — Site A Haven 3D (WASD + Chuột)',
-    badge: 'FPS',
+    title: '🎯 VALORANT Protocol 3D — 5 Đặc Vụ · Khói/Flash/Tường Băng · Đặt Spike · 1v1 & Co-op',
+    badge: '3D FPS',
     badgeClass: 'is-hot',
-    keywords: 'valorant fps vandal operator sheriff ban sung',
+    keywords:
+      'valorant fps vandal phantom operator sheriff spike jett omen phoenix sova sage ban sung 1v1 coop',
     defaultMaximized: true,
-    icon: (size) => <Crosshair size={size} color="#f43f5e" />,
+    icon: (size) => <Crosshair size={size} color="#ff4655" />,
   },
   {
     app: 'aimlab',
@@ -282,6 +286,26 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
       window.clearInterval(timer);
       orderTimersRef.current.forEach((id) => window.clearTimeout(id));
       orderTimersRef.current = [];
+    };
+  }, []);
+
+  // Suspend background Phaser render loop while CyberNet PC is open so 3D games get 100% GPU/CPU budget
+  useEffect(() => {
+    let cancelled = false;
+    let sleptGame: { loop?: { sleep: () => void; wake: () => void } } | null = null;
+    void import('../../game/GameCanvas').then((mod) => {
+      if (cancelled) return;
+      if (mod.game?.loop) {
+        sleptGame = mod.game;
+        mod.game.loop.sleep();
+      }
+    });
+    return () => {
+      cancelled = true;
+      sleptGame?.loop?.wake();
+      void import('../../game/GameCanvas').then((mod) => {
+        mod.game?.loop?.wake();
+      });
     };
   }, []);
 
@@ -558,16 +582,17 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
               <button type="button" className="cn-game-card is-val" onClick={() => openApp('valorant')}>
                 <div className="cn-game-card-top">
                   <span className="cn-game-card-icon">
-                    <Crosshair size={20} color="#f43f5e" />
+                    <Crosshair size={20} color="#ff4655" />
                   </span>
-                  <span className="cn-game-tag">3D FPS</span>
+                  <span className="cn-game-tag">3D FPS · 1v1/CO-OP</span>
                 </div>
-                <h4>Valorant · Site A Haven</h4>
+                <h4>VALORANT Protocol 3D</h4>
                 <p>
-                  Bắn súng 3D khóa chuột, 3 súng Vandal · Operator ống ngắm 2.4× · Sheriff, Flash & Dash 5v1.
+                  5 Đặc Vụ · Khói / Flash / Tường Băng · 8 Súng &amp; Đặt Spike 3D · 1v1 PvP &amp; Co-op
+                  CyberNet.
                 </p>
                 <div className="cn-game-card-cta">
-                  <span>Chiếm Site A 3D</span>
+                  <span>Vào Sảnh VALORANT 3D</span>
                   <ChevronRight size={14} />
                 </div>
               </button>
@@ -704,7 +729,32 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
                   <LolMobaGame soundEnabled={soundEnabled} playerName={me.displayName} />
                 ) : null}
                 {app === 'valorant' ? (
-                  <ValorantFpsGame soundEnabled={soundEnabled} playerName={me.displayName} />
+                  <Suspense
+                    fallback={
+                      <div
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          display: 'grid',
+                          placeItems: 'center',
+                          background: '#0f1923',
+                          color: '#ece8e1',
+                          fontWeight: 900,
+                          letterSpacing: '0.12em',
+                          textTransform: 'uppercase',
+                          fontSize: 13,
+                        }}
+                      >
+                        Đang khởi động động cơ 3D VALORANT Protocol…
+                      </div>
+                    }
+                  >
+                    <ValorantFpsGame
+                      soundEnabled={soundEnabled}
+                      playerName={me.displayName}
+                      playerId={me.id}
+                    />
+                  </Suspense>
                 ) : null}
                 {app === 'aimlab' ? (
                   <AimLabReflexGame soundEnabled={soundEnabled} allowOfflinePractice />

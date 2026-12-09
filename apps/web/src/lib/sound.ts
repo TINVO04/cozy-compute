@@ -50,6 +50,26 @@ export type Cue =
   | 'cyber_gold'
   | 'cyber_kill_streak'
   | 'cyber_keyclick'
+  | 'val_vandal'
+  | 'val_phantom'
+  | 'val_sheriff'
+  | 'val_spectre'
+  | 'val_knife'
+  | 'val_smoke'
+  | 'val_flash_pop'
+  | 'val_paranoia'
+  | 'val_molly'
+  | 'val_recon_ping'
+  | 'val_shock_blast'
+  | 'val_ice_wall'
+  | 'val_ice_break'
+  | 'val_heal'
+  | 'val_tp'
+  | 'val_barrier_drop'
+  | 'val_spike_beep'
+  | 'val_spike_plant'
+  | 'val_spike_defuse'
+  | 'val_buy'
   | 'farm_water'
   | 'farm_harvest'
   | 'farm_plant'
@@ -442,6 +462,172 @@ const CUES: Record<Cue, CueSpec> = {
       { d: 0.011, vol: 0.06, filter: 'bandpass', freq: 3600, q: 2.6, at: 0 },
       { d: 0.016, vol: 0.04, filter: 'bandpass', freq: 950, q: 1.6, at: 0.008 },
     ],
+  },
+  // Punchy iconic VALORANT Vandal heavy rifle crack
+  val_vandal: {
+    tones: [
+      { f: 185, to: 48, d: 0.11, type: 'sawtooth', vol: 0.072, at: 0 },
+      { f: 520, to: 120, d: 0.055, type: 'triangle', vol: 0.055, at: 0 },
+    ],
+    noise: [
+      { d: 0.045, vol: 0.095, filter: 'bandpass', freq: 1850, q: 0.9, at: 0 },
+      { d: 0.08, vol: 0.055, filter: 'lowpass', freq: 650, q: 0.8, at: 0.015 },
+    ],
+  },
+  // Tight suppressed VALORANT Phantom rapid thwip
+  val_phantom: {
+    tones: [
+      { f: 340, to: 95, d: 0.065, type: 'triangle', vol: 0.052, at: 0 },
+      { f: 1450, to: 480, d: 0.028, type: 'sine', vol: 0.036, at: 0 },
+    ],
+    noise: [{ d: 0.032, vol: 0.068, filter: 'bandpass', freq: 2450, q: 1.5, at: 0 }],
+  },
+  // Booming high-caliber Sheriff handcannon crack
+  val_sheriff: {
+    tones: [
+      { f: 155, to: 38, d: 0.19, type: 'sawtooth', vol: 0.088, at: 0 },
+      { f: 980, to: 210, d: 0.08, type: 'triangle', vol: 0.054, at: 0 },
+    ],
+    noise: [
+      { d: 0.055, vol: 0.098, filter: 'bandpass', freq: 1550, q: 0.85, at: 0 },
+      { d: 0.14, vol: 0.048, filter: 'lowpass', freq: 520, q: 0.9, at: 0.03 },
+    ],
+  },
+  // Fast tight suppressed Spectre SMG pop
+  val_spectre: {
+    tones: [{ f: 420, to: 140, d: 0.045, type: 'triangle', vol: 0.044, at: 0 }],
+    noise: [{ d: 0.024, vol: 0.055, filter: 'bandpass', freq: 2900, q: 1.8, at: 0 }],
+  },
+  // Crisp tactical melee knife slash
+  val_knife: {
+    tones: [{ f: 1120, to: 360, d: 0.085, type: 'triangle', vol: 0.038, at: 0 }],
+    noise: [{ d: 0.075, vol: 0.062, filter: 'highpass', freq: 2600, q: 1.2, at: 0 }],
+  },
+  // Hollow deep VALORANT Dark Cover / Cloudburst smoke bloom
+  val_smoke: {
+    tones: [
+      { f: 190, to: 62, d: 0.28, type: 'sine', vol: 0.068, at: 0 },
+      { f: 118, to: 54, d: 0.32, type: 'triangle', vol: 0.042, at: 0.04 },
+    ],
+    noise: [{ d: 0.24, vol: 0.078, filter: 'lowpass', freq: 820, q: 0.9, at: 0.01 }],
+  },
+  // Sharp Curveball flashbang pop + high tinnitus ring
+  val_flash_pop: {
+    tones: [
+      { f: 2640, to: 1980, d: 0.28, type: 'sine', vol: 0.062, at: 0.015 },
+      { f: 3960, to: 3420, d: 0.24, type: 'sine', vol: 0.038, at: 0.02 },
+    ],
+    noise: [
+      { d: 0.04, vol: 0.11, filter: 'highpass', freq: 2800, q: 0.8, at: 0 },
+      { d: 0.14, vol: 0.055, filter: 'bandpass', freq: 1800, q: 1.2, at: 0.02 },
+    ],
+  },
+  // Eerie Omen Paranoia nearsight shadow wave
+  val_paranoia: {
+    tones: [
+      { f: 210, to: 68, d: 0.36, type: 'sawtooth', vol: 0.052, at: 0 },
+      { f: 315, to: 92, d: 0.32, type: 'sine', vol: 0.056, at: 0.04 },
+    ],
+    noise: [{ d: 0.25, vol: 0.072, filter: 'bandpass', freq: 620, q: 1.5, at: 0 }],
+  },
+  // Phoenix Hot Hands / Blaze fiery ignition crackle
+  val_molly: {
+    tones: [
+      { f: 280, to: 85, d: 0.22, type: 'sawtooth', vol: 0.046, at: 0 },
+      { f: 740, to: 210, d: 0.14, type: 'triangle', vol: 0.04, at: 0.02 },
+    ],
+    noise: [
+      { d: 0.22, vol: 0.085, filter: 'bandpass', freq: 1350, q: 0.9, at: 0 },
+      { d: 0.16, vol: 0.048, filter: 'highpass', freq: 3400, q: 1.4, at: 0.04 },
+    ],
+  },
+  // Iconic Sova Recon Bolt radar sonar pulse
+  val_recon_ping: {
+    tones: [
+      { f: 880, to: 1760, d: 0.18, type: 'sine', vol: 0.06, at: 0 },
+      { f: 1760, to: 1320, d: 0.22, type: 'sine', vol: 0.042, at: 0.12 },
+    ],
+  },
+  // Sova Shock Bolt electric arc blast
+  val_shock_blast: {
+    tones: [
+      { f: 640, to: 110, d: 0.2, type: 'sawtooth', vol: 0.068, at: 0 },
+      { f: 2240, to: 420, d: 0.15, type: 'square', vol: 0.036, at: 0 },
+    ],
+    noise: [{ d: 0.16, vol: 0.082, filter: 'bandpass', freq: 2400, q: 1.1, at: 0 }],
+  },
+  // Sage Barrier Orb crystalline ice wall raise
+  val_ice_wall: {
+    tones: [
+      { f: 523, to: 1047, d: 0.24, type: 'triangle', vol: 0.056, at: 0 },
+      { f: 784, to: 1568, d: 0.26, type: 'sine', vol: 0.048, at: 0.05 },
+      { f: 180, to: 90, d: 0.22, type: 'sine', vol: 0.054, at: 0 },
+    ],
+    noise: [{ d: 0.18, vol: 0.062, filter: 'highpass', freq: 3100, q: 1.4, at: 0.02 }],
+  },
+  // Sage Ice Wall segment shatter
+  val_ice_break: {
+    tones: [
+      { f: 2200, to: 920, d: 0.1, type: 'triangle', vol: 0.052, at: 0 },
+      { f: 1640, to: 640, d: 0.12, type: 'sine', vol: 0.044, at: 0.03 },
+    ],
+    noise: [{ d: 0.14, vol: 0.088, filter: 'highpass', freq: 3800, q: 1.2, at: 0 }],
+  },
+  // Sage Healing Orb jade chime
+  val_heal: {
+    tones: [
+      { f: 523, d: 0.16, type: 'sine', vol: 0.048, at: 0 },
+      { f: 659, d: 0.18, type: 'sine', vol: 0.052, at: 0.07 },
+      { f: 1047, d: 0.28, type: 'sine', vol: 0.055, at: 0.14 },
+    ],
+  },
+  // Omen Shrouded Step / Ult dark phase teleport
+  val_tp: {
+    tones: [
+      { f: 160, to: 520, d: 0.18, type: 'sine', vol: 0.055, at: 0 },
+      { f: 520, to: 110, d: 0.22, type: 'triangle', vol: 0.055, at: 0.14 },
+    ],
+    noise: [{ d: 0.22, vol: 0.055, filter: 'bandpass', freq: 950, q: 1.6, at: 0.04 }],
+  },
+  // Buy Phase energy barrier drop
+  val_barrier_drop: {
+    tones: [
+      { f: 440, to: 165, d: 0.28, type: 'sawtooth', vol: 0.048, at: 0 },
+      { f: 880, to: 330, d: 0.24, type: 'triangle', vol: 0.044, at: 0.02 },
+    ],
+    noise: [{ d: 0.18, vol: 0.06, filter: 'lowpass', freq: 1100, q: 1.1, at: 0 }],
+  },
+  // Iconic planted Spike pulse beep
+  val_spike_beep: {
+    tones: [
+      { f: 1480, d: 0.065, type: 'sine', vol: 0.058, at: 0 },
+      { f: 2960, d: 0.05, type: 'triangle', vol: 0.026, at: 0 },
+    ],
+  },
+  // Spike armed confirmation
+  val_spike_plant: {
+    tones: [
+      { f: 740, d: 0.08, type: 'triangle', vol: 0.054, at: 0 },
+      { f: 988, d: 0.08, type: 'triangle', vol: 0.054, at: 0.08 },
+      { f: 1480, d: 0.24, type: 'sine', vol: 0.064, at: 0.16 },
+    ],
+  },
+  // Spike defused relief harmonic chord
+  val_spike_defuse: {
+    tones: [
+      { f: 587, d: 0.14, type: 'sine', vol: 0.054, at: 0 },
+      { f: 880, d: 0.16, type: 'sine', vol: 0.056, at: 0.08 },
+      { f: 1175, d: 0.22, type: 'triangle', vol: 0.058, at: 0.16 },
+      { f: 1760, d: 0.34, type: 'sine', vol: 0.062, at: 0.24 },
+    ],
+  },
+  // Buy Menu weapon/ability tactical equip click
+  val_buy: {
+    tones: [
+      { f: 980, to: 1480, d: 0.05, type: 'triangle', vol: 0.046, at: 0 },
+      { f: 1480, d: 0.08, type: 'sine', vol: 0.044, at: 0.045 },
+    ],
+    noise: [{ d: 0.02, vol: 0.042, filter: 'highpass', freq: 3400, q: 2.0, at: 0 }],
   },
   farm_water: { f: [280, 360, 420], d: 0.08, type: 'triangle', vol: 0.06 },
   farm_harvest: { f: [587, 880, 1174], d: 0.1, type: 'triangle', vol: 0.07 },

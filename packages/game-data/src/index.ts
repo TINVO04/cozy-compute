@@ -17,3 +17,4 @@ export * from './river-bridge.js';
 export * from './river-traffic.js';
 export * from './resident.js';
 export * from './daily.js';
+export * from './valorant/index.js';

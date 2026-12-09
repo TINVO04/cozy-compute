@@ -62,29 +62,124 @@ test('CyberNet Pro OS Desktop, 3 Esports Games & Zero-Dead-Ends Showcase', async
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
 
-  // 2. Launch Valorant Tactical FPS 3D (Site A Haven)
+  // 2. Launch VALORANT Protocol 3D (Lobby -> Agent Select -> Buy Menu -> 3D Ascent -> Abilities -> Scope)
   await page.locator('.cn-game-card.is-val').click();
-  const valCanvas = page.locator('.cn-win canvas').first();
-  await expect(valCanvas).toBeVisible();
+  await expect(page.getByRole('region', { name: /Sảnh Chính VALORANT Protocol 3D/i })).toBeVisible({
+    timeout: 10_000,
+  });
+  await page.waitForTimeout(250);
+  await captureShowcase(page, 'val-lobby.png');
+
+  // Launch 5v5 Swiftplay -> enters authentic Agent Select
+  await page.getByRole('button', { name: /Vào Trận 5v5 Ngay/i }).click();
+  await expect(page.getByRole('region', { name: /Chọn Đặc Vụ VALORANT/i })).toBeVisible({
+    timeout: 8_000,
+  });
+  // Pick Omen to showcase Smoke & Paranoia controller abilities
+  await page.locator('.val-agent-card', { hasText: /Omen/i }).click();
+  await page.waitForTimeout(160);
+  await captureShowcase(page, 'val-agent-select.png');
+  await page.getByRole('button', { name: /KHÓA ĐẶC VỤ/i }).click();
+
+  // Wait for 3D Three.js Ascent canvas & Buy Phase
+  const valCanvas = page.locator('.cn-win canvas[aria-label*="VALORANT"]').first();
+  await expect(valCanvas).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(450);
+  await captureShowcase(page, 'val-buy-barrier.png');
+
+  // Open [B] Buy Menu, buy Ghost + Heavy Shield / ability preview & capture Buy Menu
+  await page.keyboard.press('KeyB');
+  const buyDialog = page.getByRole('dialog', { name: /Cửa hàng vũ khí VALORANT/i });
+  await expect(buyDialog).toBeVisible({ timeout: 5_000 });
+  await page.locator('.val-buy-item', { hasText: /Ghost/i }).first().click();
+  await page.waitForTimeout(150);
+  await captureShowcase(page, 'val-buy-menu.png');
+
+  // Click Sẵn Sàng Chiến Đấu to drop Buy Barriers immediately into active 3D Combat
+  await page.getByRole('button', { name: /Sẵn Sàng Chiến Đấu/i }).click();
+  await expect(buyDialog).toHaveCount(0);
   await page.waitForTimeout(350);
 
-  // Verify ammo decreases when firing and switch weapons [1]/[2]/[3]
-  await expect(page.locator('.cn-win')).toContainText('25');
+  // Move forward slightly into Ascent courtyard & cast Omen Dark Cover hollow smoke [E]
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(380);
+  await page.keyboard.up('KeyW');
+  await page.waitForTimeout(160);
+  await captureShowcase(page, 'val-combat-ascent.png');
+
+  // Equip Omen Dark Cover [E] and deploy hollow smoke directly ahead in front of camera
+  await page.keyboard.press('KeyE');
+  await page.waitForTimeout(160);
   const valBox = await valCanvas.boundingBox();
   expect(valBox).not.toBeNull();
-  await page.mouse.click(valBox!.x + valBox!.width * 0.5, valBox!.y + valBox!.height * 0.5);
-  await page.waitForTimeout(180);
-  await expect(page.locator('.cn-win')).toContainText('24');
-  await captureShowcase(page, 'cybernet-valorant.png');
+  // Click Tactical Smoke Map directly north of Attacker Spawn (open A-Main / Mid sightline)
+  const omenMap = page.locator('.val-tactical-map-overlay canvas');
+  if ((await omenMap.count()) > 0 && (await omenMap.isVisible())) {
+    const mapBox = await omenMap.boundingBox();
+    if (mapBox) {
+      await page.mouse.click(mapBox.x + mapBox.width * 0.24, mapBox.y + mapBox.height * 0.62);
+    }
+  } else {
+    await page.mouse.click(valBox!.x + valBox!.width * 0.5, valBox!.y + valBox!.height * 0.5);
+  }
+  await page.waitForTimeout(300);
+  await captureShowcase(page, 'val-smoke-ability.png');
 
-  // Switch to Operator [2] and toggle ADS sniper scope via right click
-  await page.keyboard.press('Digit2');
-  await page.waitForTimeout(120);
-  await page.mouse.click(valBox!.x + valBox!.width * 0.5, valBox!.y + valBox!.height * 0.5, {
+  // Switch back to Lobby and enter The Range (9,000 Creds) to verify Vandal firing + Operator 2.5x/5.0x Scope!
+  await page.evaluate(() => {
+    if (document.pointerLockElement) document.exitPointerLock();
+  });
+  await page.getByRole('button', { name: /^Sảnh$/i }).click();
+  await expect(page.getByRole('region', { name: /Sảnh Chính VALORANT Protocol 3D/i })).toBeVisible();
+  await page.getByRole('button', { name: /Phòng Tập 3D/i }).click();
+  await expect(page.getByRole('region', { name: /Chọn Đặc Vụ VALORANT/i })).toBeVisible();
+  await page.locator('.val-agent-card', { hasText: /Sage/i }).click();
+  await page.getByRole('button', { name: /KHÓA ĐẶC VỤ/i }).click();
+  await expect(valCanvas).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(350);
+
+  // Open Buy Menu in The Range, buy Vandal (25 mag) and verify firing decrements ammo 25 -> 24
+  await page.keyboard.press('KeyB');
+  await expect(buyDialog).toBeVisible();
+  await page
+    .locator('.val-buy-item', { hasText: /Vandal/i })
+    .first()
+    .click();
+  await page.keyboard.press('KeyB');
+  await expect(buyDialog).toHaveCount(0);
+  await page.waitForTimeout(200);
+  await expect(page.locator('.cn-win')).toContainText('25');
+
+  const rangeBox = await valCanvas.boundingBox();
+  expect(rangeBox).not.toBeNull();
+  await page.mouse.click(rangeBox!.x + rangeBox!.width * 0.5, rangeBox!.y + rangeBox!.height * 0.5);
+  await page.waitForTimeout(220);
+  await expect(page.locator('.cn-win')).toContainText('24');
+
+  // Cast Sage 4-block 3D Barrier Ice Wall [C] -> Left Click
+  await page.keyboard.press('KeyC');
+  await page.waitForTimeout(160);
+  await page.mouse.click(rangeBox!.x + rangeBox!.width * 0.5, rangeBox!.y + rangeBox!.height * 0.52);
+  await page.waitForTimeout(260);
+  await captureShowcase(page, 'val-sage-icewall.png');
+
+  // Buy Operator in The Range and toggle 2.5x Sniper Scope via Right Click
+  await page.evaluate(() => {
+    if (document.pointerLockElement) document.exitPointerLock();
+  });
+  await page.keyboard.press('KeyB');
+  await expect(buyDialog).toBeVisible();
+  await page
+    .locator('.val-buy-item', { hasText: /Operator/i })
+    .first()
+    .click();
+  await page.keyboard.press('KeyB');
+  await page.waitForTimeout(220);
+  await page.mouse.click(rangeBox!.x + rangeBox!.width * 0.5, rangeBox!.y + rangeBox!.height * 0.5, {
     button: 'right',
   });
-  await page.waitForTimeout(180);
-  await captureShowcase(page, 'cybernet-valorant-scope.png');
+  await page.waitForTimeout(220);
+  await captureShowcase(page, 'val-operator-scope.png');
 
   // Release 3D Pointer Lock before clicking window Close button
   await page.evaluate(() => {
