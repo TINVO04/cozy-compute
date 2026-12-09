@@ -17,6 +17,7 @@ import {
   Panel,
   toastError,
 } from '../../ui/primitives';
+import { SdvShopBtn, SdvShopFrame } from './SdvShopShell';
 
 const FILTERS = {
   clothing: [
@@ -35,7 +36,15 @@ const FILTERS = {
   ],
 } as const;
 
-export function ShopPanel({ kind, onClose }: { kind: 'clothing' | 'furniture'; onClose: () => void }) {
+export function ShopPanel({
+  kind,
+  onClose,
+  embedded = false,
+}: {
+  kind: 'clothing' | 'furniture';
+  onClose: () => void;
+  embedded?: boolean;
+}) {
   const setPanel = useUi((s) => s.setPanel);
   const shop = useQuery({ queryKey: qk.shop, queryFn: () => api<ShopItem[]>('/shop') });
   const me = useQuery<Me>({ queryKey: qk.me, queryFn: () => api<Me>('/me'), enabled: false });
@@ -77,11 +86,25 @@ export function ShopPanel({ kind, onClose }: { kind: 'clothing' | 'furniture'; o
             ? 'Đã chuyển vào Balo & Tủ đồ (phím B). Hãy mở Balo để mặc vào nhé!'
             : 'Vật phẩm đã sẵn sàng đặt trong căn hộ.',
       });
+      useUi
+        .getState()
+        .reactNpcDialogue(
+          item.type === 'clothing'
+            ? `Quá xuất sắc! Chiếc "${item.name}" lên dáng cưng chắc chắn nổi bật nhất Quảng Trường Biên Hòa luôn!`
+            : `Lựa chọn tinh tế lắm! Đặt "${item.name}" vào góc phòng là chuẩn vibe cozy hết nấc!`,
+          'excited',
+        );
       setConfirm(null);
       refresh();
     },
     onError: (err) => {
       toastError(err, 'Giao dịch thất bại');
+      useUi
+        .getState()
+        .reactNpcDialogue(
+          'Ủa khoan, có vẻ ví Xu hoặc giỏ hàng đang có trục trặc nhẹ. Kiểm tra lại giúp mình nhé!',
+          'thinking',
+        );
       setConfirm(null);
     },
   });
@@ -93,8 +116,174 @@ export function ShopPanel({ kind, onClose }: { kind: 'clothing' | 'furniture'; o
     onError: (err) => toastError(err),
   });
 
+  const confirmModal = confirm ? (
+    <ConfirmDialog
+      title={`Mua ${confirm.name}?`}
+      body={
+        <>
+          Giao dịch này sẽ tiêu tốn <strong>{num(confirm.price)} Xu</strong>. Bạn sẽ còn lại{' '}
+          {num(coin - confirm.price)} Xu. Vật phẩm đã mua không thể hoàn lại.
+        </>
+      }
+      confirmLabel={`Mua với giá ${num(confirm.price)}`}
+      loading={buy.isPending}
+      onConfirm={() => buy.mutate(confirm)}
+      onClose={() => setConfirm(null)}
+    />
+  ) : null;
+
+  if (embedded) {
+    return (
+      <>
+        <SdvShopFrame
+          icon={kind === 'clothing' ? <Shirt size={16} /> : <Armchair size={16} />}
+          title={kind === 'clothing' ? 'Tiệm Thời Trang Threadbare' : 'Nội Thất Sofa So Good'}
+          headTabs={
+            <div className="sdv-head-tabs" role="tablist" aria-label="Cửa hàng">
+              <button
+                type="button"
+                role="tab"
+                className="sdv-head-tab"
+                aria-selected={kind === 'clothing'}
+                onClick={() => setPanel('shop-fashion')}
+              >
+                <Shirt size={13} /> Thời trang
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="sdv-head-tab"
+                aria-selected={kind === 'furniture'}
+                onClick={() => setPanel('shop-furniture')}
+              >
+                <Armchair size={13} /> Nội thất
+              </button>
+            </div>
+          }
+          wallets={
+            <span className="sdv-wallet-pill tabular">
+              <CoinIcon size={13} /> {num(coin)} Xu
+            </span>
+          }
+          subBar={
+            <>
+              <div className="sdv-chips" role="tablist" aria-label="Bộ lọc">
+                {FILTERS[kind].map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    className="sdv-chip"
+                    aria-selected={filter === id}
+                    onClick={() => setFilter(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="sdv-chip"
+                aria-pressed={onlyWished}
+                onClick={() => setOnlyWished((v) => !v)}
+              >
+                <Heart size={12} fill={onlyWished ? 'currentColor' : 'none'} /> Yêu thích
+              </button>
+            </>
+          }
+        >
+          {shop.isPending ? (
+            <LoadingState rows={4} />
+          ) : shop.isError ? (
+            <ErrorState error={shop.error} onRetry={() => void shop.refetch()} />
+          ) : items.length === 0 ? (
+            <div className="sdv-empty">
+              <PackageOpen size={22} />
+              <strong>{onlyWished ? 'Danh sách thích đang trống' : 'Chưa có vật phẩm nào'}</strong>
+              <span style={{ fontSize: 12 }}>
+                {onlyWished
+                  ? 'Nhấn vào hình trái tim trên món đồ để lưu lại sau.'
+                  : 'Hãy thử chọn bộ lọc khác.'}
+              </span>
+            </div>
+          ) : (
+            <div className="sdv-grid-2">
+              {items.map((item) => {
+                const owned = item.owned > 0;
+                const clothingOwned = item.type === 'clothing' && owned;
+                const affordable = coin >= item.price;
+                return (
+                  <article
+                    key={item.id}
+                    className={`sdv-tile ${item.equipped ? 'is-equipped' : owned ? 'is-owned' : ''}`}
+                  >
+                    <div className={`sdv-slot is-lg r-${item.rarity}`}>
+                      <img src={itemIcon(item.sprite, item.type, item.size, 4)} alt={item.name} />
+                    </div>
+                    <div className="sdv-tile-body">
+                      <div className="sdv-tile-head">
+                        <div className="sdv-tags">
+                          <span className="sdv-tag is-neutral">{item.rarityLabel}</span>
+                          {owned ? (
+                            <span className="sdv-tag is-equipped">
+                              <Check size={10} />{' '}
+                              {item.type === 'furniture'
+                                ? `Đã có ×${item.owned}`
+                                : item.equipped
+                                  ? item.slot === 'back'
+                                    ? 'Đang đeo'
+                                    : 'Đang mặc'
+                                  : 'Đã có'}
+                            </span>
+                          ) : null}
+                        </div>
+                        <button
+                          type="button"
+                          className="sdv-wish-btn"
+                          aria-pressed={item.wished}
+                          aria-label={item.wished ? 'Bỏ khỏi danh sách thích' : 'Thêm vào danh sách thích'}
+                          onClick={() => wish.mutate(item)}
+                        >
+                          <Heart size={13} fill={item.wished ? 'currentColor' : 'none'} />
+                        </button>
+                      </div>
+                      <strong className="sdv-row-title">{item.name}</strong>
+                      <p className="sdv-row-desc">{item.description}</p>
+                      <div className="sdv-tile-foot">
+                        <span className="sdv-price tabular">
+                          <CoinIcon size={12} /> {num(item.price)} Xu
+                        </span>
+                        {clothingOwned ? (
+                          <SdvShopBtn size="xs" variant="equip" onClick={() => setPanel('wardrobe')}>
+                            {item.slot === 'back' ? 'Đeo ngay' : 'Mặc ngay'}
+                          </SdvShopBtn>
+                        ) : (
+                          <SdvShopBtn
+                            size="xs"
+                            variant={affordable ? 'buy' : 'ghost'}
+                            disabled={!affordable}
+                            title={affordable ? undefined : 'Không đủ Xu'}
+                            onClick={() => setConfirm(item)}
+                          >
+                            {affordable ? 'Mua' : 'Thiếu Xu'}
+                          </SdvShopBtn>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </SdvShopFrame>
+        {confirmModal}
+      </>
+    );
+  }
+
   return (
     <Panel
+      embedded={embedded}
       icon={kind === 'clothing' ? <Shirt size={18} /> : <Armchair size={18} />}
       eyebrow={kind === 'clothing' ? 'Tiệm Thời Trang Threadbare' : 'Nội Thất Sofa So Good'}
       title={kind === 'clothing' ? 'Cửa Hàng Thời Trang' : 'Cửa Hàng Nội Thất'}

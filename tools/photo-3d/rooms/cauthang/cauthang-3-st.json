@@ -1,0 +1,226 @@
+{
+  "roomId": "cauthang-3-st",
+  "floorId": "tang3",
+  "description": "4-corner perspective rectification specs for Staircase Floor 3 -> Rooftop Skylight (Cầu thang Tầng 3 -> Sân thượng) with global-only polycarbonate white-balance normalization.",
+  "sources": {
+    "stair_wb": {
+      "path": "vietdevpro/cauthang/cauthang3-santhuong.jpg",
+      "profile": "skylight_cyan",
+      "wb_bgr": [1.02, 1.0, 0.12],
+      "gain": 1.26,
+      "gamma": 0.88,
+      "sat_scale": 0.04
+    },
+    "stair_sky": {
+      "path": "vietdevpro/cauthang/cauthang3-santhuong.jpg",
+      "profile": "skylight_cyan",
+      "wb_bgr": [0.96, 0.95, 1.02],
+      "gain": 1.12,
+      "gamma": 0.86,
+      "sat_scale": 0.55
+    },
+    "stair_down": {
+      "path": "vietdevpro/cauthang/cauthang3-2.jpg",
+      "profile": "stair_mild_cyan"
+    },
+    "dev1": {
+      "path": "vietdevpro/tang3/phonghoc3canhcauthang.jpg",
+      "profile": "none"
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 85
+  },
+  "atlasPatches": [
+    {
+      "id": "skylight_grid",
+      "source": "stair_sky",
+      "corners": [
+        [728, 4],
+        [1366, 4],
+        [1255, 345],
+        [742, 385]
+      ],
+      "size": [768, 512]
+    },
+    {
+      "id": "stair_far_wall",
+      "source": "stair_wb",
+      "corners": [
+        [752, 385],
+        [1265, 345],
+        [1322, 1020],
+        [822, 1020]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.4,
+      "sat_scale": 0.0
+    },
+    {
+      "id": "stair_right_wall",
+      "source": "dev1",
+      "corners": [
+        [1205, 45],
+        [1425, 45],
+        [1425, 1250],
+        [1205, 1250]
+      ],
+      "size": [512, 768],
+      "flattenLighting": 0.4
+    },
+    {
+      "id": "stair_soffit",
+      "source": "dev1",
+      "corners": [
+        [1210, 45],
+        [1420, 45],
+        [1420, 600],
+        [1210, 600]
+      ],
+      "size": [384, 768],
+      "flattenLighting": 0.42
+    },
+    {
+      "id": "stair_granite_riser",
+      "source": "stair_wb",
+      "corners": [
+        [1220, 2068],
+        [1785, 2060],
+        [1790, 2245],
+        [1225, 2252]
+      ],
+      "size": [512, 192],
+      "flattenLighting": 0.18
+    },
+    {
+      "id": "stair_granite_tread",
+      "source": "stair_wb",
+      "corners": [
+        [1305, 2248],
+        [1880, 2228],
+        [1905, 2322],
+        [1310, 2342]
+      ],
+      "size": [512, 192],
+      "flattenLighting": 0.18
+    },
+    {
+      "id": "handrail_wood",
+      "source": "stair_down",
+      "corners": [
+        [520, 1595],
+        [1450, 1915],
+        [1435, 1985],
+        [505, 1660]
+      ],
+      "size": [512, 128],
+      "flattenLighting": 0.25
+    },
+    {
+      "id": "stair_down_mat",
+      "source": "stair_down",
+      "corners": [
+        [530, 1410],
+        [885, 1390],
+        [780, 1560],
+        [495, 1545]
+      ],
+      "size": [256, 192]
+    },
+    {
+      "id": "stair_lower_shadow_wall",
+      "source": "stair_wb",
+      "corners": [
+        [200, 1790],
+        [740, 1790],
+        [740, 2550],
+        [200, 2550]
+      ],
+      "size": [384, 512]
+    }
+  ],
+  "standaloneTextures": [
+    {
+      "id": "granite_landing",
+      "filename": "granite_landing.webp",
+      "source": "stair_wb",
+      "corners": [
+        [1220, 2068],
+        [1785, 2060],
+        [1790, 2245],
+        [1225, 2252]
+      ],
+      "size": [512, 512],
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "flattenLighting": 0.22,
+      "quality": 85
+    },
+    {
+      "id": "stair_wall_cool",
+      "filename": "stair_wall_cool.webp",
+      "source": "dev1",
+      "corners": [
+        [1205, 45],
+        [1425, 45],
+        [1425, 1250],
+        [1205, 1250]
+      ],
+      "size": [512, 512],
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "flattenLighting": 0.42,
+      "quality": 84
+    }
+  ],
+  "cutouts": [
+    {
+      "id": "baluster_single",
+      "filename": "baluster_single.webp",
+      "source": "stair_wb",
+      "corners": [
+        [840, 1085],
+        [916, 1085],
+        [916, 1625],
+        [840, 1625]
+      ],
+      "size": [128, 512],
+      "maskMode": "combined",
+      "maskParams": {
+        "steps": [
+          {
+            "op": "and",
+            "maskMode": "polygon",
+            "maskParams": {
+              "inSource": true,
+              "normalized": false,
+              "points": [
+                [850, 1105],
+                [898, 1105],
+                [910, 1620],
+                [858, 1620]
+              ]
+            }
+          },
+          {
+            "op": "and",
+            "maskMode": "luma_range",
+            "maskParams": {
+              "minLuma": 0,
+              "maxLuma": 146
+            }
+          }
+        ],
+        "morphClose": 3,
+        "morphOpen": 3,
+        "featherPx": 0.5
+      },
+      "quality": 86
+    }
+  ]
+}

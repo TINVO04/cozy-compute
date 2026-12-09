@@ -842,6 +842,12 @@ export function useFarmActions(me: Me, ownerId?: string) {
             title: 'Mua vật tư thành công!',
             body: `Đã thêm ${quantity}× ${item.name} vào Kho Silo.`,
           });
+          useUi
+            .getState()
+            .reactNpcDialogue(
+              `Hạt giống và vật tư loại tuyển đó cháu! Đã chuyển ${quantity}× ${item.name} vào Kho Silo rồi nhé!`,
+              'excited',
+            );
           await syncAfterMutation({ economy: true });
           return res;
         },
@@ -875,6 +881,14 @@ export function useFarmActions(me: Me, ownerId?: string) {
             title: contractId ? 'Giao hợp đồng thành công!' : 'Bán sỉ nông sản thành công!',
             body: `+${num(res.coinEarned)} Xu${res.fameEarned ? ` · +${res.fameEarned} Danh tiếng` : ''}`,
           });
+          useUi
+            .getState()
+            .reactNpcDialogue(
+              contractId
+                ? `Hợp đồng giao đủ hàng chuẩn chất lượng! Bác chuyển ngay +${num(res.coinEarned)} Xu vào ví cho cháu đây!`
+                : `Nông sản tươi ngon quá trời! Tiền bán +${num(res.coinEarned)} Xu bác đã trao gọn vào túi cháu rồi đó!`,
+              'happy',
+            );
           await syncAfterMutation({ economy: true, resident: true });
           return res;
         },
@@ -1700,6 +1714,12 @@ export function useFarmActions(me: Me, ownerId?: string) {
             title: 'Bán nông sản giá đột biến thành công!',
             body: `Thu về +${num(res.coinEarned)} Xu từ Ghe Thương Lái Chợ Nổi${res.xpEarned ? ` · +${res.xpEarned} XP` : ''}.`,
           });
+          useUi
+            .getState()
+            .reactNpcDialogue(
+              `Chốt kèo Chợ Nổi cực hời! Chúc mừng thu về +${num(res.coinEarned)} Xu giá đột biến nhé!`,
+              'excited',
+            );
           announceLevelUp(prevLv, res.level);
           await syncAfterMutation({ economy: true, market: true });
           return res;
@@ -1726,6 +1746,12 @@ export function useFarmActions(me: Me, ownerId?: string) {
             title: 'Mua vật tư Chợ Nổi thành công!',
             body: `Đã nhập ${quantity}× ${disp.name} vào Kho Silo.`,
           });
+          useUi
+            .getState()
+            .reactNpcDialogue(
+              `Hàng tuyển trên ghe đã giao gọn ${quantity}× ${disp.name} vào Kho Silo của trang trại rồi nhé!`,
+              'happy',
+            );
           await syncAfterMutation({ economy: true, market: true });
           return res;
         },
@@ -1765,6 +1791,12 @@ export function useFarmActions(me: Me, ownerId?: string) {
             title: 'Hoàn tất chuyến hàng Chợ Nổi (+50%)!',
             body: `+${num(res.coinEarned)} Xu${xpGain > 0 ? ` · +${xpGain} XP` : ''}${res.fameEarned ? ` · +${res.fameEarned} Danh tiếng` : ''}`,
           });
+          useUi
+            .getState()
+            .reactNpcDialogue(
+              `Chuyến hàng +50% đã chất đầy khoang tàu! Cảm ơn trang trại — nhận ngay +${num(res.coinEarned)} Xu nhé!`,
+              'excited',
+            );
           announceLevelUp(prevLv, res.level ?? res.farmLevel);
           await syncAfterMutation({ economy: true, resident: true, market: true });
           return res;

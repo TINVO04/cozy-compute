@@ -149,6 +149,7 @@ export class TownLifeLayer {
       (!ui.room.kind || ui.room.kind === 'town') &&
       !ui.panel &&
       !ui.activity &&
+      !ui.activeDialogue &&
       !ui.inspectUserId &&
       !el?.matches('input, textarea, select, [contenteditable]')
     );

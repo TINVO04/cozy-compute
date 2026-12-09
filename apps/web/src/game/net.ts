@@ -1,6 +1,6 @@
 import { Client, type Room } from 'colyseus.js';
 import type { WeatherTelemetry } from '@cozy/game-data';
-import { session, triggerUnauthorized } from '../lib/api';
+import { api, session, triggerUnauthorized } from '../lib/api';
 import {
   computeJitteredBackoff,
   formatCooldownVi,
@@ -53,6 +53,13 @@ class Net {
     | { name: 'showroom' }
     | { name: 'town'; from?: string; vehicle?: string }
     | { name: 'apartment'; ownerId: string }
+    | {
+        name: 'horror';
+        roomKey: string;
+        mode: 'solo' | 'coop';
+        lobbyCode?: string | null;
+        partyId?: string | null;
+      }
     | { name: 'company' }
     | { name: 'university' }
     | { name: 'comga' }
@@ -194,13 +201,20 @@ class Net {
           ? await this.client.joinOrCreate('cave', { token, ownerId: target.ownerId })
           : target.name === 'town'
             ? await this.client.joinOrCreate('town', { token, from: target.from, vehicle: target.vehicle })
-            : target.name === 'company'
-              ? await this.client.joinOrCreate('company', { token })
+            : target.name === 'horror'
+              ? await this.client.joinOrCreate('horror', {
+                  token,
+                  roomKey: target.roomKey,
+                  mode: target.mode,
+                  lobbyCode: target.lobbyCode ?? undefined,
+                  partyId: target.partyId ?? undefined,
+                })
               : target.name === 'university'
                 ? await this.client.joinOrCreate('university', { token })
                 : target.name === 'comga'
                   ? await this.client.joinOrCreate('comga', { token })
-                  : target.name === 'bida' ||
+                  : target.name === 'company' ||
+                      target.name === 'bida' ||
                       target.name === 'cybernet' ||
                       target.name === 'martial' ||
                       target.name === 'showroom'
@@ -264,6 +278,7 @@ class Net {
         target.name === 'showroom' ||
         target.name === 'martial' ||
         target.name === 'apartment' ||
+        target.name === 'horror' ||
         target.name === 'farm' ||
         target.name === 'farm_valley' ||
         target.name === 'cave'
@@ -275,11 +290,13 @@ class Net {
               ? 'Chưa thể vào Gara Bạc Hà'
               : target.name === 'martial'
                 ? 'Chưa thể vào võ đường'
-                : target.name === 'farm_valley'
-                  ? 'Không thể vào Thung Lũng Hoa'
-                  : target.name === 'farm'
-                    ? 'Không thể vào trang trại'
-                    : 'Không thể vào căn hộ',
+                : target.name === 'horror'
+                  ? 'Chưa thể vào VietProDev Ca Đêm'
+                  : target.name === 'farm_valley'
+                    ? 'Không thể vào Thung Lũng Hoa'
+                    : target.name === 'farm'
+                      ? 'Không thể vào trang trại'
+                      : 'Không thể vào căn hộ',
           body: msg,
         });
         ui.setRoom({ kind: 'town', label: 'Thị trấn' });
@@ -550,6 +567,7 @@ class Net {
   }
 
   goTown(from?: string, vehicle?: string) {
+    useUi.getState().closeNpcDialogue();
     useUi.getState().setPanel(null);
     useUi.getState().setZone(null);
     useUi.getState().setShowroomVehicle(null);
@@ -561,6 +579,7 @@ class Net {
 
   /** Fresh initial entry into Town (e.g. login or returning from /admin) without stale `from` origin. */
   goTownFresh() {
+    useUi.getState().closeNpcDialogue();
     useUi.getState().setPanel(null);
     useUi.getState().setZone(null);
     useUi.getState().setActivity(null);
@@ -572,6 +591,7 @@ class Net {
   goCave() {
     const ownerId = useUi.getState().myUserId;
     if (!ownerId) return;
+    useUi.getState().closeNpcDialogue();
     useUi.getState().setZone(null);
     useUi.getState().setPanel(null);
     useUi.getState().setRoom({ kind: 'cave', label: 'Cửa Hang Ngọc' });
@@ -579,35 +599,97 @@ class Net {
   }
 
   goApartment(ownerId: string, label: string) {
+    useUi.getState().closeNpcDialogue();
     useUi.getState().setRoom({ kind: 'apartment', ownerId, label });
     return this.connect({ name: 'apartment', ownerId });
   }
 
   goMartial() {
+    useUi.getState().closeNpcDialogue();
     this.send('martial:travel', {});
   }
 
+  async goHorror(
+    optsOrLabel?:
+      | string
+      | {
+          mode?: 'solo' | 'coop';
+          lobbyCode?: string;
+          useParty?: boolean;
+          label?: string;
+        },
+  ) {
+    const ui = useUi.getState();
+    const ownerId = ui.myUserId;
+    if (!ownerId) return;
+    const opts = typeof optsOrLabel === 'string' ? { label: optsOrLabel } : (optsOrLabel ?? {});
+    const requestedMode = opts.mode ?? (opts.lobbyCode || opts.useParty ? 'coop' : 'solo');
+    ui.closeNpcDialogue();
+    ui.setPanel(null);
+    ui.setActivity(null);
+    ui.setZone(null);
+    let ticket: {
+      ok: boolean;
+      ticketIssued: boolean;
+      roomKey: string;
+      mode: 'solo' | 'coop';
+      lobbyCode: string | null;
+      partyId: string | null;
+    };
+    try {
+      ticket = await api('/horror/ticket', {
+        body: {
+          mode: requestedMode,
+          ...(opts.lobbyCode ? { lobbyCode: opts.lobbyCode } : {}),
+          ...(opts.useParty ? { useParty: true } : {}),
+        },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể xin vé vào VietProDev Ca Đêm.';
+      ui.toast({ kind: 'error', title: 'Chưa thể vào Ca Đêm', body: msg });
+      return;
+    }
+    const label =
+      opts.label ??
+      (ticket.mode === 'coop'
+        ? `VietProDev — Ca Đêm Co-op${ticket.lobbyCode ? ` (${ticket.lobbyCode})` : ''}`
+        : 'VietProDev — Ca Đêm (3D)');
+    ui.setRoom({ kind: 'horror', ownerId, label });
+    return this.connect({
+      name: 'horror',
+      roomKey: ticket.roomKey,
+      mode: ticket.mode,
+      lobbyCode: ticket.lobbyCode,
+      partyId: ticket.partyId,
+    });
+  }
+
   goCompany(label = 'Văn Phòng VietProDev') {
+    useUi.getState().closeNpcDialogue();
     useUi.getState().setRoom({ kind: 'company', label });
     return this.connect({ name: 'company' });
   }
 
   goUniversity(label = 'Đại Học Công Nghệ Đồng Nai (DNTU)') {
+    useUi.getState().closeNpcDialogue();
     useUi.getState().setRoom({ kind: 'university', label });
     return this.connect({ name: 'university' });
   }
 
   goComGa(label = 'Cơm Gà Xối Mỡ 68 Biên Hòa') {
+    useUi.getState().closeNpcDialogue();
     useUi.getState().setRoom({ kind: 'comga', label });
     return this.connect({ name: 'comga' });
   }
 
   goBida(label = 'CLB Bida H2S Trảng Dài (Biên Hòa)') {
+    useUi.getState().closeNpcDialogue();
     useUi.getState().setRoom({ kind: 'bida', label });
     return this.connect({ name: 'bida' });
   }
 
   goCyberNet(label = 'Cyber Game HNT Trảng Dài') {
+    useUi.getState().closeNpcDialogue();
     useUi.getState().setRoom({ kind: 'cybernet', label });
     return this.connect({ name: 'cybernet' });
   }
@@ -621,6 +703,7 @@ class Net {
   ) {
     if (farmToken) this.farmTokens.set(ownerId, farmToken);
     const ui = useUi.getState();
+    ui.closeNpcDialogue();
     ui.setPanel(null);
     ui.setZone(null);
     ui.setFarmOwnerId(ownerId);
@@ -642,6 +725,7 @@ class Net {
   ) {
     if (farmToken) this.farmTokens.set(ownerId, farmToken);
     const ui = useUi.getState();
+    ui.closeNpcDialogue();
     ui.setPanel(null);
     ui.setZone(null);
     ui.setFarmOwnerId(ownerId);

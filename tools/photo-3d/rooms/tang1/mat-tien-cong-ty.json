@@ -1,0 +1,314 @@
+{
+  "version": 1,
+  "floorId": "tang1",
+  "roomId": "mat-tien-cong-ty",
+  "displayName": "Mặt tiền Công Ty VietProDev",
+  "notes": "4-corner homography specs calibrated on vietdevpro/matngoaicongty.jpg (838x1003) for the 3D exterior townhouse facade, signboard, balconies, neighbors, sidewalk, and foreground street props.",
+  "sources": {
+    "facade": {
+      "path": "vietdevpro/matngoaicongty.jpg",
+      "profile": "none"
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 86
+  },
+  "atlasPatches": [
+    {
+      "id": "signboard_vietprodev",
+      "source": "facade",
+      "corners": [
+        [135, 555],
+        [703, 555],
+        [715, 636],
+        [123, 636]
+      ],
+      "size": [1024, 256]
+    },
+    {
+      "id": "signboard_bottom_trim",
+      "source": "facade",
+      "corners": [
+        [135, 637],
+        [703, 637],
+        [706, 648],
+        [132, 648]
+      ],
+      "size": [512, 32]
+    },
+    {
+      "id": "canopy_dark_grey",
+      "source": "facade",
+      "corners": [
+        [142, 656],
+        [696, 656],
+        [696, 675],
+        [142, 675]
+      ],
+      "size": [512, 64],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "cream_plaster_warm",
+      "source": "facade",
+      "corners": [
+        [272, 100],
+        [566, 100],
+        [566, 126],
+        [272, 126]
+      ],
+      "size": [256, 128],
+      "flattenLighting": 0.3,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true
+    },
+    {
+      "id": "cream_pier_sunlit",
+      "source": "facade",
+      "corners": [
+        [680, 320],
+        [708, 320],
+        [708, 430],
+        [680, 430]
+      ],
+      "size": [256, 512],
+      "flattenLighting": 0.25,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true
+    },
+    {
+      "id": "cream_recess_shaded",
+      "source": "facade",
+      "corners": [
+        [262, 365],
+        [576, 365],
+        [576, 404],
+        [262, 404]
+      ],
+      "size": [512, 128],
+      "flattenLighting": 0.25,
+      "seamless": true,
+      "mirrorX": true
+    },
+    {
+      "id": "dark_charcoal_pier",
+      "source": "facade",
+      "corners": [
+        [614, 710],
+        [654, 710],
+        [654, 775],
+        [614, 775]
+      ],
+      "size": [256, 512],
+      "flattenLighting": 0.3,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true
+    },
+    {
+      "id": "terracotta_wood_slat",
+      "source": "facade",
+      "corners": [
+        [206, 440],
+        [218, 440],
+        [214, 538],
+        [202, 538]
+      ],
+      "size": [64, 384],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "terracotta_rail_top",
+      "source": "facade",
+      "corners": [
+        [180, 424],
+        [656, 424],
+        [656, 431],
+        [180, 431]
+      ],
+      "size": [512, 32]
+    },
+    {
+      "id": "balcony_glass_f3",
+      "source": "facade",
+      "corners": [
+        [272, 198],
+        [568, 198],
+        [574, 286],
+        [266, 286]
+      ],
+      "size": [512, 256]
+    },
+    {
+      "id": "balcony_glass_f2",
+      "source": "facade",
+      "corners": [
+        [276, 200],
+        [564, 200],
+        [568, 282],
+        [272, 282]
+      ],
+      "size": [512, 256],
+      "gain": 0.94
+    },
+    {
+      "id": "glass_storefront_clear",
+      "source": "facade",
+      "corners": [
+        [526, 720],
+        [584, 720],
+        [590, 826],
+        [530, 826]
+      ],
+      "size": [256, 256],
+      "flattenLighting": 0.35
+    },
+    {
+      "id": "door_silver_mullion",
+      "source": "facade",
+      "corners": [
+        [415, 198],
+        [421, 198],
+        [421, 284],
+        [415, 284]
+      ],
+      "size": [64, 256],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "teal_awning_side",
+      "source": "facade",
+      "corners": [
+        [734, 654],
+        [834, 654],
+        [834, 670],
+        [734, 670]
+      ],
+      "size": [256, 64]
+    },
+    {
+      "id": "neighbor_facade_wall",
+      "source": "facade",
+      "corners": [
+        [724, 178],
+        [834, 178],
+        [834, 222],
+        [724, 222]
+      ],
+      "size": [256, 128],
+      "flattenLighting": 0.25,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true
+    },
+    {
+      "id": "neighbor_shutter_left",
+      "source": "facade",
+      "corners": [
+        [0, 726],
+        [46, 726],
+        [40, 882],
+        [0, 882]
+      ],
+      "size": [256, 512],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "neighbor_balcony_glass",
+      "source": "facade",
+      "corners": [
+        [718, 236],
+        [834, 236],
+        [834, 284],
+        [722, 284]
+      ],
+      "size": [256, 128]
+    },
+    {
+      "id": "neighbor_window_lower",
+      "source": "facade",
+      "corners": [
+        [740, 382],
+        [834, 382],
+        [834, 488],
+        [748, 488]
+      ],
+      "size": [256, 256]
+    },
+    {
+      "id": "scooter_grey_body",
+      "source": "facade",
+      "corners": [
+        [224, 956],
+        [266, 956],
+        [266, 992],
+        [224, 992]
+      ],
+      "size": [192, 128],
+      "flattenLighting": 0.25
+    },
+    {
+      "id": "terracotta_pot_clay",
+      "source": "facade",
+      "corners": [
+        [648, 974],
+        [690, 974],
+        [686, 998],
+        [652, 998]
+      ],
+      "size": [192, 128],
+      "flattenLighting": 0.2
+    }
+  ],
+  "standaloneTextures": [
+    {
+      "id": "sidewalk_pavement",
+      "filename": "sidewalk_pavement.webp",
+      "source": "facade",
+      "corners": [
+        [740, 958],
+        [826, 958],
+        [834, 998],
+        [748, 998]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.3,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "quality": 85
+    }
+  ],
+  "cutouts": [
+    {
+      "id": "potted_bush_foliage",
+      "filename": "potted_bush_foliage.webp",
+      "source": "facade",
+      "corners": [
+        [626, 896],
+        [708, 896],
+        [708, 974],
+        [626, 974]
+      ],
+      "size": [256, 256],
+      "maskMode": "hsv_keep",
+      "maskParams": {
+        "ranges": [
+          [
+            [28, 38, 112],
+            [68, 255, 245]
+          ]
+        ],
+        "morphClose": 7,
+        "morphOpen": 5,
+        "featherPx": 1.2
+      },
+      "quality": 86
+    }
+  ]
+}

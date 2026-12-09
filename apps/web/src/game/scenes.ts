@@ -117,6 +117,7 @@ import { getSuppressedMoveKeys } from '../lib/skill-keybinds';
 import { isCanvasPointerEvent, isRightClickPointer, onPrimaryPointerDown } from './farm-pointer';
 import { MoveDestinationMarker } from './move-marker';
 import { bindSceneCleanup } from './scene-cleanup';
+import { findStreetVendorNpcIdByName } from '../data/npc-registry';
 
 export type { FarmPlotData };
 export { bindSceneCleanup };
@@ -190,6 +191,8 @@ export abstract class WorldScene extends Phaser.Scene {
     const ui = useUi.getState();
     if (
       ui.openModalCount > 0 ||
+      ui.activeDialogue !== null ||
+      (!allowWhileTyping && typing()) ||
       ui.panel !== null ||
       ui.activity !== null ||
       ui.editingApartment ||
@@ -998,7 +1001,15 @@ export class TownScene extends WorldScene {
 
     const onKey = (event: KeyboardEvent) => {
       const ui = useUi.getState();
-      if (event.repeat || typing() || ui.panel || ui.activity || document.querySelector('.backdrop')) return;
+      if (
+        event.repeat ||
+        typing() ||
+        ui.panel ||
+        ui.activity ||
+        ui.activeDialogue ||
+        document.querySelector('.backdrop')
+      )
+        return;
       if (event.key.toLowerCase() !== 'e' || this.exiting || !this.layer?.self) return;
       const { x, y } = this.layer.self.container;
       if (Math.hypot(x - 39.5 * TILE, y - 27.5 * TILE) <= 3.5 * TILE) {
@@ -1070,9 +1081,11 @@ export class TownScene extends WorldScene {
 
   protected override onBind(room: Room) {
     this.offTownDialogue?.();
-    this.offTownDialogue = room.onMessage('town:dialogue', (reply: { name: string; text: string }) =>
-      this.townLife?.dialogue(reply),
-    );
+    this.offTownDialogue = room.onMessage('town:dialogue', (reply: { name: string; text: string }) => {
+      this.townLife?.dialogue(reply);
+      const vendorId = findStreetVendorNpcIdByName(reply.name);
+      useUi.getState().openNpcDialogue(vendorId, { pages: [reply.text] });
+    });
     for (const unsub of this.bindUnsubs) unsub();
     this.bindUnsubs = [];
     const $ = getStateCallbacks(room);
@@ -1916,7 +1929,7 @@ abstract class InteriorScene extends WorldScene {
     const ui = useUi.getState();
     const self = this.layer?.self?.container;
     const action =
-      self && !this.exiting && !typing() && !ui.panel && !ui.activity
+      self && !this.exiting && !typing() && !ui.panel && !ui.activity && !ui.activeDialogue
         ? this.nearestInteraction(self.x, self.y)
         : undefined;
     this.interactionHint?.setVisible(!!action);
@@ -1955,7 +1968,15 @@ abstract class InteriorScene extends WorldScene {
       .setVisible(false);
     const onKey = (event: KeyboardEvent) => {
       const ui = useUi.getState();
-      if (event.repeat || typing() || ui.panel || ui.activity || document.querySelector('.backdrop')) return;
+      if (
+        event.repeat ||
+        typing() ||
+        ui.panel ||
+        ui.activity ||
+        ui.activeDialogue ||
+        document.querySelector('.backdrop')
+      )
+        return;
       if (event.key === 'Escape') {
         this.activeBubble?.destroy();
         this.activeBubble = null;
@@ -2803,8 +2824,10 @@ export class UniversityScene extends InteriorScene {
 
       // Interactive on click / tap
       sprite.setInteractive({ useHandCursor: true });
-      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container));
-      this.interactAt(person.x, person.y, person.name, () => this.showPersonDialogue(person, container));
+      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container, true));
+      this.interactAt(person.x, person.y, person.name, () =>
+        this.showPersonDialogue(person, container, true),
+      );
     }
 
     // 5b. Dedicated Trạm Đố Vui Học Bổng DNTU (direct-scene prop + gold plaque, NOT a bldg-* or Container!)
@@ -2860,7 +2883,7 @@ export class UniversityScene extends InteriorScene {
       this.time.delayedCall(500, () => {
         if (this.activeBubble || this.exiting) return;
         this.welcomeShown = true;
-        this.showPersonDialogue(thayTan, thayTanContainer);
+        this.showPersonDialogue(thayTan, thayTanContainer, false);
       });
     }
 
@@ -3033,9 +3056,11 @@ export class UniversityScene extends InteriorScene {
     }
   }
 
-  private showPersonDialogue(person: DntuPerson, container: Phaser.GameObjects.Container) {
+  private showPersonDialogue(person: DntuPerson, container: Phaser.GameObjects.Container, fromUser = true) {
     play('pop');
-    useUi.getState().toast({ kind: 'info', title: person.name, body: person.dialogue });
+    if (fromUser) {
+      useUi.getState().openNpcDialogue(person.id);
+    }
     this.activeBubble?.destroy();
 
     const bubble = this.add.container(container.x, container.y - 56);
@@ -3238,8 +3263,10 @@ export class ComGaScene extends InteriorScene {
       container.add(badgeText);
 
       sprite.setInteractive({ useHandCursor: true });
-      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container));
-      this.interactAt(person.x, person.y, person.name, () => this.showPersonDialogue(person, container));
+      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container, true));
+      this.interactAt(person.x, person.y, person.name, () =>
+        this.showPersonDialogue(person, container, true),
+      );
     }
 
     // Auto-welcome when entering: Anh Sáu greets player
@@ -3249,7 +3276,7 @@ export class ComGaScene extends InteriorScene {
       this.time.delayedCall(500, () => {
         if (this.activeBubble || this.exiting) return;
         this.welcomeShown = true;
-        this.showPersonDialogue(anhSau, anhSauContainer);
+        this.showPersonDialogue(anhSau, anhSauContainer, false);
       });
     }
 
@@ -3453,9 +3480,11 @@ export class ComGaScene extends InteriorScene {
     });
   }
 
-  private showPersonDialogue(person: ComGaPerson, container: Phaser.GameObjects.Container) {
+  private showPersonDialogue(person: ComGaPerson, container: Phaser.GameObjects.Container, fromUser = true) {
     play('pop');
-    useUi.getState().toast({ kind: 'info', title: `${person.name} · ${person.role}`, body: person.dialogue });
+    if (fromUser) {
+      useUi.getState().openNpcDialogue(person.id);
+    }
     this.activeBubble?.destroy();
 
     const bubble = this.add.container(container.x, container.y - 52);
@@ -4213,8 +4242,10 @@ export class BidaScene extends InteriorScene {
       container.add(badgeText);
 
       sprite.setInteractive({ useHandCursor: true });
-      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container));
-      this.interactAt(person.x, person.y, person.name, () => this.showPersonDialogue(person, container));
+      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container, true));
+      this.interactAt(person.x, person.y, person.name, () =>
+        this.showPersonDialogue(person, container, true),
+      );
     }
 
     // Auto-welcome from Anh Tuấn 500ms after entering (dismissed cleanly on Escape!)
@@ -4224,7 +4255,7 @@ export class BidaScene extends InteriorScene {
       this.time.delayedCall(500, () => {
         if (this.activeBubble || this.exiting) return;
         this.welcomeShown = true;
-        this.showPersonDialogue(tuan, tuanContainer);
+        this.showPersonDialogue(tuan, tuanContainer, false);
       });
     }
 
@@ -4410,9 +4441,11 @@ export class BidaScene extends InteriorScene {
     this.interactAt(514, 360, 'Sofa Khán Giả VIP', () => cheerFromSofa(564, 358, 'Cánh Phải'));
   }
 
-  private showPersonDialogue(person: BidaPerson, container: Phaser.GameObjects.Container) {
+  private showPersonDialogue(person: BidaPerson, container: Phaser.GameObjects.Container, fromUser = true) {
     play('pop');
-    useUi.getState().toast({ kind: 'info', title: `${person.name} · ${person.role}`, body: person.dialogue });
+    if (fromUser) {
+      useUi.getState().openNpcDialogue(person.id);
+    }
     this.activeBubble?.destroy();
 
     const bubble = this.add.container(container.x, container.y - 52);
@@ -4915,7 +4948,7 @@ export class CyberNetScene extends InteriorScene {
 
   private showPersonDialogue(person: CyberNetPerson, container: Phaser.GameObjects.Container) {
     play('pop');
-    useUi.getState().toast({ kind: 'info', title: `${person.name} · ${person.role}`, body: person.dialogue });
+    useUi.getState().openNpcDialogue(person.id);
     this.activeBubble?.destroy();
 
     const bubble = this.add.container(container.x, container.y - 52);
@@ -5345,7 +5378,15 @@ export class OceanScene extends WorldScene {
 
     const onKey = (event: KeyboardEvent) => {
       const ui = useUi.getState();
-      if (event.repeat || typing() || ui.panel || ui.activity || document.querySelector('.backdrop')) return;
+      if (
+        event.repeat ||
+        typing() ||
+        ui.panel ||
+        ui.activity ||
+        ui.activeDialogue ||
+        document.querySelector('.backdrop')
+      )
+        return;
       if (event.key.toLowerCase() !== 'e' || this.exiting || !this.layer?.self) return;
       const { x, y } = this.layer.self.container;
       this.nearestInteraction(x, y)?.run();

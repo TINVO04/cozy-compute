@@ -1,0 +1,232 @@
+{
+  "roomId": "nha-ve-sinh-t3",
+  "floorId": "tang3",
+  "description": "4-corner perspective rectification specs for Floor 3 Bathroom (WC Tầng 3)",
+  "sources": {
+    "nvstang3": {
+      "path": "vietdevpro/tang3/nvstang3.jpg",
+      "profile": "none"
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 85
+  },
+  "atlasPatches": [
+    {
+      "id": "wc3_door_outer",
+      "source": "nvstang3",
+      "corners": [
+        [740, 200],
+        [928, 8],
+        [928, 2365],
+        [755, 1922]
+      ],
+      "size": [384, 896]
+    },
+    {
+      "id": "wc3_door_frosted_inner",
+      "source": "nvstang3",
+      "corners": [
+        [754, 1140],
+        [898, 1140],
+        [902, 2240],
+        [770, 1880]
+      ],
+      "size": [256, 640],
+      "flattenLighting": 0.15
+    },
+    {
+      "id": "wc3_door_frame_white",
+      "source": "nvstang3",
+      "corners": [
+        [900, 100],
+        [952, 100],
+        [952, 2340],
+        [900, 2340]
+      ],
+      "size": [96, 512],
+      "flattenLighting": 0.15
+    },
+    {
+      "id": "wc3_wall_upper_white",
+      "source": "nvstang3",
+      "corners": [
+        [208, 12],
+        [496, 12],
+        [488, 342],
+        [218, 342]
+      ],
+      "size": [384, 256],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "wc3_wall_beige_orchid",
+      "source": "nvstang3",
+      "corners": [
+        [220, 345],
+        [486, 360],
+        [510, 1126],
+        [244, 1146]
+      ],
+      "size": [384, 768],
+      "flattenLighting": 0.14
+    },
+    {
+      "id": "wc3_shower_wall",
+      "source": "nvstang3",
+      "corners": [
+        [530, 365],
+        [728, 370],
+        [728, 1110],
+        [535, 1115]
+      ],
+      "size": [256, 768],
+      "flattenLighting": 0.14
+    },
+    {
+      "id": "wc3_ceramic_white",
+      "source": "nvstang3",
+      "corners": [
+        [465, 1475],
+        [568, 1475],
+        [552, 1580],
+        [465, 1580]
+      ],
+      "size": [256, 256],
+      "flattenLighting": 0.45,
+      "gain": 1.28,
+      "gamma": 0.9
+    },
+    {
+      "id": "wc3_chrome_metal",
+      "source": "nvstang3",
+      "corners": [
+        [25, 1190],
+        [135, 1190],
+        [135, 1265],
+        [25, 1265]
+      ],
+      "size": [128, 128]
+    },
+    {
+      "id": "wc3_bath_mat",
+      "source": "nvstang3",
+      "corners": [
+        [35, 2145],
+        [235, 2168],
+        [200, 2335],
+        [20, 2320]
+      ],
+      "size": [256, 192]
+    },
+    {
+      "id": "wc3_ceiling_light",
+      "source": "nvstang3",
+      "corners": [
+        [515, 120],
+        [745, 120],
+        [745, 210],
+        [515, 210]
+      ],
+      "size": [256, 96]
+    },
+    {
+      "id": "wc3_granite_threshold",
+      "source": "nvstang3",
+      "corners": [
+        [120, 2400],
+        [920, 2405],
+        [930, 2480],
+        [105, 2475]
+      ],
+      "size": [512, 96]
+    }
+  ],
+  "standaloneTextures": [
+    {
+      "id": "wc3_floor_wood",
+      "filename": "wc3_floor_wood.webp",
+      "source": "nvstang3",
+      "corners": [
+        [435, 1972],
+        [735, 1985],
+        [635, 2376],
+        [212, 2365]
+      ],
+      "size": [512, 512],
+      "seamless": true,
+      "blendRatio": 0.12,
+      "flattenLighting": 0.2,
+      "quality": 85
+    },
+    {
+      "id": "wc3_wall_beige_tile",
+      "filename": "wc3_wall_beige_tile.webp",
+      "source": "nvstang3",
+      "corners": [
+        [262, 395],
+        [452, 404],
+        [460, 880],
+        [268, 888]
+      ],
+      "size": [384, 512],
+      "seamless": true,
+      "mirrorX": true,
+      "flattenLighting": 0.45,
+      "quality": 84
+    },
+    {
+      "id": "wc3_wall_orchid_band",
+      "filename": "wc3_wall_orchid_band.webp",
+      "source": "nvstang3",
+      "corners": [
+        [262, 932],
+        [462, 935],
+        [468, 1098],
+        [268, 1106]
+      ],
+      "size": [512, 192],
+      "seamless": true,
+      "mirrorX": true,
+      "flattenLighting": 0.4,
+      "quality": 85
+    },
+    {
+      "id": "wc3_wall_brown_tile",
+      "filename": "wc3_wall_brown_tile.webp",
+      "source": "nvstang3",
+      "corners": [
+        [558, 1130],
+        [668, 1130],
+        [668, 1345],
+        [558, 1348]
+      ],
+      "size": [256, 256],
+      "seamless": true,
+      "mirrorX": true,
+      "flattenLighting": 0.45,
+      "quality": 84
+    },
+    {
+      "id": "wc3_ceiling_plaster",
+      "filename": "wc3_ceiling_plaster.webp",
+      "source": "nvstang3",
+      "corners": [
+        [265, 25],
+        [435, 25],
+        [435, 175],
+        [265, 175]
+      ],
+      "size": [256, 256],
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "flattenLighting": 0.55,
+      "quality": 82
+    }
+  ],
+  "cutouts": []
+}

@@ -92,15 +92,16 @@ export function InteriorVenueHud() {
   const roomKind = useUi((s) => s.room.kind);
   const panel = useUi((s) => s.panel);
   const activity = useUi((s) => s.activity);
+  const activeDialogue = useUi((s) => s.activeDialogue);
   const setPanel = useUi((s) => s.setPanel);
   const [openVenue, setOpenVenue] = useState<InteriorVenueRoom | null>(null);
 
   // Close active interior mini-game automatically if room changes or another global panel opens
   useEffect(() => {
-    if (!isInteriorVenue(roomKind) || panel || activity) {
+    if (!isInteriorVenue(roomKind) || panel || activity || activeDialogue) {
       setOpenVenue(null);
     }
-  }, [roomKind, panel, activity]);
+  }, [roomKind, panel, activity, activeDialogue]);
 
   // Allow in-world Phaser interactive stations (e.g. Bếp Xối Mỡ Da Giòn) to launch the venue minigame directly
   useEffect(() => {
@@ -109,7 +110,7 @@ export function InteriorVenueHud() {
       const targetVenue = detail?.venue ?? roomKind;
       if (!isInteriorVenue(targetVenue)) return;
       if (targetVenue !== roomKind) return;
-      if (panel || activity) return;
+      if (panel || activity || useUi.getState().activeDialogue) return;
       setOpenVenue(targetVenue);
     };
     window.addEventListener('cozy:open-venue-activity', onOpenActivity);
@@ -118,14 +119,14 @@ export function InteriorVenueHud() {
 
   // Press E shortcut inside the venue (when no other modal/input is open and scene did not consume E) to launch the venue mini-game
   useEffect(() => {
-    if (!isInteriorVenue(roomKind) || panel || activity || openVenue) return;
+    if (!isInteriorVenue(roomKind) || panel || activity || openVenue || activeDialogue) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       const handledAt = (window as Window & { __cozySceneHandledE?: number }).__cozySceneHandledE ?? 0;
       if (performance.now() - handledAt < 80) return;
       const el = document.activeElement;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
-      if (document.querySelector('.backdrop')) return;
+      if (document.querySelector('.backdrop') || useUi.getState().activeDialogue) return;
       if (e.key === 'e' || e.key === 'E') {
         // In CyberNet, only trigger when not hovering/interacting with a PC station prompt if panel opened
         e.preventDefault();
@@ -135,9 +136,9 @@ export function InteriorVenueHud() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [roomKind, panel, activity, openVenue]);
+  }, [roomKind, panel, activity, openVenue, activeDialogue]);
 
-  if (!isInteriorVenue(roomKind) || panel || activity) return null;
+  if (!isInteriorVenue(roomKind) || panel || activity || activeDialogue) return null;
 
   const meta = VENUE_PROMPTS[roomKind];
   const isCyber = roomKind === 'cybernet';

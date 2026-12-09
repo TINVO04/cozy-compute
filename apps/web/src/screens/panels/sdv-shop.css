@@ -1,0 +1,959 @@
+/* ==========================================================================
+   Stardew Valley Classic Wooden & Parchment Shop Ledger System (.sdv-shop)
+   ========================================================================== */
+
+.sdv-shop {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #fdf3dc 0%, #f5e2ba 100%);
+  color: #361d10;
+  font-family: inherit;
+  overflow: hidden;
+}
+
+/* Dark Walnut Counter Header */
+.sdv-shop-head {
+  background: linear-gradient(180deg, #77421f 0%, #582e13 100%);
+  border-bottom: 2.5px solid #3c1e0c;
+  padding: 7px 12px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 170, 0.28);
+}
+
+.sdv-shop-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.sdv-shop-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sdv-shop-crest {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #f8d886 0%, #d89b37 100%);
+  border: 1.5px solid #3c1e0c;
+  color: #3c1e0c;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 252, 232, 0.7);
+}
+
+.sdv-shop-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #fff6de;
+  letter-spacing: -0.01em;
+  text-shadow: 0 1px 1px rgba(26, 12, 4, 0.65);
+  white-space: nowrap;
+}
+
+.sdv-head-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(34, 15, 5, 0.35);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 222, 168, 0.18);
+}
+
+.sdv-head-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #f6dfba;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.sdv-head-tab:hover {
+  background: rgba(255, 238, 200, 0.14);
+  color: #fffaf0;
+}
+
+.sdv-head-tab[aria-selected='true'],
+.sdv-head-tab.is-active {
+  background: linear-gradient(180deg, #fff5dc 0%, #f1d49c 100%);
+  border-color: #3c1e0c;
+  color: #361d10;
+  box-shadow: 0 1px 0 rgba(36, 18, 8, 0.45);
+}
+
+.sdv-wallets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.sdv-wallet-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff4cc 0%, #f6d57a 100%);
+  border: 1.5px solid #3c1e0c;
+  color: #452105;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.sdv-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(34, 15, 5, 0.46);
+  border: 1px solid rgba(255, 224, 165, 0.3);
+  color: #fbe8c4;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sdv-meta-pill.is-warn {
+  background: rgba(153, 27, 27, 0.72);
+  border-color: #fca5a5;
+  color: #fef2f2;
+}
+
+/* Slim Parchment Sub-Bar */
+.sdv-shop-bar {
+  background: #edd6aa;
+  border-bottom: 1.5px solid #c9a168;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.sdv-tabs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.sdv-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1.5px solid #9f703a;
+  background: #f9ebd0;
+  color: #4f2a13;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 110ms ease,
+    border-color 110ms ease;
+}
+
+.sdv-tab:hover {
+  background: #fff6e4;
+}
+
+.sdv-tab[aria-selected='true'],
+.sdv-tab.is-active {
+  background: linear-gradient(180deg, #ffe394 0%, #f1b33c 100%);
+  border-color: #4f2a13;
+  color: #361d10;
+  box-shadow: 0 1.5px 0 #4f2a13;
+}
+
+.sdv-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.sdv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2.5px 7.5px;
+  border-radius: 999px;
+  border: 1.5px solid #bc935a;
+  background: #fbf0d9;
+  color: #5a341b;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 110ms ease,
+    border-color 110ms ease;
+}
+
+.sdv-chip:hover {
+  background: #fff8ea;
+}
+
+.sdv-chip[aria-selected='true'],
+.sdv-chip[aria-pressed='true'],
+.sdv-chip.is-active {
+  background: #723d1b;
+  border-color: #3c1e0c;
+  color: #fff6de;
+}
+
+/* Single Clean Scroll Viewport */
+.sdv-ledger-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  scrollbar-width: thin;
+  scrollbar-color: #b67d42 #ebd4a7;
+}
+
+.sdv-ledger-scroll > * {
+  flex: 0 0 auto;
+}
+
+.sdv-ledger-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.sdv-ledger-scroll::-webkit-scrollbar-track {
+  background: #ebd4a7;
+  border-radius: 999px;
+}
+
+.sdv-ledger-scroll::-webkit-scrollbar-thumb {
+  background: #b67d42;
+  border-radius: 999px;
+  border: 1.5px solid #ebd4a7;
+}
+
+/* Optional Compact Footer (only for cross-panel shortcuts) */
+.sdv-shop-foot {
+  background: #ecd5a9;
+  border-top: 1.5px solid #c9a168;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+/* Horizontal Ledger Row */
+.sdv-row {
+  flex: 0 0 auto;
+  background: #fffaf0;
+  border: 2px solid #cfa871;
+  border-radius: 10px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 2px 0 rgba(79, 42, 19, 0.12);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.sdv-row:hover {
+  background: #fff2cf;
+  border-color: #9c632b;
+}
+
+.sdv-row.is-equipped {
+  background: #ebf9f0;
+  border-color: #2e7d52;
+}
+
+.sdv-row.is-owned {
+  background: #f7f6e6;
+  border-color: #a39e5c;
+}
+
+.sdv-row.is-ready {
+  background: #edf8ef;
+  border-color: #2f855a;
+}
+
+.sdv-row.is-done {
+  background: #f4ebd8;
+  border-color: #c5ab82;
+  opacity: 0.78;
+}
+
+.sdv-row.is-locked {
+  opacity: 0.72;
+}
+
+/* Compact 2-Column Shelf Grid */
+.sdv-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 8px;
+}
+
+.sdv-tile {
+  background: #fffaf0;
+  border: 2px solid #cfa871;
+  border-radius: 10px;
+  padding: 8px 9px;
+  display: flex;
+  align-items: stretch;
+  gap: 9px;
+  min-width: 0;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 2px 0 rgba(79, 42, 19, 0.12);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.sdv-tile:hover {
+  background: #fff2cf;
+  border-color: #9c632b;
+}
+
+.sdv-tile.is-equipped {
+  background: #ebf9f0;
+  border-color: #2e7d52;
+}
+
+.sdv-tile.is-owned {
+  background: #f7f6e6;
+  border-color: #a39e5c;
+}
+
+.sdv-tile.is-locked {
+  opacity: 0.75;
+}
+
+.sdv-tile-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sdv-tile-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.sdv-tile-foot {
+  margin-top: auto;
+  padding-top: 5px;
+  border-top: 1px dashed #dfc292;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+/* Recessed Item Icon Slot */
+.sdv-slot {
+  width: 52px;
+  height: 52px;
+  border-radius: 9px;
+  border: 2px solid #b88b52;
+  background: radial-gradient(circle at 35% 30%, #fffdf8, #f2ddb4);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  padding: 3px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(54, 29, 16, 0.14);
+}
+
+.sdv-slot.is-sm {
+  width: 44px;
+  height: 44px;
+}
+
+.sdv-slot.is-lg {
+  width: 58px;
+  height: 58px;
+}
+
+.sdv-slot img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.sdv-slot-emoji {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.sdv-slot.is-sm .sdv-slot-emoji {
+  font-size: 21px;
+}
+
+.sdv-slot.r-common {
+  border-color: #a68c69;
+  background: radial-gradient(circle at 35% 30%, #fffdf8, #efe4ce);
+}
+
+.sdv-slot.r-rare {
+  border-color: #2f80b8;
+  background: radial-gradient(circle at 35% 30%, #f4fbff, #cfeafa);
+}
+
+.sdv-slot.r-epic {
+  border-color: #7c3aed;
+  background: radial-gradient(circle at 35% 30%, #faf5ff, #e6d5fc);
+}
+
+.sdv-slot.r-legendary {
+  border-color: #d97706;
+  background: radial-gradient(circle at 35% 30%, #fffbeb, #fde3a4);
+}
+
+.sdv-slot.r-defiant {
+  border-color: #be123c;
+  background: radial-gradient(circle at 35% 30%, #fff1f2, #fecdd3);
+}
+
+.sdv-slot.r-sovereign {
+  border-color: #0e7490;
+  background: radial-gradient(circle at 35% 30%, #ecfeff, #baeef8);
+}
+
+.sdv-slot.r-divine {
+  border-color: #ca8a04;
+  background: radial-gradient(circle at 35% 30%, #fefce8, #fef08a);
+}
+
+.sdv-slot.r-eternal {
+  border-color: #a21caf;
+  background: radial-gradient(circle at 35% 30%, #fdf4ff, #f5d0fe);
+}
+
+/* Row Typography & Inline Tags */
+.sdv-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sdv-row-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #361d10;
+  line-height: 1.25;
+}
+
+.sdv-row-desc {
+  margin: 0;
+  font-size: 11.5px;
+  color: #6e4a2f;
+  line-height: 1.32;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sdv-tags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.sdv-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1.5px 6px;
+  border-radius: 6px;
+  border: 1px solid #d7ba8c;
+  background: #f8ebcf;
+  color: #5c381f;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.sdv-tag.is-gold {
+  background: #fef0c3;
+  border-color: #dfa83b;
+  color: #7c4206;
+}
+
+.sdv-tag.is-roi {
+  background: #dcfce7;
+  border-color: #65c48c;
+  color: #14532d;
+}
+
+.sdv-tag.is-sky {
+  background: #e0f2fe;
+  border-color: #72c4ee;
+  color: #0c4a6e;
+}
+
+.sdv-tag.is-epic {
+  background: #f3e8ff;
+  border-color: #c084fc;
+  color: #581c87;
+}
+
+.sdv-tag.is-danger {
+  background: #fee2e2;
+  border-color: #f87171;
+  color: #991b1b;
+}
+
+.sdv-tag.is-surge {
+  background: #ffedd5;
+  border-color: #fb923c;
+  color: #9a3412;
+}
+
+.sdv-tag.is-equipped {
+  background: #dcfce7;
+  border-color: #4ade80;
+  color: #166534;
+}
+
+.sdv-tag.is-neutral {
+  background: #f3ead7;
+  border-color: #cab089;
+  color: #614129;
+}
+
+/* Right Action Column */
+.sdv-row-act {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.sdv-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #8a4b08;
+  white-space: nowrap;
+}
+
+/* Compact Wooden Quantity Stepper */
+.sdv-qty {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  background: #f4e2bc;
+  border: 1.5px solid #9f703a;
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.sdv-qty-btn {
+  height: 100%;
+  min-width: 24px;
+  padding: 0 5px;
+  border: 0;
+  border-right: 1px solid #cfa871;
+  background: #fbf0d9;
+  color: #4f2a13;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.sdv-qty-btn:last-child {
+  border-right: 0;
+}
+
+.sdv-qty-btn:hover:not(:disabled) {
+  background: #ffe9ba;
+}
+
+.sdv-qty-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sdv-qty-val {
+  min-width: 24px;
+  padding: 0 4px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #361d10;
+  border-right: 1px solid #cfa871;
+}
+
+/* Tactile Stardew Wooden Action Button */
+.sdv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 2px solid #4f2a13;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 #4f2a13;
+  transition:
+    transform 100ms ease,
+    filter 100ms ease;
+}
+
+.sdv-btn.is-xs {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.sdv-btn.is-block {
+  width: 100%;
+}
+
+.sdv-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+.sdv-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #4f2a13;
+}
+
+.sdv-btn:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.sdv-btn.is-buy {
+  background: linear-gradient(180deg, #ffe28a 0%, #e5a332 100%);
+  color: #3b1c07;
+}
+
+.sdv-btn.is-equip {
+  background: linear-gradient(180deg, #86efac 0%, #22c55e 100%);
+  color: #052e16;
+}
+
+.sdv-btn.is-reward {
+  background: linear-gradient(180deg, #fdba74 0%, #f59e0b 100%);
+  color: #451a03;
+}
+
+.sdv-btn.is-secondary {
+  background: linear-gradient(180deg, #fffaf0 0%, #edd5a5 100%);
+  color: #361d10;
+}
+
+.sdv-btn.is-ghost {
+  background: #efe0c1;
+  border-color: #b8915c;
+  color: #7c5637;
+  box-shadow: none;
+}
+
+/* Wishlist Heart */
+.sdv-wish-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1.5px solid #d5b27f;
+  background: #fbf0d9;
+  color: #9f703a;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.sdv-wish-btn[aria-pressed='true'] {
+  background: #fee2e2;
+  border-color: #f87171;
+  color: #dc2626;
+}
+
+/* Vehicle Compact Turntable */
+.sdv-veh-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sdv-veh-stage {
+  width: 114px;
+  height: 70px;
+  border-radius: 9px;
+  border: 2px solid #b88b52;
+  background: radial-gradient(circle at 50% 60%, #fffdf7 0%, #edd6aa 100%);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  box-shadow: inset 0 1px 4px rgba(54, 29, 16, 0.14);
+}
+
+.sdv-veh-stage img {
+  max-width: 108px;
+  max-height: 64px;
+  image-rendering: pixelated;
+  object-fit: contain;
+  display: block;
+}
+
+.sdv-veh-turn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #5c381f;
+}
+
+.sdv-veh-turn button {
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid #9f703a;
+  background: #fbf0d9;
+  color: #361d10;
+  font-size: 10px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+/* Floating Market Compact 3-Berth Strip */
+.sdv-berth-strip {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sdv-berth-pill {
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1.5px solid #b88b52;
+  background: #fbf0d9;
+  color: #361d10;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sdv-berth-pill:hover {
+  background: #fff7e6;
+}
+
+.sdv-berth-pill.is-active {
+  background: linear-gradient(180deg, #fff3cc 0%, #f6d57a 100%);
+  border-color: #4f2a13;
+  box-shadow: 0 2px 0 #4f2a13;
+}
+
+.sdv-berth-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.sdv-berth-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sdv-berth-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10.5px;
+  color: #6c462b;
+  font-weight: 600;
+}
+
+/* Cave Potion & Ore Compact Bars */
+.sdv-potion-bar {
+  background: #fffaf0;
+  border: 2px solid #cfa871;
+  border-radius: 10px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sdv-ore-bar {
+  background: #fffaf0;
+  border: 2px solid #cfa871;
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sdv-ore-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 5px;
+}
+
+.sdv-ore-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: #f8ebcf;
+  border: 1px solid #d7ba8c;
+  font-size: 11px;
+}
+
+.sdv-section-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #5a341b;
+  padding: 2px 2px 0;
+}
+
+.sdv-status-note {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1.5px solid #cfa871;
+  background: #fbf0d9;
+  color: #5a341b;
+}
+
+.sdv-status-note.tone-ok {
+  background: #dcfce7;
+  border-color: #4ade80;
+  color: #166534;
+}
+
+.sdv-status-note.tone-err {
+  background: #fee2e2;
+  border-color: #f87171;
+  color: #991b1b;
+}
+
+.sdv-empty {
+  background: #fffaf0;
+  border: 2px dashed #cfa871;
+  border-radius: 10px;
+  padding: 20px 14px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #6e4a2f;
+}
+
+@media (max-width: 720px) {
+  .sdv-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .sdv-row-act {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 6px;
+    border-top: 1px dashed #dfc292;
+  }
+  .sdv-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .sdv-berth-strip {
+    grid-template-columns: 1fr;
+  }
+}

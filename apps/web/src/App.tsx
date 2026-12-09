@@ -1,6 +1,6 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Navigate, Route, Routes, useNavigate } from 'react-router';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { net } from './game/net';
 import { AuthScreen } from './screens/Auth';
 import { GameScreen } from './screens/Game';
@@ -14,6 +14,8 @@ import { Spinner, Toasts } from './ui/primitives';
 
 const AdminScreen = lazy(() => import('./screens/admin/Admin'));
 const EditorApp = lazy(() => import('./editor/EditorApp'));
+const TourScreen = lazy(() => import('./tour/TourScreen'));
+const HorrorScreen = lazy(() => import('./horror/HorrorScreen'));
 
 function clearAllClientSessionState(qc: QueryClient) {
   void net.disconnect();
@@ -54,6 +56,9 @@ export function App() {
   const [hasSession, setHasSession] = useState(() => Boolean(session.get()));
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isTourRoute = location.pathname === '/tour' || location.pathname.startsWith('/tour/');
+  const isHorrorPreviewRoute = location.pathname === '/horror' || location.pathname.startsWith('/horror/');
 
   const handleSignOut = useCallback(
     (hint?: { mode?: 'login' | 'register' | 'reverify'; email?: string; message?: string }) => {
@@ -93,6 +98,22 @@ export function App() {
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, [handleSignOut]);
+
+  if (isTourRoute) {
+    return (
+      <Suspense fallback={<FullLoader />}>
+        <TourScreen />
+      </Suspense>
+    );
+  }
+
+  if (isHorrorPreviewRoute) {
+    return (
+      <Suspense fallback={<FullLoader />}>
+        <HorrorScreen />
+      </Suspense>
+    );
+  }
 
   return (
     <>

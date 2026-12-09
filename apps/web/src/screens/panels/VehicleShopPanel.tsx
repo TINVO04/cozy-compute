@@ -7,7 +7,8 @@ import { vehicleCanvas } from '../../art/vehicle';
 import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/api';
 import { qk, useRefreshEconomy } from '../../lib/queries';
 import { useUi } from '../../lib/store';
-import { Button, ErrorState, LoadingState, Panel, toastError } from '../../ui/primitives';
+import { Button, CoinIcon, ErrorState, LoadingState, Panel, toastError } from '../../ui/primitives';
+import { SdvShopBtn, SdvShopFrame } from './SdvShopShell';
 const BRAND_COLORS: Record<string, { bg: string; color: string; border: string }> = {
   Ducati: { bg: '#fee2e2', color: '#991b1b', border: '#fca5a5' },
   Ferrari: { bg: '#fee2e2', color: '#b91c1c', border: '#fca5a5' },
@@ -63,7 +64,7 @@ const DIR_LABELS: Record<number, string> = {
   3: 'Đuôi xe',
 };
 
-function VehiclePreview({ id }: { id: string }) {
+function VehiclePreview({ id, compact = false }: { id: string; compact?: boolean }) {
   const [dir, setDir] = useState<number>(2);
   const src = useMemo(() => vehicleCanvas(id, dir).toDataURL(), [id, dir]);
 
@@ -74,6 +75,25 @@ function VehiclePreview({ id }: { id: string }) {
       return ROTATION_ORDER[nextIdx]!;
     });
   };
+
+  if (compact) {
+    return (
+      <div className="sdv-veh-preview">
+        <div className="sdv-veh-stage">
+          <img src={src} alt="" />
+        </div>
+        <div className="sdv-veh-turn">
+          <button type="button" aria-label="Xoay xe ngược chiều kim đồng hồ" onClick={() => rotate(-1)}>
+            ◀
+          </button>
+          <span>{DIR_LABELS[dir] ?? '360°'}</span>
+          <button type="button" aria-label="Xoay xe theo chiều kim đồng hồ" onClick={() => rotate(1)}>
+            ▶
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="vshop-preview-col">
@@ -112,7 +132,15 @@ function VehiclePreview({ id }: { id: string }) {
     </div>
   );
 }
-export function VehicleShopPanel({ me, onClose }: { me: Me; onClose: () => void }) {
+export function VehicleShopPanel({
+  me,
+  onClose,
+  embedded = false,
+}: {
+  me: Me;
+  onClose: () => void;
+  embedded?: boolean;
+}) {
   const room = useUi((s) => s.room.kind);
   const displayId = useUi((s) => s.showroomVehicle);
   const [category, setCategory] = useState<VehicleCategoryFilter>(displayId ? 'inspect' : 'all');
@@ -135,10 +163,22 @@ export function VehicleShopPanel({ me, onClose }: { me: Me; onClose: () => void 
         title: `Đã mua ${item.name}`,
         body: 'Chọn xe, ra lòng đường hoặc sân gara rồi nhấn V để lái.',
       });
+      useUi
+        .getState()
+        .reactNpcDialogue(
+          `Chúc mừng chủ nhân mới của "${item.name}"! Ra sân gara nhấn phím V để lăn bánh ngay thôi anh/chị ơi!`,
+          'excited',
+        );
     },
     onError: (e) => {
       refresh();
       toastError(e);
+      useUi
+        .getState()
+        .reactNpcDialogue(
+          'Hệ thống đăng kiểm vừa báo chưa đủ Xu hoặc lỗi nhẹ ạ. Anh/chị kiểm tra lại ví nhé!',
+          'thinking',
+        );
     },
   });
   const equip = useMutation({
@@ -150,6 +190,12 @@ export function VehicleShopPanel({ me, onClose }: { me: Me; onClose: () => void 
         title: 'Đã trang bị xe',
         body: 'Ra sân gara, nhấn V hoặc bấm Lên xe để bắt đầu lái.',
       });
+      useUi
+        .getState()
+        .reactNpcDialogue(
+          'Em đã chuẩn bị sẵn chìa khóa chiếc xe anh/chị chọn rồi! Chạy xe nhớ nhìn đèn đỏ kẻo bị phạt 80 Xu nhé!',
+          'happy',
+        );
     },
     onError: (e) => toastError(e),
   });
@@ -172,8 +218,188 @@ export function VehicleShopPanel({ me, onClose }: { me: Me; onClose: () => void 
     [allVehicles, category, displayId],
   );
 
+  if (embedded) {
+    return (
+      <SdvShopFrame
+        icon={<Car size={16} />}
+        title="Showroom Gara Bạc Hà"
+        wallets={
+          <>
+            <span className="sdv-meta-pill">🚦 Đèn đỏ -80 · Lề -40 Xu · V lên xe</span>
+            <span className="sdv-wallet-pill tabular">
+              <CoinIcon size={13} /> {num(me.balances.coin)} Xu
+            </span>
+          </>
+        }
+        subBar={
+          <div className="sdv-chips" role="tablist" aria-label="Phân loại xe">
+            {room === 'showroom' && displayId ? (
+              <button
+                type="button"
+                role="tab"
+                className="sdv-chip"
+                aria-selected={category === 'inspect'}
+                onClick={() => setCategory('inspect')}
+              >
+                Xe trên bục
+              </button>
+            ) : null}
+            <button
+              type="button"
+              role="tab"
+              className="sdv-chip"
+              aria-selected={category === 'all'}
+              onClick={() => setCategory('all')}
+            >
+              Tất cả ({counts.all})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="sdv-chip"
+              aria-selected={category === 'supercars'}
+              onClick={() => setCategory('supercars')}
+            >
+              Siêu xe ({counts.supercars})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="sdv-chip"
+              aria-selected={category === 'luxury_muscle'}
+              onClick={() => setCategory('luxury_muscle')}
+            >
+              Xe sang ({counts.luxury_muscle})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="sdv-chip"
+              aria-selected={category === 'superbikes'}
+              onClick={() => setCategory('superbikes')}
+            >
+              Mô tô PKL ({counts.superbikes})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="sdv-chip"
+              aria-selected={category === 'heritage_bicycle'}
+              onClick={() => setCategory('heritage_bicycle')}
+            >
+              Xe phố & Đạp ({counts.heritage_bicycle})
+            </button>
+          </div>
+        }
+        footer={
+          room === 'showroom' && me.appearance.vehicle ? (
+            <div style={{ marginLeft: 'auto' }}>
+              <SdvShopBtn
+                variant="reward"
+                onClick={() => {
+                  onClose();
+                  void net.goTown('showroom');
+                }}
+              >
+                Ra sân gara · Nhấn V để lên xe
+              </SdvShopBtn>
+            </div>
+          ) : undefined
+        }
+      >
+        {shop.isPending ? (
+          <LoadingState />
+        ) : shop.isError ? (
+          <ErrorState error={shop.error} onRetry={() => void shop.refetch()} />
+        ) : visibleVehicles.length === 0 ? (
+          <div className="sdv-empty">
+            <strong>Không có mẫu xe nào trong mục này</strong>
+          </div>
+        ) : (
+          visibleVehicles.map((item) => {
+            const config = vehicleById(item.id);
+            const brandStyle = config?.brand ? BRAND_COLORS[config.brand] : null;
+            return (
+              <article
+                key={item.id}
+                className={`sdv-row ${item.equipped ? 'is-equipped' : item.owned ? 'is-owned' : ''}`}
+              >
+                <VehiclePreview id={item.id} compact />
+                <div className="sdv-row-main">
+                  <div className="sdv-row-title">
+                    <span>{item.name}</span>
+                    {config?.brand && brandStyle ? (
+                      <span
+                        className="sdv-tag"
+                        style={{
+                          background: brandStyle.bg,
+                          color: brandStyle.color,
+                          borderColor: brandStyle.border,
+                        }}
+                      >
+                        {config.brand}
+                      </span>
+                    ) : null}
+                    {config?.showroomTheme?.badge ? (
+                      <span className="sdv-tag is-roi">{config.showroomTheme.badge}</span>
+                    ) : null}
+                  </div>
+                  <p className="sdv-row-desc">
+                    {item.owned ? 'Đã sở hữu · có thể chọn lái bất cứ lúc nào.' : item.description}
+                  </p>
+                  <div className="sdv-tags">
+                    <span className="sdv-tag is-neutral">
+                      {config?.kind === 'bicycle'
+                        ? 'Xe đạp thể thao'
+                        : config?.kind === 'motorcycle'
+                          ? 'Mô tô / Xe máy'
+                          : 'Siêu xe / Ô tô'}
+                    </span>
+                    <span className="sdv-tag is-sky">
+                      Tốc độ {config?.speed} px/s (×{((config?.speed ?? 150) / 150).toFixed(1)})
+                    </span>
+                  </div>
+                </div>
+                <div className="sdv-row-act">
+                  <span className="sdv-price tabular">
+                    <CoinIcon size={13} /> {num(item.price)} Xu
+                  </span>
+                  {item.owned ? (
+                    <SdvShopBtn
+                      variant={item.equipped ? 'ghost' : 'equip'}
+                      disabled={item.equipped || equip.isPending}
+                      onClick={() => equip.mutate(item.id)}
+                    >
+                      {item.equipped ? 'Đang chọn' : 'Chọn xe'}
+                    </SdvShopBtn>
+                  ) : (
+                    <SdvShopBtn
+                      variant={
+                        room === 'showroom' && item.enabled && me.balances.coin >= item.price
+                          ? 'buy'
+                          : 'ghost'
+                      }
+                      disabled={
+                        room !== 'showroom' || !item.enabled || buy.isPending || me.balances.coin < item.price
+                      }
+                      loading={buy.isPending && buy.variables?.id === item.id}
+                      onClick={() => buy.mutate(item)}
+                    >
+                      {me.balances.coin < item.price ? 'Chưa đủ Xu' : 'Mua xe'}
+                    </SdvShopBtn>
+                  )}
+                </div>
+              </article>
+            );
+          })
+        )}
+      </SdvShopFrame>
+    );
+  }
+
   return (
     <Panel
+      embedded={embedded}
       icon={<Car size={18} />}
       eyebrow="Gara Bạc Hà · Phòng trưng bày"
       title="Cửa hàng xe & gara"

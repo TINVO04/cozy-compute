@@ -1,0 +1,203 @@
+{
+  "roomId": "phong-trong-tang-2",
+  "floorId": "tang2",
+  "description": "4-corner homography specs for Floor 2 Back Empty Room (Phòng trống Tầng 2)",
+  "sources": {
+    "main": {
+      "path": "vietdevpro/tang2/phongtrongtang2.jpg",
+      "profile": "none",
+      "gain": 1.06,
+      "gamma": 0.94
+    },
+    "corridor": {
+      "path": "vietdevpro/tang2/satcauthang2nhinquatrai.jpg",
+      "profile": "none",
+      "gain": 1.05,
+      "gamma": 0.95
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 85
+  },
+  "standaloneTextures": [
+    {
+      "id": "floor_marble",
+      "filename": "floor_marble.webp",
+      "source": "main",
+      "corners": [
+        [24, 1775],
+        [372, 1742],
+        [492, 2305],
+        [24, 2365]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.4,
+      "seamless": true,
+      "mirrorX": false,
+      "mirrorY": false,
+      "quality": 85
+    },
+    {
+      "id": "wainscot_marble",
+      "filename": "wainscot_marble.webp",
+      "source": "main",
+      "corners": [
+        [495, 938],
+        [840, 976],
+        [840, 1645],
+        [495, 1668]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.3,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": false,
+      "quality": 85
+    },
+    {
+      "id": "upper_wall",
+      "filename": "upper_wall.webp",
+      "source": "main",
+      "corners": [
+        [560, 120],
+        [845, 160],
+        [845, 890],
+        [560, 860]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.65,
+      "seamless": true,
+      "mirrorX": false,
+      "mirrorY": false,
+      "quality": 84
+    }
+  ],
+  "atlasPatches": [
+    {
+      "id": "window_barred",
+      "source": "main",
+      "corners": [
+        [1135, 472],
+        [1372, 515],
+        [1294, 1182],
+        [1072, 1168]
+      ],
+      "size": [512, 512]
+    },
+    {
+      "id": "ac_panasonic_front",
+      "source": "main",
+      "corners": [
+        [1162, 10],
+        [1388, 60],
+        [1365, 212],
+        [1124, 152]
+      ],
+      "size": [512, 224]
+    },
+    {
+      "id": "ac_panasonic_bottom",
+      "source": "main",
+      "corners": [
+        [1124, 152],
+        [1365, 212],
+        [1355, 255],
+        [1118, 186]
+      ],
+      "size": [512, 96]
+    },
+    {
+      "id": "door_dark_frame",
+      "source": "main",
+      "corners": [
+        [1442, 72],
+        [1518, 52],
+        [1268, 2540],
+        [1188, 2540]
+      ],
+      "size": [96, 512]
+    },
+    {
+      "id": "door_frosted_glass",
+      "source": "main",
+      "corners": [
+        [1545, 95],
+        [1908, 20],
+        [1908, 2540],
+        [1305, 2540]
+      ],
+      "size": [384, 768]
+    },
+    {
+      "id": "ceiling_plaster",
+      "source": "main",
+      "corners": [
+        [100, 30],
+        [780, 90],
+        [780, 520],
+        [100, 480]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.55,
+      "gain": 1.12,
+      "gamma": 0.92
+    },
+    {
+      "id": "curtain_rod",
+      "source": "main",
+      "corners": [
+        [852, 285],
+        [942, 304],
+        [940, 336],
+        [850, 316]
+      ],
+      "size": [192, 64]
+    },
+    {
+      "id": "window_sill_trim",
+      "source": "main",
+      "corners": [
+        [1065, 1168],
+        [1300, 1185],
+        [1295, 1222],
+        [1062, 1206]
+      ],
+      "size": [384, 64]
+    }
+  ],
+  "cutouts": [
+    {
+      "id": "curtain_grey",
+      "filename": "curtain_grey.webp",
+      "source": "main",
+      "corners": [
+        [935, 272],
+        [1132, 310],
+        [1062, 1265],
+        [848, 1245]
+      ],
+      "size": [320, 768],
+      "maskMode": "polygon",
+      "maskParams": {
+        "normalized": true,
+        "points": [
+          [0.04, 0.01],
+          [0.96, 0.01],
+          [0.95, 0.96],
+          [0.84, 0.99],
+          [0.72, 0.95],
+          [0.6, 0.99],
+          [0.46, 0.96],
+          [0.32, 0.99],
+          [0.18, 0.96],
+          [0.05, 0.98]
+        ],
+        "featherPx": 1.2
+      },
+      "quality": 86
+    }
+  ]
+}

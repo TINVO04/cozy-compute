@@ -1,0 +1,134 @@
+{
+  "roomId": "san-thuong-chinh",
+  "floorId": "san-thuong",
+  "description": "Hybrid real-photo + clean orthographic architectural spec for Floor 4 Rooftop Terrace (Sân Thượng) derived directly from the 4 uploaded rooftop photos.",
+  "sources": {
+    "flight2_skylight": {
+      "path": "C:\\Users\\Bao\\.gemini\\antigravity\\brain\\3ef8ea4e-f7f3-4bfb-be41-68a758865207\\.user_uploaded\\media_1796808948574_3dc0e994.jpg",
+      "profile": "none",
+      "note": "Photo 1: Flight 2 ascending under cyan X-Lite polycarbonate skylight grid"
+    },
+    "flight2_door": {
+      "path": "C:\\Users\\Bao\\.gemini\\antigravity\\brain\\3ef8ea4e-f7f3-4bfb-be41-68a758865207\\.user_uploaded\\media_1796808957113_02fabb4e.jpg",
+      "profile": "none",
+      "note": "Photo 2: Mid-landing looking -X up Flight 2 toward closed stainless-steel vertical-ribbed rooftop door"
+    },
+    "rooftop_nw_se": {
+      "path": "C:\\Users\\Bao\\.gemini\\antigravity\\brain\\3ef8ea4e-f7f3-4bfb-be41-68a758865207\\.user_uploaded\\media_1796808965817_c60b20e0.jpg",
+      "profile": "none",
+      "note": "Photo 3: Standing on rooftop NW looking SE across stairwell penthouse, dark glossy polycarbonate roof, outward-swung stainless door, horizontal Sơn Hà water tank, green shade mesh, and wide front terrace"
+    },
+    "rooftop_back_north": {
+      "path": "C:\\Users\\Bao\\.gemini\\antigravity\\brain\\3ef8ea4e-f7f3-4bfb-be41-68a758865207\\.user_uploaded\\media_1796808997313_7c3be6e6.jpg",
+      "profile": "none",
+      "note": "Photo 4: Back rooftop deck looking -Z north showing 40x40 grey roof tiles, 2 terracotta plant pots on bricks, mint-green capped back parapet with grey & blue PVC pipes, steel pergola trellis frame, dark green shade mesh, and neighboring water tanks"
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 86
+  },
+  "standaloneTextures": [
+    {
+      "id": "roof_tile_40x40",
+      "filename": "roof_tile_40x40.webp",
+      "source": "rooftop_back_north",
+      "corners": [
+        [228, 902],
+        [340, 906],
+        [332, 996],
+        [214, 992]
+      ],
+      "size": [512, 512],
+      "tileSizeMeters": [0.8, 0.8]
+    },
+    {
+      "id": "penthouse_stucco",
+      "filename": "penthouse_stucco.webp",
+      "source": "rooftop_nw_se",
+      "size": [512, 512]
+    },
+    {
+      "id": "parapet_concrete",
+      "filename": "parapet_concrete.webp",
+      "source": "rooftop_back_north",
+      "size": [512, 256]
+    },
+    {
+      "id": "polycarb_roof_top",
+      "filename": "polycarb_roof_top.webp",
+      "source": "rooftop_nw_se",
+      "size": [512, 512]
+    },
+    {
+      "id": "polycarb_skylight_cyan",
+      "filename": "polycarb_skylight_cyan.webp",
+      "source": "flight2_skylight",
+      "size": [512, 512]
+    },
+    {
+      "id": "granite_step",
+      "filename": "granite_step.webp",
+      "source": "flight2_door",
+      "size": [512, 512]
+    },
+    {
+      "id": "shade_mesh_green",
+      "filename": "shade_mesh_green.webp",
+      "source": "rooftop_back_north",
+      "size": [512, 512]
+    },
+    {
+      "id": "neighborhood_atlas",
+      "filename": "neighborhood_atlas.webp",
+      "source": "rooftop_nw_se",
+      "size": [1792, 1536]
+    },
+    {
+      "id": "sky_panorama_360",
+      "filename": "sky_panorama_360.webp",
+      "source": "rooftop_nw_se",
+      "size": [2048, 1024]
+    },
+    {
+      "id": "sky_zenith",
+      "filename": "sky_zenith.webp",
+      "source": "rooftop_nw_se",
+      "size": [512, 512]
+    },
+    {
+      "id": "street_asphalt",
+      "filename": "street_asphalt.webp",
+      "source": "rooftop_nw_se",
+      "size": [512, 512]
+    }
+  ],
+  "cutouts": [
+    {
+      "id": "pot_bush_foliage",
+      "filename": "pot_bush_foliage.webp",
+      "source": "rooftop_back_north",
+      "size": [512, 512]
+    },
+    {
+      "id": "pergola_vine",
+      "filename": "pergola_vine.webp",
+      "source": "rooftop_back_north",
+      "size": [512, 256]
+    },
+    {
+      "id": "trees_horizon_bg",
+      "filename": "trees_horizon_bg.webp",
+      "source": "rooftop_nw_se",
+      "size": [1024, 512]
+    },
+    {
+      "id": "street_tree_single",
+      "filename": "street_tree_single.webp",
+      "source": "rooftop_nw_se",
+      "size": [512, 512]
+    }
+  ]
+}

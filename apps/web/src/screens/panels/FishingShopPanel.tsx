@@ -9,6 +9,7 @@ import { qk, useRefreshEconomy } from '../../lib/queries';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
 import { Button, CoinIcon, ConfirmDialog, LoadingState, Panel, toastError } from '../../ui/primitives';
+import { SdvShopBtn, SdvShopFrame } from './SdvShopShell';
 
 const RARITY_COLORS: Record<string, { bg: string; border: string; text: string; bar: string }> = {
   common: { bg: '#f1f5f9', border: '#cbd5e1', text: '#475569', bar: '#94a3b8' },
@@ -49,7 +50,15 @@ function shopEntryDisplayName(entry: ShopEntry) {
   return entry.kind === 'boat' ? boatDisplayName(entry.item) : entry.item.name;
 }
 
-export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void }) {
+export function FishingShopPanel({
+  me,
+  onClose,
+  embedded = false,
+}: {
+  me: Me;
+  onClose: () => void;
+  embedded?: boolean;
+}) {
   const qc = useQueryClient();
   const refresh = useRefreshEconomy();
   const [tab, setTab] = useState<'rods' | 'boats'>('rods');
@@ -106,20 +115,35 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
       }),
     onSuccess: (_r, entry) => {
       play('coin');
+      const itemName = shopEntryDisplayName(entry);
       useUi.getState().toast({
         kind: 'success',
-        title: `Đã mua ${shopEntryDisplayName(entry)}!`,
+        title: `Đã mua ${itemName}!`,
         body:
           entry.kind === 'rod'
             ? 'Cần câu đã được thêm vào túi đồ. Hãy bấm "Trang bị" để bắt đầu câu cá.'
             : 'Thuyền đã cập bến! Hãy bấm "Trang bị thuyền" để ra khơi từ cầu tàu bến cá.',
       });
+      useUi
+        .getState()
+        .reactNpcDialogue(
+          entry.kind === 'rod'
+            ? `Chà, cây "${itemName}" này hợp tay con lắm đây! Bấm Trang bị rồi ra Cầu Hóa An thử cần ngay đi con!`
+            : `Tuyệt vời! Chiếc "${itemName}" đã cập bến rồi — trang bị thuyền để ra khơi săn Cá Thần sông Đồng Nai nhé!`,
+          'excited',
+        );
       setConfirmBuy(null);
       refresh();
       qc.invalidateQueries({ queryKey: qk.shop });
     },
     onError: (err) => {
       toastError(err, 'Không thể hoàn tất giao dịch');
+      useUi
+        .getState()
+        .reactNpcDialogue(
+          'Khoan đã con, hình như ví Xu chưa đủ hoặc mạng vừa chập chờn. Thử kiểm tra lại giúp bác nhé!',
+          'thinking',
+        );
       setConfirmBuy(null);
     },
   });
@@ -142,6 +166,12 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
           title: `Đã trang bị ${rod?.name ?? 'Cần câu'}`,
           body: 'Bạn đã sẵn sàng ra bến tàu săn những chú cá to nhất thị trấn!',
         });
+        useUi
+          .getState()
+          .reactNpcDialogue(
+            `Trang bị "${rod?.name ?? 'cần câu'}" gọn gàng rồi! Chúc con hôm nay giật được mẻ cá khổng lồ nhé!`,
+            'happy',
+          );
       } else {
         const boat = BOATS[itemId];
         useUi.getState().toast({
@@ -149,6 +179,12 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
           title: `Đã trang bị ${boat ? boatDisplayName(boat) : 'Thuyền'}`,
           body: 'Chiếc thuyền đã sẵn sàng tại cầu tàu! Hãy tiến lại mạn cầu để lên thuyền ra khơi.',
         });
+        useUi
+          .getState()
+          .reactNpcDialogue(
+            `Thuyền "${boat ? boatDisplayName(boat) : 'mới'}" đã neo sẵn ở bến! Chúc con thuận buồm xuôi gió nhé!`,
+            'happy',
+          );
       }
     },
     onError: (err) => toastError(err, 'Không thể trang bị'),
@@ -157,8 +193,219 @@ export function FishingShopPanel({ me, onClose }: { me: Me; onClose: () => void 
   const rodsList = Object.values(FISHING_RODS);
   const boatsList = Object.values(BOATS);
 
+  const confirmDialogNode = confirmBuy ? (
+    <ConfirmDialog
+      title={`Mua ${shopEntryDisplayName(confirmBuy)}?`}
+      body={`Bạn có chắc muốn chi ${num(confirmBuy.item.coinPrice)} Xu để sở hữu ${
+        confirmBuy.kind === 'rod' ? 'chiếc cần câu' : 'chiếc thuyền'
+      } này không? Sau khi mua, bạn có thể trang bị ngay để chuẩn bị ra khơi.`}
+      confirmLabel={`Mua với ${num(confirmBuy.item.coinPrice)} Xu`}
+      onConfirm={() => buyMutation.mutate(confirmBuy)}
+      onClose={() => setConfirmBuy(null)}
+      loading={buyMutation.isPending}
+    />
+  ) : null;
+
+  if (embedded) {
+    return (
+      <>
+        <SdvShopFrame
+          icon={<Anchor size={16} />}
+          title="Tiệm Ngư Cụ Bác Ba"
+          headTabs={
+            <div className="sdv-head-tabs" role="tablist" aria-label="Danh mục ngư cụ">
+              <button
+                type="button"
+                role="tab"
+                className="sdv-head-tab"
+                aria-selected={tab === 'rods'}
+                onClick={() => setTab('rods')}
+              >
+                <Anchor size={13} /> Cần Câu ({rodsList.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="sdv-head-tab"
+                aria-selected={tab === 'boats'}
+                onClick={() => setTab('boats')}
+              >
+                <Ship size={13} /> Bến Thuyền ({boatsList.length})
+              </button>
+            </div>
+          }
+          wallets={
+            <span className="sdv-wallet-pill tabular">
+              <CoinIcon size={13} /> {num(coin)} Xu
+            </span>
+          }
+        >
+          {shopQuery.isLoading ? (
+            <LoadingState rows={4} />
+          ) : tab === 'rods' ? (
+            rodsList.map((rod) => {
+              const status = ownedRods.get(rod.id);
+              const isOwned = status?.owned || (rod.id === 'rod_twig' && !status);
+              const isEquipped = equippedRodId === rod.id;
+              const canAfford = coin >= rod.coinPrice;
+              const maxTier =
+                rod.id === 'rod_twig'
+                  ? 'Bóng 1–2'
+                  : rod.id === 'rod_wooden'
+                    ? 'Bóng 2–3'
+                    : rod.id === 'rod_fiberglass'
+                      ? 'Bóng 3–4'
+                      : rod.id === 'rod_pro_carbon'
+                        ? 'Bóng 4–5'
+                        : rod.id === 'rod_golden_legend'
+                          ? 'Bóng 5–6 ★'
+                          : 'Bóng 6 Tối đa';
+
+              return (
+                <article
+                  key={rod.id}
+                  className={`sdv-row ${isEquipped ? 'is-equipped' : isOwned ? 'is-owned' : ''}`}
+                >
+                  <div className={`sdv-slot r-${rod.rarity}`}>
+                    <img src={rodIcon(rod.id, 2)} alt={rod.name} className="pixel" />
+                  </div>
+                  <div className="sdv-row-main">
+                    <div className="sdv-row-title">
+                      <span>{rod.name}</span>
+                      <span className="sdv-tag is-neutral">{RARITY_LABELS[rod.rarity]}</span>
+                      {isEquipped ? (
+                        <span className="sdv-tag is-equipped">
+                          <Check size={10} /> Đang dùng
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="sdv-row-desc">{rod.description}</p>
+                    <div className="sdv-tags">
+                      <span className="sdv-tag is-gold">
+                        <Trophy size={10} /> {maxTier}
+                      </span>
+                      <span className={`sdv-tag ${rod.biteSpeedBonus > 0 ? 'is-sky' : 'is-neutral'}`}>
+                        <Zap size={10} />{' '}
+                        {rod.biteSpeedBonus > 0
+                          ? `Cắn +${Math.round(rod.biteSpeedBonus * 100)}%`
+                          : 'Tốc độ cơ bản'}
+                      </span>
+                      <span className={`sdv-tag ${rod.reactionBonusMs > 0 ? 'is-epic' : 'is-neutral'}`}>
+                        <Sparkles size={10} />{' '}
+                        {rod.reactionBonusMs > 0 ? `Phản xạ +${rod.reactionBonusMs}ms` : 'Tiêu chuẩn'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="sdv-row-act">
+                    <span className="sdv-price tabular">
+                      <CoinIcon size={13} />
+                      {rod.coinPrice === 0 ? 'Miễn phí' : `${num(rod.coinPrice)} Xu`}
+                    </span>
+                    {isEquipped ? (
+                      <SdvShopBtn variant="ghost" disabled>
+                        <Check size={12} /> Đang dùng
+                      </SdvShopBtn>
+                    ) : isOwned ? (
+                      <SdvShopBtn
+                        variant="equip"
+                        disabled={equipMutation.isPending}
+                        onClick={() => equipMutation.mutate({ itemId: rod.id, slot: 'rod' })}
+                      >
+                        Trang bị cần
+                      </SdvShopBtn>
+                    ) : (
+                      <SdvShopBtn
+                        variant={canAfford ? 'buy' : 'ghost'}
+                        disabled={!canAfford || buyMutation.isPending}
+                        onClick={() => setConfirmBuy({ kind: 'rod', item: rod })}
+                      >
+                        {canAfford ? 'Mua ngay' : 'Thiếu Xu'}
+                      </SdvShopBtn>
+                    )}
+                  </div>
+                </article>
+              );
+            })
+          ) : (
+            boatsList.map((boat) => {
+              const boatName = boatDisplayName(boat);
+              const boatDescription = boatDisplayDescription(boat);
+              const status = ownedBoats.get(boat.id);
+              const isOwned = Boolean(status?.owned);
+              const isEquipped = equippedBoatId === boat.id;
+              const canAfford = coin >= boat.coinPrice;
+              const zoneInfo = SEA_ZONE_LABELS[boat.seaZoneAccess] ?? SEA_ZONE_LABELS.shallows!;
+
+              return (
+                <article
+                  key={boat.id}
+                  className={`sdv-row ${isEquipped ? 'is-equipped' : isOwned ? 'is-owned' : ''}`}
+                >
+                  <div className={`sdv-slot is-lg r-${boat.rarity}`}>
+                    <img src={boatIcon(boat.id)} alt={boatName} className="pixel" />
+                  </div>
+                  <div className="sdv-row-main">
+                    <div className="sdv-row-title">
+                      <span>{boatName}</span>
+                      <span className="sdv-tag is-neutral">{RARITY_LABELS[boat.rarity]}</span>
+                      {isEquipped ? (
+                        <span className="sdv-tag is-equipped">
+                          <Check size={10} /> Đang trang bị
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="sdv-row-desc">{boatDescription}</p>
+                    <div className="sdv-tags">
+                      <span className="sdv-tag is-sky">
+                        <Navigation size={10} /> {boat.speed} px/s
+                      </span>
+                      <span className="sdv-tag is-epic">
+                        <Waves size={10} /> {zoneInfo.title}
+                      </span>
+                      <span className="sdv-tag is-neutral">
+                        <Compass size={10} /> {zoneInfo.desc}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="sdv-row-act">
+                    <span className="sdv-price tabular">
+                      <CoinIcon size={13} /> {num(boat.coinPrice)} Xu
+                    </span>
+                    {isEquipped ? (
+                      <SdvShopBtn variant="ghost" disabled>
+                        <Check size={12} /> Đang dùng
+                      </SdvShopBtn>
+                    ) : isOwned ? (
+                      <SdvShopBtn
+                        variant="equip"
+                        disabled={equipMutation.isPending}
+                        onClick={() => equipMutation.mutate({ itemId: boat.id, slot: 'boat' })}
+                      >
+                        Trang bị thuyền
+                      </SdvShopBtn>
+                    ) : (
+                      <SdvShopBtn
+                        variant={canAfford ? 'buy' : 'ghost'}
+                        disabled={!canAfford || buyMutation.isPending}
+                        onClick={() => setConfirmBuy({ kind: 'boat', item: boat })}
+                      >
+                        {canAfford ? 'Mua thuyền' : 'Thiếu Xu'}
+                      </SdvShopBtn>
+                    )}
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </SdvShopFrame>
+        {confirmDialogNode}
+      </>
+    );
+  }
+
   return (
     <Panel
+      embedded={embedded}
       eyebrow="Cầu tàu & Bến cá Biên Hòa"
       title="Tiệm Ngư Cụ Bác Ba"
       icon={<Anchor size={20} color="#0369a1" />}

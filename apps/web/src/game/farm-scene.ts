@@ -416,7 +416,13 @@ export class FarmWorldController {
     this.keyE = this.scene.input.keyboard?.addKey('E') ?? null;
     this.keyE?.on('down', () => {
       if (useFarmUi.getState().interactHandler !== null) return;
-      if (typing() || useUi.getState().panel || document.querySelector('.backdrop')) return;
+      if (
+        typing() ||
+        useUi.getState().panel ||
+        useUi.getState().activeDialogue ||
+        document.querySelector('.backdrop')
+      )
+        return;
       const self = this.getSelfPos();
       if (!self) return;
       const nearest = this.findNearestTarget(self.x, self.y);
@@ -2163,7 +2169,8 @@ export class FarmWorldController {
     }
 
     // 3. Push Nearest Target to useFarmUi & Draw Tool AoE / Tractor Sweep Highlight (move-guarded!)
-    const modalOpen = typing() || uiState.panel !== null || uiState.activity !== null;
+    const modalOpen =
+      typing() || uiState.panel !== null || uiState.activity !== null || uiState.activeDialogue !== null;
     let found: WorldInteractable | null = null;
     if (self && !modalOpen) {
       const snapRef = useFarmUi.getState().snapshot;

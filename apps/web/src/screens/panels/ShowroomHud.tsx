@@ -8,6 +8,7 @@ export function ShowroomHud() {
   const id = useUi((s) => s.showroomVehicle);
   const pedestalIndex = useUi((s) => s.showroomPedestalIndex);
   const panel = useUi((s) => s.panel);
+  const activeDialogue = useUi((s) => s.activeDialogue);
   const vehicle = vehicleById(id);
   const pedestal = pedestalIndex !== null ? (SHOWROOM_PEDESTALS[pedestalIndex] ?? null) : null;
   const currentIdx = pedestal && id ? pedestal.vehicles.indexOf(id) : -1;
@@ -17,6 +18,7 @@ export function ShowroomHud() {
       if (
         e.repeat ||
         panel ||
+        activeDialogue ||
         document.querySelector('.backdrop') ||
         (e.target as HTMLElement).closest('input,textarea,select,[contenteditable=true]')
       )
@@ -29,9 +31,9 @@ export function ShowroomHud() {
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [id, pedestalIndex, panel]);
+  }, [id, pedestalIndex, panel, activeDialogue]);
 
-  if (panel) return null;
+  if (panel || activeDialogue) return null;
 
   return (
     <div className="hud-bottom" style={{ width: 'calc(100% - 32px)', maxWidth: 780 }}>

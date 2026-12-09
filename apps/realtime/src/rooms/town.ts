@@ -47,6 +47,7 @@ const RETURN_ROOM_ALIASES: Record<string, string> = {
   apartment: 'apartment',
   apartments: 'apartment',
   cybernet: 'cybernet',
+  horror: 'horror',
   company: 'company',
   vietprodev: 'company',
   university: 'university',

@@ -1,0 +1,253 @@
+{
+  "roomId": "phong-hoc-tang-2",
+  "floorId": "tang2",
+  "description": "4-corner homography specs for Floor 2 Front Classroom (Phòng học Tầng 2)",
+  "sources": {
+    "main": {
+      "path": "vietdevpro/tang2/phonghoctang2canhnvs.jpg",
+      "profile": "classroom_mild_lift"
+    },
+    "corridor": {
+      "path": "vietdevpro/tang2/satcauthang2nhinquatrai.jpg",
+      "profile": "none",
+      "gain": 1.15,
+      "gamma": 0.9
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 85
+  },
+  "standaloneTextures": [
+    {
+      "id": "class_floor_marble",
+      "filename": "class_floor_marble.webp",
+      "source": "main",
+      "corners": [
+        [45, 1735],
+        [1145, 1735],
+        [1345, 2535],
+        [45, 2535]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.45,
+      "seamless": true,
+      "mirrorX": false,
+      "mirrorY": false,
+      "quality": 85
+    },
+    {
+      "id": "class_wainscot",
+      "filename": "class_wainscot.webp",
+      "source": "main",
+      "corners": [
+        [35, 1005],
+        [755, 1018],
+        [755, 1122],
+        [35, 1135]
+      ],
+      "size": [512, 256],
+      "flattenLighting": 0.3,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": false,
+      "quality": 85
+    },
+    {
+      "id": "class_molding_panel",
+      "filename": "class_molding_panel.webp",
+      "source": "main",
+      "corners": [
+        [694, 562],
+        [922, 624],
+        [922, 988],
+        [694, 976]
+      ],
+      "size": [384, 512],
+      "flattenLighting": 0.18,
+      "seamless": false,
+      "quality": 86
+    },
+    {
+      "id": "class_curtain_navy",
+      "filename": "class_curtain_navy.webp",
+      "source": "main",
+      "corners": [
+        [1478, 775],
+        [1835, 735],
+        [1815, 1118],
+        [1448, 1104]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.2,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": false,
+      "wb_bgr": [1.14, 0.95, 0.82],
+      "gain": 0.72,
+      "gamma": 1.24,
+      "quality": 86
+    }
+  ],
+  "atlasPatches": [
+    {
+      "id": "class_mint_ceiling_led",
+      "source": "main",
+      "corners": [
+        [1155, 24],
+        [1908, 196],
+        [1675, 598],
+        [1142, 548]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.15
+    },
+    {
+      "id": "class_mint_cove",
+      "source": "main",
+      "corners": [
+        [10, 120],
+        [880, 500],
+        [880, 575],
+        [10, 275]
+      ],
+      "size": [512, 128],
+      "flattenLighting": 0.25
+    },
+    {
+      "id": "class_ceiling_white",
+      "source": "main",
+      "corners": [
+        [260, 15],
+        [1120, 25],
+        [1120, 540],
+        [640, 310]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.4
+    },
+    {
+      "id": "class_window_front",
+      "source": "main",
+      "corners": [
+        [1362, 795],
+        [1468, 785],
+        [1426, 1084],
+        [1336, 1080]
+      ],
+      "size": [256, 384]
+    },
+    {
+      "id": "class_desk_white_top",
+      "source": "main",
+      "corners": [
+        [855, 1246],
+        [1032, 1280],
+        [992, 1344],
+        [818, 1296]
+      ],
+      "size": [512, 256],
+      "flattenLighting": 0.35,
+      "gain": 1.06
+    },
+    {
+      "id": "class_desk_leg_white",
+      "source": "main",
+      "corners": [
+        [1036, 1412],
+        [1072, 1412],
+        [1072, 1715],
+        [1036, 1715]
+      ],
+      "size": [64, 256],
+      "flattenLighting": 0.25
+    },
+    {
+      "id": "class_chair_black",
+      "source": "main",
+      "corners": [
+        [355, 1320],
+        [568, 1320],
+        [588, 1455],
+        [358, 1455]
+      ],
+      "size": [256, 192],
+      "gain": 1.25,
+      "gamma": 0.85
+    },
+    {
+      "id": "class_column_white",
+      "source": "main",
+      "corners": [
+        [925, 615],
+        [992, 635],
+        [992, 995],
+        [925, 990]
+      ],
+      "size": [128, 512],
+      "flattenLighting": 0.25
+    },
+    {
+      "id": "class_wood_door",
+      "source": "corridor",
+      "corners": [
+        [1158, 610],
+        [1325, 516],
+        [1254, 1368],
+        [1118, 1296]
+      ],
+      "size": [384, 768],
+      "gain": 1.38,
+      "gamma": 0.78
+    },
+    {
+      "id": "class_drawer_white",
+      "source": "main",
+      "corners": [
+        [262, 1265],
+        [385, 1265],
+        [385, 1435],
+        [262, 1435]
+      ],
+      "size": [192, 256],
+      "gain": 1.2,
+      "gamma": 0.88
+    }
+  ],
+  "cutouts": [
+    {
+      "id": "class_wall_fan",
+      "filename": "class_wall_fan.webp",
+      "source": "main",
+      "corners": [
+        [532, 622],
+        [705, 622],
+        [705, 792],
+        [532, 792]
+      ],
+      "size": [256, 256],
+      "maskMode": "polygon",
+      "maskParams": {
+        "normalized": true,
+        "points": [
+          [0.45, 0.08],
+          [0.7, 0.08],
+          [0.9, 0.22],
+          [0.95, 0.45],
+          [0.88, 0.68],
+          [0.68, 0.82],
+          [0.44, 0.82],
+          [0.36, 0.94],
+          [0.14, 0.94],
+          [0.06, 0.66],
+          [0.1, 0.36],
+          [0.24, 0.16]
+        ],
+        "featherPx": 1.2
+      },
+      "quality": 86
+    }
+  ]
+}

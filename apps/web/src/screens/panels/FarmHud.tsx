@@ -903,7 +903,7 @@ export function FarmHud({ me }: { me: Me }) {
 
       if (target.kind === 'helper' || target.kind === 'scarecrow') {
         play('pop');
-        setPanel('farm-helpers');
+        useUi.getState().openNpcDialogue(String(target.id));
         return;
       }
 
@@ -911,7 +911,11 @@ export function FarmHud({ me }: { me: Me }) {
         play('farm_boat_horn');
         const boatId = (target.meta?.boatId ?? target.id) as MerchantBoatId | undefined;
         useFarmUi.getState().setActiveMarketBoatId(boatId ?? null);
-        setPanel('farm-market');
+        if (boatId) {
+          useUi.getState().openNpcDialogue(boatId, { openShop: true });
+        } else {
+          setPanel('farm-market');
+        }
         return;
       }
 
@@ -1128,7 +1132,7 @@ export function FarmHud({ me }: { me: Me }) {
       ) {
         return;
       }
-      if (panel || activity || document.querySelector('.backdrop')) return;
+      if (panel || activity || useUi.getState().activeDialogue || document.querySelector('.backdrop')) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.key === 'Escape') {
