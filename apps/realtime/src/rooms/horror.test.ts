@@ -597,6 +597,18 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
       // Quick radio ping broadcasts to all teammates!
       joined[1]!.send('horror:quick_chat', { kind: 'regroup' });
       await expect.poll(() => (snapshots.get('coop_u1')?.pings.length ?? 0) > 0).toBe(true);
+
+      // Late-mounting client simulation: sending `horror:sync` immediately re-delivers both `horror:init` and `horror:snapshot`
+      let syncInitSeed = 0;
+      let syncSnapPhase: string | null = null;
+      joined[0]!.onMessage('horror:init', (ev: { seed?: number }) => {
+        syncInitSeed = ev.seed ?? 0;
+      });
+      joined[0]!.onMessage('horror:snapshot', (snap) => {
+        syncSnapPhase = (snap as HorrorSnapshot).phase;
+      });
+      joined[0]!.send('horror:sync', {});
+      await expect.poll(() => syncInitSeed > 0 && syncSnapPhase === 'FLOOR1_QUIET').toBe(true);
     } finally {
       for (const r of joined) {
         try {

@@ -470,7 +470,7 @@ export class HorrorScareRunner {
     const flickerActive = now < this.flickerBurstUntilMs;
     for (const [f, built] of floors.entries()) {
       if (f > 3) continue;
-      const basePower = f === 1 ? (breakerOn ? 0.92 : 0.1) : 0.76;
+      const basePower = f === 1 ? (breakerOn ? 1.05 : 0.24) : 0.9;
       for (let i = 0; i < built.ceilingLights.length; i++) {
         const pt = built.ceilingLights[i]!;
         const tube = built.fluorescentEmissives[i];
@@ -485,8 +485,8 @@ export class HorrorScareRunner {
             mult *= 0.15;
           }
         }
-        pt.intensity = 1.15 * mult;
-        if (tube) tube.emissiveIntensity = 0.72 * mult;
+        pt.intensity = 1.65 * mult;
+        if (tube) tube.emissiveIntensity = 0.92 * mult;
       }
 
       // Decorative wall clock runs backwards smoothly!

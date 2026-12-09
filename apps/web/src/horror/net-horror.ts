@@ -142,13 +142,38 @@ export class ColyseusHorrorTransport implements HorrorTransport {
 
   public connect(handlers: HorrorTransportHandlers): () => void {
     const offs: Array<() => void> = [];
+    let gotSnapshot = false;
+    let syncTimer: number | null = null;
+    let syncAttempts = 0;
+
+    const clearSyncTimer = () => {
+      if (syncTimer !== null) {
+        clearInterval(syncTimer);
+        syncTimer = null;
+      }
+    };
+
+    const requestSync = () => {
+      try {
+        this.room.send('horror:sync', {});
+      } catch {
+        clearSyncTimer();
+      }
+    };
+
     const bind = <T>(type: string, fn: (data: T) => void) => {
       const off = this.room.onMessage<T>(type, fn);
       if (typeof off === 'function') offs.push(off);
     };
 
     bind<HorrorInitEvent>('horror:init', handlers.onInit);
-    bind<HorrorSnapshot>('horror:snapshot', handlers.onSnapshot);
+    bind<HorrorSnapshot>('horror:snapshot', (snap) => {
+      if (!gotSnapshot) {
+        gotSnapshot = true;
+        clearSyncTimer();
+      }
+      handlers.onSnapshot(snap);
+    });
     bind<HorrorScareEvent>('horror:scare', handlers.onScare);
     bind<HorrorInteractResultEvent>('horror:interact_result', handlers.onInteractResult);
     bind<HorrorKeypadResultEvent>('horror:keypad_result', handlers.onKeypadResult);
@@ -161,7 +186,19 @@ export class ColyseusHorrorTransport implements HorrorTransport {
     bind<HorrorCorrectPosEvent>('horror:correct_pos', handlers.onCorrectPos);
     bind<{ reason: string }>('horror:abandoned', handlers.onAbandoned);
 
+    // Explicitly request initial init + snapshot in case onJoin() fired before HorrorCanvas finished lazy-loading.
+    requestSync();
+    syncTimer = window.setInterval(() => {
+      if (gotSnapshot || syncAttempts >= 15) {
+        clearSyncTimer();
+        return;
+      }
+      syncAttempts += 1;
+      requestSync();
+    }, 1_200);
+
     return () => {
+      clearSyncTimer();
       for (const off of offs) off();
     };
   }
