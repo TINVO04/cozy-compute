@@ -1,0 +1,306 @@
+{
+  "version": 1,
+  "floorId": "tang1",
+  "roomId": "khu-bep-phong-sau",
+  "displayName": "Khu bếp & Phòng sau (Pantry)",
+  "notes": "4-corner homography specs calibrated on vietdevpro/tang1/satcauthangnhinxuongcuoiphong.jpg (1920x2560) — Round-2 visual polish pass (dark charcoal fridge, neutral white ceiling, dustpan-free cyan back door, separate desk & hutch faces).",
+  "sources": {
+    "main": {
+      "path": "vietdevpro/tang1/satcauthangnhinxuongcuoiphong.jpg",
+      "profile": "pantry_dark_cyan"
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 84
+  },
+  "atlasPatches": [
+    {
+      "id": "cyan_door_leaf",
+      "source": "main",
+      "corners": [
+        [612, 772],
+        [818, 800],
+        [810, 1296],
+        [610, 1316]
+      ],
+      "size": [384, 768]
+    },
+    {
+      "id": "door_black_frame",
+      "source": "main",
+      "corners": [
+        [584, 770],
+        [608, 772],
+        [608, 1310],
+        [584, 1310]
+      ],
+      "size": [64, 256],
+      "gain": 0.65,
+      "sat_scale": 0.3
+    },
+    {
+      "id": "shutter_box",
+      "source": "main",
+      "corners": [
+        [232, 472],
+        [910, 618],
+        [902, 794],
+        [258, 708]
+      ],
+      "size": [768, 256],
+      "wb_bgr": [1.02, 1.01, 0.92],
+      "sat_scale": 0.35
+    },
+    {
+      "id": "back_wall_led",
+      "source": "main",
+      "corners": [
+        [560, 290],
+        [1220, 505],
+        [1210, 740],
+        [925, 650]
+      ],
+      "size": [768, 320],
+      "wb_bgr": [1.02, 1.01, 0.92],
+      "sat_scale": 0.35
+    },
+    {
+      "id": "right_wall_upper",
+      "source": "main",
+      "corners": [
+        [1390, 290],
+        [1908, 10],
+        [1885, 1140],
+        [1375, 1060]
+      ],
+      "size": [768, 640],
+      "flattenLighting": 0.25,
+      "wb_bgr": [1.02, 1.01, 0.92],
+      "sat_scale": 0.35
+    },
+    {
+      "id": "pantry_ceiling",
+      "source": "main",
+      "corners": [
+        [140, 0],
+        [1760, 0],
+        [1380, 460],
+        [60, 145]
+      ],
+      "size": [768, 512],
+      "flattenLighting": 0.3,
+      "wb_bgr": [1.05, 1.03, 0.85],
+      "sat_scale": 0.18
+    },
+    {
+      "id": "fridge_side",
+      "source": "main",
+      "corners": [
+        [8, 920],
+        [452, 945],
+        [502, 2035],
+        [8, 2065]
+      ],
+      "size": [512, 1024],
+      "flattenLighting": 0.35,
+      "wb_bgr": [1.04, 1.02, 0.88],
+      "gain": 0.56,
+      "gamma": 1.38,
+      "sat_scale": 0.28
+    },
+    {
+      "id": "fridge_front",
+      "source": "main",
+      "corners": [
+        [468, 940],
+        [536, 944],
+        [596, 2035],
+        [514, 2035]
+      ],
+      "size": [256, 1024],
+      "flattenLighting": 0.25,
+      "wb_bgr": [1.04, 1.02, 0.9],
+      "gain": 0.62,
+      "gamma": 1.28,
+      "sat_scale": 0.28
+    },
+    {
+      "id": "fridge_top_dark",
+      "source": "main",
+      "corners": [
+        [60, 1400],
+        [400, 1400],
+        [400, 1850],
+        [60, 1850]
+      ],
+      "size": [256, 256],
+      "flattenLighting": 0.4,
+      "wb_bgr": [1.04, 1.02, 0.88],
+      "gain": 0.52,
+      "gamma": 1.42,
+      "sat_scale": 0.22
+    },
+    {
+      "id": "desk_hutch_upper",
+      "source": "main",
+      "corners": [
+        [972, 1014],
+        [1162, 1030],
+        [1160, 1205],
+        [968, 1202]
+      ],
+      "size": [512, 320]
+    },
+    {
+      "id": "desk_lower_front",
+      "source": "main",
+      "corners": [
+        [968, 1205],
+        [1160, 1208],
+        [1156, 1420],
+        [964, 1412]
+      ],
+      "size": [512, 320]
+    },
+    {
+      "id": "desk_side_cabinet",
+      "source": "main",
+      "corners": [
+        [845, 1152],
+        [932, 1168],
+        [928, 1388],
+        [842, 1365]
+      ],
+      "size": [192, 320]
+    },
+    {
+      "id": "corkboard_face",
+      "source": "main",
+      "corners": [
+        [1218, 872],
+        [1368, 914],
+        [1338, 1218],
+        [1188, 1205]
+      ],
+      "size": [384, 512]
+    },
+    {
+      "id": "corkboard_frame",
+      "source": "main",
+      "corners": [
+        [1150, 1215],
+        [1205, 1215],
+        [1195, 1430],
+        [1142, 1430]
+      ],
+      "size": [64, 256],
+      "sat_scale": 0.25
+    },
+    {
+      "id": "kitchen_counter_front",
+      "source": "main",
+      "corners": [
+        [1325, 1165],
+        [1855, 1272],
+        [1815, 1488],
+        [1318, 1345]
+      ],
+      "size": [768, 320]
+    },
+    {
+      "id": "kitchen_backsplash",
+      "source": "main",
+      "corners": [
+        [1340, 1045],
+        [1875, 1125],
+        [1860, 1265],
+        [1325, 1165]
+      ],
+      "size": [768, 192]
+    },
+    {
+      "id": "pantry_wall_clean",
+      "source": "main",
+      "corners": [
+        [1430, 420],
+        [1850, 320],
+        [1840, 960],
+        [1420, 960]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.35,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "wb_bgr": [1.02, 1.01, 0.92],
+      "sat_scale": 0.32
+    },
+    {
+      "id": "floor_cyan_glow",
+      "source": "main",
+      "corners": [
+        [588, 1455],
+        [885, 1455],
+        [875, 1860],
+        [595, 1850]
+      ],
+      "size": [512, 512]
+    }
+  ],
+  "standaloneTextures": [
+    {
+      "id": "floor_pantry_tile",
+      "filename": "floor_pantry_tile.webp",
+      "source": "main",
+      "corners": [
+        [890, 1500],
+        [1590, 1545],
+        [1545, 2440],
+        [660, 2375]
+      ],
+      "size": [768, 768],
+      "flattenLighting": 0.25,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "quality": 85
+    }
+  ],
+  "cutouts": [
+    {
+      "id": "water_jug_pantry",
+      "filename": "water_jug_pantry.webp",
+      "source": "main",
+      "corners": [
+        [18, 2005],
+        [418, 2005],
+        [418, 2555],
+        [18, 2555]
+      ],
+      "size": [384, 512],
+      "maskMode": "polygon",
+      "maskParams": {
+        "normalized": true,
+        "points": [
+          [0.34, 0.04],
+          [0.54, 0.04],
+          [0.6, 0.14],
+          [0.86, 0.28],
+          [0.95, 0.45],
+          [0.94, 0.82],
+          [0.8, 0.96],
+          [0.24, 0.96],
+          [0.08, 0.8],
+          [0.06, 0.44],
+          [0.16, 0.24],
+          [0.3, 0.14]
+        ],
+        "featherPx": 1.5
+      },
+      "quality": 86
+    }
+  ]
+}

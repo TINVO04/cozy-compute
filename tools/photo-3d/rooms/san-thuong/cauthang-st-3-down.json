@@ -1,0 +1,33 @@
+{
+  "roomId": "cauthang-st-3-down",
+  "floorId": "san-thuong",
+  "description": "Nested descending Flight 2 staircase & watertight lower stairwell shaft on Sân Thượng connecting back down to Floor 3 (`tang3`) with >=14mm co-mount clearance (0 Z-fighting).",
+  "sources": {
+    "flight2_skylight": {
+      "path": "C:\\Users\\Bao\\.gemini\\antigravity\\brain\\3ef8ea4e-f7f3-4bfb-be41-68a758865207\\.user_uploaded\\media_1796808948574_3dc0e994.jpg",
+      "profile": "none"
+    },
+    "flight2_door": {
+      "path": "C:\\Users\\Bao\\.gemini\\antigravity\\brain\\3ef8ea4e-f7f3-4bfb-be41-68a758865207\\.user_uploaded\\media_1796808957113_02fabb4e.jpg",
+      "profile": "none"
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 86
+  },
+  "standaloneTextures": [
+    {
+      "id": "granite_step",
+      "filename": "granite_step.webp",
+      "size": [512, 512]
+    },
+    {
+      "id": "stair_wall_cool",
+      "filename": "stair_wall_cool.webp",
+      "size": [512, 512]
+    }
+  ]
+}

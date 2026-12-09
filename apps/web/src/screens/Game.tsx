@@ -1,7 +1,7 @@
-import { VehicleShopPanel } from './panels/VehicleShopPanel';
 import { VehicleControls } from './panels/VehicleControls';
 import { ShowroomHud } from './panels/ShowroomHud';
 import { ResidentPanel } from './panels/ResidentPanel';
+import { SwordShopPanel } from './panels/SwordShopPanel';
 import { FISH, FISHING_RODS, OCEAN_ZONES, ZONES, type ZoneId } from '@cozy/game-data';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -32,7 +32,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { avatarPortrait } from '../art/avatar';
 import { MartialHud } from './panels/MartialHud';
@@ -61,9 +61,7 @@ import { ApartmentsPanel } from './panels/ApartmentsPanel';
 import { EventsPanel } from './panels/EventsPanel';
 import { LedgerPanel } from './panels/LedgerPanel';
 import { PlayerCardModal } from './panels/PlayerCard';
-import { ShopPanel } from './panels/ShopPanel';
-import { FishingShopPanel } from './panels/FishingShopPanel';
-import { SwordShopPanel } from './panels/SwordShopPanel';
+import { NpcDialogueStage } from './panels/NpcDialogueStage';
 import { BackpackPanel } from './panels/BackpackPanel';
 import { FishCompendium } from './panels/FishCompendium';
 import { BidaArenaPanel } from './panels/BidaArenaPanel';
@@ -71,7 +69,6 @@ import { CyberNetPcPanel } from './panels/CyberNetPcPanel';
 import { FarmPasswordModal } from './panels/FarmPasswordModal';
 import { FarmPlotModal } from './panels/FarmPlotModal';
 import { FarmSiloPanel } from './panels/FarmSiloPanel';
-import { FarmShopPanel } from './panels/FarmShopPanel';
 import { FarmHud } from './panels/FarmHud';
 import { FarmBarnPanel } from './panels/FarmBarnPanel';
 import { FarmArtisanPanel } from './panels/FarmArtisanPanel';
@@ -79,12 +76,14 @@ import { FarmOrderBoardPanel } from './panels/FarmOrderBoardPanel';
 import { FarmUpgradesPanel } from './panels/FarmUpgradesPanel';
 import { FarmTractorPanel } from './panels/FarmTractorPanel';
 import { FarmHelpersPanel } from './panels/FarmHelpersPanel';
-import { FarmFloatingMarketPanel } from './panels/FarmFloatingMarketPanel';
 import { AdminWeatherModal } from './admin/AdminWeatherModal';
 import { Sidebar } from './Sidebar';
 import { Brand } from './Brand';
 import { CaveHud } from './panels/CaveHud';
+import { VIETPRODEV_TOUR_ROUTE } from '../tour/tour-bridge';
 import { Button, CoinIcon, ConfirmDialog, Spinner, toastError } from '../ui/primitives';
+
+const HorrorCanvas = lazy(() => import('../horror/HorrorCanvas'));
 
 const EMOTES = [
   ['wave', '👋', 'Vẫy tay'],
@@ -102,6 +101,7 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
   const panel = useUi((s) => s.panel);
   const setPanel = useUi((s) => s.setPanel);
   const activity = useUi((s) => s.activity);
+  const activeDialogue = useUi((s) => s.activeDialogue);
   const room = useUi((s) => s.room);
   const [weatherModalOpen, setWeatherModalOpen] = useState(false);
   const [mobileSocialOpen, setMobileSocialOpen] = useState(false);
@@ -202,9 +202,10 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
   // Keyboard shortcuts for non-game UI.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (room.kind === 'horror') return;
       const el = document.activeElement;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
-      if (document.querySelector('.backdrop')) return;
+      if (document.querySelector('.backdrop') || useUi.getState().activeDialogue) return;
       if (e.key === 'Enter' && !panel && !activity) {
         e.preventDefault();
         document.getElementById('chat-input')?.focus();
@@ -228,9 +229,11 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
     return () => window.removeEventListener('keydown', onKey);
   }, [panel, activity, setPanel, room.kind, stashHeldItem]);
 
+  const isHorror = room.kind === 'horror';
+
   return (
     <div className="shell">
-      {!me.emailVerified ? (
+      {!isHorror && !me.emailVerified ? (
         <div className="verify-banner" role="status">
           <span className="verify-banner-msg">
             <AlertTriangle size={15} aria-hidden="true" />
@@ -241,43 +244,63 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
           </button>
         </div>
       ) : null}
-      <TopBar
-        me={me}
-        onSignedOut={onSignedOut}
-        onOpenWeatherModal={() => setWeatherModalOpen(true)}
-        mobileSocialOpen={mobileSocialOpen}
-        onToggleMobileSocial={() => setMobileSocialOpen((v) => !v)}
-      />
+      {!isHorror ? (
+        <TopBar
+          me={me}
+          onSignedOut={onSignedOut}
+          onOpenWeatherModal={() => setWeatherModalOpen(true)}
+          mobileSocialOpen={mobileSocialOpen}
+          onToggleMobileSocial={() => setMobileSocialOpen((v) => !v)}
+        />
+      ) : null}
       <div className="stage">
         <main className="world" aria-label={room.label}>
           <GameCanvas />
-          {room.kind === 'martial' ? <MartialHud /> : null}
-          {room.kind === 'cave' ? <CaveHud /> : null}
-          {isFarmRoomKind(room.kind) ? <FarmHud me={me} /> : null}
-          <WorldHud
-            me={me}
-            onOpenWeatherModal={() => setWeatherModalOpen(true)}
-            onStashHeldItem={() => void stashHeldItem()}
-          />
-          <InteriorVenueHud />
-          {room.kind === 'showroom' ? <ShowroomHud /> : null}
-          {activity === 'fishing' ? <FishingActivity /> : null}
-          {activity === 'cafe' ? <CafeActivity /> : null}
+          {isHorror ? (
+            <Suspense
+              fallback={
+                <div className="full-loader">
+                  <Spinner />
+                </div>
+              }
+            >
+              <HorrorCanvas displayName={me.displayName} onExitToTown={() => void net.goTown('horror')} />
+            </Suspense>
+          ) : null}
+          {!isHorror && room.kind === 'martial' ? <MartialHud /> : null}
+          {!isHorror && room.kind === 'cave' ? <CaveHud /> : null}
+          {!isHorror && isFarmRoomKind(room.kind) ? <FarmHud me={me} /> : null}
+          {!isHorror ? (
+            <WorldHud
+              me={me}
+              onOpenWeatherModal={() => setWeatherModalOpen(true)}
+              onStashHeldItem={() => void stashHeldItem()}
+            />
+          ) : null}
+          {!isHorror ? <InteriorVenueHud /> : null}
+          {!isHorror && room.kind === 'showroom' ? <ShowroomHud /> : null}
+          {!isHorror && activity === 'fishing' ? <FishingActivity /> : null}
+          {!isHorror && activity === 'cafe' ? <CafeActivity /> : null}
           <ConnectionOverlay />
-          {room.kind === 'apartment' && room.ownerId === me.id ? <ApartmentEditor /> : null}
-          {room.kind === 'apartment' && room.ownerId && room.ownerId !== me.id ? (
+          {!isHorror && room.kind === 'apartment' && room.ownerId === me.id ? <ApartmentEditor /> : null}
+          {!isHorror && room.kind === 'apartment' && room.ownerId && room.ownerId !== me.id ? (
             <ApartmentGuestView key={room.ownerId} ownerId={room.ownerId} />
           ) : null}
-          {panel === 'shop-vehicles' ? <VehicleShopPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'shop-fashion' ? <ShopPanel kind="clothing" onClose={closePanel} /> : null}
-          {panel === 'shop-furniture' ? <ShopPanel kind="furniture" onClose={closePanel} /> : null}
-          {panel === 'shop-rods' ? <FishingShopPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'shop-swords' ? <SwordShopPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'backpack' ? <BackpackPanel me={me} initialTab="backpack" onClose={closePanel} /> : null}
-          {panel === 'tackle' ? <BackpackPanel me={me} initialTab="tackle" onClose={closePanel} /> : null}
-          {panel === 'wardrobe' ? <BackpackPanel me={me} initialTab="wardrobe" onClose={closePanel} /> : null}
-          {panel === 'profile' ? <BackpackPanel me={me} initialTab="profile" onClose={closePanel} /> : null}
-          {(['resident', 'farm-care', 'kitchen', 'aquarium'] as const).some((p) => p === panel) ? (
+          {!isHorror && panel === 'shop-swords' ? <SwordShopPanel me={me} onClose={closePanel} /> : null}
+          {!isHorror && panel === 'backpack' ? (
+            <BackpackPanel me={me} initialTab="backpack" onClose={closePanel} />
+          ) : null}
+          {!isHorror && panel === 'tackle' ? (
+            <BackpackPanel me={me} initialTab="tackle" onClose={closePanel} />
+          ) : null}
+          {!isHorror && panel === 'wardrobe' ? (
+            <BackpackPanel me={me} initialTab="wardrobe" onClose={closePanel} />
+          ) : null}
+          {!isHorror && panel === 'profile' ? (
+            <BackpackPanel me={me} initialTab="profile" onClose={closePanel} />
+          ) : null}
+          {!isHorror &&
+          (['resident', 'farm-care', 'kitchen', 'aquarium'] as const).some((p) => p === panel) ? (
             <ResidentPanel
               key={panel}
               me={me}
@@ -293,29 +316,32 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
               onClose={closePanel}
             />
           ) : null}
-          {panel === 'events' ? <EventsPanel onClose={closePanel} /> : null}
-          {panel === 'daily' ? <DailyQuestsPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'apartments' ? <ApartmentsPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'ledger' ? <LedgerPanel onClose={closePanel} /> : null}
-          {panel === 'fishdex' ? <FishCompendium onClose={closePanel} /> : null}
-          {panel === 'bida' ? <BidaArenaPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'cybernet' ? <CyberNetPcPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'farm-password' ? <FarmPasswordModal onClose={closePanel} /> : null}
-          {panel === 'farm-plot' ? <FarmPlotModal me={me} onClose={closePanel} /> : null}
-          {panel === 'farm-silo' ? <FarmSiloPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'farm-shop' ? <FarmShopPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'farm-barn' ? <FarmBarnPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'farm-artisan' ? <FarmArtisanPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'farm-orders' ? <FarmOrderBoardPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'farm-upgrades' ? <FarmUpgradesPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'farm-tractor' ? <FarmTractorPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'farm-helpers' ? <FarmHelpersPanel me={me} onClose={closePanel} /> : null}
-          {panel === 'farm-market' ? <FarmFloatingMarketPanel me={me} onClose={closePanel} /> : null}
+          {!isHorror && panel === 'events' ? <EventsPanel onClose={closePanel} /> : null}
+          {!isHorror && panel === 'daily' ? <DailyQuestsPanel me={me} onClose={closePanel} /> : null}
+          {!isHorror && panel === 'apartments' ? <ApartmentsPanel me={me} onClose={closePanel} /> : null}
+          {!isHorror && panel === 'ledger' ? <LedgerPanel onClose={closePanel} /> : null}
+          {!isHorror && panel === 'fishdex' ? <FishCompendium onClose={closePanel} /> : null}
+          {!isHorror && panel === 'bida' ? <BidaArenaPanel me={me} onClose={closePanel} /> : null}
+          {!isHorror && panel === 'cybernet' ? <CyberNetPcPanel me={me} onClose={closePanel} /> : null}
+          {!isHorror && panel === 'farm-password' ? <FarmPasswordModal onClose={closePanel} /> : null}
+          {!isHorror && panel === 'farm-plot' ? <FarmPlotModal me={me} onClose={closePanel} /> : null}
+          {!isHorror && panel === 'farm-silo' ? <FarmSiloPanel me={me} onClose={closePanel} /> : null}
+          {!isHorror && panel === 'farm-barn' ? <FarmBarnPanel me={me} onClose={closePanel} /> : null}
+          {!isHorror && panel === 'farm-artisan' ? <FarmArtisanPanel me={me} onClose={closePanel} /> : null}
+          {!isHorror && panel === 'farm-orders' ? <FarmOrderBoardPanel me={me} onClose={closePanel} /> : null}
+          {!isHorror && panel === 'farm-upgrades' ? <FarmUpgradesPanel me={me} onClose={closePanel} /> : null}
+          {!isHorror && panel === 'farm-tractor' ? <FarmTractorPanel me={me} onClose={closePanel} /> : null}
+          {!isHorror && panel === 'farm-helpers' ? <FarmHelpersPanel me={me} onClose={closePanel} /> : null}
+          {!isHorror && activeDialogue ? <NpcDialogueStage me={me} /> : null}
         </main>
-        <Sidebar me={me} mobileOpen={mobileSocialOpen} onCloseMobile={() => setMobileSocialOpen(false)} />
+        {!isHorror ? (
+          <Sidebar me={me} mobileOpen={mobileSocialOpen} onCloseMobile={() => setMobileSocialOpen(false)} />
+        ) : null}
       </div>
-      <PlayerCardModal />
-      {weatherModalOpen ? <AdminWeatherModal onClose={() => setWeatherModalOpen(false)} /> : null}
+      {!isHorror ? <PlayerCardModal /> : null}
+      {!isHorror && weatherModalOpen ? (
+        <AdminWeatherModal onClose={() => setWeatherModalOpen(false)} />
+      ) : null}
     </div>
   );
 }
@@ -673,7 +699,10 @@ const ZONE_ACTIONS: Partial<Record<ZoneId, { cta: string; hint: string }>> = {
     cta: 'Mở Trạm Sôi Nổi',
     hint: 'Nhận thưởng Nhiệm vụ ngày, Mở 4 Rương Năng Động & Giữ lửa chuyên cần',
   },
-  vietprodev: { cta: 'Vào công ty', hint: 'Công ty VietProDev · Trực chiến Cứu Server Sprint nhận thưởng' },
+  vietprodev: {
+    cta: 'Vào Ca Đêm (3D Kinh Dị)',
+    hint: 'Công Ty VietProDev · Sự cố SEV-1 lúc 02:14 SA · Sinh tồn Solo hoặc Co-op tối đa 4 người',
+  },
   dntu: { cta: 'Vào trường ĐH', hint: 'Đại học Công nghệ Đồng Nai · Vấn đáp Học Bổng Sinh Viên' },
   comga: { cta: 'Vào quán Cơm Gà', hint: 'Cơm Gà Xối Mỡ 68 Biên Hòa · Phụ bếp xối mỡ da giòn' },
   bida: { cta: 'Vào quán Bida', hint: 'CLB Bida H2S Trảng Dài Biên Hòa (Giao lưu 1v1)' },
@@ -707,6 +736,7 @@ function WorldHud({
   onOpenWeatherModal: () => void;
   onStashHeldItem: () => void;
 }) {
+  const navigate = useNavigate();
   const currentHeldInfo = useMemo(() => {
     if (me.appearance?.heldFish) {
       const fish = FISH.find((f) => f.id === me.appearance.heldFish?.speciesId);
@@ -729,6 +759,7 @@ function WorldHud({
   const room = useUi((s) => s.room);
   const panel = useUi((s) => s.panel);
   const activity = useUi((s) => s.activity);
+  const activeDialogue = useUi((s) => s.activeDialogue);
   const delivery = useUi((s) => s.delivery);
   const zoom = useUi((s) => s.zoom);
   const weather = useUi((s) => s.weather);
@@ -811,8 +842,9 @@ function WorldHud({
         return setPanel('events');
       case 'ai_kiosk':
         return setPanel('daily');
-      case 'vietprodev':
-        return void net.goCompany('Văn Phòng VietProDev');
+      case 'vietprodev': {
+        return void net.goHorror({ mode: 'solo', label: 'VietProDev — Ca Đêm (3D)' });
+      }
       case 'dntu':
         return void net.goUniversity('Đại Học Công Nghệ Đồng Nai (DNTU)');
       case 'comga':
@@ -834,8 +866,8 @@ function WorldHud({
       const el = document.activeElement;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
       const s = worldKeyStateRef.current;
-      if (s.panel || s.activity || document.querySelector('.backdrop')) return;
       const uiState = useUi.getState();
+      if (s.panel || s.activity || uiState.activeDialogue || document.querySelector('.backdrop')) return;
       const activeRoom = activeWorldScene?.scene.key ?? s.roomKind;
       const caveFloor = useCave.getState().snapshot?.floor ?? 0;
       if (isKeyBoundToActiveSkill(e.key, uiState.skillKeybinds, activeRoom, caveFloor, e.code)) return;
@@ -888,7 +920,6 @@ function WorldHud({
             </span>
           </button>
           {room.kind === 'apartment' ||
-          room.kind === 'company' ||
           room.kind === 'university' ||
           room.kind === 'comga' ||
           room.kind === 'bida' ||
@@ -919,7 +950,7 @@ function WorldHud({
 
       <div className="hud-bottom">
         {delivery ? <DeliveryHud /> : null}
-        {action && !activity && !panel && !(delivery && !deliveringHere) ? (
+        {action && !activity && !panel && !activeDialogue && !(delivery && !deliveringHere) ? (
           <div className="prompt" role="status">
             <div className="prompt-main">
               <div className="prompt-icon" aria-hidden="true">
@@ -965,6 +996,25 @@ function WorldHud({
                     </Button>
                   </>
                 )}
+              </div>
+            ) : zone === 'vietprodev' && room.kind === 'town' ? (
+              <div className="prompt-actions">
+                <Button variant="primary" onClick={runAction}>
+                  <span className="kbd">E</span>
+                  <span>{action.cta}</span>
+                </Button>
+                <Button
+                  variant="reward"
+                  onClick={() => {
+                    play('click');
+                    void net.goHorror({ mode: 'coop' });
+                  }}
+                >
+                  <span>Co-op (1–4 người)</span>
+                </Button>
+                <Button variant="secondary" onClick={() => navigate(VIETPRODEV_TOUR_ROUTE)}>
+                  <span>Tham quan ban ngày 3D</span>
+                </Button>
               </div>
             ) : (
               <div className="prompt-actions">

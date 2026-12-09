@@ -19,6 +19,7 @@ export function MartialHud() {
   const [collapsed, setCollapsed] = useState(false);
   const [keybindOpen, setKeybindOpen] = useState(false);
   const panel = useUi((s) => s.panel);
+  const activeDialogue = useUi((s) => s.activeDialogue);
   const skillKeybinds = useUi((s) => s.skillKeybinds);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -27,9 +28,12 @@ export function MartialHud() {
     const offRoom = net.onRoom((room) => {
       if (room.name === 'martial') send('sync');
     });
+    const onOpenMenu = () => setOpen(true);
+    window.addEventListener('cozy:open-martial-menu', onOpenMenu);
     return () => {
       off();
       offRoom();
+      window.removeEventListener('cozy:open-martial-menu', onOpenMenu);
     };
   }, []);
   useEffect(() => {
@@ -40,6 +44,7 @@ export function MartialHud() {
         el?.matches('input, textarea, select') ||
         el?.isContentEditable ||
         panel ||
+        activeDialogue ||
         keybindOpen ||
         e.repeat
       ) {
@@ -82,7 +87,7 @@ export function MartialHud() {
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [open, panel, keybindOpen, skillKeybinds]);
+  }, [open, panel, activeDialogue, keybindOpen, skillKeybinds]);
   const sid = net.room?.sessionId;
   const me = state?.fighters.find((f) => f.sid === sid);
   const match = state?.match;

@@ -215,7 +215,7 @@ export function DailyQuestsPanel({ onClose }: { onClose: () => void; me?: Me }) 
         void net.goCyberNet('Cyber Game HNT Trảng Dài');
         return;
       case 'company':
-        void net.goCompany('Văn Phòng VietProDev');
+        void net.goHorror({ mode: 'solo', label: 'VietProDev — Ca Đêm (3D)' });
         return;
       case 'university':
         void net.goUniversity('Đại Học Công Nghệ Đồng Nai (DNTU)');

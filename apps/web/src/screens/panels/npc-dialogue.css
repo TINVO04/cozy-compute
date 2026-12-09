@@ -1,0 +1,618 @@
+/* ==========================================================================
+   Stardew Valley Classic Wooden & Parchment NPC Dialogue + Left Shop Stage
+   ========================================================================== */
+
+.npc-stage {
+  --sdv-wood-dark: #4f2a13;
+  --sdv-wood-mid: #854b23;
+  --sdv-wood-light: #c18345;
+  --sdv-brass: #e4b554;
+  --sdv-brass-dark: #9c6f21;
+  --sdv-parchment: #fdf2da;
+  --sdv-parchment-2: #f4dfb4;
+  --sdv-parchment-border: #cfa76e;
+  --sdv-ink: #361d10;
+  --sdv-ink-muted: #6c462b;
+
+  position: absolute;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 14px 16px;
+  pointer-events: auto;
+}
+
+.npc-stage--talk {
+  background: linear-gradient(
+    to bottom,
+    rgba(24, 15, 10, 0.08) 0%,
+    rgba(24, 15, 10, 0.34) 56%,
+    rgba(24, 15, 10, 0.58) 100%
+  );
+  align-items: center;
+}
+
+.npc-stage--shop {
+  background: rgba(24, 15, 10, 0.44);
+  justify-content: stretch;
+}
+
+/* Corner gold brass rivets */
+.sdv-rivet {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle at 35% 35%,
+    #fff3c4 0%,
+    var(--sdv-brass) 55%,
+    var(--sdv-brass-dark) 100%
+  );
+  border: 1px solid var(--sdv-wood-dark);
+  z-index: 4;
+  pointer-events: none;
+}
+.sdv-rivet-tl {
+  top: 5px;
+  left: 5px;
+}
+.sdv-rivet-tr {
+  top: 5px;
+  right: 5px;
+}
+.sdv-rivet-bl {
+  bottom: 5px;
+  left: 5px;
+}
+.sdv-rivet-br {
+  bottom: 5px;
+  right: 5px;
+}
+
+/* ==========================================================================
+   MODE 1: 3-ZONE SHOP LAYOUT (Shop Left + Big Portrait Right + Dialogue Bottom)
+   ========================================================================== */
+
+.sdv-shop-layout {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.sdv-shop-top {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.sdv-shop-dock {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  background: linear-gradient(180deg, var(--sdv-wood-light) 0%, var(--sdv-wood-mid) 100%);
+  border: 3px solid var(--sdv-wood-dark);
+  border-radius: 16px;
+  padding: 8px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 240, 200, 0.42),
+    0 16px 38px rgba(18, 10, 5, 0.45);
+  display: flex;
+}
+
+.sdv-shop-dock-inner {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--sdv-parchment, #fdf2da);
+  border: 2px solid var(--sdv-wood-dark);
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.sdv-portrait-col {
+  flex: 0 0 clamp(196px, 21vw, 256px);
+  display: flex;
+  align-items: flex-end;
+}
+
+.sdv-bottom-row {
+  flex: 0 0 auto;
+}
+
+/* Embedded overrides so existing Panel & Modal shop UI fits snugly inside left dock */
+.panel--embedded,
+.modal--embedded {
+  position: static !important;
+  inset: auto !important;
+  transform: none !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--surface, #fffdfa) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+.panel--embedded > .panel-head,
+.modal--embedded > .modal-head {
+  flex-shrink: 0;
+  background: linear-gradient(180deg, #fdf6e7 0%, #f6e7c9 100%);
+  border-bottom: 2px solid #dfc59c;
+  padding: 12px 16px;
+}
+
+.panel--embedded > .panel-body,
+.modal--embedded > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto !important;
+  padding: 14px 16px;
+}
+
+.modal--embedded > .modal-foot {
+  flex-shrink: 0;
+  padding: 10px 16px;
+  border-top: 1px solid #e7d4b3;
+  background: #fcf6ea;
+}
+
+/* ==========================================================================
+   MODE 2: TALK-ONLY LAYOUT (Dialogue Left/Bottom + Prominent Portrait Right)
+   ========================================================================== */
+
+.sdv-talk-layout {
+  width: min(980px, 100%);
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  margin-bottom: 4px;
+  animation: sdvRiseIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sdv-talk-dialogue-col {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sdv-talk-portrait-col {
+  flex: 0 0 clamp(190px, 24vw, 248px);
+}
+
+/* ==========================================================================
+   PORTRAIT CARD (RIGHT SIDE — STARDEW WOODEN FRAME + NAMEPLATE)
+   ========================================================================== */
+
+.sdv-portrait-card {
+  position: relative;
+  width: 100%;
+  background: linear-gradient(180deg, var(--sdv-wood-light) 0%, var(--sdv-wood-mid) 100%);
+  border: 3px solid var(--sdv-wood-dark);
+  border-radius: 16px;
+  padding: 9px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 240, 200, 0.45),
+    0 18px 40px rgba(18, 10, 5, 0.48);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sdv-portrait-card.is-shop {
+  height: auto;
+  margin-top: auto;
+  justify-content: flex-end;
+}
+
+.sdv-portrait-card.is-animated {
+  animation: sdvPortraitPop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sdv-portrait-window {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: var(--sdv-parchment);
+  border: 2.5px solid var(--sdv-wood-dark);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: inset 0 2px 8px rgba(54, 29, 16, 0.22);
+  display: grid;
+  place-items: center;
+}
+
+.sdv-portrait-card.is-shop .sdv-portrait-window {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  height: auto;
+}
+
+.sdv-portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sdv-portrait-img.is-pixel {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  object-fit: cover;
+  background: #f6e7c7;
+}
+
+.sdv-mood-chip {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(253, 242, 218, 0.94);
+  border: 1.5px solid var(--sdv-wood-mid);
+  color: var(--sdv-ink);
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(36, 18, 9, 0.22);
+}
+
+.sdv-nameplate {
+  background: linear-gradient(180deg, var(--sdv-parchment) 0%, var(--sdv-parchment-2) 100%);
+  border: 2px solid var(--sdv-wood-dark);
+  border-radius: 10px;
+  padding: 8px 10px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sdv-npc-name {
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--sdv-ink);
+  line-height: 1.2;
+}
+
+.sdv-npc-role {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sdv-ink-muted);
+  line-height: 1.25;
+}
+
+/* ==========================================================================
+   BOTTOM DIALOGUE BOX (PARCHMENT IN WOODEN BEVEL FRAME)
+   ========================================================================== */
+
+.sdv-dialogue-box {
+  position: relative;
+  background: linear-gradient(180deg, var(--sdv-wood-light) 0%, var(--sdv-wood-mid) 100%);
+  border: 3px solid var(--sdv-wood-dark);
+  border-radius: 16px;
+  padding: 8px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 240, 200, 0.42),
+    0 18px 44px rgba(18, 10, 5, 0.5);
+  cursor: pointer;
+}
+
+.sdv-dialogue-box.is-shop {
+  cursor: default;
+}
+
+/* Inner parchment sheet effect */
+.sdv-dialogue-top,
+.sdv-dialogue-text,
+.sdv-dialogue-foot {
+  position: relative;
+  z-index: 1;
+  background: var(--sdv-parchment);
+  border-left: 2px solid var(--sdv-wood-dark);
+  border-right: 2px solid var(--sdv-wood-dark);
+}
+
+.sdv-dialogue-top {
+  border-top: 2px solid var(--sdv-wood-dark);
+  border-top-left-radius: 10px;
+  border-top-right-radius: 10px;
+  padding: 9px 14px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sdv-speaker-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sdv-speaker-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f5d89e;
+  border: 1.5px solid var(--sdv-wood-mid);
+  color: var(--sdv-ink);
+  font-size: 13px;
+}
+
+.sdv-location-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sdv-ink-muted);
+}
+
+.sdv-close-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1.5px solid var(--sdv-parchment-border);
+  background: #f9ead0;
+  color: var(--sdv-ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    transform 120ms ease;
+}
+
+.sdv-close-btn:hover {
+  background: #f1d4a4;
+}
+
+.sdv-close-btn kbd,
+.sdv-next-btn kbd,
+.sdv-quick-btn kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(79, 42, 19, 0.12);
+  border: 1px solid rgba(79, 42, 19, 0.25);
+  color: var(--sdv-ink);
+}
+
+.sdv-dialogue-text {
+  padding: 8px 16px 10px;
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+}
+
+.sdv-dialogue-box.is-shop .sdv-dialogue-text {
+  min-height: 44px;
+  padding: 7px 14px 9px;
+  border-bottom: 2px solid var(--sdv-wood-dark);
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+}
+
+.sdv-dialogue-text p {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.55;
+  font-weight: 600;
+  color: var(--sdv-ink);
+}
+
+.sdv-cursor {
+  display: inline-block;
+  margin-left: 2px;
+  color: #b45309;
+  animation: sdvBlink 650ms steps(2) infinite;
+}
+
+.sdv-dialogue-foot {
+  border-bottom: 2px solid var(--sdv-wood-dark);
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+  border-top: 1px dashed #dfc292;
+  background: linear-gradient(180deg, var(--sdv-parchment) 0%, var(--sdv-parchment-2) 100%);
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sdv-shop-tip {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sdv-ink-muted);
+}
+
+.sdv-quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sdv-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 2px solid var(--sdv-wood-dark);
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    filter 120ms ease;
+}
+
+.sdv-quick-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+.sdv-quick-btn.is-reward {
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  color: #451a03;
+}
+
+.sdv-quick-btn.is-primary {
+  background: linear-gradient(180deg, #6ee7b7 0%, #10b981 100%);
+  color: #064e3b;
+}
+
+.sdv-quick-btn.is-secondary {
+  background: linear-gradient(180deg, #fffdfa 0%, #f3e4c8 100%);
+  color: var(--sdv-ink);
+}
+
+.sdv-page-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.sdv-page-count {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--sdv-ink-muted);
+}
+
+.sdv-next-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 9px;
+  border: 2px solid var(--sdv-wood-dark);
+  background: linear-gradient(180deg, #ffe394 0%, #f5b942 100%);
+  color: var(--sdv-ink);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 0 var(--sdv-wood-dark);
+  transition: transform 120ms ease;
+}
+
+.sdv-next-btn:hover {
+  transform: translateY(-1px);
+}
+
+@keyframes sdvRiseIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sdvPortraitPop {
+  from {
+    opacity: 0.7;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sdvBlink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 960px) {
+  .npc-stage {
+    padding: 8px;
+  }
+  .sdv-shop-top {
+    flex-direction: column-reverse;
+    gap: 8px;
+  }
+  .sdv-portrait-col {
+    flex: 0 0 auto;
+    align-items: stretch;
+  }
+  .sdv-portrait-card.is-shop {
+    flex-direction: row;
+    align-items: center;
+    height: auto;
+    gap: 10px;
+    padding: 7px;
+  }
+  .sdv-portrait-card.is-shop .sdv-portrait-window {
+    flex: 0 0 84px;
+    width: 84px;
+    height: 84px;
+    min-height: 84px;
+    max-height: 84px;
+  }
+  .sdv-portrait-card.is-shop .sdv-mood-chip {
+    display: none;
+  }
+  .sdv-portrait-card.is-shop .sdv-nameplate {
+    flex: 1;
+    text-align: left;
+  }
+  .sdv-talk-layout {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .sdv-talk-portrait-col {
+    flex: 0 0 auto;
+    align-self: flex-end;
+    width: min(176px, 50vw);
+  }
+  .sdv-dialogue-text p {
+    font-size: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sdv-talk-layout,
+  .sdv-portrait-card.is-animated,
+  .sdv-cursor {
+    animation: none !important;
+  }
+}

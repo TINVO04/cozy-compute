@@ -14,11 +14,11 @@ for (const kind of ['comga', 'bida', 'cybernet']) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/e2e/fixtures/interiors.html');
     await page.waitForFunction(() =>
-      (window as unknown as Preview).interiorPreview?.scene.isActive('company'),
+      (window as unknown as Preview).interiorPreview?.scene.isActive('university'),
     );
     await page.evaluate((kind) => {
       const preview = window as unknown as Preview;
-      preview.interiorPreview.scene.stop('company');
+      preview.interiorPreview.scene.stop('university');
       preview.interiorPreview.scene.start(kind);
     }, kind);
     await page.waitForFunction(

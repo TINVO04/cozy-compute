@@ -1,0 +1,262 @@
+{
+  "version": 1,
+  "floorId": "tang1",
+  "roomId": "sanh-cau-thang-t1",
+  "stairId": "cauthang-1-2",
+  "displayName": "Sảnh cầu thang Tầng 1 & Cầu thang Tầng 1 → Tầng 2",
+  "notes": "4-corner homography specs calibrated on vietdevpro/cauthang/cauthang1-2.jpg & cauthang2-1.jpg — Round-2 polish (unoccluded VietProDev banner, laser-clean mahogany baluster cutout, thick white sloped soffits).",
+  "sources": {
+    "f1_up": {
+      "path": "vietdevpro/cauthang/cauthang1-2.jpg",
+      "profile": "none"
+    },
+    "f2_up": {
+      "path": "vietdevpro/cauthang/cauthang2-1.jpg",
+      "profile": "stair_dark"
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 84
+  },
+  "atlasPatches": [
+    {
+      "id": "banner_teal_header",
+      "source": "f1_up",
+      "corners": [
+        [0, 80],
+        [420, 590],
+        [440, 695],
+        [0, 320]
+      ],
+      "size": [512, 128]
+    },
+    {
+      "id": "wc1_frosted_door",
+      "source": "f1_up",
+      "corners": [
+        [608, 868],
+        [678, 892],
+        [680, 1135],
+        [614, 1102]
+      ],
+      "size": [256, 384],
+      "extendTo": [256, 768],
+      "tilesX": 1.0,
+      "tilesY": 2.0,
+      "mirrorY": true
+    },
+    {
+      "id": "greek_border_tile",
+      "source": "f1_up",
+      "corners": [
+        [1655, 1475],
+        [1875, 1480],
+        [1870, 1554],
+        [1642, 1548]
+      ],
+      "size": [512, 128],
+      "flattenLighting": 0.2,
+      "seamless": true
+    },
+    {
+      "id": "orange_wood_slat",
+      "source": "f1_up",
+      "corners": [
+        [1755, 20],
+        [1915, 20],
+        [1912, 1468],
+        [1748, 1465]
+      ],
+      "size": [256, 1024],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "mahogany_wood",
+      "source": "f1_up",
+      "corners": [
+        [405, 1690],
+        [545, 1690],
+        [565, 2050],
+        [425, 2050]
+      ],
+      "size": [256, 384],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "stair_skirt_grey",
+      "source": "f1_up",
+      "corners": [
+        [1550, 1550],
+        [1602, 1550],
+        [1578, 2020],
+        [1535, 2020]
+      ],
+      "size": [256, 512],
+      "flattenLighting": 0.35,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true
+    },
+    {
+      "id": "stair_soffit_white",
+      "source": "f1_up",
+      "corners": [
+        [40, 20],
+        [600, 20],
+        [720, 620],
+        [220, 320]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.25,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true
+    },
+    {
+      "id": "mid_landing_wall",
+      "source": "f1_up",
+      "corners": [
+        [980, 75],
+        [1370, 75],
+        [1365, 725],
+        [990, 735]
+      ],
+      "size": [512, 768],
+      "flattenLighting": 0.2,
+      "gain": 1.38,
+      "gamma": 0.66
+    },
+    {
+      "id": "f2_landing_wall_cb",
+      "source": "f2_up",
+      "corners": [
+        [958, 160],
+        [1320, 160],
+        [1285, 960],
+        [965, 960]
+      ],
+      "size": [512, 768]
+    },
+    {
+      "id": "stair_wood_floor",
+      "source": "f1_up",
+      "corners": [
+        [675, 2245],
+        [1480, 2410],
+        [1465, 2555],
+        [530, 2555]
+      ],
+      "size": [512, 256],
+      "flattenLighting": 0.2
+    }
+  ],
+  "standaloneTextures": [
+    {
+      "id": "granite_stone",
+      "filename": "granite_stone.webp",
+      "source": "f1_up",
+      "corners": [
+        [1050, 1770],
+        [1470, 1808],
+        [1482, 1922],
+        [1050, 1885]
+      ],
+      "size": [512, 256],
+      "flattenLighting": 0.25,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "quality": 85
+    },
+    {
+      "id": "stone_brick_tiles",
+      "filename": "stone_brick_tiles.webp",
+      "source": "f1_up",
+      "corners": [
+        [1640, 1552],
+        [1858, 1556],
+        [1822, 2445],
+        [1548, 2418]
+      ],
+      "size": [512, 768],
+      "flattenLighting": 0.2,
+      "seamless": true,
+      "blendRatio": 0.16,
+      "quality": 85
+    },
+    {
+      "id": "floor_white_marble",
+      "filename": "floor_white_marble.webp",
+      "source": "f1_up",
+      "corners": [
+        [78, 2115],
+        [278, 1905],
+        [348, 2005],
+        [138, 2385]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.25,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "quality": 84
+    }
+  ],
+  "cutouts": [],
+  "customTextures": {
+    "vietprodev_banner": {
+      "filename": "vietprodev_banner.webp",
+      "source": "f1_up",
+      "upperCorners": [
+        [0, 325],
+        [480, 740],
+        [480, 1188],
+        [0, 1395]
+      ],
+      "midBlankCorners": [
+        [10, 1020],
+        [190, 1055],
+        [190, 1105],
+        [10, 1080]
+      ],
+      "footerCorners": [
+        [0, 1860],
+        [218, 1628],
+        [238, 1742],
+        [0, 2125]
+      ],
+      "footerBgCorners": [
+        [4, 1870],
+        [28, 1848],
+        [32, 1890],
+        [6, 1915]
+      ],
+      "size": [1024, 768],
+      "notes": "Composed strictly from 100% unoccluded real-photo banner bands of cauthang1-2.jpg so zero foreground mahogany newel knob appears baked on the wall."
+    }
+  },
+  "customCutouts": {
+    "balusters_mahogany": {
+      "filename": "balusters_mahogany.webp",
+      "source": "f1_up",
+      "spindleCorners": [
+        [626, 1460],
+        [676, 1425],
+        [726, 1965],
+        [660, 2035]
+      ],
+      "railCorners": [
+        [580, 1375],
+        [910, 770],
+        [924, 835],
+        [612, 1475]
+      ],
+      "spindleCount": 6,
+      "size": [512, 512],
+      "notes": "Single high-contrast turned mahogany spindle rectified strictly below handrail against bright white door/floor, cleanly chroma-keyed with zero dark shadow blobs, repeated 6x under rectified mahogany handrail."
+    }
+  }
+}

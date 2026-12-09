@@ -1,0 +1,1351 @@
+import {
+  HORROR_CONFIG,
+  HORROR_CORNER_PEEKS,
+  HORROR_F2_ROOMS,
+  HORROR_F3_ROOMS,
+  HORROR_FLOORS,
+  HORROR_FLOOR_ELEVATION,
+  createHorrorRng,
+  findHorrorRoomForPoint,
+  getHorrorDoor,
+  getHorrorHideSpot,
+  horrorInSafeZone,
+  horrorLineOfSight,
+  horrorPath,
+  type HorrorCompassSnapshot,
+  type HorrorCompassState,
+  type HorrorCornerPeekDef,
+  type HorrorFloor,
+  type HorrorMonsterSnapshot,
+  type HorrorMonsterState,
+  type HorrorRoomZoneDef,
+  type HorrorStatueSnapshot,
+} from '@cozy/game-data';
+
+export interface HorrorAiPlayerView {
+  sessionId: string;
+  floor: HorrorFloor;
+  x: number;
+  z: number;
+  yaw: number;
+  crouching: boolean;
+  sprinting?: boolean;
+  moving?: boolean;
+  flashlightOn: boolean;
+  hidingSpotId: string | null;
+  safeUntilMs: number;
+  caught: boolean;
+}
+
+export interface HorrorNoiseEvent {
+  floor: HorrorFloor;
+  x: number;
+  z: number;
+  radius: number;
+  atMs: number;
+  kind: string;
+}
+
+export interface MonsterTickOutcome {
+  caughtSessionId: string | null;
+  forcedOpenDoorId: string | null;
+  poundingDoorId: string | null;
+  poundingUntilMs: number;
+  brokenBoltDoorId: string | null;
+  spottedPlayer: boolean;
+  peekFled: boolean;
+  compassAlarm: boolean;
+  redSurgeStarted: 'WARNING' | 'ACTIVE' | null;
+  enteredSearch: boolean;
+  footstepEmitted: boolean;
+}
+
+function normalizeAngle(a: number): number {
+  let out = a;
+  while (out > Math.PI) out -= Math.PI * 2;
+  while (out < -Math.PI) out += Math.PI * 2;
+  return out;
+}
+
+/**
+ * Authoritative SINGLE-ENTITY AI for "Quỷ Mắt Đỏ" (Red-Eyed Demon) across Floors 1..4:
+ * - Floor 1: ZERO chase/catch! Only psychological Corner-Peek & Flee around doorways/corners.
+ * - Floor 2: Brass Compass 5-Second Room Warning -> Manifest -> Catch exposed players OR
+ *            Pound violently ("rầm rầm") for 6 seconds on closed & bolted room doors!
+ * - Floor 3: Combined Active Stalk/Chase (7s bolted-door pounding before breaking through) +
+ *            Blood-Red Surge Waves (3s warning -> 8s crimson wash; flashlight/running exposes you!).
+ * - Floor 4: Final Moonlight Rooftop Chase to the Escape Ladder.
+ */
+export class HorrorAiEngine {
+  private readonly rng: () => number;
+
+  // Single Monster ("Quỷ Mắt Đỏ")
+  public floor: HorrorFloor = 1;
+  public x = 1.05;
+  public z = 6.72;
+  public yaw = 0;
+  public state: HorrorMonsterState = 'DORMANT';
+  public currentSpeed = 0;
+
+  private path: Array<{ x: number; z: number }> = [];
+  private patrolIndex = 0;
+  private workUntilMs = 0;
+  private searchUntilMs = 0;
+  private doorDelayUntilMs = 0;
+  private pendingDoorId: string | null = null;
+  private lastKnownTarget: { x: number; z: number } | null = null;
+  private sawPlayerHideSpotId: string | null = null;
+  private checkedHideSpots = new Set<string>();
+  private lastProgressPos = { x: 1.05, z: 6.72 };
+  private lastProgressAtMs = 0;
+  private lastStepAtMs = 0;
+  private lastPathComputeAtMs = 0;
+
+  // Floor 1 Corner-Peek & Flee state (ZERO chasing on Floor 1!)
+  private activePeek: HorrorCornerPeekDef | null = null;
+  private lastPeekId: string | null = null;
+  private peekCooldownUntilMs = 0;
+  private peekTimeoutAtMs = 0;
+  private fleeUntilMs = 0;
+
+  // Floor 2 Brass Compass 5-Second Room Hunt & Pounding state
+  public compassState: HorrorCompassState = 'CALM';
+  public compassTargetRoom: HorrorRoomZoneDef | null = null;
+  public compassPhaseUntilMs = 0;
+  public poundingDoorId: string | null = null;
+  private nextPoundPulseAtMs = 0;
+  private f2Initialized = false;
+
+  // Floor 3 Blood-Red Surge Waves + Bolted Door Pounding state
+  public redSurgeState: 'NONE' | 'WARNING' | 'ACTIVE' = 'NONE';
+  public redSurgePhaseUntilMs = 0;
+  private f3BoltPoundDoorId: string | null = null;
+  private f3BoltPoundUntilMs = 0;
+  private f3Initialized = false;
+
+  // Enraged Seal Descent state (triggered after Uncle Ba's call on Floor 4!)
+  public enragedMode = false;
+  private nextEnragedSenseAtMs = 0;
+
+  constructor(seed: number) {
+    this.rng = createHorrorRng(seed ^ 0x1b873593);
+  }
+
+  private randRange(min: number, max: number): number {
+    return min + this.rng() * (max - min);
+  }
+
+  /** Floor 1: purely dormant until player triggers a Corner-Peek & Flee scare. */
+  public enterFloor1PeekMode(nowMs: number): void {
+    this.floor = 1;
+    this.state = 'DORMANT';
+    this.currentSpeed = 0;
+    this.path = [];
+    this.activePeek = null;
+    this.peekCooldownUntilMs = nowMs + 3_500;
+  }
+
+  /** Floor 2: arms the Brass Compass 5-Second Room Warning cycle. */
+  public enterFloor2CompassMode(nowMs: number): void {
+    this.floor = 2;
+    this.state = 'DORMANT';
+    this.currentSpeed = 0;
+    this.path = [];
+    this.poundingDoorId = null;
+    this.compassState = 'CALM';
+    this.compassTargetRoom = null;
+    // First warning triggers quickly (~7s) so players immediately learn the Compass loop!
+    this.compassPhaseUntilMs =
+      nowMs +
+      (this.f2Initialized
+        ? this.randRange(HORROR_CONFIG.compass.calmMinMs, HORROR_CONFIG.compass.calmMaxMs)
+        : 7_500);
+    this.f2Initialized = true;
+  }
+
+  /** Activates Enraged Descent: relentless pursuit across Floors 4 -> 3 -> 2 toward WC 2! */
+  public enterEnragedSealDescent(
+    floor: HorrorFloor,
+    nowMs: number,
+    spawnOverride?: { x: number; z: number },
+  ): void {
+    this.enragedMode = true;
+    this.nextEnragedSenseAtMs = nowMs + 1_200;
+    this.compassState = 'INTERFERENCE';
+    this.compassTargetRoom = null;
+    this.poundingDoorId = null;
+    this.f3BoltPoundDoorId = null;
+    this.f3BoltPoundUntilMs = 0;
+    const targetFloor: HorrorFloor = floor === 1 ? 2 : floor;
+    this.floor = targetFloor;
+
+    const pts = HORROR_FLOORS[targetFloor].patrolPoints;
+    if (spawnOverride) {
+      this.x = spawnOverride.x;
+      this.z = spawnOverride.z;
+    } else if (pts.length > 0) {
+      // Spawn at a far patrol point so the player has a tense headstart rather than instant spawn-camp!
+      const cp = HORROR_FLOORS[targetFloor].checkpointSpawn;
+      let far = pts[0]!;
+      let maxD = -1;
+      for (const pt of pts) {
+        const d = Math.hypot(pt.x - cp.x, pt.z - cp.z);
+        if (d > maxD) {
+          maxD = d;
+          far = pt;
+        }
+      }
+      this.x = far.x;
+      this.z = far.z;
+    }
+    this.state = 'CHASE';
+    this.path = [];
+    this.lastKnownTarget = null;
+    this.sawPlayerHideSpotId = null;
+    this.checkedHideSpots.clear();
+    this.doorDelayUntilMs = 0;
+    this.pendingDoorId = null;
+    this.lastProgressPos = { x: this.x, z: this.z };
+    this.lastProgressAtMs = nowMs;
+  }
+
+  /** Floor 3 & Floor 4 active stalking/chasing wake-up (or Floor 2 when Enraged!). */
+  public wakeOnFloor(floor: HorrorFloor, nowMs: number, spawnOverride?: { x: number; z: number }): void {
+    if (this.enragedMode && floor >= 2) {
+      this.enterEnragedSealDescent(floor, nowMs, spawnOverride);
+      return;
+    }
+    if (floor === 1) {
+      this.enterFloor1PeekMode(nowMs);
+      return;
+    }
+    if (floor === 2) {
+      this.enterFloor2CompassMode(nowMs);
+      return;
+    }
+
+    this.floor = floor;
+    this.poundingDoorId = null;
+    this.f3BoltPoundDoorId = null;
+    this.f3BoltPoundUntilMs = 0;
+    const pts = HORROR_FLOORS[floor].patrolPoints;
+    if (spawnOverride) {
+      this.x = spawnOverride.x;
+      this.z = spawnOverride.z;
+    } else if (pts.length > 0) {
+      const cp = HORROR_FLOORS[floor].checkpointSpawn;
+      let far = pts[0]!;
+      let maxD = -1;
+      for (const pt of pts) {
+        const d = Math.hypot(pt.x - cp.x, pt.z - cp.z);
+        if (d > maxD) {
+          maxD = d;
+          far = pt;
+        }
+      }
+      this.x = far.x;
+      this.z = far.z;
+    }
+    this.state = floor === 4 ? 'CHASE' : 'PATROL';
+    this.path = [];
+    this.lastKnownTarget = null;
+    this.sawPlayerHideSpotId = null;
+    this.checkedHideSpots.clear();
+    this.doorDelayUntilMs = 0;
+    this.pendingDoorId = null;
+    this.lastProgressPos = { x: this.x, z: this.z };
+    this.lastProgressAtMs = nowMs;
+
+    if (floor === 3) {
+      this.redSurgeState = 'NONE';
+      this.redSurgePhaseUntilMs =
+        nowMs +
+        (this.f3Initialized
+          ? this.randRange(
+              HORROR_CONFIG.floor3.redSurgeIntervalMinMs,
+              HORROR_CONFIG.floor3.redSurgeIntervalMaxMs,
+            )
+          : 15_000);
+      this.f3Initialized = true;
+    }
+  }
+
+  public resetFarFromCheckpoint(floor: HorrorFloor, nowMs: number): void {
+    this.wakeOnFloor(floor, nowMs);
+  }
+
+  /** Resumes hunting after downing one player in Co-op so remaining teammates stay under pressure. */
+  public resumeAfterCoopDown(nowMs: number): void {
+    if (this.enragedMode && this.floor >= 2) {
+      this.enterEnragedSealDescent(this.floor, nowMs);
+      return;
+    }
+    if (this.floor === 2) {
+      this.enterFloor2CompassMode(nowMs);
+      return;
+    }
+    this.state = this.floor === 4 ? 'CHASE' : 'PATROL';
+    this.path = [];
+    this.lastKnownTarget = null;
+    this.sawPlayerHideSpotId = null;
+    this.f3BoltPoundDoorId = null;
+    this.poundingDoorId = null;
+    this.lastProgressAtMs = nowMs;
+  }
+
+  public hearNoise(noise: HorrorNoiseEvent, nowMs: number): void {
+    // Floor 1 has ZERO chasing; Floor 2 follows the Brass Compass cycle ONLY when not Enraged!
+    if (this.floor < 2 || (this.floor === 2 && !this.enragedMode)) return;
+    if (
+      this.state === 'DORMANT' ||
+      this.state === 'CATCH' ||
+      this.state === 'CHASE' ||
+      this.state === 'POUNDING'
+    ) {
+      return;
+    }
+    if (noise.floor !== this.floor) return;
+    const dist = Math.hypot(noise.x - this.x, noise.z - this.z);
+    if (dist > noise.radius) return;
+    this.lastKnownTarget = { x: noise.x, z: noise.z };
+    this.state = 'INVESTIGATE';
+    this.path = [];
+    this.lastPathComputeAtMs = 0;
+    this.lastProgressAtMs = nowMs;
+  }
+
+  public nudgeToward(targetX: number, targetZ: number, closedDoors: ReadonlySet<string>): void {
+    if (this.floor < 3) return;
+    if (this.state !== 'PATROL' && this.state !== 'WORK') return;
+    const pts = HORROR_FLOORS[this.floor].patrolPoints;
+    let best = pts[0];
+    let bestDist = Infinity;
+    for (const pt of pts) {
+      const d = Math.hypot(pt.x - targetX, pt.z - targetZ);
+      if (d > 2.5 && d < bestDist) {
+        bestDist = d;
+        best = pt;
+      }
+    }
+    if (best) {
+      this.state = 'PATROL';
+      this.path = horrorPath(this.floor, this.x, this.z, best.x, best.z, {
+        closedDoorIds: closedDoors,
+        allowClosedDoors: true,
+        avoidSafeZones: true,
+      });
+    }
+  }
+
+  /** Checks if Red-Eyed Demon sees player based on vision cone, light/posture range, and LOS. */
+  public canSeePlayer(player: HorrorAiPlayerView, closedDoors: ReadonlySet<string>, nowMs: number): boolean {
+    if (player.floor !== this.floor || player.caught) return false;
+    if (player.hidingSpotId) return false;
+    if (nowMs < player.safeUntilMs) return false;
+    if (horrorInSafeZone(this.floor, player.x, player.z)) return false;
+
+    const dx = player.x - this.x;
+    const dz = player.z - this.z;
+    const dist = Math.hypot(dx, dz);
+
+    let maxRange: number = this.enragedMode
+      ? HORROR_CONFIG.sealDescent.enragedVisionRange
+      : HORROR_CONFIG.monster.visionRange;
+    if (player.flashlightOn) {
+      maxRange = Math.max(maxRange, HORROR_CONFIG.monster.visionRangeFlashlight);
+    } else if (player.crouching) {
+      maxRange = this.enragedMode
+        ? HORROR_CONFIG.monster.visionRangeCrouchDark * 1.45
+        : HORROR_CONFIG.monster.visionRangeCrouchDark;
+    }
+    if (dist > maxRange) return false;
+
+    if (dist > 1.8) {
+      const fwdX = -Math.sin(this.yaw);
+      const fwdZ = -Math.cos(this.yaw);
+      const dot = (dx * fwdX + dz * fwdZ) / Math.max(1e-5, dist);
+      const coneDeg = this.enragedMode
+        ? HORROR_CONFIG.sealDescent.enragedVisionAngleDeg
+        : HORROR_CONFIG.monster.visionAngleDeg;
+      const halfConeRad = (coneDeg * 0.5 * Math.PI) / 180;
+      if (dot < Math.cos(halfConeRad)) return false;
+    }
+
+    return horrorLineOfSight(this.floor, this.x, this.z, player.x, player.z, {
+      targetCrouching: player.crouching,
+      closedDoorIds: closedDoors,
+    });
+  }
+
+  public onPlayerEnteredHideSpot(
+    player: HorrorAiPlayerView,
+    spotId: string,
+    closedDoors: ReadonlySet<string>,
+    nowMs: number,
+  ): void {
+    if (this.floor < 3) return;
+    const tempView = { ...player, hidingSpotId: null };
+    if (this.state === 'CHASE' || this.canSeePlayer(tempView, closedDoors, nowMs)) {
+      this.sawPlayerHideSpotId = spotId;
+    }
+  }
+
+  private selectTarget(
+    players: ReadonlyMap<string, HorrorAiPlayerView>,
+    closedDoors: ReadonlySet<string>,
+    nowMs: number,
+  ): HorrorAiPlayerView | null {
+    let bestVisible: HorrorAiPlayerView | null = null;
+    let bestVisibleDist = Infinity;
+    let bestAny: HorrorAiPlayerView | null = null;
+    let bestAnyDist = Infinity;
+
+    for (const p of players.values()) {
+      if (p.caught || p.floor !== this.floor) continue;
+      const d = Math.hypot(p.x - this.x, p.z - this.z);
+      if (this.canSeePlayer(p, closedDoors, nowMs) && d < bestVisibleDist) {
+        bestVisibleDist = d;
+        bestVisible = p;
+      }
+      if (d < bestAnyDist) {
+        bestAnyDist = d;
+        bestAny = p;
+      }
+    }
+    return bestVisible ?? bestAny;
+  }
+
+  public tick(params: {
+    dtSec: number;
+    nowMs: number;
+    players: ReadonlyMap<string, HorrorAiPlayerView>;
+    closedDoors: ReadonlySet<string>;
+    boltedDoors?: ReadonlySet<string>;
+    blackoutActive: boolean;
+    roofChaseActive: boolean;
+    speedMultiplier?: number;
+  }): MonsterTickOutcome {
+    const { dtSec, nowMs, players, closedDoors, roofChaseActive } = params;
+    const boltedDoors = params.boltedDoors ?? new Set<string>();
+    const speedMult = Math.max(0.8, Math.min(1.3, params.speedMultiplier ?? 1));
+    const outcome: MonsterTickOutcome = {
+      caughtSessionId: null,
+      forcedOpenDoorId: null,
+      poundingDoorId: null,
+      poundingUntilMs: 0,
+      brokenBoltDoorId: null,
+      spottedPlayer: false,
+      peekFled: false,
+      compassAlarm: false,
+      redSurgeStarted: null,
+      enteredSearch: false,
+      footstepEmitted: false,
+    };
+
+    if (this.state === 'CATCH') {
+      this.currentSpeed = 0;
+      return outcome;
+    }
+
+    // =========================================================================
+    // FLOOR 1: ZERO CHASE! Pure Corner-Peek & Flee psychological horror
+    // =========================================================================
+    if (this.floor === 1) {
+      this.tickFloor1CornerPeek(dtSec, nowMs, players, closedDoors, outcome);
+      return outcome;
+    }
+
+    // =========================================================================
+    // FLOOR 2: BRASS COMPASS 5-SECOND ROOM WARNING (Bypassed when ENRAGED!)
+    // =========================================================================
+    if (this.floor === 2 && !this.enragedMode) {
+      this.tickFloor2CompassHunt(dtSec, nowMs, players, closedDoors, boltedDoors, speedMult, outcome);
+      return outcome;
+    }
+
+    // =========================================================================
+    // FLOOR 3 (AND ENRAGED FLOOR 2/3/4): ACTIVE PURSUIT + BOLT SMASHING + SURGE
+    // =========================================================================
+    if (this.floor === 3) {
+      this.tickFloor3RedSurge(nowMs, players, boltedDoors, outcome);
+    }
+
+    if (this.state === 'DORMANT') {
+      this.currentSpeed = 0;
+      return outcome;
+    }
+
+    // Floor 3 (or Enraged Floor 2) active pounding on a bolted room door!
+    if (
+      (this.floor === 3 || (this.floor === 2 && this.enragedMode)) &&
+      this.state === 'POUNDING' &&
+      this.f3BoltPoundDoorId
+    ) {
+      this.currentSpeed = 0;
+      const doorDef = getHorrorDoor(this.f3BoltPoundDoorId);
+      const stillBolted = boltedDoors.has(this.f3BoltPoundDoorId);
+      if (!stillBolted || !doorDef) {
+        // Player unbolted/opened door early -> immediate CHASE!
+        this.f3BoltPoundDoorId = null;
+        this.poundingDoorId = null;
+        this.state = 'CHASE';
+        this.path = [];
+      } else {
+        this.yaw = normalizeAngle(Math.atan2(-(doorDef.x - this.x), -(doorDef.z - this.z)));
+        if (nowMs >= this.nextPoundPulseAtMs) {
+          this.nextPoundPulseAtMs = nowMs + (this.enragedMode ? 880 : HORROR_CONFIG.compass.poundIntervalMs);
+          outcome.poundingDoorId = this.f3BoltPoundDoorId;
+          outcome.poundingUntilMs = nowMs + 1_150;
+        }
+        if (nowMs >= this.f3BoltPoundUntilMs) {
+          // Demon breaks the bolt!
+          outcome.brokenBoltDoorId = this.f3BoltPoundDoorId;
+          this.f3BoltPoundDoorId = null;
+          this.poundingDoorId = null;
+          this.state = this.enragedMode ? 'CHASE' : 'SEARCH';
+          this.searchUntilMs = nowMs + HORROR_CONFIG.monster.searchMs;
+          this.path = [];
+        }
+        return outcome;
+      }
+    }
+
+    const target = this.selectTarget(players, closedDoors, nowMs);
+
+    // Enraged Seal Descent: Demon senses the Talisman holder every ~2.6s and relentlessly tracks them!
+    if (
+      this.enragedMode &&
+      target &&
+      !target.hidingSpotId &&
+      nowMs >= target.safeUntilMs &&
+      nowMs >= this.nextEnragedSenseAtMs
+    ) {
+      this.nextEnragedSenseAtMs = nowMs + 2_600;
+      this.lastKnownTarget = { x: target.x, z: target.z };
+      if (this.state !== 'CHASE' && this.state !== 'POUNDING') {
+        this.state = 'CHASE';
+        outcome.spottedPlayer = true;
+      }
+    }
+
+    // Rooftop chase (Floor 4)
+    if (this.floor === 4 && (roofChaseActive || this.enragedMode) && target && nowMs >= target.safeUntilMs) {
+      this.state = 'CHASE';
+      this.lastKnownTarget = { x: target.x, z: target.z };
+    }
+
+    // Vision check against active player
+    const seesTarget =
+      target !== null &&
+      (this.floor === 4
+        ? (roofChaseActive || this.enragedMode) && nowMs >= target.safeUntilMs
+        : this.canSeePlayer(target, closedDoors, nowMs));
+
+    if (seesTarget && target) {
+      if (this.state !== 'CHASE') {
+        outcome.spottedPlayer = true;
+      }
+      this.state = 'CHASE';
+      this.lastKnownTarget = { x: target.x, z: target.z };
+      this.checkedHideSpots.clear();
+    }
+
+    // Standard unbolted closed door opening delay (faster when enraged!)
+    if (this.pendingDoorId) {
+      if (
+        boltedDoors.has(this.pendingDoorId) &&
+        (this.floor === 3 || (this.floor === 2 && this.enragedMode))
+      ) {
+        this.startFloor3BoltPound(this.pendingDoorId, nowMs, outcome);
+        this.pendingDoorId = null;
+        return outcome;
+      }
+      if (nowMs < this.doorDelayUntilMs) {
+        this.currentSpeed = 0;
+        return outcome;
+      }
+      outcome.forcedOpenDoorId = this.pendingDoorId;
+      this.pendingDoorId = null;
+    }
+
+    const layout = HORROR_FLOORS[this.floor];
+    const surgeBoost = this.floor === 3 && this.redSurgeState === 'ACTIVE' ? 1.12 : 1.0;
+    const enragedBoost = this.enragedMode ? HORROR_CONFIG.sealDescent.enragedSpeedMult : 1.0;
+    const baseChaseSpeed =
+      this.floor === 4 ? HORROR_CONFIG.monster.chaseSpeedRoof : HORROR_CONFIG.monster.chaseSpeedFloor2;
+    const chaseSpeed = baseChaseSpeed * speedMult * surgeBoost * enragedBoost;
+    const patrolSpeed = HORROR_CONFIG.monster.patrolSpeed * speedMult * (this.enragedMode ? 1.25 : 1.0);
+
+    switch (this.state) {
+      case 'WORK': {
+        this.currentSpeed = 0;
+        if (nowMs >= this.workUntilMs) {
+          this.state = 'PATROL';
+          this.path = [];
+        }
+        return outcome;
+      }
+
+      case 'PATROL': {
+        if (this.path.length === 0 && layout.patrolPoints.length > 0) {
+          this.patrolIndex = (this.patrolIndex + 1) % layout.patrolPoints.length;
+          const pt = layout.patrolPoints[this.patrolIndex]!;
+          this.path = horrorPath(this.floor, this.x, this.z, pt.x, pt.z, {
+            closedDoorIds: closedDoors,
+            allowClosedDoors: true,
+            avoidSafeZones: true,
+          });
+        }
+        this.moveAlongPath(patrolSpeed, dtSec, nowMs, closedDoors, boltedDoors, outcome);
+        if (this.path.length === 0) {
+          const pt = layout.patrolPoints[this.patrolIndex];
+          if (pt?.isDeskWork) {
+            this.state = 'WORK';
+            this.workUntilMs = nowMs + HORROR_CONFIG.monster.workDurationMs;
+            if (typeof pt.lookYaw === 'number') this.yaw = pt.lookYaw;
+          }
+        }
+        break;
+      }
+
+      case 'INVESTIGATE': {
+        if (!this.lastKnownTarget) {
+          this.state = 'PATROL';
+          break;
+        }
+        if (this.path.length === 0) {
+          this.path = horrorPath(this.floor, this.x, this.z, this.lastKnownTarget.x, this.lastKnownTarget.z, {
+            closedDoorIds: closedDoors,
+            allowClosedDoors: true,
+            avoidSafeZones: true,
+          });
+        }
+        this.moveAlongPath(patrolSpeed * 1.28, dtSec, nowMs, closedDoors, boltedDoors, outcome);
+        if (this.path.length === 0) {
+          this.lastKnownTarget = null;
+          this.state = 'SEARCH';
+          this.searchUntilMs = nowMs + HORROR_CONFIG.monster.searchMs * 0.6;
+          outcome.enteredSearch = true;
+        }
+        break;
+      }
+
+      case 'CHASE': {
+        if (
+          target &&
+          (seesTarget ||
+            (this.floor === 3 && this.redSurgeState === 'ACTIVE' && this.lastKnownTarget) ||
+            (this.enragedMode && this.lastKnownTarget))
+        ) {
+          const d = Math.hypot(target.x - this.x, target.z - this.z);
+          if (
+            d <= HORROR_CONFIG.monster.catchRadius &&
+            !target.hidingSpotId &&
+            nowMs >= target.safeUntilMs &&
+            (!horrorInSafeZone(this.floor, target.x, target.z) || this.enragedMode) &&
+            horrorLineOfSight(this.floor, this.x, this.z, target.x, target.z, { closedDoorIds: closedDoors })
+          ) {
+            this.state = 'CATCH';
+            this.currentSpeed = 0;
+            outcome.caughtSessionId = target.sessionId;
+            return outcome;
+          }
+          const goalX = seesTarget ? target.x : (this.lastKnownTarget?.x ?? target.x);
+          const goalZ = seesTarget ? target.z : (this.lastKnownTarget?.z ?? target.z);
+          if (nowMs - this.lastPathComputeAtMs >= 320 || this.path.length === 0) {
+            this.lastPathComputeAtMs = nowMs;
+            this.path = horrorPath(this.floor, this.x, this.z, goalX, goalZ, {
+              closedDoorIds: closedDoors,
+              allowClosedDoors: true,
+              avoidSafeZones: this.floor !== 4 && !this.enragedMode,
+            });
+          }
+          this.moveAlongPath(chaseSpeed, dtSec, nowMs, closedDoors, boltedDoors, outcome);
+        } else if (this.lastKnownTarget) {
+          if (this.path.length === 0) {
+            this.path = horrorPath(
+              this.floor,
+              this.x,
+              this.z,
+              this.lastKnownTarget.x,
+              this.lastKnownTarget.z,
+              {
+                closedDoorIds: closedDoors,
+                allowClosedDoors: true,
+                avoidSafeZones: true,
+              },
+            );
+          }
+          this.moveAlongPath(chaseSpeed * 0.92, dtSec, nowMs, closedDoors, boltedDoors, outcome);
+          if (this.path.length === 0) {
+            this.state = 'SEARCH';
+            this.searchUntilMs = nowMs + HORROR_CONFIG.monster.searchMs;
+            outcome.enteredSearch = true;
+          }
+        } else {
+          this.state = 'PATROL';
+        }
+        break;
+      }
+
+      case 'SEARCH': {
+        for (const p of players.values()) {
+          if (p.caught || p.floor !== this.floor || !p.hidingSpotId || nowMs < p.safeUntilMs) continue;
+          const spot = getHorrorHideSpot(p.hidingSpotId);
+          if (!spot || spot.floor !== this.floor) continue;
+          const distSpot = Math.hypot(spot.standX - this.x, spot.standZ - this.z);
+          if (this.sawPlayerHideSpotId === spot.id) {
+            if (distSpot <= 1.25) {
+              this.state = 'CATCH';
+              this.currentSpeed = 0;
+              this.sawPlayerHideSpotId = null;
+              outcome.caughtSessionId = p.sessionId;
+              return outcome;
+            }
+            if (this.path.length === 0) {
+              this.path = horrorPath(this.floor, this.x, this.z, spot.standX, spot.standZ, {
+                closedDoorIds: closedDoors,
+                allowClosedDoors: true,
+                avoidSafeZones: true,
+              });
+            }
+          } else if (distSpot <= 2.4 && !this.checkedHideSpots.has(spot.id)) {
+            this.checkedHideSpots.add(spot.id);
+            if (this.rng() < HORROR_CONFIG.monster.hideCheckChance) {
+              this.state = 'CATCH';
+              this.currentSpeed = 0;
+              outcome.caughtSessionId = p.sessionId;
+              return outcome;
+            }
+          }
+        }
+
+        if (this.path.length === 0) {
+          const nearby = layout.patrolPoints.filter((pt) => Math.hypot(pt.x - this.x, pt.z - this.z) <= 6.5);
+          const pick = nearby[Math.floor(this.rng() * nearby.length)] ?? layout.patrolPoints[0];
+          if (pick) {
+            this.path = horrorPath(this.floor, this.x, this.z, pick.x, pick.z, {
+              closedDoorIds: closedDoors,
+              allowClosedDoors: true,
+              avoidSafeZones: true,
+            });
+          }
+        }
+        this.moveAlongPath(patrolSpeed * 1.1, dtSec, nowMs, closedDoors, boltedDoors, outcome);
+        if (nowMs >= this.searchUntilMs) {
+          this.sawPlayerHideSpotId = null;
+          this.lastKnownTarget = null;
+          this.state = 'PATROL';
+          this.path = [];
+        }
+        break;
+      }
+
+      case 'RESET': {
+        this.resetFarFromCheckpoint(this.floor, nowMs);
+        break;
+      }
+
+      default:
+        break;
+    }
+
+    // Stuck watchdog
+    const movedSince = Math.hypot(this.x - this.lastProgressPos.x, this.z - this.lastProgressPos.z);
+    if (movedSince > 0.25) {
+      this.lastProgressPos = { x: this.x, z: this.z };
+      this.lastProgressAtMs = nowMs;
+    } else if (
+      nowMs - this.lastProgressAtMs > HORROR_CONFIG.monster.stuckResetMs &&
+      this.state !== 'WORK' &&
+      this.state !== 'POUNDING'
+    ) {
+      const fallback =
+        layout.patrolPoints.find(
+          (pt) =>
+            !target ||
+            !horrorLineOfSight(this.floor, target.x, target.z, pt.x, pt.z, { closedDoorIds: closedDoors }),
+        ) ?? layout.patrolPoints[0];
+      if (fallback) {
+        this.x = fallback.x;
+        this.z = fallback.z;
+        this.path = [];
+        this.lastProgressPos = { x: this.x, z: this.z };
+        this.lastProgressAtMs = nowMs;
+      }
+    }
+
+    return outcome;
+  }
+
+  // ---------------------------------------------------------------------------
+  // FLOOR 1: CORNER-PEEK & FLEE (Zero chasing, pure horror atmosphere)
+  // ---------------------------------------------------------------------------
+  private tickFloor1CornerPeek(
+    dtSec: number,
+    nowMs: number,
+    players: ReadonlyMap<string, HorrorAiPlayerView>,
+    closedDoors: ReadonlySet<string>,
+    outcome: MonsterTickOutcome,
+  ): void {
+    const f1Players = Array.from(players.values()).filter((p) => !p.caught && p.floor === 1);
+    if (f1Players.length === 0) {
+      this.state = 'DORMANT';
+      this.activePeek = null;
+      this.currentSpeed = 0;
+      return;
+    }
+
+    if (this.state === 'DORMANT') {
+      this.currentSpeed = 0;
+      if (nowMs < this.peekCooldownUntilMs) return;
+
+      for (const peek of HORROR_CORNER_PEEKS) {
+        if (peek.id === this.lastPeekId && HORROR_CORNER_PEEKS.length > 1) continue;
+        const trig = f1Players.find(
+          (p) =>
+            p.x >= peek.triggerMinX &&
+            p.x <= peek.triggerMaxX &&
+            p.z >= peek.triggerMinZ &&
+            p.z <= peek.triggerMaxZ &&
+            Math.hypot(p.x - peek.peekX, p.z - peek.peekZ) >= 2.2,
+        );
+        if (trig) {
+          this.activePeek = peek;
+          this.lastPeekId = peek.id;
+          this.x = peek.peekX;
+          this.z = peek.peekZ;
+          this.yaw = normalizeAngle(Math.atan2(-(trig.x - peek.peekX), -(trig.z - peek.peekZ)));
+          this.state = 'PEEKING';
+          this.peekTimeoutAtMs = nowMs + 9_500;
+          break;
+        }
+      }
+      return;
+    }
+
+    if (this.state === 'PEEKING' && this.activePeek) {
+      this.currentSpeed = 0;
+      // Face the nearest Floor 1 player while peeking around the corner
+      let nearest = f1Players[0]!;
+      let bestD = Infinity;
+      for (const p of f1Players) {
+        const d = Math.hypot(p.x - this.x, p.z - this.z);
+        if (d < bestD) {
+          bestD = d;
+          nearest = p;
+        }
+      }
+      this.yaw = normalizeAngle(Math.atan2(-(nearest.x - this.x), -(nearest.z - this.z)));
+
+      // Check if ANY player spots the Red-Eyed Demon (within ~44 deg FOV & LOS) or walks close
+      const fovCos = Math.cos((44 * Math.PI) / 180);
+      const spotted = f1Players.some((p) => {
+        const dx = this.x - p.x;
+        const dz = this.z - p.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= 2.35) return true;
+        if (dist > 11.5) return false;
+        const pFwdX = -Math.sin(p.yaw);
+        const pFwdZ = -Math.cos(p.yaw);
+        const dot = (dx * pFwdX + dz * pFwdZ) / Math.max(1e-5, dist);
+        if (dot < fovCos) return false;
+        return horrorLineOfSight(1, p.x, p.z, this.x, this.z, { closedDoorIds: closedDoors });
+      });
+
+      if (spotted || nowMs >= this.peekTimeoutAtMs) {
+        this.state = 'FLEEING';
+        this.fleeUntilMs = nowMs + 1_350;
+        if (spotted) {
+          outcome.peekFled = true;
+        }
+      }
+      return;
+    }
+
+    if (this.state === 'FLEEING' && this.activePeek) {
+      const dx = this.activePeek.fleeX - this.x;
+      const dz = this.activePeek.fleeZ - this.z;
+      const dist = Math.hypot(dx, dz);
+      const fleeSpeed = 5.8;
+      if (dist < 0.25 || nowMs >= this.fleeUntilMs) {
+        this.state = 'DORMANT';
+        this.activePeek = null;
+        this.currentSpeed = 0;
+        this.peekCooldownUntilMs = nowMs + this.randRange(14_000, 22_000);
+        return;
+      }
+      const step = Math.min(dist, fleeSpeed * dtSec);
+      this.x += (dx / dist) * step;
+      this.z += (dz / dist) * step;
+      this.yaw = normalizeAngle(Math.atan2(-dx, -dz));
+      this.currentSpeed = fleeSpeed;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // FLOOR 2: BRASS COMPASS 5-SECOND WARNING + DOOR POUNDING ("rầm rầm")
+  // ---------------------------------------------------------------------------
+  private tickFloor2CompassHunt(
+    dtSec: number,
+    nowMs: number,
+    players: ReadonlyMap<string, HorrorAiPlayerView>,
+    closedDoors: ReadonlySet<string>,
+    boltedDoors: ReadonlySet<string>,
+    speedMult: number,
+    outcome: MonsterTickOutcome,
+  ): void {
+    const f2Players = Array.from(players.values()).filter((p) => !p.caught && p.floor === 2);
+    if (f2Players.length === 0) {
+      this.state = 'DORMANT';
+      this.compassState = 'CALM';
+      this.poundingDoorId = null;
+      this.currentSpeed = 0;
+      return;
+    }
+
+    if (this.compassState === 'CALM') {
+      this.state = 'DORMANT';
+      this.currentSpeed = 0;
+      this.poundingDoorId = null;
+      if (this.compassPhaseUntilMs === 0) {
+        this.compassPhaseUntilMs = nowMs + 7_500;
+      }
+      if (nowMs >= this.compassPhaseUntilMs) {
+        // Pick target room on Floor 2 — often targeting a room a player is inside so they MUST sprint out in 5s!
+        const occupiedRooms = f2Players
+          .map((p) => findHorrorRoomForPoint(2, p.x, p.z))
+          .filter((r): r is HorrorRoomZoneDef => r !== null);
+        const targetRoom =
+          occupiedRooms.length > 0 && this.rng() < 0.65
+            ? occupiedRooms[Math.floor(this.rng() * occupiedRooms.length)]!
+            : HORROR_F2_ROOMS[Math.floor(this.rng() * HORROR_F2_ROOMS.length)]!;
+
+        this.compassTargetRoom = targetRoom;
+        this.compassState = 'WARNING';
+        this.compassPhaseUntilMs = nowMs + HORROR_CONFIG.compass.warningMs;
+        outcome.compassAlarm = true;
+      }
+      return;
+    }
+
+    if (this.compassState === 'WARNING') {
+      this.state = 'DORMANT';
+      this.currentSpeed = 0;
+      if (nowMs >= this.compassPhaseUntilMs && this.compassTargetRoom) {
+        // 5 SECONDS ARE UP! Manifest Red-Eyed Demon inside the warned room!
+        const targetRoom = this.compassTargetRoom;
+        this.x = targetRoom.demonSpawnX;
+        this.z = targetRoom.demonSpawnZ;
+        this.yaw = 0;
+
+        // Check if any Floor 2 player is exposed (not safely inside a DIFFERENT bolted room / hide spot)
+        const exposed = this.findExposedFloor2Player(f2Players, targetRoom.id, boltedDoors, nowMs);
+        if (exposed) {
+          this.compassState = 'HUNTING';
+          this.state = 'CHASE';
+          this.lastKnownTarget = { x: exposed.x, z: exposed.z };
+          this.path = [];
+          this.compassPhaseUntilMs = nowMs + HORROR_CONFIG.compass.huntMs;
+          outcome.spottedPlayer = true;
+        } else {
+          // Every Floor 2 player fled to another room & bolted the door -> POUND THEIR DOOR RẦM RẦM!
+          const safeRoom = this.findSafelyBoltedRoom(f2Players, targetRoom.id, boltedDoors);
+          if (safeRoom) {
+            this.enterFloor2DoorPounding(safeRoom, nowMs, outcome);
+          } else {
+            // Everyone hiding in lockers/desks outside target room -> brief patrol/search then vanish
+            this.compassState = 'HUNTING';
+            this.state = 'SEARCH';
+            this.compassPhaseUntilMs = nowMs + 3_500;
+          }
+        }
+      }
+      return;
+    }
+
+    if (this.compassState === 'HUNTING') {
+      const targetRoomId = this.compassTargetRoom?.id ?? '';
+      const exposed = this.findExposedFloor2Player(f2Players, targetRoomId, boltedDoors, nowMs);
+
+      if (!exposed) {
+        // Player just dashed into a safe room & bolted the door in time! Switch straight to pounding!
+        const safeRoom = this.findSafelyBoltedRoom(f2Players, targetRoomId, boltedDoors);
+        if (safeRoom) {
+          this.enterFloor2DoorPounding(safeRoom, nowMs, outcome);
+          return;
+        }
+      } else {
+        this.state = 'CHASE';
+        const d = Math.hypot(exposed.x - this.x, exposed.z - this.z);
+        if (
+          d <= HORROR_CONFIG.monster.catchRadius + 0.12 &&
+          nowMs >= exposed.safeUntilMs &&
+          horrorLineOfSight(2, this.x, this.z, exposed.x, exposed.z, { closedDoorIds: closedDoors })
+        ) {
+          this.state = 'CATCH';
+          this.currentSpeed = 0;
+          outcome.caughtSessionId = exposed.sessionId;
+          return;
+        }
+        if (nowMs - this.lastPathComputeAtMs >= 260 || this.path.length === 0) {
+          this.lastPathComputeAtMs = nowMs;
+          this.path = horrorPath(2, this.x, this.z, exposed.x, exposed.z, {
+            closedDoorIds: closedDoors,
+            allowClosedDoors: true,
+            avoidSafeZones: false,
+          });
+        }
+        this.moveAlongPath(
+          HORROR_CONFIG.monster.chaseSpeedFloor2 * 1.08 * speedMult,
+          dtSec,
+          nowMs,
+          closedDoors,
+          boltedDoors,
+          outcome,
+        );
+      }
+
+      if (nowMs >= this.compassPhaseUntilMs) {
+        this.finishFloor2Cycle(nowMs);
+      }
+      return;
+    }
+
+    if (this.compassState === 'POUNDING') {
+      this.state = 'POUNDING';
+      this.currentSpeed = 0;
+      const doorId = this.poundingDoorId;
+      const targetRoomId = this.compassTargetRoom?.id ?? '';
+
+      // If player foolishly unbolts/opens the door while demon is pounding -> INSTANT CHASE!
+      if (doorId && !boltedDoors.has(doorId)) {
+        const exposed = this.findExposedFloor2Player(f2Players, targetRoomId, boltedDoors, nowMs);
+        if (exposed) {
+          this.compassState = 'HUNTING';
+          this.state = 'CHASE';
+          this.poundingDoorId = null;
+          this.compassPhaseUntilMs = nowMs + 4_500;
+          this.path = [];
+          outcome.spottedPlayer = true;
+          return;
+        }
+      }
+
+      if (doorId && nowMs >= this.nextPoundPulseAtMs) {
+        this.nextPoundPulseAtMs = nowMs + HORROR_CONFIG.compass.poundIntervalMs;
+        outcome.poundingDoorId = doorId;
+        outcome.poundingUntilMs = nowMs + 1_250;
+      }
+
+      if (nowMs >= this.compassPhaseUntilMs) {
+        this.finishFloor2Cycle(nowMs);
+      }
+    }
+  }
+
+  private findExposedFloor2Player(
+    f2Players: HorrorAiPlayerView[],
+    demonRoomId: string,
+    boltedDoors: ReadonlySet<string>,
+    nowMs: number,
+  ): HorrorAiPlayerView | null {
+    let closest: HorrorAiPlayerView | null = null;
+    let closestD = Infinity;
+    for (const p of f2Players) {
+      if (nowMs < p.safeUntilMs) continue;
+      const pRoom = findHorrorRoomForPoint(2, p.x, p.z);
+      // Safe ONLY if inside a DIFFERENT room whose door is bolted, OR hiding in a hide spot outside the demon's room!
+      const safelyBolted = pRoom !== null && pRoom.id !== demonRoomId && boltedDoors.has(pRoom.doorId);
+      const safelyHidden = p.hidingSpotId !== null && (pRoom === null || pRoom.id !== demonRoomId);
+      if (safelyBolted || safelyHidden) continue;
+
+      const d = Math.hypot(p.x - this.x, p.z - this.z);
+      if (d < closestD) {
+        closestD = d;
+        closest = p;
+      }
+    }
+    return closest;
+  }
+
+  private findSafelyBoltedRoom(
+    f2Players: HorrorAiPlayerView[],
+    demonRoomId: string,
+    boltedDoors: ReadonlySet<string>,
+  ): HorrorRoomZoneDef | null {
+    for (const p of f2Players) {
+      const pRoom = findHorrorRoomForPoint(2, p.x, p.z);
+      if (pRoom && pRoom.id !== demonRoomId && boltedDoors.has(pRoom.doorId)) {
+        return pRoom;
+      }
+    }
+    return null;
+  }
+
+  private enterFloor2DoorPounding(
+    safeRoom: HorrorRoomZoneDef,
+    nowMs: number,
+    outcome: MonsterTickOutcome,
+  ): void {
+    this.compassState = 'POUNDING';
+    this.state = 'POUNDING';
+    this.x = safeRoom.doorOutsideX;
+    this.z = safeRoom.doorOutsideZ;
+    const door = getHorrorDoor(safeRoom.doorId);
+    if (door) {
+      this.yaw = normalizeAngle(Math.atan2(-(door.x - this.x), -(door.z - this.z)));
+    }
+    this.poundingDoorId = safeRoom.doorId;
+    this.compassPhaseUntilMs = nowMs + HORROR_CONFIG.compass.poundDurationMs;
+    this.nextPoundPulseAtMs = nowMs + HORROR_CONFIG.compass.poundIntervalMs;
+    outcome.poundingDoorId = safeRoom.doorId;
+    outcome.poundingUntilMs = nowMs + 1_250;
+  }
+
+  private finishFloor2Cycle(nowMs: number): void {
+    this.state = 'DORMANT';
+    this.currentSpeed = 0;
+    this.compassState = 'CALM';
+    this.compassTargetRoom = null;
+    this.poundingDoorId = null;
+    this.path = [];
+    this.compassPhaseUntilMs =
+      nowMs + this.randRange(HORROR_CONFIG.compass.calmMinMs, HORROR_CONFIG.compass.calmMaxMs);
+  }
+
+  // ---------------------------------------------------------------------------
+  // FLOOR 3: BLOOD-RED SURGE WAVES + BOLTED DOOR POUNDING (7s)
+  // ---------------------------------------------------------------------------
+  private tickFloor3RedSurge(
+    nowMs: number,
+    players: ReadonlyMap<string, HorrorAiPlayerView>,
+    boltedDoors: ReadonlySet<string>,
+    outcome: MonsterTickOutcome,
+  ): void {
+    const f3Players = Array.from(players.values()).filter((p) => !p.caught && p.floor === 3);
+    if (f3Players.length === 0) {
+      this.redSurgeState = 'NONE';
+      return;
+    }
+
+    if (this.redSurgePhaseUntilMs === 0) {
+      this.redSurgePhaseUntilMs = nowMs + 15_000;
+    }
+
+    if (this.redSurgeState === 'NONE' && nowMs >= this.redSurgePhaseUntilMs) {
+      this.redSurgeState = 'WARNING';
+      this.redSurgePhaseUntilMs = nowMs + HORROR_CONFIG.floor3.redSurgeWarningMs;
+      outcome.redSurgeStarted = 'WARNING';
+      return;
+    }
+
+    if (this.redSurgeState === 'WARNING' && nowMs >= this.redSurgePhaseUntilMs) {
+      this.redSurgeState = 'ACTIVE';
+      this.redSurgePhaseUntilMs = nowMs + HORROR_CONFIG.floor3.redSurgeDurationMs;
+      outcome.redSurgeStarted = 'ACTIVE';
+      return;
+    }
+
+    if (this.redSurgeState === 'ACTIVE') {
+      if (nowMs >= this.redSurgePhaseUntilMs) {
+        this.redSurgeState = 'NONE';
+        this.redSurgePhaseUntilMs =
+          nowMs +
+          this.randRange(
+            HORROR_CONFIG.floor3.redSurgeIntervalMinMs,
+            HORROR_CONFIG.floor3.redSurgeIntervalMaxMs,
+          );
+        return;
+      }
+
+      // During Blood-Red Surge, ANY Floor 3 player shining a flashlight or running/walking upright in the open is spotted immediately!
+      for (const p of f3Players) {
+        if (nowMs < p.safeUntilMs || p.hidingSpotId || horrorInSafeZone(3, p.x, p.z)) continue;
+        const pRoom = findHorrorRoomForPoint(3, p.x, p.z);
+        if (pRoom && boltedDoors.has(pRoom.doorId)) continue;
+
+        const violatedSilence = p.flashlightOn || Boolean(p.sprinting) || (!p.crouching && Boolean(p.moving));
+        if (violatedSilence && this.state !== 'POUNDING') {
+          if (this.state !== 'CHASE') outcome.spottedPlayer = true;
+          this.state = 'CHASE';
+          this.lastKnownTarget = { x: p.x, z: p.z };
+          break;
+        }
+      }
+    }
+  }
+
+  private startFloor3BoltPound(doorId: string, nowMs: number, outcome: MonsterTickOutcome): void {
+    const room =
+      HORROR_F3_ROOMS.find((r) => r.doorId === doorId) ?? HORROR_F2_ROOMS.find((r) => r.doorId === doorId);
+    if (room) {
+      this.x = room.doorOutsideX;
+      this.z = room.doorOutsideZ;
+    }
+    this.state = 'POUNDING';
+    this.f3BoltPoundDoorId = doorId;
+    this.poundingDoorId = doorId;
+    const holdMs = this.enragedMode
+      ? HORROR_CONFIG.sealDescent.enragedBoltHoldMs
+      : HORROR_CONFIG.floor3.boltHoldMs;
+    this.f3BoltPoundUntilMs = nowMs + holdMs;
+    this.nextPoundPulseAtMs = nowMs + (this.enragedMode ? 880 : HORROR_CONFIG.compass.poundIntervalMs);
+    this.currentSpeed = 0;
+    outcome.poundingDoorId = doorId;
+    outcome.poundingUntilMs = nowMs + 1_150;
+  }
+
+  private moveAlongPath(
+    speed: number,
+    dtSec: number,
+    nowMs: number,
+    closedDoors: ReadonlySet<string>,
+    boltedDoors: ReadonlySet<string>,
+    outcome: MonsterTickOutcome,
+  ): void {
+    const next = this.path[0];
+    if (!next) {
+      this.currentSpeed = 0;
+      return;
+    }
+
+    const layout = HORROR_FLOORS[this.floor];
+    for (const door of layout.doors) {
+      if (!closedDoors.has(door.id)) continue;
+      if (
+        door.lockKind === 'permanent' ||
+        door.lockKind === 'stair_key' ||
+        door.lockKind === 'floor2_keypad' ||
+        door.lockKind === 'rooftop_keypad' ||
+        door.lockKind === 'rooftop_breakers'
+      ) {
+        continue;
+      }
+      if (
+        Math.hypot(door.x - next.x, door.z - next.z) < 0.7 ||
+        Math.hypot(door.x - this.x, door.z - this.z) < 0.75
+      ) {
+        // Bolted door on Floor 3 (or Enraged Floor 2) -> Red-Eyed Demon POUNDS violently!
+        if (boltedDoors.has(door.id)) {
+          if (this.floor === 3 || (this.floor === 2 && this.enragedMode)) {
+            this.startFloor3BoltPound(door.id, nowMs, outcome);
+            return;
+          }
+          // Floor 2 bolted doors are impenetrable during normal Compass Hunt!
+          this.path = [];
+          this.currentSpeed = 0;
+          return;
+        }
+        this.pendingDoorId = door.id;
+        this.doorDelayUntilMs =
+          nowMs +
+          (this.enragedMode ? HORROR_CONFIG.monster.doorDelayMs * 0.55 : HORROR_CONFIG.monster.doorDelayMs);
+        this.currentSpeed = 0;
+        return;
+      }
+    }
+
+    const dx = next.x - this.x;
+    const dz = next.z - this.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.14) {
+      this.path.shift();
+      return;
+    }
+
+    const step = Math.min(dist, speed * dtSec);
+    this.x += (dx / dist) * step;
+    this.z += (dz / dist) * step;
+    this.yaw = normalizeAngle(Math.atan2(-dx, -dz));
+    this.currentSpeed = speed;
+
+    const stepInterval = speed > 3 ? 340 : 620;
+    if (nowMs - this.lastStepAtMs >= stepInterval) {
+      this.lastStepAtMs = nowMs;
+      outcome.footstepEmitted = true;
+    }
+  }
+
+  public getCompassSnapshot(viewerFloor: HorrorFloor, nowMs: number): HorrorCompassSnapshot {
+    if (this.enragedMode) {
+      return {
+        state: 'INTERFERENCE',
+        targetRoomId: null,
+        targetRoomLabel: 'QUỶ MẮT ĐỎ CUỒNG NỘ — TRUY LÙNG TRỰC TIẾP!',
+        targetX: this.x,
+        targetZ: this.z,
+        countdownMs: 0,
+        poundingDoorId: this.poundingDoorId,
+      };
+    }
+    if (viewerFloor >= 3) {
+      return {
+        state: 'INTERFERENCE',
+        targetRoomId: null,
+        targetRoomLabel: 'NHIỄU TỪ TRƯỜNG TẦNG 3',
+        targetX: this.x,
+        targetZ: this.z,
+        countdownMs: 0,
+        poundingDoorId: this.poundingDoorId,
+      };
+    }
+    if (viewerFloor !== 2) {
+      return {
+        state: 'CALM',
+        targetRoomId: null,
+        targetRoomLabel: null,
+        targetX: 2.5,
+        targetZ: 7.5,
+        countdownMs: 0,
+        poundingDoorId: null,
+      };
+    }
+    return {
+      state: this.compassState,
+      targetRoomId: this.compassTargetRoom?.id ?? null,
+      targetRoomLabel: this.compassTargetRoom?.labelVi ?? null,
+      targetX: this.compassTargetRoom?.demonSpawnX ?? 2.5,
+      targetZ: this.compassTargetRoom?.demonSpawnZ ?? 7.5,
+      countdownMs: Math.max(0, Math.round(this.compassPhaseUntilMs - nowMs)),
+      poundingDoorId: this.poundingDoorId,
+    };
+  }
+
+  public getMonsterSnapshot(
+    viewerFloor: HorrorFloor,
+    viewerX: number,
+    viewerZ: number,
+  ): HorrorMonsterSnapshot {
+    const dist = Math.hypot(this.x - viewerX, this.z - viewerZ);
+    const visible =
+      this.state !== 'DORMANT' &&
+      Math.abs(this.floor - viewerFloor) <= 1 &&
+      dist <= HORROR_CONFIG.monster.broadcastRadius;
+
+    return {
+      visible,
+      floor: this.floor,
+      x: visible ? Number(this.x.toFixed(3)) : 0,
+      y: HORROR_FLOOR_ELEVATION[this.floor],
+      z: visible ? Number(this.z.toFixed(3)) : 0,
+      yaw: visible ? Number(this.yaw.toFixed(3)) : 0,
+      state: this.state,
+      speed: Number(this.currentSpeed.toFixed(2)),
+      enraged: this.enragedMode,
+    };
+  }
+
+  /** Legacy compatibility field — permanently inactive since Red-Eyed Demon is the single entity. */
+  public getStatueSnapshot(_viewerFloor: HorrorFloor): HorrorStatueSnapshot {
+    return {
+      active: false,
+      floor: 2,
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      frozen: true,
+    };
+  }
+}

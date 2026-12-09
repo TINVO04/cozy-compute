@@ -2,7 +2,8 @@ import type Phaser from 'phaser';
 import { SHOWROOM_PEDESTALS, VEHICLE_DISPLAYS, vehicleById, type ShowroomPedestalDef } from '@cozy/game-data';
 import { ensureVehicleTexture } from '../art/vehicle';
 import { useUi } from '../lib/store';
-import { isRightClickPointer } from './farm-pointer';
+import { play } from '../lib/sound';
+import { isRightClickPointer, onPrimaryPointerDown } from './farm-pointer';
 
 export const SHOWROOM_TEXTURE_KEY = 'showroom:interior:v2';
 export const SHOWROOM_PEDESTAL_WIDTH = 136;
@@ -884,6 +885,13 @@ function createShowroomAdvisor(scene: Phaser.Scene, x: number, y: number) {
   }
 
   const advisor = scene.add.image(x, y, npcKey).setDepth(y + 20);
+  if (typeof advisor.setInteractive === 'function') {
+    advisor.setInteractive({ useHandCursor: true });
+    onPrimaryPointerDown(advisor, () => {
+      play('pop');
+      useUi.getState().openNpcDialogue('minh_quan_showroom', { openShop: true });
+    });
+  }
 
   // Advisor name tag placed below the reception desk, clear of wall Price Board (y: 40..70) and Pedestal 1 (x <= 545)
   const tag = scene.add.container(x + 6, y + 36).setDepth(y + 48);

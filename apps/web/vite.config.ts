@@ -17,7 +17,13 @@ export default defineConfig({
     sourcemap: false,
     chunkSizeWarningLimit: 2000,
     rollupOptions: {
-      output: { manualChunks: { phaser: ['phaser'], react: ['react', 'react-dom', 'react-router'] } },
+      output: {
+        manualChunks: {
+          phaser: ['phaser'],
+          three: ['three'],
+          react: ['react', 'react-dom', 'react-router'],
+        },
+      },
     },
   },
 });

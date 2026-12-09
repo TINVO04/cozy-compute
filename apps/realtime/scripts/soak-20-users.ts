@@ -28,7 +28,6 @@ import { setDeps } from '../src/rooms/base.js';
 import { BidaRoom } from '../src/rooms/bida.js';
 import { CaveRoom } from '../src/rooms/cave.js';
 import { ComGaRoom } from '../src/rooms/comga.js';
-import { CompanyRoom } from '../src/rooms/company.js';
 import { CyberNetRoom } from '../src/rooms/cybernet.js';
 import { FarmRoom } from '../src/rooms/farm.js';
 import { FarmValleyRoom } from '../src/rooms/farm-valley.js';
@@ -48,7 +47,6 @@ const ALL_ROOMS = [
   'bida',
   'comga',
   'cybernet',
-  'company',
   'university',
   'showroom',
   'martial',
@@ -775,7 +773,6 @@ async function runEmbedded(): Promise<SoakReport> {
   server.define('martial', MartialRoom);
   server.define('cave', CaveRoom).filterBy(['ownerId']);
   server.define('apartment', ApartmentRoom).filterBy(['ownerId']);
-  server.define('company', CompanyRoom);
   server.define('university', UniversityRoom);
   server.define('comga', ComGaRoom);
   server.define('bida', BidaRoom);
@@ -910,7 +907,7 @@ async function runLiveLocal(): Promise<SoakReport> {
     }),
   );
 
-  const liveRooms: RoomKind[] = ['town', 'comga', 'cybernet', 'bida', 'company', 'university', 'ocean'];
+  const liveRooms: RoomKind[] = ['town', 'comga', 'cybernet', 'bida', 'university', 'ocean'];
   const results: RoomSoakResult[] = [];
   for (const roomName of liveRooms) {
     const res = await soakSharedRoom(wsBase, roomName, tokens, SECONDS);

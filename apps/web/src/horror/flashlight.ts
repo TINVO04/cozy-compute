@@ -1,0 +1,133 @@
+import * as THREE from 'three';
+import { HORROR_CONFIG } from '@cozy/game-data';
+
+/**
+ * Camera-mounted handheld flashlight (Section 7.2 & 11.2).
+ * - Sole dynamic shadow-casting SpotLight in the scene for crisp horror shadows at 60 FPS.
+ * - Includes soft ambient bounce PointLight right ahead of the beam so dark surfaces remain legible.
+ * - Authentic low-battery flicker below 15%, softened when `reducedFlashing` is enabled.
+ */
+export class HorrorFlashlight {
+  public readonly spotLight: THREE.SpotLight;
+  public readonly target: THREE.Object3D;
+  public readonly fillLight: THREE.PointLight;
+
+  private swayTime = 0;
+  private flickerPhase = 0;
+  private smoothedIntensity = 0;
+
+  constructor(scene: THREE.Scene) {
+    this.spotLight = new THREE.SpotLight(0xe4eeff, 0, 20, Math.PI / 4.3, 0.74, 1.8);
+    this.spotLight.castShadow = true;
+    this.spotLight.shadow.mapSize.width = 1024;
+    this.spotLight.shadow.mapSize.height = 1024;
+    this.spotLight.shadow.camera.near = 0.15;
+    this.spotLight.shadow.camera.far = 20;
+    this.spotLight.shadow.bias = -0.0008;
+
+    this.target = new THREE.Object3D();
+    this.spotLight.target = this.target;
+
+    this.fillLight = new THREE.PointLight(0x9ab4d8, 0, 5.8, 1.85);
+
+    scene.add(this.spotLight);
+    scene.add(this.target);
+    scene.add(this.fillLight);
+  }
+
+  public setShadowEnabled(enabled: boolean): void {
+    this.spotLight.castShadow = enabled;
+  }
+
+  public update(params: {
+    camera: THREE.PerspectiveCamera;
+    dtSec: number;
+    hasFlashlight: boolean;
+    on: boolean;
+    batteryRatio: number;
+    moving: boolean;
+    sprinting: boolean;
+    reducedFlashing: boolean;
+    scareInterference: number; // 0..1 when monster is very close
+  }): void {
+    const {
+      camera,
+      dtSec,
+      hasFlashlight,
+      on,
+      batteryRatio,
+      moving,
+      sprinting,
+      reducedFlashing,
+      scareInterference,
+    } = params;
+
+    const active = hasFlashlight && on && batteryRatio > 0.001;
+    let targetSpot = 0;
+    let targetFill = 0;
+
+    if (active) {
+      let mult = 1.0;
+      if (batteryRatio < HORROR_CONFIG.flashlight.lowThreshold) {
+        const lowRatio = Math.max(0.15, batteryRatio / HORROR_CONFIG.flashlight.lowThreshold);
+        this.flickerPhase += dtSec * (reducedFlashing ? 4.5 : 22);
+        const wave = Math.sin(this.flickerPhase * 2.7) * Math.cos(this.flickerPhase * 5.1);
+        if (reducedFlashing) {
+          mult = lowRatio * (0.72 + 0.25 * wave);
+        } else {
+          mult = wave < -0.58 ? 0.08 : lowRatio * (0.75 + 0.25 * wave);
+        }
+      }
+      if (scareInterference > 0.05 && !reducedFlashing) {
+        this.flickerPhase += dtSec * 30;
+        if (Math.sin(this.flickerPhase * 7.3) > 1 - scareInterference * 0.65) {
+          mult *= 0.22;
+        }
+      }
+      targetSpot = 7.8 * mult;
+      targetFill = 0.62 * mult;
+    }
+
+    const lerpRate = Math.min(1, dtSec * 18);
+    this.smoothedIntensity += (targetSpot - this.smoothedIntensity) * lerpRate;
+    this.spotLight.intensity = this.smoothedIntensity;
+    this.fillLight.intensity += (targetFill - this.fillLight.intensity) * lerpRate;
+
+    // Slight natural handheld offset (bottom-right of eye) + subtle bob sway
+    if (moving) {
+      this.swayTime += dtSec * (sprinting ? 10.5 : 6.2);
+    } else {
+      this.swayTime += dtSec * 1.1;
+    }
+    const swayX = Math.sin(this.swayTime) * (moving ? 0.022 : 0.004);
+    const swayY = Math.abs(Math.cos(this.swayTime)) * (moving ? 0.018 : 0.003);
+
+    const camPos = camera.position;
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+
+    this.spotLight.position
+      .copy(camPos)
+      .addScaledVector(right, 0.14 + swayX)
+      .addScaledVector(up, -0.11 - swayY)
+      .addScaledVector(forward, 0.08);
+
+    this.target.position
+      .copy(camPos)
+      .addScaledVector(forward, 10)
+      .addScaledVector(right, swayX * 4)
+      .addScaledVector(up, -swayY * 3);
+
+    this.fillLight.position.copy(camPos).addScaledVector(forward, 0.45);
+  }
+
+  public dispose(scene: THREE.Scene): void {
+    scene.remove(this.spotLight);
+    scene.remove(this.target);
+    scene.remove(this.fillLight);
+    this.spotLight.shadow.map?.dispose();
+    this.spotLight.dispose();
+    this.fillLight.dispose();
+  }
+}

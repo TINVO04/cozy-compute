@@ -184,6 +184,7 @@ export class CaveScene extends WorldScene {
         event.repeat ||
         useUi.getState().panel ||
         useUi.getState().activity ||
+        useUi.getState().activeDialogue ||
         document.querySelector('.backdrop, [role="dialog"]') ||
         (event.target instanceof HTMLElement &&
           (event.target.matches('input, textarea, select') || event.target.isContentEditable))

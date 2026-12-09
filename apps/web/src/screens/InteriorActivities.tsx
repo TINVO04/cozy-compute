@@ -2,7 +2,6 @@ import type {
   ComgaRoundSpec,
   ComgaSauceId,
   ComgaSauceOption,
-  CompanyFixStep,
   CyberDrillSpec,
   CyberTargetSpec,
   DntuClientQuestion,
@@ -17,7 +16,6 @@ import {
   RotateCcw,
   Sparkles,
   Star,
-  Terminal,
   Utensils,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -48,13 +46,6 @@ const VENUE_PROMPTS: Record<
     modalTitle: '🎮 Đấu Trường Phản Xạ Esports HNT 280Hz',
     modalSubtitle: 'Click mục tiêu hoặc nhấn phím 1–4 theo cột bia để hạ gọn 10 mục tiêu!',
   },
-  company: {
-    cta: '🛠️ Cứu Server Sprint Khẩn Cấp',
-    subtitle: 'Chạy đúng thứ tự 4 lệnh khôi phục Production cùng anh em VietProDev nhận 42–65 Xu!',
-    modalTitle: '🛠️ Trực Chiến Cứu Server VietProDev',
-    modalSubtitle:
-      'Đọc triệu chứng sự cố rồi bấm (hoặc nhấn phím 1–4) chạy đúng 4 lệnh khôi phục theo thứ tự!',
-  },
   university: {
     cta: '🎓 Vấn Đáp Học Bổng DNTU',
     subtitle: 'Trả lời 3 câu đố vui Biên Hòa – Giao thông – Công nghệ nhận Học Bổng tới 70 Xu!',
@@ -64,7 +55,7 @@ const VENUE_PROMPTS: Record<
 };
 
 function isInteriorVenue(kind: string): kind is InteriorVenueRoom {
-  return kind === 'comga' || kind === 'cybernet' || kind === 'company' || kind === 'university';
+  return kind === 'comga' || kind === 'cybernet' || kind === 'university';
 }
 
 function notifyVenueReward(coin: number, fame: number, title: string, tired?: boolean) {
@@ -93,15 +84,16 @@ export function InteriorVenueHud() {
   const roomKind = useUi((s) => s.room.kind);
   const panel = useUi((s) => s.panel);
   const activity = useUi((s) => s.activity);
+  const activeDialogue = useUi((s) => s.activeDialogue);
   const setPanel = useUi((s) => s.setPanel);
   const [openVenue, setOpenVenue] = useState<InteriorVenueRoom | null>(null);
 
   // Close active interior mini-game automatically if room changes or another global panel opens
   useEffect(() => {
-    if (!isInteriorVenue(roomKind) || panel || activity) {
+    if (!isInteriorVenue(roomKind) || panel || activity || activeDialogue) {
       setOpenVenue(null);
     }
-  }, [roomKind, panel, activity]);
+  }, [roomKind, panel, activity, activeDialogue]);
 
   // Allow in-world Phaser interactive stations (e.g. Bếp Xối Mỡ Da Giòn) to launch the venue minigame directly
   useEffect(() => {
@@ -110,7 +102,7 @@ export function InteriorVenueHud() {
       const targetVenue = detail?.venue ?? roomKind;
       if (!isInteriorVenue(targetVenue)) return;
       if (targetVenue !== roomKind) return;
-      if (panel || activity) return;
+      if (panel || activity || useUi.getState().activeDialogue) return;
       setOpenVenue(targetVenue);
     };
     window.addEventListener('cozy:open-venue-activity', onOpenActivity);
@@ -119,14 +111,14 @@ export function InteriorVenueHud() {
 
   // Press E shortcut inside the venue (when no other modal/input is open and scene did not consume E) to launch the venue mini-game
   useEffect(() => {
-    if (!isInteriorVenue(roomKind) || panel || activity || openVenue) return;
+    if (!isInteriorVenue(roomKind) || panel || activity || openVenue || activeDialogue) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       const handledAt = (window as Window & { __cozySceneHandledE?: number }).__cozySceneHandledE ?? 0;
       if (performance.now() - handledAt < 80) return;
       const el = document.activeElement;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
-      if (document.querySelector('.backdrop')) return;
+      if (document.querySelector('.backdrop') || useUi.getState().activeDialogue) return;
       if (e.key === 'e' || e.key === 'E') {
         // In CyberNet, only trigger when not hovering/interacting with a PC station prompt if panel opened
         e.preventDefault();
@@ -136,9 +128,9 @@ export function InteriorVenueHud() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [roomKind, panel, activity, openVenue]);
+  }, [roomKind, panel, activity, openVenue, activeDialogue]);
 
-  if (!isInteriorVenue(roomKind) || panel || activity) return null;
+  if (!isInteriorVenue(roomKind) || panel || activity || activeDialogue) return null;
 
   const meta = VENUE_PROMPTS[roomKind];
 
@@ -232,7 +224,6 @@ export function InteriorVenueHud() {
 
       {openVenue === 'comga' ? <ComgaFryerModal onClose={() => setOpenVenue(null)} /> : null}
       {openVenue === 'cybernet' ? <CyberEsportsModal onClose={() => setOpenVenue(null)} /> : null}
-      {openVenue === 'company' ? <CompanyBugfixModal onClose={() => setOpenVenue(null)} /> : null}
       {openVenue === 'university' ? <DntuScholarModal onClose={() => setOpenVenue(null)} /> : null}
     </>
   );
@@ -939,322 +930,7 @@ function CyberEsportsModal({ onClose }: { onClose: () => void }) {
 }
 
 // ============================================================================
-// 3. CÔNG TY VIETPRODEV — EMERGENCY SERVER SPRINT BUGFIX MINIGAME
-// ============================================================================
-
-interface CompanyStartPayload {
-  runId: string;
-  nonce: string;
-  incident: {
-    id: string;
-    title: string;
-    severity: string;
-    reporter: string;
-    symptom: string;
-  };
-  cards: CompanyFixStep[];
-  timeLimitMs: number;
-}
-
-interface CompanyResultPayload {
-  outcome: 'resolved' | 'wrong_order' | 'too_fast';
-  expectedSteps?: CompanyFixStep[];
-  coin: number;
-  fame: number;
-  tired?: boolean;
-  message: string;
-}
-
-function CompanyBugfixModal({ onClose }: { onClose: () => void }) {
-  const qc = useQueryClient();
-  const refreshEconomy = useRefreshEconomy();
-  const [sessionData, setSessionData] = useState<CompanyStartPayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [result, setResult] = useState<CompanyResultPayload | null>(null);
-
-  const startedAtRef = useRef<number>(Date.now());
-  const activeRunIdRef = useRef<string | null>(null);
-
-  const startIncident = useCallback(async () => {
-    setLoading(true);
-    setResult(null);
-    setSelectedIds([]);
-    try {
-      const data = await api<CompanyStartPayload>('/activities/company_bugfix/start', { body: {} });
-      startedAtRef.current = Date.now();
-      activeRunIdRef.current = data.runId;
-      setSessionData(data);
-    } catch (err) {
-      toastError(err, 'Không thể mở bảng sự cố VietProDev');
-      onClose();
-    } finally {
-      setLoading(false);
-    }
-  }, [onClose]);
-
-  useEffect(() => {
-    void startIncident();
-    return () => {
-      if (activeRunIdRef.current) {
-        void api('/activities/cancel', { body: { runId: activeRunIdRef.current } }).catch(() => undefined);
-      }
-    };
-  }, [startIncident]);
-
-  const submitFix = useCallback(
-    async (stepIds: string[]) => {
-      if (!sessionData || submitting) return;
-      setSubmitting(true);
-      try {
-        await ensureMinimumHumanElapsed(startedAtRef.current, 1950);
-        const res = await api<CompanyResultPayload>('/activities/company_bugfix/complete', {
-          body: {
-            runId: sessionData.runId,
-            nonce: sessionData.nonce,
-            selectedStepIds: stepIds,
-          },
-        });
-        activeRunIdRef.current = null;
-        setResult(res);
-        if (res.outcome === 'resolved') {
-          play('cyber_victory');
-          notifyVenueReward(res.coin, res.fame, 'Cứu Server Production Thành Công!', res.tired);
-          refreshEconomy();
-          void qc.invalidateQueries({ queryKey: ['daily-hub'] });
-          void qc.invalidateQueries({ queryKey: qk.activities });
-        } else {
-          play('error');
-        }
-      } catch (err) {
-        toastError(err, 'Không thể gửi lệnh khôi phục');
-      } finally {
-        setSubmitting(false);
-      }
-    },
-    [qc, refreshEconomy, sessionData, submitting],
-  );
-
-  const pickCard = useCallback(
-    (cardId: string) => {
-      if (!sessionData || loading || submitting || result) return;
-      if (selectedIds.includes(cardId)) return;
-      play('click');
-      const next = [...selectedIds, cardId];
-      setSelectedIds(next);
-      if (next.length === sessionData.cards.length) {
-        void submitFix(next);
-      }
-    },
-    [loading, result, selectedIds, sessionData, submitFix, submitting],
-  );
-
-  // Keyboard support: 1-4 picks card 1-4; Backspace undoes last step; Enter next incident
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (loading || submitting || e.repeat) return;
-      if (result) {
-        if (e.key === 'Enter' || e.code === 'Space') {
-          e.preventDefault();
-          void startIncident();
-        }
-        return;
-      }
-      if (!sessionData) return;
-      if (['1', '2', '3', '4'].includes(e.key)) {
-        const idx = Number(e.key) - 1;
-        const card = sessionData.cards[idx];
-        if (card) {
-          e.preventDefault();
-          pickCard(card.id);
-        }
-      } else if (e.key === 'Backspace' && selectedIds.length > 0) {
-        e.preventDefault();
-        setSelectedIds((prev) => prev.slice(0, -1));
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [loading, pickCard, result, selectedIds.length, sessionData, startIncident, submitting]);
-
-  return (
-    <Modal
-      title={VENUE_PROMPTS.company.modalTitle}
-      description={VENUE_PROMPTS.company.modalSubtitle}
-      onClose={onClose}
-      width={680}
-    >
-      {loading ? <p role="status">Đang tải nhật ký cảnh báo Server Rack…</p> : null}
-
-      {!loading && sessionData && !result ? (
-        <div className="stack" style={{ gap: 14 }}>
-          {/* Incident Alert Card */}
-          <div
-            style={{
-              background: '#0f172a',
-              color: '#f8fafc',
-              borderRadius: 14,
-              padding: '14px 16px',
-              border: '1.5px solid #ef4444',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <span
-                style={{
-                  fontSize: 11,
-                  fontWeight: 800,
-                  background: '#dc2626',
-                  color: '#fff',
-                  padding: '2px 8px',
-                  borderRadius: 999,
-                }}
-              >
-                🚨 {sessionData.incident.severity}
-              </span>
-              <span style={{ fontSize: 12, color: '#94a3b8' }}>Báo bởi: {sessionData.incident.reporter}</span>
-            </div>
-            <h3 style={{ fontSize: 15, marginTop: 8, color: '#fca5a5' }}>{sessionData.incident.title}</h3>
-            <p style={{ fontSize: 12.5, color: '#cbd5e1', marginTop: 4 }}>{sessionData.incident.symptom}</p>
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong style={{ fontSize: 13.5 }}>
-              Đã chạy {selectedIds.length}/{sessionData.cards.length} bước khôi phục:
-            </strong>
-            {selectedIds.length > 0 && !submitting ? (
-              <Button size="sm" variant="ghost" onClick={() => setSelectedIds([])}>
-                Đặt lại thứ tự
-              </Button>
-            ) : null}
-          </div>
-
-          <div style={{ display: 'grid', gap: 10 }}>
-            {sessionData.cards.map((card, idx) => {
-              const orderPos = selectedIds.indexOf(card.id);
-              const chosen = orderPos !== -1;
-              return (
-                <button
-                  key={card.id}
-                  type="button"
-                  disabled={chosen || submitting}
-                  onClick={() => pickCard(card.id)}
-                  style={{
-                    textAlign: 'left',
-                    padding: '12px 14px',
-                    borderRadius: 12,
-                    cursor: chosen ? 'default' : 'pointer',
-                    background: chosen ? '#ecfdf5' : 'var(--surface, #fffdfa)',
-                    border: chosen ? '2px solid #10b981' : '1.5px solid var(--line-2, #d3c6af)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                  }}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: 12.5,
-                        fontWeight: 700,
-                        color: '#4338ca',
-                      }}
-                    >
-                      <Terminal size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} />[{idx + 1}]{' '}
-                      {card.command}
-                    </div>
-                    <div style={{ fontSize: 13, color: 'var(--ink)', marginTop: 2 }}>{card.label}</div>
-                  </div>
-                  {chosen ? (
-                    <span
-                      style={{
-                        background: '#10b981',
-                        color: '#fff',
-                        fontWeight: 800,
-                        fontSize: 12,
-                        padding: '4px 10px',
-                        borderRadius: 999,
-                        flexShrink: 0,
-                      }}
-                    >
-                      Bước #{orderPos + 1} ✓
-                    </span>
-                  ) : (
-                    <kbd style={{ fontSize: 12, padding: '3px 8px', borderRadius: 6, background: '#efe6d5' }}>
-                      Phím {idx + 1}
-                    </kbd>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
-
-      {result ? (
-        <div className="stack" style={{ gap: 14, padding: '6px 0' }}>
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: 40 }}>{result.outcome === 'resolved' ? '🟢🚀' : '🟠🛠️'}</div>
-            <h3 style={{ marginTop: 4 }}>
-              {result.outcome === 'resolved' ? 'Hệ Thống Đã Xanh Mượt 100%!' : 'Quy Trình Cần Điều Chỉnh Lại'}
-            </h3>
-            <p className="muted" style={{ marginTop: 4 }}>
-              {result.message}
-            </p>
-          </div>
-
-          {result.expectedSteps && result.expectedSteps.length > 0 ? (
-            <div
-              style={{
-                background: 'var(--surface-2, #faf4eb)',
-                borderRadius: 12,
-                padding: '10px 14px',
-                fontSize: 12.5,
-              }}
-            >
-              <strong>Thứ tự chuẩn của Runbook VietProDev:</strong>
-              <ol style={{ margin: '6px 0 0', paddingLeft: 20 }}>
-                {result.expectedSteps.map((s) => (
-                  <li key={s.id}>
-                    <code>{s.command}</code> — {s.label}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ) : null}
-
-          {result.coin > 0 ? (
-            <div
-              style={{ display: 'flex', justifyContent: 'center', gap: 16, fontSize: 18, fontWeight: 800 }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <CoinIcon size={18} /> +{result.coin} Xu
-              </span>
-              {result.fame > 0 ? (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#d97706' }}>
-                  <Star size={18} /> +{result.fame} Danh tiếng
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 10 }}>
-            <Button variant="ghost" onClick={onClose}>
-              Đóng (Esc)
-            </Button>
-            <Button variant="reward" onClick={() => void startIncident()}>
-              <RotateCcw size={15} /> Xử lý ca trực tiếp (Enter)
-            </Button>
-          </div>
-        </div>
-      ) : null}
-    </Modal>
-  );
-}
-
-// ============================================================================
-// 4. ĐẠI HỌC CÔNG NGHỆ ĐỒNG NAI (DNTU) — 3-QUESTION SCHOLARSHIP QUIZ
+// 3. ĐẠI HỌC CÔNG NGHỆ ĐỒNG NAI (DNTU) — 3-QUESTION SCHOLARSHIP QUIZ
 // ============================================================================
 
 interface DntuStartPayload {

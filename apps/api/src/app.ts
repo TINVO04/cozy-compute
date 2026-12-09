@@ -7,6 +7,7 @@ import { AppError } from './errors.js';
 import { metrics } from './metrics.js';
 import { adminRoutes } from './routes/admin.js';
 import { farmRoutes } from './routes/farm.js';
+import { horrorRoutes } from './routes/horror.js';
 import { residentRoutes } from './routes/resident.js';
 import { internalRoutes } from './routes/internal.js';
 import { playerRoutes } from './routes/player.js';
@@ -31,6 +32,7 @@ const PUBLIC_READ_PATHS = new Set([
   '/activities/fishing/species-shadows',
   '/activities/fishing/behavior',
   '/activities/fishing/mythic-event',
+  '/horror/leaderboard',
   '/auth/config',
 ]);
 
@@ -90,7 +92,7 @@ function selectUserRouteRule(method: string, routeUrl: string): RateLimitRule | 
   ) {
     return { bucket: 'api.economy', max: 60, windowMs: 60_000 };
   }
-  if (routeUrl.startsWith('/activities/')) {
+  if (routeUrl.startsWith('/activities/') || routeUrl.startsWith('/horror/')) {
     return { bucket: 'api.activity', max: 45, windowMs: 60_000 };
   }
   return null;
@@ -341,6 +343,7 @@ export async function buildApp(
   adminRoutes(app, full);
   internalRoutes(app, full);
   farmRoutes(app, full);
+  horrorRoutes(app, full);
   residentRoutes(app, full);
   return { app, ctx: full };
 }

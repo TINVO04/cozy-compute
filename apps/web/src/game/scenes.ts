@@ -5,9 +5,6 @@ import {
   COMGA_BLOCKERS,
   COMGA_COLS,
   COMGA_ROWS,
-  COMPANY_BLOCKERS,
-  COMPANY_COLS,
-  COMPANY_ROWS,
   CYBERNET_BLOCKERS,
   CYBERNET_COLS,
   CYBERNET_ROWS,
@@ -56,13 +53,6 @@ import { COMGA_PEOPLE, drawComGaPerson, paintComGaInterior, type ComGaPerson } f
 import { CYBERNET_PEOPLE, drawCyberNetPerson, paintCyberNetInterior } from '../art/cybernet';
 import { BIDA_PEOPLE, drawBidaPerson, paintBidaInterior, type BidaPerson } from '../art/bida';
 import {
-  drawSleepingEmployee,
-  drawZzzBubble,
-  paintCompanyOffice,
-  SLEEPING_EMPLOYEES,
-  type SleepingEmployee,
-} from '../art/company';
-import {
   DNTU_BUILDINGS,
   DNTU_PEOPLE,
   DNTU_PROPS,
@@ -104,6 +94,7 @@ import { getSuppressedMoveKeys } from '../lib/skill-keybinds';
 import { isCanvasPointerEvent, isRightClickPointer, onPrimaryPointerDown } from './farm-pointer';
 import { MoveDestinationMarker } from './move-marker';
 import { bindSceneCleanup } from './scene-cleanup';
+import { findStreetVendorNpcIdByName } from '../data/npc-registry';
 
 export type { FarmPlotData };
 export { bindSceneCleanup };
@@ -180,6 +171,7 @@ export abstract class WorldScene extends Phaser.Scene {
       (this.scene.key === 'martial' && !!document.querySelector('.martial-backdrop')) ||
       Boolean(caveUi?.blessingOpen || caveUi?.confirmAction) ||
       ui.openModalCount > 0 ||
+      ui.activeDialogue !== null ||
       (!allowWhileTyping && typing()) ||
       ui.panel !== null ||
       ui.activity !== null ||
@@ -771,7 +763,15 @@ export class TownScene extends WorldScene {
 
     const onKey = (event: KeyboardEvent) => {
       const ui = useUi.getState();
-      if (event.repeat || typing() || ui.panel || ui.activity || document.querySelector('.backdrop')) return;
+      if (
+        event.repeat ||
+        typing() ||
+        ui.panel ||
+        ui.activity ||
+        ui.activeDialogue ||
+        document.querySelector('.backdrop')
+      )
+        return;
       if (event.key.toLowerCase() !== 'e' || this.exiting || !this.layer?.self) return;
       const { x, y } = this.layer.self.container;
       if (Math.hypot(x - 39.5 * TILE, y - 27.5 * TILE) <= 3.5 * TILE) {
@@ -836,9 +836,11 @@ export class TownScene extends WorldScene {
 
   protected override onBind(room: Room) {
     this.offTownDialogue?.();
-    this.offTownDialogue = room.onMessage('town:dialogue', (reply: { name: string; text: string }) =>
-      this.townLife?.dialogue(reply),
-    );
+    this.offTownDialogue = room.onMessage('town:dialogue', (reply: { name: string; text: string }) => {
+      this.townLife?.dialogue(reply);
+      const vendorId = findStreetVendorNpcIdByName(reply.name);
+      useUi.getState().openNpcDialogue(vendorId, { pages: [reply.text] });
+    });
     for (const unsub of this.bindUnsubs) unsub();
     this.bindUnsubs = [];
     const $ = getStateCallbacks(room);
@@ -1286,7 +1288,7 @@ abstract class InteriorScene extends WorldScene {
     const ui = useUi.getState();
     const self = this.layer?.self?.container;
     const action =
-      self && !this.exiting && !typing() && !ui.panel && !ui.activity
+      self && !this.exiting && !typing() && !ui.panel && !ui.activity && !ui.activeDialogue
         ? this.nearestInteraction(self.x, self.y)
         : undefined;
     this.interactionHint?.setVisible(!!action);
@@ -1325,7 +1327,15 @@ abstract class InteriorScene extends WorldScene {
       .setVisible(false);
     const onKey = (event: KeyboardEvent) => {
       const ui = useUi.getState();
-      if (event.repeat || typing() || ui.panel || ui.activity || document.querySelector('.backdrop')) return;
+      if (
+        event.repeat ||
+        typing() ||
+        ui.panel ||
+        ui.activity ||
+        ui.activeDialogue ||
+        document.querySelector('.backdrop')
+      )
+        return;
       if (event.key === 'Escape') {
         this.activeBubble?.destroy();
         this.activeBubble = null;
@@ -1385,192 +1395,6 @@ abstract class InteriorScene extends WorldScene {
       Phaser.Math.Clamp(bubble.x, TILE + text.width / 2, width - TILE - text.width / 2),
       Phaser.Math.Clamp(bubble.y, 72 + text.height / 2, height - TILE - text.height / 2),
     );
-  }
-}
-
-export class CompanyScene extends InteriorScene {
-  protected override integerZoom = true;
-
-  constructor() {
-    super('company');
-  }
-
-  protected worldSize() {
-    return { width: COMPANY_COLS * TILE, height: COMPANY_ROWS * TILE };
-  }
-
-  protected blockers() {
-    return COMPANY_BLOCKERS;
-  }
-
-  protected matchesRoom(room: Room) {
-    return room.name === 'company';
-  }
-
-  protected buildWorld() {
-    // 1. Office background texture
-    const officeKey = 'vietprodev:office';
-    if (!this.textures.exists(officeKey)) {
-      this.textures.addCanvas(officeKey, paintCompanyOffice());
-    }
-    this.add.image(0, 0, officeKey).setOrigin(0).setDepth(-10);
-
-    // 1b. Crisp high-DPI welcome rug typography overlaid cleanly on floor rug
-    this.add
-      .text(256, 273, 'VietProDev', {
-        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: '#edf5e8',
-        resolution: 2,
-      })
-      .setOrigin(0.5, 0.5)
-      .setDepth(-9);
-    this.add
-      .text(256, 289, 'Không gian làm việc chung', {
-        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-        fontSize: '8.5px',
-        fontStyle: '600',
-        color: '#cce3c8',
-        resolution: 2,
-      })
-      .setOrigin(0.5, 0.5)
-      .setDepth(-9);
-
-    // 2. Sleeping Employees with floating Zzz animations & click dialogues
-    const zzzKey = 'vietprodev:zzz';
-    if (!this.textures.exists(zzzKey)) {
-      this.textures.addCanvas(zzzKey, drawZzzBubble());
-    }
-
-    for (const emp of SLEEPING_EMPLOYEES) {
-      const empTexKey = `emp:${emp.id}`;
-      if (!this.textures.exists(empTexKey)) {
-        this.textures.addCanvas(empTexKey, drawSleepingEmployee(emp));
-      }
-
-      const container = this.add.container(emp.x, emp.y);
-      container.setDepth(emp.y + 12);
-
-      // Character sprite
-      const sprite = this.add.image(0, 0, empTexKey).setOrigin(0.5, 0.7);
-      container.add(sprite);
-
-      // Floating Zzz bubble
-      const zzz = this.add.image(20, -14, zzzKey).setOrigin(0.5, 0.5).setScale(0.55);
-      container.add(zzz);
-
-      // Gentle snoring / floating animation
-      if (!useUi.getState().reducedMotion) {
-        this.tweens.add({
-          targets: zzz,
-          y: '-=4',
-          alpha: { from: 1, to: 0.25 },
-          duration: 1800 + Math.random() * 400,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        });
-
-        // Subtle breathing motion
-        this.tweens.add({
-          targets: sprite,
-          scaleY: 0.96,
-          duration: 1200 + Math.random() * 300,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        });
-      }
-      const badgeText = this.add
-        .text(0, 30, emp.name.replace(' ', '\n'), {
-          fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-          fontSize: '10px',
-          fontStyle: 'bold',
-          color: '#d9efdf',
-          align: 'center',
-          backgroundColor: 'rgba(15, 23, 42, 0.85)',
-          padding: { x: 5, y: 2 },
-          resolution: 2,
-        })
-        .setOrigin(0.5, 0.5);
-      container.add(badgeText);
-
-      // Interactive on click / tap
-      sprite.setInteractive({ useHandCursor: true });
-      onPrimaryPointerDown(sprite, () => this.showEmployeeDialogue(emp, container));
-      this.interactAt(emp.x, 6.5 * TILE, emp.name, () => this.showEmployeeDialogue(emp, container));
-    }
-
-    // 4. Interactive Whiteboard Zone
-    const wbHit = this.add
-      .zone(4.5 * TILE, 1.2 * TILE, 70, 44)
-      .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true });
-    onPrimaryPointerDown(wbHit, () => {
-      play('pop');
-      useUi.getState().toast({
-        kind: 'info',
-        title: '📋 Sprint Backlog VietProDev',
-        body: 'Sprint 99: Fix 1 bug -> sinh ra 5 bug mới. Deadline: Hôm qua. Đang giải quyết bằng 42 ly cà phê!',
-      });
-    });
-    this.interactAt(4.5 * TILE, 2.8 * TILE, 'Sprint backlog', () => wbHit.emit('pointerdown'));
-
-    // 5. Interactive Coffee Machine Zone
-    const coffeeHit = this.add
-      .zone(14 * TILE, 47, 60, 70)
-      .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true });
-    onPrimaryPointerDown(coffeeHit, () => {
-      play('pop');
-      useUi.getState().toast({
-        kind: 'reward',
-        title: '☕ Cà Phê VietProDev Đậm Đặc',
-        body: 'Bạn đã nhấp một ngụm cà phê phin đậm đặc. Hồi phục 100% năng lượng lập trình viên!',
-      });
-    });
-    this.interactAt(14 * TILE, 3.6 * TILE, 'Cà phê', () => coffeeHit.emit('pointerdown'));
-
-    // 6. Interactive Server Rack Zone
-    const srvHit = this.add.zone(60, 48, 52, 68).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    onPrimaryPointerDown(srvHit, () => {
-      play('click');
-      useUi.getState().toast({
-        kind: 'info',
-        title: '🖥️ VietProDev Server Rack',
-        body: 'CPU: 99.8% | RAM: 63.9/64GB | Kubernetes: 14 Pods CrashLoopBackOff. Đang chờ dev thức dậy!',
-      });
-    });
-    this.interactAt(1.8 * TILE, 3.6 * TILE, 'Server rack', () => srvHit.emit('pointerdown'));
-  }
-
-  private showEmployeeDialogue(emp: SleepingEmployee, container: Phaser.GameObjects.Container) {
-    play('pop');
-    useUi.getState().toast({ kind: 'info', title: emp.name, body: emp.role + ' — ' + emp.dialogue });
-    this.activeBubble?.destroy();
-
-    const bubble = this.add.container(container.x, container.y - 56);
-    bubble.setDepth(9999);
-
-    const txt = this.add
-      .text(0, 0, `"${emp.dialogue}"`, {
-        fontFamily: 'Inter, sans-serif',
-        fontSize: '11px',
-        color: '#f8fafc',
-        backgroundColor: 'rgba(15, 23, 42, 0.95)',
-        padding: { x: 8, y: 5 },
-        wordWrap: { width: 180 },
-        align: 'center',
-        resolution: 2,
-      })
-      .setOrigin(0.5, 0.5);
-
-    bubble.add(txt);
-    this.containBubble(bubble, txt);
-    this.activeBubble = bubble;
-
-    this.expireBubble(bubble);
   }
 }
 
@@ -1687,8 +1511,10 @@ export class UniversityScene extends InteriorScene {
 
       // Interactive on click / tap
       sprite.setInteractive({ useHandCursor: true });
-      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container));
-      this.interactAt(person.x, person.y, person.name, () => this.showPersonDialogue(person, container));
+      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container, true));
+      this.interactAt(person.x, person.y, person.name, () =>
+        this.showPersonDialogue(person, container, true),
+      );
     }
 
     // 5b. Auto-welcome quote when entering university: Thầy Tân welcomes player!
@@ -1698,7 +1524,7 @@ export class UniversityScene extends InteriorScene {
       this.time.delayedCall(500, () => {
         if (this.activeBubble || this.exiting) return;
         this.welcomeShown = true;
-        this.showPersonDialogue(thayTan, thayTanContainer);
+        this.showPersonDialogue(thayTan, thayTanContainer, false);
       });
     }
 
@@ -1862,9 +1688,11 @@ export class UniversityScene extends InteriorScene {
     }
   }
 
-  private showPersonDialogue(person: DntuPerson, container: Phaser.GameObjects.Container) {
+  private showPersonDialogue(person: DntuPerson, container: Phaser.GameObjects.Container, fromUser = true) {
     play('pop');
-    useUi.getState().toast({ kind: 'info', title: person.name, body: person.dialogue });
+    if (fromUser) {
+      useUi.getState().openNpcDialogue(person.id);
+    }
     this.activeBubble?.destroy();
 
     const bubble = this.add.container(container.x, container.y - 56);
@@ -2067,8 +1895,10 @@ export class ComGaScene extends InteriorScene {
       container.add(badgeText);
 
       sprite.setInteractive({ useHandCursor: true });
-      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container));
-      this.interactAt(person.x, person.y, person.name, () => this.showPersonDialogue(person, container));
+      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container, true));
+      this.interactAt(person.x, person.y, person.name, () =>
+        this.showPersonDialogue(person, container, true),
+      );
     }
 
     // Auto-welcome when entering: Anh Sáu greets player
@@ -2078,7 +1908,7 @@ export class ComGaScene extends InteriorScene {
       this.time.delayedCall(500, () => {
         if (this.activeBubble || this.exiting) return;
         this.welcomeShown = true;
-        this.showPersonDialogue(anhSau, anhSauContainer);
+        this.showPersonDialogue(anhSau, anhSauContainer, false);
       });
     }
 
@@ -2282,9 +2112,11 @@ export class ComGaScene extends InteriorScene {
     });
   }
 
-  private showPersonDialogue(person: ComGaPerson, container: Phaser.GameObjects.Container) {
+  private showPersonDialogue(person: ComGaPerson, container: Phaser.GameObjects.Container, fromUser = true) {
     play('pop');
-    useUi.getState().toast({ kind: 'info', title: `${person.name} · ${person.role}`, body: person.dialogue });
+    if (fromUser) {
+      useUi.getState().openNpcDialogue(person.id);
+    }
     this.activeBubble?.destroy();
 
     const bubble = this.add.container(container.x, container.y - 52);
@@ -2390,8 +2222,10 @@ export class BidaScene extends InteriorScene {
       container.add(badgeText);
 
       sprite.setInteractive({ useHandCursor: true });
-      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container));
-      this.interactAt(person.x, person.y, person.name, () => this.showPersonDialogue(person, container));
+      onPrimaryPointerDown(sprite, () => this.showPersonDialogue(person, container, true));
+      this.interactAt(person.x, person.y, person.name, () =>
+        this.showPersonDialogue(person, container, true),
+      );
     }
 
     // Auto-welcome when entering: Anh Tuấn greets player
@@ -2401,7 +2235,7 @@ export class BidaScene extends InteriorScene {
       this.time.delayedCall(500, () => {
         if (this.activeBubble || this.exiting) return;
         this.welcomeShown = true;
-        this.showPersonDialogue(tuan, tuanContainer);
+        this.showPersonDialogue(tuan, tuanContainer, false);
       });
     }
 
@@ -2468,9 +2302,11 @@ export class BidaScene extends InteriorScene {
     this.interactAt(3 * TILE, 3.2 * TILE, 'Quầy giải khát', () => barHit.emit('pointerdown'));
   }
 
-  private showPersonDialogue(person: BidaPerson, container: Phaser.GameObjects.Container) {
+  private showPersonDialogue(person: BidaPerson, container: Phaser.GameObjects.Container, fromUser = true) {
     play('pop');
-    useUi.getState().toast({ kind: 'info', title: person.name, body: person.dialogue });
+    if (fromUser) {
+      useUi.getState().openNpcDialogue(person.id);
+    }
     this.activeBubble?.destroy();
 
     const bubble = this.add.container(container.x, container.y - 56);
@@ -2611,7 +2447,7 @@ export class CyberNetScene extends InteriorScene {
       badgeText.setX(Phaser.Math.Clamp(person.x, minX, maxX));
       const talk = () => {
         play('pop');
-        useUi.getState().toast({ kind: 'info', title: person.name, body: person.dialogue });
+        useUi.getState().openNpcDialogue(person.id);
       };
       sprite.setInteractive({ useHandCursor: true });
       onPrimaryPointerDown(sprite, talk);
@@ -2887,7 +2723,15 @@ export class OceanScene extends WorldScene {
 
     const onKey = (event: KeyboardEvent) => {
       const ui = useUi.getState();
-      if (event.repeat || typing() || ui.panel || ui.activity || document.querySelector('.backdrop')) return;
+      if (
+        event.repeat ||
+        typing() ||
+        ui.panel ||
+        ui.activity ||
+        ui.activeDialogue ||
+        document.querySelector('.backdrop')
+      )
+        return;
       if (event.key.toLowerCase() !== 'e' || this.exiting || !this.layer?.self) return;
       const { x, y } = this.layer.self.container;
       this.nearestInteraction(x, y)?.run();

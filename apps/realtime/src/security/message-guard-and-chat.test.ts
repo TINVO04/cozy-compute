@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../api.js';
 import { cleanChat } from '../chat.js';
 import { setDeps } from '../rooms/base.js';
-import { CompanyRoom } from '../rooms/company.js';
+import { UniversityRoom } from '../rooms/university.js';
 import { setSecurityConfig, WS_CLOSE } from './config.js';
 import { inspectPayload, TokenBucket } from './guard.js';
 import { applyTempBlock, applyTempMute, reportRealtimeSecurityEvent, SEC_KEYS } from './redis-security.js';
@@ -87,7 +87,7 @@ describe('chat sanitization, payload inspection & BaseRoom progressive anti-spam
       } as unknown as Redis,
     });
 
-    const room = new CompanyRoom();
+    const room = new UniversityRoom();
     const handlers = new Map<string, (c: Client, msg: unknown) => void>();
     vi.spyOn(room, 'onMessage').mockImplementation((type, cb) => {
       handlers.set(String(type), cb as (c: Client, msg: unknown) => void);

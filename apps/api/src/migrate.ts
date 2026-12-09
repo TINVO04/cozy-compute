@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url';
 import {
   DAILY_REWARD_ITEM_SEEDS,
   DEFAULT_ACTIVITY_CONFIG,
+  HORROR_ACTIVITY_DEFAULT_CONFIG,
+  HORROR_CONFIG,
+  HORROR_REWARD_ITEM_SEEDS,
   INTERIOR_ACTIVITY_DEFAULT_CONFIGS,
   ITEM_SEEDS,
 } from '@cozy/game-data';
@@ -191,8 +194,8 @@ export async function seedReferenceData(db: Db): Promise<void> {
       ],
     );
   }
-  // Exclusive daily chest / streak collectibles (not sold in shop, enabled = false unless already seeded).
-  for (const item of DAILY_REWARD_ITEM_SEEDS) {
+  // Exclusive daily chest / streak & VietProDev horror collectibles (not sold in shop, enabled = false).
+  for (const item of [...DAILY_REWARD_ITEM_SEEDS, ...HORROR_REWARD_ITEM_SEEDS]) {
     await db.query(
       `INSERT INTO item_definitions (id, type, slot, name, description, rarity, coin_price, sprite, size_w, size_h, decor, enabled)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,false)
@@ -224,6 +227,10 @@ export async function seedReferenceData(db: Db): Promise<void> {
       [slug, JSON.stringify(config)],
     );
   }
+  await db.query(
+    `INSERT INTO activities (slug, type, config) VALUES ($1, 'job', $2) ON CONFLICT (slug) DO NOTHING`,
+    [HORROR_CONFIG.rewards.activitySlug, JSON.stringify(HORROR_ACTIVITY_DEFAULT_CONFIG)],
+  );
   for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
     await db.query(`INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING`, [
       key,

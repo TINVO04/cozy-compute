@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { COMPANY_INCIDENTS, DNTU_QUESTION_BANK, zoneCenter } from '@cozy/game-data';
+import { DNTU_QUESTION_BANK, zoneCenter } from '@cozy/game-data';
 import { api, createHarness, register, type Harness } from './harness.js';
 
 let h: Harness;
@@ -19,7 +19,7 @@ async function getCoinBalance(userId: string): Promise<number> {
 }
 
 describe('interior venue mini-games (server-authoritative)', () => {
-  it('enforces room presence, blocks bot speed, and awards Coin + Fame across all 4 interior venues', async () => {
+  it('enforces room presence, blocks bot speed, and awards Coin + Fame across all 3 interior 2D venues', async () => {
     const p = await register(h);
     const startCoin = await getCoinBalance(p.id);
 
@@ -88,26 +88,7 @@ describe('interior venue mini-games (server-authoritative)', () => {
     expect(cyberDone.body.rank).toBe('S');
     expect(cyberDone.body.coin).toBe(65);
 
-    // 4. VietProDev Company Bugfix: submit ordered steps matching the server incident
-    h.positions.set(p.id, { room: 'company:vietprodev', x: 160, y: 160, at: h.clock.now });
-    const compRun = await api(h, 'POST', '/activities/company_bugfix/start', { token: p.token, body: {} });
-    expect(compRun.status).toBe(200);
-    const incident = COMPANY_INCIDENTS.find((inc) => inc.id === compRun.body.incident.id)!;
-    h.clock.now += 3500;
-    h.positions.set(p.id, { room: 'company:vietprodev', x: 160, y: 160, at: h.clock.now });
-    const compDone = await api(h, 'POST', '/activities/company_bugfix/complete', {
-      token: p.token,
-      body: {
-        runId: compRun.body.runId,
-        nonce: compRun.body.nonce,
-        selectedStepIds: incident.orderedSteps.map((s) => s.id),
-      },
-    });
-    expect(compDone.status).toBe(200);
-    expect(compDone.body.outcome).toBe('resolved');
-    expect(compDone.body.coin).toBeGreaterThanOrEqual(42);
-
-    // 5. DNTU Scholar Quiz: answer all 3 questions accurately (verify server never leaked correctIndex to client)
+    // 4. DNTU Scholar Quiz: answer all 3 questions accurately (verify server never leaked correctIndex to client)
     h.positions.set(p.id, { room: 'university:dntu', x: 240, y: 240, at: h.clock.now });
     const dntuRun = await api(h, 'POST', '/activities/dntu_scholar/start', { token: p.token, body: {} });
     expect(dntuRun.status).toBe(200);
@@ -132,9 +113,7 @@ describe('interior venue mini-games (server-authoritative)', () => {
     expect(dntuDone.body.coin).toBeGreaterThanOrEqual(50);
 
     const endCoin = await getCoinBalance(p.id);
-    expect(endCoin).toBe(
-      startCoin + comgaDone.body.coin + cyberDone.body.coin + compDone.body.coin + dntuDone.body.coin,
-    );
+    expect(endCoin).toBe(startCoin + comgaDone.body.coin + cyberDone.body.coin + dntuDone.body.coin);
   });
 });
 

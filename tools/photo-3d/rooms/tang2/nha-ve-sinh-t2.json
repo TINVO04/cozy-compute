@@ -1,0 +1,362 @@
+{
+  "roomId": "nha-ve-sinh-t2",
+  "floorId": "tang2",
+  "description": "4-corner homography specs for Floor 2 Bathroom (WC 2 — Nhà vệ sinh Tầng 2)",
+  "sources": {
+    "interior": {
+      "path": "vietdevpro/tang2/nhavesinh2.jpg",
+      "profile": "none"
+    },
+    "doorway": {
+      "path": "vietdevpro/tang2/nhavesinh2-2.jpg",
+      "profile": "none",
+      "gain": 1.04,
+      "gamma": 0.96
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 86
+  },
+  "standaloneTextures": [
+    {
+      "id": "wc_floor_woodstrip",
+      "filename": "wc_floor_woodstrip.webp",
+      "source": "doorway",
+      "corners": [
+        [835, 1625],
+        [1125, 1625],
+        [1235, 2505],
+        [705, 2505]
+      ],
+      "size": [512, 512],
+      "rotateCw": 90,
+      "flattenLighting": 0.3,
+      "seamless": true,
+      "mirrorX": false,
+      "mirrorY": false,
+      "quality": 86
+    },
+    {
+      "id": "wc_ceiling_tiles",
+      "filename": "wc_ceiling_tiles.webp",
+      "source": "doorway",
+      "corners": [
+        [515, 130],
+        [1165, 130],
+        [1142, 540],
+        [545, 540]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.35,
+      "seamless": true,
+      "mirrorX": false,
+      "mirrorY": false,
+      "quality": 84
+    }
+  ],
+  "atlasPatches": [
+    {
+      "id": "wc_wall_upper_beige",
+      "source": "interior",
+      "corners": [
+        [218, 248],
+        [1192, 415],
+        [1192, 1038],
+        [218, 1138]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.22
+    },
+    {
+      "id": "wc_wall_orchid_band",
+      "source": "interior",
+      "corners": [
+        [375, 1135],
+        [715, 1094],
+        [715, 1340],
+        [375, 1432]
+      ],
+      "size": [512, 160],
+      "flattenLighting": 0.12
+    },
+    {
+      "id": "wc_wall_lower_brown",
+      "source": "interior",
+      "corners": [
+        [512, 1405],
+        [722, 1348],
+        [722, 2245],
+        [512, 2390]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.22
+    },
+    {
+      "id": "wc_poster_rules",
+      "source": "doorway",
+      "corners": [
+        [1462, 712],
+        [1740, 690],
+        [1646, 1166],
+        [1406, 1136]
+      ],
+      "size": [384, 512]
+    },
+    {
+      "id": "wc_door_frosted",
+      "source": "doorway",
+      "corners": [
+        [1280, 1220],
+        [1865, 1280],
+        [1760, 2240],
+        [1225, 1915]
+      ],
+      "size": [384, 512],
+      "flattenLighting": 0.18
+    },
+    {
+      "id": "wc_door_frame_white",
+      "source": "doorway",
+      "corners": [
+        [1262, 275],
+        [1325, 295],
+        [1202, 1955],
+        [1155, 1945]
+      ],
+      "size": [96, 512]
+    },
+    {
+      "id": "wc_ceramic_white",
+      "source": "interior",
+      "corners": [
+        [1275, 2040],
+        [1485, 2040],
+        [1472, 2265],
+        [1268, 2230]
+      ],
+      "size": [256, 256],
+      "flattenLighting": 0.35,
+      "gain": 1.12,
+      "gamma": 0.9
+    },
+    {
+      "id": "wc_lavabo_pedestal",
+      "source": "interior",
+      "corners": [
+        [45, 2005],
+        [295, 1955],
+        [255, 2460],
+        [35, 2510]
+      ],
+      "size": [256, 384]
+    },
+    {
+      "id": "wc_toilet_lid_open",
+      "source": "interior",
+      "corners": [
+        [1088, 1398],
+        [1248, 1420],
+        [1312, 1785],
+        [1112, 1848]
+      ],
+      "size": [256, 384]
+    },
+    {
+      "id": "wc_toilet_bowl_side",
+      "source": "interior",
+      "corners": [
+        [1185, 1965],
+        [1565, 1965],
+        [1530, 2320],
+        [1145, 2240]
+      ],
+      "size": [384, 256],
+      "flattenLighting": 0.3,
+      "gain": 1.1
+    },
+    {
+      "id": "wc_mirror_floral_half",
+      "source": "interior",
+      "corners": [
+        [0, 15],
+        [104, 15],
+        [212, 1118],
+        [0, 1135]
+      ],
+      "size": [192, 512]
+    },
+    {
+      "id": "wc_mirror_glass_clean",
+      "source": "interior",
+      "corners": [
+        [6, 225],
+        [64, 225],
+        [72, 515],
+        [6, 515]
+      ],
+      "size": [192, 384],
+      "flattenLighting": 0.65,
+      "gain": 1.05
+    },
+    {
+      "id": "wc_chrome_metal",
+      "source": "interior",
+      "corners": [
+        [1220, 108],
+        [1560, 12],
+        [1565, 48],
+        [1225, 145]
+      ],
+      "size": [256, 64]
+    },
+    {
+      "id": "wc_shower_mixer",
+      "source": "doorway",
+      "corners": [
+        [885, 1060],
+        [972, 1060],
+        [972, 1165],
+        [885, 1165]
+      ],
+      "size": [160, 160]
+    },
+    {
+      "id": "wc_ceiling_led",
+      "source": "doorway",
+      "corners": [
+        [725, 10],
+        [860, 10],
+        [860, 110],
+        [725, 110]
+      ],
+      "size": [160, 160]
+    }
+  ],
+  "cutouts": [
+    {
+      "id": "wc_sign_wooden",
+      "filename": "wc_sign_wooden.webp",
+      "source": "doorway",
+      "corners": [
+        [1490, 456],
+        [1728, 444],
+        [1708, 722],
+        [1480, 722]
+      ],
+      "size": [256, 256],
+      "maskMode": "polygon",
+      "maskParams": {
+        "normalized": true,
+        "points": [
+          [0.5, 0.03],
+          [0.68, 0.06],
+          [0.83, 0.16],
+          [0.93, 0.31],
+          [0.97, 0.5],
+          [0.93, 0.69],
+          [0.83, 0.84],
+          [0.68, 0.94],
+          [0.5, 0.97],
+          [0.32, 0.94],
+          [0.17, 0.84],
+          [0.07, 0.69],
+          [0.03, 0.5],
+          [0.07, 0.31],
+          [0.17, 0.16],
+          [0.32, 0.06]
+        ],
+        "featherPx": 1.0
+      },
+      "quality": 88
+    },
+    {
+      "id": "wc_caddy_broom",
+      "filename": "wc_caddy_broom.webp",
+      "source": "interior",
+      "corners": [
+        [1465, 625],
+        [1765, 625],
+        [1730, 1785],
+        [1465, 1785]
+      ],
+      "size": [320, 768],
+      "maskMode": "combined",
+      "maskParams": {
+        "steps": [
+          {
+            "op": "and",
+            "maskMode": "polygon",
+            "maskParams": {
+              "normalized": true,
+              "points": [
+                [0.08, 0.02],
+                [0.94, 0.02],
+                [0.94, 0.31],
+                [0.57, 0.33],
+                [0.58, 0.8],
+                [0.86, 0.98],
+                [0.08, 0.98],
+                [0.22, 0.82],
+                [0.47, 0.8],
+                [0.46, 0.33],
+                [0.08, 0.31]
+              ],
+              "featherPx": 1.2
+            }
+          }
+        ]
+      },
+      "quality": 86
+    },
+    {
+      "id": "wc_bidet_hose",
+      "filename": "wc_bidet_hose.webp",
+      "source": "interior",
+      "corners": [
+        [745, 1180],
+        [910, 1180],
+        [910, 2365],
+        [745, 2365]
+      ],
+      "size": [192, 640],
+      "maskMode": "polygon",
+      "maskParams": {
+        "normalized": true,
+        "points": [
+          [0.34, 0.02],
+          [0.66, 0.02],
+          [0.58, 0.14],
+          [0.54, 0.72],
+          [0.82, 0.82],
+          [0.8, 0.98],
+          [0.18, 0.98],
+          [0.12, 0.86],
+          [0.38, 0.72],
+          [0.34, 0.15]
+        ],
+        "featherPx": 1.0
+      },
+      "quality": 85
+    },
+    {
+      "id": "wc_shower_glass",
+      "filename": "wc_shower_glass.webp",
+      "source": "doorway",
+      "corners": [
+        [1000, 620],
+        [1195, 600],
+        [1165, 1525],
+        [995, 1435]
+      ],
+      "size": [256, 512],
+      "maskMode": "full",
+      "maskParams": {
+        "alphaScale": 0.28
+      },
+      "quality": 82
+    }
+  ]
+}

@@ -9,7 +9,6 @@ import {
   ApartmentScene,
   BidaScene,
   ComGaScene,
-  CompanyScene,
   CyberNetScene,
   FarmScene,
   FarmValleyScene,
@@ -48,7 +47,6 @@ export function GameCanvas() {
         MartialScene,
         CaveScene,
         ApartmentScene,
-        CompanyScene,
         UniversityScene,
         ComGaScene,
         BidaScene,
@@ -105,6 +103,20 @@ export function GameCanvas() {
       if (!game || game !== currentGame || !game.scene?.isBooted) return;
       const target = roomKind;
       const activeScenes = game.scene.getScenes(true);
+
+      // Pause 2D Phaser completely while in 3D Horror Mode to free CPU & GPU (Section 14.5)
+      if (target === 'horror') {
+        for (const s of activeScenes) {
+          game.scene.stop(s.scene.key);
+        }
+        game.loop.sleep();
+        return;
+      }
+
+      if (!game.loop.running) {
+        game.loop.wake();
+      }
+
       const isTargetActive = activeScenes.some((s) => s.scene.key === target);
       if (isTargetActive && activeScenes.length === 1) return;
 

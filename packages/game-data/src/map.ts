@@ -525,22 +525,6 @@ export const DNTU_BLOCKERS: Rect[] = [
   t(24, 1, 10, 5),
 ];
 
-/** VietDevPro office interior grid & constants */
-export const COMPANY_COLS = 16;
-export const COMPANY_ROWS = 11;
-export const COMPANY_SPAWN = { x: 8 * TILE, y: 9.5 * TILE };
-export const COMPANY_DESKS: Rect[] = [t(3, 4, 4, 2), t(9, 4, 4, 2)];
-export const COMPANY_BLOCKERS: Rect[] = [
-  t(0, 0, COMPANY_COLS, 2), // Back wall with whiteboard, monitors, etc.
-  ...COMPANY_DESKS, // Two workstation islands; center aisle stays open.
-  t(1, 1, 2, 2), // Server rack in top-left corner
-  t(13, 1, 2, 2), // Coffee & water station in top-right corner
-  t(0, 0, 1, COMPANY_ROWS), // Left wall
-  t(COMPANY_COLS - 1, 0, 1, COMPANY_ROWS), // Right wall
-  t(0, COMPANY_ROWS - 1, 6, 1), // Bottom left wall
-  t(10, COMPANY_ROWS - 1, 6, 1), // Bottom right wall
-];
-
 /** Apartment interior grid. */
 export const APARTMENT_COLS = 12;
 export const APARTMENT_ROWS = 9;
@@ -1515,6 +1499,7 @@ export function getTownReturnSpawn(from?: string): { x: number; y: number } {
       return { x: 5 * TILE, y: 26.5 * TILE };
     case 'cafe':
       return { x: 7 * TILE, y: 8.5 * TILE };
+    case 'horror':
     case 'vietprodev':
     case 'company':
       return { x: 13 * TILE, y: 8.5 * TILE };

@@ -56,6 +56,7 @@ export function Modal({
   children,
   footer,
   width,
+  embedded = false,
 }: {
   title: string;
   description?: ReactNode;
@@ -63,12 +64,14 @@ export function Modal({
   children?: ReactNode;
   footer?: ReactNode;
   width?: number;
+  embedded?: boolean;
 }) {
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useEffect(() => {
+    if (embedded) return;
     useUi.getState().incModalCount();
     const prev = document.activeElement as HTMLElement | null;
     const first = ref.current?.querySelector<HTMLElement>(
@@ -104,7 +107,26 @@ export function Modal({
       window.removeEventListener('keydown', onKey, true);
       prev?.focus?.({ preventScroll: true });
     };
-  }, []);
+  }, [embedded]);
+
+  if (embedded) {
+    return (
+      <div className="modal modal--embedded" role="region" aria-labelledby={id} ref={ref}>
+        <div className="modal-head">
+          <div className="stack" style={{ gap: 4 }}>
+            <h2 id={id}>{title}</h2>
+            {description ? <p className="muted">{description}</p> : null}
+          </div>
+          <IconButton label="Đóng" onClick={onClose} data-close>
+            <X size={18} />
+          </IconButton>
+        </div>
+        {children ? <div className="modal-body">{children}</div> : null}
+        {footer ? <div className="modal-foot">{footer}</div> : null}
+      </div>
+    );
+  }
+
   return createPortal(
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
@@ -177,6 +199,7 @@ export function Panel({
   actions,
   onClose,
   children,
+  embedded = false,
 }: {
   icon: ReactNode;
   eyebrow?: string;
@@ -184,17 +207,23 @@ export function Panel({
   actions?: ReactNode;
   onClose: () => void;
   children: ReactNode;
+  embedded?: boolean;
 }) {
   const id = useId();
   useEffect(() => {
+    if (embedded) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !document.querySelector('.backdrop')) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, embedded]);
   return (
-    <section className="panel" role="dialog" aria-labelledby={id}>
+    <section
+      className={embedded ? 'panel panel--embedded' : 'panel'}
+      role={embedded ? 'region' : 'dialog'}
+      aria-labelledby={id}
+    >
       <header className="panel-head">
         <div className="panel-title">
           <div className="panel-icon">{icon}</div>
