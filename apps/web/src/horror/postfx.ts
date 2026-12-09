@@ -86,7 +86,7 @@ void main() {
   float dist = length(dir * vec2(1.15, 1.0));
   float vigStrength = 0.68 + uTension * 0.28 + uBlackout * 0.35;
   float vig = smoothstep(0.95, 0.24, dist * (0.88 + vigStrength * 0.36));
-  col *= mix(0.14, 1.0, vig);
+  col *= mix(0.24, 1.0, vig);
 
   // Tension crimson edge pulse when being chased
   if (uTension > 0.45) {

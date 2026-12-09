@@ -267,6 +267,25 @@ export class HorrorRoom extends BaseRoom {
         : 'VietProDev — Ca Đêm (3D)';
 
     this.onSecureMessage(
+      'horror:sync',
+      { bucket: 'ws.horror.ctrl', capacity: 12, refillPerSec: 4, maxBytes: 128 },
+      (client) => {
+        const rt = this.playersRuntime.get(client.sessionId);
+        if (!rt) return;
+        client.send('horror:init', {
+          runId: rt.runId,
+          seed: this.seed,
+          scares: HORROR_SCARES.map((s) => s.id),
+          isAdmin: rt.role === 'admin',
+          mySessionId: client.sessionId,
+          mode: this.mode,
+          lobbyCode: this.lobbyCode,
+        });
+        this.sendSnapshot(client, rt, Date.now());
+      },
+    );
+
+    this.onSecureMessage(
       'horror:ready',
       { bucket: 'ws.horror.ctrl', capacity: 8, refillPerSec: 2, maxBytes: 128 },
       (client, msg: unknown) => {
@@ -1431,7 +1450,15 @@ export class HorrorRoom extends BaseRoom {
     const dtSec = dtMs / 1000;
     this.lastTickAtMs = now;
 
-    if (this.phase === 'BRIEFING' || this.phase === 'ESCAPED' || this.phase === 'ABANDONED') return;
+    if (this.phase === 'BRIEFING') {
+      // Periodic BRIEFING keepalive so late-mounting/reconnecting clients never miss the initial snapshot.
+      if (now - this.lastBroadcastAtMs >= 1_500 && this.clients.length > 0) {
+        this.lastBroadcastAtMs = now;
+        this.broadcastAllSnapshots(now);
+      }
+      return;
+    }
+    if (this.phase === 'ESCAPED' || this.phase === 'ABANDONED') return;
     if (this.disconnectedFreezeAtMs > 0 && !this.isCoopSession) return;
 
     if (this.paused && !this.isCoopSession) {

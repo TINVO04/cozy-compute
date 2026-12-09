@@ -204,7 +204,7 @@ export class HorrorEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.85;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.domElement.className = 'horror-webgl-canvas';
     this.container.appendChild(this.renderer.domElement);
 
@@ -213,10 +213,10 @@ export class HorrorEngine {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x04070d);
-    this.scene.fog = new THREE.FogExp2(0x04070d, 0.09);
+    this.scene.fog = new THREE.FogExp2(0x04070d, 0.068);
 
     // Subtle dark nighttime ambient hemisphere so corridors stay readable without washing out shadows
-    this.ambientLight = new THREE.HemisphereLight(0x2c4266, 0x0b101a, 0.32);
+    this.ambientLight = new THREE.HemisphereLight(0x3c5882, 0x162030, 0.56);
     this.scene.add(this.ambientLight);
 
     this.camera = new THREE.PerspectiveCamera(68, w / h, 0.08, 55);
@@ -259,18 +259,8 @@ export class HorrorEngine {
     });
 
     try {
-      const res = await fetch('/tour/manifest.json');
-      if (!res.ok) throw new Error(`HTTP ${res.status} khi tải /tour/manifest.json`);
-      this.tourManifest = (await res.json()) as TourManifest;
-
-      // Load Floor 1 + Floor 2 + real sculpted Red-Eyed Demon + 4 rigged human GLBs in parallel!
-      await Promise.all([
-        this.ensureFloorsAround(1),
-        this.monsters.loadModels(),
-        this.teammates.preloadModels(),
-      ]);
-      if (this.disposed) return;
-
+      // Attach transport immediately BEFORE downloading 3D assets so early `horror:init` / `horror:snapshot`
+      // messages sent by HorrorRoom.onJoin() are never dropped during asset loading over HTTPS.
       this.unsubscribeTransport = this.transport.connect({
         onInit: (ev) => {
           this.scares.initRun(ev.seed, this.displayName);
@@ -355,6 +345,23 @@ export class HorrorEngine {
           this.callbacks.onAbandoned(ev.reason);
         },
       });
+
+      const res = await fetch('/tour/manifest.json');
+      if (!res.ok) throw new Error(`HTTP ${res.status} khi tải /tour/manifest.json`);
+      this.tourManifest = (await res.json()) as TourManifest;
+
+      // Load Floor 1 + Floor 2 + real sculpted Red-Eyed Demon + 4 rigged human GLBs in parallel!
+      await Promise.all([
+        this.ensureFloorsAround(1),
+        this.monsters.loadModels(),
+        this.teammates.preloadModels(),
+      ]);
+      if (this.disposed) return;
+
+      // Re-apply latest snapshot once 3D floors & models are mounted so prop visibility & LEDs match server state.
+      if (this.snapshot) {
+        this.applySnapshot(this.snapshot);
+      }
 
       this.callbacks.onLoadingChange({ loading: false, message: '', error: null });
       this.lastFrameMs = performance.now();
@@ -709,7 +716,7 @@ export class HorrorEngine {
       this.camera.updateProjectionMatrix();
     }
     if (this.scene.fog instanceof THREE.FogExp2) {
-      const targetDensity = activeFloor === 4 ? 0.022 : 0.09;
+      const targetDensity = activeFloor === 4 ? 0.022 : 0.068;
       this.scene.fog.density += (targetDensity - this.scene.fog.density) * Math.min(1, dtSec * 4.5);
     }
 

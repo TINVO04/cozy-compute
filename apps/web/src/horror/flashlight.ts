@@ -17,18 +17,18 @@ export class HorrorFlashlight {
   private smoothedIntensity = 0;
 
   constructor(scene: THREE.Scene) {
-    this.spotLight = new THREE.SpotLight(0xe4eeff, 0, 20, Math.PI / 4.3, 0.74, 1.8);
+    this.spotLight = new THREE.SpotLight(0xeef5ff, 0, 24, Math.PI / 3.7, 0.8, 1.45);
     this.spotLight.castShadow = true;
     this.spotLight.shadow.mapSize.width = 1024;
     this.spotLight.shadow.mapSize.height = 1024;
     this.spotLight.shadow.camera.near = 0.15;
-    this.spotLight.shadow.camera.far = 20;
+    this.spotLight.shadow.camera.far = 24;
     this.spotLight.shadow.bias = -0.0008;
 
     this.target = new THREE.Object3D();
     this.spotLight.target = this.target;
 
-    this.fillLight = new THREE.PointLight(0x9ab4d8, 0, 5.8, 1.85);
+    this.fillLight = new THREE.PointLight(0xb2ccf0, 0, 7.6, 1.55);
 
     scene.add(this.spotLight);
     scene.add(this.target);
@@ -84,8 +84,8 @@ export class HorrorFlashlight {
           mult *= 0.22;
         }
       }
-      targetSpot = 7.8 * mult;
-      targetFill = 0.62 * mult;
+      targetSpot = 8.8 * mult;
+      targetFill = 0.92 * mult;
     }
 
     const lerpRate = Math.min(1, dtSec * 18);

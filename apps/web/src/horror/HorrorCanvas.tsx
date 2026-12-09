@@ -97,9 +97,10 @@ export default function HorrorCanvas({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Subscribe to Colyseus room attachment
+  // Subscribe to Colyseus room attachment (also re-check net.room in case it attached before mount effect)
   useEffect(() => {
     if (isPreview) return;
+    if (net.room?.name === 'horror') setHorrorRoom(net.room);
     const off = net.onRoom((r) => {
       if (r.name === 'horror') setHorrorRoom(r);
     });
@@ -345,11 +346,18 @@ export default function HorrorCanvas({
         }}
       />
 
-      {loading || (!transport && !errorMsg) ? (
+      {loading || (!snapshot && !errorMsg) ? (
         <div className="horror-loading" role="status">
           <div className="horror-spinner" />
           <div className="horror-loading-title">VIETPRODEV — CA ĐÊM (3D)</div>
-          <div className="horror-loading-sub">{loadingMsg}</div>
+          <div className="horror-loading-sub">
+            {loading ? loadingMsg : 'Đang đồng bộ trạng thái phòng Ca Đêm với máy chủ...'}
+          </div>
+          {!loading && !snapshot ? (
+            <button type="button" className="horror-btn horror-btn--ghost" onClick={onExitToTown}>
+              Quay về thị trấn
+            </button>
+          ) : null}
         </div>
       ) : null}
 
