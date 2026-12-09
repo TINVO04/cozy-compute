@@ -31,6 +31,11 @@ export type Cue =
   | 'bida_cushion'
   | 'bida_pocket'
   | 'bida_win'
+  | 'bida_cue_strike'
+  | 'bida_chalk'
+  | 'bida_carom_tick'
+  | 'bida_foul'
+  | 'bida_place'
   | 'cyber_shot'
   | 'cyber_headshot'
   | 'cyber_slash'
@@ -75,7 +80,32 @@ interface LayeredTone {
   at?: number;
 }
 
-type CueSpec = SimpleCue | { tones: LayeredTone[] };
+interface NoiseLayer {
+  d: number;
+  vol: number;
+  at?: number;
+  filter?: BiquadFilterType;
+  freq?: number;
+  q?: number;
+}
+
+type CueSpec = SimpleCue | { tones?: LayeredTone[]; noise?: NoiseLayer[] };
+
+let cachedNoiseBuf: AudioBuffer | null = null;
+
+function getNoiseBuffer(audio: AudioContext): AudioBuffer {
+  if (cachedNoiseBuf && cachedNoiseBuf.sampleRate === audio.sampleRate) {
+    return cachedNoiseBuf;
+  }
+  const len = Math.max(1, Math.floor(audio.sampleRate * 0.25));
+  const buf = audio.createBuffer(1, len, audio.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  cachedNoiseBuf = buf;
+  return buf;
+}
 
 const CUES: Record<Cue, CueSpec> = {
   cave_swing: { f: [390, 230, 120], d: 0.025, type: 'triangle', vol: 0.045 },
@@ -164,10 +194,83 @@ const CUES: Record<Cue, CueSpec> = {
   duck: { f: [740, 988, 1175], d: 0.06, type: 'square', vol: 0.05 },
   pop: { f: [523, 784], d: 0.05, type: 'triangle', vol: 0.05 },
   reel: { f: [520, 680], d: 0.04, type: 'triangle', vol: 0.05 },
-  bida_hit: { f: [820, 520], d: 0.04, type: 'triangle', vol: 0.07 },
-  bida_cushion: { f: [190, 110], d: 0.06, type: 'sine', vol: 0.06 },
-  bida_pocket: { f: [340, 240, 150], d: 0.09, type: 'sine', vol: 0.08 },
-  bida_win: { f: [523, 659, 784, 1046], d: 0.12, type: 'square', vol: 0.07 },
+  // Pro Aramith phenolic ivory ball-ball clack (2.6kHz + 1.35kHz resonant click + crisp transient)
+  bida_hit: {
+    tones: [
+      { f: 2600, to: 2340, d: 0.026, type: 'sine', vol: 0.068, at: 0 },
+      { f: 1350, to: 1120, d: 0.034, type: 'triangle', vol: 0.056, at: 0 },
+      { f: 4120, to: 3650, d: 0.014, type: 'sine', vol: 0.026, at: 0 },
+    ],
+    noise: [{ d: 0.013, vol: 0.072, filter: 'bandpass', freq: 2800, q: 2.2, at: 0 }],
+  },
+  // Warm low rubber rail thump (155Hz -> 72Hz soft sine + muffled cushion impulse)
+  bida_cushion: {
+    tones: [
+      { f: 155, to: 72, d: 0.088, type: 'sine', vol: 0.075, at: 0 },
+      { f: 235, to: 105, d: 0.054, type: 'triangle', vol: 0.032, at: 0.004 },
+    ],
+    noise: [{ d: 0.032, vol: 0.052, filter: 'lowpass', freq: 360, q: 1.0, at: 0 }],
+  },
+  // Deep wooden pocket drop + leather net double-tap rattle (310Hz -> 180Hz)
+  bida_pocket: {
+    tones: [
+      { f: 310, to: 180, d: 0.075, type: 'sine', vol: 0.074, at: 0 },
+      { f: 148, to: 92, d: 0.082, type: 'triangle', vol: 0.05, at: 0.008 },
+      { f: 245, to: 155, d: 0.065, type: 'sine', vol: 0.054, at: 0.082 },
+      { f: 195, to: 122, d: 0.056, type: 'triangle', vol: 0.036, at: 0.142 },
+    ],
+    noise: [{ d: 0.055, vol: 0.036, filter: 'bandpass', freq: 520, q: 1.4, at: 0.072 }],
+  },
+  // Warm championship brass chord flourish (zero harsh square wave)
+  bida_win: {
+    tones: [
+      { f: 392, d: 0.36, type: 'triangle', vol: 0.036, at: 0 },
+      { f: 523, d: 0.24, type: 'triangle', vol: 0.054, at: 0 },
+      { f: 659, d: 0.24, type: 'triangle', vol: 0.054, at: 0.09 },
+      { f: 784, d: 0.28, type: 'triangle', vol: 0.058, at: 0.18 },
+      { f: 1047, d: 0.42, type: 'sine', vol: 0.062, at: 0.27 },
+      { f: 1047, d: 0.38, type: 'triangle', vol: 0.034, at: 0.27 },
+      { f: 1568, d: 0.36, type: 'sine', vol: 0.024, at: 0.31 },
+    ],
+  },
+  // Crisp leather cue-tip strike thock (580Hz -> 210Hz woody punch)
+  bida_cue_strike: {
+    tones: [
+      { f: 580, to: 210, d: 0.044, type: 'triangle', vol: 0.072, at: 0 },
+      { f: 290, to: 125, d: 0.054, type: 'sine', vol: 0.062, at: 0 },
+      { f: 1420, to: 680, d: 0.016, type: 'sine', vol: 0.03, at: 0 },
+    ],
+    noise: [{ d: 0.018, vol: 0.056, filter: 'bandpass', freq: 1400, q: 1.6, at: 0 }],
+  },
+  // Quick crisp Kamui blue chalk brush hiss (~0.08s high-pass filtered)
+  bida_chalk: {
+    noise: [
+      { d: 0.045, vol: 0.054, filter: 'highpass', freq: 3600, q: 1.2, at: 0 },
+      { d: 0.04, vol: 0.044, filter: 'bandpass', freq: 5200, q: 1.8, at: 0.038 },
+    ],
+  },
+  // Bright ascending glass-chime ping for Carom 3-cushion contact (1 -> 2 -> 3)
+  bida_carom_tick: {
+    tones: [
+      { f: 1175, to: 1568, d: 0.068, type: 'sine', vol: 0.048, at: 0 },
+      { f: 2349, to: 2637, d: 0.095, type: 'sine', vol: 0.032, at: 0.022 },
+      { f: 3136, d: 0.11, type: 'sine', vol: 0.018, at: 0.046 },
+    ],
+  },
+  // Authoritative referee low double-buzz on scratch / foul
+  bida_foul: {
+    tones: [
+      { f: 165, to: 150, d: 0.11, type: 'sawtooth', vol: 0.04, at: 0 },
+      { f: 110, d: 0.11, type: 'triangle', vol: 0.046, at: 0 },
+      { f: 138, to: 120, d: 0.15, type: 'sawtooth', vol: 0.044, at: 0.145 },
+      { f: 92, d: 0.15, type: 'triangle', vol: 0.05, at: 0.145 },
+    ],
+  },
+  // Soft felt ball-placement thump (ball-in-hand)
+  bida_place: {
+    tones: [{ f: 190, to: 95, d: 0.056, type: 'sine', vol: 0.056, at: 0 }],
+    noise: [{ d: 0.026, vol: 0.032, filter: 'lowpass', freq: 500, q: 0.8, at: 0 }],
+  },
   cyber_shot: { f: [450, 180, 80], d: 0.05, type: 'sawtooth', vol: 0.08 },
   cyber_headshot: { f: [1760, 2637], d: 0.08, type: 'square', vol: 0.09 },
   cyber_slash: { f: [620, 310], d: 0.06, type: 'sine', vol: 0.07 },
@@ -204,21 +307,45 @@ export function play(cue: Cue) {
     ctx ??= new AudioContext();
     const spec = CUES[cue];
     const now = ctx.currentTime;
-    if ('tones' in spec) {
-      for (const tone of spec.tones) {
-        const start = now + (tone.at ?? 0);
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = tone.type;
-        osc.frequency.setValueAtTime(tone.f, start);
-        if (tone.to !== undefined && tone.to > 0) {
-          osc.frequency.exponentialRampToValueAtTime(tone.to, start + tone.d);
+    if (!('f' in spec)) {
+      if (spec.tones) {
+        for (const tone of spec.tones) {
+          const start = now + (tone.at ?? 0);
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = tone.type;
+          osc.frequency.setValueAtTime(tone.f, start);
+          if (tone.to !== undefined && tone.to > 0) {
+            osc.frequency.exponentialRampToValueAtTime(tone.to, start + tone.d);
+          }
+          gain.gain.setValueAtTime(tone.vol, start);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + tone.d);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + tone.d);
         }
-        gain.gain.setValueAtTime(tone.vol, start);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + tone.d);
-        osc.connect(gain).connect(ctx.destination);
-        osc.start(start);
-        osc.stop(start + tone.d);
+      }
+      if (spec.noise) {
+        const buf = getNoiseBuffer(ctx);
+        for (const layer of spec.noise) {
+          const start = now + (layer.at ?? 0);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(layer.vol, start);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + layer.d);
+          if (layer.filter) {
+            const filter = ctx.createBiquadFilter();
+            filter.type = layer.filter;
+            filter.frequency.setValueAtTime(layer.freq ?? 1600, start);
+            if (layer.q !== undefined) filter.Q.setValueAtTime(layer.q, start);
+            src.connect(filter).connect(gain).connect(ctx.destination);
+          } else {
+            src.connect(gain).connect(ctx.destination);
+          }
+          src.start(start);
+          src.stop(start + layer.d);
+        }
       }
       return;
     }

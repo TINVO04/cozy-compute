@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BALL_RADIUS,
+  DEFAULT_TABLE_BOUNDS,
   createCaromRack,
+  createStandard8BallRack,
   createBidaShotTracker,
   trackBidaShot,
   stepBilliardsPhysics,
@@ -60,5 +63,54 @@ describe('billiards and venue regressions', () => {
     }
     expect(isWalkable(CYBERNET_SPAWN.x, CYBERNET_SPAWN.y, CYBERNET_BLOCKERS)).toBe(true);
     expect(isWalkable(BIDA_SPAWN.x, BIDA_SPAWN.y, BIDA_BLOCKERS)).toBe(true);
+  });
+
+  it('tracks dual Carom cue ball (yellow id=1) and cushion-after-contact accurately', () => {
+    const tracker = createBidaShotTracker(1);
+    const hitRed = { type: 'ball' as const, ids: [1, 2] as [number, number] };
+    const hitWhite = { type: 'ball' as const, ids: [0, 1] as [number, number] };
+    const yellowCushion = { type: 'cushion' as const, id: 1 };
+    const whiteCushion = { type: 'cushion' as const, id: 0 };
+
+    // Cushion BEFORE first hit must NOT set anyCushionAfterContact
+    trackBidaShot(tracker, {
+      contacts: [yellowCushion, whiteCushion],
+      anyMoving: true,
+      ballCollisions: [],
+      cushionCollisions: [],
+      pocketedThisStep: [],
+    });
+    expect(tracker.cushions).toBe(1);
+    expect(tracker.anyCushionAfterContact).toBe(false);
+
+    // Hit red, bounce yellow off 2 more rails (total 3 cushions), then hit white -> caromPoint!
+    trackBidaShot(tracker, {
+      contacts: [hitRed, yellowCushion, yellowCushion, hitWhite],
+      anyMoving: true,
+      ballCollisions: [],
+      cushionCollisions: [],
+      pocketedThisStep: [],
+    });
+    expect(tracker.firstHit).toBe(2);
+    expect(tracker.anyCushionAfterContact).toBe(true);
+    expect(tracker.cushions).toBe(3);
+    expect(tracker.caromPoint).toBe(true);
+  });
+
+  it('keeps high-power break clusters clamped strictly inside table cushions', () => {
+    const balls = createStandard8BallRack(DEFAULT_TABLE_BOUNDS);
+    const cue = balls.find((b) => b.id === 0)!;
+    cue.vx = 36;
+    cue.vy = 0.2;
+    for (let i = 0; i < 60; i++) {
+      stepBilliardsPhysics(balls, DEFAULT_TABLE_BOUNDS, []);
+      for (const b of balls) {
+        if (b.pocketed) continue;
+        expect(b.x).toBeGreaterThanOrEqual(DEFAULT_TABLE_BOUNDS.cushionLeft + BALL_RADIUS - 1e-6);
+        expect(b.x).toBeLessThanOrEqual(DEFAULT_TABLE_BOUNDS.cushionRight - BALL_RADIUS + 1e-6);
+        expect(b.y).toBeGreaterThanOrEqual(DEFAULT_TABLE_BOUNDS.cushionTop + BALL_RADIUS - 1e-6);
+        expect(b.y).toBeLessThanOrEqual(DEFAULT_TABLE_BOUNDS.cushionBottom - BALL_RADIUS + 1e-6);
+      }
+    }
   });
 });

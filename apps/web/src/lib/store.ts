@@ -105,6 +105,12 @@ export interface DeliveryJob {
   timeLimitMs: number;
 }
 
+export interface BidaOpenIntent {
+  tab?: 'lobby' | 'cues' | 'leaderboard' | 'rules';
+  tableId?: string;
+  mode?: '8ball' | 'carom' | '9ball';
+}
+
 interface UiState {
   panel: Panel;
   activity: Activity;
@@ -122,6 +128,7 @@ interface UiState {
   delivery: DeliveryJob | null;
   inspectUserId: string | null;
   cyberStation: string | null;
+  bidaIntent: BidaOpenIntent | null;
   showroomVehicle: string | null;
   showroomPedestalIndex: number | null;
   showroomPedestalOverrides: Record<number, string>;
@@ -138,6 +145,7 @@ interface UiState {
   farmOwnerId: string | null;
   setPanel: (p: Panel) => void;
   setCyberStation: (station: string | null) => void;
+  setBidaIntent: (intent: BidaOpenIntent | null) => void;
   setActivePlotIndex: (idx: number | null) => void;
   setFarmOwnerId: (id: string | null) => void;
   setActivity: (a: Activity) => void;
@@ -207,6 +215,7 @@ export const useUi = create<UiState>((set) => ({
   delivery: null,
   inspectUserId: null,
   cyberStation: null,
+  bidaIntent: null,
   showroomVehicle: null,
   showroomPedestalIndex: null,
   showroomPedestalOverrides: {},
@@ -254,6 +263,7 @@ export const useUi = create<UiState>((set) => ({
   myUserId: null,
   setPanel: (panel) => set({ panel }),
   setCyberStation: (cyberStation) => set({ cyberStation }),
+  setBidaIntent: (bidaIntent) => set({ bidaIntent }),
   setActivePlotIndex: (activePlotIndex) => set({ activePlotIndex }),
   setFarmOwnerId: (farmOwnerId) => set({ farmOwnerId }),
   setActivity: (activity) => set({ activity }),
@@ -279,6 +289,7 @@ export const useUi = create<UiState>((set) => ({
       delivery: null,
       inspectUserId: null,
       cyberStation: null,
+      bidaIntent: null,
       showroomVehicle: null,
       showroomPedestalIndex: null,
       showroomPedestalOverrides: {},
