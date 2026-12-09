@@ -72,7 +72,7 @@ async function computeQuestProgressMap(
           FROM activity_runs
          WHERE user_id = $1
            AND status = 'completed'
-           AND activity_slug IN ('comga_fryer', 'cyber_esports', 'company_bugfix', 'dntu_scholar')
+           AND activity_slug IN ('comga_fryer', 'cyber_esports', 'company_bugfix', 'vietprodev_horror', 'dntu_scholar')
            AND completed_at >= $2 AND completed_at < $3) AS interior_jobs_today,
        (
          (SELECT count(*)::int

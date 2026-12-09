@@ -1,0 +1,58 @@
+{
+  "version": 2,
+  "buildingManifest": "/tour/manifest.json",
+  "models": {
+    "red-eyed-demon": {
+      "file": "/horror/models/red-eyed-demon.glb",
+      "height": 1.98,
+      "footprint": [0.65, 0.5],
+      "blocksVision": false,
+      "license": "CC-BY 3.0",
+      "author": "Grefuntor (Atmostatic 2013)",
+      "source": "https://opengameart.org/content/demon",
+      "notes": "Single primary horror entity: sculpted horned skull-faced Red-Eyed Demon (Quỷ Mắt Đỏ) packed into 7-bone skinned GLB with 1024px charred-crimson PBR diffuse + normal textures and glowing emissive crimson eyes."
+    },
+    "teammates": [
+      {
+        "file": "/horror/models/teammate-1.glb",
+        "license": "CC0 1.0 Public Domain",
+        "author": "Quaternius",
+        "source": "https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/modular_men/Casual.glb"
+      },
+      {
+        "file": "/horror/models/teammate-2.glb",
+        "license": "CC0 1.0 Public Domain",
+        "author": "Quaternius",
+        "source": "https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/modular_women/Suit.glb"
+      },
+      {
+        "file": "/horror/models/teammate-3.glb",
+        "license": "CC0 1.0 Public Domain",
+        "author": "Quaternius",
+        "source": "https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/modular_women/Casual.glb"
+      },
+      {
+        "file": "/horror/models/teammate-4.glb",
+        "license": "CC0 1.0 Public Domain",
+        "author": "Quaternius",
+        "source": "https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/modular_men/Suit.glb"
+      }
+    ],
+    "compass": {
+      "file": "/horror/models/compass.glb",
+      "license": "CC-BY 4.0",
+      "author": "Polyfork",
+      "source": "https://polyfork.dev/cdn/compass-d16dde.glb"
+    }
+  },
+  "textures": {
+    "portraitNormal": "/horror/textures/portrait-normal.webp",
+    "portraitDisturbed": "/horror/textures/portrait-disturbed.webp",
+    "portraitDemon": "/horror/textures/portrait-demon.webp",
+    "mirrorDemon": "/horror/textures/mirror-demon.webp"
+  },
+  "audio": {
+    "credits": "/horror/audio/CREDITS.md",
+    "baseUrl": "/horror/audio/"
+  }
+}

@@ -1,0 +1,228 @@
+{
+  "roomId": "phong-lam-viec-truoc-t3",
+  "floorId": "tang3",
+  "status": "partial",
+  "description": "4-corner perspective rectification specs for Floor 3 Front Work Room (Phòng làm việc trước Tầng 3) — NO interior photos yet; reuses 100% real rectified Floor 3 (tang3/) textures strictly conforming to blueprint furniture layout.",
+  "sources": {
+    "corridor": {
+      "path": "vietdevpro/tang3/satcauthang2.jpg",
+      "profile": "none"
+    },
+    "dev1": {
+      "path": "vietdevpro/tang3/phonghoc3canhcauthang.jpg",
+      "profile": "none"
+    },
+    "dev2": {
+      "path": "vietdevpro/tang3/phonghoc3canhcauthang2.jpg",
+      "profile": "none"
+    },
+    "nvstang3": {
+      "path": "vietdevpro/tang3/nvstang3.jpg",
+      "profile": "none"
+    },
+    "nhinquanvs3": {
+      "path": "vietdevpro/tang3/nhinquanvs3.jpg",
+      "profile": "none"
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 85
+  },
+  "atlasPatches": [
+    {
+      "id": "door_6panel_leaf",
+      "source": "corridor",
+      "corners": [
+        [998, 608],
+        [1214, 605],
+        [1198, 1198],
+        [998, 1200]
+      ],
+      "size": [384, 768]
+    },
+    {
+      "id": "cabinet_grey",
+      "source": "nvstang3",
+      "corners": [
+        [1448, 362],
+        [1788, 362],
+        [1600, 1890],
+        [1350, 1875]
+      ],
+      "size": [256, 512],
+      "flattenLighting": 0.15
+    },
+    {
+      "id": "desk_birch_top",
+      "source": "dev2",
+      "corners": [
+        [1198, 1745],
+        [1345, 1815],
+        [1232, 1902],
+        [1165, 1835]
+      ],
+      "size": [512, 256],
+      "flattenLighting": 0.25
+    },
+    {
+      "id": "desk_wood_oak",
+      "source": "nhinquanvs3",
+      "corners": [
+        [862, 1300],
+        [1322, 2075],
+        [1316, 2548],
+        [886, 1742]
+      ],
+      "size": [384, 256],
+      "flattenLighting": 0.15
+    },
+    {
+      "id": "black_steel",
+      "source": "dev2",
+      "corners": [
+        [1145, 1425],
+        [1195, 1425],
+        [1165, 1945],
+        [1120, 1945]
+      ],
+      "size": [64, 256]
+    },
+    {
+      "id": "pc_screen_code",
+      "source": "dev2",
+      "corners": [
+        [898, 995],
+        [1115, 1020],
+        [1090, 1185],
+        [880, 1150]
+      ],
+      "size": [384, 256]
+    },
+    {
+      "id": "pc_screen_doc",
+      "source": "dev2",
+      "corners": [
+        [415, 895],
+        [568, 922],
+        [538, 1045],
+        [392, 1012]
+      ],
+      "size": [320, 224]
+    },
+    {
+      "id": "pc_bezel_dark",
+      "source": "dev1",
+      "corners": [
+        [955, 650],
+        [1030, 650],
+        [1045, 1090],
+        [965, 1090]
+      ],
+      "size": [192, 256]
+    },
+    {
+      "id": "pc_keyboard",
+      "source": "dev2",
+      "corners": [
+        [890, 1185],
+        [1075, 1215],
+        [1015, 1260],
+        [875, 1220]
+      ],
+      "size": [256, 128]
+    },
+    {
+      "id": "chair_black",
+      "source": "dev2",
+      "corners": [
+        [345, 1340],
+        [560, 1380],
+        [575, 1650],
+        [375, 1615]
+      ],
+      "size": [256, 256],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "chair_chrome",
+      "source": "dev2",
+      "corners": [
+        [310, 1850],
+        [560, 2060],
+        [585, 2040],
+        [335, 1830]
+      ],
+      "size": [128, 128]
+    },
+    {
+      "id": "front_window_daylight",
+      "source": "nhinquanvs3",
+      "corners": [
+        [38, 4],
+        [984, 4],
+        [994, 936],
+        [148, 962]
+      ],
+      "size": [768, 512]
+    }
+  ],
+  "standaloneTextures": [
+    {
+      "id": "floor_beige",
+      "filename": "floor_beige.webp",
+      "source": "dev1",
+      "corners": [
+        [1335, 1945],
+        [1825, 1945],
+        [1845, 2495],
+        [1340, 2500]
+      ],
+      "size": [512, 512],
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "flattenLighting": 0.22,
+      "quality": 85
+    },
+    {
+      "id": "wall_grey",
+      "filename": "wall_grey.webp",
+      "source": "dev1",
+      "corners": [
+        [1195, 40],
+        [1430, 40],
+        [1430, 1362],
+        [1195, 1362]
+      ],
+      "size": [384, 768],
+      "seamless": true,
+      "mirrorX": true,
+      "flattenLighting": 0.35,
+      "quality": 84
+    },
+    {
+      "id": "ceiling_white",
+      "filename": "ceiling_white.webp",
+      "source": "corridor",
+      "corners": [
+        [975, 42],
+        [1345, 42],
+        [1315, 295],
+        [990, 295]
+      ],
+      "size": [512, 512],
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "flattenLighting": 0.35,
+      "gain": 1.48,
+      "gamma": 0.78,
+      "sat_scale": 0.12,
+      "quality": 82
+    }
+  ],
+  "cutouts": []
+}

@@ -1,0 +1,426 @@
+{
+  "roomId": "phong-hoc-dev-3",
+  "floorId": "tang3",
+  "description": "4-corner perspective rectification specs for Floor 3 Dev / Classroom 3 (Phòng học / Dev 3)",
+  "sources": {
+    "dev1": {
+      "path": "vietdevpro/tang3/phonghoc3canhcauthang.jpg",
+      "profile": "none"
+    },
+    "dev2": {
+      "path": "vietdevpro/tang3/phonghoc3canhcauthang2.jpg",
+      "profile": "none"
+    },
+    "corridor": {
+      "path": "vietdevpro/tang3/satcauthang2.jpg",
+      "profile": "none"
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 85
+  },
+  "atlasPatches": [
+    {
+      "id": "white_desk_top",
+      "source": "dev1",
+      "corners": [
+        [560, 1188],
+        [1140, 1190],
+        [1175, 1326],
+        [460, 1320]
+      ],
+      "size": [512, 256],
+      "flattenLighting": 0.15
+    },
+    {
+      "id": "white_desk_top_clean",
+      "source": "dev1",
+      "corners": [
+        [790, 1018],
+        [912, 1018],
+        [924, 1168],
+        [748, 1168]
+      ],
+      "size": [256, 256],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "white_steel_bar",
+      "source": "dev1",
+      "corners": [
+        [525, 1410],
+        [568, 1410],
+        [588, 1920],
+        [545, 1920]
+      ],
+      "size": [64, 256]
+    },
+    {
+      "id": "tv_screen_dark",
+      "source": "dev1",
+      "corners": [
+        [955, 650],
+        [1030, 650],
+        [1045, 1090],
+        [965, 1090]
+      ],
+      "size": [192, 320]
+    },
+    {
+      "id": "birch_desk_top",
+      "source": "dev2",
+      "corners": [
+        [1198, 1745],
+        [1345, 1815],
+        [1232, 1902],
+        [1165, 1835]
+      ],
+      "size": [512, 256],
+      "flattenLighting": 0.25
+    },
+    {
+      "id": "birch_shelf",
+      "source": "dev2",
+      "corners": [
+        [1198, 1745],
+        [1345, 1815],
+        [1232, 1902],
+        [1165, 1835]
+      ],
+      "size": [256, 256],
+      "flattenLighting": 0.22
+    },
+    {
+      "id": "black_steel_leg",
+      "source": "dev2",
+      "corners": [
+        [1145, 1425],
+        [1195, 1425],
+        [1165, 1945],
+        [1120, 1945]
+      ],
+      "size": [64, 256]
+    },
+    {
+      "id": "laptop_code_screen",
+      "source": "dev2",
+      "corners": [
+        [898, 995],
+        [1115, 1020],
+        [1090, 1185],
+        [880, 1150]
+      ],
+      "size": [384, 256]
+    },
+    {
+      "id": "laptop_white_screen",
+      "source": "dev2",
+      "corners": [
+        [415, 895],
+        [568, 922],
+        [538, 1045],
+        [392, 1012]
+      ],
+      "size": [320, 224]
+    },
+    {
+      "id": "laptop_rgb_kbd",
+      "source": "dev2",
+      "corners": [
+        [890, 1185],
+        [1075, 1215],
+        [1015, 1260],
+        [875, 1220]
+      ],
+      "size": [256, 128]
+    },
+    {
+      "id": "chair_black_leather",
+      "source": "dev2",
+      "corners": [
+        [345, 1340],
+        [560, 1380],
+        [575, 1650],
+        [375, 1615]
+      ],
+      "size": [256, 256],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "chair_chrome_frame",
+      "source": "dev2",
+      "corners": [
+        [310, 1850],
+        [560, 2060],
+        [585, 2040],
+        [335, 1830]
+      ],
+      "size": [128, 128]
+    },
+    {
+      "id": "dev3_door_wood",
+      "source": "dev1",
+      "corners": [
+        [5, 1000],
+        [190, 1000],
+        [275, 2450],
+        [10, 2450]
+      ],
+      "size": [256, 512]
+    },
+    {
+      "id": "dev3_wall_south_switch",
+      "source": "dev2",
+      "corners": [
+        [1360, 150],
+        [1915, 85],
+        [1915, 1020],
+        [1295, 960]
+      ],
+      "size": [512, 512]
+    },
+    {
+      "id": "dev3_ceiling_tray",
+      "source": "dev2",
+      "corners": [
+        [1310, 4],
+        [1915, 4],
+        [1915, 160],
+        [1370, 155]
+      ],
+      "size": [512, 256]
+    },
+    {
+      "id": "window_corridor_inner",
+      "source": "corridor",
+      "corners": [
+        [852, 448],
+        [902, 505],
+        [904, 1002],
+        [860, 1040]
+      ],
+      "size": [256, 512],
+      "flipX": true
+    },
+    {
+      "id": "mousepad_speaker",
+      "source": "dev2",
+      "corners": [
+        [955, 1225],
+        [1390, 1265],
+        [1215, 1365],
+        [935, 1280]
+      ],
+      "size": [256, 128]
+    }
+  ],
+  "standaloneTextures": [
+    {
+      "id": "floor_beige_dev3",
+      "filename": "floor_beige_dev3.webp",
+      "source": "dev1",
+      "corners": [
+        [1335, 1945],
+        [1825, 1945],
+        [1845, 2495],
+        [1340, 2500]
+      ],
+      "size": [512, 512],
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "flattenLighting": 0.22,
+      "quality": 85
+    },
+    {
+      "id": "wall_grey_dev3",
+      "filename": "wall_grey_dev3.webp",
+      "source": "dev1",
+      "corners": [
+        [1195, 40],
+        [1430, 40],
+        [1430, 1362],
+        [1195, 1362]
+      ],
+      "size": [384, 768],
+      "seamless": true,
+      "mirrorX": true,
+      "flattenLighting": 0.35,
+      "quality": 84
+    },
+    {
+      "id": "ceiling_plaster_dev3",
+      "filename": "ceiling_plaster_dev3.webp",
+      "source": "dev1",
+      "corners": [
+        [1210, 45],
+        [1420, 45],
+        [1420, 280],
+        [1210, 280]
+      ],
+      "size": [256, 256],
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "flattenLighting": 0.45,
+      "quality": 82
+    }
+  ],
+  "cutouts": [
+    {
+      "id": "wall_fan",
+      "filename": "wall_fan.webp",
+      "source": "dev2",
+      "corners": [
+        [845, 165],
+        [1088, 165],
+        [1088, 378],
+        [845, 378]
+      ],
+      "size": [320, 288],
+      "maskMode": "polygon",
+      "maskParams": {
+        "inSource": true,
+        "normalized": false,
+        "points": [
+          [868, 174],
+          [912, 174],
+          [916, 200],
+          [945, 178],
+          [992, 182],
+          [1042, 206],
+          [1074, 246],
+          [1076, 294],
+          [1048, 336],
+          [1002, 358],
+          [945, 356],
+          [916, 348],
+          [902, 368],
+          [866, 368],
+          [864, 245],
+          [872, 212]
+        ],
+        "morphClose": 3,
+        "featherPx": 1.0
+      },
+      "quality": 86
+    },
+    {
+      "id": "wifi_router",
+      "filename": "wifi_router.webp",
+      "source": "dev2",
+      "corners": [
+        [98, 882],
+        [262, 882],
+        [262, 1012],
+        [98, 1012]
+      ],
+      "size": [256, 208],
+      "maskMode": "polygon",
+      "maskParams": {
+        "inSource": true,
+        "normalized": false,
+        "points": [
+          [110, 892],
+          [125, 892],
+          [128, 976],
+          [151, 976],
+          [151, 891],
+          [168, 891],
+          [170, 972],
+          [191, 972],
+          [191, 890],
+          [208, 890],
+          [209, 972],
+          [234, 972],
+          [236, 896],
+          [250, 896],
+          [252, 978],
+          [256, 988],
+          [244, 1004],
+          [114, 1004],
+          [108, 985]
+        ],
+        "morphClose": 2,
+        "featherPx": 0.6
+      },
+      "quality": 86
+    },
+    {
+      "id": "sleeping_mat",
+      "filename": "sleeping_mat.webp",
+      "source": "dev2",
+      "corners": [
+        [1445, 962],
+        [1875, 962],
+        [1875, 1105],
+        [1445, 1105]
+      ],
+      "size": [448, 192],
+      "maskMode": "polygon",
+      "maskParams": {
+        "inSource": true,
+        "normalized": false,
+        "points": [
+          [1455, 1020],
+          [1570, 995],
+          [1660, 1000],
+          [1780, 975],
+          [1846, 976],
+          [1854, 1006],
+          [1844, 1024],
+          [1864, 1044],
+          [1860, 1084],
+          [1755, 1100],
+          [1675, 1094],
+          [1685, 1054],
+          [1605, 1058],
+          [1488, 1044]
+        ],
+        "morphClose": 3,
+        "featherPx": 0.8
+      },
+      "quality": 86
+    },
+    {
+      "id": "desk_organizer",
+      "filename": "desk_organizer.webp",
+      "source": "dev1",
+      "corners": [
+        [515, 790],
+        [785, 790],
+        [785, 1185],
+        [515, 1185]
+      ],
+      "size": [256, 352],
+      "maskMode": "polygon",
+      "maskParams": {
+        "inSource": true,
+        "normalized": false,
+        "points": [
+          [595, 796],
+          [625, 804],
+          [692, 858],
+          [666, 894],
+          [678, 938],
+          [725, 962],
+          [776, 972],
+          [772, 1072],
+          [716, 1175],
+          [525, 1172],
+          [522, 1028],
+          [588, 968],
+          [636, 945],
+          [632, 895],
+          [596, 840]
+        ],
+        "morphClose": 3,
+        "featherPx": 0.8
+      },
+      "quality": 86
+    }
+  ]
+}

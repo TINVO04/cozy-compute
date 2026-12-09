@@ -1,0 +1,541 @@
+/* Architectural 3D Building Tour HUD — strictly scoped under .tour-* */
+
+.tour-root {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #141820;
+  color: #f4f6f9;
+  font-family:
+    'Inter Variable',
+    'Inter',
+    system-ui,
+    -apple-system,
+    sans-serif;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tour-viewport {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.tour-viewport--locked {
+  cursor: none;
+}
+
+.tour-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+/* Top bar */
+.tour-topbar {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.tour-location-badge {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(15, 19, 27, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  max-width: min(440px, 56vw);
+}
+
+.tour-location-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #aeb8c9;
+  text-transform: uppercase;
+}
+
+.tour-folder-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(94, 168, 255, 0.18);
+  border: 1px solid rgba(94, 168, 255, 0.34);
+  color: #a9d1ff;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.tour-location-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 650;
+  color: #ffffff;
+  line-height: 1.25;
+}
+
+.tour-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tour-status-chip--done {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.32);
+}
+
+.tour-status-chip--partial {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.34);
+}
+
+.tour-status-chip--missing {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.34);
+}
+
+.tour-actions {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tour-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 19, 27, 0.78);
+  color: #f4f6f9;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.12s ease;
+}
+
+.tour-btn:hover {
+  background: rgba(28, 36, 51, 0.9);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.tour-btn:active {
+  transform: translateY(1px);
+}
+
+.tour-btn--primary {
+  background: #2d6cdf;
+  border-color: rgba(147, 197, 253, 0.45);
+  color: #ffffff;
+}
+
+.tour-btn--primary:hover {
+  background: #3b7cf0;
+}
+
+.tour-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #e2e8f0;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Center crosshair reticle (only visible when pointer locked) */
+.tour-reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1.5px rgba(15, 19, 27, 0.65);
+  pointer-events: none;
+  z-index: 15;
+}
+
+/* Pre-click instruction overlay */
+.tour-welcome-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(10, 14, 21, 0.48);
+  backdrop-filter: blur(4px);
+  z-index: 30;
+  cursor: pointer;
+}
+
+.tour-welcome-card {
+  width: min(460px, 92vw);
+  padding: 26px 28px;
+  border-radius: 18px;
+  background: rgba(15, 20, 30, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+  text-align: center;
+  cursor: default;
+}
+
+.tour-welcome-eyebrow {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.18);
+  border: 1px solid rgba(96, 165, 250, 0.32);
+  color: #93c5fd;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.tour-welcome-title {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.tour-welcome-subtitle {
+  margin: 0 0 18px;
+  font-size: 13.5px;
+  color: #b8c2d4;
+  line-height: 1.5;
+}
+
+.tour-keys-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 20px;
+  text-align: left;
+}
+
+.tour-key-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12.5px;
+  color: #dbe3f0;
+}
+
+.tour-start-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 12px 18px;
+  font-size: 14.5px;
+  border-radius: 12px;
+}
+
+/* Subtle bottom hint bar when unlocked after starting */
+.tour-bottom-hint {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(15, 19, 27, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  backdrop-filter: blur(10px);
+  color: #cbd5e1;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 18;
+}
+
+/* Floor & Room selector drawer */
+.tour-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 12, 19, 0.46);
+  backdrop-filter: blur(3px);
+  z-index: 35;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.tour-drawer {
+  width: min(400px, 92vw);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: rgba(15, 20, 30, 0.94);
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: -16px 0 48px rgba(0, 0, 0, 0.45);
+}
+
+.tour-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tour-drawer-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.tour-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tour-floor-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tour-floor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tour-floor-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e2e8f0;
+  letter-spacing: 0.01em;
+}
+
+.tour-room-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tour-room-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.04);
+  color: #f1f5f9;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.tour-room-item:hover {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(96, 165, 250, 0.42);
+}
+
+.tour-room-item--active {
+  background: rgba(59, 130, 246, 0.24);
+  border-color: rgba(96, 165, 250, 0.65);
+}
+
+.tour-room-item-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tour-room-item-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.tour-room-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+/* ?debug=1 telemetry HUD */
+.tour-debug-panel {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(9, 13, 20, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #d8e1ee;
+  pointer-events: none;
+  z-index: 25;
+  min-width: 225px;
+}
+
+.tour-debug-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.tour-debug-ok {
+  color: #86efac;
+  font-weight: 600;
+}
+
+.tour-debug-warn {
+  color: #fca5a5;
+  font-weight: 600;
+}
+
+/* Loading & Error states */
+.tour-center-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #141820;
+  z-index: 40;
+}
+
+.tour-state-card {
+  width: min(440px, 92vw);
+  padding: 28px;
+  border-radius: 16px;
+  background: rgba(22, 28, 40, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.tour-state-card h2 {
+  margin: 0;
+  font-size: 18px;
+  color: #ffffff;
+}
+
+.tour-state-card p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #aeb8c9;
+  line-height: 1.5;
+}
+
+.tour-state-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.tour-floor-toast {
+  position: absolute;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(15, 20, 30, 0.85);
+  border: 1px solid rgba(96, 165, 250, 0.38);
+  color: #bfdbfe;
+  font-size: 12px;
+  font-weight: 600;
+  z-index: 24;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .tour-keys-grid {
+    grid-template-columns: 1fr;
+  }
+  .tour-bottom-hint {
+    display: none;
+  }
+}

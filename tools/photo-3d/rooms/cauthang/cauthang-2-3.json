@@ -1,0 +1,193 @@
+{
+  "roomId": "cauthang-2-3",
+  "floorId": "tang2",
+  "description": "4-corner homography specs for Staircase 2->3 & Floor 2 Landing Balustrades (Cầu thang Tầng 2 -> Tầng 3)",
+  "sources": {
+    "landing": {
+      "path": "vietdevpro/cauthang/cauthang3-2.jpg",
+      "profile": "stair_mild_cyan"
+    },
+    "corridor": {
+      "path": "vietdevpro/tang2/satcauthang2nhinquatrai.jpg",
+      "profile": "none",
+      "gain": 1.06,
+      "gamma": 0.94
+    },
+    "stair_ref": {
+      "path": "vietdevpro/cauthang/cauthang1-2.jpg",
+      "profile": "none",
+      "gain": 1.04,
+      "gamma": 0.95
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 85
+  },
+  "standaloneTextures": [
+    {
+      "id": "granite_stair",
+      "filename": "granite_stair.webp",
+      "source": "corridor",
+      "corners": [
+        [30, 1885],
+        [470, 1945],
+        [565, 2320],
+        [30, 2320]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.35,
+      "seamless": true,
+      "mirrorX": false,
+      "mirrorY": false,
+      "quality": 85
+    },
+    {
+      "id": "stair_wall_plaster",
+      "filename": "stair_wall_plaster.webp",
+      "source": "landing",
+      "corners": [
+        [1080, 140],
+        [1860, 140],
+        [1860, 940],
+        [1080, 940]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.55,
+      "seamless": true,
+      "mirrorX": false,
+      "mirrorY": false,
+      "quality": 84
+    }
+  ],
+  "atlasPatches": [
+    {
+      "id": "mahogany_wood",
+      "source": "stair_ref",
+      "corners": [
+        [458, 1295],
+        [538, 1285],
+        [575, 1935],
+        [485, 1945]
+      ],
+      "size": [128, 512],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "granite_riser",
+      "source": "stair_ref",
+      "corners": [
+        [785, 1525],
+        [1485, 1530],
+        [1495, 1740],
+        [775, 1730]
+      ],
+      "size": [512, 192],
+      "flattenLighting": 0.22
+    },
+    {
+      "id": "stair_soffit_white",
+      "source": "landing",
+      "corners": [
+        [1120, 160],
+        [1760, 160],
+        [1760, 720],
+        [1120, 720]
+      ],
+      "size": [256, 256],
+      "flattenLighting": 0.4,
+      "gain": 1.12
+    },
+    {
+      "id": "newel_wood_dark",
+      "source": "landing",
+      "corners": [
+        [1000, 960],
+        [1085, 960],
+        [1085, 1410],
+        [1000, 1410]
+      ],
+      "size": [128, 384],
+      "gain": 1.35,
+      "gamma": 0.8
+    }
+  ],
+  "cutouts": [
+    {
+      "id": "stair_baluster_single",
+      "filename": "stair_baluster_single.webp",
+      "source": "stair_ref",
+      "corners": [
+        [705, 1230],
+        [768, 1230],
+        [812, 1765],
+        [745, 1765]
+      ],
+      "size": [96, 512],
+      "maskMode": "polygon",
+      "maskParams": {
+        "normalized": true,
+        "points": [
+          [0.34, 0.01],
+          [0.66, 0.01],
+          [0.76, 0.14],
+          [0.7, 0.22],
+          [0.82, 0.3],
+          [0.72, 0.38],
+          [0.64, 0.48],
+          [0.68, 0.72],
+          [0.78, 0.8],
+          [0.82, 0.94],
+          [0.92, 0.99],
+          [0.08, 0.99],
+          [0.18, 0.94],
+          [0.22, 0.8],
+          [0.32, 0.72],
+          [0.36, 0.48],
+          [0.28, 0.38],
+          [0.18, 0.3],
+          [0.3, 0.22],
+          [0.24, 0.14]
+        ],
+        "featherPx": 1.0
+      },
+      "quality": 88
+    },
+    {
+      "id": "stair_newel_post",
+      "filename": "stair_newel_post.webp",
+      "source": "stair_ref",
+      "corners": [
+        [265, 1170],
+        [670, 1170],
+        [670, 2170],
+        [265, 2170]
+      ],
+      "size": [256, 640],
+      "maskMode": "polygon",
+      "maskParams": {
+        "normalized": true,
+        "points": [
+          [0.32, 0.04],
+          [0.62, 0.04],
+          [0.76, 0.14],
+          [0.72, 0.25],
+          [0.64, 0.3],
+          [0.74, 0.5],
+          [0.78, 0.72],
+          [0.85, 0.96],
+          [0.24, 0.96],
+          [0.3, 0.72],
+          [0.22, 0.5],
+          [0.34, 0.3],
+          [0.22, 0.22],
+          [0.22, 0.12]
+        ],
+        "featherPx": 1.2
+      },
+      "quality": 86
+    }
+  ]
+}

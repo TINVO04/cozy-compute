@@ -63,6 +63,7 @@ import { play } from '../../lib/sound';
 import { detectSkillPreset } from '../../lib/skill-keybinds';
 import { useUi } from '../../lib/store';
 import { Button, CoinIcon, ConfirmDialog, Modal } from '../../ui/primitives';
+import { SdvShopBtn, SdvShopFrame } from './SdvShopShell';
 import { PixelFxSprite } from '../../vfx/PixelFxSprite';
 import { SkillKeybindModal } from './SkillKeybindModal';
 import './cave.css';
@@ -423,7 +424,6 @@ export function CaveHud() {
   const state = useCave((s) => s.snapshot);
   const prompt = useCave((s) => s.prompt);
   const nearInteractable = useCave((s) => s.nearInteractable);
-  const shopTabFromStore = useCave((s) => s.shopTab);
   const confirmAction = useCave((s) => s.confirmAction);
   const confirmReason = useCave((s) => s.confirmReason);
   const pendingNav = useCave((s) => s.pendingNav);
@@ -509,10 +509,6 @@ export function CaveHud() {
     play('click');
     useCave.getState().setShopTab(tab);
     useUi.getState().setPanel('cave-shop');
-  }, []);
-
-  const closeShop = useCallback(() => {
-    useUi.getState().setPanel(null);
   }, []);
 
   const keepCanvasFocus = useCallback((e: React.MouseEvent) => {
@@ -1196,9 +1192,6 @@ export function CaveHud() {
         />
       ) : null}
 
-      {/* CAMP BLACKSMITH FORGE & 6-BIOME TELEPORT MODAL */}
-      {panel === 'cave-shop' ? <CaveShop initialTab={shopTabFromStore} onClose={closeShop} /> : null}
-
       <SkillKeybindModal open={keybindOpen} mode="cave" onClose={() => setKeybindOpen(false)} />
     </div>
   );
@@ -1428,7 +1421,15 @@ function BlessingPickerModal({
   );
 }
 
-function CaveShop({ initialTab, onClose }: { initialTab: ShopTab; onClose: () => void }) {
+export function CaveShop({
+  initialTab,
+  onClose,
+  embedded = false,
+}: {
+  initialTab: ShopTab;
+  onClose: () => void;
+  embedded?: boolean;
+}) {
   const state = useCave((s) => s.snapshot);
   const connected = useUi((s) => s.connection === 'online');
   const [tab, setTab] = useState<ShopTab>(initialTab);
@@ -1461,6 +1462,7 @@ function CaveShop({ initialTab, onClose }: { initialTab: ShopTab; onClose: () =>
         const text = result.message ?? 'Giao dịch thành công!';
         setMessage(text);
         useUi.getState().toast({ kind: 'reward', title: text });
+        useUi.getState().reactNpcDialogue(`Keng! ${text} — xuống hang nhớ giữ nhịp né đòn nhé!`, 'excited');
         void qc.invalidateQueries({ queryKey: qk.me });
         void qc.invalidateQueries({ queryKey: ['backpack-ores'] });
       } else {
@@ -1469,6 +1471,7 @@ function CaveShop({ initialTab, onClose }: { initialTab: ShopTab; onClose: () =>
         const text = result.message ?? 'Giao dịch thất bại.';
         setMessage(text);
         useUi.getState().toast({ kind: 'error', title: 'Giao dịch Lò Rèn thất bại', body: text });
+        useUi.getState().reactNpcDialogue(`Hừm... ${text}`, 'thinking');
       }
     });
     return () => {
@@ -1529,8 +1532,319 @@ function CaveShop({ initialTab, onClose }: { initialTab: ShopTab; onClose: () =>
     onClose();
   }
 
+  if (embedded) {
+    return (
+      <SdvShopFrame
+        icon={<Hammer size={16} />}
+        title="Lò Rèn & Bản Đồ Hang Ngọc"
+        headTabs={
+          <div
+            className="sdv-head-tabs"
+            role="tablist"
+            aria-label="Chức năng Trạm Cửa Hang"
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault();
+                play('click');
+                setTab((prev) => (prev === 'forge' ? 'map' : 'forge'));
+              }
+            }}
+          >
+            <button
+              type="button"
+              role="tab"
+              id="cave-tab-forge"
+              aria-selected={tab === 'forge'}
+              aria-controls="cave-panel-forge"
+              className="sdv-head-tab"
+              onClick={() => {
+                play('click');
+                setTab('forge');
+              }}
+            >
+              <Hammer size={13} aria-hidden="true" /> Lò Rèn &amp; Bình Máu
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="cave-tab-map"
+              aria-selected={tab === 'map'}
+              aria-controls="cave-panel-map"
+              className="sdv-head-tab"
+              onClick={() => {
+                play('click');
+                setTab('map');
+              }}
+            >
+              <MapIcon size={13} aria-hidden="true" /> Bản Đồ 6 Vùng
+            </button>
+          </div>
+        }
+        wallets={
+          <>
+            <span className="sdv-meta-pill tabular" title="Bình Huyết Ngọc trong túi">
+              <FlaskConical size={12} aria-hidden="true" /> {potions}/{CAVE_POTION.maxStack} Bình
+            </span>
+            <span className="sdv-wallet-pill tabular" title="Số dư Coin hiện có">
+              <CoinIcon size={13} /> {state.account.coin.toLocaleString('vi-VN')} Xu
+            </span>
+          </>
+        }
+      >
+        {tab === 'forge' ? (
+          <div
+            role="tabpanel"
+            id="cave-panel-forge"
+            aria-labelledby="cave-tab-forge"
+            className="stack"
+            style={{ gap: 8 }}
+          >
+            <div className="sdv-potion-bar">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                <span className="sdv-slot is-sm r-rare" aria-hidden="true">
+                  <FlaskConical size={20} color="#0369a1" />
+                </span>
+                <div>
+                  <strong style={{ fontSize: 13 }}>
+                    {CAVE_POTION.name} ({potions}/{CAVE_POTION.maxStack})
+                  </strong>
+                  <div style={{ fontSize: 11.5, color: '#6e4a2f' }}>
+                    Hồi +{CAVE_POTION.healAmount} HP khi chiến đấu (phím H) · {CAVE_POTION.price} Coin/bình
+                  </div>
+                </div>
+              </div>
+              <div className="sdv-tabs">
+                <SdvShopBtn
+                  size="xs"
+                  variant="secondary"
+                  disabled={busy || !connected || potionSpace < 1 || state.account.coin < CAVE_POTION.price}
+                  onClick={() => runTrade('buy_potion', { quantity: 1 })}
+                >
+                  +1 Bình ({CAVE_POTION.price} C)
+                </SdvShopBtn>
+                {bulkQty > 1 ? (
+                  <SdvShopBtn
+                    size="xs"
+                    variant="buy"
+                    disabled={busy || !connected || state.account.coin < CAVE_POTION.price * bulkQty}
+                    onClick={() => runTrade('buy_potion', { quantity: bulkQty })}
+                  >
+                    +{bulkQty} Bình ({CAVE_POTION.price * bulkQty} C)
+                  </SdvShopBtn>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="sdv-section-label">
+              <span>Lò Rèn 6 Thanh Kiếm</span>
+              <span>Trang bị ngay · Đồng bộ ngoại hình</span>
+            </div>
+
+            <div className="sdv-grid-2">
+              {CAVE_WEAPONS.map((w, index) => {
+                const isEquipped = index === currentWeaponIdx;
+                const isOwned = index < currentWeaponIdx;
+                const canAfford = state.account.coin >= w.price;
+
+                return (
+                  <article
+                    key={w.id}
+                    className={`sdv-tile ${isEquipped ? 'is-equipped' : isOwned ? 'is-owned' : ''}`}
+                  >
+                    <div className={`sdv-slot is-sm r-${w.rarity}`}>
+                      <img src={swordIcon(w.swordItemId, 3)} alt={w.name} className="pixel" />
+                    </div>
+                    <div className="sdv-tile-body">
+                      <div className="sdv-row-title">
+                        <span>{w.name}</span>
+                        <span className="sdv-tag is-neutral">{RARITY_LABELS[w.rarity]}</span>
+                      </div>
+                      <div className="sdv-tags">
+                        <span className="sdv-tag is-gold">+{w.damage} Sát thương</span>
+                        <span className="sdv-tag is-epic">{Math.round(w.critChance * 100)}% Chí mạng</span>
+                      </div>
+                      <p className="sdv-row-desc">{w.passiveLabel}</p>
+                      <div className="sdv-tile-foot">
+                        <SdvShopBtn
+                          size="xs"
+                          block
+                          variant={isEquipped ? 'ghost' : isOwned ? 'equip' : canAfford ? 'buy' : 'ghost'}
+                          disabled={busy || !connected || isEquipped || (!isOwned && !canAfford)}
+                          onClick={() => runTrade('buy', { item: w.id })}
+                        >
+                          {isEquipped
+                            ? '✓ Đang trang bị'
+                            : isOwned
+                              ? 'Trang bị lại (Miễn phí)'
+                              : `Rèn · ${w.price.toLocaleString('vi-VN')} Coin`}
+                        </SdvShopBtn>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            <div className="sdv-section-label">
+              <span>Thu Mua 5 Loại Quặng</span>
+              <span className="tabular">Tổng giá trị: {totalOreValue.toLocaleString('vi-VN')} Coin</span>
+            </div>
+
+            <div className="sdv-ore-bar">
+              <div className="sdv-ore-chips">
+                {CAVE_RESOURCES.map((r) => {
+                  const qty = state.account.resources[r.id] ?? 0;
+                  const sub = qty * r.price;
+                  return (
+                    <div key={r.id} className="sdv-ore-chip">
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                        <span
+                          className="cave-ore-gem"
+                          style={{ backgroundColor: hexColor(r.color) }}
+                          aria-hidden="true"
+                        >
+                          <Gem size={10} />
+                        </span>
+                        <strong
+                          style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                        >
+                          {r.name}
+                        </strong>
+                      </span>
+                      <span className="tabular" style={{ whiteSpace: 'nowrap' }}>
+                        ×{qty} ({sub.toLocaleString('vi-VN')})
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <SdvShopBtn
+                block
+                variant={totalOreValue > 0 ? 'reward' : 'ghost'}
+                loading={busy && pending.current?.action === 'sell'}
+                disabled={busy || !connected || totalOreValue <= 0}
+                onClick={() => runTrade('sell')}
+              >
+                {totalOreValue > 0
+                  ? `Bán tất cả 5 loại quặng · Nhận ${totalOreValue.toLocaleString('vi-VN')} Coin`
+                  : 'Chưa có quặng trong túi để bán'}
+              </SdvShopBtn>
+            </div>
+
+            <p role="status" className={`sdv-status-note tone-${message ? messageTone : 'info'}`}>
+              {message || 'Kiếm Tập Sự và 2 Bình Huyết Ngọc đầu tiên được cấp sẵn cho mỗi chuyến thám hiểm.'}
+            </p>
+          </div>
+        ) : (
+          <div
+            role="tabpanel"
+            id="cave-panel-map"
+            aria-labelledby="cave-tab-map"
+            className="stack"
+            style={{ gap: 8 }}
+          >
+            <div className="sdv-section-label">
+              <span>
+                <Trophy size={13} aria-hidden="true" /> Kỷ lục sâu nhất: Tầng {highestFloor}/{CAVE_MAX_FLOOR}
+              </span>
+              <span>
+                <Check size={13} aria-hidden="true" /> Đã dọn hôm nay: {clearedSet.size}/{CAVE_MAX_FLOOR} tầng
+              </span>
+            </div>
+
+            <div className="sdv-grid-2">
+              {CAVE_BIOMES.map((biome) => {
+                const cpUnlocked = unlockedCheckpoints.includes(biome.checkpointFloor);
+                const recWeapon = getCaveWeapon(biome.recommendedWeapon);
+                const primaryRes = CAVE_RESOURCES.find((r) => r.id === biome.primaryResource);
+                const floors = [biome.floorStart, biome.floorStart + 1, biome.floorEnd];
+                const clearedInBiome = floors.filter((f) => clearedSet.has(f)).length;
+
+                return (
+                  <article key={biome.id} className={`sdv-tile ${cpUnlocked ? 'is-ready' : 'is-locked'}`}>
+                    <div className="sdv-tile-body">
+                      <div className="sdv-tile-head">
+                        <span
+                          className="sdv-tag"
+                          style={{ backgroundColor: biome.palette.badgeBg, color: biome.palette.badgeText }}
+                        >
+                          Vùng {biome.index} · T{biome.floorStart}–{biome.floorEnd}
+                        </span>
+                        <span className="sdv-tag is-neutral">{clearedInBiome}/3 hôm nay</span>
+                      </div>
+                      <strong className="sdv-row-title">{biome.name}</strong>
+                      <p className="sdv-row-desc">{biome.subtitle}</p>
+                      <div className="sdv-tags">
+                        {biome.bossFloor && biome.bossName ? (
+                          <span className="sdv-tag is-gold">
+                            <Crown size={10} /> T{biome.bossFloor}: {biome.bossName}
+                          </span>
+                        ) : null}
+                        <span className="sdv-tag is-neutral">Khuyên: {recWeapon.name}</span>
+                        {primaryRes ? <span className="sdv-tag is-sky">{primaryRes.name}</span> : null}
+                      </div>
+                      <div
+                        className="cave-floor-pills"
+                        role="group"
+                        aria-label={`Chọn tầng trong ${biome.name}`}
+                      >
+                        {floors.map((f) => {
+                          const canJump = state.floor === 0 && canSelectCaveFloor(f, highestFloor);
+                          const isDone = clearedSet.has(f);
+                          const isBossFloor = biome.bossFloor === f;
+                          return (
+                            <button
+                              key={f}
+                              type="button"
+                              className={`cave-floor-btn tabular ${isDone ? 'is-done' : ''} ${isBossFloor ? 'is-boss' : ''}`}
+                              disabled={!connected || !canJump}
+                              onClick={() => teleportToFloor(f)}
+                            >
+                              {isDone ? (
+                                <Check size={11} />
+                              ) : isBossFloor ? (
+                                <Crown size={11} />
+                              ) : !canJump ? (
+                                <Lock size={10} />
+                              ) : null}
+                              <span>T{f}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="sdv-tile-foot">
+                        <SdvShopBtn
+                          size="xs"
+                          block
+                          variant={cpUnlocked ? 'buy' : 'ghost'}
+                          disabled={!connected || !cpUnlocked || state.floor !== 0}
+                          onClick={() => teleportToFloor(biome.checkpointFloor)}
+                        >
+                          {cpUnlocked ? (
+                            <>
+                              <DoorOpen size={12} /> Dịch chuyển mốc T{biome.checkpointFloor}
+                            </>
+                          ) : (
+                            <>
+                              <Lock size={12} /> Dọn T{biome.checkpointFloor - 1} để mở
+                            </>
+                          )}
+                        </SdvShopBtn>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </SdvShopFrame>
+    );
+  }
+
   return (
     <Modal
+      embedded={embedded}
       title="Trạm Rèn & Bản Đồ Hang Ngọc"
       description="Rèn 6 thanh thần kiếm, tiếp tế Bình Huyết Ngọc, bán quặng và dịch chuyển nhanh đến 6 vùng sinh thái."
       onClose={onClose}

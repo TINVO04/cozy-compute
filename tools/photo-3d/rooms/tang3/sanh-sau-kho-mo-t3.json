@@ -1,0 +1,319 @@
+{
+  "roomId": "sanh-sau-kho-mo-t3",
+  "floorId": "tang3",
+  "description": "4-corner perspective rectification specs for Floor 3 Back Bright Hall & Open Storage Alcove (Sảnh sau lấy sáng & Kho mở Tầng 3)",
+  "sources": {
+    "nhinquanvs3": {
+      "path": "vietdevpro/tang3/nhinquanvs3.jpg",
+      "profile": "none"
+    },
+    "nvstang3": {
+      "path": "vietdevpro/tang3/nvstang3.jpg",
+      "profile": "none"
+    },
+    "dev1": {
+      "path": "vietdevpro/tang3/phonghoc3canhcauthang.jpg",
+      "profile": "none"
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 85
+  },
+  "atlasPatches": [
+    {
+      "id": "window_back_barred",
+      "source": "nhinquanvs3",
+      "corners": [
+        [38, 4],
+        [984, 4],
+        [994, 936],
+        [148, 962]
+      ],
+      "size": [768, 768]
+    },
+    {
+      "id": "wall_back_lower",
+      "source": "nhinquanvs3",
+      "corners": [
+        [245, 965],
+        [815, 945],
+        [815, 1385],
+        [260, 1415]
+      ],
+      "size": [512, 320],
+      "flattenLighting": 0.15
+    },
+    {
+      "id": "wall_grey_clean",
+      "source": "nhinquanvs3",
+      "corners": [
+        [250, 975],
+        [815, 955],
+        [815, 1295],
+        [250, 1320]
+      ],
+      "size": [384, 256],
+      "flattenLighting": 0.22
+    },
+    {
+      "id": "desk_wood_side",
+      "source": "nhinquanvs3",
+      "corners": [
+        [862, 1300],
+        [1322, 2075],
+        [1316, 2548],
+        [886, 1742]
+      ],
+      "size": [512, 320],
+      "flattenLighting": 0.15
+    },
+    {
+      "id": "desk_wood_top",
+      "source": "nhinquanvs3",
+      "corners": [
+        [908, 1244],
+        [1055, 1230],
+        [1135, 1730],
+        [1065, 1740]
+      ],
+      "size": [320, 512],
+      "flattenLighting": 0.18
+    },
+    {
+      "id": "wc3_switch_pillar",
+      "source": "nvstang3",
+      "corners": [
+        [1040, 20],
+        [1458, 20],
+        [1302, 2550],
+        [1005, 2550]
+      ],
+      "size": [256, 768]
+    },
+    {
+      "id": "kho_grey_cab",
+      "source": "nvstang3",
+      "corners": [
+        [1448, 362],
+        [1788, 362],
+        [1600, 1890],
+        [1350, 1875]
+      ],
+      "size": [384, 768],
+      "flattenLighting": 0.12
+    },
+    {
+      "id": "kho_turq_cab_front",
+      "source": "nvstang3",
+      "corners": [
+        [1724, 886],
+        [1918, 888],
+        [1908, 1604],
+        [1650, 1604]
+      ],
+      "size": [384, 640],
+      "flattenLighting": 0.12
+    },
+    {
+      "id": "kho_turq_cab_side",
+      "source": "nvstang3",
+      "corners": [
+        [1726, 910],
+        [1792, 910],
+        [1768, 1580],
+        [1688, 1580]
+      ],
+      "size": [192, 512],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "teal_pillar_accent",
+      "source": "nhinquanvs3",
+      "corners": [
+        [1660, 200],
+        [1905, 200],
+        [1905, 2200],
+        [1600, 2200]
+      ],
+      "size": [128, 512],
+      "flattenLighting": 0.12
+    },
+    {
+      "id": "granite_threshold",
+      "source": "nvstang3",
+      "corners": [
+        [120, 2400],
+        [920, 2405],
+        [930, 2480],
+        [105, 2475]
+      ],
+      "size": [512, 96]
+    },
+    {
+      "id": "brown_doormat",
+      "source": "nvstang3",
+      "corners": [
+        [210, 2470],
+        [885, 2445],
+        [915, 2555],
+        [185, 2555]
+      ],
+      "size": [384, 192]
+    },
+    {
+      "id": "round_stool_top",
+      "source": "nhinquanvs3",
+      "corners": [
+        [1095, 1142],
+        [1262, 1142],
+        [1262, 1205],
+        [1095, 1205]
+      ],
+      "size": [128, 128]
+    },
+    {
+      "id": "snack_tin_red",
+      "source": "nhinquanvs3",
+      "corners": [
+        [1258, 1245],
+        [1392, 1245],
+        [1378, 1525],
+        [1265, 1525]
+      ],
+      "size": [160, 256]
+    },
+    {
+      "id": "spray_can_teal",
+      "source": "nhinquanvs3",
+      "corners": [
+        [1188, 1300],
+        [1265, 1300],
+        [1260, 1680],
+        [1186, 1680]
+      ],
+      "size": [96, 256]
+    },
+    {
+      "id": "floor_window_glow",
+      "source": "nhinquanvs3",
+      "corners": [
+        [185, 1620],
+        [845, 1580],
+        [1015, 2420],
+        [40, 2485]
+      ],
+      "size": [512, 768]
+    }
+  ],
+  "standaloneTextures": [
+    {
+      "id": "floor_beige",
+      "filename": "floor_beige.webp",
+      "source": "dev1",
+      "corners": [
+        [1335, 1945],
+        [1825, 1945],
+        [1845, 2495],
+        [1340, 2500]
+      ],
+      "size": [512, 512],
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "flattenLighting": 0.22,
+      "quality": 85
+    },
+    {
+      "id": "wall_plaster_skirt",
+      "filename": "wall_plaster_skirt.webp",
+      "source": "dev1",
+      "corners": [
+        [1195, 40],
+        [1430, 40],
+        [1430, 1362],
+        [1195, 1362]
+      ],
+      "size": [384, 768],
+      "seamless": true,
+      "mirrorX": true,
+      "flattenLighting": 0.35,
+      "quality": 84
+    },
+    {
+      "id": "ceiling_white",
+      "filename": "ceiling_white.webp",
+      "source": "dev1",
+      "corners": [
+        [1210, 45],
+        [1420, 45],
+        [1420, 280],
+        [1210, 280]
+      ],
+      "size": [256, 256],
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "flattenLighting": 0.45,
+      "quality": 82
+    }
+  ],
+  "cutouts": [
+    {
+      "id": "yellow_broom",
+      "filename": "yellow_broom.webp",
+      "source": "nhinquanvs3",
+      "corners": [
+        [140, 1005],
+        [368, 1005],
+        [368, 1510],
+        [140, 1510]
+      ],
+      "size": [256, 512],
+      "maskMode": "combined",
+      "maskParams": {
+        "steps": [
+          {
+            "op": "and",
+            "maskMode": "polygon",
+            "maskParams": {
+              "inSource": true,
+              "normalized": false,
+              "points": [
+                [158, 1018],
+                [182, 1020],
+                [235, 1245],
+                [278, 1360],
+                [356, 1455],
+                [348, 1495],
+                [250, 1502],
+                [150, 1496],
+                [152, 1465],
+                [218, 1388],
+                [210, 1295],
+                [158, 1085]
+              ]
+            }
+          },
+          {
+            "op": "and",
+            "maskMode": "chroma_bg",
+            "maskParams": {
+              "bgSampleRects": [
+                [0.02, 0.02, 0.18, 0.25],
+                [0.75, 0.05, 0.96, 0.45]
+              ],
+              "threshold": 15.0,
+              "softness": 3.0
+            }
+          }
+        ],
+        "morphClose": 4,
+        "morphOpen": 2
+      },
+      "quality": 86
+    }
+  ]
+}

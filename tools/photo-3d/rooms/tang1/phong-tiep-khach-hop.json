@@ -1,0 +1,408 @@
+{
+  "version": 1,
+  "floorId": "tang1",
+  "roomId": "phong-tiep-khach-hop",
+  "displayName": "Phòng tiếp khách & họp (Văn phòng SIED)",
+  "notes": "4-corner homography specs calibrated on vietdevpro/tang1/cửa nhìn vào.jpg (1920x2560) — Round-2 visual polish pass.",
+  "sources": {
+    "main": {
+      "path": "vietdevpro/tang1/cửa nhìn vào.jpg",
+      "profile": "none"
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 84
+  },
+  "atlasPatches": [
+    {
+      "id": "sied_logo_upper",
+      "source": "main",
+      "corners": [
+        [924, 446],
+        [1614, 432],
+        [1610, 968],
+        [925, 968]
+      ],
+      "size": [1024, 768]
+    },
+    {
+      "id": "back_marble_top",
+      "source": "main",
+      "corners": [
+        [665, 452],
+        [924, 446],
+        [924, 668],
+        [665, 666]
+      ],
+      "size": [512, 320]
+    },
+    {
+      "id": "right_marble_col",
+      "source": "main",
+      "corners": [
+        [1614, 432],
+        [1696, 426],
+        [1688, 1200],
+        [1610, 1202]
+      ],
+      "size": [256, 1024]
+    },
+    {
+      "id": "sied_lower_marble",
+      "source": "main",
+      "corners": [
+        [668, 455],
+        [920, 450],
+        [920, 664],
+        [668, 662]
+      ],
+      "size": [512, 256],
+      "flattenLighting": 0.25,
+      "seamless": true,
+      "mirrorX": true
+    },
+    {
+      "id": "sliding_door_leaf",
+      "source": "main",
+      "corners": [
+        [654, 682],
+        [722, 682],
+        [722, 944],
+        [654, 944]
+      ],
+      "size": [256, 512],
+      "flattenLighting": 0.15
+    },
+    {
+      "id": "frosted_glass_pane",
+      "source": "main",
+      "corners": [
+        [664, 700],
+        [716, 700],
+        [716, 930],
+        [664, 930]
+      ],
+      "size": [256, 512],
+      "flattenLighting": 0.25,
+      "gain": 1.15,
+      "gamma": 0.9
+    },
+    {
+      "id": "ceiling_coffered",
+      "source": "main",
+      "corners": [
+        [428, 0],
+        [1915, 0],
+        [1704, 424],
+        [585, 436]
+      ],
+      "size": [1024, 1024]
+    },
+    {
+      "id": "sofa_leather",
+      "source": "main",
+      "corners": [
+        [494, 1620],
+        [608, 1598],
+        [665, 2235],
+        [505, 2218]
+      ],
+      "size": [256, 384],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "sofa_headrest_trim",
+      "source": "main",
+      "corners": [
+        [490, 1480],
+        [645, 1420],
+        [685, 1525],
+        [495, 1585]
+      ],
+      "size": [256, 128]
+    },
+    {
+      "id": "sofa_seat_fabric",
+      "source": "main",
+      "corners": [
+        [845, 1818],
+        [1265, 1828],
+        [1272, 2065],
+        [765, 2030]
+      ],
+      "size": [384, 384],
+      "flattenLighting": 0.15
+    },
+    {
+      "id": "sofa_pillow_swirl",
+      "source": "main",
+      "corners": [
+        [985, 1478],
+        [1205, 1482],
+        [1230, 1588],
+        [945, 1584]
+      ],
+      "size": [320, 224]
+    },
+    {
+      "id": "coffee_glass_top",
+      "source": "main",
+      "corners": [
+        [1422, 1528],
+        [1855, 1548],
+        [1915, 1872],
+        [1545, 1868]
+      ],
+      "size": [640, 448]
+    },
+    {
+      "id": "coffee_frame_metal",
+      "source": "main",
+      "corners": [
+        [1580, 1980],
+        [1880, 1995],
+        [1880, 2050],
+        [1580, 2035]
+      ],
+      "size": [128, 64]
+    },
+    {
+      "id": "ottoman_leather",
+      "source": "main",
+      "corners": [
+        [1425, 1435],
+        [1620, 1445],
+        [1635, 1515],
+        [1415, 1505]
+      ],
+      "size": [256, 192]
+    },
+    {
+      "id": "meeting_table_top",
+      "source": "main",
+      "corners": [
+        [1118, 1050],
+        [1412, 1050],
+        [1465, 1106],
+        [1096, 1106]
+      ],
+      "size": [512, 256]
+    },
+    {
+      "id": "meeting_table_base",
+      "source": "main",
+      "corners": [
+        [1142, 1126],
+        [1418, 1126],
+        [1408, 1312],
+        [1142, 1312]
+      ],
+      "size": [384, 320]
+    },
+    {
+      "id": "chair_leather_black",
+      "source": "main",
+      "corners": [
+        [1232, 976],
+        [1318, 976],
+        [1316, 1044],
+        [1234, 1044]
+      ],
+      "size": [256, 256],
+      "flattenLighting": 0.15
+    },
+    {
+      "id": "chrome_metal",
+      "source": "main",
+      "corners": [
+        [625, 2285],
+        [648, 2285],
+        [648, 2340],
+        [625, 2340]
+      ],
+      "size": [64, 64]
+    },
+    {
+      "id": "ac_unit_front",
+      "source": "main",
+      "corners": [
+        [574, 434],
+        [666, 474],
+        [660, 560],
+        [576, 518]
+      ],
+      "size": [320, 192]
+    },
+    {
+      "id": "white_wall_plaster",
+      "source": "main",
+      "corners": [
+        [1680, 455],
+        [1835, 455],
+        [1835, 765],
+        [1680, 765]
+      ],
+      "size": [256, 256],
+      "flattenLighting": 0.35,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true
+    },
+    {
+      "id": "cnc_wood_frame",
+      "source": "main",
+      "corners": [
+        [380, 180],
+        [412, 180],
+        [420, 540],
+        [388, 540]
+      ],
+      "size": [64, 256],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "altar_wood_side",
+      "source": "main",
+      "corners": [
+        [382, 1215],
+        [430, 1215],
+        [430, 1520],
+        [382, 1520]
+      ],
+      "size": [192, 320],
+      "flattenLighting": 0.3,
+      "gain": 0.88
+    }
+  ],
+  "standaloneTextures": [
+    {
+      "id": "floor_wood",
+      "filename": "floor_wood.webp",
+      "source": "main",
+      "corners": [
+        [1308, 2035],
+        [1465, 2035],
+        [1508, 2545],
+        [1295, 2545]
+      ],
+      "size": [512, 1024],
+      "flattenLighting": 0.25,
+      "seamless": true,
+      "blendRatio": 0.22,
+      "quality": 85
+    },
+    {
+      "id": "wall_marble_right",
+      "filename": "wall_marble_right.webp",
+      "source": "main",
+      "corners": [
+        [1712, 822],
+        [1834, 806],
+        [1798, 1275],
+        [1698, 1185]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.22,
+      "seamless": true,
+      "blendRatio": 0.14,
+      "quality": 84
+    },
+    {
+      "id": "wall_tile_left",
+      "filename": "wall_tile_left.webp",
+      "source": "main",
+      "corners": [
+        [514, 875],
+        [568, 875],
+        [570, 1205],
+        [514, 1205]
+      ],
+      "size": [256, 512],
+      "flattenLighting": 0.35,
+      "seamless": true,
+      "blendRatio": 0.22,
+      "quality": 84
+    }
+  ],
+  "cutouts": [
+    {
+      "id": "water_jug_f1",
+      "filename": "water_jug_f1.webp",
+      "source": "main",
+      "corners": [
+        [618, 964],
+        [702, 964],
+        [702, 1066],
+        [618, 1066]
+      ],
+      "size": [256, 320],
+      "maskMode": "polygon",
+      "maskParams": {
+        "normalized": true,
+        "points": [
+          [0.4, 0.04],
+          [0.6, 0.04],
+          [0.65, 0.16],
+          [0.86, 0.26],
+          [0.92, 0.42],
+          [0.9, 0.88],
+          [0.8, 0.97],
+          [0.2, 0.97],
+          [0.1, 0.88],
+          [0.08, 0.42],
+          [0.14, 0.26],
+          [0.35, 0.16]
+        ],
+        "featherPx": 1.2
+      },
+      "quality": 86
+    }
+  ],
+  "customCutouts": {
+    "cnc_screen": {
+      "filename": "cnc_screen.webp",
+      "source": "main",
+      "moduleCorners": [
+        [18, 412],
+        [374, 412],
+        [385, 578],
+        [30, 578]
+      ],
+      "postCorners": [
+        [374, 160],
+        [420, 160],
+        [442, 920],
+        [392, 920]
+      ],
+      "size": [512, 1280],
+      "notes": "Glare-free CNC geometric wood lattice module tiled cleanly inside real solid wood right post & top header frame; alpha-masked via warm wood chroma."
+    },
+    "ong_dia_altar": {
+      "filename": "ong_dia_altar.webp",
+      "source": "main",
+      "corners": [
+        [0, 965],
+        [452, 965],
+        [460, 1765],
+        [0, 1765]
+      ],
+      "size": [512, 896],
+      "notes": "GrabCut + carved Di Lac crown silhouette mask separating Earth God altar cleanly from CNC lattice behind."
+    },
+    "right_arch_cutout": {
+      "filename": "right_arch_cutout.webp",
+      "source": "main",
+      "corners": [
+        [1842, 565],
+        [1918, 535],
+        [1918, 1345],
+        [1822, 1308]
+      ],
+      "size": [256, 512],
+      "notes": "Symmetric curved dark mirror arch frame mirrored from the photographed left half-arch, with white wall outside the curve masked to transparent alpha."
+    }
+  }
+}

@@ -1,5 +1,7 @@
 import type Phaser from 'phaser';
+import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
+import { onPrimaryPointerDown } from './farm-pointer';
 
 /** Original code-authored pixel scenery. Fixed seed, integer pixels, nearest filtering. */
 export function buildMartialHall(scene: Phaser.Scene) {
@@ -460,9 +462,9 @@ export function buildMartialHall(scene: Phaser.Scene) {
     if (!useUi.getState().reducedMotion)
       scene.tweens.add({ targets: lantern, angle: 4, duration: 1800 + x, yoyo: true, repeat: -1 });
   }
-  npc(scene, 168, 300, 'master');
-  npc(scene, 118, 558, 'disciple');
-  npc(scene, 828, 558, 'disciple');
+  npc(scene, 168, 300, 'master', 'vo_su_thanh_son');
+  npc(scene, 118, 558, 'disciple', 'martial_disciple_left');
+  npc(scene, 828, 558, 'disciple', 'martial_disciple_right');
   const dummy = scene.add.graphics().setDepth(360);
   dummy.fillStyle(0x263333, 0.25).fillEllipse(784, 362, 48, 10);
   dummy.fillStyle(0x574333).fillRect(775, 315, 18, 44);
@@ -473,7 +475,7 @@ export function buildMartialHall(scene: Phaser.Scene) {
   dummy.fillStyle(0xae946b).fillRect(778, 297, 13, 15);
 }
 
-function npc(scene: Phaser.Scene, x: number, y: number, kind: 'master' | 'disciple') {
+function npc(scene: Phaser.Scene, x: number, y: number, kind: 'master' | 'disciple', npcId: string) {
   const key = 'martial:npc:' + kind;
   if (!scene.textures.exists(key)) {
     const c = document.createElement('canvas');
@@ -526,7 +528,12 @@ function npc(scene: Phaser.Scene, x: number, y: number, kind: 'master' | 'discip
     .image(x, y, key)
     .setOrigin(0.5, 1)
     .setDepth(y)
-    .setName('martial-npc-' + kind);
+    .setName('martial-npc-' + kind)
+    .setInteractive({ useHandCursor: true });
+  onPrimaryPointerDown(sprite, () => {
+    play('pop');
+    useUi.getState().openNpcDialogue(npcId);
+  });
   if (!useUi.getState().reducedMotion)
     scene.tweens.add({ targets: sprite, scaleY: 1.018, duration: 1700, yoyo: true, repeat: -1 });
 }

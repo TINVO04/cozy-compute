@@ -1,0 +1,5067 @@
+{
+  "id": "tang2",
+  "folderName": "tang2",
+  "displayName": "Tầng 2",
+  "elevationY": 3.4,
+  "ceilingHeight": 3.2,
+  "slabThickness": 0.2,
+  "spawn": {
+    "x": 0.68,
+    "y": 3.4,
+    "z": 6.15,
+    "yaw": -3.128,
+    "pitch": -0.041,
+    "fov": 68
+  },
+  "rooms": [
+    {
+      "id": "phong-trong-tang-2",
+      "folderName": "tang2",
+      "displayName": "Phòng trống Tầng 2",
+      "bounds": {
+        "minX": 0.0,
+        "maxX": 5.0,
+        "minZ": 0.0,
+        "maxZ": 4.3,
+        "floorY": 3.4,
+        "ceilingY": 6.6
+      },
+      "status": "done",
+      "mainPhoto": "vietdevpro/tang2/phongtrongtang2.jpg",
+      "sourcePhotos": ["vietdevpro/tang2/phongtrongtang2.jpg", "vietdevpro/cauthang/cauthang3-2.jpg"],
+      "spawn": {
+        "x": 0.62,
+        "y": 3.4,
+        "z": 3.7,
+        "yaw": -0.415,
+        "pitch": -0.037,
+        "fov": 65
+      },
+      "atlas": "/tour/tang2/phong-trong-tang-2/atlas.webp",
+      "meshes": [
+        {
+          "kind": "quad",
+          "corners": [
+            [0.0, 3.4, 0.0],
+            [5.0, 3.4, 0.0],
+            [5.0, 3.4, 4.3],
+            [0.0, 3.4, 4.3]
+          ],
+          "id": "pt-floor",
+          "texture": "/tour/tang2/phong-trong-tang-2/floor_marble.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0.0, 6.6, 4.3],
+            [5.0, 6.6, 4.3],
+            [5.0, 6.6, 0.0],
+            [0.0, 6.6, 0.0]
+          ],
+          "id": "pt-ceiling",
+          "uv": [0.005859, 0.406641, 0.337891, 0.605859]
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 0.0],
+          "end": [5.0, 0.0],
+          "yMin": 3.4,
+          "yMax": 4.65,
+          "facing": "right",
+          "openings": [
+            {
+              "startDist": 1.35,
+              "endDist": 2.95,
+              "bottomOffset": 0.95,
+              "topOffset": 1.25
+            }
+          ],
+          "texture": "/tour/tang2/phong-trong-tang-2/wainscot_marble.webp",
+          "tileSize": [1.0, 1.25],
+          "id": "pt-back-wainscot"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 0.0],
+          "end": [5.0, 0.0],
+          "yMin": 4.65,
+          "yMax": 6.6,
+          "facing": "right",
+          "openings": [
+            {
+              "startDist": 1.35,
+              "endDist": 2.95,
+              "bottomOffset": 0.0,
+              "topOffset": 1.1
+            }
+          ],
+          "texture": "/tour/tang2/phong-trong-tang-2/upper_wall.webp",
+          "tileSize": [2.0, 1.95],
+          "id": "pt-back-upper"
+        },
+        {
+          "id": "pt-window-glass",
+          "kind": "quad",
+          "corners": [
+            [1.325, 5.775, 0.012],
+            [2.975, 5.775, 0.012],
+            [2.975, 4.325, 0.012],
+            [1.325, 4.325, 0.012]
+          ],
+          "uv": [0.344401, 0.003516, 0.676432, 0.302734]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.33, 4.33, 0.01, 2.97, 4.38, 0.08],
+          "id": "pt-win-sill",
+          "uv": [0.177734, 0.762891, 0.343099, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.33, 5.71, 0.01, 2.97, 5.76, 0.07],
+          "id": "pt-win-head",
+          "uv": [0.177734, 0.762891, 0.343099, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.33, 4.38, 0.01, 1.39, 5.71, 0.07],
+          "id": "pt-win-jamb-l",
+          "uv": [0.177734, 0.762891, 0.343099, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.91, 4.38, 0.01, 2.97, 5.71, 0.07],
+          "id": "pt-win-jamb-r",
+          "uv": [0.177734, 0.762891, 0.343099, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.13, 4.38, 0.015, 2.17, 5.71, 0.058],
+          "id": "pt-win-mullion-c",
+          "uv": [0.177734, 0.762891, 0.343099, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.39, 4.54, 0.026, 2.91, 4.558, 0.044],
+          "id": "pt-win-bar-0",
+          "uv": [0.177734, 0.762891, 0.343099, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.39, 4.74, 0.026, 2.91, 4.758, 0.044],
+          "id": "pt-win-bar-1",
+          "uv": [0.177734, 0.762891, 0.343099, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.39, 4.94, 0.026, 2.91, 4.958, 0.044],
+          "id": "pt-win-bar-2",
+          "uv": [0.177734, 0.762891, 0.343099, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.39, 5.14, 0.026, 2.91, 5.158, 0.044],
+          "id": "pt-win-bar-3",
+          "uv": [0.177734, 0.762891, 0.343099, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.39, 5.34, 0.026, 2.91, 5.358, 0.044],
+          "id": "pt-win-bar-4",
+          "uv": [0.177734, 0.762891, 0.343099, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.39, 5.54, 0.026, 2.91, 5.558, 0.044],
+          "id": "pt-win-bar-5",
+          "uv": [0.177734, 0.762891, 0.343099, 0.862109]
+        },
+        {
+          "id": "pt-curtain-rod",
+          "kind": "cylinder",
+          "position": [2.1, 5.84, 0.09],
+          "radiusTop": 0.015,
+          "radiusBottom": 0.015,
+          "height": 1.96,
+          "radialSegments": 10,
+          "rotation": [0.0, 0.0, 1.5708],
+          "uv": [0.177734, 0.762891, 0.343099, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.145, 5.82, 0.01, 1.175, 5.86, 0.1],
+          "id": "pt-rod-brk-11",
+          "uv": [0.177734, 0.762891, 0.343099, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.025, 5.82, 0.01, 3.055, 5.86, 0.1],
+          "id": "pt-rod-brk-30",
+          "uv": [0.177734, 0.762891, 0.343099, 0.862109]
+        },
+        {
+          "id": "pt-curtain-fold-0",
+          "kind": "cylinder",
+          "position": [1.24, 5.06, 0.105],
+          "radiusTop": 0.068,
+          "radiusBottom": 0.074,
+          "height": 1.56,
+          "radialSegments": 10,
+          "uv": [0.610026, 0.762891, 0.942057, 0.765234]
+        },
+        {
+          "id": "pt-curtain-fold-1",
+          "kind": "cylinder",
+          "position": [1.385, 5.06, 0.105],
+          "radiusTop": 0.068,
+          "radiusBottom": 0.074,
+          "height": 1.56,
+          "radialSegments": 10,
+          "uv": [0.610026, 0.762891, 0.942057, 0.765234]
+        },
+        {
+          "id": "pt-curtain-fold-2",
+          "kind": "cylinder",
+          "position": [1.53, 5.06, 0.105],
+          "radiusTop": 0.068,
+          "radiusBottom": 0.074,
+          "height": 1.56,
+          "radialSegments": 10,
+          "uv": [0.610026, 0.762891, 0.942057, 0.765234]
+        },
+        {
+          "id": "pt-curtain-fold-3",
+          "kind": "cylinder",
+          "position": [1.675, 5.06, 0.105],
+          "radiusTop": 0.068,
+          "radiusBottom": 0.074,
+          "height": 1.56,
+          "radialSegments": 10,
+          "uv": [0.610026, 0.762891, 0.942057, 0.765234]
+        },
+        {
+          "id": "pt-curtain-fold-4",
+          "kind": "cylinder",
+          "position": [1.82, 5.06, 0.105],
+          "radiusTop": 0.068,
+          "radiusBottom": 0.074,
+          "height": 1.56,
+          "radialSegments": 10,
+          "uv": [0.610026, 0.762891, 0.942057, 0.765234]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.92, 5.9, 0.01, 2.86, 6.2, 0.24],
+          "id": "pt-ac-panasonic",
+          "faceUvs": {
+            "pz": [0.005859, 0.609766, 0.671224, 0.758984],
+            "ny": [0.349609, 0.762891, 0.514974, 0.812109],
+            "px": [0.677734, 0.609766, 0.843099, 0.708984],
+            "nx": [0.677734, 0.609766, 0.843099, 0.708984],
+            "py": [0.677734, 0.609766, 0.843099, 0.708984],
+            "nz": null
+          }
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 0.0],
+          "end": [0.0, 4.24],
+          "yMin": 3.4,
+          "yMax": 4.65,
+          "facing": "left",
+          "texture": "/tour/tang2/phong-trong-tang-2/wainscot_marble.webp",
+          "tileSize": [1.0, 1.25],
+          "id": "pt-left-wainscot"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 0.0],
+          "end": [0.0, 4.24],
+          "yMin": 4.65,
+          "yMax": 6.6,
+          "facing": "left",
+          "texture": "/tour/tang2/phong-trong-tang-2/upper_wall.webp",
+          "tileSize": [2.0, 1.95],
+          "id": "pt-left-upper"
+        },
+        {
+          "kind": "wall",
+          "start": [5.0, 0.0],
+          "end": [5.0, 4.24],
+          "yMin": 3.4,
+          "yMax": 4.65,
+          "facing": "right",
+          "texture": "/tour/tang2/phong-trong-tang-2/wainscot_marble.webp",
+          "tileSize": [1.0, 1.25],
+          "id": "pt-right-wainscot"
+        },
+        {
+          "kind": "wall",
+          "start": [5.0, 0.0],
+          "end": [5.0, 4.24],
+          "yMin": 4.65,
+          "yMax": 6.6,
+          "facing": "right",
+          "texture": "/tour/tang2/phong-trong-tang-2/upper_wall.webp",
+          "tileSize": [2.0, 1.95],
+          "id": "pt-right-upper"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 4.24],
+          "end": [5.0, 4.24],
+          "yMin": 3.4,
+          "yMax": 4.65,
+          "facing": "left",
+          "openings": [
+            {
+              "startDist": 0.22,
+              "endDist": 1.08,
+              "bottomOffset": 0.0,
+              "topOffset": 1.25
+            }
+          ],
+          "texture": "/tour/tang2/phong-trong-tang-2/wainscot_marble.webp",
+          "tileSize": [1.0, 1.25],
+          "id": "pt-front-wainscot"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 4.24],
+          "end": [5.0, 4.24],
+          "yMin": 4.65,
+          "yMax": 6.6,
+          "facing": "left",
+          "openings": [
+            {
+              "startDist": 0.22,
+              "endDist": 1.08,
+              "bottomOffset": 0.0,
+              "topOffset": 0.85
+            }
+          ],
+          "texture": "/tour/tang2/phong-trong-tang-2/upper_wall.webp",
+          "tileSize": [2.0, 1.95],
+          "id": "pt-front-upper"
+        },
+        {
+          "kind": "box",
+          "bounds": [0.22, 3.4, 4.23, 0.265, 5.455, 4.37],
+          "id": "pt-door-jamb-l",
+          "uv": [0.005859, 0.762891, 0.171224, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.035, 3.4, 4.23, 1.08, 5.455, 4.37],
+          "id": "pt-door-jamb-r",
+          "uv": [0.005859, 0.762891, 0.171224, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.22, 5.455, 4.23, 1.08, 5.5, 4.37],
+          "id": "pt-door-lintel",
+          "uv": [0.005859, 0.762891, 0.171224, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.025, 3.4, 4.16, 1.065, 5.45, 4.222],
+          "id": "pt-doorleaf-hinge",
+          "uv": [0.005859, 0.762891, 0.171224, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.025, 3.4, 3.4, 1.065, 5.45, 3.47],
+          "id": "pt-doorleaf-latch",
+          "uv": [0.005859, 0.762891, 0.171224, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.025, 5.38, 3.47, 1.065, 5.45, 4.16],
+          "id": "pt-doorleaf-top",
+          "uv": [0.005859, 0.762891, 0.171224, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.025, 3.4, 3.47, 1.065, 3.47, 4.16],
+          "id": "pt-doorleaf-bot",
+          "uv": [0.005859, 0.762891, 0.171224, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.017, 4.3, 3.415, 1.073, 4.49, 3.464],
+          "id": "pt-door-lockplate",
+          "uv": [0.005859, 0.762891, 0.171224, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.973, 4.42, 3.43, 1.117, 4.445, 3.452],
+          "id": "pt-door-spindle",
+          "uv": [0.005859, 0.762891, 0.171224, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.973, 4.42, 3.452, 0.993, 4.445, 3.55],
+          "id": "pt-door-lever-l",
+          "uv": [0.005859, 0.762891, 0.171224, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.097, 4.42, 3.452, 1.117, 4.445, 3.55],
+          "id": "pt-door-lever-r",
+          "uv": [0.005859, 0.762891, 0.171224, 0.862109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.037, 3.47, 3.47, 1.053, 5.38, 4.16],
+          "id": "pt-doorleaf-glass",
+          "uv": [0.005859, 0.003516, 0.337891, 0.402734],
+          "transparent": true,
+          "opacity": 0.88
+        },
+        {
+          "kind": "box",
+          "bounds": [4.62, 3.4, 0.0, 5.0, 4.65, 0.38],
+          "id": "pt-hkt-lower",
+          "texture": "/tour/tang2/phong-trong-tang-2/wainscot_marble.webp",
+          "hiddenFaces": ["px", "nz", "ny"],
+          "tileSize": [1.0, 1.25]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.62, 4.65, 0.0, 5.0, 6.6, 0.38],
+          "id": "pt-hkt-upper",
+          "texture": "/tour/tang2/phong-trong-tang-2/upper_wall.webp",
+          "hiddenFaces": ["px", "nz", "py", "ny"],
+          "tileSize": [2.0, 1.95]
+        }
+      ],
+      "cutouts": [],
+      "colliders": [
+        {
+          "id": "pt-hkt-col",
+          "minX": 4.62,
+          "maxX": 5.0,
+          "minY": 3.4,
+          "maxY": 6.6,
+          "minZ": 0.0,
+          "maxZ": 0.38
+        },
+        {
+          "id": "pt-door-leaf-col",
+          "minX": 1.05,
+          "maxX": 1.14,
+          "minY": 3.4,
+          "maxY": 5.5,
+          "minZ": 3.4,
+          "maxZ": 4.24
+        }
+      ]
+    },
+    {
+      "id": "hanh-lang-cau-thang-t2",
+      "folderName": "tang2",
+      "displayName": "Sảnh cầu thang & Hành lang Tầng 2",
+      "bounds": {
+        "minX": 0.0,
+        "maxX": 1.35,
+        "minZ": 4.3,
+        "maxZ": 9.1,
+        "floorY": 3.4,
+        "ceilingY": 6.6
+      },
+      "status": "done",
+      "mainPhoto": "vietdevpro/tang2/satcauthang2nhinquatrai.jpg",
+      "sourcePhotos": ["vietdevpro/tang2/satcauthang2nhinquatrai.jpg", "vietdevpro/cauthang/cauthang3-2.jpg"],
+      "spawn": {
+        "x": 0.68,
+        "y": 3.4,
+        "z": 6.15,
+        "yaw": -3.128,
+        "pitch": -0.041,
+        "fov": 68
+      },
+      "atlas": "/tour/tang2/hanh-lang-cau-thang-t2/atlas.webp",
+      "meshes": [
+        {
+          "kind": "quad",
+          "corners": [
+            [0.0, 3.4, 4.3],
+            [1.25, 3.4, 4.3],
+            [1.25, 3.4, 7.1],
+            [0.0, 3.4, 7.1]
+          ],
+          "id": "hl-floor-landing",
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/floor_corridor.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0.0, 3.4, 7.1],
+            [1.35, 3.4, 7.1],
+            [1.35, 3.4, 9.1],
+            [0.0, 3.4, 9.1]
+          ],
+          "id": "hl-floor-corridor",
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/floor_corridor.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0.0, 6.6, 7.1],
+            [1.25, 6.6, 7.1],
+            [1.25, 6.6, 4.3],
+            [0.0, 6.6, 4.3]
+          ],
+          "id": "hl-ceiling-landing",
+          "uv": [0.005859, 0.606641, 0.337891, 0.805859]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0.0, 6.6, 9.1],
+            [1.35, 6.6, 9.1],
+            [1.35, 6.6, 7.1],
+            [0.0, 6.6, 7.1]
+          ],
+          "id": "hl-ceiling-corridor",
+          "uv": [0.005859, 0.606641, 0.337891, 0.805859]
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 4.3],
+          "end": [0.0, 7.1],
+          "yMin": 3.4,
+          "yMax": 6.6,
+          "facing": "left",
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/corridor_upper_wall.webp",
+          "tileSize": [2.0, 3.2],
+          "id": "hl-left-landing-wall"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 7.1],
+          "end": [0.0, 9.1],
+          "yMin": 3.4,
+          "yMax": 4.65,
+          "facing": "left",
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/corridor_rtile.webp",
+          "tileSize": [0.95, 1.25],
+          "id": "hl-left-corridor-rtile"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 7.1],
+          "end": [0.0, 9.1],
+          "yMin": 4.65,
+          "yMax": 6.6,
+          "facing": "left",
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/corridor_upper_wall.webp",
+          "tileSize": [2.0, 1.95],
+          "id": "hl-left-corridor-upper"
+        },
+        {
+          "kind": "box",
+          "bounds": [0.0, 3.4, 4.36, 0.2, 4.65, 4.56],
+          "id": "hl-col-back-marble",
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/corridor_marble_wainscot.webp",
+          "hiddenFaces": ["nx", "nz", "ny"],
+          "tileSize": [0.5, 1.25]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.0, 4.65, 4.36, 0.2, 6.6, 4.56],
+          "id": "hl-col-back-upper",
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/corridor_upper_wall.webp",
+          "hiddenFaces": ["nx", "nz", "py", "ny"],
+          "tileSize": [2.0, 1.95]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.0, 3.4, 8.9, 0.18, 6.6, 9.04],
+          "id": "hl-col-front-white",
+          "uv": [0.344401, 0.606641, 0.509766, 0.805859],
+          "hiddenFaces": ["nx", "pz", "py", "ny"]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.0, 4.81, 4.85, 0.042, 5.08, 5.04],
+          "id": "hl-cb-housing",
+          "uv": [0.771484, 0.606641, 0.936849, 0.705859],
+          "hiddenFaces": ["nx"]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.042, 4.86, 4.88, 0.049, 5.03, 5.01],
+          "id": "hl-cb-cover",
+          "uv": [0.005859, 0.809766, 0.171224, 0.908984],
+          "hiddenFaces": ["nx"]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.049, 4.92, 4.9, 0.058, 4.97, 4.922],
+          "id": "hl-cb-toggle-0",
+          "uv": [0.177734, 0.809766, 0.343099, 0.908984],
+          "hiddenFaces": ["nx"]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.049, 4.92, 4.936, 0.058, 4.97, 4.958],
+          "id": "hl-cb-toggle-1",
+          "uv": [0.177734, 0.809766, 0.343099, 0.908984],
+          "hiddenFaces": ["nx"]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.049, 4.92, 4.972, 0.058, 4.97, 4.994],
+          "id": "hl-cb-toggle-2",
+          "uv": [0.177734, 0.809766, 0.343099, 0.908984],
+          "hiddenFaces": ["nx"]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.0, 4.77, 5.08, 0.015, 4.9, 5.162],
+          "id": "hl-sw-plate-0",
+          "uv": [0.177734, 0.809766, 0.343099, 0.908984],
+          "hiddenFaces": ["nx"]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.015, 4.795, 5.098, 0.024, 4.827, 5.144],
+          "id": "hl-sw-rocker-0-0",
+          "uv": [0.266276, 0.912891, 0.348307, 0.962109],
+          "hiddenFaces": ["nx"]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.015, 4.839, 5.098, 0.024, 4.871, 5.144],
+          "id": "hl-sw-rocker-0-1",
+          "uv": [0.266276, 0.912891, 0.348307, 0.962109],
+          "hiddenFaces": ["nx"]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.0, 4.77, 5.18, 0.015, 4.9, 5.262],
+          "id": "hl-sw-plate-1",
+          "uv": [0.177734, 0.809766, 0.343099, 0.908984],
+          "hiddenFaces": ["nx"]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.015, 4.795, 5.198, 0.024, 4.827, 5.244],
+          "id": "hl-sw-rocker-1-0",
+          "uv": [0.266276, 0.912891, 0.348307, 0.962109],
+          "hiddenFaces": ["nx"]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.015, 4.839, 5.198, 0.024, 4.871, 5.244],
+          "id": "hl-sw-rocker-1-1",
+          "uv": [0.266276, 0.912891, 0.348307, 0.962109],
+          "hiddenFaces": ["nx"]
+        },
+        {
+          "kind": "wall",
+          "start": [1.29, 7.1],
+          "end": [1.29, 9.1],
+          "yMin": 3.4,
+          "yMax": 4.65,
+          "facing": "right",
+          "openings": [
+            {
+              "startDist": 0.92,
+              "endDist": 1.74,
+              "bottomOffset": 0.0,
+              "topOffset": 1.25
+            }
+          ],
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/corridor_marble_wainscot.webp",
+          "tileSize": [0.85, 1.25],
+          "id": "hl-wc-wall-wainscot"
+        },
+        {
+          "kind": "wall",
+          "start": [1.29, 7.1],
+          "end": [1.29, 9.1],
+          "yMin": 4.65,
+          "yMax": 6.6,
+          "facing": "right",
+          "openings": [
+            {
+              "startDist": 0.92,
+              "endDist": 1.74,
+              "bottomOffset": 0.0,
+              "topOffset": 0.8
+            }
+          ],
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/corridor_upper_wall.webp",
+          "tileSize": [2.0, 1.95],
+          "id": "hl-wc-wall-upper"
+        },
+        {
+          "kind": "box",
+          "bounds": [1.18, 3.4, 7.048, 1.31, 4.65, 7.17],
+          "id": "hl-stair-pillar-marble",
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/corridor_marble_wainscot.webp",
+          "hiddenFaces": ["px", "ny"],
+          "tileSize": [0.5, 1.25]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.17, 4.65, 7.046, 1.31, 4.685, 7.18],
+          "id": "hl-stair-pillar-cap",
+          "uv": [0.005859, 0.912891, 0.171224, 0.962109],
+          "hiddenFaces": ["px"]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.18, 4.685, 7.048, 1.31, 6.6, 7.17],
+          "id": "hl-stair-pillar-upper",
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/corridor_upper_wall.webp",
+          "hiddenFaces": ["px", "py", "ny"],
+          "tileSize": [2.0, 1.915]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.13, 3.4, 7.2, 1.28, 3.74, 7.42],
+          "id": "hl-trash-body",
+          "uv": [0.521484, 0.809766, 0.686849, 0.908984],
+          "hiddenFaces": ["px", "ny"]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.12, 3.74, 7.19, 1.29, 3.8, 7.43],
+          "id": "hl-trash-lid",
+          "uv": [0.349609, 0.809766, 0.514974, 0.908984],
+          "hiddenFaces": ["px"]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.28, 3.4, 8.02, 1.42, 5.405, 8.065],
+          "id": "hl-wcdoor-jamb-l",
+          "uv": [0.693359, 0.809766, 0.858724, 0.908984]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.28, 3.4, 8.795, 1.42, 5.405, 8.84],
+          "id": "hl-wcdoor-jamb-r",
+          "uv": [0.693359, 0.809766, 0.858724, 0.908984]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.28, 5.405, 8.02, 1.42, 5.45, 8.84],
+          "id": "hl-wcdoor-lintel",
+          "uv": [0.693359, 0.809766, 0.858724, 0.908984]
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 4.36],
+          "end": [1.25, 4.36],
+          "yMin": 3.4,
+          "yMax": 6.6,
+          "facing": "right",
+          "openings": [
+            {
+              "startDist": 0.22,
+              "endDist": 1.08,
+              "bottomOffset": 0.0,
+              "topOffset": 2.1
+            }
+          ],
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/corridor_upper_wall.webp",
+          "tileSize": [2.0, 3.2],
+          "id": "hl-back-wall"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 9.04],
+          "end": [1.35, 9.04],
+          "yMin": 3.4,
+          "yMax": 4.65,
+          "facing": "left",
+          "openings": [
+            {
+              "startDist": 0.2,
+              "endDist": 1.12,
+              "bottomOffset": 0.0,
+              "topOffset": 1.25
+            }
+          ],
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/corridor_marble_wainscot.webp",
+          "tileSize": [0.85, 1.25],
+          "id": "hl-end-wall-wainscot"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 9.04],
+          "end": [1.35, 9.04],
+          "yMin": 4.65,
+          "yMax": 6.6,
+          "facing": "left",
+          "openings": [
+            {
+              "startDist": 0.2,
+              "endDist": 1.12,
+              "bottomOffset": 0.0,
+              "topOffset": 0.85
+            }
+          ],
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/corridor_upper_wall.webp",
+          "tileSize": [2.0, 1.95],
+          "id": "hl-end-wall-upper"
+        },
+        {
+          "kind": "box",
+          "bounds": [0.2, 3.4, 9.03, 0.255, 5.445, 9.17],
+          "id": "hl-classdoor-jamb-l",
+          "uv": [0.511068, 0.003516, 0.676432, 0.402734]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.065, 3.4, 9.03, 1.12, 5.445, 9.17],
+          "id": "hl-classdoor-jamb-r",
+          "uv": [0.511068, 0.003516, 0.676432, 0.402734]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.2, 5.445, 9.03, 1.12, 5.5, 9.17],
+          "id": "hl-classdoor-lintel",
+          "uv": [0.511068, 0.003516, 0.676432, 0.402734]
+        },
+        {
+          "id": "hl-classdoor-leaf",
+          "kind": "box",
+          "position": [0.3773, 4.43, 9.5294],
+          "size": [0.84, 2.06, 0.044],
+          "rotationY": -1.1868,
+          "faceUvs": {
+            "pz": [0.005859, 0.003516, 0.504557, 0.602734],
+            "nz": [0.005859, 0.003516, 0.504557, 0.602734],
+            "px": [0.511068, 0.003516, 0.676432, 0.402734],
+            "nx": [0.511068, 0.003516, 0.676432, 0.402734],
+            "py": [0.511068, 0.003516, 0.676432, 0.402734],
+            "ny": null
+          }
+        },
+        {
+          "id": "hl-classdoor-lockplate",
+          "kind": "box",
+          "position": [0.501, 4.38, 9.8354],
+          "size": [0.048, 0.17, 0.058],
+          "rotationY": -1.1868,
+          "uv": [0.177734, 0.912891, 0.259766, 0.962109]
+        },
+        {
+          "id": "hl-classdoor-spindle",
+          "kind": "box",
+          "position": [0.501, 4.42, 9.8354],
+          "size": [0.022, 0.022, 0.13],
+          "rotationY": -1.1868,
+          "uv": [0.177734, 0.912891, 0.259766, 0.962109]
+        },
+        {
+          "id": "hl-classdoor-lever-in",
+          "kind": "box",
+          "position": [0.4229, 4.42, 9.8076],
+          "size": [0.115, 0.02, 0.018],
+          "rotationY": -1.1868,
+          "uv": [0.177734, 0.912891, 0.259766, 0.962109]
+        },
+        {
+          "id": "hl-classdoor-lever-out",
+          "kind": "box",
+          "position": [0.5378, 4.42, 9.7612],
+          "size": [0.115, 0.02, 0.018],
+          "rotationY": -1.1868,
+          "uv": [0.177734, 0.912891, 0.259766, 0.962109]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0.48, 3.406, 8.16],
+            [0.96, 3.406, 8.16],
+            [0.96, 3.406, 8.56],
+            [0.48, 3.406, 8.56]
+          ],
+          "id": "hl-mat-brown",
+          "uv": [0.516276, 0.606641, 0.764974, 0.705859]
+        }
+      ],
+      "cutouts": [
+        {
+          "id": "hl-mat-green-floral",
+          "texture": "/tour/tang2/hanh-lang-cau-thang-t2/mat_green_floral.webp",
+          "corners": [
+            [0.84, 3.407, 4.64],
+            [1.22, 3.407, 4.64],
+            [1.22, 3.407, 5.18],
+            [0.84, 3.407, 5.18]
+          ],
+          "alphaTest": 0.35,
+          "transparent": true,
+          "doubleSide": true
+        }
+      ],
+      "colliders": [
+        {
+          "id": "hl-pillar-nook-col",
+          "minX": 1.12,
+          "maxX": 1.35,
+          "minY": 3.4,
+          "maxY": 6.6,
+          "minZ": 7.03,
+          "maxZ": 7.46
+        },
+        {
+          "id": "hl-wall-z430-l",
+          "minX": 0.0,
+          "maxX": 0.22,
+          "minY": 3.4,
+          "maxY": 6.6,
+          "minZ": 4.24,
+          "maxZ": 4.36
+        },
+        {
+          "id": "hl-wall-z430-r",
+          "minX": 1.08,
+          "maxX": 5.0,
+          "minY": 3.4,
+          "maxY": 6.6,
+          "minZ": 4.24,
+          "maxZ": 4.36
+        },
+        {
+          "id": "hl-wall-x135-n",
+          "minX": 1.29,
+          "maxX": 1.41,
+          "minY": 3.4,
+          "maxY": 6.6,
+          "minZ": 7.1,
+          "maxZ": 8.02
+        },
+        {
+          "id": "hl-wall-x135-s",
+          "minX": 1.29,
+          "maxX": 1.41,
+          "minY": 3.4,
+          "maxY": 6.6,
+          "minZ": 8.84,
+          "maxZ": 9.1
+        },
+        {
+          "id": "hl-wall-z910-l",
+          "minX": 0.0,
+          "maxX": 0.2,
+          "minY": 3.4,
+          "maxY": 6.6,
+          "minZ": 9.04,
+          "maxZ": 9.16
+        },
+        {
+          "id": "hl-wall-z910-r",
+          "minX": 1.12,
+          "maxX": 5.0,
+          "minY": 3.4,
+          "maxY": 6.6,
+          "minZ": 9.04,
+          "maxZ": 9.16
+        }
+      ]
+    },
+    {
+      "id": "nha-ve-sinh-t2",
+      "folderName": "tang2",
+      "displayName": "Nhà vệ sinh Tầng 2 (WC 2)",
+      "bounds": {
+        "minX": 1.35,
+        "maxX": 5.0,
+        "minZ": 7.1,
+        "maxZ": 9.1,
+        "floorY": 3.4,
+        "ceilingY": 6.1
+      },
+      "status": "done",
+      "mainPhoto": "vietdevpro/tang2/nhavesinh2-2.jpg",
+      "sourcePhotos": ["vietdevpro/tang2/nhavesinh2-2.jpg", "vietdevpro/tang2/nhavesinh2.jpg"],
+      "spawn": {
+        "x": 1.4,
+        "y": 3.4,
+        "z": 8.34,
+        "yaw": -1.68,
+        "pitch": -0.06,
+        "fov": 68
+      },
+      "atlas": "/tour/tang2/nha-ve-sinh-t2/atlas.webp",
+      "meshes": [
+        {
+          "kind": "quad",
+          "corners": [
+            [1.35, 3.4, 7.1],
+            [5.0, 3.4, 7.1],
+            [5.0, 3.4, 9.1],
+            [1.35, 3.4, 9.1]
+          ],
+          "id": "wc2-floor",
+          "texture": "/tour/tang2/nha-ve-sinh-t2/wc_floor_woodstrip.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [1.35, 6.1, 9.1],
+            [5.0, 6.1, 9.1],
+            [5.0, 6.1, 7.1],
+            [1.35, 6.1, 7.1]
+          ],
+          "id": "wc2-ceiling",
+          "texture": "/tour/tang2/nha-ve-sinh-t2/wc_ceiling_tiles.webp",
+          "tileSize": [1.8, 1.8]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [2.21, 6.092, 8.28],
+            [2.49, 6.092, 8.28],
+            [2.49, 6.092, 8.0],
+            [2.21, 6.092, 8.0]
+          ],
+          "id": "wc2-led-0",
+          "uv": [0.771484, 0.406641, 0.936849, 0.505859]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [3.71, 6.092, 8.28],
+            [3.99, 6.092, 8.28],
+            [3.99, 6.092, 8.0],
+            [3.71, 6.092, 8.0]
+          ],
+          "id": "wc2-led-1",
+          "uv": [0.771484, 0.406641, 0.936849, 0.505859]
+        },
+        {
+          "kind": "wall",
+          "start": [1.41, 7.16],
+          "end": [5.0, 7.16],
+          "yMin": 3.4,
+          "yMax": 6.1,
+          "facing": "right",
+          "texture": "/tour/tang2/nha-ve-sinh-t2/wc_wall_3band.webp",
+          "tileSize": [1.5, 2.7],
+          "id": "wc2-wall-north"
+        },
+        {
+          "kind": "wall",
+          "start": [1.41, 9.04],
+          "end": [5.0, 9.04],
+          "yMin": 3.4,
+          "yMax": 6.1,
+          "facing": "left",
+          "texture": "/tour/tang2/nha-ve-sinh-t2/wc_wall_3band.webp",
+          "tileSize": [1.5, 2.7],
+          "id": "wc2-wall-south"
+        },
+        {
+          "kind": "wall",
+          "start": [5.0, 7.16],
+          "end": [5.0, 9.04],
+          "yMin": 3.4,
+          "yMax": 6.1,
+          "facing": "right",
+          "texture": "/tour/tang2/nha-ve-sinh-t2/wc_wall_3band.webp",
+          "tileSize": [1.5, 2.7],
+          "id": "wc2-wall-east"
+        },
+        {
+          "kind": "wall",
+          "start": [1.41, 7.16],
+          "end": [1.41, 9.04],
+          "yMin": 3.4,
+          "yMax": 6.1,
+          "facing": "left",
+          "openings": [
+            {
+              "startDist": 0.86,
+              "endDist": 1.68,
+              "bottomOffset": 0.0,
+              "topOffset": 2.05
+            }
+          ],
+          "texture": "/tour/tang2/nha-ve-sinh-t2/wc_wall_3band.webp",
+          "tileSize": [1.5, 2.7],
+          "id": "wc2-wall-west"
+        },
+        {
+          "kind": "box",
+          "bounds": [4.62, 3.4, 7.16, 5.0, 6.1, 7.54],
+          "id": "wc2-hkt",
+          "texture": "/tour/tang2/nha-ve-sinh-t2/wc_wall_3band.webp",
+          "hiddenFaces": ["px", "nz", "py", "ny"],
+          "tileSize": [1.5, 2.7]
+        },
+        {
+          "id": "wc2-door-glass",
+          "kind": "box",
+          "position": [1.7809, 4.41, 8.7195],
+          "size": [0.68, 1.92, 0.024],
+          "rotationY": 0.3142,
+          "uv": [0.511068, 0.003516, 0.843099, 0.302734]
+        },
+        {
+          "id": "wc2-door-rail-top",
+          "kind": "box",
+          "position": [1.7809, 5.39, 8.7195],
+          "size": [0.78, 0.06, 0.042],
+          "rotationY": 0.3142,
+          "uv": [0.177734, 0.659766, 0.343099, 0.758984]
+        },
+        {
+          "id": "wc2-door-rail-bot",
+          "kind": "box",
+          "position": [1.7809, 3.43, 8.7195],
+          "size": [0.78, 0.06, 0.042],
+          "rotationY": 0.3142,
+          "uv": [0.177734, 0.659766, 0.343099, 0.758984]
+        },
+        {
+          "id": "wc2-door-stile-hinge",
+          "kind": "box",
+          "position": [1.4385, 4.41, 8.8307],
+          "size": [0.06, 2.02, 0.042],
+          "rotationY": 0.3142,
+          "uv": [0.177734, 0.659766, 0.343099, 0.758984]
+        },
+        {
+          "id": "wc2-door-stile-latch",
+          "kind": "box",
+          "position": [2.1233, 4.41, 8.6082],
+          "size": [0.06, 2.02, 0.042],
+          "rotationY": 0.3142,
+          "uv": [0.177734, 0.659766, 0.343099, 0.758984]
+        },
+        {
+          "id": "wc2-door-lockplate",
+          "kind": "box",
+          "position": [2.1185, 4.36, 8.6098],
+          "size": [0.038, 0.16, 0.055],
+          "rotationY": 0.3142,
+          "uv": [0.177734, 0.659766, 0.343099, 0.758984]
+        },
+        {
+          "id": "wc2-door-handle-spindle",
+          "kind": "box",
+          "position": [2.1185, 4.39, 8.6098],
+          "size": [0.022, 0.022, 0.12],
+          "rotationY": 0.3142,
+          "uv": [0.177734, 0.659766, 0.343099, 0.758984]
+        },
+        {
+          "id": "wc2-door-lever-in",
+          "kind": "box",
+          "position": [2.0927, 4.39, 8.5714],
+          "size": [0.1, 0.02, 0.018],
+          "rotationY": 0.3142,
+          "uv": [0.177734, 0.659766, 0.343099, 0.758984]
+        },
+        {
+          "id": "wc2-door-poster",
+          "kind": "quad",
+          "corners": [
+            [1.9887, 4.82, 8.6299],
+            [1.7224, 4.82, 8.7164],
+            [1.7224, 4.44, 8.7164],
+            [1.9887, 4.44, 8.6299]
+          ],
+          "uv": [0.005859, 0.003516, 0.504557, 0.402734],
+          "doubleSide": true
+        },
+        {
+          "kind": "box",
+          "bounds": [1.86, 3.4, 7.18, 2.1, 4.04, 7.4],
+          "id": "wc2-lavabo-pedestal",
+          "faceUvs": {
+            "pz": [0.344401, 0.406641, 0.593099, 0.605859],
+            "px": [0.005859, 0.659766, 0.171224, 0.758984],
+            "nx": [0.005859, 0.659766, 0.171224, 0.758984],
+            "nz": null,
+            "py": null,
+            "ny": null
+          }
+        },
+        {
+          "kind": "box",
+          "bounds": [1.72, 4.04, 7.16, 2.24, 4.18, 7.6],
+          "id": "wc2-lavabo-basin",
+          "uv": [0.005859, 0.659766, 0.171224, 0.758984],
+          "hiddenFaces": ["nz"]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.72, 4.18, 7.16, 2.24, 4.22, 7.26],
+          "id": "wc2-lavabo-rim-b",
+          "uv": [0.005859, 0.659766, 0.171224, 0.758984],
+          "hiddenFaces": ["nz"]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.72, 4.18, 7.54, 2.24, 4.22, 7.6],
+          "id": "wc2-lavabo-rim-f",
+          "uv": [0.005859, 0.659766, 0.171224, 0.758984]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.72, 4.18, 7.26, 1.78, 4.22, 7.54],
+          "id": "wc2-lavabo-rim-l",
+          "uv": [0.005859, 0.659766, 0.171224, 0.758984]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.18, 4.18, 7.26, 2.24, 4.22, 7.54],
+          "id": "wc2-lavabo-rim-r",
+          "uv": [0.005859, 0.659766, 0.171224, 0.758984]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [1.78, 4.189, 7.26],
+            [2.18, 4.189, 7.26],
+            [2.18, 4.189, 7.54],
+            [1.78, 4.189, 7.54]
+          ],
+          "id": "wc2-lavabo-well",
+          "uv": [0.094401, 0.762891, 0.176432, 0.812109]
+        },
+        {
+          "id": "wc2-lavabo-faucet-stem",
+          "kind": "cylinder",
+          "position": [1.98, 4.28, 7.21],
+          "radiusTop": 0.016,
+          "radiusBottom": 0.02,
+          "height": 0.13,
+          "radialSegments": 10,
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.965, 4.31, 7.21, 1.995, 4.335, 7.31],
+          "id": "wc2-lavabo-spout",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.72, 4.36, 7.16, 2.24, 4.38, 7.28],
+          "id": "wc2-mirror-shelf",
+          "uv": [0.349609, 0.659766, 0.514974, 0.758984],
+          "transparent": true,
+          "opacity": 0.55
+        },
+        {
+          "kind": "box",
+          "bounds": [1.7, 4.42, 7.16, 2.26, 5.28, 7.183],
+          "id": "wc2-mirror-casing",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984],
+          "hiddenFaces": ["nz", "pz"]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.44, 4.2, 7.16, 2.49, 4.27, 7.21],
+          "id": "wc2-bidet-bracket",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "id": "wc2-bidet-sprayer",
+          "kind": "cylinder",
+          "position": [2.465, 4.27, 7.215],
+          "radiusTop": 0.014,
+          "radiusBottom": 0.01,
+          "height": 0.14,
+          "radialSegments": 8,
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "id": "wc2-bidet-hose-v",
+          "kind": "cylinder",
+          "position": [2.47, 3.85, 7.205],
+          "radiusTop": 0.008,
+          "radiusBottom": 0.008,
+          "height": 0.72,
+          "radialSegments": 8,
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.44, 3.48, 7.16, 2.52, 3.52, 7.22],
+          "id": "wc2-bidet-valve",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.7, 3.76, 7.17, 3.1, 4.18, 7.36],
+          "id": "wc2-toilet-tank",
+          "uv": [0.005859, 0.659766, 0.171224, 0.758984],
+          "hiddenFaces": ["nz", "ny"]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.86, 4.18, 7.23, 2.94, 4.198, 7.3],
+          "id": "wc2-toilet-flush",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.73, 3.4, 7.18, 3.07, 3.74, 7.72],
+          "id": "wc2-toilet-base",
+          "uv": [0.005859, 0.659766, 0.171224, 0.758984],
+          "hiddenFaces": ["nz", "ny"]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.71, 3.74, 7.35, 3.09, 3.81, 7.82],
+          "id": "wc2-toilet-rim",
+          "uv": [0.005859, 0.659766, 0.171224, 0.758984],
+          "hiddenFaces": ["nz"]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [2.77, 3.819, 7.42],
+            [3.03, 3.819, 7.42],
+            [3.03, 3.819, 7.74],
+            [2.77, 3.819, 7.74]
+          ],
+          "id": "wc2-toilet-well",
+          "uv": [0.094401, 0.762891, 0.176432, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.74, 3.81, 7.36, 3.06, 4.19, 7.405],
+          "id": "wc2-toilet-lid",
+          "faceUvs": {
+            "pz": [0.005859, 0.406641, 0.337891, 0.655859],
+            "nz": [0.005859, 0.659766, 0.171224, 0.758984],
+            "px": [0.005859, 0.659766, 0.171224, 0.758984],
+            "nx": [0.005859, 0.659766, 0.171224, 0.758984],
+            "py": [0.005859, 0.659766, 0.171224, 0.758984],
+            "ny": null
+          }
+        },
+        {
+          "kind": "box",
+          "bounds": [3.545, 3.408, 7.168, 3.555, 5.52, 8.172],
+          "id": "wc2-shower-glass-fixed",
+          "uv": [0.349609, 0.659766, 0.514974, 0.758984],
+          "hiddenFaces": ["nz", "ny"],
+          "transparent": true,
+          "opacity": 0.28,
+          "doubleSide": true
+        },
+        {
+          "id": "wc2-shower-glass-door",
+          "kind": "box",
+          "position": [3.715, 4.45, 8.63],
+          "size": [0.8469, 2.08, 0.01],
+          "rotationY": 1.1706,
+          "uv": [0.349609, 0.659766, 0.514974, 0.758984],
+          "transparent": true,
+          "opacity": 0.28,
+          "doubleSide": true
+        },
+        {
+          "id": "wc2-shower-top-bar",
+          "kind": "cylinder",
+          "position": [3.55, 5.52, 8.1],
+          "radiusTop": 0.014,
+          "radiusBottom": 0.014,
+          "height": 1.88,
+          "radialSegments": 10,
+          "rotation": [1.5708, 0.0, 0.0],
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.52, 5.2, 7.16, 3.58, 5.27, 7.21],
+          "id": "wc2-clamp-top",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.52, 3.44, 8.12, 3.58, 3.5, 8.18],
+          "id": "wc2-clamp-bot",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "id": "wc2-shower-door-handle",
+          "kind": "box",
+          "position": [3.74, 4.45, 8.56],
+          "size": [0.05, 0.025, 0.36],
+          "rotationY": 0.4002,
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.36, 4.58, 7.18, 4.61, 4.598, 7.42],
+          "id": "wc2-rack-shelf-0",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.375, 4.63, 7.405, 4.61, 4.644, 7.42],
+          "id": "wc2-rack-railf-0",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.36, 4.63, 7.18, 4.375, 4.644, 7.42],
+          "id": "wc2-rack-raill-0",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.36, 4.86, 7.18, 4.61, 4.878, 7.42],
+          "id": "wc2-rack-shelf-1",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.375, 4.91, 7.405, 4.61, 4.924, 7.42],
+          "id": "wc2-rack-railf-1",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.36, 4.91, 7.18, 4.375, 4.924, 7.42],
+          "id": "wc2-rack-raill-1",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "id": "wc2-rack-post-a",
+          "kind": "cylinder",
+          "position": [4.37, 4.76, 7.19],
+          "radiusTop": 0.008,
+          "radiusBottom": 0.008,
+          "height": 0.42,
+          "radialSegments": 8,
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "id": "wc2-rack-post-b",
+          "kind": "cylinder",
+          "position": [4.6, 4.76, 7.41],
+          "radiusTop": 0.008,
+          "radiusBottom": 0.008,
+          "height": 0.42,
+          "radialSegments": 8,
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "id": "wc2-rack-post-c",
+          "kind": "cylinder",
+          "position": [4.37, 4.76, 7.41],
+          "radiusTop": 0.008,
+          "radiusBottom": 0.008,
+          "height": 0.42,
+          "radialSegments": 8,
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "id": "wc2-duck-bottle",
+          "kind": "cylinder",
+          "position": [4.54, 4.7, 7.34],
+          "radiusTop": 0.026,
+          "radiusBottom": 0.036,
+          "height": 0.2,
+          "radialSegments": 10,
+          "uv": [0.521484, 0.659766, 0.603516, 0.758984]
+        },
+        {
+          "id": "wc2-duck-cap",
+          "kind": "cylinder",
+          "position": [4.54, 4.82, 7.34],
+          "radiusTop": 0.014,
+          "radiusBottom": 0.018,
+          "height": 0.04,
+          "radialSegments": 8,
+          "uv": [0.870443, 0.659766, 0.952474, 0.708984]
+        },
+        {
+          "id": "wc2-mint-scoop",
+          "kind": "cylinder",
+          "position": [4.44, 4.65, 7.3],
+          "radiusTop": 0.055,
+          "radiusBottom": 0.044,
+          "height": 0.09,
+          "radialSegments": 10,
+          "uv": [0.005859, 0.762891, 0.087891, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.38, 3.4, 7.22, 4.6, 3.54, 7.3],
+          "id": "wc2-broom-bristles",
+          "uv": [0.599609, 0.406641, 0.764974, 0.505859]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.42, 3.54, 7.23, 4.56, 3.59, 7.29],
+          "id": "wc2-broom-cap",
+          "uv": [0.870443, 0.659766, 0.952474, 0.708984]
+        },
+        {
+          "id": "wc2-broom-handle",
+          "kind": "cylinder",
+          "position": [4.49, 4.08, 7.26],
+          "radiusTop": 0.012,
+          "radiusBottom": 0.012,
+          "height": 0.98,
+          "radialSegments": 8,
+          "uv": [0.610026, 0.659766, 0.692057, 0.758984]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.9, 4.3, 8.08, 5.0, 4.37, 8.24],
+          "id": "wc2-shower-mixer",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984],
+          "hiddenFaces": ["px"]
+        },
+        {
+          "id": "wc2-shower-riser",
+          "kind": "cylinder",
+          "position": [4.95, 4.88, 8.16],
+          "radiusTop": 0.012,
+          "radiusBottom": 0.012,
+          "height": 1.12,
+          "radialSegments": 8,
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.84, 5.42, 8.14, 4.96, 5.45, 8.18],
+          "id": "wc2-shower-arm",
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        },
+        {
+          "id": "wc2-shower-head",
+          "kind": "cylinder",
+          "position": [4.84, 5.39, 8.16],
+          "radiusTop": 0.045,
+          "radiusBottom": 0.068,
+          "height": 0.04,
+          "radialSegments": 12,
+          "uv": [0.698568, 0.659766, 0.863932, 0.708984]
+        }
+      ],
+      "cutouts": [
+        {
+          "id": "wc2-door-sign-wooden",
+          "texture": "/tour/tang2/nha-ve-sinh-t2/wc_sign_wooden.webp",
+          "corners": [
+            [1.9703, 5.08, 8.6341],
+            [1.761, 5.08, 8.7021],
+            [1.761, 4.86, 8.7021],
+            [1.9703, 4.86, 8.6341]
+          ],
+          "alphaTest": 0.4,
+          "transparent": true,
+          "doubleSide": true
+        },
+        {
+          "id": "wc2-mirror-floral-frame",
+          "texture": "/tour/tang2/nha-ve-sinh-t2/wc_mirror_floral.webp",
+          "corners": [
+            [1.7, 5.28, 7.184],
+            [2.26, 5.28, 7.184],
+            [2.26, 4.42, 7.184],
+            [1.7, 4.42, 7.184]
+          ],
+          "alphaTest": 0.4,
+          "transparent": true,
+          "doubleSide": false
+        }
+      ],
+      "mirrors": [
+        {
+          "id": "wc2-mirror-reflector",
+          "position": [1.98, 4.85, 7.18],
+          "width": 0.44,
+          "height": 0.75,
+          "rotationY": 0.0,
+          "shape": "rect",
+          "tint": "#dce4e7",
+          "textureSize": 512,
+          "maxDistance": 9.5
+        }
+      ],
+      "colliders": [
+        {
+          "id": "wc2-lavabo-col",
+          "minX": 1.7,
+          "maxX": 2.26,
+          "minY": 3.4,
+          "maxY": 4.3,
+          "minZ": 7.16,
+          "maxZ": 7.64
+        },
+        {
+          "id": "wc2-toilet-col",
+          "minX": 2.66,
+          "maxX": 3.14,
+          "minY": 3.4,
+          "maxY": 4.25,
+          "minZ": 7.16,
+          "maxZ": 7.86
+        },
+        {
+          "id": "wc2-glass-fixed-col",
+          "minX": 3.52,
+          "maxX": 3.58,
+          "minY": 3.4,
+          "maxY": 5.52,
+          "minZ": 7.16,
+          "maxZ": 8.18
+        },
+        {
+          "id": "wc2-hkt-col",
+          "minX": 4.62,
+          "maxX": 5.0,
+          "minY": 3.4,
+          "maxY": 6.1,
+          "minZ": 7.16,
+          "maxZ": 7.54
+        },
+        {
+          "id": "wc2-door-leaf-col",
+          "minX": 1.41,
+          "maxX": 2.18,
+          "minY": 3.4,
+          "maxY": 5.45,
+          "minZ": 8.74,
+          "maxZ": 9.04
+        }
+      ]
+    },
+    {
+      "id": "phong-hoc-tang-2",
+      "folderName": "tang2",
+      "displayName": "Phòng học Tầng 2",
+      "bounds": {
+        "minX": 0.0,
+        "maxX": 5.0,
+        "minZ": 9.1,
+        "maxZ": 15.6,
+        "floorY": 3.4,
+        "ceilingY": 6.6
+      },
+      "status": "done",
+      "statusNote": "Ảnh gốc hơi ngược sáng cửa sổ — đã nâng sáng nhẹ toàn cục.",
+      "mainPhoto": "vietdevpro/tang2/phonghoctang2canhnvs.jpg",
+      "sourcePhotos": ["vietdevpro/tang2/phonghoctang2canhnvs.jpg"],
+      "spawn": {
+        "x": 0.82,
+        "y": 3.4,
+        "z": 9.55,
+        "yaw": -2.692,
+        "pitch": -0.031,
+        "fov": 68
+      },
+      "atlas": "/tour/tang2/phong-hoc-tang-2/atlas.webp",
+      "meshes": [
+        {
+          "kind": "quad",
+          "corners": [
+            [0.0, 3.4, 9.1],
+            [5.0, 3.4, 9.1],
+            [5.0, 3.4, 15.6],
+            [0.0, 3.4, 15.6]
+          ],
+          "id": "cl2-floor",
+          "texture": "/tour/tang2/phong-hoc-tang-2/class_floor_marble.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0.0, 6.6, 15.6],
+            [5.0, 6.6, 15.6],
+            [5.0, 6.6, 9.1],
+            [0.0, 6.6, 9.1]
+          ],
+          "id": "cl2-ceiling-white-outer",
+          "uv": [0.344401, 0.003516, 0.676432, 0.202734]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.05, 6.44, 10.1, 3.95, 6.6, 14.5],
+          "id": "cl2-ceiling-mint-island",
+          "uv": [0.005859, 0.509766, 0.337891, 0.708984],
+          "hiddenFaces": ["py"]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [2.26, 6.434, 11.69],
+            [2.74, 6.434, 11.69],
+            [2.74, 6.434, 11.21],
+            [2.26, 6.434, 11.21]
+          ],
+          "id": "cl2-mint-led-0",
+          "uv": [0.599609, 0.509766, 0.848307, 0.658984]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [2.26, 6.434, 13.59],
+            [2.74, 6.434, 13.59],
+            [2.74, 6.434, 13.11],
+            [2.26, 6.434, 13.11]
+          ],
+          "id": "cl2-mint-led-1",
+          "uv": [0.599609, 0.509766, 0.848307, 0.658984]
+        },
+        {
+          "kind": "wall",
+          "start": [5.0, 9.16],
+          "end": [5.0, 15.6],
+          "yMin": 6.32,
+          "yMax": 6.6,
+          "facing": "right",
+          "uv": [0.005859, 0.509766, 0.337891, 0.708984],
+          "id": "cl2-cove-east"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 9.16],
+          "end": [0.0, 15.6],
+          "yMin": 6.32,
+          "yMax": 6.6,
+          "facing": "left",
+          "uv": [0.005859, 0.509766, 0.337891, 0.708984],
+          "id": "cl2-cove-west"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 9.16],
+          "end": [5.0, 9.16],
+          "yMin": 6.32,
+          "yMax": 6.6,
+          "facing": "right",
+          "uv": [0.005859, 0.509766, 0.337891, 0.708984],
+          "id": "cl2-cove-north"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 15.6],
+          "end": [5.0, 15.6],
+          "yMin": 6.32,
+          "yMax": 6.6,
+          "facing": "left",
+          "uv": [0.005859, 0.509766, 0.337891, 0.708984],
+          "id": "cl2-cove-south"
+        },
+        {
+          "kind": "wall",
+          "start": [5.0, 9.16],
+          "end": [5.0, 15.6],
+          "yMin": 3.4,
+          "yMax": 4.55,
+          "facing": "right",
+          "texture": "/tour/tang2/phong-hoc-tang-2/class_wainscot.webp",
+          "tileSize": [1.2, 1.15],
+          "id": "cl2-east-wainscot"
+        },
+        {
+          "kind": "wall",
+          "start": [5.0, 9.16],
+          "end": [5.0, 12.1],
+          "yMin": 4.55,
+          "yMax": 6.32,
+          "facing": "right",
+          "texture": "/tour/tang2/phong-hoc-tang-2/class_molding_panel.webp",
+          "tileSize": [0.98, 1.77],
+          "id": "cl2-east-molding-1"
+        },
+        {
+          "kind": "wall",
+          "start": [5.0, 12.34],
+          "end": [5.0, 15.6],
+          "yMin": 4.55,
+          "yMax": 6.32,
+          "facing": "right",
+          "texture": "/tour/tang2/phong-hoc-tang-2/class_molding_panel.webp",
+          "tileSize": [1.087, 1.77],
+          "id": "cl2-east-molding-2"
+        },
+        {
+          "kind": "box",
+          "bounds": [4.84, 3.4, 12.1, 5.0, 4.55, 12.34],
+          "id": "cl2-col-east-lower",
+          "texture": "/tour/tang2/phong-hoc-tang-2/class_wainscot.webp",
+          "hiddenFaces": ["px", "py", "ny"],
+          "tileSize": [1.2, 1.15]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.84, 4.55, 12.1, 5.0, 6.32, 12.34],
+          "id": "cl2-col-east-upper",
+          "uv": [0.005859, 0.306641, 0.337891, 0.505859],
+          "hiddenFaces": ["px", "py", "ny"]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.95, 5.52, 10.69, 5.0, 5.7, 10.81],
+          "id": "cl2-fan-wallmount",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109],
+          "hiddenFaces": ["px"]
+        },
+        {
+          "id": "cl2-fan-motor",
+          "kind": "cylinder",
+          "position": [4.89, 5.62, 10.75],
+          "radiusTop": 0.052,
+          "radiusBottom": 0.058,
+          "height": 0.14,
+          "radialSegments": 10,
+          "rotation": [0.0, 0.0, 1.5708],
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 9.16],
+          "end": [0.0, 15.6],
+          "yMin": 3.4,
+          "yMax": 4.55,
+          "facing": "left",
+          "texture": "/tour/tang2/phong-hoc-tang-2/class_wainscot.webp",
+          "tileSize": [1.2, 1.15],
+          "id": "cl2-west-wainscot"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 9.16],
+          "end": [0.0, 12.1],
+          "yMin": 4.55,
+          "yMax": 6.32,
+          "facing": "left",
+          "texture": "/tour/tang2/phong-hoc-tang-2/class_molding_panel.webp",
+          "tileSize": [0.98, 1.77],
+          "id": "cl2-west-molding-1"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 12.34],
+          "end": [0.0, 15.6],
+          "yMin": 4.55,
+          "yMax": 6.32,
+          "facing": "left",
+          "texture": "/tour/tang2/phong-hoc-tang-2/class_molding_panel.webp",
+          "tileSize": [1.087, 1.77],
+          "id": "cl2-west-molding-2"
+        },
+        {
+          "kind": "box",
+          "bounds": [0.0, 3.4, 12.1, 0.16, 4.55, 12.34],
+          "id": "cl2-col-west-lower",
+          "texture": "/tour/tang2/phong-hoc-tang-2/class_wainscot.webp",
+          "hiddenFaces": ["nx", "py", "ny"],
+          "tileSize": [1.2, 1.15]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.0, 4.55, 12.1, 0.16, 6.32, 12.34],
+          "id": "cl2-col-west-upper",
+          "uv": [0.005859, 0.306641, 0.337891, 0.505859],
+          "hiddenFaces": ["nx", "py", "ny"]
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 9.16],
+          "end": [5.0, 9.16],
+          "yMin": 3.4,
+          "yMax": 4.55,
+          "facing": "right",
+          "openings": [
+            {
+              "startDist": 0.2,
+              "endDist": 1.12,
+              "bottomOffset": 0.0,
+              "topOffset": 1.15
+            }
+          ],
+          "texture": "/tour/tang2/phong-hoc-tang-2/class_wainscot.webp",
+          "tileSize": [1.2, 1.15],
+          "id": "cl2-north-wainscot"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 9.16],
+          "end": [5.0, 9.16],
+          "yMin": 4.55,
+          "yMax": 6.32,
+          "facing": "right",
+          "openings": [
+            {
+              "startDist": 0.2,
+              "endDist": 1.12,
+              "bottomOffset": 0.0,
+              "topOffset": 0.95
+            }
+          ],
+          "texture": "/tour/tang2/phong-hoc-tang-2/class_molding_panel.webp",
+          "tileSize": [1.0, 1.77],
+          "id": "cl2-north-molding"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 15.6],
+          "end": [5.0, 15.6],
+          "yMin": 3.4,
+          "yMax": 4.55,
+          "facing": "left",
+          "openings": [
+            {
+              "startDist": 3.9,
+              "endDist": 4.78,
+              "bottomOffset": 0.82,
+              "topOffset": 1.15
+            }
+          ],
+          "texture": "/tour/tang2/phong-hoc-tang-2/class_wainscot.webp",
+          "tileSize": [1.2, 1.15],
+          "id": "cl2-south-wainscot"
+        },
+        {
+          "kind": "wall",
+          "start": [0.0, 15.6],
+          "end": [5.0, 15.6],
+          "yMin": 4.55,
+          "yMax": 6.32,
+          "facing": "left",
+          "openings": [
+            {
+              "startDist": 3.9,
+              "endDist": 4.78,
+              "bottomOffset": 0.0,
+              "topOffset": 1.4
+            }
+          ],
+          "uv": [0.005859, 0.306641, 0.337891, 0.505859],
+          "id": "cl2-south-upper"
+        },
+        {
+          "id": "cl2-front-window-glass",
+          "kind": "quad",
+          "corners": [
+            [4.81, 5.98, 15.58],
+            [3.87, 5.98, 15.58],
+            [3.87, 4.19, 15.58],
+            [4.81, 4.19, 15.58]
+          ],
+          "uv": [0.005859, 0.003516, 0.337891, 0.302734]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.88, 4.2, 15.51, 4.8, 4.26, 15.59],
+          "id": "cl2-win-sill",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.88, 5.91, 15.51, 4.8, 5.97, 15.59],
+          "id": "cl2-win-head",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.88, 4.26, 15.51, 3.94, 5.91, 15.59],
+          "id": "cl2-win-l",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.74, 4.26, 15.51, 4.8, 5.91, 15.59],
+          "id": "cl2-win-r",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.94, 5.42, 15.53, 4.74, 5.46, 15.58],
+          "id": "cl2-win-transom",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.18, 3.4, 15.44, 3.78, 6.3, 15.56],
+          "id": "cl2-curtain-navy",
+          "texture": "/tour/tang2/phong-hoc-tang-2/class_curtain_navy.webp",
+          "hiddenFaces": ["pz", "ny"],
+          "tileSize": [1.2, 2.9]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.55, 4.118, 9.22, 4.95, 4.15, 9.8],
+          "id": "cl2-teacher-desk-top",
+          "uv": [0.344401, 0.306641, 0.676432, 0.505859]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.572, 3.43, 9.25, 3.608, 4.118, 9.286],
+          "id": "cl2-teacher-desk-leg0-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.572, 3.43, 9.734, 3.608, 4.118, 9.77],
+          "id": "cl2-teacher-desk-leg0-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.572, 3.4, 9.25, 3.608, 3.43, 9.77],
+          "id": "cl2-teacher-desk-leg0-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.43, 9.25, 4.928, 4.118, 9.286],
+          "id": "cl2-teacher-desk-leg1-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.43, 9.734, 4.928, 4.118, 9.77],
+          "id": "cl2-teacher-desk-leg1-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.4, 9.25, 4.928, 3.43, 9.77],
+          "id": "cl2-teacher-desk-leg1-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.35, 4.118, 9.8, 4.95, 4.15, 10.55],
+          "id": "cl2-teacher-return-top",
+          "uv": [0.344401, 0.306641, 0.676432, 0.505859]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.372, 3.43, 9.83, 4.408, 4.118, 9.866],
+          "id": "cl2-teacher-return-leg0-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.372, 3.43, 10.484, 4.408, 4.118, 10.52],
+          "id": "cl2-teacher-return-leg0-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.372, 3.4, 9.83, 4.408, 3.43, 10.52],
+          "id": "cl2-teacher-return-leg0-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.43, 9.83, 4.928, 4.118, 9.866],
+          "id": "cl2-teacher-return-leg1-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.43, 10.484, 4.928, 4.118, 10.52],
+          "id": "cl2-teacher-return-leg1-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.4, 9.83, 4.928, 3.43, 10.52],
+          "id": "cl2-teacher-return-leg1-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.4, 3.4, 9.84, 4.86, 4.04, 10.32],
+          "id": "cl2-teacher-drawer",
+          "faceUvs": {
+            "nx": [0.344401, 0.509766, 0.593099, 0.708984],
+            "pz": [0.344401, 0.306641, 0.676432, 0.505859],
+            "nz": [0.344401, 0.306641, 0.676432, 0.505859],
+            "px": [0.344401, 0.306641, 0.676432, 0.505859],
+            "py": [0.344401, 0.306641, 0.676432, 0.505859],
+            "ny": null
+          }
+        },
+        {
+          "kind": "box",
+          "bounds": [3.84, 3.82, 9.92, 4.26, 3.87, 10.32],
+          "id": "cl2-chair-teacher-seat",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.84, 3.87, 9.92, 3.88, 4.28, 10.32],
+          "id": "cl2-chair-teacher-back",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.84, 3.422, 9.94, 3.862, 3.82, 9.964],
+          "id": "cl2-chair-teacher-l1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.238, 3.422, 9.94, 4.26, 3.82, 9.964],
+          "id": "cl2-chair-teacher-l2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.84, 3.4, 9.94, 3.862, 3.422, 10.3],
+          "id": "cl2-chair-teacher-r1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.238, 3.4, 9.94, 4.26, 3.422, 10.3],
+          "id": "cl2-chair-teacher-r2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.862, 3.4, 10.278, 4.238, 3.422, 10.3],
+          "id": "cl2-chair-teacher-rb",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.85, 4.118, 10.55, 4.95, 4.15, 11.13],
+          "id": "cl2-row1-top",
+          "uv": [0.344401, 0.306641, 0.676432, 0.505859]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.872, 3.43, 10.58, 1.908, 4.118, 10.616],
+          "id": "cl2-row1-leg0-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.872, 3.43, 11.064, 1.908, 4.118, 11.1],
+          "id": "cl2-row1-leg0-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.872, 3.4, 10.58, 1.908, 3.43, 11.1],
+          "id": "cl2-row1-leg0-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.43, 10.58, 4.928, 4.118, 10.616],
+          "id": "cl2-row1-leg1-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.43, 11.064, 4.928, 4.118, 11.1],
+          "id": "cl2-row1-leg1-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.4, 10.58, 4.928, 3.43, 11.1],
+          "id": "cl2-row1-leg1-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.347, 3.43, 10.58, 3.383, 4.118, 10.616],
+          "id": "cl2-row1-leg2-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.347, 3.43, 11.064, 3.383, 4.118, 11.1],
+          "id": "cl2-row1-leg2-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.347, 3.4, 10.58, 3.383, 3.43, 11.1],
+          "id": "cl2-row1-leg2-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.417, 3.43, 10.58, 3.453, 4.118, 10.616],
+          "id": "cl2-row1-leg3-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.417, 3.43, 11.064, 3.453, 4.118, 11.1],
+          "id": "cl2-row1-leg3-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.417, 3.4, 10.58, 3.453, 3.43, 11.1],
+          "id": "cl2-row1-leg3-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.19, 3.82, 11.17, 2.61, 3.87, 11.57],
+          "id": "cl2-row1-ch0-seat",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.19, 3.87, 11.53, 2.61, 4.28, 11.57],
+          "id": "cl2-row1-ch0-back",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.19, 3.422, 11.19, 2.212, 3.82, 11.214],
+          "id": "cl2-row1-ch0-l1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.588, 3.422, 11.19, 2.61, 3.82, 11.214],
+          "id": "cl2-row1-ch0-l2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.19, 3.4, 11.19, 2.212, 3.422, 11.55],
+          "id": "cl2-row1-ch0-r1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.588, 3.4, 11.19, 2.61, 3.422, 11.55],
+          "id": "cl2-row1-ch0-r2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.212, 3.4, 11.528, 2.588, 3.422, 11.55],
+          "id": "cl2-row1-ch0-rb",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.54, 3.82, 11.17, 3.96, 3.87, 11.57],
+          "id": "cl2-row1-ch1-seat",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.54, 3.87, 11.53, 3.96, 4.28, 11.57],
+          "id": "cl2-row1-ch1-back",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.54, 3.422, 11.19, 3.562, 3.82, 11.214],
+          "id": "cl2-row1-ch1-l1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.938, 3.422, 11.19, 3.96, 3.82, 11.214],
+          "id": "cl2-row1-ch1-l2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.54, 3.4, 11.19, 3.562, 3.422, 11.55],
+          "id": "cl2-row1-ch1-r1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.938, 3.4, 11.19, 3.96, 3.422, 11.55],
+          "id": "cl2-row1-ch1-r2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.562, 3.4, 11.528, 3.938, 3.422, 11.55],
+          "id": "cl2-row1-ch1-rb",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.82, 11.17, 4.56, 3.87, 11.57],
+          "id": "cl2-row1-ch2-seat",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.87, 11.53, 4.56, 4.28, 11.57],
+          "id": "cl2-row1-ch2-back",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.422, 11.19, 4.162, 3.82, 11.214],
+          "id": "cl2-row1-ch2-l1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.538, 3.422, 11.19, 4.56, 3.82, 11.214],
+          "id": "cl2-row1-ch2-l2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.4, 11.19, 4.162, 3.422, 11.55],
+          "id": "cl2-row1-ch2-r1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.538, 3.4, 11.19, 4.56, 3.422, 11.55],
+          "id": "cl2-row1-ch2-r2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.162, 3.4, 11.528, 4.538, 3.422, 11.55],
+          "id": "cl2-row1-ch2-rb",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.5, 4.118, 11.72, 4.95, 4.15, 12.3],
+          "id": "cl2-row2-top",
+          "uv": [0.344401, 0.306641, 0.676432, 0.505859]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.522, 3.43, 11.75, 1.558, 4.118, 11.786],
+          "id": "cl2-row2-leg0-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.522, 3.43, 12.234, 1.558, 4.118, 12.27],
+          "id": "cl2-row2-leg0-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.522, 3.4, 11.75, 1.558, 3.43, 12.27],
+          "id": "cl2-row2-leg0-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.43, 11.75, 4.928, 4.118, 11.786],
+          "id": "cl2-row2-leg1-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.43, 12.234, 4.928, 4.118, 12.27],
+          "id": "cl2-row2-leg1-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.4, 11.75, 4.928, 3.43, 12.27],
+          "id": "cl2-row2-leg1-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.172, 3.43, 11.75, 3.208, 4.118, 11.786],
+          "id": "cl2-row2-leg2-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.172, 3.43, 12.234, 3.208, 4.118, 12.27],
+          "id": "cl2-row2-leg2-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.172, 3.4, 11.75, 3.208, 3.43, 12.27],
+          "id": "cl2-row2-leg2-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.242, 3.43, 11.75, 3.278, 4.118, 11.786],
+          "id": "cl2-row2-leg3-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.242, 3.43, 12.234, 3.278, 4.118, 12.27],
+          "id": "cl2-row2-leg3-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.242, 3.4, 11.75, 3.278, 3.43, 12.27],
+          "id": "cl2-row2-leg3-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.84, 3.82, 12.34, 2.26, 3.87, 12.74],
+          "id": "cl2-row2-ch0-seat",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.84, 3.87, 12.7, 2.26, 4.28, 12.74],
+          "id": "cl2-row2-ch0-back",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.84, 3.422, 12.36, 1.862, 3.82, 12.384],
+          "id": "cl2-row2-ch0-l1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.238, 3.422, 12.36, 2.26, 3.82, 12.384],
+          "id": "cl2-row2-ch0-l2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.84, 3.4, 12.36, 1.862, 3.422, 12.72],
+          "id": "cl2-row2-ch0-r1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.238, 3.4, 12.36, 2.26, 3.422, 12.72],
+          "id": "cl2-row2-ch0-r2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.862, 3.4, 12.698, 2.238, 3.422, 12.72],
+          "id": "cl2-row2-ch0-rb",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.34, 3.82, 12.34, 3.76, 3.87, 12.74],
+          "id": "cl2-row2-ch1-seat",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.34, 3.87, 12.7, 3.76, 4.28, 12.74],
+          "id": "cl2-row2-ch1-back",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.34, 3.422, 12.36, 3.362, 3.82, 12.384],
+          "id": "cl2-row2-ch1-l1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.738, 3.422, 12.36, 3.76, 3.82, 12.384],
+          "id": "cl2-row2-ch1-l2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.34, 3.4, 12.36, 3.362, 3.422, 12.72],
+          "id": "cl2-row2-ch1-r1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.738, 3.4, 12.36, 3.76, 3.422, 12.72],
+          "id": "cl2-row2-ch1-r2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.362, 3.4, 12.698, 3.738, 3.422, 12.72],
+          "id": "cl2-row2-ch1-rb",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.82, 12.34, 4.56, 3.87, 12.74],
+          "id": "cl2-row2-ch2-seat",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.87, 12.7, 4.56, 4.28, 12.74],
+          "id": "cl2-row2-ch2-back",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.422, 12.36, 4.162, 3.82, 12.384],
+          "id": "cl2-row2-ch2-l1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.538, 3.422, 12.36, 4.56, 3.82, 12.384],
+          "id": "cl2-row2-ch2-l2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.4, 12.36, 4.162, 3.422, 12.72],
+          "id": "cl2-row2-ch2-r1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.538, 3.4, 12.36, 4.56, 3.422, 12.72],
+          "id": "cl2-row2-ch2-r2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.162, 3.4, 12.698, 4.538, 3.422, 12.72],
+          "id": "cl2-row2-ch2-rb",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.5, 4.118, 12.88, 4.95, 4.15, 13.46],
+          "id": "cl2-row3-top",
+          "uv": [0.344401, 0.306641, 0.676432, 0.505859]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.522, 3.43, 12.91, 1.558, 4.118, 12.946],
+          "id": "cl2-row3-leg0-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.522, 3.43, 13.394, 1.558, 4.118, 13.43],
+          "id": "cl2-row3-leg0-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.522, 3.4, 12.91, 1.558, 3.43, 13.43],
+          "id": "cl2-row3-leg0-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.43, 12.91, 4.928, 4.118, 12.946],
+          "id": "cl2-row3-leg1-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.43, 13.394, 4.928, 4.118, 13.43],
+          "id": "cl2-row3-leg1-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.4, 12.91, 4.928, 3.43, 13.43],
+          "id": "cl2-row3-leg1-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.172, 3.43, 12.91, 3.208, 4.118, 12.946],
+          "id": "cl2-row3-leg2-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.172, 3.43, 13.394, 3.208, 4.118, 13.43],
+          "id": "cl2-row3-leg2-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.172, 3.4, 12.91, 3.208, 3.43, 13.43],
+          "id": "cl2-row3-leg2-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.242, 3.43, 12.91, 3.278, 4.118, 12.946],
+          "id": "cl2-row3-leg3-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.242, 3.43, 13.394, 3.278, 4.118, 13.43],
+          "id": "cl2-row3-leg3-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.242, 3.4, 12.91, 3.278, 3.43, 13.43],
+          "id": "cl2-row3-leg3-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.84, 3.82, 13.5, 2.26, 3.87, 13.9],
+          "id": "cl2-row3-ch0-seat",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.84, 3.87, 13.86, 2.26, 4.28, 13.9],
+          "id": "cl2-row3-ch0-back",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.84, 3.422, 13.52, 1.862, 3.82, 13.544],
+          "id": "cl2-row3-ch0-l1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.238, 3.422, 13.52, 2.26, 3.82, 13.544],
+          "id": "cl2-row3-ch0-l2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.84, 3.4, 13.52, 1.862, 3.422, 13.88],
+          "id": "cl2-row3-ch0-r1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.238, 3.4, 13.52, 2.26, 3.422, 13.88],
+          "id": "cl2-row3-ch0-r2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.862, 3.4, 13.858, 2.238, 3.422, 13.88],
+          "id": "cl2-row3-ch0-rb",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.34, 3.82, 13.5, 3.76, 3.87, 13.9],
+          "id": "cl2-row3-ch1-seat",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.34, 3.87, 13.86, 3.76, 4.28, 13.9],
+          "id": "cl2-row3-ch1-back",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.34, 3.422, 13.52, 3.362, 3.82, 13.544],
+          "id": "cl2-row3-ch1-l1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.738, 3.422, 13.52, 3.76, 3.82, 13.544],
+          "id": "cl2-row3-ch1-l2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.34, 3.4, 13.52, 3.362, 3.422, 13.88],
+          "id": "cl2-row3-ch1-r1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.738, 3.4, 13.52, 3.76, 3.422, 13.88],
+          "id": "cl2-row3-ch1-r2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.362, 3.4, 13.858, 3.738, 3.422, 13.88],
+          "id": "cl2-row3-ch1-rb",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.82, 13.5, 4.56, 3.87, 13.9],
+          "id": "cl2-row3-ch2-seat",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.87, 13.86, 4.56, 4.28, 13.9],
+          "id": "cl2-row3-ch2-back",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.422, 13.52, 4.162, 3.82, 13.544],
+          "id": "cl2-row3-ch2-l1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.538, 3.422, 13.52, 4.56, 3.82, 13.544],
+          "id": "cl2-row3-ch2-l2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.4, 13.52, 4.162, 3.422, 13.88],
+          "id": "cl2-row3-ch2-r1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.538, 3.4, 13.52, 4.56, 3.422, 13.88],
+          "id": "cl2-row3-ch2-r2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.162, 3.4, 13.858, 4.538, 3.422, 13.88],
+          "id": "cl2-row3-ch2-rb",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.5, 4.118, 14.05, 4.95, 4.15, 14.63],
+          "id": "cl2-row4-top",
+          "uv": [0.344401, 0.306641, 0.676432, 0.505859]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.522, 3.43, 14.08, 1.558, 4.118, 14.116],
+          "id": "cl2-row4-leg0-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.522, 3.43, 14.564, 1.558, 4.118, 14.6],
+          "id": "cl2-row4-leg0-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.522, 3.4, 14.08, 1.558, 3.43, 14.6],
+          "id": "cl2-row4-leg0-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.43, 14.08, 4.928, 4.118, 14.116],
+          "id": "cl2-row4-leg1-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.43, 14.564, 4.928, 4.118, 14.6],
+          "id": "cl2-row4-leg1-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.892, 3.4, 14.08, 4.928, 3.43, 14.6],
+          "id": "cl2-row4-leg1-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.172, 3.43, 14.08, 3.208, 4.118, 14.116],
+          "id": "cl2-row4-leg2-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.172, 3.43, 14.564, 3.208, 4.118, 14.6],
+          "id": "cl2-row4-leg2-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.172, 3.4, 14.08, 3.208, 3.43, 14.6],
+          "id": "cl2-row4-leg2-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.242, 3.43, 14.08, 3.278, 4.118, 14.116],
+          "id": "cl2-row4-leg3-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.242, 3.43, 14.564, 3.278, 4.118, 14.6],
+          "id": "cl2-row4-leg3-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.242, 3.4, 14.08, 3.278, 3.43, 14.6],
+          "id": "cl2-row4-leg3-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.84, 3.82, 14.67, 2.26, 3.87, 15.07],
+          "id": "cl2-row4-ch0-seat",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.84, 3.87, 15.03, 2.26, 4.28, 15.07],
+          "id": "cl2-row4-ch0-back",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.84, 3.422, 14.69, 1.862, 3.82, 14.714],
+          "id": "cl2-row4-ch0-l1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.238, 3.422, 14.69, 2.26, 3.82, 14.714],
+          "id": "cl2-row4-ch0-l2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.84, 3.4, 14.69, 1.862, 3.422, 15.05],
+          "id": "cl2-row4-ch0-r1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.238, 3.4, 14.69, 2.26, 3.422, 15.05],
+          "id": "cl2-row4-ch0-r2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.862, 3.4, 15.028, 2.238, 3.422, 15.05],
+          "id": "cl2-row4-ch0-rb",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.34, 3.82, 14.67, 3.76, 3.87, 15.07],
+          "id": "cl2-row4-ch1-seat",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.34, 3.87, 15.03, 3.76, 4.28, 15.07],
+          "id": "cl2-row4-ch1-back",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.34, 3.422, 14.69, 3.362, 3.82, 14.714],
+          "id": "cl2-row4-ch1-l1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.738, 3.422, 14.69, 3.76, 3.82, 14.714],
+          "id": "cl2-row4-ch1-l2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.34, 3.4, 14.69, 3.362, 3.422, 15.05],
+          "id": "cl2-row4-ch1-r1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.738, 3.4, 14.69, 3.76, 3.422, 15.05],
+          "id": "cl2-row4-ch1-r2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.362, 3.4, 15.028, 3.738, 3.422, 15.05],
+          "id": "cl2-row4-ch1-rb",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.82, 14.67, 4.56, 3.87, 15.07],
+          "id": "cl2-row4-ch2-seat",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.87, 15.03, 4.56, 4.28, 15.07],
+          "id": "cl2-row4-ch2-back",
+          "uv": [0.005859, 0.712891, 0.171224, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.422, 14.69, 4.162, 3.82, 14.714],
+          "id": "cl2-row4-ch2-l1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.538, 3.422, 14.69, 4.56, 3.82, 14.714],
+          "id": "cl2-row4-ch2-l2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.14, 3.4, 14.69, 4.162, 3.422, 15.05],
+          "id": "cl2-row4-ch2-r1",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.538, 3.4, 14.69, 4.56, 3.422, 15.05],
+          "id": "cl2-row4-ch2-r2",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.162, 3.4, 15.028, 4.538, 3.422, 15.05],
+          "id": "cl2-row4-ch2-rb",
+          "uv": [0.349609, 0.712891, 0.431641, 0.762109]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.28, 4.118, 14.0, 1.16, 4.15, 14.75],
+          "id": "cl2-corner-table-top",
+          "uv": [0.344401, 0.306641, 0.676432, 0.505859]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.302, 3.43, 14.03, 0.338, 4.118, 14.066],
+          "id": "cl2-corner-table-leg0-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.302, 3.43, 14.684, 0.338, 4.118, 14.72],
+          "id": "cl2-corner-table-leg0-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.302, 3.4, 14.03, 0.338, 3.43, 14.72],
+          "id": "cl2-corner-table-leg0-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.102, 3.43, 14.03, 1.138, 4.118, 14.066],
+          "id": "cl2-corner-table-leg1-f",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.102, 3.43, 14.684, 1.138, 4.118, 14.72],
+          "id": "cl2-corner-table-leg1-b",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.102, 3.4, 14.03, 1.138, 3.43, 14.72],
+          "id": "cl2-corner-table-leg1-bot",
+          "uv": [0.177734, 0.712891, 0.343099, 0.812109]
+        }
+      ],
+      "cutouts": [
+        {
+          "id": "cl2-wall-fan-grille",
+          "texture": "/tour/tang2/phong-hoc-tang-2/class_wall_fan.webp",
+          "corners": [
+            [4.81, 5.84, 10.97],
+            [4.81, 5.84, 10.53],
+            [4.81, 5.4, 10.53],
+            [4.81, 5.4, 10.97]
+          ],
+          "alphaTest": 0.3,
+          "transparent": true,
+          "doubleSide": true
+        }
+      ],
+      "colliders": [
+        {
+          "id": "cl2-teacher-desk-col",
+          "minX": 3.55,
+          "maxX": 4.95,
+          "minY": 3.4,
+          "maxY": 4.25,
+          "minZ": 9.22,
+          "maxZ": 10.55
+        },
+        {
+          "id": "cl2-row1-col",
+          "minX": 1.85,
+          "maxX": 4.95,
+          "minY": 3.4,
+          "maxY": 4.25,
+          "minZ": 10.55,
+          "maxZ": 11.4
+        },
+        {
+          "id": "cl2-row2-col",
+          "minX": 1.5,
+          "maxX": 4.95,
+          "minY": 3.4,
+          "maxY": 4.25,
+          "minZ": 11.72,
+          "maxZ": 12.56
+        },
+        {
+          "id": "cl2-row3-col",
+          "minX": 1.5,
+          "maxX": 4.95,
+          "minY": 3.4,
+          "maxY": 4.25,
+          "minZ": 12.88,
+          "maxZ": 13.72
+        },
+        {
+          "id": "cl2-row4-col",
+          "minX": 1.5,
+          "maxX": 4.95,
+          "minY": 3.4,
+          "maxY": 4.25,
+          "minZ": 14.05,
+          "maxZ": 14.9
+        },
+        {
+          "id": "cl2-corner-table-col",
+          "minX": 0.28,
+          "maxX": 1.16,
+          "minY": 3.4,
+          "maxY": 4.25,
+          "minZ": 14.0,
+          "maxZ": 14.75
+        },
+        {
+          "id": "cl2-curtain-col",
+          "minX": 0.18,
+          "maxX": 3.8,
+          "minY": 3.4,
+          "maxY": 6.3,
+          "minZ": 15.42,
+          "maxZ": 15.6
+        }
+      ]
+    }
+  ],
+  "stairs": [
+    {
+      "id": "cauthang-2-1-down",
+      "folderName": "cauthang",
+      "displayName": "Cầu thang xuống Tầng 1",
+      "minX": 1.25,
+      "maxX": 4.0,
+      "minZ": 4.3,
+      "maxZ": 5.5,
+      "yStart": 1.7,
+      "yEnd": 3.4,
+      "axis": "x",
+      "direction": -1,
+      "sourceFloorId": "tang2",
+      "targetFloorId": "tang1",
+      "ramps": [
+        {
+          "id": "cauthang-2-1-flight2-down",
+          "minX": 1.25,
+          "maxX": 4.0,
+          "minZ": 4.3,
+          "maxZ": 5.5,
+          "yStart": 1.7,
+          "yEnd": 3.4,
+          "axis": "x",
+          "direction": -1,
+          "sourceFloorId": "tang2",
+          "targetFloorId": "tang1"
+        },
+        {
+          "id": "cauthang-2-1-mid-down",
+          "minX": 4.0,
+          "maxX": 5.0,
+          "minZ": 4.3,
+          "maxZ": 7.1,
+          "yStart": 1.7,
+          "yEnd": 1.7,
+          "axis": "x",
+          "direction": 1,
+          "sourceFloorId": "tang2",
+          "targetFloorId": "tang1"
+        },
+        {
+          "id": "cauthang-2-1-flight1-down",
+          "minX": 1.25,
+          "maxX": 4.0,
+          "minZ": 5.9,
+          "maxZ": 7.1,
+          "yStart": 0.0,
+          "yEnd": 1.7,
+          "axis": "x",
+          "direction": 1,
+          "sourceFloorId": "tang2",
+          "targetFloorId": "tang1"
+        }
+      ],
+      "atlas": "/tour/cauthang/tang2-3/atlas.webp",
+      "meshes": [
+        {
+          "kind": "box",
+          "bounds": [3.711, 1.618, 4.316, 3.986, 1.856, 5.484],
+          "id": "st21-f2-step-0",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.8345, 1.856, 5.456, 3.8625, 2.006, 5.484],
+          "id": "st21-f2-bal-0-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st21-f2-bal-0-shaft",
+          "kind": "cylinder",
+          "position": [3.8485, 2.3374, 5.47],
+          "radiusTop": 0.01,
+          "radiusBottom": 0.014,
+          "height": 0.6628,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-f2-bal-0-bulge",
+          "kind": "cylinder",
+          "position": [3.8485, 2.4169, 5.47],
+          "radiusTop": 0.0206,
+          "radiusBottom": 0.0206,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.436, 1.788, 4.316, 3.711, 2.026, 5.484],
+          "id": "st21-f2-step-1",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.5595, 2.026, 5.456, 3.5875, 2.176, 5.484],
+          "id": "st21-f2-bal-1-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st21-f2-bal-1-shaft",
+          "kind": "cylinder",
+          "position": [3.5735, 2.509, 5.47],
+          "radiusTop": 0.01,
+          "radiusBottom": 0.014,
+          "height": 0.6659,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-f2-bal-1-bulge",
+          "kind": "cylinder",
+          "position": [3.5735, 2.5889, 5.47],
+          "radiusTop": 0.0206,
+          "radiusBottom": 0.0206,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.161, 1.958, 4.316, 3.436, 2.196, 5.484],
+          "id": "st21-f2-step-2",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.2845, 2.196, 5.456, 3.3125, 2.346, 5.484],
+          "id": "st21-f2-bal-2-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st21-f2-bal-2-shaft",
+          "kind": "cylinder",
+          "position": [3.2985, 2.6805, 5.47],
+          "radiusTop": 0.01,
+          "radiusBottom": 0.014,
+          "height": 0.6691,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-f2-bal-2-bulge",
+          "kind": "cylinder",
+          "position": [3.2985, 2.7608, 5.47],
+          "radiusTop": 0.0206,
+          "radiusBottom": 0.0206,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.886, 2.128, 4.316, 3.161, 2.366, 5.484],
+          "id": "st21-f2-step-3",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.0095, 2.366, 5.456, 3.0375, 2.516, 5.484],
+          "id": "st21-f2-bal-3-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st21-f2-bal-3-shaft",
+          "kind": "cylinder",
+          "position": [3.0235, 2.8521, 5.47],
+          "radiusTop": 0.01,
+          "radiusBottom": 0.014,
+          "height": 0.6722,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-f2-bal-3-bulge",
+          "kind": "cylinder",
+          "position": [3.0235, 2.9328, 5.47],
+          "radiusTop": 0.0206,
+          "radiusBottom": 0.0206,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.611, 2.298, 4.316, 2.886, 2.536, 5.484],
+          "id": "st21-f2-step-4",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.7345, 2.536, 5.456, 2.7625, 2.686, 5.484],
+          "id": "st21-f2-bal-4-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st21-f2-bal-4-shaft",
+          "kind": "cylinder",
+          "position": [2.7485, 3.0237, 5.47],
+          "radiusTop": 0.01,
+          "radiusBottom": 0.014,
+          "height": 0.6754,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-f2-bal-4-bulge",
+          "kind": "cylinder",
+          "position": [2.7485, 3.1047, 5.47],
+          "radiusTop": 0.0206,
+          "radiusBottom": 0.0206,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.336, 2.468, 4.316, 2.611, 2.706, 5.484],
+          "id": "st21-f2-step-5",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.4595, 2.706, 5.456, 2.4875, 2.856, 5.484],
+          "id": "st21-f2-bal-5-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st21-f2-bal-5-shaft",
+          "kind": "cylinder",
+          "position": [2.4735, 3.1953, 5.47],
+          "radiusTop": 0.01,
+          "radiusBottom": 0.014,
+          "height": 0.6785,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-f2-bal-5-bulge",
+          "kind": "cylinder",
+          "position": [2.4735, 3.2767, 5.47],
+          "radiusTop": 0.0206,
+          "radiusBottom": 0.0206,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.061, 2.638, 4.316, 2.336, 2.876, 5.484],
+          "id": "st21-f2-step-6",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.1845, 2.876, 5.456, 2.2125, 3.026, 5.484],
+          "id": "st21-f2-bal-6-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st21-f2-bal-6-shaft",
+          "kind": "cylinder",
+          "position": [2.1985, 3.3668, 5.47],
+          "radiusTop": 0.01,
+          "radiusBottom": 0.014,
+          "height": 0.6817,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-f2-bal-6-bulge",
+          "kind": "cylinder",
+          "position": [2.1985, 3.4486, 5.47],
+          "radiusTop": 0.0206,
+          "radiusBottom": 0.0206,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.786, 2.808, 4.316, 2.061, 3.046, 5.484],
+          "id": "st21-f2-step-7",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.9095, 3.046, 5.456, 1.9375, 3.196, 5.484],
+          "id": "st21-f2-bal-7-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st21-f2-bal-7-shaft",
+          "kind": "cylinder",
+          "position": [1.9235, 3.5384, 5.47],
+          "radiusTop": 0.01,
+          "radiusBottom": 0.014,
+          "height": 0.6848,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-f2-bal-7-bulge",
+          "kind": "cylinder",
+          "position": [1.9235, 3.6206, 5.47],
+          "radiusTop": 0.0206,
+          "radiusBottom": 0.0206,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.511, 2.978, 4.316, 1.786, 3.216, 5.484],
+          "id": "st21-f2-step-8",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.6345, 3.216, 5.456, 1.6625, 3.366, 5.484],
+          "id": "st21-f2-bal-8-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st21-f2-bal-8-shaft",
+          "kind": "cylinder",
+          "position": [1.6485, 3.71, 5.47],
+          "radiusTop": 0.01,
+          "radiusBottom": 0.014,
+          "height": 0.688,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-f2-bal-8-bulge",
+          "kind": "cylinder",
+          "position": [1.6485, 3.7925, 5.47],
+          "radiusTop": 0.0206,
+          "radiusBottom": 0.0206,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.236, 3.148, 4.316, 1.511, 3.386, 5.484],
+          "id": "st21-f2-step-9",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.3595, 3.386, 5.456, 1.3875, 3.536, 5.484],
+          "id": "st21-f2-bal-9-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st21-f2-bal-9-shaft",
+          "kind": "cylinder",
+          "position": [1.3735, 3.8816, 5.47],
+          "radiusTop": 0.01,
+          "radiusBottom": 0.014,
+          "height": 0.6911,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-f2-bal-9-bulge",
+          "kind": "cylinder",
+          "position": [1.3735, 3.9645, 5.47],
+          "radiusTop": 0.0206,
+          "radiusBottom": 0.0206,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-f2-soffit",
+          "kind": "ramp",
+          "minX": 1.246,
+          "maxX": 3.976,
+          "minZ": 4.328,
+          "maxZ": 5.46,
+          "yStart": 1.631,
+          "yEnd": 3.331,
+          "axis": "x",
+          "direction": -1,
+          "thickness": 0.22,
+          "uv": [0.391602, 0.004395, 0.889648, 0.253418]
+        },
+        {
+          "id": "st21-f2-handrail",
+          "kind": "box",
+          "position": [2.63, 3.436, 5.47],
+          "size": [3.1906, 0.054, 0.064],
+          "rotation": [0.0, 0.0, -0.5619],
+          "uv": [0.008789, 0.637207, 0.756836, 0.76123]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.014, 1.52, 4.316, 4.986, 1.684, 7.084],
+          "id": "st21-mid-landing",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.247, 3.386, 5.437, 1.313, 3.604, 5.503],
+          "id": "st21-newel-top-base",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st21-newel-top-shaft",
+          "kind": "cylinder",
+          "position": [1.28, 3.946, 5.47],
+          "radiusTop": 0.028,
+          "radiusBottom": 0.0326,
+          "height": 0.64,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-newel-top-neck",
+          "kind": "cylinder",
+          "position": [1.28, 4.286, 5.47],
+          "radiusTop": 0.022,
+          "radiusBottom": 0.028,
+          "height": 0.06,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-newel-top-finial-b",
+          "kind": "cylinder",
+          "position": [1.28, 4.341, 5.47],
+          "radiusTop": 0.0386,
+          "radiusBottom": 0.024,
+          "height": 0.045,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-newel-top-finial-m",
+          "kind": "cylinder",
+          "position": [1.28, 4.381, 5.47],
+          "radiusTop": 0.0386,
+          "radiusBottom": 0.0386,
+          "height": 0.038,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-newel-top-finial-t",
+          "kind": "cylinder",
+          "position": [1.28, 4.418, 5.47],
+          "radiusTop": 0.016,
+          "radiusBottom": 0.0386,
+          "height": 0.038,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.947, 1.684, 5.437, 4.013, 1.902, 5.503],
+          "id": "st21-newel-mid2-base",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st21-newel-mid2-shaft",
+          "kind": "cylinder",
+          "position": [3.98, 2.244, 5.47],
+          "radiusTop": 0.028,
+          "radiusBottom": 0.0326,
+          "height": 0.64,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-newel-mid2-neck",
+          "kind": "cylinder",
+          "position": [3.98, 2.584, 5.47],
+          "radiusTop": 0.022,
+          "radiusBottom": 0.028,
+          "height": 0.06,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-newel-mid2-finial-b",
+          "kind": "cylinder",
+          "position": [3.98, 2.639, 5.47],
+          "radiusTop": 0.0386,
+          "radiusBottom": 0.024,
+          "height": 0.045,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-newel-mid2-finial-m",
+          "kind": "cylinder",
+          "position": [3.98, 2.679, 5.47],
+          "radiusTop": 0.0386,
+          "radiusBottom": 0.0386,
+          "height": 0.038,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-newel-mid2-finial-t",
+          "kind": "cylinder",
+          "position": [3.98, 2.716, 5.47],
+          "radiusTop": 0.016,
+          "radiusBottom": 0.0386,
+          "height": 0.038,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.947, 1.684, 5.897, 4.013, 1.902, 5.963],
+          "id": "st21-newel-mid1-base",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st21-newel-mid1-shaft",
+          "kind": "cylinder",
+          "position": [3.98, 2.244, 5.93],
+          "radiusTop": 0.028,
+          "radiusBottom": 0.0326,
+          "height": 0.64,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-newel-mid1-neck",
+          "kind": "cylinder",
+          "position": [3.98, 2.584, 5.93],
+          "radiusTop": 0.022,
+          "radiusBottom": 0.028,
+          "height": 0.06,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-newel-mid1-finial-b",
+          "kind": "cylinder",
+          "position": [3.98, 2.639, 5.93],
+          "radiusTop": 0.0386,
+          "radiusBottom": 0.024,
+          "height": 0.045,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-newel-mid1-finial-m",
+          "kind": "cylinder",
+          "position": [3.98, 2.679, 5.93],
+          "radiusTop": 0.0386,
+          "radiusBottom": 0.0386,
+          "height": 0.038,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-newel-mid1-finial-t",
+          "kind": "cylinder",
+          "position": [3.98, 2.716, 5.93],
+          "radiusTop": 0.016,
+          "radiusBottom": 0.0386,
+          "height": 0.038,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.954, 2.548, 5.486, 4.004, 2.602, 5.914],
+          "id": "st21-mid-guardrail",
+          "uv": [0.008789, 0.637207, 0.756836, 0.76123]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.966, 1.684, 5.686, 3.994, 1.834, 5.714],
+          "id": "st21-mid-bal-c-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st21-mid-bal-c-shaft",
+          "kind": "cylinder",
+          "position": [3.98, 2.191, 5.7],
+          "radiusTop": 0.01,
+          "radiusBottom": 0.014,
+          "height": 0.714,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st21-mid-bal-c-bulge",
+          "kind": "cylinder",
+          "position": [3.98, 2.2767, 5.7],
+          "radiusTop": 0.0206,
+          "radiusBottom": 0.0206,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [-0.03, -0.03, -0.03],
+            [5.03, -0.03, -0.03],
+            [5.03, -0.03, 7.13],
+            [-0.03, -0.03, 7.13]
+          ],
+          "id": "st21-shaft-floor-main",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [-0.03, -0.03, 7.13],
+            [1.28, -0.03, 7.13],
+            [1.28, -0.03, 14.83],
+            [-0.03, -0.03, 14.83]
+          ],
+          "id": "st21-shaft-floor-corr",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "wall",
+          "start": [5.03, -0.03],
+          "end": [5.03, 7.13],
+          "yMin": -0.03,
+          "yMax": 3.45,
+          "facing": "right",
+          "texture": "/tour/cauthang/tang2-3/stair_wall_plaster.webp",
+          "tileSize": [2.0, 3.48],
+          "id": "st21-shaft-wall-east"
+        },
+        {
+          "kind": "wall",
+          "start": [-0.03, -0.03],
+          "end": [-0.03, 14.83],
+          "yMin": -0.03,
+          "yMax": 3.45,
+          "facing": "left",
+          "texture": "/tour/cauthang/tang2-3/stair_wall_plaster.webp",
+          "tileSize": [2.0, 3.48],
+          "id": "st21-shaft-wall-west"
+        },
+        {
+          "kind": "wall",
+          "start": [-0.03, -0.03],
+          "end": [5.03, -0.03],
+          "yMin": -0.03,
+          "yMax": 3.45,
+          "facing": "right",
+          "texture": "/tour/cauthang/tang2-3/stair_wall_plaster.webp",
+          "tileSize": [2.0, 3.48],
+          "id": "st21-shaft-wall-north"
+        },
+        {
+          "kind": "wall",
+          "start": [1.25, 7.13],
+          "end": [5.03, 7.13],
+          "yMin": -0.03,
+          "yMax": 3.45,
+          "facing": "left",
+          "texture": "/tour/cauthang/tang2-3/stair_wall_plaster.webp",
+          "tileSize": [2.0, 3.48],
+          "id": "st21-shaft-wall-south-sied"
+        },
+        {
+          "kind": "wall",
+          "start": [-0.03, 14.83],
+          "end": [1.26, 14.83],
+          "yMin": -0.03,
+          "yMax": 3.45,
+          "facing": "left",
+          "texture": "/tour/cauthang/tang2-3/stair_wall_plaster.webp",
+          "tileSize": [2.0, 3.48],
+          "id": "st21-shaft-wall-south-far"
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [-0.03, 3.22, 4.3],
+            [5.03, 3.22, 4.3],
+            [5.03, 3.22, -0.03],
+            [-0.03, 3.22, -0.03]
+          ],
+          "id": "st21-shaft-ceil-pantry",
+          "uv": [0.391602, 0.004395, 0.889648, 0.253418]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [-0.03, 3.22, 14.83],
+            [1.28, 3.22, 14.83],
+            [1.28, 3.22, 4.3],
+            [-0.03, 3.22, 4.3]
+          ],
+          "id": "st21-shaft-ceil-landing",
+          "uv": [0.391602, 0.004395, 0.889648, 0.253418]
+        },
+        {
+          "kind": "wall",
+          "start": [1.25, 4.282],
+          "end": [5.03, 4.282],
+          "yMin": 3.2,
+          "yMax": 3.388,
+          "facing": "right",
+          "uv": [0.008789, 0.383301, 0.506836, 0.632324],
+          "id": "st21-slab-fascia-north"
+        },
+        {
+          "kind": "wall",
+          "start": [1.25, 7.116],
+          "end": [5.03, 7.116],
+          "yMin": 3.2,
+          "yMax": 3.388,
+          "facing": "left",
+          "uv": [0.008789, 0.383301, 0.506836, 0.632324],
+          "id": "st21-slab-fascia-south"
+        },
+        {
+          "kind": "wall",
+          "start": [1.236, 4.3],
+          "end": [1.236, 7.1],
+          "yMin": 3.2,
+          "yMax": 3.388,
+          "facing": "left",
+          "uv": [0.008789, 0.383301, 0.506836, 0.632324],
+          "id": "st21-slab-fascia-west"
+        }
+      ],
+      "cutouts": [],
+      "colliders": []
+    },
+    {
+      "id": "cauthang-2-3",
+      "folderName": "cauthang",
+      "displayName": "Cầu thang Tầng 2 → Tầng 3",
+      "minX": 1.25,
+      "maxX": 4.0,
+      "minZ": 5.9,
+      "maxZ": 7.1,
+      "yStart": 3.4,
+      "yEnd": 5.1,
+      "axis": "x",
+      "direction": 1,
+      "sourceFloorId": "tang2",
+      "targetFloorId": "tang3",
+      "ramps": [
+        {
+          "id": "cauthang-2-3-flight1",
+          "minX": 1.25,
+          "maxX": 4.0,
+          "minZ": 5.9,
+          "maxZ": 7.1,
+          "yStart": 3.4,
+          "yEnd": 5.1,
+          "axis": "x",
+          "direction": 1,
+          "sourceFloorId": "tang2",
+          "targetFloorId": "tang3"
+        },
+        {
+          "id": "cauthang-2-3-mid",
+          "minX": 4.0,
+          "maxX": 5.0,
+          "minZ": 4.3,
+          "maxZ": 7.1,
+          "yStart": 5.1,
+          "yEnd": 5.1,
+          "axis": "x",
+          "direction": 1,
+          "sourceFloorId": "tang2",
+          "targetFloorId": "tang3"
+        },
+        {
+          "id": "cauthang-2-3-flight2",
+          "minX": 1.25,
+          "maxX": 4.0,
+          "minZ": 4.3,
+          "maxZ": 5.5,
+          "yStart": 5.1,
+          "yEnd": 6.8,
+          "axis": "x",
+          "direction": -1,
+          "sourceFloorId": "tang2",
+          "targetFloorId": "tang3"
+        }
+      ],
+      "atlas": "/tour/cauthang/tang2-3/atlas.webp",
+      "meshes": [
+        {
+          "kind": "box",
+          "bounds": [1.25, 3.332, 5.9, 1.525, 3.57, 7.1],
+          "id": "st23-f1-step-0",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.3595, 3.57, 5.902, 1.4155, 3.72, 5.958],
+          "id": "st23-f1-bal-0-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f1-bal-0-shaft",
+          "kind": "cylinder",
+          "position": [1.3875, 4.0438, 5.93],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6477,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f1-bal-0-bulge",
+          "kind": "cylinder",
+          "position": [1.3875, 4.1216, 5.93],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.525, 3.502, 5.9, 1.8, 3.74, 7.1],
+          "id": "st23-f1-step-1",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.6345, 3.74, 5.902, 1.6905, 3.89, 5.958],
+          "id": "st23-f1-bal-1-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f1-bal-1-shaft",
+          "kind": "cylinder",
+          "position": [1.6625, 4.2154, 5.93],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6508,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f1-bal-1-bulge",
+          "kind": "cylinder",
+          "position": [1.6625, 4.2935, 5.93],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.8, 3.672, 5.9, 2.075, 3.91, 7.1],
+          "id": "st23-f1-step-2",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.9095, 3.91, 5.902, 1.9655, 4.06, 5.958],
+          "id": "st23-f1-bal-2-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f1-bal-2-shaft",
+          "kind": "cylinder",
+          "position": [1.9375, 4.387, 5.93],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.654,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f1-bal-2-bulge",
+          "kind": "cylinder",
+          "position": [1.9375, 4.4655, 5.93],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.075, 3.842, 5.9, 2.35, 4.08, 7.1],
+          "id": "st23-f1-step-3",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.1845, 4.08, 5.902, 2.2405, 4.23, 5.958],
+          "id": "st23-f1-bal-3-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f1-bal-3-shaft",
+          "kind": "cylinder",
+          "position": [2.2125, 4.5586, 5.93],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6571,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f1-bal-3-bulge",
+          "kind": "cylinder",
+          "position": [2.2125, 4.6374, 5.93],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.35, 4.012, 5.9, 2.625, 4.25, 7.1],
+          "id": "st23-f1-step-4",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.4595, 4.25, 5.902, 2.5155, 4.4, 5.958],
+          "id": "st23-f1-bal-4-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f1-bal-4-shaft",
+          "kind": "cylinder",
+          "position": [2.4875, 4.7301, 5.93],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6603,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f1-bal-4-bulge",
+          "kind": "cylinder",
+          "position": [2.4875, 4.8094, 5.93],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.625, 4.182, 5.9, 2.9, 4.42, 7.1],
+          "id": "st23-f1-step-5",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.7345, 4.42, 5.902, 2.7905, 4.57, 5.958],
+          "id": "st23-f1-bal-5-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f1-bal-5-shaft",
+          "kind": "cylinder",
+          "position": [2.7625, 4.9017, 5.93],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6634,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f1-bal-5-bulge",
+          "kind": "cylinder",
+          "position": [2.7625, 4.9813, 5.93],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.9, 4.352, 5.9, 3.175, 4.59, 7.1],
+          "id": "st23-f1-step-6",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.0095, 4.59, 5.902, 3.0655, 4.74, 5.958],
+          "id": "st23-f1-bal-6-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f1-bal-6-shaft",
+          "kind": "cylinder",
+          "position": [3.0375, 5.0733, 5.93],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6666,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f1-bal-6-bulge",
+          "kind": "cylinder",
+          "position": [3.0375, 5.1533, 5.93],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.175, 4.522, 5.9, 3.45, 4.76, 7.1],
+          "id": "st23-f1-step-7",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.2845, 4.76, 5.902, 3.3405, 4.91, 5.958],
+          "id": "st23-f1-bal-7-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f1-bal-7-shaft",
+          "kind": "cylinder",
+          "position": [3.3125, 5.2449, 5.93],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6697,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f1-bal-7-bulge",
+          "kind": "cylinder",
+          "position": [3.3125, 5.3252, 5.93],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.45, 4.692, 5.9, 3.725, 4.93, 7.1],
+          "id": "st23-f1-step-8",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.5595, 4.93, 5.902, 3.6155, 5.08, 5.958],
+          "id": "st23-f1-bal-8-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f1-bal-8-shaft",
+          "kind": "cylinder",
+          "position": [3.5875, 5.4164, 5.93],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6729,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f1-bal-8-bulge",
+          "kind": "cylinder",
+          "position": [3.5875, 5.4972, 5.93],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.725, 4.862, 5.9, 4.0, 5.1, 7.1],
+          "id": "st23-f1-step-9",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.8345, 5.1, 5.902, 3.8905, 5.25, 5.958],
+          "id": "st23-f1-bal-9-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f1-bal-9-shaft",
+          "kind": "cylinder",
+          "position": [3.8625, 5.588, 5.93],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.676,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f1-bal-9-bulge",
+          "kind": "cylinder",
+          "position": [3.8625, 5.6691, 5.93],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f1-soffit",
+          "kind": "ramp",
+          "minX": 1.26,
+          "maxX": 3.99,
+          "minZ": 5.922,
+          "maxZ": 7.088,
+          "yStart": 3.345,
+          "yEnd": 5.045,
+          "axis": "x",
+          "direction": 1,
+          "thickness": 0.24,
+          "uv": [0.391602, 0.004395, 0.889648, 0.253418]
+        },
+        {
+          "id": "st23-f1-handrail",
+          "kind": "box",
+          "position": [2.63, 5.15, 5.93],
+          "size": [3.1906, 0.068, 0.078],
+          "rotation": [0.0, 0.0, 0.5619],
+          "uv": [0.008789, 0.637207, 0.756836, 0.76123]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.0, 4.9, 4.3, 5.0, 5.1, 7.1],
+          "id": "st23-mid-landing",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.005, 4.795, 4.31, 4.98, 4.9, 7.055],
+          "id": "st23-mid-landing-soffit",
+          "uv": [0.391602, 0.004395, 0.889648, 0.253418],
+          "hiddenFaces": ["py", "px"]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.725, 5.032, 4.3, 4.0, 5.27, 5.5],
+          "id": "st23-f2-step-0",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.8345, 5.27, 5.442, 3.8905, 5.42, 5.498],
+          "id": "st23-f2-bal-0-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f2-bal-0-shaft",
+          "kind": "cylinder",
+          "position": [3.8625, 5.747, 5.47],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.654,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f2-bal-0-bulge",
+          "kind": "cylinder",
+          "position": [3.8625, 5.8255, 5.47],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.45, 5.202, 4.3, 3.725, 5.44, 5.5],
+          "id": "st23-f2-step-1",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.5595, 5.44, 5.442, 3.6155, 5.59, 5.498],
+          "id": "st23-f2-bal-1-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f2-bal-1-shaft",
+          "kind": "cylinder",
+          "position": [3.5875, 5.9186, 5.47],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6571,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f2-bal-1-bulge",
+          "kind": "cylinder",
+          "position": [3.5875, 5.9974, 5.47],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.175, 5.372, 4.3, 3.45, 5.61, 5.5],
+          "id": "st23-f2-step-2",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.2845, 5.61, 5.442, 3.3405, 5.76, 5.498],
+          "id": "st23-f2-bal-2-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f2-bal-2-shaft",
+          "kind": "cylinder",
+          "position": [3.3125, 6.0901, 5.47],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6603,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f2-bal-2-bulge",
+          "kind": "cylinder",
+          "position": [3.3125, 6.1694, 5.47],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.9, 5.542, 4.3, 3.175, 5.78, 5.5],
+          "id": "st23-f2-step-3",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.0095, 5.78, 5.442, 3.0655, 5.93, 5.498],
+          "id": "st23-f2-bal-3-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f2-bal-3-shaft",
+          "kind": "cylinder",
+          "position": [3.0375, 6.2617, 5.47],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6634,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f2-bal-3-bulge",
+          "kind": "cylinder",
+          "position": [3.0375, 6.3413, 5.47],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.625, 5.712, 4.3, 2.9, 5.95, 5.5],
+          "id": "st23-f2-step-4",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.7345, 5.95, 5.442, 2.7905, 6.1, 5.498],
+          "id": "st23-f2-bal-4-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f2-bal-4-shaft",
+          "kind": "cylinder",
+          "position": [2.7625, 6.4333, 5.47],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6666,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f2-bal-4-bulge",
+          "kind": "cylinder",
+          "position": [2.7625, 6.5133, 5.47],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.35, 5.882, 4.3, 2.625, 6.12, 5.5],
+          "id": "st23-f2-step-5",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.4595, 6.12, 5.442, 2.5155, 6.27, 5.498],
+          "id": "st23-f2-bal-5-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f2-bal-5-shaft",
+          "kind": "cylinder",
+          "position": [2.4875, 6.6049, 5.47],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6697,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f2-bal-5-bulge",
+          "kind": "cylinder",
+          "position": [2.4875, 6.6852, 5.47],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.075, 6.052, 4.3, 2.35, 6.29, 5.5],
+          "id": "st23-f2-step-6",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.1845, 6.29, 5.442, 2.2405, 6.44, 5.498],
+          "id": "st23-f2-bal-6-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f2-bal-6-shaft",
+          "kind": "cylinder",
+          "position": [2.2125, 6.7764, 5.47],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6729,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f2-bal-6-bulge",
+          "kind": "cylinder",
+          "position": [2.2125, 6.8572, 5.47],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.8, 6.222, 4.3, 2.075, 6.46, 5.5],
+          "id": "st23-f2-step-7",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.9095, 6.46, 5.442, 1.9655, 6.61, 5.498],
+          "id": "st23-f2-bal-7-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f2-bal-7-shaft",
+          "kind": "cylinder",
+          "position": [1.9375, 6.948, 5.47],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.676,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f2-bal-7-bulge",
+          "kind": "cylinder",
+          "position": [1.9375, 7.0291, 5.47],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.525, 6.392, 4.3, 1.8, 6.63, 5.5],
+          "id": "st23-f2-step-8",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.6345, 6.63, 5.442, 1.6905, 6.78, 5.498],
+          "id": "st23-f2-bal-8-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f2-bal-8-shaft",
+          "kind": "cylinder",
+          "position": [1.6625, 7.1196, 5.47],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6792,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f2-bal-8-bulge",
+          "kind": "cylinder",
+          "position": [1.6625, 7.2011, 5.47],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.25, 6.562, 4.3, 1.525, 6.8, 5.5],
+          "id": "st23-f2-step-9",
+          "texture": "/tour/cauthang/tang2-3/granite_stair.webp",
+          "tileSize": [0.6, 0.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.3595, 6.8, 5.442, 1.4155, 6.95, 5.498],
+          "id": "st23-f2-bal-9-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-f2-bal-9-shaft",
+          "kind": "cylinder",
+          "position": [1.3875, 7.2912, 5.47],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.6823,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f2-bal-9-bulge",
+          "kind": "cylinder",
+          "position": [1.3875, 7.373, 5.47],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-f2-soffit",
+          "kind": "ramp",
+          "minX": 1.26,
+          "maxX": 3.99,
+          "minZ": 4.312,
+          "maxZ": 5.476,
+          "yStart": 5.045,
+          "yEnd": 6.745,
+          "axis": "x",
+          "direction": -1,
+          "thickness": 0.255,
+          "uv": [0.391602, 0.004395, 0.889648, 0.253418]
+        },
+        {
+          "id": "st23-f2-handrail",
+          "kind": "box",
+          "position": [2.63, 6.85, 5.47],
+          "size": [3.1906, 0.068, 0.078],
+          "rotation": [0.0, 0.0, -0.5619],
+          "uv": [0.008789, 0.637207, 0.756836, 0.76123]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.225, 3.4, 5.875, 1.335, 3.64, 5.985],
+          "id": "st23-newel-f1-base",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-newel-f1-shaft",
+          "kind": "cylinder",
+          "position": [1.28, 3.96, 5.93],
+          "radiusTop": 0.042,
+          "radiusBottom": 0.048,
+          "height": 0.64,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-f1-neck",
+          "kind": "cylinder",
+          "position": [1.28, 4.3, 5.93],
+          "radiusTop": 0.032,
+          "radiusBottom": 0.042,
+          "height": 0.06,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-f1-finial-b",
+          "kind": "cylinder",
+          "position": [1.28, 4.355, 5.93],
+          "radiusTop": 0.054,
+          "radiusBottom": 0.034,
+          "height": 0.045,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-f1-finial-m",
+          "kind": "cylinder",
+          "position": [1.28, 4.395, 5.93],
+          "radiusTop": 0.054,
+          "radiusBottom": 0.054,
+          "height": 0.038,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-f1-finial-t",
+          "kind": "cylinder",
+          "position": [1.28, 4.432, 5.93],
+          "radiusTop": 0.022,
+          "radiusBottom": 0.054,
+          "height": 0.038,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.925, 5.1, 5.875, 4.035, 5.34, 5.985],
+          "id": "st23-newel-mid1-base",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-newel-mid1-shaft",
+          "kind": "cylinder",
+          "position": [3.98, 5.66, 5.93],
+          "radiusTop": 0.042,
+          "radiusBottom": 0.048,
+          "height": 0.64,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-mid1-neck",
+          "kind": "cylinder",
+          "position": [3.98, 6.0, 5.93],
+          "radiusTop": 0.032,
+          "radiusBottom": 0.042,
+          "height": 0.06,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-mid1-finial-b",
+          "kind": "cylinder",
+          "position": [3.98, 6.055, 5.93],
+          "radiusTop": 0.054,
+          "radiusBottom": 0.034,
+          "height": 0.045,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-mid1-finial-m",
+          "kind": "cylinder",
+          "position": [3.98, 6.095, 5.93],
+          "radiusTop": 0.054,
+          "radiusBottom": 0.054,
+          "height": 0.038,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-mid1-finial-t",
+          "kind": "cylinder",
+          "position": [3.98, 6.132, 5.93],
+          "radiusTop": 0.022,
+          "radiusBottom": 0.054,
+          "height": 0.038,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.925, 5.1, 5.415, 4.035, 5.34, 5.525],
+          "id": "st23-newel-mid2-base",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-newel-mid2-shaft",
+          "kind": "cylinder",
+          "position": [3.98, 5.66, 5.47],
+          "radiusTop": 0.042,
+          "radiusBottom": 0.048,
+          "height": 0.64,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-mid2-neck",
+          "kind": "cylinder",
+          "position": [3.98, 6.0, 5.47],
+          "radiusTop": 0.032,
+          "radiusBottom": 0.042,
+          "height": 0.06,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-mid2-finial-b",
+          "kind": "cylinder",
+          "position": [3.98, 6.055, 5.47],
+          "radiusTop": 0.054,
+          "radiusBottom": 0.034,
+          "height": 0.045,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-mid2-finial-m",
+          "kind": "cylinder",
+          "position": [3.98, 6.095, 5.47],
+          "radiusTop": 0.054,
+          "radiusBottom": 0.054,
+          "height": 0.038,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-mid2-finial-t",
+          "kind": "cylinder",
+          "position": [3.98, 6.132, 5.47],
+          "radiusTop": 0.022,
+          "radiusBottom": 0.054,
+          "height": 0.038,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.225, 6.794, 5.415, 1.335, 7.034, 5.525],
+          "id": "st23-newel-f2-top-base",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-newel-f2-top-shaft",
+          "kind": "cylinder",
+          "position": [1.28, 7.354, 5.47],
+          "radiusTop": 0.042,
+          "radiusBottom": 0.048,
+          "height": 0.64,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-f2-top-neck",
+          "kind": "cylinder",
+          "position": [1.28, 7.694, 5.47],
+          "radiusTop": 0.032,
+          "radiusBottom": 0.042,
+          "height": 0.06,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-f2-top-finial-b",
+          "kind": "cylinder",
+          "position": [1.28, 7.749, 5.47],
+          "radiusTop": 0.054,
+          "radiusBottom": 0.034,
+          "height": 0.045,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-f2-top-finial-m",
+          "kind": "cylinder",
+          "position": [1.28, 7.789, 5.47],
+          "radiusTop": 0.054,
+          "radiusBottom": 0.054,
+          "height": 0.038,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-newel-f2-top-finial-t",
+          "kind": "cylinder",
+          "position": [1.28, 7.826, 5.47],
+          "radiusTop": 0.022,
+          "radiusBottom": 0.054,
+          "height": 0.038,
+          "radialSegments": 10,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.94, 5.97, 5.47, 4.02, 6.04, 5.93],
+          "id": "st23-mid-guardrail",
+          "uv": [0.008789, 0.637207, 0.756836, 0.76123]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.952, 5.1, 5.672, 4.008, 5.25, 5.728],
+          "id": "st23-mid-bal-c-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-mid-bal-c-shaft",
+          "kind": "cylinder",
+          "position": [3.98, 5.61, 5.7],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.72,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-mid-bal-c-bulge",
+          "kind": "cylinder",
+          "position": [3.98, 5.6964, 5.7],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.24, 4.27, 5.47, 1.32, 4.34, 5.93],
+          "id": "st23-landing-guardrail",
+          "uv": [0.008789, 0.637207, 0.756836, 0.76123]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.252, 3.4, 5.592, 1.308, 3.55, 5.648],
+          "id": "st23-land-bal-0-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-land-bal-0-shaft",
+          "kind": "cylinder",
+          "position": [1.28, 3.91, 5.62],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.72,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-land-bal-0-bulge",
+          "kind": "cylinder",
+          "position": [1.28, 3.9964, 5.62],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.252, 3.4, 5.752, 1.308, 3.55, 5.808],
+          "id": "st23-land-bal-1-plinth",
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418],
+          "hiddenFaces": ["ny"]
+        },
+        {
+          "id": "st23-land-bal-1-shaft",
+          "kind": "cylinder",
+          "position": [1.28, 3.91, 5.78],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.72,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "id": "st23-land-bal-1-bulge",
+          "kind": "cylinder",
+          "position": [1.28, 3.9964, 5.78],
+          "radiusTop": 0.029,
+          "radiusBottom": 0.029,
+          "height": 0.11,
+          "radialSegments": 8,
+          "uv": [0.008789, 0.004395, 0.381836, 0.378418]
+        },
+        {
+          "kind": "wall",
+          "start": [4.985, 4.3],
+          "end": [4.985, 7.046],
+          "yMin": 3.4,
+          "yMax": 6.8,
+          "facing": "right",
+          "texture": "/tour/cauthang/tang2-3/stair_wall_plaster.webp",
+          "tileSize": [2.0, 3.4],
+          "id": "st23-wall-east"
+        },
+        {
+          "kind": "wall",
+          "start": [1.25, 4.36],
+          "end": [4.985, 4.36],
+          "yMin": 3.4,
+          "yMax": 6.8,
+          "facing": "right",
+          "texture": "/tour/cauthang/tang2-3/stair_wall_plaster.webp",
+          "tileSize": [2.0, 3.4],
+          "id": "st23-wall-north"
+        },
+        {
+          "kind": "wall",
+          "start": [1.31, 7.046],
+          "end": [4.985, 7.046],
+          "yMin": 3.4,
+          "yMax": 6.8,
+          "facing": "left",
+          "texture": "/tour/cauthang/tang2-3/stair_wall_plaster.webp",
+          "tileSize": [2.0, 3.4],
+          "id": "st23-wall-south"
+        },
+        {
+          "kind": "wall",
+          "start": [1.236, 4.3],
+          "end": [1.236, 7.1],
+          "yMin": 6.58,
+          "yMax": 6.8,
+          "facing": "left",
+          "uv": [0.008789, 0.383301, 0.506836, 0.632324],
+          "id": "st23-ceil-step-fascia"
+        }
+      ],
+      "cutouts": [],
+      "colliders": [
+        {
+          "id": "st23-void-col",
+          "minX": 1.25,
+          "maxX": 4.0,
+          "minY": 1.7,
+          "maxY": 7.4,
+          "minZ": 5.5,
+          "maxZ": 5.9
+        },
+        {
+          "id": "st23-south-wall-col",
+          "minX": 1.25,
+          "maxX": 5.0,
+          "minY": 3.4,
+          "maxY": 7.4,
+          "minZ": 7.04,
+          "maxZ": 7.16
+        }
+      ]
+    }
+  ],
+  "colliders": [
+    {
+      "id": "f2-ext-west",
+      "minX": -0.2,
+      "maxX": 0.0,
+      "minY": 3.4,
+      "maxY": 6.6,
+      "minZ": -0.2,
+      "maxZ": 15.8
+    },
+    {
+      "id": "f2-ext-east",
+      "minX": 5.0,
+      "maxX": 5.2,
+      "minY": 3.4,
+      "maxY": 7.3999999999999995,
+      "minZ": -0.2,
+      "maxZ": 15.8
+    },
+    {
+      "id": "f2-ext-north",
+      "minX": 0.0,
+      "maxX": 5.0,
+      "minY": 3.4,
+      "maxY": 6.6,
+      "minZ": -0.2,
+      "maxZ": 0.0
+    },
+    {
+      "id": "f2-ext-south",
+      "minX": 0.0,
+      "maxX": 5.0,
+      "minY": 3.4,
+      "maxY": 6.6,
+      "minZ": 15.6,
+      "maxZ": 15.8
+    }
+  ]
+}

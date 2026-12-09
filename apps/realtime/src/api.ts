@@ -1,4 +1,11 @@
-import type { Appearance, TrafficViolation, CaveAccount, CaveTransactionAction } from '@cozy/game-data';
+import type {
+  Appearance,
+  CaveAccount,
+  CaveTransactionAction,
+  HorrorCompleteSummary,
+  HorrorEndingKind,
+  TrafficViolation,
+} from '@cozy/game-data';
 
 export interface SessionInfo {
   userId: string;
@@ -111,5 +118,28 @@ export class ApiClient {
 
   reportSecurityEvent(event: SecurityEventPayload) {
     return this.post<{ ok: boolean }>('/internal/security/events', event, 3000);
+  }
+
+  horrorStart(userId: string, opts?: { lobbyCode?: string | null; partySize?: number }) {
+    return this.post<{ runId: string; seed: number; startedAt: string }>('/internal/horror/start', {
+      userId,
+      ...(opts?.lobbyCode !== undefined ? { lobbyCode: opts.lobbyCode } : {}),
+      ...(opts?.partySize !== undefined ? { partySize: opts.partySize } : {}),
+    });
+  }
+
+  horrorComplete(body: {
+    runId: string;
+    userId: string;
+    clearMs: number;
+    caughtCount: number;
+    partySize?: number;
+    ending?: HorrorEndingKind;
+  }) {
+    return this.post<HorrorCompleteSummary>('/internal/horror/complete', body);
+  }
+
+  horrorAbandon(body: { runId: string; userId: string; reason?: string }) {
+    return this.post<{ ok: boolean }>('/internal/horror/abandon', body);
   }
 }

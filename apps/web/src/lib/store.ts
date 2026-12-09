@@ -5,6 +5,13 @@ import {
   type ShadowTierInfo,
   type ZoneId,
 } from '@cozy/game-data';
+import {
+  getNpcDefinition,
+  getShopNpcForPanel,
+  isNpcShopPanel,
+  type NpcMood,
+  type NpcShopPanelId,
+} from '../data/npc-registry';
 import { create } from 'zustand';
 import { localStore, STORAGE_KEYS } from './storage';
 import {
@@ -64,6 +71,7 @@ export type RoomKind =
   | 'showroom'
   | 'apartment'
   | 'company'
+  | 'horror'
   | 'university'
   | 'comga'
   | 'bida'
@@ -105,6 +113,15 @@ export interface DeliveryJob {
   timeLimitMs: number;
 }
 
+export interface ActiveNpcDialogue {
+  npcId: string;
+  pages: string[];
+  pageIndex: number;
+  mood: NpcMood;
+  shopPanel: NpcShopPanelId | null;
+  reactionNonce: number;
+}
+
 export interface BidaOpenIntent {
   tab?: 'lobby' | 'cues' | 'leaderboard' | 'rules';
   tableId?: string;
@@ -116,6 +133,12 @@ export interface CyberOpenIntent {
 }
 
 interface UiState {
+  activeDialogue: ActiveNpcDialogue | null;
+  openNpcDialogue: (npcId: string, opts?: { pages?: string[]; mood?: NpcMood; openShop?: boolean }) => void;
+  advanceNpcDialogue: () => void;
+  reactNpcDialogue: (text: string, mood?: NpcMood) => void;
+  switchDialogueNpc: (npcId: string, opts?: { pages?: string[]; mood?: NpcMood }) => void;
+  closeNpcDialogue: () => void;
   panel: Panel;
   activity: Activity;
   zone: ZoneId | null;
@@ -193,6 +216,29 @@ interface UiState {
 }
 
 let nextId = 1;
+const greetingRotation = new Map<string, number>();
+
+function pickGreetingPages(npcId: string): string[] {
+  const def = getNpcDefinition(npcId);
+  if (!def || def.greetings.length === 0) return ['Xin chào!'];
+  const idx = greetingRotation.get(npcId) ?? 0;
+  greetingRotation.set(npcId, idx + 1);
+  return [...def.greetings[idx % def.greetings.length]!];
+}
+
+function buildShopDialogue(npcId: string, shopPanel: NpcShopPanelId): ActiveNpcDialogue {
+  const def = getNpcDefinition(npcId);
+  const openingLine = def?.shopReactions?.open ?? pickGreetingPages(npcId)[0] ?? 'Mời bạn xem hàng!';
+  return {
+    npcId,
+    pages: [openingLine],
+    pageIndex: 0,
+    mood: def?.defaultMood ?? 'happy',
+    shopPanel,
+    reactionNonce: nextId++,
+  };
+}
+
 const SHOW_FPS_STORAGE_KEY = 'cozy.show_fps';
 
 function readInitialGraphicsQuality(): GraphicsQuality {
@@ -223,6 +269,92 @@ const initialGraphicsQuality = readInitialGraphicsQuality();
 syncDocumentQuality(initialGraphicsQuality);
 
 export const useUi = create<UiState>((set, get) => ({
+  activeDialogue: null,
+  openNpcDialogue: (npcId, opts) =>
+    set((s) => {
+      const def = getNpcDefinition(npcId);
+      if (!def) return s;
+      const shouldOpenShop = Boolean(def.shopPanel && opts?.openShop !== false);
+      const pages = opts?.pages?.length
+        ? [...opts.pages]
+        : shouldOpenShop && def.shopReactions?.open
+          ? [def.shopReactions.open]
+          : pickGreetingPages(npcId);
+      const shopPanel = shouldOpenShop ? (def.shopPanel ?? null) : null;
+      return {
+        activeDialogue: {
+          npcId: def.id,
+          pages,
+          pageIndex: 0,
+          mood: opts?.mood ?? def.defaultMood ?? (shouldOpenShop ? 'happy' : 'neutral'),
+          shopPanel,
+          reactionNonce: nextId++,
+        },
+        ...(shopPanel ? { panel: shopPanel } : {}),
+      };
+    }),
+  advanceNpcDialogue: () =>
+    set((s) => {
+      const d = s.activeDialogue;
+      if (!d) return s;
+      if (d.pageIndex + 1 < d.pages.length) {
+        return {
+          activeDialogue: {
+            ...d,
+            pageIndex: d.pageIndex + 1,
+          },
+        };
+      }
+      if (d.shopPanel) {
+        return s;
+      }
+      return { activeDialogue: null };
+    }),
+  reactNpcDialogue: (text, mood) =>
+    set((s) => {
+      const d = s.activeDialogue;
+      if (!d) return s;
+      return {
+        activeDialogue: {
+          ...d,
+          pages: [text],
+          pageIndex: 0,
+          mood: mood ?? d.mood,
+          reactionNonce: nextId++,
+        },
+      };
+    }),
+  switchDialogueNpc: (npcId, opts) =>
+    set((s) => {
+      const def = getNpcDefinition(npcId);
+      if (!def) return s;
+      const prev = s.activeDialogue;
+      if (prev && prev.npcId === def.id && !opts?.pages) return s;
+      const pages = opts?.pages?.length
+        ? [...opts.pages]
+        : prev?.shopPanel && def.shopReactions?.open
+          ? [def.shopReactions.open]
+          : pickGreetingPages(def.id);
+      return {
+        activeDialogue: {
+          npcId: def.id,
+          pages,
+          pageIndex: 0,
+          mood: opts?.mood ?? def.defaultMood ?? (prev?.shopPanel ? 'happy' : 'neutral'),
+          shopPanel: prev?.shopPanel ?? def.shopPanel ?? null,
+          reactionNonce: nextId++,
+        },
+      };
+    }),
+  closeNpcDialogue: () =>
+    set((s) => {
+      const d = s.activeDialogue;
+      if (!d) return s;
+      return {
+        activeDialogue: null,
+        ...(d.shopPanel && s.panel === d.shopPanel ? { panel: null } : {}),
+      };
+    }),
   shadowTierConfig: null,
   setShadowTierConfig: (shadowTierConfig) => set({ shadowTierConfig }),
   skillKeybinds: loadSkillKeybinds(),
@@ -313,7 +445,29 @@ export const useUi = create<UiState>((set, get) => ({
     return isNaN(v) ? 1 : Math.max(0.5, Math.min(2.5, v));
   })(),
   myUserId: null,
-  setPanel: (panel) => set(panel === 'cybernet' ? { panel } : { panel, cyberIntent: null }),
+  setPanel: (panel) =>
+    set((s) => {
+      const cyberReset = panel === 'cybernet' ? {} : { cyberIntent: null };
+      if (isNpcShopPanel(panel)) {
+        const current = s.activeDialogue;
+        if (current && current.shopPanel === panel) {
+          return { panel, ...cyberReset };
+        }
+        const shopNpc = getShopNpcForPanel(panel);
+        return {
+          panel,
+          ...cyberReset,
+          activeDialogue: buildShopDialogue(shopNpc.id, panel),
+        };
+      }
+      if (panel === null && s.activeDialogue?.shopPanel) {
+        return { panel: null, ...cyberReset, activeDialogue: null };
+      }
+      if (panel !== null && s.activeDialogue) {
+        return { panel, ...cyberReset, activeDialogue: null };
+      }
+      return { panel, ...cyberReset };
+    }),
   setCyberStation: (cyberStation) => {
     if (get().cyberStation !== cyberStation) set({ cyberStation });
   },
@@ -341,6 +495,7 @@ export const useUi = create<UiState>((set, get) => ({
   setRoom: (room) => set({ room }),
   resetSessionState: () =>
     set({
+      activeDialogue: null,
       panel: null,
       activity: null,
       zone: null,

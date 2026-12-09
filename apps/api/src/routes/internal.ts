@@ -8,6 +8,7 @@ import { forbidden, unauthorized } from '../errors.js';
 import { raiseFlag } from '../services/abuse.js';
 import { resolvedAppearance } from '../services/players.js';
 import { caveTransaction } from '../services/cave.js';
+import { abandonHorrorRun, completeHorrorRun, startHorrorRun } from '../services/horror.js';
 import { enforceRateLimit, recordSecurityEvent, resolveClientIp } from '../services/security.js';
 import { timingSafeStringEqual } from '../services/text-sanitize.js';
 
@@ -87,6 +88,48 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
     }
 
     return { ok: true, id: ev.id };
+  });
+
+  app.post('/internal/horror/start', async (req, reply) => {
+    await requireInternal(req, reply, ctx);
+    const body = z
+      .object({
+        userId: z.string().uuid(),
+        lobbyCode: z.string().max(12).nullable().optional(),
+        partySize: z.number().int().min(1).max(4).optional(),
+      })
+      .parse(req.body);
+    return startHorrorRun(ctx, body.userId, {
+      lobbyCode: body.lobbyCode ?? null,
+      partySize: body.partySize,
+    });
+  });
+
+  app.post('/internal/horror/complete', async (req, reply) => {
+    await requireInternal(req, reply, ctx);
+    const body = z
+      .object({
+        runId: z.string().uuid(),
+        userId: z.string().uuid(),
+        clearMs: z.number().min(0).max(86_400_000),
+        caughtCount: z.number().int().min(0).max(1000),
+        partySize: z.number().int().min(1).max(4).optional(),
+        ending: z.enum(['neighbor_rescue', 'demon_sealed']).optional(),
+      })
+      .parse(req.body);
+    return completeHorrorRun(ctx, body);
+  });
+
+  app.post('/internal/horror/abandon', async (req, reply) => {
+    await requireInternal(req, reply, ctx);
+    const body = z
+      .object({
+        runId: z.string().uuid(),
+        userId: z.string().uuid(),
+        reason: z.string().max(80).optional(),
+      })
+      .parse(req.body);
+    return abandonHorrorRun(ctx, body);
   });
 
   app.post('/internal/cave', async (req, reply) => {

@@ -571,7 +571,10 @@ fs.mkdirSync(previewDir, { recursive: true });
 const webReq = createRequire(path.resolve(import.meta.dirname, '../../apps/web/package.json'));
 const { chromium } = webReq('@playwright/test');
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+  headless: true,
+  ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
+});
 try {
   const page = await browser.newPage({ viewport: { width: 1240, height: 1754 } });
   await page.setContent(html, { waitUntil: 'load' });

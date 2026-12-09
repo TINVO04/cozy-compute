@@ -1,0 +1,266 @@
+{
+  "roomId": "hanh-lang-cau-thang-t3",
+  "floorId": "tang3",
+  "description": "4-corner perspective rectification specs for Floor 3 Stair Landing & Corridor (Sảnh cầu thang & Hành lang Tầng 3)",
+  "sources": {
+    "satcauthang2": {
+      "path": "vietdevpro/tang3/satcauthang2.jpg",
+      "profile": "none"
+    },
+    "dev1": {
+      "path": "vietdevpro/tang3/phonghoc3canhcauthang.jpg",
+      "profile": "none"
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 85
+  },
+  "atlasPatches": [
+    {
+      "id": "door_6panel_full",
+      "source": "satcauthang2",
+      "corners": [
+        [966, 578],
+        [1244, 574],
+        [1224, 1204],
+        [974, 1205]
+      ],
+      "size": [384, 768]
+    },
+    {
+      "id": "door_6panel_leaf",
+      "source": "satcauthang2",
+      "corners": [
+        [998, 608],
+        [1214, 605],
+        [1198, 1198],
+        [998, 1200]
+      ],
+      "size": [384, 768]
+    },
+    {
+      "id": "corridor_end_upper",
+      "source": "satcauthang2",
+      "corners": [
+        [945, 315],
+        [1335, 310],
+        [1325, 572],
+        [948, 576]
+      ],
+      "size": [384, 256]
+    },
+    {
+      "id": "corridor_ceiling_grid",
+      "source": "satcauthang2",
+      "corners": [
+        [975, 42],
+        [1345, 42],
+        [1315, 295],
+        [990, 295]
+      ],
+      "size": [512, 768],
+      "flattenLighting": 0.35,
+      "gain": 1.48,
+      "gamma": 0.78,
+      "sat_scale": 0.12
+    },
+    {
+      "id": "window_corridor_int",
+      "source": "satcauthang2",
+      "corners": [
+        [852, 448],
+        [902, 505],
+        [904, 1002],
+        [860, 1040]
+      ],
+      "size": [256, 512]
+    },
+    {
+      "id": "doorframe_wood_dark",
+      "source": "satcauthang2",
+      "corners": [
+        [595, 50],
+        [670, 50],
+        [705, 1800],
+        [630, 1800]
+      ],
+      "size": [128, 512]
+    },
+    {
+      "id": "lavie_disp_side",
+      "source": "satcauthang2",
+      "corners": [
+        [1472, 1138],
+        [1686, 1134],
+        [1638, 1826],
+        [1458, 1830]
+      ],
+      "size": [256, 512]
+    },
+    {
+      "id": "lavie_disp_front",
+      "source": "satcauthang2",
+      "corners": [
+        [1400, 1112],
+        [1468, 1138],
+        [1455, 1830],
+        [1394, 1775]
+      ],
+      "size": [192, 512]
+    },
+    {
+      "id": "lavie_disp_top",
+      "source": "satcauthang2",
+      "corners": [
+        [1490, 1145],
+        [1660, 1145],
+        [1660, 1210],
+        [1490, 1210]
+      ],
+      "size": [192, 192]
+    },
+    {
+      "id": "corridor_mat",
+      "source": "satcauthang2",
+      "corners": [
+        [1128, 1712],
+        [1354, 1705],
+        [1474, 1884],
+        [1222, 1898]
+      ],
+      "size": [384, 256]
+    },
+    {
+      "id": "corridor_column_white",
+      "source": "satcauthang2",
+      "corners": [
+        [1535, 10],
+        [1670, 10],
+        [1635, 800],
+        [1500, 800]
+      ],
+      "size": [192, 512],
+      "flattenLighting": 0.2
+    },
+    {
+      "id": "corridor_stair_wall_left",
+      "source": "dev1",
+      "corners": [
+        [1195, 40],
+        [1430, 40],
+        [1430, 1362],
+        [1195, 1362]
+      ],
+      "size": [384, 768],
+      "flattenLighting": 0.35
+    },
+    {
+      "id": "landing_ceiling_clean",
+      "source": "dev1",
+      "corners": [
+        [1210, 45],
+        [1420, 45],
+        [1420, 280],
+        [1210, 280]
+      ],
+      "size": [256, 256],
+      "flattenLighting": 0.45,
+      "gain": 1.06
+    },
+    {
+      "id": "corridor_light_tube",
+      "source": "satcauthang2",
+      "corners": [
+        [1360, 105],
+        [1470, 105],
+        [1470, 295],
+        [1360, 295]
+      ],
+      "size": [128, 256]
+    },
+    {
+      "id": "lavie_jug_wrap",
+      "source": "satcauthang2",
+      "corners": [
+        [1492, 822],
+        [1670, 822],
+        [1666, 1096],
+        [1492, 1096]
+      ],
+      "size": [512, 384]
+    },
+    {
+      "id": "lavie_jug_top_blue",
+      "source": "satcauthang2",
+      "corners": [
+        [1498, 828],
+        [1655, 828],
+        [1655, 905],
+        [1498, 905]
+      ],
+      "size": [192, 128],
+      "flattenLighting": 0.25
+    },
+    {
+      "id": "lavie_cup_blue",
+      "source": "satcauthang2",
+      "corners": [
+        [1454, 1046],
+        [1498, 1046],
+        [1496, 1120],
+        [1456, 1120]
+      ],
+      "size": [96, 128]
+    },
+    {
+      "id": "blue_bottle_body",
+      "source": "satcauthang2",
+      "corners": [
+        [1282, 1425],
+        [1394, 1425],
+        [1390, 1638],
+        [1282, 1638]
+      ],
+      "size": [256, 256]
+    }
+  ],
+  "standaloneTextures": [
+    {
+      "id": "floor_beige_corridor",
+      "filename": "floor_beige_corridor.webp",
+      "source": "dev1",
+      "corners": [
+        [1335, 1945],
+        [1825, 1945],
+        [1845, 2495],
+        [1340, 2500]
+      ],
+      "size": [512, 512],
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": true,
+      "flattenLighting": 0.22,
+      "quality": 85
+    },
+    {
+      "id": "wall_corridor_cool",
+      "filename": "wall_corridor_cool.webp",
+      "source": "dev1",
+      "corners": [
+        [1195, 40],
+        [1430, 40],
+        [1430, 1362],
+        [1195, 1362]
+      ],
+      "size": [384, 768],
+      "seamless": true,
+      "mirrorX": true,
+      "flattenLighting": 0.35,
+      "quality": 84
+    }
+  ],
+  "cutouts": []
+}

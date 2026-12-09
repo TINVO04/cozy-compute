@@ -1,0 +1,264 @@
+{
+  "roomId": "hanh-lang-cau-thang-t2",
+  "floorId": "tang2",
+  "description": "4-corner homography specs for Floor 2 Stair Landing & Corridor (Sảnh cầu thang & Hành lang Tầng 2)",
+  "sources": {
+    "corridor": {
+      "path": "vietdevpro/tang2/satcauthang2nhinquatrai.jpg",
+      "profile": "none",
+      "gain": 1.06,
+      "gamma": 0.94
+    },
+    "landing": {
+      "path": "vietdevpro/cauthang/cauthang3-2.jpg",
+      "profile": "stair_mild_cyan"
+    }
+  },
+  "atlas": {
+    "filename": "atlas.webp",
+    "maxSize": 2048,
+    "padding": 4,
+    "quality": 85
+  },
+  "standaloneTextures": [
+    {
+      "id": "floor_corridor",
+      "filename": "floor_corridor.webp",
+      "source": "corridor",
+      "corners": [
+        [915, 1680],
+        [1395, 1680],
+        [1555, 2365],
+        [695, 2365]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.45,
+      "seamless": true,
+      "mirrorX": false,
+      "mirrorY": false,
+      "quality": 85
+    },
+    {
+      "id": "corridor_rtile",
+      "filename": "corridor_rtile.webp",
+      "source": "corridor",
+      "corners": [
+        [1550, 1345],
+        [1890, 1465],
+        [1890, 2240],
+        [1545, 1685]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.45,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": false,
+      "quality": 85
+    },
+    {
+      "id": "corridor_upper_wall",
+      "filename": "corridor_upper_wall.webp",
+      "source": "corridor",
+      "corners": [
+        [1540, 80],
+        [1910, 40],
+        [1910, 990],
+        [1540, 965]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.55,
+      "seamless": true,
+      "mirrorX": false,
+      "mirrorY": false,
+      "quality": 84
+    },
+    {
+      "id": "corridor_marble_wainscot",
+      "filename": "corridor_marble_wainscot.webp",
+      "source": "landing",
+      "corners": [
+        [462, 540],
+        [575, 546],
+        [634, 1138],
+        [568, 1138]
+      ],
+      "size": [256, 512],
+      "flattenLighting": 0.28,
+      "seamless": true,
+      "mirrorX": true,
+      "mirrorY": false,
+      "quality": 85
+    }
+  ],
+  "atlasPatches": [
+    {
+      "id": "wood_door_leaf",
+      "source": "corridor",
+      "corners": [
+        [1158, 610],
+        [1325, 516],
+        [1254, 1368],
+        [1118, 1296]
+      ],
+      "size": [384, 768],
+      "gain": 1.38,
+      "gamma": 0.78
+    },
+    {
+      "id": "wood_door_frame",
+      "source": "corridor",
+      "corners": [
+        [948, 474],
+        [974, 472],
+        [972, 1388],
+        [948, 1388]
+      ],
+      "size": [96, 512],
+      "gain": 1.32,
+      "gamma": 0.8
+    },
+    {
+      "id": "mat_brown_wc",
+      "source": "corridor",
+      "corners": [
+        [920, 1472],
+        [1062, 1476],
+        [1012, 1618],
+        [848, 1608]
+      ],
+      "size": [256, 192]
+    },
+    {
+      "id": "trash_bin_front",
+      "source": "corridor",
+      "corners": [
+        [702, 1600],
+        [826, 1600],
+        [820, 1838],
+        [710, 1838]
+      ],
+      "size": [192, 256]
+    },
+    {
+      "id": "trash_bin_top",
+      "source": "corridor",
+      "corners": [
+        [698, 1572],
+        [830, 1572],
+        [826, 1625],
+        [700, 1625]
+      ],
+      "size": [192, 128]
+    },
+    {
+      "id": "cb_box_switches",
+      "source": "landing",
+      "corners": [
+        [204, 418],
+        [364, 392],
+        [386, 568],
+        [224, 598]
+      ],
+      "size": [320, 256],
+      "wb_bgr": [1.06, 1.03, 0.88],
+      "gain": 0.94,
+      "gamma": 1.06
+    },
+    {
+      "id": "pillar_marble_cap",
+      "source": "corridor",
+      "corners": [
+        [578, 995],
+        [718, 972],
+        [728, 1050],
+        [588, 1072]
+      ],
+      "size": [256, 96]
+    },
+    {
+      "id": "pillar_marble_face",
+      "source": "corridor",
+      "corners": [
+        [595, 1055],
+        [722, 1030],
+        [762, 1875],
+        [648, 1965]
+      ],
+      "size": [256, 640]
+    },
+    {
+      "id": "ceiling_corridor",
+      "source": "corridor",
+      "corners": [
+        [750, 20],
+        [1420, 20],
+        [1360, 380],
+        [880, 380]
+      ],
+      "size": [512, 512],
+      "flattenLighting": 0.45,
+      "gain": 1.12
+    },
+    {
+      "id": "wc_door_white_frame",
+      "source": "corridor",
+      "corners": [
+        [758, 565],
+        [818, 572],
+        [848, 1412],
+        [790, 1412]
+      ],
+      "size": [96, 512]
+    },
+    {
+      "id": "back_door_dark_frame",
+      "source": "landing",
+      "corners": [
+        [565, 40],
+        [620, 55],
+        [750, 1140],
+        [705, 1140]
+      ],
+      "size": [96, 512]
+    },
+    {
+      "id": "white_column_trim",
+      "source": "corridor",
+      "corners": [
+        [1368, 480],
+        [1485, 455],
+        [1422, 1455],
+        [1322, 1438]
+      ],
+      "size": [128, 512],
+      "flattenLighting": 0.2
+    }
+  ],
+  "cutouts": [
+    {
+      "id": "mat_green_floral",
+      "filename": "mat_green_floral.webp",
+      "source": "landing",
+      "corners": [
+        [568, 1415],
+        [875, 1400],
+        [786, 1556],
+        [526, 1522]
+      ],
+      "size": [320, 224],
+      "maskMode": "polygon",
+      "maskParams": {
+        "normalized": true,
+        "points": [
+          [0.03, 0.04],
+          [0.97, 0.04],
+          [0.95, 0.72],
+          [0.72, 0.96],
+          [0.04, 0.96]
+        ],
+        "featherPx": 1.2
+      },
+      "quality": 85
+    }
+  ]
+}

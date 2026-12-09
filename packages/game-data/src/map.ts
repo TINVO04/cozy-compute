@@ -1722,6 +1722,7 @@ export function getTownReturnSpawn(from?: string): { x: number; y: number } {
       return { x: 5 * TILE, y: 26.5 * TILE };
     case 'cafe':
       return { x: 7 * TILE, y: 8.5 * TILE };
+    case 'horror':
     case 'vietprodev':
     case 'company':
       return { x: 13 * TILE, y: 8.5 * TILE };

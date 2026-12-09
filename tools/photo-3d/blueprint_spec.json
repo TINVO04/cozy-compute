@@ -1,0 +1,1325 @@
+{
+  "version": 1,
+  "meta": {
+    "buildingName": "Văn phòng VietProDev / SIED — Nhà phố 3 tầng",
+    "address": "KDC Phú Gia 2, Biên Hòa, Đồng Nai",
+    "authoritativeBlueprint": "vietdevpro/so-do-mat-bang-3-tang.svg",
+    "svgScalePxPerMeter": 80.0,
+    "svgToWorldFormula": "worldX = svgX / 80.0, worldZ = svgY / 80.0 (zero mirroring; +X is right when facing -Z from front entrance)",
+    "coordinateSystem": {
+      "handedness": "right-handed Y-up (Three.js)",
+      "unit": "1 unit = 1.0 meter",
+      "xAxis": "0.0 (left exterior wall Axis A) -> 5.0 (right exterior wall Axis B)",
+      "yAxis": "elevation: Floor 1 = 0.0, Floor 2 = 3.4, Floor 3 = 6.8, Rooftop = 10.2",
+      "zAxis": "0.0 (back exterior wall Axis 1) -> 14.8 (Floor 1 front Axis 4) / 15.6 (Floor 2 & 3 front Axis 4)"
+    },
+    "cameraConvention": {
+      "rotationOrder": "YXZ",
+      "spawnPoint": "Player FOOT position (x, y, z); camera eye is at (x, y + eyeHeight, z)",
+      "eyeHeight": 1.6,
+      "playerRadius": 0.25,
+      "defaultFov": 65,
+      "yawZero": "looks along -Z (from front entrance into building toward back wall)",
+      "yawPi": "looks along +Z (from back toward front entrance)",
+      "yawNegHalfPi": "looks along +X (right, e.g. up Flight 1 stairs or into WC/Dev room)",
+      "yawPosHalfPi": "looks along -X (left, e.g. up Flight 2 stairs from mid-landing)",
+      "forwardVector": "(-cos(pitch) * sin(yaw), sin(pitch), -cos(pitch) * cos(yaw))"
+    },
+    "uvConvention": "Normalized TOP-LEFT image-space [u0, v0, u1, v1] matching OpenCV/Pillow; FloorBuilder flips v -> 1 - v automatically."
+  },
+  "building": {
+    "interiorWidthX": 5.0,
+    "floor1DepthZ": 14.8,
+    "floor1PorchZ": [14.8, 15.6],
+    "floor2DepthZ": 15.6,
+    "floor3DepthZ": 15.6,
+    "floorToFloorHeight": 3.4,
+    "slabThickness": 0.2,
+    "clearCeilingHeight": 3.2,
+    "exteriorWallThickness": 0.2,
+    "interiorWallThickness": 0.12,
+    "stairwell": {
+      "minX": 1.25,
+      "maxX": 5.0,
+      "minZ": 4.3,
+      "maxZ": 7.1,
+      "flight1": {
+        "minX": 1.25,
+        "maxX": 4.0,
+        "minZ": 5.9,
+        "maxZ": 7.1,
+        "axis": "x",
+        "direction": 1,
+        "risers": 10,
+        "riserHeight": 0.17,
+        "treadDepth": 0.275,
+        "deltaY": 1.7
+      },
+      "midLanding": {
+        "minX": 4.0,
+        "maxX": 5.0,
+        "minZ": 4.3,
+        "maxZ": 7.1,
+        "deltaY": 1.7
+      },
+      "flight2": {
+        "minX": 1.25,
+        "maxX": 4.0,
+        "minZ": 4.3,
+        "maxZ": 5.5,
+        "axis": "x",
+        "direction": -1,
+        "risers": 10,
+        "riserHeight": 0.17,
+        "treadDepth": 0.275,
+        "deltaY": 1.7
+      },
+      "centralVoid": {
+        "minX": 1.25,
+        "maxX": 4.0,
+        "minZ": 5.5,
+        "maxZ": 5.9
+      }
+    }
+  },
+  "skyColor": "#74B3D6",
+  "defaultFloorId": "tang1",
+  "defaultRoomId": "mat-tien-cong-ty",
+  "floors": [
+    {
+      "id": "tang1",
+      "folderName": "tang1",
+      "displayName": "Tầng 1 (Trệt)",
+      "elevationY": 0.0,
+      "ceilingHeight": 3.2,
+      "slabThickness": 0.2,
+      "depthZ": 14.8,
+      "exteriorDepthZ": 23.8,
+      "spawn": {
+        "x": 2.5,
+        "y": 0.0,
+        "z": 23.0,
+        "yaw": 0.0,
+        "pitch": 0.36,
+        "fov": 72
+      },
+      "rooms": [
+        {
+          "id": "mat-tien-cong-ty",
+          "folderName": "tang1",
+          "displayName": "Mặt tiền Công Ty VietProDev",
+          "status": "done",
+          "mainPhoto": "vietdevpro/matngoaicongty.jpg",
+          "sourcePhotos": ["vietdevpro/matngoaicongty.jpg"],
+          "bounds": {
+            "minX": -1.0,
+            "maxX": 6.0,
+            "minZ": 14.8,
+            "maxZ": 23.8,
+            "floorY": 0.0,
+            "ceilingY": 10.65
+          },
+          "visualExtent": {
+            "minX": -7.5,
+            "maxX": 12.5,
+            "minY": 0.0,
+            "maxY": 11.4,
+            "minZ": 14.8,
+            "maxZ": 23.8
+          },
+          "spawn": {
+            "x": 2.5,
+            "y": 0.0,
+            "z": 23.0,
+            "yaw": 0.0,
+            "pitch": 0.36,
+            "fov": 72
+          },
+          "openings": [
+            {
+              "id": "cua-kinh-doi-tu-dong",
+              "type": "animated-double-clear-glass-door",
+              "wall": "z=14.80",
+              "xRange": [1.65, 3.35],
+              "yRange": [0.0, 2.4],
+              "walkableClearX": [1.65, 3.35],
+              "connectsTo": "phong-tiep-khach-hop"
+            }
+          ],
+          "animatedDoorsSpec": [
+            {
+              "id": "entrance-glass-door-left",
+              "pivot": [1.65, 0.0, 14.8],
+              "closedAngle": 0.0,
+              "openAngle": 1.48,
+              "leafWidth": 0.85,
+              "leafHeight": 2.4,
+              "triggerCenter": [2.5, 0.0, 14.8],
+              "triggerRadius": 2.1,
+              "localSpace": false,
+              "note": "Closed at exterior spawn matching matngoaicongty.jpg; +1.48 rad swings inward (-Z) ~85 deg"
+            },
+            {
+              "id": "entrance-glass-door-right",
+              "pivot": [3.35, 0.0, 14.8],
+              "closedAngle": 0.0,
+              "openAngle": -1.48,
+              "leafWidth": 0.85,
+              "leafHeight": 2.4,
+              "triggerCenter": [2.5, 0.0, 14.8],
+              "triggerRadius": 2.1,
+              "localSpace": false,
+              "note": "Closed at exterior spawn matching matngoaicongty.jpg; -1.48 rad swings inward (-Z) ~85 deg"
+            }
+          ],
+          "furniture": [
+            { "id": "tru-den-trai", "kind": "box", "bounds": [0.0, 0.0, 14.7, 0.95, 3.15, 14.96] },
+            { "id": "tru-den-phai", "kind": "box", "bounds": [4.05, 0.0, 14.7, 5.0, 3.15, 14.96] },
+            {
+              "id": "kinh-ben-trai",
+              "kind": "transparent-quad",
+              "bounds": [0.95, 0.0, 14.8, 1.65, 2.4, 14.82]
+            },
+            {
+              "id": "kinh-ben-phai",
+              "kind": "transparent-quad",
+              "bounds": [3.35, 0.0, 14.8, 4.05, 2.4, 14.82]
+            },
+            {
+              "id": "kinh-tran-cua",
+              "kind": "transparent-quad",
+              "bounds": [0.95, 2.4, 14.8, 4.05, 3.0, 14.82]
+            },
+            { "id": "mai-hien-xam", "kind": "box", "bounds": [-0.15, 3.1, 14.8, 5.15, 3.32, 15.85] },
+            {
+              "id": "bien-hieu-vietprodev",
+              "kind": "box",
+              "bounds": [-0.15, 3.35, 15.62, 5.15, 4.28, 15.84]
+            },
+            {
+              "id": "lan-can-go-t2",
+              "kind": "cutout-or-slats",
+              "bounds": [0.1, 4.28, 15.65, 4.9, 5.52, 15.8]
+            },
+            { "id": "san-ban-cong-t3", "kind": "box", "bounds": [-0.1, 6.72, 15.6, 5.1, 7.0, 16.05] },
+            {
+              "id": "lan-can-kinh-t3",
+              "kind": "transparent-box",
+              "bounds": [0.25, 7.0, 15.65, 4.75, 8.0, 15.75]
+            },
+            { "id": "dam-den-t3", "kind": "box", "bounds": [0.65, 9.35, 15.35, 3.45, 9.72, 15.58] },
+            { "id": "tuong-canh-trai", "kind": "box", "bounds": [-0.45, 0.0, 14.7, 0.05, 10.4, 16.0] },
+            { "id": "tuong-canh-phai", "kind": "box", "bounds": [4.95, 0.0, 14.7, 5.45, 10.4, 16.0] },
+            { "id": "nha-hang-xom-trai", "kind": "box", "bounds": [-5.5, 0.0, 14.6, -0.45, 9.4, 15.6] },
+            { "id": "nha-hang-xom-phai", "kind": "box", "bounds": [5.45, 0.0, 14.6, 10.5, 9.4, 15.6] },
+            {
+              "id": "xe-may-dien-trai",
+              "kind": "cutout-or-box",
+              "bounds": [0.35, 0.0, 16.5, 1.35, 1.18, 18.1]
+            },
+            {
+              "id": "chau-cay-xanh-phai",
+              "kind": "cutout-or-box",
+              "bounds": [3.85, 0.0, 16.8, 4.65, 1.05, 17.6]
+            }
+          ]
+        },
+        {
+          "id": "phong-tiep-khach-hop",
+          "folderName": "tang1",
+          "displayName": "Phòng tiếp khách & họp (Văn phòng SIED)",
+          "status": "done",
+          "mainPhoto": "vietdevpro/tang1/cửa nhìn vào.jpg",
+          "sourcePhotos": ["vietdevpro/tang1/cửa nhìn vào.jpg", "vietdevpro/matngoaicongty.jpg"],
+          "bounds": {
+            "minX": 0.0,
+            "maxX": 5.0,
+            "minZ": 7.1,
+            "maxZ": 14.8,
+            "floorY": 0.0,
+            "ceilingY": 3.2
+          },
+          "spawn": {
+            "x": 1.95,
+            "y": 0.0,
+            "z": 14.3,
+            "yaw": -0.0555,
+            "pitch": -0.007,
+            "fov": 65
+          },
+          "openings": [
+            {
+              "id": "cua-chinh-mat-tien",
+              "type": "animated-double-clear-glass-door",
+              "wall": "z=14.80",
+              "xRange": [1.65, 3.35],
+              "sidelightRanges": [
+                [0.95, 1.65],
+                [3.35, 4.05]
+              ],
+              "transomYRange": [2.4, 3.0],
+              "yRange": [0.0, 2.4],
+              "connectsTo": "mat-tien-cong-ty"
+            },
+            {
+              "id": "cua-lua-sanh-thang",
+              "type": "sliding-aluminum-door",
+              "wall": "z=7.10",
+              "xRange": [0.14, 1.32],
+              "yRange": [0.0, 2.1],
+              "walkableClearX": [0.18, 1.24],
+              "connectsTo": "sanh-cau-thang-t1"
+            }
+          ],
+          "furniture": [
+            { "id": "vach-go-cnc", "kind": "cutout", "bounds": [0.0, 0.0, 12.3, 1.18, 3.15, 12.44] },
+            {
+              "id": "ban-tho-ong-dia",
+              "kind": "cutout-or-box",
+              "bounds": [0.12, 0.0, 12.5, 1.04, 1.15, 13.28]
+            },
+            {
+              "id": "sofa-3-cho",
+              "kind": "box",
+              "bounds": [1.42, 0.0, 11.0, 2.3, 0.9, 13.25],
+              "facing": "+x"
+            },
+            { "id": "ban-tra-kinh", "kind": "box", "bounds": [2.85, 0.0, 11.6, 3.9, 0.46, 13.1] },
+            { "id": "don-sofa", "kind": "box", "bounds": [3.08, 0.0, 10.98, 3.63, 0.42, 11.4] },
+            {
+              "id": "sofa-phai",
+              "kind": "box",
+              "bounds": [4.22, 0.0, 11.65, 4.94, 0.85, 13.05],
+              "facing": "-x"
+            },
+            { "id": "ban-hop", "kind": "box", "bounds": [2.4, 0.0, 8.15, 4.05, 0.75, 10.05] },
+            {
+              "id": "ghe-hop-bac",
+              "kind": "box",
+              "bounds": [3.0, 0.0, 7.66, 3.44, 0.95, 8.08],
+              "facing": "+z"
+            },
+            {
+              "id": "ghe-hop-trai-1",
+              "kind": "box",
+              "bounds": [1.91, 0.0, 8.28, 2.33, 0.95, 8.72],
+              "facing": "+x"
+            },
+            {
+              "id": "ghe-hop-trai-2",
+              "kind": "box",
+              "bounds": [1.91, 0.0, 8.88, 2.33, 0.95, 9.32],
+              "facing": "+x"
+            },
+            {
+              "id": "ghe-hop-trai-3",
+              "kind": "box",
+              "bounds": [1.91, 0.0, 9.48, 2.33, 0.95, 9.92],
+              "facing": "+x"
+            },
+            {
+              "id": "ghe-hop-phai-1",
+              "kind": "box",
+              "bounds": [4.12, 0.0, 8.48, 4.54, 0.95, 8.92],
+              "facing": "-x"
+            },
+            {
+              "id": "ghe-hop-phai-2",
+              "kind": "box",
+              "bounds": [4.12, 0.0, 9.28, 4.54, 0.95, 9.72],
+              "facing": "-x"
+            },
+            {
+              "id": "binh-nuoc-t1",
+              "kind": "cutout-or-cylinder",
+              "bounds": [0.13, 0.0, 7.59, 0.51, 1.12, 7.97]
+            },
+            {
+              "id": "may-lanh-t1",
+              "kind": "box",
+              "bounds": [0.0, 2.45, 7.25, 0.25, 2.75, 8.1],
+              "note": "Mounted on left wall X=0 in real photo"
+            }
+          ]
+        },
+        {
+          "id": "sanh-cau-thang-t1",
+          "folderName": "cauthang",
+          "displayName": "Sảnh cầu thang Tầng 1 & WC 1 (Gầm thang)",
+          "status": "done",
+          "statusNote": "WC 1 gầm thang chưa có ảnh nội thất (chỉ thấy cửa kính mờ hé mở).",
+          "mainPhoto": "vietdevpro/cauthang/cauthang1-2.jpg",
+          "sourcePhotos": ["vietdevpro/cauthang/cauthang1-2.jpg", "vietdevpro/cauthang/cauthang2-1.jpg"],
+          "bounds": {
+            "minX": 0.0,
+            "maxX": 5.0,
+            "minZ": 4.3,
+            "maxZ": 7.1,
+            "floorY": 0.0,
+            "ceilingY": 3.2
+          },
+          "spawn": {
+            "x": 0.65,
+            "y": 0.0,
+            "z": 6.45,
+            "yaw": -1.561,
+            "pitch": 0.142,
+            "fov": 65
+          },
+          "secondaryCameraPoses": [
+            {
+              "id": "cauthang2-1-ref",
+              "photo": "vietdevpro/cauthang/cauthang2-1.jpg",
+              "spawn": { "x": 4.35, "y": 1.7, "z": 4.9, "yaw": 1.5708, "pitch": 0.2, "fov": 65 }
+            }
+          ],
+          "openings": [
+            {
+              "id": "cua-lua-vao-sied",
+              "type": "sliding-aluminum-door",
+              "wall": "z=7.10",
+              "xRange": [0.14, 1.32],
+              "yRange": [0.0, 2.1],
+              "connectsTo": "phong-tiep-khach-hop"
+            },
+            {
+              "id": "loi-thong-bep-t1",
+              "type": "open-passage",
+              "wall": "z=4.30",
+              "xRange": [0.0, 1.25],
+              "yRange": [0.0, 3.0],
+              "connectsTo": "khu-bep-phong-sau"
+            },
+            {
+              "id": "cua-wc1-gam-thang",
+              "type": "frosted-glass-door-ajar",
+              "wall": "x=3.40",
+              "zRange": [4.44, 5.2],
+              "yRange": [0.0, 2.0],
+              "blocked": true,
+              "note": "No interior WC 1 photo; block entry with collider behind ajar door"
+            }
+          ],
+          "furniture": [
+            { "id": "bang-vietprodev", "kind": "quad", "bounds": [1.25, 0.15, 4.32, 3.38, 2.45, 4.34] },
+            { "id": "wc1-gam-thang-box", "kind": "blocked-zone", "bounds": [3.4, 0.0, 4.3, 5.0, 2.2, 5.68] },
+            {
+              "id": "bac-da-nguong-t1",
+              "kind": "box",
+              "bounds": [0.0, 0.0, 5.7, 1.25, 0.015, 5.82],
+              "note": "Visual granite strip representing +1 step without walk snag"
+            }
+          ]
+        },
+        {
+          "id": "khu-bep-phong-sau",
+          "folderName": "tang1",
+          "displayName": "Khu bếp & Phòng sau (Pantry)",
+          "status": "done",
+          "statusNote": "Ảnh gốc tối và ám xanh cyan — đã cân bằng trắng & nâng sáng toàn cục.",
+          "mainPhoto": "vietdevpro/tang1/satcauthangnhinxuongcuoiphong.jpg",
+          "sourcePhotos": ["vietdevpro/tang1/satcauthangnhinxuongcuoiphong.jpg"],
+          "bounds": {
+            "minX": 0.0,
+            "maxX": 5.0,
+            "minZ": 0.0,
+            "maxZ": 4.3,
+            "floorY": 0.0,
+            "ceilingY": 3.2
+          },
+          "spawn": {
+            "x": 0.9,
+            "y": 0.0,
+            "z": 4.2,
+            "yaw": -0.352,
+            "pitch": -0.047,
+            "fov": 68
+          },
+          "openings": [
+            {
+              "id": "loi-thong-sanh-thang-t1",
+              "type": "open-passage",
+              "wall": "z=4.30",
+              "xRange": [0.0, 1.25],
+              "yRange": [0.0, 3.0],
+              "connectsTo": "sanh-cau-thang-t1"
+            },
+            {
+              "id": "cua-hau-kinh-xanh",
+              "type": "double-glass-door-closed",
+              "wall": "z=0.00",
+              "xRange": [0.65, 2.35],
+              "yRange": [0.0, 2.15],
+              "connectsTo": "exterior-back"
+            }
+          ],
+          "furniture": [
+            { "id": "hop-cua-cuon", "kind": "box", "bounds": [0.55, 2.15, 0.0, 2.45, 2.65, 0.28] },
+            { "id": "tu-lanh", "kind": "box", "bounds": [0.05, 0.0, 3.02, 0.81, 1.72, 3.82] },
+            {
+              "id": "binh-nuoc-bep",
+              "kind": "cutout-or-cylinder",
+              "bounds": [0.16, 0.0, 3.9, 0.48, 0.52, 4.22]
+            },
+            { "id": "ban-go-ke", "kind": "box", "bounds": [2.58, 0.0, 0.08, 3.86, 1.55, 0.8] },
+            { "id": "bang-di-dong", "kind": "box-or-cutout", "bounds": [3.42, 0.0, 1.0, 3.72, 1.85, 2.05] },
+            { "id": "ban-bep", "kind": "box", "bounds": [4.32, 0.0, 0.55, 5.0, 0.85, 3.6] },
+            { "id": "hkt-t1", "kind": "box", "bounds": [4.62, 0.0, 0.0, 5.0, 3.2, 0.38] }
+          ]
+        }
+      ],
+      "stairs": [
+        {
+          "id": "cauthang-1-2",
+          "folderName": "cauthang",
+          "displayName": "Cầu thang Tầng 1 → Tầng 2",
+          "minX": 1.25,
+          "maxX": 4.0,
+          "minZ": 5.9,
+          "maxZ": 7.1,
+          "yStart": 0.0,
+          "yEnd": 1.7,
+          "axis": "x",
+          "direction": 1,
+          "sourceFloorId": "tang1",
+          "targetFloorId": "tang2",
+          "ramps": [
+            {
+              "id": "cauthang-1-2-flight1",
+              "minX": 1.25,
+              "maxX": 4.0,
+              "minZ": 5.9,
+              "maxZ": 7.1,
+              "yStart": 0.0,
+              "yEnd": 1.7,
+              "axis": "x",
+              "direction": 1,
+              "sourceFloorId": "tang1",
+              "targetFloorId": "tang2"
+            },
+            {
+              "id": "cauthang-1-2-mid",
+              "minX": 4.0,
+              "maxX": 5.0,
+              "minZ": 4.3,
+              "maxZ": 7.1,
+              "yStart": 1.7,
+              "yEnd": 1.7,
+              "axis": "x",
+              "direction": 1,
+              "sourceFloorId": "tang1",
+              "targetFloorId": "tang2"
+            },
+            {
+              "id": "cauthang-1-2-flight2",
+              "minX": 1.25,
+              "maxX": 4.0,
+              "minZ": 4.3,
+              "maxZ": 5.5,
+              "yStart": 1.7,
+              "yEnd": 3.4,
+              "axis": "x",
+              "direction": -1,
+              "sourceFloorId": "tang1",
+              "targetFloorId": "tang2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tang2",
+      "folderName": "tang2",
+      "displayName": "Tầng 2",
+      "elevationY": 3.4,
+      "ceilingHeight": 3.2,
+      "slabThickness": 0.2,
+      "depthZ": 15.6,
+      "spawn": {
+        "x": 0.68,
+        "y": 3.4,
+        "z": 6.15,
+        "yaw": -3.128,
+        "pitch": -0.041,
+        "fov": 68
+      },
+      "rooms": [
+        {
+          "id": "phong-trong-tang-2",
+          "folderName": "tang2",
+          "displayName": "Phòng trống Tầng 2",
+          "status": "done",
+          "mainPhoto": "vietdevpro/tang2/phongtrongtang2.jpg",
+          "sourcePhotos": ["vietdevpro/tang2/phongtrongtang2.jpg", "vietdevpro/cauthang/cauthang3-2.jpg"],
+          "bounds": {
+            "minX": 0.0,
+            "maxX": 5.0,
+            "minZ": 0.0,
+            "maxZ": 4.3,
+            "floorY": 3.4,
+            "ceilingY": 6.6
+          },
+          "spawn": {
+            "x": 0.62,
+            "y": 3.4,
+            "z": 3.7,
+            "yaw": -0.415,
+            "pitch": -0.037,
+            "fov": 65
+          },
+          "openings": [
+            {
+              "id": "cua-phong-trong-t2",
+              "type": "frosted-glass-door-dark-frame",
+              "wall": "z=4.30",
+              "xRange": [0.22, 1.08],
+              "yRange": [3.4, 5.5],
+              "swing": "inward-right-jamb",
+              "connectsTo": "hanh-lang-cau-thang-t2"
+            },
+            {
+              "id": "cua-so-song-sat-t2",
+              "type": "barred-window-with-curtain",
+              "wall": "z=0.00",
+              "xRange": [1.35, 2.95],
+              "yRange": [4.35, 5.75],
+              "connectsTo": "exterior-back"
+            }
+          ],
+          "furniture": [
+            { "id": "may-lanh-panasonic-t2", "kind": "box", "bounds": [2.8, 5.85, 0.02, 3.7, 6.15, 0.28] },
+            { "id": "rem-xam-t2", "kind": "box-or-quad", "bounds": [1.22, 4.3, 0.06, 1.98, 5.8, 0.16] },
+            { "id": "hkt-t2-sau", "kind": "box", "bounds": [4.62, 3.4, 0.0, 5.0, 6.6, 0.38] }
+          ]
+        },
+        {
+          "id": "hanh-lang-cau-thang-t2",
+          "folderName": "tang2",
+          "displayName": "Sảnh cầu thang & Hành lang Tầng 2",
+          "status": "done",
+          "mainPhoto": "vietdevpro/tang2/satcauthang2nhinquatrai.jpg",
+          "sourcePhotos": [
+            "vietdevpro/tang2/satcauthang2nhinquatrai.jpg",
+            "vietdevpro/cauthang/cauthang3-2.jpg"
+          ],
+          "bounds": {
+            "minX": 0.0,
+            "maxX": 1.35,
+            "minZ": 4.3,
+            "maxZ": 9.1,
+            "floorY": 3.4,
+            "ceilingY": 6.6
+          },
+          "spawn": {
+            "x": 0.68,
+            "y": 3.4,
+            "z": 6.15,
+            "yaw": -3.128,
+            "pitch": -0.041,
+            "fov": 68
+          },
+          "secondaryCameraPoses": [
+            {
+              "id": "cauthang3-2-ref",
+              "photo": "vietdevpro/cauthang/cauthang3-2.jpg",
+              "spawn": { "x": 2.2, "y": 4.0, "z": 6.4, "yaw": 0.75, "pitch": -0.38, "fov": 65 }
+            }
+          ],
+          "openings": [
+            {
+              "id": "cua-ra-phong-trong-t2",
+              "type": "frosted-glass-door-dark-frame",
+              "wall": "z=4.30",
+              "xRange": [0.22, 1.08],
+              "yRange": [3.4, 5.5],
+              "connectsTo": "phong-trong-tang-2"
+            },
+            {
+              "id": "cua-wc2",
+              "type": "frosted-glass-door-white",
+              "wall": "x=1.35",
+              "zRange": [8.02, 8.84],
+              "yRange": [3.4, 5.45],
+              "connectsTo": "nha-ve-sinh-t2"
+            },
+            {
+              "id": "cua-phong-hoc-t2",
+              "type": "wood-door-dark",
+              "wall": "z=9.10",
+              "xRange": [0.2, 1.12],
+              "yRange": [3.4, 5.5],
+              "connectsTo": "phong-hoc-tang-2"
+            }
+          ],
+          "furniture": [
+            { "id": "cb-dien-t2", "kind": "quad", "bounds": [0.02, 4.75, 4.85, 0.04, 5.1, 5.27] },
+            { "id": "tham-xanh-t2", "kind": "quad", "bounds": [0.85, 3.405, 4.65, 1.2, 3.405, 5.17] },
+            { "id": "thung-rac-t2", "kind": "box", "bounds": [1.06, 3.4, 7.18, 1.32, 3.8, 7.46] },
+            { "id": "tham-cua-wc2", "kind": "quad", "bounds": [0.45, 3.405, 8.15, 0.95, 3.405, 8.55] }
+          ]
+        },
+        {
+          "id": "nha-ve-sinh-t2",
+          "folderName": "tang2",
+          "displayName": "Nhà vệ sinh Tầng 2 (WC 2)",
+          "status": "done",
+          "mainPhoto": "vietdevpro/tang2/nhavesinh2-2.jpg",
+          "sourcePhotos": ["vietdevpro/tang2/nhavesinh2-2.jpg", "vietdevpro/tang2/nhavesinh2.jpg"],
+          "bounds": {
+            "minX": 1.35,
+            "maxX": 5.0,
+            "minZ": 7.1,
+            "maxZ": 9.1,
+            "floorY": 3.4,
+            "ceilingY": 6.1
+          },
+          "spawn": {
+            "x": 1.4,
+            "y": 3.4,
+            "z": 8.34,
+            "yaw": -1.68,
+            "pitch": -0.06,
+            "fov": 68
+          },
+          "secondaryCameraPoses": [
+            {
+              "id": "nhavesinh2-interior-ref",
+              "photo": "vietdevpro/tang2/nhavesinh2.jpg",
+              "spawn": { "x": 1.65, "y": 3.4, "z": 8.5, "yaw": -1.02, "pitch": -0.22, "fov": 68 }
+            }
+          ],
+          "openings": [
+            {
+              "id": "cua-vao-wc2",
+              "type": "frosted-glass-door-white",
+              "wall": "x=1.35",
+              "zRange": [8.02, 8.84],
+              "yRange": [3.4, 5.45],
+              "connectsTo": "hanh-lang-cau-thang-t2"
+            }
+          ],
+          "furniture": [
+            { "id": "lavabo-wc2", "kind": "box", "bounds": [1.7, 3.4, 7.16, 2.26, 4.22, 7.64] },
+            {
+              "id": "guong-hoa-wc2",
+              "kind": "cutout-or-quad",
+              "bounds": [1.68, 4.38, 7.13, 2.28, 5.25, 7.16]
+            },
+            { "id": "bon-cau-wc2", "kind": "box", "bounds": [2.65, 3.4, 7.16, 3.15, 4.18, 7.88] },
+            { "id": "vach-kinh-tam-co-dinh", "kind": "cutout", "bounds": [3.55, 3.4, 7.16, 3.59, 5.5, 8.18] },
+            { "id": "cua-kinh-tam-mo", "kind": "cutout", "bounds": [3.55, 3.4, 8.18, 4.28, 5.5, 8.96] },
+            { "id": "ke-goc-choi-wc2", "kind": "cutout", "bounds": [4.45, 3.4, 7.55, 4.95, 5.05, 8.05] },
+            { "id": "hkt-wc2", "kind": "box", "bounds": [4.62, 3.4, 7.16, 5.0, 6.1, 7.54] }
+          ]
+        },
+        {
+          "id": "phong-hoc-tang-2",
+          "folderName": "tang2",
+          "displayName": "Phòng học Tầng 2",
+          "status": "done",
+          "statusNote": "Ảnh gốc hơi ngược sáng cửa sổ — đã nâng sáng nhẹ toàn cục.",
+          "mainPhoto": "vietdevpro/tang2/phonghoctang2canhnvs.jpg",
+          "sourcePhotos": ["vietdevpro/tang2/phonghoctang2canhnvs.jpg"],
+          "bounds": {
+            "minX": 0.0,
+            "maxX": 5.0,
+            "minZ": 9.1,
+            "maxZ": 15.6,
+            "floorY": 3.4,
+            "ceilingY": 6.6
+          },
+          "spawn": {
+            "x": 0.82,
+            "y": 3.4,
+            "z": 9.55,
+            "yaw": -2.692,
+            "pitch": -0.031,
+            "fov": 68
+          },
+          "openings": [
+            {
+              "id": "cua-vao-phong-hoc-t2",
+              "type": "wood-door-dark",
+              "wall": "z=9.10",
+              "xRange": [0.2, 1.12],
+              "yRange": [3.4, 5.5],
+              "connectsTo": "hanh-lang-cau-thang-t2"
+            },
+            {
+              "id": "vach-kinh-rem-xanh-t2",
+              "type": "front-glass-with-navy-curtain",
+              "wall": "z=15.60",
+              "xRange": [0.35, 3.55],
+              "yRange": [3.4, 6.2],
+              "connectsTo": "exterior-balcony-t2"
+            },
+            {
+              "id": "cua-so-ben-mat-tien-t2",
+              "type": "window",
+              "wall": "z=15.60",
+              "xRange": [3.9, 4.75],
+              "yRange": [4.2, 5.85],
+              "connectsTo": "exterior-balcony-t2"
+            }
+          ],
+          "furniture": [
+            { "id": "ban-giao-vien-t2", "kind": "box", "bounds": [3.55, 3.4, 9.22, 4.95, 4.15, 9.8] },
+            { "id": "day-ban-1", "kind": "box", "bounds": [1.85, 3.4, 10.55, 4.95, 4.15, 11.13] },
+            { "id": "day-ban-2", "kind": "box", "bounds": [1.5, 3.4, 11.72, 4.95, 4.15, 12.3] },
+            { "id": "day-ban-3", "kind": "box", "bounds": [1.5, 3.4, 12.88, 4.95, 4.15, 13.46] },
+            { "id": "day-ban-4", "kind": "box", "bounds": [1.5, 3.4, 14.05, 4.95, 4.15, 14.63] },
+            { "id": "ban-vuong-goc-t2", "kind": "box", "bounds": [0.28, 3.4, 14.0, 1.16, 4.15, 14.75] },
+            { "id": "quat-treo-tuong-t2", "kind": "cutout", "bounds": [4.75, 5.35, 10.0, 4.98, 5.85, 10.45] }
+          ]
+        }
+      ],
+      "stairs": [
+        {
+          "id": "cauthang-2-1-down",
+          "folderName": "cauthang",
+          "displayName": "Cầu thang xuống Tầng 1",
+          "minX": 1.25,
+          "maxX": 4.0,
+          "minZ": 4.3,
+          "maxZ": 5.5,
+          "yStart": 1.7,
+          "yEnd": 3.4,
+          "axis": "x",
+          "direction": -1,
+          "sourceFloorId": "tang2",
+          "targetFloorId": "tang1",
+          "ramps": [
+            {
+              "id": "cauthang-2-1-flight2-down",
+              "minX": 1.25,
+              "maxX": 4.0,
+              "minZ": 4.3,
+              "maxZ": 5.5,
+              "yStart": 1.7,
+              "yEnd": 3.4,
+              "axis": "x",
+              "direction": -1,
+              "sourceFloorId": "tang2",
+              "targetFloorId": "tang1"
+            },
+            {
+              "id": "cauthang-2-1-mid-down",
+              "minX": 4.0,
+              "maxX": 5.0,
+              "minZ": 4.3,
+              "maxZ": 7.1,
+              "yStart": 1.7,
+              "yEnd": 1.7,
+              "axis": "x",
+              "direction": 1,
+              "sourceFloorId": "tang2",
+              "targetFloorId": "tang1"
+            },
+            {
+              "id": "cauthang-2-1-flight1-down",
+              "minX": 1.25,
+              "maxX": 4.0,
+              "minZ": 5.9,
+              "maxZ": 7.1,
+              "yStart": 0.0,
+              "yEnd": 1.7,
+              "axis": "x",
+              "direction": 1,
+              "sourceFloorId": "tang2",
+              "targetFloorId": "tang1"
+            }
+          ]
+        },
+        {
+          "id": "cauthang-2-3",
+          "folderName": "cauthang",
+          "displayName": "Cầu thang Tầng 2 → Tầng 3",
+          "minX": 1.25,
+          "maxX": 4.0,
+          "minZ": 5.9,
+          "maxZ": 7.1,
+          "yStart": 3.4,
+          "yEnd": 5.1,
+          "axis": "x",
+          "direction": 1,
+          "sourceFloorId": "tang2",
+          "targetFloorId": "tang3",
+          "ramps": [
+            {
+              "id": "cauthang-2-3-flight1",
+              "minX": 1.25,
+              "maxX": 4.0,
+              "minZ": 5.9,
+              "maxZ": 7.1,
+              "yStart": 3.4,
+              "yEnd": 5.1,
+              "axis": "x",
+              "direction": 1,
+              "sourceFloorId": "tang2",
+              "targetFloorId": "tang3"
+            },
+            {
+              "id": "cauthang-2-3-mid",
+              "minX": 4.0,
+              "maxX": 5.0,
+              "minZ": 4.3,
+              "maxZ": 7.1,
+              "yStart": 5.1,
+              "yEnd": 5.1,
+              "axis": "x",
+              "direction": 1,
+              "sourceFloorId": "tang2",
+              "targetFloorId": "tang3"
+            },
+            {
+              "id": "cauthang-2-3-flight2",
+              "minX": 1.25,
+              "maxX": 4.0,
+              "minZ": 4.3,
+              "maxZ": 5.5,
+              "yStart": 5.1,
+              "yEnd": 6.8,
+              "axis": "x",
+              "direction": -1,
+              "sourceFloorId": "tang2",
+              "targetFloorId": "tang3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tang3",
+      "folderName": "tang3",
+      "displayName": "Tầng 3",
+      "elevationY": 6.8,
+      "ceilingHeight": 3.2,
+      "slabThickness": 0.2,
+      "depthZ": 15.6,
+      "spawn": {
+        "x": 0.62,
+        "y": 6.8,
+        "z": 6.18,
+        "yaw": 3.1416,
+        "pitch": -0.04,
+        "fov": 65
+      },
+      "rooms": [
+        {
+          "id": "sanh-sau-kho-mo-t3",
+          "folderName": "tang3",
+          "displayName": "Sảnh sau lấy sáng & Kho mở Tầng 3",
+          "status": "done",
+          "mainPhoto": "vietdevpro/tang3/nhinquanvs3.jpg",
+          "sourcePhotos": ["vietdevpro/tang3/nhinquanvs3.jpg", "vietdevpro/tang3/nvstang3.jpg"],
+          "bounds": {
+            "minX": 0.0,
+            "maxX": 5.0,
+            "minZ": 0.0,
+            "maxZ": 4.3,
+            "floorY": 6.8,
+            "ceilingY": 10.0
+          },
+          "note": "L-shaped around nha-ve-sinh-t3 (X=1.85..5.0, Z=0..2.2); room detector picks smallest enclosing room first.",
+          "spawn": {
+            "x": 0.88,
+            "y": 6.8,
+            "z": 3.92,
+            "yaw": -0.018,
+            "pitch": -0.038,
+            "fov": 65
+          },
+          "openings": [
+            {
+              "id": "loi-thong-thang-t3",
+              "type": "open-passage",
+              "wall": "z=4.30",
+              "xRange": [0.0, 1.25],
+              "yRange": [6.8, 9.8],
+              "connectsTo": "hanh-lang-cau-thang-t3"
+            },
+            {
+              "id": "cua-so-lon-song-sat-t3",
+              "type": "barred-casement-window",
+              "wall": "z=0.00",
+              "xRange": [0.22, 1.62],
+              "yRange": [7.75, 9.55],
+              "connectsTo": "exterior-back"
+            },
+            {
+              "id": "cua-wc3",
+              "type": "frosted-glass-door-white",
+              "wall": "x=1.85",
+              "zRange": [1.18, 2.0],
+              "yRange": [6.8, 8.85],
+              "connectsTo": "nha-ve-sinh-t3"
+            }
+          ],
+          "furniture": [
+            { "id": "ban-go-sang-t3", "kind": "box", "bounds": [1.22, 6.8, 2.4, 1.97, 7.55, 3.82] },
+            { "id": "tu-xam-t3", "kind": "box", "bounds": [2.58, 6.8, 2.5, 3.5, 8.65, 3.14] },
+            { "id": "tu-nhua-xanh-t3", "kind": "box", "bounds": [4.25, 6.8, 2.44, 4.95, 8.15, 3.24] },
+            { "id": "choi-vang-t3", "kind": "cutout", "bounds": [0.1, 6.8, 0.06, 0.42, 7.85, 0.28] }
+          ]
+        },
+        {
+          "id": "nha-ve-sinh-t3",
+          "folderName": "tang3",
+          "displayName": "Nhà vệ sinh Tầng 3 (WC 3)",
+          "status": "done",
+          "mainPhoto": "vietdevpro/tang3/nvstang3.jpg",
+          "sourcePhotos": ["vietdevpro/tang3/nvstang3.jpg", "vietdevpro/tang3/nhinquanvs3.jpg"],
+          "bounds": {
+            "minX": 1.85,
+            "maxX": 5.0,
+            "minZ": 0.0,
+            "maxZ": 2.2,
+            "floorY": 6.8,
+            "ceilingY": 9.6
+          },
+          "spawn": {
+            "x": 1.95,
+            "y": 6.8,
+            "z": 1.62,
+            "yaw": -1.21,
+            "pitch": -0.1,
+            "fov": 68
+          },
+          "secondaryCameraPoses": [
+            {
+              "id": "nvstang3-hallway-ref",
+              "photo": "vietdevpro/tang3/nvstang3.jpg",
+              "spawn": { "x": 1.25, "y": 6.8, "z": 2.05, "yaw": -1.59, "pitch": -0.06, "fov": 68 }
+            }
+          ],
+          "openings": [
+            {
+              "id": "cua-vao-wc3",
+              "type": "frosted-glass-door-white",
+              "wall": "x=1.85",
+              "zRange": [1.18, 2.0],
+              "yRange": [6.8, 8.85],
+              "connectsTo": "sanh-sau-kho-mo-t3"
+            }
+          ],
+          "furniture": [
+            { "id": "lavabo-wc3", "kind": "box", "bounds": [2.1, 6.8, 0.05, 2.66, 7.62, 0.52] },
+            { "id": "bon-cau-wc3", "kind": "box", "bounds": [2.97, 6.8, 0.05, 3.47, 7.58, 0.75] },
+            { "id": "hkt-wc3", "kind": "box", "bounds": [3.72, 6.8, 0.0, 4.14, 9.6, 0.4] }
+          ]
+        },
+        {
+          "id": "hanh-lang-cau-thang-t3",
+          "folderName": "tang3",
+          "displayName": "Sảnh cầu thang & Hành lang Tầng 3",
+          "status": "done",
+          "mainPhoto": "vietdevpro/tang3/satcauthang2.jpg",
+          "sourcePhotos": [
+            "vietdevpro/tang3/satcauthang2.jpg",
+            "vietdevpro/cauthang/cauthang3-santhuong.jpg"
+          ],
+          "bounds": {
+            "minX": 0.0,
+            "maxX": 1.25,
+            "minZ": 4.3,
+            "maxZ": 11.4,
+            "floorY": 6.8,
+            "ceilingY": 9.8
+          },
+          "spawn": {
+            "x": 0.62,
+            "y": 6.8,
+            "z": 6.18,
+            "yaw": 3.1416,
+            "pitch": -0.04,
+            "fov": 65
+          },
+          "secondaryCameraPoses": [
+            {
+              "id": "cauthang3-santhuong-ref",
+              "photo": "vietdevpro/cauthang/cauthang3-santhuong.jpg",
+              "spawn": { "x": 1.75, "y": 7.1, "z": 6.5, "yaw": -1.55, "pitch": 0.34, "fov": 65 }
+            }
+          ],
+          "openings": [
+            {
+              "id": "loi-thong-sanh-sau-t3",
+              "type": "open-passage",
+              "wall": "z=4.30",
+              "xRange": [0.0, 1.25],
+              "yRange": [6.8, 9.8],
+              "connectsTo": "sanh-sau-kho-mo-t3"
+            },
+            {
+              "id": "cua-vao-dev3",
+              "type": "wood-door-dark",
+              "wall": "x=1.25",
+              "zRange": [7.26, 8.12],
+              "yRange": [6.8, 8.9],
+              "connectsTo": "phong-hoc-dev-3"
+            },
+            {
+              "id": "cua-so-hanh-lang-t3",
+              "type": "interior-window",
+              "wall": "x=1.25",
+              "zRange": [9.1, 10.45],
+              "yRange": [7.8, 9.0],
+              "connectsTo": "phong-hoc-dev-3"
+            },
+            {
+              "id": "cua-phong-truoc-t3",
+              "type": "wood-6-panel-door",
+              "wall": "z=11.40",
+              "xRange": [0.18, 1.08],
+              "yRange": [6.8, 8.9],
+              "connectsTo": "phong-lam-viec-truoc-t3",
+              "note": "Keep doorway walkable (door swung inward into front room) while showing authentic 6-panel texture"
+            }
+          ],
+          "furniture": [
+            {
+              "id": "cay-nuoc-lavie",
+              "kind": "box-plus-cutout",
+              "bounds": [0.05, 6.8, 8.15, 0.47, 8.15, 8.6]
+            },
+            { "id": "tham-cay-nuoc-t3", "kind": "quad", "bounds": [0.54, 6.805, 8.15, 0.86, 6.805, 8.6] },
+            {
+              "id": "binh-nuoc-du-phong-1",
+              "kind": "cutout-or-cylinder",
+              "bounds": [0.09, 6.8, 8.77, 0.39, 7.3, 9.07]
+            },
+            {
+              "id": "binh-nuoc-du-phong-2",
+              "kind": "cutout-or-cylinder",
+              "bounds": [0.09, 6.8, 9.13, 0.39, 7.3, 9.43]
+            }
+          ]
+        },
+        {
+          "id": "phong-hoc-dev-3",
+          "folderName": "tang3",
+          "displayName": "Phòng học / Dev 3 (Cạnh cầu thang)",
+          "status": "done",
+          "mainPhoto": "vietdevpro/tang3/phonghoc3canhcauthang2.jpg",
+          "sourcePhotos": [
+            "vietdevpro/tang3/phonghoc3canhcauthang2.jpg",
+            "vietdevpro/tang3/phonghoc3canhcauthang.jpg"
+          ],
+          "bounds": {
+            "minX": 1.25,
+            "maxX": 5.0,
+            "minZ": 7.1,
+            "maxZ": 11.4,
+            "floorY": 6.8,
+            "ceilingY": 10.0
+          },
+          "spawn": {
+            "x": 1.62,
+            "y": 6.8,
+            "z": 7.75,
+            "yaw": -2.323,
+            "pitch": -0.092,
+            "fov": 65
+          },
+          "secondaryCameraPoses": [
+            {
+              "id": "phonghoc3canhcauthang-ref",
+              "photo": "vietdevpro/tang3/phonghoc3canhcauthang.jpg",
+              "spawn": { "x": 1.5, "y": 6.8, "z": 7.68, "yaw": -1.56, "pitch": -0.09, "fov": 65 }
+            }
+          ],
+          "openings": [
+            {
+              "id": "cua-ra-hanh-lang-t3",
+              "type": "wood-door-dark",
+              "wall": "x=1.25",
+              "zRange": [7.26, 8.12],
+              "yRange": [6.8, 8.9],
+              "connectsTo": "hanh-lang-cau-thang-t3"
+            },
+            {
+              "id": "cua-so-hanh-lang-dev3",
+              "type": "interior-window",
+              "wall": "x=1.25",
+              "zRange": [9.1, 10.45],
+              "yRange": [7.8, 9.0],
+              "connectsTo": "hanh-lang-cau-thang-t3"
+            }
+          ],
+          "furniture": [
+            { "id": "ban-man-hinh", "kind": "box", "bounds": [2.25, 6.8, 7.22, 3.55, 7.55, 7.84] },
+            { "id": "man-hinh-tv-xoay-ngang", "kind": "box", "bounds": [2.85, 7.55, 7.32, 2.96, 8.05, 7.74] },
+            { "id": "ban-dev-doc-tuong", "kind": "box", "bounds": [4.22, 6.8, 7.85, 4.94, 7.55, 9.9] },
+            {
+              "id": "router-wifi-t3",
+              "kind": "cutout-or-box",
+              "bounds": [4.62, 7.55, 7.9, 4.88, 7.78, 8.12]
+            },
+            { "id": "ban-dev-nhom", "kind": "box", "bounds": [2.45, 6.8, 8.55, 4.22, 7.55, 9.37] },
+            { "id": "ban-tham-nghi", "kind": "box", "bounds": [3.1, 6.8, 10.68, 4.92, 7.55, 11.3] },
+            { "id": "quat-treo-tuong-t3", "kind": "cutout", "bounds": [4.75, 8.75, 8.75, 4.98, 9.25, 9.2] },
+            { "id": "hkt-dev3", "kind": "box", "bounds": [4.65, 6.8, 7.16, 5.0, 10.0, 7.51] }
+          ]
+        },
+        {
+          "id": "phong-lam-viec-truoc-t3",
+          "folderName": "tang3",
+          "displayName": "Phòng làm việc trước Tầng 3",
+          "status": "partial",
+          "statusNote": "Chưa có ảnh chụp nội thất — dựng bố cục đúng bản vẽ sơ đồ và dùng chất liệu thật từ Tầng 3.",
+          "mainPhoto": "vietdevpro/tang3/satcauthang2.jpg",
+          "sourcePhotos": ["vietdevpro/tang3/satcauthang2.jpg"],
+          "bounds": {
+            "minX": 0.0,
+            "maxX": 5.0,
+            "minZ": 11.4,
+            "maxZ": 15.6,
+            "floorY": 6.8,
+            "ceilingY": 10.0
+          },
+          "spawn": {
+            "x": 0.85,
+            "y": 6.8,
+            "z": 11.85,
+            "yaw": -2.378,
+            "pitch": -0.092,
+            "fov": 65
+          },
+          "openings": [
+            {
+              "id": "cua-vao-phong-truoc-t3",
+              "type": "wood-6-panel-door",
+              "wall": "z=11.40",
+              "xRange": [0.18, 1.08],
+              "yRange": [6.8, 8.9],
+              "connectsTo": "hanh-lang-cau-thang-t3"
+            },
+            {
+              "id": "mat-tien-kinh-t3",
+              "type": "front-glass-facade",
+              "wall": "z=15.60",
+              "xRange": [0.55, 4.45],
+              "yRange": [7.6, 9.6],
+              "connectsTo": "exterior-balcony-t3"
+            }
+          ],
+          "furniture": [
+            { "id": "tu-ke-1", "kind": "box", "bounds": [1.24, 6.8, 11.54, 1.86, 8.0, 11.82] },
+            { "id": "tu-ke-2", "kind": "box", "bounds": [1.98, 6.8, 11.54, 2.52, 8.0, 11.82] },
+            { "id": "ban-trai-dai", "kind": "box", "bounds": [0.1, 6.8, 12.35, 0.74, 7.55, 15.52] },
+            { "id": "pc-trai-1", "kind": "box", "bounds": [0.22, 7.55, 12.55, 0.65, 8.0, 13.13] },
+            { "id": "pc-trai-2", "kind": "box", "bounds": [0.22, 7.55, 14.75, 0.65, 8.0, 15.37] },
+            { "id": "ban-dao-giua", "kind": "box", "bounds": [2.68, 6.8, 11.74, 3.92, 7.55, 15.38] },
+            { "id": "pc-dao-1", "kind": "box", "bounds": [2.76, 7.55, 12.1, 3.16, 8.0, 12.78] },
+            { "id": "pc-dao-2", "kind": "box", "bounds": [3.46, 7.55, 12.19, 3.84, 8.0, 12.85] },
+            { "id": "pc-dao-3", "kind": "box", "bounds": [2.76, 7.55, 14.16, 3.16, 8.0, 14.96] },
+            { "id": "ghe-trai-1", "kind": "box", "bounds": [2.12, 6.8, 12.0, 2.48, 7.72, 12.88] },
+            { "id": "ghe-trai-2", "kind": "box", "bounds": [2.08, 6.8, 14.08, 2.48, 7.72, 15.0] },
+            { "id": "ghe-phai-1", "kind": "box", "bounds": [4.1, 6.8, 12.06, 4.48, 7.72, 12.9] },
+            { "id": "ghe-phai-2", "kind": "box", "bounds": [4.12, 6.8, 13.18, 4.48, 7.72, 14.14] }
+          ]
+        }
+      ],
+      "stairs": [
+        {
+          "id": "cauthang-3-2-down",
+          "folderName": "cauthang",
+          "displayName": "Cầu thang xuống Tầng 2",
+          "minX": 1.25,
+          "maxX": 4.0,
+          "minZ": 4.3,
+          "maxZ": 5.5,
+          "yStart": 5.1,
+          "yEnd": 6.8,
+          "axis": "x",
+          "direction": -1,
+          "sourceFloorId": "tang3",
+          "targetFloorId": "tang2",
+          "ramps": [
+            {
+              "id": "cauthang-3-2-flight2-down",
+              "minX": 1.25,
+              "maxX": 4.0,
+              "minZ": 4.3,
+              "maxZ": 5.5,
+              "yStart": 5.1,
+              "yEnd": 6.8,
+              "axis": "x",
+              "direction": -1,
+              "sourceFloorId": "tang3",
+              "targetFloorId": "tang2"
+            },
+            {
+              "id": "cauthang-3-2-mid-down",
+              "minX": 4.0,
+              "maxX": 5.0,
+              "minZ": 4.3,
+              "maxZ": 7.1,
+              "yStart": 5.1,
+              "yEnd": 5.1,
+              "axis": "x",
+              "direction": 1,
+              "sourceFloorId": "tang3",
+              "targetFloorId": "tang2"
+            },
+            {
+              "id": "cauthang-3-2-flight1-down",
+              "minX": 1.25,
+              "maxX": 4.0,
+              "minZ": 5.9,
+              "maxZ": 7.1,
+              "yStart": 3.4,
+              "yEnd": 5.1,
+              "axis": "x",
+              "direction": 1,
+              "sourceFloorId": "tang3",
+              "targetFloorId": "tang2"
+            }
+          ]
+        },
+        {
+          "id": "cauthang-3-st",
+          "folderName": "cauthang",
+          "displayName": "Cầu thang Tầng 3 → Giếng trời Sân thượng",
+          "minX": 1.25,
+          "maxX": 4.0,
+          "minZ": 5.9,
+          "maxZ": 7.1,
+          "yStart": 6.8,
+          "yEnd": 8.5,
+          "axis": "x",
+          "direction": 1,
+          "sourceFloorId": "tang3",
+          "ramps": [
+            {
+              "id": "cauthang-3-st-flight1",
+              "minX": 1.25,
+              "maxX": 4.0,
+              "minZ": 5.9,
+              "maxZ": 7.1,
+              "yStart": 6.8,
+              "yEnd": 8.5,
+              "axis": "x",
+              "direction": 1,
+              "sourceFloorId": "tang3"
+            },
+            {
+              "id": "cauthang-3-st-mid",
+              "minX": 4.0,
+              "maxX": 5.0,
+              "minZ": 4.3,
+              "maxZ": 7.1,
+              "yStart": 8.5,
+              "yEnd": 8.5,
+              "axis": "x",
+              "direction": 1,
+              "sourceFloorId": "tang3"
+            }
+          ],
+          "skylightRoofY": 10.6,
+          "note": "Rooftop above Y=10.2 has no photos; place safety rail collider blocking Flight 2 exit past mid-landing."
+        }
+      ]
+    }
+  ]
+}

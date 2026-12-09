@@ -22,7 +22,7 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { num, type Me } from '../../lib/api';
 import {
   computeCropRoi,
@@ -39,11 +39,20 @@ import { sanitizeDisplayText } from '../../lib/sanitize';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
 import { Button, CoinIcon, LoadingState, Modal } from '../../ui/primitives';
+import { SdvQtyStepper, SdvShopBtn, SdvShopFrame } from './SdvShopShell';
 import './farm.css';
 
 type MarketTab = 'trade' | 'supplies' | 'schedule';
 
-export function FarmFloatingMarketPanel({ me, onClose }: { me: Me; onClose: () => void }) {
+export function FarmFloatingMarketPanel({
+  me,
+  onClose,
+  embedded = false,
+}: {
+  me: Me;
+  onClose: () => void;
+  embedded?: boolean;
+}) {
   const room = useUi((s) => s.room);
   const setPanel = useUi((s) => s.setPanel);
   const initialBoatId = useFarmUi((s) => s.activeMarketBoatId);
@@ -79,6 +88,12 @@ export function FarmFloatingMarketPanel({ me, onClose }: { me: Me; onClose: () =
     }
     return boats[0];
   }, [boats, selectedBoatId]);
+
+  useEffect(() => {
+    if (activeBoat?.boatId) {
+      useUi.getState().switchDialogueNpc(activeBoat.boatId);
+    }
+  }, [activeBoat?.boatId]);
 
   const departsInSec = Math.max(0, Math.ceil((Date.parse(market.departsAt) - now) / 1000));
   const departingSoon = departsInSec > 0 && departsInSec <= 180;
@@ -151,8 +166,490 @@ export function FarmFloatingMarketPanel({ me, onClose }: { me: Me; onClose: () =
     shipmentOrder.items.every((req) => getWarehouseStock(snapshot, req.itemId) >= req.quantity),
   );
 
+  if (embedded) {
+    return (
+      <SdvShopFrame
+        icon={<Anchor size={16} />}
+        title="Cảng Chợ Nổi Giao Thương"
+        wallets={
+          <>
+            <span className={`sdv-meta-pill ${departingSoon ? 'is-warn' : ''}`}>
+              <Clock size={11} /> Rời bến: {formatDurationVi(departsInSec)}
+            </span>
+            <span className="sdv-meta-pill tabular">
+              Silo {snapshot?.warehouse.used ?? 0}/{snapshot?.warehouse.capacity ?? 100}
+            </span>
+            <span className="sdv-wallet-pill tabular">
+              <CoinIcon size={13} /> {num(me.balances.coin)} Xu
+            </span>
+          </>
+        }
+        subBar={
+          <div className="stack" style={{ gap: 6, width: '100%' }}>
+            <div className="sdv-berth-strip" role="group" aria-label="Chọn Ghe Thương Lái đang cập bến">
+              {boats.map((boat) => {
+                const selected = activeBoat?.boatId === boat.boatId;
+                const topSurge = boat.surgeItems.reduce((m, s) => Math.max(m, s.surgePct), 0);
+                const matchedCount = warehouseItems.filter(
+                  (it) => it.quantity > 0 && boat.surgeItems.some((s) => s.itemId === it.itemId),
+                ).length;
+                return (
+                  <button
+                    key={boat.boatId}
+                    type="button"
+                    className={`sdv-berth-pill ${selected ? 'is-active' : ''}`}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      play('click');
+                      setSelectedBoatId(boat.boatId);
+                    }}
+                  >
+                    <div className="sdv-berth-top">
+                      <span className="sdv-berth-name">
+                        <span
+                          className="farm-boat-dot"
+                          style={{ background: boat.accentColor }}
+                          aria-hidden
+                        />
+                        <span>{sanitizeDisplayText(boat.name, { maxLen: 48 })}</span>
+                      </span>
+                      <span className="sdv-tag is-surge">
+                        <Flame size={10} /> +{topSurge}%
+                      </span>
+                    </div>
+                    <div className="sdv-berth-sub">
+                      <span>
+                        Bến {boat.berthIndex + 1} · {boat.captainName}
+                      </span>
+                      {matchedCount > 0 ? (
+                        <strong style={{ color: '#15803d' }}>{matchedCount} món sẵn</strong>
+                      ) : null}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="sdv-tabs" role="tablist" aria-label="Dịch vụ Cảng Chợ Nổi">
+              <button
+                type="button"
+                role="tab"
+                className="sdv-tab"
+                aria-selected={tab === 'trade'}
+                onClick={() => {
+                  play('click');
+                  setTab('trade');
+                }}
+              >
+                <Flame size={13} /> Bán Giá Đột Biến &amp; Chuyến Hàng
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="sdv-tab"
+                aria-selected={tab === 'supplies'}
+                onClick={() => {
+                  play('click');
+                  setTab('supplies');
+                }}
+              >
+                <ShoppingBag size={13} /> Vật Tư Quý &amp; Giống Hoa Lai
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="sdv-tab"
+                aria-selected={tab === 'schedule'}
+                onClick={() => {
+                  play('click');
+                  setTab('schedule');
+                }}
+              >
+                <CalendarClock size={13} /> Lịch Ghe Sắp Cập
+              </button>
+            </div>
+          </div>
+        }
+        footer={
+          isOwner ? (
+            <div className="sdv-tabs">
+              <SdvShopBtn
+                size="xs"
+                variant="secondary"
+                onClick={() => {
+                  play('click');
+                  setPanel('farm-tractor');
+                }}
+              >
+                <Tractor size={12} /> Trạm Máy Cày
+              </SdvShopBtn>
+              <SdvShopBtn
+                size="xs"
+                variant="secondary"
+                onClick={() => {
+                  play('click');
+                  setPanel('farm-helpers');
+                }}
+              >
+                <Users size={12} /> Đội Trợ Lý
+              </SdvShopBtn>
+            </div>
+          ) : undefined
+        }
+      >
+        {(snapLoading && !snapshot) || (marketLoading && !marketData && !snapshot) ? (
+          <LoadingState rows={4} />
+        ) : tab === 'trade' && activeBoat ? (
+          <>
+            <div className="sdv-potion-bar">
+              <div style={{ minWidth: 0 }}>
+                <strong style={{ fontSize: 13 }}>
+                  ⛵ {sanitizeDisplayText(activeBoat.name, { maxLen: 60 })} · {activeBoat.captainName}
+                </strong>
+                <div style={{ fontSize: 11.5, color: '#6e4a2f' }}>
+                  “{sanitizeDisplayText(activeBoat.tagline, { maxLen: 140 })}”
+                </div>
+              </div>
+              <div className="sdv-tags">
+                {activeBoat.surgeItems.map((s) => {
+                  const disp = getItemDisplay(s.itemId);
+                  return (
+                    <span key={s.itemId} className="sdv-tag is-surge">
+                      {disp.icon} {disp.name} +{s.surgePct}%
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            {shipmentOrder ? (
+              <article
+                className={`sdv-row ${shipmentOrder.completed ? 'is-done' : shipmentSatisfied ? 'is-ready' : ''}`}
+              >
+                <div className="sdv-row-main">
+                  <div className="sdv-row-title">
+                    <span className="sdv-tag is-epic">
+                      <Anchor size={10} /> Chuyến Hàng (+{shipmentOrder.bonusPercent}%)
+                    </span>
+                    <span>{sanitizeDisplayText(shipmentOrder.title, { maxLen: 80 })}</span>
+                    {shipmentOrder.completed ? (
+                      <span className="sdv-tag is-roi">
+                        <CheckCircle2 size={10} /> Đã giao
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="sdv-row-desc">
+                    {sanitizeDisplayText(shipmentOrder.description, { maxLen: 160 })}
+                  </p>
+                  <div className="sdv-tags">
+                    {shipmentOrder.items.map((req) => {
+                      const have = getWarehouseStock(snapshot, req.itemId);
+                      const ok = have >= req.quantity;
+                      const disp = getItemDisplay(req.itemId);
+                      return (
+                        <span key={req.itemId} className={`sdv-tag ${ok ? 'is-roi' : 'is-danger'}`}>
+                          {disp.icon} {disp.name}: {have}/{req.quantity}
+                        </span>
+                      );
+                    })}
+                    <span className="sdv-tag is-gold">+{num(shipmentOrder.rewardCoin)} Xu</span>
+                    <span className="sdv-tag is-sky">+{shipmentOrder.rewardFame} Danh tiếng</span>
+                  </div>
+                </div>
+                {isOwner ? (
+                  <div className="sdv-row-act">
+                    <SdvShopBtn
+                      variant={shipmentOrder.completed ? 'ghost' : shipmentSatisfied ? 'reward' : 'secondary'}
+                      disabled={shipmentOrder.completed || !shipmentSatisfied || Boolean(actions.busyKey)}
+                      loading={
+                        actions.busyKey === `market:ship:${activeBoat.boatId}:${shipmentOrder.orderId}`
+                      }
+                      onClick={() =>
+                        void actions.fulfillBoatShipment(activeBoat.boatId, shipmentOrder.orderId)
+                      }
+                    >
+                      {shipmentOrder.completed
+                        ? 'Hoàn tất'
+                        : shipmentSatisfied
+                          ? 'Giao Chuyến!'
+                          : 'Chưa đủ hàng'}
+                    </SdvShopBtn>
+                  </div>
+                ) : null}
+              </article>
+            ) : null}
+
+            <div className="sdv-section-label">
+              <span>🔥 Nông sản đang được giá trên {activeBoat.name}</span>
+              {isOwner && matchingSiloStacks.length > 0 ? (
+                <SdvShopBtn
+                  size="xs"
+                  variant="reward"
+                  disabled={Boolean(actions.busyKey)}
+                  loading={actions.busyKey === `market:sell:${activeBoat.boatId}`}
+                  onClick={() =>
+                    void actions.sellFloatingMarketBulk(
+                      activeBoat.boatId,
+                      matchingSiloStacks.map((s) => ({
+                        itemId: s.itemId,
+                        quality: s.quality as CropQuality,
+                        quantity: s.quantity,
+                      })),
+                    )
+                  }
+                >
+                  <PackageCheck size={12} /> Bán Tất Cả (+{num(totalBulkSurgeCoin)} Xu)
+                </SdvShopBtn>
+              ) : null}
+            </div>
+
+            {matchingSiloStacks.length === 0 ? (
+              <div className="sdv-empty">
+                <span style={{ fontSize: 12.5 }}>
+                  Kho Silo chưa có mặt hàng tăng giá của <strong>{activeBoat.name}</strong>. Thử ghe khác hoặc
+                  ghé Xưởng Chế Biến!
+                </span>
+                {isOwner ? (
+                  <div className="sdv-tabs">
+                    <SdvShopBtn
+                      size="xs"
+                      variant="secondary"
+                      onClick={() => {
+                        play('click');
+                        setPanel('farm-artisan');
+                      }}
+                    >
+                      <Cog size={12} /> Mở Xưởng Chế Biến
+                    </SdvShopBtn>
+                    <SdvShopBtn
+                      size="xs"
+                      variant="buy"
+                      onClick={() => {
+                        play('click');
+                        setTab('supplies');
+                      }}
+                    >
+                      <ShoppingBag size={12} /> Xem Giống Hoa &amp; Vật Tư
+                    </SdvShopBtn>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              matchingSiloStacks.map((st) => {
+                const rowKey = `${activeBoat.boatId}:${st.itemId}:${st.quality}`;
+                const qDef = CROP_QUALITIES[st.quality] ?? CROP_QUALITIES.normal;
+                const qty = getSellQty(rowKey, st.quantity);
+                const payout = calculateFloatingMarketSellPrice(
+                  st.disp.sellPrice,
+                  qty,
+                  st.quality,
+                  farmLevel,
+                  st.surgePct,
+                );
+
+                return (
+                  <article key={rowKey} className="sdv-row">
+                    <div className="sdv-slot is-sm" aria-hidden>
+                      <span className="sdv-slot-emoji">{st.disp.icon}</span>
+                    </div>
+                    <div className="sdv-row-main">
+                      <div className="sdv-row-title">
+                        <span>{st.disp.name}</span>
+                        <span className="sdv-tag is-surge">+{st.surgePct}% Xu</span>
+                        {st.quality !== 'normal' ? (
+                          <span
+                            className="sdv-tag"
+                            style={{ background: `${qDef.color}30`, borderColor: qDef.color }}
+                          >
+                            ★ {qDef.shortLabel}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="sdv-tags">
+                        <span className="sdv-tag is-neutral">Tồn kho: {st.quantity}</span>
+                        <span className="sdv-tag is-gold">
+                          {num(st.unitPrice)} Xu/{st.disp.unit}
+                        </span>
+                      </div>
+                    </div>
+                    {isOwner ? (
+                      <div className="sdv-row-act">
+                        <div className="row" style={{ gap: 6 }}>
+                          <SdvQtyStepper
+                            value={qty}
+                            max={st.quantity}
+                            presets={[{ label: 'Max', value: st.quantity }]}
+                            ariaLabel={`số lượng bán ${st.disp.name}`}
+                            onChange={(next) => setSellQty(rowKey, next, st.quantity)}
+                          />
+                          <SdvShopBtn
+                            variant="reward"
+                            disabled={Boolean(actions.busyKey)}
+                            loading={actions.busyKey === `market:sell:${activeBoat.boatId}`}
+                            onClick={() =>
+                              void actions.sellFloatingMarketBulk(activeBoat.boatId, [
+                                { itemId: st.itemId, quality: st.quality, quantity: qty },
+                              ])
+                            }
+                          >
+                            <CoinIcon size={12} /> +{num(payout)} Xu
+                          </SdvShopBtn>
+                        </div>
+                      </div>
+                    ) : null}
+                  </article>
+                );
+              })
+            )}
+          </>
+        ) : tab === 'supplies' ? (
+          <>
+            <div className="sdv-section-label">
+              <span>Hạn mức vật tư quý làm mới mỗi 3 giờ</span>
+              <div className="sdv-chips">
+                <button
+                  type="button"
+                  className="sdv-chip"
+                  aria-pressed={!showAllBoatSupplies}
+                  onClick={() => {
+                    play('click');
+                    setShowAllBoatSupplies(false);
+                  }}
+                >
+                  Chỉ {activeBoat?.name ?? 'Ghe này'}
+                </button>
+                <button
+                  type="button"
+                  className="sdv-chip"
+                  aria-pressed={showAllBoatSupplies}
+                  onClick={() => {
+                    play('click');
+                    setShowAllBoatSupplies(true);
+                  }}
+                >
+                  Tất cả {boats.length} Ghe
+                </button>
+              </div>
+            </div>
+
+            {visibleSupplies.map((sup) => {
+              const key = `${sup.boatId}:${sup.itemId}`;
+              const disp = getItemDisplay(sup.itemId);
+              const crop = cropBySeedId.get(sup.itemId);
+              const roi = crop ? computeCropRoi(crop) : null;
+              const soldOut = sup.remainingQuota <= 0;
+              const qty = getBuyQty(key, Math.max(1, sup.remainingQuota));
+              const totalCost = sup.coinPrice * qty;
+              const levelLocked = farmLevel < sup.requiredFarmLevel;
+              const canAfford = me.balances.coin >= totalCost;
+              const stock = getWarehouseStock(snapshot, sup.itemId);
+
+              return (
+                <article key={key} className={`sdv-row ${levelLocked || soldOut ? 'is-locked' : ''}`}>
+                  <div className="sdv-slot is-sm" aria-hidden>
+                    <span className="sdv-slot-emoji">{disp.icon}</span>
+                  </div>
+                  <div className="sdv-row-main">
+                    <div className="sdv-row-title">
+                      <span>{disp.name}</span>
+                      <span className="sdv-tag is-neutral">Kho: {stock}</span>
+                      <span className={`sdv-tag ${soldOut ? 'is-danger' : 'is-sky'}`}>
+                        Còn {sup.remainingQuota}/{sup.slotQuota}
+                      </span>
+                      {sup.requiredFarmLevel > 1 ? (
+                        <span className={`sdv-tag ${levelLocked ? 'is-danger' : 'is-roi'}`}>
+                          Lv.{sup.requiredFarmLevel}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="sdv-row-desc">
+                      {disp.description}
+                      {showAllBoatSupplies ? ` · Bán tại ${sup.boatName}` : ''}
+                    </p>
+                    {crop && roi ? (
+                      <div className="sdv-tags">
+                        <span className="sdv-tag is-epic">🌸 Thung Lũng Hoa</span>
+                        <span className="sdv-tag is-neutral">
+                          <Clock size={10} /> {formatDurationVi(crop.growthDurationSec)}
+                        </span>
+                        <span className="sdv-tag is-roi">
+                          <TrendingUp size={10} /> +{roi.profitPerMin} Xu/p
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+                  {isOwner ? (
+                    <div className="sdv-row-act">
+                      <span className="sdv-price tabular">
+                        <CoinIcon size={12} /> {num(sup.coinPrice)} Xu / {disp.unit}
+                      </span>
+                      <div className="row" style={{ gap: 6 }}>
+                        <SdvQtyStepper
+                          value={qty}
+                          max={sup.remainingQuota}
+                          disabled={soldOut}
+                          presets={[{ label: 'Max', value: sup.remainingQuota }]}
+                          ariaLabel={`số lượng mua ${disp.name}`}
+                          onChange={(next) => setBuyQty(key, next, sup.remainingQuota)}
+                        />
+                        <SdvShopBtn
+                          variant={canAfford && !levelLocked && !soldOut ? 'buy' : 'ghost'}
+                          disabled={soldOut || levelLocked || !canAfford || Boolean(actions.busyKey)}
+                          loading={actions.busyKey === `market:buy:${sup.boatId}:${sup.itemId}`}
+                          onClick={() => void actions.buyFloatingMarketSupply(sup.boatId, sup.itemId, qty)}
+                        >
+                          {soldOut
+                            ? 'Hết lượt'
+                            : levelLocked
+                              ? `Mở Lv.${sup.requiredFarmLevel}`
+                              : `Mua (${num(totalCost)} Xu)`}
+                        </SdvShopBtn>
+                      </div>
+                    </div>
+                  ) : null}
+                </article>
+              );
+            })}
+          </>
+        ) : (
+          <div className="sdv-grid-2">
+            {market.upcomingBoats.map((up) => (
+              <article key={up.boatId} className="sdv-tile">
+                <div className="sdv-tile-body">
+                  <div className="sdv-tile-head">
+                    <span className="sdv-row-title">
+                      <span className="farm-boat-dot" style={{ background: up.accentColor }} aria-hidden />
+                      <span>{sanitizeDisplayText(up.name, { maxLen: 48 })}</span>
+                    </span>
+                    <span className="sdv-tag is-sky">
+                      <Clock size={10} /> Sau {formatDurationVi(departsInSec)}
+                    </span>
+                  </div>
+                  <p className="sdv-row-desc">
+                    Thuyền trưởng: <strong>{up.captainName}</strong> — {up.tagline}
+                  </p>
+                  <div className="sdv-tags" style={{ marginTop: 4 }}>
+                    {up.previewSurgeItems.map((s) => {
+                      const disp = getItemDisplay(s.itemId);
+                      return (
+                        <span key={s.itemId} className="sdv-tag is-surge">
+                          {disp.icon} {disp.name} +{s.surgePct}%
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </SdvShopFrame>
+    );
+  }
+
   return (
     <Modal
+      embedded={embedded}
       title="Cảng Chợ Nổi Giao Thương · Sông Đồng Nai"
       description="Ghe thương lái cập bến theo khung 3 giờ (UTC+7): thu mua nông sản giá đột biến +35% đến +65%, nhận chuyến hàng +50% và bán vật tư quý hiếm!"
       onClose={onClose}
