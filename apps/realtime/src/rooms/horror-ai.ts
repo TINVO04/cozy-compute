@@ -70,11 +70,11 @@ function normalizeAngle(a: number): number {
 /**
  * Authoritative SINGLE-ENTITY AI for "Quỷ Mắt Đỏ" (Red-Eyed Demon) across Floors 1..4:
  * - Floor 1: ZERO chase/catch! Only psychological Corner-Peek & Flee around doorways/corners.
- * - Floor 2: Brass Compass 5-Second Room Warning -> Manifest -> Catch exposed players OR
- *            Pound violently ("rầm rầm") for 6 seconds on closed & bolted room doors!
- * - Floor 3: Combined Active Stalk/Chase (7s bolted-door pounding before breaking through) +
+ * - Floor 2: Dormant during normal gameplay (Doppelgänger observation trial & plot twist owns Floor 2!).
+ *            When ENRAGED (Seal Descent from Floor 4 -> WC 2), actively hunts & smashes bolted doors.
+ * - Floor 3: Relocated Brass Compass 5-Second Room Warning + Bolted Door Pounding ("rầm rầm") +
  *            Blood-Red Surge Waves (3s warning -> 8s crimson wash; flashlight/running exposes you!).
- * - Floor 4: Final Moonlight Rooftop Chase to the Escape Ladder.
+ * - Floor 4: Final Moonlight Rooftop Chase to the Escape Ladder / Enraged Descent.
  */
 export class HorrorAiEngine {
   private readonly rng: () => number;
@@ -104,17 +104,17 @@ export class HorrorAiEngine {
   // Floor 1 Corner-Peek & Flee state (ZERO chasing on Floor 1!)
   private activePeek: HorrorCornerPeekDef | null = null;
   private lastPeekId: string | null = null;
+  private f1PeekCount = 0;
   private peekCooldownUntilMs = 0;
   private peekTimeoutAtMs = 0;
   private fleeUntilMs = 0;
 
-  // Floor 2 Brass Compass 5-Second Room Hunt & Pounding state
+  // Floor 3 Relocated Brass Compass 5-Second Room Hunt & Pounding state
   public compassState: HorrorCompassState = 'CALM';
   public compassTargetRoom: HorrorRoomZoneDef | null = null;
   public compassPhaseUntilMs = 0;
   public poundingDoorId: string | null = null;
   private nextPoundPulseAtMs = 0;
-  private f2Initialized = false;
 
   // Floor 3 Blood-Red Surge Waves + Bolted Door Pounding state
   public redSurgeState: 'NONE' | 'WARNING' | 'ACTIVE' = 'NONE';
@@ -135,18 +135,18 @@ export class HorrorAiEngine {
     return min + this.rng() * (max - min);
   }
 
-  /** Floor 1: purely dormant until player triggers a Corner-Peek & Flee scare. */
+  /** Floor 1: purely dormant until player triggers a rare Corner-Peek & Flee scare. */
   public enterFloor1PeekMode(nowMs: number): void {
     this.floor = 1;
     this.state = 'DORMANT';
     this.currentSpeed = 0;
     this.path = [];
     this.activePeek = null;
-    this.peekCooldownUntilMs = nowMs + 3_500;
+    this.peekCooldownUntilMs = nowMs + HORROR_CONFIG.haunts.f1PeekInitialGraceMs;
   }
 
-  /** Floor 2: arms the Brass Compass 5-Second Room Warning cycle. */
-  public enterFloor2CompassMode(nowMs: number): void {
+  /** Floor 2: stays dormant during normal play so the Doppelgänger Observation Trial & Plot Twist play cleanly. */
+  public enterFloor2DoppelgangerMode(): void {
     this.floor = 2;
     this.state = 'DORMANT';
     this.currentSpeed = 0;
@@ -154,13 +154,35 @@ export class HorrorAiEngine {
     this.poundingDoorId = null;
     this.compassState = 'CALM';
     this.compassTargetRoom = null;
-    // First warning triggers quickly (~7s) so players immediately learn the Compass loop!
+    this.compassPhaseUntilMs = 0;
+  }
+
+  /** Floor 3: arms the relocated Brass Compass 5-Second Room Warning cycle + Blood-Red Surge waves. */
+  public enterFloor3CompassMode(nowMs: number): void {
+    this.floor = 3;
+    this.state = 'DORMANT';
+    this.currentSpeed = 0;
+    this.path = [];
+    this.poundingDoorId = null;
+    this.f3BoltPoundDoorId = null;
+    this.f3BoltPoundUntilMs = 0;
+    this.compassState = 'CALM';
+    this.compassTargetRoom = null;
     this.compassPhaseUntilMs =
       nowMs +
-      (this.f2Initialized
+      (this.f3Initialized
         ? this.randRange(HORROR_CONFIG.compass.calmMinMs, HORROR_CONFIG.compass.calmMaxMs)
-        : 7_500);
-    this.f2Initialized = true;
+        : HORROR_CONFIG.compass.firstWarningMs);
+    this.redSurgeState = 'NONE';
+    this.redSurgePhaseUntilMs =
+      nowMs +
+      (this.f3Initialized
+        ? this.randRange(
+            HORROR_CONFIG.floor3.redSurgeIntervalMinMs,
+            HORROR_CONFIG.floor3.redSurgeIntervalMaxMs,
+          )
+        : HORROR_CONFIG.floor3.firstSurgeMs);
+    this.f3Initialized = true;
   }
 
   /** Activates Enraged Descent: relentless pursuit across Floors 4 -> 3 -> 2 toward WC 2! */
@@ -220,7 +242,11 @@ export class HorrorAiEngine {
       return;
     }
     if (floor === 2) {
-      this.enterFloor2CompassMode(nowMs);
+      this.enterFloor2DoppelgangerMode();
+      return;
+    }
+    if (floor === 3 && !spawnOverride) {
+      this.enterFloor3CompassMode(nowMs);
       return;
     }
 
@@ -265,7 +291,7 @@ export class HorrorAiEngine {
               HORROR_CONFIG.floor3.redSurgeIntervalMinMs,
               HORROR_CONFIG.floor3.redSurgeIntervalMaxMs,
             )
-          : 15_000);
+          : HORROR_CONFIG.floor3.firstSurgeMs);
       this.f3Initialized = true;
     }
   }
@@ -281,7 +307,11 @@ export class HorrorAiEngine {
       return;
     }
     if (this.floor === 2) {
-      this.enterFloor2CompassMode(nowMs);
+      this.enterFloor2DoppelgangerMode();
+      return;
+    }
+    if (this.floor === 3) {
+      this.enterFloor3CompassMode(nowMs);
       return;
     }
     this.state = this.floor === 4 ? 'CHASE' : 'PATROL';
@@ -294,8 +324,15 @@ export class HorrorAiEngine {
   }
 
   public hearNoise(noise: HorrorNoiseEvent, nowMs: number): void {
-    // Floor 1 has ZERO chasing; Floor 2 follows the Brass Compass cycle ONLY when not Enraged!
+    // Floor 1 has ZERO chasing; Floor 2 is Doppelgänger-only unless Enraged!
     if (this.floor < 2 || (this.floor === 2 && !this.enragedMode)) return;
+    if (this.floor === 3 && !this.enragedMode) {
+      // Loud Floor 3 noises (e.g. shutting down a Cursed Server or Keypad alarm) accelerate the next Brass Compass warning!
+      if (noise.floor === 3 && noise.radius >= 12 && this.compassState === 'CALM') {
+        this.compassPhaseUntilMs = Math.min(this.compassPhaseUntilMs || nowMs + 2_200, nowMs + 2_200);
+      }
+      return;
+    }
     if (
       this.state === 'DORMANT' ||
       this.state === 'CATCH' ||
@@ -456,15 +493,25 @@ export class HorrorAiEngine {
     }
 
     // =========================================================================
-    // FLOOR 2: BRASS COMPASS 5-SECOND ROOM WARNING (Bypassed when ENRAGED!)
+    // FLOOR 2 (NORMAL): DORMANT — Doppelgänger Observation & Plot Twist owns Floor 2!
     // =========================================================================
     if (this.floor === 2 && !this.enragedMode) {
-      this.tickFloor2CompassHunt(dtSec, nowMs, players, closedDoors, boltedDoors, speedMult, outcome);
+      this.state = 'DORMANT';
+      this.currentSpeed = 0;
       return outcome;
     }
 
     // =========================================================================
-    // FLOOR 3 (AND ENRAGED FLOOR 2/3/4): ACTIVE PURSUIT + BOLT SMASHING + SURGE
+    // FLOOR 3 (NORMAL): RELOCATED BRASS COMPASS 5s WARNING + POUNDING + BLOOD-RED SURGE
+    // =========================================================================
+    if (this.floor === 3 && !this.enragedMode) {
+      this.tickFloor3RedSurge(nowMs, players, boltedDoors, outcome);
+      this.tickFloor3CompassHunt(dtSec, nowMs, players, closedDoors, boltedDoors, speedMult, outcome);
+      return outcome;
+    }
+
+    // =========================================================================
+    // FLOOR 4 (AND ENRAGED FLOOR 2/3/4): ACTIVE PURSUIT + BOLT SMASHING
     // =========================================================================
     if (this.floor === 3) {
       this.tickFloor3RedSurge(nowMs, players, boltedDoors, outcome);
@@ -798,6 +845,7 @@ export class HorrorAiEngine {
 
     if (this.state === 'DORMANT') {
       this.currentSpeed = 0;
+      if (this.f1PeekCount >= HORROR_CONFIG.haunts.f1PeekMaxPerRun) return;
       if (nowMs < this.peekCooldownUntilMs) return;
 
       for (const peek of HORROR_CORNER_PEEKS) {
@@ -813,6 +861,7 @@ export class HorrorAiEngine {
         if (trig) {
           this.activePeek = peek;
           this.lastPeekId = peek.id;
+          this.f1PeekCount += 1;
           this.x = peek.peekX;
           this.z = peek.peekZ;
           this.yaw = normalizeAngle(Math.atan2(-(trig.x - peek.peekX), -(trig.z - peek.peekZ)));
@@ -872,7 +921,9 @@ export class HorrorAiEngine {
         this.state = 'DORMANT';
         this.activePeek = null;
         this.currentSpeed = 0;
-        this.peekCooldownUntilMs = nowMs + this.randRange(14_000, 22_000);
+        this.peekCooldownUntilMs =
+          nowMs +
+          this.randRange(HORROR_CONFIG.haunts.f1PeekCooldownMinMs, HORROR_CONFIG.haunts.f1PeekCooldownMaxMs);
         return;
       }
       const step = Math.min(dist, fleeSpeed * dtSec);
@@ -884,9 +935,9 @@ export class HorrorAiEngine {
   }
 
   // ---------------------------------------------------------------------------
-  // FLOOR 2: BRASS COMPASS 5-SECOND WARNING + DOOR POUNDING ("rầm rầm")
+  // FLOOR 3: RELOCATED BRASS COMPASS 5-SECOND WARNING + DOOR POUNDING ("rầm rầm")
   // ---------------------------------------------------------------------------
-  private tickFloor2CompassHunt(
+  private tickFloor3CompassHunt(
     dtSec: number,
     nowMs: number,
     players: ReadonlyMap<string, HorrorAiPlayerView>,
@@ -895,8 +946,8 @@ export class HorrorAiEngine {
     speedMult: number,
     outcome: MonsterTickOutcome,
   ): void {
-    const f2Players = Array.from(players.values()).filter((p) => !p.caught && p.floor === 2);
-    if (f2Players.length === 0) {
+    const f3Players = Array.from(players.values()).filter((p) => !p.caught && p.floor === 3);
+    if (f3Players.length === 0) {
       this.state = 'DORMANT';
       this.compassState = 'CALM';
       this.poundingDoorId = null;
@@ -909,17 +960,17 @@ export class HorrorAiEngine {
       this.currentSpeed = 0;
       this.poundingDoorId = null;
       if (this.compassPhaseUntilMs === 0) {
-        this.compassPhaseUntilMs = nowMs + 7_500;
+        this.compassPhaseUntilMs = nowMs + HORROR_CONFIG.compass.firstWarningMs;
       }
       if (nowMs >= this.compassPhaseUntilMs) {
-        // Pick target room on Floor 2 — often targeting a room a player is inside so they MUST sprint out in 5s!
-        const occupiedRooms = f2Players
-          .map((p) => findHorrorRoomForPoint(2, p.x, p.z))
+        // Pick target room on Floor 3 — often targeting a room a player is inside so they MUST sprint out in 5s!
+        const occupiedRooms = f3Players
+          .map((p) => findHorrorRoomForPoint(3, p.x, p.z))
           .filter((r): r is HorrorRoomZoneDef => r !== null);
         const targetRoom =
           occupiedRooms.length > 0 && this.rng() < 0.65
             ? occupiedRooms[Math.floor(this.rng() * occupiedRooms.length)]!
-            : HORROR_F2_ROOMS[Math.floor(this.rng() * HORROR_F2_ROOMS.length)]!;
+            : HORROR_F3_ROOMS[Math.floor(this.rng() * HORROR_F3_ROOMS.length)]!;
 
         this.compassTargetRoom = targetRoom;
         this.compassState = 'WARNING';
@@ -933,14 +984,14 @@ export class HorrorAiEngine {
       this.state = 'DORMANT';
       this.currentSpeed = 0;
       if (nowMs >= this.compassPhaseUntilMs && this.compassTargetRoom) {
-        // 5 SECONDS ARE UP! Manifest Red-Eyed Demon inside the warned room!
+        // 5 SECONDS ARE UP! Manifest Red-Eyed Demon inside the warned Floor 3 room!
         const targetRoom = this.compassTargetRoom;
         this.x = targetRoom.demonSpawnX;
         this.z = targetRoom.demonSpawnZ;
         this.yaw = 0;
 
-        // Check if any Floor 2 player is exposed (not safely inside a DIFFERENT bolted room / hide spot)
-        const exposed = this.findExposedFloor2Player(f2Players, targetRoom.id, boltedDoors, nowMs);
+        // Check if any Floor 3 player is exposed (not safely inside a DIFFERENT bolted room / hide spot)
+        const exposed = this.findExposedFloor3Player(f3Players, targetRoom.id, boltedDoors, nowMs);
         if (exposed) {
           this.compassState = 'HUNTING';
           this.state = 'CHASE';
@@ -949,10 +1000,10 @@ export class HorrorAiEngine {
           this.compassPhaseUntilMs = nowMs + HORROR_CONFIG.compass.huntMs;
           outcome.spottedPlayer = true;
         } else {
-          // Every Floor 2 player fled to another room & bolted the door -> POUND THEIR DOOR RẦM RẦM!
-          const safeRoom = this.findSafelyBoltedRoom(f2Players, targetRoom.id, boltedDoors);
+          // Every Floor 3 player fled to another room & bolted the door -> POUND THEIR DOOR RẦM RẦM!
+          const safeRoom = this.findSafelyBoltedRoomF3(f3Players, targetRoom.id, boltedDoors);
           if (safeRoom) {
-            this.enterFloor2DoorPounding(safeRoom, nowMs, outcome);
+            this.enterFloor3DoorPounding(safeRoom, nowMs, outcome);
           } else {
             // Everyone hiding in lockers/desks outside target room -> brief patrol/search then vanish
             this.compassState = 'HUNTING';
@@ -966,13 +1017,13 @@ export class HorrorAiEngine {
 
     if (this.compassState === 'HUNTING') {
       const targetRoomId = this.compassTargetRoom?.id ?? '';
-      const exposed = this.findExposedFloor2Player(f2Players, targetRoomId, boltedDoors, nowMs);
+      const exposed = this.findExposedFloor3Player(f3Players, targetRoomId, boltedDoors, nowMs);
 
       if (!exposed) {
         // Player just dashed into a safe room & bolted the door in time! Switch straight to pounding!
-        const safeRoom = this.findSafelyBoltedRoom(f2Players, targetRoomId, boltedDoors);
+        const safeRoom = this.findSafelyBoltedRoomF3(f3Players, targetRoomId, boltedDoors);
         if (safeRoom) {
-          this.enterFloor2DoorPounding(safeRoom, nowMs, outcome);
+          this.enterFloor3DoorPounding(safeRoom, nowMs, outcome);
           return;
         }
       } else {
@@ -981,7 +1032,7 @@ export class HorrorAiEngine {
         if (
           d <= HORROR_CONFIG.monster.catchRadius + 0.12 &&
           nowMs >= exposed.safeUntilMs &&
-          horrorLineOfSight(2, this.x, this.z, exposed.x, exposed.z, { closedDoorIds: closedDoors })
+          horrorLineOfSight(3, this.x, this.z, exposed.x, exposed.z, { closedDoorIds: closedDoors })
         ) {
           this.state = 'CATCH';
           this.currentSpeed = 0;
@@ -990,14 +1041,15 @@ export class HorrorAiEngine {
         }
         if (nowMs - this.lastPathComputeAtMs >= 260 || this.path.length === 0) {
           this.lastPathComputeAtMs = nowMs;
-          this.path = horrorPath(2, this.x, this.z, exposed.x, exposed.z, {
+          this.path = horrorPath(3, this.x, this.z, exposed.x, exposed.z, {
             closedDoorIds: closedDoors,
             allowClosedDoors: true,
             avoidSafeZones: false,
           });
         }
+        const surgeBoost = this.redSurgeState === 'ACTIVE' ? 1.12 : 1.0;
         this.moveAlongPath(
-          HORROR_CONFIG.monster.chaseSpeedFloor2 * 1.08 * speedMult,
+          HORROR_CONFIG.monster.chaseSpeedFloor2 * 1.06 * surgeBoost * speedMult,
           dtSec,
           nowMs,
           closedDoors,
@@ -1007,7 +1059,7 @@ export class HorrorAiEngine {
       }
 
       if (nowMs >= this.compassPhaseUntilMs) {
-        this.finishFloor2Cycle(nowMs);
+        this.finishFloor3Cycle(nowMs);
       }
       return;
     }
@@ -1020,7 +1072,7 @@ export class HorrorAiEngine {
 
       // If player foolishly unbolts/opens the door while demon is pounding -> INSTANT CHASE!
       if (doorId && !boltedDoors.has(doorId)) {
-        const exposed = this.findExposedFloor2Player(f2Players, targetRoomId, boltedDoors, nowMs);
+        const exposed = this.findExposedFloor3Player(f3Players, targetRoomId, boltedDoors, nowMs);
         if (exposed) {
           this.compassState = 'HUNTING';
           this.state = 'CHASE';
@@ -1039,23 +1091,23 @@ export class HorrorAiEngine {
       }
 
       if (nowMs >= this.compassPhaseUntilMs) {
-        this.finishFloor2Cycle(nowMs);
+        this.finishFloor3Cycle(nowMs);
       }
     }
   }
 
-  private findExposedFloor2Player(
-    f2Players: HorrorAiPlayerView[],
+  private findExposedFloor3Player(
+    f3Players: HorrorAiPlayerView[],
     demonRoomId: string,
     boltedDoors: ReadonlySet<string>,
     nowMs: number,
   ): HorrorAiPlayerView | null {
     let closest: HorrorAiPlayerView | null = null;
     let closestD = Infinity;
-    for (const p of f2Players) {
+    for (const p of f3Players) {
       if (nowMs < p.safeUntilMs) continue;
-      const pRoom = findHorrorRoomForPoint(2, p.x, p.z);
-      // Safe ONLY if inside a DIFFERENT room whose door is bolted, OR hiding in a hide spot outside the demon's room!
+      const pRoom = findHorrorRoomForPoint(3, p.x, p.z);
+      // Safe ONLY if inside a DIFFERENT Floor 3 room whose door is bolted, OR hiding in a hide spot outside the demon's room!
       const safelyBolted = pRoom !== null && pRoom.id !== demonRoomId && boltedDoors.has(pRoom.doorId);
       const safelyHidden = p.hidingSpotId !== null && (pRoom === null || pRoom.id !== demonRoomId);
       if (safelyBolted || safelyHidden) continue;
@@ -1069,13 +1121,13 @@ export class HorrorAiEngine {
     return closest;
   }
 
-  private findSafelyBoltedRoom(
-    f2Players: HorrorAiPlayerView[],
+  private findSafelyBoltedRoomF3(
+    f3Players: HorrorAiPlayerView[],
     demonRoomId: string,
     boltedDoors: ReadonlySet<string>,
   ): HorrorRoomZoneDef | null {
-    for (const p of f2Players) {
-      const pRoom = findHorrorRoomForPoint(2, p.x, p.z);
+    for (const p of f3Players) {
+      const pRoom = findHorrorRoomForPoint(3, p.x, p.z);
       if (pRoom && pRoom.id !== demonRoomId && boltedDoors.has(pRoom.doorId)) {
         return pRoom;
       }
@@ -1083,7 +1135,7 @@ export class HorrorAiEngine {
     return null;
   }
 
-  private enterFloor2DoorPounding(
+  private enterFloor3DoorPounding(
     safeRoom: HorrorRoomZoneDef,
     nowMs: number,
     outcome: MonsterTickOutcome,
@@ -1103,7 +1155,7 @@ export class HorrorAiEngine {
     outcome.poundingUntilMs = nowMs + 1_250;
   }
 
-  private finishFloor2Cycle(nowMs: number): void {
+  private finishFloor3Cycle(nowMs: number): void {
     this.state = 'DORMANT';
     this.currentSpeed = 0;
     this.compassState = 'CALM';
@@ -1167,6 +1219,24 @@ export class HorrorAiEngine {
 
         const violatedSilence = p.flashlightOn || Boolean(p.sprinting) || (!p.crouching && Boolean(p.moving));
         if (violatedSilence && this.state !== 'POUNDING') {
+          if (this.state === 'DORMANT') {
+            // Manifest at the farthest Floor 3 patrol point from the exposed player!
+            const pts = HORROR_FLOORS[3].patrolPoints;
+            let far = pts[0] ?? { x: 0.78, z: 3.5 };
+            let maxD = -1;
+            for (const pt of pts) {
+              const d = Math.hypot(pt.x - p.x, pt.z - p.z);
+              if (d > maxD) {
+                maxD = d;
+                far = pt;
+              }
+            }
+            this.x = far.x;
+            this.z = far.z;
+            this.compassState = 'HUNTING';
+            this.compassTargetRoom = null;
+            this.compassPhaseUntilMs = Math.max(this.compassPhaseUntilMs, nowMs + 7_500);
+          }
           if (this.state !== 'CHASE') outcome.spottedPlayer = true;
           this.state = 'CHASE';
           this.lastKnownTarget = { x: p.x, z: p.z };
@@ -1216,6 +1286,7 @@ export class HorrorAiEngine {
       if (
         door.lockKind === 'permanent' ||
         door.lockKind === 'stair_key' ||
+        door.lockKind === 'floor2_key' ||
         door.lockKind === 'floor2_keypad' ||
         door.lockKind === 'rooftop_keypad' ||
         door.lockKind === 'rooftop_breakers'
@@ -1226,13 +1297,19 @@ export class HorrorAiEngine {
         Math.hypot(door.x - next.x, door.z - next.z) < 0.7 ||
         Math.hypot(door.x - this.x, door.z - this.z) < 0.75
       ) {
-        // Bolted door on Floor 3 (or Enraged Floor 2) -> Red-Eyed Demon POUNDS violently!
+        // Bolted door -> Red-Eyed Demon POUNDS violently!
         if (boltedDoors.has(door.id)) {
+          if (this.floor === 3 && !this.enragedMode) {
+            const safeRoom = HORROR_F3_ROOMS.find((r) => r.doorId === door.id);
+            if (safeRoom) {
+              this.enterFloor3DoorPounding(safeRoom, nowMs, outcome);
+              return;
+            }
+          }
           if (this.floor === 3 || (this.floor === 2 && this.enragedMode)) {
             this.startFloor3BoltPound(door.id, nowMs, outcome);
             return;
           }
-          // Floor 2 bolted doors are impenetrable during normal Compass Hunt!
           this.path = [];
           this.currentSpeed = 0;
           return;
@@ -1279,18 +1356,18 @@ export class HorrorAiEngine {
         poundingDoorId: this.poundingDoorId,
       };
     }
-    if (viewerFloor >= 3) {
+    if (viewerFloor >= 4) {
       return {
         state: 'INTERFERENCE',
         targetRoomId: null,
-        targetRoomLabel: 'NHIỄU TỪ TRƯỜNG TẦNG 3',
+        targetRoomLabel: 'NHIỄU TỪ TRƯỜNG SÂN THƯỢNG',
         targetX: this.x,
         targetZ: this.z,
         countdownMs: 0,
         poundingDoorId: this.poundingDoorId,
       };
     }
-    if (viewerFloor !== 2) {
+    if (viewerFloor !== 3) {
       return {
         state: 'CALM',
         targetRoomId: null,

@@ -36,6 +36,11 @@ export interface BuiltMirror {
   dispose: () => void;
 }
 
+export interface BuildFloorOptions {
+  /** Optional mesh ID prefixes to omit when a caller replaces static tour meshes (e.g. interactive doors in Horror mode). */
+  excludeMeshIdPrefixes?: readonly string[];
+}
+
 export interface BuiltFloor {
   floorId: string;
   group: THREE.Group;
@@ -1174,7 +1179,11 @@ export async function buildFloorGroup(
   floor: TourFloorSpec,
   maxAnisotropy: number,
   cacheBustToken?: string | number,
+  options?: BuildFloorOptions,
 ): Promise<BuiltFloor> {
+  const excludePrefixes = options?.excludeMeshIdPrefixes;
+  const isMeshExcluded = (meshId?: string): boolean =>
+    Boolean(meshId && excludePrefixes && excludePrefixes.some((prefix) => meshId.startsWith(prefix)));
   const buckets = new Map<string, MaterialBucket>();
   const textureReqs = new Map<string, TextureRequest>();
 
@@ -1327,6 +1336,7 @@ export async function buildFloorGroup(
       exterior: isExteriorRoom,
     };
     for (const mesh of room.meshes) {
+      if (isMeshExcluded(mesh.id)) continue;
       ingestMeshInto(buckets, mesh, roomShading, room.atlas);
     }
     for (const cutout of room.cutouts) {
@@ -1338,6 +1348,7 @@ export async function buildFloorGroup(
   for (const stair of floor.stairs) {
     if (stair.meshes) {
       for (const mesh of stair.meshes) {
+        if (isMeshExcluded(mesh.id)) continue;
         ingestMeshInto(buckets, mesh, defaultFloorShading, stair.atlas);
       }
     }

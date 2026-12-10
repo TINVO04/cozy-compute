@@ -364,7 +364,7 @@ export class HorrorPlayerController {
       this.callbacks.onPauseToggle();
       return;
     }
-    if (e.code === 'Tab' && !e.repeat) {
+    if ((e.code === 'Tab' || e.code === 'KeyP') && !e.repeat) {
       e.preventDefault();
       this.callbacks.onNotebookToggle();
       return;

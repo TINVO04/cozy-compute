@@ -83,6 +83,34 @@ export class HorrorAssetManager {
     };
   }
 
+  /** Loads animation-only GLB clips (cached) for skeletal AnimationMixer playback. */
+  public async loadAnimations(url: string): Promise<THREE.AnimationClip[]> {
+    let cached = this.gltfCache.get(url);
+    if (!cached) {
+      let pending = this.inflightGltf.get(url);
+      if (!pending) {
+        pending = this.gltfLoader
+          .loadAsync(url)
+          .then((gltf) => {
+            const entry: CachedGltf = { gltf, targetHeight: 1 };
+            this.gltfCache.set(url, entry);
+            this.inflightGltf.delete(url);
+            return entry;
+          })
+          .catch((err) => {
+            console.warn(`[HorrorAssets] Không tải được animation ${url}:`, err);
+            this.inflightGltf.delete(url);
+            return null;
+          });
+        this.inflightGltf.set(url, pending);
+      }
+      const loaded = await pending;
+      if (!loaded) return [];
+      cached = loaded;
+    }
+    return cached.gltf.animations.map((clip) => clip.clone());
+  }
+
   public async loadTexture(url: string, nearest = false): Promise<THREE.Texture | null> {
     const key = `${url}|${nearest ? 'n' : 'l'}`;
     const existing = this.texCache.get(key);

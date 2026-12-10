@@ -8,11 +8,23 @@ import {
   getHorrorDoor,
   getHorrorInteractable,
   rollHorrorPuzzle,
+  type HorrorDoppelgangerSnapshot,
+  type HorrorDoppelgangerStage,
+  type HorrorDoppelgangerTwinSide,
   type HorrorDoorState,
   type HorrorFloor,
   type HorrorNotebookEntry,
   type HorrorPuzzleSolution,
 } from '@cozy/game-data';
+
+export interface DoppelgangerAccuseOutcome {
+  ok: boolean;
+  correct: boolean;
+  message: string;
+  sound?: string;
+  grantedFloor2Key?: boolean;
+  restartFromStart?: boolean;
+}
 
 export interface InteractOutcome {
   ok: boolean;
@@ -70,6 +82,7 @@ export class HorrorPuzzleEngine {
 
   public breakerOn = false;
   public f1StairUnlocked = false;
+  public hasFloor2Key = false;
   public f2StairUnlocked = false;
   public serverRepaired = false;
   public rooftopUnlocked = false;
@@ -77,6 +90,11 @@ export class HorrorPuzzleEngine {
   public phoneRinging = false;
   public phoneAnswered = false;
   public f1EmailRead = false;
+
+  // Floor 2 Doppelgänger Observation Trial & Plot Twist state
+  public doppelStage: HorrorDoppelgangerStage = 'IDLE';
+  public doppelStageSinceMs = 0;
+  public doppelWrongGuesses = 0;
 
   public keypadWrongAttempts = 0;
   public keypadLockoutUntilMs = 0;
@@ -87,6 +105,7 @@ export class HorrorPuzzleEngine {
       const locked =
         door.lockKind === 'permanent' ||
         door.lockKind === 'stair_key' ||
+        door.lockKind === 'floor2_key' ||
         door.lockKind === 'floor2_keypad' ||
         door.lockKind === 'rooftop_keypad' ||
         door.lockKind === 'rooftop_breakers';
@@ -206,12 +225,127 @@ export class HorrorPuzzleEngine {
     };
   }
 
+  public enterFloor2Doppelganger(nowMs: number): void {
+    if (this.doppelStage !== 'IDLE') return;
+    this.doppelStage = 'OBSERVING_ONE';
+    this.doppelStageSinceMs = nowMs;
+  }
+
+  public getDoppelgangerSnapshot(nowMs: number): HorrorDoppelgangerSnapshot {
+    return {
+      stage: this.doppelStage,
+      stageElapsedMs:
+        this.doppelStageSinceMs > 0 ? Math.max(0, Math.round(nowMs - this.doppelStageSinceMs)) : 0,
+      apparentFakeSide: this.solution.f2FakeTwinSide,
+      wrongGuesses: this.doppelWrongGuesses,
+    };
+  }
+
+  /**
+   * Advances Floor 2's Doppelgänger sequence cleanly on server time:
+   * OBSERVING_ONE -> SMS_RECEIVED -> CUTSCENE -> INVESTIGATING; and TWIST_REVEAL -> RESOLVED.
+   * Returns transition cue string when a dramatic stage change happens.
+   */
+  public tickDoppelganger(
+    nowMs: number,
+    f2Players: ReadonlyArray<{ x: number; z: number }>,
+  ): 'sms_arrived' | 'cutscene_started' | 'investigating_started' | 'twist_vanished' | null {
+    if (
+      this.doppelStage === 'IDLE' ||
+      this.doppelStage === 'RESOLVED' ||
+      this.doppelStage === 'INVESTIGATING'
+    ) {
+      return null;
+    }
+    const elapsed = Math.max(0, nowMs - this.doppelStageSinceMs);
+
+    if (this.doppelStage === 'OBSERVING_ONE') {
+      const approachedRoom = f2Players.some((p) => p.z >= 7.25);
+      if ((approachedRoom && elapsed >= 1_200) || elapsed >= HORROR_CONFIG.doppelganger.smsDelayFallbackMs) {
+        this.doppelStage = 'SMS_RECEIVED';
+        this.doppelStageSinceMs = nowMs;
+        return 'sms_arrived';
+      }
+      return null;
+    }
+
+    if (this.doppelStage === 'SMS_RECEIVED' && elapsed >= HORROR_CONFIG.doppelganger.smsHoldMs) {
+      this.doppelStage = 'CUTSCENE';
+      this.doppelStageSinceMs = nowMs;
+      // Ensure classroom door is open during the arrival cutscene
+      const clDoor = this.doorStates.get('door_f2_classroom');
+      if (clDoor) {
+        clDoor.open = true;
+        clDoor.bolted = false;
+      }
+      return 'cutscene_started';
+    }
+
+    if (this.doppelStage === 'CUTSCENE' && elapsed >= HORROR_CONFIG.doppelganger.cutsceneDurationMs) {
+      this.doppelStage = 'INVESTIGATING';
+      this.doppelStageSinceMs = nowMs;
+      return 'investigating_started';
+    }
+
+    if (this.doppelStage === 'TWIST_REVEAL' && elapsed >= HORROR_CONFIG.doppelganger.twistDurationMs) {
+      this.doppelStage = 'RESOLVED';
+      this.doppelStageSinceMs = nowMs;
+      return 'twist_vanished';
+    }
+
+    return null;
+  }
+
+  /** Evaluates player accusation of which identical Anh Tuấn is the uncanny fake; triggers the Double-Ghost Plot Twist! */
+  public accuseDoppelganger(params: {
+    floor: HorrorFloor;
+    side: HorrorDoppelgangerTwinSide;
+    requestId: string;
+    nowMs: number;
+  }): DoppelgangerAccuseOutcome {
+    const { floor, side, requestId, nowMs } = params;
+    if (floor !== 2) {
+      return { ok: false, correct: false, message: 'Bạn phải đứng trên Tầng 2 để chỉ mặt kẻ giả mạo.' };
+    }
+    if (this.doppelStage !== 'INVESTIGATING') {
+      return { ok: false, correct: false, message: 'Chưa thể phán đoán ở thời điểm này.' };
+    }
+    if (this.usedRequestIds.has(requestId)) {
+      return { ok: false, correct: false, message: 'Yêu cầu đã được xử lý.' };
+    }
+    this.usedRequestIds.add(requestId);
+
+    if (side === this.solution.f2FakeTwinSide) {
+      this.hasFloor2Key = true;
+      this.doppelStage = 'TWIST_REVEAL';
+      this.doppelStageSinceMs = nowMs;
+      return {
+        ok: true,
+        correct: true,
+        grantedFloor2Key: true,
+        sound: 'pickup_keys',
+        message: '🔑 ĐÃ NHẬN CHÌA KHÓA LÊN TẦNG 3! Khoan... sao CẢ HAI NGƯỜI đều đang nhìn bạn CƯỜI?!',
+      };
+    }
+
+    this.doppelWrongGuesses += 1;
+    return {
+      ok: true,
+      correct: false,
+      restartFromStart: true,
+      sound: 'jumpscare_2',
+      message:
+        'CHỌN SAI RỒI!! Con ma bật cười lao thẳng tới — bạn bị kéo ngược về Sảnh Tầng 1 chơi lại từ đầu!',
+    };
+  }
+
   public currentObjective(
     hasFlashlight: boolean,
     hasStairKey: boolean,
     hasCompass: boolean,
     floor: HorrorFloor,
     opts?: {
+      hasFloor2Key?: boolean;
       hasTalisman?: boolean;
       sealDescentActive?: boolean;
       roofChaseStarted?: boolean;
@@ -230,25 +364,35 @@ export class HorrorPuzzleEngine {
     }
     if (!this.f1StairUnlocked) {
       if (!hasStairKey) {
-        return 'Đọc email, nhặt pin & lục tìm Chìa khóa cầu thang Tầng 1 (Tầng 1 chưa có quái đuổi, cẩn thận góc tường & gương!)';
+        return 'Đọc email, nhặt pin & lục tìm Chìa khóa cầu thang Tầng 1 (cẩn thận góc tường & gương!)';
       }
       return 'Mở cửa cầu thang Tầng 1 để lên Tầng 2';
     }
     if (!this.f2StairUnlocked) {
-      if (floor < 2) return 'Lên cầu thang Tầng 2 — xem La bàn đồng và tìm 4 manh mối mật khẩu lên Tầng 3';
-      if (!hasCompass) {
-        return 'Nhặt La bàn đồng trên bàn Tầng 2, trốn & chốt cửa [Q] khi báo 5s, tìm 4 manh mối mật khẩu lên Tầng 3';
+      if (floor < 2) return 'Lên cầu thang Tầng 2 — kiểm tra xem ai đang tăng ca trong Phòng học Tầng 2';
+      if (opts?.hasFloor2Key || this.hasFloor2Key) {
+        return '🔑 Đã có Chìa khóa Tầng 3! Mau ra mở cửa sắt cầu thang lên Tầng 3!';
       }
-      return 'Theo dõi La bàn đồng (chạy phòng khác & chốt cửa [Q] trong 5s), tìm 4 manh mối mở khóa lên Tầng 3';
+      if (this.doppelStage === 'OBSERVING_ONE') {
+        return 'Tầng 2: Nhìn vào Phòng học Tầng 2 — hình như anh Hoàng Tuấn vẫn đang tăng ca?';
+      }
+      if (this.doppelStage === 'SMS_RECEIVED' || this.doppelStage === 'CUTSCENE') {
+        return '📱 Anh Hoàng Tuấn vừa nhắn đang đi lên lấy đồ... vậy người đang ngồi trong phòng là AI?!';
+      }
+      if (this.doppelStage === 'INVESTIGATING') {
+        return '👁️ Quan sát kỹ hành vi lặp lại của 2 anh Hoàng Tuấn trong Phòng học Tầng 2 · Nhấn [E] trò chuyện & chỉ mặt KẺ GIẢ MẠO để lấy chìa khóa!';
+      }
+      return 'Mở cửa cầu thang Tầng 2 bằng Chìa khóa lên Tầng 3!';
     }
     if (!this.rooftopUnlocked) {
       if (floor < 3) {
-        return 'Lên Tầng 3 — tới Phòng cuối sửa Server chính & ngắt đủ 3 Máy chủ bị ám (tìm thêm Lá Bùa bí mật ở Kho sau!)';
+        return 'Lên Tầng 3 — nhặt La bàn đồng, sửa Server Phòng cuối & ngắt 3 Máy chủ bị ám (hoặc giải khóa số 4 chữ số!)';
       }
+      const compassHint = hasCompass ? '' : 'Nhặt La bàn đồng cạnh cầu thang · ';
       const talismanHint = opts?.hasTalisman
         ? ' · Đã có Lá Bùa Cổ!'
         : ' · Gợi ý: Tìm Lá Bùa Cổ giấu ở Kho mở sau Tầng 3';
-      return `Tầng 3: Sửa Server Phòng cuối & ngắt ${this.cursedServersDown.size}/${HORROR_CONFIG.floor3.cursedServersTotal} Máy chủ bị ám${talismanHint}`;
+      return `Tầng 3: ${compassHint}Trốn & chốt cửa [Q] khi La bàn báo 5s · Ngắt ${this.cursedServersDown.size}/${HORROR_CONFIG.floor3.cursedServersTotal} Máy chủ bị ám${talismanHint}`;
     }
     if (floor < 4) {
       return opts?.hasTalisman
@@ -272,6 +416,7 @@ export class HorrorPuzzleEngine {
     requestId: string;
     displayName: string;
     hasStairKey: boolean;
+    hasFloor2Key?: boolean;
     hasFlashlight: boolean;
     hasCompass?: boolean;
     hasTalisman?: boolean;
@@ -287,6 +432,7 @@ export class HorrorPuzzleEngine {
       requestId,
       displayName,
       hasStairKey,
+      hasFloor2Key,
       hasFlashlight,
       hasCompass,
       hasTalisman,
@@ -342,12 +488,32 @@ export class HorrorPuzzleEngine {
           noise: { floor, x: door.x, z: door.z, radius: HORROR_CONFIG.noise.doorRadius, kind: 'door' },
         };
       }
+      if (door.lockKind === 'floor2_key' && st.locked) {
+        if (!hasFloor2Key && !this.hasFloor2Key) {
+          return {
+            ok: false,
+            sound: 'door_locked',
+            message:
+              'Cửa cầu thang lên Tầng 3 đã khóa. Hãy vào Phòng học Tầng 2 phân biệt kẻ giả mạo để nhận Chìa khóa Tầng 3!',
+          };
+        }
+        st.locked = false;
+        st.open = true;
+        this.f2StairUnlocked = true;
+        return {
+          ok: true,
+          sound: 'door_unlock',
+          message: '🔓 Đã mở khóa cửa cầu thang lên Tầng 3 — Chuẩn bị nhặt La bàn đồng trên Tầng 3!',
+          doorChanged: { ...st },
+          noise: { floor, x: door.x, z: door.z, radius: HORROR_CONFIG.noise.doorRadius, kind: 'door' },
+        };
+      }
       if ((door.lockKind === 'floor2_keypad' || door.lockKind === 'rooftop_keypad') && st.locked) {
         return {
           ok: true,
           openKeypad: true,
           sound: 'door_locked',
-          message: 'Cửa cầu thang lên Tầng 3 bị khóa bằng mật khẩu 4 chữ số.',
+          message: 'Cửa bị khóa bằng mật khẩu 4 chữ số.',
         };
       }
       if (door.lockKind === 'rooftop_breakers' && st.locked) {
@@ -779,13 +945,13 @@ export class HorrorPuzzleEngine {
       }
 
       case 'keypad': {
-        if (this.f2StairUnlocked) {
-          return { ok: false, message: 'Cửa cầu thang lên Tầng 3 đã mở khóa!' };
+        if (this.rooftopUnlocked) {
+          return { ok: false, message: 'Cửa Sân Thượng đã mở khóa rồi!' };
         }
         return {
           ok: true,
           openKeypad: true,
-          message: 'Nhập mật khẩu 4 chữ số để mở khóa cầu thang lên Tầng 3.',
+          message: 'Nhập mật khẩu khẩn cấp 4 chữ số (từ 4 manh mối Tầng 3) để mở cửa lên Sân Thượng.',
         };
       }
 
@@ -817,7 +983,7 @@ export class HorrorPuzzleEngine {
     nowMs: number;
   }): KeypadOutcome {
     const { floor, playerX, playerZ, code, requestId, nowMs } = params;
-    const keypad = getHorrorInteractable('keypad_floor2_t3')!;
+    const keypad = getHorrorInteractable('keypad_floor3_roof')!;
     if (floor !== keypad.floor) {
       return {
         ok: false,
@@ -825,7 +991,7 @@ export class HorrorPuzzleEngine {
         lockedOut: false,
         lockoutRemainingMs: 0,
         wrongAttempts: this.keypadWrongAttempts,
-        message: 'Bạn phải đứng trước khóa số cạnh cầu thang Tầng 2.',
+        message: 'Bạn phải đứng trước khóa số cạnh cầu thang Sân Thượng (Tầng 3).',
       };
     }
     const dist = Math.min(
@@ -843,14 +1009,14 @@ export class HorrorPuzzleEngine {
       };
     }
 
-    if (this.f2StairUnlocked) {
+    if (this.rooftopUnlocked) {
       return {
         ok: true,
         unlocked: true,
         lockedOut: false,
         lockoutRemainingMs: 0,
         wrongAttempts: this.keypadWrongAttempts,
-        message: 'Cửa cầu thang lên Tầng 3 đã được mở khóa!',
+        message: 'Cửa Sân Thượng đã được mở khóa!',
       };
     }
 
@@ -879,8 +1045,8 @@ export class HorrorPuzzleEngine {
 
     const sanitized = code.replace(/\D/g, '').slice(0, 4);
     if (sanitized === this.solution.rooftopCode) {
-      this.f2StairUnlocked = true;
-      const gate = this.doorStates.get('door_f2_stair_t3')!;
+      this.rooftopUnlocked = true;
+      const gate = this.doorStates.get('door_f3_rooftop_gate')!;
       gate.locked = false;
       gate.open = true;
       return {
@@ -889,7 +1055,7 @@ export class HorrorPuzzleEngine {
         lockedOut: false,
         lockoutRemainingMs: 0,
         wrongAttempts: this.keypadWrongAttempts,
-        message: 'MÃ CHÍNH XÁC! Cửa cầu thang lên Tầng 3 đã bật mở — Cẩn thận Quỷ Mắt Đỏ trên Tầng 3!',
+        message: 'MÃ CHÍNH XÁC! Cửa sắt lên Sân Thượng đã bật mở — CHẠY LÊN NGAY!',
         doorChanged: { ...gate },
       };
     }
@@ -910,7 +1076,7 @@ export class HorrorPuzzleEngine {
       wrongAttempts: this.keypadWrongAttempts,
       message: lockedOut
         ? 'SAI QUÁ 3 LẦN! Còi báo động hú lớn và khóa tạm trong 30 giây — TRỐN VÀ CHỐT CỬA NGAY!'
-        : 'MÃ SAI! Tiếng bíp chói tai vừa vang khắp hành lang Tầng 2!',
+        : 'MÃ SAI! Tiếng bíp chói tai vừa vang khắp hành lang Tầng 3!',
       noise: {
         floor: keypad.floor,
         x: keypad.x,

@@ -22,6 +22,8 @@ import type { HorrorAssetManager } from './assets';
 export interface HorrorDoorRig {
   def: HorrorDoorDef;
   pivot: THREE.Group;
+  shutterBody?: THREE.Group;
+  shutterLockMesh?: THREE.Mesh;
   currentAngle: number;
   targetAngle: number;
   open: boolean;
@@ -33,6 +35,31 @@ export interface HorrorDoorRig {
   /** Optional linked animated doors from tour manifest (e.g. main glass door, rooftop inox door). */
   tourDoorIds?: readonly string[];
 }
+
+/**
+ * Static `/tour/manifest.json` mesh prefixes suppressed in Horror mode:
+ * - Static open tour door leaves replaced by interactive, boltable horror door rigs (while keeping
+ *   door jambs, lintels, tracks, WC 1's real door, and WC 2's glass shower partition intact).
+ * - Single-floor downward stairwell backdrop enclosures (`st21-shaft-`, `st32_shaft_`, `st43_shaft_`)
+ *   that otherwise bleed across simultaneously mounted adjacent floors (`N-1, N, N+1`) and seal off
+ *   real doorways like Floor 2's Empty Room (`Z = 4.26`).
+ */
+const HORROR_EXCLUDED_TOUR_MESH_PREFIXES: Partial<Record<HorrorFloor, readonly string[]>> = {
+  2: [
+    'pt-doorleaf-',
+    'pt-door-lockplate',
+    'pt-door-spindle',
+    'pt-door-lever-',
+    'wc2-door-',
+    'hl-classdoor-leaf',
+    'hl-classdoor-lockplate',
+    'hl-classdoor-spindle',
+    'hl-classdoor-lever-',
+    'st21-shaft-',
+  ],
+  3: ['wc3_door_open_', 'dev3_door_open_', 'front_room_6panel_door_', 'st32_shaft_'],
+  4: ['st43_shaft_'],
+};
 
 export interface HorrorBuiltFloor {
   floor: HorrorFloor;
@@ -172,6 +199,8 @@ function createExitSignMesh(x: number, y: number, z: number, rotY: number): THRE
 
 function createDoorLeafMesh(def: HorrorDoorDef): {
   pivot: THREE.Group;
+  shutterBody?: THREE.Group;
+  shutterLockMesh?: THREE.Mesh;
   boltBarMesh?: THREE.Mesh;
   boltLedMat?: THREE.MeshStandardMaterial;
 } {
@@ -182,78 +211,184 @@ function createDoorLeafMesh(def: HorrorDoorDef): {
   const spanX = def.maxX - def.minX;
   const spanZ = def.maxZ - def.minZ;
   const alongX = spanX >= spanZ;
+  const dirSign = alongX ? (def.x >= def.pivot[0] ? 1 : -1) : def.z >= def.pivot[2] ? 1 : -1;
 
   const isGate =
+    def.doorStyle === 'gate' ||
     def.lockKind === 'stair_key' ||
+    def.lockKind === 'floor2_key' ||
     def.lockKind === 'floor2_keypad' ||
     def.lockKind === 'rooftop_keypad' ||
     def.lockKind === 'rooftop_breakers';
-  const leafColor = isGate ? 0x2a313c : 0x3b2c22;
-  const leafMat = new THREE.MeshStandardMaterial({
-    color: leafColor,
-    roughness: isGate ? 0.55 : 0.78,
-    metalness: isGate ? 0.55 : 0.08,
-  });
+  const style = def.doorStyle ?? (isGate ? 'gate' : 'wood_panel');
 
-  const w = alongX ? def.leafWidth : 0.055;
-  const d = alongX ? 0.055 : def.leafWidth;
-  const offsetX = alongX ? (def.x >= def.pivot[0] ? def.leafWidth * 0.5 : -def.leafWidth * 0.5) : 0;
-  const offsetZ = alongX ? 0 : def.z >= def.pivot[2] ? def.leafWidth * 0.5 : -def.leafWidth * 0.5;
+  const thickness = 0.044;
+  const w = alongX ? def.leafWidth : thickness;
+  const d = alongX ? thickness : def.leafWidth;
+  const offsetX = alongX ? dirSign * def.leafWidth * 0.5 : 0;
+  const offsetZ = alongX ? 0 : dirSign * def.leafWidth * 0.5;
 
+  // Helper to place a sub-box measured from hinge (`u` along door width in [0, leafWidth])
+  const setDoorLocalPos = (
+    obj: THREE.Object3D,
+    uFromHinge: number,
+    yCenter: number,
+    normalOffset = 0,
+  ): void => {
+    const u = dirSign * uFromHinge;
+    if (alongX) {
+      obj.position.set(u, yCenter, normalOffset);
+    } else {
+      obj.position.set(normalOffset, yCenter, u);
+    }
+  };
+  const makeDoorBox = (uLen: number, yLen: number, nLen: number, mat: THREE.Material): THREE.Mesh =>
+    new THREE.Mesh(new THREE.BoxGeometry(alongX ? uLen : nLen, yLen, alongX ? nLen : uLen), mat);
+
+  let shutterBody: THREE.Group | undefined;
+  let shutterLockMesh: THREE.Mesh | undefined;
   let boltBarMesh: THREE.Mesh | undefined;
   let boltLedMat: THREE.MeshStandardMaterial | undefined;
 
-  if (isGate) {
-    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), leafMat);
-    frameTop.position.set(offsetX, def.leafHeight - 0.04, offsetZ);
-    pivot.add(frameTop);
-    const frameBot = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), leafMat);
-    frameBot.position.set(offsetX, 0.04, offsetZ);
-    pivot.add(frameBot);
+  if (style === 'gate') {
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: 0x2e3642,
+      roughness: 0.52,
+      metalness: 0.62,
+    });
+    const headerMat = new THREE.MeshStandardMaterial({
+      color: 0x1e2530,
+      roughness: 0.58,
+      metalness: 0.55,
+    });
+
+    // Overhead shutter housing anchored permanently at the top of the stair doorway
+    const housing = makeDoorBox(def.leafWidth + 0.04, 0.11, 0.085, headerMat);
+    housing.position.set(offsetX, def.leafHeight + 0.055, offsetZ);
+    pivot.add(housing);
+
+    // Retractable vertical security grille anchored at `y = leafHeight` so `scale.y` lifts it cleanly overhead
+    shutterBody = new THREE.Group();
+    shutterBody.name = `shutter_body_${def.id}`;
+    shutterBody.position.set(0, def.leafHeight, 0);
+    pivot.add(shutterBody);
+
+    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), steelMat);
+    frameTop.position.set(offsetX, -0.03, offsetZ);
+    shutterBody.add(frameTop);
+
+    const frameMid = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), steelMat);
+    frameMid.position.set(offsetX, -def.leafHeight * 0.5, offsetZ);
+    shutterBody.add(frameMid);
+
+    const frameBot = new THREE.Mesh(new THREE.BoxGeometry(w, 0.07, d), steelMat);
+    frameBot.position.set(offsetX, -def.leafHeight + 0.035, offsetZ);
+    shutterBody.add(frameBot);
+
     const bars = 6;
     for (let i = 0; i <= bars; i++) {
       const f = i / bars - 0.5;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.032, def.leafHeight, 0.032), leafMat);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.028, def.leafHeight, 0.028), steelMat);
       bar.position.set(
         offsetX + (alongX ? f * def.leafWidth : 0),
-        def.leafHeight * 0.5,
+        -def.leafHeight * 0.5,
         offsetZ + (alongX ? 0 : f * def.leafWidth),
       );
       bar.castShadow = true;
-      pivot.add(bar);
+      shutterBody.add(bar);
     }
+
     const isRedLock =
       def.lockKind === 'floor2_keypad' ||
       def.lockKind === 'rooftop_keypad' ||
       def.lockKind === 'rooftop_breakers';
-    const lockMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.11, 0.15, 0.09),
+    shutterLockMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.09, 0.14, 0.09),
       new THREE.MeshStandardMaterial({
         color: isRedLock ? 0xef4444 : 0xd97706,
         emissive: isRedLock ? 0x991b1b : 0x78350f,
-        emissiveIntensity: 0.75,
+        emissiveIntensity: 0.78,
         metalness: 0.7,
         roughness: 0.3,
       }),
     );
-    lockMesh.position.set(offsetX * 1.4, 1.05, offsetZ * 1.4);
-    pivot.add(lockMesh);
-  } else {
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(w, def.leafHeight, d), leafMat);
-    panel.position.set(offsetX, def.leafHeight * 0.5, offsetZ);
-    panel.castShadow = true;
-    panel.receiveShadow = true;
-    pivot.add(panel);
+    setDoorLocalPos(shutterLockMesh, def.leafWidth * 0.78, -def.leafHeight + 1.06, 0);
+    shutterBody.add(shutterLockMesh);
+  } else if (style === 'aluminum_glass' || style === 'wc_glass') {
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e7ec,
+      roughness: 0.42,
+      metalness: 0.22,
+    });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xd0dfe8,
+      roughness: 0.32,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.84,
+    });
 
-    const handle = new THREE.Mesh(
-      new THREE.BoxGeometry(alongX ? 0.12 : 0.1, 0.035, alongX ? 0.1 : 0.12),
-      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.25 }),
-    );
-    handle.position.set(offsetX * 1.65, 1.0, offsetZ * 1.65);
-    pivot.add(handle);
+    const stileW = 0.056;
+    const topRailH = 0.062;
+    const botRailH = style === 'aluminum_glass' ? 0.26 : 0.072;
+    const midRailY = 0.97;
+    const midRailH = 0.054;
+    const innerW = Math.max(0.12, def.leafWidth - stileW * 2);
+
+    const stileHinge = makeDoorBox(stileW, def.leafHeight, thickness, frameMat);
+    setDoorLocalPos(stileHinge, stileW * 0.5, def.leafHeight * 0.5);
+    stileHinge.castShadow = true;
+    stileHinge.receiveShadow = true;
+    pivot.add(stileHinge);
+
+    const stileLatch = makeDoorBox(stileW, def.leafHeight, thickness, frameMat);
+    setDoorLocalPos(stileLatch, def.leafWidth - stileW * 0.5, def.leafHeight * 0.5);
+    stileLatch.castShadow = true;
+    stileLatch.receiveShadow = true;
+    pivot.add(stileLatch);
+
+    const topRail = makeDoorBox(innerW, topRailH, thickness, frameMat);
+    setDoorLocalPos(topRail, def.leafWidth * 0.5, def.leafHeight - topRailH * 0.5);
+    pivot.add(topRail);
+
+    const botRail = makeDoorBox(innerW, botRailH, thickness, frameMat);
+    setDoorLocalPos(botRail, def.leafWidth * 0.5, botRailH * 0.5);
+    pivot.add(botRail);
+
+    const midRail = makeDoorBox(innerW, midRailH, thickness, frameMat);
+    setDoorLocalPos(midRail, def.leafWidth * 0.5, midRailY);
+    pivot.add(midRail);
+
+    const upperGlassBot = midRailY + midRailH * 0.5;
+    const upperGlassTop = def.leafHeight - topRailH;
+    const upperGlass = makeDoorBox(innerW, Math.max(0.1, upperGlassTop - upperGlassBot), 0.016, glassMat);
+    setDoorLocalPos(upperGlass, def.leafWidth * 0.5, (upperGlassBot + upperGlassTop) * 0.5);
+    pivot.add(upperGlass);
+
+    const lowerGlassBot = botRailH;
+    const lowerGlassTop = midRailY - midRailH * 0.5;
+    const lowerGlass = makeDoorBox(innerW, Math.max(0.1, lowerGlassTop - lowerGlassBot), 0.016, glassMat);
+    setDoorLocalPos(lowerGlass, def.leafWidth * 0.5, (lowerGlassBot + lowerGlassTop) * 0.5);
+    pivot.add(lowerGlass);
+
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.82, roughness: 0.24 });
+    // Sliding pocket door puts pull handle on its leading edge (`u = 0.045`); swing doors put handle near latch edge (`u = leafWidth - 0.065`)
+    const handleU = def.motion === 'slide' ? 0.045 : def.leafWidth - 0.065;
+    if (def.motion === 'slide') {
+      const pullF = makeDoorBox(0.024, 0.22, 0.014, metalMat);
+      setDoorLocalPos(pullF, handleU, 1.04, thickness * 0.5 + 0.007);
+      const pullB = makeDoorBox(0.024, 0.22, 0.014, metalMat);
+      setDoorLocalPos(pullB, handleU, 1.04, -(thickness * 0.5 + 0.007));
+      pivot.add(pullF, pullB);
+    } else {
+      const plate = makeDoorBox(0.036, 0.15, thickness + 0.012, metalMat);
+      setDoorLocalPos(plate, handleU, 0.98);
+      const lever = makeDoorBox(0.11, 0.022, thickness + 0.075, metalMat);
+      setDoorLocalPos(lever, handleU - 0.035, 1.0);
+      pivot.add(plate, lever);
+    }
 
     if (def.boltable) {
-      // Heavy steel deadbolt latch bar visible on both sides of the door when bolted (`Q`)!
       boltLedMat = new THREE.MeshStandardMaterial({
         color: 0x64748b,
         emissive: 0x0f172a,
@@ -261,17 +396,87 @@ function createDoorLeafMesh(def: HorrorDoorDef): {
         metalness: 0.78,
         roughness: 0.28,
       });
-      boltBarMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(alongX ? 0.28 : 0.11, 0.045, alongX ? 0.11 : 0.28),
-        boltLedMat,
-      );
-      boltBarMesh.position.set(offsetX * 1.55, 1.18, offsetZ * 1.55);
+      const boltThickness = def.motion === 'slide' ? 0.064 : 0.092;
+      boltBarMesh = makeDoorBox(0.18, 0.04, boltThickness, boltLedMat);
+      setDoorLocalPos(boltBarMesh, def.motion === 'slide' ? 0.1 : def.leafWidth - 0.13, 1.18);
+      pivot.add(boltBarMesh);
+    }
+  } else {
+    // Realistic warm walnut/oak paneled interior wood door matching real VietProDev offices
+    const woodMat = new THREE.MeshStandardMaterial({
+      color: 0x764c32,
+      roughness: 0.68,
+      metalness: 0.05,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0x5c3923,
+      roughness: 0.72,
+      metalness: 0.04,
+    });
+
+    const core = new THREE.Mesh(new THREE.BoxGeometry(w, def.leafHeight, d), woodMat);
+    core.position.set(offsetX, def.leafHeight * 0.5, offsetZ);
+    core.castShadow = true;
+    core.receiveShadow = true;
+    pivot.add(core);
+
+    // Upper & lower inset panel moldings on both faces for visual depth under flashlight
+    const insetW = Math.max(0.24, def.leafWidth - 0.24);
+    const upperInset = makeDoorBox(insetW, 0.76, thickness + 0.008, trimMat);
+    setDoorLocalPos(upperInset, def.leafWidth * 0.5, 1.48);
+    const lowerInset = makeDoorBox(insetW, 0.68, thickness + 0.008, trimMat);
+    setDoorLocalPos(lowerInset, def.leafWidth * 0.5, 0.56);
+    pivot.add(upperInset, lowerInset);
+
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.82, roughness: 0.24 });
+    const handleU = def.leafWidth - 0.075;
+    const plate = makeDoorBox(0.042, 0.165, thickness + 0.012, metalMat);
+    setDoorLocalPos(plate, handleU, 0.98);
+    const lever = makeDoorBox(0.115, 0.022, thickness + 0.082, metalMat);
+    setDoorLocalPos(lever, handleU - 0.038, 1.0);
+    pivot.add(plate, lever);
+
+    if (def.boltable) {
+      boltLedMat = new THREE.MeshStandardMaterial({
+        color: 0x64748b,
+        emissive: 0x0f172a,
+        emissiveIntensity: 0.25,
+        metalness: 0.78,
+        roughness: 0.28,
+      });
+      boltBarMesh = makeDoorBox(0.22, 0.042, 0.092, boltLedMat);
+      setDoorLocalPos(boltBarMesh, def.leafWidth - 0.14, 1.18);
       pivot.add(boltBarMesh);
     }
   }
 
   pivot.userData.horrorDoorId = def.id;
-  return { pivot, boltBarMesh, boltLedMat };
+  return { pivot, shutterBody, shutterLockMesh, boltBarMesh, boltLedMat };
+}
+
+function applyHorrorDoorRigTransform(rig: HorrorDoorRig, poundShake: number): void {
+  const motion = rig.def.motion ?? 'swing';
+  if (motion === 'slide') {
+    const t = Math.max(0, Math.min(1, rig.currentAngle));
+    const [ox, oy, oz] = rig.def.slideOffset ?? [rig.def.leafWidth, 0, 0];
+    rig.pivot.position.set(
+      rig.def.pivot[0] + ox * t + (poundShake !== 0 ? poundShake * 0.25 : 0),
+      rig.def.pivot[1] + oy * t,
+      rig.def.pivot[2] + oz * t + (poundShake !== 0 ? poundShake * 0.35 : 0),
+    );
+    rig.pivot.rotation.y = 0;
+  } else if (motion === 'shutter') {
+    const t = Math.max(0, Math.min(1, rig.currentAngle));
+    if (rig.shutterBody) {
+      rig.shutterBody.scale.y = Math.max(0.04, 1 - t * 0.96);
+    }
+    if (rig.shutterLockMesh) {
+      rig.shutterLockMesh.visible = t < 0.25;
+    }
+    rig.pivot.rotation.y = 0;
+  } else {
+    rig.pivot.rotation.y = rig.currentAngle + poundShake;
+  }
 }
 
 function createLockerProp(spot: HorrorHideSpotDef, floorY: number): THREE.Group {
@@ -368,45 +573,235 @@ function createInteractableProp(
     }
 
     case 'compass': {
-      // Wooden corridor side table + glowing brass dial pedestal (real compass.glb attaches inside!)
-      const tableMat = new THREE.MeshStandardMaterial({ color: 0x4a3222, roughness: 0.78 });
-      const tabletop = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.05, 0.54), tableMat);
-      tabletop.position.y = -0.03;
-      g.add(tabletop);
-      const tableLegs: ReadonlyArray<readonly [number, number]> = [
-        [-0.22, -0.22],
-        [0.22, -0.22],
-        [-0.22, 0.22],
-        [0.22, 0.22],
-      ];
-      for (const [lx, lz] of tableLegs) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.78, 0.045), tableMat);
-        leg.position.set(lx, -0.44, lz);
-        g.add(leg);
-      }
+      // Museum-grade 3D Antique Brass Pocket Compass sitting FLUSH on the real Floor 3 wooden table!
+      // (Zero fake wooden table box, zero clipping with existing table props!)
+      const brassMat = new THREE.MeshStandardMaterial({
+        color: 0xc9963b,
+        metalness: 0.86,
+        roughness: 0.28,
+      });
+      const darkBrassMat = new THREE.MeshStandardMaterial({
+        color: 0x7a541c,
+        metalness: 0.82,
+        roughness: 0.42,
+      });
+      const velvetMat = new THREE.MeshStandardMaterial({
+        color: 0x2b1215,
+        roughness: 0.92,
+        metalness: 0.04,
+      });
 
-      // Glowing brass compass ring + animated crimson indicator needle right on top of the table
+      // Soft burgundy leather mat underneath so the antique compass stands out unmistakably on light wood
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.15, 0.006, 32), velvetMat);
+      pad.position.y = 0.003;
+      g.add(pad);
+
+      // Stepped solid brass pocket-compass body (flush on velvet mat)
+      const baseFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.106, 0.112, 0.014, 36), darkBrassMat);
+      baseFoot.position.y = 0.013;
+      g.add(baseFoot);
+
+      const mainCase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.108, 0.022, 36), brassMat);
+      mainCase.position.y = 0.031;
+      g.add(mainCase);
+
+      // Decorative raised bezel ring around the crystal glass
+      const bezelRing = new THREE.Mesh(new THREE.TorusGeometry(0.104, 0.01, 14, 40), brassMat);
+      bezelRing.rotation.x = Math.PI / 2;
+      bezelRing.position.y = 0.043;
+      g.add(bezelRing);
+
+      // Subtle inner brass chapter ring
+      const innerRim = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.004, 10, 36), darkBrassMat);
+      innerRim.rotation.x = Math.PI / 2;
+      innerRim.position.y = 0.043;
+      g.add(innerRim);
+
+      // Pocket-watch crown stem & hanging pendant bail ring on the -Z edge
+      const crownStem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.026, 14), darkBrassMat);
+      crownStem.rotation.x = Math.PI / 2;
+      crownStem.position.set(0, 0.032, -0.118);
+      g.add(crownStem);
+      const bailRing = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0042, 10, 24), brassMat);
+      bailRing.rotation.x = Math.PI / 2;
+      bailRing.position.set(0, 0.032, -0.142);
+      g.add(bailRing);
+
+      // Hinged open antique brass pocket lid on the +X (back) edge with polished inner brass mirror
+      const lidHinge = new THREE.Group();
+      lidHinge.position.set(0.11, 0.042, 0);
+      lidHinge.rotation.z = -1.92; // Open cleanly ~110 deg facing the player on the west (-X) side!
+      const lidShell = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.11, 0.01, 36), brassMat);
+      lidShell.position.set(-0.11, 0.005, 0);
+      const lidTrim = new THREE.Mesh(new THREE.TorusGeometry(0.104, 0.005, 10, 36), darkBrassMat);
+      lidTrim.rotation.x = Math.PI / 2;
+      lidTrim.position.set(-0.11, 0.009, 0);
+      const lidMirror = new THREE.Mesh(
+        new THREE.CircleGeometry(0.095, 32),
+        new THREE.MeshStandardMaterial({ color: 0xfef3c7, metalness: 0.92, roughness: 0.14 }),
+      );
+      lidMirror.rotation.x = Math.PI / 2;
+      lidMirror.position.set(-0.11, -0.001, 0);
+      lidHinge.add(lidShell, lidTrim, lidMirror);
+      g.add(lidHinge);
+
+      // Crisp 512x512 Vintage Engraved Brass Compass Rose Dial!
+      const dialTex = makeCanvasTexture(512, 512, (ctx, w, h) => {
+        const cx = w / 2;
+        const cy = h / 2;
+        const bg = ctx.createRadialGradient(cx, cy, 18, cx, cy, 250);
+        bg.addColorStop(0, '#fbf3dc');
+        bg.addColorStop(0.74, '#e6d3a3');
+        bg.addColorStop(1, '#b89452');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 252, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer & inner degree rings
+        ctx.strokeStyle = '#3b240c';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 238, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 212, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy, 132, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 36 degree graduation tick marks
+        for (let i = 0; i < 36; i++) {
+          const ang = (i / 36) * Math.PI * 2;
+          const major = i % 9 === 0;
+          const mid = i % 3 === 0;
+          const r0 = major ? 204 : mid ? 214 : 224;
+          const r1 = 236;
+          ctx.lineWidth = major ? 5 : mid ? 3 : 2;
+          ctx.strokeStyle = major ? '#7c2d12' : '#4a3114';
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+          ctx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+          ctx.stroke();
+        }
+
+        // 8-point engraved compass rose star
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2 - Math.PI / 2;
+          const len = i % 2 === 0 ? 128 : 92;
+          const halfW = i % 2 === 0 ? 22 : 14;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(ang);
+          ctx.beginPath();
+          ctx.moveTo(len, 0);
+          ctx.lineTo(0, -halfW);
+          ctx.lineTo(0, 0);
+          ctx.closePath();
+          ctx.fillStyle = i === 0 ? '#991b1b' : '#3b240c';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(len, 0);
+          ctx.lineTo(0, halfW);
+          ctx.lineTo(0, 0);
+          ctx.closePath();
+          ctx.fillStyle = '#c59b49';
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Crisp cardinal letters (N/E/S/W)
+        ctx.font = 'bold 46px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#991b1b';
+        ctx.fillText('N', cx, cy - 166);
+        ctx.fillStyle = '#2c1808';
+        ctx.fillText('S', cx, cy + 168);
+        ctx.fillText('E', cx + 168, cy + 2);
+        ctx.fillText('W', cx - 168, cy + 2);
+      });
+      const dialFace = new THREE.Mesh(
+        new THREE.CircleGeometry(0.095, 36),
+        new THREE.MeshStandardMaterial({
+          map: dialTex,
+          emissiveMap: dialTex,
+          emissive: new THREE.Color(0x523b18),
+          emissiveIntensity: 0.34,
+          roughness: 0.55,
+        }),
+      );
+      dialFace.rotation.x = -Math.PI / 2;
+      dialFace.position.y = 0.043;
+      g.add(dialFace);
+
+      // Precision balanced 3D Magnetic Needle (Sharp Crimson North pointer + Polished Gold South tail + Ruby center cap!)
       const needlePivot = new THREE.Group();
-      needlePivot.position.set(0, 0.085, 0);
-      const redTip = new THREE.Mesh(
-        new THREE.ConeGeometry(0.022, 0.13, 6),
-        new THREE.MeshBasicMaterial({ color: 0xff2233 }),
+      needlePivot.position.set(0, 0.049, 0);
+      const northShape = new THREE.Shape();
+      northShape.moveTo(0, 0.084);
+      northShape.lineTo(0.013, 0);
+      northShape.lineTo(-0.013, 0);
+      northShape.closePath();
+      const northGeo = new THREE.ExtrudeGeometry(northShape, { depth: 0.004, bevelEnabled: false });
+      northGeo.rotateX(-Math.PI / 2);
+      const northNeedle = new THREE.Mesh(
+        northGeo,
+        new THREE.MeshStandardMaterial({
+          color: 0xdc2626,
+          emissive: 0xef4444,
+          emissiveIntensity: 0.85,
+          metalness: 0.35,
+          roughness: 0.25,
+        }),
       );
-      redTip.rotation.x = -Math.PI / 2;
-      redTip.position.z = -0.055;
-      needlePivot.add(redTip);
-      const backTail = new THREE.Mesh(
-        new THREE.ConeGeometry(0.016, 0.08, 6),
-        new THREE.MeshStandardMaterial({ color: 0xfde68a, metalness: 0.8, roughness: 0.25 }),
+      const southShape = new THREE.Shape();
+      southShape.moveTo(0, -0.078);
+      southShape.lineTo(0.011, 0);
+      southShape.lineTo(-0.011, 0);
+      southShape.closePath();
+      const southGeo = new THREE.ExtrudeGeometry(southShape, { depth: 0.004, bevelEnabled: false });
+      southGeo.rotateX(-Math.PI / 2);
+      const southNeedle = new THREE.Mesh(southGeo, brassMat);
+      const centerCap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.012, 0.015, 0.011, 18),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a, metalness: 0.9, roughness: 0.18 }),
       );
-      backTail.rotation.x = Math.PI / 2;
-      backTail.position.z = 0.035;
-      needlePivot.add(backTail);
+      centerCap.position.y = 0.003;
+      const rubyDot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.0065, 12, 10),
+        new THREE.MeshStandardMaterial({
+          color: 0xff2a3c,
+          emissive: 0xdc2626,
+          emissiveIntensity: 1.1,
+          roughness: 0.15,
+        }),
+      );
+      rubyDot.position.y = 0.009;
+      needlePivot.add(northNeedle, southNeedle, centerCap, rubyDot);
       g.add(needlePivot);
 
-      // Subtle warm gold table lamp glow so player spots the Brass Compass on Floor 2 without glare
-      const glow = new THREE.PointLight(0xf59e0b, 0.9, 3.0, 1.9);
-      glow.position.set(0, 0.28, 0);
+      // Subtle domed glass crystal covering dial & needle
+      const crystal = new THREE.Mesh(
+        new THREE.SphereGeometry(0.095, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.28),
+        new THREE.MeshStandardMaterial({
+          color: 0xe0f2fe,
+          transparent: true,
+          opacity: 0.2,
+          roughness: 0.08,
+          metalness: 0.25,
+          depthWrite: false,
+        }),
+      );
+      crystal.scale.set(1, 0.35, 1);
+      crystal.position.y = 0.044;
+      g.add(crystal);
+
+      // Warm museum spotlight accent so player immediately spots the antique Brass Compass on the Floor 3 table
+      const glow = new THREE.PointLight(0xf59e0b, 1.35, 2.8, 1.8);
+      glow.position.set(-0.08, 0.34, 0);
       g.add(glow);
 
       const labelTex = makeCanvasTexture(384, 96, (ctx, w, h) => {
@@ -418,7 +813,7 @@ function createInteractableProp(
         ctx.fillStyle = '#fde68a';
         ctx.font = 'bold 22px Inter, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('🧭 LA BÀN ĐỒNG TẦNG 2', w / 2, 36);
+        ctx.fillText('🧭 LA BÀN ĐỒNG TẦNG 3', w / 2, 36);
         ctx.fillStyle = '#e2e8f0';
         ctx.font = '18px Inter, sans-serif';
         ctx.fillText('Đang định vị Quỷ Mắt Đỏ...', w / 2, 70);
@@ -426,33 +821,59 @@ function createInteractableProp(
       const labelSprite = new THREE.Sprite(
         new THREE.SpriteMaterial({ map: labelTex, transparent: true, depthTest: true }),
       );
-      labelSprite.position.set(0.14, 0.44, 0);
-      labelSprite.scale.set(0.62, 0.155, 1);
+      labelSprite.position.set(0.04, 0.36, 0);
+      labelSprite.scale.set(0.54, 0.135, 1);
       g.add(labelSprite);
       refs.setCompass(needlePivot, labelSprite, labelTex);
       break;
     }
 
     case 'cursed_server': {
-      // Cursed Server / Breaker Console on Floor 3 with pulsing blood-red status core!
-      const chassis = new THREE.Mesh(
-        new THREE.BoxGeometry(0.42, 0.72, 0.34),
-        new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.65, roughness: 0.42 }),
-      );
-      g.add(chassis);
+      // Grounded 1.16m Floor-Standing Server Rack Tower (bottom dead-flush at y = 0) with pulsing blood-red blade cores
+      const steelDark = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.72, roughness: 0.42 });
+      const rackMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.65, roughness: 0.38 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.78, roughness: 0.34 });
+
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.38), steelDark);
+      plinth.position.y = 0.03;
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.06, 0.34), rackMat);
+      chassis.position.y = 0.59;
+      const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.04, 0.36), trimMat);
+      topCap.position.y = 1.14;
+      g.add(plinth, chassis, topCap);
+
+      // Vertical brushed-steel corner rails
+      for (const sx of [-0.205, 0.205]) {
+        for (const sz of [-0.165, 0.165]) {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.022, 1.06, 0.022), trimMat);
+          rail.position.set(sx, 0.59, sz);
+          g.add(rail);
+        }
+      }
+
       const ledMat = new THREE.MeshStandardMaterial({
         color: 0xff1e2e,
         emissive: 0xe11d48,
         emissiveIntensity: 2.2,
         roughness: 0.2,
       });
-      const strip1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.36), ledMat);
-      strip1.position.y = 0.2;
-      const strip2 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.36), ledMat);
-      strip2.position.y = 0.06;
-      const strip3 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.36), ledMat);
-      strip3.position.y = -0.08;
-      g.add(strip1, strip2, strip3);
+      // Front/back AND side glowing server blade indicators so tower reads unmistakably from any room angle
+      for (const yBlade of [0.92, 0.72, 0.52]) {
+        const bladeSlot = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.11, 0.352), steelDark);
+        bladeSlot.position.y = yBlade;
+        const ledBar = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.042, 0.362), ledMat);
+        ledBar.position.y = yBlade;
+        g.add(bladeSlot, ledBar);
+      }
+      for (const ySide of [0.92, 0.72]) {
+        const sideLed = new THREE.Mesh(new THREE.BoxGeometry(0.432, 0.036, 0.22), ledMat);
+        sideLed.position.y = ySide;
+        g.add(sideLed);
+      }
+      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.045, 14), ledMat);
+      beacon.position.y = 1.182;
+      g.add(beacon);
+
       refs.cursedServerLeds.set(item.id, ledMat);
       break;
     }
@@ -464,11 +885,16 @@ function createInteractableProp(
       );
       g.add(casing);
       const stand = new THREE.Mesh(
-        new THREE.BoxGeometry(0.12, 0.12, 0.12),
+        new THREE.BoxGeometry(0.08, 0.12, 0.06),
         new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.6 }),
       );
       stand.position.y = -0.19;
-      g.add(stand);
+      const baseFoot = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.016, 0.16),
+        new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.35, roughness: 0.5 }),
+      );
+      baseFoot.position.y = -0.242;
+      g.add(stand, baseFoot);
 
       const screenTex = makeCanvasTexture(256, 160, (ctx, w, h) => {
         ctx.fillStyle = '#061926';
@@ -556,16 +982,33 @@ function createInteractableProp(
     }
 
     case 'stash': {
-      const marker = new THREE.Mesh(
-        new THREE.BoxGeometry(0.24, 0.14, 0.22),
-        new THREE.MeshStandardMaterial({
-          color: 0x64748b,
-          emissive: 0x334155,
-          emissiveIntensity: 0.22,
-          roughness: 0.7,
-        }),
+      // Realistic Vietnamese office archival storage box (Hộp hồ sơ) sitting dead-flush at y = 0
+      const boxBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.145, 0.22),
+        new THREE.MeshStandardMaterial({ color: 0x9c7a54, roughness: 0.85, metalness: 0.04 }),
       );
-      g.add(marker);
+      boxBody.position.y = 0.0725;
+      const boxLid = new THREE.Mesh(
+        new THREE.BoxGeometry(0.296, 0.032, 0.236),
+        new THREE.MeshStandardMaterial({ color: 0x866744, roughness: 0.82, metalness: 0.05 }),
+      );
+      boxLid.position.y = 0.15;
+      const labelMat = new THREE.MeshStandardMaterial({
+        color: 0xf1f5f9,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.22,
+        roughness: 0.65,
+      });
+      const labelFront = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.048, 0.008), labelMat);
+      labelFront.position.set(0, 0.075, 0.11);
+      const labelBack = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.048, 0.008), labelMat);
+      labelBack.position.set(0, 0.075, -0.11);
+      const handleMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1a, roughness: 0.9 });
+      const handleL = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.02, 0.072), handleMat);
+      handleL.position.set(-0.14, 0.1, 0);
+      const handleR = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.02, 0.072), handleMat);
+      handleR.position.set(0.14, 0.1, 0);
+      g.add(boxBody, boxLid, labelFront, labelBack, handleL, handleR);
       break;
     }
 
@@ -820,7 +1263,7 @@ function createInteractableProp(
     }
 
     case 'clue_server_log': {
-      // Compact diagnostic rack log sheet taped cleanly onto the WC 2 wall beside the mirror!
+      // Compact diagnostic rack log sheet taped cleanly onto the WC 3 wall beside the mirror!
       const logTex = makeCanvasTexture(192, 256, (ctx, w, h) => {
         ctx.fillStyle = '#e2e8f0';
         ctx.fillRect(0, 0, w, h);
@@ -933,8 +1376,14 @@ export async function buildHorrorFloor(
     throw new Error(`Không tìm thấy dữ liệu tầng ${slug} trong /tour/manifest.json`);
   }
 
-  // 1. Reuse the EXACT real building geometry & real photo textures!
-  const builtTour = await buildFloorGroup(tourFloorSpec, maxAnisotropy);
+  // 1. Reuse the EXACT real building geometry & real photo textures (suppressing static open tour leaves & single-floor stair backdrops)!
+  const excludeMeshIdPrefixes = HORROR_EXCLUDED_TOUR_MESH_PREFIXES[floor];
+  const builtTour = await buildFloorGroup(
+    tourFloorSpec,
+    maxAnisotropy,
+    undefined,
+    excludeMeshIdPrefixes ? { excludeMeshIdPrefixes } : undefined,
+  );
   convertTourMaterialsToHorrorPbr(builtTour.group);
 
   const floorY = HORROR_FLOOR_ELEVATION[floor];
@@ -1028,6 +1477,8 @@ export async function buildHorrorFloor(
       doorDef.lockKind === 'rooftop_breakers';
     const initiallyOpen = Boolean(doorDef.startsOpen) && !initiallyLocked;
     let pivot: THREE.Group;
+    let shutterBody: THREE.Group | undefined;
+    let shutterLockMesh: THREE.Mesh | undefined;
     let boltBarMesh: THREE.Mesh | undefined;
     let boltLedMat: THREE.MeshStandardMaterial | undefined;
 
@@ -1059,15 +1510,18 @@ export async function buildHorrorFloor(
     } else {
       const builtLeaf = createDoorLeafMesh(doorDef);
       pivot = builtLeaf.pivot;
+      shutterBody = builtLeaf.shutterBody;
+      shutterLockMesh = builtLeaf.shutterLockMesh;
       boltBarMesh = builtLeaf.boltBarMesh;
       boltLedMat = builtLeaf.boltLedMat;
-      pivot.rotation.y = initiallyOpen ? doorDef.openAngle : doorDef.closedAngle;
       overlayGroup.add(pivot);
     }
 
-    doors.push({
+    const rig: HorrorDoorRig = {
       def: doorDef,
       pivot,
+      shutterBody,
+      shutterLockMesh,
       currentAngle: initiallyOpen ? doorDef.openAngle : doorDef.closedAngle,
       targetAngle: initiallyOpen ? doorDef.openAngle : doorDef.closedAngle,
       open: initiallyOpen,
@@ -1077,7 +1531,11 @@ export async function buildHorrorFloor(
       boltBarMesh,
       boltLedMat,
       tourDoorIds: doorDef.tourDoorIds,
-    });
+    };
+    if (!doorDef.tourDoorIds?.length) {
+      applyHorrorDoorRigTransform(rig, 0);
+    }
+    doors.push(rig);
   }
 
   // 4. Hiding lockers
@@ -1121,18 +1579,6 @@ export async function buildHorrorFloor(
         talismanNode = tNode;
       },
     });
-    if (item.kind === 'compass') {
-      // Mount the REAL sculpted 3D Brass Pocket Compass GLB right on the Floor 2 table!
-      void assets.loadMonster('/horror/models/compass.glb', 0.14).then((compAsset) => {
-        if (!compAsset) return;
-        compAsset.scene.position.set(0, 0.0, 0);
-        compAsset.scene.traverse((obj) => {
-          const m = obj as THREE.Mesh;
-          if (m.isMesh) m.castShadow = false;
-        });
-        node.add(compAsset.scene);
-      });
-    }
     overlayGroup.add(node);
     propNodes.set(item.id, node);
   }
@@ -1853,7 +2299,8 @@ export function updateHorrorDoors(
       rig.poundingUntilMs = st.poundingUntilMs ?? 0;
     }
     rig.targetAngle = rig.open ? rig.def.openAngle : rig.def.closedAngle;
-    rig.currentAngle = stepDoorAngle(rig.currentAngle, rig.targetAngle, 5.2, dtSec);
+    const speed = rig.def.motion === 'slide' || rig.def.motion === 'shutter' ? 2.6 : 5.2;
+    rig.currentAngle = stepDoorAngle(rig.currentAngle, rig.targetAngle, speed, dtSec);
     const isPounding = !rig.open && rig.poundingUntilMs > nowMs;
     const poundShake = isPounding ? Math.sin(nowMs * 0.068) * 0.065 : 0;
 
@@ -1891,7 +2338,7 @@ export function updateHorrorDoors(
         built.roofDoorPoundLight.intensity = isPounding ? 2.2 + Math.abs(Math.sin(nowMs * 0.032)) * 1.9 : 0;
       }
     } else {
-      rig.pivot.rotation.y = rig.currentAngle + poundShake;
+      applyHorrorDoorRigTransform(rig, poundShake);
     }
   }
 }

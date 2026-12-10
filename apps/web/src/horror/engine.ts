@@ -4,6 +4,7 @@ import {
   HORROR_FLOOR_ELEVATION,
   HORROR_FLOOR_SLUGS,
   type HorrorCompleteSummary,
+  type HorrorDoppelgangerTwinSide,
   type HorrorEndingKind,
   type HorrorFloor,
   type HorrorNotebookEntry,
@@ -15,11 +16,13 @@ import { CollisionWorld } from '../tour/CollisionWorld';
 import type { TourFloorSpec, TourManifest } from '../tour/tour-types';
 import { HorrorAssetManager } from './assets';
 import { HorrorAudioEngine, type HorrorSoundId } from './audio';
+import { HorrorDoppelgangerView } from './doppelganger-view';
 import { HorrorFlashlight } from './flashlight';
 import { findBestHorrorInteraction, type InteractionPrompt } from './interaction';
 import { HorrorMonsterView, type ShowcasePathOptions } from './monster-view';
 import type { HorrorCaughtEvent, HorrorKeypadResultEvent, HorrorTransport } from './net-horror';
 import { HorrorPlayerController } from './player-controller';
+import { HorrorPhoneViewModel } from './phone-viewmodel';
 import { HorrorPostFx } from './postfx';
 import { HorrorScareRunner } from './scares/scare-runner';
 import { HorrorTeammatesView } from './teammates-view';
@@ -39,9 +42,12 @@ export interface HorrorEngineCallbacks {
   onPointerLockChange: (locked: boolean) => void;
   onPauseToggle: () => void;
   onNotebookToggle: () => void;
+  onOpenPhoneTab?: (tab?: 'messages' | 'notes' | 'radar' | 'tools', open?: boolean) => void;
   onNotebookEntry: (entry: HorrorNotebookEntry, openReader: boolean) => void;
   onOpenKeypad: () => void;
   onKeypadResult: (res: HorrorKeypadResultEvent) => void;
+  onInspectDoppelganger?: (side: HorrorDoppelgangerTwinSide) => void;
+  onRunReset?: () => void;
   onCaught: (ev: HorrorCaughtEvent) => void;
   onEscaped: (summary: HorrorCompleteSummary) => void;
   onAbandoned: (reason: string) => void;
@@ -68,6 +74,13 @@ export interface HorrorDebugHandle {
     mirrorYaw: number;
     hauntPhase: string | null;
   };
+  getGazeScareState: () => {
+    triggeredMirrors: string[];
+    triggeredPortraits: string[];
+    activePortraitFlashes: string[];
+    mirrorDwell: Record<string, number>;
+    portraitDwell: Record<string, number>;
+  };
   setPreset: (preset: HorrorVisualPreset) => void;
   setCameraPose: (floor: HorrorFloor, x: number, z: number, yaw: number, pitch?: number) => Promise<void>;
   setFlashlightPreview: (on: boolean) => void;
@@ -90,8 +103,14 @@ export interface HorrorDebugHandle {
   setShowcaseScene: (
     scene:
       | 'f1_peek'
+      | 'f2_doppel_one'
+      | 'f2_doppel_sms'
+      | 'f2_doppel_cutscene'
+      | 'f2_doppel_investigate'
+      | 'f2_doppel_twist'
       | 'f2_compass_warning'
       | 'f2_door_pounding'
+      | 'f3_compass_warning'
       | 'f3_red_surge'
       | 'inventory_f1'
       | 'f3_last_server'
@@ -100,10 +119,13 @@ export interface HorrorDebugHandle {
       | 'wc2_sealing'
       | 'clear',
   ) => void;
+  inspectDoppelganger: (side: HorrorDoppelgangerTwinSide) => void;
+  accuseDoppelganger: (side: HorrorDoppelgangerTwinSide) => void;
   triggerScare: (scareId: string) => void;
   triggerEscapePreview: (ending?: HorrorEndingKind) => void;
   boltDoor: (doorId: string) => void;
   interactTarget: (targetId: string) => void;
+  setPhonePreview: (open: boolean, tab?: 'messages' | 'notes' | 'radar' | 'tools') => void;
 }
 
 declare global {
@@ -133,8 +155,10 @@ export class HorrorEngine {
   private readonly assets: HorrorAssetManager;
   private readonly audio: HorrorAudioEngine;
   private readonly flashlight: HorrorFlashlight;
+  private readonly phoneView: HorrorPhoneViewModel;
   private readonly postFx: HorrorPostFx;
   private readonly monsters: HorrorMonsterView;
+  private readonly doppelganger: HorrorDoppelgangerView;
   private readonly teammates: HorrorTeammatesView;
   private readonly controller: HorrorPlayerController;
   private readonly scares: HorrorScareRunner;
@@ -174,6 +198,11 @@ export class HorrorEngine {
     finished: boolean;
   } | null = null;
   private previewFlashlightOverride: boolean | null = null;
+  private phoneOpen = false;
+  private phoneUnreadCount = 1;
+  private phoneLatestTitle: string | null = 'Quản lý VietProDev';
+  private phoneLatestPreview: string | null = 'Lệnh trực ca đêm · Kiểm tra Server Tầng 3';
+  private phoneLastNotifAtMs = -10_000;
   private unsubscribeTransport: (() => void) | null = null;
   private disposed = false;
 
@@ -202,7 +231,7 @@ export class HorrorEngine {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(w, h);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.domElement.className = 'horror-webgl-canvas';
@@ -224,8 +253,10 @@ export class HorrorEngine {
     this.assets = new HorrorAssetManager();
     this.audio = new HorrorAudioEngine();
     this.flashlight = new HorrorFlashlight(this.scene);
+    this.phoneView = new HorrorPhoneViewModel(w / h);
     this.postFx = new HorrorPostFx(this.renderer, w, h, this.preset);
     this.monsters = new HorrorMonsterView(this.scene, this.assets);
+    this.doppelganger = new HorrorDoppelgangerView(this.scene, this.assets);
     this.teammates = new HorrorTeammatesView(this.scene, this.assets);
     this.scares = new HorrorScareRunner(this.assets, this.audio, this.monsters);
     this.scares.setReducedFlashing(this.reducedFlashing);
@@ -285,9 +316,9 @@ export class HorrorEngine {
           if (ev.notebookEntry) {
             const clockH = ev.notebookEntry.meta?.clockHour;
             if (typeof clockH === 'number') {
-              const f2 = this.loadedFloors.get(2);
-              if (f2?.clockHourHand) {
-                f2.clockHourHand.rotation.x = -(clockH / 12) * Math.PI * 2;
+              const fClock = this.loadedFloors.get(3) ?? this.loadedFloors.get(2);
+              if (fClock?.clockHourHand) {
+                fClock.clockHourHand.rotation.x = -(clockH / 12) * Math.PI * 2;
               }
             }
             this.callbacks.onNotebookEntry(ev.notebookEntry, ev.notebookEntry.category !== 'badge');
@@ -321,6 +352,13 @@ export class HorrorEngine {
           this.callbacks.onCaught(ev);
         },
         onRespawn: (ev) => {
+          if (ev.resetRun) {
+            this.scares.resetScareVisuals(this.loadedFloors);
+            if (typeof ev.seed === 'number') {
+              this.scares.initRun(ev.seed, this.displayName);
+            }
+            this.callbacks.onRunReset?.();
+          }
           this.controller.setHidingSpot(null);
           this.controller.setPose(ev.floor, ev.x, ev.y, ev.z, ev.yaw, 0);
           this.controller.setInputEnabled(true);
@@ -350,10 +388,11 @@ export class HorrorEngine {
       if (!res.ok) throw new Error(`HTTP ${res.status} khi tải /tour/manifest.json`);
       this.tourManifest = (await res.json()) as TourManifest;
 
-      // Load Floor 1 + Floor 2 + real sculpted Red-Eyed Demon + 4 rigged human GLBs in parallel!
+      // Load Floor 1 + Floor 2 + real sculpted Red-Eyed Demon + Doppelgänger twins + 4 rigged human GLBs in parallel!
       await Promise.all([
         this.ensureFloorsAround(1),
         this.monsters.loadModels(),
+        this.doppelganger.preloadModels(),
         this.teammates.preloadModels(),
       ]);
       if (this.disposed) return;
@@ -452,6 +491,10 @@ export class HorrorEngine {
     this.transport.sendKeypad(code);
   }
 
+  public accuseDoppelganger(side: HorrorDoppelgangerTwinSide): void {
+    this.transport.sendDoppelAccuse(side);
+  }
+
   public requestUnstuck(): void {
     this.transport.sendUnstuck();
   }
@@ -466,6 +509,32 @@ export class HorrorEngine {
 
   public playUiBeep(): void {
     this.audio.play('keypad_beep', { channel: 'ui', volume: 0.7 });
+  }
+
+  public setPhoneOpen(open: boolean): void {
+    this.phoneOpen = open;
+  }
+
+  public setPhoneBadge(
+    unreadCount: number,
+    latestTitle: string | null,
+    latestPreview: string | null,
+    pulseBuzz = false,
+  ): void {
+    this.phoneUnreadCount = Math.max(0, unreadCount);
+    this.phoneLatestTitle = latestTitle;
+    this.phoneLatestPreview = latestPreview;
+    if (pulseBuzz) {
+      this.phoneLastNotifAtMs = performance.now();
+    }
+  }
+
+  public toggleFlashlightNow(): void {
+    this.toggleFlashlight();
+  }
+
+  public reloadBatteryNow(): void {
+    this.reloadBattery();
   }
 
   // ---------------------------------------------------------------------------
@@ -489,6 +558,7 @@ export class HorrorEngine {
     this.controller.setSpectating(snap.playerState === 'CAPTURED');
     this.audio.setHidingMuffled(Boolean(snap.player.hidingSpotId));
     this.monsters.applySnapshots(snap.monster, snap.statue);
+    this.doppelganger.sync(snap.doppelganger, snap.floor);
     this.teammates.sync(snap.teammates ?? [], snap.pings ?? []);
 
     // Sync world props visibility (collected items, breaker state, keypad LED, monitor power)
@@ -518,11 +588,11 @@ export class HorrorEngine {
           mMat.emissiveIntensity = snap.progress.breakerOn ? 1.05 : 0.0;
         }
       }
-      if (f === 2 && built.keypadLedMat) {
-        built.keypadLedMat.color.setHex(snap.progress.f2StairUnlocked ? 0x22c55e : 0xf43f5e);
-        built.keypadLedMat.emissive.setHex(snap.progress.f2StairUnlocked ? 0x16a34a : 0xe11d48);
-      }
       if (f === 3) {
+        if (built.keypadLedMat) {
+          built.keypadLedMat.color.setHex(snap.progress.rooftopUnlocked ? 0x22c55e : 0xf43f5e);
+          built.keypadLedMat.emissive.setHex(snap.progress.rooftopUnlocked ? 0x16a34a : 0xe11d48);
+        }
         const downSet = new Set(snap.progress.cursedServersDown ?? []);
         for (const [sid, led] of built.cursedServerLeds.entries()) {
           const isDown = downSet.has(sid);
@@ -538,7 +608,10 @@ export class HorrorEngine {
 
   private performInteract(): void {
     if (!this.activePrompt) return;
-    if (this.activePrompt.kind === 'revive') {
+    if (this.activePrompt.kind === 'doppelganger') {
+      const side: HorrorDoppelgangerTwinSide = this.activePrompt.id === 'doppel_twin_a' ? 'A' : 'B';
+      this.callbacks.onInspectDoppelganger?.(side);
+    } else if (this.activePrompt.kind === 'revive') {
       const alreadyReviving = this.snapshot?.player.revivingTargetSessionId === this.activePrompt.id;
       this.transport.sendRevive(alreadyReviving ? null : this.activePrompt.id);
     } else if (this.activePrompt.kind === 'unhide') {
@@ -575,18 +648,20 @@ export class HorrorEngine {
 
   private toggleFlashlight(): void {
     if (!this.snapshot?.player.hasFlashlight) {
-      this.callbacks.onToast('Bạn chưa nhặt đèn pin!');
+      this.callbacks.onToast('Bạn chưa có điện thoại!');
       return;
     }
+    this.audio.play('switch_click', { channel: 'ui', volume: 0.45 });
     this.transport.sendFlashlight(!this.snapshot.player.flashlightOn, false);
   }
 
   private reloadBattery(): void {
     if (!this.snapshot?.player.hasFlashlight) return;
     if (this.snapshot.player.spareBatteries <= 0) {
-      this.callbacks.onToast('Không còn pin dự phòng!');
+      this.callbacks.onToast('Không còn pin dự phòng để sạc điện thoại!');
       return;
     }
+    this.audio.play('switch_click', { channel: 'ui', volume: 0.65 });
     this.transport.sendFlashlight(this.snapshot.player.flashlightOn, true);
   }
 
@@ -738,23 +813,23 @@ export class HorrorEngine {
       }
     }
 
-    // 3. Animate doors & Floor 2 3D Brass Compass on all loaded floors
+    // 3. Animate doors & Floor 3 Relocated 3D Brass Compass on all loaded floors
     const wallNow = Date.now();
     if (snap) {
       for (const [f, built] of this.loadedFloors.entries()) {
         updateHorrorDoors(built, snap.doors, dtSec, wallNow);
-        if (f === 2 && built.compassNeedle) {
+        if (f === 3 && built.compassNeedle) {
           const comp = snap.compass;
           if (comp && (comp.state === 'WARNING' || comp.state === 'HUNTING' || comp.state === 'POUNDING')) {
-            // Point brass needle directly toward the warned room from compass_f2_table (0.28, 7.35)!
-            const targetAngle = Math.atan2(-(comp.targetX - 0.28), -(comp.targetZ - 7.35));
+            // Point brass needle directly toward the warned Floor 3 room from compass_f3_table (1.60, 2.66)!
+            const targetAngle = Math.atan2(-(comp.targetX - 1.6), -(comp.targetZ - 2.66));
             const jitter = comp.state === 'WARNING' ? Math.sin(nowMs * 0.045) * 0.14 : 0;
             built.compassNeedle.rotation.y = targetAngle + jitter;
             const sec = (comp.countdownMs / 1000).toFixed(1);
             if (comp.state === 'WARNING') {
               updateFloor2CompassLabel(
                 built,
-                `⚠ ${comp.targetRoomLabel ?? 'PHÒNG TẦNG 2'}`,
+                `⚠ ${comp.targetRoomLabel ?? 'PHÒNG TẦNG 3'}`,
                 `QUỶ HIỆN SAU ${sec}s · CHẠY & CHỐT [Q]!`,
                 true,
               );
@@ -763,7 +838,7 @@ export class HorrorEngine {
             } else {
               updateFloor2CompassLabel(
                 built,
-                `🔴 QUỶ Ở ${comp.targetRoomLabel ?? 'TẦNG 2'}`,
+                `🔴 QUỶ Ở ${comp.targetRoomLabel ?? 'TẦNG 3'}`,
                 'TRỐN PHÒNG KHÁC & CHỐT [Q]!',
                 true,
               );
@@ -772,7 +847,7 @@ export class HorrorEngine {
             built.compassNeedle.rotation.y = Math.sin(nowMs * 0.0012) * 0.45;
             updateFloor2CompassLabel(
               built,
-              '🧭 LA BÀN ĐỒNG TẦNG 2',
+              '🧭 LA BÀN ĐỒNG TẦNG 3',
               'Bấm [E] cầm theo · Đang quét...',
               false,
             );
@@ -849,15 +924,24 @@ export class HorrorEngine {
       hasFlashlight:
         !isSpectating && (this.previewFlashlightOverride !== null || Boolean(snap?.player.hasFlashlight)),
       on: flashOn,
-      batteryRatio: this.previewFlashlightOverride !== null ? 0.85 : (snap?.player.batteryRatio ?? 1),
+      batteryRatio: snap?.player.batteryRatio ?? 1,
       moving: sample.moving,
       sprinting: sample.sprinting,
       reducedFlashing: this.reducedFlashing,
       scareInterference: scareOut.scareInterference,
     });
 
-    // 5. Monster 3D models & Co-op 3D teammates + synced flashlights + spatial radio pings
+    // 5. Monster 3D models, Floor 2 Doppelgänger Trial & Co-op 3D teammates + synced flashlights + spatial radio pings
     this.monsters.update(dtSec, this.camera, flashOn);
+    this.doppelganger.sync(snap?.doppelganger, activeFloor);
+    this.doppelganger.update(dtSec, sample.x, sample.z);
+
+    // 5a. Dramatic 3D Camera Cutscene while the SECOND Anh Hoàng Tuấn walks up from Floor 2 stairs into Classroom!
+    const doppelCutPose = !this.activeEscapeCinematic ? this.doppelganger.getCutsceneCameraPose() : null;
+    if (doppelCutPose) {
+      this.camera.position.set(doppelCutPose.x, doppelCutPose.y, doppelCutPose.z);
+      this.camera.lookAt(doppelCutPose.lookX, doppelCutPose.lookY, doppelCutPose.lookZ);
+    }
 
     // 5b. Co-op Spectator Camera (when player is CAPTURED after bleedout, watch over alive teammate's shoulder!)
     if (isSpectating && snap) {
@@ -905,9 +989,11 @@ export class HorrorEngine {
     );
     const tension = this.updateAdaptiveAudio(snap, sample);
 
-    // 7. Gaze interaction prompt (suppress during jumpscares, mirror scares & turn-and-smile so nothing covers her face!)
+    // 7. Gaze interaction prompt (suppress during cutscenes, twist reveal, jumpscares, mirror scares & turn-and-smile!)
     const nextPrompt =
       isPlaying &&
+      !doppelCutPose &&
+      !this.doppelganger.isTwistActive() &&
       !this.monsters.isJumpscareActive() &&
       !this.monsters.isMirrorBehindActive() &&
       !this.monsters.isHauntTurnSmiling()
@@ -931,10 +1017,44 @@ export class HorrorEngine {
       this.dawnFade = 0;
     }
 
-    // 9. Render scene through PS1 / Realistic Dark + Floor 3 Blood-Red Surge + Enraged Seal Descent crimson aura
+    // 9. Update First-Person 3D Handheld Smartphone ViewModel (synced 1:1 with phone LED flashlight!)
+    const showPhone3d =
+      isPlaying &&
+      !isSpectating &&
+      !doppelCutPose &&
+      !this.activeEscapeCinematic &&
+      !this.monsters.isJumpscareActive() &&
+      !snap?.player.hidingSpotId &&
+      Boolean(this.previewFlashlightOverride !== null || snap?.player.hasFlashlight);
+    this.phoneView.update({
+      dtSec,
+      nowMs,
+      visible: showPhone3d,
+      phoneOpen: this.phoneOpen,
+      flashlightOn: flashOn,
+      batteryRatio: snap?.player.batteryRatio ?? 1,
+      moving: sample.moving,
+      sprinting: sample.sprinting,
+      crouching: sample.crouching,
+      reducedMotion: this.reducedFlashing,
+      scareInterference: scareOut.scareInterference,
+      flickerFactor: this.flashlight.getLiveFlickerFactor(),
+      floor: activeFloor,
+      snapshot: snap,
+      unreadCount: this.phoneUnreadCount,
+      latestNotifTitle: this.phoneLatestTitle,
+      latestNotifPreview: this.phoneLatestPreview,
+      lastNotifAtMs: this.phoneLastNotifAtMs,
+    });
+
+    // 10. Render scene + depth-cleared 3D handheld phone through PS1 / Realistic Dark post-fx
     const surgeState = snap?.floor === 3 ? snap.progress.redSurgeState : 'NONE';
     const enragedTint = snap?.progress.sealDescentActive && snap?.monster.enraged ? 0.28 : 0.0;
-    const redSurge = surgeState === 'ACTIVE' ? 1.0 : surgeState === 'WARNING' ? 0.36 : enragedTint;
+    const twistTint = this.doppelganger.isTwistActive() ? 0.56 : 0.0;
+    const redSurge = Math.max(
+      surgeState === 'ACTIVE' ? 1.0 : surgeState === 'WARNING' ? 0.36 : enragedTint,
+      twistTint,
+    );
     this.postFx.render(this.scene, this.camera, {
       timeSec: nowMs * 0.001,
       tension,
@@ -943,6 +1063,9 @@ export class HorrorEngine {
       reducedFlashing: this.reducedFlashing,
       whiteFade: this.dawnFade,
       redSurge,
+      overlay: this.phoneView.isVisible()
+        ? { scene: this.phoneView.scene, camera: this.phoneView.camera }
+        : null,
     });
   };
 
@@ -968,7 +1091,7 @@ export class HorrorEngine {
       'phone_ring',
       'sfx',
       snap.progress.phoneRinging && sample.floor === 1 ? 0.75 : 0,
-      { x: 2.25, y: 0.9, z: 9.85 },
+      { x: 2.66, y: 0.85, z: 9.75 },
     );
 
     // Monster proximity tension, heartbeat, breathing & chase drone
@@ -1174,6 +1297,7 @@ export class HorrorEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.phoneView.resize(w, h);
     this.postFx.resize(w, h);
   }
 
@@ -1213,6 +1337,7 @@ export class HorrorEngine {
           ...this.monsters.getDebugMirrorAndHaunt(),
         };
       },
+      getGazeScareState: () => this.scares.getGazeDebugState(),
       setPreset: (preset) => this.setVisualPreset(preset),
       setCameraPose: async (floor, x, z, yaw, pitch = 0) => {
         await this.ensureFloorsAround(floor);
@@ -1255,6 +1380,12 @@ export class HorrorEngine {
           );
         }
       },
+      inspectDoppelganger: (side) => {
+        this.callbacks.onInspectDoppelganger?.(side);
+      },
+      accuseDoppelganger: (side) => {
+        this.accuseDoppelganger(side);
+      },
       triggerScare: (scareId) => {
         const s = this.controller.getSample();
         this.scares.handleServerScare(
@@ -1278,6 +1409,10 @@ export class HorrorEngine {
       interactTarget: (targetId: string) => {
         this.transport.sendInteract(targetId);
       },
+      setPhonePreview: (open, tab) => {
+        this.phoneOpen = open;
+        this.callbacks.onOpenPhoneTab?.(tab, open);
+      },
     };
   }
 
@@ -1290,8 +1425,10 @@ export class HorrorEngine {
     this.controller.dispose();
     this.audio.dispose();
     this.monsters.dispose();
+    this.doppelganger.dispose();
     this.teammates.dispose();
     this.flashlight.dispose(this.scene);
+    this.phoneView.dispose();
     this.postFx.dispose();
 
     for (const built of this.loadedFloors.values()) {

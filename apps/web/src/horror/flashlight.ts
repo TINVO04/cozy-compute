@@ -39,6 +39,11 @@ export class HorrorFlashlight {
     this.spotLight.castShadow = enabled;
   }
 
+  /** Normalized live brightness factor (0..1) so the 3D phone's rear LED flash stays synced 1:1 with the beam! */
+  public getLiveFlickerFactor(): number {
+    return Math.max(0, Math.min(1, this.smoothedIntensity / 8.8));
+  }
+
   public update(params: {
     camera: THREE.PerspectiveCamera;
     dtSec: number;

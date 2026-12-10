@@ -64,7 +64,7 @@ export function KeypadModal({
       className="horror-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Bàn phím mật mã cầu thang lên Tầng 3"
+      aria-label="Bàn phím mật mã cầu thang lên Sân Thượng"
     >
       <div className="horror-card horror-card--compact">
         <div
@@ -72,7 +72,7 @@ export function KeypadModal({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Lock size={18} color="#f43f5e" />
-            <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Khóa Mật Khẩu Lên Tầng 3</h2>
+            <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Khóa Mật Khẩu Sân Thượng</h2>
           </div>
           <button type="button" className="horror-btn" onClick={onClose} style={{ padding: '6px 10px' }}>
             <X size={15} />
@@ -98,7 +98,7 @@ export function KeypadModal({
           </div>
         ) : (
           <div style={{ marginBottom: 12, fontSize: '0.8rem', textAlign: 'center', color: '#94a3b8' }}>
-            Nhập 4 chữ số từ 4 manh mối rải rác trên Tầng 2 theo đúng thứ tự. Sai 3 lần còi sẽ hú!
+            Nhập 4 chữ số từ 4 manh mối rải rác trên Tầng 3 theo đúng thứ tự. Sai 3 lần còi sẽ hú!
           </div>
         )}
 

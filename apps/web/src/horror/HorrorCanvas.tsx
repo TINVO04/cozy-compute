@@ -1,10 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  HorrorCompleteSummary,
-  HorrorNotebookEntry,
-  HorrorSnapshot,
-  HorrorVisualPreset,
+import {
+  HORROR_CONFIG,
+  type HorrorCompleteSummary,
+  type HorrorDoppelgangerTwinSide,
+  type HorrorNotebookEntry,
+  type HorrorSnapshot,
+  type HorrorVisualPreset,
 } from '@cozy/game-data';
 import { net } from '../game/net';
 import { qk } from '../lib/queries';
@@ -14,8 +16,9 @@ import { BriefingOverlay } from './hud/BriefingOverlay';
 import { CaughtOverlay, EscapeSummaryModal, MobileUnsupportedOverlay } from './hud/EndgameOverlays';
 import { HorrorHudOverlay } from './hud/HorrorHudOverlay';
 import { KeypadModal } from './hud/KeypadModal';
-import { NotebookModal, ReaderModal } from './hud/NotebookModal';
+import { ReaderModal } from './hud/NotebookModal';
 import { PauseMenuModal } from './hud/PauseMenuModal';
+import { buildHorrorPhoneMessages, PhoneOverlay, type HorrorPhoneTab } from './hud/PhoneOverlay';
 import type { InteractionPrompt } from './interaction';
 import {
   ColyseusHorrorTransport,
@@ -75,20 +78,45 @@ export default function HorrorCanvas({
   const [volume, setVolume] = useState(0.85);
   const [isAdmin, setIsAdmin] = useState(isPreview);
 
-  // Modals / Overlays
+  // Modals / Overlays (Unified Smartphone OS replaces standalone Notebook modal!)
   const [pauseOpen, setPauseOpen] = useState(false);
-  const [notebookOpen, setNotebookOpen] = useState(false);
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const [phoneTab, setPhoneTab] = useState<HorrorPhoneTab>('messages');
+  const [seenMsgIds, setSeenMsgIds] = useState<string[]>([]);
   const [notebookEntries, setNotebookEntries] = useState<HorrorNotebookEntry[]>([]);
   const [readerEntry, setReaderEntry] = useState<HorrorNotebookEntry | null>(null);
   const [keypadOpen, setKeypadOpen] = useState(false);
   const [keypadResult, setKeypadResult] = useState<HorrorKeypadResultEvent | null>(null);
+  const [inspectDoppelSide, setInspectDoppelSide] = useState<HorrorDoppelgangerTwinSide | null>(null);
+  const [doppelLineIdx, setDoppelLineIdx] = useState(0);
   const [caughtEvent, setCaughtEvent] = useState<HorrorCaughtEvent | null>(null);
   const [escapeSummary, setEscapeSummary] = useState<HorrorCompleteSummary | null>(null);
   const [abandonedReason, setAbandonedReason] = useState<string | null>(null);
 
+  const phoneMessages = useMemo(() => buildHorrorPhoneMessages(snapshot), [snapshot]);
+  const unreadCount = useMemo(() => {
+    const seen = new Set(seenMsgIds);
+    return phoneMessages.reduce((acc, m) => (seen.has(m.id) ? acc : acc + 1), 0);
+  }, [phoneMessages, seenMsgIds]);
+  const knownMsgIdsRef = useRef<Set<string>>(new Set());
+
   const toastTimerRef = useRef<number | null>(null);
-  const modalStateRef = useRef({ pauseOpen, notebookOpen, readerEntry, keypadOpen, phase: snapshot?.phase });
-  modalStateRef.current = { pauseOpen, notebookOpen, readerEntry, keypadOpen, phase: snapshot?.phase };
+  const modalStateRef = useRef({
+    pauseOpen,
+    phoneOpen,
+    readerEntry,
+    keypadOpen,
+    inspectDoppelSide,
+    phase: snapshot?.phase,
+  });
+  modalStateRef.current = {
+    pauseOpen,
+    phoneOpen,
+    readerEntry,
+    keypadOpen,
+    inspectDoppelSide,
+    phase: snapshot?.phase,
+  };
 
   // Monitor viewport resize for mobile guard
   useEffect(() => {
@@ -131,6 +159,9 @@ export default function HorrorCanvas({
     setSnapshot(null);
     setPrompt(null);
     setNotebookEntries([]);
+    setSeenMsgIds([]);
+    knownMsgIdsRef.current = new Set();
+    setPhoneOpen(false);
     setCaughtEvent(null);
     setEscapeSummary(null);
     setSpectatingName(null);
@@ -152,6 +183,14 @@ export default function HorrorCanvas({
         onSnapshot: (snap) => {
           setSnapshot(snap);
           if (snap.phase !== 'CAUGHT') setCaughtEvent(null);
+          if (snap.doppelganger && snap.doppelganger.stage !== 'INVESTIGATING') {
+            setInspectDoppelSide((prev) => {
+              if (prev !== null) {
+                engineRef.current?.setInputEnabled(true);
+              }
+              return null;
+            });
+          }
           if (snap.sharedNotebook && snap.sharedNotebook.length > 0) {
             setNotebookEntries((prev) => {
               const seen = new Set(prev.map((e) => e.id));
@@ -173,14 +212,21 @@ export default function HorrorCanvas({
             engineRef.current?.requestPointerLock();
             return;
           }
+          if (ms.inspectDoppelSide) {
+            setInspectDoppelSide(null);
+            engineRef.current?.setInputEnabled(true);
+            engineRef.current?.requestPointerLock();
+            return;
+          }
           if (ms.keypadOpen) {
             setKeypadOpen(false);
             engineRef.current?.setInputEnabled(true);
             engineRef.current?.requestPointerLock();
             return;
           }
-          if (ms.notebookOpen) {
-            setNotebookOpen(false);
+          if (ms.phoneOpen) {
+            setPhoneOpen(false);
+            engineRef.current?.setPhoneOpen(false);
             engineRef.current?.setInputEnabled(true);
             engineRef.current?.requestPointerLock();
             return;
@@ -194,14 +240,30 @@ export default function HorrorCanvas({
         },
         onNotebookToggle: () => {
           const ms = modalStateRef.current;
-          if (ms.phase === 'BRIEFING' || ms.phase === 'ESCAPED' || ms.phase === 'CAUGHT' || ms.pauseOpen)
+          if (
+            ms.phase === 'BRIEFING' ||
+            ms.phase === 'ESCAPED' ||
+            ms.phase === 'CAUGHT' ||
+            ms.pauseOpen ||
+            ms.keypadOpen ||
+            ms.inspectDoppelSide
+          ) {
             return;
-          setNotebookOpen((prev) => {
+          }
+          setPhoneOpen((prev) => {
             const next = !prev;
+            engineRef.current?.setPhoneOpen(next);
             engineRef.current?.setInputEnabled(!next);
             if (!next) engineRef.current?.requestPointerLock();
             return next;
           });
+        },
+        onOpenPhoneTab: (tab, open = true) => {
+          if (tab) setPhoneTab(tab);
+          setPhoneOpen(open);
+          engineRef.current?.setPhoneOpen(open);
+          engineRef.current?.setInputEnabled(!open);
+          if (!open) engineRef.current?.requestPointerLock();
         },
         onNotebookEntry: (entry, openReader) => {
           setNotebookEntries((prev) => (prev.some((e) => e.id === entry.id) ? prev : [entry, ...prev]));
@@ -214,6 +276,23 @@ export default function HorrorCanvas({
           setKeypadResult(null);
           setKeypadOpen(true);
           engineRef.current?.setInputEnabled(false);
+        },
+        onInspectDoppelganger: (side) => {
+          setInspectDoppelSide(side);
+          setDoppelLineIdx(0);
+          engineRef.current?.setInputEnabled(false);
+        },
+        onRunReset: () => {
+          setNotebookEntries([]);
+          setSeenMsgIds([]);
+          knownMsgIdsRef.current = new Set();
+          setKeypadResult(null);
+          setReaderEntry(null);
+          setKeypadOpen(false);
+          setInspectDoppelSide(null);
+          setPhoneOpen(false);
+          engineRef.current?.setPhoneOpen(false);
+          setCaughtEvent(null);
         },
         onKeypadResult: (res) => {
           setKeypadResult(res);
@@ -228,14 +307,18 @@ export default function HorrorCanvas({
         onCaught: (ev) => {
           setReaderEntry(null);
           setKeypadOpen(false);
-          setNotebookOpen(false);
+          setInspectDoppelSide(null);
+          setPhoneOpen(false);
+          engineRef.current?.setPhoneOpen(false);
           setPauseOpen(false);
           setCaughtEvent(ev);
         },
         onEscaped: (summary) => {
           setReaderEntry(null);
           setKeypadOpen(false);
-          setNotebookOpen(false);
+          setInspectDoppelSide(null);
+          setPhoneOpen(false);
+          engineRef.current?.setPhoneOpen(false);
           setPauseOpen(false);
           setEscapeSummary(summary);
           void qc.invalidateQueries({ queryKey: qk.me });
@@ -283,6 +366,64 @@ export default function HorrorCanvas({
     engineRef.current?.setMuted(globalMuted);
   }, [globalMuted]);
 
+  // Sync live unread badges & buzz pulse to the 3D handheld smartphone OLED lockscreen!
+  useEffect(() => {
+    let hasBrandNew = false;
+    for (const m of phoneMessages) {
+      if (!knownMsgIdsRef.current.has(m.id)) {
+        knownMsgIdsRef.current.add(m.id);
+        if (m.id !== 'sms_shift_order') hasBrandNew = true;
+      }
+    }
+    const top = phoneMessages[0] ?? null;
+    engineRef.current?.setPhoneBadge(unreadCount, top?.sender ?? null, top?.body ?? null, hasBrandNew);
+  }, [phoneMessages, unreadCount]);
+
+  // Mark messages read when viewing the Messages tab inside the raised Phone
+  useEffect(() => {
+    if (!phoneOpen || phoneTab !== 'messages' || phoneMessages.length === 0) return;
+    setSeenMsgIds((prev) => {
+      const next = new Set(prev);
+      let changed = false;
+      for (const m of phoneMessages) {
+        if (!next.has(m.id)) {
+          next.add(m.id);
+          changed = true;
+        }
+      }
+      return changed ? Array.from(next) : prev;
+    });
+  }, [phoneOpen, phoneTab, phoneMessages]);
+
+  // Keyboard shortcuts while Phone is raised ([1-4] apps, [F] phone flashlight, [R] recharge battery)
+  useEffect(() => {
+    if (!phoneOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (e.code === 'Digit1') {
+        e.preventDefault();
+        setPhoneTab('messages');
+      } else if (e.code === 'Digit2') {
+        e.preventDefault();
+        setPhoneTab('notes');
+      } else if (e.code === 'Digit3') {
+        e.preventDefault();
+        setPhoneTab('radar');
+      } else if (e.code === 'Digit4') {
+        e.preventDefault();
+        setPhoneTab('tools');
+      } else if (e.code === 'KeyF') {
+        e.preventDefault();
+        engineRef.current?.toggleFlashlightNow();
+      } else if (e.code === 'KeyR') {
+        e.preventDefault();
+        engineRef.current?.reloadBatteryNow();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [phoneOpen]);
+
   // Auto-pause if browser tab loses visibility during Solo gameplay (never pauses Co-op world — Section 23.3)
   useEffect(() => {
     const onVis = () => {
@@ -316,6 +457,30 @@ export default function HorrorCanvas({
     return () => window.removeEventListener('keydown', onKey);
   }, [readerEntry]);
 
+  // Keyboard shortcuts for Doppelgänger Inspect & Accuse Modal ([1] accuse, [2] next question, [Esc/E] close)
+  useEffect(() => {
+    if (!inspectDoppelSide) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Digit1') {
+        e.preventDefault();
+        engineRef.current?.accuseDoppelganger(inspectDoppelSide);
+        setInspectDoppelSide(null);
+        engineRef.current?.setInputEnabled(true);
+        engineRef.current?.requestPointerLock();
+      } else if (e.code === 'Digit2') {
+        e.preventDefault();
+        setDoppelLineIdx((prev) => (prev + 1) % 3);
+      } else if (e.code === 'Escape' || e.code === 'KeyE') {
+        e.preventDefault();
+        setInspectDoppelSide(null);
+        engineRef.current?.setInputEnabled(true);
+        engineRef.current?.requestPointerLock();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [inspectDoppelSide]);
+
   if (isMobile) {
     return (
       <div className="horror-root">
@@ -326,9 +491,10 @@ export default function HorrorCanvas({
 
   const anyModalOpen = Boolean(
     pauseOpen ||
-    notebookOpen ||
+    phoneOpen ||
     readerEntry ||
     keypadOpen ||
+    inspectDoppelSide ||
     escapeSummary ||
     abandonedReason ||
     snapshot?.phase === 'BRIEFING',
@@ -403,17 +569,39 @@ export default function HorrorCanvas({
         pointerLocked={pointerLocked}
         anyModalOpen={anyModalOpen}
         spectatingName={spectatingName}
+        unreadPhoneCount={unreadCount}
         onRequestLock={() => engineRef.current?.requestPointerLock()}
         onSpectateCycle={(dir) => engineRef.current?.cycleSpectator(dir)}
         onAckUncleCall={() => engineRef.current?.ackUncleCall()}
+        onOpenPhone={(tab = 'messages') => {
+          setPhoneTab(tab);
+          setPhoneOpen(true);
+          engineRef.current?.setPhoneOpen(true);
+          engineRef.current?.setInputEnabled(false);
+        }}
       />
 
-      {notebookOpen ? (
-        <NotebookModal
-          entries={notebookEntries}
+      {phoneOpen ? (
+        <PhoneOverlay
           snapshot={snapshot}
+          entries={notebookEntries}
+          messages={phoneMessages}
+          activeTab={phoneTab}
+          onTabChange={setPhoneTab}
+          onToggleFlashlight={() => engineRef.current?.toggleFlashlightNow()}
+          onReloadBattery={() => engineRef.current?.reloadBatteryNow()}
+          onAckUncleCall={() => engineRef.current?.ackUncleCall()}
+          onSendQuickChat={(kind) => engineRef.current?.sendQuickChat(kind)}
+          onUnstuck={() => engineRef.current?.requestUnstuck()}
+          onOpenSettings={() => {
+            setPhoneOpen(false);
+            engineRef.current?.setPhoneOpen(false);
+            setPauseOpen(true);
+            engineRef.current?.setPaused(true);
+          }}
           onClose={() => {
-            setNotebookOpen(false);
+            setPhoneOpen(false);
+            engineRef.current?.setPhoneOpen(false);
             engineRef.current?.setInputEnabled(true);
             engineRef.current?.requestPointerLock();
           }}
@@ -430,6 +618,75 @@ export default function HorrorCanvas({
           }}
         />
       ) : null}
+
+      {inspectDoppelSide && snapshot?.doppelganger?.stage === 'INVESTIGATING'
+        ? (() => {
+            const isApparentFake = inspectDoppelSide === snapshot.doppelganger.apparentFakeSide;
+            const lines = isApparentFake
+              ? HORROR_CONFIG.doppelganger.uncannyLines
+              : HORROR_CONFIG.doppelganger.convincingLines;
+            const quote = lines[doppelLineIdx % lines.length] ?? lines[0]!;
+            const sideLabel = inspectDoppelSide === 'A' ? 'BÊN PHẢI' : 'BÊN TRÁI';
+            return (
+              <div
+                className="horror-backdrop"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Phán đoán kẻ giả mạo"
+              >
+                <div className="horror-doppel-modal">
+                  <div className="horror-doppel-eyebrow">QUAN SÁT &amp; HỎI CHUYỆN · PHÒNG HỌC TẦNG 2</div>
+                  <h2 className="horror-doppel-title">Anh Hoàng Tuấn ({sideLabel})</h2>
+                  <div className="horror-doppel-quote">“{quote}”</div>
+                  <div className="horror-doppel-tip">
+                    💡 Mẹo: Hãy lùi lại nhìn kỹ cả hai trong vài giây — hành vi của họ lặp lại theo chu kỳ.
+                    Chú ý xem <strong>cổ ai bẻ gập bất thường</strong>, <strong>mắt ai thoáng lóe đỏ</strong>,
+                    và <strong>cánh tay trái ai giật ngược khớp</strong>!
+                    <div style={{ marginTop: 6, color: '#f87171', fontWeight: 700 }}>
+                      ⚠ Cảnh báo: Chỉ mặt SAI sẽ phải quay lại Tầng 1 chơi lại từ đầu!
+                    </div>
+                  </div>
+                  <div className="horror-doppel-actions">
+                    <button
+                      type="button"
+                      className="horror-btn horror-btn--danger"
+                      onClick={() => {
+                        engineRef.current?.accuseDoppelganger(inspectDoppelSide);
+                        setInspectDoppelSide(null);
+                        engineRef.current?.setInputEnabled(true);
+                        engineRef.current?.requestPointerLock();
+                      }}
+                    >
+                      👉 Chỉ mặt người này là KẺ GIẢ MẠO [1]
+                    </button>
+                    <div style={{ display: 'flex', gap: 10 }}>
+                      <button
+                        type="button"
+                        className="horror-btn horror-btn--cyan"
+                        style={{ flex: 1 }}
+                        onClick={() => setDoppelLineIdx((prev) => (prev + 1) % lines.length)}
+                      >
+                        Hỏi thêm câu khác [2]
+                      </button>
+                      <button
+                        type="button"
+                        className="horror-btn horror-btn--ghost"
+                        style={{ flex: 1 }}
+                        onClick={() => {
+                          setInspectDoppelSide(null);
+                          engineRef.current?.setInputEnabled(true);
+                          engineRef.current?.requestPointerLock();
+                        }}
+                      >
+                        Tiếp tục quan sát [Esc]
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()
+        : null}
 
       {keypadOpen ? (
         <KeypadModal

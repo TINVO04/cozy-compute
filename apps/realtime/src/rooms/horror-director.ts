@@ -72,7 +72,7 @@ export class HorrorDirector {
       if (
         def.tier !== 'ambient' &&
         scareId !== 'catch_jumpscare' &&
-        nowMs - this.lastMajorScareAtMs < 12_000
+        nowMs - this.lastMajorScareAtMs < HORROR_CONFIG.director.majorScareMinGapMs
       ) {
         return null;
       }
@@ -145,15 +145,19 @@ export class HorrorDirector {
         this.lastEncounterAtMs = nowMs - HORROR_CONFIG.director.maxCalmMs * 0.5;
       }
 
-      // Periodically trigger server-owned atmosphere / stalker events when tension has room
-      if (this.tension < 48 && nowMs - this.lastMajorScareAtMs > 32_000 && this.rng() < dtSec * 0.14) {
-        if (monsterDist > 6.5 && this.rng() < 0.45) {
+      // Periodically trigger sparse server-owned atmosphere / stalker events only when tension is low
+      if (
+        this.tension < HORROR_CONFIG.director.serverScareMaxTension &&
+        nowMs - this.lastMajorScareAtMs > HORROR_CONFIG.director.serverScareMinGapMs &&
+        this.rng() < dtSec * HORROR_CONFIG.director.serverScareChancePerSec
+      ) {
+        if (monsterDist > 7.5 && this.rng() < 0.35) {
           const ev = this.triggerNamedScare('corner_peek', playerFloor, nowMs, {
             x: playerX,
             z: Math.max(1.0, playerZ - 3.5),
           });
           if (ev) scares.push(ev);
-        } else if (this.rng() < 0.45) {
+        } else if (this.rng() < 0.6) {
           const ev = this.triggerNamedScare('floor_blackout', playerFloor, nowMs);
           if (ev) scares.push(ev);
         } else {
