@@ -1,19 +1,25 @@
 import * as THREE from 'three';
 import type {
+  ValAgentId,
+  ValChamberTrap,
   ValFireZone,
   ValIceWallSegment,
+  ValLeerEye,
   ValMatchSnapshot,
+  ValOrbitalStrike,
   ValProjectile,
   ValReconBolt,
   ValSlowZone,
   ValSmokeZone,
+  ValSoulOrb,
   ValSpikeState,
+  ValStimBeacon,
   ValTransientEvent,
 } from '@cozy/game-data';
 import type { ValTextureBundle } from './textures';
 
 export interface ValPlacementPreview {
-  kind: 'ice_wall' | 'tp' | 'smoke';
+  kind: 'ice_wall' | 'tp' | 'smoke' | 'anchor' | 'trap' | 'orbital';
   x: number;
   y: number;
   z: number;
@@ -24,13 +30,21 @@ export interface ValPlacementPreview {
 // ==================== CUSTOM GLSL SHADERS (WEBGL1 & WEBGL2 SAFE) ====================
 
 const SMOKE_VERT_SHADER = /* glsl */ `
+  uniform float uTime;
+  uniform float uExpireWarn;
+
   varying vec3 vNormalView;
   varying vec3 vViewDir;
   varying vec3 vLocalPos;
 
   void main() {
-    vLocalPos = position;
-    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vec3 displaced = position;
+    if (uExpireWarn > 0.001) {
+      float wave = sin(position.y * 11.0 - uTime * 20.0 + position.x * 5.0) * 0.032 * uExpireWarn;
+      displaced += normalize(normal) * wave;
+    }
+    vLocalPos = displaced;
+    vec4 mvPos = modelViewMatrix * vec4(displaced, 1.0);
     vNormalView = normalize(normalMatrix * normal);
     vViewDir = normalize(-mvPos.xyz);
     gl_Position = projectionMatrix * mvPos;
@@ -41,6 +55,7 @@ const OMEN_SMOKE_FRAG_SHADER = /* glsl */ `
   uniform float uTime;
   uniform float uFade;
   uniform float uIsInner;
+  uniform float uExpireWarn;
 
   varying vec3 vNormalView;
   varying vec3 vViewDir;
@@ -86,42 +101,45 @@ const OMEN_SMOKE_FRAG_SHADER = /* glsl */ `
 
   void main() {
     vec3 p = normalize(vLocalPos);
-    float angle = uTime * 0.42 + p.y * 1.65;
+    float angle = uTime * (0.42 + uExpireWarn * 0.85) + p.y * 1.75;
     float ca = cos(angle);
     float sa = sin(angle);
     vec3 swirled = vec3(p.x * ca - p.z * sa, p.y, p.x * sa + p.z * ca);
 
-    float n1 = fbm(swirled * 2.4 + vec3(0.0, -uTime * 0.35, uTime * 0.22));
-    float n2 = fbm(swirled * 4.5 + vec3(n1 * 1.4, uTime * 0.48, -uTime * 0.26));
+    float n1 = fbm(swirled * 2.4 + vec3(0.0, -uTime * 0.38, uTime * 0.24));
+    float n2 = fbm(swirled * 4.5 + vec3(n1 * 1.4, uTime * 0.52, -uTime * 0.26));
     float swirlMask = smoothstep(0.24, 0.82, n1 * 0.55 + n2 * 0.45);
 
     float ndv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
     float fresnel = pow(1.0 - clamp(ndv, 0.0, 1.0), 2.55);
     float thinRim = pow(1.0 - clamp(ndv, 0.0, 1.0), 4.2);
 
-    vec3 deepVoid = vec3(0.035, 0.024, 0.102);   // #09061a
-    vec3 violetMist = vec3(0.180, 0.082, 0.408); // #2e1568
+    vec3 deepVoid = vec3(0.032, 0.020, 0.095);   // #080518
+    vec3 violetMist = vec3(0.185, 0.085, 0.420); // #2f166b
     vec3 etherealRim = vec3(0.545, 0.361, 0.965);// #8b5cf6
     vec3 hotEdge = vec3(0.769, 0.710, 0.992);    // #c4b5fd
 
     vec3 col = mix(deepVoid, violetMist, swirlMask * 0.92);
-    // Subtle pulsing shadow veins inside the dark plasma
     float vein = smoothstep(0.62, 0.78, n2) * (1.0 - fresnel * 0.5);
-    col += etherealRim * vein * 0.24;
+    col += etherealRim * vein * 0.26;
+
+    // Authentic 1.5s VALORANT expiration ripple/flicker warning before dissolving!
+    float warnRipple = 0.5 + 0.5 * sin(p.y * 14.0 - uTime * 24.0);
+    float warnFlicker = 0.5 + 0.5 * sin(uTime * 34.0);
+    vec3 warnGlow = hotEdge * (warnRipple * 0.35 + warnFlicker * 0.22) * uExpireWarn;
 
     if (uIsInner > 0.5) {
-      // Eerie hollow swirling shadow interior when player walks INSIDE smoke
-      col = mix(deepVoid * 0.95, violetMist * 1.1, swirlMask);
-      col += etherealRim * fresnel * 0.48;
-      float alpha = (0.74 * (0.85 + 0.15 * swirlMask)) * uFade;
-      gl_FragColor = vec4(col, alpha);
+      // 100% OPAQUE hollow chamber interior wall (ZERO see-through outside!)
+      col = mix(deepVoid * 0.92, violetMist * 1.08, swirlMask);
+      col += etherealRim * (fresnel * 0.42 + vein * 0.2);
+      col += warnGlow * 1.15;
+      gl_FragColor = vec4(col * (0.85 + 0.15 * uFade), 1.0);
     } else {
-      // Opaque volumetric exterior with crisp ethereal Fresnel edge rim glow & soft feather
+      // 100% OPAQUE exterior with crisp ethereal Fresnel edge rim glow
       col += etherealRim * fresnel * 0.95;
-      col += hotEdge * thinRim * 0.65;
-      float edgeFeather = smoothstep(0.02, 0.22, ndv);
-      float alpha = mix(0.62, 0.97, edgeFeather) * uFade;
-      gl_FragColor = vec4(col, alpha);
+      col += hotEdge * thinRim * 0.68;
+      col += warnGlow;
+      gl_FragColor = vec4(col * (0.85 + 0.15 * uFade), 1.0);
     }
   }
 `;
@@ -130,6 +148,7 @@ const JETT_SMOKE_FRAG_SHADER = /* glsl */ `
   uniform float uTime;
   uniform float uFade;
   uniform float uIsInner;
+  uniform float uExpireWarn;
 
   varying vec3 vNormalView;
   varying vec3 vViewDir;
@@ -173,8 +192,7 @@ const JETT_SMOKE_FRAG_SHADER = /* glsl */ `
 
   void main() {
     vec3 p = normalize(vLocalPos);
-    // High-velocity horizontal wind vortex streaks swirling around Jett Cloudburst
-    float twist = -uTime * 1.15 + p.y * 2.4;
+    float twist = -uTime * (1.15 + uExpireWarn * 1.4) + p.y * 2.4;
     float ca = cos(twist);
     float sa = sin(twist);
     vec3 windP = vec3(p.x * ca - p.z * sa, p.y * 1.45, p.x * sa + p.z * ca);
@@ -185,24 +203,113 @@ const JETT_SMOKE_FRAG_SHADER = /* glsl */ `
     float ndv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
     float fresnel = pow(1.0 - clamp(ndv, 0.0, 1.0), 2.3);
 
-    vec3 slateCloud = vec3(0.67, 0.77, 0.87);
-    vec3 brightSilver = vec3(0.94, 0.97, 0.99);
-    vec3 windCyan = vec3(0.52, 0.86, 0.99);
+    vec3 slateCloud = vec3(0.64, 0.74, 0.85);
+    vec3 brightSilver = vec3(0.93, 0.97, 0.99);
+    vec3 windCyan = vec3(0.50, 0.86, 0.99);
 
     vec3 col = mix(slateCloud, brightSilver, smoothstep(0.28, 0.78, billow));
     col = mix(col, windCyan, smoothstep(0.56, 0.84, streaks) * 0.36);
 
+    float warnRipple = 0.5 + 0.5 * sin(p.y * 15.0 - uTime * 26.0);
+    float warnFlicker = 0.5 + 0.5 * sin(uTime * 32.0);
+    vec3 warnShift = mix(vec3(0.0), windCyan * 0.35 + vec3(0.18), (warnRipple * 0.65 + warnFlicker * 0.35) * uExpireWarn);
+
     if (uIsInner > 0.5) {
-      col = mix(slateCloud * 0.82, brightSilver * 0.92, billow);
-      col += windCyan * fresnel * 0.25;
-      gl_FragColor = vec4(col, 0.72 * uFade);
+      // 100% OPAQUE Cloudburst inner wall (ZERO see-through outside!)
+      col = mix(slateCloud * 0.78, brightSilver * 0.90, billow);
+      col += windCyan * fresnel * 0.28 + warnShift;
+      gl_FragColor = vec4(col, 1.0);
     } else {
-      // Soft top sunlight bounce + crisp cyan-white mist Fresnel rim
-      col += vec3(0.08, 0.09, 0.1) * max(0.0, p.y);
-      col += mix(brightSilver, windCyan, 0.55) * fresnel * 0.58;
-      float edgeFeather = smoothstep(0.02, 0.24, ndv);
-      float alpha = mix(0.55, 0.96, edgeFeather) * uFade;
-      gl_FragColor = vec4(col, alpha);
+      col += vec3(0.08, 0.09, 0.10) * max(0.0, p.y);
+      col += mix(brightSilver, windCyan, 0.55) * fresnel * 0.58 + warnShift;
+      gl_FragColor = vec4(col, 1.0);
+    }
+  }
+`;
+
+const BRIMSTONE_SMOKE_FRAG_SHADER = /* glsl */ `
+  uniform float uTime;
+  uniform float uFade;
+  uniform float uIsInner;
+  uniform float uExpireWarn;
+
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+  varying vec3 vLocalPos;
+
+  float hash3(vec3 p) {
+    p = fract(p * 0.3183099 + vec3(0.21, 0.14, 0.33));
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+  }
+
+  float noise3(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    float n000 = hash3(i + vec3(0.0, 0.0, 0.0));
+    float n100 = hash3(i + vec3(1.0, 0.0, 0.0));
+    float n010 = hash3(i + vec3(0.0, 1.0, 0.0));
+    float n110 = hash3(i + vec3(1.0, 1.0, 0.0));
+    float n001 = hash3(i + vec3(0.0, 0.0, 1.0));
+    float n101 = hash3(i + vec3(1.0, 0.0, 1.0));
+    float n011 = hash3(i + vec3(0.0, 1.0, 1.0));
+    float n111 = hash3(i + vec3(1.0, 1.0, 1.0));
+    return mix(
+      mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+      mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
+      f.z
+    );
+  }
+
+  float fbm(vec3 p) {
+    float v = 0.0;
+    float a = 0.55;
+    for (int i = 0; i < 3; i++) {
+      v += a * noise3(p);
+      p = p * 2.05 + vec3(0.9, -0.7, 1.2);
+      a *= 0.5;
+    }
+    return v;
+  }
+
+  void main() {
+    vec3 p = normalize(vLocalPos);
+    float swirl = uTime * (0.34 + uExpireWarn * 0.75) - p.y * 1.4;
+    float ca = cos(swirl);
+    float sa = sin(swirl);
+    vec3 q = vec3(p.x * ca - p.z * sa, p.y, p.x * sa + p.z * ca);
+
+    float cloud1 = fbm(q * 2.8 + vec3(0.0, -uTime * 0.25, uTime * 0.18));
+    float cloud2 = fbm(q * 5.0 + vec3(cloud1 * 1.2, uTime * 0.3, -uTime * 0.2));
+    float density = smoothstep(0.22, 0.82, cloud1 * 0.6 + cloud2 * 0.4);
+
+    float ndv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+    float fresnel = pow(1.0 - clamp(ndv, 0.0, 1.0), 2.4);
+
+    vec3 deepSoot = vec3(0.145, 0.115, 0.098);
+    vec3 warmTaupe = vec3(0.360, 0.285, 0.225);
+    vec3 amberEmber = vec3(0.976, 0.451, 0.086);
+    vec3 hotAmber = vec3(0.992, 0.749, 0.350);
+
+    vec3 col = mix(deepSoot, warmTaupe, density);
+    float emberVein = smoothstep(0.65, 0.82, cloud2);
+    col += amberEmber * emberVein * 0.32;
+
+    float warnRipple = 0.5 + 0.5 * sin(p.y * 14.0 - uTime * 22.0);
+    float warnFlicker = 0.5 + 0.5 * sin(uTime * 30.0);
+    vec3 warnGlow = hotAmber * (warnRipple * 0.34 + warnFlicker * 0.22) * uExpireWarn;
+
+    if (uIsInner > 0.5) {
+      // 100% SOLID opaque smoke interior
+      col = mix(deepSoot * 0.78, warmTaupe * 0.82, density);
+      col += amberEmber * fresnel * 0.36 + warnGlow;
+      gl_FragColor = vec4(col, 1.0);
+    } else {
+      col += vec3(0.09, 0.06, 0.04) * max(0.0, p.y);
+      col += amberEmber * fresnel * 0.72 + hotAmber * pow(1.0 - clamp(ndv, 0.0, 1.0), 4.0) * 0.42;
+      col += warnGlow;
+      gl_FragColor = vec4(col, 1.0);
     }
   }
 `;
@@ -301,14 +408,21 @@ const SONAR_DOME_FRAG_SHADER = /* glsl */ `
 // ==================== VFX INTERFACES ====================
 
 interface SmokeVisual {
-  group: THREE.Group;
+  root: THREE.Group;
+  domeGroup: THREE.Group;
+  travelGroup: THREE.Group;
+  dropBeam: THREE.Mesh | null;
+  dropRing: THREE.Mesh | null;
   outerMat: THREE.ShaderMaterial;
   innerMat: THREE.ShaderMaterial;
   groundMat: THREE.MeshBasicMaterial;
-  kind: 'omen' | 'jett';
+  kind: 'omen' | 'jett' | 'brimstone';
+  style: 'hollow' | 'solid';
   radius: number;
   createdAt: number;
+  bloomAt: number;
   expiresAt: number;
+  hasBloomedBurst: boolean;
 }
 
 interface IceWallVisual {
@@ -318,6 +432,11 @@ interface IceWallVisual {
   lastHp: number;
   jitterTimer: number;
   basePos: THREE.Vector3;
+  baseY1: number;
+  height: number;
+  createdAt: number;
+  fortifiedAt: number;
+  wasFortified: boolean;
 }
 
 interface FireVisual {
@@ -332,11 +451,92 @@ interface FireVisual {
 interface SlowVisual {
   group: THREE.Group;
   crystals: THREE.Mesh[];
+  isGolden: boolean;
 }
 
 interface ReconBoltVisual {
   group: THREE.Group;
   beacon: THREE.Mesh;
+}
+
+interface LeerEyeVisual {
+  group: THREE.Group;
+  corona: THREE.Group;
+  irisFront: THREE.Mesh;
+  irisBack: THREE.Mesh;
+  scleraMat: THREE.MeshStandardMaterial;
+  lastHp: number;
+  hitFlash: number;
+  baseY: number;
+}
+
+interface SoulOrbVisual {
+  group: THREE.Group;
+  ring: THREE.Mesh;
+  baseY: number;
+  expiresAt: number;
+}
+
+interface DevourBeamVisual {
+  group: THREE.Group;
+  beamGroup: THREE.Group;
+  sourceOrb: THREE.Mesh;
+  rings: THREE.Mesh[];
+  coreMesh: THREE.Mesh;
+  auraMesh: THREE.Mesh;
+}
+
+interface StimBeaconVisual {
+  group: THREE.Group;
+  emitter: THREE.Mesh;
+  auraRing: THREE.Mesh;
+  auraMat: THREE.MeshBasicMaterial;
+  moteTimer: number;
+  radius: number;
+}
+
+interface OrbitalStrikeVisual {
+  group: THREE.Group;
+  warnGroup: THREE.Group;
+  beamGroup: THREE.Group;
+  warnCylMat: THREE.MeshBasicMaterial;
+  warnReticle: THREE.Mesh;
+  warnLockRing: THREE.Mesh;
+  coreMesh: THREE.Mesh;
+  midMesh: THREE.Mesh;
+  outerMesh: THREE.Mesh;
+  beamRings: THREE.Mesh[];
+  shockTimer: number;
+  radius: number;
+  activeAt: number;
+  expiresAt: number;
+  didImpactBurst: boolean;
+}
+
+interface ChamberTrapVisual {
+  group: THREE.Group;
+  turret: THREE.Group;
+  lensMat: THREE.MeshStandardMaterial;
+  alertRing: THREE.Mesh;
+  triggered: boolean;
+}
+
+interface ChamberAnchorVisual {
+  group: THREE.Group;
+  crystal: THREE.Mesh;
+  rings: THREE.Group;
+  rangeRing: THREE.Mesh;
+  lastHp: number;
+}
+
+interface OmenShroudedStepVisual {
+  root: THREE.Group;
+  originGroup: THREE.Group;
+  originRibbons: THREE.Group;
+  targetGroup: THREE.Group;
+  targetVortex: THREE.Group;
+  targetRibbons: THREE.Group;
+  wispTimer: number;
 }
 
 interface ProjectileVisual {
@@ -398,15 +598,25 @@ export class ValorantVfxManager {
   private readonly flamePlaneGeo: THREE.PlaneGeometry;
   private readonly crystalPrismGeo: THREE.CylinderGeometry;
   private readonly crystalSpireGeo: THREE.ConeGeometry;
+  private readonly anchorRangeRingGeo: THREE.RingGeometry;
 
   private readonly smokes = new Map<string, SmokeVisual>();
   private readonly iceWalls = new Map<string, IceWallVisual>();
   private readonly fires = new Map<string, FireVisual>();
   private readonly slows = new Map<string, SlowVisual>();
   private readonly reconBolts = new Map<string, ReconBoltVisual>();
+  private readonly leerEyes = new Map<string, LeerEyeVisual>();
+  private readonly soulOrbs = new Map<string, SoulOrbVisual>();
+  private readonly devourBeams = new Map<string, DevourBeamVisual>();
+  private readonly stimBeacons = new Map<string, StimBeaconVisual>();
+  private readonly orbitalStrikes = new Map<string, OrbitalStrikeVisual>();
+  private readonly chamberTraps = new Map<string, ChamberTrapVisual>();
+  private readonly chamberAnchors = new Map<string, ChamberAnchorVisual>();
+  private readonly omenSteps = new Map<string, OmenShroudedStepVisual>();
   private readonly projectiles = new Map<string, ProjectileVisual>();
   private readonly phoenixAnchors = new Map<string, THREE.Group>();
   private readonly omenShades = new Map<string, THREE.Group>();
+  private readonly empressAuras = new Map<string, THREE.Group>();
 
   private readonly transients: TransientEffect[] = [];
   private readonly particles: BurstParticle[] = [];
@@ -443,7 +653,7 @@ export class ValorantVfxManager {
     const segs = lowQuality ? 20 : 28;
     const rings = lowQuality ? 14 : 20;
     this.sphereGeoOuter = this.trackGeo(new THREE.SphereGeometry(1, segs, rings));
-    this.sphereGeoInner = this.trackGeo(new THREE.SphereGeometry(0.95, segs, rings));
+    this.sphereGeoInner = this.trackGeo(new THREE.SphereGeometry(0.965, segs, rings));
     this.unitBoxGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
     this.unitCylinderGeo = this.trackGeo(new THREE.CylinderGeometry(1, 1, 1, lowQuality ? 10 : 14));
     this.ringGeo = this.trackGeo(new THREE.RingGeometry(0.76, 1.0, lowQuality ? 20 : 32));
@@ -455,6 +665,7 @@ export class ValorantVfxManager {
     // Faceted 6-sided glacial crystal prism & sharp pyramid spire for Sage's Ice Wall
     this.crystalPrismGeo = this.trackGeo(new THREE.CylinderGeometry(0.24, 0.48, 1.0, 6));
     this.crystalSpireGeo = this.trackGeo(new THREE.ConeGeometry(0.36, 1.0, 6));
+    this.anchorRangeRingGeo = this.trackGeo(new THREE.RingGeometry(17.82, 18.0, lowQuality ? 40 : 64));
 
     // ---- Build Sleek Matte-Dark 3D VALORANT Spike ----
     this.spikeGroup = new THREE.Group();
@@ -637,29 +848,43 @@ export class ValorantVfxManager {
       const facingNS = Math.abs(Math.cos(preview.yaw)) >= Math.abs(Math.sin(preview.yaw));
       const runAlongX = preview.rotated ? !facingNS : facingNS;
       this.ghostIceWall.rotation.y = runAlongX ? 0 : Math.PI / 2;
-    } else if (preview.kind === 'tp') {
+    } else if (preview.kind === 'tp' || preview.kind === 'anchor' || preview.kind === 'trap') {
       this.ghostTp.visible = true;
+      this.ghostTpMat.color.setHex(
+        preview.kind === 'anchor' || preview.kind === 'trap' ? 0xfacc15 : 0x8b5cf6,
+      );
       this.ghostTp.position.set(preview.x, preview.y, preview.z);
-    } else if (preview.kind === 'smoke') {
+    } else if (preview.kind === 'smoke' || preview.kind === 'orbital') {
       this.ghostSmoke.visible = true;
+      this.ghostSmokeMat.color.setHex(preview.kind === 'orbital' ? 0xf97316 : 0x7c3aed);
       this.ghostSmoke.position.set(preview.x, preview.y, preview.z);
     }
   }
 
-  syncSnapshot(snapshot: ValMatchSnapshot): ValTransientEvent[] {
+  syncSnapshot(snapshot: ValMatchSnapshot, viewerId = ''): ValTransientEvent[] {
     if (snapshot.matchId !== this.lastMatchId) {
       this.lastMatchId = snapshot.matchId;
       this.lastProcessedEventId = 0;
     }
 
+    const ownerAgents = new Map<string, ValAgentId>();
+    for (const p of snapshot.participants) {
+      if (p.agent) ownerAgents.set(p.id, p.agent);
+    }
+
     this.syncSmokes(snapshot.smokes, snapshot.now);
-    this.syncIceWalls(snapshot.iceWalls);
+    this.syncIceWalls(snapshot.iceWalls, snapshot.now);
     this.syncFires(snapshot.fires);
-    this.syncSlows(snapshot.slows);
+    this.syncSlows(snapshot.slows, ownerAgents);
     this.syncReconBolts(snapshot.reconBolts);
+    this.syncLeerEyes(snapshot.leerEyes ?? [], snapshot.now);
+    this.syncSoulOrbs(snapshot.soulOrbs ?? [], snapshot.now);
+    this.syncStimBeacons(snapshot.stimBeacons ?? []);
+    this.syncOrbitalStrikes(snapshot.orbitalStrikes ?? [], snapshot.now);
+    this.syncChamberTraps(snapshot.chamberTraps ?? []);
     this.syncProjectiles(snapshot.projectiles);
     this.syncSpike(snapshot.spike, snapshot.now);
-    this.syncSpecialUltEntities(snapshot);
+    this.syncSpecialUltEntities(snapshot, viewerId);
 
     const freshEvents: ValTransientEvent[] = [];
     for (const ev of snapshot.events) {
@@ -677,7 +902,7 @@ export class ValorantVfxManager {
     return freshEvents;
   }
 
-  // ==================== VOLUMETRIC CUSTOM GLSL SMOKES (OMEN & JETT) ====================
+  // ==================== 100% OPAQUE VOLUMETRIC SMOKES (OMEN / JETT / BRIMSTONE) ====================
 
   private syncSmokes(smokes: readonly ValSmokeZone[], nowMs: number): void {
     const aliveIds = new Set<string>();
@@ -687,82 +912,163 @@ export class ValorantVfxManager {
       if (!vis) {
         vis = this.createSmokeVisual(s);
         this.smokes.set(s.id, vis);
-        this.group.add(vis.group);
+        this.group.add(vis.root);
       }
       vis.createdAt = s.createdAt;
+      vis.bloomAt = s.bloomAt;
       vis.expiresAt = s.expiresAt;
-      vis.group.position.set(s.x, s.y + s.radius * 0.52, s.z);
 
-      const ageSec = Math.max(0, (nowMs - s.createdAt) / 1000);
+      const targetCenterY = s.y + s.radius * 0.52;
+      const travelMs = Math.max(0, s.bloomAt - s.createdAt);
+
+      if (travelMs > 10 && nowMs < s.bloomAt) {
+        // Pre-bloom travel phase: Omen flying shadow orb OR Brimstone Sky Smoke orbital drop!
+        const t = THREE.MathUtils.clamp((nowMs - s.createdAt) / travelMs, 0, 1);
+        vis.domeGroup.visible = false;
+        vis.travelGroup.visible = true;
+
+        if (s.kind === 'brimstone') {
+          const startY = s.originY ?? 22;
+          const dropEase = t * t;
+          const curY = THREE.MathUtils.lerp(startY, s.y + 0.45, dropEase);
+          vis.travelGroup.position.set(s.x, curY, s.z);
+          if (vis.dropBeam) {
+            const beamLen = Math.max(1.5, startY - curY + 4);
+            vis.dropBeam.scale.set(0.32 * (1 - t * 0.35), beamLen, 0.32 * (1 - t * 0.35));
+            vis.dropBeam.position.set(0, beamLen * 0.5, 0);
+          }
+          if (vis.dropRing) {
+            vis.dropRing.position.set(0, s.y + 0.06 - curY, 0);
+            const ringScale = s.radius * (0.28 + t * 0.72);
+            vis.dropRing.scale.setScalar(ringScale);
+          }
+        } else {
+          // Omen Dark Cover traveling dark-violet shadow orb flying from Omen to destination!
+          const ox = s.originX ?? s.x;
+          const oy = s.originY ?? targetCenterY;
+          const oz = s.originZ ?? s.z;
+          const easeT = 1 - Math.pow(1 - t, 2);
+          vis.travelGroup.position.set(
+            THREE.MathUtils.lerp(ox, s.x, easeT),
+            THREE.MathUtils.lerp(oy, targetCenterY, easeT),
+            THREE.MathUtils.lerp(oz, s.z, easeT),
+          );
+          vis.travelGroup.rotation.y += 0.14;
+          vis.travelGroup.rotation.x += 0.08;
+        }
+        continue;
+      }
+
+      // Bloomed 100% OPAQUE tactical smoke dome!
+      vis.travelGroup.visible = false;
+      vis.domeGroup.visible = true;
+      vis.domeGroup.position.set(s.x, targetCenterY, s.z);
+
+      if (!vis.hasBloomedBurst && travelMs > 10) {
+        vis.hasBloomedBurst = true;
+        if (s.kind === 'brimstone') {
+          this.spawnSonarDome(s.x, s.y + 0.5, s.z, s.radius * 1.05, 0xf97316, 0.42);
+          this.spawnParticleBurst(s.x, s.y + 0.6, s.z, 12, 0xfb923c, 5.2, 0.48, false);
+        } else {
+          this.spawnParticleBurst(s.x, targetCenterY, s.z, 8, 0x8b5cf6, 4.2, 0.4, false);
+        }
+      }
+
+      const bloomAgeSec = Math.max(0, (nowMs - s.bloomAt) / 1000);
       const remSec = Math.max(0, (s.expiresAt - nowMs) / 1000);
-      const growT = Math.min(1, ageSec / 0.28);
+      const growT = Math.min(1, bloomAgeSec / 0.26);
       const easeGrow = 1 - Math.pow(1 - growT, 3);
-      const fadeOut = remSec < 0.45 ? Math.max(0, remSec / 0.45) : 1;
-      const scale = s.radius * (0.14 + easeGrow * 0.86) * (0.78 + fadeOut * 0.22);
+      // 1.5s VALORANT expiration warning ripple/flicker, then crisp collapse in last 0.28s
+      const expireWarn = remSec < 1.5 ? THREE.MathUtils.clamp((1.5 - remSec) / 1.5, 0, 1) : 0;
+      const dissolveScale = remSec < 0.28 ? Math.max(0.02, remSec / 0.28) : 1;
+      const scale = s.radius * (0.14 + easeGrow * 0.86) * dissolveScale;
 
-      vis.group.scale.setScalar(scale);
+      vis.domeGroup.scale.setScalar(scale);
+
       const uFadeOut = vis.outerMat.uniforms.uFade;
       const uFadeIn = vis.innerMat.uniforms.uFade;
-      if (uFadeOut) uFadeOut.value = fadeOut;
-      if (uFadeIn) uFadeIn.value = fadeOut;
-      vis.groundMat.opacity = (s.kind === 'omen' ? 0.36 : 0.26) * fadeOut;
+      const uWarnOut = vis.outerMat.uniforms.uExpireWarn;
+      const uWarnIn = vis.innerMat.uniforms.uExpireWarn;
+      if (uFadeOut) uFadeOut.value = dissolveScale;
+      if (uFadeIn) uFadeIn.value = dissolveScale;
+      if (uWarnOut) uWarnOut.value = expireWarn;
+      if (uWarnIn) uWarnIn.value = expireWarn;
+
+      const baseGroundOp = s.kind === 'omen' ? 0.38 : s.kind === 'brimstone' ? 0.44 : 0.28;
+      vis.groundMat.opacity = baseGroundOp * dissolveScale;
     }
 
     for (const [id, vis] of this.smokes.entries()) {
       if (!aliveIds.has(id)) {
-        this.group.remove(vis.group);
+        this.group.remove(vis.root);
         vis.outerMat.dispose();
         vis.innerMat.dispose();
         vis.groundMat.dispose();
+        vis.travelGroup.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) o.material.dispose();
+        });
         this.smokes.delete(id);
       }
     }
   }
 
   private createSmokeVisual(s: ValSmokeZone): SmokeVisual {
-    const group = new THREE.Group();
-    const isOmen = s.kind === 'omen';
-    const fragShader = isOmen ? OMEN_SMOKE_FRAG_SHADER : JETT_SMOKE_FRAG_SHADER;
+    const root = new THREE.Group();
+    const domeGroup = new THREE.Group();
+    const travelGroup = new THREE.Group();
+    travelGroup.visible = false;
+    root.add(domeGroup, travelGroup);
 
-    // Volumetric GLSL Exterior Shell (ZERO cartoon rubber bands!)
+    const fragShader =
+      s.kind === 'omen'
+        ? OMEN_SMOKE_FRAG_SHADER
+        : s.kind === 'brimstone'
+          ? BRIMSTONE_SMOKE_FRAG_SHADER
+          : JETT_SMOKE_FRAG_SHADER;
+
+    // 100% OPAQUE exterior shell (transparent: false, depthWrite: true — ZERO see-through!)
     const outerMat = new THREE.ShaderMaterial({
       vertexShader: SMOKE_VERT_SHADER,
       fragmentShader: fragShader,
       uniforms: {
-        uTime: { value: 0 },
+        uTime: { value: this.timeSec },
         uFade: { value: 1 },
         uIsInner: { value: 0 },
+        uExpireWarn: { value: 0 },
       },
-      transparent: true,
+      transparent: false,
       depthWrite: true,
       side: THREE.FrontSide,
     });
     const outerMesh = new THREE.Mesh(this.sphereGeoOuter, outerMat);
     outerMesh.renderOrder = 2;
-    group.add(outerMesh);
+    domeGroup.add(outerMesh);
 
-    // Dedicated BackSide Hollow Swirling Interior when stepping INSIDE smoke
+    // 100% OPAQUE BackSide inner chamber dome wall (transparent: false, depthWrite: true —
+    // ZERO walls or enemies outside the smoke can EVER be seen through the smoke wall!)
     const innerMat = new THREE.ShaderMaterial({
       vertexShader: SMOKE_VERT_SHADER,
       fragmentShader: fragShader,
       uniforms: {
-        uTime: { value: 0 },
+        uTime: { value: this.timeSec },
         uFade: { value: 1 },
         uIsInner: { value: 1 },
+        uExpireWarn: { value: 0 },
       },
-      transparent: true,
-      depthWrite: false,
+      transparent: false,
+      depthWrite: true,
       side: THREE.BackSide,
     });
     const innerMesh = new THREE.Mesh(this.sphereGeoInner, innerMat);
     innerMesh.renderOrder = 3;
-    group.add(innerMesh);
+    domeGroup.add(innerMesh);
 
     // Soft atmospheric ground contact mist halo
+    const groundColor = s.kind === 'omen' ? 0x6d28d9 : s.kind === 'brimstone' ? 0xf97316 : 0xbae6fd;
     const groundMat = new THREE.MeshBasicMaterial({
-      color: isOmen ? 0x6d28d9 : 0xbae6fd,
+      color: groundColor,
       transparent: true,
-      opacity: isOmen ? 0.36 : 0.26,
+      opacity: s.kind === 'omen' ? 0.38 : s.kind === 'brimstone' ? 0.44 : 0.28,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
@@ -770,24 +1076,85 @@ export class ValorantVfxManager {
     const groundRing = new THREE.Mesh(this.ringGeo, groundMat);
     groundRing.rotation.x = -Math.PI / 2;
     groundRing.position.y = -0.5;
-    groundRing.scale.setScalar(0.92);
-    group.add(groundRing);
+    groundRing.scale.setScalar(0.94);
+    domeGroup.add(groundRing);
+
+    // Pre-bloom travel visual (Brimstone orbital sky-drop pod + orange drop beam OR Omen flying dark-violet orb!)
+    let dropBeam: THREE.Mesh | null = null;
+    let dropRing: THREE.Mesh | null = null;
+    if (s.kind === 'brimstone') {
+      const podMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xf97316,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xfb923c,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const pod = new THREE.Mesh(this.sphereGeoOuter, podMat);
+      pod.scale.set(0.45, 0.78, 0.45);
+      travelGroup.add(pod);
+
+      dropBeam = new THREE.Mesh(this.unitCylinderGeo, beamMat);
+      dropBeam.scale.set(0.32, 12, 0.32);
+      dropBeam.position.y = 6;
+      travelGroup.add(dropBeam);
+
+      dropRing = new THREE.Mesh(this.ringGeo, ringMat);
+      dropRing.rotation.x = -Math.PI / 2;
+      travelGroup.add(dropRing);
+    } else if (s.kind === 'omen') {
+      const orbCoreMat = new THREE.MeshBasicMaterial({ color: 0x160836 });
+      const orbGlowMat = new THREE.MeshBasicMaterial({
+        color: 0x8b5cf6,
+        transparent: true,
+        opacity: 0.88,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const core = new THREE.Mesh(this.sphereGeoOuter, orbCoreMat);
+      core.scale.setScalar(0.42);
+      travelGroup.add(core);
+      const r1 = new THREE.Mesh(this.torusGeo, orbGlowMat);
+      r1.scale.setScalar(0.65);
+      r1.rotation.x = 0.6;
+      travelGroup.add(r1);
+      const r2 = new THREE.Mesh(this.torusGeo, orbGlowMat);
+      r2.scale.setScalar(0.76);
+      r2.rotation.y = 0.85;
+      travelGroup.add(r2);
+    }
 
     return {
-      group,
+      root,
+      domeGroup,
+      travelGroup,
+      dropBeam,
+      dropRing,
       outerMat,
       innerMat,
       groundMat,
       kind: s.kind,
+      style: s.style ?? (s.kind === 'brimstone' ? 'solid' : 'hollow'),
       radius: s.radius,
       createdAt: s.createdAt,
+      bloomAt: s.bloomAt,
       expiresAt: s.expiresAt,
+      hasBloomedBurst: false,
     };
   }
 
   // ==================== SCULPTED JAGGED CRYSTALLINE SAGE ICE WALL ====================
 
-  private syncIceWalls(segments: readonly ValIceWallSegment[]): void {
+  private syncIceWalls(segments: readonly ValIceWallSegment[], nowMs: number): void {
     const aliveIds = new Set<string>();
     for (const seg of segments) {
       if (seg.hp <= 0) continue;
@@ -946,6 +1313,7 @@ export class ValorantVfxManager {
 
         group.position.set(cx, cy, cz);
         this.group.add(group);
+        const alreadyFortified = nowMs >= seg.fortifiedAt;
         vis = {
           group,
           iceMat,
@@ -953,9 +1321,24 @@ export class ValorantVfxManager {
           lastHp: seg.hp,
           jitterTimer: 0,
           basePos: new THREE.Vector3(cx, cy, cz),
+          baseY1: seg.y1,
+          height: h,
+          createdAt: seg.createdAt,
+          fortifiedAt: seg.fortifiedAt,
+          wasFortified: alreadyFortified,
         };
         this.iceWalls.set(seg.id, vis);
+        if (nowMs - seg.createdAt < 250) {
+          this.spawnParticleBurst(cx, seg.y1 + 0.35, cz, 5, 0xa5f3fc, 3.2, 0.42, true);
+        }
       }
+
+      // Smooth 0.45s upward crystal eruption animation anchored cleanly at floor y1!
+      const eruptT = THREE.MathUtils.clamp((nowMs - vis.createdAt) / 450, 0, 1);
+      const eruptEase = 1 - Math.pow(1 - eruptT, 3);
+      const scaleY = 0.05 + eruptEase * 0.95;
+      vis.group.scale.y = scaleY;
+      vis.basePos.set(cx, vis.baseY1 + vis.height * 0.5 * scaleY, cz);
 
       // Detect bullet hits -> fracture jitter + flying glacial ice chips!
       if (seg.hp < vis.lastHp) {
@@ -964,14 +1347,25 @@ export class ValorantVfxManager {
       }
       vis.lastHp = seg.hp;
 
+      // Fortification crystalline sheen upgrade once now >= fortifiedAt!
+      const fortified = nowMs >= vis.fortifiedAt;
+      if (fortified && !vis.wasFortified) {
+        vis.wasFortified = true;
+        this.spawnParticleBurst(cx, cy + 0.4, cz, 4, 0xd8f8ff, 2.4, 0.36, true);
+      }
+
       const dmgRatio = 1 - Math.max(0, Math.min(1, seg.hp / Math.max(1, seg.maxHp)));
       vis.crackMat.opacity = dmgRatio * 0.96;
+      vis.iceMat.roughness = fortified ? 0.08 : 0.24;
+      vis.iceMat.metalness = fortified ? 0.34 : 0.12;
+      vis.iceMat.opacity = fortified ? 0.97 : 0.82;
       vis.iceMat.color.setRGB(
-        THREE.MathUtils.lerp(0.85, 0.36, dmgRatio),
-        THREE.MathUtils.lerp(0.98, 0.66, dmgRatio),
+        THREE.MathUtils.lerp(fortified ? 0.92 : 0.78, 0.36, dmgRatio),
+        THREE.MathUtils.lerp(fortified ? 1.0 : 0.94, 0.66, dmgRatio),
         THREE.MathUtils.lerp(1.0, 0.82, dmgRatio),
       );
-      vis.iceMat.emissiveIntensity = THREE.MathUtils.lerp(0.36, 0.14, dmgRatio);
+      vis.iceMat.emissive.setHex(fortified ? 0x38bdf8 : 0x0ea5e9);
+      vis.iceMat.emissiveIntensity = THREE.MathUtils.lerp(fortified ? 0.58 : 0.24, 0.12, dmgRatio);
     }
 
     for (const [id, vis] of this.iceWalls.entries()) {
@@ -1102,17 +1496,18 @@ export class ValorantVfxManager {
     };
   }
 
-  private syncSlows(slows: readonly ValSlowZone[]): void {
+  private syncSlows(slows: readonly ValSlowZone[], ownerAgents: Map<string, ValAgentId>): void {
     const aliveIds = new Set<string>();
     for (const s of slows) {
       aliveIds.add(s.id);
       let vis = this.slows.get(s.id);
       if (!vis) {
+        const isGolden = ownerAgents.get(s.ownerId) === 'chamber';
         const group = new THREE.Group();
         const patchMat = new THREE.MeshBasicMaterial({
-          map: this.textures.iceFloor,
+          map: isGolden ? this.textures.goldSlowFloor : this.textures.iceFloor,
           transparent: true,
-          opacity: 0.88,
+          opacity: isGolden ? 0.92 : 0.88,
           depthWrite: false,
           side: THREE.DoubleSide,
         });
@@ -1123,13 +1518,14 @@ export class ValorantVfxManager {
         group.add(disc);
 
         const crystalMat = new THREE.MeshStandardMaterial({
-          color: 0xd8f8ff,
-          emissive: 0x0ea5e9,
-          emissiveIntensity: 0.55,
-          roughness: 0.14,
+          color: isGolden ? 0xfef08a : 0xd8f8ff,
+          emissive: isGolden ? 0xeab308 : 0x0ea5e9,
+          emissiveIntensity: isGolden ? 0.85 : 0.55,
+          roughness: isGolden ? 0.16 : 0.14,
+          metalness: isGolden ? 0.82 : 0.18,
           flatShading: true,
           transparent: true,
-          opacity: 0.84,
+          opacity: 0.88,
         });
         const crystals: THREE.Mesh[] = [];
         const numCrystals = this.lowQuality ? 5 : 8;
@@ -1138,15 +1534,15 @@ export class ValorantVfxManager {
           const dist = s.radius * (0.38 + (i % 2) * 0.36);
           const c = new THREE.Mesh(this.crystalSpireGeo, crystalMat);
           c.position.set(Math.cos(a) * dist, 0.2, Math.sin(a) * dist);
-          c.scale.set(0.45, 0.52 + (i % 3) * 0.14, 0.45);
-          c.rotation.set(0.28, a, 0.18);
+          c.scale.set(0.42, 0.52 + (i % 3) * 0.14, 0.42);
+          c.rotation.set(0.24, a, 0.16);
           group.add(c);
           crystals.push(c);
         }
 
         group.position.set(s.x, s.y, s.z);
         this.group.add(group);
-        vis = { group, crystals };
+        vis = { group, crystals, isGolden };
         this.slows.set(s.id, vis);
       }
     }
@@ -1160,6 +1556,514 @@ export class ValorantVfxManager {
           }
         });
         this.slows.delete(id);
+      }
+    }
+  }
+
+  // ==================== REYNA LEER EYE, SOUL ORBS & DEVOUR SIPHON ====================
+
+  private syncLeerEyes(eyes: readonly ValLeerEye[], nowMs: number): void {
+    const aliveIds = new Set<string>();
+    for (const eye of eyes) {
+      if (eye.hp <= 0 || eye.expiresAt <= nowMs) continue;
+      aliveIds.add(eye.id);
+      let vis = this.leerEyes.get(eye.id);
+      if (!vis) {
+        const group = new THREE.Group();
+        const scleraMat = new THREE.MeshStandardMaterial({
+          color: 0x220c45,
+          emissive: 0x6b21a8,
+          emissiveIntensity: 1.1,
+          roughness: 0.2,
+          metalness: 0.2,
+        });
+        const irisMat = new THREE.MeshBasicMaterial({ color: 0xf0abfc });
+        const pupilMat = new THREE.MeshBasicMaterial({ color: 0x05020a });
+        const coronaMat = new THREE.MeshBasicMaterial({
+          color: 0xa855f7,
+          transparent: true,
+          opacity: 0.78,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const shadowMat = new THREE.MeshBasicMaterial({
+          color: 0x16072d,
+          transparent: true,
+          opacity: 0.68,
+          depthWrite: false,
+        });
+
+        const sclera = new THREE.Mesh(this.sphereGeoOuter, scleraMat);
+        sclera.scale.set(0.46, 0.34, 0.36);
+        group.add(sclera);
+
+        // Dual-sided glowing iris + sharp black slit pupil so every viewer sees the piercing Leer gaze!
+        const irisFront = new THREE.Mesh(this.discGeo, irisMat);
+        irisFront.scale.setScalar(0.22);
+        irisFront.position.set(0, 0, 0.355);
+        group.add(irisFront);
+        const pupilFront = new THREE.Mesh(this.unitBoxGeo, pupilMat);
+        pupilFront.scale.set(0.06, 0.32, 0.02);
+        pupilFront.position.set(0, 0, 0.365);
+        group.add(pupilFront);
+
+        const irisBack = new THREE.Mesh(this.discGeo, irisMat);
+        irisBack.scale.setScalar(0.22);
+        irisBack.rotation.y = Math.PI;
+        irisBack.position.set(0, 0, -0.355);
+        group.add(irisBack);
+        const pupilBack = new THREE.Mesh(this.unitBoxGeo, pupilMat);
+        pupilBack.scale.set(0.06, 0.32, 0.02);
+        pupilBack.position.set(0, 0, -0.365);
+        group.add(pupilBack);
+
+        // Swirling dark shadow corona around the Leer eye
+        const corona = new THREE.Group();
+        const r1 = new THREE.Mesh(this.torusGeo, coronaMat);
+        r1.scale.setScalar(0.64);
+        corona.add(r1);
+        const r2 = new THREE.Mesh(this.torusGeo, shadowMat);
+        r2.scale.setScalar(0.76);
+        r2.rotation.set(0.8, 0.5, 0);
+        corona.add(r2);
+        const r3 = new THREE.Mesh(this.torusGeo, coronaMat);
+        r3.scale.setScalar(0.56);
+        r3.rotation.set(-0.6, 0.9, 0.3);
+        corona.add(r3);
+        group.add(corona);
+
+        group.position.set(eye.x, eye.y, eye.z);
+        this.group.add(group);
+        vis = {
+          group,
+          corona,
+          irisFront,
+          irisBack,
+          scleraMat,
+          lastHp: eye.hp,
+          hitFlash: 0,
+          baseY: eye.y,
+        };
+        this.leerEyes.set(eye.id, vis);
+      }
+
+      if (eye.hp < vis.lastHp) {
+        vis.hitFlash = 0.14;
+        this.spawnParticleBurst(eye.x, eye.y, eye.z, 6, 0xe879f9, 4.0, 0.32, false);
+      }
+      vis.lastHp = eye.hp;
+      vis.baseY = eye.y;
+      const age = Math.max(0, (nowMs - eye.createdAt) / 1000);
+      const rem = Math.max(0, (eye.expiresAt - nowMs) / 1000);
+      const popScale = Math.min(1, age / 0.18) * (rem < 0.25 ? Math.max(0.05, rem / 0.25) : 1);
+      vis.group.scale.setScalar(popScale);
+    }
+
+    for (const [id, vis] of this.leerEyes.entries()) {
+      if (!aliveIds.has(id)) {
+        this.group.remove(vis.group);
+        vis.group.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) o.material.dispose();
+        });
+        this.leerEyes.delete(id);
+      }
+    }
+  }
+
+  private syncSoulOrbs(orbs: readonly ValSoulOrb[], nowMs: number): void {
+    const aliveIds = new Set<string>();
+    for (const orb of orbs) {
+      if (orb.expiresAt <= nowMs) continue;
+      aliveIds.add(orb.id);
+      let vis = this.soulOrbs.get(orb.id);
+      if (!vis) {
+        const group = new THREE.Group();
+        const coreMat = new THREE.MeshBasicMaterial({ color: 0xf5d0fe });
+        const auraMat = new THREE.MeshBasicMaterial({
+          color: 0xc026d3,
+          transparent: true,
+          opacity: 0.62,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const core = new THREE.Mesh(this.sphereGeoOuter, coreMat);
+        core.scale.setScalar(0.18);
+        group.add(core);
+        const aura = new THREE.Mesh(this.sphereGeoOuter, auraMat);
+        aura.scale.setScalar(0.32);
+        group.add(aura);
+        const ring = new THREE.Mesh(this.torusGeo, auraMat);
+        ring.scale.setScalar(0.42);
+        group.add(ring);
+
+        group.position.set(orb.x, orb.y, orb.z);
+        this.group.add(group);
+        vis = { group, ring, baseY: orb.y, expiresAt: orb.expiresAt };
+        this.soulOrbs.set(orb.id, vis);
+      }
+      vis.expiresAt = orb.expiresAt;
+      const rem = Math.max(0, (orb.expiresAt - nowMs) / 1000);
+      const scale = rem < 0.5 ? Math.max(0.1, rem / 0.5) : 1;
+      vis.group.scale.setScalar(scale);
+    }
+
+    for (const [id, vis] of this.soulOrbs.entries()) {
+      if (!aliveIds.has(id)) {
+        this.group.remove(vis.group);
+        vis.group.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) o.material.dispose();
+        });
+        this.soulOrbs.delete(id);
+      }
+    }
+  }
+
+  // ==================== BRIMSTONE STIM BEACON & MASSIVE ORBITAL STRIKE ====================
+
+  private syncStimBeacons(beacons: readonly ValStimBeacon[]): void {
+    const aliveIds = new Set<string>();
+    for (const b of beacons) {
+      aliveIds.add(b.id);
+      let vis = this.stimBeacons.get(b.id);
+      if (!vis) {
+        const group = new THREE.Group();
+        const bodyMat = new THREE.MeshStandardMaterial({
+          color: 0x29323d,
+          roughness: 0.4,
+          metalness: 0.78,
+        });
+        const orangeMat = new THREE.MeshStandardMaterial({
+          color: 0xf97316,
+          emissive: 0xea580c,
+          emissiveIntensity: 1.5,
+          roughness: 0.2,
+        });
+        const tealGlowMat = new THREE.MeshBasicMaterial({
+          color: 0x2dd4bf,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+
+        const base = new THREE.Mesh(this.unitCylinderGeo, bodyMat);
+        base.scale.set(0.24, 0.16, 0.24);
+        base.position.y = 0.08;
+        group.add(base);
+
+        const collar = new THREE.Mesh(this.unitCylinderGeo, orangeMat);
+        collar.scale.set(0.18, 0.14, 0.18);
+        collar.position.y = 0.2;
+        group.add(collar);
+
+        const emitter = new THREE.Mesh(this.shardGeo, tealGlowMat);
+        emitter.scale.set(0.9, 1.5, 0.9);
+        emitter.position.y = 0.4;
+        group.add(emitter);
+
+        const auraMat = new THREE.MeshBasicMaterial({
+          map: this.textures.stimRing,
+          transparent: true,
+          opacity: 0.78,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const auraRing = new THREE.Mesh(this.discGeo, auraMat);
+        auraRing.rotation.x = -Math.PI / 2;
+        auraRing.position.y = 0.05;
+        auraRing.scale.setScalar(b.radius);
+        group.add(auraRing);
+
+        group.position.set(b.x, b.y, b.z);
+        this.group.add(group);
+        vis = { group, emitter, auraRing, auraMat, moteTimer: 0.1, radius: b.radius };
+        this.stimBeacons.set(b.id, vis);
+      }
+      vis.group.position.set(b.x, b.y, b.z);
+    }
+
+    for (const [id, vis] of this.stimBeacons.entries()) {
+      if (!aliveIds.has(id)) {
+        this.group.remove(vis.group);
+        vis.group.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) o.material.dispose();
+        });
+        this.stimBeacons.delete(id);
+      }
+    }
+  }
+
+  private syncOrbitalStrikes(strikes: readonly ValOrbitalStrike[], nowMs: number): void {
+    const aliveIds = new Set<string>();
+    for (const s of strikes) {
+      if (s.expiresAt <= nowMs) continue;
+      aliveIds.add(s.id);
+      let vis = this.orbitalStrikes.get(s.id);
+      if (!vis) {
+        const group = new THREE.Group();
+        const warnGroup = new THREE.Group();
+        const beamGroup = new THREE.Group();
+        beamGroup.visible = false;
+        group.add(warnGroup, beamGroup);
+
+        // Phase 1: Pulsing crimson-amber warning cylinder + target reticle + lock-on ring
+        const warnCylMat = new THREE.MeshBasicMaterial({
+          color: 0xef4444,
+          transparent: true,
+          opacity: 0.28,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const warnCyl = new THREE.Mesh(this.unitCylinderGeo, warnCylMat);
+        warnCyl.scale.set(s.radius, 38, s.radius);
+        warnCyl.position.y = 19;
+        warnGroup.add(warnCyl);
+
+        const reticleMat = new THREE.MeshBasicMaterial({
+          map: this.textures.orbitalWarning,
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const warnReticle = new THREE.Mesh(this.discGeo, reticleMat);
+        warnReticle.rotation.x = -Math.PI / 2;
+        warnReticle.position.y = 0.06;
+        warnReticle.scale.setScalar(s.radius);
+        warnGroup.add(warnReticle);
+
+        const lockMat = new THREE.MeshBasicMaterial({
+          color: 0xfdba74,
+          transparent: true,
+          opacity: 0.9,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const warnLockRing = new THREE.Mesh(this.torusGeo, lockMat);
+        warnLockRing.rotation.x = Math.PI / 2;
+        warnLockRing.scale.setScalar(s.radius);
+        warnLockRing.position.y = 16;
+        warnGroup.add(warnLockRing);
+
+        // Phase 2: MASSIVE blinding orange-white Orbital Laser Column (y = 0 -> 48m)!
+        const coreMat = new THREE.MeshBasicMaterial({
+          color: 0xfffbeb,
+          transparent: true,
+          opacity: 0.98,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const midMat = new THREE.MeshBasicMaterial({
+          color: 0xf97316,
+          transparent: true,
+          opacity: 0.78,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const outerMat = new THREE.MeshBasicMaterial({
+          color: 0xdc2626,
+          transparent: true,
+          opacity: 0.42,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+
+        const coreMesh = new THREE.Mesh(this.unitCylinderGeo, coreMat);
+        coreMesh.scale.set(s.radius * 0.42, 48, s.radius * 0.42);
+        coreMesh.position.y = 24;
+        beamGroup.add(coreMesh);
+
+        const midMesh = new THREE.Mesh(this.unitCylinderGeo, midMat);
+        midMesh.scale.set(s.radius * 0.76, 48, s.radius * 0.76);
+        midMesh.position.y = 24;
+        beamGroup.add(midMesh);
+
+        const outerMesh = new THREE.Mesh(this.unitCylinderGeo, outerMat);
+        outerMesh.scale.set(s.radius * 1.02, 48, s.radius * 1.02);
+        outerMesh.position.y = 24;
+        beamGroup.add(outerMesh);
+
+        const groundScorch = new THREE.Mesh(this.discGeo, reticleMat.clone());
+        groundScorch.rotation.x = -Math.PI / 2;
+        groundScorch.position.y = 0.08;
+        groundScorch.scale.setScalar(s.radius * 1.08);
+        beamGroup.add(groundScorch);
+
+        const beamRings: THREE.Mesh[] = [];
+        for (let i = 0; i < 5; i++) {
+          const r = new THREE.Mesh(this.torusGeo, i % 2 === 0 ? coreMat : midMat);
+          r.rotation.x = Math.PI / 2;
+          r.scale.setScalar(s.radius * (0.85 + (i % 2) * 0.2));
+          r.position.y = 1.5 + i * 5.2;
+          beamGroup.add(r);
+          beamRings.push(r);
+        }
+
+        group.position.set(s.x, 0, s.z);
+        this.group.add(group);
+        vis = {
+          group,
+          warnGroup,
+          beamGroup,
+          warnCylMat,
+          warnReticle,
+          warnLockRing,
+          coreMesh,
+          midMesh,
+          outerMesh,
+          beamRings,
+          shockTimer: 0.05,
+          radius: s.radius,
+          activeAt: s.activeAt,
+          expiresAt: s.expiresAt,
+          didImpactBurst: false,
+        };
+        this.orbitalStrikes.set(s.id, vis);
+      }
+
+      if (nowMs < s.activeAt) {
+        // 1.5s warning telegraph: intensifying crimson cylinder + plunging lock ring
+        const warnDur = Math.max(1, s.activeAt - s.createdAt);
+        const wt = THREE.MathUtils.clamp((nowMs - s.createdAt) / warnDur, 0, 1);
+        vis.warnGroup.visible = true;
+        vis.beamGroup.visible = false;
+        const pulse = 0.5 + 0.5 * Math.sin(this.timeSec * (8 + wt * 22));
+        vis.warnCylMat.opacity = 0.16 + wt * 0.28 + pulse * 0.18;
+        vis.warnLockRing.position.y = Math.max(0.2, (1 - wt) * 24);
+        vis.warnLockRing.scale.setScalar(s.radius * (1.25 - wt * 0.25));
+      } else {
+        // 3.0s blinding orange-white orbital annihilation pillar!
+        vis.warnGroup.visible = false;
+        vis.beamGroup.visible = true;
+        if (!vis.didImpactBurst) {
+          vis.didImpactBurst = true;
+          this.spawnSonarDome(s.x, 0.35, s.z, s.radius * 1.4, 0xf97316, 0.55);
+          this.spawnParticleBurst(s.x, 0.5, s.z, 18, 0xfef08a, 7.5, 0.65, false);
+        }
+        const rem = Math.max(0, (s.expiresAt - nowMs) / 1000);
+        const fade = rem < 0.38 ? Math.max(0.05, rem / 0.38) : 1;
+        const roar = 1 + Math.sin(this.timeSec * 36) * 0.06;
+        vis.coreMesh.scale.set(s.radius * 0.42 * fade * roar, 48, s.radius * 0.42 * fade * roar);
+        vis.midMesh.scale.set(s.radius * 0.78 * fade * roar, 48, s.radius * 0.78 * fade * roar);
+        vis.outerMesh.scale.set(s.radius * 1.04 * fade, 48, s.radius * 1.04 * fade);
+      }
+    }
+
+    for (const [id, vis] of this.orbitalStrikes.entries()) {
+      if (!aliveIds.has(id)) {
+        this.group.remove(vis.group);
+        vis.group.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) o.material.dispose();
+        });
+        this.orbitalStrikes.delete(id);
+      }
+    }
+  }
+
+  // ==================== CHAMBER TRADEMARK SPIDER-BOT TRAP ====================
+
+  private syncChamberTraps(traps: readonly ValChamberTrap[]): void {
+    const aliveIds = new Set<string>();
+    for (const t of traps) {
+      if (t.hp <= 0) continue;
+      aliveIds.add(t.id);
+      let vis = this.chamberTraps.get(t.id);
+      if (!vis) {
+        const group = new THREE.Group();
+        const navyMat = new THREE.MeshStandardMaterial({
+          color: 0x1b2b48,
+          roughness: 0.35,
+          metalness: 0.75,
+        });
+        const goldMat = new THREE.MeshStandardMaterial({
+          color: 0xeab308,
+          roughness: 0.22,
+          metalness: 0.92,
+        });
+        const lensMat = new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 1.85,
+          roughness: 0.12,
+        });
+
+        // 4 Mechanical spider legs planted on floor
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+          const leg = new THREE.Mesh(this.unitBoxGeo, navyMat);
+          leg.scale.set(0.055, 0.22, 0.055);
+          leg.position.set(Math.cos(a) * 0.16, 0.1, Math.sin(a) * 0.16);
+          leg.rotation.set(Math.sin(a) * 0.45, -a, -Math.cos(a) * 0.45);
+          group.add(leg);
+          const claw = new THREE.Mesh(this.unitBoxGeo, goldMat);
+          claw.scale.set(0.04, 0.03, 0.08);
+          claw.position.set(Math.cos(a) * 0.23, 0.02, Math.sin(a) * 0.23);
+          claw.rotation.y = -a;
+          group.add(claw);
+        }
+
+        const body = new THREE.Mesh(this.unitCylinderGeo, navyMat);
+        body.scale.set(0.14, 0.1, 0.14);
+        body.position.y = 0.18;
+        group.add(body);
+
+        // Rotating turret head + glowing gold-red sensor eye lens
+        const turret = new THREE.Group();
+        turret.position.y = 0.28;
+        const head = new THREE.Mesh(this.sphereGeoOuter, goldMat);
+        head.scale.set(0.11, 0.09, 0.12);
+        turret.add(head);
+        const lens = new THREE.Mesh(this.sphereGeoOuter, lensMat);
+        lens.scale.set(0.055, 0.055, 0.04);
+        lens.position.set(0, 0, 0.11);
+        turret.add(lens);
+        group.add(turret);
+
+        const alertMat = new THREE.MeshBasicMaterial({
+          color: 0xff3b54,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const alertRing = new THREE.Mesh(this.ringGeo, alertMat);
+        alertRing.rotation.x = -Math.PI / 2;
+        alertRing.position.y = 0.05;
+        alertRing.scale.setScalar(0.55);
+        group.add(alertRing);
+
+        group.position.set(t.x, t.y, t.z);
+        this.group.add(group);
+        vis = { group, turret, lensMat, alertRing, triggered: t.triggeredAt > 0 };
+        this.chamberTraps.set(t.id, vis);
+      }
+
+      vis.group.position.set(t.x, t.y, t.z);
+      vis.triggered = t.triggeredAt > 0;
+      if (vis.triggered) {
+        vis.lensMat.color.setHex(0xff3b54);
+        vis.lensMat.emissive.setHex(0xef4444);
+        vis.lensMat.emissiveIntensity = 2.8;
+        if (vis.alertRing.material instanceof THREE.MeshBasicMaterial) {
+          vis.alertRing.material.opacity = 0.85;
+        }
+      }
+    }
+
+    for (const [id, vis] of this.chamberTraps.entries()) {
+      if (!aliveIds.has(id)) {
+        this.group.remove(vis.group);
+        vis.group.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) o.material.dispose();
+        });
+        this.chamberTraps.delete(id);
       }
     }
   }
@@ -1266,6 +2170,29 @@ export class ValorantVfxManager {
       const aura = new THREE.Mesh(this.sphereGeoOuter, glowMat);
       aura.scale.setScalar(p.kind === 'phoenix_flash' ? 0.34 : 0.28);
       group.add(aura);
+    } else if (p.kind === 'brim_molly') {
+      // Brimstone Incendiary bouncing metal canister with blazing orange thermal bands!
+      trailColor = 0xf97316;
+      const shellMat = new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.36, metalness: 0.8 });
+      const bandMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+      const glowMat = new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.65,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const canister = new THREE.Mesh(this.unitCylinderGeo, shellMat);
+      canister.rotation.x = Math.PI / 2;
+      canister.scale.set(0.085, 0.26, 0.085);
+      group.add(canister);
+      const band = new THREE.Mesh(this.unitCylinderGeo, bandMat);
+      band.rotation.x = Math.PI / 2;
+      band.scale.set(0.095, 0.1, 0.095);
+      group.add(band);
+      const aura = new THREE.Mesh(this.sphereGeoOuter, glowMat);
+      aura.scale.setScalar(0.24);
+      group.add(aura);
     } else if (p.kind === 'omen_paranoia') {
       trailColor = 0x8b5cf6;
       const voidMat = new THREE.MeshBasicMaterial({
@@ -1359,9 +2286,13 @@ export class ValorantVfxManager {
     }
   }
 
-  private syncSpecialUltEntities(snapshot: ValMatchSnapshot): void {
+  private syncSpecialUltEntities(snapshot: ValMatchSnapshot, viewerId: string): void {
     const aliveAnchors = new Set<string>();
     const aliveShades = new Set<string>();
+    const aliveSteps = new Set<string>();
+    const aliveDevours = new Set<string>();
+    const aliveChamberAnchors = new Set<string>();
+    const aliveEmpress = new Set<string>();
 
     for (const p of snapshot.participants) {
       if (p.alive && p.runItBackAnchor && snapshot.now <= p.runItBackAnchor.expiresAt) {
@@ -1385,26 +2316,353 @@ export class ValorantVfxManager {
         }
         shadeGroup.position.set(p.omenUltTarget.x, p.omenUltTarget.y, p.omenUltTarget.z);
       }
+
+      // OMEN [C] SHROUDED STEP 3D WORLD VFX (visible to EVERYONE at BOTH origin & destination!)
+      if (p.alive && p.shroudedStep && snapshot.now <= p.shroudedStep.finishAt) {
+        aliveSteps.add(p.id);
+        const st = p.shroudedStep;
+        let stepVis = this.omenSteps.get(p.id);
+        if (!stepVis) {
+          stepVis = this.createOmenShroudedStepVisual();
+          this.omenSteps.set(p.id, stepVis);
+          this.group.add(stepVis.root);
+        }
+        const dur = Math.max(1, st.finishAt - st.startedAt);
+        const prog = THREE.MathUtils.clamp((snapshot.now - st.startedAt) / dur, 0, 1);
+
+        // Origin: rising dark-purple vertical shadow ribbons + spinning dark void rings
+        stepVis.originGroup.position.set(st.originX, st.originY, st.originZ);
+        const originShrink = Math.max(0.35, 1.1 - prog * 0.55);
+        stepVis.originRibbons.scale.set(originShrink, 0.55 + prog * 1.15, originShrink);
+
+        // Destination: emerging swirling shadow pillar vortex that contracts tightly as Omen materializes!
+        stepVis.targetGroup.position.set(st.targetX, st.targetY, st.targetZ);
+        const targetXZ = THREE.MathUtils.lerp(1.55, 0.48, prog);
+        const targetY = THREE.MathUtils.lerp(0.35, 1.2, Math.min(1, prog * 1.25));
+        stepVis.targetVortex.scale.set(targetXZ, targetY, targetXZ);
+        stepVis.targetRibbons.scale.set(targetXZ * 1.05, targetY, targetXZ * 1.05);
+      }
+
+      // REYNA [Q] DEVOUR PURPLE ENERGY SIPHON BEAM connecting Soul Orb -> Reyna!
+      if (p.alive && p.devourUntil > snapshot.now && p.devourOrbPos) {
+        aliveDevours.add(p.id);
+        let devVis = this.devourBeams.get(p.id);
+        if (!devVis) {
+          devVis = this.createDevourBeamVisual();
+          this.devourBeams.set(p.id, devVis);
+          this.group.add(devVis.group);
+        }
+        const start = new THREE.Vector3(p.devourOrbPos.x, p.devourOrbPos.y, p.devourOrbPos.z);
+        const end = new THREE.Vector3(p.x, p.y + 1.12, p.z);
+        const delta = new THREE.Vector3().subVectors(end, start);
+        const len = Math.max(0.15, delta.length());
+        const dir = delta.clone().divideScalar(len);
+
+        devVis.sourceOrb.position.copy(start);
+        devVis.beamGroup.position.copy(start).add(end).multiplyScalar(0.5);
+        devVis.beamGroup.quaternion.setFromUnitVectors(UP_VEC, dir);
+        devVis.coreMesh.scale.set(0.055, len, 0.055);
+        devVis.auraMesh.scale.set(0.16, len, 0.16);
+        for (let i = 0; i < devVis.rings.length; i++) {
+          const r = devVis.rings[i];
+          if (r) {
+            const frac = ((this.timeSec * 2.4 + i / devVis.rings.length) % 1) - 0.5;
+            r.position.y = frac * len;
+          }
+        }
+      }
+
+      // REYNA [X] EMPRESS subtle violet ground aura ring
+      if (p.alive && p.empressUntil > snapshot.now) {
+        aliveEmpress.add(p.id);
+        let aura = this.empressAuras.get(p.id);
+        if (!aura) {
+          aura = new THREE.Group();
+          const mat = new THREE.MeshBasicMaterial({
+            color: 0xd946ef,
+            transparent: true,
+            opacity: 0.45,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          });
+          const ring = new THREE.Mesh(this.ringGeo, mat);
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.y = 0.06;
+          ring.scale.setScalar(0.68);
+          aura.add(ring);
+          this.empressAuras.set(p.id, aura);
+          this.group.add(aura);
+        }
+        aura.position.set(p.x, p.y, p.z);
+      }
+
+      // CHAMBER [E] GOLD RENDEZVOUS TELEPORT ANCHOR (+ subtle 18m floor ring for Chamber!)
+      if (p.alive && p.chamberAnchor && p.chamberAnchor.hp > 0) {
+        aliveChamberAnchors.add(p.id);
+        const anc = p.chamberAnchor;
+        let ancVis = this.chamberAnchors.get(p.id);
+        if (!ancVis) {
+          ancVis = this.createChamberAnchorVisual();
+          this.chamberAnchors.set(p.id, ancVis);
+          this.group.add(ancVis.group);
+        }
+        ancVis.group.position.set(anc.x, anc.y, anc.z);
+        ancVis.rangeRing.visible = p.id === viewerId;
+        if (anc.hp < ancVis.lastHp) {
+          this.spawnParticleBurst(anc.x, anc.y + 0.4, anc.z, 6, 0xfacc15, 3.8, 0.34, true);
+        }
+        ancVis.lastHp = anc.hp;
+      }
     }
 
-    for (const [id, g] of this.phoenixAnchors.entries()) {
-      if (!aliveAnchors.has(id)) {
-        this.group.remove(g);
-        g.traverse((o) => {
-          if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) o.material.dispose();
-        });
-        this.phoenixAnchors.delete(id);
+    const cleanupMap = (
+      map: Map<string, { group?: THREE.Group; root?: THREE.Group } | THREE.Group>,
+      alive: Set<string>,
+    ) => {
+      for (const [id, item] of map.entries()) {
+        if (!alive.has(id)) {
+          const g = item instanceof THREE.Group ? item : (item.root ?? item.group);
+          if (g) {
+            this.group.remove(g);
+            g.traverse((o) => {
+              if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) o.material.dispose();
+            });
+          }
+          map.delete(id);
+        }
       }
+    };
+
+    cleanupMap(this.phoenixAnchors, aliveAnchors);
+    cleanupMap(this.omenShades, aliveShades);
+    cleanupMap(this.omenSteps, aliveSteps);
+    cleanupMap(this.devourBeams, aliveDevours);
+    cleanupMap(this.chamberAnchors, aliveChamberAnchors);
+    cleanupMap(this.empressAuras, aliveEmpress);
+  }
+
+  private createOmenShroudedStepVisual(): OmenShroudedStepVisual {
+    const root = new THREE.Group();
+    const originGroup = new THREE.Group();
+    const targetGroup = new THREE.Group();
+    root.add(originGroup, targetGroup);
+
+    const ribbonMat = new THREE.MeshBasicMaterial({
+      color: 0x4c1d95,
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const brightVioletMat = new THREE.MeshBasicMaterial({
+      color: 0xa78bfa,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const darkVortexMat = new THREE.MeshBasicMaterial({
+      color: 0x1a083d,
+      transparent: true,
+      opacity: 0.76,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+
+    // Origin: 6 rising dark-purple vertical shadow ribbons + 2 spinning dark void ground rings
+    const originRibbons = new THREE.Group();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const r = 0.56;
+      const rib = new THREE.Mesh(this.unitBoxGeo, i % 2 === 0 ? ribbonMat : brightVioletMat);
+      rib.scale.set(0.08, 2.05, 0.03);
+      rib.position.set(Math.cos(a) * r, 1.0, Math.sin(a) * r);
+      rib.rotation.set(0.14, -a, 0.24);
+      originRibbons.add(rib);
     }
-    for (const [id, g] of this.omenShades.entries()) {
-      if (!aliveShades.has(id)) {
-        this.group.remove(g);
-        g.traverse((o) => {
-          if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) o.material.dispose();
-        });
-        this.omenShades.delete(id);
-      }
+    originGroup.add(originRibbons);
+
+    const oRing1 = new THREE.Mesh(this.ringGeo, brightVioletMat);
+    oRing1.rotation.x = -Math.PI / 2;
+    oRing1.position.y = 0.06;
+    oRing1.scale.setScalar(0.95);
+    originGroup.add(oRing1);
+
+    const oRing2 = new THREE.Mesh(this.torusGeo, ribbonMat);
+    oRing2.rotation.x = Math.PI / 2;
+    oRing2.position.y = 0.75;
+    oRing2.scale.setScalar(0.68);
+    originGroup.add(oRing2);
+
+    // Destination: emerging swirling shadow pillar vortex that contracts tightly as Omen materializes
+    const targetVortex = new THREE.Group();
+    const pillar = new THREE.Mesh(this.unitCylinderGeo, darkVortexMat);
+    pillar.scale.set(0.46, 2.1, 0.46);
+    pillar.position.y = 1.05;
+    targetVortex.add(pillar);
+    const outerVortex = new THREE.Mesh(this.unitCylinderGeo, ribbonMat);
+    outerVortex.scale.set(0.72, 2.25, 0.72);
+    outerVortex.position.y = 1.12;
+    targetVortex.add(outerVortex);
+    targetGroup.add(targetVortex);
+
+    const targetRibbons = new THREE.Group();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const rib = new THREE.Mesh(this.unitBoxGeo, brightVioletMat);
+      rib.scale.set(0.075, 2.2, 0.03);
+      rib.position.set(Math.cos(a) * 0.68, 1.1, Math.sin(a) * 0.68);
+      rib.rotation.set(-0.18, -a, -0.28);
+      targetRibbons.add(rib);
     }
+    targetGroup.add(targetRibbons);
+
+    const tRing = new THREE.Mesh(this.ringGeo, brightVioletMat);
+    tRing.rotation.x = -Math.PI / 2;
+    tRing.position.y = 0.06;
+    tRing.scale.setScalar(1.05);
+    targetGroup.add(tRing);
+
+    return {
+      root,
+      originGroup,
+      originRibbons,
+      targetGroup,
+      targetVortex,
+      targetRibbons,
+      wispTimer: 0.05,
+    };
+  }
+
+  private createDevourBeamVisual(): DevourBeamVisual {
+    const group = new THREE.Group();
+    const beamGroup = new THREE.Group();
+    group.add(beamGroup);
+
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xf5d0fe,
+      transparent: true,
+      opacity: 0.94,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const auraMat = new THREE.MeshBasicMaterial({
+      color: 0xa855f7,
+      transparent: true,
+      opacity: 0.56,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const sourceOrb = new THREE.Mesh(this.sphereGeoOuter, coreMat);
+    sourceOrb.scale.setScalar(0.22);
+    group.add(sourceOrb);
+
+    const coreMesh = new THREE.Mesh(this.unitCylinderGeo, coreMat);
+    beamGroup.add(coreMesh);
+    const auraMesh = new THREE.Mesh(this.unitCylinderGeo, auraMat);
+    beamGroup.add(auraMesh);
+
+    const rings: THREE.Mesh[] = [];
+    for (let i = 0; i < 3; i++) {
+      const r = new THREE.Mesh(this.torusGeo, auraMat);
+      r.rotation.x = Math.PI / 2;
+      r.scale.setScalar(0.24);
+      beamGroup.add(r);
+      rings.push(r);
+    }
+
+    return { group, beamGroup, sourceOrb, rings, coreMesh, auraMesh };
+  }
+
+  private createChamberAnchorVisual(): ChamberAnchorVisual {
+    const group = new THREE.Group();
+    const navyMat = new THREE.MeshStandardMaterial({
+      color: 0x1a2842,
+      roughness: 0.34,
+      metalness: 0.78,
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xf4c443,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.45,
+      roughness: 0.18,
+      metalness: 0.94,
+    });
+    const crystalMat = new THREE.MeshStandardMaterial({
+      color: 0xfef9c3,
+      emissive: 0xfacc15,
+      emissiveIntensity: 1.85,
+      roughness: 0.12,
+      metalness: 0.4,
+    });
+
+    // 3 Sculpted golden-navy tripod legs anchoring beacon to floor
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const leg = new THREE.Mesh(this.unitBoxGeo, navyMat);
+      leg.scale.set(0.06, 0.34, 0.08);
+      leg.position.set(Math.sin(a) * 0.18, 0.16, Math.cos(a) * 0.18);
+      leg.rotation.y = a;
+      leg.rotation.x = 0.44;
+      group.add(leg);
+
+      const foot = new THREE.Mesh(this.unitBoxGeo, goldMat);
+      foot.scale.set(0.08, 0.035, 0.12);
+      foot.position.set(Math.sin(a) * 0.27, 0.02, Math.cos(a) * 0.27);
+      foot.rotation.y = a;
+      group.add(foot);
+    }
+
+    const baseHub = new THREE.Mesh(this.unitCylinderGeo, goldMat);
+    baseHub.scale.set(0.14, 0.12, 0.14);
+    baseHub.position.y = 0.26;
+    group.add(baseHub);
+
+    // Floating spinning golden crystalline diamond prism
+    const crystal = new THREE.Mesh(this.shardGeo, crystalMat);
+    crystal.scale.set(1.0, 1.85, 1.0);
+    crystal.position.y = 0.68;
+    group.add(crystal);
+
+    const rings = new THREE.Group();
+    rings.position.y = 0.68;
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.82,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const r1 = new THREE.Mesh(this.torusGeo, ringMat);
+    r1.scale.setScalar(0.32);
+    r1.rotation.x = 0.65;
+    rings.add(r1);
+    const r2 = new THREE.Mesh(this.torusGeo, ringMat);
+    r2.scale.setScalar(0.38);
+    r2.rotation.y = 0.8;
+    rings.add(r2);
+    group.add(rings);
+
+    // Subtle 18m golden floor range ring (visible ONLY to Chamber himself!)
+    const rangeMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.26,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const rangeRing = new THREE.Mesh(this.anchorRangeRingGeo, rangeMat);
+    rangeRing.rotation.x = -Math.PI / 2;
+    rangeRing.position.y = 0.05;
+    rangeRing.visible = false;
+    group.add(rangeRing);
+
+    return { group, crystal, rings, rangeRing, lastHp: 50 };
   }
 
   private createPhoenixAnchorVisual(): THREE.Group {
@@ -1492,22 +2750,34 @@ export class ValorantVfxManager {
 
     if (ev.kind === 'shot' && ev.x2 !== undefined && ev.y2 !== undefined && ev.z2 !== undefined) {
       if (ev.weaponId !== 'knife') {
+        const isChamberTour = ev.weaponId === 'operator' && ev.abilitySlot === 'X';
+        const isChamberHead = ev.weaponId === 'sheriff' && ev.abilitySlot === 'Q';
         const isCyan =
-          ev.weaponId === 'phantom' ||
-          ev.weaponId === 'ghost' ||
-          ev.weaponId === 'spectre' ||
-          ev.abilitySlot === 'X';
-        this.spawnBulletTracer(
-          x,
-          y,
-          z,
+          !isChamberTour &&
+          !isChamberHead &&
+          (ev.weaponId === 'phantom' ||
+            ev.weaponId === 'ghost' ||
+            ev.weaponId === 'spectre' ||
+            ev.abilitySlot === 'X');
+        const tracerColor = isChamberTour || isChamberHead ? 0xfacc15 : isCyan ? 0x7dd3fc : 0xfde047;
+        const tracerRad = isChamberTour
+          ? 0.038
+          : ev.weaponId === 'operator'
+            ? 0.032
+            : isChamberHead
+              ? 0.02
+              : 0.014;
+        this.spawnBulletTracer(x, y, z, ev.x2, ev.y2, ev.z2, tracerColor, tracerRad);
+        this.spawnParticleBurst(
           ev.x2,
           ev.y2,
           ev.z2,
-          isCyan ? 0x7dd3fc : 0xfde047,
-          ev.weaponId === 'operator' ? 0.032 : 0.014,
+          5,
+          isChamberTour || isChamberHead ? 0xfde047 : 0xffd166,
+          3.6,
+          0.24,
+          false,
         );
-        this.spawnParticleBurst(ev.x2, ev.y2, ev.z2, 5, 0xffd166, 3.6, 0.24, false);
       }
       return;
     }
@@ -1547,11 +2817,77 @@ export class ValorantVfxManager {
     }
 
     if (ev.kind === 'tp') {
-      this.spawnSonarDome(x, y + 1.0, z, 1.8, 0x8b5cf6, 0.45);
-      this.spawnParticleBurst(x, y + 1.0, z, 10, 0xa78bfa, 3.8, 0.45, false);
+      const isGold = ev.agent === 'chamber';
+      const hex = isGold ? 0xfacc15 : 0x8b5cf6;
+      const sparkHex = isGold ? 0xfef08a : 0xa78bfa;
+      this.spawnSonarDome(x, y + 1.0, z, 1.9, hex, 0.42);
+      this.spawnParticleBurst(x, y + 1.0, z, 12, sparkHex, 4.2, 0.45, isGold);
       if (ev.x2 !== undefined && ev.y2 !== undefined && ev.z2 !== undefined) {
-        this.spawnSonarDome(ev.x2, ev.y2 + 1.0, ev.z2, 2.0, 0x8b5cf6, 0.5);
+        this.spawnSonarDome(ev.x2, ev.y2 + 1.0, ev.z2, 2.2, hex, 0.46);
+        this.spawnParticleBurst(ev.x2, ev.y2 + 1.0, ev.z2, 12, sparkHex, 4.4, 0.45, isGold);
       }
+      return;
+    }
+
+    if (ev.kind === 'omen_tp_start' || ev.kind === 'omen_tp_arrive') {
+      this.spawnSonarDome(x, y + 1.0, z, 1.9, 0x7c3aed, 0.48);
+      this.spawnParticleBurst(x, y + 1.0, z, 12, 0xa78bfa, 3.9, 0.5, false);
+      if (ev.x2 !== undefined && ev.y2 !== undefined && ev.z2 !== undefined) {
+        this.spawnSonarDome(
+          ev.x2,
+          ev.y2 + 1.0,
+          ev.z2,
+          ev.kind === 'omen_tp_arrive' ? 2.4 : 1.6,
+          0x8b5cf6,
+          0.5,
+        );
+        this.spawnParticleBurst(ev.x2, ev.y2 + 1.0, ev.z2, 14, 0xc4b5fd, 4.5, 0.5, false);
+      }
+      return;
+    }
+
+    if (ev.kind === 'reyna_leer') {
+      this.spawnSonarDome(x, y, z, 1.8, 0xc084fc, 0.36);
+      this.spawnParticleBurst(x, y, z, 10, 0xe879f9, 3.6, 0.38, false);
+      return;
+    }
+
+    if (ev.kind === 'reyna_devour' || ev.kind === 'reyna_dismiss' || ev.kind === 'reyna_empress') {
+      this.spawnSonarDome(x, y, z, ev.kind === 'reyna_empress' ? 3.2 : 2.0, 0xd946ef, 0.55);
+      this.spawnParticleBurst(x, y, z, 14, 0xf0abfc, 4.5, 0.48, false);
+      return;
+    }
+
+    if (ev.kind === 'brim_stim') {
+      this.spawnSonarDome(x, y, z, ev.radius ?? 6.0, 0x2dd4bf, 0.48);
+      this.spawnParticleBurst(x, y + 0.3, z, 10, 0xfb923c, 3.8, 0.45, false);
+      return;
+    }
+
+    if (ev.kind === 'brim_sky_smoke') {
+      this.spawnParticleBurst(x, y, z, 8, 0xfb923c, 3.4, 0.4, false);
+      return;
+    }
+
+    if (ev.kind === 'brim_orbital') {
+      this.spawnSonarDome(x, 0.3, z, ev.radius ?? 5.2, 0xef4444, 0.72);
+      return;
+    }
+
+    if (ev.kind === 'chamber_tp') {
+      // Golden snap-teleport flash burst at BOTH origin & anchor!
+      this.spawnSonarDome(x, y + 1.0, z, 2.2, 0xfacc15, 0.34);
+      this.spawnParticleBurst(x, y + 1.0, z, 14, 0xfef08a, 5.2, 0.42, true);
+      if (ev.x2 !== undefined && ev.y2 !== undefined && ev.z2 !== undefined) {
+        this.spawnSonarDome(ev.x2, ev.y2 + 1.0, ev.z2, 2.5, 0xfacc15, 0.38);
+        this.spawnParticleBurst(ev.x2, ev.y2 + 1.0, ev.z2, 14, 0xfef08a, 5.2, 0.42, true);
+      }
+      return;
+    }
+
+    if (ev.kind === 'chamber_trap' || ev.kind === 'chamber_ult') {
+      this.spawnSonarDome(x, y + 0.3, z, ev.kind === 'chamber_trap' ? 4.8 : 2.6, 0xfacc15, 0.48);
+      this.spawnParticleBurst(x, y + 0.5, z, 12, 0xfde047, 4.4, 0.46, true);
       return;
     }
 
@@ -1725,6 +3061,8 @@ export class ValorantVfxManager {
       vertexShader: SMOKE_VERT_SHADER,
       fragmentShader: SONAR_DOME_FRAG_SHADER,
       uniforms: {
+        uTime: { value: this.timeSec },
+        uExpireWarn: { value: 0 },
         uProgress: { value: 0 },
         uColor: { value: new THREE.Color(color) },
       },
@@ -1869,6 +3207,133 @@ export class ValorantVfxManager {
       vis.beacon.scale.setScalar(s);
     }
 
+    // Animate Reyna Leer Eyes (hovering + pulsing iris + swirling dark shadow corona!)
+    for (const vis of this.leerEyes.values()) {
+      vis.group.position.y = vis.baseY + Math.sin(this.timeSec * 3.8) * 0.08;
+      vis.group.rotation.y += dt * 1.15;
+      vis.corona.rotation.z -= dt * 3.6;
+      vis.corona.rotation.x += dt * 2.1;
+      const irisPulse = 0.2 + Math.sin(this.timeSec * 11) * 0.032;
+      vis.irisFront.scale.setScalar(irisPulse);
+      vis.irisBack.scale.setScalar(irisPulse);
+      if (vis.hitFlash > 0) {
+        vis.hitFlash = Math.max(0, vis.hitFlash - dt);
+        vis.scleraMat.emissive.setHex(0xff3b54);
+        vis.scleraMat.emissiveIntensity = 2.4;
+      } else {
+        vis.scleraMat.emissive.setHex(0x6b21a8);
+        vis.scleraMat.emissiveIntensity = 1.1;
+      }
+    }
+
+    // Animate Reyna Soul Orbs
+    for (const vis of this.soulOrbs.values()) {
+      vis.group.position.y = vis.baseY + Math.sin(this.timeSec * 4.2) * 0.09;
+      vis.ring.rotation.x += dt * 3.2;
+      vis.ring.rotation.y += dt * 2.4;
+    }
+
+    // Animate Brimstone Stim Beacons
+    for (const vis of this.stimBeacons.values()) {
+      vis.emitter.rotation.y += dt * 4.0;
+      vis.auraRing.rotation.z += dt * 0.75;
+      vis.auraMat.opacity = 0.68 + Math.sin(this.timeSec * 5.2) * 0.14;
+      vis.moteTimer -= dt;
+      if (vis.moteTimer <= 0) {
+        vis.moteTimer = this.lowQuality ? 0.32 : 0.16;
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * vis.radius * 0.75;
+        this.spawnParticleBurst(
+          vis.group.position.x + Math.cos(a) * r,
+          vis.group.position.y + 0.15,
+          vis.group.position.z + Math.sin(a) * r,
+          1,
+          0x2dd4bf,
+          1.4,
+          0.55,
+          false,
+        );
+      }
+    }
+
+    // Animate Brimstone Orbital Strikes (spinning warning reticle + blasting column rings & ground shockwaves!)
+    for (const vis of this.orbitalStrikes.values()) {
+      vis.warnReticle.rotation.z += dt * 1.4;
+      if (vis.beamGroup.visible) {
+        for (let i = 0; i < vis.beamRings.length; i++) {
+          const r = vis.beamRings[i];
+          if (!r) continue;
+          r.position.y += dt * 18;
+          if (r.position.y > 26) r.position.y = 0.5;
+          r.rotation.z += dt * (i % 2 === 0 ? 5.5 : -5.5);
+        }
+        vis.shockTimer -= dt;
+        if (vis.shockTimer <= 0) {
+          vis.shockTimer = this.lowQuality ? 0.42 : 0.24;
+          this.spawnSonarDome(
+            vis.group.position.x,
+            0.25,
+            vis.group.position.z,
+            vis.radius * 1.25,
+            0xf97316,
+            0.36,
+          );
+          this.spawnRisingEmber(vis.group.position.x, 0.2, vis.group.position.z, vis.radius * 0.9);
+        }
+      }
+    }
+
+    // Animate Chamber Trademark spider-bots & Rendezvous Anchors
+    for (const vis of this.chamberTraps.values()) {
+      vis.turret.rotation.y = vis.triggered
+        ? vis.turret.rotation.y + dt * 10
+        : Math.sin(this.timeSec * 1.9) * 1.1;
+      if (vis.triggered) {
+        vis.alertRing.scale.setScalar(0.55 + Math.sin(this.timeSec * 22) * 0.3);
+      }
+    }
+    for (const vis of this.chamberAnchors.values()) {
+      vis.crystal.rotation.y += dt * 2.2;
+      vis.crystal.position.y = 0.68 + Math.sin(this.timeSec * 3.4) * 0.06;
+      vis.rings.rotation.y -= dt * 2.8;
+      vis.rings.rotation.z += dt * 1.6;
+    }
+
+    // Animate Omen Shrouded Step 3D shadow ribbons & destination vortex!
+    for (const vis of this.omenSteps.values()) {
+      vis.originRibbons.rotation.y += dt * 6.5;
+      vis.targetVortex.rotation.y -= dt * 7.8;
+      vis.targetRibbons.rotation.y += dt * 8.5;
+      vis.wispTimer -= dt;
+      if (vis.wispTimer <= 0) {
+        vis.wispTimer = this.lowQuality ? 0.16 : 0.08;
+        this.spawnParticleBurst(
+          vis.originGroup.position.x,
+          vis.originGroup.position.y + 0.8,
+          vis.originGroup.position.z,
+          2,
+          0x8b5cf6,
+          2.2,
+          0.42,
+          false,
+        );
+        this.spawnParticleBurst(
+          vis.targetGroup.position.x,
+          vis.targetGroup.position.y + 0.8,
+          vis.targetGroup.position.z,
+          2,
+          0xc4b5fd,
+          2.4,
+          0.42,
+          false,
+        );
+      }
+    }
+
+    for (const g of this.empressAuras.values()) {
+      g.rotation.y += dt * 2.8;
+    }
+
     for (const g of this.phoenixAnchors.values()) {
       g.rotation.y += dt * 2.2;
     }
@@ -1935,12 +3400,18 @@ export class ValorantVfxManager {
       vis.outerMat.dispose();
       vis.innerMat.dispose();
       vis.groundMat.dispose();
+      vis.travelGroup.traverse((o) => {
+        if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) o.material.dispose();
+      });
     }
     this.smokes.clear();
 
-    const disposeGroupMats = (map: Map<string, { group: THREE.Group } | THREE.Group>) => {
+    const disposeGroupMats = (
+      map: Map<string, { group?: THREE.Group; root?: THREE.Group } | THREE.Group>,
+    ) => {
       for (const item of map.values()) {
-        const g = item instanceof THREE.Group ? item : item.group;
+        const g = item instanceof THREE.Group ? item : (item.root ?? item.group);
+        if (!g) continue;
         g.traverse((o) => {
           if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) o.material.dispose();
         });
@@ -1951,8 +3422,17 @@ export class ValorantVfxManager {
     disposeGroupMats(this.fires);
     disposeGroupMats(this.slows);
     disposeGroupMats(this.reconBolts);
+    disposeGroupMats(this.leerEyes);
+    disposeGroupMats(this.soulOrbs);
+    disposeGroupMats(this.devourBeams);
+    disposeGroupMats(this.stimBeacons);
+    disposeGroupMats(this.orbitalStrikes);
+    disposeGroupMats(this.chamberTraps);
+    disposeGroupMats(this.chamberAnchors);
+    disposeGroupMats(this.omenSteps);
     disposeGroupMats(this.phoenixAnchors);
     disposeGroupMats(this.omenShades);
+    disposeGroupMats(this.empressAuras);
 
     for (const vis of this.projectiles.values()) {
       vis.trailGeom.dispose();

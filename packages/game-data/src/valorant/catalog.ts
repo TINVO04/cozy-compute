@@ -868,7 +868,7 @@ export const VAL_AGENTS: Record<ValAgentId, ValAgentSpec> = {
         slot: 'C',
         name: 'Shrouded Step',
         viName: 'Bước Chân Bóng Tối',
-        description: 'Dịch chuyển tức thì tối đa 15m lên sàn hoặc thùng cao đang nhắm tới.',
+        description: 'Tụ bóng tối 1.0 giây rồi dịch chuyển tối đa 15m lên sàn hoặc thùng cao đang nhắm tới.',
         cost: 100,
         maxCharges: 2,
         freeChargesPerRound: 0,
@@ -992,7 +992,8 @@ export const VAL_AGENTS: Record<ValAgentId, ValAgentSpec> = {
         slot: 'C',
         name: 'Barrier Orb',
         viName: 'Tường Băng',
-        description: 'Dựng tường băng 4 khối rắn chắc (600 máu mỗi khối, xoay được góc) tồn tại 30 giây.',
+        description:
+          'Dựng tường băng 4 khối rắn chắc (400 máu khởi tạo, gia cố lên 800 máu sau 3.3 giây) tồn tại 30 giây.',
         cost: 400,
         maxCharges: 1,
         freeChargesPerRound: 0,
@@ -1036,9 +1037,218 @@ export const VAL_AGENTS: Record<ValAgentId, ValAgentSpec> = {
       },
     },
   },
+  reyna: {
+    id: 'reyna',
+    name: 'Reyna',
+    role: 'Duelist',
+    roleVi: 'Đối Đầu',
+    tagline:
+      'Nữ hoàng linh hồn săn mạng đơn độc, hấp thụ Ngọc Linh Hồn để siêu hồi máu tới 150 HP hoặc hóa vô hình bất tử.',
+    palette: {
+      accent: '#c084fc',
+      secondary: '#e879f9',
+      hair: '#1e1b4b',
+      skin: '#d9a07b',
+      visor: '#e879f9',
+      hood: '#2e1065',
+    },
+    ultCost: 6,
+    abilities: {
+      C: {
+        slot: 'C',
+        name: 'Leer',
+        viName: 'Ánh Nhìn Hư Không',
+        description:
+          'Phóng con mắt hư không xuyên tường (100 máu) gây cận thị nặng cho kẻ địch nhìn về phía nó.',
+        cost: 250,
+        maxCharges: 2,
+        freeChargesPerRound: 0,
+        cooldownSec: 0,
+        signatureKillRecharge: 0,
+      },
+      Q: {
+        slot: 'Q',
+        name: 'Devour',
+        viName: 'Hấp Thụ',
+        description:
+          'Hấp thụ Ngọc Linh Hồn trong 2.5 giây (40 HP/giây), siêu hồi giáp tối đa 150 HP (dùng chung điểm linh hồn với Bất Diệt).',
+        cost: 200,
+        maxCharges: 2,
+        freeChargesPerRound: 0,
+        cooldownSec: 0,
+        signatureKillRecharge: 0,
+      },
+      E: {
+        slot: 'E',
+        name: 'Dismiss',
+        viName: 'Bất Diệt',
+        description:
+          'Hấp thụ Ngọc Linh Hồn hóa vô hình miễn nhiễm mọi sát thương trong 2 giây (+30% tốc chạy, tàng hình khi bật Nữ Hoàng).',
+        cost: 200,
+        maxCharges: 2,
+        freeChargesPerRound: 1,
+        cooldownSec: 0,
+        signatureKillRecharge: 0,
+      },
+      X: {
+        slot: 'X',
+        name: 'Empress',
+        viName: 'Nữ Hoàng',
+        description:
+          'Cuồng nộ 25 giây: tăng +15% tốc bắn, +35% tốc nạp đạn, tự động Hấp Thụ và làm mới thời gian khi hạ gục.',
+        cost: 0,
+        maxCharges: 1,
+        freeChargesPerRound: 0,
+        cooldownSec: 0,
+        signatureKillRecharge: 0,
+      },
+    },
+  },
+  brimstone: {
+    id: 'brimstone',
+    name: 'Brimstone',
+    role: 'Controller',
+    roleVi: 'Kiểm Soát',
+    tagline:
+      'Chỉ huy chiến trường dội cùng lúc 3 cột khói đặc từ quỹ đạo, đốt cháy khu vực và tung không kích laser hủy diệt.',
+    palette: {
+      accent: '#f97316',
+      secondary: '#fbbf24',
+      hair: '#44403c',
+      skin: '#d6a481',
+      visor: '#fb923c',
+      hood: '#292524',
+    },
+    ultCost: 8,
+    abilities: {
+      C: {
+        slot: 'C',
+        name: 'Stim Beacon',
+        viName: 'Trạm Kích Thích',
+        description:
+          'Đặt trạm xung bán kính 6m kéo dài 12 giây, tăng +15% tốc độ bắn và +15% tốc độ chạy cho đồng đội.',
+        cost: 200,
+        maxCharges: 1,
+        freeChargesPerRound: 0,
+        cooldownSec: 0,
+        signatureKillRecharge: 0,
+      },
+      Q: {
+        slot: 'Q',
+        name: 'Incendiary',
+        viName: 'Lựu Đạn Cháy',
+        description: 'Bắn lựu đạn nảy tường tạo vùng lửa cháy suốt 7 giây gây 60 sát thương/giây.',
+        cost: 250,
+        maxCharges: 1,
+        freeChargesPerRound: 0,
+        cooldownSec: 0,
+        signatureKillRecharge: 0,
+      },
+      E: {
+        slot: 'E',
+        name: 'Sky Smoke',
+        viName: 'Khói Không Phủ',
+        description:
+          'Gọi 1-3 cột khói đặc từ quỹ đạo rơi xuống sau 1 giây, che kín tuyệt đối trong 19.25 giây (1 miễn phí, mua tối đa 3).',
+        cost: 100,
+        maxCharges: 3,
+        freeChargesPerRound: 1,
+        cooldownSec: 0,
+        signatureKillRecharge: 0,
+      },
+      X: {
+        slot: 'X',
+        name: 'Orbital Strike',
+        viName: 'Không Kích Quỹ Đạo',
+        description:
+          'Chiếu chùm laser quỹ đạo bán kính 5.2m sau 1.5 giây cảnh báo, thiêu đốt 180 sát thương/giây suốt 3 giây.',
+        cost: 0,
+        maxCharges: 1,
+        freeChargesPerRound: 0,
+        cooldownSec: 0,
+        signatureKillRecharge: 0,
+      },
+    },
+  },
+  chamber: {
+    id: 'chamber',
+    name: 'Chamber',
+    role: 'Sentinel',
+    roleVi: 'Hộ Vệ',
+    tagline:
+      'Xạ thủ quý tộc sở hữu súng lục vàng chuẩn xác, bẫy nhện cảm biến, điểm hẹn dịch chuyển nhanh và súng bắn tỉa tối thượng.',
+    palette: {
+      accent: '#eab308',
+      secondary: '#fde047',
+      hair: '#292524',
+      skin: '#ecc5a8',
+      visor: '#facc15',
+      hood: '#1e293b',
+    },
+    ultCost: 8,
+    abilities: {
+      C: {
+        slot: 'C',
+        name: 'Trademark',
+        viName: 'Bẫy Cảm Biến',
+        description:
+          'Đặt bẫy nhện 20 máu phát hiện địch trong 8m và tạo vùng làm chậm bán kính 5m kéo dài 4 giây.',
+        cost: 200,
+        maxCharges: 1,
+        freeChargesPerRound: 0,
+        cooldownSec: 0,
+        signatureKillRecharge: 0,
+      },
+      Q: {
+        slot: 'Q',
+        name: 'Headhunter',
+        viName: 'Súng Lục Vàng',
+        description:
+          'Rút súng lục hạng nặng xuyên tường cao (159 đầu / 55 thân mọi cự ly), mua tối đa 8 viên (100 Creds/viên).',
+        cost: 100,
+        maxCharges: 8,
+        freeChargesPerRound: 0,
+        cooldownSec: 0,
+        signatureKillRecharge: 0,
+      },
+      E: {
+        slot: 'E',
+        name: 'Rendezvous',
+        viName: 'Điểm Hẹn',
+        description:
+          'Đặt neo vàng (50 máu) và kích hoạt trong bán kính 18m để dịch chuyển nhanh sau 0.22 giây (hồi 30 giây, 45 giây nếu bị phá).',
+        cost: 0,
+        maxCharges: 1,
+        freeChargesPerRound: 1,
+        cooldownSec: 30,
+        signatureKillRecharge: 0,
+      },
+      X: {
+        slot: 'X',
+        name: 'Tour De Force',
+        viName: 'Tuyệt Tác',
+        description:
+          'Triệu hồi súng bắn tỉa vàng 5 viên hạ gục 1 phát mọi vị trí (255 đầu / 150 thân & chân) và tạo vùng làm chậm 4 giây khi hạ địch.',
+        cost: 0,
+        maxCharges: 1,
+        freeChargesPerRound: 0,
+        cooldownSec: 0,
+        signatureKillRecharge: 0,
+      },
+    },
+  },
 };
 
-export const VAL_AGENT_IDS: readonly ValAgentId[] = ['jett', 'phoenix', 'omen', 'sova', 'sage'];
+export const VAL_AGENT_IDS: readonly ValAgentId[] = [
+  'jett',
+  'phoenix',
+  'omen',
+  'sova',
+  'sage',
+  'reyna',
+  'brimstone',
+  'chamber',
+];
 
 export function createDefaultWeaponAmmo(): Record<ValWeaponId, ValWeaponAmmoState> {
   const ammo = {} as Record<ValWeaponId, ValWeaponAmmoState>;

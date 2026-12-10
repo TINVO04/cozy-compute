@@ -87,11 +87,11 @@ const APP_REGISTRY: AppRegistryEntry[] = [
     app: 'valorant',
     label: 'VALORANT 3D',
     shortLabel: 'Valorant',
-    title: '🎯 VALORANT Protocol 3D — 5 Đặc Vụ · Khói/Flash/Tường Băng · Đặt Spike · 1v1 & Co-op',
+    title: '🎯 VALORANT Protocol 3D — 8 Đặc Vụ · Khói Kín/Tele/Flash · 18 Súng · 1v1 & Co-op',
     badge: '3D FPS',
     badgeClass: 'is-hot',
     keywords:
-      'valorant fps vandal phantom operator sheriff spike jett omen phoenix sova sage ban sung 1v1 coop',
+      'valorant fps vandal phantom operator sheriff spike jett omen phoenix sova sage reyna brimstone chamber ban sung 1v1 coop',
     defaultMaximized: true,
     icon: (size) => <Crosshair size={size} color="#ff4655" />,
   },
@@ -588,8 +588,8 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
                 </div>
                 <h4>VALORANT Protocol 3D</h4>
                 <p>
-                  5 Đặc Vụ · Khói / Flash / Tường Băng · 8 Súng &amp; Đặt Spike 3D · 1v1 PvP &amp; Co-op
-                  CyberNet.
+                  8 Đặc Vụ · 32 Kỹ Năng · Khói Kín / Tele Omen / Flash · 18 Vũ Khí &amp; Đặt Spike 3D · 1v1
+                  &amp; Co-op CyberNet.
                 </p>
                 <div className="cn-game-card-cta">
                   <span>Vào Sảnh VALORANT 3D</span>

@@ -1,4 +1,4 @@
-export type ValAgentId = 'jett' | 'phoenix' | 'omen' | 'sova' | 'sage';
+export type ValAgentId = 'jett' | 'phoenix' | 'omen' | 'sova' | 'sage' | 'reyna' | 'brimstone' | 'chamber';
 
 export type ValAgentRole = 'Duelist' | 'Controller' | 'Initiator' | 'Sentinel';
 
@@ -178,17 +178,24 @@ export interface ValAgentSpec {
   abilities: Record<ValAbilitySlot, ValAbilitySpec>;
 }
 
+export type ValSmokeStyle = 'hollow' | 'solid';
+
 export interface ValSmokeZone {
   id: string;
   ownerId: string;
   team: ValTeam;
-  kind: 'jett' | 'omen';
+  kind: 'jett' | 'omen' | 'brimstone';
+  style: ValSmokeStyle;
   x: number;
   y: number;
   z: number;
   radius: number;
   createdAt: number;
+  bloomAt: number;
   expiresAt: number;
+  originX?: number;
+  originY?: number;
+  originZ?: number;
 }
 
 export interface ValFireZone {
@@ -232,7 +239,91 @@ export interface ValIceWallSegment {
   z2: number;
   hp: number;
   maxHp: number;
+  createdAt: number;
+  fortifiedAt: number;
   expiresAt: number;
+}
+
+export interface ValLeerEye {
+  id: string;
+  ownerId: string;
+  team: ValTeam;
+  x: number;
+  y: number;
+  z: number;
+  hp: number;
+  maxHp: number;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface ValSoulOrb {
+  id: string;
+  ownerId: string;
+  team: ValTeam;
+  x: number;
+  y: number;
+  z: number;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface ValStimBeacon {
+  id: string;
+  ownerId: string;
+  team: ValTeam;
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface ValOrbitalStrike {
+  id: string;
+  ownerId: string;
+  team: ValTeam;
+  x: number;
+  z: number;
+  radius: number;
+  createdAt: number;
+  activeAt: number;
+  expiresAt: number;
+}
+
+export interface ValChamberTrap {
+  id: string;
+  ownerId: string;
+  team: ValTeam;
+  x: number;
+  y: number;
+  z: number;
+  hp: number;
+  maxHp: number;
+  triggeredAt: number;
+  expiresAt: number;
+}
+
+export interface ValShroudedStepState {
+  originX: number;
+  originY: number;
+  originZ: number;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+  startedAt: number;
+  finishAt: number;
+}
+
+export interface ValChamberAnchorState {
+  x: number;
+  y: number;
+  z: number;
+  hp: number;
+  maxHp: number;
+  tpStartedAt: number;
+  tpFinishAt: number;
 }
 
 export interface ValReconBolt {
@@ -254,6 +345,7 @@ export type ValProjectileKind =
   | 'jett_smoke'
   | 'phoenix_flash'
   | 'phoenix_molly'
+  | 'brim_molly'
   | 'omen_paranoia'
   | 'sova_recon'
   | 'sova_shock'
@@ -348,9 +440,21 @@ export interface ValParticipantState {
   dashVz: number;
   bladeStormKnives: number;
   runItBackAnchor: { x: number; y: number; z: number; expiresAt: number } | null;
+  phoenixReformUntil: number;
+  shroudedStep: ValShroudedStepState | null;
   omenUltTarget: { x: number; y: number; z: number; finishAt: number; hp: number } | null;
   huntersFuryShots: number;
   huntersFuryUntil: number;
+  empressUntil: number;
+  devourUntil: number;
+  devourOrbPos: { x: number; y: number; z: number } | null;
+  dismissUntil: number;
+  stimBuffUntil: number;
+  headhunterAmmo: number;
+  headhunterActive: boolean;
+  tourDeForceAmmo: number;
+  tourDeForceActive: boolean;
+  chamberAnchor: ValChamberAnchorState | null;
   flashUntil: number;
   flashStrength: number;
   nearsightUntil: number;
@@ -384,7 +488,19 @@ export type ValTransientEventKind =
   | 'barrier_drop'
   | 'round_banner'
   | 'heal'
-  | 'resurrect';
+  | 'resurrect'
+  | 'omen_tp_start'
+  | 'omen_tp_arrive'
+  | 'reyna_leer'
+  | 'reyna_devour'
+  | 'reyna_dismiss'
+  | 'reyna_empress'
+  | 'brim_stim'
+  | 'brim_sky_smoke'
+  | 'brim_orbital'
+  | 'chamber_trap'
+  | 'chamber_tp'
+  | 'chamber_ult';
 
 export interface ValTransientEvent {
   id: number;
@@ -457,6 +573,11 @@ export interface ValMatchSnapshot {
   slows: ValSlowZone[];
   iceWalls: ValIceWallSegment[];
   reconBolts: ValReconBolt[];
+  leerEyes: ValLeerEye[];
+  soulOrbs: ValSoulOrb[];
+  stimBeacons: ValStimBeacon[];
+  orbitalStrikes: ValOrbitalStrike[];
+  chamberTraps: ValChamberTrap[];
   projectiles: ValProjectile[];
   events: ValTransientEvent[];
 }
@@ -485,6 +606,7 @@ export interface ValUseAbilityOptions {
   bounces?: number;
   targetX?: number;
   targetZ?: number;
+  targets?: Array<{ x: number; z: number }>;
   rotateWall?: boolean;
 }
 

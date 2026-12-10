@@ -1,8 +1,10 @@
 import type { ValAbilitySlot, ValAgentId, ValShieldId, ValWeaponId } from '@cozy/game-data';
 import { useId } from 'react';
 
+export type ValWeaponSilhouetteId = ValWeaponId | 'headhunter' | 'tour_de_force';
+
 export interface WeaponSilhouetteSvgProps {
-  weapon: ValWeaponId;
+  weapon: ValWeaponSilhouetteId;
   className?: string;
   width?: number;
   height?: number;
@@ -10,7 +12,8 @@ export interface WeaponSilhouetteSvgProps {
 }
 
 /**
- * 18 distinct, right-facing Riot VALORANT-style tactical weapon silhouettes.
+ * 18 distinct right-facing Riot VALORANT tactical weapon silhouettes
+ * plus Chamber's signature golden Headhunter pistol & Tour De Force sniper.
  * Uses evenodd cutouts so details stay crisp over any HUD, Buy Menu, or Kill Feed background.
  */
 export function WeaponSilhouetteSvg({
@@ -223,6 +226,32 @@ export function WeaponSilhouetteSvg({
             <path d="M54 23.5 L73 23.5 L73 33.5 C73 36.8 68.8 39 63.5 39 C58.2 39 54 36.8 54 33.5 Z" />
           </g>
         );
+
+      case 'headhunter':
+        return (
+          <g fill={color} fillRule="evenodd">
+            {/* Chamber's signature gilded heavy pistol: sleek long angular vented barrel, geometric frame & reflex rail */}
+            <path d="M22 36 L26 22 L21 17 L26 11 L43 11 L46 9.5 L99 9.5 L104 12.5 L102 18 L94 20 L62 20 L58 26.5 L46 26.5 L43 22.5 L37 25 L34 36 Z M46 21 L55 21 L53.5 24.5 L45.5 24.5 Z M52 12 L64 12 L62.5 15 L50.5 15 Z M70 12 L78 12 L76.8 14.2 L68.8 14.2 Z M82 12 L90 12 L88.8 14.2 L80.8 14.2 Z" />
+            {/* Sleek precision top micro-optic sight */}
+            <polygon points="44,9.5 47,6 59,6 61,9.5" />
+            {/* Geometric gold filigree under-barrel rail weight */}
+            <polygon points="65,20.5 92,20.5 89,23.5 67,23.5" />
+          </g>
+        );
+
+      case 'tour_de_force':
+        return (
+          <g fill={color} fillRule="evenodd">
+            {/* Chamber's signature aristocratic golden sniper: skeletonized frame, elongated fluted barrel & sculpted scope */}
+            <path d="M4 15 L25 14 L32 11 L73 11 L78 13 L110 13 L113 10.8 L118 11.5 L118 17.5 L113 18.2 L110 16.2 L85 16.2 L82 19.5 L65 19.5 L62 21.5 L49 21.5 L46 26.5 L38 26.5 L35 35.5 L28 35.5 L31 22.5 L23 22.5 L19 26.5 L4 26.5 Z M8 17.5 L22 17.5 L20.5 22 L8 22 Z M40 22 L45.5 22 L44.5 24.8 L39.5 24.8 Z M88 13.8 L95 13.8 L95 15.3 L88 15.3 Z M98 13.8 L105 13.8 L105 15.3 L98 15.3 Z" />
+            {/* Aristocratic slim golden 5-rd magazine */}
+            <polygon points="54,21.5 63.5,21.5 62,31 53,31" />
+            {/* Sleek elevated Art-Deco gilded sniper optic */}
+            <path d="M36 5.5 L43 4.2 L65 4.2 L72 3.2 L71 9.5 L65 8.8 L43 8.8 L36 7.8 Z M46 5.6 L61 5.6 L61 7.4 L46 7.4 Z" />
+            <polygon points="43,8.8 46.5,8.8 45.5,11.4 42,11.4" />
+            <polygon points="59,8.8 62.5,8.8 61.5,11.4 58,11.4" />
+          </g>
+        );
     }
   };
 
@@ -247,7 +276,7 @@ export interface AgentPortraitSvgProps {
 }
 
 /**
- * 5 stylized VALORANT tactical character head-and-shoulders portraits
+ * 8 stylized VALORANT tactical character head-and-shoulders portraits
  * with layered cel-shading, directional rim light, expressive facial planes, eyes/visors, hair & collars.
  */
 export function AgentPortraitSvg({ agent, size = 48, className }: AgentPortraitSvgProps) {
@@ -705,6 +734,411 @@ export function AgentPortraitSvg({ agent, size = 48, className }: AgentPortraitS
             <polygon points="8,2 78,2 78,72 72,78 2,78 2,8" fill="none" stroke="#34d399" strokeWidth="2.2" />
           </>
         );
+
+      case 'reyna':
+        return (
+          <>
+            <defs>
+              <linearGradient id={bgId} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#140524" />
+                <stop offset="55%" stopColor="#4c1d95" />
+                <stop offset="100%" stopColor="#2e0a3d" />
+              </linearGradient>
+              <linearGradient id={rimId} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#f5d0fe" />
+                <stop offset="55%" stopColor="#e879f9" />
+                <stop offset="100%" stopColor="#9333ea" />
+              </linearGradient>
+              <clipPath id={clipId}>
+                <polygon points="8,2 78,2 78,72 72,78 2,78 2,8" />
+              </clipPath>
+            </defs>
+            <g clipPath={`url(#${clipId})`}>
+              <rect width="80" height="80" fill={`url(#${bgId})`} />
+              {/* Luminous amethyst soul aura & sweeping magenta energy slashes */}
+              <circle cx="42" cy="34" r="27" fill="#c084fc" opacity="0.2" />
+              <path d="M-2 60 L66 10 L72 15 L4 66 Z" fill="#e879f9" opacity="0.16" />
+              <circle cx="15" cy="22" r="2.2" fill="#f0abfc" opacity="0.82" />
+              <circle cx="66" cy="28" r="1.7" fill="#e879f9" opacity="0.85" />
+
+              {/* Sweeping voluminous jet-black hair behind shoulders with luminous magenta-violet tips */}
+              <path
+                d="M19 30 C16 44 13 60 15 74 L28 70 L30 42 Z M60 28 C66 42 68 58 65 74 L52 70 L50 42 Z"
+                fill="#11091f"
+              />
+              {/* Bright magenta-violet dyed hair tips */}
+              <path d="M14 57 C13 64 14 70 16 76 L24 72 C22 66 22 60 23 55 Z" fill="#d946ef" opacity="0.9" />
+              <path d="M66 56 C67 63 66 70 63 76 L56 71 C58 65 58 60 57 54 Z" fill="#c084fc" opacity="0.92" />
+              <path d="M16 64 L22 73 L17 75 Z" fill="#f5d0fe" opacity="0.7" />
+              <path d="M63 63 L58 72 L63 74 Z" fill="#f0abfc" opacity="0.7" />
+
+              {/* Sleek violet-black tactical suit & flared high Empress collar */}
+              <path d="M7 80 L16 58 L29 53 L51 53 L64 58 L73 80 Z" fill="#180a29" />
+              {/* High structured violet-black collar blades */}
+              <polygon points="20,58 27,45 35,58 26,64" fill="#2e1065" stroke="#a855f7" strokeWidth="0.9" />
+              <polygon points="60,58 53,45 45,58 54,64" fill="#2e1065" stroke="#a855f7" strokeWidth="0.9" />
+              {/* Glowing violet chest lattice & soul core */}
+              <polygon points="33,57 47,57 43,75 37,75" fill="#4c1d95" />
+              <polygon points="40,60 44.5,66 40,72 35.5,66" fill="#e879f9" />
+              <polygon points="40,62.5 42.3,66 40,69.5 37.7,66" fill="#fdf4ff" />
+
+              {/* Neck & sculpted confident tan-olive face */}
+              <path d="M34.5 49 L45.5 49 L44.5 58 L35.5 58 Z" fill="#c28865" />
+              <path
+                d="M27 29 C27 20 33 17 40 17 C47 17 53 20 53 29 L51.5 42 C50.2 48 45.2 52.5 40 53.5 C34.8 52.5 29.8 48 28.5 42 Z"
+                fill="#dca17c"
+              />
+              {/* Cel cheek shadow & glowing magenta rim highlight */}
+              <path
+                d="M27.5 32 L29.5 43 C31.5 48 35.5 51.5 40 52.8 C34 51.5 29.5 47.5 28.5 42 Z"
+                fill="#b47855"
+              />
+              <path
+                d="M52 29 C52 36 50.8 43 47 48.5"
+                fill="none"
+                stroke="#f0abfc"
+                strokeWidth="1.3"
+                opacity="0.7"
+              />
+
+              {/* Signature gold hoop/drop earrings */}
+              <circle cx="26.2" cy="43.5" r="2.7" fill="none" stroke="#fbbf24" strokeWidth="1.5" />
+              <circle cx="26.2" cy="46.8" r="1.2" fill="#fef08a" />
+              <circle cx="53.8" cy="43.5" r="2.7" fill="none" stroke="#fbbf24" strokeWidth="1.5" />
+              <circle cx="53.8" cy="46.8" r="1.2" fill="#fef08a" />
+
+              {/* Fierce arched brows & glowing luminous purple eyes with winged liner */}
+              <polygon points="29.5,31.5 38,33.2 37,34.8 30,33.4" fill="#180a29" />
+              <polygon points="50.5,31.5 42,33.2 43,34.8 50,33.4" fill="#180a29" />
+              {/* Luminous purple eye aura */}
+              <ellipse cx="34.5" cy="36" rx="3.8" ry="2.2" fill="#d946ef" opacity="0.34" />
+              <ellipse cx="45.5" cy="36" rx="3.8" ry="2.2" fill="#d946ef" opacity="0.34" />
+              {/* Sharp cat-eye liner & glowing violet irises */}
+              <path d="M30.5 35.2 L38 35.8 L36.6 37.2 L31.8 36.8 Z" fill="#2e1065" />
+              <path d="M49.5 35.2 L42 35.8 L43.4 37.2 L48.2 36.8 Z" fill="#2e1065" />
+              <ellipse cx="34.6" cy="36" rx="2.4" ry="1.45" fill="#f5d0fe" />
+              <ellipse cx="45.4" cy="36" rx="2.4" ry="1.45" fill="#f5d0fe" />
+              <circle cx="34.9" cy="36" r="1.25" fill="#c026d3" />
+              <circle cx="45.1" cy="36" r="1.25" fill="#c026d3" />
+              <circle cx="35.3" cy="35.6" r="0.55" fill="#ffffff" />
+              <circle cx="45.5" cy="35.6" r="0.55" fill="#ffffff" />
+              {/* Sculpted nose & fierce plum-toned smirk */}
+              <path
+                d="M40 36.5 L39.2 41.6 L41 41.8"
+                fill="none"
+                stroke="#a56c4b"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+              />
+              <path
+                d="M35.8 45.8 Q40.5 47.6 45 44.8"
+                fill="none"
+                stroke="#86198f"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+
+              {/* Sweeping asymmetrical obsidian-black crown bangs with violet highlight */}
+              <path
+                d="M23 36 C22 19 30 11 42 11 C53 11 58 20 57 38 L53 31 C51 23 47 20 41 21 L34 27 L31 23 L26 36 Z"
+                fill="#11091f"
+              />
+              <path
+                d="M27 21 C34 14 45 13 53 20"
+                fill="none"
+                stroke={`url(#${rimId})`}
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                opacity="0.85"
+              />
+              {/* Front swept magenta highlight lock */}
+              <path d="M51 24 C55 31 56 39 54 46 C58 41 59 32 56 24 Z" fill="#c084fc" opacity="0.85" />
+            </g>
+            <polygon points="8,2 78,2 78,72 72,78 2,78 2,8" fill="none" stroke="#c084fc" strokeWidth="2.2" />
+          </>
+        );
+
+      case 'brimstone':
+        return (
+          <>
+            <defs>
+              <linearGradient id={bgId} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#261006" />
+                <stop offset="55%" stopColor="#7c2d12" />
+                <stop offset="100%" stopColor="#1c1917" />
+              </linearGradient>
+              <linearGradient id={rimId} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#fdba74" />
+                <stop offset="100%" stopColor="#ea580c" />
+              </linearGradient>
+              <clipPath id={clipId}>
+                <polygon points="8,2 78,2 78,72 72,78 2,78 2,8" />
+              </clipPath>
+            </defs>
+            <g clipPath={`url(#${clipId})`}>
+              <rect width="80" height="80" fill={`url(#${bgId})`} />
+              {/* Tactical orbital radar rings */}
+              <circle cx="40" cy="36" r="29" fill="none" stroke="#f97316" strokeWidth="1.1" opacity="0.24" />
+              <circle
+                cx="40"
+                cy="36"
+                r="20"
+                fill="none"
+                stroke="#fbbf24"
+                strokeWidth="1"
+                strokeDasharray="4 3"
+                opacity="0.22"
+              />
+
+              {/* Thick slate armored shoulder pauldrons & veteran tactical vest */}
+              <path d="M4 80 L11 56 L26 50 L54 50 L69 56 L76 80 Z" fill="#1e293b" />
+              {/* Heavy beveled armored shoulder plates */}
+              <polygon
+                points="6,80 12,56 26,52 28,67 19,80"
+                fill="#334155"
+                stroke="#475569"
+                strokeWidth="1"
+              />
+              <polygon
+                points="74,80 68,56 54,52 52,67 61,80"
+                fill="#334155"
+                stroke="#475569"
+                strokeWidth="1"
+              />
+              {/* Thick tactical padded slate collar */}
+              <polygon points="20,55 28,46 37,57 26,64" fill="#475569" />
+              <polygon points="60,55 52,46 43,57 54,64" fill="#475569" />
+              {/* Signature orange tactical chest straps & commander chevron */}
+              <polygon points="27,57 34,57 37,79 30,79" fill="#ea580c" />
+              <polygon points="53,57 46,57 43,79 50,79" fill="#ea580c" />
+              <rect x="35" y="61" width="10" height="19" fill="#0f172a" />
+              <rect x="37" y="64" width="6" height="2.4" rx="0.8" fill="#fbbf24" />
+
+              {/* Broad rugged neck & strong square commander jawline */}
+              <path d="M32 49 L48 49 L47 59 L33 59 Z" fill="#bf8d6b" />
+              <path
+                d="M25 28 C25 20 32 18 40 18 C48 18 55 20 55 28 L54 43 L49 52 L40 55 L31 52 L26 43 Z"
+                fill="#d6a481"
+              />
+              {/* Weathered left cheek shadow & warm amber rim */}
+              <path d="M26 30 L28 43 L32 51 L40 54 L31 52 L26 43 Z" fill="#b4805e" />
+
+              {/* Trimmed veteran grey beard & strong mustache */}
+              <path
+                d="M26 39 C27 46 31 53 40 55.5 C49 53 53 46 54 39 L51 40 C50 45 47 48 44 48.5 L40 46.5 L36 48.5 C33 48 30 45 29 40 Z"
+                fill="#475569"
+              />
+              <path
+                d="M28 43 C30 49 34 53 40 54.5 C46 53 50 49 52 43 L49 45 C47 48 44 50 40 50.5 C36 50 33 48 31 45 Z"
+                fill="#64748b"
+              />
+              {/* Salt-and-pepper beard highlight streaks */}
+              <path d="M33 48 L36 52 M47 48 L44 52 M40 49 L40 53.5" stroke="#94a3b8" strokeWidth="1.3" />
+              {/* Trimmed grey mustache & stern jaw mouth */}
+              <path d="M33.5 44.5 Q40 41.5 46.5 44.5 Q43 46.2 40 45.4 Q37 46.2 33.5 44.5 Z" fill="#64748b" />
+              <line
+                x1="36.5"
+                y1="47.2"
+                x2="43.5"
+                y2="47.2"
+                stroke="#1e293b"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+
+              {/* Stern veteran furrowed brows & steely determined eyes */}
+              <path d="M29.5 31.5 L38 33" stroke="#475569" strokeWidth="2.3" strokeLinecap="round" />
+              <path d="M50.5 31.5 L42 33" stroke="#475569" strokeWidth="2.3" strokeLinecap="round" />
+              <ellipse cx="34.3" cy="35.3" rx="2.3" ry="1.35" fill="#f8fafc" />
+              <ellipse cx="45.7" cy="35.3" rx="2.3" ry="1.35" fill="#f8fafc" />
+              <circle cx="34.5" cy="35.3" r="1.2" fill="#1e3a5f" />
+              <circle cx="45.5" cy="35.3" r="1.2" fill="#1e3a5f" />
+              {/* Rugged nose */}
+              <path
+                d="M40 34.5 L39.2 40.5 L41.5 40.8"
+                fill="none"
+                stroke="#9c6b4b"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+
+              {/* Iconic bright-orange tactical beret tilted over brow with gleaming gold emblem */}
+              <path d="M20 26 C18 16 28 8 44 9 C56 10 62 17 59 27 C52 24 38 23 24 27 Z" fill="#f97316" />
+              <path
+                d="M23 23 C25 14 35 10 47 11 C54 12 58 16 58 22 C49 17 34 17 23 23 Z"
+                fill="#fb923c"
+                opacity="0.78"
+              />
+              {/* Dark tactical beret band */}
+              <path d="M23 26.5 C34 23 48 23 57 26.8 L56 29.5 C47 26.2 34 26.2 24 29.2 Z" fill="#1c1917" />
+              {/* Gleaming gold military emblem pinned on beret */}
+              <polygon points="34,16 37.5,18.5 36.2,22.2 31.8,22.2 30.5,18.5" fill="#fbbf24" />
+              <circle cx="34" cy="19.3" r="1.2" fill="#fef9c3" />
+              {/* Bright rim edge on beret */}
+              <path
+                d="M22 20 C25 11 36 8.5 49 10.5"
+                fill="none"
+                stroke={`url(#${rimId})`}
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            </g>
+            <polygon points="8,2 78,2 78,72 72,78 2,78 2,8" fill="none" stroke="#f97316" strokeWidth="2.2" />
+          </>
+        );
+
+      case 'chamber':
+        return (
+          <>
+            <defs>
+              <linearGradient id={bgId} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#09101f" />
+                <stop offset="55%" stopColor="#1e293b" />
+                <stop offset="100%" stopColor="#2e230d" />
+              </linearGradient>
+              <linearGradient id={rimId} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#fef08a" />
+                <stop offset="100%" stopColor="#eab308" />
+              </linearGradient>
+              <clipPath id={clipId}>
+                <polygon points="8,2 78,2 78,72 72,78 2,78 2,8" />
+              </clipPath>
+            </defs>
+            <g clipPath={`url(#${clipId})`}>
+              <rect width="80" height="80" fill={`url(#${bgId})`} />
+              {/* Aristocratic Art-Deco gold geometric diamond lines */}
+              <polygon
+                points="40,5 73,38 40,71 7,38"
+                fill="none"
+                stroke="#eab308"
+                strokeWidth="1.1"
+                opacity="0.24"
+              />
+              <line x1="8" y1="16" x2="26" y2="16" stroke="#facc15" strokeWidth="1" opacity="0.32" />
+              <line x1="54" y1="64" x2="72" y2="64" stroke="#facc15" strokeWidth="1" opacity="0.32" />
+
+              {/* Tailored navy waistcoat, gold-piped lapels, crisp ivory shirt & gleaming gold tie */}
+              <path d="M7 80 L15 57 L29 52 L51 52 L65 57 L73 80 Z" fill="#172554" />
+              {/* Navy waistcoat tailored shoulder & vest lapels */}
+              <polygon points="10,80 17,57 31,53 38,76 22,80" fill="#1e293b" />
+              <polygon points="70,80 63,57 49,53 42,76 58,80" fill="#1e293b" />
+              {/* Gold tailored piping along waistcoat lapels */}
+              <path d="M29 54 L38 75 M51 54 L42 75" stroke="#eab308" strokeWidth="1.4" />
+              {/* Crisp ivory collared dress shirt */}
+              <polygon points="31,52 49,52 44,75 36,75" fill="#f8fafc" />
+              <polygon points="31,52 38,57 34,62 29,56" fill="#e2e8f0" />
+              <polygon points="49,52 42,57 46,62 51,56" fill="#e2e8f0" />
+              {/* Signature gleaming gold tie */}
+              <polygon points="37.8,56 42.2,56 41.2,59.5 38.8,59.5" fill="#ca8a04" />
+              <polygon points="38.8,59.5 41.2,59.5 42.6,76 40,79 37.4,76" fill={`url(#${rimId})`} />
+
+              {/* Neck with subtle gold circuit filigree accent & angular aristocratic face */}
+              <path d="M35 49 L45 49 L44.5 57 L35.5 57 Z" fill="#d9b092" />
+              <line
+                x1="36.5"
+                y1="51.5"
+                x2="38.5"
+                y2="55.5"
+                stroke="#facc15"
+                strokeWidth="0.9"
+                opacity="0.85"
+              />
+              <path
+                d="M27.5 29 C27.5 20 33 17 40 17 C47 17 52.5 20 52.5 29 L51.2 42 L47 50 L40 53.5 L33 50 L28.8 42 Z"
+                fill="#ecc5a8"
+              />
+              {/* Refined cel shading on left cheek */}
+              <path d="M28 31 L30 42 L34 49.5 L40 52.5 L33 50 L28.8 42 Z" fill="#d2a586" />
+              {/* Chamber's signature golden cheek-line accent */}
+              <path
+                d="M47 41.5 L50.2 43.2 L48.5 46.5"
+                fill="none"
+                stroke="#eab308"
+                strokeWidth="1.1"
+                opacity="0.9"
+              />
+
+              {/* Poised aristocratic brows & focused eyes */}
+              <path d="M30.5 31.8 L37.6 32.4" stroke="#292524" strokeWidth="1.6" strokeLinecap="round" />
+              <path d="M42.4 32.4 L49.5 31.6" stroke="#292524" strokeWidth="1.6" strokeLinecap="round" />
+              <ellipse cx="34.5" cy="35.3" rx="2.3" ry="1.35" fill="#ffffff" />
+              <ellipse cx="45.5" cy="35.3" rx="2.3" ry="1.35" fill="#ffffff" />
+              <circle cx="34.7" cy="35.3" r="1.2" fill="#334155" />
+              <circle cx="45.3" cy="35.3" r="1.2" fill="#334155" />
+
+              {/* Iconic golden-rimmed rectangular glasses with subtle specular tint */}
+              <rect
+                x="29.4"
+                y="32.8"
+                width="9.4"
+                height="5.2"
+                rx="0.9"
+                fill="#fef08a"
+                fillOpacity="0.16"
+                stroke="#facc15"
+                strokeWidth="1.35"
+              />
+              <rect
+                x="41.2"
+                y="32.8"
+                width="9.4"
+                height="5.2"
+                rx="0.9"
+                fill="#fef08a"
+                fillOpacity="0.16"
+                stroke="#facc15"
+                strokeWidth="1.35"
+              />
+              <line x1="38.8" y1="35" x2="41.2" y2="35" stroke="#facc15" strokeWidth="1.3" />
+              <line x1="27.6" y1="34.6" x2="29.4" y2="34.6" stroke="#eab308" strokeWidth="1.1" />
+              <line x1="50.6" y1="34.6" x2="52.4" y2="34.6" stroke="#eab308" strokeWidth="1.1" />
+              {/* Diagonal glass lens glint */}
+              <line
+                x1="31.2"
+                y1="33.7"
+                x2="33.4"
+                y2="37.1"
+                stroke="#ffffff"
+                strokeWidth="0.9"
+                opacity="0.65"
+              />
+              <line x1="43" y1="33.7" x2="45.2" y2="37.1" stroke="#ffffff" strokeWidth="0.9" opacity="0.65" />
+
+              {/* Refined nose & suave French half-smirk */}
+              <path
+                d="M40 36.2 L39.5 41.4 L41.1 41.7"
+                fill="none"
+                stroke="#bc8c6d"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+              />
+              <path
+                d="M36.4 45.8 Q40.6 46.8 44.6 44.8"
+                fill="none"
+                stroke="#8f5846"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+
+              {/* Slicked-back aristocratic espresso-brown hair with sharp side part */}
+              <path
+                d="M25.5 33 C24 20 30 11.5 41 11.5 C51.5 11.5 56 19 54.5 33 L52 27 C50.5 21.5 45.5 19.5 39 20 L34 22.5 L28 24.5 Z"
+                fill="#292524"
+              />
+              <path d="M29 18 C36 13.5 46 13.5 52 19 C45 16.5 36 17 30 21 Z" fill="#57534e" opacity="0.7" />
+              {/* Crisp golden rim glint across slicked hair */}
+              <path
+                d="M28 17.5 C34 12.2 44 11.5 51.5 16"
+                fill="none"
+                stroke={`url(#${rimId})`}
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                opacity="0.78"
+              />
+            </g>
+            <polygon points="8,2 78,2 78,72 72,78 2,78 2,8" fill="none" stroke="#eab308" strokeWidth="2.2" />
+          </>
+        );
     }
   };
 
@@ -730,7 +1164,7 @@ export interface AbilityIconSvgProps {
 }
 
 /**
- * 20 crisp minimalist Riot-style geometric ability icons (5 Agents × C / Q / E / X).
+ * 32 crisp minimalist Riot-style geometric ability icons (8 Agents × C / Q / E / X).
  */
 export function AbilityIconSvg({ agent, slot, size = 24, color = 'currentColor' }: AbilityIconSvgProps) {
   const renderGlyph = () => {
@@ -938,6 +1372,198 @@ export function AbilityIconSvg({ agent, slot, size = 24, color = 'currentColor' 
                 <path d="M11 14 C13 12.5 19 12.5 21 14 L23 23 L19 22 L18 28 L14 28 L13 22 L9 23 Z" />
                 <path d="M4 13 C6 17 8 19 10 20 L8 15 Z" />
                 <path d="M28 13 C26 17 24 19 22 20 L24 15 Z" />
+              </g>
+            );
+        }
+        break;
+
+      case 'reyna':
+        switch (slot) {
+          case 'C':
+            // Leer — glaring horned demonic eye with vertical slit pupil
+            return (
+              <g fill={color} fillRule="evenodd">
+                {/* Twin swept upper horns */}
+                <path d="M5 10 L11 12.5 L8 16 L3 14 Z M27 10 L21 12.5 L24 16 L29 14 Z" />
+                {/* Glaring almond eye frame with glowing ring cutout */}
+                <path d="M4 18 C8.5 11.5 13 9.5 16 9.5 C19 9.5 23.5 11.5 28 18 C23.5 24 19 26 16 26 C13 26 8.5 24 4 18 Z M16 12.8 A5 5 0 1 0 16 22.8 A5 5 0 1 0 16 12.8 Z" />
+                {/* Razor vertical demonic slit pupil */}
+                <polygon points="16,13.4 17.7,17.8 16,22.2 14.3,17.8" />
+                {/* Upper flare spike */}
+                <polygon points="16,4 17.8,8.5 14.2,8.5" />
+              </g>
+            );
+          case 'Q':
+            // Devour — swirling Soul Orb devour vortex
+            return (
+              <g fill="none" stroke={color} strokeWidth="2.1" strokeLinecap="round">
+                <circle cx="16" cy="16" r="4.2" fill={color} stroke="none" />
+                <path d="M16 4 C23 4 28 9.5 27 16.5" />
+                <path d="M27.5 19 C25.5 25.5 19 29 12.5 27" />
+                <path d="M10 26.5 C4.5 23.5 3 16 6.5 10" />
+                <polygon points="16,2.5 19.5,5.5 14.5,6.5" fill={color} stroke="none" />
+                <polygon points="28,21 24.5,22 25.8,17.5" fill={color} stroke="none" />
+                <polygon points="5.2,9 9.2,8.8 7.5,12.8" fill={color} stroke="none" />
+              </g>
+            );
+          case 'E':
+            // Dismiss — phasing diamond spirit silhouette dissolving into echo streaks
+            return (
+              <g fill={color} fillRule="evenodd">
+                <path d="M18 4 L27 16 L18 28 L11 16 Z M18 10.5 L22 16 L18 21.5 L14.5 16 Z" />
+                {/* Horizontal phase-shift trail bars */}
+                <polygon points="3,9.5 12,9.5 10.5,12 3,12" />
+                <polygon points="5.5,14.8 11,14.8 10,17.2 5.5,17.2" />
+                <polygon points="3,20 12,20 10.5,22.5 3,22.5" />
+              </g>
+            );
+          case 'X':
+            // Empress — crowned demonic Empress emblem
+            return (
+              <g fill={color} fillRule="evenodd">
+                {/* Three-spiked Empress crown */}
+                <polygon points="6,13 8.5,5.5 13.5,10 16,3.5 18.5,10 23.5,5.5 26,13" />
+                {/* Fierce demonic crest face with glaring eye cutouts & fangs */}
+                <path d="M7.5 15 L24.5 15 L23 23.5 L16 29 L9 23.5 Z M10.5 18 L14.8 19.6 L13.8 21.5 L10.8 20.5 Z M21.5 18 L17.2 19.6 L18.2 21.5 L21.2 20.5 Z" />
+              </g>
+            );
+        }
+        break;
+
+      case 'brimstone':
+        switch (slot) {
+          case 'C':
+            // Stim Beacon — pulsing radio Stim Beacon
+            return (
+              <g fill={color}>
+                {/* Pulsing radio waves */}
+                <path
+                  d="M9.5 12.5 A8.5 8.5 0 0 1 22.5 12.5"
+                  fill="none"
+                  stroke={color}
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M5.5 9 A13.5 13.5 0 0 1 26.5 9"
+                  fill="none"
+                  stroke={color}
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                />
+                {/* Beacon emitter spire & grounded tactical base */}
+                <circle cx="16" cy="14" r="2.6" />
+                <rect x="14.6" y="16" width="2.8" height="6" />
+                <polygon points="8,22 24,22 27,27.5 5,27.5" />
+              </g>
+            );
+          case 'Q':
+            // Incendiary — angled fiery grenade/flame shell
+            return (
+              <g fill={color} fillRule="evenodd">
+                {/* Angled grenade canister body */}
+                <path d="M5 22 L14 13 L20 19 L11 28 C9 29 4 24 5 22 Z M10.5 19 L13.5 16 L16.5 19 L13.5 22 Z" />
+                {/* Erupting incendiary flame plume */}
+                <path d="M17 11 C17.5 7 21 5 22 3 C23 6 26 7 26.5 11 C27 14 24.5 16.5 22 17 C20 16.5 17 14 17 11 Z" />
+                <polygon points="24,18 28.5,16.5 26,20.5" />
+              </g>
+            );
+          case 'E':
+            // Sky Smoke — triple descending orbital Sky Smoke domes
+            return (
+              <g fill={color}>
+                {/* Descending orbital drop indicators */}
+                <rect x="15" y="3" width="2" height="5.5" rx="0.8" />
+                <rect x="8.5" y="5" width="2" height="4.5" rx="0.8" />
+                <rect x="21.5" y="5" width="2" height="4.5" rx="0.8" />
+                {/* Three overlapping solid tactical smoke domes */}
+                <circle cx="16" cy="15.5" r="5.5" />
+                <circle cx="9.5" cy="21" r="5" />
+                <circle cx="22.5" cy="21" r="5" />
+                <rect x="7" y="21" width="18" height="5" />
+              </g>
+            );
+          case 'X':
+            // Orbital Strike — massive descending orbital sky laser beam
+            return (
+              <g fill={color}>
+                {/* Colossal descending orbital beam */}
+                <polygon points="11.5,2 20.5,2 22,22 10,22" />
+                {/* Flanking energy shock lines */}
+                <rect x="7" y="5" width="2" height="13" rx="0.8" opacity="0.82" />
+                <rect x="23" y="5" width="2" height="13" rx="0.8" opacity="0.82" />
+                {/* Ground blast shockwave ring */}
+                <ellipse cx="16" cy="24.5" rx="12.5" ry="4" fill="none" stroke={color} strokeWidth="2.2" />
+                <ellipse cx="16" cy="24.5" rx="6.5" ry="2" />
+              </g>
+            );
+        }
+        break;
+
+      case 'chamber':
+        switch (slot) {
+          case 'C':
+            // Trademark — scanning mechanical spider-eye sensor
+            return (
+              <g fill={color} fillRule="evenodd">
+                {/* Overhead detection radar arc */}
+                <path
+                  d="M9 8.5 A10 10 0 0 1 23 8.5"
+                  fill="none"
+                  stroke={color}
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                />
+                {/* Central mechanical optic sphere */}
+                <path d="M16 11 A5.8 5.8 0 1 0 16 22.6 A5.8 5.8 0 1 0 16 11 Z M16 14.3 A2.5 2.5 0 1 1 16 19.3 A2.5 2.5 0 1 1 16 14.3 Z" />
+                <circle cx="16" cy="16.8" r="1.2" />
+                {/* Four angled mechanical spider legs */}
+                <path
+                  d="M11 19 L5 23 L4 27 M21 19 L27 23 L28 27 M13 22 L10 27.5 M19 22 L22 27.5"
+                  fill="none"
+                  stroke={color}
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </g>
+            );
+          case 'Q':
+            // Headhunter — heavy gold-etched revolver/pistol glyph
+            return (
+              <g fill={color} fillRule="evenodd">
+                <path d="M4 11 L28 11 L28 15.5 L24 17 L15 17 L13.5 21 L10.5 21 L9 27 L4.5 27 L6.5 17.5 L4 15.5 Z M10.5 17 L13.5 17 L12.8 19.5 L10 19.5 Z" />
+                {/* Crisp reflex sight notch & precision top bar */}
+                <rect x="8.5" y="8" width="6" height="2" rx="0.5" />
+                <polygon points="18,18.5 25,18.5 23.5,21 17,21" />
+              </g>
+            );
+          case 'E':
+            // Rendezvous — crisp geometric teleport anchor crest
+            return (
+              <g fill="none" stroke={color} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                {/* Outer Art-Deco anchor diamond */}
+                <polygon points="16,3.5 25.5,14 16,24.5 6.5,14" />
+                {/* Inner radiant anchor core */}
+                <polygon points="16,9.5 20,14 16,18.5 12,14" fill={color} stroke="none" />
+                {/* Grounded anchor teleport ring */}
+                <path d="M6 25.5 Q16 30 26 25.5" />
+                <line x1="16" y1="24.5" x2="16" y2="28" />
+              </g>
+            );
+          case 'X':
+            // Tour De Force — sleek gold crosshair sniper emblem
+            return (
+              <g fill="none" stroke={color} strokeWidth="2" strokeLinecap="round">
+                {/* Precision sniper scope ring */}
+                <circle cx="16" cy="16" r="9.5" />
+                {/* Cardinal precision reticle ticks */}
+                <line x1="16" y1="2.5" x2="16" y2="8.5" />
+                <line x1="16" y1="23.5" x2="16" y2="29.5" />
+                <line x1="2.5" y1="16" x2="8.5" y2="16" />
+                <line x1="23.5" y1="16" x2="29.5" y2="16" />
+                {/* Central gilded diamond kill-mark */}
+                <polygon points="16,11.5 20.5,16 16,20.5 11.5,16" fill={color} stroke="none" />
               </g>
             );
         }

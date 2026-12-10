@@ -112,6 +112,19 @@
   color: #ffffff;
 }
 
+.val-btn.is-amber {
+  background: linear-gradient(135deg, #ea580c 0%, #f59e0b 100%);
+  border-color: #fde047;
+  color: #14110c;
+  box-shadow: 0 6px 20px rgba(249, 115, 22, 0.36);
+}
+
+.val-btn.is-amber:hover:not(:disabled) {
+  background: linear-gradient(135deg, #f97316 0%, #fbbf24 100%);
+  border-color: #ffffff;
+  color: #090705;
+}
+
 .val-btn.is-ghost {
   background: rgba(15, 25, 35, 0.88);
   border-color: rgba(236, 232, 225, 0.24);
@@ -953,7 +966,7 @@
   color: #fef08a;
 }
 
-/* Bottom Center: Lock-In CTA + 5-Agent Square Portrait Bar */
+/* Bottom Center: Lock-In CTA + Compact 8-Agent Square Portrait Bar */
 .val-select-bottom-dock {
   position: relative;
   z-index: 3;
@@ -962,6 +975,7 @@
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  max-width: 100%;
 }
 
 .val-lockin-btn {
@@ -973,18 +987,22 @@
 
 .val-agent-portrait-dock {
   display: flex;
+  flex-wrap: nowrap;
   align-items: stretch;
   justify-content: center;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: 6px;
+  padding: 5px 8px;
+  max-width: 100%;
   background: rgba(11, 18, 26, 0.88);
   border: 1px solid var(--val-border);
 }
 
 .val-agent-card {
   position: relative;
-  width: 82px;
-  padding: 6px 5px 5px;
+  width: 66px;
+  height: 78px;
+  flex-shrink: 0;
+  padding: 4px 3px 4px;
   background: #14212e;
   border: 1px solid rgba(236, 232, 225, 0.16);
   color: var(--val-alabaster);
@@ -992,7 +1010,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  justify-content: space-between;
+  gap: 2px;
   transition:
     transform 110ms ease,
     border-color 110ms ease,
@@ -1008,7 +1027,7 @@
 .val-agent-card.is-picked {
   border-color: var(--val-crimson);
   background: linear-gradient(180deg, rgba(255, 70, 85, 0.28) 0%, #162433 100%);
-  box-shadow: inset 0 3px 0 var(--val-crimson);
+  box-shadow: inset 0 2.5px 0 var(--val-crimson);
 }
 
 .val-agent-card.is-taken {
@@ -1017,26 +1036,41 @@
 }
 
 .val-agent-card-portrait {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   background: #0c141d;
   border: 1px solid rgba(236, 232, 225, 0.12);
+  flex-shrink: 0;
 }
 
 .val-agent-card-name {
-  font-size: 10.5px;
+  font-size: 9px;
   font-weight: 900;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: #ffffff;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.1;
 }
 
-.val-agent-card-role {
-  font-size: 8.5px;
-  font-weight: 800;
+.val-agent-card-role-bar {
+  width: 100%;
+  height: 3px;
+  flex-shrink: 0;
+}
+
+.val-agent-card-taken-tag {
+  font-size: 7.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+  color: #ff8f98;
+  line-height: 1;
 }
 
 /* ==========================================================================
@@ -1720,17 +1754,139 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 10;
+  z-index: 9;
 }
 
 .val-fx-smoke.is-omen {
-  background: radial-gradient(circle at 50% 50%, rgba(67, 36, 122, 0.24) 24%, rgba(30, 17, 62, 0.84) 100%);
-  box-shadow: inset 0 0 85px rgba(139, 92, 246, 0.65);
+  background: radial-gradient(circle at 50% 50%, rgba(67, 36, 122, 0.22) 26%, rgba(30, 17, 62, 0.78) 100%);
+  box-shadow: inset 0 0 85px rgba(139, 92, 246, 0.6);
 }
 
 .val-fx-smoke.is-jett {
-  background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.2) 24%, rgba(15, 42, 62, 0.82) 100%);
-  box-shadow: inset 0 0 85px rgba(56, 189, 248, 0.55);
+  background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.18) 26%, rgba(15, 42, 62, 0.76) 100%);
+  box-shadow: inset 0 0 85px rgba(56, 189, 248, 0.5);
+}
+
+/* 100% Opaque Solid Smoke & Smoke-Wall Membrane Crossing Blind (ZERO backdrop-filter!) */
+.val-fx-smoke-membrane {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  will-change: opacity;
+}
+
+.val-fx-smoke-membrane.is-brimstone {
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(64, 43, 28, 0.99) 0%,
+    rgba(39, 26, 17, 1) 46%,
+    rgba(18, 12, 9, 1) 100%
+  );
+  box-shadow: inset 0 0 96px rgba(249, 115, 22, 0.36);
+}
+
+.val-fx-smoke-membrane.is-omen {
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(36, 17, 78, 0.99) 0%,
+    rgba(20, 9, 48, 1) 48%,
+    rgba(9, 4, 24, 1) 100%
+  );
+  box-shadow: inset 0 0 100px rgba(139, 92, 246, 0.58);
+}
+
+.val-fx-smoke-membrane.is-jett {
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(154, 204, 224, 0.98) 0%,
+    rgba(64, 106, 130, 1) 50%,
+    rgba(24, 48, 64, 1) 100%
+  );
+  box-shadow: inset 0 0 96px rgba(56, 189, 248, 0.48);
+}
+
+/* Omen [C] Shrouded Step Swirling Dark-Violet Shadow-Pull Vignette */
+.val-fx-omen-tp {
+  position: absolute;
+  inset: -10%;
+  pointer-events: none;
+  z-index: 11;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(22, 10, 48, 0.08) 12%,
+    rgba(36, 14, 78, 0.72) 48%,
+    rgba(10, 4, 26, 0.97) 78%
+  );
+  box-shadow: inset 0 0 130px rgba(124, 58, 237, 0.85);
+  overflow: hidden;
+  will-change: transform, opacity;
+}
+
+.val-fx-omen-tp-swirl {
+  position: absolute;
+  inset: -25%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(139, 92, 246, 0.24) 0deg 18deg,
+    transparent 18deg 45deg,
+    rgba(46, 16, 101, 0.34) 45deg 68deg,
+    transparent 68deg 90deg
+  );
+  animation: valOmenSwirl 1.15s linear infinite;
+}
+
+@keyframes valOmenSwirl {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Reyna Status Auras: Empress / Devour / Dismiss Intangible */
+.val-fx-reyna-empress {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+  box-shadow:
+    inset 0 0 76px rgba(217, 70, 239, 0.4),
+    inset 0 0 24px rgba(255, 70, 85, 0.34);
+  animation: valEmpressPulse 1.3s ease-in-out infinite alternate;
+}
+
+@keyframes valEmpressPulse {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.val-fx-reyna-devour {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+  box-shadow: inset 0 0 68px rgba(232, 121, 249, 0.56);
+  animation: valEmpressPulse 0.6s ease-in-out infinite alternate;
+}
+
+.val-fx-reyna-dismiss {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(88, 28, 135, 0.08) 24%,
+    rgba(46, 16, 101, 0.56) 62%,
+    rgba(17, 6, 40, 0.92) 100%
+  );
+  box-shadow: inset 0 0 92px rgba(192, 132, 252, 0.72);
 }
 
 .val-fx-damage {
@@ -1812,7 +1968,21 @@
   border: 1px solid rgba(255, 70, 85, 0.55);
 }
 
-/* Holographic Reflex Sight Overlay when ADS-ing Rifles / SMGs / Heavy */
+.val-scope-overlay.is-gold .val-scope-ring {
+  border-color: rgba(245, 197, 66, 0.72);
+}
+
+.val-scope-overlay.is-gold .val-scope-dot {
+  background: #f5c542;
+  box-shadow: 0 0 12px #f5c542;
+}
+
+.val-scope-overlay.is-gold .val-scope-zoom-tag {
+  color: var(--val-gold);
+  border-color: rgba(245, 197, 66, 0.65);
+}
+
+/* Holographic Reflex Sight Overlay when ADS-ing Rifles / SMGs / Heavy / Chamber Headhunter */
 .val-ads-reflex {
   position: absolute;
   inset: 0;
@@ -1843,6 +2013,15 @@
   color: rgba(0, 245, 212, 0.8);
   background: rgba(9, 16, 23, 0.65);
   padding: 1px 6px;
+}
+
+.val-ads-reflex.is-gold .val-ads-reflex-ring {
+  border-color: rgba(245, 197, 66, 0.52);
+  box-shadow: inset 0 0 18px rgba(245, 197, 66, 0.14);
+}
+
+.val-ads-reflex.is-gold .val-ads-reflex-tag {
+  color: var(--val-gold);
 }
 
 /* Dynamic VALORANT Crosshair */
@@ -2201,15 +2380,15 @@
 /* Subtle Bottom-Left Pointer Lock Hint */
 .val-lock-hint-bl {
   position: absolute;
-  left: 12px;
-  bottom: 10px;
-  padding: 3px 9px;
+  left: 10px;
+  bottom: 8px;
+  padding: 2px 7px;
   background: rgba(10, 17, 25, 0.78);
   border-left: 2px solid var(--val-crimson);
   color: var(--val-muted);
-  font-size: 9.5px;
+  font-size: 8.5px;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   z-index: 21;
 }
@@ -2317,6 +2496,67 @@
   }
 }
 
+/* Live Agent Status Alert Strip (Sova Revealed, Reyna Empress/Dismiss/Devour, Stim Beacon) */
+.val-status-alert-strip {
+  position: absolute;
+  top: 98px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  z-index: 23;
+  pointer-events: none;
+}
+
+.val-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: rgba(11, 18, 26, 0.92);
+  border: 1px solid var(--val-border-strong);
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 100%, 0 100%);
+  white-space: nowrap;
+}
+
+.val-status-badge.is-revealed {
+  background: rgba(68, 12, 20, 0.95);
+  border-color: var(--val-crimson);
+  color: #ffd1d5;
+  animation: valSpikePulse 0.45s infinite alternate;
+}
+
+.val-status-badge.is-empress {
+  background: rgba(54, 14, 62, 0.94);
+  border-color: #e879f9;
+  color: #f5d0fe;
+}
+
+.val-status-badge.is-dismiss {
+  background: rgba(36, 12, 74, 0.95);
+  border-color: #c084fc;
+  color: #e9d5ff;
+}
+
+.val-status-badge.is-devour {
+  background: rgba(64, 16, 56, 0.94);
+  border-color: #f0abfc;
+  color: #fae8ff;
+}
+
+.val-status-badge.is-stim {
+  background: rgba(16, 46, 30, 0.92);
+  border-color: #4ade80;
+  color: #bbf7d0;
+}
+
 .val-context-pill {
   padding: 4px 12px;
   background: rgba(12, 20, 29, 0.92);
@@ -2334,22 +2574,58 @@
   color: #ffd1d5;
 }
 
+.val-context-pill.is-reyna {
+  background: rgba(42, 12, 62, 0.94);
+  border-color: #e879f9;
+  color: #fae8ff;
+  box-shadow: 0 0 16px rgba(217, 70, 239, 0.35);
+}
+
+.val-context-pill.is-gold-teal {
+  background: linear-gradient(90deg, rgba(16, 38, 42, 0.94) 0%, rgba(44, 34, 14, 0.94) 100%);
+  border-color: var(--val-gold);
+  border-left: 3px solid var(--val-teal);
+  color: #fef08a;
+}
+
 .val-progress-card {
-  width: 256px;
-  padding: 7px 11px;
+  min-width: 318px;
+  padding: 7px 12px;
   background: rgba(11, 18, 26, 0.94);
   border: 1px solid var(--val-border-strong);
+  white-space: nowrap;
+}
+
+.val-progress-card.is-violet {
+  border-color: #a78bfa;
+  background: rgba(20, 12, 42, 0.95);
+}
+
+.val-progress-card.is-cyan {
+  border-color: #38bdf8;
+  background: rgba(10, 26, 40, 0.94);
 }
 
 .val-progress-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10px;
+  gap: 6px;
+  font-size: 9.5px;
   font-weight: 900;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   margin-bottom: 5px;
+}
+
+.val-progress-foot-hint {
+  margin-top: 5px;
+  text-align: center;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fef08a;
 }
 
 .val-progress-track {
@@ -2366,6 +2642,14 @@
 
 .val-progress-fill.is-teal {
   background: var(--val-teal);
+}
+
+.val-progress-fill.is-violet {
+  background: linear-gradient(90deg, #7c3aed 0%, #c084fc 100%);
+}
+
+.val-progress-fill.is-cyan {
+  background: linear-gradient(90deg, #0ea5e9 0%, #38bdf8 100%);
 }
 
 .val-half-marker {
@@ -2497,8 +2781,20 @@
   background: rgba(255, 70, 85, 0.22);
 }
 
+.val-dock-ab.is-anchored {
+  border-color: var(--val-teal);
+  background: rgba(0, 245, 212, 0.14);
+}
+
 .val-dock-ab.is-empty {
   opacity: 0.42;
+}
+
+.val-dock-ab-num {
+  font-size: 8.5px;
+  font-weight: 900;
+  color: var(--val-gold);
+  line-height: 1;
 }
 
 .val-dock-ab-key {
@@ -2618,8 +2914,8 @@
 
 .val-dock-ammo-main {
   display: flex;
-  align-items: baseline;
-  gap: 3px;
+  align-items: center;
+  gap: 5px;
   line-height: 0.95;
 }
 
@@ -2631,6 +2927,14 @@
 
 .val-dock-ammo-mag.is-low {
   color: var(--val-crimson);
+}
+
+.val-dock-ammo-mag.is-gold {
+  color: var(--val-gold);
+}
+
+.val-dock-weapon-name.is-gold {
+  color: var(--val-gold);
 }
 
 .val-dock-ammo-sep {
@@ -2666,6 +2970,7 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--val-alabaster);
+  white-space: nowrap;
 }
 
 .val-dock-creds-mini {
@@ -2728,6 +3033,16 @@
   color: #ffffff;
 }
 
+.val-weapon-stack-row.is-golden {
+  background: linear-gradient(90deg, rgba(16, 20, 28, 0.65) 0%, rgba(245, 197, 66, 0.24) 100%);
+  border-right: 3px solid var(--val-gold);
+  cursor: default;
+}
+
+.val-weapon-stack-row.is-golden .val-stack-key {
+  color: var(--val-gold);
+}
+
 .val-weapon-stack-row.is-spike {
   background: linear-gradient(90deg, rgba(11, 18, 26, 0.55) 0%, rgba(245, 197, 66, 0.2) 100%);
   border-right: 3px solid var(--val-gold);
@@ -2754,7 +3069,7 @@
 }
 
 /* ==========================================================================
-   5. OMEN TACTICAL MAP SELECTOR OVERLAY
+   5. OMEN & BRIMSTONE TACTICAL MAP OVERLAYS
    ========================================================================== */
 
 .val-tactical-map-overlay {
@@ -2768,6 +3083,10 @@
   pointer-events: auto;
 }
 
+.val-tactical-map-overlay.is-brim {
+  background: rgba(14, 11, 8, 0.88);
+}
+
 .val-tactical-map-card {
   background: #131129;
   border: 2px solid #8b5cf6;
@@ -2779,10 +3098,92 @@
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.85);
 }
 
+.val-tactical-map-card.is-brim {
+  background: linear-gradient(180deg, #1b150e 0%, #110e0a 100%);
+  border: 2px solid #f59e0b;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+}
+
+.val-tactical-map-card.is-brim.is-orbital {
+  background: linear-gradient(180deg, #211012 0%, #12090b 100%);
+  border-color: var(--val-crimson);
+}
+
+.val-brim-map-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.val-brim-map-kicker {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #fbbf24;
+  text-transform: uppercase;
+}
+
+.val-brim-map-kicker.is-orbital {
+  color: #ff6b78;
+}
+
+.val-brim-map-title {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 900;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
 .val-tactical-map-canvas {
   border: 1px solid rgba(167, 139, 250, 0.55);
   cursor: crosshair;
   display: block;
+}
+
+.val-tactical-map-canvas.is-brim {
+  border-color: rgba(245, 158, 11, 0.65);
+}
+
+.val-tactical-map-canvas.is-orbital {
+  border-color: rgba(255, 70, 85, 0.72);
+}
+
+.val-brim-map-actions {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.val-brim-map-secondary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.val-brim-deploy-btn {
+  flex: 1;
+  min-width: 220px;
+  padding: 8px 14px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.val-brim-map-hint {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fde68a;
+  text-align: center;
+}
+
+.val-brim-map-hint.is-orbital {
+  color: #ffb3ba;
 }
 
 /* ==========================================================================

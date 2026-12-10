@@ -7,6 +7,7 @@ import {
   ASCENT_RANGE_PLAYER_SPAWN,
   ASCENT_SITES,
   VAL_AGENTS,
+  VAL_AGENT_IDS,
   VAL_BUYABLE_WEAPONS,
   VAL_ECONOMY,
   VAL_SHIELDS,
@@ -162,7 +163,7 @@ describe('VALORANT Ascent 3D Map Geometry & Physics', () => {
   });
 });
 
-describe('VALORANT Agents & All 20 Abilities', () => {
+describe('VALORANT Agents & All 32 Abilities', () => {
   it('Jett: Updraft raises y, Tailwind dashes fast, Cloudburst blocks LOS, Blade Storm 150 HS kills & refreshes 5 knives', () => {
     const { sim, atk, def } = createDuelInCombat('jett', 'sage');
     atk.x = 24;
@@ -343,14 +344,22 @@ describe('VALORANT Agents & All 20 Abilities', () => {
     const { sim, atk, def } = createDuelInCombat('omen', 'sova');
     atk.abilityCharges = { C: 2, Q: 1, E: 2 };
 
-    // 1. Dark Cover (E) places 15s radius-3.75 smoke blocking LOS
+    // 1. Dark Cover (E) places 15s hollow smoke (520ms travel -> blooms & blocks LOS!)
     const nowBefore = sim.getNow();
     expect(sim.useAbility('p1', 'E', { targetX: 24.0, targetZ: 19.0 }).ok).toBe(true);
-    const snap = sim.getSnapshot();
-    expect(snap.smokes.length).toBe(1);
-    expect(snap.smokes[0]!.radius).toBe(3.75);
-    expect(snap.smokes[0]!.expiresAt - nowBefore).toBe(15_000);
-    expect(hasLineOfSight3D(24.0, 1.5, 24.0, 24.0, 1.5, 14.0, sim.getActiveBoxes(), snap.smokes)).toBe(false);
+    const snapTravelling = sim.getSnapshot();
+    expect(snapTravelling.smokes.length).toBe(1);
+    expect(snapTravelling.smokes[0]!.style).toBe('hollow');
+    expect(snapTravelling.smokes[0]!.radius).toBe(3.75);
+    expect(snapTravelling.smokes[0]!.bloomAt).toBe(nowBefore + 520);
+    expect(snapTravelling.smokes[0]!.expiresAt - snapTravelling.smokes[0]!.bloomAt).toBe(15_000);
+    expect(sim.getActiveSmokes()).toHaveLength(0); // Still travelling, does NOT block LOS yet!
+
+    stepSeconds(sim, 0.55);
+    expect(sim.getActiveSmokes()).toHaveLength(1);
+    expect(
+      hasLineOfSight3D(24.0, 1.5, 24.0, 24.0, 1.5, 14.0, sim.getActiveBoxes(), sim.getActiveSmokes()),
+    ).toBe(false);
 
     // 2. Paranoia (Q) hits enemy THROUGH solid Site A <-> Mid divider wall (x: 17.5..18.8, z: 16.5..24.5)
     atk.x = 21.0;
@@ -367,16 +376,45 @@ describe('VALORANT Agents & All 20 Abilities', () => {
     stepSeconds(sim, 0.5);
     expect(def.nearsightUntil).toBeGreaterThan(sim.getNow() + 1_200);
 
-    // 3. Shrouded Step (C) teleports Omen forward
+    // 3. Shrouded Step (C): authentic 1.0s wind-up channel (NOT instant!) -> teleport -> 0.55s unequip lock
     atk.x = 25.5;
     atk.y = 0;
     atk.z = 28.0;
     atk.yaw = 0; // looking North (-Z)
     atk.pitch = -0.15;
     expect(sim.useAbility('p1', 'C').ok).toBe(true);
-    expect(atk.z).toBeLessThan(21.0);
+    expect(atk.shroudedStep).not.toBeNull();
+    expect(atk.z).toBeCloseTo(28.0, 2); // Does NOT teleport at t=0!
 
-    // 4. From The Shadows (X) teleports across map after 2.8s channel if shade survives
+    // Halfway through 1.0s channel (t=0.5s): still at origin & cannot shoot!
+    stepSeconds(sim, 0.5);
+    expect(atk.shroudedStep).not.toBeNull();
+    expect(atk.z).toBeCloseTo(28.0, 2);
+    expect(sim.handleShoot('p1', { aimYaw: 0, aimPitch: 0 }).ok).toBe(false);
+
+    // Past 1.0s channel (t=1.05s): teleported cleanly to destination, still locked in 0.55s unequip!
+    stepSeconds(sim, 0.55);
+    expect(atk.shroudedStep).toBeNull();
+    expect(atk.z).toBeLessThan(21.0);
+    expect(sim.getSnapshot().events.some((e) => e.kind === 'omen_tp_arrive')).toBe(true);
+    expect(sim.handleShoot('p1', { aimYaw: 0, aimPitch: 0 }).ok).toBe(false); // 0.55s weapon lock
+
+    // Past 1.55s total (t=1.65s): weapon unequip finishes and Omen can shoot!
+    stepSeconds(sim, 0.6);
+    expect(sim.handleShoot('p1', { aimYaw: 0, aimPitch: 0 }).ok).toBe(true);
+
+    // 4a. From The Shadows (X) can be cancelled cleanly by pressing X again during channel
+    atk.ultPoints = VAL_AGENTS.omen.ultCost;
+    const preCancelX = atk.x;
+    const preCancelZ = atk.z;
+    expect(sim.useAbility('p1', 'X', { targetX: 11.5, targetZ: 18.0 }).ok).toBe(true);
+    expect(atk.omenUltTarget).not.toBeNull();
+    expect(sim.useAbility('p1', 'X').ok).toBe(true);
+    expect(atk.omenUltTarget).toBeNull();
+    expect(atk.x).toBeCloseTo(preCancelX, 2);
+    expect(atk.z).toBeCloseTo(preCancelZ, 2);
+
+    // 4b. From The Shadows (X) teleports across map after 2.8s channel if shade survives
     atk.ultPoints = VAL_AGENTS.omen.ultCost;
     expect(sim.useAbility('p1', 'X', { targetX: 11.5, targetZ: 18.0 }).ok).toBe(true);
     expect(atk.omenUltTarget).not.toBeNull();
@@ -450,7 +488,7 @@ describe('VALORANT Agents & All 20 Abilities', () => {
     expect(def.revealUntil).toBeGreaterThan(sim.getNow() + 1_500);
   });
 
-  it('Sage: Barrier Orb builds 4 solid 600 HP ice segments blocking movement & bullets until broken, Slow Orb halves speed, Healing Orb heals self & ally', () => {
+  it('Sage: Barrier Orb builds 4 solid 400->800 HP ice segments blocking movement & bullets until broken, Slow Orb halves speed, Healing Orb heals self & ally', () => {
     const sim = new ValorantMatchSim({
       matchId: 'test-sage',
       mode: 'swiftplay_5v5',
@@ -485,15 +523,19 @@ describe('VALORANT Agents & All 20 Abilities', () => {
     sage.abilityCharges = { C: 1, Q: 2, E: 1 };
     sage.ultPoints = VAL_AGENTS.sage.ultCost;
 
-    // 1. Barrier Orb (C) places 4 solid 600 HP segments blocking movement & bullets
+    // 1. Barrier Orb (C) places 4 solid 400 HP segments (fortifying to 800 HP after 3.3s!)
     sage.x = 25.5;
     sage.y = 0;
     sage.z = 28.0;
     sage.yaw = 0; // looking North (-Z)
+    const wallCastNow = sim.getNow();
     expect(sim.useAbility('sage1', 'C').ok).toBe(true);
     const walls = sim.getSnapshot().iceWalls;
     expect(walls.length).toBe(4);
-    expect(walls.every((w) => w.hp === 600)).toBe(true);
+    expect(walls.every((w) => w.hp === 400 && w.maxHp === 800)).toBe(true);
+    expect(walls.every((w) => w.createdAt === wallCastNow && w.fortifiedAt === wallCastNow + 3_300)).toBe(
+      true,
+    );
 
     // Movement blocked by wall at z ~ 24.8
     for (let i = 0; i < 20; i++) {
@@ -505,7 +547,7 @@ describe('VALORANT Agents & All 20 Abilities', () => {
     }
     expect(sage.z).toBeGreaterThan(25.1);
 
-    // Enemy shoots directly at center of segment 2 (not the seam between segments!) -> 15 * 40 = 600 dmg shatters it!
+    // Enemy shoots directly at center of segment 2 BEFORE fortification (<3.3s) -> 10 * 40 = 400 dmg shatters it!
     const targetSeg = walls[2]!;
     const segMidX = (targetSeg.x1 + targetSeg.x2) / 2;
     const segMidZ = (targetSeg.z1 + targetSeg.z2) / 2;
@@ -520,14 +562,18 @@ describe('VALORANT Agents & All 20 Abilities', () => {
     sage.shield = 0;
     const aimAtSeg = valDirectionToAim(segMidX - enemy.x, 1.2 - (enemy.y + 1.62), segMidZ - enemy.z);
 
-    // 15 Vandal body shots = 15 * 40 = 600 dmg breaks the segment cleanly!
-    for (let shot = 0; shot < 15; shot++) {
+    // 10 Vandal body shots = 10 * 40 = 400 dmg breaks the unfortified segment cleanly!
+    for (let shot = 0; shot < 10; shot++) {
       const res = sim.handleShoot('enemy1', { aimYaw: aimAtSeg.yaw, aimPitch: aimAtSeg.pitch });
       expect(res).toEqual({ ok: true });
       stepSeconds(sim, 0.15);
     }
-    expect(sage.hp).toBe(100); // Wall absorbed all 15 bullets!
+    expect(sage.hp).toBe(100); // Wall absorbed all 10 bullets!
     expect(sim.getSnapshot().iceWalls.length).toBe(3); // 1 segment shattered!
+
+    // Advance past 3.3s fortification threshold -> remaining 3 segments fortify to 800 HP!
+    stepSeconds(sim, 2.0);
+    expect(sim.getSnapshot().iceWalls.every((w) => w.hp === 800)).toBe(true);
 
     // 2. Slow Orb (Q) reduces movement speed by 50% and blocks jump
     sage.x = 25.5;
@@ -579,6 +625,362 @@ describe('VALORANT Agents & All 20 Abilities', () => {
     expect(sim.useAbility('sage1', 'X').ok).toBe(true);
     expect(ally.alive).toBe(true);
     expect(ally.hp).toBe(100);
+  });
+
+  it('registers all 8 authentic VALORANT Agents (32 abilities) with complete catalogs', () => {
+    expect(VAL_AGENT_IDS).toHaveLength(8);
+    expect(Object.keys(VAL_AGENTS)).toHaveLength(8);
+    expect(VAL_AGENT_IDS).toEqual([
+      'jett',
+      'phoenix',
+      'omen',
+      'sova',
+      'sage',
+      'reyna',
+      'brimstone',
+      'chamber',
+    ]);
+
+    for (const id of VAL_AGENT_IDS) {
+      const spec = VAL_AGENTS[id];
+      expect(spec.id).toBe(id);
+      expect(spec.ultCost).toBeGreaterThanOrEqual(6);
+      for (const slot of ['C', 'Q', 'E', 'X'] as const) {
+        expect(spec.abilities[slot].slot).toBe(slot);
+        expect(spec.abilities[slot].name.length).toBeGreaterThan(2);
+        expect(spec.abilities[slot].viName.length).toBeGreaterThan(2);
+        expect(spec.abilities[slot].description.length).toBeGreaterThan(10);
+      }
+    }
+  });
+
+  it('Brimstone: Sky Smoke drops 3 simultaneous solid smokes with 1.0s drop & 19.25s duration, Stim Beacon boosts speed/ROF +15%, Incendiary burns 7s, Orbital Strike telegraphs 1.5s then deals lethal 180 DPS', () => {
+    const { sim, atk, def } = createDuelInCombat('brimstone', 'sage', 4100);
+    atk.abilityCharges = { C: 1, Q: 1, E: 3 };
+    atk.ultPoints = VAL_AGENTS.brimstone.ultCost;
+
+    // 1. Sky Smoke (E): 3 simultaneous solid smokes with 1.0s drop delay & 19.25s active duration
+    const smokeStart = sim.getNow();
+    expect(
+      sim.useAbility('p1', 'E', {
+        targets: [
+          { x: 22.0, z: 19.0 },
+          { x: 25.5, z: 16.5 },
+          { x: 14.0, z: 18.0 },
+        ],
+      }).ok,
+    ).toBe(true);
+    expect(atk.abilityCharges.E).toBe(0);
+
+    const smokesSnap = sim.getSnapshot().smokes;
+    expect(smokesSnap).toHaveLength(3);
+    for (const s of smokesSnap) {
+      expect(s.kind).toBe('brimstone');
+      expect(s.style).toBe('solid');
+      expect(s.radius).toBe(4.1);
+      expect(s.originY).toBe(22);
+      expect(s.bloomAt).toBe(smokeStart + 1_000);
+      expect(s.expiresAt - s.bloomAt).toBe(19_250);
+    }
+
+    // Before 1.0s sky drop finishes -> activeSmokes empty (does not block LOS yet)
+    stepSeconds(sim, 0.5);
+    expect(sim.getActiveSmokes()).toHaveLength(0);
+
+    // After 1.05s -> all 3 smokes bloomed and block LOS!
+    stepSeconds(sim, 0.55);
+    expect(sim.getActiveSmokes()).toHaveLength(3);
+    expect(
+      hasLineOfSight3D(25.5, 1.5, 23.0, 25.5, 1.5, 10.0, sim.getActiveBoxes(), sim.getActiveSmokes()),
+    ).toBe(false);
+
+    // 2. Stim Beacon (C): boosts ally move speed (+15%) and fire rate (+15%)
+    atk.x = 25.5;
+    atk.y = 0;
+    atk.z = 26.5;
+    atk.yaw = 0;
+    atk.primary = 'vandal';
+    atk.activeSlot = 'primary';
+    atk.ammo.vandal = { mag: 25, reserve: 75 };
+    expect(sim.useAbility('p1', 'C').ok).toBe(true);
+    expect(sim.getSnapshot().stimBeacons).toHaveLength(1);
+    stepSeconds(sim, 0.1);
+    expect(atk.stimBuffUntil).toBeGreaterThan(sim.getNow());
+
+    const startZ = atk.z;
+    sim.applyInput(
+      'p1',
+      { seq: 1, forward: 1, right: 0, yaw: 0, pitch: 0, jump: false, crouch: false, walk: false },
+      0.1,
+    );
+    expect(startZ - atk.z).toBeCloseTo(VAL_WEAPONS.vandal.moveSpeed * 1.15 * 0.1, 2);
+
+    // 3. Incendiary (Q): bouncing molly creates 7.0s 60 DPS fire zone
+    atk.pitch = -0.65;
+    expect(sim.useAbility('p1', 'Q').ok).toBe(true);
+    stepSeconds(sim, 0.5);
+    const molly = sim.getSnapshot().fires.find((f) => f.kind === 'molly');
+    expect(molly).toBeDefined();
+    expect(molly!.expiresAt - molly!.createdAt).toBe(7_000);
+    expect(molly!.dps).toBe(60);
+    expect(molly!.healOwner).toBe(false);
+
+    // 4. Orbital Strike (X): 1.5s warning telegraph (0 damage) -> 3.0s 180 DPS lethal laser!
+    def.x = 12.0;
+    def.y = 0;
+    def.z = 17.5;
+    def.hp = 100;
+    def.shield = 50;
+    def.maxShield = 50;
+    const strikeCastNow = sim.getNow();
+    expect(sim.useAbility('p1', 'X', { targetX: def.x, targetZ: def.z }).ok).toBe(true);
+    const strike = sim.getSnapshot().orbitalStrikes[0]!;
+    expect(strike.activeAt).toBe(strikeCastNow + 1_500);
+    expect(strike.expiresAt).toBe(strikeCastNow + 4_500);
+
+    // During 1.5s telegraph (at t=1.2s): enemy takes ZERO damage
+    stepSeconds(sim, 1.2);
+    expect(def.alive).toBe(true);
+    expect(def.hp).toBe(100);
+    expect(def.shield).toBe(50);
+
+    // After telegraph finishes + 1.2s of active 180 DPS laser (~216 dmg) -> kills 100 HP + 50 Heavy Shield!
+    stepSeconds(sim, 1.5);
+    expect(def.alive).toBe(false);
+  });
+
+  it('Reyna: Leer blinds looking enemies & is 100 HP destructible, kills drop Soul Orbs for Devour 150 HP Overheal & Dismiss 100% immunity, Empress boosts ROF/reload & auto-Devours', () => {
+    const sim = new ValorantMatchSim({
+      matchId: 'test-reyna',
+      mode: 'swiftplay_5v5',
+      hostId: 'reyna1',
+      hostName: 'Reyna',
+      seed: 5150,
+    });
+    sim.addHuman('enemy1', 'Địch 1', 'defense');
+    sim.addHuman('enemy2', 'Địch 2', 'defense');
+    sim.startAgentSelect();
+    sim.pickAgent('reyna1', 'reyna');
+    sim.pickAgent('enemy1', 'jett');
+    sim.pickAgent('enemy2', 'sova');
+    sim.lockAgent('reyna1');
+    sim.lockAgent('enemy1');
+    sim.lockAgent('enemy2');
+    sim.setBuyReady('reyna1', true);
+    sim.setBuyReady('enemy1', true);
+    sim.setBuyReady('enemy2', true);
+    expect(sim.getPhase()).toBe('combat');
+
+    const reyna = sim.getParticipant('reyna1')!;
+    const e1 = sim.getParticipant('enemy1')!;
+    const e2 = sim.getParticipant('enemy2')!;
+    for (const p of sim.getSnapshot().participants) {
+      if (p.isBot) sim.getParticipant(p.id)!.alive = false;
+    }
+
+    reyna.abilityCharges = { C: 2, Q: 2, E: 2 };
+    reyna.ultPoints = VAL_AGENTS.reyna.ultCost;
+    reyna.primary = 'vandal';
+    reyna.activeSlot = 'primary';
+    reyna.ammo.vandal = { mag: 25, reserve: 75 };
+
+    // 1. Leer (C): wall-piercing 100 HP eye blinds enemy looking toward it & can be shot and destroyed!
+    reyna.x = 25.5;
+    reyna.y = 0;
+    reyna.z = 27.0;
+    reyna.yaw = 0; // looking North (-Z) -> places eye around (25.5, ~1.62, 18.0)
+    reyna.pitch = 0;
+    e1.x = 25.5;
+    e1.y = 0;
+    e1.z = 11.0;
+    e1.yaw = Math.PI; // looking South (+Z) straight at the Leer Eye
+    e1.pitch = 0;
+    e1.primary = 'vandal';
+    e1.activeSlot = 'primary';
+    e1.ammo.vandal = { mag: 25, reserve: 75 };
+
+    expect(sim.useAbility('reyna1', 'C').ok).toBe(true);
+    stepSeconds(sim, 0.1);
+    const leerSnap = sim.getSnapshot().leerEyes;
+    expect(leerSnap).toHaveLength(1);
+    expect(leerSnap[0]!.hp).toBe(100);
+    expect(e1.nearsightUntil).toBeGreaterThan(sim.getNow());
+
+    // Enemy shoots 3 Vandal shots (3 * 40 = 120 >= 100 HP) to destroy the Leer Eye!
+    const eye = leerSnap[0]!;
+    const aimEye = valDirectionToAim(eye.x - e1.x, eye.y - (e1.y + 1.62), eye.z - e1.z);
+    for (let i = 0; i < 3; i++) {
+      expect(sim.handleShoot('enemy1', { aimYaw: aimEye.yaw, aimPitch: aimEye.pitch }).ok).toBe(true);
+      stepSeconds(sim, 0.15);
+    }
+    expect(sim.getSnapshot().leerEyes).toHaveLength(0);
+
+    // 2. Kill drops a 3.5s Soul Orb -> Devour (Q) heals injured Reyna & Overheals up to 150 HP (100 HP + 50 Shield)!
+    reyna.hp = 60;
+    reyna.shield = 0;
+    reyna.maxShield = 0;
+    e1.x = 25.5;
+    e1.z = 16.0;
+    e1.hp = 100;
+    e1.shield = 0;
+    const aimE1Head = valDirectionToAim(e1.x - reyna.x, e1.y + 1.62 - (reyna.y + 1.62), e1.z - reyna.z);
+    expect(sim.handleShoot('reyna1', { aimYaw: aimE1Head.yaw, aimPitch: aimE1Head.pitch }).ok).toBe(true);
+    expect(e1.alive).toBe(false);
+    expect(sim.getSnapshot().soulOrbs).toHaveLength(1);
+
+    expect(sim.useAbility('reyna1', 'Q').ok).toBe(true);
+    expect(sim.getSnapshot().soulOrbs).toHaveLength(0); // Consumed orb
+    stepSeconds(sim, 2.6);
+    expect(reyna.hp).toBe(100);
+    expect(reyna.shield).toBe(50); // Overheal to 150 total!
+
+    // 3. Dismiss (E) consumes Soul Orb -> 100% immune to enemy bullets for 2s & cannot shoot!
+    // Spawn a second kill by setting up another enemy kill using Empress first? Keep e2 alive to test Dismiss immunity!
+    // Revive e1 briefly for second Soul Orb, kill e1, then let e2 shoot Dismissed Reyna!
+    e1.alive = true;
+    e1.hp = 100;
+    e1.shield = 0;
+    e1.x = 25.5;
+    e1.z = 16.0;
+    reyna.nextFireAt = 0;
+    expect(sim.handleShoot('reyna1', { aimYaw: aimE1Head.yaw, aimPitch: aimE1Head.pitch }).ok).toBe(true);
+    expect(sim.getSnapshot().soulOrbs).toHaveLength(1);
+
+    expect(sim.useAbility('reyna1', 'E').ok).toBe(true);
+    expect(reyna.dismissUntil).toBeGreaterThan(sim.getNow() + 1_900);
+    expect(sim.handleShoot('reyna1', { aimYaw: 0, aimPitch: 0 }).ok).toBe(false); // Cannot shoot during Dismiss
+
+    // Enemy 2 fires Operator (255 HS) straight at Dismissed Reyna -> 0 damage taken!
+    e2.x = 25.5;
+    e2.y = 0;
+    e2.z = 15.0;
+    e2.primary = 'operator';
+    e2.activeSlot = 'primary';
+    e2.ammo.operator = { mag: 5, reserve: 10 };
+    const aimAtReyna = valDirectionToAim(reyna.x - e2.x, reyna.y + 1.62 - (e2.y + 1.62), reyna.z - e2.z);
+    expect(
+      sim.handleShoot('enemy2', { aimYaw: aimAtReyna.yaw, aimPitch: aimAtReyna.pitch, ads: true }).ok,
+    ).toBe(true);
+    expect(reyna.alive).toBe(true);
+    expect(reyna.hp).toBe(100);
+    expect(reyna.shield).toBe(50);
+
+    // 4. Empress (X): +35% reload speed & auto-Devour on kill!
+    stepSeconds(sim, 2.5); // Let Dismiss & unequip finish
+    expect(sim.useAbility('reyna1', 'X').ok).toBe(true);
+    expect(reyna.empressUntil).toBeGreaterThan(sim.getNow() + 24_000);
+
+    reyna.hp = 70;
+    reyna.shield = 0;
+    const aimE2Head = valDirectionToAim(e2.x - reyna.x, e2.y + 1.62 - (reyna.y + 1.62), e2.z - reyna.z);
+    expect(sim.handleShoot('reyna1', { aimYaw: aimE2Head.yaw, aimPitch: aimE2Head.pitch }).ok).toBe(true);
+    expect(e2.alive).toBe(false);
+    expect(reyna.devourUntil).toBeGreaterThan(sim.getNow()); // Auto-Devour triggered!
+  });
+
+  it('Chamber: Rendezvous anchor teleports back within 18m after 0.22s, Trademark triggers 4s slow, Headhunter deals 159 HS any range, Tour De Force one-shots leg (150 dmg) + spawns 4s slow field', () => {
+    const { sim, atk, def } = createDuelInCombat('chamber', 'omen', 6200);
+    atk.abilityCharges = { C: 1, Q: 4, E: 1 };
+    atk.headhunterAmmo = 4;
+    atk.ultPoints = VAL_AGENTS.chamber.ultCost;
+
+    // 1. Rendezvous (E): place 50 HP anchor, reject >18m, teleport back after 0.22s from within 18m!
+    atk.x = 12.0;
+    atk.y = 0;
+    atk.z = 26.0;
+    expect(sim.useAbility('p1', 'E').ok).toBe(true);
+    expect(atk.chamberAnchor).not.toBeNull();
+    expect(atk.chamberAnchor!.hp).toBe(50);
+
+    // Too far (>18m) -> rejected cleanly
+    atk.x = 25.5;
+    atk.z = 10.0; // dist ~ 20.9m > 18m
+    expect(sim.useAbility('p1', 'E')).toEqual({ ok: false, reason: 'anchor_out_of_range' });
+
+    // Move within 18m -> 0.22s snap-TP back to anchor!
+    atk.x = 25.5;
+    atk.z = 22.0; // dist ~ 14.1m <= 18m
+    expect(sim.useAbility('p1', 'E').ok).toBe(true);
+    expect(atk.chamberAnchor!.tpFinishAt).toBe(sim.getNow() + 220);
+    expect(atk.x).toBeCloseTo(25.5, 1); // Not yet teleported at t=0
+
+    stepSeconds(sim, 0.25);
+    expect(atk.chamberAnchor).toBeNull();
+    expect(atk.x).toBeCloseTo(12.0, 1);
+    expect(atk.z).toBeCloseTo(26.0, 1);
+    expect(atk.abilityCooldownUntil.E).toBeGreaterThan(sim.getNow() + 29_000);
+
+    // Wait out 0.52s TP equip lock
+    stepSeconds(sim, 0.4);
+
+    // 2. Trademark (C): 20 HP spider-bot detects enemy within 8m and spawns 4s Slow Zone!
+    atk.x = 25.5;
+    atk.y = 0;
+    atk.z = 26.0;
+    atk.yaw = 0;
+    expect(sim.useAbility('p1', 'C').ok).toBe(true);
+    expect(sim.getSnapshot().chamberTraps).toHaveLength(1);
+    expect(sim.getSnapshot().chamberTraps[0]!.hp).toBe(20);
+
+    def.x = 25.5;
+    def.y = 0;
+    def.z = 19.0; // within 8m of trap at z ~ 23.8
+    stepSeconds(sim, 0.1);
+    expect(sim.getSnapshot().events.some((e) => e.kind === 'chamber_trap')).toBe(true);
+    expect(sim.getSnapshot().slows).toHaveLength(1);
+    expect(sim.getSnapshot().slows[0]!.radius).toBe(5.0);
+
+    // Clear slow zone
+    stepSeconds(sim, 4.2);
+
+    // 3. Headhunter (Q): deals 159 HS at ANY range (>30m!), consumes synced ammo!
+    atk.x = 25.5;
+    atk.z = 35.0; // 24m from z=11.0
+    def.x = 25.5;
+    def.z = 11.0;
+    def.hp = 100;
+    def.shield = 50;
+    def.maxShield = 50;
+    expect(sim.useAbility('p1', 'Q').ok).toBe(true);
+    expect(atk.headhunterActive).toBe(true);
+    stepSeconds(sim, 0.2);
+
+    const aimHead = valDirectionToAim(def.x - atk.x, def.y + 1.62 - (atk.y + 1.62), def.z - atk.z);
+    expect(sim.handleShoot('p1', { aimYaw: aimHead.yaw, aimPitch: aimHead.pitch, ads: true }).ok).toBe(true);
+    expect(atk.headhunterAmmo).toBe(3);
+    expect(atk.abilityCharges.Q).toBe(3);
+    expect(def.alive).toBe(false); // 159 HS kills 100 HP + 50 Heavy Shield in 1 bullet!
+
+    // 4. Tour De Force (X): 5 golden sniper shots, 150 LEG damage one-shots Heavy Shield & spawns 4s Slow Zone!
+    def.alive = true;
+    def.hp = 100;
+    def.shield = 50;
+    def.maxShield = 50;
+    def.x = 25.5;
+    def.y = 0;
+    def.z = 16.0;
+    atk.x = 25.5;
+    atk.y = 0;
+    atk.z = 26.0;
+    atk.nextFireAt = 0;
+
+    expect(sim.useAbility('p1', 'X').ok).toBe(true);
+    expect(atk.tourDeForceActive).toBe(true);
+    expect(atk.tourDeForceAmmo).toBe(5);
+    stepSeconds(sim, 0.2);
+
+    // Aim strictly at defender's LEGS (y = 0.35)!
+    const aimLegs = valDirectionToAim(def.x - atk.x, def.y + 0.35 - (atk.y + 1.62), def.z - atk.z);
+    expect(sim.handleShoot('p1', { aimYaw: aimLegs.yaw, aimPitch: aimLegs.pitch, ads: true }).ok).toBe(true);
+    expect(atk.tourDeForceAmmo).toBe(4);
+    expect(def.alive).toBe(false); // 150 leg dmg kills 100 HP + 50 Heavy Shield!
+
+    const tourSlow = sim.getSnapshot().slows[0];
+    expect(tourSlow).toBeDefined();
+    expect(tourSlow!.radius).toBe(4.5);
+    expect(tourSlow!.expiresAt - tourSlow!.createdAt).toBe(4_000);
+    expect(tourSlow!.x).toBeCloseTo(def.x, 1);
+    expect(tourSlow!.z).toBeCloseTo(def.z, 1);
   });
 });
 

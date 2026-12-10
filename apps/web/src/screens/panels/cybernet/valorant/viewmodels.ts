@@ -8,6 +8,10 @@ export interface ViewmodelFrameInput {
   equippedAbility: ValAbilitySlot | null;
   bladeStormKnives: number;
   huntersFuryActive: boolean;
+  headhunterActive?: boolean;
+  tourDeForceActive?: boolean;
+  empressActive?: boolean;
+  shroudedStepProgress?: number;
   adsZoom: number;
   movingSpeed: number;
   grounded: boolean;
@@ -15,6 +19,22 @@ export interface ViewmodelFrameInput {
   cameraYaw: number;
   visible: boolean;
 }
+
+const VM_OUTLINE_VERT_SHADER = /* glsl */ `
+  uniform float uThickness;
+  void main() {
+    vec3 n = length(normal) > 0.0001 ? normalize(normal) : vec3(0.0, 1.0, 0.0);
+    vec3 extruded = position + n * uThickness;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(extruded, 1.0);
+  }
+`;
+
+const VM_OUTLINE_FRAG_SHADER = /* glsl */ `
+  uniform vec3 uColor;
+  void main() {
+    gl_FragColor = vec4(uColor, 1.0);
+  }
+`;
 
 interface BuiltModel {
   group: THREE.Group;
@@ -208,12 +228,23 @@ export class ValorantViewmodelRig {
   private readonly muzzleFlashGroup: THREE.Group;
 
   private readonly armMats: ArmMaterials;
+  private readonly outlineMat: THREE.ShaderMaterial;
   private readonly weaponModels: Record<ValWeaponId, BuiltModel>;
+  private readonly headhunterModel: BuiltModel;
+  private readonly tourDeForceModel: BuiltModel;
   private readonly abilityModels: Record<ValAgentId, THREE.Group>;
+  private readonly brimstoneLauncherGroup: THREE.Group;
   private readonly kunaiGroup: THREE.Group;
   private readonly kunaiBlades: THREE.Object3D[] = [];
   private readonly bowArrowGlow: THREE.MeshStandardMaterial;
   private readonly abilitySpinners: THREE.Object3D[] = [];
+  private readonly reynaLeerIris: THREE.Mesh[] = [];
+
+  // Full 1st-person Omen [C] Shrouded Step dual-arm inward sweep rig
+  private readonly omenTpGroup: THREE.Group;
+  private readonly omenTpLeftArm: THREE.Group;
+  private readonly omenTpRightArm: THREE.Group;
+  private readonly omenTpTendrils: THREE.Group;
 
   // 3D Spinning Brass Shell Casings
   private readonly shellGroup: THREE.Group;
@@ -221,14 +252,24 @@ export class ValorantViewmodelRig {
   private readonly shellMat: THREE.MeshStandardMaterial;
   private readonly shells: ShellCasing[] = [];
 
-  private currentWeapon: ValWeaponId = 'vandal';
+  private currentWeaponKey = 'vandal';
   private currentAgent: ValAgentId = 'jett';
   private currentAbility: ValAbilitySlot | null = null;
+  private activeCustomWeapon: 'headhunter' | 'tour_de_force' | null = null;
 
   private bobPhase = 0;
   private idleTime = 0;
-  private recoilAmount = 0;
-  private recoilVel = 0;
+
+  // Second-order spring-damper physics for recoil & landing
+  private recoilZ = 0;
+  private recoilZVel = 0;
+  private recoilPitch = 0;
+  private recoilPitchVel = 0;
+  private recoilRoll = 0;
+  private recoilRollVel = 0;
+  private landPos = 0;
+  private landVel = 0;
+
   private muzzleTimer = 0;
   private slashTimer = 0;
   private pumpTimer = 0;
@@ -240,33 +281,55 @@ export class ValorantViewmodelRig {
   private inspectDuration = 2.4;
   private currentAdsBlend = 0;
   private lastGrounded = true;
-  private landDip = 0;
   private cylinderAngle = 0;
 
-  // Silky VALORANT mouse look-sway state
+  // Ability cast flourish state
+  private castFlourishTimer = 0;
+  private castFlourishDuration = 0.4;
+  private castFlourishAgent: ValAgentId = 'jett';
+  private castFlourishSlot: ValAbilitySlot = 'C';
+  private castLightTimer = 0;
+
+  // Second-order spring-damper look-sway state
   private swayTargetX = 0;
   private swayTargetY = 0;
-  private swayCurrentX = 0;
-  private swayCurrentY = 0;
+  private swayPosX = 0;
+  private swayVelX = 0;
+  private swayPosY = 0;
+  private swayVelY = 0;
 
   private readonly disposableGeometries = new Set<THREE.BufferGeometry>();
   private readonly disposableMaterials = new Set<THREE.Material>();
 
   constructor() {
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.02, 12);
+    // Community FPS best practice: FOV = 48 so weapons look bold, crisp & proportional (zero stretching!)
+    this.camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.02, 12);
 
     // Rich golden-hour Ascent viewmodel 3-point lighting
-    const hemi = new THREE.HemisphereLight(0xbce0ff, 0x9b7e5c, 1.02);
+    const hemi = new THREE.HemisphereLight(0xbce0ff, 0x9b7e5c, 1.04);
     this.scene.add(hemi);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff1d6, 1.65);
+    this.sunLight = new THREE.DirectionalLight(0xfff1d6, 1.7);
     this.sunLight.position.set(2.4, 3.4, 1.8);
     this.scene.add(this.sunLight);
 
-    const rimLight = new THREE.DirectionalLight(0x7cc4ff, 0.72);
+    const rimLight = new THREE.DirectionalLight(0x7cc4ff, 0.78);
     rimLight.position.set(-2.6, 1.4, -1.6);
     this.scene.add(rimLight);
+
+    // True Inverted-Hull Vertex-Normal Extruded Dark Outline material for crisp Riot comic-tactical edges
+    this.outlineMat = new THREE.ShaderMaterial({
+      vertexShader: VM_OUTLINE_VERT_SHADER,
+      fragmentShader: VM_OUTLINE_FRAG_SHADER,
+      uniforms: {
+        uThickness: { value: 0.0022 },
+        uColor: { value: new THREE.Color(0x0b101b) },
+      },
+      side: THREE.BackSide,
+      depthWrite: true,
+    });
+    this.disposableMaterials.add(this.outlineMat);
 
     this.root = new THREE.Group();
     this.swayPivot = new THREE.Group();
@@ -310,7 +373,7 @@ export class ValorantViewmodelRig {
       metalness: 0.2,
     });
 
-    // Build ALL 18 authentic VALORANT weapons!
+    // Build ALL 18 authentic VALORANT weapons + Chamber's Headhunter & Tour De Force!
     this.weaponModels = {
       knife: this.buildKnife(),
       classic: this.buildClassic(),
@@ -332,11 +395,22 @@ export class ValorantViewmodelRig {
       odin: this.buildOdin(),
     };
     for (const model of Object.values(this.weaponModels)) {
+      this.applyInvertedHullOutlines(model.group);
       model.group.visible = false;
       this.animPivot.add(model.group);
     }
 
-    // Build all 5 agent ability hand rigs + Jett Blade Storm 5-kunai fan
+    this.headhunterModel = this.buildHeadhunter();
+    this.applyInvertedHullOutlines(this.headhunterModel.group);
+    this.headhunterModel.group.visible = false;
+    this.animPivot.add(this.headhunterModel.group);
+
+    this.tourDeForceModel = this.buildTourDeForce();
+    this.applyInvertedHullOutlines(this.tourDeForceModel.group);
+    this.tourDeForceModel.group.visible = false;
+    this.animPivot.add(this.tourDeForceModel.group);
+
+    // Build all 8 agent ability hand rigs + Jett Blade Storm 5-kunai fan + Brimstone launcher + Omen TP sweep!
     this.kunaiGroup = this.buildJettKunaiFan();
     this.kunaiGroup.visible = false;
     this.animPivot.add(this.kunaiGroup);
@@ -347,11 +421,27 @@ export class ValorantViewmodelRig {
       omen: this.buildOmenShadowHands(),
       sova: this.buildSovaBowHands(),
       sage: this.buildSageOrbHands(),
+      reyna: this.buildReynaLeerHands(),
+      brimstone: this.buildBrimstoneIpadHands(),
+      chamber: this.buildChamberCardHands(),
     };
     for (const g of Object.values(this.abilityModels)) {
       g.visible = false;
       this.animPivot.add(g);
     }
+
+    this.brimstoneLauncherGroup = this.buildBrimstoneLauncherHands();
+    this.applyInvertedHullOutlines(this.brimstoneLauncherGroup);
+    this.brimstoneLauncherGroup.visible = false;
+    this.animPivot.add(this.brimstoneLauncherGroup);
+
+    const omenTpBuilt = this.buildOmenShroudedStepHands();
+    this.omenTpGroup = omenTpBuilt.group;
+    this.omenTpLeftArm = omenTpBuilt.leftArm;
+    this.omenTpRightArm = omenTpBuilt.rightArm;
+    this.omenTpTendrils = omenTpBuilt.tendrils;
+    this.omenTpGroup.visible = false;
+    this.animPivot.add(this.omenTpGroup);
 
     // Sharp 3D Cross-Starburst Muzzle Flash + Dynamic Muzzle PointLight
     this.muzzleFlashGroup = this.buildMuzzleFlash();
@@ -374,6 +464,27 @@ export class ValorantViewmodelRig {
     });
 
     this.applyAgentPalette('jett');
+  }
+
+  private applyInvertedHullOutlines(group: THREE.Group): void {
+    const targets: THREE.Mesh[] = [];
+    group.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mat = obj.material;
+      if (Array.isArray(mat)) return;
+      // Skip transparent optic glass & strongly glowing LED dots/reticles so iron/holo sights stay crisp!
+      if (mat.transparent) return;
+      if (mat instanceof THREE.MeshStandardMaterial && mat.emissiveIntensity >= 1.1) return;
+      obj.geometry.computeBoundingSphere();
+      const r = obj.geometry.boundingSphere?.radius ?? 0;
+      if (r < 0.015) return;
+      targets.push(obj);
+    });
+    for (const mesh of targets) {
+      const outline = new THREE.Mesh(mesh.geometry, this.outlineMat);
+      outline.name = '__vm_outline';
+      mesh.add(outline);
+    }
   }
 
   private makeMat(params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
@@ -1466,7 +1577,143 @@ export class ValorantViewmodelRig {
     };
   }
 
-  // ==================== ALL 5 AGENT ABILITY FIRST-PERSON HAND RIGS ====================
+  // ==================== 19. CHAMBER [Q]: GOLDEN ETCHED HEADHUNTER PISTOL ====================
+  private buildHeadhunter(): BuiltModel {
+    const group = new THREE.Group();
+    const ivory = this.makeMat({ color: 0xf4f0e8, roughness: 0.24, metalness: 0.32 });
+    const gold24k = this.makeMat({ color: 0xf2bf38, roughness: 0.18, metalness: 0.94 });
+    const darkSlate = this.makeMat({ color: 0x182234, roughness: 0.42, metalness: 0.68 });
+    const walnutGrip = this.makeMat({ color: 0x422518, roughness: 0.62, metalness: 0.14 });
+    const goldGlow = this.makeMat({
+      color: 0xfef08a,
+      emissive: 0xeab308,
+      emissiveIntensity: 1.45,
+      roughness: 0.16,
+    });
+
+    this.addPistolArms(group, 0.08);
+
+    // Sculpted long match-grade porcelain & 24k etched gold barrel shroud
+    addPart(group, new THREE.BoxGeometry(0.036, 0.044, 0.3), ivory, [0, 0.028, -0.155]);
+    addPart(group, new THREE.BoxGeometry(0.04, 0.014, 0.28), gold24k, [0, 0.042, -0.155]);
+    addPart(group, new THREE.BoxGeometry(0.038, 0.028, 0.13), darkSlate, [0, 0.008, -0.025]);
+    // Geometric gold filigree side plates & glowing amber energy vent strip
+    addPart(group, new THREE.BoxGeometry(0.041, 0.022, 0.18), gold24k, [0, 0.02, -0.175]);
+    const glowCore = addPart(group, new THREE.BoxGeometry(0.042, 0.007, 0.15), goldGlow, [0, 0.026, -0.18]);
+    // Fluted gold precision inner barrel protruding past shroud
+    addPart(
+      group,
+      new THREE.CylinderGeometry(0.011, 0.012, 0.1, 12),
+      gold24k,
+      [0, 0.03, -0.34],
+      [Math.PI / 2, 0, 0],
+    );
+    // Angled luxury walnut-obsidian grip + gold trigger guard + gold pommel cap
+    addPart(group, new THREE.BoxGeometry(0.014, 0.006, 0.056), gold24k, [0, -0.04, -0.032]);
+    addPart(group, new THREE.BoxGeometry(0.032, 0.112, 0.052), walnutGrip, [0, -0.068, 0.03], [-0.32, 0, 0]);
+    addPart(group, new THREE.BoxGeometry(0.034, 0.016, 0.056), gold24k, [0, -0.122, 0.048], [-0.32, 0, 0]);
+    // Precision golden micro-holo reflex sight for authentic Chamber ADS!
+    const lens = this.addHoloReflexSight(group, 0.054, -0.075, gold24k, 0xfacc15);
+
+    return {
+      group,
+      muzzlePoint: new THREE.Vector3(0, 0.03, -0.4),
+      ejectPoint: new THREE.Vector3(0.024, 0.036, -0.06),
+      accentMeshes: [glowCore, lens],
+      adsOffset: [0, -0.074, -0.34],
+    };
+  }
+
+  // ==================== 20. CHAMBER [X]: IVORY-GOLD TOUR DE FORCE SNIPER ====================
+  private buildTourDeForce(): BuiltModel {
+    const group = new THREE.Group();
+    const ivory = this.makeMat({ color: 0xf6f3eb, roughness: 0.22, metalness: 0.32 });
+    const gold24k = this.makeMat({ color: 0xf4c443, roughness: 0.18, metalness: 0.94 });
+    const navyTrim = this.makeMat({ color: 0x162238, roughness: 0.42, metalness: 0.68 });
+    const goldEnergy = this.makeMat({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.65,
+      roughness: 0.14,
+    });
+    const lensMat = this.makeMat({
+      color: 0xfde047,
+      emissive: 0xeab308,
+      emissiveIntensity: 1.1,
+      roughness: 0.08,
+      metalness: 0.92,
+    });
+
+    this.addTwoHandedArms(group, [0.026, -0.098, 0.12], [-0.086, -0.098, -0.26], [0.14, 0.44, -0.16]);
+
+    // Regal sculptural ivory porcelain chassis + gold geometric Art-Deco frame
+    addPart(group, new THREE.BoxGeometry(0.058, 0.082, 0.56), ivory, [0, 0.016, -0.14]);
+    addPart(group, new THREE.BoxGeometry(0.062, 0.024, 0.46), gold24k, [0, 0.056, -0.17]);
+    addPart(group, new THREE.BoxGeometry(0.048, 0.078, 0.2), navyTrim, [0, -0.002, 0.2]);
+    addPart(group, new THREE.BoxGeometry(0.052, 0.022, 0.18), gold24k, [0, 0.036, 0.19]);
+    // Luminous golden Radianite energy rails etched down both sides
+    const energyRail = addPart(
+      group,
+      new THREE.BoxGeometry(0.066, 0.012, 0.48),
+      goldEnergy,
+      [0, 0.03, -0.18],
+    );
+    // Long fluted golden match barrel + ornate dual-wing gold muzzle brake!
+    addPart(
+      group,
+      new THREE.CylinderGeometry(0.017, 0.02, 0.52, 14),
+      gold24k,
+      [0, 0.034, -0.66],
+      [Math.PI / 2, 0, 0],
+    );
+    addPart(group, new THREE.BoxGeometry(0.056, 0.042, 0.098), ivory, [0, 0.034, -0.94]);
+    addPart(group, new THREE.BoxGeometry(0.062, 0.014, 0.085), gold24k, [0, 0.034, -0.94]);
+    // Golden bolt handle + folded ivory-gold bipod rails
+    addPart(
+      group,
+      new THREE.CylinderGeometry(0.0055, 0.0055, 0.05, 8),
+      gold24k,
+      [0.046, 0.026, -0.04],
+      [0, 0, Math.PI / 2],
+    );
+    addPart(group, new THREE.OctahedronGeometry(0.013, 0), gold24k, [0.074, 0.022, -0.04]);
+    // Ornate ivory-and-gold Tour De Force sniper optic
+    addPart(group, new THREE.BoxGeometry(0.026, 0.032, 0.028), gold24k, [0, 0.086, -0.04]);
+    addPart(group, new THREE.BoxGeometry(0.026, 0.032, 0.028), gold24k, [0, 0.086, -0.21]);
+    addPart(
+      group,
+      new THREE.CylinderGeometry(0.024, 0.021, 0.35, 16),
+      ivory,
+      [0, 0.114, -0.135],
+      [Math.PI / 2, 0, 0],
+    );
+    addPart(
+      group,
+      new THREE.CylinderGeometry(0.033, 0.025, 0.082, 16),
+      gold24k,
+      [0, 0.114, -0.338],
+      [Math.PI / 2, 0, 0],
+    );
+    addPart(
+      group,
+      new THREE.CylinderGeometry(0.021, 0.021, 0.008, 14),
+      lensMat,
+      [0, 0.114, 0.04],
+      [Math.PI / 2, 0, 0],
+    );
+    // Box magazine & ergonomic grip
+    addPart(group, new THREE.BoxGeometry(0.04, 0.084, 0.09), navyTrim, [0, -0.068, -0.18]);
+    addPart(group, new THREE.BoxGeometry(0.034, 0.108, 0.05), navyTrim, [0, -0.076, 0.048], [-0.28, 0, 0]);
+
+    return {
+      group,
+      muzzlePoint: new THREE.Vector3(0, 0.034, -1.01),
+      ejectPoint: new THREE.Vector3(0.04, 0.036, -0.08),
+      accentMeshes: [energyRail],
+    };
+  }
+
+  // ==================== ALL 8 AGENT ABILITY FIRST-PERSON HAND RIGS ====================
 
   private buildJettKunaiFan(): THREE.Group {
     const group = new THREE.Group();
@@ -1712,8 +1959,261 @@ export class ValorantViewmodelRig {
     return group;
   }
 
+  private buildReynaLeerHands(): THREE.Group {
+    const group = new THREE.Group();
+    const leftArm = buildTacticalArm('left', 'open', this.armMats);
+    leftArm.position.set(-0.25, -0.14, 0.07);
+    leftArm.rotation.set(0.3, 0.46, -0.36);
+    group.add(leftArm);
+    const rightArm = buildTacticalArm('right', 'open', this.armMats);
+    rightArm.position.set(0.11, -0.13, 0.06);
+    rightArm.rotation.set(0.34, -0.44, 0.34);
+    group.add(rightArm);
+
+    // Floating glowing Reyna Leer Purple Eye Orb hovering between poised hands!
+    const eyeGroup = new THREE.Group();
+    eyeGroup.position.set(-0.07, 0.015, -0.15);
+
+    const scleraMat = this.makeMat({
+      color: 0x1e0b3a,
+      emissive: 0x581c87,
+      emissiveIntensity: 0.95,
+      roughness: 0.22,
+    });
+    const irisMat = this.makeMat({
+      color: 0xf5d0fe,
+      emissive: 0xd946ef,
+      emissiveIntensity: 2.1,
+      roughness: 0.1,
+    });
+    const pupilMat = this.makeMat({ color: 0x05020a, roughness: 0.1, metalness: 0.2 });
+    const coronaMat = this.makeMat({
+      color: 0xc084fc,
+      emissive: 0x9333ea,
+      emissiveIntensity: 1.5,
+      transparent: true,
+      opacity: 0.82,
+    });
+
+    addPart(
+      eyeGroup,
+      new THREE.SphereGeometry(0.068, 16, 12),
+      scleraMat,
+      [0, 0, 0],
+      [0, 0, 0],
+      [1.15, 0.9, 0.92],
+    );
+    const iris = addPart(
+      eyeGroup,
+      new THREE.CylinderGeometry(0.036, 0.036, 0.012, 16),
+      irisMat,
+      [0, 0, -0.058],
+      [Math.PI / 2, 0, 0],
+    );
+    this.reynaLeerIris.push(iris);
+    addPart(eyeGroup, new THREE.BoxGeometry(0.01, 0.052, 0.014), pupilMat, [0, 0, -0.065]);
+    addPart(eyeGroup, new THREE.TorusGeometry(0.105, 0.008, 8, 22), coronaMat, [0, 0, 0], [0.5, 0.4, 0]);
+    addPart(eyeGroup, new THREE.TorusGeometry(0.122, 0.0055, 8, 22), coronaMat, [0, 0, 0], [-0.7, 0.35, 0.4]);
+
+    group.add(eyeGroup);
+    this.abilitySpinners.push(eyeGroup);
+    return group;
+  }
+
+  private buildBrimstoneIpadHands(): THREE.Group {
+    const group = new THREE.Group();
+    const armorDark = this.makeMat({ color: 0x222c38, roughness: 0.42, metalness: 0.78 });
+    const orangeTrim = this.makeMat({
+      color: 0xf97316,
+      emissive: 0xea580c,
+      emissiveIntensity: 0.9,
+      roughness: 0.25,
+    });
+    const screenGlow = this.makeMat({
+      color: 0x38bdf8,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 1.35,
+      roughness: 0.12,
+    });
+    const targetDot = this.makeMat({
+      color: 0xfef08a,
+      emissive: 0xf97316,
+      emissiveIntensity: 2.2,
+      roughness: 0.1,
+    });
+
+    // Left arm raised diagonally across foreground presenting the armored Tactical Wrist iPad!
+    const leftArm = buildTacticalArm('left', 'open', this.armMats);
+    leftArm.position.set(-0.2, -0.11, -0.02);
+    leftArm.rotation.set(0.32, 0.72, -0.58);
+    group.add(leftArm);
+
+    const tablet = new THREE.Group();
+    tablet.position.set(-0.085, -0.035, -0.14);
+    tablet.rotation.set(-0.46, 0.22, -0.14);
+    addPart(tablet, new THREE.BoxGeometry(0.22, 0.14, 0.022), armorDark, [0, 0, 0]);
+    addPart(tablet, new THREE.BoxGeometry(0.23, 0.014, 0.026), orangeTrim, [0, 0.072, 0]);
+    addPart(tablet, new THREE.BoxGeometry(0.23, 0.014, 0.026), orangeTrim, [0, -0.072, 0]);
+    addPart(tablet, new THREE.BoxGeometry(0.19, 0.112, 0.008), screenGlow, [0, 0, 0.011]);
+    // Tactical Ascent grid & orbital strike reticle on screen
+    addPart(tablet, new THREE.TorusGeometry(0.032, 0.0035, 6, 16), targetDot, [0.02, 0.01, 0.017]);
+    addPart(tablet, new THREE.BoxGeometry(0.08, 0.0035, 0.004), targetDot, [0.02, 0.01, 0.017]);
+    addPart(tablet, new THREE.BoxGeometry(0.0035, 0.08, 0.004), targetDot, [0.02, 0.01, 0.017]);
+    group.add(tablet);
+
+    // Right hand poised above tablet ready to tap coordinates!
+    const rightArm = buildTacticalArm('right', 'open', this.armMats);
+    rightArm.position.set(0.14, -0.1, 0.06);
+    rightArm.rotation.set(0.22, -0.52, 0.34);
+    group.add(rightArm);
+
+    return group;
+  }
+
+  private buildBrimstoneLauncherHands(): THREE.Group {
+    const group = new THREE.Group();
+    const gunmetal = this.makeMat({ color: 0x242e3b, roughness: 0.42, metalness: 0.78 });
+    const olive = this.makeMat({ color: 0x454f44, roughness: 0.56, metalness: 0.32 });
+    const mollyOrange = this.makeMat({
+      color: 0xf97316,
+      emissive: 0xea580c,
+      emissiveIntensity: 1.3,
+      roughness: 0.24,
+    });
+
+    this.addTwoHandedArms(group, [0.022, -0.095, 0.1], [-0.085, -0.09, -0.22], [0.16, 0.45, -0.2]);
+
+    // Chunky single-shot Incendiary Grenade Launcher chassis + thick flared tube!
+    addPart(group, new THREE.BoxGeometry(0.068, 0.084, 0.36), olive, [0, 0.014, -0.09]);
+    addPart(
+      group,
+      new THREE.CylinderGeometry(0.036, 0.036, 0.34, 14),
+      gunmetal,
+      [0, 0.034, -0.34],
+      [Math.PI / 2, 0, 0],
+    );
+    addPart(group, new THREE.TorusGeometry(0.039, 0.006, 8, 16), mollyOrange, [0, 0.034, -0.49]);
+    // Glowing orange incendiary canister peeking inside breech
+    addPart(
+      group,
+      new THREE.CylinderGeometry(0.028, 0.028, 0.12, 12),
+      mollyOrange,
+      [0, 0.034, -0.14],
+      [Math.PI / 2, 0, 0],
+    );
+    // Flip-up launcher iron ladder sight + grip
+    addPart(group, new THREE.BoxGeometry(0.038, 0.052, 0.008), gunmetal, [0, 0.088, -0.24]);
+    addPart(group, new THREE.BoxGeometry(0.034, 0.108, 0.052), gunmetal, [0, -0.072, 0.04], [-0.28, 0, 0]);
+    return group;
+  }
+
+  private buildChamberCardHands(): THREE.Group {
+    const group = new THREE.Group();
+    const leftArm = buildTacticalArm('left', 'open', this.armMats);
+    leftArm.position.set(-0.25, -0.14, 0.07);
+    leftArm.rotation.set(0.28, 0.46, -0.34);
+    group.add(leftArm);
+    const rightArm = buildTacticalArm('right', 'open', this.armMats);
+    rightArm.position.set(0.11, -0.13, 0.07);
+    rightArm.rotation.set(0.32, -0.44, 0.32);
+    group.add(rightArm);
+
+    const anchorGroup = new THREE.Group();
+    anchorGroup.position.set(-0.07, 0.005, -0.14);
+    const goldMat = this.makeMat({
+      color: 0xf4c443,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.75,
+      roughness: 0.18,
+      metalness: 0.94,
+    });
+    const coreGlow = this.makeMat({
+      color: 0xfef9c3,
+      emissive: 0xfacc15,
+      emissiveIntensity: 1.75,
+      roughness: 0.12,
+    });
+    // Elegant golden Chamber Rendezvous card & spinning crystalline prism core
+    addPart(anchorGroup, new THREE.BoxGeometry(0.075, 0.105, 0.01), goldMat, [0, 0, 0], [0.15, 0.35, 0.1]);
+    addPart(anchorGroup, new THREE.OctahedronGeometry(0.042, 0), coreGlow, [0, 0, 0]);
+    addPart(anchorGroup, new THREE.TorusGeometry(0.105, 0.007, 8, 24), goldMat, [0, 0, 0], [0.8, 0.35, 0]);
+    addPart(
+      anchorGroup,
+      new THREE.TorusGeometry(0.118, 0.0045, 6, 24),
+      coreGlow,
+      [0, 0, 0],
+      [-0.6, 0.7, 0.3],
+    );
+
+    group.add(anchorGroup);
+    this.abilitySpinners.push(anchorGroup);
+    return group;
+  }
+
+  /**
+   * Full authentic Omen [C] Shrouded Step 1st-person dual-arm inward sweep + shadow tendrils!
+   */
+  private buildOmenShroudedStepHands(): {
+    group: THREE.Group;
+    leftArm: THREE.Group;
+    rightArm: THREE.Group;
+    tendrils: THREE.Group;
+  } {
+    const group = new THREE.Group();
+    const leftArm = buildTacticalArm('left', 'open', this.armMats);
+    const rightArm = buildTacticalArm('right', 'open', this.armMats);
+    group.add(leftArm, rightArm);
+
+    const shadowRibbonMat = this.makeMat({
+      color: 0x160a33,
+      emissive: 0x6d28d9,
+      emissiveIntensity: 1.45,
+      transparent: true,
+      opacity: 0.88,
+      roughness: 0.25,
+    });
+    const brightArcMat = this.makeMat({
+      color: 0xc4b5fd,
+      emissive: 0x8b5cf6,
+      emissiveIntensity: 2.0,
+      transparent: true,
+      opacity: 0.82,
+      roughness: 0.15,
+    });
+
+    // Swirling shadow wraps clinging to both forearms
+    for (const arm of [leftArm, rightArm]) {
+      for (let i = 0; i < 3; i++) {
+        addPart(
+          arm,
+          new THREE.TorusGeometry(0.056 + i * 0.012, 0.0075, 6, 16),
+          i === 1 ? brightArcMat : shadowRibbonMat,
+          [0, 0.005, -0.02 + i * 0.09],
+          [0.35 * (i - 1), 0.3, i * 0.8],
+        );
+      }
+    }
+
+    // Center & peripheral sleek dark-violet shadow energy filaments converging during Omen [C] channel
+    const tendrils = new THREE.Group();
+    tendrils.position.set(0, 0.0, -0.34);
+    for (let i = 0; i < 5; i++) {
+      addPart(
+        tendrils,
+        new THREE.TorusGeometry(0.15 + i * 0.042, 0.0052 - i * 0.0005, 8, 32),
+        i % 2 === 0 ? shadowRibbonMat : brightArcMat,
+        [0, 0, -i * 0.024],
+        [0.42 * (i - 2), 0.55 * i, i * 0.72],
+      );
+    }
+    group.add(tendrils);
+
+    return { group, leftArm, rightArm, tendrils };
+  }
+
   private applyAgentPalette(agentId: ValAgentId): void {
     const pal = VAL_AGENTS[agentId].palette;
+    this.armMats.cuff.emissiveIntensity = 0.35;
     if (agentId === 'jett') {
       this.armMats.sleeve.color.setHex(0xdcebf7);
       this.armMats.trim.color.setHex(0x1d3557);
@@ -1742,24 +2242,79 @@ export class ValorantViewmodelRig {
       this.armMats.cuff.emissive.setHex(0x0284c7);
       this.armMats.glove.color.setHex(0x1e2c40);
       this.armMats.skin.color.set(pal.skin);
-    } else {
-      // Sage
+    } else if (agentId === 'sage') {
       this.armMats.sleeve.color.setHex(0xf2f0e8);
       this.armMats.trim.color.setHex(0x0f5f4c);
       this.armMats.cuff.color.setHex(0x10b981);
       this.armMats.cuff.emissive.setHex(0x059669);
       this.armMats.glove.color.setHex(0x19262b);
       this.armMats.skin.color.set(pal.skin);
+    } else if (agentId === 'reyna') {
+      this.armMats.sleeve.color.setHex(0x2e1047);
+      this.armMats.trim.color.setHex(0xe879f9);
+      this.armMats.cuff.color.setHex(0xc084fc);
+      this.armMats.cuff.emissive.setHex(0xa855f7);
+      this.armMats.cuff.emissiveIntensity = 0.72;
+      this.armMats.glove.color.setHex(0x1c0b30);
+      this.armMats.skin.color.set(pal.skin);
+    } else if (agentId === 'brimstone') {
+      this.armMats.sleeve.color.setHex(0x2a3646);
+      this.armMats.trim.color.setHex(0xf97316);
+      this.armMats.cuff.color.setHex(0xfb923c);
+      this.armMats.cuff.emissive.setHex(0xc2410c);
+      this.armMats.glove.color.setHex(0x272320);
+      this.armMats.skin.color.set(pal.skin);
+    } else {
+      // Chamber — tailored Parisian midnight-navy cuff + crisp ivory dress sleeve + 24k gold cufflinks!
+      this.armMats.sleeve.color.setHex(0x1b2c49);
+      this.armMats.trim.color.setHex(0xf4efe4);
+      this.armMats.cuff.color.setHex(0xeab308);
+      this.armMats.cuff.emissive.setHex(0xca8a04);
+      this.armMats.cuff.emissiveIntensity = 0.45;
+      this.armMats.glove.color.setHex(0x181d28);
+      this.armMats.skin.color.set(pal.skin);
     }
   }
 
   /**
-   * Feeds pointer mouse delta into damped VALORANT weapon look-sway.
+   * Feeds pointer mouse delta into second-order spring-damper VALORANT weapon look-sway.
    */
   feedMouseDelta(dx: number, dy: number): void {
     if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
-    this.swayTargetX = THREE.MathUtils.clamp(this.swayTargetX - dx * 0.00055, -0.055, 0.055);
-    this.swayTargetY = THREE.MathUtils.clamp(this.swayTargetY + dy * 0.00045, -0.042, 0.042);
+    this.swayTargetX = THREE.MathUtils.clamp(this.swayTargetX - dx * 0.00052, -0.058, 0.058);
+    this.swayTargetY = THREE.MathUtils.clamp(this.swayTargetY + dy * 0.00044, -0.044, 0.044);
+    this.swayVelX = THREE.MathUtils.clamp(this.swayVelX - dx * 0.0022, -0.45, 0.45);
+    this.swayVelY = THREE.MathUtils.clamp(this.swayVelY + dy * 0.0018, -0.35, 0.35);
+  }
+
+  /**
+   * Triggers signature first-person ability cast flourish (Omen arm pull, Phoenix/Chamber snap,
+   * Reyna eye toss, Brimstone iPad tap, Sage crystal push, Jett wind sweep, Sova release).
+   */
+  triggerAbilityCast(agent: ValAgentId, slot: ValAbilitySlot): void {
+    this.castFlourishAgent = agent;
+    this.castFlourishSlot = slot;
+    this.castFlourishDuration =
+      agent === 'chamber' && slot === 'E' ? 0.3 : agent === 'omen' && slot === 'C' ? 0.48 : 0.38;
+    this.castFlourishTimer = this.castFlourishDuration;
+    this.inspectTimer = 0;
+
+    // Brief thematic point-light accent flash on hands during cast
+    const castHex =
+      agent === 'chamber'
+        ? 0xfacc15
+        : agent === 'reyna'
+          ? 0xd946ef
+          : agent === 'omen'
+            ? 0x8b5cf6
+            : agent === 'brimstone' || agent === 'phoenix'
+              ? 0xf97316
+              : agent === 'sage'
+                ? 0x34d399
+                : 0x38bdf8;
+    this.muzzleLight.color.setHex(castHex);
+    this.muzzleLight.position.set(0, -0.02, -0.22);
+    this.castLightTimer = 0.22;
   }
 
   private spawnShellCasing(model: BuiltModel): void {
@@ -1790,40 +2345,56 @@ export class ValorantViewmodelRig {
     });
   }
 
-  triggerShot(weaponId: ValWeaponId, recoilKick: number): void {
-    if (weaponId === 'knife') {
+  triggerShot(
+    weaponId: ValWeaponId,
+    recoilKick: number,
+    customWeapon: 'headhunter' | 'tour_de_force' | null = this.activeCustomWeapon,
+  ): void {
+    if (!customWeapon && weaponId === 'knife') {
       this.slashTimer = 0.28;
       return;
     }
-    const kick = Math.max(0.012, Math.min(0.105, recoilKick * 2.4 + 0.026));
-    this.recoilVel += kick * 13;
-    this.recoilAmount = Math.min(0.145, this.recoilAmount + kick * 0.68);
-    this.muzzleTimer = 0.056;
+    const kick = Math.max(0.012, Math.min(0.115, recoilKick * 2.5 + 0.028));
+    // Punchy second-order spring-damper recoil impulse (Z kickback + pitch climb + crisp roll snap)
+    this.recoilZVel += kick * 18.5;
+    this.recoilZ = Math.min(0.145, this.recoilZ + kick * 0.45);
+    this.recoilPitchVel += kick * 28.0;
+    this.recoilRollVel += (Math.random() - 0.5) * kick * 22.0;
+    this.muzzleTimer = 0.058;
     this.inspectTimer = 0;
 
-    if (weaponId === 'sheriff') {
+    if (!customWeapon && weaponId === 'sheriff') {
       this.cylinderAngle += Math.PI / 3;
-    } else if (weaponId === 'bucky') {
+    } else if (!customWeapon && weaponId === 'bucky') {
       this.pumpTimer = 0.38;
-    } else if (weaponId === 'odin') {
+    } else if (!customWeapon && weaponId === 'odin') {
       this.odinSpinVel = 24;
     }
 
-    const model = this.weaponModels[weaponId];
+    const model =
+      customWeapon === 'headhunter'
+        ? this.headhunterModel
+        : customWeapon === 'tour_de_force'
+          ? this.tourDeForceModel
+          : this.weaponModels[weaponId];
+
     this.muzzleFlashGroup.position.copy(model.muzzlePoint);
     this.muzzleFlashGroup.rotation.z = Math.random() * Math.PI * 2;
-    const isSuppressed = weaponId === 'phantom' || weaponId === 'ghost' || weaponId === 'spectre';
+    const isSuppressed =
+      !customWeapon && (weaponId === 'phantom' || weaponId === 'ghost' || weaponId === 'spectre');
     const scale =
-      weaponId === 'operator' || weaponId === 'odin'
+      customWeapon === 'tour_de_force' || weaponId === 'operator' || weaponId === 'odin'
         ? 1.55
-        : weaponId === 'bucky' || weaponId === 'judge' || weaponId === 'shorty'
-          ? 1.3
-          : isSuppressed
-            ? 0.62
-            : 1.05;
+        : customWeapon === 'headhunter'
+          ? 1.12
+          : weaponId === 'bucky' || weaponId === 'judge' || weaponId === 'shorty'
+            ? 1.3
+            : isSuppressed
+              ? 0.62
+              : 1.05;
     this.muzzleFlashGroup.scale.setScalar(scale);
     this.muzzleLight.position.copy(model.muzzlePoint);
-    this.muzzleLight.color.set(isSuppressed ? 0x7dd3fc : 0xffbe66);
+    this.muzzleLight.color.set(customWeapon ? 0xfacc15 : isSuppressed ? 0x7dd3fc : 0xffbe66);
 
     // Eject spinning 3D brass shell casing!
     this.spawnShellCasing(model);
@@ -1868,9 +2439,20 @@ export class ValorantViewmodelRig {
       sh.mesh.rotation.z += sh.rz * dt;
     }
 
+    const tpProgress = THREE.MathUtils.clamp(input.shroudedStepProgress ?? 0, 0, 1);
+    const showOmenTp = input.agentId === 'omen' && tpProgress > 0.001;
+    const showBladeStorm = !showOmenTp && input.agentId === 'jett' && input.bladeStormKnives > 0;
+    const showHuntersFury = !showOmenTp && input.agentId === 'sova' && input.huntersFuryActive;
+    const showTourDeForce = !showOmenTp && input.agentId === 'chamber' && Boolean(input.tourDeForceActive);
+    const showHeadhunter =
+      !showOmenTp && !showTourDeForce && input.agentId === 'chamber' && Boolean(input.headhunterActive);
+
+    this.activeCustomWeapon = showTourDeForce ? 'tour_de_force' : showHeadhunter ? 'headhunter' : null;
+
     // Hide viewmodel cleanly if dead/spectator or full sniper scope overlay active
     const hideForScope =
-      (input.weaponId === 'operator' || input.weaponId === 'marshal') &&
+      !showOmenTp &&
+      (input.weaponId === 'operator' || input.weaponId === 'marshal' || showTourDeForce) &&
       input.adsZoom >= 2.2 &&
       !input.equippedAbility;
     this.root.visible = input.visible && !hideForScope;
@@ -1884,28 +2466,58 @@ export class ValorantViewmodelRig {
     const sunAngle = -input.cameraYaw + 0.7;
     this.sunLight.position.set(Math.cos(sunAngle) * 3.0, 3.4, Math.sin(sunAngle) * 3.0);
 
-    // Sync Agent first-person arms & sleeves
+    // Sync Agent first-person arms & sleeves (+ Reyna Empress radiant glowing hands!)
     if (input.agentId !== this.currentAgent) {
       this.currentAgent = input.agentId;
       this.applyAgentPalette(input.agentId);
     }
+    if (input.agentId === 'reyna') {
+      const emp = Boolean(input.empressActive);
+      this.armMats.cuff.emissiveIntensity = emp ? 2.25 + Math.sin(this.idleTime * 11) * 0.45 : 0.72;
+      this.armMats.trim.emissive.setHex(emp ? 0xd946ef : 0x000000);
+      this.armMats.trim.emissiveIntensity = emp ? 1.15 : 0;
+    } else {
+      this.armMats.trim.emissive.setHex(0x000000);
+      this.armMats.trim.emissiveIntensity = 0;
+    }
 
-    // Active visual rig priority: Blade Storm > Hunter's Fury > Equipped Ability > Weapon
-    const showBladeStorm = input.agentId === 'jett' && input.bladeStormKnives > 0;
-    const showHuntersFury = input.agentId === 'sova' && input.huntersFuryActive;
-    const effectiveAbility = showBladeStorm ? 'X' : showHuntersFury ? 'X' : input.equippedAbility;
+    // Active visual rig priority: Omen Shrouded Step > Blade Storm > Hunter's Fury > Tour De Force > Headhunter > Equipped Ability > Weapon
+    const effectiveAbility: ValAbilitySlot | null = showOmenTp
+      ? 'C'
+      : showBladeStorm
+        ? 'X'
+        : showHuntersFury
+          ? 'X'
+          : showTourDeForce || showHeadhunter
+            ? null
+            : input.equippedAbility;
 
-    if (input.weaponId !== this.currentWeapon || effectiveAbility !== this.currentAbility) {
-      this.currentWeapon = input.weaponId;
+    const showBrimLauncher = !showOmenTp && input.agentId === 'brimstone' && effectiveAbility === 'Q';
+
+    const weaponKey = showOmenTp
+      ? 'omen_tp'
+      : showTourDeForce
+        ? 'tour_de_force'
+        : showHeadhunter
+          ? 'headhunter'
+          : input.weaponId;
+
+    if (weaponKey !== this.currentWeaponKey || effectiveAbility !== this.currentAbility) {
+      this.currentWeaponKey = weaponKey;
       this.currentAbility = effectiveAbility;
-      this.equipProgress = 0;
+      this.equipProgress = showOmenTp ? 1 : 0;
       this.reloadTimer = 0;
       this.inspectTimer = 0;
     }
 
+    const showingStandardWeapon =
+      effectiveAbility === null && !showOmenTp && !showHeadhunter && !showTourDeForce;
     for (const [id, m] of Object.entries(this.weaponModels) as [ValWeaponId, BuiltModel][]) {
-      m.group.visible = effectiveAbility === null && id === input.weaponId;
+      m.group.visible = showingStandardWeapon && id === input.weaponId;
     }
+    this.headhunterModel.group.visible = showHeadhunter;
+    this.tourDeForceModel.group.visible = showTourDeForce;
+
     this.kunaiGroup.visible = showBladeStorm;
     for (let i = 0; i < this.kunaiBlades.length; i++) {
       const blade = this.kunaiBlades[i];
@@ -1914,14 +2526,58 @@ export class ValorantViewmodelRig {
         blade.position.y = -0.01 + Math.cos((i - 2) * 0.25) * 0.07 + Math.sin(this.idleTime * 5 + i) * 0.01;
       }
     }
+
+    this.brimstoneLauncherGroup.visible = showBrimLauncher;
+    this.omenTpGroup.visible = showOmenTp;
+
     for (const [id, g] of Object.entries(this.abilityModels) as [ValAgentId, THREE.Group][]) {
-      g.visible = effectiveAbility !== null && !showBladeStorm && id === input.agentId;
+      g.visible =
+        effectiveAbility !== null &&
+        !showOmenTp &&
+        !showBladeStorm &&
+        !showBrimLauncher &&
+        id === input.agentId;
     }
     this.bowArrowGlow.emissiveIntensity = showHuntersFury ? 2.5 : 1.35;
 
     for (const spinner of this.abilitySpinners) {
       spinner.rotation.y += dt * 2.2;
       spinner.rotation.x = Math.sin(this.idleTime * 2.5) * 0.28;
+    }
+    for (const iris of this.reynaLeerIris) {
+      const pulse = 1.0 + Math.sin(this.idleTime * 9.5) * 0.16;
+      iris.scale.set(pulse, 1, pulse);
+    }
+
+    // Animate 1st-person Omen [C] Shrouded Step dramatic dual-arm inward sweep + swirling shadow tendrils!
+    if (showOmenTp) {
+      const raiseT = THREE.MathUtils.smoothstep(tpProgress, 0.0, 0.28);
+      const sweepT = THREE.MathUtils.smoothstep(tpProgress, 0.16, 0.86);
+      const snapT = THREE.MathUtils.smoothstep(tpProgress, 0.85, 1.0);
+      const tremor = Math.sin(this.idleTime * 42) * 0.008 * sweepT;
+
+      // Both shadow-wrapped arms start wide at periphery then sweep dramatically inward across screen!
+      const armSpreadX = THREE.MathUtils.lerp(0.36, 0.065, sweepT) - snapT * 0.03;
+      const armY = THREE.MathUtils.lerp(-0.26, -0.045, raiseT) + sweepT * 0.055;
+      const armZ = THREE.MathUtils.lerp(0.14, -0.06, sweepT);
+
+      this.omenTpLeftArm.position.set(-armSpreadX + tremor, armY, armZ);
+      this.omenTpLeftArm.rotation.set(
+        0.22 + sweepT * 0.45,
+        THREE.MathUtils.lerp(0.28, 1.08, sweepT),
+        THREE.MathUtils.lerp(-0.22, -0.78, sweepT),
+      );
+      this.omenTpRightArm.position.set(armSpreadX - tremor, armY, armZ);
+      this.omenTpRightArm.rotation.set(
+        0.22 + sweepT * 0.45,
+        THREE.MathUtils.lerp(-0.28, -1.08, sweepT),
+        THREE.MathUtils.lerp(0.22, 0.78, sweepT),
+      );
+
+      this.omenTpTendrils.rotation.z += dt * (4.2 + sweepT * 9.0);
+      this.omenTpTendrils.rotation.y += dt * (2.6 + sweepT * 5.0);
+      const tendrilScale = (0.65 + raiseT * 0.75) * (1.12 - snapT * 0.48);
+      this.omenTpTendrils.scale.setScalar(tendrilScale);
     }
 
     // Weapon mechanical animations (Sheriff cylinder, Bucky pump action, Odin rotary barrels)
@@ -1946,71 +2602,96 @@ export class ValorantViewmodelRig {
       this.odinSpinVel *= Math.exp(-5.5 * dt);
     }
 
-    // Landing dip
+    // Second-order spring-damper landing bounce
     if (!this.lastGrounded && input.grounded) {
-      this.landDip = 0.055;
+      this.landVel -= 0.72;
     }
     this.lastGrounded = input.grounded;
-    this.landDip = Math.max(0, this.landDip - dt * 0.28);
+    {
+      const landAcc = -this.landPos * 140 - this.landVel * 16.5;
+      this.landVel += landAcc * dt;
+      this.landPos = THREE.MathUtils.clamp(this.landPos + this.landVel * dt, -0.08, 0.04);
+    }
 
     // Smooth weapon draw/equip raise
-    this.equipProgress = Math.min(1, this.equipProgress + dt * 4.5);
+    this.equipProgress = Math.min(1, this.equipProgress + dt * 4.8);
     const equipEase = 1 - Math.pow(1 - this.equipProgress, 3);
 
-    // True ADS centering transition
-    const adsTarget = effectiveAbility === null && input.adsZoom > 1.05 ? 1 : 0;
-    this.currentAdsBlend += (adsTarget - this.currentAdsBlend) * Math.min(1, dt * 15);
+    // True ADS centering transition (supports standard weapons + Chamber Headhunter!)
+    const adsTarget = !showOmenTp && effectiveAbility === null && input.adsZoom > 1.05 ? 1 : 0;
+    this.currentAdsBlend += (adsTarget - this.currentAdsBlend) * Math.min(1, dt * 16);
 
-    // Silky damped mouse look-sway
-    const swayDecay = Math.exp(-10 * dt);
-    this.swayTargetX *= swayDecay;
-    this.swayTargetY *= swayDecay;
-    const swayFollow = 1 - Math.exp(-14 * dt);
-    this.swayCurrentX += (this.swayTargetX - this.swayCurrentX) * swayFollow;
-    this.swayCurrentY += (this.swayTargetY - this.swayCurrentY) * swayFollow;
-    const swayScale = 1 - this.currentAdsBlend * 0.78;
-    this.swayPivot.position.set(
-      this.swayCurrentX * swayScale * 0.65,
-      this.swayCurrentY * swayScale * 0.55,
-      0,
-    );
+    // Second-order spring-damper look-sway physics
+    const targetDecay = Math.exp(-11 * dt);
+    this.swayTargetX *= targetDecay;
+    this.swayTargetY *= targetDecay;
+    const swayStiff = 195;
+    const swayDamp = 19.8; // zeta ~0.71: crisp responsive FPS feel with natural micro-settle!
+    this.swayVelX += ((this.swayTargetX - this.swayPosX) * swayStiff - this.swayVelX * swayDamp) * dt;
+    this.swayPosX = THREE.MathUtils.clamp(this.swayPosX + this.swayVelX * dt, -0.075, 0.075);
+    this.swayVelY += ((this.swayTargetY - this.swayPosY) * swayStiff - this.swayVelY * swayDamp) * dt;
+    this.swayPosY = THREE.MathUtils.clamp(this.swayPosY + this.swayVelY * dt, -0.055, 0.055);
+
+    const swayScale = showOmenTp ? 0.25 : 1 - this.currentAdsBlend * 0.8;
+    this.swayPivot.position.set(this.swayPosX * swayScale * 0.68, this.swayPosY * swayScale * 0.58, 0);
     this.swayPivot.rotation.set(
-      -this.swayCurrentY * swayScale * 1.45,
-      this.swayCurrentX * swayScale * 1.6,
-      -this.swayCurrentX * swayScale * 2.1,
+      -this.swayPosY * swayScale * 1.48,
+      this.swayPosX * swayScale * 1.65,
+      -this.swayPosX * swayScale * 2.15,
     );
 
     // Walk bob & subtle idle breathing
-    const moveFactor = input.grounded ? Math.min(1, input.movingSpeed / 5.4) : 0;
+    const moveFactor = input.grounded && !showOmenTp ? Math.min(1, input.movingSpeed / 5.4) : 0;
     this.bobPhase += dt * (2.2 + moveFactor * 8.4);
-    const bobAmp = (0.0028 + moveFactor * 0.014) * (1 - this.currentAdsBlend * 0.75);
+    const bobAmp = (0.0024 + moveFactor * 0.013) * (1 - this.currentAdsBlend * 0.78);
     const bobX = Math.sin(this.bobPhase) * bobAmp;
     const bobY = -Math.abs(Math.cos(this.bobPhase)) * bobAmp * 1.15;
 
-    // Punchy spring recoil kickback
-    const springForce = -this.recoilAmount * 145 - this.recoilVel * 18.5;
-    this.recoilVel += springForce * dt;
-    this.recoilAmount = Math.max(0, this.recoilAmount + this.recoilVel * dt);
+    // Coupled second-order spring-damper weapon recoil kickback (Z + pitch + roll)
+    {
+      const zAcc = -this.recoilZ * 185 - this.recoilZVel * 20.5;
+      this.recoilZVel += zAcc * dt;
+      this.recoilZ = Math.max(-0.012, Math.min(0.16, this.recoilZ + this.recoilZVel * dt));
 
-    // Base anchor: hip-fire right-bottom vs ADS holographic sight centered vs ability centered
-    let baseX = 0.245;
-    let baseY = -0.215;
-    let baseZ = -0.44;
-    let baseRotY = 0.045;
-    if (effectiveAbility !== null) {
-      baseX = 0.06;
-      baseY = -0.21;
-      baseZ = -0.41;
-      baseRotY = 0;
-    } else if (this.currentAdsBlend > 0.001) {
-      const adsOff = this.weaponModels[input.weaponId].adsOffset ?? [0, -0.098, -0.3];
-      baseX = THREE.MathUtils.lerp(0.245, adsOff[0], this.currentAdsBlend);
-      baseY = THREE.MathUtils.lerp(-0.215, adsOff[1], this.currentAdsBlend);
-      baseZ = THREE.MathUtils.lerp(-0.44, adsOff[2], this.currentAdsBlend);
-      baseRotY = THREE.MathUtils.lerp(0.045, 0.0, this.currentAdsBlend);
+      const pAcc = -this.recoilPitch * 210 - this.recoilPitchVel * 21.0;
+      this.recoilPitchVel += pAcc * dt;
+      this.recoilPitch = THREE.MathUtils.clamp(this.recoilPitch + this.recoilPitchVel * dt, -0.08, 0.34);
+
+      const rAcc = -this.recoilRoll * 175 - this.recoilRollVel * 18.0;
+      this.recoilRollVel += rAcc * dt;
+      this.recoilRoll = THREE.MathUtils.clamp(this.recoilRoll + this.recoilRollVel * dt, -0.18, 0.18);
     }
 
-    const crouchRoll = input.crouch && effectiveAbility === null ? 0.055 * (1 - this.currentAdsBlend) : 0;
+    // Base anchor calibrated for crisp FOV = 48 (bold, proportional, zero edge clipping!)
+    let baseX = 0.228;
+    let baseY = -0.205;
+    let baseZ = -0.52;
+    let baseRotY = 0.042;
+    if (showOmenTp) {
+      baseX = 0;
+      baseY = -0.06;
+      baseZ = -0.44;
+      baseRotY = 0;
+    } else if (effectiveAbility !== null && !showBrimLauncher) {
+      baseX = 0.055;
+      baseY = -0.2;
+      baseZ = -0.49;
+      baseRotY = 0;
+    } else if (this.currentAdsBlend > 0.001) {
+      const activeModel = showHeadhunter
+        ? this.headhunterModel
+        : showTourDeForce
+          ? this.tourDeForceModel
+          : this.weaponModels[input.weaponId];
+      const adsOff = activeModel.adsOffset ?? [0, -0.098, -0.34];
+      baseX = THREE.MathUtils.lerp(0.228, adsOff[0], this.currentAdsBlend);
+      baseY = THREE.MathUtils.lerp(-0.205, adsOff[1], this.currentAdsBlend);
+      baseZ = THREE.MathUtils.lerp(-0.52, adsOff[2] - 0.04, this.currentAdsBlend);
+      baseRotY = THREE.MathUtils.lerp(0.042, 0.0, this.currentAdsBlend);
+    }
+
+    const crouchRoll =
+      input.crouch && effectiveAbility === null && !showOmenTp ? 0.052 * (1 - this.currentAdsBlend) : 0;
 
     // Reload choreography
     let reloadDipY = 0;
@@ -2053,24 +2734,86 @@ export class ValorantViewmodelRig {
       slashRotZ = swing * 0.68;
     }
 
+    // Signature per-agent 1st-person ability cast flourish
+    let castX = 0;
+    let castY = 0;
+    let castZ = 0;
+    let castRotX = 0;
+    let castRotY = 0;
+    let castRotZ = 0;
+    if (this.castFlourishTimer > 0 && !showOmenTp) {
+      this.castFlourishTimer = Math.max(0, this.castFlourishTimer - dt);
+      const t = 1 - this.castFlourishTimer / Math.max(0.05, this.castFlourishDuration);
+      const env = Math.sin(t * Math.PI);
+      const punch = Math.sin(Math.min(1, t * 2.1) * Math.PI);
+      if (this.castFlourishAgent === 'phoenix' || this.castFlourishAgent === 'chamber') {
+        // Crisp upward finger-snap flick!
+        castY = punch * 0.055;
+        castZ = -punch * 0.06;
+        castRotX = punch * 0.36;
+        castRotZ = -env * 0.34;
+      } else if (this.castFlourishAgent === 'omen') {
+        // Shadow inward sweep & push
+        castX = -env * 0.09;
+        castZ = -punch * 0.11;
+        castRotY = env * 0.32;
+        castRotZ = env * 0.28;
+      } else if (this.castFlourishAgent === 'reyna') {
+        // Forward violet eye toss / soul-siphon surge
+        castY = env * 0.04;
+        castZ = -punch * 0.14;
+        castRotX = -punch * 0.24;
+        castRotZ = env * 0.22;
+      } else if (this.castFlourishAgent === 'brimstone') {
+        if (this.castFlourishSlot === 'Q') {
+          // Grenade launcher kickback!
+          castZ = punch * 0.11;
+          castRotX = punch * 0.28;
+        } else {
+          // Tactile iPad screen tap dip!
+          castY = -punch * 0.045;
+          castRotX = -punch * 0.26;
+        }
+      } else if (this.castFlourishAgent === 'sage') {
+        // Double-palm crystal forward thrust!
+        castZ = -punch * 0.14;
+        castY = env * 0.035;
+        castRotX = -env * 0.18;
+      } else if (this.castFlourishAgent === 'jett') {
+        // Rapid diagonal wind-sweep!
+        castX = -env * 0.13;
+        castZ = -punch * 0.09;
+        castRotZ = env * 0.45;
+        castRotY = env * 0.38;
+      } else {
+        // Sova crisp bow release kick
+        castZ = punch * 0.08;
+        castRotX = punch * 0.16;
+      }
+    }
+
     this.root.position.set(
-      baseX + bobX + inspectX + slashX,
-      baseY + bobY - this.landDip - (1 - equipEase) * 0.26 + reloadDipY,
-      baseZ + this.recoilAmount * 0.72 + slashZ,
+      baseX + bobX + inspectX + slashX + castX,
+      baseY + bobY + this.landPos - (1 - equipEase) * 0.26 + reloadDipY + castY,
+      baseZ + Math.max(0, this.recoilZ) * 0.72 + slashZ + castZ,
     );
 
     this.animPivot.rotation.set(
-      this.recoilAmount * 1.45 - (1 - equipEase) * 0.65 + reloadPitchX,
-      baseRotY + inspectYawY + slashRotY,
-      crouchRoll + reloadRollZ + inspectRollZ + slashRotZ,
+      this.recoilPitch - (1 - equipEase) * 0.65 + reloadPitchX + castRotX,
+      baseRotY + inspectYawY + slashRotY + castRotY,
+      crouchRoll + this.recoilRoll + reloadRollZ + inspectRollZ + slashRotZ + castRotZ,
     );
 
-    // Muzzle flash decay
+    // Muzzle flash & ability cast light decay
     if (this.muzzleTimer > 0) {
       this.muzzleTimer = Math.max(0, this.muzzleTimer - dt);
-      const alpha = this.muzzleTimer / 0.056;
-      this.muzzleFlashGroup.visible = effectiveAbility === null;
+      const alpha = this.muzzleTimer / 0.058;
+      this.muzzleFlashGroup.visible = effectiveAbility === null && !showOmenTp;
       this.muzzleLight.intensity = alpha * 3.8;
+    } else if (this.castLightTimer > 0) {
+      this.castLightTimer = Math.max(0, this.castLightTimer - dt);
+      this.muzzleFlashGroup.visible = false;
+      this.muzzleLight.intensity = (this.castLightTimer / 0.22) * 2.4;
     } else {
       this.muzzleFlashGroup.visible = false;
       this.muzzleLight.intensity = 0;

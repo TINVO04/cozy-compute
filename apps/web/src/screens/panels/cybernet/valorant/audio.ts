@@ -13,7 +13,20 @@ export type ValAbilityAudioKind =
   | 'tp'
   | 'heal'
   | 'resurrect'
-  | 'hunters_beam';
+  | 'hunters_beam'
+  | 'omen_tp_start'
+  | 'omen_tp_arrive'
+  | 'reyna_leer'
+  | 'reyna_devour'
+  | 'reyna_dismiss'
+  | 'reyna_empress'
+  | 'brim_stim'
+  | 'brim_sky_smoke'
+  | 'brim_orbital'
+  | 'chamber_trap'
+  | 'chamber_tp'
+  | 'chamber_ult'
+  | 'bow_draw';
 
 export type ValSpikeEventAudioKind =
   'plant_start' | 'planted' | 'defuse_start' | 'defuse_half' | 'defused' | 'detonate';
@@ -112,7 +125,7 @@ class ValorantAudioEngine {
     if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
       return this.noiseBuffer;
     }
-    const len = Math.max(1, Math.floor(ctx.sampleRate * 0.65));
+    const len = Math.max(1, Math.floor(ctx.sampleRate * 2.2));
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) {
@@ -165,6 +178,9 @@ class ValorantAudioEngine {
           const dur = Math.max(0.008, n.d);
           const src = ctx.createBufferSource();
           src.buffer = buf;
+          if (dur > buf.duration) {
+            src.loop = true;
+          }
 
           const gain = ctx.createGain();
           const atk = Math.min(dur * 0.4, n.attack ?? 0.002);
@@ -199,9 +215,18 @@ class ValorantAudioEngine {
   }
 
   /**
-   * 18 unmistakable weapon acoustic profiles covering melee, sidearms, SMGs, shotguns, rifles, snipers & HMGs.
+   * 18 unmistakable weapon acoustic profiles covering melee, sidearms, SMGs, shotguns, rifles, snipers & HMGs,
+   * plus Chamber's signature Headhunter heavy pistol & Tour De Force gilded sniper!
    */
-  public playWeaponShot(weapon: ValWeaponId, suppressed?: boolean): void {
+  public playWeaponShot(weapon: ValWeaponId | 'headhunter' | 'tour_de_force', suppressed?: boolean): void {
+    if (weapon === 'headhunter') {
+      this.playHeadhunterShot();
+      return;
+    }
+    if (weapon === 'tour_de_force') {
+      this.playTourDeForceShot();
+      return;
+    }
     const isSuppressed = suppressed ?? (weapon === 'ghost' || weapon === 'spectre' || weapon === 'phantom');
 
     switch (weapon) {
@@ -510,6 +535,56 @@ class ValorantAudioEngine {
   }
 
   /**
+   * Chamber [Q] Headhunter — aristocratic high-caliber golden pistol crack + crisp brass-bell ring.
+   */
+  public playHeadhunterShot(): void {
+    this.playSynth(
+      [
+        { f: 168, to: 38, d: 0.23, type: 'sawtooth', vol: 0.118 },
+        { f: 118, to: 32, d: 0.25, type: 'sine', vol: 0.13 },
+        { f: 1280, to: 260, d: 0.085, type: 'triangle', vol: 0.074 },
+        // Signature gilded brass chamber ring
+        { f: 2349.3, to: 2217.5, d: 0.16, type: 'sine', vol: 0.042, at: 0.014 },
+        { f: 3520, to: 3136, d: 0.12, type: 'triangle', vol: 0.028, at: 0.018 },
+      ],
+      [
+        { d: 0.064, vol: 0.132, filter: 'bandpass', freq: 1680, freqTo: 640, q: 0.95 },
+        { d: 0.028, vol: 0.095, filter: 'highpass', freq: 3800, q: 1.3 },
+        { d: 0.18, vol: 0.065, filter: 'lowpass', freq: 520, q: 0.85, at: 0.03 },
+      ],
+      0.016,
+    );
+  }
+
+  /**
+   * Chamber [X] Tour De Force — thunderous gilded sniper cannon + shimmering French brass overtone + bolt cycle.
+   */
+  public playTourDeForceShot(): void {
+    this.playSynth(
+      [
+        { f: 122, to: 26, d: 0.42, type: 'sine', vol: 0.16 },
+        { f: 252, to: 42, d: 0.26, type: 'sawtooth', vol: 0.1 },
+        { f: 960, to: 180, d: 0.12, type: 'triangle', vol: 0.075 },
+        // Luxurious shimmering golden harmonic resonance
+        { f: 1174.66, to: 1108.7, d: 0.34, type: 'sine', vol: 0.052, at: 0.015 },
+        { f: 1760, to: 1661.2, d: 0.28, type: 'triangle', vol: 0.038, at: 0.022 },
+        { f: 2637, to: 2489, d: 0.22, type: 'sine', vol: 0.028, at: 0.028 },
+        // Crisp aristocratic gold bolt flick
+        { f: 1680, to: 1080, d: 0.038, type: 'triangle', vol: 0.044, at: 0.24 },
+        { f: 2489, to: 1568, d: 0.036, type: 'sine', vol: 0.046, at: 0.34 },
+      ],
+      [
+        { d: 0.09, vol: 0.155, filter: 'bandpass', freq: 1420, freqTo: 460, q: 0.85 },
+        { d: 0.042, vol: 0.12, filter: 'highpass', freq: 3400, q: 1.0 },
+        { d: 0.36, vol: 0.088, filter: 'lowpass', freq: 460, freqTo: 180, q: 0.8, at: 0.04 },
+        { d: 0.032, vol: 0.068, filter: 'bandpass', freq: 3200, q: 2.5, at: 0.24 },
+        { d: 0.034, vol: 0.072, filter: 'highpass', freq: 3800, q: 2.3, at: 0.34 },
+      ],
+      0.012,
+    );
+  }
+
+  /**
    * Tactile weapon equip sound — metallic knife *shing* draw or gun slide/bolt settle.
    */
   public playWeaponEquip(weapon: ValWeaponId): void {
@@ -760,7 +835,7 @@ class ValorantAudioEngine {
   }
 
   /**
-   * Authentic Agent ability soundscapes covering all 5 agents × 4 slots + tactical event cues.
+   * Authentic Agent ability soundscapes covering all 8 agents × 4 slots + tactical event cues.
    */
   public playAbility(agent: ValAgentId, kind: ValAbilityAudioKind): void {
     // Explicit transient/effect sound kinds first
@@ -781,6 +856,10 @@ class ValorantAudioEngine {
         return;
 
       case 'smoke':
+        if (agent === 'brimstone') {
+          this.playAbility('brimstone', 'brim_sky_smoke');
+          return;
+        }
         if (agent === 'omen') {
           // Omen deep hollow void Dark Cover bloom
           this.playSynth(
@@ -801,6 +880,295 @@ class ValorantAudioEngine {
             ],
           );
         }
+        return;
+
+      case 'omen_tp_start':
+        // Deep menacing 0.85s rising shadow-void suction & ghostly metallic rip!
+        this.playSynth(
+          [
+            { f: 58, to: 175, d: 0.84, type: 'sine', vol: 0.11, attack: 0.18 },
+            { f: 112, to: 335, d: 0.82, type: 'sawtooth', vol: 0.052, attack: 0.22 },
+            { f: 286, to: 590, d: 0.78, type: 'triangle', vol: 0.042, at: 0.05, attack: 0.2, detune: -14 },
+            { f: 418, to: 880, d: 0.62, type: 'sine', vol: 0.028, at: 0.18, attack: 0.18, detune: 11 },
+            // Final ghostly metallic rip transient at end of wind-up
+            { f: 1380, to: 210, d: 0.13, type: 'sawtooth', vol: 0.072, at: 0.72 },
+            { f: 2480, to: 620, d: 0.11, type: 'triangle', vol: 0.045, at: 0.74 },
+          ],
+          [
+            {
+              d: 0.82,
+              vol: 0.095,
+              filter: 'bandpass',
+              freq: 220,
+              freqTo: 1550,
+              q: 1.8,
+              attack: 0.22,
+            },
+            {
+              d: 0.16,
+              vol: 0.125,
+              filter: 'highpass',
+              freq: 2200,
+              freqTo: 950,
+              q: 1.4,
+              at: 0.71,
+            },
+          ],
+        );
+        return;
+
+      case 'omen_tp_arrive':
+        // Subtle ghostly whisper-pop arrival materialize
+        this.playSynth(
+          [
+            { f: 195, to: 68, d: 0.18, type: 'sine', vol: 0.058, attack: 0.012 },
+            { f: 640, to: 290, d: 0.22, type: 'sine', vol: 0.03, at: 0.015, attack: 0.02 },
+            { f: 1180, to: 520, d: 0.15, type: 'triangle', vol: 0.018, at: 0.02, detune: -9 },
+          ],
+          [
+            {
+              d: 0.22,
+              vol: 0.056,
+              filter: 'bandpass',
+              freq: 1050,
+              freqTo: 360,
+              q: 2.0,
+              attack: 0.02,
+            },
+          ],
+        );
+        return;
+
+      case 'reyna_leer':
+        // Eerie piercing crystalline purple eye chime + ominous sub-hum
+        this.playSynth(
+          [
+            { f: 92, to: 62, d: 0.48, type: 'sine', vol: 0.095, attack: 0.04 },
+            { f: 184, to: 124, d: 0.44, type: 'sawtooth', vol: 0.04, attack: 0.05 },
+            { f: 1396.9, to: 1568, d: 0.36, type: 'sine', vol: 0.068, at: 0.015 },
+            { f: 2093, to: 2349.3, d: 0.34, type: 'triangle', vol: 0.052, at: 0.025, detune: 9 },
+            { f: 3136, to: 2793.8, d: 0.28, type: 'sine', vol: 0.034, at: 0.04, detune: -7 },
+          ],
+          [
+            { d: 0.28, vol: 0.068, filter: 'highpass', freq: 3400, q: 1.9, at: 0.01 },
+            { d: 0.32, vol: 0.052, filter: 'bandpass', freq: 1800, freqTo: 920, q: 1.6, at: 0.03 },
+          ],
+        );
+        return;
+
+      case 'reyna_devour':
+        // Rising harmonic soul-siphon beam hum
+        this.playSynth(
+          [
+            { f: 220, to: 440, d: 0.56, type: 'sine', vol: 0.075, attack: 0.08 },
+            { f: 329.63, to: 659.25, d: 0.54, type: 'triangle', vol: 0.052, at: 0.03, attack: 0.08 },
+            { f: 554.37, to: 880, d: 0.5, type: 'sine', vol: 0.044, at: 0.06, attack: 0.09, detune: 6 },
+            { f: 1108.7, to: 1480, d: 0.42, type: 'sine', vol: 0.028, at: 0.12, attack: 0.08 },
+          ],
+          [
+            {
+              d: 0.52,
+              vol: 0.068,
+              filter: 'bandpass',
+              freq: 620,
+              freqTo: 2250,
+              q: 2.1,
+              attack: 0.08,
+            },
+          ],
+        );
+        return;
+
+      case 'reyna_dismiss':
+        // Ethereal hollow phase-shift whoosh
+        this.playSynth(
+          [
+            { f: 780, to: 210, d: 0.16, type: 'sine', vol: 0.072 },
+            { f: 240, to: 520, d: 0.24, type: 'triangle', vol: 0.056, at: 0.08, detune: -11 },
+            { f: 1175, to: 490, d: 0.28, type: 'sine', vol: 0.042, at: 0.04, detune: 8 },
+            { f: 138, to: 72, d: 0.26, type: 'sine', vol: 0.068 },
+          ],
+          [
+            { d: 0.28, vol: 0.095, filter: 'bandpass', freq: 2550, freqTo: 640, q: 1.75 },
+            { d: 0.2, vol: 0.058, filter: 'highpass', freq: 3200, q: 1.4, at: 0.04 },
+          ],
+        );
+        return;
+
+      case 'reyna_empress':
+        // Intense chilling dark harmonic laugh/surge chord
+        this.playSynth(
+          [
+            // Deep sovereign impact drop
+            { f: 110, to: 42, d: 0.62, type: 'sine', vol: 0.135 },
+            { f: 164.81, to: 69.3, d: 0.56, type: 'sawtooth', vol: 0.068 },
+            // Chilling descending vocal-formant dark laugh bursts (ha-ha-ha-ha!)
+            { f: 784, to: 622.25, d: 0.09, type: 'triangle', vol: 0.062, at: 0.04 },
+            { f: 659.25, to: 523.25, d: 0.09, type: 'triangle', vol: 0.066, at: 0.14 },
+            { f: 587.33, to: 466.16, d: 0.1, type: 'triangle', vol: 0.068, at: 0.24 },
+            { f: 493.88, to: 369.99, d: 0.16, type: 'sawtooth', vol: 0.052, at: 0.35 },
+            // Dark violet dissonant power surge chord
+            { f: 220, d: 0.64, type: 'sawtooth', vol: 0.052, at: 0.18 },
+            { f: 261.63, d: 0.62, type: 'triangle', vol: 0.058, at: 0.2, detune: -6 },
+            { f: 311.13, d: 0.6, type: 'sine', vol: 0.058, at: 0.22, detune: 8 },
+            { f: 622.25, to: 932.33, d: 0.52, type: 'sine', vol: 0.044, at: 0.26 },
+          ],
+          [
+            { d: 0.46, vol: 0.092, filter: 'bandpass', freq: 1150, freqTo: 2900, q: 1.5, at: 0.05 },
+            { d: 0.34, vol: 0.072, filter: 'highpass', freq: 3400, q: 1.4, at: 0.24 },
+          ],
+        );
+        return;
+
+      case 'brim_stim':
+        // Crisp electronic tactical beacon drop + double confirmation beep
+        this.playSynth(
+          [
+            // Canister metallic drop thud
+            { f: 250, to: 76, d: 0.095, type: 'triangle', vol: 0.092 },
+            { f: 540, to: 210, d: 0.055, type: 'sine', vol: 0.058 },
+            // Military tech double confirmation beep
+            { f: 1318.51, d: 0.055, type: 'sine', vol: 0.072, at: 0.1 },
+            { f: 1760, d: 0.08, type: 'sine', vol: 0.078, at: 0.18 },
+            // Subtle stim field activation pulse
+            { f: 440, to: 659.25, d: 0.22, type: 'triangle', vol: 0.044, at: 0.19 },
+          ],
+          [
+            { d: 0.055, vol: 0.095, filter: 'bandpass', freq: 1450, q: 1.5 },
+            { d: 0.045, vol: 0.055, filter: 'highpass', freq: 3200, q: 2.0, at: 0.1 },
+          ],
+        );
+        return;
+
+      case 'brim_sky_smoke':
+        // Deep atmospheric descending rocket whistle + heavy tactical smoke boom
+        this.playSynth(
+          [
+            // Descending orbital rocket whistle
+            { f: 2240, to: 360, d: 0.4, type: 'sine', vol: 0.052, attack: 0.03 },
+            { f: 1120, to: 210, d: 0.38, type: 'triangle', vol: 0.036, at: 0.02 },
+            // Heavy tactical smoke canister boom on impact
+            { f: 138, to: 36, d: 0.36, type: 'sine', vol: 0.135, at: 0.37 },
+            { f: 210, to: 52, d: 0.28, type: 'sawtooth', vol: 0.068, at: 0.37 },
+          ],
+          [
+            { d: 0.39, vol: 0.072, filter: 'bandpass', freq: 2750, freqTo: 520, q: 2.2 },
+            { d: 0.36, vol: 0.13, filter: 'lowpass', freq: 920, freqTo: 240, q: 0.9, at: 0.37 },
+            { d: 0.28, vol: 0.082, filter: 'bandpass', freq: 1450, freqTo: 480, q: 1.0, at: 0.39 },
+          ],
+        );
+        return;
+
+      case 'brim_orbital':
+        // Iconic sky-splitting warning whine -> massive earth-shaking orbital laser roar!
+        this.playSynth(
+          [
+            // Stage 1: Sky-splitting orbital target lock & charge whine (0.0s -> 0.54s)
+            { f: 340, to: 1960, d: 0.52, type: 'sawtooth', vol: 0.068, attack: 0.06 },
+            { f: 680, to: 2940, d: 0.5, type: 'sine', vol: 0.058, at: 0.02, attack: 0.06 },
+            { f: 1568, d: 0.06, type: 'triangle', vol: 0.058, at: 0.06 },
+            { f: 1760, d: 0.06, type: 'triangle', vol: 0.062, at: 0.2 },
+            { f: 2093, d: 0.08, type: 'triangle', vol: 0.068, at: 0.34 },
+            // Stage 2: Earth-shaking orbital laser beam impact & sustained plasma roar (0.50s -> 1.65s)
+            { f: 118, to: 26, d: 1.15, type: 'sine', vol: 0.165, at: 0.5, attack: 0.02 },
+            { f: 96, to: 32, d: 1.1, type: 'sawtooth', vol: 0.105, at: 0.51, attack: 0.03 },
+            { f: 480, to: 135, d: 0.98, type: 'sawtooth', vol: 0.075, at: 0.52, detune: -12 },
+            { f: 1280, to: 340, d: 0.88, type: 'triangle', vol: 0.055, at: 0.54, detune: 10 },
+          ],
+          [
+            { d: 0.48, vol: 0.072, filter: 'bandpass', freq: 900, freqTo: 3600, q: 1.8, at: 0.02 },
+            { d: 1.12, vol: 0.16, filter: 'lowpass', freq: 1150, freqTo: 240, q: 0.85, at: 0.5 },
+            { d: 0.95, vol: 0.12, filter: 'bandpass', freq: 2250, freqTo: 580, q: 0.95, at: 0.52 },
+            { d: 0.32, vol: 0.11, filter: 'highpass', freq: 3400, q: 1.1, at: 0.5 },
+          ],
+        );
+        return;
+
+      case 'chamber_trap':
+        // Sharp metallic sensor deploy + high-tech detection chirp
+        this.playSynth(
+          [
+            { f: 1480, to: 620, d: 0.048, type: 'triangle', vol: 0.062 },
+            { f: 380, to: 150, d: 0.065, type: 'sine', vol: 0.068, at: 0.02 },
+            // High-tech twin optic chirp
+            { f: 1864.66, to: 2489.02, d: 0.075, type: 'sine', vol: 0.064, at: 0.09 },
+            { f: 2793.83, d: 0.095, type: 'sine', vol: 0.056, at: 0.17 },
+          ],
+          [
+            { d: 0.035, vol: 0.078, filter: 'highpass', freq: 3400, q: 2.2 },
+            { d: 0.045, vol: 0.058, filter: 'bandpass', freq: 2400, q: 2.0, at: 0.09 },
+          ],
+        );
+        return;
+
+      case 'chamber_tp':
+        // Ultra-crisp Chamber golden finger-snap *SNAP!* + shimmering gold warp chime!
+        this.playSynth(
+          [
+            // Dry razor-sharp finger SNAP! body transient at 0.0s
+            { f: 1220, to: 320, d: 0.024, type: 'triangle', vol: 0.125, at: 0 },
+            { f: 2840, to: 1380, d: 0.018, type: 'sine', vol: 0.095, at: 0 },
+            // Warm golden sub-warp displacement
+            { f: 290, to: 86, d: 0.24, type: 'sine', vol: 0.092, at: 0.022 },
+            // Shimmering luxury French gold warp chime (sparkling major-9th bell chord)
+            { f: 1046.5, d: 0.34, type: 'sine', vol: 0.064, at: 0.024 },
+            { f: 1318.51, d: 0.36, type: 'triangle', vol: 0.054, at: 0.042 },
+            { f: 1567.98, d: 0.38, type: 'sine', vol: 0.058, at: 0.062 },
+            { f: 1975.53, d: 0.4, type: 'sine', vol: 0.048, at: 0.082, detune: 5 },
+            { f: 2349.32, d: 0.42, type: 'sine', vol: 0.042, at: 0.104, detune: -4 },
+          ],
+          [
+            // Unmistakable dry finger-snap acoustic crack
+            { d: 0.018, vol: 0.165, filter: 'bandpass', freq: 2680, q: 2.6, at: 0 },
+            { d: 0.014, vol: 0.125, filter: 'highpass', freq: 4400, q: 1.9, at: 0.002 },
+            // Subtle gilded warp shimmer air tail
+            { d: 0.24, vol: 0.062, filter: 'bandpass', freq: 3800, freqTo: 1850, q: 1.8, at: 0.03 },
+          ],
+        );
+        return;
+
+      case 'chamber_ult':
+        // Resonant brass-gold heavy Tour De Force rifle materialization & bolt lock
+        this.playSynth(
+          [
+            // Deep opulent gold-brass chord swell
+            { f: 196, to: 146.83, d: 0.56, type: 'sawtooth', vol: 0.065, attack: 0.04 },
+            { f: 587.33, d: 0.46, type: 'triangle', vol: 0.068, at: 0.02 },
+            { f: 880, d: 0.5, type: 'sine', vol: 0.066, at: 0.05, detune: 5 },
+            { f: 1174.66, d: 0.54, type: 'sine', vol: 0.062, at: 0.085, detune: -5 },
+            { f: 1760, d: 0.48, type: 'sine', vol: 0.044, at: 0.12 },
+            // Precision golden sniper bolt lock *shing-clack*
+            { f: 1620, to: 2680, d: 0.055, type: 'triangle', vol: 0.054, at: 0.16 },
+            { f: 2349, to: 1240, d: 0.045, type: 'triangle', vol: 0.058, at: 0.23 },
+          ],
+          [
+            { d: 0.16, vol: 0.072, filter: 'bandpass', freq: 2800, q: 2.0, at: 0.02 },
+            { d: 0.048, vol: 0.088, filter: 'highpass', freq: 3800, q: 2.4, at: 0.16 },
+            { d: 0.04, vol: 0.082, filter: 'bandpass', freq: 3100, q: 2.5, at: 0.23 },
+          ],
+        );
+        return;
+
+      case 'bow_draw':
+        // Taut holographic bowstring tension creak
+        this.playSynth(
+          [
+            { f: 165, to: 495, d: 0.36, type: 'triangle', vol: 0.058, attack: 0.06 },
+            { f: 540, to: 1220, d: 0.34, type: 'sine', vol: 0.042, at: 0.02, attack: 0.07, detune: 6 },
+            { f: 980, to: 1680, d: 0.28, type: 'sine', vol: 0.024, at: 0.08, attack: 0.06 },
+          ],
+          [
+            {
+              d: 0.34,
+              vol: 0.054,
+              filter: 'bandpass',
+              freq: 1550,
+              freqTo: 2950,
+              q: 3.2,
+              attack: 0.05,
+            },
+          ],
+        );
         return;
 
       case 'ice_break':
@@ -992,7 +1360,12 @@ class ValorantAudioEngine {
         this.playAbility('omen', 'smoke');
         return;
       }
-      // C (Shrouded Step) & X (From The Shadows)
+      if (kind === 'C') {
+        // Shrouded Step 0.85s rising shadow-void rip wind-up
+        this.playAbility('omen', 'omen_tp_start');
+        return;
+      }
+      // X (From The Shadows)
       this.playAbility('omen', 'tp');
       return;
     }
@@ -1028,35 +1401,105 @@ class ValorantAudioEngine {
       return;
     }
 
-    // Sage
+    if (agent === 'sage') {
+      if (kind === 'C') {
+        // Barrier Orb crystalline ice wall raise
+        this.playSynth(
+          [
+            { f: 523.25, to: 1046.5, d: 0.26, type: 'triangle', vol: 0.068 },
+            { f: 783.99, to: 1567.98, d: 0.28, type: 'sine', vol: 0.058, at: 0.05 },
+            { f: 185, to: 88, d: 0.24, type: 'sine', vol: 0.072 },
+          ],
+          [{ d: 0.22, vol: 0.078, filter: 'highpass', freq: 3100, q: 1.4, at: 0.02 }],
+        );
+        return;
+      }
+      if (kind === 'Q') {
+        // Slow Orb frosty crystalline shatter field
+        this.playSynth(
+          [
+            { f: 1480, to: 880, d: 0.18, type: 'sine', vol: 0.058 },
+            { f: 2217, to: 1318, d: 0.22, type: 'triangle', vol: 0.044, at: 0.04 },
+          ],
+          [{ d: 0.18, vol: 0.082, filter: 'highpass', freq: 3400, q: 1.5 }],
+        );
+        return;
+      }
+      if (kind === 'E') {
+        this.playAbility('sage', 'heal');
+        return;
+      }
+      this.playAbility('sage', 'resurrect');
+      return;
+    }
+
+    if (agent === 'reyna') {
+      if (kind === 'C') {
+        this.playAbility('reyna', 'reyna_leer');
+        return;
+      }
+      if (kind === 'Q') {
+        this.playAbility('reyna', 'reyna_devour');
+        return;
+      }
+      if (kind === 'E') {
+        this.playAbility('reyna', 'reyna_dismiss');
+        return;
+      }
+      this.playAbility('reyna', 'reyna_empress');
+      return;
+    }
+
+    if (agent === 'brimstone') {
+      if (kind === 'C') {
+        this.playAbility('brimstone', 'brim_stim');
+        return;
+      }
+      if (kind === 'Q') {
+        // Incendiary grenade launcher hollow *thoomp* + fiery ignition hiss
+        this.playSynth(
+          [
+            { f: 190, to: 64, d: 0.16, type: 'sine', vol: 0.105 },
+            { f: 420, to: 140, d: 0.12, type: 'triangle', vol: 0.062 },
+            { f: 860, to: 260, d: 0.14, type: 'sawtooth', vol: 0.044, at: 0.05 },
+          ],
+          [
+            { d: 0.11, vol: 0.105, filter: 'bandpass', freq: 1120, freqTo: 480, q: 1.1 },
+            { d: 0.18, vol: 0.072, filter: 'highpass', freq: 2900, q: 1.2, at: 0.06 },
+          ],
+        );
+        return;
+      }
+      if (kind === 'E') {
+        this.playAbility('brimstone', 'brim_sky_smoke');
+        return;
+      }
+      this.playAbility('brimstone', 'brim_orbital');
+      return;
+    }
+
+    // Chamber
     if (kind === 'C') {
-      // Barrier Orb crystalline ice wall raise
-      this.playSynth(
-        [
-          { f: 523.25, to: 1046.5, d: 0.26, type: 'triangle', vol: 0.068 },
-          { f: 783.99, to: 1567.98, d: 0.28, type: 'sine', vol: 0.058, at: 0.05 },
-          { f: 185, to: 88, d: 0.24, type: 'sine', vol: 0.072 },
-        ],
-        [{ d: 0.22, vol: 0.078, filter: 'highpass', freq: 3100, q: 1.4, at: 0.02 }],
-      );
+      this.playAbility('chamber', 'chamber_trap');
       return;
     }
     if (kind === 'Q') {
-      // Slow Orb frosty crystalline shatter field
+      // Headhunter gilded heavy pistol draw chime
       this.playSynth(
         [
-          { f: 1480, to: 880, d: 0.18, type: 'sine', vol: 0.058 },
-          { f: 2217, to: 1318, d: 0.22, type: 'triangle', vol: 0.044, at: 0.04 },
+          { f: 987.77, to: 1479.98, d: 0.08, type: 'triangle', vol: 0.058 },
+          { f: 1975.53, d: 0.16, type: 'sine', vol: 0.048, at: 0.045 },
+          { f: 2637, d: 0.14, type: 'sine', vol: 0.032, at: 0.06 },
         ],
-        [{ d: 0.18, vol: 0.082, filter: 'highpass', freq: 3400, q: 1.5 }],
+        [{ d: 0.04, vol: 0.068, filter: 'highpass', freq: 3600, q: 2.3 }],
       );
       return;
     }
     if (kind === 'E') {
-      this.playAbility('sage', 'heal');
+      this.playAbility('chamber', 'chamber_tp');
       return;
     }
-    this.playAbility('sage', 'resurrect');
+    this.playAbility('chamber', 'chamber_ult');
   }
 
   /**

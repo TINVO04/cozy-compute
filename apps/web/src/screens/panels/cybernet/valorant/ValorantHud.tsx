@@ -14,7 +14,17 @@ import {
   type ValWeaponId,
   type ValWeaponSlot,
 } from '@cozy/game-data';
-import { Crosshair, LogOut, Settings, ShoppingBag, Table, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Crosshair,
+  LogOut,
+  RotateCcw,
+  Settings,
+  ShoppingBag,
+  Table,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ValorantMinimap } from './ValorantMinimap';
 import {
@@ -69,9 +79,12 @@ export interface ValorantHudProps {
   sovaCharging: boolean;
   sageWallRotated: boolean;
   omenMapMode: 'smoke' | 'ult' | null;
+  brimMapMode: 'smoke' | 'orbital' | null;
   flashAlpha: number;
   nearsightAlpha: number;
-  insideSmoke: 'jett' | 'omen' | null;
+  insideSmoke: 'jett' | 'omen' | 'brimstone' | null;
+  smokeMembraneAlpha: number;
+  omenTpAlpha: number;
   damageFlashAlpha: number;
   hitmarkerState: { alpha: number; headshot: boolean };
   killEmblem: ValKillEmblemState | null;
@@ -87,6 +100,9 @@ export interface ValorantHudProps {
   onSelectAbility: (slot: ValAbilitySlot) => void;
   onOmenMapSelect: (targetX: number, targetZ: number) => void;
   onCancelOmenMap: () => void;
+  onBrimDeploySmokes: (targets: Array<{ x: number; z: number }>) => void;
+  onBrimOrbitalSelect: (targetX: number, targetZ: number) => void;
+  onCancelBrimMap: () => void;
   onCycleSpectate: () => void;
 }
 
@@ -267,6 +283,334 @@ function OmenTacticalMapOverlay({
   );
 }
 
+function BrimstoneTacticalMapOverlay({
+  snapshot,
+  viewerId,
+  mode,
+  maxSmokes,
+  onDeploySmokes,
+  onOrbitalSelect,
+  onCancel,
+}: {
+  snapshot: ValMatchSnapshot;
+  viewerId: string;
+  mode: 'smoke' | 'orbital';
+  maxSmokes: number;
+  onDeploySmokes: (targets: Array<{ x: number; z: number }>) => void;
+  onOrbitalSelect: (x: number, z: number) => void;
+  onCancel: () => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [markers, setMarkers] = useState<Array<{ x: number; z: number }>>([]);
+  const [hoverWorld, setHoverWorld] = useState<{ x: number; z: number } | null>(null);
+
+  const W = 408;
+  const H = 340;
+  const sx = W / ASCENT_WIDTH;
+  const sz = H / ASCENT_DEPTH;
+  const isOrbital = mode === 'orbital';
+
+  // Reset markers when switching mode
+  useEffect(() => {
+    setMarkers([]);
+  }, [mode]);
+
+  // Keyboard shortcuts while Brimstone Wrist iPad is open: Space confirms smokes, Backspace undoes
+  useEffect(() => {
+    if (isOrbital) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (markers.length > 0) {
+          onDeploySmokes(markers);
+        }
+      } else if (e.code === 'Backspace') {
+        e.preventDefault();
+        e.stopPropagation();
+        setMarkers((prev) => prev.slice(0, -1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [isOrbital, markers, onDeploySmokes]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const viewer = snapshot.participants.find((p) => p.id === viewerId);
+    const boxes = getActiveMapBoxes(snapshot.mode, snapshot.phase === 'buy', snapshot.iceWalls);
+
+    // Obsidian-Amber Military Tactical Pad Base
+    ctx.fillStyle = isOrbital ? '#170b0d' : '#14110c';
+    ctx.fillRect(0, 0, W, H);
+
+    // Tactical grid lines
+    ctx.strokeStyle = isOrbital ? 'rgba(255, 70, 85, 0.09)' : 'rgba(245, 158, 11, 0.08)';
+    ctx.lineWidth = 1;
+    for (let gx = 24; gx < W; gx += 24) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, H);
+      ctx.stroke();
+    }
+    for (let gy = 24; gy < H; gy += 24) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(W, gy);
+      ctx.stroke();
+    }
+
+    // Playable floor
+    ctx.fillStyle = isOrbital ? '#241417' : '#211c14';
+    ctx.fillRect(sx, sz, (ASCENT_WIDTH - 2) * sx, (ASCENT_DEPTH - 2) * sz);
+
+    // Sites A & B
+    for (const site of ASCENT_SITES) {
+      if (snapshot.mode === 'duel_1v1' && site.id === 'B') continue;
+      ctx.fillStyle = 'rgba(245, 197, 66, 0.16)';
+      ctx.fillRect(site.x1 * sx, site.z1 * sz, (site.x2 - site.x1) * sx, (site.z2 - site.z1) * sz);
+      ctx.strokeStyle = 'rgba(245, 197, 66, 0.72)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(site.x1 * sx, site.z1 * sz, (site.x2 - site.x1) * sx, (site.z2 - site.z1) * sz);
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 16px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`SITE ${site.id}`, site.centerX * sx, site.centerZ * sz);
+    }
+
+    // Map architecture
+    for (const box of boxes) {
+      if (box.y1 >= 3.2) continue;
+      ctx.fillStyle = box.modeScope === '1v1_seal' ? 'rgba(255, 70, 85, 0.48)' : '#0d0b09';
+      ctx.fillRect(box.x1 * sx, box.z1 * sz, (box.x2 - box.x1) * sx, (box.z2 - box.z1) * sz);
+    }
+
+    // Active world smokes
+    for (const s of snapshot.smokes) {
+      ctx.beginPath();
+      ctx.arc(s.x * sx, s.z * sz, s.radius * sx, 0, Math.PI * 2);
+      ctx.fillStyle =
+        s.kind === 'brimstone'
+          ? 'rgba(180, 118, 68, 0.42)'
+          : s.kind === 'omen'
+            ? 'rgba(139, 92, 246, 0.34)'
+            : 'rgba(56, 189, 248, 0.32)';
+      ctx.fill();
+      ctx.strokeStyle = s.kind === 'brimstone' ? '#f59e0b' : s.kind === 'omen' ? '#c4b5fd' : '#7dd3fc';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+
+    // Active orbital strikes
+    for (const st of snapshot.orbitalStrikes) {
+      ctx.beginPath();
+      ctx.arc(st.x * sx, st.z * sz, st.radius * sx, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 70, 85, 0.35)';
+      ctx.fill();
+      ctx.strokeStyle = '#ff4655';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Alive teammates + self
+    for (const p of snapshot.participants) {
+      if (!p.alive || (viewer && p.team !== viewer.team)) continue;
+      ctx.beginPath();
+      ctx.arc(p.x * sx, p.z * sz, p.id === viewerId ? 5.5 : 4, 0, Math.PI * 2);
+      ctx.fillStyle = p.id === viewerId ? '#fbbf24' : '#00f5d4';
+      ctx.fill();
+    }
+
+    // Planted Spike
+    if (snapshot.spike.status === 'planted' || snapshot.spike.status === 'defusing') {
+      ctx.beginPath();
+      ctx.arc(snapshot.spike.x * sx, snapshot.spike.z * sz, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff4655';
+      ctx.fill();
+    }
+
+    // Live cursor targeting reticle (drawn BEFORE numbered markers so #1/#2/#3 badges stay razor-sharp!)
+    if (hoverWorld) {
+      const hx = hoverWorld.x * sx;
+      const hz = hoverWorld.z * sz;
+      const rad = (isOrbital ? 5.2 : 4.1) * sx;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(hx, hz, rad, 0, Math.PI * 2);
+      ctx.fillStyle = isOrbital ? 'rgba(255, 70, 85, 0.22)' : 'rgba(251, 191, 36, 0.16)';
+      ctx.fill();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = isOrbital ? '#ff4655' : '#fbbf24';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Satellite crosshair lines
+      ctx.strokeStyle = isOrbital ? 'rgba(255, 130, 140, 0.85)' : 'rgba(254, 240, 138, 0.8)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(hx - 10, hz);
+      ctx.lineTo(hx + 10, hz);
+      ctx.moveTo(hx, hz - 10);
+      ctx.lineTo(hx, hz + 10);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Queued Brimstone Sky Smoke Markers (#1, #2, #3)
+    if (!isOrbital) {
+      markers.forEach((m, idx) => {
+        const mx = m.x * sx;
+        const mz = m.z * sz;
+        const mr = 4.1 * sx;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(mx, mz, mr, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.38)';
+        ctx.fill();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(mx, mz, mr * 0.62, 0, Math.PI * 2);
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.8)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#14110c';
+        ctx.beginPath();
+        ctx.arc(mx, mz, 11.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.font = '900 11px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`#${idx + 1}`, mx, mz + 0.5);
+        ctx.restore();
+      });
+    }
+  }, [hoverWorld, isOrbital, markers, snapshot, sx, sz, viewerId]);
+
+  const getWorldPos = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = Math.max(0, Math.min(W, e.clientX - rect.left));
+    const py = Math.max(0, Math.min(H, e.clientY - rect.top));
+    const clampedX = Math.max(1.8, Math.min(ASCENT_WIDTH - 1.8, (px / W) * ASCENT_WIDTH));
+    const clampedZ = Math.max(1.8, Math.min(ASCENT_DEPTH - 1.8, (py / H) * ASCENT_DEPTH));
+    return { x: clampedX, z: clampedZ };
+  };
+
+  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const pos = getWorldPos(e);
+    if (isOrbital) {
+      onOrbitalSelect(pos.x, pos.z);
+      return;
+    }
+    // Clicking an existing smoke marker removes it; otherwise appends up to maxSmokes
+    setMarkers((prev) => {
+      const hitIdx = prev.findIndex((m) => Math.hypot(m.x - pos.x, m.z - pos.z) <= 2.4);
+      if (hitIdx >= 0) {
+        return prev.filter((_, i) => i !== hitIdx);
+      }
+      if (prev.length >= maxSmokes) {
+        return [...prev.slice(1), pos];
+      }
+      return [...prev, pos];
+    });
+  };
+
+  return (
+    <div className="val-tactical-map-overlay is-brim" onClick={onCancel}>
+      <div
+        className={`val-tactical-map-card is-brim ${isOrbital ? 'is-orbital' : ''}`}
+        onClick={(e) => e.stopPropagation()}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          if (!isOrbital && markers.length > 0) {
+            onDeploySmokes(markers);
+          }
+        }}
+      >
+        <div className="val-brim-map-header">
+          <div>
+            <div className={`val-brim-map-kicker ${isOrbital ? 'is-orbital' : ''}`}>
+              {isOrbital
+                ? 'BRIMSTONE · VỆ TINH KHÔNG KÍCH QUỸ ĐẠO'
+                : 'BRIMSTONE · BẢN ĐỒ CỔ TAY CHIẾN THUẬT ASCENT'}
+            </div>
+            <strong className="val-brim-map-title">
+              {isOrbital
+                ? '[X] Không Kích Quỹ Đạo — Click để khai hỏa chùm Laser!'
+                : `[E] Khói Không Phủ — Chọn tối đa ${maxSmokes} điểm khói (${markers.length}/${maxSmokes})`}
+            </strong>
+          </div>
+          <button type="button" className="val-btn is-ghost is-sm" onClick={onCancel}>
+            <X size={13} /> Hủy [Esc]
+          </button>
+        </div>
+
+        <canvas
+          ref={canvasRef}
+          width={W}
+          height={H}
+          className={`val-tactical-map-canvas ${isOrbital ? 'is-orbital' : 'is-brim'}`}
+          onMouseMove={(e) => setHoverWorld(getWorldPos(e))}
+          onMouseLeave={() => setHoverWorld(null)}
+          onClick={handleCanvasClick}
+        />
+
+        {isOrbital ? (
+          <div className="val-brim-map-hint is-orbital">
+            Click Chuột Trái vào mục tiêu bất kỳ trên Ascent để phóng tia laser quỹ đạo hủy diệt (180 DPS)!
+          </div>
+        ) : (
+          <div className="val-brim-map-actions">
+            <div className="val-brim-map-secondary">
+              <button
+                type="button"
+                className="val-btn is-ghost is-sm"
+                disabled={markers.length === 0}
+                onClick={() => setMarkers((prev) => prev.slice(0, -1))}
+              >
+                <RotateCcw size={12} /> Hoàn Tác
+              </button>
+              <button
+                type="button"
+                className="val-btn is-ghost is-sm"
+                disabled={markers.length === 0}
+                onClick={() => setMarkers([])}
+              >
+                <Trash2 size={12} /> Xóa Hết
+              </button>
+            </div>
+            <button
+              type="button"
+              className="val-btn is-amber val-brim-deploy-btn"
+              disabled={markers.length === 0}
+              onClick={() => onDeploySmokes(markers)}
+            >
+              XÁC NHẬN THẢ KHÓI (CHUỘT PHẢI / SPACE)
+              {markers.length > 0 ? ` · ${markers.length}` : ''}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function ValorantHud({
   snapshot,
   myId,
@@ -288,9 +632,12 @@ export function ValorantHud({
   sovaCharging,
   sageWallRotated,
   omenMapMode,
+  brimMapMode,
   flashAlpha,
   nearsightAlpha,
   insideSmoke,
+  smokeMembraneAlpha,
+  omenTpAlpha,
   damageFlashAlpha,
   hitmarkerState,
   killEmblem,
@@ -306,6 +653,9 @@ export function ValorantHud({
   onSelectAbility,
   onOmenMapSelect,
   onCancelOmenMap,
+  onBrimDeploySmokes,
+  onBrimOrbitalSelect,
+  onCancelBrimMap,
   onCycleSpectate,
 }: ValorantHudProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -329,10 +679,68 @@ export function ValorantHud({
     ? Math.max(0, snapshot.spike.detonateAt - snapshot.now)
     : Math.max(0, snapshot.phaseEndsAt - snapshot.now);
 
-  const isSniperScope = (activeWeaponId === 'operator' || activeWeaponId === 'marshal') && adsZoom >= 2.0;
+  const isMapOverlayOpen = Boolean(omenMapMode || brimMapMode);
+  const isSniperScope =
+    (viewed.tourDeForceActive || activeWeaponId === 'operator' || activeWeaponId === 'marshal') &&
+    adsZoom >= 2.0;
   const isReflexAds = !isSniperScope && adsZoom > 1.05;
   const xhairHex = CROSSHAIR_HEX[crosshairColor];
   const xhairGap = Math.round(4 + Math.min(26, crosshairSpread * 340));
+
+  // Agent status FX & tactical states
+  const isEmpressActive = viewed.empressUntil > snapshot.now;
+  const empressRemainSec = isEmpressActive ? (viewed.empressUntil - snapshot.now) / 1000 : 0;
+  const isDismissActive = viewed.dismissUntil > snapshot.now;
+  const dismissRemainSec = isDismissActive ? (viewed.dismissUntil - snapshot.now) / 1000 : 0;
+  const isDevourActive = viewed.devourUntil > snapshot.now;
+  const isStimActive = viewed.stimBuffUntil > snapshot.now;
+  const isRevealed = me.alive && me.revealUntil > snapshot.now;
+  const isTailwindReady = me.alive && me.agent === 'jett' && me.tailwindReadyUntil > snapshot.now;
+  const tailwindRemainSec = isTailwindReady ? (me.tailwindReadyUntil - snapshot.now) / 1000 : 0;
+  const tailwindPct = isTailwindReady ? Math.max(0, Math.min(100, (tailwindRemainSec / 12) * 100)) : 0;
+
+  // Omen [C] Shrouded Step 1.0s channel progress & swirling shadow-pull alpha
+  const shroudedStep = viewed.shroudedStep;
+  const shroudedPct = shroudedStep
+    ? Math.max(
+        0,
+        Math.min(
+          100,
+          Math.round(
+            ((snapshot.now - shroudedStep.startedAt) /
+              Math.max(1, shroudedStep.finishAt - shroudedStep.startedAt)) *
+              100,
+          ),
+        ),
+      )
+    : 0;
+  const effectiveOmenTpAlpha = Math.max(
+    omenTpAlpha,
+    shroudedStep ? Math.min(1, Math.max(0.18, shroudedPct / 100)) : 0,
+  );
+
+  // Omen [X] From The Shadows 2.8s channel progress
+  const omenUltTarget = viewed.omenUltTarget;
+  const omenUltRemMs = omenUltTarget ? Math.max(0, omenUltTarget.finishAt - snapshot.now) : 0;
+  const omenUltPct = omenUltTarget
+    ? Math.max(0, Math.min(100, Math.round((1 - omenUltRemMs / 2800) * 100)))
+    : 0;
+
+  // Reyna active Soul Orb check for quick Q/E prompt
+  const hasMySoulOrb =
+    me.alive &&
+    me.agent === 'reyna' &&
+    snapshot.now >= me.dismissUntil &&
+    snapshot.soulOrbs.some((o) => o.ownerId === me.id && o.expiresAt > snapshot.now);
+
+  // Chamber Rendezvous Anchor distance check (18m max range)
+  const chamberAnchorDist =
+    me.alive && me.agent === 'chamber' && me.chamberAnchor
+      ? Math.hypot(viewerX - me.chamberAnchor.x, viewerZ - me.chamberAnchor.z)
+      : null;
+  const chamberAnchorInRange = chamberAnchorDist !== null && chamberAnchorDist <= 18.0;
+
+  const brimMaxSmokes = snapshot.mode === 'range' ? 3 : Math.min(3, Math.max(1, me.abilityCharges.E));
 
   const spike = snapshot.spike;
   const isSpikeCarrier =
@@ -394,6 +802,10 @@ export function ValorantHud({
       abilityPrompt = `BÃO PHI TIÊU: ${me.bladeStormKnives}/5 · [Trái] Phi 1 dao · [Phải] Xả toàn bộ`;
     } else if (me.huntersFuryShots > 0 && snapshot.now <= me.huntersFuryUntil) {
       abilityPrompt = `CƠN THỊNH NỘ THỢ SĂN: ${me.huntersFuryShots}/3 tia xuyên tường · [Chuột Trái] Bắn`;
+    } else if (me.tourDeForceActive && me.tourDeForceAmmo > 0) {
+      abilityPrompt = `TOUR DE FORCE: ${me.tourDeForceAmmo}/5 · [Trái] Bắn 1 phát hạ · [Phải] Zoom 2.5×/5×`;
+    } else if (me.headhunterActive) {
+      abilityPrompt = `HEADHUNTER: ${me.headhunterAmmo}/8 · [Trái] Bắn xuyên tường · [Phải] Ngắm 1.5×`;
     } else if (equippedAbility && me.agent === 'phoenix' && equippedAbility === 'Q') {
       abilityPrompt = '[Chuột Trái] Flash Cong Trái · [Chuột Phải] Flash Cong Phải · [Esc] Hủy';
     } else if (equippedAbility && me.agent === 'sage' && equippedAbility === 'C') {
@@ -401,7 +813,11 @@ export function ValorantHud({
     } else if (equippedAbility && me.agent === 'sage' && equippedAbility === 'E') {
       abilityPrompt = '[Chuột Trái] Hồi Máu Đồng Đội (+100) · [Chuột Phải] Tự Hồi Máu (+50)';
     } else if (equippedAbility && me.agent === 'omen' && equippedAbility === 'C') {
-      abilityPrompt = '[Chuột Trái] Dịch chuyển Bước Chân Bóng Tối (15m) · [Esc] Hủy';
+      abilityPrompt = '[Chuột Trái] Dịch chuyển Bước Chân Bóng Tối (15m · 1.0s) · [Esc] Hủy';
+    } else if (equippedAbility && me.agent === 'reyna' && equippedAbility === 'C') {
+      abilityPrompt = '[Chuột Trái] Phóng Mắt Hư Không xuyên tường · [Esc] Hủy';
+    } else if (equippedAbility && me.agent === 'brimstone' && equippedAbility === 'Q') {
+      abilityPrompt = '[Chuột Trái] Bắn Lựu Đạn Cháy nảy tường (7s · 60 DPS) · [Esc] Hủy';
     } else if (
       equippedAbility &&
       me.agent === 'sova' &&
@@ -415,16 +831,53 @@ export function ValorantHud({
   }
 
   const shieldKind = viewed.shield > 25 ? 'heavy' : viewed.shield > 0 ? 'light' : 'none';
-  const ultReady = viewed.ultPoints >= viewed.ultMax || snapshot.mode === 'range';
-  const ultEquipped = !isSpectating && equippedAbility === 'X';
+  const ultReady =
+    viewed.ultPoints >= viewed.ultMax ||
+    snapshot.mode === 'range' ||
+    (viewed.agent === 'chamber' && viewed.tourDeForceAmmo > 0);
+  const ultEquipped =
+    !isSpectating &&
+    (equippedAbility === 'X' ||
+      (viewed.agent === 'chamber' && viewed.tourDeForceActive) ||
+      (viewed.agent === 'reyna' && isEmpressActive));
   const visibleRadioLines = radioLines.slice(-3);
+
+  const smokeFlavorClass =
+    insideSmoke === 'brimstone' ? 'is-brimstone' : insideSmoke === 'omen' ? 'is-omen' : 'is-jett';
 
   return (
     <div className="val-hud-layer">
-      {/* Full-Screen Status FX */}
-      {insideSmoke ? (
-        <div className={`val-fx-smoke ${insideSmoke === 'omen' ? 'is-omen' : 'is-jett'}`} />
+      {/* Full-Screen Status FX: Hollow Smoke Ambient + 100% Opaque Solid/Membrane Smoke Blind */}
+      {insideSmoke && insideSmoke !== 'brimstone' ? (
+        <div className={`val-fx-smoke ${smokeFlavorClass}`} />
       ) : null}
+      {smokeMembraneAlpha > 0.02 ? (
+        <div
+          className={`val-fx-smoke-membrane ${smokeFlavorClass}`}
+          style={{ opacity: Math.min(0.97, smokeMembraneAlpha * 0.97) }}
+          aria-hidden="true"
+        />
+      ) : null}
+
+      {/* Omen [C] Shrouded Step Swirling Dark-Violet Shadow-Pull Vignette */}
+      {effectiveOmenTpAlpha > 0.01 ? (
+        <div
+          className="val-fx-omen-tp"
+          style={{
+            opacity: Math.min(0.96, effectiveOmenTpAlpha),
+            transform: `scale(${(1.24 - Math.min(1, effectiveOmenTpAlpha) * 0.24).toFixed(3)})`,
+          }}
+          aria-hidden="true"
+        >
+          <div className="val-fx-omen-tp-swirl" />
+        </div>
+      ) : null}
+
+      {/* Reyna Status Screen Auras: Empress / Dismiss Intangible / Devour Heal */}
+      {isEmpressActive ? <div className="val-fx-reyna-empress" aria-hidden="true" /> : null}
+      {isDevourActive ? <div className="val-fx-reyna-devour" aria-hidden="true" /> : null}
+      {isDismissActive ? <div className="val-fx-reyna-dismiss" aria-hidden="true" /> : null}
+
       {nearsightAlpha > 0.01 ? (
         <div className="val-fx-nearsight" style={{ opacity: Math.min(1, nearsightAlpha) }} />
       ) : null}
@@ -435,31 +888,35 @@ export function ValorantHud({
         <div className="val-fx-damage" style={{ opacity: Math.min(1, damageFlashAlpha) }} />
       ) : null}
 
-      {/* Operator (2.5x / 5.0x) & Marshal (3.5x) Optical Sniper Scope Overlay */}
+      {/* Operator (2.5x / 5.0x), Marshal (3.5x) & Chamber Tour De Force (2.5x / 5.0x) Optical Sniper Scope */}
       {isSniperScope ? (
-        <div className="val-scope-overlay" aria-hidden="true">
+        <div className={`val-scope-overlay ${viewed.tourDeForceActive ? 'is-gold' : ''}`} aria-hidden="true">
           <div className="val-scope-line-h" />
           <div className="val-scope-line-v" />
           <div className="val-scope-ring" />
           <div className="val-scope-dot" />
           <div className="val-scope-zoom-tag val-mono">
-            {activeWeaponId === 'marshal'
-              ? 'MARSHAL · 3.5×'
-              : `OPERATOR · ${adsZoom >= 4.5 ? '5.0×' : '2.5×'}`}
+            {viewed.tourDeForceActive
+              ? `TOUR DE FORCE · ${adsZoom >= 4.5 ? '5.0×' : '2.5×'}`
+              : activeWeaponId === 'marshal'
+                ? 'MARSHAL · 3.5×'
+                : `OPERATOR · ${adsZoom >= 4.5 ? '5.0×' : '2.5×'}`}
           </div>
         </div>
       ) : null}
 
-      {/* Holographic Reflex Sight Overlay when ADS-ing Rifles / SMGs / Heavy */}
-      {isReflexAds && !buyMenuOpen && !omenMapMode ? (
-        <div className="val-ads-reflex" aria-hidden="true">
+      {/* Holographic Reflex Sight Overlay when ADS-ing Rifles / SMGs / Heavy / Chamber Headhunter */}
+      {isReflexAds && !buyMenuOpen && !isMapOverlayOpen ? (
+        <div className={`val-ads-reflex ${viewed.headhunterActive ? 'is-gold' : ''}`} aria-hidden="true">
           <div className="val-ads-reflex-ring" />
-          <span className="val-ads-reflex-tag val-mono">ADS · {adsZoom.toFixed(2)}×</span>
+          <span className="val-ads-reflex-tag val-mono">
+            {viewed.headhunterActive ? `HEADHUNTER · ${adsZoom.toFixed(2)}×` : `ADS · ${adsZoom.toFixed(2)}×`}
+          </span>
         </div>
       ) : null}
 
       {/* Dynamic VALORANT Crosshair */}
-      {!isSniperScope && !buyMenuOpen && !omenMapMode ? (
+      {!isSniperScope && !buyMenuOpen && !isMapOverlayOpen ? (
         <div className="val-crosshair" aria-hidden="true">
           <span
             className="val-xhair-line"
@@ -696,13 +1153,26 @@ export function ValorantHud({
         <div className="val-kill-feed" aria-live="polite">
           {killFeed.map((entry) => {
             const isAllyKill = entry.killerTeam === me.team;
+            const chamberGoldenWeapon =
+              entry.killerAgent === 'chamber' && entry.abilitySlot === 'Q'
+                ? 'headhunter'
+                : entry.killerAgent === 'chamber' && entry.abilitySlot === 'X'
+                  ? 'tour_de_force'
+                  : null;
             return (
               <div key={entry.id} className={`val-kill-row ${isAllyKill ? 'is-ally-kill' : 'is-enemy-kill'}`}>
                 <span className="val-kill-name" style={{ color: isAllyKill ? '#00f5d4' : '#ff6b78' }}>
                   {entry.killerName}
                 </span>
                 <span className="val-kill-weapon-sil">
-                  {entry.weaponId ? (
+                  {chamberGoldenWeapon ? (
+                    <WeaponSilhouetteSvg
+                      weapon={chamberGoldenWeapon}
+                      width={chamberGoldenWeapon === 'tour_de_force' ? 48 : 40}
+                      height={16}
+                      color="#f5c542"
+                    />
+                  ) : entry.weaponId ? (
                     <WeaponSilhouetteSvg weapon={entry.weaponId} width={42} height={16} color="#ece8e1" />
                   ) : entry.killerAgent && entry.abilitySlot ? (
                     <AbilityIconSvg
@@ -749,19 +1219,90 @@ export function ValorantHud({
       ) : null}
 
       {/* Subtle Bottom-Left Pointer-Lock Hint (NEVER blocks center 3D view!) */}
-      {!pointerLocked && !buyMenuOpen && !omenMapMode && snapshot.phase !== 'match_end' ? (
+      {!pointerLocked && !buyMenuOpen && !isMapOverlayOpen && snapshot.phase !== 'match_end' ? (
         <div className="val-lock-hint-bl">
           Click màn hình khóa tâm 3D · <span style={{ color: '#00f5d4' }}>[B] Mua đồ</span> ·{' '}
           <span style={{ color: '#f5c542' }}>[Esc] Nhả chuột</span>
         </div>
       ) : null}
 
-      {/* Center Action Stack: Winged Kill Banner Medallion, Spike Progress, Sova Charge, Prompts */}
+      {/* Top-Center Live Status Alert Strip (Sova Revealed, Reyna Empress/Dismiss/Devour, Stim) */}
+      {isRevealed || isEmpressActive || isDismissActive || isDevourActive || isStimActive ? (
+        <div className="val-status-alert-strip" aria-live="polite">
+          {isRevealed ? (
+            <div className="val-status-badge is-revealed">
+              <AlertTriangle size={12} /> ⚠ BỊ PHÁT HIỆN (REVEALED)
+            </div>
+          ) : null}
+          {isDismissActive ? (
+            <div className="val-status-badge is-dismiss">
+              BẤT DIỆT (INTANGIBLE) · <span className="val-mono">{dismissRemainSec.toFixed(1)}s</span>
+            </div>
+          ) : null}
+          {isEmpressActive ? (
+            <div className="val-status-badge is-empress">
+              NỮ HOÀNG (EMPRESS) · <span className="val-mono">{empressRemainSec.toFixed(1)}s</span>
+            </div>
+          ) : null}
+          {isDevourActive ? <div className="val-status-badge is-devour">HẤP THỤ LINH HỒN</div> : null}
+          {isStimActive ? <div className="val-status-badge is-stim">STIM BEACON · +15% TỐC ĐỘ</div> : null}
+        </div>
+      ) : null}
+
+      {/* Center Action Stack: Winged Kill Banner Medallion, Channel Bars, Spike Progress, Sova Charge, Prompts */}
       <div className="val-center-stack">
         {killEmblem ? (
           <div key={killEmblem.id} className="val-kill-medallion-wrap">
             <KillBannerMedallionSvg streak={killEmblem.streak} headshot={killEmblem.headshot} size={84} />
             <span className="val-kill-medallion-label">{killEmblem.label}</span>
+          </div>
+        ) : null}
+
+        {/* Omen [C] Shrouded Step 1.0s Cast Progress Bar */}
+        {shroudedStep ? (
+          <div className="val-progress-card is-violet">
+            <div className="val-progress-head">
+              <span style={{ color: '#c4b5fd' }}>ĐANG DỊCH CHUYỂN · BƯỚC CHÂN BÓNG TỐI</span>
+              <span className="val-mono" style={{ color: '#e9d5ff' }}>
+                {shroudedPct}%
+              </span>
+            </div>
+            <div className="val-progress-track">
+              <div className="val-progress-fill is-violet" style={{ width: `${shroudedPct}%` }} />
+            </div>
+          </div>
+        ) : null}
+
+        {/* Omen [X] From The Shadows Cast Progress Bar + Cancel Prompt */}
+        {omenUltTarget ? (
+          <div className="val-progress-card is-violet">
+            <div className="val-progress-head">
+              <span style={{ color: '#c4b5fd' }}>TỪ BÓNG ĐÊM · TỤ HÌNH BÓNG</span>
+              <span className="val-mono" style={{ color: '#f5c542' }}>
+                {(omenUltRemMs / 1000).toFixed(1)}s
+              </span>
+            </div>
+            <div className="val-progress-track">
+              <div className="val-progress-fill is-violet" style={{ width: `${omenUltPct}%` }} />
+            </div>
+            {me.omenUltTarget ? (
+              <div className="val-progress-foot-hint">Nhấn [X] lần nữa để HỦY DỊCH CHUYỂN</div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Jett Tailwind Ready Countdown Bar */}
+        {isTailwindReady ? (
+          <div className="val-progress-card is-cyan">
+            <div className="val-progress-head">
+              <span style={{ color: '#38bdf8' }}>THUẬN PHONG SẴN SÀNG · NHẤN [E] LƯỚT</span>
+              <span className="val-mono" style={{ color: '#e0f2fe' }}>
+                {tailwindRemainSec.toFixed(1)}s
+              </span>
+            </div>
+            <div className="val-progress-track">
+              <div className="val-progress-fill is-cyan" style={{ width: `${Math.round(tailwindPct)}%` }} />
+            </div>
           </div>
         ) : null}
 
@@ -820,7 +1361,17 @@ export function ValorantHud({
           </div>
         ) : null}
 
-        {/* Contextual Prompts */}
+        {/* Contextual Prompts: Reyna Soul Orb, Chamber Anchor Range, Ability & Spike Prompts */}
+        {hasMySoulOrb ? (
+          <div className="val-context-pill is-reyna">[Q] Hấp Thụ · [E] Bất Diệt (Có Cầu Linh Hồn!)</div>
+        ) : null}
+        {chamberAnchorDist !== null ? (
+          <div className={`val-context-pill ${chamberAnchorInRange ? 'is-gold-teal' : 'is-warn'}`}>
+            {chamberAnchorInRange
+              ? `MỎ NEO RENDEZVOUS: TRONG TẦM [E] DỊCH CHUYỂN (${chamberAnchorDist.toFixed(1)}m)`
+              : `NGOÀI TẦM MỎ NEO (${chamberAnchorDist.toFixed(1)}m / 18m)`}
+          </div>
+        ) : null}
         {abilityPrompt ? <div className="val-context-pill">{abilityPrompt}</div> : null}
         {currentPlantSite && spike.status !== 'planting' ? (
           <div className="val-context-pill is-warn">
@@ -858,19 +1409,38 @@ export function ValorantHud({
         <div className="val-dock-abilities">
           {(['C', 'Q', 'E'] as const).map((slot) => {
             const ab = agentSpec.abilities[slot];
-            const isEquipped = !isSpectating && equippedAbility === slot;
-            const charges = viewed.abilityCharges[slot];
+            const isChamberQActive = agentSpec.id === 'chamber' && slot === 'Q' && viewed.headhunterActive;
+            const isChamberEActive =
+              agentSpec.id === 'chamber' && slot === 'E' && viewed.chamberAnchor !== null;
+            const isEquipped = !isSpectating && (equippedAbility === slot || isChamberQActive);
+            const rawCharges =
+              agentSpec.id === 'chamber' && slot === 'Q'
+                ? Math.max(viewed.headhunterAmmo, viewed.abilityCharges.Q)
+                : viewed.abilityCharges[slot];
+            const reynaSharedAvail =
+              agentSpec.id === 'reyna' &&
+              (slot === 'Q' || slot === 'E') &&
+              (viewed.abilityCharges.Q > 0 ||
+                viewed.abilityCharges.E > 0 ||
+                (slot === 'E' && isEmpressActive));
             const cdRemain =
               viewed.abilityCooldownUntil[slot] > snapshot.now
                 ? Math.ceil((viewed.abilityCooldownUntil[slot] - snapshot.now) / 1000)
                 : 0;
-            const isEmpty = charges <= 0 && snapshot.mode !== 'range';
+            const isEmpty =
+              rawCharges <= 0 &&
+              snapshot.mode !== 'range' &&
+              !reynaSharedAvail &&
+              !isChamberEActive &&
+              !isChamberQActive;
+            const pipCount = Math.max(1, Math.min(4, ab.maxCharges));
+            const showNumericPips = ab.maxCharges > 4;
 
             return (
               <button
                 key={slot}
                 type="button"
-                className={`val-dock-ab ${isEquipped ? 'is-equipped' : ''} ${isEmpty ? 'is-empty' : ''}`}
+                className={`val-dock-ab ${isEquipped ? 'is-equipped' : ''} ${isChamberEActive ? 'is-anchored' : ''} ${isEmpty ? 'is-empty' : ''}`}
                 onClick={() => {
                   if (!isSpectating) onSelectAbility(slot);
                 }}
@@ -882,18 +1452,34 @@ export function ValorantHud({
                     agent={agentSpec.id}
                     slot={slot}
                     size={22}
-                    color={isEquipped ? '#ff4655' : isEmpty ? '#64748b' : '#ece8e1'}
+                    color={
+                      isEquipped
+                        ? isChamberQActive
+                          ? '#f5c542'
+                          : '#ff4655'
+                        : isChamberEActive
+                          ? '#00f5d4'
+                          : isEmpty
+                            ? '#64748b'
+                            : '#ece8e1'
+                    }
                   />
                   {cdRemain > 0 ? <span className="val-dock-ab-cd val-mono">{cdRemain}</span> : null}
                 </div>
-                <div className="val-diamond-pips is-compact">
-                  {Array.from({ length: Math.max(1, ab.maxCharges) }).map((_, i) => (
-                    <span
-                      key={i}
-                      className={`val-diamond-pip is-xs ${i < charges || snapshot.mode === 'range' ? 'is-filled' : ''}`}
-                    />
-                  ))}
-                </div>
+                {showNumericPips ? (
+                  <span className="val-dock-ab-num val-mono">
+                    {snapshot.mode === 'range' ? ab.maxCharges : rawCharges}/{ab.maxCharges}
+                  </span>
+                ) : (
+                  <div className="val-diamond-pips is-compact">
+                    {Array.from({ length: pipCount }).map((_, i) => (
+                      <span
+                        key={i}
+                        className={`val-diamond-pip is-xs ${i < rawCharges || snapshot.mode === 'range' || (slot === 'E' && agentSpec.id === 'reyna' && isEmpressActive) ? 'is-filled' : ''}`}
+                      />
+                    ))}
+                  </div>
+                )}
               </button>
             );
           })}
@@ -927,9 +1513,25 @@ export function ValorantHud({
           </button>
         </div>
 
-        {/* Right Cluster: Crisp Bold Ammo + Active Weapon Name + Reload Bar */}
-        <div className="val-dock-ammo">
-          {viewed.bladeStormKnives > 0 ? (
+        {/* Right Cluster: Crisp Bold Ammo + Active Weapon / Chamber Golden Weapon + Reload Bar */}
+        <div
+          className={`val-dock-ammo ${viewed.headhunterActive || viewed.tourDeForceActive ? 'is-golden' : ''}`}
+        >
+          {viewed.tourDeForceActive ? (
+            <div className="val-dock-ammo-main val-mono">
+              <WeaponSilhouetteSvg weapon="tour_de_force" width={54} height={18} color="#f5c542" />
+              <span className="val-dock-ammo-mag is-gold">{viewed.tourDeForceAmmo}</span>
+              <span className="val-dock-ammo-sep">/</span>
+              <span className="val-dock-ammo-res">5</span>
+            </div>
+          ) : viewed.headhunterActive ? (
+            <div className="val-dock-ammo-main val-mono">
+              <WeaponSilhouetteSvg weapon="headhunter" width={40} height={18} color="#f5c542" />
+              <span className="val-dock-ammo-mag is-gold">{viewed.headhunterAmmo}</span>
+              <span className="val-dock-ammo-sep">/</span>
+              <span className="val-dock-ammo-res">8</span>
+            </div>
+          ) : viewed.bladeStormKnives > 0 ? (
             <div className="val-dock-ammo-main val-mono">
               <span className="val-dock-ammo-mag" style={{ color: '#38bdf8' }}>
                 {viewed.bladeStormKnives}
@@ -963,12 +1565,18 @@ export function ValorantHud({
             </div>
           )}
           <div className="val-dock-weapon-meta">
-            <span className="val-dock-weapon-name">
-              {viewed.bladeStormKnives > 0
-                ? 'BÃO PHI TIÊU'
-                : viewed.huntersFuryShots > 0 && snapshot.now <= viewed.huntersFuryUntil
-                  ? 'CƠN THỊNH NỘ'
-                  : weaponSpec.name}
+            <span
+              className={`val-dock-weapon-name ${viewed.headhunterActive || viewed.tourDeForceActive ? 'is-gold' : ''}`}
+            >
+              {viewed.tourDeForceActive
+                ? 'TOUR DE FORCE'
+                : viewed.headhunterActive
+                  ? 'HEADHUNTER'
+                  : viewed.bladeStormKnives > 0
+                    ? 'BÃO PHI TIÊU'
+                    : viewed.huntersFuryShots > 0 && snapshot.now <= viewed.huntersFuryUntil
+                      ? 'CƠN THỊNH NỘ'
+                      : weaponSpec.name}
             </span>
             {reloadProgress > 0 ? (
               <div className="val-dock-reload-track" title="Đang nạp đạn">
@@ -986,10 +1594,24 @@ export function ValorantHud({
 
       {/* BOTTOM-RIGHT VERTICAL WEAPON SILHOUETTE STACK (1:1 Riot VALORANT) */}
       <div className="val-weapon-stack val-hud-interactive" aria-label="Kho trang bị mang theo">
+        {viewed.tourDeForceActive ? (
+          <div className="val-weapon-stack-row is-active is-golden" title="Tour De Force (Tuyệt Tác)">
+            <WeaponSilhouetteSvg weapon="tour_de_force" width={82} height={24} color="#f5c542" />
+            <span className="val-stack-key val-mono">X</span>
+          </div>
+        ) : null}
+
+        {viewed.headhunterActive ? (
+          <div className="val-weapon-stack-row is-active is-golden" title="Headhunter (Súng Lục Vàng)">
+            <WeaponSilhouetteSvg weapon="headhunter" width={58} height={22} color="#f5c542" />
+            <span className="val-stack-key val-mono">Q</span>
+          </div>
+        ) : null}
+
         {viewed.primary ? (
           <button
             type="button"
-            className={`val-weapon-stack-row ${viewed.activeSlot === 'primary' ? 'is-active' : ''}`}
+            className={`val-weapon-stack-row ${!viewed.headhunterActive && !viewed.tourDeForceActive && viewed.activeSlot === 'primary' ? 'is-active' : ''}`}
             disabled={isSpectating}
             onClick={() => onSwitchWeapon('primary')}
             title={`[1] ${VAL_WEAPONS[viewed.primary].name}`}
@@ -998,7 +1620,11 @@ export function ValorantHud({
               weapon={viewed.primary}
               width={78}
               height={24}
-              color={viewed.activeSlot === 'primary' ? '#ffffff' : '#9eb0ab'}
+              color={
+                !viewed.headhunterActive && !viewed.tourDeForceActive && viewed.activeSlot === 'primary'
+                  ? '#ffffff'
+                  : '#9eb0ab'
+              }
             />
             <span className="val-stack-key val-mono">1</span>
           </button>
@@ -1006,7 +1632,7 @@ export function ValorantHud({
 
         <button
           type="button"
-          className={`val-weapon-stack-row ${viewed.activeSlot === 'secondary' ? 'is-active' : ''}`}
+          className={`val-weapon-stack-row ${!viewed.headhunterActive && !viewed.tourDeForceActive && viewed.activeSlot === 'secondary' ? 'is-active' : ''}`}
           disabled={isSpectating}
           onClick={() => onSwitchWeapon('secondary')}
           title={`[2] ${VAL_WEAPONS[viewed.secondary].name}`}
@@ -1015,14 +1641,18 @@ export function ValorantHud({
             weapon={viewed.secondary}
             width={54}
             height={20}
-            color={viewed.activeSlot === 'secondary' ? '#ffffff' : '#9eb0ab'}
+            color={
+              !viewed.headhunterActive && !viewed.tourDeForceActive && viewed.activeSlot === 'secondary'
+                ? '#ffffff'
+                : '#9eb0ab'
+            }
           />
           <span className="val-stack-key val-mono">2</span>
         </button>
 
         <button
           type="button"
-          className={`val-weapon-stack-row ${viewed.activeSlot === 'melee' ? 'is-active' : ''}`}
+          className={`val-weapon-stack-row ${!viewed.headhunterActive && !viewed.tourDeForceActive && viewed.activeSlot === 'melee' ? 'is-active' : ''}`}
           disabled={isSpectating}
           onClick={() => onSwitchWeapon('melee')}
           title="[3] Dao Chiến Thuật"
@@ -1031,7 +1661,11 @@ export function ValorantHud({
             weapon="knife"
             width={48}
             height={18}
-            color={viewed.activeSlot === 'melee' ? '#ffffff' : '#9eb0ab'}
+            color={
+              !viewed.headhunterActive && !viewed.tourDeForceActive && viewed.activeSlot === 'melee'
+                ? '#ffffff'
+                : '#9eb0ab'
+            }
           />
           <span className="val-stack-key val-mono">3</span>
         </button>
@@ -1053,6 +1687,19 @@ export function ValorantHud({
           mode={omenMapMode}
           onSelect={onOmenMapSelect}
           onCancel={onCancelOmenMap}
+        />
+      ) : null}
+
+      {/* Brimstone Multi-Smoke Wrist iPad & Orbital Strike Satellite Map */}
+      {brimMapMode ? (
+        <BrimstoneTacticalMapOverlay
+          snapshot={snapshot}
+          viewerId={viewerId}
+          mode={brimMapMode}
+          maxSmokes={brimMaxSmokes}
+          onDeploySmokes={onBrimDeploySmokes}
+          onOrbitalSelect={onBrimOrbitalSelect}
+          onCancel={onCancelBrimMap}
         />
       ) : null}
     </div>

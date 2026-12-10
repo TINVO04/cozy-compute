@@ -39,9 +39,11 @@ export interface ValLocalCameraOverride {
 }
 
 export interface ValEngineRenderState {
-  insideSmoke: 'omen' | 'jett' | null;
+  insideSmoke: 'omen' | 'jett' | 'brimstone' | null;
+  smokeMembraneAlpha: number;
   flashAlpha: number;
   nearsightAlpha: number;
+  omenTpAlpha: number;
   rendererMode: 'webgl-hw' | 'webgl-sw' | 'fallback';
 }
 
@@ -302,6 +304,11 @@ export class Valorant3DEngine {
   private lastCamYaw = 0;
   private lastCamPitch = 0;
   private hasLastCamRot = false;
+
+  // Omen [C] Shrouded Step arrival fade & cast flourish dedupe
+  private wasViewerOmenTp = false;
+  private omenTpArrivalFade = 0;
+  private lastExplicitCastMs = 0;
 
   private readonly handleContextLost = (ev: Event): void => {
     ev.preventDefault();
@@ -1419,13 +1426,36 @@ export class Valorant3DEngine {
       mesh.visible = show1v1Seals;
     }
 
-    const freshEvents = this.vfx ? this.vfx.syncSnapshot(snapshot) : [];
+    const freshEvents = this.vfx ? this.vfx.syncSnapshot(snapshot, viewerId) : [];
+    const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
     for (const ev of freshEvents) {
       if (ev.kind === 'shot' && ev.actorId && ev.actorId !== viewerId) {
         this.participantRigs.get(ev.actorId)?.rig.triggerMuzzleFlash();
       }
       if ((ev.kind === 'hit' || ev.kind === 'kill') && ev.victimId) {
         this.participantRigs.get(ev.victimId)?.rig.triggerHitFlash();
+      }
+      if (ev.actorId === viewerId) {
+        if (ev.kind === 'omen_tp_arrive') {
+          this.omenTpArrivalFade = Math.max(this.omenTpArrivalFade, 0.92);
+        }
+        const isCastEv =
+          ev.kind === 'ability' ||
+          ev.kind === 'ice_wall' ||
+          ev.kind === 'dash' ||
+          ev.kind === 'smoke_pop' ||
+          ev.kind === 'reyna_leer' ||
+          ev.kind === 'reyna_devour' ||
+          ev.kind === 'reyna_dismiss' ||
+          ev.kind === 'reyna_empress' ||
+          ev.kind === 'brim_stim' ||
+          ev.kind === 'brim_sky_smoke' ||
+          ev.kind === 'brim_orbital' ||
+          ev.kind === 'chamber_tp' ||
+          ev.kind === 'chamber_ult';
+        if (isCastEv && ev.agent && ev.abilitySlot && nowPerf - this.lastExplicitCastMs > 120) {
+          this.viewmodel?.triggerAbilityCast(ev.agent, ev.abilitySlot);
+        }
       }
     }
 
@@ -1486,7 +1516,18 @@ export class Valorant3DEngine {
   }
 
   triggerLocalShot(weaponId: ValWeaponId, recoilKick: number): void {
-    this.viewmodel?.triggerShot(weaponId, recoilKick);
+    const viewer = this.latestSnapshot?.participants.find((p) => p.id === this.viewerId) ?? null;
+    const customWeapon = viewer?.tourDeForceActive
+      ? 'tour_de_force'
+      : viewer?.headhunterActive
+        ? 'headhunter'
+        : null;
+    this.viewmodel?.triggerShot(weaponId, recoilKick, customWeapon);
+  }
+
+  triggerAbilityCast(agent: ValAgentId, slot: ValAbilitySlot): void {
+    this.lastExplicitCastMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.viewmodel?.triggerAbilityCast(agent, slot);
   }
 
   triggerReload(durationSec: number): void {
@@ -1524,17 +1565,17 @@ export class Valorant3DEngine {
       !this.viewmodel ||
       this.contextLost
     ) {
-      return this.computeRenderState(snapshot, viewer, this.camera.position);
+      return this.computeRenderState(snapshot, viewer, this.camera.position, dt);
     }
 
     // ---- MODE A: LIVE 3D AGENT SELECT TURNTABLE STAGE (Single WebGL Context!) ----
     if (this.showcaseRig && this.showcaseAgentId) {
       const heroWeapon: ValWeaponId =
-        this.showcaseAgentId === 'jett'
+        this.showcaseAgentId === 'jett' || this.showcaseAgentId === 'chamber'
           ? 'operator'
-          : this.showcaseAgentId === 'phoenix'
+          : this.showcaseAgentId === 'phoenix' || this.showcaseAgentId === 'reyna'
             ? 'vandal'
-            : this.showcaseAgentId === 'omen'
+            : this.showcaseAgentId === 'omen' || this.showcaseAgentId === 'brimstone'
               ? 'phantom'
               : this.showcaseAgentId === 'sova'
                 ? 'guardian'
@@ -1554,6 +1595,7 @@ export class Valorant3DEngine {
         dtSec: dt,
         timeSec: this.elapsedSec,
         showcase: true,
+        customWeapon: this.showcaseAgentId === 'chamber' ? 'tour_de_force' : null,
       });
 
       // Animate floating Radianite dust motes & subtle floor aura pulse
@@ -1574,7 +1616,7 @@ export class Valorant3DEngine {
 
       this.renderer.clear(true, true, true);
       this.renderer.render(this.showcaseScene, this.showcaseCamera);
-      return this.computeRenderState(snapshot, viewer, this.showcaseCamera.position);
+      return this.computeRenderState(snapshot, viewer, this.showcaseCamera.position, dt);
     }
 
     // ---- MODE B: SUN-DRENCHED ASCENT 3D ARENA + FIRST-PERSON VIEWMODEL ----
@@ -1603,6 +1645,16 @@ export class Valorant3DEngine {
     let crouch = false;
     let bladeStormKnives = 0;
     let huntersFuryActive = false;
+    let headhunterActive = false;
+    let tourDeForceActive = false;
+    let empressActive = false;
+    let shroudedStepProgress = 0;
+
+    const calcShroudedProgress = (p: ValParticipantState, nowMs: number): number => {
+      if (!p.alive || !p.shroudedStep || nowMs > p.shroudedStep.finishAt) return 0;
+      const dur = Math.max(1, p.shroudedStep.finishAt - p.shroudedStep.startedAt);
+      return THREE.MathUtils.clamp((nowMs - p.shroudedStep.startedAt) / dur, 0, 1);
+    };
 
     if (!snapshot || snapshot.phase === 'lobby' || snapshot.phase === 'agent_select') {
       const orbitA = this.elapsedSec * 0.16;
@@ -1627,6 +1679,10 @@ export class Valorant3DEngine {
       crouch = lo.crouch;
       bladeStormKnives = viewer.bladeStormKnives;
       huntersFuryActive = viewer.huntersFuryShots > 0 && snapshot.now <= viewer.huntersFuryUntil;
+      headhunterActive = Boolean(viewer.headhunterActive);
+      tourDeForceActive = Boolean(viewer.tourDeForceActive);
+      empressActive = snapshot.now < viewer.empressUntil;
+      shroudedStepProgress = calcShroudedProgress(viewer, snapshot.now);
     } else if (viewer && viewer.alive) {
       const eyeY = viewer.y + (viewer.crouch ? VAL_PLAYER_EYE_CROUCH : VAL_PLAYER_EYE_STAND);
       this.camera.position.set(viewer.x, eyeY, viewer.z);
@@ -1641,6 +1697,10 @@ export class Valorant3DEngine {
       crouch = viewer.crouch;
       bladeStormKnives = viewer.bladeStormKnives;
       huntersFuryActive = viewer.huntersFuryShots > 0 && snapshot.now <= viewer.huntersFuryUntil;
+      headhunterActive = Boolean(viewer.headhunterActive);
+      tourDeForceActive = Boolean(viewer.tourDeForceActive);
+      empressActive = snapshot.now < viewer.empressUntil;
+      shroudedStepProgress = calcShroudedProgress(viewer, snapshot.now);
     } else {
       const specTarget =
         snapshot.participants.find(
@@ -1668,6 +1728,10 @@ export class Valorant3DEngine {
         crouch = specTarget.crouch;
         bladeStormKnives = specTarget.bladeStormKnives;
         huntersFuryActive = specTarget.huntersFuryShots > 0 && snapshot.now <= specTarget.huntersFuryUntil;
+        headhunterActive = Boolean(specTarget.headhunterActive);
+        tourDeForceActive = Boolean(specTarget.tourDeForceActive);
+        empressActive = snapshot.now < specTarget.empressUntil;
+        shroudedStepProgress = calcShroudedProgress(specTarget, snapshot.now);
       } else {
         this.camera.position.set(24, 9.5, 29);
         this.camera.lookAt(24, 1.5, 16);
@@ -1719,6 +1783,14 @@ export class Valorant3DEngine {
         if (!hideRig) {
           const speed = Math.hypot(p.vx, p.vz);
           const revealed = p.revealUntil > snapshot.now;
+          const pShroudProg = calcShroudedProgress(p, snapshot.now);
+          const pDismiss = p.alive && snapshot.now < p.dismissUntil;
+          const pEmpress = p.alive && snapshot.now < p.empressUntil;
+          const pCustomWeapon = p.tourDeForceActive
+            ? 'tour_de_force'
+            : p.headhunterActive
+              ? 'headhunter'
+              : null;
           entry.rig.updateState({
             x: entry.x,
             y: entry.y,
@@ -1732,6 +1804,11 @@ export class Valorant3DEngine {
             weaponId: getParticipantWeaponId(p),
             dtSec: dt,
             timeSec: this.elapsedSec,
+            shroudedStepProgress: pShroudProg,
+            dismissActive: pDismiss,
+            dismissInvisible: pDismiss && pEmpress,
+            empressActive: pEmpress,
+            customWeapon: pCustomWeapon,
           });
         }
       }
@@ -1746,6 +1823,10 @@ export class Valorant3DEngine {
       equippedAbility: showViewmodel && hideFirstPersonId === this.viewerId ? this.equippedAbility : null,
       bladeStormKnives,
       huntersFuryActive,
+      headhunterActive,
+      tourDeForceActive,
+      empressActive,
+      shroudedStepProgress,
       adsZoom: this.currentAdsZoom,
       movingSpeed,
       grounded,
@@ -1762,31 +1843,65 @@ export class Valorant3DEngine {
       this.renderer.render(this.viewmodel.scene, this.viewmodel.camera);
     }
 
-    return this.computeRenderState(snapshot, viewer, this.camera.position);
+    return this.computeRenderState(snapshot, viewer, this.camera.position, dt);
   }
 
   private computeRenderState(
     snapshot: ValMatchSnapshot | null,
     viewer: ValParticipantState | null,
     camPos: THREE.Vector3,
+    dtSec: number,
   ): ValEngineRenderState {
-    let insideSmoke: 'omen' | 'jett' | null = null;
+    let insideSmoke: 'omen' | 'jett' | 'brimstone' | null = null;
+    let smokeMembraneAlpha = 0;
+
     if (snapshot) {
       for (const s of snapshot.smokes) {
+        if (snapshot.now < s.bloomAt || snapshot.now >= s.expiresAt) continue;
+
+        const bloomAgeSec = Math.max(0, (snapshot.now - s.bloomAt) / 1000);
+        const remSec = Math.max(0, (s.expiresAt - snapshot.now) / 1000);
+        const growT = Math.min(1, bloomAgeSec / 0.26);
+        const easeGrow = 1 - Math.pow(1 - growT, 3);
+        const dissolveScale = remSec < 0.28 ? Math.max(0.02, remSec / 0.28) : 1;
+        const effRadius = s.radius * (0.14 + easeGrow * 0.86) * dissolveScale;
+
         const sy = s.y + s.radius * 0.52;
-        const dx = camPos.x - s.x;
-        const dy = camPos.y - sy;
-        const dz = camPos.z - s.z;
-        const rad = s.radius + 0.12;
-        if (dx * dx + dy * dy + dz * dz <= rad * rad) {
-          insideSmoke = s.kind;
-          break;
+        const dist = Math.hypot(camPos.x - s.x, camPos.y - sy, camPos.z - s.z);
+        const isSolid = s.style === 'solid' || s.kind === 'brimstone';
+
+        if (isSolid) {
+          // Brimstone Sky Smoke: 100% SOLID opaque smoke-out (0.96) anywhere inside!
+          if (dist <= effRadius + 0.24) {
+            insideSmoke = s.kind;
+            smokeMembraneAlpha = Math.max(smokeMembraneAlpha, 0.96 * dissolveScale);
+          } else if (dist <= effRadius + 0.46) {
+            const edgeT = (effRadius + 0.46 - dist) / 0.22;
+            const edgeAlpha = THREE.MathUtils.clamp(edgeT, 0, 1) * 0.96 * dissolveScale;
+            smokeMembraneAlpha = Math.max(smokeMembraneAlpha, edgeAlpha);
+            if (edgeAlpha > 0.25 && !insideSmoke) insideSmoke = s.kind;
+          }
+        } else {
+          // Omen / Jett Hollow Smoke: clear ~3m inner chamber, 100% opaque inner wall + anti-peek membrane (0.95)!
+          const wallDelta = Math.abs(dist - effRadius);
+          if (wallDelta < 0.42) {
+            const m = 1 - wallDelta / 0.42;
+            const membrane = Math.pow(m, 0.72) * 0.95 * dissolveScale;
+            smokeMembraneAlpha = Math.max(smokeMembraneAlpha, membrane);
+            if (dist <= effRadius + 0.24) {
+              insideSmoke = s.kind;
+            }
+          } else if (dist < effRadius) {
+            insideSmoke = s.kind;
+          }
         }
       }
     }
 
     let flashAlpha = 0;
     let nearsightAlpha = 0;
+    let omenTpChannelAlpha = 0;
+
     if (snapshot && viewer && viewer.alive) {
       if (viewer.flashUntil > snapshot.now) {
         const remSec = (viewer.flashUntil - snapshot.now) / 1000;
@@ -1797,12 +1912,32 @@ export class Valorant3DEngine {
         const remSec = (viewer.nearsightUntil - snapshot.now) / 1000;
         nearsightAlpha = Math.max(0, Math.min(0.95, Math.min(1, remSec / 0.35) * 0.92));
       }
+
+      // Omen [C] Shrouded Step: rising 0 -> 0.92 peak at 0.85s -> snappy open on arrival!
+      if (viewer.shroudedStep && snapshot.now <= viewer.shroudedStep.finishAt) {
+        const dur = Math.max(1, viewer.shroudedStep.finishAt - viewer.shroudedStep.startedAt);
+        const prog = THREE.MathUtils.clamp((snapshot.now - viewer.shroudedStep.startedAt) / dur, 0, 1);
+        omenTpChannelAlpha = THREE.MathUtils.smoothstep(prog, 0.04, 0.85) * 0.92;
+        this.wasViewerOmenTp = true;
+        this.omenTpArrivalFade = omenTpChannelAlpha;
+      } else {
+        if (this.wasViewerOmenTp) {
+          this.wasViewerOmenTp = false;
+          this.omenTpArrivalFade = Math.max(this.omenTpArrivalFade, 0.92);
+        }
+        this.omenTpArrivalFade = Math.max(0, this.omenTpArrivalFade - dtSec * 4.2);
+      }
+    } else {
+      this.wasViewerOmenTp = false;
+      this.omenTpArrivalFade = Math.max(0, this.omenTpArrivalFade - dtSec * 4.2);
     }
 
     return {
       insideSmoke,
+      smokeMembraneAlpha: THREE.MathUtils.clamp(smokeMembraneAlpha, 0, 1),
       flashAlpha,
       nearsightAlpha,
+      omenTpAlpha: THREE.MathUtils.clamp(Math.max(omenTpChannelAlpha, this.omenTpArrivalFade), 0, 0.96),
       rendererMode: this.rendererMode,
     };
   }

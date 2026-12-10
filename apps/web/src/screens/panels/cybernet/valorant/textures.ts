@@ -12,6 +12,10 @@ export interface ValTextureBundle {
   iceFloor: THREE.CanvasTexture;
   smokeSwirlOmen: THREE.CanvasTexture;
   smokeSwirlJett: THREE.CanvasTexture;
+  smokeSwirlBrimstone: THREE.CanvasTexture;
+  goldSlowFloor: THREE.CanvasTexture;
+  stimRing: THREE.CanvasTexture;
+  orbitalWarning: THREE.CanvasTexture;
   flameSheet: THREE.CanvasTexture;
   skyDome: THREE.CanvasTexture;
   bannerA: THREE.CanvasTexture;
@@ -1263,10 +1267,13 @@ function buildIceFloorTexture(anisotropy: number): THREE.CanvasTexture {
 /**
  * Swirling soft cloud noise textures (kept as backup & supplemental texture for smoke VFX).
  */
-function buildSmokeSwirlTexture(kind: 'omen' | 'jett', anisotropy: number): THREE.CanvasTexture {
+function buildSmokeSwirlTexture(
+  kind: 'omen' | 'jett' | 'brimstone',
+  anisotropy: number,
+): THREE.CanvasTexture {
   const S = 512;
   const { canvas, ctx } = createCanvas(S, S);
-  const rng = makeSeededRng(kind === 'omen' ? 9011 : 9022);
+  const rng = makeSeededRng(kind === 'omen' ? 9011 : kind === 'jett' ? 9022 : 9033);
 
   if (kind === 'omen') {
     const bg = ctx.createLinearGradient(0, 0, S, S);
@@ -1284,6 +1291,35 @@ function buildSmokeSwirlTexture(kind: 'omen' | 'jett', anisotropy: number): THRE
       const bright = rng() > 0.5;
       g.addColorStop(0, bright ? 'rgba(139, 92, 246, 0.42)' : 'rgba(9, 6, 24, 0.72)');
       g.addColorStop(1, 'rgba(30, 15, 72, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (kind === 'brimstone') {
+    const bg = ctx.createLinearGradient(0, 0, S, S);
+    bg.addColorStop(0, '#2a221c');
+    bg.addColorStop(0.5, '#46372c');
+    bg.addColorStop(1, '#1f1915');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, S, S);
+
+    for (let i = 0; i < 84; i++) {
+      const x = rng() * S;
+      const y = rng() * S;
+      const r = 32 + rng() * 88;
+      const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+      const roll = rng();
+      if (roll > 0.72) {
+        g.addColorStop(0, 'rgba(249, 115, 22, 0.34)');
+        g.addColorStop(1, 'rgba(124, 45, 18, 0)');
+      } else if (roll > 0.36) {
+        g.addColorStop(0, 'rgba(120, 102, 86, 0.48)');
+        g.addColorStop(1, 'rgba(62, 50, 40, 0)');
+      } else {
+        g.addColorStop(0, 'rgba(22, 18, 15, 0.74)');
+        g.addColorStop(1, 'rgba(22, 18, 15, 0)');
+      }
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -1313,6 +1349,178 @@ function buildSmokeSwirlTexture(kind: 'omen' | 'jett', anisotropy: number): THRE
   }
 
   return finalizeTexture(canvas, anisotropy, { repeat: true });
+}
+
+/**
+ * Chamber's refined Art-Deco golden crystalline slow zone floor field (512x512).
+ */
+function buildGoldSlowFloorTexture(anisotropy: number): THREE.CanvasTexture {
+  const S = 512;
+  const { canvas, ctx } = createCanvas(S, S);
+  const cx = S / 2;
+  const cy = S / 2;
+
+  ctx.clearRect(0, 0, S, S);
+
+  const rad = ctx.createRadialGradient(cx, cy, 18, cx, cy, S * 0.48);
+  rad.addColorStop(0, 'rgba(254, 240, 138, 0.72)');
+  rad.addColorStop(0.48, 'rgba(234, 179, 8, 0.44)');
+  rad.addColorStop(0.84, 'rgba(161, 98, 7, 0.26)');
+  rad.addColorStop(1, 'rgba(161, 98, 7, 0)');
+  ctx.fillStyle = rad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, S * 0.48, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp Art-Deco geometric concentric hexagons & radiant filigree spokes
+  const drawPoly = (r: number, sides: number, rot: number, stroke: string, lw: number) => {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    for (let i = 0; i <= sides; i++) {
+      const a = rot + (i / sides) * Math.PI * 2;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  };
+
+  drawPoly(228, 12, 0, 'rgba(253, 224, 71, 0.88)', 5);
+  drawPoly(186, 6, Math.PI / 6, 'rgba(250, 204, 21, 0.65)', 3.5);
+  drawPoly(118, 6, 0, 'rgba(254, 249, 195, 0.82)', 3);
+
+  ctx.strokeStyle = 'rgba(254, 240, 138, 0.78)';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 42, cy + Math.sin(a) * 42);
+    ctx.lineTo(cx + Math.cos(a) * 224, cy + Math.sin(a) * 224);
+    ctx.stroke();
+  }
+
+  return finalizeTexture(canvas, anisotropy, { repeat: false });
+}
+
+/**
+ * Brimstone Stim Beacon pulsing amber-teal tactical aura ring (512x512).
+ */
+function buildStimRingTexture(anisotropy: number): THREE.CanvasTexture {
+  const S = 512;
+  const { canvas, ctx } = createCanvas(S, S);
+  const cx = S / 2;
+  const cy = S / 2;
+
+  ctx.clearRect(0, 0, S, S);
+
+  const glow = ctx.createRadialGradient(cx, cy, 36, cx, cy, S * 0.49);
+  glow.addColorStop(0, 'rgba(45, 212, 191, 0.26)');
+  glow.addColorStop(0.68, 'rgba(249, 115, 22, 0.14)');
+  glow.addColorStop(0.9, 'rgba(251, 146, 60, 0.56)');
+  glow.addColorStop(0.97, 'rgba(45, 212, 191, 0.75)');
+  glow.addColorStop(1, 'rgba(45, 212, 191, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, S * 0.49, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp segmented outer tactical boundary arcs
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.92)';
+  ctx.lineWidth = 8;
+  for (let i = 0; i < 8; i++) {
+    const a0 = (i / 8) * Math.PI * 2 + 0.08;
+    const a1 = ((i + 1) / 8) * Math.PI * 2 - 0.08;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 232, a0, a1);
+    ctx.stroke();
+  }
+
+  // Inner teal speed-boost ring
+  ctx.strokeStyle = 'rgba(94, 234, 212, 0.85)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([18, 14]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, 178, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Tactical upward chevrons around ring indicating rapid-fire buff
+  ctx.strokeStyle = 'rgba(254, 240, 138, 0.88)';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    ctx.save();
+    ctx.translate(cx + Math.cos(a) * 140, cy + Math.sin(a) * 140);
+    ctx.rotate(a + Math.PI / 2);
+    ctx.beginPath();
+    ctx.moveTo(-14, 8);
+    ctx.lineTo(0, -8);
+    ctx.lineTo(14, 8);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  return finalizeTexture(canvas, anisotropy, { repeat: false });
+}
+
+/**
+ * Brimstone Orbital Strike high-contrast crimson-amber target warning reticle (512x512).
+ */
+function buildOrbitalWarningTexture(anisotropy: number): THREE.CanvasTexture {
+  const S = 512;
+  const { canvas, ctx } = createCanvas(S, S);
+  const cx = S / 2;
+  const cy = S / 2;
+
+  ctx.clearRect(0, 0, S, S);
+
+  const fill = ctx.createRadialGradient(cx, cy, 12, cx, cy, S * 0.49);
+  fill.addColorStop(0, 'rgba(255, 237, 213, 0.65)');
+  fill.addColorStop(0.28, 'rgba(249, 115, 22, 0.48)');
+  fill.addColorStop(0.75, 'rgba(220, 38, 38, 0.34)');
+  fill.addColorStop(0.94, 'rgba(239, 68, 68, 0.78)');
+  fill.addColorStop(1, 'rgba(239, 68, 68, 0)');
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.arc(cx, cy, S * 0.49, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Heavy danger perimeter ring + dashed inner lock-on circles
+  ctx.strokeStyle = 'rgba(254, 215, 170, 0.96)';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 236, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(249, 115, 22, 0.9)';
+  ctx.lineWidth = 5;
+  ctx.setLineDash([28, 14]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, 176, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.strokeStyle = 'rgba(255, 251, 235, 0.92)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 88, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Tactical orbital crosshair axes
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 56, cy + Math.sin(a) * 56);
+    ctx.lineTo(cx + Math.cos(a) * 238, cy + Math.sin(a) * 238);
+    ctx.stroke();
+  }
+
+  return finalizeTexture(canvas, anisotropy, { repeat: false });
 }
 
 /**
@@ -1545,6 +1753,10 @@ export function createValorantTextures(anisotropy = 4): ValTextureBundle {
   const iceFloor = buildIceFloorTexture(anisotropy);
   const smokeSwirlOmen = buildSmokeSwirlTexture('omen', anisotropy);
   const smokeSwirlJett = buildSmokeSwirlTexture('jett', anisotropy);
+  const smokeSwirlBrimstone = buildSmokeSwirlTexture('brimstone', anisotropy);
+  const goldSlowFloor = buildGoldSlowFloorTexture(anisotropy);
+  const stimRing = buildStimRingTexture(anisotropy);
+  const orbitalWarning = buildOrbitalWarningTexture(anisotropy);
   const flameSheet = buildFlameSheetTexture(anisotropy);
   const skyDome = buildSkyDomeTexture(anisotropy);
   const bannerA = buildSiteBannerTexture('A', anisotropy);
@@ -1562,6 +1774,10 @@ export function createValorantTextures(anisotropy = 4): ValTextureBundle {
     iceFloor,
     smokeSwirlOmen,
     smokeSwirlJett,
+    smokeSwirlBrimstone,
+    goldSlowFloor,
+    stimRing,
+    orbitalWarning,
     flameSheet,
     skyDome,
     bannerA,
@@ -1580,6 +1796,10 @@ export function createValorantTextures(anisotropy = 4): ValTextureBundle {
     iceFloor,
     smokeSwirlOmen,
     smokeSwirlJett,
+    smokeSwirlBrimstone,
+    goldSlowFloor,
+    stimRing,
+    orbitalWarning,
     flameSheet,
     skyDome,
     bannerA,

@@ -38,11 +38,33 @@ export interface ValAgentRigHandle {
     dtSec: number;
     timeSec: number;
     showcase?: boolean;
+    shroudedStepProgress?: number;
+    dismissActive?: boolean;
+    dismissInvisible?: boolean;
+    empressActive?: boolean;
+    customWeapon?: 'headhunter' | 'tour_de_force' | null;
   }) => void;
   triggerMuzzleFlash: () => void;
   triggerHitFlash: () => void;
   dispose: () => void;
 }
+
+const INVERTED_HULL_VERT_SHADER = /* glsl */ `
+  uniform float uThickness;
+  void main() {
+    vec3 n = length(normal) > 0.0001 ? normalize(normal) : vec3(0.0, 1.0, 0.0);
+    vec3 extruded = position + n * uThickness;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(extruded, 1.0);
+  }
+`;
+
+const INVERTED_HULL_FRAG_SHADER = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  void main() {
+    gl_FragColor = vec4(uColor, uOpacity);
+  }
+`;
 
 export interface CreateAgentRigOptions {
   showcase?: boolean;
@@ -136,6 +158,45 @@ function getAgentStyleColors(agentId: ValAgentId): AgentStyleColors {
         hair: 0x141820, // Sleek jet-black
         glow: 0x34d399,
       };
+    case 'reyna':
+      return {
+        jacket: 0x2e1047, // Regal royal plum-violet tactical suit
+        vest: 0x170a29, // Matte obsidian waist corset & harness
+        pants: 0x140921,
+        accent: 0xc084fc, // Radiant soul-violet trim
+        trim: 0xe879f9, // Luminous magenta energy highlights
+        boot: 0x160a22,
+        glove: 0x1f0d36,
+        skin: 0xd9a07b,
+        hair: 0x191130, // Deep raven-violet sweeping locks
+        glow: 0xe879f9, // Intense magenta-violet Soul glow
+      };
+    case 'brimstone':
+      return {
+        jacket: 0x273547, // Rugged navy-slate tactical combat shirt
+        vest: 0x45505c, // Heavy ballistic steel-olive plate carrier
+        pants: 0x242c36,
+        accent: 0xf97316, // Iconic Brimstone tactical orange
+        trim: 0xfbbf24, // Brass commander insignia & chevrons
+        boot: 0x1c1917,
+        glove: 0x292524,
+        skin: 0xd6a481,
+        hair: 0x57534e, // Salt-and-pepper veteran hair & beard
+        glow: 0xfb923c, // Glowing tactical amber orbital HUD
+      };
+    case 'chamber':
+      return {
+        jacket: 0x1b2c49, // Tailored Parisian midnight-navy blazer
+        vest: 0xf1ece1, // Crisp ivory waistcoat & dress shirt
+        pants: 0x152033,
+        accent: 0xeab308, // Polished 24k gold filigree & tattoos
+        trim: 0xfde047, // Champagne gold piping & silk tie
+        boot: 0x1d1613,
+        glove: 0x191f2b,
+        skin: 0xecc5a8,
+        hair: 0x29211c, // Sharp swept-back dark brunette
+        glow: 0xfacc15, // Radiant golden Rendezvous aura
+      };
   }
 }
 
@@ -210,17 +271,23 @@ export function createAgentRig(
   const darkEyeMat = makeMat(0x161a22, 0.25, 0.1, false);
   const beltMetalMat = makeMat(0x526175, 0.35, 0.75, false);
 
-  // Subtle VALORANT BackSide Crimson Enemy Outline Shell (ONLY on enemies!)
-  const enemyOutlineMat = isEnemy
-    ? trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0xff3348,
-          side: THREE.BackSide,
-          transparent: true,
-          opacity: 0.82,
-        }),
-      )
-    : null;
+  // True Inverted-Hull Vertex-Normal Extruded Outlines (Riot VALORANT comic-tactical silhouettes!)
+  const baseOutlineHex = isEnemy ? 0xff2e45 : 0x0b101b;
+  const baseOutlineOpacity = isEnemy ? 0.9 : 0.84;
+  const outlineMat = trackMat(
+    new THREE.ShaderMaterial({
+      vertexShader: INVERTED_HULL_VERT_SHADER,
+      fragmentShader: INVERTED_HULL_FRAG_SHADER,
+      uniforms: {
+        uThickness: { value: isEnemy ? 0.0135 : 0.0085 },
+        uColor: { value: new THREE.Color(baseOutlineHex) },
+        uOpacity: { value: baseOutlineOpacity },
+      },
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: true,
+    }),
+  );
 
   const addOutlinedPart = (
     parent: THREE.Object3D,
@@ -229,20 +296,10 @@ export function createAgentRig(
     pos: [number, number, number],
     rot: [number, number, number] = [0, 0, 0],
     scale: [number, number, number] = [1, 1, 1],
-    outlineFactor = 1.045,
+    _outlineFactor = 1.045,
   ): THREE.Mesh => {
     const mesh = addMesh(parent, geometry, material, pos, rot, scale, true);
-    if (enemyOutlineMat) {
-      addMesh(
-        parent,
-        geometry,
-        enemyOutlineMat,
-        pos,
-        rot,
-        [scale[0] * outlineFactor, scale[1] * outlineFactor, scale[2] * outlineFactor],
-        false,
-      );
-    }
+    addMesh(parent, geometry, outlineMat, pos, rot, scale, false);
     return mesh;
   };
 
@@ -254,6 +311,8 @@ export function createAgentRig(
     trimMat,
     skinMat,
     hairMat,
+    bootMat,
+    gloveMat,
   ];
   const baseEmissives = flashableMaterials.map((m) => ({
     color: m.emissive.clone(),
@@ -406,11 +465,19 @@ export function createAgentRig(
     const eyeGeo = trackGeom(new THREE.SphereGeometry(0.013, 8, 6));
     addMesh(head, browGeo, hairMat, [-0.04, 0.228, -0.114], [0, 0.18, -0.1], [1, 1, 1], false);
     addMesh(head, browGeo, hairMat, [0.04, 0.228, -0.114], [0, -0.18, 0.1], [1, 1, 1], false);
-    addMesh(head, eyeGeo, darkEyeMat, [-0.04, 0.205, -0.112], [0, 0, 0], [1.15, 0.72, 0.6], false);
     addMesh(
       head,
       eyeGeo,
-      agentId === 'sova' ? glowMat : darkEyeMat,
+      agentId === 'reyna' ? glowMat : darkEyeMat,
+      [-0.04, 0.205, -0.112],
+      [0, 0, 0],
+      [1.15, 0.72, 0.6],
+      false,
+    );
+    addMesh(
+      head,
+      eyeGeo,
+      agentId === 'sova' || agentId === 'reyna' ? glowMat : darkEyeMat,
       [0.04, 0.205, -0.112],
       [0, 0, 0],
       [1.15, 0.72, 0.6],
@@ -802,6 +869,301 @@ export function createAgentRig(
       );
       floatingOrbs.push(orb);
     }
+  } else if (agentId === 'reyna') {
+    // Sleek raven-violet hair crown + dramatic flowing long locks with glowing violet tips!
+    // Sleek sculpted dark-plum crown swept back so Reyna's fierce visage & glowing violet eyes stay clearly visible!
+    addOutlinedPart(
+      head,
+      trackGeom(new THREE.SphereGeometry(0.142, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.48)),
+      hairMat,
+      [0, 0.236, 0.016],
+      [-0.22, 0, 0],
+      [0.95, 1.05, 1.02],
+    );
+    // Signature purple Empress highlight fringe swept across left temple
+    addMesh(
+      head,
+      trackGeom(new THREE.ConeGeometry(0.036, 0.16, 6)),
+      accentMat,
+      [-0.072, 0.258, -0.095],
+      [0.42, 0.35, 0.52],
+      [1, 1, 0.55],
+      false,
+    );
+    // Fierce radiant violet Empress eyes
+    addMesh(
+      head,
+      trackGeom(new THREE.BoxGeometry(0.026, 0.012, 0.008)),
+      glowMat,
+      [-0.042, 0.206, -0.124],
+      [0, 0.12, -0.14],
+      [1, 1, 1],
+      false,
+    );
+    addMesh(
+      head,
+      trackGeom(new THREE.BoxGeometry(0.026, 0.012, 0.008)),
+      glowMat,
+      [0.042, 0.206, -0.124],
+      [0, -0.12, 0.14],
+      [1, 1, 1],
+      false,
+    );
+    // Sweeping side hair waves framing fierce visage
+    addMesh(
+      head,
+      trackGeom(new THREE.ConeGeometry(0.042, 0.24, 7)),
+      hairMat,
+      [-0.112, 0.16, -0.012],
+      [0.14, 0.22, 0.24],
+    );
+    addMesh(
+      head,
+      trackGeom(new THREE.ConeGeometry(0.042, 0.24, 7)),
+      hairMat,
+      [0.112, 0.16, -0.012],
+      [0.14, -0.22, -0.24],
+    );
+    // Long dramatic violet-tipped hair waterfall cascading down upper back
+    const backLocks: [number, number, number, number][] = [
+      [-0.075, 0.08, 0.12, 0.12],
+      [0.0, 0.04, 0.135, 0.0],
+      [0.075, 0.08, 0.12, -0.12],
+    ];
+    for (const [lx, ly, lz, rz] of backLocks) {
+      addMesh(
+        head,
+        trackGeom(new THREE.ConeGeometry(0.068, 0.36, 7)),
+        hairMat,
+        [lx, ly, lz],
+        [2.95, 0, rz],
+        [1.0, 1.0, 0.45],
+      );
+      addMesh(
+        head,
+        trackGeom(new THREE.ConeGeometry(0.042, 0.16, 6)),
+        accentMat,
+        [lx * 1.08, ly - 0.16, lz + 0.02],
+        [2.95, 0, rz],
+        [1.0, 1.0, 0.45],
+        false,
+      );
+    }
+    // Glowing hoop earrings
+    addMesh(
+      head,
+      trackGeom(new THREE.TorusGeometry(0.022, 0.0045, 6, 12)),
+      glowMat,
+      [-0.115, 0.155, -0.005],
+      [0, Math.PI / 2, 0],
+      [1, 1, 1],
+      false,
+    );
+    addMesh(
+      head,
+      trackGeom(new THREE.TorusGeometry(0.022, 0.0045, 6, 12)),
+      glowMat,
+      [0.115, 0.155, -0.005],
+      [0, Math.PI / 2, 0],
+      [1, 1, 1],
+      false,
+    );
+    // Sculpted asymmetrical plum high collar & glowing purple Soul Heart core on chest
+    addMesh(
+      torso,
+      trackGeom(new THREE.CylinderGeometry(0.158, 0.136, 0.14, 14, 1, true, Math.PI * 0.18, Math.PI * 1.64)),
+      jacketMat,
+      [0, 0.605, 0.015],
+      [0.06, Math.PI, 0],
+    );
+    addMesh(
+      torso,
+      trackGeom(new THREE.OctahedronGeometry(0.058, 0)),
+      glowMat,
+      [0, 0.43, -0.142],
+      [0, 0, Math.PI / 4],
+      [0.9, 1.25, 0.45],
+      false,
+    );
+    // Flowing royal violet waist sash tails
+    addMesh(
+      torso,
+      trackGeom(new THREE.ConeGeometry(0.14, 0.56, 5)),
+      jacketMat,
+      [-0.12, -0.11, 0.12],
+      [Math.PI + 0.16, 0.18, 0.14],
+      [1.0, 1.0, 0.24],
+    );
+    addMesh(
+      torso,
+      trackGeom(new THREE.ConeGeometry(0.12, 0.52, 5)),
+      accentMat,
+      [0.12, -0.11, 0.12],
+      [Math.PI + 0.16, -0.18, -0.14],
+      [1.0, 1.0, 0.22],
+    );
+    if (showcaseInit) {
+      // 2 hovering radiant violet Soul Orbs circling Reyna in Agent Select
+      for (let i = 0; i < 2; i++) {
+        const a = i * Math.PI;
+        const orb = addMesh(
+          torso,
+          trackGeom(new THREE.SphereGeometry(0.054, 10, 8)),
+          glowMat,
+          [Math.cos(a) * 0.36, 0.24, Math.sin(a) * 0.26],
+          [0, 0, 0],
+          [1, 1, 1],
+          false,
+        );
+        floatingOrbs.push(orb);
+      }
+    }
+  } else if (agentId === 'brimstone') {
+    // Rugged short-cropped salt-and-pepper hair + tilted signature Brimstone military beret!
+    addMesh(
+      head,
+      trackGeom(new THREE.SphereGeometry(0.136, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52)),
+      hairMat,
+      [0, 0.224, 0.01],
+      [-0.06, 0, 0],
+      [0.92, 1.02, 0.96],
+    );
+    // Signature tilted burnt-orange military beret + brass command emblem!
+    const beretMat = makeMat(0xb84a18, 0.65, 0.12, true);
+    addOutlinedPart(
+      head,
+      trackGeom(new THREE.SphereGeometry(0.158, 14, 10)),
+      beretMat,
+      [0.022, 0.312, 0.012],
+      [-0.12, 0.08, -0.24],
+      [1.08, 0.56, 1.06],
+    );
+    addMesh(
+      head,
+      trackGeom(new THREE.TorusGeometry(0.132, 0.016, 6, 16)),
+      bootMat,
+      [0.008, 0.275, 0.008],
+      [Math.PI / 2 - 0.12, 0, -0.22],
+    );
+    addMesh(head, trackGeom(new THREE.OctahedronGeometry(0.022, 0)), trimMat, [-0.045, 0.305, -0.132]);
+    // Sculpted rugged veteran beard & full mustache
+    addMesh(
+      head,
+      trackGeom(new THREE.CylinderGeometry(0.095, 0.066, 0.115, 10)),
+      hairMat,
+      [0, 0.122, -0.028],
+      [0.12, 0, 0],
+      [0.96, 1.0, 0.92],
+    );
+    addMesh(head, trackGeom(new THREE.BoxGeometry(0.092, 0.028, 0.044)), hairMat, [0, 0.155, -0.106]);
+    // Heavy ballistic armor chest plate + 3 orange Sky Smoke tactical chest canisters!
+    addOutlinedPart(torso, trackGeom(new THREE.BoxGeometry(0.38, 0.34, 0.24)), vestMat, [0, 0.38, -0.015]);
+    for (let i = -1; i <= 1; i++) {
+      addMesh(torso, trackGeom(new THREE.CylinderGeometry(0.024, 0.024, 0.135, 8)), accentMat, [
+        i * 0.072,
+        0.31,
+        -0.148,
+      ]);
+      addMesh(torso, trackGeom(new THREE.CylinderGeometry(0.026, 0.026, 0.028, 8)), bootMat, [
+        i * 0.072,
+        0.37,
+        -0.148,
+      ]);
+    }
+    // Heavy reinforced shoulder armor blocks
+    addOutlinedPart(
+      torso,
+      trackGeom(new THREE.BoxGeometry(0.12, 0.11, 0.19)),
+      vestMat,
+      [-0.27, 0.525, 0],
+      [0, 0, 0.24],
+    );
+    addOutlinedPart(
+      torso,
+      trackGeom(new THREE.BoxGeometry(0.12, 0.11, 0.19)),
+      vestMat,
+      [0.27, 0.525, 0],
+      [0, 0, -0.24],
+    );
+    // Radio antenna pack on back
+    addMesh(torso, trackGeom(new THREE.BoxGeometry(0.24, 0.32, 0.12)), vestMat, [0, 0.39, 0.155]);
+    addMesh(torso, trackGeom(new THREE.CylinderGeometry(0.008, 0.01, 0.42, 6)), bootMat, [0.09, 0.68, 0.18]);
+  } else if (agentId === 'chamber') {
+    // Sharp aristocratic swept-back brunette hair with sculpted side-parted pompadour wave
+    addOutlinedPart(
+      head,
+      trackGeom(new THREE.SphereGeometry(0.14, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.6)),
+      hairMat,
+      [0, 0.23, 0.012],
+      [-0.1, 0, 0],
+      [0.94, 1.06, 0.98],
+    );
+    addMesh(
+      head,
+      trackGeom(new THREE.BoxGeometry(0.135, 0.052, 0.165)),
+      hairMat,
+      [-0.018, 0.335, -0.018],
+      [-0.16, 0.06, 0.14],
+    );
+    // Signature golden rectangular wireframe eyeglasses perched on nose bridge!
+    const lensMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfef3c7,
+        emissive: 0xfacc15,
+        emissiveIntensity: 0.45,
+        transparent: true,
+        opacity: 0.42,
+        roughness: 0.1,
+        metalness: 0.85,
+      }),
+    );
+    addMesh(head, trackGeom(new THREE.BoxGeometry(0.048, 0.026, 0.008)), accentMat, [-0.042, 0.205, -0.126]);
+    addMesh(head, trackGeom(new THREE.BoxGeometry(0.048, 0.026, 0.008)), accentMat, [0.042, 0.205, -0.126]);
+    addMesh(head, trackGeom(new THREE.BoxGeometry(0.04, 0.018, 0.01)), lensMat, [-0.042, 0.205, -0.127]);
+    addMesh(head, trackGeom(new THREE.BoxGeometry(0.04, 0.018, 0.01)), lensMat, [0.042, 0.205, -0.127]);
+    addMesh(head, trackGeom(new THREE.BoxGeometry(0.03, 0.006, 0.008)), accentMat, [0, 0.21, -0.128]);
+    // Metallic gold geometric facial circuit markings on cheek & neck
+    addMesh(
+      head,
+      trackGeom(new THREE.BoxGeometry(0.008, 0.055, 0.01)),
+      glowMat,
+      [0.088, 0.165, -0.082],
+      [0, -0.5, 0.25],
+      [1, 1, 1],
+      false,
+    );
+    // Tailored ivory dress shirt front, popped navy blazer collar & golden silk necktie!
+    addMesh(torso, trackGeom(new THREE.BoxGeometry(0.13, 0.34, 0.026)), vestMat, [0, 0.42, -0.135]);
+    addMesh(
+      torso,
+      trackGeom(new THREE.ConeGeometry(0.032, 0.26, 4)),
+      accentMat,
+      [0, 0.39, -0.149],
+      [Math.PI, 0, 0],
+    );
+    // Tailored gold blazer lapel trim + aristocratic coat tails
+    addMesh(
+      torso,
+      trackGeom(new THREE.BoxGeometry(0.028, 0.34, 0.028)),
+      trimMat,
+      [-0.072, 0.43, -0.14],
+      [0, 0, -0.18],
+    );
+    addMesh(
+      torso,
+      trackGeom(new THREE.BoxGeometry(0.028, 0.34, 0.028)),
+      trimMat,
+      [0.072, 0.43, -0.14],
+      [0, 0, 0.18],
+    );
+    addMesh(
+      torso,
+      trackGeom(new THREE.ConeGeometry(0.18, 0.52, 5)),
+      jacketMat,
+      [0, -0.11, 0.125],
+      [Math.PI + 0.12, 0, 0],
+      [1.08, 1.0, 0.24],
+    );
   }
 
   // ---- ARTICULATED 2-SEGMENT ARMS IN GENUINE TWO-HANDED TACTICAL SHOOTER STANCE ----
@@ -856,6 +1218,25 @@ export function createAgentRig(
     false,
   );
   addMesh(leftForearm, handGeo, gloveMat, [0, -0.255, 0], [0, 0, 0], [0.95, 1.15, 0.95]);
+  // Brimstone armored left-wrist Tactical iPad Bracer with glowing orbital screen!
+  if (agentId === 'brimstone') {
+    addMesh(
+      leftForearm,
+      trackGeom(new THREE.BoxGeometry(0.088, 0.13, 0.036)),
+      vestMat,
+      [-0.035, -0.14, -0.026],
+      [0, -0.32, 0],
+    );
+    addMesh(
+      leftForearm,
+      trackGeom(new THREE.BoxGeometry(0.072, 0.104, 0.014)),
+      glowMat,
+      [-0.044, -0.14, -0.042],
+      [0, -0.32, 0],
+      [1, 1, 1],
+      false,
+    );
+  }
   leftUpperArm.add(leftForearm);
 
   // Hovering signature ability orb in left palm (visible during Agent Select Showcase!)
@@ -869,7 +1250,11 @@ export function createAgentRig(
         ? new THREE.ConeGeometry(0.025, 0.22, 4)
         : agentId === 'sova'
           ? new THREE.ConeGeometry(0.024, 0.24, 5)
-          : new THREE.OctahedronGeometry(0.068, 1),
+          : agentId === 'chamber'
+            ? new THREE.BoxGeometry(0.095, 0.13, 0.012)
+            : agentId === 'reyna'
+              ? new THREE.SphereGeometry(0.072, 12, 10)
+              : new THREE.OctahedronGeometry(0.068, 1),
     ),
     glowMat,
     [0, 0, 0],
@@ -1047,11 +1432,62 @@ export function createAgentRig(
   let deathBlend = 0;
   let muzzleTimer = 0;
   let hitFlashTimer = 0;
-  let lastWeapon: ValWeaponId | null = null;
+  let lastWeaponKey = '';
 
-  const updateWeaponSilhouette = (weaponId: ValWeaponId) => {
-    if (weaponId === lastWeapon) return;
-    lastWeapon = weaponId;
+  const defaultGunColor = 0x1b2433;
+  const defaultGunTrimColor = 0x475569;
+  const defaultGunAccentHex = isEnemy ? 0xff4655 : new THREE.Color(spec.palette.accent).getHex();
+
+  const updateWeaponSilhouette = (
+    weaponId: ValWeaponId,
+    customWeapon: 'headhunter' | 'tour_de_force' | null = null,
+  ) => {
+    const key = customWeapon ? `custom_${customWeapon}` : weaponId;
+    if (key === lastWeaponKey) return;
+    lastWeaponKey = key;
+
+    if (customWeapon === 'headhunter') {
+      gunMat.color.setHex(0xf3efe6);
+      gunTrimMat.color.setHex(0xeab308);
+      gunAccentMat.color.setHex(0xfacc15);
+      gunAccentMat.emissive.setHex(0xeab308);
+      gunReceiver.scale.set(0.82, 0.84, 0.66);
+      gunStock.visible = false;
+      gunMag.visible = false;
+      gunBarrel.visible = true;
+      gunBarrel.scale.set(0.95, 0.72, 0.95);
+      gunOptic.visible = true;
+      gunOptic.scale.set(0.62, 0.45, 0.62);
+      gunStripe.visible = true;
+      gunStripe.scale.set(0.84, 0.9, 0.68);
+      muzzleMesh.position.z = -0.52;
+      return;
+    }
+
+    if (customWeapon === 'tour_de_force') {
+      gunMat.color.setHex(0xf6f3ec);
+      gunTrimMat.color.setHex(0xeab308);
+      gunAccentMat.color.setHex(0xfde047);
+      gunAccentMat.emissive.setHex(0xf59e0b);
+      gunReceiver.scale.set(1.12, 1.1, 1.32);
+      gunStock.visible = true;
+      gunStock.scale.set(1.02, 1.0, 1.18);
+      gunMag.visible = true;
+      gunMag.scale.set(1.05, 0.82, 1.1);
+      gunBarrel.visible = true;
+      gunBarrel.scale.set(1.18, 1.7, 1.18);
+      gunOptic.visible = true;
+      gunOptic.scale.set(1.32, 1.5, 1.32);
+      gunStripe.visible = true;
+      gunStripe.scale.set(1.15, 1.05, 1.3);
+      muzzleMesh.position.z = -0.94;
+      return;
+    }
+
+    gunMat.color.setHex(defaultGunColor);
+    gunTrimMat.color.setHex(defaultGunTrimColor);
+    gunAccentMat.color.setHex(defaultGunAccentHex);
+    gunAccentMat.emissive.setHex(defaultGunAccentHex);
 
     if (weaponId === 'knife') {
       gunReceiver.scale.set(0.35, 0.45, 0.45);
@@ -1172,17 +1608,32 @@ export function createAgentRig(
       dtSec,
       timeSec,
       showcase = showcaseInit,
+      shroudedStepProgress = 0,
+      dismissActive = false,
+      dismissInvisible = false,
+      empressActive = false,
+      customWeapon = null,
     }) => {
       const dt = Math.min(0.06, Math.max(0, dtSec));
       root.position.set(x, y, z);
       root.rotation.y = yaw;
 
-      updateWeaponSilhouette(weaponId);
+      updateWeaponSilhouette(weaponId, customWeapon);
 
       // Smooth crouch pose (matches 1.80m -> 1.25m hitbox)
       const targetCrouch = crouch && alive && !showcase ? 1 : 0;
       crouchBlend += (targetCrouch - crouchBlend) * Math.min(1, dt * 14);
-      bodyPivot.scale.y = 1 - crouchBlend * 0.29;
+      const baseScaleY = 1 - crouchBlend * 0.29;
+
+      // Omen [C] Shrouded Step body dissolution pulse & vertical void stretch
+      if (alive && !showcase && shroudedStepProgress > 0.001) {
+        const p = THREE.MathUtils.clamp(shroudedStepProgress, 0, 1);
+        const pulse = Math.sin(timeSec * 36) * 0.04 * p;
+        const shrinkXZ = Math.max(0.32, 1 - p * 0.56 + pulse);
+        bodyPivot.scale.set(shrinkXZ, baseScaleY * (1 + p * 0.22), shrinkXZ);
+      } else {
+        bodyPivot.scale.set(1, baseScaleY, 1);
+      }
 
       // Smooth tip-over death fall animation
       const targetDeath = alive ? 0 : 1;
@@ -1290,31 +1741,85 @@ export function createAgentRig(
         muzzleMesh.visible = false;
       }
 
-      // Damage hit flash decay
+      // Damage hit flash + Omen Shrouded Step dissolve + Reyna Dismiss intangible ghost + Empress aura!
+      const isDissolving = alive && !showcase && shroudedStepProgress > 0.001;
+      const isGhost = alive && !showcase && dismissActive;
+      const isEmpress = alive && !showcase && empressActive;
+      const ghostOpacity = isGhost ? (dismissInvisible && isEnemy ? 0.11 : 0.34) : 1;
+      const dissolveOpacity = isDissolving
+        ? Math.max(0.14, 1 - THREE.MathUtils.clamp(shroudedStepProgress, 0, 1) * 0.82)
+        : 1;
+      const targetOpacity = Math.min(ghostOpacity, dissolveOpacity);
+      const needsTranslucency = targetOpacity < 0.99;
+
       if (hitFlashTimer > 0) {
         hitFlashTimer = Math.max(0, hitFlashTimer - dt);
-        const f = hitFlashTimer / 0.14;
-        for (let i = 0; i < flashableMaterials.length; i++) {
-          const mat = flashableMaterials[i];
-          const base = baseEmissives[i];
-          if (mat && base) {
-            mat.emissive.setRGB(
-              THREE.MathUtils.lerp(base.color.r, 1.0, f),
-              THREE.MathUtils.lerp(base.color.g, 0.72, f),
-              THREE.MathUtils.lerp(base.color.b, 0.75, f),
-            );
-            mat.emissiveIntensity = base.intensity + f * 1.15;
-          }
+      }
+      const hitF = hitFlashTimer > 0 ? hitFlashTimer / 0.14 : 0;
+
+      for (let i = 0; i < flashableMaterials.length; i++) {
+        const mat = flashableMaterials[i];
+        const base = baseEmissives[i];
+        if (!mat || !base) continue;
+
+        if (mat.transparent !== needsTranslucency) {
+          mat.transparent = needsTranslucency;
+          mat.depthWrite = !needsTranslucency;
+          mat.needsUpdate = true;
         }
-      } else {
-        for (let i = 0; i < flashableMaterials.length; i++) {
-          const mat = flashableMaterials[i];
-          const base = baseEmissives[i];
-          if (mat && base) {
-            mat.emissive.copy(base.color);
-            mat.emissiveIntensity = base.intensity;
-          }
+        mat.opacity = targetOpacity;
+
+        if (hitF > 0) {
+          mat.emissive.setRGB(
+            THREE.MathUtils.lerp(base.color.r, 1.0, hitF),
+            THREE.MathUtils.lerp(base.color.g, 0.72, hitF),
+            THREE.MathUtils.lerp(base.color.b, 0.75, hitF),
+          );
+          mat.emissiveIntensity = base.intensity + hitF * 1.15;
+        } else if (isGhost) {
+          mat.emissive.setHex(0xc084fc);
+          mat.emissiveIntensity = dismissInvisible && isEnemy ? 0.45 : 1.35 + Math.sin(timeSec * 14) * 0.25;
+        } else if (isDissolving) {
+          const p = THREE.MathUtils.clamp(shroudedStepProgress, 0, 1);
+          mat.emissive.setHex(0x8b5cf6);
+          mat.emissiveIntensity = base.intensity + p * 1.65;
+        } else if (isEmpress) {
+          mat.emissive.setHex(0xd946ef);
+          mat.emissiveIntensity = Math.max(base.intensity, 0.32 + Math.sin(timeSec * 8) * 0.12);
+        } else {
+          mat.emissive.copy(base.color);
+          mat.emissiveIntensity = base.intensity;
         }
+      }
+
+      // Sync weapon materials translucency & outline shader state cleanly
+      if (gunMat.transparent !== needsTranslucency) {
+        gunMat.transparent = needsTranslucency;
+        gunMat.depthWrite = !needsTranslucency;
+        gunMat.needsUpdate = true;
+        gunTrimMat.transparent = needsTranslucency;
+        gunTrimMat.depthWrite = !needsTranslucency;
+        gunTrimMat.needsUpdate = true;
+      }
+      gunMat.opacity = targetOpacity;
+      gunTrimMat.opacity = targetOpacity;
+
+      glowMat.emissiveIntensity = isEmpress ? 2.6 : isGhost ? 2.2 : 1.65;
+      const uOutColor = outlineMat.uniforms.uColor;
+      const uOutOp = outlineMat.uniforms.uOpacity;
+      if (uOutColor && uOutColor.value instanceof THREE.Color) {
+        if (isGhost) {
+          uOutColor.value.setHex(0xe879f9);
+        } else if (isDissolving) {
+          uOutColor.value.setHex(0x8b5cf6);
+        } else if (isEmpress && !isEnemy) {
+          uOutColor.value.setHex(0xc084fc);
+        } else {
+          uOutColor.value.setHex(baseOutlineHex);
+        }
+      }
+      if (uOutOp) {
+        uOutOp.value = baseOutlineOpacity * targetOpacity;
       }
 
       // Sova Recon Wallhack pulsing crimson silhouette visible through walls

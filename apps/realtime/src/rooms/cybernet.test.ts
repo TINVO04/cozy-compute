@@ -479,7 +479,7 @@ describe('CyberNetRoom authoritative multiplayer VALORANT server', () => {
     const wallSnapGuest = getLatestPayload<ValMatchSnapshot>(sovaClient, 'val:match_state')!;
     expect(wallSnapHost.iceWalls).toHaveLength(4);
     expect(wallSnapGuest.iceWalls).toHaveLength(4);
-    expect(wallSnapGuest.iceWalls.every((w) => w.hp === 600)).toBe(true);
+    expect(wallSnapGuest.iceWalls.every((w) => w.hp === 400)).toBe(true);
   });
 
   it('preserves match during BaseRoom reconnect grace and cleans up player & empty lobby on permanent onLeave', async () => {

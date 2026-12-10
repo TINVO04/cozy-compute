@@ -79,6 +79,27 @@ const AGENT_PROFILES: Record<ValAgentId, VoiceProfile> = {
     accent: '#34d399',
     preferFemale: true,
   },
+  reyna: {
+    speaker: 'REYNA',
+    pitch: 1.06,
+    rate: 1.04,
+    accent: '#c084fc',
+    preferFemale: true,
+  },
+  brimstone: {
+    speaker: 'BRIMSTONE',
+    pitch: 0.74,
+    rate: 0.96,
+    accent: '#f97316',
+    preferFemale: false,
+  },
+  chamber: {
+    speaker: 'CHAMBER',
+    pitch: 0.9,
+    rate: 1.02,
+    accent: '#eab308',
+    preferFemale: false,
+  },
 };
 
 const ANNOUNCER_PROFILE: VoiceProfile = {
@@ -134,7 +155,7 @@ const AGENT_LINES: Record<ValAgentId, Record<ValAgentVoiceTrigger, readonly stri
       'Tâm trí chúng sẽ sớm hỗn loạn thôi.',
       'Khói sẽ che lấp mọi dấu vết của chúng ta.',
     ],
-    C: ['Bước qua bóng tối...', 'Dịch chuyển vào góc khuất.', 'Thoắt ẩn thoắt hiện...'],
+    C: ['Bước vào bóng tối...', 'Bóng đêm che lối...', 'Ẩn mình vào hư không...'],
     Q: ['Cướp lấy tầm nhìn của chúng!', 'Chìm vào cơn ác mộng đi!', 'Ám ảnh cận thị!'],
     E: ['Che mắt chúng lại!', 'Màn đêm buông xuống...', 'Phủ khói rỗng!'],
     X: ['Rải rác ra! Bóng tối ở khắp nơi!', 'Từ bóng đêm... ta đang đến gần!'],
@@ -181,6 +202,66 @@ const AGENT_LINES: Record<ValAgentId, Record<ValAgentVoiceTrigger, readonly stri
     plant: ['Đang đặt Spike, bảo vệ vòng ngoài!', 'Spike đang vào vị trí an toàn.'],
     defuse: ['Đang gỡ Spike, giữ chặt phòng tuyến!', 'Tôi đang vô hiệu hóa Spike.'],
   },
+  reyna: {
+    lock_in: [
+      'Họ sẽ sợ hãi trước khi kịp nhìn thấy tôi.',
+      'Những linh hồn yếu đuối kia... tất cả sẽ là của tôi.',
+    ],
+    round_start: [
+      'Đừng cản đường tôi, cuộc săn hôm nay rất đẫm máu đấy.',
+      'Hãy để chúng run rẩy trong bóng tối đi.',
+      'Một vòng đấu mới, thêm nhiều linh hồn để thu hoạch.',
+    ],
+    C: ['Tước đoạt tầm nhìn!', 'Nhìn vào mắt hư không đi!', 'Ánh nhìn che lấp tất cả!'],
+    Q: ['Hấp thụ linh hồn!', 'Sức mạnh đang tràn về!', 'Linh hồn ngươi là của tôi!'],
+    E: ['Không chạm tới đâu!', 'Tan biến khỏi tầm ngắm!', 'Bất diệt trước mọi đòn đánh!'],
+    X: ['Cuộc săn bắt đầu! Chúng sẽ phải cúi đầu!', 'Nữ Hoàng thức tỉnh! Không kẻ nào thoát nổi!'],
+    kill: ['Quá dễ dàng.', 'Thêm một linh hồn nữa.', 'Thật yếu đuối.', 'Chẳng đáng bận tâm.'],
+    ace: ['Cả năm linh hồn đều quỳ rạp dưới chân Nữ Hoàng!', 'ACE! Quá dễ dàng cho tôi!'],
+    clutch: ['Chỉ cần mình tôi là đủ kết liễu tất cả.', 'Càng đông càng thú vị... bước ra đây nào!'],
+    plant: ['Đang đặt Spike, giữ góc cho tôi.', 'Spike đã vào vị trí, chờ chúng mò tới.'],
+    defuse: ['Đang gỡ Spike, đừng để ai làm phiền.', 'Để tôi dập tắt ngòi nổ này.'],
+  },
+  brimstone: {
+    lock_in: ['Cứ để lão tướng chỉ huy trận này.', 'Mọi vệ tinh đã khóa mục tiêu. Lên đường thôi!'],
+    round_start: [
+      'Nghe lệnh đây cả đội, đánh chắc từng góc một!',
+      'Giữ kỷ luật chiến thuật, thắng lợi nằm trong tay ta.',
+      'Khói và hỏa lực đã sẵn sàng, tiến lên nào!',
+    ],
+    C: ['Thả trạm kích thích!', 'Tăng tốc hỏa lực tại đây!', 'Vào vùng kích thích nào cả đội!'],
+    Q: ['Đạn cháy vào vị trí!', 'Đốt sạch góc nấp của chúng!', 'Lựu đạn cháy xuất kích!'],
+    E: ['Khói không phủ đang rơi xuống!', 'Gọi khói quỹ đạo che góc!', 'Màn khói chiến thuật vào vị trí!'],
+    X: ['Mở bầu trời ra! Không kích quỹ đạo!', 'Chuẩn bị hứng chịu cơn mưa lửa từ bầu trời!'],
+    kill: ['Mục tiêu đã bị hạ.', 'Gọn gàng chuẩn chỉ.', 'Kinh nghiệm lên tiếng.', 'Một tên rời trận.'],
+    ace: ['Năm mục tiêu bị xóa sổ! Bài học chiến thuật hoàn hảo!', 'ACE! Đừng bao giờ coi thường lão tướng!'],
+    clutch: [
+      'Bình tĩnh như thép, tôi sẽ đưa vòng này về nhà!',
+      'Chưa kết thúc đâu, lão tướng vẫn còn đứng đây!',
+    ],
+    plant: ['Đang đặt Spike, lập vòng vây bảo vệ!', 'Spike sắp kích hoạt, giữ chắc chốt!'],
+    defuse: ['Tôi đang gỡ Spike, yểm trợ toàn lực!', 'Đang ngắt kíp nổ, giữ chặt góc nhìn!'],
+  },
+  chamber: {
+    lock_in: ['Trang bị hoàn hảo, mục tiêu rõ ràng.', 'Phong cách và độ chuẩn xác — đó mới là nghệ thuật.'],
+    round_start: [
+      'Đừng vội vàng, những cú bắn hoàn mỹ cần sự điềm tĩnh.',
+      'Mọi góc bắn đã được tính toán kỹ lưỡng.',
+      'Hãy thưởng thức màn trình diễn đẳng cấp nào.',
+    ],
+    C: ['Đặt bẫy cảnh giới.', 'Cảm biến đã khóa chặt hậu phương.', 'Không ai lẻn qua nổi mắt tôi đâu.'],
+    Q: ['Đích thân tôi xử lý.', 'Vũ khí tinh xảo cho kẻ xứng tầm.', 'Súng lục vàng sẵn sàng khai hỏa.'],
+    E: ['Tôi đi trước nhé!', 'Hẹn gặp ở vị trí an toàn!', 'Tạm biệt quý vị!'],
+    X: ['Các người thích chơi đúng không? Chơi thôi!', 'Chiêm ngưỡng Tuyệt Tác của tôi đi!'],
+    kill: ['Tuyệt tác!', 'Một phát bắn thanh lịch.', 'Hoàn mỹ không tì vết.', 'Đẳng cấp khác biệt.'],
+    ace: ['Năm phát súng, năm kiệt tác! Khán giả vỗ tay nào!', 'ACE! Thật sự là một tuyệt tác!'],
+    clutch: [
+      'Một mình đối đầu tất cả? Thật hợp gu của tôi.',
+      'Đừng lo, tôi luôn giữ lá bài tẩy cho phút chót.',
+    ],
+    plant: ['Đang đặt Spike, giữ sân khấu thật gọn gàng nhé.', 'Spike đang vào vị trí chuẩn xác.'],
+    defuse: ['Đang gỡ Spike, cho tôi vài giây tỏa sáng.', 'Vô hiệu hóa gọn ghẽ ngay đây.'],
+  },
 };
 
 const ENEMY_ULT_LINES: Record<ValAgentId, readonly string[]> = {
@@ -191,6 +272,15 @@ const ENEMY_ULT_LINES: Record<ValAgentId, readonly string[]> = {
   sage: [
     'Ngươi sẽ không chết hôm nay! Địch vừa hồi sinh!',
     'Cảnh báo! Sage đối phương đã Hồi Sinh đồng đội!',
+  ],
+  reyna: ['Cuộc săn bắt đầu! Reyna địch đã hóa Nữ Hoàng!', 'Cảnh báo! Nữ Hoàng Reyna đang cuồng nộ!'],
+  brimstone: [
+    'Mở bầu trời ra! Tránh khỏi vùng Không Kích Quỹ Đạo!',
+    'Cảnh báo! Laser quỹ đạo của Brimstone đang giáng xuống!',
+  ],
+  chamber: [
+    'Các người thích chơi đúng không? Chơi thôi! Cẩn thận bắn tỉa Chamber!',
+    'Cảnh báo! Chamber đối phương đã rút súng Tuyệt Tác!',
   ],
 };
 

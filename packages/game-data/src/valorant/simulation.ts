@@ -40,13 +40,16 @@ import type {
   ValAgentId,
   ValBuyItemKind,
   ValBuyableAbilitySlot,
+  ValChamberTrap,
   ValFireZone,
   ValGameMode,
   ValIceWallSegment,
+  ValLeerEye,
   ValLobbySummary,
   ValMapBox,
   ValMatchConfig,
   ValMatchSnapshot,
+  ValOrbitalStrike,
   ValParticipantState,
   ValPhase,
   ValPlayerInput,
@@ -57,7 +60,9 @@ import type {
   ValShootOptions,
   ValSlowZone,
   ValSmokeZone,
+  ValSoulOrb,
   ValSpikeState,
+  ValStimBeacon,
   ValTeam,
   ValTransientEvent,
   ValTransientEventKind,
@@ -179,6 +184,11 @@ export class ValorantMatchSim {
   private slows: ValSlowZone[] = [];
   private iceWalls: ValIceWallSegment[] = [];
   private reconBolts: ValReconBolt[] = [];
+  private leerEyes: ValLeerEye[] = [];
+  private soulOrbs: ValSoulOrb[] = [];
+  private stimBeacons: ValStimBeacon[] = [];
+  private orbitalStrikes: ValOrbitalStrike[] = [];
+  private chamberTraps: ValChamberTrap[] = [];
   private projectiles: ValProjectile[] = [];
   private events: ValTransientEvent[] = [];
 
@@ -207,7 +217,10 @@ export class ValorantMatchSim {
   private spikeHolding = new Map<string, boolean>();
   private healRates = new Map<string, number>();
   private healCarry = new Map<string, number>();
+  private devourHealCarry = new Map<string, number>();
   private dotDamageCarry = new Map<string, number>();
+  private orbitalDamageCarry = new Map<string, number>();
+  private fortifiedIceWalls = new Set<string>();
   private damageContributors = new Map<string, Map<string, number>>();
   private paranoiaHits = new Map<string, Set<string>>();
   private lastShotAt = new Map<string, number>();
@@ -246,6 +259,10 @@ export class ValorantMatchSim {
 
   getActiveBoxes(): ValMapBox[] {
     return getActiveMapBoxes(this.mode, this.phase === 'buy', this.iceWalls);
+  }
+
+  getActiveSmokes(): ValSmokeZone[] {
+    return this.smokes.filter((s) => this.nowMs >= s.bloomAt);
   }
 
   getMaxHumans(): number {
@@ -301,7 +318,10 @@ export class ValorantMatchSim {
         abilityCharges: { ...p.abilityCharges },
         abilityCooldownUntil: { ...p.abilityCooldownUntil },
         runItBackAnchor: p.runItBackAnchor ? { ...p.runItBackAnchor } : null,
+        shroudedStep: p.shroudedStep ? { ...p.shroudedStep } : null,
         omenUltTarget: p.omenUltTarget ? { ...p.omenUltTarget } : null,
+        devourOrbPos: p.devourOrbPos ? { ...p.devourOrbPos } : null,
+        chamberAnchor: p.chamberAnchor ? { ...p.chamberAnchor } : null,
       });
     }
     return {
@@ -331,6 +351,11 @@ export class ValorantMatchSim {
       slows: this.slows.map((s) => ({ ...s })),
       iceWalls: this.iceWalls.map((w) => ({ ...w })),
       reconBolts: this.reconBolts.map((b) => ({ ...b })),
+      leerEyes: this.leerEyes.map((e) => ({ ...e })),
+      soulOrbs: this.soulOrbs.map((o) => ({ ...o })),
+      stimBeacons: this.stimBeacons.map((b) => ({ ...b })),
+      orbitalStrikes: this.orbitalStrikes.map((o) => ({ ...o })),
+      chamberTraps: this.chamberTraps.map((t) => ({ ...t })),
       projectiles: this.projectiles.map((pr) => ({ ...pr })),
       events: this.events.map((e) => ({ ...e })),
     };
@@ -395,9 +420,21 @@ export class ValorantMatchSim {
       dashVz: 0,
       bladeStormKnives: 0,
       runItBackAnchor: null,
+      phoenixReformUntil: 0,
+      shroudedStep: null,
       omenUltTarget: null,
       huntersFuryShots: 0,
       huntersFuryUntil: 0,
+      empressUntil: 0,
+      devourUntil: 0,
+      devourOrbPos: null,
+      dismissUntil: 0,
+      stimBuffUntil: 0,
+      headhunterAmmo: agent === 'chamber' && this.mode === 'range' ? 8 : 0,
+      headhunterActive: false,
+      tourDeForceAmmo: 0,
+      tourDeForceActive: false,
+      chamberAnchor: null,
       flashUntil: 0,
       flashStrength: 0,
       nearsightUntil: 0,
@@ -606,6 +643,11 @@ export class ValorantMatchSim {
     this.slows = [];
     this.iceWalls = [];
     this.reconBolts = [];
+    this.leerEyes = [];
+    this.soulOrbs = [];
+    this.stimBeacons = [];
+    this.orbitalStrikes = [];
+    this.chamberTraps = [];
     this.projectiles = [];
     this.events = [];
     this.roundPurchases.clear();
@@ -614,7 +656,10 @@ export class ValorantMatchSim {
     this.spikeHolding.clear();
     this.healRates.clear();
     this.healCarry.clear();
+    this.devourHealCarry.clear();
     this.dotDamageCarry.clear();
+    this.orbitalDamageCarry.clear();
+    this.fortifiedIceWalls.clear();
     this.damageContributors.clear();
     this.paranoiaHits.clear();
     this.lastShotAt.clear();
@@ -678,6 +723,11 @@ export class ValorantMatchSim {
     this.slows = [];
     this.iceWalls = [];
     this.reconBolts = [];
+    this.leerEyes = [];
+    this.soulOrbs = [];
+    this.stimBeacons = [];
+    this.orbitalStrikes = [];
+    this.chamberTraps = [];
     this.projectiles = [];
     this.roundPurchases.clear();
     this.roundKills.clear();
@@ -685,7 +735,10 @@ export class ValorantMatchSim {
     this.spikeHolding.clear();
     this.healRates.clear();
     this.healCarry.clear();
+    this.devourHealCarry.clear();
     this.dotDamageCarry.clear();
+    this.orbitalDamageCarry.clear();
+    this.fortifiedIceWalls.clear();
     this.damageContributors.clear();
     this.paranoiaHits.clear();
     this.rangeRespawnAt.clear();
@@ -740,9 +793,20 @@ export class ValorantMatchSim {
       p.dashVz = 0;
       p.bladeStormKnives = 0;
       p.runItBackAnchor = null;
+      p.phoenixReformUntil = 0;
+      p.shroudedStep = null;
       p.omenUltTarget = null;
       p.huntersFuryShots = 0;
       p.huntersFuryUntil = 0;
+      p.empressUntil = 0;
+      p.devourUntil = 0;
+      p.devourOrbPos = null;
+      p.dismissUntil = 0;
+      p.stimBuffUntil = 0;
+      p.headhunterActive = false;
+      p.tourDeForceAmmo = 0;
+      p.tourDeForceActive = false;
+      p.chamberAnchor = null;
       p.flashUntil = 0;
       p.flashStrength = 0;
       p.nearsightUntil = 0;
@@ -795,6 +859,7 @@ export class ValorantMatchSim {
         };
       }
 
+      p.headhunterAmmo = agent === 'chamber' ? p.abilityCharges.Q : 0;
       p.ammo = createDefaultWeaponAmmo();
     };
 
@@ -1003,6 +1068,9 @@ export class ValorantMatchSim {
         p.creds -= ab.cost;
       }
       p.abilityCharges[slot] += 1;
+      if (agent === 'chamber' && slot === 'Q') {
+        p.headhunterAmmo = p.abilityCharges.Q;
+      }
       purchases.push({
         kind: 'ability',
         itemId: slot,
@@ -1061,6 +1129,9 @@ export class ValorantMatchSim {
     } else if (rec.kind === 'ability') {
       const slot = rec.itemId as ValBuyableAbilitySlot;
       p.abilityCharges[slot] = Math.max(0, p.abilityCharges[slot] - 1);
+      if (p.agent === 'chamber' && slot === 'Q') {
+        p.headhunterAmmo = p.abilityCharges.Q;
+      }
     }
 
     return { ok: true };
@@ -1121,17 +1192,22 @@ export class ValorantMatchSim {
     p.crouch = Boolean(input.crouch);
     p.walking = Boolean(input.walk);
 
-    // Channeling Omen Ult or planting/defusing locks movement
+    // Channeling Omen Ult, Phoenix Reform, Chamber TP, or planting/defusing locks movement
     const isLockedBySpike =
       (this.spike.status === 'planting' && this.spike.planterId === p.id) ||
       (this.spike.status === 'defusing' && this.spike.defuserId === p.id);
     const isChannelingUlt = p.omenUltTarget !== null;
+    const isReforming = this.nowMs < p.phoenixReformUntil;
+    const isChamberTping = p.chamberAnchor !== null && p.chamberAnchor.tpFinishAt > 0;
+    const isShroudedChannel = p.shroudedStep !== null;
 
     const slowed = this.nowMs < p.slowUntil;
     const tagged = this.nowMs < p.taggedUntil;
     const dashing = this.nowMs < p.dashUntil;
+    const dismissed = this.nowMs < p.dismissUntil;
+    const stimmed = this.nowMs < p.stimBuffUntil;
 
-    if (isLockedBySpike || isChannelingUlt) {
+    if (isLockedBySpike || isChannelingUlt || isReforming || isChamberTping) {
       p.vx = 0;
       p.vz = 0;
       p.makingNoise = false;
@@ -1146,6 +1222,9 @@ export class ValorantMatchSim {
       else if (p.walking) moveSpeed *= 0.56;
       if (slowed) moveSpeed *= 0.5;
       if (tagged) moveSpeed *= 0.38;
+      if (isShroudedChannel) moveSpeed *= 0.2;
+      if (dismissed) moveSpeed *= 1.3;
+      if (stimmed) moveSpeed *= 1.15;
 
       const mag = Math.hypot(rawForward, rawRight);
       const nf = mag > 1 ? rawForward / mag : rawForward;
@@ -1161,7 +1240,7 @@ export class ValorantMatchSim {
       const speed = Math.hypot(p.vx, p.vz);
       p.makingNoise = speed > 3.4 && !p.walking && !p.crouch;
 
-      if (input.jump && p.grounded && !slowed) {
+      if (input.jump && p.grounded && !slowed && !isShroudedChannel) {
         p.vy = VAL_PLAYER_JUMP_VEL;
         p.grounded = false;
         p.makingNoise = true;
@@ -1209,8 +1288,11 @@ export class ValorantMatchSim {
     if (slot === 'primary' && !p.primary) {
       return { ok: false, reason: 'no_primary_weapon' };
     }
-    if (p.activeSlot === slot) return { ok: true };
+    const hadAbilityWeapon = p.headhunterActive || p.tourDeForceActive;
+    if (p.activeSlot === slot && !hadAbilityWeapon) return { ok: true };
 
+    p.headhunterActive = false;
+    p.tourDeForceActive = false;
     p.activeSlot = slot;
     p.reloadingUntil = 0;
     this.reloadingWeapon.delete(id);
@@ -1222,6 +1304,9 @@ export class ValorantMatchSim {
   startReload(id: string): ValActionResult {
     const p = this.participants.get(id);
     if (!p || !p.alive) return { ok: false, reason: 'invalid_player' };
+    if (p.headhunterActive || p.tourDeForceActive) {
+      return { ok: false, reason: 'cannot_reload_ability_weapon' };
+    }
     if (this.nowMs < p.reloadingUntil) return { ok: false, reason: 'already_reloading' };
 
     const weaponId = this.getActiveWeaponId(p);
@@ -1231,7 +1316,8 @@ export class ValorantMatchSim {
     if (ammo.mag >= spec.magSize) return { ok: false, reason: 'mag_full' };
     if (this.mode !== 'range' && ammo.reserve <= 0) return { ok: false, reason: 'no_reserve_ammo' };
 
-    p.reloadingUntil = this.nowMs + Math.round(spec.reloadSec * 1000);
+    const reloadMult = this.nowMs < p.empressUntil ? 1.35 : 1;
+    p.reloadingUntil = this.nowMs + Math.round((spec.reloadSec * 1000) / reloadMult);
     this.reloadingWeapon.set(id, weaponId);
     return { ok: true };
   }
@@ -1245,9 +1331,17 @@ export class ValorantMatchSim {
     const p = this.participants.get(id);
     if (!p || !p.alive) return { ok: false, reason: 'invalid_player' };
     if (p.omenUltTarget !== null) return { ok: false, reason: 'channeling_ult' };
+    if (p.shroudedStep !== null) return { ok: false, reason: 'channeling_ability' };
+    if (p.chamberAnchor !== null && p.chamberAnchor.tpFinishAt > 0) {
+      return { ok: false, reason: 'channeling_ability' };
+    }
+    if (this.nowMs < p.phoenixReformUntil) return { ok: false, reason: 'reforming' };
+    if (this.nowMs < p.dismissUntil) return { ok: false, reason: 'dismissed' };
     if (this.nowMs < p.nextFireAt) return { ok: false, reason: 'fire_cooldown' };
     if (this.nowMs < p.equipUntil) return { ok: false, reason: 'equipping' };
     if (this.nowMs < p.reloadingUntil) return { ok: false, reason: 'reloading' };
+
+    const fireRateMult = (this.nowMs < p.empressUntil ? 1.15 : 1) * (this.nowMs < p.stimBuffUntil ? 1.15 : 1);
 
     p.yaw = Number.isFinite(opts.aimYaw) ? normalizeAngle(opts.aimYaw) : p.yaw;
     p.pitch = Number.isFinite(opts.aimPitch) ? clamp(opts.aimPitch, -1.48, 1.48) : p.pitch;
@@ -1355,6 +1449,100 @@ export class ValorantMatchSim {
       return { ok: true };
     }
 
+    // 2b. Chamber Tour De Force golden sniper (5 shots, 0.85s cycle, 255 HS / 150 Body / 150 Leg + 4s slow on kill!)
+    if (p.tourDeForceActive && p.tourDeForceAmmo > 0) {
+      const boxes = this.getActiveBoxes();
+      if (this.mode !== 'range') {
+        p.tourDeForceAmmo -= 1;
+      }
+      p.nextFireAt = this.nowMs + Math.round(850 / fireRateMult);
+      p.makingNoise = true;
+
+      const horizSpeed = Math.hypot(p.vx, p.vz);
+      const moveRatio = Math.min(1, horizSpeed / 3.2);
+      const airPenalty = p.grounded ? 0 : 0.08;
+      const spread =
+        horizSpeed < 0.25 && p.grounded ? 0.0004 : (opts.ads ? 0.015 : 0.03) + 0.07 * moveRatio + airPenalty;
+      const sy = (this.rng() - 0.5) * 2 * spread;
+      const sp = (this.rng() - 0.5) * 2 * spread;
+      const dir = valAimToDirection(p.yaw + sy, p.pitch + sp);
+
+      this.fireHitscanRay(p, ox, oy, oz, dir.x, dir.y, dir.z, boxes, {
+        weaponId: 'operator',
+        abilitySlot: 'X',
+        headNear: 255,
+        bodyNear: 150,
+        legNear: 150,
+        headFar: 255,
+        bodyFar: 150,
+        legFar: 150,
+        falloffDist: 100,
+        penetration: 'high',
+        isUlt: true,
+        bladeStormRefresh: false,
+        tourDeForceSlow: true,
+      });
+
+      if (p.tourDeForceAmmo <= 0 && this.mode !== 'range') {
+        p.tourDeForceActive = false;
+      }
+      return { ok: true };
+    }
+
+    // 2c. Chamber Headhunter golden heavy pistol (159 HS / 55 Body / 46 Leg any range, 4.0/s, high pen!)
+    if (p.headhunterActive) {
+      let avail = Math.max(p.headhunterAmmo, p.abilityCharges.Q);
+      if (avail <= 0 && this.mode === 'range') {
+        avail = 8;
+        p.headhunterAmmo = 8;
+        p.abilityCharges.Q = 8;
+      }
+      if (avail <= 0) {
+        p.headhunterActive = false;
+        return { ok: false, reason: 'no_ability_charges' };
+      }
+
+      const boxes = this.getActiveBoxes();
+      if (this.mode !== 'range') {
+        avail -= 1;
+        p.headhunterAmmo = avail;
+        p.abilityCharges.Q = avail;
+      }
+      p.nextFireAt = this.nowMs + Math.round(250 / fireRateMult);
+      p.makingNoise = true;
+
+      const horizSpeed = Math.hypot(p.vx, p.vz);
+      const moveRatio = Math.min(1, horizSpeed / 3.2);
+      const airPenalty = p.grounded ? 0 : 0.08;
+      const spread =
+        horizSpeed < 0.25 && p.grounded
+          ? 0.0005
+          : (opts.ads ? 0.002 : 0.004) + 0.045 * moveRatio + airPenalty;
+      const sy = (this.rng() - 0.5) * 2 * spread;
+      const sp = (this.rng() - 0.5) * 2 * spread;
+      const dir = valAimToDirection(p.yaw + sy, p.pitch + sp);
+
+      this.fireHitscanRay(p, ox, oy, oz, dir.x, dir.y, dir.z, boxes, {
+        weaponId: 'sheriff',
+        abilitySlot: 'Q',
+        headNear: 159,
+        bodyNear: 55,
+        legNear: 46,
+        headFar: 159,
+        bodyFar: 55,
+        legFar: 46,
+        falloffDist: 100,
+        penetration: 'high',
+        isUlt: false,
+        bladeStormRefresh: false,
+      });
+
+      if (avail <= 0 && this.mode !== 'range') {
+        p.headhunterActive = false;
+      }
+      return { ok: true };
+    }
+
     // 3. Melee Tactical Knife
     const weaponId = this.getActiveWeaponId(p);
     const spec = VAL_WEAPONS[weaponId];
@@ -1426,11 +1614,11 @@ export class ValorantMatchSim {
     ammo.mag -= ammoConsumed;
 
     if (isAdsBurst) {
-      p.nextFireAt = this.nowMs + Math.round(Math.max(180, ammoConsumed * 145));
+      p.nextFireAt = this.nowMs + Math.round(Math.max(180, ammoConsumed * 145) / fireRateMult);
     } else if (isClassicBurst) {
-      p.nextFireAt = this.nowMs + 420;
+      p.nextFireAt = this.nowMs + Math.round(420 / fireRateMult);
     } else {
-      p.nextFireAt = this.nowMs + Math.round(1000 / spec.fireRate);
+      p.nextFireAt = this.nowMs + Math.round(1000 / (spec.fireRate * fireRateMult));
     }
 
     if (!spec.suppressed) {
@@ -1470,6 +1658,9 @@ export class ValorantMatchSim {
         players: Map<string, { victim: ValParticipantState; damage: number; headshot: boolean }>;
         iceWalls: Map<string, number>;
         bolts: Map<string, { bolt: ValReconBolt; damage: number }>;
+        leers: Map<string, { eye: ValLeerEye; damage: number }>;
+        traps: Map<string, { trap: ValChamberTrap; damage: number }>;
+        anchors: Map<string, { owner: ValParticipantState; damage: number }>;
         shades: Map<
           string,
           { owner: ValParticipantState; damage: number; endX: number; endY: number; endZ: number }
@@ -1478,6 +1669,9 @@ export class ValorantMatchSim {
         players: new Map(),
         iceWalls: new Map(),
         bolts: new Map(),
+        leers: new Map(),
+        traps: new Map(),
+        anchors: new Map(),
         shades: new Map(),
       };
 
@@ -1562,6 +1756,51 @@ export class ValorantMatchSim {
           });
         }
       }
+      for (const leerHit of collector.leers.values()) {
+        leerHit.eye.hp -= leerHit.damage;
+        if (leerHit.eye.hp <= 0) {
+          this.leerEyes = this.leerEyes.filter((e) => e.id !== leerHit.eye.id);
+          this.emitEvent('ice_break', {
+            actorId: p.id,
+            x: leerHit.eye.x,
+            y: leerHit.eye.y,
+            z: leerHit.eye.z,
+            label: 'Phá Ánh Nhìn Hư Không!',
+          });
+        }
+      }
+      for (const trapHit of collector.traps.values()) {
+        trapHit.trap.hp -= trapHit.damage;
+        if (trapHit.trap.hp <= 0) {
+          this.chamberTraps = this.chamberTraps.filter((t) => t.id !== trapHit.trap.id);
+          this.emitEvent('ice_break', {
+            actorId: p.id,
+            x: trapHit.trap.x,
+            y: trapHit.trap.y + 0.25,
+            z: trapHit.trap.z,
+            label: 'Phá Bẫy Chamber!',
+          });
+        }
+      }
+      for (const anchorHit of collector.anchors.values()) {
+        const anchor = anchorHit.owner.chamberAnchor;
+        if (!anchor) continue;
+        anchor.hp -= anchorHit.damage;
+        if (anchor.hp <= 0) {
+          anchorHit.owner.chamberAnchor = null;
+          if (this.mode !== 'range') {
+            anchorHit.owner.abilityCharges.E = 0;
+            anchorHit.owner.abilityCooldownUntil.E = this.nowMs + 45_000;
+          }
+          this.emitEvent('ice_break', {
+            actorId: p.id,
+            x: anchor.x,
+            y: anchor.y + 0.35,
+            z: anchor.z,
+            label: 'Phá Điểm Hẹn Chamber!',
+          });
+        }
+      }
       for (const [wallId, wallDmg] of collector.iceWalls.entries()) {
         this.damageIceWallIfMatch(wallId, wallDmg);
       }
@@ -1616,10 +1855,14 @@ export class ValorantMatchSim {
       penetration: 'low' | 'medium' | 'high';
       isUlt: boolean;
       bladeStormRefresh: boolean;
+      tourDeForceSlow?: boolean;
       shotgunCollector?: {
         players: Map<string, { victim: ValParticipantState; damage: number; headshot: boolean }>;
         iceWalls: Map<string, number>;
         bolts: Map<string, { bolt: ValReconBolt; damage: number }>;
+        leers: Map<string, { eye: ValLeerEye; damage: number }>;
+        traps: Map<string, { trap: ValChamberTrap; damage: number }>;
+        anchors: Map<string, { owner: ValParticipantState; damage: number }>;
         shades: Map<
           string,
           { owner: ValParticipantState; damage: number; endX: number; endY: number; endZ: number }
@@ -1662,20 +1905,82 @@ export class ValorantMatchSim {
       }
     }
 
-    // Check enemy Sova Recon Bolts (destructible 20 HP!)
-    let hitBolt: ValReconBolt | null = null;
+    type RayHitTarget =
+      | { kind: 'bolt'; bolt: ValReconBolt }
+      | { kind: 'leer'; eye: ValLeerEye }
+      | { kind: 'trap'; trap: ValChamberTrap }
+      | { kind: 'anchor'; owner: ValParticipantState }
+      | { kind: 'shade'; owner: ValParticipantState }
+      | { kind: 'player'; player: ValParticipantState; zone: 'head' | 'body' | 'leg' };
+
+    let closestHit: RayHitTarget | null = null;
     let bestDist = wallDist;
+
+    // 1. Check enemy Sova Recon Bolts (destructible 20 HP!)
     for (const bolt of this.reconBolts) {
       if (bolt.team === shooter.team || bolt.hp <= 0) continue;
       const { distSq, t } = distPointToRaySegmentSq(bolt.x, bolt.y, bolt.z, ox, oy, oz, dx, dy, dz, bestDist);
       if (distSq <= 0.38 * 0.38 && t < bestDist) {
         bestDist = t;
-        hitBolt = bolt;
+        closestHit = { kind: 'bolt', bolt };
       }
     }
 
-    // Check enemy Omen Ult Shades (destructible 100 HP!)
-    let hitShadeOwner: ValParticipantState | null = null;
+    // 2. Check enemy Reyna Leer Eyes (destructible 100 HP!)
+    for (const eye of this.leerEyes) {
+      if (eye.team === shooter.team || eye.hp <= 0) continue;
+      const { distSq, t } = distPointToRaySegmentSq(eye.x, eye.y, eye.z, ox, oy, oz, dx, dy, dz, bestDist);
+      if (distSq <= 0.55 * 0.55 && t < bestDist) {
+        bestDist = t;
+        closestHit = { kind: 'leer', eye };
+      }
+    }
+
+    // 3. Check enemy Chamber Trademark Traps (destructible 20 HP!)
+    for (const trap of this.chamberTraps) {
+      if (trap.team === shooter.team || trap.hp <= 0) continue;
+      const { distSq, t } = distPointToRaySegmentSq(
+        trap.x,
+        trap.y + 0.25,
+        trap.z,
+        ox,
+        oy,
+        oz,
+        dx,
+        dy,
+        dz,
+        bestDist,
+      );
+      if (distSq <= 0.38 * 0.38 && t < bestDist) {
+        bestDist = t;
+        closestHit = { kind: 'trap', trap };
+      }
+    }
+
+    // 4. Check enemy Chamber Rendezvous Anchors (destructible 50 HP!)
+    for (const candidate of this.participants.values()) {
+      if (!candidate.alive || candidate.team === shooter.team || !candidate.chamberAnchor) continue;
+      const anchor = candidate.chamberAnchor;
+      if (anchor.hp <= 0) continue;
+      const { distSq, t } = distPointToRaySegmentSq(
+        anchor.x,
+        anchor.y + 0.35,
+        anchor.z,
+        ox,
+        oy,
+        oz,
+        dx,
+        dy,
+        dz,
+        bestDist,
+      );
+      if (distSq <= 0.45 * 0.45 && t < bestDist) {
+        bestDist = t;
+        closestHit = { kind: 'anchor', owner: candidate };
+      }
+    }
+
+    // 5. Check enemy Omen Ult Shades (destructible 100 HP!)
     for (const candidate of this.participants.values()) {
       if (!candidate.alive || candidate.team === shooter.team || !candidate.omenUltTarget) continue;
       const shade = candidate.omenUltTarget;
@@ -1687,23 +1992,17 @@ export class ValorantMatchSim {
       });
       if (hit && hit.dist < bestDist) {
         bestDist = hit.dist;
-        hitShadeOwner = candidate;
-        hitBolt = null;
+        closestHit = { kind: 'shade', owner: candidate };
       }
     }
 
-    // Check alive enemy players
-    let hitPlayer: ValParticipantState | null = null;
-    let hitZone: 'head' | 'body' | 'leg' = 'body';
+    // 6. Check alive enemy players
     for (const target of this.participants.values()) {
       if (!target.alive || target.team === shooter.team) continue;
       const hit = rayIntersectsPlayerHitbox(ox, oy, oz, dx, dy, dz, bestDist, target);
       if (hit && hit.dist < bestDist) {
         bestDist = hit.dist;
-        hitPlayer = target;
-        hitZone = hit.zone;
-        hitBolt = null;
-        hitShadeOwner = null;
+        closestHit = { kind: 'player', player: target, zone: hit.zone };
       }
     }
 
@@ -1725,7 +2024,9 @@ export class ValorantMatchSim {
       z2: endZ,
     });
 
-    if (hitPlayer) {
+    if (closestHit?.kind === 'player') {
+      const hitPlayer = closestHit.player;
+      const hitZone = closestHit.zone;
       const isFar = bestDist > params.falloffDist;
       const baseDmg =
         hitZone === 'head'
@@ -1764,11 +2065,15 @@ export class ValorantMatchSim {
         headshot: hitZone === 'head',
         isUlt: params.isUlt,
         bladeStormRefresh: params.bladeStormRefresh,
+        tourDeForceSlow: params.tourDeForceSlow,
       });
       return;
     }
 
-    if (hitShadeOwner && hitShadeOwner.omenUltTarget) {
+    if (closestHit?.kind === 'shade') {
+      const hitShadeOwner = closestHit.owner;
+      const shade = hitShadeOwner.omenUltTarget;
+      if (!shade) return;
       if (params.shotgunCollector) {
         const prev = params.shotgunCollector.shades.get(hitShadeOwner.id);
         if (prev) {
@@ -1784,8 +2089,8 @@ export class ValorantMatchSim {
         }
         return;
       }
-      hitShadeOwner.omenUltTarget.hp -= params.bodyNear;
-      if (hitShadeOwner.omenUltTarget.hp <= 0) {
+      shade.hp -= params.bodyNear;
+      if (shade.hp <= 0) {
         hitShadeOwner.omenUltTarget = null;
         this.emitEvent('tp', {
           actorId: hitShadeOwner.id,
@@ -1800,7 +2105,89 @@ export class ValorantMatchSim {
       return;
     }
 
-    if (hitBolt) {
+    if (closestHit?.kind === 'leer') {
+      const eye = closestHit.eye;
+      if (params.shotgunCollector) {
+        const prev = params.shotgunCollector.leers.get(eye.id);
+        if (prev) {
+          prev.damage += params.bodyNear;
+        } else {
+          params.shotgunCollector.leers.set(eye.id, { eye, damage: params.bodyNear });
+        }
+        return;
+      }
+      eye.hp -= params.bodyNear;
+      if (eye.hp <= 0) {
+        this.leerEyes = this.leerEyes.filter((e) => e.id !== eye.id);
+        this.emitEvent('ice_break', {
+          actorId: shooter.id,
+          x: eye.x,
+          y: eye.y,
+          z: eye.z,
+          label: 'Phá Ánh Nhìn Hư Không!',
+        });
+      }
+      return;
+    }
+
+    if (closestHit?.kind === 'trap') {
+      const trap = closestHit.trap;
+      if (params.shotgunCollector) {
+        const prev = params.shotgunCollector.traps.get(trap.id);
+        if (prev) {
+          prev.damage += params.bodyNear;
+        } else {
+          params.shotgunCollector.traps.set(trap.id, { trap, damage: params.bodyNear });
+        }
+        return;
+      }
+      trap.hp -= params.bodyNear;
+      if (trap.hp <= 0) {
+        this.chamberTraps = this.chamberTraps.filter((t) => t.id !== trap.id);
+        this.emitEvent('ice_break', {
+          actorId: shooter.id,
+          x: trap.x,
+          y: trap.y + 0.25,
+          z: trap.z,
+          label: 'Phá Bẫy Chamber!',
+        });
+      }
+      return;
+    }
+
+    if (closestHit?.kind === 'anchor') {
+      const owner = closestHit.owner;
+      const anchor = owner.chamberAnchor;
+      if (!anchor) return;
+      if (params.shotgunCollector) {
+        const prev = params.shotgunCollector.anchors.get(owner.id);
+        if (prev) {
+          prev.damage += params.bodyNear;
+        } else {
+          params.shotgunCollector.anchors.set(owner.id, { owner, damage: params.bodyNear });
+        }
+        return;
+      }
+      anchor.hp -= params.bodyNear;
+      if (anchor.hp <= 0) {
+        owner.chamberAnchor = null;
+        if (this.mode !== 'range') {
+          owner.abilityCharges.E = 0;
+          owner.abilityCooldownUntil.E = this.nowMs + 45_000;
+        }
+        this.emitEvent('ice_break', {
+          actorId: shooter.id,
+          x: anchor.x,
+          y: anchor.y + 0.35,
+          z: anchor.z,
+          label: 'Phá Điểm Hẹn Chamber!',
+        });
+      }
+      return;
+    }
+
+    if (closestHit?.kind === 'bolt') {
+      const hitBolt = closestHit.bolt;
       if (params.shotgunCollector) {
         const prev = params.shotgunCollector.bolts.get(hitBolt.id);
         if (prev) {
@@ -1815,7 +2202,7 @@ export class ValorantMatchSim {
       }
       hitBolt.hp -= params.bodyNear;
       if (hitBolt.hp <= 0) {
-        this.reconBolts = this.reconBolts.filter((b) => b.id !== hitBolt!.id);
+        this.reconBolts = this.reconBolts.filter((b) => b.id !== hitBolt.id);
         this.emitEvent('ice_break', {
           actorId: shooter.id,
           x: hitBolt.x,
@@ -1846,6 +2233,7 @@ export class ValorantMatchSim {
     seg.hp = Math.max(0, seg.hp - damage);
     if (seg.hp <= 0) {
       this.iceWalls.splice(idx, 1);
+      this.fortifiedIceWalls.delete(seg.id);
       this.emitEvent('ice_break', {
         x: (seg.x1 + seg.x2) / 2,
         y: (seg.y1 + seg.y2) / 2,
@@ -1865,10 +2253,13 @@ export class ValorantMatchSim {
       headshot?: boolean;
       isUlt?: boolean;
       bladeStormRefresh?: boolean;
+      tourDeForceSlow?: boolean;
       ignoreArmor?: boolean;
     } = {},
   ): void {
     if (!victim.alive || rawDamage <= 0) return;
+    // Reyna Dismiss: 100% intangible immunity to all bullet & ability damage!
+    if (this.nowMs < victim.dismissUntil) return;
     if (attacker && attacker.id !== victim.id && attacker.team === victim.team) return;
 
     let hpDmg = rawDamage;
@@ -1923,6 +2314,8 @@ export class ValorantMatchSim {
       victim.vz = 0;
       victim.hp = 100;
       victim.runItBackAnchor = null;
+      victim.phoenixReformUntil = this.nowMs + 900;
+      victim.equipUntil = Math.max(victim.equipUntil, this.nowMs + 900);
       victim.flashUntil = 0;
       victim.nearsightUntil = 0;
       victim.slowUntil = 0;
@@ -1945,10 +2338,21 @@ export class ValorantMatchSim {
     victim.alive = false;
     victim.deaths += 1;
     victim.lastKillerId = attacker?.id ?? null;
+    victim.shroudedStep = null;
+    victim.phoenixReformUntil = 0;
     victim.omenUltTarget = null;
     victim.bladeStormKnives = 0;
     victim.huntersFuryShots = 0;
     victim.huntersFuryUntil = 0;
+    victim.empressUntil = 0;
+    victim.devourUntil = 0;
+    victim.devourOrbPos = null;
+    victim.dismissUntil = 0;
+    victim.stimBuffUntil = 0;
+    victim.headhunterActive = false;
+    victim.tourDeForceAmmo = 0;
+    victim.tourDeForceActive = false;
+    victim.chamberAnchor = null;
     victim.reloadingUntil = 0;
     victim.taggedUntil = 0;
     victim.ultPoints = Math.min(victim.ultMax, victim.ultPoints + 1);
@@ -2005,6 +2409,21 @@ export class ValorantMatchSim {
         attacker.bladeStormKnives = 5;
       }
 
+      // Chamber Tour De Force kill spawns a 4.0s slow field (radius 4.5m) at victim's death spot!
+      if (meta.tourDeForceSlow) {
+        this.slows.push({
+          id: `slow_${this.nextEntityId++}`,
+          ownerId: attacker.id,
+          team: attacker.team,
+          x: victim.x,
+          y: victim.y,
+          z: victim.z,
+          radius: 4.5,
+          createdAt: this.nowMs,
+          expiresAt: this.nowMs + 4_000,
+        });
+      }
+
       // Award assists to teammates who damaged victim in last 10s
       const contrib = this.damageContributors.get(victim.id);
       if (contrib) {
@@ -2017,6 +2436,49 @@ export class ValorantMatchSim {
             }
           }
         }
+      }
+    }
+
+    // Reyna Soul Orb spawn on kill or damage assist within 3000ms (+ Empress auto-Devour & timer reset!)
+    const victimContrib = this.damageContributors.get(victim.id);
+    for (const cand of this.participants.values()) {
+      if (!cand.alive || cand.agent !== 'reyna' || cand.team === victim.team) continue;
+      const gotKill = attacker?.id === cand.id;
+      const lastAssistDmg = victimContrib?.get(cand.id);
+      const recentAssist = lastAssistDmg !== undefined && this.nowMs - lastAssistDmg <= 3_000;
+      if (!gotKill && !recentAssist) continue;
+
+      const orbPos = { x: victim.x, y: victim.y + 1.15, z: victim.z };
+      this.soulOrbs.push({
+        id: `orb_${this.nextEntityId++}`,
+        ownerId: cand.id,
+        team: cand.team,
+        x: orbPos.x,
+        y: orbPos.y,
+        z: orbPos.z,
+        createdAt: this.nowMs,
+        expiresAt: this.nowMs + 3_500,
+      });
+
+      if (this.nowMs < cand.empressUntil) {
+        cand.empressUntil = this.nowMs + 25_000;
+        cand.devourUntil = this.nowMs + 2_500;
+        cand.devourOrbPos = { ...orbPos };
+        this.devourHealCarry.delete(cand.id);
+        this.emitEvent('reyna_devour', {
+          actorId: cand.id,
+          actorName: cand.name,
+          team: cand.team,
+          agent: 'reyna',
+          abilitySlot: 'Q',
+          x: cand.x,
+          y: cand.y + 1.1,
+          z: cand.z,
+          x2: orbPos.x,
+          y2: orbPos.y,
+          z2: orbPos.z,
+          label: 'Nữ Hoàng Tự Động Hấp Thụ!',
+        });
       }
     }
 
@@ -2041,7 +2503,7 @@ export class ValorantMatchSim {
     }
   }
 
-  // ==================== ALL 20 AUTHENTIC AGENT ABILITIES ====================
+  // ==================== ALL 32 AUTHENTIC AGENT ABILITIES ====================
 
   useAbility(id: string, slot: ValAbilitySlot, opts: ValUseAbilityOptions = {}): ValActionResult {
     if (this.phase !== 'combat' && this.phase !== 'planted' && this.phase !== 'round_end') {
@@ -2049,18 +2511,49 @@ export class ValorantMatchSim {
     }
     const p = this.participants.get(id);
     if (!p || !p.alive || !p.agent) return { ok: false, reason: 'invalid_player' };
+
+    // Omen From The Shadows [X]: pressing X again during channel cancels teleport cleanly!
+    if (p.agent === 'omen' && slot === 'X' && p.omenUltTarget !== null) {
+      p.omenUltTarget = null;
+      p.equipUntil = Math.max(p.equipUntil, this.nowMs + 450);
+      this.emitEvent('tp', {
+        actorId: p.id,
+        actorName: p.name,
+        team: p.team,
+        agent: 'omen',
+        abilitySlot: 'X',
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        label: 'Hủy Từ Bóng Đêm',
+      });
+      return { ok: true };
+    }
+
     if (p.omenUltTarget !== null) return { ok: false, reason: 'channeling_ult' };
+    if (p.shroudedStep !== null) return { ok: false, reason: 'channeling_ability' };
+    if (p.chamberAnchor !== null && p.chamberAnchor.tpFinishAt > 0) {
+      return { ok: false, reason: 'channeling_ability' };
+    }
+    if (this.nowMs < p.phoenixReformUntil) return { ok: false, reason: 'reforming' };
+    if (this.nowMs < p.dismissUntil) return { ok: false, reason: 'dismissed' };
 
     const agentSpec = VAL_AGENTS[p.agent];
     const abSpec = agentSpec.abilities[slot];
 
-    if (slot === 'X') {
-      if (this.mode !== 'range' && p.ultPoints < p.ultMax) {
-        return { ok: false, reason: 'ult_not_ready' };
-      }
-    } else {
-      if (this.mode !== 'range' && p.abilityCharges[slot] <= 0) {
-        return { ok: false, reason: 'no_ability_charges' };
+    const customChargeCheck =
+      (p.agent === 'reyna' && (slot === 'Q' || slot === 'E')) ||
+      (p.agent === 'chamber' && (slot === 'Q' || slot === 'E' || (slot === 'X' && p.tourDeForceAmmo > 0)));
+
+    if (!customChargeCheck) {
+      if (slot === 'X') {
+        if (this.mode !== 'range' && p.ultPoints < p.ultMax) {
+          return { ok: false, reason: 'ult_not_ready' };
+        }
+      } else {
+        if (this.mode !== 'range' && p.abilityCharges[slot] <= 0) {
+          return { ok: false, reason: 'no_ability_charges' };
+        }
       }
     }
 
@@ -2099,7 +2592,7 @@ export class ValorantMatchSim {
           vy: dir.y * 24 + 1.2,
           vz: dir.z * 24,
           bouncesLeft: 0,
-          fuseAt: this.nowMs + 550,
+          fuseAt: this.nowMs + 280,
           createdAt: this.nowMs,
         });
         this.emitEvent('ability', {
@@ -2318,36 +2811,51 @@ export class ValorantMatchSim {
     // ----- OMEN -----
     if (p.agent === 'omen') {
       if (slot === 'C') {
-        // Shrouded Step teleport up to 15m
+        // Shrouded Step: authentic 1.0s wind-up channel (vulnerable at origin) -> teleport -> 0.55s unequip lock!
         const maxTp = 15;
         let tx = ox + dir.x * maxTp;
         let ty = p.y;
         let tz = oz + dir.z * maxTp;
 
-        const boxHit = raycastBoxes3D(ox, oy, oz, dir.x, dir.y, dir.z, maxTp, boxes);
-        let floorDist = Infinity;
-        if (dir.y < -0.02) {
-          floorDist = -oy / dir.y;
-        }
-
-        if (boxHit && boxHit.dist <= floorDist) {
-          if (boxHit.normal.y > 0.5 && boxHit.box.walkableTop) {
-            tx = boxHit.hitX;
-            ty = boxHit.box.y2;
-            tz = boxHit.hitZ;
-          } else {
-            tx = boxHit.hitX + boxHit.normal.x * (VAL_PLAYER_RADIUS + 0.18);
-            tz = boxHit.hitZ + boxHit.normal.z * (VAL_PLAYER_RADIUS + 0.18);
-            ty = getFloorHeightAt(tx, tz, Math.max(p.y, boxHit.hitY), boxes, ASCENT_MAP_RAMPS);
-          }
-        } else if (floorDist < maxTp && floorDist > 0.5) {
-          tx = ox + dir.x * floorDist;
-          tz = oz + dir.z * floorDist;
-          ty = getFloorHeightAt(tx, tz, p.y + 0.4, boxes, ASCENT_MAP_RAMPS);
+        if (
+          opts.targetX !== undefined &&
+          opts.targetZ !== undefined &&
+          Number.isFinite(opts.targetX) &&
+          Number.isFinite(opts.targetZ)
+        ) {
+          const dxTarget = opts.targetX - p.x;
+          const dzTarget = opts.targetZ - p.z;
+          const distTarget = Math.hypot(dxTarget, dzTarget);
+          const scale = distTarget > maxTp ? maxTp / distTarget : 1;
+          tx = clamp(p.x + dxTarget * scale, 1.5, ASCENT_WIDTH - 1.5);
+          tz = clamp(p.z + dzTarget * scale, 1.5, ASCENT_DEPTH - 1.5);
+          ty = getFloorHeightAt(tx, tz, p.y + 2.5, boxes, ASCENT_MAP_RAMPS);
         } else {
-          tx = clamp(tx, 1.6, ASCENT_WIDTH - 1.6);
-          tz = clamp(tz, 1.6, ASCENT_DEPTH - 1.6);
-          ty = getFloorHeightAt(tx, tz, Math.max(p.y, oy + dir.y * maxTp), boxes, ASCENT_MAP_RAMPS);
+          const boxHit = raycastBoxes3D(ox, oy, oz, dir.x, dir.y, dir.z, maxTp, boxes);
+          let floorDist = Infinity;
+          if (dir.y < -0.02) {
+            floorDist = -oy / dir.y;
+          }
+
+          if (boxHit && boxHit.dist <= floorDist) {
+            if (boxHit.normal.y > 0.5 && boxHit.box.walkableTop) {
+              tx = boxHit.hitX;
+              ty = boxHit.box.y2;
+              tz = boxHit.hitZ;
+            } else {
+              tx = boxHit.hitX + boxHit.normal.x * (VAL_PLAYER_RADIUS + 0.18);
+              tz = boxHit.hitZ + boxHit.normal.z * (VAL_PLAYER_RADIUS + 0.18);
+              ty = getFloorHeightAt(tx, tz, Math.max(p.y, boxHit.hitY), boxes, ASCENT_MAP_RAMPS);
+            }
+          } else if (floorDist < maxTp && floorDist > 0.5) {
+            tx = ox + dir.x * floorDist;
+            tz = oz + dir.z * floorDist;
+            ty = getFloorHeightAt(tx, tz, p.y + 0.4, boxes, ASCENT_MAP_RAMPS);
+          } else {
+            tx = clamp(tx, 1.6, ASCENT_WIDTH - 1.6);
+            tz = clamp(tz, 1.6, ASCENT_DEPTH - 1.6);
+            ty = getFloorHeightAt(tx, tz, Math.max(p.y, oy + dir.y * maxTp), boxes, ASCENT_MAP_RAMPS);
+          }
         }
 
         tx = clamp(tx, 1.5, ASCENT_WIDTH - 1.5);
@@ -2372,25 +2880,28 @@ export class ValorantMatchSim {
         }
 
         consumeCharge();
-        const prevX = p.x;
-        const prevY = p.y;
-        const prevZ = p.z;
-        p.x = tx;
-        p.y = ty;
-        p.z = tz;
-        p.vx = 0;
-        p.vy = 0;
-        p.vz = 0;
-        p.grounded = true;
-        this.emitEvent('tp', {
+        p.shroudedStep = {
+          originX: p.x,
+          originY: p.y,
+          originZ: p.z,
+          targetX: tx,
+          targetY: ty,
+          targetZ: tz,
+          startedAt: this.nowMs,
+          finishAt: this.nowMs + 1_000,
+        };
+        p.equipUntil = Math.max(p.equipUntil, this.nowMs + 1_550);
+        p.reloadingUntil = 0;
+        this.reloadingWeapon.delete(p.id);
+        this.emitEvent('omen_tp_start', {
           actorId: p.id,
           actorName: p.name,
           team: p.team,
           agent: 'omen',
           abilitySlot: 'C',
-          x: prevX,
-          y: prevY,
-          z: prevZ,
+          x: p.x,
+          y: p.y,
+          z: p.z,
           x2: tx,
           y2: ty,
           z2: tz,
@@ -2432,7 +2943,7 @@ export class ValorantMatchSim {
         return { ok: true };
       }
       if (slot === 'E') {
-        // Dark Cover hollow smoke (radius 3.75m, 15s, 30s recharge)
+        // Dark Cover hollow smoke (radius 3.75m, 520ms travel -> 15s bloom, 30s recharge)
         consumeCharge();
         const tx = clamp(
           opts.targetX !== undefined && Number.isFinite(opts.targetX) ? opts.targetX : ox + dir.x * 12,
@@ -2450,12 +2961,17 @@ export class ValorantMatchSim {
           ownerId: p.id,
           team: p.team,
           kind: 'omen',
+          style: 'hollow',
           x: tx,
           y: ty,
           z: tz,
           radius: 3.75,
           createdAt: this.nowMs,
-          expiresAt: this.nowMs + 15_000,
+          bloomAt: this.nowMs + 520,
+          expiresAt: this.nowMs + 15_520,
+          originX: ox,
+          originY: oy,
+          originZ: oz,
         });
         this.emitEvent('smoke_pop', {
           actorId: p.id,
@@ -2650,8 +3166,10 @@ export class ValorantMatchSim {
             x2: clamp(sx + halfX, 1.0, ASCENT_WIDTH - 1.0),
             y2: baseY + segH,
             z2: clamp(sz + halfZ, 1.0, ASCENT_DEPTH - 1.0),
-            hp: 600,
-            maxHp: 600,
+            hp: 400,
+            maxHp: 800,
+            createdAt: this.nowMs,
+            fortifiedAt: this.nowMs + 3_300,
             expiresAt: this.nowMs + 30_000,
           };
           this.iceWalls.push(seg);
@@ -2836,6 +3354,526 @@ export class ValorantMatchSim {
           y: nearestDead.y + 1.0,
           z: nearestDead.z,
           label: `Sage hồi sinh ${nearestDead.name}!`,
+        });
+        return { ok: true };
+      }
+    }
+
+    // ----- REYNA -----
+    if (p.agent === 'reyna') {
+      if (slot === 'C') {
+        // Leer: wall-piercing purple eye 9m forward (100 HP, 2.6s duration, blinds enemies looking toward it within 32m)
+        consumeCharge();
+        let lx = clamp(ox + dir.x * 9.0, 1.5, ASCENT_WIDTH - 1.5);
+        let ly = clamp(oy + dir.y * 9.0, 1.4, 5.0);
+        let lz = clamp(oz + dir.z * 9.0, 1.5, ASCENT_DEPTH - 1.5);
+
+        // If eye lands literally inside a wall box, emerge cleanly past the wall (or step slightly back)
+        if (isPointInsideAnyBox(lx, Math.max(0, ly - 0.5), lz, boxes, 0.22, 0.5)) {
+          const probeDists = [10.0, 10.8, 11.6, 8.0, 7.0, 6.0, 4.5];
+          for (const dProbe of probeDists) {
+            const cx = clamp(ox + dir.x * dProbe, 1.5, ASCENT_WIDTH - 1.5);
+            const cy = clamp(oy + dir.y * dProbe, 1.4, 5.0);
+            const cz = clamp(oz + dir.z * dProbe, 1.5, ASCENT_DEPTH - 1.5);
+            if (!isPointInsideAnyBox(cx, Math.max(0, cy - 0.5), cz, boxes, 0.22, 0.5)) {
+              lx = cx;
+              ly = cy;
+              lz = cz;
+              break;
+            }
+          }
+        }
+
+        this.leerEyes.push({
+          id: `leer_${this.nextEntityId++}`,
+          ownerId: p.id,
+          team: p.team,
+          x: lx,
+          y: ly,
+          z: lz,
+          hp: 100,
+          maxHp: 100,
+          createdAt: this.nowMs,
+          expiresAt: this.nowMs + 2_600,
+        });
+        this.emitEvent('reyna_leer', {
+          actorId: p.id,
+          actorName: p.name,
+          team: p.team,
+          agent: 'reyna',
+          abilitySlot: 'C',
+          x: lx,
+          y: ly,
+          z: lz,
+          radius: 32,
+          label: 'Ánh Nhìn Hư Không',
+        });
+        return { ok: true };
+      }
+
+      if (slot === 'Q' || slot === 'E') {
+        const isDismiss = slot === 'E';
+        const empressFreeDismiss = isDismiss && this.nowMs < p.empressUntil;
+        const hasSoulCharge =
+          this.mode === 'range' || empressFreeDismiss || p.abilityCharges.Q > 0 || p.abilityCharges.E > 0;
+        if (!hasSoulCharge) {
+          return { ok: false, reason: 'no_ability_charges' };
+        }
+
+        // Find nearest active Soul Orb belonging to this Reyna
+        let bestIdx = -1;
+        let bestDist = Infinity;
+        for (let i = 0; i < this.soulOrbs.length; i++) {
+          const orb = this.soulOrbs[i]!;
+          if (orb.ownerId !== p.id || orb.expiresAt <= this.nowMs) continue;
+          const d = Math.hypot(orb.x - p.x, orb.z - p.z);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+
+        let orbPos: { x: number; y: number; z: number };
+        if (bestIdx >= 0) {
+          const consumed = this.soulOrbs[bestIdx]!;
+          orbPos = { x: consumed.x, y: consumed.y, z: consumed.z };
+          this.soulOrbs.splice(bestIdx, 1);
+        } else if (this.mode === 'range') {
+          orbPos = {
+            x: clamp(ox + dir.x * 4.0, 1.5, ASCENT_WIDTH - 1.5),
+            y: Math.max(0.8, oy),
+            z: clamp(oz + dir.z * 4.0, 1.5, ASCENT_DEPTH - 1.5),
+          };
+        } else {
+          return { ok: false, reason: 'no_soul_orb' };
+        }
+
+        if (this.mode !== 'range' && !empressFreeDismiss) {
+          if (p.abilityCharges[slot] > 0) {
+            p.abilityCharges[slot] -= 1;
+          } else {
+            const otherSlot: 'Q' | 'E' = slot === 'Q' ? 'E' : 'Q';
+            p.abilityCharges[otherSlot] = Math.max(0, p.abilityCharges[otherSlot] - 1);
+          }
+        }
+
+        if (slot === 'Q') {
+          // Devour: 2.5s heal tether @ 40 HP/s up to 100 HP + overheal shield up to 50 (150 total!)
+          p.devourUntil = this.nowMs + 2_500;
+          p.devourOrbPos = orbPos;
+          this.devourHealCarry.delete(p.id);
+          this.emitEvent('reyna_devour', {
+            actorId: p.id,
+            actorName: p.name,
+            team: p.team,
+            agent: 'reyna',
+            abilitySlot: 'Q',
+            x: p.x,
+            y: p.y + 1.1,
+            z: p.z,
+            x2: orbPos.x,
+            y2: orbPos.y,
+            z2: orbPos.z,
+            label: 'Hấp Thụ Linh Hồn',
+          });
+          return { ok: true };
+        }
+
+        // Dismiss: 2.0s Intangible invulnerable +30% speed (invisible if Empress active!), cannot shoot
+        p.dismissUntil = this.nowMs + 2_000;
+        p.equipUntil = Math.max(p.equipUntil, this.nowMs + 2_350);
+        p.reloadingUntil = 0;
+        this.reloadingWeapon.delete(p.id);
+        this.emitEvent('reyna_dismiss', {
+          actorId: p.id,
+          actorName: p.name,
+          team: p.team,
+          agent: 'reyna',
+          abilitySlot: 'E',
+          x: p.x,
+          y: p.y + 1.1,
+          z: p.z,
+          x2: orbPos.x,
+          y2: orbPos.y,
+          z2: orbPos.z,
+          label: this.nowMs < p.empressUntil ? 'Bất Diệt (Tàng Hình)!' : 'Bất Diệt',
+        });
+        return { ok: true };
+      }
+
+      if (slot === 'X') {
+        // Empress: 25s +15% fire rate, +35% reload speed, auto-Devour & timer refresh on kill!
+        consumeCharge();
+        p.empressUntil = this.nowMs + 25_000;
+        this.emitEvent('reyna_empress', {
+          actorId: p.id,
+          actorName: p.name,
+          team: p.team,
+          agent: 'reyna',
+          abilitySlot: 'X',
+          x: p.x,
+          y: p.y + 1.2,
+          z: p.z,
+          label: 'Nữ Hoàng Hư Không!',
+        });
+        return { ok: true };
+      }
+    }
+
+    // ----- BRIMSTONE -----
+    if (p.agent === 'brimstone') {
+      if (slot === 'C') {
+        // Stim Beacon: 6m radius, 12s, +15% fire rate & move speed to allies!
+        consumeCharge();
+        const fwdX = -Math.sin(p.yaw);
+        const fwdZ = -Math.cos(p.yaw);
+        const wallCheck = raycastBoxes3D(ox, p.y + 0.8, oz, fwdX, 0, fwdZ, 3.5, boxes);
+        const placeDist = wallCheck ? Math.max(0.6, wallCheck.dist - 0.35) : 3.5;
+        const bx = clamp(p.x + fwdX * placeDist, 1.5, ASCENT_WIDTH - 1.5);
+        const bz = clamp(p.z + fwdZ * placeDist, 1.5, ASCENT_DEPTH - 1.5);
+        const by = getFloorHeightAt(bx, bz, p.y + 0.5, boxes, ASCENT_MAP_RAMPS);
+
+        this.stimBeacons.push({
+          id: `stim_${this.nextEntityId++}`,
+          ownerId: p.id,
+          team: p.team,
+          x: bx,
+          y: by,
+          z: bz,
+          radius: 6.0,
+          createdAt: this.nowMs,
+          expiresAt: this.nowMs + 12_000,
+        });
+        this.emitEvent('brim_stim', {
+          actorId: p.id,
+          actorName: p.name,
+          team: p.team,
+          agent: 'brimstone',
+          abilitySlot: 'C',
+          x: bx,
+          y: by + 0.2,
+          z: bz,
+          radius: 6.0,
+          label: 'Trạm Kích Thích',
+        });
+        return { ok: true };
+      }
+
+      if (slot === 'Q') {
+        // Incendiary: bouncing molly -> 7.0s 60 DPS fire zone
+        consumeCharge();
+        this.projectiles.push({
+          id: `proj_${this.nextEntityId++}`,
+          ownerId: p.id,
+          team: p.team,
+          kind: 'brim_molly',
+          x: ox + dir.x * 0.5,
+          y: oy + dir.y * 0.5,
+          z: oz + dir.z * 0.5,
+          vx: dir.x * 18.5,
+          vy: dir.y * 18.5 + 3.4,
+          vz: dir.z * 18.5,
+          bouncesLeft: 1,
+          fuseAt: this.nowMs + 2_000,
+          createdAt: this.nowMs,
+        });
+        this.emitEvent('ability', {
+          actorId: p.id,
+          actorName: p.name,
+          team: p.team,
+          agent: 'brimstone',
+          abilitySlot: 'Q',
+          x: ox,
+          y: oy,
+          z: oz,
+          label: 'Lựu Đạn Cháy',
+        });
+        return { ok: true };
+      }
+
+      if (slot === 'E') {
+        // Sky Smoke: deploy 1-3 simultaneous solid smokes with 1.0s sky-drop & 19.25s active duration!
+        const maxAvailable = this.mode === 'range' ? 3 : Math.min(3, p.abilityCharges.E);
+        if (maxAvailable <= 0) {
+          return { ok: false, reason: 'no_ability_charges' };
+        }
+
+        const rawTargets: Array<{ x: number; z: number }> = [];
+        if (Array.isArray(opts.targets) && opts.targets.length > 0) {
+          for (const t of opts.targets) {
+            if (t && Number.isFinite(t.x) && Number.isFinite(t.z)) {
+              rawTargets.push({ x: t.x, z: t.z });
+            }
+          }
+        }
+        if (rawTargets.length === 0) {
+          rawTargets.push({
+            x: opts.targetX !== undefined && Number.isFinite(opts.targetX) ? opts.targetX : ox + dir.x * 12,
+            z: opts.targetZ !== undefined && Number.isFinite(opts.targetZ) ? opts.targetZ : oz + dir.z * 12,
+          });
+        }
+
+        const deployTargets = rawTargets.slice(0, maxAvailable);
+        if (this.mode !== 'range') {
+          p.abilityCharges.E = Math.max(0, p.abilityCharges.E - deployTargets.length);
+        }
+
+        for (const t of deployTargets) {
+          const tx = clamp(t.x, 1.8, ASCENT_WIDTH - 1.8);
+          const tz = clamp(t.z, 1.8, ASCENT_DEPTH - 1.8);
+          const ty = getFloorHeightAt(tx, tz, p.y + 1.0, boxes, ASCENT_MAP_RAMPS);
+          this.smokes.push({
+            id: `smoke_${this.nextEntityId++}`,
+            ownerId: p.id,
+            team: p.team,
+            kind: 'brimstone',
+            style: 'solid',
+            x: tx,
+            y: ty,
+            z: tz,
+            radius: 4.1,
+            createdAt: this.nowMs,
+            bloomAt: this.nowMs + 1_000,
+            expiresAt: this.nowMs + 20_250,
+            originX: tx,
+            originY: 22,
+            originZ: tz,
+          });
+          this.emitEvent('brim_sky_smoke', {
+            actorId: p.id,
+            actorName: p.name,
+            team: p.team,
+            agent: 'brimstone',
+            abilitySlot: 'E',
+            x: tx,
+            y: ty + 1.5,
+            z: tz,
+            radius: 4.1,
+            label: 'Khói Không Phủ',
+          });
+        }
+        return { ok: true };
+      }
+
+      if (slot === 'X') {
+        // Orbital Strike: 1.5s warning telegraph -> 3.0s 180 DPS sky laser (radius 5.2m)!
+        consumeCharge();
+        let tx = clamp(
+          opts.targetX !== undefined && Number.isFinite(opts.targetX) ? opts.targetX : ox + dir.x * 14,
+          2.0,
+          ASCENT_WIDTH - 2.0,
+        );
+        const tz = clamp(
+          opts.targetZ !== undefined && Number.isFinite(opts.targetZ) ? opts.targetZ : oz + dir.z * 14,
+          2.0,
+          ASCENT_DEPTH - 2.0,
+        );
+        if (this.mode === 'duel_1v1') {
+          tx = Math.min(tx, 28.5);
+        }
+        this.orbitalStrikes.push({
+          id: `orbital_${this.nextEntityId++}`,
+          ownerId: p.id,
+          team: p.team,
+          x: tx,
+          z: tz,
+          radius: 5.2,
+          createdAt: this.nowMs,
+          activeAt: this.nowMs + 1_500,
+          expiresAt: this.nowMs + 4_500,
+        });
+        this.emitEvent('brim_orbital', {
+          actorId: p.id,
+          actorName: p.name,
+          team: p.team,
+          agent: 'brimstone',
+          abilitySlot: 'X',
+          x: tx,
+          y: 0,
+          z: tz,
+          radius: 5.2,
+          label: 'Không Kích Quỹ Đạo!',
+        });
+        return { ok: true };
+      }
+    }
+
+    // ----- CHAMBER -----
+    if (p.agent === 'chamber') {
+      if (slot === 'C') {
+        // Trademark: 20 HP spider-bot placed 2.2m ahead -> detects enemy within 8m with LOS -> 4s slow field!
+        consumeCharge();
+        const fwdX = -Math.sin(p.yaw);
+        const fwdZ = -Math.cos(p.yaw);
+        const wallCheck = raycastBoxes3D(ox, p.y + 0.8, oz, fwdX, 0, fwdZ, 2.2, boxes);
+        const placeDist = wallCheck ? Math.max(0.5, wallCheck.dist - 0.3) : 2.2;
+        const tx = clamp(p.x + fwdX * placeDist, 1.5, ASCENT_WIDTH - 1.5);
+        const tz = clamp(p.z + fwdZ * placeDist, 1.5, ASCENT_DEPTH - 1.5);
+        const ty = getFloorHeightAt(tx, tz, p.y + 0.5, boxes, ASCENT_MAP_RAMPS);
+
+        // Only 1 active Trademark per Chamber
+        this.chamberTraps = this.chamberTraps.filter((t) => t.ownerId !== p.id);
+        this.chamberTraps.push({
+          id: `trap_${this.nextEntityId++}`,
+          ownerId: p.id,
+          team: p.team,
+          x: tx,
+          y: ty,
+          z: tz,
+          hp: 20,
+          maxHp: 20,
+          triggeredAt: 0,
+          expiresAt: this.nowMs + 100_000,
+        });
+        this.emitEvent('ability', {
+          actorId: p.id,
+          actorName: p.name,
+          team: p.team,
+          agent: 'chamber',
+          abilitySlot: 'C',
+          x: tx,
+          y: ty + 0.25,
+          z: tz,
+          label: 'Bẫy Cảm Biến',
+        });
+        return { ok: true };
+      }
+
+      if (slot === 'Q') {
+        // Headhunter: toggle heavy golden pistol (bullets stored in abilityCharges.Q & synced with headhunterAmmo)
+        if (p.headhunterActive) {
+          p.headhunterActive = false;
+          p.equipUntil = Math.max(p.equipUntil, this.nowMs + 250);
+          return { ok: true };
+        }
+        let avail = Math.max(p.headhunterAmmo, p.abilityCharges.Q);
+        if (avail <= 0 && this.mode === 'range') {
+          avail = 8;
+        }
+        if (avail <= 0) {
+          return { ok: false, reason: 'no_ability_charges' };
+        }
+        p.headhunterAmmo = avail;
+        p.abilityCharges.Q = avail;
+        p.headhunterActive = true;
+        p.tourDeForceActive = false;
+        p.reloadingUntil = 0;
+        this.reloadingWeapon.delete(p.id);
+        p.nextFireAt = Math.max(p.nextFireAt, this.nowMs + 150);
+        this.emitEvent('ability', {
+          actorId: p.id,
+          actorName: p.name,
+          team: p.team,
+          agent: 'chamber',
+          abilitySlot: 'Q',
+          x: ox,
+          y: oy,
+          z: oz,
+          label: 'Súng Lục Vàng',
+        });
+        return { ok: true };
+      }
+
+      if (slot === 'E') {
+        // Rendezvous: place 50 HP anchor at feet OR activate 0.22s snap-TP from within 18m!
+        if (!p.chamberAnchor) {
+          if (this.mode !== 'range' && this.nowMs < p.abilityCooldownUntil.E) {
+            return { ok: false, reason: 'ability_on_cooldown' };
+          }
+          p.chamberAnchor = {
+            x: p.x,
+            y: p.y,
+            z: p.z,
+            hp: 50,
+            maxHp: 50,
+            tpStartedAt: 0,
+            tpFinishAt: 0,
+          };
+          this.emitEvent('ability', {
+            actorId: p.id,
+            actorName: p.name,
+            team: p.team,
+            agent: 'chamber',
+            abilitySlot: 'E',
+            x: p.x,
+            y: p.y + 0.2,
+            z: p.z,
+            label: 'Đặt Điểm Hẹn',
+          });
+          return { ok: true };
+        }
+
+        // Optional altFire: recall anchor cleanly (30s CD)
+        if (opts.altFire) {
+          p.chamberAnchor = null;
+          if (this.mode !== 'range') {
+            p.abilityCharges.E = 0;
+            p.abilityCooldownUntil.E = this.nowMs + 30_000;
+          }
+          return { ok: true };
+        }
+
+        const anchor = p.chamberAnchor;
+        const distToAnchor = Math.hypot(p.x - anchor.x, p.z - anchor.z);
+        if (distToAnchor > 18.0) {
+          return { ok: false, reason: 'anchor_out_of_range' };
+        }
+        if (this.mode !== 'range' && this.nowMs < p.abilityCooldownUntil.E) {
+          return { ok: false, reason: 'ability_on_cooldown' };
+        }
+
+        anchor.tpStartedAt = this.nowMs;
+        anchor.tpFinishAt = this.nowMs + 220;
+        p.equipUntil = Math.max(p.equipUntil, this.nowMs + 520);
+        p.reloadingUntil = 0;
+        this.reloadingWeapon.delete(p.id);
+        this.emitEvent('chamber_tp', {
+          actorId: p.id,
+          actorName: p.name,
+          team: p.team,
+          agent: 'chamber',
+          abilitySlot: 'E',
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          x2: anchor.x,
+          y2: anchor.y,
+          z2: anchor.z,
+          label: 'Điểm Hẹn!',
+        });
+        return { ok: true };
+      }
+
+      if (slot === 'X') {
+        // Tour De Force: 5 golden sniper shots (255 HS / 150 Body / 150 Leg + 4s slow field on kill!)
+        if (p.tourDeForceAmmo > 0) {
+          p.tourDeForceActive = !p.tourDeForceActive;
+          if (p.tourDeForceActive) {
+            p.headhunterActive = false;
+            p.nextFireAt = Math.max(p.nextFireAt, this.nowMs + 150);
+          }
+          return { ok: true };
+        }
+        if (this.mode !== 'range' && p.ultPoints < p.ultMax) {
+          return { ok: false, reason: 'ult_not_ready' };
+        }
+        consumeCharge();
+        p.tourDeForceAmmo = 5;
+        p.tourDeForceActive = true;
+        p.headhunterActive = false;
+        p.reloadingUntil = 0;
+        this.reloadingWeapon.delete(p.id);
+        p.nextFireAt = Math.max(p.nextFireAt, this.nowMs + 150);
+        this.emitEvent('chamber_ult', {
+          actorId: p.id,
+          actorName: p.name,
+          team: p.team,
+          agent: 'chamber',
+          abilitySlot: 'X',
+          x: p.x,
+          y: p.y + 1.3,
+          z: p.z,
+          label: 'Tuyệt Tác (Tour De Force)!',
         });
         return { ok: true };
       }
@@ -3027,9 +4065,21 @@ export class ValorantMatchSim {
         p.flashStrength = 0;
       }
 
-      // Clear expired bullet tagging
+      // Clear expired bullet tagging, reform lock, dismiss, empress, stim buff
       if (p.taggedUntil > 0 && this.nowMs >= p.taggedUntil) {
         p.taggedUntil = 0;
+      }
+      if (p.phoenixReformUntil > 0 && this.nowMs >= p.phoenixReformUntil) {
+        p.phoenixReformUntil = 0;
+      }
+      if (p.dismissUntil > 0 && this.nowMs >= p.dismissUntil) {
+        p.dismissUntil = 0;
+      }
+      if (p.empressUntil > 0 && this.nowMs >= p.empressUntil) {
+        p.empressUntil = 0;
+      }
+      if (p.stimBuffUntil > 0 && this.nowMs >= p.stimBuffUntil) {
+        p.stimBuffUntil = 0;
       }
 
       // Clear expired Hunter's Fury
@@ -3038,7 +4088,68 @@ export class ValorantMatchSim {
         p.huntersFuryUntil = 0;
       }
 
-      // Phoenix Run It Back expiry -> teleport back safely with 100 HP
+      // Omen Shrouded Step (1.0s channel completion -> teleport!)
+      if (p.shroudedStep && this.nowMs >= p.shroudedStep.finishAt) {
+        const step = p.shroudedStep;
+        p.x = step.targetX;
+        p.y = step.targetY;
+        p.z = step.targetZ;
+        p.vx = 0;
+        p.vy = 0;
+        p.vz = 0;
+        p.grounded = true;
+        p.shroudedStep = null;
+        this.emitEvent('omen_tp_arrive', {
+          actorId: p.id,
+          actorName: p.name,
+          team: p.team,
+          agent: p.agent ?? 'omen',
+          abilitySlot: 'C',
+          x: step.originX,
+          y: step.originY,
+          z: step.originZ,
+          x2: step.targetX,
+          y2: step.targetY,
+          z2: step.targetZ,
+          label: 'Bước Chân Bóng Tối',
+        });
+      }
+
+      // Chamber Rendezvous (0.22s snap-TP completion -> teleport & 30s cooldown!)
+      if (p.chamberAnchor && p.chamberAnchor.tpFinishAt > 0 && this.nowMs >= p.chamberAnchor.tpFinishAt) {
+        const anchor = p.chamberAnchor;
+        const prevX = p.x;
+        const prevY = p.y;
+        const prevZ = p.z;
+        p.x = anchor.x;
+        p.y = anchor.y;
+        p.z = anchor.z;
+        p.vx = 0;
+        p.vy = 0;
+        p.vz = 0;
+        p.grounded = true;
+        p.chamberAnchor = null;
+        if (this.mode !== 'range') {
+          p.abilityCharges.E = 0;
+          p.abilityCooldownUntil.E = this.nowMs + 30_000;
+        }
+        this.emitEvent('tp', {
+          actorId: p.id,
+          actorName: p.name,
+          team: p.team,
+          agent: p.agent ?? 'chamber',
+          abilitySlot: 'E',
+          x: prevX,
+          y: prevY,
+          z: prevZ,
+          x2: anchor.x,
+          y2: anchor.y,
+          z2: anchor.z,
+          label: 'Chamber Dịch Chuyển!',
+        });
+      }
+
+      // Phoenix Run It Back expiry -> teleport back safely with 100 HP & 0.9s reform lock
       if (p.runItBackAnchor && this.nowMs >= p.runItBackAnchor.expiresAt) {
         const anchor = p.runItBackAnchor;
         p.x = anchor.x;
@@ -3050,6 +4161,8 @@ export class ValorantMatchSim {
         p.hp = 100;
         p.taggedUntil = 0;
         p.runItBackAnchor = null;
+        p.phoenixReformUntil = this.nowMs + 900;
+        p.equipUntil = Math.max(p.equipUntil, this.nowMs + 900);
         this.emitEvent('tp', {
           actorId: p.id,
           actorName: p.name,
@@ -3108,18 +4221,69 @@ export class ValorantMatchSim {
           this.healCarry.delete(p.id);
         }
       }
+
+      // Reyna Devour ticks (40 HP/s over 2.5s -> 100 HP + overheal into shield up to 50 = 150 total!)
+      if (p.devourUntil > 0) {
+        const prevNow = this.nowMs - dtSec * 1000;
+        const activeMs = Math.max(0, Math.min(this.nowMs, p.devourUntil) - prevNow);
+        if (activeMs > 0) {
+          const acc = (this.devourHealCarry.get(p.id) ?? 0) + 40 * (activeMs / 1000);
+          const whole = Math.floor(acc + 1e-6);
+          if (whole >= 1) {
+            let rem = whole;
+            if (p.hp < p.maxHp) {
+              const toHp = Math.min(rem, p.maxHp - p.hp);
+              p.hp += toHp;
+              rem -= toHp;
+            }
+            if (rem > 0 && p.shield < 50) {
+              p.shield = Math.min(50, p.shield + rem);
+              p.maxShield = Math.max(p.maxShield, p.shield);
+            }
+            this.devourHealCarry.set(p.id, Math.max(0, acc - whole));
+          } else {
+            this.devourHealCarry.set(p.id, acc);
+          }
+        }
+        if (this.nowMs >= p.devourUntil) {
+          p.devourUntil = 0;
+          p.devourOrbPos = null;
+          this.devourHealCarry.delete(p.id);
+        }
+      }
     }
   }
 
   private stepWorldEntities(dtSec: number): void {
-    // 1. Expire smokes, fires, slows, ice walls, recon bolts
+    // 1. Expire smokes, fires, slows, ice walls, recon bolts & new tactical entities
     this.smokes = this.smokes.filter((s) => s.expiresAt > this.nowMs);
     this.fires = this.fires.filter((f) => f.expiresAt > this.nowMs);
     this.slows = this.slows.filter((s) => s.expiresAt > this.nowMs);
+    const prevIceWalls = this.iceWalls;
     this.iceWalls = this.iceWalls.filter((w) => w.expiresAt > this.nowMs && w.hp > 0);
+    if (this.iceWalls.length !== prevIceWalls.length) {
+      const aliveWallIds = new Set(this.iceWalls.map((w) => w.id));
+      for (const id of this.fortifiedIceWalls) {
+        if (!aliveWallIds.has(id)) this.fortifiedIceWalls.delete(id);
+      }
+    }
     this.reconBolts = this.reconBolts.filter((b) => b.expiresAt > this.nowMs && b.hp > 0 && b.pulsesLeft > 0);
+    this.leerEyes = this.leerEyes.filter((e) => e.expiresAt > this.nowMs && e.hp > 0);
+    this.soulOrbs = this.soulOrbs.filter((o) => o.expiresAt > this.nowMs);
+    this.stimBeacons = this.stimBeacons.filter((b) => b.expiresAt > this.nowMs);
+    this.orbitalStrikes = this.orbitalStrikes.filter((o) => o.expiresAt > this.nowMs);
+    this.chamberTraps = this.chamberTraps.filter((t) => t.expiresAt > this.nowMs && t.hp > 0);
+
+    // Fortify Sage Ice Wall segments from 400 HP -> 800 HP after 3.3s!
+    for (const seg of this.iceWalls) {
+      if (this.nowMs >= seg.fortifiedAt && !this.fortifiedIceWalls.has(seg.id)) {
+        this.fortifiedIceWalls.add(seg.id);
+        seg.hp = Math.min(seg.maxHp, seg.hp + 400);
+      }
+    }
 
     const boxes = this.getActiveBoxes();
+    const activeSmokes = this.getActiveSmokes();
 
     // 2. Step projectiles
     const survivingProjectiles: ValProjectile[] = [];
@@ -3172,7 +4336,10 @@ export class ValorantMatchSim {
         const whole = Math.floor(acc);
         if (whole >= 1) {
           this.dotDamageCarry.set(p.id, acc - whole);
-          this.applyDamage(fireAttacker, p, whole, { abilitySlot: 'E', headshot: false });
+          this.applyDamage(fireAttacker, p, whole, {
+            abilitySlot: fireAttacker?.agent === 'brimstone' ? 'Q' : 'E',
+            headshot: false,
+          });
         } else {
           this.dotDamageCarry.set(p.id, acc);
         }
@@ -3214,9 +4381,127 @@ export class ValorantMatchSim {
           if (!enemy.alive || enemy.team === bolt.team) continue;
           const dist = Math.hypot(enemy.x - bolt.x, enemy.y + 1.1 - bolt.y, enemy.z - bolt.z);
           if (dist > 32) continue;
-          if (hasLineOfSight3D(bolt.x, bolt.y, bolt.z, enemy.x, enemy.y + 1.1, enemy.z, boxes, this.smokes)) {
+          if (
+            hasLineOfSight3D(bolt.x, bolt.y, bolt.z, enemy.x, enemy.y + 1.1, enemy.z, boxes, activeSmokes)
+          ) {
             enemy.revealUntil = Math.max(enemy.revealUntil, this.nowMs + 2_200);
           }
+        }
+      }
+    }
+
+    // 6. Reyna Leer Eyes (blinds enemies looking toward the eye within 32m with LOS!)
+    for (const eye of this.leerEyes) {
+      for (const enemy of this.participants.values()) {
+        if (!enemy.alive || enemy.team === eye.team) continue;
+        const eyeY = enemy.y + this.getEyeHeight(enemy);
+        const dx = eye.x - enemy.x;
+        const dy = eye.y - eyeY;
+        const dz = eye.z - enemy.z;
+        const dist = Math.hypot(dx, dy, dz);
+        if (dist > 32) continue;
+        const facing = valAimToDirection(enemy.yaw, enemy.pitch);
+        const dot = dist > 1e-4 ? (facing.x * dx + facing.y * dy + facing.z * dz) / dist : 1;
+        if (
+          dot > 0.32 &&
+          hasLineOfSight3D(enemy.x, eyeY, enemy.z, eye.x, eye.y, eye.z, boxes, activeSmokes)
+        ) {
+          enemy.nearsightUntil = Math.max(enemy.nearsightUntil, this.nowMs + 450);
+        }
+      }
+    }
+
+    // 7. Brimstone Stim Beacons (+15% fire rate & move speed for allies inside radius)
+    for (const p of this.participants.values()) {
+      if (!p.alive) continue;
+      for (const beacon of this.stimBeacons) {
+        if (beacon.team !== p.team) continue;
+        const dx = p.x - beacon.x;
+        const dz = p.z - beacon.z;
+        if (dx * dx + dz * dz <= beacon.radius * beacon.radius && Math.abs(p.y - beacon.y) <= 2.2) {
+          p.stimBuffUntil = Math.max(p.stimBuffUntil, this.nowMs + 300);
+          break;
+        }
+      }
+    }
+
+    // 8. Brimstone Orbital Strikes (1.5s telegraph -> 3.0s 180 DPS sky laser!)
+    const prevTickNow = this.nowMs - dtSec * 1000;
+    for (const strike of this.orbitalStrikes) {
+      if (this.nowMs < strike.activeAt) continue;
+      const activeMs = Math.max(
+        0,
+        Math.min(this.nowMs, strike.expiresAt) - Math.max(prevTickNow, strike.activeAt),
+      );
+      if (activeMs <= 0) continue;
+      const attacker = this.participants.get(strike.ownerId) ?? null;
+
+      for (const target of this.participants.values()) {
+        if (!target.alive) continue;
+        const dx = target.x - strike.x;
+        const dz = target.z - strike.z;
+        if (dx * dx + dz * dz > strike.radius * strike.radius) continue;
+        const acc = (this.orbitalDamageCarry.get(target.id) ?? 0) + 180 * (activeMs / 1000);
+        const whole = Math.floor(acc + 1e-6);
+        if (whole >= 1) {
+          this.orbitalDamageCarry.set(target.id, Math.max(0, acc - whole));
+          this.applyDamage(attacker, target, whole, { abilitySlot: 'X', isUlt: true, headshot: false });
+        } else {
+          this.orbitalDamageCarry.set(target.id, acc);
+        }
+      }
+    }
+
+    // 9. Chamber Trademark spider-bot traps (detects enemy within 8.0m with LOS -> triggers 4s slow field!)
+    for (const trap of this.chamberTraps) {
+      if (trap.triggeredAt > 0 || trap.hp <= 0) continue;
+      for (const enemy of this.participants.values()) {
+        if (!enemy.alive || enemy.team === trap.team) continue;
+        if (this.nowMs < enemy.dismissUntil && this.nowMs < enemy.empressUntil) continue;
+        const d = Math.hypot(enemy.x - trap.x, enemy.y + 0.8 - (trap.y + 0.35), enemy.z - trap.z);
+        if (d > 8.0) continue;
+        if (
+          hasLineOfSight3D(
+            trap.x,
+            trap.y + 0.35,
+            trap.z,
+            enemy.x,
+            enemy.y + 1.0,
+            enemy.z,
+            boxes,
+            activeSmokes,
+          )
+        ) {
+          trap.triggeredAt = this.nowMs;
+          trap.expiresAt = Math.min(trap.expiresAt, this.nowMs + 500);
+          this.slows.push({
+            id: `slow_${this.nextEntityId++}`,
+            ownerId: trap.ownerId,
+            team: trap.team,
+            x: enemy.x,
+            y: enemy.y,
+            z: enemy.z,
+            radius: 5.0,
+            createdAt: this.nowMs,
+            expiresAt: this.nowMs + 4_000,
+          });
+          this.emitEvent('chamber_trap', {
+            actorId: trap.ownerId,
+            victimId: enemy.id,
+            victimName: enemy.name,
+            team: trap.team,
+            agent: 'chamber',
+            abilitySlot: 'C',
+            x: trap.x,
+            y: trap.y + 0.3,
+            z: trap.z,
+            x2: enemy.x,
+            y2: enemy.y,
+            z2: enemy.z,
+            radius: 5.0,
+            label: 'Bẫy Cảm Biến Chamber Kích Hoạt!',
+          });
+          break;
         }
       }
     }
@@ -3354,7 +4639,10 @@ export class ValorantMatchSim {
 
       if (proj.bouncesLeft > 0) {
         const isFloorLike = boxHit.normal.y > 0.7;
-        if (isFloorLike && (proj.kind === 'phoenix_molly' || proj.kind === 'sage_slow')) {
+        if (
+          isFloorLike &&
+          (proj.kind === 'phoenix_molly' || proj.kind === 'brim_molly' || proj.kind === 'sage_slow')
+        ) {
           this.resolveProjectileImpact(proj, hx, hy, hz, boxHit.normal);
           return false;
         }
@@ -3436,22 +4724,28 @@ export class ValorantMatchSim {
   ): void {
     if (proj.kind === 'jett_smoke') {
       const yBase = Math.max(0, hy - 1.2);
+      const owner = this.participants.get(proj.ownerId);
       this.smokes.push({
         id: `smoke_${this.nextEntityId++}`,
         ownerId: proj.ownerId,
         team: proj.team,
         kind: 'jett',
+        style: 'hollow',
         x: hx,
         y: yBase,
         z: hz,
         radius: 3.1,
-        createdAt: this.nowMs,
+        createdAt: proj.createdAt,
+        bloomAt: this.nowMs,
         expiresAt: this.nowMs + 4_500,
+        originX: owner ? owner.x : hx,
+        originY: owner ? owner.y + 1.5 : hy,
+        originZ: owner ? owner.z : hz,
       });
       this.emitEvent('smoke_pop', {
         actorId: proj.ownerId,
         team: proj.team,
-        agent: this.participants.get(proj.ownerId)?.agent ?? 'jett',
+        agent: owner?.agent ?? 'jett',
         abilitySlot: 'C',
         x: hx,
         y: yBase + 1.4,
@@ -3476,6 +4770,25 @@ export class ValorantMatchSim {
         dps: 60,
         createdAt: this.nowMs,
         expiresAt: this.nowMs + 4_000,
+      });
+      return;
+    }
+
+    if (proj.kind === 'brim_molly') {
+      this.fires.push({
+        id: `fire_${this.nextEntityId++}`,
+        ownerId: proj.ownerId,
+        team: proj.team,
+        kind: 'molly',
+        x: hx,
+        y: Math.max(0, hy - 0.05),
+        z: hz,
+        radius: 3.6,
+        height: 0.6,
+        healOwner: false,
+        dps: 60,
+        createdAt: this.nowMs,
+        expiresAt: this.nowMs + 7_000,
       });
       return;
     }
@@ -3889,7 +5202,11 @@ export class ValorantMatchSim {
         }
       };
 
-      if (c >= 5_700 && r < 0.22 && (bot.agent === 'jett' || bot.agent === 'omen' || bot.agent === 'sova')) {
+      if (
+        c >= 5_700 &&
+        r < 0.22 &&
+        (bot.agent === 'jett' || bot.agent === 'omen' || bot.agent === 'sova' || bot.agent === 'chamber')
+      ) {
         // Full buy Sniper: Operator + Heavy Shield
         tryUpgradePrimary('operator');
         this.buyItem(bot.id, 'shield', 'heavy');
@@ -3940,12 +5257,16 @@ export class ValorantMatchSim {
       // Buy 1-2 affordable tactical abilities
       this.buyItem(bot.id, 'ability', 'Q');
       this.buyItem(bot.id, 'ability', 'C');
+      if (bot.agent === 'brimstone') {
+        this.buyItem(bot.id, 'ability', 'E');
+      }
       bot.buyReady = true;
     }
   }
 
   private stepBots(dtSec: number): void {
     const boxes = this.getActiveBoxes();
+    const activeSmokes = this.getActiveSmokes();
     const fireWalls = this.fires.filter((f) => f.kind === 'wall_seg');
 
     for (const bot of this.participants.values()) {
@@ -3998,6 +5319,8 @@ export class ValorantMatchSim {
 
       for (const enemy of this.participants.values()) {
         if (!enemy.alive || enemy.team === bot.team) continue;
+        // Invisible during Reyna Empress Dismiss
+        if (this.nowMs < enemy.dismissUntil && this.nowMs < enemy.empressUntil) continue;
         const d = Math.hypot(enemy.x - bot.x, enemy.y - bot.y, enemy.z - bot.z);
         if (d > targetDist) continue;
         const revealed = this.nowMs < enemy.revealUntil;
@@ -4009,7 +5332,7 @@ export class ValorantMatchSim {
           enemy.y + 1.2,
           enemy.z,
           boxes,
-          revealed ? [] : this.smokes,
+          revealed ? [] : activeSmokes,
           revealed ? [] : fireWalls,
         );
         if (canSee) {
@@ -4019,7 +5342,7 @@ export class ValorantMatchSim {
         }
       }
 
-      // 2. Check hazard avoidance (enemy fire/molly)
+      // 2. Check hazard avoidance (enemy fire/molly & Orbital Strikes)
       let evadeX = 0;
       let evadeZ = 0;
       for (const f of this.fires) {
@@ -4030,6 +5353,15 @@ export class ValorantMatchSim {
         if (d < f.radius + 0.8 && d > 0.01) {
           evadeX += dx / d;
           evadeZ += dz / d;
+        }
+      }
+      for (const strike of this.orbitalStrikes) {
+        const dx = bot.x - strike.x;
+        const dz = bot.z - strike.z;
+        const d = Math.hypot(dx, dz);
+        if (d < strike.radius + 1.0 && d > 0.01) {
+          evadeX += (dx / d) * 1.5;
+          evadeZ += (dz / d) * 1.5;
         }
       }
 
@@ -4194,6 +5526,18 @@ export class ValorantMatchSim {
       this.useAbility(bot.id, 'E', { chargeRatio: 0.7, bounces: 1 });
     } else if (bot.agent === 'sage' && bot.abilityCharges.Q > 0) {
       this.useAbility(bot.id, 'Q');
+    } else if (bot.agent === 'reyna' && bot.abilityCharges.C > 0) {
+      this.useAbility(bot.id, 'C');
+    } else if (bot.agent === 'brimstone' && bot.abilityCharges.E > 0) {
+      this.useAbility(bot.id, 'E', {
+        targets: [{ x: (bot.x + enemy.x) * 0.5, z: (bot.z + enemy.z) * 0.5 }],
+      });
+    } else if (bot.agent === 'brimstone' && bot.abilityCharges.C > 0) {
+      this.useAbility(bot.id, 'C');
+    } else if (bot.agent === 'chamber' && !bot.chamberAnchor) {
+      this.useAbility(bot.id, 'E');
+    } else if (bot.agent === 'chamber' && bot.abilityCharges.C > 0) {
+      this.useAbility(bot.id, 'C');
     }
   }
 }

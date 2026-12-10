@@ -84,7 +84,9 @@ interface HudFrameState {
   crosshairSpread: number;
   flashAlpha: number;
   nearsightAlpha: number;
-  insideSmoke: 'jett' | 'omen' | null;
+  insideSmoke: 'jett' | 'omen' | 'brimstone' | null;
+  smokeMembraneAlpha: number;
+  omenTpAlpha: number;
   damageFlashAlpha: number;
   hitmarkerAlpha: number;
   hitmarkerHeadshot: boolean;
@@ -108,6 +110,9 @@ function isInstantCastAbility(agent: ValAgentId, slot: ValAbilitySlot): boolean 
   if (agent === 'omen') return slot === 'Q';
   if (agent === 'sova') return slot === 'C' || slot === 'X';
   if (agent === 'sage') return slot === 'X';
+  if (agent === 'reyna') return slot === 'Q' || slot === 'E' || slot === 'X';
+  if (agent === 'brimstone') return slot === 'C';
+  if (agent === 'chamber') return true;
   return false;
 }
 
@@ -163,6 +168,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
   const [sovaBounces, setSovaBounces] = useState<0 | 1 | 2>(0);
   const [sageWallRotated, setSageWallRotated] = useState(false);
   const [omenMapMode, setOmenMapMode] = useState<'smoke' | 'ult' | null>(null);
+  const [brimMapMode, setBrimMapMode] = useState<'smoke' | 'orbital' | null>(null);
   const [killFeed, setKillFeed] = useState<ValKillFeedItem[]>([]);
   const [killEmblem, setKillEmblem] = useState<ValKillEmblemState | null>(null);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
@@ -179,6 +185,8 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
     flashAlpha: 0,
     nearsightAlpha: 0,
     insideSmoke: null,
+    smokeMembraneAlpha: 0,
+    omenTpAlpha: 0,
     damageFlashAlpha: 0,
     hitmarkerAlpha: 0,
     hitmarkerHeadshot: false,
@@ -231,8 +239,13 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
   sageWallRotatedRef.current = sageWallRotated;
   const omenMapModeRef = useRef<'smoke' | 'ult' | null>(omenMapMode);
   omenMapModeRef.current = omenMapMode;
+  const brimMapModeRef = useRef<'smoke' | 'orbital' | null>(brimMapMode);
+  brimMapModeRef.current = brimMapMode;
   const pointerLockedRef = useRef(pointerLocked);
   pointerLockedRef.current = pointerLocked;
+  const omenTpTargetRef = useRef<{ x: number; z: number } | null>(null);
+  const wasShroudedStepRef = useRef(false);
+  const wasChamberTpRef = useRef(false);
 
   const predRef = useRef<LocalPredState>({
     x: 10,
@@ -326,6 +339,10 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
     setAdsZoom(1);
     setEquippedAbility(null);
     setOmenMapMode(null);
+    setBrimMapMode(null);
+    omenTpTargetRef.current = null;
+    wasShroudedStepRef.current = false;
+    wasChamberTpRef.current = false;
     sovaChargeStartRef.current = null;
     spikeHoldingRef.current = false;
     recoilBloomRef.current = 0;
@@ -409,6 +426,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
         releasePointerLock();
         setBuyMenuOpen(false);
         setOmenMapMode(null);
+        setBrimMapMode(null);
         if (me) {
           const hsRate = me.kills > 0 ? Math.round((me.headshots / me.kills) * 100) : 0;
           saveCyberPersonalBest({
@@ -433,6 +451,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
       if (newEvents.length === 0) return;
 
       const addedKills: ValKillFeedItem[] = [];
+      let brimSmokeVoiced = false;
 
       for (const ev of newEvents) {
         switch (ev.kind) {
@@ -454,11 +473,16 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
             break;
           }
           case 'kill': {
-            const weaponLabel = ev.weaponId
-              ? VAL_WEAPONS[ev.weaponId].name
-              : ev.abilitySlot
-                ? `Kỹ năng [${ev.abilitySlot}]`
-                : 'Hạ gục';
+            const weaponLabel =
+              ev.agent === 'chamber' && ev.abilitySlot === 'Q'
+                ? 'Headhunter'
+                : ev.agent === 'chamber' && ev.abilitySlot === 'X'
+                  ? 'Tour De Force'
+                  : ev.weaponId
+                    ? VAL_WEAPONS[ev.weaponId].name
+                    : ev.abilitySlot
+                      ? `Kỹ năng [${ev.abilitySlot}]`
+                      : 'Hạ gục';
             addedKills.push({
               id: ev.id,
               killerName: ev.actorName ?? 'Đặc Vụ',
@@ -604,6 +628,76 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
           case 'round_banner':
             if (ev.label) showBanner(ev.label, 2500);
             break;
+          case 'omen_tp_start':
+            valAudio.playAbility('omen', 'omen_tp_start');
+            if (ev.actorId === activeId) {
+              valVoice.speakAgent('omen', 'C');
+            }
+            break;
+          case 'omen_tp_arrive':
+            valAudio.playAbility('omen', 'omen_tp_arrive');
+            break;
+          case 'reyna_leer':
+            valAudio.playAbility('reyna', 'reyna_leer');
+            if (ev.actorId === activeId) {
+              valVoice.speakAgent('reyna', 'C');
+            }
+            break;
+          case 'reyna_devour':
+            valAudio.playAbility('reyna', 'reyna_devour');
+            if (ev.actorId === activeId) {
+              valVoice.speakAgent('reyna', 'Q');
+            }
+            break;
+          case 'reyna_dismiss':
+            valAudio.playAbility('reyna', 'reyna_dismiss');
+            if (ev.actorId === activeId) {
+              valVoice.speakAgent('reyna', 'E');
+            }
+            break;
+          case 'reyna_empress': {
+            valAudio.playAbility('reyna', 'reyna_empress');
+            const enemyCast = Boolean(me && ev.team && ev.team !== me.team);
+            valVoice.speakAgent('reyna', 'X', enemyCast);
+            break;
+          }
+          case 'brim_stim':
+            valAudio.playAbility('brimstone', 'brim_stim');
+            if (ev.actorId === activeId) {
+              valVoice.speakAgent('brimstone', 'C');
+            }
+            break;
+          case 'brim_sky_smoke':
+            valAudio.playAbility('brimstone', 'brim_sky_smoke');
+            if (ev.actorId === activeId && !brimSmokeVoiced) {
+              brimSmokeVoiced = true;
+              valVoice.speakAgent('brimstone', 'E');
+            }
+            break;
+          case 'brim_orbital': {
+            valAudio.playAbility('brimstone', 'brim_orbital');
+            const enemyCast = Boolean(me && ev.team && ev.team !== me.team);
+            valVoice.speakAgent('brimstone', 'X', enemyCast);
+            break;
+          }
+          case 'chamber_trap':
+            valAudio.playAbility('chamber', 'chamber_trap');
+            if (ev.actorId === activeId) {
+              valVoice.speakAgent('chamber', 'C');
+            }
+            break;
+          case 'chamber_tp':
+            valAudio.playAbility('chamber', 'chamber_tp');
+            if (ev.actorId === activeId) {
+              valVoice.speakAgent('chamber', 'E');
+            }
+            break;
+          case 'chamber_ult': {
+            valAudio.playAbility('chamber', 'chamber_ult');
+            const enemyCast = Boolean(me && ev.team && ev.team !== me.team);
+            valVoice.speakAgent('chamber', 'X', enemyCast);
+            break;
+          }
         }
       }
 
@@ -638,8 +732,15 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
       return;
     }
 
+    const isShroudedNow = me.shroudedStep !== null;
+    const isChamberTpNow = me.chamberAnchor !== null && me.chamberAnchor.tpFinishAt > 0;
+    const justArrivedFromTp =
+      (wasShroudedStepRef.current && !isShroudedNow) || (wasChamberTpRef.current && !isChamberTpNow);
+    wasShroudedStepRef.current = isShroudedNow;
+    wasChamberTpRef.current = isChamberTpNow;
+
     const err = Math.hypot(me.x - pred.x, me.y - pred.y, me.z - pred.z);
-    const teleporting = me.dashUntil > snap.now || err > 1.85;
+    const teleporting = me.dashUntil > snap.now || justArrivedFromTp || err > 1.85;
     if (teleporting || !me.alive) {
       pred.x = me.x;
       pred.y = me.y;
@@ -712,6 +813,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
       setBuyMenuOpen(false);
       setTabScoreboard(false);
       setOmenMapMode(null);
+      setBrimMapMode(null);
       releasePointerLock();
       if (payload?.reason) {
         showBanner(payload.reason, 2600);
@@ -791,6 +893,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
       setBuyMenuOpen(false);
       setTabScoreboard(false);
       setOmenMapMode(null);
+      setBrimMapMode(null);
       setEquippedAbility(null);
 
       const snap = sim.getSnapshot(defaultLocalId);
@@ -841,6 +944,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
     setBuyMenuOpen(false);
     setTabScoreboard(false);
     setOmenMapMode(null);
+    setBrimMapMode(null);
     setEquippedAbility(null);
     setAdsZoom(1);
     if (isCyberNetConnected()) {
@@ -966,6 +1070,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
 
       setEquippedAbility(null);
       setOmenMapMode(null);
+      setBrimMapMode(null);
       setAdsZoom(1);
       sovaChargeStartRef.current = null;
       valAudio.playWeaponEquip(targetWeapon);
@@ -983,6 +1088,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
     const snap = snapshotRef.current;
     const me = snap?.participants.find((p) => p.id === myIdRef.current);
     if (!me || !me.alive) return;
+    if (me.headhunterActive || me.tourDeForceActive) return;
     const wId = getActiveWeaponId(me);
     const spec = VAL_WEAPONS[wId];
     if (wId === 'knife') return;
@@ -1023,6 +1129,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
 
       if (sessionModeRef.current === 'online') {
         net.send('val:ability', { slot, ...opts });
+        engineRef.current?.triggerAbilityCast(me.agent, slot);
       } else if (localSimRef.current) {
         const pred = predRef.current;
         localSimRef.current.applyInput(
@@ -1047,6 +1154,12 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
             showError('Cần đứng gần đồng đội đã ngã để hồi sinh!');
           } else if (res.reason === 'already_full_hp') {
             showError('Máu của bạn đã đầy!');
+          } else if (res.reason === 'no_soul_orb') {
+            showError('Chưa có Cầu Linh Hồn! Hạ gục hoặc hỗ trợ hạ địch để kích hoạt.');
+          } else if (res.reason === 'anchor_out_of_range') {
+            showError('Ngoài tầm 18m của Mỏ Neo Điểm Hẹn! Hãy di chuyển lại gần hơn.');
+          } else if (res.reason === 'ability_on_cooldown') {
+            showError('Kỹ năng đang hồi chiêu!');
           } else if (res.reason === 'ult_not_ready') {
             showError('Chiêu cuối chưa đủ điểm!');
           } else if (res.reason === 'no_ability_charges') {
@@ -1054,10 +1167,13 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
           }
           return;
         }
+        engineRef.current?.triggerAbilityCast(me.agent, slot);
         syncLocalSnapshotNow();
       }
       setEquippedAbility(null);
       setOmenMapMode(null);
+      setBrimMapMode(null);
+      omenTpTargetRef.current = null;
       sovaChargeStartRef.current = null;
     },
     [showError, syncLocalSnapshotNow],
@@ -1073,7 +1189,58 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
         return;
       }
 
-      if (slot === 'X') {
+      // Omen [X] From The Shadows: pressing X again during channel cancels teleport cleanly!
+      if (me.agent === 'omen' && slot === 'X' && me.omenUltTarget !== null) {
+        sendCastAbility('X', {});
+        return;
+      }
+
+      // Agent-specific charge & readiness checks
+      if (me.agent === 'reyna' && (slot === 'Q' || slot === 'E')) {
+        const empressFreeDismiss = slot === 'E' && snap.now < me.empressUntil;
+        const hasSoulCharge =
+          snap.mode === 'range' || empressFreeDismiss || me.abilityCharges.Q > 0 || me.abilityCharges.E > 0;
+        if (!hasSoulCharge) {
+          showError('Đã hết điểm Linh Hồn cho Hấp Thụ / Bất Diệt!');
+          return;
+        }
+        if (snap.mode !== 'range') {
+          const hasOrb = snap.soulOrbs.some((o) => o.ownerId === me.id && o.expiresAt > snap.now);
+          if (!hasOrb) {
+            showError('Chưa có Cầu Linh Hồn! Hạ gục hoặc hỗ trợ hạ địch để tạo Cầu Linh Hồn.');
+            return;
+          }
+        }
+      } else if (me.agent === 'chamber' && slot === 'Q') {
+        if (!me.headhunterActive) {
+          const avail = Math.max(me.headhunterAmmo, me.abilityCharges.Q);
+          if (snap.mode !== 'range' && avail <= 0) {
+            showError('Headhunter đã hết đạn! Mua thêm đạn trong Cửa Hàng [B].');
+            return;
+          }
+        }
+      } else if (me.agent === 'chamber' && slot === 'E') {
+        if (snap.mode !== 'range' && snap.now < me.abilityCooldownUntil.E) {
+          const cdSec = Math.ceil((me.abilityCooldownUntil.E - snap.now) / 1000);
+          showError(`Điểm Hẹn đang hồi chiêu (${cdSec}s)!`);
+          return;
+        }
+        if (me.chamberAnchor) {
+          const dist = Math.hypot(
+            predRef.current.x - me.chamberAnchor.x,
+            predRef.current.z - me.chamberAnchor.z,
+          );
+          if (dist > 18.0) {
+            showError(`Ngoài tầm Mỏ Neo (${dist.toFixed(1)}m / 18m)!`);
+            return;
+          }
+        }
+      } else if (me.agent === 'chamber' && slot === 'X') {
+        if (me.tourDeForceAmmo <= 0 && snap.mode !== 'range' && me.ultPoints < me.ultMax) {
+          showError(`Chiêu cuối cần ${me.ultMax} điểm (hiện có ${me.ultPoints}/${me.ultMax}).`);
+          return;
+        }
+      } else if (slot === 'X') {
         if (snap.mode !== 'range' && me.ultPoints < me.ultMax) {
           showError(`Chiêu cuối cần ${me.ultMax} điểm (hiện có ${me.ultPoints}/${me.ultMax}).`);
           return;
@@ -1085,7 +1252,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
 
       setAdsZoom(1);
 
-      // Omen E (Dark Cover) & X (From The Shadows) -> open Tactical Map Overlay
+      // Omen E (Dark Cover) & X (From The Shadows) -> open Omen Tactical Map Overlay
       if (me.agent === 'omen' && (slot === 'E' || slot === 'X')) {
         if (omenMapModeRef.current === (slot === 'E' ? 'smoke' : 'ult') && slot === 'E') {
           const dir = valAimToDirection(predRef.current.yaw, 0);
@@ -1096,8 +1263,18 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
           return;
         }
         releasePointerLock();
+        setBrimMapMode(null);
         setEquippedAbility(slot);
         setOmenMapMode(slot === 'E' ? 'smoke' : 'ult');
+        return;
+      }
+
+      // Brimstone E (Sky Smoke Multi-Smoke iPad) & X (Orbital Strike Satellite Map)
+      if (me.agent === 'brimstone' && (slot === 'E' || slot === 'X')) {
+        releasePointerLock();
+        setOmenMapMode(null);
+        setEquippedAbility(slot);
+        setBrimMapMode(slot === 'E' ? 'smoke' : 'orbital');
         return;
       }
 
@@ -1107,6 +1284,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
       }
 
       setOmenMapMode(null);
+      setBrimMapMode(null);
       sovaChargeStartRef.current = null;
       setEquippedAbility((prev) => (prev === slot ? null : slot));
       valAudio.playUi('hover');
@@ -1120,10 +1298,15 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
       const me = snap?.participants.find((p) => p.id === myIdRef.current);
       if (!snap || !me || !me.alive) return;
       if (snap.phase !== 'combat' && snap.phase !== 'planted' && snap.phase !== 'round_end') return;
+      if (me.shroudedStep !== null || snap.now < me.dismissUntil || me.omenUltTarget !== null) return;
 
       const nowPerf = performance.now();
       const weaponId = getActiveWeaponId(me);
       const spec = VAL_WEAPONS[weaponId];
+      const fireRateMult = (snap.now < me.empressUntil ? 1.15 : 1) * (snap.now < me.stimBuffUntil ? 1.15 : 1);
+      const isTourDeForce = me.tourDeForceActive && me.tourDeForceAmmo > 0;
+      const isHeadhunter = me.headhunterActive;
+
       const minIntervalMs =
         me.huntersFuryShots > 0
           ? 750
@@ -1131,17 +1314,23 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
             ? secondaryFire
               ? 420
               : 165
-            : secondaryFire && weaponId === 'classic'
-              ? 420
-              : secondaryFire && weaponId === 'knife'
-                ? 950
-                : Math.round(1000 / Math.max(0.5, spec.fireRate));
+            : isTourDeForce
+              ? Math.round(850 / fireRateMult)
+              : isHeadhunter
+                ? Math.round(250 / fireRateMult)
+                : secondaryFire && weaponId === 'classic'
+                  ? Math.round(420 / fireRateMult)
+                  : secondaryFire && weaponId === 'knife'
+                    ? 950
+                    : Math.round(1000 / Math.max(0.5, spec.fireRate * fireRateMult));
 
       if (nowPerf - lastLocalShotMsRef.current < minIntervalMs * 0.88) return;
 
       if (
         me.huntersFuryShots <= 0 &&
         me.bladeStormKnives <= 0 &&
+        !isTourDeForce &&
+        !isHeadhunter &&
         weaponId !== 'knife' &&
         me.ammo[weaponId].mag <= 0
       ) {
@@ -1172,12 +1361,25 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
       }
 
       if (fired) {
-        const kick = me.bladeStormKnives > 0 || me.huntersFuryShots > 0 ? 0.015 : spec.recoilKick;
-        engineRef.current?.triggerLocalShot(weaponId, kick);
-        recoilBloomRef.current = Math.min(0.08, recoilBloomRef.current + spec.recoilClimb * 0.9);
-        pred.pitch = clamp(pred.pitch + spec.recoilClimb * 0.42, -1.45, 1.45);
-        // Unscope Operator & Marshal automatically after shot like real VALORANT
-        if ((weaponId === 'operator' || weaponId === 'marshal') && adsZoomRef.current > 1) {
+        const visualWeapon: ValWeaponId = isTourDeForce ? 'operator' : isHeadhunter ? 'sheriff' : weaponId;
+        const kick =
+          me.bladeStormKnives > 0 || me.huntersFuryShots > 0
+            ? 0.015
+            : isTourDeForce
+              ? 0.048
+              : isHeadhunter
+                ? 0.032
+                : spec.recoilKick;
+        const climb = isTourDeForce ? 0.036 : isHeadhunter ? 0.024 : spec.recoilClimb;
+        engineRef.current?.triggerLocalShot(visualWeapon, kick);
+        recoilBloomRef.current = Math.min(0.08, recoilBloomRef.current + climb * 0.9);
+        pred.pitch = clamp(pred.pitch + climb * 0.42, -1.45, 1.45);
+        // Unscope Operator, Marshal & Chamber Tour De Force automatically after shot like real VALORANT;
+        // also drop Headhunter 1.5x ADS cleanly when firing its final bullet
+        if (
+          ((isTourDeForce || weaponId === 'operator' || weaponId === 'marshal') && adsZoomRef.current > 1) ||
+          (isHeadhunter && me.headhunterAmmo <= 1 && snap.mode !== 'range' && adsZoomRef.current > 1)
+        ) {
           setAdsZoom(1);
         }
       }
@@ -1291,6 +1493,13 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
 
       // Esc safely dismisses Valorant overlays / ability / scope WITHOUT closing CyberNet PC!
       if (e.key === 'Escape') {
+        if (brimMapModeRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          setBrimMapMode(null);
+          setEquippedAbility(null);
+          return;
+        }
         if (omenMapModeRef.current) {
           e.preventDefault();
           e.stopPropagation();
@@ -1314,6 +1523,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
           e.preventDefault();
           e.stopPropagation();
           setEquippedAbility(null);
+          omenTpTargetRef.current = null;
           sovaChargeStartRef.current = null;
           return;
         }
@@ -1347,7 +1557,12 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
         return;
       }
 
-      if (buyMenuOpenRef.current || omenMapModeRef.current || snap.phase === 'match_end') {
+      if (
+        buyMenuOpenRef.current ||
+        omenMapModeRef.current ||
+        brimMapModeRef.current ||
+        snap.phase === 'match_end'
+      ) {
         return;
       }
 
@@ -1418,7 +1633,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
     };
 
     const onMouseMove = (e: MouseEvent) => {
-      if (buyMenuOpenRef.current || omenMapModeRef.current) return;
+      if (buyMenuOpenRef.current || omenMapModeRef.current || brimMapModeRef.current) return;
       const snap = snapshotRef.current;
       if (!snap || snap.phase === 'match_end') return;
 
@@ -1503,6 +1718,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
         snap.phase === 'lobby' ||
         buyMenuOpenRef.current ||
         omenMapModeRef.current ||
+        brimMapModeRef.current ||
         snap.phase === 'match_end'
       ) {
         return;
@@ -1535,6 +1751,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
         if (abSlot && me.agent) {
           if (me.agent === 'sova' && (abSlot === 'Q' || abSlot === 'E')) {
             sovaChargeStartRef.current = performance.now();
+            valAudio.playAbility('sova', 'bow_draw');
             return;
           }
           if (me.agent === 'phoenix' && abSlot === 'Q') {
@@ -1547,6 +1764,15 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
           }
           if (me.agent === 'sage' && abSlot === 'E') {
             sendCastAbility('E', { altFire: false });
+            return;
+          }
+          if (me.agent === 'omen' && abSlot === 'C') {
+            const tpTarget = omenTpTargetRef.current;
+            if (tpTarget) {
+              sendCastAbility('C', { targetX: tpTarget.x, targetZ: tpTarget.z });
+            } else {
+              sendCastAbility('C');
+            }
             return;
           }
           sendCastAbility(abSlot);
@@ -1580,9 +1806,25 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
           }
         }
 
-        // Weapon secondary actions (Dual-zoom Operator, Marshal 3.5x, Rifle/SMG/Heavy ADS, Classic burst, Knife alt)
+        // Weapon secondary actions (Blade Storm volley, Chamber Tour De Force 2.5x/5x, Chamber Headhunter 1.5x, Operator, Marshal, ADS, Classic/Knife alt)
         if (me.bladeStormKnives > 0) {
           performShoot(true);
+          return;
+        }
+        if (me.tourDeForceActive && me.tourDeForceAmmo > 0) {
+          setAdsZoom((prev) => {
+            const next = prev < 2.0 ? 2.5 : prev < 4.0 ? 5.0 : 1;
+            valAudio.playScopeZoom(next >= 4.5 ? 2 : next >= 2.0 ? 1 : 0);
+            return next;
+          });
+          return;
+        }
+        if (me.headhunterActive) {
+          setAdsZoom((prev) => {
+            const next = prev > 1.05 ? 1 : 1.5;
+            valAudio.playScopeZoom(next > 1.05 ? 1 : 0);
+            return next;
+          });
           return;
         }
         const weaponId = getActiveWeaponId(me);
@@ -1625,7 +1867,11 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
       const inShowcase = activePhase === 'agent_select';
 
       const keys = keysRef.current;
-      const controlsBlocked = inShowcase || buyMenuOpenRef.current || omenMapModeRef.current !== null;
+      const controlsBlocked =
+        inShowcase ||
+        buyMenuOpenRef.current ||
+        omenMapModeRef.current !== null ||
+        brimMapModeRef.current !== null;
 
       // Arrow-key look fallback
       if (!controlsBlocked) {
@@ -1696,10 +1942,15 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
             (snap.spike.status === 'planting' && snap.spike.planterId === me.id) ||
             (snap.spike.status === 'defusing' && snap.spike.defuserId === me.id);
           const isChannelingUlt = me.omenUltTarget !== null;
+          const isReforming = snap.now < me.phoenixReformUntil;
+          const isChamberTping = me.chamberAnchor !== null && me.chamberAnchor.tpFinishAt > 0;
+          const isShroudedChannel = me.shroudedStep !== null;
           const slowed = snap.now < me.slowUntil;
           const tagged = snap.now < me.taggedUntil;
+          const dismissed = snap.now < me.dismissUntil;
+          const stimmed = snap.now < me.stimBuffUntil;
 
-          if (isLockedBySpike || isChannelingUlt) {
+          if (isLockedBySpike || isChannelingUlt || isReforming || isChamberTping) {
             pred.vx = 0;
             pred.vz = 0;
             pred.makingNoise = false;
@@ -1710,6 +1961,9 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
             else if (walk) speed *= 0.56;
             if (slowed) speed *= 0.5;
             if (tagged) speed *= 0.38;
+            if (isShroudedChannel) speed *= 0.2;
+            if (dismissed) speed *= 1.3;
+            if (stimmed) speed *= 1.15;
 
             const mag = Math.hypot(forward, right);
             const nf = mag > 1 ? forward / mag : forward;
@@ -1722,7 +1976,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
             pred.crouch = crouch;
             pred.makingNoise = Math.hypot(pred.vx, pred.vz) > 3.4 && !walk && !crouch;
 
-            if (jump && pred.grounded && !slowed) {
+            if (jump && pred.grounded && !slowed && !isShroudedChannel) {
               pred.vy = VAL_PLAYER_JUMP_VEL;
               pred.grounded = false;
               pred.makingNoise = true;
@@ -1794,7 +2048,12 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
         me &&
         me.alive &&
         me.bladeStormKnives <= 0 &&
-        me.huntersFuryShots <= 0
+        me.huntersFuryShots <= 0 &&
+        !me.headhunterActive &&
+        !me.tourDeForceActive &&
+        me.shroudedStep === null &&
+        me.omenUltTarget === null &&
+        snap.now >= me.dismissUntil
       ) {
         const wSpec = VAL_WEAPONS[getActiveWeaponId(me)];
         if (wSpec.auto) {
@@ -1883,6 +2142,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
                 ty = getFloorHeightAt(tx, tz, Math.max(predRef.current.y, hit.hitY), boxes, ASCENT_MAP_RAMPS);
               }
             }
+            omenTpTargetRef.current = { x: tx, z: tz };
             engine.setPreviewPlacement({
               kind: 'tp',
               x: tx,
@@ -1891,6 +2151,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
               yaw: predRef.current.yaw,
             });
           } else {
+            omenTpTargetRef.current = null;
             engine.setPreviewPlacement(null);
           }
 
@@ -1924,14 +2185,41 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
               : 0;
           const simNearsightAlpha =
             viewer.nearsightUntil > snap.now ? clamp((viewer.nearsightUntil - snap.now) / 1800, 0, 1) : 0;
-          let simInsideSmoke: 'jett' | 'omen' | null = null;
+
+          let simInsideSmoke: 'jett' | 'omen' | 'brimstone' | null = null;
+          let simSmokeMembraneAlpha = 0;
           const eyeY = vy + (viewer.crouch ? VAL_PLAYER_EYE_CROUCH : VAL_PLAYER_EYE_STAND);
           for (const s of snap.smokes) {
+            if (snap.now < s.bloomAt) continue;
             const d = Math.hypot(vx - s.x, eyeY - (s.y + s.radius * 0.52), vz - s.z);
-            if (d <= s.radius) {
-              simInsideSmoke = s.kind;
-              break;
+            if (s.style === 'solid' || s.kind === 'brimstone') {
+              if (d <= s.radius + 0.35) {
+                const solidAlpha = clamp((s.radius + 0.35 - d) / 0.7, 0, 1);
+                if (solidAlpha >= simSmokeMembraneAlpha) {
+                  simSmokeMembraneAlpha = solidAlpha;
+                  simInsideSmoke = 'brimstone';
+                }
+              }
+            } else {
+              const wallDist = Math.abs(d - s.radius);
+              if (wallDist < 0.72) {
+                const wallAlpha = clamp(1 - wallDist / 0.72, 0, 1);
+                if (wallAlpha > simSmokeMembraneAlpha) {
+                  simSmokeMembraneAlpha = wallAlpha;
+                  simInsideSmoke = s.kind;
+                }
+              }
+              if (d <= s.radius && simInsideSmoke === null) {
+                simInsideSmoke = s.kind;
+              }
             }
+          }
+
+          let simOmenTpAlpha = 0;
+          if (viewer.shroudedStep) {
+            const stepDur = Math.max(1, viewer.shroudedStep.finishAt - viewer.shroudedStep.startedAt);
+            const stepT = clamp((snap.now - viewer.shroudedStep.startedAt) / stepDur, 0, 1);
+            simOmenTpAlpha = Math.sin(stepT * Math.PI * 0.85);
           }
 
           const sovaCharging = sovaChargeStartRef.current !== null;
@@ -1947,6 +2235,12 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
               ? Math.max(rs.nearsightAlpha, simNearsightAlpha)
               : simNearsightAlpha;
           const insideSmoke = rs?.insideSmoke ?? simInsideSmoke;
+          const smokeMembraneAlpha =
+            typeof rs?.smokeMembraneAlpha === 'number'
+              ? Math.max(rs.smokeMembraneAlpha, simSmokeMembraneAlpha)
+              : simSmokeMembraneAlpha;
+          const omenTpAlpha =
+            typeof rs?.omenTpAlpha === 'number' ? Math.max(rs.omenTpAlpha, simOmenTpAlpha) : simOmenTpAlpha;
 
           setHudFrame({
             viewerId: viewer.id,
@@ -1959,6 +2253,8 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
             flashAlpha,
             nearsightAlpha,
             insideSmoke,
+            smokeMembraneAlpha,
+            omenTpAlpha,
             damageFlashAlpha: damageFlashRef.current,
             hitmarkerAlpha: hitmarkerRef.current.alpha,
             hitmarkerHeadshot: hitmarkerRef.current.headshot,
@@ -2047,9 +2343,12 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
             sovaCharging={hudFrame.sovaCharging}
             sageWallRotated={sageWallRotated}
             omenMapMode={omenMapMode}
+            brimMapMode={brimMapMode}
             flashAlpha={hudFrame.flashAlpha}
             nearsightAlpha={hudFrame.nearsightAlpha}
             insideSmoke={hudFrame.insideSmoke}
+            smokeMembraneAlpha={hudFrame.smokeMembraneAlpha}
+            omenTpAlpha={hudFrame.omenTpAlpha}
             damageFlashAlpha={hudFrame.damageFlashAlpha}
             hitmarkerState={{
               alpha: hudFrame.hitmarkerAlpha,
@@ -2078,6 +2377,17 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
             }}
             onCancelOmenMap={() => {
               setOmenMapMode(null);
+              setEquippedAbility(null);
+            }}
+            onBrimDeploySmokes={(targets) => {
+              if (targets.length === 0) return;
+              sendCastAbility('E', { targets });
+            }}
+            onBrimOrbitalSelect={(targetX, targetZ) => {
+              sendCastAbility('X', { targetX, targetZ });
+            }}
+            onCancelBrimMap={() => {
+              setBrimMapMode(null);
               setEquippedAbility(null);
             }}
             onCycleSpectate={cycleSpectate}

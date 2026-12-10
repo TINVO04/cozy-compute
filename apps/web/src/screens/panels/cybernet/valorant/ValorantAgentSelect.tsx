@@ -1,10 +1,4 @@
-import {
-  VAL_AGENTS,
-  VAL_AGENT_IDS,
-  type ValAbilitySlot,
-  type ValAgentId,
-  type ValMatchSnapshot,
-} from '@cozy/game-data';
+import { VAL_AGENTS, type ValAbilitySlot, type ValAgentId, type ValMatchSnapshot } from '@cozy/game-data';
 import { Check, Lock, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { valAudio } from './audio';
@@ -20,6 +14,21 @@ export interface ValorantAgentSelectProps {
 }
 
 const SLOTS: readonly ValAbilitySlot[] = ['C', 'Q', 'E', 'X'];
+
+/**
+ * Riot VALORANT role-grouped 8-agent dock order:
+ * Duelists -> Controllers -> Initiator -> Sentinels.
+ */
+const DOCK_AGENT_IDS: readonly ValAgentId[] = [
+  'jett',
+  'phoenix',
+  'reyna',
+  'omen',
+  'brimstone',
+  'sova',
+  'sage',
+  'chamber',
+];
 
 export function ValorantAgentSelect({
   snapshot,
@@ -48,6 +57,7 @@ export function ValorantAgentSelect({
     if (me?.agentLocked) return;
     if (isTakenByAlly(agentId)) return;
     setPreviewAgent(agentId);
+    onPreviewAgent?.(agentId);
     onPickAgent(agentId);
   };
 
@@ -187,7 +197,7 @@ export function ValorantAgentSelect({
         </div>
       </div>
 
-      {/* Bottom Center: Authentic Riot Lock-In CTA + 5-Agent Square Portrait Dock */}
+      {/* Bottom Center: Authentic Riot Lock-In CTA + Compact 8-Agent Square Portrait Dock */}
       <div className="val-select-bottom-dock">
         <button
           type="button"
@@ -199,8 +209,8 @@ export function ValorantAgentSelect({
           {me?.agentLocked ? 'ĐÃ KHÓA · ĐANG VÀO TRẬN...' : 'KHÓA ĐẶC VỤ (LOCK IN)'}
         </button>
 
-        <div className="val-agent-portrait-dock">
-          {VAL_AGENT_IDS.map((agentId) => {
+        <div className="val-agent-portrait-dock" role="list" aria-label="Danh sách 8 Đặc Vụ">
+          {DOCK_AGENT_IDS.map((agentId) => {
             const card = VAL_AGENTS[agentId];
             const picked = activeAgent === agentId;
             const taken = isTakenByAlly(agentId);
@@ -213,19 +223,28 @@ export function ValorantAgentSelect({
                 onMouseEnter={() => {
                   if (!taken && !me?.agentLocked) {
                     valAudio.playUi('hover');
-                    if (!me?.agent) setPreviewAgent(agentId);
+                    if (!me?.agent) {
+                      setPreviewAgent(agentId);
+                      onPreviewAgent?.(agentId);
+                    }
                   }
                 }}
                 onClick={() => handleSelect(agentId)}
                 title={`${card.name} — ${card.roleVi}`}
               >
                 <div className="val-agent-card-portrait">
-                  <AgentPortraitSvg agent={agentId} size={46} />
+                  <AgentPortraitSvg agent={agentId} size={42} />
                 </div>
                 <span className="val-agent-card-name">{card.name}</span>
-                <span className="val-agent-card-role" style={{ color: card.palette.accent }}>
-                  {taken ? 'ĐÃ CHỌN' : card.roleVi}
-                </span>
+                {taken ? (
+                  <span className="val-agent-card-taken-tag">ĐÃ CHỌN</span>
+                ) : (
+                  <span
+                    className="val-agent-card-role-bar"
+                    style={{ background: card.palette.accent }}
+                    aria-hidden="true"
+                  />
+                )}
               </button>
             );
           })}

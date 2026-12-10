@@ -84,7 +84,7 @@ const MODE_CARDS: readonly ModeCardMeta[] = [
     badge: '9,000 CREDS',
     badgeClass: 'is-gold',
     summary:
-      '9,000 Creds miễn phí không giới hạn! Tự do thử đủ 18 vũ khí chuẩn VALORANT (Vandal, Phantom, Operator, Marshal, Odin...) và 20 kỹ năng.',
+      '9,000 Creds miễn phí không giới hạn! Tự do thử đủ 18 vũ khí chuẩn VALORANT (Vandal, Phantom, Operator, Marshal, Odin...) và 32 kỹ năng của 8 Đặc Vụ.',
     footerLeft: 'Đạn vô hạn',
     footerRight: '5 Bia Di Chuyển',
   },
@@ -339,7 +339,7 @@ export function ValorantLobby({
           <div className="val-solo-launch-bar">
             <div className="val-solo-launch-copy">
               <strong>{selectedMeta.title}</strong>
-              <span>5 Đặc Vụ 3D · 20 Kỹ Năng · 18 Vũ Khí Chuẩn Riot · Đặt &amp; Gỡ Spike</span>
+              <span>8 Đặc Vụ 3D · 32 Kỹ Năng · 18 Vũ Khí Chuẩn Riot · Đặt &amp; Gỡ Spike</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button type="button" className="val-btn is-crimson" onClick={() => onStartSolo(selectedMode)}>

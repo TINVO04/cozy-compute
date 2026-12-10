@@ -240,3 +240,118 @@ test('CyberNet Pro OS stays responsive with zero overflow on Mobile 390x844', as
   await captureShowcase(page, 'cybernet-mobile.png');
   expect(errors).toEqual([]);
 });
+
+test('VALORANT V3: 8 Agents, Omen Shrouded Step Channel, Opaque Smoke, Brimstone 3-Smoke iPad, Reyna & Chamber', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/e2e/fixtures/cybernet.html');
+  await page.locator('.cn-game-card.is-val').click();
+  await expect(page.getByRole('region', { name: /Sảnh Chính VALORANT Protocol 3D/i })).toBeVisible({
+    timeout: 10_000,
+  });
+
+  // 1. Verify all 8 Agents appear in Agent Select & showcase 3D Chamber + Reyna + Brimstone
+  await page.getByRole('button', { name: /Phòng Tập 3D/i }).click();
+  await expect(page.getByRole('region', { name: /Chọn Đặc Vụ VALORANT/i })).toBeVisible({
+    timeout: 8_000,
+  });
+  await expect(page.locator('.val-agent-card')).toHaveCount(8);
+
+  // Showcase newly sculpted 3D Reyna on stage
+  await page.locator('.val-agent-card', { hasText: /Reyna/i }).click();
+  await page.waitForTimeout(260);
+  await captureShowcase(page, 'val3-agent-select-reyna.png');
+
+  // Lock in Omen in The Range to test 1.0s Shrouded Step Channel & 100% Opaque Inside-Smoke!
+  await page.locator('.val-agent-card', { hasText: /Omen/i }).click();
+  await page.getByRole('button', { name: /KHÓA ĐẶC VỤ/i }).click();
+  const valCanvas = page.locator('.cn-win canvas[aria-label*="VALORANT"]').first();
+  await expect(valCanvas).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(350);
+
+  // 1a. Drop Omen Dark Cover [E] directly at the player's own feet in The Range (x=24/48=0.50, z=27/40=0.675)
+  // BEFORE teleporting so the player stands smack inside the bloomed hollow smoke and proves 100% OPAQUE inner walls!
+  await page.evaluate(() => {
+    if (document.pointerLockElement) document.exitPointerLock();
+  });
+  await page.keyboard.press('KeyE');
+  await page.waitForTimeout(160);
+  const omenMap = page.locator('.val-tactical-map-overlay canvas');
+  await expect(omenMap).toBeVisible({ timeout: 5_000 });
+  const omBox = await omenMap.boundingBox();
+  expect(omBox).not.toBeNull();
+  await page.mouse.click(omBox!.x + omBox!.width * 0.5, omBox!.y + omBox!.height * 0.675);
+  // Wait for Omen's 0.52s travelling shadow orb to bloom completely around camera (extra buffer for SwiftShader FPS)
+  await page.waitForTimeout(2200);
+  await captureShowcase(page, 'val3-inside-smoke-opaque.png');
+
+  // 1b. Now step forward out of the smoke into open Mid and trigger Omen [C] Shrouded Step 1.0s channel animation!
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(2100);
+  await page.keyboard.up('KeyW');
+  await page.waitForTimeout(160);
+  const box = await valCanvas.boundingBox();
+  expect(box).not.toBeNull();
+  await page.keyboard.press('KeyC');
+  await page.waitForTimeout(140);
+  await page.mouse.click(box!.x + box!.width * 0.5, box!.y + box!.height * 0.56);
+  // Capture MID-CHANNEL verifying 1-line cast bar + sleek shadow tendrils + destination portal!
+  await page.waitForTimeout(650);
+  await expect(page.locator('.cn-win')).toContainText(/ĐANG DỊCH CHUYỂN|BƯỚC CHÂN BÓNG TỐI/i);
+  await captureShowcase(page, 'val3-omen-tp-channel.png');
+  await page.waitForTimeout(1200);
+
+  // 2. Test Brimstone Wrist iPad placing 3 simultaneous Sky Smokes
+  await page.evaluate(() => {
+    if (document.pointerLockElement) document.exitPointerLock();
+  });
+  await page.getByRole('button', { name: /^Sảnh$/i }).click();
+  await page.getByRole('button', { name: /Phòng Tập 3D/i }).click();
+  await page.locator('.val-agent-card', { hasText: /Brimstone/i }).click();
+  await page.waitForTimeout(220);
+  await page.getByRole('button', { name: /KHÓA ĐẶC VỤ/i }).click();
+  await expect(valCanvas).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(300);
+
+  await page.keyboard.press('KeyE');
+  const brimMap = page.locator('.val-tactical-map-overlay canvas');
+  await expect(brimMap).toBeVisible({ timeout: 5_000 });
+  const bmBox = await brimMap.boundingBox();
+  expect(bmBox).not.toBeNull();
+  await page.mouse.click(bmBox!.x + bmBox!.width * 0.35, bmBox!.y + bmBox!.height * 0.45);
+  await page.mouse.click(bmBox!.x + bmBox!.width * 0.5, bmBox!.y + bmBox!.height * 0.48);
+  await page.mouse.click(bmBox!.x + bmBox!.width * 0.65, bmBox!.y + bmBox!.height * 0.45);
+  await page.waitForTimeout(180);
+  await captureShowcase(page, 'val3-brimstone-ipad.png');
+  await page.getByRole('button', { name: /XÁC NHẬN THẢ KHÓI/i }).click();
+  // Wait for Brimstone's 1.0s orbital sky-drop pods to land & bloom completely even at SwiftShader FPS
+  await page.waitForTimeout(3200);
+  await captureShowcase(page, 'val3-brimstone-smokes-live.png');
+
+  // 3. Test Chamber Gold Rendezvous Anchor + Golden Tour De Force Sniper!
+  await page.evaluate(() => {
+    if (document.pointerLockElement) document.exitPointerLock();
+  });
+  await page.getByRole('button', { name: /^Sảnh$/i }).click();
+  await page.getByRole('button', { name: /Phòng Tập 3D/i }).click();
+  await page.locator('.val-agent-card', { hasText: /Chamber/i }).click();
+  await page.waitForTimeout(240);
+  await captureShowcase(page, 'val3-agent-select-chamber.png');
+  await page.getByRole('button', { name: /KHÓA ĐẶC VỤ/i }).click();
+  await expect(valCanvas).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(300);
+
+  // Place Chamber Rendezvous Anchor [E] + equip Golden Headhunter [Q] + Golden Tour De Force [X]
+  await page.keyboard.press('KeyE');
+  await page.waitForTimeout(180);
+  await page.keyboard.press('KeyX');
+  await page.waitForTimeout(240);
+  await expect(page.locator('.cn-win')).toContainText(/TOUR DE FORCE/i);
+  await captureShowcase(page, 'val3-chamber-gold.png');
+
+  expect(errors).toEqual([]);
+});

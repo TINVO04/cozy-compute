@@ -74,6 +74,12 @@ const VAL_ERROR_MESSAGES: Record<string, string> = {
   not_purchased_this_round: 'Chỉ có thể bán lại vật phẩm vừa mua trong hiệp này.',
   cannot_use_ability_in_phase: 'Chưa thể dùng kỹ năng ở giai đoạn này.',
   channeling_ult: 'Đang tụ chiêu cuối.',
+  channeling_ability: 'Đang tụ kỹ năng.',
+  reforming: 'Đang tái tạo thân thể.',
+  dismissed: 'Đang trong trạng thái Bất Diệt.',
+  no_soul_orb: 'Cần có Ngọc Linh Hồn để kích hoạt kỹ năng này.',
+  anchor_out_of_range: 'Bạn đang ở ngoài phạm vi 18m của Điểm Hẹn.',
+  ability_on_cooldown: 'Kỹ năng đang trong thời gian hồi chiêu.',
   ult_not_ready: 'Chiêu cuối chưa tích đủ điểm.',
   no_ability_charges: 'Đã hết lượt sử dụng kỹ năng này.',
   already_full_hp: 'Máu đã đầy.',
@@ -640,7 +646,7 @@ export class CyberNetRoom extends BaseRoom {
         bucket: 'ws.val.action',
         capacity: 20,
         refillPerSec: 10,
-        maxBytes: 512,
+        maxBytes: 768,
         rejectNonFinite: false,
       },
       (client, msg) => {
@@ -658,6 +664,18 @@ export class CyberNetRoom extends BaseRoom {
         if (msg.targetX !== undefined && !isFiniteNumber(msg.targetX)) return;
         if (msg.targetZ !== undefined && !isFiniteNumber(msg.targetZ)) return;
 
+        let validatedTargets: Array<{ x: number; z: number }> | undefined;
+        if (msg.targets !== undefined) {
+          if (!Array.isArray(msg.targets) || msg.targets.length > 3) return;
+          validatedTargets = [];
+          for (const entryItem of msg.targets) {
+            if (!isPlainObject(entryItem) || !isFiniteNumber(entryItem.x) || !isFiniteNumber(entryItem.z)) {
+              return;
+            }
+            validatedTargets.push({ x: entryItem.x, z: entryItem.z });
+          }
+        }
+
         const entry = this.getClientMatch(client.sessionId);
         if (!entry) return;
 
@@ -668,6 +686,7 @@ export class CyberNetRoom extends BaseRoom {
         if (msg.bounces !== undefined) opts.bounces = msg.bounces;
         if (msg.targetX !== undefined) opts.targetX = msg.targetX;
         if (msg.targetZ !== undefined) opts.targetZ = msg.targetZ;
+        if (validatedTargets !== undefined) opts.targets = validatedTargets;
 
         const res = entry.sim.useAbility(client.sessionId, msg.slot as ValAbilitySlot, opts);
         if (!res.ok) {

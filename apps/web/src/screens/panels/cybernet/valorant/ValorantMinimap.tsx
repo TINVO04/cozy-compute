@@ -62,6 +62,28 @@ export function ValorantMinimap({
     const staticBoxes = getActiveMapBoxes(snapshot.mode, buyActive, []);
     const allBoxes = getActiveMapBoxes(snapshot.mode, buyActive, snapshot.iceWalls);
     const fireWalls = snapshot.fires.filter((f) => f.kind === 'wall_seg');
+    const bloomedSmokes = snapshot.smokes.filter((s) => snapshot.now >= s.bloomAt);
+
+    // Alive teammates for shared LOS enemy spotting & tactical visibility
+    const aliveAllies: ValParticipantState[] = [];
+    for (const p of snapshot.participants) {
+      if (p.alive && p.team === viewerTeam) aliveAllies.push(p);
+    }
+
+    const canAlliesSeePoint = (tx: number, ty: number, tz: number, maxRange: number): boolean => {
+      for (const ally of aliveAllies) {
+        const ax = ally.id === viewerId ? viewerX : ally.x;
+        const ay =
+          (ally.id === viewerId ? viewerY : ally.y) +
+          (ally.crouch ? VAL_PLAYER_EYE_CROUCH : VAL_PLAYER_EYE_STAND);
+        const az = ally.id === viewerId ? viewerZ : ally.z;
+        if (Math.hypot(tx - ax, tz - az) > maxRange) continue;
+        if (hasLineOfSight3D(ax, ay, az, tx, ty, tz, allBoxes, bloomedSmokes, fireWalls)) {
+          return true;
+        }
+      }
+      return false;
+    };
 
     ctx.clearRect(0, 0, SIZE, SIZE);
     ctx.fillStyle = '#0a121a';
@@ -149,15 +171,257 @@ export function ValorantMinimap({
       ctx.fillRect(seg.x1, seg.z1, seg.x2 - seg.x1, seg.z2 - seg.z1);
     }
 
-    // Smokes (Omen purple / Jett cyan hollow spheres)
-    for (const smoke of snapshot.smokes) {
+    // Brimstone Stim Beacons (green-gold tactical buff ring)
+    for (const beacon of snapshot.stimBeacons) {
+      const pulse = 0.5 + 0.5 * Math.sin(snapshot.now * 0.008);
+      ctx.save();
       ctx.beginPath();
-      ctx.arc(smoke.x, smoke.z, smoke.radius, 0, Math.PI * 2);
-      ctx.fillStyle = smoke.kind === 'omen' ? 'rgba(139, 92, 246, 0.46)' : 'rgba(56, 189, 248, 0.42)';
+      ctx.arc(beacon.x, beacon.z, beacon.radius, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(74, 222, 128, 0.14)';
       ctx.fill();
-      ctx.strokeStyle = smoke.kind === 'omen' ? '#a78bfa' : '#7dd3fc';
+      ctx.setLineDash([0.9, 0.65]);
+      ctx.strokeStyle = `rgba(250, 204, 21, ${0.58 + pulse * 0.34})`;
       ctx.lineWidth = 0.28;
       ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(beacon.x, beacon.z, 0.55, 0, Math.PI * 2);
+      ctx.fillStyle = '#4ade80';
+      ctx.fill();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 0.18;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Smokes: Brimstone Solid Smokes (amber-charcoal + sky-drop ring) vs Omen/Jett Hollow Smokes (travelling orb + membrane ring)
+    for (const smoke of snapshot.smokes) {
+      const isBloomed = snapshot.now >= smoke.bloomAt;
+      const travelDur = Math.max(1, smoke.bloomAt - smoke.createdAt);
+      const travelT = Math.max(0, Math.min(1, (snapshot.now - smoke.createdAt) / travelDur));
+
+      if (!isBloomed) {
+        if (smoke.kind === 'brimstone') {
+          // Pulsing orbital drop target ring before bloomAt
+          const pulse = 0.5 + 0.5 * Math.sin(snapshot.now * 0.022);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(smoke.x, smoke.z, smoke.radius, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(249, 115, 22, ${0.12 + pulse * 0.1})`;
+          ctx.fill();
+          ctx.setLineDash([1.1, 0.7]);
+          ctx.strokeStyle = `rgba(251, 191, 36, ${0.65 + pulse * 0.35})`;
+          ctx.lineWidth = 0.32;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // Converging drop reticle
+          ctx.beginPath();
+          ctx.arc(smoke.x, smoke.z, Math.max(0.45, smoke.radius * (1 - travelT * 0.82)), 0, Math.PI * 2);
+          ctx.strokeStyle = '#fb923c';
+          ctx.lineWidth = 0.24;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(smoke.x, smoke.z, 0.48, 0, Math.PI * 2);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fill();
+          ctx.restore();
+        } else {
+          // Omen / Jett travelling smoke orb + destination preview ring
+          const strokeCol = smoke.kind === 'omen' ? 'rgba(167, 139, 250, 0.65)' : 'rgba(125, 211, 252, 0.65)';
+          const orbCol = smoke.kind === 'omen' ? '#c4b5fd' : '#7dd3fc';
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(smoke.x, smoke.z, smoke.radius, 0, Math.PI * 2);
+          ctx.setLineDash([0.85, 0.65]);
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 0.22;
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          if (smoke.originX !== undefined && smoke.originZ !== undefined) {
+            const ox = smoke.originX + (smoke.x - smoke.originX) * travelT;
+            const oz = smoke.originZ + (smoke.z - smoke.originZ) * travelT;
+            ctx.beginPath();
+            ctx.moveTo(smoke.originX, smoke.originZ);
+            ctx.lineTo(ox, oz);
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = 0.2;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(ox, oz, 0.75, 0, Math.PI * 2);
+            ctx.fillStyle = orbCol;
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 0.16;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        continue;
+      }
+
+      if (smoke.kind === 'brimstone' || smoke.style === 'solid') {
+        // Brimstone Solid Smoke: warm amber-grey opaque circle
+        ctx.beginPath();
+        ctx.arc(smoke.x, smoke.z, smoke.radius, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(134, 92, 58, 0.82)';
+        ctx.fill();
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 0.36;
+        ctx.stroke();
+      } else {
+        // Omen / Jett Hollow Smoke: translucent dark core + crisp membrane rim
+        ctx.beginPath();
+        ctx.arc(smoke.x, smoke.z, smoke.radius, 0, Math.PI * 2);
+        ctx.fillStyle = smoke.kind === 'omen' ? 'rgba(91, 33, 182, 0.34)' : 'rgba(56, 189, 248, 0.3)';
+        ctx.fill();
+        ctx.strokeStyle = smoke.kind === 'omen' ? '#a78bfa' : '#7dd3fc';
+        ctx.lineWidth = 0.4;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(smoke.x, smoke.z, Math.max(0.5, smoke.radius - 0.65), 0, Math.PI * 2);
+        ctx.strokeStyle = smoke.kind === 'omen' ? 'rgba(196, 181, 253, 0.35)' : 'rgba(186, 230, 253, 0.35)';
+        ctx.lineWidth = 0.16;
+        ctx.stroke();
+      }
+    }
+
+    // Brimstone Orbital Strikes (blinking crimson-amber satellite danger radius!)
+    for (const strike of snapshot.orbitalStrikes) {
+      const active = snapshot.now >= strike.activeAt;
+      const blink = Math.floor(snapshot.now / (active ? 110 : 190)) % 2 === 0;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(strike.x, strike.z, strike.radius, 0, Math.PI * 2);
+      ctx.fillStyle = active
+        ? blink
+          ? 'rgba(239, 68, 68, 0.64)'
+          : 'rgba(249, 115, 22, 0.46)'
+        : blink
+          ? 'rgba(255, 70, 85, 0.28)'
+          : 'rgba(255, 70, 85, 0.12)';
+      ctx.fill();
+      ctx.strokeStyle = blink ? '#ff4655' : '#fb923c';
+      ctx.lineWidth = active ? 0.52 : 0.36;
+      ctx.stroke();
+
+      if (!active) {
+        const warnDur = Math.max(1, strike.activeAt - strike.createdAt);
+        const warnT = Math.max(0, Math.min(1, (snapshot.now - strike.createdAt) / warnDur));
+        ctx.beginPath();
+        ctx.arc(strike.x, strike.z, Math.max(0.5, strike.radius * (1 - warnT)), 0, Math.PI * 2);
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 0.24;
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(strike.x, strike.z, 1.35, 0, Math.PI * 2);
+        ctx.fillStyle = '#fef08a';
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Chamber Rendezvous Anchors (gold diamond + faint 18m range circle for viewer Chamber)
+    for (const p of snapshot.participants) {
+      if (!p.alive || !p.chamberAnchor) continue;
+      const anchor = p.chamberAnchor;
+      const isAllyAnchor = p.team === viewerTeam;
+      if (!isAllyAnchor && !canAlliesSeePoint(anchor.x, anchor.y + 0.4, anchor.z, 26)) {
+        continue;
+      }
+      ctx.save();
+      if (p.id === viewerId) {
+        ctx.beginPath();
+        ctx.arc(anchor.x, anchor.z, 18, 0, Math.PI * 2);
+        ctx.setLineDash([1.1, 0.9]);
+        ctx.strokeStyle = 'rgba(234, 179, 8, 0.42)';
+        ctx.lineWidth = 0.24;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.translate(anchor.x, anchor.z);
+      ctx.fillStyle = isAllyAnchor ? '#eab308' : '#ff4655';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 0.24;
+      ctx.beginPath();
+      ctx.moveTo(0, -1.05);
+      ctx.lineTo(1.05, 0);
+      ctx.lineTo(0, 1.05);
+      ctx.lineTo(-1.05, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Chamber Trademark Traps (gold sensor dot + subtle detection ring for allies)
+    for (const trap of snapshot.chamberTraps) {
+      if (trap.hp <= 0) continue;
+      const isAllyTrap = trap.team === viewerTeam;
+      if (!isAllyTrap && trap.triggeredAt === 0 && !canAlliesSeePoint(trap.x, trap.y + 0.3, trap.z, 12)) {
+        continue;
+      }
+      ctx.save();
+      if (isAllyTrap) {
+        ctx.beginPath();
+        ctx.arc(trap.x, trap.z, 8, 0, Math.PI * 2);
+        ctx.strokeStyle = trap.triggeredAt > 0 ? 'rgba(255, 70, 85, 0.55)' : 'rgba(234, 179, 8, 0.2)';
+        ctx.lineWidth = 0.2;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(trap.x, trap.z, 0.65, 0, Math.PI * 2);
+      ctx.fillStyle = trap.triggeredAt > 0 ? '#ff4655' : '#facc15';
+      ctx.fill();
+      ctx.strokeStyle = '#0f1923';
+      ctx.lineWidth = 0.18;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Reyna Leer Eyes (glowing purple eye icon)
+    for (const eye of snapshot.leerEyes) {
+      if (eye.hp <= 0) continue;
+      ctx.save();
+      ctx.translate(eye.x, eye.z);
+      ctx.rotate(-viewerYaw);
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.35, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(192, 132, 252, 0.26)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-1.25, 0);
+      ctx.quadraticCurveTo(0, -0.95, 1.25, 0);
+      ctx.quadraticCurveTo(0, 0.95, -1.25, 0);
+      ctx.closePath();
+      ctx.fillStyle = '#a855f7';
+      ctx.fill();
+      ctx.strokeStyle = '#f5d0fe';
+      ctx.lineWidth = 0.22;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 0.24, 0.48, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Reyna Soul Orbs belonging to viewer Reyna
+    for (const orb of snapshot.soulOrbs) {
+      if (orb.ownerId !== viewerId || orb.expiresAt <= snapshot.now) continue;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(orb.x, orb.z, 0.85, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(232, 121, 249, 0.45)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(orb.x, orb.z, 0.42, 0, Math.PI * 2);
+      ctx.fillStyle = '#f0abfc';
+      ctx.fill();
+      ctx.restore();
     }
 
     // Sova Recon Bolts
@@ -207,12 +471,6 @@ export function ValorantMinimap({
       ctx.restore();
     }
 
-    // Alive teammates for shared LOS enemy spotting
-    const aliveAllies: ValParticipantState[] = [];
-    for (const p of snapshot.participants) {
-      if (p.alive && p.team === viewerTeam) aliveAllies.push(p);
-    }
-
     // Teammates (teal directional arrows)
     for (const p of aliveAllies) {
       if (p.id === viewerId) continue;
@@ -240,34 +498,7 @@ export function ValorantMinimap({
     for (const enemy of snapshot.participants) {
       if (!enemy.alive || enemy.team === viewerTeam) continue;
       const revealed = snapshot.now < enemy.revealUntil;
-      let spotted = revealed;
-      if (!spotted) {
-        for (const ally of aliveAllies) {
-          const ax = ally.id === viewerId ? viewerX : ally.x;
-          const ay =
-            (ally.id === viewerId ? viewerY : ally.y) +
-            (ally.crouch ? VAL_PLAYER_EYE_CROUCH : VAL_PLAYER_EYE_STAND);
-          const az = ally.id === viewerId ? viewerZ : ally.z;
-          const dist = Math.hypot(enemy.x - ax, enemy.z - az);
-          if (dist > 34) continue;
-          if (
-            hasLineOfSight3D(
-              ax,
-              ay,
-              az,
-              enemy.x,
-              enemy.y + 1.2,
-              enemy.z,
-              allBoxes,
-              snapshot.smokes,
-              fireWalls,
-            )
-          ) {
-            spotted = true;
-            break;
-          }
-        }
-      }
+      const spotted = revealed || canAlliesSeePoint(enemy.x, enemy.y + 1.2, enemy.z, 34);
       if (!spotted) continue;
 
       ctx.beginPath();
