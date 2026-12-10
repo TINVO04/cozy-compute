@@ -702,7 +702,12 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
       }
 
       if (addedKills.length > 0) {
-        setKillFeed((prev) => [...addedKills, ...prev].slice(0, 5));
+        setKillFeed((prev) => {
+          const seen = new Set(prev.map((k) => k.id));
+          const uniqueNew = addedKills.filter((k) => !seen.has(k.id));
+          if (uniqueNew.length === 0) return prev;
+          return [...uniqueNew, ...prev].slice(0, 5);
+        });
       }
     },
     [releasePointerLock, resetLocalRoundVisuals, showBanner, showKillEmblem],

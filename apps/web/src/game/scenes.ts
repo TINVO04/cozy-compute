@@ -4700,6 +4700,7 @@ export class CyberNetScene extends InteriorScene {
         .setDepth(-9);
 
       const openStation = () => {
+        if (useUi.getState().panel === 'cybernet') return;
         play('cyber_keyclick');
         this.spawnPixelBurst(st.x, st.rect.y + 12, burstColors, 7);
         useUi.getState().setCyberStation(st.name);
@@ -4869,6 +4870,7 @@ export class CyberNetScene extends InteriorScene {
 
     // 5. Interactive Station: Sân Khấu & Bảng Xếp Hạng HNT -> Dispatches REAL CyberEsportsModal!
     const openEsportsArena = () => {
+      if (useUi.getState().panel === 'cybernet') return;
       play('coin');
       this.spawnPixelBurst(320, 68, [0x22d3ee, 0xfbbf24, 0xe879f9, 0xffffff], 10);
       window.dispatchEvent(new CustomEvent('cozy:open-venue-activity', { detail: { venue: 'cybernet' } }));
@@ -4879,6 +4881,7 @@ export class CyberNetScene extends InteriorScene {
 
     // 6. Zero-Dead-End Station: Quầy Thu Ngân CSM (Left Counter & Promo Sign -> Opens Specs & Rates App!)
     const triggerCashier = () => {
+      if (useUi.getState().panel === 'cybernet') return;
       play('coin');
       this.spawnPixelBurst(114, 72, [0xfbbf24, 0x22d3ee, 0xfef08a], 8);
       useUi.getState().setCyberStation('QUẦY CSM');
@@ -4901,6 +4904,7 @@ export class CyberNetScene extends InteriorScene {
 
     // 7. Zero-Dead-End Station: Quầy Mì Trứng & Tủ Sting (Right Counter & Pantry Sign -> Opens Food & Drink App!)
     const triggerNoodleBar = () => {
+      if (useUi.getState().panel === 'cybernet') return;
       play('cyber_order');
       this.spawnPixelBurst(538, 68, [0xef4444, 0xf59e0b, 0xfef08a, 0x22d3ee], 10);
       useUi.getState().setCyberStation('BẾP NET HNT');
@@ -4923,6 +4927,7 @@ export class CyberNetScene extends InteriorScene {
 
     // 8. Interactive Station: Twin Bottom-Corner Neon Lounge Sofas
     const relaxAtLounge = (lx: number, ly: number, sideLabel: string) => {
+      if (useUi.getState().panel === 'cybernet') return;
       play('pop');
       this.spawnPixelBurst(lx, ly, [0x22d3ee, 0xe879f9, 0x34d399], 8);
       useUi.getState().toast({

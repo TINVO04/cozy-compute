@@ -225,10 +225,44 @@ test('CyberNet Pro OS Desktop, 3 Esports Games & Zero-Dead-Ends Showcase', async
   expect(errors).toEqual([]);
 });
 
-test('CyberNet Pro OS stays responsive with zero overflow on Mobile 390x844', async ({ page }) => {
+test('CyberNet Pro OS stays responsive with zero overflow on Laptop 1366x768 & Mobile 390x844', async ({
+  page,
+}) => {
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(err.message));
 
+  // 1. Verify standard 1366x768 laptop viewport: zero top-bezel clipping, centered & Fullscreen toggle works!
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/e2e/fixtures/cybernet.html');
+  const shell = page.locator('.cn-monitor-shell');
+  await expect(shell).toBeVisible();
+  const box768 = await shell.boundingBox();
+  expect(box768).not.toBeNull();
+  expect(box768!.x).toBeGreaterThanOrEqual(0);
+  expect(box768!.y).toBeGreaterThanOrEqual(0);
+  expect(box768!.x + box768!.width).toBeLessThanOrEqual(1366);
+  expect(box768!.y + box768!.height).toBeLessThanOrEqual(768);
+  await captureShowcase(page, 'cybernet-laptop-1366x768.png');
+
+  // Toggle Fullscreen mode -> covers 100% of viewport cleanly without clipping & open VALORANT Range
+  await page.getByRole('button', { name: /Phóng to màn hình toàn bộ/i }).click();
+  const boxFs = await shell.boundingBox();
+  expect(boxFs).not.toBeNull();
+  expect(boxFs!.width).toBeGreaterThanOrEqual(1365);
+  expect(boxFs!.height).toBeGreaterThanOrEqual(767);
+  await page.locator('.cn-game-card.is-val').click();
+  await expect(page.getByRole('region', { name: /Sảnh Chính VALORANT Protocol 3D/i })).toBeVisible({
+    timeout: 10_000,
+  });
+  await page.getByRole('button', { name: /Phòng Tập 3D/i }).click();
+  await page.getByRole('button', { name: /KHÓA ĐẶC VỤ/i }).click();
+  await expect(page.locator('.cn-win canvas[aria-label*="VALORANT"]').first()).toBeVisible({
+    timeout: 10_000,
+  });
+  await page.waitForTimeout(350);
+  await captureShowcase(page, 'cybernet-val-fullscreen-1366x768.png');
+
+  // 2. Verify Mobile 390x844 zero horizontal overflow
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/e2e/fixtures/cybernet.html');
   await expect(page.getByRole('dialog')).toBeVisible();
