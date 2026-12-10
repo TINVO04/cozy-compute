@@ -11,18 +11,23 @@ function formatTime(ms: number): string {
 }
 
 export function CaughtOverlay({ event }: { event: HorrorCaughtEvent }) {
+  const isRestart = Boolean(event.restartFromStart);
   return (
     <div className="horror-caught" role="alert">
-      <h2>{event.squadWipe ? 'CẢ ĐỘI ĐÃ BỊ BẮT' : 'BẠN ĐÃ BỊ BẮT'}</h2>
-      <p style={{ margin: 0, fontSize: '0.96rem', color: '#fecaca', maxWidth: 420 }}>
-        {event.squadWipe
-          ? '“Không một ai thoát khỏi ca đêm nay đâu...”'
-          : '“Chưa xong ca đêm... đừng đi đâu cả...”'}
+      <h2>{isRestart ? 'CHỌN SAI KẺ GIẢ MẠO!' : event.squadWipe ? 'CẢ ĐỘI ĐÃ BỊ BẮT' : 'BẠN ĐÃ BỊ BẮT'}</h2>
+      <p style={{ margin: 0, fontSize: '0.96rem', color: '#fecaca', maxWidth: 440 }}>
+        {isRestart
+          ? '“Khà khà... ngươi chọn nhầm rồi! Quay lại Tầng 1 chơi lại từ đầu đi nhé...”'
+          : event.squadWipe
+            ? '“Không một ai thoát khỏi ca đêm nay đâu...”'
+            : '“Chưa xong ca đêm... đừng đi đâu cả...”'}
       </p>
-      <div style={{ fontSize: '0.82rem', color: '#94a3b8' }}>
-        {event.squadWipe
-          ? `Đang hồi sinh cả đội về Checkpoint Tầng ${event.checkpointFloor} (giữ nguyên vật phẩm & manh mối đã tìm)...`
-          : `Đang đưa bạn về Checkpoint Tầng ${event.checkpointFloor} (vẫn giữ nguyên vật phẩm & manh mối đã tìm)...`}
+      <div style={{ fontSize: '0.82rem', color: '#94a3b8', maxWidth: 460 }}>
+        {isRestart
+          ? 'Đang kéo bạn về Sảnh Tầng 1 chơi lại từ đầu (đặt lại toàn bộ chìa khóa, cửa khóa và manh mối)...'
+          : event.squadWipe
+            ? `Đang hồi sinh cả đội về Checkpoint Tầng ${event.checkpointFloor} (giữ nguyên vật phẩm & manh mối đã tìm)...`
+            : `Đang đưa bạn về Checkpoint Tầng ${event.checkpointFloor} (vẫn giữ nguyên vật phẩm & manh mối đã tìm)...`}
       </div>
     </div>
   );

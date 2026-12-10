@@ -14,6 +14,8 @@ import {
   getHorrorInteractable,
   rollHorrorPuzzle,
   type HorrorCompleteSummary,
+  type HorrorDoppelgangerStage,
+  type HorrorDoppelgangerTwinSide,
   type HorrorDoorState,
   type HorrorEndingKind,
   type HorrorFloor,
@@ -69,6 +71,7 @@ export interface HorrorCaughtEvent {
   checkpointFloor: HorrorFloor;
   respawnInMs: number;
   squadWipe?: boolean;
+  restartFromStart?: boolean;
 }
 
 export interface HorrorRespawnEvent {
@@ -77,6 +80,8 @@ export interface HorrorRespawnEvent {
   y: number;
   z: number;
   yaw: number;
+  resetRun?: boolean;
+  seed?: number;
 }
 
 export interface HorrorCorrectPosEvent {
@@ -117,6 +122,7 @@ export interface HorrorTransport {
   sendQuickChat(kind: HorrorQuickChatKind): void;
   sendFlashlight(on: boolean, reloadBattery?: boolean): void;
   sendKeypad(code: string): void;
+  sendDoppelAccuse(side: HorrorDoppelgangerTwinSide): void;
   sendPause(paused: boolean): void;
   sendAckCall(): void;
   sendUnstuck(): void;
@@ -256,6 +262,10 @@ export class ColyseusHorrorTransport implements HorrorTransport {
     this.room.send('horror:keypad', { code, requestId: nextRequestId() });
   }
 
+  public sendDoppelAccuse(side: HorrorDoppelgangerTwinSide): void {
+    this.room.send('horror:doppel_accuse', { side, requestId: nextRequestId() });
+  }
+
   public sendPause(paused: boolean): void {
     this.room.send('horror:pause', { paused });
   }
@@ -282,8 +292,9 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
   private readonly coopMode: boolean;
   private handlers: HorrorTransportHandlers | null = null;
   private timer: number | null = null;
-  private readonly seed = 20261209;
-  private readonly puzzle = rollHorrorPuzzle(this.seed);
+  private seed = 20261209;
+  private puzzle = rollHorrorPuzzle(this.seed);
+  private pendingRestartTimer: number | null = null;
 
   private phase: HorrorPhase = 'BRIEFING';
   private floor: HorrorFloor = 1;
@@ -297,8 +308,13 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
   private batteryMs: number = HORROR_CONFIG.flashlight.batteryMs;
   private spareBatteries = 0;
   private hasStairKey = false;
+  private hasFloor2Key = false;
   private hasCompass = false;
   private hasTalisman = false;
+  private doppelStage: HorrorDoppelgangerStage = 'IDLE';
+  private doppelStageSinceMs = 0;
+  private doppelStageFrozenMs: number | null = null;
+  private doppelWrongGuesses = 0;
   private hidingSpotId: string | null = null;
   private staminaMs: number = HORROR_CONFIG.player.staminaMaxMs;
   private sprinting = false;
@@ -451,7 +467,9 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
     this.timer = window.setInterval(() => this.tick(), 120);
     return () => {
       if (this.timer !== null) clearInterval(this.timer);
+      if (this.pendingRestartTimer !== null) clearTimeout(this.pendingRestartTimer);
       this.timer = null;
+      this.pendingRestartTimer = null;
       this.handlers = null;
     };
   }
@@ -476,6 +494,12 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
     this.z = sample.z;
     this.yaw = sample.yaw;
     this.sprinting = sample.sprinting;
+    if (this.floor === 2 && this.doppelStage === 'IDLE' && !this.sealDescentActive) {
+      this.doppelStage = 'OBSERVING_ONE';
+      this.doppelStageSinceMs = Date.now();
+      this.doppelStageFrozenMs = null;
+      this.emitSnapshot();
+    }
     if (this.floor === 4 && this.rooftopUnlocked && this.hasTalisman && !this.uncleCallReceived) {
       this.uncleCallReceived = true;
       this.uncleCallActive = true;
@@ -528,18 +552,39 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
             sound: 'door_unlock',
             doorChanged: { ...st },
           });
+        } else if (doorDef.lockKind === 'floor2_key') {
+          if (this.hasFloor2Key) {
+            st.locked = false;
+            st.open = true;
+            this.f2StairUnlocked = true;
+            this.handlers?.onInteractResult({
+              ok: true,
+              targetId,
+              message: '🔓 Đã mở khóa cửa cầu thang lên Tầng 3 bằng Chìa khóa!',
+              sound: 'door_unlock',
+              doorChanged: { ...st },
+            });
+          } else {
+            this.handlers?.onInteractResult({
+              ok: false,
+              targetId,
+              message:
+                'Cửa lên Tầng 3 bị khóa — hãy vào Phòng học Tầng 2 gặp anh Hoàng Tuấn đang tăng ca để lấy chìa khóa!',
+              sound: 'door_locked',
+            });
+          }
         } else if (doorDef.lockKind === 'floor2_keypad' || doorDef.lockKind === 'rooftop_keypad') {
           this.handlers?.onInteractResult({
             ok: true,
             targetId,
-            message: 'Cửa lên Tầng 3 cần mật khẩu 4 chữ số.',
+            message: 'Cửa lên Sân Thượng cần mật khẩu 4 chữ số (tìm 4 manh mối trên Tầng 3).',
             openKeypad: true,
           });
         } else if (doorDef.lockKind === 'rooftop_breakers') {
           this.handlers?.onInteractResult({
             ok: false,
             targetId,
-            message: `Cửa Sân Thượng khóa điện — cần ngắt đủ ${this.cursedServersDown.size}/3 Máy chủ bị ám!`,
+            message: `Cửa Sân Thượng đang khóa — ngắt đủ ${this.cursedServersDown.size}/3 Máy chủ bị ám hoặc nhập mật khẩu bảng mã Tầng 3!`,
             sound: 'door_locked',
           });
         } else {
@@ -858,8 +903,8 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
 
   public sendKeypad(code: string): void {
     if (code === this.puzzle.rooftopCode || code === '0000') {
-      this.f2StairUnlocked = true;
-      const d = this.doors.get('door_f2_stair_t3');
+      this.rooftopUnlocked = true;
+      const d = this.doors.get('door_f3_rooftop_gate');
       if (d) {
         d.locked = false;
         d.open = true;
@@ -869,7 +914,7 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
         unlocked: true,
         lockoutRemainingMs: 0,
         wrongAttempts: 0,
-        message: 'MÃ CHÍNH XÁC! Cửa cầu thang lên Tầng 3 đã mở khóa!',
+        message: 'MÃ CHÍNH XÁC! Cửa cầu thang lên Sân Thượng đã mở khóa!',
       });
     } else {
       this.handlers?.onKeypadResult({
@@ -880,6 +925,133 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
         message: `Sai mật mã! (Mã Demo: ${this.puzzle.rooftopCode})`,
       });
     }
+    this.emitSnapshot();
+  }
+
+  public sendDoppelAccuse(side: HorrorDoppelgangerTwinSide): void {
+    if (this.doppelStage !== 'INVESTIGATING') return;
+    if (side === this.puzzle.f2FakeTwinSide) {
+      this.hasFloor2Key = true;
+      this.doppelStage = 'TWIST_REVEAL';
+      this.doppelStageSinceMs = Date.now();
+      this.doppelStageFrozenMs = null;
+      this.handlers?.onSound({ sound: 'pickup_keys', floor: 2 });
+      this.handlers?.onSound({ sound: 'monster_spot', x: 1.9, z: 10.4, floor: 2 });
+      this.handlers?.onInteractResult({
+        ok: true,
+        targetId: 'doppel_twist',
+        message: '🔑 ĐÃ NHẬN CHÌA KHÓA LÊN TẦNG 3! Khoan... sao CẢ HAI NGƯỜI đều đang nhìn bạn CƯỜI?!',
+        sound: 'pickup_keys',
+      });
+    } else {
+      this.doppelWrongGuesses += 1;
+      this.caughtCount += 1;
+      this.phase = 'CAUGHT';
+      this.playerState = 'CAUGHT';
+      this.handlers?.onSound({ sound: 'jumpscare_2', floor: 2 });
+      this.handlers?.onInteractResult({
+        ok: true,
+        targetId: 'doppel_accuse',
+        message:
+          'CHỌN SAI RỒI!! Con ma bật cười lao thẳng tới — bạn bị kéo ngược về Sảnh Tầng 1 chơi lại từ đầu!',
+        sound: 'jumpscare_2',
+      });
+      this.handlers?.onCaught({
+        caughtCount: this.caughtCount,
+        checkpointFloor: 1,
+        respawnInMs: HORROR_CONFIG.respawn.caughtDelayMs,
+        squadWipe: this.coopMode,
+        restartFromStart: true,
+      });
+      if (this.pendingRestartTimer !== null) clearTimeout(this.pendingRestartTimer);
+      this.pendingRestartTimer = window.setTimeout(() => {
+        this.pendingRestartTimer = null;
+        this.restartFromBeginning();
+      }, HORROR_CONFIG.respawn.caughtDelayMs);
+    }
+    this.emitSnapshot();
+  }
+
+  private restartFromBeginning(): void {
+    this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0 || 1;
+    this.puzzle = rollHorrorPuzzle(this.seed);
+    this.phase = 'FLOOR1_QUIET';
+    this.floor = 1;
+    const sp = HORROR_FLOORS[1].checkpointSpawn;
+    this.x = sp.x;
+    this.y = HORROR_FLOOR_ELEVATION[1];
+    this.z = sp.z;
+    this.yaw = sp.yaw;
+    this.playerState = 'WALKING';
+    this.hasFlashlight = true;
+    this.flashlightOn = true;
+    this.batteryMs = HORROR_CONFIG.flashlight.batteryMs;
+    this.spareBatteries = 0;
+    this.hasStairKey = false;
+    this.hasFloor2Key = false;
+    this.hasCompass = false;
+    this.hasTalisman = false;
+    this.doppelStage = 'IDLE';
+    this.doppelStageSinceMs = 0;
+    this.doppelStageFrozenMs = null;
+    this.doppelWrongGuesses = 0;
+    this.hidingSpotId = null;
+    this.staminaMs = HORROR_CONFIG.player.staminaMaxMs;
+    this.sprinting = false;
+    this.breakerOn = false;
+    this.f1StairUnlocked = false;
+    this.f2StairUnlocked = false;
+    this.serverRepaired = false;
+    this.rooftopUnlocked = false;
+    this.roofChaseStarted = false;
+    this.uncleCallActive = false;
+    this.uncleCallReceived = false;
+    this.sealDescentActive = false;
+    this.demonSealed = false;
+    this.monsterEnraged = false;
+    this.cursedServersDown.clear();
+    this.lettersFoundIds.clear();
+    this.redSurgeState = 'NONE';
+    this.redSurgeRemainingMs = 0;
+    this.compassState = 'CALM';
+    this.compassRoomId = null;
+    this.compassRoomLabel = null;
+    this.compassCountdownMs = 0;
+    this.compassPoundingDoorId = null;
+    this.monsterState = 'PATROL';
+    this.monsterFloor = 1;
+    this.monsterActive = false;
+    this.phoneRinging = false;
+    this.startedAt = Date.now();
+    this.collected.clear();
+    this.searched.clear();
+    this.sharedNotebook = [];
+    this.pings = [];
+    this.doors.clear();
+    for (const f of [1, 2, 3, 4] as const) {
+      for (const d of HORROR_FLOORS[f].doors) {
+        this.doors.set(d.id, {
+          id: d.id,
+          open: Boolean(d.startsOpen),
+          locked: d.lockKind !== 'none',
+          bolted: false,
+          poundingUntilMs: 0,
+        });
+      }
+    }
+    this.handlers?.onRespawn({
+      floor: 1,
+      x: this.x,
+      y: this.y,
+      z: this.z,
+      yaw: this.yaw,
+      resetRun: true,
+      seed: this.seed,
+    });
+    this.handlers?.onSound({
+      sound: 'door_close',
+      detail: 'Chọn sai ở Tầng 2! Mọi thứ quay ngược về Sảnh Tầng 1 từ đầu...',
+    });
     this.emitSnapshot();
   }
 
@@ -1034,8 +1206,14 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
   public configureShowcaseScene(
     scene:
       | 'f1_peek'
+      | 'f2_doppel_one'
+      | 'f2_doppel_sms'
+      | 'f2_doppel_cutscene'
+      | 'f2_doppel_investigate'
+      | 'f2_doppel_twist'
       | 'f2_compass_warning'
       | 'f2_door_pounding'
+      | 'f3_compass_warning'
       | 'f3_red_surge'
       | 'inventory_f1'
       | 'f3_last_server'
@@ -1054,8 +1232,92 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
     this.uncleCallActive = false;
     this.sealDescentActive = false;
     this.monsterEnraged = false;
+    this.doppelStageFrozenMs = null;
 
-    if (scene === 'inventory_f1') {
+    if (scene === 'f2_doppel_one') {
+      this.phase = 'FLOOR2_HUNT';
+      this.floor = 2;
+      this.breakerOn = true;
+      this.f1StairUnlocked = true;
+      this.hasStairKey = true;
+      this.hasFloor2Key = false;
+      this.monsterActive = false;
+      this.doppelStage = 'OBSERVING_ONE';
+      this.doppelStageSinceMs = now;
+      this.doppelStageFrozenMs = 500;
+      const clDoor = this.doors.get('door_f2_classroom');
+      if (clDoor) clDoor.open = true;
+    } else if (scene === 'f2_doppel_sms') {
+      this.phase = 'FLOOR2_HUNT';
+      this.floor = 2;
+      this.breakerOn = true;
+      this.f1StairUnlocked = true;
+      this.hasStairKey = true;
+      this.hasFloor2Key = false;
+      this.monsterActive = false;
+      this.doppelStage = 'SMS_RECEIVED';
+      this.doppelStageSinceMs = now;
+      this.doppelStageFrozenMs = 900;
+      const clDoor = this.doors.get('door_f2_classroom');
+      if (clDoor) clDoor.open = true;
+    } else if (scene === 'f2_doppel_cutscene') {
+      this.phase = 'FLOOR2_HUNT';
+      this.floor = 2;
+      this.breakerOn = true;
+      this.f1StairUnlocked = true;
+      this.hasStairKey = true;
+      this.hasFloor2Key = false;
+      this.monsterActive = false;
+      this.doppelStage = 'CUTSCENE';
+      this.doppelStageSinceMs = now - 3_100;
+      this.doppelStageFrozenMs = 3_100;
+      const clDoor = this.doors.get('door_f2_classroom');
+      if (clDoor) clDoor.open = true;
+    } else if (scene === 'f2_doppel_investigate') {
+      this.phase = 'FLOOR2_HUNT';
+      this.floor = 2;
+      this.breakerOn = true;
+      this.f1StairUnlocked = true;
+      this.hasStairKey = true;
+      this.hasFloor2Key = false;
+      this.monsterActive = false;
+      this.doppelStage = 'INVESTIGATING';
+      this.doppelStageSinceMs = now;
+      this.doppelStageFrozenMs = 1_200;
+      const clDoor = this.doors.get('door_f2_classroom');
+      if (clDoor) clDoor.open = true;
+    } else if (scene === 'f2_doppel_twist') {
+      this.phase = 'FLOOR2_HUNT';
+      this.floor = 2;
+      this.breakerOn = true;
+      this.f1StairUnlocked = true;
+      this.hasStairKey = true;
+      this.hasFloor2Key = true;
+      this.monsterActive = false;
+      this.doppelStage = 'TWIST_REVEAL';
+      this.doppelStageSinceMs = now - 2_100;
+      this.doppelStageFrozenMs = 2_100;
+      const clDoor = this.doors.get('door_f2_classroom');
+      if (clDoor) clDoor.open = true;
+    } else if (scene === 'f3_compass_warning') {
+      this.phase = 'FLOOR3_HUNT';
+      this.floor = 3;
+      this.breakerOn = true;
+      this.f1StairUnlocked = true;
+      this.f2StairUnlocked = true;
+      this.hasStairKey = true;
+      this.hasFloor2Key = true;
+      this.hasCompass = true;
+      this.spareBatteries = 1;
+      this.monsterActive = false;
+      this.doppelStage = 'RESOLVED';
+      this.compassState = 'WARNING';
+      this.compassRoomId = 'f3_dev3';
+      this.compassRoomLabel = 'Phòng Server / Dev 3';
+      this.compassTargetX = 2.25;
+      this.compassTargetZ = 8.8;
+      this.compassCountdownMs = 4_200;
+    } else if (scene === 'inventory_f1') {
       this.phase = 'FLOOR1_QUIET';
       this.floor = 1;
       this.breakerOn = false;
@@ -1281,6 +1543,43 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
       this.staminaMs = Math.min(HORROR_CONFIG.player.staminaMaxMs, this.staminaMs + 160);
     }
     const now = Date.now();
+    // Advance Floor 2 Doppelgänger sequence in local preview (unless frozen for screenshot QA!)
+    if (this.doppelStageFrozenMs === null && this.floor === 2 && !this.sealDescentActive) {
+      const elapsed = Math.max(0, now - this.doppelStageSinceMs);
+      if (this.doppelStage === 'OBSERVING_ONE') {
+        if (
+          (this.z >= 7.25 && elapsed >= 1_200) ||
+          elapsed >= HORROR_CONFIG.doppelganger.smsDelayFallbackMs
+        ) {
+          this.doppelStage = 'SMS_RECEIVED';
+          this.doppelStageSinceMs = now;
+          this.handlers?.onSound({ sound: 'phone_ring', floor: 2 });
+        }
+      } else if (this.doppelStage === 'SMS_RECEIVED' && elapsed >= HORROR_CONFIG.doppelganger.smsHoldMs) {
+        this.doppelStage = 'CUTSCENE';
+        this.doppelStageSinceMs = now;
+        const clDoor = this.doors.get('door_f2_classroom');
+        if (clDoor) {
+          clDoor.open = true;
+          clDoor.bolted = false;
+          this.handlers?.onDoor({ ...clDoor });
+        }
+        this.handlers?.onSound({ sound: 'stinger_unease', floor: 2 });
+      } else if (
+        this.doppelStage === 'CUTSCENE' &&
+        elapsed >= HORROR_CONFIG.doppelganger.cutsceneDurationMs
+      ) {
+        this.doppelStage = 'INVESTIGATING';
+        this.doppelStageSinceMs = now;
+      } else if (
+        this.doppelStage === 'TWIST_REVEAL' &&
+        elapsed >= HORROR_CONFIG.doppelganger.twistDurationMs
+      ) {
+        this.doppelStage = 'RESOLVED';
+        this.doppelStageSinceMs = now;
+        this.handlers?.onSound({ sound: 'switch_click', floor: 2 });
+      }
+    }
     // Local preview rooftop inox door pounding -> crash burst -> full-speed rooftop chase!
     if (
       this.floor === 4 &&
@@ -1377,6 +1676,7 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
         batteryRatio: this.batteryMs / HORROR_CONFIG.flashlight.batteryMs,
         spareBatteries: this.spareBatteries,
         hasStairKey: this.hasStairKey,
+        hasFloor2Key: this.hasFloor2Key,
         hasCompass: this.hasCompass,
         hasTalisman: this.hasTalisman,
         hidingSpotId: this.hidingSpotId,
@@ -1430,9 +1730,23 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
             : !this.f1StairUnlocked
               ? 'Đọc email, nhặt pin & tìm Chìa khóa cầu thang Tầng 1'
               : !this.f2StairUnlocked
-                ? 'Tầng 2: Xem La bàn (trốn & chốt cửa [Q] trong 5s), tìm 4 manh mối mở khóa lên Tầng 3'
+                ? this.doppelStage === 'OBSERVING_ONE'
+                  ? 'Tầng 2: Nhìn vào Phòng học Tầng 2 — hình như anh Hoàng Tuấn vẫn đang tăng ca chưa về...'
+                  : this.doppelStage === 'SMS_RECEIVED'
+                    ? '📱 Có tin nhắn mới từ Hoàng Tuấn: "Tôi đang lên Tầng 2 lấy cục sạc..."'
+                    : this.doppelStage === 'CUTSCENE'
+                      ? '🎬 Khoan đã... AI VỪA ĐI LÊN PHÒNG HỌC TẦNG 2 VẬY?!'
+                      : this.doppelStage === 'INVESTIGATING'
+                        ? 'Tầng 2: Quan sát hành vi lặp lại của 2 anh Hoàng Tuấn trong Phòng học, nhấn [E] hỏi chuyện & chỉ mặt KẺ GIẢ MẠO!'
+                        : this.doppelStage === 'TWIST_REVEAL'
+                          ? '😱 CẢ HAI ĐỀU LÀ GIẢ!! Chạy ra mở cửa cầu thang lên Tầng 3 ngay!'
+                          : this.hasFloor2Key
+                            ? '🔑 Đã có Chìa khóa! Mở cửa cầu thang Tầng 2 lên Tầng 3!'
+                            : 'Tầng 2: Vào Phòng học Tầng 2 kiểm tra anh nhân viên tăng ca'
                 : !this.rooftopUnlocked
-                  ? `Tầng 3: Sửa Server Phòng cuối & ngắt ${this.cursedServersDown.size}/3 Máy chủ bị ám`
+                  ? !this.hasCompass
+                    ? 'Tầng 3: Nhặt La bàn đồng trên bàn (báo phòng 5s — trốn & chốt cửa [Q]), rồi ngắt 3 Máy chủ / nhập mật khẩu!'
+                    : `Tầng 3: Dùng La bàn tránh Quỷ (5s chốt cửa [Q]), ngắt ${this.cursedServersDown.size}/3 Máy chủ hoặc tìm 4 manh mối mở khóa Sân Thượng`
                   : this.floor === 4
                     ? this.roofChaseStarted
                       ? '🔴 CỬA INOX SÂN THƯỢNG ĐÃ BỊ TÔNG TUNG! Chạy sang lan can trái nhấn [E] nhảy qua Nhà Hàng Xóm!'
@@ -1470,17 +1784,35 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
         frozen: true,
       },
       compass: {
-        state: this.monsterEnraged || this.floor >= 3 ? 'INTERFERENCE' : this.compassState,
+        state:
+          this.monsterEnraged || this.floor >= 4
+            ? 'INTERFERENCE'
+            : this.floor === 3
+              ? this.compassState
+              : 'CALM',
         targetRoomId: this.compassRoomId,
         targetRoomLabel: this.monsterEnraged
           ? 'QUỶ MẮT ĐỎ CUỒNG NỘ — TRUY LÙNG TRỰC TIẾP!'
-          : this.floor >= 3
-            ? 'NHIỄU TỪ TRƯỜNG TẦNG 3'
-            : this.compassRoomLabel,
+          : this.floor >= 4
+            ? 'NHIỄU TỪ TRƯỜNG SÂN THƯỢNG'
+            : this.floor === 3
+              ? this.compassRoomLabel
+              : null,
         targetX: this.compassTargetX,
         targetZ: this.compassTargetZ,
-        countdownMs: this.compassCountdownMs,
-        poundingDoorId: this.compassPoundingDoorId,
+        countdownMs: this.floor === 3 ? this.compassCountdownMs : 0,
+        poundingDoorId: this.floor === 3 ? this.compassPoundingDoorId : null,
+      },
+      doppelganger: {
+        stage: this.doppelStage,
+        stageElapsedMs:
+          this.doppelStageFrozenMs !== null
+            ? this.doppelStageFrozenMs
+            : this.doppelStageSinceMs > 0
+              ? Math.max(0, Math.round(Date.now() - this.doppelStageSinceMs))
+              : 0,
+        apparentFakeSide: this.puzzle.f2FakeTwinSide,
+        wrongGuesses: this.doppelWrongGuesses,
       },
     });
   }

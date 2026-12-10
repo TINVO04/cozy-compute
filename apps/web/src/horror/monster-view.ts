@@ -1052,6 +1052,8 @@ export class HorrorMonsterView {
       this.mirrorEntityGroup.visible = false;
       this.mirrorRimLight.intensity = 0;
       if (this.mirrorRig.eyeLight) this.mirrorRig.eyeLight.intensity = 0;
+      this.setRigSmileFace(this.mirrorRig, false, false);
+      this.mirrorBehindUntilMs = 0;
       this.mirrorOnTurnedAround = null;
       return;
     }
@@ -1073,6 +1075,8 @@ export class HorrorMonsterView {
         const cb = this.mirrorOnTurnedAround;
         this.mirrorEntityGroup.visible = false;
         this.mirrorRimLight.intensity = 0;
+        if (this.mirrorRig.eyeLight) this.mirrorRig.eyeLight.intensity = 0;
+        this.setRigSmileFace(this.mirrorRig, false, false);
         this.mirrorBehindUntilMs = 0;
         this.mirrorOnTurnedAround = null;
         cb?.();

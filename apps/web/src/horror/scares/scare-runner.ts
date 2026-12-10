@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import {
+  HORROR_CONFIG,
   HORROR_FLOOR_ELEVATION,
   HORROR_MIRRORS,
   HORROR_PORTRAITS,
   createHorrorRng,
   horrorLineOfSight,
+  stepOneShotGazeTrigger,
   type HorrorFloor,
   type HorrorMirrorDef,
   type HorrorScareEvent,
@@ -99,19 +101,6 @@ const SEATED_HAUNT_SPOTS: readonly SeatedHauntSpot[] = [
   },
 ];
 
-/** Guaranteed First-Time Floor 2 arrival haunt: ghost typing at laptop inside Phòng học Tầng 2! */
-const F2_FIRST_VISIT_SPOT: SeatedHauntSpot = {
-  id: 'f2_first_visit_classroom_typing',
-  mode: 'ROOM_TYPING',
-  floor: 2,
-  x: 1.52,
-  z: 10.55,
-  yaw: 0.35,
-  showLaptop: true,
-  whisperOnSpot:
-    'Trong phòng Tầng 2 có bóng người đang ngồi gõ máy tính... nó dừng tay quay sang CƯỜI rồi biến mất!',
-};
-
 /**
  * Executes all 22 psychological horror scares (Section 10):
  * - Seeded client-side atmospheric & uncanny office scares (flicker, reverse clock,
@@ -145,18 +134,21 @@ export class HorrorScareRunner {
 
   // One-shot / stateful uncanny triggers
   private triggeredOnce = new Set<string>();
-  private portraitWasSeen = false;
-  private portraitSwapped = false;
   private normalPortraitTex: THREE.Texture | null = null;
   private disturbedPortraitTex: THREE.Texture | null = null;
   private demonPortraitTex: THREE.Texture | null = null;
+  private originalPortraitTextures = new Map<string, THREE.Texture>();
   private activeMirrorFlashes = new Map<string, number>(); // mirrorId -> untilMs
-  private mirrorCooldowns = new Map<string, number>();
+  private mirrorDwellSec = new Map<string, number>();
+  private triggeredMirrors = new Set<string>();
   private activePortraitFlashes = new Map<string, number>(); // portraitId -> untilMs
-  private portraitCooldowns = new Map<string, number>();
+  private portraitDwellSec = new Map<string, number>();
+  private triggeredPortraits = new Set<string>();
   private chairWasSeen = false;
   private nextAmbientCheckAtMs = 0;
   private nextHauntCheckAtMs = 0;
+  private lastGhostAppearanceAtMs = -999_999;
+  private unseenHauntsByFloor = new Map<HorrorFloor, number>();
   private lastHauntSpotId = '';
   private jumpscareCounter = 0;
   private monitorHijacked = false;
@@ -171,16 +163,23 @@ export class HorrorScareRunner {
     this.rng = createHorrorRng(seed ^ 0x5f3759df);
     this.displayName = displayName || 'Bạn';
     this.triggeredOnce.clear();
-    this.portraitWasSeen = false;
-    this.portraitSwapped = false;
     this.chairWasSeen = false;
     this.monitorHijacked = false;
     this.activeMirrorFlashes.clear();
-    this.mirrorCooldowns.clear();
+    this.mirrorDwellSec.clear();
+    this.triggeredMirrors.clear();
     this.activePortraitFlashes.clear();
-    this.portraitCooldowns.clear();
-    this.nextAmbientCheckAtMs = performance.now() + 9_000;
-    this.nextHauntCheckAtMs = performance.now() + 6_500;
+    this.portraitDwellSec.clear();
+    this.triggeredPortraits.clear();
+    this.originalPortraitTextures.clear();
+    this.unseenHauntsByFloor.clear();
+    const now = performance.now();
+    this.lastGhostAppearanceAtMs = now;
+    this.nextAmbientCheckAtMs = now + 22_000;
+    this.nextHauntCheckAtMs =
+      now +
+      HORROR_CONFIG.haunts.firstCheckMinMs +
+      Math.floor(this.rng() * (HORROR_CONFIG.haunts.firstCheckMaxMs - HORROR_CONFIG.haunts.firstCheckMinMs));
     this.lastHauntSpotId = '';
     this.monsters.clearHaunts();
     void this.assets.loadTexture('/horror/textures/portrait-normal.webp').then((tex) => {
@@ -192,6 +191,22 @@ export class HorrorScareRunner {
     void this.assets.loadTexture('/horror/textures/portrait-demon.webp').then((tex) => {
       this.demonPortraitTex = tex;
     });
+  }
+
+  public getGazeDebugState(): {
+    triggeredMirrors: string[];
+    triggeredPortraits: string[];
+    activePortraitFlashes: string[];
+    mirrorDwell: Record<string, number>;
+    portraitDwell: Record<string, number>;
+  } {
+    return {
+      triggeredMirrors: Array.from(this.triggeredMirrors),
+      triggeredPortraits: Array.from(this.triggeredPortraits),
+      activePortraitFlashes: Array.from(this.activePortraitFlashes.keys()),
+      mirrorDwell: Object.fromEntries(this.mirrorDwellSec.entries()),
+      portraitDwell: Object.fromEntries(this.portraitDwellSec.entries()),
+    };
   }
 
   public setReducedFlashing(v: boolean): void {
@@ -234,6 +249,7 @@ export class HorrorScareRunner {
       }
 
       case 'corner_peek': {
+        this.lastGhostAppearanceAtMs = now;
         const px = typeof ev.x === 'number' ? ev.x : playerPos.x + 1.4;
         const pz = typeof ev.z === 'number' ? ev.z : playerPos.z - 4.2;
         this.monsters.triggerCornerPeek(ev.floor, px, pz, playerPos.x, playerPos.z);
@@ -246,6 +262,7 @@ export class HorrorScareRunner {
       }
 
       case 'corridor_dart_shadow': {
+        this.lastGhostAppearanceAtMs = now;
         const px = typeof ev.x === 'number' ? ev.x : 0.72;
         const pz = typeof ev.z === 'number' ? ev.z : Math.max(1.5, playerPos.z - 5.5);
         this.monsters.triggerCornerPeek(ev.floor, px, pz, playerPos.x, playerPos.z);
@@ -306,17 +323,20 @@ export class HorrorScareRunner {
 
       case 'portrait_face_shift':
       case 'portrait_jumpscare': {
-        this.applyPortraitSwap(floors, ev.floor, ev.scareId === 'portrait_jumpscare');
+        this.lastGhostAppearanceAtMs = now;
+        this.applyPortraitSwap(floors, ev.floor, true);
         this.audio.play('monster_spot', { channel: 'monster', volume: 0.9 });
         this.flashDecay = Math.max(this.flashDecay, 0.34);
         this.shakeDecay = Math.max(this.shakeDecay, 0.52);
-        this.showWhisper('Khung ảnh nhân viên vừa biến dạng — Quỷ Mắt Đỏ đứng ngay phía sau!', 3_600);
+        this.showWhisper('Khung ảnh nhân viên vừa biến dạng — Quỷ Mắt Đỏ đứng ngay phía sau!', 3_200);
         break;
       }
 
       case 'mirror_lag_wc':
       case 'mirror_jumpscare': {
-        this.mirrorGhostUntilMs = now + 3_200;
+        this.lastGhostAppearanceAtMs = now;
+        const durationMs = HORROR_CONFIG.gazeScares.mirrorEffectDurationMs;
+        this.mirrorGhostUntilMs = now + durationMs;
         const floorMirrors = HORROR_MIRRORS.filter((m) => m.floor === ev.floor);
         // Pick the closest mirror on this floor and spawn the REAL 3D Vietnamese Ghost standing BEHIND the player!
         let bestMirror: HorrorMirrorDef | null = null;
@@ -337,7 +357,7 @@ export class HorrorScareRunner {
             normalZ: bestMirror.normalZ,
             playerX: playerPos.x,
             playerZ: playerPos.z,
-            durationMs: 6_200,
+            durationMs,
             onTurnedAround: () => {
               this.audio.play('breath_eerie', { channel: 'monster', volume: 0.85 });
               this.showWhisper('Bạn quay phắt lại... nhưng sau lưng hoàn toàn trống rỗng!', 3_000);
@@ -370,7 +390,7 @@ export class HorrorScareRunner {
       }
 
       case 'f2_first_typing': {
-        this.spawnSeatedHaunt(F2_FIRST_VISIT_SPOT);
+        this.spawnSeatedHaunt(SEATED_HAUNT_SPOTS[3]!);
         break;
       }
 
@@ -528,18 +548,19 @@ export class HorrorScareRunner {
         }
       }
 
-      // Restore temporary portrait jumpscare flashes back to normal portrait
+      // Always restore expired portrait scare flashes cleanly back to their original normal photo!
       for (const [pid, pMat] of built.portraitMats.entries()) {
         const until = this.activePortraitFlashes.get(pid);
         if (until && now >= until) {
           this.activePortraitFlashes.delete(pid);
-          if (this.normalPortraitTex && !this.portraitSwapped) {
-            pMat.map = this.normalPortraitTex;
-            pMat.emissiveMap = null;
-            pMat.emissive.setHex(0x000000);
-            pMat.emissiveIntensity = 0;
-            pMat.needsUpdate = true;
+          const baseTex = this.originalPortraitTextures.get(pid) ?? this.normalPortraitTex;
+          if (baseTex) {
+            pMat.map = baseTex;
           }
+          pMat.emissiveMap = null;
+          pMat.emissive.setHex(0x000000);
+          pMat.emissiveIntensity = 0;
+          pMat.needsUpdate = true;
         }
       }
 
@@ -554,103 +575,155 @@ export class HorrorScareRunner {
       }
     }
 
-    // 2. Gaze-driven Mirror Jumpscares & Portrait Jumpscares across Floors 1, 2, 3!
+    // 2. Deterministic One-Shot Gaze-Dwell Scares for Mirrors & Portraits across Floors 1, 2, 3!
+    //    ZERO RNG: looking continuously at a mirror or framed portrait for the dwell duration ALWAYS triggers
+    //    its scare effect ONCE per run, after which the mirror/portrait reverts cleanly back to normal forever!
     const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     const camFlatFwd = new THREE.Vector3(camFwd.x, 0, camFwd.z).normalize();
+    const canEvaluateGaze =
+      !snapshot ||
+      (snapshot.phase !== 'BRIEFING' &&
+        snapshot.phase !== 'ESCAPED' &&
+        snapshot.phase !== 'CAUGHT' &&
+        !snapshot.progress.paused);
 
-    // 2a. Occasional Mirror Haunt: spawns the REAL 3D Vietnamese Ghost physically BEHIND the player's back
-    //     so the live planar Reflector mirror shows her looming over their shoulder (ZERO 2D image overlay)!
+    // 2a. Deterministic One-Shot Mirror Gaze Trigger -> real 3D Vietnamese Ghost behind player in live mirror, then reverts to normal!
     for (const mDef of HORROR_MIRRORS) {
-      if (mDef.floor !== playerFloor) continue;
-      const cdUntil = this.mirrorCooldowns.get(mDef.id) ?? 0;
-      if (now < cdUntil) continue;
+      if (mDef.floor !== playerFloor || !canEvaluateGaze) {
+        this.mirrorDwellSec.delete(mDef.id);
+        continue;
+      }
       const dx = mDef.x - camera.position.x;
       const dz = mDef.z - camera.position.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 0.35 || dist > 3.5) continue;
-      const dot = (dx * camFlatFwd.x + dz * camFlatFwd.z) / dist;
+      const dot = dist > 0.05 ? (dx * camFlatFwd.x + dz * camFlatFwd.z) / dist : 0;
       const side = (camera.position.x - mDef.x) * mDef.normalX + (camera.position.z - mDef.z) * mDef.normalZ;
-      if (dot > 0.78 && side > 0.15) {
-        this.mirrorCooldowns.set(mDef.id, now + 28_000);
-        if (this.rng() < 0.62) {
-          const gPos = this.monsters.triggerMirrorBehind({
-            floor: mDef.floor,
-            mirrorX: mDef.x,
-            mirrorZ: mDef.z,
-            normalX: mDef.normalX,
-            normalZ: mDef.normalZ,
-            playerX: camera.position.x,
-            playerZ: camera.position.z,
-            durationMs: 5_800,
-            onTurnedAround: () => {
-              this.audio.play('breath_eerie', { channel: 'monster', volume: 0.85 });
-              this.showWhisper('Bạn quay phắt lại... nhưng sau lưng hoàn toàn trống rỗng!', 3_000);
-            },
-          });
-          if (gPos) {
-            this.audio.play('breath_eerie', { channel: 'monster', volume: 0.92, pos: gPos });
-            this.audio.play('stinger_unease', { channel: 'monster', volume: 0.86, pos: gPos });
-            this.flashDecay = Math.max(this.flashDecay, 0.2);
-            this.shakeDecay = Math.max(this.shakeDecay, 0.38);
-            this.showWhisper('CÓ BÓNG QUỶ MẮT ĐỎ ĐỨNG NGAY SAU LƯNG BẠN TRONG GƯƠNG!', 3_400);
-          }
+      const lookingAtMirror =
+        dist >= 0.35 &&
+        dist <= 3.6 &&
+        dot > 0.78 &&
+        side > 0.15 &&
+        horrorLineOfSight(
+          mDef.floor,
+          camera.position.x,
+          camera.position.z,
+          mDef.x + mDef.normalX * 0.16,
+          mDef.z + mDef.normalZ * 0.16,
+        );
+
+      const step = stepOneShotGazeTrigger({
+        looking: lookingAtMirror,
+        alreadyTriggered: this.triggeredMirrors.has(mDef.id),
+        dwellSec: this.mirrorDwellSec.get(mDef.id) ?? 0,
+        dtSec,
+        thresholdSec: HORROR_CONFIG.gazeScares.mirrorDwellSec,
+      });
+
+      if (step.triggered) {
+        this.triggeredMirrors.add(mDef.id);
+        this.mirrorDwellSec.delete(mDef.id);
+        this.lastGhostAppearanceAtMs = now;
+        const durationMs = HORROR_CONFIG.gazeScares.mirrorEffectDurationMs;
+        this.mirrorGhostUntilMs = now + durationMs;
+        const gPos = this.monsters.triggerMirrorBehind({
+          floor: mDef.floor,
+          mirrorX: mDef.x,
+          mirrorZ: mDef.z,
+          normalX: mDef.normalX,
+          normalZ: mDef.normalZ,
+          playerX: camera.position.x,
+          playerZ: camera.position.z,
+          durationMs,
+          onTurnedAround: () => {
+            this.audio.play('breath_eerie', { channel: 'monster', volume: 0.85 });
+            this.showWhisper('Bạn quay phắt lại... nhưng sau lưng hoàn toàn trống rỗng!', 3_000);
+          },
+        });
+        if (gPos) {
+          this.audio.play('breath_eerie', { channel: 'monster', volume: 0.92, pos: gPos });
+          this.audio.play('stinger_unease', { channel: 'monster', volume: 0.86, pos: gPos });
+          this.flashDecay = Math.max(this.flashDecay, 0.2);
+          this.shakeDecay = Math.max(this.shakeDecay, 0.38);
+          this.showWhisper('CÓ BÓNG QUỶ MẮT ĐỎ ĐỨNG NGAY SAU LƯNG BẠN TRONG GƯƠNG!', 3_200);
         }
+      } else if (step.nextDwellSec > 0) {
+        this.mirrorDwellSec.set(mDef.id, step.nextDwellSec);
+      } else {
+        this.mirrorDwellSec.delete(mDef.id);
       }
     }
 
-    // 2b. Portrait Jumpscare flashes on F1/F2/F3 framed wall photos!
+    // 2b. Deterministic One-Shot Portrait Gaze Trigger -> shifts briefly to haunted photo then reverts cleanly back to original!
     const activeFloorBuilt = floors.get(playerFloor);
-    if (activeFloorBuilt && this.demonPortraitTex) {
+    const hauntedPortraitTex = this.demonPortraitTex ?? this.disturbedPortraitTex;
+    if (activeFloorBuilt && hauntedPortraitTex) {
       for (const pDef of HORROR_PORTRAITS) {
-        if (pDef.floor !== playerFloor) continue;
-        const cdUntil = this.portraitCooldowns.get(pDef.id) ?? 0;
-        if (now < cdUntil) continue;
+        if (pDef.floor !== playerFloor || !canEvaluateGaze) {
+          this.portraitDwellSec.delete(pDef.id);
+          continue;
+        }
         const dx = pDef.x - camera.position.x;
         const dz = pDef.z - camera.position.z;
         const dist = Math.hypot(dx, dz);
-        if (dist < 0.4 || dist > 3.8) continue;
-        const dot = (dx * camFlatFwd.x + dz * camFlatFwd.z) / dist;
-        if (dot > 0.78) {
-          this.portraitCooldowns.set(pDef.id, now + 28_000);
-          if (this.rng() < 0.6) {
-            const pMat = activeFloorBuilt.portraitMats.get(pDef.id);
-            if (pMat) {
-              pMat.map = this.demonPortraitTex;
-              pMat.emissiveMap = this.demonPortraitTex;
-              pMat.emissive.setHex(0xe8d4d4);
-              pMat.emissiveIntensity = 0.34;
-              pMat.needsUpdate = true;
-              this.activePortraitFlashes.set(pDef.id, now + 2_600);
-              this.audio.play('stinger_unease', {
-                channel: 'monster',
-                volume: 0.9,
-                pos: { x: pDef.x, y: HORROR_FLOOR_ELEVATION[pDef.floor] + pDef.yOffset, z: pDef.z },
-              });
-              this.flashDecay = Math.max(this.flashDecay, 0.32);
-              this.shakeDecay = Math.max(this.shakeDecay, 0.45);
-              this.showWhisper('KHUNG ẢNH NHÂN VIÊN VỪA BIẾN DẠNG — QUỶ MẮT ĐỎ ĐỨNG NGAY PHÍA SAU!', 3_200);
+        const dot = dist > 0.05 ? (dx * camFlatFwd.x + dz * camFlatFwd.z) / dist : 0;
+        const pNormalX = Math.sin(pDef.rotY);
+        const pNormalZ = Math.cos(pDef.rotY);
+        const side = (camera.position.x - pDef.x) * pNormalX + (camera.position.z - pDef.z) * pNormalZ;
+        const lookingAtPortrait =
+          dist >= 0.35 &&
+          dist <= 4.0 &&
+          dot > 0.78 &&
+          side > 0.08 &&
+          horrorLineOfSight(
+            pDef.floor,
+            camera.position.x,
+            camera.position.z,
+            pDef.x + pNormalX * 0.14,
+            pDef.z + pNormalZ * 0.14,
+          );
+
+        const step = stepOneShotGazeTrigger({
+          looking: lookingAtPortrait,
+          alreadyTriggered: this.triggeredPortraits.has(pDef.id),
+          dwellSec: this.portraitDwellSec.get(pDef.id) ?? 0,
+          dtSec,
+          thresholdSec: HORROR_CONFIG.gazeScares.portraitDwellSec,
+        });
+
+        if (step.triggered) {
+          const pMat = activeFloorBuilt.portraitMats.get(pDef.id);
+          if (pMat) {
+            this.triggeredPortraits.add(pDef.id);
+            this.portraitDwellSec.delete(pDef.id);
+            this.lastGhostAppearanceAtMs = now;
+            if (!this.originalPortraitTextures.has(pDef.id) && pMat.map) {
+              this.originalPortraitTextures.set(pDef.id, pMat.map);
             }
+            pMat.map = hauntedPortraitTex;
+            pMat.emissiveMap = hauntedPortraitTex;
+            pMat.emissive.setHex(0xe8d4d4);
+            pMat.emissiveIntensity = 0.34;
+            pMat.needsUpdate = true;
+            this.activePortraitFlashes.set(pDef.id, now + HORROR_CONFIG.gazeScares.portraitEffectDurationMs);
+            this.audio.play('stinger_unease', {
+              channel: 'monster',
+              volume: 0.9,
+              pos: { x: pDef.x, y: HORROR_FLOOR_ELEVATION[pDef.floor] + pDef.yOffset, z: pDef.z },
+            });
+            this.flashDecay = Math.max(this.flashDecay, 0.32);
+            this.shakeDecay = Math.max(this.shakeDecay, 0.45);
+            this.showWhisper('KHUNG ẢNH NHÂN VIÊN VỪA BIẾN DẠNG — QUỶ MẮT ĐỎ ĐỨNG NGAY PHÍA SAU!', 3_200);
           }
+        } else if (step.nextDwellSec > 0) {
+          this.portraitDwellSec.set(pDef.id, step.nextDwellSec);
+        } else {
+          this.portraitDwellSec.delete(pDef.id);
         }
       }
     }
 
     if (playerFloor === 3) {
       const f3 = floors.get(3);
-      // Portrait at (4.91, y+1.68, 13.5)
-      if (f3?.portraitMat && !this.portraitSwapped) {
-        const toPortrait = new THREE.Vector3(4.91 - camera.position.x, 0, 13.5 - camera.position.z);
-        const dist = toPortrait.length();
-        const dot =
-          dist > 0.1 ? toPortrait.normalize().dot(new THREE.Vector3(camFwd.x, 0, camFwd.z).normalize()) : 0;
-        if (dist < 4.5 && dot > 0.72) {
-          this.portraitWasSeen = true;
-        } else if (this.portraitWasSeen && dot < 0.15) {
-          // Player looked away — swap portrait silently!
-          this.applyPortraitSwap(floors);
-        }
-      }
-
       // Swivel chair at (1.55, y, 12.6): turns to stare at player while their back is turned!
       if (f3?.swivelChairSeat) {
         const toChair = new THREE.Vector3(1.55 - camera.position.x, 0, 12.6 - camera.position.z);
@@ -672,18 +745,13 @@ export class HorrorScareRunner {
     }
 
     if (playerFloor === 2) {
-      // FIRST TIME stepping onto Floor 2 -> guaranteed sighting of the ghost typing at laptop inside Phòng học Tầng 2!
-      if (!this.triggeredOnce.has('f2_first_visit_typing') && !this.monsters.isHauntActive()) {
-        this.triggeredOnce.add('f2_first_visit_typing');
-        this.spawnSeatedHaunt(F2_FIRST_VISIT_SPOT);
-      }
-
-      // Frosted glass shadow on F2 west corridor
+      // Frosted glass shadow on F2 west corridor (only after Doppelgänger trial starts/resolves)
       if (
         !this.triggeredOnce.has('frosted_glass_shadow') &&
         playerX < 1.25 &&
         playerZ >= 4.2 &&
-        playerZ <= 7.0
+        playerZ <= 7.0 &&
+        snapshot?.doppelganger?.stage === 'RESOLVED'
       ) {
         this.triggeredOnce.add('frosted_glass_shadow');
         this.frostedShadowUntilMs = now + 2_200;
@@ -695,10 +763,11 @@ export class HorrorScareRunner {
       }
     }
 
-    // 2c. Floor 1 & 2 Unseen Multi-Location Hauntings:
-    //     STRICTLY ONLY spawn when the player is NOT looking in that direction!
-    //     - Floor 1: 6 Unseen-Dart spots (bolting away when looked at!), Desk Head-Clutching ("vò đầu bứt tai" -> turn & SMILE), WC Laptop Typing!
-    //     - Floor 2: Occasional WC 2 Laptop Typing when main demon isn't actively chasing!
+    // 2c. Rare, High-Dread Floor 1 & 2 Unseen Multi-Location Hauntings:
+    //     STRICTLY capped per floor + gated by slow interval, low spawn roll, and global post-sighting quiet gap!
+    //     Never interrupts the Floor 2 Doppelgänger Trial!
+    const f2TrialActive =
+      playerFloor === 2 && snapshot?.doppelganger != null && snapshot.doppelganger.stage !== 'RESOLVED';
     if (
       snapshot &&
       snapshot.phase !== 'BRIEFING' &&
@@ -706,11 +775,30 @@ export class HorrorScareRunner {
       snapshot.phase !== 'CAUGHT' &&
       !snapshot.progress.paused &&
       !this.monsters.isHauntActive() &&
+      !f2TrialActive &&
       now >= this.nextHauntCheckAtMs &&
+      now - this.lastGhostAppearanceAtMs >= HORROR_CONFIG.haunts.globalQuietGapMs &&
       (playerFloor === 1 || (playerFloor === 2 && !snapshot.monster.visible))
     ) {
-      this.nextHauntCheckAtMs = now + 9_500 + Math.floor(this.rng() * 6_000);
-      this.trySpawnUnseenHaunt(playerFloor, camera.position.x, camera.position.z, camFlatFwd);
+      const floorCap =
+        playerFloor === 1 ? HORROR_CONFIG.haunts.maxUnseenFloor1 : HORROR_CONFIG.haunts.maxUnseenFloor2;
+      const usedOnFloor = this.unseenHauntsByFloor.get(playerFloor) ?? 0;
+      this.nextHauntCheckAtMs =
+        now +
+        HORROR_CONFIG.haunts.intervalMinMs +
+        Math.floor(this.rng() * (HORROR_CONFIG.haunts.intervalMaxMs - HORROR_CONFIG.haunts.intervalMinMs));
+      if (usedOnFloor < floorCap && this.rng() < HORROR_CONFIG.haunts.spawnChance) {
+        const spawned = this.trySpawnUnseenHaunt(
+          playerFloor,
+          camera.position.x,
+          camera.position.z,
+          camFlatFwd,
+        );
+        if (spawned) {
+          this.unseenHauntsByFloor.set(playerFloor, usedOnFloor + 1);
+          this.lastGhostAppearanceAtMs = now;
+        }
+      }
     }
 
     if (playerFloor === 1 && snapshot?.progress.breakerOn) {
@@ -737,7 +825,7 @@ export class HorrorScareRunner {
       !snapshot.progress.paused &&
       now >= this.nextAmbientCheckAtMs
     ) {
-      this.nextAmbientCheckAtMs = now + 24_000 + Math.floor(this.rng() * 18_000);
+      this.nextAmbientCheckAtMs = now + 34_000 + Math.floor(this.rng() * 22_000);
       const roll = this.rng();
       if (playerFloor === 1 && snapshot.progress.breakerOn && roll < 0.45) {
         this.audio.play('typing_phantom', {
@@ -796,34 +884,40 @@ export class HorrorScareRunner {
   public resetScareVisuals(floors: Map<HorrorFloor, HorrorBuiltFloor>): void {
     this.activeMirrorFlashes.clear();
     this.activePortraitFlashes.clear();
+    this.mirrorDwellSec.clear();
+    this.portraitDwellSec.clear();
     this.mirrorGhostUntilMs = 0;
-    this.portraitSwapped = false;
     this.whisperText = null;
     this.whisperUntilMs = 0;
     this.monsters.clearHaunts();
-    const blockUntil = performance.now() + 8_000;
-    for (const m of HORROR_MIRRORS) this.mirrorCooldowns.set(m.id, blockUntil);
-    for (const p of HORROR_PORTRAITS) this.portraitCooldowns.set(p.id, blockUntil);
+    const blockUntil = performance.now() + HORROR_CONFIG.haunts.globalQuietGapMs;
     this.nextHauntCheckAtMs = blockUntil;
+    this.lastGhostAppearanceAtMs = performance.now();
     for (const built of floors.values()) {
       for (const ov of built.mirrorOverlays.values()) {
         ov.mesh.visible = false;
         ov.mat.opacity = 0;
       }
-      if (this.normalPortraitTex) {
-        for (const pMat of built.portraitMats.values()) {
-          pMat.map = this.normalPortraitTex;
-          pMat.emissiveMap = null;
-          pMat.emissive.setHex(0x000000);
-          pMat.emissiveIntensity = 0;
-          pMat.needsUpdate = true;
+      for (const [pid, pMat] of built.portraitMats.entries()) {
+        const baseTex = this.originalPortraitTextures.get(pid) ?? this.normalPortraitTex;
+        if (baseTex) {
+          pMat.map = baseTex;
         }
+        pMat.emissiveMap = null;
+        pMat.emissive.setHex(0x000000);
+        pMat.emissiveIntensity = 0;
+        pMat.needsUpdate = true;
       }
     }
   }
 
   /** Picks an unseen spot (STRICTLY outside the player's current forward view!) to spawn a haunting apparition. */
-  private trySpawnUnseenHaunt(floor: HorrorFloor, px: number, pz: number, camFlatFwd: THREE.Vector3): void {
+  private trySpawnUnseenHaunt(
+    floor: HorrorFloor,
+    px: number,
+    pz: number,
+    camFlatFwd: THREE.Vector3,
+  ): boolean {
     const isOutOfView = (sx: number, sz: number, minD: number, maxD: number): boolean => {
       const dx = sx - px;
       const dz = sz - pz;
@@ -839,8 +933,9 @@ export class HorrorScareRunner {
       if (wcSpot && wcSpot.id !== this.lastHauntSpotId && isOutOfView(wcSpot.x, wcSpot.z, 2.2, 8.8)) {
         this.lastHauntSpotId = wcSpot.id;
         this.spawnSeatedHaunt(wcSpot);
+        return true;
       }
-      return;
+      return false;
     }
 
     // Floor 1: roll between seated desk/WC haunts (48%) and multi-spot unseen-dart sightings (52%)
@@ -853,7 +948,7 @@ export class HorrorScareRunner {
         const chosen = seatedCandidates[Math.floor(this.rng() * seatedCandidates.length)]!;
         this.lastHauntSpotId = chosen.id;
         this.spawnSeatedHaunt(chosen);
-        return;
+        return true;
       }
     }
 
@@ -867,7 +962,9 @@ export class HorrorScareRunner {
       const chosen = dartCandidates[Math.floor(this.rng() * dartCandidates.length)]!;
       this.lastHauntSpotId = chosen.id;
       this.spawnUnseenDartHaunt(chosen, px, pz);
+      return true;
     }
+    return false;
   }
 
   private spawnUnseenDartHaunt(spot: UnseenDartSpot, px: number, pz: number): void {
@@ -956,27 +1053,20 @@ export class HorrorScareRunner {
       : (this.disturbedPortraitTex ?? this.demonPortraitTex);
     if (!tex) return;
     const now = performance.now();
-    if (targetFloor) {
-      const built = floors.get(targetFloor);
-      if (built) {
-        for (const [pid, pMat] of built.portraitMats.entries()) {
-          pMat.map = tex;
-          pMat.emissiveMap = useDemon ? tex : null;
-          pMat.emissive.setHex(useDemon ? 0xe8d4d4 : 0x000000);
-          pMat.emissiveIntensity = useDemon ? 0.36 : 0;
-          pMat.needsUpdate = true;
-          if (useDemon) {
-            this.activePortraitFlashes.set(pid, now + 2_800);
-          }
-        }
+    const durationMs = HORROR_CONFIG.gazeScares.portraitEffectDurationMs;
+    const built = targetFloor ? floors.get(targetFloor) : floors.get(3);
+    if (!built) return;
+    for (const [pid, pMat] of built.portraitMats.entries()) {
+      if (!this.originalPortraitTextures.has(pid) && pMat.map) {
+        this.originalPortraitTextures.set(pid, pMat.map);
       }
-      return;
+      pMat.map = tex;
+      pMat.emissiveMap = useDemon ? tex : null;
+      pMat.emissive.setHex(useDemon ? 0xe8d4d4 : 0x000000);
+      pMat.emissiveIntensity = useDemon ? 0.36 : 0;
+      pMat.needsUpdate = true;
+      this.activePortraitFlashes.set(pid, now + durationMs);
     }
-    const f3 = floors.get(3);
-    if (!f3?.portraitMat) return;
-    this.portraitSwapped = true;
-    f3.portraitMat.map = tex;
-    f3.portraitMat.needsUpdate = true;
   }
 
   private hijackMonitorScreens(floors: Map<HorrorFloor, HorrorBuiltFloor>): void {

@@ -109,7 +109,7 @@ export function ReaderModal({ entry, onClose }: { entry: HorrorNotebookEntry; on
         </div>
         <div className="horror-btn-row">
           <button type="button" className="horror-btn horror-btn--cyan" onClick={onClose}>
-            Cất vào sổ tay [E / Esc]
+            Lưu vào Điện thoại [E / Esc]
           </button>
         </div>
       </div>

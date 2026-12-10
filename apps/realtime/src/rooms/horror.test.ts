@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   HORROR_CONFIG,
   HORROR_CORNER_PEEKS,
-  HORROR_F2_ROOMS,
+  HORROR_F3_ROOMS,
   getHorrorInteractable,
   type HorrorSnapshot,
 } from '@cozy/game-data';
@@ -13,7 +13,7 @@ import { HorrorRoom } from './horror.js';
 import { setDeps } from './base.js';
 
 describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bolting, Floor 3 Red Surge, Co-op)', () => {
-  it('enforces F1 key progression, F2 keypad -> T3 unlock, door bolting, and 3 F3 cursed servers -> rooftop unlock', () => {
+  it('enforces F1 key progression, F2 Doppelgänger trial + plot twist key -> T3 unlock, door bolting, F3 compass + keypad + 3 cursed servers -> rooftop unlock', () => {
     const puzzle = new HorrorPuzzleEngine(20261209);
     const mon = getHorrorInteractable(puzzle.solution.f1ClueMonitorId)!;
 
@@ -78,66 +78,141 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
     expect(foundKey.ok).toBe(true);
     expect(foundKey.pickupKind).toBe('stair_key');
 
-    // 5. Door bolting closes & bolts a Floor 2 room door in one [Q] action, then unbolts cleanly
+    // 5. Door bolting closes & bolts a Floor 3 room door in one [Q] action, then unbolts cleanly
     const boltRes = puzzle.boltDoor({
-      floor: 2,
-      playerX: 0.65,
-      playerZ: 4.1,
-      doorId: 'door_f2_empty',
+      floor: 3,
+      playerX: 1.45,
+      playerZ: 8.2,
+      doorId: 'door_f3_dev3',
     });
     expect(boltRes.ok).toBe(true);
     expect(boltRes.doorChanged?.open).toBe(false);
     expect(boltRes.doorChanged?.bolted).toBe(true);
-    expect(puzzle.getBoltedDoorSet(2).has('door_f2_empty')).toBe(true);
+    expect(puzzle.getBoltedDoorSet(3).has('door_f3_dev3')).toBe(true);
 
-    // 6. Floor 2 Brass Compass pickup
-    const compass = getHorrorInteractable('compass_f2_table')!;
-    const compRes = puzzle.interact({
+    // 6. Floor 2 Doppelgänger Observation Trial & Plot Twist -> Floor 3 Stair Key!
+    puzzle.enterFloor2Doppelganger(7_000);
+    expect(puzzle.doppelStage).toBe('OBSERVING_ONE');
+
+    // Player approaches Floor 2 classroom -> SMS arrives
+    const smsCue = puzzle.tickDoppelganger(8_500, [{ x: 0.72, z: 8.6 }]);
+    expect(smsCue).toBe('sms_arrived');
+    expect(puzzle.doppelStage).toBe('SMS_RECEIVED');
+
+    // After SMS duration -> Cutscene starts (second coworker walks up stairs into classroom)
+    const cutCue = puzzle.tickDoppelganger(8_500 + HORROR_CONFIG.doppelganger.smsHoldMs + 50, [
+      { x: 0.72, z: 8.6 },
+    ]);
+    expect(cutCue).toBe('cutscene_started');
+    expect(puzzle.doppelStage).toBe('CUTSCENE');
+
+    // After Cutscene -> Investigating both twins side by side
+    const invCue = puzzle.tickDoppelganger(
+      8_500 + HORROR_CONFIG.doppelganger.smsHoldMs + HORROR_CONFIG.doppelganger.cutsceneDurationMs + 100,
+      [{ x: 1.55, z: 9.6 }],
+    );
+    expect(invCue).toBe('investigating_started');
+    expect(puzzle.doppelStage).toBe('INVESTIGATING');
+
+    const realSide = puzzle.solution.f2FakeTwinSide === 'A' ? 'B' : 'A';
+    const wrongAccuse = puzzle.accuseDoppelganger({
       floor: 2,
+      side: realSide,
+      requestId: 'doppel-wrong-1',
+      nowMs: 20_000,
+    });
+    expect(wrongAccuse.ok).toBe(true);
+    expect(wrongAccuse.correct).toBe(false);
+    expect(wrongAccuse.restartFromStart).toBe(true);
+    expect(wrongAccuse.grantedFloor2Key).toBeFalsy();
+    expect(puzzle.doppelWrongGuesses).toBe(1);
+
+    // Correct accusation grants Floor 3 key & triggers the double-ghost plot twist!
+    const rightAccuse = puzzle.accuseDoppelganger({
+      floor: 2,
+      side: puzzle.solution.f2FakeTwinSide,
+      requestId: 'doppel-right-1',
+      nowMs: 22_000,
+    });
+    expect(rightAccuse.ok).toBe(true);
+    expect(rightAccuse.grantedFloor2Key).toBe(true);
+    expect(puzzle.hasFloor2Key).toBe(true);
+    expect(puzzle.doppelStage).toBe('TWIST_REVEAL');
+
+    // After twist laugh -> both ghosts vanish (RESOLVED)
+    const vanishCue = puzzle.tickDoppelganger(22_000 + HORROR_CONFIG.doppelganger.twistDurationMs + 100, [
+      { x: 1.55, z: 9.6 },
+    ]);
+    expect(vanishCue).toBe('twist_vanished');
+    expect(puzzle.doppelStage).toBe('RESOLVED');
+
+    // Unlocking door_f2_stair_t3 with Floor 2 Key succeeds!
+    const unlockT3 = puzzle.interact({
+      floor: 2,
+      playerX: 1.24,
+      playerZ: 6.45,
+      targetId: 'door_f2_stair_t3',
+      requestId: 'req-unlock-t3-stair',
+      displayName: 'Tester',
+      hasStairKey: true,
+      hasFloor2Key: true,
+      hasFlashlight: true,
+      nowMs: 30_000,
+    });
+    expect(unlockT3.ok).toBe(true);
+    expect(puzzle.f2StairUnlocked).toBe(true);
+    expect(puzzle.doorStates.get('door_f2_stair_t3')?.locked).toBe(false);
+
+    // 7. Relocated Floor 3 Brass Compass pickup
+    const compass = getHorrorInteractable('compass_f3_table')!;
+    const compRes = puzzle.interact({
+      floor: 3,
       playerX: compass.standX,
       playerZ: compass.standZ,
       targetId: compass.id,
       requestId: 'req-compass-1',
       displayName: 'Tester',
       hasStairKey: true,
+      hasFloor2Key: true,
       hasFlashlight: true,
-      nowMs: 7000,
+      nowMs: 32_000,
     });
     expect(compRes.ok).toBe(true);
     expect(compRes.pickupKind).toBe('compass');
 
-    // 7. Floor 2 Keypad locks out after 3 wrong guesses, then unlocks door_f2_stair_t3!
-    const kp = getHorrorInteractable('keypad_floor2_t3')!;
+    // 8. Relocated Floor 3 Keypad locks out after 3 wrong guesses, then unlocks door_f3_rooftop_gate!
+    const kp = getHorrorInteractable('keypad_floor3_roof')!;
     const wrongCode = puzzle.solution.rooftopCode === '0000' ? '1111' : '0000';
     for (let i = 1; i <= HORROR_CONFIG.keypad.maxWrong; i++) {
       const r = puzzle.submitKeypad({
-        floor: 2,
+        floor: 3,
         playerX: kp.standX,
         playerZ: kp.standZ,
         code: wrongCode,
         requestId: `kp-wrong-${i}`,
-        nowMs: 10_000 + i * 1000,
+        nowMs: 34_000 + i * 1000,
       });
       expect(r.unlocked).toBe(false);
       if (i === HORROR_CONFIG.keypad.maxWrong) expect(r.lockedOut).toBe(true);
     }
     const afterLockout = puzzle.submitKeypad({
-      floor: 2,
+      floor: 3,
       playerX: kp.standX,
       playerZ: kp.standZ,
       code: puzzle.solution.rooftopCode,
       requestId: 'kp-right-after',
-      nowMs: 50_000,
+      nowMs: 80_000,
     });
     expect(afterLockout.unlocked).toBe(true);
-    expect(puzzle.f2StairUnlocked).toBe(true);
-    expect(puzzle.doorStates.get('door_f2_stair_t3')?.locked).toBe(false);
+    expect(puzzle.rooftopUnlocked).toBe(true);
+    expect(puzzle.doorStates.get('door_f3_rooftop_gate')?.locked).toBe(false);
 
-    // 8. Floor 3: shutting down all 3 cursed servers (including last-room main server) unlocks door_f3_rooftop_gate!
+    // 9. Floor 3: shutting down all 3 cursed servers (including last-room main server) also repairs server & unlocks rooftop!
+    const puzzleServers = new HorrorPuzzleEngine(20261209);
     const cursedIds = ['cursed_server_back', 'cursed_server_dev', 'cursed_server_exec'];
     cursedIds.forEach((cid, idx) => {
       const srv = getHorrorInteractable(cid)!;
-      const res = puzzle.interact({
+      const res = puzzleServers.interact({
         floor: 3,
         playerX: srv.standX,
         playerZ: srv.standZ,
@@ -151,13 +226,13 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
       expect(res.ok).toBe(true);
       if (idx < 2) {
         expect(res.progressStep).toBe('cursed_server_down');
-        expect(puzzle.rooftopUnlocked).toBe(false);
+        expect(puzzleServers.rooftopUnlocked).toBe(false);
       } else {
         expect(res.progressStep).toBe('rooftop_unlocked');
-        expect(puzzle.serverRepaired).toBe(true);
+        expect(puzzleServers.serverRepaired).toBe(true);
         expect(res.notebookEntry?.id).toBe('log_f3_main_server_truth');
-        expect(puzzle.rooftopUnlocked).toBe(true);
-        expect(puzzle.doorStates.get('door_f3_rooftop_gate')?.open).toBe(true);
+        expect(puzzleServers.rooftopUnlocked).toBe(true);
+        expect(puzzleServers.doorStates.get('door_f3_rooftop_gate')?.open).toBe(true);
       }
     });
 
@@ -241,11 +316,11 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
     expect(puzzle.demonSealed).toBe(true);
   });
 
-  it('runs Floor 1 zero-chase Corner-Peek & Flee, Floor 2 Compass 5s + Bolted Door Pounding, and Floor 3 Blood-Red Surge', () => {
+  it('runs Floor 1 zero-chase Corner-Peek & Flee, Floor 2 dormant Doppelgänger mode, and Floor 3 Compass 5s + Pounding + Blood-Red Surge', () => {
     const ai = new HorrorAiEngine(42);
     const emptyClosed = new Set<string>();
 
-    // --- FLOOR 1: ZERO CHASE, Corner-Peek & Flee ---
+    // --- FLOOR 1: ZERO CHASE, Calm Grace Period + Rare Corner-Peek & Flee ---
     ai.enterFloor1PeekMode(1000);
     const peek = HORROR_CORNER_PEEKS[0]!;
     const pF1: HorrorAiPlayerView = {
@@ -260,9 +335,21 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
       safeUntilMs: 0,
       caught: false,
     };
+    // During initial 18s grace period, ghost stays dormant so spawn isn't spammed
+    ai.tick({
+      dtSec: 0.1,
+      nowMs: 6_000,
+      players: new Map([['s1', pF1]]),
+      closedDoors: emptyClosed,
+      blackoutActive: false,
+      roofChaseActive: false,
+    });
+    expect(ai.state).toBe('DORMANT');
+
+    // After grace period expires, first corner peek triggers cleanly
     const outPeekSpawn = ai.tick({
       dtSec: 0.1,
-      nowMs: 6000,
+      nowMs: 20_000,
       players: new Map([['s1', pF1]]),
       closedDoors: emptyClosed,
       blackoutActive: false,
@@ -275,7 +362,7 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
     const lookYaw = Math.atan2(-(ai.x - pF1.x), -(ai.z - pF1.z));
     const outPeekSpotted = ai.tick({
       dtSec: 0.1,
-      nowMs: 6200,
+      nowMs: 20_200,
       players: new Map([['s1', { ...pF1, yaw: lookYaw }]]),
       closedDoors: emptyClosed,
       blackoutActive: false,
@@ -285,14 +372,41 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
     expect(outPeekSpotted.caughtSessionId).toBeNull();
     expect(ai.state).toBe('FLEEING');
 
-    // --- FLOOR 2: Brass Compass 5s Warning + Bolted Door Pounding ---
-    ai.enterFloor2CompassMode(10_000);
-    // Player is inside f2_classroom (safe room) while demon targets f2_empty!
-    const safeRoom = HORROR_F2_ROOMS.find((r) => r.id === 'f2_classroom')!;
-    const demonRoom = HORROR_F2_ROOMS.find((r) => r.id === 'f2_empty')!;
-    const pF2: HorrorAiPlayerView = {
+    // --- FLOOR 2 (NORMAL): Dormant so Doppelgänger trial & plot twist play cleanly without demon chase! ---
+    ai.enterFloor2DoppelgangerMode();
+    const pF2Normal: HorrorAiPlayerView = {
       sessionId: 's1',
       floor: 2,
+      x: 1.55,
+      z: 9.6,
+      yaw: 0,
+      crouching: false,
+      flashlightOn: true,
+      hidingSpotId: null,
+      safeUntilMs: 0,
+      caught: false,
+    };
+    const outF2Dormant = ai.tick({
+      dtSec: 0.1,
+      nowMs: 47_000,
+      players: new Map([['s1', pF2Normal]]),
+      closedDoors: emptyClosed,
+      boltedDoors: emptyClosed,
+      blackoutActive: false,
+      roofChaseActive: false,
+    });
+    expect(ai.state).toBe('DORMANT');
+    expect(outF2Dormant.compassAlarm).toBe(false);
+    expect(outF2Dormant.caughtSessionId).toBeNull();
+
+    // --- FLOOR 3: Relocated Brass Compass Calm Exploration + 5s Warning + Bolted Door Pounding ---
+    ai.enterFloor3CompassMode(30_000);
+    // Player is inside f3_front (safe room) while demon targets f3_dev3!
+    const safeRoom = HORROR_F3_ROOMS.find((r) => r.id === 'f3_front')!;
+    const demonRoom = HORROR_F3_ROOMS.find((r) => r.id === 'f3_dev3')!;
+    const pF3: HorrorAiPlayerView = {
+      sessionId: 's1',
+      floor: 3,
       x: safeRoom.demonSpawnX,
       z: safeRoom.demonSpawnZ,
       yaw: 0,
@@ -302,11 +416,11 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
       safeUntilMs: 0,
       caught: false,
     };
-    // Trigger WARNING
+    // Trigger WARNING after firstWarningMs (16s)
     const outAlarm = ai.tick({
       dtSec: 0.1,
-      nowMs: 18_000,
-      players: new Map([['s1', pF2]]),
+      nowMs: 47_000,
+      players: new Map([['s1', pF3]]),
       closedDoors: new Set([safeRoom.doorId]),
       boltedDoors: new Set([safeRoom.doorId]),
       blackoutActive: false,
@@ -314,13 +428,14 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
     });
     expect(outAlarm.compassAlarm).toBe(true);
     expect(ai.compassState).toBe('WARNING');
+    expect(ai.getCompassSnapshot(3, 47_100).state).toBe('WARNING');
 
-    // Force target room to f2_empty while player is bolted inside f2_classroom -> enters POUNDING after 5s!
+    // Force target room to f3_dev3 while player is bolted inside f3_front -> enters POUNDING after 5s!
     ai.compassTargetRoom = demonRoom;
     const outPound = ai.tick({
       dtSec: 0.1,
-      nowMs: 23_100,
-      players: new Map([['s1', pF2]]),
+      nowMs: 52_100,
+      players: new Map([['s1', pF3]]),
       closedDoors: new Set([safeRoom.doorId]),
       boltedDoors: new Set([safeRoom.doorId]),
       blackoutActive: false,
@@ -334,8 +449,8 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
     // After 6s of pounding, demon leaves and compass returns to CALM!
     ai.tick({
       dtSec: 0.1,
-      nowMs: 29_500,
-      players: new Map([['s1', pF2]]),
+      nowMs: 58_500,
+      players: new Map([['s1', pF3]]),
       closedDoors: new Set([safeRoom.doorId]),
       boltedDoors: new Set([safeRoom.doorId]),
       blackoutActive: false,
@@ -345,9 +460,9 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
     expect(ai.state).toBe('DORMANT');
 
     // --- FLOOR 3: Blood-Red Surge detects active flashlight in the open ---
-    ai.wakeOnFloor(3, 40_000, { x: 0.85, z: 1.8 });
+    ai.enterFloor3CompassMode(70_000);
     ai.redSurgeState = 'ACTIVE';
-    ai.redSurgePhaseUntilMs = 55_000;
+    ai.redSurgePhaseUntilMs = 85_000;
     const pF3Dark: HorrorAiPlayerView = {
       sessionId: 's1',
       floor: 3,
@@ -364,19 +479,19 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
     };
     ai.tick({
       dtSec: 0.1,
-      nowMs: 41_000,
+      nowMs: 71_000,
       players: new Map([['s1', pF3Dark]]),
       closedDoors: emptyClosed,
       boltedDoors: emptyClosed,
       blackoutActive: false,
       roofChaseActive: false,
     });
-    expect(ai.state).toBe('PATROL'); // Dark & crouched -> safe during Blood-Red Surge!
+    expect(ai.state).toBe('DORMANT'); // Dark & crouched -> safe during Blood-Red Surge!
 
     // Turn flashlight ON during Blood-Red Surge -> immediately spotted & chased!
     const outSurgeSpot = ai.tick({
       dtSec: 0.1,
-      nowMs: 41_200,
+      nowMs: 71_200,
       players: new Map([['s1', { ...pF3Dark, flashlightOn: true }]]),
       closedDoors: emptyClosed,
       boltedDoors: emptyClosed,
@@ -387,10 +502,10 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
     expect(ai.state).toBe('CHASE');
 
     // --- ENRAGED SEAL DESCENT on Floor 2: bypasses calm Compass cycle & relentlessly pursues + smashes bolted doors faster! ---
-    ai.enterEnragedSealDescent(2, 60_000, { x: 0.68, z: 8.2 });
+    ai.enterEnragedSealDescent(2, 90_000, { x: 0.68, z: 8.2 });
     expect(ai.enragedMode).toBe(true);
     expect(ai.getMonsterSnapshot(2, 0.68, 8.2).enraged).toBe(true);
-    expect(ai.getCompassSnapshot(2, 60_100).state).toBe('INTERFERENCE');
+    expect(ai.getCompassSnapshot(2, 90_100).state).toBe('INTERFERENCE');
     const pF2Descent: HorrorAiPlayerView = {
       sessionId: 's1',
       floor: 2,
@@ -405,7 +520,7 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
     };
     const outEnragedMove = ai.tick({
       dtSec: 0.1,
-      nowMs: 61_500,
+      nowMs: 91_500,
       players: new Map([['s1', pF2Descent]]),
       closedDoors: new Set(['door_f2_wc2']),
       boltedDoors: new Set(['door_f2_wc2']),
@@ -616,6 +731,150 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
         } catch {
           /* ignore */
         }
+      }
+      await server.gracefullyShutdown(false);
+    }
+  });
+
+  it('restarts the entire run from Floor 1 when choosing the wrong Floor 2 Doppelgänger twin', async () => {
+    const { createServer } = await import('node:http');
+    const { Server } = await import('@colyseus/core');
+    const { WebSocketTransport } = await import('@colyseus/ws-transport');
+    const { Client } = await import('colyseus.js');
+    const { DEFAULT_APPEARANCE } = await import('@cozy/game-data');
+
+    const roomKey = 'solo:doppel_reset_u1';
+    const tickets = new Map<string, string>();
+    tickets.set(
+      'horror:entry:doppel_reset_u1',
+      JSON.stringify({ mode: 'solo', roomKey, lobbyCode: null, partyId: null }),
+    );
+    const redisMock = {
+      getdel: vi.fn(async (key: string) => {
+        const val = tickets.get(key) ?? null;
+        tickets.delete(key);
+        return val;
+      }),
+      hset: vi.fn(async () => 1),
+      hdel: vi.fn(async () => 1),
+      hgetall: vi.fn(async () => ({})),
+    };
+    const createdRooms: HorrorRoom[] = [];
+    setDeps({
+      api: {
+        session: async (token: string) => ({
+          userId: token,
+          displayName: 'Tester Reset',
+          role: 'player',
+          statusText: '',
+          fame: 0,
+          appearance: { ...DEFAULT_APPEARANCE },
+          muted: [],
+        }),
+        horrorStart: vi.fn(async () => ({
+          runId: 'run_doppel_reset',
+          seed: 424242,
+          startedAt: new Date().toISOString(),
+        })),
+        horrorComplete: vi.fn(),
+        horrorAbandon: vi.fn(async () => ({ ok: true })),
+        postTelemetry: vi.fn(async () => ({ ok: true })),
+      } as never,
+      redis: redisMock as never,
+    });
+
+    const http = createServer();
+    const server = new Server({
+      transport: new WebSocketTransport({ server: http }),
+      greet: false,
+      gracefullyShutdown: false,
+    });
+    class TestResetHorrorRoom extends HorrorRoom {
+      override onCreate(opts: Parameters<HorrorRoom['onCreate']>[0]) {
+        super.onCreate(opts);
+        createdRooms.push(this);
+      }
+    }
+    server.define('horror', TestResetHorrorRoom).filterBy(['roomKey']);
+    let conn: Awaited<ReturnType<InstanceType<typeof Client>['joinOrCreate']>> | null = null;
+
+    try {
+      await server.listen(0, '127.0.0.1');
+      const addr = http.address() as { port: number };
+      const ws = `ws://127.0.0.1:${addr.port}`;
+
+      const events: {
+        latestSnap: HorrorSnapshot | null;
+        caughtEv: { restartFromStart?: boolean; checkpointFloor?: number } | null;
+        respawnEv: { floor?: number; resetRun?: boolean } | null;
+      } = { latestSnap: null, caughtEv: null, respawnEv: null };
+
+      conn = await new Client(ws).joinOrCreate('horror', {
+        token: 'doppel_reset_u1',
+        roomKey,
+        mode: 'solo',
+      });
+      conn.onMessage('horror:snapshot', (s) => {
+        events.latestSnap = s as HorrorSnapshot;
+      });
+      conn.onMessage('horror:caught', (ev) => {
+        events.caughtEv = ev as { restartFromStart?: boolean; checkpointFloor?: number };
+      });
+      conn.onMessage('horror:respawn', (ev) => {
+        events.respawnEv = ev as { floor?: number; resetRun?: boolean };
+      });
+      conn.onMessage('*', () => undefined);
+
+      conn.send('horror:begin', {});
+      await expect.poll(() => events.latestSnap?.phase).toBe('FLOOR1_QUIET');
+      const activeRoom = createdRooms[0] ?? null;
+      expect(activeRoom).not.toBeNull();
+
+      // Stage player on Floor 2 in INVESTIGATING phase with Floor 1 progress completed
+      const rAny = activeRoom as unknown as {
+        checkpointFloor: number;
+        sharedHasStairKey: boolean;
+        puzzle: HorrorPuzzleEngine;
+        playersRuntime: Map<string, { floor: number; hasStairKey: boolean }>;
+      };
+      rAny.checkpointFloor = 2;
+      rAny.sharedHasStairKey = true;
+      rAny.puzzle.breakerOn = true;
+      rAny.puzzle.f1StairUnlocked = true;
+      rAny.puzzle.doppelStage = 'INVESTIGATING';
+      for (const rt of rAny.playersRuntime.values()) {
+        rt.floor = 2;
+        rt.hasStairKey = true;
+      }
+
+      // Accuse the WRONG twin -> must emit restartFromStart caught event!
+      const wrongSide = rAny.puzzle.solution.f2FakeTwinSide === 'A' ? 'B' : 'A';
+      conn.send('horror:doppel_accuse', { side: wrongSide, requestId: 'wrong-reset-req-1' });
+      await expect.poll(() => events.caughtEv?.restartFromStart).toBe(true);
+      expect(events.caughtEv?.checkpointFloor).toBe(1);
+
+      // Wait for automatic respawn back to Floor 1 from scratch!
+      await expect.poll(() => events.respawnEv?.resetRun, { timeout: 5_000 }).toBe(true);
+      expect(events.respawnEv?.floor).toBe(1);
+      await expect
+        .poll(() => {
+          const s = events.latestSnap;
+          return (
+            s &&
+            s.phase === 'FLOOR1_QUIET' &&
+            s.floor === 1 &&
+            s.player.hasStairKey === false &&
+            s.player.hasFloor2Key === false &&
+            s.progress.breakerOn === false &&
+            s.doppelganger?.stage === 'IDLE'
+          );
+        })
+        .toBe(true);
+    } finally {
+      try {
+        await conn?.leave();
+      } catch {
+        /* ignore */
       }
       await server.gracefullyShutdown(false);
     }

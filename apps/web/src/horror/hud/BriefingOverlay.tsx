@@ -178,8 +178,8 @@ export function BriefingOverlay({
         </h1>
         <p className="horror-lead">
           {isCoopRoom
-            ? 'Tối nay cả đội (1–4 người) phải lên Phòng cuối Tầng 3 sửa Server bị sập. Mới vào bạn chỉ có sẵn Đèn pin — hãy tự nhặt từng món đồ, đọc những lá thư bí ẩn vạch trần sự thật công ty. Lên tới Sân Thượng: nhảy qua nhà hàng xóm cầu cứu, HOẶC tìm Lá Bùa Cổ nghe cuộc gọi Chú Ba Thầy Bùa quay ngược xuống WC Tầng 2 phong ấn Quỷ Mắt Đỏ đang cuồng nộ!'
-            : 'Tối nay bạn phải lên Phòng cuối Tầng 3 sửa Server bị sập, nhưng từng lá thư và lời nhắn của Quỷ Mắt Đỏ dần phơi bày bí mật đen tối của công ty. Mới vào bạn chỉ có sẵn Đèn pin — tự thu thập từng vật phẩm, sinh tồn đến Sân Thượng nhảy qua nhà hàng xóm cầu cứu, HOẶC tìm Lá Bùa Cổ nghe cuộc gọi Chú Ba quay ngược xuống WC Tầng 2 phong ấn nó vĩnh viễn!'}
+            ? 'Tối nay cả đội (1–4 người) phải lên Phòng cuối Tầng 3 sửa Server bị sập. Mới vào bạn chỉ có sẵn Điện thoại (kèm đèn pin camera & hộp thư) — tự nhặt từng món đồ, đọc lá thư bí ẩn và tiến lên Sân Thượng: nhảy qua nhà hàng xóm cầu cứu, HOẶC tìm Lá Bùa Cổ nghe cuộc gọi Chú Ba Thầy Bùa quay ngược xuống WC Tầng 2 phong ấn Quỷ Mắt Đỏ!'
+            : 'Tối nay bạn phải lên Phòng cuối Tầng 3 sửa Server bị sập, nhưng từng tin nhắn và lá thư của Quỷ Mắt Đỏ dần phơi bày bí mật đen tối của công ty. Mới vào bạn có sẵn Điện thoại (đèn pin camera, tin nhắn, hồ sơ & la bàn) — sinh tồn đến Sân Thượng nhảy qua nhà hàng xóm cầu cứu, HOẶC tìm Lá Bùa Cổ nghe cuộc gọi Chú Ba quay ngược xuống WC Tầng 2 phong ấn nó vĩnh viễn!'}
         </p>
 
         <div className="horror-warning-box" role="note">
@@ -238,9 +238,9 @@ export function BriefingOverlay({
             </div>
 
             <div style={{ marginTop: 8, fontSize: '0.74rem', color: '#94a3b8', lineHeight: 1.5 }}>
-              <strong>Điều khiển:</strong> WASD · Shift chạy · C cúi · F đèn pin · R thay pin · E mở cửa /
-              tương tác / cứu đồng đội · <strong>Q chốt khóa cửa chặn Quỷ</strong> · 1–4 bộ đàm · Tab sổ tay ·
-              Esc menu.
+              <strong>Điều khiển:</strong> WASD · Shift chạy · C cúi · <strong>F đèn pin điện thoại</strong> ·
+              R sạc pin · <strong>P / Tab cầm điện thoại lên</strong> (Tin nhắn, Hồ sơ, La bàn) · E mở cửa /
+              tương tác · <strong>Q chốt khóa cửa</strong> · 1–4 bộ đàm · Esc menu.
             </div>
           </div>
 

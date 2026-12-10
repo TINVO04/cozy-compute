@@ -8,15 +8,23 @@ import {
   Footprints,
   KeyRound,
   Lock,
+  MessageSquare,
   MousePointerClick,
   PhoneCall,
   Radio,
   ScrollText,
+  Smartphone,
   Sparkles,
   Zap,
 } from 'lucide-react';
-import { HORROR_QUICK_CHATS, HORROR_STORY_LETTERS, type HorrorSnapshot } from '@cozy/game-data';
+import {
+  HORROR_CONFIG,
+  HORROR_QUICK_CHATS,
+  HORROR_STORY_LETTERS,
+  type HorrorSnapshot,
+} from '@cozy/game-data';
 import type { InteractionPrompt } from '../interaction';
+import type { HorrorPhoneTab } from './PhoneOverlay';
 
 const FLOOR_NAMES: Record<number, string> = {
   1: 'Tầng 1 · Sảnh SIED & Pantry',
@@ -40,9 +48,11 @@ export function HorrorHudOverlay({
   pointerLocked,
   anyModalOpen,
   spectatingName,
+  unreadPhoneCount = 0,
   onRequestLock,
   onSpectateCycle,
   onAckUncleCall,
+  onOpenPhone,
 }: {
   snapshot: HorrorSnapshot | null;
   prompt: InteractionPrompt | null;
@@ -51,9 +61,11 @@ export function HorrorHudOverlay({
   pointerLocked: boolean;
   anyModalOpen: boolean;
   spectatingName: string | null;
+  unreadPhoneCount?: number;
   onRequestLock: () => void;
   onSpectateCycle: (dir: 1 | -1) => void;
   onAckUncleCall?: () => void;
+  onOpenPhone?: (tab?: HorrorPhoneTab) => void;
 }) {
   if (!snapshot || snapshot.phase === 'BRIEFING') return null;
   if (snapshot.phase === 'ESCAPED') {
@@ -90,15 +102,18 @@ export function HorrorHudOverlay({
   const batteryPct = Math.round((snapshot.player.batteryRatio ?? 0) * 100);
 
   const compass = snapshot.compass;
+  const doppel = snapshot.doppelganger;
+  const isDoppelSms = snapshot.floor === 2 && doppel?.stage === 'SMS_RECEIVED';
+  const isDoppelCutscene = snapshot.floor === 2 && doppel?.stage === 'CUTSCENE';
+  const isDoppelTwist = snapshot.floor === 2 && doppel?.stage === 'TWIST_REVEAL';
+  // Only float the urgent Compass widget during active alerts; calm exploration stays tidy inside the Phone's Radar app!
   const showCompassHud =
     !isSpectating &&
+    !anyModalOpen &&
     compass &&
-    ((snapshot.floor === 2 &&
-      (snapshot.player.hasCompass ||
-        compass.state === 'WARNING' ||
-        compass.state === 'HUNTING' ||
-        compass.state === 'POUNDING')) ||
-      (snapshot.floor === 3 && snapshot.player.hasCompass));
+    ((snapshot.floor === 3 &&
+      (compass.state === 'WARNING' || compass.state === 'HUNTING' || compass.state === 'POUNDING')) ||
+      (snapshot.floor === 4 && snapshot.player.hasCompass && compass.state === 'INTERFERENCE'));
 
   // Relative compass needle rotation (0 deg = straight ahead of player camera!)
   let needleDeg = 0;
@@ -141,23 +156,23 @@ export function HorrorHudOverlay({
       tone: 'warn',
       text: `🩸 SẮP QUÉT ĐÈN ĐỎ MÁU (${surgeSec}s) — CHUẨN BỊ TẮT ĐÈN [F] & CHỐT CỬA [Q]!`,
     };
-  } else if (snapshot.floor === 2 && compass?.state === 'WARNING') {
+  } else if (snapshot.floor === 3 && compass?.state === 'WARNING') {
     urgentBanner = {
       tone: 'warn',
-      text: `🧭 LA BÀN BÁO ĐỘNG: Quỷ Mắt Đỏ sắp hiện ở [${compass.targetRoomLabel ?? 'Phòng Tầng 2'}] sau ${compassSec}s — CHẠY PHÒNG KHÁC & CHỐT CỬA [Q]!`,
+      text: `🧭 LA BÀN BÁO ĐỘNG: Quỷ Mắt Đỏ sắp hiện ở [${compass.targetRoomLabel ?? 'Phòng Tầng 3'}] sau ${compassSec}s — CHẠY PHÒNG KHÁC & CHỐT CỬA [Q]!`,
     };
   } else if (
-    (snapshot.floor === 2 && compass?.state === 'POUNDING') ||
+    (snapshot.floor === 3 && compass?.state === 'POUNDING') ||
     snapshot.monster.state === 'POUNDING'
   ) {
     urgentBanner = {
       tone: 'pound',
       text: `🚪 QUỶ MẮT ĐỎ ĐANG ĐẬP CỬA RẦM RẦM${compass?.countdownMs ? ` (${compassSec}s)` : ''} — GIỮ CHỐT KHÓA, ĐỪNG MỞ CỬA!`,
     };
-  } else if (snapshot.floor === 2 && compass?.state === 'HUNTING') {
+  } else if (snapshot.floor === 3 && compass?.state === 'HUNTING') {
     urgentBanner = {
       tone: 'blood',
-      text: `🔴 QUỶ MẮT ĐỎ ĐANG LÙNG SỤC TẦNG 2 — CHẠY SANG PHÒNG KHÁC & CHỐT CỬA [Q] NGAY!`,
+      text: `🔴 QUỶ MẮT ĐỎ ĐANG LÙNG SỤC TẦNG 3 — CHẠY SANG PHÒNG KHÁC & CHỐT CỬA [Q] NGAY!`,
     };
   } else if (snapshot.floor === 4) {
     const roofPoundMs = snapshot.progress.roofDoorPoundRemainingMs ?? 0;
@@ -199,8 +214,58 @@ export function HorrorHudOverlay({
     <div className="horror-hud" aria-live="polite">
       {isLocker ? <div className="horror-hiding-slats" aria-hidden="true" /> : null}
       {isDowned ? <div className="horror-downed-vignette" aria-hidden="true" /> : null}
-      {surgeState === 'ACTIVE' || sealDescentActive ? (
+      {surgeState === 'ACTIVE' || sealDescentActive || isDoppelTwist ? (
         <div className="horror-surge-vignette" aria-hidden="true" />
+      ) : null}
+
+      {/* Floor 2 Doppelgänger Cutscene Cinema Bars & Subtitle */}
+      {isDoppelCutscene ? (
+        <>
+          <div className="horror-cinema-bar horror-cinema-bar--top" aria-hidden="true" />
+          <div className="horror-cinema-bar horror-cinema-bar--bottom" aria-hidden="true" />
+          <div className="horror-cinema-sub" role="status">
+            Tiếng bước chân từ cầu thang vang lên... <strong>Anh Hoàng Tuấn</strong> bước vào Phòng học — đối
+            diện <strong>CHÍNH BẢN THÂN MÌNH</strong>!
+          </div>
+        </>
+      ) : null}
+
+      {/* Floor 2 Doppelgänger Incoming SMS Push Notification (opens straight into Phone Inbox!) */}
+      {isDoppelSms && !anyModalOpen ? (
+        <aside className="horror-sms-card" role="status" aria-label="Tin nhắn mới từ Hoàng Tuấn">
+          <div className="horror-sms-header">
+            <div className="horror-sms-avatar">
+              <MessageSquare size={17} aria-hidden="true" />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="horror-sms-sender">
+                {HORROR_CONFIG.doppelganger.employeeName} ({HORROR_CONFIG.doppelganger.employeeRole})
+              </div>
+              <div className="horror-sms-meta">📱 TIN NHẮN ĐIỆN THOẠI · VỪA XONG</div>
+            </div>
+            {onOpenPhone ? (
+              <button type="button" className="horror-phone-push-btn" onClick={() => onOpenPhone('messages')}>
+                Mở ĐT [P]
+              </button>
+            ) : null}
+          </div>
+          <div className="horror-sms-body">“{HORROR_CONFIG.doppelganger.smsText}”</div>
+          <div className="horror-sms-chill">
+            Khoan đã... anh ấy nói đang đi từ Tầng 1 lên, vậy người đang ngồi tăng ca trước mặt là AI?!
+          </div>
+        </aside>
+      ) : null}
+
+      {/* Floor 2 Doppelgänger Double-Ghost Plot Twist Banner */}
+      {isDoppelTwist ? (
+        <div className="horror-twist-banner" role="alert">
+          <div className="horror-twist-eyebrow">🔑 ĐÃ NHẬN CHÌA KHÓA LÊN TẦNG 3 · CẢ HAI ĐỀU LÀ GIẢ!!</div>
+          <div className="horror-twist-quote">
+            {(doppel?.stageElapsedMs ?? 0) < 950
+              ? 'Khoan... sao cả hai anh Hoàng Tuấn đều đang từ từ ngoái cổ CƯỜI nhìn bạn?!'
+              : `“${HORROR_CONFIG.doppelganger.twistLine}”`}
+          </div>
+        </div>
       ) : null}
 
       <div className="horror-hud-top">
@@ -238,16 +303,16 @@ export function HorrorHudOverlay({
         </div>
       ) : null}
 
-      {/* Uncle Ba Exorcist Live Incoming Call Overlay (Non-blocking so player can keep sprinting!) */}
-      {uncleCallActive ? (
+      {/* Uncle Ba Exorcist Live Incoming Call Overlay (Synced with Phone — non-blocking so player can sprint!) */}
+      {uncleCallActive && !anyModalOpen ? (
         <aside className="horror-uncle-call" role="status" aria-label="Cuộc gọi từ Chú Ba Thầy Bùa">
           <div className="horror-uncle-header">
             <div className="horror-uncle-avatar">
               <PhoneCall size={18} aria-hidden="true" />
             </div>
-            <div>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div className="horror-uncle-name">Chú Ba — Thầy Bùa</div>
-              <div className="horror-uncle-sub">● ĐANG GỌI · SÓNG SÂN THƯỢNG</div>
+              <div className="horror-uncle-sub">● ĐANG GỌI ĐẾN ĐIỆN THOẠI · SÓNG SÂN THƯỢNG</div>
             </div>
           </div>
           <div className="horror-uncle-body">
@@ -257,16 +322,28 @@ export function HorrorHudOverlay({
             <strong>quay ngược xuống WC Tầng 2</strong> dán bùa vào gương! Cẩn thận — nó biết cháu mang bùa
             nên đang <strong>CUỒNG NỘ truy lùng gắt gao hơn rất nhiều</strong>!”
           </div>
-          {onAckUncleCall ? (
-            <button
-              type="button"
-              className="horror-btn horror-btn--cyan"
-              style={{ width: '100%', padding: '7px 12px', fontSize: '0.78rem' }}
-              onClick={onAckUncleCall}
-            >
-              Đã rõ · Tiếp tục chạy!
-            </button>
-          ) : null}
+          <div style={{ display: 'flex', gap: 8 }}>
+            {onOpenPhone ? (
+              <button
+                type="button"
+                className="horror-btn"
+                style={{ flex: 1, padding: '7px 10px', fontSize: '0.76rem' }}
+                onClick={() => onOpenPhone('messages')}
+              >
+                📱 Xem trên ĐT [P]
+              </button>
+            ) : null}
+            {onAckUncleCall ? (
+              <button
+                type="button"
+                className="horror-btn horror-btn--cyan"
+                style={{ flex: 1, padding: '7px 10px', fontSize: '0.76rem' }}
+                onClick={onAckUncleCall}
+              >
+                Đã rõ · Chạy tiếp!
+              </button>
+            ) : null}
+          </div>
         </aside>
       ) : null}
 
@@ -307,10 +384,10 @@ export function HorrorHudOverlay({
               {compass.state === 'INTERFERENCE'
                 ? snapshot.monster.enraged || sealDescentActive
                   ? 'Quỷ Cuồng Nộ — Truy lùng trực tiếp!'
-                  : 'Kim quay loạn trên Tầng 3'
+                  : 'Kim quay loạn trên Sân Thượng'
                 : compass.targetRoomLabel
                   ? `Phòng: ${compass.targetRoomLabel}`
-                  : 'Đang quét Tầng 2 · Yên ắng'}
+                  : 'Đang quét Tầng 3 · Yên ắng'}
             </div>
           </div>
         </div>
@@ -375,7 +452,7 @@ export function HorrorHudOverlay({
 
       {toast && !urgentBanner ? <div className="horror-toast">{toast}</div> : null}
 
-      {!anyModalOpen && !isSpectating ? (
+      {!anyModalOpen && !isSpectating && !isDoppelCutscene ? (
         <div className="horror-crosshair-wrap">
           <div className={`horror-dot ${prompt ? 'horror-dot--active' : ''}`} />
           {prompt ? (
@@ -451,7 +528,12 @@ export function HorrorHudOverlay({
         </div>
       ) : null}
 
-      {!pointerLocked && !anyModalOpen && !isSpectating && snapshot.phase !== 'CAUGHT' ? (
+      {!pointerLocked &&
+      !anyModalOpen &&
+      !isSpectating &&
+      !isDoppelCutscene &&
+      !isDoppelTwist &&
+      snapshot.phase !== 'CAUGHT' ? (
         <div className="horror-click-lock">
           <button type="button" className="horror-btn horror-btn--cyan" onClick={onRequestLock}>
             <MousePointerClick size={15} aria-hidden="true" />
@@ -462,38 +544,55 @@ export function HorrorHudOverlay({
 
       {whisper ? <div className="horror-whisper">“{whisper}”</div> : null}
 
-      {/* Proper 5-Slot Visual Inventory Hotbar ("Ô Vật Phẩm" — starts with Flashlight ONLY!) */}
-      {!isSpectating ? (
+      {/* Proper 5-Slot Visual Inventory Hotbar ("Ô Vật Phẩm" — Slot 1 is now the clickable Smartphone + Phone LED!) */}
+      {!isSpectating && !isDoppelCutscene && !anyModalOpen ? (
         <div className="horror-inventory-bar" aria-label="Ô vật phẩm đang mang">
-          {/* Slot 1: Đèn pin (Always owned from start) */}
-          <div
-            className={`horror-inv-slot ${
+          {/* Slot 1: Điện thoại VietProDev (Click or press [P / Tab] to hold up; [F] toggles Phone LED Flashlight!) */}
+          <button
+            type="button"
+            className={`horror-inv-slot horror-inv-slot--clickable ${
               snapshot.player.hasFlashlight
                 ? snapshot.player.flashlightOn
                   ? 'horror-inv-slot--active'
                   : 'horror-inv-slot--owned'
                 : 'horror-inv-slot--empty'
             }`}
+            onClick={() => onOpenPhone?.(unreadPhoneCount > 0 || uncleCallActive ? 'messages' : 'tools')}
+            title="Nhấp hoặc nhấn [P / Tab] cầm điện thoại lên · Nhấn [F] bật/tắt đèn pin camera"
           >
-            <span className="horror-inv-key">[F]</span>
-            <span className="horror-inv-count" style={{ color: batteryPct < 20 ? '#f87171' : '#7dd3fc' }}>
+            <span className="horror-inv-key">[P]</span>
+            <span
+              className="horror-inv-count"
+              style={{
+                color: batteryPct < 20 ? '#f87171' : '#7dd3fc',
+                right: unreadPhoneCount > 0 || uncleCallActive ? 13 : 5,
+              }}
+            >
               {batteryPct}%
             </span>
-            <span className="horror-inv-icon">
-              <Flashlight
-                size={20}
-                color={snapshot.player.flashlightOn ? '#7dd3fc' : '#94a3b8'}
+            {unreadPhoneCount > 0 || uncleCallActive ? (
+              <span className="horror-inv-unread-dot" aria-label="Có tin nhắn mới">
+                {uncleCallActive ? '📞' : unreadPhoneCount}
+              </span>
+            ) : null}
+            <span className="horror-inv-icon" style={{ gap: 2 }}>
+              <Smartphone
+                size={19}
+                color={snapshot.player.flashlightOn ? '#7dd3fc' : '#cbd5e1'}
                 aria-hidden="true"
               />
+              {snapshot.player.flashlightOn ? (
+                <Flashlight size={12} color="#fde047" aria-hidden="true" />
+              ) : null}
             </span>
-            <span className="horror-inv-label">Đèn pin</span>
+            <span className="horror-inv-label">Điện thoại</span>
             <div className="horror-inv-mini-bar">
               <div
                 className={`horror-inv-mini-fill ${batteryPct < 20 ? 'horror-inv-mini-fill--low' : ''}`}
                 style={{ width: `${batteryPct}%` }}
               />
             </div>
-          </div>
+          </button>
 
           {/* Slot 2: Pin dự phòng (Must pick up individually!) */}
           <div
@@ -517,30 +616,47 @@ export function HorrorHudOverlay({
             </span>
           </div>
 
-          {/* Slot 3: Chìa khóa Tầng 2 */}
+          {/* Slot 3: Chìa khóa cầu thang (T1 -> T2, sau đó nâng lên Chìa Tầng 3!) */}
           <div
             className={`horror-inv-slot ${
-              snapshot.player.hasStairKey ? 'horror-inv-slot--owned' : 'horror-inv-slot--empty'
+              snapshot.player.hasFloor2Key || snapshot.player.hasStairKey
+                ? 'horror-inv-slot--owned'
+                : 'horror-inv-slot--empty'
             }`}
           >
-            <span className="horror-inv-key">T1</span>
+            <span className="horror-inv-key">{snapshot.player.hasFloor2Key ? 'T2' : 'T1'}</span>
             <span className="horror-inv-icon">
               <KeyRound
                 size={20}
-                color={snapshot.player.hasStairKey ? '#fbbf24' : '#475569'}
+                color={
+                  snapshot.player.hasFloor2Key
+                    ? '#38bdf8'
+                    : snapshot.player.hasStairKey
+                      ? '#fbbf24'
+                      : '#475569'
+                }
                 aria-hidden="true"
               />
             </span>
-            <span className="horror-inv-label">{snapshot.player.hasStairKey ? 'Chìa Tầng 2' : 'Trống'}</span>
+            <span className="horror-inv-label">
+              {snapshot.player.hasFloor2Key
+                ? 'Chìa Tầng 3'
+                : snapshot.player.hasStairKey
+                  ? 'Chìa Tầng 2'
+                  : 'Trống'}
+            </span>
           </div>
 
-          {/* Slot 4: La bàn đồng */}
-          <div
-            className={`horror-inv-slot ${
+          {/* Slot 4: La bàn đồng (Tầng 3 — click opens Phone Radar!) */}
+          <button
+            type="button"
+            className={`horror-inv-slot horror-inv-slot--clickable ${
               snapshot.player.hasCompass ? 'horror-inv-slot--owned' : 'horror-inv-slot--empty'
             }`}
+            onClick={() => onOpenPhone?.('radar')}
+            title="Xem cảm biến La bàn trên Điện thoại"
           >
-            <span className="horror-inv-key">T2</span>
+            <span className="horror-inv-key">T3</span>
             <span className="horror-inv-icon">
               <Compass
                 size={20}
@@ -549,7 +665,7 @@ export function HorrorHudOverlay({
               />
             </span>
             <span className="horror-inv-label">{snapshot.player.hasCompass ? 'La bàn đồng' : 'Trống'}</span>
-          </div>
+          </button>
 
           {/* Slot 5: Lá Bùa Cổ Trấn Quỷ (Secret True Ending item!) */}
           <div
@@ -570,39 +686,42 @@ export function HorrorHudOverlay({
         </div>
       ) : null}
 
-      <div className="horror-hud-bottom">
-        <div className="horror-gauges">
-          {showBattery && !snapshot.player.hasFlashlight ? null : showStamina ? (
-            <div className="horror-gauge-row">
-              <Footprints size={14} color={snapshot.player.staminaExhausted ? '#ef4444' : '#a3e635'} />
-              <div className="horror-bar">
-                <div
-                  className={`horror-bar-fill ${snapshot.player.staminaExhausted ? 'horror-bar-fill--low' : 'horror-bar-fill--stamina'}`}
-                  style={{ width: `${Math.round(snapshot.player.staminaRatio * 100)}%` }}
-                />
+      {!isDoppelCutscene ? (
+        <div className="horror-hud-bottom">
+          <div className="horror-gauges">
+            {showBattery && !snapshot.player.hasFlashlight ? null : showStamina ? (
+              <div className="horror-gauge-row">
+                <Footprints size={14} color={snapshot.player.staminaExhausted ? '#ef4444' : '#a3e635'} />
+                <div className="horror-bar">
+                  <div
+                    className={`horror-bar-fill ${snapshot.player.staminaExhausted ? 'horror-bar-fill--low' : 'horror-bar-fill--stamina'}`}
+                    style={{ width: `${Math.round(snapshot.player.staminaRatio * 100)}%` }}
+                  />
+                </div>
               </div>
-            </div>
-          ) : null}
-        </div>
+            ) : null}
+          </div>
 
-        <div className="horror-controls-hint">
-          {isHiding ? (
-            <span>[E] Ra khỏi chỗ trốn</span>
-          ) : isSpectating ? (
-            <span>[A / D] Đổi góc nhìn đồng đội · [Esc] Menu</span>
-          ) : (
-            <>
-              {isCoop ? (
-                <span>{HORROR_QUICK_CHATS.map((q) => `[${q.key}]${q.icon}`).join(' ')} Bộ đàm</span>
-              ) : null}
-              <span>[Q] Chốt cửa</span>
-              <span>[C] Cúi</span>
-              <span>[Tab] Sổ tay</span>
-              <span>[Esc] Menu</span>
-            </>
-          )}
+          <div className="horror-controls-hint">
+            {isHiding ? (
+              <span>[E] Ra khỏi chỗ trốn</span>
+            ) : isSpectating ? (
+              <span>[A / D] Đổi góc nhìn đồng đội · [Esc] Menu</span>
+            ) : (
+              <>
+                {isCoop ? (
+                  <span>{HORROR_QUICK_CHATS.map((q) => `[${q.key}]${q.icon}`).join(' ')} Bộ đàm</span>
+                ) : null}
+                <span>[F] Đèn ĐT</span>
+                <span>[P / Tab] Điện thoại</span>
+                <span>[Q] Chốt cửa</span>
+                <span>[C] Cúi</span>
+                <span>[Esc] Menu</span>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }

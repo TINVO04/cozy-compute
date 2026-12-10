@@ -566,7 +566,7 @@ export class HorrorTeammatesView {
     const modelHolder = new THREE.Group();
     root.add(modelHolder);
 
-    // Compact handheld flashlight prop aligned with raised right hand
+    // Compact handheld smartphone with rear LED flashlight aligned with raised right hand
     const torchAnchor = new THREE.Group();
     torchAnchor.position.set(0.24, 1.24, -0.34);
 
@@ -577,12 +577,16 @@ export class HorrorTeammatesView {
     });
     const torchLensMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
 
-    const torchBody = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.02, 0.18, 10), torchMetalMat);
-    torchBody.rotation.x = Math.PI / 2;
+    const torchBody = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.146, 0.011), torchMetalMat);
     torchAnchor.add(torchBody);
 
-    const torchLens = new THREE.Mesh(new THREE.CircleGeometry(0.023, 10), torchLensMat);
-    torchLens.position.set(0, 0, -0.095);
+    const phoneGlowMat = new THREE.MeshBasicMaterial({ color: 0x1e3a5f });
+    const phoneScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.062, 0.132), phoneGlowMat);
+    phoneScreen.position.set(0, 0, 0.0062);
+    torchAnchor.add(phoneScreen);
+
+    const torchLens = new THREE.Mesh(new THREE.CircleGeometry(0.011, 10), torchLensMat);
+    torchLens.position.set(-0.014, 0.048, -0.0065);
     torchLens.rotation.y = Math.PI;
     torchAnchor.add(torchLens);
 

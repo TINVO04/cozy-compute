@@ -18,6 +18,7 @@ import {
   horrorPath,
   horrorWalkable,
   rollHorrorPuzzle,
+  stepOneShotGazeTrigger,
   type HorrorFloor,
 } from './horror.js';
 
@@ -156,5 +157,115 @@ describe('VietProDev Horror shared game-data', () => {
     expect(getHorrorInteractable('talisman_seal')?.kind).toBe('talisman');
     expect(getHorrorInteractable('wc2_seal_altar')?.kind).toBe('wc2_seal_altar');
     expect(getHorrorInteractable('rooftop_escape')?.kind).toBe('neighbor_jump');
+  });
+
+  it('aligns every interior door to real jambs, removes phantom pantry door, and swings room doors strictly inward', () => {
+    // Floor 1 has NO partition wall at Z=4.30 next to WC 1 — phantom pantry door must stay removed
+    expect(HORROR_FLOORS[1].doors.some((d) => d.id === 'door_f1_pantry')).toBe(false);
+
+    // Floor 1 SIED partition door uses true pocket sliding motion inside the Z=7.04..7.16 wall cavity
+    const siedDoor = HORROR_FLOORS[1].doors.find((d) => d.id === 'door_f1_sied_hall');
+    expect(siedDoor?.motion).toBe('slide');
+    expect(siedDoor?.doorStyle).toBe('aluminum_glass');
+
+    // All three locked stair gates sit flush outside the first ascending step (X <= 1.25) and retract vertically
+    for (const f of [1, 2, 3] as const) {
+      const gate = HORROR_FLOORS[f].doors.find((d) => d.motion === 'shutter');
+      expect(gate, `Floor ${f} must define vertical stair security shutter`).toBeDefined();
+      expect(gate!.pivot[0]).toBeLessThanOrEqual(1.25);
+    }
+
+    // Every swing room door on Floors 2 & 3 must open STRICTLY inside its own room bounds (never into narrow hallways)
+    const allRooms = [...HORROR_F2_ROOMS, ...HORROR_F3_ROOMS];
+    for (const room of allRooms) {
+      const door = HORROR_FLOORS[room.floor].doors.find((d) => d.id === room.doorId);
+      expect(door, `Missing door ${room.doorId} for room ${room.id}`).toBeDefined();
+      const spanX = door!.maxX - door!.minX;
+      const spanZ = door!.maxZ - door!.minZ;
+      const alongX = spanX >= spanZ;
+      const vx = alongX ? (door!.x >= door!.pivot[0] ? door!.leafWidth : -door!.leafWidth) : 0;
+      const vz = alongX ? 0 : door!.z >= door!.pivot[2] ? door!.leafWidth : -door!.leafWidth;
+      const theta = door!.openAngle;
+      const tipX = door!.pivot[0] + vx * Math.cos(theta) + vz * Math.sin(theta);
+      const tipZ = door!.pivot[2] - vx * Math.sin(theta) + vz * Math.cos(theta);
+      expect(
+        tipX >= room.minX - 0.05 &&
+          tipX <= room.maxX + 0.05 &&
+          tipZ >= room.minZ - 0.05 &&
+          tipZ <= room.maxZ + 0.05,
+        `${door!.id} open leaf tip (${tipX.toFixed(2)}, ${tipZ.toFixed(2)}) must lie inside ${room.id} ([${room.minX}..${room.maxX}], [${room.minZ}..${room.maxZ}])`,
+      ).toBe(true);
+    }
+  });
+
+  it('triggers mirror and portrait gaze scares deterministically once after full dwell and never re-triggers', () => {
+    const threshold = HORROR_CONFIG.gazeScares.portraitDwellSec;
+    let dwell = 0;
+    let triggered = false;
+
+    // Brief 1.0s glance does NOT trigger
+    for (let i = 0; i < 10; i++) {
+      const r = stepOneShotGazeTrigger({
+        looking: true,
+        alreadyTriggered: triggered,
+        dwellSec: dwell,
+        dtSec: 0.1,
+        thresholdSec: threshold,
+      });
+      dwell = r.nextDwellSec;
+      expect(r.triggered).toBe(false);
+    }
+    expect(dwell).toBeCloseTo(1.0, 4);
+
+    // Looking away decays dwell cleanly back to 0
+    const away = stepOneShotGazeTrigger({
+      looking: false,
+      alreadyTriggered: triggered,
+      dwellSec: dwell,
+      dtSec: 1.0,
+      thresholdSec: threshold,
+    });
+    expect(away.triggered).toBe(false);
+    expect(away.nextDwellSec).toBe(0);
+    dwell = away.nextDwellSec;
+
+    // Continuous gaze until threshold ALWAYS triggers deterministically (zero RNG)
+    for (let i = 0; i < 20; i++) {
+      const r = stepOneShotGazeTrigger({
+        looking: true,
+        alreadyTriggered: triggered,
+        dwellSec: dwell,
+        dtSec: 0.1,
+        thresholdSec: threshold,
+      });
+      dwell = r.nextDwellSec;
+      if (r.triggered) {
+        triggered = true;
+        expect(i).toBe(19);
+      }
+    }
+    expect(triggered).toBe(true);
+    expect(dwell).toBe(0);
+
+    // Staring again for another 5 seconds NEVER triggers a second time
+    for (let i = 0; i < 50; i++) {
+      const r = stepOneShotGazeTrigger({
+        looking: true,
+        alreadyTriggered: triggered,
+        dwellSec: dwell,
+        dtSec: 0.1,
+        thresholdSec: threshold,
+      });
+      expect(r.triggered).toBe(false);
+      expect(r.nextDwellSec).toBe(0);
+    }
+
+    // Verify restrained horror pacing knobs prevent ghost spam
+    expect(HORROR_CONFIG.haunts.firstCheckMinMs).toBeGreaterThanOrEqual(25_000);
+    expect(HORROR_CONFIG.haunts.intervalMinMs).toBeGreaterThanOrEqual(40_000);
+    expect(HORROR_CONFIG.haunts.spawnChance).toBeLessThanOrEqual(0.5);
+    expect(HORROR_CONFIG.haunts.maxUnseenFloor1).toBeLessThanOrEqual(2);
+    expect(HORROR_CONFIG.haunts.f1PeekMaxPerRun).toBeLessThanOrEqual(2);
+    expect(HORROR_CONFIG.compass.calmMinMs).toBeGreaterThanOrEqual(25_000);
   });
 });

@@ -74,6 +74,7 @@ interface HorrorPlayerRuntime {
   batteryMs: number;
   spareBatteries: number;
   hasStairKey: boolean;
+  hasFloor2Key: boolean;
   hasCompass: boolean;
   hasTalisman: boolean;
   moving: boolean;
@@ -151,9 +152,11 @@ export class HorrorRoom extends BaseRoom {
   private nextRoofDoorBangAtMs = 0;
   private roofChaseStarted = false;
   private squadRespawnAtMs = 0;
+  private pendingFullRestart = false;
   private monsterRecoverAtMs = 0;
 
   private sharedHasStairKey = false;
+  private sharedHasFloor2Key = false;
   private sharedHasTalisman = false;
   private uncleCallReceived = false;
   private uncleCallUntilMs = 0;
@@ -419,6 +422,17 @@ export class HorrorRoom extends BaseRoom {
     );
 
     this.onSecureMessage(
+      'horror:doppel_accuse',
+      { bucket: 'ws.horror.act', capacity: 8, refillPerSec: 3, maxBytes: 200 },
+      (client, msg: unknown) => {
+        if (!msg || typeof msg !== 'object') return;
+        const m = msg as Record<string, unknown>;
+        const side = m.side === 'B' ? 'B' : 'A';
+        this.handleDoppelAccuse(client, side, String(m.requestId ?? ''));
+      },
+    );
+
+    this.onSecureMessage(
       'horror:pause',
       { bucket: 'ws.horror.ctrl', capacity: 6, refillPerSec: 2, maxBytes: 128 },
       (client, msg: unknown) => {
@@ -528,6 +542,7 @@ export class HorrorRoom extends BaseRoom {
         batteryMs: HORROR_CONFIG.flashlight.batteryMs,
         spareBatteries: 0, // Start with Flashlight ONLY — pick up every battery & item manually!
         hasStairKey: this.sharedHasStairKey,
+        hasFloor2Key: this.sharedHasFloor2Key,
         hasCompass: false,
         hasTalisman: this.sharedHasTalisman,
         moving: false,
@@ -696,7 +711,11 @@ export class HorrorRoom extends BaseRoom {
       return;
     }
     if (targetFloor >= 3 && !this.puzzle.f2StairUnlocked) {
-      this.rejectMove(client, rt, 'Cửa cầu thang lên Tầng 3 chưa mở khóa mật khẩu.');
+      this.rejectMove(
+        client,
+        rt,
+        'Cửa cầu thang lên Tầng 3 chưa mở khóa — cần lấy Chìa khóa từ Phòng học Tầng 2!',
+      );
       return;
     }
     if (targetFloor === 4 && !this.puzzle.rooftopUnlocked) {
@@ -879,10 +898,11 @@ export class HorrorRoom extends BaseRoom {
       this.phase = 'FLOOR2_HUNT';
       this.checkpointFloor = 2;
       rt.safeUntilMs = now + 3_500;
-      this.ai.enterFloor2CompassMode(now);
+      this.ai.enterFloor2DoppelgangerMode();
+      this.puzzle.enterFloor2Doppelganger(now);
       unlockedCheckpoint = {
         floor: 2,
-        label: 'Checkpoint Tầng 2 — Xem La bàn đồng & tìm 4 manh mối mật khẩu!',
+        label: 'Checkpoint Tầng 2 — Hình như anh Hoàng Tuấn vẫn đang tăng ca trong Phòng học...',
       };
     } else if (nextFloor === 3 && this.phase !== 'FLOOR3_HUNT' && this.phase !== 'ROOF_CHASE') {
       this.phase = 'FLOOR3_HUNT';
@@ -891,7 +911,7 @@ export class HorrorRoom extends BaseRoom {
       this.ai.wakeOnFloor(3, now);
       unlockedCheckpoint = {
         floor: 3,
-        label: 'Checkpoint Tầng 3 — Sửa Server Phòng cuối & ngắt đủ 3 Máy chủ bị ám!',
+        label: 'Checkpoint Tầng 3 — Nhặt La bàn đồng, sửa Server Phòng cuối & ngắt 3 Máy chủ bị ám!',
       };
     } else if (nextFloor === 4 && this.puzzle.rooftopUnlocked) {
       if (this.sharedHasTalisman && !this.uncleCallReceived) {
@@ -916,7 +936,7 @@ export class HorrorRoom extends BaseRoom {
       if (nextFloor === 1) {
         this.ai.enterFloor1PeekMode(now);
       } else if (nextFloor === 2) {
-        this.ai.enterFloor2CompassMode(now);
+        this.ai.enterFloor2DoppelgangerMode();
       } else if (nextFloor === 3) {
         this.ai.wakeOnFloor(3, now);
       }
@@ -988,6 +1008,7 @@ export class HorrorRoom extends BaseRoom {
       requestId,
       displayName: rt.displayName,
       hasStairKey: rt.hasStairKey || this.sharedHasStairKey,
+      hasFloor2Key: rt.hasFloor2Key || this.sharedHasFloor2Key,
       hasFlashlight: rt.hasFlashlight,
       hasCompass: rt.hasCompass,
       hasTalisman: rt.hasTalisman || this.sharedHasTalisman,
@@ -1387,17 +1408,73 @@ export class HorrorRoom extends BaseRoom {
       this.ai.hearNoise({ ...res.noise, atMs: now }, now);
     }
     if (res.unlocked) {
-      this.checkpointFloor = Math.max(this.checkpointFloor, 3) as HorrorFloor;
+      this.checkpointFloor = Math.max(this.checkpointFloor, 4) as HorrorFloor;
       if (res.doorChanged) this.broadcast('horror:door', res.doorChanged);
       this.broadcast('horror:interact_result', {
         ok: true,
         targetId: 'keypad',
-        message: `🔓 ${rt.displayName} đã mở khóa cầu thang lên Tầng 3! Chuẩn bị đối đầu Quỷ Mắt Đỏ!`,
+        message: `🔓 ${rt.displayName} đã nhập đúng mật khẩu mở khóa Sân Thượng! CHẠY LÊN NGAY!`,
         sound: 'door_unlock',
       });
-      this.reviveCapturedTeammatesAtCheckpoint(2, now);
+      this.reviveCapturedTeammatesAtCheckpoint(3, now);
     }
     client.send('horror:keypad_result', res);
+    this.broadcastAllSnapshots(now);
+  }
+
+  private handleDoppelAccuse(client: Client, side: 'A' | 'B', requestId: string): void {
+    const rt = this.playersRuntime.get(client.sessionId);
+    if (
+      !rt ||
+      this.paused ||
+      this.phase === 'CAUGHT' ||
+      this.phase === 'ESCAPED' ||
+      rt.playerState === 'DOWNED'
+    ) {
+      return;
+    }
+    const now = Date.now();
+    const res = this.puzzle.accuseDoppelganger({
+      floor: rt.floor,
+      side,
+      requestId,
+      nowMs: now,
+    });
+    if (res.grantedFloor2Key) {
+      this.sharedHasFloor2Key = true;
+      for (const p of this.playersRuntime.values()) p.hasFloor2Key = true;
+      this.broadcast('horror:sound', { sound: 'pickup_keys', floor: 2 });
+      this.broadcast('horror:sound', { sound: 'monster_spot', x: 1.9, z: 10.4, floor: 2 });
+      this.broadcast('horror:interact_result', {
+        ok: true,
+        targetId: 'doppel_twist',
+        message: res.message,
+        sound: 'pickup_keys',
+      });
+    } else if (res.restartFromStart) {
+      // Wrong Floor 2 Doppelgänger guess -> dramatic jumpscare blackout & full restart back to Floor 1!
+      rt.personalCaughtCount += 1;
+      this.teamCaughtCount += 1;
+      this.broadcast('horror:sound', { sound: 'jumpscare_2', floor: 2 });
+      this.broadcast('horror:interact_result', {
+        ok: true,
+        targetId: 'doppel_accuse',
+        message: res.message,
+        sound: 'jumpscare_2',
+      });
+      this.triggerFullRestartCatch(now);
+      return;
+    } else {
+      if (res.sound) {
+        client.send('horror:sound', { sound: res.sound, floor: 2 });
+      }
+      client.send('horror:interact_result', {
+        ok: res.ok,
+        targetId: 'doppel_accuse',
+        message: res.message,
+        sound: res.sound,
+      });
+    }
     this.broadcastAllSnapshots(now);
   }
 
@@ -1480,15 +1557,40 @@ export class HorrorRoom extends BaseRoom {
       return;
     }
 
+    // Advance Floor 2 Doppelgänger Trial timeline (SMS -> Cutscene -> Investigating -> Twist Vanish)
+    const f2PlayersPos = Array.from(this.playersRuntime.values())
+      .filter((p) => p.floor === 2 && !p.escaped && p.playerState !== 'CAPTURED')
+      .map((p) => ({ x: p.x, z: p.z }));
+    const doppelCue = this.puzzle.tickDoppelganger(now, f2PlayersPos);
+    if (doppelCue === 'sms_arrived') {
+      this.broadcast('horror:sound', { sound: 'phone_ring', floor: 2 });
+      this.broadcastAllSnapshots(now);
+    } else if (doppelCue === 'cutscene_started') {
+      const clDoor = this.puzzle.doorStates.get('door_f2_classroom');
+      if (clDoor) this.broadcast('horror:door', { ...clDoor });
+      this.broadcast('horror:sound', { sound: 'stinger_unease', floor: 2 });
+      this.broadcastAllSnapshots(now);
+    } else if (doppelCue === 'investigating_started' || doppelCue === 'twist_vanished') {
+      if (doppelCue === 'twist_vanished') {
+        this.broadcast('horror:sound', { sound: 'switch_click', floor: 2 });
+      }
+      this.broadcastAllSnapshots(now);
+    }
+
     // Expire old quick-radio pings
     if (this.activePings.length > 0) {
       this.activePings = this.activePings.filter((p) => p.expiresAtMs > now);
     }
 
-    // Pending squad/solo respawn after wipe or solo catch
+    // Pending squad/solo respawn (or full Floor 1 restart after wrong Floor 2 accusation!)
     if (this.phase === 'CAUGHT' && this.squadRespawnAtMs > 0 && now >= this.squadRespawnAtMs) {
       this.squadRespawnAtMs = 0;
-      this.respawnSquadAtCheckpoint(now);
+      if (this.pendingFullRestart) {
+        this.pendingFullRestart = false;
+        this.restartRunFromBeginning(now);
+      } else {
+        this.respawnSquadAtCheckpoint(now);
+      }
       return;
     }
     if (this.phase === 'CAUGHT') return;
@@ -1710,7 +1812,7 @@ export class HorrorRoom extends BaseRoom {
     if (aiOut.compassAlarm) {
       this.broadcast('horror:sound', {
         sound: 'compass_alarm',
-        floor: 2,
+        floor: 3,
       });
     }
     if (aiOut.poundingDoorId) {
@@ -1875,6 +1977,108 @@ export class HorrorRoom extends BaseRoom {
     return false;
   }
 
+  private triggerFullRestartCatch(nowMs: number): void {
+    this.phase = 'CAUGHT';
+    this.pendingFullRestart = true;
+    this.squadRespawnAtMs = nowMs + HORROR_CONFIG.respawn.caughtDelayMs;
+    this.monsterRecoverAtMs = 0;
+    for (const p of this.playersRuntime.values()) {
+      if (!p.escaped) {
+        p.playerState = 'CAUGHT';
+        p.revivingTargetSessionId = null;
+        if (p.hidingSpotId) {
+          this.occupiedHideSpots.delete(p.hidingSpotId);
+          p.hidingSpotId = null;
+        }
+      }
+    }
+    this.broadcast('horror:caught', {
+      caughtCount: this.teamCaughtCount,
+      checkpointFloor: 1,
+      respawnInMs: HORROR_CONFIG.respawn.caughtDelayMs,
+      squadWipe: this.isCoopSession,
+      restartFromStart: true,
+    });
+    this.broadcastAllSnapshots(nowMs);
+  }
+
+  /** Completely resets the run back to Floor 1 start with freshly rolled seed, locked doors, and empty inventory. */
+  public restartRunFromBeginning(nowMs: number): void {
+    this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0 || 1;
+    this.puzzle = new HorrorPuzzleEngine(this.seed);
+    this.ai = new HorrorAiEngine(this.seed);
+    this.director = new HorrorDirector(this.seed, nowMs);
+
+    this.checkpointFloor = 1;
+    this.phase = 'FLOOR1_QUIET';
+    this.runStartMs = nowMs;
+    this.totalPausedMs = 0;
+    this.paused = false;
+    this.pauseStartedAtMs = 0;
+    this.roofChaseStarted = false;
+    this.roofChaseBurstAtMs = 0;
+    this.nextRoofDoorBangAtMs = 0;
+    this.sharedHasStairKey = false;
+    this.sharedHasFloor2Key = false;
+    this.sharedHasTalisman = false;
+    this.uncleCallReceived = false;
+    this.uncleCallUntilMs = 0;
+    this.sealDescentActive = false;
+    this.sharedNotebook = [];
+    this.activePings = [];
+    this.occupiedHideSpots.clear();
+
+    const sp = HORROR_FLOORS[1].checkpointSpawn;
+    for (const rt of this.playersRuntime.values()) {
+      if (rt.escaped) continue;
+      const offset = SPAWN_OFFSETS[rt.slotIndex % SPAWN_OFFSETS.length]!;
+      rt.floor = 1;
+      rt.x = Number((sp.x + offset[0] * 0.45).toFixed(3));
+      rt.y = HORROR_FLOOR_ELEVATION[1];
+      rt.z = Number((sp.z + offset[1] * 0.45).toFixed(3));
+      rt.yaw = sp.yaw;
+      rt.pitch = 0;
+      rt.crouching = false;
+      rt.sprinting = false;
+      rt.hidingSpotId = null;
+      rt.downedRemainingMs = 0;
+      rt.reviveProgress = 0;
+      rt.revivingTargetSessionId = null;
+      rt.playerState = 'WALKING';
+      rt.staminaMs = HORROR_CONFIG.player.staminaMaxMs;
+      rt.staminaExhausted = false;
+      rt.hasFlashlight = true;
+      rt.flashlightOn = true;
+      rt.batteryMs = HORROR_CONFIG.flashlight.batteryMs;
+      rt.spareBatteries = 0;
+      rt.hasStairKey = false;
+      rt.hasFloor2Key = false;
+      rt.hasCompass = false;
+      rt.hasTalisman = false;
+      rt.safeUntilMs = nowMs + 2_500;
+
+      const cl = this.clients.find((c) => c.sessionId === rt.sessionId);
+      if (cl) {
+        cl.send('horror:respawn', {
+          floor: 1,
+          x: rt.x,
+          y: rt.y,
+          z: rt.z,
+          yaw: rt.yaw,
+          resetRun: true,
+          seed: this.seed,
+        });
+      }
+    }
+
+    this.ai.enterFloor1PeekMode(nowMs);
+    this.broadcast('horror:sound', {
+      sound: 'door_close',
+      detail: 'Chọn sai ở Tầng 2! Mọi thứ quay ngược về Sảnh Tầng 1 từ đầu...',
+    });
+    this.broadcastAllSnapshots(nowMs);
+  }
+
   private triggerSquadWipe(nowMs: number, _triggerClient?: Client): void {
     this.phase = 'CAUGHT';
     this.squadRespawnAtMs = nowMs + HORROR_CONFIG.respawn.caughtDelayMs;
@@ -1919,7 +2123,7 @@ export class HorrorRoom extends BaseRoom {
       this.ai.resetFarFromCheckpoint(3, nowMs);
     } else if (floor === 2) {
       this.phase = 'FLOOR2_HUNT';
-      this.ai.enterFloor2CompassMode(nowMs);
+      this.ai.enterFloor2DoppelgangerMode();
     } else {
       this.phase = this.puzzle.breakerOn ? 'FLOOR1_HUNT' : 'FLOOR1_QUIET';
       this.ai.enterFloor1PeekMode(nowMs);
@@ -2168,6 +2372,7 @@ export class HorrorRoom extends BaseRoom {
         batteryRatio: Number((rt.batteryMs / HORROR_CONFIG.flashlight.batteryMs).toFixed(3)),
         spareBatteries: rt.spareBatteries,
         hasStairKey: rt.hasStairKey || this.sharedHasStairKey,
+        hasFloor2Key: rt.hasFloor2Key || this.sharedHasFloor2Key,
         hasCompass: rt.hasCompass,
         hasTalisman: rt.hasTalisman || this.sharedHasTalisman,
         hidingSpotId: rt.hidingSpotId,
@@ -2221,6 +2426,7 @@ export class HorrorRoom extends BaseRoom {
           rt.hasCompass,
           rt.floor,
           {
+            hasFloor2Key: rt.hasFloor2Key || this.sharedHasFloor2Key,
             hasTalisman: rt.hasTalisman || this.sharedHasTalisman,
             sealDescentActive: this.sealDescentActive,
             roofChaseStarted: this.roofChaseStarted,
@@ -2241,6 +2447,7 @@ export class HorrorRoom extends BaseRoom {
       monster: this.ai.getMonsterSnapshot(rt.floor, rt.x, rt.z),
       statue: this.ai.getStatueSnapshot(rt.floor),
       compass: this.ai.getCompassSnapshot(rt.floor, nowMs),
+      doppelganger: this.puzzle.getDoppelgangerSnapshot(nowMs),
     };
   }
 

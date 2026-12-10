@@ -216,6 +216,7 @@ export class HorrorPostFx {
       reducedFlashing: boolean;
       whiteFade: number;
       redSurge?: number;
+      overlay?: { scene: THREE.Scene; camera: THREE.Camera } | null;
     },
   ): void {
     this.material.uniforms.uTime!.value = params.timeSec;
@@ -228,6 +229,13 @@ export class HorrorPostFx {
 
     this.renderer.setRenderTarget(this.renderTarget);
     this.renderer.render(scene, camera);
+    if (params.overlay) {
+      const prevAutoClear = this.renderer.autoClear;
+      this.renderer.autoClear = false;
+      this.renderer.clearDepth();
+      this.renderer.render(params.overlay.scene, params.overlay.camera);
+      this.renderer.autoClear = prevAutoClear;
+    }
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.postScene, this.postCamera);
   }
