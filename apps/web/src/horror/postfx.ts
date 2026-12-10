@@ -134,6 +134,7 @@ export class HorrorPostFx {
   private readonly quad: THREE.Mesh;
 
   private preset: HorrorVisualPreset = 'realistic';
+  private adaptiveMult = 1.0;
   private viewportW = 1280;
   private viewportH = 720;
 
@@ -171,7 +172,8 @@ export class HorrorPostFx {
   }
 
   private createTarget(): THREE.WebGLRenderTarget {
-    const scale = this.preset === 'ps1' ? 0.34 : 0.9;
+    const baseScale = this.preset === 'ps1' ? 0.34 : 0.82;
+    const scale = this.preset === 'ps1' ? baseScale : baseScale * this.adaptiveMult;
     const tw = Math.max(240, Math.round(this.viewportW * scale));
     const th = Math.max(160, Math.round(this.viewportH * scale));
     const filter = this.preset === 'ps1' ? THREE.NearestFilter : THREE.LinearFilter;
@@ -182,6 +184,19 @@ export class HorrorPostFx {
       type: THREE.UnsignedByteType,
       depthBuffer: true,
     });
+  }
+
+  public setAdaptiveScale(mult: number): void {
+    const clamped = Math.max(0.68, Math.min(1.0, mult));
+    if (Math.abs(clamped - this.adaptiveMult) < 0.04) return;
+    this.adaptiveMult = clamped;
+    if (this.preset === 'realistic') {
+      this.rebuildTarget();
+    }
+  }
+
+  public compile(): void {
+    this.renderer.compile(this.postScene, this.postCamera);
   }
 
   public setPreset(preset: HorrorVisualPreset): void {

@@ -18,6 +18,7 @@ import {
   type HorrorQuickChatKind,
   type HorrorQuickPing,
   type HorrorScareEvent,
+  type HorrorSealChoice,
   type HorrorSnapshot,
   type HorrorTeammateSnapshot,
 } from '@cozy/game-data';
@@ -161,6 +162,7 @@ export class HorrorRoom extends BaseRoom {
   private uncleCallReceived = false;
   private uncleCallUntilMs = 0;
   private sealDescentActive = false;
+  private sealingClimaxActive = false;
   private sharedNotebook: HorrorNotebookEntry[] = [];
   private activePings: HorrorQuickPing[] = [];
   private pingSeq = 0;
@@ -429,6 +431,17 @@ export class HorrorRoom extends BaseRoom {
         const m = msg as Record<string, unknown>;
         const side = m.side === 'B' ? 'B' : 'A';
         this.handleDoppelAccuse(client, side, String(m.requestId ?? ''));
+      },
+    );
+
+    this.onSecureMessage(
+      'horror:seal_choice',
+      { bucket: 'ws.horror.act', capacity: 6, refillPerSec: 2, maxBytes: 128 },
+      (_client, msg: unknown) => {
+        if (!msg || typeof msg !== 'object') return;
+        const raw = (msg as Record<string, unknown>).choice;
+        const choice: HorrorSealChoice = raw === 'release' ? 'release' : 'seal';
+        this.handleSealChoice(choice);
       },
     );
 
@@ -1090,16 +1103,22 @@ export class HorrorRoom extends BaseRoom {
 
     if (res.progressStep === 'breaker_on' && this.phase === 'FLOOR1_QUIET') {
       this.phase = 'FLOOR1_HUNT';
-      // Floor 1 has ZERO chase — keeps Corner-Peek & Flee psychological horror active!
-      this.ai.enterFloor1PeekMode(now);
+      // Floor 1 has ZERO chase & ZERO approaching — queue a distant watch-and-flee sighting down the hall!
+      this.ai.requestDistantFloor1Peek(now, 2_200);
       const phoneScare = this.director.triggerNamedScare('reception_phone_ring', 1, now, {
         x: 2.25,
         z: 9.85,
       });
       if (phoneScare) this.broadcast('horror:scare', phoneScare);
     } else if (res.progressStep === 'f1_email_read') {
-      const sc = this.director.triggerNamedScare('email_behind_jumpscare', 1, now, { x: rt.x, z: rt.z });
-      if (sc) client.send('horror:scare', sc);
+      // Floor 1 NEVER lunges close behind your back — instead cue distant watching across the room!
+      this.ai.requestDistantFloor1Peek(now, 1_400);
+      client.send('horror:sound', {
+        sound: 'breath_eerie',
+        x: 1.75,
+        z: 13.95,
+        floor: 1,
+      });
     } else if (res.progressStep === 'f1_stair_unlocked') {
       this.phase = 'STAIRWELL';
     } else if (res.progressStep === 'cursed_server_down') {
@@ -1127,8 +1146,15 @@ export class HorrorRoom extends BaseRoom {
       this.reviveCapturedTeammatesAtCheckpoint(3, now);
     } else if (res.progressStep === 'neighbor_rescue' || res.progressStep === 'rooftop_escape') {
       void this.triggerPlayerEscape(client, rt, now, 'neighbor_rescue');
+    } else if (res.progressStep === 'sealing_climax_start') {
+      this.sealingClimaxActive = true;
+      this.uncleCallUntilMs = 0;
+      this.ai.state = 'DORMANT';
+      this.ai.enragedMode = false;
+      this.broadcast('horror:sealing_climax', { floor: 2, x: 2.25, z: 7.36 });
+      this.broadcastAllSnapshots(now);
     } else if (res.progressStep === 'demon_sealed') {
-      void this.triggerSquadDemonSealed(now);
+      void this.triggerSquadSealEnding('demon_sealed', now);
     }
 
     client.send('horror:interact_result', {
@@ -1318,7 +1344,7 @@ export class HorrorRoom extends BaseRoom {
     rt.yaw = spot.peekYaw;
     this.occupiedHideSpots.set(spot.id, client.sessionId);
 
-    if (spot.kind === 'locker' && Math.hypot(this.ai.x - rt.x, this.ai.z - rt.z) > 6.0) {
+    if (rt.floor >= 2 && spot.kind === 'locker' && Math.hypot(this.ai.x - rt.x, this.ai.z - rt.z) > 6.0) {
       const sc = this.director.triggerNamedScare('locker_face_jumpscare', rt.floor, now, {
         x: rt.x,
         z: rt.z,
@@ -1444,11 +1470,11 @@ export class HorrorRoom extends BaseRoom {
       this.sharedHasFloor2Key = true;
       for (const p of this.playersRuntime.values()) p.hasFloor2Key = true;
       this.broadcast('horror:sound', { sound: 'pickup_keys', floor: 2 });
-      this.broadcast('horror:sound', { sound: 'monster_spot', x: 1.9, z: 10.4, floor: 2 });
+      this.broadcast('horror:sound', { sound: 'ghost_laugh', x: 3.05, z: 11.1, floor: 2 });
       this.broadcast('horror:interact_result', {
         ok: true,
         targetId: 'doppel_twist',
-        message: res.message,
+        message: '🔑 Đã nhận Chìa khóa lên Tầng 3!',
         sound: 'pickup_keys',
       });
     } else if (res.restartFromStart) {
@@ -1536,6 +1562,7 @@ export class HorrorRoom extends BaseRoom {
       return;
     }
     if (this.phase === 'ESCAPED' || this.phase === 'ABANDONED') return;
+    if (this.sealingClimaxActive) return;
     if (this.disconnectedFreezeAtMs > 0 && !this.isCoopSession) return;
 
     if (this.paused && !this.isCoopSession) {
@@ -1557,17 +1584,15 @@ export class HorrorRoom extends BaseRoom {
       return;
     }
 
-    // Advance Floor 2 Doppelgänger Trial timeline (SMS -> Cutscene -> Investigating -> Twist Vanish)
+    // Advance Floor 2 Doppelgänger Trial timeline (Classroom Entry -> Cutscene -> Investigating -> Twist Vanish)
     const f2PlayersPos = Array.from(this.playersRuntime.values())
       .filter((p) => p.floor === 2 && !p.escaped && p.playerState !== 'CAPTURED')
       .map((p) => ({ x: p.x, z: p.z }));
     const doppelCue = this.puzzle.tickDoppelganger(now, f2PlayersPos);
-    if (doppelCue === 'sms_arrived') {
-      this.broadcast('horror:sound', { sound: 'phone_ring', floor: 2 });
-      this.broadcastAllSnapshots(now);
-    } else if (doppelCue === 'cutscene_started') {
+    if (doppelCue === 'cutscene_started') {
       const clDoor = this.puzzle.doorStates.get('door_f2_classroom');
       if (clDoor) this.broadcast('horror:door', { ...clDoor });
+      this.broadcast('horror:sound', { sound: 'footstep_soft', x: 0.72, z: 9.1, floor: 2 });
       this.broadcast('horror:sound', { sound: 'stinger_unease', floor: 2 });
       this.broadcastAllSnapshots(now);
     } else if (doppelCue === 'investigating_started' || doppelCue === 'twist_vanished') {
@@ -1808,6 +1833,12 @@ export class HorrorRoom extends BaseRoom {
         z: this.ai.z,
         floor: 1,
       });
+      this.broadcast('horror:sound', {
+        sound: 'footstep_heavy',
+        x: this.ai.x,
+        z: this.ai.z,
+        floor: 1,
+      });
     }
     if (aiOut.compassAlarm) {
       this.broadcast('horror:sound', {
@@ -2024,6 +2055,7 @@ export class HorrorRoom extends BaseRoom {
     this.uncleCallReceived = false;
     this.uncleCallUntilMs = 0;
     this.sealDescentActive = false;
+    this.sealingClimaxActive = false;
     this.sharedNotebook = [];
     this.activePings = [];
     this.occupiedHideSpots.clear();
@@ -2166,19 +2198,35 @@ export class HorrorRoom extends BaseRoom {
     if (broadcastNow) this.broadcastAllSnapshots(nowMs);
   }
 
-  private async triggerSquadDemonSealed(nowMs: number): Promise<void> {
+  private handleSealChoice(choice: HorrorSealChoice): void {
+    if (!this.sealingClimaxActive || this.phase === 'ESCAPED' || this.phase === 'ABANDONED') return;
+    const now = Date.now();
+    const resolved = this.puzzle.resolveSealChoice(choice);
+    if (!resolved.ok) return;
+    this.sealingClimaxActive = false;
+    void this.triggerSquadSealEnding(resolved.ending, now);
+  }
+
+  private async triggerSquadSealEnding(
+    ending: 'demon_sealed' | 'spirit_freed',
+    nowMs: number,
+  ): Promise<void> {
     this.phase = 'ESCAPED';
+    this.sealingClimaxActive = false;
     this.ai.state = 'DORMANT';
     this.ai.enragedMode = false;
     this.uncleCallUntilMs = 0;
-    this.broadcast('horror:sound', { sound: 'door_unlock', floor: 2 });
+    this.broadcast('horror:sound', {
+      sound: ending === 'spirit_freed' ? 'ghost_peace' : 'seal_ritual',
+      floor: 2,
+    });
 
     const pending = Array.from(this.playersRuntime.values()).filter((p) => !p.settled && !p.escaped);
     await Promise.all(
       pending.map((p) => {
         const cl = this.clients.find((c) => c.sessionId === p.sessionId);
         if (!cl) return Promise.resolve();
-        return this.triggerPlayerEscape(cl, p, nowMs, 'demon_sealed');
+        return this.triggerPlayerEscape(cl, p, nowMs, ending);
       }),
     );
   }
@@ -2406,6 +2454,7 @@ export class HorrorRoom extends BaseRoom {
         uncleCallActive: this.uncleCallUntilMs > nowMs,
         uncleCallReceived: this.uncleCallReceived,
         sealDescentActive: this.sealDescentActive,
+        sealingClimaxActive: this.sealingClimaxActive,
         demonSealed: this.puzzle.demonSealed,
         redSurgeState: rt.floor === 3 ? this.ai.redSurgeState : 'NONE',
         redSurgeRemainingMs:

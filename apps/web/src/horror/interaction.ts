@@ -190,33 +190,33 @@ export function findBestHorrorInteraction(
     }
   };
 
-  // 0b. Floor 2 Doppelgänger Trial: Inspect & Accuse Anh Hoàng Tuấn (Trái / Phải)
+  // 0b. Floor 2 Doppelgänger Trial: Inspect & Accuse Seated Anh Hoàng Tuấn (Bàn Trái / Bàn Phải)
   if (floor === 2 && snapshot?.doppelganger?.stage === 'INVESTIGATING') {
     const cfg = HORROR_CONFIG.doppelganger;
     consider(
       cfg.twinAPos.x,
-      floorY + 1.42,
+      floorY + 1.08,
       cfg.twinAPos.z,
       {
         kind: 'doppelganger',
         id: 'doppel_twin_a',
         keyHint: 'E',
-        label: 'Quan sát & Hỏi chuyện — Anh Hoàng Tuấn (Bên Phải)',
+        label: 'Quan sát & Hỏi chuyện — Anh Hoàng Tuấn (Bàn Trái)',
       },
-      1.15,
+      1.55,
       1.15,
     );
     consider(
       cfg.twinBPos.x,
-      floorY + 1.42,
+      floorY + 1.08,
       cfg.twinBPos.z,
       {
         kind: 'doppelganger',
         id: 'doppel_twin_b',
         keyHint: 'E',
-        label: 'Quan sát & Hỏi chuyện — Anh Hoàng Tuấn (Bên Trái)',
+        label: 'Quan sát & Hỏi chuyện — Anh Hoàng Tuấn (Bàn Phải)',
       },
-      1.15,
+      1.55,
       1.15,
     );
   }

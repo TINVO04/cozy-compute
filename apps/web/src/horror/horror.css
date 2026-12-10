@@ -1393,20 +1393,45 @@
   position: fixed;
   left: 0;
   right: 0;
-  height: 10vh;
+  height: 9.5vh;
   background: #020306;
   z-index: 30;
   pointer-events: none;
+  will-change: transform;
+  animation: horror-bar-slide-in 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .horror-cinema-bar--top {
   top: 0;
   border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  --bar-from: -100%;
 }
 
 .horror-cinema-bar--bottom {
   bottom: 0;
   border-top: 1px solid rgba(148, 163, 184, 0.16);
+  --bar-from: 100%;
+}
+
+@keyframes horror-bar-slide-in {
+  from {
+    transform: translateY(var(--bar-from, -100%));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.horror-cinema-sub--tender {
+  border-color: rgba(186, 230, 253, 0.32);
+  background: rgba(5, 11, 22, 0.88);
+  color: #e0f2fe;
+}
+
+.horror-cinema-sub--moon {
+  border-color: rgba(254, 240, 138, 0.45);
+  background: rgba(14, 18, 28, 0.88);
+  color: #fef9c3;
 }
 
 .horror-cinema-sub {
@@ -2119,4 +2144,509 @@
   border-radius: 999px;
   background: rgba(226, 232, 240, 0.42);
   margin: 4px auto 8px;
+}
+
+/* ==========================================================================
+   WC 2 Sealing Climax: Emotional Memory Video, Moral Choice & Part 2 Epilogue
+   ========================================================================== */
+
+@keyframes horror-cinema-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes horror-ken-burns-ba {
+  0% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.13) translate3d(-1.4%, -1.2%, 0);
+  }
+}
+
+.horror-video-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  background: #020306;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: horror-cinema-fade-in 0.6s ease both;
+}
+
+.horror-video-player {
+  width: 100%;
+  height: 100%;
+  max-width: 100vw;
+  max-height: 100vh;
+  object-fit: contain;
+  background: #020306;
+}
+
+.horror-video-topbar {
+  position: fixed;
+  top: 18px;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+  z-index: 50;
+}
+
+.horror-video-badge {
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(6, 10, 18, 0.78);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  color: #fde68a;
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.horror-video-sound-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(6, 10, 18, 0.74);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #cbd5e1;
+  font-size: 0.74rem;
+}
+
+.horror-video-play-gate {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(2, 3, 6, 0.56);
+  z-index: 52;
+}
+
+.horror-video-play-btn {
+  padding: 14px 26px;
+  font-size: 1rem;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.78);
+}
+
+.horror-video-floating-actions {
+  position: fixed;
+  right: 20px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 51;
+}
+
+.horror-video-progress--edge {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  border-radius: 0;
+  margin: 0;
+  z-index: 52;
+}
+
+.horror-video-progress {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.24);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.horror-video-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b 0%, #fde68a 100%);
+  transition: width 0.2s linear;
+}
+
+.horror-video-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.horror-video-hint {
+  font-size: 0.82rem;
+  color: #cbd5e1;
+  font-style: italic;
+}
+
+/* Moral Choice Dock over Live Slow-Motion 3D WC 2 Hand-Grab */
+.horror-choice-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 0 20px 26px;
+  background: linear-gradient(
+    180deg,
+    rgba(2, 4, 10, 0.08) 0%,
+    rgba(2, 4, 10, 0.22) 45%,
+    rgba(3, 6, 14, 0.92) 82%
+  );
+  pointer-events: auto;
+  animation: horror-cinema-fade-in 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.horror-choice-dock {
+  width: min(860px, 100%);
+  padding: 20px 24px 22px;
+  border-radius: 18px;
+  background: linear-gradient(168deg, rgba(10, 15, 28, 0.94) 0%, rgba(16, 10, 18, 0.96) 100%);
+  border: 1px solid rgba(251, 191, 36, 0.36);
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.88),
+    0 0 42px rgba(245, 158, 11, 0.14);
+  backdrop-filter: blur(10px);
+}
+
+.horror-choice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.horror-choice-eyebrow {
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #fde68a;
+}
+
+.horror-choice-title {
+  margin: 0 0 6px;
+  font-size: 1.28rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.horror-choice-lead {
+  margin: 0 0 16px;
+  font-size: 0.88rem;
+  line-height: 1.52;
+  color: #cbd5e1;
+}
+
+.horror-choice-lead strong {
+  color: #fef08a;
+}
+
+.horror-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.horror-choice-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 15px 16px;
+  border-radius: 14px;
+  text-align: left;
+  cursor: pointer;
+  color: #f8fafc;
+  font-family: inherit;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.horror-choice-card:hover:not(:disabled) {
+  transform: translateY(-3px);
+}
+
+.horror-choice-card:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.horror-choice-card--seal {
+  background: linear-gradient(155deg, rgba(120, 42, 14, 0.72) 0%, rgba(44, 12, 16, 0.9) 100%);
+  border: 1.5px solid rgba(251, 146, 60, 0.6);
+  box-shadow: 0 12px 30px rgba(124, 45, 18, 0.28);
+}
+
+.horror-choice-card--seal:hover:not(:disabled) {
+  border-color: #fbbf24;
+  box-shadow: 0 16px 38px rgba(245, 158, 11, 0.34);
+}
+
+.horror-choice-card--release {
+  background: linear-gradient(155deg, rgba(12, 74, 110, 0.74) 0%, rgba(15, 23, 42, 0.92) 100%);
+  border: 1.5px solid rgba(125, 211, 252, 0.6);
+  box-shadow: 0 12px 30px rgba(14, 116, 144, 0.28);
+}
+
+.horror-choice-card--release:hover:not(:disabled) {
+  border-color: #fef08a;
+  box-shadow: 0 16px 38px rgba(56, 189, 248, 0.35);
+}
+
+.horror-choice-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.horror-choice-kbd {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(2, 6, 23, 0.72);
+  border: 1px solid rgba(226, 232, 240, 0.35);
+  font-family: ui-monospace, monospace;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.horror-choice-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: ui-monospace, monospace;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.horror-choice-tag--seal {
+  color: #fdba74;
+}
+
+.horror-choice-tag--release {
+  color: #bae6fd;
+}
+
+.horror-choice-card-title {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.horror-choice-card-desc {
+  font-size: 0.82rem;
+  line-height: 1.48;
+  color: #e2e8f0;
+}
+
+.horror-choice-reward {
+  margin-top: 2px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #fde047;
+}
+
+/* Cutscene 4: Secret Epilogue & Part 2 Bác Ba Spoiler Reveal */
+.horror-epilogue-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  background: #040307;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 24px 24px 28px;
+  overflow-y: auto;
+  animation: horror-cinema-fade-in 0.8s ease both;
+}
+
+.horror-epilogue-bg-wrap {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.horror-epilogue-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  opacity: 0.84;
+  filter: contrast(1.08) saturate(1.12);
+  will-change: transform;
+  animation: horror-ken-burns-ba 20s ease-in-out forwards;
+}
+
+.horror-epilogue-vignette {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 3, 8, 0.25) 0%,
+    rgba(6, 3, 8, 0.18) 32%,
+    rgba(6, 3, 8, 0.82) 64%,
+    rgba(2, 2, 5, 0.96) 100%
+  );
+}
+
+.horror-epilogue-content {
+  position: relative;
+  z-index: 2;
+  width: min(940px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.horror-epilogue-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.horror-epilogue-call {
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(44, 10, 14, 0.88) 0%, rgba(12, 6, 12, 0.92) 100%);
+  border: 1.5px solid rgba(248, 113, 113, 0.56);
+  box-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.8),
+    0 0 32px rgba(220, 38, 38, 0.2);
+  backdrop-filter: blur(6px);
+  animation: horror-cinema-fade-in 0.7s ease both;
+}
+
+.horror-epilogue-call-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.horror-epilogue-call-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: rgba(185, 28, 28, 0.78);
+  border: 1.5px solid #fca5a5;
+  color: #fef2f2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.horror-epilogue-call-name {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #fef2f2;
+}
+
+.horror-epilogue-call-sub {
+  font-family: ui-monospace, monospace;
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
+  color: #fca5a5;
+}
+
+.horror-epilogue-quote {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: #fee2e2;
+  font-style: italic;
+}
+
+.horror-epilogue-truth {
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: rgba(8, 10, 18, 0.86);
+  border-left: 3.5px solid #f59e0b;
+  color: #e2e8f0;
+  font-size: 0.83rem;
+  line-height: 1.5;
+  backdrop-filter: blur(6px);
+  animation: horror-cinema-fade-in 0.75s ease both;
+}
+
+.horror-epilogue-truth-tag {
+  font-family: ui-monospace, monospace;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #fbbf24;
+  margin-bottom: 5px;
+}
+
+.horror-epilogue-truth strong {
+  color: #fde047;
+}
+
+.horror-part2-card {
+  padding: 14px 20px;
+  border-radius: 14px;
+  text-align: center;
+  background: linear-gradient(160deg, rgba(69, 10, 10, 0.86) 0%, rgba(16, 7, 14, 0.94) 100%);
+  border: 1.5px solid rgba(251, 191, 36, 0.72);
+  box-shadow:
+    0 20px 56px rgba(0, 0, 0, 0.86),
+    0 0 38px rgba(245, 158, 11, 0.25);
+  backdrop-filter: blur(6px);
+  animation: horror-cinema-fade-in 0.85s ease both;
+}
+
+.horror-part2-eyebrow {
+  font-family: ui-monospace, monospace;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: #fca5a5;
+  margin-bottom: 4px;
+}
+
+.horror-part2-title {
+  margin: 0;
+  font-size: clamp(1.18rem, 2.3vw, 1.62rem);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: #fef3c7;
+  text-shadow: 0 4px 18px rgba(245, 158, 11, 0.55);
+}
+
+.horror-part2-desc {
+  margin: 6px auto 0;
+  max-width: 680px;
+  font-size: 0.82rem;
+  line-height: 1.48;
+  color: #e2e8f0;
+}
+
+.horror-epilogue-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
 }

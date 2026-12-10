@@ -15,6 +15,7 @@ import {
   type HorrorFloor,
   type HorrorNotebookEntry,
   type HorrorPuzzleSolution,
+  type HorrorSealChoice,
 } from '@cozy/game-data';
 
 export interface DoppelgangerAccuseOutcome {
@@ -40,6 +41,7 @@ export interface InteractOutcome {
     | 'cursed_server_down'
     | 'rooftop_unlocked'
     | 'neighbor_rescue'
+    | 'sealing_climax_start'
     | 'demon_sealed'
     | 'rooftop_escape';
   openKeypad?: boolean;
@@ -86,6 +88,7 @@ export class HorrorPuzzleEngine {
   public f2StairUnlocked = false;
   public serverRepaired = false;
   public rooftopUnlocked = false;
+  public sealingClimaxActive = false;
   public demonSealed = false;
   public phoneRinging = false;
   public phoneAnswered = false;
@@ -94,6 +97,7 @@ export class HorrorPuzzleEngine {
   // Floor 2 Doppelgänger Observation Trial & Plot Twist state
   public doppelStage: HorrorDoppelgangerStage = 'IDLE';
   public doppelStageSinceMs = 0;
+  public doppelClassroomEnteredAtMs = 0;
   public doppelWrongGuesses = 0;
 
   public keypadWrongAttempts = 0;
@@ -229,6 +233,7 @@ export class HorrorPuzzleEngine {
     if (this.doppelStage !== 'IDLE') return;
     this.doppelStage = 'OBSERVING_ONE';
     this.doppelStageSinceMs = nowMs;
+    this.doppelClassroomEnteredAtMs = 0;
   }
 
   public getDoppelgangerSnapshot(nowMs: number): HorrorDoppelgangerSnapshot {
@@ -243,13 +248,15 @@ export class HorrorPuzzleEngine {
 
   /**
    * Advances Floor 2's Doppelgänger sequence cleanly on server time:
-   * OBSERVING_ONE -> SMS_RECEIVED -> CUTSCENE -> INVESTIGATING; and TWIST_REVEAL -> RESOLVED.
-   * Returns transition cue string when a dramatic stage change happens.
+   * OBSERVING_ONE (strictly waits until a player steps INSIDE Phòng học Tầng 2 `z >= 9.35`!)
+   *   -> CUTSCENE (NO pre-SMS! Second Anh Tuấn walks straight in & sits at the adjacent computer!)
+   *   -> INVESTIGATING (both seated typing; subtle anomalies)
+   *   -> TWIST_REVEAL -> RESOLVED.
    */
   public tickDoppelganger(
     nowMs: number,
     f2Players: ReadonlyArray<{ x: number; z: number }>,
-  ): 'sms_arrived' | 'cutscene_started' | 'investigating_started' | 'twist_vanished' | null {
+  ): 'cutscene_started' | 'investigating_started' | 'twist_vanished' | null {
     if (
       this.doppelStage === 'IDLE' ||
       this.doppelStage === 'RESOLVED' ||
@@ -260,25 +267,23 @@ export class HorrorPuzzleEngine {
     const elapsed = Math.max(0, nowMs - this.doppelStageSinceMs);
 
     if (this.doppelStage === 'OBSERVING_ONE') {
-      const approachedRoom = f2Players.some((p) => p.z >= 7.25);
-      if ((approachedRoom && elapsed >= 1_200) || elapsed >= HORROR_CONFIG.doppelganger.smsDelayFallbackMs) {
-        this.doppelStage = 'SMS_RECEIVED';
+      const insideClassroom = f2Players.some((p) => p.z >= HORROR_CONFIG.doppelganger.classroomTriggerMinZ);
+      if (!insideClassroom) return null;
+      if (this.doppelClassroomEnteredAtMs === 0) {
+        this.doppelClassroomEnteredAtMs = nowMs;
+        return null;
+      }
+      if (nowMs - this.doppelClassroomEnteredAtMs >= HORROR_CONFIG.doppelganger.classroomEntryHoldMs) {
+        this.doppelStage = 'CUTSCENE';
         this.doppelStageSinceMs = nowMs;
-        return 'sms_arrived';
+        const clDoor = this.doorStates.get('door_f2_classroom');
+        if (clDoor) {
+          clDoor.open = true;
+          clDoor.bolted = false;
+        }
+        return 'cutscene_started';
       }
       return null;
-    }
-
-    if (this.doppelStage === 'SMS_RECEIVED' && elapsed >= HORROR_CONFIG.doppelganger.smsHoldMs) {
-      this.doppelStage = 'CUTSCENE';
-      this.doppelStageSinceMs = nowMs;
-      // Ensure classroom door is open during the arrival cutscene
-      const clDoor = this.doorStates.get('door_f2_classroom');
-      if (clDoor) {
-        clDoor.open = true;
-        clDoor.bolted = false;
-      }
-      return 'cutscene_started';
     }
 
     if (this.doppelStage === 'CUTSCENE' && elapsed >= HORROR_CONFIG.doppelganger.cutsceneDurationMs) {
@@ -374,13 +379,13 @@ export class HorrorPuzzleEngine {
         return '🔑 Đã có Chìa khóa Tầng 3! Mau ra mở cửa sắt cầu thang lên Tầng 3!';
       }
       if (this.doppelStage === 'OBSERVING_ONE') {
-        return 'Tầng 2: Nhìn vào Phòng học Tầng 2 — hình như anh Hoàng Tuấn vẫn đang tăng ca?';
+        return 'Tầng 2: Vào Phòng học Tầng 2 — hình như anh Hoàng Tuấn vẫn đang ngồi bấm máy tính tăng ca?';
       }
-      if (this.doppelStage === 'SMS_RECEIVED' || this.doppelStage === 'CUTSCENE') {
-        return '📱 Anh Hoàng Tuấn vừa nhắn đang đi lên lấy đồ... vậy người đang ngồi trong phòng là AI?!';
+      if (this.doppelStage === 'CUTSCENE') {
+        return '🎬 Khoan đã... một anh Hoàng Tuấn nữa vừa bước vào Phòng học ngồi ngay bàn kế bên?!';
       }
       if (this.doppelStage === 'INVESTIGATING') {
-        return '👁️ Quan sát kỹ hành vi lặp lại của 2 anh Hoàng Tuấn trong Phòng học Tầng 2 · Nhấn [E] trò chuyện & chỉ mặt KẺ GIẢ MẠO để lấy chìa khóa!';
+        return '👁️ Cả hai anh Hoàng Tuấn đều đang ngồi bấm máy tính · Soi đèn pin kiểm tra bóng đổ, lắng nghe tiếng lạ & quan sát biểu hiện nhỏ — nhấn [E] hỏi chuyện & chỉ mặt KẺ GIẢ MẠO!';
       }
       return 'Mở cửa cầu thang Tầng 2 bằng Chìa khóa lên Tầng 3!';
     }
@@ -693,16 +698,18 @@ export class HorrorPuzzleEngine {
 
       case 'wc2_seal_altar': {
         if (this.demonSealed) {
-          return { ok: false, message: 'Quỷ Mắt Đỏ đã bị phong ấn vĩnh viễn tại đây!' };
+          return { ok: false, message: 'Nghi lễ tại WC Tầng 2 đã hoàn tất!' };
+        }
+        if (this.sealingClimaxActive) {
+          return { ok: false, message: 'Hãy đưa ra lựa chọn cuối cùng trước tấm gương WC Tầng 2...' };
         }
         if (sealDescentActive && hasTalisman) {
-          this.demonSealed = true;
+          this.sealingClimaxActive = true;
           return {
             ok: true,
-            progressStep: 'demon_sealed',
-            sound: 'door_unlock',
-            message:
-              '✨ LÁ BÙA CHÁY SÁNG HOÀNG KIM! Vòng ấn đã khép chặt trên gương WC Tầng 2 — QUỶ MẮT ĐỎ ĐÃ BỊ PHONG ẤN VĨNH VIỄN!',
+            progressStep: 'sealing_climax_start',
+            sound: 'seal_ritual',
+            message: 'Một bàn tay lạnh buốt đột ngột vươn ra từ tấm gương nứt, túm chặt lấy cổ tay bạn...',
           };
         }
         if (hasTalisman) {
@@ -1084,6 +1091,22 @@ export class HorrorPuzzleEngine {
         radius: HORROR_CONFIG.noise.keypadWrongRadius,
         kind: 'keypad_wrong',
       },
+    };
+  }
+
+  /** Authoritatively resolves the WC 2 climax moral choice (`'seal'` vs `'release'`). */
+  public resolveSealChoice(choice: HorrorSealChoice): {
+    ok: boolean;
+    ending: 'demon_sealed' | 'spirit_freed';
+  } {
+    if (!this.sealingClimaxActive || this.demonSealed) {
+      return { ok: false, ending: 'demon_sealed' };
+    }
+    this.sealingClimaxActive = false;
+    this.demonSealed = true;
+    return {
+      ok: true,
+      ending: choice === 'release' ? 'spirit_freed' : 'demon_sealed',
     };
   }
 }

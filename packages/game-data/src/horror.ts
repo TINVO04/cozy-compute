@@ -51,7 +51,9 @@ export type HorrorPhase =
   | 'ESCAPED'
   | 'ABANDONED';
 
-export type HorrorEndingKind = 'neighbor_rescue' | 'demon_sealed';
+export type HorrorEndingKind = 'neighbor_rescue' | 'demon_sealed' | 'spirit_freed';
+
+export type HorrorSealChoice = 'seal' | 'release';
 
 export type HorrorPlayerState =
   | 'WALKING'
@@ -227,13 +229,20 @@ export const HORROR_CONFIG = {
     intervalMinMs: 42_000,
     intervalMaxMs: 65_000,
     spawnChance: 0.45,
-    maxUnseenFloor1: 2,
+    maxUnseenFloor1: 0,
     maxUnseenFloor2: 1,
     globalQuietGapMs: 22_000,
     f1PeekInitialGraceMs: 18_000,
     f1PeekCooldownMinMs: 45_000,
     f1PeekCooldownMaxMs: 68_000,
     f1PeekMaxPerRun: 2,
+    /** Floor 1 strict distant-observation & flee-on-sight geometry (NEVER approaches or creeps closer!). */
+    f1PeekMinDist: 4.8,
+    f1PeekMaxDist: 13.5,
+    f1PeekRetreatDist: 4.2,
+    f1PeekSpotFovDeg: 46,
+    f1PeekMaxWatchMs: 14_000,
+    f1PeekFleeSpeed: 6.0,
   },
   /** Deterministic one-shot gaze-dwell triggers for framed portraits & live mirrors (zero RNG, revert cleanly afterwards). */
   gazeScares: {
@@ -247,43 +256,45 @@ export const HORROR_CONFIG = {
   doppelganger: {
     employeeName: 'Hoàng Tuấn',
     employeeRole: 'Frontend Dev',
+    /** Strictly requires entering Phòng học Tầng 2 (`Z >= 9.35`) before triggering the arrival cutscene (ZERO stair-landing trigger, ZERO pre-SMS!). */
+    classroomTriggerMinZ: 9.35,
+    classroomEntryHoldMs: 1_600,
     smsDelayFallbackMs: 4_200,
-    smsHoldMs: 3_600,
-    cutsceneDurationMs: 4_400,
+    smsHoldMs: 0,
+    cutsceneDurationMs: 4_800,
     twistDurationMs: 5_200,
     twistMorphAtMs: 1_050,
-    behaviorCycleSec: 6.5,
-    smsText:
-      'Ê ông đang trực ca đêm ở Tầng 2 hả? Tôi vừa để quên cục sạc laptop trên bàn học Tầng 2, đang từ Tầng 1 đi cầu thang lên lấy nè, đợi tôi xíu nha!',
-    /** Exact seated pose on real Phòng học Tầng 2 chair `cl2-row1-ch0` (`X=2.40, Z=11.38`, facing `-Z` toward Row 1 desk & doorway). */
-    initialSinglePos: { x: 2.4, z: 11.38, yaw: 0 },
-    laptopPos: { x: 2.4, yOffset: 0.752, z: 10.86 },
-    /** Twin A stands up from `cl2-row1-ch0` & walks smoothly around the west end of Row 1 desk to the open front floor. */
-    twinAStandupWaypoints: [
-      { x: 2.4, z: 11.38 },
-      { x: 1.56, z: 11.34 },
-      { x: 1.32, z: 10.86 },
-      { x: 1.24, z: 10.18 },
-    ],
-    twinAPos: { x: 1.24, z: 10.18, yaw: 0, standX: 1.24, standZ: 9.55 },
-    twinBPos: { x: 2.66, z: 10.18, yaw: 0, standX: 2.45, standZ: 9.55 },
+    behaviorCycleSec: 11.5,
+    smsText: '',
+    /** Anh Hoàng Tuấn #1 (Bàn Trái / Ghế Trong `cl2-row1-ch1`, X=3.75, Z=11.38) already seated typing when you enter Phòng học Tầng 2! */
+    initialSinglePos: { x: 3.75, z: 11.38, yaw: 0 },
+    laptopPos: { x: 3.75, yOffset: 0.752, z: 10.86 },
+    laptopAPos: { x: 3.75, yOffset: 0.752, z: 10.86 },
+    laptopBPos: { x: 2.4, yOffset: 0.752, z: 10.86 },
+    twinAStandupWaypoints: [{ x: 3.75, z: 11.38 }],
+    /** BOTH Anh Hoàng Tuấn remain SEATED typing at their Row 1 computers during `INVESTIGATING`! */
+    twinAPos: { x: 3.75, z: 11.38, yaw: 0, standX: 3.12, standZ: 10.18 },
+    twinBPos: { x: 2.4, z: 11.38, yaw: 0, standX: 2.4, standZ: 10.18 },
+    /** Anh Hoàng Tuấn #2 walks smoothly in through the classroom doorway down the clear west aisle & sits into Chair `cl2-row1-ch0` (`X=2.40, Z=11.38`)! */
     cutsceneWaypoints: [
-      { x: 1.15, z: 5.15 },
-      { x: 0.68, z: 5.55 },
-      { x: 0.68, z: 9.1 },
-      { x: 0.96, z: 9.85 },
-      { x: 2.66, z: 10.18 },
+      { x: 0.68, z: 8.2 },
+      { x: 0.68, z: 9.35 },
+      { x: 1.18, z: 10.22 },
+      { x: 1.32, z: 11.38 },
+      { x: 2.4, z: 11.38 },
     ],
     convincingLines: [
-      'Tôi là Hoàng Tuấn đây, lúc nãy quên sạc laptop ở dãy bàn đầu nên vừa chạy từ Tầng 1 lên lấy. Thấy người kia ngồi y chang mình tôi rợn cả gáy!',
-      'Ông nhìn kỹ đi: cổ người kia cứ giật nghiêng bất thường, có lúc mắt còn lóe đỏ rồi cứng đờ không thở nữa! Chỉ mặt kẻ giả mạo đi, tôi đưa chìa khóa Tầng 3 cho!',
+      'Ủa ông trực ca đêm hôm nay hả? Tôi ở lại fix nốt nhánh frontend bị crash từ chiều... tự dưng có thêm một người giống hệt tôi ngồi ngay bàn bên cạnh, rợn cả người.',
+      'Tôi không dám đứng dậy nữa. Ông chịu khó bật đèn pin soi kỹ hai tụi tôi thử xem, hoặc đứng gần lắng nghe — nãy giờ bên kia thỉnh thoảng có tiếng động rất lạ.',
+      'Chìa khóa cầu thang Tầng 3 tôi đang giữ trong túi áo nè. Chỉ cần ông xác định đúng kẻ giả mạo ngồi bên kia, tôi đưa chìa khóa cho ông lên phòng server ngay.',
     ],
     uncannyLines: [
-      'T-tôi... mới là Tuấn thật... đừng nhìn cổ tôi... chỉ là hơi mỏi vai vì tăng ca thôi... TÔI LÀ TUẤN THẬT... TÔI LÀ TUẤN THẬT...',
-      'Đừng nghe hắn nói... hắn mới là đồ giả... nhìn vào mắt tôi đi... không... đừng nhìn mắt tôi... đưa ông lên Tầng 3 ngay đây...',
+      'Ông trực ca đêm à? Tôi cũng đang làm nốt phần giao diện bị lỗi... Đừng chiếu đèn pin vào mặt tôi lâu quá, chói mắt lắm.',
+      'Người ngồi bên cạnh mới là giả đó, đừng để nó đánh lừa. Tôi chỉ hơi lạnh sống lưng nên ngồi gõ tiếp cho xong việc thôi.',
+      'Tôi giữ chìa khóa lên Tầng 3 đây... Ông đứng yên đó nhìn kỹ đi, đừng nghe mấy tiếng lạch cạch linh tinh, chắc chỉ là máy lạnh tầng này kêu thôi.',
     ],
-    twistLine:
-      'KHÀ KHÀ KHÀ... Ngươi thật sự nghĩ có một người thật sao?! CẢ HAI ĐỀU LÀ GIẢ!! Ta chỉ đang trêu đùa ngươi thôi... Cầm chìa khóa lên Tầng 3 đi, ta đợi ngươi ở trên đó!',
+    /** Ghost NEVER speaks in text subtitles — pure chilling laughter audio only (`ghost_laugh.ogg`)! */
+    twistLine: '',
   },
   director: {
     jumpscareMinGapMs: 95_000,
@@ -343,6 +354,7 @@ export const HORROR_CONFIG = {
     firstClearItemId: 'top_night_shift_lanyard',
     sealEndingBonusCoin: 250,
     sealEndingTitle: 'Thầy Trừ Tà Ca Đêm',
+    spiritFreedTitle: 'Người Giải Oan Ca Đêm',
   },
 } as const;
 
@@ -498,28 +510,28 @@ export interface HorrorStoryChapter {
 
 export const HORROR_DEMON_ORIGIN_STORY: readonly HorrorStoryChapter[] = [
   {
-    id: 'ch1_ancient_well',
-    chapterLabel: 'Chương I · Trước năm 2019',
-    title: 'Mạch Âm Khí Dưới Nền Đất Cũ',
-    body: 'Trước khi trụ sở VietProDev mọc lên, mảnh đất này nằm sát một giếng cạn cổ từng chôn giữ một oán linh mắt đỏ hung dữ. Thầy phong thủy xưa đã yểm một lá bùa trấn ngay trục tường giữa ngôi nhà — đúng vị trí sau này trở thành vách sau tấm gương Nhà vệ sinh Tầng 2.',
+    id: 'ch1_living_girl',
+    chapterLabel: 'Hồi I · Trước năm 2019',
+    title: 'Cô Gái Áo Dài Trắng Bên Giếng Cổ',
+    body: 'Trước khi trụ sở VietProDev được xây dựng, cô từng là một sinh viên hiền lành sống yên bình cạnh mảnh đất cũ ở Biên Hòa. Không hề có oán linh cổ xưa nào dưới giếng — tất cả chỉ là lời bịa đặt để che đậy một tội ác man rợ.',
   },
   {
-    id: 'ch2_renovation_2019',
-    chapterLabel: 'Chương II · Đêm Cải Tạo 2019',
-    title: 'Lá Bùa Bị Xé & Trục Cáp Server',
-    body: 'Năm 2019, khi cải tạo tòa nhà thành văn phòng công nghệ, đội thi công vô tình phá vỡ hốc gạch giấu lá bùa cũ sau gương WC Tầng 2 rồi kéo thẳng trục điện cao thế lên Phòng Server cuối Tầng 3. Từ đêm đó, mỗi lần máy chủ chạy quá tải lúc nửa đêm, dòng điện lại kích động đánh thức Quỷ Mắt Đỏ.',
+    id: 'ch2_uncle_ba_ritual',
+    chapterLabel: 'Hồi II · Đêm Mưa & Thầy Bùa Bác Ba',
+    title: 'Kẻ Tạo Ra Oán Linh Từ Lúc Còn Là Người',
+    body: 'Chính Bác Ba — gã thầy bùa áo nâu tự xưng giúp đời — đã dụ cô vào căn phòng gạch đang xây dở trong đêm mưa, thực hiện tà thuật rút sinh khí và yểm bùa phong ấn khi cô còn sống ngay phía sau bức tường sau này trở thành gương Nhà vệ sinh Tầng 2.',
   },
   {
-    id: 'ch3_coverup',
-    chapterLabel: 'Chương III · Những Ca Đêm Im Lặng',
-    title: 'Bí Mật Công Ty Che Giấu',
-    body: 'Thay vì mời thầy trừ tà về phong ấn lại, ban quản lý cũ sợ ảnh hưởng uy tín nên bưng bít toàn bộ sự việc. Họ giấu kín Lá Bùa dự phòng trong góc khuất Kho mở sau Tầng 3, còn ban đêm cứ cử kỹ sư mới lên phòng cuối Tầng 3 sửa máy chủ mà không hề cảnh báo điều đang rình rập phía sau những tấm gương.',
+    id: 'ch3_office_trap',
+    chapterLabel: 'Hồi III · Sự Thật Đằng Sau Cuộc Gọi Sân Thượng',
+    title: 'Bảy Năm Cô Độc Sau Tấm Gương Nứt',
+    body: 'Năm 2019, thợ cải tạo vô tình làm nứt lớp bùa cũ khiến linh hồn cô thức tỉnh trong đau đớn. Biết tin công ty gặp hiện tượng lạ, Bác Ba lén giấu lá bùa mới ở Kho Tầng 3 rồi gọi điện đánh lừa người trực ca đêm xuống WC Tầng 2 phong ấn cô thêm lần nữa để bịt đầu mối vĩnh viễn.',
   },
   {
-    id: 'ch4_sealed_forever',
-    chapterLabel: 'Chương IV · Phong Ấn Vĩnh Viễn',
-    title: 'Cuộc Gọi Của Chú Ba & Bình Minh Biên Hòa',
-    body: 'Nhờ bạn đọc trọn từng lá thư, tìm ra Lá Bùa Trấn Quỷ và nghe theo lời Chú Ba bất chấp cơn cuồng nộ của Quỷ Mắt Đỏ quay ngược từ Sân Thượng xuống tận WC Tầng 2, vòng ấn vàng đã khép lại ngay trước tấm gương vỡ. Đôi mắt đỏ tan thành tro bụi — từ đêm nay, tòa nhà VietProDev mãi mãi bình yên.',
+    id: 'ch4_part2_teaser',
+    chapterLabel: 'Hồi IV · Hé Lộ Phần 2',
+    title: 'Bác Ba Mới Là Kẻ Xấu Thật Sự — Hẹn Gặp Ở Phần 2',
+    body: 'Trong căn phòng hương án ngập khói nhang với hàng loạt hũ thủy tinh giam giữ linh hồn đỏ rực, Bác Ba vẫn đang mỉm cười lạnh lẽo trước màn hình điện thoại. Câu chuyện Ca Đêm tại VietProDev khép lại — nhưng cuộc đối đầu thật sự với Thầy Bùa Bác Ba chỉ mới bắt đầu ở Phần 2!',
   },
 ] as const;
 
@@ -2475,43 +2487,64 @@ export interface HorrorCornerPeekDef {
 
 export const HORROR_CORNER_PEEKS: readonly HorrorCornerPeekDef[] = [
   {
+    // Player is in South SIED Lounge/Entrance -> Ghost watches silently from far north Stairwell Doorway (5.0-8.2m away),
+    // then bolts straight north deeper down the stairwell corridor behind the partition wall!
     id: 'peek_f1_sied_door',
     floor: 1,
-    peekX: 0.94,
-    peekZ: 6.82,
+    peekX: 0.88,
+    peekZ: 6.78,
     peekYaw: 0,
-    fleeX: 2.6,
-    fleeZ: 4.9,
-    triggerMinX: 0.2,
-    triggerMaxX: 4.8,
-    triggerMinZ: 8.2,
-    triggerMaxZ: 12.6,
-  },
-  {
-    id: 'peek_f1_pantry_fridge',
-    floor: 1,
-    peekX: 1.12,
-    peekZ: 2.85,
-    peekYaw: 0,
-    fleeX: 2.55,
-    fleeZ: 1.2,
-    triggerMinX: 0.2,
-    triggerMaxX: 3.4,
-    triggerMinZ: 4.4,
-    triggerMaxZ: 6.9,
-  },
-  {
-    id: 'peek_f1_cnc_corner',
-    floor: 1,
-    peekX: 1.12,
-    peekZ: 11.95,
-    peekYaw: 0,
-    fleeX: 0.72,
-    fleeZ: 8.2,
-    triggerMinX: 0.2,
-    triggerMaxX: 4.8,
-    triggerMinZ: 12.8,
+    fleeX: 0.96,
+    fleeZ: 4.35,
+    triggerMinX: 0.3,
+    triggerMaxX: 4.7,
+    triggerMinZ: 11.8,
     triggerMaxZ: 14.6,
+  },
+  {
+    // Player is in North SIED near meeting table / doorway -> Ghost watches silently from deep Pantry (5.0-8.3m away),
+    // then bolts north-east deep into Pantry cover!
+    id: 'peek_f1_pantry_deep',
+    floor: 1,
+    peekX: 1.05,
+    peekZ: 2.35,
+    peekYaw: 0,
+    fleeX: 2.65,
+    fleeZ: 1.15,
+    triggerMinX: 0.3,
+    triggerMaxX: 2.2,
+    triggerMinZ: 7.3,
+    triggerMaxZ: 10.6,
+  },
+  {
+    // Player is inside Pantry (e.g. stepping out after flipping breaker) -> Ghost watches silently from far south SIED doorway (5.0-7.4m away),
+    // then bolts south-east behind the Z=7.10 partition wall!
+    id: 'peek_f1_sied_from_pantry',
+    floor: 1,
+    peekX: 1.05,
+    peekZ: 7.75,
+    peekYaw: 0,
+    fleeX: 1.65,
+    fleeZ: 10.45,
+    triggerMinX: 0.85,
+    triggerMaxX: 4.1,
+    triggerMinZ: 0.4,
+    triggerMaxZ: 2.8,
+  },
+  {
+    // Player is near North SIED / Email PC -> Ghost watches silhouetted from far south entrance (5.0-6.8m away),
+    // then bolts west behind the solid 3m CNC altar partition!
+    id: 'peek_f1_entrance_far',
+    floor: 1,
+    peekX: 1.75,
+    peekZ: 13.95,
+    peekYaw: 0,
+    fleeX: 0.48,
+    fleeZ: 14.35,
+    triggerMinX: 1.2,
+    triggerMaxX: 4.7,
+    triggerMinZ: 7.4,
+    triggerMaxZ: 9.0,
   },
 ] as const;
 
@@ -3307,6 +3340,7 @@ export interface HorrorSnapshot {
     uncleCallActive?: boolean;
     uncleCallReceived?: boolean;
     sealDescentActive?: boolean;
+    sealingClimaxActive?: boolean;
     demonSealed?: boolean;
     redSurgeState?: 'NONE' | 'WARNING' | 'ACTIVE';
     redSurgeRemainingMs?: number;

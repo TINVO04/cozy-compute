@@ -27,7 +27,13 @@ export type HorrorSoundId =
   | 'door_bang'
   | 'door_bolt'
   | 'compass_alarm'
-  | 'red_surge';
+  | 'red_surge'
+  | 'ghost_laugh'
+  | 'ghost_sob'
+  | 'ghost_wail'
+  | 'ghost_peace'
+  | 'seal_ritual'
+  | 'uncle_ba_chuckle';
 
 export type HorrorAudioChannel = 'ambient' | 'sfx' | 'footsteps' | 'monster' | 'ui';
 
@@ -61,6 +67,12 @@ const ALL_SOUNDS: readonly HorrorSoundId[] = [
   'door_bolt',
   'compass_alarm',
   'red_surge',
+  'ghost_laugh',
+  'ghost_sob',
+  'ghost_wail',
+  'ghost_peace',
+  'seal_ritual',
+  'uncle_ba_chuckle',
 ];
 
 interface LoopHandle {
@@ -87,6 +99,7 @@ export class HorrorAudioEngine {
 
   private masterVolume = 0.85;
   private muted = false;
+  private cinemaDucked = false;
   private hidingMuffled = false;
   private disposed = false;
 
@@ -162,6 +175,11 @@ export class HorrorAudioEngine {
     this.syncMasterGain();
   }
 
+  public setCinemaDucking(ducked: boolean): void {
+    this.cinemaDucked = ducked;
+    this.syncMasterGain();
+  }
+
   public setHidingMuffled(muffled: boolean): void {
     this.hidingMuffled = muffled;
     if (!this.ctx || !this.muffleFilter) return;
@@ -171,7 +189,8 @@ export class HorrorAudioEngine {
 
   private syncMasterGain(): void {
     if (!this.ctx || !this.masterGain) return;
-    this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.masterVolume, this.ctx.currentTime, 0.05);
+    const target = this.muted ? 0 : this.cinemaDucked ? this.masterVolume * 0.08 : this.masterVolume;
+    this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.18);
   }
 
   /** Updates the Web Audio 3D listener to match the Three.js first-person camera. */

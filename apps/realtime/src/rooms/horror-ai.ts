@@ -101,13 +101,15 @@ export class HorrorAiEngine {
   private lastStepAtMs = 0;
   private lastPathComputeAtMs = 0;
 
-  // Floor 1 Corner-Peek & Flee state (ZERO chasing on Floor 1!)
+  // Floor 1 Distant Watch-and-Flee state (ZERO chasing, ZERO approaching — watches motionless from >=4.8m & bolts away on sight!)
   private activePeek: HorrorCornerPeekDef | null = null;
   private lastPeekId: string | null = null;
   private f1PeekCount = 0;
   private peekCooldownUntilMs = 0;
   private peekTimeoutAtMs = 0;
   private fleeUntilMs = 0;
+  private fleeTargetX = 0.96;
+  private fleeTargetZ = 4.35;
 
   // Floor 3 Relocated Brass Compass 5-Second Room Hunt & Pounding state
   public compassState: HorrorCompassState = 'CALM';
@@ -135,7 +137,7 @@ export class HorrorAiEngine {
     return min + this.rng() * (max - min);
   }
 
-  /** Floor 1: purely dormant until player triggers a rare Corner-Peek & Flee scare. */
+  /** Floor 1: purely dormant until player triggers a rare distant Watch-and-Flee sighting. */
   public enterFloor1PeekMode(nowMs: number): void {
     this.floor = 1;
     this.state = 'DORMANT';
@@ -143,6 +145,16 @@ export class HorrorAiEngine {
     this.path = [];
     this.activePeek = null;
     this.peekCooldownUntilMs = nowMs + HORROR_CONFIG.haunts.f1PeekInitialGraceMs;
+  }
+
+  /**
+   * Queues an upcoming Floor 1 distant observation sighting (e.g. right after flipping the breaker or reading email)
+   * without resetting the per-run cap or allowing close spawns.
+   */
+  public requestDistantFloor1Peek(nowMs: number, delayMs = 2_400): void {
+    if (this.floor !== 1 || this.state !== 'DORMANT') return;
+    if (this.f1PeekCount >= HORROR_CONFIG.haunts.f1PeekMaxPerRun) return;
+    this.peekCooldownUntilMs = Math.min(this.peekCooldownUntilMs, nowMs + Math.max(0, delayMs));
   }
 
   /** Floor 2: stays dormant during normal play so the Doppelgänger Observation Trial & Plot Twist play cleanly. */
@@ -826,8 +838,31 @@ export class HorrorAiEngine {
   }
 
   // ---------------------------------------------------------------------------
-  // FLOOR 1: CORNER-PEEK & FLEE (Zero chasing, pure horror atmosphere)
+  // FLOOR 1: DISTANT WATCH & FLEE-ON-SIGHT (ZERO chasing, ZERO approaching!)
+  // Watches motionless from afar (>= 4.8m); NEVER steps closer when you turn away;
+  // immediately bolts AWAY behind cover the instant you look at her or step within 4.2m.
   // ---------------------------------------------------------------------------
+  private pickSafeFloor1FleeTarget(
+    peek: HorrorCornerPeekDef,
+    nearestPlayer: HorrorAiPlayerView,
+  ): { x: number; z: number } {
+    const curDist = Math.hypot(this.x - nearestPlayer.x, this.z - nearestPlayer.z);
+    const defaultDist = Math.hypot(peek.fleeX - nearestPlayer.x, peek.fleeZ - nearestPlayer.z);
+    if (defaultDist > curDist + 0.25) {
+      return { x: peek.fleeX, z: peek.fleeZ };
+    }
+    // Fallback strictly AWAY from the nearest player along the escape vector
+    const awayX = this.x - nearestPlayer.x;
+    const awayZ = this.z - nearestPlayer.z;
+    const len = Math.max(1e-4, Math.hypot(awayX, awayZ));
+    const ux = awayX / len;
+    const uz = awayZ / len;
+    return {
+      x: Math.max(0.35, Math.min(4.65, this.x + ux * 2.4)),
+      z: Math.max(0.35, Math.min(14.45, this.z + uz * 2.4)),
+    };
+  }
+
   private tickFloor1CornerPeek(
     dtSec: number,
     nowMs: number,
@@ -843,6 +878,12 @@ export class HorrorAiEngine {
       return;
     }
 
+    const minDist = HORROR_CONFIG.haunts.f1PeekMinDist;
+    const maxDist = HORROR_CONFIG.haunts.f1PeekMaxDist;
+    const retreatDist = HORROR_CONFIG.haunts.f1PeekRetreatDist;
+    const spotFovCos = Math.cos((HORROR_CONFIG.haunts.f1PeekSpotFovDeg * Math.PI) / 180);
+    const spawnDeadCenterCos = Math.cos((42 * Math.PI) / 180);
+
     if (this.state === 'DORMANT') {
       this.currentSpeed = 0;
       if (this.f1PeekCount >= HORROR_CONFIG.haunts.f1PeekMaxPerRun) return;
@@ -850,14 +891,46 @@ export class HorrorAiEngine {
 
       for (const peek of HORROR_CORNER_PEEKS) {
         if (peek.id === this.lastPeekId && HORROR_CORNER_PEEKS.length > 1) continue;
-        const trig = f1Players.find(
-          (p) =>
-            p.x >= peek.triggerMinX &&
-            p.x <= peek.triggerMaxX &&
-            p.z >= peek.triggerMinZ &&
-            p.z <= peek.triggerMaxZ &&
-            Math.hypot(p.x - peek.peekX, p.z - peek.peekZ) >= 2.2,
+
+        // Every Floor 1 player MUST stay strictly outside the distant standoff minimum (never spawn close!)
+        const tooCloseToAnyone = f1Players.some(
+          (p) => Math.hypot(p.x - peek.peekX, p.z - peek.peekZ) < minDist,
         );
+        if (tooCloseToAnyone) continue;
+
+        // Do not pop visibly out of thin air right inside anyone's center crosshair
+        const inDirectCrosshair = f1Players.some((p) => {
+          const dx = peek.peekX - p.x;
+          const dz = peek.peekZ - p.z;
+          const d = Math.hypot(dx, dz);
+          if (d < 0.05 || d > maxDist) return false;
+          const pFwdX = -Math.sin(p.yaw);
+          const pFwdZ = -Math.cos(p.yaw);
+          const dot = (dx * pFwdX + dz * pFwdZ) / d;
+          return (
+            dot > spawnDeadCenterCos &&
+            horrorLineOfSight(1, p.x, p.z, peek.peekX, peek.peekZ, { closedDoorIds: closedDoors })
+          );
+        });
+        if (inDirectCrosshair) continue;
+
+        const trig = f1Players.find((p) => {
+          if (
+            p.x < peek.triggerMinX ||
+            p.x > peek.triggerMaxX ||
+            p.z < peek.triggerMinZ ||
+            p.z > peek.triggerMaxZ
+          ) {
+            return false;
+          }
+          const dist = Math.hypot(p.x - peek.peekX, p.z - peek.peekZ);
+          if (dist < minDist || dist > maxDist) return false;
+          // Ensure fleeing destination strictly moves FURTHER away from the player
+          const fleeDist = Math.hypot(p.x - peek.fleeX, p.z - peek.fleeZ);
+          if (fleeDist <= dist + 0.25) return false;
+          return horrorLineOfSight(1, p.x, p.z, peek.peekX, peek.peekZ, { closedDoorIds: closedDoors });
+        });
+
         if (trig) {
           this.activePeek = peek;
           this.lastPeekId = peek.id;
@@ -865,8 +938,10 @@ export class HorrorAiEngine {
           this.x = peek.peekX;
           this.z = peek.peekZ;
           this.yaw = normalizeAngle(Math.atan2(-(trig.x - peek.peekX), -(trig.z - peek.peekZ)));
+          this.fleeTargetX = peek.fleeX;
+          this.fleeTargetZ = peek.fleeZ;
           this.state = 'PEEKING';
-          this.peekTimeoutAtMs = nowMs + 9_500;
+          this.peekTimeoutAtMs = nowMs + HORROR_CONFIG.haunts.f1PeekMaxWatchMs;
           break;
         }
       }
@@ -874,8 +949,8 @@ export class HorrorAiEngine {
     }
 
     if (this.state === 'PEEKING' && this.activePeek) {
+      // STRICT RULE: Completely stationary distant observation — NEVER creeps or walks closer!
       this.currentSpeed = 0;
-      // Face the nearest Floor 1 player while peeking around the corner
       let nearest = f1Players[0]!;
       let bestD = Infinity;
       for (const p of f1Players) {
@@ -887,24 +962,26 @@ export class HorrorAiEngine {
       }
       this.yaw = normalizeAngle(Math.atan2(-(nearest.x - this.x), -(nearest.z - this.z)));
 
-      // Check if ANY player spots the Red-Eyed Demon (within ~44 deg FOV & LOS) or walks close
-      const fovCos = Math.cos((44 * Math.PI) / 180);
+      // Immediately flee the instant ANY player looks toward her (within 46° FOV + LOS) OR approaches within 4.2m!
       const spotted = f1Players.some((p) => {
         const dx = this.x - p.x;
         const dz = this.z - p.z;
         const dist = Math.hypot(dx, dz);
-        if (dist <= 2.35) return true;
-        if (dist > 11.5) return false;
+        if (dist <= retreatDist) return true;
+        if (dist > maxDist) return false;
         const pFwdX = -Math.sin(p.yaw);
         const pFwdZ = -Math.cos(p.yaw);
         const dot = (dx * pFwdX + dz * pFwdZ) / Math.max(1e-5, dist);
-        if (dot < fovCos) return false;
+        if (dot < spotFovCos) return false;
         return horrorLineOfSight(1, p.x, p.z, this.x, this.z, { closedDoorIds: closedDoors });
       });
 
       if (spotted || nowMs >= this.peekTimeoutAtMs) {
+        const safeTarget = this.pickSafeFloor1FleeTarget(this.activePeek, nearest);
+        this.fleeTargetX = safeTarget.x;
+        this.fleeTargetZ = safeTarget.z;
         this.state = 'FLEEING';
-        this.fleeUntilMs = nowMs + 1_350;
+        this.fleeUntilMs = nowMs + 1_450;
         if (spotted) {
           outcome.peekFled = true;
         }
@@ -913,11 +990,11 @@ export class HorrorAiEngine {
     }
 
     if (this.state === 'FLEEING' && this.activePeek) {
-      const dx = this.activePeek.fleeX - this.x;
-      const dz = this.activePeek.fleeZ - this.z;
+      const dx = this.fleeTargetX - this.x;
+      const dz = this.fleeTargetZ - this.z;
       const dist = Math.hypot(dx, dz);
-      const fleeSpeed = 5.8;
-      if (dist < 0.25 || nowMs >= this.fleeUntilMs) {
+      const fleeSpeed = HORROR_CONFIG.haunts.f1PeekFleeSpeed;
+      if (dist < 0.22 || nowMs >= this.fleeUntilMs) {
         this.state = 'DORMANT';
         this.activePeek = null;
         this.currentSpeed = 0;

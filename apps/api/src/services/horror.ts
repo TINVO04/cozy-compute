@@ -292,7 +292,9 @@ export async function completeHorrorRun(
     1,
     Math.min(HORROR_CONFIG.coop.maxPlayers, Math.floor(params.partySize ?? 1)),
   );
-  const ending: HorrorEndingKind = params.ending === 'demon_sealed' ? 'demon_sealed' : 'neighbor_rescue';
+  const ending: HorrorEndingKind =
+    params.ending === 'demon_sealed' || params.ending === 'spirit_freed' ? params.ending : 'neighbor_rescue';
+  const isTrueStoryEnding = ending === 'demon_sealed' || ending === 'spirit_freed';
 
   const summary = await withTx(ctx.db, async (tx) => {
     const cfg = await loadHorrorConfig(tx);
@@ -431,7 +433,7 @@ export async function completeHorrorRun(
     const rawSpeedBonus = Math.round(cfg.speedBonusMaxCoin * speedRatio);
     const rawNoCatchBonus = safeCaught === 0 ? cfg.noCatchBonusCoin : 0;
     const rawCoopBonus = safePartySize >= 2 ? HORROR_CONFIG.coop.coopEscapeBonusCoin : 0;
-    const rawSealBonus = ending === 'demon_sealed' ? HORROR_CONFIG.rewards.sealEndingBonusCoin : 0;
+    const rawSealBonus = isTrueStoryEnding ? HORROR_CONFIG.rewards.sealEndingBonusCoin : 0;
 
     const speedBonusCoin = Math.round(rawSpeedBonus * capMult);
     const noCatchBonusCoin = Math.round(rawNoCatchBonus * capMult);
@@ -565,8 +567,11 @@ export async function completeHorrorRun(
       }
     }
 
-    if (ending === 'demon_sealed') {
-      const sealTitle = HORROR_CONFIG.rewards.sealEndingTitle;
+    if (isTrueStoryEnding) {
+      const sealTitle =
+        ending === 'spirit_freed'
+          ? HORROR_CONFIG.rewards.spiritFreedTitle
+          : HORROR_CONFIG.rewards.sealEndingTitle;
       unlockedTitle = sealTitle;
       await tx.query(
         `INSERT INTO daily_streaks (user_id, unlocked_titles)
