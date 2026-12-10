@@ -1,4 +1,5 @@
 import {
+  clampInput,
   drivingSpeed,
   vehicleById,
   PLAYER_SPEED,
@@ -32,7 +33,7 @@ import { useUi } from '../lib/store';
 import { parseSafeAppearance, sanitizeCanvasText } from '../lib/sanitize';
 import { fishRenderDimensions, getSpeciesData } from '../art/fish';
 import { ensureFishTexture } from './fish-texture';
-import { MovementPrediction, smoothMovement } from './movement-prediction';
+import { InputSendPacer, MovementPrediction, smoothMovement } from './movement-prediction';
 import { MovementInterpolation } from './movement-interpolation';
 import { boatPose } from './river-motion';
 import { SteamboatLights } from './boat-lights';
@@ -2047,6 +2048,7 @@ export class PlayerLayer {
   private prediction: MovementPrediction | null = null;
   private sendAcc = 0;
   private lastSent: MoveInput | null = null;
+  private inputPacer = new InputSendPacer();
   private cleanup: (() => void)[] = [];
   private playerCleanup = new Map<string, (() => void)[]>();
   private world: { width: number; height: number; blockers: Rect[]; speed?: number };
@@ -2209,6 +2211,7 @@ export class PlayerLayer {
         this.seq = p.seq;
         this.lastSent = null;
         this.sendAcc = 50;
+        this.inputPacer.reset(performance.now());
         if (this.scene.scene.key !== 'apartment') {
           const cam = this.scene.cameras.main;
           cam.setRoundPixels(false);
@@ -2262,7 +2265,7 @@ export class PlayerLayer {
   }
 
   setInput(input: MoveInput) {
-    this.input = input;
+    this.input = clampInput(input);
   }
 
   getSelfWorldPosition(): { x: number; y: number } | null {
@@ -2298,20 +2301,37 @@ export class PlayerLayer {
     const moveDtMs = Math.min(100, realDtMs);
     const dt = moveDtMs / 1000;
     // A sequence identifies a direction change, not a redundant repeat of a held key.
-    // WebSockets are reliable: send changes immediately, with a 1 Hz keepalive.
+    // WebSockets are reliable: send quantized direction changes immediately (paced well below
+    // server `ws.move` anti-spam limits during rapid mobile swirls), with a 1 Hz keepalive.
     this.sendAcc += moveDtMs;
-    const changed = !this.lastSent || this.input.x !== this.lastSent.x || this.input.y !== this.lastSent.y;
+    const normalizedInput = clampInput(this.input);
+    const changed =
+      !this.lastSent || normalizedInput.x !== this.lastSent.x || normalizedInput.y !== this.lastSent.y;
     const sendInterval = 1000;
-    if (this.self && (this.seq === 0 || changed || this.sendAcc >= sendInterval)) {
-      this.sendAcc = 0;
-      if (this.seq === 0 || changed) this.seq++;
-      this.lastSent = { ...this.input };
-      this.room.send('input', { ...this.input, seq: this.seq });
+    const isStop = normalizedInput.x === 0 && normalizedInput.y === 0;
+    let activeInput = normalizedInput;
+
+    if (this.self) {
+      const mustInit = this.seq === 0;
+      const keepaliveDue = this.sendAcc >= sendInterval;
+      if (mustInit || (changed && this.inputPacer.tryConsume(now, isStop))) {
+        this.sendAcc = 0;
+        this.seq++;
+        this.lastSent = { ...normalizedInput };
+        this.room.send('input', { ...normalizedInput, seq: this.seq });
+      } else if (changed && this.lastSent) {
+        // Hold local prediction on the last sent input until the pacer emits the queued turn (~55ms)
+        activeInput = this.lastSent;
+      } else if (keepaliveDue) {
+        this.sendAcc = 0;
+        this.lastSent = { ...normalizedInput };
+        this.room.send('input', { ...normalizedInput, seq: this.seq });
+      }
     }
     // local prediction
     if (this.self && this.prediction && !this.scripted.has(this.selfSessionId)) {
       const av = this.self;
-      const moving = this.input.x !== 0 || this.input.y !== 0;
+      const moving = activeInput.x !== 0 || activeInput.y !== 0;
       const before = this.prediction.position;
       const sceneKey = this.scene.scene.key;
       if (sceneKey === 'town' || sceneKey === 'farm' || sceneKey === 'farm_valley') {
@@ -2322,13 +2342,13 @@ export class PlayerLayer {
           this.world.speed = av.vehicle ? drivingSpeed(av.vehicle, before.x, before.y, true) : PLAYER_SPEED;
         }
       }
-      const next = this.prediction.predict(this.seq, this.input, moveDtMs, this.world);
+      const next = this.prediction.predict(this.seq, activeInput, moveDtMs, this.world);
       const display = smoothMovement(av.container, before, next, moveDtMs);
       av.container.setPosition(display.x, display.y);
       if (moving) {
-        if (this.input.x < 0) av.dir = 1;
-        else if (this.input.x > 0) av.dir = 2;
-        else if (this.input.y < 0) av.dir = 3;
+        if (activeInput.x < 0) av.dir = 1;
+        else if (activeInput.x > 0) av.dir = 2;
+        else if (activeInput.y < 0) av.dir = 3;
         else av.dir = 0;
       }
       if (av.moving !== moving) {

@@ -57,6 +57,47 @@ export function directionFromDelta(dx: number, dy: number, deadzone = 16): MoveI
   return { x: dir.x, y: dir.y };
 }
 
+/**
+ * Quantizes a continuous analog thumbstick vector `(dx, dy)` in `[-1..1]` into the server's
+ * 8 discrete `MoveInput` directions (`-1 | 0 | 1`) with angular hysteresis around sector
+ * boundaries. Prevents sub-pixel thumb tremor from spamming direction-change packets and
+ * keeps client prediction bit-for-bit aligned with server `clampInput`.
+ */
+export function directionFromAnalogStick(
+  dx: number,
+  dy: number,
+  prevInput: MoveInput,
+  deadzone = 0.14,
+  hysteresisRad = (6 * Math.PI) / 180,
+): MoveInput {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return { x: 0, y: 0 };
+  const wasMoving = prevInput.x !== 0 || prevInput.y !== 0;
+  const effectiveDeadzone = wasMoving ? deadzone * 0.65 : deadzone;
+  const mag = Math.hypot(dx, dy);
+  if (mag < effectiveDeadzone) return { x: 0, y: 0 };
+
+  const angle = Math.atan2(dy, dx);
+  const prevIdx =
+    prevInput.x !== 0 || prevInput.y !== 0
+      ? SECTOR_INPUTS.findIndex((s) => s.x === prevInput.x && s.y === prevInput.y)
+      : -1;
+
+  if (prevIdx >= 0) {
+    const prevCenter = prevIdx * (Math.PI / 4);
+    let diff = angle - prevCenter;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) <= Math.PI / 8 + hysteresisRad) {
+      const held = SECTOR_INPUTS[prevIdx]!;
+      return { x: held.x, y: held.y };
+    }
+  }
+
+  const sector = ((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8;
+  const dir = SECTOR_INPUTS[sector]!;
+  return { x: dir.x, y: dir.y };
+}
+
 /** Clamps a point to the valid player feet bounds used by `stepMovement`. */
 export function clampToWorld(p: Point, world: Pick<ClickMoveWorld, 'width' | 'height'>): Point {
   const minX = PLAYER_RADIUS;

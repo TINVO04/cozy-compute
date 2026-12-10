@@ -39,6 +39,7 @@ import {
   type Appearance,
   type FishArchetype,
   type FishShadowTier,
+  type MoveInput,
   type Rect,
   type ShadowTierInfo,
   type ShadowTierOverride,
@@ -113,7 +114,12 @@ import { RiverVesselTraffic } from './river-vessel-traffic';
 import { RIVER_BRIDGE } from '@cozy/game-data';
 import { boatPose } from './river-motion';
 import { FarmWorldController, preloadFarmWorldAssets, type FarmPlotData } from './farm-scene';
-import { ClickToMoveController, directionFromDelta, type Point } from './click-to-move';
+import {
+  ClickToMoveController,
+  directionFromAnalogStick,
+  directionFromDelta,
+  type Point,
+} from './click-to-move';
 import { useCave } from './cave-state';
 import { getSuppressedMoveKeys } from '../lib/skill-keybinds';
 import { isCanvasPointerEvent, isRightClickPointer, onPrimaryPointerDown } from './farm-pointer';
@@ -154,6 +160,7 @@ export abstract class WorldScene extends Phaser.Scene {
   >;
   protected clickToMove = new ClickToMoveController();
   protected moveMarker: MoveDestinationMarker | null = null;
+  private lastTouchMoveInput: MoveInput = { x: 0, y: 0 };
   private offRoom: (() => void) | null = null;
   private rightHold: {
     active: boolean;
@@ -478,6 +485,7 @@ export abstract class WorldScene extends Phaser.Scene {
 
     let input = { x: 0, y: 0 };
     if (blocked) {
+      this.lastTouchMoveInput = { x: 0, y: 0 };
       this.rightHold.active = false;
       this.rightHold.steering = false;
       this.moveMarker?.clearHoldArrow();
@@ -486,6 +494,7 @@ export abstract class WorldScene extends Phaser.Scene {
         this.moveMarker?.clearTarget();
       }
     } else if (kx !== 0 || ky !== 0) {
+      this.lastTouchMoveInput = { x: 0, y: 0 };
       this.rightHold.steering = false;
       this.moveMarker?.clearHoldArrow();
       if (this.clickToMove.isActive()) {
@@ -500,8 +509,10 @@ export abstract class WorldScene extends Phaser.Scene {
         this.clickToMove.cancel();
         this.moveMarker?.clearTarget();
       }
-      input = { x: virtualInput.moveX, y: virtualInput.moveY };
+      input = directionFromAnalogStick(virtualInput.moveX, virtualInput.moveY, this.lastTouchMoveInput);
+      this.lastTouchMoveInput = input;
     } else if (this.rightHold.active && this.rightHold.steering) {
+      this.lastTouchMoveInput = { x: 0, y: 0 };
       const selfPos = this.getSelfPosition();
       if (selfPos) {
         const wp = this.cameras.main.getWorldPoint(this.rightHold.screen.x, this.rightHold.screen.y);
@@ -515,6 +526,7 @@ export abstract class WorldScene extends Phaser.Scene {
         }
       }
     } else if (this.clickToMove.isActive()) {
+      this.lastTouchMoveInput = { x: 0, y: 0 };
       const selfPos = this.getSelfPosition();
       if (selfPos) {
         const step = this.clickToMove.step(selfPos, delta, this.getLayerWorldConfig().speed);
@@ -525,6 +537,8 @@ export abstract class WorldScene extends Phaser.Scene {
           this.moveMarker?.clearTarget();
         }
       }
+    } else {
+      this.lastTouchMoveInput = { x: 0, y: 0 };
     }
 
     this.layer.setInput(input);
