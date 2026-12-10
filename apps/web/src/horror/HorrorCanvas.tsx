@@ -19,7 +19,9 @@ import { KeypadModal } from './hud/KeypadModal';
 import { ReaderModal } from './hud/NotebookModal';
 import { PauseMenuModal } from './hud/PauseMenuModal';
 import { buildHorrorPhoneMessages, PhoneOverlay, type HorrorPhoneTab } from './hud/PhoneOverlay';
+import { SealingCinematicOverlay } from './hud/SealingCinematicOverlay';
 import type { InteractionPrompt } from './interaction';
+import type { SealingCinemaUiState } from './sealing-cinematic';
 import {
   ColyseusHorrorTransport,
   LocalPreviewHorrorTransport,
@@ -92,6 +94,13 @@ export default function HorrorCanvas({
   const [caughtEvent, setCaughtEvent] = useState<HorrorCaughtEvent | null>(null);
   const [escapeSummary, setEscapeSummary] = useState<HorrorCompleteSummary | null>(null);
   const [abandonedReason, setAbandonedReason] = useState<string | null>(null);
+  const [cinemaBars, setCinemaBars] = useState(false);
+  const [sealingUi, setSealingUi] = useState<SealingCinemaUiState>({
+    stage: 'IDLE',
+    choice: null,
+    summary: null,
+  });
+  const [replayMode, setReplayMode] = useState<'video' | 'epilogue' | null>(null);
 
   const phoneMessages = useMemo(() => buildHorrorPhoneMessages(snapshot), [snapshot]);
   const unreadCount = useMemo(() => {
@@ -101,6 +110,9 @@ export default function HorrorCanvas({
   const knownMsgIdsRef = useRef<Set<string>>(new Set());
 
   const toastTimerRef = useRef<number | null>(null);
+  const snapshotRef = useRef<HorrorSnapshot | null>(null);
+  const lastReactSnapMsRef = useRef(0);
+  const lastReactSnapSigRef = useRef('');
   const modalStateRef = useRef({
     pauseOpen,
     phoneOpen,
@@ -109,6 +121,7 @@ export default function HorrorCanvas({
     inspectDoppelSide,
     phase: snapshot?.phase,
   });
+  snapshotRef.current = snapshot;
   modalStateRef.current = {
     pauseOpen,
     phoneOpen,
@@ -164,6 +177,9 @@ export default function HorrorCanvas({
     setPhoneOpen(false);
     setCaughtEvent(null);
     setEscapeSummary(null);
+    setCinemaBars(false);
+    setSealingUi({ stage: 'IDLE', choice: null, summary: null });
+    setReplayMode(null);
     setSpectatingName(null);
     setPauseOpen(false);
     setLoading(true);
@@ -181,7 +197,46 @@ export default function HorrorCanvas({
           setErrorMsg(st.error);
         },
         onSnapshot: (snap) => {
-          setSnapshot(snap);
+          snapshotRef.current = snap;
+          // Immediate React flush on ANY discrete state/UI transition; throttle routine 10Hz movement/battery ticks to ~6Hz!
+          const sig = [
+            snap.phase,
+            snap.floor,
+            snap.playerState,
+            snap.player.hasFlashlight ? 1 : 0,
+            snap.player.flashlightOn ? 1 : 0,
+            snap.player.spareBatteries,
+            snap.player.hidingSpotId ?? '',
+            snap.player.hasStairKey ? 1 : 0,
+            snap.player.hasFloor2Key ? 1 : 0,
+            snap.player.hasCompass ? 1 : 0,
+            snap.player.hasTalisman ? 1 : 0,
+            snap.player.staminaExhausted ? 1 : 0,
+            snap.progress.breakerOn ? 1 : 0,
+            snap.progress.f1StairUnlocked ? 1 : 0,
+            snap.progress.f2StairUnlocked ? 1 : 0,
+            snap.progress.rooftopUnlocked ? 1 : 0,
+            snap.progress.paused ? 1 : 0,
+            snap.progress.lettersFound ?? 0,
+            snap.progress.cursedServersDown?.length ?? 0,
+            snap.progress.redSurgeState ?? '',
+            snap.progress.uncleCallActive ? 1 : 0,
+            snap.progress.sealDescentActive ? 1 : 0,
+            snap.progress.roofChaseStarted ? 1 : 0,
+            snap.progress.objectiveVi,
+            snap.doppelganger?.stage ?? '',
+            snap.compass?.state ?? '',
+            snap.compass?.targetRoomId ?? '',
+            snap.monster.visible ? snap.monster.state : '',
+            snap.pings.length,
+            snap.sharedNotebook.length,
+          ].join('|');
+          const nowMs = performance.now();
+          if (sig !== lastReactSnapSigRef.current || nowMs - lastReactSnapMsRef.current >= 165) {
+            lastReactSnapSigRef.current = sig;
+            lastReactSnapMsRef.current = nowMs;
+            setSnapshot(snap);
+          }
           if (snap.phase !== 'CAUGHT') setCaughtEvent(null);
           if (snap.doppelganger && snap.doppelganger.stage !== 'INVESTIGATING') {
             setInspectDoppelSide((prev) => {
@@ -293,6 +348,9 @@ export default function HorrorCanvas({
           setPhoneOpen(false);
           engineRef.current?.setPhoneOpen(false);
           setCaughtEvent(null);
+          setCinemaBars(false);
+          setSealingUi({ stage: 'IDLE', choice: null, summary: null });
+          setReplayMode(null);
         },
         onKeypadResult: (res) => {
           setKeypadResult(res);
@@ -329,6 +387,17 @@ export default function HorrorCanvas({
         },
         onAdminFlag: (flag) => setIsAdmin(flag),
         onSpectateTargetChange: (name) => setSpectatingName(name),
+        onCinemaStateChange: (st) => {
+          setCinemaBars(st.cinemaBars);
+          setSealingUi(st.sealing);
+          if (st.sealing.stage !== 'IDLE') {
+            setReaderEntry(null);
+            setKeypadOpen(false);
+            setInspectDoppelSide(null);
+            setPhoneOpen(false);
+            setPauseOpen(false);
+          }
+        },
       },
     });
     engine.setMuted(globalMuted);
@@ -424,15 +493,16 @@ export default function HorrorCanvas({
     return () => window.removeEventListener('keydown', onKey);
   }, [phoneOpen]);
 
-  // Auto-pause if browser tab loses visibility during Solo gameplay (never pauses Co-op world — Section 23.3)
+  // Auto-pause if browser tab loses visibility during Solo gameplay (bind ONCE using snapshotRef -> zero 10Hz listener churn!)
   useEffect(() => {
     const onVis = () => {
+      const snap = snapshotRef.current;
       if (
         document.hidden &&
-        snapshot &&
-        snapshot.lobby.canPauseWorld &&
-        snapshot.phase !== 'BRIEFING' &&
-        snapshot.phase !== 'ESCAPED'
+        snap &&
+        snap.lobby.canPauseWorld &&
+        snap.phase !== 'BRIEFING' &&
+        snap.phase !== 'ESCAPED'
       ) {
         setPauseOpen(true);
         engineRef.current?.setPaused(true);
@@ -440,7 +510,7 @@ export default function HorrorCanvas({
     };
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
-  }, [snapshot]);
+  }, []);
 
   // Close ReaderModal on pressing E
   useEffect(() => {
@@ -481,6 +551,26 @@ export default function HorrorCanvas({
     return () => window.removeEventListener('keydown', onKey);
   }, [inspectDoppelSide]);
 
+  const handleMemoryVideoEnded = useCallback(() => {
+    engineRef.current?.onMemoryVideoEnded();
+  }, []);
+
+  const handleSealChoice = useCallback((choice: 'seal' | 'release') => {
+    engineRef.current?.chooseSealEnding(choice);
+  }, []);
+
+  const handlePlayUncleChuckle = useCallback(() => {
+    engineRef.current?.playUncleBaChuckle();
+  }, []);
+
+  const handleFinishEpilogue = useCallback(() => {
+    engineRef.current?.finishSecretEpilogue();
+  }, []);
+
+  const handleCloseReplay = useCallback(() => {
+    setReplayMode(null);
+  }, []);
+
   if (isMobile) {
     return (
       <div className="horror-root">
@@ -489,12 +579,15 @@ export default function HorrorCanvas({
     );
   }
 
+  const sealingActive = sealingUi.stage !== 'IDLE';
   const anyModalOpen = Boolean(
     pauseOpen ||
     phoneOpen ||
     readerEntry ||
     keypadOpen ||
     inspectDoppelSide ||
+    sealingActive ||
+    replayMode ||
     escapeSummary ||
     abandonedReason ||
     snapshot?.phase === 'BRIEFING',
@@ -570,6 +663,8 @@ export default function HorrorCanvas({
         anyModalOpen={anyModalOpen}
         spectatingName={spectatingName}
         unreadPhoneCount={unreadCount}
+        cinemaBars={cinemaBars}
+        sealingActive={sealingActive}
         onRequestLock={() => engineRef.current?.requestPointerLock()}
         onSpectateCycle={(dir) => engineRef.current?.cycleSpectator(dir)}
         onAckUncleCall={() => engineRef.current?.ackUncleCall()}
@@ -626,7 +721,7 @@ export default function HorrorCanvas({
               ? HORROR_CONFIG.doppelganger.uncannyLines
               : HORROR_CONFIG.doppelganger.convincingLines;
             const quote = lines[doppelLineIdx % lines.length] ?? lines[0]!;
-            const sideLabel = inspectDoppelSide === 'A' ? 'BÊN PHẢI' : 'BÊN TRÁI';
+            const sideLabel = inspectDoppelSide === 'A' ? 'BÀN TRÁI' : 'BÀN PHẢI';
             return (
               <div
                 className="horror-backdrop"
@@ -639,9 +734,11 @@ export default function HorrorCanvas({
                   <h2 className="horror-doppel-title">Anh Hoàng Tuấn ({sideLabel})</h2>
                   <div className="horror-doppel-quote">“{quote}”</div>
                   <div className="horror-doppel-tip">
-                    💡 Mẹo: Hãy lùi lại nhìn kỹ cả hai trong vài giây — hành vi của họ lặp lại theo chu kỳ.
-                    Chú ý xem <strong>cổ ai bẻ gập bất thường</strong>, <strong>mắt ai thoáng lóe đỏ</strong>,
-                    và <strong>cánh tay trái ai giật ngược khớp</strong>!
+                    💡 Mẹo: Cả hai trông gần như giống hệt nhau — hãy kiên nhẫn quan sát trong một chu kỳ
+                    ngắn: thử <strong>chiếu đèn pin [F]</strong> vào từng người xem{' '}
+                    <strong>bóng đổ phía sau ai thi thoảng biến mất</strong>,{' '}
+                    <strong>đứng gần lắng nghe âm thanh lạ phát ra từ phía bàn nào</strong>, và để ý những{' '}
+                    <strong>biểu hiện bất thường rất nhỏ thoáng qua</strong>!
                     <div style={{ marginTop: 6, color: '#f87171', fontWeight: 700 }}>
                       ⚠ Cảnh báo: Chỉ mặt SAI sẽ phải quay lại Tầng 1 chơi lại từ đầu!
                     </div>
@@ -727,7 +824,41 @@ export default function HorrorCanvas({
 
       {caughtEvent ? <CaughtOverlay event={caughtEvent} /> : null}
 
-      {escapeSummary ? <EscapeSummaryModal summary={escapeSummary} onReturnTown={onExitToTown} /> : null}
+      {sealingActive ? (
+        <SealingCinematicOverlay
+          stage={sealingUi.stage}
+          choice={sealingUi.choice}
+          volume={volume}
+          muted={globalMuted}
+          onVideoEnded={handleMemoryVideoEnded}
+          onChoose={handleSealChoice}
+          onPlayUncleChuckle={handlePlayUncleChuckle}
+          onFinishEpilogue={handleFinishEpilogue}
+        />
+      ) : null}
+
+      {escapeSummary && !replayMode ? (
+        <EscapeSummaryModal
+          summary={escapeSummary}
+          onReturnTown={onExitToTown}
+          onReplayMemoryVideo={() => setReplayMode('video')}
+          onReplayPart2Epilogue={() => setReplayMode('epilogue')}
+        />
+      ) : null}
+
+      {replayMode && escapeSummary ? (
+        <SealingCinematicOverlay
+          stage={replayMode === 'video' ? 'MEMORY_VIDEO' : 'SECRET_EPILOGUE'}
+          choice={escapeSummary.ending === 'demon_sealed' ? 'seal' : 'release'}
+          volume={volume}
+          muted={globalMuted}
+          isReplay
+          onVideoEnded={handleCloseReplay}
+          onChoose={() => undefined}
+          onPlayUncleChuckle={handlePlayUncleChuckle}
+          onFinishEpilogue={handleCloseReplay}
+        />
+      ) : null}
 
       {abandonedReason ? (
         <div className="horror-backdrop" role="alertdialog">

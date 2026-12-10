@@ -139,8 +139,8 @@ export class HorrorDirector {
 
     const activeHunt = phase === 'FLOOR1_HUNT' || phase === 'FLOOR2_HUNT' || phase === 'FLOOR3_HUNT';
     if (activeHunt && !monsterChasing) {
-      // Nudge monster patrol closer if player has been calm for too long
-      if (nowMs - this.lastEncounterAtMs > HORROR_CONFIG.director.maxCalmMs) {
+      // Nudge monster patrol closer ONLY on active pursuit floors (>= Floor 3); NEVER on Floor 1!
+      if (playerFloor >= 3 && nowMs - this.lastEncounterAtMs > HORROR_CONFIG.director.maxCalmMs) {
         nudgePatrolNearPlayer = true;
         this.lastEncounterAtMs = nowMs - HORROR_CONFIG.director.maxCalmMs * 0.5;
       }
@@ -151,7 +151,14 @@ export class HorrorDirector {
         nowMs - this.lastMajorScareAtMs > HORROR_CONFIG.director.serverScareMinGapMs &&
         this.rng() < dtSec * HORROR_CONFIG.director.serverScareChancePerSec
       ) {
-        if (monsterDist > 7.5 && this.rng() < 0.35) {
+        if (playerFloor === 1) {
+          // Floor 1 ghost sightings are strictly owned by HorrorAiEngine's distant watch-and-flee system (>= 4.8m).
+          // Never spawn close-range `corner_peek` (playerZ - 3.5) or `corridor_dart_shadow` on Floor 1!
+          if (this.rng() < 0.55) {
+            const ev = this.triggerNamedScare('floor_blackout', playerFloor, nowMs);
+            if (ev) scares.push(ev);
+          }
+        } else if (monsterDist > 7.5 && this.rng() < 0.35) {
           const ev = this.triggerNamedScare('corner_peek', playerFloor, nowMs, {
             x: playerX,
             z: Math.max(1.0, playerZ - 3.5),

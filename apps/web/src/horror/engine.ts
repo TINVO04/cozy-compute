@@ -9,6 +9,7 @@ import {
   type HorrorFloor,
   type HorrorNotebookEntry,
   type HorrorQuickChatKind,
+  type HorrorSealChoice,
   type HorrorSnapshot,
   type HorrorVisualPreset,
 } from '@cozy/game-data';
@@ -16,7 +17,7 @@ import { CollisionWorld } from '../tour/CollisionWorld';
 import type { TourFloorSpec, TourManifest } from '../tour/tour-types';
 import { HorrorAssetManager } from './assets';
 import { HorrorAudioEngine, type HorrorSoundId } from './audio';
-import { HorrorDoppelgangerView } from './doppelganger-view';
+import { HorrorDoppelgangerView, type DoppelgangerDebugTellState } from './doppelganger-view';
 import { HorrorFlashlight } from './flashlight';
 import { findBestHorrorInteraction, type InteractionPrompt } from './interaction';
 import { HorrorMonsterView, type ShowcasePathOptions } from './monster-view';
@@ -25,6 +26,11 @@ import { HorrorPlayerController } from './player-controller';
 import { HorrorPhoneViewModel } from './phone-viewmodel';
 import { HorrorPostFx } from './postfx';
 import { HorrorScareRunner } from './scares/scare-runner';
+import {
+  HorrorSealingCinematic,
+  type HorrorSealingStage,
+  type SealingCinemaUiState,
+} from './sealing-cinematic';
 import { HorrorTeammatesView } from './teammates-view';
 import {
   buildHorrorFloor,
@@ -53,6 +59,7 @@ export interface HorrorEngineCallbacks {
   onAbandoned: (reason: string) => void;
   onAdminFlag: (isAdmin: boolean) => void;
   onSpectateTargetChange?: (targetName: string | null) => void;
+  onCinemaStateChange?: (state: { cinemaBars: boolean; sealing: SealingCinemaUiState }) => void;
 }
 
 export interface HorrorDebugHandle {
@@ -64,6 +71,7 @@ export interface HorrorDebugHandle {
     yaw: number;
     pitch: number;
     loadedFloors: HorrorFloor[];
+    visibleFloors: HorrorFloor[];
     monstersLoaded: boolean;
     preset: HorrorVisualPreset;
     phase: string;
@@ -73,7 +81,15 @@ export interface HorrorDebugHandle {
     mirrorPos: [number, number, number];
     mirrorYaw: number;
     hauntPhase: string | null;
+    fps: number;
+    avgFrameMs: number;
+    drawCalls: number;
+    triangles: number;
+    doppelStage: string;
+    doppelTellState: DoppelgangerDebugTellState;
+    monster: { visible: boolean; floor: HorrorFloor; state: string; x: number; z: number } | null;
   };
+  setDoppelDebugCycleTime: (sec: number | null) => void;
   getGazeScareState: () => {
     triggeredMirrors: string[];
     triggeredPortraits: string[];
@@ -126,6 +142,17 @@ export interface HorrorDebugHandle {
   boltDoor: (doorId: string) => void;
   interactTarget: (targetId: string) => void;
   setPhonePreview: (open: boolean, tab?: 'messages' | 'notes' | 'radar' | 'tools') => void;
+  setSealingPreviewStage: (
+    stage: HorrorSealingStage,
+    ending?: 'demon_sealed' | 'spirit_freed',
+  ) => Promise<void>;
+  getCinemaState: () => {
+    cinemaBars: boolean;
+    sealingStage: HorrorSealingStage;
+    neighborLeapActive: boolean;
+    doppelCutsceneActive: boolean;
+    doppelTwistActive: boolean;
+  };
 }
 
 declare global {
@@ -159,15 +186,23 @@ export class HorrorEngine {
   private readonly postFx: HorrorPostFx;
   private readonly monsters: HorrorMonsterView;
   private readonly doppelganger: HorrorDoppelgangerView;
+  private readonly sealing: HorrorSealingCinematic;
   private readonly teammates: HorrorTeammatesView;
   private readonly controller: HorrorPlayerController;
   private readonly scares: HorrorScareRunner;
+  // Permanent fixed global lighting rig (1 Hemi + 1 Dir + 3 Ceiling + 1 Accent -> ZERO shader recompiles on floor change!)
   private readonly ambientLight: THREE.HemisphereLight;
+  private readonly rooftopMoonLight: THREE.DirectionalLight;
+  private readonly ceilingLights: readonly [THREE.PointLight, THREE.PointLight, THREE.PointLight];
+  private readonly accentLight: THREE.PointLight;
   private readonly resizeObserver: ResizeObserver;
 
   private tourManifest: TourManifest | null = null;
   private loadedFloors = new Map<HorrorFloor, HorrorBuiltFloor>();
   private loadingFloorSet = new Set<HorrorFloor>();
+  private backgroundPreloadTimers: number[] = [];
+  private uploadedTextures = new WeakSet<THREE.Texture>();
+  private pendingTextureUploads: THREE.Texture[] = [];
   private currentFloor: HorrorFloor = 1;
   private snapshot: HorrorSnapshot | null = null;
   private preset: HorrorVisualPreset = 'realistic';
@@ -179,6 +214,11 @@ export class HorrorEngine {
 
   private rafId = 0;
   private lastFrameMs = 0;
+  private avgFrameMs = 16.6;
+  private lastAdaptiveCheckMs = 0;
+  private adaptiveScale = 1.0;
+  private lastDrawCalls = 0;
+  private lastTriangles = 0;
   private lastMoveSendMs = 0;
   private lastFootstepMs = 0;
   private dawnFade = 0;
@@ -198,6 +238,17 @@ export class HorrorEngine {
     finished: boolean;
   } | null = null;
   private previewFlashlightOverride: boolean | null = null;
+  private lastCinemaBars = false;
+  private latestSealingUi: SealingCinemaUiState = { stage: 'IDLE', choice: null, summary: null };
+  private doppelCinemaActive = false;
+  private readonly doppelEntryPos = new THREE.Vector3();
+  private readonly doppelEntryQuat = new THREE.Quaternion();
+  private doppelEntryFov = 68;
+  private readonly tmpCinPos = new THREE.Vector3();
+  private readonly tmpCinLook = new THREE.Vector3();
+  private readonly tmpCinMat = new THREE.Matrix4();
+  private readonly tmpCinQuat = new THREE.Quaternion();
+  private readonly tmpCinEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   private phoneOpen = false;
   private phoneUnreadCount = 1;
   private phoneLatestTitle: string | null = 'Quản lý VietProDev';
@@ -224,11 +275,12 @@ export class HorrorEngine {
     const w = Math.max(320, this.container.clientWidth || window.innerWidth);
     const h = Math.max(200, this.container.clientHeight || window.innerHeight);
 
+    // Disable backbuffer MSAA since HorrorPostFx renders through an offscreen FBO (major GPU fill-rate win!)
     this.renderer = new THREE.WebGLRenderer({
-      antialias: this.preset === 'realistic',
+      antialias: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     this.renderer.setSize(w, h);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -244,9 +296,24 @@ export class HorrorEngine {
     this.scene.background = new THREE.Color(0x04070d);
     this.scene.fog = new THREE.FogExp2(0x04070d, 0.068);
 
-    // Subtle dark nighttime ambient hemisphere so corridors stay readable without washing out shadows
+    // Permanent fixed global light rig (NEVER added or removed after boot -> ZERO GLSL shader recompiles!)
     this.ambientLight = new THREE.HemisphereLight(0x3c5882, 0x162030, 0.56);
-    this.scene.add(this.ambientLight);
+    this.rooftopMoonLight = new THREE.DirectionalLight(0x9ac2f4, 0);
+    this.rooftopMoonLight.position.set(-7, 26, 16);
+    this.ceilingLights = [
+      new THREE.PointLight(0xb4cef0, 0, 9.0, 1.85),
+      new THREE.PointLight(0xb4cef0, 0, 9.0, 1.85),
+      new THREE.PointLight(0xb4cef0, 0, 9.0, 1.85),
+    ];
+    this.accentLight = new THREE.PointLight(0xfbbf24, 0, 6.0, 1.7);
+    this.scene.add(
+      this.ambientLight,
+      this.rooftopMoonLight,
+      this.ceilingLights[0],
+      this.ceilingLights[1],
+      this.ceilingLights[2],
+      this.accentLight,
+    );
 
     this.camera = new THREE.PerspectiveCamera(68, w / h, 0.08, 55);
     this.collision = new CollisionWorld({ radius: 0.24, eyeHeight: 1.62 });
@@ -257,6 +324,11 @@ export class HorrorEngine {
     this.postFx = new HorrorPostFx(this.renderer, w, h, this.preset);
     this.monsters = new HorrorMonsterView(this.scene, this.assets);
     this.doppelganger = new HorrorDoppelgangerView(this.scene, this.assets);
+    this.sealing = new HorrorSealingCinematic(this.scene, this.assets, (ui) => {
+      this.latestSealingUi = ui;
+      this.audio.setCinemaDucking(ui.stage === 'MEMORY_VIDEO');
+      this.emitCinemaState(this.lastCinemaBars);
+    });
     this.teammates = new HorrorTeammatesView(this.scene, this.assets);
     this.scares = new HorrorScareRunner(this.assets, this.audio, this.monsters);
     this.scares.setReducedFlashing(this.reducedFlashing);
@@ -353,6 +425,7 @@ export class HorrorEngine {
         },
         onRespawn: (ev) => {
           if (ev.resetRun) {
+            this.sealing.resetToIdle();
             this.scares.resetScareVisuals(this.loadedFloors);
             if (typeof ev.seed === 'number') {
               this.scares.initRun(ev.seed, this.displayName);
@@ -364,11 +437,25 @@ export class HorrorEngine {
           this.controller.setInputEnabled(true);
           void this.ensureFloorsAround(ev.floor);
         },
+        onSealingClimax: () => {
+          this.controller.setInputEnabled(false);
+          this.controller.exitPointerLock();
+          this.activePrompt = null;
+          this.callbacks.onPromptChange(null);
+          this.phoneOpen = false;
+          void this.ensureFloorsAround(2);
+          this.sealing.startClimax(this.camera);
+        },
         onEscaped: (summary) => {
           this.controller.setInputEnabled(false);
           this.controller.exitPointerLock();
           if (summary.ending === 'neighbor_rescue') {
             this.startNeighborLeapCinematic(summary);
+          } else if (
+            (summary.ending === 'demon_sealed' || summary.ending === 'spirit_freed') &&
+            this.sealing.isActive()
+          ) {
+            this.sealing.startResolution(summary.ending === 'spirit_freed' ? 'release' : 'seal', summary);
           } else {
             this.callbacks.onEscaped(summary);
           }
@@ -388,14 +475,22 @@ export class HorrorEngine {
       if (!res.ok) throw new Error(`HTTP ${res.status} khi tải /tour/manifest.json`);
       this.tourManifest = (await res.json()) as TourManifest;
 
-      // Load Floor 1 + Floor 2 + real sculpted Red-Eyed Demon + Doppelgänger twins + 4 rigged human GLBs in parallel!
+      // Load Floor 1 + Floor 2 + real sculpted Red-Eyed Demon + Doppelgänger twins + WC 2 Sealing Ghost + 4 rigged human GLBs in parallel!
       await Promise.all([
         this.ensureFloorsAround(1),
         this.monsters.loadModels(),
         this.doppelganger.preloadModels(),
+        this.sealing.preload(),
         this.teammates.preloadModels(),
       ]);
       if (this.disposed) return;
+
+      // One-time GPU shader + shadow-pass + VBO warm-up so stair climbs, cutscenes & ghosts NEVER hitch!
+      this.warmUpShaders();
+
+      // Quietly preload Floors 3 & 4 while player is on Briefing / Floor 1 (ZERO stair hitch!)
+      this.scheduleBackgroundFloorPreload(3, 350);
+      this.scheduleBackgroundFloorPreload(4, 950);
 
       // Re-apply latest snapshot once 3D floors & models are mounted so prop visibility & LEDs match server state.
       if (this.snapshot) {
@@ -537,6 +632,36 @@ export class HorrorEngine {
     this.reloadBattery();
   }
 
+  public chooseSealEnding(choice: HorrorSealChoice): void {
+    this.transport.sendSealChoice(choice);
+  }
+
+  public onMemoryVideoEnded(): void {
+    this.sealing.onMemoryVideoEnded();
+  }
+
+  public finishSecretEpilogue(): void {
+    const summary = this.sealing.finishSecretEpilogue();
+    this.camera.fov = 68;
+    this.camera.updateProjectionMatrix();
+    this.dawnFade = 0;
+    if (summary) {
+      this.callbacks.onEscaped(summary);
+    }
+  }
+
+  public playUncleBaChuckle(): void {
+    this.audio.play('uncle_ba_chuckle', { channel: 'monster', volume: 0.92 });
+  }
+
+  private emitCinemaState(cinemaBars: boolean): void {
+    this.lastCinemaBars = cinemaBars;
+    this.callbacks.onCinemaStateChange?.({
+      cinemaBars,
+      sealing: this.latestSealingUi,
+    });
+  }
+
   // ---------------------------------------------------------------------------
   // Internal Simulation & Rendering Loop
   // ---------------------------------------------------------------------------
@@ -562,45 +687,8 @@ export class HorrorEngine {
     this.teammates.sync(snap.teammates ?? [], snap.pings ?? []);
 
     // Sync world props visibility (collected items, breaker state, keypad LED, monitor power)
-    const collected = new Set(snap.collectedIds);
     for (const [f, built] of this.loadedFloors.entries()) {
-      for (const [id, node] of built.propNodes.entries()) {
-        if (id.startsWith('hide_') || id === 'wc2_seal_altar') continue;
-        if (id === 'flashlight_f1') {
-          node.visible = !snap.player.hasFlashlight;
-          continue;
-        }
-        if (id === 'talisman_seal') {
-          node.visible = !snap.player.hasTalisman && !collected.has(id);
-          continue;
-        }
-        node.visible = !collected.has(id);
-      }
-      if (f === 1) {
-        if (built.breakerLever) {
-          built.breakerLever.rotation.x = snap.progress.breakerOn ? -0.95 : 0.45;
-        }
-        if (built.breakerLedMat) {
-          built.breakerLedMat.color.setHex(snap.progress.breakerOn ? 0x22c55e : 0xef4444);
-          built.breakerLedMat.emissive.setHex(snap.progress.breakerOn ? 0x16a34a : 0xef4444);
-        }
-        for (const mMat of built.monitorMaterials) {
-          mMat.emissiveIntensity = snap.progress.breakerOn ? 1.05 : 0.0;
-        }
-      }
-      if (f === 3) {
-        if (built.keypadLedMat) {
-          built.keypadLedMat.color.setHex(snap.progress.rooftopUnlocked ? 0x22c55e : 0xf43f5e);
-          built.keypadLedMat.emissive.setHex(snap.progress.rooftopUnlocked ? 0x16a34a : 0xe11d48);
-        }
-        const downSet = new Set(snap.progress.cursedServersDown ?? []);
-        for (const [sid, led] of built.cursedServerLeds.entries()) {
-          const isDown = downSet.has(sid);
-          led.color.setHex(isDown ? 0x22c55e : 0xff1e2e);
-          led.emissive.setHex(isDown ? 0x16a34a : 0xe11d48);
-          led.emissiveIntensity = isDown ? 0.9 : 2.3;
-        }
-      }
+      this.syncFloorPropsFromSnapshot(f, built, snap);
     }
 
     this.callbacks.onSnapshot(snap);
@@ -668,7 +756,10 @@ export class HorrorEngine {
   private playSoundByName(name: string, pos?: { x: number; y: number; z: number }, occluded = false): void {
     const soundId = name as HorrorSoundId;
     const channel =
-      soundId.startsWith('monster_') || soundId.startsWith('jumpscare_')
+      soundId.startsWith('monster_') ||
+      soundId.startsWith('jumpscare_') ||
+      soundId.startsWith('ghost_') ||
+      soundId.startsWith('uncle_ba_')
         ? 'monster'
         : soundId.startsWith('footstep_')
           ? 'footsteps'
@@ -678,69 +769,239 @@ export class HorrorEngine {
     this.audio.play(soundId, { channel, volume: 0.9, pos, occluded });
   }
 
+  private collectObjectTextures(root: THREE.Object3D, immediate: boolean): void {
+    const enqueue = (tex: THREE.Texture | null | undefined) => {
+      if (!tex || this.uploadedTextures.has(tex)) return;
+      this.uploadedTextures.add(tex);
+      if (immediate) {
+        this.renderer.initTexture(tex);
+      } else {
+        this.pendingTextureUploads.push(tex);
+      }
+    };
+    root.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh && !(obj as THREE.Sprite).isSprite) return;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      for (const mat of mats) {
+        if (!mat) continue;
+        const std = mat as THREE.MeshStandardMaterial;
+        enqueue(std.map);
+        enqueue(std.normalMap);
+        enqueue(std.emissiveMap);
+        enqueue(std.roughnessMap);
+        enqueue(std.metalnessMap);
+      }
+    });
+  }
+
+  private warmUpShaders(): void {
+    // Briefly mark characters & loaded floors visible for ONE synchronous compile + GPU texture upload pass
+    // during the loading screen so stair climbs, cutscenes, ghosts & twist have 0ms compile/upload hitches!
+    this.monsters.setWarmupVisible(true);
+    this.doppelganger.setWarmupVisible(true);
+    this.sealing.setWarmupVisible(true);
+    for (const built of this.loadedFloors.values()) {
+      built.builtTour.group.visible = true;
+      built.overlayGroup.visible = true;
+    }
+    this.collectObjectTextures(this.scene, true);
+    this.renderer.compile(this.scene, this.camera);
+    this.postFx.compile();
+    // Run ONE hidden warm-up frame with flashlight shadow active so SkinnedMesh depth shaders & VBOs compile during boot!
+    const prevSpot = this.flashlight.spotLight.intensity;
+    this.flashlight.spotLight.intensity = 1.0;
+    this.postFx.render(this.scene, this.camera, {
+      timeSec: 0,
+      tension: 0,
+      blackout: 0,
+      flash: 0,
+      reducedFlashing: false,
+      whiteFade: 0,
+      redSurge: 0,
+      overlay: null,
+    });
+    this.flashlight.spotLight.intensity = prevSpot;
+    this.monsters.setWarmupVisible(false);
+    this.doppelganger.setWarmupVisible(false);
+    this.sealing.setWarmupVisible(false);
+    const s = this.controller.getSample();
+    this.updateFloorVisibility(s.floor, s.x, s.z);
+  }
+
+  private scheduleBackgroundFloorPreload(floor: HorrorFloor, delayMs: number): void {
+    const id = window.setTimeout(() => {
+      if (this.disposed) return;
+      void this.loadSingleFloor(floor, true);
+    }, delayMs);
+    this.backgroundPreloadTimers.push(id);
+  }
+
+  private async loadSingleFloor(floor: HorrorFloor, silentCompile: boolean): Promise<boolean> {
+    if (!this.tourManifest || this.disposed) return false;
+    if (this.loadedFloors.has(floor) || this.loadingFloorSet.has(floor)) return false;
+
+    this.loadingFloorSet.add(floor);
+    try {
+      const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+      const built = await buildHorrorFloor(this.tourManifest, floor, maxAniso, this.assets);
+      if (this.disposed) {
+        built.dispose();
+        return false;
+      }
+      built.builtTour.group.visible = false;
+      built.overlayGroup.visible = false;
+      this.scene.add(built.builtTour.group);
+      this.scene.add(built.overlayGroup);
+      this.loadedFloors.set(floor, built);
+
+      if (silentCompile) {
+        // Queue GPU texture uploads gradually (2/frame in loop) & precompile shader programs offscreen!
+        this.collectObjectTextures(built.builtTour.group, false);
+        this.collectObjectTextures(built.overlayGroup, false);
+        built.builtTour.group.visible = true;
+        built.overlayGroup.visible = true;
+        this.renderer.compile(built.builtTour.group, this.camera, this.scene);
+        this.renderer.compile(built.overlayGroup, this.camera, this.scene);
+      } else {
+        this.collectObjectTextures(built.builtTour.group, true);
+        this.collectObjectTextures(built.overlayGroup, true);
+      }
+
+      if (this.snapshot) {
+        this.syncFloorPropsFromSnapshot(floor, built, this.snapshot);
+      }
+      this.refreshCollisionSpecs();
+      const s = this.controller.getSample();
+      this.updateFloorVisibility(this.activeEscapeCinematic ? 4 : s.floor, s.x, s.z);
+      return true;
+    } finally {
+      this.loadingFloorSet.delete(floor);
+    }
+  }
+
+  private refreshCollisionSpecs(): void {
+    if (!this.tourManifest) return;
+    const activeSpecs: TourFloorSpec[] = [];
+    for (const f of this.loadedFloors.keys()) {
+      const spec = this.tourManifest.floors.find((sf) => sf.id === HORROR_FLOOR_SLUGS[f]);
+      if (spec) activeSpecs.push(spec);
+    }
+    this.collision.setActiveFloors(activeSpecs);
+  }
+
+  private syncFloorPropsFromSnapshot(f: HorrorFloor, built: HorrorBuiltFloor, snap: HorrorSnapshot): void {
+    const collected = new Set(snap.collectedIds);
+    for (const [id, node] of built.propNodes.entries()) {
+      if (id.startsWith('hide_') || id === 'wc2_seal_altar') continue;
+      if (id === 'flashlight_f1') {
+        node.visible = !snap.player.hasFlashlight;
+        continue;
+      }
+      if (id === 'talisman_seal') {
+        node.visible = !snap.player.hasTalisman && !collected.has(id);
+        continue;
+      }
+      node.visible = !collected.has(id);
+    }
+    if (f === 1) {
+      if (built.breakerLever) {
+        built.breakerLever.rotation.x = snap.progress.breakerOn ? -0.95 : 0.45;
+      }
+      if (built.breakerLedMat) {
+        built.breakerLedMat.color.setHex(snap.progress.breakerOn ? 0x22c55e : 0xef4444);
+        built.breakerLedMat.emissive.setHex(snap.progress.breakerOn ? 0x16a34a : 0xef4444);
+      }
+      for (const mMat of built.monitorMaterials) {
+        mMat.emissiveIntensity = snap.progress.breakerOn ? 1.05 : 0.0;
+      }
+    }
+    if (f === 3) {
+      if (built.keypadLedMat) {
+        built.keypadLedMat.color.setHex(snap.progress.rooftopUnlocked ? 0x22c55e : 0xf43f5e);
+        built.keypadLedMat.emissive.setHex(snap.progress.rooftopUnlocked ? 0x16a34a : 0xe11d48);
+      }
+      const downSet = new Set(snap.progress.cursedServersDown ?? []);
+      for (const [sid, led] of built.cursedServerLeds.entries()) {
+        const isDown = downSet.has(sid);
+        led.color.setHex(isDown ? 0x22c55e : 0xff1e2e);
+        led.emissive.setHex(isDown ? 0x16a34a : 0xe11d48);
+        led.emissiveIntensity = isDown ? 0.9 : 2.3;
+      }
+    }
+  }
+
+  /**
+   * Single-floor visibility culling: renders ONLY the active floor inside rooms (3x fewer draw calls!),
+   * and seamlessly reveals adjacent stair floor(s) ONLY while standing in/near the stairwell (`X >= 0.70, Z in [3.50..7.70]`)!
+   */
+  private updateFloorVisibility(activeFloor: HorrorFloor, x: number, z: number): void {
+    const nearStairwell = !this.activeEscapeCinematic && x >= 0.68 && z >= 3.5 && z <= 7.7;
+    for (const [f, built] of this.loadedFloors.entries()) {
+      let visible = f === activeFloor;
+      if (!visible && nearStairwell) {
+        if (activeFloor === 4) {
+          visible = f === 3;
+        } else {
+          visible = Math.abs(f - activeFloor) === 1;
+        }
+      }
+      built.builtTour.group.visible = visible;
+      built.overlayGroup.visible = visible;
+    }
+  }
+
   private async ensureFloorsAround(centerFloor: HorrorFloor): Promise<void> {
     if (!this.tourManifest) return;
     this.currentFloor = centerFloor;
 
-    // Load active floor + immediate adjacent floors (N-1, N, N+1) for seamless stair climbs while capping VRAM!
-    const desired = new Set<HorrorFloor>([centerFloor]);
-    if (centerFloor > 1) desired.add((centerFloor - 1) as HorrorFloor);
-    if (centerFloor < 4) desired.add((centerFloor + 1) as HorrorFloor);
+    // Never dispose already-loaded floors during gameplay! Keep all 4 lightweight floors resident and toggle `.visible` -> 0ms stair transitions!
+    const desired: HorrorFloor[] = [centerFloor];
+    if (centerFloor > 1) desired.push((centerFloor - 1) as HorrorFloor);
+    if (centerFloor < 4) desired.push((centerFloor + 1) as HorrorFloor);
 
-    // Unload distant floors (e.g. unload F1 when player reaches F3/F4)
-    let changed = false;
-    for (const [f, built] of Array.from(this.loadedFloors.entries())) {
-      if (!desired.has(f)) {
-        this.scene.remove(built.builtTour.group);
-        this.scene.remove(built.overlayGroup);
-        built.dispose();
-        this.loadedFloors.delete(f);
-        changed = true;
-      }
+    const missing = desired.filter((f) => !this.loadedFloors.has(f) && !this.loadingFloorSet.has(f));
+    if (missing.length > 0) {
+      await Promise.all(missing.map((f) => this.loadSingleFloor(f, false)));
     }
-
-    const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    const toLoad = Array.from(desired).filter(
-      (f) => !this.loadedFloors.has(f) && !this.loadingFloorSet.has(f),
-    );
-
-    if (toLoad.length > 0) {
-      await Promise.all(
-        toLoad.map(async (f) => {
-          this.loadingFloorSet.add(f);
-          try {
-            const built = await buildHorrorFloor(this.tourManifest!, f, maxAniso, this.assets);
-            if (this.disposed) {
-              built.dispose();
-              return;
-            }
-            this.scene.add(built.builtTour.group);
-            this.scene.add(built.overlayGroup);
-            this.loadedFloors.set(f, built);
-            changed = true;
-          } finally {
-            this.loadingFloorSet.delete(f);
-          }
-        }),
-      );
-    }
-
-    if (changed && this.tourManifest) {
-      const activeSpecs: TourFloorSpec[] = [];
-      for (const f of this.loadedFloors.keys()) {
-        const spec = this.tourManifest.floors.find((sf) => sf.id === HORROR_FLOOR_SLUGS[f]);
-        if (spec) activeSpecs.push(spec);
-      }
-      this.collision.setActiveFloors(activeSpecs);
-    }
+    const s = this.controller.getSample();
+    this.updateFloorVisibility(centerFloor, s.x, s.z);
   }
 
   private readonly loop = (nowMs: number): void => {
     if (this.disposed) return;
     this.rafId = requestAnimationFrame(this.loop);
 
-    const dtSec = Math.min(0.08, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
+    // Pause WebGL rendering when browser tab is hidden to save GPU/battery
+    if (document.hidden) {
+      this.lastFrameMs = nowMs;
+      return;
+    }
+
+    // Drain up to 4 queued background-floor WebP textures per frame so GPU VRAM is 100% warm before stair climb!
+    if (this.pendingTextureUploads.length > 0) {
+      for (let k = 0; k < 4 && this.pendingTextureUploads.length > 0; k++) {
+        const tex = this.pendingTextureUploads.shift();
+        if (tex) this.renderer.initTexture(tex);
+      }
+    }
+
+    const rawDeltaMs = Math.max(1, nowMs - this.lastFrameMs);
     this.lastFrameMs = nowMs;
+    const dtSec = Math.min(0.08, rawDeltaMs / 1000);
+    if (rawDeltaMs < 250) {
+      this.avgFrameMs = this.avgFrameMs * 0.92 + rawDeltaMs * 0.08;
+    }
+    if (nowMs - this.lastAdaptiveCheckMs >= 1_500) {
+      this.lastAdaptiveCheckMs = nowMs;
+      if (this.avgFrameMs > 25 && this.adaptiveScale > 0.72) {
+        this.adaptiveScale = Math.max(0.72, this.adaptiveScale - 0.1);
+        this.postFx.setAdaptiveScale(this.adaptiveScale);
+      } else if (this.avgFrameMs < 17 && this.adaptiveScale < 1.0) {
+        this.adaptiveScale = Math.min(1.0, this.adaptiveScale + 0.08);
+        this.postFx.setAdaptiveScale(this.adaptiveScale);
+      }
+    }
 
     const snap = this.snapshot;
     const isPlaying =
@@ -750,13 +1011,14 @@ export class HorrorEngine {
       snap.phase !== 'ABANDONED' &&
       !snap.progress.paused;
 
-    // 1. Update scares & lighting
+    // 1. Update scares & shared ceiling lighting
     const currentSample = this.controller.getSample();
     const scareOut = this.scares.update({
       dtSec,
       camera: this.camera,
       snapshot: snap,
       floors: this.loadedFloors,
+      activeCeilingLights: this.ceilingLights,
       playerFloor: currentSample.floor,
       playerX: currentSample.x,
       playerZ: currentSample.z,
@@ -779,12 +1041,17 @@ export class HorrorEngine {
       this.stepNeighborLeapCinematic(nowMs, dtSec);
     }
 
-    const activeFloor: HorrorFloor = this.activeEscapeCinematic ? 4 : sample.floor;
+    const activeFloor: HorrorFloor = this.activeEscapeCinematic
+      ? 4
+      : this.sealing.isActive()
+        ? 2
+        : sample.floor;
     if (activeFloor !== this.currentFloor) {
       void this.ensureFloorsAround(activeFloor);
     }
+    this.updateFloorVisibility(activeFloor, sample.x, sample.z);
 
-    // Dynamic outdoor visibility on Floor 4 Rooftop (clear view of real KDC Phú Gia 2 neighborhood & stormy sky!)
+    // Dynamic outdoor visibility & global ambient/moonlight adaptation on Floor 4 Rooftop (ZERO light add/remove!)
     const targetFar = activeFloor === 4 ? 140 : 55;
     if (this.camera.far !== targetFar) {
       this.camera.far = targetFar;
@@ -794,8 +1061,54 @@ export class HorrorEngine {
       const targetDensity = activeFloor === 4 ? 0.022 : 0.068;
       this.scene.fog.density += (targetDensity - this.scene.fog.density) * Math.min(1, dtSec * 4.5);
     }
+    if (activeFloor === 4) {
+      this.ambientLight.color.setHex(0x4c6ea2);
+      this.ambientLight.groundColor.setHex(0x162235);
+      this.ambientLight.intensity = 0.88;
+      if (!this.reducedFlashing) {
+        if (this.nextRoofLightningAtMs === 0) {
+          this.nextRoofLightningAtMs = nowMs + 11_000 + Math.random() * 8_000;
+        } else if (nowMs >= this.nextRoofLightningAtMs) {
+          this.roofLightningIntensity = Math.max(this.roofLightningIntensity, 1.9);
+          this.nextRoofLightningAtMs = nowMs + 14_000 + Math.random() * 10_000;
+        }
+      }
+      this.roofLightningIntensity = Math.max(0, this.roofLightningIntensity - dtSec * 8.5);
+      this.rooftopMoonLight.intensity = 1.12 + (this.reducedFlashing ? 0 : this.roofLightningIntensity);
 
-    if (isPlaying && !this.activeEscapeCinematic && nowMs - this.lastMoveSendMs >= 50) {
+      // Repurpose the 3 shared ceilingLights for Rooftop neighbor porch, penthouse bulkhead & stairwell window spill!
+      const yN = 10.12;
+      const roofY = HORROR_FLOOR_ELEVATION[4];
+      this.ceilingLights[0].color.setHex(0xffcb74);
+      this.ceilingLights[0].distance = 16.0;
+      this.ceilingLights[0].decay = 1.35;
+      this.ceilingLights[0].position.set(-2.35, yN + 1.98, 10.55);
+      this.ceilingLights[0].intensity = 4.1;
+
+      this.ceilingLights[1].color.setHex(0xd6e8ff);
+      this.ceilingLights[1].distance = 7.6;
+      this.ceilingLights[1].decay = 1.75;
+      this.ceilingLights[1].position.set(2.16, roofY + 1.28, 7.46);
+      this.ceilingLights[1].intensity = 0.95;
+
+      this.ceilingLights[2].color.setHex(0xfbbf24);
+      this.ceilingLights[2].distance = 6.2;
+      this.ceilingLights[2].decay = 1.7;
+      this.ceilingLights[2].position.set(-0.42, yN + 1.08, 5.65);
+      this.ceilingLights[2].intensity = 1.15;
+    } else {
+      this.ambientLight.color.setHex(0x3c5882);
+      this.ambientLight.groundColor.setHex(0x162030);
+      this.ambientLight.intensity = 0.56;
+      this.rooftopMoonLight.intensity = 0;
+    }
+
+    if (
+      isPlaying &&
+      !this.activeEscapeCinematic &&
+      !this.sealing.isActive() &&
+      nowMs - this.lastMoveSendMs >= 50
+    ) {
       this.lastMoveSendMs = nowMs;
       this.transport.sendMove(sample);
     }
@@ -813,11 +1126,15 @@ export class HorrorEngine {
       }
     }
 
-    // 3. Animate doors & Floor 3 Relocated 3D Brass Compass on all loaded floors
+    // 3. Animate doors, props & single shared floor accentLight (only animate heavy effects on visible floors!)
     const wallNow = Date.now();
+    this.accentLight.intensity = 0;
     if (snap) {
       for (const [f, built] of this.loadedFloors.entries()) {
+        const floorVisible = built.builtTour.group.visible;
         updateHorrorDoors(built, snap.doors, dtSec, wallNow);
+        if (!floorVisible) continue;
+
         if (f === 3 && built.compassNeedle) {
           const comp = snap.compass;
           if (comp && (comp.state === 'WARNING' || comp.state === 'HUNTING' || comp.state === 'POUNDING')) {
@@ -852,22 +1169,34 @@ export class HorrorEngine {
               false,
             );
           }
+          if (activeFloor === 3) {
+            this.accentLight.color.setHex(0xf59e0b);
+            this.accentLight.distance = 3.2;
+            this.accentLight.decay = 1.8;
+            this.accentLight.position.set(1.52, HORROR_FLOOR_ELEVATION[3] + 1.12, 2.66);
+            this.accentLight.intensity = 1.3;
+          }
         }
-        if (f === 2 && built.sealAltarRing && built.sealAltarLight) {
+        if (f === 2 && built.sealAltarRing) {
           const activeSeal = Boolean(snap.progress.sealDescentActive && snap.player.hasTalisman);
           built.sealAltarRing.rotation.z = nowMs * (activeSeal ? 0.0018 : 0.0003);
           const ringMat = (built.sealAltarRing as THREE.Mesh).material as THREE.MeshBasicMaterial;
           if (ringMat) {
             ringMat.opacity = activeSeal ? 0.88 + Math.sin(nowMs * 0.008) * 0.12 : 0.14;
           }
-          built.sealAltarLight.intensity = activeSeal ? 1.65 + Math.sin(nowMs * 0.01) * 0.45 : 0.16;
+          if (activeFloor === 2 && activeSeal) {
+            this.accentLight.color.setHex(0xfbbf24);
+            this.accentLight.distance = 3.8;
+            this.accentLight.decay = 1.7;
+            this.accentLight.position.set(2.25, HORROR_FLOOR_ELEVATION[2] + 1.35, 7.36);
+            this.accentLight.intensity = 1.65 + Math.sin(nowMs * 0.01) * 0.45;
+          }
         }
         if (f === 3 && built.talismanNode) {
           built.talismanNode.position.y = 0.22 + Math.sin(nowMs * 0.003) * 0.035;
           built.talismanNode.rotation.y = nowMs * 0.0009;
         }
         if (f === 4) {
-          // Animate 3D storm rain streaks, neighbor waving arm, laundry wind sway & storm lightning!
           if (built.roofRainLines) {
             const posAttr = built.roofRainLines.geometry.getAttribute('position') as THREE.BufferAttribute;
             const arr = posAttr.array as Float32Array;
@@ -895,17 +1224,20 @@ export class HorrorEngine {
           if (built.roofClothesGroup) {
             built.roofClothesGroup.rotation.x = Math.sin(nowMs * 0.0038) * 0.14;
           }
-          if (built.roofLightningLight) {
-            if (!this.reducedFlashing) {
-              if (this.nextRoofLightningAtMs === 0) {
-                this.nextRoofLightningAtMs = nowMs + 11_000 + Math.random() * 8_000;
-              } else if (nowMs >= this.nextRoofLightningAtMs) {
-                this.roofLightningIntensity = Math.max(this.roofLightningIntensity, 1.9);
-                this.nextRoofLightningAtMs = nowMs + 14_000 + Math.random() * 10_000;
-              }
+          if (activeFloor === 4) {
+            if (built.roofDoorPounding) {
+              this.accentLight.color.setHex(0xff2233);
+              this.accentLight.distance = 5.8;
+              this.accentLight.decay = 1.65;
+              this.accentLight.position.set(0.95, HORROR_FLOOR_ELEVATION[4] + 1.05, 4.92);
+              this.accentLight.intensity = 2.2 + Math.abs(Math.sin(nowMs * 0.032)) * 1.9;
+            } else {
+              this.accentLight.color.setHex(0xffbe5c);
+              this.accentLight.distance = 22.0;
+              this.accentLight.decay = 1.5;
+              this.accentLight.position.set(5.6, 8.65, 19.4);
+              this.accentLight.intensity = 3.0;
             }
-            this.roofLightningIntensity = Math.max(0, this.roofLightningIntensity - dtSec * 8.5);
-            built.roofLightningLight.intensity = this.reducedFlashing ? 0 : this.roofLightningIntensity;
           }
         }
       }
@@ -934,13 +1266,65 @@ export class HorrorEngine {
     // 5. Monster 3D models, Floor 2 Doppelgänger Trial & Co-op 3D teammates + synced flashlights + spatial radio pings
     this.monsters.update(dtSec, this.camera, flashOn);
     this.doppelganger.sync(snap?.doppelganger, activeFloor);
-    this.doppelganger.update(dtSec, sample.x, sample.z);
+    this.doppelganger.update({
+      dtSec,
+      playerX: sample.x,
+      playerZ: sample.z,
+      camera: this.camera,
+      flashlightOn: flashOn,
+      audio: this.audio,
+    });
 
-    // 5a. Dramatic 3D Camera Cutscene while the SECOND Anh Hoàng Tuấn walks up from Floor 2 stairs into Classroom!
-    const doppelCutPose = !this.activeEscapeCinematic ? this.doppelganger.getCutsceneCameraPose() : null;
-    if (doppelCutPose) {
-      this.camera.position.set(doppelCutPose.x, doppelCutPose.y, doppelCutPose.z);
-      this.camera.lookAt(doppelCutPose.lookX, doppelCutPose.lookY, doppelCutPose.lookZ);
+    // 5a. Movie-grade smooth C² camera blending for Floor 2 Doppelgänger Arrival & Plot Twist!
+    const sealingOut = this.sealing.update({
+      dtSec,
+      camera: this.camera,
+      audio: this.audio,
+      reducedFlashing: this.reducedFlashing,
+    });
+
+    const doppelRailPose =
+      !this.activeEscapeCinematic && !sealingOut.active
+        ? (this.doppelganger.getCutsceneCameraPose() ?? this.doppelganger.getTwistCameraPose())
+        : null;
+    if (doppelRailPose) {
+      if (!this.doppelCinemaActive) {
+        this.doppelCinemaActive = true;
+        this.doppelEntryPos.copy(this.camera.position);
+        this.doppelEntryQuat.copy(this.camera.quaternion);
+        this.doppelEntryFov = this.camera.fov;
+      }
+      this.tmpCinPos.set(doppelRailPose.x, doppelRailPose.y, doppelRailPose.z);
+      this.tmpCinLook.set(doppelRailPose.lookX, doppelRailPose.lookY, doppelRailPose.lookZ);
+      this.tmpCinMat.lookAt(this.tmpCinPos, this.tmpCinLook, THREE.Object3D.DEFAULT_UP);
+      this.tmpCinQuat.setFromRotationMatrix(this.tmpCinMat);
+      this.tmpCinEuler.setFromQuaternion(this.tmpCinQuat, 'YXZ');
+      this.tmpCinEuler.z = doppelRailPose.roll;
+      this.tmpCinQuat.setFromEuler(this.tmpCinEuler);
+
+      const alpha = doppelRailPose.edgeBlend;
+      this.camera.position.lerpVectors(this.doppelEntryPos, this.tmpCinPos, alpha);
+      this.camera.quaternion.slerpQuaternions(this.doppelEntryQuat, this.tmpCinQuat, alpha);
+      const nextFov = this.doppelEntryFov + (doppelRailPose.fov - this.doppelEntryFov) * alpha;
+      if (Math.abs(this.camera.fov - nextFov) > 0.04) {
+        this.camera.fov = nextFov;
+        this.camera.updateProjectionMatrix();
+      }
+    } else if (this.doppelCinemaActive) {
+      this.doppelCinemaActive = false;
+      if (Math.abs(this.camera.fov - 68) > 0.05) {
+        this.camera.fov = 68;
+        this.camera.updateProjectionMatrix();
+      }
+    }
+
+    const wantCinemaBars = Boolean(
+      doppelRailPose ||
+      (this.activeEscapeCinematic && !this.activeEscapeCinematic.finished) ||
+      sealingOut.cinemaBars,
+    );
+    if (wantCinemaBars !== this.lastCinemaBars) {
+      this.emitCinemaState(wantCinemaBars);
     }
 
     // 5b. Co-op Spectator Camera (when player is CAPTURED after bleedout, watch over alive teammate's shoulder!)
@@ -989,10 +1373,11 @@ export class HorrorEngine {
     );
     const tension = this.updateAdaptiveAudio(snap, sample);
 
-    // 7. Gaze interaction prompt (suppress during cutscenes, twist reveal, jumpscares, mirror scares & turn-and-smile!)
+    // 7. Gaze interaction prompt (suppress during cutscenes, twist reveal, sealing climax, jumpscares, mirror scares & turn-and-smile!)
     const nextPrompt =
       isPlaying &&
-      !doppelCutPose &&
+      !doppelRailPose &&
+      !sealingOut.active &&
       !this.doppelganger.isTwistActive() &&
       !this.monsters.isJumpscareActive() &&
       !this.monsters.isMirrorBehindActive() &&
@@ -1008,9 +1393,11 @@ export class HorrorEngine {
       this.callbacks.onPromptChange(nextPrompt);
     }
 
-    // 8. Dawn white fadeout on escape (deferred until final phase of 3D Neighbor Leap Cinematic!)
+    // 8. Dawn white fadeout on escape (deferred until final phase of 3D Neighbor Leap or WC 2 Sealing Cinematic!)
     if (this.activeEscapeCinematic && !this.activeEscapeCinematic.finished) {
       // Controlled smoothly inside stepNeighborLeapCinematic
+    } else if (sealingOut.active) {
+      this.dawnFade = sealingOut.whiteFade;
     } else if (snap?.phase === 'ESCAPED') {
       this.dawnFade = Math.min(1, this.dawnFade + dtSec * 0.75);
     } else {
@@ -1021,7 +1408,8 @@ export class HorrorEngine {
     const showPhone3d =
       isPlaying &&
       !isSpectating &&
-      !doppelCutPose &&
+      !doppelRailPose &&
+      !sealingOut.active &&
       !this.activeEscapeCinematic &&
       !this.monsters.isJumpscareActive() &&
       !snap?.player.hidingSpotId &&
@@ -1054,11 +1442,15 @@ export class HorrorEngine {
     const redSurge = Math.max(
       surgeState === 'ACTIVE' ? 1.0 : surgeState === 'WARNING' ? 0.36 : enragedTint,
       twistTint,
+      sealingOut.redSurge,
     );
+    const blackout = Math.max(scareOut.blackoutFactor, sealingOut.blackout);
+    this.renderer.info.autoReset = false;
+    this.renderer.info.reset();
     this.postFx.render(this.scene, this.camera, {
       timeSec: nowMs * 0.001,
       tension,
-      blackout: scareOut.blackoutFactor,
+      blackout,
       flash: scareOut.flashAmount,
       reducedFlashing: this.reducedFlashing,
       whiteFade: this.dawnFade,
@@ -1067,6 +1459,8 @@ export class HorrorEngine {
         ? { scene: this.phoneView.scene, camera: this.phoneView.camera }
         : null,
     });
+    this.lastDrawCalls = this.renderer.info.render.calls;
+    this.lastTriangles = this.renderer.info.render.triangles;
   };
 
   private updateAdaptiveAudio(
@@ -1156,11 +1550,13 @@ export class HorrorEngine {
       while (d < -Math.PI) d += Math.PI * 2;
       return a + d * u;
     };
-    const easeOut = (u: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, u)), 3);
-    const easeInOut = (u: number) => {
+    // C² quintic smootherstep for silky movie-grade camera movement across every phase boundary
+    const smootherstep = (u: number) => {
       const c = Math.max(0, Math.min(1, u));
-      return c < 0.5 ? 2 * c * c : 1 - Math.pow(-2 * c + 2, 2) / 2;
+      return c * c * c * (c * (c * 6 - 15) + 10);
     };
+    const easeOut = (u: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, u)), 4);
+    const easeInOut = smootherstep;
 
     const yNeighbor = 10.12;
     let camX = cin.startX;
@@ -1250,27 +1646,33 @@ export class HorrorEngine {
         );
       }
       const u = (t - 2.22) / (4.55 - 2.22);
-      camX = lerp(-1.68, -2.25, easeInOut(u));
-      camZ = lerp(10.62, 10.58, u);
-      camY = yNeighbor + 1.62 + Math.sin(t * 7.5) * 0.025;
-      if (t < 3.92) {
-        yaw = -Math.PI / 2 + Math.sin(t * 2.4) * 0.02;
-        pitch = 0.05;
+      const su = easeInOut(u);
+      camX = lerp(-1.68, -2.25, su);
+      camZ = lerp(10.62, 10.58, su);
+      // Smooth cinema breathing dolly + subtle dramatic zoom-in on the ghost across the rain!
+      camY = yNeighbor + 1.62 + Math.sin(t * 2.8) * 0.014;
+      fov = lerp(68, 59, Math.sin(Math.min(1, u / 0.78) * Math.PI));
+      if (t < 3.88) {
+        yaw = -Math.PI / 2 + Math.sin(t * 1.9) * 0.016;
+        pitch = 0.05 + Math.cos(t * 1.6) * 0.008;
+        roll = Math.sin(t * 1.4) * 0.014;
       } else {
-        // Turn toward the neighbor's warmly lit open sliding balcony door!
-        const turnU = easeInOut((t - 3.92) / 0.63);
+        // Turn smoothly toward the neighbor's warmly lit open sliding balcony door!
+        const turnU = easeInOut((t - 3.88) / 0.67);
         yaw = lerp(-Math.PI / 2, Math.PI / 2, turnU);
         pitch = lerp(0.05, -0.02, turnU);
+        roll = Math.sin(turnU * Math.PI) * 0.026;
       }
     } else if (t < 5.25) {
       // Phase 5: Step inside the neighbor's glowing house -> warm safe fade!
       const u = (t - 4.55) / 0.7;
-      camX = lerp(-2.25, -2.92, easeOut(u));
+      camX = lerp(-2.25, -2.92, easeInOut(u));
       camZ = 10.58;
-      camY = yNeighbor + 1.62;
+      camY = yNeighbor + 1.62 + Math.sin(u * Math.PI) * 0.012;
       yaw = Math.PI / 2;
       pitch = -0.02;
-      this.dawnFade = Math.min(1, u);
+      fov = lerp(68, 64, easeInOut(u));
+      this.dawnFade = smootherstep(u);
     } else {
       cin.finished = true;
       this.activeEscapeCinematic = null;
@@ -1284,8 +1686,9 @@ export class HorrorEngine {
 
     this.camera.position.set(camX, camY, camZ);
     this.camera.rotation.set(pitch, yaw, roll, 'YXZ');
-    if (Math.abs(this.camera.fov - fov) > 0.05) {
-      this.camera.fov = fov;
+    const smoothFov = this.camera.fov + (fov - this.camera.fov) * Math.min(1, _dtSec * 9.5);
+    if (Math.abs(this.camera.fov - smoothFov) > 0.03) {
+      this.camera.fov = smoothFov;
       this.camera.updateProjectionMatrix();
     }
   }
@@ -1318,6 +1721,10 @@ export class HorrorEngine {
     window.__HORROR_DEBUG__ = {
       getState: () => {
         const s = this.controller.getSample();
+        const visibleFloors = Array.from(this.loadedFloors.entries())
+          .filter(([, b]) => b.builtTour.group.visible)
+          .map(([f]) => f)
+          .sort();
         return {
           floor: s.floor,
           x: Number(s.x.toFixed(3)),
@@ -1326,6 +1733,7 @@ export class HorrorEngine {
           yaw: Number(s.yaw.toFixed(3)),
           pitch: Number(s.pitch.toFixed(3)),
           loadedFloors: Array.from(this.loadedFloors.keys()).sort(),
+          visibleFloors,
           monstersLoaded: this.monsters.isLoaded(),
           preset: this.preset,
           phase: this.snapshot?.phase ?? 'INIT',
@@ -1335,8 +1743,24 @@ export class HorrorEngine {
               : Boolean(this.snapshot?.player.flashlightOn),
           teammateCount: this.snapshot?.teammates.length ?? 0,
           ...this.monsters.getDebugMirrorAndHaunt(),
+          fps: Math.round(1000 / Math.max(1, this.avgFrameMs)),
+          avgFrameMs: Number(this.avgFrameMs.toFixed(2)),
+          drawCalls: this.lastDrawCalls,
+          triangles: this.lastTriangles,
+          doppelStage: this.snapshot?.doppelganger?.stage ?? 'IDLE',
+          doppelTellState: this.doppelganger.getDebugTellState(),
+          monster: this.snapshot
+            ? {
+                visible: this.snapshot.monster.visible,
+                floor: this.snapshot.monster.floor,
+                state: this.snapshot.monster.state,
+                x: Number(this.snapshot.monster.x.toFixed(3)),
+                z: Number(this.snapshot.monster.z.toFixed(3)),
+              }
+            : null,
         };
       },
+      setDoppelDebugCycleTime: (sec) => this.doppelganger.setDebugCycleTime(sec),
       getGazeScareState: () => this.scares.getGazeDebugState(),
       setPreset: (preset) => this.setVisualPreset(preset),
       setCameraPose: async (floor, x, z, yaw, pitch = 0) => {
@@ -1413,6 +1837,40 @@ export class HorrorEngine {
         this.phoneOpen = open;
         this.callbacks.onOpenPhoneTab?.(tab, open);
       },
+      setSealingPreviewStage: async (stage, ending = 'spirit_freed') => {
+        await this.ensureFloorsAround(2);
+        this.controller.setInputEnabled(false);
+        this.controller.exitPointerLock();
+        const mockSummary: HorrorCompleteSummary = {
+          runId: 'preview-sealing-run',
+          ending,
+          clearMs: 364_000,
+          caughtCount: 0,
+          coinAwarded: 780,
+          fameAwarded: 240,
+          speedBonusCoin: 120,
+          noCatchBonusCoin: 160,
+          coopBonusCoin: 0,
+          sealBonusCoin: 250,
+          partySize: 1,
+          firstClearUnlocked: true,
+          unlockedTitle: ending === 'spirit_freed' ? 'Người Giải Oan Ca Đêm' : 'Thầy Trừ Tà Ca Đêm',
+          grantedItemId: 'hat_night_shift_helmet',
+          grantedItemName: 'Mũ Bảo Hộ Ca Đêm VietProDev',
+          rankWeekly: 1,
+          rankAllTime: 1,
+          overDailyCap: false,
+          flaggedImpossibleSpeed: false,
+        };
+        this.sealing.jumpToPreviewStage(stage, this.camera, mockSummary);
+      },
+      getCinemaState: () => ({
+        cinemaBars: this.lastCinemaBars,
+        sealingStage: this.sealing.getStage(),
+        neighborLeapActive: Boolean(this.activeEscapeCinematic && !this.activeEscapeCinematic.finished),
+        doppelCutsceneActive: this.doppelganger.isCutsceneActive(),
+        doppelTwistActive: this.doppelganger.isTwistActive(),
+      }),
     };
   }
 
@@ -1420,12 +1878,16 @@ export class HorrorEngine {
     if (this.disposed) return;
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
+    for (const tid of this.backgroundPreloadTimers) clearTimeout(tid);
+    this.backgroundPreloadTimers = [];
+    this.pendingTextureUploads.length = 0;
     this.resizeObserver.disconnect();
     this.unsubscribeTransport?.();
     this.controller.dispose();
     this.audio.dispose();
     this.monsters.dispose();
     this.doppelganger.dispose();
+    this.sealing.dispose();
     this.teammates.dispose();
     this.flashlight.dispose(this.scene);
     this.phoneView.dispose();
@@ -1439,8 +1901,20 @@ export class HorrorEngine {
     this.loadedFloors.clear();
     this.assets.dispose();
 
-    this.scene.remove(this.ambientLight);
+    this.scene.remove(
+      this.ambientLight,
+      this.rooftopMoonLight,
+      this.ceilingLights[0],
+      this.ceilingLights[1],
+      this.ceilingLights[2],
+      this.accentLight,
+    );
     this.ambientLight.dispose();
+    this.rooftopMoonLight.dispose();
+    this.ceilingLights[0].dispose();
+    this.ceilingLights[1].dispose();
+    this.ceilingLights[2].dispose();
+    this.accentLight.dispose();
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.renderer.dispose();

@@ -1,5 +1,15 @@
 import { useState } from 'react';
-import { Award, BookOpen, ChevronLeft, ChevronRight, Home, Monitor, Sparkles } from 'lucide-react';
+import {
+  Award,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Film,
+  Flame,
+  Home,
+  Monitor,
+  Sparkles,
+} from 'lucide-react';
 import { HORROR_DEMON_ORIGIN_STORY, type HorrorCompleteSummary } from '@cozy/game-data';
 import type { HorrorCaughtEvent } from '../net-horror';
 
@@ -17,10 +27,10 @@ export function CaughtOverlay({ event }: { event: HorrorCaughtEvent }) {
       <h2>{isRestart ? 'CHỌN SAI KẺ GIẢ MẠO!' : event.squadWipe ? 'CẢ ĐỘI ĐÃ BỊ BẮT' : 'BẠN ĐÃ BỊ BẮT'}</h2>
       <p style={{ margin: 0, fontSize: '0.96rem', color: '#fecaca', maxWidth: 440 }}>
         {isRestart
-          ? '“Khà khà... ngươi chọn nhầm rồi! Quay lại Tầng 1 chơi lại từ đầu đi nhé...”'
+          ? 'Tiếng cười lạnh gáy vọng lên từ cả hai chiếc bàn máy tính — màn đêm nuốt trọn căn phòng...'
           : event.squadWipe
-            ? '“Không một ai thoát khỏi ca đêm nay đâu...”'
-            : '“Chưa xong ca đêm... đừng đi đâu cả...”'}
+            ? 'Ánh đèn vụt tắt và cả hành lang VietProDev chìm vào im lặng đáng sợ...'
+            : 'Đôi mắt đỏ rực áp sát ngay phía sau lưng trong tiếng rít lạnh người...'}
       </p>
       <div style={{ fontSize: '0.82rem', color: '#94a3b8', maxWidth: 460 }}>
         {isRestart
@@ -36,13 +46,18 @@ export function CaughtOverlay({ event }: { event: HorrorCaughtEvent }) {
 export function EscapeSummaryModal({
   summary,
   onReturnTown,
+  onReplayMemoryVideo,
+  onReplayPart2Epilogue,
 }: {
   summary: HorrorCompleteSummary;
   onReturnTown: () => void;
+  onReplayMemoryVideo?: () => void;
+  onReplayPart2Epilogue?: () => void;
 }) {
-  const isTrueEnding = summary.ending === 'demon_sealed';
-  // True Ending ALWAYS opens first with the Demon Origin Story Epilogue so the player hears the full story!
-  const [showStoryEpilogue, setShowStoryEpilogue] = useState(isTrueEnding);
+  const isSpiritFreed = summary.ending === 'spirit_freed';
+  const isDemonSealed = summary.ending === 'demon_sealed';
+  const isTrueEnding = isSpiritFreed || isDemonSealed;
+  const [showStoryEpilogue, setShowStoryEpilogue] = useState(false);
   const [chapterIdx, setChapterIdx] = useState(0);
 
   if (isTrueEnding && showStoryEpilogue) {
@@ -57,7 +72,7 @@ export function EscapeSummaryModal({
         }}
         role="dialog"
         aria-modal="true"
-        aria-label="Câu chuyện đã xảy ra về Quỷ Mắt Đỏ"
+        aria-label="Hồ sơ sự thật về oán linh và Bác Ba Thầy Bùa"
       >
         <div className="horror-card">
           <span
@@ -69,13 +84,13 @@ export function EscapeSummaryModal({
             }}
           >
             <Sparkles size={14} aria-hidden="true" />
-            Kết Thúc Thật · Phong Ấn Quỷ Mắt Đỏ Thành Công
+            Hồ Sơ Sự Thật · Hé Lộ Kẻ Đứng Sau (Phần 2)
           </span>
 
-          <h1 className="horror-title">Câu Chuyện Đã Xảy Ra Về Quỷ Mắt Đỏ</h1>
+          <h1 className="horror-title">Sự Thật Về Oán Linh &amp; Thầy Bùa Bác Ba</h1>
           <p className="horror-lead" style={{ marginBottom: 8 }}>
-            Lá bùa hoàng kim vừa khép chặt trên tấm gương vỡ WC Tầng 2. Trong tiếng thở phào từ đầu dây Chú Ba
-            Thầy Bùa, toàn bộ sự thật bị chôn vùi tại tòa nhà VietProDev cuối cùng cũng được hé mở...
+            Ký ức sau tấm gương nứt WC Tầng 2 đã phơi bày tội ác bị che giấu nhiều năm qua tại mảnh đất
+            VietProDev — và kẻ đứng sau mọi chuyện không ai khác chính là Bác Ba...
           </p>
 
           <article className="horror-story-chapter">
@@ -119,7 +134,7 @@ export function EscapeSummaryModal({
                 </button>
               ) : (
                 <button type="button" className="horror-btn" onClick={() => setShowStoryEpilogue(false)}>
-                  Xem tổng kết
+                  Quay lại tổng kết
                 </button>
               )}
 
@@ -137,7 +152,7 @@ export function EscapeSummaryModal({
                   className="horror-btn horror-btn--primary"
                   onClick={() => setShowStoryEpilogue(false)}
                 >
-                  <Sparkles size={15} /> Nhận Thưởng Kết Thúc Thật
+                  <Sparkles size={15} /> Quay lại Tổng Kết
                 </button>
               )}
             </div>
@@ -151,40 +166,60 @@ export function EscapeSummaryModal({
     <div
       className="horror-backdrop"
       style={{
-        background: isTrueEnding
-          ? 'radial-gradient(circle at 50% 25%, rgba(245, 158, 11, 0.32) 0%, rgba(7, 11, 20, 0.95) 76%)'
-          : 'radial-gradient(circle at 50% 25%, rgba(56, 189, 248, 0.22) 0%, rgba(7, 11, 20, 0.94) 75%)',
+        background: isSpiritFreed
+          ? 'radial-gradient(circle at 50% 25%, rgba(125, 211, 252, 0.28) 0%, rgba(7, 11, 20, 0.95) 76%)'
+          : isDemonSealed
+            ? 'radial-gradient(circle at 50% 25%, rgba(245, 158, 11, 0.32) 0%, rgba(7, 11, 20, 0.95) 76%)'
+            : 'radial-gradient(circle at 50% 25%, rgba(56, 189, 248, 0.22) 0%, rgba(7, 11, 20, 0.94) 75%)',
       }}
       role="dialog"
       aria-modal="true"
       aria-label={
-        isTrueEnding ? 'Kết Thúc Thật — Đã Phong Ấn Quỷ Mắt Đỏ' : 'Nhảy sang nhà hàng xóm cầu cứu thành công'
+        isSpiritFreed
+          ? 'Kết Thúc Thật — Giải Oan & Thả Linh Hồn'
+          : isDemonSealed
+            ? 'Kết Thúc Thật — Tiếp Tục Phong Ấn Theo Lời Bác Ba'
+            : 'Nhảy sang nhà hàng xóm cầu cứu thành công'
       }
     >
       <div className="horror-card">
         <span
           className="horror-eyebrow"
           style={{
-            color: '#fde68a',
-            background: isTrueEnding ? 'rgba(217, 119, 6, 0.28)' : 'rgba(14, 116, 144, 0.28)',
-            borderColor: isTrueEnding ? 'rgba(251, 191, 36, 0.55)' : 'rgba(56, 189, 248, 0.45)',
+            color: isSpiritFreed ? '#e0f2fe' : '#fde68a',
+            background: isSpiritFreed
+              ? 'rgba(14, 116, 144, 0.34)'
+              : isDemonSealed
+                ? 'rgba(217, 119, 6, 0.28)'
+                : 'rgba(14, 116, 144, 0.28)',
+            borderColor: isSpiritFreed
+              ? 'rgba(125, 211, 252, 0.6)'
+              : isDemonSealed
+                ? 'rgba(251, 191, 36, 0.55)'
+                : 'rgba(56, 189, 248, 0.45)',
           }}
         >
           {isTrueEnding ? <Sparkles size={14} aria-hidden="true" /> : <Home size={14} aria-hidden="true" />}
-          {isTrueEnding
-            ? 'Kết Thúc Thật (True Ending) · Đã Phong Ấn Quỷ Mắt Đỏ'
-            : 'Kết Thúc Sinh Tồn · Nhà Hàng Xóm Ứng Cứu'}
+          {isSpiritFreed
+            ? 'Kết Thúc Sự Thật (Nhánh Giải Oan) · Xé Bùa Thả Linh Hồn'
+            : isDemonSealed
+              ? 'Kết Thúc Bóng Tối (Nhánh Phong Ấn) · Tin Thầy Bùa Bác Ba'
+              : 'Kết Thúc Sinh Tồn · Nhà Hàng Xóm Ứng Cứu'}
         </span>
 
         <h1 className="horror-title">
-          {isTrueEnding
-            ? 'Phong Ấn Quỷ Mắt Đỏ Tại WC Tầng 2 Thành Công!'
-            : 'Nhảy Qua Nhà Hàng Xóm — Được Cứu An Toàn!'}
+          {isSpiritFreed
+            ? 'Xé Bùa Giải Oan — Lật Tẩy Kẻ Thù Thật Sự Bác Ba!'
+            : isDemonSealed
+              ? 'Phong Ấn Gương WC Tầng 2 — Nhưng Bác Ba Mới Là Kẻ Xấu!'
+              : 'Nhảy Qua Nhà Hàng Xóm — Được Cứu An Toàn!'}
         </h1>
         <p className="horror-lead">
-          {isTrueEnding
-            ? 'Bạn đã dũng cảm vượt qua cuộc truy lùng cuồng nộ từ Sân Thượng quay ngược xuống WC Tầng 2 và dán Lá Bùa Cổ theo lời Chú Ba Thầy Bùa. Tòa nhà VietProDev đã vĩnh viễn chấm dứt lời nguyền năm 2019!'
-            : 'Bạn lấy đà nhảy qua lan can sân thượng sang mái nhà hàng xóm kế bên cầu cứu và được gia đình hàng xóm ứng cứu an toàn. Nhưng phía sau khung cửa kính WC Tầng 2 của VietProDev, đôi mắt đỏ vẫn lặng lẽ dõi theo...'}
+          {isSpiritFreed
+            ? 'Bạn đã tin vào ký ức thật sau tấm gương nứt, xé đôi lá bùa để cô gái được siêu thoát trong ánh trăng. Nhưng cuộc gọi cuối từ Bác Ba đã khơi mào mối đe dọa thực sự cho Phần 2: Bí Mật Thầy Bùa Bác Ba!'
+            : isDemonSealed
+              ? 'Bạn đã chọn tin lời Bác Ba và ép chặt Lá Bùa Hoàng Kim lên gương WC Tầng 2. Tiếng cười lạnh gáy ở đầu dây bên kia đã hé lộ sự thật rợn người: Bác Ba mới là kẻ tạo ra oán linh — hẹn gặp lại ở Phần 2!'
+              : 'Bạn lấy đà nhảy qua lan can sân thượng sang mái nhà hàng xóm kế bên cầu cứu và được gia đình hàng xóm ứng cứu an toàn. Nhưng phía sau khung cửa kính WC Tầng 2 của VietProDev, một bí mật đau thương vẫn còn bị chôn vùi...'}
         </p>
 
         {!isTrueEnding ? (
@@ -198,9 +233,9 @@ export function EscapeSummaryModal({
               color: '#fef3c7',
             }}
           >
-            <strong>🧧 Gợi ý Kết Thúc Thật (True Ending):</strong> Có một <strong>Lá Bùa Cổ Trấn Quỷ</strong>{' '}
-            bị giấu kín trong Kho mở sau Tầng 3. Hãy tìm nó, mang lên Sân Thượng nhận cuộc gọi của Chú Ba Thầy
-            Bùa rồi quay ngược xuống WC Tầng 2 để phong ấn Quỷ Mắt Đỏ &amp; nghe toàn bộ câu chuyện (+250 Xu)!
+            <strong>🧧 Gợi ý Kết Thúc Thật (True Ending):</strong> Có một <strong>Lá Bùa Cổ</strong> bị giấu
+            kín trong Kho mở sau Tầng 3. Hãy tìm nó, mang lên Sân Thượng nhận cuộc gọi của Bác Ba rồi quay
+            ngược xuống WC Tầng 2 để mở khóa thước phim ký ức &amp; lựa chọn số phận thật sự (+250 Xu)!
           </div>
         ) : null}
 
@@ -237,7 +272,8 @@ export function EscapeSummaryModal({
           <div className="horror-section" style={{ marginBottom: 14, fontSize: '0.84rem', color: '#cbd5e1' }}>
             {(summary.sealBonusCoin ?? 0) > 0 ? (
               <div style={{ color: '#fde047', fontWeight: 700 }}>
-                🧧 Thưởng Kết Thúc Thật (Phong ấn Quỷ Mắt Đỏ): +{summary.sealBonusCoin} Xu
+                🧧 Thưởng Kết Thúc Thật ({isSpiritFreed ? 'Giải oan linh hồn' : 'Phong ấn WC Tầng 2'}): +
+                {summary.sealBonusCoin} Xu
               </div>
             ) : null}
             {summary.coopBonusCoin > 0 ? (
@@ -265,18 +301,35 @@ export function EscapeSummaryModal({
             className="horror-section"
             style={{
               marginBottom: 14,
-              borderColor: 'rgba(251, 191, 36, 0.45)',
-              background: 'rgba(120, 53, 15, 0.25)',
+              borderColor: isSpiritFreed ? 'rgba(125, 211, 252, 0.45)' : 'rgba(251, 191, 36, 0.45)',
+              background: isSpiritFreed ? 'rgba(12, 74, 110, 0.28)' : 'rgba(120, 53, 15, 0.25)',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: '#fde68a' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontWeight: 700,
+                color: isSpiritFreed ? '#bae6fd' : '#fde68a',
+              }}
+            >
               <Sparkles size={16} />{' '}
-              {isTrueEnding ? 'Danh Hiệu Trừ Tà Độc Quyền!' : 'Phần thưởng vượt ải lần đầu!'}
+              {isSpiritFreed
+                ? 'Danh Hiệu Giải Oan Độc Quyền!'
+                : isDemonSealed
+                  ? 'Danh Hiệu Trừ Tà Độc Quyền!'
+                  : 'Phần thưởng vượt ải lần đầu!'}
             </div>
             <div style={{ marginTop: 6, fontSize: '0.86rem', color: '#fef3c7' }}>
               • Danh hiệu:{' '}
               <strong>
-                {summary.unlockedTitle ?? (isTrueEnding ? 'Thầy Trừ Tà Ca Đêm' : 'Sống Sót Ca Đêm')}
+                {summary.unlockedTitle ??
+                  (isSpiritFreed
+                    ? 'Người Giải Oan Ca Đêm'
+                    : isDemonSealed
+                      ? 'Thầy Trừ Tà Ca Đêm'
+                      : 'Sống Sót Ca Đêm')}
               </strong>
               {summary.grantedItemName ? (
                 <>
@@ -302,7 +355,17 @@ export function EscapeSummaryModal({
           </div>
         )}
 
-        <div className="horror-btn-row">
+        <div className="horror-btn-row" style={{ flexWrap: 'wrap' }}>
+          {isTrueEnding && onReplayMemoryVideo ? (
+            <button type="button" className="horror-btn" onClick={onReplayMemoryVideo}>
+              <Film size={15} /> Xem lại Video Ký Ức
+            </button>
+          ) : null}
+          {isTrueEnding && onReplayPart2Epilogue ? (
+            <button type="button" className="horror-btn" onClick={onReplayPart2Epilogue}>
+              <Flame size={15} /> Xem lại Hé Lộ Phần 2
+            </button>
+          ) : null}
           {isTrueEnding ? (
             <button
               type="button"
@@ -312,7 +375,7 @@ export function EscapeSummaryModal({
                 setShowStoryEpilogue(true);
               }}
             >
-              <BookOpen size={15} /> Đọc lại Câu Chuyện Quỷ Mắt Đỏ
+              <BookOpen size={15} /> Hồ Sơ 4 Hồi Sự Thật
             </button>
           ) : null}
           <button type="button" className="horror-btn horror-btn--cyan" onClick={onReturnTown}>

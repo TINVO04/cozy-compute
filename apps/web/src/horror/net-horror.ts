@@ -2,6 +2,7 @@ import type { Room } from 'colyseus.js';
 import {
   F1_STASH_HINT_TEXT,
   HORROR_CONFIG,
+  HORROR_CORNER_PEEKS,
   HORROR_EMPLOYEES,
   HORROR_FLOORS,
   HORROR_FLOOR_ELEVATION,
@@ -12,8 +13,10 @@ import {
   getHorrorDoor,
   getHorrorHideSpot,
   getHorrorInteractable,
+  horrorLineOfSight,
   rollHorrorPuzzle,
   type HorrorCompleteSummary,
+  type HorrorCornerPeekDef,
   type HorrorDoppelgangerStage,
   type HorrorDoppelgangerTwinSide,
   type HorrorDoorState,
@@ -25,6 +28,7 @@ import {
   type HorrorQuickChatKind,
   type HorrorQuickPing,
   type HorrorScareEvent,
+  type HorrorSealChoice,
   type HorrorSnapshot,
   type HorrorTeammateSnapshot,
 } from '@cozy/game-data';
@@ -103,6 +107,7 @@ export interface HorrorTransportHandlers {
   onCheckpoint: (ev: { floor: HorrorFloor; label: string }) => void;
   onCaught: (ev: HorrorCaughtEvent) => void;
   onRespawn: (ev: HorrorRespawnEvent) => void;
+  onSealingClimax: (ev: { floor: HorrorFloor; x: number; z: number }) => void;
   onEscaped: (ev: HorrorCompleteSummary) => void;
   onCorrectPos: (ev: HorrorCorrectPosEvent) => void;
   onAbandoned: (ev: { reason: string }) => void;
@@ -123,6 +128,7 @@ export interface HorrorTransport {
   sendFlashlight(on: boolean, reloadBattery?: boolean): void;
   sendKeypad(code: string): void;
   sendDoppelAccuse(side: HorrorDoppelgangerTwinSide): void;
+  sendSealChoice(choice: HorrorSealChoice): void;
   sendPause(paused: boolean): void;
   sendAckCall(): void;
   sendUnstuck(): void;
@@ -188,6 +194,7 @@ export class ColyseusHorrorTransport implements HorrorTransport {
     bind<{ floor: HorrorFloor; label: string }>('horror:checkpoint', handlers.onCheckpoint);
     bind<HorrorCaughtEvent>('horror:caught', handlers.onCaught);
     bind<HorrorRespawnEvent>('horror:respawn', handlers.onRespawn);
+    bind<{ floor: HorrorFloor; x: number; z: number }>('horror:sealing_climax', handlers.onSealingClimax);
     bind<HorrorCompleteSummary>('horror:escaped', handlers.onEscaped);
     bind<HorrorCorrectPosEvent>('horror:correct_pos', handlers.onCorrectPos);
     bind<{ reason: string }>('horror:abandoned', handlers.onAbandoned);
@@ -266,6 +273,10 @@ export class ColyseusHorrorTransport implements HorrorTransport {
     this.room.send('horror:doppel_accuse', { side, requestId: nextRequestId() });
   }
 
+  public sendSealChoice(choice: HorrorSealChoice): void {
+    this.room.send('horror:seal_choice', { choice });
+  }
+
   public sendPause(paused: boolean): void {
     this.room.send('horror:pause', { paused });
   }
@@ -313,6 +324,7 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
   private hasTalisman = false;
   private doppelStage: HorrorDoppelgangerStage = 'IDLE';
   private doppelStageSinceMs = 0;
+  private doppelClassroomEnteredAtMs = 0;
   private doppelStageFrozenMs: number | null = null;
   private doppelWrongGuesses = 0;
   private hidingSpotId: string | null = null;
@@ -327,6 +339,7 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
   private uncleCallActive = false;
   private uncleCallReceived = false;
   private sealDescentActive = false;
+  private sealingClimaxActive = false;
   private demonSealed = false;
   private monsterEnraged = false;
   private cursedServersDown = new Set<string>();
@@ -340,7 +353,7 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
   private compassTargetZ = 2.05;
   private compassCountdownMs = 0;
   private compassPoundingDoorId: string | null = null;
-  private monsterState: 'PATROL' | 'PEEKING' | 'FLEEING' | 'POUNDING' | 'CHASE' = 'PATROL';
+  private monsterState: 'PATROL' | 'PEEKING' | 'FLEEING' | 'POUNDING' | 'CHASE' = 'PEEKING';
   private monsterYaw = Math.PI;
   private phoneRinging = false;
   private paused = false;
@@ -348,10 +361,19 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
   private startedAt = 0;
   private caughtCount = 0;
   private revivingTargetSessionId: string | null = null;
-  private monsterX = 2.5;
-  private monsterZ = 9.5;
+  private monsterX = 0.88;
+  private monsterZ = 6.78;
   private monsterFloor: HorrorFloor = 1;
   private monsterActive = false;
+  private f1ActivePeek: HorrorCornerPeekDef | null = null;
+  private f1LastPeekId: string | null = null;
+  private f1PeekCount = 0;
+  private f1PeekCooldownUntilMs = 0;
+  private f1PeekTimeoutAtMs = 0;
+  private f1FleeUntilMs = 0;
+  private f1FleeTargetX = 0.96;
+  private f1FleeTargetZ = 4.35;
+  private f1PeekShowcaseLocked = false;
   private roofChaseBurstAtMs = 0;
   private nextRoofDoorBangAtMs = 0;
   private doors = new Map<string, HorrorDoorState>();
@@ -480,8 +502,13 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
   }
 
   public sendBegin(): void {
+    const now = Date.now();
     this.phase = 'FLOOR1_QUIET';
-    this.startedAt = Date.now();
+    this.startedAt = now;
+    this.f1ActivePeek = null;
+    this.f1PeekCount = 0;
+    this.f1PeekShowcaseLocked = false;
+    this.f1PeekCooldownUntilMs = now + HORROR_CONFIG.haunts.f1PeekInitialGraceMs;
     this.handlers?.onSound({ sound: 'door_close', detail: 'Cửa chính VietProDev đóng sập sau lưng...' });
     this.emitSnapshot();
   }
@@ -497,6 +524,7 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
     if (this.floor === 2 && this.doppelStage === 'IDLE' && !this.sealDescentActive) {
       this.doppelStage = 'OBSERVING_ONE';
       this.doppelStageSinceMs = Date.now();
+      this.doppelClassroomEnteredAtMs = 0;
       this.doppelStageFrozenMs = null;
       this.emitSnapshot();
     }
@@ -709,8 +737,12 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
       });
     } else if (item.kind === 'wc2_seal_altar') {
       if (this.sealDescentActive && this.hasTalisman) {
-        this.demonSealed = true;
-        this.triggerEscape('demon_sealed');
+        this.sealingClimaxActive = true;
+        this.uncleCallActive = false;
+        this.monsterActive = false;
+        this.monsterEnraged = false;
+        this.handlers?.onSealingClimax({ floor: 2, x: 2.25, z: 7.36 });
+        this.emitSnapshot();
         return;
       }
       this.handlers?.onInteractResult({
@@ -724,11 +756,13 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
       this.breakerOn = true;
       this.phase = 'FLOOR1_HUNT';
       this.phoneRinging = true;
-      this.monsterActive = false; // Floor 1 has ZERO chase!
+      this.monsterActive = false; // Floor 1 has ZERO chase — only distant watch & flee!
+      this.f1ActivePeek = null;
+      this.f1PeekCooldownUntilMs = Math.min(this.f1PeekCooldownUntilMs, Date.now() + 2_200);
       this.handlers?.onInteractResult({
         ok: true,
         targetId,
-        message: 'Đã bật cầu dao Tầng 1! Cẩn thận góc hành lang và gương...',
+        message: 'Đã bật cầu dao Tầng 1! Có cảm giác ai đó đang dõi theo từ xa...',
         sound: 'switch_click',
       });
     } else if (item.kind === 'monitor') {
@@ -740,6 +774,7 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
         body: `Phòng Server gặp sự cố "${this.puzzle.incidentTitle}". Chìa khóa cầu thang dự phòng cất tại ${hint}. Đừng ở lại tầng 1 quá lâu.`,
       };
       this.pushNotebook(entry);
+      this.f1PeekCooldownUntilMs = Math.min(this.f1PeekCooldownUntilMs, Date.now() + 1_400);
       this.handlers?.onInteractResult({
         ok: true,
         targetId,
@@ -1233,6 +1268,9 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
     this.sealDescentActive = false;
     this.monsterEnraged = false;
     this.doppelStageFrozenMs = null;
+    this.doppelClassroomEnteredAtMs = 0;
+    this.f1PeekShowcaseLocked = false;
+    this.f1ActivePeek = null;
 
     if (scene === 'f2_doppel_one') {
       this.phase = 'FLOOR2_HUNT';
@@ -1329,15 +1367,21 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
       this.lettersFoundIds.clear();
       this.collected.clear();
     } else if (scene === 'f1_peek') {
+      const peek = HORROR_CORNER_PEEKS[0]!;
       this.phase = 'FLOOR1_HUNT';
       this.floor = 1;
       this.breakerOn = true;
       this.monsterActive = true;
       this.monsterFloor = 1;
-      this.monsterX = 1.05;
-      this.monsterZ = 6.72;
+      this.monsterX = peek.peekX;
+      this.monsterZ = peek.peekZ;
       this.monsterYaw = Math.PI;
       this.monsterState = 'PEEKING';
+      this.f1ActivePeek = peek;
+      this.f1FleeTargetX = peek.fleeX;
+      this.f1FleeTargetZ = peek.fleeZ;
+      this.f1PeekTimeoutAtMs = now + 60_000;
+      this.f1PeekShowcaseLocked = true;
     } else if (scene === 'f2_compass_warning') {
       this.phase = 'FLOOR2_HUNT';
       this.floor = 2;
@@ -1494,11 +1538,20 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
     this.emitSnapshot();
   }
 
+  public sendSealChoice(choice: HorrorSealChoice): void {
+    this.sealingClimaxActive = false;
+    this.demonSealed = true;
+    const ending: HorrorEndingKind = choice === 'release' ? 'spirit_freed' : 'demon_sealed';
+    this.triggerEscape(ending);
+  }
+
   public triggerEscape(ending: HorrorEndingKind = 'neighbor_rescue'): void {
     this.phase = 'ESCAPED';
+    this.sealingClimaxActive = false;
     const partySize = this.coopMode ? 4 : 1;
     const coopBonusCoin = this.coopMode ? HORROR_CONFIG.coop.coopEscapeBonusCoin : 0;
-    const sealBonusCoin = ending === 'demon_sealed' ? HORROR_CONFIG.rewards.sealEndingBonusCoin : 0;
+    const isTrueStory = ending === 'demon_sealed' || ending === 'spirit_freed';
+    const sealBonusCoin = isTrueStory ? HORROR_CONFIG.rewards.sealEndingBonusCoin : 0;
     this.handlers?.onEscaped({
       runId: 'preview-local',
       ending,
@@ -1514,9 +1567,11 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
       overDailyCap: false,
       firstClearUnlocked: true,
       unlockedTitle:
-        ending === 'demon_sealed'
-          ? HORROR_CONFIG.rewards.sealEndingTitle
-          : HORROR_CONFIG.rewards.firstClearTitle,
+        ending === 'spirit_freed'
+          ? HORROR_CONFIG.rewards.spiritFreedTitle
+          : ending === 'demon_sealed'
+            ? HORROR_CONFIG.rewards.sealEndingTitle
+            : HORROR_CONFIG.rewards.firstClearTitle,
       grantedItemId: 'top_night_shift_lanyard',
       grantedItemName: 'Dây Đeo Thẻ Ca Đêm VietProDev',
       flaggedImpossibleSpeed: false,
@@ -1543,28 +1598,29 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
       this.staminaMs = Math.min(HORROR_CONFIG.player.staminaMaxMs, this.staminaMs + 160);
     }
     const now = Date.now();
-    // Advance Floor 2 Doppelgänger sequence in local preview (unless frozen for screenshot QA!)
+    // Advance Floor 2 Doppelgänger sequence in local preview (strictly classroom-only trigger, ZERO pre-SMS!)
     if (this.doppelStageFrozenMs === null && this.floor === 2 && !this.sealDescentActive) {
       const elapsed = Math.max(0, now - this.doppelStageSinceMs);
       if (this.doppelStage === 'OBSERVING_ONE') {
-        if (
-          (this.z >= 7.25 && elapsed >= 1_200) ||
-          elapsed >= HORROR_CONFIG.doppelganger.smsDelayFallbackMs
-        ) {
-          this.doppelStage = 'SMS_RECEIVED';
-          this.doppelStageSinceMs = now;
-          this.handlers?.onSound({ sound: 'phone_ring', floor: 2 });
+        if (this.z >= HORROR_CONFIG.doppelganger.classroomTriggerMinZ) {
+          if (this.doppelClassroomEnteredAtMs === 0) {
+            this.doppelClassroomEnteredAtMs = now;
+          } else if (
+            now - this.doppelClassroomEnteredAtMs >=
+            HORROR_CONFIG.doppelganger.classroomEntryHoldMs
+          ) {
+            this.doppelStage = 'CUTSCENE';
+            this.doppelStageSinceMs = now;
+            const clDoor = this.doors.get('door_f2_classroom');
+            if (clDoor) {
+              clDoor.open = true;
+              clDoor.bolted = false;
+              this.handlers?.onDoor({ ...clDoor });
+            }
+            this.handlers?.onSound({ sound: 'footstep_soft', x: 0.72, z: 9.1, floor: 2 });
+            this.handlers?.onSound({ sound: 'stinger_unease', floor: 2 });
+          }
         }
-      } else if (this.doppelStage === 'SMS_RECEIVED' && elapsed >= HORROR_CONFIG.doppelganger.smsHoldMs) {
-        this.doppelStage = 'CUTSCENE';
-        this.doppelStageSinceMs = now;
-        const clDoor = this.doors.get('door_f2_classroom');
-        if (clDoor) {
-          clDoor.open = true;
-          clDoor.bolted = false;
-          this.handlers?.onDoor({ ...clDoor });
-        }
-        this.handlers?.onSound({ sound: 'stinger_unease', floor: 2 });
       } else if (
         this.doppelStage === 'CUTSCENE' &&
         elapsed >= HORROR_CONFIG.doppelganger.cutsceneDurationMs
@@ -1636,13 +1692,126 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
         this.monsterYaw = Math.atan2(-dx, -dz);
       }
     }
-    if (this.monsterActive && this.monsterState === 'PATROL') {
-      const t = now * 0.0005;
-      this.monsterX = 2.5 + Math.sin(t) * 0.9;
-      this.monsterZ = 9.8 + Math.cos(t) * 1.1;
+    if (this.floor === 1 && !this.sealDescentActive) {
+      this.tickLocalFloor1DistantPeek(now);
     }
     this.pings = this.pings.filter((p) => p.expiresAtMs > now);
     this.emitSnapshot();
+  }
+
+  /** Local preview mirror of server Floor 1 distant-only observation & flee-on-sight (NEVER approaches player!). */
+  private tickLocalFloor1DistantPeek(now: number): void {
+    const closedDoors = new Set<string>();
+    for (const [id, st] of this.doors.entries()) {
+      if (!st.open) closedDoors.add(id);
+    }
+    const minDist = HORROR_CONFIG.haunts.f1PeekMinDist;
+    const maxDist = HORROR_CONFIG.haunts.f1PeekMaxDist;
+    const retreatDist = HORROR_CONFIG.haunts.f1PeekRetreatDist;
+    const spotFovCos = Math.cos((HORROR_CONFIG.haunts.f1PeekSpotFovDeg * Math.PI) / 180);
+    const spawnDeadCenterCos = Math.cos((42 * Math.PI) / 180);
+    const pFwdX = -Math.sin(this.yaw);
+    const pFwdZ = -Math.cos(this.yaw);
+
+    if (!this.monsterActive) {
+      if (this.f1PeekShowcaseLocked) return;
+      if (this.f1PeekCount >= HORROR_CONFIG.haunts.f1PeekMaxPerRun) return;
+      if (now < this.f1PeekCooldownUntilMs) return;
+
+      for (const peek of HORROR_CORNER_PEEKS) {
+        if (peek.id === this.f1LastPeekId && HORROR_CORNER_PEEKS.length > 1) continue;
+        if (
+          this.x < peek.triggerMinX ||
+          this.x > peek.triggerMaxX ||
+          this.z < peek.triggerMinZ ||
+          this.z > peek.triggerMaxZ
+        ) {
+          continue;
+        }
+        const dx = peek.peekX - this.x;
+        const dz = peek.peekZ - this.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < minDist || dist > maxDist) continue;
+        if (Math.hypot(this.x - peek.fleeX, this.z - peek.fleeZ) <= dist + 0.25) continue;
+        const dot = (dx * pFwdX + dz * pFwdZ) / dist;
+        if (dot > spawnDeadCenterCos) continue;
+        if (!horrorLineOfSight(1, this.x, this.z, peek.peekX, peek.peekZ, { closedDoorIds: closedDoors })) {
+          continue;
+        }
+
+        this.f1ActivePeek = peek;
+        this.f1LastPeekId = peek.id;
+        this.f1PeekCount += 1;
+        this.monsterFloor = 1;
+        this.monsterX = peek.peekX;
+        this.monsterZ = peek.peekZ;
+        this.monsterYaw = Math.atan2(-(this.x - peek.peekX), -(this.z - peek.peekZ));
+        this.monsterState = 'PEEKING';
+        this.monsterActive = true;
+        this.f1FleeTargetX = peek.fleeX;
+        this.f1FleeTargetZ = peek.fleeZ;
+        this.f1PeekTimeoutAtMs = now + HORROR_CONFIG.haunts.f1PeekMaxWatchMs;
+        break;
+      }
+      return;
+    }
+
+    if (this.monsterFloor !== 1 || !this.f1ActivePeek) return;
+
+    if (this.monsterState === 'PEEKING') {
+      // Stationary watching from afar — NEVER moves closer!
+      this.monsterYaw = Math.atan2(-(this.x - this.monsterX), -(this.z - this.monsterZ));
+      if (this.f1PeekShowcaseLocked) return;
+
+      const dx = this.monsterX - this.x;
+      const dz = this.monsterZ - this.z;
+      const dist = Math.hypot(dx, dz);
+      const dot = dist > 1e-4 ? (dx * pFwdX + dz * pFwdZ) / dist : 0;
+      const spotted =
+        dist <= retreatDist ||
+        (dist <= maxDist &&
+          dot >= spotFovCos &&
+          horrorLineOfSight(1, this.x, this.z, this.monsterX, this.monsterZ, { closedDoorIds: closedDoors }));
+
+      if (spotted || now >= this.f1PeekTimeoutAtMs) {
+        const peek = this.f1ActivePeek;
+        const curDist = Math.hypot(this.monsterX - this.x, this.monsterZ - this.z);
+        const defDist = Math.hypot(peek.fleeX - this.x, peek.fleeZ - this.z);
+        if (defDist > curDist + 0.25) {
+          this.f1FleeTargetX = peek.fleeX;
+          this.f1FleeTargetZ = peek.fleeZ;
+        } else {
+          const awayX = this.monsterX - this.x;
+          const awayZ = this.monsterZ - this.z;
+          const len = Math.max(1e-4, Math.hypot(awayX, awayZ));
+          this.f1FleeTargetX = Math.max(0.35, Math.min(4.65, this.monsterX + (awayX / len) * 2.4));
+          this.f1FleeTargetZ = Math.max(0.35, Math.min(14.45, this.monsterZ + (awayZ / len) * 2.4));
+        }
+        this.monsterState = 'FLEEING';
+        this.f1FleeUntilMs = now + 1_450;
+        if (spotted) {
+          this.handlers?.onSound({ sound: 'monster_spot', x: this.monsterX, z: this.monsterZ, floor: 1 });
+          this.handlers?.onSound({ sound: 'footstep_heavy', x: this.monsterX, z: this.monsterZ, floor: 1 });
+        }
+      }
+      return;
+    }
+
+    if (this.monsterState === 'FLEEING') {
+      const dx = this.f1FleeTargetX - this.monsterX;
+      const dz = this.f1FleeTargetZ - this.monsterZ;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.22 || now >= this.f1FleeUntilMs) {
+        this.monsterActive = false;
+        this.f1ActivePeek = null;
+        this.f1PeekCooldownUntilMs = now + HORROR_CONFIG.haunts.f1PeekCooldownMinMs;
+        return;
+      }
+      const step = Math.min(dist, HORROR_CONFIG.haunts.f1PeekFleeSpeed * 0.12);
+      this.monsterX += (dx / dist) * step;
+      this.monsterZ += (dz / dist) * step;
+      this.monsterYaw = Math.atan2(-dx, -dz);
+    }
   }
 
   private emitSnapshot(): void {
@@ -1710,6 +1879,7 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
         uncleCallActive: this.uncleCallActive,
         uncleCallReceived: this.uncleCallReceived,
         sealDescentActive: this.sealDescentActive,
+        sealingClimaxActive: this.sealingClimaxActive,
         demonSealed: this.demonSealed,
         redSurgeState: this.floor === 3 ? this.redSurgeState : 'NONE',
         redSurgeRemainingMs: this.floor === 3 ? this.redSurgeRemainingMs : 0,
@@ -1731,18 +1901,16 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
               ? 'Đọc email, nhặt pin & tìm Chìa khóa cầu thang Tầng 1'
               : !this.f2StairUnlocked
                 ? this.doppelStage === 'OBSERVING_ONE'
-                  ? 'Tầng 2: Nhìn vào Phòng học Tầng 2 — hình như anh Hoàng Tuấn vẫn đang tăng ca chưa về...'
-                  : this.doppelStage === 'SMS_RECEIVED'
-                    ? '📱 Có tin nhắn mới từ Hoàng Tuấn: "Tôi đang lên Tầng 2 lấy cục sạc..."'
-                    : this.doppelStage === 'CUTSCENE'
-                      ? '🎬 Khoan đã... AI VỪA ĐI LÊN PHÒNG HỌC TẦNG 2 VẬY?!'
-                      : this.doppelStage === 'INVESTIGATING'
-                        ? 'Tầng 2: Quan sát hành vi lặp lại của 2 anh Hoàng Tuấn trong Phòng học, nhấn [E] hỏi chuyện & chỉ mặt KẺ GIẢ MẠO!'
-                        : this.doppelStage === 'TWIST_REVEAL'
-                          ? '😱 CẢ HAI ĐỀU LÀ GIẢ!! Chạy ra mở cửa cầu thang lên Tầng 3 ngay!'
-                          : this.hasFloor2Key
-                            ? '🔑 Đã có Chìa khóa! Mở cửa cầu thang Tầng 2 lên Tầng 3!'
-                            : 'Tầng 2: Vào Phòng học Tầng 2 kiểm tra anh nhân viên tăng ca'
+                  ? 'Tầng 2: Vào Phòng học Tầng 2 — hình như anh Hoàng Tuấn vẫn đang ngồi bấm máy tính tăng ca...'
+                  : this.doppelStage === 'CUTSCENE'
+                    ? '🎬 Khoan đã... một anh Hoàng Tuấn nữa vừa bước vào Phòng học ngồi ngay bàn kế bên?!'
+                    : this.doppelStage === 'INVESTIGATING'
+                      ? 'Tầng 2: Soi đèn pin [F] kiểm tra bóng đổ, lắng nghe tiếng lạ & quan sát biểu hiện nhỏ của 2 anh Hoàng Tuấn ngồi bấm máy tính — nhấn [E] chỉ mặt KẺ GIẢ MẠO!'
+                      : this.doppelStage === 'TWIST_REVEAL'
+                        ? '😱 CẢ HAI ĐỀU LÀ GIẢ!! Chạy ra mở cửa cầu thang lên Tầng 3 ngay!'
+                        : this.hasFloor2Key
+                          ? '🔑 Đã có Chìa khóa! Mở cửa cầu thang Tầng 2 lên Tầng 3!'
+                          : 'Tầng 2: Vào Phòng học Tầng 2 kiểm tra anh nhân viên tăng ca'
                 : !this.rooftopUnlocked
                   ? !this.hasCompass
                     ? 'Tầng 3: Nhặt La bàn đồng trên bàn (báo phòng 5s — trốn & chốt cửa [Q]), rồi ngắt 3 Máy chủ / nhập mật khẩu!'
@@ -1771,7 +1939,14 @@ export class LocalPreviewHorrorTransport implements HorrorTransport {
         z: this.monsterZ,
         yaw: this.monsterYaw,
         state: this.monsterState,
-        speed: this.monsterState === 'CHASE' ? 4.8 : this.monsterState === 'PATROL' ? 1.4 : 0,
+        speed:
+          this.monsterState === 'CHASE'
+            ? 4.8
+            : this.monsterState === 'FLEEING'
+              ? HORROR_CONFIG.haunts.f1PeekFleeSpeed
+              : this.monsterState === 'PATROL'
+                ? 1.4
+                : 0,
         enraged: this.monsterEnraged,
       },
       statue: {

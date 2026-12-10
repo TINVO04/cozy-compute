@@ -145,6 +145,23 @@ describe('VietProDev Horror shared game-data', () => {
       if (!horrorWalkable(peek.floor, peek.fleeX, peek.fleeZ, { radius: 0.18 })) {
         failures.push(`Peek ${peek.id} flee position not walkable`);
       }
+      const cx = (peek.triggerMinX + peek.triggerMaxX) * 0.5;
+      const cz = (peek.triggerMinZ + peek.triggerMaxZ) * 0.5;
+      const peekDist = Math.hypot(cx - peek.peekX, cz - peek.peekZ);
+      const fleeDist = Math.hypot(cx - peek.fleeX, cz - peek.fleeZ);
+      if (peekDist < HORROR_CONFIG.haunts.f1PeekMinDist) {
+        failures.push(
+          `Peek ${peek.id} center distance ${peekDist.toFixed(2)}m < min ${HORROR_CONFIG.haunts.f1PeekMinDist}m`,
+        );
+      }
+      if (fleeDist <= peekDist + 0.25) {
+        failures.push(
+          `Peek ${peek.id} flee distance ${fleeDist.toFixed(2)}m must exceed peek distance ${peekDist.toFixed(2)}m`,
+        );
+      }
+      if (!horrorLineOfSight(peek.floor, cx, cz, peek.peekX, peek.peekZ)) {
+        failures.push(`Peek ${peek.id} center (${cx.toFixed(2)},${cz.toFixed(2)}) has no LOS to peek`);
+      }
     }
     expect(failures).toEqual([]);
     expect(HORROR_MIRRORS.length).toBeGreaterThanOrEqual(3);
@@ -264,7 +281,8 @@ describe('VietProDev Horror shared game-data', () => {
     expect(HORROR_CONFIG.haunts.firstCheckMinMs).toBeGreaterThanOrEqual(25_000);
     expect(HORROR_CONFIG.haunts.intervalMinMs).toBeGreaterThanOrEqual(40_000);
     expect(HORROR_CONFIG.haunts.spawnChance).toBeLessThanOrEqual(0.5);
-    expect(HORROR_CONFIG.haunts.maxUnseenFloor1).toBeLessThanOrEqual(2);
+    expect(HORROR_CONFIG.haunts.maxUnseenFloor1).toBe(0);
+    expect(HORROR_CONFIG.haunts.f1PeekMinDist).toBeGreaterThanOrEqual(4.8);
     expect(HORROR_CONFIG.haunts.f1PeekMaxPerRun).toBeLessThanOrEqual(2);
     expect(HORROR_CONFIG.compass.calmMinMs).toBeGreaterThanOrEqual(25_000);
   });

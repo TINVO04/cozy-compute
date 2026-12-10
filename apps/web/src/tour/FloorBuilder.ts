@@ -36,9 +36,21 @@ export interface BuiltMirror {
   dispose: () => void;
 }
 
+export interface MirrorBuildOptions {
+  maxTextureSize?: number;
+  multisample?: number;
+  maxDistance?: number;
+  maxVerticalDelta?: number;
+  frameInterval?: number;
+  closeFullRateDistance?: number;
+  disableShadowsDuringReflection?: boolean;
+}
+
 export interface BuildFloorOptions {
   /** Optional mesh ID prefixes to omit when a caller replaces static tour meshes (e.g. interactive doors in Horror mode). */
   excludeMeshIdPrefixes?: readonly string[];
+  /** Optional mirror tuning overrides (e.g. lightweight reflection passes in Horror mode without altering `/tour`). */
+  mirrorOptions?: MirrorBuildOptions;
 }
 
 export interface BuiltFloor {
@@ -159,11 +171,23 @@ export function buildMirrorGeometry(
 }
 
 /** Instantiates a live Three.js `Reflector` mirror with recursion guard, distance skip, and clean disposal. */
-export function buildMirrorObject(spec: TourMirrorSpec): BuiltMirror {
+export function buildMirrorObject(spec: TourMirrorSpec, mirrorOptions?: MirrorBuildOptions): BuiltMirror {
   const geo = buildMirrorGeometry(spec);
-  const texSize = Math.max(128, Math.min(1024, Math.round(spec.textureSize ?? DEFAULT_MIRROR_TEX_SIZE)));
-  const maxDist = spec.maxDistance ?? DEFAULT_MIRROR_MAX_DISTANCE;
+  const requestedTex = Math.round(spec.textureSize ?? DEFAULT_MIRROR_TEX_SIZE);
+  const cappedTex =
+    mirrorOptions?.maxTextureSize !== undefined
+      ? Math.min(requestedTex, mirrorOptions.maxTextureSize)
+      : requestedTex;
+  const texSize = Math.max(128, Math.min(1024, cappedTex));
+  const maxDist = mirrorOptions?.maxDistance ?? spec.maxDistance ?? DEFAULT_MIRROR_MAX_DISTANCE;
   const maxDistSq = maxDist * maxDist;
+  const maxVerticalDelta = mirrorOptions?.maxVerticalDelta ?? Infinity;
+  const frameInterval = Math.max(1, Math.round(mirrorOptions?.frameInterval ?? 1));
+  const closeFullRateDistSq =
+    mirrorOptions?.closeFullRateDistance !== undefined
+      ? mirrorOptions.closeFullRateDistance * mirrorOptions.closeFullRateDistance
+      : 0;
+  const disableShadows = Boolean(mirrorOptions?.disableShadowsDuringReflection);
 
   const reflector = new Reflector(geo, {
     color: new THREE.Color(spec.tint ?? DEFAULT_MIRROR_TINT),
@@ -171,7 +195,7 @@ export function buildMirrorObject(spec: TourMirrorSpec): BuiltMirror {
     textureHeight: texSize,
     clipBias: 0.003,
     shader: TOUR_MIRROR_SHADER,
-    multisample: 2,
+    multisample: mirrorOptions?.multisample ?? 2,
   });
 
   reflector.name = `mirror_${spec.id}`;
@@ -182,12 +206,15 @@ export function buildMirrorObject(spec: TourMirrorSpec): BuiltMirror {
 
   const origOnBeforeRender = reflector.onBeforeRender;
   let hasRenderedOnce = false;
+  let frameCounter = 0;
 
   reflector.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
     if (isRenderingMirrorReflection) return;
 
     TMP_MIRROR_WORLD_POS.setFromMatrixPosition(reflector.matrixWorld);
     TMP_CAMERA_WORLD_POS.setFromMatrixPosition(camera.matrixWorld);
+    if (Math.abs(TMP_MIRROR_WORLD_POS.y - TMP_CAMERA_WORLD_POS.y) > maxVerticalDelta) return;
+
     TMP_MIRROR_ROT_MAT.extractRotation(reflector.matrixWorld);
     TMP_MIRROR_NORMAL.set(0, 0, 1).applyMatrix4(TMP_MIRROR_ROT_MAT);
     TMP_MIRROR_VIEW.subVectors(TMP_MIRROR_WORLD_POS, TMP_CAMERA_WORLD_POS);
@@ -197,12 +224,23 @@ export function buildMirrorObject(spec: TourMirrorSpec): BuiltMirror {
     if (hasRenderedOnce && distSq > maxDistSq) {
       return;
     }
+    if (hasRenderedOnce && frameInterval > 1 && distSq > closeFullRateDistSq) {
+      frameCounter = (frameCounter + 1) % frameInterval;
+      if (frameCounter !== 0) return;
+    }
 
     isRenderingMirrorReflection = true;
+    const prevShadowAuto = renderer.shadowMap.autoUpdate;
+    if (disableShadows) {
+      renderer.shadowMap.autoUpdate = false;
+    }
     try {
       origOnBeforeRender.call(reflector, renderer, scene, camera, geometry, material, group);
       hasRenderedOnce = true;
     } finally {
+      if (disableShadows) {
+        renderer.shadowMap.autoUpdate = prevShadowAuto;
+      }
       isRenderingMirrorReflection = false;
     }
   };
@@ -1521,7 +1559,7 @@ export async function buildFloorGroup(
 
   const mirrors: BuiltMirror[] = [];
   for (const mirrorSpec of mirrorSpecs) {
-    const builtMirror = buildMirrorObject(mirrorSpec);
+    const builtMirror = buildMirrorObject(mirrorSpec, options?.mirrorOptions);
     group.add(builtMirror.reflector);
     const posAttr = builtMirror.reflector.geometry.getAttribute('position');
     const idx = builtMirror.reflector.geometry.index;

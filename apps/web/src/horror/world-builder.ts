@@ -65,7 +65,8 @@ export interface HorrorBuiltFloor {
   floor: HorrorFloor;
   builtTour: BuiltFloor;
   overlayGroup: THREE.Group;
-  ceilingLights: THREE.PointLight[];
+  /** World-space positions for the 3 shared global ceiling PointLights when this floor is active (ZERO per-floor lights -> ZERO shader recompiles!). */
+  ceilingLightPositions: Array<[number, number, number]>;
   fluorescentEmissives: THREE.MeshStandardMaterial[];
   doors: HorrorDoorRig[];
   propNodes: Map<string, THREE.Object3D>;
@@ -90,11 +91,9 @@ export interface HorrorBuiltFloor {
   frostedShadowMesh?: THREE.Object3D;
   underDeskEyes?: THREE.Object3D;
   sealAltarRing?: THREE.Object3D;
-  sealAltarLight?: THREE.PointLight;
   talismanNode?: THREE.Object3D;
   roofRainLines?: THREE.LineSegments;
-  roofDoorPoundLight?: THREE.PointLight;
-  roofLightningLight?: THREE.DirectionalLight;
+  roofDoorPounding?: boolean;
   roofNeighborWave?: (nowMs: number) => void;
   roofClothesGroup?: THREE.Object3D;
   dispose: () => void;
@@ -147,7 +146,9 @@ function convertTourMaterialsToHorrorPbr(group: THREE.Group): void {
     });
     mesh.material = std;
     mesh.receiveShadow = !oldMat.transparent;
-    mesh.castShadow = !oldMat.transparent && oldMat.alphaTest === 0;
+    // Static merged architectural buckets receive crisp shadows without flooding the shadow pass;
+    // dynamic doors, lockers, rooftop crates & seated Floor 2 twins cast shadows cleanly!
+    mesh.castShadow = false;
     oldMat.dispose();
   });
 }
@@ -513,7 +514,7 @@ function createInteractableProp(
     setBreaker: (lever: THREE.Object3D, led: THREE.MeshStandardMaterial) => void;
     setKeypadLed: (led: THREE.MeshStandardMaterial) => void;
     setPhoneLed: (led: THREE.MeshStandardMaterial) => void;
-    setSealAltar: (ring: THREE.Object3D, light: THREE.PointLight) => void;
+    setSealAltar: (ring: THREE.Object3D) => void;
     setTalismanNode: (node: THREE.Object3D) => void;
   },
 ): THREE.Group {
@@ -799,11 +800,7 @@ function createInteractableProp(
       crystal.position.y = 0.044;
       g.add(crystal);
 
-      // Warm museum spotlight accent so player immediately spots the antique Brass Compass on the Floor 3 table
-      const glow = new THREE.PointLight(0xf59e0b, 1.35, 2.8, 1.8);
-      glow.position.set(-0.08, 0.34, 0);
-      g.add(glow);
-
+      // Warm brass emissive dial & floating status plate highlight the antique Brass Compass cleanly without adding per-floor lights!
       const labelTex = makeCanvasTexture(384, 96, (ctx, w, h) => {
         ctx.fillStyle = 'rgba(12, 10, 8, 0.88)';
         ctx.fillRect(0, 0, w, h);
@@ -1204,10 +1201,6 @@ function createInteractableProp(
       talHolder.add(talPlane);
       talHolder.position.y = 0.22;
       g.add(talHolder);
-
-      const talLight = new THREE.PointLight(0xfbbf24, 1.2, 3.6, 1.9);
-      talLight.position.set(0, 0.28, 0.16);
-      g.add(talLight);
       refs.setTalismanNode(talHolder);
       break;
     }
@@ -1255,10 +1248,7 @@ function createInteractableProp(
         }),
       );
       g.add(ringMesh);
-      const sealLight = new THREE.PointLight(0xfbbf24, 0.25, 3.6, 1.7);
-      sealLight.position.set(0, 0, 0.26);
-      g.add(sealLight);
-      refs.setSealAltar(ringMesh, sealLight);
+      refs.setSealAltar(ringMesh);
       break;
     }
 
@@ -1376,14 +1366,20 @@ export async function buildHorrorFloor(
     throw new Error(`Không tìm thấy dữ liệu tầng ${slug} trong /tour/manifest.json`);
   }
 
-  // 1. Reuse the EXACT real building geometry & real photo textures (suppressing static open tour leaves & single-floor stair backdrops)!
+  // 1. Reuse the EXACT real building geometry & real photo textures with Horror-optimized Reflector mirrors!
   const excludeMeshIdPrefixes = HORROR_EXCLUDED_TOUR_MESH_PREFIXES[floor];
-  const builtTour = await buildFloorGroup(
-    tourFloorSpec,
-    maxAnisotropy,
-    undefined,
-    excludeMeshIdPrefixes ? { excludeMeshIdPrefixes } : undefined,
-  );
+  const builtTour = await buildFloorGroup(tourFloorSpec, maxAnisotropy, undefined, {
+    excludeMeshIdPrefixes,
+    mirrorOptions: {
+      maxTextureSize: 256,
+      multisample: 0,
+      maxDistance: 5.5,
+      maxVerticalDelta: 2.2,
+      frameInterval: 2,
+      closeFullRateDistance: 2.6,
+      disableShadowsDuringReflection: true,
+    },
+  });
   convertTourMaterialsToHorrorPbr(builtTour.group);
 
   const floorY = HORROR_FLOOR_ELEVATION[floor];
@@ -1391,7 +1387,7 @@ export async function buildHorrorFloor(
   const overlayGroup = new THREE.Group();
   overlayGroup.name = `horror_overlay_f${floor}`;
 
-  const ceilingLights: THREE.PointLight[] = [];
+  const ceilingLightPositions: Array<[number, number, number]> = [];
   const fluorescentEmissives: THREE.MeshStandardMaterial[] = [];
   const doors: HorrorDoorRig[] = [];
   const propNodes = new Map<string, THREE.Object3D>();
@@ -1416,15 +1412,12 @@ export async function buildHorrorFloor(
   let frostedShadowMesh: THREE.Object3D | undefined;
   let underDeskEyes: THREE.Object3D | undefined;
   let sealAltarRing: THREE.Object3D | undefined;
-  let sealAltarLight: THREE.PointLight | undefined;
   let talismanNode: THREE.Object3D | undefined;
   let roofRainLines: THREE.LineSegments | undefined;
-  let roofDoorPoundLight: THREE.PointLight | undefined;
-  let roofLightningLight: THREE.DirectionalLight | undefined;
   let roofNeighborWave: ((nowMs: number) => void) | undefined;
   let roofClothesGroup: THREE.Object3D | undefined;
 
-  // 2. Ceiling fluorescent lights (capped at 3 dynamic lights per floor for 60 FPS per Section 11.2)
+  // 2. Ceiling fluorescent fixtures (positions feed HorrorEngine's 3 permanent global ceiling PointLights -> ZERO shader recompiles!)
   if (floor <= 3) {
     const lightPositions: Array<[number, number]> =
       floor === 1
@@ -1456,11 +1449,7 @@ export async function buildHorrorFloor(
       tube.position.set(lx, floorY + 3.12, lz);
       overlayGroup.add(tube);
       fluorescentEmissives.push(tubeMat);
-
-      const pt = new THREE.PointLight(0xb4cef0, floor === 1 ? 0.0 : 1.1, 9.0, 1.85);
-      pt.position.set(lx, floorY + 2.9, lz);
-      overlayGroup.add(pt);
-      ceilingLights.push(pt);
+      ceilingLightPositions.push([lx, floorY + 2.9, lz]);
     }
 
     // Always-lit green EXIT signs guiding toward stairs (Section 11.2)
@@ -1571,9 +1560,8 @@ export async function buildHorrorFloor(
       setPhoneLed: (led) => {
         phoneLedMat = led;
       },
-      setSealAltar: (ring, light) => {
+      setSealAltar: (ring) => {
         sealAltarRing = ring;
-        sealAltarLight = light;
       },
       setTalismanNode: (tNode) => {
         talismanNode = tNode;
@@ -1707,25 +1695,8 @@ export async function buildHorrorFloor(
     // West Neighbor townhouse (`nb_w1`, X=-5.18..-0.18, Y=10.12, Z=0..15.60) & real KDC Phú Gia 2 street!
     const yN = 10.12; // Exact elevation of `nb_w1_body` top tile slab from build_santhuong.py
 
-    // 1. Stormy night moonlight + atmospheric twilight bounce + real south penthouse bulkhead lamp glow
-    const moon = new THREE.DirectionalLight(0x9ac2f4, 1.12);
-    moon.position.set(-7, 26, 16);
-    overlayGroup.add(moon);
-    const roofRim = new THREE.HemisphereLight(0x4c6ea2, 0x162235, 0.74);
-    overlayGroup.add(roofRim);
-
-    const bulkheadLight = new THREE.PointLight(0xd6e8ff, 0.95, 7.6, 1.75);
-    bulkheadLight.position.set(2.16, floorY + 1.28, 7.46);
-    overlayGroup.add(bulkheadLight);
-
-    // Permanently attached dynamic lights (intensity modulated in engine.ts -> ZERO shader recompile stall!)
-    roofDoorPoundLight = new THREE.PointLight(0xff2233, 0, 5.8, 1.65);
-    roofDoorPoundLight.position.set(0.95, floorY + 1.05, 4.92);
-    overlayGroup.add(roofDoorPoundLight);
-
-    roofLightningLight = new THREE.DirectionalLight(0xcfe5ff, 0);
-    roofLightningLight.position.set(-14, 34, 8);
-    overlayGroup.add(roofLightningLight);
+    // 1. Rooftop moonlight, lightning, bulkhead, porch & streetlamp lighting are driven by HorrorEngine's
+    //    fixed permanent global light pool (ZERO extra lights added on Floor 4 -> ZERO shader recompiles!).
 
     // 2. HYPER-REALISTIC VIETNAMESE NEIGHBOR'S ROOFTOP (`nb_w1`, right across VietProDev's West parapet!)
     const nbGroup = new THREE.Group();
@@ -1824,9 +1795,6 @@ export async function buildHorrorFloor(
       bar.position.set(-0.652, yN + 0.78 + bi * 0.19, 5.65);
       nbGroup.add(bar);
     }
-    const stairWinSpill = new THREE.PointLight(0xfbbf24, 1.15, 6.2, 1.7);
-    stairWinSpill.position.set(-0.42, yN + 1.08, 5.65);
-    nbGroup.add(stairWinSpill);
 
     // 2c. Neighbor Rooftop Extended Veranda Room (`Phòng tum sân thượng nhà hàng xóm`)
     // Placed cleanly at `X = -5.16..-3.34, Z = 7.20..11.62` (100% CLEAR of real `nb_w1_ac_0/1`!)
@@ -1984,10 +1952,6 @@ export async function buildHorrorFloor(
     );
     sconceBulb.position.set(-3.24, yN + 2.1, 10.62);
     nbGroup.add(sconceBase, sconceBulb);
-
-    const porchLight = new THREE.PointLight(0xffcb74, 4.1, 16.0, 1.35);
-    porchLight.position.set(-2.35, yN + 1.98, 10.55);
-    nbGroup.add(porchLight);
 
     // 2f. REAL SCULPTED RIGGED 3D HUMAN NEIGHBOR (`/horror/models/teammate-2.glb`) standing in the open doorway!
     const neighborAsset = await assets.loadMonster('/horror/models/teammate-2.glb', 1.72);
@@ -2175,9 +2139,6 @@ export async function buildHorrorFloor(
       lens.position.set(poleX, 8.98, 19.24);
       nbGroup.add(head, lens);
     }
-    const streetLampLight = new THREE.PointLight(0xffbe5c, 3.0, 22, 1.5);
-    streetLampLight.position.set(5.6, 8.65, 19.4);
-    nbGroup.add(streetLampLight);
 
     // Subtle late-night lit household windows on real opposite townhouses (`opp_2..5`, Z=30.16) & `nb_e1`
     const dimWarmWin = new THREE.MeshBasicMaterial({ color: 0xd89f4e });
@@ -2247,7 +2208,7 @@ export async function buildHorrorFloor(
     floor,
     builtTour,
     overlayGroup,
-    ceilingLights,
+    ceilingLightPositions,
     fluorescentEmissives,
     doors,
     propNodes,
@@ -2271,11 +2232,9 @@ export async function buildHorrorFloor(
     frostedShadowMesh,
     underDeskEyes,
     sealAltarRing,
-    sealAltarLight,
     talismanNode,
     roofRainLines,
-    roofDoorPoundLight,
-    roofLightningLight,
+    roofDoorPounding: false,
     roofNeighborWave,
     roofClothesGroup,
     dispose,
@@ -2334,8 +2293,8 @@ export function updateHorrorDoors(
           td.pivotGroup.rotation.y += poundShake;
         }
       }
-      if (built.roofDoorPoundLight && rig.def.id === 'door_f4_rooftop_inox') {
-        built.roofDoorPoundLight.intensity = isPounding ? 2.2 + Math.abs(Math.sin(nowMs * 0.032)) * 1.9 : 0;
+      if (rig.def.id === 'door_f4_rooftop_inox') {
+        built.roofDoorPounding = isPounding;
       }
     } else {
       applyHorrorDoorRigTransform(rig, poundShake);

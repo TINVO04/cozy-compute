@@ -17,7 +17,6 @@ import {
   Zap,
 } from 'lucide-react';
 import {
-  HORROR_CONFIG,
   HORROR_QUICK_CHATS,
   HORROR_STORY_LETTERS,
   type HorrorNotebookEntry,
@@ -79,30 +78,12 @@ export function buildHorrorPhoneMessages(snapshot: HorrorSnapshot | null): Horro
       sender: 'Hệ thống Nội bộ VietProDev',
       role: 'CẢNH BÁO BẢO MẬT · TỰ ĐỘNG',
       timeLabel: '02:18',
-      body: '⚠ Không tìm thấy lịch tăng ca của “Hoàng Tuấn” trong đêm nay. Tin nhắn gửi lúc 02:16 phát ra từ trạm phát nội bộ ở Phòng học Tầng 2 — không có thiết bị nào đăng nhập.',
+      body: '⚠ Không tìm thấy lịch tăng ca hay lượt quẹt thẻ nào của “Hoàng Tuấn” trong đêm nay. Cả hai máy tính ở Phòng học Tầng 2 đều không có tài khoản nhân viên đăng nhập.',
       tone: 'danger',
     });
   }
 
-  // 3. Floor 2 Doppelgänger Incoming SMS from Anh Hoàng Tuấn
-  if (
-    doppelStage === 'SMS_RECEIVED' ||
-    doppelStage === 'CUTSCENE' ||
-    doppelStage === 'INVESTIGATING' ||
-    doppelStage === 'TWIST_REVEAL' ||
-    doppelStage === 'RESOLVED'
-  ) {
-    list.push({
-      id: 'sms_hoang_tuan_f2',
-      sender: `${HORROR_CONFIG.doppelganger.employeeName} (${HORROR_CONFIG.doppelganger.employeeRole})`,
-      role: 'TIN NHẮN NỘI BỘ · TẦNG 2',
-      timeLabel: '02:16',
-      body: `“${HORROR_CONFIG.doppelganger.smsText}”`,
-      tone: 'sms',
-    });
-  }
-
-  // 4. Co-op Live Radio Messages integrated straight into the phone inbox
+  // 3. Co-op Live Radio Messages integrated straight into the phone inbox
   if (snapshot.pings && snapshot.pings.length > 0) {
     for (const ping of [...snapshot.pings].reverse()) {
       list.push({

@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { HORROR_CONFIG } from '@cozy/game-data';
 
+const TMP_FWD = new THREE.Vector3();
+const TMP_RIGHT = new THREE.Vector3();
+const TMP_UP = new THREE.Vector3();
+
 /**
  * Camera-mounted handheld flashlight (Section 7.2 & 11.2).
  * - Sole dynamic shadow-casting SpotLight in the scene for crisp horror shadows at 60 FPS.
@@ -17,13 +21,14 @@ export class HorrorFlashlight {
   private smoothedIntensity = 0;
 
   constructor(scene: THREE.Scene) {
-    this.spotLight = new THREE.SpotLight(0xeef5ff, 0, 24, Math.PI / 3.7, 0.8, 1.45);
+    this.spotLight = new THREE.SpotLight(0xeef5ff, 0, 22, Math.PI / 3.7, 0.8, 1.45);
     this.spotLight.castShadow = true;
-    this.spotLight.shadow.mapSize.width = 1024;
-    this.spotLight.shadow.mapSize.height = 1024;
-    this.spotLight.shadow.camera.near = 0.15;
-    this.spotLight.shadow.camera.far = 24;
-    this.spotLight.shadow.bias = -0.0008;
+    this.spotLight.shadow.mapSize.width = 512;
+    this.spotLight.shadow.mapSize.height = 512;
+    this.spotLight.shadow.camera.near = 0.22;
+    this.spotLight.shadow.camera.far = 16;
+    this.spotLight.shadow.bias = -0.0005;
+    this.spotLight.shadow.normalBias = 0.02;
 
     this.target = new THREE.Object3D();
     this.spotLight.target = this.target;
@@ -108,23 +113,23 @@ export class HorrorFlashlight {
     const swayY = Math.abs(Math.cos(this.swayTime)) * (moving ? 0.018 : 0.003);
 
     const camPos = camera.position;
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    TMP_FWD.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    TMP_RIGHT.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    TMP_UP.set(0, 1, 0).applyQuaternion(camera.quaternion);
 
     this.spotLight.position
       .copy(camPos)
-      .addScaledVector(right, 0.14 + swayX)
-      .addScaledVector(up, -0.11 - swayY)
-      .addScaledVector(forward, 0.08);
+      .addScaledVector(TMP_RIGHT, 0.14 + swayX)
+      .addScaledVector(TMP_UP, -0.11 - swayY)
+      .addScaledVector(TMP_FWD, 0.08);
 
     this.target.position
       .copy(camPos)
-      .addScaledVector(forward, 10)
-      .addScaledVector(right, swayX * 4)
-      .addScaledVector(up, -swayY * 3);
+      .addScaledVector(TMP_FWD, 10)
+      .addScaledVector(TMP_RIGHT, swayX * 4)
+      .addScaledVector(TMP_UP, -swayY * 3);
 
-    this.fillLight.position.copy(camPos).addScaledVector(forward, 0.45);
+    this.fillLight.position.copy(camPos).addScaledVector(TMP_FWD, 0.45);
   }
 
   public dispose(scene: THREE.Scene): void {

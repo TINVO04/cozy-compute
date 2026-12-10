@@ -8,7 +8,6 @@ import {
   Footprints,
   KeyRound,
   Lock,
-  MessageSquare,
   MousePointerClick,
   PhoneCall,
   Radio,
@@ -17,12 +16,7 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react';
-import {
-  HORROR_CONFIG,
-  HORROR_QUICK_CHATS,
-  HORROR_STORY_LETTERS,
-  type HorrorSnapshot,
-} from '@cozy/game-data';
+import { HORROR_QUICK_CHATS, HORROR_STORY_LETTERS, type HorrorSnapshot } from '@cozy/game-data';
 import type { InteractionPrompt } from '../interaction';
 import type { HorrorPhoneTab } from './PhoneOverlay';
 
@@ -49,6 +43,8 @@ export function HorrorHudOverlay({
   anyModalOpen,
   spectatingName,
   unreadPhoneCount = 0,
+  cinemaBars = false,
+  sealingActive = false,
   onRequestLock,
   onSpectateCycle,
   onAckUncleCall,
@@ -62,18 +58,28 @@ export function HorrorHudOverlay({
   anyModalOpen: boolean;
   spectatingName: string | null;
   unreadPhoneCount?: number;
+  cinemaBars?: boolean;
+  sealingActive?: boolean;
   onRequestLock: () => void;
   onSpectateCycle: (dir: 1 | -1) => void;
   onAckUncleCall?: () => void;
   onOpenPhone?: (tab?: HorrorPhoneTab) => void;
 }) {
   if (!snapshot || snapshot.phase === 'BRIEFING') return null;
-  if (snapshot.phase === 'ESCAPED') {
-    // During the 3D Neighbor Leap Escape Cinematic (before EscapeSummaryModal opens), keep ONLY the cinematic subtitle!
-    if (!whisper || anyModalOpen) return null;
+  if (snapshot.phase === 'ESCAPED' || sealingActive) {
+    // During the 3D Neighbor Leap Escape or WC 2 Sealing Cutscenes, render ONLY clean cinema bars & narrator whisper!
+    if (anyModalOpen && !cinemaBars) return null;
     return (
       <div className="horror-hud" aria-live="polite">
-        <div className="horror-whisper">“{whisper}”</div>
+        {cinemaBars ? (
+          <>
+            <div className="horror-cinema-bar horror-cinema-bar--top" aria-hidden="true" />
+            <div className="horror-cinema-bar horror-cinema-bar--bottom" aria-hidden="true" />
+          </>
+        ) : null}
+        {whisper && !sealingActive && !anyModalOpen ? (
+          <div className="horror-whisper">“{whisper}”</div>
+        ) : null}
       </div>
     );
   }
@@ -103,9 +109,9 @@ export function HorrorHudOverlay({
 
   const compass = snapshot.compass;
   const doppel = snapshot.doppelganger;
-  const isDoppelSms = snapshot.floor === 2 && doppel?.stage === 'SMS_RECEIVED';
   const isDoppelCutscene = snapshot.floor === 2 && doppel?.stage === 'CUTSCENE';
   const isDoppelTwist = snapshot.floor === 2 && doppel?.stage === 'TWIST_REVEAL';
+  const showCinemaBars = Boolean(cinemaBars || isDoppelCutscene || isDoppelTwist);
   // Only float the urgent Compass widget during active alerts; calm exploration stays tidy inside the Phone's Radar app!
   const showCompassHud =
     !isSpectating &&
@@ -218,83 +224,58 @@ export function HorrorHudOverlay({
         <div className="horror-surge-vignette" aria-hidden="true" />
       ) : null}
 
-      {/* Floor 2 Doppelgänger Cutscene Cinema Bars & Subtitle */}
-      {isDoppelCutscene ? (
+      {/* Smooth 2.35:1 Cinema Letterbox Bars across ALL cutscenes */}
+      {showCinemaBars ? (
         <>
           <div className="horror-cinema-bar horror-cinema-bar--top" aria-hidden="true" />
           <div className="horror-cinema-bar horror-cinema-bar--bottom" aria-hidden="true" />
-          <div className="horror-cinema-sub" role="status">
-            Tiếng bước chân từ cầu thang vang lên... <strong>Anh Hoàng Tuấn</strong> bước vào Phòng học — đối
-            diện <strong>CHÍNH BẢN THÂN MÌNH</strong>!
-          </div>
         </>
       ) : null}
 
-      {/* Floor 2 Doppelgänger Incoming SMS Push Notification (opens straight into Phone Inbox!) */}
-      {isDoppelSms && !anyModalOpen ? (
-        <aside className="horror-sms-card" role="status" aria-label="Tin nhắn mới từ Hoàng Tuấn">
-          <div className="horror-sms-header">
-            <div className="horror-sms-avatar">
-              <MessageSquare size={17} aria-hidden="true" />
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="horror-sms-sender">
-                {HORROR_CONFIG.doppelganger.employeeName} ({HORROR_CONFIG.doppelganger.employeeRole})
-              </div>
-              <div className="horror-sms-meta">📱 TIN NHẮN ĐIỆN THOẠI · VỪA XONG</div>
-            </div>
-            {onOpenPhone ? (
-              <button type="button" className="horror-phone-push-btn" onClick={() => onOpenPhone('messages')}>
-                Mở ĐT [P]
-              </button>
-            ) : null}
-          </div>
-          <div className="horror-sms-body">“{HORROR_CONFIG.doppelganger.smsText}”</div>
-          <div className="horror-sms-chill">
-            Khoan đã... anh ấy nói đang đi từ Tầng 1 lên, vậy người đang ngồi tăng ca trước mặt là AI?!
-          </div>
-        </aside>
+      {/* Floor 2 Doppelgänger Cutscene Narrator Subtitle */}
+      {isDoppelCutscene ? (
+        <div className="horror-cinema-sub" role="status">
+          Tiếng bước chân tiến vào Phòng học... Một <strong>Anh Hoàng Tuấn</strong> nữa vừa đi tới ngồi xuống
+          chiếc bàn máy tính ngay bên cạnh!
+        </div>
       ) : null}
 
-      {/* Floor 2 Doppelgänger Double-Ghost Plot Twist Banner */}
+      {/* Floor 2 Doppelgänger Double-Ghost Plot Twist Stamp (ZERO ghost speech subtitles — pure laughing audio!) */}
       {isDoppelTwist ? (
         <div className="horror-twist-banner" role="alert">
           <div className="horror-twist-eyebrow">🔑 ĐÃ NHẬN CHÌA KHÓA LÊN TẦNG 3 · CẢ HAI ĐỀU LÀ GIẢ!!</div>
-          <div className="horror-twist-quote">
-            {(doppel?.stageElapsedMs ?? 0) < 950
-              ? 'Khoan... sao cả hai anh Hoàng Tuấn đều đang từ từ ngoái cổ CƯỜI nhìn bạn?!'
-              : `“${HORROR_CONFIG.doppelganger.twistLine}”`}
-          </div>
         </div>
       ) : null}
 
-      <div className="horror-hud-top">
-        <div className="horror-floor-pill">
-          <span className={`horror-floor-dot ${inDanger ? 'horror-floor-dot--danger' : ''}`} />
-          <span>{FLOOR_NAMES[snapshot.floor] ?? `Tầng ${snapshot.floor}`}</span>
-          {isCoop ? (
-            <span style={{ color: '#7dd3fc', fontWeight: 700 }}>· Co-op {snapshot.lobby.playerCount}P</span>
-          ) : null}
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#fde68a' }}>
-            <ScrollText size={13} aria-hidden="true" /> Lá thư: {lettersFound}/{lettersTotal}
-          </span>
-          {snapshot.floor === 3 && !snapshot.progress.rooftopUnlocked ? (
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                color: '#f87171',
-                fontWeight: 700,
-              }}
-            >
-              <Zap size={13} aria-hidden="true" /> Server bị ám: {cursedDownCount}/{cursedTotal}
+      {!showCinemaBars ? (
+        <div className="horror-hud-top">
+          <div className="horror-floor-pill">
+            <span className={`horror-floor-dot ${inDanger ? 'horror-floor-dot--danger' : ''}`} />
+            <span>{FLOOR_NAMES[snapshot.floor] ?? `Tầng ${snapshot.floor}`}</span>
+            {isCoop ? (
+              <span style={{ color: '#7dd3fc', fontWeight: 700 }}>· Co-op {snapshot.lobby.playerCount}P</span>
+            ) : null}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#fde68a' }}>
+              <ScrollText size={13} aria-hidden="true" /> Lá thư: {lettersFound}/{lettersTotal}
             </span>
-          ) : null}
-        </div>
+            {snapshot.floor === 3 && !snapshot.progress.rooftopUnlocked ? (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  color: '#f87171',
+                  fontWeight: 700,
+                }}
+              >
+                <Zap size={13} aria-hidden="true" /> Server bị ám: {cursedDownCount}/{cursedTotal}
+              </span>
+            ) : null}
+          </div>
 
-        <div className="horror-objective">{snapshot.progress.objectiveVi}</div>
-      </div>
+          <div className="horror-objective">{snapshot.progress.objectiveVi}</div>
+        </div>
+      ) : null}
 
       {/* Urgent Brass Compass 5s Warning / Door Pounding / Floor 3 Blood-Red Surge / Enraged Seal Descent Banner */}
       {urgentBanner ? (
@@ -452,7 +433,7 @@ export function HorrorHudOverlay({
 
       {toast && !urgentBanner ? <div className="horror-toast">{toast}</div> : null}
 
-      {!anyModalOpen && !isSpectating && !isDoppelCutscene ? (
+      {!anyModalOpen && !isSpectating && !showCinemaBars ? (
         <div className="horror-crosshair-wrap">
           <div className={`horror-dot ${prompt ? 'horror-dot--active' : ''}`} />
           {prompt ? (
@@ -542,10 +523,10 @@ export function HorrorHudOverlay({
         </div>
       ) : null}
 
-      {whisper ? <div className="horror-whisper">“{whisper}”</div> : null}
+      {whisper && !showCinemaBars ? <div className="horror-whisper">“{whisper}”</div> : null}
 
       {/* Proper 5-Slot Visual Inventory Hotbar ("Ô Vật Phẩm" — Slot 1 is now the clickable Smartphone + Phone LED!) */}
-      {!isSpectating && !isDoppelCutscene && !anyModalOpen ? (
+      {!isSpectating && !showCinemaBars && !anyModalOpen ? (
         <div className="horror-inventory-bar" aria-label="Ô vật phẩm đang mang">
           {/* Slot 1: Điện thoại VietProDev (Click or press [P / Tab] to hold up; [F] toggles Phone LED Flashlight!) */}
           <button

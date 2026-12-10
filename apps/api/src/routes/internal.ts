@@ -114,7 +114,7 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
         clearMs: z.number().min(0).max(86_400_000),
         caughtCount: z.number().int().min(0).max(1000),
         partySize: z.number().int().min(1).max(4).optional(),
-        ending: z.enum(['neighbor_rescue', 'demon_sealed']).optional(),
+        ending: z.enum(['neighbor_rescue', 'demon_sealed', 'spirit_freed']).optional(),
       })
       .parse(req.body);
     return completeHorrorRun(ctx, body);

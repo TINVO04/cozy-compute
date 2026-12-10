@@ -402,7 +402,6 @@ export class HorrorPhoneViewModel {
     if (!this.rigRoot.visible) return;
 
     const uncleCall = Boolean(snapshot?.progress.uncleCallActive);
-    const doppelSms = floor === 2 && snapshot?.doppelganger?.stage === 'SMS_RECEIVED';
     const compassUrgent =
       floor === 3 &&
       Boolean(
@@ -413,7 +412,7 @@ export class HorrorPhoneViewModel {
       );
     const notifAgeMs = nowMs - lastNotifAtMs;
     const recentBuzz = notifAgeMs >= 0 && notifAgeMs < 1_400;
-    const alertPeek = uncleCall || doppelSms || compassUrgent || (notifAgeMs >= 0 && notifAgeMs < 4_200);
+    const alertPeek = uncleCall || compassUrgent || (notifAgeMs >= 0 && notifAgeMs < 4_200);
 
     // Target 3D hand pose:
     // - Flashlight ON / Alert Peek: held naturally in clear lower-right so full OLED lockscreen & rear LED shine
@@ -471,8 +470,8 @@ export class HorrorPhoneViewModel {
     const swayX = Math.sin(this.swayPhase) * bobAmp;
     const swayY = Math.abs(Math.cos(this.swayPhase)) * bobAmp * 0.9;
 
-    // Tactile vibration buzz on incoming call / SMS
-    const buzzing = !reducedMotion && (uncleCall || (doppelSms && notifAgeMs < 1_800) || recentBuzz);
+    // Tactile vibration buzz on incoming call / new alert
+    const buzzing = !reducedMotion && (uncleCall || recentBuzz);
     const buzzGate = uncleCall ? Math.sin(nowMs * 0.008) > -0.15 : true;
     const buzzX = buzzing && buzzGate ? Math.sin(nowMs * 0.095) * 0.0024 : 0;
     const buzzZ = buzzing && buzzGate ? Math.cos(nowMs * 0.11) * 0.008 : 0;
@@ -520,7 +519,6 @@ export class HorrorPhoneViewModel {
       Math.round(batteryRatio * 100),
       unreadCount,
       uncleCall ? 1 : 0,
-      doppelSms ? 1 : 0,
       snapshot?.compass?.state ?? '',
       compassUrgent ? compSec : '',
       snapshot?.progress.lettersFound ?? 0,
@@ -567,7 +565,6 @@ export class HorrorPhoneViewModel {
     const { flashlightOn, batteryRatio, scareInterference, floor, snapshot, unreadCount } = info;
     const pct = Math.max(0, Math.min(100, Math.round(batteryRatio * 100)));
     const uncleCall = Boolean(snapshot?.progress.uncleCallActive);
-    const doppelSms = floor === 2 && snapshot?.doppelganger?.stage === 'SMS_RECEIVED';
     const compass = snapshot?.compass;
     const compassUrgent =
       floor === 3 &&
@@ -688,32 +685,6 @@ export class HorrorPhoneViewModel {
       ctx.fillStyle = '#022c22';
       ctx.font = '800 28px Inter, system-ui, sans-serif';
       ctx.fillText('📞 NHẤN [P / TAB] XEM', W / 2, cardY + 324);
-    } else if (doppelSms) {
-      ctx.fillStyle = 'rgba(12, 34, 68, 0.92)';
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.roundRect(30, cardY, W - 60, cardH, 28);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#7dd3fc';
-      ctx.font = '800 24px ui-monospace, monospace';
-      ctx.fillText('💬 TIN NHẮN MỚI · VỪA XONG', 56, cardY + 54);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 36px Inter, system-ui, sans-serif';
-      ctx.fillText('Hoàng Tuấn (Dev)', 56, cardY + 112);
-
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = '600 28px Inter, system-ui, sans-serif';
-      ctx.fillText('“Tôi để quên cục sạc ở', 56, cardY + 180);
-      ctx.fillText('Tầng 2, đang từ Tầng 1', 56, cardY + 220);
-      ctx.fillText('đi cầu thang lên lấy...”', 56, cardY + 260);
-
-      ctx.fillStyle = '#fca5a5';
-      ctx.font = '700 24px Inter, system-ui, sans-serif';
-      ctx.fillText('Vậy người ngồi kia là AI?!', 56, cardY + 328);
     } else if (compassUrgent && compass) {
       ctx.fillStyle = 'rgba(92, 14, 22, 0.9)';
       ctx.strokeStyle = '#f87171';

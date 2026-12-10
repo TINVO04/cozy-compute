@@ -46,17 +46,15 @@ interface SeatedHauntSpot {
   whisperOnSpot: string;
 }
 
-/** 6 diverse Floor 1 spots where the ghost ONLY spawns while player is NOT looking that way -> bolts when seen! */
+/** Distant Floor 1 observation spots (used ONLY by admin debug trigger `f1_unseen_dart`; strictly >= 4.8m & flee away). */
 const F1_UNSEEN_DART_SPOTS: readonly UnseenDartSpot[] = [
-  { id: 'f1_sied_doorway', floor: 1, x: 1.08, z: 7.42, fleeX: 3.25, fleeZ: 5.85 },
-  { id: 'f1_meeting_far', floor: 1, x: 2.48, z: 7.55, fleeX: 0.92, fleeZ: 6.35 },
-  { id: 'f1_lounge_east', floor: 1, x: 4.35, z: 9.85, fleeX: 3.85, fleeZ: 7.15 },
-  { id: 'f1_reception_sofa', floor: 1, x: 1.05, z: 13.05, fleeX: 0.85, fleeZ: 10.65 },
-  { id: 'f1_pantry_fridge', floor: 1, x: 1.35, z: 3.35, fleeX: 0.95, fleeZ: 5.15 },
-  { id: 'f1_pantry_back', floor: 1, x: 3.65, z: 1.35, fleeX: 1.45, fleeZ: 0.85 },
+  { id: 'f1_sied_doorway', floor: 1, x: 0.88, z: 6.78, fleeX: 0.96, fleeZ: 4.35 },
+  { id: 'f1_pantry_deep', floor: 1, x: 1.05, z: 2.35, fleeX: 2.65, fleeZ: 1.15 },
+  { id: 'f1_sied_from_pantry', floor: 1, x: 1.05, z: 7.75, fleeX: 1.65, fleeZ: 10.45 },
+  { id: 'f1_entrance_far', floor: 1, x: 1.75, z: 13.95, fleeX: 0.48, fleeZ: 14.35 },
 ];
 
-/** Desk head-clutching ("vò đầu bứt tai") & WC laptop-typing haunts on Floors 1 & 2! */
+/** Post-trial Floor 2 WC laptop-typing haunt (Floor 1 has ZERO close behind-the-back seated haunts). */
 const SEATED_HAUNT_SPOTS: readonly SeatedHauntSpot[] = [
   {
     id: 'f1_desk_meeting',
@@ -152,6 +150,9 @@ export class HorrorScareRunner {
   private lastHauntSpotId = '';
   private jumpscareCounter = 0;
   private monitorHijacked = false;
+  private readonly tmpCamFwd = new THREE.Vector3();
+  private readonly tmpCamFlatFwd = new THREE.Vector3();
+  private readonly tmpToChair = new THREE.Vector3();
 
   constructor(assets: HorrorAssetManager, audio: HorrorAudioEngine, monsters: HorrorMonsterView) {
     this.assets = assets;
@@ -470,11 +471,12 @@ export class HorrorScareRunner {
     camera: THREE.PerspectiveCamera;
     snapshot: HorrorSnapshot | null;
     floors: Map<HorrorFloor, HorrorBuiltFloor>;
+    activeCeilingLights: readonly THREE.PointLight[];
     playerFloor: HorrorFloor;
     playerX: number;
     playerZ: number;
   }): ScareFrameOutputs {
-    const { dtSec, camera, snapshot, floors, playerFloor, playerX, playerZ } = params;
+    const { dtSec, camera, snapshot, floors, activeCeilingLights, playerFloor, playerX, playerZ } = params;
     const now = performance.now();
     this.clockSec += dtSec;
 
@@ -485,28 +487,39 @@ export class HorrorScareRunner {
     const blackoutActive = serverBlackout || now < this.blackoutUntilMs;
     const blackoutFactor = blackoutActive ? 1.0 : 0.0;
 
-    // 1. Update floor lighting (breaker state, blackout, eerie fluorescent flicker)
+    // 1. Update active floor's 3 shared ceiling lights & emissive tubes (ZERO per-floor light arrays!)
     const breakerOn = Boolean(snapshot?.progress.breakerOn);
     const flickerActive = now < this.flickerBurstUntilMs;
     for (const [f, built] of floors.entries()) {
-      if (f > 3) continue;
-      const basePower = f === 1 ? (breakerOn ? 1.05 : 0.24) : 0.9;
-      for (let i = 0; i < built.ceilingLights.length; i++) {
-        const pt = built.ceilingLights[i]!;
-        const tube = built.fluorescentEmissives[i];
-        let mult = blackoutActive ? 0.02 : basePower;
+      if (f <= 3) {
+        const basePower = f === 1 ? (breakerOn ? 1.05 : 0.24) : 0.9;
+        const isCurrentFloor = f === playerFloor;
+        for (let i = 0; i < built.ceilingLightPositions.length; i++) {
+          const tube = built.fluorescentEmissives[i];
+          let mult = blackoutActive ? 0.02 : basePower;
 
-        // Subtle atmospheric flicker on tube #1 or during flicker scare
-        if (!blackoutActive && basePower > 0.2 && (flickerActive || i === 1)) {
-          const wave = Math.sin(this.clockSec * (flickerActive ? 29 : 13) + i * 2.4);
-          if (this.reducedFlashing) {
-            mult *= 0.84 + 0.14 * wave;
-          } else if (wave < (flickerActive ? -0.35 : -0.84)) {
-            mult *= 0.15;
+          // Subtle atmospheric flicker on tube #1 or during flicker scare
+          if (!blackoutActive && basePower > 0.2 && (flickerActive || i === 1)) {
+            const wave = Math.sin(this.clockSec * (flickerActive ? 29 : 13) + i * 2.4);
+            if (this.reducedFlashing) {
+              mult *= 0.84 + 0.14 * wave;
+            } else if (wave < (flickerActive ? -0.35 : -0.84)) {
+              mult *= 0.15;
+            }
+          }
+          if (tube) tube.emissiveIntensity = 0.92 * mult;
+          if (isCurrentFloor) {
+            const pt = activeCeilingLights[i];
+            const pos = built.ceilingLightPositions[i];
+            if (pt && pos) {
+              pt.color.setHex(0xb4cef0);
+              pt.distance = 9.0;
+              pt.decay = 1.85;
+              pt.position.set(pos[0], pos[1], pos[2]);
+              pt.intensity = 1.65 * mult;
+            }
           }
         }
-        pt.intensity = 1.65 * mult;
-        if (tube) tube.emissiveIntensity = 0.92 * mult;
       }
 
       // Decorative wall clock runs backwards smoothly!
@@ -578,8 +591,10 @@ export class HorrorScareRunner {
     // 2. Deterministic One-Shot Gaze-Dwell Scares for Mirrors & Portraits across Floors 1, 2, 3!
     //    ZERO RNG: looking continuously at a mirror or framed portrait for the dwell duration ALWAYS triggers
     //    its scare effect ONCE per run, after which the mirror/portrait reverts cleanly back to normal forever!
-    const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    const camFlatFwd = new THREE.Vector3(camFwd.x, 0, camFwd.z).normalize();
+    this.tmpCamFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    this.tmpCamFlatFwd.set(this.tmpCamFwd.x, 0, this.tmpCamFwd.z);
+    if (this.tmpCamFlatFwd.lengthSq() > 1e-6) this.tmpCamFlatFwd.normalize();
+    const camFlatFwd = this.tmpCamFlatFwd;
     const canEvaluateGaze =
       !snapshot ||
       (snapshot.phase !== 'BRIEFING' &&
@@ -726,10 +741,9 @@ export class HorrorScareRunner {
       const f3 = floors.get(3);
       // Swivel chair at (1.55, y, 12.6): turns to stare at player while their back is turned!
       if (f3?.swivelChairSeat) {
-        const toChair = new THREE.Vector3(1.55 - camera.position.x, 0, 12.6 - camera.position.z);
-        const dist = toChair.length();
-        const dot =
-          dist > 0.1 ? toChair.normalize().dot(new THREE.Vector3(camFwd.x, 0, camFwd.z).normalize()) : 0;
+        this.tmpToChair.set(1.55 - camera.position.x, 0, 12.6 - camera.position.z);
+        const dist = this.tmpToChair.length();
+        const dot = dist > 0.1 ? this.tmpToChair.normalize().dot(camFlatFwd) : 0;
         if (dist < 5.0 && dot > 0.65) {
           this.chairWasSeen = true;
         } else if (
@@ -763,9 +777,9 @@ export class HorrorScareRunner {
       }
     }
 
-    // 2c. Rare, High-Dread Floor 1 & 2 Unseen Multi-Location Hauntings:
-    //     STRICTLY capped per floor + gated by slow interval, low spawn roll, and global post-sighting quiet gap!
-    //     Never interrupts the Floor 2 Doppelgänger Trial!
+    // 2c. Rare Post-Trial Floor 2 Unseen WC Haunting ONLY!
+    //     Floor 1 NEVER spawns close behind-the-back client haunts — Floor 1 is strictly distant watch-and-flee (>= 4.8m)
+    //     owned by the authoritative monster AI (and LocalPreviewHorrorTransport in preview mode).
     const f2TrialActive =
       playerFloor === 2 && snapshot?.doppelganger != null && snapshot.doppelganger.stage !== 'RESOLVED';
     if (
@@ -778,10 +792,10 @@ export class HorrorScareRunner {
       !f2TrialActive &&
       now >= this.nextHauntCheckAtMs &&
       now - this.lastGhostAppearanceAtMs >= HORROR_CONFIG.haunts.globalQuietGapMs &&
-      (playerFloor === 1 || (playerFloor === 2 && !snapshot.monster.visible))
+      playerFloor === 2 &&
+      !snapshot.monster.visible
     ) {
-      const floorCap =
-        playerFloor === 1 ? HORROR_CONFIG.haunts.maxUnseenFloor1 : HORROR_CONFIG.haunts.maxUnseenFloor2;
+      const floorCap = HORROR_CONFIG.haunts.maxUnseenFloor2;
       const usedOnFloor = this.unseenHauntsByFloor.get(playerFloor) ?? 0;
       this.nextHauntCheckAtMs =
         now +
@@ -911,57 +925,27 @@ export class HorrorScareRunner {
     }
   }
 
-  /** Picks an unseen spot (STRICTLY outside the player's current forward view!) to spawn a haunting apparition. */
+  /** Picks a post-trial Floor 2 unseen spot outside the player's forward view (Floor 1 NEVER uses close unseen spawns). */
   private trySpawnUnseenHaunt(
     floor: HorrorFloor,
     px: number,
     pz: number,
     camFlatFwd: THREE.Vector3,
   ): boolean {
+    if (floor !== 2) return false;
     const isOutOfView = (sx: number, sz: number, minD: number, maxD: number): boolean => {
       const dx = sx - px;
       const dz = sz - pz;
       const d = Math.hypot(dx, dz);
       if (d < minD || d > maxD) return false;
       const dot = (dx * camFlatFwd.x + dz * camFlatFwd.z) / d;
-      // STRICT RULE: ONLY spawn when player is NOT looking toward that direction (dot < 0.22)!
       return dot < 0.22;
     };
 
-    if (floor === 2) {
-      const wcSpot = SEATED_HAUNT_SPOTS.find((s) => s.id === 'f2_wc2_typing');
-      if (wcSpot && wcSpot.id !== this.lastHauntSpotId && isOutOfView(wcSpot.x, wcSpot.z, 2.2, 8.8)) {
-        this.lastHauntSpotId = wcSpot.id;
-        this.spawnSeatedHaunt(wcSpot);
-        return true;
-      }
-      return false;
-    }
-
-    // Floor 1: roll between seated desk/WC haunts (48%) and multi-spot unseen-dart sightings (52%)
-    const roll = this.rng();
-    if (roll < 0.48) {
-      const seatedCandidates = SEATED_HAUNT_SPOTS.filter(
-        (s) => s.floor === 1 && s.id !== this.lastHauntSpotId && isOutOfView(s.x, s.z, 2.4, 8.8),
-      );
-      if (seatedCandidates.length > 0) {
-        const chosen = seatedCandidates[Math.floor(this.rng() * seatedCandidates.length)]!;
-        this.lastHauntSpotId = chosen.id;
-        this.spawnSeatedHaunt(chosen);
-        return true;
-      }
-    }
-
-    const dartCandidates = F1_UNSEEN_DART_SPOTS.filter(
-      (s) =>
-        s.id !== this.lastHauntSpotId &&
-        isOutOfView(s.x, s.z, 2.8, 9.5) &&
-        horrorLineOfSight(1, px, pz, s.x, s.z),
-    );
-    if (dartCandidates.length > 0) {
-      const chosen = dartCandidates[Math.floor(this.rng() * dartCandidates.length)]!;
-      this.lastHauntSpotId = chosen.id;
-      this.spawnUnseenDartHaunt(chosen, px, pz);
+    const wcSpot = SEATED_HAUNT_SPOTS.find((s) => s.id === 'f2_wc2_typing');
+    if (wcSpot && wcSpot.id !== this.lastHauntSpotId && isOutOfView(wcSpot.x, wcSpot.z, 2.2, 8.8)) {
+      this.lastHauntSpotId = wcSpot.id;
+      this.spawnSeatedHaunt(wcSpot);
       return true;
     }
     return false;
@@ -1086,7 +1070,7 @@ export class HorrorScareRunner {
     ctx.fillStyle = '#94a3b8';
     ctx.font = '12px monospace';
     ctx.fillText('> CA DEM VAN DANG CHAY...', 16, 108);
-    ctx.fillText('> DUNG QUAY LAI PHIA SAU', 16, 134);
+    ctx.fillText('> CO AI DANG NHIN TU XA...', 16, 134);
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;

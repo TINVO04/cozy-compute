@@ -94,23 +94,24 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
     puzzle.enterFloor2Doppelganger(7_000);
     expect(puzzle.doppelStage).toBe('OBSERVING_ONE');
 
-    // Player approaches Floor 2 classroom -> SMS arrives
-    const smsCue = puzzle.tickDoppelganger(8_500, [{ x: 0.72, z: 8.6 }]);
-    expect(smsCue).toBe('sms_arrived');
-    expect(puzzle.doppelStage).toBe('SMS_RECEIVED');
+    // Standing on Floor 2 stair landing or outside corridor MUST NOT trigger cutscene or SMS (even after 15s!)
+    expect(puzzle.tickDoppelganger(12_000, [{ x: 0.68, z: 5.85 }])).toBeNull();
+    expect(puzzle.tickDoppelganger(22_000, [{ x: 0.72, z: 8.6 }])).toBeNull();
+    expect(puzzle.doppelStage).toBe('OBSERVING_ONE');
 
-    // After SMS duration -> Cutscene starts (second coworker walks up stairs into classroom)
-    const cutCue = puzzle.tickDoppelganger(8_500 + HORROR_CONFIG.doppelganger.smsHoldMs + 50, [
-      { x: 0.72, z: 8.6 },
+    // Stepping INSIDE Phòng học Tầng 2 (`z >= 9.35`) records entry, then transitions directly to CUTSCENE (no pre-SMS!)
+    expect(puzzle.tickDoppelganger(22_500, [{ x: 1.55, z: 9.65 }])).toBeNull();
+    const cutCue = puzzle.tickDoppelganger(22_500 + HORROR_CONFIG.doppelganger.classroomEntryHoldMs + 50, [
+      { x: 1.55, z: 9.65 },
     ]);
     expect(cutCue).toBe('cutscene_started');
     expect(puzzle.doppelStage).toBe('CUTSCENE');
 
-    // After Cutscene -> Investigating both twins side by side
-    const invCue = puzzle.tickDoppelganger(
-      8_500 + HORROR_CONFIG.doppelganger.smsHoldMs + HORROR_CONFIG.doppelganger.cutsceneDurationMs + 100,
-      [{ x: 1.55, z: 9.6 }],
-    );
+    // After Cutscene -> Investigating both seated twins at Row 1 computers
+    const cutStartMs = 22_500 + HORROR_CONFIG.doppelganger.classroomEntryHoldMs + 50;
+    const invCue = puzzle.tickDoppelganger(cutStartMs + HORROR_CONFIG.doppelganger.cutsceneDurationMs + 100, [
+      { x: 2.4, z: 9.95 },
+    ]);
     expect(invCue).toBe('investigating_started');
     expect(puzzle.doppelStage).toBe('INVESTIGATING');
 
@@ -298,7 +299,7 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
     });
     expect(sealBeforeCall.ok).toBe(false);
 
-    const sealDone = puzzle.interact({
+    const sealClimax = puzzle.interact({
       floor: 2,
       playerX: wc2Altar.standX,
       playerZ: wc2Altar.standZ,
@@ -311,9 +312,27 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
       sealDescentActive: true,
       nowMs: 80_000,
     });
-    expect(sealDone.ok).toBe(true);
-    expect(sealDone.progressStep).toBe('demon_sealed');
+    expect(sealClimax.ok).toBe(true);
+    expect(sealClimax.progressStep).toBe('sealing_climax_start');
+    expect(puzzle.sealingClimaxActive).toBe(true);
+    expect(puzzle.demonSealed).toBe(false);
+
+    // Resolving moral choice ('release' -> spirit_freed, second call rejected)
+    const releaseRes = puzzle.resolveSealChoice('release');
+    expect(releaseRes.ok).toBe(true);
+    expect(releaseRes.ending).toBe('spirit_freed');
     expect(puzzle.demonSealed).toBe(true);
+    expect(puzzle.sealingClimaxActive).toBe(false);
+    expect(puzzle.resolveSealChoice('seal').ok).toBe(false);
+
+    // Verify alternate 'seal' branch resolves to 'demon_sealed' & ghost never uses text subtitles
+    const puzzleSealBranch = new HorrorPuzzleEngine(42);
+    expect(puzzleSealBranch.resolveSealChoice('seal').ok).toBe(false);
+    puzzleSealBranch.sealingClimaxActive = true;
+    const sealRes = puzzleSealBranch.resolveSealChoice('seal');
+    expect(sealRes.ok).toBe(true);
+    expect(sealRes.ending).toBe('demon_sealed');
+    expect(HORROR_CONFIG.doppelganger.twistLine).toBe('');
   });
 
   it('runs Floor 1 zero-chase Corner-Peek & Flee, Floor 2 dormant Doppelgänger mode, and Floor 3 Compass 5s + Pounding + Blood-Red Surge', () => {
@@ -543,6 +562,159 @@ describe('VietProDev Horror server modules (Red-Eyed Demon AI, Compass, Door Bol
     expect(tooSoon).toBeNull();
     const later = dir.triggerNamedScare('locker_face_jumpscare', 1, 200_000);
     expect(later).not.toBeNull();
+  });
+
+  it('keeps Floor 1 ghost strictly distant (>=4.8m), motionless when looked away, and fleeing strictly away when spotted', () => {
+    const ai = new HorrorAiEngine(99);
+    const emptyClosed = new Set<string>();
+    ai.enterFloor1PeekMode(0);
+
+    const peek = HORROR_CORNER_PEEKS[0]!;
+    const playerFar: HorrorAiPlayerView = {
+      sessionId: 'p1',
+      floor: 1,
+      x: (peek.triggerMinX + peek.triggerMaxX) * 0.5,
+      z: (peek.triggerMinZ + peek.triggerMaxZ) * 0.5,
+      yaw: Math.PI, // Facing south (looking AWAY from north doorway!)
+      crouching: false,
+      flashlightOn: true,
+      hidingSpotId: null,
+      safeUntilMs: 0,
+      caught: false,
+    };
+
+    // Standing inside stairwell hall at (2.5, 5.2) where every peek is too close or blocked -> MUST stay DORMANT!
+    ai.tick({
+      dtSec: 0.1,
+      nowMs: 25_000,
+      players: new Map([['p1', { ...playerFar, x: 2.5, z: 5.2 }]]),
+      closedDoors: emptyClosed,
+      blackoutActive: false,
+      roofChaseActive: false,
+    });
+    expect(ai.state).toBe('DORMANT');
+
+    // Player in distant zone -> spawns far away (>= 4.8m) in stationary PEEKING state
+    ai.tick({
+      dtSec: 0.1,
+      nowMs: 25_100,
+      players: new Map([['p1', playerFar]]),
+      closedDoors: emptyClosed,
+      blackoutActive: false,
+      roofChaseActive: false,
+    });
+    expect(ai.state).toBe('PEEKING');
+    const spawnX = ai.x;
+    const spawnZ = ai.z;
+    const spawnDist = Math.hypot(spawnX - playerFar.x, spawnZ - playerFar.z);
+    expect(spawnDist).toBeGreaterThanOrEqual(HORROR_CONFIG.haunts.f1PeekMinDist);
+
+    // Player stays looking AWAY for 6 full seconds -> ghost MUST NOT creep or move even 1mm closer!
+    for (let i = 1; i <= 60; i++) {
+      const outAway = ai.tick({
+        dtSec: 0.1,
+        nowMs: 25_100 + i * 100,
+        players: new Map([['p1', playerFar]]),
+        closedDoors: emptyClosed,
+        blackoutActive: false,
+        roofChaseActive: false,
+      });
+      expect(outAway.caughtSessionId).toBeNull();
+      expect(ai.state).toBe('PEEKING');
+      expect(ai.currentSpeed).toBe(0);
+      expect(ai.x).toBe(spawnX);
+      expect(ai.z).toBe(spawnZ);
+    }
+
+    // Player turns directly to spot the distant ghost -> IMMEDIATELY flees AWAY!
+    const lookYaw = Math.atan2(-(ai.x - playerFar.x), -(ai.z - playerFar.z));
+    const spottedOut = ai.tick({
+      dtSec: 0.1,
+      nowMs: 31_200,
+      players: new Map([['p1', { ...playerFar, yaw: lookYaw }]]),
+      closedDoors: emptyClosed,
+      blackoutActive: false,
+      roofChaseActive: false,
+    });
+    expect(spottedOut.peekFled).toBe(true);
+    expect(spottedOut.caughtSessionId).toBeNull();
+    expect(ai.state).toBe('FLEEING');
+
+    // While fleeing, distance from player MUST strictly increase until vanishing back to DORMANT
+    let prevDist = spawnDist;
+    let reachedDormant = false;
+    for (let i = 1; i <= 20; i++) {
+      ai.tick({
+        dtSec: 0.1,
+        nowMs: 31_200 + i * 100,
+        players: new Map([['p1', { ...playerFar, yaw: lookYaw }]]),
+        closedDoors: emptyClosed,
+        blackoutActive: false,
+        roofChaseActive: false,
+      });
+      if (ai.state === 'DORMANT') {
+        reachedDormant = true;
+        break;
+      }
+      const curDist = Math.hypot(ai.x - playerFar.x, ai.z - playerFar.z);
+      expect(curDist).toBeGreaterThan(prevDist);
+      prevDist = curDist;
+    }
+    expect(reachedDormant).toBe(true);
+
+    // Second sighting: approaching closer than 4.2m without even looking directly triggers immediate retreat!
+    ai.requestDistantFloor1Peek(40_000, 0);
+    const peek2 = HORROR_CORNER_PEEKS[2]!; // Pantry trigger -> SIED doorway peek
+    const pPantry: HorrorAiPlayerView = {
+      ...playerFar,
+      x: (peek2.triggerMinX + peek2.triggerMaxX) * 0.5,
+      z: (peek2.triggerMinZ + peek2.triggerMaxZ) * 0.5,
+      yaw: 0, // facing North wall (away from South SIED doorway)
+    };
+    ai.tick({
+      dtSec: 0.1,
+      nowMs: 40_100,
+      players: new Map([['p1', pPantry]]),
+      closedDoors: emptyClosed,
+      blackoutActive: false,
+      roofChaseActive: false,
+    });
+    expect(ai.state).toBe('PEEKING');
+    const distBeforeStep = Math.hypot(ai.x - pPantry.x, ai.z - pPantry.z);
+    expect(distBeforeStep).toBeGreaterThanOrEqual(HORROR_CONFIG.haunts.f1PeekMinDist);
+
+    // Step within 4.0m (< 4.2m retreat threshold) still looking away -> ghost bolts AWAY immediately!
+    const closeRetreatOut = ai.tick({
+      dtSec: 0.1,
+      nowMs: 40_200,
+      players: new Map([['p1', { ...pPantry, x: ai.x, z: ai.z - 3.9 }]]),
+      closedDoors: emptyClosed,
+      blackoutActive: false,
+      roofChaseActive: false,
+    });
+    expect(closeRetreatOut.peekFled).toBe(true);
+    expect(ai.state).toBe('FLEEING');
+
+    // HorrorDirector on Floor 1 MUST NEVER emit close corner_peek/corridor_dart_shadow or nudge patrol closer!
+    const dir = new HorrorDirector(1234, 0);
+    for (let step = 0; step < 300; step++) {
+      const res = dir.tick({
+        nowMs: 100_000 + step * 2_000,
+        dtSec: 2.0,
+        phase: 'FLOOR1_HUNT',
+        playerFloor: 1,
+        playerX: 2.5,
+        playerZ: 12.0,
+        monsterFloor: 1,
+        monsterDist: 9.0,
+        monsterChasing: false,
+      });
+      expect(res.nudgePatrolNearPlayer).toBe(false);
+      for (const sc of res.scares) {
+        expect(sc.scareId).not.toBe('corner_peek');
+        expect(sc.scareId).not.toBe('corridor_dart_shadow');
+      }
+    }
   });
 
   it('rejects HorrorRoom join without a valid one-time Redis entry ticket', async () => {

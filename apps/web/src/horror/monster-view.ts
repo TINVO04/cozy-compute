@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  HORROR_CONFIG,
   HORROR_FLOOR_ELEVATION,
   horrorWalkable,
   type HorrorFloor,
@@ -21,7 +22,6 @@ interface DemonRigBones {
 interface GhostCloneRig {
   scene: THREE.Object3D;
   bones: DemonRigBones;
-  eyeLight: THREE.PointLight | null;
   eyeSprites: THREE.Sprite[];
   faceMat: THREE.MeshStandardMaterial | null;
   defaultFaceTex: THREE.Texture | null;
@@ -150,14 +150,7 @@ function createCrimsonEyeGlowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function attachCrimsonEyes(
-  headBone: THREE.Bone,
-  eyeGlowTex: THREE.CanvasTexture,
-  scene: THREE.Scene,
-): {
-  light: THREE.PointLight;
-  sprites: THREE.Sprite[];
-} {
+function attachCrimsonEyes(headBone: THREE.Bone, eyeGlowTex: THREE.CanvasTexture): THREE.Sprite[] {
   // Brighter piercing crimson eyes nested cleanly in the Vietnamese ghost's dark eye sockets
   const eyeCoreGeo = new THREE.SphereGeometry(0.0074, 10, 8);
   const eyeCoreMat = new THREE.MeshBasicMaterial({ color: 0xff3b4c });
@@ -185,13 +178,7 @@ function attachCrimsonEyes(
     sprites.push(halo);
   }
 
-  // Keep eyeLight permanently attached to scene root (intensity=0 when hidden) so toggling ghost
-  // group visibility NEVER changes Three.js NUM_POINT_LIGHTS or triggers a 2s shader recompile stall!
-  const eyeLight = new THREE.PointLight(0xff1a2e, 0, 5.6, 1.8);
-  eyeLight.castShadow = false;
-  scene.add(eyeLight);
-
-  return { light: eyeLight, sprites };
+  return sprites;
 }
 
 function enhanceVietnameseGhostMaterials(
@@ -338,20 +325,21 @@ export class HorrorMonsterView {
   private readonly hauntGroup = new THREE.Group();
   private hauntRig: GhostCloneRig | null = null;
   private readonly hauntLaptop: THREE.Group;
-  private readonly hauntFaceLight = new THREE.PointLight(0xd2dce8, 0, 3.0, 1.7);
-  private readonly hauntLaptopLight = new THREE.PointLight(0x88d4ff, 0, 2.8, 1.8);
   private activeHaunt: ActiveHauntState | null = null;
   private readonly tmpWorldPos = new THREE.Vector3();
+  private readonly tmpCamFwd = new THREE.Vector3();
+  private readonly tmpCamFlat = new THREE.Vector3();
 
   // Clone 3: Real 3D Ghost physically standing BEHIND the player so real Reflector mirrors show her over their shoulder!
   private readonly mirrorEntityGroup = new THREE.Group();
   private mirrorRig: GhostCloneRig | null = null;
-  private readonly mirrorRimLight = new THREE.PointLight(0xf2e4ee, 0, 4.4, 1.45);
+  private mirrorRimPos = new THREE.Vector3();
   private mirrorBehindUntilMs = 0;
   private mirrorOnTurnedAround: (() => void) | null = null;
 
-  // Close-up jumpscare cold-pale illumination
-  private readonly jumpscareLight = new THREE.PointLight(0xd8e2f5, 0, 2.8, 1.7);
+  // 2 shared permanent scene-root PointLights (consolidated from 7 -> ZERO shader recompiles & 3.5x cheaper per pixel!)
+  private readonly eyeGlowLight = new THREE.PointLight(0xff1a2e, 0, 5.6, 1.8);
+  private readonly effectRimLight = new THREE.PointLight(0xd8e2f5, 0, 4.4, 1.5);
   private jumpscareActiveUntil = 0;
   private jumpscareMode: 'catch' | 'nonlethal' = 'catch';
   private showcaseLock = false;
@@ -379,12 +367,16 @@ export class HorrorMonsterView {
     this.mirrorEntityGroup.visible = false;
     this.scene.add(this.mirrorEntityGroup);
 
-    // Keep all dynamic PointLights directly on scene root (always visible, intensity=0 when off)
-    // so toggling ghost group visibility NEVER triggers Three.js NUM_POINT_LIGHTS shader recompiles!
-    this.scene.add(this.hauntFaceLight);
-    this.scene.add(this.hauntLaptopLight);
-    this.scene.add(this.mirrorRimLight);
-    this.scene.add(this.jumpscareLight);
+    this.eyeGlowLight.castShadow = false;
+    this.effectRimLight.castShadow = false;
+    this.scene.add(this.eyeGlowLight, this.effectRimLight);
+  }
+
+  public setWarmupVisible(visible: boolean): void {
+    this.mainGroup.visible = visible;
+    this.hauntGroup.visible = visible;
+    this.hauntLaptop.visible = visible;
+    this.mirrorEntityGroup.visible = visible;
   }
 
   private setupCloneRig(
@@ -399,14 +391,8 @@ export class HorrorMonsterView {
     parent.add(asset.scene);
 
     const bones = findDemonBones(asset.scene);
-    let eyeLight: THREE.PointLight | null = null;
-    let eyeSprites: THREE.Sprite[] = [];
-    if (bones.head) {
-      const eyes = attachCrimsonEyes(bones.head, this.eyeGlowTex, this.scene);
-      eyeLight = eyes.light;
-      eyeSprites = eyes.sprites;
-    }
-    const rig: GhostCloneRig = { scene: asset.scene, bones, eyeLight, eyeSprites, faceMat, defaultFaceTex };
+    const eyeSprites = bones.head ? attachCrimsonEyes(bones.head, this.eyeGlowTex) : [];
+    const rig: GhostCloneRig = { scene: asset.scene, bones, eyeSprites, faceMat, defaultFaceTex };
     this.poseDemonSkeleton(bones, 0, initialPose, 0);
     return rig;
   }
@@ -513,12 +499,44 @@ export class HorrorMonsterView {
     this.mainGroup.visible = true;
   }
 
-  /** Legacy corner-peek entry routed through the real unseen-dart haunting controller! */
+  /** Picks a walkable retreat point strictly FURTHER away from `(playerX, playerZ)` so a fleeing ghost NEVER runs toward the player. */
+  private computeAwayFleeTarget(
+    floor: HorrorFloor,
+    x: number,
+    z: number,
+    playerX: number,
+    playerZ: number,
+  ): { x: number; z: number } {
+    const awayX = x - playerX;
+    const awayZ = z - playerZ;
+    const len = Math.max(1e-4, Math.hypot(awayX, awayZ));
+    const ux = awayX / len;
+    const uz = awayZ / len;
+    const curDist = len;
+    const angles = [0, 0.5, -0.5, 0.95, -0.95];
+    for (const ang of angles) {
+      const cos = Math.cos(ang);
+      const sin = Math.sin(ang);
+      const rx = ux * cos - uz * sin;
+      const rz = ux * sin + uz * cos;
+      for (const step of [2.6, 2.0, 1.5]) {
+        const cx = clampRoomX(x + rx * step);
+        const cz = clampRoomZ(z + rz * step);
+        if (Math.hypot(cx - playerX, cz - playerZ) > curDist + 0.35 && horrorWalkable(floor, cx, cz)) {
+          return { x: cx, z: cz };
+        }
+      }
+    }
+    return {
+      x: clampRoomX(x + ux * 2.4),
+      z: clampRoomZ(z + uz * 2.4),
+    };
+  }
+
+  /** Legacy corner-peek entry routed through the real distant watch-and-flee controller! */
   public triggerCornerPeek(floor: HorrorFloor, x: number, z: number, playerX: number, playerZ: number): void {
     const yaw = Math.atan2(-(playerX - x), -(playerZ - z));
-    // Pick a natural sideways flee target away from camera line
-    const sideX = Math.cos(yaw) * 2.2;
-    const sideZ = -Math.sin(yaw) * 2.2;
+    const flee = this.computeAwayFleeTarget(floor, x, z, playerX, playerZ);
     this.startHaunt({
       id: `corner_peek_${Date.now()}`,
       mode: 'UNSEEN_DART',
@@ -526,9 +544,9 @@ export class HorrorMonsterView {
       x,
       z,
       yaw,
-      fleeX: clampRoomX(x + sideX),
-      fleeZ: clampRoomZ(z + sideZ),
-      maxWaitMs: 6_500,
+      fleeX: flee.x,
+      fleeZ: flee.z,
+      maxWaitMs: 9_500,
     });
   }
 
@@ -549,7 +567,6 @@ export class HorrorMonsterView {
     this.hauntRig.scene.position.set(0, seatDrop, 0);
     this.hauntLaptop.position.set(0, opts.mode === 'WC_TYPING' ? 0.68 : 0.78, -0.52);
     this.hauntLaptop.visible = Boolean(opts.showLaptop);
-    this.hauntFaceLight.intensity = opts.mode === 'DESK_FRUSTRATED' ? 1.45 : isSeated ? 1.15 : 1.15;
     this.hauntGroup.position.set(opts.x, baseY, opts.z);
     this.hauntGroup.rotation.set(0, opts.yaw, 0);
     this.hauntGroup.visible = true;
@@ -628,9 +645,8 @@ export class HorrorMonsterView {
     this.mirrorEntityGroup.position.set(gx, floorY + 0.04, gz);
     this.mirrorEntityGroup.rotation.set(0, gyaw, 0);
     this.mirrorEntityGroup.visible = true;
-    // Sync mirrorRimLight in world space directly in front of the ghost's face (towards mirror)
-    this.mirrorRimLight.position.set(gx - opts.normalX * 0.56, floorY + 1.56, gz - opts.normalZ * 0.56);
-    this.mirrorRimLight.intensity = 5.6;
+    // Sync mirrorRimPos directly in front of the ghost's face (towards mirror)
+    this.mirrorRimPos.set(gx - opts.normalX * 0.56, floorY + 1.56, gz - opts.normalZ * 0.56);
     this.mirrorBehindUntilMs = performance.now() + (opts.durationMs ?? 5_800);
     this.mirrorOnTurnedAround = opts.onTurnedAround ?? null;
     return { x: gx, y: floorY + 1.55, z: gz };
@@ -640,12 +656,9 @@ export class HorrorMonsterView {
     this.activeHaunt = null;
     this.hauntGroup.visible = false;
     this.hauntLaptop.visible = false;
-    this.hauntFaceLight.intensity = 0;
-    this.hauntLaptopLight.intensity = 0;
-    if (this.hauntRig?.eyeLight) this.hauntRig.eyeLight.intensity = 0;
     this.mirrorEntityGroup.visible = false;
-    this.mirrorRimLight.intensity = 0;
-    if (this.mirrorRig?.eyeLight) this.mirrorRig.eyeLight.intensity = 0;
+    this.eyeGlowLight.intensity = 0;
+    this.effectRimLight.intensity = 0;
     this.mirrorBehindUntilMs = 0;
     this.mirrorOnTurnedAround = null;
   }
@@ -739,12 +752,16 @@ export class HorrorMonsterView {
     const now = performance.now();
     this.animClock += dtSec;
 
+    // Reset shared lights cleanly; active clone below claims them without allocating or toggling shader light count!
+    this.eyeGlowLight.intensity = 0;
+    this.effectRimLight.intensity = 0;
+
     // 1. Jumpscare close-up face lunge right in front of the camera!
     if (now < this.jumpscareActiveUntil && this.mainAsset) {
-      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-      forward.y = 0;
-      if (forward.lengthSq() < 1e-4) forward.set(0, 0, -1);
-      forward.normalize();
+      this.tmpCamFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      this.tmpCamFwd.y = 0;
+      if (this.tmpCamFwd.lengthSq() < 1e-4) this.tmpCamFwd.set(0, 0, -1);
+      this.tmpCamFwd.normalize();
 
       const lungeDist = this.jumpscareMode === 'catch' ? 0.64 : 0.88;
       const jitterX = Math.sin(this.animClock * 56) * 0.028;
@@ -752,23 +769,23 @@ export class HorrorMonsterView {
 
       this.mainGroup.visible = true;
       this.mainGroup.position.set(
-        camera.position.x + forward.x * lungeDist + jitterX,
+        camera.position.x + this.tmpCamFwd.x * lungeDist + jitterX,
         camera.position.y - 1.56 + jitterY,
-        camera.position.z + forward.z * lungeDist,
+        camera.position.z + this.tmpCamFwd.z * lungeDist,
       );
-      this.mainGroup.rotation.y = Math.atan2(-(-forward.x), -(-forward.z));
+      this.mainGroup.rotation.y = Math.atan2(this.tmpCamFwd.x, this.tmpCamFwd.z);
 
-      this.jumpscareLight.position.set(
-        camera.position.x + forward.x * 0.25,
+      this.effectRimLight.color.setHex(0xd8e2f5);
+      this.effectRimLight.distance = 2.8;
+      this.effectRimLight.position.set(
+        camera.position.x + this.tmpCamFwd.x * 0.25,
         camera.position.y + 0.04,
-        camera.position.z + forward.z * 0.25,
+        camera.position.z + this.tmpCamFwd.z * 0.25,
       );
-      this.jumpscareLight.intensity = 1.15 + Math.sin(this.animClock * 48) * 0.35;
+      this.effectRimLight.intensity = 1.15 + Math.sin(this.animClock * 48) * 0.35;
       if (this.mainRig) this.poseDemonSkeleton(this.mainRig.bones, this.animClock, 'CATCH', 0, true);
       return;
     }
-
-    this.jumpscareLight.intensity = 0;
 
     // 2a. Active smooth showcase movement path (real world displacement every frame!)
     if (this.showcasePath && this.lastSnap) {
@@ -843,10 +860,24 @@ export class HorrorMonsterView {
         this.mainRig,
         this.mainGroup,
         isEnraged,
-        this.lastSnap.state === 'CHASE' || this.lastSnap.state === 'POUNDING',
+        this.lastSnap.state === 'CHASE' ||
+          this.lastSnap.state === 'POUNDING' ||
+          this.lastSnap.state === 'PEEKING',
+        true,
       );
-    } else if (this.mainRig?.eyeLight) {
-      this.mainRig.eyeLight.intensity = 0;
+      if (this.lastSnap.state === 'PEEKING' || this.lastSnap.state === 'FLEEING') {
+        // Subtle cool silhouette rim light so the distant white-shroud watcher & fleeing dash stay crisp at 5-10m!
+        const gFwdX = -Math.sin(this.currentYaw);
+        const gFwdZ = -Math.cos(this.currentYaw);
+        this.effectRimLight.color.setHex(0xcad8f2);
+        this.effectRimLight.distance = 3.8;
+        this.effectRimLight.position.set(
+          this.currentPos.x + gFwdX * 0.65,
+          this.currentPos.y + 1.38,
+          this.currentPos.z + gFwdZ * 0.65,
+        );
+        this.effectRimLight.intensity = this.lastSnap.state === 'FLEEING' ? 1.85 : 1.55;
+      }
     }
 
     // 3. Multi-behavior 3D Haunting Apparition (Unseen Dart, Desk Frustrated, WC/Room Typing -> Turn & Smile!)
@@ -861,25 +892,22 @@ export class HorrorMonsterView {
     parentGroup: THREE.Group,
     enraged: boolean,
     intense: boolean,
+    claimEyeLight: boolean,
   ): void {
-    if (rig.eyeLight) {
-      if (!parentGroup.visible) {
-        rig.eyeLight.intensity = 0;
-      } else {
-        const baseInt = enraged ? 3.2 : intense ? 2.35 : 1.9;
-        rig.eyeLight.intensity = baseInt + Math.sin(this.animClock * (enraged || intense ? 16 : 6)) * 0.4;
-        rig.eyeLight.distance = enraged ? 6.8 : 5.6;
-        if (rig.bones.head) {
-          parentGroup.updateMatrixWorld(true);
-          rig.bones.head.getWorldPosition(this.tmpWorldPos);
-          const fwdX = -Math.sin(parentGroup.rotation.y) * 0.28;
-          const fwdZ = -Math.cos(parentGroup.rotation.y) * 0.28;
-          rig.eyeLight.position.set(
-            this.tmpWorldPos.x + fwdX,
-            this.tmpWorldPos.y + 0.14,
-            this.tmpWorldPos.z + fwdZ,
-          );
-        }
+    if (claimEyeLight && parentGroup.visible) {
+      const baseInt = enraged ? 3.2 : intense ? 2.35 : 1.9;
+      this.eyeGlowLight.intensity = baseInt + Math.sin(this.animClock * (enraged || intense ? 16 : 6)) * 0.4;
+      this.eyeGlowLight.distance = enraged ? 6.8 : 5.6;
+      if (rig.bones.head) {
+        parentGroup.updateMatrixWorld(true);
+        rig.bones.head.getWorldPosition(this.tmpWorldPos);
+        const fwdX = -Math.sin(parentGroup.rotation.y) * 0.28;
+        const fwdZ = -Math.cos(parentGroup.rotation.y) * 0.28;
+        this.eyeGlowLight.position.set(
+          this.tmpWorldPos.x + fwdX,
+          this.tmpWorldPos.y + 0.14,
+          this.tmpWorldPos.z + fwdZ,
+        );
       }
     }
     const eyeScale = enraged ? 0.074 + Math.sin(this.animClock * 16) * 0.008 : intense ? 0.066 : 0.058;
@@ -896,32 +924,31 @@ export class HorrorMonsterView {
   ): void {
     const h = this.activeHaunt;
     if (!h || !this.hauntRig) {
-      if (this.hauntRig?.eyeLight) this.hauntRig.eyeLight.intensity = 0;
-      this.hauntFaceLight.intensity = 0;
-      this.hauntLaptopLight.intensity = 0;
       return;
     }
 
     const baseY = HORROR_FLOOR_ELEVATION[h.opts.floor];
     const hFwdX = -Math.sin(h.curYaw);
     const hFwdZ = -Math.cos(h.curYaw);
-    this.hauntFaceLight.position.set(h.curX + hFwdX * 0.45, baseY + 1.32, h.curZ + hFwdZ * 0.45);
-    if (this.hauntLaptop.visible) {
-      this.hauntLaptop.getWorldPosition(this.tmpWorldPos);
-      this.hauntLaptopLight.position.set(this.tmpWorldPos.x, this.tmpWorldPos.y + 0.24, this.tmpWorldPos.z);
-      this.hauntLaptopLight.intensity = 1.35;
-    } else {
-      this.hauntLaptopLight.intensity = 0;
+    const claimEyeLight = this.eyeGlowLight.intensity <= 0.01;
+    if (this.effectRimLight.intensity <= 0.01) {
+      this.effectRimLight.color.setHex(
+        this.hauntLaptop.visible && h.phase !== 'TURN_SMILE' ? 0x9fd8ff : 0xd2dce8,
+      );
+      this.effectRimLight.distance = 3.2;
+      this.effectRimLight.position.set(h.curX + hFwdX * 0.45, baseY + 1.32, h.curZ + hFwdZ * 0.45);
+      this.effectRimLight.intensity =
+        h.phase === 'TURN_SMILE' ? 2.85 : h.opts.mode === 'DESK_FRUSTRATED' ? 1.45 : 1.25;
     }
 
-    const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    const camFlat = new THREE.Vector3(camFwd.x, 0, camFwd.z);
-    if (camFlat.lengthSq() > 1e-4) camFlat.normalize();
+    this.tmpCamFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    this.tmpCamFlat.set(this.tmpCamFwd.x, 0, this.tmpCamFwd.z);
+    if (this.tmpCamFlat.lengthSq() > 1e-4) this.tmpCamFlat.normalize();
 
     const toHauntX = h.curX - camera.position.x;
     const toHauntZ = h.curZ - camera.position.z;
     const dist = Math.hypot(toHauntX, toHauntZ);
-    const dot = dist > 0.05 ? (toHauntX * camFlat.x + toHauntZ * camFlat.z) / dist : 0;
+    const dot = dist > 0.05 ? (toHauntX * this.tmpCamFlat.x + toHauntZ * this.tmpCamFlat.z) / dist : 0;
 
     if (h.phase === 'WAITING_SPOT') {
       if (now >= h.expiresAtMs) {
@@ -936,12 +963,18 @@ export class HorrorMonsterView {
             ? 'TYPING_LAPTOP'
             : 'PEEKING';
       this.poseDemonSkeleton(this.hauntRig.bones, this.animClock, pose, 0, false);
-      this.updateCloneEyeGlow(this.hauntRig, this.hauntGroup, false, pose !== 'PEEKING');
+      this.updateCloneEyeGlow(this.hauntRig, this.hauntGroup, false, pose !== 'PEEKING', claimEyeLight);
 
-      // Player looks directly toward the unseen apparition -> trigger terrifying reaction!
-      const gazeDotThresh = flashlightOn ? 0.72 : 0.78;
-      const maxSpotDist = h.opts.mode === 'UNSEEN_DART' ? 10.5 : 8.2;
-      if (dist < maxSpotDist && dot > gazeDotThresh) {
+      // Player spots the distant apparition OR steps within minimum standoff -> immediately flee away!
+      const gazeDotThresh =
+        h.opts.mode === 'UNSEEN_DART'
+          ? Math.cos((HORROR_CONFIG.haunts.f1PeekSpotFovDeg * Math.PI) / 180)
+          : flashlightOn
+            ? 0.72
+            : 0.78;
+      const maxSpotDist = h.opts.mode === 'UNSEEN_DART' ? HORROR_CONFIG.haunts.f1PeekMaxDist : 8.2;
+      const tooClose = h.opts.mode === 'UNSEEN_DART' && dist <= HORROR_CONFIG.haunts.f1PeekRetreatDist;
+      if (tooClose || (dist < maxSpotDist && dot > gazeDotThresh)) {
         h.phase = 'FREEZE';
         h.phaseStartMs = now;
         h.startTurnYaw = h.curYaw;
@@ -960,16 +993,36 @@ export class HorrorMonsterView {
             ? 'DESK_FRUSTRATED'
             : 'TYPING_LAPTOP';
       this.poseDemonSkeleton(this.hauntRig.bones, this.animClock, freezePose, 0, false);
-      this.updateCloneEyeGlow(this.hauntRig, this.hauntGroup, false, true);
+      this.updateCloneEyeGlow(this.hauntRig, this.hauntGroup, false, true, claimEyeLight);
 
-      if (elapsed >= 300) {
+      const freezeBeatMs = h.opts.mode === 'UNSEEN_DART' ? 140 : 300;
+      if (elapsed >= freezeBeatMs) {
         if (h.opts.mode === 'UNSEEN_DART') {
           h.phase = 'FLEEING';
           h.phaseStartMs = now;
           h.fleeStartX = h.curX;
           h.fleeStartZ = h.curZ;
-          const fx = h.opts.fleeX ?? clampRoomX(h.curX + 2.0);
-          const fz = h.opts.fleeZ ?? clampRoomZ(h.curZ - 1.8);
+          // Guarantee flee target strictly moves AWAY from camera (never toward/past player!)
+          const curDist = Math.hypot(h.curX - camera.position.x, h.curZ - camera.position.z);
+          let fx = h.opts.fleeX;
+          let fz = h.opts.fleeZ;
+          if (
+            typeof fx !== 'number' ||
+            typeof fz !== 'number' ||
+            Math.hypot(fx - camera.position.x, fz - camera.position.z) <= curDist + 0.25
+          ) {
+            const away = this.computeAwayFleeTarget(
+              h.opts.floor,
+              h.curX,
+              h.curZ,
+              camera.position.x,
+              camera.position.z,
+            );
+            fx = away.x;
+            fz = away.z;
+            h.opts.fleeX = fx;
+            h.opts.fleeZ = fz;
+          }
           h.curYaw = Math.atan2(-(fx - h.curX), -(fz - h.curZ));
           this.hauntGroup.rotation.y = h.curYaw;
         } else {
@@ -977,7 +1030,6 @@ export class HorrorMonsterView {
           h.phase = 'TURN_SMILE';
           h.phaseStartMs = now;
           this.setRigSmileFace(this.hauntRig, true);
-          this.hauntFaceLight.intensity = 2.85;
           h.opts.onSmileTurn?.();
         }
       }
@@ -988,14 +1040,23 @@ export class HorrorMonsterView {
       const fx = h.opts.fleeX ?? clampRoomX(h.fleeStartX + 2.0);
       const fz = h.opts.fleeZ ?? clampRoomZ(h.fleeStartZ - 1.8);
       const totalDist = Math.max(0.5, Math.hypot(fx - h.fleeStartX, fz - h.fleeStartZ));
-      const fleeDurMs = Math.max(850, Math.min(1_650, (totalDist / 3.1) * 1_000));
+      const fleeDurMs = Math.max(
+        480,
+        Math.min(1_250, (totalDist / HORROR_CONFIG.haunts.f1PeekFleeSpeed) * 1_000),
+      );
       const t = Math.min(1, (now - h.phaseStartMs) / fleeDurMs);
       h.curX = h.fleeStartX + (fx - h.fleeStartX) * t;
       h.curZ = h.fleeStartZ + (fz - h.fleeStartZ) * t;
       this.hauntGroup.position.set(h.curX, baseY + Math.sin(this.animClock * 11) * 0.03, h.curZ);
       this.hauntGroup.rotation.y = h.curYaw;
-      this.poseDemonSkeleton(this.hauntRig.bones, this.animClock, 'FLEEING', 3.4, false);
-      this.updateCloneEyeGlow(this.hauntRig, this.hauntGroup, false, true);
+      this.poseDemonSkeleton(
+        this.hauntRig.bones,
+        this.animClock,
+        'FLEEING',
+        HORROR_CONFIG.haunts.f1PeekFleeSpeed,
+        false,
+      );
+      this.updateCloneEyeGlow(this.hauntRig, this.hauntGroup, false, true, claimEyeLight);
 
       if (t >= 1) {
         const onVanished = h.opts.onVanished;
@@ -1018,7 +1079,7 @@ export class HorrorMonsterView {
       // Keep laptop stationary on desk/lap relative to world? Keep it right beside her while she twists to smile!
       this.hauntLaptop.rotation.y = -dYaw * smoothT;
       this.poseDemonSkeleton(this.hauntRig.bones, this.animClock, 'TURN_SMILE', 0, true);
-      this.updateCloneEyeGlow(this.hauntRig, this.hauntGroup, true, true);
+      this.updateCloneEyeGlow(this.hauntRig, this.hauntGroup, true, true, claimEyeLight);
 
       // Hold the sinister red-eyed smile for 3.2s (gives full dread before vanishing abruptly!)
       if (elapsed >= 3_200) {
@@ -1035,23 +1096,16 @@ export class HorrorMonsterView {
     this.hauntGroup.visible = false;
     this.hauntLaptop.visible = false;
     this.hauntLaptop.rotation.y = 0;
-    this.hauntFaceLight.intensity = 0;
-    this.hauntLaptopLight.intensity = 0;
-    if (this.hauntRig?.eyeLight) this.hauntRig.eyeLight.intensity = 0;
     this.setRigSmileFace(this.hauntRig, false);
   }
 
   private updateMirrorBehind(now: number, camera: THREE.PerspectiveCamera): void {
     if (!this.mirrorEntityGroup.visible || !this.mirrorRig) {
-      if (this.mirrorRig?.eyeLight) this.mirrorRig.eyeLight.intensity = 0;
-      this.mirrorRimLight.intensity = 0;
       return;
     }
 
     if (now >= this.mirrorBehindUntilMs) {
       this.mirrorEntityGroup.visible = false;
-      this.mirrorRimLight.intensity = 0;
-      if (this.mirrorRig.eyeLight) this.mirrorRig.eyeLight.intensity = 0;
       this.setRigSmileFace(this.mirrorRig, false, false);
       this.mirrorBehindUntilMs = 0;
       this.mirrorOnTurnedAround = null;
@@ -1060,22 +1114,30 @@ export class HorrorMonsterView {
 
     // Animate eerie looming crooked-neck smile behind player's shoulder!
     this.poseDemonSkeleton(this.mirrorRig.bones, this.animClock, 'MIRROR_BEHIND', 0, true);
-    this.updateCloneEyeGlow(this.mirrorRig, this.mirrorEntityGroup, true, true);
+    this.updateCloneEyeGlow(
+      this.mirrorRig,
+      this.mirrorEntityGroup,
+      true,
+      true,
+      this.eyeGlowLight.intensity <= 0.01,
+    );
+    this.effectRimLight.color.setHex(0xf2e4ee);
+    this.effectRimLight.distance = 4.4;
+    this.effectRimLight.position.copy(this.mirrorRimPos);
+    this.effectRimLight.intensity = 5.2;
 
     // Check if player spun around to look behind their back -> INSTANT VANISH!
-    const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    const camFlat = new THREE.Vector3(camFwd.x, 0, camFwd.z);
-    if (camFlat.lengthSq() > 1e-4) camFlat.normalize();
+    this.tmpCamFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    this.tmpCamFlat.set(this.tmpCamFwd.x, 0, this.tmpCamFwd.z);
+    if (this.tmpCamFlat.lengthSq() > 1e-4) this.tmpCamFlat.normalize();
     const dx = this.mirrorEntityGroup.position.x - camera.position.x;
     const dz = this.mirrorEntityGroup.position.z - camera.position.z;
     const dist = Math.hypot(dx, dz);
     if (dist > 0.1) {
-      const dot = (dx * camFlat.x + dz * camFlat.z) / dist;
+      const dot = (dx * this.tmpCamFlat.x + dz * this.tmpCamFlat.z) / dist;
       if (dot > 0.36) {
         const cb = this.mirrorOnTurnedAround;
         this.mirrorEntityGroup.visible = false;
-        this.mirrorRimLight.intensity = 0;
-        if (this.mirrorRig.eyeLight) this.mirrorRig.eyeLight.intensity = 0;
         this.setRigSmileFace(this.mirrorRig, false, false);
         this.mirrorBehindUntilMs = 0;
         this.mirrorOnTurnedAround = null;
@@ -1244,13 +1306,10 @@ export class HorrorMonsterView {
     this.scene.remove(this.mainGroup);
     this.scene.remove(this.hauntGroup);
     this.scene.remove(this.mirrorEntityGroup);
-    this.scene.remove(this.hauntFaceLight);
-    this.scene.remove(this.hauntLaptopLight);
-    this.scene.remove(this.mirrorRimLight);
-    this.scene.remove(this.jumpscareLight);
-    if (this.mainRig?.eyeLight) this.scene.remove(this.mainRig.eyeLight);
-    if (this.hauntRig?.eyeLight) this.scene.remove(this.hauntRig.eyeLight);
-    if (this.mirrorRig?.eyeLight) this.scene.remove(this.mirrorRig.eyeLight);
+    this.scene.remove(this.eyeGlowLight);
+    this.scene.remove(this.effectRimLight);
+    this.eyeGlowLight.dispose();
+    this.effectRimLight.dispose();
     this.mainGroup.clear();
     this.hauntGroup.clear();
     this.mirrorEntityGroup.clear();
