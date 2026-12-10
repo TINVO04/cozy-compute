@@ -5,10 +5,16 @@ import type Phaser from 'phaser';
  * (buttons, panels, modals, chat) floating above the Phaser canvas never leak
  * through and hijack the UI interaction.
  */
-export function isCanvasPointerEvent(scene: Phaser.Scene, pointer?: Phaser.Input.Pointer): boolean {
-  if (typeof document !== 'undefined' && document.querySelector('.backdrop')) return false;
+export function isCanvasPointerEvent(
+  scene: Phaser.Scene | undefined,
+  pointer?: Phaser.Input.Pointer,
+): boolean {
+  if (typeof document !== 'undefined') {
+    if (document.querySelector('.backdrop')) return false;
+    if (document.pointerLockElement) return false;
+  }
   const target = pointer?.event?.target;
-  const canvas = scene.game?.canvas;
+  const canvas = scene?.game?.canvas;
   if (target && canvas && target !== canvas) return false;
   return true;
 }
@@ -42,6 +48,10 @@ export function onPrimaryPointerDown(
 ): void {
   obj.on('pointerdown', (pointer?: Phaser.Input.Pointer) => {
     if (isRightClickPointer(pointer)) return;
+    // Block real mouse/touch pointer events whenever a modal .backdrop or 3D pointer lock is active,
+    // or when the click originated on a floating React overlay / 3D canvas above Phaser.
+    // Programmatic `hit.emit('pointerdown')` calls pass `pointer === undefined` and stay allowed.
+    if (pointer && !isCanvasPointerEvent(obj.scene, pointer)) return;
     handler(pointer);
   });
 }

@@ -100,4 +100,51 @@ describe('right-click guards (isRightClickPointer / isPrimaryCanvasPointerEvent 
     cb(undefined);
     expect(handler).toHaveBeenCalledTimes(2);
   });
+
+  it('onPrimaryPointerDown blocks real clicks when a modal .backdrop or 3D pointerLockElement is active', () => {
+    const canvas = { tagName: 'CANVAS' };
+    const listeners = new Map<string, (pointer?: Phaser.Input.Pointer) => void>();
+    const fakeObj = {
+      scene: { game: { canvas } },
+      on: (event: string, cb: (pointer?: Phaser.Input.Pointer) => void) => {
+        listeners.set(event, cb);
+        return fakeObj;
+      },
+    } as unknown as Phaser.GameObjects.GameObject;
+
+    const handler = vi.fn();
+    onPrimaryPointerDown(fakeObj, handler);
+    const cb = listeners.get('pointerdown')!;
+
+    // 1. CyberNet / Modal .backdrop active -> MUST NOT fire underlying Phaser station!
+    (globalThis as { document?: unknown }).document = {
+      querySelector: (sel: string) => (sel === '.backdrop' ? {} : null),
+      pointerLockElement: null,
+    };
+    cb({ rightButtonDown: () => false, event: { target: canvas } } as unknown as Phaser.Input.Pointer);
+    expect(handler).not.toHaveBeenCalled();
+
+    // 2. 3D Pointer Lock active (VALORANT FPS) -> MUST NOT fire underlying Phaser station!
+    (globalThis as { document?: unknown }).document = {
+      querySelector: () => null,
+      pointerLockElement: { tagName: 'CANVAS' },
+    };
+    cb({ rightButtonDown: () => false, event: { target: canvas } } as unknown as Phaser.Input.Pointer);
+    expect(handler).not.toHaveBeenCalled();
+
+    // 3. Click on floating React overlay / 3D canvas above Phaser -> blocked!
+    (globalThis as { document?: unknown }).document = {
+      querySelector: () => null,
+      pointerLockElement: null,
+    };
+    cb({
+      rightButtonDown: () => false,
+      event: { target: { tagName: 'CANVAS' } },
+    } as unknown as Phaser.Input.Pointer);
+    expect(handler).not.toHaveBeenCalled();
+
+    // 4. Genuine direct click on Phaser canvas with no modal -> allowed!
+    cb({ rightButtonDown: () => false, event: { target: canvas } } as unknown as Phaser.Input.Pointer);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
 });

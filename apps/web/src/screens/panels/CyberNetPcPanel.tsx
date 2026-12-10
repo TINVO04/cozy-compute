@@ -4,6 +4,8 @@ import {
   Crosshair,
   Globe,
   HardDrive,
+  Maximize2,
+  Minimize2,
   Minus,
   Music,
   Power,
@@ -20,6 +22,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { type Me } from '../../lib/api';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
@@ -266,6 +269,7 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
   const [orderCart, setOrderCart] = useState<Record<string, number>>({});
   const [orderNote, setOrderNote] = useState('');
   const [csmMinimized, setCsmMinimized] = useState(false);
+  const [monitorFullscreen, setMonitorFullscreen] = useState(false);
 
   const orderTimersRef = useRef<number[]>([]);
 
@@ -289,21 +293,28 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
     };
   }, []);
 
-  // Suspend background Phaser render loop while CyberNet PC is open so 3D games get 100% GPU/CPU budget
+  // Suspend background Phaser render loop AND disable Phaser DOM input while CyberNet PC is open
+  // so 3D games get 100% GPU/CPU budget and clicks/keys never leak to the CyberNet room canvas behind!
   useEffect(() => {
     let cancelled = false;
-    let sleptGame: { loop?: { sleep: () => void; wake: () => void } } | null = null;
+    let sleptGame: {
+      loop?: { sleep: () => void; wake: () => void };
+      input?: { enabled: boolean };
+    } | null = null;
     void import('../../game/GameCanvas').then((mod) => {
       if (cancelled) return;
-      if (mod.game?.loop) {
+      if (mod.game) {
         sleptGame = mod.game;
-        mod.game.loop.sleep();
+        if (mod.game.input) mod.game.input.enabled = false;
+        mod.game.loop?.sleep();
       }
     });
     return () => {
       cancelled = true;
+      if (sleptGame?.input) sleptGame.input.enabled = true;
       sleptGame?.loop?.wake();
       void import('../../game/GameCanvas').then((mod) => {
+        if (mod.game?.input) mod.game.input.enabled = true;
         mod.game?.loop?.wake();
       });
     };
@@ -487,14 +498,16 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
     );
   }, [searchQuery]);
 
-  return (
+  const content = (
     <div
-      className="backdrop cn-backdrop"
+      className={`backdrop cn-backdrop ${monitorFullscreen ? 'is-fullscreen' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="Màn Hình Máy Tính Windows 11 Cyber HNT"
+      onMouseDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
-      <div className="cn-monitor-shell">
+      <div className={`cn-monitor-shell ${monitorFullscreen ? 'is-fullscreen' : ''}`}>
         {/* Top Monitor Hardware Bezel */}
         <div className="cn-monitor-bezel">
           <div className="cn-bezel-left">
@@ -507,6 +520,19 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
             <span className="cn-bezel-ping">
               {turboMode ? 'ROG TURBO 360Hz · ' : ''}FPT FIBER 1Gbps · PING 4ms
             </span>
+            <button
+              type="button"
+              className="cn-bezel-fs-btn"
+              onClick={() => {
+                play('click');
+                setMonitorFullscreen((v) => !v);
+              }}
+              title={monitorFullscreen ? 'Thu gọn khung màn hình' : 'Phóng to màn hình toàn bộ'}
+              aria-label={monitorFullscreen ? 'Thu gọn khung màn hình' : 'Phóng to màn hình toàn bộ'}
+            >
+              {monitorFullscreen ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+              <span>{monitorFullscreen ? 'Thu gọn' : 'Toàn màn hình'}</span>
+            </button>
             <button
               type="button"
               className="cn-power-exit"
@@ -1031,6 +1057,8 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }
 
 function DraggableWindow({

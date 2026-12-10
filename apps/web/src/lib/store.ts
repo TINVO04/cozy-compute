@@ -520,7 +520,11 @@ export const useUi = create<UiState>((set, get) => ({
   setMyUserId: (myUserId) => set({ myUserId }),
   toast: (t) => {
     const id = nextId++;
-    set((s) => ({ toasts: [...s.toasts.slice(-3), { ...t, id }] }));
+    set((s) => {
+      // Deduplicate identical active toasts (e.g. rapid double triggers) instead of stacking copies
+      const filtered = s.toasts.filter((x) => !(x.title === t.title && x.body === t.body));
+      return { toasts: [...filtered.slice(-3), { ...t, id }] };
+    });
     setTimeout(
       () => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })),
       t.kind === 'error' ? 6000 : 4000,
