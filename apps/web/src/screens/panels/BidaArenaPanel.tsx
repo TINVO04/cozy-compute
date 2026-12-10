@@ -1384,7 +1384,8 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
     ) => {
       if (!net.isConnected()) return;
       const now = performance.now();
-      if (now - lastAimSentAtRef.current < 50) return;
+      // Server `ws.bida.aim` refills at 15/sec; 80ms (~12.5 Hz) prevents continuous mobile fine-aim drags from rate-limiting.
+      if (now - lastAimSentAtRef.current < 80) return;
       lastAimSentAtRef.current = now;
       net.send('bida:aim', {
         tableId,

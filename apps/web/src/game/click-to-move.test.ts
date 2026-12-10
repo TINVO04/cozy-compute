@@ -1,6 +1,13 @@
 import { PLAYER_SPEED, stepMovement, type Rect } from '@cozy/game-data';
 import { describe, expect, it } from 'vitest';
-import { ClickToMoveController, directionFromDelta, type ClickMoveWorld, type Point } from './click-to-move';
+import {
+  ClickToMoveController,
+  directionFromAnalogStick,
+  directionFromDelta,
+  type ClickMoveWorld,
+  type Point,
+} from './click-to-move';
+import { InputSendPacer } from './movement-prediction';
 
 function simulateTrip(
   controller: ClickToMoveController,
@@ -191,5 +198,83 @@ describe('directionFromDelta', () => {
     expect(directionFromDelta(-30, -30)).toEqual({ x: -1, y: -1 }); // NW
     expect(directionFromDelta(0, -40)).toEqual({ x: 0, y: -1 }); // N
     expect(directionFromDelta(30, -30)).toEqual({ x: 1, y: -1 }); // NE
+  });
+});
+
+describe('directionFromAnalogStick & InputSendPacer (mobile anti-spam protection)', () => {
+  it('quantizes continuous analog thumb jitter to identical discrete directions with 0 extra changes', () => {
+    let prev = { x: 0, y: 0 };
+    let changes = 0;
+    // Simulate 120Hz mobile touch hold pointing roughly East with tiny sub-pixel thumb jitter
+    for (let i = 0; i < 240; i++) {
+      const angle = Math.sin(i * 0.7) * 0.12; // ±6.8° micro-tremor around East
+      const mag = 0.72 + Math.cos(i * 0.5) * 0.08;
+      const next = directionFromAnalogStick(Math.cos(angle) * mag, Math.sin(angle) * mag, prev);
+      if (next.x !== prev.x || next.y !== prev.y) changes++;
+      prev = next;
+    }
+    expect(prev).toEqual({ x: 1, y: 0 });
+    expect(changes).toBe(1); // Only the initial start from idle!
+  });
+
+  it('prevents sector oscillation when resting thumb right on the 22.5° boundary', () => {
+    let prev = directionFromAnalogStick(1, 0, { x: 0, y: 0 });
+    expect(prev).toEqual({ x: 1, y: 0 });
+    // Oscillate between 21° and 24° (crossing 22.5° every frame)
+    let changes = 0;
+    for (let i = 0; i < 60; i++) {
+      const deg = i % 2 === 0 ? 21 : 24;
+      const rad = (deg * Math.PI) / 180;
+      const next = directionFromAnalogStick(Math.cos(rad) * 0.9, Math.sin(rad) * 0.9, prev);
+      if (next.x !== prev.x || next.y !== prev.y) changes++;
+      prev = next;
+    }
+    expect(changes).toBe(0);
+    // Intentionally turning past 28.5° (e.g., 34°) switches cleanly to SE
+    const turned = directionFromAnalogStick(
+      Math.cos((34 * Math.PI) / 180),
+      Math.sin((34 * Math.PI) / 180),
+      prev,
+    );
+    expect(turned).toEqual({ x: 1, y: 1 });
+  });
+
+  it('immediately walks on light push past deadzone (preventing server Math.round(0.25) === 0 desync)', () => {
+    expect(directionFromAnalogStick(0.25, 0, { x: 0, y: 0 })).toEqual({ x: 1, y: 0 });
+    expect(directionFromAnalogStick(0.1, 0, { x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+  });
+
+  it('caps sustained 120Hz circular joystick swirls strictly below server ws.move (45 cap / 30/s) while keeping stops instant', () => {
+    const pacer = new InputSendPacer(10, 18, 0);
+    // Mirror exact server ws.move TokenBucket (capacity: 45, refillPerSec: 30)
+    let serverTokens = 45;
+    let serverLastMs = 0;
+    let totalSent = 0;
+    let serverRejected = 0;
+
+    // Simulate 10 full seconds at 120Hz (1,200 frames) spinning the joystick wildly every frame
+    let prev = { x: 0, y: 0 };
+    let lastSent = { x: 0, y: 0 };
+    for (let frame = 0; frame < 1200; frame++) {
+      const nowMs = frame * (1000 / 120);
+      const angle = frame * 0.85; // crosses a new 45° sector almost every single frame
+      const desired = directionFromAnalogStick(Math.cos(angle), Math.sin(angle), prev);
+      prev = desired;
+      const changed = desired.x !== lastSent.x || desired.y !== lastSent.y;
+      if (changed && pacer.tryConsume(nowMs, false)) {
+        lastSent = desired;
+        totalSent++;
+        serverTokens = Math.min(45, serverTokens + ((nowMs - serverLastMs) / 1000) * 30);
+        serverLastMs = nowMs;
+        if (serverTokens >= 1) serverTokens -= 1;
+        else serverRejected++;
+      }
+    }
+
+    expect(serverRejected).toBe(0); // NEVER trips server anti-spam!
+    expect(totalSent).toBeLessThanOrEqual(195); // <= 10 burst + 10s * 18/s
+    expect(totalSent).toBeGreaterThanOrEqual(170); // Still responsive (~18 turns/sec)
+    // Releasing controls (stop) ALWAYS sends immediately with 0ms delay even right after burst
+    expect(pacer.tryConsume(10_001, true)).toBe(true);
   });
 });

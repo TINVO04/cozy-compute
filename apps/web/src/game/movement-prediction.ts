@@ -90,3 +90,49 @@ export function smoothMovement(display: Position, before: Position, after: Posit
   }
   return { x: movedX + corrX, y: movedY + corrY };
 }
+
+/**
+ * Client-side token bucket pacing outbound `input` packets well below the server's
+ * `ws.move` anti-spam limit (`capacity: 45, refillPerSec: 30`). Normal keyboard / click
+ * turns consume from a 10-token burst with 0ms delay, while continuous high-refresh
+ * mobile joystick swirls stay capped at <= 18 msgs/sec so they can never trip rate limits.
+ * Stopping (`x=0, y=0`) always flushes immediately so releasing controls never feels slippery.
+ */
+export class InputSendPacer {
+  private tokens: number;
+  private lastRefillAt: number;
+
+  constructor(
+    private readonly capacity = 10,
+    private readonly refillPerSec = 18,
+    nowMs = 0,
+  ) {
+    this.tokens = capacity;
+    this.lastRefillAt = nowMs;
+  }
+
+  reset(nowMs = 0): void {
+    this.tokens = this.capacity;
+    this.lastRefillAt = nowMs;
+  }
+
+  tryConsume(nowMs: number, isStop: boolean): boolean {
+    if (nowMs > this.lastRefillAt) {
+      const elapsedSec = Math.min(2, (nowMs - this.lastRefillAt) / 1000);
+      this.tokens = Math.min(this.capacity, this.tokens + elapsedSec * this.refillPerSec);
+      this.lastRefillAt = nowMs;
+    } else if (nowMs < this.lastRefillAt) {
+      this.lastRefillAt = nowMs;
+    }
+
+    if (isStop) {
+      this.tokens = Math.max(-1, this.tokens - 1);
+      return true;
+    }
+    if (this.tokens >= 1) {
+      this.tokens -= 1;
+      return true;
+    }
+    return false;
+  }
+}
