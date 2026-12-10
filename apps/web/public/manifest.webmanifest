@@ -1,0 +1,22 @@
+{
+  "name": "Cozy Biên Hòa — Thế Giới Sống Động MMO",
+  "short_name": "Cozy Biên Hòa",
+  "description": "Thế giới nhập vai ấm cúng tại Biên Hòa: câu cá sông Đồng Nai, nông trại, Hang Ngọc, Võ đài, Bida H2S, CyberNet Esports và VietProDev 3D Ca Đêm.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "orientation": "landscape",
+  "background_color": "#1d1729",
+  "theme_color": "#4b3f8f",
+  "lang": "vi",
+  "categories": ["games", "entertainment", "social"],
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

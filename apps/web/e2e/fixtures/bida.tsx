@@ -6,6 +6,7 @@ import { net } from '../../src/game/net';
 import type { Me } from '../../src/lib/api';
 import { useUi } from '../../src/lib/store';
 import '../../src/styles.css';
+import '../../src/styles/mobile.css';
 
 const callbacks = new Map<string, Set<(data: unknown) => void>>();
 const sent: { type: string; data: unknown }[] = [];

@@ -165,8 +165,53 @@ export function GameCanvas() {
     };
 
     el.addEventListener('wheel', onWheel, { passive: false });
+
+    // Touch-only 2-finger pinch-to-zoom (strictly ignored for mouse/pen pointers -> 0 desktop impact)
+    const activeTouches = new Map<number, { x: number; y: number }>();
+    let lastPinchDist = 0;
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouches.size === 2) {
+        const [a, b] = Array.from(activeTouches.values());
+        lastPinchDist = Math.hypot(a!.x - b!.x, a!.y - b!.y);
+      }
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' || !activeTouches.has(e.pointerId)) return;
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouches.size !== 2) return;
+      if (document.querySelector('.backdrop') || document.querySelector('.panel')) return;
+      const [a, b] = Array.from(activeTouches.values());
+      const dist = Math.hypot(a!.x - b!.x, a!.y - b!.y);
+      if (lastPinchDist > 0) {
+        const delta = (dist - lastPinchDist) * 0.0045;
+        if (Math.abs(delta) > 0.008) {
+          useUi.getState().setZoom((z) => z + delta);
+          lastPinchDist = dist;
+        }
+      } else {
+        lastPinchDist = dist;
+      }
+    };
+    const onPointerUpOrCancel = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      activeTouches.delete(e.pointerId);
+      if (activeTouches.size < 2) lastPinchDist = 0;
+    };
+
+    el.addEventListener('pointerdown', onPointerDown, { passive: true });
+    el.addEventListener('pointermove', onPointerMove, { passive: true });
+    el.addEventListener('pointerup', onPointerUpOrCancel, { passive: true });
+    el.addEventListener('pointercancel', onPointerUpOrCancel, { passive: true });
+
     return () => {
       el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('pointerdown', onPointerDown);
+      el.removeEventListener('pointermove', onPointerMove);
+      el.removeEventListener('pointerup', onPointerUpOrCancel);
+      el.removeEventListener('pointercancel', onPointerUpOrCancel);
     };
   }, []);
 

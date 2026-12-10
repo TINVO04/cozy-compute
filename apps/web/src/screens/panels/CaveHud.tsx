@@ -58,6 +58,7 @@ import { swordIcon } from '../../art/items';
 import { useCave } from '../../game/cave-state';
 import { net } from '../../game/net';
 import { newIdempotencyKey } from '../../lib/api';
+import { triggerHaptic, useDevice } from '../../lib/device';
 import { qk } from '../../lib/queries';
 import { play } from '../../lib/sound';
 import { detectSkillPreset } from '../../lib/skill-keybinds';
@@ -433,6 +434,13 @@ export function CaveHud() {
   const skillKeybinds = useUi((s) => s.skillKeybinds);
   const connected = useUi((s) => s.connection === 'online');
   const reducedMotion = useUi((s) => s.reducedMotion);
+  const touchControlsActive = useDevice((s) => s.touchControlsActive);
+  const autoAttackTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (autoAttackTimerRef.current !== null) window.clearInterval(autoAttackTimerRef.current);
+    };
+  }, []);
 
   const [keybindOpen, setKeybindOpen] = useState(false);
   const [campSkillsExpanded, setCampSkillsExpanded] = useState(false);
@@ -1050,6 +1058,27 @@ export function CaveHud() {
                         : 'Đánh thường bằng kiếm đang trang bị (Space / F)'
                     }
                     onMouseDown={keepCanvasFocus}
+                    onPointerDown={(e) => {
+                      if (!touchControlsActive && e.pointerType !== 'touch') return;
+                      triggerHaptic(14);
+                      if (autoAttackTimerRef.current !== null)
+                        window.clearInterval(autoAttackTimerRef.current);
+                      autoAttackTimerRef.current = window.setInterval(() => {
+                        sendCaveAction({ action: 'attack' });
+                      }, 280);
+                    }}
+                    onPointerUp={() => {
+                      if (autoAttackTimerRef.current !== null) {
+                        window.clearInterval(autoAttackTimerRef.current);
+                        autoAttackTimerRef.current = null;
+                      }
+                    }}
+                    onPointerCancel={() => {
+                      if (autoAttackTimerRef.current !== null) {
+                        window.clearInterval(autoAttackTimerRef.current);
+                        autoAttackTimerRef.current = null;
+                      }
+                    }}
                     onClick={() => sendCaveAction({ action: 'attack' })}
                   >
                     <kbd>{fIsSkill ? 'Space' : 'F'}</kbd>

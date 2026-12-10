@@ -89,6 +89,8 @@ import { APT_TILE, paintApartment } from '../art/town';
 import { buildDetailedTown } from '../art/town-detail';
 import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
+import { useDevice } from '../lib/device';
+import { virtualInput } from '../lib/virtual-input';
 import {
   cleanupAtmosphere,
   ensureAtmosphereTextures,
@@ -230,7 +232,7 @@ export abstract class WorldScene extends Phaser.Scene {
       if (!this.layer && net.room) this.bindRoom(net.room);
     });
 
-    const onPointerDown = (pointer: Phaser.Input.Pointer) => {
+    const onPointerDown = (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
       if (!isCanvasPointerEvent(this, pointer)) return;
       if (useUi.getState().openModalCount === 0 && !document.querySelector('.backdrop')) {
         const active = document.activeElement;
@@ -244,7 +246,17 @@ export abstract class WorldScene extends Phaser.Scene {
           active.blur();
         }
       }
-      if (!isRightClickPointer(pointer)) return;
+      const evPointerType = (pointer.event as PointerEvent | undefined)?.pointerType;
+      const isTouchTapMove =
+        !isRightClickPointer(pointer) &&
+        evPointerType === 'touch' &&
+        useDevice.getState().touchControlsActive &&
+        useDevice.getState().tapToMove &&
+        !virtualInput.touchControlActive &&
+        (!currentlyOver || currentlyOver.length === 0) &&
+        this.scene.key !== 'cave' &&
+        this.scene.key !== 'martial';
+      if (!isRightClickPointer(pointer) && !isTouchTapMove) return;
       if (this.isWorldInputBlocked(true)) return;
       if (typing()) {
         (document.activeElement as HTMLElement | null)?.blur?.();
@@ -253,13 +265,15 @@ export abstract class WorldScene extends Phaser.Scene {
       const selfPos = this.getSelfPosition();
       if (!selfPos) return;
 
-      this.rightHold = {
-        active: true,
-        startedAt: performance.now(),
-        startScreen: { x: pointer.x, y: pointer.y },
-        screen: { x: pointer.x, y: pointer.y },
-        steering: false,
-      };
+      if (isRightClickPointer(pointer)) {
+        this.rightHold = {
+          active: true,
+          startedAt: performance.now(),
+          startScreen: { x: pointer.x, y: pointer.y },
+          screen: { x: pointer.x, y: pointer.y },
+          steering: false,
+        };
+      }
 
       const wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
       const res = this.clickToMove.setTarget(selfPos, { x: wp.x, y: wp.y }, this.getLayerWorldConfig());
@@ -479,6 +493,14 @@ export abstract class WorldScene extends Phaser.Scene {
         this.moveMarker?.clearTarget();
       }
       input = { x: kx, y: ky };
+    } else if (virtualInput.moveX !== 0 || virtualInput.moveY !== 0) {
+      this.rightHold.steering = false;
+      this.moveMarker?.clearHoldArrow();
+      if (this.clickToMove.isActive()) {
+        this.clickToMove.cancel();
+        this.moveMarker?.clearTarget();
+      }
+      input = { x: virtualInput.moveX, y: virtualInput.moveY };
     } else if (this.rightHold.active && this.rightHold.steering) {
       const selfPos = this.getSelfPosition();
       if (selfPos) {

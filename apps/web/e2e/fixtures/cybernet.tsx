@@ -5,6 +5,7 @@ import type { Me } from '../../src/lib/api';
 import { useUi } from '../../src/lib/store';
 import { CyberNetPcPanel } from '../../src/screens/panels/CyberNetPcPanel';
 import '../../src/styles.css';
+import '../../src/styles/mobile.css';
 
 useUi.setState({ muted: true, reducedMotion: false, cyberStation: 'VIP 01', cyberIntent: null });
 

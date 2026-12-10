@@ -1,5 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LandscapeGuard } from '../components/mobile/LandscapeGuard';
+import { useDevice } from '../lib/device';
 import {
   HORROR_CONFIG,
   type HorrorCompleteSummary,
@@ -31,12 +33,19 @@ import {
 } from './net-horror';
 import './horror.css';
 
-function detectUnsupportedMobile(): boolean {
-  if (typeof window === 'undefined') return false;
-  if (window.innerWidth < 768) return true;
-  const coarse = window.matchMedia?.('(pointer: coarse)')?.matches ?? false;
-  const fine = window.matchMedia?.('(pointer: fine)')?.matches ?? false;
-  return coarse && !fine;
+const FpsTouchControls = lazy(() => import('../components/mobile/FpsTouchControls'));
+
+function detectWebGLUnavailable(): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    if (!gl) return true;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 export default function HorrorCanvas({
@@ -54,7 +63,9 @@ export default function HorrorCanvas({
   const globalMuted = useUi((s) => s.muted);
   const defaultReduced = useUi((s) => s.reducedMotion);
 
-  const [isMobile, setIsMobile] = useState(() => detectUnsupportedMobile());
+  const [webglUnsupported] = useState(() => detectWebGLUnavailable());
+  const touchControlsActive = useDevice((s) => s.touchControlsActive);
+  const [touchCrouching, setTouchCrouching] = useState(false);
   const [previewCoop, setPreviewCoop] = useState(coopPreview);
   const containerRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<HorrorEngine | null>(null);
@@ -131,13 +142,6 @@ export default function HorrorCanvas({
     phase: snapshot?.phase,
   };
 
-  // Monitor viewport resize for mobile guard
-  useEffect(() => {
-    const onResize = () => setIsMobile(detectUnsupportedMobile());
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
   // Subscribe to Colyseus room attachment (also re-check net.room in case it attached before mount effect)
   useEffect(() => {
     if (isPreview) return;
@@ -168,7 +172,7 @@ export default function HorrorCanvas({
 
   // Mount & dispose the Three.js HorrorEngine cleanly
   useEffect(() => {
-    if (isMobile || !transport || !containerRef.current) return;
+    if (webglUnsupported || !transport || !containerRef.current) return;
     setSnapshot(null);
     setPrompt(null);
     setNotebookEntries([]);
@@ -412,7 +416,7 @@ export default function HorrorCanvas({
     };
     // Mount once per active room/transport; settings synchronize via dedicated effects below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMobile, transport, displayName]);
+  }, [webglUnsupported, transport, displayName]);
 
   // Synchronize live settings with running engine
   useEffect(() => {
@@ -571,7 +575,7 @@ export default function HorrorCanvas({
     setReplayMode(null);
   }, []);
 
-  if (isMobile) {
+  if (webglUnsupported) {
     return (
       <div className="horror-root">
         <MobileUnsupportedOverlay onReturnTown={onExitToTown} />
@@ -871,6 +875,43 @@ export default function HorrorCanvas({
           </div>
         </div>
       ) : null}
+      {!loading && !errorMsg && snapshot && !anyModalOpen && touchControlsActive ? (
+        <Suspense fallback={null}>
+          <FpsTouchControls
+            mode="horror"
+            promptLabel={prompt?.label ?? null}
+            boltUrgent={
+              snapshot.compass?.state === 'WARNING' ||
+              snapshot.compass?.state === 'POUNDING' ||
+              (snapshot.progress.roofDoorPoundRemainingMs ?? 0) > 0
+            }
+            flashlightOn={snapshot.player.flashlightOn}
+            spareBatteries={snapshot.player.spareBatteries}
+            phoneUnread={unreadCount}
+            crouching={touchCrouching}
+            isCoop={snapshot.lobby.mode === 'coop'}
+            isSpectating={Boolean(spectatingName)}
+            onInteract={() => engineRef.current?.triggerInteractNow()}
+            onBoltDoor={() => engineRef.current?.triggerBoltDoorNow()}
+            onToggleFlashlight={() => engineRef.current?.toggleFlashlightNow()}
+            onReloadBattery={() => engineRef.current?.reloadBatteryNow()}
+            onToggleCrouch={() => setTouchCrouching(engineRef.current?.toggleCrouchNow() ?? false)}
+            onTogglePhone={() => {
+              setPhoneOpen(true);
+              engineRef.current?.setPhoneOpen(true);
+              engineRef.current?.setInputEnabled(false);
+            }}
+            onToggleMenu={() => {
+              setPauseOpen(true);
+              engineRef.current?.setPaused(true);
+            }}
+            onQuickChat={(kind) => engineRef.current?.sendQuickChat(kind)}
+            onSpectateCycle={(dir) => engineRef.current?.cycleSpectator(dir)}
+          />
+        </Suspense>
+      ) : null}
+
+      <LandscapeGuard />
     </div>
   );
 }

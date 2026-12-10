@@ -5,8 +5,14 @@ import { BrowserRouter } from 'react-router';
 import { App } from './App';
 import { ApiError } from './lib/api';
 import { computeJitteredBackoff } from './lib/cooldown';
+import { initDeviceRuntime } from './lib/device';
+import { initMobileAudioUnlock } from './lib/sound';
 import './styles.css';
 import './screens/panels/panels-polish.css';
+import './styles/mobile.css';
+
+initDeviceRuntime();
+initMobileAudioUnlock();
 
 const client = new QueryClient({
   defaultOptions: {

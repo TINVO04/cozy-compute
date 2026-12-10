@@ -21,6 +21,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, CircleAlert, Coffee, Fish, Package, RotateCcw, Star, Waves, Zap } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, ApiError, num, type Me } from '../lib/api';
+import { triggerHaptic, useDevice } from '../lib/device';
 import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
 import { qk, useRefreshEconomy } from '../lib/queries';
@@ -196,6 +197,7 @@ export function FishingActivity() {
   useFishArt();
   const close = useUi((s) => s.setActivity);
   const setPanel = useUi((s) => s.setPanel);
+  const touchControlsActive = useDevice((s) => s.touchControlsActive);
   const refresh = useRefreshEconomy();
   const [phase, setPhaseState] = useState<FishPhase>({ kind: 'idle' });
   const [resultView, setResultView] = useState<'chibi' | 'illustration'>('chibi');
@@ -1230,6 +1232,12 @@ export function FishingActivity() {
     syncHoldingReelUi,
   ]);
 
+  useEffect(() => {
+    if (phase.kind === 'bite') {
+      triggerHaptic([35, 30, 55]);
+    }
+  }, [phase.kind]);
+
   const shadowTier: FishShadowTier | undefined =
     phase.kind === 'waiting' || phase.kind === 'bite' || phase.kind === 'reeling' || phase.kind === 'result'
       ? phase.shadowTier
@@ -1326,10 +1334,29 @@ export function FishingActivity() {
           <Button
             variant="primary"
             size="sm"
-            onClick={() => void cast(0)}
-            title="Nhấn nhanh để thả gần, hoặc giữ phím Space để ngắm quăng xa"
+            className="fish-reel-btn"
+            onClick={() => {
+              if (!touchControlsActive) void cast(0);
+            }}
+            onPointerDown={(e) => {
+              if (e.pointerType === 'touch' || touchControlsActive) {
+                e.preventDefault();
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+                startCastCharge();
+              }
+            }}
+            onPointerUp={(e) => {
+              if (e.pointerType === 'touch' || touchControlsActive) {
+                releaseCastCharge();
+              }
+            }}
+            onPointerCancel={() => {
+              if (touchControlsActive) cancelCastCharge();
+            }}
+            title="Nhấn nhanh để thả gần, hoặc giữ để ngắm quăng xa"
           >
-            🎣 Quăng cần <span className="kbd">Giữ Space</span>
+            🎣 {touchControlsActive ? 'Chạm / Giữ Quăng cần' : 'Quăng cần'}{' '}
+            <span className="kbd">Giữ Space</span>
           </Button>
           <Button
             variant="ghost"
@@ -1413,7 +1440,7 @@ export function FishingActivity() {
           </span>
           <button
             type="button"
-            className="fishing-mash-btn"
+            className="fishing-mash-btn fish-reel-btn"
             onClick={hookFish}
             style={{ animation: 'pulse 0.5s infinite' }}
           >
@@ -1440,7 +1467,8 @@ export function FishingActivity() {
                 gap: 6,
               }}
             >
-              <Zap size={16} /> GIẰNG CO! ẤN SPACE LIÊN TỤC!
+              <Zap size={16} />{' '}
+              {touchControlsActive ? 'GIẰNG CO! CHẠM LIÊN TỤC!' : 'GIẰNG CO! ẤN SPACE LIÊN TỤC!'}
             </span>
             <span style={{ fontSize: 12, fontWeight: 700, color: '#38bdf8' }}>
               {Math.round(phase.mashProgress)}%
@@ -1452,7 +1480,7 @@ export function FishingActivity() {
               style={{ width: `${Math.min(100, Math.max(0, phase.mashProgress))}%` }}
             />
           </div>
-          <button type="button" className="fishing-mash-btn" onClick={mashReel}>
+          <button type="button" className="fishing-mash-btn fish-reel-btn" onClick={mashReel}>
             ⚡ GIẬT DÂY!{' '}
             <span className="kbd" style={{ background: 'rgba(0,0,0,0.3)', color: '#fff' }}>
               Space
@@ -1511,8 +1539,12 @@ export function FishingActivity() {
               }}
             >
               {phase.segmentState === 'surge'
-                ? '🔴 CÁ GIÃY DỮ DỘI — NHẢ SPACE XẢ DÂY!'
-                : '🟢 CÁ ĐANG MỆT — GIỮ SPACE THU DÂY!'}
+                ? touchControlsActive
+                  ? '🔴 CÁ GIÃY DỮ DỘI — THẢ TAY XẢ DÂY!'
+                  : '🔴 CÁ GIÃY DỮ DỘI — NHẢ SPACE XẢ DÂY!'
+                : touchControlsActive
+                  ? '🟢 CÁ ĐANG MỆT — GIỮ NÚT THU DÂY!'
+                  : '🟢 CÁ ĐANG MỆT — GIỮ SPACE THU DÂY!'}
             </span>
             <span ref={progressLabelRef} style={{ fontSize: 12, fontWeight: 800, color: '#38bdf8' }} />
           </div>
@@ -1553,7 +1585,7 @@ export function FishingActivity() {
 
           <button
             type="button"
-            className="fishing-mash-btn"
+            className="fishing-mash-btn fish-reel-btn"
             style={{
               justifyContent: 'center',
               width: '100%',

@@ -105,6 +105,14 @@ class Net {
           this.scheduleRetry();
         }
       });
+      // iOS Safari bfcache / app-switch recovery: cleanly re-attach session without stranding offline
+      window.addEventListener('pageshow', (e) => {
+        if (e.persisted && !this.closedByUs && !this.room && session.get()) {
+          this.pausedForOfflineOrHidden = false;
+          this.retry = 0;
+          this.scheduleRetry();
+        }
+      });
     }
   }
 

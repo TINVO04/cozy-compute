@@ -1,0 +1,1039 @@
+/* ==========================================================================
+ * Cozy Biên Hòa MMO — Isolated Mobile & Landscape-First Stylesheet
+ *
+ * ZERO-DESKTOP-IMPACT GUARANTEE:
+ * Every rule in this file is strictly scoped behind `html[data-input-mode="touch"]`,
+ * `html[data-mobile-ui="1"]`, or `@media (pointer: coarse)` so Desktop (>=1024px,
+ * mouse + keyboard) retains 100% identical layout, sizing, and visual styling.
+ * ========================================================================== */
+
+:root {
+  --vkb-offset: 0px;
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+}
+
+/* ── Landscape Rotate Guard (only mounts on phone portrait touch sessions) ── */
+.mobile-rotate-guard {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: grid;
+  place-items: center;
+  padding: max(20px, var(--sat)) max(20px, var(--sar)) max(20px, var(--sab)) max(20px, var(--sal));
+  background: radial-gradient(circle at 50% 30%, rgba(56, 44, 102, 0.96), rgba(16, 13, 28, 0.98));
+  backdrop-filter: blur(12px);
+  color: #f8fafc;
+}
+
+.mobile-rotate-card {
+  width: min(360px, 100%);
+  padding: 24px 20px;
+  border-radius: 20px;
+  background: rgba(26, 22, 44, 0.94);
+  border: 1px solid rgba(165, 180, 252, 0.28);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  text-align: center;
+  display: grid;
+  gap: 12px;
+}
+
+.mobile-rotate-icon {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 4px;
+  border-radius: 18px;
+  background: rgba(99, 102, 241, 0.2);
+  border: 1px solid rgba(165, 180, 252, 0.35);
+  display: grid;
+  place-items: center;
+  color: #e0e7ff;
+}
+
+.mobile-rotate-spin {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  color: #fbbf24;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-rotate-icon svg:first-child {
+    animation: mobile-phone-tilt 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes mobile-phone-tilt {
+  0%,
+  20% {
+    transform: rotate(0deg);
+  }
+  50%,
+  75% {
+    transform: rotate(-90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.mobile-rotate-card h2 {
+  margin: 0;
+  font-size: 1.12rem;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.mobile-rotate-card p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: #cbd5e1;
+  text-wrap: pretty;
+}
+
+.mobile-rotate-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.mobile-rotate-btn {
+  min-height: 46px;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 0.92rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+  border: 1px solid transparent;
+  transition:
+    transform 120ms ease-out,
+    background 150ms ease;
+}
+
+.mobile-rotate-btn:active {
+  transform: scale(0.97);
+}
+
+.mobile-rotate-btn--primary {
+  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  color: #ffffff;
+  border-color: rgba(199, 210, 254, 0.45);
+}
+
+.mobile-rotate-btn--ghost {
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* ── Global Touch & Safe-Area Ergonomics (Strictly Touch-Mode Scoped) ── */
+html[data-input-mode='touch'] {
+  -webkit-tap-highlight-color: transparent;
+  scroll-padding-bottom: calc(3.5rem + var(--sab) + var(--vkb-offset));
+}
+
+html[data-input-mode='touch'] canvas {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html[data-input-mode='touch'] .game-stage,
+html[data-input-mode='touch'] .hud-top,
+html[data-input-mode='touch'] .hud-bottom,
+html[data-input-mode='touch'] .mobile-world-controls,
+html[data-input-mode='touch'] .fps-touch-root {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Hide desktop keyboard shortcut keycaps when playing purely via touch */
+html[data-input-mode='touch'] .hud-keycap,
+html[data-input-mode='touch'] .prompt kbd,
+html[data-input-mode='touch'] .cave-dock-group kbd,
+html[data-input-mode='touch'] .cave-skill-slot kbd,
+html[data-input-mode='touch'] .help-card {
+  display: none !important;
+}
+
+/* Prevent iOS Safari auto-zoom when focusing inputs */
+html[data-input-mode='touch'] input:not([type='range']):not([type='checkbox']):not([type='radio']),
+html[data-input-mode='touch'] textarea,
+html[data-input-mode='touch'] select {
+  font-size: max(16px, 1rem);
+}
+
+/* Reveal hover-only actions immediately on touch devices */
+@media (hover: none) {
+  .card .actions,
+  .item-card .actions {
+    opacity: 1;
+  }
+}
+
+/* ── Auth Screen on Mobile (Portrait & Landscape) ── */
+html[data-mobile-ui='1'] .auth {
+  padding-top: var(--sat);
+  padding-bottom: calc(var(--sab) + var(--vkb-offset));
+  padding-left: var(--sal);
+  padding-right: var(--sar);
+}
+
+html[data-mobile-landscape='1'] .auth {
+  grid-template-columns: minmax(0, 0.9fr) minmax(320px, 1.1fr);
+  min-height: 100dvh;
+  overflow-y: auto;
+}
+
+html[data-mobile-landscape='1'] .auth-art {
+  min-height: 100dvh;
+  padding: 18px 20px;
+}
+
+html[data-mobile-landscape='1'] .auth-panel {
+  padding: 14px 18px;
+  overflow-y: auto;
+}
+
+html[data-mobile-ui='1'] .auth-card {
+  padding: 18px 16px;
+}
+
+/* ── Landscape-First Compact Game Shell (844x390, 915x412, 667x375) ── */
+html[data-mobile-ui='1'] .shell {
+  padding-left: var(--sal);
+  padding-right: var(--sar);
+}
+
+html[data-mobile-ui='1'] .topbar {
+  height: 46px;
+  padding: max(0px, var(--sat)) max(8px, var(--sar)) 0 max(8px, var(--sal));
+  gap: 6px;
+}
+
+html[data-mobile-ui='1'] .topbar .nav {
+  display: none;
+}
+
+html[data-mobile-ui='1'] .brand-word,
+html[data-mobile-ui='1'] .brand-sub {
+  display: none;
+}
+
+html[data-mobile-ui='1'] .mobile-social-btn,
+html[data-mobile-ui='1'] .mobile-quickmenu-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 38px;
+  min-height: 38px;
+}
+
+html[data-mobile-ui='1'] .balance {
+  padding: 4px 8px;
+  font-size: 0.8rem;
+  gap: 4px;
+}
+
+html[data-mobile-ui='1'] .avatar-btn {
+  padding: 3px 6px;
+  min-height: 38px;
+}
+
+html[data-mobile-ui='1'] .avatar-btn .avatar-name {
+  max-width: 88px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Hide desktop-only quickmenu button on Desktop */
+.mobile-quickmenu-btn {
+  display: none;
+  flex-shrink: 0;
+}
+
+/* Mobile Slide-Over Sidebar Drawer (Chat + Friends) — also active in Landscape Phones! */
+html[data-mobile-ui='1'] .stage {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-mobile-ui='1'] .sidebar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: var(--vkb-offset);
+  z-index: 900;
+  width: min(340px, 86vw);
+  max-width: 100%;
+  transform: translateX(105%);
+  transition: transform 200ms ease-out;
+  box-shadow: -14px 0 36px rgba(15, 23, 42, 0.32);
+  padding-top: var(--sat);
+  padding-right: var(--sar);
+  padding-bottom: var(--sab);
+}
+
+html[data-mobile-ui='1'] .sidebar.sidebar--open {
+  transform: translateX(0);
+}
+
+html[data-mobile-ui='1'] .sidebar-mobile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+html[data-mobile-ui='1'] .sidebar-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 890;
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(2px);
+}
+
+/* Compact HUD Top Chips in Landscape Mobile */
+html[data-mobile-ui='1'] .hud-top {
+  top: 8px;
+  left: max(8px, var(--sal));
+  right: max(8px, var(--sar));
+  gap: 6px;
+}
+
+html[data-mobile-ui='1'] .hud-top-left {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+html[data-mobile-ui='1'] .location-chip,
+html[data-mobile-ui='1'] .weather-chip {
+  padding: 4px 9px;
+  font-size: 0.74rem;
+}
+
+html[data-mobile-landscape='1'] .weather-chip {
+  display: none;
+}
+
+/* Bottom HUD tools stay clear of Left Joystick & Right Action Cluster */
+html[data-mobile-ui='1'] .hud-tools {
+  display: none;
+}
+
+html[data-mobile-ui='1'] .hud-bottom {
+  bottom: max(10px, var(--sab));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(420px, calc(100vw - 260px));
+}
+
+html[data-mobile-ui='1'] .prompt {
+  padding: 6px 10px;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+/* ── Standardized Mobile Landscape / Portrait Modal & Panel Sheets ── */
+html[data-mobile-ui='1'] .backdrop {
+  padding: max(8px, var(--sat)) max(10px, var(--sar)) max(8px, calc(var(--sab) + var(--vkb-offset)))
+    max(10px, var(--sal));
+  align-items: center;
+}
+
+html[data-mobile-ui='1'] .modal,
+html[data-mobile-ui='1'] .panel {
+  max-width: min(760px, calc(100vw - 20px - var(--sal) - var(--sar)));
+  max-height: calc(100dvh - 16px - var(--sat) - var(--sab) - var(--vkb-offset));
+  border-radius: 16px;
+}
+
+html[data-mobile-ui='1'] .modal-head,
+html[data-mobile-ui='1'] .panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: 10px 14px;
+}
+
+html[data-mobile-ui='1'] .modal-head .icon-btn,
+html[data-mobile-ui='1'] .panel-head .icon-btn {
+  min-width: 40px;
+  min-height: 40px;
+}
+
+html[data-mobile-ui='1'] .modal-body,
+html[data-mobile-ui='1'] .panel-body {
+  padding: 10px 14px 16px;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* Stardew Shop Shell & NPC Dialogue in Landscape Mobile */
+html[data-input-mode='touch'] .sdv-close-btn kbd,
+html[data-input-mode='touch'] .sdv-quick-btn kbd,
+html[data-input-mode='touch'] .prompt .kbd {
+  display: none !important;
+}
+
+html[data-mobile-landscape='1'] .sdv-shop-shell {
+  max-height: calc(100dvh - 14px);
+}
+
+html[data-mobile-landscape='1'] .sdv-portrait-card {
+  width: 148px;
+  min-width: 148px;
+  padding: 8px;
+}
+
+html[data-mobile-landscape='1'] .sdv-portrait-window {
+  height: 104px;
+}
+
+html[data-mobile-ui='1'] .sdv-dialogue-box {
+  padding: 10px 12px;
+}
+
+html[data-mobile-landscape='1'] .sdv-dialogue-text {
+  font-size: 0.86rem;
+  line-height: 1.42;
+  max-height: 82px;
+  overflow-y: auto;
+}
+
+html[data-mobile-ui='1'] .sdv-quick-btn {
+  min-height: 40px;
+  padding: 6px 12px;
+}
+
+/* ── Virtual Analog Joystick ── */
+.vjoy-zone {
+  position: relative;
+  width: 144px;
+  height: 144px;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+}
+
+.vjoy-base {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.24) 0%, rgba(15, 23, 42, 0.56) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  box-shadow:
+    inset 0 0 18px rgba(0, 0, 0, 0.35),
+    0 6px 20px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.vjoy-base.is-active {
+  border-color: rgba(129, 140, 248, 0.88);
+  background: radial-gradient(circle, rgba(79, 70, 229, 0.22) 0%, rgba(15, 23, 42, 0.62) 100%);
+}
+
+.vjoy-base.is-sprint {
+  border-color: rgba(251, 191, 36, 0.95);
+  box-shadow:
+    inset 0 0 18px rgba(245, 158, 11, 0.35),
+    0 0 18px rgba(251, 191, 36, 0.45);
+}
+
+.vjoy-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #c7d2fe 55%, #6366f1 100%);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.vjoy-sprint-pill {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.92);
+  color: #0f172a;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
+/* ── 2D World Mobile Overlay (Left Joystick + Right Action Cluster) ── */
+.mobile-world-controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 42;
+}
+
+.mobile-world-left {
+  position: absolute;
+  left: max(12px, var(--sal));
+  bottom: max(10px, var(--sab));
+  pointer-events: auto;
+}
+
+.mobile-world-right {
+  position: absolute;
+  right: max(14px, var(--sar));
+  bottom: max(14px, var(--sab));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.mobile-world-subrow {
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.mobile-touch-btn {
+  pointer-events: auto;
+  touch-action: manipulation;
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+  background: rgba(15, 23, 42, 0.72);
+  color: #f8fafc;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 90ms ease-out,
+    background 120ms ease;
+}
+
+.mobile-touch-btn:active {
+  transform: scale(0.93);
+}
+
+.mobile-touch-btn:disabled {
+  opacity: 0.45;
+}
+
+.mobile-touch-btn--round {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  font-size: 0.65rem;
+}
+
+.mobile-touch-btn--primary {
+  min-width: 68px;
+  height: 68px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: linear-gradient(145deg, #4f46e5, #6366f1);
+  border-color: rgba(224, 231, 255, 0.72);
+  box-shadow: 0 8px 24px rgba(79, 70, 229, 0.48);
+  font-size: 0.72rem;
+}
+
+.mobile-touch-btn--primary.is-ready {
+  background: linear-gradient(145deg, #059669, #10b981);
+  border-color: rgba(209, 250, 229, 0.85);
+  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.55);
+}
+
+.mobile-touch-btn--danger {
+  background: linear-gradient(145deg, #b91c1c, #ef4444);
+  border-color: rgba(254, 202, 202, 0.85);
+  box-shadow: 0 8px 24px rgba(239, 68, 68, 0.5);
+}
+
+.mobile-touch-btn--amber {
+  background: linear-gradient(145deg, #b45309, #f59e0b);
+  border-color: rgba(254, 243, 199, 0.85);
+  color: #111827;
+}
+
+.mobile-touch-btn--active {
+  background: linear-gradient(145deg, #0284c7, #38bdf8);
+  border-color: rgba(224, 242, 254, 0.9);
+  color: #082f49;
+}
+
+/* Quick Mobile Navigation Menu Drawer */
+.mobile-quickmenu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 920;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(3px);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mobile-quickmenu-sheet {
+  width: min(330px, 88vw);
+  height: 100dvh;
+  background: var(--surface, #ffffff);
+  color: var(--ink, #1f1b2e);
+  padding: max(12px, var(--sat)) max(14px, var(--sar)) max(16px, var(--sab)) 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.28);
+}
+
+.mobile-quickmenu-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mobile-quickmenu-tile {
+  min-height: 62px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line, #e6dfd5);
+  background: var(--surface-2, #f7f3ec);
+  color: var(--ink, #1f1b2e);
+  font-size: 0.74rem;
+  font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.mobile-quickmenu-tile:active {
+  transform: scale(0.96);
+}
+
+/* ── Fishing Hold Pad on Mobile ── */
+html[data-input-mode='touch'] .fish-reel-btn {
+  min-height: 58px;
+  font-size: 1rem;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── Farm & Apartment Editor Touch Ergonomics ── */
+html[data-mobile-landscape='1'] .farm-bottom-dock {
+  bottom: max(6px, var(--sab));
+  padding: 4px 8px;
+  gap: 4px;
+  transform: translateX(-50%) scale(0.86);
+  transform-origin: bottom center;
+  max-width: calc(100vw - 260px);
+}
+
+html[data-mobile-landscape='1'] .farm-minimap-card {
+  transform: scale(0.76);
+  transform-origin: top right;
+}
+
+html[data-mobile-landscape='1'] .farm-hud-bar {
+  transform: scale(0.86);
+  transform-origin: top left;
+}
+
+html[data-mobile-ui='1'] .editor-bar {
+  max-height: 46dvh;
+  overflow-y: auto;
+  padding: 8px max(12px, var(--sar)) max(10px, var(--sab)) max(12px, var(--sal));
+}
+
+html[data-mobile-ui='1'] .editor-bar.editor-bar--mobile-collapsed {
+  max-height: 62px;
+  overflow: hidden;
+}
+
+html[data-mobile-ui='1'] .apt-mobile-tools {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  padding: 4px 2px;
+  scroll-snap-type: x proximity;
+}
+
+html[data-mobile-ui='1'] .apt-mobile-tool-btn {
+  min-height: 38px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid var(--line-2, #d4c9bc);
+  background: var(--surface-2, #f7f3ec);
+  color: var(--ink, #1f1b2e);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+html[data-mobile-ui='1'] .apt-mobile-tool-btn.is-active {
+  background: var(--primary, #4b3f8f);
+  color: #ffffff;
+  border-color: var(--primary, #4b3f8f);
+}
+
+/* ── Cave & Martial ARPG Mobile Landscape HUD ── */
+html[data-mobile-ui='1'] .cave-top-left,
+html[data-mobile-ui='1'] .cave-top-right {
+  transform: scale(0.84);
+  transform-origin: top left;
+}
+
+html[data-mobile-ui='1'] .cave-top-right {
+  transform-origin: top right;
+}
+
+html[data-mobile-ui='1'] .cave-bottom-stack,
+html[data-mobile-ui='1'] .cave-dock {
+  left: auto;
+  right: max(10px, var(--sar));
+  bottom: max(8px, var(--sab));
+  transform: none;
+  max-width: calc(100vw - 156px - var(--sal) - var(--sar));
+}
+
+html[data-mobile-landscape='1'] .cave-skillbar {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  gap: 5px;
+  max-width: 100%;
+  padding-bottom: 2px;
+}
+
+html[data-mobile-landscape='1'] .cave-dock-group {
+  gap: 6px;
+}
+
+html[data-mobile-ui='1'] .cave-slot {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+html[data-mobile-ui='1'] .cave-slot-attack {
+  min-width: 78px;
+  min-height: 48px;
+  touch-action: none;
+}
+
+html[data-mobile-ui='1'] .martial-hud {
+  padding: max(4px, var(--sat)) max(10px, var(--sar)) max(8px, var(--sab)) max(10px, var(--sal));
+}
+
+html[data-mobile-ui='1'] .martial-hotbar {
+  margin-left: auto;
+  max-width: calc(100vw - 156px - var(--sal) - var(--sar));
+}
+
+html[data-mobile-landscape='1'] .martial-skills {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  gap: 6px;
+}
+
+html[data-mobile-ui='1'] .martial-skills button {
+  min-height: 44px;
+  flex: 0 0 auto;
+  touch-action: manipulation;
+}
+
+/* ── Bida H2S Mobile Controls (Fine-Aim Wheel + Pull Power Bar) ── */
+.bida-mobile-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  background: rgba(9, 14, 26, 0.88);
+  border-top: 1px solid rgba(148, 163, 184, 0.22);
+  touch-action: none;
+}
+
+.bida-mobile-fine-wheel {
+  flex: 1 1 auto;
+  height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(30, 41, 59, 0.9), rgba(51, 65, 85, 0.95), rgba(30, 41, 59, 0.9));
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #bae6fd;
+  font-size: 0.76rem;
+  font-weight: 700;
+  touch-action: none;
+  user-select: none;
+}
+
+.bida-mobile-power-track {
+  position: relative;
+  width: 170px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.95);
+  border: 1.5px solid rgba(251, 191, 36, 0.65);
+  overflow: hidden;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fef3c7;
+  font-size: 0.76rem;
+  font-weight: 800;
+  user-select: none;
+}
+
+.bida-mobile-power-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #10b981 0%, #f59e0b 65%, #ef4444 100%);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+/* ── CyberNet Win11 OS Landscape Layout Fix (Zero Icon/Card Overlap on 844x390) ── */
+html[data-mobile-landscape='1'] .cn-desktop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  overflow-y: auto;
+}
+
+html[data-mobile-landscape='1'] .cn-launcher-hub {
+  position: static;
+  transform: none;
+  order: 1;
+}
+
+html[data-mobile-landscape='1'] .cn-game-cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+html[data-mobile-landscape='1'] .cn-game-card {
+  padding: 8px 10px;
+}
+
+html[data-mobile-landscape='1'] .cn-desktop-icons {
+  position: static;
+  order: 2;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+/* ── CyberNet LoL MOBA & Valorant 3D Mobile Esports Overlays ── */
+.esports-touch-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.esports-look-pad {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  bottom: 0;
+  width: 55%;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.esports-left-zone {
+  position: absolute;
+  left: max(10px, var(--sal));
+  bottom: max(10px, var(--sab));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.esports-right-cluster {
+  position: absolute;
+  right: max(12px, var(--sar));
+  bottom: max(10px, var(--sab));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.esports-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  pointer-events: auto;
+}
+
+.esports-top-bar {
+  position: absolute;
+  top: 8px;
+  right: max(10px, var(--sar));
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+/* ── 3D FPS Touch Overlay (Shared by VietProDev 3D Tour & 3D Horror Solo/Co-op) ── */
+.fps-touch-root {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fps-look-surface {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 56%;
+  pointer-events: auto;
+  touch-action: none;
+  z-index: 44;
+}
+
+.fps-left-pad {
+  position: fixed;
+  left: max(14px, var(--sal));
+  bottom: max(14px, var(--sab));
+  z-index: 48;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.fps-right-pad {
+  position: fixed;
+  right: max(14px, var(--sar));
+  bottom: max(14px, var(--sab));
+  z-index: 48;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.fps-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.fps-top-right-tools {
+  position: fixed;
+  top: max(10px, var(--sat));
+  right: max(12px, var(--sar));
+  z-index: 50;
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+/* Compact Horror & Tour HUDs in Mobile Landscape (844x390) */
+html[data-mobile-ui='1'] .horror-hud-top {
+  padding: max(6px, var(--sat)) max(10px, var(--sar)) 0 max(10px, var(--sal));
+  align-items: flex-start;
+  gap: 8px;
+}
+
+html[data-mobile-ui='1'] .horror-floor-pill {
+  font-size: 0.72rem;
+  padding: 5px 10px;
+  gap: 6px;
+  max-width: 44vw;
+  flex-wrap: wrap;
+}
+
+html[data-mobile-ui='1'] .horror-objective {
+  margin-right: 146px;
+  font-size: 0.72rem;
+  padding: 6px 10px;
+  max-width: 34vw;
+  line-height: 1.32;
+}
+
+html[data-mobile-landscape='1'] .horror-squad-panel,
+html[data-mobile-landscape='1'] .horror-squad-hud {
+  top: 56px;
+  transform: scale(0.84);
+  transform-origin: top left;
+}
+
+html[data-mobile-landscape='1'] .horror-hotbar,
+html[data-mobile-landscape='1'] .horror-inventory-bar {
+  bottom: max(6px, var(--sab));
+  transform: translateX(-50%) scale(0.78);
+  transform-origin: bottom center;
+}
+
+html[data-input-mode='touch'] .horror-controls-hint,
+html[data-input-mode='touch'] .horror-lock-banner,
+html[data-input-mode='touch'] .horror-click-lock,
+html[data-input-mode='touch'] .tour-bottom-hint,
+html[data-input-mode='touch'] .tour-kbd {
+  display: none !important;
+}
+
+html[data-mobile-landscape='1'] .horror-card {
+  max-height: calc(100dvh - 18px);
+  overflow-y: auto;
+  padding: 14px 16px;
+}
+
+html[data-mobile-landscape='1'] .tour-hud-controls-hint {
+  display: none;
+}

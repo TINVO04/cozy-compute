@@ -46,6 +46,7 @@ import {
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { net } from '../../game/net';
 import { api, type Me } from '../../lib/api';
+import { triggerHaptic, useDevice } from '../../lib/device';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
 import './panels-polish.css';
@@ -1284,6 +1285,12 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
   placingCueRef.current = placingCue;
   const hoverPosRef = useRef<{ x: number; y: number } | null>(null);
   const chargingRef = useRef(false);
+  const touchControlsActive = useDevice((s) => s.touchControlsActive);
+  const mobileFineStartXRef = useRef<number | null>(null);
+  const mobilePowerDragRef = useRef<{ active: boolean; cancelled: boolean }>({
+    active: false,
+    cancelled: false,
+  });
   const powerDirectionRef = useRef<1 | -1>(1);
   const simulationRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pocketAnimsRef = useRef<PocketDropAnim[]>([]);
@@ -3964,6 +3971,99 @@ export function BidaArenaPanel({ me, onClose }: { me: Me; onClose: () => void })
                   />
                 </div>
               </div>
+
+              {/* 2.5. MOBILE PRO TOUCH CONTROLS: Fine-Aim Wheel + Pull-to-Shoot Power Bar + 1-Tap Cancel (Touch-only, 0 Desktop impact) */}
+              {touchControlsActive && isMyTurn && !isSimulating && !placingCue ? (
+                <div className="bida-mobile-controls" data-testid="bida-mobile-controls">
+                  <div
+                    className="bida-mobile-fine-wheel"
+                    role="slider"
+                    aria-label="Bánh xe vi chỉnh góc cơ Bida"
+                    aria-valuetext={`${Math.round(((aimAngle * 180) / Math.PI + 360) % 360)} độ`}
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      mobileFineStartXRef.current = e.clientX;
+                    }}
+                    onPointerMove={(e) => {
+                      if (mobileFineStartXRef.current === null) return;
+                      const dx = e.clientX - mobileFineStartXRef.current;
+                      mobileFineStartXRef.current = e.clientX;
+                      setAimAngle((prev) => {
+                        const next = prev + dx * 0.0028;
+                        aimAngleRef.current = next;
+                        if (activeMatchRef.current?.online) {
+                          sendAimThrottled(activeMatchRef.current.id, next);
+                        }
+                        return next;
+                      });
+                    }}
+                    onPointerUp={() => {
+                      mobileFineStartXRef.current = null;
+                    }}
+                    onPointerCancel={() => {
+                      mobileFineStartXRef.current = null;
+                    }}
+                  >
+                    ↔ Vuốt vi chỉnh góc cơ (Fine-Aim)
+                  </div>
+
+                  <div
+                    className="bida-mobile-power-track"
+                    role="slider"
+                    aria-label="Thanh kéo lực đánh cơ Bida"
+                    aria-valuenow={power}
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      mobilePowerDragRef.current = { active: true, cancelled: false };
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const pct = Math.round(
+                        Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100)),
+                      );
+                      powerRef.current = pct;
+                      setPower(pct);
+                    }}
+                    onPointerMove={(e) => {
+                      if (!mobilePowerDragRef.current.active) return;
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const pct = Math.round(
+                        Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100)),
+                      );
+                      powerRef.current = pct;
+                      setPower(pct);
+                    }}
+                    onPointerUp={() => {
+                      const drag = mobilePowerDragRef.current;
+                      mobilePowerDragRef.current = { active: false, cancelled: false };
+                      if (!drag.active || drag.cancelled) return;
+                      if (powerRef.current >= 10) {
+                        triggerHaptic(22);
+                        triggerShot();
+                      }
+                    }}
+                    onPointerCancel={() => {
+                      mobilePowerDragRef.current = { active: false, cancelled: true };
+                    }}
+                  >
+                    <div className="bida-mobile-power-fill" style={{ width: `${power}%` }} />
+                    <span style={{ position: 'relative', zIndex: 1 }}>
+                      {power >= 10 ? `Kéo & Thả đánh (${power}%)` : 'Kéo lấy lực →'}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="bida-btn bida-btn-ghost bida-btn-sm"
+                    onClick={() => {
+                      mobilePowerDragRef.current = { active: false, cancelled: true };
+                      chargingRef.current = false;
+                      powerRef.current = 0;
+                      setPower(0);
+                    }}
+                  >
+                    Hủy lực
+                  </button>
+                </div>
+              ) : null}
 
               {/* 3. PRO 3-ZONE CONTROL DOCK BELOW CANVAS */}
               <div className="bida-control-dock">

@@ -11,6 +11,8 @@ import {
   type HorrorQuickChatKind,
 } from '@cozy/game-data';
 import type { CollisionWorld, Vec3Pos } from '../tour/CollisionWorld';
+import { useDevice } from '../lib/device';
+import { consumeVirtualLookDelta, virtualInput } from '../lib/virtual-input';
 
 const MAX_PITCH = (80 * Math.PI) / 180;
 const MAX_MOUSE_DELTA = 250;
@@ -140,7 +142,13 @@ export class HorrorPlayerController {
   }
 
   public requestPointerLock(): void {
-    if (this.disposed || document.pointerLockElement === this.domElement) return;
+    if (
+      this.disposed ||
+      useDevice.getState().touchControlsActive ||
+      document.pointerLockElement === this.domElement
+    ) {
+      return;
+    }
     try {
       const p = this.domElement.requestPointerLock?.() as unknown as Promise<void> | undefined;
       p?.catch?.(() => undefined);
@@ -180,10 +188,26 @@ export class HorrorPlayerController {
     }
   }
 
+  public toggleCrouch(): void {
+    if (this.downed || this.spectating || this.hidingSpotId) return;
+    this.crouching = !this.crouching;
+  }
+
+  public isCrouching(): boolean {
+    return this.crouching;
+  }
+
   public getSample(): HorrorMoveSample {
     const moving =
-      !this.hidingSpotId && (this.keys.forward || this.keys.backward || this.keys.left || this.keys.right);
-    const sprinting = moving && this.keys.sprint && !this.crouching && this.canSprint;
+      !this.hidingSpotId &&
+      (this.keys.forward ||
+        this.keys.backward ||
+        this.keys.left ||
+        this.keys.right ||
+        virtualInput.moveX !== 0 ||
+        virtualInput.moveY !== 0);
+    const sprinting =
+      moving && (this.keys.sprint || virtualInput.sprint) && !this.crouching && this.canSprint;
     return {
       x: this.pos.x,
       y: this.pos.y,
@@ -205,6 +229,12 @@ export class HorrorPlayerController {
   ): HorrorMoveSample {
     const dt = Math.min(0.1, Math.max(0, dtSec));
 
+    const lookDelta = consumeVirtualLookDelta();
+    if (this.inputEnabled && (lookDelta.dx !== 0 || lookDelta.dy !== 0)) {
+      this.yaw = normalizeYaw(this.yaw - lookDelta.dx);
+      this.pitch = clampPitch(this.pitch - lookDelta.dy);
+    }
+
     if (this.hidingSpotId) {
       const spot = getHorrorHideSpot(this.hidingSpotId);
       if (spot) {
@@ -222,10 +252,17 @@ export class HorrorPlayerController {
       return this.getSample();
     }
 
-    const fwd = this.inputEnabled ? (this.keys.forward ? 1 : 0) - (this.keys.backward ? 1 : 0) : 0;
-    const rgt = this.inputEnabled ? (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0) : 0;
+    const kbFwd = this.inputEnabled ? (this.keys.forward ? 1 : 0) - (this.keys.backward ? 1 : 0) : 0;
+    const kbRgt = this.inputEnabled ? (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0) : 0;
+    const fwd = this.inputEnabled ? (kbFwd !== 0 ? kbFwd : -virtualInput.moveY) : 0;
+    const rgt = this.inputEnabled ? (kbRgt !== 0 ? kbRgt : virtualInput.moveX) : 0;
     const moving = fwd !== 0 || rgt !== 0;
-    const sprinting = !this.downed && moving && this.keys.sprint && !this.crouching && this.canSprint;
+    const sprinting =
+      !this.downed &&
+      moving &&
+      (this.keys.sprint || virtualInput.sprint) &&
+      !this.crouching &&
+      this.canSprint;
 
     // Smooth crouch / downed crawl eye-height transition
     const targetEye = this.downed

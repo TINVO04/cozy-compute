@@ -986,6 +986,7 @@ export function AuthScreen({
                   id="email"
                   className="input"
                   type="email"
+                  inputMode="email"
                   autoComplete="email"
                   maxLength={254}
                   autoCapitalize="none"

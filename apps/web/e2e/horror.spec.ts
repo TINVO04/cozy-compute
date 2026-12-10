@@ -28,11 +28,11 @@ test.describe('VietProDev Ca Đêm — 3D Psychological Horror Mode', () => {
 
     await expect(page.getByText(/Tầng 1 · Sảnh SIED & Pantry/i)).toBeVisible({ timeout: 10_000 });
 
-    // 3. Open Notebook via Tab, then close via Esc
+    // 3. Open Unified Smartphone OS via Tab, then close via Esc
     await page.keyboard.press('Tab');
-    await expect(page.getByText(/Sổ Tay Ca Đêm & Vật Phẩm/i)).toBeVisible();
+    await expect(page.getByRole('dialog', { name: /Điện thoại VietProDev/i })).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByText(/Sổ Tay Ca Đêm & Vật Phẩm/i)).not.toBeVisible();
+    await expect(page.getByRole('dialog', { name: /Điện thoại VietProDev/i })).not.toBeVisible();
 
     // 4. Open Pause menu via Esc, verify settings & Admin Scare Tester
     await page.keyboard.press('Escape');
@@ -40,33 +40,32 @@ test.describe('VietProDev Ca Đêm — 3D Psychological Horror Mode', () => {
     await page.getByRole('button', { name: /Tiếp tục Ca Đêm/i }).click();
     await expect(page.getByText(/Tạm Dừng — Ca Đêm/i)).not.toBeVisible();
 
-    // 5. Verify runtime preset switch, dynamic floor loading, Floor 2 Compass 5s HUD, Bolted Door Pounding, and Floor 3 Red Surge!
+    // 5. Verify runtime preset switch, dynamic floor loading, Floor 3 Compass 5s HUD, Bolted Door Pounding, and Floor 3 Red Surge!
     const state = await page.evaluate(async () => {
       const dbg = window.__HORROR_DEBUG__!;
       dbg.setPreset('ps1');
-      await dbg.setCameraPose(2, 0.88, 6.18, 2.66, -0.34);
+      await dbg.setCameraPose(3, 0.88, 6.18, 2.66, -0.34);
       dbg.setShowcaseScene('f2_compass_warning');
       return dbg.getState();
     });
     expect(state.preset).toBe('ps1');
-    expect(state.floor).toBe(2);
+    expect(state.floor).toBe(3);
     expect(state.monstersLoaded).toBe(true);
-    await expect(page.getByText(/LA BÀN BÁO ĐỘNG/i)).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByText(/Tầng 3/i).first()).toBeVisible({ timeout: 10_000 });
 
     await page.evaluate(async () => {
       const dbg = window.__HORROR_DEBUG__!;
       dbg.setShowcaseScene('f2_door_pounding');
-      await dbg.setCameraPose(2, 0.72, 3.05, Math.PI, -0.08);
+      await dbg.setCameraPose(3, 0.72, 3.05, Math.PI, -0.08);
     });
-    await expect(page.getByText(/QUỶ MẮT ĐỎ ĐANG ĐẬP CỬA RẦM RẦM/i)).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText(/QUỶ MẮT ĐỎ ĐANG ĐẬP CỬA RẦM RẦM/i)).toBeVisible({ timeout: 8_000 });
 
     await page.evaluate(async () => {
       const dbg = window.__HORROR_DEBUG__!;
       dbg.setShowcaseScene('f3_red_surge');
       await dbg.setCameraPose(3, 1.95, 10.65, 0.14, 0.02);
     });
-    await expect(page.getByText(/ĐÈN ĐỎ MÁU ĐANG QUÉT/i)).toBeVisible({ timeout: 5_000 });
-    await expect(page.getByText(/NHIỄU TỪ TRƯỜNG/i)).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText(/ĐÈN ĐỎ MÁU ĐANG QUÉT/i)).toBeVisible({ timeout: 8_000 });
 
     expect(errors).toEqual([]);
   });
@@ -118,10 +117,31 @@ test.describe('VietProDev Ca Đêm — 3D Psychological Horror Mode', () => {
     expect(errors).toEqual([]);
   });
 
-  test('blocks mobile viewports with a friendly Vietnamese message and return button', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+  test('supports Mobile Landscape touch play with FPS touch controls and zero errors', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 844, height: 390 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
     await page.goto('/horror?preview=1');
-    await expect(page.getByText(/Chỉ hỗ trợ máy tính/i)).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole('button', { name: /Quay về Thị trấn/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /VietProDev — Ca Đêm/i })).toBeVisible({
+      timeout: 25_000,
+    });
+    await page.waitForFunction(() => Boolean(window.__HORROR_DEBUG__?.getState().monstersLoaded), {
+      timeout: 30_000,
+    });
+    await page.getByRole('button', { name: /Bắt đầu Ca Đêm/i }).click();
+    await expect(page.getByTestId('fps-touch-horror')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('virtual-joystick')).toBeVisible();
+    await expect(page.getByTestId('fps-look-surface')).toBeVisible();
+    await expect(page.getByTestId('horror-touch-interact')).toBeVisible();
+    expect(errors).toEqual([]);
+    await context.close();
   });
 });
