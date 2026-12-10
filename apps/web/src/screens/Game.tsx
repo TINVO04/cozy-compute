@@ -17,6 +17,7 @@ import {
   Flame,
   Gauge,
   Keyboard,
+  LayoutGrid,
   LogOut,
   Map as MapIcon,
   MessageCircle,
@@ -24,6 +25,7 @@ import {
   Receipt,
   ScrollText,
   Shield,
+  Smartphone,
   Smile,
   Sparkles,
   Star,
@@ -49,6 +51,7 @@ import {
 import { computeStashHeldItem } from '../game/stash-held-item';
 import { api, num, session, type Appearance, type EventHub, type Me } from '../lib/api';
 import { formatCooldownVi, jitteredPollInterval, useCooldownRemaining } from '../lib/cooldown';
+import { useDevice, type TouchControlsMode } from '../lib/device';
 import { qk } from '../lib/queries';
 import { isKeyBoundToActiveSkill } from '../lib/skill-keybinds';
 import { play } from '../lib/sound';
@@ -82,9 +85,12 @@ import { Sidebar } from './Sidebar';
 import { Brand } from './Brand';
 import { CaveHud } from './panels/CaveHud';
 import { VIETPRODEV_TOUR_ROUTE } from '../tour/tour-bridge';
+import { LandscapeGuard } from '../components/mobile/LandscapeGuard';
+import { MobileQuickMenu } from '../components/mobile/MobileQuickMenu';
 import { Button, CoinIcon, ConfirmDialog, Spinner, toastError } from '../ui/primitives';
 
 const HorrorCanvas = lazy(() => import('../horror/HorrorCanvas'));
+const MobileWorldControls = lazy(() => import('../components/mobile/MobileWorldControls'));
 
 const EMOTES = [
   ['wave', '👋', 'Vẫy tay'],
@@ -104,8 +110,10 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
   const activity = useUi((s) => s.activity);
   const activeDialogue = useUi((s) => s.activeDialogue);
   const room = useUi((s) => s.room);
+  const touchControlsActive = useDevice((s) => s.touchControlsActive);
   const [weatherModalOpen, setWeatherModalOpen] = useState(false);
   const [mobileSocialOpen, setMobileSocialOpen] = useState(false);
+  const [mobileQuickMenuOpen, setMobileQuickMenuOpen] = useState(false);
   const closePanel = useCallback(() => setPanel(null), [setPanel]);
 
   useEffect(() => {
@@ -252,6 +260,7 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
           onOpenWeatherModal={() => setWeatherModalOpen(true)}
           mobileSocialOpen={mobileSocialOpen}
           onToggleMobileSocial={() => setMobileSocialOpen((v) => !v)}
+          onOpenMobileQuickMenu={() => setMobileQuickMenuOpen(true)}
         />
       ) : null}
       <div className="stage">
@@ -334,6 +343,11 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
           {!isHorror && panel === 'farm-tractor' ? <FarmTractorPanel me={me} onClose={closePanel} /> : null}
           {!isHorror && panel === 'farm-helpers' ? <FarmHelpersPanel me={me} onClose={closePanel} /> : null}
           {!isHorror && activeDialogue ? <NpcDialogueStage me={me} /> : null}
+          {!isHorror && touchControlsActive ? (
+            <Suspense fallback={null}>
+              <MobileWorldControls me={me} />
+            </Suspense>
+          ) : null}
         </main>
         {!isHorror ? (
           <Sidebar me={me} mobileOpen={mobileSocialOpen} onCloseMobile={() => setMobileSocialOpen(false)} />
@@ -343,6 +357,8 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
       {!isHorror && weatherModalOpen ? (
         <AdminWeatherModal onClose={() => setWeatherModalOpen(false)} />
       ) : null}
+      <MobileQuickMenu open={mobileQuickMenuOpen} onClose={() => setMobileQuickMenuOpen(false)} />
+      <LandscapeGuard />
     </div>
   );
 }
@@ -353,14 +369,18 @@ function TopBar({
   onOpenWeatherModal,
   mobileSocialOpen,
   onToggleMobileSocial,
+  onOpenMobileQuickMenu,
 }: {
   me: Me;
   onSignedOut: () => void;
   onOpenWeatherModal: () => void;
   mobileSocialOpen: boolean;
   onToggleMobileSocial: () => void;
+  onOpenMobileQuickMenu: () => void;
 }) {
   const panel = useUi((s) => s.panel);
+  const touchMode = useDevice((s) => s.touchMode);
+  const setTouchMode = useDevice((s) => s.setTouchMode);
   const setPanel = useUi((s) => s.setPanel);
   const room = useUi((s) => s.room);
   const muted = useUi((s) => s.muted);
@@ -551,6 +571,14 @@ function TopBar({
       <FpsBadge />
       <button
         type="button"
+        className="icon-btn mobile-quickmenu-btn"
+        aria-label="Mở Menu nhanh và Cài đặt di động"
+        onClick={onOpenMobileQuickMenu}
+      >
+        <LayoutGrid size={18} />
+      </button>
+      <button
+        type="button"
         className="icon-btn mobile-social-btn"
         aria-label="Mở bảng Trò chuyện và Bạn bè"
         aria-expanded={mobileSocialOpen}
@@ -655,6 +683,18 @@ function TopBar({
               title="Hiển thị bộ đếm FPS và thời gian khung hình trực tiếp trên thanh trên cùng"
             >
               <Activity size={16} /> Hiện FPS: {showFps ? 'Bật' : 'Tắt'}
+            </button>
+            <button
+              role="menuitem"
+              className="menu-item"
+              onClick={() => {
+                const order: TouchControlsMode[] = ['auto', 'on', 'off'];
+                setTouchMode(order[(order.indexOf(touchMode) + 1) % order.length]!);
+              }}
+              title="Chế độ nút cảm ứng cho điện thoại/máy tính bảng (Tự động tắt trên máy tính)"
+            >
+              <Smartphone size={16} /> Cảm ứng:{' '}
+              {touchMode === 'auto' ? 'Tự động' : touchMode === 'on' ? 'Luôn bật' : 'Tắt'}
             </button>
             {me.role === 'admin' ? (
               <button role="menuitem" className="menu-item" onClick={() => navigate('/admin')}>

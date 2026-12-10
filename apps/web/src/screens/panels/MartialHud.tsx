@@ -7,6 +7,7 @@ import {
   type MartialSnapshot,
 } from '@cozy/game-data';
 import { net } from '../../game/net';
+import { triggerHaptic, useDevice } from '../../lib/device';
 import { detectSkillPreset, findSkillByKeyboardEvent, getSuppressedMoveKeys } from '../../lib/skill-keybinds';
 import { useUi } from '../../lib/store';
 import { SkillKeybindModal } from './SkillKeybindModal';
@@ -24,6 +25,7 @@ export function MartialHud() {
   const panel = useUi((s) => s.panel);
   const activeDialogue = useUi((s) => s.activeDialogue);
   const skillKeybinds = useUi((s) => s.skillKeybinds);
+  const touchControlsActive = useDevice((s) => s.touchControlsActive);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const lastCheerAtRef = useRef(0);
@@ -213,15 +215,17 @@ export function MartialHud() {
             )}
           </div>
           <div className="martial-vitals-actions">
-            <button
-              type="button"
-              className="martial-collapse-btn"
-              title="Tùy chỉnh phím dùng chiêu (1–8 / QWERASD)"
-              aria-label="Sửa phím chiêu"
-              onClick={() => setKeybindOpen(true)}
-            >
-              Phím: {preset === 'qwerasd' ? 'QWERASD' : preset === 'default' ? '1–8' : 'Tùy chỉnh'} ⚙
-            </button>
+            {!touchControlsActive ? (
+              <button
+                type="button"
+                className="martial-collapse-btn"
+                title="Tùy chỉnh phím dùng chiêu (1–8 / QWERASD)"
+                aria-label="Sửa phím chiêu"
+                onClick={() => setKeybindOpen(true)}
+              >
+                Phím: {preset === 'qwerasd' ? 'QWERASD' : preset === 'default' ? '1–8' : 'Tùy chỉnh'} ⚙
+              </button>
+            ) : null}
             <button
               type="button"
               className="martial-collapse-btn"
@@ -248,7 +252,10 @@ export function MartialHud() {
                   (!!match && fighting && (state?.now ?? 0) < match.startsAt)
                 }
                 title={`[${keyLabel}] ${s.description} ${s.energy} nội lực. Hồi ${s.cooldown / 1000} giây.`}
-                onClick={() => send('cast', { skill: s.id })}
+                onClick={() => {
+                  triggerHaptic(16);
+                  send('cast', { skill: s.id });
+                }}
               >
                 <kbd>{keyLabel}</kbd>
                 <strong>{s.name}</strong>

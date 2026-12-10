@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { useDevice } from '../lib/device';
 import {
   CollisionWorld,
   computeDesiredLoadedFloors,
@@ -98,11 +99,13 @@ export class TourEngine {
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: true,
+      antialias: !useDevice.getState().mobileUi,
       alpha: false,
       powerPreference: 'default',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, useDevice.getState().mobileUi ? 1.25 : 1.5),
+    );
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.enabled = false;

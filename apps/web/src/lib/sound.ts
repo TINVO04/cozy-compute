@@ -1,6 +1,60 @@
 import { useUi } from './store';
 
 let ctx: AudioContext | null = null;
+let audioUnlockBound = false;
+
+function getOrCreateAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return null;
+  ctx ??= new AudioCtx();
+  return ctx;
+}
+
+/**
+ * Unlocks Web Audio on strict mobile browsers (iOS Safari / Android Chrome) on the first
+ * user gesture and cleanly suspends/resumes when backgrounding the app.
+ */
+export function initMobileAudioUnlock(): void {
+  if (audioUnlockBound || typeof window === 'undefined') return;
+  audioUnlockBound = true;
+
+  const unlock = () => {
+    try {
+      const audio = getOrCreateAudioContext();
+      if (!audio) return;
+      if (audio.state === 'suspended') {
+        void audio.resume().catch(() => undefined);
+      }
+      // Play a 1-sample silent buffer once so iOS Safari switches the audio session active.
+      const buf = audio.createBuffer(1, 1, 22050);
+      const src = audio.createBufferSource();
+      src.buffer = buf;
+      src.connect(audio.destination);
+      src.start(0);
+    } catch {
+      // Audio is optional
+    }
+    window.removeEventListener('pointerdown', unlock, true);
+    window.removeEventListener('touchstart', unlock, true);
+    window.removeEventListener('keydown', unlock, true);
+  };
+
+  window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
+  window.addEventListener('touchstart', unlock, { capture: true, passive: true });
+  window.addEventListener('keydown', unlock, { capture: true, passive: true });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.hidden) {
+      if (ctx.state === 'running') void ctx.suspend().catch(() => undefined);
+    } else if (!useUi.getState().muted && ctx.state === 'suspended') {
+      void ctx.resume().catch(() => undefined);
+    }
+  });
+}
 
 export type Cue =
   | 'cave_swing'
@@ -654,15 +708,19 @@ const CUES: Record<Cue, CueSpec> = {
 export function play(cue: Cue) {
   if (useUi.getState().muted) return;
   try {
-    ctx ??= new AudioContext();
+    const audio = getOrCreateAudioContext();
+    if (!audio) return;
+    if (audio.state === 'suspended') {
+      void audio.resume().catch(() => undefined);
+    }
     const spec = CUES[cue];
-    const now = ctx.currentTime;
+    const now = audio.currentTime;
     if (!('f' in spec)) {
       if (spec.tones) {
         for (const tone of spec.tones) {
           const start = now + (tone.at ?? 0);
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
+          const osc = audio.createOscillator();
+          const gain = audio.createGain();
           osc.type = tone.type;
           osc.frequency.setValueAtTime(tone.f, start);
           if (tone.to !== undefined && tone.to > 0) {
@@ -670,28 +728,28 @@ export function play(cue: Cue) {
           }
           gain.gain.setValueAtTime(tone.vol, start);
           gain.gain.exponentialRampToValueAtTime(0.0001, start + tone.d);
-          osc.connect(gain).connect(ctx.destination);
+          osc.connect(gain).connect(audio.destination);
           osc.start(start);
           osc.stop(start + tone.d);
         }
       }
       if (spec.noise) {
-        const buf = getNoiseBuffer(ctx);
+        const buf = getNoiseBuffer(audio);
         for (const layer of spec.noise) {
           const start = now + (layer.at ?? 0);
-          const src = ctx.createBufferSource();
+          const src = audio.createBufferSource();
           src.buffer = buf;
-          const gain = ctx.createGain();
+          const gain = audio.createGain();
           gain.gain.setValueAtTime(layer.vol, start);
           gain.gain.exponentialRampToValueAtTime(0.0001, start + layer.d);
           if (layer.filter) {
-            const filter = ctx.createBiquadFilter();
+            const filter = audio.createBiquadFilter();
             filter.type = layer.filter;
             filter.frequency.setValueAtTime(layer.freq ?? 1600, start);
             if (layer.q !== undefined) filter.Q.setValueAtTime(layer.q, start);
-            src.connect(filter).connect(gain).connect(ctx.destination);
+            src.connect(filter).connect(gain).connect(audio.destination);
           } else {
-            src.connect(gain).connect(ctx.destination);
+            src.connect(gain).connect(audio.destination);
           }
           src.start(start);
           src.stop(start + layer.d);
@@ -701,13 +759,13 @@ export function play(cue: Cue) {
     }
     let t = now;
     for (const f of spec.f) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
       osc.type = spec.type;
       osc.frequency.value = f;
       gain.gain.setValueAtTime(spec.vol, t);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + spec.d);
-      osc.connect(gain).connect(ctx.destination);
+      osc.connect(gain).connect(audio.destination);
       osc.start(t);
       osc.stop(t + spec.d);
       t += spec.d * 0.9;

@@ -230,9 +230,39 @@ export class HorrorAudioEngine {
     } = {},
   ): void {
     if (!this.ctx || this.disposed || this.muted) return;
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => undefined);
+    }
     const buf = this.buffers.get(id);
-    if (!buf) return;
     const ch = this.channels.get(opts.channel ?? 'sfx') ?? this.masterGain;
+    if (!buf) {
+      // Lightweight Web Audio synth fallback for browsers (e.g. older iOS Safari) that cannot decode .ogg buffers
+      if (!ch) return;
+      try {
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const isScare = id.startsWith('jumpscare') || id === 'monster_spot' || id === 'red_surge';
+        const isDoor = id.startsWith('door_') || id === 'locker_metal';
+        const isBeat = id.startsWith('heartbeat') || id.startsWith('footstep');
+        osc.type = isScare ? 'sawtooth' : isDoor ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(
+          isScare ? 420 : isDoor ? 140 : isBeat ? 78 : id === 'keypad_beep' ? 880 : 320,
+          now,
+        );
+        if (isScare) osc.frequency.exponentialRampToValueAtTime(95, now + 0.35);
+        const dur = isScare ? 0.36 : isDoor ? 0.16 : isBeat ? 0.08 : 0.12;
+        const vol = (opts.volume ?? 0.65) * (isScare ? 0.28 : 0.14);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain).connect(ch);
+        osc.start(now);
+        osc.stop(now + dur);
+      } catch {
+        // Ignore synth fallback errors
+      }
+      return;
+    }
     if (!ch) return;
 
     const src = this.ctx.createBufferSource();

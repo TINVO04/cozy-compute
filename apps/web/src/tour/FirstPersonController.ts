@@ -1,4 +1,6 @@
 import type * as THREE from 'three';
+import { useDevice } from '../lib/device';
+import { consumeVirtualLookDelta, virtualInput } from '../lib/virtual-input';
 import type { CollisionWorld, Vec3Pos } from './CollisionWorld';
 import { DEFAULT_FOV, type TourSpawn } from './tour-types';
 
@@ -102,7 +104,7 @@ export class FirstPersonController {
   }
 
   public requestPointerLock(): void {
-    if (this.disposed) return;
+    if (this.disposed || useDevice.getState().touchControlsActive) return;
     if (document.pointerLockElement === this.domElement) return;
     if (typeof this.domElement.requestPointerLock !== 'function') return;
     try {
@@ -191,20 +193,34 @@ export class FirstPersonController {
     const dt = Math.max(0, Math.min(MAX_DT_SECONDS, rawDtSeconds));
     if (dt <= 0) return false;
 
+    const lookDelta = consumeVirtualLookDelta();
+    let lookChanged = false;
+    if (this.inputEnabled && (lookDelta.dx !== 0 || lookDelta.dy !== 0)) {
+      this.yaw = normalizeYaw(this.yaw - lookDelta.dx);
+      this.pitch = clampPitch(this.pitch - lookDelta.dy);
+      this.syncCamera();
+      lookChanged = true;
+    }
+
     const fwd = (this.inputEnabled && this.physicalKeys.forward) || this.virtualKeys.forward ? 1 : 0;
     const bwd = (this.inputEnabled && this.physicalKeys.backward) || this.virtualKeys.backward ? 1 : 0;
     const right = (this.inputEnabled && this.physicalKeys.right) || this.virtualKeys.right ? 1 : 0;
     const left = (this.inputEnabled && this.physicalKeys.left) || this.virtualKeys.left ? 1 : 0;
-    const sprint = (this.inputEnabled && this.physicalKeys.sprint) || this.virtualKeys.sprint;
 
-    const moveForward = fwd - bwd;
-    const moveRight = right - left;
+    let moveForward = fwd - bwd;
+    let moveRight = right - left;
+    if (this.inputEnabled && moveForward === 0 && moveRight === 0) {
+      moveForward = -virtualInput.moveY;
+      moveRight = virtualInput.moveX;
+    }
+    const sprint =
+      (this.inputEnabled && (this.physicalKeys.sprint || virtualInput.sprint)) || this.virtualKeys.sprint;
 
     if (moveForward === 0 && moveRight === 0) {
-      return false;
+      return lookChanged;
     }
 
-    return this.applyDirectionalMove(moveForward, moveRight, sprint, dt);
+    return this.applyDirectionalMove(moveForward, moveRight, sprint, dt) || lookChanged;
   }
 
   /**

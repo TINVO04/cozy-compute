@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { LandscapeGuard } from '../components/mobile/LandscapeGuard';
+import { useDevice } from '../lib/device';
 import { appendDevCacheBust } from './FloorBuilder';
+
+const FpsTouchControls = lazy(() => import('../components/mobile/FpsTouchControls'));
 import { TourEngine } from './TourEngine';
 import { TourHud } from './TourHud';
 import { getTourBackLabel } from './tour-bridge';
@@ -61,6 +65,7 @@ export default function TourScreen() {
   const [showWelcome, setShowWelcome] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [floorLoading, setFloorLoading] = useState(false);
+  const touchControlsActive = useDevice((s) => s.touchControlsActive);
 
   const urlParams = useMemo(() => {
     const sp = new URLSearchParams(location.search);
@@ -271,6 +276,14 @@ export default function TourScreen() {
         onSelectRoom={handleSelectRoom}
         onBackToGame={handleBackToGame}
       />
+
+      {touchControlsActive && !showWelcome && !menuOpen ? (
+        <Suspense fallback={null}>
+          <FpsTouchControls mode="tour" onToggleMenu={handleToggleMenu} />
+        </Suspense>
+      ) : null}
+
+      <LandscapeGuard />
     </div>
   );
 }

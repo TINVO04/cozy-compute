@@ -17,6 +17,8 @@ import {
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { play, type Cue } from '../../../lib/sound';
+import { triggerHaptic, useDevice } from '../../../lib/device';
+import { VirtualJoystick } from '../../../components/mobile/VirtualJoystick';
 import { loadCyberPersonalBest, saveCyberPersonalBest, type CyberPersonalBest } from './types';
 
 export interface LolMobaGameProps {
@@ -1488,6 +1490,8 @@ export function LolMobaGame({ soundEnabled, playerName }: LolMobaGameProps) {
   const minimapRef = useRef<HTMLCanvasElement | null>(null);
   const terrainRef = useRef<HTMLCanvasElement | null>(null);
   const soundEnabledRef = useRef(soundEnabled);
+  const touchControlsActive = useDevice((s) => s.touchControlsActive);
+  const lolStickRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   soundEnabledRef.current = soundEnabled;
 
   const engineRef = useRef<EngineState>(createInitialEngine('yasuo', 'select'));
@@ -3195,6 +3199,17 @@ export function LolMobaGame({ soundEnabled, playerName }: LolMobaGameProps) {
               p.walkPhase += dt * 11;
               if (cfg.usesFlow) p.mana = Math.min(100, p.mana + step * 0.16);
             }
+          } else if (lolStickRef.current.x !== 0 || lolStickRef.current.y !== 0) {
+            const sx = lolStickRef.current.x;
+            const sy = lolStickRef.current.y;
+            const step = speed * dt;
+            const a = Math.atan2(sy, sx);
+            p.x = clamp(p.x + sx * step, LANE_MIN_X, LANE_MAX_X);
+            p.y = clamp(p.y + sy * step, LANE_MIN_Y, LANE_MAX_Y);
+            p.facing = a;
+            p.movingToPoint = false;
+            eng.targetLock = null;
+            if (cfg.usesFlow) p.mana = Math.min(100, p.mana + step * 0.16);
           } else if (p.movingToPoint) {
             const d = dist(p.x, p.y, p.targetX, p.targetY);
             if (d <= 4) {
@@ -5614,6 +5629,88 @@ export function LolMobaGame({ soundEnabled, playerName }: LolMobaGameProps) {
             cursor: 'crosshair',
           }}
         />
+
+        {/* Mobile MOBA Controls (Wild Rift / Liên Quân style — strictly Touch-only, 0 Desktop impact) */}
+        {touchControlsActive && hud.phase === 'playing' && !shopOpen ? (
+          <div className="esports-touch-layer" data-testid="lol-mobile-controls">
+            <div className="esports-left-zone">
+              <VirtualJoystick
+                size="compact"
+                writeGlobalBus={false}
+                ariaLabel="Di chuyển tướng LoL 1v1"
+                onChange={(x, y) => {
+                  lolStickRef.current = { x, y };
+                }}
+              />
+            </div>
+            <div className="esports-right-cluster">
+              <div className="esports-btn-row">
+                <button
+                  type="button"
+                  className="mobile-touch-btn mobile-touch-btn--round"
+                  style={{ width: 42, height: 42 }}
+                  onClick={() => {
+                    triggerHaptic(12);
+                    castAbility('D', true);
+                  }}
+                >
+                  <span>D</span>
+                </button>
+                <button
+                  type="button"
+                  className="mobile-touch-btn mobile-touch-btn--round"
+                  style={{ width: 42, height: 42 }}
+                  onClick={() => {
+                    triggerHaptic(12);
+                    castAbility('F', true);
+                  }}
+                >
+                  <span>F</span>
+                </button>
+                <button
+                  type="button"
+                  className="mobile-touch-btn mobile-touch-btn--round mobile-touch-btn--amber"
+                  style={{ width: 44, height: 44 }}
+                  onClick={() => {
+                    triggerHaptic(12);
+                    setShopOpen(true);
+                  }}
+                >
+                  <ShoppingBag size={16} />
+                </button>
+              </div>
+              <div className="esports-btn-row" style={{ alignItems: 'flex-end' }}>
+                {(['Q', 'W', 'E', 'R'] as const).map((slot) => (
+                  <button
+                    key={slot}
+                    type="button"
+                    className={`mobile-touch-btn mobile-touch-btn--round ${slot === 'R' ? 'mobile-touch-btn--amber' : ''}`}
+                    style={{ width: 46, height: 46, fontSize: '0.82rem' }}
+                    onClick={() => {
+                      triggerHaptic(16);
+                      castAbility(slot, true);
+                    }}
+                  >
+                    <strong>{slot}</strong>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="mobile-touch-btn mobile-touch-btn--primary"
+                  style={{ minWidth: 64, height: 64 }}
+                  aria-label="Đánh thường khóa mục tiêu"
+                  onClick={() => {
+                    triggerHaptic(14);
+                    triggerAttackMove();
+                  }}
+                >
+                  <Sword size={22} />
+                  <span>Đánh</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         {/* Compact Turret Status Chips (Top Left & Top Right of Arena) */}
         {hud.phase === 'playing' && (

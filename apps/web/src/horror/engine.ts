@@ -14,6 +14,7 @@ import {
   type HorrorVisualPreset,
 } from '@cozy/game-data';
 import { CollisionWorld } from '../tour/CollisionWorld';
+import { useDevice } from '../lib/device';
 import type { TourFloorSpec, TourManifest } from '../tour/tour-types';
 import { HorrorAssetManager } from './assets';
 import { HorrorAudioEngine, type HorrorSoundId } from './audio';
@@ -281,6 +282,9 @@ export class HorrorEngine {
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+    if (useDevice.getState().mobileUi) {
+      this.adaptiveScale = 0.88;
+    }
     this.renderer.setSize(w, h);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -630,6 +634,19 @@ export class HorrorEngine {
 
   public reloadBatteryNow(): void {
     this.reloadBattery();
+  }
+
+  public triggerInteractNow(): void {
+    this.performInteract();
+  }
+
+  public triggerBoltDoorNow(): void {
+    this.performBoltDoor();
+  }
+
+  public toggleCrouchNow(): boolean {
+    this.controller.toggleCrouch();
+    return this.controller.isCrouching();
   }
 
   public chooseSealEnding(choice: HorrorSealChoice): void {

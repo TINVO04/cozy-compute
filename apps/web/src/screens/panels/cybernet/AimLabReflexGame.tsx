@@ -5,6 +5,7 @@ import { Activity, Crosshair, Flame, RotateCcw, Sparkles, Star, Target, Trophy, 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, num } from '../../../lib/api';
 import { qk, useRefreshEconomy } from '../../../lib/queries';
+import { triggerHaptic } from '../../../lib/device';
 import { play } from '../../../lib/sound';
 import { useUi } from '../../../lib/store';
 import { Button, CoinIcon, toastError } from '../../../ui/primitives';
@@ -454,6 +455,12 @@ export function AimLabReflexGame({
                     key={cellIdx}
                     type="button"
                     disabled={submitting}
+                    onPointerDown={(e) => {
+                      if (e.pointerType !== 'touch') return;
+                      e.preventDefault();
+                      triggerHaptic(10);
+                      fireColumn(col, row);
+                    }}
                     onClick={() => fireColumn(col, row)}
                     aria-label={isTarget ? `Bia mục tiêu cột ${col + 1}` : `Ô trống cột ${col + 1}`}
                     className={`cn-aim-cell ${isTarget ? 'is-target' : ''} ${isClutch ? 'is-clutch' : ''}`}

@@ -7,6 +7,10 @@ export const STORAGE_KEYS = {
   ZOOM: 'cozy.zoom',
   SKILL_KEYBINDS: 'cozy.skill_keybinds',
   GRAPHICS_QUALITY: 'cozy.graphics_quality',
+  TOUCH_MODE: 'cozy.touch_mode',
+  MOBILE_TAP_TO_MOVE: 'cozy.mobile_tap_to_move',
+  MOBILE_HAPTICS: 'cozy.mobile_haptics',
+  MOBILE_LOOK_SENS: 'cozy.mobile_look_sens',
 } as const;
 
 function readStorage(kind: 'local' | 'session', key: string): string | null {

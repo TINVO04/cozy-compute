@@ -1,11 +1,23 @@
 import { APARTMENT_COLS, APARTMENT_ROWS, APARTMENT_THEMES, GEN_Z_FURNITURE_IDS } from '@cozy/game-data';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Hammer, Redo2, RotateCw, Trash2, Undo2 } from 'lucide-react';
+import {
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  Eraser,
+  Hammer,
+  Move,
+  Redo2,
+  RotateCw,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { itemIcon } from '../../art/items';
 import { game } from '../../game/GameCanvas';
 import type { EditorObject } from '../../game/scenes';
 import { api, type Apartment, type Me, type ShopItem } from '../../lib/api';
+import { triggerHaptic, useDevice } from '../../lib/device';
 import { qk } from '../../lib/queries';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
@@ -65,6 +77,9 @@ export function ApartmentEditor() {
   const [collection, setCollection] = useState<'all' | 'genz'>('all');
   const [partyMode, setPartyMode] = useState<PartyMode>('none');
   const [partyHearts, setPartyHearts] = useState(0);
+  const touchControlsActive = useDevice((s) => s.touchControlsActive);
+  const [touchTool, setTouchTool] = useState<'place' | 'remove'>('place');
+  const [mobileCollapsed, setMobileCollapsed] = useState(false);
   const placementCursor = useRef({ x: 5, y: 4 });
   const editorBar = useRef<HTMLDivElement>(null);
   const layout = history[cursor];
@@ -173,14 +188,17 @@ export function ApartmentEditor() {
         // pick up: remove from room and select it for re-placement
         if (hitIndex < 0) return;
         const o = layout.objects[hitIndex]!;
+        const removeOnly = p.right || (touchControlsActive && touchTool === 'remove');
         commit({ ...layout, objects: layout.objects.filter((_, i) => i !== hitIndex) });
-        if (!p.right) {
+        if (!removeOnly) {
           setSelected(o.itemId);
           setRotation(o.rotation);
         }
+        triggerHaptic(14);
         play('click');
         return;
       }
+      if (touchControlsActive && touchTool === 'remove') return;
       if (!selectedItem) return;
       if (selectedItem.placed >= selectedItem.item.owned) {
         useUi.getState().toast({
@@ -220,7 +238,7 @@ export function ApartmentEditor() {
       game?.events.emit('apartment:ghost', null);
       game?.events.emit('apartment:cursor', null);
     };
-  }, [editing, layout, selectedItem, rotation, commit]);
+  }, [editing, layout, selectedItem, rotation, commit, touchControlsActive, touchTool]);
 
   const save = useMutation({
     mutationFn: (l: Layout) =>
@@ -354,8 +372,56 @@ export function ApartmentEditor() {
   }
 
   return (
-    <div ref={editorBar} className="editor-bar" role="region" aria-label="Chỉnh sửa căn hộ">
+    <div
+      ref={editorBar}
+      className={`editor-bar ${touchControlsActive && mobileCollapsed ? 'editor-bar--mobile-collapsed' : ''}`}
+      role="region"
+      aria-label="Chỉnh sửa căn hộ"
+    >
       <div className="stack" style={{ gap: 10, minWidth: 0 }}>
+        {touchControlsActive ? (
+          <div className="apt-mobile-tools" role="toolbar" aria-label="Công cụ cảm ứng trang trí căn hộ">
+            <button
+              type="button"
+              className={`apt-mobile-tool-btn ${touchTool === 'place' ? 'is-active' : ''}`}
+              onClick={() => {
+                triggerHaptic(10);
+                setTouchTool('place');
+              }}
+            >
+              <Move size={14} /> Đặt / Di chuyển
+            </button>
+            <button
+              type="button"
+              className={`apt-mobile-tool-btn ${touchTool === 'remove' ? 'is-active' : ''}`}
+              onClick={() => {
+                triggerHaptic(10);
+                setTouchTool('remove');
+                setSelected(null);
+              }}
+            >
+              <Eraser size={14} /> Chạm để Gỡ đồ
+            </button>
+            <button
+              type="button"
+              className="apt-mobile-tool-btn"
+              onClick={() => {
+                triggerHaptic(10);
+                setRotation((r) => ((r + 90) % 360) as Rot);
+              }}
+            >
+              <RotateCw size={14} /> Xoay {rotation}°
+            </button>
+            <button
+              type="button"
+              className="apt-mobile-tool-btn"
+              onClick={() => setMobileCollapsed((v) => !v)}
+            >
+              {mobileCollapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              {mobileCollapsed ? 'Mở khay đồ' : 'Thu gọn'}
+            </button>
+          </div>
+        ) : null}
         <div className="row between wrap">
           <strong>Góc chill của bạn</strong>
           <div className="row">

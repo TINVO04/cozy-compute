@@ -33,6 +33,9 @@ import {
 } from '@cozy/game-data';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { net } from '../../../game/net';
+import { triggerHaptic, useDevice } from '../../../lib/device';
+import { addVirtualLookDelta, consumeVirtualLookDelta } from '../../../lib/virtual-input';
+import { VirtualJoystick } from '../../../components/mobile/VirtualJoystick';
 import { saveCyberPersonalBest } from './types';
 import { ValorantAgentSelect } from './valorant/ValorantAgentSelect';
 import { ValorantBuyMenu } from './valorant/ValorantBuyMenu';
@@ -222,6 +225,20 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
   const mouseDownLeftRef = useRef(false);
   const dragAimingRef = useRef(false);
   const lastDragPosRef = useRef<{ x: number; y: number } | null>(null);
+  const touchControlsActive = useDevice((s) => s.touchControlsActive);
+  const touchControlsRef = useRef(touchControlsActive);
+  touchControlsRef.current = touchControlsActive;
+  const valTouchRef = useRef({
+    forward: 0,
+    right: 0,
+    jump: false,
+    crouch: false,
+    walk: false,
+    lookPointerId: null as number | null,
+    lastLookX: 0,
+    lastLookY: 0,
+  });
+  const [touchCrouch, setTouchCrouch] = useState(false);
 
   const buyMenuOpenRef = useRef(buyMenuOpen);
   buyMenuOpenRef.current = buyMenuOpen;
@@ -1737,7 +1754,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
         return;
       }
 
-      if (!pointerLockedRef.current && canvasRef.current?.requestPointerLock) {
+      if (!touchControlsRef.current && !pointerLockedRef.current && canvasRef.current?.requestPointerLock) {
         try {
           canvasRef.current.requestPointerLock();
         } catch {
@@ -1878,7 +1895,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
         omenMapModeRef.current !== null ||
         brimMapModeRef.current !== null;
 
-      // Arrow-key look fallback
+      // Arrow-key look fallback + Touch dual-zone look with subtle touch-only aim assist
       if (!controlsBlocked) {
         const turnSpeed = 2.1 * sensitivityRef.current;
         if (keys.has('ArrowLeft')) predRef.current.yaw += turnSpeed * dtSec;
@@ -1887,13 +1904,65 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
           predRef.current.pitch = clamp(predRef.current.pitch + turnSpeed * 0.7 * dtSec, -1.46, 1.46);
         if (keys.has('ArrowDown'))
           predRef.current.pitch = clamp(predRef.current.pitch - turnSpeed * 0.7 * dtSec, -1.46, 1.46);
+
+        const touchLook = consumeVirtualLookDelta();
+        if (touchLook.dx !== 0 || touchLook.dy !== 0) {
+          let aimScale = sensitivityRef.current * useDevice.getState().lookSensitivity;
+          const snapAim = snapshotRef.current;
+          const meAim = snapAim?.participants.find((p) => p.id === myIdRef.current);
+          if (touchControlsRef.current && snapAim && meAim?.alive) {
+            const lookDir = valAimToDirection(predRef.current.yaw, predRef.current.pitch);
+            const eyeY =
+              predRef.current.y + (predRef.current.crouch ? VAL_PLAYER_EYE_CROUCH : VAL_PLAYER_EYE_STAND);
+            let bestDot = 0.992; // ~7.2 deg subtle mobile aim-assist cone
+            let bestTarget: ValParticipantState | null = null;
+            for (const other of snapAim.participants) {
+              if (!other.alive || other.team === meAim.team) continue;
+              const ox = other.x - predRef.current.x;
+              const oy = other.y + 1.15 - eyeY;
+              const oz = other.z - predRef.current.z;
+              const d = Math.hypot(ox, oy, oz);
+              if (d < 0.8 || d > 55) continue;
+              const dot = (ox * lookDir.x + oy * lookDir.y + oz * lookDir.z) / d;
+              if (dot > bestDot) {
+                bestDot = dot;
+                bestTarget = other;
+              }
+            }
+            if (bestTarget) {
+              aimScale *= 0.65;
+              const tx = bestTarget.x - predRef.current.x;
+              const ty = bestTarget.y + 1.15 - eyeY;
+              const tz = bestTarget.z - predRef.current.z;
+              const horiz = Math.max(0.001, Math.hypot(tx, tz));
+              const desiredYaw = Math.atan2(-tx, -tz);
+              const desiredPitch = Math.atan2(ty, horiz);
+              let diffYaw = desiredYaw - predRef.current.yaw;
+              while (diffYaw > Math.PI) diffYaw -= Math.PI * 2;
+              while (diffYaw < -Math.PI) diffYaw += Math.PI * 2;
+              predRef.current.yaw += diffYaw * 0.1;
+              predRef.current.pitch = clamp(
+                predRef.current.pitch + (desiredPitch - predRef.current.pitch) * 0.08,
+                -1.46,
+                1.46,
+              );
+            }
+          }
+          predRef.current.yaw -= touchLook.dx * aimScale;
+          predRef.current.pitch = clamp(predRef.current.pitch - touchLook.dy * aimScale, -1.46, 1.46);
+        }
       }
 
-      const forward = controlsBlocked ? 0 : (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
-      const right = controlsBlocked ? 0 : (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
-      const jump = !controlsBlocked && keys.has('Space');
-      const crouch = !controlsBlocked && (keys.has('ControlLeft') || keys.has('ControlRight'));
-      const walk = !controlsBlocked && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+      const kbForward = controlsBlocked ? 0 : (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+      const kbRight = controlsBlocked ? 0 : (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+      const forward = controlsBlocked ? 0 : kbForward !== 0 ? kbForward : valTouchRef.current.forward;
+      const right = controlsBlocked ? 0 : kbRight !== 0 ? kbRight : valTouchRef.current.right;
+      const jump = !controlsBlocked && (keys.has('Space') || valTouchRef.current.jump);
+      const crouch =
+        !controlsBlocked &&
+        (keys.has('ControlLeft') || keys.has('ControlRight') || valTouchRef.current.crouch);
+      const walk =
+        !controlsBlocked && (keys.has('ShiftLeft') || keys.has('ShiftRight') || valTouchRef.current.walk);
 
       const inputPacket: ValPlayerInput = {
         seq: ++inputSeqRef.current,
@@ -2309,6 +2378,198 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
           onMouseDown={handleStageMouseDown}
         >
           <canvas ref={canvasRef} aria-label="Đấu trường 3D VALORANT Ascent Biên Hòa" />
+          {/* Mobile Dual-Zone 3D FPS Overlay (Strictly Touch-only, 0 Desktop impact) */}
+          {touchControlsActive &&
+          isInCombatHudPhase &&
+          snapshot &&
+          !buyMenuOpen &&
+          !omenMapMode &&
+          !brimMapMode ? (
+            <div className="esports-touch-layer" data-testid="valorant-mobile-controls">
+              <div
+                className="esports-look-pad"
+                aria-label="Vùng vuốt xoay tâm 3D Valorant"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  if (valTouchRef.current.lookPointerId !== null) return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  valTouchRef.current.lookPointerId = e.pointerId;
+                  valTouchRef.current.lastLookX = e.clientX;
+                  valTouchRef.current.lastLookY = e.clientY;
+                }}
+                onPointerMove={(e) => {
+                  if (valTouchRef.current.lookPointerId !== e.pointerId) return;
+                  const dx = e.clientX - valTouchRef.current.lastLookX;
+                  const dy = e.clientY - valTouchRef.current.lastLookY;
+                  valTouchRef.current.lastLookX = e.clientX;
+                  valTouchRef.current.lastLookY = e.clientY;
+                  addVirtualLookDelta(dx * 0.0046, dy * 0.0038);
+                }}
+                onPointerUp={(e) => {
+                  if (valTouchRef.current.lookPointerId === e.pointerId) {
+                    valTouchRef.current.lookPointerId = null;
+                  }
+                }}
+                onPointerCancel={(e) => {
+                  if (valTouchRef.current.lookPointerId === e.pointerId) {
+                    valTouchRef.current.lookPointerId = null;
+                  }
+                }}
+              />
+
+              <div className="esports-top-bar">
+                {snapshot.phase === 'buy' || snapshot.mode === 'range' ? (
+                  <button
+                    type="button"
+                    className="mobile-touch-btn mobile-touch-btn--amber"
+                    style={{ height: 36, padding: '0 10px', borderRadius: 10, fontSize: '0.72rem' }}
+                    onClick={() => setBuyMenuOpen((v) => !v)}
+                  >
+                    MUA [B]
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="mobile-touch-btn"
+                  style={{ height: 36, padding: '0 9px', borderRadius: 10, fontSize: '0.72rem' }}
+                  onClick={() => sendSwitchWeapon('primary')}
+                >
+                  Súng 1
+                </button>
+                <button
+                  type="button"
+                  className="mobile-touch-btn"
+                  style={{ height: 36, padding: '0 9px', borderRadius: 10, fontSize: '0.72rem' }}
+                  onClick={() => sendSwitchWeapon('secondary')}
+                >
+                  Lục 2
+                </button>
+                <button
+                  type="button"
+                  className="mobile-touch-btn"
+                  style={{ height: 36, padding: '0 9px', borderRadius: 10, fontSize: '0.72rem' }}
+                  onClick={() => sendSwitchWeapon('melee')}
+                >
+                  Dao 3
+                </button>
+              </div>
+
+              <div className="esports-left-zone">
+                <button
+                  type="button"
+                  className={`mobile-touch-btn mobile-touch-btn--round ${touchCrouch ? 'mobile-touch-btn--active' : ''}`}
+                  style={{ width: 42, height: 42 }}
+                  onClick={() => {
+                    const next = !touchCrouch;
+                    setTouchCrouch(next);
+                    valTouchRef.current.crouch = next;
+                  }}
+                >
+                  Ngồi
+                </button>
+                <VirtualJoystick
+                  size="compact"
+                  writeGlobalBus={false}
+                  ariaLabel="Di chuyển FPS Valorant"
+                  onChange={(x, y) => {
+                    valTouchRef.current.right = x;
+                    valTouchRef.current.forward = -y;
+                  }}
+                />
+              </div>
+
+              <div className="esports-right-cluster">
+                <div className="esports-btn-row">
+                  {(['C', 'Q', 'E', 'X'] as const).map((slot) => (
+                    <button
+                      key={slot}
+                      type="button"
+                      className={`mobile-touch-btn mobile-touch-btn--round ${equippedAbility === slot ? 'mobile-touch-btn--active' : ''}`}
+                      style={{ width: 40, height: 40, fontSize: '0.74rem' }}
+                      onClick={() => {
+                        triggerHaptic(14);
+                        handleSelectAbility(slot);
+                      }}
+                    >
+                      {slot}
+                    </button>
+                  ))}
+                </div>
+                <div className="esports-btn-row">
+                  <button
+                    type="button"
+                    className={`mobile-touch-btn mobile-touch-btn--round ${adsZoom > 1 ? 'mobile-touch-btn--active' : ''}`}
+                    style={{ width: 44, height: 44 }}
+                    onClick={() => setAdsZoom((z) => (z > 1 ? 1 : 1.35))}
+                  >
+                    ADS
+                  </button>
+                  <button
+                    type="button"
+                    className="mobile-touch-btn mobile-touch-btn--round"
+                    style={{ width: 44, height: 44 }}
+                    onClick={() => {
+                      triggerHaptic(12);
+                      sendReload();
+                    }}
+                  >
+                    Nạp
+                  </button>
+                  <button
+                    type="button"
+                    className="mobile-touch-btn mobile-touch-btn--round"
+                    style={{ width: 44, height: 44 }}
+                    onPointerDown={() => {
+                      valTouchRef.current.jump = true;
+                    }}
+                    onPointerUp={() => {
+                      valTouchRef.current.jump = false;
+                    }}
+                    onPointerCancel={() => {
+                      valTouchRef.current.jump = false;
+                    }}
+                  >
+                    Nhảy
+                  </button>
+                  <button
+                    type="button"
+                    className="mobile-touch-btn mobile-touch-btn--round mobile-touch-btn--amber"
+                    style={{ width: 44, height: 44 }}
+                    onPointerDown={() => sendSpikeAction(true)}
+                    onPointerUp={() => sendSpikeAction(false)}
+                    onPointerCancel={() => sendSpikeAction(false)}
+                  >
+                    Spike
+                  </button>
+                  <button
+                    type="button"
+                    className="mobile-touch-btn mobile-touch-btn--primary mobile-touch-btn--danger"
+                    style={{ minWidth: 66, height: 66 }}
+                    aria-label="Bắn vũ khí"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      triggerHaptic(16);
+                      if (equippedAbilityRef.current) {
+                        sendCastAbility(equippedAbilityRef.current);
+                      } else {
+                        mouseDownLeftRef.current = true;
+                        performShoot();
+                      }
+                    }}
+                    onPointerUp={() => {
+                      mouseDownLeftRef.current = false;
+                    }}
+                    onPointerCancel={() => {
+                      mouseDownLeftRef.current = false;
+                    }}
+                  >
+                    <strong>BẮN</strong>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
