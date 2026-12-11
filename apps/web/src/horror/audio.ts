@@ -103,6 +103,14 @@ export class HorrorAudioEngine {
   private hidingMuffled = false;
   private disposed = false;
 
+  private static readonly CHANNEL_DEFAULTS: Record<HorrorAudioChannel, number> = {
+    ambient: 0.42,
+    sfx: 0.85,
+    footsteps: 0.65,
+    monster: 0.95,
+    ui: 0.7,
+  };
+
   /** Must be called inside a user gesture handler (e.g. clicking "Bắt đầu Ca Đêm"). */
   public async unlockAndPreload(): Promise<void> {
     if (this.disposed) return;
@@ -122,19 +130,15 @@ export class HorrorAudioEngine {
       this.muffleFilter.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
 
-      const channelDefaults: Record<HorrorAudioChannel, number> = {
-        ambient: 0.42,
-        sfx: 0.85,
-        footsteps: 0.65,
-        monster: 0.95,
-        ui: 0.7,
-      };
-      for (const [ch, vol] of Object.entries(channelDefaults) as Array<[HorrorAudioChannel, number]>) {
+      for (const [ch, vol] of Object.entries(HorrorAudioEngine.CHANNEL_DEFAULTS) as Array<
+        [HorrorAudioChannel, number]
+      >) {
         const g = this.ctx.createGain();
         g.gain.value = vol;
         g.connect(this.muffleFilter);
         this.channels.set(ch, g);
       }
+      this.syncChannelDucking();
     }
 
     if (this.ctx.state === 'suspended') {
@@ -178,6 +182,7 @@ export class HorrorAudioEngine {
   public setCinemaDucking(ducked: boolean): void {
     this.cinemaDucked = ducked;
     this.syncMasterGain();
+    this.syncChannelDucking();
   }
 
   public setHidingMuffled(muffled: boolean): void {
@@ -189,8 +194,28 @@ export class HorrorAudioEngine {
 
   private syncMasterGain(): void {
     if (!this.ctx || !this.masterGain) return;
-    const target = this.muted ? 0 : this.cinemaDucked ? this.masterVolume * 0.08 : this.masterVolume;
+    const target = this.muted ? 0 : this.masterVolume;
     this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.18);
+  }
+
+  private syncChannelDucking(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const ambientGain = this.channels.get('ambient');
+    if (ambientGain) {
+      const target = this.cinemaDucked ? 0.1 : HorrorAudioEngine.CHANNEL_DEFAULTS.ambient;
+      ambientGain.gain.setTargetAtTime(target, now, 0.16);
+    }
+    const footstepsGain = this.channels.get('footsteps');
+    if (footstepsGain) {
+      const target = this.cinemaDucked ? 0.15 : HorrorAudioEngine.CHANNEL_DEFAULTS.footsteps;
+      footstepsGain.gain.setTargetAtTime(target, now, 0.16);
+    }
+    const monsterGain = this.channels.get('monster');
+    if (monsterGain) {
+      const target = this.cinemaDucked ? 0.35 : HorrorAudioEngine.CHANNEL_DEFAULTS.monster;
+      monsterGain.gain.setTargetAtTime(target, now, 0.16);
+    }
   }
 
   /** Updates the Web Audio 3D listener to match the Three.js first-person camera. */

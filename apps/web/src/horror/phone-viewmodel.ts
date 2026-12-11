@@ -20,6 +20,13 @@ export interface PhoneViewModelUpdate {
   latestNotifTitle: string | null;
   latestNotifPreview: string | null;
   lastNotifAtMs: number;
+  customBrand?: {
+    clockText?: string;
+    carrierText?: string;
+    floorSubtitle?: string;
+    inboxHeader?: string;
+    progressLabel?: string;
+  };
 }
 
 function makeRoundedRectShape(w: number, h: number, r: number): THREE.Shape {
@@ -63,6 +70,57 @@ const FLOOR_SHORT_LABELS: Record<number, string> = {
   3: 'TẦNG 3 · MÁY CHỦ',
   4: 'SÂN THƯỢNG',
 };
+
+function fitTextEllipsis(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  const clean = text.trim();
+  if (ctx.measureText(clean).width <= maxWidth) return clean;
+  const words = clean.split(/\s+/);
+  if (words.length > 1) {
+    let acc = '';
+    for (const w of words) {
+      const next = acc ? `${acc} ${w}` : w;
+      if (ctx.measureText(`${next}…`).width > maxWidth) break;
+      acc = next;
+    }
+    if (acc.length > 0) return `${acc}…`;
+  }
+  let s = clean;
+  while (s.length > 1 && ctx.measureText(`${s}…`).width > maxWidth) {
+    s = s.slice(0, -1);
+  }
+  return `${s}…`;
+}
+
+function wrapTextWords(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lines: string[] = [];
+  let current = '';
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]!;
+    const next = current ? `${current} ${w}` : w;
+    if (ctx.measureText(next).width <= maxWidth || !current) {
+      current = next;
+    } else {
+      if (lines.length === maxLines - 1) {
+        const remaining = [current, ...words.slice(i)].join(' ');
+        lines.push(fitTextEllipsis(ctx, remaining, maxWidth));
+        return lines;
+      }
+      lines.push(current);
+      current = w;
+    }
+  }
+  if (current) {
+    lines.push(lines.length === maxLines - 1 ? fitTextEllipsis(ctx, current, maxWidth) : current);
+  }
+  return lines.slice(0, maxLines);
+}
 
 /**
  * First-person 3D Handheld Smartphone ViewModel ("Điện thoại VietProDev").
@@ -111,8 +169,8 @@ export class HorrorPhoneViewModel {
     this.camera = new THREE.PerspectiveCamera(48, Math.max(0.5, aspect), 0.015, 4);
 
     // Calibrated moody viewmodel lighting (warm natural skin tone + crisp titanium edge highlights)
-    const hemi = new THREE.HemisphereLight(0xf6e6d8, 0x161d2b, 0.85);
-    const keyLight = new THREE.DirectionalLight(0xfff1e0, 0.88);
+    const hemi = new THREE.HemisphereLight(0xf2dfd0, 0x161d2b, 0.62);
+    const keyLight = new THREE.DirectionalLight(0xffe8d2, 0.56);
     keyLight.position.set(-0.55, 0.95, 0.75);
     const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.24);
     rimLight.position.set(0.7, 0.35, -0.5);
@@ -387,6 +445,7 @@ export class HorrorPhoneViewModel {
       latestNotifTitle,
       latestNotifPreview,
       lastNotifAtMs,
+      customBrand,
     } = params;
 
     if (flashlightOn !== this.lastFlashlightOn) {
@@ -433,11 +492,11 @@ export class HorrorPhoneViewModel {
       ry = -0.25;
       rz = 0.02;
     } else if (flashlightOn) {
-      tx = 0.188;
-      ty = -0.095;
-      tz = -0.355;
-      rx = 0.1;
-      ry = -0.2;
+      tx = 0.2;
+      ty = -0.128;
+      tz = -0.36;
+      rx = 0.11;
+      ry = -0.21;
       rz = 0.04;
     }
 
@@ -524,6 +583,9 @@ export class HorrorPhoneViewModel {
       snapshot?.progress.lettersFound ?? 0,
       scareInterference > 0.25 ? 1 : 0,
       latestNotifTitle ?? '',
+      customBrand?.clockText ?? '',
+      customBrand?.floorSubtitle ?? '',
+      customBrand?.progressLabel ?? '',
     ].join('|');
 
     if (
@@ -542,6 +604,7 @@ export class HorrorPhoneViewModel {
         unreadCount,
         latestNotifTitle,
         latestNotifPreview,
+        customBrand,
       });
     }
   }
@@ -556,6 +619,7 @@ export class HorrorPhoneViewModel {
     unreadCount: number;
     latestNotifTitle: string | null;
     latestNotifPreview: string | null;
+    customBrand?: PhoneViewModelUpdate['customBrand'];
   }): void {
     const ctx = this.screenCtx;
     if (!ctx) return;
@@ -603,11 +667,12 @@ export class HorrorPhoneViewModel {
     ctx.fill();
 
     // 2. Status Bar (Time, Carrier/Signal, Battery)
+    const clockStr = info.customBrand?.clockText ?? '02:14';
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '700 28px Inter, system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('02:14', 28, 44);
+    ctx.fillText(clockStr, 28, 44);
 
     // Battery pill at top-right
     const battColor = pct < 20 ? '#f87171' : flashlightOn ? '#38bdf8' : '#34d399';
@@ -621,7 +686,9 @@ export class HorrorPhoneViewModel {
     ctx.font = '700 22px ui-monospace, monospace';
     ctx.fillStyle = jammed ? '#f87171' : uncleCall ? '#6ee7b7' : '#7dd3fc';
     ctx.fillText(
-      jammed ? '⚠ MẤT SÓNG · NHIỄU TỪ' : floor === 4 ? '📶 SÓNG SÂN THƯỢNG 4G' : '📶 VIETPRODEV 5G',
+      jammed
+        ? '⚠ NHIỄU TỪ · TẦN SỐ 13Hz'
+        : (info.customBrand?.carrierText ?? (floor === 4 ? '📶 SÓNG SÂN THƯỢNG 4G' : '📶 VIETPRODEV 5G')),
       W / 2,
       102,
     );
@@ -629,10 +696,11 @@ export class HorrorPhoneViewModel {
     // 3. Large Digital Clock & Floor Subtitle
     ctx.fillStyle = '#f8fafc';
     ctx.font = '800 108px Inter, system-ui, sans-serif';
-    ctx.fillText('02:14', W / 2, 206);
+    ctx.fillText(clockStr, W / 2, 206);
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '700 24px Inter, system-ui, sans-serif';
-    ctx.fillText(FLOOR_SHORT_LABELS[floor] ?? `TẦNG ${floor}`, W / 2, 274);
+    ctx.font = '700 23px Inter, system-ui, sans-serif';
+    const rawSubStr = info.customBrand?.floorSubtitle ?? FLOOR_SHORT_LABELS[floor] ?? `TẦNG ${floor}`;
+    ctx.fillText(fitTextEllipsis(ctx, rawSubStr, W - 76), W / 2, 274);
 
     // 4. Phone Flashlight Status Bar (always legible at a glance!)
     ctx.fillStyle = flashlightOn ? 'rgba(14, 165, 233, 0.24)' : 'rgba(30, 41, 59, 0.72)';
@@ -722,30 +790,39 @@ export class HorrorPhoneViewModel {
       ctx.fillStyle = unreadCount > 0 ? '#38bdf8' : '#94a3b8';
       ctx.font = '800 24px ui-monospace, monospace';
       ctx.fillText(
-        unreadCount > 0 ? `🔴 ${unreadCount} TIN NHẮN CHƯA ĐỌC` : '💬 HỘP THƯ VIETPRODEV',
+        unreadCount > 0
+          ? `🔴 ${unreadCount} TIN NHẮN MỚI`
+          : (info.customBrand?.inboxHeader ?? '💬 HỘP THƯ VIETPRODEV'),
         56,
         cardY + 54,
       );
 
       ctx.fillStyle = '#f8fafc';
-      ctx.font = '800 32px Inter, system-ui, sans-serif';
-      const titleText = (info.latestNotifTitle ?? 'Quản lý VietProDev').slice(0, 22);
+      ctx.font = '800 31px Inter, system-ui, sans-serif';
+      const titleText = fitTextEllipsis(ctx, info.latestNotifTitle ?? 'Quản lý VietProDev', W - 112);
       ctx.fillText(titleText, 56, cardY + 114);
 
       ctx.fillStyle = '#cbd5e1';
-      ctx.font = '600 26px Inter, system-ui, sans-serif';
+      ctx.font = '600 25px Inter, system-ui, sans-serif';
       const preview = info.latestNotifPreview ?? 'Kiểm tra phòng Server Tầng 3 và sửa lỗi ca đêm.';
-      const line1 = preview.slice(0, 26);
-      const line2 = preview.slice(26, 52);
-      ctx.fillText(line1, 56, cardY + 174);
-      if (line2) ctx.fillText(line2 + (preview.length > 52 ? '…' : ''), 56, cardY + 214);
+      const previewLines = wrapTextWords(ctx, preview, W - 112, 2);
+      if (previewLines[0]) ctx.fillText(previewLines[0], 56, cardY + 174);
+      if (previewLines[1]) ctx.fillText(previewLines[1], 56, cardY + 214);
 
       // Mini progress row inside card
       const letters = snapshot?.progress.lettersFound ?? 0;
       const totalL = snapshot?.progress.lettersTotal ?? 6;
       ctx.fillStyle = '#fde68a';
-      ctx.font = '700 25px Inter, system-ui, sans-serif';
-      ctx.fillText(`📜 Hồ sơ & Thư: ${letters}/${totalL}`, 56, cardY + 306);
+      ctx.font = '700 24px Inter, system-ui, sans-serif';
+      ctx.fillText(
+        fitTextEllipsis(
+          ctx,
+          info.customBrand?.progressLabel ?? `📜 Hồ sơ & Thư: ${letters}/${totalL}`,
+          W - 112,
+        ),
+        56,
+        cardY + 306,
+      );
     }
 
     // 6. Bottom Quick-Action Dock Hint

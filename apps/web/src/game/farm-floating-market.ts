@@ -126,6 +126,7 @@ export class FarmFloatingMarketManager {
         ? this.scene.add
             .image(bx - 16, by - 88, 'farm:icons', 18)
             .setOrigin(0.5, 1)
+            .setScale(0.5)
             .setDepth(2360)
         : null;
 

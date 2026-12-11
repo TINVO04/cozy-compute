@@ -29,10 +29,16 @@ describe('authoritative FarmRoom', () => {
   let handlers: Map<string, Handler>;
   let ownerClient: Client;
   let guestClient: Client;
-  let mockApi: { farmAccess: ReturnType<typeof vi.fn>; session: ReturnType<typeof vi.fn> };
+  let mockApi: {
+    farmAccess: ReturnType<typeof vi.fn>;
+    session: ReturnType<typeof vi.fn>;
+    tickFarmHelpers: ReturnType<typeof vi.fn>;
+  };
   let mockRedis: {
     get: ReturnType<typeof vi.fn>;
     getdel: ReturnType<typeof vi.fn>;
+    set: ReturnType<typeof vi.fn>;
+    del: ReturnType<typeof vi.fn>;
     hset: ReturnType<typeof vi.fn>;
     hdel: ReturnType<typeof vi.fn>;
   };
@@ -60,10 +66,13 @@ describe('authoritative FarmRoom', () => {
     mockApi = {
       farmAccess: vi.fn(),
       session: vi.fn(),
+      tickFarmHelpers: vi.fn().mockResolvedValue({ ok: true, ran: true, actionsCount: 1 }),
     };
     mockRedis = {
       get: vi.fn().mockResolvedValue(null),
       getdel: vi.fn().mockResolvedValue(null),
+      set: vi.fn().mockResolvedValue('OK'),
+      del: vi.fn().mockResolvedValue(1),
       hset: vi.fn(),
       hdel: vi.fn(),
     };
@@ -304,112 +313,99 @@ describe('authoritative FarmRoom', () => {
     expect(room.isClientOwner('sess_owner')).toBe(false);
   });
 
-  it('allows both owner and guest to water nearby crops across all 60 plots (collaborative co-op)', () => {
+  it('rejects raw spoofable WS farm:water and farm:harvest messages in favor of authoritative API deltas', () => {
     const broadcastSpy = vi.spyOn(room, 'broadcast');
     placeNearPlot('sess_guest', 2);
-    placeNearPlot('sess_owner', 55); // Greenhouse plot!
-
-    send('farm:water', guestClient, { plotIndex: 2 });
-    expect(broadcastSpy).toHaveBeenCalledWith(
-      'farm:plot_watered',
-      expect.objectContaining({
-        plotIndex: 2,
-        wateredBy: 'sess_guest',
-        userId: 'user_guest',
-      }),
-    );
-
-    send('farm:water', ownerClient, { plotIndex: 55 });
-    expect(broadcastSpy).toHaveBeenCalledWith(
-      'farm:plot_watered',
-      expect.objectContaining({
-        plotIndex: 55,
-        wateredBy: 'sess_owner',
-        userId: 'user_owner',
-      }),
-    );
-  });
-
-  it('blocks cross-map spoofed water/harvest actions and rate-limits rapid spam', () => {
-    const broadcastSpy = vi.spyOn(room, 'broadcast');
-    (room as unknown as FarmRoomInternal).sessionPermissions.set('sess_owner', {
-      userId: 'user_owner',
-      isOwner: true,
-    });
-
-    // Owner stands near West Gate (far from plot 55)
-    const pOwner = room.state.players.get('sess_owner')!;
-    pOwner.x = 144;
-    pOwner.y = 528;
-
-    send('farm:water', ownerClient, { plotIndex: 55 });
-    expect(broadcastSpy).not.toHaveBeenCalledWith('farm:plot_watered', expect.anything());
-    expect(ownerClient.send).toHaveBeenCalledWith('notice', expect.objectContaining({ kind: 'warning' }));
-
-    // Move guest next to plot 0 and send 7 rapid water packets (rate limit = 5/sec)
-    placeNearPlot('sess_guest', 0);
-    broadcastSpy.mockClear();
-    for (let i = 0; i < 7; i++) {
-      send('farm:water', guestClient, { plotIndex: 0 });
-    }
-    const waterCalls = broadcastSpy.mock.calls.filter(([evt]) => evt === 'farm:plot_watered');
-    expect(waterCalls.length).toBe(5);
-  });
-
-  it('allows owner to harvest nearby plot but forbids guest from harvesting (anti-theft)', () => {
-    const broadcastSpy = vi.spyOn(room, 'broadcast');
-    (room as unknown as FarmRoomInternal).sessionPermissions.set('sess_owner', {
-      userId: 'user_owner',
-      isOwner: true,
-    });
-    (room as unknown as FarmRoomInternal).sessionPermissions.set('sess_guest', {
-      userId: 'user_guest',
-      isOwner: false,
-    });
-
-    placeNearPlot('sess_guest', 1);
     placeNearPlot('sess_owner', 1);
 
-    send('farm:harvest', guestClient, { plotIndex: 1 });
-    expect(guestClient.send).toHaveBeenCalledWith('notice', {
-      kind: 'error',
-      text: 'Khách không được phép thu hoạch nông sản của chủ trại!',
-    });
-    expect(broadcastSpy).not.toHaveBeenCalledWith('farm:plot_harvested', expect.anything());
-
+    send('farm:water', guestClient, { plotIndex: 2 });
     send('farm:harvest', ownerClient, { plotIndex: 1 });
-    expect(broadcastSpy).toHaveBeenCalledWith(
-      'farm:plot_harvested',
-      expect.objectContaining({
-        plotIndex: 1,
-        harvestedBy: 'user_owner',
-      }),
+    expect(broadcastSpy).not.toHaveBeenCalledWith('farm:plot_watered', expect.anything());
+    expect(broadcastSpy).not.toHaveBeenCalledWith('farm:plot_harvested', expect.anything());
+  });
+
+  it('syncs player live positions to Redis and ticks online helpers while owner is connected', () => {
+    (room as unknown as FarmRoomInternal).sessionPermissions.set('sess_owner', {
+      userId: 'user_owner',
+      isOwner: true,
+    });
+    const pOwner = room.state.players.get('sess_owner')!;
+    pOwner.connected = true;
+    pOwner.x = 640;
+    pOwner.y = 480;
+
+    (room as unknown as { tick(dt: number): void }).tick(26_000);
+    expect(mockRedis.set).toHaveBeenCalledWith(
+      'farm:pos:user_owner:user_owner',
+      expect.stringContaining('"mapKind":"farm"'),
+      'EX',
+      12,
+    );
+    expect(mockApi.tickFarmHelpers).toHaveBeenCalledWith('user_owner');
+  });
+
+  it('blocks Valley portal when farm level is below 3', async () => {
+    mockApi.session.mockResolvedValue({
+      userId: 'user_owner',
+      role: 'player',
+      displayName: 'Chủ Trại',
+      statusText: '',
+      fame: 0,
+      appearance: DEFAULT_APPEARANCE,
+      muted: [],
+    });
+    mockApi.farmAccess.mockResolvedValue({
+      allowed: true,
+      isOwner: true,
+      ownerName: 'Bảo',
+      farmLevel: 2,
+      tractorTier: 0,
+      tractorFuel: 0,
+    });
+    const session = (await FarmRoom.onAuth('', {
+      token: 'owner-tok',
+      ownerId: 'user_owner',
+    })) as FarmSession;
+    room.onJoin(ownerClient, { ownerId: 'user_owner' }, session);
+
+    const portalHandler = handlers.get('farm:portal_valley') as
+      ((c: Client, p: unknown) => Promise<void>) | undefined;
+    await portalHandler?.(ownerClient, {});
+    expect(ownerClient.send).toHaveBeenCalledWith(
+      'notice',
+      expect.objectContaining({ kind: 'warning', text: expect.stringContaining('cấp 3') }),
     );
   });
 
-  it('broadcasts authoritative Redis farm deltas and live weather buffs', () => {
+  it('broadcasts authoritative Redis farm deltas (including co-op actorName & action) and live weather buffs', () => {
     const broadcastSpy = vi.spyOn(room, 'broadcast');
 
     room.handleFarmDelta({
       ownerId: 'user_owner',
-      actorId: 'user_owner',
-      kind: 'artisan',
-      stationId: 'grain_mill',
+      actorId: 'user_guest',
+      actorName: 'Khách Viếng Thăm',
+      kind: 'plot',
+      action: 'water',
+      plotIndices: [2],
+      message: 'Khách Viếng Thăm vừa tưới giúp 1 ô đất!',
       updatedAt: 123456,
     });
     expect(broadcastSpy).toHaveBeenCalledWith(
       'farm:state_delta',
       expect.objectContaining({
         ownerId: 'user_owner',
-        kind: 'artisan',
-        stationId: 'grain_mill',
+        actorId: 'user_guest',
+        actorName: 'Khách Viếng Thăm',
+        kind: 'plot',
+        action: 'water',
+        plotIndices: [2],
       }),
     );
     expect(broadcastSpy).toHaveBeenCalledWith(
       'farm:updated',
       expect.objectContaining({
         ownerId: 'user_owner',
-        kind: 'artisan',
+        kind: 'plot',
       }),
     );
 

@@ -63,6 +63,7 @@ export function FarmUpgradesPanel({ me, onClose }: { me: Me; onClose: () => void
   const initialTab = useFarmUi((s) => s.upgradesTab);
   const [tab, setTab] = useState<'tools' | 'facilities' | 'zones' | 'orchard' | 'privacy'>(initialTab);
   const [selectedSapling, setSelectedSapling] = useState<OrchardTreeSpecies>('tree_mango');
+  const [confirmRemoveKey, setConfirmRemoveKey] = useState<string | null>(null);
   const [isPublicDraft, setIsPublicDraft] = useState(true);
   const [pinDraft, setPinDraft] = useState('');
 
@@ -535,15 +536,49 @@ export function FarmUpgradesPanel({ me, onClose }: { me: Me; onClose: () => void
                                   />
                                 </div>
                                 {isOwner ? (
-                                  <Button
-                                    size="sm"
-                                    variant={ready ? 'reward' : 'secondary'}
-                                    disabled={!ready || Boolean(actions.busyKey)}
-                                    loading={actions.busyKey === `orchard:harvest:orchard:${slot.slotIndex}`}
-                                    onClick={() => void actions.harvestOrchard(slot.slotIndex, 'orchard')}
-                                  >
-                                    <Sparkles size={14} /> {ready ? 'Hái trái vào Silo' : 'Chờ trái chín'}
-                                  </Button>
+                                  <div className="row" style={{ gap: 6 }}>
+                                    <Button
+                                      size="sm"
+                                      variant={ready ? 'reward' : 'secondary'}
+                                      style={{ flex: 1 }}
+                                      disabled={!ready || Boolean(actions.busyKey)}
+                                      loading={
+                                        actions.busyKey === `orchard:harvest:orchard:${slot.slotIndex}`
+                                      }
+                                      onClick={() => void actions.harvestOrchard(slot.slotIndex, 'orchard')}
+                                    >
+                                      <Sparkles size={14} /> {ready ? 'Hái trái vào Silo' : 'Chờ trái chín'}
+                                    </Button>
+                                    {confirmRemoveKey === `orchard:${slot.slotIndex}` ? (
+                                      <Button
+                                        size="sm"
+                                        variant="danger"
+                                        disabled={Boolean(actions.busyKey)}
+                                        loading={
+                                          actions.busyKey === `orchard:remove:orchard_tree:${slot.slotIndex}`
+                                        }
+                                        onClick={() => {
+                                          setConfirmRemoveKey(null);
+                                          void actions.removeOrchardTree(slot.slotIndex, 'orchard_tree');
+                                        }}
+                                      >
+                                        Xác nhận đốn?
+                                      </Button>
+                                    ) : (
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        disabled={Boolean(actions.busyKey)}
+                                        title="Đốn cây ăn quả để trồng loại cây mới vào hố này"
+                                        onClick={() => {
+                                          play('click');
+                                          setConfirmRemoveKey(`orchard:${slot.slotIndex}`);
+                                        }}
+                                      >
+                                        🪓 Đốn cây
+                                      </Button>
+                                    )}
+                                  </div>
                                 ) : null}
                               </>
                             ) : isOwner ? (
@@ -624,15 +659,49 @@ export function FarmUpgradesPanel({ me, onClose }: { me: Me; onClose: () => void
                                   />
                                 </div>
                                 {isOwner ? (
-                                  <Button
-                                    size="sm"
-                                    variant={ready ? 'reward' : 'secondary'}
-                                    disabled={!ready || Boolean(actions.busyKey)}
-                                    loading={actions.busyKey === `orchard:harvest:beehive:${hive.slotIndex}`}
-                                    onClick={() => void actions.harvestOrchard(hive.slotIndex, 'beehive')}
-                                  >
-                                    🍯 {ready ? 'Quay mật vào Silo' : 'Đang gom mật'}
-                                  </Button>
+                                  <div className="row" style={{ gap: 6 }}>
+                                    <Button
+                                      size="sm"
+                                      variant={ready ? 'reward' : 'secondary'}
+                                      style={{ flex: 1 }}
+                                      disabled={!ready || Boolean(actions.busyKey)}
+                                      loading={
+                                        actions.busyKey === `orchard:harvest:beehive:${hive.slotIndex}`
+                                      }
+                                      onClick={() => void actions.harvestOrchard(hive.slotIndex, 'beehive')}
+                                    >
+                                      🍯 {ready ? 'Quay mật vào Silo' : 'Đang gom mật'}
+                                    </Button>
+                                    {confirmRemoveKey === `beehive:${hive.slotIndex}` ? (
+                                      <Button
+                                        size="sm"
+                                        variant="danger"
+                                        disabled={Boolean(actions.busyKey)}
+                                        loading={
+                                          actions.busyKey === `orchard:remove:beehive:${hive.slotIndex}`
+                                        }
+                                        onClick={() => {
+                                          setConfirmRemoveKey(null);
+                                          void actions.removeOrchardTree(hive.slotIndex, 'beehive');
+                                        }}
+                                      >
+                                        Tháo vào Silo?
+                                      </Button>
+                                    ) : (
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        disabled={Boolean(actions.busyKey)}
+                                        title="Tháo Thùng Ong cất trả lại Kho Silo"
+                                        onClick={() => {
+                                          play('click');
+                                          setConfirmRemoveKey(`beehive:${hive.slotIndex}`);
+                                        }}
+                                      >
+                                        📦 Tháo
+                                      </Button>
+                                    )}
+                                  </div>
                                 ) : null}
                               </>
                             ) : isOwner ? (

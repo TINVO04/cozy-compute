@@ -22,6 +22,12 @@ export interface MovementKeyState {
 export interface ControllerCallbacks {
   onPointerLockChange?: (locked: boolean) => void;
   onToggleMenu?: () => void;
+  onInteract?: () => void;
+}
+
+export interface ControllerMoveOptions {
+  walkSpeed?: number;
+  sprintSpeed?: number;
 }
 
 function clampPitch(pitch: number): number {
@@ -47,6 +53,8 @@ export class FirstPersonController {
   private readonly domElement: HTMLElement;
   private readonly collision: CollisionWorld;
   private readonly callbacks: ControllerCallbacks;
+  private walkSpeed: number;
+  private sprintSpeed: number;
 
   private pos: Vec3Pos = { x: 0, y: 0, z: 0 };
   private yaw = 0;
@@ -77,11 +85,14 @@ export class FirstPersonController {
     domElement: HTMLElement,
     collision: CollisionWorld,
     callbacks: ControllerCallbacks = {},
+    moveOptions?: ControllerMoveOptions,
   ) {
     this.camera = camera;
     this.domElement = domElement;
     this.collision = collision;
     this.callbacks = callbacks;
+    this.walkSpeed = moveOptions?.walkSpeed ?? WALK_SPEED_MPS;
+    this.sprintSpeed = moveOptions?.sprintSpeed ?? SPRINT_SPEED_MPS;
 
     this.camera.rotation.order = 'YXZ';
 
@@ -97,6 +108,19 @@ export class FirstPersonController {
     if (!enabled) {
       this.clearPhysicalKeys();
     }
+  }
+
+  public setMoveSpeeds(walkSpeed: number, sprintSpeed: number): void {
+    if (Number.isFinite(walkSpeed) && walkSpeed > 0) {
+      this.walkSpeed = walkSpeed;
+    }
+    if (Number.isFinite(sprintSpeed) && sprintSpeed > 0) {
+      this.sprintSpeed = sprintSpeed;
+    }
+  }
+
+  public getMoveSpeeds(): { walkSpeed: number; sprintSpeed: number } {
+    return { walkSpeed: this.walkSpeed, sprintSpeed: this.sprintSpeed };
   }
 
   public isPointerLocked(): boolean {
@@ -185,6 +209,24 @@ export class FirstPersonController {
     return this.pitch;
   }
 
+  public isSprinting(): boolean {
+    const moving =
+      this.physicalKeys.forward ||
+      this.physicalKeys.backward ||
+      this.physicalKeys.left ||
+      this.physicalKeys.right ||
+      this.virtualKeys.forward ||
+      this.virtualKeys.backward ||
+      this.virtualKeys.left ||
+      this.virtualKeys.right ||
+      Math.abs(virtualInput.moveX) > 0.05 ||
+      Math.abs(virtualInput.moveY) > 0.05;
+    if (!moving) return false;
+    return Boolean(
+      (this.inputEnabled && (this.physicalKeys.sprint || virtualInput.sprint)) || this.virtualKeys.sprint,
+    );
+  }
+
   /**
    * Advances movement for one frame using active physical or virtual keys.
    * Returns `true` if player position changed.
@@ -242,7 +284,7 @@ export class FirstPersonController {
 
     const normFwd = forwardInput / Math.max(1, mag);
     const normRight = rightInput / Math.max(1, mag);
-    const speed = sprint ? SPRINT_SPEED_MPS : WALK_SPEED_MPS;
+    const speed = sprint ? this.sprintSpeed : this.walkSpeed;
     const stepDist = speed * dt;
 
     // Camera horizontal basis in right-handed Y-up:
@@ -276,8 +318,9 @@ export class FirstPersonController {
   }
 
   private readonly handleKeyDown = (e: KeyboardEvent): void => {
-    const tag = (e.target as HTMLElement | null)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const target = e.target as HTMLElement | null;
+    const tag = target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
 
     if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
@@ -286,6 +329,12 @@ export class FirstPersonController {
     }
 
     if (!this.inputEnabled) return;
+
+    if (e.code === 'KeyE' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      this.callbacks.onInteract?.();
+      return;
+    }
 
     switch (e.code) {
       case 'KeyW':

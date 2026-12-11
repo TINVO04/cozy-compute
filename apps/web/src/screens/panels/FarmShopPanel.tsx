@@ -3,6 +3,7 @@ import {
   calculateFarmSellPrice,
   CROP_QUALITIES,
   CROPS,
+  getFarmReputationPerk,
   MAX_FARM_SHOP_QUANTITY,
   ORCHARD_TREES,
   type FarmShopCategory,
@@ -57,16 +58,22 @@ export function FarmShopPanel({
   onClose: () => void;
   embedded?: boolean;
 }) {
+  const room = useUi((s) => s.room);
   const setPanel = useUi((s) => s.setPanel);
   const [activeTab, setActiveTab] = useState<ShopTab>('buy');
   const [category, setCategory] = useState<'all' | FarmShopCategory>('seeds');
   const [quantities, setQuantities] = useState<Record<string, number>>({});
 
+  const isVisitingFriend = Boolean(room.ownerId && room.ownerId !== me.id);
   const { data: snapshot, isLoading } = useFarmSnapshot(me.id, me.id, true);
   const actions = useFarmActions(me, me.id);
 
   const farmLevel = snapshot?.farm?.level ?? 1;
   const sellBonusPct = snapshot?.farm?.sellBonusPct ?? 0;
+  const repPerk = getFarmReputationPerk(snapshot?.farm?.reputation ?? 0);
+  const discountPct = snapshot?.farm?.shopDiscountPct ?? repPerk.shopDiscountPct;
+  const discountedUnitPrice = (basePrice: number) =>
+    Math.max(1, Math.round(basePrice * (1 - discountPct / 100)));
   const warehouseItems = snapshot?.warehouse?.items ?? [];
   const sellableItems = warehouseItems.filter(
     (item) => item.quantity > 0 && isItemSellableProduce(item.itemId),
@@ -168,6 +175,7 @@ export function FarmShopPanel({
         wallets={
           <>
             <span className="sdv-meta-pill">Lv.{farmLevel}</span>
+            {discountPct > 0 ? <span className="sdv-meta-pill">★ -{discountPct}%</span> : null}
             <span className="sdv-meta-pill tabular">
               Silo {snapshot?.warehouse.used ?? 0}/{snapshot?.warehouse.capacity ?? 100}
             </span>
@@ -253,7 +261,8 @@ export function FarmShopPanel({
         ) : activeTab === 'buy' ? (
           filteredBuyItems.map((item) => {
             const qty = getQty(item.id);
-            const totalCost = item.coinPrice * qty;
+            const unitPrice = discountedUnitPrice(item.coinPrice);
+            const totalCost = unitPrice * qty;
             const canAfford = me.balances.coin >= totalCost;
             const levelLocked = Boolean(item.unlockLevel && farmLevel < item.unlockLevel);
             const stock = getWarehouseStock(snapshot, item.id);
@@ -279,7 +288,10 @@ export function FarmShopPanel({
                 </div>
                 <div className="sdv-row-act">
                   <span className="sdv-price tabular">
-                    <CoinIcon size={12} /> {num(item.coinPrice)} Xu / {item.unit}
+                    <CoinIcon size={12} /> {num(unitPrice)} Xu / {item.unit}
+                    {discountPct > 0 && unitPrice < item.coinPrice ? (
+                      <s style={{ opacity: 0.6, marginLeft: 4 }}>{num(item.coinPrice)}</s>
+                    ) : null}
                   </span>
                   <div className="row" style={{ gap: 6 }}>
                     <SdvQtyStepper
@@ -359,13 +371,7 @@ export function FarmShopPanel({
                         loading={
                           actions.busyKey === 'shipping:ship' || actions.busyKey === `sell:${item.itemId}`
                         }
-                        onClick={() =>
-                          item.quality !== 'normal'
-                            ? void actions.shipBatch([
-                                { itemId: item.itemId, quality: item.quality, quantity: qty },
-                              ])
-                            : void actions.sellProduce(item.itemId, qty)
-                        }
+                        onClick={() => void actions.sellProduce(item.itemId, qty, undefined, item.quality)}
                       >
                         <CoinIcon size={12} /> Bán (+{num(payout)} Xu)
                       </SdvShopBtn>
@@ -481,11 +487,20 @@ export function FarmShopPanel({
               <div>
                 <strong style={{ fontSize: 14 }}>Bác Sáu · Nông Dân Cựu Trào</strong>
                 <div className="muted" style={{ fontSize: 12.5, fontStyle: 'italic' }}>
-                  “Chào con! Chọn hạt giống vụ mới hay giao hàng hợp đồng chợ hôm nay?”
+                  {isVisitingFriend
+                    ? '“Đồ con mua ở đây sẽ gửi thẳng về Kho Silo nông trại của con nha!”'
+                    : discountPct > 0
+                      ? `“Con là ${repPerk.label}, bác giảm ngay ${discountPct}% mọi hạt giống & vật tư!”`
+                      : '“Nhớ cuốc đất trước khi gieo, múc nước Giếng Cổ miễn phí rồi chăm chỉ tích Uy tín nha con!”'}
                 </div>
               </div>
             </div>
-            <div className="row" style={{ gap: 8 }}>
+            <div className="row wrap" style={{ gap: 8 }}>
+              {discountPct > 0 ? (
+                <span className="farm-tag farm-tag-roi">
+                  ★ Giảm {discountPct}% ({repPerk.label})
+                </span>
+              ) : null}
               <span className="farm-tag farm-tag-gold" style={{ fontSize: 13 }}>
                 <CoinIcon size={13} /> {num(me.balances.coin)} Xu
               </span>
@@ -544,7 +559,8 @@ export function FarmShopPanel({
               <div className="farm-scroll farm-card-list">
                 {filteredBuyItems.map((item) => {
                   const qty = getQty(item.id);
-                  const totalCost = item.coinPrice * qty;
+                  const unitPrice = discountedUnitPrice(item.coinPrice);
+                  const totalCost = unitPrice * qty;
                   const canAfford = me.balances.coin >= totalCost;
                   const levelLocked = Boolean(item.unlockLevel && farmLevel < item.unlockLevel);
                   const stock = getWarehouseStock(snapshot, item.id);
@@ -578,7 +594,10 @@ export function FarmShopPanel({
 
                         <div className="stack" style={{ gap: 6, alignItems: 'flex-end' }}>
                           <span className="farm-tag farm-tag-gold">
-                            <CoinIcon size={12} /> {num(item.coinPrice)} Xu / {item.unit}
+                            <CoinIcon size={12} /> {num(unitPrice)} Xu / {item.unit}
+                            {discountPct > 0 && unitPrice < item.coinPrice ? (
+                              <s style={{ opacity: 0.6, marginLeft: 4 }}>{num(item.coinPrice)}</s>
+                            ) : null}
                           </span>
                           <div className="row" style={{ gap: 6 }}>
                             <div className="farm-qty-group">
@@ -723,11 +742,7 @@ export function FarmShopPanel({
                               actions.busyKey === 'shipping:ship' || actions.busyKey === `sell:${item.itemId}`
                             }
                             onClick={() =>
-                              item.quality !== 'normal'
-                                ? void actions.shipBatch([
-                                    { itemId: item.itemId, quality: item.quality, quantity: qty },
-                                  ])
-                                : void actions.sellProduce(item.itemId, qty)
+                              void actions.sellProduce(item.itemId, qty, undefined, item.quality)
                             }
                           >
                             <CoinIcon size={12} /> Bán (+{num(payout)} Xu)

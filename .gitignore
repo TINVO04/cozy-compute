@@ -22,8 +22,7 @@ output/
 __pycache__/
 *.pyc
 .agents/studio/artifacts/
-.shots/npc-dialogue/
-.shots/tour/
+.shots/
 vietdevpro/
 reports/**/*.mp4
 

@@ -1,0 +1,4213 @@
+{
+  "rooms": [
+    {
+      "id": "canteen-dntu",
+      "folderName": "canteen-dntu",
+      "displayName": "Tầng Trệt · Canteen Sinh Viên DNTU",
+      "bounds": { "minX": 0, "maxX": 20, "minZ": 0, "maxZ": 18, "floorY": 0, "ceilingY": 3.35 },
+      "status": "done",
+      "mainPhoto": "360campus.dntu.edu.vn/ktx-d/canteen-dntu",
+      "spawn": { "x": 8.4, "y": 0, "z": 15.2, "yaw": 0, "pitch": 0.02, "fov": 68 },
+      "atlas": "/tour-dntu/interiors/atlas_ktx_d.webp",
+      "meshes": [
+        {
+          "kind": "quad",
+          "corners": [
+            [0, 0, 0],
+            [20, 0, 0],
+            [20, 0, 18],
+            [0, 0, 18]
+          ],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [2.4, 2.4]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0, 3.35, 0],
+            [20, 3.35, 0],
+            [20, 0, 0],
+            [0, 0, 0]
+          ],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [3.2, 3.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 0, 0, 20, 0.11, 0.025],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [20, 3.35, 18],
+            [0, 3.35, 18],
+            [0, 0, 18],
+            [20, 0, 18]
+          ],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [3.2, 3.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 0, 17.975, 20, 0.11, 18],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0, 3.35, 18],
+            [0, 3.35, 0],
+            [0, 0, 0],
+            [0, 0, 18]
+          ],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [3.2, 3.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 0, 0, 0.025, 0.11, 18],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [20, 3.35, 0],
+            [20, 3.35, 18],
+            [20, 0, 18],
+            [20, 0, 0]
+          ],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [3.2, 3.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [19.975, 0, 0, 20, 0.11, 18],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0, 3.35, 18],
+            [17.05, 3.35, 18],
+            [17.05, 3.35, 0],
+            [0, 3.35, 0]
+          ],
+          "texture": "/tour-dntu/interiors/shared/ceiling_acoustic.webp",
+          "tileSize": [2.4, 2.4]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [17.05, 3.35, 4.5],
+            [20, 3.35, 4.5],
+            [20, 3.35, 0],
+            [17.05, 3.35, 0]
+          ],
+          "texture": "/tour-dntu/interiors/shared/ceiling_acoustic.webp",
+          "tileSize": [2.4, 2.4]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [17.05, 3.35, 18],
+            [20, 3.35, 18],
+            [20, 3.35, 13.5],
+            [17.05, 3.35, 13.5]
+          ],
+          "texture": "/tour-dntu/interiors/shared/ceiling_acoustic.webp",
+          "tileSize": [2.4, 2.4]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [3.09, 3.335, 3.46],
+            [3.71, 3.335, 3.46],
+            [3.71, 3.335, 2.24],
+            [3.09, 3.335, 2.24]
+          ],
+          "id": "led_5",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [3.09, 3.335, 7.56],
+            [3.71, 3.335, 7.56],
+            [3.71, 3.335, 6.34],
+            [3.09, 3.335, 6.34]
+          ],
+          "id": "led_6",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [3.09, 3.335, 11.66],
+            [3.71, 3.335, 11.66],
+            [3.71, 3.335, 10.44],
+            [3.09, 3.335, 10.44]
+          ],
+          "id": "led_7",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [3.09, 3.335, 15.76],
+            [3.71, 3.335, 15.76],
+            [3.71, 3.335, 14.54],
+            [3.09, 3.335, 14.54]
+          ],
+          "id": "led_8",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [8.29, 3.335, 3.46],
+            [8.91, 3.335, 3.46],
+            [8.91, 3.335, 2.24],
+            [8.29, 3.335, 2.24]
+          ],
+          "id": "led_9",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [8.29, 3.335, 7.56],
+            [8.91, 3.335, 7.56],
+            [8.91, 3.335, 6.34],
+            [8.29, 3.335, 6.34]
+          ],
+          "id": "led_10",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [8.29, 3.335, 11.66],
+            [8.91, 3.335, 11.66],
+            [8.91, 3.335, 10.44],
+            [8.29, 3.335, 10.44]
+          ],
+          "id": "led_11",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [8.29, 3.335, 15.76],
+            [8.91, 3.335, 15.76],
+            [8.91, 3.335, 14.54],
+            [8.29, 3.335, 14.54]
+          ],
+          "id": "led_12",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [13.49, 3.335, 3.46],
+            [14.11, 3.335, 3.46],
+            [14.11, 3.335, 2.24],
+            [13.49, 3.335, 2.24]
+          ],
+          "id": "led_13",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [13.49, 3.335, 7.56],
+            [14.11, 3.335, 7.56],
+            [14.11, 3.335, 6.34],
+            [13.49, 3.335, 6.34]
+          ],
+          "id": "led_14",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [13.49, 3.335, 11.66],
+            [14.11, 3.335, 11.66],
+            [14.11, 3.335, 10.44],
+            [13.49, 3.335, 10.44]
+          ],
+          "id": "led_15",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [13.49, 3.335, 15.76],
+            [14.11, 3.335, 15.76],
+            [14.11, 3.335, 14.54],
+            [13.49, 3.335, 14.54]
+          ],
+          "id": "led_16",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [17, 3.35, 4.45, 17.12, 3.6, 13.55],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#e6dfd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.05, 3.35, 13.45, 20, 3.6, 13.58],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#e6dfd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.05, 3.35, 4.42, 20, 3.6, 4.55],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#e6dfd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [7.185, 0, 17.9, 7.275, 2.71, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [9.525, 0, 17.9, 9.615, 2.71, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [7.185, 2.62, 17.9, 9.615, 2.71, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [9.525, 2.62, 17.965],
+            [7.275, 2.62, 17.965],
+            [7.275, 0, 17.965],
+            [9.525, 0, 17.965]
+          ],
+          "id": "p17",
+          "uv": [0.68424, 0.62435, 0.98242, 0.98242],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [2.165, 0.64, 17.88, 4.235, 0.7, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.165, 2.8, 17.88, 4.235, 2.86, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.165, 0.7, 17.88, 2.225, 2.8, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.175, 0.7, 17.88, 4.235, 2.8, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [4.175, 2.8, 17.97],
+            [2.225, 2.8, 17.97],
+            [2.225, 0.7, 17.97],
+            [4.175, 0.7, 17.97]
+          ],
+          "id": "p18",
+          "uv": [0.33268, 0.62435, 0.66471, 0.98242],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [12.765, 0.64, 17.88, 14.835, 0.7, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [12.765, 2.8, 17.88, 14.835, 2.86, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [12.765, 0.7, 17.88, 12.825, 2.8, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.775, 0.7, 17.88, 14.835, 2.8, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [14.775, 2.8, 17.97],
+            [12.825, 2.8, 17.97],
+            [12.825, 0.7, 17.97],
+            [14.775, 0.7, 17.97]
+          ],
+          "id": "p19",
+          "uv": [0.33268, 0.62435, 0.66471, 0.98242],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [1.2, 0, 2.15, 12.2, 0.92, 3.02],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.15, 0.92, 2.08, 12.25, 0.98, 3.08],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#f6f4ee",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.3, 0.45, 3.02, 12.1, 0.62, 3.05],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9e252e",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.3, 0.82, 3.08, 12.1, 0.86, 3.24],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.9, 0.98, 2.26, 2.9, 1.05, 2.8],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2, 1.05, 2.34, 2.8, 1.09, 2.72],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9e252e",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.7, 0.98, 2.26, 4.7, 1.05, 2.8],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.8, 1.05, 2.34, 4.6, 1.09, 2.72],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9c563a",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [5.5, 0.98, 2.26, 6.5, 1.05, 2.8],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [5.6, 1.05, 2.34, 6.4, 1.09, 2.72],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#256660",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [7.3, 0.98, 2.26, 8.3, 1.05, 2.8],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [7.4, 1.05, 2.34, 8.2, 1.09, 2.72],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9c563a",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [9.1, 0.98, 2.26, 10.1, 1.05, 2.8],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [9.2, 1.05, 2.34, 10, 1.09, 2.72],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9e252e",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11, 0.98, 2.35, 11.75, 1.12, 2.82],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.15, 1.12, 2.52, 11.62, 1.44, 2.6],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.2, 1.18, 2.59, 11.57, 1.4, 2.62],
+          "texture": "",
+          "color": "#9ed8ff",
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [1.28, 0.98, 2.94, 1.32, 1.5, 2.98],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.98, 0.98, 2.94, 4.02, 1.5, 2.98],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [6.68, 0.98, 2.94, 6.72, 1.5, 2.98],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [9.38, 0.98, 2.94, 9.42, 1.5, 2.98],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.58, 0.98, 2.94, 10.62, 1.5, 2.98],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.28, 1.48, 2.66, 10.62, 1.51, 3],
+          "texture": "",
+          "color": "#bfe2f6",
+          "transparent": true,
+          "opacity": 0.32,
+          "doubleSide": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [1.3, 1.48, 2.98],
+            [10.6, 1.48, 2.98],
+            [10.6, 0.98, 2.98],
+            [1.3, 0.98, 2.98]
+          ],
+          "texture": "",
+          "color": "#bfe2f6",
+          "doubleSide": true,
+          "transparent": true,
+          "opacity": 0.3
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 0.645, 5.465, 0.12, 0.705, 7.735],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 2.855, 5.465, 0.12, 2.915, 7.735],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 0.705, 5.465, 0.12, 2.855, 5.525],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 0.705, 7.675, 0.12, 2.855, 7.735],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0.03, 2.855, 7.675],
+            [0.03, 2.855, 5.525],
+            [0.03, 0.705, 5.525],
+            [0.03, 0.705, 7.675]
+          ],
+          "id": "p20",
+          "uv": [0.33268, 0.62435, 0.66471, 0.98242],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 0.645, 10.265, 0.12, 0.705, 12.535],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 2.855, 10.265, 0.12, 2.915, 12.535],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 0.705, 10.265, 0.12, 2.855, 10.325],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 0.705, 12.475, 0.12, 2.855, 12.535],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0.03, 2.855, 12.475],
+            [0.03, 2.855, 10.325],
+            [0.03, 0.705, 10.325],
+            [0.03, 0.705, 12.475]
+          ],
+          "id": "p21",
+          "uv": [0.33268, 0.62435, 0.66471, 0.98242],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [4.875, 2.53, 0.018, 8.525, 3.31, 0.048],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [4.875, 3.31, 0.06],
+            [8.525, 3.31, 0.06],
+            [8.525, 2.53, 0.06],
+            [4.875, 2.53, 0.06]
+          ],
+          "id": "p22",
+          "uv": [0.01758, 0.01758, 0.49023, 0.14388],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [5.035, 1, 0.013, 8.365, 2.56, 0.048],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [5.075, 2.52, 0.06],
+            [8.325, 2.52, 0.06],
+            [8.325, 1.04, 0.06],
+            [5.075, 1.04, 0.06]
+          ],
+          "id": "p23",
+          "uv": [0.01758, 0.16341, 0.66471, 0.49805],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [12.97, 0, 0.12, 14.13, 2.02, 0.92],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [12.99, 1.895, 0.95],
+            [14.11, 1.895, 0.95],
+            [14.11, 0.145, 0.95],
+            [12.99, 0.145, 0.95]
+          ],
+          "id": "p24",
+          "uv": [0.01758, 0.51758, 0.31315, 0.98242],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [14.57, 0, 0.12, 15.73, 2.02, 0.92],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [14.59, 1.895, 0.95],
+            [15.71, 1.895, 0.95],
+            [15.71, 0.145, 0.95],
+            [14.59, 0.145, 0.95]
+          ],
+          "id": "p26",
+          "uv": [0.01758, 0.51758, 0.31315, 0.98242],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [2.95, 0.71, 4.94, 5.05, 0.76, 5.86],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.03, 0, 5.01, 3.09, 0.71, 5.79],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.91, 0, 5.01, 4.97, 0.71, 5.79],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.405, 4.53, 3.685, 0.45, 4.95],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.42, 0, 4.685, 3.53, 0.405, 4.795],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.45, 4.53, 3.685, 0.86, 4.575],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.405, 5.85, 3.685, 0.45, 6.27],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.42, 0, 6.005, 3.53, 0.405, 6.115],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.45, 6.225, 3.685, 0.86, 6.27],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.405, 4.53, 4.735, 0.45, 4.95],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.47, 0, 4.685, 4.58, 0.405, 4.795],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.45, 4.53, 4.735, 0.86, 4.575],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.405, 5.85, 4.735, 0.45, 6.27],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.47, 0, 6.005, 4.58, 0.405, 6.115],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.45, 6.225, 4.735, 0.86, 6.27],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.95, 0.71, 7.34, 5.05, 0.76, 8.26],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.03, 0, 7.41, 3.09, 0.71, 8.19],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.91, 0, 7.41, 4.97, 0.71, 8.19],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.405, 6.93, 3.685, 0.45, 7.35],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.42, 0, 7.085, 3.53, 0.405, 7.195],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.45, 6.93, 3.685, 0.86, 6.975],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.405, 8.25, 3.685, 0.45, 8.67],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.42, 0, 8.405, 3.53, 0.405, 8.515],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.45, 8.625, 3.685, 0.86, 8.67],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.405, 6.93, 4.735, 0.45, 7.35],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.47, 0, 7.085, 4.58, 0.405, 7.195],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.45, 6.93, 4.735, 0.86, 6.975],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.405, 8.25, 4.735, 0.45, 8.67],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.47, 0, 8.405, 4.58, 0.405, 8.515],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.45, 8.625, 4.735, 0.86, 8.67],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.95, 0.71, 9.74, 5.05, 0.76, 10.66],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.03, 0, 9.81, 3.09, 0.71, 10.59],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.91, 0, 9.81, 4.97, 0.71, 10.59],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.405, 9.33, 3.685, 0.45, 9.75],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.42, 0, 9.485, 3.53, 0.405, 9.595],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.45, 9.33, 3.685, 0.86, 9.375],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.405, 10.65, 3.685, 0.45, 11.07],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.42, 0, 10.805, 3.53, 0.405, 10.915],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.45, 11.025, 3.685, 0.86, 11.07],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.405, 9.33, 4.735, 0.45, 9.75],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.47, 0, 9.485, 4.58, 0.405, 9.595],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.45, 9.33, 4.735, 0.86, 9.375],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.405, 10.65, 4.735, 0.45, 11.07],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.47, 0, 10.805, 4.58, 0.405, 10.915],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.45, 11.025, 4.735, 0.86, 11.07],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.95, 0.71, 12.14, 5.05, 0.76, 13.06],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.03, 0, 12.21, 3.09, 0.71, 12.99],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.91, 0, 12.21, 4.97, 0.71, 12.99],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.405, 11.73, 3.685, 0.45, 12.15],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.42, 0, 11.885, 3.53, 0.405, 11.995],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.45, 11.73, 3.685, 0.86, 11.775],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.405, 13.05, 3.685, 0.45, 13.47],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.42, 0, 13.205, 3.53, 0.405, 13.315],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [3.265, 0.45, 13.425, 3.685, 0.86, 13.47],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.405, 11.73, 4.735, 0.45, 12.15],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.47, 0, 11.885, 4.58, 0.405, 11.995],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.45, 11.73, 4.735, 0.86, 11.775],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.405, 13.05, 4.735, 0.45, 13.47],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.47, 0, 13.205, 4.58, 0.405, 13.315],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.315, 0.45, 13.425, 4.735, 0.86, 13.47],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.35, 0.71, 4.94, 12.45, 0.76, 5.86],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.43, 0, 5.01, 10.49, 0.71, 5.79],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [12.31, 0, 5.01, 12.37, 0.71, 5.79],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.405, 4.53, 11.085, 0.45, 4.95],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.82, 0, 4.685, 10.93, 0.405, 4.795],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.45, 4.53, 11.085, 0.86, 4.575],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.405, 5.85, 11.085, 0.45, 6.27],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.82, 0, 6.005, 10.93, 0.405, 6.115],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.45, 6.225, 11.085, 0.86, 6.27],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.405, 4.53, 12.135, 0.45, 4.95],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.87, 0, 4.685, 11.98, 0.405, 4.795],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.45, 4.53, 12.135, 0.86, 4.575],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.405, 5.85, 12.135, 0.45, 6.27],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.87, 0, 6.005, 11.98, 0.405, 6.115],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.45, 6.225, 12.135, 0.86, 6.27],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.35, 0.71, 7.34, 12.45, 0.76, 8.26],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.43, 0, 7.41, 10.49, 0.71, 8.19],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [12.31, 0, 7.41, 12.37, 0.71, 8.19],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.405, 6.93, 11.085, 0.45, 7.35],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.82, 0, 7.085, 10.93, 0.405, 7.195],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.45, 6.93, 11.085, 0.86, 6.975],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.405, 8.25, 11.085, 0.45, 8.67],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.82, 0, 8.405, 10.93, 0.405, 8.515],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.45, 8.625, 11.085, 0.86, 8.67],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.405, 6.93, 12.135, 0.45, 7.35],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.87, 0, 7.085, 11.98, 0.405, 7.195],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.45, 6.93, 12.135, 0.86, 6.975],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.405, 8.25, 12.135, 0.45, 8.67],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.87, 0, 8.405, 11.98, 0.405, 8.515],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.45, 8.625, 12.135, 0.86, 8.67],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.35, 0.71, 9.74, 12.45, 0.76, 10.66],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.43, 0, 9.81, 10.49, 0.71, 10.59],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [12.31, 0, 9.81, 12.37, 0.71, 10.59],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.405, 9.33, 11.085, 0.45, 9.75],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.82, 0, 9.485, 10.93, 0.405, 9.595],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.45, 9.33, 11.085, 0.86, 9.375],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.405, 10.65, 11.085, 0.45, 11.07],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.82, 0, 10.805, 10.93, 0.405, 10.915],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.45, 11.025, 11.085, 0.86, 11.07],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.405, 9.33, 12.135, 0.45, 9.75],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.87, 0, 9.485, 11.98, 0.405, 9.595],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.45, 9.33, 12.135, 0.86, 9.375],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.405, 10.65, 12.135, 0.45, 11.07],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.87, 0, 10.805, 11.98, 0.405, 10.915],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.45, 11.025, 12.135, 0.86, 11.07],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.35, 0.71, 12.14, 12.45, 0.76, 13.06],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.43, 0, 12.21, 10.49, 0.71, 12.99],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [12.31, 0, 12.21, 12.37, 0.71, 12.99],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.405, 11.73, 11.085, 0.45, 12.15],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.82, 0, 11.885, 10.93, 0.405, 11.995],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.45, 11.73, 11.085, 0.86, 11.775],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.405, 13.05, 11.085, 0.45, 13.47],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.82, 0, 13.205, 10.93, 0.405, 13.315],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.665, 0.45, 13.425, 11.085, 0.86, 13.47],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.405, 11.73, 12.135, 0.45, 12.15],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.87, 0, 11.885, 11.98, 0.405, 11.995],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.45, 11.73, 12.135, 0.86, 11.775],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.405, 13.05, 12.135, 0.45, 13.47],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.87, 0, 13.205, 11.98, 0.405, 13.315],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [11.715, 0.45, 13.425, 12.135, 0.86, 13.47],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.02, 0, 4.42, 17.16, 3.35, 12.6],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [3, 3]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.992, 1.85, 8.375, 17.022, 2.59, 11.225],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [16.98, 2.59, 8.375],
+            [16.98, 2.59, 11.225],
+            [16.98, 1.85, 11.225],
+            [16.98, 1.85, 8.375]
+          ],
+          "id": "p36",
+          "uv": [0.50977, 0.01758, 0.98242, 0.14388],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [17.12, 0, 0, 20, 3.35, 4.45],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [3, 3]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.225, 2.52, 13.383, 19.775, 3.2, 13.408],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [17.225, 3.2, 13.42],
+            [19.775, 3.2, 13.42],
+            [19.775, 2.52, 13.42],
+            [17.225, 2.52, 13.42]
+          ],
+          "id": "p37",
+          "uv": [0.50977, 0.01758, 0.98242, 0.14388],
+          "unshaded": true
+        },
+        {
+          "kind": "cylinder",
+          "position": [0.8, 0.22, 16.8],
+          "radiusTop": 0.22,
+          "radiusBottom": 0.15,
+          "height": 0.44,
+          "radialSegments": 10,
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9c563a",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [0.8, 0.44, 16.8],
+          "radiusTop": 0.235,
+          "radiusBottom": 0.225,
+          "height": 0.045,
+          "radialSegments": 10,
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9c563a",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [0.8, 0.43, 16.8],
+          "radiusTop": 0.195,
+          "radiusBottom": 0.195,
+          "height": 0.02,
+          "radialSegments": 8,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [0.8, 0.66, 16.8],
+          "radiusTop": 0.032,
+          "radiusBottom": 0.048,
+          "height": 0.46,
+          "radialSegments": 6,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [0.71, 0.8, 16.84],
+          "radiusTop": 0.018,
+          "radiusBottom": 0.026,
+          "height": 0.26,
+          "radialSegments": 5,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6],
+          "rotation": [0.08, 0, 0.48]
+        },
+        {
+          "kind": "cylinder",
+          "position": [0.89, 0.82, 16.75],
+          "radiusTop": 0.018,
+          "radiusBottom": 0.026,
+          "height": 0.26,
+          "radialSegments": 5,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6],
+          "rotation": [-0.08, 0, -0.46]
+        },
+        {
+          "kind": "cylinder",
+          "position": [16.2, 0.22, 16.8],
+          "radiusTop": 0.22,
+          "radiusBottom": 0.15,
+          "height": 0.44,
+          "radialSegments": 10,
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9c563a",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [16.2, 0.44, 16.8],
+          "radiusTop": 0.235,
+          "radiusBottom": 0.225,
+          "height": 0.045,
+          "radialSegments": 10,
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9c563a",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [16.2, 0.43, 16.8],
+          "radiusTop": 0.195,
+          "radiusBottom": 0.195,
+          "height": 0.02,
+          "radialSegments": 8,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [16.2, 0.66, 16.8],
+          "radiusTop": 0.032,
+          "radiusBottom": 0.048,
+          "height": 0.46,
+          "radialSegments": 6,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [16.11, 0.8, 16.84],
+          "radiusTop": 0.018,
+          "radiusBottom": 0.026,
+          "height": 0.26,
+          "radialSegments": 5,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6],
+          "rotation": [0.08, 0, 0.48]
+        },
+        {
+          "kind": "cylinder",
+          "position": [16.29, 0.82, 16.75],
+          "radiusTop": 0.018,
+          "radiusBottom": 0.026,
+          "height": 0.26,
+          "radialSegments": 5,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6],
+          "rotation": [-0.08, 0, -0.46]
+        },
+        {
+          "kind": "ramp",
+          "minX": 17.2,
+          "maxX": 19.8,
+          "minZ": 4.5,
+          "maxZ": 12.5,
+          "yStart": -0.02,
+          "yEnd": 3.58,
+          "axis": "z",
+          "direction": -1,
+          "thickness": 0.22,
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 0, 12.036, 19.76, 0.2, 12.5],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 0.16, 11.591, 19.76, 0.4, 12.056],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 0.36, 11.147, 19.76, 0.6, 11.611],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 0.56, 10.702, 19.76, 0.8, 11.167],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 0.76, 10.258, 19.76, 1, 10.722],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 0.96, 9.813, 19.76, 1.2, 10.278],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 1.16, 9.369, 19.76, 1.4, 9.833],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 1.36, 8.924, 19.76, 1.6, 9.389],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 1.56, 8.48, 19.76, 1.8, 8.944],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 1.76, 8.036, 19.76, 2, 8.5],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 1.96, 7.591, 19.76, 2.2, 8.056],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 2.16, 7.147, 19.76, 2.4, 7.611],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 2.36, 6.702, 19.76, 2.6, 7.167],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 2.56, 6.258, 19.76, 2.8, 6.722],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 2.76, 5.813, 19.76, 3, 6.278],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 2.96, 5.369, 19.76, 3.2, 5.833],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 3.16, 4.924, 19.76, 3.4, 5.389],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.24, 3.36, 4.48, 19.76, 3.6, 4.944],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [1.2, 1.2]
+        },
+        {
+          "kind": "ramp",
+          "minX": 17.2,
+          "maxX": 17.27,
+          "minZ": 4.5,
+          "maxZ": 12.5,
+          "yStart": 0.94,
+          "yEnd": 4.54,
+          "axis": "z",
+          "direction": -1,
+          "thickness": 0.06,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "ramp",
+          "minX": 17.215,
+          "maxX": 17.255,
+          "minZ": 4.5,
+          "maxZ": 12.5,
+          "yStart": 0.5,
+          "yEnd": 4.1,
+          "axis": "z",
+          "direction": -1,
+          "thickness": 0.03,
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.21, 0, 12.475, 17.26, 0.94, 12.525],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.21, 0.9, 10.475, 17.26, 1.84, 10.525],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.21, 1.8, 8.475, 17.26, 2.74, 8.525],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.21, 2.7, 6.475, 17.26, 3.64, 6.525],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.21, 3.6, 4.475, 17.26, 4.54, 4.525],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "ramp",
+          "minX": 19.73,
+          "maxX": 19.8,
+          "minZ": 4.5,
+          "maxZ": 12.5,
+          "yStart": 0.94,
+          "yEnd": 4.54,
+          "axis": "z",
+          "direction": -1,
+          "thickness": 0.06,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "ramp",
+          "minX": 19.745,
+          "maxX": 19.785,
+          "minZ": 4.5,
+          "maxZ": 12.5,
+          "yStart": 0.5,
+          "yEnd": 4.1,
+          "axis": "z",
+          "direction": -1,
+          "thickness": 0.03,
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [19.74, 0, 12.475, 19.79, 0.94, 12.525],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [19.74, 0.9, 10.475, 19.79, 1.84, 10.525],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [19.74, 1.8, 8.475, 19.79, 2.74, 8.525],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [19.74, 2.7, 6.475, 19.79, 3.64, 6.525],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [19.74, 3.6, 4.475, 19.79, 4.54, 4.525],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        }
+      ],
+      "cutouts": [
+        {
+          "id": "plt38",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [0.458, 1.35, 16.727],
+            [1.201, 1.35, 16.885],
+            [1.201, 0.57, 16.885],
+            [0.458, 0.57, 16.727]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt39",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [0.683, 1.36, 16.439],
+            [0.936, 1.36, 17.218],
+            [0.936, 0.64, 17.218],
+            [0.683, 0.64, 16.439]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt40",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [1.034, 1.43, 16.54],
+            [0.526, 1.43, 17.105],
+            [0.526, 0.65, 17.105],
+            [1.034, 0.65, 16.54]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt41",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [0.404, 1.334, 16.8],
+            [1.006, 1.552, 16.8],
+            [1.196, 1.026, 16.8],
+            [0.594, 0.808, 16.8]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt42",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [0.8, 1.294, 16.404],
+            [0.8, 1.512, 17.006],
+            [0.8, 0.986, 17.196],
+            [0.8, 0.768, 16.594]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt43",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [15.858, 1.35, 16.727],
+            [16.601, 1.35, 16.885],
+            [16.601, 0.57, 16.885],
+            [15.858, 0.57, 16.727]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt44",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [16.083, 1.36, 16.439],
+            [16.336, 1.36, 17.218],
+            [16.336, 0.64, 17.218],
+            [16.083, 0.64, 16.439]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt45",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [16.434, 1.43, 16.54],
+            [15.926, 1.43, 17.105],
+            [15.926, 0.65, 17.105],
+            [16.434, 0.65, 16.54]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt46",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [15.804, 1.334, 16.8],
+            [16.406, 1.552, 16.8],
+            [16.596, 1.026, 16.8],
+            [15.994, 0.808, 16.8]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt47",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [16.2, 1.294, 16.404],
+            [16.2, 1.512, 17.006],
+            [16.2, 0.986, 17.196],
+            [16.2, 0.768, 16.594]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        }
+      ],
+      "colliders": [
+        { "id": "wn1", "minX": -0.22, "maxX": 20.22, "minY": 0, "maxY": 3.35, "minZ": -0.22, "maxZ": 0 },
+        { "id": "ws2", "minX": -0.22, "maxX": 20.22, "minY": 0, "maxY": 3.35, "minZ": 18, "maxZ": 18.22 },
+        { "id": "ww3", "minX": -0.22, "maxX": 0, "minY": 0, "maxY": 3.35, "minZ": -0.22, "maxZ": 18.22 },
+        { "id": "we4", "minX": 20, "maxX": 20.22, "minY": 0, "maxY": 3.35, "minZ": -0.22, "maxZ": 18.22 },
+        {
+          "id": "canteen_counter",
+          "minX": 1.1,
+          "maxX": 12.3,
+          "minY": 0,
+          "maxY": 3.35,
+          "minZ": 0,
+          "maxZ": 3.26
+        },
+        { "id": "fr25", "minX": 12.95, "maxX": 14.15, "minY": 0, "maxY": 2.05, "minZ": 0.1, "maxZ": 0.98 },
+        { "id": "fr27", "minX": 14.55, "maxX": 15.75, "minY": 0, "maxY": 2.05, "minZ": 0.1, "maxZ": 0.98 },
+        { "id": "st28", "minX": 2.95, "maxX": 5.05, "minY": 0, "maxY": 0.96, "minZ": 4.58, "maxZ": 6.22 },
+        { "id": "st29", "minX": 2.95, "maxX": 5.05, "minY": 0, "maxY": 0.96, "minZ": 6.98, "maxZ": 8.62 },
+        { "id": "st30", "minX": 2.95, "maxX": 5.05, "minY": 0, "maxY": 0.96, "minZ": 9.38, "maxZ": 11.02 },
+        { "id": "st31", "minX": 2.95, "maxX": 5.05, "minY": 0, "maxY": 0.96, "minZ": 11.78, "maxZ": 13.42 },
+        { "id": "st32", "minX": 10.35, "maxX": 12.45, "minY": 0, "maxY": 0.96, "minZ": 4.58, "maxZ": 6.22 },
+        { "id": "st33", "minX": 10.35, "maxX": 12.45, "minY": 0, "maxY": 0.96, "minZ": 6.98, "maxZ": 8.62 },
+        { "id": "st34", "minX": 10.35, "maxX": 12.45, "minY": 0, "maxY": 0.96, "minZ": 9.38, "maxZ": 11.02 },
+        { "id": "st35", "minX": 10.35, "maxX": 12.45, "minY": 0, "maxY": 0.96, "minZ": 11.78, "maxZ": 13.42 },
+        {
+          "id": "ktx_stair_west_enclosure",
+          "minX": 17,
+          "maxX": 17.18,
+          "minY": 0,
+          "maxY": 3.35,
+          "minZ": 4.4,
+          "maxZ": 12.6
+        },
+        {
+          "id": "ktx_under_stair",
+          "minX": 17.1,
+          "maxX": 20,
+          "minY": 0,
+          "maxY": 3.15,
+          "minZ": 0,
+          "maxZ": 4.35
+        }
+      ]
+    },
+    {
+      "id": "phong-o-ktx",
+      "folderName": "phong-o-ktx",
+      "displayName": "Tầng 2 · Phòng Ở Ký Túc Xá Sinh Viên (Khối D)",
+      "bounds": { "minX": 0, "maxX": 20, "minZ": 0, "maxZ": 18, "floorY": 3.6, "ceilingY": 7.2 },
+      "status": "done",
+      "mainPhoto": "360campus.dntu.edu.vn/ktx-d/phong-o-ktx",
+      "spawn": { "x": 8.5, "y": 3.6, "z": 14.2, "yaw": 0, "pitch": -0.02, "fov": 68 },
+      "atlas": "/tour-dntu/interiors/atlas_ktx_d.webp",
+      "meshes": [
+        {
+          "kind": "quad",
+          "corners": [
+            [0, 7.2, 18],
+            [20, 7.2, 18],
+            [20, 7.2, 0],
+            [0, 7.2, 0]
+          ],
+          "texture": "/tour-dntu/interiors/shared/ceiling_acoustic.webp",
+          "tileSize": [2.4, 2.4]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0, 7.2, 0],
+            [20, 7.2, 0],
+            [20, 3.6, 0],
+            [0, 3.6, 0]
+          ],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [3.2, 3.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 3.6, 0, 20, 3.71, 0.025],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [20, 7.2, 18],
+            [0, 7.2, 18],
+            [0, 3.6, 18],
+            [20, 3.6, 18]
+          ],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [3.2, 3.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 3.6, 17.975, 20, 3.71, 18],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0, 7.2, 18],
+            [0, 7.2, 0],
+            [0, 3.6, 0],
+            [0, 3.6, 18]
+          ],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [3.2, 3.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 3.6, 0, 0.025, 3.71, 18],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [20, 7.2, 0],
+            [20, 7.2, 18],
+            [20, 3.6, 18],
+            [20, 3.6, 0]
+          ],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [3.2, 3.2]
+        },
+        {
+          "kind": "box",
+          "bounds": [19.975, 3.6, 0, 20, 3.71, 18],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0, 3.6, 0],
+            [17.05, 3.6, 0],
+            [17.05, 3.6, 18],
+            [0, 3.6, 18]
+          ],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [2.4, 2.4]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [17.05, 3.6, 0],
+            [20, 3.6, 0],
+            [20, 3.6, 4.5],
+            [17.05, 3.6, 4.5]
+          ],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [2.4, 2.4]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [17.05, 3.6, 13.5],
+            [20, 3.6, 13.5],
+            [20, 3.6, 18],
+            [17.05, 3.6, 18]
+          ],
+          "texture": "/tour-dntu/interiors/shared/floor_granite_cream.webp",
+          "tileSize": [2.4, 2.4]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [2.79, 7.185, 3.46],
+            [3.41, 7.185, 3.46],
+            [3.41, 7.185, 2.24],
+            [2.79, 7.185, 2.24]
+          ],
+          "id": "led_52",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [2.79, 7.185, 7.56],
+            [3.41, 7.185, 7.56],
+            [3.41, 7.185, 6.34],
+            [2.79, 7.185, 6.34]
+          ],
+          "id": "led_53",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [2.79, 7.185, 11.66],
+            [3.41, 7.185, 11.66],
+            [3.41, 7.185, 10.44],
+            [2.79, 7.185, 10.44]
+          ],
+          "id": "led_54",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [2.79, 7.185, 15.76],
+            [3.41, 7.185, 15.76],
+            [3.41, 7.185, 14.54],
+            [2.79, 7.185, 14.54]
+          ],
+          "id": "led_55",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [7.39, 7.185, 3.46],
+            [8.01, 7.185, 3.46],
+            [8.01, 7.185, 2.24],
+            [7.39, 7.185, 2.24]
+          ],
+          "id": "led_56",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [7.39, 7.185, 7.56],
+            [8.01, 7.185, 7.56],
+            [8.01, 7.185, 6.34],
+            [7.39, 7.185, 6.34]
+          ],
+          "id": "led_57",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [7.39, 7.185, 11.66],
+            [8.01, 7.185, 11.66],
+            [8.01, 7.185, 10.44],
+            [7.39, 7.185, 10.44]
+          ],
+          "id": "led_58",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [7.39, 7.185, 15.76],
+            [8.01, 7.185, 15.76],
+            [8.01, 7.185, 14.54],
+            [7.39, 7.185, 14.54]
+          ],
+          "id": "led_59",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [11.99, 7.185, 3.46],
+            [12.61, 7.185, 3.46],
+            [12.61, 7.185, 2.24],
+            [11.99, 7.185, 2.24]
+          ],
+          "id": "led_60",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [11.99, 7.185, 7.56],
+            [12.61, 7.185, 7.56],
+            [12.61, 7.185, 6.34],
+            [11.99, 7.185, 6.34]
+          ],
+          "id": "led_61",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [11.99, 7.185, 11.66],
+            [12.61, 7.185, 11.66],
+            [12.61, 7.185, 10.44],
+            [11.99, 7.185, 10.44]
+          ],
+          "id": "led_62",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [11.99, 7.185, 15.76],
+            [12.61, 7.185, 15.76],
+            [12.61, 7.185, 14.54],
+            [11.99, 7.185, 14.54]
+          ],
+          "id": "led_63",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [16.59, 7.185, 3.46],
+            [17.21, 7.185, 3.46],
+            [17.21, 7.185, 2.24],
+            [16.59, 7.185, 2.24]
+          ],
+          "id": "led_64",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [16.59, 7.185, 7.56],
+            [17.21, 7.185, 7.56],
+            [17.21, 7.185, 6.34],
+            [16.59, 7.185, 6.34]
+          ],
+          "id": "led_65",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [16.59, 7.185, 11.66],
+            [17.21, 7.185, 11.66],
+            [17.21, 7.185, 10.44],
+            [16.59, 7.185, 10.44]
+          ],
+          "id": "led_66",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [16.59, 7.185, 15.76],
+            [17.21, 7.185, 15.76],
+            [17.21, 7.185, 14.54],
+            [16.59, 7.185, 14.54]
+          ],
+          "id": "led_67",
+          "texture": "",
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [16.91, 3.6, 0, 17.09, 7.2, 1],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [3, 3]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.91, 3.6, 3.5, 17.09, 7.2, 18],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [3, 3]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [17, 6.7, 3.45],
+            [17, 6.7, 1.05],
+            [17, 6.1, 1.05],
+            [17, 6.1, 3.45]
+          ],
+          "texture": "",
+          "color": "#bfe2f6",
+          "doubleSide": true,
+          "transparent": true,
+          "opacity": 0.26
+        },
+        {
+          "kind": "box",
+          "bounds": [16.895, 6.7, 1, 17.105, 6.75, 3.5],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [3, 3]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.91, 6.75, 1, 17.09, 7.2, 3.5],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [3, 3]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.895, 3.6, 0.99, 17.105, 6.7, 1.05],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [3, 3]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.895, 3.6, 3.45, 17.105, 6.7, 3.51],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [3, 3]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.895, 6.05, 1, 17.105, 6.1, 3.5],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [3, 3]
+        },
+        {
+          "kind": "box",
+          "bounds": [17.08, 3.6, 13.45, 20, 7.2, 13.62],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [3, 3]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.13, 3.6, 2.53, 0.175, 5.48, 2.575],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.13, 3.6, 3.425, 0.175, 5.48, 3.47],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.065, 3.6, 2.53, 2.11, 5.48, 2.575],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.065, 3.6, 3.425, 2.11, 5.48, 3.47],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.13, 3.93, 2.53, 2.11, 3.98, 3.47],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.18, 3.98, 2.58, 2.06, 4.11, 3.42],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#f6f4ee",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.22, 4.11, 2.67, 0.55, 4.22, 3.33],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.39, 4.11, 2.59, 2.03, 4.19, 3.41],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.13, 4.87, 2.53, 2.11, 4.92, 3.47],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.18, 4.92, 2.58, 2.06, 5.05, 3.42],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#f6f4ee",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.22, 5.05, 2.67, 0.55, 5.16, 3.33],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.39, 5.05, 2.59, 2.03, 5.13, 3.41],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#256660",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.55, 5.14, 3.43, 2.07, 5.18, 3.47],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.17, 5.14, 2.53, 2.07, 5.18, 2.57],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.21, 3.6, 3.47, 0.24, 5.18, 3.51],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.52, 3.6, 3.47, 0.55, 5.18, 3.51],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.21, 3.95, 3.47, 0.55, 3.98, 3.51],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.21, 4.25, 3.47, 0.55, 4.28, 3.51],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.21, 4.55, 3.47, 0.55, 4.58, 3.51],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.21, 4.85, 3.47, 0.55, 4.88, 3.51],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.13, 3.6, 8.13, 0.175, 5.48, 8.175],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.13, 3.6, 9.025, 0.175, 5.48, 9.07],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.065, 3.6, 8.13, 2.11, 5.48, 8.175],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.065, 3.6, 9.025, 2.11, 5.48, 9.07],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.13, 3.93, 8.13, 2.11, 3.98, 9.07],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.18, 3.98, 8.18, 2.06, 4.11, 9.02],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#f6f4ee",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.22, 4.11, 8.27, 0.55, 4.22, 8.93],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.39, 4.11, 8.19, 2.03, 4.19, 9.01],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9e252e",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.13, 4.87, 8.13, 2.11, 4.92, 9.07],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.18, 4.92, 8.18, 2.06, 5.05, 9.02],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#f6f4ee",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.22, 5.05, 8.27, 0.55, 5.16, 8.93],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.39, 5.05, 8.19, 2.03, 5.13, 9.01],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.55, 5.14, 9.03, 2.07, 5.18, 9.07],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.17, 5.14, 8.13, 2.07, 5.18, 8.17],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.21, 3.6, 9.07, 0.24, 5.18, 9.11],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.52, 3.6, 9.07, 0.55, 5.18, 9.11],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.21, 3.95, 9.07, 0.55, 3.98, 9.11],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.21, 4.25, 9.07, 0.55, 4.28, 9.11],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.21, 4.55, 9.07, 0.55, 4.58, 9.11],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.21, 4.85, 9.07, 0.55, 4.88, 9.11],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.79, 3.6, 5.73, 14.835, 5.48, 5.775],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.79, 3.6, 6.625, 14.835, 5.48, 6.67],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.725, 3.6, 5.73, 16.77, 5.48, 5.775],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.725, 3.6, 6.625, 16.77, 5.48, 6.67],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.79, 3.93, 5.73, 16.77, 3.98, 6.67],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.84, 3.98, 5.78, 16.72, 4.11, 6.62],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#f6f4ee",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.88, 4.11, 5.87, 15.21, 4.22, 6.53],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.05, 4.11, 5.79, 16.69, 4.19, 6.61],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#256660",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.79, 4.87, 5.73, 16.77, 4.92, 6.67],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.84, 4.92, 5.78, 16.72, 5.05, 6.62],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#f6f4ee",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.88, 5.05, 5.87, 15.21, 5.16, 6.53],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.05, 5.05, 5.79, 16.69, 5.13, 6.61],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9e252e",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [15.21, 5.14, 6.63, 16.73, 5.18, 6.67],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.83, 5.14, 5.73, 16.73, 5.18, 5.77],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.87, 3.6, 6.67, 14.9, 5.18, 6.71],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [15.18, 3.6, 6.67, 15.21, 5.18, 6.71],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.87, 3.95, 6.67, 15.21, 3.98, 6.71],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.87, 4.25, 6.67, 15.21, 4.28, 6.71],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.87, 4.55, 6.67, 15.21, 4.58, 6.71],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.87, 4.85, 6.67, 15.21, 4.88, 6.71],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.79, 3.6, 10.93, 14.835, 5.48, 10.975],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.79, 3.6, 11.825, 14.835, 5.48, 11.87],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.725, 3.6, 10.93, 16.77, 5.48, 10.975],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.725, 3.6, 11.825, 16.77, 5.48, 11.87],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.79, 3.93, 10.93, 16.77, 3.98, 11.87],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.84, 3.98, 10.98, 16.72, 4.11, 11.82],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#f6f4ee",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.88, 4.11, 11.07, 15.21, 4.22, 11.73],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.05, 4.11, 10.99, 16.69, 4.19, 11.81],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.79, 4.87, 10.93, 16.77, 4.92, 11.87],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.84, 4.92, 10.98, 16.72, 5.05, 11.82],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#f6f4ee",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.88, 5.05, 11.07, 15.21, 5.16, 11.73],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.05, 5.05, 10.99, 16.69, 5.13, 11.81],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9c563a",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [15.21, 5.14, 11.83, 16.73, 5.18, 11.87],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.83, 5.14, 10.93, 16.73, 5.18, 10.97],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.87, 3.6, 11.87, 14.9, 5.18, 11.91],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [15.18, 3.6, 11.87, 15.21, 5.18, 11.91],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.87, 3.95, 11.87, 15.21, 3.98, 11.91],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.87, 4.25, 11.87, 15.21, 4.28, 11.91],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.87, 4.55, 11.87, 15.21, 4.58, 11.91],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.87, 4.85, 11.87, 15.21, 4.88, 11.91],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.05, 4.3, 5.14, 0.67, 4.34, 6.46],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.05, 3.6, 5.14, 0.67, 4.3, 5.18],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.05, 3.6, 6.42, 0.67, 4.3, 6.46],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.05, 4.34, 5.14, 0.27, 4.78, 5.175],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.05, 4.34, 6.425, 0.27, 4.78, 6.46],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.05, 4.74, 5.14, 0.27, 4.78, 6.46],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [0.22, 4.52, 5.44],
+          "radiusTop": 0.06,
+          "radiusBottom": 0.08,
+          "height": 0.14,
+          "radialSegments": 8,
+          "texture": "",
+          "color": "#f6f4ee",
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [0.7, 4.005, 5.59, 1.12, 4.05, 6.01],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.855, 3.6, 5.745, 0.965, 4.005, 5.855],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.075, 4.05, 5.59, 1.12, 4.46, 6.01],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.05, 4.3, 10.74, 0.67, 4.34, 12.06],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.05, 3.6, 10.74, 0.67, 4.3, 10.78],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.05, 3.6, 12.02, 0.67, 4.3, 12.06],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.05, 4.34, 10.74, 0.27, 4.78, 10.775],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.05, 4.34, 12.025, 0.27, 4.78, 12.06],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.05, 4.74, 10.74, 0.27, 4.78, 12.06],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [0.22, 4.52, 11.04],
+          "radiusTop": 0.06,
+          "radiusBottom": 0.08,
+          "height": 0.14,
+          "radialSegments": 8,
+          "texture": "",
+          "color": "#f6f4ee",
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [0.7, 4.005, 11.19, 1.12, 4.05, 11.61],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0.855, 3.6, 11.345, 0.965, 4.005, 11.455],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [1.075, 4.05, 11.19, 1.12, 4.46, 11.61],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.21, 4.3, 8.14, 16.83, 4.34, 9.46],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.21, 3.6, 8.14, 16.83, 4.3, 8.18],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.21, 3.6, 9.42, 16.83, 4.3, 9.46],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.61, 4.34, 8.14, 16.83, 4.78, 8.175],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.61, 4.34, 9.425, 16.83, 4.78, 9.46],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.61, 4.74, 8.14, 16.83, 4.78, 9.46],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [16.66, 4.52, 8.44],
+          "radiusTop": 0.06,
+          "radiusBottom": 0.08,
+          "height": 0.14,
+          "radialSegments": 8,
+          "texture": "",
+          "color": "#f6f4ee",
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [15.76, 4.005, 8.59, 16.18, 4.05, 9.01],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [15.915, 3.6, 8.745, 16.025, 4.005, 8.855],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [15.76, 4.05, 8.59, 15.805, 4.46, 9.01],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.21, 4.3, 13.34, 16.83, 4.34, 14.66],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.21, 3.6, 13.34, 16.83, 4.3, 13.38],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.21, 3.6, 14.62, 16.83, 4.3, 14.66],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.61, 4.34, 13.34, 16.83, 4.78, 13.375],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.61, 4.34, 14.625, 16.83, 4.78, 14.66],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [16.61, 4.74, 13.34, 16.83, 4.78, 14.66],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [16.66, 4.52, 13.64],
+          "radiusTop": 0.06,
+          "radiusBottom": 0.08,
+          "height": 0.14,
+          "radialSegments": 8,
+          "texture": "",
+          "color": "#f6f4ee",
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [15.76, 4.005, 13.79, 16.18, 4.05, 14.21],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [15.915, 3.6, 13.945, 16.025, 4.005, 14.055],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [15.76, 4.05, 13.79, 15.805, 4.46, 14.21],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 4.695, 4.815, 0.12, 4.755, 6.785],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 6.405, 4.815, 0.12, 6.465, 6.785],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 4.755, 4.815, 0.12, 6.405, 4.875],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 4.755, 6.725, 0.12, 6.405, 6.785],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0.03, 6.405, 6.725],
+            [0.03, 6.405, 4.875],
+            [0.03, 4.755, 4.875],
+            [0.03, 4.755, 6.725]
+          ],
+          "id": "p78",
+          "uv": [0.33268, 0.62435, 0.66471, 0.98242],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 4.695, 10.415, 0.12, 4.755, 12.385],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 6.405, 10.415, 0.12, 6.465, 12.385],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 4.755, 10.415, 0.12, 6.405, 10.475],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [0, 4.755, 12.325, 0.12, 6.405, 12.385],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [0.03, 6.405, 12.325],
+            [0.03, 6.405, 10.475],
+            [0.03, 4.755, 10.475],
+            [0.03, 4.755, 12.325]
+          ],
+          "id": "p79",
+          "uv": [0.33268, 0.62435, 0.66471, 0.98242],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [11.6, 3.6, 0.04, 14, 5.48, 0.56],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [12.188, 3.64, 0.56, 12.212, 5.44, 0.575],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [12.788, 3.64, 0.56, 12.812, 5.44, 0.575],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [13.388, 3.64, 0.56, 13.412, 5.44, 0.575],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [12.065, 4.55, 0.56, 12.095, 4.72, 0.59],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [12.665, 4.55, 0.56, 12.695, 4.72, 0.59],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [13.265, 4.55, 0.56, 13.295, 4.72, 0.59],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [13.865, 4.55, 0.56, 13.895, 4.72, 0.59],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [5.55, 5.95, 0.018, 9.65, 6.97, 0.048],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [5.55, 6.97, 0.06],
+            [9.65, 6.97, 0.06],
+            [9.65, 5.95, 0.06],
+            [5.55, 5.95, 0.06]
+          ],
+          "id": "p81",
+          "uv": [0.50977, 0.01758, 0.98242, 0.14388],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [6.83, 4, 0.018, 8.37, 5.96, 0.048],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [6.86, 5.93, 0.06],
+            [8.34, 5.93, 0.06],
+            [8.34, 4.03, 0.06],
+            [6.86, 4.03, 0.06]
+          ],
+          "id": "p82",
+          "uv": [0.68424, 0.16341, 0.98242, 0.55013],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [2.5, 3.6, 0.08, 4.5, 4.46, 0.56],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [3, 4.78, 0.32],
+          "radiusTop": 0.14,
+          "radiusBottom": 0.14,
+          "height": 0.58,
+          "radialSegments": 8,
+          "texture": "",
+          "color": "#bfe2f6",
+          "transparent": true,
+          "opacity": 0.45
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [5.6, 3.614, 6.2],
+            [11.4, 3.614, 6.2],
+            [11.4, 3.614, 11.2],
+            [5.6, 3.614, 11.2]
+          ],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#e6dfd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [7.3, 4.31, 8.125, 9.7, 4.36, 9.275],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [7.38, 3.6, 8.195, 7.44, 4.31, 9.205],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [9.56, 3.6, 8.195, 9.62, 4.31, 9.205],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [7.69, 4.005, 7.715, 8.11, 4.05, 8.135],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [7.845, 3.6, 7.87, 7.955, 4.005, 7.98],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [7.69, 4.05, 7.715, 8.11, 4.46, 7.76],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [7.69, 4.005, 9.265, 8.11, 4.05, 9.685],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [7.845, 3.6, 9.42, 7.955, 4.005, 9.53],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [7.69, 4.05, 9.64, 8.11, 4.46, 9.685],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [8.89, 4.005, 7.715, 9.31, 4.05, 8.135],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [9.045, 3.6, 7.87, 9.155, 4.005, 7.98],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [8.89, 4.05, 7.715, 9.31, 4.46, 7.76],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [8.89, 4.005, 9.265, 9.31, 4.05, 9.685],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [9.045, 3.6, 9.42, 9.155, 4.005, 9.53],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [8.89, 4.05, 9.64, 9.31, 4.46, 9.685],
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [8.5, 4.55, 8.7],
+          "radiusTop": 0.02,
+          "radiusBottom": 0.06,
+          "height": 0.38,
+          "radialSegments": 8,
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [8.5, 4.76, 8.7],
+          "radiusTop": 0.1,
+          "radiusBottom": 0.15,
+          "height": 0.14,
+          "radialSegments": 8,
+          "texture": "",
+          "color": "#f6f4ee",
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [7.65, 4.36, 8.45, 7.98, 4.44, 8.75],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#1d3d6f",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [7.68, 4.44, 8.48, 7.95, 4.5, 8.72],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9e252e",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [9.28, 4.48, 8.72],
+          "radiusTop": 0.09,
+          "radiusBottom": 0.11,
+          "height": 0.24,
+          "radialSegments": 8,
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [8.5, 7.04, 5.4],
+          "radiusTop": 0.025,
+          "radiusBottom": 0.025,
+          "height": 0.32,
+          "radialSegments": 6,
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [8.5, 6.84, 5.4],
+          "radiusTop": 0.12,
+          "radiusBottom": 0.12,
+          "height": 0.08,
+          "radialSegments": 8,
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [8.538, 6.825, 5.458, 9.138, 6.855, 5.588],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#e6dfd2",
+          "tileSize": [1.6, 1.6],
+          "rotationY": -0.35
+        },
+        {
+          "kind": "box",
+          "bounds": [7.924, 6.825, 5.566, 8.524, 6.855, 5.696],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#e6dfd2",
+          "tileSize": [1.6, 1.6],
+          "rotationY": -2.444
+        },
+        {
+          "kind": "box",
+          "bounds": [8.138, 6.825, 4.98, 8.738, 6.855, 5.11],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#e6dfd2",
+          "tileSize": [1.6, 1.6],
+          "rotationY": -4.539
+        },
+        {
+          "kind": "cylinder",
+          "position": [8.5, 7.04, 11.8],
+          "radiusTop": 0.025,
+          "radiusBottom": 0.025,
+          "height": 0.32,
+          "radialSegments": 6,
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "color": "#c4cbd2",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [8.5, 6.84, 11.8],
+          "radiusTop": 0.12,
+          "radiusBottom": 0.12,
+          "height": 0.08,
+          "radialSegments": 8,
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [8.538, 6.825, 11.858, 9.138, 6.855, 11.988],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#e6dfd2",
+          "tileSize": [1.6, 1.6],
+          "rotationY": -0.35
+        },
+        {
+          "kind": "box",
+          "bounds": [7.924, 6.825, 11.966, 8.524, 6.855, 12.096],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#e6dfd2",
+          "tileSize": [1.6, 1.6],
+          "rotationY": -2.444
+        },
+        {
+          "kind": "box",
+          "bounds": [8.138, 6.825, 11.38, 8.738, 6.855, 11.51],
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#e6dfd2",
+          "tileSize": [1.6, 1.6],
+          "rotationY": -4.539
+        },
+        {
+          "kind": "box",
+          "bounds": [5.99, 3.67, 17.88, 8.51, 3.73, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [5.99, 6.31, 17.88, 8.51, 6.37, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [5.99, 3.73, 17.88, 6.05, 6.31, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [8.45, 3.73, 17.88, 8.51, 6.31, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [8.45, 6.31, 17.97],
+            [6.05, 6.31, 17.97],
+            [6.05, 3.73, 17.97],
+            [8.45, 3.73, 17.97]
+          ],
+          "id": "p84",
+          "uv": [0.33268, 0.62435, 0.66471, 0.98242],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [8.49, 3.67, 17.88, 11.01, 3.73, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [8.49, 6.31, 17.88, 11.01, 6.37, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [8.49, 3.73, 17.88, 8.55, 6.31, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [10.95, 3.73, 17.88, 11.01, 6.31, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [10.95, 6.31, 17.97],
+            [8.55, 6.31, 17.97],
+            [8.55, 3.73, 17.97],
+            [10.95, 3.73, 17.97]
+          ],
+          "id": "p85",
+          "uv": [0.33268, 0.62435, 0.66471, 0.98242],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [2.115, 4.27, 17.88, 4.085, 4.33, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.115, 6.31, 17.88, 4.085, 6.37, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [2.115, 4.33, 17.88, 2.175, 6.31, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [4.025, 4.33, 17.88, 4.085, 6.31, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [4.025, 6.31, 17.97],
+            [2.175, 6.31, 17.97],
+            [2.175, 4.33, 17.97],
+            [4.025, 4.33, 17.97]
+          ],
+          "id": "p86",
+          "uv": [0.33268, 0.62435, 0.66471, 0.98242],
+          "unshaded": true
+        },
+        {
+          "kind": "box",
+          "bounds": [12.815, 4.27, 17.88, 14.785, 4.33, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [12.815, 6.31, 17.88, 14.785, 6.37, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [12.815, 4.33, 17.88, 12.875, 6.31, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "box",
+          "bounds": [14.725, 4.33, 17.88, 14.785, 6.31, 18],
+          "texture": "/tour-dntu/interiors/shared/metal_dark_frame.webp",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "quad",
+          "corners": [
+            [14.725, 6.31, 17.97],
+            [12.875, 6.31, 17.97],
+            [12.875, 4.33, 17.97],
+            [14.725, 4.33, 17.97]
+          ],
+          "id": "p87",
+          "uv": [0.33268, 0.62435, 0.66471, 0.98242],
+          "unshaded": true
+        },
+        {
+          "kind": "cylinder",
+          "position": [5.1, 3.809, 17.2],
+          "radiusTop": 0.209,
+          "radiusBottom": 0.142,
+          "height": 0.418,
+          "radialSegments": 10,
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9c563a",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [5.1, 4.018, 17.2],
+          "radiusTop": 0.223,
+          "radiusBottom": 0.214,
+          "height": 0.043,
+          "radialSegments": 10,
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9c563a",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [5.1, 4.008, 17.2],
+          "radiusTop": 0.185,
+          "radiusBottom": 0.185,
+          "height": 0.019,
+          "radialSegments": 8,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [5.1, 4.227, 17.2],
+          "radiusTop": 0.03,
+          "radiusBottom": 0.046,
+          "height": 0.437,
+          "radialSegments": 6,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [5.014, 4.36, 17.238],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.025,
+          "height": 0.247,
+          "radialSegments": 5,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6],
+          "rotation": [0.08, 0, 0.48]
+        },
+        {
+          "kind": "cylinder",
+          "position": [5.185, 4.379, 17.152],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.025,
+          "height": 0.247,
+          "radialSegments": 5,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6],
+          "rotation": [-0.08, 0, -0.46]
+        },
+        {
+          "kind": "cylinder",
+          "position": [11.9, 3.809, 17.2],
+          "radiusTop": 0.209,
+          "radiusBottom": 0.142,
+          "height": 0.418,
+          "radialSegments": 10,
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9c563a",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [11.9, 4.018, 17.2],
+          "radiusTop": 0.223,
+          "radiusBottom": 0.214,
+          "height": 0.043,
+          "radialSegments": 10,
+          "texture": "/tour-dntu/interiors/shared/wall_plaster_bright.webp",
+          "color": "#9c563a",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [11.9, 4.008, 17.2],
+          "radiusTop": 0.185,
+          "radiusBottom": 0.185,
+          "height": 0.019,
+          "radialSegments": 8,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [11.9, 4.227, 17.2],
+          "radiusTop": 0.03,
+          "radiusBottom": 0.046,
+          "height": 0.437,
+          "radialSegments": 6,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6]
+        },
+        {
+          "kind": "cylinder",
+          "position": [11.815, 4.36, 17.238],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.025,
+          "height": 0.247,
+          "radialSegments": 5,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6],
+          "rotation": [0.08, 0, 0.48]
+        },
+        {
+          "kind": "cylinder",
+          "position": [11.986, 4.379, 17.152],
+          "radiusTop": 0.017,
+          "radiusBottom": 0.025,
+          "height": 0.247,
+          "radialSegments": 5,
+          "texture": "/tour-dntu/interiors/shared/wood_furniture.webp",
+          "color": "#8f6d50",
+          "tileSize": [1.6, 1.6],
+          "rotation": [-0.08, 0, -0.46]
+        }
+      ],
+      "cutouts": [
+        {
+          "id": "plt88",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [4.775, 4.882, 17.131],
+            [5.481, 4.882, 17.281],
+            [5.481, 4.141, 17.281],
+            [4.775, 4.141, 17.131]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt89",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [4.988, 4.892, 16.857],
+            [5.229, 4.892, 17.598],
+            [5.229, 4.208, 17.598],
+            [4.988, 4.208, 16.857]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt90",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [5.322, 4.958, 16.953],
+            [4.839, 4.958, 17.489],
+            [4.839, 4.218, 17.489],
+            [5.322, 4.218, 16.953]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt91",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [4.724, 4.868, 17.2],
+            [5.295, 5.074, 17.2],
+            [5.476, 4.574, 17.2],
+            [4.905, 4.368, 17.2]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt92",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [5.1, 4.83, 16.824],
+            [5.1, 5.036, 17.395],
+            [5.1, 4.536, 17.576],
+            [5.1, 4.33, 17.005]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt93",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [11.575, 4.882, 17.131],
+            [12.281, 4.882, 17.281],
+            [12.281, 4.141, 17.281],
+            [11.575, 4.141, 17.131]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt94",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [11.788, 4.892, 16.857],
+            [12.029, 4.892, 17.598],
+            [12.029, 4.208, 17.598],
+            [11.788, 4.208, 16.857]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt95",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [12.122, 4.958, 16.953],
+            [11.639, 4.958, 17.489],
+            [11.639, 4.218, 17.489],
+            [12.122, 4.218, 16.953]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt96",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [11.524, 4.868, 17.2],
+            [12.095, 5.074, 17.2],
+            [12.276, 4.574, 17.2],
+            [11.705, 4.368, 17.2]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        },
+        {
+          "id": "plt97",
+          "texture": "/tour-dntu/foliage_clusters.webp",
+          "corners": [
+            [11.9, 4.83, 16.824],
+            [11.9, 5.036, 17.395],
+            [11.9, 4.536, 17.576],
+            [11.9, 4.33, 17.005]
+          ],
+          "alphaTest": 0.42,
+          "transparent": true,
+          "doubleSide": true,
+          "uv": [0.02, 0.02, 0.48, 0.48]
+        }
+      ],
+      "colliders": [
+        { "id": "wn48", "minX": -0.22, "maxX": 20.22, "minY": 3.6, "maxY": 7.2, "minZ": -0.22, "maxZ": 0 },
+        { "id": "ws49", "minX": -0.22, "maxX": 20.22, "minY": 3.6, "maxY": 7.2, "minZ": 18, "maxZ": 18.22 },
+        { "id": "ww50", "minX": -0.22, "maxX": 0, "minY": 3.6, "maxY": 7.2, "minZ": -0.22, "maxZ": 18.22 },
+        { "id": "we51", "minX": 20, "maxX": 20.22, "minY": 3.6, "maxY": 7.2, "minZ": -0.22, "maxZ": 18.22 },
+        { "id": "pw68", "minX": 16.91, "maxX": 17.09, "minY": 3.6, "maxY": 7.2, "minZ": 0, "maxZ": 1 },
+        { "id": "pw69", "minX": 16.91, "maxX": 17.09, "minY": 3.6, "maxY": 7.2, "minZ": 3.5, "maxZ": 18 },
+        {
+          "id": "ktx_stair_top_south_guard",
+          "minX": 17.08,
+          "maxX": 20,
+          "minY": 3.6,
+          "maxY": 7.2,
+          "minZ": 13.4,
+          "maxZ": 13.65
+        },
+        { "id": "bb70", "minX": 0.13, "maxX": 2.11, "minY": 3.6, "maxY": 5.48, "minZ": 2.53, "maxZ": 3.53 },
+        { "id": "bb71", "minX": 0.13, "maxX": 2.11, "minY": 3.6, "maxY": 5.48, "minZ": 8.13, "maxZ": 9.13 },
+        { "id": "bb72", "minX": 14.79, "maxX": 16.77, "minY": 3.6, "maxY": 5.48, "minZ": 5.73, "maxZ": 6.73 },
+        {
+          "id": "bb73",
+          "minX": 14.79,
+          "maxX": 16.77,
+          "minY": 3.6,
+          "maxY": 5.48,
+          "minZ": 10.93,
+          "maxZ": 11.93
+        },
+        { "id": "dd74", "minX": 0.05, "maxX": 1.13, "minY": 3.6, "maxY": 4.84, "minZ": 5.14, "maxZ": 6.46 },
+        { "id": "dd75", "minX": 0.05, "maxX": 1.13, "minY": 3.6, "maxY": 4.84, "minZ": 10.74, "maxZ": 12.06 },
+        { "id": "dd76", "minX": 15.75, "maxX": 16.83, "minY": 3.6, "maxY": 4.84, "minZ": 8.14, "maxZ": 9.46 },
+        {
+          "id": "dd77",
+          "minX": 15.75,
+          "maxX": 16.83,
+          "minY": 3.6,
+          "maxY": 4.84,
+          "minZ": 13.34,
+          "maxZ": 14.66
+        },
+        { "id": "lk80", "minX": 11.6, "maxX": 14, "minY": 3.6, "maxY": 5.48, "minZ": 0.04, "maxZ": 0.56 },
+        {
+          "id": "ktx_nw_stand",
+          "minX": 2.45,
+          "maxX": 4.55,
+          "minY": 3.6,
+          "maxY": 5.1,
+          "minZ": 0.05,
+          "maxZ": 0.62
+        },
+        { "id": "st83", "minX": 7.3, "maxX": 9.7, "minY": 3.6, "maxY": 4.56, "minZ": 7.765, "maxZ": 9.635 }
+      ]
+    }
+  ],
+  "stairs": [
+    {
+      "id": "stair_ktx_1_to_2",
+      "folderName": "stair_ktx_1_to_2",
+      "displayName": "Cầu thang lên Phòng Ở KTX (Tầng 2)",
+      "minX": 17.2,
+      "maxX": 19.8,
+      "minZ": 4.5,
+      "maxZ": 12.5,
+      "yStart": 0,
+      "yEnd": 3.6,
+      "axis": "z",
+      "direction": -1,
+      "sourceFloorId": "nt-ktx-d",
+      "targetFloorId": "nt-ktx-d",
+      "colliders": [
+        {
+          "id": "stair_ktx_1_to_2_rl",
+          "minX": 17.12,
+          "maxX": 17.26,
+          "minY": 0,
+          "maxY": 4.8,
+          "minZ": 4.5,
+          "maxZ": 12.5
+        },
+        {
+          "id": "stair_ktx_1_to_2_rr",
+          "minX": 19.74,
+          "maxX": 19.88,
+          "minY": 0,
+          "maxY": 4.8,
+          "minZ": 4.5,
+          "maxZ": 12.5
+        }
+      ]
+    }
+  ],
+  "colliders": [],
+  "portals": [
+    {
+      "id": "exit_nt-ktx-d",
+      "label": "Ra Sân Bóng Rổ & Cửa KTX · DNTU",
+      "interactionMode": "interact",
+      "promptText": "Ra Sân Bóng Rổ & Cửa KTX · DNTU",
+      "triggerBounds": {
+        "id": "tb_exit_nt-ktx-d",
+        "minX": 6.925,
+        "maxX": 9.875,
+        "minY": 0,
+        "maxY": 2.62,
+        "minZ": 15.7,
+        "maxZ": 18.1
+      },
+      "targetFloorId": "khuon-vien-dntu",
+      "targetSpawn": { "x": 24, "y": 0, "z": 39.5, "yaw": 3.142, "pitch": 0.04, "fov": 68 },
+      "targetRoomId": "ky-tuc-xa"
+    }
+  ],
+  "animatedDoors": [],
+  "mirrors": []
+}

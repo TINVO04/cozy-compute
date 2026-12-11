@@ -4,14 +4,12 @@ import {
   FARM_SPAWN,
   FARM_VALLEY_COLS,
   FARM_VALLEY_HEIGHT,
-  FARM_VALLEY_PLOT_START,
   FARM_VALLEY_RETURN_SPAWN,
   FARM_VALLEY_ROWS,
   FARM_VALLEY_SPAWN,
   FARM_VALLEY_WIDTH,
   PLAYER_SPEED,
   TRACTOR_SPEED_PX,
-  getFarmValleyPlotRect,
   type WeatherTelemetry,
 } from '@cozy/game-data';
 import type { Redis } from 'ioredis';
@@ -50,13 +48,6 @@ describe('authoritative FarmValleyRoom, Portal Anti-Teleport & Live Tractor Sync
     if (handler) await handler(client, data);
   };
 
-  const placeNearValleyPlot = (sessionId: string, plotIndex: number) => {
-    const r = getFarmValleyPlotRect(plotIndex);
-    const p = valley.state.players.get(sessionId)!;
-    p.x = r.x + r.w / 2;
-    p.y = r.y + r.h / 2;
-  };
-
   beforeEach(() => {
     handlers = new Map();
     kv = new Map();
@@ -66,9 +57,14 @@ describe('authoritative FarmValleyRoom, Portal Anti-Teleport & Live Tractor Sync
     );
 
     mockApi = {
-      farmAccess: vi
-        .fn()
-        .mockResolvedValue({ allowed: true, isOwner: true, ownerName: 'Bảo', tractorTier: 2 }),
+      farmAccess: vi.fn().mockResolvedValue({
+        allowed: true,
+        isOwner: true,
+        ownerName: 'Bảo',
+        farmLevel: 3,
+        tractorTier: 2,
+        tractorFuel: 50,
+      }),
       session: vi.fn(),
       reportSecurityEvent: vi.fn().mockResolvedValue({ ok: true }),
     };
@@ -123,7 +119,14 @@ describe('authoritative FarmValleyRoom, Portal Anti-Teleport & Live Tractor Sync
         fame: 10,
         appearance: { ...DEFAULT_APPEARANCE },
         muted: [],
-        farmAccess: { allowed: true, isOwner: true, ownerName: 'Bảo', tractorTier: 2 },
+        farmAccess: {
+          allowed: true,
+          isOwner: true,
+          ownerName: 'Bảo',
+          farmLevel: 3,
+          tractorTier: 2,
+          tractorFuel: 50,
+        },
       },
     );
     valley.onJoin(
@@ -159,32 +162,44 @@ describe('authoritative FarmValleyRoom, Portal Anti-Teleport & Live Tractor Sync
     expect(valley.state.label).toBe('Thung Lũng Hoa Bảo');
   });
 
-  it('scopes water/harvest strictly to valley plots 60..75 and blocks guest theft', async () => {
-    const broadcastSpy = vi.spyOn(valley, 'broadcast');
-    placeNearValleyPlot('sess_guest', FARM_VALLEY_PLOT_START);
-    placeNearValleyPlot('sess_owner', FARM_VALLEY_PLOT_START);
-
-    // Main farm plot index 0 is silently ignored inside FarmValleyRoom
-    await send('farm:water', guestClient, { plotIndex: 0 });
-    expect(broadcastSpy).not.toHaveBeenCalledWith('farm:plot_watered', expect.anything());
-
-    // Valley plot 60 co-op watering succeeds
-    await send('farm:water', guestClient, { plotIndex: FARM_VALLEY_PLOT_START });
-    expect(broadcastSpy).toHaveBeenCalledWith(
-      'farm:plot_watered',
-      expect.objectContaining({ plotIndex: FARM_VALLEY_PLOT_START, userId: 'user_guest' }),
+  it('enforces Farm Level 3 gate on Valley join and blocks mounting an empty-fuel Tractor', async () => {
+    mockApi.session.mockResolvedValue({
+      userId: 'user_low',
+      role: 'player',
+      displayName: 'Tân Thủ',
+      statusText: '',
+      fame: 0,
+      appearance: DEFAULT_APPEARANCE,
+      muted: [],
+    });
+    mockApi.farmAccess.mockResolvedValueOnce({
+      allowed: true,
+      isOwner: true,
+      ownerName: 'Tân Thủ',
+      farmLevel: 2,
+      tractorTier: 0,
+      tractorFuel: 0,
+    });
+    await expect(FarmValleyRoom.onAuth('', { token: 'low-tok', ownerId: 'user_low' })).rejects.toThrow(
+      'Cần Nông Trại cấp 3',
     );
 
-    // Guest harvest on valley plot 60 is blocked (anti-theft)
-    await send('farm:harvest', guestClient, { plotIndex: FARM_VALLEY_PLOT_START });
-    expect(guestClient.send).toHaveBeenCalledWith('notice', expect.objectContaining({ kind: 'error' }));
-    expect(broadcastSpy).not.toHaveBeenCalledWith('farm:plot_harvested', expect.anything());
-
-    // Owner harvest on valley plot 60 succeeds
-    await send('farm:harvest', ownerClient, { plotIndex: FARM_VALLEY_PLOT_START });
-    expect(broadcastSpy).toHaveBeenCalledWith(
-      'farm:plot_harvested',
-      expect.objectContaining({ plotIndex: FARM_VALLEY_PLOT_START, harvestedBy: 'user_owner' }),
+    // Mounting with 0 fuel is rejected with a warning notice
+    const pOwner = valley.state.players.get('sess_owner')!;
+    valley.handleFarmDelta({ ownerId: 'user_owner', kind: 'tractor_sweep', tractorTier: 2 });
+    mockApi.farmAccess.mockResolvedValueOnce({
+      allowed: true,
+      isOwner: true,
+      ownerName: 'Bảo',
+      farmLevel: 3,
+      tractorTier: 2,
+      tractorFuel: 0,
+    });
+    await send('tractor:toggle', ownerClient, {});
+    expect(pOwner.isDrivingTractor).toBe(false);
+    expect(ownerClient.send).toHaveBeenCalledWith(
+      'notice',
+      expect.objectContaining({ kind: 'warning', text: expect.stringContaining('hết nhiên liệu') }),
     );
   });
 

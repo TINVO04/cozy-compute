@@ -9,6 +9,7 @@ import {
 } from '@cozy/game-data';
 import type { Queryable, Tx } from '../db.js';
 import { postLedger } from '../ledger.js';
+import { getOrCreateFarm } from './farm-core.js';
 
 export const ONBOARDING_STEPS = [
   { id: 'avatar', label: 'Tùy chỉnh diện mạo nhân vật' },
@@ -47,6 +48,8 @@ export async function createPlayerRecords(tx: Tx, userId: string, displayName: s
     userId,
     `${displayName}'s Place`,
   ]);
+  // Pre-provision farm record immediately on registration so new players' farms are visitable right away.
+  await getOrCreateFarm(tx, userId);
 }
 
 /** Marks an onboarding step done and pays the completion bonus exactly once. */

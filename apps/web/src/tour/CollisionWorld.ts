@@ -16,6 +16,19 @@ const STEP_TOLERANCE = 0.2;
 const HEAD_MARGIN = 0.15;
 const MAX_STEP_DELTA = 0.55;
 const RAMP_AXIS_PAD = 0.06;
+const DEFAULT_PORTAL_PREFETCH_RADIUS = 10;
+
+function isPosInsideBounds(pos: Vec3Pos, b: AabbCollider, padXZ = 0, padY = 0.3): boolean {
+  const minX = Math.min(b.minX, b.maxX) - padXZ;
+  const maxX = Math.max(b.minX, b.maxX) + padXZ;
+  const minZ = Math.min(b.minZ, b.maxZ) - padXZ;
+  const maxZ = Math.max(b.minZ, b.maxZ) + padXZ;
+  const rawMinY = b.minY ?? -1e6;
+  const rawMaxY = b.maxY ?? 1e6;
+  const minY = Math.min(rawMinY, rawMaxY) - padY;
+  const maxY = Math.max(rawMinY, rawMaxY) + padY;
+  return pos.x >= minX && pos.x <= maxX && pos.z >= minZ && pos.z <= maxZ && pos.y >= minY && pos.y <= maxY;
+}
 
 export interface Vec3Pos {
   x: number;
@@ -374,24 +387,49 @@ export class CollisionWorld {
     return { x, y, z };
   }
 
-  /** Checks whether the player entered a floor-transfer portal trigger volume. */
+  /** Checks whether the player entered an automatic floor-transfer portal trigger volume. */
   public findTriggeredPortal(pos: Vec3Pos): TourPortalSpec | null {
     for (const portal of this.portals) {
-      const b = portal.triggerBounds;
-      const minY = b.minY ?? -1e6;
-      const maxY = b.maxY ?? 1e6;
-      if (
-        pos.x >= b.minX &&
-        pos.x <= b.maxX &&
-        pos.z >= b.minZ &&
-        pos.z <= b.maxZ &&
-        pos.y >= minY - 0.3 &&
-        pos.y <= maxY + 0.3
-      ) {
+      if (portal.interactionMode === 'interact') continue;
+      if (isPosInsideBounds(pos, portal.triggerBounds, 0, 0.3)) {
         return portal;
       }
     }
     return null;
+  }
+
+  /** Checks whether the player is standing inside an interactive `[E]` portal trigger volume. */
+  public findInteractivePortal(pos: Vec3Pos): TourPortalSpec | null {
+    let best: TourPortalSpec | null = null;
+    let bestDistSq = Infinity;
+    for (const portal of this.portals) {
+      if (portal.interactionMode !== 'interact') continue;
+      if (!isPosInsideBounds(pos, portal.triggerBounds, 0, 0.3)) continue;
+      const b = portal.triggerBounds;
+      const cx = (b.minX + b.maxX) * 0.5;
+      const cz = (b.minZ + b.maxZ) * 0.5;
+      const dSq = (pos.x - cx) * (pos.x - cx) + (pos.z - cz) * (pos.z - cz);
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        best = portal;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Returns all portals whose `triggerBounds` expanded horizontally by `prefetchRadius ?? 10` m
+   * contain `pos`, enabling silent HTTP chunk cache warming as the player approaches a doorway.
+   */
+  public findPrefetchPortals(pos: Vec3Pos): TourPortalSpec[] {
+    const matches: TourPortalSpec[] = [];
+    for (const portal of this.portals) {
+      const radius = Math.max(0, portal.prefetchRadius ?? DEFAULT_PORTAL_PREFETCH_RADIUS);
+      if (isPosInsideBounds(pos, portal.triggerBounds, radius, 1.0)) {
+        matches.push(portal);
+      }
+    }
+    return matches;
   }
 }
 

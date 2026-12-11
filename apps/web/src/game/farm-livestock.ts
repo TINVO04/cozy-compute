@@ -14,7 +14,7 @@ import {
   paintPigSpritesheet,
   paintSheepSpritesheet,
 } from '../art/farm-animals';
-import { useFarmUi } from '../lib/farm-store';
+import { useFarmUi, type FarmNearbyTarget } from '../lib/farm-store';
 import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
 import { isPrimaryCanvasPointerEvent } from './farm-pointer';
@@ -40,14 +40,14 @@ const ICON_INDEX_FOR_YIELD: Record<LivestockKind, number> = {
 
 export function preloadFarmLivestockAssets(scene: Phaser.Scene): void {
   const sheets: [string, string, number, number][] = [
-    ['farm:livestock:chicken', '/farm/sprites/livestock_chicken.png', 32, 32],
-    ['farm:livestock:duck', '/farm/sprites/livestock_duck.png', 32, 32],
-    ['farm:livestock:cow', '/farm/sprites/livestock_cow.png', 52, 44],
-    ['farm:livestock:pig', '/farm/sprites/livestock_pig.png', 44, 36],
-    ['farm:livestock:goat', '/farm/sprites/livestock_goat.png', 44, 40],
-    ['farm:livestock:sheep', '/farm/sprites/livestock_sheep.png', 44, 40],
-    ['farm:livestock:bees', '/farm/sprites/livestock_bees.png', 32, 32],
-    ['farm:icons', '/farm/sprites/farm_icons_atlas.png', 32, 32],
+    ['farm:livestock:chicken', '/farm/sprites/livestock_chicken.png', 64, 64],
+    ['farm:livestock:duck', '/farm/sprites/livestock_duck.png', 64, 64],
+    ['farm:livestock:cow', '/farm/sprites/livestock_cow.png', 104, 88],
+    ['farm:livestock:pig', '/farm/sprites/livestock_pig.png', 88, 72],
+    ['farm:livestock:goat', '/farm/sprites/livestock_goat.png', 88, 80],
+    ['farm:livestock:sheep', '/farm/sprites/livestock_sheep.png', 88, 80],
+    ['farm:livestock:bees', '/farm/sprites/livestock_bees.png', 64, 64],
+    ['farm:icons', '/farm/sprites/farm_icons_atlas.png', 64, 64],
   ];
   for (const [key, url, frameWidth, frameHeight] of sheets) {
     if (!scene.textures.exists(key)) {
@@ -58,16 +58,22 @@ export function preloadFarmLivestockAssets(scene: Phaser.Scene): void {
 
 export class FarmLivestockManager {
   private scene: Phaser.Scene;
+  private onInteract: ((target: FarmNearbyTarget, opts?: { shiftKey?: boolean }) => void) | null = null;
   /** Exposed for Playwright inspection & FarmScene interaction */
   public animals: Phaser.GameObjects.Sprite[] = [];
+  private spriteByAnimalId = new Map<string, Phaser.GameObjects.Sprite>();
   private badges = new Map<Phaser.GameObjects.Sprite, Phaser.GameObjects.Image>();
   private wanderTimer: Phaser.Time.TimerEvent | null = null;
   private loaded = false;
   private spawned = false;
   private destroyed = false;
 
-  constructor(scene: Phaser.Scene) {
+  constructor(
+    scene: Phaser.Scene,
+    onInteract?: (target: FarmNearbyTarget, opts?: { shiftKey?: boolean }) => void,
+  ) {
     this.scene = scene;
+    this.onInteract = onInteract ?? null;
   }
 
   private ensureFallbackTextures(): void {
@@ -85,11 +91,14 @@ export class FarmLivestockManager {
           frameWidth,
           frameHeight,
         });
+        this.scene.textures.get(key)?.setFilter?.(Phaser.Textures.FilterMode.NEAREST);
+      } else {
+        // 2x HD illustrated sheets use crisp LINEAR filtering at 0.5x Retina display scale
+        this.scene.textures.get(key)?.setFilter?.(Phaser.Textures.FilterMode.LINEAR);
       }
-      this.scene.textures.get(key)?.setFilter?.(Phaser.Textures.FilterMode.NEAREST);
     }
-    this.scene.textures.get('farm:icons')?.setFilter?.(Phaser.Textures.FilterMode.NEAREST);
-    this.scene.textures.get('farm:livestock:bees')?.setFilter?.(Phaser.Textures.FilterMode.NEAREST);
+    this.scene.textures.get('farm:icons')?.setFilter?.(Phaser.Textures.FilterMode.LINEAR);
+    this.scene.textures.get('farm:livestock:bees')?.setFilter?.(Phaser.Textures.FilterMode.LINEAR);
   }
 
   async loadAssets(): Promise<void> {
@@ -208,8 +217,9 @@ export class FarmLivestockManager {
     animalId?: string;
   }): Phaser.GameObjects.Sprite {
     const spr = this.scene.add.sprite(Math.round(opts.x), Math.round(opts.y), opts.texKey, 0);
-    // STRICT 1.0x scale on pre-upscaled 2x spritesheets -> ZERO mixels!
-    spr.setScale(1);
+    // 2x HD Retina illustrated sprites render at 0.56x crisp scale (slightly fuller cozy silhouette on map!)
+    const isHd = spr.frame.width >= 60;
+    spr.setScale(isHd ? 0.58 : 1);
     spr.setOrigin(0.5, 0.85);
     spr.setDepth(opts.swimming ? -6 : spr.y);
     if (this.scene.anims.exists(opts.idleAnim) && !useUi.getState().reducedMotion) {
@@ -227,33 +237,118 @@ export class FarmLivestockManager {
     spr.setData('swimming', !!opts.swimming);
     if (opts.animalId) spr.setData('animalId', opts.animalId);
 
+    const facility =
+      opts.kind === 'chicken' || opts.kind === 'duck'
+        ? 'poultry_coop'
+        : opts.kind === 'cow'
+          ? 'cattle_pasture'
+          : opts.kind === 'pig'
+            ? 'pig_pen'
+            : 'goat_pen';
+
     spr.setInteractive({ useHandCursor: true }).on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (!isPrimaryCanvasPointerEvent(this.scene, pointer)) return;
-      this.interactWithAnimal(spr, opts.label);
       const animalId = (spr.getData('animalId') as string | undefined) ?? opts.kind;
       const def = ANIMALS[opts.kind];
-      useFarmUi.getState().requestFarmInteract(
-        {
-          kind: 'animal',
-          id: animalId,
-          poiId:
-            opts.kind === 'chicken' || opts.kind === 'duck'
-              ? 'barn_poultry'
-              : opts.kind === 'cow'
-                ? 'barn_cattle'
-                : opts.kind === 'pig'
-                  ? 'barn_pig'
-                  : 'barn_goat',
-          label: def.name,
-          worldX: spr.x,
-          worldY: spr.y,
-          meta: { animalType: opts.kind, animalId: spr.getData('animalId') ?? null },
-        },
-        { shiftKey: Boolean(pointer.event?.shiftKey) },
-      );
+      const target: FarmNearbyTarget = {
+        kind: 'animal',
+        id: animalId,
+        poiId:
+          opts.kind === 'chicken' || opts.kind === 'duck'
+            ? 'barn_poultry'
+            : opts.kind === 'cow'
+              ? 'barn_cattle'
+              : opts.kind === 'pig'
+                ? 'barn_pig'
+                : 'barn_goat',
+        label: (spr.getData('animalName') as string | undefined) || def.name,
+        worldX: spr.x,
+        worldY: spr.y,
+        meta: { animalType: opts.kind, animalId: spr.getData('animalId') ?? null, facility },
+      };
+      const trigger = () => {
+        this.interactWithAnimal(spr, opts.label);
+        useFarmUi.getState().requestFarmInteract(target, { shiftKey: Boolean(pointer.event?.shiftKey) });
+      };
+      if (this.onInteract) {
+        this.onInteract(target, { shiftKey: Boolean(pointer.event?.shiftKey) });
+      } else {
+        trigger();
+      }
     });
 
     this.animals.push(spr);
+    return spr;
+  }
+
+  private deterministicHash(str: string): number {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  private spawnSpriteForRecord(rec: FarmAnimalState, indexInKind: number): Phaser.GameObjects.Sprite {
+    const kind = rec.animalType as LivestockKind;
+    const h = this.deterministicHash(rec.id);
+    const fx = 0.16 + (h % 680) / 1000;
+    const fy = 0.24 + ((h >>> 10) % 580) / 1000;
+    const swimming = kind === 'duck' && indexInKind % 2 === 0;
+    const bounds = this.penBoundsFor(kind, swimming);
+    const x = bounds.minX + (bounds.maxX - bounds.minX) * fx;
+    const y = bounds.minY + (bounds.maxY - bounds.minY) * fy;
+
+    let role: string = kind;
+    let idleAnim = `farm:${kind}:idle`;
+    let walkAnim = `farm:${kind}:walk`;
+    let peckAnim: string | undefined;
+    let speed = 32;
+    const quote = ANIMALS[kind]?.soundBubble ?? `${rec.name} vui vẻ chào bạn!`;
+
+    if (kind === 'chicken') {
+      const roles = ['hen', 'rooster', 'hen', 'chick'] as const;
+      role = roles[indexInKind % roles.length]!;
+      idleAnim = `farm:chicken:${role}:idle`;
+      walkAnim = `farm:chicken:${role}:walk`;
+      peckAnim = `farm:chicken:${role}:peck`;
+      speed = role === 'rooster' ? 42 : 36;
+    } else if (kind === 'duck') {
+      idleAnim = swimming ? 'farm:duck:swim' : 'farm:duck:land:idle';
+      walkAnim = swimming ? 'farm:duck:swim' : 'farm:duck:land:walk';
+      speed = swimming ? 20 : 32;
+    } else if (kind === 'cow') {
+      role = indexInKind % 2 === 0 ? 'holstein' : 'golden';
+      idleAnim = `farm:cow:${role}:idle`;
+      walkAnim = `farm:cow:${role}:walk`;
+      speed = 26;
+    } else if (kind === 'sheep') {
+      const sheared = !rec.yieldReady && Boolean(rec.lastYieldAt);
+      role = sheared ? 'sheared' : 'fluffy';
+      idleAnim = `farm:sheep:${role}:idle`;
+      walkAnim = `farm:sheep:${role}:walk`;
+      speed = 26;
+    } else if (kind === 'goat') {
+      speed = 36;
+    }
+
+    const spr = this.addAnimalSprite({
+      kind,
+      role,
+      x,
+      y,
+      bounds,
+      texKey: `farm:livestock:${kind}`,
+      idleAnim,
+      walkAnim,
+      peckAnim,
+      speed,
+      label: quote,
+      swimming,
+      animalId: rec.id,
+    });
+    spr.setData('animalName', rec.name);
     return spr;
   }
 
@@ -261,120 +356,7 @@ export class FarmLivestockManager {
     if (this.spawned || this.destroyed || !this.scene.sys) return;
     this.spawned = true;
 
-    // 1. Poultry Coop Yard: Rooster, 2 Hens, 2 Chicks (strict 1x scale on 2x pixel sheets!)
-    const cb = this.penBoundsFor('chicken');
-    const coopFamily = [
-      { role: 'rooster', dx: 0.22, dy: 0.35, speed: 44, quote: 'Gà trống gáy vang ó o o đón nắng sớm!' },
-      { role: 'hen', dx: 0.5, dy: 0.65, speed: 38, quote: 'Gà mái nhảy ổ cục ta cục tác đẻ trứng!' },
-      { role: 'hen', dx: 0.78, dy: 0.4, speed: 36, quote: 'Gà mái chăm chỉ bới rơm tìm thóc!' },
-      { role: 'chick', dx: 0.38, dy: 0.8, speed: 34, quote: 'Gà con lông vàng lon ton mổ thóc!' },
-      { role: 'chick', dx: 0.66, dy: 0.72, speed: 36, quote: 'Gà con chíp chíp ríu rít quanh mẹ!' },
-    ];
-    for (const m of coopFamily) {
-      this.addAnimalSprite({
-        kind: 'chicken',
-        role: m.role,
-        x: cb.minX + (cb.maxX - cb.minX) * m.dx,
-        y: cb.minY + (cb.maxY - cb.minY) * m.dy,
-        bounds: cb,
-        texKey: 'farm:livestock:chicken',
-        idleAnim: `farm:chicken:${m.role}:idle`,
-        walkAnim: `farm:chicken:${m.role}:walk`,
-        peckAnim: `farm:chicken:${m.role}:peck`,
-        speed: m.speed,
-        label: m.quote,
-      });
-    }
-
-    // 2. Cattle Pasture: 2 Dairy Cows (Holstein + Golden-Brown)
-    const cowB = this.penBoundsFor('cow');
-    for (const [i, variant] of (['holstein', 'golden'] as const).entries()) {
-      this.addAnimalSprite({
-        kind: 'cow',
-        role: variant,
-        x: cowB.minX + (cowB.maxX - cowB.minX) * (i === 0 ? 0.3 : 0.72),
-        y: cowB.minY + (cowB.maxY - cowB.minY) * (i === 0 ? 0.42 : 0.7),
-        bounds: cowB,
-        texKey: 'farm:livestock:cow',
-        idleAnim: `farm:cow:${variant}:idle`,
-        walkAnim: `farm:cow:${variant}:walk`,
-        speed: 28,
-        label: 'Bò sữa Đồng Nai thong thả nhai cỏ mật!',
-      });
-    }
-
-    // 3. Pig Pen: 3 Nam Bo Spotted Pigs near the mud wallow
-    const pigB = this.penBoundsFor('pig');
-    for (const [dx, dy] of [
-      [0.24, 0.45],
-      [0.54, 0.74],
-      [0.8, 0.52],
-    ]) {
-      this.addAnimalSprite({
-        kind: 'pig',
-        x: pigB.minX + (pigB.maxX - pigB.minX) * dx!,
-        y: pigB.minY + (pigB.maxY - pigB.minY) * dy!,
-        bounds: pigB,
-        texKey: 'farm:livestock:pig',
-        idleAnim: 'farm:pig:idle',
-        walkAnim: 'farm:pig:walk',
-        speed: 32,
-        label: 'Heo mọi sọc dưa ủi bùn vui vẻ!',
-      });
-    }
-
-    // 4. Goat & Sheep Hillside Meadow: 2 Goats + 2 Fluffy Sheep
-    const goatB = this.penBoundsFor('goat');
-    for (const [dx, dy] of [
-      [0.24, 0.42],
-      [0.56, 0.74],
-    ]) {
-      this.addAnimalSprite({
-        kind: 'goat',
-        x: goatB.minX + (goatB.maxX - goatB.minX) * dx!,
-        y: goatB.minY + (goatB.maxY - goatB.minY) * dy!,
-        bounds: goatB,
-        texKey: 'farm:livestock:goat',
-        idleAnim: 'farm:goat:idle',
-        walkAnim: 'farm:goat:walk',
-        speed: 36,
-        label: 'Dê núi Bách Thảo nhai rơm ngon lành!',
-      });
-    }
-    for (const [dx, dy] of [
-      [0.76, 0.46],
-      [0.36, 0.78],
-    ]) {
-      this.addAnimalSprite({
-        kind: 'sheep',
-        x: goatB.minX + (goatB.maxX - goatB.minX) * dx!,
-        y: goatB.minY + (goatB.maxY - goatB.minY) * dy!,
-        bounds: goatB,
-        texKey: 'farm:livestock:sheep',
-        idleAnim: 'farm:sheep:fluffy:idle',
-        walkAnim: 'farm:sheep:fluffy:walk',
-        speed: 26,
-        label: 'Cừu Phan Rang lông bông trắng muốt!',
-      });
-    }
-
-    // 5. Lotus Pond Swimming Duck Family (3 ducks using dedicated foot-free swim frames!)
-    const pondB = this.penBoundsFor('duck', true);
-    for (let i = 0; i < 3; i++) {
-      this.addAnimalSprite({
-        kind: 'duck',
-        x: pondB.minX + 52 + i * 54,
-        y: pondB.minY + 34 + (i % 2) * 32,
-        bounds: pondB,
-        texKey: 'farm:livestock:duck',
-        idleAnim: 'farm:duck:swim',
-        walkAnim: 'farm:duck:swim',
-        speed: 18,
-        label: 'Đàn vịt xiêm thong thả bơi giữa hồ sen!',
-        swimming: true,
-      });
-    }
-
+    // Strictly authentic: real DB-owned animals are spawned dynamically in syncFromSnapshot()!
     this.wanderTimer = this.scene.time.addEvent({
       delay: 2900,
       callback: () => this.wanderStep(),
@@ -383,8 +365,8 @@ export class FarmLivestockManager {
   }
 
   /**
-   * Synchronizes real owned livestock IDs, sheep sheared visuals, and crisp pixel
-   * readiness bubbles (egg/milk/wool/truffle/hungry) from authoritative FarmSnapshot!
+   * Reconciles rendered livestock 1:1 with authoritative DB-owned `snapshot.animals`,
+   * updating sheep sheared visuals and floating readiness/hunger bubbles!
    */
   syncFromSnapshot(snapshot: FarmSnapshot | null): void {
     if (this.destroyed || !this.spawned || !this.scene.sys?.isActive()) return;
@@ -395,25 +377,35 @@ export class FarmLivestockManager {
     }
     this.badges.clear();
 
-    const ownedByKind = new Map<LivestockKind, FarmAnimalState[]>();
-    for (const a of snapshot?.animals ?? []) {
-      const k = a.animalType as LivestockKind;
-      const arr = ownedByKind.get(k) ?? [];
-      arr.push(a);
-      ownedByKind.set(k, arr);
+    const owned = snapshot?.animals ?? [];
+    const aliveIds = new Set(owned.map((a) => a.id));
+
+    // 1. Remove sprites for sold/removed animals
+    for (const [id, spr] of [...this.spriteByAnimalId.entries()]) {
+      if (!aliveIds.has(id)) {
+        const tw = spr.getData('walkTween') as Phaser.Tweens.Tween | undefined;
+        if (tw) tw.stop();
+        spr.destroy();
+        this.spriteByAnimalId.delete(id);
+        this.animals = this.animals.filter((a) => a !== spr);
+      }
     }
 
-    const cursors = new Map<LivestockKind, number>();
-    for (const spr of this.animals) {
-      if (!spr.active) continue;
-      const kind = spr.getData('kind') as LivestockKind;
-      const list = ownedByKind.get(kind);
-      const idx = cursors.get(kind) ?? 0;
-      const rec = list?.[idx];
-      cursors.set(kind, idx + 1);
+    // 2. Spawn or update each owned animal
+    const kindCounter = new Map<LivestockKind, number>();
+    for (const rec of owned) {
+      const kind = rec.animalType as LivestockKind;
+      const idx = kindCounter.get(kind) ?? 0;
+      kindCounter.set(kind, idx + 1);
 
-      spr.setData('animalId', rec?.id ?? null);
-      if (!rec) continue;
+      let spr = this.spriteByAnimalId.get(rec.id);
+      if (!spr || !spr.active) {
+        spr = this.spawnSpriteForRecord(rec, idx);
+        this.spriteByAnimalId.set(rec.id, spr);
+      }
+
+      spr.setData('animalId', rec.id);
+      spr.setData('animalName', rec.name);
 
       // Update sheep fluffy vs sheared visual based on collect readiness!
       if (kind === 'sheep') {
@@ -431,7 +423,7 @@ export class FarmLivestockManager {
         }
       }
 
-      // Show crisp floating pixel readiness / hunger badge!
+      // Show crisp floating 2x HD readiness / hunger badge!
       let iconIdx: number | null = null;
       if (rec.yieldReady) {
         iconIdx = ICON_INDEX_FOR_YIELD[kind];
@@ -440,8 +432,9 @@ export class FarmLivestockManager {
       }
       if (iconIdx !== null && this.scene.textures.exists('farm:icons')) {
         const badge = this.scene.add
-          .image(Math.round(spr.x), Math.round(spr.y - spr.height * 0.72), 'farm:icons', iconIdx)
+          .image(Math.round(spr.x), Math.round(spr.y - spr.displayHeight * 0.85), 'farm:icons', iconIdx)
           .setOrigin(0.5, 1)
+          .setScale(0.5)
           .setDepth(spr.depth + 20);
         if (!useUi.getState().reducedMotion) {
           this.scene.tweens.add({
@@ -515,6 +508,7 @@ export class FarmLivestockManager {
         const badge = this.badges.get(sprite);
         if (badge && badge.active) {
           badge.setX(Math.round(sprite.x));
+          badge.setY(Math.round(sprite.y - sprite.displayHeight * 0.85));
           if (badge.depth !== depth + 20) badge.setDepth(depth + 20);
         }
       },
@@ -587,6 +581,7 @@ export class FarmLivestockManager {
       sprite.destroy();
     }
     this.animals = [];
+    this.spriteByAnimalId.clear();
     this.spawned = false;
   }
 }

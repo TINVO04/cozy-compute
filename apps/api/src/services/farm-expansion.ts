@@ -8,6 +8,7 @@ import {
   CROP_QUALITIES,
   FARM_COOP_PET_FAME,
   FARM_FACILITY_TIERS,
+  FARM_ORDER_REROLL_COST_COIN,
   FARM_ORDER_TEMPLATES,
   FARM_TOOL_TIERS,
   FARM_XP_REWARDS,
@@ -20,10 +21,13 @@ import {
   TOTAL_FARM_PLOTS,
   calculateArtisanDurationSec,
   calculateFarmSellPrice,
+  generateDailyFarmOrders,
   getBeehiveProgress,
   getFarmItemMeta,
+  getFarmReputationPerk,
   getOrchardTreeProgress,
   getPlotZoneId,
+  getWateringCanMaxCharges,
   rollCropQuality,
   vietnamDayString,
   type AnimalType,
@@ -50,6 +54,7 @@ import {
   ensureDailyOrders,
   farmIdempotentMutation,
   getAnimalFeedIntervalMs,
+  getFarmScarecrowQualityBonusPct,
   getOrCreateFarm,
   getSprinklerCoveredPlotIndices,
   grantFarmXp,
@@ -144,7 +149,12 @@ export async function unlockFarmZone(
         );
       }
 
-      const xp = await grantFarmXp(tx, farm.id, 30, 15);
+      const xp = await grantFarmXp(
+        tx,
+        farm.id,
+        zoneId === 'greenhouse' ? 40 : 30,
+        zoneId === 'greenhouse' ? 20 : 15,
+      );
       return {
         ok: true,
         zoneId,
@@ -268,6 +278,61 @@ export async function installSprinkler(
   return result;
 }
 
+export async function removeSprinkler(
+  ctx: AppContext,
+  userId: string,
+  plotIndex: number,
+  idempotencyKey?: string,
+) {
+  if (!Number.isInteger(plotIndex) || plotIndex < 0 || plotIndex >= TOTAL_FARM_PLOTS) {
+    throw badRequest('invalid_plot_index', `Ô đất phải nằm trong 0..${TOTAL_FARM_PLOTS - 1}.`);
+  }
+
+  const result = await farmIdempotentMutation(
+    ctx,
+    userId,
+    userId,
+    idempotencyKey,
+    'farm:sprinkler:remove',
+    { plotIndex },
+    async (tx) => {
+      const farm = await getOrCreateFarm(tx, userId);
+      const plotRes = await tx.query<FarmPlotRow>(
+        'SELECT * FROM farm_plots WHERE farm_id = $1 AND plot_index = $2 FOR UPDATE',
+        [farm.id, plotIndex],
+      );
+      const plot = plotRes.rows[0];
+      if (!plot) throw notFound('Không tìm thấy ô đất.');
+      const tier = plot.sprinkler_tier as SprinklerTier;
+      if (tier !== 1 && tier !== 2) {
+        throw badRequest('no_sprinkler', 'Ô đất này hiện không lắp vòi phun nước.');
+      }
+      const def = SPRINKLER_DEFS[tier];
+      await putFarmItem(tx, farm.id, def.itemId, 1, 'supply', 'normal');
+      await tx.query(
+        'UPDATE farm_plots SET sprinkler_tier = 0, updated_at = now() WHERE farm_id = $1 AND plot_index = $2',
+        [farm.id, plotIndex],
+      );
+      return {
+        ok: true,
+        plotIndex,
+        removedTier: tier,
+        returnedItemId: def.itemId,
+        coveredPlots: getSprinklerCoveredPlotIndices(plotIndex, tier),
+      };
+    },
+  );
+
+  await publishFarmDelta(ctx, {
+    ownerId: userId,
+    actorId: userId,
+    kind: 'sprinkler',
+    plotIndices: result.coveredPlots,
+    updatedAt: ctx.now().getTime(),
+  });
+  return result;
+}
+
 export async function plantOrchardOrBeehive(
   ctx: AppContext,
   userId: string,
@@ -368,6 +433,60 @@ export async function plantOrchardOrBeehive(
   return result;
 }
 
+export async function removeOrchardTree(
+  ctx: AppContext,
+  userId: string,
+  params: { kind: 'orchard_tree' | 'beehive'; slotIndex: number },
+  idempotencyKey?: string,
+) {
+  const maxSlots = params.kind === 'orchard_tree' ? ORCHARD_SLOT_COUNT : BEEHIVE_SLOT_COUNT;
+  if (!Number.isInteger(params.slotIndex) || params.slotIndex < 0 || params.slotIndex >= maxSlots) {
+    throw badRequest('invalid_slot', `Vị trí phải nằm trong 0..${maxSlots - 1}.`);
+  }
+
+  const result = await farmIdempotentMutation(
+    ctx,
+    userId,
+    userId,
+    idempotencyKey,
+    `farm:${params.kind}:remove`,
+    params,
+    async (tx) => {
+      const farm = await getOrCreateFarm(tx, userId);
+      const rowRes = await tx.query<FarmOrchardRow>(
+        'SELECT * FROM farm_orchard_trees WHERE farm_id = $1 AND kind = $2 AND slot_index = $3 FOR UPDATE',
+        [farm.id, params.kind, params.slotIndex],
+      );
+      const row = rowRes.rows[0];
+      if (!row) throw notFound('Không có cây ăn trái hoặc thùng ong tại vị trí này.');
+
+      let returnedItemId: string | null = null;
+      if (params.kind === 'beehive') {
+        await putFarmItem(tx, farm.id, BEEHIVE_CONFIG.itemId, 1, 'supply', 'normal');
+        returnedItemId = BEEHIVE_CONFIG.itemId;
+      }
+
+      await tx.query('DELETE FROM farm_orchard_trees WHERE id = $1', [row.id]);
+      return {
+        ok: true,
+        kind: params.kind,
+        slotIndex: params.slotIndex,
+        removedSpecies: row.species_id,
+        returnedItemId,
+      };
+    },
+  );
+
+  await publishFarmDelta(ctx, {
+    ownerId: userId,
+    actorId: userId,
+    kind: params.kind === 'orchard_tree' ? 'orchard' : 'beehive',
+    slotIndex: params.slotIndex,
+    updatedAt: ctx.now().getTime(),
+  });
+  return result;
+}
+
 export async function harvestOrchardOrBeehive(
   ctx: AppContext,
   userId: string,
@@ -398,6 +517,7 @@ export async function harvestOrchardOrBeehive(
 
       const now = ctx.now();
       const nowMs = now.getTime();
+      const scarecrowQualityBonusPct = await getFarmScarecrowQualityBonusPct(tx, farm.id, nowMs);
 
       if (params.kind === 'orchard_tree') {
         const treeDef = ORCHARD_TREES[row.species_id as OrchardTreeSpecies];
@@ -413,6 +533,7 @@ export async function harvestOrchardOrBeehive(
           isMoist: true,
           farmLevel: farm.farm_level,
           zoneQualityBonusPct: FARM_ZONE_UNLOCKS.orchard_grove.qualityBonusPct,
+          scarecrowQualityBonusPct,
         });
 
         await putFarmItem(tx, farm.id, treeDef.harvestItemId, qty, 'orchard', quality);
@@ -458,6 +579,7 @@ export async function harvestOrchardOrBeehive(
           farmLevel: farm.farm_level,
           zoneQualityBonusPct:
             FARM_ZONE_UNLOCKS.orchard_grove.qualityBonusPct + (progress.synergyActive ? 10 : 0),
+          scarecrowQualityBonusPct,
         });
         await putFarmItem(tx, farm.id, progress.outputItemId, 1, 'animal_product', quality);
         await recordDiscoveredItem(tx, farm.id, progress.outputItemId);
@@ -614,12 +736,14 @@ export async function collectAnimalProduceTx(ctx: AppContext, tx: Tx, userId: st
     (animal.happiness >= 90 ? 15 : animal.happiness >= 75 ? 6 : 0) +
     Math.min(10, Math.floor((animal.affection_xp ?? 0) / 30));
 
+  const scarecrowQualityBonusPct = await getFarmScarecrowQualityBonusPct(tx, farm.id, now.getTime());
   const quality: CropQuality =
     animal.happiness >= 80
       ? rollCropQuality(ctx.rng, {
           isMoist: true,
           farmLevel: farm.farm_level,
           zoneQualityBonusPct: qualityBonusPct,
+          scarecrowQualityBonusPct,
         })
       : 'normal';
 
@@ -771,6 +895,57 @@ export async function buyAnimalDirect(
     actorId: userId,
     kind: 'animal',
     animalId: result.animal.id,
+    updatedAt: ctx.now().getTime(),
+  });
+  return result;
+}
+
+export async function sellAnimal(ctx: AppContext, userId: string, animalId: string, idempotencyKey: string) {
+  const result = await farmIdempotentMutation(
+    ctx,
+    userId,
+    userId,
+    idempotencyKey,
+    'farm:animal:sell',
+    { animalId },
+    async (tx) => {
+      const farm = await getOrCreateFarm(tx, userId);
+      const r = await tx.query<FarmAnimalRow>(
+        'SELECT * FROM farm_animals WHERE farm_id = $1 AND id = $2 FOR UPDATE',
+        [farm.id, animalId],
+      );
+      const animal = r.rows[0];
+      if (!animal) throw notFound('Không tìm thấy vật nuôi cần bán.');
+      const def = Object.values(ANIMALS).find((a) => a.type === animal.animal_type);
+      const sellCoin = Math.max(25, Math.round((def?.stockPrice ?? 60) * 0.6));
+
+      await tx.query('DELETE FROM farm_animals WHERE id = $1', [animal.id]);
+      const ledger = await postLedger(tx, {
+        userId,
+        currency: 'coin',
+        amount: sellCoin,
+        reason: 'farm_animal_sell',
+        referenceId: animal.id,
+        idempotencyKey: `farm:animal:sell:${userId}:${animal.id}`,
+        metadata: { animalType: animal.animal_type, name: animal.name, sellCoin },
+      });
+
+      return {
+        ok: true,
+        animalId: animal.id,
+        animalType: animal.animal_type as AnimalType,
+        name: animal.name,
+        coinEarned: sellCoin,
+        coinBalance: ledger.balanceAfter,
+      };
+    },
+  );
+
+  await publishFarmDelta(ctx, {
+    ownerId: userId,
+    actorId: userId,
+    kind: 'animal',
+    animalId,
     updatedAt: ctx.now().getTime(),
   });
   return result;
@@ -946,11 +1121,14 @@ export async function startArtisanJob(
 
       const qualityRank: Record<CropQuality, number> = { normal: 0, silver: 1, gold: 2, prismatic: 3 };
       const rankToQuality: CropQuality[] = ['normal', 'silver', 'gold', 'prismatic'];
-      // Use the LOWEST quality across all ingredients to prevent quality laundering via start+cancel.
+      // Use the LOWEST quality across all ingredients to prevent quality laundering,
+      // AND record exact consumed quality breakdown so cancelling refunds exact tiers!
       let minInputRank = 3;
+      const consumedInputs: Array<{ itemId: string; breakdown: Record<CropQuality, number> }> = [];
 
       for (const ing of recipe.inputs) {
         const res = await takeFarmItem(tx, farm.id, ing.itemId, ing.quantity * qty, params.quality);
+        consumedInputs.push({ itemId: ing.itemId, breakdown: res.breakdown });
         if (qualityRank[res.consumedQuality] < minInputRank) {
           minInputRank = qualityRank[res.consumedQuality];
         }
@@ -965,9 +1143,9 @@ export async function startArtisanJob(
       const inserted = await tx.query<FarmArtisanJobRow>(
         `INSERT INTO farm_artisan_jobs (
            farm_id, station_id, slot_index, recipe_id, input_quality, quantity,
-           started_at, ready_at, output_item_id, output_quantity, output_quality, status
+           started_at, ready_at, output_item_id, output_quantity, output_quality, status, consumed_inputs
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'processing')
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'processing', $12::jsonb)
          RETURNING *`,
         [
           farm.id,
@@ -981,6 +1159,7 @@ export async function startArtisanJob(
           recipe.outputItemId,
           outputQuantity,
           inputQuality,
+          JSON.stringify(consumedInputs),
         ],
       );
       const job = inserted.rows[0]!;
@@ -1105,7 +1284,18 @@ export async function cancelArtisanJob(
 
       stationId = job.station_id as ArtisanStationId;
       const recipe = ARTISAN_RECIPES[job.recipe_id as ArtisanRecipeId];
-      if (recipe) {
+      const storedInputs = Array.isArray(job.consumed_inputs) ? job.consumed_inputs : null;
+      if (storedInputs && storedInputs.length > 0) {
+        for (const entry of storedInputs) {
+          const meta = getFarmItemMeta(entry.itemId);
+          for (const q of ['normal', 'silver', 'gold', 'prismatic'] as const) {
+            const qty = Math.max(0, Math.floor(Number(entry.breakdown?.[q] ?? 0)));
+            if (qty > 0) {
+              await putFarmItem(tx, farm.id, entry.itemId, qty, meta?.dbCategory ?? 'crop', q);
+            }
+          }
+        }
+      } else if (recipe) {
         for (const ing of recipe.inputs) {
           const meta = getFarmItemMeta(ing.itemId);
           await putFarmItem(
@@ -1191,15 +1381,32 @@ export async function fulfillFarmOrder(
         throw conflict('order_completed', 'Đơn hàng này đã được giao xong hôm nay.');
       }
 
+      let exactConsumedValue = 0;
       for (const req of order.requirements) {
-        await takeFarmItem(tx, farm.id, req.itemId, req.quantity);
+        const taken = await takeFarmItem(tx, farm.id, req.itemId, req.quantity);
+        const meta = getFarmItemMeta(req.itemId);
+        if (meta) {
+          for (const q of ['normal', 'silver', 'gold', 'prismatic'] as const) {
+            const qty = taken.breakdown[q];
+            if (qty > 0) {
+              exactConsumedValue += calculateFarmSellPrice(meta.sellPrice, qty, q, farm.farm_level);
+            }
+          }
+        }
       }
 
+      const tpl = FARM_ORDER_TEMPLATES.find((t) => t.id === order.template_id);
+      const bonusPct = tpl?.bonusPercent ?? 35;
+      const finalRewardCoin = Math.max(
+        order.reward_coin,
+        Math.round(exactConsumedValue * (1 + bonusPct / 100)),
+      );
+
       const now = ctx.now();
-      await tx.query(`UPDATE farm_orders SET status = 'completed', completed_at = $2 WHERE id = $1`, [
-        order.id,
-        now,
-      ]);
+      await tx.query(
+        `UPDATE farm_orders SET status = 'completed', reward_coin = $3, completed_at = $2 WHERE id = $1`,
+        [order.id, now, finalRewardCoin],
+      );
 
       // Sync completion into farm_contract_completions so Resident Quests (gardener/supplier) progress seamlessly.
       await tx.query(
@@ -1212,11 +1419,11 @@ export async function fulfillFarmOrder(
       const coinLedger = await postLedger(tx, {
         userId,
         currency: 'coin',
-        amount: order.reward_coin,
+        amount: finalRewardCoin,
         reason: 'farm_order_fulfill',
         referenceId: order.id,
         idempotencyKey: `farm:order:${order.id}:coin`,
-        metadata: { templateId: order.template_id, dayKey },
+        metadata: { templateId: order.template_id, dayKey, finalRewardCoin },
       });
 
       let fameBalance = 0;
@@ -1238,7 +1445,7 @@ export async function fulfillFarmOrder(
       return {
         ok: true,
         orderId: order.id,
-        coinEarned: order.reward_coin,
+        coinEarned: finalRewardCoin,
         fameEarned: order.reward_fame,
         xpEarned: order.reward_xp,
         reputationEarned: order.reward_reputation,
@@ -1246,6 +1453,148 @@ export async function fulfillFarmOrder(
         fameBalance,
         level: xp.level,
         leveledUp: xp.leveledUp,
+      };
+    },
+  );
+
+  await publishFarmDelta(ctx, {
+    ownerId: userId,
+    actorId: userId,
+    kind: 'order',
+    updatedAt: ctx.now().getTime(),
+  });
+  return result;
+}
+
+export async function rerollFarmOrders(ctx: AppContext, userId: string, idempotencyKey: string) {
+  const result = await farmIdempotentMutation(
+    ctx,
+    userId,
+    userId,
+    idempotencyKey,
+    'farm:order:reroll',
+    {},
+    async (tx) => {
+      const farm = await getOrCreateFarm(tx, userId);
+      const { dayKey } = vietnamDayString(ctx.now());
+      const rows = await ensureDailyOrders(tx, farm.id, farm.farm_level, dayKey);
+      const openOrders = rows.filter((o) => o.status !== 'completed');
+      if (openOrders.length === 0) {
+        throw badRequest('all_orders_completed', 'Tất cả đơn hàng hôm nay đã hoàn thành!');
+      }
+
+      const storedDate = farm.daily_order_reroll_date
+        ? typeof farm.daily_order_reroll_date === 'string'
+          ? farm.daily_order_reroll_date.slice(0, 10)
+          : vietnamDayString(farm.daily_order_reroll_date).dayKey
+        : null;
+      const usedToday = storedDate === dayKey ? Math.max(0, Number(farm.daily_order_reroll_count ?? 0)) : 0;
+      const repPerk = getFarmReputationPerk(farm.farm_reputation);
+      const isFree = usedToday < repPerk.freeDailyOrderRerolls;
+      const costCoin = isFree ? 0 : FARM_ORDER_REROLL_COST_COIN;
+
+      let coinBalance = 0;
+      const balRes = await tx.query<{ coin: string }>('SELECT coin FROM balances WHERE user_id = $1', [
+        userId,
+      ]);
+      coinBalance = Number(balRes.rows[0]?.coin ?? 0);
+      if (costCoin > 0) {
+        if (coinBalance < costCoin) {
+          throw badRequest('insufficient_funds', `Cần ${costCoin} Xu để đổi mới bảng đơn hàng.`);
+        }
+        const ledger = await postLedger(tx, {
+          userId,
+          currency: 'coin',
+          amount: -costCoin,
+          reason: 'farm_order_reroll',
+          referenceId: `${dayKey}:${usedToday + 1}`,
+          idempotencyKey: `farm:order:reroll:${userId}:${idempotencyKey}`,
+          metadata: { dayKey, count: usedToday + 1, costCoin },
+        });
+        coinBalance = ledger.balanceAfter;
+      }
+
+      const nextCount = usedToday + 1;
+      const completedTemplateIds = new Set(
+        rows.filter((o) => o.status === 'completed').map((o) => o.template_id),
+      );
+      const candidates = generateDailyFarmOrders(
+        farm.id,
+        `${dayKey}#reroll-${nextCount}`,
+        farm.farm_level,
+        6,
+      ).filter((t) => !completedTemplateIds.has(t.id));
+      const fallback = generateDailyFarmOrders(farm.id, `${dayKey}#reroll-${nextCount}`, farm.farm_level, 3);
+      const pool = candidates.length >= openOrders.length ? candidates : fallback;
+
+      for (let i = 0; i < openOrders.length; i++) {
+        const order = openOrders[i]!;
+        const t = pool[i % pool.length]!;
+        await tx.query(
+          `UPDATE farm_orders
+              SET template_id = $2,
+                  tier = $3,
+                  title = $4,
+                  client_name = $5,
+                  description = $6,
+                  requirements = $7::jsonb,
+                  reward_coin = $8,
+                  reward_fame = $9,
+                  reward_xp = $10,
+                  reward_reputation = $11
+            WHERE id = $1`,
+          [
+            order.id,
+            t.id,
+            t.tier,
+            t.title,
+            t.clientName,
+            t.description,
+            JSON.stringify(t.items),
+            t.rewardCoin,
+            t.rewardFame,
+            t.rewardXp,
+            t.rewardReputation,
+          ],
+        );
+      }
+
+      await tx.query(
+        `UPDATE farms
+            SET daily_order_reroll_date = $2::date,
+                daily_order_reroll_count = $3,
+                updated_at = now()
+          WHERE id = $1`,
+        [farm.id, dayKey, nextCount],
+      );
+
+      const refreshed = await ensureDailyOrders(tx, farm.id, farm.farm_level, dayKey);
+      return {
+        ok: true,
+        rerolledCount: openOrders.length,
+        usedFreeReroll: isFree,
+        coinSpent: costCoin,
+        coinBalance,
+        freeOrderRerollsRemaining: Math.max(0, repPerk.freeDailyOrderRerolls - nextCount),
+        orders: refreshed.map((o) => {
+          const tpl = FARM_ORDER_TEMPLATES.find((t) => t.id === o.template_id);
+          return {
+            id: o.id,
+            templateId: o.template_id,
+            tier: o.tier,
+            title: o.title,
+            clientName: o.client_name,
+            description: o.description,
+            items: o.requirements,
+            bonusPercent: tpl?.bonusPercent ?? 35,
+            rewardCoin: o.reward_coin,
+            rewardXp: o.reward_xp,
+            rewardFame: o.reward_fame,
+            rewardReputation: o.reward_reputation,
+            completed: o.status === 'completed',
+            completedAt: o.completed_at ? o.completed_at.toISOString() : null,
+          };
+        }),
       };
     },
   );
@@ -1290,6 +1639,7 @@ export async function shipFarmProduce(
     { items: normalized },
     async (tx) => {
       const farm = await getOrCreateFarm(tx, userId);
+      const facilities = parseFacilities(farm.facilities, farm.warehouse_capacity);
       const { dayKey } = vietnamDayString(ctx.now());
       let totalCoin = 0;
       let totalItems = 0;
@@ -1298,12 +1648,11 @@ export async function shipFarmProduce(
         const meta = getFarmItemMeta(entry.itemId);
         if (!meta) throw badRequest('unknown_item', `Không tìm thấy thông tin mặt hàng ${entry.itemId}.`);
         await takeFarmItem(tx, farm.id, entry.itemId, entry.quantity, entry.quality);
-        const lineCoin = calculateFarmSellPrice(
-          meta.sellPrice,
-          entry.quantity,
-          entry.quality,
-          farm.farm_level,
-        );
+        const isPondFish = Object.values(POND_FISHES).some((f) => f.harvestItemId === entry.itemId);
+        let lineCoin = calculateFarmSellPrice(meta.sellPrice, entry.quantity, entry.quality, farm.farm_level);
+        if (isPondFish && facilities.aerator >= 2 && entry.quality === 'gold') {
+          lineCoin = Math.round(lineCoin * 1.15);
+        }
         if (!Number.isSafeInteger(totalCoin + lineCoin)) {
           throw badRequest('amount_overflow', 'Tổng giá trị đơn vượt giới hạn an toàn.');
         }
@@ -1422,10 +1771,18 @@ export async function upgradeFarmTool(
       }
 
       const nextTools = { ...tools, [toolId]: nextTierDef.tier };
-      await tx.query('UPDATE farms SET tools = $2::jsonb, updated_at = now() WHERE id = $1', [
-        farm.id,
-        JSON.stringify(nextTools),
-      ]);
+      if (toolId === 'watering_can') {
+        const nextMaxCharges = getWateringCanMaxCharges(nextTierDef.tier);
+        await tx.query(
+          'UPDATE farms SET tools = $2::jsonb, watering_can_charges = $3, updated_at = now() WHERE id = $1',
+          [farm.id, JSON.stringify(nextTools), nextMaxCharges],
+        );
+      } else {
+        await tx.query('UPDATE farms SET tools = $2::jsonb, updated_at = now() WHERE id = $1', [
+          farm.id,
+          JSON.stringify(nextTools),
+        ]);
+      }
 
       const xp = await grantFarmXp(tx, farm.id, 25);
       return {

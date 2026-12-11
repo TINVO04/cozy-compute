@@ -160,6 +160,7 @@ export abstract class WorldScene extends Phaser.Scene {
   >;
   protected clickToMove = new ClickToMoveController();
   protected moveMarker: MoveDestinationMarker | null = null;
+  protected pendingWalkCallback: { x: number; y: number; reachPx: number; run: () => void } | null = null;
   private lastTouchMoveInput: MoveInput = { x: 0, y: 0 };
   private offRoom: (() => void) | null = null;
   private rightHold: {
@@ -180,7 +181,7 @@ export abstract class WorldScene extends Phaser.Scene {
     // Subclasses that display boats (TownScene, OceanScene) override preload().
   }
 
-  private getSelfPosition(): { x: number; y: number } | null {
+  protected getSelfPosition(): { x: number; y: number } | null {
     if (!this.layer) return null;
     if (typeof this.layer.getSelfWorldPosition === 'function') {
       return this.layer.getSelfWorldPosition();
@@ -189,7 +190,7 @@ export abstract class WorldScene extends Phaser.Scene {
     return c ? { x: c.x, y: c.y } : null;
   }
 
-  private getLayerWorldConfig(): { width: number; height: number; blockers: Rect[]; speed?: number } {
+  protected getLayerWorldConfig(): { width: number; height: number; blockers: Rect[]; speed?: number } {
     if (typeof this.layer?.getWorldConfig === 'function') {
       return this.layer.getWorldConfig();
     }
@@ -283,6 +284,7 @@ export abstract class WorldScene extends Phaser.Scene {
       }
 
       const wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      this.pendingWalkCallback = null;
       const res = this.clickToMove.setTarget(selfPos, { x: wp.x, y: wp.y }, this.getLayerWorldConfig());
       if (res.status === 'moving') {
         this.moveMarker?.clearHoldArrow();
@@ -358,6 +360,7 @@ export abstract class WorldScene extends Phaser.Scene {
       unsubZoom();
       endRightHold();
       this.clickToMove.cancel();
+      this.pendingWalkCallback = null;
       this.moveMarker?.destroy();
       this.moveMarker = null;
       if (this.offRoom) {
@@ -445,6 +448,7 @@ export abstract class WorldScene extends Phaser.Scene {
     this.rightHold.active = false;
     this.rightHold.steering = false;
     this.clickToMove.cancel();
+    this.pendingWalkCallback = null;
     this.moveMarker?.clearTarget();
     this.moveMarker?.clearHoldArrow();
     this.layer?.destroy();
@@ -491,6 +495,7 @@ export abstract class WorldScene extends Phaser.Scene {
       this.moveMarker?.clearHoldArrow();
       if (this.clickToMove.isActive()) {
         this.clickToMove.cancel();
+        this.pendingWalkCallback = null;
         this.moveMarker?.clearTarget();
       }
     } else if (kx !== 0 || ky !== 0) {
@@ -499,6 +504,7 @@ export abstract class WorldScene extends Phaser.Scene {
       this.moveMarker?.clearHoldArrow();
       if (this.clickToMove.isActive()) {
         this.clickToMove.cancel();
+        this.pendingWalkCallback = null;
         this.moveMarker?.clearTarget();
       }
       input = { x: kx, y: ky };
@@ -507,12 +513,14 @@ export abstract class WorldScene extends Phaser.Scene {
       this.moveMarker?.clearHoldArrow();
       if (this.clickToMove.isActive()) {
         this.clickToMove.cancel();
+        this.pendingWalkCallback = null;
         this.moveMarker?.clearTarget();
       }
       input = directionFromAnalogStick(virtualInput.moveX, virtualInput.moveY, this.lastTouchMoveInput);
       this.lastTouchMoveInput = input;
     } else if (this.rightHold.active && this.rightHold.steering) {
       this.lastTouchMoveInput = { x: 0, y: 0 };
+      this.pendingWalkCallback = null;
       const selfPos = this.getSelfPosition();
       if (selfPos) {
         const wp = this.cameras.main.getWorldPoint(this.rightHold.screen.x, this.rightHold.screen.y);
@@ -529,12 +537,33 @@ export abstract class WorldScene extends Phaser.Scene {
       this.lastTouchMoveInput = { x: 0, y: 0 };
       const selfPos = this.getSelfPosition();
       if (selfPos) {
-        const step = this.clickToMove.step(selfPos, delta, this.getLayerWorldConfig().speed);
-        input = step.input;
-        if (step.status === 'arrived' && step.target) {
-          this.moveMarker?.completeArrival(step.target);
-        } else if (step.status === 'cancelled') {
-          this.moveMarker?.clearTarget();
+        const pending = this.pendingWalkCallback;
+        if (pending && Math.hypot(selfPos.x - pending.x, selfPos.y - pending.y) <= pending.reachPx) {
+          this.clickToMove.cancel();
+          this.pendingWalkCallback = null;
+          this.moveMarker?.completeArrival({ x: pending.x, y: pending.y });
+          pending.run();
+        } else {
+          const step = this.clickToMove.step(selfPos, delta, this.getLayerWorldConfig().speed);
+          input = step.input;
+          if (step.status === 'arrived' && step.target) {
+            this.moveMarker?.completeArrival(step.target);
+            if (pending) {
+              this.pendingWalkCallback = null;
+              pending.run();
+            }
+          } else if (step.status === 'cancelled') {
+            this.moveMarker?.clearTarget();
+            if (pending) {
+              this.pendingWalkCallback = null;
+              if (
+                Math.hypot(selfPos.x - pending.x, selfPos.y - pending.y) <=
+                Math.max(pending.reachPx + 48, 160)
+              ) {
+                pending.run();
+              }
+            }
+          }
         }
       }
     } else {
@@ -5219,6 +5248,32 @@ export class FarmScene extends WorldScene {
     if (!this.layer?.self) cam.centerOn(vw / 2, vh / 2);
   }
 
+  public walkToAndInteract(x: number, y: number, onArrive: () => void, reachPx = 96): void {
+    const selfPos = this.getSelfPosition();
+    if (!selfPos || Math.hypot(selfPos.x - x, selfPos.y - y) <= reachPx) {
+      this.pendingWalkCallback = null;
+      onArrive();
+      return;
+    }
+    const res = this.clickToMove.setTarget(selfPos, { x, y }, this.getLayerWorldConfig());
+    if (res.status === 'moving') {
+      this.pendingWalkCallback = { x, y, reachPx, run: onArrive };
+      this.moveMarker?.clearHoldArrow();
+      this.moveMarker?.showTarget(res.target, res.rawTarget, res.adjusted, 'click');
+    } else {
+      this.pendingWalkCallback = null;
+      if (Math.hypot(selfPos.x - x, selfPos.y - y) <= Math.max(reachPx + 60, 180)) {
+        onArrive();
+      } else {
+        useUi.getState().toast({
+          kind: 'info',
+          title: 'Hãy di chuyển lại gần',
+          body: 'Tiến lại gần mục tiêu hơn một chút để thao tác!',
+        });
+      }
+    }
+  }
+
   protected override onSelfMove(x: number, y: number) {
     this.farmWorld?.onSelfMove(x, y);
   }
@@ -5233,6 +5288,7 @@ export class FarmScene extends WorldScene {
           : null;
       },
       'farm',
+      (x, y, onArrive, reachPx) => this.walkToAndInteract(x, y, onArrive, reachPx),
     );
     this.farmWorld.init();
   }
@@ -5337,6 +5393,32 @@ export class FarmValleyScene extends WorldScene {
     if (!this.layer?.self) cam.centerOn(vw / 2, vh / 2);
   }
 
+  public walkToAndInteract(x: number, y: number, onArrive: () => void, reachPx = 96): void {
+    const selfPos = this.getSelfPosition();
+    if (!selfPos || Math.hypot(selfPos.x - x, selfPos.y - y) <= reachPx) {
+      this.pendingWalkCallback = null;
+      onArrive();
+      return;
+    }
+    const res = this.clickToMove.setTarget(selfPos, { x, y }, this.getLayerWorldConfig());
+    if (res.status === 'moving') {
+      this.pendingWalkCallback = { x, y, reachPx, run: onArrive };
+      this.moveMarker?.clearHoldArrow();
+      this.moveMarker?.showTarget(res.target, res.rawTarget, res.adjusted, 'click');
+    } else {
+      this.pendingWalkCallback = null;
+      if (Math.hypot(selfPos.x - x, selfPos.y - y) <= Math.max(reachPx + 60, 180)) {
+        onArrive();
+      } else {
+        useUi.getState().toast({
+          kind: 'info',
+          title: 'Hãy di chuyển lại gần',
+          body: 'Tiến lại gần mục tiêu hơn một chút để thao tác!',
+        });
+      }
+    }
+  }
+
   protected override onSelfMove(x: number, y: number) {
     this.farmWorld?.onSelfMove(x, y);
   }
@@ -5351,6 +5433,7 @@ export class FarmValleyScene extends WorldScene {
           : null;
       },
       'farm_valley',
+      (x, y, onArrive, reachPx) => this.walkToAndInteract(x, y, onArrive, reachPx),
     );
     this.farmWorld.init();
   }

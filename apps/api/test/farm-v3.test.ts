@@ -101,8 +101,9 @@ describe('Farm 3.0 Backend & Anti-Cheat Suite (Valley, Tractor, Helpers, Floatin
     expect(zHighland.status).toBe(200);
     expect(zHighland.body.freePlotIndices).toEqual([68, 69]);
 
-    // Buy jasmine seed -> rejected on main farm plot 0 (valley_only), accepted on valley plot 60!
+    // Buy jasmine seed -> rejected on main farm plot 0 (valley_only), accepted on tilled valley plot 60!
     await post(owner.token, '/api/farm/shop/buy', { itemId: 'seed_jasmine', quantity: 2 });
+    await post(owner.token, '/api/farm/plots/till', { plotIndex: 0 });
     const badPlant = await post(owner.token, '/api/farm/plots/plant', {
       plotIndex: 0,
       seedItemId: 'seed_jasmine',
@@ -110,6 +111,7 @@ describe('Farm 3.0 Backend & Anti-Cheat Suite (Valley, Tractor, Helpers, Floatin
     expect(badPlant.status).toBe(400);
     expect(badPlant.body.error.code).toBe('valley_only');
 
+    await post(owner.token, '/api/farm/plots/till', { plotIndex: 60 });
     const okPlant = await post(owner.token, '/api/farm/plots/plant', {
       plotIndex: 60,
       seedItemId: 'seed_jasmine',
@@ -301,17 +303,14 @@ describe('Farm 3.0 Backend & Anti-Cheat Suite (Valley, Tractor, Helpers, Floatin
     expect(assignRes.status).toBe(200);
     expect(assignRes.body.helper.replantSeedId).toBe('seed_carrot');
 
-    // Plant 4 carrots on plots 0..3
+    // Till & plant 4 carrots on plots 0..3
     for (const plotIndex of [0, 1, 2, 3]) {
+      await post(owner.token, '/api/farm/plots/till', { plotIndex });
       await post(owner.token, '/api/farm/plots/plant', { plotIndex, seedItemId: 'seed_carrot' });
     }
 
-    // Advance 10 minutes -> carrots mature, helpers accumulate cycles -> verify GET /me reports pending without mutating
+    // Advance 10 minutes -> carrots mature, helpers accumulate cycles -> 1-click Sync with idempotency replay check
     h.clock.now += 10 * 60 * 1000;
-    const mePending = await api(h, 'GET', '/api/farm/me', { token: owner.token });
-    expect(mePending.body.pendingHelperCycles).toBeGreaterThan(0);
-
-    // 1-click Sync with idempotency replay check
     const syncKey = randomUUID();
     const sync1 = await post(owner.token, '/api/farm/helpers/sync', {}, syncKey);
     const syncReplay = await post(owner.token, '/api/farm/helpers/sync', {}, syncKey);
@@ -322,6 +321,15 @@ describe('Farm 3.0 Backend & Anti-Cheat Suite (Valley, Tractor, Helpers, Floatin
     expect(sync1.body.animalActions).toBeGreaterThan(0);
     expect(sync1.body.logs.length).toBeGreaterThan(0);
     expect(syncReplay.body.syncedActions).toBe(sync1.body.syncedActions);
+
+    // Offline auto-catchup on GET /api/farm/me produces offlineReport automatically!
+    h.clock.now += 10 * 60 * 1000;
+    const meAutoCatchup = await api(h, 'GET', '/api/farm/me', { token: owner.token });
+    expect(meAutoCatchup.status).toBe(200);
+    expect(meAutoCatchup.body.offlineReport).toBeTruthy();
+    expect(meAutoCatchup.body.offlineReport.totalActions).toBeGreaterThan(0);
+    const dismissRes = await post(owner.token, '/api/farm/helpers/dismiss-report', {});
+    expect(dismissRes.status).toBe(200);
 
     // Anti-cheat: future last_run_at timestamp yields 0 cycles
     const farmRes = await h.ctx.db.query<{ id: string }>('SELECT id FROM farms WHERE user_id = $1', [

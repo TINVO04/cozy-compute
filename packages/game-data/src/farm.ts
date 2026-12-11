@@ -17,7 +17,9 @@ import {
   FLOATING_MARKET_MAX_SURGE_PCT,
   HELPER_SUPPLY_CONFIG,
   TRACTOR_FUEL_CONFIG,
+  type FarmHelperId,
   type FarmHelperLogEntry,
+  type FarmHelperOfflineReport,
   type FarmHelperState,
   type FarmTractorState,
   type FloatingMarketSummary,
@@ -122,6 +124,117 @@ export const MAX_FARM_SHOP_QUANTITY = 500;
 export const FARM_COOP_FAME_DAILY_CAP = 150;
 export const FARM_COOP_WATER_FAME = 15;
 export const FARM_COOP_PET_FAME = 10;
+export const FARM_VALLEY_REQUIRED_LEVEL = 3;
+export const FARM_ORDER_REROLL_COST_COIN = 100;
+export const FARM_PREFERRED_ZONE_SPEED_BONUS_PCT = 15;
+export const FARM_PREFERRED_ZONE_QUALITY_BONUS_PCT = 10;
+
+export const FARM_STARTER_KIT = {
+  seeds: [
+    { itemId: 'seed_rice', quantity: 4 },
+    { itemId: 'seed_carrot', quantity: 2 },
+  ],
+  feeds: [{ itemId: 'feed_grain', quantity: 4 }],
+  animals: ['chicken', 'chicken'] as const,
+} as const;
+
+export interface FarmTutorialStepDef {
+  step: 1 | 2 | 3 | 4 | 5;
+  id: 'till_4' | 'plant_4' | 'water_4' | 'care_chicken' | 'harvest_sell';
+  title: string;
+  instruction: string;
+  targetCount: number;
+  rewardCoin: number;
+  rewardXp: number;
+  bonusItemId?: string;
+  bonusItemQty?: number;
+}
+
+export const FARM_TUTORIAL_STEPS: readonly FarmTutorialStepDef[] = [
+  {
+    step: 1,
+    id: 'till_4',
+    title: 'Bước 1/5 · Cuốc 4 ô đất khởi đầu',
+    instruction: 'Chọn Cuốc [2] trên thanh công cụ rồi bấm vào 4 ô Ruộng Khởi Đầu để xới đất tơi xốp.',
+    targetCount: 4,
+    rewardCoin: 30,
+    rewardXp: 20,
+  },
+  {
+    step: 2,
+    id: 'plant_4',
+    title: 'Bước 2/5 · Gieo hạt giống vào luống',
+    instruction: 'Chọn Hạt Lúa / Cà Rốt [5–6] (đã tặng sẵn trong kho!) rồi bấm gieo vào 4 ô vừa cuốc.',
+    targetCount: 4,
+    rewardCoin: 40,
+    rewardXp: 20,
+  },
+  {
+    step: 3,
+    id: 'water_4',
+    title: 'Bước 3/5 · Tưới nước cho cây lớn nhanh',
+    instruction:
+      'Chọn Bình Tưới [3] rồi tưới 4 ô vừa gieo (khi cạn nước, chạm Giếng Nước Cổ để múc đầy miễn phí!).',
+    targetCount: 4,
+    rewardCoin: 50,
+    rewardXp: 25,
+  },
+  {
+    step: 4,
+    id: 'care_chicken',
+    title: 'Bước 4/5 · Chăm sóc Gà tại Chuồng Gia Cầm',
+    instruction: 'Ghé Chuồng Gia Cầm phía Tây Nam, cho đàn Gà ăn Thóc và vuốt ve để tăng độ vui vẻ.',
+    targetCount: 1,
+    rewardCoin: 60,
+    rewardXp: 30,
+  },
+  {
+    step: 5,
+    id: 'harvest_sell',
+    title: 'Bước 5/5 · Thu hoạch & Bán lô nông sản đầu tiên',
+    instruction: 'Đợi cây chín, chọn Liềm [4] để gặt rồi bán tại Thùng Xuất Hàng hoặc Tiệm Bác Sáu!',
+    targetCount: 1,
+    rewardCoin: 150,
+    rewardXp: 50,
+    bonusItemId: 'seed_tomato',
+    bonusItemQty: 2,
+  },
+] as const;
+
+export interface FarmReputationTierDef {
+  tier: 0 | 1 | 2 | 3;
+  minReputation: number;
+  label: string;
+  shopDiscountPct: number;
+  freeDailyOrderRerolls: number;
+}
+
+export const FARM_REPUTATION_TIERS: readonly FarmReputationTierDef[] = [
+  { tier: 0, minReputation: 0, label: 'Nông Dân Tập Sự', shopDiscountPct: 0, freeDailyOrderRerolls: 0 },
+  { tier: 1, minReputation: 200, label: 'Điền Chủ Đồng Nai', shopDiscountPct: 5, freeDailyOrderRerolls: 1 },
+  { tier: 2, minReputation: 600, label: 'Nghệ Nhân Nông Sản', shopDiscountPct: 10, freeDailyOrderRerolls: 2 },
+  {
+    tier: 3,
+    minReputation: 1500,
+    label: 'Đại Điền Chủ Biên Hòa',
+    shopDiscountPct: 15,
+    freeDailyOrderRerolls: 3,
+  },
+] as const;
+
+export function getFarmReputationPerk(reputation: number): FarmReputationTierDef {
+  const rep = Math.max(0, Math.floor(Number.isFinite(reputation) ? reputation : 0));
+  let matched: FarmReputationTierDef = FARM_REPUTATION_TIERS[0]!;
+  for (const t of FARM_REPUTATION_TIERS) {
+    if (rep >= t.minReputation) matched = t;
+  }
+  return matched;
+}
+
+export function getWateringCanMaxCharges(level: number): number {
+  const def = FARM_TOOL_TIERS.watering_can.find((t) => t.tier === level) ?? FARM_TOOL_TIERS.watering_can[0]!;
+  return def.maxCharges ?? 24;
+}
 
 export const CROP_QUALITIES: Record<CropQuality, CropQualityDef> = {
   normal: {
@@ -171,8 +284,8 @@ export const FERTILIZER_DEFS: Record<FertilizerType, FertilizerDef> = {
     type: 'bio',
     itemId: 'fertilizer_bio',
     name: 'Phân Vi Sinh Thúc Mầm',
-    description: 'Men vi sinh hữu cơ giảm 50% thời gian lớn của cây trồng.',
-    coinPrice: 75,
+    description: 'Men vi sinh hữu cơ giảm 50% thời gian lớn của cây trồng, có lãi ngay từ cây cấp 1.',
+    coinPrice: 25,
     growthDurationMultiplier: 0.5,
     yieldMultiplier: 1.0,
     qualityBoost: 0,
@@ -182,8 +295,8 @@ export const FERTILIZER_DEFS: Record<FertilizerType, FertilizerDef> = {
     type: 'worm',
     itemId: 'fertilizer_worm',
     name: 'Phân Trùn Quế Hữu Cơ',
-    description: 'Bón lót đất tơi xốp tăng +50% sản lượng thu hoạch (tối thiểu +1).',
-    coinPrice: 90,
+    description: 'Bón lót đất tơi xốp tăng +50% sản lượng thu hoạch (tối thiểu +1) & +4% phẩm chất.',
+    coinPrice: 55,
     growthDurationMultiplier: 1.0,
     yieldMultiplier: 1.5,
     qualityBoost: 0.04,
@@ -193,10 +306,11 @@ export const FERTILIZER_DEFS: Record<FertilizerType, FertilizerDef> = {
     type: 'golden',
     itemId: 'fertilizer_golden',
     name: 'Phân Hoàng Kim Đột Biến',
-    description: 'Tăng mạnh tỷ lệ nông sản Vàng (+25%) & Đột Biến Ngũ Sắc (+6%), giảm 20% thời gian trồng.',
-    coinPrice: 160,
+    description:
+      'Tăng mạnh tỷ lệ nông sản Vàng (+25%) & Ngũ Sắc (+6%), +25% sản lượng & giảm 20% thời gian lớn.',
+    coinPrice: 110,
     growthDurationMultiplier: 0.8,
-    yieldMultiplier: 1.15,
+    yieldMultiplier: 1.25,
     qualityBoost: 0.25,
     sprite: 'farm:fertilizer_golden',
   },
@@ -230,7 +344,7 @@ export const CROPS: Record<CropId, CropDef> = {
     seedItemId: 'seed_carrot',
     harvestItemId: 'crop_carrot_harvest',
     seedPrice: 25,
-    sellPrice: 18,
+    sellPrice: 15,
     growthDurationSec: 120, // 2 minutes base
     baseYieldMin: 2,
     baseYieldMax: 4,
@@ -250,7 +364,7 @@ export const CROPS: Record<CropId, CropDef> = {
     seedItemId: 'seed_corn',
     harvestItemId: 'crop_corn_harvest',
     seedPrice: 50,
-    sellPrice: 28,
+    sellPrice: 36,
     growthDurationSec: 360, // 6 minutes base (180s fertilized)
     baseYieldMin: 2,
     baseYieldMax: 5,
@@ -270,7 +384,7 @@ export const CROPS: Record<CropId, CropDef> = {
     seedItemId: 'seed_watermelon',
     harvestItemId: 'crop_watermelon_harvest',
     seedPrice: 120,
-    sellPrice: 75,
+    sellPrice: 105,
     growthDurationSec: 600, // 10 minutes base (300s fertilized)
     baseYieldMin: 2,
     baseYieldMax: 4,
@@ -291,7 +405,7 @@ export const CROPS: Record<CropId, CropDef> = {
     seedItemId: 'seed_tomato',
     harvestItemId: 'crop_tomato_harvest',
     seedPrice: 45,
-    sellPrice: 20,
+    sellPrice: 22,
     growthDurationSec: 240, // 4 minutes base (120s fertilized)
     baseYieldMin: 3,
     baseYieldMax: 6,
@@ -311,7 +425,7 @@ export const CROPS: Record<CropId, CropDef> = {
     seedItemId: 'seed_chili',
     harvestItemId: 'crop_chili_harvest',
     seedPrice: 60,
-    sellPrice: 22,
+    sellPrice: 25,
     growthDurationSec: 300, // 5 minutes base (150s fertilized)
     baseYieldMin: 3,
     baseYieldMax: 7,
@@ -332,7 +446,7 @@ export const CROPS: Record<CropId, CropDef> = {
     seedItemId: 'seed_sunflower',
     harvestItemId: 'crop_sunflower_harvest',
     seedPrice: 85,
-    sellPrice: 48,
+    sellPrice: 70,
     growthDurationSec: 420, // 7 minutes base
     baseYieldMin: 2,
     baseYieldMax: 4,
@@ -918,7 +1032,7 @@ export const ANIMALS: Record<AnimalType, AnimalDef> = {
     yieldItemId: 'yield_egg',
     yieldItem: 'yield_egg',
     yieldName: 'Trứng Gà Ta Tươi',
-    yieldPrice: 50,
+    yieldPrice: 65,
     feedItemId: 'feed_grain',
     feedName: 'Thóc Bồ Thơm',
     feedIntervalSec: 300, // 5 minutes
@@ -940,7 +1054,7 @@ export const ANIMALS: Record<AnimalType, AnimalDef> = {
     yieldItemId: 'yield_duck_egg',
     yieldItem: 'yield_duck_egg',
     yieldName: 'Trứng Vịt Xiêm',
-    yieldPrice: 55,
+    yieldPrice: 75,
     feedItemId: 'feed_grain',
     feedName: 'Thóc Bồ Thơm',
     feedIntervalSec: 360, // 6 minutes
@@ -1079,7 +1193,7 @@ export const POND_FISHES: Record<PondFishSpecies, PondFishDef> = {
     harvestItemId: 'fish_pond_tra_harvest',
     marketWeightMinKg: 1.5,
     marketWeightMaxKg: 4.5,
-    pricePerKg: 50,
+    pricePerKg: 75,
     growthDurationSec: 900, // 15 mins to reach market size
     feedItemIds: ['feed_aquatic'],
     stages: {
@@ -1098,7 +1212,7 @@ export const POND_FISHES: Record<PondFishSpecies, PondFishDef> = {
     harvestItemId: 'fish_pond_basa_harvest',
     marketWeightMinKg: 1.2,
     marketWeightMaxKg: 3.8,
-    pricePerKg: 60,
+    pricePerKg: 95,
     growthDurationSec: 1200, // 20 mins
     feedItemIds: ['feed_aquatic'],
     stages: {
@@ -1117,7 +1231,7 @@ export const POND_FISHES: Record<PondFishSpecies, PondFishDef> = {
     harvestItemId: 'fish_pond_loc_harvest',
     marketWeightMinKg: 0.8,
     marketWeightMaxKg: 2.5,
-    pricePerKg: 100,
+    pricePerKg: 165,
     growthDurationSec: 1500, // 25 mins
     feedItemIds: ['feed_aquatic'],
     stages: {
@@ -1136,7 +1250,7 @@ export const POND_FISHES: Record<PondFishSpecies, PondFishDef> = {
     harvestItemId: 'fish_pond_tom_cang_harvest',
     marketWeightMinKg: 0.2,
     marketWeightMaxKg: 0.65,
-    pricePerKg: 420,
+    pricePerKg: 760,
     growthDurationSec: 1800, // 30 mins
     feedItemIds: ['feed_aquatic'],
     stages: {
@@ -1155,7 +1269,7 @@ export const POND_FISHES: Record<PondFishSpecies, PondFishDef> = {
     harvestItemId: 'fish_pond_bong_tuong_harvest',
     marketWeightMinKg: 0.5,
     marketWeightMaxKg: 1.8,
-    pricePerKg: 280,
+    pricePerKg: 360,
     growthDurationSec: 2100, // 35 mins
     feedItemIds: ['feed_aquatic'],
     stages: {
@@ -1271,7 +1385,7 @@ export const ARTISAN_RECIPES: Record<ArtisanRecipeId, ArtisanRecipeDef> = {
     outputItemId: 'artisan_corn_syrup',
     outputName: 'Mạch Nha Bắp Ngọt',
     outputQuantity: 2,
-    sellPrice: 95,
+    sellPrice: 120,
     processDurationSec: 180,
     requiredFarmLevel: 1,
     xpReward: 24,
@@ -1379,7 +1493,7 @@ export const ARTISAN_RECIPES: Record<ArtisanRecipeId, ArtisanRecipeDef> = {
     outputItemId: 'artisan_bouquet',
     outputName: 'Bó Hoa Hướng Dương Len Thủ Công',
     outputQuantity: 2,
-    sellPrice: 330,
+    sellPrice: 385,
     processDurationSec: 180,
     requiredFarmLevel: 2,
     xpReward: 30,
@@ -1398,7 +1512,7 @@ export const ARTISAN_RECIPES: Record<ArtisanRecipeId, ArtisanRecipeDef> = {
     outputItemId: 'artisan_chili_sauce',
     outputName: 'Tương Ớt Hiểm Biên Hòa',
     outputQuantity: 2,
-    sellPrice: 150,
+    sellPrice: 165,
     processDurationSec: 150,
     requiredFarmLevel: 1,
     xpReward: 24,
@@ -1417,11 +1531,11 @@ export const ARTISAN_RECIPES: Record<ArtisanRecipeId, ArtisanRecipeDef> = {
     outputItemId: 'artisan_smoked_fish',
     outputName: 'Cá Tra Xông Khói Miền Tây',
     outputQuantity: 2,
-    sellPrice: 210,
+    sellPrice: 405,
     processDurationSec: 240,
     requiredFarmLevel: 3,
     xpReward: 34,
-    valueAddPct: 89,
+    valueAddPct: 71,
     sprite: 'farm:artisan_smoked_fish',
   },
   // FARM 3.0: VALLEY SPECIALTY ARTISAN RECIPES
@@ -1520,6 +1634,7 @@ export interface FarmToolTierDef {
   requiredFarmLevel: number;
   aoePlots: number;
   moistureDurationSec?: number; // watering_can
+  maxCharges?: number; // watering_can tank capacity (refillable at Well / Pond)
   doubleHarvestChance?: number; // scythe
   extraTillXp?: number; // hoe
 }
@@ -1567,38 +1682,42 @@ export const FARM_TOOL_TIERS: Record<FarmToolId, readonly FarmToolTierDef[]> = {
     {
       tier: 1,
       name: 'Bình Tưới Gáo Dừa',
-      description: 'Tưới 1 ô mỗi lượt, giữ ẩm 30 phút.',
+      description: 'Tưới 1 ô mỗi lượt, bình chứa 24 lượt nước, giữ ẩm 30 phút.',
       upgradeCostCoin: 0,
       requiredFarmLevel: 1,
       aoePlots: 1,
       moistureDurationSec: 1800,
+      maxCharges: 24,
     },
     {
       tier: 2,
       name: 'Bình Tưới Đồng Xanh',
-      description: 'Tưới 3 ô cùng lúc, giữ ẩm 45 phút.',
+      description: 'Tưới 3 ô cùng lúc, bình chứa 48 lượt nước, giữ ẩm 45 phút.',
       upgradeCostCoin: 800,
       requiredFarmLevel: 2,
       aoePlots: 3,
       moistureDurationSec: 2700,
+      maxCharges: 48,
     },
     {
       tier: 3,
       name: 'Bình Tưới Bạc Mưa Rào',
-      description: 'Tưới 6 ô cùng lúc, giữ ẩm 60 phút.',
+      description: 'Tưới 6 ô cùng lúc, bình chứa 80 lượt nước, giữ ẩm 60 phút.',
       upgradeCostCoin: 2400,
       requiredFarmLevel: 5,
       aoePlots: 6,
       moistureDurationSec: 3600,
+      maxCharges: 80,
     },
     {
       tier: 4,
       name: 'Bình Tưới Hoàng Kim Ngọc Lộ',
-      description: 'Tưới 9 ô (3×3) cùng lúc, giữ ẩm sâu 90 phút.',
+      description: 'Tưới 9 ô (3×3) cùng lúc, bình chứa 120 lượt nước, giữ ẩm sâu 90 phút.',
       upgradeCostCoin: 6000,
       requiredFarmLevel: 8,
       aoePlots: 9,
       moistureDurationSec: 5400,
+      maxCharges: 120,
     },
   ],
   scythe: [
@@ -2341,7 +2460,7 @@ export const BAC_SAU_SHOP_ITEMS: FarmShopItemDef[] = [
     id: 'fertilizer_bio',
     name: 'Phân Vi Sinh Thúc Mầm',
     category: 'supplies',
-    coinPrice: 75,
+    coinPrice: 25,
     unit: 'bọc men',
     description: 'Men vi sinh hữu cơ giảm 50% thời gian lớn của cây trồng.',
     sprite: 'farm:fertilizer_bio',
@@ -2350,20 +2469,21 @@ export const BAC_SAU_SHOP_ITEMS: FarmShopItemDef[] = [
     id: 'fertilizer_worm',
     name: 'Phân Trùn Quế Hữu Cơ',
     category: 'supplies',
-    coinPrice: 90,
+    coinPrice: 55,
     unit: 'bao 10kg',
     description: 'Bón lót đất tơi xốp tăng +50% năng suất nông sản khi thu hoạch.',
     sprite: 'farm:fertilizer_worm',
+    unlockLevel: 2,
   },
   {
     id: 'fertilizer_golden',
     name: 'Phân Hoàng Kim Đột Biến',
     category: 'supplies',
-    coinPrice: 160,
+    coinPrice: 110,
     unit: 'hũ tinh chất',
-    description: 'Tăng mạnh cơ hội nông sản Vàng & Đột Biến Ngũ Sắc, giảm 20% thời gian lớn.',
+    description: 'Tăng mạnh cơ hội nông sản Vàng & Đột Biến Ngũ Sắc, +25% sản lượng, giảm 20% thời gian lớn.',
     sprite: 'farm:fertilizer_golden',
-    unlockLevel: 2,
+    unlockLevel: 3,
   },
   {
     id: 'sprinkler_basic',
@@ -2386,24 +2506,6 @@ export const BAC_SAU_SHOP_ITEMS: FarmShopItemDef[] = [
     unlockLevel: 5,
   },
   {
-    id: 'tool_watering_can',
-    name: 'Bình Tưới Gáo Dừa (Nâng Cấp)',
-    category: 'supplies',
-    coinPrice: 150,
-    unit: 'phiếu nâng cấp',
-    description: 'Dụng cụ tưới giữ ẩm đất +1.5× tốc độ lớn và mở tỷ lệ nông sản Bạc/Vàng.',
-    sprite: 'farm:tool_watering_can',
-  },
-  {
-    id: 'tool_hoe',
-    name: 'Cuốc Khai Hoang Cán Tre (Nâng Cấp)',
-    category: 'supplies',
-    coinPrice: 120,
-    unit: 'phiếu nâng cấp',
-    description: 'Làm tơi xốp đất nhận thêm XP canh tác; nâng cấp tại Nhà Chính để xới 3–9 ô!',
-    sprite: 'farm:tool_hoe',
-  },
-  {
     id: 'waterwheel_aerator',
     name: 'Guồng Nước Sục Khí Oxy',
     category: 'supplies',
@@ -2411,6 +2513,7 @@ export const BAC_SAU_SHOP_ITEMS: FarmShopItemDef[] = [
     unit: 'bộ guồng',
     description: 'Kích hoạt guồng nước quay trên Ao Sen, tăng +15% tốc độ lớn cho toàn bộ cá ao!',
     sprite: 'farm:waterwheel_aerator',
+    unlockLevel: 2,
   },
   // FARM 3.0 TRACTOR & AUTOMATION SUPPLIES (also discounted on Floating Market Boats!)
   {
@@ -2526,7 +2629,7 @@ export const DAILY_MARKET_CONTRACTS: MarketContractDef[] = [
     description: 'Giao 10 cá tra nuôi ao đạt chuẩn thịt trắng thương phẩm.',
     requiredItemId: 'fish_pond_tra_harvest',
     requiredQuantity: 10,
-    rewardCoin: 1600,
+    rewardCoin: 3600,
     rewardFame: 45,
     bonusPercent: 25,
   },
@@ -2724,6 +2827,58 @@ export const FARM_ORDER_TEMPLATES: readonly FarmOrderTemplateDef[] = [
     rewardXp: 200,
     rewardFame: 65,
     rewardReputation: 75,
+  },
+  // Farm 3.0 Valley Specialty Orders
+  {
+    id: 'order_t2_jasmine_tea',
+    tier: 2,
+    minFarmLevel: 3,
+    title: 'Trà Hoa Nhài Chợ Nổi Biên Hòa',
+    clientName: 'Thuyền Trà Sông Đồng Nai',
+    description: 'Giao 4 Trà Hoa Nhài Ướp Sương và 6 Hoa Nhài Biên Hòa tươi.',
+    items: [
+      { itemId: 'artisan_jasmine_tea', quantity: 4 },
+      { itemId: 'crop_jasmine_harvest', quantity: 6 },
+    ],
+    bonusPercent: 35,
+    rewardCoin: 2150,
+    rewardXp: 145,
+    rewardFame: 42,
+    rewardReputation: 45,
+  },
+  {
+    id: 'order_t3_lavender_oil',
+    tier: 3,
+    minFarmLevel: 4,
+    title: 'Bộ Quà Tinh Dầu Oải Hương Thung Lũng',
+    clientName: 'Spa Thảo Mộc Phố Cổ',
+    description: 'Giao 4 Tinh Dầu Oải Hương Thung Lũng và 6 Oải Hương Sương Sớm.',
+    items: [
+      { itemId: 'artisan_lavender_perfume', quantity: 4 },
+      { itemId: 'crop_lavender_harvest', quantity: 6 },
+    ],
+    bonusPercent: 40,
+    rewardCoin: 3350,
+    rewardXp: 190,
+    rewardFame: 58,
+    rewardReputation: 65,
+  },
+  {
+    id: 'order_t3_valley_coffee_rose',
+    tier: 3,
+    minFarmLevel: 6,
+    title: 'Lễ Hội Cà Phê Phin & Hồng Nhung Cổ',
+    clientName: 'Hiệp Hội Đặc Sản Đồng Nai',
+    description: 'Giao 4 Cà Phê Phin Rang Mộc Đồng Nai và 2 Nước Hoa Hồng Nhung & Trà Oolong.',
+    items: [
+      { itemId: 'artisan_dong_nai_coffee', quantity: 4 },
+      { itemId: 'artisan_velvet_rose_elixir', quantity: 2 },
+    ],
+    bonusPercent: 40,
+    rewardCoin: 5850,
+    rewardXp: 250,
+    rewardFame: 80,
+    rewardReputation: 95,
   },
 ];
 
@@ -2955,6 +3110,15 @@ export interface FarmSummaryState {
   title: string;
   sellBonusPct: number;
   reputation: number;
+  reputationTier?: 0 | 1 | 2 | 3;
+  reputationLabel?: string;
+  shopDiscountPct?: number;
+  freeOrderRerollsRemaining?: number;
+  tutorialStep?: number;
+  tutorialClaimedSteps?: number[];
+  wateringCanCharges?: number;
+  wateringCanMaxCharges?: number;
+  valleyUnlocked?: boolean;
   unlockedZones: FarmSubZoneId[];
   tools: FarmToolLevels;
   facilities: FarmFacilityLevels;
@@ -2978,6 +3142,8 @@ export interface FarmPlotState {
   progressPct: number;
   readyAt: string | null;
   cropQuality: CropQuality | null;
+  growthAccumulatedSec?: number;
+  preferredZoneBonus?: boolean;
 }
 
 export interface FarmAnimalState {
@@ -3100,6 +3266,9 @@ export interface FarmSnapshot {
   helperLogs: FarmHelperLogEntry[];
   pendingHelperCycles: number;
   floatingMarket: FloatingMarketSummary;
+  offlineReport?: FarmHelperOfflineReport | null;
+  discoveredItems?: string[];
+  serverTime?: string;
 }
 
 /** Structured delta published over Redis 'farm:updated' -> Colyseus FarmRoom & FarmValleyRoom clients */
@@ -3131,6 +3300,9 @@ export interface FarmStateDelta {
   tractorTier?: number;
   sweepMode?: TractorSweepMode;
   mapKind?: FarmMapKind;
+  actorName?: string;
+  action?: string;
+  helperId?: FarmHelperId;
   message?: string;
   updatedAt: number;
 }
@@ -3146,29 +3318,67 @@ export interface CropGrowthCalcOpts {
   zoneSpeedBonusPct?: number;
   weatherSpeedMultiplier?: number;
   facilitySpeedBonusPct?: number;
+  preferredZoneMatch?: boolean;
+  /** Monotonic accumulated base-seconds of growth recorded before `growthUpdatedAtMs`. */
+  accumulatedSec?: number;
+  growthUpdatedAtMs?: number | null;
 }
 
-/** Computes effective total growth duration (seconds) with safe anti-exploit floor (25% base). */
-export function getEffectiveCropDurationSec(cropDef: CropDef, opts: CropGrowthCalcOpts = {}): number {
-  let duration = cropDef.growthDurationSec;
+/** Computes instantaneous crop growth speed multiplier (base seconds progressed per real second). */
+export function getCropGrowthSpeedMultiplier(cropDef: CropDef, opts: CropGrowthCalcOpts = {}): number {
   const fertType = opts.fertilizerType ?? (opts.isFertilized ? 'bio' : null);
-  if (fertType && FERTILIZER_DEFS[fertType]) {
-    duration *= FERTILIZER_DEFS[fertType].growthDurationMultiplier;
-  }
-  let speedMult = 1.0;
+  const fertMult =
+    fertType && FERTILIZER_DEFS[fertType] && FERTILIZER_DEFS[fertType].growthDurationMultiplier > 0
+      ? 1 / FERTILIZER_DEFS[fertType].growthDurationMultiplier
+      : 1.0;
+
+  let speedMult = fertMult;
   if (opts.isMoist) speedMult *= WATERED_SPEED_MULTIPLIER;
-  if (opts.zoneSpeedBonusPct && opts.zoneSpeedBonusPct > 0) {
-    speedMult *= 1 + opts.zoneSpeedBonusPct / 100;
+  // Avoid double-stacking Greenhouse zone (+25%) and facility Lv2 (+40%): take the higher bonus.
+  const zoneOrFacilityPct = Math.max(opts.zoneSpeedBonusPct ?? 0, opts.facilitySpeedBonusPct ?? 0);
+  if (zoneOrFacilityPct > 0) {
+    speedMult *= 1 + zoneOrFacilityPct / 100;
   }
-  if (opts.facilitySpeedBonusPct && opts.facilitySpeedBonusPct > 0) {
-    speedMult *= 1 + opts.facilitySpeedBonusPct / 100;
+  if (opts.preferredZoneMatch) {
+    speedMult *= 1 + FARM_PREFERRED_ZONE_SPEED_BONUS_PCT / 100;
   }
   if (opts.weatherSpeedMultiplier && opts.weatherSpeedMultiplier > 0) {
     speedMult *= opts.weatherSpeedMultiplier;
   }
-  const effective = duration / speedMult;
+  // Cap maximum speed at 1 / MIN_GROWTH_DURATION_RATIO (4x base speed -> min 25% duration)
+  const maxSpeed = 1 / MIN_GROWTH_DURATION_RATIO;
+  return Math.max(0.25, Math.min(maxSpeed, speedMult));
+}
+
+/** Computes effective total growth duration (seconds) with safe anti-exploit floor (25% base). */
+export function getEffectiveCropDurationSec(cropDef: CropDef, opts: CropGrowthCalcOpts = {}): number {
+  const speedMult = getCropGrowthSpeedMultiplier(cropDef, opts);
+  const effective = cropDef.growthDurationSec / speedMult;
   const minFloor = cropDef.growthDurationSec * MIN_GROWTH_DURATION_RATIO;
   return Math.max(minFloor, effective);
+}
+
+/** Computes monotonic effective base-seconds progressed for a crop. */
+export function getCropAccumulatedBaseSec(
+  plantedAt: Date | string | number,
+  cropDef: CropDef,
+  opts: CropGrowthCalcOpts = {},
+  now = Date.now(),
+): number {
+  const speedMult = getCropGrowthSpeedMultiplier(cropDef, opts);
+  if (
+    typeof opts.accumulatedSec === 'number' &&
+    Number.isFinite(opts.accumulatedSec) &&
+    typeof opts.growthUpdatedAtMs === 'number' &&
+    Number.isFinite(opts.growthUpdatedAtMs)
+  ) {
+    const deltaRealSec = Math.max(0, (now - opts.growthUpdatedAtMs) / 1000);
+    return Math.min(cropDef.growthDurationSec, Math.max(0, opts.accumulatedSec) + deltaRealSec * speedMult);
+  }
+  const plantedMs = typeof plantedAt === 'number' ? plantedAt : new Date(plantedAt).getTime();
+  if (!Number.isFinite(plantedMs)) return 0;
+  const elapsedSec = Math.max(0, (now - plantedMs) / 1000);
+  return Math.min(cropDef.growthDurationSec, elapsedSec * speedMult);
 }
 
 /**
@@ -3181,15 +3391,11 @@ export function getCropGrowthStage(
   fertilizedOrOpts: boolean | CropGrowthCalcOpts = false,
   now = Date.now(),
 ): CropGrowthStage {
-  const plantedMs = typeof plantedAt === 'number' ? plantedAt : new Date(plantedAt).getTime();
-  if (!Number.isFinite(plantedMs)) return 'seed';
-  const elapsedSec = Math.max(0, (now - plantedMs) / 1000);
   const opts: CropGrowthCalcOpts =
     typeof fertilizedOrOpts === 'boolean' ? { isFertilized: fertilizedOrOpts } : fertilizedOrOpts;
-  const totalDuration = getEffectiveCropDurationSec(cropDef, opts);
-
-  if (elapsedSec >= totalDuration) return 'mature';
-  const progressRatio = elapsedSec / totalDuration;
+  const baseProgressed = getCropAccumulatedBaseSec(plantedAt, cropDef, opts, now);
+  if (baseProgressed >= cropDef.growthDurationSec - 1e-6) return 'mature';
+  const progressRatio = baseProgressed / cropDef.growthDurationSec;
   if (progressRatio >= 0.6) return 'blooming';
   if (progressRatio >= 0.25) return 'sprout';
   return 'seed';
@@ -3207,26 +3413,19 @@ export function getCropGrowthProgress(
   totalDurationSec: number;
   readyAtMs: number;
 } {
-  const plantedMs = typeof plantedAt === 'number' ? plantedAt : new Date(plantedAt).getTime();
+  const speedMult = getCropGrowthSpeedMultiplier(cropDef, opts);
   const totalDurationSec = getEffectiveCropDurationSec(cropDef, opts);
-  if (!Number.isFinite(plantedMs)) {
-    return {
-      stage: 'seed',
-      progressPct: 0,
-      remainingSec: Math.ceil(totalDurationSec),
-      totalDurationSec,
-      readyAtMs: now + Math.round(totalDurationSec * 1000),
-    };
-  }
-  const elapsedSec = Math.max(0, (now - plantedMs) / 1000);
-  const ratio = Math.min(1, elapsedSec / totalDurationSec);
-  const stage = getCropGrowthStage(plantedMs, cropDef, opts, now);
+  const baseProgressed = getCropAccumulatedBaseSec(plantedAt, cropDef, opts, now);
+  const ratio = Math.min(1, baseProgressed / cropDef.growthDurationSec);
+  const remainingBaseSec = Math.max(0, cropDef.growthDurationSec - baseProgressed);
+  const remainingRealSec = remainingBaseSec / speedMult;
+  const stage = getCropGrowthStage(plantedAt, cropDef, opts, now);
   return {
     stage,
     progressPct: Math.min(100, Math.floor(ratio * 100)),
-    remainingSec: Math.max(0, Math.ceil(totalDurationSec - elapsedSec)),
+    remainingSec: Math.max(0, Math.ceil(remainingRealSec)),
     totalDurationSec,
-    readyAtMs: plantedMs + Math.round(totalDurationSec * 1000),
+    readyAtMs: now + Math.round(remainingRealSec * 1000),
   };
 }
 

@@ -1,9 +1,12 @@
 import {
+  FARM_VALLEY_REQUIRED_LEVEL,
   MAX_FARM_SHOP_QUANTITY,
+  calculateFarmSellPrice,
   calculateFloatingMarketSellPrice,
   getFarmItemMeta,
   getFloatingMarketSchedule,
   isFarmProduceItem,
+  vietnamDayString,
   type CropQuality,
   type FloatingMarketState,
   type MerchantBoatId,
@@ -101,6 +104,12 @@ export async function sellFloatingMarketProduce(
     { boatId: params.boatId, items: normalized },
     async (tx) => {
       const farm = await getOrCreateFarm(tx, userId);
+      if (farm.farm_level < FARM_VALLEY_REQUIRED_LEVEL) {
+        throw badRequest(
+          'valley_locked',
+          `Cần Nông Trại cấp ${FARM_VALLEY_REQUIRED_LEVEL} để giao thương tại Bến Chợ Nổi Thung Lũng Hoa!`,
+        );
+      }
       const now = ctx.now();
       const schedule = getFloatingMarketSchedule(now);
       const boat = schedule.boats.find((b) => b.boatId === params.boatId);
@@ -231,6 +240,12 @@ export async function buyFloatingMarketSupply(
     params,
     async (tx) => {
       const farm = await getOrCreateFarm(tx, userId);
+      if (farm.farm_level < FARM_VALLEY_REQUIRED_LEVEL) {
+        throw badRequest(
+          'valley_locked',
+          `Cần Nông Trại cấp ${FARM_VALLEY_REQUIRED_LEVEL} để giao thương tại Bến Chợ Nổi Thung Lũng Hoa!`,
+        );
+      }
       const now = ctx.now();
       const schedule = getFloatingMarketSchedule(now);
       const boat = schedule.boats.find((b) => b.boatId === params.boatId);
@@ -349,6 +364,12 @@ export async function fulfillFloatingMarketShipOrder(
     params,
     async (tx) => {
       const farm = await getOrCreateFarm(tx, userId);
+      if (farm.farm_level < FARM_VALLEY_REQUIRED_LEVEL) {
+        throw badRequest(
+          'valley_locked',
+          `Cần Nông Trại cấp ${FARM_VALLEY_REQUIRED_LEVEL} để giao thương tại Bến Chợ Nổi Thung Lũng Hoa!`,
+        );
+      }
       const now = ctx.now();
       const schedule = getFloatingMarketSchedule(now);
       const boat = schedule.boats.find((b) => b.boatId === params.boatId);
@@ -373,10 +394,25 @@ export async function fulfillFloatingMarketShipOrder(
         );
       }
 
+      let exactConsumedValue = 0;
       for (const req of order.items) {
-        await takeFarmItem(tx, farm.id, req.itemId, req.quantity);
+        const taken = await takeFarmItem(tx, farm.id, req.itemId, req.quantity);
+        const meta = getFarmItemMeta(req.itemId);
+        if (meta) {
+          for (const q of ['normal', 'silver', 'gold', 'prismatic'] as const) {
+            const qty = taken.breakdown[q];
+            if (qty > 0) {
+              exactConsumedValue += calculateFarmSellPrice(meta.sellPrice, qty, q, farm.farm_level);
+            }
+          }
+        }
       }
 
+      const finalRewardCoin = Math.max(
+        order.rewardCoin,
+        Math.round(exactConsumedValue * (1 + order.bonusPercent / 100)),
+      );
+      const { dayKey } = vietnamDayString(now);
       const totalQty = order.items.reduce((acc, it) => acc + it.quantity, 0);
       try {
         await tx.query(
@@ -390,9 +426,9 @@ export async function fulfillFloatingMarketShipOrder(
             boat.boatId,
             order.orderId,
             Math.max(1, totalQty),
-            Math.round(order.rewardCoin / Math.max(1, totalQty)),
+            Math.round(finalRewardCoin / Math.max(1, totalQty)),
             order.bonusPercent,
-            order.rewardCoin,
+            finalRewardCoin,
             order.rewardFame,
             now,
           ],
@@ -404,14 +440,27 @@ export async function fulfillFloatingMarketShipOrder(
         throw err;
       }
 
+      // Count Floating Market shipments toward Resident Quests (supplier/gardener) as well!
+      await tx.query(
+        `INSERT INTO farm_contract_completions (farm_id, contract_id, day)
+         VALUES ($1, $2, $3::date)
+         ON CONFLICT DO NOTHING`,
+        [farm.id, `market:${order.orderId}`, dayKey],
+      );
+
       const coinLedger = await postLedger(tx, {
         userId,
         currency: 'coin',
-        amount: order.rewardCoin,
+        amount: finalRewardCoin,
         reason: 'farm_market_ship',
         referenceId: order.orderId,
         idempotencyKey: `farm:market:ship:${farm.id}:${order.orderId}:coin`,
-        metadata: { slotKey: schedule.slotKey, boatId: boat.boatId, templateId: order.templateId },
+        metadata: {
+          slotKey: schedule.slotKey,
+          boatId: boat.boatId,
+          templateId: order.templateId,
+          finalRewardCoin,
+        },
       });
 
       let fameBalance = 0;
@@ -435,7 +484,7 @@ export async function fulfillFloatingMarketShipOrder(
         slotKey: schedule.slotKey,
         boatId: boat.boatId,
         orderId: order.orderId,
-        coinEarned: order.rewardCoin,
+        coinEarned: finalRewardCoin,
         fameEarned: order.rewardFame,
         xpEarned: order.rewardXp,
         reputationEarned: order.rewardReputation,

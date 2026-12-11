@@ -9,8 +9,12 @@ import {
   CROP_QUALITIES,
   DAILY_MARKET_CONTRACTS,
   FARM_COOP_WATER_FAME,
+  FARM_GARDEN,
   FARM_ORDER_TEMPLATES,
+  FARM_POIS,
   FARM_TOOL_TIERS,
+  FARM_TUTORIAL_STEPS,
+  FARM_VALLEY_REQUIRED_LEVEL,
   FARM_XP_REWARDS,
   FARM_ZONE_UNLOCKS,
   FERTILIZER_DEFS,
@@ -23,14 +27,18 @@ import {
   WAREHOUSE_UPGRADE_TIERS,
   calculateFarmSellPrice,
   calculateHelperCatchUpPlan,
+  getAnyFarmPlotRect,
   getBeehiveProgress,
   getCropGrowthStage,
   getFarmItemMeta,
   getFarmLevelProgress,
+  getFarmPlotMapKind,
+  getFarmReputationPerk,
   getFloatingMarketSummary,
   getOrchardTreeProgress,
   getPlotUnlockPrice,
   getPlotZoneId,
+  getWateringCanMaxCharges,
   isFarmShopBuyableItem,
   isPlotMoist,
   isValleySubZone,
@@ -60,6 +68,7 @@ import {
   accessVersionToNumber,
   awardCoopFame,
   buildWarehouseItemsView,
+  computeEffectiveAnimalHappiness,
   computeEffectiveSprinklerMap,
   computePlotView,
   computePondFishView,
@@ -72,12 +81,14 @@ import {
   formatHelperState,
   formatTractorState,
   getAnimalFeedIntervalMs,
+  getEffectiveWateringCanCharges,
   getFarmScarecrowQualityBonusPct,
   getOrCreateFarm,
   getRemainingCoopFame,
   getWateringCanMoistureSec,
   grantFarmXp,
   isSellableProduce,
+  isSellableSupplyBuyback,
   normalizeProduceItemId,
   parseFacilities,
   parseTools,
@@ -89,6 +100,7 @@ import {
   resolveFarmWeatherBuff,
   siloLevelForCapacity,
   takeFarmItem,
+  verifyFarmProximity,
   type FarmAnimalRow,
   type FarmArtisanJobRow,
   type FarmHelperLogRow,
@@ -117,6 +129,10 @@ import {
   installSprinkler,
   petAnimal,
   plantOrchardOrBeehive,
+  removeOrchardTree,
+  removeSprinkler,
+  rerollFarmOrders,
+  sellAnimal,
   shipFarmProduce,
   startArtisanJob,
   unlockFarmZone,
@@ -124,6 +140,7 @@ import {
   upgradeFarmTool,
   zoneForAnimalType,
 } from './farm-expansion.js';
+import { runAutoFarmHelpers } from './farm-helpers.js';
 
 export { unlockTractor, upgradeTractor, refuelTractor, sweepTractor } from './farm-tractor.js';
 export {
@@ -132,6 +149,8 @@ export {
   upgradeFarmHelper,
   assignFarmHelper,
   syncFarmHelpers,
+  runAutoFarmHelpers,
+  dismissOfflineHelperReport,
 } from './farm-helpers.js';
 export {
   getFloatingMarketState,
@@ -162,6 +181,10 @@ export {
   installSprinkler,
   petAnimal,
   plantOrchardOrBeehive,
+  removeOrchardTree,
+  removeSprinkler,
+  rerollFarmOrders,
+  sellAnimal,
   shipFarmProduce,
   startArtisanJob,
   unlockFarmZone,
@@ -222,11 +245,35 @@ export async function getFarmFullState(
   ownerId: string,
   viewerId: string = ownerId,
 ): Promise<FarmSnapshot & { discoveredItems: string[] }> {
-  const farm = await getOrCreateFarm(ctx.db, ownerId);
+  let farm = await getOrCreateFarm(ctx.db, ownerId);
   const now = ctx.now();
   const nowMs = now.getTime();
   const { dayKey } = vietnamDayString(now);
   const isOwner = viewerId === ownerId;
+
+  // Automatically execute due offline helper catch-up when the farm owner loads their farm
+  if (isOwner) {
+    const preHelpers = await ctx.db.query<FarmHelperRow>(
+      'SELECT * FROM farm_helpers WHERE farm_id = $1 AND is_active = true AND contract_expires_at > $2',
+      [farm.id, new Date(nowMs - 24 * 3600_000)],
+    );
+    const hasDueCycles = preHelpers.rows.some((h) => {
+      const plan = calculateHelperCatchUpPlan({
+        helperId: h.helper_id as Parameters<typeof calculateHelperCatchUpPlan>[0]['helperId'],
+        tier: (h.tier === 2 || h.tier === 3 ? h.tier : 1) as 1 | 2 | 3,
+        isActive: h.is_active,
+        energy: h.energy,
+        contractExpiresAtMs: h.contract_expires_at.getTime(),
+        lastRunAtMs: h.last_run_at.getTime(),
+        nowMs,
+      });
+      return plan.executableCycles > 0;
+    });
+    if (hasDueCycles) {
+      await runAutoFarmHelpers(ctx, ownerId, { source: 'offline_login' }).catch(() => undefined);
+      farm = await getOrCreateFarm(ctx.db, ownerId);
+    }
+  }
 
   const [
     ownerProfileRes,
@@ -310,6 +357,7 @@ export async function getFarmFullState(
     const canPet = !a.petted_at || nowMs - a.petted_at.getTime() >= petCooldownMs;
     const nextYieldAt =
       isFedPendingYield && a.fed_at ? new Date(a.fed_at.getTime() + intervalMs).toISOString() : null;
+    const effectiveHappiness = computeEffectiveAnimalHappiness(a, nowMs, isHungry);
 
     return {
       id: a.id,
@@ -319,7 +367,7 @@ export async function getFarmFullState(
       name: a.name,
       fedAt: a.fed_at ? a.fed_at.toISOString() : null,
       pettedAt: a.petted_at ? a.petted_at.toISOString() : null,
-      happiness: a.happiness,
+      happiness: effectiveHappiness,
       affectionXp: a.affection_xp ?? 0,
       lastYieldAt: a.last_yield_at ? a.last_yield_at.toISOString() : null,
       isHungry,
@@ -489,8 +537,28 @@ export async function getFarmFullState(
     : 0;
   const floatingMarket = getFloatingMarketSummary(now);
 
+  const rep = farm.farm_reputation ?? 0;
+  const repPerk = getFarmReputationPerk(rep);
+  const rerollDateStr = farm.daily_order_reroll_date
+    ? typeof farm.daily_order_reroll_date === 'string'
+      ? farm.daily_order_reroll_date.slice(0, 10)
+      : farm.daily_order_reroll_date.toISOString().slice(0, 10)
+    : null;
+  const usedRerollsToday = rerollDateStr === dayKey ? Math.max(0, farm.daily_order_reroll_count ?? 0) : 0;
+  const freeOrderRerollsRemaining = Math.max(0, repPerk.freeDailyOrderRerolls - usedRerollsToday);
+  const wateringCanMaxCharges = getWateringCanMaxCharges(tools.watering_can);
+  const wateringCanCharges = getEffectiveWateringCanCharges(farm, tools);
+  const tutorialClaimedSteps = Array.isArray(farm.tutorial_claimed_steps)
+    ? farm.tutorial_claimed_steps.filter((n): n is number => typeof n === 'number')
+    : [];
+  const tutorialStep = Math.max(
+    0,
+    Math.min(5, typeof farm.tutorial_step === 'number' ? farm.tutorial_step : effectiveLevel >= 2 ? 5 : 0),
+  );
+
   return {
     isOwner,
+    serverTime: now.toISOString(),
     farm: {
       id: farm.id,
       ownerId: farm.user_id,
@@ -505,7 +573,16 @@ export async function getFarmFullState(
       xpToNext: levelProgress.xpToNext,
       title: levelProgress.title,
       sellBonusPct: levelProgress.sellBonusPct,
-      reputation: farm.farm_reputation ?? 0,
+      reputation: rep,
+      reputationTier: repPerk.tier,
+      reputationLabel: repPerk.label,
+      shopDiscountPct: repPerk.shopDiscountPct,
+      freeOrderRerollsRemaining,
+      tutorialStep,
+      tutorialClaimedSteps,
+      wateringCanCharges,
+      wateringCanMaxCharges,
+      valleyUnlocked: effectiveLevel >= FARM_VALLEY_REQUIRED_LEVEL,
       unlockedZones,
       tools,
       facilities,
@@ -533,6 +610,7 @@ export async function getFarmFullState(
     helperLogs,
     pendingHelperCycles,
     floatingMarket,
+    offlineReport: isOwner ? (farm.last_offline_report ?? null) : null,
     discoveredItems: Array.isArray(farm.discovered_items) ? farm.discovered_items : [],
   };
 }
@@ -646,6 +724,19 @@ export async function tillPlots(
       const hoeDef = FARM_TOOL_TIERS.hoe.find((t) => t.tier === tools.hoe) ?? FARM_TOOL_TIERS.hoe[0]!;
       const targets = resolvePlotTargets(params.plotIndex, params.plotIndices, hoeDef.aoePlots);
 
+      const anchorRect = getAnyFarmPlotRect(targets[0]!);
+      await verifyFarmProximity(
+        ctx,
+        userId,
+        userId,
+        {
+          mapKind: getFarmPlotMapKind(targets[0]!),
+          x: anchorRect.x + anchorRect.w / 2,
+          y: anchorRect.y + anchorRect.h / 2,
+        },
+        { maxDistPx: 260 },
+      );
+
       const plotsRes = await tx.query<FarmPlotRow>(
         'SELECT * FROM farm_plots WHERE farm_id = $1 AND plot_index = ANY($2::smallint[]) FOR UPDATE',
         [farm.id, targets],
@@ -712,6 +803,19 @@ export async function fertilizePlots(
     async (tx) => {
       const farm = await getOrCreateFarm(tx, userId);
       const targets = resolvePlotTargets(params.plotIndex, params.plotIndices, 9);
+      const anchorRect = getAnyFarmPlotRect(targets[0]!);
+      await verifyFarmProximity(
+        ctx,
+        userId,
+        userId,
+        {
+          mapKind: getFarmPlotMapKind(targets[0]!),
+          x: anchorRect.x + anchorRect.w / 2,
+          y: anchorRect.y + anchorRect.h / 2,
+        },
+        { maxDistPx: 260 },
+      );
+
       const plotsRes = await tx.query<FarmPlotRow>(
         'SELECT * FROM farm_plots WHERE farm_id = $1 AND plot_index = ANY($2::smallint[]) FOR UPDATE',
         [farm.id, targets],
@@ -724,12 +828,17 @@ export async function fertilizePlots(
       const sprinklerMap = computeEffectiveSprinklerMap(allPlotsRes.rows);
       const tools = parseTools(farm.tools);
       const facilities = parseFacilities(farm.facilities, farm.warehouse_capacity);
-      const nowMs = ctx.now().getTime();
+      const now = ctx.now();
+      const nowMs = now.getTime();
+      const snapshotAccByIdx = new Map<number, number>();
 
       for (const idx of targets) {
         const plot = byIndex.get(idx);
         if (!plot) throw notFound('Plot not found');
         if (!plot.is_unlocked) throw badRequest('plot_locked', 'Không thể bón phân cho ô đất bị khóa.');
+        if (!plot.is_tilled && !plot.crop_id) {
+          throw badRequest('plot_not_tilled', 'Hãy cuốc đất [2] trước khi bón phân lót!');
+        }
         if (plot.is_fertilized || plot.fertilizer_type) {
           throw badRequest('already_fertilized', 'Ô đất này đã được bón phân.');
         }
@@ -745,19 +854,31 @@ export async function fertilizePlots(
           if (view.dto.growthStage === 'mature') {
             throw badRequest('crop_already_mature', 'Cây đã chín, không cần bón phân nữa.');
           }
+          if (view.dto.progressPct > 50) {
+            throw badRequest(
+              'too_late_to_fertilize',
+              'Cây đã lớn quá 50% — hãy bón phân trước khi gieo hoặc lúc mầm non!',
+            );
+          }
+          snapshotAccByIdx.set(idx, view.accumulatedBaseSec);
         }
       }
 
       await takeFarmItem(tx, farm.id, fertDef.itemId, targets.length);
-      await tx.query(
-        `UPDATE farm_plots
-            SET is_fertilized = true,
-                fertilizer_type = $3,
-                is_tilled = true,
-                updated_at = now()
-          WHERE farm_id = $1 AND plot_index = ANY($2::smallint[])`,
-        [farm.id, targets, fertDef.type],
-      );
+      for (const idx of targets) {
+        const accSec = snapshotAccByIdx.get(idx) ?? 0;
+        const plot = byIndex.get(idx)!;
+        await tx.query(
+          `UPDATE farm_plots
+              SET is_fertilized = true,
+                  fertilizer_type = $3,
+                  growth_accumulated_sec = $4,
+                  growth_updated_at = CASE WHEN crop_id IS NOT NULL THEN $5 ELSE growth_updated_at END,
+                  updated_at = $5
+            WHERE farm_id = $1 AND plot_index = $2`,
+          [farm.id, idx, fertDef.type, plot.crop_id ? accSec : 0, now],
+        );
+      }
 
       const xpEarned = FARM_XP_REWARDS.fertilize * targets.length;
       const xp = await grantFarmXp(tx, farm.id, xpEarned);
@@ -812,6 +933,19 @@ async function plantSeedLocked(
   }
 
   const targets = resolvePlotTargets(params.plotIndex, params.plotIndices, 9);
+  const anchorRect = getAnyFarmPlotRect(targets[0]!);
+  await verifyFarmProximity(
+    ctx,
+    userId,
+    userId,
+    {
+      mapKind: getFarmPlotMapKind(targets[0]!),
+      x: anchorRect.x + anchorRect.w / 2,
+      y: anchorRect.y + anchorRect.h / 2,
+    },
+    { maxDistPx: 260 },
+  );
+
   const plotsRes = await tx.query<FarmPlotRow>(
     'SELECT * FROM farm_plots WHERE farm_id = $1 AND plot_index = ANY($2::smallint[]) FOR UPDATE',
     [farm.id, targets],
@@ -822,6 +956,12 @@ async function plantSeedLocked(
     const plot = byIndex.get(idx);
     if (!plot) throw notFound('Plot not found');
     if (!plot.is_unlocked) throw badRequest('plot_locked', 'Cannot plant on a locked plot.');
+    if (!plot.is_tilled) {
+      throw badRequest(
+        'plot_not_tilled',
+        'Ô đất chưa được cuốc! Hãy chọn Cuốc [2] xới đất trước khi gieo hạt.',
+      );
+    }
     if (plot.crop_id) throw badRequest('plot_occupied', 'This plot already has a crop growing.');
     if (cropEntry.greenhouseOnly && getPlotZoneId(idx) !== 'greenhouse') {
       throw badRequest('greenhouse_only', `${cropEntry.name} chỉ có thể trồng trong Nhà Kính Bốn Mùa!`);
@@ -841,21 +981,27 @@ async function plantSeedLocked(
   }
   await takeFarmItem(tx, farm.id, params.seedItemId, targets.length);
 
-  // Determine fertilizer application
+  // Determine fertilizer application only for plots not already pre-fertilized (prevents silent double-consume!)
+  const unfertilizedCount = targets.filter((idx) => {
+    const p = byIndex.get(idx)!;
+    return !p.is_fertilized && !p.fertilizer_type;
+  }).length;
   let appliedFertType: FertilizerType | null = null;
-  if (params.fertilizerType) {
-    const fertDef = FERTILIZER_DEFS[params.fertilizerType];
-    if (!fertDef) throw badRequest('invalid_fertilizer', 'Loại phân bón không hợp lệ.');
-    await takeFarmItem(tx, farm.id, fertDef.itemId, targets.length);
-    appliedFertType = fertDef.type;
-  } else if (params.useFertilizer) {
-    const fert = await tx.query<FarmWarehouseItemRow>(
-      'SELECT * FROM farm_warehouse_items WHERE farm_id = $1 AND item_id = $2',
-      [farm.id, 'fertilizer_bio'],
-    );
-    if (fert.rows[0] && fert.rows[0].quantity >= targets.length) {
-      await takeFarmItem(tx, farm.id, 'fertilizer_bio', targets.length);
-      appliedFertType = 'bio';
+  if (unfertilizedCount > 0) {
+    if (params.fertilizerType) {
+      const fertDef = FERTILIZER_DEFS[params.fertilizerType];
+      if (!fertDef) throw badRequest('invalid_fertilizer', 'Loại phân bón không hợp lệ.');
+      await takeFarmItem(tx, farm.id, fertDef.itemId, unfertilizedCount);
+      appliedFertType = fertDef.type;
+    } else if (params.useFertilizer) {
+      const fert = await tx.query<FarmWarehouseItemRow>(
+        'SELECT * FROM farm_warehouse_items WHERE farm_id = $1 AND item_id = $2',
+        [farm.id, 'fertilizer_bio'],
+      );
+      if (fert.rows[0] && fert.rows[0].quantity >= unfertilizedCount) {
+        await takeFarmItem(tx, farm.id, 'fertilizer_bio', unfertilizedCount);
+        appliedFertType = 'bio';
+      }
     }
   }
 
@@ -870,23 +1016,27 @@ async function plantSeedLocked(
 
   for (const idx of targets) {
     const plot = byIndex.get(idx)!;
-    const effectiveFert: FertilizerType | null =
-      appliedFertType ??
-      (plot.fertilizer_type === 'bio' || plot.fertilizer_type === 'worm' || plot.fertilizer_type === 'golden'
+    const existingFert: FertilizerType | null =
+      plot.fertilizer_type === 'bio' || plot.fertilizer_type === 'worm' || plot.fertilizer_type === 'golden'
         ? plot.fertilizer_type
         : plot.is_fertilized
           ? 'bio'
-          : null);
+          : null;
+    const effectiveFert: FertilizerType | null = existingFert ?? appliedFertType;
     const isFert = effectiveFert !== null;
 
+    // Clear stale watered_at when planting a new crop & reset monotonic growth accumulator
     await tx.query(
       `UPDATE farm_plots
           SET crop_id = $1,
               planted_at = $2,
+              watered_at = NULL,
               is_fertilized = $3,
               fertilizer_type = $4,
               growth_stage = 'seed',
               is_tilled = true,
+              growth_accumulated_sec = 0,
+              growth_updated_at = $2,
               updated_at = $2
         WHERE farm_id = $5 AND plot_index = $6`,
       [cropEntry.id, now, isFert, effectiveFert, farm.id, idx],
@@ -931,6 +1081,21 @@ async function waterPlotLocked(
   const maxReach = isGuest ? 3 : canDef.aoePlots;
   const targets = resolvePlotTargets(params.plotIndex, params.plotIndices, maxReach);
 
+  const anchorRect = getAnyFarmPlotRect(targets[0]!);
+  await verifyFarmProximity(
+    ctx,
+    visitorId,
+    targetOwnerId,
+    {
+      mapKind: getFarmPlotMapKind(targets[0]!),
+      x: anchorRect.x + anchorRect.w / 2,
+      y: anchorRect.y + anchorRect.h / 2,
+    },
+    { maxDistPx: 260 },
+  );
+
+  const facilities = parseFacilities(farm.facilities, farm.warehouse_capacity);
+  const weatherBuff = await resolveFarmWeatherBuff(ctx);
   const allPlotsRes = await tx.query<FarmPlotRow>(
     'SELECT * FROM farm_plots WHERE farm_id = $1 ORDER BY plot_index ASC',
     [farm.id],
@@ -945,36 +1110,78 @@ async function waterPlotLocked(
   const moistureSec = getWateringCanMoistureSec(tools);
   const now = ctx.now();
   const nowMs = now.getTime();
-  const wateredIndices: number[] = [];
-  let totalFameAwarded = 0;
-  let remainingCoopFame: number | undefined;
+  const eligible: Array<{ idx: number; plot: FarmPlotRow; accSec: number }> = [];
 
   for (const idx of targets) {
     const plot = byIndex.get(idx);
     if (!plot) throw notFound('Plot not found');
     if (!plot.is_unlocked) throw badRequest('plot_locked', 'Cannot water locked plot');
 
-    const zoneDef = FARM_ZONE_UNLOCKS[getPlotZoneId(idx)];
-    const hasAutoWater = zoneDef.autoMoisture || (sprinklerMap.get(idx) ?? 0) > 0;
-    const alreadyMoist = hasAutoWater || isPlotMoist(plot.watered_at, nowMs, moistureSec);
+    if (!isGuest && !plot.is_tilled && !plot.crop_id) {
+      if (targets.length === 1) {
+        throw badRequest('plot_not_tilled', 'Ô đất chưa được cuốc! Hãy chọn Cuốc [2] trước khi tưới nước.');
+      }
+      continue;
+    }
 
+    const view = computePlotView(plot, sprinklerMap.get(idx) ?? 0, tools, facilities, weatherBuff, nowMs);
     if (isGuest && !plot.crop_id) {
       if (targets.length === 1) throw badRequest('water_not_needed', 'Ô đất chưa có cây để tưới giúp.');
       continue;
     }
+    if (plot.crop_id && view.dto.growthStage === 'mature') {
+      if (targets.length === 1) throw badRequest('water_not_needed', 'Cây đã chín, sẵn sàng thu hoạch rồi!');
+      continue;
+    }
+
+    const zoneDef = FARM_ZONE_UNLOCKS[getPlotZoneId(idx)];
+    const hasAutoWater = zoneDef.autoMoisture || (sprinklerMap.get(idx) ?? 0) > 0;
+    const alreadyMoist = hasAutoWater || isPlotMoist(plot.watered_at, nowMs, moistureSec);
     if (alreadyMoist) {
       if (targets.length === 1) throw badRequest('water_not_needed', 'Ô đất đã đủ độ ẩm.');
       continue;
     }
 
+    eligible.push({ idx, plot, accSec: view.accumulatedBaseSec });
+  }
+
+  if (eligible.length === 0) {
+    throw badRequest('water_not_needed', 'Các ô đất được chọn đều đã đủ độ ẩm hoặc chưa có cây.');
+  }
+
+  // Classic Stardew watering can tank check for owner
+  let remainingCharges = getEffectiveWateringCanCharges(farm, tools);
+  if (!isGuest) {
+    if (remainingCharges <= 0) {
+      throw badRequest(
+        'watering_can_empty',
+        'Bình tưới đã cạn nước! Hãy ra Giếng Nước Cổ hoặc Ao Sen để múc đầy miễn phí.',
+      );
+    }
+    if (eligible.length > remainingCharges) {
+      eligible.length = remainingCharges;
+    }
+    remainingCharges -= eligible.length;
+    await tx.query('UPDATE farms SET watering_can_charges = $2, updated_at = now() WHERE id = $1', [
+      farm.id,
+      remainingCharges,
+    ]);
+  }
+
+  const wateredIndices: number[] = [];
+  let totalFameAwarded = 0;
+  let remainingCoopFame: number | undefined;
+
+  for (const { idx, plot, accSec } of eligible) {
     await tx.query(
       `UPDATE farm_plots
           SET watered_at = $1,
-              is_tilled = true,
               last_watered_by = $2,
+              growth_accumulated_sec = $5,
+              growth_updated_at = CASE WHEN crop_id IS NOT NULL THEN $1 ELSE growth_updated_at END,
               updated_at = $1
         WHERE farm_id = $3 AND plot_index = $4`,
-      [now, visitorId, farm.id, idx],
+      [now, visitorId, farm.id, idx, plot.crop_id ? accSec : 0],
     );
     wateredIndices.push(idx);
 
@@ -992,8 +1199,13 @@ async function waterPlotLocked(
     }
   }
 
-  if (wateredIndices.length === 0) {
-    throw badRequest('water_not_needed', 'Các ô đất được chọn đều đã đủ độ ẩm hoặc chưa có cây.');
+  let actorName: string | undefined;
+  if (isGuest) {
+    const pRes = await tx.query<{ display_name: string }>(
+      'SELECT display_name FROM profiles WHERE user_id = $1',
+      [visitorId],
+    );
+    actorName = pRes.rows[0]?.display_name ?? 'Bạn bè';
   }
 
   let xpEarned = 0;
@@ -1011,8 +1223,11 @@ async function waterPlotLocked(
     wateredAt: now.toISOString(),
     plotIndices: wateredIndices,
     isGuestHelper: isGuest,
+    actorName,
     fameAwarded: totalFameAwarded,
     dailyCoopFameRemaining: remainingCoopFame,
+    wateringCanCharges: isGuest ? undefined : remainingCharges,
+    wateringCanMaxCharges: getWateringCanMaxCharges(tools.watering_can),
     xpEarned,
     level,
     leveledUp,
@@ -1034,6 +1249,19 @@ async function harvestPlotLocked(
   const facilities = parseFacilities(farm.facilities, farm.warehouse_capacity);
   const scytheDef = FARM_TOOL_TIERS.scythe.find((t) => t.tier === tools.scythe) ?? FARM_TOOL_TIERS.scythe[0]!;
   const targets = resolvePlotTargets(params.plotIndex, params.plotIndices, scytheDef.aoePlots);
+
+  const anchorRect = getAnyFarmPlotRect(targets[0]!);
+  await verifyFarmProximity(
+    ctx,
+    callerId,
+    callerId,
+    {
+      mapKind: getFarmPlotMapKind(targets[0]!),
+      x: anchorRect.x + anchorRect.w / 2,
+      y: anchorRect.y + anchorRect.h / 2,
+    },
+    { maxDistPx: 260 },
+  );
 
   const weatherBuff = await resolveFarmWeatherBuff(ctx);
   const allPlotsRes = await tx.query<FarmPlotRow>(
@@ -1146,6 +1374,8 @@ async function harvestPlotLocked(
               fertilizer_type = NULL,
               growth_stage = 'empty',
               crop_quality = NULL,
+              growth_accumulated_sec = 0,
+              growth_updated_at = NULL,
               updated_at = now()
         WHERE farm_id = $1 AND plot_index = $2`,
       [farm.id, item.plotIndex],
@@ -1219,7 +1449,8 @@ async function buyShopItemLocked(
     );
   }
 
-  const unitPrice = shopItem.coinPrice;
+  const repPerk = getFarmReputationPerk(farm.farm_reputation ?? 0);
+  const unitPrice = Math.max(1, Math.round(shopItem.coinPrice * (1 - repPerk.shopDiscountPct / 100)));
   const totalPrice = unitPrice * quantity;
   if (!Number.isSafeInteger(totalPrice) || totalPrice <= 0) {
     throw badRequest('invalid_quantity', 'Tổng tiền không hợp lệ.');
@@ -1339,8 +1570,10 @@ async function sellShopProduceLocked(
     }
   }
 
-  if (!isSellableProduce(itemId)) {
-    throw badRequest('not_produce', 'Chỉ thu mua nông sản.');
+  const sellingProduce = isSellableProduce(itemId);
+  const sellingSupply = !contractId && isSellableSupplyBuyback(itemId);
+  if (!sellingProduce && !sellingSupply) {
+    throw badRequest('not_produce', 'Mặt hàng này không thể bán tại tiệm.');
   }
 
   // Locate matching inventory row (accepting legacy short crop id if present in warehouse)
@@ -1348,30 +1581,46 @@ async function sellShopProduceLocked(
     'SELECT * FROM farm_warehouse_items WHERE farm_id = $1 AND (item_id = $2 OR item_id = $3)',
     [farm.id, itemId, itemId.replace('_harvest', '')],
   );
-  const itemRow = inv.rows[0];
+  const itemRow = inv.rows.find((r) => r.quantity >= quantity) ?? inv.rows[0];
   if (!itemRow || itemRow.quantity < quantity) {
-    throw badRequest('insufficient_inventory', 'Không đủ nông sản trong kho Silo để bán.');
+    throw badRequest('insufficient_inventory', 'Không đủ hàng trong kho Silo để bán.');
   }
 
+  const facilities = parseFacilities(farm.facilities, farm.warehouse_capacity);
   const meta = getFarmItemMeta(itemId);
   let unitPrice = meta?.sellPrice ?? 20;
-  const crop = Object.values(CROPS).find((c) => c.harvestItemId === itemId || c.id === itemId);
-  if (crop) unitPrice = crop.sellPrice;
-  const animal = Object.values(ANIMALS).find((a) => a.yieldItemId === itemId || a.yieldItem === itemId);
-  if (animal) unitPrice = animal.yieldPrice;
-  const pondFish = Object.values(POND_FISHES).find((p) => p.harvestItemId === itemId);
-  if (pondFish) unitPrice = Math.floor(pondFish.pricePerKg * pondFish.marketWeightMinKg);
-  const orchard = Object.values(ORCHARD_TREES).find((t) => t.harvestItemId === itemId);
-  if (orchard) unitPrice = orchard.sellPrice;
-  const artisan = Object.values(ARTISAN_RECIPES).find((r) => r.outputItemId === itemId);
-  if (artisan) unitPrice = artisan.sellPrice;
+  if (sellingProduce) {
+    const crop = Object.values(CROPS).find((c) => c.harvestItemId === itemId || c.id === itemId);
+    if (crop) unitPrice = crop.sellPrice;
+    const animal = Object.values(ANIMALS).find((a) => a.yieldItemId === itemId || a.yieldItem === itemId);
+    if (animal) unitPrice = animal.yieldPrice;
+    const pondFish = Object.values(POND_FISHES).find((p) => p.harvestItemId === itemId);
+    if (pondFish) {
+      // Consistent midpoint market sell price (never marketWeightMinKg loss trap!) + Aerator Lv2 +15% bonus
+      const midWeight = (pondFish.marketWeightMinKg + pondFish.marketWeightMaxKg) / 2;
+      const aeratorBonus = facilities.aerator >= 2 ? 1.15 : 1.0;
+      unitPrice = Math.round(midWeight * pondFish.pricePerKg * aeratorBonus);
+    }
+    const orchard = Object.values(ORCHARD_TREES).find((t) => t.harvestItemId === itemId);
+    if (orchard) unitPrice = orchard.sellPrice;
+    const artisan = Object.values(ARTISAN_RECIPES).find((r) => r.outputItemId === itemId);
+    if (artisan) unitPrice = artisan.sellPrice;
+  } else {
+    // 50% buyback for excess seeds/supplies/vouchers (strictly < 85% max reputation discounted buy price -> 0% arbitrage!)
+    const shopDef = BAC_SAU_SHOP_ITEMS.find((s) => s.id === itemId);
+    unitPrice = Math.max(
+      1,
+      Math.floor((shopDef?.coinPrice ?? meta?.buyPrice ?? (meta?.sellPrice ?? 20) * 2) * 0.5),
+    );
+  }
 
   let bonusPercent = 0;
   let fameEarned = 0;
-  let totalCoin = calculateFarmSellPrice(unitPrice, quantity, quality ?? 'normal', farm.farm_level);
+  let totalCoin = 0;
   let xpEarned = 0;
 
   if (contractId) {
+    const crop = Object.values(CROPS).find((c) => c.harvestItemId === itemId || c.id === itemId);
     const contract = DAILY_MARKET_CONTRACTS.find((c) => c.id === contractId);
     if (
       !contract ||
@@ -1387,7 +1636,6 @@ async function sellShopProduceLocked(
     if (!done.rowCount) throw conflict('contract_completed', 'Hợp đồng hôm nay đã hoàn thành.');
     bonusPercent = contract.bonusPercent;
     fameEarned = contract.rewardFame;
-    totalCoin = contract.rewardCoin;
     xpEarned = FARM_XP_REWARDS.orderFulfillBase;
     await postLedger(tx, {
       userId,
@@ -1398,7 +1646,34 @@ async function sellShopProduceLocked(
     });
   }
 
-  await takeFarmItem(tx, farm.id, itemRow.item_id, quantity, quality);
+  const taken = await takeFarmItem(tx, farm.id, itemRow.item_id, quantity, quality);
+
+  if (contractId) {
+    const contract = DAILY_MARKET_CONTRACTS.find((c) => c.id === contractId)!;
+    // Scale contract reward so high-level / high-quality deliveries never pay LESS than selling loose!
+    const exactProduceValue = (['normal', 'silver', 'gold', 'prismatic'] as const).reduce(
+      (sum, q) =>
+        taken.breakdown[q] > 0
+          ? sum + calculateFarmSellPrice(unitPrice, taken.breakdown[q], q, farm.farm_level)
+          : sum,
+      0,
+    );
+    totalCoin = Math.max(
+      contract.rewardCoin,
+      Math.round(exactProduceValue * (1 + contract.bonusPercent / 100)),
+    );
+  } else if (sellingProduce) {
+    // Price EVERY consumed quality tier accurately — never silently downgrade Silver/Gold/Prismatic to Normal!
+    totalCoin = (['normal', 'silver', 'gold', 'prismatic'] as const).reduce(
+      (sum, q) =>
+        taken.breakdown[q] > 0
+          ? sum + calculateFarmSellPrice(unitPrice, taken.breakdown[q], q, farm.farm_level)
+          : sum,
+      0,
+    );
+  } else {
+    totalCoin = unitPrice * quantity;
+  }
 
   const ledger = await postLedger(tx, {
     userId,
@@ -1763,8 +2038,166 @@ export async function waterPlot(
   await publishFarmDelta(ctx, {
     ownerId: targetOwner,
     actorId: userId,
+    actorName: res.actorName,
+    action: 'water',
     kind: 'plot',
     plotIndices: res.plotIndices,
+    message: res.isGuestHelper
+      ? `${res.actorName ?? 'Bạn bè'} vừa tưới giúp ${res.plotIndices.length} ô cây trong vườn!`
+      : undefined,
+    updatedAt: ctx.now().getTime(),
+  });
+  return res;
+}
+
+/** Refills the classic Stardew Watering Can tank to 100% for free at the Ancient Well or Pond. */
+export async function refillWateringCan(ctx: AppContext, userId: string) {
+  const res = await farmMutation(ctx, userId, async (tx) => {
+    const farm = await getOrCreateFarm(tx, userId);
+    const tools = parseTools(farm.tools);
+    const maxCharges = getWateringCanMaxCharges(tools.watering_can);
+
+    const rawPos = await ctx.redis.get(`farm:pos:${userId}:${userId}`);
+    if (rawPos) {
+      try {
+        const pos = JSON.parse(rawPos) as { mapKind: string; x: number; y: number; updatedAt: number };
+        if (Date.now() - Number(pos.updatedAt ?? 0) <= 12_000 && pos.mapKind === 'farm') {
+          const wellCx = FARM_GARDEN.well.x + FARM_GARDEN.well.w / 2;
+          const wellCy = FARM_GARDEN.well.y + FARM_GARDEN.well.h / 2;
+          const pond = FARM_POIS.aquaculture_pond;
+          const nearWell = Math.hypot(pos.x - wellCx, pos.y - wellCy) <= 220;
+          const nearPond =
+            pos.x >= pond.x - 160 &&
+            pos.x <= pond.x + pond.w + 160 &&
+            pos.y >= pond.y - 160 &&
+            pos.y <= pond.y + pond.h + 160;
+          if (!nearWell && !nearPond) {
+            throw badRequest('too_far_from_water', 'Hãy đi tới gần Giếng Nước Cổ hoặc Ao Sen để múc nước!');
+          }
+        }
+      } catch (err) {
+        if (err && typeof err === 'object' && 'code' in err) throw err;
+      }
+    }
+
+    await tx.query('UPDATE farms SET watering_can_charges = $2, updated_at = now() WHERE id = $1', [
+      farm.id,
+      maxCharges,
+    ]);
+    return { ok: true, wateringCanCharges: maxCharges, wateringCanMaxCharges: maxCharges };
+  });
+
+  await publishFarmDelta(ctx, {
+    ownerId: userId,
+    actorId: userId,
+    kind: 'plot',
+    action: 'refill',
+    updatedAt: ctx.now().getTime(),
+  });
+  return res;
+}
+
+/** Server-authoritative 5-step beginner tutorial claim (idempotent). */
+export async function claimFarmTutorialStep(
+  ctx: AppContext,
+  userId: string,
+  step: number,
+  idempotencyKey?: string,
+) {
+  const def = FARM_TUTORIAL_STEPS.find((s) => s.step === step);
+  if (!def) throw badRequest('invalid_tutorial_step', 'Bước hướng dẫn không hợp lệ.');
+
+  const res = await farmIdempotentMutation(
+    ctx,
+    userId,
+    userId,
+    idempotencyKey,
+    `farm:tutorial:claim:${step}`,
+    { step },
+    async (tx) => {
+      const farm = await getOrCreateFarm(tx, userId);
+      const claimed = Array.isArray(farm.tutorial_claimed_steps)
+        ? farm.tutorial_claimed_steps.filter((n): n is number => typeof n === 'number')
+        : [];
+      if (claimed.includes(step)) {
+        throw conflict('tutorial_step_claimed', 'Bạn đã nhận thưởng bước hướng dẫn này rồi.');
+      }
+
+      const [plotsRes, animalsRes] = await Promise.all([
+        tx.query<FarmPlotRow>('SELECT * FROM farm_plots WHERE farm_id = $1 AND is_unlocked = true', [
+          farm.id,
+        ]),
+        tx.query<FarmAnimalRow>('SELECT * FROM farm_animals WHERE farm_id = $1', [farm.id]),
+      ]);
+      const tilledCount = plotsRes.rows.filter((p) => p.is_tilled || p.crop_id).length;
+      const plantedCount = plotsRes.rows.filter((p) => Boolean(p.crop_id)).length;
+      const wateredCount = plotsRes.rows.filter((p) => Boolean(p.watered_at)).length;
+      const caredAnimalCount = animalsRes.rows.filter((a) => Boolean(a.fed_at || a.petted_at)).length;
+      const discovered = Array.isArray(farm.discovered_items) ? farm.discovered_items.length : 0;
+
+      if (step === 1 && tilledCount < 4 && discovered === 0) {
+        throw badRequest('tutorial_incomplete', 'Hãy chọn Cuốc [2] và cuốc đủ 4 ô Ruộng Khởi Đầu trước nhé!');
+      }
+      if (step === 2 && plantedCount < 4 && discovered === 0) {
+        throw badRequest('tutorial_incomplete', 'Hãy gieo đủ 4 ô hạt giống đã tặng sẵn trước nhé!');
+      }
+      if (step === 3 && wateredCount < 4 && discovered === 0) {
+        throw badRequest('tutorial_incomplete', 'Hãy chọn Bình Tưới [3] và tưới ẩm đủ 4 ô cây nhé!');
+      }
+      if (step === 4 && caredAnimalCount < 1) {
+        throw badRequest('tutorial_incomplete', 'Hãy ghé Chuồng Gia Cầm cho Gà ăn hoặc vuốt ve trước nhé!');
+      }
+      if (step === 5 && discovered < 1) {
+        throw badRequest(
+          'tutorial_incomplete',
+          'Hãy thu hoạch cây chín bằng Liềm [4] trước khi hoàn tất nhé!',
+        );
+      }
+
+      const nextClaimed = [...claimed, step].sort((a, b) => a - b);
+      const nextStep = Math.max(farm.tutorial_step ?? 0, step);
+
+      await tx.query(
+        'UPDATE farms SET tutorial_step = $2, tutorial_claimed_steps = $3::jsonb, updated_at = now() WHERE id = $1',
+        [farm.id, nextStep, JSON.stringify(nextClaimed)],
+      );
+
+      const ledger = await postLedger(tx, {
+        userId,
+        currency: 'coin',
+        amount: def.rewardCoin,
+        reason: 'farm_tutorial_reward',
+        referenceId: def.id,
+        idempotencyKey: `farm:tutorial:${farm.id}:${step}`,
+      });
+      const xp = await grantFarmXp(tx, farm.id, def.rewardXp, 10);
+
+      if (def.bonusItemId && def.bonusItemQty) {
+        await putFarmItem(tx, farm.id, def.bonusItemId, def.bonusItemQty, 'seed', 'normal').catch(
+          () => undefined,
+        );
+      }
+
+      return {
+        ok: true,
+        step,
+        tutorialStep: nextStep,
+        tutorialClaimedSteps: nextClaimed,
+        coinEarned: def.rewardCoin,
+        coinBalance: ledger.balanceAfter,
+        xpEarned: def.rewardXp,
+        level: xp.level,
+        leveledUp: xp.leveledUp,
+        bonusItemId: def.bonusItemId ?? null,
+        bonusItemQty: def.bonusItemQty ?? 0,
+      };
+    },
+  );
+
+  await publishFarmDelta(ctx, {
+    ownerId: userId,
+    actorId: userId,
+    kind: 'order',
     updatedAt: ctx.now().getTime(),
   });
   return res;

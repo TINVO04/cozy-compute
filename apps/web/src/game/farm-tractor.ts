@@ -122,6 +122,7 @@ export class FarmTractorWorldSystem {
       this.parkedBadge = this.scene.add
         .image(pos.x, pos.y - 54, 'farm:icons', 16)
         .setOrigin(0.5, 1)
+        .setScale(0.5)
         .setDepth(pos.y + 24)
         .setVisible(false);
     }
@@ -149,7 +150,7 @@ export class FarmTractorWorldSystem {
   }
 
   syncFromSnapshot(snapshot: FarmSnapshot | null): void {
-    const nextTier = snapshot?.tractor?.tier ?? (this.mapKind === 'farm_valley' && !snapshot ? 2 : 0);
+    const nextTier = snapshot?.tractor?.tier ?? 0;
     this.tier = nextTier as TractorTier;
     this.refreshParkedVisual();
   }
@@ -200,7 +201,18 @@ export class FarmTractorWorldSystem {
 
     const tier = (state.tractorTier > 0 ? state.tractorTier : 1) as ActiveTractorTier;
     let anchor = state.hoveredPlotIndex;
-    if (anchor === null || getFarmPlotMapKind(anchor) !== this.mapKind) {
+    // Only use hovered plot if it is on this map AND actually within tractor sweep reach (<= 300px)!
+    if (anchor !== null) {
+      if (getFarmPlotMapKind(anchor) !== this.mapKind) {
+        anchor = null;
+      } else if (selfX !== undefined && selfY !== undefined) {
+        const hr = getAnyFarmPlotRect(anchor);
+        if (Math.hypot(hr.x + hr.w / 2 - selfX, hr.y + hr.h / 2 - selfY) > 300) {
+          anchor = null;
+        }
+      }
+    }
+    if (anchor === null) {
       anchor = nearbyPlotIndex ?? null;
     }
     if (anchor === null && selfX !== undefined && selfY !== undefined) {

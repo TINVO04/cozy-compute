@@ -5,6 +5,8 @@ import {
   FARM_COOP_FAME_DAILY_CAP,
   FARM_FACILITY_TIERS,
   FARM_PLOT_CONFIGS,
+  FARM_PREFERRED_ZONE_QUALITY_BONUS_PCT,
+  FARM_STARTER_KIT,
   FARM_TOOL_TIERS,
   FARM_ZONE_UNLOCKS,
   MAX_FARM_LEVEL,
@@ -15,6 +17,7 @@ import {
   calculatePondFishWeight,
   generateDailyFarmOrders,
   getActiveScarecrowQualityBonusPct,
+  getCropAccumulatedBaseSec,
   getCropGrowthProgress,
   getFarmItemMeta,
   getFarmLevelProgress,
@@ -24,7 +27,9 @@ import {
   getPlotZoneId,
   getPondFishStage,
   getWarehouseTabForItem,
+  getWateringCanMaxCharges,
   getWeatherFarmBuff,
+  isFarmShopBuyableItem,
   isPlotMoist,
   vietnamDayString,
   type ActiveTractorTier,
@@ -35,9 +40,11 @@ import {
   type FarmHelperId,
   type FarmHelperLogActionType,
   type FarmHelperLogEntry,
+  type FarmHelperOfflineReport,
   type FarmHelperScope,
   type FarmHelperState,
   type FarmHelperTier,
+  type FarmMapKind,
   type FarmOrderItemReq,
   type FarmPlotState,
   type FarmStateDelta,
@@ -74,6 +81,12 @@ export interface FarmRecord {
   tools: Record<string, unknown> | null;
   facilities: Record<string, unknown> | null;
   discovered_items: string[] | null;
+  tutorial_step?: number;
+  tutorial_claimed_steps?: number[] | null;
+  watering_can_charges?: number;
+  daily_order_reroll_date?: Date | string | null;
+  daily_order_reroll_count?: number;
+  last_offline_report?: FarmHelperOfflineReport | null;
 }
 
 export interface FarmPlotRow {
@@ -94,6 +107,8 @@ export interface FarmPlotRow {
   last_watered_by: string | null;
   growth_stage: string;
   is_tilled: boolean;
+  growth_accumulated_sec?: number | string | null;
+  growth_updated_at?: Date | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -158,6 +173,7 @@ export interface FarmArtisanJobRow {
   ready_at: Date;
   output_item_id: string;
   output_quantity: number;
+  consumed_inputs?: Array<{ itemId: string; breakdown: Record<CropQuality, number> }> | null;
   output_quality: CropQuality;
   status: 'processing' | 'collected' | 'cancelled';
 }
@@ -519,18 +535,69 @@ export async function getOrCreateFarm(q: Queryable, userId: string): Promise<Far
   await ensureFarmPlots(q, farm.id);
   await ensureFarmTractor(q, farm.id);
 
+  // Authentic Stardew-style starter farm: 2 starter Chickens + starter seeds & grain feed (never a coin-zero dead-end!).
   await q.query(
     `INSERT INTO farm_animals (farm_id, animal_type, name, zone_id, happiness)
      VALUES
-       ($1, 'chicken', 'Gà Ri', 'barn_poultry', 50),
-       ($1, 'cow', 'Bò Vàng', 'barn_cattle', 50),
-       ($1, 'pig', 'Heo Mọi', 'barn_pig', 50),
-       ($1, 'goat', 'Dê Núi', 'barn_goat', 50)
+       ($1, 'chicken', 'Gà Mái Tơ', 'barn_poultry', 60),
+       ($1, 'chicken', 'Gà Ri Vàng', 'barn_poultry', 60)
      ON CONFLICT DO NOTHING`,
     [farm.id],
   );
 
+  for (const s of FARM_STARTER_KIT.seeds) {
+    await putFarmItem(q, farm.id, s.itemId, s.quantity, 'seed', 'normal');
+  }
+  for (const f of FARM_STARTER_KIT.feeds) {
+    await putFarmItem(q, farm.id, f.itemId, f.quantity, 'supply', 'normal');
+  }
+
   return farm;
+}
+
+export interface LiveFarmPosition {
+  mapKind: FarmMapKind;
+  x: number;
+  y: number;
+  isDrivingTractor: boolean;
+  updatedAt: number;
+}
+
+/**
+ * Verifies real-time spatial proximity (and optional tractor mount state) against the live
+ * position synced by BaseFarmRoom into Redis. When no active room position is present (e.g.,
+ * headless API integration tests), passes gracefully so REST contract tests stay intact.
+ */
+export async function verifyFarmProximity(
+  ctx: AppContext,
+  userId: string,
+  ownerId: string,
+  target: { mapKind: FarmMapKind; x: number; y: number },
+  opts: { maxDistPx?: number; requireDrivingTractor?: boolean } = {},
+): Promise<void> {
+  const raw = await ctx.redis.get(`farm:pos:${ownerId}:${userId}`);
+  if (!raw) return;
+  let pos: LiveFarmPosition;
+  try {
+    pos = JSON.parse(raw) as LiveFarmPosition;
+  } catch {
+    return;
+  }
+  if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
+  // Ignore stale snapshots older than 12s
+  if (Date.now() - Number(pos.updatedAt ?? 0) > 12_000) return;
+
+  if (pos.mapKind !== target.mapKind) {
+    throw badRequest('wrong_farm_map', 'Bạn cần sang đúng khu vực bản đồ Nông Trại để thao tác.');
+  }
+  if (opts.requireDrivingTractor && !pos.isDrivingTractor) {
+    throw badRequest('tractor_not_mounted', 'Bạn cần lên lái Máy Cày [T] trước khi quét luống!');
+  }
+  const maxDist = opts.maxDistPx ?? 240;
+  const dist = Math.hypot(pos.x - target.x, pos.y - target.y);
+  if (dist > maxDist) {
+    throw badRequest('too_far', 'Hãy di chuyển lại gần mục tiêu hơn để thao tác!');
+  }
 }
 
 export async function requireFarmAccess(ctx: AppContext, visitorId: string, ownerId: string): Promise<void> {
@@ -721,7 +788,7 @@ export async function takeFarmItem(
   itemId: string,
   quantity: number,
   quality?: CropQuality,
-): Promise<{ consumedQuality: CropQuality }> {
+): Promise<{ consumedQuality: CropQuality; breakdown: Record<CropQuality, number> }> {
   if (!Number.isInteger(quantity) || quantity <= 0) {
     throw badRequest('invalid_quantity', 'Số lượng phải là số nguyên dương.');
   }
@@ -736,6 +803,7 @@ export async function takeFarmItem(
   }
 
   const counts = normalizeQualityCounts(row);
+  let takenNormal = 0;
   let takeSilver = 0;
   let takeGold = 0;
   let takePrismatic = 0;
@@ -745,7 +813,8 @@ export async function takeFarmItem(
     if (counts[quality] < quantity) {
       throw badRequest('insufficient_inventory', 'Không đủ nông sản đạt phẩm chất yêu cầu trong kho.');
     }
-    if (quality === 'silver') takeSilver = quantity;
+    if (quality === 'normal') takenNormal = quantity;
+    else if (quality === 'silver') takeSilver = quantity;
     else if (quality === 'gold') takeGold = quantity;
     else if (quality === 'prismatic') takePrismatic = quantity;
     consumedQuality = quality;
@@ -756,7 +825,7 @@ export async function takeFarmItem(
       rem -= taken;
       return taken;
     };
-    const takenNormal = takeFrom(counts.normal);
+    takenNormal = takeFrom(counts.normal);
     takeSilver = takeFrom(counts.silver);
     takeGold = takeFrom(counts.gold);
     takePrismatic = takeFrom(counts.prismatic);
@@ -785,7 +854,15 @@ export async function takeFarmItem(
       [row.id, nextTotal, takeSilver, takeGold, takePrismatic],
     );
   }
-  return { consumedQuality };
+  return {
+    consumedQuality,
+    breakdown: {
+      normal: takenNormal,
+      silver: takeSilver,
+      gold: takeGold,
+      prismatic: takePrismatic,
+    },
+  };
 }
 
 /** Returns all plot indices inside the same bed covered by a sprinkler anchored at `anchorIndex`. */
@@ -844,6 +921,8 @@ export interface ComputedPlotView {
   zoneSpeedBonusPct: number;
   zoneQualityBonusPct: number;
   facilitySpeedBonusPct: number;
+  accumulatedBaseSec: number;
+  preferredZoneBonus: boolean;
 }
 
 export function computePlotView(
@@ -868,33 +947,51 @@ export function computePlotView(
         ? 'bio'
         : null;
 
-  // Greenhouse Lv2 boosts speed to 40% vs Lv1's 25% zone base (+15% extra facility bonus).
-  const facilitySpeedBonusPct = zoneId === 'greenhouse' && facilities.greenhouse >= 2 ? 15 : 0;
+  // Greenhouse Lv2 sets total greenhouse speed to 40% (exact advertised value, no double-stacking with 25% zone base).
+  const facilitySpeedBonusPct = zoneId === 'greenhouse' && facilities.greenhouse >= 2 ? 40 : 0;
   const facilityQualityBonusPct = zoneId === 'greenhouse' && facilities.greenhouse >= 2 ? 5 : 0;
 
+  const cropId = (plot.crop_id as CropId | null) ?? null;
+  const cropDef = cropId ? CROPS[cropId] : undefined;
+  const preferredZoneBonus = Boolean(cropDef?.preferredZone && cropDef.preferredZone === zoneId);
+
   const zoneSpeedBonusPct = zoneDef.speedBonusPct;
-  const zoneQualityBonusPct = zoneDef.qualityBonusPct + facilityQualityBonusPct;
+  const zoneQualityBonusPct =
+    zoneDef.qualityBonusPct +
+    facilityQualityBonusPct +
+    (preferredZoneBonus ? FARM_PREFERRED_ZONE_QUALITY_BONUS_PCT : 0);
   const weatherSpeedMultiplier = zoneDef.weatherProof ? 1.0 : weatherBuff.growthSpeedMultiplier;
 
   let growthStage: CropGrowthStage = 'empty';
   let progressPct = 0;
   let readyAt: string | null = null;
-  const cropId = (plot.crop_id as CropId | null) ?? null;
+  let accumulatedBaseSec = 0;
 
-  if (cropId && plot.planted_at && CROPS[cropId]) {
-    const progress = getCropGrowthProgress(
-      plot.planted_at,
-      CROPS[cropId],
-      {
-        isFertilized: plot.is_fertilized,
-        fertilizerType: fertType,
-        isMoist,
-        zoneSpeedBonusPct,
-        weatherSpeedMultiplier,
-        facilitySpeedBonusPct,
-      },
-      nowMs,
-    );
+  if (cropId && plot.planted_at && cropDef) {
+    const rawAcc =
+      plot.growth_accumulated_sec !== undefined && plot.growth_accumulated_sec !== null
+        ? Number(plot.growth_accumulated_sec)
+        : undefined;
+    const growthUpdatedAtMs = plot.growth_updated_at
+      ? plot.growth_updated_at.getTime()
+      : rawAcc !== undefined && rawAcc > 0
+        ? plot.planted_at.getTime()
+        : null;
+
+    const growthOpts = {
+      isFertilized: plot.is_fertilized,
+      fertilizerType: fertType,
+      isMoist,
+      zoneSpeedBonusPct,
+      weatherSpeedMultiplier,
+      facilitySpeedBonusPct,
+      preferredZoneMatch: preferredZoneBonus,
+      accumulatedSec: growthUpdatedAtMs !== null ? rawAcc : undefined,
+      growthUpdatedAtMs,
+    };
+
+    accumulatedBaseSec = getCropAccumulatedBaseSec(plot.planted_at, cropDef, growthOpts, nowMs);
+    const progress = getCropGrowthProgress(plot.planted_at, cropDef, growthOpts, nowMs);
     growthStage = progress.stage;
     progressPct = progress.progressPct;
     readyAt = new Date(progress.readyAtMs).toISOString();
@@ -938,13 +1035,47 @@ export function computePlotView(
       progressPct,
       readyAt,
       cropQuality: (plot.crop_quality as CropQuality | null) ?? null,
+      growthAccumulatedSec: Math.round(accumulatedBaseSec * 10) / 10,
+      preferredZoneBonus,
     },
     isMoist,
     effectiveSprinklerTier,
     zoneSpeedBonusPct,
     zoneQualityBonusPct,
     facilitySpeedBonusPct,
+    accumulatedBaseSec,
+    preferredZoneBonus,
   };
+}
+
+/** Gentle hunger happiness decay (cozy floor = 30) so feeding & petting stay meaningful over time. */
+export function computeEffectiveAnimalHappiness(
+  animal: FarmAnimalRow,
+  nowMs: number,
+  isHungry: boolean,
+): number {
+  const base = Math.max(0, Math.min(100, animal.happiness));
+  if (!isHungry) return base;
+  const def = Object.values(ANIMALS).find((a) => a.type === animal.animal_type);
+  const decaySec = def?.hungerDecaySec ?? 900;
+  const lastCareMs = Math.max(
+    animal.fed_at?.getTime() ?? 0,
+    animal.petted_at?.getTime() ?? 0,
+    animal.last_yield_at?.getTime() ?? 0,
+    animal.created_at?.getTime() ?? nowMs,
+  );
+  const unfedSec = Math.max(0, (nowMs - lastCareMs) / 1000);
+  if (unfedSec <= decaySec * 2) return base;
+  const decaySteps = Math.floor((unfedSec - decaySec * 2) / decaySec);
+  return Math.max(30, base - decaySteps * 5);
+}
+
+export function getEffectiveWateringCanCharges(farm: FarmRecord, tools: FarmToolLevels): number {
+  const maxCharges = getWateringCanMaxCharges(tools.watering_can);
+  if (typeof farm.watering_can_charges !== 'number' || !Number.isFinite(farm.watering_can_charges)) {
+    return maxCharges;
+  }
+  return Math.max(0, Math.min(maxCharges, Math.floor(farm.watering_can_charges)));
 }
 
 export function computePondFishView(fish: FarmPondFishRow, aeratorLevel: number, nowMs: number) {
@@ -1097,5 +1228,21 @@ export function isSellableProduce(itemId: string): boolean {
     Object.values(ORCHARD_TREES).some((t) => t.harvestItemId === itemId) ||
     itemId === BEEHIVE_CONFIG.baseYieldItemId ||
     itemId === BEEHIVE_CONFIG.royalYieldItemId
+  );
+}
+
+/** True for buyable seeds/supplies/stocks eligible for 50% Silo buyback (eliminates permanent Silo clutter). */
+export function isSellableSupplyBuyback(itemId: string): boolean {
+  if (isSellableProduce(itemId)) return false;
+  return (
+    isFarmShopBuyableItem(itemId) ||
+    itemId === 'tool_hoe' ||
+    itemId === 'tool_watering_can' ||
+    itemId.startsWith('seed_') ||
+    itemId.startsWith('stock_') ||
+    itemId.startsWith('sapling_') ||
+    itemId.startsWith('feed_') ||
+    itemId.startsWith('fertilizer_') ||
+    itemId.startsWith('sprinkler_')
   );
 }

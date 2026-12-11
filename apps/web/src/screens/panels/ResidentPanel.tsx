@@ -88,6 +88,7 @@ export function ResidentPanel({
   const [message, setMessage] = useState('');
   const [failure, setFailure] = useState('');
   const room = useUi((s) => s.room);
+  const setPanel = useUi((s) => s.setPanel);
   const qc = useQueryClient();
   const ownerId = room.kind === 'apartment' ? (room.ownerId ?? me.id) : me.id;
   const resident = useQuery({
@@ -215,115 +216,26 @@ export function ResidentPanel({
         </div>
       ) : null}
       {tab === 'farm' ? (
-        <div className="stack">
-          <p>Mua giống và thức ăn ở Bác Sáu. Cho ăn một lần, đợi đến kỳ rồi thu sản phẩm vào kho.</p>
-          <div className="resident-grid">
-            {Object.values(ANIMALS)
-              .filter((a) => stock(a.stockItemId) > 0)
-              .map((a) => (
-                <article className="resident-card" key={a.type}>
-                  <h3>{a.name}</h3>
-                  <p>Còn {stock(a.stockItemId)} con giống trong kho.</p>
-                  <Button
-                    disabled={busy}
-                    onClick={() => void act('/api/farm/care', { kind: 'raise', id: a.stockItemId })}
-                  >
-                    Đưa vào chuồng
-                  </Button>
-                </article>
-              ))}
-            {farm.data?.animals.map((a) => {
-              const animalType = a.animalType ?? a.type;
-              const def = Object.values(ANIMALS).find((d) => d.type === animalType);
-              if (!def) return null;
-              const pending = !!a.fedAt && (!a.lastYieldAt || new Date(a.lastYieldAt) < new Date(a.fedAt));
-              const seconds = pending
-                ? Math.max(
-                    0,
-                    Math.ceil(
-                      (new Date(a.fedAt!).getTime() + def.feedIntervalSec * 1000 - Date.now()) / 1000,
-                    ),
-                  )
-                : 0;
-              return (
-                <article className="resident-card" key={a.id}>
-                  <h3>{a.name ?? def.name}</h3>
-                  <p>
-                    {pending
-                      ? seconds
-                        ? `Còn ${seconds} giây đến kỳ ${def.yieldName}.`
-                        : `Đã có ${def.yieldName}.`
-                      : `Cần ${def.feedName} · Có ${stock(def.feedItemId)}`}
-                  </p>
-                  <Button
-                    disabled={busy || (pending ? seconds > 0 : stock(def.feedItemId) < 1)}
-                    onClick={() =>
-                      void act(
-                        pending ? '/api/farm/care' : '/api/farm/animals/feed',
-                        pending
-                          ? { kind: 'collect', id: a.id }
-                          : { animalId: a.id, feedItemId: def.feedItemId },
-                      )
-                    }
-                  >
-                    {pending ? 'Thu sản phẩm' : 'Cho ăn'}
-                  </Button>
-                </article>
-              );
-            })}
+        <div className="stack" style={{ gap: 12 }}>
+          <div className="resident-card" style={{ gap: 10 }}>
+            <h3>🏡 Chuồng Trại &amp; Ao Sen Nông Trại</h3>
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+              Bạn đang nuôi <strong>{farm.data?.animals.length ?? 0} vật nuôi</strong> và{' '}
+              <strong>{farm.data?.pondFishes.length ?? 0} đàn cá/tôm</strong> tại nông trại. Hãy mở bảng
+              Chuồng Trại chuyên dụng để vuốt ve, cho ăn, thu hoạch nhanh hàng loạt hoặc thả giống mới!
+            </p>
+            <div className="row wrap" style={{ gap: 8 }}>
+              <Button variant="primary" onClick={() => setPanel('farm-barn')}>
+                🏡 Mở Chuồng Trại &amp; Ao Sen
+              </Button>
+              <Button variant="secondary" onClick={() => setPanel('farm-shop')}>
+                🛒 Ghé Tiệm Bác Sáu
+              </Button>
+              <Button variant="secondary" onClick={() => setPanel('farm-silo')}>
+                📦 Mở Kho Silo
+              </Button>
+            </div>
           </div>
-          <h3>Ao nhà</h3>
-          <div className="resident-grid">
-            {Object.values(POND_FISHES)
-              .filter((f) => stock(f.fingerlingItemId) > 0)
-              .map((f) => (
-                <article className="resident-card" key={f.species}>
-                  <h3>{f.name}</h3>
-                  <p>Có {stock(f.fingerlingItemId)} con giống.</p>
-                  <Button
-                    disabled={busy}
-                    onClick={() => void act('/api/farm/pond/stock', { fishSpecies: f.species })}
-                  >
-                    Thả vào ao
-                  </Button>
-                </article>
-              ))}
-            {farm.data?.pondFishes.map((f) => {
-              const def = Object.values(POND_FISHES).find((d) => d.species === f.species)!;
-              const seconds = f.fedAt
-                ? Math.max(
-                    0,
-                    Math.ceil(
-                      (new Date(f.fedAt).getTime() + def.growthDurationSec * 1000 - Date.now()) / 1000,
-                    ),
-                  )
-                : 0;
-              return (
-                <article className="resident-card" key={f.id}>
-                  <h3>{def.name}</h3>
-                  <p>
-                    {(f.currentWeightKg ?? f.weightKg ?? 0.1).toFixed(2)} kg ·{' '}
-                    {f.fedAt
-                      ? seconds
-                        ? `Còn ${seconds} giây`
-                        : 'Đến kỳ thu hoạch'
-                      : `Cần ${itemName(def.feedItemIds[0]!)}`}
-                  </p>
-                  <Button
-                    disabled={busy || (f.fedAt ? seconds > 0 : stock(def.feedItemIds[0]!) < 1)}
-                    onClick={() =>
-                      void act('/api/farm/care', { kind: f.fedAt ? 'pond-harvest' : 'pond-feed', id: f.id })
-                    }
-                  >
-                    {f.fedAt ? 'Thu hoạch' : 'Cho ăn'}
-                  </Button>
-                </article>
-              );
-            })}
-          </div>
-          {!farm.data?.pondFishes.length ? (
-            <p className="muted">Ao chưa có cá. Mua cá giống ở Bác Sáu rồi thả tại đây.</p>
-          ) : null}
         </div>
       ) : null}
       {tab === 'kitchen' ? (

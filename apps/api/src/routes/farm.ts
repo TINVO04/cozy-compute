@@ -230,7 +230,7 @@ export function farmRoutes(app: FastifyInstance, ctx: AppContext) {
     return farmService.unlockFarmZone(ctx, user.id, body.zoneId as FarmSubZoneId, key);
   });
 
-  // 11. Install Sprinkler on outdoor plot
+  // 11. Install / Remove Sprinkler on outdoor plot
   app.post('/api/farm/sprinklers/install', async (req) => {
     const user = requireUser(req);
     const key = idem(req.headers as Record<string, unknown>);
@@ -241,6 +241,25 @@ export function farmRoutes(app: FastifyInstance, ctx: AppContext) {
       })
       .parse(req.body);
     return farmService.installSprinkler(ctx, user.id, body.plotIndex, body.tier as SprinklerTier, key);
+  });
+
+  app.post('/api/farm/sprinklers/remove', async (req) => {
+    const user = requireUser(req);
+    const key = optionalIdem(req.headers as Record<string, unknown>);
+    const body = z.object({ plotIndex: plotIndexSchema }).parse(req.body);
+    return farmService.removeSprinkler(ctx, user.id, body.plotIndex, key);
+  });
+
+  // 11b. Watering Can Refill (Ancient Well / Lotus Pond) & 5-Step Beginner Tutorial Claim
+  app.post('/api/farm/watering-can/refill', async (req) => {
+    const user = requireUser(req);
+    return farmService.refillWateringCan(ctx, user.id);
+  });
+
+  app.post('/api/farm/tutorial/claim', async (req) => {
+    const user = requireUser(req);
+    const body = z.object({ step: z.number().int().min(1).max(5) }).parse(req.body);
+    return farmService.claimFarmTutorialStep(ctx, user.id, body.step);
   });
 
   // 12. Orchard Trees & Beehives (both unified /orchard/* and /beehives/* aliases)
@@ -278,6 +297,24 @@ export function farmRoutes(app: FastifyInstance, ctx: AppContext) {
       .parse(req.body);
     const normalizedKind = body.kind === 'beehive' ? 'beehive' : 'orchard_tree';
     return farmService.harvestOrchardOrBeehive(
+      ctx,
+      user.id,
+      { kind: normalizedKind, slotIndex: body.slotIndex },
+      key,
+    );
+  });
+
+  app.post('/api/farm/orchard/remove', async (req) => {
+    const user = requireUser(req);
+    const key = optionalIdem(req.headers as Record<string, unknown>);
+    const body = z
+      .object({
+        slotIndex: z.number().int().min(0).max(15),
+        kind: z.enum(['orchard', 'orchard_tree', 'beehive']).optional(),
+      })
+      .parse(req.body);
+    const normalizedKind = body.kind === 'beehive' ? 'beehive' : 'orchard_tree';
+    return farmService.removeOrchardTree(
       ctx,
       user.id,
       { kind: normalizedKind, slotIndex: body.slotIndex },
@@ -394,6 +431,13 @@ export function farmRoutes(app: FastifyInstance, ctx: AppContext) {
     );
   });
 
+  app.post('/api/farm/animals/sell', async (req) => {
+    const user = requireUser(req);
+    const key = idem(req.headers as Record<string, unknown>);
+    const body = z.object({ animalId: z.string().uuid() }).parse(req.body);
+    return farmService.sellAnimal(ctx, user.id, body.animalId, key);
+  });
+
   // 16. Aquaculture Pond: Stock, Feed, Harvest
   app.post('/api/farm/pond/stock', async (req) => {
     const user = requireUser(req);
@@ -466,6 +510,12 @@ export function farmRoutes(app: FastifyInstance, ctx: AppContext) {
     const key = idem(req.headers as Record<string, unknown>);
     const body = z.object({ orderId: z.string().uuid() }).parse(req.body);
     return farmService.fulfillFarmOrder(ctx, user.id, body.orderId, key);
+  });
+
+  app.post('/api/farm/orders/reroll', async (req) => {
+    const user = requireUser(req);
+    const key = idem(req.headers as Record<string, unknown>);
+    return farmService.rerollFarmOrders(ctx, user.id, key);
   });
 
   app.post('/api/farm/shipping/ship', async (req) => {
@@ -651,6 +701,11 @@ export function farmRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireUser(req);
     const key = idem(req.headers as Record<string, unknown>);
     return farmService.syncFarmHelpers(ctx, user.id, key);
+  });
+
+  app.post('/api/farm/helpers/dismiss-report', async (req) => {
+    const user = requireUser(req);
+    return farmService.dismissOfflineHelperReport(ctx, user.id);
   });
 
   // 22. Farm 3.0 Floating Market Wharf: Merchant Boats, Surge Sell, Supply Quotas & Shipments

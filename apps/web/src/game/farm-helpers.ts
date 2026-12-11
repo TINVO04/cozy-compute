@@ -1,6 +1,9 @@
 import {
   FARM_HELPERS,
   TILE,
+  getAnyFarmPlotRect,
+  getFarmPlotMapKind,
+  helperScopeMatchesMap,
   type FarmHelperId,
   type FarmHelperState,
   type FarmMapKind,
@@ -112,6 +115,7 @@ interface ActiveHelperActor {
   facing: 0 | 1 | 2 | 3;
   isActive: boolean;
   tier: number;
+  overrideGoal?: { x: number; y: number } | null;
 }
 
 export function preloadFarmHelperAssets(scene: Phaser.Scene): void {
@@ -293,35 +297,14 @@ export class FarmHelperVisualManager {
       }
     }
 
-    // 2. Sync Human Farm Helpers
+    // 2. Sync Human Farm Helpers (strictly authentic to snapshot.helpers, fixing 'valley' <-> 'farm_valley' scope!)
     const desired = new Map<HumanHelperId, FarmHelperState>();
     if (snapshot?.helpers) {
       for (const h of snapshot.helpers) {
         if (h.helperId === 'ai_scarecrow') continue;
-        const scopeMatches = h.assignedScope === 'all' || h.assignedScope === this.mapKind;
-        if (scopeMatches) {
+        if (helperScopeMatchesMap(h.assignedScope, this.mapKind)) {
           desired.set(h.helperId, h);
         }
-      }
-    } else if (this.mapKind === 'farm_valley') {
-      // Standalone fixture preview showcase: show 3 lively patrolling helpers!
-      const nowIso = new Date().toISOString();
-      const expIso = new Date(Date.now() + 3600_000).toISOString();
-      for (const hid of ['helper_waterer', 'helper_harvester', 'helper_botanist'] as const) {
-        desired.set(hid, {
-          helperId: hid,
-          tier: 2,
-          assignedScope: 'all',
-          replantSeedId: null,
-          isActive: true,
-          energy: 100,
-          maxEnergy: 140,
-          hiredAt: nowIso,
-          contractExpiresAt: expIso,
-          lastRunAt: nowIso,
-          tasksCompleted: 12,
-          isExpired: false,
-        });
       }
     }
 
@@ -385,6 +368,7 @@ export class FarmHelperVisualManager {
         ? this.scene.add
             .image(Math.round(startPos.x), Math.round(startPos.y - 60), 'farm:icons', 17)
             .setOrigin(0.5, 1)
+            .setScale(0.45)
             .setDepth(Math.round(startPos.y) + 24)
             .setVisible(working)
         : null;
@@ -493,6 +477,37 @@ export class FarmHelperVisualManager {
     useFarmUi.getState().setHelperMarkers(markers);
   }
 
+  /** Sends a live hired helper walking directly toward a real DB-worked plot when online tick executes! */
+  dispatchRealWork(helperId?: FarmHelperId, plotIndices?: number[]): void {
+    if (this.destroyed || !this.scene.sys?.isActive()) return;
+    const validPlots = (plotIndices ?? []).filter((idx) => getFarmPlotMapKind(idx) === this.mapKind);
+    const targetRect = validPlots.length > 0 ? getAnyFarmPlotRect(validPlots[0]!) : null;
+    const goal = targetRect
+      ? { x: targetRect.x + targetRect.w / 2, y: targetRect.y + targetRect.h + 6 }
+      : null;
+
+    if (helperId && helperId !== 'ai_scarecrow') {
+      const actor = this.actors.get(helperId);
+      if (actor && actor.isActive) {
+        if (goal) actor.overrideGoal = goal;
+        actor.state = 'walk';
+      }
+      return;
+    }
+    if (goal) {
+      for (const actor of this.actors.values()) {
+        if (
+          actor.isActive &&
+          (actor.helperId === 'helper_waterer' || actor.helperId === 'helper_harvester')
+        ) {
+          actor.overrideGoal = goal;
+          actor.state = 'walk';
+          break;
+        }
+      }
+    }
+  }
+
   update(time: number, delta: number): void {
     if (!this.scene.sys?.isActive()) return;
     const reduced = useUi.getState().reducedMotion;
@@ -509,21 +524,24 @@ export class FarmHelperVisualManager {
 
       if (actor.state === 'work') {
         if (time >= actor.workUntilMs) {
+          actor.overrideGoal = null;
           actor.waypointIndex = (actor.waypointIndex + 1) % actor.route.length;
           actor.state = 'walk';
         }
       } else if (actor.state === 'walk') {
-        const wp = actor.route[actor.waypointIndex]!;
+        const wp = actor.overrideGoal
+          ? { x: actor.overrideGoal.x, y: actor.overrideGoal.y, workFacing: 3 as const }
+          : actor.route[actor.waypointIndex]!;
         const dx = wp.x - actor.sprite.x;
         const dy = wp.y - actor.sprite.y;
         const dist = Math.hypot(dx, dy);
-        const speed = 50 + actor.tier * 8;
+        const speed = (actor.overrideGoal ? 74 : 50) + actor.tier * 8;
 
-        if (dist <= 4) {
+        if (dist <= 6) {
           actor.sprite.setPosition(Math.round(wp.x), Math.round(wp.y));
           actor.facing = wp.workFacing;
           actor.state = 'work';
-          actor.workUntilMs = time + 2600 + (actor.waypointIndex % 3) * 450;
+          actor.workUntilMs = time + 2400 + (actor.waypointIndex % 3) * 400;
           this.playActorAnim(actor, 'work');
         } else {
           const step = Math.min(dist, speed * dt);

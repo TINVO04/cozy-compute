@@ -9,7 +9,7 @@ import { HorrorRoom } from './rooms/horror.js';
 import { ComGaRoom } from './rooms/comga.js';
 import { CyberNetRoom } from './rooms/cybernet.js';
 import { FarmRoom } from './rooms/farm.js';
-import { BaseFarmRoom } from './rooms/farm-base.js';
+import { BaseFarmRoom, invalidatePublicFarmAccessCache } from './rooms/farm-base.js';
 import { FarmValleyRoom } from './rooms/farm-valley.js';
 import { BidaRoom } from './rooms/bida.js';
 import { OceanRoom } from './rooms/ocean.js';
@@ -227,13 +227,23 @@ sub.on('message', async (channel, raw) => {
       }
       return;
     }
-    const msg = JSON.parse(raw) as {
+    const msg = JSON.parse(raw) as Record<string, unknown> & {
       userId?: string;
       ownerId?: string;
+      privacyChanged?: boolean;
       appearance?: unknown;
       statusText?: string;
       reason?: string;
     };
+    const msgKind = typeof msg.kind === 'string' ? msg.kind : undefined;
+    // Always invalidate public farm access cache unconditionally even if no FarmRoom is active on this node.
+    if (
+      channel === 'farm:updated' &&
+      msg.ownerId &&
+      (msg.privacyChanged || msgKind === 'settings' || msgKind === 'privacy' || msgKind === 'tractor')
+    ) {
+      invalidatePublicFarmAccessCache(msg.ownerId);
+    }
     const rooms = await matchMaker.query({});
     for (const cached of rooms) {
       const room = matchMaker.getLocalRoomById(cached.roomId) as unknown as BaseRoom | undefined;
