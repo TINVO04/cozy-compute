@@ -7,7 +7,7 @@ import { appendDevCacheBust } from './FloorBuilder';
 const FpsTouchControls = lazy(() => import('../components/mobile/FpsTouchControls'));
 import { TourEngine } from './TourEngine';
 import { TourHud } from './TourHud';
-import { getTourBackLabel } from './tour-bridge';
+import { getTourBackLabel, resolveTourManifestUrl } from './tour-bridge';
 import {
   parseTourManifest,
   resolveInitialTourTarget,
@@ -15,8 +15,6 @@ import {
   type TourTelemetry,
 } from './tour-types';
 import './tour.css';
-
-const MANIFEST_URL = '/tour/manifest.json';
 
 function createInitialTelemetry(
   manifest: TourManifest,
@@ -45,6 +43,7 @@ function createInitialTelemetry(
     cameraPitch: spawn.pitch,
     loadedFloors: [],
     pointerLocked: false,
+    activePortal: null,
   };
 }
 
@@ -65,6 +64,7 @@ export default function TourScreen() {
   const [showWelcome, setShowWelcome] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [floorLoading, setFloorLoading] = useState(false);
+  const [transitionLabel, setTransitionLabel] = useState<string | null>(null);
   const touchControlsActive = useDevice((s) => s.touchControlsActive);
 
   const urlParams = useMemo(() => {
@@ -77,6 +77,10 @@ export default function TourScreen() {
   }, [location.search]);
 
   const backLabel = useMemo(() => getTourBackLabel(location.search), [location.search]);
+  const manifestUrl = useMemo(
+    () => resolveTourManifestUrl(location.pathname, location.search),
+    [location.pathname, location.search],
+  );
 
   // Load purely static client-side manifest JSON (zero backend API calls)
   useEffect(() => {
@@ -86,7 +90,7 @@ export default function TourScreen() {
     setLoadError(null);
     setManifest(null);
 
-    const manifestFetchUrl = appendDevCacheBust(MANIFEST_URL, bust);
+    const manifestFetchUrl = appendDevCacheBust(manifestUrl, bust);
     const fetchOpts: RequestInit = import.meta.env.DEV
       ? { signal: controller.signal, cache: 'no-store' }
       : { signal: controller.signal };
@@ -115,7 +119,7 @@ export default function TourScreen() {
       });
 
     return () => controller.abort();
-  }, [reloadToken, urlParams.initialFloorId, urlParams.initialRoomId]);
+  }, [manifestUrl, reloadToken, urlParams.initialFloorId, urlParams.initialRoomId]);
 
   // Mount & cleanly dispose Three.js engine when manifest is ready
   useEffect(() => {
@@ -147,6 +151,9 @@ export default function TourScreen() {
         },
         onFloorLoadingChange: (loading) => {
           setFloorLoading(loading);
+        },
+        onTransitionChange: (label) => {
+          setTransitionLabel(label);
         },
         onProgrammaticNavigate: () => {
           setShowWelcome(false);
@@ -204,6 +211,24 @@ export default function TourScreen() {
     setMenuOpen(false);
     setShowWelcome(false);
     void engineRef.current?.teleportToRoom(floorId, roomId);
+  }, []);
+
+  const handleSelectFloor = useCallback((floorId: string) => {
+    setMenuOpen(false);
+    setShowWelcome(false);
+    void engineRef.current?.teleportToFloor(floorId);
+  }, []);
+
+  const handleTriggerPortal = useCallback(() => {
+    setShowWelcome(false);
+    setMenuOpen(false);
+    void engineRef.current?.triggerActivePortal();
+  }, []);
+
+  const handleExitToCampus = useCallback(() => {
+    setShowWelcome(false);
+    setMenuOpen(false);
+    void engineRef.current?.exitToDefaultFloor();
   }, []);
 
   const handleBackToGame = useCallback(() => {
@@ -269,11 +294,16 @@ export default function TourScreen() {
         menuOpen={menuOpen}
         debugMode={urlParams.debugMode}
         floorLoading={floorLoading}
+        transitionLabel={transitionLabel}
+        touchControlsActive={touchControlsActive}
         backLabel={backLabel}
         onStartTour={handleStartTour}
         onToggleMenu={handleToggleMenu}
         onCloseMenu={handleCloseMenu}
         onSelectRoom={handleSelectRoom}
+        onSelectFloor={handleSelectFloor}
+        onTriggerPortal={handleTriggerPortal}
+        onExitToCampus={handleExitToCampus}
         onBackToGame={handleBackToGame}
       />
 

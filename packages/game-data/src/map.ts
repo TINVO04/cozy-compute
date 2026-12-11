@@ -819,8 +819,8 @@ export const FARM_MAP_ROWS = FARM_ROWS;
 export const FARM_MAP_WIDTH = FARM_WIDTH;
 export const FARM_MAP_HEIGHT = FARM_HEIGHT;
 
-/** Player spawns and portal transition targets (zero portal-bounce spacing) */
-export const FARM_SPAWN = { x: 4.5 * TILE, y: 16.5 * TILE };
+/** Player spawns and portal transition targets (zero portal-bounce spacing; central crossroads puts starter plots & Bác Sáu immediately in view) */
+export const FARM_SPAWN = { x: 28 * TILE, y: 17.5 * TILE };
 export const FARM_GATE_EXIT = { x: 1 * TILE, y: 16.5 * TILE };
 export const TOWN_FARM_PORTAL_SPAWN = { x: 2 * TILE, y: 11 * TILE };
 export const FARM_GATE_PORTAL: Rect = t(0, 15, 2, 3);
@@ -1317,11 +1317,10 @@ export const FARM_BLOCKERS: Rect[] = [
   { x: 30 * TILE, y: 24 * TILE - 8, w: 5 * TILE, h: 8 }, // South-west glass wall
   { x: 39 * TILE, y: 24 * TILE - 8, w: 5 * TILE, h: 8 }, // South-east glass wall
 
-  // Scenic garden props (footprint-only)
+  // Scenic garden props (footprint-only; parked tractor uses dynamic FarmTractorWorldSystem position)
   FARM_GARDEN.well,
   FARM_GARDEN.bench,
   FARM_GARDEN.flowerCart,
-  FARM_GARDEN.tractor,
   ...FARM_GARDEN.pergolaPosts,
 
   // Woodland perimeter & accent tree trunks (16x12px footprint-only)

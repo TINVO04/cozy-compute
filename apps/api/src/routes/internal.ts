@@ -9,6 +9,7 @@ import { raiseFlag } from '../services/abuse.js';
 import { resolvedAppearance } from '../services/players.js';
 import { caveTransaction } from '../services/cave.js';
 import { abandonHorrorRun, completeHorrorRun, startHorrorRun } from '../services/horror.js';
+import { runAutoFarmHelpers } from '../services/farm-helpers.js';
 import { enforceRateLimit, recordSecurityEvent, resolveClientIp } from '../services/security.js';
 import { timingSafeStringEqual } from '../services/text-sanitize.js';
 
@@ -248,6 +249,7 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
     const accessRes = await ctx.db.query<{
       display_name: string | null;
       farm_id: string | null;
+      farm_level: number | null;
       is_public: boolean | null;
       access_version: string | null;
       tractor_tier: number | null;
@@ -255,6 +257,7 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
     }>(
       `SELECT p.display_name,
               f.id AS farm_id,
+              f.farm_level,
               f.is_public,
               f.access_version,
               t.tier AS tractor_tier,
@@ -268,17 +271,26 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
     const row = accessRes.rows[0];
     const ownerName = row?.display_name ?? undefined;
     const hasFarm = Boolean(row?.farm_id);
+    const farmLevel = Math.max(1, Number(row?.farm_level ?? 1));
     const tractorTier = Number(row?.tractor_tier ?? 0);
     const tractorFuel = Number(row?.tractor_fuel ?? 0);
 
     if (b.ownerId === b.visitorId) {
-      return { allowed: true, isOwner: true, ownerName, tractorTier, tractorFuel };
+      return { allowed: true, isOwner: true, ownerName, farmLevel, tractorTier, tractorFuel };
     }
 
     if (!hasFarm) return { allowed: false, isOwner: false };
 
     if (row?.is_public) {
-      return { allowed: true, isOwner: false, ownerName, tractorTier };
+      return { allowed: true, isOwner: false, ownerName, farmLevel, tractorTier };
+    }
+
+    // Check persistent Redis visitor PIN grant (survives browser reloads & valley travel!)
+    if (row?.access_version) {
+      const grantedVersion = await ctx.redis.get(`farm:grant:${b.ownerId}:${b.visitorId}`);
+      if (grantedVersion && grantedVersion === row.access_version) {
+        return { allowed: true, isOwner: false, ownerName, farmLevel, tractorTier };
+      }
     }
 
     if (b.farmToken) {
@@ -292,7 +304,7 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
             row?.access_version !== null &&
             parsed.farmVersion === row?.access_version
           ) {
-            return { allowed: true, isOwner: false, ownerName, tractorTier };
+            return { allowed: true, isOwner: false, ownerName, farmLevel, tractorTier };
           }
         } catch {
           // ignore
@@ -301,5 +313,11 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
     }
 
     return { allowed: false, isOwner: false };
+  });
+
+  app.post('/internal/farm-helpers-tick', async (req, reply) => {
+    await requireInternal(req, reply, ctx);
+    const b = z.object({ ownerId: z.string().uuid() }).parse(req.body);
+    return runAutoFarmHelpers(ctx, b.ownerId, { source: 'online_tick' });
   });
 }

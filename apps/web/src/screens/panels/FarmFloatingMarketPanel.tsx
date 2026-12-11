@@ -2,6 +2,7 @@ import {
   calculateFloatingMarketSellPrice,
   CROP_QUALITIES,
   CROPS,
+  FARM_VALLEY_REQUIRED_LEVEL,
   getFloatingMarketSchedule,
   type CropQuality,
   type FloatingMarketDockedBoatState,
@@ -60,6 +61,10 @@ export function FarmFloatingMarketPanel({
   const [tab, setTab] = useState<MarketTab>('trade');
   const [selectedBoatId, setSelectedBoatId] = useState<MerchantBoatId | null>(initialBoatId);
   const [showAllBoatSupplies, setShowAllBoatSupplies] = useState(false);
+
+  useEffect(() => {
+    if (initialBoatId) setSelectedBoatId(initialBoatId);
+  }, [initialBoatId]);
   const [sellQtys, setSellQtys] = useState<Record<string, number>>({});
   const [buyQtys, setBuyQtys] = useState<Record<string, number>>({});
 
@@ -98,6 +103,7 @@ export function FarmFloatingMarketPanel({
   const departsInSec = Math.max(0, Math.ceil((Date.parse(market.departsAt) - now) / 1000));
   const departingSoon = departsInSec > 0 && departsInSec <= 180;
   const farmLevel = snapshot?.farm.level ?? 1;
+  const marketLocked = farmLevel < FARM_VALLEY_REQUIRED_LEVEL;
   const warehouseItems = useMemo(() => snapshot?.warehouse.items ?? [], [snapshot?.warehouse.items]);
 
   const cropBySeedId = useMemo(() => new Map(Object.values(CROPS).map((c) => [c.seedItemId, c])), []);
@@ -299,6 +305,14 @@ export function FarmFloatingMarketPanel({
       >
         {(snapLoading && !snapshot) || (marketLoading && !marketData && !snapshot) ? (
           <LoadingState rows={4} />
+        ) : marketLocked ? (
+          <div className="sdv-empty" style={{ padding: 24 }}>
+            <strong>🔒 Cảng Chợ Nổi mở khóa từ Nông Trại Lv.{FARM_VALLEY_REQUIRED_LEVEL}</strong>
+            <span style={{ fontSize: 12.5 }}>
+              Hiện tại nông trại của bạn đang ở <strong>Lv.{farmLevel}</strong>. Hãy canh tác, hoàn thành Sổ
+              Tay Tân Thủ &amp; giao đơn hàng tại Nông Trại Chính để mở khóa Thung Lũng Hoa &amp; Chợ Nổi!
+            </span>
+          </div>
         ) : tab === 'trade' && activeBoat ? (
           <>
             <div className="sdv-potion-bar">
@@ -689,6 +703,20 @@ export function FarmFloatingMarketPanel({
       ) : (
         <div className="stack" style={{ gap: 14 }}>
           {/* Wharf Header Banner + Departure Timer */}
+          {marketLocked ? (
+            <div
+              className="farm-card is-locked"
+              style={{ alignItems: 'center', textAlign: 'center', padding: 18 }}
+            >
+              <strong style={{ fontSize: 15 }}>
+                🔒 Cảng Chợ Nổi Giao Thương mở khóa ở Nông Trại Lv.{FARM_VALLEY_REQUIRED_LEVEL}
+              </strong>
+              <p className="muted" style={{ fontSize: 13 }}>
+                Nông trại của bạn hiện đang ở <strong>Lv.{farmLevel}</strong>. Hãy trồng trọt, chăm vật nuôi
+                và giao đơn hàng để lên Lv.{FARM_VALLEY_REQUIRED_LEVEL} rồi ghé Thung Lũng Hoa &amp; Chợ Nổi!
+              </p>
+            </div>
+          ) : null}
           <div className="farm-modal-banner" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
             <div className="row" style={{ gap: 10 }}>
               <div className="farm-modal-avatar" aria-hidden>

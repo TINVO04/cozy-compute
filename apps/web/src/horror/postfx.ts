@@ -57,23 +57,38 @@ float bayer4(vec2 fragCoord) {
   return 5.0 / 16.0;
 }
 
+vec3 acesFilmic(vec3 x) {
+  float a = 2.51;
+  float b = 0.03;
+  float c = 2.43;
+  float d = 0.59;
+  float e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+
 void main() {
   vec2 uv = vUv;
 
-  // Proximity chromatic aberration (stronger during chase or jumpscare)
-  float ca = (0.0012 + uTension * 0.0055 + uFlash * 0.009) * (1.0 - uReducedFlashing * 0.65);
+  // Proximity chromatic aberration (ultra-clean at rest for razor-sharp visuals; ramps during chase/jumpscare)
+  float ca = (0.00025 + uTension * 0.0052 + uFlash * 0.0085) * (1.0 - uReducedFlashing * 0.65);
   vec2 dir = uv - vec2(0.5);
   vec3 col;
   col.r = texture2D(tDiffuse, uv + dir * ca).r;
   col.g = texture2D(tDiffuse, uv).g;
   col.b = texture2D(tDiffuse, uv - dir * ca).b;
 
+  // Smooth HDR ACES filmic highlight rolloff + calibrated shadow detail curve in Realistic mode
+  if (uPs1Mode < 0.5) {
+    col = acesFilmic(max(col, vec3(0.0)) * 1.12);
+    col = pow(col, vec3(0.86));
+  }
+
   // Cold psychological horror color grade (slight teal-slate shadows, desaturated midtones)
   float luma = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(col, vec3(luma) * vec3(0.86, 0.94, 1.04), 0.26);
+  col = mix(col, vec3(luma) * vec3(0.88, 0.95, 1.04), 0.22);
 
-  // Subtle film grain
-  float grain = (hash12(gl_FragCoord.xy + fract(uTime) * 100.0) - 0.5) * (0.042 + uTension * 0.035);
+  // Subtle film grain (removes any residual 8-bit backbuffer banding in dark gradients)
+  float grain = (hash12(gl_FragCoord.xy + fract(uTime) * 100.0) - 0.5) * (0.026 + uTension * 0.032);
   col += grain;
 
   // PS1 mode: Bayer 4x4 ordered dithering + 24-level color quantization
@@ -172,17 +187,19 @@ export class HorrorPostFx {
   }
 
   private createTarget(): THREE.WebGLRenderTarget {
-    const baseScale = this.preset === 'ps1' ? 0.34 : 0.82;
-    const scale = this.preset === 'ps1' ? baseScale : baseScale * this.adaptiveMult;
-    const tw = Math.max(240, Math.round(this.viewportW * scale));
-    const th = Math.max(160, Math.round(this.viewportH * scale));
-    const filter = this.preset === 'ps1' ? THREE.NearestFilter : THREE.LinearFilter;
+    const isPs1 = this.preset === 'ps1';
+    const dpr = isPs1 ? 1 : this.renderer.getPixelRatio();
+    const scale = isPs1 ? 0.34 : 1.0 * this.adaptiveMult;
+    const tw = Math.max(240, Math.round(this.viewportW * dpr * scale));
+    const th = Math.max(160, Math.round(this.viewportH * dpr * scale));
+    const filter = isPs1 ? THREE.NearestFilter : THREE.LinearFilter;
     return new THREE.WebGLRenderTarget(tw, th, {
       minFilter: filter,
       magFilter: filter,
       format: THREE.RGBAFormat,
-      type: THREE.UnsignedByteType,
+      type: isPs1 ? THREE.UnsignedByteType : THREE.HalfFloatType,
       depthBuffer: true,
+      samples: isPs1 ? 0 : 4,
     });
   }
 
@@ -244,6 +261,10 @@ export class HorrorPostFx {
 
     this.renderer.setRenderTarget(this.renderTarget);
     this.renderer.render(scene, camera);
+    this.renderer.setRenderTarget(null);
+    this.renderer.render(this.postScene, this.postCamera);
+
+    // Render first-person 3D phone viewmodel directly onto native-DPR backbuffer for razor-sharp Vietnamese text
     if (params.overlay) {
       const prevAutoClear = this.renderer.autoClear;
       this.renderer.autoClear = false;
@@ -251,8 +272,6 @@ export class HorrorPostFx {
       this.renderer.render(params.overlay.scene, params.overlay.camera);
       this.renderer.autoClear = prevAutoClear;
     }
-    this.renderer.setRenderTarget(null);
-    this.renderer.render(this.postScene, this.postCamera);
   }
 
   public dispose(): void {

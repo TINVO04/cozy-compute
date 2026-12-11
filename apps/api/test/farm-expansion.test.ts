@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import {
   ARTISAN_RECIPES,
   BEEHIVE_CONFIG,
+  calculateFarmSellPrice,
+  CROPS,
   FARM_COOP_FAME_DAILY_CAP,
+  getFarmItemMeta,
   ORCHARD_TREES,
   POND_FISHES,
   TOTAL_FARM_PLOTS,
@@ -101,14 +104,23 @@ describe('Expanded Cozy Farm System & Anti-Cheat Suite', () => {
     expect(gh.status).toBe(200);
     expect(gh.body.freePlotIndices).toEqual([48, 49, 50, 51]);
 
-    // Buy golden lotus seed -> rejected outdoors on plot 0, accepted inside greenhouse plot 48
+    // Buy golden lotus seed -> rejected outdoors on plot 0, rejected on untilled plot 48, accepted after till!
     await post(owner.token, '/api/farm/shop/buy', { itemId: 'seed_golden_lotus', quantity: 2 });
+    await post(owner.token, '/api/farm/plots/till', { plotIndex: 0 });
     const outdoorLotus = await post(owner.token, '/api/farm/plots/plant', {
       plotIndex: 0,
       seedItemId: 'seed_golden_lotus',
     });
     expect(outdoorLotus.status).toBe(400);
 
+    const untilledLotus = await post(owner.token, '/api/farm/plots/plant', {
+      plotIndex: 48,
+      seedItemId: 'seed_golden_lotus',
+    });
+    expect(untilledLotus.status).toBe(400);
+    expect(untilledLotus.body.error.code).toBe('plot_not_tilled');
+
+    await post(owner.token, '/api/farm/plots/till', { plotIndex: 48 });
     const indoorLotus = await post(owner.token, '/api/farm/plots/plant', {
       plotIndex: 48,
       seedItemId: 'seed_golden_lotus',
@@ -138,8 +150,8 @@ describe('Expanded Cozy Farm System & Anti-Cheat Suite', () => {
     const aoeFail = await post(owner.token, '/api/farm/plots/till', { plotIndices: [1, 2] });
     expect(aoeFail.status).toBe(400);
 
-    // Buy tool_hoe voucher and upgrade Hoe to Lv2 -> voucher discounts cost!
-    await post(owner.token, '/api/farm/shop/buy', { itemId: 'tool_hoe', quantity: 1 });
+    // Seed legacy tool_hoe voucher in Silo and upgrade Hoe to Lv2 -> voucher discounts cost!
+    await seedWarehouse(owner.id, [{ itemId: 'tool_hoe', quantity: 1, category: 'supply' }]);
     const upHoe = await post(owner.token, '/api/farm/upgrades/tool', { toolId: 'hoe' });
     expect(upHoe.status).toBe(200);
     expect(upHoe.body.newTier).toBe(2);
@@ -150,10 +162,15 @@ describe('Expanded Cozy Farm System & Anti-Cheat Suite', () => {
     expect(aoeOk.status).toBe(200);
     expect(aoeOk.body.newlyTilled).toEqual([1, 2, 3]);
 
-    // Install basic sprinkler on plot 1 -> auto-hydrates plots 0, 1, 2
+    // Install basic sprinkler on plot 1 -> auto-hydrates plots 0, 1, 2; can also remove & reinstall cleanly!
+    await post(owner.token, '/api/farm/shop/buy', { itemId: 'sprinkler_basic', quantity: 1 });
     const spr = await post(owner.token, '/api/farm/sprinklers/install', { plotIndex: 1, tier: 1 });
     expect(spr.status).toBe(200);
     expect(spr.body.coveredPlots).toEqual([0, 1, 2]);
+    const sprRemove = await post(owner.token, '/api/farm/sprinklers/remove', { plotIndex: 1 });
+    expect(sprRemove.status).toBe(200);
+    const sprReinstall = await post(owner.token, '/api/farm/sprinklers/install', { plotIndex: 1, tier: 1 });
+    expect(sprReinstall.status).toBe(200);
 
     // Plant rice with golden fertilizer, force prismatic roll via rngQueue
     await post(owner.token, '/api/farm/shop/buy', { itemId: 'seed_rice', quantity: 1 });
@@ -206,9 +223,11 @@ describe('Expanded Cozy Farm System & Anti-Cheat Suite', () => {
     const h2 = await post(owner.token, '/api/farm/orchard/harvest', { slotIndex: 0 });
     expect(h2.status).toBe(200);
 
-    // Beehive synergy: plant 2 sunflowers -> bloom -> beehive produces yield_royal_honey
+    // Beehive synergy: till & plant 2 sunflowers -> bloom -> beehive produces yield_royal_honey
     await post(owner.token, '/api/farm/shop/buy', { itemId: 'supply_beehive', quantity: 1 });
     await post(owner.token, '/api/farm/shop/buy', { itemId: 'seed_sunflower', quantity: 2 });
+    await post(owner.token, '/api/farm/plots/till', { plotIndex: 0 });
+    await post(owner.token, '/api/farm/plots/till', { plotIndex: 1 });
     await post(owner.token, '/api/farm/plots/plant', { plotIndex: 0, seedItemId: 'seed_sunflower' });
     await post(owner.token, '/api/farm/plots/plant', { plotIndex: 1, seedItemId: 'seed_sunflower' });
     const hiveRes = await post(owner.token, '/api/farm/orchard/plant', { kind: 'beehive', slotIndex: 0 });
@@ -219,6 +238,15 @@ describe('Expanded Cozy Farm System & Anti-Cheat Suite', () => {
     expect(honeyRes.status).toBe(200);
     expect(honeyRes.body.synergyActive).toBe(true);
     expect(honeyRes.body.harvestedItem).toBe('yield_royal_honey');
+
+    // Soft-lock fix: owner can chop down an orchard tree and remove a beehive back to Silo!
+    const chopRes = await post(owner.token, '/api/farm/orchard/remove', {
+      kind: 'orchard_tree',
+      slotIndex: 0,
+    });
+    expect(chopRes.status).toBe(200);
+    const removeHive = await post(owner.token, '/api/farm/orchard/remove', { kind: 'beehive', slotIndex: 0 });
+    expect(removeHive.status).toBe(200);
   });
 
   it('supports livestock petting, coop capacity upgrades, waterwheel aerator, and artisan processing queue', async () => {
@@ -235,10 +263,17 @@ describe('Expanded Cozy Farm System & Anti-Cheat Suite', () => {
     const petCooldown = await post(owner.token, '/api/farm/animals/pet', { animalId: chicken.id });
     expect(petCooldown.status).toBe(400);
 
-    // Coop capacity Lv1 = 6 poultry (1 starter + 5 bought = 6; 7th fails until coop Lv2)
-    for (let i = 0; i < 5; i++) {
+    // Coop capacity Lv1 = 6 poultry (2 starter chickens + 4 bought = 6; 7th fails until coop Lv2)
+    for (let i = 0; i < 4; i++) {
       expect((await post(owner.token, '/api/farm/animals/buy', { animalType: 'chicken' })).status).toBe(200);
     }
+    expect((await post(owner.token, '/api/farm/animals/buy', { animalType: 'duck' })).status).toBe(400);
+
+    // Soft-lock fix: selling an animal refunds 60% & frees coop slot
+    const sellChicken = await post(owner.token, '/api/farm/animals/sell', { animalId: chicken.id });
+    expect(sellChicken.status).toBe(200);
+    expect(sellChicken.body.coinEarned).toBeGreaterThan(0);
+    expect((await post(owner.token, '/api/farm/animals/buy', { animalType: 'chicken' })).status).toBe(200);
     expect((await post(owner.token, '/api/farm/animals/buy', { animalType: 'duck' })).status).toBe(400);
 
     const upCoop = await post(owner.token, '/api/farm/upgrades/facility', { facilityId: 'coop' });
@@ -364,8 +399,10 @@ describe('Expanded Cozy Farm System & Anti-Cheat Suite', () => {
     });
     expect(shipRes.status).toBe(200);
     expect(shipRes.body.masteryBonusPct).toBe(10);
-    // 2 * round(22 * 3.0 * 1.1) + 1 * round(430 * 1.85 * 1.1) = 2*73 + 875 = 1021
-    expect(shipRes.body.coinEarned).toBe(1021);
+    const expectedShipCoin =
+      calculateFarmSellPrice(CROPS.crop_rice.sellPrice, 2, 'prismatic', 6) +
+      calculateFarmSellPrice(getFarmItemMeta('artisan_cheese')!.sellPrice, 1, 'gold', 6);
+    expect(shipRes.body.coinEarned).toBe(expectedShipCoin);
 
     // 4. Co-op Guest Fame daily cap strictly enforced at 150 Fame/day
     const guestFameBefore = await getProfileFame(guest.id);
@@ -375,6 +412,7 @@ describe('Expanded Cozy Farm System & Anti-Cheat Suite', () => {
     }
     await post(owner.token, '/api/farm/shop/buy', { itemId: 'seed_rice', quantity: 12 });
     for (let idx = 0; idx < 12; idx++) {
+      await post(owner.token, '/api/farm/plots/till', { plotIndex: idx });
       await post(owner.token, '/api/farm/plots/plant', { plotIndex: idx, seedItemId: 'seed_rice' });
     }
     let totalGuestFame = 0;

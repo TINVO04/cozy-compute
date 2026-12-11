@@ -1,11 +1,13 @@
 import {
   CROPS,
   CROP_QUALITIES,
+  FARM_TOOL_TIERS,
   FARM_XP_REWARDS,
   FARM_ZONE_UNLOCKS,
   FERTILIZER_DEFS,
   TRACTOR_FUEL_CONFIG,
   TRACTOR_TIERS,
+  getAnyFarmPlotRect,
   getPlotZoneId,
   isPlotMoist,
   isValleySubZone,
@@ -39,6 +41,7 @@ import {
   recordDiscoveredItem,
   resolveFarmWeatherBuff,
   takeFarmItem,
+  verifyFarmProximity,
   type FarmPlotRow,
   type FarmTractorRow,
   type FarmWarehouseItemRow,
@@ -262,6 +265,12 @@ export async function refuelTractor(
         if (!Number.isInteger(requestedCanisters) || requestedCanisters < 1 || requestedCanisters > 20) {
           throw badRequest('invalid_quantity', 'Số bình nhiên liệu phải từ 1 đến 20.');
         }
+        if (missingFuel < 5) {
+          throw badRequest(
+            'nearly_full',
+            `Bình máy cày gần đầy (chỉ thiếu ${missingFuel}L). Hãy dùng thêm hoặc nạp khẩn cấp bằng Xu để tránh lãng phí bình 30L!`,
+          );
+        }
         const maxNeededCanisters = Math.max(1, Math.ceil(missingFuel / TRACTOR_FUEL_CONFIG.fuelPerCanister));
         const canistersUsed = Math.min(requestedCanisters, maxNeededCanisters);
         await takeFarmItem(tx, farm.id, TRACTOR_FUEL_CONFIG.fuelItemId, canistersUsed);
@@ -400,6 +409,26 @@ export async function sweepTractor(
         throw badRequest(validation.reason, sweepErrorMessage(validation.reason));
       }
 
+      // Server-authoritative spatial proximity + mounted tractor check (using bounding center of sweep plots)
+      let cxSum = 0;
+      let cySum = 0;
+      for (const idx of validation.uniqueIndices) {
+        const r = getAnyFarmPlotRect(idx);
+        cxSum += r.x + r.w / 2;
+        cySum += r.y + r.h / 2;
+      }
+      await verifyFarmProximity(
+        ctx,
+        userId,
+        userId,
+        {
+          mapKind: validation.mapKind,
+          x: cxSum / validation.uniqueIndices.length,
+          y: cySum / validation.uniqueIndices.length,
+        },
+        { maxDistPx: 360, requireDrivingTractor: true },
+      );
+
       const unlockedZones = parseUnlockedZones(farm.unlocked_zones);
       if (!unlockedZones.includes(validation.bedId)) {
         throw badRequest(
@@ -457,9 +486,22 @@ export async function sweepTractor(
         );
         xpEarned = affectedPlots.length * (FARM_XP_REWARDS.till + 1);
       } else if (params.mode === 'water') {
+        const snapshots = new Map<number, number>();
         for (const idx of validation.uniqueIndices) {
           const plot = byIndex.get(idx)!;
-          if (!plot.is_unlocked) {
+          if (!plot.is_unlocked || (!plot.is_tilled && !plot.crop_id)) {
+            skippedPlots.push(idx);
+            continue;
+          }
+          const view = computePlotView(
+            plot,
+            sprinklerMap.get(idx) ?? 0,
+            tools,
+            facilities,
+            weatherBuff,
+            nowMs,
+          );
+          if (view.dto.growthStage === 'mature') {
             skippedPlots.push(idx);
             continue;
           }
@@ -472,21 +514,31 @@ export async function sweepTractor(
           if (alreadyMoist) {
             skippedPlots.push(idx);
           } else {
+            if (plot.crop_id && plot.planted_at) {
+              snapshots.set(idx, view.accumulatedBaseSec);
+            }
             affectedPlots.push(idx);
           }
         }
         if (affectedPlots.length === 0) {
-          throw badRequest('no_eligible_plots', 'Các ô đất trong tầm quét đều đã đủ độ ẩm.');
+          throw badRequest(
+            'no_eligible_plots',
+            'Không có ô đất đã cuốc/đang lớn nào cần tưới trong tầm quét.',
+          );
         }
-        await tx.query(
-          `UPDATE farm_plots
-              SET watered_at = $3,
-                  is_tilled = true,
-                  last_watered_by = $4,
-                  updated_at = $3
-            WHERE farm_id = $1 AND plot_index = ANY($2::smallint[])`,
-          [farm.id, affectedPlots, now, userId],
-        );
+        for (const idx of affectedPlots) {
+          const acc = snapshots.get(idx);
+          await tx.query(
+            `UPDATE farm_plots
+                SET watered_at = $3,
+                    last_watered_by = $4,
+                    growth_accumulated_sec = COALESCE($5, growth_accumulated_sec),
+                    growth_updated_at = CASE WHEN $5 IS NOT NULL THEN $3 ELSE growth_updated_at END,
+                    updated_at = $3
+              WHERE farm_id = $1 AND plot_index = $2`,
+            [farm.id, idx, now, userId, acc ?? null],
+          );
+        }
         xpEarned = affectedPlots.length * FARM_XP_REWARDS.water;
       } else if (params.mode === 'plant') {
         if (!params.seedItemId) {
@@ -508,16 +560,26 @@ export async function sweepTractor(
         }
 
         const candidatePlots: number[] = [];
+        let hasUntilledEmpty = false;
         for (const idx of validation.uniqueIndices) {
           const plot = byIndex.get(idx)!;
           if (!plot.is_unlocked || plot.crop_id) {
+            skippedPlots.push(idx);
+          } else if (!plot.is_tilled) {
+            hasUntilledEmpty = true;
             skippedPlots.push(idx);
           } else {
             candidatePlots.push(idx);
           }
         }
         if (candidatePlots.length === 0) {
-          throw badRequest('no_eligible_plots', 'Không có ô đất trống đã mở khóa nào để gieo hạt.');
+          if (hasUntilledEmpty) {
+            throw badRequest(
+              'plot_not_tilled',
+              'Ô đất chưa xới! Hãy quét chế độ Xới Đất [1] trước khi Gieo Hạt [3].',
+            );
+          }
+          throw badRequest('no_eligible_plots', 'Không có ô đất trống đã xới nào để gieo hạt.');
         }
 
         const seedInv = await tx.query<FarmWarehouseItemRow>(
@@ -541,27 +603,37 @@ export async function sweepTractor(
         if (params.fertilizerType) {
           const fertDef = FERTILIZER_DEFS[params.fertilizerType];
           if (!fertDef) throw badRequest('invalid_fertilizer', 'Loại phân bón không hợp lệ.');
-          await takeFarmItem(tx, farm.id, fertDef.itemId, toPlant.length);
-          appliedFert = fertDef.type;
+          // Only consume fertilizer for plots that don't already have fertilizer applied!
+          const needFertCount = toPlant.filter((idx) => {
+            const p = byIndex.get(idx)!;
+            return !p.fertilizer_type && !p.is_fertilized;
+          }).length;
+          if (needFertCount > 0) {
+            await takeFarmItem(tx, farm.id, fertDef.itemId, needFertCount);
+            appliedFert = fertDef.type;
+          }
         }
 
         for (const idx of toPlant) {
           const plot = byIndex.get(idx)!;
-          const effectiveFert: FertilizerType | null =
-            appliedFert ??
-            (plot.fertilizer_type === 'bio' ||
+          const existingFert: FertilizerType | null =
+            plot.fertilizer_type === 'bio' ||
             plot.fertilizer_type === 'worm' ||
             plot.fertilizer_type === 'golden'
               ? plot.fertilizer_type
               : plot.is_fertilized
                 ? 'bio'
-                : null);
+                : null;
+          const effectiveFert: FertilizerType | null = existingFert ?? appliedFert;
           const isFert = effectiveFert !== null;
 
           await tx.query(
             `UPDATE farm_plots
                 SET crop_id = $1,
                     planted_at = $2,
+                    watered_at = NULL,
+                    growth_accumulated_sec = 0,
+                    growth_updated_at = $2,
                     is_fertilized = $3,
                     fertilizer_type = $4,
                     growth_stage = 'seed',
@@ -576,6 +648,12 @@ export async function sweepTractor(
       } else {
         // Harvest mode
         const scarecrowQualityBonusPct = await getFarmScarecrowQualityBonusPct(tx, farm.id, nowMs);
+        const scytheDef =
+          FARM_TOOL_TIERS.scythe.find((t) => t.tier === tools.scythe) ?? FARM_TOOL_TIERS.scythe[0]!;
+        const effectiveDoubleChance = Math.max(
+          scytheDef.doubleHarvestChance ?? 0,
+          tierDef.doubleHarvestChance,
+        );
         const countRes = await tx.query<{ total: string }>(
           'SELECT COALESCE(SUM(quantity), 0) AS total FROM farm_warehouse_items WHERE farm_id = $1',
           [farm.id],
@@ -623,7 +701,7 @@ export async function sweepTractor(
           if (zoneDef.yieldBonusChance > 0 && ctx.rng() < zoneDef.yieldBonusChance) {
             yieldQty += 1;
           }
-          if (tierDef.doubleHarvestChance > 0 && ctx.rng() < tierDef.doubleHarvestChance) {
+          if (effectiveDoubleChance > 0 && ctx.rng() < effectiveDoubleChance) {
             yieldQty *= 2;
           }
 
@@ -652,6 +730,8 @@ export async function sweepTractor(
                 SET crop_id = NULL,
                     planted_at = NULL,
                     watered_at = NULL,
+                    growth_accumulated_sec = 0,
+                    growth_updated_at = NULL,
                     is_fertilized = false,
                     fertilizer_type = NULL,
                     growth_stage = 'empty',

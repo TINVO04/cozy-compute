@@ -49,6 +49,13 @@ async function seedFarmSilo(userId: string, itemId: string, quantity: number) {
   );
 }
 
+async function tillPlot(token: string, plotIndex: number) {
+  await api(h, 'POST', '/api/farm/plots/till', {
+    token,
+    body: { plotIndex },
+  });
+}
+
 describe('Cozy Farm System E2E Specification', () => {
   // ---------------------------------------------------------------------------
   // TIER 1: FEATURE COVERAGE (Core Functional Happy Paths)
@@ -82,9 +89,9 @@ describe('Cozy Farm System E2E Specification', () => {
         expect(res.body.warehouse.capacity).toBe(100);
         expect(Array.isArray(res.body.warehouse.items)).toBe(true);
 
-        // Livestock & pond validation
+        // Livestock & pond validation (True Scratch Start: 2 starter chickens)
         expect(Array.isArray(res.body.animals)).toBe(true);
-        expect(res.body.animals.length).toBe(4);
+        expect(res.body.animals.length).toBe(2);
         expect(Array.isArray(res.body.pondFishes)).toBe(true);
 
         // Today contracts validation
@@ -270,6 +277,7 @@ describe('Cozy Farm System E2E Specification', () => {
           headers: { 'Idempotency-Key': randomUUID() },
           body: { itemId: 'seed_rice', quantity: 1 },
         });
+        await tillPlot(owner.token, 0);
         await api(h, 'POST', '/api/farm/plots/plant', {
           token: owner.token,
           body: { plotIndex: 0, seedItemId: 'seed_rice' },
@@ -293,12 +301,13 @@ describe('Cozy Farm System E2E Specification', () => {
         const owner = await register(h);
         await makeEligible(h, owner.id, 5000);
 
-        // Buy seed first
+        // Buy seed first, till plot 0 (Classic Stardew rule), then sow
         await api(h, 'POST', '/api/farm/shop/buy', {
           token: owner.token,
           headers: { 'Idempotency-Key': randomUUID() },
           body: { itemId: 'seed_rice', quantity: 2 },
         });
+        await tillPlot(owner.token, 0);
 
         const plantRes = await api(h, 'POST', '/api/farm/plots/plant', {
           token: owner.token,
@@ -321,6 +330,7 @@ describe('Cozy Farm System E2E Specification', () => {
           headers: { 'Idempotency-Key': randomUUID() },
           body: { itemId: 'seed_rice', quantity: 1 },
         });
+        await tillPlot(owner.token, 0);
         await api(h, 'POST', '/api/farm/plots/plant', {
           token: owner.token,
           body: { plotIndex: 0, seedItemId: 'seed_rice' },
@@ -346,6 +356,7 @@ describe('Cozy Farm System E2E Specification', () => {
           headers: { 'Idempotency-Key': randomUUID() },
           body: { itemId: 'seed_rice', quantity: 1 },
         });
+        await tillPlot(owner.token, 0);
         await api(h, 'POST', '/api/farm/plots/plant', {
           token: owner.token,
           body: { plotIndex: 0, seedItemId: 'seed_rice' },
@@ -392,6 +403,7 @@ describe('Cozy Farm System E2E Specification', () => {
         });
 
         // Plant with fertilizer
+        await tillPlot(owner.token, 1);
         const plantRes = await api(h, 'POST', '/api/farm/plots/plant', {
           token: owner.token,
           body: { plotIndex: 1, seedItemId: 'seed_watermelon', useFertilizer: true },
@@ -412,6 +424,7 @@ describe('Cozy Farm System E2E Specification', () => {
 
       it('F3.5: calculates soil moisture expiration after 30-minute decay threshold', async () => {
         const owner = await register(h);
+        await tillPlot(owner.token, 0);
         await api(h, 'POST', '/api/farm/plots/water', {
           token: owner.token,
           body: { farmOwnerId: owner.id, plotIndex: 0 },
@@ -439,6 +452,7 @@ describe('Cozy Farm System E2E Specification', () => {
           headers: { 'Idempotency-Key': randomUUID() },
           body: { itemId: 'seed_rice', quantity: 1 },
         });
+        await tillPlot(host.token, 0);
         await api(h, 'POST', '/api/farm/plots/plant', {
           token: host.token,
           body: { plotIndex: 0, seedItemId: 'seed_rice' },
@@ -462,6 +476,7 @@ describe('Cozy Farm System E2E Specification', () => {
           headers: { 'Idempotency-Key': randomUUID() },
           body: { itemId: 'seed_rice', quantity: 1 },
         });
+        await tillPlot(host.token, 0);
         await api(h, 'POST', '/api/farm/plots/plant', {
           token: host.token,
           body: { plotIndex: 0, seedItemId: 'seed_rice' },
@@ -489,6 +504,7 @@ describe('Cozy Farm System E2E Specification', () => {
           headers: { 'Idempotency-Key': randomUUID() },
           body: { itemId: 'seed_rice', quantity: 1 },
         });
+        await tillPlot(host.token, 0);
         await api(h, 'POST', '/api/farm/plots/plant', {
           token: host.token,
           body: { plotIndex: 0, seedItemId: 'seed_rice' },
@@ -526,6 +542,7 @@ describe('Cozy Farm System E2E Specification', () => {
           headers: { 'Idempotency-Key': randomUUID() },
           body: { itemId: 'seed_rice', quantity: 1 },
         });
+        await tillPlot(host.token, 0);
         await api(h, 'POST', '/api/farm/plots/plant', {
           token: host.token,
           body: { plotIndex: 0, seedItemId: 'seed_rice' },
@@ -599,6 +616,7 @@ describe('Cozy Farm System E2E Specification', () => {
           headers: { 'Idempotency-Key': randomUUID() },
           body: { itemId: 'seed_rice', quantity: 1 },
         });
+        await tillPlot(owner.token, 0);
         await api(h, 'POST', '/api/farm/plots/plant', {
           token: owner.token,
           body: { plotIndex: 0, seedItemId: 'seed_rice' },
@@ -677,21 +695,28 @@ describe('Cozy Farm System E2E Specification', () => {
     });
 
     describe('Core Feature 6: Livestock Husbandry & Pond Aquaculture', () => {
-      it('F6.1: initializes 4 animal pens (poultry, cattle, pig, goat/sheep)', async () => {
+      it('F6.1: initializes fresh farm with 2 starter chickens and starter seeds/feed', async () => {
         const owner = await register(h);
         const me = await api(h, 'GET', '/api/farm/me', { token: owner.token });
         const types = me.body.animals.map((a: { type: string }) => a.type);
-        expect(types).toContain('chicken');
-        expect(types).toContain('cow');
-        expect(types).toContain('pig');
-        expect(types).toContain('goat');
+        expect(types).toEqual(['chicken', 'chicken']);
+        expect(me.body.warehouse.items.some((i: { itemId: string }) => i.itemId === 'seed_rice')).toBe(true);
+        expect(me.body.warehouse.items.some((i: { itemId: string }) => i.itemId === 'feed_grain')).toBe(true);
       });
 
-      it('F6.2: feeds dairy cow with feed item and increases happiness score', async () => {
+      it('F6.2: buys and feeds dairy cow with feed item and increases happiness score', async () => {
         const owner = await register(h);
         await makeEligible(h, owner.id, 5000);
+        await api(h, 'GET', '/api/farm/me', { token: owner.token });
+        await setFarmLevel(owner.id, 2);
 
-        // Buy cow feed
+        // Buy a dairy cow and cow feed
+        const buyCow = await api(h, 'POST', '/api/farm/animals/buy', {
+          token: owner.token,
+          headers: { 'Idempotency-Key': randomUUID() },
+          body: { animalType: 'cow' },
+        });
+        expect(buyCow.status).toBe(200);
         await api(h, 'POST', '/api/farm/shop/buy', {
           token: owner.token,
           headers: { 'Idempotency-Key': randomUUID() },
@@ -723,6 +748,9 @@ describe('Cozy Farm System E2E Specification', () => {
         });
 
         const meBefore = await api(h, 'GET', '/api/farm/me', { token: owner.token });
+        const grainBefore =
+          meBefore.body.warehouse.items.find((i: { itemId: string }) => i.itemId === 'feed_grain')
+            ?.quantity ?? 0;
         const chicken = meBefore.body.animals.find((a: { type: string }) => a.type === 'chicken')!;
 
         const feedRes = await api(h, 'POST', '/api/farm/animals/feed', {
@@ -735,7 +763,7 @@ describe('Cozy Farm System E2E Specification', () => {
         const siloGrain = meAfter.body.warehouse.items.find(
           (i: { itemId: string }) => i.itemId === 'feed_grain',
         );
-        expect(siloGrain.quantity).toBe(2);
+        expect(siloGrain.quantity).toBe(grainBefore - 1);
       });
 
       it('F6.4: stocks fish pond with fingerling species', async () => {
@@ -974,6 +1002,7 @@ describe('Cozy Farm System E2E Specification', () => {
         body: { itemId: 'seed_rice', quantity: 2 },
       });
 
+      await tillPlot(owner.token, 0);
       await api(h, 'POST', '/api/farm/plots/plant', {
         token: owner.token,
         body: { plotIndex: 0, seedItemId: 'seed_rice' },
@@ -987,6 +1016,7 @@ describe('Cozy Farm System E2E Specification', () => {
 
     it('B2.9: rejects planting seed not in player warehouse', async () => {
       const owner = await register(h);
+      await tillPlot(owner.token, 0);
       const res = await api(h, 'POST', '/api/farm/plots/plant', {
         token: owner.token,
         body: { plotIndex: 0, seedItemId: 'seed_nonexistent' },
@@ -1011,6 +1041,7 @@ describe('Cozy Farm System E2E Specification', () => {
         headers: { 'Idempotency-Key': randomUUID() },
         body: { itemId: 'seed_rice', quantity: 1 },
       });
+      await tillPlot(owner.token, 0);
       await api(h, 'POST', '/api/farm/plots/plant', {
         token: owner.token,
         body: { plotIndex: 0, seedItemId: 'seed_rice' },
@@ -1166,7 +1197,8 @@ describe('Cozy Farm System E2E Specification', () => {
       });
       expect(buyRes.status).toBe(200);
 
-      // 2. Plant seeds
+      // 2. Till & plant seeds
+      await tillPlot(owner.token, 0);
       const plantRes = await api(h, 'POST', '/api/farm/plots/plant', {
         token: owner.token,
         body: { plotIndex: 0, seedItemId: 'seed_watermelon' },
@@ -1221,6 +1253,7 @@ describe('Cozy Farm System E2E Specification', () => {
         headers: { 'Idempotency-Key': randomUUID() },
         body: { itemId: 'seed_rice', quantity: 1 },
       });
+      await tillPlot(host.token, 0);
       await api(h, 'POST', '/api/farm/plots/plant', {
         token: host.token,
         body: { plotIndex: 0, seedItemId: 'seed_rice' },
@@ -1271,18 +1304,21 @@ describe('Cozy Farm System E2E Specification', () => {
     it('CIT-03: warehouse overflow bottleneck and capacity expansion resolution', async () => {
       const owner = await register(h);
       await makeEligible(h, owner.id, 50000);
+      const initFarm = await api(h, 'GET', '/api/farm/me', { token: owner.token });
+      const starterUsed = Number(initFarm.body.warehouse.used ?? 0);
 
-      // Fill silo to 100 max capacity
+      // Fill silo up to 99 items, plant 1 -> 98, then buy 2 -> exactly 100/100
       await api(h, 'POST', '/api/farm/shop/buy', {
         token: owner.token,
         headers: { 'Idempotency-Key': randomUUID() },
-        body: { itemId: 'seed_rice', quantity: 99 },
+        body: { itemId: 'seed_rice', quantity: Math.max(1, 99 - starterUsed) },
       });
+      await tillPlot(owner.token, 0);
       await api(h, 'POST', '/api/farm/plots/plant', {
         token: owner.token,
         body: { plotIndex: 0, seedItemId: 'seed_rice' },
       });
-      // Now warehouse has 98 seeds. Buy 2 more to hit exactly 100 items.
+      // Now warehouse has 98 items. Buy 2 more to hit exactly 100 items.
       await api(h, 'POST', '/api/farm/shop/buy', {
         token: owner.token,
         headers: { 'Idempotency-Key': randomUUID() },
@@ -1318,8 +1354,15 @@ describe('Cozy Farm System E2E Specification', () => {
     it('CIT-04: livestock feeding and animal product economic cycle', async () => {
       const owner = await register(h);
       await makeEligible(h, owner.id, 10000);
+      await api(h, 'GET', '/api/farm/me', { token: owner.token });
+      await setFarmLevel(owner.id, 2);
 
-      // Buy feed
+      // Buy dairy cow & feed
+      await api(h, 'POST', '/api/farm/animals/buy', {
+        token: owner.token,
+        headers: { 'Idempotency-Key': randomUUID() },
+        body: { animalType: 'cow' },
+      });
       await api(h, 'POST', '/api/farm/shop/buy', {
         token: owner.token,
         headers: { 'Idempotency-Key': randomUUID() },
@@ -1395,14 +1438,16 @@ describe('Cozy Farm System E2E Specification', () => {
         body: { itemId: 'seed_watermelon', quantity: 2 },
       });
 
-      // Sow 4 plots
+      // Till & sow 4 plots
       for (let i = 0; i < 2; i++) {
+        await tillPlot(owner.token, i);
         await api(h, 'POST', '/api/farm/plots/plant', {
           token: owner.token,
           body: { plotIndex: i, seedItemId: 'seed_rice' },
         });
       }
       for (let i = 2; i < 4; i++) {
+        await tillPlot(owner.token, i);
         await api(h, 'POST', '/api/farm/plots/plant', {
           token: owner.token,
           body: { plotIndex: i, seedItemId: 'seed_watermelon' },
@@ -1469,6 +1514,7 @@ describe('Cozy Farm System E2E Specification', () => {
         body: { itemId: 'seed_rice', quantity: 4 },
       });
       for (let i = 0; i < 4; i++) {
+        await tillPlot(host.token, i);
         await api(h, 'POST', '/api/farm/plots/plant', {
           token: host.token,
           body: { plotIndex: i, seedItemId: 'seed_rice' },

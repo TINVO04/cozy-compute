@@ -4,6 +4,27 @@
  */
 
 export const VIETPRODEV_TOUR_ROUTE = '/tour?from=game&room=mat-tien-cong-ty';
+export const DNTU_TOUR_ROUTE = '/tour/dntu?from=game&room=cong-chinh';
+export const DNTU_HORROR_ROUTE = '/horror/dntu?from=game';
+
+export const VIETPRODEV_MANIFEST_URL = '/tour/manifest.json';
+export const DNTU_MANIFEST_URL = '/tour-dntu/manifest.json';
+
+/**
+ * Resolves the static client-side tour manifest URL for `/tour` routes.
+ * Defaults cleanly to VietProDev (`/tour/manifest.json`).
+ */
+export function resolveTourManifestUrl(pathname: string, search = ''): string {
+  const normalizedPath = pathname.toLowerCase().replace(/\/+$/, '');
+  if (normalizedPath === '/tour/dntu' || normalizedPath.startsWith('/tour/dntu/')) {
+    return DNTU_MANIFEST_URL;
+  }
+  const sp = new URLSearchParams(search);
+  if (sp.get('site')?.trim().toLowerCase() === 'dntu') {
+    return DNTU_MANIFEST_URL;
+  }
+  return VIETPRODEV_MANIFEST_URL;
+}
 
 /**
  * Maps a 2D Town interaction zone ID to an external client-side React Router path when applicable.
@@ -12,6 +33,9 @@ export const VIETPRODEV_TOUR_ROUTE = '/tour?from=game&room=mat-tien-cong-ty';
 export function resolveZoneExternalRoute(zoneId: string | null | undefined): string | null {
   if (zoneId === 'vietprodev') {
     return VIETPRODEV_TOUR_ROUTE;
+  }
+  if (zoneId === 'dntu') {
+    return DNTU_TOUR_ROUTE;
   }
   return null;
 }

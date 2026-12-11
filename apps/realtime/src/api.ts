@@ -107,6 +107,7 @@ export class ApiClient {
       allowed: boolean;
       isOwner: boolean;
       ownerName?: string;
+      farmLevel?: number;
       tractorTier?: number;
       tractorFuel?: number;
     }>('/internal/farm-access', {
@@ -114,6 +115,14 @@ export class ApiClient {
       visitorId,
       farmToken,
     });
+  }
+
+  tickFarmHelpers(ownerId: string) {
+    return this.post<{ ok: boolean; ran: boolean; actionsCount: number }>(
+      '/internal/farm-helpers-tick',
+      { ownerId },
+      4000,
+    );
   }
 
   reportSecurityEvent(event: SecurityEventPayload) {

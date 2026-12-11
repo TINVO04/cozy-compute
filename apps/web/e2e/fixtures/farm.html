@@ -23,8 +23,12 @@
       import { FarmScene } from '/src/game/scenes.ts';
       import { useFarmUi } from '/src/lib/farm-store.ts';
       import { useUi } from '/src/lib/store.ts';
+      import { createFarmPreviewSnapshot } from './farm-fixture-snapshot.ts';
       window.farmUi = useUi;
       window.farmStore = useFarmUi;
+      if (!new URLSearchParams(location.search).has('empty')) {
+        useFarmUi.getState().setSnapshot(createFarmPreviewSnapshot());
+      }
       useUi.setState({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
       useUi.getState().setWeatherOverride({
         condition: 'clear',

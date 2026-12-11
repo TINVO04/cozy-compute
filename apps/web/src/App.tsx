@@ -16,6 +16,7 @@ const AdminScreen = lazy(() => import('./screens/admin/Admin'));
 const EditorApp = lazy(() => import('./editor/EditorApp'));
 const TourScreen = lazy(() => import('./tour/TourScreen'));
 const HorrorScreen = lazy(() => import('./horror/HorrorScreen'));
+const DntuHorrorScreen = lazy(() => import('./dntu-horror/DntuHorrorScreen'));
 
 function clearAllClientSessionState(qc: QueryClient) {
   void net.disconnect();
@@ -58,7 +59,10 @@ export function App() {
   const navigate = useNavigate();
   const location = useLocation();
   const isTourRoute = location.pathname === '/tour' || location.pathname.startsWith('/tour/');
-  const isHorrorPreviewRoute = location.pathname === '/horror' || location.pathname.startsWith('/horror/');
+  const isDntuHorrorRoute =
+    location.pathname === '/horror/dntu' || location.pathname.startsWith('/horror/dntu/');
+  const isHorrorPreviewRoute =
+    !isDntuHorrorRoute && (location.pathname === '/horror' || location.pathname.startsWith('/horror/'));
 
   const handleSignOut = useCallback(
     (hint?: { mode?: 'login' | 'register' | 'reverify'; email?: string; message?: string }) => {
@@ -103,6 +107,14 @@ export function App() {
     return (
       <Suspense fallback={<FullLoader />}>
         <TourScreen />
+      </Suspense>
+    );
+  }
+
+  if (isDntuHorrorRoute) {
+    return (
+      <Suspense fallback={<FullLoader />}>
+        <DntuHorrorScreen />
       </Suspense>
     );
   }

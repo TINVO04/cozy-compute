@@ -84,7 +84,7 @@ import { AdminWeatherModal } from './admin/AdminWeatherModal';
 import { Sidebar } from './Sidebar';
 import { Brand } from './Brand';
 import { CaveHud } from './panels/CaveHud';
-import { VIETPRODEV_TOUR_ROUTE } from '../tour/tour-bridge';
+import { DNTU_HORROR_ROUTE, DNTU_TOUR_ROUTE, VIETPRODEV_TOUR_ROUTE } from '../tour/tour-bridge';
 import { LandscapeGuard } from '../components/mobile/LandscapeGuard';
 import { MobileQuickMenu } from '../components/mobile/MobileQuickMenu';
 import { Button, CoinIcon, ConfirmDialog, Spinner, toastError } from '../ui/primitives';
@@ -782,7 +782,10 @@ const ZONE_ACTIONS: Partial<Record<ZoneId, { cta: string; hint: string }>> = {
     cta: 'Vào Ca Đêm (3D Kinh Dị)',
     hint: 'Công Ty VietProDev · Sự cố SEV-1 lúc 02:14 SA · Sinh tồn Solo hoặc Co-op tối đa 4 người',
   },
-  dntu: { cta: 'Vào trường ĐH', hint: 'Đại học Công nghệ Đồng Nai · Vấn đáp Học Bổng Sinh Viên' },
+  dntu: {
+    cta: 'Vào Trường DNTU (3D)',
+    hint: 'Đại học Công nghệ Đồng Nai · Tham quan toàn cảnh khuôn viên 3D chuẩn bố cục thực tế',
+  },
   comga: { cta: 'Vào quán Cơm Gà', hint: 'Cơm Gà Xối Mỡ 68 Biên Hòa · Phụ bếp xối mỡ da giòn' },
   bida: { cta: 'Vào quán Bida', hint: 'CLB Bida H2S Trảng Dài Biên Hòa (Giao lưu 1v1)' },
   cybernet: { cta: 'Vào Cyber Game', hint: 'Cyber Game HNT Trảng Dài · Đấu trường phản xạ Esports 280Hz' },
@@ -925,7 +928,7 @@ function WorldHud({
         return void net.goHorror({ mode: 'solo', label: 'VietProDev — Ca Đêm (3D)' });
       }
       case 'dntu':
-        return void net.goUniversity('Đại Học Công Nghệ Đồng Nai (DNTU)');
+        return void navigate(DNTU_TOUR_ROUTE);
       case 'comga':
         return void net.goComGa('Cơm Gà Xối Mỡ 68 Biên Hòa');
       case 'bida':
@@ -1105,6 +1108,31 @@ function WorldHud({
                   <span>Văn phòng 2D</span>
                 </Button>
               </div>
+            ) : zone === 'dntu' && room.kind === 'town' ? (
+              <div className="prompt-actions">
+                <Button variant="primary" onClick={runAction}>
+                  <span className="kbd">E</span>
+                  <span>{action.cta}</span>
+                </Button>
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    play('click');
+                    navigate(DNTU_HORROR_ROUTE);
+                  }}
+                >
+                  <span>🌙 Học Kỳ Thứ 13 (Kinh Dị 3D)</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    play('click');
+                    void net.goUniversity('Đại Học Công Nghệ Đồng Nai (DNTU)');
+                  }}
+                >
+                  <span>Khuôn viên 2D (Học bổng)</span>
+                </Button>
+              </div>
             ) : (
               <div className="prompt-actions">
                 <Button variant="primary" onClick={runAction}>
@@ -1209,7 +1237,7 @@ function WorldHud({
           </button>
         </div>
 
-        {!isFarmRoomKind(room.kind) && room.kind !== 'cave' ? (
+        {room.kind !== 'cave' ? (
           <div className="help-toggle-wrap" ref={helpRef}>
             <button
               type="button"
@@ -1224,43 +1252,83 @@ function WorldHud({
             </button>
             {helpOpen ? (
               <div className="help-popover" role="region" aria-label="Danh sách phím tắt">
-                <div className="help-popover-row">
-                  <span className="help-group">
-                    <span className="kbd">W</span>
-                    <span className="kbd">A</span>
-                    <span className="kbd">S</span>
-                    <span className="kbd">D</span>
-                  </span>
-                  <span>Di chuyển</span>
-                </div>
-                <div className="help-popover-row">
-                  <span className="kbd">Chuột phải</span>
-                  <span>Nhấp để đi / giữ để lái hướng</span>
-                </div>
-                <div className="help-popover-row">
-                  <span className="kbd">E</span>
-                  <span>Tương tác điểm đến</span>
-                </div>
-                <div className="help-popover-row">
-                  <span className="kbd">F</span>
-                  <span>Cất đồ đang cầm</span>
-                </div>
-                <div className="help-popover-row">
-                  <span className="kbd">B</span>
-                  <span>Mở Balo cá nhân</span>
-                </div>
-                <div className="help-popover-row">
-                  <span className="kbd">Q</span>
-                  <span>Biểu cảm nhanh</span>
-                </div>
-                <div className="help-popover-row">
-                  <span className="kbd">Enter</span>
-                  <span>Gửi tin trò chuyện</span>
-                </div>
-                <div className="help-popover-row">
-                  <span className="kbd">Cuộn</span>
-                  <span>Phóng to / thu nhỏ map</span>
-                </div>
+                {isFarmRoomKind(room.kind) ? (
+                  <>
+                    <div className="help-popover-row">
+                      <span className="help-group">
+                        <span className="kbd">W</span>
+                        <span className="kbd">A</span>
+                        <span className="kbd">S</span>
+                        <span className="kbd">D</span>
+                      </span>
+                      <span>Di chuyển (hoặc bấm chuột trái vào ruộng để tự đi tới)</span>
+                    </div>
+                    <div className="help-popover-row">
+                      <span className="kbd">1–4</span>
+                      <span>Xem · Cuốc · Bình tưới · Liềm</span>
+                    </div>
+                    <div className="help-popover-row">
+                      <span className="kbd">5–8</span>
+                      <span>Hạt giống (nhấp lại/chuột phải để đổi)</span>
+                    </div>
+                    <div className="help-popover-row">
+                      <span className="kbd">9</span>
+                      <span>Phân bón (nhấn lại đổi loại)</span>
+                    </div>
+                    <div className="help-popover-row">
+                      <span className="kbd">E</span>
+                      <span>Tương tác ô đất / thú / công trình / múc nước giếng</span>
+                    </div>
+                    <div className="help-popover-row">
+                      <span className="kbd">T</span>
+                      <span>Lên / Xuống Máy Cày (Space để quét hàng/luống)</span>
+                    </div>
+                    <div className="help-popover-row">
+                      <span className="kbd">M</span>
+                      <span>Mở Bản đồ thu nhỏ Nông Trại &amp; Thung Lũng</span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="help-popover-row">
+                      <span className="help-group">
+                        <span className="kbd">W</span>
+                        <span className="kbd">A</span>
+                        <span className="kbd">S</span>
+                        <span className="kbd">D</span>
+                      </span>
+                      <span>Di chuyển</span>
+                    </div>
+                    <div className="help-popover-row">
+                      <span className="kbd">Chuột phải</span>
+                      <span>Nhấp để đi / giữ để lái hướng</span>
+                    </div>
+                    <div className="help-popover-row">
+                      <span className="kbd">E</span>
+                      <span>Tương tác điểm đến</span>
+                    </div>
+                    <div className="help-popover-row">
+                      <span className="kbd">F</span>
+                      <span>Cất đồ đang cầm</span>
+                    </div>
+                    <div className="help-popover-row">
+                      <span className="kbd">B</span>
+                      <span>Mở Balo cá nhân</span>
+                    </div>
+                    <div className="help-popover-row">
+                      <span className="kbd">Q</span>
+                      <span>Biểu cảm nhanh</span>
+                    </div>
+                    <div className="help-popover-row">
+                      <span className="kbd">Enter</span>
+                      <span>Gửi tin trò chuyện</span>
+                    </div>
+                    <div className="help-popover-row">
+                      <span className="kbd">Cuộn</span>
+                      <span>Phóng to / thu nhỏ map</span>
+                    </div>
+                  </>
+                )}
               </div>
             ) : null}
           </div>

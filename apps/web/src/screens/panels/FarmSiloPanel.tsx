@@ -2,8 +2,10 @@ import {
   ANIMALS,
   ARTISAN_RECIPES,
   ARTISAN_STATIONS,
+  BAC_SAU_SHOP_ITEMS,
   CROP_QUALITIES,
   CROPS,
+  getFarmItemMeta,
   getWarehouseTabForItem,
   ORCHARD_TREES,
   POND_FISHES,
@@ -17,6 +19,7 @@ import {
   computeCropRoi,
   formatDurationVi,
   getItemDisplay,
+  getWarehouseStock,
   isItemSellableProduce,
   useFarmActions,
   useFarmSnapshot,
@@ -38,11 +41,14 @@ const SILO_TABS: readonly { id: 'all' | WarehouseTab; label: string; icon: strin
 ];
 
 export function FarmSiloPanel({ me, onClose }: { me: Me; onClose: () => void }) {
+  const room = useUi((s) => s.room);
   const setPanel = useUi((s) => s.setPanel);
   const [mode, setMode] = useState<'silo' | 'almanac'>('silo');
   const [siloTab, setSiloTab] = useState<'all' | WarehouseTab>('all');
   const [almanacSection, setAlmanacSection] = useState<'crops' | 'orchard' | 'animals' | 'artisan'>('crops');
+  const [confirmBuybackId, setConfirmBuybackId] = useState<string | null>(null);
 
+  const isVisitingFriend = Boolean(room.ownerId && room.ownerId !== me.id);
   const { data: snapshot, isLoading } = useFarmSnapshot(me.id, me.id, true);
   const actions = useFarmActions(me, me.id);
 
@@ -59,10 +65,40 @@ export function FarmSiloPanel({ me, onClose }: { me: Me; onClose: () => void }) 
     return getWarehouseTabForItem(it.itemId) === siloTab;
   });
 
+  const isSupplyBuybackEligible = (itemId: string): boolean => {
+    if (isItemSellableProduce(itemId)) return false;
+    return (
+      BAC_SAU_SHOP_ITEMS.some((s) => s.id === itemId) ||
+      itemId === 'tool_hoe' ||
+      itemId === 'tool_watering_can' ||
+      itemId.startsWith('seed_') ||
+      itemId.startsWith('stock_') ||
+      itemId.startsWith('sapling_') ||
+      itemId.startsWith('feed_') ||
+      itemId.startsWith('fertilizer_') ||
+      itemId.startsWith('sprinkler_')
+    );
+  };
+
+  const getSupplyBuybackUnit = (itemId: string): number => {
+    const shopDef = BAC_SAU_SHOP_ITEMS.find((s) => s.id === itemId);
+    const meta = getFarmItemMeta(itemId);
+    return Math.max(
+      1,
+      Math.floor((shopDef?.coinPrice ?? meta?.buyPrice ?? (meta?.sellPrice ?? 20) * 2) * 0.5),
+    );
+  };
+
   const pinToFreeSeedSlot = (seedItemId: string) => {
     const farmUi = useFarmUi.getState();
-    const existing = [4, 5, 6, 7].find((idx) => farmUi.pinnedSlots[idx] === seedItemId);
-    const targetSlot = existing ?? 4;
+    const seedSlots = [4, 5, 6, 7];
+    const existing = seedSlots.find((idx) => farmUi.pinnedSlots[idx] === seedItemId);
+    const emptySlot = seedSlots.find((idx) => !farmUi.pinnedSlots[idx]);
+    const depletedSlot = seedSlots.find((idx) => {
+      const pinned = farmUi.pinnedSlots[idx];
+      return pinned ? getWarehouseStock(snapshot, pinned) <= 0 : true;
+    });
+    const targetSlot = existing ?? emptySlot ?? depletedSlot ?? 4;
     farmUi.pinSlotItem(targetSlot, seedItemId);
     farmUi.setActiveSlot(targetSlot);
     play('click');
@@ -119,6 +155,11 @@ export function FarmSiloPanel({ me, onClose }: { me: Me; onClose: () => void }) 
         <LoadingState rows={4} />
       ) : (
         <div className="stack" style={{ gap: 14 }}>
+          {isVisitingFriend ? (
+            <div className="farm-modal-banner" style={{ fontSize: 12.5 }}>
+              🏡 Bạn đang thăm trang trại của bạn bè — đây là <strong>Kho Silo cá nhân của bạn</strong>.
+            </div>
+          ) : null}
           {/* Primary Mode Switch: Silo vs Almanac */}
           <div className="farm-tabs" role="tablist" aria-label="Chế độ xem Kho Silo">
             <button
@@ -213,6 +254,8 @@ export function FarmSiloPanel({ me, onClose }: { me: Me; onClose: () => void }) 
                       const qDef = CROP_QUALITIES[it.quality] ?? CROP_QUALITIES.normal;
                       const isSeed = it.itemId.startsWith('seed_');
                       const isSellable = isItemSellableProduce(it.itemId);
+                      const isSupplyBuyback = isSupplyBuybackEligible(it.itemId);
+                      const buybackUnit = isSupplyBuyback ? getSupplyBuybackUnit(it.itemId) : 0;
 
                       return (
                         <article key={`${it.itemId}:${it.quality}`} className="farm-silo-card">
@@ -230,7 +273,9 @@ export function FarmSiloPanel({ me, onClose }: { me: Me; onClose: () => void }) 
                             </span>
                           ) : null}
                           <span className="muted" style={{ fontSize: 11 }}>
-                            {num(disp.sellPrice)} Xu / {disp.unit}
+                            {isSupplyBuyback
+                              ? `Thanh lý: ${num(buybackUnit)} Xu / ${disp.unit}`
+                              : `${num(disp.sellPrice)} Xu / ${disp.unit}`}
                           </span>
                           {isSeed ? (
                             <Button
@@ -274,6 +319,35 @@ export function FarmSiloPanel({ me, onClose }: { me: Me; onClose: () => void }) 
                             >
                               Xuất bán →
                             </Button>
+                          ) : null}
+                          {isSupplyBuyback ? (
+                            confirmBuybackId === it.itemId ? (
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                disabled={Boolean(actions.busyKey)}
+                                loading={actions.busyKey === `sell:${it.itemId}`}
+                                onClick={() => {
+                                  setConfirmBuybackId(null);
+                                  void actions.sellProduce(it.itemId, 1, undefined, it.quality);
+                                }}
+                              >
+                                Bán 1 (+{num(buybackUnit)} Xu)?
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={Boolean(actions.busyKey)}
+                                title={`Thanh lý bớt vật tư dư nhận 50% giá gốc (${num(buybackUnit)} Xu/cái)`}
+                                onClick={() => {
+                                  play('click');
+                                  setConfirmBuybackId(it.itemId);
+                                }}
+                              >
+                                💰 Bán dư (50%)
+                              </Button>
+                            )
                           ) : null}
                         </article>
                       );

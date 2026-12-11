@@ -1,8 +1,8 @@
 {
   "plotBeds": {
     "file": "/farm/sprites/plot_beds.png",
-    "frameWidth": 56,
-    "frameHeight": 48,
+    "frameWidth": 112,
+    "frameHeight": 96,
     "frames": {
       "locked_0": 0,
       "locked_1": 1,
@@ -22,8 +22,8 @@
   },
   "crops": {
     "file": "/farm/sprites/crops_atlas.png",
-    "frameWidth": 56,
-    "frameHeight": 60,
+    "frameWidth": 112,
+    "frameHeight": 120,
     "columns": 6,
     "cropRows": {
       "crop_rice": 0,
@@ -53,8 +53,8 @@
   "livestock": {
     "chicken": {
       "file": "/farm/sprites/livestock_chicken.png",
-      "frameWidth": 32,
-      "frameHeight": 32,
+      "frameWidth": 64,
+      "frameHeight": 64,
       "columns": 8,
       "rows": {
         "rooster": 0,
@@ -64,8 +64,8 @@
     },
     "duck": {
       "file": "/farm/sprites/livestock_duck.png",
-      "frameWidth": 32,
-      "frameHeight": 32,
+      "frameWidth": 64,
+      "frameHeight": 64,
       "columns": 4,
       "rows": {
         "land": 0,
@@ -74,26 +74,26 @@
     },
     "cow": {
       "file": "/farm/sprites/livestock_cow.png",
-      "frameWidth": 52,
-      "frameHeight": 44,
+      "frameWidth": 104,
+      "frameHeight": 88,
       "columns": 6
     },
     "pig": {
       "file": "/farm/sprites/livestock_pig.png",
-      "frameWidth": 44,
-      "frameHeight": 36,
+      "frameWidth": 88,
+      "frameHeight": 72,
       "columns": 6
     },
     "goat": {
       "file": "/farm/sprites/livestock_goat.png",
-      "frameWidth": 44,
-      "frameHeight": 40,
+      "frameWidth": 88,
+      "frameHeight": 80,
       "columns": 6
     },
     "sheep": {
       "file": "/farm/sprites/livestock_sheep.png",
-      "frameWidth": 44,
-      "frameHeight": 40,
+      "frameWidth": 88,
+      "frameHeight": 80,
       "columns": 6,
       "rows": {
         "fluffy": 0,
@@ -102,15 +102,15 @@
     },
     "bees": {
       "file": "/farm/sprites/livestock_bees.png",
-      "frameWidth": 32,
-      "frameHeight": 32,
+      "frameWidth": 64,
+      "frameHeight": 64,
       "columns": 4
     }
   },
   "icons": {
     "file": "/farm/sprites/farm_icons_atlas.png",
-    "frameWidth": 32,
-    "frameHeight": 32,
+    "frameWidth": 64,
+    "frameHeight": 64,
     "icons": {
       "egg": 0,
       "duck_egg": 1,
@@ -136,8 +136,8 @@
   },
   "orchard": {
     "file": "/farm/foliage/orchard_trees.png",
-    "frameWidth": 96,
-    "frameHeight": 112,
+    "frameWidth": 192,
+    "frameHeight": 224,
     "columns": 4,
     "speciesRows": {
       "tree_mango": 0,

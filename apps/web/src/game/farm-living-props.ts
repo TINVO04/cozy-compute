@@ -213,9 +213,17 @@ export class FarmLivingPropsSystem {
   setAeratorTier(tier: number): void {
     this.aeratorTier = Math.max(0, tier);
     if (!this.waterwheel || !this.waterwheel.active) return;
+    // Authentic state: hide waterwheel aerator when tier 0 (not yet built!)
+    const built = this.aeratorTier > 0;
+    this.waterwheel.setVisible(built);
+    if (!built) {
+      this.waterwheel.stop();
+      return;
+    }
     if (useUi.getState().reducedMotion) return;
-    const rate = tier >= 2 ? 12 : tier >= 1 ? 8 : 4;
+    const rate = tier >= 2 ? 12 : 8;
     if (this.scene.anims.exists('farm:waterwheel:spin')) {
+      if (!this.waterwheel.anims.isPlaying) this.waterwheel.play('farm:waterwheel:spin');
       this.waterwheel.anims.timeScale = rate / 6;
     }
   }
@@ -236,6 +244,7 @@ export class FarmLivingPropsSystem {
       const swarm = this.scene.add
         .sprite(Math.round(slot.x), Math.round(slot.y - 34), 'farm:livestock:bees', 0)
         .setOrigin(0.5)
+        .setScale(0.55)
         .setDepth(slot.y + 18);
       if (!reduced && this.scene.anims.exists('farm:bees:loop')) {
         swarm.play('farm:bees:loop');
@@ -270,10 +279,8 @@ export class FarmLivingPropsSystem {
       .sprite(wx, wy, 'farm:waterwheel_aerator', 0)
       .setOrigin(0.5, 0.5)
       .setDepth(-7)
+      .setVisible(this.aeratorTier > 0)
       .setName('farm:estate:waterwheel');
-    if (!useUi.getState().reducedMotion) {
-      this.waterwheel.play('farm:waterwheel:spin');
-    }
     this.setAeratorTier(this.aeratorTier);
   }
 

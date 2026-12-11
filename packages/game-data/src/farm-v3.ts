@@ -85,14 +85,14 @@ export const TRACTOR_TIERS: Record<ActiveTractorTier, TractorTierDef> = {
     fuelPerSweep: 5,
     sweepCooldownMs: 2500,
     harvestQualityBonusPct: 0,
-    doubleHarvestChance: 0,
+    doubleHarvestChance: 0.05,
     spriteKey: 'tractor_lv1',
   },
   2: {
     tier: 2,
     name: 'Máy Cày Xanh Đa Năng (Lv.2)',
     description:
-      'Gắn dàn xới thép rộng quét 8 ô trong cùng 1 luống (trọn Đồi Hoa Thung Lũng!), +5% chất lượng nông sản.',
+      'Gắn dàn xới thép rộng quét 8 ô trong cùng 1 luống (trọn Đồi Hoa Thung Lũng!), +5% chất lượng & +12% thu hoạch kép.',
     requiredFarmLevel: 5,
     upgradeCostCoin: 12000,
     requiredParts: 3,
@@ -103,14 +103,14 @@ export const TRACTOR_TIERS: Record<ActiveTractorTier, TractorTierDef> = {
     fuelPerSweep: 6,
     sweepCooldownMs: 1800,
     harvestQualityBonusPct: 5,
-    doubleHarvestChance: 0,
+    doubleHarvestChance: 0.12,
     spriteKey: 'tractor_lv2',
   },
   3: {
     tier: 3,
     name: 'Máy Cày Hoàng Kim Tự Hành (Lv.3)',
     description:
-      'Siêu máy cày liên hợp quét sạch 12 ô cả luống ruộng hoặc Nhà Kính trong 1 lượt, +10% chất lượng & +10% thu hoạch kép!',
+      'Siêu máy cày liên hợp quét sạch 12 ô cả luống ruộng hoặc Nhà Kính trong 1 lượt, +10% chất lượng & +25% thu hoạch kép!',
     requiredFarmLevel: 7,
     upgradeCostCoin: 28000,
     requiredParts: 6,
@@ -121,7 +121,7 @@ export const TRACTOR_TIERS: Record<ActiveTractorTier, TractorTierDef> = {
     fuelPerSweep: 8,
     sweepCooldownMs: 1200,
     harvestQualityBonusPct: 10,
-    doubleHarvestChance: 0.1,
+    doubleHarvestChance: 0.25,
     spriteKey: 'tractor_lv3',
   },
 };
@@ -271,6 +271,30 @@ export type FarmHelperRole = 'crop_care' | 'crop_harvest' | 'livestock' | 'orcha
 export type FarmHelperScope = 'all' | 'farm' | 'valley';
 export type FarmHelperTier = 1 | 2 | 3;
 
+/** Maps UI/DB helper scope ('all' | 'farm' | 'valley') cleanly to mapKind ('farm' | 'farm_valley'). */
+export function helperScopeMatchesMap(scope: FarmHelperScope | string, mapKind: FarmMapKind): boolean {
+  if (scope === 'all') return true;
+  if (scope === 'valley' || scope === 'farm_valley') return mapKind === 'farm_valley';
+  if (scope === 'farm') return mapKind === 'farm';
+  return false;
+}
+
+export interface FarmHelperOfflineReport {
+  syncedAt: string;
+  elapsedMinutes: number;
+  totalActions: number;
+  wateredPlots: number;
+  harvestedPlots: number;
+  replantedPlots: number;
+  fedAnimals: number;
+  collectedAnimals: number;
+  harvestedOrchards: number;
+  harvestedBeehives: number;
+  xpEarned: number;
+  itemsSummary: Array<{ itemId: string; quantity: number }>;
+  siloFullPaused: boolean;
+}
+
 export interface FarmHelperTierSpec {
   tier: FarmHelperTier;
   upgradeCostCoin: number;
@@ -300,13 +324,13 @@ export interface FarmHelperDef {
 
 export const HELPER_SHIFT_DURATION_SEC = 6 * 3600; // 6 hours per hire/renew
 export const HELPER_MAX_CONTRACT_STACK_SEC = 24 * 3600; // 24h cap from now
-export const MAX_CATCHUP_CYCLES_PER_HELPER = 24; // Hard CPU & offline-spike cap per sync
+export const MAX_CATCHUP_CYCLES_PER_HELPER = 48; // Covers up to 6h cleanly at Lv3 without stalling
 export const MAX_HELPER_LOGS_STORED = 50;
 
 export const HELPER_SUPPLY_CONFIG = {
   voucherItemId: 'helper_contract_voucher',
-  voucherMarketPrice: 500,
-  voucherShopPrice: 750,
+  voucherMarketPrice: 280,
+  voucherShopPrice: 400,
   scarecrowChipItemId: 'ai_scarecrow_chip',
   scarecrowChipMarketPrice: 950,
   scarecrowChipShopPrice: 1350,
@@ -329,8 +353,8 @@ export const FARM_HELPERS: Record<FarmHelperId, FarmHelperDef> = {
     description:
       'Chăm chỉ tuần tra các luống ruộng, tự động tưới ẩm các ô đất đã gieo để duy trì tốc độ lớn 1.5×.',
     requiredFarmLevel: 2,
-    hireCostCoin: 600,
-    renewCostCoin: 600,
+    hireCostCoin: 400,
+    renewCostCoin: 300,
     hireRequiresChip: false,
     energyPerActiveCycle: 2,
     supportsReplantAtLv3: false,
@@ -374,8 +398,8 @@ export const FARM_HELPERS: Record<FarmHelperId, FarmHelperDef> = {
     description:
       'Tự động thu hoạch nông sản chín cất vào Kho Silo (tạm dừng an toàn nếu đầy kho). Cấp 3 hỗ trợ tự gieo lại hạt giống chọn sẵn!',
     requiredFarmLevel: 3,
-    hireCostCoin: 950,
-    renewCostCoin: 950,
+    hireCostCoin: 650,
+    renewCostCoin: 450,
     hireRequiresChip: false,
     energyPerActiveCycle: 3,
     supportsReplantAtLv3: true,
@@ -419,8 +443,8 @@ export const FARM_HELPERS: Record<FarmHelperId, FarmHelperDef> = {
     description:
       'Tự động thu trứng, vắt sữa, cắt len, tìm nấm, cho vật nuôi ăn thức ăn từ Kho Silo và vuốt ve tăng độ vui vẻ.',
     requiredFarmLevel: 3,
-    hireCostCoin: 850,
-    renewCostCoin: 850,
+    hireCostCoin: 550,
+    renewCostCoin: 400,
     hireRequiresChip: false,
     energyPerActiveCycle: 3,
     supportsReplantAtLv3: false,
@@ -464,8 +488,8 @@ export const FARM_HELPERS: Record<FarmHelperId, FarmHelperDef> = {
     description:
       'Tự động hái trái cây chín tại Vườn Cây Ăn Trái, lấy mật ong (giữ nguyên thưởng Mật Ong Hoàng Gia) và tưới hoa Thung Lũng.',
     requiredFarmLevel: 4,
-    hireCostCoin: 1100,
-    renewCostCoin: 1100,
+    hireCostCoin: 700,
+    renewCostCoin: 500,
     hireRequiresChip: false,
     energyPerActiveCycle: 3,
     supportsReplantAtLv3: false,
@@ -509,8 +533,8 @@ export const FARM_HELPERS: Record<FarmHelperId, FarmHelperDef> = {
     description:
       'Bù nhìn cảm biến năng lượng mặt trời tại Nông Trại & Thung Lũng: tự động tưới và thu hoạch cây quý, đồng thời cộng thụ động +5%/+10%/+15% chất lượng nông sản!',
     requiredFarmLevel: 4,
-    hireCostCoin: 1400,
-    renewCostCoin: 800,
+    hireCostCoin: 950,
+    renewCostCoin: 400,
     hireRequiresChip: true,
     energyPerActiveCycle: 2,
     supportsReplantAtLv3: false,

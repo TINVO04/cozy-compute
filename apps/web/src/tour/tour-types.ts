@@ -126,6 +126,8 @@ export interface TourMeshBase {
   renderOrder?: number;
   /** Opt out of baked directional/AO vertex shading (e.g. emissive lamps, skylights, bright signage). */
   unshaded?: boolean;
+  /** Set `false` to opt out of scene distance fog (e.g. sky domes, distant horizon). Default `true`. */
+  fog?: boolean;
 }
 
 export interface TourBoxMeshSpec extends TourMeshBase {
@@ -291,6 +293,8 @@ export interface TourStairSpec extends StairRampSpec {
   colliders?: AabbCollider[];
 }
 
+export type PortalInteractionMode = 'auto' | 'interact';
+
 export interface TourPortalSpec {
   id: string;
   label: string;
@@ -298,6 +302,12 @@ export interface TourPortalSpec {
   targetFloorId: string;
   targetRoomId?: string;
   targetSpawn: TourSpawn;
+  /** `'auto'` teleports immediately on entry (default); `'interact'` requires `[E]` / tap. */
+  interactionMode?: PortalInteractionMode;
+  /** Prompt text shown in the interactive `[E]` HUD pill (falls back to `label`). */
+  promptText?: string;
+  /** Horizontal expansion radius (meters) around `triggerBounds` for silent HTTP prefetch (default `10`). */
+  prefetchRadius?: number;
 }
 
 /**
@@ -394,8 +404,26 @@ export interface TourFloorSpec {
   elevationY: number;
   ceilingHeight: number;
   slabThickness?: number;
+  /** Optional lazy-loaded floor chunk JSON URL (e.g. `/tour-dntu/interiors/nt-thu-vien-c.json`). */
+  dataUrl?: string;
   /** Optional sky/background hex color override for this floor (e.g. `#74B8E4`). */
   skyColor?: string;
+  /** Optional per-floor walking speed in meters/second (overrides manifest default). */
+  walkSpeed?: number;
+  /** Optional per-floor sprinting speed in meters/second (overrides manifest default). */
+  sprintSpeed?: number;
+  /** Optional per-floor perspective camera far clipping distance in meters. */
+  cameraFar?: number;
+  /** Optional per-floor fog color (`null` explicitly disables manifest distance fog for indoor spaces). */
+  fogColor?: string | null;
+  /** Optional per-floor fog start distance in meters. */
+  fogNear?: number;
+  /** Optional per-floor fog end distance in meters. */
+  fogFar?: number;
+  /** Optional grouping heading for `[M]` drawer (e.g. `"Khuôn Viên Ngoài Trời"`, `"Nội Thất Từng Tòa Nhà"`). */
+  groupLabel?: string;
+  /** Marks the entire floor/zone as an outdoor sunlit space for baked daylight shading. */
+  exterior?: boolean;
   spawn: TourSpawn;
   rooms: TourRoomSpec[];
   stairs: TourStairSpec[];
@@ -407,16 +435,53 @@ export interface TourFloorSpec {
   mirrors?: TourMirrorSpec[];
 }
 
+/**
+ * Lazy-loaded floor geometry & collision chunk payload fetched on demand via `TourFloorSpec.dataUrl`.
+ * After GPU upload, `TourEngine` discards `meshes`, `cutouts`, `animatedDoors`, and `mirrors` from JS RAM
+ * and retains only lightweight collision/navigation metadata while the floor is mounted.
+ */
+export interface TourFloorChunkPayload {
+  rooms: TourRoomSpec[];
+  stairs: TourStairSpec[];
+  colliders: AabbCollider[];
+  portals?: TourPortalSpec[];
+  animatedDoors?: TourAnimatedDoorSpec[];
+  mirrors?: TourMirrorSpec[];
+}
+
 export interface TourManifest {
   version: number;
   buildingName: string;
+  /** Optional custom Vietnamese subtitle displayed on the welcome overlay. */
+  subtitle?: string;
+  /** Optional custom label for the floor/zone picker button (defaults to `Chọn tầng / phòng`). */
+  menuButtonLabel?: string;
   /** Optional daytime sky background hex color (e.g. `#74B8E4`). Defaults to `#d8dee6`. */
   skyColor?: string;
+  /** Optional perspective camera far clipping distance in meters (defaults to `125`). */
+  cameraFar?: number;
+  /** Optional walking speed in meters/second (defaults to `1.45`). */
+  walkSpeed?: number;
+  /** Optional sprinting speed in meters/second (defaults to `2.45`). */
+  sprintSpeed?: number;
+  /** Optional subtle outdoor distance fog color (hex). */
+  fogColor?: string;
+  /** Optional fog start distance in meters. */
+  fogNear?: number;
+  /** Optional fog end distance in meters. */
+  fogFar?: number;
   eyeHeight?: number;
   playerRadius?: number;
   defaultFloorId: string;
   defaultRoomId?: string;
   floors: TourFloorSpec[];
+}
+
+export interface ActivePortalPrompt {
+  id: string;
+  label: string;
+  promptText: string;
+  targetFloorId: string;
 }
 
 export interface TourTelemetry {
@@ -437,6 +502,7 @@ export interface TourTelemetry {
   cameraPitch: number;
   loadedFloors: string[];
   pointerLocked: boolean;
+  activePortal: ActivePortalPrompt | null;
 }
 
 export interface TourDoorDebugState {
@@ -466,6 +532,13 @@ export interface TourDebugApi {
   setKeys: (keys: Partial<Record<'forward' | 'backward' | 'left' | 'right' | 'sprint', boolean>>) => void;
   waitForLoaded: () => Promise<string[]>;
   renderFrame: () => void;
+  triggerPortal: () => Promise<boolean>;
+  getMemoryStats: () => {
+    textures: number;
+    geometries: number;
+    loadedFloors: string[];
+    hydratedChunks: number;
+  };
 }
 
 declare global {
@@ -503,48 +576,22 @@ export function parseTourManifest(raw: unknown): TourManifest {
     const ceilingHeight = requireNumber(f.ceilingHeight, `floors[${fi}].ceilingHeight`);
     const spawn = parseSpawn(f.spawn, `floors[${fi}].spawn`);
 
-    const roomsRaw = Array.isArray(f.rooms) ? f.rooms : [];
-    const rooms: TourRoomSpec[] = roomsRaw.map((rRaw, ri) => {
-      if (!rRaw || typeof rRaw !== 'object') {
-        throw new Error(`Phòng floors[${fi}].rooms[${ri}] không hợp lệ.`);
-      }
-      const r = rRaw as Record<string, unknown>;
-      const rId = requireString(r.id, `floors[${fi}].rooms[${ri}].id`);
-      const rFolder = typeof r.folderName === 'string' && r.folderName.length > 0 ? r.folderName : folderName;
-      const rDisplay = requireString(r.displayName, `floors[${fi}].rooms[${ri}].displayName`);
-      const bounds = parseRoomBounds(r.bounds, `floors[${fi}].rooms[${ri}].bounds`);
-      const status: RoomStatus =
-        r.status === 'done' || r.status === 'partial' || r.status === 'missing' ? r.status : 'partial';
-      const mainPhoto = typeof r.mainPhoto === 'string' ? r.mainPhoto : '';
-      const rSpawn = parseSpawn(r.spawn, `floors[${fi}].rooms[${ri}].spawn`);
-
-      return {
-        id: rId,
-        folderName: rFolder,
-        displayName: rDisplay,
-        bounds,
-        status,
-        statusNote: typeof r.statusNote === 'string' ? r.statusNote : undefined,
-        mainPhoto,
-        sourcePhotos: Array.isArray(r.sourcePhotos)
-          ? r.sourcePhotos.filter((s): s is string => typeof s === 'string')
-          : undefined,
-        spawn: rSpawn,
-        atlas: typeof r.atlas === 'string' && r.atlas.length > 0 ? r.atlas : undefined,
-        meshes: Array.isArray(r.meshes) ? (r.meshes as TourMeshSpec[]) : [],
-        cutouts: Array.isArray(r.cutouts) ? (r.cutouts as TourCutoutSpec[]) : [],
-        colliders: Array.isArray(r.colliders) ? (r.colliders as AabbCollider[]) : [],
-        mirrors: Array.isArray(r.mirrors) ? (r.mirrors as TourMirrorSpec[]) : undefined,
-      };
-    });
-
+    const rooms = parseRooms(Array.isArray(f.rooms) ? f.rooms : [], folderName, `floors[${fi}].rooms`);
     const stairs = Array.isArray(f.stairs) ? (f.stairs as TourStairSpec[]) : [];
     const colliders = Array.isArray(f.colliders) ? (f.colliders as AabbCollider[]) : [];
-    const portals = Array.isArray(f.portals) ? (f.portals as TourPortalSpec[]) : undefined;
+    const portals = Array.isArray(f.portals)
+      ? f.portals.map((p, pi) => parsePortal(p, `floors[${fi}].portals[${pi}]`))
+      : undefined;
     const animatedDoors = Array.isArray(f.animatedDoors)
       ? (f.animatedDoors as TourAnimatedDoorSpec[])
       : undefined;
     const mirrors = Array.isArray(f.mirrors) ? (f.mirrors as TourMirrorSpec[]) : undefined;
+    const fogColor: string | null | undefined =
+      f.fogColor === null
+        ? null
+        : typeof f.fogColor === 'string' && f.fogColor.length > 0
+          ? f.fogColor
+          : undefined;
 
     return {
       id,
@@ -553,7 +600,27 @@ export function parseTourManifest(raw: unknown): TourManifest {
       elevationY,
       ceilingHeight,
       slabThickness: typeof f.slabThickness === 'number' ? f.slabThickness : 0.2,
+      dataUrl: typeof f.dataUrl === 'string' && f.dataUrl.length > 0 ? f.dataUrl : undefined,
       skyColor: typeof f.skyColor === 'string' && f.skyColor.length > 0 ? f.skyColor : undefined,
+      walkSpeed:
+        typeof f.walkSpeed === 'number' && Number.isFinite(f.walkSpeed) && f.walkSpeed >= 0.5
+          ? Math.min(12, f.walkSpeed)
+          : undefined,
+      sprintSpeed:
+        typeof f.sprintSpeed === 'number' && Number.isFinite(f.sprintSpeed) && f.sprintSpeed >= 1
+          ? Math.min(20, f.sprintSpeed)
+          : undefined,
+      cameraFar:
+        typeof f.cameraFar === 'number' && Number.isFinite(f.cameraFar) && f.cameraFar >= 20
+          ? Math.min(1200, f.cameraFar)
+          : undefined,
+      fogColor,
+      fogNear:
+        typeof f.fogNear === 'number' && Number.isFinite(f.fogNear) && f.fogNear >= 5 ? f.fogNear : undefined,
+      fogFar:
+        typeof f.fogFar === 'number' && Number.isFinite(f.fogFar) && f.fogFar > 10 ? f.fogFar : undefined,
+      groupLabel: typeof f.groupLabel === 'string' && f.groupLabel.length > 0 ? f.groupLabel : undefined,
+      exterior: typeof f.exterior === 'boolean' ? f.exterior : undefined,
       spawn,
       rooms,
       stairs,
@@ -575,7 +642,33 @@ export function parseTourManifest(raw: unknown): TourManifest {
       typeof obj.buildingName === 'string' && obj.buildingName.length > 0
         ? obj.buildingName
         : 'Tham quan tòa nhà 3D',
+    subtitle: typeof obj.subtitle === 'string' && obj.subtitle.length > 0 ? obj.subtitle : undefined,
+    menuButtonLabel:
+      typeof obj.menuButtonLabel === 'string' && obj.menuButtonLabel.length > 0
+        ? obj.menuButtonLabel
+        : undefined,
     skyColor: typeof obj.skyColor === 'string' && obj.skyColor.length > 0 ? obj.skyColor : undefined,
+    cameraFar:
+      typeof obj.cameraFar === 'number' && Number.isFinite(obj.cameraFar) && obj.cameraFar >= 50
+        ? Math.min(1200, obj.cameraFar)
+        : undefined,
+    walkSpeed:
+      typeof obj.walkSpeed === 'number' && Number.isFinite(obj.walkSpeed) && obj.walkSpeed >= 0.5
+        ? Math.min(12, obj.walkSpeed)
+        : undefined,
+    sprintSpeed:
+      typeof obj.sprintSpeed === 'number' && Number.isFinite(obj.sprintSpeed) && obj.sprintSpeed >= 1
+        ? Math.min(20, obj.sprintSpeed)
+        : undefined,
+    fogColor: typeof obj.fogColor === 'string' && obj.fogColor.length > 0 ? obj.fogColor : undefined,
+    fogNear:
+      typeof obj.fogNear === 'number' && Number.isFinite(obj.fogNear) && obj.fogNear >= 10
+        ? obj.fogNear
+        : undefined,
+    fogFar:
+      typeof obj.fogFar === 'number' && Number.isFinite(obj.fogFar) && obj.fogFar > 20
+        ? obj.fogFar
+        : undefined,
     eyeHeight: typeof obj.eyeHeight === 'number' && obj.eyeHeight > 0.5 ? obj.eyeHeight : DEFAULT_EYE_HEIGHT,
     playerRadius:
       typeof obj.playerRadius === 'number' && obj.playerRadius > 0.05
@@ -584,6 +677,45 @@ export function parseTourManifest(raw: unknown): TourManifest {
     defaultFloorId,
     defaultRoomId: typeof obj.defaultRoomId === 'string' ? obj.defaultRoomId : undefined,
     floors,
+  };
+}
+
+/**
+ * Validates and normalizes raw JSON loaded from a lazy floor chunk (`TourFloorSpec.dataUrl`).
+ * Throws a descriptive Error if the payload is malformed.
+ */
+export function parseTourFloorChunk(raw: unknown): TourFloorChunkPayload {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Dữ liệu chunk tầng phải là đối tượng JSON hợp lệ.');
+  }
+  const obj = raw as Record<string, unknown>;
+  if (!Array.isArray(obj.rooms)) {
+    throw new Error('Chunk tầng thiếu danh sách phòng (rooms).');
+  }
+  const fallbackFolder =
+    typeof obj.folderName === 'string' && obj.folderName.length > 0
+      ? obj.folderName
+      : typeof obj.id === 'string' && obj.id.length > 0
+        ? obj.id
+        : 'interior';
+  const rooms = parseRooms(obj.rooms, fallbackFolder, 'chunk.rooms');
+  const stairs = Array.isArray(obj.stairs) ? (obj.stairs as TourStairSpec[]) : [];
+  const colliders = Array.isArray(obj.colliders) ? (obj.colliders as AabbCollider[]) : [];
+  const portals = Array.isArray(obj.portals)
+    ? obj.portals.map((p, pi) => parsePortal(p, `chunk.portals[${pi}]`))
+    : undefined;
+  const animatedDoors = Array.isArray(obj.animatedDoors)
+    ? (obj.animatedDoors as TourAnimatedDoorSpec[])
+    : undefined;
+  const mirrors = Array.isArray(obj.mirrors) ? (obj.mirrors as TourMirrorSpec[]) : undefined;
+
+  return {
+    rooms,
+    stairs,
+    colliders,
+    portals,
+    animatedDoors,
+    mirrors,
   };
 }
 
@@ -685,5 +817,90 @@ function parseRoomBounds(raw: unknown, label: string): RoomBounds {
     maxZ: requireNumber(b.maxZ, `${label}.maxZ`),
     floorY: requireNumber(b.floorY, `${label}.floorY`),
     ceilingY: requireNumber(b.ceilingY, `${label}.ceilingY`),
+  };
+}
+
+function parseRooms(roomsRaw: unknown[], fallbackFolder: string, labelPrefix: string): TourRoomSpec[] {
+  return roomsRaw.map((rRaw, ri) => {
+    if (!rRaw || typeof rRaw !== 'object') {
+      throw new Error(`Phòng ${labelPrefix}[${ri}] không hợp lệ.`);
+    }
+    const r = rRaw as Record<string, unknown>;
+    const rId = requireString(r.id, `${labelPrefix}[${ri}].id`);
+    const rFolder =
+      typeof r.folderName === 'string' && r.folderName.length > 0 ? r.folderName : fallbackFolder;
+    const rDisplay = requireString(r.displayName, `${labelPrefix}[${ri}].displayName`);
+    const bounds = parseRoomBounds(r.bounds, `${labelPrefix}[${ri}].bounds`);
+    const status: RoomStatus =
+      r.status === 'done' || r.status === 'partial' || r.status === 'missing' ? r.status : 'partial';
+    const mainPhoto = typeof r.mainPhoto === 'string' ? r.mainPhoto : '';
+    const rSpawn = parseSpawn(r.spawn, `${labelPrefix}[${ri}].spawn`);
+
+    return {
+      id: rId,
+      folderName: rFolder,
+      displayName: rDisplay,
+      bounds,
+      status,
+      statusNote: typeof r.statusNote === 'string' ? r.statusNote : undefined,
+      mainPhoto,
+      sourcePhotos: Array.isArray(r.sourcePhotos)
+        ? r.sourcePhotos.filter((s): s is string => typeof s === 'string')
+        : undefined,
+      spawn: rSpawn,
+      atlas: typeof r.atlas === 'string' && r.atlas.length > 0 ? r.atlas : undefined,
+      meshes: Array.isArray(r.meshes) ? (r.meshes as TourMeshSpec[]) : [],
+      cutouts: Array.isArray(r.cutouts) ? (r.cutouts as TourCutoutSpec[]) : [],
+      colliders: Array.isArray(r.colliders) ? (r.colliders as AabbCollider[]) : [],
+      mirrors: Array.isArray(r.mirrors) ? (r.mirrors as TourMirrorSpec[]) : undefined,
+    };
+  });
+}
+
+function parseAabbCollider(raw: unknown, label: string): AabbCollider {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error(`Thiếu vùng va chạm / triggerBounds: ${label}`);
+  }
+  const c = raw as Record<string, unknown>;
+  return {
+    id: typeof c.id === 'string' && c.id.length > 0 ? c.id : undefined,
+    minX: requireNumber(c.minX, `${label}.minX`),
+    maxX: requireNumber(c.maxX, `${label}.maxX`),
+    minY: typeof c.minY === 'number' && Number.isFinite(c.minY) ? c.minY : undefined,
+    maxY: typeof c.maxY === 'number' && Number.isFinite(c.maxY) ? c.maxY : undefined,
+    minZ: requireNumber(c.minZ, `${label}.minZ`),
+    maxZ: requireNumber(c.maxZ, `${label}.maxZ`),
+  };
+}
+
+function parsePortal(raw: unknown, label: string): TourPortalSpec {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error(`Cổng chuyển tầng không hợp lệ: ${label}`);
+  }
+  const p = raw as Record<string, unknown>;
+  const id = requireString(p.id, `${label}.id`);
+  const pLabel = requireString(p.label, `${label}.label`);
+  const triggerBounds = parseAabbCollider(p.triggerBounds, `${label}.triggerBounds`);
+  const targetFloorId = requireString(p.targetFloorId, `${label}.targetFloorId`);
+  const targetSpawn = parseSpawn(p.targetSpawn, `${label}.targetSpawn`);
+  const interactionMode: PortalInteractionMode | undefined =
+    p.interactionMode === 'interact' || p.interactionMode === 'auto' ? p.interactionMode : undefined;
+  const promptText = typeof p.promptText === 'string' && p.promptText.length > 0 ? p.promptText : undefined;
+  const prefetchRadius =
+    typeof p.prefetchRadius === 'number' && Number.isFinite(p.prefetchRadius) && p.prefetchRadius >= 0
+      ? p.prefetchRadius
+      : undefined;
+
+  return {
+    id,
+    label: pLabel,
+    triggerBounds,
+    targetFloorId,
+    targetRoomId:
+      typeof p.targetRoomId === 'string' && p.targetRoomId.length > 0 ? p.targetRoomId : undefined,
+    targetSpawn,
+    interactionMode,
+    promptText,
+    prefetchRadius,
   };
 }

@@ -224,6 +224,44 @@ describe('farm-store & farm-api client logic', () => {
         cropQuality: 'gold',
       },
       {
+        plotIndex: 2,
+        zoneId: 'field_starter',
+        isUnlocked: true,
+        unlockPrice: 0,
+        isTilled: true,
+        wateredAt: null,
+        isMoist: false,
+        cropId: 'crop_carrot',
+        plantedAt: new Date(Date.now() - 20_000).toISOString(),
+        isFertilized: false,
+        fertilizerType: null,
+        sprinklerTier: 0,
+        growthStage: 'seed',
+        state: 'growing',
+        progressPct: 15,
+        readyAt: null,
+        cropQuality: null,
+      },
+      {
+        plotIndex: 3,
+        zoneId: 'field_starter',
+        isUnlocked: true,
+        unlockPrice: 0,
+        isTilled: true,
+        wateredAt: null,
+        isMoist: false,
+        cropId: null,
+        plantedAt: null,
+        isFertilized: false,
+        fertilizerType: null,
+        sprinklerTier: 0,
+        growthStage: 'empty',
+        state: 'tilled_dry',
+        progressPct: 0,
+        readyAt: null,
+        cropQuality: null,
+      },
+      {
         plotIndex: 60,
         zoneId: 'valley_flower_terrace',
         isUnlocked: true,
@@ -263,13 +301,14 @@ describe('farm-store & farm-api client logic', () => {
       },
     ];
 
-    expect(filterEligibleTractorPlots('till', [0, 1], plots)).toEqual([0]);
-    expect(filterEligibleTractorPlots('water', [0, 1], plots)).toEqual([1]);
-    expect(filterEligibleTractorPlots('harvest', [0, 1], plots)).toEqual([1]);
-    // Valley-only jasmine seed blocked on main farm plot 0, allowed on unlocked valley plot 60 (not locked 61)
-    expect(filterEligibleTractorPlots('plant', [0, 60, 61], plots, 'seed_jasmine')).toEqual([60]);
-    // Regular rice seed allowed on both unlocked empty plots 0 and 60
-    expect(filterEligibleTractorPlots('plant', [0, 60, 61], plots, 'seed_rice')).toEqual([0, 60]);
+    expect(filterEligibleTractorPlots('till', [0, 1, 2, 3], plots)).toEqual([0]);
+    // Water skips mature plot 1 and untilled plot 0, targeting dry growing/tilled plots 2 & 3
+    expect(filterEligibleTractorPlots('water', [0, 1, 2, 3], plots)).toEqual([2, 3]);
+    expect(filterEligibleTractorPlots('harvest', [0, 1, 2, 3], plots)).toEqual([1]);
+    // Valley-only jasmine seed blocked on main farm plots 0/3, allowed on tilled unlocked valley plot 60 (not locked 61)
+    expect(filterEligibleTractorPlots('plant', [0, 3, 60, 61], plots, 'seed_jasmine')).toEqual([60]);
+    // Regular rice seed requires tilled soil (excludes untilled 0, includes tilled 3 & 60)
+    expect(filterEligibleTractorPlots('plant', [0, 3, 60, 61], plots, 'seed_rice')).toEqual([3, 60]);
     // Lv2 tractor on valley bed covers full 8-plot terrace
     expect(getTractorSweepTargetPlots(2, 60, 'bed')).toEqual([60, 61, 62, 63, 64, 65, 66, 67]);
   });

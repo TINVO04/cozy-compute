@@ -94,6 +94,7 @@ export function spawnPixelHeartPopup(scene: Phaser.Scene, x: number, y: number):
     ? scene.add
         .image(Math.round(x), Math.round(y - 22), 'farm:icons', 12)
         .setOrigin(0.5)
+        .setScale(0.5)
         .setDepth(3150)
     : scene.add
         .text(Math.round(x), Math.round(y - 22), '♥', {

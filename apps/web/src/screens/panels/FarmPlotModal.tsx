@@ -94,6 +94,12 @@ export function FarmPlotModal({ me, onClose }: { me: Me; onClose: () => void }) 
             isMoist: plot.isMoist,
             zoneSpeedBonusPct: zoneDef.speedBonusPct,
             weatherSpeedMultiplier: zoneDef.weatherProof ? 1 : snapshot?.weatherBuff?.growthSpeedMultiplier,
+            preferredZoneMatch: plot.preferredZoneBonus,
+            accumulatedSec: plot.growthAccumulatedSec,
+            growthUpdatedAtMs:
+              plot.growthAccumulatedSec !== undefined && snapshot?.serverTime
+                ? Date.parse(snapshot.serverTime)
+                : undefined,
           },
           now,
         )
@@ -264,7 +270,26 @@ export function FarmPlotModal({ me, onClose }: { me: Me; onClose: () => void }) 
               </div>
             </div>
 
-            {/* Installable Sprinkler row */}
+            {/* Installed Sprinkler removal + Installable Sprinkler row */}
+            {isOwner && !zoneDef.autoMoisture && (plot?.sprinklerTier ?? 0) > 0 ? (
+              <div
+                className="farm-card-row"
+                style={{ borderTop: '1px solid var(--line)', paddingTop: 8, flexWrap: 'wrap' }}
+              >
+                <span style={{ fontSize: 12, fontWeight: 600 }}>
+                  💧 Đang lắp {SPRINKLER_DEFS[(plot?.sprinklerTier ?? 1) as 1 | 2].name} trên ô này
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={Boolean(actions.busyKey)}
+                  loading={actions.busyKey === `sprinkler:remove:${plotIndex}`}
+                  onClick={() => void actions.removeSprinkler(plotIndex)}
+                >
+                  🔧 Tháo vòi phun (cất vào Silo)
+                </Button>
+              </div>
+            ) : null}
             {isOwner &&
             !zoneDef.autoMoisture &&
             (basicSprinklerStock > 0 || goldSprinklerStock > 0) &&
@@ -391,6 +416,26 @@ export function FarmPlotModal({ me, onClose }: { me: Me; onClose: () => void }) 
                 <Sprout size={16} color="#288f6a" /> Gieo Hạt Giống Mới
               </strong>
 
+              {!plot?.isTilled ? (
+                <div
+                  className="farm-modal-banner"
+                  style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}
+                >
+                  <span style={{ fontSize: 12.5 }}>
+                    ⛏️ <strong>Bước 1: Xới đất trước khi gieo hạt!</strong> (Đất chưa cuốc sẽ không thể gieo.)
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="reward"
+                    disabled={Boolean(actions.busyKey)}
+                    loading={actions.busyKey === `till:${plotIndex}`}
+                    onClick={() => void actions.tillPlots(plotIndex)}
+                  >
+                    ⛏️ Xới đất ngay (+3 XP)
+                  </Button>
+                </div>
+              ) : null}
+
               {availableSeeds.length === 0 ? (
                 <div className="stack" style={{ gap: 10, alignItems: 'center', padding: '12px 0' }}>
                   <p className="muted" style={{ fontSize: 13, textAlign: 'center' }}>
@@ -491,17 +536,20 @@ export function FarmPlotModal({ me, onClose }: { me: Me; onClose: () => void }) 
                   <Button
                     variant="primary"
                     block
-                    disabled={!effectiveSelectedSeed || Boolean(actions.busyKey)}
+                    disabled={!plot?.isTilled || !effectiveSelectedSeed || Boolean(actions.busyKey)}
                     loading={actions.busyKey === `plant:${plotIndex}`}
                     onClick={() => {
-                      if (!effectiveSelectedSeed) return;
+                      if (!plot?.isTilled || !effectiveSelectedSeed) return;
                       void actions.plantPlots(plotIndex, effectiveSelectedSeed, {
                         useFertilizer: Boolean(selectedFert),
                         fertilizerType: selectedFert || undefined,
                       });
                     }}
                   >
-                    <Sprout size={16} /> Gieo Hạt Giống Xuống Ô #{plotIndex + 1}
+                    <Sprout size={16} />{' '}
+                    {!plot?.isTilled
+                      ? 'Hãy xới đất trước khi gieo hạt'
+                      : `Gieo Hạt Giống Xuống Ô #${plotIndex + 1}`}
                   </Button>
                 </>
               )}

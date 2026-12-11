@@ -154,11 +154,13 @@ export function filterEligibleTractorPlots(
     if (mode === 'till') {
       if (!plot.isTilled && !plot.cropId) out.push(idx);
     } else if (mode === 'water') {
-      if (!plot.isMoist && (plot.isTilled || Boolean(plot.cropId))) out.push(idx);
+      if (!plot.isMoist && plot.growthStage !== 'mature' && (plot.isTilled || Boolean(plot.cropId))) {
+        out.push(idx);
+      }
     } else if (mode === 'harvest') {
       if (plot.cropId && plot.growthStage === 'mature') out.push(idx);
     } else if (mode === 'plant') {
-      if (plot.cropId || !seedCrop) continue;
+      if (!plot.isTilled || plot.cropId || !seedCrop) continue;
       if (seedCrop.greenhouseOnly && plot.zoneId !== 'greenhouse') continue;
       if (seedCrop.valleyOnly && !isValleySubZone(plot.zoneId)) continue;
       out.push(idx);
@@ -234,13 +236,24 @@ export function getAoEPlotIndices(
 
 /**
  * Single authoritative TanStack Query hook for Farm state (owner or visitor).
- * Automatically syncs into `useFarmUi` so Phaser `FarmScene` updates immediately
- * without redundant polling.
+ * Pass `subscribeRealtime = true` ONLY from the top-level `FarmHud` so realtime
+ * listeners & store sync never duplicate across child panels or clobber a visited farm!
  */
-export function useFarmSnapshot(ownerId: string | undefined, myUserId: string, enabled = true) {
+export function useFarmSnapshot(
+  ownerId: string | undefined,
+  myUserId: string,
+  enabled = true,
+  subscribeRealtime = false,
+) {
   const effectiveOwnerId = ownerId || myUserId;
   const isOwner = effectiveOwnerId === myUserId;
   const qc = useQueryClient();
+
+  useEffect(() => {
+    if (subscribeRealtime && enabled && effectiveOwnerId) {
+      useFarmUi.getState().setActiveRoomOwnerId(effectiveOwnerId);
+    }
+  }, [subscribeRealtime, enabled, effectiveOwnerId]);
 
   const query = useQuery({
     queryKey: qk.farm(effectiveOwnerId),
@@ -251,14 +264,16 @@ export function useFarmSnapshot(ownerId: string | undefined, myUserId: string, e
   });
 
   useEffect(() => {
-    if (query.data) {
+    if (!query.data) return;
+    const activeOwner = useFarmUi.getState().activeRoomOwnerId;
+    if (subscribeRealtime || !activeOwner || activeOwner === effectiveOwnerId) {
       useFarmUi.getState().setSnapshot(query.data);
     }
-  }, [query.data]);
+  }, [query.data, subscribeRealtime, effectiveOwnerId]);
 
-  // Listen to local farm:refresh events and server-authoritative realtime deltas (debounced to prevent bursts)
+  // Listen to local farm:refresh events and server-authoritative realtime deltas ONCE in FarmHud
   useEffect(() => {
-    if (!enabled || !effectiveOwnerId) return;
+    if (!subscribeRealtime || !enabled || !effectiveOwnerId) return;
     let timer: number | undefined;
     const scheduleInvalidate = (includeMarket = false) => {
       if (timer !== undefined) window.clearTimeout(timer);
@@ -278,18 +293,6 @@ export function useFarmSnapshot(ownerId: string | undefined, myUserId: string, e
     });
     const offDelta = net.onRoomMessage<FarmStateDelta>('farm:state_delta', (delta) => {
       scheduleInvalidate(delta?.kind === 'market');
-      if (
-        delta?.kind === 'tractor_sweep' &&
-        Array.isArray(delta.plotIndices) &&
-        delta.plotIndices.length > 0
-      ) {
-        emitFarmVfx({
-          kind: 'tractor_sweep',
-          sweepMode: delta.sweepMode,
-          mapKind: delta.mapKind,
-          plotIndices: delta.plotIndices,
-        });
-      }
       // Only show helper toast if another player performed the co-op action
       if (delta?.actorId && delta.actorId !== myUserId && delta.message) {
         const cleanMsg = sanitizeDisplayText(delta.message, { maxLen: 180 });
@@ -309,7 +312,7 @@ export function useFarmSnapshot(ownerId: string | undefined, myUserId: string, e
       offUpdated();
       offDelta();
     };
-  }, [enabled, effectiveOwnerId, myUserId, qc]);
+  }, [subscribeRealtime, enabled, effectiveOwnerId, myUserId, qc]);
 
   return { ...query, effectiveOwnerId, isOwner };
 }
@@ -707,7 +710,7 @@ export function useFarmActions(me: Me, ownerId?: string) {
       run(
         `sprinkler:${plotIndex}`,
         async () => {
-          const res = await api<{ ok: boolean }>('/api/farm/sprinklers/install', {
+          const res = await api<{ ok: boolean; paidWithItem?: boolean }>('/api/farm/sprinklers/install', {
             method: 'POST',
             idempotencyKey: newIdempotencyKey(),
             body: { plotIndex, tier },
@@ -723,10 +726,117 @@ export function useFarmActions(me: Me, ownerId?: string) {
             title: `Đã lắp vòi tưới tại Ô #${plotIndex + 1}!`,
             body: tier === 2 ? 'Tự giữ ẩm 9 ô (3×3) & tăng +10% chất lượng.' : 'Tự giữ ẩm vĩnh viễn cụm 3 ô.',
           });
-          await syncAfterMutation({ economy: false });
+          await syncAfterMutation({ economy: !res.paidWithItem });
           return res;
         },
         'Không thể lắp vòi tưới',
+      ),
+    [run, syncAfterMutation],
+  );
+
+  const removeSprinkler = useCallback(
+    (plotIndex: number) =>
+      run(
+        `sprinkler:remove:${plotIndex}`,
+        async () => {
+          const res = await api<{ ok: boolean; returnedItemId?: string }>('/api/farm/sprinklers/remove', {
+            method: 'POST',
+            idempotencyKey: newIdempotencyKey(),
+            body: { plotIndex },
+          });
+          play('pop');
+          useUi.getState().toast({
+            kind: 'info',
+            title: `Đã tháo vòi phun tại Ô #${plotIndex + 1}`,
+            body: 'Vòi phun đã được cất lại vào Kho Silo để lắp ở vị trí khác!',
+          });
+          await syncAfterMutation({ economy: false });
+          return res;
+        },
+        'Không thể tháo vòi tưới',
+      ),
+    [run, syncAfterMutation],
+  );
+
+  const refillWateringCan = useCallback(
+    () =>
+      run(
+        'watering_can:refill',
+        async () => {
+          const res = await api<{
+            ok: boolean;
+            wateringCanCharges: number;
+            wateringCanMaxCharges: number;
+          }>('/api/farm/watering-can/refill', {
+            method: 'POST',
+            body: {},
+          });
+          play('farm_water');
+          emitFarmVfx({
+            kind: 'water',
+            text: `🚿 Đầy nước (${res.wateringCanCharges}/${res.wateringCanMaxCharges})`,
+          });
+          useUi.getState().toast({
+            kind: 'success',
+            title: 'Đã múc đầy Bình Tưới Nước!',
+            body: `Dung tích nước hiện tại: ${res.wateringCanCharges}/${res.wateringCanMaxCharges} lượt tưới (Miễn phí).`,
+          });
+          await syncAfterMutation({ economy: false });
+          return res;
+        },
+        'Không thể múc nước bình tưới',
+      ),
+    [run, syncAfterMutation],
+  );
+
+  const claimTutorialStep = useCallback(
+    (step: number) =>
+      run(
+        `tutorial:claim:${step}`,
+        async () => {
+          const prevLv = useFarmUi.getState().snapshot?.farm.level;
+          const res = await api<{
+            ok: boolean;
+            step: number;
+            coinEarned: number;
+            xpEarned: number;
+            level?: number;
+          }>('/api/farm/tutorial/claim', {
+            method: 'POST',
+            body: { step },
+          });
+          play('farm_order_complete');
+          if (res.coinEarned > 0)
+            useFarmUi.getState().pushFloatingReward(`+${num(res.coinEarned)} Xu`, 'coin');
+          if (res.xpEarned > 0) useFarmUi.getState().pushFloatingReward(`+${res.xpEarned} XP`, 'xp');
+          useUi.getState().toast({
+            kind: 'reward',
+            title: `Hoàn thành Bước ${step}/5 Tân Thủ Nông Trại!`,
+            body: `Nhận ngay +${num(res.coinEarned)} Xu & +${res.xpEarned} XP nông trại.`,
+          });
+          announceLevelUp(prevLv, res.level);
+          await syncAfterMutation({ economy: true });
+          return res;
+        },
+        'Không thể nhận thưởng hướng dẫn',
+      ),
+    [announceLevelUp, run, syncAfterMutation],
+  );
+
+  const dismissOfflineReport = useCallback(
+    () =>
+      run(
+        'helpers:dismiss_report',
+        async () => {
+          const res = await api<{ ok: boolean }>('/api/farm/helpers/dismiss-report', {
+            method: 'POST',
+            body: {},
+          });
+          play('click');
+          await syncAfterMutation({ economy: false });
+          return res;
+        },
+        'Không thể đóng báo cáo trợ lý',
       ),
     [run, syncAfterMutation],
   );
@@ -764,6 +874,7 @@ export function useFarmActions(me: Me, ownerId?: string) {
           const prevLv = useFarmUi.getState().snapshot?.farm.level;
           const res = await api<{
             ok: boolean;
+            harvestedItem?: string;
             yieldItemId?: string;
             itemId?: string;
             quantity?: number;
@@ -777,7 +888,7 @@ export function useFarmActions(me: Me, ownerId?: string) {
             body: { slotIndex, kind },
           });
           play('farm_harvest');
-          const resolvedId = res.yieldItemId ?? res.itemId;
+          const resolvedId = res.harvestedItem ?? res.yieldItemId ?? res.itemId;
           const itemLabel = resolvedId
             ? getItemDisplay(resolvedId).name
             : kind === 'beehive'
@@ -825,6 +936,36 @@ export function useFarmActions(me: Me, ownerId?: string) {
     [run, syncAfterMutation],
   );
 
+  const removeOrchardTree = useCallback(
+    (slotIndex: number, kind: 'orchard_tree' | 'beehive' = 'orchard_tree') =>
+      run(
+        `orchard:remove:${kind}:${slotIndex}`,
+        async () => {
+          const res = await api<{ ok: boolean; returnedItemId?: string | null }>('/api/farm/orchard/remove', {
+            method: 'POST',
+            idempotencyKey: newIdempotencyKey(),
+            body: { slotIndex, kind },
+          });
+          play('pop');
+          useUi.getState().toast({
+            kind: 'info',
+            title:
+              kind === 'beehive'
+                ? `Đã tháo Thùng Ong #${slotIndex + 1}`
+                : `Đã đốn cây tại Hố #${slotIndex + 1}`,
+            body:
+              kind === 'beehive'
+                ? 'Thùng ong đã được hoàn trả về Kho Silo.'
+                : 'Hố vườn đã trống — bạn có thể trồng giống cây ăn trái mới!',
+          });
+          await syncAfterMutation({ economy: false });
+          return res;
+        },
+        kind === 'beehive' ? 'Không thể tháo thùng ong' : 'Không thể đốn cây ăn trái',
+      ),
+    [run, syncAfterMutation],
+  );
+
   const buyShopItem = useCallback(
     (itemId: string, quantity: number) =>
       run(
@@ -857,7 +998,7 @@ export function useFarmActions(me: Me, ownerId?: string) {
   );
 
   const sellProduce = useCallback(
-    (itemId: string, quantity: number, contractId?: string) =>
+    (itemId: string, quantity: number, contractId?: string, quality?: CropQuality) =>
       run(
         `sell:${contractId ?? itemId}`,
         async () => {
@@ -869,7 +1010,7 @@ export function useFarmActions(me: Me, ownerId?: string) {
           }>('/api/farm/shop/sell', {
             method: 'POST',
             idempotencyKey: newIdempotencyKey(),
-            body: { itemId, quantity, contractId },
+            body: { itemId, quantity, contractId, ...(quality ? { quality } : {}) },
           });
           play(contractId ? 'farm_order_complete' : 'coin');
           useFarmUi.getState().pushFloatingReward(`+${num(res.coinEarned)} Xu`, 'coin');
@@ -978,6 +1119,37 @@ export function useFarmActions(me: Me, ownerId?: string) {
     [announceLevelUp, run, syncAfterMutation],
   );
 
+  const rerollOrders = useCallback(
+    () =>
+      run(
+        'orders:reroll',
+        async () => {
+          const res = await api<{
+            ok: boolean;
+            rerolledCount: number;
+            usedFreeReroll: boolean;
+            coinSpent: number;
+          }>('/api/farm/orders/reroll', {
+            method: 'POST',
+            idempotencyKey: newIdempotencyKey(),
+            body: {},
+          });
+          play('pop');
+          useUi.getState().toast({
+            kind: 'success',
+            title: `Đã đổi mới ${res.rerolledCount} đơn hàng!`,
+            body: res.usedFreeReroll
+              ? 'Sử dụng lượt đổi miễn phí từ Uy tín Nông Trại!'
+              : `Phí đổi mới: ${num(res.coinSpent)} Xu.`,
+          });
+          await syncAfterMutation({ economy: !res.usedFreeReroll });
+          return res;
+        },
+        'Không thể đổi mới đơn hàng',
+      ),
+    [run, syncAfterMutation],
+  );
+
   const raiseAnimal = useCallback(
     (stockItemId: string) =>
       run(
@@ -1022,6 +1194,34 @@ export function useFarmActions(me: Me, ownerId?: string) {
           return res;
         },
         'Không thể mua vật nuôi',
+      ),
+    [run, syncAfterMutation],
+  );
+
+  const sellAnimal = useCallback(
+    (animalId: string, name?: string) =>
+      run(
+        `animal:sell:${animalId}`,
+        async () => {
+          const res = await api<{ ok: boolean; coinEarned: number; name?: string }>(
+            '/api/farm/animals/sell',
+            {
+              method: 'POST',
+              idempotencyKey: newIdempotencyKey(),
+              body: { animalId },
+            },
+          );
+          play('coin');
+          useFarmUi.getState().pushFloatingReward(`+${num(res.coinEarned)} Xu`, 'coin');
+          useUi.getState().toast({
+            kind: 'reward',
+            title: `Đã bán ${name ?? res.name ?? 'vật nuôi'}`,
+            body: `Thu hồi +${num(res.coinEarned)} Xu (60% giá gốc) và giải phóng chỗ chuồng.`,
+          });
+          await syncAfterMutation({ economy: true });
+          return res;
+        },
+        'Không thể bán vật nuôi',
       ),
     [run, syncAfterMutation],
   );
@@ -1816,15 +2016,22 @@ export function useFarmActions(me: Me, ownerId?: string) {
     harvestPlots,
     unlockZone,
     installSprinkler,
+    removeSprinkler,
+    refillWateringCan,
+    claimTutorialStep,
+    dismissOfflineReport,
     plantOrchard,
     harvestOrchard,
     installBeehive,
+    removeOrchardTree,
     buyShopItem,
     sellProduce,
     shipBatch,
     fulfillOrder,
+    rerollOrders,
     raiseAnimal,
     buyAnimalDirect,
+    sellAnimal,
     feedAnimal,
     petAnimal,
     collectAnimal,

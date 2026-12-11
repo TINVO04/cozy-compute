@@ -6,6 +6,7 @@ import type { AppContext } from './context.js';
 import { AppError } from './errors.js';
 import { metrics } from './metrics.js';
 import { adminRoutes } from './routes/admin.js';
+import { dntuHorrorRoutes } from './routes/dntu-horror.js';
 import { farmRoutes } from './routes/farm.js';
 import { horrorRoutes } from './routes/horror.js';
 import { residentRoutes } from './routes/resident.js';
@@ -94,7 +95,11 @@ function selectUserRouteRule(method: string, routeUrl: string): RateLimitRule | 
   ) {
     return { bucket: 'api.economy', max: 60, windowMs: 60_000 };
   }
-  if (routeUrl.startsWith('/activities/') || routeUrl.startsWith('/horror/')) {
+  if (
+    routeUrl.startsWith('/activities/') ||
+    routeUrl.startsWith('/horror/') ||
+    routeUrl.startsWith('/api/dntu-horror/')
+  ) {
     return { bucket: 'api.activity', max: 45, windowMs: 60_000 };
   }
   return null;
@@ -346,6 +351,7 @@ export async function buildApp(
   internalRoutes(app, full);
   farmRoutes(app, full);
   horrorRoutes(app, full);
+  dntuHorrorRoutes(app, full);
   residentRoutes(app, full);
   return { app, ctx: full };
 }

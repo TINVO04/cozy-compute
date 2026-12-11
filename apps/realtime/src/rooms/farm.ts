@@ -3,6 +3,7 @@ import {
   FARM_HEIGHT,
   FARM_PLOT_TOTAL,
   FARM_SPAWN,
+  FARM_VALLEY_REQUIRED_LEVEL,
   FARM_VALLEY_RETURN_SPAWN,
   FARM_WIDTH,
   type FarmMapKind,
@@ -43,6 +44,28 @@ export class FarmRoom extends BaseFarmRoom {
       'farm:portal_valley',
       { bucket: 'ws.farm.portal', capacity: 3, refillPerSec: 1, maxBytes: 256 },
       async (client) => {
+        if (this.ownerFarmLevel !== null && this.ownerFarmLevel < FARM_VALLEY_REQUIRED_LEVEL) {
+          // Refresh once in case owner just leveled up to Lv.3 during this session
+          try {
+            const p = this.state.players.get(client.sessionId);
+            const api = getDeps()?.api;
+            if (p && api && typeof api.farmAccess === 'function') {
+              const fresh = await api.farmAccess(this.ownerId, p.userId);
+              if (typeof fresh.farmLevel === 'number') {
+                this.ownerFarmLevel = fresh.farmLevel;
+              }
+            }
+          } catch {
+            // keep cached level
+          }
+          if (this.ownerFarmLevel < FARM_VALLEY_REQUIRED_LEVEL) {
+            client.send('notice', {
+              kind: 'warning',
+              text: `Cần Nông Trại cấp ${FARM_VALLEY_REQUIRED_LEVEL} để mở Cổng Đồi sang Thung Lũng Hoa & Chợ Nổi!`,
+            });
+            return;
+          }
+        }
         await this.issuePortalTicket(client, 'farm_valley', 'farm:travel_valley');
       },
     );

@@ -57,6 +57,7 @@ export function FarmBarnPanel({ me, onClose }: { me: Me; onClose: () => void }) 
   const initialTab = useFarmUi((s) => s.barnFacilityFilter);
   const [tab, setTab] = useState<FarmBarnTab>(initialTab);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [confirmSellId, setConfirmSellId] = useState<string | null>(null);
 
   const { data: snapshot, isLoading, effectiveOwnerId, isOwner } = useFarmSnapshot(room.ownerId, me.id, true);
   const actions = useFarmActions(me, effectiveOwnerId);
@@ -347,6 +348,35 @@ export function FarmBarnPanel({ me, onClose }: { me: Me; onClose: () => void }) 
                                 </Button>
                               )
                             ) : null}
+                            {isOwner ? (
+                              confirmSellId === animal.id ? (
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  disabled={Boolean(actions.busyKey)}
+                                  loading={actions.busyKey === `animal:sell:${animal.id}`}
+                                  onClick={() => {
+                                    setConfirmSellId(null);
+                                    void actions.sellAnimal(animal.id, animal.name || def.name);
+                                  }}
+                                >
+                                  Bán +{num(Math.round(def.stockPrice * 0.6))}?
+                                </Button>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={Boolean(actions.busyKey)}
+                                  title={`Bán lại ${animal.name || def.name} nhận 60% giá giống (${num(Math.round(def.stockPrice * 0.6))} Xu)`}
+                                  onClick={() => {
+                                    play('click');
+                                    setConfirmSellId(animal.id);
+                                  }}
+                                >
+                                  💰 Bán
+                                </Button>
+                              )
+                            ) : null}
                           </div>
                         </article>
                       );
@@ -426,9 +456,23 @@ export function FarmBarnPanel({ me, onClose }: { me: Me; onClose: () => void }) 
                       Sáu!
                     </p>
                     {isOwner ? (
-                      <Button size="sm" variant="secondary" onClick={openShop}>
-                        <Store size={14} /> Mua cá giống tại Tiệm Bác Sáu
-                      </Button>
+                      <div className="row wrap" style={{ gap: 8, justifyContent: 'center' }}>
+                        {Object.values(POND_FISHES).map((f) => (
+                          <Button
+                            key={f.species}
+                            size="sm"
+                            variant="secondary"
+                            disabled={me.balances.coin < f.fingerlingPrice || Boolean(actions.busyKey)}
+                            loading={actions.busyKey === `buy:${f.fingerlingItemId}`}
+                            onClick={() => void actions.buyShopItem(f.fingerlingItemId, 1)}
+                          >
+                            🐟 Mua {f.name} ({num(f.fingerlingPrice)} Xu)
+                          </Button>
+                        ))}
+                        <Button size="sm" variant="ghost" onClick={openShop}>
+                          <Store size={14} /> Tiệm Bác Sáu
+                        </Button>
+                      </div>
                     ) : null}
                   </div>
                 ) : (

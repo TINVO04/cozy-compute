@@ -1170,3 +1170,26 @@
     padding: 10px;
   }
 }
+
+/* ---------------------------------------------------------------- Beginner 5-Step Tutorial Card */
+.farm-tutorial-card {
+  position: absolute;
+  top: 106px;
+  left: 16px;
+  z-index: 12;
+  max-width: 288px;
+  background: rgba(26, 22, 36, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: #faf5ea;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
+}
+.farm-tutorial-card.is-collapsed {
+  max-width: 176px;
+  padding: 6px 10px;
+}
+.farm-tutorial-card.is-ready {
+  border: 1.5px solid rgba(250, 204, 21, 0.85);
+}

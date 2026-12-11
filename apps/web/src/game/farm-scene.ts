@@ -18,6 +18,7 @@ import {
   FARM_VALLEY_PLOT_TOTAL,
   FARM_VALLEY_POIS,
   FARM_VALLEY_PORTAL,
+  FARM_VALLEY_REQUIRED_LEVEL,
   FARM_VALLEY_RETURN_PORTAL,
   FARM_VALLEY_SCENERY,
   FARM_VALLEY_WATER_RECTS,
@@ -45,6 +46,7 @@ import {
 } from '@cozy/game-data';
 import type { Room } from 'colyseus.js';
 import Phaser from 'phaser';
+import { getAoEPlotIndices } from '../lib/farm-api';
 import {
   emitFarmRefresh,
   getActiveFarmTool,
@@ -236,13 +238,13 @@ export function preloadFarmWorldAssets(scene: Phaser.Scene, mapKind: FarmMapKind
   }
 
   const sheets: [string, string, number, number][] = [
-    ['farm:plot_beds', '/farm/sprites/plot_beds.png', 56, 48],
-    ['farm:crops_atlas', '/farm/sprites/crops_atlas.png', 56, 60],
+    ['farm:plot_beds', '/farm/sprites/plot_beds.png', 112, 96],
+    ['farm:crops_atlas', '/farm/sprites/crops_atlas.png', 112, 120],
     ['farm:sprinkler_basic', '/farm/buildings/sprinkler_basic.png', 40, 40],
     ['farm:sprinkler_gold', '/farm/buildings/sprinkler_gold.png', 40, 40],
     ...(mapKind === 'farm'
       ? ([
-          ['farm:orchard_trees', '/farm/foliage/orchard_trees.png', 96, 112],
+          ['farm:orchard_trees', '/farm/foliage/orchard_trees.png', 192, 224],
           ['farm:shipping_bin', '/farm/buildings/shipping_bin.png', 80, 72],
           ['farm:beehive', '/farm/buildings/beehive.png', 48, 56],
           ['farm:waterwheel_aerator', '/farm/buildings/waterwheel_aerator.png', 64, 64],
@@ -278,6 +280,7 @@ export class FarmWorldController {
   private loadedMap: LoadedTiledFarmMap | null = null;
   private plotBeds = new Map<number, Phaser.GameObjects.Image>();
   private plotCrops = new Map<number, Phaser.GameObjects.Image>();
+  private plotCropSwayTweens = new Map<number, Phaser.Tweens.Tween>();
   private plotFertOverlays = new Map<number, Phaser.GameObjects.Image>();
   private plotSprinklers = new Map<number, Phaser.GameObjects.Sprite>();
   private orchardSprites = new Map<number, Phaser.GameObjects.Image>();
@@ -302,6 +305,8 @@ export class FarmWorldController {
   private readonly mapWidth: number;
   private readonly mapHeight: number;
 
+  private lastTargetScanAt = 0;
+
   constructor(
     private scene: Phaser.Scene,
     private getSelfPos: () => {
@@ -312,11 +317,21 @@ export class FarmWorldController {
       moving?: boolean;
     } | null,
     public readonly mapKind: FarmMapKind = 'farm',
+    private walkToAndInteractFn?: (x: number, y: number, onArrive: () => void, reachPx?: number) => void,
   ) {
     this.plotStart = mapKind === 'farm_valley' ? FARM_VALLEY_PLOT_START : 0;
     this.plotCount = mapKind === 'farm_valley' ? FARM_VALLEY_PLOT_TOTAL : FARM_PLOT_TOTAL;
     this.mapWidth = mapKind === 'farm_valley' ? FARM_VALLEY_WIDTH : FARM_WIDTH;
     this.mapHeight = mapKind === 'farm_valley' ? FARM_VALLEY_HEIGHT : FARM_HEIGHT;
+  }
+
+  private walkOrExecute(x: number, y: number, reachPx: number, action: () => void): void {
+    const self = this.getSelfPos();
+    if (!self || !this.walkToAndInteractFn || Math.hypot(self.x - x, self.y - y) <= reachPx) {
+      action();
+      return;
+    }
+    this.walkToAndInteractFn(x, y, action, reachPx);
   }
 
   init(): void {
@@ -326,6 +341,9 @@ export class FarmWorldController {
     this.overhangs = [];
 
     useFarmUi.getState().setActiveFarmMap(this.mapKind);
+    useFarmUi.getState().registerWalkHandler((x, y, onArrive, reachPx) => {
+      this.walkOrExecute(x, y, reachPx ?? 72, () => onArrive?.());
+    });
 
     this.applyNearestFiltering();
     this.registerPropAnimations();
@@ -368,9 +386,15 @@ export class FarmWorldController {
       }
     }
 
-    // 6. Unified 2x Livestock (Main Farmstead)
+    // 6. Unified 2x HD Livestock (Main Farmstead) — wired with Auto-Walk + Interact!
     if (this.mapKind === 'farm') {
-      const livestock = new FarmLivestockManager(this.scene);
+      const livestock = new FarmLivestockManager(this.scene, (target, opts) => {
+        this.walkOrExecute(target.worldX, target.worldY, 108, () => {
+          const spr = livestock.animals.find((a) => a.getData('animalId') === target.id);
+          if (spr) livestock.interactWithAnimal(spr, (spr.getData('quote') as string) || target.label);
+          useFarmUi.getState().requestFarmInteract(target, opts);
+        });
+      });
       this.livestock = livestock;
       void livestock.loadAssets().then(() => {
         if (this.livestock === livestock && !this.exiting && this.scene.sys?.isActive()) {
@@ -454,10 +478,27 @@ export class FarmWorldController {
   }
 
   private applyNearestFiltering(): void {
+    const hdLinearKeys = new Set([
+      'farm:plot_beds',
+      'farm:crops_atlas',
+      'farm:orchard_trees',
+      'farm:icons',
+      'farm:livestock:chicken',
+      'farm:livestock:duck',
+      'farm:livestock:cow',
+      'farm:livestock:pig',
+      'farm:livestock:goat',
+      'farm:livestock:sheep',
+      'farm:livestock:bees',
+    ]);
     const keys = this.scene.textures.getTextureKeys();
     for (const k of keys) {
       if (k.startsWith('farm:')) {
-        this.scene.textures.get(k)?.setFilter?.(Phaser.Textures.FilterMode.NEAREST);
+        this.scene.textures
+          .get(k)
+          ?.setFilter?.(
+            hdLinearKeys.has(k) ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST,
+          );
       }
     }
   }
@@ -496,8 +537,13 @@ export class FarmWorldController {
       .on('pointerdown', (pointer: Phaser.Input.Pointer) => {
         if (!isPrimaryCanvasPointerEvent(this.scene, pointer)) return;
         play('pop');
-        if (run) run();
-        else useFarmUi.getState().requestFarmInteract(target, { shiftKey: Boolean(pointer.event?.shiftKey) });
+        const shiftKey = Boolean(pointer.event?.shiftKey);
+        const reachPx =
+          target.kind === 'orchard' || target.kind === 'beehive' || target.poiId === 'well' ? 115 : 155;
+        this.walkOrExecute(target.worldX, target.worldY, reachPx, () => {
+          if (run) run();
+          else useFarmUi.getState().requestFarmInteract(target, { shiftKey });
+        });
       });
   }
 
@@ -681,13 +727,23 @@ export class FarmWorldController {
       this.registerPoi(sbTarget, 2.8 * TILE);
     }
 
-    // 7a. Walk-Under Welcome Gate Arch (West Town Portal rows 15..17)
+    // 7a. Walk-Under Welcome Gate Arch (West Town Portal rows 15..17) — clickable + auto-walk!
+    const westGateTarget: FarmNearbyTarget = {
+      kind: 'gate',
+      id: 'farm_gate',
+      poiId: 'farm_gate',
+      label: 'Cổng Về Thị Trấn',
+      actionHint: 'Trở về thị trấn Biên Hòa',
+      worldX: 2.0 * TILE,
+      worldY: 16.5 * TILE,
+    };
     if (this.scene.textures.exists('farm:gate_arch')) {
-      this.scene.add
+      const gateImg = this.scene.add
         .image(Math.round(2.0 * TILE), Math.round(18.2 * TILE), 'farm:gate_arch')
         .setOrigin(0.5, 1)
         .setDepth(Math.round(18.2 * TILE))
         .setName('farm:estate:gate_arch');
+      this.wireInteractiveImage(gateImg, westGateTarget, () => this.exitToTown());
     }
     if (this.scene.textures.exists('farm:gate_arch:over')) {
       const archOver = this.scene.add
@@ -701,19 +757,7 @@ export class FarmWorldController {
         fadedAlpha: 0.72,
       });
     }
-    this.registerPoi(
-      {
-        kind: 'gate',
-        id: 'farm_gate',
-        poiId: 'farm_gate',
-        label: 'Cổng Về Thị Trấn',
-        actionHint: 'Trở về thị trấn Biên Hòa',
-        worldX: 1.5 * TILE,
-        worldY: 16.5 * TILE,
-      },
-      2.6 * TILE,
-      () => this.exitToTown(),
-    );
+    this.registerPoi(westGateTarget, 2.6 * TILE, () => this.exitToTown());
 
     // 7b. NEW Farm 3.0 Walk-Under East Flower Valley Portal Arch (rows 15..17, cols 61..63)!
     const valleyPortalTarget: FarmNearbyTarget = {
@@ -777,18 +821,29 @@ export class FarmWorldController {
       }
     }
 
-    // 9. Lotus Pond Pier, Duck House, Wishing Well, Rose Pergola, Bench & Accent Props
+    // 9. Lotus Pond Pier (clickable pond water!), Duck House, Wishing Well (REAL Watering Can Refill!)
     const pond = FARM_POIS.aquaculture_pond;
     const pierTarget: FarmNearbyTarget = {
       kind: 'poi',
       id: 'farm_pond',
       poiId: 'farm_pond',
       label: 'Ao Sen Thủy Sản & Cầu Tàu',
-      actionHint: 'Thả cá, cho ăn & thu hoạch ao cá',
+      actionHint: 'Mở Ao Cá (hoặc cầm Bình Tưới [3] để múc nước!)',
       worldX: 46.5 * TILE,
       worldY: 8.5 * TILE,
     };
     this.registerPoi(pierTarget, 2.8 * TILE);
+    const pondHitZone = this.scene.add
+      .zone(Math.round(pond.x + pond.w / 2), Math.round(pond.y + pond.h / 2), pond.w, pond.h)
+      .setDepth(-10)
+      .setInteractive({ useHandCursor: true });
+    pondHitZone.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (!isPrimaryCanvasPointerEvent(this.scene, pointer)) return;
+      play('pop');
+      this.walkOrExecute(pierTarget.worldX, pierTarget.worldY, 155, () => {
+        useFarmUi.getState().requestFarmInteract(pierTarget, { shiftKey: Boolean(pointer.event?.shiftKey) });
+      });
+    });
 
     if (this.scene.textures.exists('farm:duck_house')) {
       const dh = this.scene.add
@@ -811,20 +866,12 @@ export class FarmWorldController {
         id: 'well',
         poiId: 'well',
         label: 'Giếng Nước Cổ',
-        actionHint: 'Múc nước giếng mát lành',
+        actionHint: 'Múc đầy Bình Tưới Nước (Miễn phí)',
         worldX: well.x + well.w / 2,
         worldY: well.y + well.h + 14,
       };
-      const wellRun = () => {
-        play('farm_water');
-        useUi.getState().toast({
-          kind: 'info',
-          title: 'Giếng Nước Cổ',
-          body: 'Nguồn nước giếng ngầm mát trong tiếp sức cho cả nông trại!',
-        });
-      };
-      this.wireInteractiveImage(wellImg, wellTarget, wellRun);
-      this.registerPoi(wellTarget, 2.2 * TILE, wellRun);
+      this.wireInteractiveImage(wellImg, wellTarget);
+      this.registerPoi(wellTarget, 2.4 * TILE);
     }
 
     if (this.scene.textures.exists('farm:pergola')) {
@@ -1097,22 +1144,12 @@ export class FarmWorldController {
       const cx = Math.round(r.x + r.w / 2);
       const cy = Math.round(r.y + r.h / 2);
       const isGh = !isValley && i >= 48;
-      const defaultFrame = isValley
-        ? i % 2 === 0
-          ? 13
-          : 12
-        : i < 4
-          ? i % 2 === 0
-            ? 5
-            : 4
-          : isGh
-            ? 6
-            : i % 3;
 
       if (hasBeds) {
         const bed = this.scene.add
-          .image(cx, cy, 'farm:plot_beds', defaultFrame)
+          .image(cx, cy, 'farm:plot_beds', isValley ? 11 : i < 4 ? 3 : isGh ? 6 : i % 3)
           .setOrigin(0.5, 0.5)
+          .setScale(0.5)
           .setDepth(-6)
           .setName(`farm:plot:${i}`);
 
@@ -1137,8 +1174,8 @@ export class FarmWorldController {
               sublabel = p.isMoist ? 'Đất đã cuốc & tưới ẩm' : 'Đất đã cuốc · Sẵn sàng gieo';
               actionHint = 'Gieo hạt giống';
             } else {
-              sublabel = 'Đất trống đã mở khóa';
-              actionHint = 'Cuốc đất hoặc gieo hạt';
+              sublabel = 'Đất trống chưa cuốc';
+              actionHint = 'Chọn Cuốc [2] để xới đất';
             }
           }
           return {
@@ -1167,15 +1204,19 @@ export class FarmWorldController {
         bed.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
           if (!isPrimaryCanvasPointerEvent(this.scene, pointer)) return;
           play('pop');
-          useFarmUi
-            .getState()
-            .requestFarmInteract(makePlotTarget(), { shiftKey: Boolean(pointer.event?.shiftKey) });
+          const target = makePlotTarget();
+          const shiftKey = Boolean(pointer.event?.shiftKey);
+          const driving = useFarmUi.getState().tractorDriving;
+          this.walkOrExecute(cx, cy, driving ? 150 : 108, () => {
+            useFarmUi.getState().requestFarmInteract(target, { shiftKey });
+          });
         });
         this.plotBeds.set(i, bed);
 
         const fert = this.scene.add
           .image(cx, cy, 'farm:plot_beds', 8)
           .setOrigin(0.5, 0.5)
+          .setScale(0.5)
           .setDepth(-5)
           .setVisible(false);
         this.plotFertOverlays.set(i, fert);
@@ -1185,6 +1226,7 @@ export class FarmWorldController {
         const crop = this.scene.add
           .image(cx, Math.round(r.y + r.h - 4), 'farm:crops_atlas', 0)
           .setOrigin(0.5, 1)
+          .setScale(0.5)
           .setDepth(Math.round(r.y + r.h - 4))
           .setVisible(false);
         this.plotCrops.set(i, crop);
@@ -1200,9 +1242,11 @@ export class FarmWorldController {
             Math.round(slot.x),
             Math.round(slot.y + 6),
             'farm:orchard_trees',
-            (slot.slotIndex % 4) * 4 + 3,
+            (slot.slotIndex % 4) * 4 + 0,
           )
           .setOrigin(0.5, 1)
+          .setScale(0.5)
+          .setAlpha(0.28)
           .setDepth(Math.round(slot.y + 6))
           .setName(`farm:orchard:${slot.slotIndex}`);
         const target: FarmNearbyTarget = {
@@ -1259,6 +1303,7 @@ export class FarmWorldController {
     const badge = this.scene.add
       .image(Math.round(x), Math.round(y), 'farm:icons', iconIdx)
       .setOrigin(0.5, 1)
+      .setScale(0.5)
       .setDepth(depth);
     if (!useUi.getState().reducedMotion) {
       this.scene.tweens.add({
@@ -1283,7 +1328,6 @@ export class FarmWorldController {
       for (const p of snapshot.plots) byIndex.set(p.plotIndex, p);
     }
 
-    const valleyShowcaseRows = [9, 10, 13, 9, 10, 13, 11, 12, 11, 12, 11, 12, 9, 10, 13, 11];
     for (let i = this.plotStart; i < this.plotStart + this.plotCount; i++) {
       const p = byIndex.get(i);
       const bed = this.plotBeds.get(i);
@@ -1293,28 +1337,10 @@ export class FarmWorldController {
       const isGh = !isValley && i >= 48;
 
       if (!p) {
-        if (isValley) {
-          const local = i - this.plotStart;
-          if (bed) bed.setFrame(local % 2 === 0 ? 13 : 12);
-          if (fert) fert.setVisible(local === 0 || local === 8).setFrame(10);
-          if (crop) {
-            const cropRow = valleyShowcaseRows[local % valleyShowcaseRows.length]!;
-            const stageCol = local === 0 || local === 5 || local === 10 ? 4 : local % 3 === 0 ? 3 : 2;
-            crop.setFrame(cropRow * 6 + stageCol).setVisible(true);
-          }
-        } else {
-          if (bed) bed.setFrame(i < 4 ? (i % 2 === 0 ? 5 : 4) : isGh ? 6 : i % 3);
-          if (fert) fert.setVisible(i === 0).setFrame(10);
-          if (crop) {
-            if (i < 4) {
-              const sampleRows = [0, 6, 2, 7];
-              const sampleCols = [4, 3, 3, 2];
-              crop.setFrame(sampleRows[i]! * 6 + sampleCols[i]!).setVisible(true);
-            } else {
-              crop.setVisible(false);
-            }
-          }
-        }
+        // Authentic state: zero fake showcase crops while snapshot is loading!
+        if (bed) bed.setFrame(isValley ? 11 : i < 4 ? 3 : isGh ? 6 : i % 3);
+        if (fert) fert.setVisible(false);
+        if (crop) crop.setVisible(false);
         continue;
       }
 
@@ -1322,6 +1348,7 @@ export class FarmWorldController {
       if (bed) {
         if (isValley) {
           if (!p.isUnlocked) bed.setFrame(11);
+          else if (!p.isTilled && !p.cropId) bed.setFrame(3);
           else bed.setFrame(moist ? 13 : 12);
         } else if (!p.isUnlocked) bed.setFrame(i % 3);
         else if (!p.isTilled && !p.cropId) bed.setFrame(isGh ? 6 : 3);
@@ -1337,6 +1364,7 @@ export class FarmWorldController {
       }
 
       if (crop) {
+        const existingTween = this.plotCropSwayTweens.get(i);
         if (p.cropId && p.growthStage && p.growthStage !== 'empty') {
           const row = CROP_ROW_INDEX[p.cropId] ?? 0;
           let col = 0;
@@ -1348,8 +1376,34 @@ export class FarmWorldController {
             col = p.cropQuality === 'gold' || p.cropQuality === 'prismatic' ? 4 : 3;
           }
           crop.setFrame(row * 6 + col).setVisible(true);
+          // Gentle cozy wind sway on blooming & mature plants!
+          const shouldSway =
+            (p.growthStage === 'blooming' || p.growthStage === 'mature') &&
+            !useUi.getState().reducedMotion &&
+            useUi.getState().graphicsQuality !== 'performance';
+          if (shouldSway && !existingTween) {
+            const tw = this.scene.tweens.add({
+              targets: crop,
+              angle: { from: -2.2, to: 2.2 },
+              duration: 1850 + (i % 5) * 260,
+              yoyo: true,
+              repeat: -1,
+              ease: 'Sine.easeInOut',
+              delay: (i % 7) * 180,
+            });
+            this.plotCropSwayTweens.set(i, tw);
+          } else if (!shouldSway && existingTween) {
+            existingTween.stop();
+            this.plotCropSwayTweens.delete(i);
+            crop.setAngle(0);
+          }
         } else {
           crop.setVisible(false);
+          crop.setAngle(0);
+          if (existingTween) {
+            existingTween.stop();
+            this.plotCropSwayTweens.delete(i);
+          }
         }
       }
 
@@ -1388,7 +1442,7 @@ export class FarmWorldController {
         if (!spr) continue;
         const rec = orchardList.find((o) => o.slotIndex === slot.slotIndex);
         if (!snapshot) {
-          spr.setFrame((slot.slotIndex % 4) * 4 + (slot.slotIndex < 4 ? 3 : 2)).setAlpha(1);
+          spr.setFrame((slot.slotIndex % 4) * 4 + 0).setAlpha(0.28);
           continue;
         }
         if (!rec || !rec.species) {
@@ -1415,8 +1469,7 @@ export class FarmWorldController {
         if (!spr) continue;
         const rec = hivesList.find((h) => h.slotIndex === slot.slotIndex);
         if (!snapshot) {
-          spr.setFrame(slot.slotIndex < 2 ? 2 : 1);
-          if (slot.slotIndex < 3) activeHiveIndices.push(slot.slotIndex);
+          spr.setFrame(0);
           continue;
         }
         if (!rec || !rec.installed) {
@@ -1672,6 +1725,16 @@ export class FarmWorldController {
 
   private travelToValley(): void {
     if (this.exiting) return;
+    const snap = useFarmUi.getState().snapshot;
+    if (snap && snap.farm.level < FARM_VALLEY_REQUIRED_LEVEL) {
+      play('pop');
+      useUi.getState().toast({
+        kind: 'info',
+        title: 'Cổng Thung Lũng Hoa (Lv.3)',
+        body: `Cần Nông Trại cấp ${FARM_VALLEY_REQUIRED_LEVEL} (hiện tại Lv.${snap.farm.level}) để sang Thung Lũng Hoa & Chợ Nổi!`,
+      });
+      return;
+    }
     this.exiting = true;
     play('farm_portal_warp');
     net.requestFarmPortalValley();
@@ -1761,61 +1824,6 @@ export class FarmWorldController {
 
     this.roomUnsubs.push(
       room.onMessage(
-        'farm:plot_watered',
-        (msg: { plotIndex: number; plotIndices?: number[]; userId?: string; name?: string }) => {
-          play('farm_water');
-          playFarmVfxEvent(
-            this.scene,
-            { kind: 'water', plotIndex: msg.plotIndex, plotIndices: msg.plotIndices },
-            this.mapWidth / 2,
-            this.mapHeight / 2,
-            this.mapKind,
-          );
-          if (!msg.userId || msg.userId !== myId()) {
-            const candidateIdx =
-              Array.isArray(msg.plotIndices) && msg.plotIndices.length > 0
-                ? (msg.plotIndices.find(
-                    (idx) => idx >= this.plotStart && idx < this.plotStart + this.plotCount,
-                  ) ?? msg.plotIndex)
-                : msg.plotIndex;
-            this.spawnCoopWateringPopup(candidateIdx, msg.name);
-            useUi.getState().toast({
-              kind: 'info',
-              title: 'Tưới nước thành công',
-              body: msg.name ? `${msg.name} vừa tưới nước ô đất #${msg.plotIndex + 1}!` : undefined,
-            });
-            emitFarmRefresh();
-          }
-        },
-      ),
-    );
-
-    this.roomUnsubs.push(
-      room.onMessage(
-        'farm:plot_harvested',
-        (msg: { plotIndex: number; plotIndices?: number[]; harvestedBy?: string }) => {
-          play('farm_harvest');
-          playFarmVfxEvent(
-            this.scene,
-            { kind: 'harvest', plotIndex: msg.plotIndex, plotIndices: msg.plotIndices },
-            this.mapWidth / 2,
-            this.mapHeight / 2,
-            this.mapKind,
-          );
-          if (!msg.harvestedBy || msg.harvestedBy !== myId()) {
-            useUi.getState().toast({
-              kind: 'reward',
-              title: 'Thu hoạch thành công',
-              body: `Đã thu hoạch nông sản từ ô đất #${msg.plotIndex + 1} vào kho Silo!`,
-            });
-            emitFarmRefresh();
-          }
-        },
-      ),
-    );
-
-    this.roomUnsubs.push(
-      room.onMessage(
         'tractor:state',
         (msg: { isDrivingTractor?: boolean; tractorTier?: TractorTier; tractorMode?: TractorSweepMode }) => {
           const store = useFarmUi.getState();
@@ -1828,12 +1836,38 @@ export class FarmWorldController {
 
     const handleDelta = (delta?: {
       kind?: string;
+      action?: string;
       actorId?: string;
+      actorName?: string;
       plotIndices?: number[];
       sweepMode?: TractorSweepMode;
+      helperId?: string;
       mapKind?: FarmMapKind;
     }) => {
+      // Co-op guest watering VFX + popup driven strictly by authoritative API farm:state_delta!
       if (
+        delta?.kind === 'plot' &&
+        delta.action === 'water' &&
+        Array.isArray(delta.plotIndices) &&
+        delta.plotIndices.length > 0 &&
+        delta.actorId &&
+        delta.actorId !== myId()
+      ) {
+        play('farm_water');
+        playFarmVfxEvent(
+          this.scene,
+          { kind: 'water', plotIndices: delta.plotIndices },
+          this.mapWidth / 2,
+          this.mapHeight / 2,
+          this.mapKind,
+        );
+        const visibleIdx = delta.plotIndices.find(
+          (idx) => idx >= this.plotStart && idx < this.plotStart + this.plotCount,
+        );
+        if (visibleIdx !== undefined) {
+          this.spawnCoopWateringPopup(visibleIdx, delta.actorName);
+        }
+      } else if (
         delta?.kind === 'tractor_sweep' &&
         Array.isArray(delta.plotIndices) &&
         delta.plotIndices.length > 0
@@ -1852,9 +1886,13 @@ export class FarmWorldController {
           this.mapKind,
         );
       } else if (delta?.kind === 'helper') {
+        this.helperManager?.dispatchRealWork(
+          delta.helperId as Parameters<FarmHelperVisualManager['dispatchRealWork']>[0],
+          delta.plotIndices,
+        );
         playFarmVfxEvent(
           this.scene,
-          { kind: 'helper_work' },
+          { kind: 'helper_work', plotIndices: delta.plotIndices },
           this.mapWidth / 2,
           this.mapHeight / 2,
           this.mapKind,
@@ -1867,7 +1905,6 @@ export class FarmWorldController {
     };
 
     this.roomUnsubs.push(room.onMessage('farm:state_delta', handleDelta));
-    this.roomUnsubs.push(room.onMessage('farm:updated', handleDelta));
   }
 
   private findNearestTarget(x: number, y: number): WorldInteractable | null {
@@ -1959,7 +1996,11 @@ export class FarmWorldController {
           worldX: animal.x,
           worldY: animal.y,
           distance: Math.hypot(animal.x - x, animal.y - y),
-          meta: { animalType: kind, animalId: animal.getData('animalId') ?? null },
+          meta: {
+            animalType: kind,
+            animalId: animal.getData('animalId') ?? null,
+            facility: def.facility,
+          },
         },
       };
     }
@@ -2063,7 +2104,11 @@ export class FarmWorldController {
       return;
     }
 
-    const indices = computeAoePlotIndices(anchor, active.aoeCount);
+    const snapPlots = state.snapshot?.plots ?? [];
+    const indices =
+      snapPlots.length > 0
+        ? getAoEPlotIndices(anchor, active.aoeCount, snapPlots)
+        : computeAoePlotIndices(anchor, active.aoeCount);
     const strokeCol =
       active.tool === 'watering_can'
         ? 0x38bdf8
@@ -2176,10 +2221,12 @@ export class FarmWorldController {
       const snapRef = useFarmUi.getState().snapshot;
       const moved =
         Math.abs(self.x - this.lastTargetScanX) > 2 || Math.abs(self.y - this.lastTargetScanY) > 2;
-      if (moved || snapRef !== this.lastTargetSnapRef) {
+      const periodicRefresh = time - this.lastTargetScanAt >= 350;
+      if (moved || snapRef !== this.lastTargetSnapRef || periodicRefresh) {
         this.lastTargetScanX = self.x;
         this.lastTargetScanY = self.y;
         this.lastTargetSnapRef = snapRef;
+        this.lastTargetScanAt = time;
         this.lastFoundTarget = this.findNearestTarget(self.x, self.y);
       }
       found = this.lastFoundTarget;
@@ -2187,7 +2234,9 @@ export class FarmWorldController {
       this.lastFoundTarget = null;
       this.lastTargetScanX = -9999;
     }
-    useFarmUi.getState().setNearbyTarget(found?.target ?? null);
+    if (self || modalOpen) {
+      useFarmUi.getState().setNearbyTarget(found?.target ?? null);
+    }
     this.drawPlotSelectionHighlight(self?.x, self?.y);
 
     const hudActive = useFarmUi.getState().interactHandler !== null;
@@ -2246,6 +2295,8 @@ export class FarmWorldController {
     this.statusBadges.clear();
     for (const s of this.plotSprinklers.values()) s.destroy();
     this.plotSprinklers.clear();
+    for (const tw of this.plotCropSwayTweens.values()) tw.stop();
+    this.plotCropSwayTweens.clear();
     this.plotBeds.clear();
     this.plotCrops.clear();
     this.plotFertOverlays.clear();

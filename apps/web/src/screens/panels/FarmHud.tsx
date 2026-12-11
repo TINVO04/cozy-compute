@@ -2,13 +2,18 @@ import {
   BEEHIVE_CONFIG,
   CROPS,
   FARM_COLS,
+  FARM_GARDEN,
   FARM_ROWS,
+  FARM_TUTORIAL_STEPS,
   FARM_VALLEY_COLS,
+  FARM_VALLEY_REQUIRED_LEVEL,
   FARM_VALLEY_ROWS,
   FARM_VALLEY_ZONES,
   FARM_ZONES,
   FERTILIZER_DEFS,
+  getAnyFarmPlotRect,
   getCropGrowthProgress,
+  getFarmPlotMapKind,
   getTractorSweepTargetPlots,
   getWeatherFarmBuff,
   ORCHARD_TREES,
@@ -22,6 +27,7 @@ import {
   type FarmTractorRealtimeState,
   type FarmValleyZoneId,
   type FarmZoneId,
+  type FertilizerType,
   type MerchantBoatId,
   type TractorSweepMode,
 } from '@cozy/game-data';
@@ -268,11 +274,13 @@ function buildContextPrompt(
       return { title: `Ô Đất #${plotIndex + 1}`, subtitle: 'Mở bảng chi tiết ô đất', cta: 'Xem ô đất' };
     }
     if (!plot.isUnlocked) {
+      const unlockLabel =
+        plot.unlockPrice > 0
+          ? `Chi phí mở khóa: ${plot.unlockPrice.toLocaleString('vi-VN')} Xu`
+          : 'Mở khu vực tương ứng trong Nhà Chính để nhận miễn phí!';
       return {
         title: `Ô Đất #${plotIndex + 1} · Chưa khai hoang`,
-        subtitle: isOwner
-          ? `Chi phí mở khóa: ${plot.unlockPrice.toLocaleString('vi-VN')} Xu`
-          : 'Chỉ chủ nông trại mới có thể khai hoang',
+        subtitle: isOwner ? unlockLabel : 'Chỉ chủ nông trại mới có thể khai hoang',
         cta: isOwner ? 'Khai hoang' : 'Xem',
       };
     }
@@ -290,6 +298,12 @@ function buildContextPrompt(
               fertilizerType: plot.fertilizerType,
               isMoist: plot.isMoist,
               weatherSpeedMultiplier: snapshot?.weatherBuff?.growthSpeedMultiplier,
+              preferredZoneMatch: plot.preferredZoneBonus,
+              accumulatedSec: plot.growthAccumulatedSec,
+              growthUpdatedAtMs:
+                plot.growthAccumulatedSec !== undefined && snapshot?.serverTime
+                  ? Date.parse(snapshot.serverTime)
+                  : undefined,
             },
             now,
           )
@@ -359,6 +373,13 @@ function buildContextPrompt(
     if (tool.tool === 'seed' && tool.itemId) {
       const stock = getWarehouseStock(snapshot, tool.itemId);
       const item = getItemDisplay(tool.itemId);
+      if (!plot.isTilled) {
+        return {
+          title: `Ô #${plotIndex + 1} · Chưa cuốc đất`,
+          subtitle: 'Đổi sang Cuốc [2] để xới đất trước khi gieo hạt giống!',
+          cta: 'Đổi Cuốc [2]',
+        };
+      }
       return {
         title: `Ô #${plotIndex + 1} · Gieo ${item.name}`,
         subtitle:
@@ -375,9 +396,11 @@ function buildContextPrompt(
       };
     }
     return {
-      title: `Ô Đất #${plotIndex + 1} · Sẵn sàng gieo trồng`,
-      subtitle: 'Nhấn E để chọn hạt giống, hoặc chọn nhanh ô 5–8 trên thanh công cụ',
-      cta: 'Gieo trồng',
+      title: `Ô Đất #${plotIndex + 1} · ${plot.isTilled ? 'Đã cuốc · Sẵn sàng gieo' : 'Đất trống chưa cuốc'}`,
+      subtitle: plot.isTilled
+        ? 'Chọn hạt giống [5–8] hoặc nhấn E để mở bảng trồng trọt'
+        : 'Chọn Cuốc [2] để xới đất trước khi gieo hạt!',
+      cta: plot.isTilled ? 'Gieo trồng' : 'Mở ô đất',
     };
   }
 
@@ -437,7 +460,7 @@ export function FarmHud({ me }: { me: Me }) {
 
   const mapKind: FarmMapKind = room.kind === 'farm_valley' ? 'farm_valley' : 'farm';
 
-  const { data: snapshot, effectiveOwnerId, isOwner } = useFarmSnapshot(room.ownerId, me.id, true);
+  const { data: snapshot, effectiveOwnerId, isOwner } = useFarmSnapshot(room.ownerId, me.id, true, true);
   const actions = useFarmActions(me, effectiveOwnerId);
 
   const activeSlot = useFarmUi((s) => s.activeSlot);
@@ -446,6 +469,8 @@ export function FarmHud({ me }: { me: Me }) {
   const pinSlotItem = useFarmUi((s) => s.pinSlotItem);
   const activeFertilizerId = useFarmUi((s) => s.activeFertilizerId);
   const setActiveFertilizerId = useFarmUi((s) => s.setActiveFertilizerId);
+  const toolGuidance = useFarmUi((s) => s.toolGuidance);
+  const showToolGuidance = useFarmUi((s) => s.showToolGuidance);
   const nearbyTarget = useFarmUi((s) => s.nearbyTarget);
   const currentSubZone = useFarmUi((s) => s.currentSubZone);
   const minimapOpen = useFarmUi((s) => s.minimapOpen);
@@ -457,8 +482,11 @@ export function FarmHud({ me }: { me: Me }) {
   const tractorMode = useFarmUi((s) => s.tractorMode);
   const setTractorMode = useFarmUi((s) => s.setTractorMode);
   const tractorScope = useFarmUi((s) => s.tractorScope);
+  const setTractorScope = useFarmUi((s) => s.setTractorScope);
   const tractorSeedItemId = useFarmUi((s) => s.tractorSeedItemId);
   const setTractorSeedItemId = useFarmUi((s) => s.setTractorSeedItemId);
+  const tractorFertilizerType = useFarmUi((s) => s.tractorFertilizerType);
+  const setTractorFertilizerType = useFarmUi((s) => s.setTractorFertilizerType);
   const tractorPreviewPlotIndices = useFarmUi((s) => s.tractorPreviewPlotIndices);
   const tractorCooldownUntilMs = useFarmUi((s) => s.tractorCooldownUntilMs);
 
@@ -467,6 +495,7 @@ export function FarmHud({ me }: { me: Me }) {
   const [minimapView, setMinimapView] = useState<FarmMapKind>(mapKind);
   const [guestCount, setGuestCount] = useState(0);
   const [artisanReadyEpoch, setArtisanReadyEpoch] = useState(0);
+  const [tutorialCollapsed, setTutorialCollapsed] = useState(false);
 
   // Live co-op guest counter: strictly event-driven via players.onAdd / onRemove (+ 1 initial count)
   // so 20Hz Colyseus movement patches NEVER iterate peers or re-render FarmHud.
@@ -640,6 +669,18 @@ export function FarmHud({ me }: { me: Me }) {
   const switchFarmSubMap = useCallback(
     (targetMap: FarmMapKind) => {
       if (targetMap === mapKind) return;
+      if (targetMap === 'farm_valley') {
+        const lv = snapshot?.farm.level ?? 1;
+        if (lv < FARM_VALLEY_REQUIRED_LEVEL) {
+          play('pop');
+          useUi.getState().toast({
+            kind: 'info',
+            title: `Thung Lũng Hoa mở ở Cấp ${FARM_VALLEY_REQUIRED_LEVEL}`,
+            body: `Nông trại hiện ở Lv.${lv}. Hãy trồng trọt & giao đơn để đạt Lv.${FARM_VALLEY_REQUIRED_LEVEL} mở khóa Thung Lũng Hoa & Chợ Nổi!`,
+          });
+          return;
+        }
+      }
       setMinimapOpen(false);
       play('farm_portal_warp');
       if (targetMap === 'farm_valley') {
@@ -648,7 +689,7 @@ export function FarmHud({ me }: { me: Me }) {
         net.requestFarmPortalMain();
       }
     },
-    [mapKind, setMinimapOpen],
+    [mapKind, setMinimapOpen, snapshot?.farm.level],
   );
 
   const toggleTractorMount = useCallback(() => {
@@ -735,6 +776,7 @@ export function FarmHud({ me }: { me: Me }) {
       mode: tractorMode,
       plotIndices: eligibleTractorPlots,
       seedItemId: tractorMode === 'plant' ? (tractorSeedItemId ?? undefined) : undefined,
+      fertilizerType: tractorMode === 'plant' ? (tractorFertilizerType ?? undefined) : undefined,
     });
   }, [
     actions,
@@ -743,6 +785,7 @@ export function FarmHud({ me }: { me: Me }) {
     setPanel,
     snapshot,
     tractorDef,
+    tractorFertilizerType,
     tractorFuel,
     tractorMode,
     tractorSeedItemId,
@@ -848,17 +891,38 @@ export function FarmHud({ me }: { me: Me }) {
           setPanel('farm-barn');
           return;
         case 'farm_pond':
-        case 'aquaculture_pond':
+        case 'aquaculture_pond': {
+          const uiState = useFarmUi.getState();
+          const tool = getActiveFarmTool(uiState);
+          const charges = uiState.snapshot?.farm.wateringCanCharges ?? 24;
+          const maxCharges = uiState.snapshot?.farm.wateringCanMaxCharges ?? 24;
+          if (isOwner && tool.tool === 'watering_can' && charges < maxCharges) {
+            void actions.refillWateringCan();
+            return;
+          }
           farmUi.setBarnFacilityFilter('pond');
           setPanel('farm-barn');
           return;
-        case 'well':
-          play('farm_water');
-          useUi.getState().toast({
-            kind: 'info',
-            title: 'Giếng Nước Cổ Nông Trang',
-            body: 'Bình tưới của bạn luôn đầy ắp dòng nước mát lành! Nâng cấp Bình Tưới tại Nhà Chính để tưới 3–9 ô cùng lúc.',
+        }
+        case 'farm_plots':
+          farmUi.requestFarmWalk(33 * TILE, 26 * TILE);
+          return;
+        case 'farm_gate':
+          farmUi.requestFarmWalk(2 * TILE, 16.5 * TILE, () => {
+            void net.goTown(mapKind);
           });
+          return;
+        case 'well':
+          if (isOwner) {
+            void actions.refillWateringCan();
+          } else {
+            play('farm_water');
+            useUi.getState().toast({
+              kind: 'info',
+              title: 'Giếng Nước Cổ Nông Trang',
+              body: 'Dòng nước giếng ngầm mát trong giúp chủ nông trại múc đầy bình tưới miễn phí.',
+            });
+          }
           return;
         case 'bench':
           useUi.getState().toast({
@@ -872,7 +936,7 @@ export function FarmHud({ me }: { me: Me }) {
           setPanel('farm-barn');
       }
     },
-    [setMinimapOpen, setPanel, switchFarmSubMap],
+    [actions, isOwner, mapKind, setMinimapOpen, setPanel, switchFarmSubMap],
   );
 
   // Unified React interaction handler for FarmScene & FarmValleyScene clicks + [E]
@@ -980,8 +1044,14 @@ export function FarmHud({ me }: { me: Me }) {
           return;
         }
 
+        // If driving Tractor on owner's farm, clicking a plot triggers Tractor Sweep directly!
+        if (isOwner && useFarmUi.getState().tractorDriving && tractorUnlocked) {
+          executeTractorSweep();
+          return;
+        }
+
         if (!isOwner) {
-          if (!plot.isMoist && (plot.cropId || plot.isTilled)) {
+          if (!plot.isMoist && plot.cropId && plot.growthStage !== 'mature') {
             void actions.waterPlots(plotIndex, [plotIndex], effectiveOwnerId);
           } else {
             play('pop');
@@ -994,6 +1064,7 @@ export function FarmHud({ me }: { me: Me }) {
         const uiState = useFarmUi.getState();
         const tool = getActiveFarmTool(uiState);
         const plots = snap?.plots ?? [];
+        const waterCharges = snap?.farm.wateringCanCharges ?? 24;
 
         if (tool.tool === 'inspect') {
           if (plot.growthStage === 'mature') {
@@ -1002,13 +1073,13 @@ export function FarmHud({ me }: { me: Me }) {
             void actions.harvestPlots(plotIndex, targets);
             return;
           }
-          if (plot.cropId && !plot.isMoist) {
+          if (plot.cropId && !plot.isMoist && waterCharges > 0) {
             const waterAoe = getActiveFarmTool({ ...uiState, activeSlot: 2 }).aoeCount;
             const targets = getAoEPlotIndices(
               plotIndex,
               waterAoe,
               plots,
-              (p) => !p.isMoist && (p.isTilled || Boolean(p.cropId)),
+              (p) => !p.isMoist && p.growthStage !== 'mature' && (p.isTilled || Boolean(p.cropId)),
             );
             void actions.waterPlots(plotIndex, targets);
             return;
@@ -1026,17 +1097,66 @@ export function FarmHud({ me }: { me: Me }) {
             setPanel('farm-plot');
             return;
           }
+          if (plot.isTilled) {
+            play('pop');
+            showToolGuidance({
+              message: `Ô #${plotIndex + 1} đã được xới sẵn! Chọn Hạt Giống [5–8] để gieo ngay.`,
+              suggestedSlot: 4,
+              suggestedLabel: 'Chọn Hạt Giống [5]',
+            });
+            return;
+          }
           const targets = getAoEPlotIndices(plotIndex, tool.aoeCount, plots, (p) => !p.isTilled && !p.cropId);
           void actions.tillPlots(plotIndex, targets);
           return;
         }
 
         if (tool.tool === 'watering_can') {
+          if (!plot.isTilled && !plot.cropId) {
+            play('pop');
+            showToolGuidance({
+              message: `Ô #${plotIndex + 1} chưa được cuốc! Hãy dùng Cuốc [2] xới đất trước khi tưới.`,
+              suggestedSlot: 1,
+              suggestedLabel: 'Đổi sang Cuốc [2]',
+            });
+            return;
+          }
+          if (plot.growthStage === 'mature') {
+            play('pop');
+            showToolGuidance({
+              message: `Cây tại Ô #${plotIndex + 1} đã chín 100%! Hãy dùng Liềm [4] để thu hoạch.`,
+              suggestedSlot: 3,
+              suggestedLabel: 'Đổi sang Liềm [4]',
+            });
+            return;
+          }
+          if (waterCharges <= 0) {
+            play('error');
+            useUi.getState().toast({
+              kind: 'info',
+              title: 'Bình tưới đã cạn nước (0)!',
+              body: 'Đang dẫn bạn ra Giếng Nước Cổ để múc đầy miễn phí...',
+            });
+            const well = FARM_GARDEN.well;
+            useFarmUi.getState().requestFarmWalk(well.x + well.w / 2, well.y + well.h + 14, () => {
+              void actions.refillWateringCan();
+            });
+            return;
+          }
+          if (plot.isMoist) {
+            play('pop');
+            useUi.getState().toast({
+              kind: 'info',
+              title: `Ô #${plotIndex + 1} đã đủ độ ẩm`,
+              body: 'Đất vẫn đang ẩm mát, không cần tưới thêm lúc này!',
+            });
+            return;
+          }
           const targets = getAoEPlotIndices(
             plotIndex,
             tool.aoeCount,
             plots,
-            (p) => !p.isMoist && (p.isTilled || Boolean(p.cropId)),
+            (p) => !p.isMoist && p.growthStage !== 'mature' && (p.isTilled || Boolean(p.cropId)),
           );
           void actions.waterPlots(plotIndex, targets);
           return;
@@ -1054,11 +1174,21 @@ export function FarmHud({ me }: { me: Me }) {
           );
           if (matureTargets.length === 0) {
             play('pop');
-            useUi.getState().toast({
-              kind: 'info',
-              title: `Ô #${plotIndex + 1} chưa chín`,
-              body: 'Hãy chờ cây trưởng thành 100% hoặc tưới nước / bón phân để thúc nhanh!',
-            });
+            if (!plot.cropId) {
+              showToolGuidance({
+                message: `Ô #${plotIndex + 1} đang trống! Hãy Cuốc [2] rồi Gieo Hạt [5–8].`,
+                suggestedSlot: plot.isTilled ? 4 : 1,
+                suggestedLabel: plot.isTilled ? 'Chọn Hạt Giống [5]' : 'Đổi sang Cuốc [2]',
+              });
+            } else {
+              useUi.getState().toast({
+                kind: 'info',
+                title: `Ô #${plotIndex + 1} chưa chín (${Math.round(plot.progressPct)}%)`,
+                body: plot.isMoist
+                  ? 'Hãy chờ cây trưởng thành 100% hoặc bón phân để thúc nhanh!'
+                  : 'Cây đang khô — chọn Bình Tưới [3] để tăng tốc độ lớn 1.5×!',
+              });
+            }
             return;
           }
           void actions.harvestPlots(matureTargets[0]!, matureTargets);
@@ -1066,6 +1196,15 @@ export function FarmHud({ me }: { me: Me }) {
         }
 
         if (tool.tool === 'fertilizer') {
+          if (!plot.isTilled && !plot.cropId) {
+            play('pop');
+            showToolGuidance({
+              message: `Ô #${plotIndex + 1} chưa được cuốc! Hãy chọn Cuốc [2] trước khi bón phân.`,
+              suggestedSlot: 1,
+              suggestedLabel: 'Đổi sang Cuốc [2]',
+            });
+            return;
+          }
           const fertItem = tool.itemId ?? 'fertilizer_bio';
           const stock = getWarehouseStock(snap, fertItem);
           if (stock <= 0) {
@@ -1085,12 +1224,25 @@ export function FarmHud({ me }: { me: Me }) {
         if (tool.tool === 'seed') {
           if (plot.cropId) {
             if (plot.growthStage === 'mature') {
-              void actions.harvestPlots(plotIndex);
+              showToolGuidance({
+                message: `Cây tại Ô #${plotIndex + 1} đã chín rộ! Dùng Liềm [4] để thu hoạch.`,
+                suggestedSlot: 3,
+                suggestedLabel: 'Đổi sang Liềm [4]',
+              });
             } else {
               play('pop');
               setActivePlotIndex(plotIndex);
               setPanel('farm-plot');
             }
+            return;
+          }
+          if (!plot.isTilled) {
+            play('pop');
+            showToolGuidance({
+              message: `Ô #${plotIndex + 1} chưa được cuốc! Chọn Cuốc [2] xới đất trước khi gieo hạt.`,
+              suggestedSlot: 1,
+              suggestedLabel: 'Đổi sang Cuốc [2]',
+            });
             return;
           }
           if (!tool.itemId) {
@@ -1108,11 +1260,30 @@ export function FarmHud({ me }: { me: Me }) {
             setPanel('farm-shop');
             return;
           }
-          void actions.plantPlots(plotIndex, tool.itemId);
+          // Support smooth AoE planting matching Hoe tier (capped by seed stock!)
+          const targets = getAoEPlotIndices(
+            plotIndex,
+            Math.min(tool.aoeCount, stock),
+            plots,
+            (p) => p.isTilled && !p.cropId,
+          ).slice(0, stock);
+          void actions.plantPlots(plotIndex, tool.itemId, { plotIndices: targets });
         }
       }
     },
-    [actions, effectiveOwnerId, isOwner, mapKind, openPoi, setActivePlotIndex, setPanel, switchFarmSubMap],
+    [
+      actions,
+      effectiveOwnerId,
+      executeTractorSweep,
+      isOwner,
+      mapKind,
+      openPoi,
+      setActivePlotIndex,
+      setPanel,
+      showToolGuidance,
+      switchFarmSubMap,
+      tractorUnlocked,
+    ],
   );
 
   useEffect(() => {
@@ -1290,28 +1461,39 @@ export function FarmHud({ me }: { me: Me }) {
       });
     }
 
-    const maturePlots = snapshot.plots.filter((p) => p.growthStage === 'mature').length;
-    if (maturePlots > 0) {
+    const maturePlots = snapshot.plots.filter((p) => p.growthStage === 'mature');
+    if (maturePlots.length > 0) {
       items.push({
         id: 'plots',
-        label: `🌾 ${maturePlots}`,
-        title: `${maturePlots} ô đất đã chín — chọn nhanh Liềm [4] để thu hoạch`,
+        label: `🌾 ${maturePlots.length}`,
+        title: `${maturePlots.length} ô đất đã chín — chọn Liềm [4] & đi đến ô chín`,
         onClick: () => {
           play('click');
           setActiveSlot(3);
+          const sameMapPlot = maturePlots.find((p) => getFarmPlotMapKind(p.plotIndex) === mapKind);
+          if (sameMapPlot) {
+            const rect = getAnyFarmPlotRect(sameMapPlot.plotIndex);
+            useFarmUi.getState().requestFarmWalk(rect.x + rect.w / 2, rect.y + rect.h / 2);
+          } else {
+            switchFarmSubMap(mapKind === 'farm' ? 'farm_valley' : 'farm');
+          }
         },
       });
     }
 
-    const readyAnimals =
-      snapshot.animals.filter((a) => a.yieldReady).length +
-      snapshot.pondFishes.filter((f) => f.readyToHarvest).length;
+    const readyAnimalsCount = snapshot.animals.filter((a) => a.yieldReady).length;
+    const readyPondCount = snapshot.pondFishes.filter((f) => f.readyToHarvest).length;
+    const readyAnimals = readyAnimalsCount + readyPondCount;
     if (readyAnimals > 0) {
       items.push({
         id: 'animals',
         label: `🥚 ${readyAnimals}`,
         title: `${readyAnimals} vật nuôi/ao cá sẵn sàng thu hoạch`,
-        onClick: () => openPoi('barn_poultry'),
+        onClick: () => {
+          play('pop');
+          useFarmUi.getState().setBarnFacilityFilter(readyAnimalsCount > 0 ? 'all' : 'pond');
+          setPanel('farm-barn');
+        },
       });
     }
 
@@ -1354,7 +1536,7 @@ export function FarmHud({ me }: { me: Me }) {
     }
 
     return items;
-  }, [artisanReadyEpoch, isOwner, openPoi, setActiveSlot, setPanel, snapshot]);
+  }, [artisanReadyEpoch, isOwner, mapKind, openPoi, setActiveSlot, setPanel, snapshot, switchFarmSubMap]);
 
   const visibleRadarItems = radarItems.slice(0, 3);
   const overflowRadarCount = Math.max(0, radarItems.length - 3);
@@ -1379,6 +1561,7 @@ export function FarmHud({ me }: { me: Me }) {
         itemId: c.seedItemId,
         name: c.name,
         valleyOnly: Boolean(c.valleyOnly),
+        greenhouseOnly: Boolean(c.greenhouseOnly),
         stock: getWarehouseStock(snapshot, c.seedItemId),
       })),
     [snapshot],
@@ -1388,6 +1571,42 @@ export function FarmHud({ me }: { me: Me }) {
   const activeFertStock = getWarehouseStock(snapshot, activeFertItem);
   const activeFertDef = FERTILIZER_DEFS[fertilizerTypeFromItemId(activeFertItem)];
   const tractorSeedStock = tractorSeedItemId ? getWarehouseStock(snapshot, tractorSeedItemId) : 0;
+  const wateringCanCharges = snapshot?.farm.wateringCanCharges ?? 24;
+  const wateringCanMaxCharges = snapshot?.farm.wateringCanMaxCharges ?? 24;
+  const wateringCanPct =
+    wateringCanMaxCharges > 0 ? Math.round((wateringCanCharges / wateringCanMaxCharges) * 100) : 100;
+  const valleyUnlocked = (snapshot?.farm.level ?? 1) >= FARM_VALLEY_REQUIRED_LEVEL;
+
+  // 5-Step Beginner Onboarding Tutorial status
+  const tutorialStep = snapshot?.farm.tutorialStep ?? 5;
+  const activeTutorialDef =
+    isOwner && snapshot && tutorialStep < FARM_TUTORIAL_STEPS.length
+      ? FARM_TUTORIAL_STEPS[tutorialStep]
+      : null;
+  const tutorialStepReady = useMemo(() => {
+    if (!activeTutorialDef || !snapshot) return false;
+    const discovered = snapshot.discoveredItems?.length ?? 0;
+    const tilledCount = snapshot.plots.filter((p) => p.isTilled || Boolean(p.cropId)).length;
+    const plantedCount = snapshot.plots.filter((p) => Boolean(p.cropId)).length;
+    const wateredCount = snapshot.plots.filter((p) => Boolean(p.wateredAt) || p.isMoist).length;
+    const caredAnimalCount = snapshot.animals.filter((a) => Boolean(a.fedAt || a.pettedAt)).length;
+    switch (activeTutorialDef.step) {
+      case 1:
+        return tilledCount >= 4 || discovered > 0;
+      case 2:
+        return plantedCount >= 4 || discovered > 0;
+      case 3:
+        return wateredCount >= 4 || discovered > 0;
+      case 4:
+        return caredAnimalCount >= 1;
+      case 5:
+        return discovered >= 1;
+      default:
+        return false;
+    }
+  }, [activeTutorialDef, snapshot]);
+
+  const offlineReport = isOwner ? (snapshot?.offlineReport ?? null) : null;
 
   return (
     <>
@@ -1433,9 +1652,13 @@ export function FarmHud({ me }: { me: Me }) {
             className="farm-submap-btn"
             aria-pressed={mapKind === 'farm_valley'}
             onClick={() => switchFarmSubMap('farm_valley')}
-            title="Thung Lũng Hoa & Cảng Chợ Nổi Giao Thương (56×40)"
+            title={
+              valleyUnlocked
+                ? 'Thung Lũng Hoa & Cảng Chợ Nổi Giao Thương (56×40)'
+                : `Cần Nông Trại cấp ${FARM_VALLEY_REQUIRED_LEVEL} để mở Thung Lũng Hoa`
+            }
           >
-            <span aria-hidden>🌸</span> Thung Lũng
+            <span aria-hidden>{valleyUnlocked ? '🌸' : '🔒'}</span> Thung Lũng
           </button>
         </div>
 
@@ -1507,6 +1730,172 @@ export function FarmHud({ me }: { me: Me }) {
           </div>
         ) : null}
       </div>
+
+      {/* 5-Step Beginner Onboarding Tracker (Only shown to Owner until all 5 starter milestones claimed) */}
+      {activeTutorialDef && !panel && !activity ? (
+        <div
+          className={`farm-tutorial-card ${tutorialCollapsed ? 'is-collapsed' : ''} ${tutorialStepReady ? 'is-ready' : ''}`}
+          role="region"
+          aria-label="Hướng dẫn nông trại tân thủ"
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 800, color: '#fde047' }}>
+              🌱 Tân Thủ ({activeTutorialDef.step}/5)
+            </span>
+            <button
+              type="button"
+              onClick={() => setTutorialCollapsed((c) => !c)}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#cbd5e1',
+                cursor: 'pointer',
+                fontSize: 11,
+                padding: '0 4px',
+              }}
+              aria-label={tutorialCollapsed ? 'Mở rộng hướng dẫn' : 'Thu gọn hướng dẫn'}
+            >
+              {tutorialCollapsed ? '▾' : '▴'}
+            </button>
+          </div>
+          {!tutorialCollapsed ? (
+            <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700 }}>{activeTutorialDef.title}</div>
+              <div style={{ fontSize: 11.5, color: '#d8d1e8', lineHeight: 1.35 }}>
+                {activeTutorialDef.instruction}
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  marginTop: 2,
+                }}
+              >
+                <span style={{ fontSize: 11, color: '#a7f3d0', fontWeight: 700 }}>
+                  🎁 +{activeTutorialDef.rewardCoin} Xu · +{activeTutorialDef.rewardXp} XP
+                </span>
+                {tutorialStepReady ? (
+                  <button
+                    type="button"
+                    className="farm-context-btn"
+                    style={{ padding: '4px 10px', fontSize: 11.5 }}
+                    disabled={Boolean(actions.busyKey)}
+                    onClick={() => void actions.claimTutorialStep(activeTutorialDef.step)}
+                  >
+                    Nhận thưởng!
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="farm-qty-btn"
+                    style={{ padding: '2px 7px', fontSize: 10.5 }}
+                    onClick={() => {
+                      play('click');
+                      const step = activeTutorialDef.step;
+                      const starterPlot = getAnyFarmPlotRect(0);
+                      const plotX = (starterPlot.x + starterPlot.w / 2) * TILE;
+                      const plotY = (starterPlot.y + starterPlot.h / 2) * TILE;
+                      if (step === 1) {
+                        setActiveSlot(1);
+                        useFarmUi.getState().requestFarmWalk(plotX, plotY);
+                      } else if (step === 2) {
+                        setActiveSlot(4);
+                        useFarmUi.getState().requestFarmWalk(plotX, plotY);
+                      } else if (step === 3) {
+                        setActiveSlot(2);
+                        useFarmUi.getState().requestFarmWalk(plotX, plotY);
+                      } else if (step === 4) {
+                        useFarmUi.getState().setBarnFacilityFilter('poultry_coop');
+                        setPanel('farm-barn');
+                      } else {
+                        useFarmUi.getState().setOrderBoardTab('shipping');
+                        setPanel('farm-orders');
+                      }
+                    }}
+                  >
+                    🧭 Đi tới
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Offline Helper Summary Modal (Auto-catchup report when returning after being offline) */}
+      {offlineReport && !panel && !activity ? (
+        <div
+          className="backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Báo cáo Trợ Lý khi bạn vắng mặt"
+          style={{ zIndex: 60 }}
+        >
+          <div className="farm-minimap-card" style={{ width: 390, maxWidth: '92vw', padding: 18, gap: 12 }}>
+            <div className="farm-minimap-head">
+              <span style={{ fontSize: 15, fontWeight: 800, color: '#fde047' }}>
+                🤖 Báo Cáo Trợ Lý Ngoại Tuyến
+              </span>
+              <span style={{ fontSize: 11.5, color: '#a7f3d0', fontWeight: 700 }}>
+                {offlineReport.totalActions} lượt việc
+              </span>
+            </div>
+            <div style={{ fontSize: 12.5, color: '#e2e8f0', lineHeight: 1.45 }}>
+              Trong lúc bạn nghỉ ngơi ({offlineReport.elapsedMinutes} phút), đội trợ lý nông trại đã chăm chỉ
+              hoàn thành:
+            </div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, 1fr)',
+                gap: 8,
+                fontSize: 12,
+              }}
+            >
+              {offlineReport.wateredPlots > 0 ? (
+                <div className="farm-pill">💧 Tưới ẩm: {offlineReport.wateredPlots} ô</div>
+              ) : null}
+              {offlineReport.harvestedPlots > 0 ? (
+                <div className="farm-pill">🌾 Thu hoạch: {offlineReport.harvestedPlots} ô</div>
+              ) : null}
+              {offlineReport.replantedPlots > 0 ? (
+                <div className="farm-pill">🌱 Gieo lại: {offlineReport.replantedPlots} ô</div>
+              ) : null}
+              {offlineReport.fedAnimals + offlineReport.collectedAnimals > 0 ? (
+                <div className="farm-pill">
+                  🐄 Chăm thú: {offlineReport.fedAnimals + offlineReport.collectedAnimals} lượt
+                </div>
+              ) : null}
+              {offlineReport.harvestedOrchards + offlineReport.harvestedBeehives > 0 ? (
+                <div className="farm-pill">
+                  🍊 Vườn & Ong: {offlineReport.harvestedOrchards + offlineReport.harvestedBeehives} lượt
+                </div>
+              ) : null}
+              {offlineReport.xpEarned > 0 ? (
+                <div className="farm-pill" style={{ color: '#fde047' }}>
+                  ✨ Tổng thưởng: +{offlineReport.xpEarned} XP
+                </div>
+              ) : null}
+            </div>
+            {offlineReport.siloFullPaused ? (
+              <div style={{ fontSize: 11.5, color: '#fca5a5' }}>
+                ⚠️ Kho Silo đã đầy trong quá trình thu hoạch nên trợ lý tạm dừng thu thêm.
+              </div>
+            ) : null}
+            <button
+              type="button"
+              className="farm-context-btn"
+              style={{ width: '100%', justifyContent: 'center', padding: '9px 14px' }}
+              disabled={Boolean(actions.busyKey)}
+              onClick={() => void actions.dismissOfflineReport()}
+            >
+              Đã hiểu · Tiếp tục canh tác
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {/* Top-Right Status Radar (Capped <= 3 inline pills) & Dual-Map Collapsible Mini-Map */}
       <div className="farm-radar-wrap" role="region" aria-label="Bản đồ và thông báo nông trại">
@@ -1690,7 +2079,15 @@ export function FarmHud({ me }: { me: Me }) {
                 <span>Đơn</span>
                 <ScrollText size={12} />
               </button>
-              <button type="button" onClick={() => openPoi('barn_poultry')}>
+              <button
+                type="button"
+                onClick={() => {
+                  play('pop');
+                  setMinimapOpen(false);
+                  useFarmUi.getState().setBarnFacilityFilter('all');
+                  setPanel('farm-barn');
+                }}
+              >
                 <span>Chuồng</span>
                 <span aria-hidden>🐄</span>
               </button>
@@ -1749,9 +2146,34 @@ export function FarmHud({ me }: { me: Me }) {
         </div>
       ) : null}
 
-      {/* Bottom-Center Dock: Contextual Prompt + (On-Foot 1-9 Hotbar OR Driving Tractor Control Bar) */}
+      {/* Bottom-Center Dock: Tool Guidance + Contextual Prompt + (On-Foot 1-9 Hotbar OR Driving Tractor Control Bar) */}
       {!panel && !activity ? (
         <div className="farm-bottom-dock">
+          {toolGuidance && toolGuidance.expiresAt > Date.now() ? (
+            <div
+              className="farm-context-prompt"
+              role="status"
+              aria-live="polite"
+              style={{ borderColor: 'rgba(250, 204, 21, 0.72)' }}
+            >
+              <div className="farm-context-text">
+                <strong>💡 Gợi ý công cụ</strong>
+                <span>{toolGuidance.message}</span>
+              </div>
+              <button
+                type="button"
+                className="farm-context-btn"
+                onClick={() => {
+                  play('click');
+                  setActiveSlot(toolGuidance.suggestedSlot);
+                  showToolGuidance(null);
+                }}
+              >
+                {toolGuidance.suggestedLabel}
+              </button>
+            </div>
+          ) : null}
+
           {nearbyTarget && (!tractorDriving || nearbyTarget.kind !== 'plot') ? (
             <FarmContextPrompt
               nearbyTarget={nearbyTarget}
@@ -1848,8 +2270,12 @@ export function FarmHud({ me }: { me: Me }) {
                         }}
                       >
                         {shortSeedLabel(s.itemId)}
-                        {s.valleyOnly ? ' 🌸' : ''}
                       </span>
+                      {s.valleyOnly ? (
+                        <span style={{ fontSize: 9, color: '#f9a8d4', fontWeight: 700 }}>🌸 Thung Lũng</span>
+                      ) : s.greenhouseOnly ? (
+                        <span style={{ fontSize: 9, color: '#6ee7b7', fontWeight: 700 }}>🌿 Nhà Kính</span>
+                      ) : null}
                       <span style={{ fontSize: 10, color: s.stock > 0 ? '#a7f3d0' : '#fca5a5' }}>
                         ×{s.stock}
                       </span>
@@ -1930,21 +2356,59 @@ export function FarmHud({ me }: { me: Me }) {
                 })}
               </div>
 
-              {/* Compact Seed Chip when in Plant Mode */}
+              {/* Compact Seed + Fertilizer Chips when in Plant Mode */}
               {tractorMode === 'plant' ? (
+                <>
+                  <button
+                    type="button"
+                    className="farm-tractor-action-btn"
+                    onClick={() => {
+                      play('click');
+                      setPickingTractorSeed((v) => !v);
+                    }}
+                    title="Chọn hạt giống gieo cả luống"
+                  >
+                    <span>{shortSeedLabel(tractorSeedItemId)}</span>
+                    <span style={{ color: tractorSeedStock > 0 ? '#a7f3d0' : '#fca5a5' }}>
+                      ×{tractorSeedStock}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="farm-tractor-action-btn"
+                    onClick={() => {
+                      play('click');
+                      const cycle: Array<FertilizerType | null> = [null, 'bio', 'worm', 'golden'];
+                      const next = cycle[(cycle.indexOf(tractorFertilizerType) + 1) % cycle.length]!;
+                      setTractorFertilizerType(next);
+                    }}
+                    title="Bón lót phân kèm khi gieo bằng Máy Cày (nhấn để đổi)"
+                  >
+                    <span>
+                      {tractorFertilizerType === 'golden'
+                        ? '✨ H.Kim'
+                        : tractorFertilizerType === 'worm'
+                          ? '🪱 Trùn'
+                          : tractorFertilizerType === 'bio'
+                            ? '🧪 ViSinh'
+                            : 'Phân: Tắt'}
+                    </span>
+                  </button>
+                </>
+              ) : null}
+
+              {/* Row / Full-Bed Scope Toggle (Lv.2+) */}
+              {tractorTier >= 2 ? (
                 <button
                   type="button"
                   className="farm-tractor-action-btn"
                   onClick={() => {
                     play('click');
-                    setPickingTractorSeed((v) => !v);
+                    setTractorScope(tractorScope === 'bed' ? 'row' : 'bed');
                   }}
-                  title="Chọn hạt giống gieo cả luống"
+                  title="Chuyển phạm vi quét: 1 Hàng (4 ô) hoặc Cả Luống (8–12 ô)"
                 >
-                  <span>{shortSeedLabel(tractorSeedItemId)}</span>
-                  <span style={{ color: tractorSeedStock > 0 ? '#a7f3d0' : '#fca5a5' }}>
-                    ×{tractorSeedStock}
-                  </span>
+                  <span>{tractorScope === 'bed' ? '📐 Cả luống' : '📏 1 hàng'}</span>
                 </button>
               ) : null}
 
@@ -2009,8 +2473,10 @@ export function FarmHud({ me }: { me: Me }) {
                   idx: 2,
                   icon: '🚿',
                   label: 'Tưới',
-                  badge: `Lv${tools.watering_can}`,
-                  tip: `[3] Bình tưới Lv.${tools.watering_can} (+1.5× tốc độ & phẩm chất)`,
+                  badge: `${wateringCanCharges}/${wateringCanMaxCharges}`,
+                  isWaterEmpty: wateringCanCharges <= 0,
+                  waterPct: wateringCanPct,
+                  tip: `[3] Bình tưới Lv.${tools.watering_can} (${wateringCanCharges}/${wateringCanMaxCharges} nước · Múc miễn phí tại Giếng Nước Cổ hoặc Ao Sen)`,
                 },
                 {
                   idx: 3,
@@ -2034,11 +2500,47 @@ export function FarmHud({ me }: { me: Me }) {
                   }}
                 >
                   <span className="farm-slot-key">{slot.idx + 1}</span>
-                  {slot.badge ? <span className="farm-slot-badge is-tier">{slot.badge}</span> : null}
+                  {slot.badge ? (
+                    <span
+                      className={`farm-slot-badge ${
+                        'isWaterEmpty' in slot && slot.isWaterEmpty
+                          ? 'is-empty'
+                          : slot.idx === 2
+                            ? 'is-fuel-ok'
+                            : 'is-tier'
+                      }`}
+                    >
+                      {slot.badge}
+                    </span>
+                  ) : null}
                   <span className="farm-slot-icon" aria-hidden>
                     {slot.icon}
                   </span>
                   <span className="farm-slot-label">{slot.label}</span>
+                  {'waterPct' in slot && typeof slot.waterPct === 'number' ? (
+                    <span
+                      aria-hidden
+                      style={{
+                        position: 'absolute',
+                        bottom: 2,
+                        left: 5,
+                        right: 5,
+                        height: 3,
+                        borderRadius: 99,
+                        background: 'rgba(15, 23, 42, 0.7)',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <span
+                        style={{
+                          display: 'block',
+                          height: '100%',
+                          width: `${slot.waterPct}%`,
+                          background: slot.waterPct <= 15 ? '#f87171' : '#38bdf8',
+                        }}
+                      />
+                    </span>
+                  ) : null}
                 </button>
               ))}
 
@@ -2162,6 +2664,22 @@ export function FarmHud({ me }: { me: Me }) {
                     </span>
                     <span className="farm-slot-label">MáyCày</span>
                   </button>
+                  {tractorUnlocked ? (
+                    <button
+                      type="button"
+                      className="farm-slot farm-slot-tractor-depot"
+                      style={{ width: 34, minWidth: 34 }}
+                      aria-label="Mở Trạm Máy Cày & Tiếp Nhiên Liệu"
+                      title="Mở Trạm Máy Cày, Nâng Cấp & Tiếp Nhiên Liệu"
+                      onClick={() => {
+                        play('click');
+                        setPanel('farm-tractor');
+                      }}
+                    >
+                      <Settings size={15} />
+                      <span className="farm-slot-label">Trạm</span>
+                    </button>
+                  ) : null}
                 </>
               ) : null}
             </div>

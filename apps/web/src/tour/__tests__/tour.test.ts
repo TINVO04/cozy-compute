@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CollisionWorld, computeDesiredLoadedFloors, detectLocation, sampleRampY } from '../CollisionWorld';
+import { FirstPersonController, SPRINT_SPEED_MPS, WALK_SPEED_MPS } from '../FirstPersonController';
 import {
   appendDevCacheBust,
   applyDoorPivotRotation,
@@ -11,12 +12,24 @@ import {
   resolveUvCorners,
   stepDoorAngle,
 } from '../FloorBuilder';
-import { getTourBackLabel, resolveZoneExternalRoute, VIETPRODEV_TOUR_ROUTE } from '../tour-bridge';
+import { resolveFloorEnvironment, stripFloorGeometryForCollision } from '../TourEngine';
+import { groupTourFloors } from '../TourHud';
 import {
+  DNTU_MANIFEST_URL,
+  DNTU_TOUR_ROUTE,
+  getTourBackLabel,
+  resolveTourManifestUrl,
+  resolveZoneExternalRoute,
+  VIETPRODEV_MANIFEST_URL,
+  VIETPRODEV_TOUR_ROUTE,
+} from '../tour-bridge';
+import {
+  parseTourFloorChunk,
   parseTourManifest,
   resolveInitialTourTarget,
   type StairRampSpec,
   type TourAnimatedDoorSpec,
+  type TourFloorSpec,
   type TourManifest,
 } from '../tour-types';
 
@@ -404,13 +417,62 @@ describe('FloorBuilder UV mapping', () => {
 });
 
 describe('2D game -> 3D tour bridge & URL spawn params', () => {
-  it('routes vietprodev door zone to /tour?from=game&room=mat-tien-cong-ty and keeps other zones untouched', () => {
+  it('routes vietprodev and dntu door zones to their 3D tour routes and keeps other zones untouched', () => {
     expect(resolveZoneExternalRoute('vietprodev')).toBe(VIETPRODEV_TOUR_ROUTE);
     expect(VIETPRODEV_TOUR_ROUTE).toBe('/tour?from=game&room=mat-tien-cong-ty');
-    expect(resolveZoneExternalRoute('dntu')).toBeNull();
+    expect(resolveZoneExternalRoute('dntu')).toBe(DNTU_TOUR_ROUTE);
+    expect(DNTU_TOUR_ROUTE).toBe('/tour/dntu?from=game&room=cong-chinh');
     expect(resolveZoneExternalRoute('cafe')).toBeNull();
     expect(resolveZoneExternalRoute('bida')).toBeNull();
     expect(resolveZoneExternalRoute(null)).toBeNull();
+  });
+
+  it('resolves static manifest URLs for VietProDev and DNTU tour routes', () => {
+    expect(resolveTourManifestUrl('/tour', '')).toBe(VIETPRODEV_MANIFEST_URL);
+    expect(resolveTourManifestUrl('/tour/', '?from=game')).toBe(VIETPRODEV_MANIFEST_URL);
+    expect(resolveTourManifestUrl('/tour/dntu', '?from=game&room=cong-chinh')).toBe(DNTU_MANIFEST_URL);
+    expect(resolveTourManifestUrl('/tour/dntu/', '')).toBe(DNTU_MANIFEST_URL);
+    expect(resolveTourManifestUrl('/tour', '?site=dntu&room=san-nhac-nuoc')).toBe(DNTU_MANIFEST_URL);
+  });
+
+  it('parses outdoor campus manifest tuning fields cleanly', () => {
+    const m = parseTourManifest({
+      version: 1,
+      buildingName: 'Trường Đại học Công nghệ Đồng Nai (DNTU)',
+      subtitle: 'Tham quan toàn cảnh khuôn viên 3D',
+      menuButtonLabel: 'Chọn khu vực',
+      skyColor: '#76B7E6',
+      cameraFar: 460,
+      walkSpeed: 3.6,
+      sprintSpeed: 8.2,
+      fogColor: '#B8D8EE',
+      fogNear: 150,
+      fogFar: 380,
+      defaultFloorId: 'khuon-vien',
+      floors: [
+        {
+          id: 'khuon-vien',
+          folderName: 'khuon-vien',
+          displayName: 'Khuôn viên DNTU',
+          elevationY: 0,
+          ceilingHeight: 28,
+          exterior: true,
+          spawn: { x: 48, y: 0, z: 194, yaw: 0, pitch: 0.04, fov: 68 },
+          rooms: [],
+          stairs: [],
+          colliders: [],
+        },
+      ],
+    });
+    expect(m.subtitle).toBe('Tham quan toàn cảnh khuôn viên 3D');
+    expect(m.menuButtonLabel).toBe('Chọn khu vực');
+    expect(m.cameraFar).toBe(460);
+    expect(m.walkSpeed).toBe(3.6);
+    expect(m.sprintSpeed).toBe(8.2);
+    expect(m.fogColor).toBe('#B8D8EE');
+    expect(m.fogNear).toBe(150);
+    expect(m.fogFar).toBe(380);
+    expect(m.floors[0]?.exterior).toBe(true);
   });
 
   it('returns contextual Vietnamese back button label based on ?from=game', () => {
@@ -1053,5 +1115,589 @@ describe('Dev cache-busting helper', () => {
       '/tour/tang1/atlas.webp?foo=1&v=1733731200000',
     );
     expect(appendDevCacheBust('data:image/webp;base64,abc', 123)).toBe('data:image/webp;base64,abc');
+  });
+});
+
+function makeDntuStreamingManifest(): TourManifest {
+  return parseTourManifest({
+    version: 1,
+    buildingName: 'Trường Đại học Công nghệ Đồng Nai (DNTU)',
+    subtitle: 'Tham quan khuôn viên và nội thất 3D từng tòa nhà',
+    menuButtonLabel: 'Chọn khu vực',
+    skyColor: '#76B7E6',
+    cameraFar: 460,
+    walkSpeed: 3.8,
+    sprintSpeed: 8.6,
+    fogColor: '#B8D8EE',
+    fogNear: 150,
+    fogFar: 380,
+    defaultFloorId: 'khuon-vien-dntu',
+    floors: [
+      {
+        id: 'khuon-vien-dntu',
+        folderName: 'khuon-vien',
+        displayName: 'Khuôn Viên Trường DNTU',
+        groupLabel: 'Khuôn Viên Ngoài Trời (13 khu)',
+        elevationY: 0,
+        ceilingHeight: 28,
+        exterior: true,
+        spawn: { x: 48, y: 0, z: 194, yaw: 0, pitch: 0.04, fov: 68 },
+        rooms: [
+          {
+            id: 'cong-chinh',
+            folderName: 'khuon-vien',
+            displayName: 'Cổng Chính DNTU',
+            bounds: { minX: 30, maxX: 70, minZ: 170, maxZ: 210, floorY: 0, ceilingY: 28 },
+            status: 'done',
+            mainPhoto: '',
+            spawn: { x: 48, y: 0, z: 194, yaw: 0, pitch: 0.04 },
+            meshes: [],
+            cutouts: [],
+            colliders: [],
+          },
+        ],
+        stairs: [],
+        colliders: [],
+        portals: [
+          {
+            id: 'enter-thu-vien-c',
+            label: 'Trung Tâm Thông Tin - Thư Viện (C)',
+            promptText: 'Bước vào Trung Tâm Thông Tin - Thư Viện (C)',
+            interactionMode: 'interact',
+            prefetchRadius: 10,
+            triggerBounds: { minX: 49.0, maxX: 54.2, minY: 0, maxY: 3.5, minZ: 106.8, maxZ: 109.6 },
+            targetFloorId: 'nt-thu-vien-c',
+            targetRoomId: 'sanh-thu-vien',
+            targetSpawn: { x: 11.0, y: 0, z: 24.0, yaw: 0, pitch: 0 },
+          },
+          {
+            id: 'enter-khu-g',
+            label: 'Trung Tâm Tích Hợp (Khu G)',
+            promptText: 'Bước vào Trung Tâm Tích Hợp (Khu G)',
+            interactionMode: 'interact',
+            prefetchRadius: 12,
+            triggerBounds: { minX: 119.5, maxX: 126.2, minY: 0, maxY: 3.5, minZ: 53.2, maxZ: 56.5 },
+            targetFloorId: 'nt-khu-g',
+            targetRoomId: 'sanh-mot-cua',
+            targetSpawn: { x: 12.0, y: 0, z: 22.0, yaw: 0, pitch: 0 },
+          },
+          {
+            id: 'auto-shortcut',
+            label: 'Cổng dịch chuyển tự động',
+            interactionMode: 'auto',
+            prefetchRadius: 4,
+            triggerBounds: { minX: 10, maxX: 12, minY: 0, maxY: 3, minZ: 10, maxZ: 12 },
+            targetFloorId: 'nt-thu-vien-c',
+            targetSpawn: { x: 11.0, y: 0, z: 24.0, yaw: 0, pitch: 0 },
+          },
+        ],
+      },
+      {
+        id: 'nt-thu-vien-c',
+        folderName: 'nt-thu-vien-c',
+        displayName: 'Trung Tâm Thông Tin - Thư Viện (C)',
+        groupLabel: 'Nội Thất Từng Tòa Nhà',
+        dataUrl: '/tour-dntu/interiors/nt-thu-vien-c.json',
+        elevationY: 0,
+        ceilingHeight: 4.2,
+        skyColor: '#dce4ee',
+        walkSpeed: 1.85,
+        sprintSpeed: 3.4,
+        cameraFar: 60,
+        fogColor: null,
+        exterior: false,
+        spawn: { x: 11.0, y: 0, z: 24.0, yaw: 0, pitch: 0 },
+        rooms: [
+          {
+            id: 'sanh-thu-vien',
+            folderName: 'nt-thu-vien-c',
+            displayName: 'Sảnh Thư Viện',
+            bounds: { minX: 0, maxX: 22, minZ: 18, maxZ: 26, floorY: 0, ceilingY: 4.2 },
+            status: 'done',
+            mainPhoto: '',
+            spawn: { x: 11.0, y: 0, z: 24.0, yaw: 0, pitch: 0 },
+            meshes: [],
+            cutouts: [],
+            colliders: [],
+          },
+        ],
+        stairs: [],
+        colliders: [],
+      },
+      {
+        id: 'nt-khu-g',
+        folderName: 'nt-khu-g',
+        displayName: 'Trung Tâm Tích Hợp (Khu G)',
+        groupLabel: 'Nội Thất Từng Tòa Nhà',
+        dataUrl: '/tour-dntu/interiors/nt-khu-g.json',
+        elevationY: 0,
+        ceilingHeight: 4.0,
+        walkSpeed: 1.85,
+        sprintSpeed: 3.4,
+        cameraFar: 55,
+        fogColor: null,
+        exterior: false,
+        spawn: { x: 12.0, y: 0, z: 22.0, yaw: 0, pitch: 0 },
+        rooms: [
+          {
+            id: 'sanh-mot-cua',
+            folderName: 'nt-khu-g',
+            displayName: 'Sảnh AI & Bộ phận Một Cửa',
+            bounds: { minX: 0, maxX: 24, minZ: 14, maxZ: 24, floorY: 0, ceilingY: 4.0 },
+            status: 'done',
+            mainPhoto: '',
+            spawn: { x: 12.0, y: 0, z: 22.0, yaw: 0, pitch: 0 },
+            meshes: [],
+            cutouts: [],
+            colliders: [],
+          },
+        ],
+        stairs: [],
+        colliders: [],
+      },
+    ],
+  });
+}
+
+describe('5-Layer Zero-Lag Interior Streaming & Interactive [E] Doorways', () => {
+  it('parses lazy floor stubs (dataUrl, per-floor speed/cameraFar/fogColor:null, groupLabel) and portals', () => {
+    const manifest = makeDntuStreamingManifest();
+    const campus = manifest.floors[0]!;
+    const lib = manifest.floors[1]!;
+
+    expect(campus.groupLabel).toBe('Khuôn Viên Ngoài Trời (13 khu)');
+    expect(campus.portals).toHaveLength(3);
+    expect(campus.portals![0]!.interactionMode).toBe('interact');
+    expect(campus.portals![0]!.promptText).toBe('Bước vào Trung Tâm Thông Tin - Thư Viện (C)');
+    expect(campus.portals![0]!.prefetchRadius).toBe(10);
+
+    expect(lib.dataUrl).toBe('/tour-dntu/interiors/nt-thu-vien-c.json');
+    expect(lib.walkSpeed).toBe(1.85);
+    expect(lib.sprintSpeed).toBe(3.4);
+    expect(lib.cameraFar).toBe(60);
+    expect(lib.fogColor).toBeNull();
+    expect(lib.groupLabel).toBe('Nội Thất Từng Tòa Nhà');
+    expect(lib.exterior).toBe(false);
+  });
+
+  it('parses valid TourFloorChunkPayload with rooms, stairs, colliders, portals, doors, and mirrors', () => {
+    const chunk = parseTourFloorChunk({
+      id: 'nt-khu-g',
+      folderName: 'nt-khu-g',
+      rooms: [
+        {
+          id: 'phong-gym-fitness',
+          displayName: 'Phòng GYM - Fitness',
+          bounds: { minX: 0, maxX: 12, minZ: 0, maxZ: 14, floorY: 0, ceilingY: 4.0 },
+          status: 'done',
+          spawn: { x: 6, y: 0, z: 10, yaw: 0, pitch: 0 },
+          atlas: '/tour-dntu/interiors/atlas_khu_g.webp',
+          meshes: [{ kind: 'box', bounds: [1, 0, 1, 2, 1, 2], color: '#556677' }],
+          cutouts: [],
+          colliders: [{ id: 'treadmill-1', minX: 1, maxX: 2, minZ: 1, maxZ: 2 }],
+          mirrors: [
+            {
+              id: 'gym-mirror',
+              position: [0.05, 1.4, 7.0],
+              width: 4.0,
+              height: 2.0,
+              rotationY: Math.PI / 2,
+              shape: 'rect',
+            },
+          ],
+        },
+      ],
+      stairs: [
+        {
+          id: 'khu-g-stair',
+          minX: 10,
+          maxX: 12,
+          minZ: 2,
+          maxZ: 10,
+          yStart: 0,
+          yEnd: 4.0,
+          axis: 'z',
+          direction: -1,
+          sourceFloorId: 'nt-khu-g',
+          targetFloorId: 'nt-khu-g',
+        },
+      ],
+      colliders: [{ id: 'outer-n', minX: 0, maxX: 12, minZ: -0.2, maxZ: 0 }],
+      portals: [
+        {
+          id: 'exit-khu-g',
+          label: 'Ra khuôn viên Trường DNTU',
+          promptText: 'Ra khuôn viên Trường DNTU',
+          interactionMode: 'interact',
+          prefetchRadius: 8,
+          triggerBounds: { minX: 10, maxX: 14, minY: 0, maxY: 3.5, minZ: 22.2, maxZ: 24.0 },
+          targetFloorId: 'khuon-vien-dntu',
+          targetSpawn: { x: 122.85, y: 0, z: 59.5, yaw: Math.PI, pitch: 0.05 },
+        },
+      ],
+      animatedDoors: [],
+      mirrors: [],
+    });
+
+    expect(chunk.rooms).toHaveLength(1);
+    expect(chunk.rooms[0]!.folderName).toBe('nt-khu-g');
+    expect(chunk.rooms[0]!.meshes).toHaveLength(1);
+    expect(chunk.rooms[0]!.mirrors).toHaveLength(1);
+    expect(chunk.stairs).toHaveLength(1);
+    expect(chunk.colliders).toHaveLength(1);
+    expect(chunk.portals).toHaveLength(1);
+    expect(chunk.portals![0]!.interactionMode).toBe('interact');
+    expect(chunk.portals![0]!.prefetchRadius).toBe(8);
+  });
+
+  it('rejects malformed TourFloorChunkPayload with descriptive errors', () => {
+    expect(() => parseTourFloorChunk(null)).toThrow();
+    expect(() => parseTourFloorChunk({})).toThrow();
+    expect(() =>
+      parseTourFloorChunk({
+        rooms: [{ id: 'broken-room' }],
+      }),
+    ).toThrow();
+    expect(() =>
+      parseTourFloorChunk({
+        rooms: [],
+        portals: [{ id: 'broken-portal', label: 'X' }],
+      }),
+    ).toThrow();
+  });
+
+  it('separates auto portals (findTriggeredPortal) from interactive [E] portals (findInteractivePortal)', () => {
+    const manifest = makeDntuStreamingManifest();
+    const world = new CollisionWorld();
+    world.setActiveFloors([manifest.floors[0]!]);
+
+    // Standing right in front of Library C interactive doorway: MUST NOT auto-trigger!
+    const atLibraryDoor = { x: 51.6, y: 0, z: 108.2 };
+    expect(world.findTriggeredPortal(atLibraryDoor)).toBeNull();
+
+    const interactive = world.findInteractivePortal(atLibraryDoor);
+    expect(interactive).not.toBeNull();
+    expect(interactive!.id).toBe('enter-thu-vien-c');
+    expect(interactive!.targetFloorId).toBe('nt-thu-vien-c');
+
+    // Standing inside auto portal: triggers auto, NOT interactive!
+    const atAutoPortal = { x: 11.0, y: 0, z: 11.0 };
+    expect(world.findInteractivePortal(atAutoPortal)).toBeNull();
+    const autoHit = world.findTriggeredPortal(atAutoPortal);
+    expect(autoHit).not.toBeNull();
+    expect(autoHit!.id).toBe('auto-shortcut');
+
+    // Legacy portal without explicit interactionMode defaults to auto
+    const legacyFloor: TourFloorSpec = {
+      ...manifest.floors[0]!,
+      portals: [
+        {
+          id: 'legacy-auto',
+          label: 'Cổng cũ',
+          triggerBounds: { minX: 0, maxX: 2, minZ: 0, maxZ: 2 },
+          targetFloorId: 'nt-thu-vien-c',
+          targetSpawn: { x: 1, y: 0, z: 1, yaw: 0, pitch: 0 },
+        },
+      ],
+    };
+    world.setActiveFloors([legacyFloor]);
+    expect(world.findTriggeredPortal({ x: 1, y: 0, z: 1 })?.id).toBe('legacy-auto');
+    expect(world.findInteractivePortal({ x: 1, y: 0, z: 1 })).toBeNull();
+  });
+
+  it('finds nearby portals within prefetchRadius (default 10m or custom) via findPrefetchPortals', () => {
+    const manifest = makeDntuStreamingManifest();
+    const world = new CollisionWorld();
+    world.setActiveFloors([manifest.floors[0]!]);
+
+    // 8m south of Library C doorway (Z = 109.6 + 8 = 117.6 <= 119.6) -> prefetches Library C
+    const approachingLib = world.findPrefetchPortals({ x: 51.6, y: 0, z: 117.6 });
+    expect(approachingLib.map((p) => p.id)).toEqual(['enter-thu-vien-c']);
+
+    // 11m south of Library C doorway (Z = 120.6 > 119.6) -> outside 10m prefetch zone
+    expect(world.findPrefetchPortals({ x: 51.6, y: 0, z: 120.6 })).toEqual([]);
+
+    // 11m south of Khu G doorway (custom prefetchRadius=12 -> Z <= 56.5 + 12 = 68.5)
+    const approachingG = world.findPrefetchPortals({ x: 122.8, y: 0, z: 67.5 });
+    expect(approachingG.map((p) => p.id)).toEqual(['enter-khu-g']);
+
+    // Outside Khu G's 12m radius
+    expect(world.findPrefetchPortals({ x: 122.8, y: 0, z: 70.0 })).toEqual([]);
+  });
+
+  it('resolves per-floor environment overrides (clears fog indoors, adjusts cameraFar & walk/sprint speeds)', () => {
+    const manifest = makeDntuStreamingManifest();
+    const campusEnv = resolveFloorEnvironment(manifest, manifest.floors[0]!);
+    expect(campusEnv.skyColor).toBe('#76B7E6');
+    expect(campusEnv.cameraFar).toBe(460);
+    expect(campusEnv.cameraNear).toBe(0.15);
+    expect(campusEnv.fog).toEqual({ color: '#B8D8EE', near: 150, far: 380 });
+    expect(campusEnv.walkSpeed).toBe(3.8);
+    expect(campusEnv.sprintSpeed).toBe(8.6);
+
+    // Indoor building clears fog (`fogColor: null`), shrinks cameraFar to 60m, switches to indoor speeds
+    const libEnv = resolveFloorEnvironment(manifest, manifest.floors[1]!);
+    expect(libEnv.skyColor).toBe('#dce4ee');
+    expect(libEnv.cameraFar).toBe(60);
+    expect(libEnv.cameraNear).toBe(0.08);
+    expect(libEnv.fog).toBeNull();
+    expect(libEnv.walkSpeed).toBe(1.85);
+    expect(libEnv.sprintSpeed).toBe(3.4);
+
+    // Per-floor custom fog override works when fogColor is a hex string
+    const mistyFloor: TourFloorSpec = {
+      ...manifest.floors[1]!,
+      fogColor: '#ccddee',
+      fogNear: 12,
+      fogFar: 48,
+    };
+    expect(resolveFloorEnvironment(manifest, mistyFloor).fog).toEqual({
+      color: '#ccddee',
+      near: 12,
+      far: 48,
+    });
+  });
+
+  it('strips geometry arrays from hydrated collision specs so JS RAM retains only colliders, ramps & portals', () => {
+    const manifest = makeDntuStreamingManifest();
+    const hydrated: TourFloorSpec = {
+      ...manifest.floors[1]!,
+      rooms: [
+        {
+          ...manifest.floors[1]!.rooms[0]!,
+          meshes: [{ kind: 'box', bounds: [0, 0, 0, 2, 2, 2], color: '#ffffff' }],
+          cutouts: [{ texture: '/fake.webp', position: [1, 0, 1], width: 1, height: 1 }],
+          colliders: [{ id: 'desk-1', minX: 2, maxX: 4, minZ: 2, maxZ: 3 }],
+          mirrors: [{ id: 'm1', position: [1, 1.4, 0.1], width: 1, height: 1.5, rotationY: 0 }],
+        },
+      ],
+      stairs: [
+        {
+          id: 'st-1',
+          minX: 0,
+          maxX: 2,
+          minZ: 0,
+          maxZ: 5,
+          yStart: 0,
+          yEnd: 3.6,
+          axis: 'z',
+          direction: 1,
+          meshes: [{ kind: 'box', bounds: [0, 0, 0, 2, 0.2, 5] }],
+          cutouts: [{ texture: '/rail.webp', position: [0, 0, 2], width: 1, height: 1 }],
+          colliders: [{ id: 'rail-l', minX: -0.1, maxX: 0, minZ: 0, maxZ: 5 }],
+        },
+      ],
+      colliders: [{ id: 'perimeter', minX: -0.2, maxX: 0, minZ: 0, maxZ: 26 }],
+      portals: [
+        {
+          id: 'exit-lib',
+          label: 'Ra sân',
+          interactionMode: 'interact',
+          triggerBounds: { minX: 9, maxX: 13, minZ: 24, maxZ: 26 },
+          targetFloorId: 'khuon-vien-dntu',
+          targetSpawn: { x: 51.6, y: 0, z: 111.5, yaw: Math.PI, pitch: 0 },
+        },
+      ],
+      mirrors: [{ id: 'm2', position: [2, 1.4, 0.1], width: 1, height: 1.5, rotationY: 0 }],
+    };
+
+    const stripped = stripFloorGeometryForCollision(hydrated);
+    expect(stripped.rooms[0]!.meshes).toEqual([]);
+    expect(stripped.rooms[0]!.cutouts).toEqual([]);
+    expect(stripped.rooms[0]!.mirrors).toBeUndefined();
+    expect(stripped.rooms[0]!.colliders).toHaveLength(1);
+    expect(stripped.stairs[0]!.meshes).toBeUndefined();
+    expect(stripped.stairs[0]!.cutouts).toBeUndefined();
+    expect(stripped.stairs[0]!.colliders).toHaveLength(1);
+    expect(stripped.colliders).toHaveLength(1);
+    expect(stripped.portals).toHaveLength(1);
+    expect(stripped.mirrors).toBeUndefined();
+    expect(stripped.animatedDoors).toBeUndefined();
+  });
+
+  it('replaces realtime Reflector mirrors with static glossy silver quads when disableMirrors is true (mobile)', async () => {
+    const manifest = makeSampleManifest();
+    const floorWithMirrors: TourFloorSpec = {
+      ...manifest.floors[0]!,
+      rooms: [
+        {
+          ...manifest.floors[0]!.rooms[0]!,
+          mirrors: [
+            {
+              id: 'gym-rect',
+              position: [0.05, 1.5, 10.0],
+              width: 3.0,
+              height: 2.0,
+              rotationY: Math.PI / 2,
+              shape: 'rect',
+              tint: '#d6dfe3',
+            },
+            {
+              id: 'lobby-arch',
+              position: [4.95, 1.1, 10.0],
+              width: 0.8,
+              height: 1.8,
+              rotationY: -Math.PI / 2,
+              shape: 'arch',
+            },
+          ],
+        },
+      ],
+    };
+
+    const built = await buildFloorGroup(floorWithMirrors, 4, undefined, { disableMirrors: true });
+    try {
+      expect(built.mirrors).toHaveLength(0);
+      expect(built.drawCallEstimate).toBe(2);
+
+      const staticMeshes = built.group.children.filter(
+        (child): child is THREE.Mesh =>
+          child instanceof THREE.Mesh && child.name.startsWith('mirror_static_'),
+      );
+      expect(staticMeshes).toHaveLength(2);
+
+      const rectMesh = staticMeshes.find((m) => m.name === 'mirror_static_gym-rect')!;
+      expect(rectMesh.position.x).toBeCloseTo(0.05, 4);
+      expect(rectMesh.rotation.y).toBeCloseTo(Math.PI / 2, 4);
+      const mat = rectMesh.material as THREE.MeshBasicMaterial;
+      expect(mat).toBeInstanceOf(THREE.MeshBasicMaterial);
+      expect(mat.vertexColors).toBe(true);
+      expect(rectMesh.geometry.getAttribute('color')).toBeDefined();
+    } finally {
+      built.dispose();
+    }
+  });
+
+  it('supports mutable speeds and KeyE onInteract callback in FirstPersonController while ignoring repeats/form inputs', () => {
+    const winListeners = new Map<string, Set<(e: unknown) => void>>();
+    const docListeners = new Map<string, Set<(e: unknown) => void>>();
+    const prevWindow = globalThis.window;
+    const prevDocument = globalThis.document;
+
+    const addListener = (
+      map: Map<string, Set<(e: unknown) => void>>,
+      type: string,
+      fn: (e: unknown) => void,
+    ) => {
+      if (!map.has(type)) map.set(type, new Set());
+      map.get(type)!.add(fn);
+    };
+    const removeListener = (
+      map: Map<string, Set<(e: unknown) => void>>,
+      type: string,
+      fn: (e: unknown) => void,
+    ) => {
+      map.get(type)?.delete(fn);
+    };
+
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        addEventListener: (t: string, fn: (e: unknown) => void) => addListener(winListeners, t, fn),
+        removeEventListener: (t: string, fn: (e: unknown) => void) => removeListener(winListeners, t, fn),
+      },
+    });
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: {
+        pointerLockElement: null,
+        addEventListener: (t: string, fn: (e: unknown) => void) => addListener(docListeners, t, fn),
+        removeEventListener: (t: string, fn: (e: unknown) => void) => removeListener(docListeners, t, fn),
+      },
+    });
+
+    try {
+      const world = new CollisionWorld();
+      world.setActiveFloors([makeSampleManifest().floors[0]!]);
+      const camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.08, 125);
+      const onInteract = vi.fn();
+      const fakeDom = {} as HTMLElement;
+
+      const controller = new FirstPersonController(
+        camera,
+        fakeDom,
+        world,
+        { onInteract },
+        { walkSpeed: 3.8, sprintSpeed: 8.6 },
+      );
+
+      try {
+        controller.setSpawn({ x: 2.5, y: 0, z: 14.0, yaw: 0, pitch: 0 });
+        expect(controller.getMoveSpeeds()).toEqual({ walkSpeed: 3.8, sprintSpeed: 8.6 });
+
+        // Switch to indoor move speeds and verify actual displacement changes
+        controller.setMoveSpeeds(1.85, 3.4);
+        expect(controller.getMoveSpeeds()).toEqual({ walkSpeed: 1.85, sprintSpeed: 3.4 });
+        controller.stepMove(1, 0, false, 0.1);
+        expect(controller.getPosition().z).toBeCloseTo(14.0 - 0.185, 3);
+
+        // Fire KeyE -> triggers onInteract
+        const dispatchKeyDown = (ev: Partial<KeyboardEvent>) => {
+          const full = {
+            code: 'KeyE',
+            repeat: false,
+            ctrlKey: false,
+            metaKey: false,
+            altKey: false,
+            target: { tagName: 'DIV', isContentEditable: false },
+            preventDefault: vi.fn(),
+            ...ev,
+          };
+          for (const fn of winListeners.get('keydown') ?? []) fn(full);
+          return full;
+        };
+
+        const e1 = dispatchKeyDown({ code: 'KeyE', repeat: false });
+        expect(onInteract).toHaveBeenCalledTimes(1);
+        expect(e1.preventDefault).toHaveBeenCalledTimes(1);
+
+        // Repeat KeyE ignored
+        dispatchKeyDown({ code: 'KeyE', repeat: true });
+        expect(onInteract).toHaveBeenCalledTimes(1);
+
+        // KeyE inside INPUT ignored
+        dispatchKeyDown({ code: 'KeyE', target: { tagName: 'INPUT' } as unknown as EventTarget });
+        expect(onInteract).toHaveBeenCalledTimes(1);
+
+        // KeyE when input disabled ignored
+        controller.setInputEnabled(false);
+        dispatchKeyDown({ code: 'KeyE' });
+        expect(onInteract).toHaveBeenCalledTimes(1);
+      } finally {
+        controller.dispose();
+      }
+    } finally {
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: prevWindow });
+      Object.defineProperty(globalThis, 'document', { configurable: true, value: prevDocument });
+    }
+  });
+
+  it('groups drawer floors by groupLabel for DNTU while keeping VietProDev ungrouped', () => {
+    const vietPro = makeSampleManifest();
+    const vpdGroups = groupTourFloors(vietPro.floors);
+    expect(vpdGroups).toHaveLength(1);
+    expect(vpdGroups[0]!.groupLabel).toBeNull();
+    expect(vpdGroups[0]!.floors.map((f) => f.id)).toEqual(['tang1', 'tang2']);
+
+    const dntu = makeDntuStreamingManifest();
+    const dntuGroups = groupTourFloors(dntu.floors);
+    expect(dntuGroups).toHaveLength(2);
+    expect(dntuGroups[0]!.groupLabel).toBe('Khuôn Viên Ngoài Trời (13 khu)');
+    expect(dntuGroups[0]!.floors.map((f) => f.id)).toEqual(['khuon-vien-dntu']);
+    expect(dntuGroups[1]!.groupLabel).toBe('Nội Thất Từng Tòa Nhà');
+    expect(dntuGroups[1]!.floors.map((f) => f.id)).toEqual(['nt-thu-vien-c', 'nt-khu-g']);
+  });
+
+  it('maintains 100% backwards compatibility with VietProDev /tour defaults and environment', () => {
+    const vpd = makeSampleManifest();
+    const env = resolveFloorEnvironment(vpd, vpd.floors[0]!);
+    expect(env.skyColor).toBe('#d8dee6');
+    expect(env.cameraFar).toBe(125);
+    expect(env.cameraNear).toBe(0.08);
+    expect(env.fog).toBeNull();
+    expect(env.walkSpeed).toBe(WALK_SPEED_MPS);
+    expect(env.sprintSpeed).toBe(SPRINT_SPEED_MPS);
+    expect(vpd.floors[0]!.dataUrl).toBeUndefined();
+    expect(vpd.floors[0]!.groupLabel).toBeUndefined();
   });
 });

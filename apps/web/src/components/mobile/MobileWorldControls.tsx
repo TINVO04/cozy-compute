@@ -4,7 +4,7 @@ import { vehicleById } from '@cozy/game-data';
 import type { Me } from '../../lib/api';
 import { net } from '../../game/net';
 import { triggerHaptic, useDevice } from '../../lib/device';
-import { useFarmUi } from '../../lib/farm-store';
+import { getActiveFarmTool, useFarmUi, type FarmNearbyTarget } from '../../lib/farm-store';
 import { play } from '../../lib/sound';
 import { isFarmRoomKind, useUi } from '../../lib/store';
 import { VirtualJoystick } from './VirtualJoystick';
@@ -18,10 +18,43 @@ const QUICK_EMOTES: readonly [string, string, string][] = [
   ['clap', '👏', 'Vỗ tay'],
 ];
 
+function getFarmInteractLabel(
+  target: FarmNearbyTarget | null,
+  tractorDriving: boolean,
+  tractorMode: string,
+  activeSlot: number,
+  pinnedSlots: Record<number, string | null>,
+  activeFertilizerId: string | null,
+): string {
+  if (tractorDriving) {
+    if (tractorMode === 'till') return 'Xới Hàng';
+    if (tractorMode === 'water') return 'Tưới Luống';
+    if (tractorMode === 'plant') return 'Gieo Luống';
+    return 'Gặt Luống';
+  }
+  if (!target) return 'Tương tác';
+  if (target.poiId === 'farm_well' || target.poiId === 'farm_pond') return 'Múc nước';
+  if (target.kind === 'animal') return 'Chăm thú';
+  if (target.kind === 'boat') return 'Chợ Nổi';
+  if (target.kind === 'gate' || target.kind === 'portal') return 'Đi qua';
+  if (target.kind === 'tractor') return 'Máy Cày';
+  if (target.kind === 'helper' || target.kind === 'scarecrow') return 'Trợ Lý';
+  if (target.kind === 'plot') {
+    const tool = getActiveFarmTool({ activeSlot, pinnedSlots, activeFertilizerId, snapshot: null });
+    if (tool.tool === 'hoe') return 'Cuốc';
+    if (tool.tool === 'watering_can') return 'Tưới';
+    if (tool.tool === 'scythe') return 'Gặt';
+    if (tool.tool === 'seed') return 'Gieo';
+    if (tool.tool === 'fertilizer') return 'Bón phân';
+    return 'Xem ô';
+  }
+  return 'Mở';
+}
+
 /**
  * Lazy-loaded Mobile 2D World Touch Overlay covering ALL 13 Phaser scenes:
  * - Left analog multi-touch joystick (writes directly into zero-GC `virtualInput` bus).
- * - Right thumb cluster: Contextual Interact (triggers `[E]` handlers universally),
+ * - Right thumb cluster: Contextual Interact (triggers `[E]` handlers universally + Farm direct actions),
  *   Emote wheel, Vehicle / Farm Tractor quick toggle, and +/- Zoom controls.
  * - Automatically hides while modals, activities, dialogue, or apartment editor are active.
  * - Never mounts on Desktop (`touchControlsActive === false`).
@@ -36,6 +69,11 @@ export default function MobileWorldControls({ me }: { me: Me }) {
   const openModalCount = useUi((s) => s.openModalCount);
   const editingApartment = useUi((s) => s.editingApartment);
   const tractorDriving = useFarmUi((s) => s.tractorDriving);
+  const tractorMode = useFarmUi((s) => s.tractorMode);
+  const farmNearbyTarget = useFarmUi((s) => s.nearbyTarget);
+  const farmActiveSlot = useFarmUi((s) => s.activeSlot);
+  const farmPinnedSlots = useFarmUi((s) => s.pinnedSlots);
+  const farmActiveFert = useFarmUi((s) => s.activeFertilizerId);
   const [emoteOpen, setEmoteOpen] = useState(false);
 
   useEffect(() => {
@@ -61,10 +99,33 @@ export default function MobileWorldControls({ me }: { me: Me }) {
   const isCombatRoom = room.kind === 'cave' || room.kind === 'martial';
   const hasVehicle = Boolean(vehicleById(me.appearance.vehicle));
   const inFarm = isFarmRoomKind(room.kind);
+  const interactReady = inFarm ? Boolean(tractorDriving || farmNearbyTarget) : Boolean(zone);
+  const interactLabel = inFarm
+    ? getFarmInteractLabel(
+        farmNearbyTarget,
+        tractorDriving,
+        tractorMode,
+        farmActiveSlot,
+        farmPinnedSlots,
+        farmActiveFert,
+      )
+    : 'Tương tác';
 
   const fireInteract = () => {
     triggerHaptic(18);
     play('click');
+    if (inFarm) {
+      if (tractorDriving) {
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true }),
+        );
+        return;
+      }
+      if (farmNearbyTarget) {
+        useFarmUi.getState().requestFarmInteract(farmNearbyTarget);
+        return;
+      }
+    }
     window.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', bubbles: true, cancelable: true }),
     );
@@ -191,13 +252,13 @@ export default function MobileWorldControls({ me }: { me: Me }) {
 
             <button
               type="button"
-              className={`mobile-touch-btn mobile-touch-btn--primary ${zone ? 'is-ready' : ''}`}
-              aria-label="Tương tác"
+              className={`mobile-touch-btn mobile-touch-btn--primary ${interactReady ? 'is-ready' : ''}`}
+              aria-label={interactLabel}
               data-testid="mobile-interact-btn"
               onClick={fireInteract}
             >
               <Hand size={22} />
-              <span>Tương tác</span>
+              <span>{interactLabel}</span>
             </button>
           </div>
         </div>

@@ -138,6 +138,15 @@ export type FarmInteractHandler = (
   opts?: { inspect?: boolean; shiftKey?: boolean },
 ) => void;
 
+export type FarmWalkHandler = (x: number, y: number, onArrive?: () => void, reachPx?: number) => void;
+
+export interface FarmToolGuidance {
+  message: string;
+  suggestedSlot: number;
+  suggestedLabel: string;
+  expiresAt: number;
+}
+
 export interface FarmActiveToolInfo {
   slotIndex: number;
   tool: FarmToolId;
@@ -230,7 +239,7 @@ export function getActiveFarmTool(
         slotIndex: state.activeSlot,
         tool: 'seed',
         itemId,
-        aoeCount: 1,
+        aoeCount: toolAoe('hoe', tools.hoe),
         label: itemId ? 'Gieo hạt' : 'Ô hạt giống trống',
       };
     }
@@ -335,6 +344,8 @@ function fallbackInteract(target: FarmNearbyTarget): void {
 export interface FarmUiState {
   snapshot: FarmSnapshotData | null;
   setSnapshot: (snapshot: FarmSnapshotData | null) => void;
+  activeRoomOwnerId: string | null;
+  setActiveRoomOwnerId: (ownerId: string | null) => void;
   activeFarmMap: FarmMapKind;
   setActiveFarmMap: (mapKind: FarmMapKind) => void;
   activeSlot: number;
@@ -343,6 +354,8 @@ export interface FarmUiState {
   pinSlotItem: (slotIndex: number, itemId: string | null) => void;
   activeFertilizerId: string | null;
   setActiveFertilizerId: (id: string | null) => void;
+  toolGuidance: FarmToolGuidance | null;
+  showToolGuidance: (guidance: Omit<FarmToolGuidance, 'expiresAt'> | null) => void;
   nearbyTarget: FarmNearbyTarget | null;
   setNearbyTarget: (target: FarmNearbyTarget | null) => void;
   hoveredPlotIndex: number | null;
@@ -370,6 +383,8 @@ export interface FarmUiState {
   setTractorScope: (scope: TractorSweepScope) => void;
   tractorSeedItemId: string | null;
   setTractorSeedItemId: (itemId: string | null) => void;
+  tractorFertilizerType: FertilizerType | null;
+  setTractorFertilizerType: (fert: FertilizerType | null) => void;
   tractorPreviewPlotIndices: number[];
   setTractorPreviewPlotIndices: (indices: number[]) => void;
   tractorCooldownUntilMs: number;
@@ -382,12 +397,16 @@ export interface FarmUiState {
   pushFloatingReward: (text: string, kind?: FarmFloatingReward['kind']) => void;
   interactHandler: FarmInteractHandler | null;
   registerInteractHandler: (fn: FarmInteractHandler | null) => void;
+  walkHandler: FarmWalkHandler | null;
+  registerWalkHandler: (fn: FarmWalkHandler | null) => void;
+  requestFarmWalk: (x: number, y: number, onArrive?: () => void, reachPx?: number) => void;
   requestFarmInteract: (target: FarmNearbyTarget, opts?: { inspect?: boolean; shiftKey?: boolean }) => void;
   resetTransientSubMapState: () => void;
   resetFarmSession: () => void;
 }
 
 let rewardSeq = 1;
+let guidanceTimer: number | undefined;
 
 export const useFarmUi = create<FarmUiState>((set, get) => ({
   snapshot: null,
@@ -396,6 +415,12 @@ export const useFarmUi = create<FarmUiState>((set, get) => ({
       snapshot,
       tractorTier: snapshot?.tractor?.tier ?? s.tractorTier,
     })),
+  activeRoomOwnerId: null,
+  setActiveRoomOwnerId: (activeRoomOwnerId) => {
+    if (get().activeRoomOwnerId !== activeRoomOwnerId) {
+      set({ activeRoomOwnerId });
+    }
+  },
   activeFarmMap: 'farm',
   setActiveFarmMap: (activeFarmMap) => {
     if (get().activeFarmMap !== activeFarmMap) {
@@ -416,6 +441,27 @@ export const useFarmUi = create<FarmUiState>((set, get) => ({
   },
   activeFertilizerId: 'fertilizer_bio',
   setActiveFertilizerId: (activeFertilizerId) => set({ activeFertilizerId }),
+  toolGuidance: null,
+  showToolGuidance: (guidance) => {
+    if (guidanceTimer !== undefined && typeof window !== 'undefined') {
+      window.clearTimeout(guidanceTimer);
+      guidanceTimer = undefined;
+    }
+    if (!guidance) {
+      set({ toolGuidance: null });
+      return;
+    }
+    const expiresAt = Date.now() + 4500;
+    set({ toolGuidance: { ...guidance, expiresAt } });
+    if (typeof window !== 'undefined') {
+      guidanceTimer = window.setTimeout(() => {
+        guidanceTimer = undefined;
+        set((s) =>
+          s.toolGuidance && s.toolGuidance.expiresAt <= Date.now() + 50 ? { toolGuidance: null } : s,
+        );
+      }, 4500);
+    }
+  },
   nearbyTarget: null,
   setNearbyTarget: (target) => {
     const prev = get().nearbyTarget;
@@ -464,7 +510,7 @@ export const useFarmUi = create<FarmUiState>((set, get) => ({
   setTractorTier: (tractorTier) => {
     if (get().tractorTier !== tractorTier) set({ tractorTier });
   },
-  tractorMode: 'harvest',
+  tractorMode: 'till',
   setTractorMode: (tractorMode) => {
     if (get().tractorMode !== tractorMode) set({ tractorMode });
   },
@@ -476,6 +522,8 @@ export const useFarmUi = create<FarmUiState>((set, get) => ({
   setTractorSeedItemId: (tractorSeedItemId) => {
     if (get().tractorSeedItemId !== tractorSeedItemId) set({ tractorSeedItemId });
   },
+  tractorFertilizerType: null,
+  setTractorFertilizerType: (tractorFertilizerType) => set({ tractorFertilizerType }),
   tractorPreviewPlotIndices: [],
   setTractorPreviewPlotIndices: (indices) => {
     if (!sameNumberArray(get().tractorPreviewPlotIndices, indices)) {
@@ -518,6 +566,16 @@ export const useFarmUi = create<FarmUiState>((set, get) => ({
   },
   interactHandler: null,
   registerInteractHandler: (interactHandler) => set({ interactHandler }),
+  walkHandler: null,
+  registerWalkHandler: (walkHandler) => set({ walkHandler }),
+  requestFarmWalk: (x, y, onArrive, reachPx) => {
+    const handler = get().walkHandler;
+    if (handler) {
+      handler(x, y, onArrive, reachPx);
+    } else if (onArrive) {
+      onArrive();
+    }
+  },
   requestFarmInteract: (target, opts) => {
     const handler = get().interactHandler;
     if (handler) {
@@ -533,9 +591,12 @@ export const useFarmUi = create<FarmUiState>((set, get) => ({
       playerTilePos: null,
       tractorPreviewPlotIndices: [],
       helperMarkers: [],
+      toolGuidance: null,
+      walkHandler: null,
     }),
   resetFarmSession: () =>
     set({
+      activeRoomOwnerId: null,
       activeFarmMap: 'farm',
       nearbyTarget: null,
       hoveredPlotIndex: null,
@@ -548,5 +609,7 @@ export const useFarmUi = create<FarmUiState>((set, get) => ({
       activeMarketBoatId: null,
       helperMarkers: [],
       floatingRewards: [],
+      toolGuidance: null,
+      walkHandler: null,
     }),
 }));

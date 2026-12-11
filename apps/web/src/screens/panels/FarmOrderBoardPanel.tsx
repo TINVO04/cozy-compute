@@ -1,5 +1,11 @@
-import { calculateFarmSellPrice, CROP_QUALITIES, type CropQuality } from '@cozy/game-data';
-import { Award, CheckCircle2, PackageCheck, ScrollText, Sparkles, Truck } from 'lucide-react';
+import {
+  calculateFarmSellPrice,
+  CROP_QUALITIES,
+  FARM_ORDER_REROLL_COST_COIN,
+  getFarmReputationPerk,
+  type CropQuality,
+} from '@cozy/game-data';
+import { Award, CheckCircle2, PackageCheck, RefreshCw, ScrollText, Sparkles, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { num, type Me } from '../../lib/api';
 import {
@@ -26,6 +32,8 @@ export function FarmOrderBoardPanel({ me, onClose }: { me: Me; onClose: () => vo
 
   const farmLevel = snapshot?.farm.level ?? 1;
   const sellBonusPct = snapshot?.farm.sellBonusPct ?? 0;
+  const repPerk = getFarmReputationPerk(snapshot?.farm.reputation ?? 0);
+  const freeRerollsLeft = snapshot?.farm.freeOrderRerollsRemaining ?? 0;
   const orders = snapshot?.orders ?? [];
   const legacyContracts = snapshot?.todayContracts ?? [];
   const completedLegacy = new Set(snapshot?.completedContracts ?? []);
@@ -91,11 +99,33 @@ export function FarmOrderBoardPanel({ me, onClose }: { me: Me; onClose: () => vo
             <div className="farm-scroll stack" style={{ gap: 14 }}>
               {/* Daily Tiered Orders */}
               <div className="stack" style={{ gap: 10 }}>
-                <div className="farm-card-row">
-                  <strong style={{ fontSize: 14 }}>📜 Đơn Đặt Hàng Đặc Biệt Trong Ngày</strong>
-                  <span className="farm-tag farm-tag-gold">
-                    Uy tín nông trại: {num(snapshot.farm.reputation)}
-                  </span>
+                <div className="farm-card-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                  <div className="row wrap" style={{ gap: 6 }}>
+                    <strong style={{ fontSize: 14 }}>📜 Đơn Đặt Hàng Đặc Biệt Trong Ngày</strong>
+                    <span className="farm-tag farm-tag-gold" title={`Danh hiệu: ${repPerk.label}`}>
+                      ★ {repPerk.label} ({num(snapshot.farm.reputation)} Uy tín)
+                    </span>
+                    {repPerk.shopDiscountPct > 0 ? (
+                      <span className="farm-tag farm-tag-roi">-{repPerk.shopDiscountPct}% Tiệm Bác Sáu</span>
+                    ) : null}
+                  </div>
+                  {isOwner ? (
+                    <Button
+                      size="sm"
+                      variant={freeRerollsLeft > 0 ? 'primary' : 'secondary'}
+                      disabled={
+                        Boolean(actions.busyKey) ||
+                        (freeRerollsLeft <= 0 && me.balances.coin < FARM_ORDER_REROLL_COST_COIN)
+                      }
+                      loading={actions.busyKey === 'orders:reroll'}
+                      onClick={() => void actions.rerollOrders()}
+                    >
+                      <RefreshCw size={13} />{' '}
+                      {freeRerollsLeft > 0
+                        ? `Đổi đơn mới (Miễn phí · còn ${freeRerollsLeft})`
+                        : `Đổi đơn mới (${FARM_ORDER_REROLL_COST_COIN} Xu)`}
+                    </Button>
+                  ) : null}
                 </div>
                 {orders.map((order) => {
                   const satisfied =

@@ -120,6 +120,9 @@ export class HorrorAssetManager {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.magFilter = nearest ? THREE.NearestFilter : THREE.LinearFilter;
       tex.minFilter = nearest ? THREE.NearestFilter : THREE.LinearMipmapLinearFilter;
+      if (!nearest) {
+        tex.anisotropy = 4;
+      }
       tex.needsUpdate = true;
       this.texCache.set(key, tex);
       return tex;

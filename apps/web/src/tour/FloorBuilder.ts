@@ -51,6 +51,8 @@ export interface BuildFloorOptions {
   excludeMeshIdPrefixes?: readonly string[];
   /** Optional mirror tuning overrides (e.g. lightweight reflection passes in Horror mode without altering `/tour`). */
   mirrorOptions?: MirrorBuildOptions;
+  /** When `true`, replace realtime `Reflector` mirrors with static glossy silver-tinted quads (zero extra render pass on mobile). */
+  disableMirrors?: boolean;
 }
 
 export interface BuiltFloor {
@@ -261,6 +263,46 @@ export function buildMirrorObject(spec: TourMirrorSpec, mirrorOptions?: MirrorBu
   };
 }
 
+/** Builds a zero-extra-pass static glossy silver-tinted mirror mesh used on mobile when `disableMirrors` is enabled. */
+function buildStaticMirrorFallback(spec: TourMirrorSpec): {
+  mesh: THREE.Mesh;
+  geometry: THREE.BufferGeometry;
+  material: THREE.MeshBasicMaterial;
+} {
+  const geo = buildMirrorGeometry(spec);
+  const posAttr = geo.getAttribute('position');
+  if (posAttr) {
+    const halfW = Math.max(0.05, spec.width * 0.5);
+    const halfH = Math.max(0.05, spec.height * 0.5);
+    const colors = new Float32Array(posAttr.count * 3);
+    for (let i = 0; i < posAttr.count; i++) {
+      const nx = posAttr.getX(i) / halfW;
+      const ny = posAttr.getY(i) / halfH;
+      const sheen = Math.max(0.76, Math.min(1.0, 0.89 + ny * 0.08 - nx * 0.04));
+      TMP_SHADE_COLOR.setRGB(sheen * 0.96, sheen * 0.99, sheen, THREE.SRGBColorSpace);
+      const base = i * 3;
+      colors[base] = TMP_SHADE_COLOR.r;
+      colors[base + 1] = TMP_SHADE_COLOR.g;
+      colors[base + 2] = TMP_SHADE_COLOR.b;
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  }
+
+  const material = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(spec.tint ?? DEFAULT_MIRROR_TINT),
+    vertexColors: true,
+    side: THREE.FrontSide,
+    toneMapped: false,
+  });
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.name = `mirror_static_${spec.id}`;
+  mesh.position.set(spec.position[0], spec.position[1], spec.position[2]);
+  mesh.rotation.set(0, spec.rotationY, 0);
+  mesh.frustumCulled = true;
+  mesh.renderOrder = 0;
+  return { mesh, geometry: geo, material };
+}
+
 /**
  * Computes the desired Y-rotation angle for an animated door leaf based on player proximity
  * (or an explicit debug override). Checks both horizontal radius and vertical floor proximity.
@@ -316,6 +358,7 @@ interface MaterialBucket {
   depthWrite: boolean;
   polygonOffset: boolean;
   renderOrder: number;
+  fog: boolean;
   geometries: THREE.BufferGeometry[];
 }
 
@@ -1237,6 +1280,7 @@ export async function buildFloorGroup(
       depthWrite: boolean;
       polygonOffset: boolean;
       renderOrder: number;
+      fog: boolean;
     },
   ): MaterialBucket => {
     const texKey = textureReq ? `${textureReq.mode}:${textureReq.url}` : null;
@@ -1253,6 +1297,7 @@ export async function buildFloorGroup(
       opts.depthWrite ? 'dw' : 'ndw',
       opts.polygonOffset ? 'po' : 'npo',
       opts.renderOrder,
+      opts.fog ? 'fg' : 'nfg',
     ].join('|');
 
     let bucket = targetMap.get(key);
@@ -1317,6 +1362,7 @@ export async function buildFloorGroup(
       depthWrite,
       polygonOffset: transparent,
       renderOrder,
+      fog: spec.fog !== false,
     });
     bucket.geometries.push(geo);
   };
@@ -1350,6 +1396,7 @@ export async function buildFloorGroup(
         depthWrite: !isTranslucentGlass,
         polygonOffset: true,
         renderOrder: isTranslucentGlass ? 3 : 1,
+        fog: true,
       },
     );
     bucket.geometries.push(geo);
@@ -1364,6 +1411,7 @@ export async function buildFloorGroup(
   // Collect room meshes & cutouts
   for (const room of floor.rooms) {
     const isExteriorRoom =
+      Boolean(floor.exterior) ||
       room.id === 'mat-tien-cong-ty' ||
       room.id.startsWith('san-thuong') ||
       floor.id === 'san-thuong' ||
@@ -1450,7 +1498,7 @@ export async function buildFloorGroup(
           tex.minFilter = THREE.LinearMipmapLinearFilter;
           tex.magFilter = THREE.LinearFilter;
           tex.anisotropy = aniso;
-        } else if (req.mode === 'photo') {
+        } else if (req.mode === 'photo' || req.mode === 'atlas') {
           tex.wrapS = THREE.ClampToEdgeWrapping;
           tex.wrapT = THREE.ClampToEdgeWrapping;
           tex.generateMipmaps = true;
@@ -1458,7 +1506,7 @@ export async function buildFloorGroup(
           tex.magFilter = THREE.LinearFilter;
           tex.anisotropy = aniso;
         } else {
-          // Atlas & alpha-cutouts: disable mipmaps to eliminate seam bleed and fringe haloes
+          // Alpha-cutouts: disable mipmaps to eliminate transparent fringe haloes
           tex.wrapS = THREE.ClampToEdgeWrapping;
           tex.wrapT = THREE.ClampToEdgeWrapping;
           tex.generateMipmaps = false;
@@ -1521,6 +1569,7 @@ export async function buildFloorGroup(
         polygonOffset: bucket.polygonOffset,
         polygonOffsetFactor: bucket.polygonOffset ? -1 : 0,
         polygonOffsetUnits: bucket.polygonOffset ? -1 : 0,
+        fog: bucket.fog,
         toneMapped: false,
       });
 
@@ -1559,6 +1608,22 @@ export async function buildFloorGroup(
 
   const mirrors: BuiltMirror[] = [];
   for (const mirrorSpec of mirrorSpecs) {
+    if (options?.disableMirrors) {
+      const fallback = buildStaticMirrorFallback(mirrorSpec);
+      group.add(fallback.mesh);
+      ownedGeometries.push(fallback.geometry);
+      ownedMaterials.push(fallback.material);
+      const posAttr = fallback.geometry.getAttribute('position');
+      const idx = fallback.geometry.index;
+      if (idx) {
+        totalTriangles += Math.floor(idx.count / 3);
+      } else if (posAttr) {
+        totalTriangles += Math.floor(posAttr.count / 3);
+      }
+      drawCallEstimate += 1;
+      continue;
+    }
+
     const builtMirror = buildMirrorObject(mirrorSpec, options?.mirrorOptions);
     group.add(builtMirror.reflector);
     const posAttr = builtMirror.reflector.geometry.getAttribute('position');

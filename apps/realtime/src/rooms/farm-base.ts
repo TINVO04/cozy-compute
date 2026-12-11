@@ -1,7 +1,7 @@
 import type { AuthContext, Client } from '@colyseus/core';
 import {
   drivingSpeed,
-  getAnyFarmPlotRect,
+  FARM_VALLEY_REQUIRED_LEVEL,
   getWeatherFarmBuff,
   PLAYER_SPEED,
   TRACTOR_SPEED_PX,
@@ -22,17 +22,19 @@ import { WS_CLOSE } from '../security/config.js';
 import { isSafeId } from '../security/guard.js';
 import { consumeEntryTicket } from '../security/redis-security.js';
 
-/** Generous AoE reach radius (px) around a plot center (supports Tier 4 3x3 tools while blocking cross-map spoof). */
-const FARM_PLOT_ACTION_MAX_DIST_PX = 260;
-const FARM_ACTION_RATE_WINDOW_MS = 1000;
-const FARM_ACTION_RATE_MAX = 5;
 const PUBLIC_FARM_ACCESS_CACHE_TTL_MS = 3000;
 const PUBLIC_FARM_ACCESS_CACHE_MAX_ENTRIES = 1000;
+/** Interval between live Redis position syncs per player for server-authoritative REST proximity checks. */
+const FARM_POS_SYNC_INTERVAL_MS = 250;
+const FARM_POS_REDIS_TTL_SEC = 12;
+/** Interval between live online helper ticks while owner is present in their farm. */
+const ONLINE_HELPER_TICK_INTERVAL_MS = 25_000;
 
 export interface FarmAccessInfo {
   allowed: boolean;
   isOwner: boolean;
   ownerName?: string;
+  farmLevel?: number;
   tractorTier?: number;
   tractorFuel?: number;
 }
@@ -104,6 +106,7 @@ async function resolveFarmAccess(
         allowed: true,
         isOwner: false,
         ...(access.ownerName !== undefined ? { ownerName: access.ownerName } : {}),
+        ...(access.farmLevel !== undefined ? { farmLevel: access.farmLevel } : {}),
         ...(access.tractorTier !== undefined ? { tractorTier: access.tractorTier } : {}),
         ...(access.tractorFuel !== undefined ? { tractorFuel: access.tractorFuel } : {}),
       };
@@ -158,35 +161,18 @@ export abstract class BaseFarmRoom extends BaseRoom {
   protected abstract ownerLabel(ownerName: string): string;
 
   protected ownerId = '';
+  protected ownerFarmLevel: number | null = null;
   protected ownerTractorTier: TractorTier = 0;
+  protected ownerTractorFuel: number | null = null;
   /** Keyed by sessionId so reconnect grace windows and multi-tab handoffs never wipe an active session's role. */
   protected sessionPermissions = new Map<string, { userId: string; isOwner: boolean }>();
-  protected actionRates = new Map<string, number[]>();
+  protected lastPosSync = new Map<string, { x: number; y: number; tractor: boolean; at: number }>();
+  protected helperTickAccumMs = 0;
+  protected helperTickInFlight = false;
   protected weather: WeatherTelemetry | null = null;
 
   protected presenceKey() {
     return `${this.farmMapKind}:${this.ownerId}`;
-  }
-
-  private checkRateLimit(sessionId: string): boolean {
-    const now = Date.now();
-    const history = (this.actionRates.get(sessionId) ?? []).filter(
-      (t) => now - t < FARM_ACTION_RATE_WINDOW_MS,
-    );
-    if (history.length >= FARM_ACTION_RATE_MAX) {
-      this.actionRates.set(sessionId, history);
-      return false;
-    }
-    history.push(now);
-    this.actionRates.set(sessionId, history);
-    return true;
-  }
-
-  private isNearPlot(p: PlayerState, plotIndex: number): boolean {
-    const rect = getAnyFarmPlotRect(plotIndex);
-    const cx = rect.x + rect.w / 2;
-    const cy = rect.y + rect.h / 2;
-    return Math.hypot(p.x - cx, p.y - cy) <= FARM_PLOT_ACTION_MAX_DIST_PX;
   }
 
   protected emitTractorState(client: Client, p: PlayerState) {
@@ -195,6 +181,39 @@ export abstract class BaseFarmRoom extends BaseRoom {
       tractorTier: normalizeTractorTier(p.tractorTier),
       tractorMode: normalizeTractorMode(p.tractorMode),
     });
+  }
+
+  protected hasConnectedOwner(): boolean {
+    for (const [sid, perm] of this.sessionPermissions) {
+      if (perm.isOwner && this.state.players.get(sid)?.connected) return true;
+    }
+    return false;
+  }
+
+  protected syncPlayerPositionsToRedis(nowMs: number): void {
+    const redis = getDeps()?.redis;
+    if (!redis || typeof redis.set !== 'function' || !this.ownerId) return;
+    for (const [sid, p] of this.state.players) {
+      if (!p.connected || !p.userId) continue;
+      const prev = this.lastPosSync.get(sid);
+      const moved =
+        !prev || Math.hypot(p.x - prev.x, p.y - prev.y) >= 16 || prev.tractor !== p.isDrivingTractor;
+      const stale = !prev || nowMs - prev.at >= 4000;
+      if (!moved && !stale) continue;
+      if (prev && nowMs - prev.at < FARM_POS_SYNC_INTERVAL_MS && prev.tractor === p.isDrivingTractor)
+        continue;
+      this.lastPosSync.set(sid, { x: p.x, y: p.y, tractor: p.isDrivingTractor, at: nowMs });
+      const payload = JSON.stringify({
+        mapKind: this.farmMapKind,
+        x: Math.round(p.x),
+        y: Math.round(p.y),
+        isDrivingTractor: Boolean(p.isDrivingTractor),
+        updatedAt: nowMs,
+      });
+      void redis
+        .set(`farm:pos:${this.ownerId}:${p.userId}`, payload, 'EX', FARM_POS_REDIS_TTL_SEC)
+        .catch(() => undefined);
+    }
   }
 
   setWeather(weather: WeatherTelemetry) {
@@ -215,7 +234,10 @@ export abstract class BaseFarmRoom extends BaseRoom {
       invalidatePublicFarmAccessCache(targetOwnerId);
     }
 
-    // Keep server-authoritative tractor tier in sync immediately on unlock/upgrade deltas
+    // Keep server-authoritative tractor tier & fuel cache in sync immediately on unlock/upgrade/refuel/sweep deltas
+    if (isTractorChange) {
+      this.ownerTractorFuel = null; // Force fresh authoritative fuel check on next mount
+    }
     if (isTractorChange && typeof delta.tractorTier === 'number') {
       const nextTier = normalizeTractorTier(delta.tractorTier);
       this.ownerTractorTier = nextTier;
@@ -240,7 +262,9 @@ export abstract class BaseFarmRoom extends BaseRoom {
     this.broadcast('farm:state_delta', {
       ownerId: delta.ownerId ?? this.ownerId,
       actorId: delta.actorId ?? this.ownerId,
+      actorName: delta.actorName,
       kind: delta.kind ?? 'plot',
+      action: delta.action,
       plotIndices: delta.plotIndices,
       zoneId: delta.zoneId,
       slotIndex: delta.slotIndex,
@@ -248,6 +272,7 @@ export abstract class BaseFarmRoom extends BaseRoom {
       stationId: delta.stationId,
       tractorTier: delta.tractorTier,
       sweepMode: delta.sweepMode,
+      helperId: delta.helperId,
       mapKind: delta.mapKind,
       message: delta.message,
       updatedAt,
@@ -308,6 +333,13 @@ export abstract class BaseFarmRoom extends BaseRoom {
     ]);
     if (!access.allowed) {
       throw new Error('Mật khẩu trang trại không chính xác hoặc trang trại đang riêng tư.');
+    }
+    if (
+      this.expectedMapKind === 'farm_valley' &&
+      typeof access.farmLevel === 'number' &&
+      access.farmLevel < FARM_VALLEY_REQUIRED_LEVEL
+    ) {
+      throw new Error(`Cần Nông Trại cấp ${FARM_VALLEY_REQUIRED_LEVEL} để sang Thung Lũng Hoa & Chợ Nổi!`);
     }
 
     let portalTicket: FarmPortalTicket | null = null;
@@ -379,71 +411,6 @@ export abstract class BaseFarmRoom extends BaseRoom {
       this.weather = cachedWeather;
     }
 
-    this.onSecureMessage<{ plotIndex?: number }>(
-      'farm:water',
-      { bucket: 'ws.farm.action', capacity: 12, refillPerSec: 6, maxBytes: 256 },
-      (client, msg) => {
-        const p = this.state.players.get(client.sessionId);
-        if (!p) return;
-        const plotIndex = msg?.plotIndex;
-        if (
-          typeof plotIndex !== 'number' ||
-          !Number.isInteger(plotIndex) ||
-          plotIndex < this.plotIndexMin ||
-          plotIndex > this.plotIndexMax
-        ) {
-          return;
-        }
-        if (!this.checkRateLimit(client.sessionId)) return;
-        if (!this.isNearPlot(p, plotIndex)) {
-          client.send('notice', { kind: 'warning', text: 'Hãy đứng gần ô đất hơn để tưới nước!' });
-          return;
-        }
-        this.broadcast('farm:plot_watered', {
-          plotIndex,
-          wateredBy: client.sessionId,
-          userId: p.userId,
-          name: p.name,
-          at: Date.now(),
-        });
-      },
-    );
-
-    this.onSecureMessage<{ plotIndex?: number }>(
-      'farm:harvest',
-      { bucket: 'ws.farm.action', capacity: 12, refillPerSec: 6, maxBytes: 256 },
-      (client, msg) => {
-        const p = this.state.players.get(client.sessionId);
-        if (!p) return;
-        if (!this.isClientOwner(client.sessionId)) {
-          client.send('notice', {
-            kind: 'error',
-            text: 'Khách không được phép thu hoạch nông sản của chủ trại!',
-          });
-          return;
-        }
-        const plotIndex = msg?.plotIndex;
-        if (
-          typeof plotIndex !== 'number' ||
-          !Number.isInteger(plotIndex) ||
-          plotIndex < this.plotIndexMin ||
-          plotIndex > this.plotIndexMax
-        ) {
-          return;
-        }
-        if (!this.checkRateLimit(client.sessionId)) return;
-        if (!this.isNearPlot(p, plotIndex)) {
-          client.send('notice', { kind: 'warning', text: 'Hãy đứng gần ô đất hơn để thu hoạch!' });
-          return;
-        }
-        this.broadcast('farm:plot_harvested', {
-          plotIndex,
-          harvestedBy: p.userId,
-          at: Date.now(),
-        });
-      },
-    );
-
     this.onSecureMessage(
       'vehicle:toggle',
       { bucket: 'ws.vehicle', capacity: 3, refillPerSec: 2, maxBytes: 256 },
@@ -495,17 +462,22 @@ export abstract class BaseFarmRoom extends BaseRoom {
         }
 
         let tier = this.ownerTractorTier;
-        if (tier < 1) {
-          // One bounded authoritative re-check in case owner just unlocked tractor before Redis delta arrived.
+        let fuel = this.ownerTractorFuel;
+        if (tier < 1 || fuel === null || fuel <= 0) {
+          // One bounded authoritative re-check in case owner just unlocked or refueled tractor.
           try {
             const api = getDeps()?.api;
             if (api && typeof api.farmAccess === 'function') {
               const fresh = await api.farmAccess(this.ownerId, p.userId);
               tier = normalizeTractorTier(fresh.tractorTier);
               this.ownerTractorTier = tier;
+              if (typeof fresh.tractorFuel === 'number') {
+                fuel = fresh.tractorFuel;
+                this.ownerTractorFuel = fuel;
+              }
             }
           } catch {
-            // Keep cached tier on transient outage
+            // Keep cached tier/fuel on transient outage
           }
         }
 
@@ -517,6 +489,14 @@ export abstract class BaseFarmRoom extends BaseRoom {
           return;
         }
 
+        if (typeof fuel === 'number' && fuel <= 0) {
+          client.send('notice', {
+            kind: 'warning',
+            text: 'Máy Cày đã hết nhiên liệu! Hãy nạp thêm xăng tại Nhà Xe Máy Cày.',
+          });
+          return;
+        }
+
         // Mutually exclusive with street vehicle
         p.vehicle = '';
         p.isDrivingTractor = true;
@@ -524,6 +504,7 @@ export abstract class BaseFarmRoom extends BaseRoom {
         const data = this.data.get(client.sessionId);
         if (data) p.speed = this.playerSpeedFor(data, p);
         this.emitTractorState(client, p);
+        this.syncPlayerPositionsToRedis(Date.now());
       },
     );
 
@@ -556,8 +537,14 @@ export abstract class BaseFarmRoom extends BaseRoom {
         const nextLabel = this.ownerLabel(session.farmAccess.ownerName);
         if (this.state.label !== nextLabel) this.state.label = nextLabel;
       }
+      if (typeof session.farmAccess.farmLevel === 'number') {
+        this.ownerFarmLevel = Math.max(1, Math.floor(session.farmAccess.farmLevel));
+      }
       if (typeof session.farmAccess.tractorTier === 'number') {
         this.ownerTractorTier = normalizeTractorTier(session.farmAccess.tractorTier);
+      }
+      if (typeof session.farmAccess.tractorFuel === 'number') {
+        this.ownerTractorFuel = session.farmAccess.tractorFuel;
       }
       this.sessionPermissions.set(client.sessionId, {
         userId: session.userId,
@@ -597,6 +584,7 @@ export abstract class BaseFarmRoom extends BaseRoom {
     if (this.weather?.condition) {
       client.send('farm:weather_buff', getWeatherFarmBuff(this.weather.condition as WeatherCondition));
     }
+    this.syncPlayerPositionsToRedis(Date.now());
   }
 
   protected override playerSpeedFor(_d: ClientData, p: PlayerState) {
@@ -609,21 +597,49 @@ export abstract class BaseFarmRoom extends BaseRoom {
 
   protected override tick(dtMs: number) {
     super.tick(dtMs);
-    // Sweep orphaned sessionPermissions / actionRates entries from aborted handshakes.
+    const nowMs = Date.now();
+    this.syncPlayerPositionsToRedis(nowMs);
+
+    // Live online AI Helper tick while owner is present in their farm room
+    if (this.ownerId && this.hasConnectedOwner()) {
+      this.helperTickAccumMs += Math.max(0, dtMs);
+      if (this.helperTickAccumMs >= ONLINE_HELPER_TICK_INTERVAL_MS && !this.helperTickInFlight) {
+        this.helperTickAccumMs = 0;
+        const api = getDeps()?.api;
+        if (api && typeof api.tickFarmHelpers === 'function') {
+          this.helperTickInFlight = true;
+          void api
+            .tickFarmHelpers(this.ownerId)
+            .catch(() => undefined)
+            .finally(() => {
+              this.helperTickInFlight = false;
+            });
+        }
+      }
+    }
+
+    // Sweep orphaned sessionPermissions / lastPosSync entries from aborted handshakes.
     for (const sid of this.sessionPermissions.keys()) {
       if (!this.state.players.has(sid) && !this.hasReservedSeat(sid)) {
         this.sessionPermissions.delete(sid);
-        this.actionRates.delete(sid);
+        this.lastPosSync.delete(sid);
       }
     }
   }
 
   override async onLeave(client: Client, consented: boolean) {
+    const leavingUserId = this.sessionPermissions.get(client.sessionId)?.userId;
     await super.onLeave(client, consented);
     // Only clear session permissions if the player actually left (not reconnected during grace window).
     if (!this.state.players.has(client.sessionId)) {
       this.sessionPermissions.delete(client.sessionId);
-      this.actionRates.delete(client.sessionId);
+      this.lastPosSync.delete(client.sessionId);
+      if (leavingUserId && this.ownerId) {
+        const redis = getDeps()?.redis;
+        if (redis && typeof redis.del === 'function') {
+          void redis.del(`farm:pos:${this.ownerId}:${leavingUserId}`).catch(() => undefined);
+        }
+      }
     }
   }
 

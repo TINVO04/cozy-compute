@@ -1,26 +1,37 @@
 import {
+  Anchor,
   BookOpen,
+  Box,
   Calendar,
+  Cog,
   Flame,
   Home,
   Maximize2,
   Package,
   Receipt,
+  ScrollText,
   Shirt,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  Store,
+  Tractor,
   User,
+  Users,
   Vibrate,
+  Wrench,
   X,
 } from 'lucide-react';
 import { requestLandscapeFullscreen, useDevice, type TouchControlsMode } from '../../lib/device';
+import { useFarmUi } from '../../lib/farm-store';
 import { play } from '../../lib/sound';
-import { useUi, type Panel } from '../../lib/store';
+import { isFarmRoomKind, useUi, type Panel } from '../../lib/store';
 import { IconButton } from '../../ui/primitives';
 
 export function MobileQuickMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const room = useUi((s) => s.room);
   const setPanel = useUi((s) => s.setPanel);
+  const inFarm = isFarmRoomKind(room.kind);
   const touchMode = useDevice((s) => s.touchMode);
   const setTouchMode = useDevice((s) => s.setTouchMode);
   const tapToMove = useDevice((s) => s.tapToMove);
@@ -60,6 +71,75 @@ export function MobileQuickMenu({ open, onClose }: { open: boolean; onClose: () 
             <X size={18} />
           </IconButton>
         </div>
+
+        {inFarm ? (
+          <div style={{ display: 'grid', gap: 6 }}>
+            <strong style={{ fontSize: '0.84rem', color: 'var(--primary, #15803d)' }}>
+              🌾 Lối Tắt Nông Trại
+            </strong>
+            <div className="mobile-quickmenu-grid">
+              <button type="button" className="mobile-quickmenu-tile" onClick={() => goPanel('farm-shop')}>
+                <Store size={18} />
+                <span>Bác Sáu</span>
+              </button>
+              <button type="button" className="mobile-quickmenu-tile" onClick={() => goPanel('farm-silo')}>
+                <Box size={18} />
+                <span>Kho Silo</span>
+              </button>
+              <button
+                type="button"
+                className="mobile-quickmenu-tile"
+                onClick={() => {
+                  useFarmUi.getState().setBarnFacilityFilter('all');
+                  goPanel('farm-barn');
+                }}
+              >
+                <span aria-hidden style={{ fontSize: 16 }}>
+                  🐄
+                </span>
+                <span>Chuồng &amp; Ao</span>
+              </button>
+              <button type="button" className="mobile-quickmenu-tile" onClick={() => goPanel('farm-artisan')}>
+                <Cog size={18} />
+                <span>Xưởng</span>
+              </button>
+              <button
+                type="button"
+                className="mobile-quickmenu-tile"
+                onClick={() => {
+                  useFarmUi.getState().setOrderBoardTab('orders');
+                  goPanel('farm-orders');
+                }}
+              >
+                <ScrollText size={18} />
+                <span>Đơn Hàng</span>
+              </button>
+              <button
+                type="button"
+                className="mobile-quickmenu-tile"
+                onClick={() => {
+                  useFarmUi.getState().setUpgradesTab('tools');
+                  goPanel('farm-upgrades');
+                }}
+              >
+                <Wrench size={18} />
+                <span>Nâng Cấp</span>
+              </button>
+              <button type="button" className="mobile-quickmenu-tile" onClick={() => goPanel('farm-tractor')}>
+                <Tractor size={18} />
+                <span>Máy Cày</span>
+              </button>
+              <button type="button" className="mobile-quickmenu-tile" onClick={() => goPanel('farm-helpers')}>
+                <Users size={18} />
+                <span>Trợ Lý</span>
+              </button>
+              <button type="button" className="mobile-quickmenu-tile" onClick={() => goPanel('farm-market')}>
+                <Anchor size={18} />
+                <span>Chợ Nổi</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         <div className="mobile-quickmenu-grid">
           <button type="button" className="mobile-quickmenu-tile" onClick={() => goPanel('backpack')}>

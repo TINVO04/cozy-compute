@@ -39,6 +39,7 @@ import {
   FARM_SPAWN,
   FARM_STARTER_PLOTS,
   FARM_TOOL_TIERS,
+  FARM_TUTORIAL_STEPS,
   FARM_VALLEY_BOAT_BERTHS,
   FARM_VALLEY_COLS,
   FARM_VALLEY_HEIGHT,
@@ -47,6 +48,7 @@ import {
   FARM_VALLEY_PLOT_START,
   FARM_VALLEY_PLOT_TOTAL,
   FARM_VALLEY_PORTAL,
+  FARM_VALLEY_REQUIRED_LEVEL,
   FARM_VALLEY_ROWS,
   FARM_VALLEY_WIDTH,
   FARM_VALLEY_ZONES,
@@ -61,6 +63,7 @@ import {
   getActiveScarecrowQualityBonusPct,
   getAnyFarmPlotRect,
   getBeehiveProgress,
+  getCropAccumulatedBaseSec,
   getCropGrowthProgress,
   getCropGrowthStage,
   getEffectiveCropDurationSec,
@@ -69,6 +72,7 @@ import {
   getFarmPlotBed,
   getFarmPlotMapKind,
   getFarmPlotRect,
+  getFarmReputationPerk,
   getFarmValleyPlotRect,
   getFloatingMarketSchedule,
   getFloatingMarketSlotWindow,
@@ -79,6 +83,7 @@ import {
   getPondFishStage,
   getTractorSweepTargetPlots,
   getWarehouseTabForItem,
+  getWateringCanMaxCharges,
   getWeatherFarmBuff,
   isFarmProduceItem,
   isFarmShopBuyableItem,
@@ -707,6 +712,84 @@ describe('Cozy Farm System Game Data (Farm 3.0 — 64×44 Estate + 56×40 Flower
       expect(calculateFloatingMarketSellPrice(100, 10, 'normal', 1, 50)).toBe(1500);
       expect(calculateFloatingMarketSellPrice(100, 10, 'normal', 1, 999)).toBe(1650);
       expect(calculateFloatingMarketSellPrice(100, -5, 'gold', 5, 50)).toBe(0);
+    });
+
+    it('guarantees monotonic accumulated crop growth (watering/rain stops never regress progress)', () => {
+      const rice = CROPS.crop_rice; // 180s base
+      const plantedAt = 1_000_000;
+      // Grow dry for 60s -> 60 base-sec accumulated (33%)
+      const tWater = plantedAt + 60_000;
+      const accAtWater = getCropAccumulatedBaseSec(plantedAt, rice, { isMoist: false }, tWater);
+      expect(accAtWater).toBeCloseTo(60, 1);
+
+      // Immediately after watering: NO sudden retroactive jump!
+      const progRightAfterWater = getCropGrowthProgress(
+        plantedAt,
+        rice,
+        { isMoist: true, accumulatedSec: accAtWater, growthUpdatedAtMs: tWater },
+        tWater,
+      );
+      expect(progRightAfterWater.progressPct).toBe(33);
+
+      // Grow wet (1.5x) for 60s -> +90 base-sec => 150/180 (83%)
+      const tDry = tWater + 60_000;
+      const accAtDry = getCropAccumulatedBaseSec(
+        plantedAt,
+        rice,
+        { isMoist: true, accumulatedSec: accAtWater, growthUpdatedAtMs: tWater },
+        tDry,
+      );
+      expect(accAtDry).toBeCloseTo(150, 1);
+
+      // Rain/moisture ends: progress NEVER regresses below 83%!
+      const progAfterDry = getCropGrowthProgress(
+        plantedAt,
+        rice,
+        { isMoist: false, accumulatedSec: accAtDry, growthUpdatedAtMs: tDry },
+        tDry + 10_000,
+      );
+      expect(progAfterDry.progressPct).toBeGreaterThanOrEqual(88);
+    });
+
+    it('enforces Farm Overhaul balance invariants (watering tank, reputation perks, no trap shop items, tractor >= scythe)', () => {
+      // Watering can tank capacities across Lv1..4
+      expect(getWateringCanMaxCharges(1)).toBe(24);
+      expect(getWateringCanMaxCharges(2)).toBe(48);
+      expect(getWateringCanMaxCharges(3)).toBe(80);
+      expect(getWateringCanMaxCharges(4)).toBe(120);
+
+      // Reputation perks scale monotonically (0 -> 5 -> 10 -> 15% discount; 0 -> 1 -> 2 -> 3 free rerolls)
+      expect(getFarmReputationPerk(0)).toMatchObject({
+        tier: 0,
+        shopDiscountPct: 0,
+        freeDailyOrderRerolls: 0,
+      });
+      expect(getFarmReputationPerk(200)).toMatchObject({
+        tier: 1,
+        shopDiscountPct: 5,
+        freeDailyOrderRerolls: 1,
+      });
+      expect(getFarmReputationPerk(600)).toMatchObject({
+        tier: 2,
+        shopDiscountPct: 10,
+        freeDailyOrderRerolls: 2,
+      });
+      expect(getFarmReputationPerk(1500)).toMatchObject({
+        tier: 3,
+        shopDiscountPct: 15,
+        freeDailyOrderRerolls: 3,
+      });
+
+      // Legacy tool_hoe / tool_watering_can shop traps are removed from Bác Sáu catalog
+      expect(BAC_SAU_SHOP_ITEMS.some((i) => i.id === 'tool_hoe' || i.id === 'tool_watering_can')).toBe(false);
+
+      // Tractor Lv3 double-harvest bonus never falls behind Scythe Lv4
+      const scytheLv4Bonus = FARM_TOOL_TIERS.scythe[3]!.doubleHarvestChance ?? 0;
+      expect(TRACTOR_TIERS[3].doubleHarvestChance).toBeGreaterThanOrEqual(scytheLv4Bonus);
+
+      // 5-step onboarding tutorial & Lv3 Valley gate
+      expect(FARM_TUTORIAL_STEPS).toHaveLength(5);
+      expect(FARM_VALLEY_REQUIRED_LEVEL).toBe(3);
     });
   });
 });
