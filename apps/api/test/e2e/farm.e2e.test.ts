@@ -1160,11 +1160,17 @@ describe('Cozy Farm System E2E Specification', () => {
       const owner = await register(h);
       await makeEligible(h, owner.id, 100000);
 
-      // Buy up to exactly 100 items (base capacity)
+      const meBefore = await api(h, 'GET', '/api/farm/me', { token: owner.token });
+      const starterCount = meBefore.body.warehouse.items.reduce(
+        (acc: number, item: { quantity: number }) => acc + item.quantity,
+        0,
+      );
+
+      // Buy up to exactly 100 items (base capacity, accounting for starter kit)
       const fillRes = await api(h, 'POST', '/api/farm/shop/buy', {
         token: owner.token,
         headers: { 'Idempotency-Key': randomUUID() },
-        body: { itemId: 'seed_rice', quantity: 100 },
+        body: { itemId: 'seed_rice', quantity: 100 - starterCount },
       });
       expect(fillRes.status).toBe(200);
 
@@ -1617,6 +1623,12 @@ describe('Cozy Farm System E2E Specification', () => {
       const owner = await register(h);
       await makeEligible(h, owner.id, 100000);
 
+      const meBefore = await api(h, 'GET', '/api/farm/me', { token: owner.token });
+      const starterCount = meBefore.body.warehouse.items.reduce(
+        (acc: number, item: { quantity: number }) => acc + item.quantity,
+        0,
+      );
+
       // Tier 1 upgrade: 100 -> 150
       const u1 = await api(h, 'POST', '/api/farm/warehouse/upgrade', {
         token: owner.token,
@@ -1647,7 +1659,7 @@ describe('Cozy Farm System E2E Specification', () => {
         (acc: number, item: { quantity: number }) => acc + item.quantity,
         0,
       );
-      expect(count).toBe(180);
+      expect(count).toBe(starterCount + 180);
     });
   });
 });

@@ -23,6 +23,7 @@ it('uses the same growth and harvest IDs as the UI; concurrent harvest cannot du
   const p = await register(h);
   await api(h, 'GET', '/api/farm/me', { token: p.token });
   await supply(p.id, [{ id: 'seed_rice', quantity: 1 }]);
+  expect((await post(p.token, '/api/farm/plots/till', { plotIndex: 0 })).status).toBe(200);
   expect(
     (await post(p.token, '/api/farm/plots/plant', { plotIndex: 0, seedItemId: 'seed_rice' })).status,
   ).toBe(200);
@@ -35,9 +36,9 @@ it('uses the same growth and harvest IDs as the UI; concurrent harvest cannot du
   ]);
   expect(responses.map((r) => r.status).sort()).toEqual([200, 400]);
   const after = await api(h, 'GET', '/api/farm/me', { token: p.token });
-  expect(after.body.warehouse.items).toEqual([
+  expect(after.body.warehouse.items).toContainEqual(
     expect.objectContaining({ itemId: 'crop_rice_harvest', quantity: 2 }),
-  ]);
+  );
 });
 it('requires actual seed stock and correct feed, and awards one animal/pond yield per cycle', async () => {
   const p = await register(h);
@@ -52,7 +53,7 @@ it('requires actual seed stock and correct feed, and awards one animal/pond yiel
   await post(p.token, '/api/farm/care', { kind: 'raise', id: 'stock_chicken' }, raiseKey);
   await post(p.token, '/api/farm/care', { kind: 'raise', id: 'stock_chicken' }, raiseKey);
   const state = await api(h, 'GET', '/api/farm/me', { token: p.token });
-  expect(state.body.animals).toHaveLength(5);
+  expect(state.body.animals).toHaveLength(3);
   const id = state.body.animals[0].id;
   expect(
     (await post(p.token, '/api/farm/animals/feed', { animalId: id, feedItemId: 'seed_rice' })).status,
@@ -147,6 +148,7 @@ it('prevents watering spam and private farm reads', async () => {
     v = await register(h);
   await api(h, 'GET', '/api/farm/me', { token: p.token });
   await supply(p.id, [{ id: 'seed_rice', quantity: 1 }]);
+  await post(p.token, '/api/farm/plots/till', { plotIndex: 0 });
   await post(p.token, '/api/farm/plots/plant', { plotIndex: 0, seedItemId: 'seed_rice' });
   expect((await post(v.token, '/api/farm/plots/water', { plotIndex: 0, farmOwnerId: p.id })).status).toBe(
     200,

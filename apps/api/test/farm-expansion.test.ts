@@ -383,7 +383,21 @@ describe('Expanded Cozy Farm System & Anti-Cheat Suite', () => {
     expect(o1.status).toBe(200);
     expect(o1Replay.body).toEqual(o1.body);
     expect(o1Dup.status).toBe(409);
-    expect(o1.body.coinEarned).toBe(order.rewardCoin);
+    const expectedOrderConsumed = order.items.reduce(
+      (sum: number, req: { itemId: string; quantity: number }) => {
+        const meta = getFarmItemMeta(req.itemId);
+        return (
+          sum +
+          (meta ? calculateFarmSellPrice(meta.sellPrice, req.quantity, 'normal', me.body.farm.level) : 0)
+        );
+      },
+      0,
+    );
+    const expectedOrderCoin = Math.max(
+      order.rewardCoin,
+      Math.round(expectedOrderConsumed * (1 + (order.bonusPercent ?? 35) / 100)),
+    );
+    expect(o1.body.coinEarned).toBe(expectedOrderCoin);
 
     // 3. Shipping Bin pays quality multiplier + Farm Mastery bonus
     await setFarmLevel(owner.id, 6); // +10% mastery sell bonus

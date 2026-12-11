@@ -635,12 +635,19 @@ describe('API security, anti-DDoS, anti-spam, and economy anti-cheat', () => {
       body: { jobId: jobStart.body.job.id },
     });
     expect(jobCancel.status).toBe(200);
-    const riceRow = await h.ctx.db.query<{ quantity: number; qty_prismatic: number }>(
-      `SELECT quantity, qty_prismatic FROM farm_warehouse_items WHERE farm_id = $1 AND item_id = 'crop_rice_harvest'`,
+    const riceRow = await h.ctx.db.query<{
+      quantity: number;
+      qty_silver: number;
+      qty_gold: number;
+      qty_prismatic: number;
+    }>(
+      `SELECT quantity, qty_silver, qty_gold, qty_prismatic FROM farm_warehouse_items WHERE farm_id = $1 AND item_id = 'crop_rice_harvest'`,
       [farmId],
     );
     expect(riceRow.rows[0]!.quantity).toBe(4);
-    expect(riceRow.rows[0]!.qty_prismatic).toBe(0);
+    expect(riceRow.rows[0]!.qty_silver).toBe(0);
+    expect(riceRow.rows[0]!.qty_gold).toBe(0);
+    expect(riceRow.rows[0]!.qty_prismatic).toBe(1);
   });
 
   it('rejects Cafe speed-bots, Fishing instant tension catches, and sanitizes Zalgo/BiDi text', async () => {

@@ -2932,6 +2932,32 @@ for (const item of BAC_SAU_SHOP_ITEMS) {
   });
 }
 
+// Legacy tool upgrade vouchers (no longer sold in Bác Sáu shop, still redeemable for tool upgrade discounts)
+registerItemMeta({
+  id: 'tool_hoe',
+  name: 'Phiếu Nâng Cấp Cuốc (Cũ)',
+  description: 'Vật phẩm cũ dùng để giảm giá nâng cấp Cuốc tại Nhà Chính.',
+  sellPrice: 60,
+  buyPrice: 120,
+  warehouseTab: 'supplies',
+  dbCategory: 'supply',
+  sprite: 'farm:tool_hoe',
+  unit: 'cái',
+  icon: '⛏️',
+});
+registerItemMeta({
+  id: 'tool_watering_can',
+  name: 'Phiếu Nâng Cấp Bình Tưới (Cũ)',
+  description: 'Vật phẩm cũ dùng để giảm giá nâng cấp Bình Tưới tại Nhà Chính.',
+  sellPrice: 75,
+  buyPrice: 150,
+  warehouseTab: 'supplies',
+  dbCategory: 'supply',
+  sprite: 'farm:tool_watering_can',
+  unit: 'cái',
+  icon: '🚿',
+});
+
 // Register harvested crops
 for (const crop of Object.values(CROPS)) {
   const cropIcon =
