@@ -163,6 +163,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
 
   const [pointerLocked, setPointerLocked] = useState(false);
   const [buyMenuOpen, setBuyMenuOpen] = useState(false);
+  const [showMap, setShowMap] = useState(false);
   const [tabScoreboard, setTabScoreboard] = useState(false);
   const [adsZoom, setAdsZoom] = useState(1);
   const [crosshairColor, setCrosshairColor] = useState<ValCrosshairColor>('cyan');
@@ -1515,6 +1516,12 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
 
       // Esc safely dismisses Valorant overlays / ability / scope WITHOUT closing CyberNet PC!
       if (e.key === 'Escape') {
+        if (showMap) {
+          e.preventDefault();
+          e.stopPropagation();
+          setShowMap(false);
+          return;
+        }
         if (brimMapModeRef.current) {
           e.preventDefault();
           e.stopPropagation();
@@ -1559,12 +1566,20 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
         return;
       }
 
+      if (e.code === 'KeyM') {
+        e.preventDefault();
+        e.stopPropagation();
+        setShowMap(true);
+        return;
+      }
+
       if (e.code === 'Tab') {
         e.preventDefault();
         e.stopPropagation();
         if (!tabScoreboardRef.current) setTabScoreboard(true);
         return;
       }
+      if (e.code === 'KeyM') setShowMap(false);
 
       if (e.code === 'KeyB' && !e.repeat) {
         if (snap.phase === 'buy' || snap.mode === 'range') {
