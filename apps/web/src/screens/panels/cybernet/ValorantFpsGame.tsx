@@ -1579,8 +1579,6 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
         if (!tabScoreboardRef.current) setTabScoreboard(true);
         return;
       }
-      if (e.code === 'KeyM') setShowMap(false);
-
       if (e.code === 'KeyB' && !e.repeat) {
         if (snap.phase === 'buy' || snap.mode === 'range') {
           e.preventDefault();
@@ -1660,6 +1658,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
 
     const onKeyUp = (e: KeyboardEvent) => {
       keysRef.current.delete(e.code);
+      if (e.code === 'KeyM') setShowMap(false);
       if (e.code === 'Tab') {
         e.preventDefault();
         setTabScoreboard(false);
