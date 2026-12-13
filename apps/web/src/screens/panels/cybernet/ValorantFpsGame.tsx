@@ -2591,6 +2591,7 @@ export function ValorantFpsGame({ soundEnabled, playerName = 'Đặc Vụ HNT', 
           <ValorantHud
             snapshot={snapshot}
             myId={myId}
+            expandedMap={showMap && !tabScoreboard && !buyMenuOpen && !omenMapMode && !brimMapMode}
             viewerId={hudFrame.viewerId}
             viewerX={hudFrame.viewerX}
             viewerY={hudFrame.viewerY}
