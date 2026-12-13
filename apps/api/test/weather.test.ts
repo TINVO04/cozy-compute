@@ -152,4 +152,87 @@ describe('authoritative weather', () => {
       await app.close();
     }
   });
+
+  it('allows admins to toggle townConcept independently of weather overrides and trigger Santa flyby', async () => {
+    let value: Record<string, unknown> | null = null;
+    const published: { channel: string; payload: string }[] = [];
+    const query = vi.fn(async (sql: string, args: unknown[] = []) => {
+      if (sql.includes('SELECT value FROM settings')) return { rows: value ? [{ value }] : [] };
+      if (sql.includes('INSERT INTO settings')) value = JSON.parse(args[0] as string);
+      return { rows: [] };
+    });
+    const ctx = {
+      config: { NODE_ENV: 'test' },
+      now: () => new Date(),
+      db: { query, connect: async () => ({ query, release: vi.fn() }) },
+      redis: {
+        set: vi.fn(async () => 'OK'),
+        publish: vi.fn(async (channel: string, payload: string) => {
+          published.push({ channel, payload });
+          return 1;
+        }),
+      },
+    } as unknown as AppContext;
+    const app = Fastify();
+    app.addHook('onRequest', async (req) => {
+      const role = req.headers['x-test-role'];
+      if (role === 'admin' || role === 'player')
+        req.user = { id: 'admin-1', email: 'admin@cozy.vn', status: 'active', sessionId: 's1', role };
+    });
+    app.setErrorHandler((error, _req, reply) => {
+      const e = error as { status?: number; name?: string };
+      reply.status(e.status ?? (e.name === 'ZodError' ? 400 : 500)).send({ error: true });
+    });
+    weatherRoutes(app, ctx);
+    try {
+      // Non-admin blocked
+      const forbidden = await app.inject({
+        method: 'PUT',
+        url: '/admin/world-concept',
+        payload: { townConcept: 'none' },
+        headers: { 'x-test-role': 'player' },
+      });
+      expect(forbidden.statusCode).toBe(403);
+
+      // Default concept is christmas
+      const initial = await app.inject('/world/weather');
+      expect(initial.json().townConcept).toBe('christmas');
+
+      // Turn off Christmas concept without forcing weather override enabled
+      const offRes = await app.inject({
+        method: 'PUT',
+        url: '/admin/world-concept',
+        payload: { townConcept: 'none' },
+        headers: { 'x-test-role': 'admin' },
+      });
+      expect(offRes.statusCode).toBe(200);
+      expect(offRes.json().townConcept).toBe('none');
+      expect(offRes.json().isOverridden).toBe(false);
+
+      // Turn back ON + trigger Santa flyby
+      const onRes = await app.inject({
+        method: 'PUT',
+        url: '/admin/world-concept',
+        payload: { townConcept: 'christmas', triggerSanta: true },
+        headers: { 'x-test-role': 'admin' },
+      });
+      expect(onRes.statusCode).toBe(200);
+      expect(onRes.json().townConcept).toBe('christmas');
+      expect(typeof onRes.json().santaFlybyAt).toBe('number');
+      expect(published.some((p) => p.channel === 'weather:updated')).toBe(true);
+
+      // Resetting weather realtime keeps townConcept = 'christmas'
+      const resetRes = await app.inject({
+        method: 'PUT',
+        url: '/admin/weather',
+        payload: { enabled: false },
+        headers: { 'x-test-role': 'admin' },
+      });
+      expect(resetRes.statusCode).toBe(200);
+      expect(resetRes.json().isOverridden).toBe(false);
+      expect(resetRes.json().townConcept).toBe('christmas');
+    } finally {
+      await app.close();
+    }
+  });
 });

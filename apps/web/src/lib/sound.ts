@@ -142,7 +142,9 @@ export type Cue =
   | 'farm_boat_horn'
   | 'farm_portal_warp'
   | 'thunder'
-  | 'wind_gust';
+  | 'wind_gust'
+  | 'santa_bells'
+  | 'christmas_chime';
 
 interface SimpleCue {
   f: number[];
@@ -702,6 +704,33 @@ const CUES: Record<Cue, CueSpec> = {
   farm_portal_warp: { f: [440, 554, 659, 880, 1109], d: 0.06, type: 'sine', vol: 0.05 },
   thunder: { f: [85, 70, 58, 48, 40], d: 0.38, type: 'sawtooth', vol: 0.12 },
   wind_gust: { f: [140, 210, 175, 120], d: 0.28, type: 'sine', vol: 0.08 },
+  santa_bells: {
+    tones: [
+      // Sparkling sleigh-bell jingle motif (E5-E5-E5, E5-E5-E5, E5-G5-C5-D5-E5 sparkle)
+      { f: 1318.5, d: 0.11, type: 'triangle', vol: 0.055, at: 0.0 },
+      { f: 2637.0, d: 0.08, type: 'sine', vol: 0.025, at: 0.0 },
+      { f: 1318.5, d: 0.11, type: 'triangle', vol: 0.055, at: 0.13 },
+      { f: 1318.5, d: 0.22, type: 'triangle', vol: 0.06, at: 0.26 },
+      { f: 1567.98, d: 0.12, type: 'triangle', vol: 0.055, at: 0.5 },
+      { f: 1046.5, d: 0.12, type: 'triangle', vol: 0.05, at: 0.63 },
+      { f: 1174.66, d: 0.12, type: 'triangle', vol: 0.05, at: 0.76 },
+      { f: 1318.5, d: 0.32, type: 'triangle', vol: 0.065, at: 0.89 },
+      { f: 2637.0, d: 0.24, type: 'sine', vol: 0.028, at: 0.89 },
+    ],
+    noise: [
+      { d: 0.09, vol: 0.014, at: 0.02, filter: 'highpass', freq: 5200 },
+      { d: 0.09, vol: 0.014, at: 0.28, filter: 'highpass', freq: 5600 },
+      { d: 0.14, vol: 0.016, at: 0.9, filter: 'highpass', freq: 5400 },
+    ],
+  },
+  christmas_chime: {
+    tones: [
+      { f: 1046.5, d: 0.12, type: 'sine', vol: 0.055, at: 0.0 },
+      { f: 1318.5, d: 0.14, type: 'sine', vol: 0.055, at: 0.09 },
+      { f: 1567.98, d: 0.16, type: 'triangle', vol: 0.06, at: 0.18 },
+      { f: 2093.0, d: 0.34, type: 'sine', vol: 0.06, at: 0.28 },
+    ],
+  },
 };
 
 /** Tiny synthesized sound effects — no audio assets required. */

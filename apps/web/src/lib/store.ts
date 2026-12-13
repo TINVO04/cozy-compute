@@ -24,6 +24,7 @@ import {
 } from './skill-keybinds';
 import {
   type AdminWeatherOverride,
+  type TownConcept,
   type WeatherTelemetry,
   resolveEffectiveTelemetry,
 } from '../game/weather-engine';
@@ -202,6 +203,8 @@ interface UiState {
   setWeatherTelemetry: (weather: WeatherTelemetry) => void;
   setWeatherOverride: (override: Partial<AdminWeatherOverride> | null) => void;
   resetWeatherOverride: () => void;
+  setTownConcept: (townConcept: TownConcept) => void;
+  triggerSantaFlyby: (at?: number) => void;
   triggerLightning: () => void;
   triggerWindGust: () => void;
   shadowTierConfig: Record<FishShadowTier, ShadowTierInfo> | null;
@@ -560,18 +563,25 @@ export const useUi = create<UiState>((set, get) => ({
             rainIntensity: Math.min(1, weather.precipitationMm / 25),
             lightningAt: weather.lightningTriggeredAt,
             windGustAt: weather.windGustTriggeredAt,
+            townConcept: weather.townConcept,
+            santaFlybyAt: weather.santaFlybyAt,
           }
         : null,
     }),
   setWeatherOverride: (override) => {
     set((s) => {
+      const conceptFields = {
+        townConcept: s.weather.townConcept,
+        santaFlybyAt: s.weather.santaFlybyAt,
+      };
       if (!override) {
-        const next = resolveEffectiveTelemetry(null, null);
+        const next = resolveEffectiveTelemetry({ enabled: false, ...conceptFields }, null);
         return { weatherOverride: null, weather: next };
       }
       const merged: AdminWeatherOverride = {
         enabled: true,
         ...(s.weatherOverride ?? {}),
+        ...conceptFields,
         ...override,
       };
       const next = resolveEffectiveTelemetry(merged, null);
@@ -579,10 +589,29 @@ export const useUi = create<UiState>((set, get) => ({
     });
   },
   resetWeatherOverride: () => {
-    set(() => {
-      const next = resolveEffectiveTelemetry(null, null);
+    set((s) => {
+      const next = resolveEffectiveTelemetry(
+        {
+          enabled: false,
+          townConcept: s.weather.townConcept,
+          santaFlybyAt: s.weather.santaFlybyAt,
+        },
+        null,
+      );
       return { weatherOverride: null, weather: next };
     });
+  },
+  setTownConcept: (townConcept) => {
+    set((s) => ({
+      weather: { ...s.weather, townConcept },
+      weatherOverride: s.weatherOverride ? { ...s.weatherOverride, townConcept } : null,
+    }));
+  },
+  triggerSantaFlyby: (at = Date.now()) => {
+    set((s) => ({
+      weather: { ...s.weather, santaFlybyAt: at },
+      weatherOverride: s.weatherOverride ? { ...s.weatherOverride, santaFlybyAt: at } : null,
+    }));
   },
   triggerLightning: () => {
     const now = Date.now();

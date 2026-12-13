@@ -20,6 +20,7 @@ import { acceptWorldWeather } from '../../game/weather-sync';
 import type { AdminWeatherOverride, WeatherTelemetry } from '@cozy/game-data';
 import type { WeatherCondition } from '../../game/weather-engine';
 import { ApplyWorldWeather } from './ApplyWorldWeather';
+import { ChristmasConceptCard } from './ChristmasConceptCard';
 
 export function WeatherAdminPage() {
   const weather = useUi((s) => s.weather);
@@ -132,10 +133,10 @@ export function WeatherAdminPage() {
     <div className="stack-lg">
       <header className="admin-head">
         <div>
-          <h1>Khí hậu & Thời tiết Biên Hòa</h1>
+          <h1>Khí hậu, Thời tiết &amp; Concept Thị Trấn</h1>
           <p className="muted">
-            Mọi thay đổi chu kỳ ánh sáng 24h, thời tiết, gió thổi và sấm sét sẽ đồng bộ thời gian thực tới
-            toàn bộ người chơi trong server.
+            Bật/tắt Concept Giáng Sinh toàn thị trấn, gọi Ông Già Noel cưỡi tuần lộc và điều chỉnh chu kỳ ánh
+            sáng 24h, thời tiết — đồng bộ thời gian thực tới toàn bộ người chơi.
           </p>
           {syncError && <p style={{ color: '#ef4444', fontSize: 13, margin: '4px 0 0' }}>⚠️ {syncError}</p>}
         </div>
@@ -161,6 +162,9 @@ export function WeatherAdminPage() {
           </Button>
         </div>
       </header>
+
+      {/* Christmas Concept Toggle & Santa Parade */}
+      <ChristmasConceptCard theme="light" />
 
       {/* KPI Cards */}
       <ApplyWorldWeather />

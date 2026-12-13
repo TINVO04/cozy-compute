@@ -22,7 +22,17 @@
       import Phaser from 'phaser';
       import { TownScene } from '/src/game/scenes.ts';
       import { useUi } from '/src/lib/store.ts';
+      window.townUi = useUi;
+      const params = new URLSearchParams(location.search);
+      const conceptParam = params.get('concept');
+      const hourParam = params.get('hour');
       useUi.setState({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
+      if (conceptParam === 'none' || conceptParam === 'christmas') {
+        useUi.getState().setTownConcept(conceptParam);
+      }
+      if (hourParam !== null && Number.isFinite(Number(hourParam))) {
+        useUi.getState().setWeatherOverride({ solarHour: Number(hourParam) });
+      }
       window.townPreview = new Phaser.Game({
         type: Phaser.CANVAS,
         pixelArt: true,

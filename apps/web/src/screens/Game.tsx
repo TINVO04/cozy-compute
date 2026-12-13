@@ -993,7 +993,7 @@ function WorldHud({
             className={`weather-chip ${weather.isOverridden ? 'weather-chip--override' : ''} ${me.role === 'admin' ? 'weather-chip--interactive' : ''}`}
             onClick={() => me.role === 'admin' && onOpenWeatherModal()}
             disabled={me.role !== 'admin'}
-            title={`Thời tiết Biên Hòa: ${weatherLabel} · Nhiệt độ ${tempText} · Gió ${windText}${me.role === 'admin' ? ' (Nhấn để mở Bảng test thời tiết & thời gian)' : ''}`}
+            title={`Thời tiết Biên Hòa: ${weatherLabel} · Nhiệt độ ${tempText} · Gió ${windText}${me.role === 'admin' ? ' (Nhấn để mở Bảng Thời tiết & Concept Noel)' : ''}`}
           >
             <span className="dot" aria-hidden="true" />
             <CloudSun size={14} className="weather-chip-icon" aria-hidden="true" />
@@ -1001,6 +1001,27 @@ function WorldHud({
               Biên Hòa {tempText} · {timeText}
             </span>
           </button>
+          {room.kind === 'town' && (weather.townConcept ?? 'christmas') === 'christmas' ? (
+            <button
+              type="button"
+              className={`weather-chip ${me.role === 'admin' ? 'weather-chip--interactive' : ''}`}
+              onClick={() => me.role === 'admin' && onOpenWeatherModal()}
+              disabled={me.role !== 'admin'}
+              title={
+                me.role === 'admin'
+                  ? 'Concept Giáng Sinh (Noel) đang BẬT — Nhấn để bật/tắt hoặc gọi Ông Già Noel bay!'
+                  : 'Lễ Hội Giáng Sinh Biên Hòa đang diễn ra · Bấm Cây Thông Quảng Trường hoặc Ông Già Noel trên trời!'
+              }
+              style={{
+                background: 'linear-gradient(135deg, rgba(153, 27, 27, 0.92), rgba(21, 128, 61, 0.9))',
+                borderColor: 'rgba(254, 240, 138, 0.65)',
+                color: '#fef9c3',
+              }}
+            >
+              <span aria-hidden="true">🎄</span>
+              <span>Noel</span>
+            </button>
+          ) : null}
           {room.kind === 'apartment' ||
           room.kind === 'company' ||
           room.kind === 'university' ||

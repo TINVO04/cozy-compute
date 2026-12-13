@@ -98,8 +98,8 @@ export function ensureDarknessMaskTexture(scene: Phaser.Scene) {
   const ctx = canvas.getContext('2d')!;
   ctx.scale(scale, scale);
 
-  // 1. Fill base night darkness mask (100% solid, will be tinted by ambient color & alpha in Phaser)
-  ctx.fillStyle = '#ffffff';
+  // 1. Fill base night darkness mask (white for WebGL setTint; deep sapphire indigo for Canvas fallback where setTint is a no-op!)
+  ctx.fillStyle = scene.renderer.type === Phaser.CANVAS ? '#0b1436' : '#ffffff';
   ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
 
   // 2. Carve out illumination holes directly through the darkness mask

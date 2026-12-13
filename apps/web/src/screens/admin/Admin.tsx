@@ -28,11 +28,12 @@ import { ServerPage } from './Server';
 import { AuditPage, FlagsPage, KeysPage, LedgerPage, PlayersPage, ReportsPage, UsagePage } from './Tables';
 import { FishAdminPage } from './FishAdmin';
 import { WeatherAdminPage } from './WeatherAdmin';
+import { ChristmasConceptCard } from './ChristmasConceptCard';
 
 const NAV = [
   ['', 'Tổng quan', Gauge],
   ['security', 'Bảo mật & Chống DDoS', ShieldAlert],
-  ['weather', 'Thời tiết & Ánh sáng', CloudSun],
+  ['weather', 'Thời tiết & Concept Noel', CloudSun],
   ['fish', 'Từ điển cá & Size', Fish],
   ['models', 'Mô hình AI', Bot],
   ['policy', 'Quy tắc & Hạn mức', Settings2],
@@ -210,6 +211,7 @@ function Overview() {
           </span>
         </div>
       </header>
+      <ChristmasConceptCard theme="light" compact />
       <div className="kpis">
         <Kpi
           label="Người chơi trực tuyến"

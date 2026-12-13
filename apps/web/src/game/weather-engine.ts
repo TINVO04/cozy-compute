@@ -1,6 +1,7 @@
 import type { WeatherTelemetry } from '@cozy/game-data';
 export {
   BIEN_HOA_COORDS,
+  DEFAULT_TOWN_CONCEPT,
   getBienHoaTime,
   mapWmoCodeToCondition,
   resolveEffectiveTelemetry,
@@ -10,6 +11,7 @@ export type {
   WeatherCondition,
   AdminWeatherOverride,
   TimeOfDayPhase,
+  TownConcept,
 } from '@cozy/game-data';
 
 /**
@@ -116,6 +118,11 @@ export function calculateBienHoaLighting(
     color = interpolateColor(color, 0x090d16, 0.75);
     alpha = Math.min(0.92, alpha + 0.32);
     lampBrightness = Math.max(lampBrightness, 0.75);
+  }
+
+  // Magical winter sapphire twilight hue when Christmas concept is active at night (preserving full night depth)
+  if (weather.townConcept === 'christmas' && alpha > 0.35) {
+    color = interpolateColor(color, 0x0e1f4d, 0.42);
   }
 
   return { color, alpha, lampBrightness };

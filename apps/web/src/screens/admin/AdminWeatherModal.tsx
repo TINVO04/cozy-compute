@@ -22,6 +22,7 @@ import { acceptWorldWeather } from '../../game/weather-sync';
 import type { AdminWeatherOverride, WeatherTelemetry } from '@cozy/game-data';
 import type { WeatherCondition } from '../../game/weather-engine';
 import { ApplyWorldWeather } from './ApplyWorldWeather';
+import { ChristmasConceptCard } from './ChristmasConceptCard';
 
 interface Props {
   onClose: () => void;
@@ -235,6 +236,9 @@ export function AdminWeatherModal({ onClose }: Props) {
             <X size={18} />
           </button>
         </div>
+
+        {/* Christmas Town Concept Toggle & Santa Flyby */}
+        <ChristmasConceptCard theme="dark" />
 
         {/* Telemetry Bar */}
         <ApplyWorldWeather />

@@ -88,6 +88,7 @@ import {
 } from '../art/dntu';
 import { APT_TILE, paintApartment } from '../art/town';
 import { buildDetailedTown } from '../art/town-detail';
+import { TownChristmasController } from './town-christmas';
 import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
 import { useDevice } from '../lib/device';
@@ -668,6 +669,11 @@ export class TownScene extends WorldScene {
   private plazaRipples: Array<{ x: number; y: number; bornAt: number; duration: number }> = [];
   private lastLanternLaunchAt = 0;
   private hadPlazaLanterns = false;
+  private christmasController: TownChristmasController | null = null;
+
+  getChristmasController(): TownChristmasController | null {
+    return this.christmasController;
+  }
 
   private spawnPlazaLantern(payload: {
     userId?: string;
@@ -867,6 +873,7 @@ export class TownScene extends WorldScene {
     this.mythicBossRenderer?.update(activeBoss, time, delta);
     this.windSystem?.update(time, delta);
     this.precipSystem?.update(time, delta);
+    this.christmasController?.update(time, delta, useUi.getState().weather);
     this.renderPlazaLanterns(time);
     updateAtmosphere(this, time, delta);
     const dockBoat =
@@ -970,6 +977,9 @@ export class TownScene extends WorldScene {
 
     this.precipSystem = new PrecipitationSystem(this);
     this.precipSystem.init();
+
+    this.christmasController = new TownChristmasController(this);
+    this.christmasController.update(this.time.now, 16, useUi.getState().weather);
 
     this.fishingController = new InWorldFishingController(this);
     townFishingController = this.fishingController;
@@ -1082,7 +1092,11 @@ export class TownScene extends WorldScene {
       } else if (Math.hypot(x - barrierX, y - barrierY) <= 3.0 * TILE) {
         this.notifyBarricade();
       } else if (Math.hypot(x - 24 * TILE, y - 17 * TILE) <= 3.2 * TILE) {
-        launchPlazaLantern();
+        if (this.christmasController?.isActive()) {
+          this.christmasController.celebrateChristmasTree();
+        } else {
+          launchPlazaLantern();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -1115,6 +1129,8 @@ export class TownScene extends WorldScene {
       this.windSystem = null;
       this.precipSystem?.cleanup();
       this.precipSystem = null;
+      this.christmasController?.destroy();
+      this.christmasController = null;
       this.plazaLanternGfx?.destroy();
       this.plazaLanternGfx = null;
       this.plazaLanterns = [];

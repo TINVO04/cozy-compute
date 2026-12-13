@@ -9,6 +9,15 @@ import { z } from 'zod';
 import type { AppContext } from '../context.js';
 import { getCachedRawSetting } from '../settings.js';
 
+export const townConceptSchema = z.enum(['none', 'christmas']);
+
+export const worldConceptPatchSchema = z
+  .object({
+    townConcept: townConceptSchema.optional(),
+    triggerSanta: z.boolean().optional(),
+  })
+  .strict();
+
 export const weatherOverrideSchema = z
   .object({
     enabled: z.boolean(),
@@ -21,6 +30,8 @@ export const weatherOverrideSchema = z
     rainIntensity: z.number().min(0).max(1).nullable().optional(),
     lightningAt: z.number().nullable().optional(),
     windGustAt: z.number().nullable().optional(),
+    townConcept: townConceptSchema.nullable().optional(),
+    santaFlybyAt: z.number().nullable().optional(),
   })
   .strict();
 

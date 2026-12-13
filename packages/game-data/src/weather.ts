@@ -9,6 +9,10 @@ export type WeatherCondition =
 
 export type TimeOfDayPhase = 'dawn' | 'morning' | 'noon' | 'afternoon' | 'sunset' | 'night';
 
+export type TownConcept = 'none' | 'christmas';
+
+export const DEFAULT_TOWN_CONCEPT: TownConcept = 'christmas';
+
 export interface WeatherTelemetry {
   city: string;
   timeString: string;
@@ -27,6 +31,8 @@ export interface WeatherTelemetry {
   timeFrozen?: boolean;
   lightningTriggeredAt?: number;
   windGustTriggeredAt?: number;
+  townConcept?: TownConcept;
+  santaFlybyAt?: number;
 }
 
 export interface AdminWeatherOverride {
@@ -37,6 +43,8 @@ export interface AdminWeatherOverride {
   rainIntensity?: number | null; // 0..1
   lightningAt?: number | null;
   windGustAt?: number | null;
+  townConcept?: TownConcept | null;
+  santaFlybyAt?: number | null;
 }
 
 export const BIEN_HOA_COORDS = {
@@ -209,5 +217,7 @@ export function resolveEffectiveTelemetry(
     timeFrozen: isOverridden && override.solarHour != null,
     lightningTriggeredAt: override?.lightningAt ?? undefined,
     windGustTriggeredAt: override?.windGustAt ?? undefined,
+    townConcept: override?.townConcept ?? DEFAULT_TOWN_CONCEPT,
+    santaFlybyAt: override?.santaFlybyAt ?? undefined,
   };
 }
