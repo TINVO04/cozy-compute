@@ -30,7 +30,7 @@ export type ValShieldId = 'none' | 'light' | 'heavy';
 
 export type ValTeam = 'attack' | 'defense';
 
-export type ValGameMode = 'swiftplay_5v5' | 'duel_1v1' | 'coop_bots' | 'range';
+export type ValGameMode = 'competitive_5v5' | 'swiftplay_5v5' | 'duel_1v1' | 'coop_bots' | 'range';
 
 export type ValPhase =
   'lobby' | 'agent_select' | 'buy' | 'combat' | 'planted' | 'round_end' | 'halftime' | 'match_end';
@@ -534,7 +534,7 @@ export interface ValLobbySummary {
   hostId: string;
   hostName: string;
   mode: ValGameMode;
-  mapName: 'ascent';
+  mapName: 'ben_gom';
   phase: ValPhase;
   humanCount: number;
   maxHumans: number;
@@ -551,7 +551,7 @@ export interface ValMatchSnapshot {
   hostId: string;
   hostName: string;
   mode: ValGameMode;
-  mapName: 'ascent';
+  mapName: 'ben_gom';
   phase: ValPhase;
   now: number;
   phaseEndsAt: number;
@@ -617,7 +617,7 @@ export interface ValMatchConfig {
   mode: ValGameMode;
   hostId: string;
   hostName: string;
-  mapName?: 'ascent';
+  mapName?: 'ben_gom';
   seed?: number;
   autoAddHost?: boolean;
 }

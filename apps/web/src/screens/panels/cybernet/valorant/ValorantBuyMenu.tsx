@@ -136,7 +136,7 @@ export function ValorantBuyMenu({ snapshot, me, onBuy, onSell, onReadyBuy, onClo
     <div
       className="val-buy-overlay"
       role="dialog"
-      aria-label="Cửa hàng vũ khí VALORANT"
+      aria-label="Cửa hàng vũ khí CyberNet FPS"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -180,7 +180,7 @@ export function ValorantBuyMenu({ snapshot, me, onBuy, onSell, onReadyBuy, onClo
           </div>
         </div>
 
-        {/* Authentic Riot VALORANT Armory Grid: Far-Left Team Loadout + 5 Armory Columns */}
+        {/* Authentic CyberNet FPS Armory Grid: Far-Left Team Loadout + 5 Armory Columns */}
         <div className="val-armory-grid">
           {/* Far-Left Compact Column: Team Economy & Loadout */}
           <div className="val-buy-col val-team-loadout-col">
@@ -363,7 +363,7 @@ export function ValorantBuyMenu({ snapshot, me, onBuy, onSell, onReadyBuy, onClo
           </div>
         </div>
 
-        {/* Bottom Full-Width Abilities Row (EXACT Riot VALORANT layout) */}
+        {/* Bottom Full-Width Abilities Row (EXACT CyberNet FPS layout) */}
         <div className="val-armory-abilities-bar">
           <div className="val-armory-abilities-label">
             <span>KỸ NĂNG ĐẶC VỤ · {agentSpec.name}</span>

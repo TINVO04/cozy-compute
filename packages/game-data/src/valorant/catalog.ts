@@ -1,6 +1,7 @@
 import type {
   ValAgentId,
   ValAgentSpec,
+  ValGameMode,
   ValShieldId,
   ValShieldSpec,
   ValWeaponAmmoState,
@@ -21,6 +22,12 @@ export const VAL_TIMERS = {
   roundsToWin: 5,
   halftimeAfterRound: 4,
 } as const;
+
+const longMatch = { ...VAL_TIMERS, buyMs: 30_000, roundsToWin: 13, halftimeAfterRound: 12 };
+
+export function getValModeRules(mode: ValGameMode) {
+  return mode === 'competitive_5v5' ? longMatch : VAL_TIMERS;
+}
 
 export const VAL_ECONOMY = {
   pistolCreds: 800,
@@ -725,7 +732,7 @@ export const VAL_BUYABLE_WEAPONS: readonly ValWeaponId[] = [
 export const VAL_AGENTS: Record<ValAgentId, ValAgentSpec> = {
   jett: {
     id: 'jett',
-    name: 'Jett',
+    name: 'Gió',
     role: 'Duelist',
     roleVi: 'Đối Đầu',
     tagline: 'Nữ ninja gió cơ động cực cao, đột phá khu đặt bom và chiếm đỉnh cao trên không.',
@@ -788,7 +795,7 @@ export const VAL_AGENTS: Record<ValAgentId, ValAgentSpec> = {
   },
   phoenix: {
     id: 'phoenix',
-    name: 'Phoenix',
+    name: 'Hỏa',
     role: 'Duelist',
     roleVi: 'Đối Đầu',
     tagline: 'Chiến binh lửa tự hồi máu, ném chớp uốn góc cực gắt và tái sinh áp đảo giao tranh.',
@@ -850,7 +857,7 @@ export const VAL_AGENTS: Record<ValAgentId, ValAgentSpec> = {
   },
   omen: {
     id: 'omen',
-    name: 'Omen',
+    name: 'Màn',
     role: 'Controller',
     roleVi: 'Kiểm Soát',
     tagline: 'Bóng ma chiến thuật phủ khói rỗng rộng lớn, gây cận thị xuyên tường và dịch chuyển bất ngờ.',
@@ -912,7 +919,7 @@ export const VAL_AGENTS: Record<ValAgentId, ValAgentSpec> = {
   },
   sova: {
     id: 'sova',
-    name: 'Sova',
+    name: 'Ưng',
     role: 'Initiator',
     roleVi: 'Khởi Tranh',
     tagline: 'Thợ săn trinh sát bắn tên nảy tường quét định vị địch và phóng tia năng lượng xuyên bản đồ.',
@@ -974,7 +981,7 @@ export const VAL_AGENTS: Record<ValAgentId, ValAgentSpec> = {
   },
   sage: {
     id: 'sage',
-    name: 'Sage',
+    name: 'Ngọc',
     role: 'Sentinel',
     roleVi: 'Hộ Vệ',
     tagline: 'Hộ vệ băng giá dựng tường băng 4 khối vững chắc, làm chậm đợt đẩy và hồi sinh đồng đội.',
@@ -1039,7 +1046,7 @@ export const VAL_AGENTS: Record<ValAgentId, ValAgentSpec> = {
   },
   reyna: {
     id: 'reyna',
-    name: 'Reyna',
+    name: 'Lan',
     role: 'Duelist',
     roleVi: 'Đối Đầu',
     tagline:
@@ -1106,7 +1113,7 @@ export const VAL_AGENTS: Record<ValAgentId, ValAgentSpec> = {
   },
   brimstone: {
     id: 'brimstone',
-    name: 'Brimstone',
+    name: 'Đốc',
     role: 'Controller',
     roleVi: 'Kiểm Soát',
     tagline:
@@ -1172,7 +1179,7 @@ export const VAL_AGENTS: Record<ValAgentId, ValAgentSpec> = {
   },
   chamber: {
     id: 'chamber',
-    name: 'Chamber',
+    name: 'Kim',
     role: 'Sentinel',
     roleVi: 'Hộ Vệ',
     tagline:

@@ -163,6 +163,69 @@ describe('VALORANT Ascent 3D Map Geometry & Physics', () => {
   });
 });
 
+describe('VALORANT Competitive 5v5 preset', () => {
+  it('carries competitive scores through the swap, resets equipment and decides 12–12', () => {
+    const sim = new ValorantMatchSim({
+      matchId: 'decider',
+      mode: 'competitive_5v5',
+      hostId: '0',
+      hostName: 'Captain',
+      seed: 19,
+    });
+    const ids = Array.from({ length: 10 }, (_, i) => String(i));
+    for (const id of ids.slice(1))
+      expect(sim.addHuman(id, id, Number(id) < 5 ? 'attack' : 'defense').ok).toBe(true);
+    expect(sim.startAgentSelect().ok).toBe(true);
+    for (const id of ids) {
+      expect(sim.pickAgent(id, VAL_AGENT_IDS[Number(id) % 5]!).ok).toBe(true);
+      expect(sim.lockAgent(id).ok).toBe(true);
+    }
+    const captain = sim.getParticipant('0')!;
+    for (let round = 1; round <= 25; round++) {
+      expect(sim.getPhase()).toBe('buy');
+      expect(sim.getSnapshot().roundNumber).toBe(round);
+      if (round === 13) {
+        expect(captain.team).toBe('defense');
+        expect(captain.creds).toBe(800);
+        expect(captain.ultPoints).toBe(0);
+        expect(captain.primary).toBeNull();
+      }
+      for (const id of ids) sim.setBuyReady(id, true);
+      expect(sim.getPhase()).toBe('combat');
+      if (round === 12) {
+        captain.primary = 'vandal';
+        captain.ultPoints = 3;
+      }
+      for (const id of ids) {
+        const player = sim.getParticipant(id)!;
+        if (player.team === (round === 25 ? 'attack' : 'defense')) player.alive = false;
+      }
+      stepSeconds(sim, 4.15);
+      if (round === 12) {
+        expect(sim.getSnapshot()).toMatchObject({ phase: 'halftime', scoreAttack: 0, scoreDefense: 12 });
+        stepSeconds(sim, 3.6);
+      }
+      if (round === 24) expect(sim.getSnapshot()).toMatchObject({ scoreAttack: 12, scoreDefense: 12 });
+    }
+    expect(sim.getSnapshot()).toMatchObject({ phase: 'match_end', scoreAttack: 12, scoreDefense: 13 });
+  });
+
+  it('fills both teams to five players in solo competitive mode', () => {
+    const sim = new ValorantMatchSim({
+      matchId: 'competitive-test',
+      mode: 'competitive_5v5',
+      hostId: 'captain',
+      hostName: 'Captain',
+    });
+    expect(sim.startQuickMatch('captain', 'Captain', 'competitive_5v5', 'jett').ok).toBe(true);
+    const snapshot = sim.getSnapshot('captain');
+    expect(snapshot.mode).toBe('competitive_5v5');
+    expect(snapshot.roundsToWin).toBe(13);
+    expect(snapshot.participants.filter((p) => p.team === 'attack')).toHaveLength(5);
+    expect(snapshot.participants.filter((p) => p.team === 'defense')).toHaveLength(5);
+  });
+});
+
 describe('VALORANT Agents & All 32 Abilities', () => {
   it('Jett: Updraft raises y, Tailwind dashes fast, Cloudburst blocks LOS, Blade Storm 150 HS kills & refreshes 5 knives', () => {
     const { sim, atk, def } = createDuelInCombat('jett', 'sage');

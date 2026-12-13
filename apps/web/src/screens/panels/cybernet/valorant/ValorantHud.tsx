@@ -61,6 +61,7 @@ export interface ValKillEmblemState {
 export interface ValorantHudProps {
   snapshot: ValMatchSnapshot;
   myId: string;
+  expandedMap: boolean;
   viewerId: string;
   viewerX: number;
   viewerY: number;
@@ -248,7 +249,7 @@ function OmenTacticalMapOverlay({
         >
           <div>
             <div style={{ fontSize: 10, fontWeight: 900, letterSpacing: '0.15em', color: '#a78bfa' }}>
-              OMEN · BẢN ĐỒ BÓNG TỐI ASCENT
+              MÀN · BẢN ĐỒ BÓNG TỐI CYBERNET FPS
             </div>
             <strong style={{ fontSize: 13.5, textTransform: 'uppercase' }}>
               {mode === 'smoke'
@@ -315,7 +316,7 @@ function BrimstoneTacticalMapOverlay({
     setMarkers([]);
   }, [mode]);
 
-  // Keyboard shortcuts while Brimstone Wrist iPad is open: Space confirms smokes, Backspace undoes
+  // Keyboard shortcuts while Đốc Wrist iPad is open: Space confirms smokes, Backspace undoes
   useEffect(() => {
     if (isOrbital) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -462,7 +463,7 @@ function BrimstoneTacticalMapOverlay({
       ctx.restore();
     }
 
-    // Queued Brimstone Sky Smoke Markers (#1, #2, #3)
+    // Queued Đốc Sky Smoke Markers (#1, #2, #3)
     if (!isOrbital) {
       markers.forEach((m, idx) => {
         const mx = m.x * sx;
@@ -547,8 +548,8 @@ function BrimstoneTacticalMapOverlay({
           <div>
             <div className={`val-brim-map-kicker ${isOrbital ? 'is-orbital' : ''}`}>
               {isOrbital
-                ? 'BRIMSTONE · VỆ TINH KHÔNG KÍCH QUỸ ĐẠO'
-                : 'BRIMSTONE · BẢN ĐỒ CỔ TAY CHIẾN THUẬT ASCENT'}
+                ? 'ĐỐC · VỆ TINH KHÔNG KÍCH QUỸ ĐẠO'
+                : 'ĐỐC · BẢN ĐỒ CỔ TAY CHIẾN THUẬT CYBERNET FPS'}
             </div>
             <strong className="val-brim-map-title">
               {isOrbital
@@ -573,7 +574,8 @@ function BrimstoneTacticalMapOverlay({
 
         {isOrbital ? (
           <div className="val-brim-map-hint is-orbital">
-            Click Chuột Trái vào mục tiêu bất kỳ trên Ascent để phóng tia laser quỹ đạo hủy diệt (180 DPS)!
+            Click Chuột Trái vào mục tiêu bất kỳ trên CyberNet FPS để phóng tia laser quỹ đạo hủy diệt (180
+            DPS)!
           </div>
         ) : (
           <div className="val-brim-map-actions">
@@ -614,6 +616,7 @@ function BrimstoneTacticalMapOverlay({
 export function ValorantHud({
   snapshot,
   myId,
+  expandedMap,
   viewerId,
   viewerX,
   viewerY,
@@ -699,7 +702,7 @@ export function ValorantHud({
   const tailwindRemainSec = isTailwindReady ? (me.tailwindReadyUntil - snapshot.now) / 1000 : 0;
   const tailwindPct = isTailwindReady ? Math.max(0, Math.min(100, (tailwindRemainSec / 12) * 100)) : 0;
 
-  // Omen [C] Shrouded Step 1.0s channel progress & swirling shadow-pull alpha
+  // Màn [C] Shrouded Step 1.0s channel progress & swirling shadow-pull alpha
   const shroudedStep = viewed.shroudedStep;
   const shroudedPct = shroudedStep
     ? Math.max(
@@ -719,21 +722,21 @@ export function ValorantHud({
     shroudedStep ? Math.min(1, Math.max(0.18, shroudedPct / 100)) : 0,
   );
 
-  // Omen [X] From The Shadows 2.8s channel progress
+  // Màn [X] From The Shadows 2.8s channel progress
   const omenUltTarget = viewed.omenUltTarget;
   const omenUltRemMs = omenUltTarget ? Math.max(0, omenUltTarget.finishAt - snapshot.now) : 0;
   const omenUltPct = omenUltTarget
     ? Math.max(0, Math.min(100, Math.round((1 - omenUltRemMs / 2800) * 100)))
     : 0;
 
-  // Reyna active Soul Orb check for quick Q/E prompt
+  // Lan active Soul Orb check for quick Q/E prompt
   const hasMySoulOrb =
     me.alive &&
     me.agent === 'reyna' &&
     snapshot.now >= me.dismissUntil &&
     snapshot.soulOrbs.some((o) => o.ownerId === me.id && o.expiresAt > snapshot.now);
 
-  // Chamber Rendezvous Anchor distance check (18m max range)
+  // Kim Rendezvous Anchor distance check (18m max range)
   const chamberAnchorDist =
     me.alive && me.agent === 'chamber' && me.chamberAnchor
       ? Math.hypot(viewerX - me.chamberAnchor.x, viewerZ - me.chamberAnchor.z)
@@ -778,7 +781,9 @@ export function ValorantHud({
 
   if (snapshot.phase === 'buy') {
     topBannerTitle = `GIAI ĐOẠN MUA ĐỒ [B] · VÒNG ${snapshot.roundNumber}`;
-    topBannerSub = 'Nhấn [B] mở Kho Vũ Khí · Rào năng lượng sẽ hạ khi hết giờ hoặc sẵn sàng';
+    topBannerSub = me.buyReady
+      ? 'Đã sẵn sàng · Đang chờ đồng đội'
+      : (me.team === 'attack' ? 'Tấn công' : 'Phòng thủ') + ' · [B] Mua đồ · [Enter] Sẵn sàng · [M] Bản đồ';
     topBannerTeal = true;
   } else if (snapshot.phase === 'halftime') {
     topBannerTitle = 'ĐỔI BÊN HALF-TIME';
@@ -859,7 +864,7 @@ export function ValorantHud({
         />
       ) : null}
 
-      {/* Omen [C] Shrouded Step Swirling Dark-Violet Shadow-Pull Vignette */}
+      {/* Màn [C] Shrouded Step Swirling Dark-Violet Shadow-Pull Vignette */}
       {effectiveOmenTpAlpha > 0.01 ? (
         <div
           className="val-fx-omen-tp"
@@ -873,7 +878,7 @@ export function ValorantHud({
         </div>
       ) : null}
 
-      {/* Reyna Status Screen Auras: Empress / Dismiss Intangible / Devour Heal */}
+      {/* Lan Status Screen Auras: Empress / Dismiss Intangible / Devour Heal */}
       {isEmpressActive ? <div className="val-fx-reyna-empress" aria-hidden="true" /> : null}
       {isDevourActive ? <div className="val-fx-reyna-devour" aria-hidden="true" /> : null}
       {isDismissActive ? <div className="val-fx-reyna-dismiss" aria-hidden="true" /> : null}
@@ -888,7 +893,7 @@ export function ValorantHud({
         <div className="val-fx-damage" style={{ opacity: Math.min(1, damageFlashAlpha) }} />
       ) : null}
 
-      {/* Operator (2.5x / 5.0x), Marshal (3.5x) & Chamber Tour De Force (2.5x / 5.0x) Optical Sniper Scope */}
+      {/* Operator (2.5x / 5.0x), Marshal (3.5x) & Kim Tour De Force (2.5x / 5.0x) Optical Sniper Scope */}
       {isSniperScope ? (
         <div className={`val-scope-overlay ${viewed.tourDeForceActive ? 'is-gold' : ''}`} aria-hidden="true">
           <div className="val-scope-line-h" />
@@ -905,7 +910,7 @@ export function ValorantHud({
         </div>
       ) : null}
 
-      {/* Holographic Reflex Sight Overlay when ADS-ing Rifles / SMGs / Heavy / Chamber Headhunter */}
+      {/* Holographic Reflex Sight Overlay when ADS-ing Rifles / SMGs / Heavy / Kim Headhunter */}
       {isReflexAds && !buyMenuOpen && !isMapOverlayOpen ? (
         <div className={`val-ads-reflex ${viewed.headhunterActive ? 'is-gold' : ''}`} aria-hidden="true">
           <div className="val-ads-reflex-ring" />
@@ -915,7 +920,7 @@ export function ValorantHud({
         </div>
       ) : null}
 
-      {/* Dynamic VALORANT Crosshair */}
+      {/* Dynamic CyberNet FPS Crosshair */}
       {!isSniperScope && !buyMenuOpen && !isMapOverlayOpen ? (
         <div className="val-crosshair" aria-hidden="true">
           <span
@@ -968,8 +973,9 @@ export function ValorantHud({
         </svg>
       ) : null}
 
-      {/* Top-Left Tactical Rotating Ascent Minimap */}
+      {/* Top-Left Tactical Rotating CyberNet FPS Minimap */}
       <ValorantMinimap
+        expanded={expandedMap}
         snapshot={snapshot}
         viewerId={viewerId}
         viewerX={viewerX}
@@ -1030,7 +1036,9 @@ export function ValorantHud({
                 ? `SPIKE KHU ${snapshot.spike.site ?? 'A'}`
                 : snapshot.mode === 'range'
                   ? 'PHÒNG TẬP'
-                  : `VÒNG ${snapshot.roundNumber}`}
+                  : snapshot.mode === 'competitive_5v5'
+                    ? `VÒNG ${snapshot.roundNumber}`
+                    : `VÒNG ${snapshot.roundNumber}`}
             </div>
           </div>
           <div className="val-score-num is-def val-mono" title="Điểm Phe Phòng Thủ">
@@ -1149,7 +1157,7 @@ export function ValorantHud({
           ) : null}
         </div>
 
-        {/* Authentic Riot VALORANT Kill Feed with Weapon Silhouettes & Headshot Starburst */}
+        {/* Authentic CyberNet FPS Kill Feed with Weapon Silhouettes & Headshot Starburst */}
         <div className="val-kill-feed" aria-live="polite">
           {killFeed.map((entry) => {
             const isAllyKill = entry.killerTeam === me.team;
@@ -1226,7 +1234,7 @@ export function ValorantHud({
         </div>
       ) : null}
 
-      {/* Top-Center Live Status Alert Strip (Sova Revealed, Reyna Empress/Dismiss/Devour, Stim) */}
+      {/* Top-Center Live Status Alert Strip (Ưng Revealed, Lan Empress/Dismiss/Devour, Stim) */}
       {isRevealed || isEmpressActive || isDismissActive || isDevourActive || isStimActive ? (
         <div className="val-status-alert-strip" aria-live="polite">
           {isRevealed ? (
@@ -1249,7 +1257,7 @@ export function ValorantHud({
         </div>
       ) : null}
 
-      {/* Center Action Stack: Winged Kill Banner Medallion, Channel Bars, Spike Progress, Sova Charge, Prompts */}
+      {/* Center Action Stack: Winged Kill Banner Medallion, Channel Bars, Spike Progress, Ưng Charge, Prompts */}
       <div className="val-center-stack">
         {killEmblem ? (
           <div key={killEmblem.id} className="val-kill-medallion-wrap">
@@ -1258,7 +1266,7 @@ export function ValorantHud({
           </div>
         ) : null}
 
-        {/* Omen [C] Shrouded Step 1.0s Cast Progress Bar */}
+        {/* Màn [C] Shrouded Step 1.0s Cast Progress Bar */}
         {shroudedStep ? (
           <div className="val-progress-card is-violet">
             <div className="val-progress-head">
@@ -1273,7 +1281,7 @@ export function ValorantHud({
           </div>
         ) : null}
 
-        {/* Omen [X] From The Shadows Cast Progress Bar + Cancel Prompt */}
+        {/* Màn [X] From The Shadows Cast Progress Bar + Cancel Prompt */}
         {omenUltTarget ? (
           <div className="val-progress-card is-violet">
             <div className="val-progress-head">
@@ -1291,7 +1299,7 @@ export function ValorantHud({
           </div>
         ) : null}
 
-        {/* Jett Tailwind Ready Countdown Bar */}
+        {/* Gió Tailwind Ready Countdown Bar */}
         {isTailwindReady ? (
           <div className="val-progress-card is-cyan">
             <div className="val-progress-head">
@@ -1306,7 +1314,7 @@ export function ValorantHud({
           </div>
         ) : null}
 
-        {/* Sova Bow Charge Bar */}
+        {/* Ưng Bow Charge Bar */}
         {me.alive && me.agent === 'sova' && (equippedAbility === 'Q' || equippedAbility === 'E') ? (
           <div className="val-progress-card">
             <div className="val-progress-head">
@@ -1361,7 +1369,7 @@ export function ValorantHud({
           </div>
         ) : null}
 
-        {/* Contextual Prompts: Reyna Soul Orb, Chamber Anchor Range, Ability & Spike Prompts */}
+        {/* Contextual Prompts: Lan Soul Orb, Kim Anchor Range, Ability & Spike Prompts */}
         {hasMySoulOrb ? (
           <div className="val-context-pill is-reyna">[Q] Hấp Thụ · [E] Bất Diệt (Có Cầu Linh Hồn!)</div>
         ) : null}
@@ -1383,7 +1391,7 @@ export function ValorantHud({
         ) : null}
       </div>
 
-      {/* BOTTOM-CENTER UNIFIED ICONIC RIOT VALORANT TACTICAL BAR */}
+      {/* BOTTOM-CENTER UNIFIED ICONIC RIOT CyberNet FPS TACTICAL BAR */}
       <div className="val-tactical-dock val-hud-interactive">
         {/* Left Cluster: Shield Crest + Shield Val | Clean Large HP + Micro-bars */}
         <div className="val-dock-vitals">
@@ -1513,7 +1521,7 @@ export function ValorantHud({
           </button>
         </div>
 
-        {/* Right Cluster: Crisp Bold Ammo + Active Weapon / Chamber Golden Weapon + Reload Bar */}
+        {/* Right Cluster: Crisp Bold Ammo + Active Weapon / Kim Golden Weapon + Reload Bar */}
         <div
           className={`val-dock-ammo ${viewed.headhunterActive || viewed.tourDeForceActive ? 'is-golden' : ''}`}
         >
@@ -1592,7 +1600,7 @@ export function ValorantHud({
         </div>
       </div>
 
-      {/* BOTTOM-RIGHT VERTICAL WEAPON SILHOUETTE STACK (1:1 Riot VALORANT) */}
+      {/* BOTTOM-RIGHT VERTICAL WEAPON SILHOUETTE STACK (1:1 CyberNet FPS) */}
       <div className="val-weapon-stack val-hud-interactive" aria-label="Kho trang bị mang theo">
         {viewed.tourDeForceActive ? (
           <div className="val-weapon-stack-row is-active is-golden" title="Tour De Force (Tuyệt Tác)">
@@ -1679,7 +1687,7 @@ export function ValorantHud({
         ) : null}
       </div>
 
-      {/* Omen Tactical Smoke / Ult Map Selector */}
+      {/* Màn Tactical Smoke / Ult Map Selector */}
       {omenMapMode ? (
         <OmenTacticalMapOverlay
           snapshot={snapshot}
@@ -1690,7 +1698,7 @@ export function ValorantHud({
         />
       ) : null}
 
-      {/* Brimstone Multi-Smoke Wrist iPad & Orbital Strike Satellite Map */}
+      {/* Đốc Multi-Smoke Wrist iPad & Orbital Strike Satellite Map */}
       {brimMapMode ? (
         <BrimstoneTacticalMapOverlay
           snapshot={snapshot}

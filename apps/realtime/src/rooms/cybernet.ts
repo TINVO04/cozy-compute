@@ -28,7 +28,13 @@ const MAX_ACTIVE_MATCHES = 16;
 const IDLE_MATCH_TTL_MS = 10 * 60 * 1000;
 const SLOW_BROADCAST_INTERVAL_MS = 500;
 
-const VALID_VAL_MODES: readonly ValGameMode[] = ['swiftplay_5v5', 'duel_1v1', 'coop_bots', 'range'];
+const VALID_VAL_MODES: readonly ValGameMode[] = [
+  'competitive_5v5',
+  'swiftplay_5v5',
+  'duel_1v1',
+  'coop_bots',
+  'range',
+];
 const VALID_VAL_TEAMS: readonly ValTeam[] = ['attack', 'defense'];
 const VALID_VAL_BUY_KINDS: readonly ValBuyItemKind[] = ['weapon', 'shield', 'ability'];
 const VALID_VAL_WEAPON_SLOTS: readonly ValWeaponSlot[] = ['primary', 'secondary', 'melee'];

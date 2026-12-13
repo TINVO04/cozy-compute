@@ -62,34 +62,42 @@ test('CyberNet Pro OS Desktop, 3 Esports Games & Zero-Dead-Ends Showcase', async
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
 
-  // 2. Launch VALORANT Protocol 3D (Lobby -> Agent Select -> Buy Menu -> 3D Ascent -> Abilities -> Scope)
+  // 2. Launch Bến Gốm (Lobby -> Agent Select -> Buy Menu -> 3D Bến Gốm -> Abilities -> Scope)
   await page.locator('.cn-game-card.is-val').click();
-  await expect(page.getByRole('region', { name: /Sảnh Chính VALORANT Protocol 3D/i })).toBeVisible({
+  await expect(page.getByRole('region', { name: /Sảnh Chính Bến Gốm/i })).toBeVisible({
     timeout: 10_000,
   });
   await page.waitForTimeout(250);
   await captureShowcase(page, 'val-lobby.png');
 
   // Launch 5v5 Swiftplay -> enters authentic Agent Select
-  await page.getByRole('button', { name: /Vào Trận 5v5 Ngay/i }).click();
-  await expect(page.getByRole('region', { name: /Chọn Đặc Vụ VALORANT/i })).toBeVisible({
+  await page.getByRole('button', { name: /Đấu nhanh 5v5/i }).click();
+  await page.getByRole('button', { name: /Chơi với bot/i }).click();
+  await expect(page.getByRole('region', { name: /Chọn Đặc Vụ Bến Gốm/i })).toBeVisible({
     timeout: 8_000,
   });
-  // Pick Omen to showcase Smoke & Paranoia controller abilities
-  await page.locator('.val-agent-card', { hasText: /Omen/i }).click();
+  // Pick Màn to showcase Smoke & Paranoia controller abilities
+  await page.locator('.val-agent-card', { hasText: /Màn/i }).click();
   await page.waitForTimeout(160);
   await captureShowcase(page, 'val-agent-select.png');
   await page.getByRole('button', { name: /KHÓA ĐẶC VỤ/i }).click();
 
-  // Wait for 3D Three.js Ascent canvas & Buy Phase
-  const valCanvas = page.locator('.cn-win canvas[aria-label*="VALORANT"]').first();
+  // Wait for 3D Three.js Bến Gốm canvas & Buy Phase
+  const valCanvas = page.locator('.cn-win canvas[aria-label*="Bến Gốm"]').first();
   await expect(valCanvas).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(450);
   await captureShowcase(page, 'val-buy-barrier.png');
+  await page.keyboard.down('m');
+  const chart = page.getByRole('region', { name: 'Toàn cảnh Bến Gốm' });
+  await expect(chart).toBeVisible();
+  await page.keyboard.up('m');
+  await expect(chart).toBeHidden();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Chơi tiếp' }).click();
 
   // Open [B] Buy Menu, buy Ghost + Heavy Shield / ability preview & capture Buy Menu
   await page.keyboard.press('KeyB');
-  const buyDialog = page.getByRole('dialog', { name: /Cửa hàng vũ khí VALORANT/i });
+  const buyDialog = page.getByRole('dialog', { name: /Cửa hàng vũ khí Bến Gốm/i });
   await expect(buyDialog).toBeVisible({ timeout: 5_000 });
   await page.locator('.val-buy-item', { hasText: /Ghost/i }).first().click();
   await page.waitForTimeout(150);
@@ -100,14 +108,14 @@ test('CyberNet Pro OS Desktop, 3 Esports Games & Zero-Dead-Ends Showcase', async
   await expect(buyDialog).toHaveCount(0);
   await page.waitForTimeout(350);
 
-  // Move forward slightly into Ascent courtyard & cast Omen Dark Cover hollow smoke [E]
+  // Move forward slightly into Bến Gốm courtyard & cast Màn Dark Cover hollow smoke [E]
   await page.keyboard.down('KeyW');
   await page.waitForTimeout(380);
   await page.keyboard.up('KeyW');
   await page.waitForTimeout(160);
   await captureShowcase(page, 'val-combat-ascent.png');
 
-  // Equip Omen Dark Cover [E] and deploy hollow smoke directly ahead in front of camera
+  // Equip Màn Dark Cover [E] and deploy hollow smoke directly ahead in front of camera
   await page.keyboard.press('KeyE');
   await page.waitForTimeout(160);
   const valBox = await valCanvas.boundingBox();
@@ -130,10 +138,11 @@ test('CyberNet Pro OS Desktop, 3 Esports Games & Zero-Dead-Ends Showcase', async
     if (document.pointerLockElement) document.exitPointerLock();
   });
   await page.getByRole('button', { name: /^Sảnh$/i }).click();
-  await expect(page.getByRole('region', { name: /Sảnh Chính VALORANT Protocol 3D/i })).toBeVisible();
+  await expect(page.getByRole('region', { name: /Sảnh Chính Bến Gốm/i })).toBeVisible();
   await page.getByRole('button', { name: /Phòng Tập 3D/i }).click();
-  await expect(page.getByRole('region', { name: /Chọn Đặc Vụ VALORANT/i })).toBeVisible();
-  await page.locator('.val-agent-card', { hasText: /Sage/i }).click();
+  await page.getByRole('button', { name: /Vào tập/i }).click();
+  await expect(page.getByRole('region', { name: /Chọn Đặc Vụ Bến Gốm/i })).toBeVisible();
+  await page.locator('.val-agent-card', { hasText: /Ngọc/i }).click();
   await page.getByRole('button', { name: /KHÓA ĐẶC VỤ/i }).click();
   await expect(valCanvas).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(350);
@@ -156,7 +165,7 @@ test('CyberNet Pro OS Desktop, 3 Esports Games & Zero-Dead-Ends Showcase', async
   await page.waitForTimeout(220);
   await expect(page.locator('.cn-win')).toContainText('24');
 
-  // Cast Sage 4-block 3D Barrier Ice Wall [C] -> Left Click
+  // Cast Ngọc 4-block 3D Barrier Ice Wall [C] -> Left Click
   await page.keyboard.press('KeyC');
   await page.waitForTimeout(160);
   await page.mouse.click(rangeBox!.x + rangeBox!.width * 0.5, rangeBox!.y + rangeBox!.height * 0.52);
@@ -244,19 +253,20 @@ test('CyberNet Pro OS stays responsive with zero overflow on Laptop 1366x768 & M
   expect(box768!.y + box768!.height).toBeLessThanOrEqual(768);
   await captureShowcase(page, 'cybernet-laptop-1366x768.png');
 
-  // Toggle Fullscreen mode -> covers 100% of viewport cleanly without clipping & open VALORANT Range
+  // Toggle Fullscreen mode -> covers 100% of viewport cleanly without clipping & open Bến Gốm Range
   await page.getByRole('button', { name: /Phóng to màn hình toàn bộ/i }).click();
   const boxFs = await shell.boundingBox();
   expect(boxFs).not.toBeNull();
   expect(boxFs!.width).toBeGreaterThanOrEqual(1365);
   expect(boxFs!.height).toBeGreaterThanOrEqual(767);
   await page.locator('.cn-game-card.is-val').click();
-  await expect(page.getByRole('region', { name: /Sảnh Chính VALORANT Protocol 3D/i })).toBeVisible({
+  await expect(page.getByRole('region', { name: /Sảnh Chính Bến Gốm/i })).toBeVisible({
     timeout: 10_000,
   });
   await page.getByRole('button', { name: /Phòng Tập 3D/i }).click();
+  await page.getByRole('button', { name: /Vào tập/i }).click();
   await page.getByRole('button', { name: /KHÓA ĐẶC VỤ/i }).click();
-  await expect(page.locator('.cn-win canvas[aria-label*="VALORANT"]').first()).toBeVisible({
+  await expect(page.locator('.cn-win canvas[aria-label*="Bến Gốm"]').first()).toBeVisible({
     timeout: 10_000,
   });
   await page.waitForTimeout(350);
@@ -275,7 +285,7 @@ test('CyberNet Pro OS stays responsive with zero overflow on Laptop 1366x768 & M
   expect(errors).toEqual([]);
 });
 
-test('VALORANT V3: 8 Agents, Omen Shrouded Step Channel, Opaque Smoke, Brimstone 3-Smoke iPad, Reyna & Chamber', async ({
+test('Bến Gốm V3: 8 Agents, Màn Shrouded Step Channel, Opaque Smoke, Đốc 3-Smoke iPad, Lan & Kim', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -284,30 +294,31 @@ test('VALORANT V3: 8 Agents, Omen Shrouded Step Channel, Opaque Smoke, Brimstone
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/e2e/fixtures/cybernet.html');
   await page.locator('.cn-game-card.is-val').click();
-  await expect(page.getByRole('region', { name: /Sảnh Chính VALORANT Protocol 3D/i })).toBeVisible({
+  await expect(page.getByRole('region', { name: /Sảnh Chính Bến Gốm/i })).toBeVisible({
     timeout: 10_000,
   });
 
-  // 1. Verify all 8 Agents appear in Agent Select & showcase 3D Chamber + Reyna + Brimstone
+  // 1. Verify all 8 Agents appear in Agent Select & showcase 3D Kim + Lan + Đốc
   await page.getByRole('button', { name: /Phòng Tập 3D/i }).click();
-  await expect(page.getByRole('region', { name: /Chọn Đặc Vụ VALORANT/i })).toBeVisible({
+  await page.getByRole('button', { name: /Vào tập/i }).click();
+  await expect(page.getByRole('region', { name: /Chọn Đặc Vụ Bến Gốm/i })).toBeVisible({
     timeout: 8_000,
   });
   await expect(page.locator('.val-agent-card')).toHaveCount(8);
 
-  // Showcase newly sculpted 3D Reyna on stage
-  await page.locator('.val-agent-card', { hasText: /Reyna/i }).click();
+  // Showcase newly sculpted 3D Lan on stage
+  await page.locator('.val-agent-card', { hasText: /Lan/i }).click();
   await page.waitForTimeout(260);
   await captureShowcase(page, 'val3-agent-select-reyna.png');
 
-  // Lock in Omen in The Range to test 1.0s Shrouded Step Channel & 100% Opaque Inside-Smoke!
-  await page.locator('.val-agent-card', { hasText: /Omen/i }).click();
+  // Lock in Màn in The Range to test 1.0s Shrouded Step Channel & 100% Opaque Inside-Smoke!
+  await page.locator('.val-agent-card', { hasText: /Màn/i }).click();
   await page.getByRole('button', { name: /KHÓA ĐẶC VỤ/i }).click();
-  const valCanvas = page.locator('.cn-win canvas[aria-label*="VALORANT"]').first();
+  const valCanvas = page.locator('.cn-win canvas[aria-label*="Bến Gốm"]').first();
   await expect(valCanvas).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(350);
 
-  // 1a. Drop Omen Dark Cover [E] directly at the player's own feet in The Range (x=24/48=0.50, z=27/40=0.675)
+  // 1a. Drop Màn Dark Cover [E] directly at the player's own feet in The Range (x=24/48=0.50, z=27/40=0.675)
   // BEFORE teleporting so the player stands smack inside the bloomed hollow smoke and proves 100% OPAQUE inner walls!
   await page.evaluate(() => {
     if (document.pointerLockElement) document.exitPointerLock();
@@ -319,11 +330,11 @@ test('VALORANT V3: 8 Agents, Omen Shrouded Step Channel, Opaque Smoke, Brimstone
   const omBox = await omenMap.boundingBox();
   expect(omBox).not.toBeNull();
   await page.mouse.click(omBox!.x + omBox!.width * 0.5, omBox!.y + omBox!.height * 0.675);
-  // Wait for Omen's 0.52s travelling shadow orb to bloom completely around camera (extra buffer for SwiftShader FPS)
+  // Wait for Màn's 0.52s travelling shadow orb to bloom completely around camera (extra buffer for SwiftShader FPS)
   await page.waitForTimeout(2200);
   await captureShowcase(page, 'val3-inside-smoke-opaque.png');
 
-  // 1b. Now step forward out of the smoke into open Mid and trigger Omen [C] Shrouded Step 1.0s channel animation!
+  // 1b. Now step forward out of the smoke into open Mid and trigger Màn [C] Shrouded Step 1.0s channel animation!
   await page.keyboard.down('KeyW');
   await page.waitForTimeout(2100);
   await page.keyboard.up('KeyW');
@@ -339,13 +350,14 @@ test('VALORANT V3: 8 Agents, Omen Shrouded Step Channel, Opaque Smoke, Brimstone
   await captureShowcase(page, 'val3-omen-tp-channel.png');
   await page.waitForTimeout(1200);
 
-  // 2. Test Brimstone Wrist iPad placing 3 simultaneous Sky Smokes
+  // 2. Test Đốc Wrist iPad placing 3 simultaneous Sky Smokes
   await page.evaluate(() => {
     if (document.pointerLockElement) document.exitPointerLock();
   });
   await page.getByRole('button', { name: /^Sảnh$/i }).click();
   await page.getByRole('button', { name: /Phòng Tập 3D/i }).click();
-  await page.locator('.val-agent-card', { hasText: /Brimstone/i }).click();
+  await page.getByRole('button', { name: /Vào tập/i }).click();
+  await page.locator('.val-agent-card', { hasText: /Đốc/i }).click();
   await page.waitForTimeout(220);
   await page.getByRole('button', { name: /KHÓA ĐẶC VỤ/i }).click();
   await expect(valCanvas).toBeVisible({ timeout: 10_000 });
@@ -362,24 +374,25 @@ test('VALORANT V3: 8 Agents, Omen Shrouded Step Channel, Opaque Smoke, Brimstone
   await page.waitForTimeout(180);
   await captureShowcase(page, 'val3-brimstone-ipad.png');
   await page.getByRole('button', { name: /XÁC NHẬN THẢ KHÓI/i }).click();
-  // Wait for Brimstone's 1.0s orbital sky-drop pods to land & bloom completely even at SwiftShader FPS
+  // Wait for Đốc's 1.0s orbital sky-drop pods to land & bloom completely even at SwiftShader FPS
   await page.waitForTimeout(3200);
   await captureShowcase(page, 'val3-brimstone-smokes-live.png');
 
-  // 3. Test Chamber Gold Rendezvous Anchor + Golden Tour De Force Sniper!
+  // 3. Test Kim Gold Rendezvous Anchor + Golden Tour De Force Sniper!
   await page.evaluate(() => {
     if (document.pointerLockElement) document.exitPointerLock();
   });
   await page.getByRole('button', { name: /^Sảnh$/i }).click();
   await page.getByRole('button', { name: /Phòng Tập 3D/i }).click();
-  await page.locator('.val-agent-card', { hasText: /Chamber/i }).click();
+  await page.getByRole('button', { name: /Vào tập/i }).click();
+  await page.locator('.val-agent-card', { hasText: /Kim/i }).click();
   await page.waitForTimeout(240);
   await captureShowcase(page, 'val3-agent-select-chamber.png');
   await page.getByRole('button', { name: /KHÓA ĐẶC VỤ/i }).click();
   await expect(valCanvas).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(300);
 
-  // Place Chamber Rendezvous Anchor [E] + equip Golden Headhunter [Q] + Golden Tour De Force [X]
+  // Place Kim Rendezvous Anchor [E] + equip Golden Headhunter [Q] + Golden Tour De Force [X]
   await page.keyboard.press('KeyE');
   await page.waitForTimeout(180);
   await page.keyboard.press('KeyX');

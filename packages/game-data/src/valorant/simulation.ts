@@ -1,7 +1,9 @@
+import { LaneNavigator } from './navigation.js';
 import {
   VAL_AGENTS,
   VAL_AGENT_IDS,
   VAL_ECONOMY,
+  getValModeRules,
   VAL_SHIELDS,
   VAL_TIMERS,
   VAL_WEAPONS,
@@ -87,7 +89,7 @@ interface BotMemory {
   nextAbilityAt: number;
   nextDecisionAt: number;
   strafeDir: -1 | 1;
-  targetSite: 'A' | 'B';
+  bend?: { x: number; z: number; until: number };
   lastSeenEnemyPos: { x: number; y: number; z: number; at: number } | null;
 }
 
@@ -161,7 +163,7 @@ export class ValorantMatchSim {
   hostId: string;
   hostName: string;
   mode: ValGameMode;
-  readonly mapName = 'ascent' as const;
+  readonly mapName = 'ben_gom' as const;
   readonly createdAt: number;
 
   private rng: () => number;
@@ -225,6 +227,8 @@ export class ValorantMatchSim {
   private paranoiaHits = new Map<string, Set<string>>();
   private lastShotAt = new Map<string, number>();
   private inputAppliedThisStep = new Set<string>();
+  private lanes?: LaneNavigator;
+  private laneVersion = '';
   private botMemory = new Map<string, BotMemory>();
   private rangeRespawnAt = new Map<string, number>();
 
@@ -274,6 +278,7 @@ export class ValorantMatchSim {
       case 'coop_bots':
         return 5;
       case 'swiftplay_5v5':
+      case 'competitive_5v5':
         return 10;
     }
   }
@@ -334,8 +339,8 @@ export class ValorantMatchSim {
       now: this.nowMs,
       phaseEndsAt: this.phaseEndsAt,
       roundNumber: this.roundNumber,
-      roundsToWin: VAL_TIMERS.roundsToWin,
-      halftimeAfterRound: VAL_TIMERS.halftimeAfterRound,
+      roundsToWin: getValModeRules(this.mode).roundsToWin,
+      halftimeAfterRound: getValModeRules(this.mode).halftimeAfterRound,
       halftimeSwapped: this.halftimeSwapped,
       scoreAttack: this.scoreAttack,
       scoreDefense: this.scoreDefense,
@@ -836,7 +841,7 @@ export class ValorantMatchSim {
         p.activeSlot = 'secondary';
         p.shield = 0;
         p.maxShield = 0;
-        if (this.halftimeSwapped && roundNum === VAL_TIMERS.halftimeAfterRound + 1) {
+        if (this.halftimeSwapped && roundNum === getValModeRules(this.mode).halftimeAfterRound + 1) {
           p.ultPoints = 0;
         }
         p.abilityCharges = {
@@ -906,10 +911,10 @@ export class ValorantMatchSim {
     if (this.mode === 'range') {
       this.phase = 'combat';
       this.phaseEndsAt = this.nowMs + 3_600_000;
-      this.emitEvent('round_banner', { label: 'PHÒNG TẬP BẮN — ASCENT BIÊN HÒA' });
+      this.emitEvent('round_banner', { label: 'PHÒNG TẬP BẮN — CYBERNET FPS' });
     } else {
       this.phase = 'buy';
-      this.phaseEndsAt = this.nowMs + VAL_TIMERS.buyMs;
+      this.phaseEndsAt = this.nowMs + getValModeRules(this.mode).buyMs;
       this.runBotBuyPhase();
       this.emitEvent('round_banner', { label: `HIỆP ${roundNum} — GIAI ĐOẠN MUA SẮM` });
     }
@@ -1153,7 +1158,7 @@ export class ValorantMatchSim {
 
   private enterCombatPhase(): void {
     this.phase = 'combat';
-    this.phaseEndsAt = this.nowMs + VAL_TIMERS.combatMs;
+    this.phaseEndsAt = this.nowMs + getValModeRules(this.mode).combatMs;
     this.emitEvent('barrier_drop', { label: 'RÀO CHẮN HẠ XUỐNG — CHIẾN ĐẤU!' });
   }
 
@@ -1739,7 +1744,7 @@ export class ValorantMatchSim {
             x: shadeHit.endX,
             y: shadeHit.endY,
             z: shadeHit.endZ,
-            label: 'Phá Hình Bóng Omen!',
+            label: 'Phá Hình Bóng Màn!',
           });
         }
       }
@@ -1778,7 +1783,7 @@ export class ValorantMatchSim {
             x: trapHit.trap.x,
             y: trapHit.trap.y + 0.25,
             z: trapHit.trap.z,
-            label: 'Phá Bẫy Chamber!',
+            label: 'Phá Bẫy Kim!',
           });
         }
       }
@@ -1797,7 +1802,7 @@ export class ValorantMatchSim {
             x: anchor.x,
             y: anchor.y + 0.35,
             z: anchor.z,
-            label: 'Phá Điểm Hẹn Chamber!',
+            label: 'Phá Điểm Hẹn Kim!',
           });
         }
       }
@@ -2099,7 +2104,7 @@ export class ValorantMatchSim {
           x: endX,
           y: endY,
           z: endZ,
-          label: 'Phá Hình Bóng Omen!',
+          label: 'Phá Hình Bóng Màn!',
         });
       }
       return;
@@ -2149,7 +2154,7 @@ export class ValorantMatchSim {
           x: trap.x,
           y: trap.y + 0.25,
           z: trap.z,
-          label: 'Phá Bẫy Chamber!',
+          label: 'Phá Bẫy Kim!',
         });
       }
       return;
@@ -2180,7 +2185,7 @@ export class ValorantMatchSim {
           x: anchor.x,
           y: anchor.y + 0.35,
           z: anchor.z,
-          label: 'Phá Điểm Hẹn Chamber!',
+          label: 'Phá Điểm Hẹn Kim!',
         });
       }
       return;
@@ -2329,7 +2334,7 @@ export class ValorantMatchSim {
         x: anchor.x,
         y: anchor.y,
         z: anchor.z,
-        label: 'Phoenix Quay Ngược Thời Gian!',
+        label: 'Hỏa Quay Ngược Thời Gian!',
       });
       return;
     }
@@ -3353,7 +3358,7 @@ export class ValorantMatchSim {
           x: nearestDead.x,
           y: nearestDead.y + 1.0,
           z: nearestDead.z,
-          label: `Sage hồi sinh ${nearestDead.name}!`,
+          label: `Ngọc hồi sinh ${nearestDead.name}!`,
         });
         return { ok: true };
       }
@@ -4145,7 +4150,7 @@ export class ValorantMatchSim {
           x2: anchor.x,
           y2: anchor.y,
           z2: anchor.z,
-          label: 'Chamber Dịch Chuyển!',
+          label: 'Kim Dịch Chuyển!',
         });
       }
 
@@ -4172,7 +4177,7 @@ export class ValorantMatchSim {
           x: anchor.x,
           y: anchor.y,
           z: anchor.z,
-          label: 'Phoenix hoàn thành Quay Ngược Thời Gian',
+          label: 'Hỏa hoàn thành Quay Ngược Thời Gian',
         });
       }
 
@@ -4196,7 +4201,7 @@ export class ValorantMatchSim {
           x: dst.x,
           y: dst.y,
           z: dst.z,
-          label: 'Omen xuất hiện Từ Bóng Đêm!',
+          label: 'Màn xuất hiện Từ Bóng Đêm!',
         });
       }
 
@@ -4499,7 +4504,7 @@ export class ValorantMatchSim {
             y2: enemy.y,
             z2: enemy.z,
             radius: 5.0,
-            label: 'Bẫy Cảm Biến Chamber Kích Hoạt!',
+            label: 'Bẫy Cảm Biến Kim Kích Hoạt!',
           });
           break;
         }
@@ -5119,7 +5124,8 @@ export class ValorantMatchSim {
   }
 
   private advanceAfterRoundEnd(): void {
-    if (this.scoreAttack >= VAL_TIMERS.roundsToWin || this.scoreDefense >= VAL_TIMERS.roundsToWin) {
+    const rules = getValModeRules(this.mode);
+    if (this.scoreAttack >= rules.roundsToWin || this.scoreDefense >= rules.roundsToWin) {
       this.phase = 'match_end';
       this.matchWinner = this.scoreAttack >= this.scoreDefense ? 'attack' : 'defense';
       this.phaseEndsAt = this.nowMs;
@@ -5133,7 +5139,7 @@ export class ValorantMatchSim {
       return;
     }
 
-    if (!this.halftimeSwapped && this.roundNumber === VAL_TIMERS.halftimeAfterRound) {
+    if (!this.halftimeSwapped && this.roundNumber === rules.halftimeAfterRound) {
       this.halftimeSwapped = true;
       this.phase = 'halftime';
       this.phaseEndsAt = this.nowMs + VAL_TIMERS.halftimeMs;
@@ -5169,13 +5175,11 @@ export class ValorantMatchSim {
     let defIdx = 0;
     const teamSiteChoice: 'A' | 'B' = this.mode === 'duel_1v1' || this.rng() < 0.55 ? 'A' : 'B';
 
+    const split = atkRoutes.filter((r) => r.site === teamSiteChoice);
     for (const p of this.participants.values()) {
       if (!p.isBot) continue;
       const pool = p.team === 'attack' ? atkRoutes : defRoutes;
-      const chosen =
-        p.team === 'attack'
-          ? (pool.find((r) => r.site === teamSiteChoice) ?? pool[atkIdx++ % pool.length]!)
-          : pool[defIdx++ % pool.length]!;
+      const chosen = p.team === 'attack' ? split[atkIdx++ % split.length]! : pool[defIdx++ % pool.length]!;
 
       this.botMemory.set(p.id, {
         routeId: chosen.id,
@@ -5183,7 +5187,7 @@ export class ValorantMatchSim {
         nextAbilityAt: this.nowMs + 2_500 + Math.round(this.rng() * 4_500),
         nextDecisionAt: this.nowMs + Math.round(this.rng() * 400),
         strafeDir: this.rng() < 0.5 ? -1 : 1,
-        targetSite: teamSiteChoice,
+
         lastSeenEnemyPos: null,
       });
     }
@@ -5268,6 +5272,18 @@ export class ValorantMatchSim {
     const boxes = this.getActiveBoxes();
     const activeSmokes = this.getActiveSmokes();
     const fireWalls = this.fires.filter((f) => f.kind === 'wall_seg');
+    const version =
+      this.mode +
+      ':' +
+      this.iceWalls
+        .filter((w) => w.hp > 0)
+        .map((w) => w.id)
+        .join(',');
+    if (!this.lanes || version !== this.laneVersion) {
+      this.lanes = new LaneNavigator(boxes);
+      this.laneVersion = version;
+      for (const m of this.botMemory.values()) m.bend = undefined;
+    }
 
     for (const bot of this.participants.values()) {
       if (!bot.isBot || !bot.alive) continue;
@@ -5280,7 +5296,7 @@ export class ValorantMatchSim {
           nextAbilityAt: 0,
           nextDecisionAt: this.nowMs + 1_400,
           strafeDir: 1 as const,
-          targetSite: 'A' as const,
+
           lastSeenEnemyPos: null,
         };
         if (this.nowMs >= mem.nextDecisionAt) {
@@ -5476,9 +5492,19 @@ export class ValorantMatchSim {
           });
         }
       } else if (hasGoal) {
-        const moveAim = valDirectionToAim(goalX - bot.x, 0, goalZ - bot.z);
+        const goal = { x: goalX, z: goalZ };
+        if (this.lanes.clear(bot, goal)) mem.bend = undefined;
+        else if (
+          !mem.bend ||
+          mem.bend.until <= this.nowMs ||
+          Math.hypot(mem.bend.x - bot.x, mem.bend.z - bot.z) < 0.3
+        ) {
+          mem.bend = { ...this.lanes.detour(bot, goal), until: this.nowMs + 750 };
+        }
+        const next = mem.bend ?? goal;
+        const moveAim = valDirectionToAim(next.x - bot.x, 0, next.z - bot.z);
         desiredYaw = lerpAngle(bot.yaw, moveAim.yaw, 9.0 * dtSec);
-        forward = 1;
+        forward = Math.max(0, Math.cos(desiredYaw - moveAim.yaw));
 
         // Throw Sova Recon or Omen Smoke proactively when approaching site
         if (this.nowMs >= mem.nextAbilityAt && bot.agent === 'sova' && bot.abilityCharges.E > 0) {

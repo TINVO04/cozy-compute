@@ -1,3 +1,4 @@
+import { buildHarbor } from './harbor';
 import * as THREE from 'three';
 import {
   ASCENT_DEPTH,
@@ -25,7 +26,7 @@ import { ValorantViewmodelRig } from './viewmodels';
 const SOFTWARE_WEBGL_RE =
   /(swiftshader|subzero|software|llvmpipe|softpipe|lavapipe|microsoft basic render|warp|mesa offscreen)/i;
 
-const BASE_FOV = 82;
+const BASE_FOV = 69;
 
 export interface ValLocalCameraOverride {
   x: number;
@@ -59,12 +60,6 @@ interface SmoothedParticipant {
   yaw: number;
   pitch: number;
   lastDamageAt: number;
-}
-
-interface FloatingIslandHandle {
-  group: THREE.Group;
-  baseY: number;
-  phase: number;
 }
 
 interface ShowcaseMote {
@@ -271,7 +266,7 @@ export class Valorant3DEngine {
 
   private readonly buyBarrierMeshes: THREE.Mesh[] = [];
   private readonly seal1v1Meshes: THREE.Mesh[] = [];
-  private readonly floatingIslands: FloatingIslandHandle[] = [];
+  private disposeHarbor?: () => void;
   private readonly participantRigs = new Map<string, SmoothedParticipant>();
 
   // Dedicated Single-Context Live 3D Agent Select Stage
@@ -395,7 +390,7 @@ export class Valorant3DEngine {
     this.setupAtmosphereAndLighting();
     this.buildAscentMapGeometry();
     this.buildAscentArchitecturalDetails();
-    this.buildAscentOutsideVista();
+    this.disposeHarbor = buildHarbor(this.worldScene, this.lowQuality);
     this.worldScene.add(this.vfx.group);
 
     this.buildShowcaseStage();
@@ -420,7 +415,7 @@ export class Valorant3DEngine {
     if (!this.textures) return;
 
     // Warm crisp Mediterranean aerial horizon haze
-    this.worldScene.fog = new THREE.FogExp2(0xd6e4f2, 0.0055);
+    this.worldScene.fog = new THREE.FogExp2(0xfbe4ce, 0.012);
 
     // Radiant Golden-Hour Ascent Sky Dome (1024x512)
     const skyGeo = this.trackGeo(new THREE.SphereGeometry(220, this.lowQuality ? 22 : 36, 18));
@@ -437,25 +432,26 @@ export class Valorant3DEngine {
     this.worldScene.add(skyMesh);
 
     // Vibrant Sky-to-Warm-Limestone Hemisphere Bounce
-    const hemi = new THREE.HemisphereLight(0x8ec5ff, 0xc4a47c, 0.92);
+    const hemi = new THREE.HemisphereLight(0xc8dfff, 0xe5b692, 1.26);
     hemi.position.set(ASCENT_WIDTH * 0.5, 42, ASCENT_DEPTH * 0.5);
     this.worldScene.add(hemi);
 
     // Crisp Golden-Hour Mediterranean Sun Light
     const sun = new THREE.DirectionalLight(0xfff1d6, 1.65);
-    sun.position.set(-16, 36, 18);
+    sun.position.set(-10, 45, 8);
     sun.target.position.set(ASCENT_WIDTH * 0.5, 0, ASCENT_DEPTH * 0.5);
     if (!this.lowQuality) {
       sun.castShadow = true;
-      sun.shadow.mapSize.width = 1024;
-      sun.shadow.mapSize.height = 1024;
+      sun.shadow.mapSize.width = 2048;
+      sun.shadow.mapSize.height = 2048;
       sun.shadow.camera.near = 4;
       sun.shadow.camera.far = 115;
       sun.shadow.camera.left = -38;
       sun.shadow.camera.right = 38;
       sun.shadow.camera.top = 36;
       sun.shadow.camera.bottom = -36;
-      sun.shadow.bias = -0.0005;
+      sun.shadow.bias = -0.00025;
+      sun.shadow.normalBias = 0.025;
     }
     this.worldScene.add(sun);
     this.worldScene.add(sun.target);
@@ -474,6 +470,8 @@ export class Valorant3DEngine {
     const floorMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: this.textures.floor,
+        bumpMap: this.textures.floor,
+        bumpScale: 0.035,
         roughness: 0.86,
         metalness: 0.04,
       }),
@@ -490,6 +488,9 @@ export class Valorant3DEngine {
       sandstone: this.trackMat(
         new THREE.MeshStandardMaterial({
           map: this.textures.materials.sandstone,
+          color: 0xffddba,
+          bumpMap: this.textures.materials.sandstone,
+          bumpScale: 0.025,
           roughness: 0.84,
           metalness: 0.03,
         }),
@@ -571,8 +572,8 @@ export class Valorant3DEngine {
         map: this.textures.buyBarrier,
         color: 0x67e8f9,
         transparent: true,
-        opacity: 0.56,
-        blending: THREE.AdditiveBlending,
+        opacity: 0.28,
+        blending: THREE.NormalBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
@@ -582,8 +583,8 @@ export class Valorant3DEngine {
         map: this.textures.buyBarrier,
         color: 0x38bdf8,
         transparent: true,
-        opacity: 0.56,
-        blending: THREE.AdditiveBlending,
+        opacity: 0.28,
+        blending: THREE.NormalBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
@@ -1092,158 +1093,14 @@ export class Valorant3DEngine {
     };
 
     // Site A & Site B plaques
-    addSignPlaque('A', 7.0, 5.15, 23.23, 0, 1.72);
     addSignPlaque('A', 7.0, 5.15, 21.77, Math.PI, 1.55);
     addSignPlaque('A', 17.47, 5.1, 14.35, -Math.PI / 2, 1.45);
-    addSignPlaque('B', 40.7, 5.15, 23.23, 0, 1.72);
     addSignPlaque('B', 40.7, 5.15, 21.77, Math.PI, 1.55);
     addSignPlaque('B', 30.53, 5.1, 13.2, Math.PI / 2, 1.45);
     // Mid Arch architectural plaques (proud of lintel trim so MID lettering never clips!)
-    addSignPlaque('MID', 24.0, 4.72, 24.38, 0, 1.25);
     addSignPlaque('MID', 24.0, 4.72, 22.62, Math.PI, 1.25);
 
     this.worldScene.add(archDetailsGroup);
-  }
-
-  /**
-   * Builds Ascent's signature sunlit outside-the-walls floating Venetian skyline:
-   * Bell Tower (Campanile), shuttered terracotta villas, layered Mediterranean cypresses
-   * & hovering Ascent sky islands with Radianite levitation crystals!
-   */
-  private buildAscentOutsideVista(): void {
-    if (!this.textures) return;
-
-    const stuccoMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xf0e4cf, roughness: 0.84, metalness: 0.03 }),
-    );
-    const warmOchreMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xdfb48c, roughness: 0.84, metalness: 0.03 }),
-    );
-    const terracottaMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        map: this.textures.materials.roof,
-        color: 0xde825c,
-        roughness: 0.78,
-      }),
-    );
-    const shutterVistaMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x4f83a8, roughness: 0.75 }),
-    );
-    const cypressMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x2f5e3e, roughness: 0.9 }));
-    const stoneCliffMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x767065, roughness: 0.92 }));
-    const radianiteGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x2dd4bf }));
-    const darkArchMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e2b3c, roughness: 0.72 }));
-
-    const addBox = (
-      parent: THREE.Object3D,
-      w: number,
-      h: number,
-      d: number,
-      x: number,
-      y: number,
-      z: number,
-      mat: THREE.Material,
-    ) => {
-      const m = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(w, h, d)), mat);
-      m.position.set(x, y, z);
-      parent.add(m);
-    };
-
-    // 1. Iconic Ascent Venetian Bell Tower (Campanile) rising on North-West horizon
-    const tower = new THREE.Group();
-    tower.position.set(-14, 0, -14);
-    addBox(tower, 7.2, 23, 7.2, 0, 11.5, 0, warmOchreMat);
-    addBox(tower, 8.2, 1.2, 8.2, 0, 23.4, 0, stuccoMat);
-    addBox(tower, 6.4, 4.8, 6.4, 0, 26.2, 0, stuccoMat);
-    addBox(tower, 2.4, 3.4, 6.6, 0, 26.0, 0, darkArchMat);
-    addBox(tower, 6.6, 3.4, 2.4, 0, 26.0, 0, darkArchMat);
-    const clock = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.7, 1.7, 0.35, 16)), stuccoMat);
-    clock.rotation.x = Math.PI / 2;
-    clock.position.set(0, 19.2, 3.65);
-    tower.add(clock);
-    const spire = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(5.4, 8.8, 4)), terracottaMat);
-    spire.position.set(0, 33.0, 0);
-    spire.rotation.y = Math.PI / 4;
-    tower.add(spire);
-    this.worldScene.add(tower);
-
-    // 2. Surrounding Venetian Terracotta-Roofed Palazzos with sky-blue shuttered windows
-    const villas: { x: number; z: number; w: number; h: number; d: number; ochre?: boolean }[] = [
-      { x: 10, z: -11, w: 14, h: 11.8, d: 9 },
-      { x: 34, z: -12, w: 16, h: 13.8, d: 10, ochre: true },
-      { x: 58, z: 6, w: 11, h: 12.2, d: 16 },
-      { x: 58, z: 28, w: 12, h: 10.8, d: 14, ochre: true },
-      { x: -11, z: 16, w: 11, h: 12.6, d: 15, ochre: true },
-      { x: -12, z: 34, w: 10, h: 10.2, d: 12 },
-      { x: 18, z: 51, w: 16, h: 11.2, d: 10 },
-      { x: 40, z: 52, w: 14, h: 12.8, d: 10, ochre: true },
-    ];
-    for (const v of villas) {
-      const g = new THREE.Group();
-      addBox(g, v.w, v.h, v.d, v.x, v.h * 0.5 - 1, v.z, v.ochre ? warmOchreMat : stuccoMat);
-      // Decorative stone stringcourse + sky-blue shutter accents
-      addBox(g, v.w + 0.35, 0.35, v.d + 0.35, v.x, v.h - 1.3, v.z, stuccoMat);
-      addBox(g, 1.5, 1.8, v.d + 0.25, v.x - v.w * 0.22, v.h - 3.6, v.z, shutterVistaMat);
-      addBox(g, 1.5, 1.8, v.d + 0.25, v.x + v.w * 0.22, v.h - 3.6, v.z, shutterVistaMat);
-      const roof = new THREE.Mesh(
-        this.trackGeo(new THREE.ConeGeometry(Math.max(v.w, v.d) * 0.72, 3.8, 4)),
-        terracottaMat,
-      );
-      roof.position.set(v.x, v.h + 0.9, v.z);
-      roof.rotation.y = Math.PI / 4;
-      g.add(roof);
-      this.worldScene.add(g);
-    }
-
-    // 3. Mediterranean Cypress Trees framing the skyline
-    const cypressCoords: [number, number, number][] = [
-      [-5.5, 0, -4.5],
-      [21.0, 0, -6.5],
-      [44.0, 0, -5.0],
-      [53.0, 0, 17.5],
-      [-5.5, 0, 27.0],
-      [6.0, 0, 45.5],
-      [30.0, 0, 46.0],
-    ];
-    const cypressConeGeo = this.trackGeo(new THREE.ConeGeometry(1.5, 9.8, 8));
-    for (const [cx, cy, cz] of cypressCoords) {
-      const tree = new THREE.Mesh(cypressConeGeo, cypressMat);
-      tree.position.set(cx, cy + 5.3, cz);
-      this.worldScene.add(tree);
-    }
-
-    // 4. Floating Ascent Sky Islands hovering gently with glowing Radianite crystals
-    const islandSpecs: { x: number; y: number; z: number; scale: number; phase: number }[] = [
-      { x: 24, y: 22, z: -42, scale: 1.35, phase: 0.0 },
-      { x: 84, y: 18, z: 12, scale: 1.1, phase: 2.1 },
-      { x: -38, y: 24, z: 24, scale: 1.0, phase: 4.2 },
-    ];
-    for (const isl of islandSpecs) {
-      const g = new THREE.Group();
-      const top = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(8.5, 7.2, 2.2, 8)), stuccoMat);
-      top.position.y = 1.1;
-      g.add(top);
-
-      const cliff = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(7.2, 10.5, 7)), stoneCliffMat);
-      cliff.rotation.x = Math.PI;
-      cliff.position.y = -5.2;
-      g.add(cliff);
-
-      const crystal = new THREE.Mesh(this.trackGeo(new THREE.OctahedronGeometry(2.0, 0)), radianiteGlowMat);
-      crystal.position.y = -11.2;
-      g.add(crystal);
-
-      addBox(g, 5.2, 4.2, 4.6, 0, 4.2, 0, warmOchreMat);
-      const miniRoof = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(4.2, 2.5, 4)), terracottaMat);
-      miniRoof.position.y = 7.4;
-      miniRoof.rotation.y = Math.PI / 4;
-      g.add(miniRoof);
-
-      g.position.set(isl.x, isl.y, isl.z);
-      g.scale.setScalar(isl.scale);
-      this.worldScene.add(g);
-      this.floatingIslands.push({ group: g, baseY: isl.y, phase: isl.phase });
-    }
   }
 
   /**
@@ -1623,10 +1480,6 @@ export class Valorant3DEngine {
 
     // 1. Gently shimmer Buy Barrier energy horizontally (keeps floor emitter grounded!) & hover islands
     this.textures.buyBarrier.offset.x = (this.textures.buyBarrier.offset.x + dt * 0.14) % 1;
-    for (const isl of this.floatingIslands) {
-      isl.group.position.y = isl.baseY + Math.sin(this.elapsedSec * 0.65 + isl.phase) * 0.65;
-    }
-
     // 2. Smooth FOV transition for ADS / Sniper Zoom
     this.currentAdsZoom += (this.targetAdsZoom - this.currentAdsZoom) * Math.min(1, dt * 16);
     const nextFov = Math.max(14, Math.min(BASE_FOV, BASE_FOV / this.currentAdsZoom));
@@ -1961,6 +1814,7 @@ export class Valorant3DEngine {
     }
     this.participantRigs.clear();
 
+    this.disposeHarbor?.();
     this.vfx?.dispose();
     this.viewmodel?.dispose();
     this.textures?.dispose();

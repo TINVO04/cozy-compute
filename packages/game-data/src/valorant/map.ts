@@ -29,7 +29,7 @@ export const VAL_PLAYER_STEP_HEIGHT = 0.35;
 export const ASCENT_SITES: readonly ValSiteZone[] = [
   {
     id: 'A',
-    name: 'Khu A — Vườn Đá',
+    name: 'A · Site A',
     x1: 3.0,
     z1: 11.0,
     x2: 17.0,
@@ -40,7 +40,7 @@ export const ASCENT_SITES: readonly ValSiteZone[] = [
   },
   {
     id: 'B',
-    name: 'Khu B — Bến Thuyền',
+    name: 'B · Site B',
     x1: 31.0,
     z1: 9.5,
     x2: 45.0,
@@ -128,6 +128,19 @@ export const ASCENT_BOT_ROUTES: readonly ValBotRoute[] = [
     ],
   },
   {
+    id: 'atk_mid_to_b',
+    team: 'attack',
+    site: 'B',
+    points: [
+      { x: 25.6, z: 29 },
+      { x: 25.9, z: 21 },
+      { x: 26, z: 14.7 },
+      { x: 31.6, z: 14.4 },
+      { x: 34, z: 17.6 },
+      { x: 38.2, z: 16.9 },
+    ],
+  },
+  {
     id: 'def_a_heaven',
     team: 'defense',
     site: 'A',
@@ -211,6 +224,30 @@ export const ASCENT_MAP_RAMPS: readonly ValMapRamp[] = [
 ];
 
 export const ASCENT_MAP_BOXES: readonly ValMapBox[] = [
+  // Staggered ceramic stalls leave an outer path and a second entrance from mid.
+  { id: 'kiln', x1: 3.6, x2: 5.9, z1: 24.8, z2: 26.6, y1: 0, y2: 2.5, material: 'brick', walkableTop: true },
+  {
+    id: 'wharf',
+    x1: 41.9,
+    x2: 44.8,
+    z1: 26.8,
+    z2: 28.5,
+    y1: 0,
+    y2: 2.1,
+    material: 'metal',
+    walkableTop: true,
+  },
+  {
+    id: 'market',
+    x1: 26.6,
+    x2: 28.7,
+    z1: 11.9,
+    z2: 13.6,
+    y1: 0,
+    y2: 1.85,
+    material: 'wood',
+    walkableTop: true,
+  },
   // Outer perimeter walls (48m x 40m, height 6.5m)
   {
     id: 'wall_north',
@@ -372,8 +409,28 @@ export const ASCENT_MAP_BOXES: readonly ValMapBox[] = [
     z1: 24.5,
     x2: 15.8,
     y2: 6.5,
-    z2: 31.4,
+    z2: 25.3,
     material: 'brick',
+  },
+  {
+    id: 'passage_a_beam',
+    material: 'metal',
+    x1: 14.5,
+    x2: 15.8,
+    z1: 25.3,
+    z2: 28.6,
+    y1: 3.45,
+    y2: 6.5,
+  },
+  {
+    id: 'passage_a_end',
+    material: 'brick',
+    x1: 14.5,
+    x2: 15.8,
+    z1: 28.6,
+    z2: 31.4,
+    y1: 0,
+    y2: 6.5,
   },
 
   // Mid <-> Site B divider (with Mid Market connector at z: 11.2..15.2)
@@ -415,8 +472,28 @@ export const ASCENT_MAP_BOXES: readonly ValMapBox[] = [
     z1: 24.5,
     x2: 33.8,
     y2: 6.5,
-    z2: 31.4,
+    z2: 26.4,
     material: 'brick',
+  },
+  {
+    id: 'passage_b_beam',
+    material: 'metal',
+    x1: 32.5,
+    x2: 33.8,
+    z1: 26.4,
+    z2: 29.7,
+    y1: 3.45,
+    y2: 6.5,
+  },
+  {
+    id: 'passage_b_end',
+    material: 'brick',
+    x1: 32.5,
+    x2: 33.8,
+    z1: 29.7,
+    z2: 31.4,
+    y1: 0,
+    y2: 6.5,
   },
 
   // Site A South Choke (A Main doorway at x: 4.5..9.5) + A Wine cubby

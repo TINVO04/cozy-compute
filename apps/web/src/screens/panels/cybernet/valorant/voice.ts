@@ -45,56 +45,56 @@ interface VoiceProfile {
 
 const AGENT_PROFILES: Record<ValAgentId, VoiceProfile> = {
   jett: {
-    speaker: 'JETT',
+    speaker: 'GIÓ',
     pitch: 1.25,
     rate: 1.16,
     accent: '#38bdf8',
     preferFemale: true,
   },
   phoenix: {
-    speaker: 'PHOENIX',
+    speaker: 'HỎA',
     pitch: 1.02,
     rate: 1.12,
     accent: '#fb923c',
     preferFemale: false,
   },
   omen: {
-    speaker: 'OMEN',
+    speaker: 'MÀN',
     pitch: 0.62,
     rate: 0.88,
     accent: '#a855f7',
     preferFemale: false,
   },
   sova: {
-    speaker: 'SOVA',
+    speaker: 'ƯNG',
     pitch: 0.86,
     rate: 0.96,
     accent: '#60a5fa',
     preferFemale: false,
   },
   sage: {
-    speaker: 'SAGE',
+    speaker: 'NGỌC',
     pitch: 1.14,
     rate: 0.98,
     accent: '#34d399',
     preferFemale: true,
   },
   reyna: {
-    speaker: 'REYNA',
+    speaker: 'LAN',
     pitch: 1.06,
     rate: 1.04,
     accent: '#c084fc',
     preferFemale: true,
   },
   brimstone: {
-    speaker: 'BRIMSTONE',
+    speaker: 'ĐỐC',
     pitch: 0.74,
     rate: 0.96,
     accent: '#f97316',
     preferFemale: false,
   },
   chamber: {
-    speaker: 'CHAMBER',
+    speaker: 'KIM',
     pitch: 0.9,
     rate: 1.02,
     accent: '#eab308',
@@ -271,16 +271,16 @@ const ENEMY_ULT_LINES: Record<ValAgentId, readonly string[]> = {
   sova: ['Không nơi nào trốn thoát! Tia Thợ Săn!', 'Cảnh báo! Cơn Thịnh Nộ Thợ Săn xuyên tường!'],
   sage: [
     'Ngươi sẽ không chết hôm nay! Địch vừa hồi sinh!',
-    'Cảnh báo! Sage đối phương đã Hồi Sinh đồng đội!',
+    'Cảnh báo! Ngọc đối phương đã Hồi Sinh đồng đội!',
   ],
-  reyna: ['Cuộc săn bắt đầu! Reyna địch đã hóa Nữ Hoàng!', 'Cảnh báo! Nữ Hoàng Reyna đang cuồng nộ!'],
+  reyna: ['Cuộc săn bắt đầu! Lan địch đã hóa Nữ Hoàng!', 'Cảnh báo! Nữ Hoàng Lan đang cuồng nộ!'],
   brimstone: [
     'Mở bầu trời ra! Tránh khỏi vùng Không Kích Quỹ Đạo!',
-    'Cảnh báo! Laser quỹ đạo của Brimstone đang giáng xuống!',
+    'Cảnh báo! Laser quỹ đạo của Đốc đang giáng xuống!',
   ],
   chamber: [
-    'Các người thích chơi đúng không? Chơi thôi! Cẩn thận bắn tỉa Chamber!',
-    'Cảnh báo! Chamber đối phương đã rút súng Tuyệt Tác!',
+    'Các người thích chơi đúng không? Chơi thôi! Cẩn thận bắn tỉa Kim!',
+    'Cảnh báo! Kim đối phương đã rút súng Tuyệt Tác!',
   ],
 };
 

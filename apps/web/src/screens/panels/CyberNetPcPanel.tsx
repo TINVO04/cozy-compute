@@ -88,13 +88,13 @@ const APP_REGISTRY: AppRegistryEntry[] = [
   },
   {
     app: 'valorant',
-    label: 'VALORANT 3D',
-    shortLabel: 'Valorant',
-    title: '🎯 VALORANT Protocol 3D — 8 Đặc Vụ · Khói Kín/Tele/Flash · 18 Súng · 1v1 & Co-op',
+    label: 'CyberNet FPS 3D',
+    shortLabel: 'CyberNet FPS',
+    title: 'CyberNet FPS  /  FPS chiến thuật  ·  CyberNet HNT',
     badge: '3D FPS',
     badgeClass: 'is-hot',
     keywords:
-      'valorant fps vandal phantom operator sheriff spike jett omen phoenix sova sage reyna brimstone chamber ban sung 1v1 coop',
+      'cybernet fps valo valorant fps vandal phantom operator sheriff spike jett omen phoenix sova sage reyna brimstone chamber ban sung 1v1 coop',
     defaultMaximized: true,
     icon: (size) => <Crosshair size={size} color="#ff4655" />,
   },
@@ -610,15 +610,14 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
                   <span className="cn-game-card-icon">
                     <Crosshair size={20} color="#ff4655" />
                   </span>
-                  <span className="cn-game-tag">3D FPS · 1v1/CO-OP</span>
+                  <span className="cn-game-tag">3D FPS · 5v5</span>
                 </div>
-                <h4>VALORANT Protocol 3D</h4>
+                <h4>CyberNet FPS 3D</h4>
                 <p>
-                  8 Đặc Vụ · 32 Kỹ Năng · Khói Kín / Tele Omen / Flash · 18 Vũ Khí &amp; Đặt Spike 3D · 1v1
-                  &amp; Co-op CyberNet.
+                  Đấu chiến thuật 5v5 chạm 13, đấu nhanh, 1v1 và phòng tập. Chơi cùng bạn hoặc đấu với bot.
                 </p>
                 <div className="cn-game-card-cta">
-                  <span>Vào Sảnh VALORANT 3D</span>
+                  <span>Vào sảnh CyberNet FPS</span>
                   <ChevronRight size={14} />
                 </div>
               </button>
@@ -771,7 +770,7 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
                           fontSize: 13,
                         }}
                       >
-                        Đang khởi động động cơ 3D VALORANT Protocol…
+                        Đang khởi động CyberNet FPS 3D…
                       </div>
                     }
                   >
@@ -834,7 +833,7 @@ export function CyberNetPcPanel({ me, onClose }: CyberNetPcPanelProps) {
                     openApp(filteredStartApps[0].app);
                   }
                 }}
-                placeholder="Tìm nhanh game hoặc ứng dụng (LMHT, Valorant, Aim Lab, Mì…)"
+                placeholder="Tìm nhanh game hoặc ứng dụng (LMHT, CyberNet FPS, Aim Lab, Mì…)"
                 aria-label="Tìm kiếm ứng dụng trong Start Menu"
                 style={{
                   background: 'none',

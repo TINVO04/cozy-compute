@@ -16,7 +16,7 @@ export interface ValorantAgentSelectProps {
 const SLOTS: readonly ValAbilitySlot[] = ['C', 'Q', 'E', 'X'];
 
 /**
- * Riot VALORANT role-grouped 8-agent dock order:
+ * CyberNet FPS role-grouped 8-agent dock order:
  * Duelists -> Controllers -> Initiator -> Sentinels.
  */
 const DOCK_AGENT_IDS: readonly ValAgentId[] = [
@@ -70,7 +70,7 @@ export function ValorantAgentSelect({
   };
 
   return (
-    <div className="val-select-screen" role="region" aria-label="Chọn Đặc Vụ VALORANT">
+    <div className="val-select-screen" role="region" aria-label="Chọn Đặc Vụ CyberNet FPS">
       {/* Subtle Giant Kinetic Watermark behind 3D spotlight stage */}
       <div className="val-select-watermark" style={{ color: spec.palette.accent }} aria-hidden="true">
         {spec.name}
@@ -79,7 +79,7 @@ export function ValorantAgentSelect({
       {/* Top Header Strip */}
       <div className="val-select-top">
         <div className="val-select-brand">
-          <div className="val-brand-kicker">ASCENT · BIÊN HÒA PROTOCOL</div>
+          <div className="val-brand-kicker">CYBERNET FPS · BIÊN HÒA PROTOCOL</div>
           <div className="val-select-brand-row">
             <h3 className="val-brand-title" style={{ fontSize: 16 }}>
               CHỌN ĐẶC VỤ

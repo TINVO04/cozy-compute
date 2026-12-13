@@ -1,5 +1,5 @@
-/* ==========================================================================
-   VALORANT PROTOCOL 3D — 1:1 RIOT VALORANT TACTICAL DESIGN SYSTEM
+﻿/* ==========================================================================
+   CYBERNET FPS • CYBERNET
    Signature Palette: Obsidian #0f1923 · Crimson #ff4655 · Alabaster #ece8e1
                       Tactical Teal #00f5d4 · Gold #f5c542 · Steel Slate #768079
    Performance: ZERO backdrop-filter for locked 60 FPS WebGL rendering.
@@ -279,53 +279,6 @@
   flex-wrap: wrap;
 }
 
-.val-lobby-agent-preview {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 5px;
-  background: rgba(15, 25, 35, 0.8);
-  border: 1px solid var(--val-border);
-}
-
-.val-net-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  border: 1px solid var(--val-border);
-  background: #13202c;
-}
-
-.val-net-pill.is-online {
-  border-color: rgba(0, 245, 212, 0.5);
-  color: var(--val-teal);
-}
-
-.val-net-pill.is-offline {
-  border-color: rgba(245, 197, 66, 0.45);
-  color: var(--val-gold);
-}
-
-.val-net-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.val-lobby-grid {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(290px, 0.95fr);
-  gap: 16px;
-}
-
 .val-section-label {
   display: flex;
   align-items: center;
@@ -340,49 +293,6 @@
 
 .val-section-label span {
   color: var(--val-crimson);
-}
-
-.val-mode-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.val-mode-card {
-  position: relative;
-  text-align: left;
-  padding: 13px 14px;
-  background: #15212d;
-  border: 1px solid var(--val-border);
-  color: var(--val-alabaster);
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
-  transition:
-    border-color 140ms ease,
-    background-color 140ms ease,
-    transform 120ms ease;
-}
-
-.val-mode-card:hover {
-  background: #1c2c3c;
-  border-color: rgba(236, 232, 225, 0.45);
-  transform: translateY(-2px);
-}
-
-.val-mode-card.is-selected {
-  background: linear-gradient(145deg, rgba(255, 70, 85, 0.22) 0%, #172432 62%);
-  border-color: var(--val-crimson);
-  box-shadow: inset 3px 0 0 var(--val-crimson);
-}
-
-.val-mode-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
 }
 
 .val-mode-badge {
@@ -406,36 +316,6 @@
   background: rgba(245, 197, 66, 0.15);
   border-color: rgba(245, 197, 66, 0.45);
   color: var(--val-gold);
-}
-
-.val-mode-card h4 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 900;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: #ffffff;
-}
-
-.val-mode-card p {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.42;
-  color: #a8b7b3;
-  flex: 1;
-}
-
-.val-mode-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 6px;
-  border-top: 1px solid rgba(236, 232, 225, 0.09);
-  font-size: 10px;
-  font-weight: 800;
-  color: var(--val-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .val-solo-launch-bar {
@@ -465,32 +345,6 @@
   color: var(--val-muted);
 }
 
-.val-controls-strip {
-  margin-top: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 10px;
-  color: var(--val-muted);
-}
-
-.val-key-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 7px;
-  background: #121c26;
-  border: 1px solid var(--val-border);
-}
-
-.val-key-chip kbd {
-  font-family: ui-monospace, monospace;
-  font-weight: 900;
-  color: var(--val-teal);
-  font-size: 10px;
-}
-
-/* Right Column: Online CyberNet Room Browser */
 .val-rooms-panel {
   background: #131f2b;
   border: 1px solid var(--val-border);
@@ -3309,10 +3163,6 @@
    ========================================================================== */
 
 @media (max-width: 980px) {
-  .val-lobby-grid {
-    grid-template-columns: 1fr;
-  }
-
   .val-buy-modal.val-armory-modal {
     overflow-y: auto;
   }
@@ -3342,4 +3192,226 @@
   .val-weapon-stack {
     display: none;
   }
+}
+
+.val-root {
+  container: arena / size;
+}
+.val-root button:focus-visible {
+  outline: 2px solid #ffe8a3;
+  outline-offset: -3px;
+}
+.harbor-lobby {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 2.2cqh;
+  padding: 3cqh 3.8cqw;
+  background:
+    linear-gradient(90deg, #071a26 0%, #081e2eef 23%, #071a2670 52%, transparent 76%),
+    linear-gradient(0deg, #041423 0%, #04142391 23%, transparent 65%, #041423a6),
+    url('./cybernet-fps.webp') center / cover;
+  color: #fff;
+}
+.harbor-lobby header,
+.harbor-lobby header span,
+.harbor-lobby footer,
+.harbor-online {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.harbor-lobby header {
+  justify-content: space-between;
+  font-size: clamp(12px, 1.3cqw, 18px);
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  border-bottom: 1px solid #ffffff50;
+  padding-bottom: 2cqh;
+  text-shadow: 0 1px 5px #051422;
+}
+.harbor-lobby header b,
+.harbor-lobby header svg,
+.harbor-lobby small {
+  color: #ffce83;
+}
+.harbor-lobby small {
+  font-size: clamp(11px, 1.1cqw, 15px);
+  font-weight: 800;
+  letter-spacing: 0.2em;
+}
+.harbor-layout {
+  display: grid;
+  grid-template-columns: clamp(288px, 32cqw, 500px) 1fr;
+  gap: 6cqw;
+  align-items: center;
+}
+.harbor-layout .val-rooms-panel {
+  height: 100%;
+  max-height: 68cqh;
+  overflow: auto;
+}
+.harbor-queue {
+  display: grid;
+  gap: 1cqh;
+}
+.harbor-queue > button {
+  font-weight: 800;
+  font-size: clamp(14px, 2.65cqh, 23px);
+  border: 1px solid #acd5e63d;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #0b2333db;
+  padding: 0 1.5cqw;
+  height: clamp(37px, 7.2cqh, 74px);
+  cursor: pointer;
+}
+.harbor-queue button span {
+  font-size: 0.76em;
+  font-weight: 600;
+}
+.harbor-queue > button:hover {
+  background: #274e60;
+}
+.harbor-queue > button[aria-pressed='true'] {
+  background: #dcfff6;
+  color: #0b2630;
+  border-left: 6px solid #2bcfba;
+}
+.harbor-queue p {
+  min-height: 3em;
+  font-size: clamp(12px, 2cqh, 17px);
+  margin: 0.6cqh 0;
+  line-height: 1.43;
+  color: #e4f3f8;
+  text-shadow: 0 1px 2px #000;
+}
+.harbor-queue .harbor-start {
+  justify-content: center;
+  gap: 12px;
+  background: #ffbe68;
+  color: #171f29;
+  font-weight: 900;
+  height: clamp(44px, 8.6cqh, 82px);
+}
+.harbor-queue .harbor-start:hover {
+  background: #ffda9c;
+}
+.harbor-online button {
+  flex: 1;
+}
+.harbor-title {
+  align-self: end;
+  justify-self: end;
+  text-align: right;
+  text-shadow: 0 2px 9px #061724;
+  font-size: clamp(13px, 1.44cqw, 23px);
+  font-weight: 700;
+  padding-bottom: 3cqh;
+}
+.harbor-title h2 {
+  font-size: 8.8cqw;
+  line-height: 1.14;
+  letter-spacing: -0.055em;
+  font-weight: 950;
+}
+.harbor-lobby footer {
+  font-size: clamp(11px, 1.1cqw, 16px);
+  gap: 2cqw;
+  border-top: 1px solid #fff4;
+  padding-top: 2cqh;
+}
+.harbor-lobby kbd {
+  font-family: inherit;
+  color: #bcffee;
+  font-weight: 800;
+  margin-right: 4px;
+}
+@container arena (max-width:670px) {
+  .harbor-layout {
+    grid-template-columns: 1fr;
+  }
+  .harbor-title {
+    grid-row: 1;
+    justify-self: start;
+    text-align: left;
+    padding-bottom: 0;
+  }
+  .harbor-title h2 {
+    font-size: 12cqw;
+  }
+  .harbor-queue {
+    gap: 6px;
+  }
+  .harbor-queue > button {
+    height: 44px;
+    padding: 0 14px;
+  }
+  .harbor-layout .val-rooms-panel {
+    max-height: none;
+  }
+}
+@container arena (min-width:850px) and (max-height:640px) {
+  .harbor-lobby {
+    gap: 8px;
+    padding-block: 12px;
+  }
+  .harbor-lobby header,
+  .harbor-lobby footer {
+    padding-block: 4px;
+  }
+  .harbor-queue {
+    gap: 4px;
+  }
+}
+
+.val-root .harbor-chart {
+  position: absolute;
+  inset: 0;
+  z-index: 43;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: rgba(6, 17, 27, 0.84);
+  color: #e0efef;
+  font-size: 14px;
+  line-height: 2;
+  pointer-events: none;
+}
+.harbor-chart canvas {
+  height: calc(100% - 64px);
+  max-width: 96%;
+  object-fit: contain;
+}
+.harbor-chart b,
+.harbor-chart strong {
+  color: #ffd070;
+  letter-spacing: 0.12em;
+}
+
+.harbor-leave {
+  border: 1px solid #558992;
+  background: #101d28;
+  color: #edf7ff;
+  padding: 24px;
+}
+.harbor-leave::backdrop {
+  background: #06111bc9;
+}
+.harbor-leave h3 {
+  margin: 0;
+  font-size: 22px;
+}
+.harbor-leave p {
+  font-size: 14px;
+  margin: 12px 0 24px;
+}
+.harbor-leave button + button {
+  margin-left: 12px;
 }

@@ -15,6 +15,7 @@ import { useEffect, useRef } from 'react';
 
 export interface ValorantMinimapProps {
   snapshot: ValMatchSnapshot;
+  expanded?: boolean;
   viewerId: string;
   viewerX: number;
   viewerY: number;
@@ -25,22 +26,22 @@ export interface ValorantMinimapProps {
 
 const SIZE = 148;
 const HALF = SIZE / 2;
-const SCALE = 3.25;
 
 function getZoneCallout(x: number, z: number, mode: ValMatchSnapshot['mode']): string {
   const site = getSiteAtPosition(x, z, mode);
   if (site) return site.name;
   if (z >= 31.4) return 'Sảnh Tấn Công';
   if (z <= 8.2) return 'Sảnh Phòng Thủ';
-  if (x <= 17.8 && z > 21.8) return 'Cổng A Main';
-  if (x >= 30.2 && z > 21.8 && mode !== 'duel_1v1') return 'Cổng B Main';
-  if (x >= 18.2 && x <= 29.8) return 'Đường Giữa Mid';
-  if (x < 18.2 && z < 11.2) return 'A Heaven';
-  return 'Ascent · Biên Hòa';
+  if (x <= 17.8 && z > 21.8) return 'Ngõ Site A';
+  if (x >= 30.2 && z > 21.8 && mode !== 'duel_1v1') return 'Ngõ Site B';
+  if (x >= 18.2 && x <= 29.8) return 'Mid';
+  if (x < 18.2 && z < 11.2) return 'Gác Site A';
+  return 'CyberNet FPS · Biên Hòa';
 }
 
 export function ValorantMinimap({
   snapshot,
+  expanded = false,
   viewerId,
   viewerX,
   viewerY,
@@ -56,6 +57,10 @@ export function ValorantMinimap({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const SCALE = expanded ? SIZE / (ASCENT_WIDTH + 2) : 3.25;
+    const rotation = expanded ? 0 : viewerYaw;
+    const centerX = expanded ? ASCENT_WIDTH / 2 : viewerX;
+    const centerZ = expanded ? ASCENT_DEPTH / 2 : viewerZ;
     const viewer = snapshot.participants.find((p) => p.id === viewerId) ?? null;
     const viewerTeam = viewer?.team ?? 'attack';
     const buyActive = snapshot.phase === 'buy';
@@ -85,6 +90,7 @@ export function ValorantMinimap({
       return false;
     };
 
+    ctx.setTransform(canvas.width / SIZE, 0, 0, canvas.width / SIZE, 0, 0);
     ctx.clearRect(0, 0, SIZE, SIZE);
     ctx.fillStyle = '#0a121a';
     ctx.fillRect(0, 0, SIZE, SIZE);
@@ -105,9 +111,9 @@ export function ValorantMinimap({
 
     ctx.save();
     ctx.translate(HALF, HALF);
-    ctx.rotate(viewerYaw);
+    ctx.rotate(rotation);
     ctx.scale(SCALE, SCALE);
-    ctx.translate(-viewerX, -viewerZ);
+    ctx.translate(-centerX, -centerZ);
 
     // Map playable floor
     ctx.fillStyle = '#182634';
@@ -387,7 +393,7 @@ export function ValorantMinimap({
       if (eye.hp <= 0) continue;
       ctx.save();
       ctx.translate(eye.x, eye.z);
-      ctx.rotate(-viewerYaw);
+      ctx.rotate(-rotation);
       ctx.beginPath();
       ctx.arc(0, 0, 1.35, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(192, 132, 252, 0.26)';
@@ -437,7 +443,7 @@ export function ValorantMinimap({
       if (snapshot.mode === 'duel_1v1' && site.id === 'B') continue;
       ctx.save();
       ctx.translate(site.centerX, site.centerZ);
-      ctx.rotate(-viewerYaw);
+      ctx.rotate(-rotation);
       ctx.fillStyle = 'rgba(245, 197, 66, 0.9)';
       ctx.font = 'bold 3.2px Inter, sans-serif';
       ctx.textAlign = 'center';
@@ -520,9 +526,10 @@ export function ValorantMinimap({
 
     ctx.restore();
 
-    // Viewer field-of-view cone (always facing UP)
+    // Keep the large chart north-up, with the arrow pointing along the camera.
     ctx.save();
-    ctx.translate(HALF, HALF);
+    ctx.translate(HALF + (viewerX - centerX) * SCALE, HALF + (viewerZ - centerZ) * SCALE);
+    ctx.rotate(rotation - viewerYaw);
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.arc(0, 0, 34, -Math.PI * 0.72, -Math.PI * 0.28);
@@ -549,12 +556,31 @@ export function ValorantMinimap({
     ctx.closePath();
     ctx.fill();
     ctx.restore();
-  }, [snapshot, viewerId, viewerMakingNoise, viewerX, viewerY, viewerYaw, viewerZ]);
+  }, [expanded, snapshot, viewerId, viewerMakingNoise, viewerX, viewerY, viewerYaw, viewerZ]);
 
   const zoneName = getZoneCallout(viewerX, viewerZ, snapshot.mode);
 
+  if (expanded)
+    return (
+      <div className="harbor-chart" role="region" aria-label="Toàn cảnh CyberNet FPS">
+        <div>
+          <strong>CYBERNET FPS</strong> · {zoneName}
+        </div>
+        <canvas ref={canvasRef} width={888} height={888} />
+        <div>
+          <b>A</b> Site A · Mid
+          {snapshot.mode !== 'duel_1v1' && (
+            <>
+              {' · '}
+              <b>B</b> Site B
+            </>
+          )}
+        </div>
+      </div>
+    );
+
   return (
-    <div className="val-minimap-wrap" aria-label="Bản đồ chiến thuật Ascent">
+    <div className="val-minimap-wrap" aria-label="Bản đồ chiến thuật CyberNet FPS">
       <div className="val-minimap-frame">
         <canvas ref={canvasRef} width={SIZE} height={SIZE} style={{ display: 'block' }} />
       </div>

@@ -245,8 +245,6 @@ export function createAgentRig(
   const pantsMat = makeMat(colors.pants, 0.72, 0.1, false);
   const bootMat = makeMat(colors.boot, 0.6, 0.24, false);
   const gloveMat = makeMat(colors.glove, 0.58, 0.18, false);
-  const skinMat = makeMat(colors.skin, 0.68, 0.03, false);
-  const hairMat = makeMat(colors.hair, 0.52, 0.08, false);
   const trimMat = makeMat(colors.trim, 0.48, 0.22, true);
   const accentMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -309,8 +307,6 @@ export function createAgentRig(
     pantsMat,
     accentMat,
     trimMat,
-    skinMat,
-    hairMat,
     bootMat,
     gloveMat,
   ];
@@ -450,721 +446,67 @@ export function createAgentRig(
   head.position.set(0, 0.59, 0);
   torso.add(head);
 
-  // Sculpted neck
-  addMesh(head, trackGeom(new THREE.CylinderGeometry(0.054, 0.066, 0.11, 10)), skinMat, [0, 0.04, 0]);
-
-  // Sculpted cranium + tapered jawline/chin (ZERO Minecraft cubes!)
-  const craniumGeo = trackGeom(new THREE.SphereGeometry(0.132, 16, 14));
-  const jawGeo = trackGeom(new THREE.CylinderGeometry(0.092, 0.052, 0.105, 12));
-  addOutlinedPart(head, craniumGeo, skinMat, [0, 0.215, 0.005], [0, 0, 0], [0.89, 1.06, 0.94], 1.055);
-  addOutlinedPart(head, jawGeo, skinMat, [0, 0.135, -0.018], [0.1, 0, 0], [0.9, 1.0, 0.85], 1.05);
-
-  // Subtle stylized facial features on human operatives (eyes, brows, nose bridge)
-  if (agentId !== 'omen') {
-    const browGeo = trackGeom(new THREE.BoxGeometry(0.036, 0.01, 0.014));
-    const eyeGeo = trackGeom(new THREE.SphereGeometry(0.013, 8, 6));
-    addMesh(head, browGeo, hairMat, [-0.04, 0.228, -0.114], [0, 0.18, -0.1], [1, 1, 1], false);
-    addMesh(head, browGeo, hairMat, [0.04, 0.228, -0.114], [0, -0.18, 0.1], [1, 1, 1], false);
+  // Glazed ceramic shells, cut brow and brass cheek vents. The crest reads from behind too.
+  addMesh(head, trackGeom(new THREE.CylinderGeometry(0.068, 0.078, 0.14, 8)), vestMat, [0, 0.05, 0]);
+  addOutlinedPart(
+    head,
+    trackGeom(new THREE.SphereGeometry(0.14, 10, 8)),
+    jacketMat,
+    [0, 0.216, 0.008],
+    [0, 0, 0],
+    [0.95, 1, 1],
+  );
+  addOutlinedPart(
+    head,
+    trackGeom(new THREE.CylinderGeometry(0.126, 0.069, 0.13, 8)),
+    vestMat,
+    [0, 0.139, -0.022],
+  );
+  addMesh(
+    head,
+    trackGeom(new THREE.SphereGeometry(0.12, 10, 6)),
+    darkEyeMat,
+    [0, 0.213, -0.056],
+    [0, 0, 0],
+    [1.04, 0.55, 0.85],
+  );
+  const crest = VAL_AGENTS[agentId].role;
+  const sidePlate = trackGeom(new THREE.BoxGeometry(0.032, 0.092, 0.083));
+  const lens = trackGeom(new THREE.BoxGeometry(0.087, 0.017, 0.025));
+  const fin = trackGeom(new THREE.ConeGeometry(0.048, 0.14, 4));
+  const vent = trackGeom(new THREE.BoxGeometry(0.008, 0.032, 0.012));
+  for (const side of [-1, 1]) {
+    addMesh(head, sidePlate, trimMat, [side * 0.129, 0.19, 0], [0.25, 0, 0]);
+    addMesh(head, lens, glowMat, [side * 0.049, 0.217, -0.145], [0, side * 0.34, side * 0.18]);
+    for (let i = 0; i < 3; i++)
+      addMesh(
+        head,
+        vent,
+        beltMetalMat,
+        [side * (0.012 + 0.012 * i), 0.122 + 0.005 * i, -0.113],
+        [0.28, 0, side * -0.26],
+      );
+    if (crest === 'Duelist')
+      addMesh(head, fin, accentMat, [side * 0.105, 0.308, 0.045], [0.35, 0, -side * 0.46]);
+    if (crest === 'Initiator')
+      addMesh(head, sidePlate, accentMat, [side * 0.135, 0.269, 0.026], [0.58, 0, 0], [0.68, 1.5, 0.52]);
+  }
+  if (crest === 'Controller') {
+    addMesh(head, trackGeom(new THREE.CylinderGeometry(0.105, 0.198, 0.064, 10)), trimMat, [0, 0.306, 0]);
+    addMesh(head, trackGeom(new THREE.CylinderGeometry(0.198, 0.198, 0.009, 10)), accentMat, [0, 0.274, 0]);
+  }
+  if (crest === 'Sentinel') {
     addMesh(
       head,
-      eyeGeo,
-      agentId === 'reyna' ? glowMat : darkEyeMat,
-      [-0.04, 0.205, -0.112],
-      [0, 0, 0],
-      [1.15, 0.72, 0.6],
-      false,
-    );
-    addMesh(
-      head,
-      eyeGeo,
-      agentId === 'sova' || agentId === 'reyna' ? glowMat : darkEyeMat,
-      [0.04, 0.205, -0.112],
-      [0, 0, 0],
-      [1.15, 0.72, 0.6],
-      false,
-    );
-    // Subtle stylized nose bridge
-    addMesh(
-      head,
-      trackGeom(new THREE.ConeGeometry(0.014, 0.042, 5)),
-      skinMat,
-      [0, 0.178, -0.122],
-      [-0.3, 0, 0],
-      [0.8, 1, 0.8],
-      false,
+      trackGeom(new THREE.TorusGeometry(0.123, 0.016, 6, 12)),
+      accentMat,
+      [0, 0.267, 0.055],
+      [0.34, 0, 0],
     );
   }
-
-  // ---- SIGNATURE AGENT SILHOUETTES ----
-  const floatingOrbs: THREE.Object3D[] = [];
-
-  if (agentId === 'jett') {
-    // Smooth sculpted snow-white aerodynamic hair dome + side bangs + high swept ponytail!
-    addOutlinedPart(
-      head,
-      trackGeom(new THREE.SphereGeometry(0.14, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.64)),
-      hairMat,
-      [0, 0.225, 0.015],
-      [-0.12, 0, 0],
-      [0.94, 1.06, 0.99],
-    );
-    // Swept aerodynamic side locks framing cheekbones
-    addMesh(
-      head,
-      trackGeom(new THREE.ConeGeometry(0.036, 0.15, 6)),
-      hairMat,
-      [-0.098, 0.195, -0.055],
-      [0.24, 0.2, 0.22],
-    );
-    addMesh(
-      head,
-      trackGeom(new THREE.ConeGeometry(0.036, 0.15, 6)),
-      hairMat,
-      [0.098, 0.195, -0.055],
-      [0.24, -0.2, -0.22],
-    );
-    // High swept ponytail bun + layered flowing tapered strands
-    addMesh(head, trackGeom(new THREE.SphereGeometry(0.054, 10, 8)), hairMat, [0, 0.305, 0.135]);
-    addMesh(
-      head,
-      trackGeom(new THREE.TorusGeometry(0.044, 0.01, 6, 12)),
-      accentMat,
-      [0, 0.3, 0.125],
-      [0.9, 0, 0],
-    );
-    addMesh(
-      head,
-      trackGeom(new THREE.ConeGeometry(0.058, 0.28, 8)),
-      hairMat,
-      [0, 0.225, 0.255],
-      [2.32, 0, 0],
-    );
-    addMesh(
-      head,
-      trackGeom(new THREE.ConeGeometry(0.038, 0.24, 7)),
-      hairMat,
-      [0.032, 0.25, 0.24],
-      [2.18, 0.18, -0.12],
-    );
-    // Sleek layered navy wind scarf collar + fluttering trailing tail behind shoulder
-    addMesh(
-      torso,
-      trackGeom(new THREE.TorusGeometry(0.145, 0.038, 8, 18)),
-      vestMat,
-      [0, 0.585, 0.005],
-      [Math.PI / 2 + 0.12, 0, 0],
-      [1.08, 0.94, 1.0],
-    );
-    addMesh(
-      torso,
-      trackGeom(new THREE.TorusGeometry(0.152, 0.012, 6, 18)),
-      accentMat,
-      [0, 0.605, 0.005],
-      [Math.PI / 2 + 0.12, 0, 0],
-      [1.08, 0.94, 1.0],
-    );
-    addMesh(
-      torso,
-      trackGeom(new THREE.ConeGeometry(0.082, 0.44, 6)),
-      accentMat,
-      [0.085, 0.39, 0.185],
-      [2.82, 0.14, -0.18],
-      [1.0, 1.0, 0.35],
-    );
-  } else if (agentId === 'phoenix') {
-    // Sculpted dark hair base cap + dynamic swept flame-tipped hair locks (sleek layered crown!)
-    addMesh(
-      head,
-      trackGeom(new THREE.SphereGeometry(0.135, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56)),
-      hairMat,
-      [0, 0.222, 0.008],
-      [-0.1, 0, 0],
-      [0.92, 1.04, 0.96],
-    );
-    const lockCoords: [number, number, number, number][] = [
-      [-0.068, 0.32, -0.05, 0.22],
-      [-0.024, 0.34, -0.065, 0.08],
-      [0.026, 0.34, -0.062, -0.08],
-      [0.07, 0.32, -0.048, -0.22],
-      [-0.055, 0.335, 0.025, 0.2],
-      [0.0, 0.355, 0.02, 0.0],
-      [0.055, 0.335, 0.025, -0.2],
-      [0.0, 0.32, 0.08, 0.0],
-    ];
-    for (const [lx, ly, lz, rz] of lockCoords) {
-      addMesh(
-        head,
-        trackGeom(new THREE.CapsuleGeometry(0.024, 0.072, 5, 7)),
-        hairMat,
-        [lx, ly, lz],
-        [-0.36, 0, rz],
-      );
-      addMesh(
-        head,
-        trackGeom(new THREE.ConeGeometry(0.022, 0.055, 6)),
-        glowMat,
-        [lx * 1.06, ly + 0.058, lz + 0.022],
-        [-0.36, 0, rz],
-        [1, 1, 1],
-        false,
-      );
-    }
-    // Iconic Phoenix high streetwear bomber collar with warm amber-gold furred rim
-    addMesh(
-      torso,
-      trackGeom(new THREE.CylinderGeometry(0.165, 0.148, 0.13, 14, 1, true, Math.PI * 0.22, Math.PI * 1.56)),
-      jacketMat,
-      [0, 0.61, 0.02],
-      [0.08, Math.PI, 0],
-    );
-    addMesh(
-      torso,
-      trackGeom(new THREE.TorusGeometry(0.165, 0.024, 8, 18, Math.PI * 1.48)),
-      trimMat,
-      [0, 0.67, 0.024],
-      [Math.PI / 2 + 0.08, 0, -Math.PI * 0.24],
-    );
-    // Glowing fiery jacket front zip accents & chest stripes
-    addMesh(torso, trackGeom(new THREE.BoxGeometry(0.024, 0.44, 0.024)), glowMat, [-0.075, 0.35, -0.145]);
-    addMesh(torso, trackGeom(new THREE.BoxGeometry(0.024, 0.44, 0.024)), glowMat, [0.075, 0.35, -0.145]);
-    // Crisp white streetwear inner shirt peek
-    addMesh(torso, trackGeom(new THREE.BoxGeometry(0.11, 0.36, 0.018)), trimMat, [0, 0.36, -0.138]);
-  } else if (agentId === 'omen') {
-    // Dramatic sculpted pointed dark-indigo assassin cowl/hood framing pitch-black shadow face
-    const cowlBackGeo = trackGeom(new THREE.SphereGeometry(0.175, 14, 12));
-    addOutlinedPart(head, cowlBackGeo, jacketMat, [0, 0.22, 0.03], [-0.12, 0, 0], [0.98, 1.12, 1.04]);
-    addOutlinedPart(
-      head,
-      trackGeom(new THREE.ConeGeometry(0.175, 0.3, 10)),
-      jacketMat,
-      [0, 0.365, 0.06],
-      [-0.42, 0, 0],
-    );
-    // Sculpted overhanging cowl brow rim framing shadowed cavity
-    addMesh(
-      head,
-      trackGeom(new THREE.TorusGeometry(0.148, 0.032, 8, 16)),
-      jacketMat,
-      [0, 0.215, -0.065],
-      [0.14, 0, 0],
-      [0.95, 1.15, 0.9],
-    );
-    // 3 Razor-sharp glowing electric-blue vertical eye slits clearly protruding in front of dark void face!
-    addMesh(
-      head,
-      trackGeom(new THREE.CapsuleGeometry(0.011, 0.08, 4, 6)),
-      glowMat,
-      [-0.052, 0.21, -0.148],
-      [0, 0, 0.12],
-      [1, 1, 1],
-      false,
-    );
-    addMesh(
-      head,
-      trackGeom(new THREE.CapsuleGeometry(0.012, 0.105, 4, 6)),
-      glowMat,
-      [0, 0.21, -0.154],
-      [0, 0, 0],
-      [1, 1, 1],
-      false,
-    );
-    addMesh(
-      head,
-      trackGeom(new THREE.CapsuleGeometry(0.011, 0.08, 4, 6)),
-      glowMat,
-      [0.052, 0.21, -0.148],
-      [0, 0, -0.12],
-      [1, 1, 1],
-      false,
-    );
-    // Sleek tapered draped shoulder cloak mantle + 3 overlapping tattered shadow cape strips
-    addOutlinedPart(
-      torso,
-      trackGeom(new THREE.CylinderGeometry(0.18, 0.25, 0.18, 12)),
-      jacketMat,
-      [0, 0.525, 0.015],
-      [0.05, 0, 0],
-      [1.04, 1.0, 0.72],
-    );
-    const capeOffsets: [number, number, number][] = [
-      [-0.12, 0.14, 0.08],
-      [0.0, 0.09, 0.0],
-      [0.12, 0.14, -0.08],
-    ];
-    for (const [cx, cy, rz] of capeOffsets) {
-      addMesh(
-        torso,
-        trackGeom(new THREE.ConeGeometry(0.11, 0.72, 5)),
-        jacketMat,
-        [cx, cy, 0.155],
-        [Math.PI + 0.14, 0, rz],
-        [1.0, 1.0, 0.26],
-      );
-    }
-    // Silver-violet armored chest rib clasp
-    addMesh(torso, trackGeom(new THREE.BoxGeometry(0.18, 0.036, 0.04)), trimMat, [0, 0.48, -0.145]);
-  } else if (agentId === 'sova') {
-    // Sculpted golden-blond layered side-parted hair
-    addOutlinedPart(
-      head,
-      trackGeom(new THREE.SphereGeometry(0.142, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62)),
-      hairMat,
-      [0, 0.228, 0.012],
-      [-0.08, 0, 0],
-      [0.94, 1.05, 0.98],
-    );
-    // Flowing side-swept blond front lock & shoulder-length back hair
-    addMesh(
-      head,
-      trackGeom(new THREE.ConeGeometry(0.055, 0.21, 7)),
-      hairMat,
-      [-0.095, 0.175, -0.01],
-      [0.1, 0.15, 0.18],
-    );
-    addMesh(
-      head,
-      trackGeom(new THREE.ConeGeometry(0.08, 0.22, 7)),
-      hairMat,
-      [0, 0.175, 0.12],
-      [2.95, 0, 0],
-      [1.1, 1.0, 0.55],
-    );
-    // Glowing electric-blue bionic right eye visor housing
-    addMesh(
-      head,
-      trackGeom(new THREE.CylinderGeometry(0.024, 0.024, 0.022, 10)),
-      beltMetalMat,
-      [0.044, 0.205, -0.115],
-      [Math.PI / 2, 0, 0],
-    );
-    addMesh(
-      head,
-      trackGeom(new THREE.SphereGeometry(0.017, 8, 8)),
-      glowMat,
-      [0.044, 0.205, -0.125],
-      [0, 0, 0],
-      [1, 1, 0.6],
-      false,
-    );
-    // White furred asymmetrical hunter cape over left shoulder + flowing Baltic-blue cloak
-    addOutlinedPart(
-      torso,
-      trackGeom(new THREE.SphereGeometry(0.14, 12, 10)),
-      trimMat,
-      [-0.17, 0.54, 0.04],
-      [0.15, 0.2, 0.25],
-      [1.25, 0.62, 1.1],
-    );
-    addMesh(
-      torso,
-      trackGeom(new THREE.ConeGeometry(0.18, 0.72, 6)),
-      jacketMat,
-      [-0.12, 0.19, 0.16],
-      [Math.PI + 0.12, 0.14, 0.08],
-      [1.0, 1.0, 0.28],
-    );
-    // Tactical quiver strapped diagonally across back holding 3 glowing cyan-tipped arrows!
-    const quiver = new THREE.Group();
-    quiver.position.set(0.11, 0.39, 0.165);
-    quiver.rotation.set(0.12, 0, -0.32);
-    addMesh(quiver, trackGeom(new THREE.CylinderGeometry(0.052, 0.04, 0.44, 10)), bootMat, [0, 0, 0]);
-    for (let i = -1; i <= 1; i++) {
-      addMesh(quiver, trackGeom(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 6)), trimMat, [
-        i * 0.02,
-        0.25,
-        (i === 0 ? 1 : -1) * 0.014,
-      ]);
-      addMesh(
-        quiver,
-        trackGeom(new THREE.ConeGeometry(0.018, 0.06, 5)),
-        glowMat,
-        [i * 0.02, 0.36, (i === 0 ? 1 : -1) * 0.014],
-        [0, 0, 0],
-        [1, 1, 1],
-        false,
-      );
-    }
-    torso.add(quiver);
-  } else if (agentId === 'sage') {
-    // Sleek jet-black sculpted hair + high top bun pierced by glowing emerald jade hairpin!
-    addOutlinedPart(
-      head,
-      trackGeom(new THREE.SphereGeometry(0.14, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62)),
-      hairMat,
-      [0, 0.225, 0.01],
-      [-0.08, 0, 0],
-      [0.93, 1.05, 0.97],
-    );
-    // Cheek-framing sleek strands
-    addMesh(
-      head,
-      trackGeom(new THREE.CapsuleGeometry(0.02, 0.13, 5, 7)),
-      hairMat,
-      [-0.095, 0.16, -0.05],
-      [0.12, 0, 0.1],
-    );
-    addMesh(
-      head,
-      trackGeom(new THREE.CapsuleGeometry(0.02, 0.13, 5, 7)),
-      hairMat,
-      [0.095, 0.16, -0.05],
-      [0.12, 0, -0.1],
-    );
-    // High sculpted hair bun + luminous jade hairpin
-    addMesh(head, trackGeom(new THREE.SphereGeometry(0.072, 12, 10)), hairMat, [0, 0.34, 0.095]);
-    addMesh(
-      head,
-      trackGeom(new THREE.CylinderGeometry(0.01, 0.01, 0.27, 8)),
-      glowMat,
-      [0, 0.34, 0.095],
-      [0, 0, Math.PI / 2.25],
-      [1, 1, 1],
-      false,
-    );
-    addMesh(
-      head,
-      trackGeom(new THREE.OctahedronGeometry(0.026, 0)),
-      glowMat,
-      [0.13, 0.365, 0.095],
-      [0, 0, 0],
-      [1, 1, 1],
-      false,
-    );
-    // Crisp ivory-white & emerald split martial sentinel coat tails
-    addMesh(
-      torso,
-      trackGeom(new THREE.ConeGeometry(0.2, 0.56, 6)),
-      jacketMat,
-      [0, -0.12, 0.125],
-      [Math.PI + 0.12, 0, 0],
-      [1.1, 1.0, 0.26],
-    );
-    addMesh(
-      torso,
-      trackGeom(new THREE.ConeGeometry(0.11, 0.48, 5)),
-      vestMat,
-      [-0.145, -0.09, -0.115],
-      [Math.PI - 0.12, 0, 0.08],
-      [0.95, 1.0, 0.24],
-    );
-    addMesh(
-      torso,
-      trackGeom(new THREE.ConeGeometry(0.11, 0.48, 5)),
-      vestMat,
-      [0.145, -0.09, -0.115],
-      [Math.PI - 0.12, 0, -0.08],
-      [0.95, 1.0, 0.24],
-    );
-    // 3 Radiant emerald Radianite crystal orbs orbiting her waist!
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2;
-      const orb = addMesh(
-        torso,
-        trackGeom(new THREE.OctahedronGeometry(0.056, 1)),
-        glowMat,
-        [Math.cos(a) * 0.34, 0.12, Math.sin(a) * 0.24],
-        [0, 0, 0],
-        [1, 1, 1],
-        false,
-      );
-      floatingOrbs.push(orb);
-    }
-  } else if (agentId === 'reyna') {
-    // Sleek raven-violet hair crown + dramatic flowing long locks with glowing violet tips!
-    // Sleek sculpted dark-plum crown swept back so Reyna's fierce visage & glowing violet eyes stay clearly visible!
-    addOutlinedPart(
-      head,
-      trackGeom(new THREE.SphereGeometry(0.142, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.48)),
-      hairMat,
-      [0, 0.236, 0.016],
-      [-0.22, 0, 0],
-      [0.95, 1.05, 1.02],
-    );
-    // Signature purple Empress highlight fringe swept across left temple
-    addMesh(
-      head,
-      trackGeom(new THREE.ConeGeometry(0.036, 0.16, 6)),
-      accentMat,
-      [-0.072, 0.258, -0.095],
-      [0.42, 0.35, 0.52],
-      [1, 1, 0.55],
-      false,
-    );
-    // Fierce radiant violet Empress eyes
-    addMesh(
-      head,
-      trackGeom(new THREE.BoxGeometry(0.026, 0.012, 0.008)),
-      glowMat,
-      [-0.042, 0.206, -0.124],
-      [0, 0.12, -0.14],
-      [1, 1, 1],
-      false,
-    );
-    addMesh(
-      head,
-      trackGeom(new THREE.BoxGeometry(0.026, 0.012, 0.008)),
-      glowMat,
-      [0.042, 0.206, -0.124],
-      [0, -0.12, 0.14],
-      [1, 1, 1],
-      false,
-    );
-    // Sweeping side hair waves framing fierce visage
-    addMesh(
-      head,
-      trackGeom(new THREE.ConeGeometry(0.042, 0.24, 7)),
-      hairMat,
-      [-0.112, 0.16, -0.012],
-      [0.14, 0.22, 0.24],
-    );
-    addMesh(
-      head,
-      trackGeom(new THREE.ConeGeometry(0.042, 0.24, 7)),
-      hairMat,
-      [0.112, 0.16, -0.012],
-      [0.14, -0.22, -0.24],
-    );
-    // Long dramatic violet-tipped hair waterfall cascading down upper back
-    const backLocks: [number, number, number, number][] = [
-      [-0.075, 0.08, 0.12, 0.12],
-      [0.0, 0.04, 0.135, 0.0],
-      [0.075, 0.08, 0.12, -0.12],
-    ];
-    for (const [lx, ly, lz, rz] of backLocks) {
-      addMesh(
-        head,
-        trackGeom(new THREE.ConeGeometry(0.068, 0.36, 7)),
-        hairMat,
-        [lx, ly, lz],
-        [2.95, 0, rz],
-        [1.0, 1.0, 0.45],
-      );
-      addMesh(
-        head,
-        trackGeom(new THREE.ConeGeometry(0.042, 0.16, 6)),
-        accentMat,
-        [lx * 1.08, ly - 0.16, lz + 0.02],
-        [2.95, 0, rz],
-        [1.0, 1.0, 0.45],
-        false,
-      );
-    }
-    // Glowing hoop earrings
-    addMesh(
-      head,
-      trackGeom(new THREE.TorusGeometry(0.022, 0.0045, 6, 12)),
-      glowMat,
-      [-0.115, 0.155, -0.005],
-      [0, Math.PI / 2, 0],
-      [1, 1, 1],
-      false,
-    );
-    addMesh(
-      head,
-      trackGeom(new THREE.TorusGeometry(0.022, 0.0045, 6, 12)),
-      glowMat,
-      [0.115, 0.155, -0.005],
-      [0, Math.PI / 2, 0],
-      [1, 1, 1],
-      false,
-    );
-    // Sculpted asymmetrical plum high collar & glowing purple Soul Heart core on chest
-    addMesh(
-      torso,
-      trackGeom(new THREE.CylinderGeometry(0.158, 0.136, 0.14, 14, 1, true, Math.PI * 0.18, Math.PI * 1.64)),
-      jacketMat,
-      [0, 0.605, 0.015],
-      [0.06, Math.PI, 0],
-    );
-    addMesh(
-      torso,
-      trackGeom(new THREE.OctahedronGeometry(0.058, 0)),
-      glowMat,
-      [0, 0.43, -0.142],
-      [0, 0, Math.PI / 4],
-      [0.9, 1.25, 0.45],
-      false,
-    );
-    // Flowing royal violet waist sash tails
-    addMesh(
-      torso,
-      trackGeom(new THREE.ConeGeometry(0.14, 0.56, 5)),
-      jacketMat,
-      [-0.12, -0.11, 0.12],
-      [Math.PI + 0.16, 0.18, 0.14],
-      [1.0, 1.0, 0.24],
-    );
-    addMesh(
-      torso,
-      trackGeom(new THREE.ConeGeometry(0.12, 0.52, 5)),
-      accentMat,
-      [0.12, -0.11, 0.12],
-      [Math.PI + 0.16, -0.18, -0.14],
-      [1.0, 1.0, 0.22],
-    );
-    if (showcaseInit) {
-      // 2 hovering radiant violet Soul Orbs circling Reyna in Agent Select
-      for (let i = 0; i < 2; i++) {
-        const a = i * Math.PI;
-        const orb = addMesh(
-          torso,
-          trackGeom(new THREE.SphereGeometry(0.054, 10, 8)),
-          glowMat,
-          [Math.cos(a) * 0.36, 0.24, Math.sin(a) * 0.26],
-          [0, 0, 0],
-          [1, 1, 1],
-          false,
-        );
-        floatingOrbs.push(orb);
-      }
-    }
-  } else if (agentId === 'brimstone') {
-    // Rugged short-cropped salt-and-pepper hair + tilted signature Brimstone military beret!
-    addMesh(
-      head,
-      trackGeom(new THREE.SphereGeometry(0.136, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52)),
-      hairMat,
-      [0, 0.224, 0.01],
-      [-0.06, 0, 0],
-      [0.92, 1.02, 0.96],
-    );
-    // Signature tilted burnt-orange military beret + brass command emblem!
-    const beretMat = makeMat(0xb84a18, 0.65, 0.12, true);
-    addOutlinedPart(
-      head,
-      trackGeom(new THREE.SphereGeometry(0.158, 14, 10)),
-      beretMat,
-      [0.022, 0.312, 0.012],
-      [-0.12, 0.08, -0.24],
-      [1.08, 0.56, 1.06],
-    );
-    addMesh(
-      head,
-      trackGeom(new THREE.TorusGeometry(0.132, 0.016, 6, 16)),
-      bootMat,
-      [0.008, 0.275, 0.008],
-      [Math.PI / 2 - 0.12, 0, -0.22],
-    );
-    addMesh(head, trackGeom(new THREE.OctahedronGeometry(0.022, 0)), trimMat, [-0.045, 0.305, -0.132]);
-    // Sculpted rugged veteran beard & full mustache
-    addMesh(
-      head,
-      trackGeom(new THREE.CylinderGeometry(0.095, 0.066, 0.115, 10)),
-      hairMat,
-      [0, 0.122, -0.028],
-      [0.12, 0, 0],
-      [0.96, 1.0, 0.92],
-    );
-    addMesh(head, trackGeom(new THREE.BoxGeometry(0.092, 0.028, 0.044)), hairMat, [0, 0.155, -0.106]);
-    // Heavy ballistic armor chest plate + 3 orange Sky Smoke tactical chest canisters!
-    addOutlinedPart(torso, trackGeom(new THREE.BoxGeometry(0.38, 0.34, 0.24)), vestMat, [0, 0.38, -0.015]);
-    for (let i = -1; i <= 1; i++) {
-      addMesh(torso, trackGeom(new THREE.CylinderGeometry(0.024, 0.024, 0.135, 8)), accentMat, [
-        i * 0.072,
-        0.31,
-        -0.148,
-      ]);
-      addMesh(torso, trackGeom(new THREE.CylinderGeometry(0.026, 0.026, 0.028, 8)), bootMat, [
-        i * 0.072,
-        0.37,
-        -0.148,
-      ]);
-    }
-    // Heavy reinforced shoulder armor blocks
-    addOutlinedPart(
-      torso,
-      trackGeom(new THREE.BoxGeometry(0.12, 0.11, 0.19)),
-      vestMat,
-      [-0.27, 0.525, 0],
-      [0, 0, 0.24],
-    );
-    addOutlinedPart(
-      torso,
-      trackGeom(new THREE.BoxGeometry(0.12, 0.11, 0.19)),
-      vestMat,
-      [0.27, 0.525, 0],
-      [0, 0, -0.24],
-    );
-    // Radio antenna pack on back
-    addMesh(torso, trackGeom(new THREE.BoxGeometry(0.24, 0.32, 0.12)), vestMat, [0, 0.39, 0.155]);
-    addMesh(torso, trackGeom(new THREE.CylinderGeometry(0.008, 0.01, 0.42, 6)), bootMat, [0.09, 0.68, 0.18]);
-  } else if (agentId === 'chamber') {
-    // Sharp aristocratic swept-back brunette hair with sculpted side-parted pompadour wave
-    addOutlinedPart(
-      head,
-      trackGeom(new THREE.SphereGeometry(0.14, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.6)),
-      hairMat,
-      [0, 0.23, 0.012],
-      [-0.1, 0, 0],
-      [0.94, 1.06, 0.98],
-    );
-    addMesh(
-      head,
-      trackGeom(new THREE.BoxGeometry(0.135, 0.052, 0.165)),
-      hairMat,
-      [-0.018, 0.335, -0.018],
-      [-0.16, 0.06, 0.14],
-    );
-    // Signature golden rectangular wireframe eyeglasses perched on nose bridge!
-    const lensMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xfef3c7,
-        emissive: 0xfacc15,
-        emissiveIntensity: 0.45,
-        transparent: true,
-        opacity: 0.42,
-        roughness: 0.1,
-        metalness: 0.85,
-      }),
-    );
-    addMesh(head, trackGeom(new THREE.BoxGeometry(0.048, 0.026, 0.008)), accentMat, [-0.042, 0.205, -0.126]);
-    addMesh(head, trackGeom(new THREE.BoxGeometry(0.048, 0.026, 0.008)), accentMat, [0.042, 0.205, -0.126]);
-    addMesh(head, trackGeom(new THREE.BoxGeometry(0.04, 0.018, 0.01)), lensMat, [-0.042, 0.205, -0.127]);
-    addMesh(head, trackGeom(new THREE.BoxGeometry(0.04, 0.018, 0.01)), lensMat, [0.042, 0.205, -0.127]);
-    addMesh(head, trackGeom(new THREE.BoxGeometry(0.03, 0.006, 0.008)), accentMat, [0, 0.21, -0.128]);
-    // Metallic gold geometric facial circuit markings on cheek & neck
-    addMesh(
-      head,
-      trackGeom(new THREE.BoxGeometry(0.008, 0.055, 0.01)),
-      glowMat,
-      [0.088, 0.165, -0.082],
-      [0, -0.5, 0.25],
-      [1, 1, 1],
-      false,
-    );
-    // Tailored ivory dress shirt front, popped navy blazer collar & golden silk necktie!
-    addMesh(torso, trackGeom(new THREE.BoxGeometry(0.13, 0.34, 0.026)), vestMat, [0, 0.42, -0.135]);
-    addMesh(
-      torso,
-      trackGeom(new THREE.ConeGeometry(0.032, 0.26, 4)),
-      accentMat,
-      [0, 0.39, -0.149],
-      [Math.PI, 0, 0],
-    );
-    // Tailored gold blazer lapel trim + aristocratic coat tails
-    addMesh(
-      torso,
-      trackGeom(new THREE.BoxGeometry(0.028, 0.34, 0.028)),
-      trimMat,
-      [-0.072, 0.43, -0.14],
-      [0, 0, -0.18],
-    );
-    addMesh(
-      torso,
-      trackGeom(new THREE.BoxGeometry(0.028, 0.34, 0.028)),
-      trimMat,
-      [0.072, 0.43, -0.14],
-      [0, 0, 0.18],
-    );
-    addMesh(
-      torso,
-      trackGeom(new THREE.ConeGeometry(0.18, 0.52, 5)),
-      jacketMat,
-      [0, -0.11, 0.125],
-      [Math.PI + 0.12, 0, 0],
-      [1.08, 1.0, 0.24],
-    );
-  }
+  const seal = trackGeom(new THREE.OctahedronGeometry(0.032));
+  addMesh(head, seal, accentMat, [0, 0.279, -0.119], [0, 0, 0], [0.72, 1.1, 0.5]);
+  addMesh(head, seal, accentMat, [0, 0.221, 0.143], [0, 0, 0], [1, 1.7, 0.48]);
 
   // ---- ARTICULATED 2-SEGMENT ARMS IN GENUINE TWO-HANDED TACTICAL SHOOTER STANCE ----
   const rightShoulder = new THREE.Group();
@@ -1709,21 +1051,6 @@ export function createAgentRig(
         leftUpperArm.rotation.set(0.75, 0.42, 0.22);
         leftForearm.rotation.set(0.88, 0.42, -0.26);
         weaponPivot.rotation.set(clampedPitch * 0.82, 0, 0);
-      }
-
-      // Orbiting Sage waist Radianite orbs
-      for (let i = 0; i < floatingOrbs.length; i++) {
-        const orb = floatingOrbs[i];
-        if (orb) {
-          const angle = timeSec * 1.15 + (i / floatingOrbs.length) * Math.PI * 2;
-          orb.position.set(
-            Math.cos(angle) * 0.34,
-            0.12 + Math.sin(timeSec * 3.2 + i * 2.1) * 0.055,
-            Math.sin(angle) * 0.24,
-          );
-          orb.rotation.y += dt * 2.4;
-          orb.rotation.x += dt * 1.3;
-        }
       }
 
       if (allyChevron) {

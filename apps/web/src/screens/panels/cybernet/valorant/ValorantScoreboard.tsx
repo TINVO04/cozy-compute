@@ -172,7 +172,7 @@ export function ValorantScoreboard({
     <div
       className="val-scoreboard-overlay"
       role="dialog"
-      aria-label={isMatchEnd ? 'Tổng kết trận đấu VALORANT' : 'Bảng điểm trận đấu VALORANT'}
+      aria-label={isMatchEnd ? 'Tổng kết trận đấu CyberNet FPS' : 'Bảng điểm trận đấu CyberNet FPS'}
       onClick={(e) => {
         if (!isMatchEnd && e.target === e.currentTarget && onClose) onClose();
       }}
@@ -181,7 +181,7 @@ export function ValorantScoreboard({
         {/* Header */}
         <div className="val-sb-header">
           <div>
-            <div className="val-brand-kicker">ASCENT BIÊN HÒA · VÒNG {snapshot.roundNumber}</div>
+            <div className="val-brand-kicker">CYBERNET FPS BIÊN HÒA · VÒNG {snapshot.roundNumber}</div>
             <h3
               className="val-brand-title"
               style={{

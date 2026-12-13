@@ -307,14 +307,14 @@ export class ValorantViewmodelRig {
     this.camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.02, 12);
 
     // Rich golden-hour Ascent viewmodel 3-point lighting
-    const hemi = new THREE.HemisphereLight(0xbce0ff, 0x9b7e5c, 1.04);
+    const hemi = new THREE.HemisphereLight(0xe0efff, 0xf2cab2, 2.35);
     this.scene.add(hemi);
 
     this.sunLight = new THREE.DirectionalLight(0xfff1d6, 1.7);
     this.sunLight.position.set(2.4, 3.4, 1.8);
     this.scene.add(this.sunLight);
 
-    const rimLight = new THREE.DirectionalLight(0x7cc4ff, 0.78);
+    const rimLight = new THREE.DirectionalLight(0x91ceff, 1.8);
     rimLight.position.set(-2.6, 1.4, -1.6);
     this.scene.add(rimLight);
 
@@ -489,6 +489,8 @@ export class ValorantViewmodelRig {
 
   private makeMat(params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
     const m = new THREE.MeshStandardMaterial(params);
+    // The foreground scene has no environment map. Keep some diffuse response in the shade.
+    m.metalness = Math.min(m.metalness, 0.52);
     this.disposableMaterials.add(m);
     return m;
   }
