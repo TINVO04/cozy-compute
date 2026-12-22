@@ -132,9 +132,9 @@ export function coneHat() {
 
 /** World → camera. The camera sits slightly above, like every LPC sheet. Directions: 0 S, 1 W, 2 E, 3 N. */
 const TILT = 0.12;
-export function camera(dir) {
-  const c = cos(TILT);
-  const s = sin(TILT);
+export function camera(dir, tilt = TILT) {
+  const c = cos(tilt);
+  const s = sin(tilt);
   // screen x, depth axis (towards the viewer) in the horizontal plane
   const [rx, rz, dx, dz] = [
     [1, 0, 0, 1],

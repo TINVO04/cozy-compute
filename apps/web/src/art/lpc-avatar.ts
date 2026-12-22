@@ -18,6 +18,7 @@ import {
   defaultLpcHead,
   isShieldId,
   lpcAnimRow,
+  normalizeRodId,
   lpcWeaponForSword,
   resolveAttackSheet,
   wornLayersForSlot,
@@ -31,6 +32,7 @@ import {
 } from '@cozy/game-data';
 import type Phaser from 'phaser';
 import { dyePixels, hexToRgb, type DyeMode } from './lpc-dye';
+import { dyeHeldRod } from './slung-rod';
 import { drawChibiFaceAccessory } from './chibi';
 
 export const LPC_CELL = 64;
@@ -2407,6 +2409,11 @@ export function lpcGenderSquatFrameIndex(body: LpcBody | undefined, dir: number,
 const bakes = new WeakMap<object, Promise<void>>();
 
 /** Resolves once `key` holds its art. Synchronous (chibi) and unknown textures resolve at once. */
+/** The unfinished paint job of an atlas, or undefined once its pixels are there. */
+export function lpcPaintPending(scene: Phaser.Scene, key: string): Promise<void> | undefined {
+  return bakes.get(scene.textures.get(key)?.getSourceImage?.());
+}
+
 export function whenLpcTexturePainted(scene: Phaser.Scene, key: string): Promise<void> {
   return bakes.get(scene.textures.get(key).getSourceImage()) ?? Promise.resolve();
 }
@@ -2520,6 +2527,7 @@ function bakeLpcTexture(
     }
   })();
   bakes.set(canvas, painted);
+  void painted.then(() => bakes.delete(canvas));
 }
 
 /**
@@ -2674,6 +2682,19 @@ export function fishingTipOffset(frame: number) {
   return tip ? { x: tip[0], y: tip[1] + seatDrop(row) + 8 } : null;
 }
 
+/** One plane of the pack's fishing rod in the colours of the equipped rod. */
+function rodInHand(plane: HTMLImageElement, rodId: string): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = plane.width;
+  canvas.height = plane.height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(plane, 0, 0);
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  dyeHeldRod(pixels.data, canvas.width, LPC_FISHING_ROD_ANIM.frameSize, rodId);
+  ctx.putImageData(pixels, 0, 0);
+  return canvas;
+}
+
 export async function paintFishingAtlas(
   ctx: CanvasRenderingContext2D,
   a: Appearance,
@@ -2687,7 +2708,9 @@ export async function paintFishingAtlas(
   const bg = rod?.paths[body],
     fg = rod?.paths2?.[body];
   if (!bg || !fg) throw Error('Missing fishing planes: ' + itemId);
-  const [back, front] = await Promise.all([bg, fg].map((p) => loadImage('/lpc-pack/' + p + '.png')));
+  const [back, front] = (await Promise.all([bg, fg].map((p) => loadImage('/lpc-pack/' + p + '.png')))).map(
+    (plane) => (a.rod ? rodInHand(plane, normalizeRodId(a.rod)) : plane),
+  );
   const entries = buildLpcEntries(a, byId, { includeBack: false }).filter((e) => !e.held);
   const face = bespokeFaceAccessory(a.face);
   const accessory =

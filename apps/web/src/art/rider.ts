@@ -1,10 +1,16 @@
 import { SKIN_TONES, TOP_COLORS, vehicleById, type Appearance } from '@cozy/game-data';
 import type Phaser from 'phaser';
-import { appearanceKey, drawAvatar, type Dir } from './avatar';
+import { appearanceKey, avatarTextureKey, drawAvatar, type Dir } from './avatar';
 import { drawChibiAvatar, type RidingStyle } from './chibi';
 import { PixelGrid, shade } from './pixel';
 import { vehicleCanvas } from './vehicle';
-import { LPC_FRAME_H, LPC_TEXTURE_BLOCKS, WHEELCHAIR_SIT_COLUMN, POWER_SQUAT_SIT_COLUMN } from './lpc-avatar';
+import {
+  LPC_FRAME_H,
+  LPC_TEXTURE_BLOCKS,
+  POWER_SQUAT_SIT_COLUMN,
+  WHEELCHAIR_SIT_COLUMN,
+  lpcPaintPending,
+} from './lpc-avatar';
 
 export type { RidingStyle };
 
@@ -303,69 +309,77 @@ export function ensureRiddenVehicleTexture(
   frame: number,
 ) {
   const key = `rider:${appearanceKey(a)}:${id}:${dir}:${frame}`;
-  if (!scene.textures.exists(key)) {
-    const canvas = riddenVehicleCanvas(a, id, dir, frame);
-    if (a.lpc && scene.textures?.exists?.('av:' + appearanceKey(a))) {
-      try {
-        // Task 52 — a rider on a vehicle presents zero weapons: the `sit` cell is read from the
-        // pre-baked weaponless twin instead of the weapon-baring base atlas (identical layout).
-        const weaponlessKey = 'av:' + appearanceKey(a) + '#b';
-        const atlasKey = scene.textures.exists(weaponlessKey) ? weaponlessKey : 'av:' + appearanceKey(a);
-        const avTex = scene.textures.get(atlasKey);
-        const src = avTex?.getSourceImage?.() as HTMLCanvasElement | HTMLImageElement | undefined;
-        if (src) {
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            const style = ridingStyle(id);
-            const side = dir === 1 || dir === 2;
-            const bounce = side ? [0, 1, 0, -1][frame % 4]! : 0;
-            let cx = 24;
-            if (dir === 1) {
-              cx = style === 'sport' ? 28 : style === 'cruiser' ? 27.5 : 27;
-            } else if (dir === 2) {
-              cx = style === 'sport' ? 20 : style === 'cruiser' ? 20.5 : 21;
-            }
-            const cy = (style === 'cruiser' ? 36 : style === 'sport' ? 33.5 : 34) + bounce;
-            const s = 0.52;
-            const dw = 64 * s;
-            const dh = LPC_FRAME_H * s;
-            const dx = cx - 32 * s;
-            const dy = cy - 44 * s;
-            const sitBlock = LPC_TEXTURE_BLOCKS.find((b) => b.anim === 'sit');
-            // Task 33 v2 — posture comes straight from the pack's `sit` sheet; no procedural limbs
-            // are ever painted. Front/back (dir 0/3) pin the knees-apart power-squat column so the
-            // rider straddles the tank with the forearms braced toward the controls, instead of the
-            // knees-together chair perch that read as a schoolgirl. Profile (dir 1/2) keeps the
-            // side-sit column and leans the torso forward by bike ergonomics with a pure per-row
-            // shear of the same authentic cell (crown shifts most, hips and legs stay planted).
-            const sitColumn = side ? RIDER_SIDE_SIT_COLUMN : POWER_SQUAT_SIT_COLUMN;
-            const srcX = sitBlock && src.width >= sitBlock.x + 64 ? sitBlock.x + sitColumn * 64 : 0;
-            const srcY = dir * LPC_FRAME_H;
-            const lean = side && sitBlock ? riderTorsoLean(id) : 0;
-            if (lean <= 0) {
-              ctx.drawImage(src, srcX, srcY, 64, LPC_FRAME_H, dx, dy, dw, dh);
-            } else {
-              const facing = dir === 1 ? -1 : 1;
-              for (let top = 0; top < LPC_FRAME_H; top += RIDER_SHEAR_BAND) {
-                const h = Math.min(RIDER_SHEAR_BAND, LPC_FRAME_H - top);
-                const mid = top + h / 2;
-                // Shear ramp runs crown→hip and clamps at the crown, so rows above the head keep
-                // the max offset instead of tearing away from the shoulders.
-                const t = Math.min(
-                  1,
-                  (RIDER_SIDE_HIP_ROW - mid) / (RIDER_SIDE_HIP_ROW - RIDER_SIDE_CROWN_ROW),
-                );
-                const shiftPx = mid < RIDER_SIDE_HIP_ROW ? Math.round(lean * t * s) * facing : 0;
-                ctx.drawImage(src, srcX, srcY + top, 64, h, dx + shiftPx, dy + top * s, dw, h * s);
-              }
-            }
-          }
-        }
-      } catch {
-        /* fallback to clean vehicle texture */
-      }
-    }
-    scene.textures.addCanvas(key, canvas);
-  }
+  if (scene.textures.exists(key)) return key;
+  const canvas = riddenVehicleCanvas(a, id, dir, frame);
+  const texture = scene.textures.addCanvas(key, canvas);
+  const atlasKey = avatarTextureKey(a);
+  if (!a.lpc || !scene.textures.exists(atlasKey)) return key;
+  // A rider presents zero weapons, so the seat pose comes from the weaponless twin of the atlas.
+  const source = scene.textures.exists(atlasKey + '#b') ? atlasKey + '#b' : atlasKey;
+  const seat = () => {
+    const src = scene.textures.get(source)?.getSourceImage?.() as HTMLCanvasElement | undefined;
+    const ctx = canvas.getContext('2d');
+    if (src && ctx) seatLpcRider(ctx, src, id, dir, frame);
+  };
+  // Composites are cached for good: taken from an atlas still being painted, the rider would stay
+  // invisible until the next change of clothes.
+  const pending = lpcPaintPending(scene, source);
+  if (!pending) seat();
+  else
+    void pending.then(() => {
+      if (!scene.textures?.exists(key)) return;
+      seat();
+      texture?.refresh();
+    });
   return key;
+}
+
+/** Copies the seated pose out of the avatar atlas onto the saddle. */
+function seatLpcRider(
+  ctx: CanvasRenderingContext2D,
+  src: HTMLCanvasElement,
+  id: string,
+  dir: Dir,
+  frame: number,
+) {
+  const style = ridingStyle(id);
+  const side = dir === 1 || dir === 2;
+  const bounce = side ? [0, 1, 0, -1][frame % 4]! : 0;
+  let cx = 24;
+  if (dir === 1) {
+    cx = style === 'sport' ? 28 : style === 'cruiser' ? 27.5 : 27;
+  } else if (dir === 2) {
+    cx = style === 'sport' ? 20 : style === 'cruiser' ? 20.5 : 21;
+  }
+  const cy = (style === 'cruiser' ? 36 : style === 'sport' ? 33.5 : 34) + bounce;
+  const s = 0.52;
+  const dw = 64 * s;
+  const dh = LPC_FRAME_H * s;
+  const dx = cx - 32 * s;
+  const dy = cy - 44 * s;
+  const sitBlock = LPC_TEXTURE_BLOCKS.find((b) => b.anim === 'sit');
+  // Task 33 v2 — posture comes straight from the pack's `sit` sheet; no procedural limbs
+  // are ever painted. Front/back (dir 0/3) pin the knees-apart power-squat column so the
+  // rider straddles the tank with the forearms braced toward the controls, instead of the
+  // knees-together chair perch that read as a schoolgirl. Profile (dir 1/2) keeps the
+  // side-sit column and leans the torso forward by bike ergonomics with a pure per-row
+  // shear of the same authentic cell (crown shifts most, hips and legs stay planted).
+  const sitColumn = side ? RIDER_SIDE_SIT_COLUMN : POWER_SQUAT_SIT_COLUMN;
+  const srcX = sitBlock && src.width >= sitBlock.x + 64 ? sitBlock.x + sitColumn * 64 : 0;
+  const srcY = dir * LPC_FRAME_H;
+  const lean = side && sitBlock ? riderTorsoLean(id) : 0;
+  if (lean <= 0) {
+    ctx.drawImage(src, srcX, srcY, 64, LPC_FRAME_H, dx, dy, dw, dh);
+  } else {
+    const facing = dir === 1 ? -1 : 1;
+    for (let top = 0; top < LPC_FRAME_H; top += RIDER_SHEAR_BAND) {
+      const h = Math.min(RIDER_SHEAR_BAND, LPC_FRAME_H - top);
+      const mid = top + h / 2;
+      // Shear ramp runs crown→hip and clamps at the crown, so rows above the head keep
+      // the max offset instead of tearing away from the shoulders.
+      const t = Math.min(1, (RIDER_SIDE_HIP_ROW - mid) / (RIDER_SIDE_HIP_ROW - RIDER_SIDE_CROWN_ROW));
+      const shiftPx = mid < RIDER_SIDE_HIP_ROW ? Math.round(lean * t * s) * facing : 0;
+      ctx.drawImage(src, srcX, srcY + top, 64, h, dx + shiftPx, dy + top * s, dw, h * s);
+    }
+  }
 }

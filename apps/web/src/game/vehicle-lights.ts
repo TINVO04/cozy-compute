@@ -83,7 +83,7 @@ export class VehicleLights {
     this.beam
       .setPosition(frontX, frontY)
       .setRotation(angle)
-      .setAlpha(brightness)
+      .setAlpha(brightness * 0.45)
       .setScale(bicycle ? 0.65 : 1, vehicle.kind === 'car' ? 1 : 0.7);
     for (const offset of vehicle.kind === 'car' ? [-8, 8] : [0]) {
       const bx = frontX - dy * offset,

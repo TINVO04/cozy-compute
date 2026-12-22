@@ -1185,6 +1185,9 @@ export function avatarSheetKey(a: Appearance): string {
   ].join('|');
 }
 
+/** Texture key of an avatar's atlas: the one place it is spelled out. */
+export const avatarTextureKey = (a: Appearance) => 'av:' + avatarSheetKey(a);
+
 /** Sprite sheet canvas: rows = dir (down, left, right, up), cols = frame (idle, stepA, stepB). */
 export function avatarSheet(
   a: Appearance,

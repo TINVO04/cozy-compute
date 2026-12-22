@@ -17,90 +17,68 @@ describe('weaponFxColor', () => {
   });
 });
 
-interface OpCounts {
-  clear: number;
-  strokeCircle: number;
-  fillCircle: number;
-  arc: number;
-  destroyed: number;
-}
-
-/** Minimal Phaser stand-in exposing only the seams `emitSwingFx` touches, with op counters. */
+/** Minimal Phaser stand-in that records which baked sheets were played. */
 function stubScene() {
-  const ops: OpCounts = { clear: 0, strokeCircle: 0, fillCircle: 0, arc: 0, destroyed: 0 };
-  const graphics: any = {
-    setDepth: () => graphics,
-    setPosition: () => graphics,
-    clear: () => {
-      ops.clear++;
-      return graphics;
-    },
-    fillStyle: () => graphics,
-    lineStyle: () => graphics,
-    fillCircle: () => {
-      ops.fillCircle++;
-      return graphics;
-    },
-    strokeCircle: () => {
-      ops.strokeCircle++;
-      return graphics;
-    },
-    beginPath: () => graphics,
-    arc: () => {
-      ops.arc++;
-      return graphics;
-    },
-    closePath: () => graphics,
-    fillPath: () => graphics,
-    strokePath: () => graphics,
-    lineBetween: () => graphics,
-    destroy: () => {
-      ops.destroyed++;
-    },
-  };
-  const tweens: any[] = [];
+  const played: { key: string; x: number; y: number; depth: number; tint?: number; gone: boolean }[] = [];
   const scene: any = {
-    add: { graphics: () => graphics },
-    tweens: {
-      addCounter: (config: any) => {
-        tweens.push(config);
-        return config;
+    textures: { exists: () => true },
+    anims: { exists: () => false, create: () => {}, generateFrameNumbers: () => [] },
+    add: {
+      sprite: (x: number, y: number, key: string) => {
+        const entry: any = { key: key.replace('pixelfx:', ''), x, y, depth: 0, gone: false };
+        played.push(entry);
+        const sprite: any = {
+          setOrigin: () => sprite,
+          setFlipX: () => sprite,
+          setRotation: () => sprite,
+          setDepth: (d: number) => ((entry.depth = d), sprite),
+          setTint: (c: number) => ((entry.tint = c), sprite),
+          once: (_event: string, done: () => void) => ((entry.finish = done), sprite),
+          destroy: () => (entry.gone = true),
+          play: () => sprite,
+        };
+        return sprite;
       },
     },
   };
-  return { scene, ops, tweens };
+  return { scene, played: played as (typeof played)[number][] & { finish?: () => void }[] };
 }
 
-const KINDS: SwingFxKind[] = ['arc', 'crescent', 'impact', 'burst', 'spin'];
+const swing = (over: Partial<Parameters<typeof emitSwingFx>[1]> = {}) => {
+  const { scene, played } = stubScene();
+  emitSwingFx(scene, { x: 100, y: 100, dir: 2, kind: 'arc', color: 0xa855f7, ...over });
+  return played;
+};
 
 describe('emitSwingFx', () => {
-  it('paints every swing flavour and destroys its graphics on completion', () => {
-    for (const kind of KINDS) {
-      const { scene, ops, tweens } = stubScene();
-      emitSwingFx(scene, { x: 10, y: 20, dir: 2, kind, color: 0xa855f7 });
-      expect(tweens, kind).toHaveLength(1);
-      tweens[0].onUpdate({ getValue: () => 0.5 });
-      tweens[0].onComplete();
-      expect(ops.clear, kind).toBeGreaterThan(0);
-      expect(ops.destroyed, kind).toBe(1);
-    }
+  it('plays a sheet for every kind of hit and removes it afterwards', () => {
+    const kinds: SwingFxKind[] = ['arc', 'crescent', 'impact', 'burst', 'spin'];
+    expect(kinds.map((kind) => swing({ kind })[0]!.key)).toEqual([
+      'slash',
+      'slash',
+      'smash',
+      'magic',
+      'spin',
+    ]);
+    const [slash] = swing() as any[];
+    slash.finish();
+    expect(slash.gone).toBe(true);
   });
 
-  it('draws an extra shockwave ring for a heavy finisher', () => {
-    const light = stubScene();
-    const heavy = stubScene();
-    emitSwingFx(light.scene, { x: 0, y: 0, dir: 0, kind: 'impact', color: 0xffffff });
-    emitSwingFx(heavy.scene, { x: 0, y: 0, dir: 0, kind: 'impact', color: 0xffffff, heavy: true });
-    light.tweens[0].onUpdate({ getValue: () => 0.4 });
-    heavy.tweens[0].onUpdate({ getValue: () => 0.4 });
-    expect(heavy.ops.strokeCircle).toBeGreaterThan(light.ops.strokeCircle);
+  it('tints the blade with the weapon colour and lands a heavy blow with dust', () => {
+    expect(swing()[0]!.tint).toBe(0xa855f7);
+    expect(swing().map((p) => p.key)).toEqual(['slash']);
+    expect(swing({ heavy: true }).map((p) => p.key)).toEqual(['slash', 'smash']);
   });
 
-  it('accepts every facing direction without throwing', () => {
-    for (const dir of [0, 1, 2, 3, 9]) {
-      const { scene, tweens } = stubScene();
-      expect(() => emitSwingFx(scene, { x: 0, y: 0, dir, kind: 'arc', color: 0x38bdf8 })).not.toThrow();
-      expect(tweens).toHaveLength(1);
-    }
+  it('lands in front of the attacker, and passes behind them when they face away', () => {
+    const at = (dir: number) => swing({ dir, kind: 'impact' })[0]!;
+    expect(at(1).x).toBeLessThan(100);
+    expect(at(2).x).toBeGreaterThan(100);
+    expect(at(0).y).toBeGreaterThan(100);
+    expect(at(3).y).toBeLessThan(100);
+    expect(swing({ dir: 3 })[0]!.depth).toBeLessThan(100);
+    expect(swing({ dir: 0 })[0]!.depth).toBeGreaterThan(100);
+    expect(() => swing({ dir: 9 })).not.toThrow();
   });
 });

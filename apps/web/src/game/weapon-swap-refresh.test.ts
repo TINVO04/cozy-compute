@@ -163,7 +163,14 @@ describe('Task 67 — weapon swap refreshes the avatar mid-combat', () => {
         create: vi.fn(),
       },
       add: {
-        sprite: vi.fn(() => mockSprite),
+        // The avatar asks for its own sheet; baked effects are separate throwaway sprites.
+        sprite: vi.fn((_x: number, _y: number, key: string) => {
+          if (!key.startsWith('pixelfx:')) return mockSprite;
+          const fx: any = {};
+          for (const m of ['setOrigin', 'setDepth', 'setFlipX', 'setRotation', 'setTint', 'once', 'play'])
+            fx[m] = () => fx;
+          return fx;
+        }),
         ellipse: vi.fn(() => ({
           setScale: vi.fn().mockReturnThis(),
           setAlpha: vi.fn().mockReturnThis(),

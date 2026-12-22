@@ -14,7 +14,7 @@ function drawSparkleStar(
   ctx.save();
   if (glowColor) {
     ctx.shadowColor = glowColor;
-    ctx.shadowBlur = size * 2.5;
+    ctx.shadowBlur = size * 1.2;
   }
   ctx.fillStyle = color;
   ctx.beginPath();
@@ -65,7 +65,7 @@ function drawGlintCross(
 function drawAngelWingFront(ctx: CanvasRenderingContext2D) {
   ctx.save();
   ctx.shadowColor = 'rgba(250, 204, 21, 0.75)';
-  ctx.shadowBlur = 12;
+  ctx.shadowBlur = 4;
 
   const grad = ctx.createLinearGradient(56, 8, 12, 54);
   grad.addColorStop(0, '#ffffff');
@@ -137,7 +137,7 @@ function drawAngelWingFront(ctx: CanvasRenderingContext2D) {
 function drawAngelWingProfile(ctx: CanvasRenderingContext2D) {
   ctx.save();
   ctx.shadowColor = 'rgba(250, 204, 21, 0.75)';
-  ctx.shadowBlur = 12;
+  ctx.shadowBlur = 4;
 
   const grad = ctx.createLinearGradient(8, 8, 54, 52);
   grad.addColorStop(0, '#ffffff');
@@ -198,7 +198,7 @@ function drawAngelWingProfile(ctx: CanvasRenderingContext2D) {
 function drawFairyWingFront(ctx: CanvasRenderingContext2D) {
   ctx.save();
   ctx.shadowColor = 'rgba(244, 114, 182, 0.65)';
-  ctx.shadowBlur = 12;
+  ctx.shadowBlur = 4;
 
   // Forewing
   const gradUpper = ctx.createLinearGradient(56, 8, 14, 40);
@@ -255,7 +255,7 @@ function drawFairyWingFront(ctx: CanvasRenderingContext2D) {
 function drawFairyWingProfile(ctx: CanvasRenderingContext2D) {
   ctx.save();
   ctx.shadowColor = 'rgba(244, 114, 182, 0.65)';
-  ctx.shadowBlur = 12;
+  ctx.shadowBlur = 4;
 
   const gradUpper = ctx.createLinearGradient(8, 8, 52, 42);
   gradUpper.addColorStop(0, 'rgba(103, 232, 249, 0.9)');
@@ -298,7 +298,7 @@ function drawFairyWingProfile(ctx: CanvasRenderingContext2D) {
 function drawCyberWingFront(ctx: CanvasRenderingContext2D) {
   ctx.save();
   ctx.shadowColor = '#06b6d4';
-  ctx.shadowBlur = 14;
+  ctx.shadowBlur = 4;
 
   // Carbon pylon
   ctx.fillStyle = '#0f172a';
@@ -380,7 +380,7 @@ function drawCyberWingFront(ctx: CanvasRenderingContext2D) {
 function drawCyberWingProfile(ctx: CanvasRenderingContext2D) {
   ctx.save();
   ctx.shadowColor = '#06b6d4';
-  ctx.shadowBlur = 14;
+  ctx.shadowBlur = 4;
 
   ctx.fillStyle = '#0f172a';
   ctx.strokeStyle = '#38bdf8';
@@ -456,7 +456,7 @@ function drawCyberWingProfile(ctx: CanvasRenderingContext2D) {
 function drawDemonWingFront(ctx: CanvasRenderingContext2D) {
   ctx.save();
   ctx.shadowColor = '#9333ea';
-  ctx.shadowBlur = 14;
+  ctx.shadowBlur = 4;
 
   const grad = ctx.createLinearGradient(56, 12, 14, 52);
   grad.addColorStop(0, '#180828');
@@ -539,7 +539,7 @@ function drawDemonWingFront(ctx: CanvasRenderingContext2D) {
 function drawDemonWingProfile(ctx: CanvasRenderingContext2D) {
   ctx.save();
   ctx.shadowColor = '#9333ea';
-  ctx.shadowBlur = 14;
+  ctx.shadowBlur = 4;
 
   const grad = ctx.createLinearGradient(8, 12, 52, 50);
   grad.addColorStop(0, '#180828');

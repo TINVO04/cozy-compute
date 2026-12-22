@@ -111,6 +111,8 @@ import { PlayerLayer } from './players';
 import { InWorldFishingController, InWorldMythicBossRenderer, type RoomMythicBossSnapshot } from './fishing';
 import type { FishingClip } from '../art/lpc-avatar';
 import { TOWN_RESTROOM, ToiletSystem, restroomBusy } from './toilet';
+import { preloadToilet } from '../art/toilet';
+import { preloadPixelFx } from './pixel-fx';
 import { RiverSurface } from './river-surface';
 import { BridgeTraffic } from './bridge-traffic';
 import { RiverVesselTraffic } from './river-vessel-traffic';
@@ -189,7 +191,7 @@ export abstract class WorldScene extends Phaser.Scene {
   };
 
   preload() {
-    // Subclasses that display boats (TownScene, OceanScene) override preload().
+    preloadPixelFx(this);
   }
 
   protected getSelfPosition(): { x: number; y: number } | null {
@@ -862,6 +864,7 @@ export class TownScene extends WorldScene {
   override preload() {
     super.preload();
     preloadBoatTextures(this);
+    preloadToilet(this);
   }
   /** Task 35 — the town's public restroom (two porcelain stalls south of the plaza). */
   private restroom: ToiletSystem | null = null;

@@ -1629,7 +1629,7 @@ export function BackpackPanel({
                       <div
                         key={def.key}
                         style={{
-                          background: filled ? 'rgba(56, 189, 248, 0.08)' : 'rgba(0, 0, 0, 0.15)',
+                          background: filled ? 'rgba(56, 189, 248, 0.08)' : 'var(--surface-2)',
                           border: filled ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid var(--border)',
                           borderRadius: 8,
                           padding: '6px 4px',
@@ -1967,7 +1967,7 @@ export function BackpackPanel({
                               fontWeight: 700,
                               padding: '2px 6px',
                               zIndex: 3,
-                              background: 'rgba(15, 23, 42, 0.85)',
+                              background: 'var(--surface)',
                               color: rarityColor,
                               border: `1px solid ${rarityColor}66`,
                             }}
@@ -2080,7 +2080,7 @@ export function BackpackPanel({
                               fontWeight: 700,
                               padding: '2px 6px',
                               zIndex: 3,
-                              background: 'rgba(15, 23, 42, 0.85)',
+                              background: 'var(--surface)',
                               color: lpcRarityColor,
                               border: `1px solid ${lpcRarityColor}66`,
                             }}
@@ -2109,8 +2109,9 @@ export function BackpackPanel({
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              background: 'rgba(0, 0, 0, 0.25)',
-                              borderRadius: 8,
+                              background: 'var(--surface-2)',
+                              border: '1px solid var(--line)',
+                              borderRadius: 10,
                               overflow: 'hidden',
                             }}
                           >

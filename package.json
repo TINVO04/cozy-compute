@@ -9,6 +9,8 @@
   },
   "scripts": {
     "avatar:audit": "tsx tools/avatar-audit.mjs",
+    "props:toilet": "node tools/props/toilet.mjs",
+    "fx:bake": "node tools/pixelfx-bake.mjs",
     "lpc:hero": "tsx tools/lpc-hero/sheets.mjs",
     "lpc:audit": "tsx tools/lpc-motion-audit.mjs",
     "deps:up": "docker compose up -d postgres redis litellm mock-upstream",

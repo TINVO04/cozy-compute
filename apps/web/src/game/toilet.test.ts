@@ -54,6 +54,7 @@ function sceneStub() {
   const scene = {
     add: {
       image: vi.fn(chainable),
+      sprite: vi.fn(chainable),
       text: vi.fn(chainable),
       graphics: vi.fn(chainable),
       tileSprite: vi.fn(chainable),
@@ -62,8 +63,9 @@ function sceneStub() {
       rectangle: vi.fn(chainable),
     },
     tweens: { add: vi.fn() },
+    anims: { exists: () => true },
     textures: {
-      keys: new Set<string>(),
+      keys: new Set<string>(['restroom:toilet', 'pixelfx:splash']),
       exists(this: { keys: Set<string> }, key: string) {
         return this.keys.has(key);
       },
@@ -265,7 +267,11 @@ describe('ToiletSystem visit sequence (Task 35)', () => {
     expect(seated).toEqual([true, false]);
     expect(glides.at(-1)).toEqual({ from: toiletSitPoint(seat), to: standing, ms: TOILET_SEAT_GLIDE_MS });
     expect(useUi.getState().toasts.some((t) => t.title === TOILET_RELIEF_MESSAGE)).toBe(true);
-    expect(scene.tweens.add).toHaveBeenCalled();
+    // The bowl whirls and the splash plays: two sprites, the toilet and the effect.
+    expect(scene.add.sprite.mock.calls.map((c) => (c as unknown[])[2])).toEqual([
+      'restroom:toilet',
+      'pixelfx:splash',
+    ]);
     system.destroy();
   });
 
@@ -280,11 +286,11 @@ describe('ToiletSystem visit sequence (Task 35)', () => {
 
   it('never draws any part of the toilet over the sitter', () => {
     const { scene } = makeSystem();
-    const depths = scene.add.image.mock.results.flatMap((r) =>
+    const depths = scene.add.sprite.mock.results.flatMap((r) =>
       (r.value.setOrigin.mock.results[0].value.setDepth.mock.calls as number[][]).map((c) => c[0]!),
     );
-    expect(depths).toHaveLength(2);
-    // An avatar's depth is its own feet, so both halves have to sort below the sitting point.
+    expect(depths).toHaveLength(1);
+    // An avatar's depth is its own feet, so the toilet has to sort below the sitting point.
     for (const depth of depths) expect(depth).toBeLessThan(toiletSitPoint(seat).y);
   });
 

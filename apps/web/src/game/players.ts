@@ -37,6 +37,7 @@ import Phaser from 'phaser';
 import { avatarFeetOffset, ensureAvatarTexture, ensureAvatarWeaponlessTexture } from './avatars';
 import { spawnFootstepDust, spawnWaterWake } from './atmosphere';
 
+import { ensureSlungRodTexture } from '../art/slung-rod';
 import { ensureVehicleTexture } from '../art/vehicle';
 import { ensureRiddenVehicleTexture } from '../art/rider';
 import { AV_FRAME_W, AV_H, AV_SCALE, type Dir } from '../art/avatar';
@@ -95,6 +96,10 @@ import {
   type PeerPositionRef,
   type ViewportRect,
 } from './crowd-lod';
+
+const LPC_SHADOW_Y = -5;
+/** Star size drawn at full texture scale; larger numbers make every worn sparkle smaller. */
+const STAR_SIZE = 7;
 
 /** Pre-baked tiny white textures tinted via Image.setTint so sparkles, halos & motes batch into 1 WebGL draw call. */
 function ensureSharedAvatarVfxTextures(scene: Phaser.Scene): boolean {
@@ -445,7 +450,7 @@ export class Avatar {
   private trophyTexKey: string | null = null;
   public heldFish: { speciesId: string; sizeCm: number } | null = null;
   rodGlowContainer: Phaser.GameObjects.Container | null = null;
-  private rodGfx: Phaser.GameObjects.Graphics | null = null;
+  private rodGfx: Phaser.GameObjects.Image | null = null;
   private rodTipSparkle: Phaser.GameObjects.Graphics | null = null;
   private lastRodDir = -1;
   rodTweens: Phaser.Tweens.Tween[] = [];
@@ -1105,7 +1110,7 @@ export class Avatar {
     const addSparkleStar = (relX: number, relY: number, color: number, size: number, delayMs: number) => {
       const initialX = this.dir === 1 ? -relX : relX;
       let spk: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
-      const baseScale = hasBatchedVfx ? size / 4.5 : 1;
+      const baseScale = hasBatchedVfx ? size / STAR_SIZE : 1;
       if (hasBatchedVfx) {
         const img = this.scene.add.image(initialX, relY, 'vfx:sparkle_star');
         img.setBlendMode(Phaser.BlendModes.ADD);
@@ -1491,7 +1496,7 @@ export class Avatar {
     this.rodGlowContainer = this.scene.add.container(0, this.boatSeatOffsetY);
     this.container.add(this.rodGlowContainer);
 
-    this.rodGfx = this.scene.add.graphics();
+    this.rodGfx = this.scene.add.image(0, 0, '__DEFAULT').setOrigin(0);
     this.rodGlowContainer.add(this.rodGfx);
 
     const normId = normalizeRodId(rodId);
@@ -1516,91 +1521,34 @@ export class Avatar {
     }
     this.rodGlowContainer.setVisible(true);
 
-    // 1. Z-Order: the held rod must always stay visible. Facing away (dir 3) it is slung over the
-    // back; facing front/sideways (dir 0/1/2) it is held out from the hand, so it draws over the
-    // torso instead of hiding behind it. Only the ground shadow stays at the very back.
+    // The rod is slung across the back: in front of the body only when the back faces the camera.
+    if (this.dir === 3) this.container.bringToTop(this.rodGlowContainer);
+    else this.container.sendToBack(this.rodGlowContainer);
     this.container.sendToBack(this.shadow);
-    this.container.bringToTop(this.rodGlowContainer);
     if (this.status) this.container.bringToTop(this.status);
     if (this.bubble) this.container.bringToTop(this.bubble);
     if (this.emote) this.container.bringToTop(this.emote);
     this.container.bringToTop(this.label);
 
-    // 2. Hình học cần theo hướng dir
     if (this.lastRodDir === this.dir) return;
     this.lastRodDir = this.dir;
 
     const rodId = this.appearance.rod;
     if (!rodId) return;
-    const normId = normalizeRodId(rodId);
-    const shared = getRodVisualColors(normId);
-    const vis = {
-      body: hexToRgbNumber(shared.body),
-      wrap: hexToRgbNumber(shared.accent),
-      glow: shared.glow ? hexToRgbNumber(shared.glow) : null,
-    };
-
-    const rodGfx = this.rodGfx;
-    rodGfx.clear();
-
-    // Held-rod geometry: grip at the hand/waist, tip out past the shoulder. Front and side views
-    // angle the rod OUTWARD so the shaft, grip, rings and glowing tip extend past the silhouette;
-    // the back view keeps the classic slung-across-the-back diagonal.
-    let startX = 12;
-    let endX = 26;
-    let startY = -20;
-    let endY = -62;
-
-    if (this.dir === 1) {
-      // Quay trái: cần cầm ở tay trái, chếch ra ngoài bên trái.
-      startX = -12;
-      endX = -26;
-    } else if (this.dir === 2) {
-      // Quay phải: cần cầm ở tay phải, chếch ra ngoài bên phải.
-      startX = 12;
-      endX = 26;
-    } else if (this.dir === 3) {
-      // Quay lên (nhìn lưng): chéo từ hông trái sang vai phải.
-      startX = -7;
-      endX = 9;
-      startY = -22;
-      endY = -56;
-    }
-    // dir 0 (nhìn trước) dùng cần chếch ra ngoài bên phải đã đặt ở trên.
-
-    // Handle / grip (phần tay cầm ở hông)
-    rodGfx.lineStyle(3, 0x1e293b, 1);
-    rodGfx.lineBetween(startX, startY, startX + (endX - startX) * 0.25, startY + (endY - startY) * 0.25);
-
-    // Rod shaft
-    rodGfx.lineStyle(2, vis.body, 1);
-    rodGfx.lineBetween(startX + (endX - startX) * 0.25, startY + (endY - startY) * 0.25, endX, endY);
-
-    // Guide thread wrapping
-    const rdx = endX - startX;
-    const rdy = endY - startY;
-    const rlen = Math.hypot(rdx, rdy) || 1;
-    const rnx = -rdy / rlen;
-    const rny = rdx / rlen;
-    rodGfx.lineStyle(1.2, vis.wrap, 0.9);
-    for (const p of [0.5, 0.75]) {
-      const gx = startX + rdx * p;
-      const gy = startY + rdy * p;
-      rodGfx.lineBetween(gx - rnx * 1.4, gy - rny * 1.4, gx + rnx * 1.4, gy + rny * 1.4);
-    }
-
-    // Tip eyelet
-    rodGfx.fillStyle(vis.glow ?? 0xffffff, 1);
-    rodGfx.fillCircle(endX, endY, 1.2);
+    const { glow } = getRodVisualColors(normalizeRodId(rodId));
+    const vis = { glow: glow ? hexToRgbNumber(glow) : null };
+    const rod = ensureSlungRodTexture(this.scene, normalizeRodId(rodId), this.dir);
+    this.rodGfx.setTexture(rod.key).setPosition(rod.x, rod.y);
+    const { tipX: endX, tipY: endY } = rod;
 
     // Aura sparkle tween cho enchanted rods
     if (this.rodTipSparkle && vis.glow !== null) {
       this.rodTipSparkle.clear();
       this.rodTipSparkle.setPosition(endX, endY);
-      this.rodTipSparkle.fillStyle(vis.glow, 0.9);
-      this.rodTipSparkle.fillCircle(0, 0, 3.5);
+      this.rodTipSparkle.fillStyle(vis.glow, 0.55);
+      this.rodTipSparkle.fillCircle(0, 0, 1.6);
       this.rodTipSparkle.fillStyle(0xffffff, 1);
-      this.rodTipSparkle.fillCircle(0, 0, 1.4);
+      this.rodTipSparkle.fillCircle(0, 0, 0.8);
       if (!useUi.getState().reducedMotion && this.rodTweens.length === 0) {
         const tw = this.scene.tweens.add({
           targets: this.rodTipSparkle,
@@ -1782,14 +1730,14 @@ export class Avatar {
     }
   }
 
+  /** Height of worn effects in the saddle; LPC riders sit lower than the chibi does. */
+  private riderFxY(): number {
+    return this.isLpc ? -24 : -34;
+  }
+
   updateBackFacing() {
     const isLeft = this.dir === 1;
     const isRight = this.dir === 2;
-
-    if (this.rodGlowContainer && this.rodGlowContainer.list.length > 0) {
-      const tipObj = this.rodGlowContainer.list[0] as Phaser.GameObjects.Graphics;
-      tipObj.x = isLeft ? -8 : 8;
-    }
 
     if (!this.backGlowContainer) return;
     const def = vehicleById(this.vehicle);
@@ -1799,7 +1747,7 @@ export class Avatar {
     const riding = driving && (kind === 'bicycle' || kind === 'motorcycle');
 
     const relX = riding ? (isLeft ? 9 : isRight ? -9 : 0) : isLeft ? 10 : isRight ? -10 : 0;
-    const relY = riding ? -34 : this.sprite ? this.sprite.y + 4 : this.baseSpriteY + 4;
+    const relY = riding ? this.riderFxY() : this.sprite ? this.sprite.y + 4 : this.baseSpriteY + 4;
     this.backGlowContainer.setPosition(relX, relY);
 
     if (this.flatWingFx) this.flatWingFx.visible = !isLeft && !isRight;
@@ -2005,9 +1953,8 @@ export class Avatar {
       if (hasBatchedVfx) {
         spk = this.scene.add
           .image(0, 0, 'vfx:sparkle_star')
-          .setBlendMode(Phaser.BlendModes.ADD)
           .setTint(color)
-          .setScale(size / 4.5);
+          .setScale(size / STAR_SIZE);
       } else {
         const g = this.scene.add.graphics();
         g.setBlendMode(Phaser.BlendModes.ADD);
@@ -2040,14 +1987,14 @@ export class Avatar {
       this.attachBodyFx(spk, typeof at === 'function' ? at : () => at);
 
       if (!reducedMotion) {
-        const baseScale = hasBatchedVfx ? size / 4.5 : 1;
+        const baseScale = hasBatchedVfx ? size / STAR_SIZE : 1;
         spk.setScale(0.25 * baseScale);
-        spk.setAlpha(0.2);
+        spk.setAlpha(0.1);
         const tw = this.scene.tweens.add({
           targets: spk,
           scaleX: 1.35 * baseScale,
           scaleY: 1.35 * baseScale,
-          alpha: 1,
+          alpha: 0.7,
           yoyo: true,
           repeat: -1,
           duration,
@@ -2081,8 +2028,7 @@ export class Avatar {
         let p: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
         if (hasBatchedVfx) {
           const img = this.scene.add.image(startX, startY, 'vfx:glow_mote');
-          img.setBlendMode(Phaser.BlendModes.ADD);
-          img.setTint(c);
+          img.setTint(c).setAlpha(0.6);
           p = img;
         } else {
           const g = this.scene.add.graphics();
@@ -2195,7 +2141,7 @@ export class Avatar {
       this.attachBodyFx(orb, (t) => ({ side: 19, front: -13, y: -16 + Math.sin(t * 0.0026) * 2.5 }));
       const firefly = ensureFireflyTexture(this.scene);
       for (let i = 0; i < 4; i++) {
-        const fly = this.scene.add.image(0, 0, firefly).setScale(1 / ORB_TEXTURE_SCALE);
+        const fly = this.scene.add.image(0, 0, firefly);
         const angle = (i / 4) * Math.PI * 2 + 0.7;
         const height = [-22, -2, 10, -12][i]!;
         this.attachBodyFx(fly, (t) =>
@@ -2209,18 +2155,21 @@ export class Avatar {
       const aura = PRESTIGE_WORLD_AURA[charPrestigeTier];
       // Layered breathing halo in the material's colours, painted additively over the crown.
       aura.halo.forEach((color, i) => {
-        const ring = this.scene.add.graphics();
-        ring.setBlendMode(Phaser.BlendModes.ADD);
-        ring.fillStyle(color, 0.2 - i * 0.045);
-        ring.fillEllipse(0, 0, 32 - i * 6, 17 - i * 3.4);
+        const [w, h] = [(36 - i * 8) / 64, (20 - i * 5) / 64];
+        const ring = this.scene.add
+          .image(0, 0, 'vfx:aura_glow')
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setTint(color)
+          .setAlpha(0.1)
+          .setScale(w, h);
         this.attachBodyFx(ring, () => ({ side: 0, front: 0, y: crownY - 2 }));
         if (reducedMotion) return;
         this.backTweens.push(
           this.scene.tweens.add({
             targets: ring,
-            alpha: { from: 0.45, to: 1 },
-            scaleX: { from: 0.94, to: 1.07 },
-            scaleY: { from: 0.94, to: 1.07 },
+            alpha: { from: 0.04, to: 0.13 },
+            scaleX: { from: w * 0.94, to: w * 1.07 },
+            scaleY: { from: h * 0.94, to: h * 1.07 },
             yoyo: true,
             repeat: -1,
             duration: 1500 + i * 340,
@@ -2615,7 +2564,11 @@ export class Avatar {
     if (!this.appearance.lpc || !this.texKey) return null;
     // The pack's rod composite replaces all held gear: fishing needs both hands on the rod, so
     // the main weapon, the off-hand shield and the tool are all stripped from the composite.
-    this.fishingTexKey = ensureLpcFishingTexture(this.scene, this.appearance, `${this.texKey}#f`);
+    this.fishingTexKey = ensureLpcFishingTexture(
+      this.scene,
+      { ...this.appearance, rod: this.appearance.rod ?? 'rod_twig' },
+      `${this.texKey}#f`,
+    );
     return this.fishingTexKey;
   }
 
@@ -2662,8 +2615,7 @@ export class Avatar {
       dir: this.dir,
       kind: fx,
       color: weaponFxColor(weapon ? LPC_SHOP_BY_ID[weapon]?.rarity : null),
-      heavy: hit === 2,
-      radius: twoHanded ? 54 : 40,
+      heavy: twoHanded || hit === 2,
     });
     // Task 45: each swing carries its own cue. Local-only — `playAction` is only reachable from
     // `selfAttack`/`selfWeaponSkill` on the local avatar, never from remote interpolation.
@@ -3171,6 +3123,8 @@ export class Avatar {
 
     const showRod = !driving && !this.isFishing && !this.appearance.isFishing;
     this.sprite.setVisible(!driving);
+    // LPC shoes stop a few pixels above the frame's ground line; the shadow meets them there.
+    if (this.shadow) this.shadow.y = this.isLpc && !driving && !drivingTractor ? LPC_SHADOW_Y : 0;
     this.heldFishContainer?.setVisible(!driving && !drivingTractor);
     this.rodGlowContainer?.setVisible(!isLite && showRod && !drivingTractor);
     // Task 52 — the procedural sword overlay follows the tucked state, not just driving.
@@ -3363,7 +3317,7 @@ export class Avatar {
               ? [0, 1, 0, -1][(this.moving && !reduced ? 1 + (Math.floor(time / 140) % 3) : 0) % 4]!
               : 0;
           const relX = isLeft ? 9 : isRight ? -9 : 0;
-          this.backGlowContainer.setPosition(relX, -34 + bounce);
+          this.backGlowContainer.setPosition(relX, this.riderFxY() + bounce);
         } else {
           this.backGlowContainer.y = this.sprite.y + 4;
           this.backGlowContainer.setRotation?.(this.sprite.rotation);
@@ -3417,7 +3371,7 @@ export class Avatar {
           const isLeft = this.dir === 1;
           const isRight = this.dir === 2;
           const relX = isLeft ? 9 : isRight ? -9 : 0;
-          this.backGlowContainer.setPosition(relX, -34);
+          this.backGlowContainer.setPosition(relX, this.riderFxY());
         } else {
           this.backGlowContainer.y = this.sprite.y + 4;
           this.backGlowContainer.setRotation?.(this.sprite.rotation);

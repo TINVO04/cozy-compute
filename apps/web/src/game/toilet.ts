@@ -1,21 +1,23 @@
 import Phaser from 'phaser';
 import { TILE } from '@cozy/game-data';
 import {
-  TOILET_BACK_KEY,
   TOILET_DISPLAY,
   TOILET_FLOOR_KEY,
-  TOILET_FRONT_KEY,
+  TOILET_FLOOR_ROW,
+  TOILET_FLUSH_ANIM,
+  TOILET_KEY,
   TOILET_SIGN_KEY,
   ensureRestroomTextures,
 } from '../art/toilet';
 import { play } from '../lib/sound';
+import { playPixelFx } from './pixel-fx';
 import { useUi } from '../lib/store';
 
 /**
  * Task 35 — Interactive toilet & safe restroom system (Bồn cầu & Nhà Vệ Sinh).
  *
  * `E` on a toilet glides the citizen onto the seat, drains the poop-urge meter to zero over
- * {@link TOILET_DRAIN_MS}, flushes the bowl with a bubble burst and stands them back up at the
+ * {@link TOILET_DRAIN_MS}, flushes the bowl and stands them back up at the
  * exact spot they pressed from. The whole sequence is *local and server-silent*: the avatar is
  * parked on the seat with a scripted glide (which suppresses movement reconciliation) and always
  * returns to its original tile, so no other client ever sees a teleport and no schema changed.
@@ -112,7 +114,7 @@ export interface ToiletSpec {
 }
 
 export interface ToiletSystemOptions {
-  /** Seat centres; every entry gets its own porcelain sprite pair. */
+  /** Seat centres; every entry gets its own toilet. */
   toilets: readonly ToiletSpec[];
   /** Floor + wall rect (world pixels) painted behind the toilets. */
   room?: { x: number; y: number; w: number; h: number };
@@ -140,8 +142,7 @@ export const TOWN_RESTROOM: ToiletSystemOptions = {
 
 export class ToiletSystem {
   private toilets: ToiletSpec[];
-  private backs: Phaser.GameObjects.Image[] = [];
-  private fronts: Phaser.GameObjects.Image[] = [];
+  private bowls: Phaser.GameObjects.Sprite[] = [];
   private prompt: Phaser.GameObjects.Text;
   private bar: Phaser.GameObjects.Graphics;
   private host: ToiletSeatHost;
@@ -168,24 +169,18 @@ export class ToiletSystem {
     this.drawRoom();
 
     this.toilets.forEach((seat, index) => {
-      const back = scene.add
-        .image(seat.x, seat.y, TOILET_BACK_KEY)
-        .setOrigin(0.5, 1)
-        .setDepth(toiletSitPoint(seat).y - 2)
-        .setName(`toilet:back:${index}`);
-      const front = scene.add
-        .image(seat.x, seat.y, TOILET_FRONT_KEY)
-        .setOrigin(0.5, 1)
-        // Both halves stay behind the sitter: drawn over them, the bowl hid everything but the head.
+      const bowl = scene.add
+        .sprite(seat.x, seat.y, TOILET_KEY, 0)
+        .setOrigin(0.5, TOILET_FLOOR_ROW / TOILET_DISPLAY.h)
+        // Behind the sitter: drawn over them, the bowl hid everything but the head.
         .setDepth(toiletSitPoint(seat).y - 1)
-        .setName(`toilet:front:${index}`);
-      front.setInteractive(
-        new Phaser.Geom.Rectangle(2, TOILET_DISPLAY.h - 30, TOILET_DISPLAY.w - 4, 30),
+        .setName(`toilet:${index}`);
+      bowl.setInteractive(
+        new Phaser.Geom.Rectangle(2, TOILET_DISPLAY.h - 34, TOILET_DISPLAY.w - 4, 30),
         Phaser.Geom.Rectangle.Contains,
       );
-      front.on('pointerdown', () => this.use(index));
-      this.backs.push(back);
-      this.fronts.push(front);
+      bowl.on('pointerdown', () => this.use(index));
+      this.bowls.push(bowl);
     });
 
     this.prompt = scene.add
@@ -299,50 +294,11 @@ export class ToiletSystem {
     this.finishUse();
   }
 
-  /** Bubble burst + expanding ripple inside the bowl. */
+  /** The water whirls down and kicks up a splash as the sitter gets up. */
   private emitFlushFx(seat: ToiletSpec) {
     if (useUi.getState().reducedMotion) return;
-    const bowlY = seat.y - 20;
-    const ripple = this.scene.add.ellipse(seat.x, bowlY, 10, 5, 0xffffff, 0).setDepth(seat.y + 40);
-    ripple.setStrokeStyle(2, 0xd9edf7, 0.9);
-    this.scene.tweens.add({
-      targets: ripple,
-      scaleX: 2.6,
-      scaleY: 2.2,
-      alpha: 0,
-      duration: 520,
-      onComplete: () => ripple.destroy(),
-    });
-    for (let i = 0; i < 7; i++) {
-      const bubble = this.scene.add
-        .circle(seat.x - 8 + i * 2.6, bowlY + 2, 1.4 + (i % 3) * 0.7, 0xd9edf7, 0.9)
-        .setDepth(seat.y + 41);
-      this.scene.tweens.add({
-        targets: bubble,
-        y: bowlY - 20 - (i % 4) * 4,
-        alpha: 0,
-        x: bubble.x + (i % 2 === 0 ? 3 : -3),
-        duration: 420 + i * 40,
-        delay: i * 30,
-        onComplete: () => bubble.destroy(),
-      });
-    }
-    // Water droplets kicked up out of the bowl.
-    for (let i = 0; i < 6; i++) {
-      const drop = this.scene.add
-        .rectangle(seat.x + (i % 2 === 0 ? -5 : 5), bowlY - 2, 2, 2, 0x8fd3ef, 0.95)
-        .setDepth(seat.y + 42)
-        .setRotation(i);
-      this.scene.tweens.add({
-        targets: drop,
-        y: bowlY - 14 - (i % 3) * 5,
-        x: drop.x + (i % 2 === 0 ? -6 : 6),
-        alpha: 0,
-        duration: 460,
-        delay: i * 25,
-        onComplete: () => drop.destroy(),
-      });
-    }
+    this.bowls[this.active]?.play(TOILET_FLUSH_ANIM);
+    playPixelFx(this.scene, 'splash', { x: seat.x, y: seat.y - 16, depth: seat.y + 40, ground: true });
   }
 
   private drawBar(seat: ToiletSpec, t: number) {
@@ -407,9 +363,7 @@ export class ToiletSystem {
     }
     this.prompt.destroy();
     this.bar.destroy();
-    this.backs.forEach((image) => image.destroy());
-    this.fronts.forEach((image) => image.destroy());
-    this.backs = [];
-    this.fronts = [];
+    this.bowls.forEach((bowl) => bowl.destroy());
+    this.bowls = [];
   }
 }

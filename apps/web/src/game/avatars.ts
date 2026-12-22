@@ -6,7 +6,7 @@ import {
   AV_H,
   AV_SCALE,
   avatarSheet,
-  avatarSheetKey,
+  avatarTextureKey,
   avatarSitSheet,
 } from '../art/avatar';
 import { ensureLpcAvatarTexture, ensureLpcWeaponlessTexture, LPC_FRAME_H } from '../art/lpc-avatar';
@@ -56,7 +56,7 @@ function bakeAvatarTexture(scene: Phaser.Scene, a: Appearance, key: string): str
 
 /** Registers (once) the avatar atlas for an appearance, plus its weaponless twin (Task 52). */
 export function ensureAvatarTexture(scene: Phaser.Scene, a: Appearance): string {
-  const key = 'av:' + avatarSheetKey(a);
+  const key = avatarTextureKey(a);
   if (!scene.textures.exists(key)) bakeAvatarTexture(scene, a, key);
   // Task 52 — the weaponless twin is pre-baked with the base atlas, so tucked states (fishing,
   // boating, toilet sitting, driving) swap instantly and the rider composite never grabs a
