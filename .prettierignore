@@ -11,3 +11,4 @@ apps/web/test-results-*/
 .shots
 apps/web/public/lpc-pack
 apps/web/_probe
+apps/web/public/lpc/catalog.json
