@@ -9,3 +9,4 @@ This project adheres to the `game-crafting` skill specifications and the Claude 
 3. **Accessibility**: Full keyboard support (`WASD`/Arrows, `E` interact, `Q` emote, `Enter` chat, `Esc` dismiss).
 4. **Credential Security**: Master AI credentials live solely in server-side LiteLLM configuration. Virtual keys are sandboxed with model and balance caps.
 5. **Quality Gate**: Code changes must pass `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, and `pnpm test`.
+6. **LPC**: Khi sửa nhân vật, đồ cầm, catalogue hoặc đóng gói ảnh, chạy thêm `pnpm avatar:audit` và `pnpm lpc:audit` theo [hướng dẫn đo khung](docs/lpc-motion.md). Không dùng ảnh đứng yên hoặc kết quả so với chính catalogue sinh ra để kết luận chuyển động đã đúng.

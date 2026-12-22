@@ -5,6 +5,7 @@ import {
   APARTMENT_THEMES,
   LPC_SHOP_BY_ID,
   RARITY_LABELS,
+  sanitizeAppearance,
   sanitizeLpcOwned,
   type Appearance,
 } from '@cozy/game-data';
@@ -236,6 +237,24 @@ export async function equip(
         [userId, resolvedItemId, slot],
       );
       if (!r.rowCount) throw notFound('You do not own that item.');
+      if (slot === 'sword') {
+        // Task 60/63 — one main hand: "Vác kiếm" presents the sword through the pack's own
+        // sheets (resolvedAppearance injects the mapped LPC id), so the packed main-hand weapon
+        // AND any held field tool are dropped in the same write. Last write wins — a character
+        // never dual-wields a sword beside an axe/hoe/rod.
+        const cur = await tx.query<{ appearance: unknown }>(
+          'SELECT appearance FROM profiles WHERE user_id = $1',
+          [userId],
+        );
+        const appearance = sanitizeAppearance(cur.rows[0]?.appearance);
+        if (appearance.lpc?.weapon || appearance.lpc?.tool) {
+          const next = { ...appearance, lpc: { ...appearance.lpc, weapon: null, tool: null } };
+          await tx.query('UPDATE profiles SET appearance = $2, updated_at = now() WHERE user_id = $1', [
+            userId,
+            JSON.stringify(next),
+          ]);
+        }
+      }
     }
   });
   const appearance = await resolvedAppearance(ctx.db, userId);

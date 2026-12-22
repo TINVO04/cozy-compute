@@ -66,7 +66,7 @@ export async function buildApp(
   await app.register(cookie);
   await app.register(rateLimit, {
     global: true,
-    max: 300,
+    max: ctx.config.RATE_LIMIT_PER_MIN,
     timeWindow: '1 minute',
     redis: ctx.redis,
     nameSpace: 'rl:api:',

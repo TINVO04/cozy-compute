@@ -9,13 +9,14 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Swords } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { avatarPortrait } from '../../art/avatar';
 import { itemIcon } from '../../art/items';
 import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/api';
 import { qk, useRefreshEconomy } from '../../lib/queries';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
+import { LiveAvatar } from '../../ui/LiveAvatar';
 import { Button, Panel, toastError } from '../../ui/primitives';
+import { setLocalAppearance } from '../../game/scenes';
 
 export function SwordShopPanel({ me, onClose }: { me: Me; onClose: () => void }) {
   const qc = useQueryClient();
@@ -80,8 +81,14 @@ export function SwordShopPanel({ me, onClose }: { me: Me; onClose: () => void })
       api<{ appearance: Appearance }>('/inventory/equip', {
         body: { itemId, slot: 'sword' },
       }),
-    onSuccess: (_data, itemId) => {
+    onSuccess: (data, itemId) => {
       play('pop');
+      if (data?.appearance) {
+        setLocalAppearance(data.appearance);
+      }
+      qc.setQueryData(qk.me, (old: Me | undefined) =>
+        old && data?.appearance ? { ...old, appearance: data.appearance } : old,
+      );
       refresh();
       qc.invalidateQueries({ queryKey: qk.shop });
       useUi.getState().toast({
@@ -106,10 +113,12 @@ export function SwordShopPanel({ me, onClose }: { me: Me; onClose: () => void })
         {/* Left Column: Live Character Hero Preview with Slung Sword */}
         <div className="sticky stack" style={{ minWidth: 260, gap: 14 }}>
           <div className="preview-stage" style={{ position: 'relative', overflow: 'hidden' }}>
-            <img
-              src={avatarPortrait(previewAppearance, 7)}
-              alt="Xem trước kiếm vác chéo lưng"
-              style={{ imageRendering: 'pixelated' }}
+            <LiveAvatar
+              appearance={previewAppearance}
+              dir={previewDir}
+              width={236}
+              height={236}
+              label="Xem trước kiếm trên nhân vật"
             />
             <div
               style={{

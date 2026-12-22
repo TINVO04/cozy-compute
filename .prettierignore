@@ -8,3 +8,5 @@ apps/desktop/src-tauri/gen
 output
 .pi
 apps/web/test-results-*/
+apps/web/public/lpc-pack
+apps/web/_probe

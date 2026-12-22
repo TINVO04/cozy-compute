@@ -1,6 +1,7 @@
 // Slim, tracked catalog shipped with the web app (no licenses/urls; those stay in CREDITS).
 // Sources the full CATALOG.json produced by lpc-catalog.mjs from the pinned pack.
 import { readFile, writeFile } from 'node:fs/promises';
+import { HERO_ITEMS } from './lpc-hero/items.mjs';
 const full = JSON.parse(await readFile(new URL('../output/lpc/CATALOG.json', import.meta.url), 'utf8'));
 const items = full.items.map((it) => {
   const layer1 = it.layers.layer_1;
@@ -14,6 +15,7 @@ const items = full.items.map((it) => {
     z2: layer2?.zPos ?? null,
     paths: layer1?.paths ?? {},
     paths2: layer2?.paths ?? null,
+    layers: /^(weapons|tools)\//.test(it.id) || it.layers.layer_3 ? Object.values(it.layers) : undefined,
     animations: it.animations,
     variants: it.variants,
     palettes: it.recolors?.palettes ?? [],
@@ -21,6 +23,7 @@ const items = full.items.map((it) => {
     matchBodyColor: it.matchBodyColor,
   };
 });
+items.push(...HERO_ITEMS);
 const slim = {
   revision: full.revision,
   excludedBodyTypes: full.excludedBodyTypes,

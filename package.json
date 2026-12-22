@@ -8,6 +8,9 @@
     "node": ">=22"
   },
   "scripts": {
+    "avatar:audit": "tsx tools/avatar-audit.mjs",
+    "lpc:hero": "tsx tools/lpc-hero/sheets.mjs",
+    "lpc:audit": "tsx tools/lpc-motion-audit.mjs",
     "deps:up": "docker compose up -d postgres redis litellm mock-upstream",
     "deps:down": "docker compose down",
     "migrate": "pnpm --filter @cozy/api migrate",
@@ -27,6 +30,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
+    "@napi-rs/canvas": "^1.2.1",
     "eslint": "^9.39.0",
     "eslint-plugin-react-hooks": "^7.0.0",
     "globals": "^16.4.0",

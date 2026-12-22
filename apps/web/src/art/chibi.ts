@@ -2,13 +2,17 @@ import {
   HAIR_COLORS,
   SKIN_TONES,
   TOP_COLORS,
+  getRodVisualColors,
+  hexToRgba,
   normalizeRodId,
   normalizeSwordId,
   type Appearance,
+  type LpcBody,
 } from '@cozy/game-data';
 import { fishRenderDimensions, getHDFishCanvas, getSpeciesData } from './fish';
 import { fishArtRevision } from './fish-assets';
 import { fitChibiWithFish } from './fish-layout';
+import { chibiFaceIcon, isolatedItemIcon } from './isolated-item';
 
 /**
  * 2026 High-Definition 2D Vector / Canvas Chibi Renderer:
@@ -27,6 +31,15 @@ const parseSprite = (sprite?: string | null) => {
   return { kind: kind!, color: color ?? '#888888' };
 };
 
+/**
+ * Gender used by the hand-drawn chibi renderer. It prefers the appearance's own `body`, then the
+ * active LPC look (the wardrobe's body switcher writes `lpc.body`), and finally reads as masculine
+ * so every legacy appearance — which never carried a gender — keeps its original silhouette.
+ */
+export function appearanceBody(a: Appearance): LpcBody {
+  return a.body ?? a.lpc?.body ?? 'male';
+}
+
 interface RodVisual {
   bodyColor: string;
   accentColor: string;
@@ -36,42 +49,22 @@ interface RodVisual {
   hasGems?: boolean;
 }
 
-const ROD_VISUALS: Record<string, RodVisual> = {
-  rod_twig: {
-    bodyColor: '#854d0e',
-    accentColor: '#a16207',
-    reelColor: '#713f12',
-    hasLeaf: true,
-  },
-  rod_wooden: {
-    bodyColor: '#b45309',
-    accentColor: '#d97706',
-    reelColor: '#451a03',
-  },
-  rod_fiberglass: {
-    bodyColor: '#0284c7',
-    accentColor: '#38bdf8',
-    reelColor: '#e2e8f0',
-  },
-  rod_pro_carbon: {
-    bodyColor: '#1e293b',
-    accentColor: '#ef4444',
-    reelColor: '#f59e0b',
-  },
-  rod_golden_legend: {
-    bodyColor: '#f59e0b',
-    accentColor: '#fef08a',
-    reelColor: '#fbbf24',
-    glowColor: 'rgba(254, 240, 138, 0.6)',
-    hasGems: true,
-  },
-  rod_abyssal: {
-    bodyColor: '#581c87',
-    accentColor: '#06b6d4',
-    reelColor: '#7c3aed',
-    glowColor: 'rgba(6, 182, 212, 0.7)',
-  },
+/** Chibi-only shape features per rod; all colors come from the shared palette. */
+const ROD_CHIBI_EXTRAS: Record<string, Pick<RodVisual, 'hasLeaf' | 'hasGems'>> = {
+  rod_twig: { hasLeaf: true },
+  rod_golden_legend: { hasGems: true },
 };
+
+function getChibiRodVisual(rodId: string): RodVisual {
+  const shared = getRodVisualColors(rodId);
+  return {
+    bodyColor: shared.body,
+    accentColor: shared.accent,
+    reelColor: shared.reel,
+    glowColor: shared.glow ? hexToRgba(shared.glow, 0.65) : undefined,
+    ...ROD_CHIBI_EXTRAS[shared.id],
+  };
+}
 
 function drawChibiFishingRod(
   ctx: CanvasRenderingContext2D,
@@ -83,7 +76,7 @@ function drawChibiFishingRod(
   heldInHand = false,
 ) {
   const rodId = normalizeRodId(rawRodId);
-  const visual = ROD_VISUALS[rodId] ?? ROD_VISUALS.rod_twig!;
+  const visual = getChibiRodVisual(rodId);
   ctx.save();
 
   let startX = 0;
@@ -235,7 +228,7 @@ interface ChibiSwordVisual {
   sparkleColor?: string;
 }
 
-const CHIBI_SWORD_VISUALS: Record<string, ChibiSwordVisual> = {
+export const CHIBI_SWORD_VISUALS: Record<string, ChibiSwordVisual> = {
   sword_training: {
     scabbardColor: '#854d0e',
     scabbardTrim: '#a16207',
@@ -1553,12 +1546,10 @@ function drawChibiSparkleAura(
  * 🔮 Quả Cầu Ma Thuật & Đom Đóm Vai (Magic Orb & Fireflies):
  * Quả cầu ma thuật lơ lửng bên vai kèm đàn đom đóm dạ quang bay lượn.
  */
-function drawChibiMagicOrb(ctx: CanvasRenderingContext2D, _isBack: boolean, isSide: boolean, torsoY: number) {
-  ctx.save();
-  const orbX = isSide ? -24 : -26;
-  const orbY = torsoY - 4;
+/** The orb itself. Baked into the world texture too, so shop, wardrobe and street share one orb. */
+export function paintMagicOrb(ctx: CanvasRenderingContext2D, orbX: number, orbY: number) {
   const orbR = 8.5;
-
+  ctx.save();
   ctx.shadowColor = '#a855f7';
   ctx.shadowBlur = 18;
 
@@ -1597,8 +1588,44 @@ function drawChibiMagicOrb(ctx: CanvasRenderingContext2D, _isBack: boolean, isSi
 
   drawSparkleStar(ctx, orbX - 2.5, orbY - 2.5, 4, '#ffffff', '#c084fc');
   drawGlintCross(ctx, orbX, orbY, 9, 'rgba(192, 132, 252, 0.85)');
+  ctx.restore();
+}
 
-  // Đom đóm dạ quang bay lượn
+export function paintFirefly(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number) {
+  ctx.save();
+  ctx.shadowColor = '#bef264';
+  ctx.shadowBlur = 12;
+
+  const glow = ctx.createRadialGradient(x, y, 1, x, y, 6);
+  glow.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+  glow.addColorStop(0.5, 'rgba(190, 242, 100, 0.55)');
+  glow.addColorStop(1, 'rgba(190, 242, 100, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, y, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#fef08a';
+  ctx.beginPath();
+  ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+  ctx.beginPath();
+  ctx.ellipse(-2, -3, 2.5, 1.2, 0.3, 0, Math.PI * 2);
+  ctx.ellipse(2, -3, 2.5, 1.2, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  drawSparkleStar(ctx, x, y, 2.2, '#ffffff', '#bef264');
+  ctx.restore();
+}
+
+function drawChibiMagicOrb(ctx: CanvasRenderingContext2D, _isBack: boolean, isSide: boolean, torsoY: number) {
+  paintMagicOrb(ctx, isSide ? -24 : -26, torsoY - 4);
   const fireflies = [
     { x: isSide ? 22 : 24, y: torsoY - 14, ang: 0.3 },
     { x: isSide ? 14 : -12, y: torsoY - 24, ang: -0.4 },
@@ -1606,43 +1633,10 @@ function drawChibiMagicOrb(ctx: CanvasRenderingContext2D, _isBack: boolean, isSi
     { x: isSide ? -16 : -34, y: torsoY + 18, ang: 0.5 },
   ];
 
-  fireflies.forEach((ff) => {
-    ctx.save();
-    ctx.shadowColor = '#bef264';
-    ctx.shadowBlur = 12;
-
-    const ffGrad = ctx.createRadialGradient(ff.x, ff.y, 1, ff.x, ff.y, 6);
-    ffGrad.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
-    ffGrad.addColorStop(0.5, 'rgba(190, 242, 100, 0.55)');
-    ffGrad.addColorStop(1, 'rgba(190, 242, 100, 0)');
-    ctx.fillStyle = ffGrad;
-    ctx.beginPath();
-    ctx.arc(ff.x, ff.y, 6, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.arc(ff.x, ff.y, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.save();
-    ctx.translate(ff.x, ff.y);
-    ctx.rotate(ff.ang);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-    ctx.beginPath();
-    ctx.ellipse(-2, -3, 2.5, 1.2, 0.3, 0, Math.PI * 2);
-    ctx.ellipse(2, -3, 2.5, 1.2, -0.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    drawSparkleStar(ctx, ff.x, ff.y, 2.2, '#ffffff', '#bef264');
-    ctx.restore();
-  });
-
-  ctx.restore();
+  for (const ff of fireflies) paintFirefly(ctx, ff.x, ff.y, ff.ang);
 }
 
-function drawChibiBackUnderlay(
+export function drawChibiBackUnderlay(
   ctx: CanvasRenderingContext2D,
   rawBack: string | null | undefined,
   isBack: boolean,
@@ -1687,7 +1681,7 @@ function drawChibiBackUnderlay(
   }
 }
 
-function drawChibiBackForeground(
+export function drawChibiBackForeground(
   ctx: CanvasRenderingContext2D,
   rawBack: string | null | undefined,
   isBack: boolean,
@@ -1708,6 +1702,289 @@ export type RidingStyle = 'pedal' | 'scooter' | 'cruiser' | 'touring' | 'sport';
 /**
  * Renders an HD Chibi character on any 2D canvas context.
  */
+/**
+ * Draws the bespoke (hand-drawn) face accessory for `rawFace` in the current canvas transform.
+ * `headY` is the TOP row of the chibi head (the rect drawn as `roundRect(-24, headY, 48, 42)`), so
+ * every accessory is positioned relative to the crown exactly as it is on the HD chibi avatar.
+ *
+ * Shared by the chibi avatar, the isolated card art (`isolated-item.ts`) and the LPC avatar
+ * compositor (`lpc-avatar.ts`) so the shop thumbnail and the worn avatar always show the same art.
+ * `isBack` skips the pass (the accessory faces the camera); `isSide` draws the profile version.
+ */
+export function drawChibiFaceAccessory(
+  ctx: CanvasRenderingContext2D,
+  rawFace: string | null | undefined,
+  isBack: boolean,
+  isSide: boolean,
+  headY: number,
+) {
+  const face = parseSprite(rawFace);
+  if (!face || isBack) return;
+  if (face.kind === 'glasses') {
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = face.color;
+    if (isSide) {
+      // Single rim at front eye (-X)
+      ctx.beginPath();
+      ctx.roundRect(-16, headY + 16, 13, 11, 3);
+      ctx.stroke();
+      // Temple arm stretching back to ear (+X)
+      ctx.beginPath();
+      ctx.moveTo(-3, headY + 20);
+      ctx.lineTo(8, headY + 20);
+      ctx.stroke();
+      // Glass sheen glare
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.fillRect(-13, headY + 18, 3, 3);
+    } else {
+      ctx.beginPath();
+      ctx.roundRect(-17, headY + 17, 12, 10, 3);
+      ctx.roundRect(5, headY + 17, 12, 10, 3);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-5, headY + 22);
+      ctx.lineTo(5, headY + 22);
+      ctx.stroke();
+      // Glass sheen glare
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.fillRect(-14, headY + 19, 3, 3);
+      ctx.fillRect(8, headY + 19, 3, 3);
+    }
+  } else if (face.kind === 'shades') {
+    if (isSide) {
+      const grad = ctx.createLinearGradient(-18, headY + 15, 0, headY + 27);
+      grad.addColorStop(0, '#38bdf8');
+      grad.addColorStop(0.5, '#a855f7');
+      grad.addColorStop(1, '#ec4899');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(-18, headY + 15, 17, 13, 4);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Temple arm to ear
+      ctx.beginPath();
+      ctx.moveTo(-1, headY + 19);
+      ctx.lineTo(8, headY + 19);
+      ctx.stroke();
+    } else {
+      // Polarized rainbow gradient shades
+      const grad = ctx.createLinearGradient(-18, headY + 16, 18, headY + 28);
+      grad.addColorStop(0, '#38bdf8');
+      grad.addColorStop(0.5, '#a855f7');
+      grad.addColorStop(1, '#ec4899');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(-18, headY + 16, 36, 12, 4);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  } else if (face.kind === 'mustache') {
+    ctx.fillStyle = face.color;
+    ctx.beginPath();
+    if (isSide) {
+      ctx.moveTo(-18, headY + 29);
+      ctx.quadraticCurveTo(-14, headY + 25, -7, headY + 29);
+      ctx.quadraticCurveTo(-5, headY + 33, -11, headY + 33);
+      ctx.quadraticCurveTo(-17, headY + 33, -18, headY + 29);
+    } else {
+      ctx.moveTo(-10, headY + 30);
+      ctx.quadraticCurveTo(-5, headY + 26, 0, headY + 29);
+      ctx.quadraticCurveTo(5, headY + 26, 10, headY + 30);
+      ctx.quadraticCurveTo(14, headY + 27, 12, headY + 33);
+      ctx.quadraticCurveTo(0, headY + 33, -12, headY + 33);
+      ctx.quadraticCurveTo(-14, headY + 27, -10, headY + 30);
+    }
+    ctx.closePath();
+    ctx.fill();
+  } else if (face.kind === 'blush_anime') {
+    // Two pink heart-shaped cheek blushes with white sparkles (Má Hồng Trái Tim Anime) — the item is
+    // a heart blush, not a powder smudge. Each heart is ~7.6 px wide and centred on the avatar's own
+    // airbrushed cheek anchor (±14, headY + 24), so the lobes top out at headY + 20 just under the
+    // anime eyes and the tip lands on the gò má; the side profile keeps the single cheek the side
+    // face exposes.
+    const c = face.color ?? '#f472b6';
+    const cheeks = isSide ? [-10] : [-14, 14];
+    const cy = headY + 24;
+    cheeks.forEach((bx) => {
+      // Re-set the heart colour every pass: the sparkles below leave `fillStyle` white, which
+      // otherwise painted the second cheek white on the chibi avatar/LPC composite.
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.arc(bx - 1.9, cy - 1.5, 1.9, 0, Math.PI * 2); // left lobe
+      ctx.arc(bx + 1.9, cy - 1.5, 1.9, 0, Math.PI * 2); // right lobe
+      ctx.moveTo(bx - 3.5, cy - 0.4);
+      ctx.lineTo(bx + 3.5, cy - 0.4);
+      ctx.lineTo(bx, cy + 3.9); // tip
+      ctx.closePath();
+      ctx.fill();
+      // Glossy highlight on the upper-left lobe
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(bx - 2.1, cy - 2, 0.7, 0, Math.PI * 2);
+      ctx.fill();
+      // Three white sparkles around the heart
+      ctx.fillRect(bx - 5.2, cy - 3.4, 1.5, 1.5);
+      ctx.fillRect(bx + 4.4, cy - 4.4, 1.3, 1.3);
+      ctx.fillRect(bx + 2.4, cy + 4.4, 1.2, 1.2);
+    });
+  } else if (face.kind === 'bandage') {
+    ctx.save();
+    const bX = isSide ? -15 : 0;
+    ctx.translate(bX, headY + 24);
+    ctx.rotate(0.2);
+    ctx.fillStyle = '#fde68a';
+    ctx.fillRect(-7, -2.5, 14, 5);
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-7, -2.5, 14, 5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-2, -1.5, 4, 3);
+    ctx.restore();
+  } else if (face.kind === 'eyepatch') {
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    if (isSide) {
+      ctx.roundRect(-15, headY + 16, 11, 12, 3);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-18, headY + 14);
+      ctx.lineTo(8, headY + 22);
+      ctx.stroke();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-11, headY + 21, 3, 3);
+    } else {
+      ctx.roundRect(-16, headY + 16, 11, 12, 3);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-24, headY + 14);
+      ctx.lineTo(14, headY + 30);
+      ctx.stroke();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-12, headY + 21, 3, 3);
+    }
+  } else if (face.kind === 'mask_kawaii') {
+    ctx.beginPath();
+    if (isSide) {
+      ctx.roundRect(-22, headY + 22, 20, 16, [6, 2, 2, 6]);
+      ctx.fillStyle = face.color ?? '#38bdf8';
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      // Ear strap
+      ctx.beginPath();
+      ctx.moveTo(-3, headY + 28);
+      ctx.lineTo(8, headY + 23);
+      ctx.stroke();
+      // Small bear nose on profile
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-16, headY + 29, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(-17, headY + 28.5, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.roundRect(-16, headY + 22, 32, 16, 6);
+      ctx.fillStyle = face.color ?? '#38bdf8';
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, headY + 29, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(0, headY + 28, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (face.kind === 'starlight_pin') {
+    // Celestial Starlight Crystal Hairpin & Cheek Dust
+    ctx.save();
+    ctx.shadowColor = '#facc15';
+    ctx.shadowBlur = 14;
+
+    const pinX = isSide ? -16 : 15;
+    const pinY = headY + 15;
+
+    // 1. Golden hairpin wand setting
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(pinX + (isSide ? 4 : -4), pinY + 6);
+    ctx.lineTo(pinX, pinY);
+    ctx.stroke();
+
+    // 2. Faceted 5-point celestial crystal star
+    const starGrad = ctx.createRadialGradient(pinX, pinY, 1, pinX, pinY, 7);
+    starGrad.addColorStop(0, '#ffffff');
+    starGrad.addColorStop(0.4, '#fef08a');
+    starGrad.addColorStop(0.8, '#facc15');
+    starGrad.addColorStop(1, '#f59e0b');
+
+    ctx.fillStyle = starGrad;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1;
+
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const outerAng = (i * 4 * Math.PI) / 5 - Math.PI / 2;
+      const innerAng = outerAng + (2 * Math.PI) / 10;
+      const ox = pinX + Math.cos(outerAng) * 6.5;
+      const oy = pinY + Math.sin(outerAng) * 6.5;
+      const ix = pinX + Math.cos(innerAng) * 2.8;
+      const iy = pinY + Math.sin(innerAng) * 2.8;
+      if (i === 0) ctx.moveTo(ox, oy);
+      else ctx.lineTo(ox, oy);
+      ctx.lineTo(ix, iy);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 3. Dangling teardrop jewel
+    ctx.fillStyle = '#67e8f9';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(pinX, pinY + 8, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 4. Starlight gleam glint & cross
+    drawSparkleStar(ctx, pinX, pinY, 5, '#ffffff', '#facc15');
+    drawGlintCross(ctx, pinX, pinY, 8, 'rgba(255, 255, 255, 0.95)');
+
+    // 5. Starlight galaxy dust across cheek
+    if (!isSide) {
+      const freckles = [
+        { x: 10, y: headY + 23, c: '#fef08a' },
+        { x: 13, y: headY + 25, c: '#f472b6' },
+        { x: 7, y: headY + 24, c: '#67e8f9' },
+      ];
+      freckles.forEach((f) => {
+        ctx.fillStyle = f.c;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    ctx.restore();
+  }
+}
+
 export function drawChibiAvatar(
   ctx: CanvasRenderingContext2D,
   a: Appearance,
@@ -1715,7 +1992,7 @@ export function drawChibiAvatar(
     cx?: number;
     cy?: number;
     scale?: number;
-    pose?: 'idle' | 'holding' | 'trophy' | 'fishing' | 'riding';
+    pose?: 'idle' | 'holding' | 'trophy' | 'fishing' | 'riding' | 'sit';
     dir?: 0 | 1 | 2 | 3;
     frame?: number;
     showFish?: boolean;
@@ -1729,7 +2006,7 @@ export function drawChibiAvatar(
     cx = 100,
     cy = 130,
     scale = 1,
-    pose = a.heldFish ? (a.heldFish.sizeCm > 120 ? 'trophy' : 'holding') : a.isFishing ? 'fishing' : 'idle',
+    pose = a.heldFish ? 'holding' : a.isFishing ? 'fishing' : 'idle',
     dir = 0,
     frame = 0,
     showFish = true,
@@ -1747,16 +2024,21 @@ export function drawChibiAvatar(
   const top = parseSprite(a.top);
   const topColor = top?.color ?? TOP_COLORS[a.baseTop] ?? '#4f6fd1';
   const hat = parseSprite(a.hat);
-  const face = parseSprite(a.face);
 
   const isBack = dir === 3;
   const isSide = dir === 1 || dir === 2;
   const isMirror = dir === 2;
 
-  // Walk cycle physics or engine vibration
-  const bodyBob = pose === 'riding' ? 0 : frame === 0 ? 0 : -2;
-  const torsoY = -4 + bodyBob;
+  // Walk cycle physics or engine vibration. A squatting chibi keeps the torso still and drops it so
+  // the hips fold down onto the heels (`sitDrop`); feet stay planted on the standing ground line.
+  const bodyBob = pose === 'riding' || pose === 'sit' ? 0 : frame === 0 ? 0 : -2;
+  const sitDrop = pose === 'sit' ? 16 : 0;
+  const torsoY = -4 + bodyBob + sitDrop;
+  const headY = -44 + bodyBob + sitDrop;
   const ridingPivotY = 16;
+  // Ground squat (Task 40): one compact posture for every direction and body. The hips simply
+  // fold down onto the heels — no gendered flared splay, no hand-drawn power-squat lines.
+  const squatHipY = torsoY + 26;
   const isRiding = pose === 'riding';
   const leanAngle =
     isSide && isRiding
@@ -1830,15 +2112,15 @@ export function drawChibiAvatar(
       ctx.fillRect(farAnkleX - 4, farAnkleY + 3, 13, 2);
 
       // Far arm reaching forward to far handlebar
-      const farHandlebarX = -28;
-      const farHandlebarY = 5;
+      const farHandlebarX = -34;
+      const farHandlebarY = 22;
       ctx.lineWidth = 5;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.strokeStyle = topColor;
       ctx.beginPath();
       ctx.moveTo(leanX + 2, torsoY + 4);
-      ctx.lineTo(leanX - 11, torsoY + 10);
+      ctx.lineTo(leanX - 13, torsoY + 12);
       ctx.lineTo(farHandlebarX, torsoY + farHandlebarY);
       ctx.stroke();
 
@@ -1863,6 +2145,11 @@ export function drawChibiAvatar(
   // --- 1.5. BACK ACCESSORIES (WINGS, AURAS, ORBS UNDERLAY) ---
   if (!isBack && a.back) {
     drawChibiBackUnderlay(ctx, a.back, isBack, isSide, torsoY, showWings);
+  }
+
+  // --- 1.6. SLUNG FISHING ROD (UNDERLAY WHEN FACING FRONT/SIDE) ---
+  if (!isBack && a.rod && a.heldFish) {
+    drawChibiFishingRod(ctx, a.rod, isBack, isSide, headY, torsoY, false);
   }
 
   // --- 2. LOWER BODY (LEGS & SHOES) ---
@@ -1921,13 +2208,14 @@ export function drawChibiAvatar(
       ctx.stroke();
       ctx.restore();
     } else {
-      // Front / Back View straddling legs
+      // Front / Back View straddling legs: knees clear the tank on both sides (≈ ±10px in the
+      // 48px rider composite) and the feet plant on the pegs instead of pinching together.
       for (const sign of [-1, 1]) {
         const hipX = sign * 10;
         const hipY = 16;
-        const kneeX = sign * 18;
+        const kneeX = sign * 24;
         const kneeY = 26;
-        const ankleX = sign * 16;
+        const ankleX = sign * 20;
         let ankleY = 36;
         if (ridingStyle === 'pedal') {
           const pedalDy = sign === 1 ? [0, 4, 0, -4][frame % 4]! : [0, -4, 0, 4][frame % 4]!;
@@ -1958,6 +2246,70 @@ export function drawChibiAvatar(
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.restore();
+      }
+    }
+  } else if (pose === 'sit') {
+    // Squat (ngồi xổm), gendered (Task 33 v2): both postures fold the hips down onto the heels and
+    // keep every sole planted on the very same ground line the standing shoes use. Male bodies
+    // carry the veteran power squat — knees pushed wide apart so both stompers read as separate
+    // plants — while female bodies stay compact and modest, knees kept close together.
+    const hipY = squatHipY;
+    const squatLeg = (color: string, width: number, pts: readonly (readonly [number, number])[]) => {
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        const [x, y] = pts[i]!;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    };
+    const plantedShoe = (x: number, w: number, fill: string, sole: string) => {
+      ctx.beginPath();
+      ctx.roundRect(x, 40, w, 9, 4);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.fillStyle = sole;
+      ctx.fillRect(x, 46, w, 3);
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    };
+    // Male: knees flared ~18–20px past the hips (power squat). Female: knees within ~±13px so the
+    // two legs stay a tidy bundle under the torso.
+    const powerSquat = appearanceBody(a) === 'male';
+    const kneeSpread = powerSquat ? 19 : 14;
+    const footSpread = powerSquat ? 16 : 11;
+    if (isSide) {
+      // Far leg first so it reads as the leg behind the near one. The knee clears the torso so the
+      // bend stays visible in silhouette; the male power squat drives the knee further forward.
+      const kneeX = powerSquat ? -22 : -19;
+      const ankleX = powerSquat ? -15 : -13;
+      squatLeg(pantsShadow, 10, [
+        [4, hipY - 1],
+        [kneeX + 3, hipY + 4],
+        [ankleX + 3, hipY + 9],
+      ]);
+      plantedShoe(ankleX + 1, 15, '#cbd5e1', '#94a3b8');
+      squatLeg(pantsCol, 10, [
+        [2, hipY - 1],
+        [kneeX, hipY + 5],
+        [ankleX, hipY + 9],
+      ]);
+      plantedShoe(ankleX - 2, 16, shoeCol, shoeSole);
+    } else {
+      // Legs splayed onto their own plants, so the two knees stay separate shapes instead of
+      // merging into one skirt-like mass under the torso.
+      for (const sign of [-1, 1] as const) {
+        squatLeg(pantsCol, 9, [
+          [sign * 9, hipY - 2],
+          [sign * kneeSpread, hipY + 6],
+          [sign * footSpread, hipY + 9],
+        ]);
+        plantedShoe(sign * footSpread - 6.5, 14, shoeCol, shoeSole);
       }
     }
   } else if (isSide) {
@@ -2402,8 +2754,12 @@ export function drawChibiAvatar(
 
   // --- 3.5. SLUNG SWORD (Vác chéo lưng kiếm hiệp) ---
   if (a.sword && !a.heldFish && !a.isFishing) {
-    const swordHeadY = -44 + bodyBob;
-    drawChibiSlungSword(ctx, a.sword, isBack, isSide, swordHeadY, torsoY);
+    drawChibiSlungSword(ctx, a.sword, isBack, isSide, headY, torsoY);
+  }
+
+  // --- 3.6. SLUNG FISHING ROD (ON BACK WHEN FACING REAR) ---
+  if (isBack && a.rod && a.heldFish) {
+    drawChibiFishingRod(ctx, a.rod, true, isSide, headY, torsoY, false);
   }
 
   // --- 4. BACK HAIR (for long / bun styles) ---
@@ -2437,7 +2793,6 @@ export function drawChibiAvatar(
   }
 
   // --- 5. HEAD & FACE ---
-  const headY = -44 + bodyBob;
   const hasHeadTilt = hasLean && leanAngle < 0;
   if (hasHeadTilt) {
     ctx.save();
@@ -2630,259 +2985,27 @@ export function drawChibiAvatar(
   }
 
   // --- 7. FACE ACCESSORIES ---
-  if (face && !isBack) {
-    if (face.kind === 'glasses') {
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = face.color;
-      if (isSide) {
-        // Single rim at front eye (-X)
-        ctx.beginPath();
-        ctx.roundRect(-16, headY + 16, 13, 11, 3);
-        ctx.stroke();
-        // Temple arm stretching back to ear (+X)
-        ctx.beginPath();
-        ctx.moveTo(-3, headY + 20);
-        ctx.lineTo(8, headY + 20);
-        ctx.stroke();
-        // Glass sheen glare
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-        ctx.fillRect(-13, headY + 18, 3, 3);
-      } else {
-        ctx.beginPath();
-        ctx.roundRect(-17, headY + 17, 12, 10, 3);
-        ctx.roundRect(5, headY + 17, 12, 10, 3);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(-5, headY + 22);
-        ctx.lineTo(5, headY + 22);
-        ctx.stroke();
-        // Glass sheen glare
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-        ctx.fillRect(-14, headY + 19, 3, 3);
-        ctx.fillRect(8, headY + 19, 3, 3);
-      }
-    } else if (face.kind === 'shades') {
-      if (isSide) {
-        const grad = ctx.createLinearGradient(-18, headY + 15, 0, headY + 27);
-        grad.addColorStop(0, '#38bdf8');
-        grad.addColorStop(0.5, '#a855f7');
-        grad.addColorStop(1, '#ec4899');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.roundRect(-18, headY + 15, 17, 13, 4);
-        ctx.fill();
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        // Temple arm to ear
-        ctx.beginPath();
-        ctx.moveTo(-1, headY + 19);
-        ctx.lineTo(8, headY + 19);
-        ctx.stroke();
-      } else {
-        // Polarized rainbow gradient shades
-        const grad = ctx.createLinearGradient(-18, headY + 16, 18, headY + 28);
-        grad.addColorStop(0, '#38bdf8');
-        grad.addColorStop(0.5, '#a855f7');
-        grad.addColorStop(1, '#ec4899');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.roundRect(-18, headY + 16, 36, 12, 4);
-        ctx.fill();
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-    } else if (face.kind === 'mustache') {
-      ctx.fillStyle = face.color;
-      ctx.beginPath();
-      if (isSide) {
-        ctx.moveTo(-18, headY + 29);
-        ctx.quadraticCurveTo(-14, headY + 25, -7, headY + 29);
-        ctx.quadraticCurveTo(-5, headY + 33, -11, headY + 33);
-        ctx.quadraticCurveTo(-17, headY + 33, -18, headY + 29);
-      } else {
-        ctx.moveTo(-10, headY + 30);
-        ctx.quadraticCurveTo(-5, headY + 26, 0, headY + 29);
-        ctx.quadraticCurveTo(5, headY + 26, 10, headY + 30);
-        ctx.quadraticCurveTo(14, headY + 27, 12, headY + 33);
-        ctx.quadraticCurveTo(0, headY + 33, -12, headY + 33);
-        ctx.quadraticCurveTo(-14, headY + 27, -10, headY + 30);
-      }
-      ctx.closePath();
-      ctx.fill();
-    } else if (face.kind === 'blush_anime') {
-      ctx.fillStyle = '#f43f5e';
-      const cheeks = isSide ? [-10] : [-14, 14];
-      cheeks.forEach((bx) => {
-        ctx.beginPath();
-        ctx.arc(bx - 2, headY + 24, 2.5, 0, Math.PI * 2);
-        ctx.arc(bx + 2, headY + 24, 2.5, 0, Math.PI * 2);
-        ctx.lineTo(bx, headY + 29);
-        ctx.closePath();
-        ctx.fill();
-        // Sparkle
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(bx - 1, headY + 23, 2, 2);
-      });
-    } else if (face.kind === 'bandage') {
-      ctx.save();
-      const bX = isSide ? -15 : 0;
-      ctx.translate(bX, headY + 24);
-      ctx.rotate(0.2);
-      ctx.fillStyle = '#fde68a';
-      ctx.fillRect(-7, -2.5, 14, 5);
-      ctx.strokeStyle = '#d97706';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(-7, -2.5, 14, 5);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-2, -1.5, 4, 3);
-      ctx.restore();
-    } else if (face.kind === 'eyepatch') {
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      if (isSide) {
-        ctx.roundRect(-15, headY + 16, 11, 12, 3);
-        ctx.fill();
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(-18, headY + 14);
-        ctx.lineTo(8, headY + 22);
-        ctx.stroke();
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(-11, headY + 21, 3, 3);
-      } else {
-        ctx.roundRect(-16, headY + 16, 11, 12, 3);
-        ctx.fill();
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(-24, headY + 14);
-        ctx.lineTo(14, headY + 30);
-        ctx.stroke();
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(-12, headY + 21, 3, 3);
-      }
-    } else if (face.kind === 'mask_kawaii') {
-      ctx.beginPath();
-      if (isSide) {
-        ctx.roundRect(-22, headY + 22, 20, 16, [6, 2, 2, 6]);
-        ctx.fillStyle = face.color ?? '#38bdf8';
-        ctx.fill();
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        // Ear strap
-        ctx.beginPath();
-        ctx.moveTo(-3, headY + 28);
-        ctx.lineTo(8, headY + 23);
-        ctx.stroke();
-        // Small bear nose on profile
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(-16, headY + 29, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath();
-        ctx.arc(-17, headY + 28.5, 1.8, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.roundRect(-16, headY + 22, 32, 16, 6);
-        ctx.fillStyle = face.color ?? '#38bdf8';
-        ctx.fill();
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(0, headY + 29, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath();
-        ctx.arc(0, headY + 28, 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (face.kind === 'starlight_pin') {
-      // Celestial Starlight Crystal Hairpin & Cheek Dust
-      ctx.save();
-      ctx.shadowColor = '#facc15';
-      ctx.shadowBlur = 14;
-
-      const pinX = isSide ? -16 : 15;
-      const pinY = headY + 15;
-
-      // 1. Golden hairpin wand setting
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(pinX + (isSide ? 4 : -4), pinY + 6);
-      ctx.lineTo(pinX, pinY);
-      ctx.stroke();
-
-      // 2. Faceted 5-point celestial crystal star
-      const starGrad = ctx.createRadialGradient(pinX, pinY, 1, pinX, pinY, 7);
-      starGrad.addColorStop(0, '#ffffff');
-      starGrad.addColorStop(0.4, '#fef08a');
-      starGrad.addColorStop(0.8, '#facc15');
-      starGrad.addColorStop(1, '#f59e0b');
-
-      ctx.fillStyle = starGrad;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1;
-
-      ctx.beginPath();
-      for (let i = 0; i < 5; i++) {
-        const outerAng = (i * 4 * Math.PI) / 5 - Math.PI / 2;
-        const innerAng = outerAng + (2 * Math.PI) / 10;
-        const ox = pinX + Math.cos(outerAng) * 6.5;
-        const oy = pinY + Math.sin(outerAng) * 6.5;
-        const ix = pinX + Math.cos(innerAng) * 2.8;
-        const iy = pinY + Math.sin(innerAng) * 2.8;
-        if (i === 0) ctx.moveTo(ox, oy);
-        else ctx.lineTo(ox, oy);
-        ctx.lineTo(ix, iy);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // 3. Dangling teardrop jewel
-      ctx.fillStyle = '#67e8f9';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.arc(pinX, pinY + 8, 2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // 4. Starlight gleam glint & cross
-      drawSparkleStar(ctx, pinX, pinY, 5, '#ffffff', '#facc15');
-      drawGlintCross(ctx, pinX, pinY, 8, 'rgba(255, 255, 255, 0.95)');
-
-      // 5. Starlight galaxy dust across cheek
-      if (!isSide) {
-        const freckles = [
-          { x: 10, y: headY + 23, c: '#fef08a' },
-          { x: 13, y: headY + 25, c: '#f472b6' },
-          { x: 7, y: headY + 24, c: '#67e8f9' },
-        ];
-        freckles.forEach((f) => {
-          ctx.fillStyle = f.c;
-          ctx.beginPath();
-          ctx.arc(f.x, f.y, 1.2, 0, Math.PI * 2);
-          ctx.fill();
-        });
-      }
-
-      ctx.restore();
-    }
-  }
+  drawChibiFaceAccessory(ctx, a.face, isBack, isSide, headY);
 
   // --- 8. HATS ---
   if (hat) {
     if (hat.kind === 'crown') {
-      // Regal 5-peak golden crown
+      // Legendary aura: warm 24K halo plus sparkle glints behind the goldwork, so a Legendary
+      // crown reads as grand here exactly like it does in LPC and in the world overlay.
+      const aura = ctx.createRadialGradient(0, headY - 8, 4, 0, headY - 8, 36);
+      aura.addColorStop(0, 'rgba(253, 224, 71, 0.5)');
+      aura.addColorStop(0.55, 'rgba(245, 158, 11, 0.26)');
+      aura.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.ellipse(0, headY - 8, 36, 32, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Regal 5-peak golden crown, magnified so it sits proudly on the head.
+      ctx.save();
+      ctx.translate(0, headY - 2);
+      ctx.scale(1.18, 1.18);
+      ctx.translate(0, -(headY - 2));
       ctx.beginPath();
       ctx.moveTo(-16, headY);
       ctx.lineTo(-20, headY - 12);
@@ -2904,6 +3027,11 @@ export function drawChibiAvatar(
       ctx.fillRect(-12, headY - 4, 3, 3);
       ctx.fillStyle = '#10b981'; // emerald
       ctx.fillRect(9, headY - 4, 3, 3);
+      ctx.restore();
+
+      drawSparkleStar(ctx, -24, headY - 10, 4, '#ffffff', '#fde047');
+      drawSparkleStar(ctx, 24, headY - 10, 4, '#ffffff', '#fbbf24');
+      drawSparkleStar(ctx, 0, headY - 24, 4.6, '#fffbe6', '#fde047');
     } else if (hat.kind === 'beanie') {
       ctx.beginPath();
       ctx.arc(0, headY, 22, Math.PI, Math.PI * 2);
@@ -3083,6 +3211,16 @@ export function drawChibiAvatar(
       ctx.stroke();
       ctx.shadowBlur = 0;
     } else if (hat.kind === 'diamond_crown') {
+      // Sovereign aura: prismatic cut-diamond halo behind the platinum filigree.
+      const prism = ctx.createRadialGradient(0, headY - 12, 4, 0, headY - 12, 38);
+      prism.addColorStop(0, 'rgba(165, 243, 252, 0.5)');
+      prism.addColorStop(0.5, 'rgba(168, 85, 247, 0.28)');
+      prism.addColorStop(1, 'rgba(168, 85, 247, 0)');
+      ctx.fillStyle = prism;
+      ctx.beginPath();
+      ctx.ellipse(0, headY - 12, 38, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+
       // Sovereign Brilliant-Cut Diamond Crown
       ctx.save();
       ctx.shadowColor = '#67e8f9';
@@ -3190,12 +3328,13 @@ export function drawChibiAvatar(
     ctx.strokeStyle = topColor;
 
     if (isSide) {
-      // Near arm reaching naturally forward to handlebar grip
-      const nearHandlebarX = -28;
-      const nearHandlebarY = 6;
+      // Near arm reaching forward to handlebar grip (lever positioned where the vehicle art
+      // actually places the bars, so the rider drives instead of resting hands on their hips).
+      const nearHandlebarX = -32;
+      const nearHandlebarY = 22;
       ctx.beginPath();
       ctx.moveTo(leanX - 1, torsoY + 4);
-      ctx.lineTo(leanX - 13, torsoY + 11);
+      ctx.lineTo(leanX - 15, torsoY + 12);
       ctx.lineTo(nearHandlebarX, torsoY + nearHandlebarY);
       ctx.stroke();
 
@@ -3205,35 +3344,82 @@ export function drawChibiAvatar(
       ctx.arc(nearHandlebarX, torsoY + nearHandlebarY, 4, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // Front / Back View: both hands on handlebars
-      const barY = isBack ? torsoY + 12 : torsoY + 18;
+      // Front / Back View: both hands reach out and grip the wide handlebars (`24 ± 10` in the
+      // 48px rider composite, which is `±24` at this renderer's local scale).
+      const barY = torsoY + (isBack ? 28 : 30);
+      const gripX = 24;
       // Left arm
       ctx.beginPath();
       ctx.moveTo(-14, torsoY + 6);
-      ctx.lineTo(-18, barY);
+      ctx.lineTo(-gripX, barY);
       ctx.stroke();
       ctx.fillStyle = skin;
       ctx.beginPath();
-      ctx.arc(-18, barY, 4.5, 0, Math.PI * 2);
+      ctx.arc(-gripX, barY, 4.5, 0, Math.PI * 2);
       ctx.fill();
 
       // Right arm
       ctx.strokeStyle = topColor;
       ctx.beginPath();
       ctx.moveTo(14, torsoY + 6);
-      ctx.lineTo(18, barY);
+      ctx.lineTo(gripX, barY);
       ctx.stroke();
       ctx.fillStyle = skin;
       ctx.beginPath();
-      ctx.arc(18, barY, 4.5, 0, Math.PI * 2);
+      ctx.arc(gripX, barY, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (pose === 'sit') {
+    // Squat arms, gendered (Task 33 v2). Female bodies keep the Task 40 modest pose — hands folded
+    // neatly on the thighs, arms tucked in. Male bodies prop an elbow on each knee over the spread
+    // power-squat stance, the relaxed veteran crouch, with the hands hanging past the knees.
+    const hipY = squatHipY;
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = topColor;
+    if (isSide) {
+      const powerSquat = appearanceBody(a) === 'male';
+      const elbowX = powerSquat ? -12 : -8;
+      const handX = powerSquat ? -16 : -9;
+      const handY = powerSquat ? hipY + 7 : hipY + 3;
+      ctx.beginPath();
+      ctx.moveTo(0, torsoY + 7);
+      ctx.lineTo(elbowX, hipY + (powerSquat ? -1 : 1));
+      ctx.lineTo(handX, handY);
+      ctx.stroke();
+      ctx.fillStyle = skin;
+      ctx.beginPath();
+      ctx.arc(handX, handY, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const powerSquat = appearanceBody(a) === 'male';
+      const _kneeX = powerSquat ? 19 : 14;
+      const elbowX = powerSquat ? 17 : 9;
+      const elbowY = powerSquat ? hipY : hipY + 1;
+      const handX = powerSquat ? 20 : 6;
+      const handY = powerSquat ? hipY + 9 : hipY + 4;
+      ctx.beginPath();
+      ctx.moveTo(-13, torsoY + 7);
+      ctx.lineTo(-elbowX, elbowY);
+      ctx.lineTo(-handX, handY);
+      ctx.moveTo(13, torsoY + 7);
+      ctx.lineTo(elbowX, elbowY);
+      ctx.lineTo(handX, handY);
+      ctx.stroke();
+      ctx.fillStyle = skin;
+      ctx.beginPath();
+      ctx.arc(-handX, handY, 4.5, 0, Math.PI * 2);
+      ctx.arc(handX, handY, 4.5, 0, Math.PI * 2);
       ctx.fill();
     }
   } else if (held) {
     const cm = held.sizeCm;
     const isGiant = cm > 120;
     const isColossal = cm > 450;
+    const isSmall = cm < 40;
 
-    if (pose === 'trophy' || (pose !== 'holding' && isGiant)) {
+    if (pose === 'trophy') {
       // Two arms raised high hoisting the trophy fish over head
       ctx.lineWidth = 6;
       ctx.lineCap = 'round';
@@ -3244,13 +3430,6 @@ export function drawChibiAvatar(
       ctx.moveTo(14, torsoY + 8);
       ctx.lineTo(24, headY + 12);
       ctx.stroke();
-
-      // Hands
-      ctx.fillStyle = skin;
-      ctx.beginPath();
-      ctx.arc(-24, headY + 12, 5, 0, Math.PI * 2);
-      ctx.arc(24, headY + 12, 5, 0, Math.PI * 2);
-      ctx.fill();
 
       if (showFish) {
         // Render the hoisted fish image above character (HD Illustration)
@@ -3283,102 +3462,341 @@ export function drawChibiAvatar(
         ctx.fillRect(fishX + fishW + 2, fishY + 12, 3, 3);
         ctx.fillRect(0, fishY - 6, 4, 4);
       }
-    } else if (isSide) {
-      // Side Profile Handheld Fish (held horizontally forward towards -X)
-      ctx.lineWidth = 6;
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = topColor;
-      ctx.beginPath();
-      ctx.moveTo(4, torsoY + 8);
-      ctx.lineTo(-12, torsoY + 14);
-      ctx.stroke();
 
-      // Hands
+      // Hands drawn supporting bottom of hoisted fish
       ctx.fillStyle = skin;
       ctx.beginPath();
-      ctx.arc(-12, torsoY + 14, 4.5, 0, Math.PI * 2);
+      ctx.arc(-24, headY + 12, 5, 0, Math.PI * 2);
+      ctx.arc(24, headY + 12, 5, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    } else if (isSide) {
+      if (isGiant) {
+        // Cá lớn (>120cm): Vác trên vai ngang (Side view)
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = topColor;
+        ctx.beginPath();
+        ctx.moveTo(2, torsoY + 6);
+        ctx.lineTo(-6, torsoY);
+        ctx.stroke();
 
-      if (showFish) {
-        // Fish projecting out front (-X)
-        const fishCanvas = getHDFishCanvas(held.speciesId, 480, 320);
-        const { baseWidth, baseHeight } = fishRenderDimensions(held.speciesId);
-        const aspect = baseHeight / baseWidth;
-        const fishW = Math.max(28, Math.round(22 + Math.pow(cm, 0.65) * 1.8));
-        const fishH = Math.round(fishW * aspect);
-        const fishX = -12 - Math.round(fishW * 0.72);
-        const fishY = torsoY + 14 - Math.round(fishH * 0.55);
+        if (showFish) {
+          const fishCanvas = getHDFishCanvas(held.speciesId, isColossal ? 720 : 480, isColossal ? 480 : 320);
+          const { baseWidth, baseHeight } = fishRenderDimensions(held.speciesId);
+          const aspect = baseHeight / baseWidth;
+          const fishW = Math.max(50, Math.round(38 + Math.pow(cm, 0.68) * 2.0));
+          const fishH = Math.round(fishW * aspect);
+          const fishX = -Math.round(fishW * 0.55);
+          const fishY = torsoY - Math.round(fishH * 0.5) - 2;
 
-        // Flip fish horizontally so head faces forward towards -X
-        ctx.save();
-        ctx.translate(fishX + fishW, fishY);
-        ctx.scale(-1, 1);
-        ctx.drawImage(fishCanvas, 0, 0, fishW, fishH);
-        ctx.restore();
+          ctx.save();
+          ctx.translate(fishX + fishW, fishY);
+          ctx.scale(-1, 1);
+          ctx.drawImage(fishCanvas, 0, 0, fishW, fishH);
+          ctx.restore();
+        }
+
+        // Bàn tay ôm giữ cá trên vai (vẽ sau drawImage)
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.arc(-6, torsoY, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      } else if (isSmall) {
+        // Cá bé (<40cm): Cầm 1 tay bên hông (Side view)
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = topColor;
+        ctx.beginPath();
+        ctx.moveTo(2, torsoY + 6);
+        ctx.lineTo(-8, torsoY + 16);
+        ctx.stroke();
+
+        if (showFish) {
+          const fishCanvas = getHDFishCanvas(held.speciesId, 480, 320);
+          const { baseWidth, baseHeight } = fishRenderDimensions(held.speciesId);
+          const aspect = baseHeight / baseWidth;
+          const fishW = Math.max(22, Math.round(18 + Math.pow(cm, 0.65) * 1.5));
+          const fishH = Math.round(fishW * aspect);
+          const fishX = -8 - Math.round(fishW * 0.7);
+          const fishY = torsoY + 14 - Math.round(fishH * 0.5);
+
+          ctx.save();
+          ctx.translate(fishX + fishW, fishY);
+          ctx.scale(-1, 1);
+          ctx.drawImage(fishCanvas, 0, 0, fishW, fishH);
+          ctx.restore();
+        }
+
+        // Bàn tay ôm thân cá bên hông
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.arc(-8, torsoY + 16, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      } else {
+        // Cá vừa (40..120cm): Cầm 2 tay ngang trước bụng (Side view)
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = topColor;
+        ctx.beginPath();
+        ctx.moveTo(4, torsoY + 8);
+        ctx.lineTo(-12, torsoY + 14);
+        ctx.stroke();
+
+        if (showFish) {
+          const fishCanvas = getHDFishCanvas(held.speciesId, 480, 320);
+          const { baseWidth, baseHeight } = fishRenderDimensions(held.speciesId);
+          const aspect = baseHeight / baseWidth;
+          const fishW = Math.max(28, Math.round(22 + Math.pow(cm, 0.65) * 1.8));
+          const fishH = Math.round(fishW * aspect);
+          const fishX = -12 - Math.round(fishW * 0.72);
+          const fishY = torsoY + 14 - Math.round(fishH * 0.55);
+
+          ctx.save();
+          ctx.translate(fishX + fishW, fishY);
+          ctx.scale(-1, 1);
+          ctx.drawImage(fishCanvas, 0, 0, fishW, fishH);
+          ctx.restore();
+        }
+
+        // Bàn tay ôm đè lên thân cá (vẽ SAU drawImage)
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.arc(-12, torsoY + 14, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
       }
     } else if (isBack) {
-      // Back View: Hands at waist gripping fish in front
-      ctx.lineWidth = 6;
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = topColor;
-      ctx.beginPath();
-      ctx.moveTo(-16, torsoY + 8);
-      ctx.lineTo(-20, torsoY + 18);
-      ctx.moveTo(16, torsoY + 8);
-      ctx.lineTo(20, torsoY + 18);
-      ctx.stroke();
+      if (isGiant) {
+        // Cá lớn (>120cm): Vác trên vai nhìn từ phía sau (Back view)
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = topColor;
+        ctx.beginPath();
+        ctx.moveTo(-16, torsoY + 8);
+        ctx.lineTo(-20, torsoY + 18);
+        ctx.moveTo(14, torsoY + 6);
+        ctx.lineTo(16, torsoY);
+        ctx.stroke();
 
-      if (showFish) {
-        // Show fish sticking out on sides if wide
-        const fishCanvas = getHDFishCanvas(held.speciesId, 480, 320);
-        const { baseWidth, baseHeight } = fishRenderDimensions(held.speciesId);
-        const aspect = baseHeight / baseWidth;
-        const fishW = Math.max(28, Math.round(22 + Math.pow(cm, 0.65) * 1.8));
-        const fishH = Math.round(fishW * aspect);
-        if (fishW > 34) {
-          // Draw left side of fish
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(-fishW / 2, torsoY + 8, fishW / 2 - 14, fishH);
-          ctx.clip();
-          ctx.drawImage(fishCanvas, -Math.round(fishW / 2), torsoY + 8, fishW, fishH);
-          ctx.restore();
-          // Draw right side of fish
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(14, torsoY + 8, fishW / 2 - 14, fishH);
-          ctx.clip();
-          ctx.drawImage(fishCanvas, -Math.round(fishW / 2), torsoY + 8, fishW, fishH);
-          ctx.restore();
+        if (showFish) {
+          const fishCanvas = getHDFishCanvas(held.speciesId, isColossal ? 720 : 480, isColossal ? 480 : 320);
+          const { baseWidth, baseHeight } = fishRenderDimensions(held.speciesId);
+          const aspect = baseHeight / baseWidth;
+          const fishW = Math.max(50, Math.round(38 + Math.pow(cm, 0.68) * 2.0));
+          const fishH = Math.round(fishW * aspect);
+          const fishX = -Math.round(fishW * 0.45);
+          const fishY = torsoY - Math.round(fishH * 0.5) - 2;
+          ctx.drawImage(fishCanvas, fishX, fishY, fishW, fishH);
+        }
+
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.arc(16, torsoY, 4.5, 0, Math.PI * 2);
+        ctx.arc(-20, torsoY + 18, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      } else {
+        // Back View: Hands at waist gripping fish in front
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = topColor;
+        ctx.beginPath();
+        ctx.moveTo(-16, torsoY + 8);
+        ctx.lineTo(-20, torsoY + 18);
+        ctx.moveTo(16, torsoY + 8);
+        ctx.lineTo(20, torsoY + 18);
+        ctx.stroke();
+
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.arc(-20, torsoY + 18, 4.5, 0, Math.PI * 2);
+        ctx.arc(20, torsoY + 18, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (showFish) {
+          // Show fish sticking out on sides if wide
+          const fishCanvas = getHDFishCanvas(held.speciesId, 480, 320);
+          const { baseWidth, baseHeight } = fishRenderDimensions(held.speciesId);
+          const aspect = baseHeight / baseWidth;
+          const fishW = Math.max(28, Math.round(22 + Math.pow(cm, 0.65) * 1.8));
+          const fishH = Math.round(fishW * aspect);
+          if (fishW > 34) {
+            // Draw left side of fish
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(-fishW / 2, torsoY + 8, fishW / 2 - 14, fishH);
+            ctx.clip();
+            ctx.drawImage(fishCanvas, -Math.round(fishW / 2), torsoY + 8, fishW, fishH);
+            ctx.restore();
+            // Draw right side of fish
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(14, torsoY + 8, fishW / 2 - 14, fishH);
+            ctx.clip();
+            ctx.drawImage(fishCanvas, -Math.round(fishW / 2), torsoY + 8, fishW, fishH);
+            ctx.restore();
+          }
         }
       }
     } else {
-      // Normal holding in front of chest (Front view)
-      ctx.lineWidth = 6;
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = topColor;
-      ctx.beginPath();
-      ctx.moveTo(-14, torsoY + 8);
-      ctx.lineTo(-6, torsoY + 16);
-      ctx.moveTo(14, torsoY + 8);
-      ctx.lineTo(6, torsoY + 16);
-      ctx.stroke();
+      // Front View (Chân dung & nhìn thẳng)
+      if (isGiant) {
+        // Cá lớn (>120cm): Vác trên vai ngang
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
 
-      // Hands holding fish
-      ctx.fillStyle = skin;
-      ctx.beginPath();
-      ctx.arc(-6, torsoY + 16, 4.5, 0, Math.PI * 2);
-      ctx.arc(6, torsoY + 16, 4.5, 0, Math.PI * 2);
-      ctx.fill();
+        // Tay trái buông xuôi tự nhiên bên hông
+        ctx.strokeStyle = topColor;
+        ctx.beginPath();
+        ctx.moveTo(-14, torsoY + 6);
+        ctx.lineTo(-18, torsoY + 20);
+        ctx.stroke();
 
-      if (showFish) {
-        // Fish in arms
-        const fishCanvas = getHDFishCanvas(held.speciesId, 480, 320);
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.arc(-18, torsoY + 22, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tay phải vươn lên vai ôm giữ cá
+        ctx.strokeStyle = topColor;
+        ctx.beginPath();
+        ctx.moveTo(14, torsoY + 6);
+        ctx.lineTo(16, torsoY + 1);
+        ctx.stroke();
+
+        if (showFish) {
+          const fishCanvas = getHDFishCanvas(held.speciesId, isColossal ? 720 : 480, isColossal ? 480 : 320);
+          const { baseWidth, baseHeight } = fishRenderDimensions(held.speciesId);
+          const aspect = baseHeight / baseWidth;
+          const fishW = Math.max(50, Math.round(38 + Math.pow(cm, 0.68) * 2.0));
+          const fishH = Math.round(fishW * aspect);
+          const fishX = -Math.round(fishW * 0.35);
+          const fishY = torsoY - Math.round(fishH * 0.5) - 2;
+
+          ctx.save();
+          const rarity = getSpeciesData(held.speciesId)?.rarity;
+          ctx.shadowColor =
+            rarity === 'sovereign'
+              ? 'rgba(103, 232, 249, 0.7)'
+              : rarity === 'defiant'
+                ? 'rgba(251, 113, 133, 0.6)'
+                : 'rgba(56, 189, 248, 0.5)';
+          ctx.shadowBlur = 12;
+          ctx.drawImage(fishCanvas, fishX, fishY, fishW, fishH);
+          ctx.restore();
+        }
+
+        // BÀN TAY PHẢI MÀU DA ÔM ĐÈ LÊN THÂN CÁ TRÊN VAI (Vẽ SAU drawImage)
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.arc(16, torsoY, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      } else if (isSmall) {
+        // Cá bé (<40cm): Cầm 1 tay bên hông
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+
+        // Tay trái buông xuôi bên sườn
+        ctx.strokeStyle = topColor;
+        ctx.beginPath();
+        ctx.moveTo(-14, torsoY + 6);
+        ctx.lineTo(-18, torsoY + 20);
+        ctx.stroke();
+
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.arc(-18, torsoY + 22, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tay phải buông xuống hông cầm cá
+        ctx.strokeStyle = topColor;
+        ctx.beginPath();
+        ctx.moveTo(14, torsoY + 6);
+        ctx.lineTo(16, torsoY + 16);
+        ctx.stroke();
+
+        if (showFish) {
+          const fishCanvas = getHDFishCanvas(held.speciesId, 480, 320);
+          const { baseWidth, baseHeight } = fishRenderDimensions(held.speciesId);
+          const aspect = baseHeight / baseWidth;
+          const fishW = Math.max(22, Math.round(18 + Math.pow(cm, 0.65) * 1.5));
+          const fishH = Math.round(fishW * aspect);
+          const fishX = 10;
+          const fishY = torsoY + 12;
+
+          ctx.drawImage(fishCanvas, fishX, fishY, fishW, fishH);
+        }
+
+        // BÀN TAY PHẢI MÀU DA ÔM ĐÈ LÊN THÂN CÁ BÊN HÔNG (Vẽ SAU drawImage)
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.arc(16, torsoY + 16, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      } else {
+        // Cá vừa (40..120cm): Nằm ngang trước bụng/ngực kèm 2 bàn tay màu da ôm 2 bên thân cá
+        const fishCanvas = showFish ? getHDFishCanvas(held.speciesId, 480, 320) : null;
         const { baseWidth, baseHeight } = fishRenderDimensions(held.speciesId);
         const aspect = baseHeight / baseWidth;
         const fishW = Math.max(28, Math.round(22 + Math.pow(cm, 0.65) * 1.8));
         const fishH = Math.round(fishW * aspect);
-        ctx.drawImage(fishCanvas, -Math.round(fishW / 2), torsoY + 8, fishW, fishH);
+        const handSpan = Math.min(Math.round(fishW * 0.32), 14);
+        const handY = torsoY + 14;
+
+        // 1. Tay áo (Sleeves) hướng vào 2 bên thân cá
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = topColor;
+        ctx.beginPath();
+        ctx.moveTo(-14, torsoY + 8);
+        ctx.lineTo(-handSpan, handY);
+        ctx.moveTo(14, torsoY + 8);
+        ctx.lineTo(handSpan, handY);
+        ctx.stroke();
+
+        // 2. Thân cá nằm ngang trước ngực/bụng
+        if (showFish && fishCanvas) {
+          const fishX = -Math.round(fishW / 2);
+          const fishY = torsoY + 8;
+          ctx.drawImage(fishCanvas, fishX, fishY, fishW, fishH);
+        }
+
+        // 3. HAI BÀN TAY MÀU DA ÔM ĐÈ LÊN 2 BÊN THÂN CÁ (Vẽ SAU drawImage)
+        ctx.fillStyle = skin;
+
+        // Bàn tay trái
+        ctx.beginPath();
+        ctx.arc(-handSpan, handY, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Bàn tay phải
+        ctx.beginPath();
+        ctx.arc(handSpan, handY, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
       }
     }
   } else if (pose === 'fishing') {
@@ -3545,7 +3963,8 @@ export function chibiAvatarPortrait(a: Appearance, size = 160): string {
   const heldKey = a.heldFish
     ? `${a.heldFish.speciesId}:${a.heldFish.sizeCm}:${fishArtRevision(a.heldFish.speciesId)}`
     : 'none';
-  const key = `chibi:${a.skin}:${a.hairStyle}:${a.hairColor}:${a.baseTop}:${a.hat}:${a.top}:${a.face}:${a.back ?? ''}:${a.rod ?? ''}:${a.sword ?? ''}:${heldKey}:${size}`;
+  const fishingKey = a.isFishing ? '1' : '0';
+  const key = `chibi:${a.skin}:${a.hairStyle}:${a.hairColor}:${a.baseTop}:${a.hat}:${a.top}:${a.face}:${a.back ?? ''}:${a.rod ?? ''}:${a.sword ?? ''}:${heldKey}:${fishingKey}:${size}`;
   const hit = chibiCache.get(key);
   if (hit) return hit;
 
@@ -3586,7 +4005,7 @@ export function chibiAvatarFull(
   const heldCm = a.heldFish && options.showFish !== false ? a.heldFish.sizeCm : 0;
   const baseScale = (width / 180) * 1.25;
   const dimensions = fishRenderDimensions(a.heldFish?.speciesId ?? '');
-  const trophy = options.pose === 'trophy' || (options.pose !== 'holding' && heldCm > 120);
+  const trophy = options.pose === 'trophy';
   const { scale, cy } = fitChibiWithFish(
     width,
     height,
@@ -3702,6 +4121,18 @@ const itemIconCache = new Map<string, string>();
  * Renders a crisp 2D Chibi fashion item icon (Hat on mannequin head, Top on tailor bust, Face on stylized face).
  */
 export function chibiItemIcon(sprite: string, slot: 'hat' | 'top' | 'face' | 'back', size = 64): string {
+  // Apparel with bespoke isolated pixel art (beanie, chef toque, beret, halo, bandage, wings…)
+  // must never fall back to the bald mannequin bust — hand it the isolated accessory instead.
+  if (slot === 'hat' || slot === 'face' || slot === 'back') {
+    const isolated = isolatedItemIcon(sprite, slot, size);
+    if (isolated) return isolated;
+  }
+  // Face accessories always show alone on transparency: glasses, masks, blush, eyepatches and
+  // pins must never sit on the brown mannequin head. `avatar.ts` draws every one of them.
+  if (slot === 'face') {
+    const face = chibiFaceIcon(sprite, size);
+    if (face) return face;
+  }
   const key = `chibi-item:${sprite}:${slot}:${size}`;
   const hit = itemIconCache.get(key);
   if (hit) return hit;

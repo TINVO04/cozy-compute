@@ -10,7 +10,7 @@ export default function CharacterLab() {
         </Link>
       </nav>
       <iframe
-        title="Universal LPC — thử thân nền và trang phục"
+        title="Phòng Thử Trang Phục — xem thân nền và trang phục"
         src="/lpc/index.html"
         style={{ width: '100%', flex: 1, minHeight: 0, border: 0 }}
       />

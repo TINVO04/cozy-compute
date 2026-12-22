@@ -1,6 +1,12 @@
 {
-  "head": ["head/heads/human/heads_human_male", "head/heads/human/heads_human_female"],
+  "head": [
+    "head/heads/human/heads_human_male",
+    "head/heads/human/heads_human_female",
+    "hero/head/head_anime"
+  ],
   "hair": [
+    "hero/hair/hair_tousled",
+    "hero/hair/hair_long",
     "hair/short/hair_plain",
     "hair/short/hair_messy",
     "hair/long/hair_long",

@@ -1,7 +1,7 @@
 {
   "revision": "58ce1aa479e4df32845a73a5d0afc221c3a893c2",
   "excludedBodyTypes": ["pregnant"],
-  "count": 657,
+  "count": 660,
   "items": [
     {
       "id": "arms/arms_armour",
@@ -975,14 +975,12 @@
       "z": -2,
       "z2": 140,
       "paths": {
-        "custom_animation": "wheelchair",
         "male": "body/wheelchair/adult/background/",
         "muscular": "body/wheelchair/adult/background/",
         "female": "body/wheelchair/adult/background/",
         "teen": "body/wheelchair/adult/background/"
       },
       "paths2": {
-        "custom_animation": "wheelchair",
         "male": "body/wheelchair/adult/foreground/",
         "muscular": "body/wheelchair/adult/foreground/",
         "female": "body/wheelchair/adult/foreground/",
@@ -3771,6 +3769,38 @@
         "teen": "hair/relm_ponytail/adult/bg/",
         "child": "hair/relm_ponytail/child/bg/"
       },
+      "layers": [
+        {
+          "zPos": 120,
+          "paths": {
+            "male": "hair/relm_ponytail/adult/mg/",
+            "muscular": "hair/relm_ponytail/adult/mg/",
+            "female": "hair/relm_ponytail/adult/mg/",
+            "teen": "hair/relm_ponytail/adult/mg/",
+            "child": "hair/relm_ponytail/child/mg/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "hair/relm_ponytail/adult/bg/",
+            "muscular": "hair/relm_ponytail/adult/bg/",
+            "female": "hair/relm_ponytail/adult/bg/",
+            "teen": "hair/relm_ponytail/adult/bg/",
+            "child": "hair/relm_ponytail/child/bg/"
+          }
+        },
+        {
+          "zPos": 145,
+          "paths": {
+            "male": "hair/relm_ponytail/adult/fg/",
+            "muscular": "hair/relm_ponytail/adult/fg/",
+            "female": "hair/relm_ponytail/adult/fg/",
+            "teen": "hair/relm_ponytail/adult/fg/",
+            "child": "hair/relm_ponytail/child/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -3945,6 +3975,38 @@
         "teen": "hair/extensions/ponytails/topknot_long/adult/bg/",
         "child": "hair/extensions/ponytails/topknot_long/child/bg/"
       },
+      "layers": [
+        {
+          "zPos": 120,
+          "paths": {
+            "male": "hair/parted_side_bangs/adult/",
+            "muscular": "hair/parted_side_bangs/adult/",
+            "female": "hair/parted_side_bangs/adult/",
+            "teen": "hair/parted_side_bangs/adult/",
+            "child": "hair/parted_side_bangs/child/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "hair/extensions/ponytails/topknot_long/adult/bg/",
+            "muscular": "hair/extensions/ponytails/topknot_long/adult/bg/",
+            "female": "hair/extensions/ponytails/topknot_long/adult/bg/",
+            "teen": "hair/extensions/ponytails/topknot_long/adult/bg/",
+            "child": "hair/extensions/ponytails/topknot_long/child/bg/"
+          }
+        },
+        {
+          "zPos": 145,
+          "paths": {
+            "male": "hair/extensions/ponytails/topknot_long/adult/fg/",
+            "muscular": "hair/extensions/ponytails/topknot_long/adult/fg/",
+            "female": "hair/extensions/ponytails/topknot_long/adult/fg/",
+            "teen": "hair/extensions/ponytails/topknot_long/adult/fg/",
+            "child": "hair/extensions/ponytails/topknot_long/child/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -3990,6 +4052,38 @@
         "teen": "hair/extensions/ponytails/topknot_long/adult/bg/",
         "child": "hair/extensions/ponytails/topknot_long/child/bg/"
       },
+      "layers": [
+        {
+          "zPos": 120,
+          "paths": {
+            "male": "hair/parted_side_bangs2/adult/",
+            "muscular": "hair/parted_side_bangs2/adult/",
+            "female": "hair/parted_side_bangs2/adult/",
+            "teen": "hair/parted_side_bangs2/adult/",
+            "child": "hair/parted_side_bangs2/child/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "hair/extensions/ponytails/topknot_long/adult/bg/",
+            "muscular": "hair/extensions/ponytails/topknot_long/adult/bg/",
+            "female": "hair/extensions/ponytails/topknot_long/adult/bg/",
+            "teen": "hair/extensions/ponytails/topknot_long/adult/bg/",
+            "child": "hair/extensions/ponytails/topknot_long/child/bg/"
+          }
+        },
+        {
+          "zPos": 145,
+          "paths": {
+            "male": "hair/extensions/ponytails/topknot_long/adult/fg/",
+            "muscular": "hair/extensions/ponytails/topknot_long/adult/fg/",
+            "female": "hair/extensions/ponytails/topknot_long/adult/fg/",
+            "teen": "hair/extensions/ponytails/topknot_long/adult/fg/",
+            "child": "hair/extensions/ponytails/topknot_long/child/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -18857,12 +18951,42 @@
         "teen": "tools/axe/thin/"
       },
       "paths2": {
-        "custom_animation": "tool_axe",
         "male": "tools/axe/bg",
         "muscular": "tools/axe/bg",
         "female": "tools/axe/bg",
         "teen": "tools/axe/bg"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "tools/axe/male/",
+            "muscular": "tools/axe/male/",
+            "female": "tools/axe/thin/",
+            "teen": "tools/axe/thin/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "tools/axe/bg",
+            "muscular": "tools/axe/bg",
+            "female": "tools/axe/bg",
+            "teen": "tools/axe/bg"
+          },
+          "animation": "tool_axe"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "tools/axe/fg",
+            "muscular": "tools/axe/fg",
+            "female": "tools/axe/fg",
+            "teen": "tools/axe/fg"
+          },
+          "animation": "tool_axe"
+        }
+      ],
       "animations": ["walk", "tool_axe"],
       "variants": [],
       "palettes": ["all.lpcr", "cloth.ulpc", "lpcr", "ulpc"],
@@ -18883,12 +19007,42 @@
         "teen": "tools/hammer/thin/"
       },
       "paths2": {
-        "custom_animation": "tool_hammer",
         "male": "tools/hammer/bg",
         "muscular": "tools/hammer/bg",
         "female": "tools/hammer/bg",
         "teen": "tools/hammer/bg"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "tools/hammer/male/",
+            "muscular": "tools/hammer/male/",
+            "female": "tools/hammer/thin/",
+            "teen": "tools/hammer/thin/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "tools/hammer/bg",
+            "muscular": "tools/hammer/bg",
+            "female": "tools/hammer/bg",
+            "teen": "tools/hammer/bg"
+          },
+          "animation": "tool_hammer"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "tools/hammer/fg",
+            "muscular": "tools/hammer/fg",
+            "female": "tools/hammer/fg",
+            "teen": "tools/hammer/fg"
+          },
+          "animation": "tool_hammer"
+        }
+      ],
       "animations": ["walk", "tool_hammer"],
       "variants": [],
       "palettes": ["all.lpcr", "cloth.ulpc", "lpcr", "ulpc"],
@@ -18914,6 +19068,26 @@
         "female": "tools/hoe/fg/",
         "teen": "tools/hoe/fg/"
       },
+      "layers": [
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "tools/hoe/bg/",
+            "muscular": "tools/hoe/bg/",
+            "female": "tools/hoe/bg/",
+            "teen": "tools/hoe/bg/"
+          }
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "tools/hoe/fg/",
+            "muscular": "tools/hoe/fg/",
+            "female": "tools/hoe/fg/",
+            "teen": "tools/hoe/fg/"
+          }
+        }
+      ],
       "animations": ["thrust", "walk"],
       "variants": [],
       "palettes": ["all.lpcr", "cloth.ulpc", "lpcr", "ulpc"],
@@ -18934,12 +19108,42 @@
         "teen": "tools/pickaxe/thin/"
       },
       "paths2": {
-        "custom_animation": "tool_axe",
         "male": "tools/pickaxe/bg",
         "muscular": "tools/pickaxe/bg",
         "female": "tools/pickaxe/bg",
         "teen": "tools/pickaxe/bg"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "tools/pickaxe/male/",
+            "muscular": "tools/pickaxe/male/",
+            "female": "tools/pickaxe/thin/",
+            "teen": "tools/pickaxe/thin/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "tools/pickaxe/bg",
+            "muscular": "tools/pickaxe/bg",
+            "female": "tools/pickaxe/bg",
+            "teen": "tools/pickaxe/bg"
+          },
+          "animation": "tool_axe"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "tools/pickaxe/fg",
+            "muscular": "tools/pickaxe/fg",
+            "female": "tools/pickaxe/fg",
+            "teen": "tools/pickaxe/fg"
+          },
+          "animation": "tool_axe"
+        }
+      ],
       "animations": ["walk", "tool_axe"],
       "variants": [],
       "palettes": ["all.lpcr", "cloth.ulpc", "lpcr", "ulpc"],
@@ -18954,19 +19158,39 @@
       "z": 9,
       "z2": 150,
       "paths": {
-        "custom_animation": "tool_rod",
         "male": "tools/fishing_rod/bg",
         "muscular": "tools/fishing_rod/bg",
         "female": "tools/fishing_rod/bg",
         "teen": "tools/fishing_rod/bg"
       },
       "paths2": {
-        "custom_animation": "tool_rod",
         "male": "tools/fishing_rod/fg",
         "muscular": "tools/fishing_rod/fg",
         "female": "tools/fishing_rod/fg",
         "teen": "tools/fishing_rod/fg"
       },
+      "layers": [
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "tools/fishing_rod/bg",
+            "muscular": "tools/fishing_rod/bg",
+            "female": "tools/fishing_rod/bg",
+            "teen": "tools/fishing_rod/bg"
+          },
+          "animation": "tool_rod"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "tools/fishing_rod/fg",
+            "muscular": "tools/fishing_rod/fg",
+            "female": "tools/fishing_rod/fg",
+            "teen": "tools/fishing_rod/fg"
+          },
+          "animation": "tool_rod"
+        }
+      ],
       "animations": ["tool_rod"],
       "variants": [],
       "palettes": ["all.lpcr", "cloth.ulpc", "lpcr", "ulpc"],
@@ -18992,6 +19216,26 @@
         "female": "tools/shovel/fg/",
         "teen": "tools/shovel/fg/"
       },
+      "layers": [
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "tools/shovel/bg/",
+            "muscular": "tools/shovel/bg/",
+            "female": "tools/shovel/bg/",
+            "teen": "tools/shovel/bg/"
+          }
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "tools/shovel/fg/",
+            "muscular": "tools/shovel/fg/",
+            "female": "tools/shovel/fg/",
+            "teen": "tools/shovel/fg/"
+          }
+        }
+      ],
       "animations": ["thrust", "walk"],
       "variants": [],
       "palettes": ["all.lpcr", "cloth.ulpc", "lpcr", "ulpc"],
@@ -19017,6 +19261,26 @@
         "female": "tools/watering_can/fg/",
         "teen": "tools/watering_can/fg/"
       },
+      "layers": [
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "tools/watering_can/bg/",
+            "muscular": "tools/watering_can/bg/",
+            "female": "tools/watering_can/bg/",
+            "teen": "tools/watering_can/bg/"
+          }
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "tools/watering_can/fg/",
+            "muscular": "tools/watering_can/fg/",
+            "female": "tools/watering_can/fg/",
+            "teen": "tools/watering_can/fg/"
+          }
+        }
+      ],
       "animations": ["walk", "watering"],
       "variants": [],
       "palettes": [],
@@ -19031,19 +19295,39 @@
       "z": 9,
       "z2": 150,
       "paths": {
-        "custom_animation": "tool_whip",
         "male": "tools/whip/bg",
         "muscular": "tools/whip/bg",
         "female": "tools/whip/bg",
         "teen": "tools/whip/bg"
       },
       "paths2": {
-        "custom_animation": "tool_whip",
         "male": "tools/whip/fg",
         "muscular": "tools/whip/fg",
         "female": "tools/whip/fg",
         "teen": "tools/whip/fg"
       },
+      "layers": [
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "tools/whip/bg",
+            "muscular": "tools/whip/bg",
+            "female": "tools/whip/bg",
+            "teen": "tools/whip/bg"
+          },
+          "animation": "tool_whip"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "tools/whip/fg",
+            "muscular": "tools/whip/fg",
+            "female": "tools/whip/fg",
+            "teen": "tools/whip/fg"
+          },
+          "animation": "tool_whip"
+        }
+      ],
       "animations": ["tool_whip"],
       "variants": [],
       "palettes": [],
@@ -22571,17 +22855,35 @@
       "z": 140,
       "z2": 9,
       "paths": {
-        "custom_animation": "slash_reverse_oversize",
         "male": "weapon/blunt/club/",
         "muscular": "weapon/blunt/club/",
         "female": "weapon/blunt/club/"
       },
       "paths2": {
-        "custom_animation": "slash_reverse_oversize",
         "male": "weapon/blunt/club/background/",
         "muscular": "weapon/blunt/club/background/",
         "female": "weapon/blunt/club/background/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/blunt/club/",
+            "muscular": "weapon/blunt/club/",
+            "female": "weapon/blunt/club/"
+          },
+          "animation": "slash_reverse_oversize"
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/blunt/club/background/",
+            "muscular": "weapon/blunt/club/background/",
+            "female": "weapon/blunt/club/background/"
+          },
+          "animation": "slash_reverse_oversize"
+        }
+      ],
       "animations": ["slash_reverse_oversize"],
       "variants": ["club"],
       "palettes": [],
@@ -22605,6 +22907,42 @@
         "muscular": "weapon/blunt/flail/",
         "female": "weapon/blunt/flail/"
       },
+      "layers": [
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/blunt/flail/behind/",
+            "muscular": "weapon/blunt/flail/behind/",
+            "female": "weapon/blunt/flail/behind/"
+          }
+        },
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/blunt/flail/",
+            "muscular": "weapon/blunt/flail/",
+            "female": "weapon/blunt/flail/"
+          }
+        },
+        {
+          "zPos": 8,
+          "paths": {
+            "male": "weapon/blunt/flail/attack_slash/behind/",
+            "muscular": "weapon/blunt/flail/attack_slash/behind/",
+            "female": "weapon/blunt/flail/attack_slash/behind/"
+          },
+          "animation": "slash_oversize"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/blunt/flail/attack_slash/",
+            "muscular": "weapon/blunt/flail/attack_slash/",
+            "female": "weapon/blunt/flail/attack_slash/"
+          },
+          "animation": "slash_oversize"
+        }
+      ],
       "animations": ["walk", "hurt", "slash_oversize"],
       "variants": ["flail"],
       "palettes": [],
@@ -22628,6 +22966,42 @@
         "muscular": "weapon/blunt/mace/universal_behind/",
         "female": "weapon/blunt/mace/universal_behind/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/blunt/mace/",
+            "muscular": "weapon/blunt/mace/",
+            "female": "weapon/blunt/mace/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/blunt/mace/universal_behind/",
+            "muscular": "weapon/blunt/mace/universal_behind/",
+            "female": "weapon/blunt/mace/universal_behind/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/blunt/mace/attack_slash/behind/",
+            "muscular": "weapon/blunt/mace/attack_slash/behind/",
+            "female": "weapon/blunt/mace/attack_slash/behind/"
+          },
+          "animation": "slash_oversize"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/blunt/mace/attack_slash/",
+            "muscular": "weapon/blunt/mace/attack_slash/",
+            "female": "weapon/blunt/mace/attack_slash/"
+          },
+          "animation": "slash_oversize"
+        }
+      ],
       "animations": ["walk", "hurt", "slash_oversize"],
       "variants": ["mace"],
       "palettes": [],
@@ -22651,6 +23025,42 @@
         "muscular": "weapon/blunt/waraxe/",
         "female": "weapon/blunt/waraxe/"
       },
+      "layers": [
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/blunt/waraxe/behind/",
+            "muscular": "weapon/blunt/waraxe/behind/",
+            "female": "weapon/blunt/waraxe/behind/"
+          }
+        },
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/blunt/waraxe/",
+            "muscular": "weapon/blunt/waraxe/",
+            "female": "weapon/blunt/waraxe/"
+          }
+        },
+        {
+          "zPos": 8,
+          "paths": {
+            "male": "weapon/blunt/waraxe/attack_slash/behind/",
+            "muscular": "weapon/blunt/waraxe/attack_slash/behind/",
+            "female": "weapon/blunt/waraxe/attack_slash/behind/"
+          },
+          "animation": "slash_oversize"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/blunt/waraxe/attack_slash/",
+            "muscular": "weapon/blunt/waraxe/attack_slash/",
+            "female": "weapon/blunt/waraxe/attack_slash/"
+          },
+          "animation": "slash_oversize"
+        }
+      ],
       "animations": ["walk", "hurt", "slash_oversize"],
       "variants": ["waraxe"],
       "palettes": [],
@@ -22676,6 +23086,46 @@
         "female": "weapon/magic/crystal/universal/background/",
         "teen": "weapon/magic/crystal/universal/background/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/magic/crystal/universal/foreground/",
+            "muscular": "weapon/magic/crystal/universal/foreground/",
+            "female": "weapon/magic/crystal/universal/foreground/",
+            "teen": "weapon/magic/crystal/universal/foreground/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/magic/crystal/universal/background/",
+            "muscular": "weapon/magic/crystal/universal/background/",
+            "female": "weapon/magic/crystal/universal/background/",
+            "teen": "weapon/magic/crystal/universal/background/"
+          }
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/magic/crystal/thrust/foreground/",
+            "muscular": "weapon/magic/crystal/thrust/foreground/",
+            "female": "weapon/magic/crystal/thrust/foreground/",
+            "teen": "weapon/magic/crystal/thrust/foreground/"
+          },
+          "animation": "thrust_oversize"
+        },
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/magic/crystal/thrust/background/",
+            "muscular": "weapon/magic/crystal/thrust/background/",
+            "female": "weapon/magic/crystal/thrust/background/",
+            "teen": "weapon/magic/crystal/thrust/background/"
+          },
+          "animation": "thrust_oversize"
+        }
+      ],
       "animations": ["walk", "hurt", "thrust_oversize"],
       "variants": ["blue", "orange", "green", "purple", "red", "yellow"],
       "palettes": [],
@@ -22701,6 +23151,46 @@
         "female": "weapon/magic/diamond/universal/background/",
         "teen": "weapon/magic/diamond/universal/background/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/magic/diamond/universal/foreground/",
+            "muscular": "weapon/magic/diamond/universal/foreground/",
+            "female": "weapon/magic/diamond/universal/foreground/",
+            "teen": "weapon/magic/diamond/universal/foreground/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/magic/diamond/universal/background/",
+            "muscular": "weapon/magic/diamond/universal/background/",
+            "female": "weapon/magic/diamond/universal/background/",
+            "teen": "weapon/magic/diamond/universal/background/"
+          }
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/magic/diamond/thrust/foreground/",
+            "muscular": "weapon/magic/diamond/thrust/foreground/",
+            "female": "weapon/magic/diamond/thrust/foreground/",
+            "teen": "weapon/magic/diamond/thrust/foreground/"
+          },
+          "animation": "thrust_oversize"
+        },
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/magic/diamond/thrust/background/",
+            "muscular": "weapon/magic/diamond/thrust/background/",
+            "female": "weapon/magic/diamond/thrust/background/",
+            "teen": "weapon/magic/diamond/thrust/background/"
+          },
+          "animation": "thrust_oversize"
+        }
+      ],
       "animations": ["walk", "hurt", "thrust_oversize"],
       "variants": [
         "medium",
@@ -22739,6 +23229,46 @@
         "female": "weapon/magic/gnarled/universal/background/",
         "teen": "weapon/magic/gnarled/universal/background/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/magic/gnarled/universal/foreground/",
+            "muscular": "weapon/magic/gnarled/universal/foreground/",
+            "female": "weapon/magic/gnarled/universal/foreground/",
+            "teen": "weapon/magic/gnarled/universal/foreground/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/magic/gnarled/universal/background/",
+            "muscular": "weapon/magic/gnarled/universal/background/",
+            "female": "weapon/magic/gnarled/universal/background/",
+            "teen": "weapon/magic/gnarled/universal/background/"
+          }
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/magic/gnarled/thrust/foreground/",
+            "muscular": "weapon/magic/gnarled/thrust/foreground/",
+            "female": "weapon/magic/gnarled/thrust/foreground/",
+            "teen": "weapon/magic/gnarled/thrust/foreground/"
+          },
+          "animation": "thrust_oversize"
+        },
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/magic/gnarled/thrust/background/",
+            "muscular": "weapon/magic/gnarled/thrust/background/",
+            "female": "weapon/magic/gnarled/thrust/background/",
+            "teen": "weapon/magic/gnarled/thrust/background/"
+          },
+          "animation": "thrust_oversize"
+        }
+      ],
       "animations": ["walk", "hurt", "thrust_oversize"],
       "variants": [
         "medium",
@@ -22777,6 +23307,46 @@
         "female": "weapon/magic/loop/universal/background/",
         "teen": "weapon/magic/loop/universal/background/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/magic/loop/universal/foreground/",
+            "muscular": "weapon/magic/loop/universal/foreground/",
+            "female": "weapon/magic/loop/universal/foreground/",
+            "teen": "weapon/magic/loop/universal/foreground/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/magic/loop/universal/background/",
+            "muscular": "weapon/magic/loop/universal/background/",
+            "female": "weapon/magic/loop/universal/background/",
+            "teen": "weapon/magic/loop/universal/background/"
+          }
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/magic/loop/thrust/foreground/",
+            "muscular": "weapon/magic/loop/thrust/foreground/",
+            "female": "weapon/magic/loop/thrust/foreground/",
+            "teen": "weapon/magic/loop/thrust/foreground/"
+          },
+          "animation": "thrust_oversize"
+        },
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/magic/loop/thrust/background/",
+            "muscular": "weapon/magic/loop/thrust/background/",
+            "female": "weapon/magic/loop/thrust/background/",
+            "teen": "weapon/magic/loop/thrust/background/"
+          },
+          "animation": "thrust_oversize"
+        }
+      ],
       "animations": ["walk", "hurt", "thrust_oversize"],
       "variants": [
         "medium",
@@ -22815,6 +23385,46 @@
         "female": "weapon/magic/s/universal/background/",
         "teen": "weapon/magic/s/universal/background/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/magic/s/universal/foreground/",
+            "muscular": "weapon/magic/s/universal/foreground/",
+            "female": "weapon/magic/s/universal/foreground/",
+            "teen": "weapon/magic/s/universal/foreground/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/magic/s/universal/background/",
+            "muscular": "weapon/magic/s/universal/background/",
+            "female": "weapon/magic/s/universal/background/",
+            "teen": "weapon/magic/s/universal/background/"
+          }
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/magic/s/thrust/foreground/",
+            "muscular": "weapon/magic/s/thrust/foreground/",
+            "female": "weapon/magic/s/thrust/foreground/",
+            "teen": "weapon/magic/s/thrust/foreground/"
+          },
+          "animation": "thrust_oversize"
+        },
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/magic/s/thrust/background/",
+            "muscular": "weapon/magic/s/thrust/background/",
+            "female": "weapon/magic/s/thrust/background/",
+            "teen": "weapon/magic/s/thrust/background/"
+          },
+          "animation": "thrust_oversize"
+        }
+      ],
       "animations": ["walk", "hurt", "thrust_oversize"],
       "variants": [
         "medium",
@@ -22853,6 +23463,26 @@
         "female": "weapon/magic/simple/background/",
         "teen": "weapon/magic/simple/background/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/magic/simple/foreground/",
+            "muscular": "weapon/magic/simple/foreground/",
+            "female": "weapon/magic/simple/foreground/",
+            "teen": "weapon/magic/simple/foreground/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/magic/simple/background/",
+            "muscular": "weapon/magic/simple/background/",
+            "female": "weapon/magic/simple/background/",
+            "teen": "weapon/magic/simple/background/"
+          }
+        }
+      ],
       "animations": ["spellcast", "thrust", "walk", "hurt"],
       "variants": ["simple"],
       "palettes": [],
@@ -22872,6 +23502,16 @@
         "female": "weapon/magic/wand/female/"
       },
       "paths2": null,
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/magic/wand/male/",
+            "muscular": "weapon/magic/wand/male/",
+            "female": "weapon/magic/wand/female/"
+          }
+        }
+      ],
       "animations": ["slash"],
       "variants": ["wand"],
       "palettes": [],
@@ -22891,6 +23531,16 @@
         "female": "weapon/polearm/cane/female/"
       },
       "paths2": null,
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/polearm/cane/male/",
+            "muscular": "weapon/polearm/cane/male/",
+            "female": "weapon/polearm/cane/female/"
+          }
+        }
+      ],
       "animations": ["walk", "thrust"],
       "variants": ["cane"],
       "palettes": [],
@@ -22905,19 +23555,59 @@
       "z": 140,
       "z2": 9,
       "paths": {
-        "custom_animation": "walk_128",
         "male": "weapon/polearm/dragonspear/foreground/walk/",
         "muscular": "weapon/polearm/dragonspear/foreground/walk/",
         "female": "weapon/polearm/dragonspear/foreground/walk/",
         "teen": "weapon/polearm/dragonspear/foreground/walk/"
       },
       "paths2": {
-        "custom_animation": "walk_128",
         "male": "weapon/polearm/dragonspear/background/walk/",
         "muscular": "weapon/polearm/dragonspear/background/walk/",
         "female": "weapon/polearm/dragonspear/background/walk/",
         "teen": "weapon/polearm/dragonspear/background/walk/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/polearm/dragonspear/foreground/walk/",
+            "muscular": "weapon/polearm/dragonspear/foreground/walk/",
+            "female": "weapon/polearm/dragonspear/foreground/walk/",
+            "teen": "weapon/polearm/dragonspear/foreground/walk/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/polearm/dragonspear/background/walk/",
+            "muscular": "weapon/polearm/dragonspear/background/walk/",
+            "female": "weapon/polearm/dragonspear/background/walk/",
+            "teen": "weapon/polearm/dragonspear/background/walk/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/polearm/dragonspear/foreground/thrust/",
+            "muscular": "weapon/polearm/dragonspear/foreground/thrust/",
+            "female": "weapon/polearm/dragonspear/foreground/thrust/",
+            "teen": "weapon/polearm/dragonspear/foreground/thrust/"
+          },
+          "animation": "thrust_oversize"
+        },
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/polearm/dragonspear/background/thrust/",
+            "muscular": "weapon/polearm/dragonspear/background/thrust/",
+            "female": "weapon/polearm/dragonspear/background/thrust/",
+            "teen": "weapon/polearm/dragonspear/background/thrust/"
+          },
+          "animation": "thrust_oversize"
+        }
+      ],
       "animations": ["walk_128", "thrust_oversize"],
       "variants": [
         "medium",
@@ -22954,6 +23644,60 @@
         "muscular": "weapon/polearm/halberd/",
         "female": "weapon/polearm/halberd/"
       },
+      "layers": [
+        {
+          "zPos": 8,
+          "paths": {
+            "male": "weapon/polearm/halberd/behind/",
+            "muscular": "weapon/polearm/halberd/behind/",
+            "female": "weapon/polearm/halberd/behind/"
+          }
+        },
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/polearm/halberd/",
+            "muscular": "weapon/polearm/halberd/",
+            "female": "weapon/polearm/halberd/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/polearm/halberd/attack_thrust/behind/",
+            "muscular": "weapon/polearm/halberd/attack_thrust/behind/",
+            "female": "weapon/polearm/halberd/attack_thrust/behind/"
+          },
+          "animation": "thrust_oversize"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/polearm/halberd/attack_thrust/",
+            "muscular": "weapon/polearm/halberd/attack_thrust/",
+            "female": "weapon/polearm/halberd/attack_thrust/"
+          },
+          "animation": "thrust_oversize"
+        },
+        {
+          "zPos": 8,
+          "paths": {
+            "male": "weapon/polearm/halberd/attack_slash/behind/",
+            "muscular": "weapon/polearm/halberd/attack_slash/behind/",
+            "female": "weapon/polearm/halberd/attack_slash/behind/"
+          },
+          "animation": "slash_oversize"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/polearm/halberd/attack_slash/",
+            "muscular": "weapon/polearm/halberd/attack_slash/",
+            "female": "weapon/polearm/halberd/attack_slash/"
+          },
+          "animation": "slash_oversize"
+        }
+      ],
       "animations": ["walk", "hurt", "thrust_oversize", "slash_oversize"],
       "variants": ["halberd"],
       "palettes": [],
@@ -22968,19 +23712,59 @@
       "z": 140,
       "z2": 9,
       "paths": {
-        "custom_animation": "walk_128",
         "male": "weapon/polearm/longspear/foreground/walk/",
         "muscular": "weapon/polearm/longspear/foreground/walk/",
         "female": "weapon/polearm/longspear/foreground/walk/",
         "teen": "weapon/polearm/longspear/foreground/walk/"
       },
       "paths2": {
-        "custom_animation": "walk_128",
         "male": "weapon/polearm/longspear/background/walk/",
         "muscular": "weapon/polearm/longspear/background/walk/",
         "female": "weapon/polearm/longspear/background/walk/",
         "teen": "weapon/polearm/longspear/background/walk/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/polearm/longspear/foreground/walk/",
+            "muscular": "weapon/polearm/longspear/foreground/walk/",
+            "female": "weapon/polearm/longspear/foreground/walk/",
+            "teen": "weapon/polearm/longspear/foreground/walk/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/polearm/longspear/background/walk/",
+            "muscular": "weapon/polearm/longspear/background/walk/",
+            "female": "weapon/polearm/longspear/background/walk/",
+            "teen": "weapon/polearm/longspear/background/walk/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/polearm/longspear/foreground/thrust/",
+            "muscular": "weapon/polearm/longspear/foreground/thrust/",
+            "female": "weapon/polearm/longspear/foreground/thrust/",
+            "teen": "weapon/polearm/longspear/foreground/thrust/"
+          },
+          "animation": "thrust_oversize"
+        },
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/polearm/longspear/background/thrust/",
+            "muscular": "weapon/polearm/longspear/background/thrust/",
+            "female": "weapon/polearm/longspear/background/thrust/",
+            "teen": "weapon/polearm/longspear/background/thrust/"
+          },
+          "animation": "thrust_oversize"
+        }
+      ],
       "animations": ["walk_128", "thrust_oversize"],
       "variants": [
         "medium",
@@ -23017,6 +23801,42 @@
         "muscular": "weapon/polearm/scythe/universal_behind/",
         "female": "weapon/polearm/scythe/universal_behind/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/polearm/scythe/",
+            "muscular": "weapon/polearm/scythe/",
+            "female": "weapon/polearm/scythe/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/polearm/scythe/universal_behind/",
+            "muscular": "weapon/polearm/scythe/universal_behind/",
+            "female": "weapon/polearm/scythe/universal_behind/"
+          }
+        },
+        {
+          "zPos": 8,
+          "paths": {
+            "male": "weapon/polearm/scythe/attack_slash/behind/",
+            "muscular": "weapon/polearm/scythe/attack_slash/behind/",
+            "female": "weapon/polearm/scythe/attack_slash/behind/"
+          },
+          "animation": "slash_oversize"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/polearm/scythe/attack_slash/",
+            "muscular": "weapon/polearm/scythe/attack_slash/",
+            "female": "weapon/polearm/scythe/attack_slash/"
+          },
+          "animation": "slash_oversize"
+        }
+      ],
       "animations": ["walk", "hurt", "slash_oversize"],
       "variants": ["scythe"],
       "palettes": [],
@@ -23042,6 +23862,26 @@
         "female": "weapon/polearm/spear/background/",
         "teen": "weapon/polearm/spear/background/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/polearm/spear/foreground/",
+            "muscular": "weapon/polearm/spear/foreground/",
+            "female": "weapon/polearm/spear/foreground/",
+            "teen": "weapon/polearm/spear/foreground/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/polearm/spear/background/",
+            "muscular": "weapon/polearm/spear/background/",
+            "female": "weapon/polearm/spear/background/",
+            "teen": "weapon/polearm/spear/background/"
+          }
+        }
+      ],
       "animations": ["walk", "thrust", "hurt"],
       "variants": [
         "medium",
@@ -23069,19 +23909,59 @@
       "z": 140,
       "z2": 9,
       "paths": {
-        "custom_animation": "walk_128",
         "male": "weapon/polearm/trident/foreground/walk/",
         "muscular": "weapon/polearm/trident/foreground/walk/",
         "female": "weapon/polearm/trident/foreground/walk/",
         "teen": "weapon/polearm/trident/foreground/walk/"
       },
       "paths2": {
-        "custom_animation": "walk_128",
         "male": "weapon/polearm/trident/background/walk/",
         "muscular": "weapon/polearm/trident/background/walk/",
         "female": "weapon/polearm/trident/background/walk/",
         "teen": "weapon/polearm/trident/background/walk/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/polearm/trident/foreground/walk/",
+            "muscular": "weapon/polearm/trident/foreground/walk/",
+            "female": "weapon/polearm/trident/foreground/walk/",
+            "teen": "weapon/polearm/trident/foreground/walk/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/polearm/trident/background/walk/",
+            "muscular": "weapon/polearm/trident/background/walk/",
+            "female": "weapon/polearm/trident/background/walk/",
+            "teen": "weapon/polearm/trident/background/walk/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/polearm/trident/foreground/thrust/",
+            "muscular": "weapon/polearm/trident/foreground/thrust/",
+            "female": "weapon/polearm/trident/foreground/thrust/",
+            "teen": "weapon/polearm/trident/foreground/thrust/"
+          },
+          "animation": "thrust_oversize"
+        },
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/polearm/trident/background/thrust/",
+            "muscular": "weapon/polearm/trident/background/thrust/",
+            "female": "weapon/polearm/trident/background/thrust/",
+            "teen": "weapon/polearm/trident/background/thrust/"
+          },
+          "animation": "thrust_oversize"
+        }
+      ],
       "animations": ["walk_128", "thrust_oversize"],
       "variants": [
         "medium",
@@ -23115,6 +23995,17 @@
         "teen": "weapon/ranged/bow/arrow/"
       },
       "paths2": null,
+      "layers": [
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/ranged/bow/arrow/",
+            "muscular": "weapon/ranged/bow/arrow/",
+            "female": "weapon/ranged/bow/arrow/",
+            "teen": "weapon/ranged/bow/arrow/"
+          }
+        }
+      ],
       "animations": ["shoot"],
       "variants": ["arrow"],
       "palettes": [],
@@ -23140,6 +24031,46 @@
         "female": "weapon/ranged/bow/great/universal/foreground/",
         "teen": "weapon/ranged/bow/great/universal/foreground/"
       },
+      "layers": [
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/ranged/bow/great/universal/background/",
+            "muscular": "weapon/ranged/bow/great/universal/background/",
+            "female": "weapon/ranged/bow/great/universal/background/",
+            "teen": "weapon/ranged/bow/great/universal/background/"
+          }
+        },
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/ranged/bow/great/universal/foreground/",
+            "muscular": "weapon/ranged/bow/great/universal/foreground/",
+            "female": "weapon/ranged/bow/great/universal/foreground/",
+            "teen": "weapon/ranged/bow/great/universal/foreground/"
+          }
+        },
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/ranged/bow/great/walk/background/",
+            "muscular": "weapon/ranged/bow/great/walk/background/",
+            "female": "weapon/ranged/bow/great/walk/background/",
+            "teen": "weapon/ranged/bow/great/walk/background/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 141,
+          "paths": {
+            "male": "weapon/ranged/bow/great/walk/foreground/",
+            "muscular": "weapon/ranged/bow/great/walk/foreground/",
+            "female": "weapon/ranged/bow/great/walk/foreground/",
+            "teen": "weapon/ranged/bow/great/walk/foreground/"
+          },
+          "animation": "walk_128"
+        }
+      ],
       "animations": ["walk", "shoot", "hurt", "walk_128"],
       "variants": [
         "light",
@@ -23178,6 +24109,46 @@
         "female": "weapon/ranged/bow/normal/universal/foreground/",
         "teen": "weapon/ranged/bow/normal/universal/foreground/"
       },
+      "layers": [
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/ranged/bow/normal/universal/background/",
+            "muscular": "weapon/ranged/bow/normal/universal/background/",
+            "female": "weapon/ranged/bow/normal/universal/background/",
+            "teen": "weapon/ranged/bow/normal/universal/background/"
+          }
+        },
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/ranged/bow/normal/universal/foreground/",
+            "muscular": "weapon/ranged/bow/normal/universal/foreground/",
+            "female": "weapon/ranged/bow/normal/universal/foreground/",
+            "teen": "weapon/ranged/bow/normal/universal/foreground/"
+          }
+        },
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/ranged/bow/normal/walk/background/",
+            "muscular": "weapon/ranged/bow/normal/walk/background/",
+            "female": "weapon/ranged/bow/normal/walk/background/",
+            "teen": "weapon/ranged/bow/normal/walk/background/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 141,
+          "paths": {
+            "male": "weapon/ranged/bow/normal/walk/foreground/",
+            "muscular": "weapon/ranged/bow/normal/walk/foreground/",
+            "female": "weapon/ranged/bow/normal/walk/foreground/",
+            "teen": "weapon/ranged/bow/normal/walk/foreground/"
+          },
+          "animation": "walk_128"
+        }
+      ],
       "animations": ["walk", "shoot", "hurt", "walk_128"],
       "variants": [
         "light",
@@ -23216,6 +24187,46 @@
         "female": "weapon/ranged/bow/recurve/universal/foreground/",
         "teen": "weapon/ranged/bow/recurve/universal/foreground/"
       },
+      "layers": [
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/ranged/bow/recurve/universal/background/",
+            "muscular": "weapon/ranged/bow/recurve/universal/background/",
+            "female": "weapon/ranged/bow/recurve/universal/background/",
+            "teen": "weapon/ranged/bow/recurve/universal/background/"
+          }
+        },
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/ranged/bow/recurve/universal/foreground/",
+            "muscular": "weapon/ranged/bow/recurve/universal/foreground/",
+            "female": "weapon/ranged/bow/recurve/universal/foreground/",
+            "teen": "weapon/ranged/bow/recurve/universal/foreground/"
+          }
+        },
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/ranged/bow/recurve/walk/background/",
+            "muscular": "weapon/ranged/bow/recurve/walk/background/",
+            "female": "weapon/ranged/bow/recurve/walk/background/",
+            "teen": "weapon/ranged/bow/recurve/walk/background/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 141,
+          "paths": {
+            "male": "weapon/ranged/bow/recurve/walk/foreground/",
+            "muscular": "weapon/ranged/bow/recurve/walk/foreground/",
+            "female": "weapon/ranged/bow/recurve/walk/foreground/",
+            "teen": "weapon/ranged/bow/recurve/walk/foreground/"
+          },
+          "animation": "walk_128"
+        }
+      ],
       "animations": ["walk", "shoot", "hurt", "walk_128"],
       "variants": [
         "light",
@@ -23243,12 +24254,22 @@
       "z": 140,
       "z2": null,
       "paths": {
-        "custom_animation": "slash_reverse_oversize",
         "male": "weapon/ranged/boomerang/",
         "muscular": "weapon/ranged/boomerang/",
         "female": "weapon/ranged/boomerang/"
       },
       "paths2": null,
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/ranged/boomerang/",
+            "muscular": "weapon/ranged/boomerang/",
+            "female": "weapon/ranged/boomerang/"
+          },
+          "animation": "slash_reverse_oversize"
+        }
+      ],
       "animations": ["slash_reverse_oversize"],
       "variants": ["boomerang"],
       "palettes": [],
@@ -23272,6 +24293,24 @@
         "muscular": "weapon/ranged/crossbow/foreground/",
         "female": "weapon/ranged/crossbow/foreground/"
       },
+      "layers": [
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/ranged/crossbow/background/",
+            "muscular": "weapon/ranged/crossbow/background/",
+            "female": "weapon/ranged/crossbow/background/"
+          }
+        },
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/ranged/crossbow/foreground/",
+            "muscular": "weapon/ranged/crossbow/foreground/",
+            "female": "weapon/ranged/crossbow/foreground/"
+          }
+        }
+      ],
       "animations": ["thrust", "walk", "hurt"],
       "variants": ["crossbow"],
       "palettes": [],
@@ -23295,6 +24334,24 @@
         "muscular": "weapon/ranged/slingshot/background/",
         "female": "weapon/ranged/slingshot/background/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/ranged/slingshot/foreground/",
+            "muscular": "weapon/ranged/slingshot/foreground/",
+            "female": "weapon/ranged/slingshot/foreground/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/ranged/slingshot/background/",
+            "muscular": "weapon/ranged/slingshot/background/",
+            "female": "weapon/ranged/slingshot/background/"
+          }
+        }
+      ],
       "animations": ["walk", "shoot", "hurt"],
       "variants": ["slingshot"],
       "palettes": [],
@@ -23318,6 +24375,24 @@
         "muscular": "shield/crusader/fg/male/",
         "female": "shield/crusader/fg/female/"
       },
+      "layers": [
+        {
+          "zPos": 2,
+          "paths": {
+            "male": "shield/crusader/bg/",
+            "muscular": "shield/crusader/bg/",
+            "female": "shield/crusader/bg/"
+          }
+        },
+        {
+          "zPos": 110,
+          "paths": {
+            "male": "shield/crusader/fg/male/",
+            "muscular": "shield/crusader/fg/male/",
+            "female": "shield/crusader/fg/female/"
+          }
+        }
+      ],
       "animations": [],
       "variants": ["crusader"],
       "palettes": [],
@@ -23337,6 +24412,20 @@
         "muscular": "shield/plus/fg/male/",
         "female": "shield/plus/fg/female/"
       },
+      "layers": [
+        {
+          "zPos": 2,
+          "paths": { "male": "shield/plus/bg/", "muscular": "shield/plus/bg/", "female": "shield/plus/bg/" }
+        },
+        {
+          "zPos": 110,
+          "paths": {
+            "male": "shield/plus/fg/male/",
+            "muscular": "shield/plus/fg/male/",
+            "female": "shield/plus/fg/female/"
+          }
+        }
+      ],
       "animations": [],
       "variants": ["plus"],
       "palettes": [],
@@ -23360,6 +24449,24 @@
         "muscular": "shield/two_engrailed/paint/fg/male/",
         "female": "shield/two_engrailed/paint/fg/female/"
       },
+      "layers": [
+        {
+          "zPos": 2,
+          "paths": {
+            "male": "shield/two_engrailed/paint/bg/",
+            "muscular": "shield/two_engrailed/paint/bg/",
+            "female": "shield/two_engrailed/paint/bg/"
+          }
+        },
+        {
+          "zPos": 110,
+          "paths": {
+            "male": "shield/two_engrailed/paint/fg/male/",
+            "muscular": "shield/two_engrailed/paint/fg/male/",
+            "female": "shield/two_engrailed/paint/fg/female/"
+          }
+        }
+      ],
       "animations": [],
       "variants": ["two_engrailed"],
       "palettes": [],
@@ -23383,6 +24490,24 @@
         "muscular": "shield/two_engrailed/trim/fg/male/",
         "female": "shield/two_engrailed/trim/fg/female/"
       },
+      "layers": [
+        {
+          "zPos": 3,
+          "paths": {
+            "male": "shield/two_engrailed/trim/bg/",
+            "muscular": "shield/two_engrailed/trim/bg/",
+            "female": "shield/two_engrailed/trim/bg/"
+          }
+        },
+        {
+          "zPos": 115,
+          "paths": {
+            "male": "shield/two_engrailed/trim/fg/male/",
+            "muscular": "shield/two_engrailed/trim/fg/male/",
+            "female": "shield/two_engrailed/trim/fg/female/"
+          }
+        }
+      ],
       "animations": [],
       "variants": ["two_engrailed_trim"],
       "palettes": [],
@@ -23408,6 +24533,26 @@
         "female": "shield/heater/original/pattern/barry/fg/",
         "teen": "shield/heater/original/pattern/barry/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/barry/bg/",
+            "muscular": "shield/heater/original/pattern/barry/bg/",
+            "female": "shield/heater/original/pattern/barry/bg/",
+            "teen": "shield/heater/original/pattern/barry/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/barry/fg/",
+            "muscular": "shield/heater/original/pattern/barry/fg/",
+            "female": "shield/heater/original/pattern/barry/fg/",
+            "teen": "shield/heater/original/pattern/barry/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -23451,6 +24596,26 @@
         "female": "shield/heater/original/pattern/bend/fg/",
         "teen": "shield/heater/original/pattern/bend/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/bend/bg/",
+            "muscular": "shield/heater/original/pattern/bend/bg/",
+            "female": "shield/heater/original/pattern/bend/bg/",
+            "teen": "shield/heater/original/pattern/bend/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/bend/fg/",
+            "muscular": "shield/heater/original/pattern/bend/fg/",
+            "female": "shield/heater/original/pattern/bend/fg/",
+            "teen": "shield/heater/original/pattern/bend/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -23494,6 +24659,26 @@
         "female": "shield/heater/original/pattern/bendy/fg/",
         "teen": "shield/heater/original/pattern/bendy/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/bendy/bg/",
+            "muscular": "shield/heater/original/pattern/bendy/bg/",
+            "female": "shield/heater/original/pattern/bendy/bg/",
+            "teen": "shield/heater/original/pattern/bendy/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/bendy/fg/",
+            "muscular": "shield/heater/original/pattern/bendy/fg/",
+            "female": "shield/heater/original/pattern/bendy/fg/",
+            "teen": "shield/heater/original/pattern/bendy/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -23537,6 +24722,26 @@
         "female": "shield/heater/original/pattern/bendy_sinister/fg/",
         "teen": "shield/heater/original/pattern/bendy_sinister/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/bendy_sinister/bg/",
+            "muscular": "shield/heater/original/pattern/bendy_sinister/bg/",
+            "female": "shield/heater/original/pattern/bendy_sinister/bg/",
+            "teen": "shield/heater/original/pattern/bendy_sinister/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/bendy_sinister/fg/",
+            "muscular": "shield/heater/original/pattern/bendy_sinister/fg/",
+            "female": "shield/heater/original/pattern/bendy_sinister/fg/",
+            "teen": "shield/heater/original/pattern/bendy_sinister/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -23580,6 +24785,26 @@
         "female": "shield/heater/original/pattern/bend_sinister/fg/",
         "teen": "shield/heater/original/pattern/bend_sinister/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/bend_sinister/bg/",
+            "muscular": "shield/heater/original/pattern/bend_sinister/bg/",
+            "female": "shield/heater/original/pattern/bend_sinister/bg/",
+            "teen": "shield/heater/original/pattern/bend_sinister/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/bend_sinister/fg/",
+            "muscular": "shield/heater/original/pattern/bend_sinister/fg/",
+            "female": "shield/heater/original/pattern/bend_sinister/fg/",
+            "teen": "shield/heater/original/pattern/bend_sinister/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -23623,6 +24848,26 @@
         "female": "shield/heater/original/pattern/bordure/fg/",
         "teen": "shield/heater/original/pattern/bordure/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/bordure/bg/",
+            "muscular": "shield/heater/original/pattern/bordure/bg/",
+            "female": "shield/heater/original/pattern/bordure/bg/",
+            "teen": "shield/heater/original/pattern/bordure/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/bordure/fg/",
+            "muscular": "shield/heater/original/pattern/bordure/fg/",
+            "female": "shield/heater/original/pattern/bordure/fg/",
+            "teen": "shield/heater/original/pattern/bordure/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -23666,6 +24911,26 @@
         "female": "shield/heater/original/pattern/chevron/fg/",
         "teen": "shield/heater/original/pattern/chevron/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/chevron/bg/",
+            "muscular": "shield/heater/original/pattern/chevron/bg/",
+            "female": "shield/heater/original/pattern/chevron/bg/",
+            "teen": "shield/heater/original/pattern/chevron/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/chevron/fg/",
+            "muscular": "shield/heater/original/pattern/chevron/fg/",
+            "female": "shield/heater/original/pattern/chevron/fg/",
+            "teen": "shield/heater/original/pattern/chevron/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -23709,6 +24974,26 @@
         "female": "shield/heater/original/pattern/chevron_inverted/fg/",
         "teen": "shield/heater/original/pattern/chevron_inverted/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/chevron_inverted/bg/",
+            "muscular": "shield/heater/original/pattern/chevron_inverted/bg/",
+            "female": "shield/heater/original/pattern/chevron_inverted/bg/",
+            "teen": "shield/heater/original/pattern/chevron_inverted/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/chevron_inverted/fg/",
+            "muscular": "shield/heater/original/pattern/chevron_inverted/fg/",
+            "female": "shield/heater/original/pattern/chevron_inverted/fg/",
+            "teen": "shield/heater/original/pattern/chevron_inverted/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -23752,6 +25037,26 @@
         "female": "shield/heater/original/pattern/chief/fg/",
         "teen": "shield/heater/original/pattern/chief/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/chief/bg/",
+            "muscular": "shield/heater/original/pattern/chief/bg/",
+            "female": "shield/heater/original/pattern/chief/bg/",
+            "teen": "shield/heater/original/pattern/chief/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/chief/fg/",
+            "muscular": "shield/heater/original/pattern/chief/fg/",
+            "female": "shield/heater/original/pattern/chief/fg/",
+            "teen": "shield/heater/original/pattern/chief/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -23795,6 +25100,26 @@
         "female": "shield/heater/original/pattern/cross/fg/",
         "teen": "shield/heater/original/pattern/cross/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/cross/bg/",
+            "muscular": "shield/heater/original/pattern/cross/bg/",
+            "female": "shield/heater/original/pattern/cross/bg/",
+            "teen": "shield/heater/original/pattern/cross/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/cross/fg/",
+            "muscular": "shield/heater/original/pattern/cross/fg/",
+            "female": "shield/heater/original/pattern/cross/fg/",
+            "teen": "shield/heater/original/pattern/cross/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -23838,6 +25163,26 @@
         "female": "shield/heater/original/pattern/fess/fg/",
         "teen": "shield/heater/original/pattern/fess/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/fess/bg/",
+            "muscular": "shield/heater/original/pattern/fess/bg/",
+            "female": "shield/heater/original/pattern/fess/bg/",
+            "teen": "shield/heater/original/pattern/fess/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/fess/fg/",
+            "muscular": "shield/heater/original/pattern/fess/fg/",
+            "female": "shield/heater/original/pattern/fess/fg/",
+            "teen": "shield/heater/original/pattern/fess/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -23881,6 +25226,26 @@
         "female": "shield/heater/original/pattern/lozengy/fg/",
         "teen": "shield/heater/original/pattern/lozengy/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/lozengy/bg/",
+            "muscular": "shield/heater/original/pattern/lozengy/bg/",
+            "female": "shield/heater/original/pattern/lozengy/bg/",
+            "teen": "shield/heater/original/pattern/lozengy/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/lozengy/fg/",
+            "muscular": "shield/heater/original/pattern/lozengy/fg/",
+            "female": "shield/heater/original/pattern/lozengy/fg/",
+            "teen": "shield/heater/original/pattern/lozengy/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -23924,6 +25289,26 @@
         "female": "shield/heater/original/pattern/pale/fg/",
         "teen": "shield/heater/original/pattern/pale/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/pale/bg/",
+            "muscular": "shield/heater/original/pattern/pale/bg/",
+            "female": "shield/heater/original/pattern/pale/bg/",
+            "teen": "shield/heater/original/pattern/pale/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/pale/fg/",
+            "muscular": "shield/heater/original/pattern/pale/fg/",
+            "female": "shield/heater/original/pattern/pale/fg/",
+            "teen": "shield/heater/original/pattern/pale/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -23967,6 +25352,26 @@
         "female": "shield/heater/original/pattern/pall/fg/",
         "teen": "shield/heater/original/pattern/pall/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/pall/bg/",
+            "muscular": "shield/heater/original/pattern/pall/bg/",
+            "female": "shield/heater/original/pattern/pall/bg/",
+            "teen": "shield/heater/original/pattern/pall/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/pall/fg/",
+            "muscular": "shield/heater/original/pattern/pall/fg/",
+            "female": "shield/heater/original/pattern/pall/fg/",
+            "teen": "shield/heater/original/pattern/pall/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24010,6 +25415,26 @@
         "female": "shield/heater/original/pattern/paly/fg/",
         "teen": "shield/heater/original/pattern/paly/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/paly/bg/",
+            "muscular": "shield/heater/original/pattern/paly/bg/",
+            "female": "shield/heater/original/pattern/paly/bg/",
+            "teen": "shield/heater/original/pattern/paly/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/paly/fg/",
+            "muscular": "shield/heater/original/pattern/paly/fg/",
+            "female": "shield/heater/original/pattern/paly/fg/",
+            "teen": "shield/heater/original/pattern/paly/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24053,6 +25478,26 @@
         "female": "shield/heater/original/pattern/per_bend/fg/",
         "teen": "shield/heater/original/pattern/per_bend/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/per_bend/bg/",
+            "muscular": "shield/heater/original/pattern/per_bend/bg/",
+            "female": "shield/heater/original/pattern/per_bend/bg/",
+            "teen": "shield/heater/original/pattern/per_bend/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/per_bend/fg/",
+            "muscular": "shield/heater/original/pattern/per_bend/fg/",
+            "female": "shield/heater/original/pattern/per_bend/fg/",
+            "teen": "shield/heater/original/pattern/per_bend/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24096,6 +25541,26 @@
         "female": "shield/heater/original/pattern/per_bend_sinister/fg/",
         "teen": "shield/heater/original/pattern/per_bend_sinister/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/per_bend_sinister/bg/",
+            "muscular": "shield/heater/original/pattern/per_bend_sinister/bg/",
+            "female": "shield/heater/original/pattern/per_bend_sinister/bg/",
+            "teen": "shield/heater/original/pattern/per_bend_sinister/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/per_bend_sinister/fg/",
+            "muscular": "shield/heater/original/pattern/per_bend_sinister/fg/",
+            "female": "shield/heater/original/pattern/per_bend_sinister/fg/",
+            "teen": "shield/heater/original/pattern/per_bend_sinister/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24139,6 +25604,26 @@
         "female": "shield/heater/original/pattern/per_chevron/fg/",
         "teen": "shield/heater/original/pattern/per_chevron/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/per_chevron/bg/",
+            "muscular": "shield/heater/original/pattern/per_chevron/bg/",
+            "female": "shield/heater/original/pattern/per_chevron/bg/",
+            "teen": "shield/heater/original/pattern/per_chevron/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/per_chevron/fg/",
+            "muscular": "shield/heater/original/pattern/per_chevron/fg/",
+            "female": "shield/heater/original/pattern/per_chevron/fg/",
+            "teen": "shield/heater/original/pattern/per_chevron/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24182,6 +25667,26 @@
         "female": "shield/heater/original/pattern/per_chevron_inverted/fg/",
         "teen": "shield/heater/original/pattern/per_chevron_inverted/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/per_chevron_inverted/bg/",
+            "muscular": "shield/heater/original/pattern/per_chevron_inverted/bg/",
+            "female": "shield/heater/original/pattern/per_chevron_inverted/bg/",
+            "teen": "shield/heater/original/pattern/per_chevron_inverted/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/per_chevron_inverted/fg/",
+            "muscular": "shield/heater/original/pattern/per_chevron_inverted/fg/",
+            "female": "shield/heater/original/pattern/per_chevron_inverted/fg/",
+            "teen": "shield/heater/original/pattern/per_chevron_inverted/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24225,6 +25730,26 @@
         "female": "shield/heater/original/pattern/per_fess/fg/",
         "teen": "shield/heater/original/pattern/per_fess/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/per_fess/bg/",
+            "muscular": "shield/heater/original/pattern/per_fess/bg/",
+            "female": "shield/heater/original/pattern/per_fess/bg/",
+            "teen": "shield/heater/original/pattern/per_fess/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/per_fess/fg/",
+            "muscular": "shield/heater/original/pattern/per_fess/fg/",
+            "female": "shield/heater/original/pattern/per_fess/fg/",
+            "teen": "shield/heater/original/pattern/per_fess/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24268,6 +25793,26 @@
         "female": "shield/heater/original/pattern/per_pale/fg/",
         "teen": "shield/heater/original/pattern/per_pale/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/per_pale/bg/",
+            "muscular": "shield/heater/original/pattern/per_pale/bg/",
+            "female": "shield/heater/original/pattern/per_pale/bg/",
+            "teen": "shield/heater/original/pattern/per_pale/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/per_pale/fg/",
+            "muscular": "shield/heater/original/pattern/per_pale/fg/",
+            "female": "shield/heater/original/pattern/per_pale/fg/",
+            "teen": "shield/heater/original/pattern/per_pale/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24311,6 +25856,26 @@
         "female": "shield/heater/original/pattern/per_saltire/fg/",
         "teen": "shield/heater/original/pattern/per_saltire/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/per_saltire/bg/",
+            "muscular": "shield/heater/original/pattern/per_saltire/bg/",
+            "female": "shield/heater/original/pattern/per_saltire/bg/",
+            "teen": "shield/heater/original/pattern/per_saltire/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/per_saltire/fg/",
+            "muscular": "shield/heater/original/pattern/per_saltire/fg/",
+            "female": "shield/heater/original/pattern/per_saltire/fg/",
+            "teen": "shield/heater/original/pattern/per_saltire/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24354,6 +25919,26 @@
         "female": "shield/heater/original/pattern/quarterly/fg/",
         "teen": "shield/heater/original/pattern/quarterly/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/quarterly/bg/",
+            "muscular": "shield/heater/original/pattern/quarterly/bg/",
+            "female": "shield/heater/original/pattern/quarterly/bg/",
+            "teen": "shield/heater/original/pattern/quarterly/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/quarterly/fg/",
+            "muscular": "shield/heater/original/pattern/quarterly/fg/",
+            "female": "shield/heater/original/pattern/quarterly/fg/",
+            "teen": "shield/heater/original/pattern/quarterly/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24397,6 +25982,26 @@
         "female": "shield/heater/original/pattern/saltire/fg/",
         "teen": "shield/heater/original/pattern/saltire/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/original/pattern/saltire/bg/",
+            "muscular": "shield/heater/original/pattern/saltire/bg/",
+            "female": "shield/heater/original/pattern/saltire/bg/",
+            "teen": "shield/heater/original/pattern/saltire/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/original/pattern/saltire/fg/",
+            "muscular": "shield/heater/original/pattern/saltire/fg/",
+            "female": "shield/heater/original/pattern/saltire/fg/",
+            "teen": "shield/heater/original/pattern/saltire/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24440,6 +26045,26 @@
         "female": "shield/heater/revised/pattern/barry/fg/",
         "teen": "shield/heater/revised/pattern/barry/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/barry/bg/",
+            "muscular": "shield/heater/revised/pattern/barry/bg/",
+            "female": "shield/heater/revised/pattern/barry/bg/",
+            "teen": "shield/heater/revised/pattern/barry/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/barry/fg/",
+            "muscular": "shield/heater/revised/pattern/barry/fg/",
+            "female": "shield/heater/revised/pattern/barry/fg/",
+            "teen": "shield/heater/revised/pattern/barry/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24483,6 +26108,26 @@
         "female": "shield/heater/revised/pattern/bend/fg/",
         "teen": "shield/heater/revised/pattern/bend/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/bend/bg/",
+            "muscular": "shield/heater/revised/pattern/bend/bg/",
+            "female": "shield/heater/revised/pattern/bend/bg/",
+            "teen": "shield/heater/revised/pattern/bend/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/bend/fg/",
+            "muscular": "shield/heater/revised/pattern/bend/fg/",
+            "female": "shield/heater/revised/pattern/bend/fg/",
+            "teen": "shield/heater/revised/pattern/bend/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24526,6 +26171,26 @@
         "female": "shield/heater/revised/pattern/bendy/fg/",
         "teen": "shield/heater/revised/pattern/bendy/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/bendy/bg/",
+            "muscular": "shield/heater/revised/pattern/bendy/bg/",
+            "female": "shield/heater/revised/pattern/bendy/bg/",
+            "teen": "shield/heater/revised/pattern/bendy/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/bendy/fg/",
+            "muscular": "shield/heater/revised/pattern/bendy/fg/",
+            "female": "shield/heater/revised/pattern/bendy/fg/",
+            "teen": "shield/heater/revised/pattern/bendy/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24569,6 +26234,26 @@
         "female": "shield/heater/revised/pattern/bendy_sinister/fg/",
         "teen": "shield/heater/revised/pattern/bendy_sinister/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/bendy_sinister/bg/",
+            "muscular": "shield/heater/revised/pattern/bendy_sinister/bg/",
+            "female": "shield/heater/revised/pattern/bendy_sinister/bg/",
+            "teen": "shield/heater/revised/pattern/bendy_sinister/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/bendy_sinister/fg/",
+            "muscular": "shield/heater/revised/pattern/bendy_sinister/fg/",
+            "female": "shield/heater/revised/pattern/bendy_sinister/fg/",
+            "teen": "shield/heater/revised/pattern/bendy_sinister/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24612,6 +26297,26 @@
         "female": "shield/heater/revised/pattern/bend_sinister/fg/",
         "teen": "shield/heater/revised/pattern/bend_sinister/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/bend_sinister/bg/",
+            "muscular": "shield/heater/revised/pattern/bend_sinister/bg/",
+            "female": "shield/heater/revised/pattern/bend_sinister/bg/",
+            "teen": "shield/heater/revised/pattern/bend_sinister/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/bend_sinister/fg/",
+            "muscular": "shield/heater/revised/pattern/bend_sinister/fg/",
+            "female": "shield/heater/revised/pattern/bend_sinister/fg/",
+            "teen": "shield/heater/revised/pattern/bend_sinister/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24655,6 +26360,26 @@
         "female": "shield/heater/revised/pattern/bordure/fg/",
         "teen": "shield/heater/revised/pattern/bordure/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/bordure/bg/",
+            "muscular": "shield/heater/revised/pattern/bordure/bg/",
+            "female": "shield/heater/revised/pattern/bordure/bg/",
+            "teen": "shield/heater/revised/pattern/bordure/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/bordure/fg/",
+            "muscular": "shield/heater/revised/pattern/bordure/fg/",
+            "female": "shield/heater/revised/pattern/bordure/fg/",
+            "teen": "shield/heater/revised/pattern/bordure/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24698,6 +26423,26 @@
         "female": "shield/heater/revised/pattern/chevron/fg/",
         "teen": "shield/heater/revised/pattern/chevron/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/chevron/bg/",
+            "muscular": "shield/heater/revised/pattern/chevron/bg/",
+            "female": "shield/heater/revised/pattern/chevron/bg/",
+            "teen": "shield/heater/revised/pattern/chevron/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/chevron/fg/",
+            "muscular": "shield/heater/revised/pattern/chevron/fg/",
+            "female": "shield/heater/revised/pattern/chevron/fg/",
+            "teen": "shield/heater/revised/pattern/chevron/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24741,6 +26486,26 @@
         "female": "shield/heater/revised/pattern/chevron_inverted/fg/",
         "teen": "shield/heater/revised/pattern/chevron_inverted/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/chevron_inverted/bg/",
+            "muscular": "shield/heater/revised/pattern/chevron_inverted/bg/",
+            "female": "shield/heater/revised/pattern/chevron_inverted/bg/",
+            "teen": "shield/heater/revised/pattern/chevron_inverted/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/chevron_inverted/fg/",
+            "muscular": "shield/heater/revised/pattern/chevron_inverted/fg/",
+            "female": "shield/heater/revised/pattern/chevron_inverted/fg/",
+            "teen": "shield/heater/revised/pattern/chevron_inverted/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24784,6 +26549,26 @@
         "female": "shield/heater/revised/pattern/chief/fg/",
         "teen": "shield/heater/revised/pattern/chief/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/chief/bg/",
+            "muscular": "shield/heater/revised/pattern/chief/bg/",
+            "female": "shield/heater/revised/pattern/chief/bg/",
+            "teen": "shield/heater/revised/pattern/chief/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/chief/fg/",
+            "muscular": "shield/heater/revised/pattern/chief/fg/",
+            "female": "shield/heater/revised/pattern/chief/fg/",
+            "teen": "shield/heater/revised/pattern/chief/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24827,6 +26612,26 @@
         "female": "shield/heater/revised/pattern/cross/fg/",
         "teen": "shield/heater/revised/pattern/cross/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/cross/bg/",
+            "muscular": "shield/heater/revised/pattern/cross/bg/",
+            "female": "shield/heater/revised/pattern/cross/bg/",
+            "teen": "shield/heater/revised/pattern/cross/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/cross/fg/",
+            "muscular": "shield/heater/revised/pattern/cross/fg/",
+            "female": "shield/heater/revised/pattern/cross/fg/",
+            "teen": "shield/heater/revised/pattern/cross/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24870,6 +26675,26 @@
         "female": "shield/heater/revised/pattern/fess/fg/",
         "teen": "shield/heater/revised/pattern/fess/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/fess/bg/",
+            "muscular": "shield/heater/revised/pattern/fess/bg/",
+            "female": "shield/heater/revised/pattern/fess/bg/",
+            "teen": "shield/heater/revised/pattern/fess/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/fess/fg/",
+            "muscular": "shield/heater/revised/pattern/fess/fg/",
+            "female": "shield/heater/revised/pattern/fess/fg/",
+            "teen": "shield/heater/revised/pattern/fess/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24913,6 +26738,26 @@
         "female": "shield/heater/revised/pattern/lozengy/fg/",
         "teen": "shield/heater/revised/pattern/lozengy/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/lozengy/bg/",
+            "muscular": "shield/heater/revised/pattern/lozengy/bg/",
+            "female": "shield/heater/revised/pattern/lozengy/bg/",
+            "teen": "shield/heater/revised/pattern/lozengy/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/lozengy/fg/",
+            "muscular": "shield/heater/revised/pattern/lozengy/fg/",
+            "female": "shield/heater/revised/pattern/lozengy/fg/",
+            "teen": "shield/heater/revised/pattern/lozengy/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24956,6 +26801,26 @@
         "female": "shield/heater/revised/pattern/pale/fg/",
         "teen": "shield/heater/revised/pattern/pale/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/pale/bg/",
+            "muscular": "shield/heater/revised/pattern/pale/bg/",
+            "female": "shield/heater/revised/pattern/pale/bg/",
+            "teen": "shield/heater/revised/pattern/pale/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/pale/fg/",
+            "muscular": "shield/heater/revised/pattern/pale/fg/",
+            "female": "shield/heater/revised/pattern/pale/fg/",
+            "teen": "shield/heater/revised/pattern/pale/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -24999,6 +26864,26 @@
         "female": "shield/heater/revised/pattern/pall/fg/",
         "teen": "shield/heater/revised/pattern/pall/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/pall/bg/",
+            "muscular": "shield/heater/revised/pattern/pall/bg/",
+            "female": "shield/heater/revised/pattern/pall/bg/",
+            "teen": "shield/heater/revised/pattern/pall/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/pall/fg/",
+            "muscular": "shield/heater/revised/pattern/pall/fg/",
+            "female": "shield/heater/revised/pattern/pall/fg/",
+            "teen": "shield/heater/revised/pattern/pall/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25042,6 +26927,26 @@
         "female": "shield/heater/revised/pattern/paly/fg/",
         "teen": "shield/heater/revised/pattern/paly/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/paly/bg/",
+            "muscular": "shield/heater/revised/pattern/paly/bg/",
+            "female": "shield/heater/revised/pattern/paly/bg/",
+            "teen": "shield/heater/revised/pattern/paly/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/paly/fg/",
+            "muscular": "shield/heater/revised/pattern/paly/fg/",
+            "female": "shield/heater/revised/pattern/paly/fg/",
+            "teen": "shield/heater/revised/pattern/paly/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25085,6 +26990,26 @@
         "female": "shield/heater/revised/pattern/per_bend/fg/",
         "teen": "shield/heater/revised/pattern/per_bend/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/per_bend/bg/",
+            "muscular": "shield/heater/revised/pattern/per_bend/bg/",
+            "female": "shield/heater/revised/pattern/per_bend/bg/",
+            "teen": "shield/heater/revised/pattern/per_bend/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/per_bend/fg/",
+            "muscular": "shield/heater/revised/pattern/per_bend/fg/",
+            "female": "shield/heater/revised/pattern/per_bend/fg/",
+            "teen": "shield/heater/revised/pattern/per_bend/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25128,6 +27053,26 @@
         "female": "shield/heater/revised/pattern/per_bend_sinister/fg/",
         "teen": "shield/heater/revised/pattern/per_bend_sinister/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/per_bend_sinister/bg/",
+            "muscular": "shield/heater/revised/pattern/per_bend_sinister/bg/",
+            "female": "shield/heater/revised/pattern/per_bend_sinister/bg/",
+            "teen": "shield/heater/revised/pattern/per_bend_sinister/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/per_bend_sinister/fg/",
+            "muscular": "shield/heater/revised/pattern/per_bend_sinister/fg/",
+            "female": "shield/heater/revised/pattern/per_bend_sinister/fg/",
+            "teen": "shield/heater/revised/pattern/per_bend_sinister/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25171,6 +27116,26 @@
         "female": "shield/heater/revised/pattern/per_chevron/fg/",
         "teen": "shield/heater/revised/pattern/per_chevron/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/per_chevron/bg/",
+            "muscular": "shield/heater/revised/pattern/per_chevron/bg/",
+            "female": "shield/heater/revised/pattern/per_chevron/bg/",
+            "teen": "shield/heater/revised/pattern/per_chevron/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/per_chevron/fg/",
+            "muscular": "shield/heater/revised/pattern/per_chevron/fg/",
+            "female": "shield/heater/revised/pattern/per_chevron/fg/",
+            "teen": "shield/heater/revised/pattern/per_chevron/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25214,6 +27179,26 @@
         "female": "shield/heater/revised/pattern/per_chevron_inverted/fg/",
         "teen": "shield/heater/revised/pattern/per_chevron_inverted/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/per_chevron_inverted/bg/",
+            "muscular": "shield/heater/revised/pattern/per_chevron_inverted/bg/",
+            "female": "shield/heater/revised/pattern/per_chevron_inverted/bg/",
+            "teen": "shield/heater/revised/pattern/per_chevron_inverted/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/per_chevron_inverted/fg/",
+            "muscular": "shield/heater/revised/pattern/per_chevron_inverted/fg/",
+            "female": "shield/heater/revised/pattern/per_chevron_inverted/fg/",
+            "teen": "shield/heater/revised/pattern/per_chevron_inverted/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25257,6 +27242,26 @@
         "female": "shield/heater/revised/pattern/per_fess/fg/",
         "teen": "shield/heater/revised/pattern/per_fess/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/per_fess/bg/",
+            "muscular": "shield/heater/revised/pattern/per_fess/bg/",
+            "female": "shield/heater/revised/pattern/per_fess/bg/",
+            "teen": "shield/heater/revised/pattern/per_fess/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/per_fess/fg/",
+            "muscular": "shield/heater/revised/pattern/per_fess/fg/",
+            "female": "shield/heater/revised/pattern/per_fess/fg/",
+            "teen": "shield/heater/revised/pattern/per_fess/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25300,6 +27305,26 @@
         "female": "shield/heater/revised/pattern/per_pale/fg/",
         "teen": "shield/heater/revised/pattern/per_pale/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/per_pale/bg/",
+            "muscular": "shield/heater/revised/pattern/per_pale/bg/",
+            "female": "shield/heater/revised/pattern/per_pale/bg/",
+            "teen": "shield/heater/revised/pattern/per_pale/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/per_pale/fg/",
+            "muscular": "shield/heater/revised/pattern/per_pale/fg/",
+            "female": "shield/heater/revised/pattern/per_pale/fg/",
+            "teen": "shield/heater/revised/pattern/per_pale/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25343,6 +27368,26 @@
         "female": "shield/heater/revised/pattern/per_saltire/fg/",
         "teen": "shield/heater/revised/pattern/per_saltire/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/per_saltire/bg/",
+            "muscular": "shield/heater/revised/pattern/per_saltire/bg/",
+            "female": "shield/heater/revised/pattern/per_saltire/bg/",
+            "teen": "shield/heater/revised/pattern/per_saltire/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/per_saltire/fg/",
+            "muscular": "shield/heater/revised/pattern/per_saltire/fg/",
+            "female": "shield/heater/revised/pattern/per_saltire/fg/",
+            "teen": "shield/heater/revised/pattern/per_saltire/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25386,6 +27431,26 @@
         "female": "shield/heater/revised/pattern/quarterly/fg/",
         "teen": "shield/heater/revised/pattern/quarterly/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/quarterly/bg/",
+            "muscular": "shield/heater/revised/pattern/quarterly/bg/",
+            "female": "shield/heater/revised/pattern/quarterly/bg/",
+            "teen": "shield/heater/revised/pattern/quarterly/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/quarterly/fg/",
+            "muscular": "shield/heater/revised/pattern/quarterly/fg/",
+            "female": "shield/heater/revised/pattern/quarterly/fg/",
+            "teen": "shield/heater/revised/pattern/quarterly/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25429,6 +27494,26 @@
         "female": "shield/heater/revised/pattern/saltire/fg/",
         "teen": "shield/heater/revised/pattern/saltire/fg/"
       },
+      "layers": [
+        {
+          "zPos": 4,
+          "paths": {
+            "male": "shield/heater/revised/pattern/saltire/bg/",
+            "muscular": "shield/heater/revised/pattern/saltire/bg/",
+            "female": "shield/heater/revised/pattern/saltire/bg/",
+            "teen": "shield/heater/revised/pattern/saltire/bg/"
+          }
+        },
+        {
+          "zPos": 112,
+          "paths": {
+            "male": "shield/heater/revised/pattern/saltire/fg/",
+            "muscular": "shield/heater/revised/pattern/saltire/fg/",
+            "female": "shield/heater/revised/pattern/saltire/fg/",
+            "teen": "shield/heater/revised/pattern/saltire/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25472,6 +27557,26 @@
         "female": "shield/heater/original/paint/fg/",
         "teen": "shield/heater/original/paint/fg/"
       },
+      "layers": [
+        {
+          "zPos": 3,
+          "paths": {
+            "male": "shield/heater/original/paint/bg/",
+            "muscular": "shield/heater/original/paint/bg/",
+            "female": "shield/heater/original/paint/bg/",
+            "teen": "shield/heater/original/paint/bg/"
+          }
+        },
+        {
+          "zPos": 111,
+          "paths": {
+            "male": "shield/heater/original/paint/fg/",
+            "muscular": "shield/heater/original/paint/fg/",
+            "female": "shield/heater/original/paint/fg/",
+            "teen": "shield/heater/original/paint/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25515,6 +27620,26 @@
         "female": "shield/heater/revised/paint/fg/",
         "teen": "shield/heater/revised/paint/fg/"
       },
+      "layers": [
+        {
+          "zPos": 3,
+          "paths": {
+            "male": "shield/heater/revised/paint/bg/",
+            "muscular": "shield/heater/revised/paint/bg/",
+            "female": "shield/heater/revised/paint/bg/",
+            "teen": "shield/heater/revised/paint/bg/"
+          }
+        },
+        {
+          "zPos": 111,
+          "paths": {
+            "male": "shield/heater/revised/paint/fg/",
+            "muscular": "shield/heater/revised/paint/fg/",
+            "female": "shield/heater/revised/paint/fg/",
+            "teen": "shield/heater/revised/paint/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25558,6 +27683,26 @@
         "female": "shield/heater/revised/trim/fg/",
         "teen": "shield/heater/revised/trim/fg/"
       },
+      "layers": [
+        {
+          "zPos": 6,
+          "paths": {
+            "male": "shield/heater/revised/trim/bg/",
+            "muscular": "shield/heater/revised/trim/bg/",
+            "female": "shield/heater/revised/trim/bg/",
+            "teen": "shield/heater/revised/trim/bg/"
+          }
+        },
+        {
+          "zPos": 115,
+          "paths": {
+            "male": "shield/heater/revised/trim/fg/",
+            "muscular": "shield/heater/revised/trim/fg/",
+            "female": "shield/heater/revised/trim/fg/",
+            "teen": "shield/heater/revised/trim/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25601,6 +27746,26 @@
         "female": "shield/heater/revised/wood/fg/",
         "teen": "shield/heater/revised/wood/fg/"
       },
+      "layers": [
+        {
+          "zPos": 2,
+          "paths": {
+            "male": "shield/heater/revised/wood/bg/",
+            "muscular": "shield/heater/revised/wood/bg/",
+            "female": "shield/heater/revised/wood/bg/",
+            "teen": "shield/heater/revised/wood/bg/"
+          }
+        },
+        {
+          "zPos": 110,
+          "paths": {
+            "male": "shield/heater/revised/wood/fg/",
+            "muscular": "shield/heater/revised/wood/fg/",
+            "female": "shield/heater/revised/wood/fg/",
+            "teen": "shield/heater/revised/wood/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25644,6 +27809,26 @@
         "female": "shield/heater/original/trim/bg/",
         "teen": "shield/heater/original/trim/bg/"
       },
+      "layers": [
+        {
+          "zPos": 6,
+          "paths": {
+            "male": "shield/heater/original/trim/bg/",
+            "muscular": "shield/heater/original/trim/bg/",
+            "female": "shield/heater/original/trim/bg/",
+            "teen": "shield/heater/original/trim/bg/"
+          }
+        },
+        {
+          "zPos": 115,
+          "paths": {
+            "male": "shield/heater/original/trim/fg/",
+            "muscular": "shield/heater/original/trim/fg/",
+            "female": "shield/heater/original/trim/fg/",
+            "teen": "shield/heater/original/trim/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25687,6 +27872,26 @@
         "female": "shield/heater/original/wood/fg/",
         "teen": "shield/heater/original/wood/fg/"
       },
+      "layers": [
+        {
+          "zPos": 2,
+          "paths": {
+            "male": "shield/heater/original/wood/bg/",
+            "muscular": "shield/heater/original/wood/bg/",
+            "female": "shield/heater/original/wood/bg/",
+            "teen": "shield/heater/original/wood/bg/"
+          }
+        },
+        {
+          "zPos": 110,
+          "paths": {
+            "male": "shield/heater/original/wood/fg/",
+            "muscular": "shield/heater/original/wood/fg/",
+            "female": "shield/heater/original/wood/fg/",
+            "teen": "shield/heater/original/wood/fg/"
+          }
+        }
+      ],
       "animations": [
         "spellcast",
         "thrust",
@@ -25728,6 +27933,24 @@
         "muscular": "shield/scutum/paint/fg/male/",
         "female": "shield/scutum/paint/fg/female/"
       },
+      "layers": [
+        {
+          "zPos": 2,
+          "paths": {
+            "male": "shield/scutum/paint/bg/",
+            "muscular": "shield/scutum/paint/bg/",
+            "female": "shield/scutum/paint/bg/"
+          }
+        },
+        {
+          "zPos": 110,
+          "paths": {
+            "male": "shield/scutum/paint/fg/male/",
+            "muscular": "shield/scutum/paint/fg/male/",
+            "female": "shield/scutum/paint/fg/female/"
+          }
+        }
+      ],
       "animations": [],
       "variants": ["scutum"],
       "palettes": [],
@@ -25751,6 +27974,24 @@
         "muscular": "shield/scutum_trim/fg/male/",
         "female": "shield/scutum_trim/fg/female/"
       },
+      "layers": [
+        {
+          "zPos": 3,
+          "paths": {
+            "male": "shield/scutum_trim/bg/",
+            "muscular": "shield/scutum_trim/bg/",
+            "female": "shield/scutum_trim/bg/"
+          }
+        },
+        {
+          "zPos": 115,
+          "paths": {
+            "male": "shield/scutum_trim/fg/male/",
+            "muscular": "shield/scutum_trim/fg/male/",
+            "female": "shield/scutum_trim/fg/female/"
+          }
+        }
+      ],
       "animations": [],
       "variants": ["scutum_trim"],
       "palettes": [],
@@ -25770,6 +28011,16 @@
         "female": "shield/kite/female/"
       },
       "paths2": null,
+      "layers": [
+        {
+          "zPos": 110,
+          "paths": {
+            "male": "shield/kite/male/",
+            "muscular": "shield/kite/male/",
+            "female": "shield/kite/female/"
+          }
+        }
+      ],
       "animations": [],
       "variants": [
         "kite blue blue",
@@ -25796,6 +28047,12 @@
       "z2": null,
       "paths": { "male": "shield/round/", "muscular": "shield/round/", "female": "shield/round/" },
       "paths2": null,
+      "layers": [
+        {
+          "zPos": 110,
+          "paths": { "male": "shield/round/", "muscular": "shield/round/", "female": "shield/round/" }
+        }
+      ],
       "animations": [],
       "variants": ["brown", "black", "gold", "green", "silver", "yellow"],
       "palettes": [],
@@ -25821,6 +28078,26 @@
         "teen": "shield/spartan/fg/",
         "female": "shield/spartan/fg/"
       },
+      "layers": [
+        {
+          "zPos": 2,
+          "paths": {
+            "male": "shield/spartan/bg/",
+            "muscular": "shield/spartan/bg/",
+            "teen": "shield/spartan/bg/",
+            "female": "shield/spartan/bg/"
+          }
+        },
+        {
+          "zPos": 110,
+          "paths": {
+            "male": "shield/spartan/fg/",
+            "muscular": "shield/spartan/fg/",
+            "teen": "shield/spartan/fg/",
+            "female": "shield/spartan/fg/"
+          }
+        }
+      ],
       "animations": [],
       "variants": ["spartan"],
       "palettes": [],
@@ -25846,6 +28123,86 @@
         "female": "weapon/sword/arming/universal/bg/",
         "teen": "weapon/sword/arming/universal/bg/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/sword/arming/universal/fg/",
+            "muscular": "weapon/sword/arming/universal/fg/",
+            "female": "weapon/sword/arming/universal/fg/",
+            "teen": "weapon/sword/arming/universal/fg/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/sword/arming/universal/bg/",
+            "muscular": "weapon/sword/arming/universal/bg/",
+            "female": "weapon/sword/arming/universal/bg/",
+            "teen": "weapon/sword/arming/universal/bg/"
+          }
+        },
+        {
+          "zPos": 8,
+          "paths": {
+            "male": "weapon/sword/arming/attack_slash/bg/",
+            "muscular": "weapon/sword/arming/attack_slash/bg/",
+            "female": "weapon/sword/arming/attack_slash/bg/",
+            "teen": "weapon/sword/arming/attack_slash/bg/"
+          },
+          "animation": "slash_128"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/sword/arming/attack_slash/fg/",
+            "muscular": "weapon/sword/arming/attack_slash/fg/",
+            "female": "weapon/sword/arming/attack_slash/fg/",
+            "teen": "weapon/sword/arming/attack_slash/fg/"
+          },
+          "animation": "slash_128"
+        },
+        {
+          "zPos": 8,
+          "paths": {
+            "male": "weapon/sword/arming/attack_backslash/bg/",
+            "muscular": "weapon/sword/arming/attack_backslash/bg/",
+            "female": "weapon/sword/arming/attack_backslash/bg/",
+            "teen": "weapon/sword/arming/attack_backslash/bg/"
+          },
+          "animation": "backslash_128"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/sword/arming/attack_backslash/fg/",
+            "muscular": "weapon/sword/arming/attack_backslash/fg/",
+            "female": "weapon/sword/arming/attack_backslash/fg/",
+            "teen": "weapon/sword/arming/attack_backslash/fg/"
+          },
+          "animation": "backslash_128"
+        },
+        {
+          "zPos": 8,
+          "paths": {
+            "male": "weapon/sword/arming/attack_halfslash/bg/",
+            "muscular": "weapon/sword/arming/attack_halfslash/bg/",
+            "female": "weapon/sword/arming/attack_halfslash/bg/",
+            "teen": "weapon/sword/arming/attack_halfslash/bg/"
+          },
+          "animation": "halfslash_128"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/sword/arming/attack_halfslash/fg/",
+            "muscular": "weapon/sword/arming/attack_halfslash/fg/",
+            "female": "weapon/sword/arming/attack_halfslash/fg/",
+            "teen": "weapon/sword/arming/attack_halfslash/fg/"
+          },
+          "animation": "halfslash_128"
+        }
+      ],
       "animations": ["walk", "hurt", "idle", "combat", "slash_128", "backslash_128", "halfslash_128"],
       "variants": ["brass", "bronze", "ceramic", "copper", "gold", "iron", "silver", "steel"],
       "palettes": [],
@@ -25869,6 +28226,24 @@
         "muscular": "weapon/sword/dagger/behind/",
         "female": "weapon/sword/dagger/behind/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/sword/dagger/",
+            "muscular": "weapon/sword/dagger/",
+            "female": "weapon/sword/dagger/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/sword/dagger/behind/",
+            "muscular": "weapon/sword/dagger/behind/",
+            "female": "weapon/sword/dagger/behind/"
+          }
+        }
+      ],
       "animations": ["thrust", "walk", "slash", "hurt"],
       "variants": ["dagger"],
       "palettes": [],
@@ -25892,6 +28267,42 @@
         "muscular": "weapon/sword/glowsword/universal_behind/",
         "female": "weapon/sword/glowsword/universal_behind/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/sword/glowsword/",
+            "muscular": "weapon/sword/glowsword/",
+            "female": "weapon/sword/glowsword/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/sword/glowsword/universal_behind/",
+            "muscular": "weapon/sword/glowsword/universal_behind/",
+            "female": "weapon/sword/glowsword/universal_behind/"
+          }
+        },
+        {
+          "zPos": 8,
+          "paths": {
+            "male": "weapon/sword/glowsword/attack_slash/behind/",
+            "muscular": "weapon/sword/glowsword/attack_slash/behind/",
+            "female": "weapon/sword/glowsword/attack_slash/behind/"
+          },
+          "animation": "slash_oversize"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/sword/glowsword/attack_slash/",
+            "muscular": "weapon/sword/glowsword/attack_slash/",
+            "female": "weapon/sword/glowsword/attack_slash/"
+          },
+          "animation": "slash_oversize"
+        }
+      ],
       "animations": ["walk", "hurt", "slash_oversize"],
       "variants": ["blue", "red"],
       "palettes": [],
@@ -25906,17 +28317,53 @@
       "z": 140,
       "z2": 9,
       "paths": {
-        "custom_animation": "walk_128",
         "male": "weapon/sword/katana/walk/",
         "muscular": "weapon/sword/katana/walk/",
         "female": "weapon/sword/katana/walk/"
       },
       "paths2": {
-        "custom_animation": "walk_128",
         "male": "weapon/sword/katana/walk/behind/",
         "muscular": "weapon/sword/katana/walk/behind/",
         "female": "weapon/sword/katana/walk/behind/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/sword/katana/walk/",
+            "muscular": "weapon/sword/katana/walk/",
+            "female": "weapon/sword/katana/walk/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/sword/katana/walk/behind/",
+            "muscular": "weapon/sword/katana/walk/behind/",
+            "female": "weapon/sword/katana/walk/behind/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/sword/katana/slash/",
+            "muscular": "weapon/sword/katana/slash/",
+            "female": "weapon/sword/katana/slash/"
+          },
+          "animation": "slash_128"
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/sword/katana/slash/behind/",
+            "muscular": "weapon/sword/katana/slash/behind/",
+            "female": "weapon/sword/katana/slash/behind/"
+          },
+          "animation": "slash_128"
+        }
+      ],
       "animations": ["walk", "hurt", "walk_128", "slash_128"],
       "variants": ["katana"],
       "palettes": [],
@@ -25940,6 +28387,78 @@
         "muscular": "weapon/sword/longsword/universal_behind/",
         "female": "weapon/sword/longsword/universal_behind/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/sword/longsword/",
+            "muscular": "weapon/sword/longsword/",
+            "female": "weapon/sword/longsword/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/sword/longsword/universal_behind/",
+            "muscular": "weapon/sword/longsword/universal_behind/",
+            "female": "weapon/sword/longsword/universal_behind/"
+          }
+        },
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/sword/longsword/attack_slash/behind/",
+            "muscular": "weapon/sword/longsword/attack_slash/behind/",
+            "female": "weapon/sword/longsword/attack_slash/behind/"
+          },
+          "animation": "slash_oversize"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/sword/longsword/attack_slash/",
+            "muscular": "weapon/sword/longsword/attack_slash/",
+            "female": "weapon/sword/longsword/attack_slash/"
+          },
+          "animation": "slash_oversize"
+        },
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/sword/longsword/attack_slash_reverse/behind/",
+            "muscular": "weapon/sword/longsword/attack_slash_reverse/behind/",
+            "female": "weapon/sword/longsword/attack_slash_reverse/behind/"
+          },
+          "animation": "slash_reverse_oversize"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/sword/longsword/attack_slash_reverse/",
+            "muscular": "weapon/sword/longsword/attack_slash_reverse/",
+            "female": "weapon/sword/longsword/attack_slash_reverse/"
+          },
+          "animation": "slash_reverse_oversize"
+        },
+        {
+          "zPos": -1,
+          "paths": {
+            "male": "weapon/sword/longsword/attack_thrust/behind/",
+            "muscular": "weapon/sword/longsword/attack_thrust/behind/",
+            "female": "weapon/sword/longsword/attack_thrust/behind/"
+          },
+          "animation": "thrust_oversize"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/sword/longsword/attack_thrust/",
+            "muscular": "weapon/sword/longsword/attack_thrust/",
+            "female": "weapon/sword/longsword/attack_thrust/"
+          },
+          "animation": "thrust_oversize"
+        }
+      ],
       "animations": ["walk", "hurt", "slash_oversize", "slash_reverse_oversize", "thrust_oversize"],
       "variants": ["longsword"],
       "palettes": [],
@@ -25954,17 +28473,53 @@
       "z": 140,
       "z2": 9,
       "paths": {
-        "custom_animation": "walk_128",
         "male": "weapon/sword/longsword_alt/walk/",
         "muscular": "weapon/sword/longsword_alt/walk/",
         "female": "weapon/sword/longsword_alt/walk/"
       },
       "paths2": {
-        "custom_animation": "walk_128",
         "male": "weapon/sword/longsword_alt/walk/behind/",
         "muscular": "weapon/sword/longsword_alt/walk/behind/",
         "female": "weapon/sword/longsword_alt/walk/behind/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/sword/longsword_alt/walk/",
+            "muscular": "weapon/sword/longsword_alt/walk/",
+            "female": "weapon/sword/longsword_alt/walk/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/sword/longsword_alt/walk/behind/",
+            "muscular": "weapon/sword/longsword_alt/walk/behind/",
+            "female": "weapon/sword/longsword_alt/walk/behind/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/sword/longsword_alt/slash/",
+            "muscular": "weapon/sword/longsword_alt/slash/",
+            "female": "weapon/sword/longsword_alt/slash/"
+          },
+          "animation": "slash_128"
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/sword/longsword_alt/slash/behind/",
+            "muscular": "weapon/sword/longsword_alt/slash/behind/",
+            "female": "weapon/sword/longsword_alt/slash/behind/"
+          },
+          "animation": "slash_128"
+        }
+      ],
       "animations": ["walk_128", "slash_128"],
       "variants": ["longsword_alt"],
       "palettes": [],
@@ -25988,6 +28543,42 @@
         "muscular": "weapon/sword/rapier/universal_behind/",
         "female": "weapon/sword/rapier/universal_behind/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/sword/rapier/",
+            "muscular": "weapon/sword/rapier/",
+            "female": "weapon/sword/rapier/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/sword/rapier/universal_behind/",
+            "muscular": "weapon/sword/rapier/universal_behind/",
+            "female": "weapon/sword/rapier/universal_behind/"
+          }
+        },
+        {
+          "zPos": 8,
+          "paths": {
+            "male": "weapon/sword/rapier/attack_slash/behind/",
+            "muscular": "weapon/sword/rapier/attack_slash/behind/",
+            "female": "weapon/sword/rapier/attack_slash/behind/"
+          },
+          "animation": "slash_oversize"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/sword/rapier/attack_slash/",
+            "muscular": "weapon/sword/rapier/attack_slash/",
+            "female": "weapon/sword/rapier/attack_slash/"
+          },
+          "animation": "slash_oversize"
+        }
+      ],
       "animations": ["walk", "hurt", "slash_oversize"],
       "variants": ["rapier"],
       "palettes": [],
@@ -26011,6 +28602,42 @@
         "muscular": "weapon/sword/saber/universal_behind/",
         "female": "weapon/sword/saber/universal_behind/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/sword/saber/",
+            "muscular": "weapon/sword/saber/",
+            "female": "weapon/sword/saber/"
+          }
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/sword/saber/universal_behind/",
+            "muscular": "weapon/sword/saber/universal_behind/",
+            "female": "weapon/sword/saber/universal_behind/"
+          }
+        },
+        {
+          "zPos": 8,
+          "paths": {
+            "male": "weapon/sword/saber/attack_slash/behind/",
+            "muscular": "weapon/sword/saber/attack_slash/behind/",
+            "female": "weapon/sword/saber/attack_slash/behind/"
+          },
+          "animation": "slash_oversize"
+        },
+        {
+          "zPos": 150,
+          "paths": {
+            "male": "weapon/sword/saber/attack_slash/",
+            "muscular": "weapon/sword/saber/attack_slash/",
+            "female": "weapon/sword/saber/attack_slash/"
+          },
+          "animation": "slash_oversize"
+        }
+      ],
       "animations": ["walk", "hurt", "slash_oversize"],
       "variants": ["saber"],
       "palettes": [],
@@ -26025,21 +28652,153 @@
       "z": 140,
       "z2": 9,
       "paths": {
-        "custom_animation": "walk_128",
         "male": "weapon/sword/scimitar/walk/",
         "muscular": "weapon/sword/scimitar/walk/",
         "female": "weapon/sword/scimitar/walk/"
       },
       "paths2": {
-        "custom_animation": "walk_128",
         "male": "weapon/sword/scimitar/walk/behind/",
         "muscular": "weapon/sword/scimitar/walk/behind/",
         "female": "weapon/sword/scimitar/walk/behind/"
       },
+      "layers": [
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/sword/scimitar/walk/",
+            "muscular": "weapon/sword/scimitar/walk/",
+            "female": "weapon/sword/scimitar/walk/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/sword/scimitar/walk/behind/",
+            "muscular": "weapon/sword/scimitar/walk/behind/",
+            "female": "weapon/sword/scimitar/walk/behind/"
+          },
+          "animation": "walk_128"
+        },
+        {
+          "zPos": 140,
+          "paths": {
+            "male": "weapon/sword/scimitar/slash/",
+            "muscular": "weapon/sword/scimitar/slash/",
+            "female": "weapon/sword/scimitar/slash/"
+          },
+          "animation": "slash_128"
+        },
+        {
+          "zPos": 9,
+          "paths": {
+            "male": "weapon/sword/scimitar/slash/behind/",
+            "muscular": "weapon/sword/scimitar/slash/behind/",
+            "female": "weapon/sword/scimitar/slash/behind/"
+          },
+          "animation": "slash_128"
+        }
+      ],
       "animations": ["walk", "walk_128", "slash_128"],
       "variants": ["scimitar"],
       "palettes": [],
       "material": null,
+      "matchBodyColor": false
+    },
+    {
+      "id": "hero/head/head_anime",
+      "name": "Gương mặt Anime 3D",
+      "type": "head",
+      "group": "head",
+      "z": 100,
+      "z2": null,
+      "paths": { "male": "hero/head/male/", "female": "hero/head/female/" },
+      "paths2": null,
+      "animations": [
+        "spellcast",
+        "thrust",
+        "walk",
+        "slash",
+        "shoot",
+        "hurt",
+        "idle",
+        "jump",
+        "run",
+        "sit",
+        "emote",
+        "climb",
+        "combat",
+        "1h_slash",
+        "1h_backslash",
+        "1h_halfslash"
+      ],
+      "variants": [],
+      "palettes": [],
+      "material": "body",
+      "matchBodyColor": true
+    },
+    {
+      "id": "hero/hair/hair_tousled",
+      "name": "Tóc tầng 3D",
+      "type": "hair",
+      "group": "hair",
+      "z": 120,
+      "z2": null,
+      "paths": { "male": "hero/hair/tousled/fg/male/", "female": "hero/hair/tousled/fg/female/" },
+      "paths2": null,
+      "animations": [
+        "spellcast",
+        "thrust",
+        "walk",
+        "slash",
+        "shoot",
+        "hurt",
+        "idle",
+        "jump",
+        "run",
+        "sit",
+        "emote",
+        "climb",
+        "combat",
+        "1h_slash",
+        "1h_backslash",
+        "1h_halfslash"
+      ],
+      "variants": [],
+      "palettes": [],
+      "material": "hair",
+      "matchBodyColor": false
+    },
+    {
+      "id": "hero/hair/hair_long",
+      "name": "Tóc dài suôn 3D",
+      "type": "hair",
+      "group": "hair",
+      "z": 120,
+      "z2": 9,
+      "paths": { "male": "hero/hair/long/fg/male/", "female": "hero/hair/long/fg/female/" },
+      "paths2": { "male": "hero/hair/long/bg/male/", "female": "hero/hair/long/bg/female/" },
+      "animations": [
+        "spellcast",
+        "thrust",
+        "walk",
+        "slash",
+        "shoot",
+        "hurt",
+        "idle",
+        "jump",
+        "run",
+        "sit",
+        "emote",
+        "climb",
+        "combat",
+        "1h_slash",
+        "1h_backslash",
+        "1h_halfslash"
+      ],
+      "variants": [],
+      "palettes": [],
+      "material": "hair",
       "matchBodyColor": false
     }
   ]

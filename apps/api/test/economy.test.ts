@@ -177,7 +177,9 @@ describe('fishing', () => {
     });
     expect(early.body.outcome).toBe('too_early');
     const s2 = await api(h, 'POST', '/activities/fishing/start', { token: p.token });
-    h.clock.now += s2.body.biteInMs + 5000;
+    // Task 58 — Thrash & Reel grants a 15s post-hook allowance, so the late rejection lands past
+    // window + allowance + latency grace (16.4s) yet inside the run TTL (≈ window + 17.4s).
+    h.clock.now += s2.body.biteInMs + s2.body.reactionWindowMs + 16000;
     const late = await api(h, 'POST', '/activities/fishing/complete', {
       token: p.token,
       body: { runId: s2.body.runId, nonce: s2.body.nonce },

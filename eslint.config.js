@@ -14,6 +14,8 @@ export default tseslint.config(
       'apps/desktop/src-tauri/**',
       '**/playwright-report/**',
       '**/test-results/**',
+      // Scratch probe scripts used while debugging map/level layout; not shipped game code.
+      'apps/web/_probe/**',
     ],
   },
   js.configs.recommended,

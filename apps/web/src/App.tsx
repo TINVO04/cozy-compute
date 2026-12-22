@@ -6,6 +6,7 @@ import { GameScreen } from './screens/Game';
 import { session, setUnauthorizedHandler } from './lib/api';
 import { useMe } from './lib/queries';
 import { Spinner, Toasts } from './ui/primitives';
+import { AppErrorBoundary } from './ui/ErrorBoundary';
 
 const AdminScreen = lazy(() => import('./screens/admin/Admin'));
 const CharacterLab = lazy(() => import('./screens/CharacterLab'));
@@ -53,6 +54,22 @@ export function App() {
     });
   }, [qc, navigate]);
 
+  // Task 70: shared sign-out path for both the game tree and the crash boundary.
+  type SignedOutHint = { mode: 'login' | 'register' | 'reverify'; email: string; message?: string };
+  const handleSignedOut = (hint?: SignedOutHint) => {
+    session.clear();
+    qc.clear();
+    setHasSession(false);
+    if (hint) {
+      setAuthState(hint);
+      sessionStorage.setItem('cozy.auth_state', JSON.stringify(hint));
+    } else {
+      const lastEmail = localStorage.getItem('cozy.last_email') || '';
+      setAuthState({ mode: 'login', email: lastEmail });
+      sessionStorage.removeItem('cozy.auth_state');
+    }
+  };
+
   return (
     <>
       {location.pathname === '/character-lab' ? (
@@ -60,21 +77,15 @@ export function App() {
           <CharacterLab />
         </Suspense>
       ) : hasSession ? (
-        <Authed
-          onSignedOut={(hint) => {
-            session.clear();
-            qc.clear();
-            setHasSession(false);
-            if (hint) {
-              setAuthState(hint);
-              sessionStorage.setItem('cozy.auth_state', JSON.stringify(hint));
-            } else {
-              const lastEmail = localStorage.getItem('cozy.last_email') || '';
-              setAuthState({ mode: 'login', email: lastEmail });
-              sessionStorage.removeItem('cozy.auth_state');
-            }
+        // Task 70: a render crash inside the game tree used to blank the whole
+        // body silently; the boundary now always shows a visible message.
+        <AppErrorBoundary
+          onSignedOut={() => {
+            handleSignedOut();
           }}
-        />
+        >
+          <Authed onSignedOut={handleSignedOut} />
+        </AppErrorBoundary>
       ) : (
         <AuthScreen
           initialMode={authState?.mode}

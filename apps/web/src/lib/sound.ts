@@ -34,6 +34,7 @@ type Cue =
   | 'farm_harvest'
   | 'farm_plant'
   | 'thunder'
+  | 'toilet_flush'
   | 'wind_gust';
 
 const CUES: Record<Cue, { f: number[]; d: number; type: OscillatorType; vol: number }> = {
@@ -68,6 +69,8 @@ const CUES: Record<Cue, { f: number[]; d: number; type: OscillatorType; vol: num
   farm_harvest: { f: [587, 880, 1174], d: 0.1, type: 'triangle', vol: 0.07 },
   farm_plant: { f: [220, 330], d: 0.06, type: 'sine', vol: 0.05 },
   thunder: { f: [85, 70, 58, 48, 40], d: 0.38, type: 'sawtooth', vol: 0.12 },
+  // Task 35 — porcelain flush: a gurgle down the trapway, then the cistern refilling.
+  toilet_flush: { f: [330, 240, 180, 240, 420, 560, 700], d: 0.13, type: 'sine', vol: 0.075 },
   wind_gust: { f: [140, 210, 175, 120], d: 0.28, type: 'sine', vol: 0.08 },
 };
 

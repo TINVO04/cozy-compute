@@ -74,7 +74,7 @@ export class FarmRoom extends BaseRoom {
       if (p.vehicle) {
         p.vehicle = '';
         const data = this.data.get(client.sessionId);
-        if (data) p.speed = this.playerSpeedFor(data, p);
+        if (data) p.speed = this.speedWithSoiled(this.playerSpeedFor(data, p), p);
         return;
       }
       const vehicle = vehicleById(this.sessionFor(client.sessionId)?.appearance.vehicle);
@@ -84,7 +84,7 @@ export class FarmRoom extends BaseRoom {
       }
       p.vehicle = vehicle.id;
       const data = this.data.get(client.sessionId);
-      if (data) p.speed = this.playerSpeedFor(data, p);
+      if (data) p.speed = this.speedWithSoiled(this.playerSpeedFor(data, p), p);
     });
   }
 
@@ -96,7 +96,7 @@ export class FarmRoom extends BaseRoom {
       if (optVehicle && optVehicle === session.appearance.vehicle && vehicleById(optVehicle)) {
         p.vehicle = optVehicle;
         const data = this.data.get(client.sessionId);
-        if (data) p.speed = this.playerSpeedFor(data, p);
+        if (data) p.speed = this.speedWithSoiled(this.playerSpeedFor(data, p), p);
       }
     }
   }

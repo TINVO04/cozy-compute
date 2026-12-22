@@ -1,11 +1,21 @@
 import { fameTitle } from '@cozy/economy';
-import { FISH, gateOwnedLpc, sanitizeAppearance, sanitizeLpcOwned, type Appearance } from '@cozy/game-data';
+import {
+  FISH,
+  LPC_SHOP_ITEMS,
+  gateOwnedLpc,
+  lpcWeaponForLegacySword,
+  lpcWeaponForSword,
+  normalizedOutLpcLayers,
+  sanitizeAppearance,
+  sanitizeLpcOwned,
+  type Appearance,
+} from '@cozy/game-data';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { createSession, hashPassword, requireUser, verifyPassword } from '../auth.js';
 import type { AppContext } from '../context.js';
 import { withTx } from '../db.js';
-import { AppError, badRequest, conflict, notFound } from '../errors.js';
+import { AppError, badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { getPresence } from '../redis.js';
 import * as activities from '../services/activities.js';
 import * as ai from '../services/ai.js';
@@ -305,6 +315,15 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
       .object({ appearance: z.unknown(), statusText: z.string().trim().max(60).default('') })
       .parse(req.body);
     const raw = sanitizeAppearance(body.appearance);
+    // Task 73 — legacy/unknown lpc layer ids normalize to safe fallbacks (usually null);
+    // surface what dropped so stuck-art regressions are diagnosable from the logs.
+    const normalizedLpcLayers = normalizedOutLpcLayers(body.appearance);
+    if (normalizedLpcLayers.length > 0) {
+      ctx.log.warn(
+        { userId: user.id, dropped: normalizedLpcLayers },
+        'sanitize: legacy/unknown appearance layers normalized',
+      );
+    }
     await withTx(ctx.db, async (tx) => {
       // Ownership lives on the profile and is only ever written by the purchase endpoint, so a
       // client cannot equip a paid cosmetic it has not bought.
@@ -313,6 +332,52 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
         [user.id],
       );
       const owned = sanitizeLpcOwned(current.rows[0]?.appearance?.lpcOwned);
+      // Task 60/63 — one item owns the main hand. The shop sword rides the pack sheets (equipping
+      // it clears `lpc.weapon`/`lpc.tool`, and `resolvedAppearance` injects the mapped id back
+      // into every read). A profile write therefore means: an echo of that mapped id is a no-op
+      // (the inventory item stays authoritative), while any other LPC weapon (or an explicit
+      // clear) unequips the shop sword — last write wins, and the three sources can never be
+      // worn at once. A held field tool hides the weapon entirely: writing a `tool` drops both.
+      const equippedSword = await tx.query<{ item_id: string | null }>(
+        `SELECT i.item_id FROM inventory_items i
+          WHERE i.user_id = $1 AND i.equipped_slot = 'sword' LIMIT 1`,
+        [user.id],
+      );
+      const swordId = equippedSword.rows[0]?.item_id ?? null;
+      const mapped = lpcWeaponForSword(swordId);
+      // Task 73 supplement — a profile write may carry BOTH the legacy top-level
+      // `appearance.sword` and `lpc.weapon`. The legacy field is the older source of truth, so
+      // it normalizes `lpc.weapon` to its mapped pack id (or clears it when no current sword
+      // matches) BEFORE the reconciliation below — the two fields can never disagree in the
+      // stored profile or the realtime relay payload.
+      const legacySword = (body.appearance as { sword?: unknown } | undefined)?.sword;
+      if (typeof legacySword === 'string' && legacySword.trim() && raw.lpc) {
+        raw.lpc.weapon = lpcWeaponForLegacySword(legacySword);
+      }
+      const lpcWeapon = raw.lpc?.weapon ?? null;
+      if (swordId) {
+        if (mapped && lpcWeapon === mapped) {
+          if (raw.lpc) {
+            raw.lpc.weapon = null;
+            // A shop sword and a packed tool are mutually exclusive too (Task 63): the echo
+            // means the sword write was the last one, so any tool is a stale legacy leftover.
+            raw.lpc.tool = null;
+          }
+        } else if (lpcWeapon) {
+          // A DIFFERENT packed weapon is an explicit main-hand swap, so the shop sword drops.
+          await tx.query(
+            "UPDATE inventory_items SET equipped_slot = NULL WHERE user_id = $1 AND equipped_slot = 'sword'",
+            [user.id],
+          );
+        }
+        // Task 73 P0 — a null/absent `lpc.weapon` is NOT an unarm intent: the wardrobe panel's
+        // draft is captured when the panel opens, so a save after equipping a sword from another
+        // tab used to ship `weapon: null` and silently unequipped it. Unequipping is the job of
+        // `POST /inventory/equip {itemId: null}` (the "Tháo" button), never of a profile write.
+      }
+      // Task 63 — a tool write (or the tool writing alongside a weapon) hides the weapon: one
+      // main hand, and the tool always wins for as long as the profile holds it.
+      if (raw.lpc?.tool && raw.lpc.weapon) raw.lpc.weapon = null;
       const appearance: Appearance = {
         ...raw,
         lpc: raw.lpc ? gateOwnedLpc(raw.lpc, owned) : raw.lpc,
@@ -332,9 +397,49 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     return summary;
   });
 
+  app.post('/me/grant-all-wardrobe', async (req) => {
+    const user = requireUser(req);
+    if (ctx.config.NODE_ENV === 'production') {
+      throw forbidden('Wardrobe test grants are disabled outside development.');
+    }
+
+    const grantedLpcIds = LPC_SHOP_ITEMS.map((item) => item.id);
+    let grantedClothingCount = 0;
+    await withTx(ctx.db, async (tx) => {
+      const current = await tx.query<{ appearance: unknown }>(
+        'SELECT appearance FROM profiles WHERE user_id = $1 FOR UPDATE',
+        [user.id],
+      );
+      const appearance = sanitizeAppearance(current.rows[0]?.appearance);
+      await tx.query('UPDATE profiles SET appearance = $2, updated_at = now() WHERE user_id = $1', [
+        user.id,
+        JSON.stringify({ ...appearance, lpcOwned: grantedLpcIds }),
+      ]);
+      const clothing = await tx.query(
+        `INSERT INTO inventory_items (user_id, item_id, quantity)
+         SELECT $1, id, 1 FROM item_definitions WHERE type IN ('clothing', 'rod', 'sword')
+         ON CONFLICT (user_id, item_id)
+         DO UPDATE SET quantity = GREATEST(inventory_items.quantity, EXCLUDED.quantity)`,
+        [user.id],
+      );
+      grantedClothingCount = clothing.rowCount ?? 0;
+    });
+
+    const summary = await playerSummary(ctx.db, user.id);
+    await ctx.redis.publish(
+      'player:appearance',
+      JSON.stringify({ userId: user.id, appearance: summary?.appearance }),
+    );
+    return {
+      ...summary,
+      grantedLpcCount: grantedLpcIds.length,
+      grantedClothingCount,
+    };
+  });
+
   app.post('/lpc/purchase', async (req) => {
     const user = requireUser(req);
-    const body = z.object({ itemId: z.string().min(1).max(80) }).parse(req.body);
+    const body = z.object({ itemId: z.string().min(1).max(120) }).parse(req.body);
     await shop.purchaseLpc(ctx, user.id, body.itemId, idem(req.headers as Record<string, unknown>));
     return playerSummary(ctx.db, user.id);
   });

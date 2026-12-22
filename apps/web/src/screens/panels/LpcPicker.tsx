@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { LpcLook } from '@cozy/game-data';
 import { lpcItemThumb, type CatalogItem } from '../../art/lpc-avatar';
+import { useInViewOnce } from '../../lib/use-in-view-once';
 
 const PAGE = 60;
 
@@ -20,7 +21,12 @@ function Thumb({
   clothTint: string;
 }) {
   const [src, setSrc] = useState('');
+  // Defer the canvas render until the card is (nearly) on screen. `lpcItemThumb` already bounds its
+  // own concurrency; this keeps off-screen cards from queueing at all, so opening a 60-89 item tab
+  // only renders what the player can actually see.
+  const { ref, inView } = useInViewOnce<HTMLElement>();
   useEffect(() => {
+    if (!inView) return;
     let alive = true;
     lpcItemThumb(item, slot, look, skin, hairColor, clothTint)
       .then((url) => alive && setSrc(url))
@@ -28,11 +34,11 @@ function Thumb({
     return () => {
       alive = false;
     };
-  }, [item, slot, look, skin, hairColor, clothTint]);
+  }, [inView, item, slot, look, skin, hairColor, clothTint]);
   return src ? (
-    <img className="lpc-thumb" src={src} alt={item.name} />
+    <img ref={ref} className="lpc-thumb" src={src} alt={item.name} />
   ) : (
-    <span className="lpc-thumb lpc-thumb-empty" aria-hidden="true" />
+    <span ref={ref} className="lpc-thumb lpc-thumb-empty" aria-hidden="true" />
   );
 }
 
@@ -79,9 +85,9 @@ export function LpcPicker({
           setQuery(e.target.value);
           setLimit(PAGE);
         }}
-        aria-label="Tìm vật phẩm LPC"
+        aria-label="Tìm vật phẩm"
       />
-      <div className="lpc-grid" role="radiogroup" aria-label="Chọn vật phẩm LPC">
+      <div className="lpc-grid" role="radiogroup" aria-label="Chọn vật phẩm">
         <button
           type="button"
           className={`lpc-cell ${value == null ? 'active' : ''}`}

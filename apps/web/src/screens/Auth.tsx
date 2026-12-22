@@ -48,7 +48,7 @@ function HeroArt() {
     for (const p of people) drawAvatar(p.a, 0, 0).drawTo(ctx, p.x, p.y, 3);
     duckGrid().drawTo(ctx, 470, 300, 3);
   }, []);
-  return <canvas ref={ref} aria-hidden />;
+  return <canvas ref={ref} aria-hidden data-auth-hero="true" data-testid="auth-hero-canvas" />;
 }
 
 export function AuthScreen({
@@ -204,7 +204,7 @@ export function AuthScreen({
   }
 
   return (
-    <main className="auth">
+    <main className="auth" data-screen="auth" data-testid="auth-screen">
       <section className="auth-art">
         <HeroArt />
         <div className="auth-copy">

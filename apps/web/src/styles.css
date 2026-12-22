@@ -950,6 +950,14 @@ img.pixel,
   image-rendering: pixelated;
   transform: translateY(6px);
 }
+/* Task 44 — blank white HUD avatar: the silhouette is a solid white glyph, no character pixels. */
+.avatar-chip svg {
+  width: 26px;
+  height: 26px;
+  display: block;
+  transform: translateY(4px);
+  filter: drop-shadow(0 1px 1px rgba(75, 63, 143, 0.25));
+}
 .menu {
   position: absolute;
   top: calc(100% + 8px);
@@ -1589,8 +1597,8 @@ img.pixel,
 }
 .item-art img {
   image-rendering: pixelated;
-  max-width: 82%;
-  max-height: 106px;
+  max-width: 94%;
+  max-height: 124px;
   transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .item-card:hover .item-art img {
@@ -1722,7 +1730,8 @@ img.pixel,
   box-shadow: 0 0 0 1px var(--line-2);
   cursor: pointer;
 }
-.swatch[aria-pressed='true'] {
+.swatch[aria-pressed='true'],
+.swatch[aria-checked='true'] {
   box-shadow: 0 0 0 2px var(--primary);
 }
 .section-title {
@@ -2156,6 +2165,53 @@ img.pixel,
   transition: width 0.06s ease-out;
   box-shadow: 0 0 14px rgba(34, 197, 94, 0.7);
 }
+.fishing-reel-state {
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+/* Task 58 — Thrash & Reel meters: a slim row layout plus the red line-tension bar. */
+.fishing-meter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.fishing-meter-label {
+  flex: none;
+  width: 62px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+  text-align: right;
+}
+.fishing-meter-value {
+  flex: none;
+  width: 40px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #38bdf8;
+  text-align: left;
+}
+.fishing-tension-track {
+  height: 12px;
+}
+.fishing-tension-fill {
+  background: linear-gradient(90deg, #fbbf24 0%, #f97316 60%, #ef4444 100%);
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.75);
+  transition:
+    width 0.06s ease-out,
+    opacity 0.15s ease-out;
+}
+.fishing-reel-widget--thrash {
+  border-color: #ef4444;
+  box-shadow: 0 0 30px rgba(239, 68, 68, 0.55);
+  animation: pulse-border 0.5s infinite alternate;
+}
+.fishing-reel-widget--calm {
+  border-color: #22c55e;
+  box-shadow: 0 0 24px rgba(34, 197, 94, 0.4);
+  animation: none;
+}
 .fishing-mash-btn {
   background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
   color: #ffffff;
@@ -2457,6 +2513,45 @@ img.pixel,
 }
 
 /* ---------------------------------------------------------------- auth */
+/* Task 70: visible crash screen — never let a render error blank the body silently */
+.crash-screen {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: var(--bg, #f2ede4);
+  color: var(--ink, #33261d);
+}
+
+.crash-screen h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.crash-screen p {
+  margin: 0;
+  max-width: 480px;
+  overflow-wrap: anywhere;
+}
+
+.crash-screen .crash-hint {
+  opacity: 0.75;
+  font-size: 14px;
+}
+
+.crash-screen .crash-signout {
+  justify-self: center;
+  padding: 10px 18px;
+  border: 1px solid var(--ink, #33261d);
+  border-radius: 10px;
+  background: var(--primary, #e0a458);
+  color: var(--ink, #33261d);
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .auth {
   display: grid;
   grid-template-columns: 1.1fr 1fr;
@@ -2865,15 +2960,15 @@ img.pixel,
 
 @keyframes fx-sparkle-float {
   0% {
-    transform: translateY(0) rotate(0deg);
+    transform: translate3d(0, 0, 0) rotate(0deg);
     opacity: 0.4;
   }
   50% {
-    transform: translateY(-5px) rotate(180deg);
+    transform: translate3d(0, -5px, 0) rotate(180deg);
     opacity: 1;
   }
   100% {
-    transform: translateY(0) rotate(360deg);
+    transform: translate3d(0, 0, 0) rotate(360deg);
     opacity: 0.4;
   }
 }
@@ -3389,10 +3484,26 @@ img.pixel,
   background: rgba(139, 111, 214, 0.14);
 }
 .lpc-thumb {
-  width: 56px;
-  height: 56px;
+  width: 84px;
+  height: 84px;
+  max-width: 100%;
+  max-height: 100%;
   display: block;
   image-rendering: pixelated;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+/* Item-card art already clips its contents; size the isolated LPC layer to its 128px tile so the
+   browser blits it 1:1 (no resampling of the pixel grid) and it fills the 136px art area. */
+.item-art .lpc-thumb {
+  width: 128px;
+  height: 128px;
+  max-width: 94%;
+  max-height: none;
+}
+.item-art .lpc-thumb-empty {
+  max-width: 100%;
+  max-height: 100%;
 }
 .lpc-thumb-empty {
   background: rgba(0, 0, 0, 0.06);
@@ -3491,4 +3602,313 @@ img.pixel,
   padding: 12px;
   background: var(--surface-2);
   border-radius: 8px;
+}
+
+/* ==========================================================================
+   PRESTIGE FX — rarity-driven card art & portrait auras.
+   Tiers come from apps/web/src/art/prestige.ts (derived from item.rarity, never
+   from hardcoded ids): epic = violet pulse, legendary = golden shimmer,
+   defiant = rose shimmer, sovereign = prismatic diamond shimmer.
+
+   PERFORMANCE: every animation below touches only `transform`/`opacity` and opts
+   into `will-change`, so the compositor drives them off the main thread and a
+   full wardrobe grid still scrolls at 60fps. Material rings/auras are static
+   (painted once) — animating box-shadow or filter would repaint every frame.
+   ========================================================================== */
+
+/* Diagonal light sweep across the art tile (the "polished metal" highlight). */
+@keyframes fx-crown-sweep {
+  0% {
+    transform: translate3d(-170%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  55% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(330%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+/* Epic ambient pulse — opacity + scale only. */
+@keyframes fx-epic-breathe {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translate3d(0, 0, 0) scale3d(0.96, 0.96, 1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translate3d(0, 0, 0) scale3d(1.03, 1.03, 1);
+  }
+}
+
+/* Portrait halo breathe — one shared keyframe for every tier. */
+@keyframes fx-aura-breathe {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: translate3d(0, 0, 0) scale3d(0.95, 0.95, 1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1.05, 1.05, 1);
+  }
+}
+
+/* Cards: a static material ring (painted once) + compositor-only motion layers. */
+.fx-card-epic,
+.fx-card-defiant,
+.fx-card-legendary,
+.fx-card-sovereign {
+  position: relative;
+  isolation: isolate;
+  contain: paint;
+}
+
+.fx-card-epic {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(168, 85, 247, 0.45),
+    0 0 12px rgba(168, 85, 247, 0.28);
+}
+
+.fx-card-legendary {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(245, 158, 11, 0.55),
+    0 0 14px rgba(251, 191, 36, 0.35);
+}
+
+.fx-card-defiant {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(251, 113, 133, 0.55),
+    0 0 14px rgba(251, 113, 133, 0.35);
+}
+
+.fx-card-sovereign {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(103, 232, 249, 0.6),
+    0 0 16px rgba(168, 85, 247, 0.4);
+}
+
+/* Epic violet ambient pulse. */
+.fx-card-epic::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 55%, rgba(168, 85, 247, 0.3) 0%, transparent 70%);
+  animation: fx-epic-breathe 3.6s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+/* Shimmer sweep overlay: above the card art, clipped by the tile's own overflow. */
+.fx-card-defiant::before,
+.fx-card-legendary::before,
+.fx-card-sovereign::before {
+  content: '';
+  position: absolute;
+  inset: -20% -10%;
+  width: 55%;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.75) 45%,
+    rgba(255, 255, 255, 0.9) 55%,
+    transparent 100%
+  );
+  animation: fx-crown-sweep 3.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.fx-card-legendary::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 249, 219, 0.85) 45%,
+    rgba(253, 224, 71, 0.95) 55%,
+    transparent 100%
+  );
+}
+
+.fx-card-defiant::before {
+  animation-duration: 3.2s;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 228, 230, 0.8) 40%,
+    rgba(251, 113, 133, 0.9) 55%,
+    rgba(244, 114, 182, 0.75) 70%,
+    transparent 100%
+  );
+}
+
+.fx-card-sovereign::before {
+  animation-duration: 3s;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(224, 242, 254, 0.85) 30%,
+    rgba(165, 243, 252, 0.9) 45%,
+    rgba(192, 132, 252, 0.85) 60%,
+    rgba(249, 168, 212, 0.8) 72%,
+    transparent 100%
+  );
+}
+
+/* Corner sparkle badge (transform + opacity only). */
+.fx-card-defiant::after,
+.fx-card-legendary::after,
+.fx-card-sovereign::after {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 2;
+  font-size: 15px;
+  line-height: 1;
+  pointer-events: none;
+  animation: fx-sparkle-float 2.6s infinite linear;
+  will-change: transform, opacity;
+}
+
+.fx-card-legendary::after {
+  content: '✦';
+  color: #fde047;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.9);
+}
+
+.fx-card-defiant::after {
+  content: '✦';
+  color: #fda4af;
+  text-shadow: 0 0 8px rgba(251, 113, 133, 0.9);
+}
+
+.fx-card-sovereign::after {
+  content: '✧';
+  color: #a5f3fc;
+  text-shadow:
+    0 0 8px rgba(103, 232, 249, 0.95),
+    0 0 14px rgba(192, 132, 252, 0.7);
+}
+
+/* Portrait frames: a breathing material halo behind the character plus a rim light. */
+.fx-aura-epic,
+.fx-aura-defiant,
+.fx-aura-legendary,
+.fx-aura-sovereign {
+  position: relative;
+  isolation: isolate;
+}
+
+.fx-aura-epic::before,
+.fx-aura-defiant::before,
+.fx-aura-legendary::before,
+.fx-aura-sovereign::before {
+  content: '';
+  position: absolute;
+  inset: -18% -22%;
+  z-index: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: fx-aura-breathe 3.4s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+.fx-aura-epic::before {
+  background: radial-gradient(
+    circle,
+    rgba(192, 132, 252, 0.42) 0%,
+    rgba(168, 85, 247, 0.2) 48%,
+    transparent 72%
+  );
+}
+
+.fx-aura-legendary::before {
+  background: radial-gradient(
+    circle,
+    rgba(253, 224, 71, 0.55) 0%,
+    rgba(245, 158, 11, 0.26) 48%,
+    transparent 72%
+  );
+}
+
+.fx-aura-defiant::before {
+  background: radial-gradient(
+    circle,
+    rgba(253, 164, 175, 0.5) 0%,
+    rgba(244, 114, 182, 0.24) 48%,
+    transparent 72%
+  );
+}
+
+.fx-aura-sovereign::before {
+  animation-duration: 4.6s;
+  background: radial-gradient(
+    circle,
+    rgba(165, 243, 252, 0.5) 0%,
+    rgba(192, 132, 252, 0.28) 48%,
+    rgba(249, 168, 212, 0.16) 62%,
+    transparent 74%
+  );
+}
+
+.fx-aura-epic img,
+.fx-aura-defiant img,
+.fx-aura-legendary img,
+.fx-aura-sovereign img {
+  position: relative;
+  z-index: 1;
+}
+
+.fx-aura-legendary img {
+  filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.8));
+}
+
+.fx-aura-sovereign img {
+  filter: drop-shadow(0 0 6px rgba(103, 232, 249, 0.85)) drop-shadow(0 0 12px rgba(168, 85, 247, 0.45));
+}
+
+/* Tier art backgrounds: Legendary already had one, but Defiant/Sovereign fell back to the plain
+   tile, which made the game's two highest rarities look cheaper than Legendary. */
+.item-art.r-defiant {
+  background:
+    radial-gradient(circle at 50% 60%, rgba(255, 255, 255, 0.98), transparent 65%),
+    linear-gradient(180deg, #ffe9ec 0%, #ffcfd8 100%);
+}
+
+/* Sovereign is the game's highest tier (Chí Tôn) and only ever shows the diamond crown or the
+   frost blade, both pale sprites — so it gets a dark velvet-jewel tile that the other rarities'
+   light panels cannot compete with, keeping the cut diamond as the visual summit. */
+.item-art.r-sovereign {
+  background:
+    radial-gradient(circle at 50% 52%, rgba(190, 245, 255, 0.32), transparent 60%),
+    linear-gradient(150deg, #141c3a 0%, #241447 45%, #3a1038 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-card-epic,
+  .fx-card-defiant,
+  .fx-card-legendary,
+  .fx-card-sovereign,
+  .fx-card-epic::before,
+  .fx-card-defiant::before,
+  .fx-card-legendary::before,
+  .fx-card-sovereign::before,
+  .fx-card-defiant::after,
+  .fx-card-legendary::after,
+  .fx-card-sovereign::after,
+  .fx-aura-epic::before,
+  .fx-aura-defiant::before,
+  .fx-aura-legendary::before,
+  .fx-aura-sovereign::before {
+    animation: none;
+    will-change: auto;
+  }
 }

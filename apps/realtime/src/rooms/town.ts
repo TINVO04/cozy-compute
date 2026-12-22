@@ -281,7 +281,7 @@ export class TownRoom extends BaseRoom {
           lastFine: 0,
         });
         const data = this.data.get(client.sessionId);
-        if (data) p.speed = this.playerSpeedFor(data, p);
+        if (data) p.speed = this.speedWithSoiled(this.playerSpeedFor(data, p), p);
       }
     }
   }

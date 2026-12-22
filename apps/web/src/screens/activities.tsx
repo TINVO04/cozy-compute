@@ -18,7 +18,6 @@ import { qk, useRefreshEconomy } from '../lib/queries';
 import { Button, CoinIcon } from '../ui/primitives';
 import { coffeeIcon } from '../art/items';
 import { fishIcon, fishRenderDimensions, FISH_EFFECT_CLASS } from '../art/fish';
-import { chibiTrophyScene } from '../art/chibi';
 import { getTownSelfPosition, townFishingController } from '../game/scenes';
 import { net } from '../game/net';
 import { acceptWorldWeather } from '../game/weather-sync';
@@ -89,7 +88,14 @@ type FishPhase =
       nonce: string;
       equippedRod: RodConfig;
       shadowTier: FishShadowTier;
-      mashProgress: number;
+      /** 0..100 — how far the fish has been reeled in. */
+      progress: number;
+      /** 0..100 — line tension; snapping at 100 loses the fish (Task 58). */
+      tension: number;
+      /** Task 58 — the fish alternates between violent thrashing and a fatigued calm. */
+      thrashing: boolean;
+      /** Wall-clock timestamp of the next thrash/calm state flip. */
+      thrashUntil: number;
     }
   | {
       kind: 'result';
@@ -115,8 +121,23 @@ export function FishingActivity() {
   const setPanel = useUi((s) => s.setPanel);
   const refresh = useRefreshEconomy();
   const [phase, setPhaseState] = useState<FishPhase>({ kind: 'idle' });
-  const [resultView, setResultView] = useState<'chibi' | 'illustration'>('chibi');
+  // Task 66 — a good catch plays the world-space V-raise trophy pose (Task 56) on the avatar
+  // first; the result card used to cover the whole canvas the instant the catch landed, so the
+  // catching player never saw their own trophy. The card slides in after the pose window.
+  const [resultCardVisible, setResultCardVisible] = useState(true);
   const [castConditions, setCastConditions] = useState<FishingConditions | null>(null);
+  useEffect(() => {
+    if (phase.kind !== 'result') {
+      setResultCardVisible(true);
+      return;
+    }
+    if (phase.good && phase.fishId) {
+      setResultCardVisible(false);
+      const timer = window.setTimeout(() => setResultCardVisible(true), 1900);
+      return () => window.clearTimeout(timer);
+    }
+    setResultCardVisible(true);
+  }, [phase]);
   const { data: forecast } = useQuery({
     queryKey: ['fishing-conditions'],
     queryFn: () => api<FishingConditions>('/activities/fishing/conditions'),
@@ -385,10 +406,10 @@ export function FishingActivity() {
                 : 'Cá đã thoát mất!'),
             tip:
               r.outcome === 'too_early'
-                ? 'Phao rung nhẹ là cá đang rỉa mồi. Hãy chờ dấu (!) rồi nhấn Space để giật cần.'
+                ? 'Phao rung nhẹ là cá đang rỉa mồi. Hãy chờ dấu (!) rồi giật cần Space/E.'
                 : r.outcome === 'escaped'
                   ? 'Bạn đã kéo đủ lực, nhưng cá vẫn có thể vùng thoát. Thử lại hoặc nâng cấp cần để tăng cơ hội bắt cá.'
-                  : 'Khi cá cắn câu, giật ngay rồi nhấn Space nhanh và đều để kéo cá lên.',
+                  : 'Khi cá cắn câu, giật cần ngay bằng Space/E, rồi dùng nhịp GIỮ–THẢ: thả phím khi cá giãy, giữ phím khi cá yên để thu dây.',
           });
         }
       } catch (err) {
@@ -402,7 +423,9 @@ export function FishingActivity() {
     [refresh, qc, setPhase],
   );
 
-  // Hook fish on Bite -> enter reeling phase
+  // Hook fish on Bite -> enter the Thrash & Reel minigame (Task 58 v2 — forgiving opening: the
+  // fish starts CALM, because the Space press that hooked it is still down and would instantly
+  // spike an untouched tension meter if the opening were a thrash wave).
   const hookFish = useCallback(() => {
     const p = phaseRef.current;
     if (p.kind !== 'bite' && !(p.kind === 'waiting' && Date.now() >= p.biteAt)) return;
@@ -412,29 +435,23 @@ export function FishingActivity() {
       nonce: p.nonce,
       equippedRod: p.equippedRod,
       shadowTier: p.shadowTier,
-      mashProgress: 30,
+      progress: 25,
+      tension: 0,
+      thrashing: false,
+      thrashUntil: Date.now() + 2000,
     });
-    townFishingController?.onMashReel(30);
+    townFishingController?.beginReel();
     play('reel');
   }, [setPhase]);
 
-  // Mash reel key/button
-  const mashReel = useCallback(() => {
-    const p = phaseRef.current;
-    if (p.kind !== 'reeling') return;
-    play('reel');
-    const rodBonus = Math.min(6, (p.equippedRod.reactionBonusMs ?? 0) / 40);
-    const gain = 14 + rodBonus;
-    const next = Math.min(100, p.mashProgress + gain);
-
-    townFishingController?.onMashReel(next);
-
-    if (next >= 100) {
-      void finishCatch(p);
-    } else {
-      setPhase((prev) => (prev.kind === 'reeling' ? { ...prev, mashProgress: next } : prev));
-    }
-  }, [finishCatch, setPhase]);
+  // Task 58 — hold/release input for the Thrash & Reel minigame. While the fish thrashes the
+  // player must let go; while it is fatigued they must hold Space/E (or the button) to reel in.
+  const reelHoldingRef = useRef(false);
+  const [reelHolding, setReelHolding] = useState(false);
+  const setReelInput = useCallback((down: boolean) => {
+    reelHoldingRef.current = down;
+    setReelHolding(down);
+  }, []);
 
   // Early pull when waiting (likely too early)
   const pullEarly = useCallback(() => {
@@ -464,7 +481,7 @@ export function FishingActivity() {
             good: false,
             title: 'Cá đã thoát mất!',
             body: 'Bạn đã giật cần quá chậm, cá đã cắn trộm mồi rồi bơi đi!',
-            tip: 'Nhấn Space ngay khi dấu (!) xuất hiện. Phao rung nhẹ trước đó chỉ là cá đang rỉa mồi.',
+            tip: 'Nhấn Space/E ngay khi dấu (!) xuất hiện. Phao rung nhẹ trước đó chỉ là cá đang rỉa mồi.',
           });
         }
       },
@@ -473,47 +490,105 @@ export function FishingActivity() {
     return () => clearTimeout(t);
   }, [phase, setPhase]);
 
-  // Reeling decay loop (fish pulls back!)
+  // Task 58 v2 — Thrash & Reel engine, tuned to feel rhythmic and forgiving: the opening calm is
+  // free reel time, thrash builds tension slowly enough to react (and cools fast on release), and
+  // earned progress is only drained when the player idles through a calm window.
   useEffect(() => {
     if (phase.kind !== 'reeling') return;
     const interval = window.setInterval(() => {
-      setPhase((prev) => {
-        if (prev.kind !== 'reeling') return prev;
-        const next = Math.max(0, prev.mashProgress - 1.4);
-        if (next <= 0) {
-          townFishingController?.cleanup();
-          net.send('fishing:stop', {});
-          play('error');
-          return {
-            kind: 'result',
-            good: false,
-            title: 'Cá đã thoát mất!',
-            body: 'Lực giật không đủ nhanh, cá đã giãy thoát khỏi lưỡi câu!',
-            tip: 'Sau khi giật cần, nhấn Space nhanh và đều để giữ lực kéo. Bạn cũng có thể bấm nút Giật dây.',
-          };
+      const prev = phaseRef.current;
+      if (prev.kind !== 'reeling') return;
+      const now = Date.now();
+      let { progress, tension, thrashing, thrashUntil } = prev;
+      if (now >= thrashUntil) {
+        thrashing = !thrashing;
+        thrashUntil = now + (thrashing ? 900 + Math.random() * 800 : 1100 + Math.random() * 1100);
+      }
+      const holding = reelHoldingRef.current;
+      const rodBonus = Math.min(0.5, (prev.equippedRod.reactionBonusMs ?? 0) / 400);
+      if (thrashing) {
+        if (holding) {
+          // Reeling into a thrash spikes the tension — but slowly, so there is time to let go.
+          tension += 0.9;
+        } else {
+          // Letting go cools the line down fast and barely gives back any progress.
+          tension = Math.max(0, tension - 2.5);
+          progress = Math.max(0, progress - 0.05);
         }
-        return { ...prev, mashProgress: next };
-      });
+      } else if (holding) {
+        // Steadily reel the fatigued fish in: a calm catch takes ~3-4s of holding. Tension only
+        // bleeds slowly here, so repeated holding-through-thrash still accumulates over cycles.
+        progress += 2.0 + rodBonus;
+        tension = Math.max(0, tension - 0.35);
+        if (Math.random() < 0.22) play('reel');
+      } else {
+        // Idling through a calm window: the line slackens and progress slowly drains.
+        progress = Math.max(0, progress - 0.2);
+        tension = Math.max(0, tension - 0.6);
+      }
+      progress = Math.min(100, Math.max(0, progress));
+      tension = Math.min(100, Math.max(0, tension));
+
+      townFishingController?.onReelTick(progress, thrashing);
+
+      if (progress >= 100) {
+        void finishCatch({
+          runId: prev.runId,
+          nonce: prev.nonce,
+          equippedRod: prev.equippedRod,
+          shadowTier: prev.shadowTier,
+        });
+        return;
+      }
+      if (tension >= 100) {
+        townFishingController?.cleanup();
+        net.send('fishing:stop', {});
+        play('error');
+        setReelInput(false);
+        setPhase({
+          kind: 'result',
+          good: false,
+          title: 'Dây câu đã đứt!',
+          body: 'Bạn thu dây trong lúc cá đang giãy — dây căng quá và đứt mất!',
+          tip: 'Cá giãy dữ dội (nước bắn tung tóe): THẢ phím ra và chờ. Cá đuối sức (nước êm, cần vững): GIỮ Space/E để thu dây.',
+        });
+        return;
+      }
+      setPhase({ ...prev, progress, tension, thrashing, thrashUntil });
     }, 60);
     return () => clearInterval(interval);
-  }, [phase.kind, setPhase]);
+  }, [phase.kind, setPhase, finishCatch, setReelInput]);
 
-  // Space / Enter / B / Esc keyboard shortcuts
+  // Space / E / Enter / B / F / Esc keyboard shortcuts (Task 58 — E mirrors the fishing actions;
+  // the Thrash & Reel minigame keys off press-and-hold, tracked via keydown/keyup listeners).
+  // Task 58 v2 — these keys ALWAYS work: a focused on-screen button (from a mouse click on the
+  // HUD) must never swallow Space/E, so the old "ignore keys when a button has focus" guard is
+  // gone and every fishing press is preventDefault-ed (which also stops the button's own
+  // Space/Enter click activation). Holding Space/E fires OS key-repeat (`e.repeat: true`) —
+  // that repeat must keep the reel input alive, never be discarded.
   useLayoutEffect(() => {
+    const isActionKey = (key: string) => key === ' ' || key === 'Enter' || key === 'e' || key === 'E';
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement;
       if (useUi.getState().panel || el?.matches('input, textarea, select, [contenteditable="true"]')) return;
       const p = phaseRef.current;
-      // Space belongs to the fishing action, never to dismissing its result.
-      if (e.code === 'Space' && p.kind === 'result') {
+      // Space/E on the trophy result casts again immediately; it never dismisses the card.
+      if ((e.code === 'Space' || e.key === 'e' || e.key === 'E') && p.kind === 'result') {
         e.preventDefault();
+        if (!e.repeat) {
+          returnToRodReady();
+          void cast();
+        }
         return;
       }
+      // OS key-repeat while holding Space/E keeps reeling (idempotent) instead of being dropped.
       if (e.repeat) {
-        if (e.code === 'Space' || e.key === 'Enter') e.preventDefault();
+        if (isActionKey(e.key)) {
+          e.preventDefault();
+          if (p.kind === 'reeling') setReelInput(true);
+        }
         return;
       }
-      if (el?.closest('button, a, [role="button"]') && (e.code === 'Space' || e.key === 'Enter')) return;
 
       if (e.code === 'KeyF' || e.key === 'f' || e.key === 'F') {
         e.preventDefault();
@@ -537,16 +612,14 @@ export function FishingActivity() {
         return;
       }
 
-      if (e.key === ' ' || e.key === 'Enter') {
+      if (isActionKey(e.key)) {
         e.preventDefault();
         if (p.kind === 'idle') {
           void cast();
-        } else if (p.kind === 'result' && e.key === 'Enter') {
-          returnToRodReady();
         } else if (p.kind === 'bite' || (p.kind === 'waiting' && Date.now() >= p.biteAt)) {
           hookFish();
         } else if (p.kind === 'reeling') {
-          mashReel();
+          setReelInput(true);
         }
       }
       if (e.key === 'Escape') {
@@ -555,9 +628,20 @@ export function FishingActivity() {
         close(null);
       }
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (isActionKey(e.key)) setReelInput(false);
+    };
+    // Safety: losing the window (alt-tab, iframe handoff) must never leave the reel stuck "held".
+    const onWindowBlur = () => setReelInput(false);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [cast, hookFish, mashReel, returnToRodReady, close, setPanel]);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, [cast, hookFish, returnToRodReady, close, setPanel, setReelInput]);
 
   const shadowTier: FishShadowTier | undefined =
     phase.kind === 'waiting' || phase.kind === 'bite' || phase.kind === 'reeling' || phase.kind === 'result'
@@ -610,7 +694,12 @@ export function FishingActivity() {
           <Button variant="secondary" size="sm" onClick={() => setPanel('fishdex')}>
             <BookOpen size={14} /> Từ Điển Cá
           </Button>
-          <Button variant="primary" size="sm" onClick={() => void cast()}>
+          <Button
+            variant="primary"
+            size="sm"
+            onPointerDown={(e) => (e.currentTarget as HTMLElement)?.blur?.()}
+            onClick={() => void cast()}
+          >
             🎣 Quăng cần <span className="kbd">Space</span>
           </Button>
           <Button
@@ -676,48 +765,85 @@ export function FishingActivity() {
           <button
             type="button"
             className="fishing-mash-btn"
-            onClick={hookFish}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              (e.currentTarget as HTMLElement)?.blur?.();
+              hookFish();
+            }}
             style={{ animation: 'pulse 0.5s infinite' }}
           >
             ⚡ GIẬT NGAY!{' '}
             <span className="kbd" style={{ background: 'rgba(0,0,0,0.3)', color: '#fff' }}>
-              Space
+              Space / E
             </span>
           </button>
         </div>
       )}
 
       {phase.kind === 'reeling' && (
-        <div className="fishing-mash-widget">
-          <div
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}
+        <div
+          className={`fishing-mash-widget ${
+            phase.thrashing ? 'fishing-reel-widget--thrash' : 'fishing-reel-widget--calm'
+          }`}
+        >
+          <div className="fishing-reel-state">
+            {phase.thrashing ? (
+              <span
+                style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, color: '#f87171' }}
+              >
+                <Zap size={16} /> CÁ ĐANG GIÃY — THẢ PHÍM RA!
+              </span>
+            ) : (
+              <span
+                style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, color: '#4ade80' }}
+              >
+                <Fish size={16} /> CÁ ĐUỐI SỨC — GIỮ Space/E ĐỂ THU DÂY!
+              </span>
+            )}
+          </div>
+          <div className="fishing-meter-row">
+            <span className="fishing-meter-label">Đã thu</span>
+            <div className="fishing-meter-track">
+              <div
+                className="fishing-meter-fill"
+                style={{ width: `${Math.min(100, Math.max(0, phase.progress))}%` }}
+              />
+            </div>
+            <span className="fishing-meter-value">{Math.round(phase.progress)}%</span>
+          </div>
+          <div className="fishing-meter-row">
+            <span className="fishing-meter-label">Dây căng</span>
+            <div className="fishing-meter-track fishing-tension-track">
+              <div
+                className="fishing-meter-fill fishing-tension-fill"
+                style={{
+                  width: `${Math.min(100, Math.max(0, phase.tension))}%`,
+                  opacity: phase.tension > 5 ? 1 : 0,
+                }}
+              />
+            </div>
+            <span className="fishing-meter-value">{Math.round(phase.tension)}%</span>
+          </div>
+          <button
+            type="button"
+            className="fishing-mash-btn"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              (e.currentTarget as HTMLElement)?.blur?.();
+              setReelInput(true);
+            }}
+            onPointerUp={() => setReelInput(false)}
+            onPointerLeave={() => setReelInput(false)}
+            onPointerCancel={() => setReelInput(false)}
+            style={
+              phase.thrashing
+                ? undefined
+                : { background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)', borderColor: '#bbf7d0' }
+            }
           >
-            <span
-              style={{
-                fontSize: 14,
-                fontWeight: 800,
-                color: '#f87171',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              <Zap size={16} /> GIẰNG CO! ẤN SPACE LIÊN TỤC!
-            </span>
-            <span style={{ fontSize: 12, fontWeight: 700, color: '#38bdf8' }}>
-              {Math.round(phase.mashProgress)}%
-            </span>
-          </div>
-          <div className="fishing-meter-track">
-            <div
-              className="fishing-meter-fill"
-              style={{ width: `${Math.min(100, Math.max(0, phase.mashProgress))}%` }}
-            />
-          </div>
-          <button type="button" className="fishing-mash-btn" onClick={mashReel}>
-            ⚡ GIẬT DÂY!{' '}
+            {phase.thrashing ? '🌊 CHỜ CÁ YÊN…' : reelHolding ? '⏳ ĐANG THU DÂY…' : '⚡ THU DÂY (GIỮ)'}{' '}
             <span className="kbd" style={{ background: 'rgba(0,0,0,0.3)', color: '#fff' }}>
-              Space
+              Space / E
             </span>
           </button>
         </div>
@@ -728,89 +854,122 @@ export function FishingActivity() {
           className={phase.good ? 'fishing-result-card' : 'fishing-result-card fishing-result-card--miss'}
           role="region"
           aria-label="Kết quả câu cá"
+          style={{
+            opacity: resultCardVisible ? 1 : 0,
+            transform: resultCardVisible ? 'none' : 'scale(0.96)',
+            transition: 'opacity 260ms ease, transform 260ms ease',
+            pointerEvents: resultCardVisible ? undefined : 'none',
+          }}
         >
           <div className={phase.good ? 'fishing-result-art' : 'fishing-result-art fishing-result-art--miss'}>
             {phase.fishId ? (
               <>
-                {resultView === 'chibi' ? (
-                  <img
-                    src={chibiTrophyScene(
-                      me?.appearance ?? { skin: 1, hairStyle: 'short', hairColor: 1, baseTop: 0 },
-                      phase.fishId,
-                      phase.sizeCm ?? 50,
-                      440,
-                      210,
-                    )}
-                    alt="Chiến lợi phẩm HD Chibi"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                ) : (
-                  (() => {
+                <div
+                  className={`fish-3d-pedestal ${FISH_EFFECT_CLASS[phase.fishId] ?? ''}`}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    position: 'relative',
+                    background:
+                      'radial-gradient(circle at 50% 35%, rgba(56, 189, 248, 0.2), rgba(15, 23, 42, 0.9) 75%), linear-gradient(180deg, rgba(30, 41, 59, 0.6), rgba(15, 23, 42, 0.95))',
+                  }}
+                >
+                  {(() => {
                     const { displayScale, baseWidth, baseHeight } = fishRenderDimensions(
                       phase.fishId,
                       phase.sizeCm,
                     );
                     return (
-                      <div
-                        className={`fish-3d-pedestal ${FISH_EFFECT_CLASS[phase.fishId] ?? ''}`}
+                      <img
+                        src={fishIcon(phase.fishId, displayScale)}
+                        alt="Chiến lợi phẩm cá"
+                        className="fish-3d-float"
                         style={{
-                          width: '100%',
-                          height: '100%',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          position: 'relative',
+                          width: Math.min(baseWidth * displayScale, 240),
+                          height: Math.min(baseHeight * displayScale, 140),
+                          objectFit: 'contain',
+                          imageRendering: 'auto',
                         }}
-                      >
-                        <img
-                          src={fishIcon(phase.fishId, displayScale)}
-                          alt="Chiến lợi phẩm cá"
-                          className="fish-3d-float"
-                          style={{
-                            width: Math.min(baseWidth * displayScale, 240),
-                            height: Math.min(baseHeight * displayScale, 140),
-                            objectFit: 'contain',
-                            imageRendering: 'auto',
-                          }}
-                        />
-                      </div>
+                      />
                     );
-                  })()
-                )}
+                  })()}
+                </div>
                 <div
+                  className="fishing-angler-badge"
+                  data-avatar-slot="angler"
+                  data-frame-slot="angler"
+                  role="img"
+                  aria-label="Huy hiệu người câu cá"
+                  title="Huy hiệu người câu cá"
                   style={{
                     position: 'absolute',
-                    bottom: 8,
-                    right: 8,
-                    display: 'flex',
-                    gap: 4,
+                    top: 12,
+                    left: 12,
+                    width: 68,
                     zIndex: 2,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 3,
                   }}
                 >
-                  <button
-                    type="button"
-                    className={`btn btn-xs ${resultView === 'chibi' ? 'btn-primary' : 'btn-ghost'}`}
+                  <span
+                    data-badge-frame
+                    aria-hidden="true"
                     style={{
-                      fontSize: 10,
-                      padding: '2px 6px',
-                      background: resultView === 'chibi' ? undefined : 'rgba(0,0,0,0.6)',
+                      width: 56,
+                      height: 56,
+                      borderRadius: '50%',
+                      padding: 3,
+                      display: 'grid',
+                      placeItems: 'center',
+                      border: '1px solid rgba(253, 224, 71, 0.96)',
+                      background: 'linear-gradient(145deg, #fde68a 0%, #b7791f 48%, #38bdf8 100%)',
+                      boxShadow: '0 0 18px rgba(56, 189, 248, 0.35), 0 0 10px rgba(251, 191, 36, 0.35)',
                     }}
-                    onClick={() => setResultView('chibi')}
                   >
-                    ✨ Chibi Vinh Danh
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-xs ${resultView === 'illustration' ? 'btn-primary' : 'btn-ghost'}`}
+                    <span
+                      data-avatar-emblem
+                      aria-hidden="true"
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        borderRadius: '50%',
+                        display: 'grid',
+                        placeItems: 'center',
+                        border: '1px solid rgba(186, 230, 253, 0.42)',
+                        background:
+                          'radial-gradient(circle at 35% 25%, rgba(125, 211, 252, 0.28), transparent 45%), linear-gradient(150deg, #172554, #0f172a 72%)',
+                        color: '#fde68a',
+                        fontSize: 25,
+                        lineHeight: 1,
+                        textShadow: '0 0 12px rgba(251, 191, 36, 0.65)',
+                      }}
+                    >
+                      🎣
+                    </span>
+                  </span>
+                  <span
+                    data-badge-title
+                    aria-hidden="true"
                     style={{
-                      fontSize: 10,
                       padding: '2px 6px',
-                      background: resultView === 'illustration' ? undefined : 'rgba(0,0,0,0.6)',
+                      borderRadius: 999,
+                      background: 'rgba(15, 23, 42, 0.9)',
+                      border: '1px solid rgba(125, 211, 252, 0.55)',
+                      color: '#e0f2fe',
+                      fontSize: 8,
+                      fontWeight: 800,
+                      letterSpacing: '0.1em',
+                      lineHeight: 1.2,
+                      whiteSpace: 'nowrap',
                     }}
-                    onClick={() => setResultView('illustration')}
                   >
-                    🌟 3D Render Studio
-                  </button>
+                    NGƯ DÂN
+                  </span>
                 </div>
               </>
             ) : (
@@ -919,7 +1078,9 @@ export function FishingActivity() {
                 <span>{phase.tip}</span>
               </p>
             )}
-            <p className="fishing-result-key-hint">Kết quả được giữ lại. Nhấn Enter để cầm cần câu tiếp.</p>
+            <p className="fishing-result-key-hint">
+              Space/E quăng cần tiếp — F cất cá vào balo. Kết quả được giữ lại trong giỏ cá.
+            </p>
 
             {phase.good ? <Reward coin={phase.coin ?? 0} fame={phase.fame ?? 0} /> : null}
 

@@ -27,15 +27,23 @@ for await (const rel of walk(defsDir)) {
   if (base.startsWith('meta_') || rel.startsWith('meta_')) continue;
   const def = JSON.parse(await readFile(new URL(rel, defsDir), 'utf8'));
   const layers = {};
-  for (const key of ['layer_1', 'layer_2']) {
+  for (const key of Object.keys(def).filter((k) => /^layer_\d+$/.test(k))) {
     const map = def[key];
     if (!map) continue;
     const perBody = {};
     for (const [body, path] of Object.entries(map)) {
-      if (body === 'zPos' || EXCLUDE.has(body) || typeof path !== 'string' || !path) continue;
+      if (
+        body === 'zPos' ||
+        body === 'custom_animation' ||
+        EXCLUDE.has(body) ||
+        typeof path !== 'string' ||
+        !path
+      )
+        continue;
       perBody[body] = path;
     }
-    if (Object.keys(perBody).length) layers[key] = { zPos: map.zPos ?? 0, paths: perBody };
+    if (Object.keys(perBody).length)
+      layers[key] = { zPos: map.zPos ?? 0, paths: perBody, animation: map.custom_animation };
   }
   const bodyTypes = [...new Set(Object.values(layers).flatMap((l) => Object.keys(l.paths)))].sort();
   const animations = def.animations ?? [];

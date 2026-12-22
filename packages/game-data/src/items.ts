@@ -591,7 +591,7 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
     id: 'face_blush_anime',
     type: 'clothing',
     slot: 'face',
-    sprite: 'blush_anime:#f43f5e',
+    sprite: 'blush_anime:#f472b6',
     name: 'Má Hồng Trái Tim Anime',
     rarity: 'rare',
     coinPrice: 320,

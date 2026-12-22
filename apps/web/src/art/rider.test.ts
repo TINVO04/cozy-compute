@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { LPC_TEXTURE_BLOCKS, LPC_TEXTURE_HEIGHT, LPC_TEXTURE_WIDTH } from './lpc-avatar';
+import { describe, expect, it, vi } from 'vitest';
 import { CANONICAL_VEHICLE_IDS, DEFAULT_APPEARANCE, vehicleById } from '@cozy/game-data';
-import { riderLayers, ridingStyle } from './rider';
+import {
+  riderLayers,
+  ridingStyle,
+  riddenVehicleCanvas,
+  ensureRiddenVehicleTexture,
+  RIDER_SHEAR_BAND,
+} from './rider';
+import { LPC_FRAME_H } from './lpc-avatar';
 import type { Dir } from './avatar';
 
 describe('seated rider anatomy', () => {
@@ -44,5 +53,99 @@ describe('seated rider anatomy', () => {
     ).near.px;
     expect(first).not.toEqual(second);
     expect(second).toContain('#da548a');
+  });
+
+  it('keeps LPC avatars separate from chibi when riding (MM-11)', () => {
+    const lpcAppearance = {
+      ...DEFAULT_APPEARANCE,
+      lpc: {
+        body: 'male' as const,
+        head: 'head/heads/human/heads_human_male',
+        hair: 'hair/short/hair_plain',
+        top: 'torso/shirts/longsleeve/torso_clothes_longsleeve',
+        topColor: 0,
+        pants: 'legs/pants/legs_pants',
+        pantsColor: 0,
+        shoes: 'feet/shoes/feet_shoes_basic',
+        shoesColor: 0,
+        hat: null,
+        face: null,
+      },
+    };
+    // Should not crash and should produce a canvas without forcing chibi
+    const canvas = riddenVehicleCanvas(lpcAppearance, 'bicycle_sky', 0, 0);
+    expect(canvas.width).toBe(48);
+    expect(canvas.height).toBe(64);
+  });
+
+  it('composites LPC sitting frame into ensureRiddenVehicleTexture', () => {
+    const lpcAppearance = {
+      ...DEFAULT_APPEARANCE,
+      lpc: {
+        body: 'male' as const,
+        head: 'head/heads/human/heads_human_male',
+        hair: 'hair/short/hair_plain',
+        top: 'torso/shirts/longsleeve/torso_clothes_longsleeve',
+        topColor: 0,
+        pants: 'legs/pants/legs_pants',
+        pantsColor: 0,
+        shoes: 'feet/shoes/feet_shoes_basic',
+        shoesColor: 0,
+        hat: null,
+        face: null,
+      },
+    };
+    // Give every created canvas its own recording context so the composite canvas can be told
+    // apart from the vehicle sprite canvas. A procedural rider overlay would paint `fillRect`
+    // blocks onto the composite; the stock composite only blits sprites.
+    type RecordingContext = {
+      drawImage: ReturnType<typeof vi.fn>;
+      fillRect: ReturnType<typeof vi.fn>;
+    };
+    const contexts: RecordingContext[] = [];
+    vi.stubGlobal('document', {
+      createElement: () => {
+        const ctx: RecordingContext = {
+          drawImage: vi.fn(),
+          fillRect: vi.fn(),
+        };
+        contexts.push(ctx);
+        return { width: 48, height: 64, getContext: () => ctx };
+      },
+    });
+    const mockSrcCanvas = { width: LPC_TEXTURE_WIDTH, height: LPC_TEXTURE_HEIGHT };
+    const mockScene = {
+      textures: {
+        exists: vi.fn((key: string) => key.startsWith('av:')),
+        get: vi.fn(() => ({ getSourceImage: () => mockSrcCanvas })),
+        addCanvas: vi.fn(),
+      },
+    } as any;
+
+    ensureRiddenVehicleTexture(mockScene, lpcAppearance, 'motorcycle_coral', 1, 0);
+    expect(mockScene.textures.addCanvas).toHaveBeenCalled();
+
+    // The composite canvas is the one that received the authentic LPC `sit` cell.
+    const composite = contexts.find((ctx) =>
+      (ctx.drawImage.mock.calls as unknown[][]).some((args) => args[0] === mockSrcCanvas),
+    );
+    expect(composite).toBeDefined();
+    const sitDraw = (composite!.drawImage.mock.calls as unknown[][]).find(
+      (args) => args[0] === mockSrcCanvas,
+    )!;
+    // Drawn from the pack's `sit` block, one native 64px-wide frame.
+    expect(sitDraw[1]).toBeGreaterThanOrEqual(LPC_TEXTURE_BLOCKS.find((b) => b.anim === 'sit')!.x);
+    expect(sitDraw[3]).toBe(64);
+    // Task 33 v2 — the profile rider leans forward by per-row shearing of the SAME stock pack sit
+    // cell: one vehicle blit + one 2px shear band per source row (80 / 2 = 40), i.e. 41 blits, all
+    // of them with the stock LPC atlas as source — never any procedural pixel paint.
+    const calls = composite!.drawImage.mock.calls as unknown[][];
+    expect(calls.length).toBe(1 + LPC_FRAME_H / RIDER_SHEAR_BAND);
+    // The first call paints the stock vehicle sprite; every shear band re-reads the stock LPC atlas.
+    for (const call of calls.slice(1)) expect(call[0]).toBe(mockSrcCanvas);
+    // No procedural pixel limbs/boxes painted over the avatar.
+    expect(composite!.fillRect).not.toHaveBeenCalled();
+
+    vi.unstubAllGlobals();
   });
 });

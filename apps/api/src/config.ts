@@ -15,6 +15,7 @@ const schema = z.object({
   PUBLIC_GATEWAY_URL: z.string().default('http://localhost:4000/v1'),
   SESSION_TTL_DAYS: z.coerce.number().int().positive().default(30),
   AUTH_RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(10),
+  RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(300),
   JOBS_ENABLED: z
     .string()
     .default('true')
