@@ -11,7 +11,7 @@ def pic():
         while len(Q)>1: Q=[a*(1-t)+b*t for a,b in zip(Q,Q[1:])]
         return Q[0].tolist()
     hx=lambda h,a=255: tuple(int(h[i:i+2],16) for i in (1,3,5))+(a,)
-    l,d=layer()
+    l=Image.new('RGBA',(S,S),(255,140,130,0));d=ImageDraw.Draw(l)
     for s in (1,-1): d.ellipse(P([(s*17-6,501),(s*17+6,495.5)]),fill=(255,140,130,70))
     im.alpha_composite(l.filter(ImageFilter.GaussianBlur(k*1.6)))
     for s in (1,-1):

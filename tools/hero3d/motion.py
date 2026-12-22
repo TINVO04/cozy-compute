@@ -15,6 +15,10 @@ def quat(M):
     else:
         i=int(np.argmax(np.diag(M)));j,k=(i+1)%3,(i+2)%3;s=2*np.sqrt(max(1e-9,1+M[i,i]-M[j,j]-M[k,k]));q=[0]*4;q[i]=s/4;q[3]=(M[k,j]-M[j,k])/s;q[j]=(M[j,i]+M[i,j])/s;q[k]=(M[k,i]+M[i,k])/s
     return unit(q)
+def half(R):
+    """The same turn, half as far: what the flesh around a joint does."""
+    q=quat(R);q=-q if q[3]<0 else q;q=unit(q+np.array([0,0,0,1.]));x,y,z,w=q
+    return np.array([[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],[2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],[2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]])
 ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(min(1,max(0,(x-a)/(b-a))))
 S=lambda t:np.sin(2*np.pi*t);C=lambda t:np.cos(2*np.pi*t);SD=(('L',1),('R',-1))
 BASE=dict(hip=(0,-3,0),hipR=(0,0,0),spine=(0,0,0),chest=(0,0,0),look=(0,0,0),footL=(36,40,-6),footR=(-36,40,-2),toeL=0,toeR=0,outL=10,outR=10,handL=(66,318,10),handR=(-66,318,10),poleL=(.25,0,-1),poleR=(-.25,0,-1),curlL=16,curlR=16,wristL=0,wristR=0,braid=(0,0,0),skirt=0)
@@ -31,17 +35,20 @@ def solve(B,q):
         # elbows hang down and back; overhead they open outward
         pole=v3(*q['pole'+n])*(1-up)+v3(s*.9,-.3,-.35)*up+v3(0,-.55,0)*max(0,fw)*(1-up)
         el,en,d1,p1=ik(a,tgt,l1,l2,pole);n1=np.cross(d1,p1);d2=unit(en-el);p2=np.cross(n1,d2);R1=frame(d1,p1)@frame(u0,(0,0,-1)).T;R2=frame(d2,p2)@frame(f0,(0,0,-1)).T
-        put('arm'+n,WR['clav'+n].T@R1);put('fore'+n,WR['arm'+n].T@R2);put('hand'+n,rz(-s*q['wrist'+n]));c=q['curl'+n];put(f'fing{n}1',rz(-s*c));put(f'fing{n}2',rz(-s*c*1.15));put('thumb'+n,rz(-s*c*.35)@ry(s*c*.4))
+        put('arm'+n,WR['clav'+n].T@R1);put('fore'+n,WR['arm'+n].T@R2);put('hand'+n,rz(-s*q['wrist'+n]));L['delt'+n],L['elb'+n],L['wri'+n]=half(L['arm'+n]),half(L['fore'+n]),half(L['hand'+n]);c=q['curl'+n];put(f'fing{n}1',rz(-s*c));put(f'fing{n}2',rz(-s*c*1.15));put('thumb'+n,rz(-s*c*.35)@ry(s*c*.4))
     for n,s in SD:
         h=WP['hips']+WR['hips']@(P['leg'+n]-P['hips']);tgt=np.array(q['foot'+n],float);u0,f0=P['shin'+n]-P['leg'+n],P['foot'+n]-P['shin'+n]
         kn,en,d1,p1=ik(h,tgt,np.linalg.norm(u0),np.linalg.norm(f0),v3(s*.22+np.sin(q['out'+n]*D)*s*.6,0,1));n1=np.cross(d1,p1);d2=unit(en-kn);p2=np.cross(n1,d2);R1=frame(d1,p1)@frame(u0,(0,0,1)).T;R2=frame(d2,p2)@frame(f0,(0,0,1)).T
-        L['leg'+n]=WR['hips'].T@R1;WR['leg'+n]=R1;L['shin'+n]=R1.T@R2;L['foot'+n]=R2.T@E(q['toe'+n],s*q['out'+n])
+        L['leg'+n]=WR['hips'].T@R1;WR['leg'+n]=R1;L['shin'+n]=R1.T@R2;L['foot'+n]=R2.T@E(q['toe'+n],s*q['out'+n]);L['hipj'+n],L['knee'+n]=half(L['leg'+n]),half(L['shin'+n])
         q['th'+n]=np.arctan2(d1[2],-d1[1])/D
     fwd=max(0,q['thL'],q['thR']);bak=max(0,-q['thL'],-q['thR']);k=q['skirt'];hp=q['hipR'][0]
     L['skirtF1']=rx(-fwd*.72-3-k*.4-hp);L['skirtF2']=rx(fwd*.34+k*.6);L['skirtB1']=rx(bak*.8+3+k-hp);L['skirtB2']=rx(-bak*.2+k*.8)
     b=np.array(q['braid'],float)
     for n,s in SD:
-        d=v3(s*15,-58,-20)+b*[1,1,1];r0=P[f'braid{n}3']-P[f'braid{n}1'];W1=aim(r0,d);L[f'braid{n}1']=WR['head'].T@W1;L[f'braid{n}2']=rx(b[2]*.25)@rz(b[0]*.3+s*4);L[f'braid{n}3']=rx(b[2]*.35)@rz(b[0]*.45+s*4)
+        # each length of the plait hangs on its own, the lower ones freer than the upper
+        prev=WR['head'];tips=[P[f'braid{n}2'],P[f'braid{n}3'],P[f'braid{n}3']+v3(s*17,-2,-13)]
+        for i,(d,g) in enumerate(((v3(s*11,-30,-13),.35),(v3(s*7,-30,-7),.75),(v3(s*4,-30,-3),1.))):
+            w=aim(tips[i]-P[f'braid{n}{i+1}'],d+b*g*.6);L[f'braid{n}{i+1}']=prev.T@w;prev=w
     return L,np.array(q['hip'],float)
 def ik(a,t,l1,l2,pole):
     to=t-a;d=np.linalg.norm(to);m=(l1+l2)*.998

@@ -1,11 +1,15 @@
 """Writes a skinned, animated GLB. Every bone rests unrotated, so poses are plain model-space turns."""
 import numpy as np, json, struct
+byte=lambda a:np.round(np.clip(a,0,1)*255).astype(np.uint8)
+def whole(w):
+    """Weights as bytes that still add up to one."""
+    q=np.round(w*255).astype(int);q[:,0]+=255-q.sum(1);return q.astype(np.uint8)
 def write(path,parts,bones,clips,images,scale=.01):
     buf=bytearray(); views=[]; acc=[]
-    def add(a,typ,comp,target=None,mm=False):
+    def add(a,typ,comp,target=None,mm=False,norm=False):
         while len(buf)%4: buf.append(0)
         b=a.tobytes(); views.append({'buffer':0,'byteOffset':len(buf),'byteLength':len(b),**({'target':target} if target else {})}); buf.extend(b)
-        acc.append({'bufferView':len(views)-1,'componentType':comp,'count':len(a),'type':typ,**({'min':a.min(0).tolist() if a.ndim>1 else [float(a.min())],'max':a.max(0).tolist() if a.ndim>1 else [float(a.max())]} if mm else {})}); return len(acc)-1
+        acc.append({'bufferView':len(views)-1,'componentType':comp,'count':len(a),'type':typ,**({'normalized':True} if norm else {}),**({'min':a.min(0).tolist() if a.ndim>1 else [float(a.min())],'max':a.max(0).tolist() if a.ndim>1 else [float(a.max())]} if mm else {})}); return len(acc)-1
     names=list(bones); nodes=[]
     for n in names:
         par,pos=bones[n]; off=np.array(pos,float)-(np.array(bones[par][1],float) if par else 0)
@@ -23,14 +27,14 @@ def write(path,parts,bones,clips,images,scale=.01):
     keys=list(images)
     for p in parts:
         V,F,N,C,W=p['V'],p['F'],p['N'],p['C'],p['W']; top=np.argsort(-W,1)[:,:4]; w=np.take_along_axis(W,top,1); w/=w.sum(1,keepdims=True)
-        at={'POSITION':add((V*scale).astype(np.float32),'VEC3',5126,34962,True),'NORMAL':add(N.astype(np.float32),'VEC3',5126,34962),'COLOR_0':add(C.astype(np.float32),'VEC3',5126,34962),'JOINTS_0':add(top.astype(np.uint16),'VEC4',5123,34962),'WEIGHTS_0':add(w.astype(np.float32),'VEC4',5126,34962)}
+        at={'POSITION':add((V*scale).astype(np.float32),'VEC3',5126,34962,True),'NORMAL':add(N.astype(np.float32),'VEC3',5126,34962),'COLOR_0':add(byte(np.hstack([C,np.ones((len(C),1))])),'VEC4',5121,34962,norm=True),'JOINTS_0':add(top.astype(np.uint8),'VEC4',5121,34962),'WEIGHTS_0':add(whole(w),'VEC4',5121,34962,norm=True)}
         if 'UV' in p: at['TEXCOORD_0']=add(p['UV'].astype(np.float32),'VEC2',5126,34962)
         key=(p['mat'],p.get('tex'))
         if key not in matid:
             matid[key]=len(mats); pb={'metallicFactor':0,'roughnessFactor':1}
             if p.get('tex'): pb['baseColorTexture']={'index':keys.index(p['tex'])}
             mats.append({'name':p['mat'],'pbrMetallicRoughness':pb,'doubleSided':p.get('two',False)})
-        meshes.append({'name':p['name'],'primitives':[{'attributes':at,'indices':add(F.astype(np.uint32).reshape(-1),'SCALAR',5125,34963),'material':matid[key]}]})
+        meshes.append({'name':p['name'],'primitives':[{'attributes':at,'indices':add(F.astype(np.uint16).reshape(-1),'SCALAR',5123,34963) if len(V)<65535 else add(F.astype(np.uint32).reshape(-1),'SCALAR',5125,34963),'material':matid[key]}]})
     base=len(nodes)
     for i,p in enumerate(parts): nodes.append({'name':p['name'],'mesh':i,'skin':0,'extras':{'slot':p['slot']}})
     anims=[]

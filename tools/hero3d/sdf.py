@@ -33,17 +33,49 @@ def uni(fs,k=0):
         for g in fs[1:]: d=smin(d,g(p),k) if k else np.minimum(d,g(p))
         return d
     return f
-def mesh(f,lo,hi,v=2.0,tris=None):
+def band(f,g,v,s=4):
+    """Distances on a grid, worked out in full only near the surface; elsewhere just the sign matters."""
+    if g.size<900000: return f(g)
+    c=f(g[::s,::s,::s]); near=np.abs(c)<2*s*v; R=[np.minimum(np.arange(n)//s,m-1) for n,m in zip(g.shape[:3],c.shape)]
+    k=near.copy()
+    for ax in range(3):
+        q=np.moveaxis(k,ax,0); r=q.copy(); r[:-1]|=q[1:]; r[1:]|=q[:-1]; k=np.moveaxis(r,0,ax)
+    ix=np.ix_(*R); d=c[ix].copy(); m=k[ix]; d[m]=f(g[m]); return d
+def mesh(f,lo,hi,v=2.0,tris=None,hide=None):
     lo,hi=np.array(lo,float),np.array(hi,float); n=np.ceil((hi-lo)/v).astype(int)+1
     g=np.stack(np.meshgrid(*[lo[i]+np.arange(n[i])*v for i in range(3)],indexing='ij'),-1)
-    d=f(g)
+    d=band(f,g,v)
     V,F,N,_=marching_cubes(d,0,spacing=(v,)*3); V=V+lo; F=F[:,::-1]
+    if hide is not None:
+        # what clothes always cover goes first, so the budget is spent on what shows
+        F=F[~hide(V)[F].all(1)]; u,i=np.unique(F,return_inverse=True); V=V[u]; F=i.reshape(-1,3)
     if tris and len(F)>tris: V,F=fast_simplification.simplify(V.astype(np.float32),F.astype(np.int32),1-tris/len(F)); V=V.astype(float)
     e=.6; N=np.stack([f(V+np.eye(3)[i]*e)-f(V-np.eye(3)[i]*e) for i in range(3)],-1); N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-9
     # outward winding
     fn=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]]); 
     if (fn*N[F[:,0]]).sum()<0: F=F[:,::-1]
     return V,F,N
+def refine(f,m,zone,L):
+    """Splits edges longer than L inside a zone and puts the new points back on the shape: joints need rows to bend."""
+    V,F,_=m
+    for _i in range(3):
+        E=np.sort(np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]),1); U,inv=np.unique(E,axis=0,return_inverse=True); inv=inv.reshape(3,-1).T
+        mid=(V[U[:,0]]+V[U[:,1]])/2; cut=(np.linalg.norm(V[U[:,0]]-V[U[:,1]],axis=1)>L)&zone(mid)
+        if not cut.any(): break
+        idx=np.full(len(U),-1); idx[cut]=len(V)+np.arange(cut.sum()); V=np.vstack([V,mid[cut]]); out=[]
+        for (a,b,c),e in zip(F.tolist(),idx[inv].tolist()):
+            k=[i for i in range(3) if e[i]>=0]; T=[a,b,c]
+            if not k: out.append(T)
+            elif len(k)==3: out+=[[a,e[0],e[2]],[e[0],b,e[1]],[e[2],e[1],c],[e[0],e[1],e[2]]]
+            elif len(k)==1: i=k[0]; p,q,r=T[i],T[(i+1)%3],T[(i+2)%3]; out+=[[p,e[i],r],[e[i],q,r]]
+            else:
+                i=next(j for j in range(3) if e[j]<0); p,q,r=T[i],T[(i+1)%3],T[(i+2)%3]; x,y=e[(i+1)%3],e[(i+2)%3]; out+=[[p,q,x],[p,x,y],[y,x,r]]
+        F=np.array(out)
+    N=grad(f,V)
+    for _i in range(3): z=zone(V); V=V-(N*np.clip(f(V),-1,1)[:,None])*z[:,None]; N=grad(f,V)
+    return V,F,N
+def grad(f,V,e=.6):
+    N=np.stack([f(V+np.eye(3)[i]*e)-f(V-np.eye(3)[i]*e) for i in range(3)],-1); return N/(np.linalg.norm(N,axis=1,keepdims=True)+1e-9)
 def loft(rings,seg=32,close=True):
     """rings: (y, cx, rx, zfront, zback, power). Returns V,F,N."""
     V=[];t=np.linspace(0,2*np.pi,seg,endpoint=False)

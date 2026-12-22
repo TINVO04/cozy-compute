@@ -5,7 +5,7 @@ outfits are swapped by showing and hiding parts, and every look shares the same 
 
 ```
 uv venv --python 3.11 .venv
-uv pip install --python .venv numpy scikit-image pillow fast-simplification
+uv pip install --python .venv numpy scipy scikit-image pillow fast-simplification
 python tools/hero3d/model.py apps/web/public/hero3d/qipao.glb
 ```
 
@@ -16,4 +16,9 @@ python tools/hero3d/model.py apps/web/public/hero3d/qipao.glb
 - Motion follows pixelfx: a pose places hands and feet, bones keep their length, and elbows and knees are solved.
   Planted feet do not slide, the chest turns against the hips, and hair and skirt lag behind.
 - Trousers are `sheer`: the shader shows the leg where the sight line passes through it.
+- Arms are one skin from neck to fingertips. `delt`, `elb`, `wri`, `hipj` and `knee` turn half as far as the bone
+  after them, which keeps the joints round. Skin next to the armhole moves with the dress, not with the arm.
+- Hair is several meshes but one material: each stores the distance across its strands in UV.x, and `groove()` and
+  the shader draw the same strands from it. Any new hairstyle has to fill in UV.x the same way.
+- Skin that clothes always cover is left out of the mesh. A garment that shows more skin needs its own body part.
 - Preview: `/hero-lab`.
