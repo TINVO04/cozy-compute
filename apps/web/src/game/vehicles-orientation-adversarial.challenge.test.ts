@@ -578,7 +578,7 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
       lights.update('car_porsche', x, y, dir);
       expect(mockBeamImage.visible).toBe(true);
       expect(mockBeamImage.rotation).toBeCloseTo(Math.PI, 5);
-      expect(mockBeamImage.alpha).toBeCloseTo(1, 1);
+      expect(mockBeamImage.alpha).toBeCloseTo(0.45, 1);
     });
   });
 

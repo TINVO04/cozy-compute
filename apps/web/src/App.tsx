@@ -15,6 +15,7 @@ import { AppErrorBoundary } from './ui/ErrorBoundary';
 
 const AdminScreen = lazy(() => import('./screens/admin/Admin'));
 const CharacterLab = lazy(() => import('./screens/CharacterLab'));
+const HeroLab = lazy(() => import('./screens/HeroLab'));
 const EditorApp = lazy(() => import('./editor/EditorApp'));
 const TourScreen = lazy(() => import('./tour/TourScreen'));
 const HorrorScreen = lazy(() => import('./horror/HorrorScreen'));
@@ -131,7 +132,11 @@ export function App() {
 
   return (
     <>
-      {location.pathname === '/character-lab' ? (
+      {location.pathname === '/hero-lab' ? (
+        <Suspense fallback={<FullLoader />}>
+          <HeroLab />
+        </Suspense>
+      ) : location.pathname === '/character-lab' ? (
         <Suspense fallback={<FullLoader />}>
           <CharacterLab />
         </Suspense>

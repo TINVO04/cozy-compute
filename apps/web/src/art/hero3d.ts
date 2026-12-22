@@ -1,0 +1,141 @@
+/** Loads the 3D hero and dresses it in the game's two-tone cartoon shading. */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+export const HERO_URL = '/hero3d/qipao.glb';
+export const HERO_CLIPS = ['idle', 'walk', 'run', 'sit', 'slash', 'cast', 'cheer'] as const;
+export type HeroClip = (typeof HERO_CLIPS)[number];
+/** Turn of the model for each facing: 0 down, 1 left, 2 right, 3 up. */
+export const HERO_YAW = [0, -Math.PI / 2, Math.PI / 2, Math.PI] as const;
+
+const LIGHT = new THREE.Vector3(-0.45, 0.75, 0.6).normalize();
+
+const vertex = (outline: boolean) => `
+#include <common>
+#include <skinning_pars_vertex>
+attribute vec3 color;
+varying vec3 vC; varying vec3 vN; varying vec2 vU;
+${outline ? 'uniform float width;' : ''}
+void main() {
+  vC = color; vU = uv;
+  #include <beginnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  vN = normalize(mat3(modelViewMatrix) * objectNormal);
+  #include <begin_vertex>
+  #include <skinning_vertex>
+  vec4 mv = modelViewMatrix * vec4(transformed, 1.0);
+  ${outline ? 'mv.xyz += vN * width; mv.z -= 0.02;' : ''}
+  gl_Position = projectionMatrix * mv;
+}`;
+
+const FRAGMENT = `
+uniform sampler2D map; uniform float hasMap, decal, metal, hair, skin; uniform vec3 light, tint;
+varying vec3 vC; varying vec3 vN; varying vec2 vU;
+void main() {
+  vec3 n = normalize(vN);
+  vec3 c = vC * tint;
+  if (hasMap > 0.5) {
+    vec4 t = texture2D(map, vU);
+    t.rgb = pow(t.rgb, vec3(1.0 / 2.2));
+    c = decal > 0.5 ? mix(c, t.rgb, t.a) : t.rgb * tint;
+  }
+  float d = dot(n, light);
+  vec3 shade = skin > 0.5 ? vec3(0.97, 0.83, 0.80) : hair > 0.5 ? vec3(0.62, 0.56, 0.68) : vec3(0.74, 0.73, 0.86);
+  c *= mix(shade, vec3(1.0), smoothstep(-0.08, 0.04, d));
+  c += smoothstep(0.62, 0.9, 1.0 - max(n.z, 0.0)) * smoothstep(0.0, 0.5, d) * (hair > 0.5 ? 0.10 : 0.05);
+  if (metal > 0.5) {
+    c *= 0.78 + 0.5 * smoothstep(-0.2, 0.7, reflect(vec3(0.0, 0.0, -1.0), n).y);
+    c += smoothstep(0.86, 0.95, dot(n, normalize(light + vec3(0.0, 0.0, 1.0)))) * 0.4;
+  }
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+const INK: Record<string, string> = { face: '#8a4a44', skin: '#8a4a44', dress: '#6d5a5c' };
+const rawColor = (hex: string) => new THREE.Color(hex).convertLinearToSRGB();
+
+export type HeroTint = 'hair' | 'skin' | 'dress' | 'pants';
+
+export interface Hero3D {
+  root: THREE.Group;
+  play(clip: HeroClip): void;
+  update(seconds: number): void;
+  tint(what: HeroTint, hex: string): void;
+  show(slot: string, visible: boolean): void;
+}
+
+export async function loadHero3D(url = HERO_URL): Promise<Hero3D> {
+  const gltf = await new GLTFLoader().loadAsync(url);
+  const meshes: THREE.SkinnedMesh[] = [];
+  gltf.scene.traverse((o) => {
+    if (o instanceof THREE.SkinnedMesh) meshes.push(o);
+  });
+  const tints = new Map<string, THREE.Color[]>();
+  const slots = new Map<string, THREE.Object3D[]>();
+  for (const mesh of meshes) {
+    const source = mesh.material as THREE.MeshStandardMaterial;
+    const kind = source.name;
+    const skin = kind === 'face' || kind === 'skin';
+    const tint = new THREE.Color(1, 1, 1);
+    const group = mesh.name.startsWith('pants') ? 'pants' : skin ? 'skin' : kind;
+    tints.set(group, [...(tints.get(group) ?? []), tint]);
+    mesh.material = new THREE.ShaderMaterial({
+      uniforms: {
+        map: { value: source.map },
+        hasMap: { value: source.map ? 1 : 0 },
+        decal: { value: kind === 'face' ? 1 : 0 },
+        metal: { value: kind === 'metal' ? 1 : 0 },
+        hair: { value: kind === 'hair' ? 1 : 0 },
+        skin: { value: skin ? 1 : 0 },
+        light: { value: LIGHT },
+        tint: { value: tint },
+      },
+      vertexShader: vertex(false),
+      fragmentShader: FRAGMENT,
+    });
+    const line = new THREE.SkinnedMesh(
+      mesh.geometry,
+      new THREE.ShaderMaterial({
+        uniforms: { width: { value: 0.013 }, ink: { value: rawColor(INK[kind] ?? '#231a24') } },
+        side: THREE.BackSide,
+        vertexShader: vertex(true),
+        fragmentShader: 'uniform vec3 ink; void main() { gl_FragColor = vec4(ink, 1.0); }',
+      }),
+    );
+    line.bind(mesh.skeleton, mesh.bindMatrix);
+    mesh.frustumCulled = line.frustumCulled = false;
+    mesh.parent!.add(line);
+    const slot = String(mesh.userData.slot ?? '');
+    slots.set(slot, [...(slots.get(slot) ?? []), mesh, line]);
+  }
+  const mixer = new THREE.AnimationMixer(gltf.scene);
+  let current: THREE.AnimationAction | null = null;
+  return {
+    root: gltf.scene,
+    play(name) {
+      const clip = gltf.animations.find((a) => a.name === name);
+      if (!clip) return;
+      const next = mixer.clipAction(clip);
+      if (next === current) return;
+      next.reset().play();
+      if (current) next.crossFadeFrom(current, 0.18, false);
+      current = next;
+    },
+    update: (seconds) => void mixer.update(seconds),
+    tint(what, hex) {
+      for (const c of tints.get(what) ?? []) c.copy(rawColor(hex));
+    },
+    show(slot, visible) {
+      for (const o of slots.get(slot) ?? []) o.visible = visible;
+    },
+  };
+}
+
+/** The camera every sprite of the game is seen through: straight on, slightly from above. */
+export function heroCamera(aspect: number, height = 4.75): THREE.OrthographicCamera {
+  const w = (height * aspect) / 2;
+  const cam = new THREE.OrthographicCamera(-w, w, height / 2, -height / 2, 0.1, 50);
+  cam.position.set(0, 2.13 + Math.sin(0.3) * 10, Math.cos(0.3) * 10);
+  cam.lookAt(0, 2.13, 0);
+  return cam;
+}
