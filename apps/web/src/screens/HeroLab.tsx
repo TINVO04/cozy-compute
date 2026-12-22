@@ -16,13 +16,15 @@ const CLIPS: [HeroClip, string][] = [
 const PARTS: [string, string][] = [
   ['headwear', 'Ruy băng'],
   ['wrist', 'Vòng tay'],
+  ['earring', 'Khuyên tai'],
+  ['leg', 'Đai đùi'],
 ];
 const COLOURS: [HeroTint, string, string[]][] = [
   ['hair', 'Tóc', ['#ffffff', '#ffd9a0', '#c9b6ff', '#ffb3c4']],
   ['skin', 'Da', ['#ffffff', '#f3d2b8', '#d9a987', '#a5785c']],
   ['dress', 'Áo', ['#ffffff', '#ffc9d2', '#bfe3f2', '#e2524f']],
 ];
-const BIG = { w: 420, h: 480 };
+const BIG = { w: 420, h: 560 };
 /** 56 world pixels at the game's usual zoom of 3. */
 const SMALL = { w: 134, h: 193 };
 
@@ -34,6 +36,8 @@ export default function HeroLab() {
   const yaw = useRef(-0.35);
   const [clip, setClip] = useState<HeroClip>('idle');
   const [hidden, setHidden] = useState<string[]>([]);
+  const [bigHead, setBigHead] = useState(false);
+  const streetHead = useRef(1);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
 
   useEffect(() => {
@@ -47,6 +51,7 @@ export default function HeroLab() {
       const ctx = canvas?.getContext('2d');
       if (!canvas || !ctx || !hero.current) return;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      hero.current.headScale(canvas === small.current ? streetHead.current : 1);
       turns.forEach((turn, i) => {
         hero.current!.root.rotation.y = turn;
         renderer.setSize(w, h, false);
@@ -160,6 +165,21 @@ export default function HeroLab() {
           </div>
         ))}
         <h2>Đúng cỡ trong phố</h2>
+        <div role="group" aria-label="Tỷ lệ đầu trong phố">
+          {[false, true].map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              aria-pressed={bigHead === on}
+              onClick={() => {
+                setBigHead(on);
+                streetHead.current = on ? 1.45 : 1;
+              }}
+            >
+              {on ? 'Đầu lớn hơn, dễ thấy mặt' : 'Đúng tỷ lệ mẫu'}
+            </button>
+          ))}
+        </div>
         <canvas
           ref={small}
           className="hero-lab-town"

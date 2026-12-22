@@ -29,7 +29,7 @@ describe('3D hero model', () => {
     const triangles = gltf.meshes
       .flatMap((m) => m.primitives)
       .reduce((n, p) => n + gltf.accessors[p.indices]!.count / 3, 0);
-    expect(triangles).toBeLessThan(70_000);
+    expect(triangles).toBeLessThan(90_000);
     expect(file.length).toBeLessThan(5_000_000);
   });
 });

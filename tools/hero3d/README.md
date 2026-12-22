@@ -11,6 +11,9 @@ python tools/hero3d/model.py apps/web/public/hero3d/qipao.glb
 
 - `sdf.py` shapes and meshing, `model.py` the character, `face.py` the painted face, `motion.py` the clips,
   `glb.py` the file writer.
-- Proportions were measured from a four-view model sheet, then turned into the game's big-head style.
-- Bones rest unrotated, so a pose is a plain turn around the character's own axes.
+- Measure first: widths come from the front and back views, depths from the side views, row by row. Overlay the
+  model on the sheet from all four sides after every change; the outline should stay within 1 to 3 sheet pixels.
+- Motion follows pixelfx: a pose places hands and feet, bones keep their length, and elbows and knees are solved.
+  Planted feet do not slide, the chest turns against the hips, and hair and skirt lag behind.
+- Trousers are `sheer`: the shader shows the leg where the sight line passes through it.
 - Preview: `/hero-lab`.

@@ -1,4 +1,4 @@
-/** Loads the 3D hero and dresses it in the game's two-tone cartoon shading. */
+/** Loads the 3D hero and dresses it in the soft cartoon shading of its model sheet. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -8,7 +8,7 @@ export type HeroClip = (typeof HERO_CLIPS)[number];
 /** Turn of the model for each facing: 0 down, 1 left, 2 right, 3 up. */
 export const HERO_YAW = [0, -Math.PI / 2, Math.PI / 2, Math.PI] as const;
 
-const LIGHT = new THREE.Vector3(-0.45, 0.75, 0.6).normalize();
+const LIGHT = new THREE.Vector3(-0.4, 0.72, 0.62).normalize();
 
 const vertex = (outline: boolean) => `
 #include <common>
@@ -25,12 +25,12 @@ void main() {
   #include <begin_vertex>
   #include <skinning_vertex>
   vec4 mv = modelViewMatrix * vec4(transformed, 1.0);
-  ${outline ? 'mv.xyz += vN * width; mv.z -= 0.02;' : ''}
+  ${outline ? 'mv.xyz += vN * width; mv.z -= 0.012;' : ''}
   gl_Position = projectionMatrix * mv;
 }`;
 
 const FRAGMENT = `
-uniform sampler2D map; uniform float hasMap, decal, metal, hair, skin; uniform vec3 light, tint;
+uniform sampler2D map; uniform float hasMap, decal, metal, hair, skin, sheer; uniform vec3 light, tint;
 varying vec3 vC; varying vec3 vN; varying vec2 vU;
 void main() {
   vec3 n = normalize(vN);
@@ -40,18 +40,25 @@ void main() {
     t.rgb = pow(t.rgb, vec3(1.0 / 2.2));
     c = decal > 0.5 ? mix(c, t.rgb, t.a) : t.rgb * tint;
   }
+  // Sheer cloth: the leg shows through wherever a sight line passes it. vC.r is the threshold.
+  if (sheer > 0.5) {
+    float facing = n.z / max(length(n.xz), 1e-4);
+    c = mix(vec3(0.075, 0.125, 0.17), vec3(0.345, 0.285, 0.265), smoothstep(vC.r - 0.03, vC.r + 0.03, facing)) * tint;
+  }
   float d = dot(n, light);
-  vec3 shade = skin > 0.5 ? vec3(0.97, 0.83, 0.80) : hair > 0.5 ? vec3(0.62, 0.56, 0.68) : vec3(0.74, 0.73, 0.86);
-  c *= mix(shade, vec3(1.0), smoothstep(-0.08, 0.04, d));
-  c += smoothstep(0.62, 0.9, 1.0 - max(n.z, 0.0)) * smoothstep(0.0, 0.5, d) * (hair > 0.5 ? 0.10 : 0.05);
+  vec3 shade = skin > 0.5 ? vec3(0.965, 0.80, 0.76) : hair > 0.5 ? vec3(0.62, 0.60, 0.66) : vec3(0.76, 0.78, 0.86);
+  float soft = skin > 0.5 ? 0.35 : 0.22;
+  float lit = smoothstep(-soft, soft, d);
+  if (decal > 0.5) lit = max(lit, smoothstep(0.2, 0.6, n.z));
+  c *= mix(shade, vec3(1.0), lit);
   if (metal > 0.5) {
-    c *= 0.78 + 0.5 * smoothstep(-0.2, 0.7, reflect(vec3(0.0, 0.0, -1.0), n).y);
-    c += smoothstep(0.86, 0.95, dot(n, normalize(light + vec3(0.0, 0.0, 1.0)))) * 0.4;
+    c *= 0.72 + 0.5 * smoothstep(-0.3, 0.7, reflect(vec3(0.0, 0.0, -1.0), n).y);
+    c += smoothstep(0.86, 0.97, dot(n, normalize(light + vec3(0.0, 0.0, 1.0)))) * 0.35;
   }
   gl_FragColor = vec4(c, 1.0);
 }`;
 
-const INK: Record<string, string> = { face: '#8a4a44', skin: '#8a4a44', dress: '#6d5a5c' };
+const INK: Record<string, string> = { face: '#9c5e54', skin: '#9c5e54', dress: '#7d6a66' };
 const rawColor = (hex: string) => new THREE.Color(hex).convertLinearToSRGB();
 
 export type HeroTint = 'hair' | 'skin' | 'dress' | 'pants';
@@ -62,6 +69,8 @@ export interface Hero3D {
   update(seconds: number): void;
   tint(what: HeroTint, hex: string): void;
   show(slot: string, visible: boolean): void;
+  /** 1 keeps the model sheet's proportions; a little more keeps the face readable at street size. */
+  headScale(factor: number): void;
 }
 
 export async function loadHero3D(url = HERO_URL): Promise<Hero3D> {
@@ -77,7 +86,7 @@ export async function loadHero3D(url = HERO_URL): Promise<Hero3D> {
     const kind = source.name;
     const skin = kind === 'face' || kind === 'skin';
     const tint = new THREE.Color(1, 1, 1);
-    const group = mesh.name.startsWith('pants') ? 'pants' : skin ? 'skin' : kind;
+    const group = kind === 'sheer' ? 'pants' : skin ? 'skin' : kind;
     tints.set(group, [...(tints.get(group) ?? []), tint]);
     mesh.material = new THREE.ShaderMaterial({
       uniforms: {
@@ -87,6 +96,7 @@ export async function loadHero3D(url = HERO_URL): Promise<Hero3D> {
         metal: { value: kind === 'metal' ? 1 : 0 },
         hair: { value: kind === 'hair' ? 1 : 0 },
         skin: { value: skin ? 1 : 0 },
+        sheer: { value: kind === 'sheer' ? 1 : 0 },
         light: { value: LIGHT },
         tint: { value: tint },
       },
@@ -96,7 +106,7 @@ export async function loadHero3D(url = HERO_URL): Promise<Hero3D> {
     const line = new THREE.SkinnedMesh(
       mesh.geometry,
       new THREE.ShaderMaterial({
-        uniforms: { width: { value: 0.013 }, ink: { value: rawColor(INK[kind] ?? '#231a24') } },
+        uniforms: { width: { value: 0.007 }, ink: { value: rawColor(INK[kind] ?? '#1c1519') } },
         side: THREE.BackSide,
         vertexShader: vertex(true),
         fragmentShader: 'uniform vec3 ink; void main() { gl_FragColor = vec4(ink, 1.0); }',
@@ -108,6 +118,7 @@ export async function loadHero3D(url = HERO_URL): Promise<Hero3D> {
     const slot = String(mesh.userData.slot ?? '');
     slots.set(slot, [...(slots.get(slot) ?? []), mesh, line]);
   }
+  const head = gltf.scene.getObjectByName('head');
   const mixer = new THREE.AnimationMixer(gltf.scene);
   let current: THREE.AnimationAction | null = null;
   return {
@@ -128,14 +139,15 @@ export async function loadHero3D(url = HERO_URL): Promise<Hero3D> {
     show(slot, visible) {
       for (const o of slots.get(slot) ?? []) o.visible = visible;
     },
+    headScale: (factor) => void head?.scale.setScalar(factor),
   };
 }
 
-/** The camera every sprite of the game is seen through: straight on, slightly from above. */
-export function heroCamera(aspect: number, height = 4.75): THREE.OrthographicCamera {
+/** The camera every sprite of the game is seen through: straight on, very slightly from above. */
+export function heroCamera(aspect: number, height = 6.7): THREE.OrthographicCamera {
   const w = (height * aspect) / 2;
   const cam = new THREE.OrthographicCamera(-w, w, height / 2, -height / 2, 0.1, 50);
-  cam.position.set(0, 2.13 + Math.sin(0.3) * 10, Math.cos(0.3) * 10);
-  cam.lookAt(0, 2.13, 0);
+  cam.position.set(0, 3.02 + Math.sin(0.12) * 10, Math.cos(0.12) * 10);
+  cam.lookAt(0, 3.02, 0);
   return cam;
 }
