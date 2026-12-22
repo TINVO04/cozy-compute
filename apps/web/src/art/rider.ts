@@ -4,8 +4,36 @@ import { appearanceKey, drawAvatar, type Dir } from './avatar';
 import { drawChibiAvatar, type RidingStyle } from './chibi';
 import { PixelGrid, shade } from './pixel';
 import { vehicleCanvas } from './vehicle';
+import { LPC_FRAME_H, LPC_TEXTURE_BLOCKS, WHEELCHAIR_SIT_COLUMN, POWER_SQUAT_SIT_COLUMN } from './lpc-avatar';
 
 export type { RidingStyle };
+
+/** Column of the pack's side `sit` cell the profile rider leans on (Task 40's upright chair pose). */
+const RIDER_SIDE_SIT_COLUMN = WHEELCHAIR_SIT_COLUMN;
+/** Baked-cell rows of the side `sit` silhouette the torso shear pivots on (Task 33 v2). */
+const RIDER_SIDE_CROWN_ROW = 30;
+const RIDER_SIDE_HIP_ROW = 58;
+/** Source rows per shear band: whole sprite rows, so every blit stays a stock pack pixel block. */
+export const RIDER_SHEAR_BAND = 2;
+
+/**
+ * Forward torso lean (source pixels inside the 64px cell) for profile riders, by bike ergonomics:
+ * sport clip-ons pull the chest lowest, pedal bikes tip the body over the bars, and cruisers put
+ * the rider almost bolt-upright behind wide bars. Geometry only — the pack sprite is sheared, never
+ * redrawn.
+ */
+export function riderTorsoLean(id: string): number {
+  const style = ridingStyle(id);
+  return style === 'sport'
+    ? 6
+    : style === 'pedal'
+      ? 5
+      : style === 'scooter'
+        ? 4
+        : style === 'touring'
+          ? 3
+          : 2;
+}
 
 export function ridingStyle(id: string): RidingStyle {
   const vehicle = vehicleById(id);
@@ -19,6 +47,33 @@ export function ridingStyle(id: string): RidingStyle {
 type Point = { x: number; y: number };
 const PANTS = '#2d334a';
 const SOLE = '#e8e3d6';
+
+/**
+ * Handlebar grip positions for a rider in the 48×64 ridden-vehicle composite (Task 33).
+ * Front (dir 0) and back (dir 3) spread the hands wide — `24 ± 10` — onto the left/right bars
+ * instead of letting them fold on the lap. Profiles return the single forward reach both hands
+ * share; the near arm is the one the composite draws.
+ */
+export function riderGrips(id: string, dir: Dir): { left: Point; right: Point } {
+  if (dir === 1 || dir === 2) {
+    const style = ridingStyle(id);
+    const reach =
+      style === 'pedal'
+        ? 15
+        : style === 'sport'
+          ? 9
+          : style === 'cruiser'
+            ? 13
+            : style === 'scooter'
+              ? 12
+              : 11;
+    const y = style === 'pedal' ? 41 : style === 'sport' ? 44 : 42;
+    const x = dir === 1 ? reach : 48 - reach;
+    return { left: { x, y }, right: { x, y } };
+  }
+  const spread = dir === 0 ? 10 : 9;
+  return { left: { x: 24 - spread, y: 47 }, right: { x: 24 + spread, y: 47 } };
+}
 
 /** A bent limb, built as integer pixel clusters around its anatomical joints. */
 function limb(grid: PixelGrid, joints: Point[], color: string, width: number) {
@@ -92,11 +147,13 @@ export function riderLayers(a: Appearance, id: string, dir: Dir, frame: number) 
     limb(near, [hip, knee, ankle], PANTS, 4);
     foot(near, ankle.x, ankle.y);
   } else {
-    // Both knees straddle the vehicle symmetrically
+    // Both knees straddle the vehicle symmetrically (`24 ± 10`) with the boots planted wide on
+    // the pegs, never pinched together on the saddle.
     for (const direction of [-1, 1]) {
       const pedalY = style === 'pedal' ? (direction === 1 ? [0, 3, 0, -3] : [0, -3, 0, 3])[frame % 4]! : 0;
-      const knee = { x: 24 + direction * 7, y: hip.y + 4 };
-      const ankle = { x: 24 + direction * 7, y: hip.y + 12 + pedalY };
+      const spread = 10;
+      const knee = { x: 24 + direction * spread, y: hip.y + 4 };
+      const ankle = { x: 24 + direction * spread, y: hip.y + 12 + pedalY };
       limb(near, [{ x: 24 + direction * 3, y: hip.y }, knee, ankle], PANTS, 3);
       foot(near, ankle.x - 1, ankle.y);
     }
@@ -128,16 +185,18 @@ export function riderLayers(a: Appearance, id: string, dir: Dir, frame: number) 
     limb(near, [elbow, hand], skin, 3);
     near.rect(hand.x - 1, hand.y - 1, 3, 3, skin);
   } else {
-    const handY = dir === 0 ? 46 : 37;
+    // Both hands grip the wide left/right handlebars (`24 ± 10`) instead of folding on the lap.
+    const grips = riderGrips(id, dir);
     for (const direction of [-1, 1]) {
       const shoulder = { x: 24 + direction * 6, y: hip.y - (style === 'sport' ? 7 : 11) };
-      const hand = { x: 24 + direction * 8, y: handY };
+      const hand = direction === -1 ? grips.left : grips.right;
       const elbow = {
         x: 24 + direction * 10,
-        y: Math.round((shoulder.y + handY) / 2) + 1,
+        y: Math.round((shoulder.y + hand.y) / 2) + 1,
       };
       limb(near, [shoulder, elbow], shirt, 3);
       limb(near, [elbow, hand], skin, 3);
+      near.rect(hand.x - 1, hand.y - 1, 3, 3, skin);
     }
   }
 
@@ -166,6 +225,9 @@ export function riderLayers(a: Appearance, id: string, dir: Dir, frame: number) 
  * with the vehicle sandwiched between the far and near rider layers.
  */
 export function riddenVehicleCanvas(a: Appearance, id: string, dir: Dir, frame = 0): HTMLCanvasElement {
+  if (typeof document === 'undefined') {
+    return { width: 48, height: 64, getContext: () => null } as unknown as HTMLCanvasElement;
+  }
   const canvas = document.createElement('canvas');
   canvas.width = 48;
   canvas.height = 64;
@@ -196,35 +258,39 @@ export function riddenVehicleCanvas(a: Appearance, id: string, dir: Dir, frame =
   const scale = 0.42;
 
   // 1. Far rider layer (behind vehicle chassis in profile)
-  drawChibiAvatar(ctx, a, {
-    cx,
-    cy,
-    scale,
-    dir,
-    frame: (frame % 4) as 0 | 1 | 2,
-    pose: 'riding',
-    ridingStyle: style,
-    ridingLayer: 'far',
-    vehicleId: id,
-    showWings: false,
-  });
+  if (!a.lpc) {
+    drawChibiAvatar(ctx, a, {
+      cx,
+      cy,
+      scale,
+      dir,
+      frame: (frame % 4) as 0 | 1 | 2,
+      pose: 'riding',
+      ridingStyle: style,
+      ridingLayer: 'far',
+      vehicleId: id,
+      showWings: false,
+    });
+  }
 
   // 2. Vehicle body (48x40 drawn at y=24)
   ctx.drawImage(vehicleCanvas(id, dir, frame), 0, 24);
 
   // 3. Near rider layer (in front of vehicle: near leg, torso, head, face, near arm)
-  drawChibiAvatar(ctx, a, {
-    cx,
-    cy,
-    scale,
-    dir,
-    frame: (frame % 4) as 0 | 1 | 2,
-    pose: 'riding',
-    ridingStyle: style,
-    ridingLayer: 'near',
-    vehicleId: id,
-    showWings: false,
-  });
+  if (!a.lpc) {
+    drawChibiAvatar(ctx, a, {
+      cx,
+      cy,
+      scale,
+      dir,
+      frame: (frame % 4) as 0 | 1 | 2,
+      pose: 'riding',
+      ridingStyle: style,
+      ridingLayer: 'near',
+      vehicleId: id,
+      showWings: false,
+    });
+  }
 
   return canvas;
 }
@@ -237,6 +303,69 @@ export function ensureRiddenVehicleTexture(
   frame: number,
 ) {
   const key = `rider:${appearanceKey(a)}:${id}:${dir}:${frame}`;
-  if (!scene.textures.exists(key)) scene.textures.addCanvas(key, riddenVehicleCanvas(a, id, dir, frame));
+  if (!scene.textures.exists(key)) {
+    const canvas = riddenVehicleCanvas(a, id, dir, frame);
+    if (a.lpc && scene.textures?.exists?.('av:' + appearanceKey(a))) {
+      try {
+        // Task 52 — a rider on a vehicle presents zero weapons: the `sit` cell is read from the
+        // pre-baked weaponless twin instead of the weapon-baring base atlas (identical layout).
+        const weaponlessKey = 'av:' + appearanceKey(a) + '#b';
+        const atlasKey = scene.textures.exists(weaponlessKey) ? weaponlessKey : 'av:' + appearanceKey(a);
+        const avTex = scene.textures.get(atlasKey);
+        const src = avTex?.getSourceImage?.() as HTMLCanvasElement | HTMLImageElement | undefined;
+        if (src) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            const style = ridingStyle(id);
+            const side = dir === 1 || dir === 2;
+            const bounce = side ? [0, 1, 0, -1][frame % 4]! : 0;
+            let cx = 24;
+            if (dir === 1) {
+              cx = style === 'sport' ? 28 : style === 'cruiser' ? 27.5 : 27;
+            } else if (dir === 2) {
+              cx = style === 'sport' ? 20 : style === 'cruiser' ? 20.5 : 21;
+            }
+            const cy = (style === 'cruiser' ? 36 : style === 'sport' ? 33.5 : 34) + bounce;
+            const s = 0.52;
+            const dw = 64 * s;
+            const dh = LPC_FRAME_H * s;
+            const dx = cx - 32 * s;
+            const dy = cy - 44 * s;
+            const sitBlock = LPC_TEXTURE_BLOCKS.find((b) => b.anim === 'sit');
+            // Task 33 v2 — posture comes straight from the pack's `sit` sheet; no procedural limbs
+            // are ever painted. Front/back (dir 0/3) pin the knees-apart power-squat column so the
+            // rider straddles the tank with the forearms braced toward the controls, instead of the
+            // knees-together chair perch that read as a schoolgirl. Profile (dir 1/2) keeps the
+            // side-sit column and leans the torso forward by bike ergonomics with a pure per-row
+            // shear of the same authentic cell (crown shifts most, hips and legs stay planted).
+            const sitColumn = side ? RIDER_SIDE_SIT_COLUMN : POWER_SQUAT_SIT_COLUMN;
+            const srcX = sitBlock && src.width >= sitBlock.x + 64 ? sitBlock.x + sitColumn * 64 : 0;
+            const srcY = dir * LPC_FRAME_H;
+            const lean = side && sitBlock ? riderTorsoLean(id) : 0;
+            if (lean <= 0) {
+              ctx.drawImage(src, srcX, srcY, 64, LPC_FRAME_H, dx, dy, dw, dh);
+            } else {
+              const facing = dir === 1 ? -1 : 1;
+              for (let top = 0; top < LPC_FRAME_H; top += RIDER_SHEAR_BAND) {
+                const h = Math.min(RIDER_SHEAR_BAND, LPC_FRAME_H - top);
+                const mid = top + h / 2;
+                // Shear ramp runs crown→hip and clamps at the crown, so rows above the head keep
+                // the max offset instead of tearing away from the shoulders.
+                const t = Math.min(
+                  1,
+                  (RIDER_SIDE_HIP_ROW - mid) / (RIDER_SIDE_HIP_ROW - RIDER_SIDE_CROWN_ROW),
+                );
+                const shiftPx = mid < RIDER_SIDE_HIP_ROW ? Math.round(lean * t * s) * facing : 0;
+                ctx.drawImage(src, srcX, srcY + top, 64, h, dx + shiftPx, dy + top * s, dw, h * s);
+              }
+            }
+          }
+        }
+      } catch {
+        /* fallback to clean vehicle texture */
+      }
+    }
+    scene.textures.addCanvas(key, canvas);
+  }
   return key;
 }

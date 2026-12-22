@@ -1,24 +1,47 @@
 import {
   clampInput,
+  ANIM_LAYOUT,
+  mainHandItemId,
+  resolveAttackSheet,
+  ComboChain,
+  LPC_SHOP_BY_ID,
   drivingSpeed,
   vehicleById,
   PLAYER_SPEED,
   TRACTOR_SPEED_PX,
+  POOP_INTERRUPT_LABELS,
+  SOILED_SKID_INTERVAL_PX,
+  MAX_SOILED_ACCIDENTS,
+  poopChannelProgress,
+  soiledSpeed,
+  type PoopInterruptReason,
+  getRodVisualColors,
+  hexToRgbNumber,
   normalizeBoatId,
   type ActiveTractorTier,
+  normalizeRodId,
+  normalizeSwordId,
+  weaponProfileFor,
+  canStrike,
+  SKIN_TONES,
   type Appearance,
+  type LpcAnimName,
   type MoveInput,
   type Rect,
   type TractorSweepMode,
   type TractorTier,
+  type SwingFxKind,
 } from '@cozy/game-data';
 import { getStateCallbacks, type Room } from 'colyseus.js';
 import Phaser from 'phaser';
-import { AVATAR_FEET_OFFSET, ensureAvatarTexture } from './avatars';
+import { avatarFeetOffset, ensureAvatarTexture, ensureAvatarWeaponlessTexture } from './avatars';
 import { spawnFootstepDust, spawnWaterWake } from './atmosphere';
+
 import { ensureVehicleTexture } from '../art/vehicle';
 import { ensureRiddenVehicleTexture } from '../art/rider';
-import { AV_FRAME_W, type Dir } from '../art/avatar';
+import { AV_FRAME_W, AV_H, AV_SCALE, type Dir } from '../art/avatar';
+import { ensureSoiledStainTexture } from '../art/poop';
+import { PoopWorld } from './poop-entity';
 import { tractorTextureKey } from './farm-tractor';
 import { calculateBienHoaLighting } from './weather-engine';
 import { useFarmUi } from '../lib/farm-store';
@@ -40,6 +63,30 @@ import { SteamboatLights } from './boat-lights';
 import { BoatRowingController } from './boat-rowing';
 import { VehicleLights } from './vehicle-lights';
 import { ensureWingTexture, WING_FLAP_CONFIG } from '../art/wing-textures';
+import { projectBodyPoint, ringPoint, type BodyPoint } from '../art/body-space';
+import { ensureFireflyTexture, ensureOrbTexture, ORB_TEXTURE_SCALE } from '../art/orb-texture';
+import {
+  lpcCombatFramesPerRow,
+  LPC_COMBAT_FRAME_H,
+  lpcBodyY,
+  lpcGenderSquatFrameIndex,
+  lpcFrameIndex,
+  LPC_STAND_COLUMN,
+  lpcSquatFrameIndex,
+  ensureLpcCombatTexture,
+  ensureLpcFishingTexture,
+  ensureLpcTrophyTexture,
+  fishingTextureReady,
+  fishingTipOffset,
+  type FishingClip,
+  lpcItemAnimations,
+  LPC_CELL,
+  LPC_COMBAT_FRAME_W,
+} from '../art/lpc-avatar';
+import { emitSwingFx, weaponFxColor } from './combat';
+import { play } from '../lib/sound';
+import { PRESTIGE_WORLD_AURA, getHighestPrestigeTier } from '../art/prestige';
+import { heldFishOverheadY, nameplateAnchor, STATUS_GAP, trophyLabelY } from './nameplate-layout';
 import { isRightClickPointer } from './farm-pointer';
 import {
   AdaptiveCrowdController,
@@ -196,6 +243,10 @@ interface PlayerSnapshot {
   inputElapsedMs: number;
   speed?: number;
   emote: string;
+  /** Server-authoritative seated posture (Ctrl toggle); cleared as soon as the player walks. */
+  sitting?: boolean;
+  /** Task 36 — server-authoritative soiled-pants flag; slows the walk to 70% until a bath. */
+  soiled?: boolean;
   connected: boolean;
   inEvent: boolean;
   isDrivingTractor?: boolean;
@@ -219,6 +270,136 @@ const EMOTE_ICON: Record<string, string> = {
   thumbs: '👍',
 };
 
+/** Task 39 — short on-the-spot defecation channel (1.5s), so spot pooping never drags. */
+export const SPOT_POOP_CHANNEL_MS = 1500;
+/** Task 39 — hard cap on skid decals per soiled episode: a short burst, never an endless trail. */
+export const MAX_SOILED_SKID_DECALS = 2;
+/** Task 46 — how long an emote bubble lingers before its fade-out dismissal. */
+export const EMOTE_LINGER_MS = 3500;
+
+/** Combat animations play a touch faster than the pack's default so a 3-hit combo reads as a flurry. */
+const ACTION_TIME_SCALE = 1.6;
+/**
+ * Task 63 — bare fists have no weapon arc to sell the hit, so the punch chain runs noticeably
+ * faster (and can start sooner) than an armed swing: snappy, responsive, satisfying.
+ */
+const UNARMED_ACTION_SCALE = 2.2;
+const UNARMED_MIN_MS = 130;
+/**
+ * Task 45 — swing cue per FX flavour: light whoosh for arcs/crescents/spins, meaty thud for impacts
+ * and a rising burst for magic. Reuses the existing synthesized cues (no new audio assets).
+ */
+const SWING_CUE: Record<SwingFxKind, 'cave_swing' | 'cyber_slash' | 'cave_hit' | 'cyber_ult'> = {
+  arc: 'cave_swing',
+  crescent: 'cave_swing',
+  spin: 'cyber_slash',
+  impact: 'cave_hit',
+  burst: 'cyber_ult',
+};
+/** Container-local tip of an upright magic staff per facing (0 down, 1 left, 2 right, 3 up). */
+const STAFF_TIP_OFFSET: Record<number, readonly [number, number]> = {
+  0: [7, -21],
+  1: [-14, -19],
+  2: [14, -19],
+  3: [4, -25],
+};
+
+const SWORD_VISUALS: Record<
+  string,
+  {
+    scabbard: number;
+    trim: number;
+    guard: number;
+    hilt: number;
+    pommel: number;
+    tassel: number;
+    glow: number | null;
+    sparkle: number | null;
+  }
+> = {
+  sword_training: {
+    scabbard: 0x854d0e,
+    trim: 0xa16207,
+    guard: 0x78350f,
+    hilt: 0xb45309,
+    pommel: 0x92400e,
+    tassel: 0xca8a04,
+    glow: null,
+    sparkle: null,
+  },
+  sword_iron: {
+    scabbard: 0x1e293b,
+    trim: 0x475569,
+    guard: 0xeab308,
+    hilt: 0x334155,
+    pommel: 0xcbd5e1,
+    tassel: 0xdc2626,
+    glow: 0x94a3b8,
+    sparkle: null,
+  },
+  sword_crystal: {
+    scabbard: 0x0f766e,
+    trim: 0x14b8a6,
+    guard: 0x2dd4bf,
+    hilt: 0x0e7490,
+    pommel: 0x67e8f9,
+    tassel: 0x06b6d4,
+    glow: 0x38bdf8,
+    sparkle: 0xffffff,
+  },
+  sword_ancient: {
+    scabbard: 0x78350f,
+    trim: 0xb45309,
+    guard: 0xf59e0b,
+    hilt: 0x92400e,
+    pommel: 0xfbbf24,
+    tassel: 0xb91c1c,
+    glow: 0xfde047,
+    sparkle: 0xfef08a,
+  },
+  sword_flame: {
+    scabbard: 0x450a0a,
+    trim: 0x991b1b,
+    guard: 0xdc2626,
+    hilt: 0x7f1d1d,
+    pommel: 0xef4444,
+    tassel: 0xf97316,
+    glow: 0xef4444,
+    sparkle: 0xfbbf24,
+  },
+  sword_frost: {
+    scabbard: 0x0369a1,
+    trim: 0x0284c7,
+    guard: 0x38bdf8,
+    hilt: 0x075985,
+    pommel: 0xbae6fd,
+    tassel: 0x7dd3fc,
+    glow: 0x38bdf8,
+    sparkle: 0xffffff,
+  },
+};
+
+/**
+ * Vertical offset of the mounted-vehicle composite above the player's ground point, in world px.
+ * Two-wheelers need the full saddle height so the seated rider straddles the tank; every other
+ * vehicle only has to clear the hull (its `mounting.hideAvatar` decides whether a rider shows).
+ */
+const VEHICLE_RIDER_SEAT_OFFSET_Y = -29;
+const VEHICLE_HULL_OFFSET_Y = -17;
+
+/** `vehicleSeatOffsetY` for a mount: the saddle height when someone is actually seated on it. */
+export function vehicleSeatOffsetFor(riding: boolean): number {
+  return riding ? VEHICLE_RIDER_SEAT_OFFSET_Y : VEHICLE_HULL_OFFSET_Y;
+}
+
+/**
+ * Posture selector for the world sprite. A vehicle mount has its own seated composite, so `driving`
+ * opts out entirely; a boat passenger is always seated, and on land the Ctrl toggle decides.
+ */
+export function seatedPosture(opts: { sitting: boolean; driving: boolean; onboard: boolean }): boolean {
+  return !opts.driving && (opts.sitting || opts.onboard);
+}
+
 export class Avatar {
   container: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Sprite;
@@ -228,12 +409,23 @@ export class Avatar {
   bubble: Phaser.GameObjects.Container | null = null;
   bubbleTimer: Phaser.Time.TimerEvent | null = null;
   emote: Phaser.GameObjects.Text | null = null;
+  /** Task 46 — auto-dismiss timer so an emote never floats over the avatar forever. */
+  emoteTimer: Phaser.Time.TimerEvent | null = null;
+  /** Task 46 — the dismissal fade-out (kept so a new emote can cancel it mid-fade). */
+  emoteFade: Phaser.Tweens.Tween | null = null;
+  /** Task 52 — last seen weapon-tucked state; transitions swap the atlas and restore the weapon. */
+  weaponsTuckedState = false;
   texKey = '';
   target = { x: 0, y: 0 };
   dir = 0;
   moving = false;
+  /** Seated posture: swaps the walk/idle frame for the `sit` pose in every direction. */
+  sitting = false;
+  /** Seated on furniture (upright chair pose) instead of squatting on the ground. */
+  chair = false;
   appearance: Appearance;
   baseSpriteY = 0;
+  feetOffset = 0;
   breathSeed = 0;
   dustTimer = 0;
   heldFishContainer: Phaser.GameObjects.Container | null = null;
@@ -244,14 +436,37 @@ export class Avatar {
   heldFishKey: string | null = null;
   heldFishTweens: Phaser.Tweens.Tween[] = [];
   facingDependentEffects: { obj: { x: number }; baseRelX: number }[] = [];
+  public isFishing = false;
+  /** Task 55 — the authentic rod pose currently shown: cast sweep, hold, bite tug or reel pull. */
+  private fishingPhase: FishingClip = 'ready';
+  /** Animation-completion listener that settles the cast sweep into the hold (Task 55 v2). */
+  private onCastComplete: (anim: Phaser.Animations.Animation) => void = () => undefined;
+  /** Texture key of the baked trophy (emote V-raise) pose, cached while a fish is held. */
+  private trophyTexKey: string | null = null;
+  public heldFish: { speciesId: string; sizeCm: number } | null = null;
   rodGlowContainer: Phaser.GameObjects.Container | null = null;
+  private rodGfx: Phaser.GameObjects.Graphics | null = null;
+  private rodTipSparkle: Phaser.GameObjects.Graphics | null = null;
+  private lastRodDir = -1;
   rodTweens: Phaser.Tweens.Tween[] = [];
   swordGlowContainer: Phaser.GameObjects.Container | null = null;
+  private swordGfx: Phaser.GameObjects.Graphics | null = null;
+  private swordTipSparkle: Phaser.GameObjects.Graphics | null = null;
+  private lastSwordDir = -1;
   swordTweens: Phaser.Tweens.Tween[] = [];
   backGlowContainer: Phaser.GameObjects.Container | null = null;
   backDecorContainer: Phaser.GameObjects.Container | null = null;
   backTweens: Phaser.Tweens.Tween[] = [];
-  facingDependentBackEffects: { obj: { x: number }; baseRelX: number }[] = [];
+  /** Effects placed in body space: one container behind the sprite, one in front of it. */
+  private fxBehind: Phaser.GameObjects.Container | null = null;
+  private fxFront: Phaser.GameObjects.Container | null = null;
+  private bodyFx: {
+    obj: { x: number; y: number };
+    at: (time: number) => BodyPoint;
+    front: boolean | null;
+  }[] = [];
+  /** Symmetric wing arcs that only make sense when both wings face the camera. */
+  private flatWingFx: Phaser.GameObjects.Graphics | null = null;
   private lodTier: AvatarLodTier = 'full';
   hasWings = false;
   wingTweens: Phaser.Tweens.Tween[] = [];
@@ -261,9 +476,16 @@ export class Avatar {
   profileNearWingSprite: Phaser.GameObjects.Image | null = null;
   profileFarWingSprite: Phaser.GameObjects.Image | null = null;
   private currentWingDir = -1;
+  flightHoverY = 0;
+  flightTilt = 0;
+  private flightSparkleTimer = 0;
+  private walkStepTimer = 0;
+  private stepFoot = false;
   boatSprite: Phaser.GameObjects.Image | null = null;
   private baseLabelY = 0;
   private boatSeatOffsetY = 0;
+  /** Skin colour of the drawn hands/arms; re-read whenever the appearance changes. */
+  private skinColor = 0xe8b98f;
   private steamboatLights: SteamboatLights | null = null;
   private boatRowing: BoatRowingController | null = null;
   interpolation = new MovementInterpolation();
@@ -278,6 +500,8 @@ export class Avatar {
   private animationState = '';
   vehicle = '';
   vehicleSprite: Phaser.GameObjects.Image | null = null;
+  /** Vertical seat offset applied to the mounted vehicle composite this frame. */
+  vehicleSeatOffsetY = 0;
   private ridingTwoWheeler = false;
   private vehicleLights: VehicleLights | null = null;
   isDrivingTractor = false;
@@ -286,6 +510,35 @@ export class Avatar {
   private tractorHeadlight: Phaser.GameObjects.Image | null = null;
   private wasDrivingTractor = false;
   private lastTractorFrameKey = '';
+
+  /** Combat stance (`X` toggle): weapon drawn → guard idle + combos enabled. */
+  combat = false;
+  /** Running 3-hit combo chain for this avatar. */
+  private combo = new ComboChain();
+  /** Currently playing one-shot combat animation, or null. */
+  private action: { anim: LpcAnimName; until: number; hit: number; speed: number } | null = null;
+  /** Lazily-built combat atlas key for the current look (see `ensureLpcCombatTexture`). */
+  private combatTexKey: string | null = null;
+  /** Task 67 — combat-atlas keys verified to have a finished async paint (sprite-switch gate). */
+  private paintedCombatKeys = new Set<string>();
+  /** Task 67 — sparse paint probes performed for the current combat atlas (throttle + give-up). */
+  private combatPaintChecks = 0;
+  /** Warned once about an atlas-too-large renderer (Task 64 walk-sheet fallback). */
+  private combatTexFallbackWarned = false;
+  /** Glow drawn at the tip of an upright magic staff (Task 28 carry flourish). */
+  private staffGlow: Phaser.GameObjects.Graphics | null = null;
+  /** Authentic 128px LPC fishing-rod cast texture key, built only while fishing. */
+  private fishingTexKey: string | null = null;
+
+  /**
+   * Task 36 — ongoing crouched "đi vệ sinh tại chỗ" channel. Non-null while the 3.0s progress bar
+   * runs; finishing drops a pile, while moving/standing up mid-channel soils the pants.
+   */
+  poopChannel: { elapsed: number; duration: number } | null = null;
+  /** Task 36 — soiled pants: brown stain sprite + 30% speed debuff until a bath. */
+  soiled = false;
+  private soiledStain: Phaser.GameObjects.Image | null = null;
+  private poopBar: Phaser.GameObjects.Graphics | null = null;
 
   constructor(
     private scene: Phaser.Scene,
@@ -297,22 +550,30 @@ export class Avatar {
     isSelf: boolean,
   ) {
     this.appearance = appearance;
+    this.isFishing = Boolean(appearance.isFishing);
+    this.heldFish = appearance.heldFish ?? null;
+    this.feetOffset = avatarFeetOffset(appearance);
     ensureSharedAvatarVfxTextures(scene);
     this.shadow = scene.add.image(0, 0, 'vfx:avatar_shadow');
     this.texKey = ensureAvatarTexture(scene, appearance);
-    this.baseSpriteY = -AVATAR_FEET_OFFSET / 2 - 3;
-    this.baseLabelY = -AVATAR_FEET_OFFSET - 8;
+    this.baseSpriteY = -this.feetOffset / 2 - 3;
+    // LPC art puts the crown of the head ~56px up, not `feetOffset` away, so the plate hangs off
+    // the head itself: the old feet-offset anchor left it floating ~24px above the hair.
+    this.baseLabelY = nameplateAnchor(Boolean(appearance.lpc), this.feetOffset).restLabelY;
+    this.syncSkinColor();
     this.breathSeed = Math.random() * 100;
     this.sprite = scene.add.sprite(0, this.baseSpriteY, this.texKey, 0);
     const safeName = sanitizeCanvasText(name, 32) || 'Cư dân';
     this.label = scene.add
       .text(0, this.baseLabelY, safeName, {
-        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-        fontSize: '11px',
-        fontStyle: '600',
+        fontFamily: '"Pixelify Sans", monospace',
+        fontSize: '7px',
+        fontStyle: '700',
         color: isSelf ? '#fff7d6' : '#ffffff',
+        stroke: '#1e293b',
+        strokeThickness: 2,
         backgroundColor: isSelf ? 'rgba(75,63,143,0.92)' : 'rgba(42,36,56,0.72)',
-        padding: { x: 5, y: 2 },
+        padding: { x: 9, y: 4 },
         resolution: 2,
       })
       .setOrigin(0.5, 1);
@@ -373,6 +634,55 @@ export class Avatar {
     this.interpolation.push({ x, y, dir, moving, time }, receivedAt);
   }
 
+  /** True when the avatar is drawn from the LPC pack (different head height than the chibi sheet). */
+  private get isLpc() {
+    return Boolean(this.appearance.lpc);
+  }
+
+  /**
+   * Task 52 — true in every state where the avatar must present zero weapons: fishing (the rod
+   * owns both hands), boating, sitting (toilet visit or Ctrl-squat, which also covers the poop
+   * channel) and driving. Leaving any of them flips this back and the carried weapon returns.
+   */
+  private weaponsTucked(): boolean {
+    return Boolean(this.sitting || this.poopChannel || this.vehicle || this.boatSprite || this.isFishing);
+  }
+
+  /**
+   * Task 52 — the walk atlas the avatar wears right now. Tucked states swap to the lazily-baked
+   * weaponless twin (`<texKey>#b`, identical frame layout); leaving a state swaps straight back,
+   * so weapon rendering restores without re-baking anything.
+   */
+  private presentedTextureKey(): string {
+    if (!this.weaponsTucked()) return this.texKey;
+    return ensureAvatarWeaponlessTexture(this.scene, this.appearance, `${this.texKey}#b`);
+  }
+
+  /** Resting frame for the current facing: feet together, never a frame out of the walk cycle. */
+  private standFrame(): number {
+    return this.isLpc ? lpcFrameIndex('walk', this.dir, LPC_STAND_COLUMN) : this.dir * 3;
+  }
+
+  /** Container-local Y of the crown of the head for the current renderer. */
+  private get headTopY() {
+    return nameplateAnchor(this.isLpc, this.feetOffset).headTopY;
+  }
+
+  /** Nameplate Y with no trophy held, i.e. NAMEPLATE_GAP above the crown of the head. */
+  private restLabelY() {
+    return nameplateAnchor(this.isLpc, this.feetOffset).restLabelY;
+  }
+
+  /** Keep the drawn hands/arms matching the player's chosen skin tone. */
+  private syncSkinColor() {
+    const hex = SKIN_TONES[this.appearance.skin] ?? SKIN_TONES[1];
+    this.skinColor = hex ? hexToRgbNumber(hex) : 0xe8b98f;
+  }
+
+  private placeLabel() {
+    this.label.setY(this.baseLabelY + this.boatSeatOffsetY);
+  }
+
   clearHeldFishEffects() {
     for (const t of this.heldFishTweens) {
       t.stop();
@@ -394,6 +704,9 @@ export class Avatar {
       this.rodGlowContainer.destroy();
       this.rodGlowContainer = null;
     }
+    this.rodGfx = null;
+    this.rodTipSparkle = null;
+    this.lastRodDir = -1;
   }
 
   clearSwordEffects() {
@@ -406,6 +719,9 @@ export class Avatar {
       this.swordGlowContainer.destroy();
       this.swordGlowContainer = null;
     }
+    this.swordGfx = null;
+    this.swordTipSparkle = null;
+    this.lastSwordDir = -1;
   }
 
   clearBackEffects() {
@@ -419,7 +735,12 @@ export class Avatar {
       t.remove();
     }
     this.wingTweens = [];
-    this.facingDependentBackEffects = [];
+    this.bodyFx = [];
+    this.flatWingFx = null;
+    this.fxBehind?.destroy();
+    this.fxFront?.destroy();
+    this.fxBehind = null;
+    this.fxFront = null;
     this.hasWings = false;
     this.currentWingDir = -1;
     this.leftWingSprite = null;
@@ -428,9 +749,14 @@ export class Avatar {
     this.profileFarWingSprite = null;
     this.wingContainer = null;
     this.shadow?.setScale?.(1, 1);
-    this.shadow?.setAlpha?.(0.25);
+    this.shadow?.setAlpha?.(1);
     this.sprite.y = this.baseSpriteY;
     this.backDecorContainer = null;
+    this.sprite.setRotation?.(0);
+    this.flightHoverY = 0;
+    this.flightTilt = 0;
+    this.flightSparkleTimer = 0;
+    this.walkStepTimer = 0;
     if (this.backGlowContainer) {
       this.backGlowContainer.destroy();
       this.backGlowContainer = null;
@@ -494,23 +820,28 @@ export class Avatar {
   }
 
   updateHeldFish() {
-    const held = this.appearance.heldFish;
-    const currentKey = held ? `${held.speciesId}:${held.sizeCm}` : null;
+    const held = this.heldFish || this.appearance.heldFish;
+    // The skin tone is part of the key: the drawn hands/arms are recoloured with the palette, so a
+    // skin change must rebuild the pose even when the same fish stays in hand.
+    const currentKey = held ? `${held.speciesId}:${held.sizeCm}:${this.appearance.skin}` : null;
     if (this.heldFishKey === currentKey) return;
     this.heldFishKey = currentKey;
 
     this.clearHeldFishEffects();
 
     if (!held) {
+      this.heldFish = null;
       if (this.heldFishContainer) {
         this.heldFishContainer.destroy();
         this.heldFishContainer = null;
         this.heldFishSprite = null;
       }
-      this.baseLabelY = -AVATAR_FEET_OFFSET - 8;
-      this.label.setY(this.baseLabelY + this.boatSeatOffsetY);
+      this.baseLabelY = this.restLabelY();
+      this.placeLabel();
+
       return;
     }
+    this.heldFish = held;
 
     const { speciesId, sizeCm } = held;
     const texKey = ensureFishTexture(this.scene, speciesId);
@@ -1058,22 +1389,76 @@ export class Avatar {
     }
 
     if (isGiant) {
-      // Hoisted proudly above the player's head
-      this.heldFishBaseY = -AVATAR_FEET_OFFSET - Math.max(12, Math.round(targetH * 0.45)) - 4;
+      // Cá lớn (>120cm): Vác lên vai ngang
+      this.heldFishBaseY = -48;
+      this.heldFishSprite.setPosition(0, 0);
       this.heldFishContainer.setY(this.heldFishBaseY + this.boatSeatOffsetY);
-      // Place player name neatly above hoisted fish
-      const labelY = this.heldFishBaseY - targetH / 2 - 8;
-      this.baseLabelY = labelY;
-      this.label.setY(this.baseLabelY + this.boatSeatOffsetY);
+      // Bàn tay màu da đặt ôm lên thân cá phía trên vai
+      const handGfx = this.scene.add.graphics();
+      handGfx.fillStyle(this.skinColor, 1);
+      handGfx.fillRect(-2, 0, 4, 3);
+      handGfx.lineStyle(1, 0x1e293b, 0.45);
+      handGfx.strokeRect(-2, 0, 4, 3);
+      this.heldFishContainer.add(handGfx);
+
+      this.baseLabelY = trophyLabelY(this.heldFishBaseY, targetH);
+      this.placeLabel();
     } else {
-      // Held at chest level in front
-      this.heldFishBaseY = -22;
-      this.heldFishContainer.setY(this.heldFishBaseY + this.boatSeatOffsetY);
-      this.baseLabelY = -AVATAR_FEET_OFFSET - 8;
-      this.label.setY(this.baseLabelY + this.boatSeatOffsetY);
+      // Cá bé & vừa (<=120cm): Tư thế cúp — hai tay nâng cá LÊN CAO trên đầu.
+      this.applyOverheadTrophyPose(targetW, targetH);
     }
 
     this.updateHeldFishFacing();
+  }
+
+  /**
+   * "Hai tay đưa lên cao, cá ở trên": the trophy pose used for every catch that is not carried on
+   * the shoulder. Task 56 — the avatar body itself swaps to the pack's authentic `emote` V-raise
+   * pose (see `updateTrophyPose`), so the fish is hoisted overhead by real pack pixel-arms instead
+   * of procedural stick quads. The nameplate then hangs above the fish (and its aura).
+   */
+  private applyOverheadTrophyPose(targetW: number, targetH: number) {
+    const baseY = heldFishOverheadY(this.isLpc);
+    this.heldFishBaseY = baseY;
+    this.heldFishSprite?.setPosition(0, 0);
+    this.heldFishContainer?.setY(baseY + this.boatSeatOffsetY);
+    this.trophyTexKey = null;
+    this.updateAnim(true);
+
+    this.baseLabelY = trophyLabelY(baseY, targetH);
+    this.placeLabel();
+  }
+
+  /**
+   * Task 56 — pins the sprite to the baked authentic V-shaped raised-arms pose while a trophy fish
+   * is held overhead: both pack arms angled up and out from the shoulders, hands open toward the
+   * fish. One static frame per facing (the emote V is a hold, not a cycle).
+   */
+  private updateTrophyPose(force = false) {
+    const appearance = this.heldFish || this.appearance.heldFish ? this.appearance : null;
+    if (!appearance || !this.isLpc || !this.heldFishSprite) return;
+    // Derive the base atlas from the current look (setAppearance may not have re-cached texKey
+    // yet when updateHeldFish runs mid-call), so the trophy pose never outlives a wardrobe change.
+    const baseKey = ensureAvatarTexture(this.scene, appearance);
+    const key = ensureLpcTrophyTexture(this.scene, appearance, `${baseKey}#h`);
+    this.trophyTexKey = key;
+    if (
+      force ||
+      this.sprite.texture?.key !== key ||
+      (this.sprite.anims?.currentAnim && this.sprite.anims?.isPlaying)
+    ) {
+      this.sprite.anims?.stop();
+      this.sprite.setTexture(key);
+    }
+    this.sprite.setFrame(this.dir);
+    this.animationState = `${key}:trophy:${this.dir}`;
+  }
+
+  /** True while the avatar should hold the overhead trophy pose for a raised fish. */
+  private holdsOverheadTrophy(): boolean {
+    const held = this.heldFish ?? this.appearance.heldFish;
+    // Giants ride the shoulder (their own pose); fishing owns the sprite before any fish does.
+    return Boolean(held && held.sizeCm <= 120 && !this.isFishing && !this.appearance.isFishing);
   }
 
   updateHeldFishFacing() {
@@ -1100,49 +1485,301 @@ export class Avatar {
   updateEquippedRodEffect() {
     this.clearRodEffects();
     const rodId = this.appearance.rod;
-    if (!rodId || this.appearance.heldFish || this.appearance.isFishing) return;
-
-    let glowColor: number | null = null;
-    if (rodId === 'rod_eternal_cosmos') glowColor = 0xe879f9;
-    else if (rodId === 'rod_divine_radiance') glowColor = 0xfde68a;
-    else if (rodId === 'rod_golden_legend') glowColor = 0xf59e0b;
-    else if (rodId === 'rod_abyssal') glowColor = 0x8b5cf6;
-    else if (rodId === 'rod_pro_carbon') glowColor = 0xa855f7;
-    else if (rodId === 'rod_fiberglass') glowColor = 0x38bdf8;
-
-    if (glowColor === null) return;
+    const isFishing = this.isFishing || Boolean(this.appearance.isFishing);
+    if (!rodId || isFishing) return;
 
     this.rodGlowContainer = this.scene.add.container(0, this.boatSeatOffsetY);
     this.container.add(this.rodGlowContainer);
 
-    // Rod tip sparkles on player's back (mirrors horizontally when facing left)
-    const tip = this.scene.add.graphics();
-    tip.x = this.dir === 1 ? -8 : 8;
-    tip.y = -AVATAR_FEET_OFFSET + 8;
-    tip.fillStyle(glowColor, 0.9);
-    tip.fillCircle(0, 0, 3);
-    tip.fillStyle(0xffffff, 1);
-    tip.fillCircle(0, 0, 1.2);
-    this.rodGlowContainer.add(tip);
+    this.rodGfx = this.scene.add.graphics();
+    this.rodGlowContainer.add(this.rodGfx);
 
-    const reducedMotion = useUi.getState().reducedMotion;
-    if (!reducedMotion) {
-      const tw = this.scene.tweens.add({
-        targets: tip,
-        scaleX: 1.5,
-        scaleY: 1.5,
-        alpha: 0.4,
-        yoyo: true,
-        repeat: -1,
-        duration: 700,
-        ease: 'Sine.easeInOut',
-      });
-      this.rodTweens.push(tw);
+    const normId = normalizeRodId(rodId);
+    const shared = getRodVisualColors(normId);
+    if (shared.glow) {
+      this.rodTipSparkle = this.scene.add.graphics();
+      this.rodGlowContainer.add(this.rodTipSparkle);
+    }
+
+    this.lastRodDir = -1;
+    this.updateRodFacing();
+  }
+
+  updateRodFacing() {
+    if (!this.rodGlowContainer || !this.rodGfx) return;
+    const driving =
+      Boolean(this.vehicle) && (this.scene.scene.key === 'town' || this.scene.scene.key === 'farm');
+    const isFishing = this.isFishing || Boolean(this.appearance.isFishing);
+    if (driving || isFishing) {
+      this.rodGlowContainer.setVisible(false);
+      return;
+    }
+    this.rodGlowContainer.setVisible(true);
+
+    // 1. Z-Order: the held rod must always stay visible. Facing away (dir 3) it is slung over the
+    // back; facing front/sideways (dir 0/1/2) it is held out from the hand, so it draws over the
+    // torso instead of hiding behind it. Only the ground shadow stays at the very back.
+    this.container.sendToBack(this.shadow);
+    this.container.bringToTop(this.rodGlowContainer);
+    if (this.status) this.container.bringToTop(this.status);
+    if (this.bubble) this.container.bringToTop(this.bubble);
+    if (this.emote) this.container.bringToTop(this.emote);
+    this.container.bringToTop(this.label);
+
+    // 2. Hình học cần theo hướng dir
+    if (this.lastRodDir === this.dir) return;
+    this.lastRodDir = this.dir;
+
+    const rodId = this.appearance.rod;
+    if (!rodId) return;
+    const normId = normalizeRodId(rodId);
+    const shared = getRodVisualColors(normId);
+    const vis = {
+      body: hexToRgbNumber(shared.body),
+      wrap: hexToRgbNumber(shared.accent),
+      glow: shared.glow ? hexToRgbNumber(shared.glow) : null,
+    };
+
+    const rodGfx = this.rodGfx;
+    rodGfx.clear();
+
+    // Held-rod geometry: grip at the hand/waist, tip out past the shoulder. Front and side views
+    // angle the rod OUTWARD so the shaft, grip, rings and glowing tip extend past the silhouette;
+    // the back view keeps the classic slung-across-the-back diagonal.
+    let startX = 12;
+    let endX = 26;
+    let startY = -20;
+    let endY = -62;
+
+    if (this.dir === 1) {
+      // Quay trái: cần cầm ở tay trái, chếch ra ngoài bên trái.
+      startX = -12;
+      endX = -26;
+    } else if (this.dir === 2) {
+      // Quay phải: cần cầm ở tay phải, chếch ra ngoài bên phải.
+      startX = 12;
+      endX = 26;
+    } else if (this.dir === 3) {
+      // Quay lên (nhìn lưng): chéo từ hông trái sang vai phải.
+      startX = -7;
+      endX = 9;
+      startY = -22;
+      endY = -56;
+    }
+    // dir 0 (nhìn trước) dùng cần chếch ra ngoài bên phải đã đặt ở trên.
+
+    // Handle / grip (phần tay cầm ở hông)
+    rodGfx.lineStyle(3, 0x1e293b, 1);
+    rodGfx.lineBetween(startX, startY, startX + (endX - startX) * 0.25, startY + (endY - startY) * 0.25);
+
+    // Rod shaft
+    rodGfx.lineStyle(2, vis.body, 1);
+    rodGfx.lineBetween(startX + (endX - startX) * 0.25, startY + (endY - startY) * 0.25, endX, endY);
+
+    // Guide thread wrapping
+    const rdx = endX - startX;
+    const rdy = endY - startY;
+    const rlen = Math.hypot(rdx, rdy) || 1;
+    const rnx = -rdy / rlen;
+    const rny = rdx / rlen;
+    rodGfx.lineStyle(1.2, vis.wrap, 0.9);
+    for (const p of [0.5, 0.75]) {
+      const gx = startX + rdx * p;
+      const gy = startY + rdy * p;
+      rodGfx.lineBetween(gx - rnx * 1.4, gy - rny * 1.4, gx + rnx * 1.4, gy + rny * 1.4);
+    }
+
+    // Tip eyelet
+    rodGfx.fillStyle(vis.glow ?? 0xffffff, 1);
+    rodGfx.fillCircle(endX, endY, 1.2);
+
+    // Aura sparkle tween cho enchanted rods
+    if (this.rodTipSparkle && vis.glow !== null) {
+      this.rodTipSparkle.clear();
+      this.rodTipSparkle.setPosition(endX, endY);
+      this.rodTipSparkle.fillStyle(vis.glow, 0.9);
+      this.rodTipSparkle.fillCircle(0, 0, 3.5);
+      this.rodTipSparkle.fillStyle(0xffffff, 1);
+      this.rodTipSparkle.fillCircle(0, 0, 1.4);
+      if (!useUi.getState().reducedMotion && this.rodTweens.length === 0) {
+        const tw = this.scene.tweens.add({
+          targets: this.rodTipSparkle,
+          scaleX: 1.6,
+          scaleY: 1.6,
+          alpha: 0.35,
+          yoyo: true,
+          repeat: -1,
+          duration: 650,
+          ease: 'Sine.easeInOut',
+        });
+        this.rodTweens.push(tw);
+      }
     }
   }
 
   updateEquippedSwordEffect() {
     this.clearSwordEffects();
+    // Task 48 — the LPC pack art carries the weapon itself (sheathed carry on the walk atlas,
+    // drawn into the hands on the combat atlas). The legacy procedural slung sword on top of that
+    // double-rendered the weapon and stayed glued to the back while the pack swung, so LPC
+    // avatars never draw it — one look, one weapon, in exactly one place.
+    if (this.isLpc) return;
+    const swordId = this.appearance.sword;
+    const isFishing = this.isFishing || Boolean(this.appearance.isFishing);
+    if (!swordId || isFishing) return;
+
+    this.swordGlowContainer = this.scene.add.container(0, this.boatSeatOffsetY);
+    this.container.add(this.swordGlowContainer);
+
+    this.swordGfx = this.scene.add.graphics();
+    this.swordGlowContainer.add(this.swordGfx);
+
+    const normId = normalizeSwordId(swordId);
+    const vis = SWORD_VISUALS[normId] ?? SWORD_VISUALS.sword_training!;
+    if (vis.glow !== null) {
+      this.swordTipSparkle = this.scene.add.graphics();
+      this.swordGlowContainer.add(this.swordTipSparkle);
+    }
+
+    this.lastSwordDir = -1;
+    this.updateSwordFacing();
+  }
+
+  updateSwordFacing() {
+    if (!this.swordGlowContainer || !this.swordGfx) return;
+    // Task 52 — fishing, boating, toilet sitting and driving all tuck the weapon: its procedural
+    // glow hides with the blade (previously only driving/fishing hid it).
+    if (this.weaponsTucked()) {
+      this.swordGlowContainer.setVisible(false);
+      return;
+    }
+    this.swordGlowContainer.setVisible(true);
+
+    // Z-Order:
+    // Khi dir === 3 (nhìn lưng): kiếm vác sau lưng nằm TRÊN sprite
+    // Khi dir !== 3 (nhìn trước dir=0 hoặc bên hông dir=1,2): kiếm nằm SAU sprite (depth dưới)
+    if (this.dir === 3) {
+      this.container.bringToTop(this.swordGlowContainer);
+      this.container.bringToTop(this.label);
+    } else {
+      this.container.sendToBack(this.swordGlowContainer);
+      this.container.sendToBack(this.shadow);
+    }
+
+    if (this.lastSwordDir === this.dir) return;
+    this.lastSwordDir = this.dir;
+
+    const swordId = this.appearance.sword;
+    if (!swordId) return;
+    const normId = normalizeSwordId(swordId);
+    const vis = SWORD_VISUALS[normId] ?? SWORD_VISUALS.sword_training!;
+
+    const gfx = this.swordGfx;
+    gfx.clear();
+
+    // Task 68x (nghi.an b) — anchor the slung sword to the ACTUAL body height. The constants below
+    // were tuned for the classic 56px chibi; the HD-chibi renderer shares this code path with a
+    // much taller sprite, which yanked the whole scabbard down next to the FEET (t68x-guard.png:
+    // the blade lying on the floor beside the player, and on every OTHER player too — every
+    // avatar container shares this one drawing). Scale the whole geometry by the displayed body
+    // height so the hilt rides the shoulder and the scabbard tip rides the hip on every renderer,
+    // every container, with any container scale/flip.
+    const bodyScale = Math.max(1, (this.sprite.displayHeight || AV_H * AV_SCALE) / (AV_H * AV_SCALE));
+
+    // Hình học kiếm vác chéo lưng:
+    // Chóp bao kiếm ở hông (startX, startY), chuôi kiếm qua vai đối diện (endX, endY)
+    let startX = -8 * bodyScale;
+    let endX = 8 * bodyScale;
+    const startY = -24 * bodyScale;
+    const endY = -52 * bodyScale;
+
+    if (this.dir === 1) {
+      // Quay trái: lưng ở bên phải
+      startX = 5;
+      endX = -3;
+    } else if (this.dir === 2) {
+      // Quay phải: lưng ở bên trái
+      startX = -5 * bodyScale;
+      endX = 3 * bodyScale;
+    } else if (this.dir === 3) {
+      // Quay lên (nhìn lưng): chéo từ hông trái lên vai phải
+      startX = -8 * bodyScale;
+      endX = 8 * bodyScale;
+    } else {
+      // Quay xuống (nhìn trước): nằm sau lưng, chuôi kiếm và tua rua nhô qua vai phải
+      startX = -8 * bodyScale;
+      endX = 8 * bodyScale;
+    }
+
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+
+    // 1. Thân bao kiếm (scabbard)
+    const mouthX = startX + dx * 0.74;
+    const mouthY = startY + dy * 0.74;
+    gfx.lineStyle(3.2 * bodyScale, vis.scabbard, 1);
+    gfx.lineBetween(startX, startY, mouthX, mouthY);
+
+    // 2. Viền kim loại bao kiếm (scabbard trim)
+    gfx.lineStyle(3.2 * bodyScale, vis.trim, 1);
+    gfx.lineBetween(startX, startY, startX + dx * 0.12, startY + dy * 0.12);
+    gfx.lineBetween(mouthX - dx * 0.08, mouthY - dy * 0.08, mouthX, mouthY);
+
+    // 3. Đốc kiếm (crossguard - thanh ngang chắn tay ở miệng bao)
+    gfx.lineStyle(2 * bodyScale, vis.guard, 1);
+    gfx.lineBetween(
+      mouthX - nx * 3.5 * bodyScale,
+      mouthY - ny * 3.5 * bodyScale,
+      mouthX + nx * 3.5 * bodyScale,
+      mouthY + ny * 3.5 * bodyScale,
+    );
+
+    // 4. Chuôi kiếm (hilt / grip)
+    const pommelX = endX;
+    const pommelY = endY;
+    gfx.lineStyle(2.2 * bodyScale, vis.hilt, 1);
+    gfx.lineBetween(mouthX, mouthY, pommelX, pommelY);
+
+    // 5. Núm chuôi (pommel)
+    gfx.fillStyle(vis.pommel, 1);
+    gfx.fillCircle(pommelX, pommelY, 1.8 * bodyScale);
+
+    // 6. Tua rua kiếm hiệp (silk tassel rủ xuống từ chuôi)
+    const tasselSign = this.dir === 1 ? -1 : 1;
+    gfx.lineStyle(1.4 * bodyScale, vis.tassel, 0.95);
+    gfx.lineBetween(pommelX, pommelY, pommelX + tasselSign * 2 * bodyScale, pommelY + 6 * bodyScale);
+    gfx.lineBetween(
+      pommelX + tasselSign * 2 * bodyScale,
+      pommelY + 6 * bodyScale,
+      pommelX + tasselSign * 2.5 * bodyScale,
+      pommelY + 11 * bodyScale,
+    );
+
+    // 7. Hiệu ứng kiếm phát sáng (magic aura / sparkle)
+    if (this.swordTipSparkle && vis.glow !== null) {
+      this.swordTipSparkle.clear();
+      this.swordTipSparkle.setPosition(mouthX, mouthY);
+      this.swordTipSparkle.fillStyle(vis.glow, 0.9);
+      this.swordTipSparkle.fillCircle(0, 0, 3.5 * bodyScale);
+      this.swordTipSparkle.fillStyle(0xffffff, 1);
+      this.swordTipSparkle.fillCircle(0, 0, 1.4 * bodyScale);
+      if (!useUi.getState().reducedMotion && this.swordTweens.length === 0) {
+        const tw = this.scene.tweens.add({
+          targets: this.swordTipSparkle,
+          scaleX: 1.5,
+          scaleY: 1.5,
+          alpha: 0.35,
+          yoyo: true,
+          repeat: -1,
+          duration: 700,
+          ease: 'Sine.easeInOut',
+        });
+        this.swordTweens.push(tw);
+      }
+    }
   }
 
   updateBackFacing() {
@@ -1165,9 +1802,7 @@ export class Avatar {
     const relY = riding ? -34 : this.sprite ? this.sprite.y + 4 : this.baseSpriteY + 4;
     this.backGlowContainer.setPosition(relX, relY);
 
-    for (const fx of this.facingDependentBackEffects) {
-      fx.obj.x = isLeft ? -fx.baseRelX : fx.baseRelX;
-    }
+    if (this.flatWingFx) this.flatWingFx.visible = !isLeft && !isRight;
 
     // Dynamic wing flap sprites and animations based on facing direction
     const rawBack = this.appearance.back;
@@ -1275,23 +1910,58 @@ export class Avatar {
 
     if (this.dir === 3) {
       this.container.bringToTop(this.backGlowContainer);
+    } else {
+      this.container.sendToBack(this.backGlowContainer);
+    }
+    if (this.fxBehind) this.container.sendToBack(this.fxBehind);
+    if (this.fxFront) this.container.bringToTop(this.fxFront);
+    this.container.sendToBack(this.shadow);
+    if (this.dir === 3 || this.fxFront) {
       if (this.status) this.container.bringToTop(this.status);
       if (this.bubble) this.container.bringToTop(this.bubble);
       if (this.emote) this.container.bringToTop(this.emote);
       this.container.bringToTop(this.label);
-    } else {
-      this.container.sendToBack(this.backGlowContainer);
-      this.container.sendToBack(this.shadow);
+    }
+    this.placeBodyFx();
+  }
+
+  /** Registers an effect at a body-space point; {@link placeBodyFx} owns its x/y from now on. */
+  private attachBodyFx(
+    obj: Phaser.GameObjects.Graphics | Phaser.GameObjects.Image,
+    at: (time: number) => BodyPoint,
+  ) {
+    this.fxBehind ??= this.scene.add.container(0, 0);
+    this.fxFront ??= this.scene.add.container(0, 0);
+    this.container.add(this.fxBehind);
+    this.container.add(this.fxFront);
+    this.bodyFx.push({ obj, at, front: null });
+  }
+
+  /** Projects every body-space effect for the current facing, in front of or behind the sprite. */
+  private placeBodyFx(time = 0) {
+    if (!this.fxBehind || !this.fxFront || !this.backGlowContainer) return;
+    const clock = useUi.getState().reducedMotion ? 0 : time;
+    for (const layer of [this.fxBehind, this.fxFront]) {
+      layer.setPosition?.(this.sprite.x, this.backGlowContainer.y);
+      layer.setRotation?.(this.sprite.rotation);
+      layer.setVisible?.(this.backGlowContainer.visible !== false);
+    }
+    for (const fx of this.bodyFx) {
+      const p = projectBodyPoint(fx.at(clock), this.dir);
+      fx.obj.x = p.x;
+      fx.obj.y = p.y;
+      const front = p.depth > 0;
+      if (front === fx.front) continue;
+      fx.front = front;
+      (front ? this.fxFront : this.fxBehind).add(fx.obj as unknown as Phaser.GameObjects.GameObject);
     }
   }
 
   updateEquippedBackEffect() {
     this.clearBackEffects();
     const rawBack = this.appearance.back;
-    const rawHat = this.appearance.hat;
     const rawFace = this.appearance.face;
     const backKind = rawBack ? rawBack.split(':')[0] : null;
-    const hatKind = rawHat ? rawHat.split(':')[0] : null;
     const faceKind = rawFace ? rawFace.split(':')[0] : null;
 
     const isWing =
@@ -1302,10 +1972,13 @@ export class Avatar {
     this.hasWings = Boolean(isWing);
 
     const hasBackEffect = isWing || backKind === 'sparkle_aura' || backKind === 'magic_orb';
-    const hasHatEffect = hatKind === 'diamond_crown';
+    // Any top-tier (Legendary/Defiant/Sovereign) piece the character wears radiates in the world:
+    // a crown, wings, an Abyssal rod, a Frost sword… The material palette follows the tier.
+    const charPrestigeTier = getHighestPrestigeTier(this.appearance);
+    const hasPrestigeAura = charPrestigeTier !== null;
     const hasFaceEffect = faceKind === 'starlight_pin';
 
-    if (!hasBackEffect && !hasHatEffect && !hasFaceEffect) return;
+    if (!hasBackEffect && !hasPrestigeAura && !hasFaceEffect) return;
 
     this.backGlowContainer = this.scene.add.container(0, 0);
     this.container.add(this.backGlowContainer);
@@ -1322,39 +1995,49 @@ export class Avatar {
 
     // Helper: Add shimmering diamond sparkle star using shared batched texture (1 WebGL draw call across all players)
     const addSparkleStar = (
-      parent: Phaser.GameObjects.Container,
-      relX: number,
-      relY: number,
+      at: BodyPoint | ((time: number) => BodyPoint),
       color: number,
       size: number,
       delayMs: number,
       duration = 650,
     ) => {
-      const targetParent =
-        parent === this.backGlowContainer && this.backDecorContainer ? this.backDecorContainer : parent;
-      const initialX = this.dir === 1 ? -relX : relX;
       let spk: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
       if (hasBatchedVfx) {
-        const img = this.scene.add.image(initialX, relY, 'vfx:sparkle_star');
-        img.setBlendMode(Phaser.BlendModes.ADD);
-        img.setTint(color);
-        img.setScale(size / 4.5);
-        spk = img;
+        spk = this.scene.add
+          .image(0, 0, 'vfx:sparkle_star')
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setTint(color)
+          .setScale(size / 4.5);
       } else {
         const g = this.scene.add.graphics();
-        g.x = initialX;
-        g.y = relY;
         g.setBlendMode(Phaser.BlendModes.ADD);
+
+        // Light ray flares
         g.lineStyle(1.6, color, 0.9);
         g.lineBetween(-size * 1.6, 0, size * 1.6, 0);
         g.lineBetween(0, -size * 1.6, 0, size * 1.6);
+
+        // Diamond core
         g.fillStyle(color, 1);
-        g.fillCircle(0, 0, Math.max(1, size * 0.55));
+        g.beginPath();
+        g.moveTo(0, -size);
+        g.lineTo(size * 0.35, -size * 0.35);
+        g.lineTo(size, 0);
+        g.lineTo(size * 0.35, size * 0.35);
+        g.lineTo(0, size);
+        g.lineTo(-size * 0.35, size * 0.35);
+        g.lineTo(-size, 0);
+        g.lineTo(-size * 0.35, -size * 0.35);
+        g.closePath();
+        g.fillPath();
+
+        // White hot center
+        g.fillStyle(0xffffff, 1);
+        g.fillCircle(0, 0, Math.max(1, size * 0.32));
         spk = g;
       }
 
-      targetParent.add(spk);
-      this.facingDependentBackEffects.push({ obj: spk, baseRelX: relX });
+      this.attachBodyFx(spk, typeof at === 'function' ? at : () => at);
 
       if (!reducedMotion) {
         const baseScale = hasBatchedVfx ? size / 4.5 : 1;
@@ -1376,7 +2059,12 @@ export class Avatar {
       return spk;
     };
 
-    // Helper: Rising ethereal energy motes using shared batched texture
+    /** `x` as seen from the front; wings sweep back, so in profile their tips trail the shoulders. */
+    const wingTip = (x: number, y: number): BodyPoint => ({ side: -x, front: -Math.abs(x) * 0.55, y });
+    /** Crown of the head measured from the effect layers' origin (4px under the sprite centre). */
+    const crownY = this.headTopY - this.baseSpriteY - 4;
+
+    // Helper: Rising ethereal energy motes / dust drifting upward into the sky
     const addAscendingMotes = (
       parent: Phaser.GameObjects.Container,
       colors: number[],
@@ -1430,20 +2118,20 @@ export class Avatar {
       // 🪽 Angel Wings: Pure sparkling celestial diamond flares & ascending gold dust motes
       addAscendingMotes(this.backGlowContainer, [0xfde047, 0xffffff, 0xfef08a], 6, 24, 30);
 
-      addSparkleStar(this.backGlowContainer, -26, -14, 0xffffff, 4.8, 0);
-      addSparkleStar(this.backGlowContainer, 26, -14, 0xffffff, 4.8, 200);
-      addSparkleStar(this.backGlowContainer, -28, 4, 0xfde047, 4.2, 400);
-      addSparkleStar(this.backGlowContainer, 28, 4, 0xfde047, 4.2, 600);
-      addSparkleStar(this.backGlowContainer, -18, 18, 0xffffff, 3.5, 800);
-      addSparkleStar(this.backGlowContainer, 18, 18, 0xffffff, 3.5, 1000);
+      addSparkleStar(wingTip(-26, -14), 0xffffff, 4.8, 0);
+      addSparkleStar(wingTip(26, -14), 0xffffff, 4.8, 200);
+      addSparkleStar(wingTip(-28, 4), 0xfde047, 4.2, 400);
+      addSparkleStar(wingTip(28, 4), 0xfde047, 4.2, 600);
+      addSparkleStar(wingTip(-18, 18), 0xffffff, 3.5, 800);
+      addSparkleStar(wingTip(18, 18), 0xffffff, 3.5, 1000);
     } else if (backKind === 'wings_fairy') {
       // 🧚 Fairy Wings: Pure sparkling pastel stars & floating fairy dust motes
       addAscendingMotes(this.backGlowContainer, [0x67e8f9, 0xf472b6, 0xfef08a, 0xa7f3d0], 8, 24, 28);
 
-      addSparkleStar(this.backGlowContainer, -24, -12, 0x67e8f9, 4.4, 0);
-      addSparkleStar(this.backGlowContainer, 24, -12, 0xf472b6, 4.4, 250);
-      addSparkleStar(this.backGlowContainer, -22, 14, 0xfef08a, 3.8, 500);
-      addSparkleStar(this.backGlowContainer, 22, 14, 0xa7f3d0, 3.8, 750);
+      addSparkleStar(wingTip(-24, -12), 0x67e8f9, 4.4, 0);
+      addSparkleStar(wingTip(24, -12), 0xf472b6, 4.4, 250);
+      addSparkleStar(wingTip(-22, 14), 0xfef08a, 3.8, 500);
+      addSparkleStar(wingTip(22, 14), 0xa7f3d0, 3.8, 750);
     } else if (backKind === 'wings_cyber') {
       // ⚡ Cyber Wings: Crackling high-voltage digital arc sparks & neon cyber glints
       const sparks = this.scene.add.graphics();
@@ -1455,6 +2143,7 @@ export class Avatar {
       sparks.lineBetween(-20, 12, -28, 18);
       sparks.lineBetween(20, 12, 28, 18);
       this.backGlowContainer.add(sparks);
+      this.flatWingFx = sparks;
 
       if (!reducedMotion) {
         this.backTweens.push(
@@ -1471,124 +2160,587 @@ export class Avatar {
 
       addAscendingMotes(this.backGlowContainer, [0x22d3ee, 0xf97316, 0xffffff], 6, 22, 26);
 
-      addSparkleStar(this.backGlowContainer, -26, -10, 0x22d3ee, 4.5, 0, 350);
-      addSparkleStar(this.backGlowContainer, 26, -10, 0x22d3ee, 4.5, 150, 350);
-      addSparkleStar(this.backGlowContainer, -22, 16, 0xf97316, 4.0, 300, 350);
-      addSparkleStar(this.backGlowContainer, 22, 16, 0xf97316, 4.0, 450, 350);
+      addSparkleStar(wingTip(-26, -10), 0x22d3ee, 4.5, 0, 350);
+      addSparkleStar(wingTip(26, -10), 0x22d3ee, 4.5, 150, 350);
+      addSparkleStar(wingTip(-22, 16), 0xf97316, 4.0, 300, 350);
+      addSparkleStar(wingTip(22, 16), 0xf97316, 4.0, 450, 350);
     } else if (backKind === 'wings_demon') {
       // 🦇 Demon Wings: Pure hellfire rising embers & dark void diamond stars
       addAscendingMotes(this.backGlowContainer, [0xfb923c, 0xef4444, 0xc084fc, 0xf43f5e], 8, 26, 32);
 
-      addSparkleStar(this.backGlowContainer, -26, -14, 0xc084fc, 4.6, 0);
-      addSparkleStar(this.backGlowContainer, 26, -14, 0xc084fc, 4.6, 200);
-      addSparkleStar(this.backGlowContainer, -28, 8, 0xef4444, 4.2, 400);
-      addSparkleStar(this.backGlowContainer, 28, 8, 0xef4444, 4.2, 600);
+      addSparkleStar(wingTip(-26, -14), 0xc084fc, 4.6, 0);
+      addSparkleStar(wingTip(26, -14), 0xc084fc, 4.6, 200);
+      addSparkleStar(wingTip(-28, 8), 0xef4444, 4.2, 400);
+      addSparkleStar(wingTip(28, 8), 0xef4444, 4.2, 600);
     } else if (backKind === 'sparkle_aura') {
       // ✨ Sparkle Aura: Pure twinkling stars cluster & drifting starlight dust
       addAscendingMotes(this.backGlowContainer, [0xffffff, 0xfde047, 0x38bdf8], 6, 22, 28);
 
-      const starOffsets = [
-        { x: -16, y: -22, c: 0xffffff, s: 4.8, d: 0 },
-        { x: 18, y: -20, c: 0xfde047, s: 4.5, d: 220 },
-        { x: -22, y: -6, c: 0x38bdf8, s: 4.2, d: 440 },
-        { x: 22, y: -4, c: 0xf472b6, s: 4.2, d: 660 },
-        { x: -14, y: 14, c: 0xfef08a, s: 3.8, d: 880 },
-        { x: 14, y: 16, c: 0xffffff, s: 3.8, d: 1100 },
+      // Six stars circling the body, so they pass behind the back and in front of the chest.
+      const stars = [
+        { y: -20, c: 0xffffff, s: 4.8 },
+        { y: -4, c: 0xfde047, s: 4.5 },
+        { y: 12, c: 0x38bdf8, s: 4.2 },
+        { y: -14, c: 0xf472b6, s: 4.2 },
+        { y: 2, c: 0xfef08a, s: 3.8 },
+        { y: 16, c: 0xffffff, s: 3.8 },
       ];
-      for (const st of starOffsets) {
-        addSparkleStar(this.backGlowContainer, st.x, st.y, st.c, st.s, st.d, 650);
-      }
+      stars.forEach((st, i) => {
+        const angle = (i / stars.length) * Math.PI * 2 + 0.5;
+        addSparkleStar((t) => ringPoint(23, angle + t * 0.0005, st.y), st.c, st.s, i * 220, 650);
+      });
     } else if (backKind === 'magic_orb') {
-      // 🔮 Magic Orb: Hovering luminescent crystal node & bioluminescent fireflies
-      const orbGroup = this.scene.add.container(-14, -14);
-      this.backGlowContainer.add(orbGroup);
-      this.facingDependentBackEffects.push({ obj: orbGroup, baseRelX: -14 });
+      // 🔮 Magic Orb: hovers behind the right shoulder; fireflies circle the whole body.
+      const orb = this.scene.add.image(0, 0, ensureOrbTexture(this.scene)).setScale(1 / ORB_TEXTURE_SCALE);
+      this.attachBodyFx(orb, (t) => ({ side: 19, front: -13, y: -16 + Math.sin(t * 0.0026) * 2.5 }));
+      const firefly = ensureFireflyTexture(this.scene);
+      for (let i = 0; i < 4; i++) {
+        const fly = this.scene.add.image(0, 0, firefly).setScale(1 / ORB_TEXTURE_SCALE);
+        const angle = (i / 4) * Math.PI * 2 + 0.7;
+        const height = [-22, -2, 10, -12][i]!;
+        this.attachBodyFx(fly, (t) =>
+          ringPoint(21, angle + t * 0.0009, height + Math.sin(t * 0.002 + i * 1.7) * 3),
+        );
+      }
+    }
 
-      addSparkleStar(orbGroup, 0, 0, 0xc084fc, 4.5, 0, 700);
-
-      if (!reducedMotion) {
+    // --- PRESTIGE AURA: top-tier equipment radiates its material palette in the world ---
+    if (charPrestigeTier) {
+      const aura = PRESTIGE_WORLD_AURA[charPrestigeTier];
+      // Layered breathing halo in the material's colours, painted additively over the crown.
+      aura.halo.forEach((color, i) => {
+        const ring = this.scene.add.graphics();
+        ring.setBlendMode(Phaser.BlendModes.ADD);
+        ring.fillStyle(color, 0.2 - i * 0.045);
+        ring.fillEllipse(0, 0, 32 - i * 6, 17 - i * 3.4);
+        this.attachBodyFx(ring, () => ({ side: 0, front: 0, y: crownY - 2 }));
+        if (reducedMotion) return;
         this.backTweens.push(
           this.scene.tweens.add({
-            targets: orbGroup,
-            y: -19,
-            duration: 1200,
+            targets: ring,
+            alpha: { from: 0.45, to: 1 },
+            scaleX: { from: 0.94, to: 1.07 },
+            scaleY: { from: 0.94, to: 1.07 },
             yoyo: true,
             repeat: -1,
+            duration: 1500 + i * 340,
+            delay: i * 190,
             ease: 'Sine.easeInOut',
           }),
         );
-      }
+      });
 
-      // Bioluminescent fireflies
-      for (let i = 0; i < 4; i++) {
-        const ff = this.scene.add.graphics();
-        ff.setBlendMode(Phaser.BlendModes.ADD);
-        ff.fillStyle(0xbef264, 0.95);
-        ff.fillCircle(0, 0, 2.2);
-        ff.fillStyle(0xffffff, 1);
-        ff.fillCircle(0, 0, 1);
-        const ang = (i / 4) * Math.PI * 2;
-        const fx = Math.cos(ang) * 16;
-        const fy = Math.sin(ang) * 16;
-        ff.x = fx;
-        ff.y = fy;
-        orbGroup.add(ff);
-
-        if (!reducedMotion) {
-          this.backTweens.push(
-            this.scene.tweens.add({
-              targets: ff,
-              x: Math.cos(ang + Math.PI * 0.5) * 18,
-              y: Math.sin(ang + Math.PI * 0.5) * 18,
-              yoyo: true,
-              repeat: -1,
-              duration: 900 + i * 200,
-              ease: 'Sine.easeInOut',
-            }),
-          );
-        }
+      // Diamond sparkles circling the crown: three for Legendary/Defiant, five from Sovereign up.
+      const count = charPrestigeTier === 'legendary' || charPrestigeTier === 'defiant' ? 3 : 5;
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2;
+        addSparkleStar(
+          (t) => ringPoint(15, angle + t * 0.0006, crownY + (i % 2 ? -1 : -6)),
+          aura.sparks[i % aura.sparks.length]!,
+          Math.max(2.6, 5.2 - i * 0.5),
+          i * 260,
+          720 + i * 90,
+        );
       }
     }
 
-    // --- HAT ACCESSORY: Diamond Crown Flare (anchored relative to backGlowContainer at y ≈ -24) ---
-    if (hasHatEffect) {
-      const crownY = -27;
-      addSparkleStar(this.backGlowContainer, 0, crownY, 0x67e8f9, 4.8, 0, 800);
-      addSparkleStar(this.backGlowContainer, -8, crownY + 4, 0xffffff, 3.5, 300, 700);
-      addSparkleStar(this.backGlowContainer, 8, crownY + 4, 0xffffff, 3.5, 600, 700);
-    }
-
-    // --- FACE ACCESSORY: Starlight Pin Twinkle (anchored near temple) ---
     if (hasFaceEffect) {
-      const pinX = 7;
-      const pinY = -12;
-      addSparkleStar(this.backGlowContainer, pinX, pinY, 0xfde047, 3.4, 150, 750);
+      // Pinned in the hair above the left eye, so it hides when that side faces away.
+      addSparkleStar({ side: -7, front: 6, y: crownY + 9 }, 0xfde047, 3.6, 150, 750);
     }
 
     this.updateBackFacing();
   }
 
+  private spawnFlightSparkle() {
+    if (!this.scene?.sys || !this.scene?.sys.displayList || !this.scene.scene?.isActive?.()) return;
+    if (typeof this.scene.add?.graphics !== 'function' || !this.scene.tweens?.add) return;
+
+    const rawBack = this.appearance.back;
+    const backKind = rawBack ? rawBack.split(':')[0] : 'wings_fairy';
+
+    let color = 0x67e8f9;
+    if (backKind === 'wings_angel') {
+      color = Math.random() < 0.5 ? 0xfde047 : 0xffffff;
+    } else if (backKind === 'wings_fairy') {
+      const palette = [0x67e8f9, 0xf472b6, 0xfef08a, 0xa7f3d0];
+      color = palette[Math.floor(Math.random() * palette.length)]!;
+    } else if (backKind === 'wings_cyber') {
+      color = Math.random() < 0.5 ? 0x22d3ee : 0xf97316;
+    } else if (backKind === 'wings_demon') {
+      color = Math.random() < 0.5 ? 0xef4444 : 0xc084fc;
+    }
+
+    const spreadX = Math.random() * 10 - 5;
+    let spawnX = this.container.x + spreadX;
+    let spawnY = this.container.y + this.flightHoverY - 4;
+    if (this.dir === 1) spawnX += 10;
+    else if (this.dir === 2) spawnX -= 10;
+    else if (this.dir === 0) spawnY -= 8;
+    else if (this.dir === 3) spawnY += 8;
+
+    const sparkle = this.scene.add.graphics();
+    sparkle.setBlendMode?.(Phaser.BlendModes.ADD);
+    sparkle.fillStyle(color, 0.85);
+    sparkle.fillRect(-1.5, -1.5, 3, 3);
+    sparkle.fillStyle(0xffffff, 0.95);
+    sparkle.fillRect(-0.75, -0.75, 1.5, 1.5);
+    sparkle.setPosition(spawnX, spawnY);
+    sparkle.setDepth?.((this.container?.depth ?? 0) - 1);
+
+    this.scene.tweens.add({
+      targets: sparkle,
+      scaleX: 1.6,
+      scaleY: 1.6,
+      alpha: 0,
+      y: spawnY + (this.dir === 3 ? 10 : -4),
+      duration: 320,
+      ease: 'Quad.easeOut',
+      onComplete: () => sparkle.destroy(),
+    });
+  }
+
+  /** Task 52 — when nothing is equipped, every weapon glow/sparkle/aura is destroyed at once. */
+  private purgeUnarmedWeaponFx(): void {
+    if (this.appearance.lpc?.weapon || this.appearance.sword) return;
+    this.clearSwordEffects();
+    if (this.staffGlow) {
+      this.staffGlow.destroy();
+      this.staffGlow = null;
+    }
+  }
+
   setAppearance(a: Appearance) {
-    this.appearance = a;
-    this.updateHeldFish();
+    const wasFishing = this.isFishing;
+    if (a.isFishing !== undefined) {
+      this.isFishing = Boolean(a.isFishing);
+    }
+    if (wasFishing && !this.isFishing && this.isLpc) {
+      this.sprite.off(Phaser.Animations.Events.ANIMATION_COMPLETE, this.onCastComplete);
+      this.fishingPhase = 'ready';
+      this.sprite.setTexture(this.texKey);
+    }
+    if (a.heldFish !== undefined) {
+      this.heldFish = a.heldFish;
+    }
+    this.appearance = {
+      ...a,
+      isFishing: this.isFishing,
+      heldFish: this.heldFish,
+    };
+    // A new look invalidates any in-flight combo (the weapon art changed); start the chain clean.
+    this.action = null;
+    this.combo.reset();
+    this.animationState = '';
+    // Task 67 — every derivative atlas is keyed from the base texture, so a swapped weapon must
+    // never keep animating an old combat sheet (`combatTexKey` used to survive until the stance
+    // was re-toggled, leaving the OLD weapon stuck in hand for as long as the stance lasted).
+    // Invalidate now, prewarm the fresh bake, and let `updateAnim` fall back to the walk-carry
+    // base sheet (which already shows the new weapon) until the new atlas paint lands.
+    this.combatTexKey = null;
+    this.combatTexFallbackWarned = false;
+    this.paintedCombatKeys.clear();
+    this.combatPaintChecks = 0;
+    const feet = avatarFeetOffset(this.appearance);
+    this.syncSkinColor();
+    if (feet !== this.feetOffset) {
+      this.feetOffset = feet;
+      this.baseSpriteY = -feet / 2 - 3;
+      if (this.sprite.setY) this.sprite.setY(this.baseSpriteY);
+      else this.sprite.y = this.baseSpriteY;
+      this.baseLabelY = this.restLabelY();
+      this.placeLabel();
+    }
     this.updateEquippedRodEffect();
+    this.updateHeldFish();
     this.updateEquippedSwordEffect();
+    // Task 52 — an unarmed look carries zero weapon FX: purge the last glow/sparkle immediately.
+    this.purgeUnarmedWeaponFx();
     this.updateEquippedBackEffect();
-    const key = ensureAvatarTexture(this.scene, a);
+    const key = ensureAvatarTexture(this.scene, this.appearance);
     this.updateHeldFishFacing();
     this.updateBackFacing();
-    if (key === this.texKey) return;
+    this.updateRodFacing();
+    this.updateSwordFacing();
+    const keyChanged = key !== this.texKey;
     this.texKey = key;
-    this.sprite.setTexture(key, this.dir * 3);
-    this.updateAnim(true);
+    // Task 67 — AFTER the base texture re-cache (a prewarm before this point would rebuild the
+    // combat atlas from the STALE base key and keep the old weapon art: the exact bug where a
+    // swapped weapon stayed stuck on hand while a stance/session stayed open). Invalidate +
+    // prewarm from the fresh key; the swing/stance steps below then read the new weapon.
+    this.combatTexKey = null;
+    this.combatTexFallbackWarned = false;
+    if (keyChanged && this.combat) void this.ensureCombatTexture();
+    if (keyChanged && !this.usesAuthenticRod()) this.sprite.setTexture(key, this.standFrame());
+    if (keyChanged || wasFishing !== this.isFishing) this.updateAnim(true);
   }
 
   setFacing(d: number) {
     this.animationState = '';
     this.dir = d;
     this.moving = false;
-    this.sprite.stop();
-    this.sprite.setFrame(d * 3);
+    this.updateAnim(true);
+  }
+
+  /**
+   * Toggles the squat posture. Both renderers have a dedicated crouch source for the current facing,
+   * so a seated avatar needs no per-direction special casing at the call site: direction 0 reads the
+   * front-facing squat, 1/2 the west/east profile and 3 the back.
+   */
+  setSitting(sitting: boolean) {
+    if (this.sitting === sitting) return;
+    this.sitting = sitting;
+    this.updateAnim(true);
+  }
+
+  /** True while the crouched on-the-spot defecation channel is running. */
+  get isPooping(): boolean {
+    return this.poopChannel !== null;
+  }
+
+  /**
+   * Starts the crouched channel (`setSitting` reads the squat pose). Returns false while mounted,
+   * fishing or already busy — the caller must not arm a second timer.
+   */
+  beginPoopChannel(): boolean {
+    if (this.poopChannel || this.vehicle || this.isFishing) return false;
+    this.poopChannel = { elapsed: 0, duration: SPOT_POOP_CHANNEL_MS };
+    this.setSitting(true);
+    // Task 59 — when the channel starts while already seated (e.g. Ctrl-squat first), setSitting
+    // no-ops; force the pose refresh so the street squat replaces the chair column instantly.
+    this.updateAnim(true);
+    return true;
+  }
+
+  /** Advances the channel; reports `completed` once the full 1.5s has elapsed. */
+  advancePoopChannel(dtMs: number): 'active' | 'completed' {
+    if (!this.poopChannel) return 'active';
+    this.poopChannel.elapsed += Number.isFinite(dtMs) ? Math.max(0, dtMs) : 0;
+    return this.poopChannel.elapsed >= this.poopChannel.duration ? 'completed' : 'active';
+  }
+
+  /** Ends the channel and stands back up (completion or interruption both call this). */
+  endPoopChannel(): void {
+    if (!this.poopChannel) return;
+    this.poopChannel = null;
+    this.poopBar?.setVisible(false);
+    this.poopBar?.clear();
+    this.setSitting(false);
+  }
+
+  /**
+   * Soiled-pants visual: a brown stain worn on the hips, plus a one-off flush and the shame emote.
+   * The 30% speed debuff itself is applied by `PlayerLayer` (and the authoritative room).
+   */
+  setSoiled(soiled: boolean): void {
+    if (this.soiled === soiled) return;
+    this.soiled = soiled;
+    if (soiled) {
+      this.ensureSoiledStain();
+      this.showEmote('shock');
+      this.sprite.setTint?.(0xd9a066);
+      this.scene.time.delayedCall(700, () => {
+        if (this.sprite.active) this.sprite.clearTint?.();
+      });
+    } else {
+      this.soiledStain?.setVisible(false);
+      if (this.sprite.active) this.sprite.clearTint?.();
+    }
+  }
+
+  private ensureSoiledStain(): void {
+    const tex = ensureSoiledStainTexture(this.scene);
+    if (!this.soiledStain) {
+      this.soiledStain = this.scene.add.image(0, this.baseSpriteY + 8, tex).setOrigin(0.5, 0.5);
+      // Index 2 sits right after the shadow (0) and the body sprite (1).
+      this.container.addAt(this.soiledStain, 2);
+    }
+    this.soiledStain.setTexture(tex).setVisible(true).setAlpha(0.92);
+  }
+
+  /** Keeps the channel bar and the pants stain glued to the body in every facing. */
+  private updatePoopPresentation(time: number): void {
+    if (this.poopChannel) {
+      const width = 30;
+      const height = 4;
+      if (!this.poopBar) {
+        this.poopBar = this.scene.add.graphics();
+        this.container.add(this.poopBar);
+      }
+      const progress = poopChannelProgress(this.poopChannel.elapsed, this.poopChannel.duration);
+      const y = this.baseLabelY + this.boatSeatOffsetY + 9;
+      this.poopBar.setPosition(-width / 2, y).setVisible(true);
+      this.poopBar.clear();
+      this.poopBar.fillStyle(0x1e293b, 0.85).fillRoundedRect(0, 0, width, height, 2);
+      this.poopBar.fillStyle(0xc98a3a, 1).fillRoundedRect(1, 1, (width - 2) * progress, height - 2, 1);
+      this.poopBar.lineStyle(1, 0xfff7d6, 0.85).strokeRoundedRect(0.5, 0.5, width - 1, height - 1, 2);
+      // Straining jitter; on land only, so boat/vehicle positioning stays untouched.
+      if (!this.vehicle) this.sprite.setX(Math.sin(time * 0.045) * 1.2);
+    } else if (!this.vehicle && this.sprite.x !== 0) {
+      this.sprite.setX(0);
+    }
+    if (this.soiledStain?.visible) {
+      const side = this.dir === 1 ? -2 : this.dir === 2 ? 2 : 0;
+      this.soiledStain.setPosition(side, this.baseSpriteY + 8 + this.boatSeatOffsetY);
+    }
+  }
+
+  /** True while the avatar should render the pack's authentic 128px fishing-rod composite. */
+  usesAuthenticRod(): boolean {
+    return Boolean(this.appearance.lpc && this.isFishing);
+  }
+
+  /**
+   * Task 67b — the avatar is riding something with its own seated/driving composite (rowboat
+   * floor seat, motorcycle, bicycle). Every combat input is soft-ignored while this is true:
+   * no drawn stance, no auto-draw, no un-seat, no texture swap.
+   */
+  isRiding(): boolean {
+    return Boolean(this.boatSprite || this.vehicle);
+  }
+
+  /** Draws or sheathes the weapon. Driven by the UI store so the key and the HUD toggle agree. */
+  setCombat(on: boolean) {
+    // Task 67b — a ride (rowboat floor seat, motorcycle, bicycle ...) owns the sprite: combat
+    // input is soft-ignored (never un-seats, never swaps the texture). Sheathing (on=false) is
+    // always allowed so a carried stance can never leak onto the ride.
+    if (on && this.isRiding()) return;
+    if (this.combat === on) return;
+    this.combat = on;
+    if (on) {
+      this.ensureCombatTexture();
+    } else {
+      // Task 45: sheathing cancels any in-flight swing, so the sprite snaps straight back to the
+      // carried (base atlas) posture instead of finishing a slash on the combat atlas.
+      this.action = null;
+      this.combo.reset();
+    }
+    this.animationState = '';
+    this.updateAnim(true);
+  }
+
+  /** `J` / left-click: advance the combo (held weapon, field tool, or bare fists — Task 49). */
+  attack(now: number): boolean {
+    // Task 72 (leader spec) — X is the ONLY combat switch. Attacks no longer auto-draw the weapon:
+    // outside the drawn stance J/K/clicks do nothing, so a stray click can never put the avatar
+    // into combat or hand it a weapon.
+    // Task 67b — riding (boat floor seat, motorcycle, ...): combat input is soft-ignored entirely.
+    if (this.weaponsTucked()) return false;
+    const id = mainHandItemId(this.appearance.lpc, this.appearance.sword);
+    if (!canStrike(this.combat, true)) return false;
+    const profile = weaponProfileFor(id);
+    const hit = this.combo.push(now);
+    this.playAction(profile.combo[hit]!, hit, profile.comboFx[hit]!, profile.twoHanded, id, now);
+    return true;
+  }
+
+  /** `K` / right-click: special (`spellcast` staves, `shoot` bows, spin for swords, jab when bare). */
+  weaponSkill(now: number): boolean {
+    // Task 72 — same X-only contract as `attack`: no auto-draw, no dead-input surprises.
+    // Task 67b — riding: soft-ignore (no stance, no un-seat, no texture swap).
+    if (this.weaponsTucked()) return false;
+    const id = mainHandItemId(this.appearance.lpc, this.appearance.sword);
+    if (!canStrike(this.combat, true)) return false;
+    const profile = weaponProfileFor(id);
+    this.combo.reset();
+    this.playAction(profile.skill, 2, profile.skillFx, profile.twoHanded, id, now);
+    return true;
+  }
+
+  /**
+   * Task 67 — true once the async combat-bake has actually painted pixels for this atlas key.
+   * The bake registers the texture and its animations synchronously but paints over the next
+   * frames, so gating sprite switches on paintedness (with a give-up fallback) avoids flashing
+   * blank combat frames right after a look change while never re-showing an OLD weapon sheet.
+   */
+  private combatTexturePainted(key: string): boolean {
+    if (this.paintedCombatKeys.has(key)) return true;
+    this.combatPaintChecks += 1;
+    if (this.combatPaintChecks > 24) return true; // give up: Task 64 logs a failed paint loudly
+    const tex = this.scene.textures?.get(key) as unknown as {
+      source?: { image?: HTMLCanvasElement }[];
+    } | null;
+    const canvas = tex?.source?.[0]?.image as HTMLCanvasElement | undefined | null;
+    if (!canvas || typeof canvas.getContext !== 'function') return false;
+    try {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return false;
+      // Task 64 wrap + Task 67 painted-gate: sample INSIDE the body band of a baked cell row.
+      // The old rows (0 and height/2) now land on cell boundaries / weapon headroom — both are
+      // transparent in the wrapped layout. Sample the legs, not the new bottom padding.
+      const rowOf = (cellRow: number) =>
+        Math.min(canvas.height - 1, cellRow * LPC_COMBAT_FRAME_H + lpcBodyY(LPC_COMBAT_FRAME_H) + 48);
+      const midCellRow = Math.floor(canvas.height / LPC_COMBAT_FRAME_H / 2);
+      for (const row of [rowOf(0), rowOf(midCellRow)]) {
+        const data = ctx.getImageData(0, Math.min(canvas.height - 1, row), canvas.width, 1).data;
+        for (let i = 3; i < data.length; i += 24)
+          if (data[i]! > 8) {
+            this.paintedCombatKeys.add(key);
+            return true;
+          }
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
+  /** Combat atlas key for this look, built once and reused (`<walk key>#c`). */
+  private ensureCombatTexture(): string | null {
+    if (!this.appearance.lpc || !this.texKey) return null;
+    // Task 64 fallback: the bake wraps its canvas to `min(4096, maxTextureSize)`, but an extremely
+    // constrained renderer (< ~192px) still cannot host the atlas — stay on the plain walk sheet
+    // (avatar visible, never black) instead of showing failed-texture frames.
+    const renderer = this.scene.game.renderer as {
+      maxTextureSize?: number;
+      getMaxTextureSize?: () => number;
+    } | null;
+    const maxTextureSize =
+      (renderer ? (renderer.getMaxTextureSize?.() ?? renderer.maxTextureSize) : null) ?? 8192;
+    const framesPerRow = lpcCombatFramesPerRow(maxTextureSize);
+    if (framesPerRow * LPC_COMBAT_FRAME_W > maxTextureSize) {
+      if (!this.combatTexFallbackWarned) {
+        this.combatTexFallbackWarned = true;
+        console.warn(
+          `[lpc-combat] combat atlas ${framesPerRow * LPC_COMBAT_FRAME_W}px exceeds renderer maxTextureSize ${maxTextureSize}px — combat stays on the plain walk sheet`,
+        );
+      }
+      return null;
+    }
+    this.combatTexKey = ensureLpcCombatTexture(this.scene, this.appearance, `${this.texKey}#c`);
+    return this.combatTexKey;
+  }
+
+  private ensureFishingTexture(): string | null {
+    if (!this.appearance.lpc || !this.texKey) return null;
+    // The pack's rod composite replaces all held gear: fishing needs both hands on the rod, so
+    // the main weapon, the off-hand shield and the tool are all stripped from the composite.
+    this.fishingTexKey = ensureLpcFishingTexture(this.scene, this.appearance, `${this.texKey}#f`);
+    return this.fishingTexKey;
+  }
+
+  /** Task 47/54 — the family combo/skill body animation the equipped weapon actually ships.
+   * Bows only have `shoot`, spears only `thrust`, staves only `spellcast`, many 1H blades never
+   * shipped a `backslash` sheet, and the big weapons (greatswords, war axes, halberds, katana) may
+   * only declare the oversized `slash_oversize`/`thrust_oversize` variants — playing a missing
+   * sheet froze the weapon on a walk frame mid-combo or cropped the blade out of the atlas.
+   */
+  private compatibleSheetFor(weapon: string | null, anim: LpcAnimName): LpcAnimName {
+    // Bare fists (Task 49) ship no catalog entry — the combat atlas always bakes every body sheet.
+    if (!weapon) return anim;
+    // Task 63 — one shared, catalog-audited resolver (see weapon-stance/resolveAttackSheet).
+    return resolveAttackSheet(lpcItemAnimations(weapon), anim);
+  }
+
+  /** Plays one combo/skill animation on the combat atlas and throws its swing FX. */
+  private playAction(
+    anim: LpcAnimName,
+    hit: number,
+    fx: Parameters<typeof emitSwingFx>[1]['kind'],
+    twoHanded: boolean,
+    weapon: string | null,
+    now: number,
+  ) {
+    const key = this.ensureCombatTexture();
+    if (!key) return;
+    // Task 47: resolve the hit to a sheet the weapon ships before playing, so the weapon never
+    // freezes on a walk frame mid-combo.
+    const sheet = this.compatibleSheetFor(weapon, anim);
+    const spec = ANIM_LAYOUT[sheet];
+    // Task 63 — unarmed punches snap (faster scale, shorter floor); armed swings keep the flurry.
+    const speed = weapon ? ACTION_TIME_SCALE : UNARMED_ACTION_SCALE;
+    const durationMs = Math.max(
+      weapon ? 220 : UNARMED_MIN_MS,
+      (spec.order.length / (spec.frameRate * speed)) * 1000,
+    );
+    this.action = { anim: sheet, until: now + durationMs, hit, speed };
+    this.animationState = '';
+    this.updateAnim(true);
+    emitSwingFx(this.scene, {
+      x: this.container.x,
+      y: this.container.y + this.baseSpriteY - 2,
+      dir: this.dir,
+      kind: fx,
+      color: weaponFxColor(weapon ? LPC_SHOP_BY_ID[weapon]?.rarity : null),
+      heavy: hit === 2,
+      radius: twoHanded ? 54 : 40,
+    });
+    // Task 45: each swing carries its own cue. Local-only — `playAction` is only reachable from
+    // `selfAttack`/`selfWeaponSkill` on the local avatar, never from remote interpolation.
+    play(SWING_CUE[fx] ?? 'cave_swing');
+  }
+
+  /** True while a magic staff is the held weapon (drives the upright gem emitter flourish). */
+  private isStaffEquipped(): boolean {
+    return weaponProfileFor(this.appearance.lpc?.weapon ?? null).family === 'staff';
+  }
+
+  /** Upright staves carry a glowing gem at the tip — drawn as a pulsing halo on the container. */
+  private updateStaffGlow(time: number) {
+    // Task 52 — tucked states (fishing/boating/seated/driving) hide the staff aura with the staff.
+    const show = !this.weaponsTucked() && this.isStaffEquipped();
+    if (!show) {
+      this.staffGlow?.setVisible(false);
+      return;
+    }
+    if (!this.staffGlow) {
+      this.staffGlow = this.scene.add.graphics();
+      // Sit above the sprite but below the nameplate (children draw in insertion order).
+      this.container.addAt(this.staffGlow, 2);
+    }
+    const tip = STAFF_TIP_OFFSET[this.dir] ?? STAFF_TIP_OFFSET[0]!;
+    const pulse = 1 + Math.sin(time * 0.006) * 0.22;
+    const g = this.staffGlow
+      .setVisible(true)
+      .setPosition(tip[0], this.baseSpriteY + tip[1] + this.boatSeatOffsetY);
+    g.clear();
+    g.fillStyle(weaponFxColor(LPC_SHOP_BY_ID[this.appearance.lpc?.weapon ?? '']?.rarity), 0.32);
+    g.fillCircle(0, 0, 6.5 * pulse);
+    g.fillStyle(0xffffff, 0.9);
+    g.fillCircle(0, 0, 2.2 * pulse);
+  }
+
+  setFishingPhase(phase: FishingClip, force = false) {
+    if (!force && this.fishingPhase === phase) return;
+    this.fishingPhase = phase;
+    if (this.usesAuthenticRod()) this.updateFishingPose();
+  }
+
+  fishingTip() {
+    if (!this.usesAuthenticRod() || !this.fishingTexKey || this.sprite.texture.key !== this.fishingTexKey)
+      return null;
+    const tip = fishingTipOffset(Number(this.sprite.frame.name));
+    if (!tip) return null;
+    const c = Math.cos(this.sprite.rotation),
+      s = Math.sin(this.sprite.rotation);
+    return {
+      casting: this.fishingPhase === 'cast',
+      x: this.container.x + this.sprite.x + tip.x * c - tip.y * s,
+      y: this.container.y + this.sprite.y + tip.x * s + tip.y * c,
+    };
+  }
+
+  private updateFishingPose() {
+    const key = this.ensureFishingTexture();
+    if (!key || !fishingTextureReady(this.scene, key)) return;
+    const phase = this.fishingPhase;
+    const animKey = `${key}:${phase}${this.dir}`;
+    if (this.sprite.texture.key === key && this.sprite.anims.currentAnim?.key === animKey) return;
+    const event = Phaser.Animations.Events.ANIMATION_COMPLETE;
+    this.sprite.off(event, this.onCastComplete);
+    this.sprite.setTexture(key);
+    this.sprite.anims.timeScale = 1;
+    this.sprite.play(animKey);
+    const next = phase === 'cast' || phase === 'nibble' ? 'hold' : phase === 'reel' ? 'fight' : null;
+    if (next) {
+      this.onCastComplete = (anim) => {
+        if (anim.key !== animKey || !this.usesAuthenticRod() || this.fishingPhase !== phase) return;
+        this.sprite.off(event, this.onCastComplete);
+        this.setFishingPhase(next);
+      };
+      this.sprite.on(event, this.onCastComplete);
+    }
+    this.animationState = `${key}:fishing:${phase}:${this.dir}`;
     this.updateHeldFishFacing();
     this.updateBackFacing();
   }
@@ -1599,7 +2751,7 @@ export class Avatar {
     const safe = sanitizeCanvasText(text, 64);
     if (!safe) return;
     this.status = this.scene.add
-      .text(0, -AVATAR_FEET_OFFSET - 26 + this.boatSeatOffsetY, safe, {
+      .text(0, this.baseLabelY - STATUS_GAP + this.boatSeatOffsetY, safe, {
         fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
         fontSize: '10px',
         color: '#2a2438',
@@ -1633,7 +2785,8 @@ export class Avatar {
     g.fillStyle(0xffffff, 1).fillRoundedRect(-w / 2, -h - 6, w, h, 7);
     g.fillStyle(0xffffff, 1).fillTriangle(-5, -7, 5, -7, 0, -1);
     t.setPosition(0, -11);
-    const offset = (this.status ? -AVATAR_FEET_OFFSET - 44 : -AVATAR_FEET_OFFSET - 26) + this.boatSeatOffsetY;
+    const offset =
+      (this.status ? this.baseLabelY - STATUS_GAP * 2 : this.baseLabelY - STATUS_GAP) + this.boatSeatOffsetY;
     this.bubble = this.scene.add.container(0, offset, [g, t]);
     this.container.add(this.bubble);
     this.bubbleTimer = this.scene.time.delayedCall(Math.min(8000, 3000 + text.length * 60), () => {
@@ -1643,18 +2796,24 @@ export class Avatar {
   }
 
   showEmote(emote: string) {
+    // Task 46 — cancel any pending dismissal or fade from the previous emote first, so a fresh
+    // burst always starts from the bouncing opaque icon instead of a half-faded corpse.
+    this.emoteTimer?.remove();
+    this.emoteTimer = null;
+    this.emoteFade?.remove();
+    this.emoteFade = null;
     this.emote?.destroy();
     this.emote = null;
     if (!emote) return;
     this.emote = this.scene.add
-      .text(14, -AVATAR_FEET_OFFSET + 4 + this.boatSeatOffsetY, EMOTE_ICON[emote] ?? '', {
+      .text(14, this.baseLabelY + 10 + this.boatSeatOffsetY, EMOTE_ICON[emote] ?? '', {
         fontSize: '20px',
         resolution: 2,
       })
       .setOrigin(0.5);
     this.container.add(this.emote);
     if (!useUi.getState().reducedMotion) {
-      this.scene.tweens.add({
+      this.emoteFade = this.scene.tweens.add({
         targets: this.emote,
         y: this.emote.y - 10,
         duration: 400,
@@ -1663,46 +2822,225 @@ export class Avatar {
         ease: 'Sine.easeInOut',
       });
     }
+    // Task 46 — the panic/shock emote used to live forever: nothing ever removed `this.emote`.
+    // Auto-dismiss after a short linger with a fade-out.
+    this.emoteTimer = this.scene.time.delayedCall(EMOTE_LINGER_MS, () => this.dismissEmote());
+  }
+
+  /** Task 46 — fades the current emote out (respecting reduced motion) and frees it. */
+  private dismissEmote() {
+    const art = this.emote;
+    this.emote = null;
+    this.emoteTimer = null;
+    this.emoteFade = null;
+    if (!art) return;
+    if (useUi.getState().reducedMotion) {
+      art.destroy();
+      return;
+    }
+    this.scene.tweens.add({
+      targets: art,
+      alpha: 0,
+      duration: 260,
+      onComplete: () => art.destroy(),
+    });
   }
 
   updateAnim(force = false) {
-    const state = `${this.texKey}:${this.dir}:${this.moving}`;
+    // Fishing owns the sprite: the pack composites the rod around the `thrust` body itself.
+    if (this.usesAuthenticRod()) {
+      this.updateFishingPose();
+      return;
+    }
+    // Task 67 — a swapped weapon mid-combat invalidates the atlas; lazily re-ensure it and keep
+    // the sprite on the base walk-carry sheet (which already shows the NEW weapon) until the
+    // fresh bake's async paint lands instead of flashing blank frames.
+    if (this.combat && this.combatTexKey === null && !this.action) this.ensureCombatTexture();
+    // A combo/skill one-shot owns the sprite until it finishes (see `playAction`). Gated on the
+    // drawn stance too (Task 45): sheathing mid-swing drops straight back to the carried atlas.
+    if (
+      this.combat &&
+      this.action &&
+      this.combatTexKey &&
+      this.combatTexturePainted(this.combatTexKey) &&
+      this.scene.textures.exists(this.combatTexKey)
+    ) {
+      const animKey = `${this.combatTexKey}:${this.action.anim}${this.dir}`;
+      if (
+        force ||
+        this.sprite.texture?.key !== this.combatTexKey ||
+        this.sprite.anims?.currentAnim?.key !== animKey ||
+        !this.sprite.anims?.isPlaying
+      ) {
+        this.sprite.setTexture(this.combatTexKey);
+        this.sprite.play(animKey, true);
+        if (this.sprite.anims) this.sprite.anims.timeScale = this.action.speed;
+      }
+      this.updateHeldFishFacing();
+      this.updateBackFacing();
+      this.updateRodFacing();
+      this.updateSwordFacing();
+      return;
+    }
+    // Task 56 — a trophy fish raised overhead rides the pack's authentic V-raise (emote) pose:
+    // real raised arms replace the old procedural sticks. Combat swings still win the sprite, and
+    // the legacy chibi renderer (no LPC atlas) keeps its regular walk/idle sheet.
+    if (this.isLpc && this.holdsOverheadTrophy() && !(this.combat && this.action)) {
+      this.updateTrophyPose(force);
+      this.updateBackFacing();
+      return;
+    }
+    const reducedMotion = useUi.getState().reducedMotion;
+    const isFlying = this.hasWings && !this.vehicle && !this.boatSprite && !reducedMotion;
+    // Task 52 — tucked states (fishing, boating, seated, driving) wear the weaponless twin atlas,
+    // so the walk/sit frames show a bare-armed avatar until the weapon is legal again.
+    const baseKey = this.presentedTextureKey();
+    // A boat passenger and a Ctrl-seated avatar share one posture: the pack's `sit` sheet. Riding a
+    // vehicle has its own seated composite (see `ensureRiddenVehicleTexture`), so `driving` opts out.
+    const driving = Boolean(this.vehicle);
+    const onboard = this.scene.scene.key === 'ocean' || Boolean(this.boatSprite);
+    const seated = seatedPosture({ sitting: this.sitting, driving, onboard });
+    const state = `${baseKey}:${this.dir}:${this.moving}:${isFlying}:${seated}:${this.combat}`;
     if (!force && this.animationState === state) return;
     this.animationState = state;
-    const key = `${this.texKey}:walk${this.dir}`;
-    if (this.moving && this.scene.scene.key !== 'ocean') {
-      if (force || this.sprite.anims.currentAnim?.key !== key || !this.sprite.anims.isPlaying)
-        this.sprite.play(key, true);
+    const key = `${baseKey}:walk${this.dir}`;
+    const sitKey = `${baseKey}:sit${this.dir}`;
+    // Any combat-stance/action pass may have left the combat atlas on the sprite; the walk and sit
+    // blocks live on the (possibly weaponless) base atlas, so restore it before reading frames.
+    const restoreBase = () => {
+      if (this.sprite.texture?.key !== baseKey) this.sprite.setTexture(baseKey);
+    };
+    if (seated) {
+      // One squat per facing and body. The LPC pack ships no crouch sheet, so the pose pins a
+      // `sit` column (see `lpcGenderSquatFrameIndex`) rather than cycling the pack's kneeling
+      // frames; the chibi renderer draws its own squat legs/arms straight into the sitting frame.
+      this.sprite.stop();
+      restoreBase();
+      if (this.appearance.lpc) {
+        // Task 33 v2 — squats read by body: males power-squat with the knees spread and the
+        // forearms braced between them; females stay compact and modest with the hands folded on
+        // the lap. Street pooping (Task 59) still crouches flat on the ground for both, females on
+        // the compact hug-the-knees column instead of the spread one.
+        this.sprite.setFrame(
+          this.chair
+            ? lpcSquatFrameIndex(this.dir)
+            : lpcGenderSquatFrameIndex(this.appearance.lpc.body, this.dir, this.poopChannel !== null),
+        );
+      } else if (this.scene.anims.exists(sitKey)) this.sprite.play(sitKey, true);
+      else this.sprite.setFrame(this.standFrame());
+    } else if (this.moving && this.scene.scene.key !== 'ocean') {
+      if (isFlying) {
+        // Phương án B: khi bay thật, không dùng walkcycle bước chân; ép chân duỗi thẳng (frame idle)
+        this.sprite.stop();
+        restoreBase();
+        this.sprite.setFrame(this.standFrame());
+      } else {
+        restoreBase();
+        if (force || this.sprite.anims?.currentAnim?.key !== key || !this.sprite.anims?.isPlaying)
+          this.sprite.play(key, true);
+        if (this.sprite.anims) {
+          this.sprite.anims.timeScale = 1.375;
+        }
+      }
+    } else if (
+      this.combat &&
+      this.appearance.lpc &&
+      this.combatTexKey &&
+      this.combatTexturePainted(this.combatTexKey) &&
+      this.scene.textures.exists(this.combatTexKey) &&
+      this.scene.anims.exists(`${this.combatTexKey}:combat_idle${this.dir}`)
+    ) {
+      // Drawn stance (`X`): the pack's guard idle, with the weapon held ready instead of sheathed.
+      const stanceKey = `${this.combatTexKey}:combat_idle${this.dir}`;
+      if (
+        force ||
+        this.sprite.texture?.key !== this.combatTexKey ||
+        this.sprite.anims?.currentAnim?.key !== stanceKey ||
+        !this.sprite.anims?.isPlaying
+      ) {
+        this.sprite.setTexture(this.combatTexKey);
+        this.sprite.play(stanceKey, true);
+        if (this.sprite.anims) this.sprite.anims.timeScale = 1;
+      }
     } else {
       this.sprite.stop();
-      this.sprite.setFrame(this.dir * 3);
+      restoreBase();
+      this.sprite.setFrame(this.standFrame());
     }
+    // Atlas cells are padded symmetrically about the same foot line. No sprite lift on swap.
     this.updateHeldFishFacing();
     this.updateBackFacing();
+    this.updateRodFacing();
+    this.updateSwordFacing();
   }
 
   private setBoatSeatOffset(offsetY: number) {
     const delta = offsetY - this.boatSeatOffsetY;
     if (delta === 0) return;
     this.boatSeatOffsetY = offsetY;
-    this.label.setY(this.baseLabelY + offsetY);
-    this.status?.setY(this.status.y + delta);
-    this.bubble?.setY(this.bubble.y + delta);
-    this.emote?.setY(this.emote.y + delta);
-    this.heldFishContainer?.setY(this.heldFishContainer.y + delta);
-    this.rodGlowContainer?.setY(this.rodGlowContainer.y + delta);
-    this.swordGlowContainer?.setY(this.swordGlowContainer.y + delta);
+    if (this.label.setY) this.label.setY(this.baseLabelY + offsetY);
+    else this.label.y = this.baseLabelY + offsetY;
+    if (this.status) {
+      if (this.status.setY) this.status.setY(this.status.y + delta);
+      else this.status.y += delta;
+    }
+    if (this.bubble) {
+      if (this.bubble.setY) this.bubble.setY(this.bubble.y + delta);
+      else this.bubble.y += delta;
+    }
+    if (this.emote) {
+      if (this.emote.setY) this.emote.setY(this.emote.y + delta);
+      else this.emote.y += delta;
+    }
+    if (this.heldFishContainer) {
+      if (this.heldFishContainer.setY) this.heldFishContainer.setY(this.heldFishContainer.y + delta);
+      else this.heldFishContainer.y += delta;
+    }
+    if (this.rodGlowContainer) {
+      if (this.rodGlowContainer.setY) this.rodGlowContainer.setY(this.rodGlowContainer.y + delta);
+      else this.rodGlowContainer.y += delta;
+    }
+    if (this.swordGlowContainer) {
+      if (this.swordGlowContainer.setY) this.swordGlowContainer.setY(this.swordGlowContainer.y + delta);
+      else this.swordGlowContainer.y += delta;
+    }
+    if (this.backGlowContainer) {
+      if (this.backGlowContainer.setY) this.backGlowContainer.setY(this.backGlowContainer.y + delta);
+      else this.backGlowContainer.y += delta;
+    }
   }
 
   updateBoat(time: number, dtMs = 16, frameCtx?: AvatarFrameContext) {
     if (this.scene.scene.key !== 'ocean') {
-      this.setBoatSeatOffset(0);
-      this.steamboatLights?.hide();
-      this.boatRowing?.hide();
-      if (this.boatSprite) {
-        this.boatSprite.destroy();
+      if (
+        this.boatSprite ||
+        this.boatSeatOffsetY !== 0 ||
+        this.sprite.rotation !== 0 ||
+        this.sprite.x !== 0
+      ) {
+        this.setBoatSeatOffset(0);
+        this.steamboatLights?.hide();
+        this.boatRowing?.hide();
+        this.boatSprite?.destroy();
         this.boatSprite = null;
         this.shadow.setVisible(true);
+        this.sprite.setPosition(0, this.baseSpriteY);
+        this.sprite.setRotation(0);
+        this.sprite.setScale?.(1);
+        if (this.backGlowContainer) {
+          this.backGlowContainer.setRotation?.(0);
+          this.updateBackFacing();
+        }
+        if (this.rodGlowContainer) {
+          this.rodGlowContainer.setRotation?.(0);
+          this.lastRodDir = -1;
+          this.updateRodFacing();
+        }
+        if (this.swordGlowContainer) {
+          this.swordGlowContainer.setRotation?.(0);
+          this.lastSwordDir = -1;
+          this.updateSwordFacing();
+        }
       }
       return;
     }
@@ -1761,6 +3099,10 @@ export class Avatar {
     this.sprite.setPosition(-Math.sin(pose.roll) * seatY, Math.cos(pose.roll) * seatY + pose.heave);
     this.sprite.setRotation(pose.roll);
 
+    if (this.isFishing) {
+      this.boatRowing?.hide();
+      return;
+    }
     this.boatRowing ??= new BoatRowingController(this.scene, this);
     this.boatRowing.update(time, dtMs, this.moving, dir, boatId, seatY, pose);
   }
@@ -1778,6 +3120,21 @@ export class Avatar {
           })();
     const inFarmScene = this.scene.scene.key === 'farm' || this.scene.scene.key === 'farm_valley';
     const drivingTractor = Boolean(this.isDrivingTractor) && inFarmScene;
+    // Combat one-shots self-terminate and hand the sprite back to the walk/idle/guard state.
+    if (this.action && time >= this.action.until) {
+      this.action = null;
+      this.animationState = '';
+      this.updateAnim(true);
+    }
+    // Task 52 — entering or leaving a weapon-free state (mount/dismount, stand up, hop off the
+    // boat) swaps the atlas immediately, so the weapon reappears the frame it is legal again.
+    const tucked = this.weaponsTucked();
+    if (tucked !== this.weaponsTuckedState) {
+      this.weaponsTuckedState = tucked;
+      this.updateAnim(true);
+    }
+    this.updateStaffGlow(time);
+    this.updatePoopPresentation(time);
     const driving =
       !drivingTractor && Boolean(this.vehicle) && (this.scene.scene.key === 'town' || inFarmScene);
     if (driving && !this.vehicleLights && !isLite) this.vehicleLights = new VehicleLights(this.scene);
@@ -1799,6 +3156,11 @@ export class Avatar {
       this.ridingTwoWheeler = riding;
       this.sprite.setCrop();
       this.updateBackFacing();
+      if (!riding) {
+        this.sprite.y = this.baseSpriteY;
+        this.container.sendToBack(this.shadow);
+        this.sprite.setFrame(this.standFrame());
+      }
     }
     if (drivingTractor !== this.wasDrivingTractor) {
       this.wasDrivingTractor = drivingTractor;
@@ -1807,10 +3169,12 @@ export class Avatar {
       this.label.setY(this.baseLabelY + this.boatSeatOffsetY);
     }
 
+    const showRod = !driving && !this.isFishing && !this.appearance.isFishing;
     this.sprite.setVisible(!driving);
     this.heldFishContainer?.setVisible(!driving && !drivingTractor);
-    this.rodGlowContainer?.setVisible(!isLite && !driving && !drivingTractor);
-    this.swordGlowContainer?.setVisible(!isLite && !driving && !drivingTractor);
+    this.rodGlowContainer?.setVisible(!isLite && showRod && !drivingTractor);
+    // Task 52 — the procedural sword overlay follows the tucked state, not just driving.
+    this.swordGlowContainer?.setVisible(!isLite && !this.weaponsTucked() && !drivingTractor);
     this.backGlowContainer?.setVisible((!driving && !drivingTractor) || riding);
 
     if (drivingTractor) {
@@ -1838,8 +3202,10 @@ export class Avatar {
         const seatX = dir === 1 ? 11 : dir === 2 ? -11 : 0;
         const seatY = (dir === 0 ? -31 : -32) + bounce;
         this.sprite.stop();
-        this.sprite.setFrame(dir * 3);
-        this.sprite.setCrop(0, 0, AV_FRAME_W, 33);
+        // The cab hides everything below the chest, whichever sheet the driver is drawn from.
+        const cabin = this.isLpc ? { w: LPC_CELL, h: 46 } : { w: AV_FRAME_W, h: 33 };
+        this.sprite.setFrame(this.isLpc ? lpcSquatFrameIndex(dir) : dir * 3);
+        this.sprite.setCrop(0, 0, cabin.w, cabin.h);
         this.sprite.setPosition(seatX, seatY);
         this.label.setY(this.baseLabelY - 12);
         if (this.tractorSprite) {
@@ -1888,13 +3254,14 @@ export class Avatar {
       if (this.vehicleSprite.texture?.key !== key) this.vehicleSprite.setTexture(key);
       if (this.vehicleSprite.visible !== true) this.vehicleSprite.setVisible(true);
       // contactY=37 (61 in the composite) is aligned with the player ground point.
-      this.vehicleSprite.y = riding ? -29 : -17;
+      this.vehicleSeatOffsetY = vehicleSeatOffsetFor(riding);
+      this.vehicleSprite.y = this.vehicleSeatOffsetY;
     } else if (this.vehicleSprite?.visible) {
       this.vehicleSprite.setVisible(false);
     }
     if (drivingTractor) {
       this.shadow?.setScale?.(1.35, 1.15);
-      this.shadow?.setAlpha?.(0.22);
+      this.shadow?.setAlpha?.(0.88);
       if (this.moving && !reduced && allowDust) {
         this.dustTimer += dtMs;
         if (this.dustTimer >= 165) {
@@ -1904,6 +3271,18 @@ export class Avatar {
       }
       return;
     }
+
+    if (this.scene.scene.key !== 'ocean') {
+      if (
+        this.boatSprite ||
+        this.boatSeatOffsetY !== 0 ||
+        this.sprite.rotation !== 0 ||
+        this.sprite.x !== 0
+      ) {
+        this.updateBoat(time, dtMs);
+      }
+    }
+
     if (this.scene.scene.key === 'ocean') {
       this.updateBoat(time, dtMs, frameCtx);
       if (this.moving && !reduced && allowDust) {
@@ -1918,31 +3297,65 @@ export class Avatar {
         const isRight = this.dir === 2;
         const relX = isLeft ? 10 : isRight ? -10 : 0;
         this.backGlowContainer.setPosition(this.sprite.x + relX, this.sprite.y + 4);
-        this.backGlowContainer.setRotation(this.sprite.rotation);
+        this.backGlowContainer.setRotation?.(this.sprite.rotation);
       }
     } else if (this.moving) {
       if (this.hasWings && !driving && !reduced) {
-        const flyBob = Math.sin(time * 0.008 + this.breathSeed) * 1.8;
-        const hoverY = -4.5 + flyBob;
-        this.sprite.y = this.baseSpriteY + hoverY;
-        const shadowScale = Math.max(0.65, 1 - -hoverY * 0.04);
+        const flyBob = Math.sin(time * 0.0055 + this.breathSeed) * 1.5;
+        const targetHoverY = -12 + flyBob;
+        const liftSpeed = Math.min(1, dtMs * 0.008);
+        this.flightHoverY = Phaser.Math.Linear(this.flightHoverY, targetHoverY, liftSpeed);
+
+        const targetTilt = this.dir === 1 ? -0.09 : this.dir === 2 ? 0.09 : 0;
+        this.flightTilt = Phaser.Math.Linear(this.flightTilt, targetTilt, Math.min(1, dtMs * 0.012));
+
+        this.sprite.y = this.baseSpriteY + this.flightHoverY;
+        this.sprite.setRotation(this.flightTilt);
+
+        const shadowScale = Math.max(0.38, 1 - Math.abs(this.flightHoverY) * 0.05);
+        const shadowAlpha = Math.max(0.32, 1 - Math.abs(this.flightHoverY) * 0.052);
         this.shadow?.setScale?.(shadowScale, shadowScale);
-        this.shadow?.setAlpha?.(Math.max(0.12, 0.25 - -hoverY * 0.015));
+        this.shadow?.setAlpha?.(shadowAlpha);
+
+        for (const tw of this.wingTweens) {
+          tw.setTimeScale(2.2);
+        }
+
+        this.flightSparkleTimer += dtMs;
+        if (this.flightSparkleTimer >= 100) {
+          this.flightSparkleTimer = 0;
+          this.spawnFlightSparkle();
+        }
+        this.dustTimer = 0;
       } else {
+        this.flightTilt = 0;
+        this.sprite.setRotation(0);
+        this.flightHoverY = 0;
         this.sprite.y = this.baseSpriteY;
         this.shadow?.setScale?.(1, 1);
-        this.shadow?.setAlpha?.(0.25);
+        this.shadow?.setAlpha?.(1);
+
         if (!reduced && allowDust) {
           this.dustTimer += dtMs;
-          if (this.dustTimer >= 220) {
+          if (this.dustTimer >= 180) {
             this.dustTimer = 0;
-            if (!driving) spawnFootstepDust(this.scene, this.container.x, this.container.y);
+            if (!driving) {
+              this.stepFoot = !this.stepFoot;
+              const footOffset = this.stepFoot ? 4 : -4;
+              const dustX =
+                this.dir === 1
+                  ? this.container.x + 3
+                  : this.dir === 2
+                    ? this.container.x - 3
+                    : this.container.x + footOffset;
+              spawnFootstepDust(this.scene, dustX, this.container.y);
+            }
           }
         }
       }
       if (this.backGlowContainer) {
-        this.backGlowContainer.setRotation(0);
         if (riding) {
+          this.backGlowContainer.setRotation?.(0);
           const isLeft = this.dir === 1;
           const isRight = this.dir === 2;
           const bounce =
@@ -1953,48 +3366,109 @@ export class Avatar {
           this.backGlowContainer.setPosition(relX, -34 + bounce);
         } else {
           this.backGlowContainer.y = this.sprite.y + 4;
+          this.backGlowContainer.setRotation?.(this.sprite.rotation);
         }
       }
     } else {
       this.dustTimer = 0;
       if (!reduced) {
         if (this.hasWings && !driving) {
-          const hoverBob = Math.sin(time * 0.0045 + this.breathSeed) * 2.2;
-          const hoverY = -3.5 + hoverBob;
-          this.sprite.y = this.baseSpriteY + hoverY;
-          const shadowScale = Math.max(0.7, 1 - -hoverY * 0.04);
-          this.shadow?.setScale?.(shadowScale, shadowScale);
-          this.shadow?.setAlpha?.(Math.max(0.14, 0.25 - -hoverY * 0.015));
+          const landSpeed = Math.min(1, dtMs * 0.007);
+          this.flightHoverY = Phaser.Math.Linear(this.flightHoverY, 0, landSpeed);
+          this.flightTilt = Phaser.Math.Linear(this.flightTilt, 0, Math.min(1, dtMs * 0.012));
+          this.sprite.setRotation(this.flightTilt);
+
+          if (Math.abs(this.flightHoverY) < 0.2) {
+            this.flightHoverY = 0;
+            this.sprite.setRotation(0);
+            this.sprite.y = this.baseSpriteY + Math.sin(time * 0.0035 + this.breathSeed) * 0.75;
+            this.shadow?.setScale?.(1, 1);
+            this.shadow?.setAlpha?.(1);
+          } else {
+            this.sprite.y = this.baseSpriteY + this.flightHoverY;
+            const shadowScale = Math.max(0.38, 1 - Math.abs(this.flightHoverY) * 0.05);
+            const shadowAlpha = Math.max(0.32, 1 - Math.abs(this.flightHoverY) * 0.052);
+            this.shadow?.setScale?.(shadowScale, shadowScale);
+            this.shadow?.setAlpha?.(shadowAlpha);
+          }
+
+          for (const tw of this.wingTweens) {
+            tw.setTimeScale(1.0);
+          }
         } else {
+          this.flightHoverY = 0;
+          this.flightTilt = 0;
+          this.sprite.setRotation(0);
           this.sprite.y = this.baseSpriteY + Math.sin(time * 0.0035 + this.breathSeed) * 0.75;
           this.shadow?.setScale?.(1, 1);
-          this.shadow?.setAlpha?.(0.25);
+          this.shadow?.setAlpha?.(1);
         }
       } else {
+        this.flightHoverY = 0;
+        this.flightTilt = 0;
+        this.sprite.setRotation(0);
+        this.sprite.y = this.baseSpriteY;
         this.shadow?.setScale?.(1, 1);
-        this.shadow?.setAlpha?.(0.25);
+        this.shadow?.setAlpha?.(1);
       }
       if (this.backGlowContainer) {
-        this.backGlowContainer.setRotation(0);
         if (riding) {
+          this.backGlowContainer.setRotation?.(0);
           const isLeft = this.dir === 1;
           const isRight = this.dir === 2;
           const relX = isLeft ? 9 : isRight ? -9 : 0;
           this.backGlowContainer.setPosition(relX, -34);
         } else {
           this.backGlowContainer.y = this.sprite.y + 4;
+          this.backGlowContainer.setRotation?.(this.sprite.rotation);
         }
       }
     }
 
+    this.placeBodyFx(time);
+    if (this.rodGlowContainer) {
+      const targetY = this.boatSeatOffsetY + (this.sprite.y - this.baseSpriteY);
+      if (this.rodGlowContainer.setY) this.rodGlowContainer.setY(targetY);
+      else this.rodGlowContainer.y = targetY;
+      this.rodGlowContainer.setRotation?.(this.sprite.rotation);
+    }
+    if (this.swordGlowContainer) {
+      const targetY = this.boatSeatOffsetY + (this.sprite.y - this.baseSpriteY);
+      if (this.swordGlowContainer.setY) this.swordGlowContainer.setY(targetY);
+      else this.swordGlowContainer.y = targetY;
+      this.swordGlowContainer.setRotation?.(this.sprite.rotation);
+    }
+    const flightLift = this.hasWings && !driving && !useUi.getState().reducedMotion ? this.flightHoverY : 0;
+    if (this.label.setY) this.label.setY(this.baseLabelY + this.boatSeatOffsetY + flightLift);
+    else this.label.y = this.baseLabelY + this.boatSeatOffsetY + flightLift;
+
     if (riding) {
       this.sprite.stop();
+      if (this.appearance.lpc) {
+        // LPC riders keep the same upright `sit` column the composite straddles the saddle with.
+        this.sprite.setFrame(lpcSquatFrameIndex(this.dir));
+      }
     }
-    if (this.heldFishContainer && !reduced && !isLite) {
-      const bob = Math.sin(time * 0.0035 + this.breathSeed) * 1.5;
-      const verticalShift =
-        this.boatSeatOffsetY !== 0 ? this.boatSeatOffsetY : this.sprite.y - this.baseSpriteY;
-      this.heldFishContainer.setY(this.heldFishBaseY + verticalShift + bob);
+    if (this.heldFishContainer) {
+      if (!reduced && !isLite) {
+        const bob = Math.sin(time * 0.0035 + this.breathSeed) * 1.5;
+        const verticalShift =
+          this.boatSeatOffsetY !== 0 ? this.boatSeatOffsetY : this.sprite.y - this.baseSpriteY;
+        const targetY = this.heldFishBaseY + verticalShift + bob;
+        if (this.heldFishContainer.setY) this.heldFishContainer.setY(targetY);
+        else this.heldFishContainer.y = targetY;
+        this.heldFishContainer.setRotation?.(this.sprite.rotation);
+      } else {
+        const verticalShift = this.boatSeatOffsetY !== 0 ? this.boatSeatOffsetY : 0;
+        const targetY = this.heldFishBaseY + verticalShift;
+        if (this.heldFishContainer.setY) this.heldFishContainer.setY(targetY);
+        else this.heldFishContainer.y = targetY;
+        this.heldFishContainer.setRotation?.(0);
+      }
+    }
+    if (this.usesAuthenticRod()) {
+      if (!this.boatSprite) this.sprite.y = this.baseSpriteY;
+      if (this.sprite.texture.key !== this.fishingTexKey) this.updateFishingPose();
     }
   }
 
@@ -2005,7 +3479,11 @@ export class Avatar {
     this.tractorSprite?.destroy();
     this.tractorSprite = null;
     this.steamboatLights?.destroy();
+    this.sprite.off(Phaser.Animations.Events.ANIMATION_COMPLETE, this.onCastComplete);
     this.bubbleTimer?.remove();
+    this.emoteTimer?.remove();
+    this.emoteFade?.remove();
+    this.emote?.destroy();
     this.clearHeldFishEffects();
     this.clearRodEffects();
     this.clearSwordEffects();
@@ -2082,6 +3560,19 @@ export class PlayerLayer {
   private lastSelfMoveY = Number.NaN;
   private lastRealFrameAt = 0;
   public lastCrowdSummary: CrowdFrameSummary | null = null;
+  /** Task 36 — per-scene view of the session-persistent poop entities. */
+  private poopWorld: PoopWorld;
+  /** Task 36 — banked walking distance until the next soiled skid smear. */
+  private skidCarry = 0;
+  /** Task 39 — decals dropped since the last wash; capped to a short 1-2 smear burst. */
+  private skidDropped = 0;
+  /**
+   * Task 62 — consecutive soiled accidents since the last successful toilet visit (or bath).
+   * Reset ONLY by completing the channel cleanly or by clearing the soiled flag; toggling,
+   * key spam and re-soiling never decrement it, so at {@link MAX_SOILED_ACCIDENTS} the spot
+   * squat is refused until the player actually relieves themselves properly.
+   */
+  private soiledAccidents = 0;
 
   constructor(
     private scene: Phaser.Scene,
@@ -2092,6 +3583,8 @@ export class PlayerLayer {
     this.world = world;
     this.selfSessionId = room.sessionId;
     this.$ = getStateCallbacks(room);
+    // Task 36: piles live in the session-wide registry, so a brand-new scene view restores them.
+    this.poopWorld = new PoopWorld(scene);
     if (this.$) {
       const players = (
         this.$(room.state as never) as unknown as {
@@ -2170,17 +3663,20 @@ export class PlayerLayer {
 
   setSelfHeldFish(heldFish: { speciesId: string; sizeCm: number } | null) {
     if (!this.self) return;
+    this.self.heldFish = heldFish;
     const a = this.self.appearance;
     this.self.setAppearance({ ...a, heldFish });
   }
 
   setSelfFishing(isFishing: boolean, facingDir?: number) {
     if (!this.self) return;
-    if (facingDir !== undefined) {
-      this.self.setFacing(facingDir);
-    }
-    const a = this.self.appearance;
-    this.self.setAppearance({ ...a, isFishing });
+    if (facingDir !== undefined) this.self.dir = facingDir;
+    if (this.self.isFishing !== isFishing) this.self.setAppearance({ ...this.self.appearance, isFishing });
+    if (facingDir !== undefined) this.self.setFacing(facingDir);
+  }
+
+  setSelfFishingPhase(phase: FishingClip) {
+    this.self?.setFishingPhase(phase);
   }
 
   private add(p: PlayerSnapshot, sid: string) {
@@ -2193,6 +3689,10 @@ export class PlayerLayer {
       av.vehicle = p.vehicle || '';
       av.isDrivingTractor = Boolean(p.isDrivingTractor);
       av.tractorTier = Number(p.tractorTier ?? 0);
+      av.sitting = Boolean(p.sitting);
+      av.setSoiled(isSelf ? useUi.getState().isSoiled : Boolean(p.soiled));
+      // A reconnecting client keeps its soiled pants: re-assert the flag if the fresh state lost it.
+      if (isSelf && useUi.getState().isSoiled && !p.soiled) this.room.send('soiled', { soiled: true });
       av.setStatus(p.status);
       av.container.setAlpha(p.connected ? 1 : 0.45);
       this.avatars.set(sid, av);
@@ -2234,29 +3734,36 @@ export class PlayerLayer {
                 if (av.tractorTier > 0) farmStore.setTractorTier(av.tractorTier as TractorTier);
                 if (p.tractorMode) farmStore.setTractorMode(p.tractorMode as TractorSweepMode);
               }
-              if (key === 'town' || key === 'farm' || key === 'farm_valley') {
-                if (av.isDrivingTractor) {
-                  const tTier = Math.max(1, Math.min(3, av.tractorTier || 1)) as ActiveTractorTier;
-                  this.world.speed = TRACTOR_SPEED_PX[tTier];
-                } else {
-                  this.world.speed = av.vehicle ? drivingSpeed(av.vehicle, p.x, p.y, true) : PLAYER_SPEED;
-                }
-              }
+              // Task 62 — the re-asserted speed keeps the soiled ×0.7 debuff in every room.
+              this.world.speed = this.selfWorldSpeed(av, p, useUi.getState().isSoiled);
               if (p.speed !== undefined) this.setWorldSpeed(p.speed);
               this.prediction?.reconcile(p, this.world);
             } else {
               av.target = { x: p.x, y: p.y };
               if (!(this.room.state as { simulationTime?: number }).simulationTime) {
-                av.dir = p.dir;
+                if (!av.isFishing) av.dir = p.dir;
                 av.moving = p.moving;
                 av.updateAnim();
               }
             }
             av.container.setAlpha(p.connected ? 1 : 0.45);
           }),
-          $p.listen('appearance', (v) => av.setAppearance(parseAppearance(String(v)))),
+          $p.listen('appearance', (v) => {
+            const next = parseAppearance(String(v));
+            if (isSelf) {
+              if (av.isFishing) next.isFishing = true;
+              if (av.heldFish) next.heldFish = av.heldFish;
+            }
+            av.setAppearance(next);
+          }),
           $p.listen('status', (v) => av.setStatus(String(v ?? ''))),
           $p.listen('emote', (v) => av.showEmote(String(v ?? ''))),
+          $p.listen('sitting', (v) => av.setSitting(Boolean(v))),
+          $p.listen('soiled', (v) => {
+            const soiled = Boolean(v);
+            av.setSoiled(soiled);
+            if (isSelf) useUi.getState().setSoiled(soiled);
+          }),
         ]);
       }
     } catch (err) {
@@ -2285,6 +3792,179 @@ export class PlayerLayer {
 
   isSelfScripted(): boolean {
     return this.scripted.has(this.selfSessionId);
+  }
+
+  /** Whether the locally predicted avatar is currently seated. */
+  selfSitting(): boolean {
+    return Boolean(this.self?.sitting);
+  }
+
+  /**
+   * Applies a seated posture to the local avatar and mirrors it to the room. The local avatar is
+   * updated first so the keypress reads instantly; the `sitting` schema field then brings every
+   * other client (and this one after a reconnect) in line. Walking clears it again server-side.
+   */
+  setSelfSitting(sitting: boolean, chair = false) {
+    if (!this.self) return;
+    this.self.chair = sitting && chair;
+    if (this.self.sitting === sitting) return;
+    this.self.setSitting(sitting);
+    this.room.send('sit', { sitting });
+  }
+
+  /** Ctrl toggle: sit down where you stand, or stand back up from a seated pose. */
+  toggleSelfSitting() {
+    // Task 36: standing up mid-squat is an interruption, not a pose toggle.
+    if (this.self?.isPooping) {
+      this.interruptSelfPoop('stood-up');
+      return;
+    }
+    this.setSelfSitting(!this.selfSitting());
+  }
+
+  /** True while the local avatar is squatting through the on-the-spot defecation channel. */
+  selfIsPooping(): boolean {
+    return Boolean(this.self?.isPooping);
+  }
+
+  /**
+   * `V` / HUD button — "đi vệ sinh tại chỗ". Pressing it again mid-channel stands the player up and
+   * soils their pants (the classic accident), exactly like walking away.
+   *
+   * Task 62 — two gates guard entry to the channel: the bladder must actually hold an urge
+   * (`poopUrge > 0`), and a streak of {@link MAX_SOILED_ACCIDENTS} consecutive accidents cannot
+   * be spammed past — only a proper toilet visit or a bath resets it.
+   */
+  toggleSelfPoop(): 'started' | 'soiled' | 'unavailable' {
+    const self = this.self;
+    if (!self) return 'unavailable';
+    if (self.isPooping) return this.interruptSelfPoop('cancelled');
+    if (useUi.getState().poopUrge <= 0) {
+      useUi.getState().toast({
+        kind: 'info',
+        title: 'Chưa có nhu cầu 💤',
+        body: 'Bụng đang yên, chưa có nhu cầu đi vệ sinh!',
+      });
+      return 'unavailable';
+    }
+    if (this.soiledAccidents >= MAX_SOILED_ACCIDENTS) {
+      useUi.getState().toast({
+        kind: 'error',
+        title: 'Ra quần 5 lần liên tiếp! 🥀',
+        body: 'Không cố thêm nổi nữa — hãy vào toilet cho nhanh hoặc tắm rửa đã.',
+      });
+      return 'unavailable';
+    }
+    if (self.vehicle || self.isFishing || this.scene.scene.key === 'ocean') return 'unavailable';
+    this.setSelfSitting(true);
+    if (!self.beginPoopChannel()) return 'unavailable';
+    useUi.getState().setPoopChannel(performance.now());
+    return 'started';
+  }
+
+  /**
+   * Cuts the channel short. The player is now soiled: 30% slower and dragging a short skid burst
+   * until a bath. Mirrored to the room so every client sees the brown stain and authoritative speed.
+   */
+  private interruptSelfPoop(reason: PoopInterruptReason): 'soiled' {
+    const self = this.self;
+    if (!self) return 'soiled';
+    // Task 59 — every fresh accident gets a full skid burst: without this reset the cap from the
+    // first accident silenced every later one (the disappearing diarrhea trail bug).
+    this.skidDropped = 0;
+    this.skidCarry = 0;
+    this.endSelfPoopPose();
+    this.setSelfSoiled(true);
+    // Task 62 — a fresh accident advances the consecutive-accident streak; never reset here by
+    // toggling (this only fires per real accident, since the pose must start first).
+    this.soiledAccidents++;
+    useUi.getState().toast({
+      kind: 'error',
+      title: 'Ra quần rồi! 😱',
+      body: `${POOP_INTERRUPT_LABELS[reason]} khiến bạn ra quần. Tốc độ -30% và để lại vết bẩn khi đi.`,
+    });
+    return 'soiled';
+  }
+
+  /** Full 3.0s channel: drops the persistent pile and empties the urge meter. */
+  private completeSelfPoop(): void {
+    const self = this.self;
+    if (!self) return;
+    const { x, y } = self.container;
+    this.endSelfPoopPose();
+    this.poopWorld.spawnPile(x, y);
+    this.soiledAccidents = 0; // Task 62 — a proper relief ends the accident streak.
+    useUi.getState().resetPoopUrge();
+    useUi.getState().toast({
+      kind: 'success',
+      title: 'Xong rồi! 💩',
+      body: 'Đống phân để lại trên mặt đất. Đến gần và nhấn E để dọn dẹp.',
+    });
+  }
+
+  /** Restores the standing pose locally and mirrors the stand-up to the room. */
+  private endSelfPoopPose(): void {
+    const self = this.self;
+    if (!self) return;
+    if (self.sitting) this.setSelfSitting(false);
+    self.endPoopChannel();
+    useUi.getState().setPoopChannel(null);
+  }
+
+  /** Task 36 — sets (or clears) the soiled state on the local avatar and the authoritative room. */
+  setSelfSoiled(soiled: boolean): void {
+    this.self?.setSoiled(soiled);
+    useUi.getState().setSoiled(soiled);
+    this.room.send('soiled', { soiled });
+    if (!soiled) this.soiledAccidents = 0; // Task 62 — a bath wipes the accident streak too.
+  }
+
+  /**
+   * `E` while standing on a pile: wipes exactly the pile the `[E] Dọn dẹp` prompt points at.
+   * Returns true when something was actually cleaned, so the caller can swallow the keypress and
+   * never steal `E` from a nearby door, dock or boat.
+   */
+  tryCleanPoop(): boolean {
+    const self = this.self;
+    if (!self) return false;
+    const pile = this.poopWorld.nearest(self.container.x, self.container.y);
+    if (!pile || !this.poopWorld.clean(pile.id)) return false;
+    useUi.getState().toast({
+      kind: 'success',
+      title: 'Đã dọn dẹp! 🧹',
+      body: 'Đống phân đã được dọn sạch.',
+    });
+    return true;
+  }
+
+  /** Closest cleanable entity to the local avatar, or null. Drives the `[E] Dọn dẹp` prompt. */
+  nearestPoop(): ReturnType<PoopWorld['nearest']> {
+    const self = this.self;
+    return self ? this.poopWorld.nearest(self.container.x, self.container.y) : null;
+  }
+
+  /** `J` / left-click: swing the local weapon. Advances the 3-hit combo (no-op without one). */
+  selfAttack() {
+    this.self?.attack(performance.now());
+  }
+
+  /** `K` / right-click: fire the local weapon special (`spellcast`/`shoot`/spin). */
+  selfWeaponSkill() {
+    this.self?.weaponSkill(performance.now());
+  }
+
+  /**
+   * `X`: sheathe/unsheathe. Returns true when the stance is now drawn. Out of stance the weapon
+   * rides its carried posture. Task 49: bare hands may fight too (fist combos), so `X` no longer
+   * requires a weapon or tool to be equipped.
+   */
+  toggleSelfCombat(): boolean {
+    return useUi.getState().toggleCombat();
+  }
+
+  /** True when the local avatar should render the pack's authentic fishing-rod composite. */
+  selfUsesLpcFishingRod(): boolean {
+    return Boolean(this.self?.usesAuthenticRod());
   }
 
   update(dtMs: number, time = 0) {
@@ -2333,18 +4013,21 @@ export class PlayerLayer {
       const av = this.self;
       const moving = activeInput.x !== 0 || activeInput.y !== 0;
       const before = this.prediction.position;
-      const sceneKey = this.scene.scene.key;
-      if (sceneKey === 'town' || sceneKey === 'farm' || sceneKey === 'farm_valley') {
-        if (av.isDrivingTractor) {
-          const tTier = Math.max(1, Math.min(3, av.tractorTier || 1)) as ActiveTractorTier;
-          this.world.speed = TRACTOR_SPEED_PX[tTier];
-        } else {
-          this.world.speed = av.vehicle ? drivingSpeed(av.vehicle, before.x, before.y, true) : PLAYER_SPEED;
-        }
-      }
+      const isSoiled = useUi.getState().isSoiled;
+      // Task 62 — the soiled ×0.7 debuff folds into the predicted world speed in EVERY room
+      // (town, farm and the cave), so mashing keys can never out-run the authoritative slow walk:
+      // the same multiplier runs room-side in base.ts's tick, and any drift is reconciled below.
+      this.world.speed = this.selfWorldSpeed(av, before, isSoiled);
       const next = this.prediction.predict(this.seq, activeInput, moveDtMs, this.world);
       const display = smoothMovement(av.container, before, next, moveDtMs);
       av.container.setPosition(display.x, display.y);
+      // Task 34: the poop urge meter ("Thanh Mắc Ỉa") is fed by the local avatar's *real* travel —
+      // post-collision displacement, so walking into a wall buys nothing. Sub-350 px remainders are
+      // banked by the store, and scripted teleports never reach this branch.
+      const walked = Math.hypot(next.x - before.x, next.y - before.y);
+      if (walked > 0) useUi.getState().addDistanceWalked(walked);
+      // Task 39: soiled pants leave a short (max 2 decal) skid burst, never an endless trail.
+      this.trackSkidTrail(av, display.x, display.y, walked, moving, isSoiled);
       if (moving) {
         if (activeInput.x < 0) av.dir = 1;
         else if (activeInput.x > 0) av.dir = 2;
@@ -2355,12 +4038,29 @@ export class PlayerLayer {
         av.moving = moving;
         av.updateAnim();
       } else if (moving) av.updateAnim();
+      // Task 36: walking away mid-squat is the classic accident — check it before the channel can
+      // tick to completion on the same frame.
+      if (moving && av.isPooping) {
+        this.interruptSelfPoop('moved');
+      } else if (av.isPooping && av.advancePoopChannel(dtMs) === 'completed') {
+        this.completeSelfPoop();
+      }
+      // Walking is the universal stand-up: any WASD/arrow input while seated gets up and walks.
+      if (moving && av.sitting && !av.isPooping) this.setSelfSitting(false);
       if (next.x !== this.lastSelfMoveX || next.y !== this.lastSelfMoveY) {
         this.lastSelfMoveX = next.x;
         this.lastSelfMoveY = next.y;
         this.onSelfMove?.(next.x, next.y);
       }
     }
+    // Combat stance lives in the UI store so the `X` key and the HUD toggle stay in sync. Kept
+    // outside the prediction branch: `setCombat` no-ops when unchanged, so it is called every frame.
+    // Task 49: the stance mirrors the store unconditionally — a bare-handed guard (fist combos) is
+    // valid, so unequipping gear no longer drops the drawn stance.
+    // Task 67b — while riding, every combat input is soft-ignored: force the store (and the HUD)
+    // back off so the stance can never leap onto the boat/vehicle composite mid-ride.
+    if (this.self?.isRiding() && useUi.getState().combat) useUi.getState().setCombat(false);
+    if (this.self) this.self.setCombat(useUi.getState().combat);
     // Keep camera follow frame-rate-independent across 60Hz/120Hz/144Hz displays with zero sub-pixel lag judder.
     const cam = this.scene.cameras?.main;
     if (cam && this.self && this.scene.scene.key !== 'apartment') {
@@ -2412,7 +4112,7 @@ export class PlayerLayer {
         const sample = av.interpolation.sample(now);
         if (sample) {
           av.container.setPosition(sample.x, sample.y);
-          av.dir = sample.dir;
+          if (!av.isFishing) av.dir = sample.dir;
           av.moving = sample.moving;
         } else {
           const k = 1 - Math.exp(-dt * 10);
@@ -2484,6 +4184,65 @@ export class PlayerLayer {
       const depth = Math.round(av.container.y);
       if (av.container.depth !== depth) av.container.setDepth(depth);
     }
+    this.updatePoopPrompt();
+  }
+
+  /** Base walk/drive speed for the local avatar with the Task 36 soiled debuff folded in. */
+  private selfWorldSpeed(av: Avatar, position: { x: number; y: number }, soiled: boolean): number {
+    const scene = this.scene.scene.key;
+    // Rooms without roads (cave, martial, ocean…) own their speed; the server re-asserts it.
+    if (scene !== 'town' && scene !== 'farm' && scene !== 'farm_valley')
+      return this.world.speed ?? PLAYER_SPEED;
+    if (av.isDrivingTractor) {
+      const tier = Math.max(1, Math.min(3, av.tractorTier || 1)) as ActiveTractorTier;
+      return TRACTOR_SPEED_PX[tier];
+    }
+    const base = av.vehicle ? drivingSpeed(av.vehicle, position.x, position.y, true) : PLAYER_SPEED;
+    return soiledSpeed(base, soiled);
+  }
+
+  /**
+   * Task 39 — a soiled player leaves at most {@link MAX_SOILED_SKID_DECALS} short smears per
+   * accident, then walks clean until washed. The burst resets on a wash, so there is never an
+   * endless road-long trail behind the character.
+   */
+  private trackSkidTrail(
+    av: Avatar,
+    x: number,
+    y: number,
+    walked: number,
+    moving: boolean,
+    soiled: boolean,
+  ): void {
+    if (!soiled) {
+      this.skidCarry = 0;
+      this.skidDropped = 0;
+      return;
+    }
+    if (!moving || walked <= 0) {
+      if (!moving) this.skidCarry = 0;
+      return;
+    }
+    if (this.skidDropped >= MAX_SOILED_SKID_DECALS) return;
+    this.skidCarry += walked;
+    while (this.skidCarry >= SOILED_SKID_INTERVAL_PX && this.skidDropped < MAX_SOILED_SKID_DECALS) {
+      this.skidCarry -= SOILED_SKID_INTERVAL_PX;
+      const rotation = av.dir === 1 ? -0.32 : av.dir === 2 ? 0.32 : (Math.random() - 0.5) * 0.4;
+      this.poopWorld.dropSkid(x, y - 1, rotation);
+      this.skidDropped += 1;
+    }
+  }
+
+  /**
+   * Task 41 — the pile prompt lives in the HUD help bar now: this only reports proximity to the
+   * store so `[E]` swaps from "tương tác" to "dọn dẹp". No floating world text.
+   */
+  private updatePoopPrompt(): void {
+    const self = this.self;
+    const ui = useUi.getState();
+    const blocked = ui.panel !== null || ui.activity !== null || Boolean(document.querySelector('.backdrop'));
+    const near = self && !blocked ? this.poopWorld.nearest(self.container.x, self.container.y) : null;
+    if (useUi.getState().poopNearby !== Boolean(near)) useUi.getState().setPoopNearby(Boolean(near));
   }
 
   destroy() {
@@ -2493,5 +4252,6 @@ export class PlayerLayer {
     this.playerCleanup.clear();
     this.avatars.forEach((a) => a.destroy());
     this.avatars.clear();
+    this.poopWorld?.destroy();
   }
 }

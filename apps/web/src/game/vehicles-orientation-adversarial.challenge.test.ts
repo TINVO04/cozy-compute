@@ -262,6 +262,9 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
         }),
         image: vi.fn((_x: number, _y: number, key: string) => {
           if (key === 'vehicle:headlight-beam') return mockBeamImage;
+          // The shared shadow blob is its own object, not the vehicle.
+          if (key === 'vfx:avatar_shadow')
+            return { setVisible: vi.fn(), setAlpha: vi.fn(), setScale: vi.fn() };
           return mockVehicleSprite;
         }),
         graphics: vi.fn(() => mockBulbsGraphics),

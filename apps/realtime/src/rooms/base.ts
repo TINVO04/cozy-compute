@@ -1,5 +1,5 @@
 import { ClientState, Room, ServerError, type AuthContext, type Client } from '@colyseus/core';
-import { AuthoritativeMovement, PLAYER_SPEED, TICK_RATE, type Rect } from '@cozy/game-data';
+import { AuthoritativeMovement, PLAYER_SPEED, TICK_RATE, soiledSpeed, type Rect } from '@cozy/game-data';
 import type { Redis } from 'ioredis';
 import type { ApiClient, SessionInfo } from '../api.js';
 import { cleanChat, EMOTES, normalizeForDuplicateCheck, type Emote } from '../chat.js';
@@ -449,6 +449,11 @@ export abstract class BaseRoom extends Room<RoomState> {
           d.inputCount = 0;
         }
         if (++d.inputCount > Math.round(60 * getSecurityConfig().rateLimitScale)) return;
+        // Walking off a seat is a stand-up: the seated pose can never survive a movement input.
+        if ((msg.x ?? 0) !== 0 || (msg.y ?? 0) !== 0) {
+          const seated = this.state.players.get(client.sessionId);
+          if (seated?.sitting) seated.sitting = false;
+        }
         d.movement.accept(msg);
       },
     );
@@ -535,6 +540,39 @@ export abstract class BaseRoom extends Room<RoomState> {
       },
     );
 
+    // Shared postures: everyone in the room sees who sits down and who had an accident.
+    this.onSecureMessage<{ sitting?: boolean }>(
+      'sit',
+      {
+        bucket: 'ws.sit',
+        capacity: 8,
+        refillPerSec: 2,
+        maxBytes: 128,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (p) p.sitting = msg.sitting === true;
+      },
+    );
+
+    this.onSecureMessage<{ soiled?: boolean }>(
+      'soiled',
+      {
+        bucket: 'ws.soiled',
+        capacity: 8,
+        refillPerSec: 2,
+        maxBytes: 128,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (p) p.soiled = msg.soiled === true;
+      },
+    );
+
     this.onSecureMessage<{ userId?: string; muted?: boolean }>(
       'mute',
       {
@@ -618,7 +656,7 @@ export abstract class BaseRoom extends Room<RoomState> {
     };
     this.data.set(client.sessionId, clientData);
     this.fallbackTrackers.delete(client.sessionId);
-    p.speed = this.playerSpeedFor(clientData, p);
+    p.speed = this.speedWithSoiled(this.playerSpeedFor(clientData, p), p);
 
     // Register cross-room session cap so one account cannot multi-box unbounded rooms.
     if (this.roomId) {
@@ -766,6 +804,11 @@ export abstract class BaseRoom extends Room<RoomState> {
     return PLAYER_SPEED;
   }
 
+  /** Task 36 — folds the soiled-pants debuff into whatever base speed the room computed. */
+  protected speedWithSoiled(base: number, p: PlayerState): number {
+    return soiledSpeed(base, p.soiled);
+  }
+
   protected tick(dtMs: number) {
     const stepMs = Number.isFinite(dtMs) ? Math.max(0, Math.min(MAX_SIM_DT_MS, dtMs)) : FIXED_SIM_STEP_MS;
     this.simTimeAcc += stepMs;
@@ -795,7 +838,7 @@ export abstract class BaseRoom extends Room<RoomState> {
     this.state.players.forEach((p, sid) => {
       const d = this.data.get(sid);
       if (!d) return;
-      const nextSpeed = Math.round(this.playerSpeedFor(d, p));
+      const nextSpeed = Math.round(this.speedWithSoiled(this.playerSpeedFor(d, p), p));
       if (p.speed !== nextSpeed) {
         p.speed = nextSpeed;
         anyPlayerDirty = true;
@@ -887,7 +930,7 @@ export abstract class BaseRoom extends Room<RoomState> {
     const d = sid ? this.data.get(sid) : undefined;
     if (d && typeof appearance === 'object' && appearance !== null) {
       d.session.appearance = appearance as SessionInfo['appearance'];
-      p.speed = this.playerSpeedFor(d, p);
+      p.speed = this.speedWithSoiled(this.playerSpeedFor(d, p), p);
     }
     if (p.vehicle && p.vehicle !== (appearance as SessionInfo['appearance'])?.vehicle) p.vehicle = '';
     if (typeof statusText === 'string') p.status = statusText;

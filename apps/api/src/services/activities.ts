@@ -502,8 +502,12 @@ export async function startMythicFishHook(ctx: AppContext, userId: string) {
 
 /** Network grace added to the reaction window so real players with latency are not punished. */
 const LATENCY_GRACE_MS = 400;
-/** Extra allowance for active tug-of-war space mash minigame. */
-const REELING_MASH_ALLOWANCE_MS = 2000;
+/**
+ * Extra allowance for the post-hook minigame. Task 58 — Thrash & Reel alternates hold/release
+ * phases for several seconds after the hook, so the completion call lands well past the bite
+ * reaction window. Waiting gains nothing (the fish was pre-rolled at start), it just plays out.
+ */
+const REELING_MASH_ALLOWANCE_MS = 15000;
 
 export async function completeFishing(
   ctx: AppContext,

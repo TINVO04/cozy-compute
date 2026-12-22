@@ -51,6 +51,18 @@ function hasHardwareWebGL(): boolean {
 
 export function GameCanvas() {
   useEffect(() => startWeatherSync(), []);
+  // Task 49 — the browser context menu must NEVER pop up anywhere on the game page (in-game
+  // right-click is the weapon skill / combat special). The listener runs in the capture phase so
+  // it wins over any stopPropagation deeper in the tree, and only editable fields (inputs,
+  // textareas, selects, contenteditable) keep the native menu for text actions.
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent) => {
+      const el = e.target instanceof Element ? e.target : null;
+      if (!el?.closest('input, textarea, select, [contenteditable]')) e.preventDefault();
+    };
+    window.addEventListener('contextmenu', onContextMenu, { capture: true });
+    return () => window.removeEventListener('contextmenu', onContextMenu, { capture: true });
+  }, []);
   const ref = useRef<HTMLDivElement>(null);
   const roomKind = useUi((s) => s.room.kind);
 

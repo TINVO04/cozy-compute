@@ -11,8 +11,10 @@ import { useMe } from './lib/queries';
 import { localStore, sessionStore, STORAGE_KEYS } from './lib/storage';
 import { useUi } from './lib/store';
 import { Spinner, Toasts } from './ui/primitives';
+import { AppErrorBoundary } from './ui/ErrorBoundary';
 
 const AdminScreen = lazy(() => import('./screens/admin/Admin'));
+const CharacterLab = lazy(() => import('./screens/CharacterLab'));
 const EditorApp = lazy(() => import('./editor/EditorApp'));
 const TourScreen = lazy(() => import('./tour/TourScreen'));
 const HorrorScreen = lazy(() => import('./horror/HorrorScreen'));
@@ -129,8 +131,15 @@ export function App() {
 
   return (
     <>
-      {hasSession ? (
-        <Authed onSignedOut={handleSignOut} />
+      {location.pathname === '/character-lab' ? (
+        <Suspense fallback={<FullLoader />}>
+          <CharacterLab />
+        </Suspense>
+      ) : hasSession ? (
+        // A render crash inside the game tree must show a message, never a blank page.
+        <AppErrorBoundary onSignedOut={() => handleSignOut()}>
+          <Authed onSignedOut={handleSignOut} />
+        </AppErrorBoundary>
       ) : (
         <AuthScreen
           initialMode={authState?.mode}

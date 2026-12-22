@@ -202,6 +202,15 @@ export function FishingActivity() {
   const [phase, setPhaseState] = useState<FishPhase>({ kind: 'idle' });
   const [resultView, setResultView] = useState<'chibi' | 'illustration'>('chibi');
   const [castConditions, setCastConditions] = useState<FishingConditions | null>(null);
+  // The angler lifts the catch overhead first; the card slides in once that pose has been seen.
+  const [resultCardVisible, setResultCardVisible] = useState(true);
+  useEffect(() => {
+    const showsTrophy = phase.kind === 'result' && phase.good && Boolean(phase.fishId);
+    setResultCardVisible(!showsTrophy);
+    if (!showsTrophy) return;
+    const timer = window.setTimeout(() => setResultCardVisible(true), 1900);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
   const [aimPower, setAimPower] = useState<number | null>(null);
   const [holdingReelUi, setHoldingReelUi] = useState<boolean>(false);
 
@@ -1651,6 +1660,12 @@ export function FishingActivity() {
           className={phase.good ? 'fishing-result-card' : 'fishing-result-card fishing-result-card--miss'}
           role="region"
           aria-label="Kết quả câu cá"
+          style={{
+            opacity: resultCardVisible ? 1 : 0,
+            transform: resultCardVisible ? 'none' : 'scale(0.96)',
+            transition: 'opacity 260ms ease, transform 260ms ease',
+            pointerEvents: resultCardVisible ? undefined : 'none',
+          }}
         >
           <div className={phase.good ? 'fishing-result-art' : 'fishing-result-art fishing-result-art--miss'}>
             {phase.fishId ? (

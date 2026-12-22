@@ -4,7 +4,11 @@ import {
   APARTMENT_ROWS,
   APARTMENT_THEMES,
   CAVE_WEAPONS,
+  LPC_SHOP_BY_ID,
   RARITY_LABELS,
+  sanitizeAppearance,
+  sanitizeLpcOwned,
+  type Appearance,
 } from '@cozy/game-data';
 import type { AppContext } from '../context.js';
 import { withTx, type Queryable } from '../db.js';
@@ -157,6 +161,40 @@ async function purchase(
   });
 }
 
+/**
+ * Server-authoritative purchase of a layered LPC cosmetic. Ownership is stored on the profile so
+ * the client can never grant itself a paid look by writing /me/profile.
+ */
+export async function purchaseLpc(ctx: AppContext, userId: string, lpcId: string, ledgerKey: string) {
+  const item = LPC_SHOP_BY_ID[lpcId];
+  if (!item) throw notFound('Vật phẩm LPC không tồn tại.');
+  return withTx(ctx.db, async (tx) => {
+    const row = await tx.query<{ appearance: Partial<Appearance> | null }>(
+      'SELECT appearance FROM profiles WHERE user_id = $1 FOR UPDATE',
+      [userId],
+    );
+    const appearance = row.rows[0]?.appearance ?? {};
+    const owned = sanitizeLpcOwned(appearance.lpcOwned);
+    if (owned.includes(lpcId)) return { replayed: true, coin: null };
+    const ledger = await postLedger(tx, {
+      userId,
+      currency: 'coin',
+      amount: -item.price,
+      reason: 'shop_purchase',
+      referenceId: lpcId,
+      idempotencyKey: ledgerKey,
+      metadata: { lpcId, slot: item.slot, price: item.price },
+    });
+    const next = { ...appearance, lpcOwned: sanitizeLpcOwned([...owned, lpcId]) };
+    await tx.query('UPDATE profiles SET appearance = $2, updated_at = now() WHERE user_id = $1', [
+      userId,
+      JSON.stringify(next),
+    ]);
+    await completeOnboardingStep(tx, userId, 'purchase');
+    return { replayed: false, coin: ledger.balanceAfter };
+  });
+}
+
 export async function toggleWishlist(q: Queryable, userId: string, itemId: string, wished: boolean) {
   if (wished) {
     await q.query(
@@ -206,6 +244,24 @@ export async function equip(
         [userId, resolvedItemId, slot],
       );
       if (!r.rowCount) throw notFound('You do not own that item.');
+      if (slot === 'sword') {
+        // Task 60/63 — one main hand: "Vác kiếm" presents the sword through the pack's own
+        // sheets (resolvedAppearance injects the mapped LPC id), so the packed main-hand weapon
+        // AND any held field tool are dropped in the same write. Last write wins — a character
+        // never dual-wields a sword beside an axe/hoe/rod.
+        const cur = await tx.query<{ appearance: unknown }>(
+          'SELECT appearance FROM profiles WHERE user_id = $1',
+          [userId],
+        );
+        const appearance = sanitizeAppearance(cur.rows[0]?.appearance);
+        if (appearance.lpc?.weapon || appearance.lpc?.tool) {
+          const next = { ...appearance, lpc: { ...appearance.lpc, weapon: null, tool: null } };
+          await tx.query('UPDATE profiles SET appearance = $2, updated_at = now() WHERE user_id = $1', [
+            userId,
+            JSON.stringify(next),
+          ]);
+        }
+      }
     }
     if (slot === 'sword') {
       const matched = resolvedItemId ? CAVE_WEAPONS.find((w) => w.swordItemId === resolvedItemId) : undefined;

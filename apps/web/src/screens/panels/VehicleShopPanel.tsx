@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Car } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { net } from '../../game/net';
+import { setLocalAppearance } from '../../game/scenes';
 import { vehicleCanvas } from '../../art/vehicle';
 import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/api';
 import { qk, useRefreshEconomy } from '../../lib/queries';
@@ -182,8 +183,10 @@ export function VehicleShopPanel({
     },
   });
   const equip = useMutation({
-    mutationFn: (itemId: string) => api('/inventory/equip', { body: { itemId, slot: 'vehicle' } }),
-    onSuccess: () => {
+    mutationFn: (itemId: string) =>
+      api<{ appearance?: Me['appearance'] }>('/inventory/equip', { body: { itemId, slot: 'vehicle' } }),
+    onSuccess: (data) => {
+      if (data?.appearance) setLocalAppearance(data.appearance);
       refresh();
       useUi.getState().toast({
         kind: 'success',

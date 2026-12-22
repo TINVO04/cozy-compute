@@ -10,7 +10,7 @@ import {
   INTERIOR_ACTIVITY_DEFAULT_CONFIGS,
   ITEM_SEEDS,
 } from '@cozy/game-data';
-import type { Db } from './db.js';
+import type { Db, Queryable } from './db.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 
 const INLINE_MIGRATIONS: readonly { name: string; sql: string }[] = [
@@ -126,25 +126,38 @@ function migrationsDir(): string {
   return path.resolve(here, '../migrations');
 }
 
+/** Session-scoped advisory lock key serialising migrations across every process sharing the db. */
+const MIGRATE_LOCK_KEY = 918_273_645;
+
 export async function migrate(db: Db, log: (msg: string) => void = () => undefined): Promise<void> {
-  await db.query(
-    'CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())',
-  );
+  // The API test harness boots one app (and runs one migrate) per test file, all against the same
+  // database in parallel. Concurrent first-run migrations crashed on duplicate CREATE TABLE /
+  // `pg_type` keys and duplicate `schema_migrations` inserts; the per-file transaction-scoped
+  // advisory lock (`pg_advisory_xact_lock`) serialises the run and is released automatically on
+  // commit/rollback, so an aborted process can never orphan the lock and deadlock the suite.
   const dir = migrationsDir();
   const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();
   for (const file of files) {
-    const done = await db.query('SELECT 1 FROM schema_migrations WHERE name = $1', [file]);
-    if (done.rowCount) continue;
-    const sql = await readFile(path.join(dir, file), 'utf8');
     const client = await db.connect();
     try {
       await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock($1)', [MIGRATE_LOCK_KEY]);
+      // Re-check under the lock — a parallel process may have applied this file just now.
+      await client.query(
+        'CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())',
+      );
+      const done = await client.query('SELECT 1 FROM schema_migrations WHERE name = $1', [file]);
+      if (done.rowCount) {
+        await client.query('COMMIT');
+        continue;
+      }
+      const sql = await readFile(path.join(dir, file), 'utf8');
       await client.query(sql);
       await client.query('INSERT INTO schema_migrations (name) VALUES ($1)', [file]);
       await client.query('COMMIT');
       log(`applied migration ${file}`);
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => undefined);
       throw err;
     } finally {
       client.release();
@@ -171,7 +184,7 @@ export async function migrate(db: Db, log: (msg: string) => void = () => undefin
 }
 
 /** Idempotent reference data. Item catalogue is upserted; admin-tuned configs are only inserted when missing. */
-export async function seedReferenceData(db: Db): Promise<void> {
+export async function seedReferenceData(db: Queryable): Promise<void> {
   for (const item of ITEM_SEEDS) {
     await db.query(
       `INSERT INTO item_definitions (id, type, slot, name, description, rarity, coin_price, sprite, size_w, size_h, decor)

@@ -16,6 +16,13 @@ export class PlayerState extends Schema {
   @type('uint16') speed = 150;
   @type('string') emote = '';
   @type('number') emoteAt = 0;
+  /** Seated posture toggled with Ctrl; cleared server-side the moment the player moves. */
+  @type('boolean') sitting = false;
+  /**
+   * Task 36 — soiled pants ("ra quần"). Stays true until a bath, and cuts the authoritative ground
+   * speed to 70% so a client can never fake the debuff away.
+   */
+  @type('boolean') soiled = false;
   @type('boolean') connected = true;
   @type('boolean') inEvent = false;
   @type('boolean') isDrivingTractor = false;

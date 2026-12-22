@@ -3,6 +3,7 @@ import { drawFurniture } from './furniture';
 export { drawFurniture } from './furniture';
 
 import { chibiItemIcon } from './chibi';
+import { chibiFaceIcon, isolatedItemIcon } from './isolated-item';
 import { boatIcon } from './boat';
 import { vehicleCanvas } from './vehicle';
 import { vehicleById } from '@cozy/game-data';
@@ -93,6 +94,23 @@ export function itemIcon(
         : backKinds.includes(kind!)
           ? 'back'
           : 'top';
+    // Apparel with dedicated pixel art but no LPC twin (chef toque, beret, halo, bandage…)
+    // renders as an isolated item on transparency instead of a bald chibi mannequin.
+    if (slot === 'hat' || slot === 'face' || slot === 'back') {
+      const isolated = isolatedItemIcon(sprite, slot, 64);
+      if (isolated) {
+        iconCache.set(key, isolated);
+        return isolated;
+      }
+    }
+    // Face accessories are always head-less: never draw them on the mannequin bust.
+    if (slot === 'face') {
+      const face = chibiFaceIcon(sprite, 64);
+      if (face) {
+        iconCache.set(key, face);
+        return face;
+      }
+    }
     const url = chibiItemIcon(sprite, slot, 64);
     iconCache.set(key, url);
     return url;

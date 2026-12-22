@@ -9,6 +9,7 @@ import { qk, useRefreshEconomy } from '../../lib/queries';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
 import { Button, CoinIcon, ConfirmDialog, LoadingState, Panel, toastError } from '../../ui/primitives';
+import { setLocalAppearance } from '../../game/scenes';
 import { SdvShopBtn, SdvShopFrame } from './SdvShopShell';
 
 const RARITY_COLORS: Record<string, { bg: string; border: string; text: string; bar: string }> = {
@@ -156,6 +157,9 @@ export function FishingShopPanel({
       }),
     onSuccess: (data, { itemId, slot }) => {
       play('click');
+      if (data?.appearance) {
+        setLocalAppearance(data.appearance);
+      }
       qc.setQueryData(qk.me, (old: Me | undefined) => (old ? { ...old, appearance: data.appearance } : old));
       refresh();
       qc.invalidateQueries({ queryKey: qk.shop });

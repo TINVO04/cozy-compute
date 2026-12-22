@@ -531,10 +531,68 @@ export function drawAvatar(a: Appearance, dir: Dir, frame: 0 | 1 | 2): PixelGrid
         g.set(10, hy + 6, c);
       }
     } else if (face.kind === 'starlight_pin') {
-      g.set(11, hy + 2, '#ffd700');
-      g.set(12, hy + 2, '#fffbeb');
-      g.set(11, hy + 1, '#ffffff');
-      g.set(11, hy + 3, '#f59e0b');
+      // Crystal star hairpin on the right temple/hairline (x=11-12 is outside the eye block, which
+      // owns x=6-10). A 4-point sparkle with a white core reads as a star where a 3-pixel stripe
+      // did not, and the cyan bead below matches the dangling jewel on the worn avatar art.
+      g.set(11, hy + 1, '#facc15'); // top point
+      g.set(10, hy + 2, '#f59e0b'); // left point
+      g.set(11, hy + 2, '#ffffff'); // bright core
+      g.set(12, hy + 2, '#f59e0b'); // right point
+      g.set(11, hy + 3, '#facc15'); // bottom point
+      g.set(11, hy + 4, '#38bdf8'); // dangling jewel bead
+    } else if (face.kind === 'bandage') {
+      const c = face.color ?? '#fbbf24';
+      if (side) {
+        g.rect(3, hy + 4, 2, 1, c);
+        g.set(3, hy + 4, '#fef08a');
+      } else {
+        g.rect(6, hy + 4, 4, 1, c);
+        g.set(7, hy + 3, '#fef08a');
+        g.set(8, hy + 5, shade(c, -0.2));
+      }
+    } else if (face.kind === 'blush_anime') {
+      // Two small pink hearts with white sparkles (Má Hồng Trái Tim Anime). The item is a heart
+      // cheek blush, not a powder smudge, so each cheek gets a 3x3 heart one row below the anime
+      // eyes (the eyes own rows hy+2..hy+4) — a lit lobe, a solid lobe, the body and a bottom tip.
+      const c = face.color ?? '#f472b6';
+      const cL = shade(c, 0.45);
+      const spots: [hx: number, sa: [number, number], sb: [number, number]][] = side
+        ? [[4, [6, 4], [3, 7]]]
+        : [
+            [3, [5, 4], [4, 7]],
+            [10, [12, 4], [11, 7]],
+          ];
+      for (const [hx, sa, sb] of spots) {
+        g.set(hx, hy + 5, cL); // left lobe (lit)
+        g.set(hx + 2, hy + 5, c); // right lobe
+        g.rect(hx, hy + 6, 3, 1, c); // heart body
+        g.set(hx + 1, hy + 7, c); // bottom tip
+        g.set(sa[0], hy + sa[1], '#ffffff'); // sparkle
+        g.set(sb[0], hy + sb[1], '#ffffff'); // sparkle
+      }
+    } else if (face.kind === 'eyepatch') {
+      const c = face.color ?? '#0f172a';
+      if (side) {
+        g.rect(3, hy + 3, 3, 2, c);
+        g.set(6, hy + 2, '#334155');
+      } else {
+        g.rect(8, hy + 3, 3, 2, c);
+        g.set(8, hy + 3, '#1e293b');
+        g.set(7, hy + 2, '#334155');
+        g.set(6, hy + 1, '#334155');
+        g.set(11, hy + 4, '#334155');
+      }
+    } else if (face.kind === 'mask_kawaii') {
+      const c = face.color ?? '#38bdf8';
+      if (side) {
+        g.rect(2, hy + 5, 4, 2, c);
+        g.set(2, hy + 5, '#ffffff');
+      } else {
+        g.rect(5, hy + 5, 6, 2, c);
+        g.set(7, hy + 5, '#ffffff');
+        g.set(8, hy + 5, '#ffffff');
+        g.set(7, hy + 6, '#0f172a');
+      }
     }
   }
 
@@ -605,6 +663,59 @@ export function drawAvatar(a: Appearance, dir: Dir, frame: 0 | 1 | 2): PixelGrid
       g.set(5, hy - 1, '#38bdf8');
       g.set(9, hy - 1, '#38bdf8');
       g.rect(4, hy, 8, 1, '#64748b');
+    } else if (hat.kind === 'cat_ears') {
+      if (side) {
+        g.rect(4, hy - 1, 4, 1, '#1e293b');
+        g.rect(5, hy - 4, 2, 3, c);
+        g.set(5, hy - 5, c);
+        g.set(6, hy - 3, '#fce7f3');
+      } else {
+        g.rect(4, hy - 1, 8, 1, '#1e293b'); // headband
+        g.rect(4, hy - 4, 2, 3, c);
+        g.set(4, hy - 5, c);
+        g.set(5, hy - 3, '#fce7f3');
+        g.rect(10, hy - 4, 2, 3, c);
+        g.set(11, hy - 5, c);
+        g.set(10, hy - 3, '#fce7f3');
+      }
+    } else if (hat.kind === 'straw_summer') {
+      if (side) {
+        g.rect(4, hy - 3, 5, 3, c);
+        g.rect(4, hy - 1, 5, 1, '#dc2626'); // red sailor ribbon
+        g.rect(1, hy, 11, 1, shade(c, 0.1)); // wide brim
+      } else {
+        g.rect(5, hy - 3, 6, 3, c);
+        g.rect(5, hy - 1, 6, 1, '#dc2626');
+        g.rect(2, hy, 12, 1, shade(c, 0.1));
+      }
+    } else if (hat.kind === 'witch_cosmic') {
+      g.rect(2, hy, 12, 1, d); // brim
+      g.rect(4, hy - 2, 8, 2, c);
+      g.rect(4, hy - 1, 8, 1, '#facc15'); // cosmic gold star band
+      g.rect(5, hy - 4, 6, 2, c);
+      g.rect(6, hy - 6, 4, 2, c);
+      g.rect(7, hy - 7, 2, 1, c);
+      g.set(8, hy - 8, '#facc15'); // star tip
+    } else if (hat.kind === 'beret_artist') {
+      if (side) {
+        g.rect(2, hy - 2, 9, 2, c);
+        g.set(6, hy - 3, d);
+      } else {
+        g.rect(3, hy - 2, 10, 2, c);
+        g.rect(4, hy - 3, 7, 1, l);
+        g.set(7, hy - 4, d);
+        g.rect(4, hy, 8, 1, d);
+      }
+    } else if (hat.kind === 'halo_angel') {
+      g.rect(4, hy - 4, 8, 1, '#facc15');
+      g.set(3, hy - 4, '#fbbf24');
+      g.set(12, hy - 4, '#fbbf24');
+      g.set(5, hy - 5, '#fef08a');
+      g.set(6, hy - 5, '#ffffff');
+      g.set(9, hy - 5, '#fef08a');
+      g.set(10, hy - 5, '#ffffff');
+      g.set(5, hy - 3, '#f59e0b');
+      g.set(10, hy - 3, '#f59e0b');
     }
   }
 
@@ -1031,6 +1142,8 @@ import { drawChibiAvatar, chibiAvatarPortrait } from './chibi';
 
 export function appearanceKey(a: Appearance): string {
   return [
+    a.lpc ? JSON.stringify(a.lpc) : '',
+    a.body ?? '',
     a.skin,
     a.hairStyle,
     a.hairColor,
@@ -1055,6 +1168,8 @@ export function avatarSheetKey(a: Appearance): string {
   const fishPose = !a.heldFish ? '' : a.heldFish.sizeCm > 120 ? 'trophy' : 'holding';
   const nonWingBack = a.back && !a.back.startsWith('wings_') ? a.back : '';
   return [
+    a.lpc ? JSON.stringify(a.lpc) : '',
+    a.body ?? '',
     a.skin,
     a.hairStyle,
     a.hairColor,
@@ -1108,6 +1223,42 @@ export function avatarSheet(
       });
       ctx.restore();
     }
+  }
+  return c;
+}
+
+/**
+ * One squatting frame per direction, drawn with the chibi `sit` pose at the same origin/scale as
+ * `avatarSheet`, so the world can blit the squat straight out of the avatar atlas. Returns a
+ * single-column strip ordered top → bottom: down, left, right, up.
+ */
+export function avatarSitSheet(a: Appearance, scale = AV_SCALE): HTMLCanvasElement {
+  const fw = scale === AV_SCALE ? AV_FRAME_W : Math.round(AV_FRAME_W * (scale / AV_SCALE));
+  const fh = scale === AV_SCALE ? AV_FRAME_H : Math.round(AV_FRAME_H * (scale / AV_SCALE));
+  const c = document.createElement('canvas');
+  c.width = fw;
+  c.height = fh * 4;
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+
+  for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
+    ctx.save();
+    // Clip to the frame boundary so hair/hat/wing pixels never bleed into the neighbouring row.
+    ctx.beginPath();
+    ctx.rect(0, d * fh, fw, fh);
+    ctx.clip();
+
+    drawChibiAvatar(ctx, a, {
+      cx: fw / 2,
+      cy: d * fh + 31,
+      scale: (fh / 56) * 0.42,
+      dir: d,
+      frame: 0,
+      pose: 'sit',
+      showFish: false,
+      showWings: false,
+    });
+    ctx.restore();
   }
   return c;
 }

@@ -1,0 +1,35 @@
+{
+  "head": [
+    "head/heads/human/heads_human_male",
+    "head/heads/human/heads_human_female",
+    "hero/head/head_anime"
+  ],
+  "hair": [
+    "hero/hair/hair_tousled",
+    "hero/hair/hair_long",
+    "hair/short/hair_plain",
+    "hair/short/hair_messy",
+    "hair/long/hair_long",
+    "hair/braids/hair_bangs_bun",
+    "hair/braids/hair_ponytail",
+    "hair/spiky/hair_spiked",
+    "hair/curly/hair_curly_short",
+    "hair/bald/hair_buzzcut"
+  ],
+  "top": [
+    "torso/shirts/longsleeve/torso_clothes_longsleeve",
+    "torso/shirts/shortsleeve/torso_clothes_tshirt",
+    "torso/shirts/shortsleeve/torso_clothes_shortsleeve",
+    "torso/shirts/sleeveless/torso_clothes_sleeveless",
+    "torso/shirts/torso_clothes_tunic"
+  ],
+  "pants": ["legs/pants/legs_pants", "legs/shorts/legs_shorts", "legs/skirts/legs_skirt_straight"],
+  "shoes": [
+    "feet/shoes/feet_shoes_basic",
+    "feet/shoes/feet_shoes_revised",
+    "feet/boots/feet_boots_basic",
+    "feet/socks/feet_socks_ankle"
+  ],
+  "hat": [],
+  "face": []
+}

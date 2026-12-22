@@ -9,10 +9,13 @@ export default tseslint.config(
       '**/dist/**',
       '**/node_modules/**',
       '**/coverage/**',
+      'output/**',
       'ai_social_mmo_claude_opus_plan/**',
       'apps/desktop/src-tauri/**',
       '**/playwright-report/**',
       '**/test-results/**',
+      // Scratch probe scripts used while debugging map/level layout; not shipped game code.
+      'apps/web/_probe/**',
     ],
   },
   js.configs.recommended,
