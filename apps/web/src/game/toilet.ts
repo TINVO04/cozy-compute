@@ -1,3 +1,4 @@
+import { onPrimaryPointerDown } from './farm-pointer';
 import Phaser from 'phaser';
 import { TILE } from '@cozy/game-data';
 import {
@@ -179,7 +180,7 @@ export class ToiletSystem {
         new Phaser.Geom.Rectangle(2, TOILET_DISPLAY.h - 34, TOILET_DISPLAY.w - 4, 30),
         Phaser.Geom.Rectangle.Contains,
       );
-      bowl.on('pointerdown', () => this.use(index));
+      onPrimaryPointerDown(bowl, () => this.use(index));
       this.bowls.push(bowl);
     });
 

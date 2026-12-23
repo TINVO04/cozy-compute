@@ -280,6 +280,19 @@ describe('what the body does', () => {
     expect(sprite.anims.currentAnim.key).toContain('#guard@2');
   });
 
+  it('opens a player’s card when they are clicked, never through a panel lying over them', () => {
+    const inspect = vi.fn();
+    useUi.setState({ inspect } as any);
+    make({}, false);
+    const click = sprite.on.mock.calls.find(([name]: string[]) => name === 'pointerdown')[1];
+    const canvas = {};
+    sprite.scene = { game: { canvas } };
+    click({ event: { target: {} } });
+    expect(inspect).not.toHaveBeenCalled();
+    click({ event: { target: canvas } });
+    expect(inspect).toHaveBeenCalledWith('resident-1');
+  });
+
   it('holds still for people who asked for less motion', () => {
     useUi.setState({ reducedMotion: true });
     const av = make();

@@ -75,7 +75,7 @@ import { emitSwingFx, weaponFxColor } from './combat';
 import { play } from '../lib/sound';
 import { PRESTIGE_WORLD_AURA, getHighestPrestigeTier } from '../art/prestige';
 import { HELD_FISH_OVERHEAD_Y, nameplateAnchor, STATUS_GAP, trophyLabelY } from './nameplate-layout';
-import { isRightClickPointer } from './farm-pointer';
+import { onPrimaryPointerDown } from './farm-pointer';
 import {
   AdaptiveCrowdController,
   type AvatarLodTier,
@@ -491,10 +491,7 @@ export class Avatar {
     this.container.setDepth(y);
     this.sprite.setInteractive({ useHandCursor: !isSelf, pixelPerfect: false });
     if (!isSelf) {
-      this.sprite.on('pointerdown', (pointer?: Phaser.Input.Pointer) => {
-        if (isRightClickPointer(pointer)) return;
-        useUi.getState().inspect(userId);
-      });
+      onPrimaryPointerDown(this.sprite, () => useUi.getState().inspect(userId));
     }
     this.target = { x, y };
     this.updateHeldFish();
