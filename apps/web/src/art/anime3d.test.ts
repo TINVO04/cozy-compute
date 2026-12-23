@@ -3,14 +3,19 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   ANIME_CLIPS,
-  ANIME_HEADS,
+  ANIME_HAIR,
   ANIME_WEAR,
   changeWear,
   clipFor,
+  FACE_SLIDERS,
   flipForOldVrm,
   paintHair,
+  paintIris,
   paintSkin,
+  PLAIN_FACE,
+  shapeFace,
   uncovered,
+  type FaceSpots,
   type MotionClip,
 } from './anime3d';
 
@@ -24,7 +29,7 @@ interface Node {
 const vrm = (id: string) => {
   const file = read(`${id}.vrm`);
   const json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()) as {
-    asset: { extras?: { hides: [number, number][] } };
+    asset: { extras?: { hides?: [number, number][]; skull?: number[][]; spots?: FaceSpots } };
     accessors: { count: number }[];
     materials: { name: string }[];
     nodes: Node[];
@@ -37,7 +42,8 @@ const vrm = (id: string) => {
 const builds = ['nu', 'nam'] as const;
 const all = [
   ...builds.map((b) => `than-${b}`),
-  ...ANIME_HEADS.map((h) => `dau-${h.id}`),
+  ...builds.map((b) => `mat-${b}`),
+  ...ANIME_HAIR.map((h) => `toc-${h.id}`),
   ...ANIME_WEAR.map((w) => `do-${w.id}`),
 ];
 
@@ -54,8 +60,12 @@ describe('anime layers', () => {
     for (const b of builds) for (const name of vrm(`than-${b}`).names) expect(name).toMatch(/Body.*SKIN/);
     for (const w of ANIME_WEAR)
       for (const name of vrm(`do-${w.id}`).names) expect(name, w.id).toMatch(/CLOTH/);
-    for (const h of ANIME_HEADS)
-      for (const name of vrm(`dau-${h.id}`).names) expect(name, h.id).not.toMatch(/CLOTH/);
+    for (const b of builds)
+      for (const name of vrm(`mat-${b}`).names) expect(name).not.toMatch(/CLOTH|HAIR|Body/);
+    for (const h of ANIME_HAIR) {
+      expect(new Set(vrm(`toc-${h.id}`).names.map((n) => /HAIR/.test(n))), h.id).toEqual(new Set([true]));
+      expect(vrm(`toc-${h.id}`).json.asset.extras!.skull, h.id).toHaveLength(2);
+    }
   });
 
   it.each(ANIME_WEAR.map((w) => [w.id, w.build] as const))(
@@ -67,7 +77,7 @@ describe('anime layers', () => {
       for (const n of wear.json.nodes)
         if (n.name.startsWith('J_Bip')) expect(n.translation).toEqual(place.get(n.name));
       const triangles = body.json.accessors[body.pieces[0]!.indices]!.count / 3;
-      for (const [start, count] of wear.json.asset.extras!.hides)
+      for (const [start, count] of wear.json.asset.extras!.hides!)
         expect(start + count).toBeLessThanOrEqual(triangles);
     },
   );
@@ -110,11 +120,20 @@ describe('fitting motion to a character', () => {
 });
 
 describe('colours', () => {
-  it('changes skin but not the stockings painted beside it', () => {
-    const pixels = new Uint8ClampedArray([250, 215, 195, 255, 40, 60, 150, 255, 250, 250, 250, 255]);
+  it('changes pale and rosy skin alike but not the underwear painted beside it', () => {
+    const pixels = new Uint8ClampedArray([250, 215, 195, 255, 252, 246, 240, 255, 62, 60, 72, 255]);
     paintSkin(pixels, [140, 95, 70]);
-    expect(pixels[0]).toBeLessThan(170);
-    expect([...pixels.slice(4)]).toEqual([40, 60, 150, 255, 250, 250, 250, 255]);
+    expect(pixels[0]).toBeLessThan(150);
+    expect(pixels[4]).toBeLessThan(150);
+    expect([...pixels.slice(8)]).toEqual([62, 60, 72, 255]);
+  });
+
+  it('keeps the pupil dark when the iris changes colour', () => {
+    const pixels = new Uint8ClampedArray([10, 12, 20, 255, 60, 110, 170, 255, 190, 225, 240, 255]);
+    paintIris(pixels, [80, 160, 70]);
+    expect(Math.max(pixels[0]!, pixels[1]!, pixels[2]!)).toBeLessThan(30);
+    expect(pixels[5]).toBeGreaterThan(pixels[4]!);
+    expect(pixels[5]).toBeGreaterThan(pixels[6]!);
   });
 
   it('gives dark hair the chosen colour', () => {
@@ -122,5 +141,35 @@ describe('colours', () => {
     paintHair(pixels, [240, 200, 115]);
     expect(pixels[0]).toBeGreaterThan(220);
     expect(pixels[8]).toBeLessThan(pixels[0]!);
+  });
+});
+
+describe('face sliders', () => {
+  const spots = builds.map((b) => vrm(`mat-${b}`).json.asset.extras!.spots!);
+
+  it('leaves the face alone at zero and never touches the back of the head or the ears', () => {
+    const all = Object.fromEntries(FACE_SLIDERS.map((f) => [f.id, 1])) as typeof PLAIN_FACE;
+    for (const at of spots) {
+      expect(shapeFace(at.nose, PLAIN_FACE, at)).toEqual(at.nose);
+      expect(shapeFace([0.02, 0.1, -0.05], all, at)).toEqual([0.02, 0.1, -0.05]);
+      expect(shapeFace([0.105, at.eye[1], -0.01], all, at)).toEqual([0.105, at.eye[1], -0.01]);
+    }
+  });
+
+  it('moves each feature the way its name says, the same on both sides', () => {
+    for (const at of spots) {
+      const move = (p: [number, number, number], id: keyof typeof PLAIN_FACE) => {
+        const q = shapeFace(p, { ...PLAIN_FACE, [id]: 1 }, at);
+        return q.map((v, i) => v - p[i]!);
+      };
+      const corner: [number, number, number] = [at.eye[0] + 0.01, at.eye[1], at.eye[2]];
+      expect(move(corner, 'eyeSize')[0]).toBeGreaterThan(0);
+      expect(move(corner, 'eyeTilt')[1]).toBeGreaterThan(0);
+      expect(move([-corner[0], corner[1], corner[2]], 'eyeGap')[0]).toBeCloseTo(-move(corner, 'eyeGap')[0]!);
+      expect(move(at.nose, 'nose')[2]).toBeGreaterThan(0);
+      expect(move(at.chin, 'chin')[1]).toBeLessThan(0);
+      expect(move([0.03, at.chin[1] + 0.012, 0.07], 'jaw')[0]).toBeGreaterThan(0);
+      expect(move([0.012, at.mouth[1], at.mouth[2]], 'mouthWidth')[0]).toBeGreaterThan(0);
+    }
   });
 });

@@ -14,16 +14,78 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export type AnimeBuild = 'nu' | 'nam';
-export const ANIME_HEADS = [
-  { id: 'victoria', name: 'Victoria', build: 'nu' },
-  { id: 'shino', name: 'Shino', build: 'nu' },
-  { id: 'shibu', name: 'Shibu', build: 'nu' },
-  { id: 'vita', name: 'Vita', build: 'nu' },
-  { id: 'vivi', name: 'Vivi', build: 'nu' },
-  { id: 'fumiriya', name: 'Fumiriya', build: 'nam' },
-  { id: 'haru', name: 'Haru', build: 'nam' },
-] as const satisfies readonly { id: string; name: string; build: AnimeBuild }[];
-export type AnimeHead = (typeof ANIME_HEADS)[number]['id'];
+/** Hairstyles fit both builds. `brow` keeps the eyebrows in step with the style's own colour. */
+export const ANIME_HAIR = [
+  { id: 'duoi-lech', name: 'Đuôi lệch', brow: '#c9bf9a' },
+  { id: 'dai-thang', name: 'Dài thẳng', brow: '#2c3050' },
+  { id: 'ngang-vai', name: 'Ngang vai', brow: '#2c3050' },
+  { id: 'bui-doi', name: 'Búi đôi', brow: '#7a5a4c' },
+  { id: 'tai-meo', name: 'Tai mèo', brow: '#2f2a3a' },
+  { id: 'tai-may', name: 'Tai máy', brow: '#aab4c0' },
+  { id: 'bong-ngan', name: 'Bồng ngắn', brow: '#a8716d' },
+  { id: 'roi-ngan', name: 'Rối ngắn', brow: '#2b2a44' },
+] as const;
+export type AnimeHair = (typeof ANIME_HAIR)[number]['id'];
+
+/** Face sliders, each from -1 to 1; 0 is the face as drawn. */
+export const FACE_SLIDERS = [
+  { id: 'eyeSize', name: 'Cỡ mắt' },
+  { id: 'eyeGap', name: 'Khoảng cách mắt' },
+  { id: 'eyeTilt', name: 'Độ xếch mắt' },
+  { id: 'eyeHeight', name: 'Mắt cao thấp' },
+  { id: 'nose', name: 'Mũi' },
+  { id: 'mouthWidth', name: 'Bề rộng miệng' },
+  { id: 'mouthHeight', name: 'Miệng cao thấp' },
+  { id: 'jaw', name: 'Bề rộng hàm' },
+  { id: 'chin', name: 'Độ dài cằm' },
+] as const;
+export type FaceShape = Record<(typeof FACE_SLIDERS)[number]['id'], number>;
+export const PLAIN_FACE = Object.fromEntries(FACE_SLIDERS.map((f) => [f.id, 0])) as FaceShape;
+type Point = [number, number, number];
+/** Measured from the head bone: x to the side, y up, z forward, in metres. */
+export interface FaceSpots {
+  eye: Point;
+  nose: Point;
+  mouth: Point;
+  chin: Point;
+}
+
+const step = (a: number, b: number, x: number) => {
+  const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+};
+/** 1 around the middle of an oval, fading to 0 at `reach` times its size. */
+const oval = (x: number, y: number, w: number, h: number, reach: number) =>
+  1 - step(0.8, reach, Math.hypot(x / w, y / h));
+
+/** Moves one point of the face. Smooth everywhere, so lashes, iris and skin travel together. */
+export function shapeFace([x, y, z]: Point, face: FaceShape, at: FaceSpots): Point {
+  const side = x < 0 ? -1 : 1;
+  const ax = Math.abs(x);
+  const front = step(-0.01, 0.05, z);
+  let [dx, dy, dz] = [0, 0, 0];
+
+  const ex = ax - at.eye[0];
+  const ey = y - at.eye[1];
+  const eye = oval(ex, ey, 0.024, 0.018, 2) * front;
+  const size = 1 + 0.2 * face.eyeSize;
+  const tilt = 0.22 * face.eyeTilt;
+  dx += side * eye * (ex * (size - 1) + 0.005 * face.eyeGap);
+  dy += eye * (ey * (size - 1) + ex * tilt + 0.006 * face.eyeHeight);
+
+  const nose = oval(x, y - at.nose[1], 0.01, 0.012, 2.2) * front;
+  dz += nose * 0.006 * face.nose;
+  dy += nose * 0.0015 * face.nose;
+
+  const mouth = oval(x, y - at.mouth[1], 0.022, 0.008, 1.9) * front;
+  dx += mouth * x * 0.32 * face.mouthWidth;
+  dy += mouth * 0.005 * face.mouthHeight;
+
+  const low = step(at.eye[1] - 0.012, at.chin[1] + 0.012, y) * front;
+  dx += low * x * 0.16 * face.jaw;
+  dy -= step(at.nose[1] - 0.008, at.chin[1], y) * front * 0.011 * face.chin;
+  return [x + dx, y + dy, z + dz];
+}
 
 /** Where a garment sits. A dress fills both `ao` and `quan`. */
 export type AnimeSlot = 'ao' | 'quan' | 'giay';
@@ -68,7 +130,7 @@ export const ANIME_CLIPS = [
   'talk',
 ] as const;
 export type AnimeClip = (typeof ANIME_CLIPS)[number];
-export type AnimeTint = 'hair' | 'skin';
+export type AnimeTint = 'hair' | 'skin' | 'eyes';
 /** Turn of the model for each facing: 0 down, 1 left, 2 right, 3 up. */
 export const ANIME_YAW = [0, -Math.PI / 2, Math.PI / 2, Math.PI] as const;
 
@@ -133,8 +195,13 @@ function buildClip(vrm: VRM, name: AnimeClip, m: MotionClip): THREE.AnimationCli
 
 interface Layer {
   vrm: VRM;
-  /** Runs of body triangles this garment always covers: first, how many. */
-  hides: [number, number][];
+  notes: {
+    /** Runs of body triangles this garment always covers: first, how many. */
+    hides?: [number, number][];
+    /** The box of the face a head layer was made for, measured from the head bone. */
+    skull?: [Point, Point];
+    spots?: FaceSpots;
+  };
 }
 async function loadLayer(file: string): Promise<Layer> {
   const loader = new GLTFLoader();
@@ -149,8 +216,7 @@ async function loadLayer(file: string): Promise<Layer> {
       m.matcapFactor?.multiplyScalar(0.25);
       m.parametricRimColorFactor?.multiplyScalar(0.25);
     }
-  const extras = (gltf.asset as { extras?: { hides?: [number, number][] } }).extras;
-  return { vrm, hides: extras?.hides ?? [] };
+  return { vrm, notes: (gltf.asset as { extras?: Layer['notes'] }).extras ?? {} };
 }
 
 /** Keeps the triangles no garment covers, so skin cannot poke through cloth. */
@@ -179,6 +245,12 @@ type Toon = THREE.Material & {
   map: THREE.Texture | null;
   shadeMultiplyTexture?: THREE.Texture | null;
 };
+const PAINTED: Record<AnimeTint, RegExp> = { hair: /HAIR|FaceBrow/, skin: /SKIN/, eyes: /EyeIris/ };
+const PAINTS: Record<AnimeTint, (d: Uint8ClampedArray, tone: number[]) => void> = {
+  hair: paintHair,
+  skin: paintSkin,
+  eyes: paintIris,
+};
 interface Original {
   color: THREE.Color;
   shade: THREE.Color | null;
@@ -205,10 +277,6 @@ function repaint(texture: THREE.Texture, change: (d: Uint8ClampedArray) => void)
   return copy;
 }
 
-const step = (a: number, b: number, x: number) => {
-  const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return k * k * (3 - 2 * k);
-};
 const lightness = (r: number, g: number, b: number) => r * 0.3 + g * 0.59 + b * 0.11;
 
 /** Hair is painted in its own colour. Levelling the strands to light grey lets them take any colour evenly. */
@@ -230,31 +298,36 @@ export function paintHair(d: Uint8ClampedArray, [r, g, b]: number[]): void {
   }
 }
 
-/** Stockings and gloves are painted on the same picture as the skin, so only skin-like pixels change. */
+/** Keeps the dark pupil and the bright lower rim, and swaps the colour in between. */
+export function paintIris(d: Uint8ClampedArray, tone: number[]): void {
+  let top = 1;
+  for (let i = 0; i < d.length; i += 4)
+    if (d[i + 3]! > 8) top = Math.max(top, lightness(d[i]!, d[i + 1]!, d[i + 2]!));
+  for (let i = 0; i < d.length; i += 4) {
+    const v = lightness(d[i]!, d[i + 1]!, d[i + 2]!) / top;
+    for (let c = 0; c < 3; c++) d[i + c] = tone[c]! * Math.min(1, v * 1.7) + 255 * 0.45 * step(0.6, 1, v);
+  }
+}
+
+/** The underwear is painted on the same picture as the skin, so dark and strongly coloured pixels stay. */
 export function paintSkin(d: Uint8ClampedArray, tone: number[]): void {
   for (let i = 0; i < d.length; i += 4) {
-    const [r, g, b] = [d[i]!, d[i + 1]!, d[i + 2]!];
-    const high = Math.max(r, g, b);
-    const range = high - Math.min(r, g, b);
-    if (high !== r || range < 1) continue;
-    const hue = ((g - b) / range) * 60;
-    const much = range / high;
-    const k =
-      step(-14, 2, hue) *
-      (1 - step(34, 46, hue)) *
-      step(0.04, 0.1, much) *
-      (1 - step(0.55, 0.7, much)) *
-      step(110, 170, high);
+    const high = Math.max(d[i]!, d[i + 1]!, d[i + 2]!);
+    const much = (high - Math.min(d[i]!, d[i + 1]!, d[i + 2]!)) / (high || 1);
+    const k = step(105, 165, high) * (1 - step(0.55, 0.7, much));
     for (let c = 0; c < 3; c++) d[i + c] = d[i + c]! * (1 - k + (k * tone[c]!) / 255);
   }
 }
 
 export interface Anime3D {
   root: THREE.Group;
+  /** Height of the eyes above the ground, for a close look at the face. */
+  eyeLevel: number;
   play(clip: AnimeClip): void;
   update(seconds: number): void;
   /** `null` goes back to the artist's own colour. */
   tint(what: AnimeTint, hex: string | null): void;
+  shapeFace(face: FaceShape): void;
   headScale(factor: number): void;
   dispose(): void;
 }
@@ -296,23 +369,30 @@ function drapeSkirt(vrm: VRM): (() => void)[] {
   return jobs;
 }
 
-/** A person: the body for that head's build, the head, and the listed clothes. */
-export async function loadAnime3D(headId: AnimeHead, wear: readonly string[] = []): Promise<Anime3D> {
-  const build = ANIME_HEADS.find((h) => h.id === headId)!.build;
-  const [clips, { vrm: body }, { vrm: head }, ...clothes] = await Promise.all([
+export interface AnimePerson {
+  build: AnimeBuild;
+  hair: AnimeHair;
+  wear?: readonly string[];
+}
+/** A person: one body and face per build, a hairstyle, and the listed clothes. */
+export async function loadAnime3D({ build, hair: hairId, wear = [] }: AnimePerson): Promise<Anime3D> {
+  const [clips, { vrm: body }, faceLayer, hairLayer, ...clothes] = await Promise.all([
     loadMotions(),
     loadLayer(`than-${build}`),
-    loadLayer(`dau-${headId}`),
+    loadLayer(`mat-${build}`),
+    loadLayer(`toc-${hairId}`),
     ...wear.map((id) => loadLayer(`do-${id}`)),
   ]);
+  const head = faceLayer.vrm;
+  const hair = hairLayer.vrm;
   const root = new THREE.Group();
   const stage = new THREE.Group();
   root.add(stage);
   // Bodies stand as if in shoes; without any, the soles come down to the ground.
   const shod = ANIME_WEAR.some((w) => wear.includes(w.id) && w.slots.includes('giay'));
   stage.position.y = shod ? 0 : -BARE_SOLE[build];
-  stage.add(body.scene, head.scene, ...clothes.map((c) => c.vrm.scene));
-  const hides = clothes.flatMap((c) => c.hides);
+  stage.add(body.scene, head.scene, hair.scene, ...clothes.map((c) => c.vrm.scene));
+  const hides = clothes.flatMap((c) => c.notes.hides ?? []);
   if (hides.length)
     for (const mesh of meshesOf(body)) {
       const kept = uncovered(mesh.geometry.index!.array, hides);
@@ -325,28 +405,36 @@ export async function loadAnime3D(headId: AnimeHead, wear: readonly string[] = [
   const actions = new Map<AnimeClip, THREE.AnimationAction>();
   let current: THREE.AnimationAction | null = null;
   const bodyHead = body.humanoid.getRawBoneNode('head')!;
-  head.scene.updateMatrix();
-  head.scene.updateMatrixWorld(true);
-  const toHead = head.scene.matrixWorld
-    .clone()
-    .invert()
-    .multiply(head.humanoid.getRawBoneNode('head')!.matrixWorld)
-    .invert();
-  head.scene.matrixAutoUpdate = false;
-  // The heads were drawn for bodies of different sizes; bring them all to this body's neck.
-  const headSize =
-    body.humanoid.normalizedRestPose.hips!.position![1] / head.humanoid.normalizedRestPose.hips!.position![1];
-  const fit = new THREE.Matrix4().makeScale(headSize, headSize, headSize);
-  /** Carries the head along on the body's neck. */
+  /** Hangs a layer that was made for another skull on this body's head bone. */
+  const wearOnHead = (vrm: VRM, from: Layer['notes'], to: Layer['notes']) => {
+    vrm.scene.updateMatrix();
+    vrm.scene.updateMatrixWorld(true);
+    const inverse = vrm.scene.matrixWorld
+      .clone()
+      .invert()
+      .multiply(vrm.humanoid.getRawBoneNode('head')!.matrixWorld)
+      .invert();
+    vrm.scene.matrixAutoUpdate = false;
+    const [a0, a1] = from.skull!.map((p) => new THREE.Vector3(...p)) as [THREE.Vector3, THREE.Vector3];
+    const [b0, b1] = to.skull!.map((p) => new THREE.Vector3(...p)) as [THREE.Vector3, THREE.Vector3];
+    const scale = b1.clone().sub(b0).divide(a1.clone().sub(a0));
+    const fit = new THREE.Matrix4()
+      .makeScale(scale.x, scale.y, scale.z)
+      .setPosition(b0.clone().sub(a0.clone().multiply(scale)));
+    fit.multiply(inverse);
+    return () => {
+      vrm.scene.matrix.copy(stage.matrixWorld).invert().multiply(bodyHead.matrixWorld).multiply(fit);
+      vrm.scene.updateMatrixWorld(true);
+    };
+  };
+  const carried = [
+    wearOnHead(head, faceLayer.notes, faceLayer.notes),
+    wearOnHead(hair, hairLayer.notes, faceLayer.notes),
+  ];
+  /** Carries face and hair along on the body's neck. */
   const followNeck = () => {
     root.updateMatrixWorld(true);
-    head.scene.matrix
-      .copy(stage.matrixWorld)
-      .invert()
-      .multiply(bodyHead.matrixWorld)
-      .multiply(fit)
-      .multiply(toHead);
-    head.scene.updateMatrixWorld(true);
+    for (const carry of carried) carry();
   };
   // Clothes are cut to the body's own skeleton, so they simply copy its pose.
   const pairs = clothes.flatMap(({ vrm }) =>
@@ -359,17 +447,36 @@ export async function loadAnime3D(headId: AnimeHead, wear: readonly string[] = [
   for (const { vrm } of clothes) vrm.humanoid.autoUpdateHumanBones = false;
   const drapes = clothes.flatMap(({ vrm }) => drapeSkirt(vrm));
 
-  const layers = [body, head, ...clothes.map((c) => c.vrm)];
+  const layers = [body, head, hair, ...clothes.map((c) => c.vrm)];
   const originals = new Map<Toon, Original>();
   const painted: THREE.Texture[] = [];
   const materials = (what: AnimeTint) => {
     const found = new Set<Toon>();
     for (const vrm of layers)
       for (const mesh of meshesOf(vrm))
-        for (const m of [mesh.material].flat() as Toon[])
-          if (what === 'hair' ? /HAIR/.test(m.name) : /SKIN/.test(m.name)) found.add(m);
+        for (const m of [mesh.material].flat() as Toon[]) if (PAINTED[what].test(m.name)) found.add(m);
     return found;
   };
+
+  const browHex = ANIME_HAIR.find((h) => h.id === hairId)!.brow;
+  const browTone = [1, 3, 5].map((i) => parseInt(browHex.slice(i, i + 2), 16));
+  /** Eyebrows take the hairstyle's own colour unless the player picks one. */
+  const browColour = (m: Toon) => {
+    if (!m.map) return;
+    m.map = repaint(m.map, (d) => paintHair(d, browTone));
+    painted.push(m.map);
+    if (m.shadeMultiplyTexture) m.shadeMultiplyTexture = m.map;
+  };
+
+  // The face as drawn, so sliders always start from the same place.
+  const spots = faceLayer.notes.spots!;
+  const headAt = head.humanoid.getRawBoneNode('head')!.getWorldPosition(new THREE.Vector3());
+  head.scene.worldToLocal(headAt);
+  const drawn = meshesOf(head).map((mesh) => ({
+    mesh,
+    rest: Float32Array.from(mesh.geometry.attributes.position!.array),
+    moves: (mesh.geometry.morphAttributes.position ?? []).map((a) => Float32Array.from(a.array)),
+  }));
 
   const advance = (seconds: number) => {
     mixer.update(seconds);
@@ -381,12 +488,16 @@ export async function loadAnime3D(headId: AnimeHead, wear: readonly string[] = [
     for (const drape of drapes) drape();
     followNeck();
     head.update(seconds);
+    hair.update(seconds);
     for (const { vrm } of clothes) vrm.update(seconds);
   };
   let clock = 0;
   let nextBlink = 2;
+  root.updateMatrixWorld(true);
+  const eyeLevel = bodyHead.getWorldPosition(new THREE.Vector3()).y + spots.eye[1];
   return {
     root,
+    eyeLevel,
     play(name) {
       let next = actions.get(name);
       if (!next) {
@@ -418,7 +529,7 @@ export async function loadAnime3D(headId: AnimeHead, wear: readonly string[] = [
       const recolour = (texture: THREE.Texture) => {
         const known = done.get(texture);
         if (known || !rgb) return known ?? texture;
-        const copy = repaint(texture, (d) => (what === 'hair' ? paintHair : paintSkin)(d, rgb));
+        const copy = repaint(texture, (d) => PAINTS[what](d, rgb));
         done.set(texture, copy);
         painted.push(copy);
         return copy;
@@ -434,11 +545,35 @@ export async function loadAnime3D(headId: AnimeHead, wear: readonly string[] = [
         m.map = was.map && recolour(was.map);
         if (m.shadeMultiplyTexture !== undefined)
           m.shadeMultiplyTexture = was.shadeMap && recolour(was.shadeMap);
-        if (what !== 'hair') continue;
+        if (what === 'hair' && !hex && /FaceBrow/.test(m.name)) browColour(m);
+        if (what !== 'hair' || /FaceBrow/.test(m.name)) continue;
         m.color.copy(was.color);
         if (hex) m.color.setScalar(1);
         if (was.shade) m.shadeColorFactor!.copy(was.shade);
         if (hex && was.shade) m.shadeColorFactor!.setRGB(0.62, 0.58, 0.66);
+      }
+    },
+    shapeFace(face) {
+      // Older files look along -z, so forward is turned round on the way in and out.
+      const moved = (x: number, y: number, z: number) =>
+        shapeFace([x - headAt.x, y - headAt.y, headAt.z - z], face, spots);
+      for (const { mesh, rest, moves } of drawn) {
+        const position = mesh.geometry.attributes.position!;
+        const morphs = mesh.geometry.morphAttributes.position ?? [];
+        for (let i = 0; i < rest.length; i += 3) {
+          const [x, y, z] = [rest[i]!, rest[i + 1]!, rest[i + 2]!];
+          const base = moved(x, y, z);
+          position.setXYZ(i / 3, base[0] + headAt.x, base[1] + headAt.y, headAt.z - base[2]);
+          // Expressions are stored as moves; carry their end points through the same change.
+          moves.forEach((d, k) => {
+            if (!d[i] && !d[i + 1] && !d[i + 2]) return;
+            const end = moved(x + d[i]!, y + d[i + 1]!, z + d[i + 2]!);
+            morphs[k]!.setXYZ(i / 3, end[0] - base[0], end[1] - base[1], base[2] - end[2]);
+          });
+        }
+        position.needsUpdate = true;
+        // Expressions live in a texture that three only rebuilds for a fresh geometry.
+        if (morphs.length) mesh.geometry.dispose();
       }
     },
     headScale(factor) {
@@ -453,9 +588,8 @@ export async function loadAnime3D(headId: AnimeHead, wear: readonly string[] = [
 }
 
 /** The camera every sprite of the game is seen through: straight on, very slightly from above. Heights in metres. */
-export function animeCamera(aspect: number, height = 2): THREE.OrthographicCamera {
+export function animeCamera(aspect: number, height = 2, middle = height * 0.45): THREE.OrthographicCamera {
   const w = (height * aspect) / 2;
-  const middle = height * 0.45;
   const cam = new THREE.OrthographicCamera(-w, w, height / 2, -height / 2, 0.1, 50);
   cam.position.set(0, middle + Math.sin(0.12) * 10, Math.cos(0.12) * 10);
   cam.lookAt(0, middle, 0);

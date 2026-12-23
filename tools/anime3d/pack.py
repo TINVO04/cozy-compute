@@ -1,14 +1,16 @@
-"""Splits VRoid characters into the three layers the game dresses people with.
+"""Splits VRoid characters into the layers the game builds people from.
 
-  pack.py body <in.vrm> <nu|nam> <out.vrm>              one bare body per build, plain underwear painted on
-  pack.py head <in.vrm> <out.vrm>                       face and hair
-  pack.py wear <in.vrm> <body.vrm> <piece,..> <out.vrm> clothes (Tops, Bottoms, Shoes, AccessoryNeck), cut to that body
+  pack.py body <in.vrm> <nu|nam> <out.vrm> [barefoot.vrm]  bare body, plain underwear painted on; optionally borrows bare feet
+  pack.py face <in.vrm> <out.vrm>                          face, with the landmarks its sliders need
+  pack.py hair <in.vrm> <out.vrm>                          hair, with the skull it was combed on
+  pack.py wear <in.vrm> <body.vrm> <piece,..> <out.vrm>    clothes (Tops, Bottoms, Shoes, AccessoryNeck), cut to that body
 """
 import sys
 import cv2
 import numpy as np
 from scipy.ndimage import binary_dilation, distance_transform_edt, gaussian_filter
 from scipy.spatial import cKDTree
+from PIL import Image
 from vrm import Vrm
 
 CLOTH = np.array([62, 60, 72.]); TRIM = np.array([104, 101, 118.])
@@ -38,7 +40,7 @@ def paint_underwear(v, build):
     if build == 'nu':
         # metres inside the cloth, measured at its nearest edge
         scoop = arm[1] - .062 + .35 * np.maximum(0, x - .03); strap = .017 - np.abs(x - .066)
-        top = np.minimum(np.maximum(scoop - y, strap), np.minimum(y - (chest[1] - .035), .012 + abs(arm[0]) - x + .6 * np.maximum(0, arm[1] - .07 - y)))
+        top = np.minimum(np.maximum(scoop - y, strap), np.minimum(y - (chest[1] - .035), abs(arm[0]) - .002 - x + .6 * np.maximum(0, arm[1] - .07 - y)))
         brief = np.minimum(hip[1] + .035 - y, y - (thigh[1] - .085 + .42 * x)); inside = np.maximum(top, np.where(x < .3, brief, -1))
         # the sample's own white briefs give way to the skin around them
         old = (y < hip[1] + .09) & (y > thigh[1] - .14) & (x < .25) & (img.max(-1) - img.min(-1) < .13 * img.max(-1)); old = binary_dilation(old, iterations=5)
@@ -46,21 +48,66 @@ def paint_underwear(v, build):
         k = np.clip(inside / .0012 + .5, 0, 1)[..., None]; hem = np.clip(1 - np.abs(inside - .004) / .0022, 0, 1)[..., None]
         shade = np.clip(1 + (y - (chest[1] + .03))[..., None] * .5, .86, 1.06); img = img * (1 - k) + (CLOTH * (1 - hem) + TRIM * hem) * shade * k
     else:
-        sock = (y < .34) & (x < .3); flat = np.median(img[(y > .36) & (y < .42) & (x < .3) & ~hole], 0); dark = np.clip((205 - light) / 90, 0, 1)
-        img = np.where(sock[..., None], np.where((gaussian_filter(dark, 1.2) > .1)[..., None], flat, img), img)
-    from PIL import Image
+        sock = (y < .34) & (x < .3); flat = np.median(img[(y > .36) & (y < .42) & (x < .3) & ~hole], 0); dark = sock & binary_dilation(light < 150, iterations=6)
+        for c in range(n):
+            # the shin runs straight down the picture, so its colour can simply be carried on
+            rows = np.flatnonzero(dark[:, c])
+            if len(rows): r = max(rows[0] - 4, 0); lo, hi = max(c - 3, 0), c + 4; img[rows, c] = np.median(img[max(r - 3, 0):r + 1, lo:hi], (0, 1)) if light[r, c] > 150 else flat
     v.repaint(im, Image.fromarray(np.clip(img, 0, 255).astype('u1')))
 
 
-def body(src, build, out):
-    v = Vrm(src); head = v.place(v.bones()['head'])[1] - .03
-    v.keep(lambda name, q: '_Body_' in name and 'SKIN' in name and q[..., 1].min() < head); quiet(v, lambda n: False)
-    v.vrm['blendShapeMaster']['blendShapeGroups'] = []; paint_underwear(v, build); v.save(out)
+def skull(v):
+    """The box around the face, measured from the head bone."""
+    p = next(p for x in v.nodes if x['name'] == 'Face' for p in v.g['meshes'][x['mesh']]['primitives']); P = v.read(p['attributes']['POSITION']) - v.place(v.bones()['head'])
+    return [P.min(0).round(5).tolist(), P.max(0).round(5).tolist()]
 
 
-def head(src, out):
-    v = Vrm(src); low = v.place(v.bones()['head'])[1] - .03
-    v.keep(lambda name, q: 'CLOTH' not in name and not ('_Body_' in name and q[..., 1].min() < low)); quiet(v, lambda n: 'Hair' in n); v.save(out)
+def is_foot(v): return lambda name, q: '_Body_' in name and 'SKIN' in name and q[..., 1].max() < v.place(v.bones()['leftLowerLeg'])[1] * .6
+
+
+def borrow_feet(v, src):
+    """Bare feet from another body: stretched to the old foot, then sewn to the ankle it left behind."""
+    d = Vrm(src); old = Vrm(v.path); d.keep(is_foot(d)); old.keep(is_foot(old)); keys = ('POSITION', 'NORMAL', 'TEXCOORD_0', 'JOINTS_0', 'WEIGHTS_0')
+    (nx, new), (ox, was) = next(d.pieces()), next(old.pieces()); A = {k: d.read(new['attributes'][k]) for k in keys}; I = d.read(new['indices']).reshape(-1, 3); P0 = old.read(was['attributes']['POSITION']).astype(float); N0 = old.read(was['attributes']['NORMAL']); P = A['POSITION'].astype(float)
+    for s in (-1, 1):
+        a, b = P[:, 0] * s > 0, P0[:, 0] * s > 0; lo, hi, lo0, hi0 = P[a].min(0), P[a].max(0), P0[b].min(0), P0[b].max(0); P[a] = lo0 + (P[a] - lo) / (hi - lo) * (hi0 - lo0)
+        rim = lambda Q, m: np.flatnonzero(m & (Q[:, 1] > Q[m, 1].max() - .02)); top, top0 = rim(P, a), rim(P0, b); near = cKDTree(P0[top0])
+        edge = top[near.query(P[top])[0] < .012]; pull = np.zeros((len(P), 3)); far = cKDTree(P[edge]); _, k = near.query(P[edge]); gap = P0[top0[k]] - P[edge]; dist, m = far.query(P[a]); pull[a] = gap[m] * np.clip(1 - dist / .05, 0, 1)[:, None] ** 2
+        A['NORMAL'][edge] = N0[top0[k]]; P += pull
+    A['POSITION'] = P.astype('<f4'); names = [d.nodes[j]['name'] for j in d.g['skins'][nx['skin']]['joints']]; x, p = next(v.pieces()); here = [v.nodes[j]['name'] for j in v.g['skins'][x['skin']]['joints']]
+    A['JOINTS_0'] = np.array([here.index(k) if k in here else 0 for k in names])[A['JOINTS_0'].astype(int)]; count = v.g['accessors'][p['attributes']['POSITION']]['count']
+    for k in list(p['attributes']):
+        if k not in keys: del p['attributes'][k]; continue
+        mine = v.read(p['attributes'][k]); p['attributes'][k] = v.write(np.vstack([mine, A[k].astype(mine.dtype)]), v.g['accessors'][p['attributes'][k]]['type'], 34962)
+    p['indices'] = v.write(np.vstack([v.read(p['indices']).reshape(-1, 3), I.astype('<u4') + count]).reshape(-1, 1).astype('<u4'), 'SCALAR', 34963)
+    # the skin of the feet comes along, brought to this body's tone
+    look = lambda q: q.picture(q.g['materials'][next(q.pieces())[1]['material']]['pbrMetallicRoughness']['baseColorTexture']['index']); im, pic = look(v); mine = np.asarray(pic.convert('RGB').resize((1024, 1024), 1), float).copy(); other = np.asarray(look(d)[1].convert('RGB').resize((1024, 1024), 1), float)
+    box = (slice(596, 803), slice(243, 781)); calf = (slice(700, 860), slice(60, 180)); mine[box] = np.clip(other[box] * np.median(mine[calf], (0, 1)) / np.median(other[calf], (0, 1)), 0, 255); v.repaint(im, Image.fromarray(mine.astype('u1')))
+
+
+def body(src, build, out, feet=None):
+    v = Vrm(src); foot = is_foot(v); v.keep(lambda name, q: '_Body_' in name and 'SKIN' in name and not (feet and foot(name, q))); quiet(v, lambda n: False)
+    v.vrm['blendShapeMaster']['blendShapeGroups'] = []; paint_underwear(v, build)
+    if feet: borrow_feet(v, feet)
+    v.save(out)
+
+
+def face(src, out):
+    """Landmarks are measured from the head bone: x to the side, y up, z forward."""
+    v = Vrm(src); box = skull(v); v.keep(lambda name, q: 'CLOTH' not in name and 'HAIR' not in name and '_Body_' not in name); quiet(v, lambda n: False); at = v.place(v.bones()['head']); spots = {}
+    for _, p in v.pieces():
+        name = v.g['materials'][p['material']]['name']; P = (v.read(p['attributes']['POSITION'])[np.unique(v.read(p['indices']))] - at) * [1, 1, -1]
+        if 'EyeIris' in name: Q = P[P[:, 0] > 0]; spots['eye'] = ((Q.min(0) + Q.max(0)) / 2)
+        if '_Face_' in name and len(P) > 300:
+            targets = p.get('extras', v.g['meshes'][0].get('extras', {})).get('targetNames') or v.g['meshes'][0]['primitives'][0]['extras']['targetNames']; used = np.unique(v.read(p['indices'])); mid = np.abs(P[:, 0]) < .006; front = P[:, 2] > .05
+            D = np.linalg.norm(v.read(p['targets'][next(i for i, k in enumerate(targets) if k.endswith('MTH_A'))]['POSITION'])[used], axis=1); smile = np.linalg.norm(v.read(p['targets'][next(i for i, k in enumerate(targets) if k.endswith('MTH_U'))]['POSITION'])[used], axis=1)
+            spots['chin'] = P[mid & front][P[mid & front][:, 1].argmin()]; w = smile * front; spots['mouth'] = (P * w[:, None]).sum(0) / w.sum(); spots['mouth'][0] = 0
+            up = mid & (P[:, 1] > spots['mouth'][1] + .006) & (P[:, 1] < spots['eye'][1] if 'eye' in spots else True); spots['nose'] = P[up][P[up][:, 2].argmax()]
+    v.g['asset']['extras'] = {'skull': box, 'spots': {k: q.astype(float).round(5).tolist() for k, q in spots.items()}}; print(' ', v.g['asset']['extras']); v.save(out)
+
+
+def hair(src, out):
+    v = Vrm(src); box = skull(v); v.keep(lambda name, q: 'HAIR' in name); quiet(v, lambda n: 'Hair' in n); v.vrm['blendShapeMaster']['blendShapeGroups'] = []; v.g['asset']['extras'] = {'skull': box}; v.save(out)
 
 
 def covered(P, N, T, near, far):
@@ -109,4 +156,4 @@ def wear(src, base, names, out):
     v.g['asset']['extras'] = {'hides': runs}; print(f'  hides {len(hide)} of {len(I)} body triangles in {len(runs)} runs'); v.save(out)
 
 
-if __name__ == '__main__': {'body': body, 'head': head, 'wear': wear}[sys.argv[1]](*sys.argv[2:])
+if __name__ == '__main__': {'body': body, 'face': face, 'hair': hair, 'wear': wear}[sys.argv[1]](*sys.argv[2:])

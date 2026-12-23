@@ -2,17 +2,21 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import * as THREE from 'three';
 import {
-  ANIME_HEADS,
+  ANIME_HAIR,
   ANIME_WEAR,
   ANIME_YAW,
   animeCamera,
   animeLights,
+  FACE_SLIDERS,
+  PLAIN_FACE,
   changeWear,
   loadAnime3D,
   type Anime3D,
   type AnimeClip,
-  type AnimeHead,
+  type AnimeBuild,
+  type AnimeHair,
   type AnimeTint,
+  type FaceShape,
 } from '../art/anime3d';
 import './hero-lab.css';
 
@@ -30,12 +34,18 @@ const CLIPS: [AnimeClip, string][] = [
 ];
 const COLOURS: [AnimeTint, string, string[]][] = [
   ['hair', 'Tóc', ['#4a342e', '#f0c873', '#c65a4a', '#b9a2ee', '#f3a3bb', '#7fb7d9']],
+  ['eyes', 'Mắt', ['#7a4a2b', '#c8862e', '#4d8f4a', '#3f7fc4', '#7d5bc0', '#c2404f']],
   ['skin', 'Da', ['#f3d8c2', '#dcb193', '#b98766', '#8a5f47']],
 ];
 const BIG = { w: 420, h: 560 };
 /** 56 world pixels at the game's usual zoom of 3. */
 const SMALL = { w: 134, h: 193 };
-const buildOf = (id: AnimeHead) => ANIME_HEADS.find((a) => a.id === id)!.build;
+const BUILDS: [AnimeBuild, string][] = [
+  ['nu', 'Nữ'],
+  ['nam', 'Nam'],
+];
+const FIRST_HAIR: Record<AnimeBuild, AnimeHair> = { nu: 'dai-thang', nam: 'roi-ngan' };
+const TINTS: AnimeTint[] = ['hair', 'eyes', 'skin'];
 
 /** Trial room for the 3D characters: look at them from any side, in motion, dressed, and at in-game size. */
 export default function HeroLab() {
@@ -45,14 +55,22 @@ export default function HeroLab() {
   const scene = useRef<THREE.Scene | null>(null);
   const yaw = useRef(0.35);
   const streetHead = useRef(1);
-  const [who, setWho] = useState<AnimeHead>('victoria');
+  const [build, setBuild] = useState<AnimeBuild>('nu');
+  const [hair, setHair] = useState<AnimeHair>(FIRST_HAIR.nu);
+  const [face, setFace] = useState<FaceShape>(PLAIN_FACE);
+  const [near, setNear] = useState(false);
+  const close = useRef(false);
   const [wear, setWear] = useState<string[]>([]);
   const [clip, setClip] = useState<AnimeClip>('idle');
-  const [colours, setColours] = useState<Record<AnimeTint, string | null>>({ hair: null, skin: null });
+  const [colours, setColours] = useState<Record<AnimeTint, string | null>>({
+    hair: null,
+    eyes: null,
+    skin: null,
+  });
   const [bigHead, setBigHead] = useState(false);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const look = useRef({ clip, colours });
-  look.current = { clip, colours };
+  const look = useRef({ clip, colours, face });
+  look.current = { clip, colours, face };
 
   useEffect(() => {
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -60,7 +78,13 @@ export default function HeroLab() {
     const stage = new THREE.Scene();
     stage.add(animeLights());
     scene.current = stage;
-    const draw = (canvas: HTMLCanvasElement | null, w: number, h: number, turns: readonly number[]) => {
+    const draw = (
+      canvas: HTMLCanvasElement | null,
+      w: number,
+      h: number,
+      turns: readonly number[],
+      camera: THREE.Camera,
+    ) => {
       const ctx = canvas?.getContext('2d');
       const shown = hero.current;
       if (!canvas || !ctx || !shown) return;
@@ -68,7 +92,7 @@ export default function HeroLab() {
       turns.forEach((turn, i) => {
         shown.root.rotation.y = turn;
         renderer.setSize(w, h, false);
-        renderer.render(stage, animeCamera(w / h));
+        renderer.render(stage, camera);
         ctx.drawImage(renderer.domElement, i * w * 2, 0);
       });
     };
@@ -80,8 +104,22 @@ export default function HeroLab() {
         shown.root.rotation.y = yaw.current;
         shown.headScale(streetHead.current);
         shown.update(Math.min(0.05, (now - last) / 1000));
-        draw(big.current, BIG.w, BIG.h, [yaw.current]);
-        draw(small.current, SMALL.w, SMALL.h, [ANIME_YAW[0], ANIME_YAW[1], ANIME_YAW[3], ANIME_YAW[2]]);
+        const aspect = BIG.w / BIG.h;
+        const level = shown.eyeLevel - 0.02;
+        draw(
+          big.current,
+          BIG.w,
+          BIG.h,
+          [yaw.current],
+          close.current ? animeCamera(aspect, 0.5, level) : animeCamera(aspect),
+        );
+        draw(
+          small.current,
+          SMALL.w,
+          SMALL.h,
+          [ANIME_YAW[0], ANIME_YAW[1], ANIME_YAW[3], ANIME_YAW[2]],
+          animeCamera(SMALL.w / SMALL.h),
+        );
       }
       last = now;
       raf = requestAnimationFrame(tick);
@@ -98,15 +136,15 @@ export default function HeroLab() {
     let dead = false;
     let mine: Anime3D | null = null;
     setState('loading');
-    loadAnime3D(who, wear)
+    loadAnime3D({ build, hair, wear })
       .then((h) => {
         if (dead) return h.dispose();
         mine = h;
         h.root.rotation.y = yaw.current;
         h.headScale(streetHead.current);
         h.play(look.current.clip);
-        h.tint('hair', look.current.colours.hair);
-        h.tint('skin', look.current.colours.skin);
+        for (const what of TINTS) h.tint(what, look.current.colours[what]);
+        h.shapeFace(look.current.face);
         scene.current?.add(h.root);
         hero.current = h;
         setState('ready');
@@ -120,8 +158,12 @@ export default function HeroLab() {
         mine.dispose();
       }
     };
-  }, [who, wear]);
+  }, [build, hair, wear]);
 
+  const shape = (next: FaceShape) => {
+    setFace(next);
+    hero.current?.shapeFace(next);
+  };
   const paint = (what: AnimeTint, hex: string | null) => {
     setColours((c) => ({ ...c, [what]: hex }));
     hero.current?.tint(what, hex);
@@ -159,35 +201,29 @@ export default function HeroLab() {
         </p>
       </section>
       <section className="hero-lab-controls">
-        <h1>Chọn nhân vật</h1>
-        <div role="group" aria-label="Nhân vật">
-          {ANIME_HEADS.map((a) => (
+        <h1>Tạo nhân vật</h1>
+        <div role="group" aria-label="Cơ thể">
+          {BUILDS.map(([id, label]) => (
             <button
-              key={a.id}
+              key={id}
               type="button"
-              aria-pressed={who === a.id}
+              aria-pressed={build === id}
               onClick={() => {
-                if (a.build !== buildOf(who)) setWear([]);
-                setWho(a.id);
+                if (build === id) return;
+                setBuild(id);
+                setHair(FIRST_HAIR[id]);
+                setWear([]);
               }}
             >
-              {a.name}
+              {label}
             </button>
           ))}
         </div>
-        <div role="group" aria-label="Quần áo">
-          <span>Mặc thử</span>
-          <button type="button" aria-pressed={!wear.length} onClick={() => setWear([])}>
-            Cơ thể nền
-          </button>
-          {ANIME_WEAR.filter((a) => a.build === buildOf(who)).map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              aria-pressed={wear.includes(a.id)}
-              onClick={() => setWear((worn) => changeWear(worn, a.id))}
-            >
-              {a.name}
+        <div role="group" aria-label="Kiểu tóc">
+          <span>Kiểu tóc</span>
+          {ANIME_HAIR.map((h) => (
+            <button key={h.id} type="button" aria-pressed={hair === h.id} onClick={() => setHair(h.id)}>
+              {h.name}
             </button>
           ))}
         </div>
@@ -210,6 +246,66 @@ export default function HeroLab() {
             ))}
           </div>
         ))}
+        <h2>Khuôn mặt</h2>
+        <div role="group" aria-label="Chỉnh khuôn mặt">
+          <button
+            type="button"
+            aria-pressed={near}
+            onClick={() => {
+              setNear(!near);
+              close.current = !near;
+            }}
+          >
+            Nhìn gần
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              shape(
+                Object.fromEntries(
+                  FACE_SLIDERS.map((f) => [f.id, Math.round(Math.random() * 14 - 7) / 10]),
+                ) as FaceShape,
+              )
+            }
+          >
+            Ngẫu nhiên
+          </button>
+          <button type="button" onClick={() => shape(PLAIN_FACE)}>
+            Về mặc định
+          </button>
+        </div>
+        <div className="hero-lab-face">
+          {FACE_SLIDERS.map((f) => (
+            <label key={f.id}>
+              {f.name}
+              <input
+                type="range"
+                min={-1}
+                max={1}
+                step={0.1}
+                value={face[f.id]}
+                onChange={(e) => shape({ ...face, [f.id]: Number(e.target.value) })}
+              />
+            </label>
+          ))}
+        </div>
+        <h2>Quần áo</h2>
+        <div role="group" aria-label="Quần áo">
+          <span>Mặc thử</span>
+          <button type="button" aria-pressed={!wear.length} onClick={() => setWear([])}>
+            Cơ thể nền
+          </button>
+          {ANIME_WEAR.filter((a) => a.build === build).map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              aria-pressed={wear.includes(a.id)}
+              onClick={() => setWear((worn) => changeWear(worn, a.id))}
+            >
+              {a.name}
+            </button>
+          ))}
+        </div>
         <h2>Động tác</h2>
         <div role="group" aria-label="Động tác">
           {CLIPS.map(([id, label]) => (

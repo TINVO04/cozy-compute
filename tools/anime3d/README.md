@@ -1,14 +1,23 @@
 # Anime people, in layers
 
-A person is a bare **body** (one per build), a **head** (face and hair) and any number of **clothes**. Nothing is
-sewn to the body: every garment is its own file, cut to the same skeleton.
+There are two bodies, one woman and one man. Everything else is a choice on top: hairstyle, hair, eye and skin colour,
+the shape of the face, and any number of clothes. Nothing is sewn to the body.
 
 | Layer                            | Files in `apps/web/public/anime3d` | Made with      |
 | -------------------------------- | ---------------------------------- | -------------- |
 | Body, plain underwear painted on | `than-nu.vrm`, `than-nam.vrm`      | `pack.py body` |
-| Face and hair                    | `dau-*.vrm`                        | `pack.py head` |
+| Face                             | `mat-nu.vrm`, `mat-nam.vrm`        | `pack.py face` |
+| Hair, fits both builds           | `toc-*.vrm`                        | `pack.py hair` |
 | Clothes                          | `do-*.vrm`                         | `pack.py wear` |
 | Motion                           | `motion.json`                      | `motion.py`    |
+
+## Face and hair
+
+- `pack.py face` stores where the eyes, nose, mouth and chin are; `shapeFace` in `anime3d.ts` moves the face around
+  those points. Add a slider there and in `FACE_SLIDERS`.
+- `pack.py hair` stores the skull the hair was combed on, and the page stretches it to the skull that wears it.
+  List new hair in `ANIME_HAIR`.
+- The male sample wears socks, so `pack.py body` takes a second file to borrow bare feet from.
 
 ## Adding clothes
 
@@ -34,11 +43,11 @@ the lap, is drawn in `sit_closed`.
 
 ## Sources
 
-| What                          | Where from                                                                                                                                                                      | Licence                                |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| Bodies, heads, sample clothes | VRoid Studio beta samples, `vroid/beta` in <https://github.com/madjin/vrm-samples>                                                                                              | CC0, stated inside each file           |
-| Walk and run                  | <https://github.com/na-bey/gait-motion-lab> at `ff9599b`, profiles F01 and P10                                                                                                  | MIT, (c) 2026 Gait Motion contributors |
-| Other clips                   | Quaternius, Universal Animation Library [1](https://opengameart.org/content/universal-animation-library) and [2](https://opengameart.org/content/universal-animation-library-2) | CC0                                    |
+| What                                | Where from                                                                                                                                                                      | Licence                                |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Bodies, faces, hair, sample clothes | VRoid Studio beta samples, `vroid/beta` in <https://github.com/madjin/vrm-samples>                                                                                              | CC0, stated inside each file           |
+| Walk and run                        | <https://github.com/na-bey/gait-motion-lab> at `ff9599b`, profiles F01 and P10                                                                                                  | MIT, (c) 2026 Gait Motion contributors |
+| Other clips                         | Quaternius, Universal Animation Library [1](https://opengameart.org/content/universal-animation-library) and [2](https://opengameart.org/content/universal-animation-library-2) | CC0                                    |
 
 `vrm.py` refuses files that do not say CC0. The newer `AvatarSample_A` to `C` do not, so do not add them.
 Needs Python 3.11 with `numpy`, `scipy`, `pillow` and `opencv-python`. Preview: `/hero-lab`.

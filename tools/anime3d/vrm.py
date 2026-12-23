@@ -9,6 +9,7 @@ WIDE = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 
 class Vrm:
     def __init__(self, path):
+        self.path = path
         with open(path, 'rb') as f: data = f.read()
         n = struct.unpack('<I', data[12:16])[0]; self.g = json.loads(data[20:20 + n]); body = data[28 + n:]
         self.views = [body[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']] for v in self.g['bufferViews']]
