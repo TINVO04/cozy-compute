@@ -10,7 +10,9 @@ import numpy as np
 FPS = 24
 # our name: (library, clip). Walk and run come from gait-motion-lab, the women's sitting pose is drawn below.
 CLIPS = {
-    'idle': (1, 'Idle_Loop'), 'sit': (1, 'Sitting_Idle_Loop'), 'slash': (1, 'Sword_Attack'), 'cast': (2, 'OverhandThrow'), 'cheer': (1, 'Dance_Loop'),
+    'idle': (1, 'Idle_Loop'), 'sit': (1, 'Sitting_Idle_Loop'), 'cheer': (1, 'Dance_Loop'),
+    'guard': (1, 'Sword_Idle'), 'slash1': (2, 'Sword_Regular_A'), 'slash2': (2, 'Sword_Regular_B'), 'slash3': (1, 'Sword_Attack'), 'slash4': (2, 'OverhandThrow'),
+    'jab': (1, 'Punch_Jab'), 'cross': (1, 'Punch_Cross'), 'hook': (2, 'Melee_Hook'), 'smash': (2, 'OverhandThrow'),
     'water': (2, 'Farm_Watering'), 'chop': (2, 'TreeChopping_Loop'), 'talk': (1, 'Idle_Talking_Loop'),
 }
 CORE = [('hips', None, 'hips', 'pelvis'), ('spine', 'hips', 'spine.001', 'spine_01'), ('chest', 'spine', 'spine.002', 'spine_02'),
@@ -154,12 +156,119 @@ class Rig:
                 R[b] = mul(R[p], q[b]); P[b] = P[p] + turn(R[p], self.at[b] - self.at[p]) if b in self.at else P[p]
         return R, P
 
-    def reach(self, q, move, side, target, pole, palm):
-        """Puts a wrist on a spot; the elbow falls towards the pole."""
+    def reach(self, q, move, side, target, pole, thumb, fingers):
+        """Puts a wrist on a spot and turns the hand: `thumb` is also where a held rod or blade points."""
         R, P = self.world(q, move); u, l, h = side + 'UpperArm', side + 'LowerArm', side + 'Hand'; a, b = np.linalg.norm(self.at[l] - self.at[u]), np.linalg.norm(self.at[h] - self.at[l])
-        d = target - P[u]; r = min(np.linalg.norm(d), (a + b) * .995); d = d / np.linalg.norm(d); along = (a * a - b * b + r * r) / (2 * r); out = np.sqrt(max(a * a - along * along, 0)); pole = pole - d * (pole @ d); elbow = P[u] + d * along + pole / np.linalg.norm(pole) * out
-        x = np.array([1. if side == 'left' else -1, 0, 0]); up, low = between(x, elbow - P[u]), between(x, P[u] + d * r - elbow)
-        q[u] = mul(inv(R[side + 'Shoulder']), up); q[l] = mul(inv(up), low); q[h] = mul(inv(low), mul(palm, between(x, turn(inv(palm), P[u] + d * r - elbow) * [1, .2, 1])))
+        d = np.asarray(target) - P[u]; r = min(np.linalg.norm(d), (a + b) * .995); d = d / np.linalg.norm(d); along = (a * a - b * b + r * r) / (2 * r); out = np.sqrt(max(a * a - along * along, 0)); pole = np.asarray(pole, float); pole = pole - d * (pole @ d); elbow = P[u] + d * along + pole / np.linalg.norm(pole) * out
+        s = 1. if side == 'left' else -1.; x = np.array([s, 0, 0]); up, low = between(x, elbow - P[u]), between(x, P[u] + d * r - elbow)
+        z = np.asarray(thumb, float) / np.linalg.norm(thumb); f = np.asarray(fingers, float); f = f - z * (f @ z); X = s * f / np.linalg.norm(f); hand = from_axes(X, np.cross(z, X), z)
+        q[u] = mul(inv(R[side + 'Shoulder']), up); q[l] = mul(inv(up), low); q[h] = mul(inv(low), hand)
+
+    def leg(self, q, move, side, thigh, shin, foot=None):
+        """Points thigh and shin along given directions; the foot stays level unless told otherwise."""
+        R, _ = self.world(q, move); u, l, h = (side + b for b in ('UpperLeg', 'LowerLeg', 'Foot')); a = between(self.at[l] - self.at[u], np.asarray(thigh, float)); b = between(self.at[h] - self.at[l], np.asarray(shin, float))
+        q[u] = mul(inv(R['hips']), a); q[l] = mul(inv(a), b); q[h] = mul(inv(b), IDENTITY if foot is None else foot)
+
+
+def from_axes(x, y, z):
+    M = np.stack([x, y, z], 1); w = np.sqrt(max(0, 1 + M[0, 0] + M[1, 1] + M[2, 2])) / 2
+    if w > 1e-3: q = np.array([(M[2, 1] - M[1, 2]) / (4 * w), (M[0, 2] - M[2, 0]) / (4 * w), (M[1, 0] - M[0, 1]) / (4 * w), w])
+    else:
+        i = int(np.argmax(np.diag(M))); j, k = (i + 1) % 3, (i + 2) % 3; r = np.sqrt(max(1e-9, 1 + M[i, i] - M[j, j] - M[k, k])); q = np.zeros(4); q[i] = r / 2; q[3] = (M[k, j] - M[j, k]) / (2 * r); q[j] = (M[j, i] + M[i, j]) / (2 * r); q[k] = (M[k, i] + M[i, k]) / (2 * r)
+    return q / np.linalg.norm(q)
+
+
+def fist(q, sides=('left', 'right')):
+    for b in FINGERS:
+        if not b.startswith(sides): continue
+        s = 1 if b.startswith('left') else -1; q[b] = turn_about('y', -s * (.5 if 'Proximal' in b else .7)) if 'Thumb' in b else turn_about('z', -s * (1.25 if 'Intermediate' in b or 'Proximal' in b else .9))
+
+
+def drawn(rig, seconds, pose, loop=True):
+    """A clip made from a pose function of time (0..1): it returns the hips' move and the bones it turns."""
+    n = round(seconds * FPS) + 1; out = {b: np.repeat(IDENTITY[None], n, 0) for b in PARENT}; move = np.zeros((n, 3))
+    for i in range(n):
+        q = {b: IDENTITY.copy() for b in PARENT}; q.update({b: v[0] for b, v in relaxed(1).items()}); move[i] = pose(rig, q, i / (n - 1))
+        for b in out: out[b][i] = q[b]
+    return [seconds, move, out]
+
+
+wave = lambda t, k=1: np.sin(2 * np.pi * k * t)
+ease = lambda t: t * t * (3 - 2 * t)
+
+
+def standing(rig, q, spread=.10, bend=.12, drop=.012, lean=0., turned=0.):
+    """Feet planted a little apart, knees soft."""
+    for side, s in (('left', 1), ('right', -1)):
+        rig.leg(q, [0, -drop, 0], side, [s * spread * .5, -1, bend], [s * spread * .2, -1, -bend * 1.2], turn_about('y', s * .22))
+    q['spine'] = mul(turn_about('y', turned), turn_about('x', lean))
+    return np.array([0, -drop, 0])
+
+
+def hold_rod(rig, q, move, tip, right, spread=.17):
+    """Both hands on the butt of the rod, right above left, the rod pointing along `tip`."""
+    tip = np.asarray(tip, float); tip /= np.linalg.norm(tip); right = np.asarray(right, float); fist(q)
+    rig.reach(q, move, 'right', right, [-.7, -1, -.4], tip, [1, .25, .35]); rig.reach(q, move, 'left', right - tip * spread + [.035, 0, 0], [.8, -1, -.3], tip, [-1, .25, .35])
+
+
+def rod_pose(lean=0., up=.75, sway=0., pull=0., crank=0.):
+    def pose(rig, q, t):
+        w = wave(t); move = standing(rig, q, .16, .16 + .1 * abs(pull), .016 + .02 * abs(pull), lean + .02 * w * (1 if not sway else 0), 0); chest = rig.at['chest'][1]; turning = 2 * np.pi * t
+        q['chest'] = mul(turn_about('y', sway * w), turn_about('x', pull * .5)); q['head'] = turn_about('x', .06 - pull * .4)
+        hold_rod(rig, q, move, [sway * w * 1.6, up + .03 * w, 1], [-.055 + sway * .1 * w, chest - .07 + .01 * w, .27 - pull * -.12])
+        if crank:
+            R, P = rig.world(q, move); rig.reach(q, move, 'left', P['rightHand'] + [.10, -.07 + crank * np.sin(turning), .02 + crank * np.cos(turning)], [.8, -1, -.3], [1, 0, .2], [-.2, .2, 1])
+        return move
+    return pose
+
+
+def cast_pose(rig, q, t):
+    # draw back slowly over the right shoulder, whip forward, settle where `fish_hold` begins
+    a = ease(min(1, t / .45)); b = ease(np.clip((t - .5) / .16, 0, 1)); k = a * (1 - b); over = ease(np.clip((t - .5) / .12, 0, 1)) * (1 - ease(np.clip((t - .66) / .3, 0, 1))); chest = rig.at['chest'][1]
+    move = standing(rig, q, .2, .16, .016 + .015 * over, -.10 * k + .16 * over); q['chest'] = turn_about('y', -.38 * k + .12 * over); q['head'] = turn_about('y', .3 * k)
+    tip = np.array([-.25 * k, .75 * (1 - k) + .9 * k - .55 * over, 1 - 1.9 * k]); hold_rod(rig, q, move, tip, np.array([-.055, chest - .07, .27]) + np.array([-.12, .33, -.17]) * k + np.array([0, -.02, .10]) * over, .14)
+    return move
+
+
+def nibble_pose(rig, q, t):
+    k = np.sin(np.pi * t) * np.sin(3 * np.pi * t) ** 2; move = rod_pose()(rig, q, 0); hold_rod(rig, q, move, [0, .75 - .3 * k, 1], [-.055, rig.at['chest'][1] - .07 - .03 * k, .27 + .02 * k]); return move
+
+
+def lift_pose(rig, q, t):
+    move = standing(rig, q, .16, .1); q['chest'] = turn_about('x', -.08); q['head'] = turn_about('x', -.12); top = rig.at['head'][1] + .33 + .008 * wave(t)
+    for side, s in (('left', 1), ('right', -1)): rig.reach(q, move, side, [s * .17, top, .02], [s, -.1, .15], [-s * .3, .2, 1], [-s * .35, 1, 0])
+    return move
+
+
+def ground_pose(knees):
+    """Kneeling back on the heels, hands on the thighs."""
+    def pose(rig, q, t):
+        ankle = rig.at['leftFoot'][1]; long = np.linalg.norm(rig.at['leftLowerLeg'] - rig.at['leftUpperLeg']); height = .165; move = np.array([0, (height - rig.at['leftUpperLeg'][1]) / rig.high, -.10])
+        for side, s in (('left', 1), ('right', -1)): rig.leg(q, move, side, [s * knees, -.24, 1], [-s * knees * .55, -.16, -1], turn_about('x', 1.15))
+        q['spine'] = turn_about('x', .04); q['chest'] = turn_about('x', -.03 - .012 * wave(t)); R, P = rig.world(q, move)
+        for side, s in (('left', 1), ('right', -1)): rig.reach(q, move, side, P[side + 'UpperLeg'] * .42 + P[side + 'LowerLeg'] * .58 + [-s * .02, .085, 0], [s * .7, -.3, -.7], [-s * .8, 0, .5], [-s * .35, -.12, 1])
+        return move
+    return pose
+
+
+def squat_pose(rig, q, t):
+    long = np.linalg.norm(rig.at['leftLowerLeg'] - rig.at['leftUpperLeg']); shin = np.linalg.norm(rig.at['leftFoot'] - rig.at['leftLowerLeg']); thigh, low = np.array([.30, .38, 1.]), np.array([-.12, -1, -.42]); drop = rig.at['leftFoot'][1] - thigh[1] / np.linalg.norm(thigh) * long - low[1] / np.linalg.norm(low) * shin
+    move = np.array([0, (drop - rig.at['leftUpperLeg'][1]) / rig.high, -.16])
+    for side, s in (('left', 1), ('right', -1)): rig.leg(q, move, side, thigh * [s, 1, 1], low * [s, 1, 1], turn_about('y', s * .35))
+    q['hips'] = turn_about('x', .25); q['spine'] = turn_about('x', .22); q['chest'] = turn_about('x', .10 - .015 * wave(t)); q['head'] = turn_about('x', -.35)
+    for side, s in (('left', 1), ('right', -1)): rig.leg(q, move, side, thigh * [s, 1, 1], low * [s, 1, 1], turn_about('y', s * .35))
+    R, P = rig.world(q, move)
+    for side, s in (('left', 1), ('right', -1)): rig.reach(q, move, side, P[side + 'LowerLeg'] * [.45, 1, 1] + [0, .03, .06], [s, -.4, -.3], [-s * .6, .4, .5], [-s, -.15, .4])
+    return move
+
+
+def ride_pose(rig, q, t):
+    """Astride a bike: seat height, knees round the tank, hands on the bars."""
+    move = np.array([0, -.30, 0]); q['hips'] = turn_about('x', .12); q['spine'] = turn_about('x', .16); q['chest'] = turn_about('x', .10); q['head'] = turn_about('x', -.30)
+    for side, s in (('left', 1), ('right', -1)): rig.leg(q, move, side, [s * .30, -.42, 1], [-s * .10, -1, -.40])
+    fist(q); R, P = rig.world(q, move)
+    for side, s in (('left', 1), ('right', -1)): rig.reach(q, move, side, [s * .24, P['chest'][1] - .02, P['chest'][2] + .40], [s, -.6, -.2], [-s, .1, .15], [0, -.3, 1])
+    return move
 
 
 def sit_closed(rig, base, n):
@@ -173,7 +282,7 @@ def sit_closed(rig, base, n):
             a = between(knee - hip, aim); b = between(foot - knee, np.array([-.13, -1, -.10])); q[side + 'UpperLeg'] = a; q[side + 'LowerLeg'] = mul(inv(a), b); q[side + 'Foot'] = mul(inv(b), turn_about('y', -.12)); q[side + 'Shoulder'] = turn_about('z', -s * .06)
         R, P = rig.world(q, move[i]); lap = (P['leftLowerLeg'] + P['rightLowerLeg']) * .24 + (P['leftUpperLeg'] + P['rightUpperLeg']) * .26
         for side, s in (('left', 1), ('right', -1)):
-            rig.reach(q, move[i], side, lap + [s * .055, .085 + (.012 if s > 0 else 0), .01], np.array([s * .55, -.5, -.6]), turn_about('y', -s * .9))
+            rig.reach(q, move[i], side, lap + [s * .055, .085 + (.012 if s > 0 else 0), .01], [s * .55, -.5, -.6], [-s * .78, 0, .62], [-s * .62, -.1, .78])
         for b in out: out[b][i] = q[b]
     return move, out
 
@@ -191,17 +300,18 @@ def main(one, two, gaits, bodies, out):
     for name, (lib, clip) in CLIPS.items():
         L = libs[lib]; ids = {b: L.id[(a, c)[lib - 1]] for b, _, a, c in BONES}; long = L.length(clip); n = round(long * FPS) + 1
         R, P = L.pose(clip, np.linspace(0, long, n)); hip = ids['hips']; world = {b: mul(R[i], np.repeat(inv(L.rest[i]), n, 0)) for b, i in ids.items()}
-        q = {b: mul(inv(world[p]), world[b]) if p else world[b] for b, p in PARENT.items()}; move = (P[hip] - L.at[hip]) / L.at[hip][0, 1]; settle(name, q, move); clips[name] = [long, move, q]
-    # the library's throw is a full-body pitch; a fishing rod needs the arm and only a hint of the rest
-    long, move, q = clips['cast']; still = clips['idle'][2]
-    for b in q:
-        if not any(k in b for k in ('Arm', 'Hand', 'Shoulder')) and b not in FINGERS: q[b] = mix(np.repeat(still[b][:1], len(move), 0), q[b], .3)
-    clips['cast'][1] = move * .3 + clips['idle'][1][:1] * .7
+        q = {b: mul(inv(world[p]), world[b]) if p else world[b] for b, p in PARENT.items()}; move = (P[hip] - L.at[hip]) / L.at[hip][0, 1]; move[:, 2] = np.clip(move[:, 2], -.5, .16) if name not in ('sit',) else move[:, 2]; settle(name, q, move); clips[name] = [long, move, q]
     clips['sit@nam'] = clips.pop('sit')
     n = 61; clips['sit@nu'] = [2.5, *sit_closed(Rig(f'{bodies}/than-nu.vrm'), clips['sit@nam'][1][0, 1], n)]
     for build, code in (('nu', 'F01'), ('nam', 'P10')):
         for name in ('walk', 'run'):
             rig = Rig(f'{bodies}/than-{build}.vrm'); long, move, q = gait(f'{gaits}-{build}/{code}_{name}.bvh'); clips[f'{name}@{build}'] = [long, move * rig.at['leftUpperLeg'][1] / rig.high, q]
+        rig = Rig(f'{bodies}/than-{build}.vrm')
+        for name, clip in {
+            'fish_ready': drawn(rig, 2, rod_pose(up=.95)), 'fish_cast': drawn(rig, 1, cast_pose), 'fish_hold': drawn(rig, 2, rod_pose()), 'fish_nibble': drawn(rig, .5, nibble_pose),
+            'fish_fight': drawn(rig, .9, rod_pose(-.16, 1.5, .10, -.22)), 'fish_reel': drawn(rig, .6, rod_pose(-.10, 1.2, .03, -.16, .045)),
+            'lift': drawn(rig, 2, lift_pose), 'ground': drawn(rig, 2.5, ground_pose(.10 if build == 'nu' else .30)), 'squat': drawn(rig, 1.2, squat_pose), 'ride': drawn(rig, .25, ride_pose),
+        }.items(): clips[f'{name}@{build}'] = clip
     result = {}
     for name, (long, move, q) in clips.items():
         n = round(long * FPS) + 1; old, new = np.linspace(0, 1, len(move)), np.linspace(0, 1, n); tracks = {}

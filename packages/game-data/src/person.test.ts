@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import {
+  changeWear,
+  dressed,
+  isPersonAct,
+  personKey,
+  personOf,
+  PERSON_WEAR,
+  sanitizePerson,
+  starterPerson,
+} from './person.js';
+
+describe('person', () => {
+  it('never lets anything undrawable into storage', () => {
+    const p = sanitizePerson({
+      build: 'robot',
+      hair: '../../etc',
+      colors: { hair: 99, eyes: 1.5, skin: 2 },
+      face: { eyeSize: 40, chin: 'x', evil: 1 },
+      wear: ['ao-hoodie', 'nope', 7],
+    })!;
+    expect(p.build).toBe('nu');
+    expect(p.hair).toBe('dai-thang');
+    expect(p.colors).toEqual({ hair: null, eyes: null, skin: 2 });
+    expect(p.face.eyeSize).toBe(1);
+    expect(p.face.chin).toBe(0);
+    expect(p.face).not.toHaveProperty('evil');
+    // A man's hoodie does not fit; she gets something to wear instead of nothing.
+    expect(p.wear).toEqual(['ao-len-nu', 'chan-vay']);
+    for (const junk of [null, undefined, 3, 'x', []]) expect(sanitizePerson(junk)).toBeNull();
+  });
+
+  it('is stable: cleaning twice changes nothing', () => {
+    for (const build of ['nu', 'nam'] as const) {
+      const once = sanitizePerson(starterPerson(build))!;
+      expect(sanitizePerson(once)).toEqual(once);
+      expect(personKey(once)).toBe(personKey(sanitizePerson(once)!));
+    }
+  });
+
+  it('keeps everyone dressed in a shared street', () => {
+    expect(dressed('nam', [])).toEqual(['ao-hoodie', 'quan-nam']);
+    expect(dressed('nu', ['vay-hong'])).toEqual(['vay-hong']);
+    expect(dressed('nu', ['vay-hong', 'chan-vay', 'giay-hong'])).toEqual([
+      'ao-len-nu',
+      'chan-vay',
+      'giay-hong',
+    ]);
+    for (const w of PERSON_WEAR) expect(dressed(w.build, [w.id])).toContain(w.id);
+  });
+
+  it('swaps clothes by place', () => {
+    expect(changeWear(['ao-len-nu', 'chan-vay'], 'vay-xanh')).toEqual(['vay-xanh']);
+    expect(changeWear(['vay-xanh'], 'vay-xanh')).toEqual([]);
+  });
+
+  it('gives players without a character a steady one', () => {
+    expect(personOf(null, 'user-1')).toEqual(personOf(undefined, 'user-1'));
+    const builds = new Set(Array.from({ length: 40 }, (_, i) => personOf(null, `u${i}`).build));
+    expect(builds.size).toBe(2);
+    const own = starterPerson('nam');
+    expect(personOf(own, 'x')).toBe(own);
+  });
+
+  it('knows its moves', () => {
+    expect(isPersonAct('slash1')).toBe(true);
+    expect(isPersonAct('constructor')).toBe(false);
+    expect(isPersonAct(null)).toBe(false);
+  });
+});

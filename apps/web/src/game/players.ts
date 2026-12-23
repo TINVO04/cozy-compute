@@ -1,10 +1,6 @@
 import {
   clampInput,
-  ANIM_LAYOUT,
-  mainHandItemId,
-  resolveAttackSheet,
   ComboChain,
-  LPC_SHOP_BY_ID,
   drivingSpeed,
   vehicleById,
   PLAYER_SPEED,
@@ -23,10 +19,14 @@ import {
   normalizeSwordId,
   weaponProfileFor,
   canStrike,
-  SKIN_TONES,
+  isPersonAct,
+  personKey,
+  personOf,
+  SWORDS,
   type Appearance,
-  type LpcAnimName,
   type MoveInput,
+  type PersonAct,
+  type PersonLook,
   type Rect,
   type TractorSweepMode,
   type TractorTier,
@@ -34,13 +34,11 @@ import {
 } from '@cozy/game-data';
 import { getStateCallbacks, type Room } from 'colyseus.js';
 import Phaser from 'phaser';
-import { avatarFeetOffset, ensureAvatarTexture, ensureAvatarWeaponlessTexture } from './avatars';
 import { spawnFootstepDust, spawnWaterWake } from './atmosphere';
 
 import { ensureSlungRodTexture } from '../art/slung-rod';
 import { ensureVehicleTexture } from '../art/vehicle';
-import { ensureRiddenVehicleTexture } from '../art/rider';
-import { AV_FRAME_W, AV_H, AV_SCALE, type Dir } from '../art/avatar';
+import { riderSeat, RIDER_SCALE } from '../art/rider';
 import { ensureSoiledStainTexture } from '../art/poop';
 import { PoopWorld } from './poop-entity';
 import { tractorTextureKey } from './farm-tractor';
@@ -66,28 +64,20 @@ import { VehicleLights } from './vehicle-lights';
 import { ensureWingTexture, WING_FLAP_CONFIG } from '../art/wing-textures';
 import { projectBodyPoint, ringPoint, type BodyPoint } from '../art/body-space';
 import { ensureFireflyTexture, ensureOrbTexture, ORB_TEXTURE_SCALE } from '../art/orb-texture';
+import type { PersonProp } from '../art/person-props';
 import {
-  lpcCombatFramesPerRow,
-  LPC_COMBAT_FRAME_H,
-  lpcBodyY,
-  lpcGenderSquatFrameIndex,
-  lpcFrameIndex,
-  LPC_STAND_COLUMN,
-  lpcSquatFrameIndex,
-  ensureLpcCombatTexture,
-  ensureLpcFishingTexture,
-  ensureLpcTrophyTexture,
-  fishingTextureReady,
-  fishingTipOffset,
-  type FishingClip,
-  lpcItemAnimations,
-  LPC_CELL,
-  LPC_COMBAT_FRAME_W,
-} from '../art/lpc-avatar';
+  CLIP_SHEETS,
+  leaveSheet,
+  PERSON_ANCHOR,
+  requestSheet,
+  useSheet,
+  type PersonClip,
+  type Sheet,
+} from '../art/person-sheet';
 import { emitSwingFx, weaponFxColor } from './combat';
 import { play } from '../lib/sound';
 import { PRESTIGE_WORLD_AURA, getHighestPrestigeTier } from '../art/prestige';
-import { heldFishOverheadY, nameplateAnchor, STATUS_GAP, trophyLabelY } from './nameplate-layout';
+import { HELD_FISH_OVERHEAD_Y, nameplateAnchor, STATUS_GAP, trophyLabelY } from './nameplate-layout';
 import { isRightClickPointer } from './farm-pointer';
 import {
   AdaptiveCrowdController,
@@ -97,7 +87,30 @@ import {
   type ViewportRect,
 } from './crowd-lod';
 
-const LPC_SHADOW_Y = -5;
+/** The soles rest this far above the container's origin. */
+const SOLE_Y = -3;
+/** Pictures per world pixel: the player's own character is drawn finest. */
+const RES = { self: 3, peer: 2 } as const;
+/** Everything a caught fish, a cast or a bite can ask the body to do. */
+export type FishingPhase = 'ready' | 'cast' | 'hold' | 'nibble' | 'bite' | 'fight' | 'reel' | 'land';
+const FISHING_CLIP: Record<FishingPhase, PersonClip> = {
+  ready: 'fish_ready',
+  cast: 'fish_cast',
+  hold: 'fish_hold',
+  nibble: 'fish_nibble',
+  bite: 'fish_fight',
+  fight: 'fish_fight',
+  reel: 'fish_reel',
+  land: 'fish_reel',
+};
+/** Phases that last one pass and then settle into another. */
+const FISHING_NEXT: Partial<Record<FishingPhase, FishingPhase>> = {
+  cast: 'hold',
+  nibble: 'hold',
+  reel: 'fight',
+};
+/** Slower than this and the legs walk instead of run. */
+const RUN_FROM = 120;
 /** Star size drawn at full texture scale; larger numbers make every worn sparkle smaller. */
 const STAR_SIZE = 7;
 
@@ -250,6 +263,10 @@ interface PlayerSnapshot {
   emote: string;
   /** Server-authoritative seated posture (Ctrl toggle); cleared as soon as the player walks. */
   sitting?: boolean;
+  chair?: boolean;
+  stance?: boolean;
+  act?: string;
+  actSeq?: number;
   /** Task 36 — server-authoritative soiled-pants flag; slows the walk to 70% until a bath. */
   soiled?: boolean;
   connected: boolean;
@@ -282,14 +299,6 @@ export const MAX_SOILED_SKID_DECALS = 2;
 /** Task 46 — how long an emote bubble lingers before its fade-out dismissal. */
 export const EMOTE_LINGER_MS = 3500;
 
-/** Combat animations play a touch faster than the pack's default so a 3-hit combo reads as a flurry. */
-const ACTION_TIME_SCALE = 1.6;
-/**
- * Task 63 — bare fists have no weapon arc to sell the hit, so the punch chain runs noticeably
- * faster (and can start sooner) than an armed swing: snappy, responsive, satisfying.
- */
-const UNARMED_ACTION_SCALE = 2.2;
-const UNARMED_MIN_MS = 130;
 /**
  * Task 45 — swing cue per FX flavour: light whoosh for arcs/crescents/spins, meaty thud for impacts
  * and a rising burst for magic. Reuses the existing synthesized cues (no new audio assets).
@@ -301,101 +310,8 @@ const SWING_CUE: Record<SwingFxKind, 'cave_swing' | 'cyber_slash' | 'cave_hit' |
   impact: 'cave_hit',
   burst: 'cyber_ult',
 };
-/** Container-local tip of an upright magic staff per facing (0 down, 1 left, 2 right, 3 up). */
-const STAFF_TIP_OFFSET: Record<number, readonly [number, number]> = {
-  0: [7, -21],
-  1: [-14, -19],
-  2: [14, -19],
-  3: [4, -25],
-};
-
-const SWORD_VISUALS: Record<
-  string,
-  {
-    scabbard: number;
-    trim: number;
-    guard: number;
-    hilt: number;
-    pommel: number;
-    tassel: number;
-    glow: number | null;
-    sparkle: number | null;
-  }
-> = {
-  sword_training: {
-    scabbard: 0x854d0e,
-    trim: 0xa16207,
-    guard: 0x78350f,
-    hilt: 0xb45309,
-    pommel: 0x92400e,
-    tassel: 0xca8a04,
-    glow: null,
-    sparkle: null,
-  },
-  sword_iron: {
-    scabbard: 0x1e293b,
-    trim: 0x475569,
-    guard: 0xeab308,
-    hilt: 0x334155,
-    pommel: 0xcbd5e1,
-    tassel: 0xdc2626,
-    glow: 0x94a3b8,
-    sparkle: null,
-  },
-  sword_crystal: {
-    scabbard: 0x0f766e,
-    trim: 0x14b8a6,
-    guard: 0x2dd4bf,
-    hilt: 0x0e7490,
-    pommel: 0x67e8f9,
-    tassel: 0x06b6d4,
-    glow: 0x38bdf8,
-    sparkle: 0xffffff,
-  },
-  sword_ancient: {
-    scabbard: 0x78350f,
-    trim: 0xb45309,
-    guard: 0xf59e0b,
-    hilt: 0x92400e,
-    pommel: 0xfbbf24,
-    tassel: 0xb91c1c,
-    glow: 0xfde047,
-    sparkle: 0xfef08a,
-  },
-  sword_flame: {
-    scabbard: 0x450a0a,
-    trim: 0x991b1b,
-    guard: 0xdc2626,
-    hilt: 0x7f1d1d,
-    pommel: 0xef4444,
-    tassel: 0xf97316,
-    glow: 0xef4444,
-    sparkle: 0xfbbf24,
-  },
-  sword_frost: {
-    scabbard: 0x0369a1,
-    trim: 0x0284c7,
-    guard: 0x38bdf8,
-    hilt: 0x075985,
-    pommel: 0xbae6fd,
-    tassel: 0x7dd3fc,
-    glow: 0x38bdf8,
-    sparkle: 0xffffff,
-  },
-};
-
-/**
- * Vertical offset of the mounted-vehicle composite above the player's ground point, in world px.
- * Two-wheelers need the full saddle height so the seated rider straddles the tank; every other
- * vehicle only has to clear the hull (its `mounting.hideAvatar` decides whether a rider shows).
- */
-const VEHICLE_RIDER_SEAT_OFFSET_Y = -29;
-const VEHICLE_HULL_OFFSET_Y = -17;
-
-/** `vehicleSeatOffsetY` for a mount: the saddle height when someone is actually seated on it. */
-export function vehicleSeatOffsetFor(riding: boolean): number {
-  return riding ? VEHICLE_RIDER_SEAT_OFFSET_Y : VEHICLE_HULL_OFFSET_Y;
-}
+/** Height of a vehicle's picture above the player's ground point, in world px. */
+const VEHICLE_Y = -17;
 
 /**
  * Posture selector for the world sprite. A vehicle mount has its own seated composite, so `driving`
@@ -403,6 +319,27 @@ export function vehicleSeatOffsetFor(riding: boolean): number {
  */
 export function seatedPosture(opts: { sitting: boolean; driving: boolean; onboard: boolean }): boolean {
   return !opts.driving && (opts.sitting || opts.onboard);
+}
+
+/** A soft shadow of a person, shown for the moment before the real one is drawn. */
+function ensureSilhouette(scene: Phaser.Scene): string {
+  const key = 'person:waiting';
+  if (scene.textures?.exists(key) || typeof document === 'undefined') return key;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 80;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = 'rgba(42, 36, 56, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(32, 27, 7, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect?.(24, 36, 16, 40, 7);
+    ctx.fill();
+  }
+  scene.textures?.addCanvas(key, canvas);
+  return key;
 }
 
 export class Avatar {
@@ -420,7 +357,14 @@ export class Avatar {
   emoteFade: Phaser.Tweens.Tween | null = null;
   /** Task 52 — last seen weapon-tucked state; transitions swap the atlas and restore the weapon. */
   weaponsTuckedState = false;
-  texKey = '';
+  /** The character the player made, or a steady stand-in until they do. */
+  person: PersonLook;
+  /** Sheet on the sprite now, and what it was chosen for. */
+  private sheet: Sheet | null = null;
+  private poseId = '';
+  private personId = '';
+  private readonly res: number;
+  private shownAt = 0;
   target = { x: 0, y: 0 };
   dir = 0;
   moving = false;
@@ -442,23 +386,14 @@ export class Avatar {
   heldFishTweens: Phaser.Tweens.Tween[] = [];
   facingDependentEffects: { obj: { x: number }; baseRelX: number }[] = [];
   public isFishing = false;
-  /** Task 55 — the authentic rod pose currently shown: cast sweep, hold, bite tug or reel pull. */
-  private fishingPhase: FishingClip = 'ready';
-  /** Animation-completion listener that settles the cast sweep into the hold (Task 55 v2). */
-  private onCastComplete: (anim: Phaser.Animations.Animation) => void = () => undefined;
-  /** Texture key of the baked trophy (emote V-raise) pose, cached while a fish is held. */
-  private trophyTexKey: string | null = null;
+  /** What the hands are doing with the rod: cast sweep, hold, bite tug or reel pull. */
+  private fishingPhase: FishingPhase = 'ready';
   public heldFish: { speciesId: string; sizeCm: number } | null = null;
   rodGlowContainer: Phaser.GameObjects.Container | null = null;
   private rodGfx: Phaser.GameObjects.Image | null = null;
   private rodTipSparkle: Phaser.GameObjects.Graphics | null = null;
   private lastRodDir = -1;
   rodTweens: Phaser.Tweens.Tween[] = [];
-  swordGlowContainer: Phaser.GameObjects.Container | null = null;
-  private swordGfx: Phaser.GameObjects.Graphics | null = null;
-  private swordTipSparkle: Phaser.GameObjects.Graphics | null = null;
-  private lastSwordDir = -1;
-  swordTweens: Phaser.Tweens.Tween[] = [];
   backGlowContainer: Phaser.GameObjects.Container | null = null;
   backDecorContainer: Phaser.GameObjects.Container | null = null;
   backTweens: Phaser.Tweens.Tween[] = [];
@@ -489,8 +424,6 @@ export class Avatar {
   boatSprite: Phaser.GameObjects.Image | null = null;
   private baseLabelY = 0;
   private boatSeatOffsetY = 0;
-  /** Skin colour of the drawn hands/arms; re-read whenever the appearance changes. */
-  private skinColor = 0xe8b98f;
   private steamboatLights: SteamboatLights | null = null;
   private boatRowing: BoatRowingController | null = null;
   interpolation = new MovementInterpolation();
@@ -502,12 +435,11 @@ export class Avatar {
   private lastRemoteSimTime = -Infinity;
   private lastSkippedSimTime = -Infinity;
   private lastSkippedReceivedAt = 0;
-  private animationState = '';
   vehicle = '';
   vehicleSprite: Phaser.GameObjects.Image | null = null;
-  /** Vertical seat offset applied to the mounted vehicle composite this frame. */
-  vehicleSeatOffsetY = 0;
   private ridingTwoWheeler = false;
+  /** Ground speed last reported by the server; decides between a walk and a run. */
+  speed: number = PLAYER_SPEED;
   private vehicleLights: VehicleLights | null = null;
   isDrivingTractor = false;
   tractorTier = 0;
@@ -520,20 +452,11 @@ export class Avatar {
   combat = false;
   /** Running 3-hit combo chain for this avatar. */
   private combo = new ComboChain();
-  /** Currently playing one-shot combat animation, or null. */
-  private action: { anim: LpcAnimName; until: number; hit: number; speed: number } | null = null;
-  /** Lazily-built combat atlas key for the current look (see `ensureLpcCombatTexture`). */
-  private combatTexKey: string | null = null;
-  /** Task 67 — combat-atlas keys verified to have a finished async paint (sprite-switch gate). */
-  private paintedCombatKeys = new Set<string>();
-  /** Task 67 — sparse paint probes performed for the current combat atlas (throttle + give-up). */
-  private combatPaintChecks = 0;
-  /** Warned once about an atlas-too-large renderer (Task 64 walk-sheet fallback). */
-  private combatTexFallbackWarned = false;
-  /** Glow drawn at the tip of an upright magic staff (Task 28 carry flourish). */
-  private staffGlow: Phaser.GameObjects.Graphics | null = null;
-  /** Authentic 128px LPC fishing-rod cast texture key, built only while fishing. */
-  private fishingTexKey: string | null = null;
+  /** The blow being struck, or null. */
+  private action: { act: PersonAct; until: number; id: number } | null = null;
+  private actionCount = 0;
+  /** Dancing until then (the dance emote). */
+  private danceUntil = 0;
 
   /**
    * Task 36 — ongoing crouched "đi vệ sinh tại chỗ" channel. Non-null while the 3.0s progress bar
@@ -557,17 +480,16 @@ export class Avatar {
     this.appearance = appearance;
     this.isFishing = Boolean(appearance.isFishing);
     this.heldFish = appearance.heldFish ?? null;
-    this.feetOffset = avatarFeetOffset(appearance);
+    this.person = personOf(appearance.person, userId);
+    this.personId = personKey(this.person);
+    this.res = isSelf ? RES.self : RES.peer;
+    this.feetOffset = 2 * PERSON_ANCHOR;
     ensureSharedAvatarVfxTextures(scene);
     this.shadow = scene.add.image(0, 0, 'vfx:avatar_shadow');
-    this.texKey = ensureAvatarTexture(scene, appearance);
     this.baseSpriteY = -this.feetOffset / 2 - 3;
-    // LPC art puts the crown of the head ~56px up, not `feetOffset` away, so the plate hangs off
-    // the head itself: the old feet-offset anchor left it floating ~24px above the hair.
-    this.baseLabelY = nameplateAnchor(Boolean(appearance.lpc), this.feetOffset).restLabelY;
-    this.syncSkinColor();
+    this.baseLabelY = nameplateAnchor().restLabelY;
     this.breathSeed = Math.random() * 100;
-    this.sprite = scene.add.sprite(0, this.baseSpriteY, this.texKey, 0);
+    this.sprite = scene.add.sprite(0, this.baseSpriteY, ensureSilhouette(scene));
     const safeName = sanitizeCanvasText(name, 32) || 'Cư dân';
     this.label = scene.add
       .text(0, this.baseLabelY, safeName, {
@@ -595,8 +517,8 @@ export class Avatar {
     this.target = { x, y };
     this.updateHeldFish();
     this.updateEquippedRodEffect();
-    this.updateEquippedSwordEffect();
     this.updateEquippedBackEffect();
+    this.updateAnim(true);
   }
 
   pushRemoteSnapshot(x: number, y: number, dir: number, moving: boolean, time: number, receivedAt: number) {
@@ -639,11 +561,6 @@ export class Avatar {
     this.interpolation.push({ x, y, dir, moving, time }, receivedAt);
   }
 
-  /** True when the avatar is drawn from the LPC pack (different head height than the chibi sheet). */
-  private get isLpc() {
-    return Boolean(this.appearance.lpc);
-  }
-
   /**
    * Task 52 — true in every state where the avatar must present zero weapons: fishing (the rod
    * owns both hands), boating, sitting (toilet visit or Ctrl-squat, which also covers the poop
@@ -653,35 +570,14 @@ export class Avatar {
     return Boolean(this.sitting || this.poopChannel || this.vehicle || this.boatSprite || this.isFishing);
   }
 
-  /**
-   * Task 52 — the walk atlas the avatar wears right now. Tucked states swap to the lazily-baked
-   * weaponless twin (`<texKey>#b`, identical frame layout); leaving a state swaps straight back,
-   * so weapon rendering restores without re-baking anything.
-   */
-  private presentedTextureKey(): string {
-    if (!this.weaponsTucked()) return this.texKey;
-    return ensureAvatarWeaponlessTexture(this.scene, this.appearance, `${this.texKey}#b`);
-  }
-
-  /** Resting frame for the current facing: feet together, never a frame out of the walk cycle. */
-  private standFrame(): number {
-    return this.isLpc ? lpcFrameIndex('walk', this.dir, LPC_STAND_COLUMN) : this.dir * 3;
-  }
-
   /** Container-local Y of the crown of the head for the current renderer. */
   private get headTopY() {
-    return nameplateAnchor(this.isLpc, this.feetOffset).headTopY;
+    return nameplateAnchor().headTopY;
   }
 
   /** Nameplate Y with no trophy held, i.e. NAMEPLATE_GAP above the crown of the head. */
   private restLabelY() {
-    return nameplateAnchor(this.isLpc, this.feetOffset).restLabelY;
-  }
-
-  /** Keep the drawn hands/arms matching the player's chosen skin tone. */
-  private syncSkinColor() {
-    const hex = SKIN_TONES[this.appearance.skin] ?? SKIN_TONES[1];
-    this.skinColor = hex ? hexToRgbNumber(hex) : 0xe8b98f;
+    return nameplateAnchor().restLabelY;
   }
 
   private placeLabel() {
@@ -712,21 +608,6 @@ export class Avatar {
     this.rodGfx = null;
     this.rodTipSparkle = null;
     this.lastRodDir = -1;
-  }
-
-  clearSwordEffects() {
-    for (const t of this.swordTweens) {
-      t.stop();
-      t.remove();
-    }
-    this.swordTweens = [];
-    if (this.swordGlowContainer) {
-      this.swordGlowContainer.destroy();
-      this.swordGlowContainer = null;
-    }
-    this.swordGfx = null;
-    this.swordTipSparkle = null;
-    this.lastSwordDir = -1;
   }
 
   clearBackEffects() {
@@ -1423,40 +1304,14 @@ export class Avatar {
    * of procedural stick quads. The nameplate then hangs above the fish (and its aura).
    */
   private applyOverheadTrophyPose(targetW: number, targetH: number) {
-    const baseY = heldFishOverheadY(this.isLpc);
+    const baseY = HELD_FISH_OVERHEAD_Y;
     this.heldFishBaseY = baseY;
     this.heldFishSprite?.setPosition(0, 0);
     this.heldFishContainer?.setY(baseY + this.boatSeatOffsetY);
-    this.trophyTexKey = null;
     this.updateAnim(true);
 
     this.baseLabelY = trophyLabelY(baseY, targetH);
     this.placeLabel();
-  }
-
-  /**
-   * Task 56 — pins the sprite to the baked authentic V-shaped raised-arms pose while a trophy fish
-   * is held overhead: both pack arms angled up and out from the shoulders, hands open toward the
-   * fish. One static frame per facing (the emote V is a hold, not a cycle).
-   */
-  private updateTrophyPose(force = false) {
-    const appearance = this.heldFish || this.appearance.heldFish ? this.appearance : null;
-    if (!appearance || !this.isLpc || !this.heldFishSprite) return;
-    // Derive the base atlas from the current look (setAppearance may not have re-cached texKey
-    // yet when updateHeldFish runs mid-call), so the trophy pose never outlives a wardrobe change.
-    const baseKey = ensureAvatarTexture(this.scene, appearance);
-    const key = ensureLpcTrophyTexture(this.scene, appearance, `${baseKey}#h`);
-    this.trophyTexKey = key;
-    if (
-      force ||
-      this.sprite.texture?.key !== key ||
-      (this.sprite.anims?.currentAnim && this.sprite.anims?.isPlaying)
-    ) {
-      this.sprite.anims?.stop();
-      this.sprite.setTexture(key);
-    }
-    this.sprite.setFrame(this.dir);
-    this.animationState = `${key}:trophy:${this.dir}`;
   }
 
   /** True while the avatar should hold the overhead trophy pose for a raised fish. */
@@ -1565,174 +1420,9 @@ export class Avatar {
     }
   }
 
-  updateEquippedSwordEffect() {
-    this.clearSwordEffects();
-    // Task 48 — the LPC pack art carries the weapon itself (sheathed carry on the walk atlas,
-    // drawn into the hands on the combat atlas). The legacy procedural slung sword on top of that
-    // double-rendered the weapon and stayed glued to the back while the pack swung, so LPC
-    // avatars never draw it — one look, one weapon, in exactly one place.
-    if (this.isLpc) return;
-    const swordId = this.appearance.sword;
-    const isFishing = this.isFishing || Boolean(this.appearance.isFishing);
-    if (!swordId || isFishing) return;
-
-    this.swordGlowContainer = this.scene.add.container(0, this.boatSeatOffsetY);
-    this.container.add(this.swordGlowContainer);
-
-    this.swordGfx = this.scene.add.graphics();
-    this.swordGlowContainer.add(this.swordGfx);
-
-    const normId = normalizeSwordId(swordId);
-    const vis = SWORD_VISUALS[normId] ?? SWORD_VISUALS.sword_training!;
-    if (vis.glow !== null) {
-      this.swordTipSparkle = this.scene.add.graphics();
-      this.swordGlowContainer.add(this.swordTipSparkle);
-    }
-
-    this.lastSwordDir = -1;
-    this.updateSwordFacing();
-  }
-
-  updateSwordFacing() {
-    if (!this.swordGlowContainer || !this.swordGfx) return;
-    // Task 52 — fishing, boating, toilet sitting and driving all tuck the weapon: its procedural
-    // glow hides with the blade (previously only driving/fishing hid it).
-    if (this.weaponsTucked()) {
-      this.swordGlowContainer.setVisible(false);
-      return;
-    }
-    this.swordGlowContainer.setVisible(true);
-
-    // Z-Order:
-    // Khi dir === 3 (nhìn lưng): kiếm vác sau lưng nằm TRÊN sprite
-    // Khi dir !== 3 (nhìn trước dir=0 hoặc bên hông dir=1,2): kiếm nằm SAU sprite (depth dưới)
-    if (this.dir === 3) {
-      this.container.bringToTop(this.swordGlowContainer);
-      this.container.bringToTop(this.label);
-    } else {
-      this.container.sendToBack(this.swordGlowContainer);
-      this.container.sendToBack(this.shadow);
-    }
-
-    if (this.lastSwordDir === this.dir) return;
-    this.lastSwordDir = this.dir;
-
-    const swordId = this.appearance.sword;
-    if (!swordId) return;
-    const normId = normalizeSwordId(swordId);
-    const vis = SWORD_VISUALS[normId] ?? SWORD_VISUALS.sword_training!;
-
-    const gfx = this.swordGfx;
-    gfx.clear();
-
-    // Task 68x (nghi.an b) — anchor the slung sword to the ACTUAL body height. The constants below
-    // were tuned for the classic 56px chibi; the HD-chibi renderer shares this code path with a
-    // much taller sprite, which yanked the whole scabbard down next to the FEET (t68x-guard.png:
-    // the blade lying on the floor beside the player, and on every OTHER player too — every
-    // avatar container shares this one drawing). Scale the whole geometry by the displayed body
-    // height so the hilt rides the shoulder and the scabbard tip rides the hip on every renderer,
-    // every container, with any container scale/flip.
-    const bodyScale = Math.max(1, (this.sprite.displayHeight || AV_H * AV_SCALE) / (AV_H * AV_SCALE));
-
-    // Hình học kiếm vác chéo lưng:
-    // Chóp bao kiếm ở hông (startX, startY), chuôi kiếm qua vai đối diện (endX, endY)
-    let startX = -8 * bodyScale;
-    let endX = 8 * bodyScale;
-    const startY = -24 * bodyScale;
-    const endY = -52 * bodyScale;
-
-    if (this.dir === 1) {
-      // Quay trái: lưng ở bên phải
-      startX = 5;
-      endX = -3;
-    } else if (this.dir === 2) {
-      // Quay phải: lưng ở bên trái
-      startX = -5 * bodyScale;
-      endX = 3 * bodyScale;
-    } else if (this.dir === 3) {
-      // Quay lên (nhìn lưng): chéo từ hông trái lên vai phải
-      startX = -8 * bodyScale;
-      endX = 8 * bodyScale;
-    } else {
-      // Quay xuống (nhìn trước): nằm sau lưng, chuôi kiếm và tua rua nhô qua vai phải
-      startX = -8 * bodyScale;
-      endX = 8 * bodyScale;
-    }
-
-    const dx = endX - startX;
-    const dy = endY - startY;
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len;
-    const ny = dx / len;
-
-    // 1. Thân bao kiếm (scabbard)
-    const mouthX = startX + dx * 0.74;
-    const mouthY = startY + dy * 0.74;
-    gfx.lineStyle(3.2 * bodyScale, vis.scabbard, 1);
-    gfx.lineBetween(startX, startY, mouthX, mouthY);
-
-    // 2. Viền kim loại bao kiếm (scabbard trim)
-    gfx.lineStyle(3.2 * bodyScale, vis.trim, 1);
-    gfx.lineBetween(startX, startY, startX + dx * 0.12, startY + dy * 0.12);
-    gfx.lineBetween(mouthX - dx * 0.08, mouthY - dy * 0.08, mouthX, mouthY);
-
-    // 3. Đốc kiếm (crossguard - thanh ngang chắn tay ở miệng bao)
-    gfx.lineStyle(2 * bodyScale, vis.guard, 1);
-    gfx.lineBetween(
-      mouthX - nx * 3.5 * bodyScale,
-      mouthY - ny * 3.5 * bodyScale,
-      mouthX + nx * 3.5 * bodyScale,
-      mouthY + ny * 3.5 * bodyScale,
-    );
-
-    // 4. Chuôi kiếm (hilt / grip)
-    const pommelX = endX;
-    const pommelY = endY;
-    gfx.lineStyle(2.2 * bodyScale, vis.hilt, 1);
-    gfx.lineBetween(mouthX, mouthY, pommelX, pommelY);
-
-    // 5. Núm chuôi (pommel)
-    gfx.fillStyle(vis.pommel, 1);
-    gfx.fillCircle(pommelX, pommelY, 1.8 * bodyScale);
-
-    // 6. Tua rua kiếm hiệp (silk tassel rủ xuống từ chuôi)
-    const tasselSign = this.dir === 1 ? -1 : 1;
-    gfx.lineStyle(1.4 * bodyScale, vis.tassel, 0.95);
-    gfx.lineBetween(pommelX, pommelY, pommelX + tasselSign * 2 * bodyScale, pommelY + 6 * bodyScale);
-    gfx.lineBetween(
-      pommelX + tasselSign * 2 * bodyScale,
-      pommelY + 6 * bodyScale,
-      pommelX + tasselSign * 2.5 * bodyScale,
-      pommelY + 11 * bodyScale,
-    );
-
-    // 7. Hiệu ứng kiếm phát sáng (magic aura / sparkle)
-    if (this.swordTipSparkle && vis.glow !== null) {
-      this.swordTipSparkle.clear();
-      this.swordTipSparkle.setPosition(mouthX, mouthY);
-      this.swordTipSparkle.fillStyle(vis.glow, 0.9);
-      this.swordTipSparkle.fillCircle(0, 0, 3.5 * bodyScale);
-      this.swordTipSparkle.fillStyle(0xffffff, 1);
-      this.swordTipSparkle.fillCircle(0, 0, 1.4 * bodyScale);
-      if (!useUi.getState().reducedMotion && this.swordTweens.length === 0) {
-        const tw = this.scene.tweens.add({
-          targets: this.swordTipSparkle,
-          scaleX: 1.5,
-          scaleY: 1.5,
-          alpha: 0.35,
-          yoyo: true,
-          repeat: -1,
-          duration: 700,
-          ease: 'Sine.easeInOut',
-        });
-        this.swordTweens.push(tw);
-      }
-    }
-  }
-
   /** Height of worn effects in the saddle; LPC riders sit lower than the chibi does. */
   private riderFxY(): number {
-    return this.isLpc ? -24 : -34;
+    return -24;
   }
 
   updateBackFacing() {
@@ -2249,26 +1939,12 @@ export class Avatar {
     });
   }
 
-  /** Task 52 — when nothing is equipped, every weapon glow/sparkle/aura is destroyed at once. */
-  private purgeUnarmedWeaponFx(): void {
-    if (this.appearance.lpc?.weapon || this.appearance.sword) return;
-    this.clearSwordEffects();
-    if (this.staffGlow) {
-      this.staffGlow.destroy();
-      this.staffGlow = null;
-    }
-  }
-
   setAppearance(a: Appearance) {
     const wasFishing = this.isFishing;
     if (a.isFishing !== undefined) {
       this.isFishing = Boolean(a.isFishing);
     }
-    if (wasFishing && !this.isFishing && this.isLpc) {
-      this.sprite.off(Phaser.Animations.Events.ANIMATION_COMPLETE, this.onCastComplete);
-      this.fishingPhase = 'ready';
-      this.sprite.setTexture(this.texKey);
-    }
+    if (wasFishing && !this.isFishing) this.fishingPhase = 'ready';
     if (a.heldFish !== undefined) {
       this.heldFish = a.heldFish;
     }
@@ -2277,55 +1953,18 @@ export class Avatar {
       isFishing: this.isFishing,
       heldFish: this.heldFish,
     };
-    // A new look invalidates any in-flight combo (the weapon art changed); start the chain clean.
-    this.action = null;
-    this.combo.reset();
-    this.animationState = '';
-    // Task 67 — every derivative atlas is keyed from the base texture, so a swapped weapon must
-    // never keep animating an old combat sheet (`combatTexKey` used to survive until the stance
-    // was re-toggled, leaving the OLD weapon stuck in hand for as long as the stance lasted).
-    // Invalidate now, prewarm the fresh bake, and let `updateAnim` fall back to the walk-carry
-    // base sheet (which already shows the new weapon) until the new atlas paint lands.
-    this.combatTexKey = null;
-    this.combatTexFallbackWarned = false;
-    this.paintedCombatKeys.clear();
-    this.combatPaintChecks = 0;
-    const feet = avatarFeetOffset(this.appearance);
-    this.syncSkinColor();
-    if (feet !== this.feetOffset) {
-      this.feetOffset = feet;
-      this.baseSpriteY = -feet / 2 - 3;
-      if (this.sprite.setY) this.sprite.setY(this.baseSpriteY);
-      else this.sprite.y = this.baseSpriteY;
-      this.baseLabelY = this.restLabelY();
-      this.placeLabel();
-    }
+    this.person = personOf(this.appearance.person, this.userId);
+    this.personId = personKey(this.person);
     this.updateEquippedRodEffect();
     this.updateHeldFish();
-    this.updateEquippedSwordEffect();
-    // Task 52 — an unarmed look carries zero weapon FX: purge the last glow/sparkle immediately.
-    this.purgeUnarmedWeaponFx();
     this.updateEquippedBackEffect();
-    const key = ensureAvatarTexture(this.scene, this.appearance);
     this.updateHeldFishFacing();
     this.updateBackFacing();
     this.updateRodFacing();
-    this.updateSwordFacing();
-    const keyChanged = key !== this.texKey;
-    this.texKey = key;
-    // Task 67 — AFTER the base texture re-cache (a prewarm before this point would rebuild the
-    // combat atlas from the STALE base key and keep the old weapon art: the exact bug where a
-    // swapped weapon stayed stuck on hand while a stance/session stayed open). Invalidate +
-    // prewarm from the fresh key; the swing/stance steps below then read the new weapon.
-    this.combatTexKey = null;
-    this.combatTexFallbackWarned = false;
-    if (keyChanged && this.combat) void this.ensureCombatTexture();
-    if (keyChanged && !this.usesAuthenticRod()) this.sprite.setTexture(key, this.standFrame());
-    if (keyChanged || wasFishing !== this.isFishing) this.updateAnim(true);
+    this.updateAnim(true);
   }
 
   setFacing(d: number) {
-    this.animationState = '';
     this.dir = d;
     this.moving = false;
     this.updateAnim(true);
@@ -2434,11 +2073,6 @@ export class Avatar {
     }
   }
 
-  /** True while the avatar should render the pack's authentic 128px fishing-rod composite. */
-  usesAuthenticRod(): boolean {
-    return Boolean(this.appearance.lpc && this.isFishing);
-  }
-
   /**
    * Task 67b — the avatar is riding something with its own seated/driving composite (rowboat
    * floor seat, motorcycle, bicycle). Every combat input is soft-ignored while this is true:
@@ -2456,245 +2090,78 @@ export class Avatar {
     if (on && this.isRiding()) return;
     if (this.combat === on) return;
     this.combat = on;
-    if (on) {
-      this.ensureCombatTexture();
-    } else {
-      // Task 45: sheathing cancels any in-flight swing, so the sprite snaps straight back to the
-      // carried (base atlas) posture instead of finishing a slash on the combat atlas.
-      this.action = null;
-      this.combo.reset();
-    }
-    this.animationState = '';
-    this.updateAnim(true);
-  }
-
-  /** `J` / left-click: advance the combo (held weapon, field tool, or bare fists — Task 49). */
-  attack(now: number): boolean {
-    // Task 72 (leader spec) — X is the ONLY combat switch. Attacks no longer auto-draw the weapon:
-    // outside the drawn stance J/K/clicks do nothing, so a stray click can never put the avatar
-    // into combat or hand it a weapon.
-    // Task 67b — riding (boat floor seat, motorcycle, ...): combat input is soft-ignored entirely.
-    if (this.weaponsTucked()) return false;
-    const id = mainHandItemId(this.appearance.lpc, this.appearance.sword);
-    if (!canStrike(this.combat, true)) return false;
-    const profile = weaponProfileFor(id);
-    const hit = this.combo.push(now);
-    this.playAction(profile.combo[hit]!, hit, profile.comboFx[hit]!, profile.twoHanded, id, now);
-    return true;
-  }
-
-  /** `K` / right-click: special (`spellcast` staves, `shoot` bows, spin for swords, jab when bare). */
-  weaponSkill(now: number): boolean {
-    // Task 72 — same X-only contract as `attack`: no auto-draw, no dead-input surprises.
-    // Task 67b — riding: soft-ignore (no stance, no un-seat, no texture swap).
-    if (this.weaponsTucked()) return false;
-    const id = mainHandItemId(this.appearance.lpc, this.appearance.sword);
-    if (!canStrike(this.combat, true)) return false;
-    const profile = weaponProfileFor(id);
+    this.action = null;
     this.combo.reset();
-    this.playAction(profile.skill, 2, profile.skillFx, profile.twoHanded, id, now);
-    return true;
-  }
-
-  /**
-   * Task 67 — true once the async combat-bake has actually painted pixels for this atlas key.
-   * The bake registers the texture and its animations synchronously but paints over the next
-   * frames, so gating sprite switches on paintedness (with a give-up fallback) avoids flashing
-   * blank combat frames right after a look change while never re-showing an OLD weapon sheet.
-   */
-  private combatTexturePainted(key: string): boolean {
-    if (this.paintedCombatKeys.has(key)) return true;
-    this.combatPaintChecks += 1;
-    if (this.combatPaintChecks > 24) return true; // give up: Task 64 logs a failed paint loudly
-    const tex = this.scene.textures?.get(key) as unknown as {
-      source?: { image?: HTMLCanvasElement }[];
-    } | null;
-    const canvas = tex?.source?.[0]?.image as HTMLCanvasElement | undefined | null;
-    if (!canvas || typeof canvas.getContext !== 'function') return false;
-    try {
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return false;
-      // Task 64 wrap + Task 67 painted-gate: sample INSIDE the body band of a baked cell row.
-      // The old rows (0 and height/2) now land on cell boundaries / weapon headroom — both are
-      // transparent in the wrapped layout. Sample the legs, not the new bottom padding.
-      const rowOf = (cellRow: number) =>
-        Math.min(canvas.height - 1, cellRow * LPC_COMBAT_FRAME_H + lpcBodyY(LPC_COMBAT_FRAME_H) + 48);
-      const midCellRow = Math.floor(canvas.height / LPC_COMBAT_FRAME_H / 2);
-      for (const row of [rowOf(0), rowOf(midCellRow)]) {
-        const data = ctx.getImageData(0, Math.min(canvas.height - 1, row), canvas.width, 1).data;
-        for (let i = 3; i < data.length; i += 24)
-          if (data[i]! > 8) {
-            this.paintedCombatKeys.add(key);
-            return true;
-          }
-      }
-    } catch {
-      return false;
-    }
-    return false;
-  }
-
-  /** Combat atlas key for this look, built once and reused (`<walk key>#c`). */
-  private ensureCombatTexture(): string | null {
-    if (!this.appearance.lpc || !this.texKey) return null;
-    // Task 64 fallback: the bake wraps its canvas to `min(4096, maxTextureSize)`, but an extremely
-    // constrained renderer (< ~192px) still cannot host the atlas — stay on the plain walk sheet
-    // (avatar visible, never black) instead of showing failed-texture frames.
-    const renderer = this.scene.game.renderer as {
-      maxTextureSize?: number;
-      getMaxTextureSize?: () => number;
-    } | null;
-    const maxTextureSize =
-      (renderer ? (renderer.getMaxTextureSize?.() ?? renderer.maxTextureSize) : null) ?? 8192;
-    const framesPerRow = lpcCombatFramesPerRow(maxTextureSize);
-    if (framesPerRow * LPC_COMBAT_FRAME_W > maxTextureSize) {
-      if (!this.combatTexFallbackWarned) {
-        this.combatTexFallbackWarned = true;
-        console.warn(
-          `[lpc-combat] combat atlas ${framesPerRow * LPC_COMBAT_FRAME_W}px exceeds renderer maxTextureSize ${maxTextureSize}px — combat stays on the plain walk sheet`,
-        );
-      }
-      return null;
-    }
-    this.combatTexKey = ensureLpcCombatTexture(this.scene, this.appearance, `${this.texKey}#c`);
-    return this.combatTexKey;
-  }
-
-  private ensureFishingTexture(): string | null {
-    if (!this.appearance.lpc || !this.texKey) return null;
-    // The pack's rod composite replaces all held gear: fishing needs both hands on the rod, so
-    // the main weapon, the off-hand shield and the tool are all stripped from the composite.
-    this.fishingTexKey = ensureLpcFishingTexture(
-      this.scene,
-      { ...this.appearance, rod: this.appearance.rod ?? 'rod_twig' },
-      `${this.texKey}#f`,
-    );
-    return this.fishingTexKey;
-  }
-
-  /** Task 47/54 — the family combo/skill body animation the equipped weapon actually ships.
-   * Bows only have `shoot`, spears only `thrust`, staves only `spellcast`, many 1H blades never
-   * shipped a `backslash` sheet, and the big weapons (greatswords, war axes, halberds, katana) may
-   * only declare the oversized `slash_oversize`/`thrust_oversize` variants — playing a missing
-   * sheet froze the weapon on a walk frame mid-combo or cropped the blade out of the atlas.
-   */
-  private compatibleSheetFor(weapon: string | null, anim: LpcAnimName): LpcAnimName {
-    // Bare fists (Task 49) ship no catalog entry — the combat atlas always bakes every body sheet.
-    if (!weapon) return anim;
-    // Task 63 — one shared, catalog-audited resolver (see weapon-stance/resolveAttackSheet).
-    return resolveAttackSheet(lpcItemAnimations(weapon), anim);
-  }
-
-  /** Plays one combo/skill animation on the combat atlas and throws its swing FX. */
-  private playAction(
-    anim: LpcAnimName,
-    hit: number,
-    fx: Parameters<typeof emitSwingFx>[1]['kind'],
-    twoHanded: boolean,
-    weapon: string | null,
-    now: number,
-  ) {
-    const key = this.ensureCombatTexture();
-    if (!key) return;
-    // Task 47: resolve the hit to a sheet the weapon ships before playing, so the weapon never
-    // freezes on a walk frame mid-combo.
-    const sheet = this.compatibleSheetFor(weapon, anim);
-    const spec = ANIM_LAYOUT[sheet];
-    // Task 63 — unarmed punches snap (faster scale, shorter floor); armed swings keep the flurry.
-    const speed = weapon ? ACTION_TIME_SCALE : UNARMED_ACTION_SCALE;
-    const durationMs = Math.max(
-      weapon ? 220 : UNARMED_MIN_MS,
-      (spec.order.length / (spec.frameRate * speed)) * 1000,
-    );
-    this.action = { anim: sheet, until: now + durationMs, hit, speed };
-    this.animationState = '';
+    // Draw the blows now, so the first one lands without a wait.
+    if (on) for (const act of this.moves().all) this.sheetFor(act, this.propFor(true), 2);
     this.updateAnim(true);
+  }
+
+  /** Blows for what is in hand: three that chain, and a heavy one. */
+  private moves(): { chain: readonly PersonAct[]; heavy: PersonAct; all: readonly PersonAct[] } {
+    const chain: readonly PersonAct[] = this.appearance.sword
+      ? ['slash1', 'slash2', 'slash3']
+      : ['jab', 'cross', 'hook'];
+    const heavy: PersonAct = this.appearance.sword ? 'slash4' : 'smash';
+    return { chain, heavy, all: [...chain, heavy] };
+  }
+
+  /** `J` / left-click: the next blow of the chain. Returns it, so the room can be told. */
+  attack(now: number): PersonAct | null {
+    // Only a raised stance strikes, so a stray click can never throw a punch.
+    if (!this.combat || this.weaponsTucked()) return null;
+    const act = this.moves().chain[this.combo.push(now)]!;
+    this.strike(act, now, true);
+    return act;
+  }
+
+  /** `K` / right-click: the heavy blow. */
+  weaponSkill(now: number): PersonAct | null {
+    if (!this.combat || this.weaponsTucked()) return null;
+    this.combo.reset();
+    const act = this.moves().heavy;
+    this.strike(act, now, true);
+    return act;
+  }
+
+  /** Shows a blow, the player's own or one the room reports. */
+  strike(act: PersonAct, now: number, own = false) {
+    this.action = { act, until: now + CLIP_SHEETS[act].seconds * 1000, id: ++this.actionCount };
+    this.updateAnim(true);
+    const fx: SwingFxKind =
+      act === 'slash2' ? 'crescent' : act === 'slash4' ? 'spin' : act.startsWith('slash') ? 'arc' : 'impact';
+    const sword = this.appearance.sword ? SWORDS[normalizeSwordId(this.appearance.sword)] : null;
     emitSwingFx(this.scene, {
       x: this.container.x,
-      y: this.container.y + this.baseSpriteY - 2,
+      y: this.container.y + this.baseSpriteY + 12,
       dir: this.dir,
       kind: fx,
-      color: weaponFxColor(weapon ? LPC_SHOP_BY_ID[weapon]?.rarity : null),
-      heavy: twoHanded || hit === 2,
+      color: weaponFxColor(sword?.rarity ?? null),
+      heavy: act === 'slash3' || act === 'slash4' || act === 'hook' || act === 'smash',
     });
-    // Task 45: each swing carries its own cue. Local-only — `playAction` is only reachable from
-    // `selfAttack`/`selfWeaponSkill` on the local avatar, never from remote interpolation.
-    play(SWING_CUE[fx] ?? 'cave_swing');
+    if (own) play(SWING_CUE[fx] ?? 'cave_swing');
   }
 
-  /** True while a magic staff is the held weapon (drives the upright gem emitter flourish). */
-  private isStaffEquipped(): boolean {
-    return weaponProfileFor(this.appearance.lpc?.weapon ?? null).family === 'staff';
-  }
-
-  /** Upright staves carry a glowing gem at the tip — drawn as a pulsing halo on the container. */
-  private updateStaffGlow(time: number) {
-    // Task 52 — tucked states (fishing/boating/seated/driving) hide the staff aura with the staff.
-    const show = !this.weaponsTucked() && this.isStaffEquipped();
-    if (!show) {
-      this.staffGlow?.setVisible(false);
-      return;
-    }
-    if (!this.staffGlow) {
-      this.staffGlow = this.scene.add.graphics();
-      // Sit above the sprite but below the nameplate (children draw in insertion order).
-      this.container.addAt(this.staffGlow, 2);
-    }
-    const tip = STAFF_TIP_OFFSET[this.dir] ?? STAFF_TIP_OFFSET[0]!;
-    const pulse = 1 + Math.sin(time * 0.006) * 0.22;
-    const g = this.staffGlow
-      .setVisible(true)
-      .setPosition(tip[0], this.baseSpriteY + tip[1] + this.boatSeatOffsetY);
-    g.clear();
-    g.fillStyle(weaponFxColor(LPC_SHOP_BY_ID[this.appearance.lpc?.weapon ?? '']?.rarity), 0.32);
-    g.fillCircle(0, 0, 6.5 * pulse);
-    g.fillStyle(0xffffff, 0.9);
-    g.fillCircle(0, 0, 2.2 * pulse);
-  }
-
-  setFishingPhase(phase: FishingClip, force = false) {
+  setFishingPhase(phase: FishingPhase, force = false) {
     if (!force && this.fishingPhase === phase) return;
     this.fishingPhase = phase;
-    if (this.usesAuthenticRod()) this.updateFishingPose();
+    if (this.isFishing) this.updateAnim(true);
   }
 
+  /** Where the line leaves the drawn rod, in world pixels; null while no rod is on screen. */
   fishingTip() {
-    if (!this.usesAuthenticRod() || !this.fishingTexKey || this.sprite.texture.key !== this.fishingTexKey)
-      return null;
-    const tip = fishingTipOffset(Number(this.sprite.frame.name));
+    const tips = this.sheet?.tips[this.dir];
+    if (!this.isFishing || !tips?.length) return null;
+    const { count } = CLIP_SHEETS[this.sheet!.clip];
+    const tip = tips[Number(this.sprite.frame.name) % count];
     if (!tip) return null;
-    const c = Math.cos(this.sprite.rotation),
-      s = Math.sin(this.sprite.rotation);
+    const c = Math.cos(this.sprite.rotation);
+    const s = Math.sin(this.sprite.rotation);
     return {
-      casting: this.fishingPhase === 'cast',
+      casting: this.sheet!.clip === 'fish_cast',
       x: this.container.x + this.sprite.x + tip.x * c - tip.y * s,
       y: this.container.y + this.sprite.y + tip.x * s + tip.y * c,
     };
-  }
-
-  private updateFishingPose() {
-    const key = this.ensureFishingTexture();
-    if (!key || !fishingTextureReady(this.scene, key)) return;
-    const phase = this.fishingPhase;
-    const animKey = `${key}:${phase}${this.dir}`;
-    if (this.sprite.texture.key === key && this.sprite.anims.currentAnim?.key === animKey) return;
-    const event = Phaser.Animations.Events.ANIMATION_COMPLETE;
-    this.sprite.off(event, this.onCastComplete);
-    this.sprite.setTexture(key);
-    this.sprite.anims.timeScale = 1;
-    this.sprite.play(animKey);
-    const next = phase === 'cast' || phase === 'nibble' ? 'hold' : phase === 'reel' ? 'fight' : null;
-    if (next) {
-      this.onCastComplete = (anim) => {
-        if (anim.key !== animKey || !this.usesAuthenticRod() || this.fishingPhase !== phase) return;
-        this.sprite.off(event, this.onCastComplete);
-        this.setFishingPhase(next);
-      };
-      this.sprite.on(event, this.onCastComplete);
-    }
-    this.animationState = `${key}:fishing:${phase}:${this.dir}`;
-    this.updateHeldFishFacing();
-    this.updateBackFacing();
   }
 
   setStatus(text: string) {
@@ -2757,6 +2224,7 @@ export class Avatar {
     this.emote?.destroy();
     this.emote = null;
     if (!emote) return;
+    if (emote === 'dance') this.danceUntil = this.scene.time.now + EMOTE_LINGER_MS;
     this.emote = this.scene.add
       .text(14, this.baseLabelY + 10 + this.boatSeatOffsetY, EMOTE_ICON[emote] ?? '', {
         fontSize: '20px',
@@ -2798,132 +2266,84 @@ export class Avatar {
     });
   }
 
+  /** What the player carries in this moment: the rod, a drawn or slung sword, or nothing. */
+  private propFor(drawn: boolean): PersonProp | null {
+    if (this.isFishing) return { kind: 'rod', id: this.appearance.rod ?? 'rod_twig' };
+    const id = this.appearance.sword;
+    return id && !this.weaponsTucked() ? { kind: 'sword', id, held: drawn } : null;
+  }
+
+  /** The one place that decides which clip the body plays. */
+  private wantedPose(): { clip: PersonClip; prop: PersonProp | null; rate: number } {
+    const now = this.scene.time.now;
+    const pose = (clip: PersonClip, prop = this.propFor(false), rate = 1) => ({ clip, prop, rate });
+    if (this.vehicle) return pose('ride', null);
+    if (this.isDrivingTractor) return pose('sit', null);
+    if (this.isFishing) return pose(FISHING_CLIP[this.fishingPhase]);
+    if (this.action) return pose(this.action.act, this.propFor(true));
+    const onWater = this.scene.scene.key === 'ocean' || Boolean(this.boatSprite);
+    if (seatedPosture({ sitting: this.sitting, driving: false, onboard: onWater }))
+      return pose(onWater || this.chair ? 'sit' : this.poopChannel ? 'squat' : 'ground', null);
+    if (this.holdsOverheadTrophy()) return pose('lift');
+    if (this.moving) {
+      // Wings carry the body, so the legs hang still.
+      if (this.hasWings && !useUi.getState().reducedMotion) return pose('idle');
+      const run = this.speed >= RUN_FROM;
+      return pose(run ? 'run' : 'walk', this.propFor(false), run ? this.speed / PLAYER_SPEED : 1.25);
+    }
+    if (this.combat) return pose('guard', this.propFor(true));
+    if (now < this.danceUntil) return pose('cheer');
+    if (this.bubble) return pose('talk');
+    return pose('idle');
+  }
+
+  private sheetFor(clip: PersonClip, prop: PersonProp | null, urgent: number): Sheet {
+    return requestSheet(this.person, clip, prop, {
+      res: this.res,
+      urgent: this.res === RES.self ? urgent - 1 : urgent,
+    });
+  }
+
   updateAnim(force = false) {
-    // Fishing owns the sprite: the pack composites the rod around the `thrust` body itself.
-    if (this.usesAuthenticRod()) {
-      this.updateFishingPose();
-      return;
-    }
-    // Task 67 — a swapped weapon mid-combat invalidates the atlas; lazily re-ensure it and keep
-    // the sprite on the base walk-carry sheet (which already shows the NEW weapon) until the
-    // fresh bake's async paint lands instead of flashing blank frames.
-    if (this.combat && this.combatTexKey === null && !this.action) this.ensureCombatTexture();
-    // A combo/skill one-shot owns the sprite until it finishes (see `playAction`). Gated on the
-    // drawn stance too (Task 45): sheathing mid-swing drops straight back to the carried atlas.
-    if (
-      this.combat &&
-      this.action &&
-      this.combatTexKey &&
-      this.combatTexturePainted(this.combatTexKey) &&
-      this.scene.textures.exists(this.combatTexKey)
-    ) {
-      const animKey = `${this.combatTexKey}:${this.action.anim}${this.dir}`;
-      if (
-        force ||
-        this.sprite.texture?.key !== this.combatTexKey ||
-        this.sprite.anims?.currentAnim?.key !== animKey ||
-        !this.sprite.anims?.isPlaying
-      ) {
-        this.sprite.setTexture(this.combatTexKey);
-        this.sprite.play(animKey, true);
-        if (this.sprite.anims) this.sprite.anims.timeScale = this.action.speed;
+    const { clip, prop, rate } = this.wantedPose();
+    const id = `${this.personId}|${clip}|${prop ? `${prop.kind}${prop.id}${'held' in prop ? prop.held : ''}` : ''}|${this.dir}|${this.action?.id ?? 0}`;
+    if (id !== this.poseId) {
+      const sheet = this.sheetFor(clip, prop, 3);
+      if (sheet.ready) {
+        this.poseId = id;
+        this.show(sheet, rate);
+      } else if (this.sheet) {
+        // Still being drawn: keep the last pose, but at least look the right way.
+        const waiting = `${this.sheet.key}:${this.dir}`;
+        if (this.sprite.anims.currentAnim?.key !== waiting) this.play(waiting, true);
       }
-      this.updateHeldFishFacing();
-      this.updateBackFacing();
-      this.updateRodFacing();
-      this.updateSwordFacing();
-      return;
-    }
-    // Task 56 — a trophy fish raised overhead rides the pack's authentic V-raise (emote) pose:
-    // real raised arms replace the old procedural sticks. Combat swings still win the sprite, and
-    // the legacy chibi renderer (no LPC atlas) keeps its regular walk/idle sheet.
-    if (this.isLpc && this.holdsOverheadTrophy() && !(this.combat && this.action)) {
-      this.updateTrophyPose(force);
-      this.updateBackFacing();
-      return;
-    }
-    const reducedMotion = useUi.getState().reducedMotion;
-    const isFlying = this.hasWings && !this.vehicle && !this.boatSprite && !reducedMotion;
-    // Task 52 — tucked states (fishing, boating, seated, driving) wear the weaponless twin atlas,
-    // so the walk/sit frames show a bare-armed avatar until the weapon is legal again.
-    const baseKey = this.presentedTextureKey();
-    // A boat passenger and a Ctrl-seated avatar share one posture: the pack's `sit` sheet. Riding a
-    // vehicle has its own seated composite (see `ensureRiddenVehicleTexture`), so `driving` opts out.
-    const driving = Boolean(this.vehicle);
-    const onboard = this.scene.scene.key === 'ocean' || Boolean(this.boatSprite);
-    const seated = seatedPosture({ sitting: this.sitting, driving, onboard });
-    const state = `${baseKey}:${this.dir}:${this.moving}:${isFlying}:${seated}:${this.combat}`;
-    if (!force && this.animationState === state) return;
-    this.animationState = state;
-    const key = `${baseKey}:walk${this.dir}`;
-    const sitKey = `${baseKey}:sit${this.dir}`;
-    // Any combat-stance/action pass may have left the combat atlas on the sprite; the walk and sit
-    // blocks live on the (possibly weaponless) base atlas, so restore it before reading frames.
-    const restoreBase = () => {
-      if (this.sprite.texture?.key !== baseKey) this.sprite.setTexture(baseKey);
-    };
-    if (seated) {
-      // One squat per facing and body. The LPC pack ships no crouch sheet, so the pose pins a
-      // `sit` column (see `lpcGenderSquatFrameIndex`) rather than cycling the pack's kneeling
-      // frames; the chibi renderer draws its own squat legs/arms straight into the sitting frame.
-      this.sprite.stop();
-      restoreBase();
-      if (this.appearance.lpc) {
-        // Task 33 v2 — squats read by body: males power-squat with the knees spread and the
-        // forearms braced between them; females stay compact and modest with the hands folded on
-        // the lap. Street pooping (Task 59) still crouches flat on the ground for both, females on
-        // the compact hug-the-knees column instead of the spread one.
-        this.sprite.setFrame(
-          this.chair
-            ? lpcSquatFrameIndex(this.dir)
-            : lpcGenderSquatFrameIndex(this.appearance.lpc.body, this.dir, this.poopChannel !== null),
-        );
-      } else if (this.scene.anims.exists(sitKey)) this.sprite.play(sitKey, true);
-      else this.sprite.setFrame(this.standFrame());
-    } else if (this.moving && this.scene.scene.key !== 'ocean') {
-      if (isFlying) {
-        // Phương án B: khi bay thật, không dùng walkcycle bước chân; ép chân duỗi thẳng (frame idle)
-        this.sprite.stop();
-        restoreBase();
-        this.sprite.setFrame(this.standFrame());
-      } else {
-        restoreBase();
-        if (force || this.sprite.anims?.currentAnim?.key !== key || !this.sprite.anims?.isPlaying)
-          this.sprite.play(key, true);
-        if (this.sprite.anims) {
-          this.sprite.anims.timeScale = 1.375;
-        }
-      }
-    } else if (
-      this.combat &&
-      this.appearance.lpc &&
-      this.combatTexKey &&
-      this.combatTexturePainted(this.combatTexKey) &&
-      this.scene.textures.exists(this.combatTexKey) &&
-      this.scene.anims.exists(`${this.combatTexKey}:combat_idle${this.dir}`)
-    ) {
-      // Drawn stance (`X`): the pack's guard idle, with the weapon held ready instead of sheathed.
-      const stanceKey = `${this.combatTexKey}:combat_idle${this.dir}`;
-      if (
-        force ||
-        this.sprite.texture?.key !== this.combatTexKey ||
-        this.sprite.anims?.currentAnim?.key !== stanceKey ||
-        !this.sprite.anims?.isPlaying
-      ) {
-        this.sprite.setTexture(this.combatTexKey);
-        this.sprite.play(stanceKey, true);
-        if (this.sprite.anims) this.sprite.anims.timeScale = 1;
-      }
-    } else {
-      this.sprite.stop();
-      restoreBase();
-      this.sprite.setFrame(this.standFrame());
-    }
-    // Atlas cells are padded symmetrically about the same foot line. No sprite lift on swap.
+    } else if (this.sprite.anims) this.sprite.anims.timeScale = rate;
+    if (!force) return;
     this.updateHeldFishFacing();
     this.updateBackFacing();
     this.updateRodFacing();
-    this.updateSwordFacing();
+  }
+
+  private show(sheet: Sheet, rate: number) {
+    const old = this.sheet;
+    if (old !== sheet) {
+      useSheet(this.scene, sheet);
+      this.sheet = sheet;
+      this.sprite.setScale((this.ridingTwoWheeler ? RIDER_SCALE : 1) / sheet.res);
+      this.shownAt = this.scene.time.now;
+      if (old) leaveSheet(this.scene, old.key);
+    }
+    // Turning round mid-stride keeps the stride; a new blow starts from the top.
+    this.play(`${sheet.key}:${this.dir}`, old === sheet && CLIP_SHEETS[sheet.clip].loop);
+    this.sprite.anims.timeScale = useUi.getState().reducedMotion && !this.moving && !this.action ? 0 : rate;
+    this.updateHeldFishFacing();
+    this.updateBackFacing();
+    this.updateRodFacing();
+  }
+
+  private play(key: string, keepStep: boolean) {
+    const at = keepStep ? (this.sprite.anims.currentFrame?.index ?? 1) - 1 : 0;
+    this.sprite.play({ key, startFrame: at });
   }
 
   private setBoatSeatOffset(offsetY: number) {
@@ -2952,10 +2372,6 @@ export class Avatar {
       if (this.rodGlowContainer.setY) this.rodGlowContainer.setY(this.rodGlowContainer.y + delta);
       else this.rodGlowContainer.y += delta;
     }
-    if (this.swordGlowContainer) {
-      if (this.swordGlowContainer.setY) this.swordGlowContainer.setY(this.swordGlowContainer.y + delta);
-      else this.swordGlowContainer.y += delta;
-    }
     if (this.backGlowContainer) {
       if (this.backGlowContainer.setY) this.backGlowContainer.setY(this.backGlowContainer.y + delta);
       else this.backGlowContainer.y += delta;
@@ -2978,7 +2394,6 @@ export class Avatar {
         this.shadow.setVisible(true);
         this.sprite.setPosition(0, this.baseSpriteY);
         this.sprite.setRotation(0);
-        this.sprite.setScale?.(1);
         if (this.backGlowContainer) {
           this.backGlowContainer.setRotation?.(0);
           this.updateBackFacing();
@@ -2987,11 +2402,6 @@ export class Avatar {
           this.rodGlowContainer.setRotation?.(0);
           this.lastRodDir = -1;
           this.updateRodFacing();
-        }
-        if (this.swordGlowContainer) {
-          this.swordGlowContainer.setRotation?.(0);
-          this.lastSwordDir = -1;
-          this.updateSwordFacing();
         }
       }
       return;
@@ -3073,11 +2483,15 @@ export class Avatar {
     const inFarmScene = this.scene.scene.key === 'farm' || this.scene.scene.key === 'farm_valley';
     const drivingTractor = Boolean(this.isDrivingTractor) && inFarmScene;
     // Combat one-shots self-terminate and hand the sprite back to the walk/idle/guard state.
-    if (this.action && time >= this.action.until) {
-      this.action = null;
-      this.animationState = '';
-      this.updateAnim(true);
-    }
+    if (this.action && time >= this.action.until) this.action = null;
+    const next = this.isFishing ? FISHING_NEXT[this.fishingPhase] : undefined;
+    if (
+      next &&
+      this.sheet?.clip === FISHING_CLIP[this.fishingPhase] &&
+      time - this.shownAt >=
+        CLIP_SHEETS[this.sheet.clip].seconds * 1000 * (this.fishingPhase === 'reel' ? 2 : 1)
+    )
+      this.setFishingPhase(next);
     // Task 52 — entering or leaving a weapon-free state (mount/dismount, stand up, hop off the
     // boat) swaps the atlas immediately, so the weapon reappears the frame it is legal again.
     const tucked = this.weaponsTucked();
@@ -3085,7 +2499,7 @@ export class Avatar {
       this.weaponsTuckedState = tucked;
       this.updateAnim(true);
     }
-    this.updateStaffGlow(time);
+    this.updateAnim();
     this.updatePoopPresentation(time);
     const driving =
       !drivingTractor && Boolean(this.vehicle) && (this.scene.scene.key === 'town' || inFarmScene);
@@ -3106,12 +2520,11 @@ export class Avatar {
     const riding = driving && (kind === 'bicycle' || kind === 'motorcycle');
     if (riding !== this.ridingTwoWheeler) {
       this.ridingTwoWheeler = riding;
-      this.sprite.setCrop();
+      if (this.sheet) this.sprite.setScale((riding ? RIDER_SCALE : 1) / this.sheet.res);
       this.updateBackFacing();
       if (!riding) {
-        this.sprite.y = this.baseSpriteY;
+        this.sprite.setPosition(0, this.baseSpriteY);
         this.container.sendToBack(this.shadow);
-        this.sprite.setFrame(this.standFrame());
       }
     }
     if (drivingTractor !== this.wasDrivingTractor) {
@@ -3122,13 +2535,10 @@ export class Avatar {
     }
 
     const showRod = !driving && !this.isFishing && !this.appearance.isFishing;
-    this.sprite.setVisible(!driving);
-    // LPC shoes stop a few pixels above the frame's ground line; the shadow meets them there.
-    if (this.shadow) this.shadow.y = this.isLpc && !driving && !drivingTractor ? LPC_SHADOW_Y : 0;
+    this.sprite.setVisible(!driving || riding);
+    if (this.shadow) this.shadow.y = !driving && !drivingTractor ? SOLE_Y : 0;
     this.heldFishContainer?.setVisible(!driving && !drivingTractor);
     this.rodGlowContainer?.setVisible(!isLite && showRod && !drivingTractor);
-    // Task 52 — the procedural sword overlay follows the tucked state, not just driving.
-    this.swordGlowContainer?.setVisible(!isLite && !this.weaponsTucked() && !drivingTractor);
     this.backGlowContainer?.setVisible((!driving && !drivingTractor) || riding);
 
     if (drivingTractor) {
@@ -3155,11 +2565,10 @@ export class Avatar {
         const bounce = !reduced && step % 2 === 1 ? -1 : 0;
         const seatX = dir === 1 ? 11 : dir === 2 ? -11 : 0;
         const seatY = (dir === 0 ? -31 : -32) + bounce;
-        this.sprite.stop();
-        // The cab hides everything below the chest, whichever sheet the driver is drawn from.
-        const cabin = this.isLpc ? { w: LPC_CELL, h: 46 } : { w: AV_FRAME_W, h: 33 };
-        this.sprite.setFrame(this.isLpc ? lpcSquatFrameIndex(dir) : dir * 3);
-        this.sprite.setCrop(0, 0, cabin.w, cabin.h);
+        // The cab hides everything below the chest.
+        const { frame } = CLIP_SHEETS.sit;
+        const shown = frame.ground - PERSON_ANCHOR + 6;
+        this.sprite.setCrop(0, 0, frame.w * this.res, shown * this.res);
         this.sprite.setPosition(seatX, seatY);
         this.label.setY(this.baseLabelY - 12);
         if (this.tractorSprite) {
@@ -3198,18 +2607,13 @@ export class Avatar {
 
     if (driving) {
       const frame = this.moving && !reduced ? 1 + (Math.floor(time / 140) % 3) : 0;
-      const key = riding
-        ? ensureRiddenVehicleTexture(this.scene, this.appearance, this.vehicle, this.dir as Dir, frame)
-        : ensureVehicleTexture(this.scene, this.vehicle, this.dir, frame);
+      const key = ensureVehicleTexture(this.scene, this.vehicle, this.dir, frame);
       if (!this.vehicleSprite) {
-        this.vehicleSprite = this.scene.add.image(0, -14, key);
+        this.vehicleSprite = this.scene.add.image(0, VEHICLE_Y, key);
         this.container.addAt(this.vehicleSprite, 1);
       }
       if (this.vehicleSprite.texture?.key !== key) this.vehicleSprite.setTexture(key);
       if (this.vehicleSprite.visible !== true) this.vehicleSprite.setVisible(true);
-      // contactY=37 (61 in the composite) is aligned with the player ground point.
-      this.vehicleSeatOffsetY = vehicleSeatOffsetFor(riding);
-      this.vehicleSprite.y = this.vehicleSeatOffsetY;
     } else if (this.vehicleSprite?.visible) {
       this.vehicleSprite.setVisible(false);
     }
@@ -3386,22 +2790,16 @@ export class Avatar {
       else this.rodGlowContainer.y = targetY;
       this.rodGlowContainer.setRotation?.(this.sprite.rotation);
     }
-    if (this.swordGlowContainer) {
-      const targetY = this.boatSeatOffsetY + (this.sprite.y - this.baseSpriteY);
-      if (this.swordGlowContainer.setY) this.swordGlowContainer.setY(targetY);
-      else this.swordGlowContainer.y = targetY;
-      this.swordGlowContainer.setRotation?.(this.sprite.rotation);
-    }
     const flightLift = this.hasWings && !driving && !useUi.getState().reducedMotion ? this.flightHoverY : 0;
     if (this.label.setY) this.label.setY(this.baseLabelY + this.boatSeatOffsetY + flightLift);
     else this.label.y = this.baseLabelY + this.boatSeatOffsetY + flightLift;
 
     if (riding) {
-      this.sprite.stop();
-      if (this.appearance.lpc) {
-        // LPC riders keep the same upright `sit` column the composite straddles the saddle with.
-        this.sprite.setFrame(lpcSquatFrameIndex(this.dir));
-      }
+      const side = this.dir === 1 || this.dir === 2;
+      const bounce =
+        side && this.moving && !reduced ? [0, 1, 0, -1][(1 + (Math.floor(time / 140) % 3)) % 4]! : 0;
+      const seat = riderSeat(this.vehicle, this.dir);
+      this.sprite.setPosition(seat.x, seat.y + bounce).setRotation(0);
     }
     if (this.heldFishContainer) {
       if (!reduced && !isLite) {
@@ -3420,10 +2818,7 @@ export class Avatar {
         this.heldFishContainer.setRotation?.(0);
       }
     }
-    if (this.usesAuthenticRod()) {
-      if (!this.boatSprite) this.sprite.y = this.baseSpriteY;
-      if (this.sprite.texture.key !== this.fishingTexKey) this.updateFishingPose();
-    }
+    if (this.isFishing && !this.boatSprite) this.sprite.y = this.baseSpriteY;
   }
 
   destroy() {
@@ -3433,18 +2828,17 @@ export class Avatar {
     this.tractorSprite?.destroy();
     this.tractorSprite = null;
     this.steamboatLights?.destroy();
-    this.sprite.off(Phaser.Animations.Events.ANIMATION_COMPLETE, this.onCastComplete);
+    if (this.sheet) leaveSheet(this.scene, this.sheet.key);
+    this.sheet = null;
     this.bubbleTimer?.remove();
     this.emoteTimer?.remove();
     this.emoteFade?.remove();
     this.emote?.destroy();
     this.clearHeldFishEffects();
     this.clearRodEffects();
-    this.clearSwordEffects();
     this.clearBackEffects();
     this.heldFishContainer?.destroy();
     this.rodGlowContainer?.destroy();
-    this.swordGlowContainer?.destroy();
     this.backGlowContainer?.destroy();
     this.boatRowing?.destroy();
     this.boatRowing = null;
@@ -3629,7 +3023,7 @@ export class PlayerLayer {
     if (facingDir !== undefined) this.self.setFacing(facingDir);
   }
 
-  setSelfFishingPhase(phase: FishingClip) {
+  setSelfFishingPhase(phase: FishingPhase) {
     this.self?.setFishingPhase(phase);
   }
 
@@ -3644,6 +3038,9 @@ export class PlayerLayer {
       av.isDrivingTractor = Boolean(p.isDrivingTractor);
       av.tractorTier = Number(p.tractorTier ?? 0);
       av.sitting = Boolean(p.sitting);
+      av.chair = Boolean(p.chair);
+      if (p.speed !== undefined) av.speed = p.speed;
+      if (!isSelf) av.setCombat(Boolean(p.stance));
       av.setSoiled(isSelf ? useUi.getState().isSoiled : Boolean(p.soiled));
       // A reconnecting client keeps its soiled pants: re-assert the flag if the fresh state lost it.
       if (isSelf && useUi.getState().isSoiled && !p.soiled) this.room.send('soiled', { soiled: true });
@@ -3680,6 +3077,7 @@ export class PlayerLayer {
             av.vehicle = p.vehicle || '';
             av.isDrivingTractor = Boolean(p.isDrivingTractor);
             av.tractorTier = Number(p.tractorTier ?? 0);
+            if (p.speed !== undefined) av.speed = p.speed;
             if (isSelf && !this.scripted.has(sid)) {
               const key = this.scene.scene.key;
               if (key === 'farm' || key === 'farm_valley') {
@@ -3712,7 +3110,21 @@ export class PlayerLayer {
           }),
           $p.listen('status', (v) => av.setStatus(String(v ?? ''))),
           $p.listen('emote', (v) => av.showEmote(String(v ?? ''))),
-          $p.listen('sitting', (v) => av.setSitting(Boolean(v))),
+          $p.listen('sitting', (v) => {
+            av.chair = Boolean(p.chair);
+            av.setSitting(Boolean(v));
+          }),
+          $p.listen('chair', (v) => {
+            av.chair = Boolean(v);
+            av.updateAnim(true);
+          }),
+          // The player's own blows are shown the moment the key goes down.
+          $p.listen('stance', (v) => {
+            if (!isSelf) av.setCombat(Boolean(v));
+          }),
+          $p.listen('actSeq', () => {
+            if (!isSelf && isPersonAct(p.act) && av.combat) av.strike(p.act, this.scene.time.now);
+          }),
           $p.listen('soiled', (v) => {
             const soiled = Boolean(v);
             av.setSoiled(soiled);
@@ -3763,7 +3175,7 @@ export class PlayerLayer {
     this.self.chair = sitting && chair;
     if (this.self.sitting === sitting) return;
     this.self.setSitting(sitting);
-    this.room.send('sit', { sitting });
+    this.room.send('sit', { sitting, chair: this.self.chair });
   }
 
   /** Ctrl toggle: sit down where you stand, or stand back up from a seated pose. */
@@ -3899,12 +3311,16 @@ export class PlayerLayer {
 
   /** `J` / left-click: swing the local weapon. Advances the 3-hit combo (no-op without one). */
   selfAttack() {
-    this.self?.attack(performance.now());
+    this.sendAct(this.self?.attack(this.scene.time.now));
   }
 
   /** `K` / right-click: fire the local weapon special (`spellcast`/`shoot`/spin). */
   selfWeaponSkill() {
-    this.self?.weaponSkill(performance.now());
+    this.sendAct(this.self?.weaponSkill(this.scene.time.now));
+  }
+
+  private sendAct(act: PersonAct | null | undefined) {
+    if (act) this.room.send('act', { act });
   }
 
   /**
@@ -3914,11 +3330,6 @@ export class PlayerLayer {
    */
   toggleSelfCombat(): boolean {
     return useUi.getState().toggleCombat();
-  }
-
-  /** True when the local avatar should render the pack's authentic fishing-rod composite. */
-  selfUsesLpcFishingRod(): boolean {
-    return Boolean(this.self?.usesAuthenticRod());
   }
 
   update(dtMs: number, time = 0) {
@@ -4014,7 +3425,10 @@ export class PlayerLayer {
     // Task 67b — while riding, every combat input is soft-ignored: force the store (and the HUD)
     // back off so the stance can never leap onto the boat/vehicle composite mid-ride.
     if (this.self?.isRiding() && useUi.getState().combat) useUi.getState().setCombat(false);
-    if (this.self) this.self.setCombat(useUi.getState().combat);
+    if (this.self && this.self.combat !== useUi.getState().combat) {
+      this.self.setCombat(useUi.getState().combat);
+      this.room.send('stance', { on: this.self.combat });
+    }
     // Keep camera follow frame-rate-independent across 60Hz/120Hz/144Hz displays with zero sub-pixel lag judder.
     const cam = this.scene.cameras?.main;
     if (cam && this.self && this.scene.scene.key !== 'apartment') {

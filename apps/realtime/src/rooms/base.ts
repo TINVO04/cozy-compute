@@ -1,5 +1,12 @@
 import { ClientState, Room, ServerError, type AuthContext, type Client } from '@colyseus/core';
-import { AuthoritativeMovement, PLAYER_SPEED, TICK_RATE, soiledSpeed, type Rect } from '@cozy/game-data';
+import {
+  AuthoritativeMovement,
+  isPersonAct,
+  PLAYER_SPEED,
+  TICK_RATE,
+  soiledSpeed,
+  type Rect,
+} from '@cozy/game-data';
 import type { Redis } from 'ioredis';
 import type { ApiClient, SessionInfo } from '../api.js';
 import { cleanChat, EMOTES, normalizeForDuplicateCheck, type Emote } from '../chat.js';
@@ -452,7 +459,7 @@ export abstract class BaseRoom extends Room<RoomState> {
         // Walking off a seat is a stand-up: the seated pose can never survive a movement input.
         if ((msg.x ?? 0) !== 0 || (msg.y ?? 0) !== 0) {
           const seated = this.state.players.get(client.sessionId);
-          if (seated?.sitting) seated.sitting = false;
+          if (seated?.sitting) seated.sitting = seated.chair = false;
         }
         d.movement.accept(msg);
       },
@@ -541,7 +548,7 @@ export abstract class BaseRoom extends Room<RoomState> {
     );
 
     // Shared postures: everyone in the room sees who sits down and who had an accident.
-    this.onSecureMessage<{ sitting?: boolean }>(
+    this.onSecureMessage<{ sitting?: boolean; chair?: boolean }>(
       'sit',
       {
         bucket: 'ws.sit',
@@ -553,7 +560,46 @@ export abstract class BaseRoom extends Room<RoomState> {
       },
       (client, msg) => {
         const p = this.state.players.get(client.sessionId);
-        if (p) p.sitting = msg.sitting === true;
+        if (!p) return;
+        p.sitting = msg.sitting === true;
+        p.chair = p.sitting && msg.chair === true;
+        if (p.sitting) p.stance = false;
+      },
+    );
+
+    // Fighting moves are for show, but everyone sees the same show: a move only goes out from a raised
+    // stance, never from a seat, a saddle or a cab.
+    const handsFree = (p: PlayerState) => !p.sitting && !p.vehicle && !p.isDrivingTractor;
+    this.onSecureMessage<{ on?: boolean }>(
+      'stance',
+      {
+        bucket: 'ws.stance',
+        capacity: 8,
+        refillPerSec: 3,
+        maxBytes: 128,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (p) p.stance = msg.on === true && handsFree(p);
+      },
+    );
+    this.onSecureMessage<{ act?: string }>(
+      'act',
+      {
+        bucket: 'ws.act',
+        capacity: 10,
+        refillPerSec: 6,
+        maxBytes: 128,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.stance || !handsFree(p) || !isPersonAct(msg.act)) return;
+        p.act = msg.act;
+        p.actSeq = (p.actSeq + 1) % 256;
       },
     );
 

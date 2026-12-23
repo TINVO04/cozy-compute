@@ -10,37 +10,17 @@ import {
   type VRM,
   type VRMHumanBoneName,
 } from '@pixiv/three-vrm';
+import {
+  PERSON_HAIR,
+  PERSON_WEAR,
+  type FaceShape,
+  type PersonBuild,
+  type PersonHair,
+  type PersonTint,
+} from '@cozy/game-data';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-export type AnimeBuild = 'nu' | 'nam';
-/** Hairstyles fit both builds. `brow` keeps the eyebrows in step with the style's own colour. */
-export const ANIME_HAIR = [
-  { id: 'duoi-lech', name: 'Đuôi lệch', brow: '#c9bf9a' },
-  { id: 'dai-thang', name: 'Dài thẳng', brow: '#2c3050' },
-  { id: 'ngang-vai', name: 'Ngang vai', brow: '#2c3050' },
-  { id: 'bui-doi', name: 'Búi đôi', brow: '#7a5a4c' },
-  { id: 'tai-meo', name: 'Tai mèo', brow: '#2f2a3a' },
-  { id: 'tai-may', name: 'Tai máy', brow: '#aab4c0' },
-  { id: 'bong-ngan', name: 'Bồng ngắn', brow: '#a8716d' },
-  { id: 'roi-ngan', name: 'Rối ngắn', brow: '#2b2a44' },
-] as const;
-export type AnimeHair = (typeof ANIME_HAIR)[number]['id'];
-
-/** Face sliders, each from -1 to 1; 0 is the face as drawn. */
-export const FACE_SLIDERS = [
-  { id: 'eyeSize', name: 'Cỡ mắt' },
-  { id: 'eyeGap', name: 'Khoảng cách mắt' },
-  { id: 'eyeTilt', name: 'Độ xếch mắt' },
-  { id: 'eyeHeight', name: 'Mắt cao thấp' },
-  { id: 'nose', name: 'Mũi' },
-  { id: 'mouthWidth', name: 'Bề rộng miệng' },
-  { id: 'mouthHeight', name: 'Miệng cao thấp' },
-  { id: 'jaw', name: 'Bề rộng hàm' },
-  { id: 'chin', name: 'Độ dài cằm' },
-] as const;
-export type FaceShape = Record<(typeof FACE_SLIDERS)[number]['id'], number>;
-export const PLAIN_FACE = Object.fromEntries(FACE_SLIDERS.map((f) => [f.id, 0])) as FaceShape;
 type Point = [number, number, number];
 /** Measured from the head bone: x to the side, y up, z forward, in metres. */
 export interface FaceSpots {
@@ -87,50 +67,36 @@ export function shapeFace([x, y, z]: Point, face: FaceShape, at: FaceSpots): Poi
   return [x + dx, y + dy, z + dz];
 }
 
-/** Where a garment sits. A dress fills both `ao` and `quan`. */
-export type AnimeSlot = 'ao' | 'quan' | 'giay';
-export interface AnimeWear {
-  id: string;
-  name: string;
-  build: AnimeBuild;
-  slots: readonly AnimeSlot[];
-}
-/** Sample clothes that prove the layers work; the game's own wardrobe is added to this list. */
-export const ANIME_WEAR: readonly AnimeWear[] = [
-  { id: 'ao-len-nu', name: 'Áo len', build: 'nu', slots: ['ao'] },
-  { id: 'ao-trang', name: 'Áo trắng', build: 'nu', slots: ['ao'] },
-  { id: 'chan-vay', name: 'Chân váy', build: 'nu', slots: ['quan'] },
-  { id: 'vay-hong', name: 'Váy hồng', build: 'nu', slots: ['ao', 'quan'] },
-  { id: 'vay-xanh', name: 'Váy xanh', build: 'nu', slots: ['ao', 'quan'] },
-  { id: 'giay-nau-nu', name: 'Giày nâu', build: 'nu', slots: ['giay'] },
-  { id: 'giay-hong', name: 'Giày hồng', build: 'nu', slots: ['giay'] },
-  { id: 'ao-hoodie', name: 'Áo hoodie', build: 'nam', slots: ['ao'] },
-  { id: 'ao-len-nam', name: 'Áo len', build: 'nam', slots: ['ao'] },
-  { id: 'quan-nam', name: 'Quần dài', build: 'nam', slots: ['quan'] },
-  { id: 'giay-nau-nam', name: 'Giày nâu', build: 'nam', slots: ['giay'] },
-];
-/** Puts a garment on, taking off whatever used the same place; choosing a worn garment takes it off. */
-export function changeWear(worn: readonly string[], id: string): string[] {
-  if (worn.includes(id)) return worn.filter((w) => w !== id);
-  const slots = ANIME_WEAR.find((w) => w.id === id)?.slots ?? [];
-  const stays = worn.filter((w) => !ANIME_WEAR.find((x) => x.id === w)?.slots.some((s) => slots.includes(s)));
-  return [...stays, id];
-}
-
 export const ANIME_CLIPS = [
   'idle',
   'walk',
   'run',
   'sit',
-  'slash',
-  'cast',
+  'ground',
+  'squat',
+  'ride',
+  'lift',
+  'talk',
   'cheer',
+  'guard',
+  'slash1',
+  'slash2',
+  'slash3',
+  'slash4',
+  'jab',
+  'cross',
+  'hook',
+  'smash',
+  'fish_ready',
+  'fish_cast',
+  'fish_hold',
+  'fish_nibble',
+  'fish_fight',
+  'fish_reel',
   'water',
   'chop',
-  'talk',
 ] as const;
 export type AnimeClip = (typeof ANIME_CLIPS)[number];
-export type AnimeTint = 'hair' | 'skin' | 'eyes';
 /** Turn of the model for each facing: 0 down, 1 left, 2 right, 3 up. */
 export const ANIME_YAW = [0, -Math.PI / 2, Math.PI / 2, Math.PI] as const;
 
@@ -138,13 +104,12 @@ export const ANIME_YAW = [0, -Math.PI / 2, Math.PI / 2, Math.PI] as const;
 export interface MotionClip {
   seconds: number;
   frames: number;
-  loop: boolean;
   hips: number[];
   bones: Record<string, number[]>;
 }
 type Motions = Record<string, MotionClip>;
 /** Some clips differ between women and men (`walk@nu`); the rest are shared. */
-export const clipFor = (motions: Motions, clip: AnimeClip, build: AnimeBuild): MotionClip =>
+export const clipFor = (motions: Motions, clip: AnimeClip, build: PersonBuild): MotionClip =>
   motions[`${clip}@${build}`] ?? motions[clip]!;
 
 let motions: Promise<Motions> | null = null;
@@ -245,8 +210,8 @@ type Toon = THREE.Material & {
   map: THREE.Texture | null;
   shadeMultiplyTexture?: THREE.Texture | null;
 };
-const PAINTED: Record<AnimeTint, RegExp> = { hair: /HAIR|FaceBrow/, skin: /SKIN/, eyes: /EyeIris/ };
-const PAINTS: Record<AnimeTint, (d: Uint8ClampedArray, tone: number[]) => void> = {
+const PAINTED: Record<PersonTint, RegExp> = { hair: /HAIR|FaceBrow/, skin: /SKIN/, eyes: /EyeIris/ };
+const PAINTS: Record<PersonTint, (d: Uint8ClampedArray, tone: number[]) => void> = {
   hair: paintHair,
   skin: paintSkin,
   eyes: paintIris,
@@ -323,10 +288,17 @@ export interface Anime3D {
   root: THREE.Group;
   /** Height of the eyes above the ground, for a close look at the face. */
   eyeLevel: number;
-  play(clip: AnimeClip): void;
+  /** `fade` in seconds; 0 cuts straight to the clip. */
+  play(clip: AnimeClip, fade?: number): void;
+  /** Seconds one pass of a clip takes as it was acted. */
+  length(clip: AnimeClip): number;
+  /** Moves time on without blinking, for pictures that must come out the same every time. */
+  step(seconds: number): void;
   update(seconds: number): void;
+  /** Gives the person something to carry; it points up along +y with its grip at the origin. */
+  carry(thing: THREE.Object3D | null, where?: 'hand' | 'back'): void;
   /** `null` goes back to the artist's own colour. */
-  tint(what: AnimeTint, hex: string | null): void;
+  tint(what: PersonTint, hex: string | null): void;
   shapeFace(face: FaceShape): void;
   headScale(factor: number): void;
   dispose(): void;
@@ -370,8 +342,8 @@ function drapeSkirt(vrm: VRM): (() => void)[] {
 }
 
 export interface AnimePerson {
-  build: AnimeBuild;
-  hair: AnimeHair;
+  build: PersonBuild;
+  hair: PersonHair;
   wear?: readonly string[];
 }
 /** A person: one body and face per build, a hairstyle, and the listed clothes. */
@@ -389,7 +361,7 @@ export async function loadAnime3D({ build, hair: hairId, wear = [] }: AnimePerso
   const stage = new THREE.Group();
   root.add(stage);
   // Bodies stand as if in shoes; without any, the soles come down to the ground.
-  const shod = ANIME_WEAR.some((w) => wear.includes(w.id) && w.slots.includes('giay'));
+  const shod = PERSON_WEAR.some((w) => wear.includes(w.id) && w.slots.includes('giay'));
   stage.position.y = shod ? 0 : -BARE_SOLE[build];
   stage.add(body.scene, head.scene, hair.scene, ...clothes.map((c) => c.vrm.scene));
   const hides = clothes.flatMap((c) => c.notes.hides ?? []);
@@ -450,7 +422,7 @@ export async function loadAnime3D({ build, hair: hairId, wear = [] }: AnimePerso
   const layers = [body, head, hair, ...clothes.map((c) => c.vrm)];
   const originals = new Map<Toon, Original>();
   const painted: THREE.Texture[] = [];
-  const materials = (what: AnimeTint) => {
+  const materials = (what: PersonTint) => {
     const found = new Set<Toon>();
     for (const vrm of layers)
       for (const mesh of meshesOf(vrm))
@@ -458,7 +430,7 @@ export async function loadAnime3D({ build, hair: hairId, wear = [] }: AnimePerso
     return found;
   };
 
-  const browHex = ANIME_HAIR.find((h) => h.id === hairId)!.brow;
+  const browHex = PERSON_HAIR.find((h) => h.id === hairId)!.brow;
   const browTone = [1, 3, 5].map((i) => parseInt(browHex.slice(i, i + 2), 16));
   /** Eyebrows take the hairstyle's own colour unless the player picks one. */
   const browColour = (m: Toon) => {
@@ -491,6 +463,17 @@ export async function loadAnime3D({ build, hair: hairId, wear = [] }: AnimePerso
     hair.update(seconds);
     for (const { vrm } of clothes) vrm.update(seconds);
   };
+  // Older files look along -z with the right hand at +x, so the thumb of a flat hand points along -z.
+  const grips = { hand: new THREE.Group(), back: new THREE.Group() };
+  grips.hand.rotation.x = -Math.PI / 2;
+  grips.hand.position.set(0.075, -0.022, -0.01);
+  body.humanoid.getRawBoneNode('rightHand')!.add(grips.hand);
+  // Slung across the back, grip over the right shoulder.
+  grips.back.rotation.z = Math.PI - 0.62;
+  grips.back.position.set(0.16, 0.24, 0.125);
+  (body.humanoid.getRawBoneNode('upperChest') ?? body.humanoid.getRawBoneNode('chest')!).add(grips.back);
+  let carriedThing: THREE.Object3D | null = null;
+
   let clock = 0;
   let nextBlink = 2;
   root.updateMatrixWorld(true);
@@ -498,7 +481,7 @@ export async function loadAnime3D({ build, hair: hairId, wear = [] }: AnimePerso
   return {
     root,
     eyeLevel,
-    play(name) {
+    play(name, fade = name === 'sit' || current === actions.get('sit') ? 0.55 : 0.2) {
       let next = actions.get(name);
       if (!next) {
         next = mixer.clipAction(buildClip(body, name, clipFor(clips, name, build)));
@@ -506,12 +489,19 @@ export async function loadAnime3D({ build, hair: hairId, wear = [] }: AnimePerso
       }
       if (next === current) return;
       next.reset().play();
-      if (current)
-        next.crossFadeFrom(current, name === 'sit' || current === actions.get('sit') ? 0.55 : 0.2, false);
+      if (current && fade) next.crossFadeFrom(current, fade, false);
+      else current?.stop();
       const first = !current;
       current = next;
       // Coming out of the T-pose flings hair and skirt about; let them hang before anyone looks.
       if (first) for (let i = 0; i < 90; i++) advance(i ? 1 / 60 : 0);
+    },
+    length: (name) => clipFor(clips, name, build).seconds,
+    step: advance,
+    carry(thing, where = 'hand') {
+      carriedThing?.removeFromParent();
+      carriedThing = thing;
+      if (thing) grips[where].add(thing);
     },
     update(seconds) {
       clock += seconds;

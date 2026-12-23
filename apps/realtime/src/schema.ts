@@ -18,6 +18,13 @@ export class PlayerState extends Schema {
   @type('number') emoteAt = 0;
   /** Seated posture toggled with Ctrl; cleared server-side the moment the player moves. */
   @type('boolean') sitting = false;
+  /** Sitting on furniture rather than on the ground. */
+  @type('boolean') chair = false;
+  /** Weapon or fists up. */
+  @type('boolean') stance = false;
+  /** Latest one-shot move, and a counter so the same move twice in a row still shows twice. */
+  @type('string') act = '';
+  @type('uint8') actSeq = 0;
   /**
    * Task 36 — soiled pants ("ra quần"). Stays true until a bath, and cuts the authoritative ground
    * speed to 70% so a client can never fake the debuff away.

@@ -1,5 +1,6 @@
 import { LPC_SHOP_BY_ID, isBasicLpc } from './lpc-shop.js';
 import { ULPC_CLOTH } from './palettes.js';
+import { sanitizePerson, type PersonLook } from './person.js';
 
 export const SKIN_TONES = ['#f6d3b3', '#e8b98f', '#c98f63', '#a66b43', '#7a4a2c', '#553220'] as const;
 export const HAIR_COLORS = [
@@ -121,6 +122,8 @@ export interface Appearance {
   hairStyle: HairStyle;
   hairColor: number; // index into HAIR_COLORS
   baseTop: number; // index into TOP_COLORS, used when no top item is equipped
+  /** The 3D character the player made; null until they make one (see `personOf`). */
+  person?: PersonLook | null;
   /** Layered Universal LPC look rendered in the world. Null keeps the legacy hand-drawn avatar. */
   lpc?: LpcLook | null;
   /**
