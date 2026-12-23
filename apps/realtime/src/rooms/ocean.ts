@@ -7,6 +7,7 @@ import {
   OCEAN_WIDTH,
   normalizeBoatId,
   type Appearance,
+  isAnglerPose,
 } from '@cozy/game-data';
 import type { SessionInfo } from '../api.js';
 import type { PlayerState } from '../schema.js';
@@ -107,6 +108,22 @@ export class OceanRoom extends BaseRoom {
         const p = this.state.players.get(client.sessionId);
         if (!p?.connected || !this.mythicBoss.hasBobber(client.sessionId)) return;
         this.broadcast('fishing:remote_bite', { sessionId: client.sessionId }, { except: client });
+      },
+    );
+
+    this.onSecureMessage<{ pose?: string; dir?: number }>(
+      'fishing:pose',
+      { bucket: 'ws.fishing.pose', capacity: 10, refillPerSec: 5, maxBytes: 128, requirePlainObject: true },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected || !isAnglerPose(msg.pose)) return;
+        const dir = [0, 1, 2, 3].find((d) => d === msg.dir);
+        if (dir !== undefined) p.dir = dir;
+        this.broadcast(
+          'fishing:remote_pose',
+          { sessionId: client.sessionId, pose: msg.pose, dir },
+          { except: client },
+        );
       },
     );
 

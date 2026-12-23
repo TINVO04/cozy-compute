@@ -111,7 +111,7 @@ import type { TownActor } from '@cozy/game-data';
 import { net } from './net';
 import { PlayerLayer } from './players';
 import { InWorldFishingController, InWorldMythicBossRenderer, type RoomMythicBossSnapshot } from './fishing';
-import type { FishingPhase } from './players';
+import type { Blow, FishingPhase } from './players';
 import { TOWN_RESTROOM, ToiletSystem, restroomBusy } from './toilet';
 import { preloadToilet } from '../art/toilet';
 import { preloadPixelFx } from './pixel-fx';
@@ -153,6 +153,11 @@ function registerActiveWorldScene(scene: WorldScene | null) {
 
 export function setLocalHeldFish(heldFish: { speciesId: string; sizeCm: number } | null) {
   activeWorldScene?.setSelfHeldFish(heldFish);
+}
+
+/** The on-screen strike buttons. */
+export function strikeNow(blow: Blow): void {
+  activeWorldScene?.strike(blow);
 }
 
 export function setLocalAppearance(a: Appearance) {
@@ -234,6 +239,9 @@ export abstract class WorldScene extends Phaser.Scene {
     return this.scene.key === 'martial' && !!document.querySelector('.martial-backdrop');
   }
 
+  /** Null while neither the strike key nor the button is held; otherwise says which side to strike towards. */
+  private isStriking: () => (() => number | undefined) | null = () => null;
+
   create() {
     registerActiveWorldScene(this);
     // Keep smooth sub-world-pixel scrolling across all worlds (including Farm / Farm Valley)
@@ -253,12 +261,15 @@ export abstract class WorldScene extends Phaser.Scene {
     const actionKeys: Array<[number, () => void]> = [
       [CTRL, () => this.layer?.toggleSelfSitting()],
       [X, () => this.layer?.toggleSelfCombat()],
-      [J, () => this.layer?.selfAttack()],
-      [K, () => this.layer?.selfWeaponSkill()],
+      [J, () => this.strike('light')],
+      [K, () => this.strike('heavy')],
       [P, () => this.layer?.toggleSelfPoop()],
     ];
+    let strikeKey: Phaser.Input.Keyboard.Key | undefined;
     for (const [code, run] of actionKeys) {
-      kb.addKey(code, false, false).on('down', (_key: unknown, event?: KeyboardEvent) => {
+      const key = kb.addKey(code, false, false);
+      if (code === J) strikeKey = key;
+      key.on('down', (_key: unknown, event?: KeyboardEvent) => {
         if (this.isWorldInputBlocked(false)) return;
         const caveFloor = useCave.getState().snapshot?.floor ?? 0;
         const binds = useUi.getState().skillKeybinds;
@@ -266,14 +277,25 @@ export abstract class WorldScene extends Phaser.Scene {
         run();
       });
     }
-    // With the weapon drawn (X), a left click on open ground swings. Right click always walks.
+    // With the guard up, a left click on open ground strikes towards the mouse, and goes on while it is held.
+    // Right click always walks.
+    let swinging = false;
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over?: unknown[]) => {
       if (!useUi.getState().combat || isRightClickPointer(p) || p.wasTouch) return;
       if (!isCanvasPointerEvent(this, p) || (over && over.length > 0)) return;
       if (this.scene.key === 'cave' || this.scene.key === 'martial') return;
       if (this.isWorldInputBlocked(false)) return;
-      this.layer?.selfAttack();
+      this.strike('light', this.sideOfPointer());
+      swinging = true;
     });
+    this.isStriking = () => {
+      if (swinging && !this.input.activePointer.leftButtonDown()) swinging = false;
+      if (this.isWorldInputBlocked(false)) return null;
+      if (swinging) return () => this.sideOfPointer();
+      const caveFloor = useCave.getState().snapshot?.floor ?? 0;
+      const bound = isKeyBoundToActiveSkill('j', useUi.getState().skillKeybinds, this.scene.key, caveFloor);
+      return strikeKey?.isDown && !bound ? () => undefined : null;
+    };
     this.buildWorld();
     this.offRoom = net.onRoom((room) => this.bindRoom(room));
     // Loading can finish after a room snapshot arrives. Attach once the scene
@@ -535,12 +557,30 @@ export abstract class WorldScene extends Phaser.Scene {
     this.layer?.placePeer(sessionId, to, ms);
   }
 
-  /**
-   * True while the local avatar draws the pack's authentic `tool_rod` composite (Task 30 item 4).
-   * The in-world fishing controller reads this to stop painting its hand-drawn rod on top of it.
-   */
   setSelfFishingPhase(phase: FishingPhase) {
     this.layer?.setSelfFishingPhase(phase);
+  }
+
+  setSelfFishingPower(power: number) {
+    this.layer?.setSelfFishingPower(power);
+  }
+
+  /** Strikes with whatever is in hand; the walk under way ends there. */
+  strike(blow: Blow, towards?: number) {
+    this.clickToMove.cancel();
+    this.pendingWalkCallback = null;
+    this.moveMarker?.clearTarget();
+    this.layer?.selfBlow(blow, towards);
+  }
+
+  /** The side of the player the mouse is on. */
+  private sideOfPointer(): number | undefined {
+    const at = this.getSelfPosition();
+    if (!at) return undefined;
+    const p = this.input.activePointer;
+    const to = this.cameras.main.getWorldPoint(p.x, p.y);
+    const [dx, dy] = [to.x - at.x, to.y - (at.y - 30)];
+    return Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
   }
 
   fishingTip(sessionId?: string) {
@@ -663,6 +703,7 @@ export abstract class WorldScene extends Phaser.Scene {
     }
 
     this.layer.setInput(input);
+    this.layer.blowHeld = this.isStriking();
     this.layer.update(delta, time);
     if (!blocked && kx === 0 && ky === 0 && this.rightHold.active && this.rightHold.steering) {
       const updatedPos = this.getSelfPosition();
@@ -1515,6 +1556,7 @@ export class TownScene extends WorldScene {
       room.onMessage('fishing:remote_nibble', (msg: { sessionId: string; nibbleIndex?: number }) => {
         if (!msg?.sessionId) return;
         this.remoteFishingControllers.get(msg.sessionId)?.triggerRemoteNibble(msg.nibbleIndex ?? 0);
+        this.layer?.avatars.get(msg.sessionId)?.setFishingPhase('nibble', true);
       }),
     );
 
@@ -1534,8 +1576,18 @@ export class TownScene extends WorldScene {
           ctrl.cleanup();
           this.remoteFishingControllers.delete(msg.sessionId);
         }
-        const av = this.layer?.avatars.get(msg.sessionId);
-        if (av) av.setAppearance({ ...av.appearance, isFishing: false });
+        this.layer?.stopAngler(msg.sessionId);
+      }),
+    );
+
+    this.bindUnsubs.push(
+      room.onMessage('fishing:remote_pose', (msg: { sessionId: string; pose?: string; dir?: number }) => {
+        if (!msg?.sessionId) return;
+        this.layer?.showAngler(msg.sessionId, msg.pose, msg.dir);
+        // A catch or a loss ends the line in the water.
+        if (msg.pose !== 'land' && msg.pose !== 'miss') return;
+        this.remoteFishingControllers.get(msg.sessionId)?.cleanup();
+        this.remoteFishingControllers.delete(msg.sessionId);
       }),
     );
 
@@ -6016,6 +6068,7 @@ export class OceanScene extends WorldScene {
       room.onMessage('fishing:remote_nibble', (msg: { sessionId: string; nibbleIndex?: number }) => {
         if (!msg?.sessionId) return;
         this.remoteFishingControllers.get(msg.sessionId)?.triggerRemoteNibble(msg.nibbleIndex ?? 0);
+        this.layer?.avatars.get(msg.sessionId)?.setFishingPhase('nibble', true);
       }),
     );
 
@@ -6032,8 +6085,18 @@ export class OceanScene extends WorldScene {
         if (!msg?.sessionId) return;
         this.remoteFishingControllers.get(msg.sessionId)?.cleanup();
         this.remoteFishingControllers.delete(msg.sessionId);
-        const av = this.layer?.avatars.get(msg.sessionId);
-        if (av) av.setAppearance({ ...av.appearance, isFishing: false });
+        this.layer?.stopAngler(msg.sessionId);
+      }),
+    );
+
+    this.bindUnsubs.push(
+      room.onMessage('fishing:remote_pose', (msg: { sessionId: string; pose?: string; dir?: number }) => {
+        if (!msg?.sessionId) return;
+        this.layer?.showAngler(msg.sessionId, msg.pose, msg.dir);
+        // A catch or a loss ends the line in the water.
+        if (msg.pose !== 'land' && msg.pose !== 'miss') return;
+        this.remoteFishingControllers.get(msg.sessionId)?.cleanup();
+        this.remoteFishingControllers.delete(msg.sessionId);
       }),
     );
   }

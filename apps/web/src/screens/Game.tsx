@@ -88,6 +88,7 @@ import { Brand } from './Brand';
 import { CaveHud } from './panels/CaveHud';
 import { PoopMeter } from './hud/PoopMeter';
 import { DNTU_HORROR_ROUTE, DNTU_TOUR_ROUTE, VIETPRODEV_TOUR_ROUTE } from '../tour/tour-bridge';
+import { FightBar } from '../components/FightBar';
 import { LandscapeGuard } from '../components/mobile/LandscapeGuard';
 import { MobileQuickMenu } from '../components/mobile/MobileQuickMenu';
 import { Button, CoinIcon, ConfirmDialog, Spinner, toastError } from '../ui/primitives';
@@ -1086,6 +1087,7 @@ function WorldHud({
 
       <div className="hud-bottom">
         {delivery ? <DeliveryHud /> : null}
+        <FightBar />
         {action && !activity && !panel && !activeDialogue && !(delivery && !deliveringHere) ? (
           <div className="prompt" role="status">
             <div className="prompt-main">
@@ -1209,7 +1211,7 @@ function WorldHud({
           className="hud-tool"
           aria-pressed={combat}
           aria-label={combat ? 'Thôi thủ thế (X)' : 'Thủ thế (X)'}
-          title={(combat ? 'Thôi thủ thế' : 'Thủ thế') + ' (X)' + ' · Chuột trái hoặc J ra đòn · K đòn mạnh'}
+          title={(combat ? 'Thôi thủ thế' : 'Thủ thế') + ' (X)' + ' · J hoặc chuột trái: đánh · K: đòn mạnh'}
           style={combat ? { borderColor: '#f59e0b', background: 'rgba(245, 158, 11, 0.22)' } : undefined}
           onClick={() => setCombat(!combat)}
         >

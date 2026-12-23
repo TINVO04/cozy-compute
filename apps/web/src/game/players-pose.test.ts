@@ -146,13 +146,13 @@ describe('what the body does', () => {
   it('chains sword blows and falls back to fists with empty hands', () => {
     const armed = make({ sword: 'sword_iron' });
     armed.setCombat(true);
-    expect([0, 300, 600].map((t) => armed.attack(t))).toEqual(['slash1', 'slash2', 'slash3']);
+    expect([0, 300, 640].map((t) => armed.attack(t))).toEqual(['slash1', 'slash2', 'slash3']);
     expect(shown()).toMatchObject({ clip: 'slash3', prop: 'hand:sword_iron' });
-    expect(armed.weaponSkill(900)).toBe('slash4');
+    expect(armed.weaponSkill(1300)).toBe('slash4');
     const bare = make();
     bare.setCombat(true);
-    expect([0, 300, 600].map((t) => bare.attack(t))).toEqual(['jab', 'cross', 'hook']);
-    expect(bare.weaponSkill(900)).toBe('smash');
+    expect([0, 300, 640].map((t) => bare.attack(t))).toEqual(['jab', 'cross', 'hook']);
+    expect(bare.weaponSkill(1300)).toBe('smash');
   });
 
   it('goes back to the guard after a blow and shows the same blow again from the top', () => {
@@ -164,7 +164,47 @@ describe('what the body does', () => {
     expect(jabs).toHaveLength(2);
     expect(jabs[1][0].startFrame).toBe(0);
     av.update(16, 5_000);
+    expect(shown().clip).toBe('fists');
+  });
+
+  it('keeps a press made in the middle of a blow for when that blow is over', () => {
+    const av = make({ sword: 'sword_iron' });
+    av.setCombat(true);
+    expect(av.attack(0)).toBe('slash1');
+    expect(av.weaponSkill(100)).toBeNull();
+    expect(shown().clip).toBe('slash1');
+    expect(av.dueBlow(200, true)).toBeNull();
+    expect(av.dueBlow(300, false)).toBe('heavy');
+    expect(av.weaponSkill(300)).toBe('slash4');
+    expect(av.dueBlow(1000, false)).toBeNull();
+    expect(av.dueBlow(1000, true)).toBe('light');
+  });
+
+  it('counts a blow from when it is first seen, not from when it was asked for', () => {
+    const av = make({ sword: 'sword_iron' });
+    av.setCombat(true);
+    studio.ready = false;
+    expect(av.attack(0)).toBe('slash1');
+    av.update(16, 500);
+    expect(av.striking).toBe(true);
+    studio.ready = true;
+    av.update(16, 600);
+    av.update(16, 616);
+    expect(shown().clip).toBe('slash1');
+    av.update(16, 900);
+    expect(av.striking).toBe(true);
+    av.update(16, 1_000);
     expect(shown().clip).toBe('guard');
+  });
+
+  it('keeps the guard up while walking, sword still in hand', () => {
+    const av = make({ sword: 'sword_iron' });
+    av.setCombat(true);
+    av.moving = true;
+    av.updateAnim(true);
+    expect(shown()).toMatchObject({ clip: 'guard_run', prop: 'hand:sword_iron' });
+    av.setAppearance({ ...av.appearance, sword: null });
+    expect(shown()).toMatchObject({ clip: 'fists_run', prop: '' });
   });
 
   it('draws the blows as soon as the stance is raised, so the first one lands without a wait', () => {
@@ -190,7 +230,7 @@ describe('what the body does', () => {
     av.setAppearance({ ...av.appearance, sword: 'sword_flame' });
     expect(shown()).toMatchObject({ clip: 'guard', prop: 'hand:sword_flame' });
     av.setAppearance({ ...av.appearance, sword: null });
-    expect(shown()).toMatchObject({ clip: 'guard', prop: '' });
+    expect(shown()).toMatchObject({ clip: 'fists', prop: '' });
   });
 
   it('walks a cast through hold, bite, reel and back without restarting a phase', () => {
@@ -206,14 +246,36 @@ describe('what the body does', () => {
     av.update(16, 2_000);
     expect(shown().clip).toBe('fish_hold');
     av.setFishingPhase('bite');
-    expect(shown().clip).toBe('fish_fight');
+    expect(shown().clip).toBe('fish_bite');
+    // Setting the hook plays out even when the winding starts at once.
+    av.setFishingPhase('strike');
     av.setFishingPhase('reel');
-    expect(shown().clip).toBe('fish_reel');
+    expect(shown().clip).toBe('fish_strike');
     scene.time.now = 6_000;
     av.update(16, 6_000);
+    expect(shown().clip).toBe('fish_reel');
+    av.setFishingPhase('fight');
     expect(shown().clip).toBe('fish_fight');
+    av.setFishingPhase('land');
+    expect(shown().clip).toBe('fish_land');
+    expect(av.finishesCast).toBe(true);
     av.setAppearance({ ...av.appearance, isFishing: false });
     expect(shown()).toMatchObject({ clip: 'idle', prop: 'slung:rod_twig' });
+  });
+
+  it('draws the rod back with the power bar and throws from there', () => {
+    const av = make({ isFishing: true, rod: 'rod_twig' });
+    const last = () => sprite.play.mock.calls.at(-1)[0].startFrame;
+    av.setFishingPower(0.6);
+    expect(shown().clip).toBe('fish_cast');
+    expect([last(), sprite.anims.timeScale]).toEqual([3, 0]);
+    av.setFishingPower(1);
+    expect(last()).toBe(5);
+    av.setFishingPhase('cast');
+    expect([last(), sprite.anims.timeScale]).toEqual([5, 1]);
+    av.setFishingPhase('ready');
+    av.setFishingPhase('cast');
+    expect(last()).toBe(0);
   });
 
   it('lifts a caught fish overhead', () => {

@@ -15,6 +15,7 @@ import {
   normalizeBoatId,
   type ActiveTractorTier,
   normalizeSwordId,
+  isAnglerPose,
   isPersonAct,
   PERSON_COLORS,
   personKey,
@@ -71,7 +72,7 @@ import {
   type Sheet,
 } from '../art/person-sheet';
 import { createNameTag } from './name-tag';
-import { emitSwingFx, weaponFxColor } from './combat';
+import { emitSwingFx, SWING_FX, weaponFxColor } from './combat';
 import { play } from '../lib/sound';
 import { PRESTIGE_WORLD_AURA, getHighestPrestigeTier } from '../art/prestige';
 import { HELD_FISH_OVERHEAD_Y, nameplateAnchor, STATUS_GAP, trophyLabelY } from './nameplate-layout';
@@ -87,22 +88,38 @@ import {
 /** The soles rest this far above the container's origin. */
 const SOLE_Y = -3;
 /** Everything a caught fish, a cast or a bite can ask the body to do. */
-export type FishingPhase = 'ready' | 'cast' | 'hold' | 'nibble' | 'bite' | 'fight' | 'reel' | 'land';
+export type FishingPhase =
+  'ready' | 'charge' | 'cast' | 'hold' | 'nibble' | 'bite' | 'strike' | 'fight' | 'reel' | 'land' | 'miss';
 const FISHING_CLIP: Record<FishingPhase, PersonClip> = {
   ready: 'fish_ready',
+  // Drawing back is the start of the throw, held where the power bar is.
+  charge: 'fish_cast',
   cast: 'fish_cast',
   hold: 'fish_hold',
   nibble: 'fish_nibble',
-  bite: 'fish_fight',
+  bite: 'fish_bite',
+  strike: 'fish_strike',
   fight: 'fish_fight',
   reel: 'fish_reel',
-  land: 'fish_reel',
+  land: 'fish_land',
+  miss: 'fish_miss',
 };
+/** Pictures of the throw: fully drawn back, and letting go of the float. */
+const CAST_BACK = 5;
+const CAST_AWAY = 7;
+/** A quick blow of the chain, or the heavy one. */
+export type Blow = 'light' | 'heavy';
+/** Share of a blow that has to be seen before the next may start. */
+const BLOW_SEEN = 0.8;
+/** Longest wait for a blow that is still being drawn. */
+const BLOW_WAIT_MS = 900;
+/** A guard raised by striking comes down by itself this long after the last blow. */
+const GUARD_LINGER_MS = 6000;
 /** Phases that last one pass and then settle into another. */
 const FISHING_NEXT: Partial<Record<FishingPhase, FishingPhase>> = {
   cast: 'hold',
   nibble: 'hold',
-  reel: 'fight',
+  strike: 'fight',
 };
 /** Slower than this and the legs walk instead of run. */
 const RUN_FROM = 120;
@@ -384,6 +401,9 @@ export class Avatar {
   public isFishing = false;
   /** What the hands are doing with the rod: cast sweep, hold, bite tug or reel pull. */
   private fishingPhase: FishingPhase = 'ready';
+  private afterStrike: FishingPhase = 'fight';
+  /** How far the rod is drawn back for a throw, 0 to 1. */
+  private fishingPower = 0;
   public heldFish: { speciesId: string; sizeCm: number } | null = null;
   backGlowContainer: Phaser.GameObjects.Container | null = null;
   backDecorContainer: Phaser.GameObjects.Container | null = null;
@@ -446,7 +466,9 @@ export class Avatar {
   /** Running 3-hit combo chain for this avatar. */
   private combo = new ComboChain();
   /** The blow being struck, or null. */
-  private action: { act: PersonAct; until: number; id: number } | null = null;
+  private action: { act: PersonAct; until: number; free: number; id: number; seen: boolean } | null = null;
+  /** A blow asked for while the last one was still going; it follows on its own. */
+  private again: Blow | null = null;
   private actionCount = 0;
   /** Dancing until then (the dance emote). */
   private danceUntil = 0;
@@ -1821,7 +1843,13 @@ export class Avatar {
     if (a.isFishing !== undefined) {
       this.isFishing = Boolean(a.isFishing);
     }
-    if (wasFishing && !this.isFishing) this.fishingPhase = 'ready';
+    if (wasFishing && !this.isFishing) {
+      this.fishingPhase = 'ready';
+      this.fishingPower = 0;
+    }
+    // Draw the throw and the fight while the angler still stands waiting, so none of them comes late.
+    if (!wasFishing && this.isFishing)
+      for (const clip of new Set(Object.values(FISHING_CLIP))) this.sheetFor(clip, this.propsFor(false), 4);
     if (a.heldFish !== undefined) {
       this.heldFish = a.heldFish;
     }
@@ -1962,10 +1990,23 @@ export class Avatar {
     if (this.combat === on) return;
     this.combat = on;
     this.action = null;
+    this.again = null;
     this.combo.reset();
     // Draw the blows right after the stance itself, so the first one lands without a wait.
-    if (on) for (const act of this.moves().all) this.sheetFor(act, this.propsFor(true), 4);
+    const guard = this.guardClip();
+    if (on)
+      for (const clip of [...this.moves().all, `${guard}_run`, `${guard}_walk`] as const)
+        this.sheetFor(clip, this.propsFor(true), 4);
     this.updateAnim(true);
+  }
+
+  private guardClip(): 'guard' | 'fists' {
+    return this.appearance.sword ? 'guard' : 'fists';
+  }
+
+  /** True while a blow is being struck: the feet stay planted. */
+  get striking(): boolean {
+    return this.action !== null;
   }
 
   /** Blows for what is in hand: three that chain, and a heavy one. */
@@ -1977,46 +2018,100 @@ export class Avatar {
     return { chain, heavy, all: [...chain, heavy] };
   }
 
-  /** `J` / left-click: the next blow of the chain. Returns it, so the room can be told. */
+  /** The next blow of the chain. Returns it, so the room can be told; null when it has to wait. */
   attack(now: number): PersonAct | null {
     // Only a raised stance strikes, so a stray click can never throw a punch.
-    if (!this.combat || this.weaponsTucked()) return null;
+    if (!this.combat || this.weaponsTucked() || this.mustWait('light', now)) return null;
     const act = this.moves().chain[this.combo.push(now)]!;
     this.strike(act, now, true);
     return act;
   }
 
-  /** `K` / right-click: the heavy blow. */
+  /** The heavy blow, on the same terms. */
   weaponSkill(now: number): PersonAct | null {
-    if (!this.combat || this.weaponsTucked()) return null;
+    if (!this.combat || this.weaponsTucked() || this.mustWait('heavy', now)) return null;
     this.combo.reset();
     const act = this.moves().heavy;
     this.strike(act, now, true);
     return act;
   }
 
+  /** A press in the middle of a blow is kept for when it is over, so quick fingers never cut a swing short. */
+  private mustWait(blow: Blow, now: number): boolean {
+    const wait = this.action !== null && now < this.action.free;
+    this.again = wait ? blow : null;
+    return wait;
+  }
+
+  /** The blow that is due now: one kept from an earlier press, or the chain going on while the key is held. */
+  dueBlow(now: number, held: boolean): Blow | null {
+    if (this.action && now < this.action.free) return null;
+    return this.again ?? (held ? 'light' : null);
+  }
+
   /** Shows a blow, the player's own or one the room reports. */
   strike(act: PersonAct, now: number, own = false) {
-    this.action = { act, until: now + CLIP_SHEETS[act].seconds * 1000, id: ++this.actionCount };
+    // It counts from when it is first seen; one that is still being drawn is given up after a while.
+    const late = now + BLOW_WAIT_MS;
+    this.action = { act, until: late, free: late, id: ++this.actionCount, seen: false };
     this.updateAnim(true);
+    this.blowSeen(now);
     const fx: SwingFxKind =
       act === 'slash2' ? 'crescent' : act === 'slash4' ? 'spin' : act.startsWith('slash') ? 'arc' : 'impact';
     const sword = this.appearance.sword ? SWORDS[normalizeSwordId(this.appearance.sword)] : null;
-    emitSwingFx(this.scene, {
-      x: this.container.x,
-      y: this.container.y + this.baseSpriteY + 12,
-      dir: this.dir,
-      kind: fx,
-      color: weaponFxColor(sword?.rarity ?? null),
-      heavy: act === 'slash3' || act === 'slash4' || act === 'hook' || act === 'smash',
-    });
+    if (SWING_FX)
+      emitSwingFx(this.scene, {
+        x: this.container.x,
+        y: this.container.y + this.baseSpriteY + 12,
+        dir: this.dir,
+        kind: fx,
+        color: weaponFxColor(sword?.rarity ?? null),
+        heavy: act === 'slash3' || act === 'slash4' || act === 'hook' || act === 'smash',
+      });
     if (own) play(SWING_CUE[fx] ?? 'cave_swing');
+  }
+
+  private blowSeen(now: number) {
+    const blow = this.action;
+    if (!blow || blow.seen || this.sheet?.clip !== blow.act) return;
+    const long = CLIP_SHEETS[blow.act].seconds * 1000;
+    Object.assign(blow, { seen: true, until: now + long, free: now + long * BLOW_SEEN });
   }
 
   setFishingPhase(phase: FishingPhase, force = false) {
     if (!force && this.fishingPhase === phase) return;
+    // Setting the hook is over in a blink; winding in waits for it.
+    if (!force && this.fishingPhase === 'strike' && (phase === 'reel' || phase === 'fight')) {
+      this.afterStrike = phase;
+      return;
+    }
     this.fishingPhase = phase;
+    this.afterStrike = 'fight';
+    if (phase === 'ready') this.fishingPower = 0;
     if (this.isFishing) this.updateAnim(true);
+  }
+
+  /** Draws the rod back as far as the throw has power, 0 to 1. */
+  setFishingPower(power: number) {
+    this.fishingPower = Math.max(0, Math.min(1, power));
+    this.setFishingPhase('charge');
+    this.updateAnim();
+  }
+
+  /** The catch or the loss is still being acted out. */
+  get finishesCast(): boolean {
+    return this.isFishing && (this.fishingPhase === 'land' || this.fishingPhase === 'miss');
+  }
+
+  /** Already getting ready for the next throw. */
+  get startsCast(): boolean {
+    return this.isFishing && ['ready', 'charge', 'cast'].includes(this.fishingPhase);
+  }
+
+  /** Picture the rod is held at while it is drawn back, which is also where the throw goes on from. */
+  private get castStart(): number {
+    const held = this.isFishing && (this.fishingPhase === 'charge' || this.fishingPhase === 'cast');
+    return held ? Math.round(this.fishingPower * CAST_BACK) : 0;
   }
 
   /** Where the line leaves the drawn rod, in world pixels; null while no rod is on screen. */
@@ -2024,12 +2119,13 @@ export class Avatar {
     const tips = this.sheet?.tips[this.dir];
     if (!this.isFishing || !tips?.length) return null;
     const { count } = CLIP_SHEETS[this.sheet!.clip];
-    const tip = tips[Number(this.sprite.frame.name) % count];
+    const picture = Number(this.sprite.frame.name) % count;
+    const tip = tips[picture];
     if (!tip) return null;
     const c = Math.cos(this.sprite.rotation);
     const s = Math.sin(this.sprite.rotation);
     return {
-      casting: this.sheet!.clip === 'fish_cast',
+      casting: this.fishingPhase === 'cast' && !(this.sheet!.clip === 'fish_cast' && picture >= CAST_AWAY),
       x: this.container.x + this.sprite.x + tip.x * c - tip.y * s,
       y: this.container.y + this.sprite.y + tip.x * s + tip.y * c,
     };
@@ -2138,9 +2234,9 @@ export class Avatar {
     ];
   }
 
-  /** Hands in the lap hold no fish. */
+  /** Hands in the lap or on the rod hold no fish. */
   private showsFish(): boolean {
-    return !this.sitting && (!this.boatSprite || this.standsAboard());
+    return !this.sitting && !this.isFishing && (!this.boatSprite || this.standsAboard());
   }
 
   /** Aboard, people get up to fish and to show off a catch, and sit down again to row. */
@@ -2154,7 +2250,8 @@ export class Avatar {
     const pose = (clip: PersonClip, props = this.propsFor(false), rate = 1) => ({ clip, props, rate });
     if (this.vehicle) return pose('ride', []);
     if (this.isDrivingTractor) return pose('sit', []);
-    if (this.isFishing) return pose(FISHING_CLIP[this.fishingPhase]);
+    if (this.isFishing)
+      return pose(FISHING_CLIP[this.fishingPhase], undefined, this.fishingPhase === 'charge' ? 0 : 1);
     if (this.action) return pose(this.action.act, this.propsFor(true));
     const onWater = this.scene.scene.key === 'ocean' || Boolean(this.boatSprite);
     if (seatedPosture({ sitting: this.sitting, driving: false, onboard: onWater && !this.standsAboard() }))
@@ -2162,17 +2259,22 @@ export class Avatar {
     if (this.moving) {
       // Wings carry the body, so the legs hang still.
       if (this.hasWings && !useUi.getState().reducedMotion)
-        return pose(this.holdsOverheadTrophy() ? 'lift' : 'idle');
-      const run = this.speed >= RUN_FROM;
+        return this.holdsOverheadTrophy()
+          ? pose('lift')
+          : this.combat
+            ? pose(this.guardClip(), this.propsFor(true))
+            : pose('idle');
+      const gait = this.speed >= RUN_FROM ? 'run' : 'walk';
       const lift = this.holdsOverheadTrophy();
+      const guarded = this.combat && !lift;
       return pose(
-        run ? (lift ? 'lift_run' : 'run') : lift ? 'lift_walk' : 'walk',
-        this.propsFor(false),
-        run ? this.speed / PLAYER_SPEED : 1.25,
+        lift ? `lift_${gait}` : guarded ? `${this.guardClip()}_${gait}` : gait,
+        this.propsFor(guarded),
+        gait === 'run' ? this.speed / PLAYER_SPEED : 1.25,
       );
     }
     if (this.holdsOverheadTrophy()) return pose('lift');
-    if (this.combat) return pose('guard', this.propsFor(true));
+    if (this.combat) return pose(this.guardClip(), this.propsFor(true));
     if (now < this.danceUntil) return pose('cheer');
     if (this.bubble) return pose('talk');
     return pose('idle');
@@ -2186,7 +2288,8 @@ export class Avatar {
 
   updateAnim(force = false) {
     const { clip, props, rate } = this.wantedPose();
-    const id = `${this.personId}|${clip}|${propKey(props)}|${this.dir}|${this.action?.id ?? 0}`;
+    const step = this.isFishing ? `${this.fishingPhase}${this.castStart}` : (this.action?.id ?? 0);
+    const id = `${this.personId}|${clip}|${propKey(props)}|${this.dir}|${step}`;
     if (id !== this.poseId) {
       const sheet = this.sheetFor(clip, props, 3);
       if (sheet.ready) {
@@ -2209,13 +2312,15 @@ export class Avatar {
       showSheet(this.scene, sheet);
       this.sheet = sheet;
       this.sprite.setScale((this.ridingTwoWheeler ? RIDER_SCALE : 1) / sheet.res);
-      this.shownAt = this.scene.time.now;
       this.sinkTo(HEAD_SINK[sheet.clip] ?? 0);
       if (this.wasDrivingTractor) this.hideBelowCab();
       if (old) leaveSheet(this.scene, old.key);
     }
     // Turning round mid-stride keeps the stride; a new blow starts from the top.
-    this.play(`${sheet.key}:${this.dir}`, old === sheet && CLIP_SHEETS[sheet.clip].loop);
+    const start = this.castStart;
+    const { count, seconds, loop } = CLIP_SHEETS[sheet.clip];
+    this.shownAt = this.scene.time.now - (start / count) * seconds * 1000;
+    this.play(`${sheet.key}:${this.dir}`, old === sheet && loop, start);
     this.sprite.anims.timeScale = useUi.getState().reducedMotion && !this.moving && !this.action ? 0 : rate;
     this.updateHeldFishFacing();
     this.updateBackFacing();
@@ -2229,8 +2334,8 @@ export class Avatar {
     this.sprite.setCrop(0, 0, cell.w * res, (frame.ground - PERSON_ANCHOR + 17 - cell.y) * res);
   }
 
-  private play(key: string, keepStep: boolean) {
-    const at = keepStep ? (this.sprite.anims.currentFrame?.index ?? 1) - 1 : 0;
+  private play(key: string, keepStep: boolean, start = 0) {
+    const at = keepStep ? (this.sprite.anims.currentFrame?.index ?? 1) - 1 : start;
     this.sprite.play({ key, startFrame: at });
   }
 
@@ -2376,15 +2481,15 @@ export class Avatar {
     const inFarmScene = this.scene.scene.key === 'farm' || this.scene.scene.key === 'farm_valley';
     const drivingTractor = Boolean(this.isDrivingTractor) && inFarmScene;
     // Combat one-shots self-terminate and hand the sprite back to the walk/idle/guard state.
+    this.blowSeen(time);
     if (this.action && time >= this.action.until) this.action = null;
     const next = this.isFishing ? FISHING_NEXT[this.fishingPhase] : undefined;
     if (
       next &&
       this.sheet?.clip === FISHING_CLIP[this.fishingPhase] &&
-      time - this.shownAt >=
-        CLIP_SHEETS[this.sheet.clip].seconds * 1000 * (this.fishingPhase === 'reel' ? 2 : 1)
+      time - this.shownAt >= CLIP_SHEETS[this.sheet.clip].seconds * 1000
     )
-      this.setFishingPhase(next);
+      this.setFishingPhase(this.fishingPhase === 'strike' ? this.afterStrike : next, true);
     // Task 52 — entering or leaving a weapon-free state (mount/dismount, stand up, hop off the
     // boat) swaps the atlas immediately, so the weapon reappears the frame it is legal again.
     const tucked = this.weaponsTucked();
@@ -2783,6 +2888,11 @@ export class PlayerLayer {
     allowDust: false,
     lod: 'lite',
   };
+  /** The guard came up on its own with a blow, so it also comes down on its own. */
+  private guardByBlow = false;
+  private lastBlowAt = 0;
+  /** Set while the strike key or button is held down; says which side to strike towards, if any. */
+  blowHeld: (() => number | undefined) | null = null;
   private lastSelfMoveX = Number.NaN;
   private lastSelfMoveY = Number.NaN;
   private lastRealFrameAt = 0;
@@ -2906,6 +3016,35 @@ export class PlayerLayer {
     this.self?.setFishingPhase(phase);
   }
 
+  setSelfFishingPower(power: number) {
+    this.self?.setFishingPower(power);
+  }
+
+  /** What another angler's body does, as the room reports it. */
+  showAngler(sessionId: string, pose: unknown, dir?: number) {
+    const av = this.avatars.get(sessionId);
+    if (!av || sessionId === this.selfSessionId || !isAnglerPose(pose)) return;
+    if (!av.isFishing) {
+      // Everything but taking the rod out belongs to a cast somebody already saw.
+      if (pose !== 'ready') return;
+      if (dir !== undefined) av.setFacing(dir);
+      av.setAppearance({ ...av.appearance, isFishing: true });
+    }
+    if (pose === 'charge') av.setFishingPower(1);
+    else av.setFishingPhase(pose);
+  }
+
+  /** Another angler puts the rod away, once the catch or the loss has been seen. */
+  stopAngler(sessionId: string) {
+    const av = this.avatars.get(sessionId);
+    if (!av) return;
+    const stop = () => av.setAppearance({ ...av.appearance, isFishing: false });
+    if (!av.finishesCast) return stop();
+    this.scene.time.delayedCall(700, () => {
+      if (this.avatars.get(sessionId) === av && !av.startsCast) stop();
+    });
+  }
+
   private add(p: PlayerSnapshot, sid: string) {
     if (!this.scene.sys || !this.scene.sys.displayList || !this.scene.scene.isActive()) return;
     if (this.avatars.has(sid)) return;
@@ -2981,10 +3120,9 @@ export class PlayerLayer {
           }),
           $p.listen('appearance', (v) => {
             const next = parseAppearance(String(v));
-            if (isSelf) {
-              if (av.isFishing) next.isFishing = true;
-              if (av.heldFish) next.heldFish = av.heldFish;
-            }
+            // The rod goes away when the angler says so, not when the wardrobe or the catch is saved.
+            if (av.isFishing) next.isFishing = true;
+            if (isSelf && av.heldFish) next.heldFish = av.heldFish;
             av.setAppearance(next);
           }),
           $p.listen('status', (v) => av.setStatus(String(v ?? ''))),
@@ -3002,7 +3140,9 @@ export class PlayerLayer {
             if (!isSelf) av.setCombat(Boolean(v));
           }),
           $p.listen('actSeq', () => {
-            if (!isSelf && isPersonAct(p.act) && av.combat) av.strike(p.act, this.scene.time.now);
+            if (isSelf || !isPersonAct(p.act) || !av.combat) return;
+            av.dir = p.dir;
+            av.strike(p.act, this.scene.time.now);
           }),
           $p.listen('soiled', (v) => {
             const soiled = Boolean(v);
@@ -3212,18 +3352,38 @@ export class PlayerLayer {
     return self ? this.poopWorld.nearest(self.container.x, self.container.y) : null;
   }
 
-  /** `J` / left-click: swing the local weapon. Advances the 3-hit combo (no-op without one). */
-  selfAttack() {
-    this.sendAct(this.self?.attack(this.scene.time.now));
+  /** Strikes, raising the guard first when it is down. `towards` turns the player to that side. */
+  selfBlow(blow: Blow, towards?: number) {
+    const av = this.self;
+    if (!av || av.isFishing || av.isPooping) return;
+    if (!av.combat) {
+      useUi.getState().setCombat(true);
+      this.syncSelfStance();
+      if (!av.combat) return;
+      this.guardByBlow = true;
+    }
+    const now = this.scene.time.now;
+    this.lastBlowAt = now;
+    if (towards !== undefined && !av.striking) av.dir = towards;
+    const act = blow === 'heavy' ? av.weaponSkill(now) : av.attack(now);
+    if (act) this.room.send('act', { act, dir: av.dir });
   }
 
-  /** `K` / right-click: fire the local weapon special (`spellcast`/`shoot`/spin). */
-  selfWeaponSkill() {
-    this.sendAct(this.self?.weaponSkill(this.scene.time.now));
-  }
-
-  private sendAct(act: PersonAct | null | undefined) {
-    if (act) this.room.send('act', { act });
+  /** Raises or lowers the guard the way the button says, getting up first if need be. */
+  private syncSelfStance() {
+    const av = this.self;
+    if (!av) return;
+    const ui = useUi.getState();
+    if (ui.combat && av.isRiding()) {
+      ui.setCombat(false);
+      ui.toast({ kind: 'info', title: 'Hãy xuống xe hoặc rời thuyền rồi mới thủ thế' });
+    }
+    const on = useUi.getState().combat;
+    if (av.combat === on) return;
+    if (on && av.sitting) this.setSelfSitting(false);
+    av.setCombat(on);
+    this.guardByBlow = false;
+    this.room.send('stance', { on: av.combat });
   }
 
   /**
@@ -3252,7 +3412,8 @@ export class PlayerLayer {
     // WebSockets are reliable: send quantized direction changes immediately (paced well below
     // server `ws.move` anti-spam limits during rapid mobile swirls), with a 1 Hz keepalive.
     this.sendAcc += moveDtMs;
-    const normalizedInput = clampInput(this.input);
+    // A blow plants the feet; the walk goes on by itself right after.
+    const normalizedInput = clampInput(this.self?.striking ? { x: 0, y: 0 } : this.input);
     const changed =
       !this.lastSent || normalizedInput.x !== this.lastSent.x || normalizedInput.y !== this.lastSent.y;
     const sendInterval = 1000;
@@ -3327,10 +3488,12 @@ export class PlayerLayer {
     // valid, so unequipping gear no longer drops the drawn stance.
     // Task 67b — while riding, every combat input is soft-ignored: force the store (and the HUD)
     // back off so the stance can never leap onto the boat/vehicle composite mid-ride.
-    if (this.self?.isRiding() && useUi.getState().combat) useUi.getState().setCombat(false);
-    if (this.self && this.self.combat !== useUi.getState().combat) {
-      this.self.setCombat(useUi.getState().combat);
-      this.room.send('stance', { on: this.self.combat });
+    this.syncSelfStance();
+    if (this.self?.combat) {
+      const due = this.self.dueBlow(time, this.blowHeld !== null);
+      if (due) this.selfBlow(due, this.blowHeld?.());
+      else if (this.guardByBlow && time - this.lastBlowAt > GUARD_LINGER_MS)
+        useUi.getState().setCombat(false);
     }
     // Keep camera follow frame-rate-independent across 60Hz/120Hz/144Hz displays with zero sub-pixel lag judder.
     const cam = this.scene.cameras?.main;
@@ -3383,7 +3546,7 @@ export class PlayerLayer {
         const sample = av.interpolation.sample(now);
         if (sample) {
           av.container.setPosition(sample.x, sample.y);
-          if (!av.isFishing) av.dir = sample.dir;
+          if (!av.isFishing && !av.striking) av.dir = sample.dir;
           av.moving = sample.moving;
         } else {
           const k = 1 - Math.exp(-dt * 10);

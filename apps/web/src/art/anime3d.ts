@@ -81,6 +81,11 @@ export const ANIME_CLIPS = [
   'talk',
   'cheer',
   'guard',
+  'guard_walk',
+  'guard_run',
+  'fists',
+  'fists_walk',
+  'fists_run',
   'slash1',
   'slash2',
   'slash3',
@@ -93,8 +98,12 @@ export const ANIME_CLIPS = [
   'fish_cast',
   'fish_hold',
   'fish_nibble',
+  'fish_bite',
+  'fish_strike',
   'fish_fight',
   'fish_reel',
+  'fish_land',
+  'fish_miss',
   'water',
   'chop',
 ] as const;
@@ -111,14 +120,17 @@ export interface MotionClip {
 }
 type Motions = Record<string, MotionClip>;
 /** Some clips differ between women and men (`walk@nu`); the rest are shared. */
+const HELD_UP = ['lift', 'guard', 'fists'];
 const ARMS = /Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Little/;
 export function clipFor(motions: Motions, clip: AnimeClip, build: PersonBuild): MotionClip {
   const own = `${clip}@${build}`;
   const [arms, legs] = clip.split('_');
-  // Walking with something overhead: the legs of one clip under the still arms of the other.
-  if (arms === 'lift' && legs && !motions[own]) {
+  // Walking with something overhead or the guard up: the legs of one clip under the still arms of the other.
+  if (HELD_UP.includes(arms!) && legs && !motions[own]) {
     const under = clipFor(motions, legs as AnimeClip, build);
-    const over = Object.entries(clipFor(motions, 'lift', build).bones).filter(([b]) => ARMS.test(b));
+    const over = Object.entries(clipFor(motions, arms as AnimeClip, build).bones).filter(([b]) =>
+      ARMS.test(b),
+    );
     motions[own] = {
       ...under,
       bones: { ...under.bones, ...Object.fromEntries(over.map(([b, turns]) => [b, turns.slice(0, 4)])) },

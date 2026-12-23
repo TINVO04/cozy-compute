@@ -1532,6 +1532,36 @@ img.pixel,
 .hud-bottom > * {
   pointer-events: auto;
 }
+.fight-bar {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(255, 252, 245, 0.94);
+  border: 1px solid #d2c5af;
+  box-shadow: 0 6px 18px rgba(42, 36, 56, 0.22);
+}
+.fight-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #2a2438;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fight-bar button:hover,
+.fight-bar button:focus-visible {
+  background: #f4ede1;
+}
+.fight-bar button:active {
+  transform: translateY(1px);
+}
 .prompt {
   display: flex;
   align-items: center;

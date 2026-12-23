@@ -308,6 +308,17 @@ export function FishingActivity() {
     setPhaseState(value);
   }, []);
   const mounted = useRef(true);
+  // The panel would cover the angler, so it waits until the catch or the loss has been acted out.
+  const showResult = useCallback(
+    (result: Extract<FishPhase, { kind: 'result' }>) => {
+      setPhase({ kind: 'resolving' });
+      const wait = useUi.getState().reducedMotion ? 0 : result.good ? 1100 : 900;
+      window.setTimeout(() => {
+        if (mounted.current && phaseRef.current.kind === 'resolving') setPhase(result);
+      }, wait);
+    },
+    [setPhase],
+  );
 
   const cancelCastCharge = useCallback(() => {
     if (chargeRafRef.current !== null) {
@@ -682,7 +693,7 @@ export function FishingActivity() {
           )?.saySelf?.(announce);
           net.send('chat', { text: announce });
 
-          setPhase({
+          showResult({
             kind: 'result',
             good: true,
             title: `Bạn đã câu được ${r.fish.name}!`,
@@ -705,10 +716,10 @@ export function FishingActivity() {
           rewardToast(r.coin ?? 0, r.fame ?? 0, r.fish.name, r.tired);
           refresh();
         } else {
-          townFishingController?.cleanup();
+          townFishingController?.catchFailed();
           net.send('fishing:stop', {});
           play('error');
-          setPhase({
+          showResult({
             kind: 'result',
             good: false,
             title:
@@ -742,7 +753,7 @@ export function FishingActivity() {
         setPhase({ kind: 'idle' });
       }
     },
-    [refresh, qc, resetReelInputs, setPhase],
+    [refresh, qc, resetReelInputs, setPhase, showResult],
   );
   finishCatchRef.current = finishCatch;
 
@@ -888,7 +899,7 @@ export function FishingActivity() {
       hookFish();
       return;
     }
-    townFishingController?.cleanup();
+    townFishingController?.catchFailed();
     net.send('fishing:stop', {});
     void finishCatch(p);
   }, [finishCatch, hookFish]);
@@ -911,10 +922,10 @@ export function FishingActivity() {
             returnToRodReady();
             return;
           }
-          townFishingController?.cleanup();
+          townFishingController?.catchFailed();
           net.send('fishing:stop', {});
           play('error');
-          setPhase({
+          showResult({
             kind: 'result',
             good: false,
             title: 'Cá đã thoát mất!',
@@ -926,7 +937,7 @@ export function FishingActivity() {
       Math.max(0, phase.biteAt + phase.windowMs - Date.now()),
     );
     return () => clearTimeout(t);
-  }, [phase, returnToRodReady, setPhase]);
+  }, [phase, returnToRodReady, showResult]);
 
   // Legacy mash decay loop (only when mode === 'mash') — uses real elapsed dt so slow frames never freeze decay.
   const reelingMode = phase.kind === 'reeling' ? phase.mode : null;
@@ -942,7 +953,7 @@ export function FishingActivity() {
         if (prev.kind !== 'reeling' || prev.mode !== 'mash') return prev;
         const next = Math.max(0, prev.mashProgress - decay);
         if (next <= 0) {
-          townFishingController?.cleanup();
+          townFishingController?.catchFailed();
           net.send('fishing:stop', {});
           play('error');
           return {

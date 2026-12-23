@@ -168,6 +168,10 @@ export function personKey(p: PersonLook): string {
 export const PERSON_ACTS = ['slash1', 'slash2', 'slash3', 'slash4', 'jab', 'cross', 'hook', 'smash'] as const;
 export type PersonAct = (typeof PERSON_ACTS)[number];
 export const isPersonAct = (v: unknown): v is PersonAct => isOne(PERSON_ACTS, v);
+/** What an angler's body does between the messages that carry the cast, the nibbles and the bite. */
+export const ANGLER_POSES = ['ready', 'charge', 'strike', 'reel', 'fight', 'land', 'miss'] as const;
+export type AnglerPose = (typeof ANGLER_POSES)[number];
+export const isAnglerPose = (v: unknown): v is AnglerPose => isOne(ANGLER_POSES, v);
 
 /**
  * Shop things that show on a person. Hats, shirts and face pieces drawn for the old flat characters have

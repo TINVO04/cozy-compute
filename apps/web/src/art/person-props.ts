@@ -70,28 +70,85 @@ function sword(id: string, held: boolean): THREE.Group {
   return group;
 }
 
-/** Length of the drawn rod from the grip, shared with whoever hangs the line on its tip. */
-export const ROD_LENGTH = 1.55;
+/** Length of the drawn rod from the grip. */
+const ROD_LENGTH = 1.55;
 /** Telescoped for the road, so it clears doorways. */
 const SLUNG_LENGTH = 1.12;
-function rod(id: string, long: number): THREE.Group {
-  const c = getRodVisualColors(normalizeRodId(id));
-  const group = new THREE.Group();
-  group.add(
-    pole(0.021, 0.021, 0.42, -0.24, solid('#2b2320')),
-    pole(0.019, 0.008, long - 0.18, 0.18, solid(c.body, c.glow ? 0.3 : 0)),
-  );
-  for (const y of [0.24, 0.62, 0.98, 1.28].map((k) => (k * long) / ROD_LENGTH))
-    group.add(pole(0.023, 0.023, 0.026, y, solid(c.accent, c.glow ? 0.5 : 0.1)));
-  const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.035, 14), solid(c.reel, 0.1));
-  reel.rotation.z = Math.PI / 2;
-  reel.position.set(0, 0.07, -0.05);
-  group.add(reel);
-  return group;
+/** The stiff part in the hands, and how many pieces the bending part is made of. */
+const BUTT = 0.24;
+const JOINTS = 8;
+
+/** A rod that bends towards whatever pulls on it, with a reel that turns. */
+export class Rod extends THREE.Group {
+  /** The very end, where the line leaves. */
+  readonly tip = new THREE.Object3D();
+  private readonly joints: THREE.Group[] = [];
+  private readonly reel = new THREE.Group();
+
+  constructor(id: string, long: number) {
+    super();
+    const rodId = normalizeRodId(id);
+    const c = getRodVisualColors(rodId);
+    const body = solid(c.body, c.glow ? 0.3 : 0);
+    const accent = solid(c.accent, c.glow ? 0.5 : 0.1);
+    this.add(pole(0.023, 0.023, 0.48, -0.24, solid('#2b2320')), pole(0.028, 0.028, 0.03, -0.26, accent));
+    const step = (long - BUTT) / JOINTS;
+    const thick = (k: number) => 0.021 - 0.013 * (k / JOINTS);
+    let on: THREE.Group | null = null;
+    for (let k = 0; k < JOINTS; k++) {
+      const joint = new THREE.Group();
+      joint.position.y = k ? step : BUTT;
+      // A little overlap hides the seam on the outside of the curve.
+      joint.add(pole(thick(k), thick(k + 1), step + 0.008, 0, body));
+      if (k % 2 === 0) joint.add(pole(thick(k) + 0.007, thick(k) + 0.007, 0.028, 0, accent));
+      (on ?? this).add(joint);
+      this.joints.push(joint);
+      on = joint;
+    }
+    this.tip.position.y = step;
+    this.joints.at(-1)!.add(this.tip);
+    if (rodId === 'rod_twig')
+      for (const [k, side] of [
+        [3, 1],
+        [5, -1],
+      ] as const) {
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), solid('#4ade80', 0.15));
+        leaf.scale.set(1, 0.5, 0.35);
+        leaf.position.set(side * 0.055, step * 0.5, 0);
+        leaf.rotation.z = side * 0.6;
+        this.joints[k]!.add(leaf);
+      }
+    else if (c.glow) this.tip.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.034), accent));
+    const metal = solid('#e2e8f0', 0.1);
+    const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.045, 14), solid(c.reel, 0.1));
+    spool.rotation.z = Math.PI / 2;
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), accent);
+    knob.position.set(0.05, 0.075, 0);
+    const arm = pole(0.01, 0.01, 0.08, 0, metal, 6);
+    arm.position.x = 0.04;
+    this.reel.add(spool, arm, knob);
+    this.reel.position.set(0, 0.09, -0.065);
+    this.add(this.reel);
+  }
+
+  /** Bends by `amount` radians in all towards `pull`, a direction in the rod's own space. */
+  bend(pull: THREE.Vector3, amount: number): void {
+    const axis = new THREE.Vector3(0, 1, 0).cross(pull);
+    if (axis.lengthSq() < 1e-6) return;
+    axis.normalize();
+    // The thin end gives way first.
+    const total = (JOINTS * (JOINTS + 1)) / 2;
+    this.joints.forEach((joint, k) => joint.quaternion.setFromAxisAngle(axis, (amount * (k + 1)) / total));
+  }
+
+  /** Turns the reel's handle; `turns` counts whole rounds. */
+  crank(turns: number): void {
+    this.reel.rotation.x = turns * Math.PI * 2;
+  }
 }
 
 export const buildProp = (p: PersonProp): THREE.Group =>
-  p.kind === 'rod' ? rod(p.id, p.held ? ROD_LENGTH : SLUNG_LENGTH) : sword(p.id, p.held);
+  p.kind === 'rod' ? new Rod(p.id, p.held ? ROD_LENGTH : SLUNG_LENGTH) : sword(p.id, p.held);
 export function disposeProp(thing: THREE.Object3D): void {
   thing.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;

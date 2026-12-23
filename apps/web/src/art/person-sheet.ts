@@ -52,21 +52,59 @@ export const CLIP_SHEETS: Record<Exclude<AnimeClip, 'water' | 'chop'>, ClipSheet
   talk: { frame: BODY, count: 8, seconds: 2.9, loop: true },
   cheer: { frame: { ...BODY, w: 98, h: 112, ground: 103 }, count: 10, seconds: 1, loop: true },
   guard: { frame: REACH, count: 6, seconds: 1.7, loop: true },
+  guard_walk: { frame: REACH, count: 8, seconds: 0.72, loop: true },
+  guard_run: { frame: REACH, count: 8, seconds: 0.54, loop: true },
+  fists: { frame: BODY, count: 6, seconds: 1.6, loop: true },
+  fists_walk: { frame: BODY, count: 8, seconds: 0.72, loop: true },
+  fists_run: { frame: BODY, count: 8, seconds: 0.54, loop: true },
   slash1: { frame: REACH, count: 8, seconds: 0.36, loop: false, from: 'guard' },
   slash2: { frame: REACH, count: 8, seconds: 0.4, loop: false, from: 'guard' },
-  slash3: { frame: REACH, count: 12, seconds: 0.72, loop: false, from: 'guard' },
+  slash3: { frame: REACH, count: 10, seconds: 0.54, loop: false, from: 'guard' },
   slash4: { frame: REACH, count: 12, seconds: 0.72, loop: false, from: 'guard' },
-  jab: { frame: REACH, count: 7, seconds: 0.34, loop: false, from: 'guard' },
-  cross: { frame: REACH, count: 7, seconds: 0.38, loop: false, from: 'guard' },
-  hook: { frame: REACH, count: 7, seconds: 0.36, loop: false, from: 'guard' },
-  smash: { frame: REACH, count: 12, seconds: 0.72, loop: false, from: 'guard' },
+  jab: { frame: REACH, count: 7, seconds: 0.34, loop: false, from: 'fists' },
+  cross: { frame: REACH, count: 7, seconds: 0.38, loop: false, from: 'fists' },
+  hook: { frame: REACH, count: 7, seconds: 0.36, loop: false, from: 'fists' },
+  smash: { frame: REACH, count: 12, seconds: 0.72, loop: false, from: 'fists' },
   fish_ready: { frame: REACH, count: 2, seconds: 2, loop: true },
   fish_cast: { frame: REACH, count: 12, seconds: 0.9, loop: false, from: 'fish_ready' },
   fish_hold: { frame: REACH, count: 4, seconds: 2, loop: true },
   fish_nibble: { frame: REACH, count: 6, seconds: 0.45, loop: false, from: 'fish_hold' },
   fish_fight: { frame: REACH, count: 8, seconds: 0.9, loop: true },
-  fish_reel: { frame: REACH, count: 6, seconds: 0.55, loop: true },
+  fish_bite: { frame: REACH, count: 6, seconds: 0.5, loop: true },
+  fish_strike: { frame: REACH, count: 8, seconds: 0.42, loop: false, from: 'fish_bite' },
+  fish_reel: { frame: REACH, count: 8, seconds: 0.5, loop: true },
+  fish_land: { frame: REACH, count: 8, seconds: 0.62, loop: false, from: 'fish_fight' },
+  fish_miss: { frame: REACH, count: 10, seconds: 0.95, loop: false, from: 'fish_fight' },
 };
+/**
+ * How far the line bends the rod, in radians, `u` of the way (0..1) through a clip. Below zero the tip trails
+ * behind the hands instead.
+ */
+export function rodBend(clip: AnimeClip, u: number): number {
+  const beat = (n: number) => 0.5 - 0.5 * Math.cos(2 * Math.PI * n * u);
+  const hump = (from: number, to: number) =>
+    u > from && u < to ? Math.sin((Math.PI * (u - from)) / (to - from)) : 0;
+  switch (clip) {
+    case 'fish_cast':
+      return 0.06 - 0.75 * hump(0.48, 0.64) + 0.6 * hump(0.62, 0.95);
+    case 'fish_nibble':
+      return 0.12 + 0.45 * hump(0, 1) * beat(3);
+    case 'fish_bite':
+      return 0.6 + 0.5 * beat(2);
+    case 'fish_strike':
+      return 0.6 + 0.9 * hump(0, 0.8) + 0.35 * u;
+    case 'fish_fight':
+      return 1 + 0.25 * beat(2);
+    case 'fish_reel':
+      return 0.85 + 0.12 * beat(1);
+    case 'fish_land':
+      return 0.95 * (1 - u) ** 2;
+    case 'fish_miss':
+      return u < 0.4 ? -0.6 * Math.cos(u * 24) * (1 - u / 0.4) : 0.05;
+    default:
+      return 0.1;
+  }
+}
 export type PersonClip = keyof typeof CLIP_SHEETS;
 
 export interface Sheet {
@@ -259,7 +297,8 @@ class Studio {
       thing: this.props.buildProp(prop),
       where: prop.held ? ('hand' as const) : prop.kind === 'rod' ? ('sling' as const) : ('back' as const),
     }));
-    const rod = things.find(({ prop }) => prop.kind === 'rod' && prop.held)?.thing;
+    const held = things.find(({ prop }) => prop.kind === 'rod' && prop.held)?.thing;
+    const rod = held instanceof this.props.Rod ? held : null;
     p.carry(things);
     this.scene.add(p.root);
     try {
@@ -292,12 +331,21 @@ class Studio {
       p.step(0);
       sheet.tips = [[], [], [], []];
       const tip = new this.T.Vector3();
+      const turned = new this.T.Quaternion();
       const gap = loop ? long / count : (long * 0.995) / Math.max(1, count - 1);
       let since = performance.now();
       for (let i = 0; i < count; i++) {
         if (i) {
           const parts = Math.max(1, Math.round(gap * 60));
           for (let k = 0; k < parts; k++) p.step(gap / parts);
+        }
+        if (rod) {
+          // The line pulls forward and down, whichever way the hands point the rod.
+          p.root.updateMatrixWorld(true);
+          const u = i / (loop ? count : Math.max(1, count - 1));
+          const pull = tip.set(0, -0.8, 1).applyQuaternion(rod.getWorldQuaternion(turned).invert());
+          rod.bend(pull, rodBend(sheet.clip, u));
+          rod.crank(sheet.clip === 'fish_reel' ? u : 0);
         }
         this.renderer.setScissor(0, 0, 2 * bigW, 2 * bigH);
         this.renderer.clear();
@@ -309,7 +357,7 @@ class Studio {
           this.renderer.setScissor(...at, bigW, bigH);
           this.renderer.render(this.scene, camera);
           if (rod) {
-            tip.set(0, this.props.ROD_LENGTH, 0).applyMatrix4(rod.matrixWorld).project(camera);
+            rod.tip.getWorldPosition(tip).project(camera);
             sheet.tips[dir]!.push({
               x: (tip.x * frame.w) / 2,
               y: ((1 - tip.y) * frame.h) / 2 - (frame.ground - PERSON_ANCHOR),

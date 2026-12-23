@@ -381,6 +381,7 @@ html[data-mobile-ui='1'] .panel-body {
 /* Stardew Shop Shell & NPC Dialogue in Landscape Mobile */
 html[data-input-mode='touch'] .sdv-close-btn kbd,
 html[data-input-mode='touch'] .sdv-quick-btn kbd,
+html[data-input-mode='touch'] .fight-bar .kbd,
 html[data-input-mode='touch'] .prompt .kbd {
   display: none !important;
 }

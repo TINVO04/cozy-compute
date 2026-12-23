@@ -2,6 +2,7 @@ import { onPage, viewOf } from './view';
 import {
   FISHING_NIBBLE_DURATION_MS,
   FISHING_RODS,
+  isAnglerPose,
   SHADOW_TIER_CONFIG,
   SKIN_TONES,
   computePowerCastTarget,
@@ -29,6 +30,7 @@ import { playCatchBurstVfx, playWaterGeyserVfx, playWaterSplashVfx } from './vfx
 type FishingHost = Phaser.Scene & {
   setSelfFishing?(active: boolean, direction?: number): void;
   setSelfFishingPhase?(phase: FishingPhase): void;
+  setSelfFishingPower?(power: number): void;
   fishingTip?(sessionId?: string): { x: number; y: number; casting: boolean } | null;
 };
 
@@ -331,8 +333,17 @@ export class InWorldFishingController {
 
   /** Remote anglers are looked up by session, so their line hangs from their own rod tip. */
   private readonly sessionId?: string;
-  /** False until the cast sweep finishes and the float actually touches the water. */
+  /** False until the float, thrown by the cast sweep, actually touches the water. */
   private floatLanded = false;
+  /** Where and when the float left the rod; null before that. */
+  private thrown: { x: number; y: number; at: number } | null = null;
+  /** True while the angler's own sprite holds the rod, so there is a throw to watch. */
+  private rodInHand = false;
+  /** What the room was last told the body does. */
+  private toldPose: FishingPhase | null = null;
+  private lastReelAt = 0;
+  private hookSet = false;
+  private missTimer: Phaser.Time.TimerEvent | null = null;
 
   constructor(scene: Phaser.Scene, options?: { isRemote?: boolean; sessionId?: string }) {
     this.scene = scene;
@@ -344,9 +355,13 @@ export class InWorldFishingController {
     return this.scene as FishingHost;
   }
 
-  /** Drives the local angler's pose; remote anglers follow the room's own cast/bite events. */
+  /** Drives the local angler's pose and tells the room; remote anglers follow what the room says. */
   private notifyFishingPhase(phase: FishingPhase) {
-    if (!this.isRemote) this.host.setSelfFishingPhase?.(phase);
+    if (this.isRemote) return;
+    if (phase !== 'charge') this.host.setSelfFishingPhase?.(phase);
+    if (this.toldPose !== phase && isAnglerPose(phase))
+      net.send('fishing:pose', { pose: phase, dir: this.facingDir });
+    this.toldPose = phase;
   }
 
   getScene(): Phaser.Scene {
@@ -602,6 +617,8 @@ export class InWorldFishingController {
     this.playedNibbles.clear();
     this.bobberJitter = 0;
     this.rodFlex = 0;
+    this.hookSet = false;
+    this.thrown = null;
     this.notifyFishingPhase('cast');
 
     const { selfX, selfY } = params;
@@ -745,8 +762,11 @@ export class InWorldFishingController {
       time: Date.now(),
       isReadyOnly: true,
     });
-    this.rodTipX = pose.tipX;
-    this.rodTipY = pose.tipY;
+    this.host.setSelfFishingPower?.(this.castChargePower);
+    this.notifyFishingPhase('charge');
+    const tip = this.host.fishingTip?.(this.sessionId);
+    this.rodTipX = tip?.x ?? pose.tipX;
+    this.rodTipY = tip?.y ?? pose.tipY;
     this.renderPowerCastAim(anchor, rod, boatId, Date.now());
   }
 
@@ -811,12 +831,17 @@ export class InWorldFishingController {
     this.aimGraphics = null;
   }
 
-  /** Triggers when BITE happens */
   /** The float hits the water: from here on there is something for a fish to bite. */
   private landFloat() {
     if (this.floatLanded) return;
     this.floatLanded = true;
-    this.bobberContainer?.setVisible(true);
+    this.bobberCurrentX = this.bobberBaseX;
+    this.bobberCurrentY = this.bobberBaseY;
+    this.bobberContainer
+      ?.setVisible(true)
+      .setDepth(-7)
+      .setAngle(0)
+      .setPosition(this.bobberBaseX, this.bobberBaseY);
     if (!this.isRemote) play('splash');
     this.spawnRipple(this.bobberCurrentX, this.bobberCurrentY, 1.2);
     playWaterSplashVfx(this.scene, this.bobberCurrentX, this.bobberCurrentY + 4, {
@@ -825,6 +850,26 @@ export class InWorldFishingController {
     });
   }
 
+  /** The float sails from the rod tip to the water in an arc; true while it is in the air. */
+  private flyFloat(now: number, depth: number): boolean {
+    if (this.floatLanded || !this.rodInHand) return false;
+    this.thrown ??= { x: this.rodTipX, y: this.rodTipY, at: now };
+    const { x, y, at } = this.thrown;
+    const far = Math.hypot(this.bobberBaseX - x, this.bobberBaseY - y);
+    const u = (now - at) / Math.min(620, 300 + far * 1.4);
+    if (u >= 1) return false;
+    this.bobberCurrentX = x + (this.bobberBaseX - x) * u;
+    this.bobberCurrentY =
+      y + (this.bobberBaseY - y) * u - Math.sin(Math.PI * u) * Math.min(46, 14 + far * 0.2);
+    this.bobberContainer
+      ?.setVisible(true)
+      .setDepth(depth)
+      .setAngle((1 - u) * 200)
+      .setPosition(this.bobberCurrentX, this.bobberCurrentY);
+    return true;
+  }
+
+  /** Triggers when BITE happens */
   triggerBite() {
     if (!this.active || this.isBite) return;
     this.landFloat();
@@ -847,9 +892,12 @@ export class InWorldFishingController {
 
   /** Player mashing space bar / tapping to reel */
   onMashReel(progressPercent: number) {
-    if (!this.active) return;
+    if (!this.active || this.isLanding) return;
     this.isReeling = true;
-    this.notifyFishingPhase('reel');
+    // The first pull sets the hook; only after that is there something to wind in.
+    this.notifyFishingPhase(this.hookSet ? 'reel' : 'strike');
+    this.hookSet = true;
+    this.lastReelAt = Date.now();
     this.rodFlex = Math.min(22, 10 + progressPercent * 0.12);
     this.bobberJitter = (Math.random() - 0.5) * 8;
     this.spawnRipple(this.bobberCurrentX, this.bobberCurrentY, 0.9);
@@ -858,8 +906,26 @@ export class InWorldFishingController {
     }
   }
 
+  /** Nothing on the hook: the rod flies up empty and the shoulders drop, then the rod goes away. */
+  catchFailed() {
+    if (!this.active || this.missTimer) return;
+    if (!this.params) return this.cleanup();
+    this.isLanding = true;
+    this.isBite = false;
+    this.isReeling = false;
+    this.notifyFishingPhase('miss');
+    this.exclamation?.setVisible(false);
+    this.shadowGraphics?.clear().setVisible(false);
+    this.lineGraphics?.clear();
+    this.bobberContainer?.setVisible(false);
+    if (this.floatLanded) this.spawnSplashes(this.bobberCurrentX, this.bobberCurrentY, 6);
+    this.missTimer = this.scene.time.delayedCall(950, () => this.cleanup());
+  }
+
   /** Catch success animation: fish vaults from water into player hands */
   catchSuccess(fishSpeciesId: string, onComplete?: () => void) {
+    this.missTimer?.remove();
+    this.missTimer = null;
     this.isLanding = true;
     this.notifyFishingPhase('land');
     this.isBite = false;
@@ -983,8 +1049,10 @@ export class InWorldFishingController {
   /** Called every frame in TownScene update */
   update(time: number, _delta: number) {
     if (!this.active) return;
-    if (this.isLanding) return;
     const dtScale = Math.min(3, Math.max(0.1, (_delta || 16.6667) / 16.6667));
+    if (this.isLanding) return this.updateRipplesAndSplashes(dtScale);
+    // Letting go of the reel leaves the angler holding on against the fish.
+    if (this.toldPose === 'reel' && Date.now() - this.lastReelAt > 400) this.notifyFishingPhase('fight');
     if (this.isReadyOnly) {
       if (this.isRemote) {
         if (this.isRemoteOffCamera(this.readySelfX, this.readySelfY)) return;
@@ -1069,7 +1137,7 @@ export class InWorldFishingController {
       skinIndex,
       time,
     );
-    if (!casting) this.landFloat();
+    if (!casting && !this.floatLanded && !this.flyFloat(now, baseDepth + 11)) this.landFloat();
 
     // 3. Draw High-Contrast Dual-Pass Fishing Line from Tip Eyelet to Bobber Antenna
     if (casting && !this.floatLanded) this.lineGraphics?.clear();
@@ -1344,6 +1412,7 @@ export class InWorldFishingController {
     rg.clear();
     // The angler holds a drawn rod already: hang the line from its tip, never paint a second one.
     const tip = this.host.fishingTip?.(this.sessionId);
+    this.rodInHand = Boolean(tip);
     if (tip) {
       this.rodTipX = tip.x;
       this.rodTipY = tip.y;
@@ -1662,6 +1731,9 @@ export class InWorldFishingController {
   }
 
   cleanupVisuals() {
+    this.missTimer?.remove();
+    this.missTimer = null;
+    this.thrown = null;
     this.landingTween?.remove();
     this.landingTween = null;
     this.landingFish?.destroy();
@@ -1695,6 +1767,7 @@ export class InWorldFishingController {
   cleanup(keepFishing = false) {
     this.active = false;
     this.isLanding = false;
+    this.toldPose = null;
     this.isReadyOnly = false;
     this.castChargePower = 0;
     this.readyRod = null;

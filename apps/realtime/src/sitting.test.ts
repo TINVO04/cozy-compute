@@ -9,11 +9,15 @@ import { expect, it, vi } from 'vitest';
 import type { ApiClient } from './api.js';
 import { setDeps } from './rooms/base.js';
 import { CompanyRoom } from './rooms/company.js';
+import { OceanRoom } from './rooms/ocean.js';
 import type { RoomState } from './schema.js';
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function withRoom(run: (rooms: Room<RoomState>[]) => Promise<void>) {
+async function withRoom(
+  run: (rooms: Room<RoomState>[]) => Promise<void>,
+  kind: typeof CompanyRoom | typeof OceanRoom = CompanyRoom,
+) {
   setDeps({
     api: {
       session: async (token: string) => ({
@@ -34,7 +38,7 @@ async function withRoom(run: (rooms: Room<RoomState>[]) => Promise<void>) {
     greet: false,
     gracefullyShutdown: false,
   });
-  server.define('company', CompanyRoom);
+  server.define('company', kind);
   const rooms: Room<RoomState>[] = [];
   try {
     await server.listen(0, '127.0.0.1');
@@ -110,10 +114,16 @@ it('shows a blow to everyone, but only from a raised stance and only known ones'
     // The same blow twice is still two blows.
     fighter!.send('act', { act: 'slash1' });
     await expect.poll(() => seen()?.actSeq).toBe(2);
+    // A blow may be aimed, but only at one of the four sides.
+    fighter!.send('act', { act: 'slash2', dir: 3 });
+    await expect.poll(() => seen()?.dir).toBe(3);
+    fighter!.send('act', { act: 'slash3', dir: 9 });
+    await expect.poll(() => seen()?.actSeq).toBe(4);
+    expect(seen()?.dir).toBe(3);
     fighter!.send('act', { act: 'fly' });
     fighter!.send('act', { act: { toString: 'slash1' } });
     await wait(150);
-    expect(seen()?.actSeq).toBe(2);
+    expect(seen()?.actSeq).toBe(4);
 
     // Sitting down lowers the stance, and nobody raises it from a seat.
     fighter!.send('sit', { sitting: true });
@@ -122,4 +132,23 @@ it('shows a blow to everyone, but only from a raised stance and only known ones'
     await wait(150);
     expect(seen()?.stance).toBe(false);
   });
+});
+
+it('passes on what an angler does, but only known poses, and never back to the angler', async () => {
+  await withRoom(async ([angler, watcher]) => {
+    const got: unknown[] = [];
+    const echoed = vi.fn();
+    watcher!.onMessage('fishing:remote_pose', (msg) => got.push(msg));
+    angler!.onMessage('fishing:remote_pose', echoed);
+    angler!.send('fishing:pose', { pose: 'ready', dir: 1 });
+    angler!.send('fishing:pose', { pose: 'fly', dir: 1 });
+    angler!.send('fishing:pose', { pose: 'strike', dir: 7, sessionId: 'somebody-else' });
+    await expect.poll(() => got.length).toBe(2);
+    expect(got).toEqual([
+      { sessionId: angler!.sessionId, pose: 'ready', dir: 1 },
+      { sessionId: angler!.sessionId, pose: 'strike' },
+    ]);
+    expect(watcher!.state.players.get(angler!.sessionId)?.dir).toBe(1);
+    expect(echoed).not.toHaveBeenCalled();
+  }, OceanRoom);
 });

@@ -585,7 +585,7 @@ export abstract class BaseRoom extends Room<RoomState> {
         if (p) p.stance = msg.on === true && handsFree(p);
       },
     );
-    this.onSecureMessage<{ act?: string }>(
+    this.onSecureMessage<{ act?: string; dir?: number }>(
       'act',
       {
         bucket: 'ws.act',
@@ -598,6 +598,8 @@ export abstract class BaseRoom extends Room<RoomState> {
       (client, msg) => {
         const p = this.state.players.get(client.sessionId);
         if (!p?.stance || !handsFree(p) || !isPersonAct(msg.act)) return;
+        // A blow may be aimed; the feet stay where they are.
+        if (msg.dir === 0 || msg.dir === 1 || msg.dir === 2 || msg.dir === 3) p.dir = msg.dir;
         p.act = msg.act;
         p.actSeq = (p.actSeq + 1) % 256;
       },

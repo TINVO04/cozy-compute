@@ -26,6 +26,9 @@ export function weaponFxColor(rarity: Rarity | string | null | undefined): numbe
   return RARITY_FX_COLOR[rarity as Rarity] ?? 0x93c5fd;
 }
 
+/** The coloured arcs and dust of the street stance are switched off for now; the blows speak for themselves. */
+export const SWING_FX: boolean = false;
+
 export interface SwingFxOptions {
   /** Middle of the attacker's body. */
   x: number;

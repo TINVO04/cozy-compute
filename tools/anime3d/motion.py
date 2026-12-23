@@ -11,7 +11,7 @@ FPS = 24
 # our name: (library, clip). Walk and run come from gait-motion-lab, the women's sitting pose is drawn below.
 CLIPS = {
     'sit': (1, 'Sitting_Idle_Loop'), 'cheer': (1, 'Dance_Loop'),
-    'guard': (1, 'Sword_Idle'), 'slash1': (2, 'Sword_Regular_A'), 'slash2': (2, 'Sword_Regular_B'), 'slash3': (1, 'Sword_Attack'), 'slash4': (2, 'OverhandThrow'),
+    'slash1': (2, 'Sword_Regular_A'), 'slash2': (2, 'Sword_Regular_B'), 'slash3': (1, 'Sword_Attack'), 'slash4': (2, 'OverhandThrow'),
     'jab': (1, 'Punch_Jab'), 'cross': (1, 'Punch_Cross'), 'hook': (2, 'Melee_Hook'), 'smash': (2, 'OverhandThrow'),
     'water': (2, 'Farm_Watering'), 'chop': (2, 'TreeChopping_Loop'), 'talk': (1, 'Idle_Talking_Loop'),
 }
@@ -211,11 +211,14 @@ def hold_rod(rig, q, move, tip, right, spread=.17):
     rig.reach(q, move, 'right', right, [-.7, -1, -.4], tip, [1, .25, .35]); rig.reach(q, move, 'left', right - tip * spread + [.035, 0, 0], [.8, -1, -.3], tip, [-1, .25, .35])
 
 
+ASIDE = -.42  # rods and blades lean to the right, so they never cross the face
+
+
 def rod_pose(lean=0., up=.75, sway=0., pull=0., crank=0.):
     def pose(rig, q, t):
         w = wave(t); move = standing(rig, q, .16, .16 + .1 * abs(pull), .016 + .02 * abs(pull), lean + .02 * w * (1 if not sway else 0), 0); chest = rig.at['chest'][1]; turning = 2 * np.pi * t
         q['chest'] = mul(turn_about('y', sway * w), turn_about('x', pull * .5)); q['head'] = turn_about('x', .06 - pull * .4)
-        hold_rod(rig, q, move, [sway * w * 1.6, up + .03 * w, 1], [-.055 + sway * .1 * w, chest - .07 + .01 * w, .27 - pull * -.12])
+        hold_rod(rig, q, move, [ASIDE + sway * w * 1.6, up + .03 * w, 1], [-.055 + sway * .1 * w, chest - .07 + .01 * w, .27 - pull * -.12])
         if crank:
             R, P = rig.world(q, move); rig.reach(q, move, 'left', P['rightHand'] + [.10, -.07 + crank * np.sin(turning), .02 + crank * np.cos(turning)], [.8, -1, -.3], [1, 0, .2], [-.2, .2, 1])
         return move
@@ -226,12 +229,55 @@ def cast_pose(rig, q, t):
     # draw back slowly over the right shoulder, whip forward, settle where `fish_hold` begins
     a = ease(min(1, t / .45)); b = ease(np.clip((t - .5) / .16, 0, 1)); k = a * (1 - b); over = ease(np.clip((t - .5) / .12, 0, 1)) * (1 - ease(np.clip((t - .66) / .3, 0, 1))); chest = rig.at['chest'][1]
     move = standing(rig, q, .2, .16, .016 + .015 * over, -.10 * k + .16 * over); q['chest'] = turn_about('y', -.38 * k + .12 * over); q['head'] = turn_about('y', .3 * k)
-    tip = np.array([-.25 * k, .75 * (1 - k) + .9 * k - .55 * over, 1 - 1.9 * k]); hold_rod(rig, q, move, tip, np.array([-.055, chest - .07, .27]) + np.array([-.12, .33, -.17]) * k + np.array([0, -.02, .10]) * over, .14)
+    tip = np.array([ASIDE * (1 - k) - .25 * k, .75 * (1 - k) + .9 * k - .55 * over, 1 - 1.9 * k]); hold_rod(rig, q, move, tip, np.array([-.055, chest - .07, .27]) + np.array([-.12, .33, -.17]) * k + np.array([0, -.02, .10]) * over, .14)
     return move
 
 
 def nibble_pose(rig, q, t):
-    k = np.sin(np.pi * t) * np.sin(3 * np.pi * t) ** 2; move = rod_pose()(rig, q, 0); hold_rod(rig, q, move, [0, .75 - .3 * k, 1], [-.055, rig.at['chest'][1] - .07 - .03 * k, .27 + .02 * k]); return move
+    k = np.sin(np.pi * t) * np.sin(3 * np.pi * t) ** 2; move = rod_pose()(rig, q, 0); hold_rod(rig, q, move, [ASIDE, .75 - .3 * k, 1], [-.055, rig.at['chest'][1] - .07 - .03 * k, .27 + .02 * k]); return move
+
+
+def pulled(rig, q, lean, rise, pull, up=0., out=0.):
+    """Both hands on a rod that rises `rise` radians above the horizon; `pull` leans the chest back into it."""
+    move = standing(rig, q, .18, .16 + .1 * abs(pull), .016 + .02 * abs(pull), lean); q['chest'] = turn_about('x', pull * .5); q['head'] = turn_about('x', .06 - pull * .4 - lean * .5)
+    hold_rod(rig, q, move, [ASIDE * .8, np.sin(rise), np.cos(rise)], [-.055, rig.at['chest'][1] - .07 + up, .27 + pull * .12 + out]); return move
+
+
+def bite_pose(rig, q, t):
+    # the fish has it: the tip is dragged down in short tugs
+    k = .5 - .5 * np.cos(4 * np.pi * t); return pulled(rig, q, .05 + .05 * k, .42 - .22 * k, 0, -.03 * k, .04 * k)
+
+
+def strike_pose(rig, q, t):
+    # snap the rod up and back to set the hook, then settle where `fish_fight` begins
+    k = ease(min(1, t / .3)); s = ease(np.clip((t - .5) / .5, 0, 1)); to = lambda a, b, c: (a * (1 - k) + b * k) * (1 - s) + c * s
+    return pulled(rig, q, to(.08, -.30, -.16), to(.35, 1.5, .983), to(0, -.5, -.22), to(0, .13, 0))
+
+
+def land_pose(rig, q, t):
+    # swing the rod up out of the way and reach for the catch with the left hand
+    k = ease(min(1, t / .45)); g = ease(np.clip((t - .25) / .45, 0, 1)); move = pulled(rig, q, -.16 * (1 - g) - .04, .983 + .75 * k, -.22 * (1 - g), .16 * k, -.05 * k); chest = rig.at['chest'][1]; q['head'] = turn_about('x', -.18 * k)
+    R, P = rig.world(q, move); rig.reach(q, move, 'left', P['leftHand'] * (1 - g) + np.array([.17, chest + .06 + .10 * np.sin(np.pi * g), .36]) * g, [.8, -1, -.3], [.8, .2, .3], [-.1, .25, 1])
+    if g > .5: q.update({b: v[0] for b, v in relaxed(1).items() if b.startswith('left')})
+    return move
+
+
+def miss_pose(rig, q, t):
+    # nothing on the line any more: the rod flies up, a step back, then the shoulders drop
+    k = ease(min(1, t / .22)); s = ease(np.clip((t - .42) / .5, 0, 1)); move = pulled(rig, q, (-.08 - .24 * k) * (1 - s) + .12 * s, (.9 + .85 * k) * (1 - s) + .30 * s, -.3 * (1 - s), .10 * k * (1 - s) - .06 * s); q['head'] = turn_about('x', -.15 * k * (1 - s) + .38 * s); return move
+
+
+def guard_pose(rig, q, t):
+    """Sword guard: upright, both hands on the grip before the belly, the point towards whoever is ahead."""
+    w = wave(t); move = standing(rig, q, .36, .20, .03 + .005 * w, .04); q['chest'] = turn_about('y', -.12); q['head'] = mul(turn_about('y', .1), turn_about('x', -.03))
+    hold_rod(rig, q, move, [-1, 1 + .03 * w, .9], [-.10, rig.at['chest'][1] - .10 + .006 * w, .23], .10); return move
+
+
+def fists_pose(rig, q, t):
+    """Bare-handed guard: weight low, both fists in front of the chin, eyes ahead."""
+    w = wave(t); move = standing(rig, q, .22, .22, .03 + .006 * w, .07); q['chest'] = turn_about('y', -.22); q['head'] = mul(turn_about('y', .2), turn_about('x', -.05)); fist(q); high = rig.at['chest'][1]
+    for side, s, up, ahead in (('left', 1, .17, .27), ('right', -1, .13, .17)): rig.reach(q, move, side, [s * .11, high + up + .008 * w, ahead], [s * .8, -1, -.2], [-s * .35, 1, .1], [-s * .35, .35, 1])
+    return move
 
 
 def lift_pose(rig, q, t):
@@ -339,7 +385,8 @@ def settle(name, q, move):
 def main(one, two, gaits, bodies, out):
     libs = {1: Library(one), 2: Library(two)}; clips = {}
     for name, (lib, clip) in CLIPS.items():
-        L = libs[lib]; ids = {b: L.id[(a, c)[lib - 1]] for b, _, a, c in BONES}; long = L.length(clip); n = round(long * FPS) + 1
+        L = libs[lib]; ids = {b: L.id[(a, c)[lib - 1]] for b, _, a, c in BONES}; long = L.length(clip) * (.72 if name == 'slash3' else 1);  # its tail is the actor's own guard, not ours
+        n = round(long * FPS) + 1
         R, P = L.pose(clip, np.linspace(0, long, n)); hip = ids['hips']; world = {b: mul(R[i], np.repeat(inv(L.rest[i]), n, 0)) for b, i in ids.items()}
         q = {b: mul(inv(world[p]), world[b]) if p else world[b] for b, p in PARENT.items()}; move = (P[hip] - L.at[hip]) / L.at[hip][0, 1]; move[:, 2] = np.clip(move[:, 2], -.5, .16) if name not in ('sit',) else move[:, 2]; settle(name, q, move); clips[name] = [long, move, q]
     clips['sit@nam'] = clips.pop('sit')
@@ -350,7 +397,8 @@ def main(one, two, gaits, bodies, out):
         rig = Rig(f'{bodies}/than-{build}.vrm')
         for name, clip in {
             'fish_ready': drawn(rig, 2, rod_pose(up=.95)), 'fish_cast': drawn(rig, 1, cast_pose), 'fish_hold': drawn(rig, 2, rod_pose()), 'fish_nibble': drawn(rig, .5, nibble_pose),
-            'fish_fight': drawn(rig, .9, rod_pose(-.16, 1.5, .10, -.22)), 'fish_reel': drawn(rig, .6, rod_pose(-.10, 1.2, .03, -.16, .045)),
+            'fish_fight': drawn(rig, .9, rod_pose(-.16, 1.5, .10, -.22)), 'fish_reel': drawn(rig, .6, rod_pose(-.10, 1.2, .03, -.16, .075)),
+            'fish_bite': drawn(rig, .6, bite_pose), 'fish_strike': drawn(rig, .5, strike_pose), 'fish_land': drawn(rig, .7, land_pose), 'fish_miss': drawn(rig, 1, miss_pose), 'fists': drawn(rig, 1.6, fists_pose), 'guard': drawn(rig, 1.7, guard_pose),
             'lift': drawn(rig, 2, lift_pose), 'idle': drawn(rig, 2.5, idle_pose(.055, .10, .03) if build == 'nu' else idle_pose(.095, .05, .13)), 'ground': drawn(rig, 2.5, ground_pose(.10) if build == 'nu' else crossed_pose), 'squat': drawn(rig, 1.2, squat_pose if build == 'nam' else lambda *a: squat_pose(*a, (.02, .38, 1.), (.02, -1, -.42))), 'ride': drawn(rig, .25, ride_pose((-.07, -.16, 1), (.05, -1, -.22)) if build == 'nu' else ride_pose((.30, -.42, 1), (-.10, -1, -.40))),
         }.items(): clips[f'{name}@{build}'] = clip
     result = {}
