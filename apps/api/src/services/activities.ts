@@ -28,6 +28,8 @@ import {
   rollFishingSequence,
   simulateTensionFight,
   fishingGround,
+  POND_STRONG_CHANCE,
+  pondStrongFish,
   fishingConditions,
   fishForConditions,
   DEFAULT_FISHING_BEHAVIOR_CONFIG,
@@ -304,9 +306,10 @@ export async function startFishing(ctx: AppContext, userId: string, options?: { 
 
   // Pre-roll fish candidate for authoritative shadow tier
   const oceanZone = isOcean && pos ? oceanZoneAt(pos.x, pos.y) : null;
-  const { fish: fishTable, bonus: seaZoneBonus } = fishingGround(
-    isOcean ? (oceanZone ?? 'angler_dock') : 'town_pond',
-  );
+  const ground = fishingGround(isOcean ? (oceanZone ?? 'angler_dock') : 'town_pond');
+  const strayed = !isOcean && ctx.rng() < POND_STRONG_CHANCE * conditions.rareWeightMultiplier;
+  const fishTable = strayed ? pondStrongFish() : ground.fish;
+  const seaZoneBonus = ground.bonus;
   const pendingFish = rollFish(
     ctx.rng,
     0,

@@ -1,6 +1,6 @@
 import { personKey, personOf, type Appearance, type ClothingSlot } from '@cozy/game-data';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Backpack, Plus, RotateCcw, RotateCw, Save, Scissors, Shirt, Smile } from 'lucide-react';
+import { Ban, Backpack, Plus, RotateCcw, Save, Scissors, Shirt, Smile } from 'lucide-react';
 import { useState } from 'react';
 import type { AnimeClip } from '../../art/anime3d';
 import { itemIcon } from '../../art/items';
@@ -8,7 +8,6 @@ import { setLocalAppearance } from '../../game/scenes';
 import { api, type Me, type ShopItem } from '../../lib/api';
 import { qk, useRefreshEconomy } from '../../lib/queries';
 import { useUi, type Panel as PanelName } from '../../lib/store';
-import { LiveAvatar } from '../../ui/LiveAvatar';
 import {
   PersonFaceTab,
   PersonHairTab,
@@ -47,8 +46,9 @@ export function WardrobeTab({ me }: { me: Me }) {
   const [look, setLook] = useState(saved);
   const [tab, setTab] = useState('hair');
   const [clip, setClip] = useState<AnimeClip>('idle');
-  const [dir, setDir] = useState(0);
   const shop = useQuery({ queryKey: qk.shop, queryFn: () => api<ShopItem[]>('/shop'), staleTime: 30_000 });
+  // The face is looked at up close and standing still.
+  const near = tab === 'face';
   const changed = personKey(look) !== personKey(saved);
   const dirty = changed || !me.appearance.person;
 
@@ -127,27 +127,9 @@ export function WardrobeTab({ me }: { me: Me }) {
   return (
     <div className="person-room">
       <div className="person-side">
-        <div className="person-card">
-          <PersonStage look={look} clip={clip} near={tab === 'face'} width={340} height={380} />
-          <button
-            type="button"
-            className="person-street"
-            aria-label="Xoay nhân vật cỡ trong phố"
-            title="Cỡ trong phố · bấm để xoay"
-            onClick={() => setDir([1, 3, 0, 2][dir]!)}
-          >
-            <LiveAvatar
-              appearance={{ ...me.appearance, person: look }}
-              dir={dir}
-              width={72}
-              height={104}
-              label="Nhân vật ở đúng cỡ trong phố"
-            />
-            <span>
-              Trong phố <RotateCw size={11} aria-hidden="true" />
-            </span>
-          </button>
-          <div className="person-poses" role="group" aria-label="Xem động tác">
+        <div className={near ? 'person-card is-near' : 'person-card'}>
+          <PersonStage look={look} clip={near ? 'idle' : clip} near={near} width={340} height={390} />
+          <div className="person-poses" role="group" aria-label="Xem động tác" hidden={near}>
             {POSES.map(([id, label]) => (
               <button key={id} type="button" aria-pressed={clip === id} onClick={() => setClip(id)}>
                 {label}

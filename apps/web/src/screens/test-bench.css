@@ -1,0 +1,117 @@
+.bench-open,
+.bench {
+  position: absolute;
+  left: 16px;
+  top: 66px;
+  z-index: 29;
+  border: 1.5px solid #d2c5af;
+  background: rgba(255, 252, 245, 0.98);
+  color: #2a2438;
+  box-shadow: 0 8px 22px rgba(42, 36, 56, 0.24);
+}
+.bench-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 13px;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.bench {
+  display: flex;
+  flex-direction: column;
+  width: min(316px, calc(100% - 32px));
+  bottom: 72px;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.bench header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 4px 14px;
+}
+.bench header button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.bench-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 0 8px 8px;
+}
+.bench-tabs button {
+  min-height: 34px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.bench-tabs button:hover {
+  background: #f1e8d8;
+}
+.bench-tabs button[aria-selected='true'] {
+  background: var(--primary);
+  color: #fff;
+}
+.bench > p {
+  margin: 0;
+  padding: 0 14px 8px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.bench-body {
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  overflow-y: auto;
+  padding: 2px 12px 14px;
+}
+.bench-body h4 {
+  margin: 0 0 7px;
+  font-size: 13px;
+}
+.bench-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.bench .pick-grid {
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+.bench .pick-card {
+  grid-template-rows: 64px auto;
+  padding: 4px 4px 7px;
+  font-size: 12px;
+}
+.bench .pick-picture img,
+.bench .pick-picture .is-item {
+  max-height: 62px;
+}
+.bench .person-pair {
+  grid-template-columns: 1fr;
+}
+.bench button:focus-visible,
+.bench-open:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 1px;
+}

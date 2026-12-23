@@ -51,6 +51,8 @@ describe('what the fishing button says', () => {
       for (const rod of Object.values(FISHING_RODS)) {
         const wins = follow(rarity, rod);
         if (rod.tier >= rank - 1) expect(wins, `${rarity} with ${rod.id}`).toBe(25);
+        // The first rod still lands what strays to the pier.
+        if (rarity === 'epic') expect(wins, `${rarity} with ${rod.id}`).toBe(25);
       }
     }
   });

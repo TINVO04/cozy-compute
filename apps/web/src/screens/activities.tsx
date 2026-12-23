@@ -166,6 +166,9 @@ export function shouldPull(
   return tension < (pulling ? LINE_TIGHT : LINE_SLACK);
 }
 
+/** Two tiers short still lands the fish by following the button; three hardly ever does. */
+export const isHopelessRod = (plan: TensionFightPlan): boolean => plan.fishRank - plan.rodTier >= 3;
+
 /** Space may go on to the next throw, but not when it is still being hammered from the last fight. */
 export function isFreshPress(nowMs: number, shownAt: number, lastPressAt: number): boolean {
   return nowMs - shownAt >= 600 && nowMs - lastPressAt >= 450;
@@ -722,7 +725,7 @@ export function FishingActivity() {
           townFishingController?.catchFailed();
           net.send('fishing:stop', {});
           play('error');
-          const weakRod = Boolean(p.tensionPlan?.isUnderpoweredRod);
+          const weakRod = Boolean(p.tensionPlan && isHopelessRod(p.tensionPlan));
           showResult({
             good: false,
             title: r.outcome === 'line_snapped' ? 'Đứt dây rồi' : 'Cá thoát mất rồi',
@@ -1323,7 +1326,7 @@ export function FishingActivity() {
               fishRef={progressFishRef}
               progressLabelRef={progressLabelRef}
               tensionRef={tensionBarFillRef}
-              weakRod={reeling.tensionPlan.isUnderpoweredRod}
+              weakRod={isHopelessRod(reeling.tensionPlan)}
               mythicName={reeling.isMythicEvent ? reeling.mythicSpeciesName : undefined}
             />
             <FishingMainButton

@@ -27,31 +27,16 @@ const WEAR: [string, (slots: readonly PersonSlot[]) => boolean][] = [
   ['Giày', (s) => s[0] === 'giay'],
 ];
 type Slider = (typeof FACE_SLIDERS)[number]['id'];
-const FACE: [string, [Slider, string, string][]][] = [
-  [
-    'Mắt',
-    [
-      ['eyeSize', 'Nhỏ', 'To'],
-      ['eyeGap', 'Gần', 'Xa'],
-      ['eyeTilt', 'Cụp', 'Xếch'],
-      ['eyeHeight', 'Thấp', 'Cao'],
-    ],
-  ],
-  [
-    'Mũi & miệng',
-    [
-      ['nose', 'Thấp', 'Cao'],
-      ['mouthWidth', 'Hẹp', 'Rộng'],
-      ['mouthHeight', 'Thấp', 'Cao'],
-    ],
-  ],
-  [
-    'Dáng mặt',
-    [
-      ['jaw', 'Thon', 'Vuông'],
-      ['chin', 'Ngắn', 'Dài'],
-    ],
-  ],
+const FACE: [Slider, string, string][] = [
+  ['eyeSize', 'Nhỏ', 'To'],
+  ['eyeGap', 'Gần', 'Xa'],
+  ['eyeTilt', 'Cụp', 'Xếch'],
+  ['eyeHeight', 'Thấp', 'Cao'],
+  ['nose', 'Thấp', 'Cao'],
+  ['jaw', 'Thon', 'Vuông'],
+  ['mouthWidth', 'Hẹp', 'Rộng'],
+  ['mouthHeight', 'Thấp', 'Cao'],
+  ['chin', 'Ngắn', 'Dài'],
 ];
 
 /** A picture to pick. The check mark keeps the choice clear without relying on colour. */
@@ -164,30 +149,25 @@ export function PersonFaceTab({ look, onChange }: Editing) {
   return (
     <div className="person-editor">
       <Tint what="eyes" label="Màu mắt" look={look} onChange={onChange} />
-      {FACE.map(([group, sliders]) => (
-        <section key={group} role="group" aria-label={group}>
-          <h4>{group}</h4>
-          <div className="person-face">
-            {sliders.map(([id, low, high]) => (
-              <label key={id}>
-                {FACE_SLIDERS.find((f) => f.id === id)!.name}
-                <input
-                  type="range"
-                  min={-1}
-                  max={1}
-                  step={0.1}
-                  value={look.face[id]}
-                  onChange={(e) => shape({ ...look.face, [id]: Number(e.target.value) })}
-                />
-                <span aria-hidden="true">
-                  <i>{low}</i>
-                  <i>{high}</i>
-                </span>
-              </label>
-            ))}
-          </div>
-        </section>
-      ))}
+      <div className="person-face" role="group" aria-label="Nét mặt">
+        {FACE.map(([id, low, high]) => (
+          <label key={id}>
+            {FACE_SLIDERS.find((f) => f.id === id)!.name}
+            <span>
+              <i aria-hidden="true">{low}</i>
+              <input
+                type="range"
+                min={-1}
+                max={1}
+                step={0.1}
+                value={look.face[id]}
+                onChange={(e) => shape({ ...look.face, [id]: Number(e.target.value) })}
+              />
+              <i aria-hidden="true">{high}</i>
+            </span>
+          </label>
+        ))}
+      </div>
       <div className="person-row">
         <button
           type="button"

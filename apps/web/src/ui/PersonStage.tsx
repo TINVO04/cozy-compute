@@ -52,19 +52,22 @@ export function PersonStage({
         scene.current = { add: (p) => void stage.add(p.root) };
         if (person.current) stage.add(person.current.root);
         let last = performance.now();
+        // The view glides to the face, or closer to somebody sitting on the ground.
+        let view: [number, number] | null = null;
         const tick = (now: number) => {
           const p = person.current;
           if (p) {
             p.root.rotation.y = yaw.current;
             p.outline(1.1 / height);
             p.update(Math.min(0.05, (now - last) / 1000));
-            const aspect = width / height;
-            renderer.render(
-              stage,
-              latest.current.near
-                ? anime.animeCamera(aspect, 0.74, p.eyeLevel + 0.02)
-                : anime.animeCamera(aspect, 1.95, 0.84),
-            );
+            const to: [number, number] = latest.current.near
+              ? [0.74, p.eyeLevel + 0.02]
+              : latest.current.clip === 'ground'
+                ? [1.5, 0.6]
+                : [1.95, 0.84];
+            const k = Math.min(1, (now - last) / 140);
+            view = view ? [view[0] + (to[0] - view[0]) * k, view[1] + (to[1] - view[1]) * k] : to;
+            renderer.render(stage, anime.animeCamera(width / height, ...view));
           }
           last = now;
           raf = requestAnimationFrame(tick);

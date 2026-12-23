@@ -160,6 +160,11 @@ export function strikeNow(blow: Blow): void {
   activeWorldScene?.strike(blow);
 }
 
+/** Sends the player walking to a spot, as a right click there would. */
+export function walkTo(to: Point): void {
+  activeWorldScene?.walkTo(to);
+}
+
 export function setLocalAppearance(a: Appearance) {
   activeWorldScene?.setSelfAppearance(a);
 }
@@ -439,6 +444,15 @@ export abstract class WorldScene extends Phaser.Scene {
     this.events.once('destroy', teardown);
     this.scale.on('resize', onResize);
     this.fitCamera();
+  }
+
+  walkTo(to: Point) {
+    const at = this.getSelfPosition();
+    if (at) this.clickToMove.setTarget(at, to, this.getLayerWorldConfig());
+  }
+
+  toggleSitting() {
+    this.layer?.toggleSelfSitting();
   }
 
   setSelfHeldFish(heldFish: { speciesId: string; sizeCm: number } | null) {

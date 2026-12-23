@@ -36,7 +36,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { MartialHud } from './panels/MartialHud';
 import { GameCanvas } from '../game/GameCanvas';
@@ -89,6 +89,7 @@ import { CaveHud } from './panels/CaveHud';
 import { PoopMeter } from './hud/PoopMeter';
 import { DNTU_HORROR_ROUTE, DNTU_TOUR_ROUTE, VIETPRODEV_TOUR_ROUTE } from '../tour/tour-bridge';
 import { FightBar } from '../components/FightBar';
+import { ShortcutHelp } from '../components/ShortcutHelp';
 import { LandscapeGuard } from '../components/mobile/LandscapeGuard';
 import { MobileQuickMenu } from '../components/mobile/MobileQuickMenu';
 import { Button, CoinIcon, ConfirmDialog, Spinner, toastError } from '../ui/primitives';
@@ -106,6 +107,9 @@ const EMOTES = [
   ['angry', '💢', 'Tức giận'],
   ['thumbs', '👍', 'Tuyệt vời'],
 ] as const;
+
+// Left out of normal builds altogether.
+const TestBench = import.meta.env.VITE_TEST_TOOLS ? lazy(() => import('./TestBench')) : null;
 
 export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const qc = useQueryClient();
@@ -295,6 +299,11 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
           {!isHorror ? <InteriorVenueHud /> : null}
           {!isHorror && room.kind === 'showroom' ? <ShowroomHud /> : null}
           {!isHorror && activity === 'fishing' ? <FishingActivity /> : null}
+          {TestBench && !isHorror ? (
+            <Suspense fallback={null}>
+              <TestBench me={me} />
+            </Suspense>
+          ) : null}
           {!isHorror && activity === 'cafe' ? <CafeActivity /> : null}
           <ConnectionOverlay />
           {!isHorror && room.kind === 'apartment' && room.ownerId === me.id ? <ApartmentEditor /> : null}
@@ -766,7 +775,7 @@ const ZONE_ACTIONS: Partial<Record<ZoneId, { cta: string; hint: string }>> = {
   martial: { cta: 'Vào Đại hội Võ thuật', hint: 'Học chiêu, luyện kiếm và tỷ thí cùng người chơi' },
   pier: {
     cta: 'Lên thuyền / Thả cần',
-    hint: 'Bến nhỏ có cá thường · Đi thuyền ra sông để câu cá hiếm, giá trị hơn',
+    hint: 'Bến nhỏ có cá thường, lâu lâu gặp cá mạnh · Đi thuyền ra sông để câu cá hiếm',
   },
   vehicle_shop: {
     cta: 'Vào phòng trưng bày',
@@ -1102,7 +1111,7 @@ function WorldHud({
                   {zone === 'pier' && room.kind === 'town'
                     ? me.appearance.boat
                       ? 'Thả cần ngay bến nhỏ, hoặc lái thuyền ra Sông Đồng Nai săn cá hiếm.'
-                      : 'Bến nhỏ có cá thường. Ghé Tiệm Bác Ba sắm thuyền để ra sông săn cá quý.'
+                      : 'Bến nhỏ có cá thường, lâu lâu gặp cá mạnh. Muốn săn cá quý thì sắm thuyền ở Tiệm Bác Ba.'
                     : action.hint}
                 </span>
               </div>
@@ -1320,126 +1329,36 @@ function WorldHud({
               <Keyboard size={16} aria-hidden="true" />
               <span className="help-toggle-label">Phím tắt</span>
             </button>
-            {helpOpen ? (
-              <div className="help-popover" role="region" aria-label="Danh sách phím tắt">
-                {isFarmRoomKind(room.kind) ? (
-                  <>
-                    <div className="help-popover-row">
-                      <span className="help-group">
-                        <span className="kbd">W</span>
-                        <span className="kbd">A</span>
-                        <span className="kbd">S</span>
-                        <span className="kbd">D</span>
-                      </span>
-                      <span>Di chuyển (hoặc bấm chuột trái vào ruộng để tự đi tới)</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">1–4</span>
-                      <span>Xem · Cuốc · Bình tưới · Liềm</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">5–8</span>
-                      <span>Hạt giống (nhấp lại/chuột phải để đổi)</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">9</span>
-                      <span>Phân bón (nhấn lại đổi loại)</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">E</span>
-                      <span>Tương tác ô đất / thú / công trình / múc nước giếng</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">T</span>
-                      <span>Lên / Xuống Máy Cày (Space để quét hàng/luống)</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">M</span>
-                      <span>Mở Bản đồ thu nhỏ Nông Trại &amp; Thung Lũng</span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="help-popover-row">
-                      <span className="help-group">
-                        <span className="kbd">W</span>
-                        <span className="kbd">A</span>
-                        <span className="kbd">S</span>
-                        <span className="kbd">D</span>
-                      </span>
-                      <span>Di chuyển</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">Chuột phải</span>
-                      <span>Nhấp để đi / giữ để lái hướng</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">E</span>
-                      <span>Tương tác điểm đến</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">F</span>
-                      <span>Cất đồ đang cầm</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">B</span>
-                      <span>Mở Balo cá nhân</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">Q</span>
-                      <span>Biểu cảm nhanh</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">Enter</span>
-                      <span>Gửi tin trò chuyện</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">Cuộn</span>
-                      <span>Phóng to / thu nhỏ map</span>
-                    </div>
-                  </>
-                )}
-              </div>
-            ) : null}
+            {helpOpen ? <ShortcutHelp /> : null}
           </div>
         ) : null}
       </div>
 
-      {!isFarmRoomKind(room.kind) && room.kind !== 'cave' ? (
+      {!isFarmRoomKind(room.kind) && room.kind !== 'cave' && !activity ? (
         <div className="help-card" aria-hidden="true">
-          <div className="help-group">
-            <span className="kbd">W</span>
-            <span className="kbd">A</span>
-            <span className="kbd">S</span>
-            <span className="kbd">D</span>
-            <span className="kbd">Chuột phải</span>
-            <span>di chuyển</span>
-          </div>
-          <div className="help-sep" />
-          <div className="help-group">
-            <span className="kbd">E</span>
-            <span>{eActionLabel}</span>
-          </div>
-          <div className="help-sep" />
-          <div className="help-group">
-            <span className="kbd">F</span>
-            <span>cất đồ</span>
-          </div>
-          <div className="help-sep" />
-          <div className="help-group">
-            <span className="kbd">B</span>
-            <span>balo</span>
-          </div>
-          <div className="help-sep" />
-          <div className="help-group">
-            <span className="kbd">Enter</span>
-            <span>trò chuyện</span>
-          </div>
-          <div className="help-sep" />
-          <div className="help-group">
-            <span className="kbd">Cuộn</span>
-            <span>zoom</span>
-          </div>
+          {(
+            [
+              [['W', 'A', 'S', 'D'], 'di chuyển'],
+              [['E'], eActionLabel],
+              ...(room.kind === 'town' ? [[['V'], 'xe']] : []),
+              ...(room.kind === 'ocean' ? [] : [[['J'], 'đánh']]),
+              [['F'], 'cất đồ'],
+              [['B'], 'balo'],
+              [['Enter'], 'trò chuyện'],
+            ] as [string[], string][]
+          ).map(([keys, does], i) => (
+            <Fragment key={does}>
+              {i ? <div className="help-sep" /> : null}
+              <div className="help-group">
+                {keys.map((k) => (
+                  <span key={k} className="kbd">
+                    {k}
+                  </span>
+                ))}
+                <span>{does}</span>
+              </div>
+            </Fragment>
+          ))}
         </div>
       ) : null}
     </>

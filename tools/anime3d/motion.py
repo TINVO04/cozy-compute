@@ -273,11 +273,17 @@ def guard_pose(rig, q, t):
     hold_rod(rig, q, move, [-1, 1 + .03 * w, .9], [-.10, rig.at['chest'][1] - .10 + .006 * w, .23], .10); return move
 
 
-def fists_pose(rig, q, t):
-    """Bare-handed guard: weight low, both fists in front of the chin, eyes ahead."""
-    w = wave(t); move = standing(rig, q, .22, .22, .03 + .006 * w, .07); q['chest'] = turn_about('y', -.22); q['head'] = mul(turn_about('y', .2), turn_about('x', -.05)); fist(q); high = rig.at['chest'][1]
-    for side, s, up, ahead in (('left', 1, .17, .27), ('right', -1, .13, .17)): rig.reach(q, move, side, [s * .11, high + up + .008 * w, ahead], [s * .8, -1, -.2], [-s * .35, 1, .1], [-s * .35, .35, 1])
-    return move
+def fists_pose(punch):
+    """Bare-handed guard: the stance the punches start from, straighter and with the fists below the chin, so the face shows."""
+    _, moves, start = punch; first = {b: v[0] for b, v in start.items()}
+    def pose(rig, q, t):
+        w = wave(t); q.update(first); R, _ = rig.world(q, moves[0]); grip = {side: R[side + 'Hand'] for side in ('left', 'right')}
+        for b, k in (('spine', .4), ('chest', .6), ('upperChest', .6), ('neck', .4), ('head', .3)): q[b] = mix(IDENTITY[None], q[b][None], 1 - k)[0]
+        q['spine'] = mul(turn_about('x', .24), q['spine']); q['chest'] = mul(q['chest'], turn_about('x', .012 * w)); high = rig.at['chest'][1] + moves[0][1] * rig.high
+        for side, target, pole in (('left', [.10, .15, .29], [.5, -1, -.1]), ('right', [-.11, .17, .19], [-.6, -1, -.1])):
+            rig.reach(q, moves[0], side, np.array(target) + [0, high + .006 * w, 0], pole, [0, 0, 1], [0, 1, 0]); R, _ = rig.world(q, moves[0]); q[side + 'Hand'] = mul(inv(R[side + 'LowerArm']), grip[side])
+        return moves[0]
+    return pose
 
 
 def lift_pose(rig, q, t):
@@ -398,7 +404,7 @@ def main(one, two, gaits, bodies, out):
         for name, clip in {
             'fish_ready': drawn(rig, 2, rod_pose(up=.95)), 'fish_cast': drawn(rig, 1, cast_pose), 'fish_hold': drawn(rig, 2, rod_pose()), 'fish_nibble': drawn(rig, .5, nibble_pose),
             'fish_fight': drawn(rig, .9, rod_pose(-.16, 1.5, .10, -.22)), 'fish_reel': drawn(rig, .6, rod_pose(-.10, 1.2, .03, -.16, .075)),
-            'fish_bite': drawn(rig, .6, bite_pose), 'fish_strike': drawn(rig, .5, strike_pose), 'fish_land': drawn(rig, .7, land_pose), 'fish_miss': drawn(rig, 1, miss_pose), 'fists': drawn(rig, 1.6, fists_pose), 'guard': drawn(rig, 1.7, guard_pose),
+            'fish_bite': drawn(rig, .6, bite_pose), 'fish_strike': drawn(rig, .5, strike_pose), 'fish_land': drawn(rig, .7, land_pose), 'fish_miss': drawn(rig, 1, miss_pose), 'fists': drawn(rig, 1.6, fists_pose(clips['jab'])), 'guard': drawn(rig, 1.7, guard_pose),
             'lift': drawn(rig, 2, lift_pose), 'idle': drawn(rig, 2.5, idle_pose(.055, .10, .03) if build == 'nu' else idle_pose(.095, .05, .13)), 'ground': drawn(rig, 2.5, ground_pose(.10) if build == 'nu' else crossed_pose), 'squat': drawn(rig, 1.2, squat_pose if build == 'nam' else lambda *a: squat_pose(*a, (.02, .38, 1.), (.02, -1, -.42))), 'ride': drawn(rig, .25, ride_pose((-.07, -.16, 1), (.05, -1, -.22)) if build == 'nu' else ride_pose((.30, -.42, 1), (-.10, -1, -.40))),
         }.items(): clips[f'{name}@{build}'] = clip
     result = {}

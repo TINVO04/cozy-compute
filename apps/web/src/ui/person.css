@@ -29,24 +29,11 @@
   color: rgba(40, 33, 54, 0.72);
   font-size: 12px;
 }
-.person-street {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: grid;
-  justify-items: center;
-  padding: 2px 4px 6px;
-  border: 1.5px solid var(--line);
-  border-radius: 12px;
-  background: rgba(255, 253, 250, 0.8);
-  color: var(--ink);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
+.person-card.is-near {
+  background: #f3ead9;
 }
-.person-street > div {
-  pointer-events: none;
+.person-poses[hidden] {
+  display: none;
 }
 .person-poses {
   display: flex;
@@ -166,8 +153,8 @@
   color: #fff;
 }
 .person-swatch {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: 2px solid var(--surface);
   border-radius: 50%;
@@ -179,8 +166,8 @@
 }
 .pick-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+  gap: 9px;
 }
 .pick-card {
   position: relative;
@@ -237,28 +224,30 @@
 }
 .person-face {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 12px 22px;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 14px 26px;
 }
 .person-face label {
   display: grid;
+  gap: 2px;
   font-size: 13px;
   font-weight: 600;
 }
-.person-face input {
-  width: 100%;
-  min-height: 28px;
-  accent-color: var(--primary);
-}
-.person-face span {
-  display: flex;
-  justify-content: space-between;
-  margin-top: -3px;
-  opacity: 0.75;
+.person-face label > span {
+  display: grid;
+  grid-template-columns: 34px 1fr 42px;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   font-weight: 500;
 }
+.person-face input {
+  width: 100%;
+  min-height: 30px;
+  accent-color: var(--primary);
+}
 .person-face i {
+  color: rgba(40, 33, 54, 0.75);
   font-style: normal;
 }
 .person-room button:focus-visible,

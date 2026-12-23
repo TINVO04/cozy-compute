@@ -544,6 +544,12 @@ export function autoSolveTensionPlan(plan: TensionFightPlan): TensionTelemetryPa
   return { holdIntervals, durationMs: state.elapsedMs };
 }
 
+/** How often one of the river's fighters strays up to the town pier. Better rods do not change it. */
+export const POND_STRONG_CHANCE = 0.06;
+/** Epic freshwater fish: strong enough to put up a fight, never beyond the first rod. */
+export const pondStrongFish = (): FishSpecies[] =>
+  FISH.filter((species) => species.habitat === 'freshwater' && species.rarity === 'epic');
+
 /** Location is resolved by the server; better rods never unlock river fish at the town pond. */
 export function fishingGround(zone: OceanZoneId | 'town_pond') {
   const deep = zone === 'abyssal_trench';

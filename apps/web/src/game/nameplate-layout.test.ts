@@ -19,8 +19,10 @@ describe('nameplate', () => {
 
   it('lays every fish in the hands, whatever its size', () => {
     for (const build of ['nu', 'nam'] as const) {
-      const belly = (height: number) => heldFishY(build, height) + height * 0.32;
-      expect(belly(12)).toBeCloseTo(belly(80));
+      // How far the picture reaches below the top of the fish's own hold: never down over the face.
+      const lowest = (height: number) => heldFishY(build, height) + height / 2;
+      expect(lowest(120)).toBeCloseTo(lowest(40));
+      expect(lowest(12)).toBeLessThanOrEqual(lowest(40));
     }
   });
 });

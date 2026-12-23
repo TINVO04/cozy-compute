@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { fishingGround } from './fishing.js';
+import {
+  autoSolveTensionPlan,
+  createTensionFightPlan,
+  fishingGround,
+  pondStrongFish,
+  simulateTensionFight,
+} from './fishing.js';
 import { oceanZoneAt, OCEAN_SPAWN } from './map.js';
 
 describe('fishing grounds', () => {
@@ -7,6 +13,16 @@ describe('fishing grounds', () => {
     const { fish } = fishingGround('town_pond');
     expect(fish.length).toBeGreaterThan(0);
     expect(fish.every((f) => f.rarity === 'common' && f.habitat === 'freshwater')).toBe(true);
+  });
+  it('lets only fish that the first rod can land stray to the pier', () => {
+    const strong = pondStrongFish();
+    expect(strong.length).toBeGreaterThan(0);
+    for (const fish of strong) {
+      const plan = createTensionFightPlan({ seed: 7, fish });
+      expect(plan.requiresMinigame).toBe(true);
+      expect(plan.isUnderpoweredRod && plan.fishRank > 3).toBe(false);
+      expect(simulateTensionFight(plan, autoSolveTensionPlan(plan)).outcome).toBe('caught');
+    }
   });
   it('makes river catches more valuable and reserves top tiers for deep water', () => {
     const pond = fishingGround('town_pond').fish;

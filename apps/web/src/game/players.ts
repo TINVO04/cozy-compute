@@ -11,13 +11,11 @@ import {
   poopChannelProgress,
   soiledSpeed,
   type PoopInterruptReason,
-  hexToRgbNumber,
   normalizeBoatId,
   type ActiveTractorTier,
   normalizeSwordId,
   isAnglerPose,
   isPersonAct,
-  PERSON_COLORS,
   personKey,
   personOf,
   SWORDS,
@@ -714,8 +712,6 @@ export class Avatar {
     const targetW = Math.max(32, Math.min(128, Math.round(24 + Math.pow(sizeCm, 0.64) * 1.45)));
     const targetH = Math.round(targetW * aspect);
 
-    const isGiant = sizeCm > 120;
-
     if (!this.heldFishContainer) {
       this.heldFishContainer = this.scene.add.container(0, 0);
       this.container.add(this.heldFishContainer);
@@ -1250,26 +1246,8 @@ export class Avatar {
       }
     }
 
-    if (isGiant) {
-      // Cá lớn (>120cm): Vác lên vai ngang
-      this.heldFishBaseY = -48;
-      this.heldFishSprite.setPosition(0, 0);
-      this.heldFishContainer.setY(this.heldFishBaseY + this.boatSeatOffsetY);
-      // Bàn tay màu da đặt ôm lên thân cá phía trên vai
-      const handGfx = this.scene.add.graphics();
-      const { skin } = this.person.colors;
-      handGfx.fillStyle(hexToRgbNumber(skin === null ? '#fbe3d5' : PERSON_COLORS.skin[skin]!), 1);
-      handGfx.fillRect(-2, 0, 4, 3);
-      handGfx.lineStyle(1, 0x1e293b, 0.45);
-      handGfx.strokeRect(-2, 0, 4, 3);
-      this.heldFishContainer.add(handGfx);
-
-      this.baseLabelY = trophyLabelY(this.heldFishBaseY, targetH);
-      this.placeLabel();
-    } else {
-      // Cá bé & vừa (<=120cm): Tư thế cúp — hai tay nâng cá LÊN CAO trên đầu.
-      this.applyOverheadTrophyPose(targetW, targetH);
-    }
+    // Whatever the size, both hands hold it overhead, so it never hides who caught it.
+    this.applyOverheadTrophyPose(targetW, targetH);
 
     this.updateHeldFishFacing();
   }
@@ -1294,8 +1272,8 @@ export class Avatar {
   /** True while the avatar should hold the overhead trophy pose for a raised fish. */
   private holdsOverheadTrophy(): boolean {
     const held = this.heldFish ?? this.appearance.heldFish;
-    // Giants ride the shoulder (their own pose); fishing owns the sprite before any fish does.
-    return Boolean(held && held.sizeCm <= 120 && !this.isFishing && !this.appearance.isFishing);
+    // Fishing owns the sprite before any fish does.
+    return Boolean(held && !this.isFishing && !this.appearance.isFishing);
   }
 
   updateHeldFishFacing() {
@@ -1308,8 +1286,7 @@ export class Avatar {
     }
 
     if (this.heldFishContainer) {
-      const isGiant = (this.appearance.heldFish?.sizeCm ?? 0) > 120;
-      if (this.dir === 3 && !isGiant) {
+      if (this.dir === 3) {
         this.container.sendToBack(this.heldFishContainer);
         this.container.sendToBack(this.shadow);
       } else {

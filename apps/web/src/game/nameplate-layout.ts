@@ -13,9 +13,9 @@ export const NAMEPLATE_GAP = 6;
 export const STATUS_GAP = 13;
 /** Container-local Y of the raised palms; the man reaches a little higher. */
 const PALMS_UP_Y = { nu: -64, nam: -69 } as const;
-/** Centre of a fish of `height` pixels lying in both raised hands, its belly in the palms and the fins hanging past them. */
+/** Centre of a fish of `height` pixels lying in both raised hands, its belly in the palms and only its fins past them. */
 export const heldFishY = (build: keyof typeof PALMS_UP_Y, height: number): number =>
-  PALMS_UP_Y[build] + 3 - height * 0.32;
+  PALMS_UP_Y[build] + 3 - Math.max(height * 0.32, height / 2 - 4);
 /** Clearance between the top of an overhead fish (its aura/sparkles included) and the nameplate. */
 export const TROPHY_GAP = 8;
 
