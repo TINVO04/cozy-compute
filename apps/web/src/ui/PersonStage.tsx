@@ -44,7 +44,8 @@ export function PersonStage({
       .then(([THREE, anime]) => {
         if (gone || !canvas.current) return;
         const renderer = new THREE.WebGLRenderer({ canvas: canvas.current, antialias: true, alpha: true });
-        renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+        // Drawn larger than shown, so thin lines stay whole.
+        renderer.setPixelRatio(Math.max(2, Math.min(3, window.devicePixelRatio || 1)));
         renderer.setSize(width, height, false);
         const stage = new THREE.Scene();
         stage.add(anime.animeLights());
@@ -55,6 +56,7 @@ export function PersonStage({
           const p = person.current;
           if (p) {
             p.root.rotation.y = yaw.current;
+            p.outline(1.1 / height);
             p.update(Math.min(0.05, (now - last) / 1000));
             const aspect = width / height;
             renderer.render(

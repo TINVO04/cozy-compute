@@ -253,6 +253,9 @@ type Toon = THREE.Material & {
   parametricRimColorFactor?: THREE.Color;
   map: THREE.Texture | null;
   shadeMultiplyTexture?: THREE.Texture | null;
+  isOutline?: boolean;
+  outlineWidthMode?: string;
+  outlineWidthFactor?: number;
 };
 const PAINTED: Record<PersonTint, RegExp> = { hair: /HAIR|FaceBrow/, skin: /SKIN/, eyes: /EyeIris/ };
 const PAINTS: Record<PersonTint, (d: Uint8ClampedArray, tone: number[]) => void> = {
@@ -352,6 +355,8 @@ export interface Anime3D {
   tint(what: PersonTint, hex: string | null): void;
   shapeFace(face: FaceShape): void;
   headScale(factor: number): void;
+  /** Draws the ink line as this share of the picture's height, whatever the zoom, so it never breaks into dots. */
+  outline(share: number): void;
   dispose(): void;
 }
 
@@ -575,6 +580,16 @@ export async function loadAnime3D({
       if (since > 0.16) nextBlink = clock + 2 + Math.random() * 3;
       advance(seconds);
     },
+    outline(share) {
+      for (const vrm of layers)
+        for (const mesh of meshesOf(vrm))
+          for (const m of [mesh.material].flat() as Toon[]) {
+            if (!m.isOutline || !m.outlineWidthFactor) continue;
+            m.outlineWidthMode = 'screenCoordinates';
+            // The material multiplies by the distance to the camera and half the picture's height.
+            m.outlineWidthFactor = (share * 2) / CAMERA_AWAY;
+          }
+    },
     tint(what, hex) {
       const rgb = hex && [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
       const done = new Map<THREE.Texture, THREE.Texture>();
@@ -639,11 +654,12 @@ export async function loadAnime3D({
   };
 }
 
+const CAMERA_AWAY = 10;
 /** The camera every sprite of the game is seen through: straight on, very slightly from above. Heights in metres. */
 export function animeCamera(aspect: number, height = 2, middle = height * 0.45): THREE.OrthographicCamera {
   const w = (height * aspect) / 2;
   const cam = new THREE.OrthographicCamera(-w, w, height / 2, -height / 2, 0.1, 50);
-  cam.position.set(0, middle + Math.sin(0.12) * 10, Math.cos(0.12) * 10);
+  cam.position.set(0, middle + Math.sin(0.12) * CAMERA_AWAY, Math.cos(0.12) * CAMERA_AWAY);
   cam.lookAt(0, middle, 0);
   return cam;
 }

@@ -7,7 +7,7 @@ const PADDLE_TEX_KEY = 'tex:boat-paddle-double';
 const OAR_TEX_KEY = 'tex:boat-oar-wood';
 
 /** Height of the shaft across the lap, from the sprite's anchor. */
-const LAP_Y = 24;
+const LAP_Y = 28;
 
 /** An oar sprite, whose origin (0.35) is pinned to the brass oarlock collar. */
 export interface OarPose {

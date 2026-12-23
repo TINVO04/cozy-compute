@@ -12,10 +12,10 @@ import type { Anime3D, AnimeClip } from './anime3d';
 import { propKey, type PersonProp } from './person-prop-key';
 import type * as Props from './person-props';
 
-/** World pixels per metre: a 1.65 m person stands 56 px tall, like everyone the town was built for. */
-export const PERSON_SCALE = 33;
+/** World pixels per metre: a 1.65 m person stands 67 px tall. */
+export const PERSON_SCALE = 40;
 /** Height of the sprite's anchor above the ground, in world pixels. */
-export const PERSON_ANCHOR = 40;
+export const PERSON_ANCHOR = 48;
 export type PersonDir = 0 | 1 | 2 | 3;
 
 interface Frame {
@@ -24,9 +24,9 @@ interface Frame {
   /** Row of the ground, from the top. */
   ground: number;
 }
-const BODY: Frame = { w: 64, h: 80, ground: 73 };
+const BODY: Frame = { w: 78, h: 98, ground: 89 };
 /** Room for a drawn blade or a rod. */
-const REACH: Frame = { w: 136, h: 132, ground: 96 };
+const REACH: Frame = { w: 166, h: 160, ground: 117 };
 
 export interface ClipSheet {
   frame: Frame;
@@ -46,11 +46,11 @@ export const CLIP_SHEETS: Record<Exclude<AnimeClip, 'water' | 'chop'>, ClipSheet
   ground: { frame: BODY, count: 4, seconds: 2.5, loop: true },
   squat: { frame: BODY, count: 4, seconds: 1.2, loop: true },
   ride: { frame: BODY, count: 1, seconds: 1, loop: true },
-  lift: { frame: { ...BODY, h: 96, ground: 89 }, count: 4, seconds: 2, loop: true },
-  lift_walk: { frame: { ...BODY, h: 96, ground: 89 }, count: 8, seconds: 0.72, loop: true },
-  lift_run: { frame: { ...BODY, h: 96, ground: 89 }, count: 8, seconds: 0.54, loop: true },
+  lift: { frame: { ...BODY, h: 117, ground: 108 }, count: 4, seconds: 2, loop: true },
+  lift_walk: { frame: { ...BODY, h: 117, ground: 108 }, count: 8, seconds: 0.72, loop: true },
+  lift_run: { frame: { ...BODY, h: 117, ground: 108 }, count: 8, seconds: 0.54, loop: true },
   talk: { frame: BODY, count: 8, seconds: 2.9, loop: true },
-  cheer: { frame: { ...BODY, w: 80, h: 92, ground: 85 }, count: 10, seconds: 1, loop: true },
+  cheer: { frame: { ...BODY, w: 98, h: 112, ground: 103 }, count: 10, seconds: 1, loop: true },
   guard: { frame: REACH, count: 6, seconds: 1.7, loop: true },
   slash1: { frame: REACH, count: 8, seconds: 0.36, loop: false, from: 'guard' },
   slash2: { frame: REACH, count: 8, seconds: 0.4, loop: false, from: 'guard' },
@@ -101,6 +101,10 @@ const queue: Job[] = [];
 let working = false;
 /** Ready sheets nobody shows are kept for whoever walks back in, up to this many dots (about 100 MB). */
 const MAX_IDLE_DOTS = 25_000_000;
+/** Dots drawn per world pixel before shrinking to the sheet's own size, which is what keeps thin lines whole. */
+const FINE = 6;
+/** Thickness of the ink line, in world pixels. */
+const INK = 0.45;
 /** People kept loaded: about 5 MB each. */
 const MAX_PEOPLE = 16;
 /** Pictures per row, so no sheet grows wider than an old phone can hold. */
@@ -194,7 +198,9 @@ class Studio {
   private readonly scene: THREE.Scene;
   /** The last people drawn, kept posed and ready for their next clip. */
   private readonly people = new Map<string, Anime3D>();
-  /** A small copy of the sheet, only to see where anything was drawn. */
+  /** All pictures of the sheet at their final size, before the empty border is cut off. */
+  private readonly page = document.createElement('canvas').getContext('2d')!;
+  /** A small copy of the page, only to see where anything was drawn. */
   private readonly look = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
 
   constructor(
@@ -202,7 +208,7 @@ class Studio {
     private readonly anime: typeof Anime,
     private readonly props: typeof Props,
   ) {
-    this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.autoClear = false;
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.setScissorTest(true);
@@ -249,12 +255,16 @@ class Studio {
     this.scene.add(p.root);
     try {
       const [w, h] = [frame.w * res, frame.h * res];
-      this.renderer.setPixelRatio(1);
+      const [bigW, bigH] = [frame.w * FINE, frame.h * FINE];
       const rows = Math.ceil((count * 4) / COLUMNS);
-      this.renderer.setSize(COLUMNS * w, rows * h, false);
-      this.renderer.setScissor(0, 0, COLUMNS * w, rows * h);
-      this.renderer.setViewport(0, 0, COLUMNS * w, rows * h);
-      this.renderer.clear();
+      const { page } = this;
+      page.canvas.width = COLUMNS * w;
+      page.canvas.height = rows * h;
+      page.imageSmoothingQuality = 'high';
+      // The four facings of one moment share the drawing surface, two by two.
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(2 * bigW, 2 * bigH, false);
+      p.outline(INK / frame.h);
       const height = frame.h / PERSON_SCALE;
       const camera = this.anime.animeCamera(
         frame.w / frame.h,
@@ -282,13 +292,14 @@ class Studio {
           const parts = Math.max(1, Math.round(gap * 60));
           for (let k = 0; k < parts; k++) p.step(gap / parts);
         }
+        this.renderer.setScissor(0, 0, 2 * bigW, 2 * bigH);
+        this.renderer.clear();
         this.anime.ANIME_YAW.forEach((yaw, dir) => {
           p.root.rotation.y = yaw;
           p.root.updateMatrixWorld(true);
-          const n = dir * count + i;
-          const at = [(n % COLUMNS) * w, (rows - 1 - Math.floor(n / COLUMNS)) * h] as const;
-          this.renderer.setViewport(...at, w, h);
-          this.renderer.setScissor(...at, w, h);
+          const at = [(dir % 2) * bigW, dir < 2 ? bigH : 0] as const;
+          this.renderer.setViewport(...at, bigW, bigH);
+          this.renderer.setScissor(...at, bigW, bigH);
           this.renderer.render(this.scene, camera);
           if (rod) {
             tip.set(0, this.props.ROD_LENGTH, 0).applyMatrix4(rod.matrixWorld).project(camera);
@@ -299,6 +310,12 @@ class Studio {
           }
         });
         p.root.rotation.y = 0;
+        for (let dir = 0; dir < 4; dir++) {
+          const n = dir * count + i;
+          const [x, y] = [(dir % 2) * bigW, dir < 2 ? 0 : bigH];
+          const to = [(n % COLUMNS) * w, Math.floor(n / COLUMNS) * h] as const;
+          page.drawImage(this.renderer.domElement, x, y, bigW, bigH, ...to, w, h);
+        }
         // Give the game its turn before a picture would cost it a frame.
         if (performance.now() - since > 6) {
           await breathe();
@@ -315,11 +332,11 @@ class Studio {
 
   /** Copies the pictures into the sheet without the empty border they all share. */
   private cut(sheet: Sheet, frame: Frame, pictures: number, rows: number): void {
-    const { look, renderer } = this;
+    const { look, page } = this;
     const [W, H] = [COLUMNS * frame.w, rows * frame.h];
     look.canvas.width = W;
     look.canvas.height = H;
-    look.drawImage(renderer.domElement, 0, 0, W, H);
+    look.drawImage(page.canvas, 0, 0, W, H);
     const { data } = look.getImageData(0, 0, W, H);
     let [x0, y0, x1, y1] = [frame.w, frame.h, 0, 0];
     for (let y = 0; y < H; y++)
@@ -344,7 +361,7 @@ class Studio {
     for (let n = 0; n < pictures; n++) {
       const [i, j] = [n % COLUMNS, Math.floor(n / COLUMNS)];
       const [sx, sy] = [(i * frame.w + x) * res, (j * frame.h + y) * res];
-      to.drawImage(renderer.domElement, sx, sy, w, h, i * w, j * h, w, h);
+      to.drawImage(page.canvas, sx, sy, w, h, i * w, j * h, w, h);
     }
     sheet.cell = cell;
   }

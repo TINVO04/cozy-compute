@@ -322,16 +322,16 @@ function ensureSilhouette(scene: Phaser.Scene): string {
   const key = 'person:waiting';
   if (scene.textures?.exists(key) || typeof document === 'undefined') return key;
   const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 80;
+  canvas.width = 78;
+  canvas.height = 98;
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.fillStyle = 'rgba(42, 36, 56, 0.28)';
     ctx.beginPath();
-    ctx.ellipse(32, 27, 7, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(39, 35, 8.5, 10, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.roundRect?.(24, 36, 16, 40, 7);
+    ctx.roundRect?.(29, 45, 20, 49, 8);
     ctx.fill();
   }
   scene.textures?.addCanvas(key, canvas);
@@ -2197,7 +2197,7 @@ export class Avatar {
 
   private wantedRes(clip: PersonClip): number {
     const zoom = this.scene.cameras?.main?.zoom ?? 1;
-    const small = CLIP_SHEETS[clip].frame.w <= 80;
+    const small = CLIP_SHEETS[clip].frame.w < 100;
     return zoom > RES.closeFrom && (this.isSelf || small) ? RES.close : RES.usual;
   }
 
@@ -2249,7 +2249,7 @@ export class Avatar {
     if (!this.sheet) return;
     const { frame } = CLIP_SHEETS[this.sheet.clip];
     const { res, cell } = this.sheet;
-    this.sprite.setCrop(0, 0, cell.w * res, (frame.ground - PERSON_ANCHOR + 15 - cell.y) * res);
+    this.sprite.setCrop(0, 0, cell.w * res, (frame.ground - PERSON_ANCHOR + 17 - cell.y) * res);
   }
 
   private play(key: string, keepStep: boolean) {
@@ -2315,7 +2315,7 @@ export class Avatar {
     const tex = ensureBoatTexture(this.scene, boatId, dir);
     const boatScale = boatWorldScaleFor(boatId);
     // Sitting on the thwart, or standing on the boards to fish: either way the feet stay inside the hull.
-    const seatY = boatPassengerCenterY(boatId) - (this.standsAboard() ? 14 : 8);
+    const seatY = boatPassengerCenterY(boatId) - (this.standsAboard() ? 22 : 13);
     this.setBoatSeatOffset(seatY - this.baseSpriteY);
 
     if (!this.boatSprite) {

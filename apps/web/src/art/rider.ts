@@ -1,7 +1,7 @@
 import { vehicleById } from '@cozy/game-data';
 
 /** Bikes are drawn smaller than people, so riders shrink to fit the saddle. */
-export const RIDER_SCALE = 0.62;
+export const RIDER_SCALE = 0.58;
 
 export type RidingStyle = 'pedal' | 'scooter' | 'cruiser' | 'touring' | 'sport';
 export function ridingStyle(id: string): RidingStyle {
@@ -17,5 +17,5 @@ export function ridingStyle(id: string): RidingStyle {
 export function riderSeat(id: string, dir: number): { x: number; y: number } {
   const style = ridingStyle(id);
   const back = style === 'sport' ? 4 : style === 'cruiser' ? 3.5 : 3;
-  return { x: dir === 1 ? back : dir === 2 ? -back : 0, y: style === 'cruiser' ? -30 : -32 };
+  return { x: dir === 1 ? back : dir === 2 ? -back : 0, y: style === 'cruiser' ? -31.5 : -33.5 };
 }

@@ -36,7 +36,7 @@ export const TOILET_RELIEF_MESSAGE = 'Nhẹ nhõm cả người!';
 /** Seated facing: south, back against the cistern, the way anyone sits on a toilet. */
 export const TOILET_SIT_FACING = 0;
 /** How far up the bowl the sitter rests, so the hips meet the seat ring and the feet the floor. */
-export const TOILET_SEAT_LIFT = 5;
+export const TOILET_SEAT_LIFT = 3;
 
 /** Where the sitter's feet go for a toilet standing on `toilet`. */
 export function toiletSitPoint(toilet: { x: number; y: number }): { x: number; y: number } {

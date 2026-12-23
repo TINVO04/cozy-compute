@@ -12,7 +12,7 @@ import { Avatar } from './players';
  */
 
 /** World pixels that must fit: bare look, look with gear or effects, spread wings or a raised fish. */
-const ROWS = { plain: 64, dressed: 78, wide: 104 } as const;
+const ROWS = { plain: 77, dressed: 92, wide: 120 } as const;
 
 export function mirrorRows(a: Appearance): number {
   if (a.heldFish || a.back?.startsWith('wings_')) return ROWS.wide;
