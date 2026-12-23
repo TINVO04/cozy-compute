@@ -75,7 +75,7 @@ import { createNameTag } from './name-tag';
 import { emitSwingFx, SWING_FX, weaponFxColor } from './combat';
 import { play } from '../lib/sound';
 import { PRESTIGE_WORLD_AURA, getHighestPrestigeTier } from '../art/prestige';
-import { HELD_FISH_OVERHEAD_Y, nameplateAnchor, STATUS_GAP, trophyLabelY } from './nameplate-layout';
+import { heldFishY, nameplateAnchor, STATUS_GAP, trophyLabelY } from './nameplate-layout';
 import { onPrimaryPointerDown } from './farm-pointer';
 import {
   AdaptiveCrowdController,
@@ -1281,7 +1281,7 @@ export class Avatar {
    * of procedural stick quads. The nameplate then hangs above the fish (and its aura).
    */
   private applyOverheadTrophyPose(targetW: number, targetH: number) {
-    const baseY = HELD_FISH_OVERHEAD_Y;
+    const baseY = heldFishY(this.person.build, targetH);
     this.heldFishBaseY = baseY;
     this.heldFishSprite?.setPosition(0, 0);
     this.heldFishContainer?.setY(baseY + this.boatSeatOffsetY);

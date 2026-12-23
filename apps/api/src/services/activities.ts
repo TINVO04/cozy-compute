@@ -357,8 +357,8 @@ export async function startFishing(ctx: AppContext, userId: string, options?: { 
       minNibbles = Math.min(minNibbles, 1);
       maxNibbles = Math.max(minNibbles, Math.min(maxNibbles, 3));
     } else if (archetype === 'timid') {
-      minNibbles = Math.max(minNibbles, 5);
-      maxNibbles = Math.max(minNibbles, maxNibbles + 1);
+      minNibbles += 1;
+      maxNibbles += 1;
     }
   }
   const nibbleCount =

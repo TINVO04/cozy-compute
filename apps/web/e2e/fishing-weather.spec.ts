@@ -30,10 +30,9 @@ test('fishing shows server conditions and locks them for the current cast', asyn
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/e2e/fixtures/fishing.html');
   const conditions = page.getByLabel('Điều kiện câu cá');
-  await expect(conditions).toContainText('06:00');
-  await expect(conditions).toContainText('Mưa nhẹ/vừa');
+  await expect(conditions).toContainText('Giờ cá ăn');
+  await expect(conditions).toContainText('Mưa nhẹ');
   await page.getByRole('button', { name: /Quăng cần/ }).click();
-  await expect(conditions).toContainText('22:00');
   await expect(conditions).toContainText('Ban đêm');
   for (const viewport of [
     { width: 1280, height: 720 },

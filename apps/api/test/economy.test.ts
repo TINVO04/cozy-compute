@@ -182,10 +182,10 @@ describe('fishing', () => {
       h.ctx.rng = originalRng;
     }
     expect(start.status).toBe(200);
-    expect(start.body.nibbleCount).toBe(8);
-    expect(start.body.nibbleOffsetsMs).toHaveLength(8);
-    expect(start.body.nibbleOrbitTurns).toHaveLength(8);
-    expect(start.body.biteInMs).toBe(45560 + start.body.shadowDelayMs);
+    expect(start.body.nibbleCount).toBe(3);
+    expect(start.body.nibbleOffsetsMs).toHaveLength(3);
+    expect(start.body.nibbleOrbitTurns).toHaveLength(3);
+    expect(start.body.biteInMs).toBe(11260 + start.body.shadowDelayMs);
     const latestReactionMs = start.body.reactionWindowMs + 2000 + 400;
     expect(Date.parse(start.body.expiresAt) - Date.parse(start.body.startedAt)).toBeGreaterThan(
       start.body.biteInMs + latestReactionMs,

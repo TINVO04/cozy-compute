@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { simulateTensionFight, type TensionFightPlan } from '@cozy/game-data';
 import type { Game, GameObjects } from 'phaser';
 
-test('rapid reel inputs submit once and Space preserves the catch result', async ({ page }) => {
+test('rapid presses submit once, never skip the result, and a calm Space throws again', async ({ page }) => {
   let starts = 0;
   let completions = 0;
   const errors: string[] = [];
@@ -55,7 +55,7 @@ test('rapid reel inputs submit once and Space preserves the catch result', async
   await page.goto('/e2e/fixtures/fishing.html');
   await expect(page.getByRole('button', { name: /Quăng cần/ })).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press('Space');
-  await expect(page.getByRole('button', { name: /GIẬT NGAY/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: /Giật cần/ })).toBeVisible({ timeout: 10_000 });
   // Same-frame presses reproduce the race that render-paced clicks miss.
   await page.evaluate(() => {
     for (let i = 0; i < 16; i++) {
@@ -64,25 +64,27 @@ test('rapid reel inputs submit once and Space preserves the catch result', async
     }
   });
   await expect(page.getByRole('status').filter({ hasText: 'Đang thu cần' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Bạn đã câu được Cá Chép!' })).toBeVisible();
-  for (let i = 0; i < 8; i++) await page.keyboard.press('Space');
-  await page.getByRole('button', { name: /Cầm cần câu tiếp/ }).focus();
-  await page.keyboard.press('Space');
-  await page.keyboard.down('Space');
-  await page.keyboard.down('Space');
-  await page.keyboard.up('Space');
-  await expect(page.getByRole('heading', { name: 'Bạn đã câu được Cá Chép!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Cá Chép' })).toBeVisible();
+  // Hammering on, as one does at the end of a fight, must not skip the catch.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 12; i++) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', code: 'Space', bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 90));
+    }
+  });
+  await expect(page.getByRole('heading', { name: 'Cá Chép' })).toBeVisible();
   expect(starts).toBe(1);
   expect(completions).toBe(1);
   if (process.env.E2E_SHOTS_DIR)
     await page.screenshot({ path: process.env.E2E_SHOTS_DIR + '/fishing-caught.png' });
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: /Quăng cần/ })).toBeVisible();
+  await page.waitForTimeout(700);
+  await page.keyboard.press('Space');
+  await expect.poll(() => starts).toBe(2);
   expect(errors).toEqual([]);
 });
 
-test('early pull explains the miss and remains readable at small sizes', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+test('winding in before a bite simply goes back to the start', async ({ page }) => {
   await page.route('**/activities/fishing/start', (route) =>
     route.fulfill({
       json: {
@@ -98,23 +100,45 @@ test('early pull explains the miss and remains readable at small sizes', async (
     }),
   );
   await page.route('**/activities/fishing/complete', (route) =>
-    route.fulfill({ json: { outcome: 'too_early', message: 'Cá mới chỉ đang rỉa mồi.' } }),
+    route.fulfill({ json: { outcome: 'too_early' } }),
   );
   await page.goto('/e2e/fixtures/fishing.html');
   await page.getByRole('button', { name: /Quăng cần/ }).click();
-  await page.getByRole('button', { name: 'Thu cần sớm' }).click();
-  await expect(page.getByRole('heading', { name: 'Thu cần khi cá chưa cắn' })).toBeVisible();
-  await expect(page.getByText('Phao rung nhẹ là cá đang rỉa mồi.', { exact: false })).toBeVisible();
-  await page.keyboard.press('Space');
+  await page.getByRole('button', { name: 'Thu cần' }).click();
+  await expect(page.getByRole('button', { name: /Quăng cần/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Kết quả câu cá' })).toHaveCount(0);
+  // Walking off needs no button at all.
+  await page.keyboard.press('a');
+  await expect(page.getByRole('button', { name: /Quăng cần/ })).toHaveCount(0);
+});
+
+test('a missed bite says why and stays readable at small sizes', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/activities/fishing/start', (route) =>
+    route.fulfill({
+      json: {
+        runId: 'timeout-run',
+        nonce: 'nonce',
+        biteInMs: 500,
+        reactionWindowMs: 600,
+        nibbleCount: 0,
+        nibbleOffsetsMs: [],
+        nibbleOrbitTurns: [],
+        shadowDelayMs: 0,
+      },
+    }),
+  );
+  await page.goto('/e2e/fixtures/fishing.html');
+  await page.getByRole('button', { name: /Quăng cần/ }).click();
+  await expect(page.getByRole('heading', { name: 'Cá thoát mất rồi' })).toBeVisible();
+  await expect(page.getByText('Giật chậm quá', { exact: false })).toBeVisible();
   for (const size of [
     { width: 1280, height: 720 },
     { width: 375, height: 667 },
     { width: 667, height: 375 },
   ]) {
     await page.setViewportSize(size);
-    const card = page.getByRole('region', { name: 'Kết quả câu cá' });
-    await expect(card).toBeVisible();
-    const bounds = await card.boundingBox();
+    const bounds = await page.getByRole('region', { name: 'Kết quả câu cá' }).boundingBox();
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.y).toBeGreaterThanOrEqual(0);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(size.width);
@@ -123,48 +147,6 @@ test('early pull explains the miss and remains readable at small sizes', async (
       await page.screenshot({ path: process.env.E2E_SHOTS_DIR + '/fishing-miss-' + size.width + '.png' });
   }
 });
-
-for (const scenario of ['late', 'no-reel'] as const) {
-  test('miss feedback explains ' + scenario + ' and held Space cannot finish a catch', async ({ page }) => {
-    await page.route('**/activities/fishing/start', (route) =>
-      route.fulfill({
-        json: {
-          runId: 'timeout-run',
-          nonce: 'nonce',
-          biteInMs: 500,
-          reactionWindowMs: scenario === 'late' ? 600 : 3000,
-          nibbleCount: 0,
-          nibbleOffsetsMs: [],
-          nibbleOrbitTurns: [],
-          shadowDelayMs: 0,
-        },
-      }),
-    );
-    await page.goto('/e2e/fixtures/fishing.html');
-    await page.getByRole('button', { name: /Quăng cần/ }).click();
-    await expect(page.getByRole('button', { name: /GIẬT NGAY/ })).toBeVisible();
-    if (scenario === 'no-reel') {
-      await page.keyboard.press('Space');
-      await expect(page.getByRole('button', { name: /GIẬT DÂY/ })).toBeVisible();
-      await page.evaluate(() => {
-        for (let i = 0; i < 20; i++)
-          window.dispatchEvent(
-            new KeyboardEvent('keydown', { key: ' ', code: 'Space', repeat: true, bubbles: true }),
-          );
-      });
-    }
-    await expect(page.getByRole('heading', { name: 'Cá đã thoát mất!' })).toBeVisible();
-    await expect(
-      page.getByText(scenario === 'late' ? 'Bạn đã giật cần quá chậm' : 'Lực giật không đủ nhanh', {
-        exact: false,
-      }),
-    ).toBeVisible();
-    await page.keyboard.press('Space');
-    await expect(page.getByRole('heading', { name: 'Cá đã thoát mất!' })).toBeVisible();
-    await page.getByRole('button', { name: /Cầm cần câu tiếp/ }).click();
-    await expect(page.getByRole('button', { name: /Quăng cần/ })).toBeVisible();
-  });
-}
 
 test('all eight fish shadow tiers render without graphics errors', async ({ page }) => {
   const errors: string[] = [];
@@ -248,9 +230,9 @@ test('tension bar minigame reels divine fish during calm window and submits hold
   await page.goto('/e2e/fixtures/fishing.html');
   await expect(page.getByRole('button', { name: /Quăng cần/ })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: /Quăng cần/ }).click();
-  await expect(page.getByRole('button', { name: /GIẬT NGAY/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: /Giật cần/ })).toBeVisible({ timeout: 10_000 });
   await page.keyboard.press('Space');
-  const tensionWidget = page.getByRole('region', { name: 'Thanh đấu lực câu cá' });
+  const tensionWidget = page.getByRole('region', { name: 'Kéo cá' });
   await expect(tensionWidget).toBeVisible();
   await page.keyboard.down('Space');
   // Regression check for Bug #1: Space MUST advance progress strictly above 22% (never stuck at 22% / 0%)
@@ -264,9 +246,9 @@ test('tension bar minigame reels divine fish during calm window and submits hold
   if (process.env.E2E_SHOTS_DIR) {
     await page.screenshot({ path: process.env.E2E_SHOTS_DIR + '/fishing-tension-reeling.png' });
   }
-  await expect(
-    page.getByRole('heading', { name: 'Bạn đã câu được Côn Bằng Bắc Minh Thần Vương!' }),
-  ).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('heading', { name: 'Côn Bằng Bắc Minh Thần Vương' })).toBeVisible({
+    timeout: 10_000,
+  });
   await page.keyboard.up('Space');
   expect(receivedTelemetry?.holdIntervals?.length).toBeGreaterThan(0);
   expect(receivedTelemetry?.durationMs).toBeGreaterThan(0);
@@ -341,15 +323,15 @@ test('rapid Space tapping and continuous Space hold across pointerleave both ree
   await page.goto('/e2e/fixtures/fishing.html');
   await expect(page.getByRole('button', { name: /Quăng cần/ })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: /Quăng cần/ }).click();
-  await expect(page.getByRole('button', { name: /GIẬT NGAY/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: /Giật cần/ })).toBeVisible({ timeout: 10_000 });
 
   // 1) Press & HOLD Space continuously from bite -> reeling (must start reeling without lifting Space)
   await page.keyboard.down('Space');
-  const tensionWidget = page.getByRole('region', { name: 'Thanh đấu lực câu cá' });
+  const tensionWidget = page.getByRole('region', { name: 'Kéo cá' });
   await expect(tensionWidget).toBeVisible();
 
   // Move pointer across and off the hold button while Space is held — must NOT cancel Space hold
-  const holdBtn = page.getByRole('button', { name: /GIỮ ĐỂ THU DÂY|ĐANG THU DÂY/ });
+  const holdBtn = page.getByRole('button', { name: /Kéo|Thả ra/ });
   const box = await holdBtn.boundingBox();
   expect(box).not.toBeNull();
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
@@ -370,7 +352,7 @@ test('rapid Space tapping and continuous Space hold across pointerleave both ree
     await page.keyboard.press('Space');
     await page.waitForTimeout(80);
   }
-  await expect(page.getByRole('heading', { name: 'Bạn đã câu được Cá Rồng Kim Long!' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: 'Cá Rồng Kim Long' })).toBeVisible({
     timeout: 8_000,
   });
   expect(serverOutcome).toBe('caught');

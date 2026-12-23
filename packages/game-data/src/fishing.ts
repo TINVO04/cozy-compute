@@ -51,12 +51,12 @@ export interface FishingBehaviorConfig {
 }
 
 export const DEFAULT_FISHING_BEHAVIOR_CONFIG: FishingBehaviorConfig = {
-  minNibbles: 4,
-  maxNibbles: 8,
-  nibbleIntervalMinMs: 2000,
-  nibbleIntervalMaxMs: 5000,
-  shadowDelayMinMs: 7000,
-  shadowDelayMaxMs: 12000,
+  minNibbles: 1,
+  maxNibbles: 3,
+  nibbleIntervalMinMs: 1500,
+  nibbleIntervalMaxMs: 2600,
+  shadowDelayMinMs: 2500,
+  shadowDelayMaxMs: 5000,
   retreatDistancePx: 80,
   dashSpeedFactor: 1.4,
   enableFakeout: true,

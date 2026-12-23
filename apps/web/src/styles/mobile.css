@@ -637,13 +637,25 @@ html[data-mobile-ui='1'] .sdv-quick-btn {
   transform: scale(0.96);
 }
 
-/* ── Fishing Hold Pad on Mobile ── */
-html[data-input-mode='touch'] .fish-reel-btn {
-  min-height: 58px;
-  font-size: 1rem;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
+/* ── Fishing on a phone: the bar sits at the very bottom, side buttons are pictures only ── */
+html[data-input-mode='touch'] .fishing-inworld-hud .kbd,
+html[data-mobile-ui='1'] .fish-weather,
+html[data-mobile-ui='1'] .fish-card-about {
+  display: none;
+}
+html[data-mobile-ui='1'] .fish-card {
+  width: auto;
+  padding: 8px 10px;
+}
+html[data-mobile-ui='1'] .fishing-inworld-hud {
+  padding: 8px 8px max(10px, var(--sab));
+}
+html[data-mobile-ui='1'] .fish-side svg + span {
+  display: none;
+}
+html[data-mobile-ui='1'] .fish-main {
+  min-width: 170px;
+  min-height: 56px;
 }
 
 /* ── Farm & Apartment Editor Touch Ergonomics ── */

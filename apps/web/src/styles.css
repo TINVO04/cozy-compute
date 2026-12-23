@@ -2779,7 +2779,7 @@ img.pixel,
   }
 }
 
-/* In-World Fishing HUD (Zero-Distraction Transparent Overlay) */
+/* Fishing: one bar in one place, whose one button says what to do now. */
 .fishing-inworld-hud {
   position: absolute;
   inset: 0;
@@ -2789,286 +2789,299 @@ img.pixel,
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  padding-bottom: 24px;
+  padding: 16px 16px 72px;
 }
-.fishing-inworld-hud * {
+.fishing-inworld-hud > * {
+  position: relative;
   pointer-events: auto;
 }
-.fishing-status-chip {
-  background: rgba(15, 23, 42, 0.94);
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  border-radius: 999px;
-  padding: 8px 20px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 13px;
-  color: #f8fafc;
-  animation: rise 0.2s ease-out;
+.fishing-inworld-hud > .fish-press-anywhere {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
 }
-.fishing-mash-widget {
-  background: rgba(15, 23, 42, 0.96);
-  border: 2px solid #ef4444;
-  box-shadow: 0 0 24px rgba(239, 68, 68, 0.45);
-  border-radius: 20px;
-  padding: 16px 24px;
+.fish-bar,
+.fish-card {
+  border-radius: 18px;
+  border: 1.5px solid #d2c5af;
+  background: rgba(255, 252, 245, 0.97);
+  box-shadow: 0 8px 22px rgba(42, 36, 56, 0.24);
+  color: #2a2438;
+  max-width: 100%;
+  animation: rise 0.18s ease-out;
+}
+.fish-bar {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  min-width: 320px;
-  animation: pulse-border 0.8s infinite alternate;
-}
-@keyframes pulse-border {
-  from {
-    border-color: #ef4444;
-  }
-  to {
-    border-color: #f59e0b;
-  }
-}
-.fishing-meter-track {
-  width: 100%;
-  height: 20px;
-  background: rgba(0, 0, 0, 0.55);
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  overflow: hidden;
-  position: relative;
-}
-.fishing-meter-fill {
-  height: 100%;
-  border-radius: 9px;
-  background: linear-gradient(90deg, #f59e0b 0%, #22c55e 100%);
-  transition: width 0.06s ease-out;
-  box-shadow: 0 0 14px rgba(34, 197, 94, 0.7);
-}
-.fishing-reel-state {
-  font-size: 14px;
-  letter-spacing: 0.02em;
-}
-/* Task 58 — Thrash & Reel meters: a slim row layout plus the red line-tension bar. */
-.fishing-meter-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-}
-.fishing-meter-label {
-  flex: none;
-  width: 62px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #cbd5e1;
-  text-align: right;
-}
-.fishing-meter-value {
-  flex: none;
-  width: 40px;
-  font-size: 12px;
-  font-weight: 800;
-  color: #38bdf8;
-  text-align: left;
-}
-.fishing-tension-track {
-  height: 12px;
-}
-.fishing-tension-fill {
-  background: linear-gradient(90deg, #fbbf24 0%, #f97316 60%, #ef4444 100%);
-  box-shadow: 0 0 12px rgba(239, 68, 68, 0.75);
-  transition:
-    width 0.06s ease-out,
-    opacity 0.15s ease-out;
-}
-.fishing-reel-widget--thrash {
-  border-color: #ef4444;
-  box-shadow: 0 0 30px rgba(239, 68, 68, 0.55);
-  animation: pulse-border 0.5s infinite alternate;
-}
-.fishing-reel-widget--calm {
-  border-color: #22c55e;
-  box-shadow: 0 0 24px rgba(34, 197, 94, 0.4);
-  animation: none;
-}
-.fishing-mash-btn {
-  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
-  color: #ffffff;
-  font-family: inherit;
-  font-weight: 800;
-  font-size: 15px;
-  border: 2px solid #fecaca;
-  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.45);
-  border-radius: 999px;
-  padding: 10px 28px;
-  cursor: pointer;
-  transition:
-    transform 0.06s,
-    box-shadow 0.06s;
-  display: flex;
   align-items: center;
   gap: 8px;
+  padding: 10px 12px;
 }
-.fishing-mash-btn:active {
-  transform: scale(0.95);
-  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.3);
+.fish-bar p,
+.fish-card p,
+.fish-card h3 {
+  margin: 0;
 }
-.fishing-powercast-chip {
-  background: rgba(15, 23, 42, 0.96);
-  border: 1.5px solid rgba(56, 189, 248, 0.65);
-  box-shadow: 0 8px 28px rgba(14, 165, 233, 0.35);
-  border-radius: 16px;
-  padding: 10px 18px;
+.fish-bar--alert {
+  border-color: #d9483b;
+}
+.fish-row {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 280px;
-  max-width: min(420px, 92vw);
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
 }
-.fishing-powercast-track {
-  width: 100%;
-  height: 10px;
+.fish-hint {
+  font-size: 13px;
+  color: #5c5270;
+}
+.fish-say {
+  padding: 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.fish-weather {
+  max-width: 520px;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  color: #6b6080;
+}
+.fish-main {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  min-width: 210px;
+  margin-right: 6px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 13px;
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+}
+.fish-main .kbd {
+  color: #2a2438;
+}
+.fish-main--go {
+  background: #237a59;
+}
+.fish-main--alert {
+  background: #c9382b;
+  min-width: 260px;
+  min-height: 56px;
+  margin-right: 0;
+  font-size: 20px;
+  animation: fish-call 0.45s infinite alternate ease-in-out;
+}
+.fish-main--stop {
+  background: #b3541e;
+}
+.fish-main.is-held {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2);
+}
+/* Still pulling when it says let go. */
+.fish-main--stop.is-held {
+  background: #c9382b;
+}
+@keyframes fish-call {
+  to {
+    transform: scale(1.04);
+  }
+}
+.fish-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: #2a2438;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.fish-side:hover,
+.fish-side:focus-visible {
+  background: #f1e8d8;
+}
+.fish-power,
+.fish-pull,
+.fish-line-track {
+  position: relative;
   border-radius: 999px;
-  background: rgba(2, 6, 23, 0.7);
-  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: #e6dcc9;
+}
+.fish-power {
+  width: 100%;
+  height: 12px;
   overflow: hidden;
 }
-.fishing-powercast-fill {
+.fish-power > div {
   height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #38bdf8 0%, #22c55e 65%, #fde047 100%);
-  transition: width 0.04s linear;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #7cc4a6, #237a59 70%, #e0a22e);
 }
-.fishing-tension-widget {
-  background: rgba(15, 23, 42, 0.97);
-  border: 2px solid #22c55e;
-  box-shadow: 0 0 32px rgba(34, 197, 94, 0.35);
-  border-radius: 20px;
-  padding: 14px 22px;
+.fish-fight-wrap,
+.fish-fight {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
-  min-width: min(390px, 92vw);
-  max-width: min(460px, 94vw);
-  transition:
-    border-color 0.14s ease,
-    box-shadow 0.14s ease;
+  width: min(380px, 100%);
 }
-.fishing-tension-widget--surge {
-  border-color: #ef4444;
-  box-shadow: 0 0 36px rgba(239, 68, 68, 0.55);
+.fish-fight-wrap {
+  width: min(380px, calc(100vw - 64px));
 }
-.fishing-tension-track {
-  width: 100%;
-  height: 14px;
-  background: rgba(2, 6, 23, 0.72);
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  overflow: hidden;
-  position: relative;
+.fish-fight-wrap .fish-main {
+  margin-right: 0;
+  min-height: 56px;
+  font-size: 20px;
 }
-.fishing-tension-fill {
+.fish-pull {
+  height: 16px;
+  margin: 4px 14px 0;
+}
+.fish-pull-fill {
   height: 100%;
   border-radius: 999px;
-  transition: width 0.04s linear;
+  transform-origin: left center;
+  background: #5bb08e;
 }
-.fishing-result-card {
-  width: min(440px, calc(100% - 32px));
-  border-radius: 20px;
-  background: rgba(15, 23, 42, 0.97);
-  border: 2px solid rgba(56, 189, 248, 0.4);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
-  max-height: calc(100% - 24px);
-  overflow: auto;
-  animation: rise 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-  margin-bottom: auto;
-  margin-top: auto;
-}
-.fishing-result-art {
-  height: 210px;
-  position: relative;
-  overflow: hidden;
-}
-.fishing-result-card--miss {
-  border-color: rgba(251, 191, 36, 0.45);
-}
-.fishing-result-art--miss {
-  height: 112px;
-  background: #172c3c;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-}
-.fishing-miss-illustration {
-  position: relative;
-  width: 144px;
-  height: 100%;
-  margin: auto;
-  color: #7dd3cf;
-}
-.fishing-miss-waves {
+.fish-pull-fish {
   position: absolute;
-  left: 12px;
-  top: 32px;
-  opacity: 0.35;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #237a59;
+  color: #237a59;
+  transform: translate(-50%, -50%);
 }
-.fishing-miss-fish {
-  position: absolute;
-  top: 20px;
-  left: 44px;
-  transform: rotate(-16deg);
-}
-.fishing-miss-marker {
-  position: absolute;
-  left: 92px;
-  top: 20px;
-  color: #fcd34d;
-}
-.fishing-result-eyebrow {
-  display: block;
-  margin-bottom: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: #7dd3fc;
-}
-.fishing-result-card--miss .fishing-result-eyebrow {
-  color: #fcd34d;
-}
-.fishing-result-description {
-  margin: 8px 0 0;
-  color: #cbd5e1;
-  font-size: 14px;
-  line-height: 1.5;
-}
-.fishing-result-tip {
+.fish-line {
   display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  margin: 0;
-  padding: 12px;
-  border-radius: 12px;
-  background: rgba(251, 191, 36, 0.08);
-  color: #fde68a;
-  text-align: left;
-  font-size: 14px;
-  line-height: 1.5;
-}
-.fishing-result-tip svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-.fishing-result-key-hint {
-  margin: 0;
-  color: #cbd5e1;
+  align-items: center;
+  gap: 10px;
   font-size: 12px;
-  line-height: 1.5;
+  font-weight: 600;
+  color: #5c5270;
 }
-.fishing-result-card .btn {
+.fish-line-track {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+}
+.fish-line-fill {
+  height: 100%;
+  transform-origin: left center;
+  background: #7b93b5;
+}
+.fish-line-fill[data-heat='warm'] {
+  background: #dc9a2b;
+}
+.fish-line-fill[data-heat='hot'] {
+  background: #c9382b;
+}
+.fish-card {
+  width: min(400px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 12px;
+}
+.fish-card-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.fish-card-art {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 92px;
+  border-radius: 12px;
+  background: #d8ebf0;
+}
+.fish-card-art img {
+  max-width: 100px;
+  max-height: 80px;
+  object-fit: contain;
+}
+.fish-card-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #5c5270;
+}
+.fish-card-text h3 {
+  font-size: 18px;
+  line-height: 1.3;
+  color: #2a2438;
+}
+.fish-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.fish-card-tags i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+.fish-card-new {
+  color: #b3541e;
+}
+.fish-card-reward {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  font-weight: 700;
+  color: #2a2438;
+}
+.fish-card-reward > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.fish-card-reward small {
+  font-weight: 500;
+}
+.fish-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.fish-card-actions .btn {
   min-height: 44px;
 }
 .fishing-inworld-hud button:focus-visible {
-  outline: 2px solid #7dd3fc;
-  outline-offset: 3px;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 .ingredients {
   display: grid;

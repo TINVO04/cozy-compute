@@ -897,6 +897,8 @@ export class InWorldFishingController {
     // The first pull sets the hook; only after that is there something to wind in.
     this.notifyFishingPhase(this.hookSet ? 'reel' : 'strike');
     this.hookSet = true;
+    // The mark means "strike now", which has just been done.
+    this.exclamation?.setVisible(false);
     this.lastReelAt = Date.now();
     this.rodFlex = Math.min(22, 10 + progressPercent * 0.12);
     this.bobberJitter = (Math.random() - 0.5) * 8;
