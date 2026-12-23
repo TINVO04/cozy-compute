@@ -1,18 +1,60 @@
-/** Anime characters drawn by artists (VRoid samples, CC0), moved by Quaternius motion clips (CC0). */
-import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMHumanBoneName } from '@pixiv/three-vrm';
+/**
+ * People made of layers: one bare body per build, a head (face and hair), and any clothes on top.
+ * Bodies, heads and sample clothes come from VRoid samples (CC0). Motion comes from Quaternius (CC0)
+ * and gait-motion-lab (MIT).
+ */
+import {
+  VRMHumanBoneList,
+  VRMLoaderPlugin,
+  VRMUtils,
+  type VRM,
+  type VRMHumanBoneName,
+} from '@pixiv/three-vrm';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-export const ANIME_AVATARS = [
-  { id: 'vita', name: 'Vita', build: 'nu' },
+export type AnimeBuild = 'nu' | 'nam';
+export const ANIME_HEADS = [
   { id: 'victoria', name: 'Victoria', build: 'nu' },
   { id: 'shino', name: 'Shino', build: 'nu' },
   { id: 'shibu', name: 'Shibu', build: 'nu' },
+  { id: 'vita', name: 'Vita', build: 'nu' },
   { id: 'vivi', name: 'Vivi', build: 'nu' },
   { id: 'fumiriya', name: 'Fumiriya', build: 'nam' },
   { id: 'haru', name: 'Haru', build: 'nam' },
-] as const;
-export type AnimeId = (typeof ANIME_AVATARS)[number]['id'];
+] as const satisfies readonly { id: string; name: string; build: AnimeBuild }[];
+export type AnimeHead = (typeof ANIME_HEADS)[number]['id'];
+
+/** Where a garment sits. A dress fills both `ao` and `quan`. */
+export type AnimeSlot = 'ao' | 'quan' | 'giay';
+export interface AnimeWear {
+  id: string;
+  name: string;
+  build: AnimeBuild;
+  slots: readonly AnimeSlot[];
+}
+/** Sample clothes that prove the layers work; the game's own wardrobe is added to this list. */
+export const ANIME_WEAR: readonly AnimeWear[] = [
+  { id: 'ao-len-nu', name: 'Áo len', build: 'nu', slots: ['ao'] },
+  { id: 'ao-trang', name: 'Áo trắng', build: 'nu', slots: ['ao'] },
+  { id: 'chan-vay', name: 'Chân váy', build: 'nu', slots: ['quan'] },
+  { id: 'vay-hong', name: 'Váy hồng', build: 'nu', slots: ['ao', 'quan'] },
+  { id: 'vay-xanh', name: 'Váy xanh', build: 'nu', slots: ['ao', 'quan'] },
+  { id: 'giay-nau-nu', name: 'Giày nâu', build: 'nu', slots: ['giay'] },
+  { id: 'giay-hong', name: 'Giày hồng', build: 'nu', slots: ['giay'] },
+  { id: 'ao-hoodie', name: 'Áo hoodie', build: 'nam', slots: ['ao'] },
+  { id: 'ao-len-nam', name: 'Áo len', build: 'nam', slots: ['ao'] },
+  { id: 'quan-nam', name: 'Quần dài', build: 'nam', slots: ['quan'] },
+  { id: 'giay-nau-nam', name: 'Giày nâu', build: 'nam', slots: ['giay'] },
+];
+/** Puts a garment on, taking off whatever used the same place; choosing a worn garment takes it off. */
+export function changeWear(worn: readonly string[], id: string): string[] {
+  if (worn.includes(id)) return worn.filter((w) => w !== id);
+  const slots = ANIME_WEAR.find((w) => w.id === id)?.slots ?? [];
+  const stays = worn.filter((w) => !ANIME_WEAR.find((x) => x.id === w)?.slots.some((s) => slots.includes(s)));
+  return [...stays, id];
+}
+
 export const ANIME_CLIPS = [
   'idle',
   'walk',
@@ -38,9 +80,11 @@ export interface MotionClip {
   hips: number[];
   bones: Record<string, number[]>;
 }
-type Motions = Record<AnimeClip, MotionClip>;
+type Motions = Record<string, MotionClip>;
+/** Some clips differ between women and men (`walk@nu`); the rest are shared. */
+export const clipFor = (motions: Motions, clip: AnimeClip, build: AnimeBuild): MotionClip =>
+  motions[`${clip}@${build}`] ?? motions[clip]!;
 
-const fileOf = (id: AnimeId) => `/anime3d/${id}.vrm`;
 let motions: Promise<Motions> | null = null;
 const loadMotions = () =>
   (motions ??= fetch('/anime3d/motion.json')
@@ -58,41 +102,6 @@ export function flipForOldVrm(values: number[], size: 3 | 4): number[] {
   return values.map((v, i) => ((size === 4 ? i % 2 === 0 : i % 3 !== 1) ? -v : v));
 }
 
-/** The clips were acted by a broad-shouldered dummy with clenched fists; this softens the calm ones. */
-const CALM: Partial<Record<AnimeClip, { legs: number; arms: number; fingers: number }>> = {
-  idle: { legs: 0.17, arms: 0.1, fingers: 0.35 },
-  talk: { legs: 0.17, arms: 0, fingers: 0.6 },
-  walk: { legs: 0, arms: 0.06, fingers: 0.35 },
-  sit: { legs: 0.06, arms: 0, fingers: 0.4 },
-  cheer: { legs: 0.08, arms: 0, fingers: 0.5 },
-};
-const FINGER = /Thumb|Index|Middle|Ring|Little/;
-/** Adjusts one bone's turns in place; `x y z w` per frame. */
-export function soften(bone: string, turns: number[], clip: AnimeClip): number[] {
-  const calm = CALM[clip];
-  if (!calm) return turns;
-  const side = bone.startsWith('left') ? 1 : -1;
-  const lean = bone.endsWith('UpperLeg')
-    ? -side * calm.legs
-    : bone.endsWith('Foot')
-      ? side * calm.legs
-      : bone.endsWith('UpperArm')
-        ? -side * calm.arms
-        : 0;
-  if (!lean && !FINGER.test(bone)) return turns;
-  const q = new THREE.Quaternion();
-  const extra = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), lean);
-  const rest = new THREE.Quaternion();
-  const out: number[] = [];
-  for (let i = 0; i < turns.length; i += 4) {
-    q.fromArray(turns, i).normalize();
-    if (lean) q.premultiply(extra);
-    else q.slerpQuaternions(rest, q.clone(), calm.fingers);
-    out.push(q.x, q.y, q.z, q.w);
-  }
-  return out;
-}
-
 function buildClip(vrm: VRM, name: AnimeClip, m: MotionClip): THREE.AnimationClip {
   const old = vrm.meta.metaVersion === '0';
   const times = Array.from({ length: m.frames }, (_, i) => (m.seconds * i) / (m.frames - 1));
@@ -100,15 +109,11 @@ function buildClip(vrm: VRM, name: AnimeClip, m: MotionClip): THREE.AnimationCli
   for (const [bone, raw] of Object.entries(m.bones)) {
     const node = vrm.humanoid.getNormalizedBoneNode(bone as VRMHumanBoneName);
     if (!node) continue;
-    const turns = soften(
-      bone,
-      raw.map((v) => v / 1e4),
-      name,
-    );
+    const turns = raw.map((v) => v / 1e4);
     tracks.push(
       new THREE.QuaternionKeyframeTrack(
         `${node.name}.quaternion`,
-        times,
+        turns.length === 4 ? [0] : times,
         old ? flipForOldVrm(turns, 4) : turns,
       ),
     );
@@ -126,10 +131,15 @@ function buildClip(vrm: VRM, name: AnimeClip, m: MotionClip): THREE.AnimationCli
   return new THREE.AnimationClip(name, m.seconds, tracks);
 }
 
-async function loadVrm(id: AnimeId): Promise<VRM> {
+interface Layer {
+  vrm: VRM;
+  /** Runs of body triangles this garment always covers: first, how many. */
+  hides: [number, number][];
+}
+async function loadLayer(file: string): Promise<Layer> {
   const loader = new GLTFLoader();
   loader.register((parser) => new VRMLoaderPlugin(parser));
-  const gltf = await loader.loadAsync(fileOf(id));
+  const gltf = await loader.loadAsync(`/anime3d/${file}.vrm`);
   const vrm = gltf.userData.vrm as VRM;
   VRMUtils.rotateVRM0(vrm);
   vrm.scene.traverse((o) => void (o.frustumCulled = false));
@@ -139,16 +149,20 @@ async function loadVrm(id: AnimeId): Promise<VRM> {
       m.matcapFactor?.multiplyScalar(0.25);
       m.parametricRimColorFactor?.multiplyScalar(0.25);
     }
-  return vrm;
+  const extras = (gltf.asset as { extras?: { hides?: [number, number][] } }).extras;
+  return { vrm, hides: extras?.hides ?? [] };
 }
 
-type Part = 'head' | 'body';
-/** Face and hair belong to the character; the rest, clothes included, to the outfit. */
-function partOf(mesh: THREE.Mesh): Part {
-  const names = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => m.name).join(' ');
-  if (/HAIR|_EYE\b|FACE\b/.test(names) || /_Face_/.test(names)) return 'head';
-  return 'body';
+/** Keeps the triangles no garment covers, so skin cannot poke through cloth. */
+export function uncovered(index: ArrayLike<number>, hides: readonly (readonly [number, number])[]): number[] {
+  const gone = new Uint8Array(index.length / 3);
+  for (const [start, count] of hides) gone.fill(1, start, start + count);
+  const kept: number[] = [];
+  for (let t = 0; t < gone.length; t++)
+    if (!gone[t]) kept.push(index[t * 3]!, index[t * 3 + 1]!, index[t * 3 + 2]!);
+  return kept;
 }
+
 const meshesOf = (vrm: VRM) => {
   const list: THREE.Mesh[] = [];
   vrm.scene.traverse((o) => {
@@ -245,46 +259,112 @@ export interface Anime3D {
   dispose(): void;
 }
 
-/** A character wearing an outfit; pass another character's id as `outfit` to swap clothes. */
-export async function loadAnime3D(id: AnimeId, outfit: AnimeId = id): Promise<Anime3D> {
-  const [clips, body, own] = await Promise.all([
-    loadMotions(),
-    loadVrm(outfit),
-    outfit === id ? null : loadVrm(id),
-  ]);
-  const head = own ?? body;
-  const root = new THREE.Group();
-  root.add(body.scene);
-  if (own) {
-    root.add(own.scene);
-    for (const m of meshesOf(body)) m.visible = partOf(m) === 'body';
-    for (const m of meshesOf(own)) m.visible = partOf(m) === 'head';
-    own.scene.matrixAutoUpdate = false;
+/** How far above the ground a bare foot rests, in metres. */
+const BARE_SOLE = { nu: 0.035, nam: 0.02 } as const;
+
+/**
+ * Hangs the front and sides of a skirt from the thighs instead of the hips, so it lies over the lap
+ * when sitting and lets the knees through when walking. Returns what to do every frame.
+ */
+function drapeSkirt(vrm: VRM): (() => void)[] {
+  const hips = vrm.humanoid.getRawBoneNode('hips');
+  if (!hips) return [];
+  const jobs: (() => void)[] = [];
+  const still = new THREE.Quaternion();
+  for (const [side, letter] of [
+    ['left', 'L'],
+    ['right', 'R'],
+  ] as const) {
+    const thigh = vrm.humanoid.getRawBoneNode(`${side}UpperLeg`)!;
+    for (const [part, share] of [
+      ['Front', 0.8],
+      ['Side', 0.6],
+    ] as const) {
+      const bone =
+        vrm.scene.getObjectByName(`J_Sec_${letter}_Skirt${part}0`) ??
+        vrm.scene.getObjectByName(`J_Sec_${letter}_Skirt${part}`);
+      if (!bone) continue;
+      const pivot = new THREE.Object3D();
+      pivot.position.copy(thigh.position);
+      hips.add(pivot);
+      vrm.scene.updateMatrixWorld(true);
+      pivot.attach(bone);
+      jobs.push(() => void pivot.quaternion.slerpQuaternions(still, thigh.quaternion, share));
+    }
   }
+  if (jobs.length) vrm.springBoneManager?.setInitState();
+  return jobs;
+}
+
+/** A person: the body for that head's build, the head, and the listed clothes. */
+export async function loadAnime3D(headId: AnimeHead, wear: readonly string[] = []): Promise<Anime3D> {
+  const build = ANIME_HEADS.find((h) => h.id === headId)!.build;
+  const [clips, { vrm: body }, { vrm: head }, ...clothes] = await Promise.all([
+    loadMotions(),
+    loadLayer(`than-${build}`),
+    loadLayer(`dau-${headId}`),
+    ...wear.map((id) => loadLayer(`do-${id}`)),
+  ]);
+  const root = new THREE.Group();
+  const stage = new THREE.Group();
+  root.add(stage);
+  // Bodies stand as if in shoes; without any, the soles come down to the ground.
+  const shod = ANIME_WEAR.some((w) => wear.includes(w.id) && w.slots.includes('giay'));
+  stage.position.y = shod ? 0 : -BARE_SOLE[build];
+  stage.add(body.scene, head.scene, ...clothes.map((c) => c.vrm.scene));
+  const hides = clothes.flatMap((c) => c.hides);
+  if (hides.length)
+    for (const mesh of meshesOf(body)) {
+      const kept = uncovered(mesh.geometry.index!.array, hides);
+      mesh.geometry.setIndex(kept);
+      // The outline is drawn as a second group over the same triangles.
+      for (const g of mesh.geometry.groups) g.count = kept.length;
+    }
+
   const mixer = new THREE.AnimationMixer(body.scene);
   const actions = new Map<AnimeClip, THREE.AnimationAction>();
   let current: THREE.AnimationAction | null = null;
   const bodyHead = body.humanoid.getRawBoneNode('head')!;
-  const ownHead = own?.humanoid.getRawBoneNode('head') ?? null;
-  const toHead = new THREE.Matrix4();
-  if (own && ownHead) {
-    own.scene.updateMatrix();
-    own.scene.updateMatrixWorld(true);
-    toHead.copy(own.scene.matrixWorld).invert().multiply(ownHead.matrixWorld).invert();
-  }
-  /** Carries the character's head along on the neck of the body that wears the outfit. */
+  head.scene.updateMatrix();
+  head.scene.updateMatrixWorld(true);
+  const toHead = head.scene.matrixWorld
+    .clone()
+    .invert()
+    .multiply(head.humanoid.getRawBoneNode('head')!.matrixWorld)
+    .invert();
+  head.scene.matrixAutoUpdate = false;
+  // The heads were drawn for bodies of different sizes; bring them all to this body's neck.
+  const headSize =
+    body.humanoid.normalizedRestPose.hips!.position![1] / head.humanoid.normalizedRestPose.hips!.position![1];
+  const fit = new THREE.Matrix4().makeScale(headSize, headSize, headSize);
+  /** Carries the head along on the body's neck. */
   const followNeck = () => {
-    if (!own) return;
     root.updateMatrixWorld(true);
-    own.scene.matrix.copy(root.matrixWorld).invert().multiply(bodyHead.matrixWorld).multiply(toHead);
-    own.scene.updateMatrixWorld(true);
+    head.scene.matrix
+      .copy(stage.matrixWorld)
+      .invert()
+      .multiply(bodyHead.matrixWorld)
+      .multiply(fit)
+      .multiply(toHead);
+    head.scene.updateMatrixWorld(true);
   };
+  // Clothes are cut to the body's own skeleton, so they simply copy its pose.
+  const pairs = clothes.flatMap(({ vrm }) =>
+    VRMHumanBoneList.flatMap((name) => {
+      const from = body.humanoid.getRawBoneNode(name);
+      const to = vrm.humanoid.getRawBoneNode(name);
+      return from && to ? [[from, to] as const] : [];
+    }),
+  );
+  for (const { vrm } of clothes) vrm.humanoid.autoUpdateHumanBones = false;
+  const drapes = clothes.flatMap(({ vrm }) => drapeSkirt(vrm));
 
+  const layers = [body, head, ...clothes.map((c) => c.vrm)];
   const originals = new Map<Toon, Original>();
   const painted: THREE.Texture[] = [];
   const materials = (what: AnimeTint) => {
     const found = new Set<Toon>();
-    for (const vrm of new Set([body, head]))
+    for (const vrm of layers)
       for (const mesh of meshesOf(vrm))
         for (const m of [mesh.material].flat() as Toon[])
           if (what === 'hair' ? /HAIR/.test(m.name) : /SKIN/.test(m.name)) found.add(m);
@@ -294,8 +374,14 @@ export async function loadAnime3D(id: AnimeId, outfit: AnimeId = id): Promise<An
   const advance = (seconds: number) => {
     mixer.update(seconds);
     body.update(seconds);
+    for (const [from, to] of pairs) {
+      to.quaternion.copy(from.quaternion);
+      to.position.copy(from.position);
+    }
+    for (const drape of drapes) drape();
     followNeck();
-    own?.update(seconds);
+    head.update(seconds);
+    for (const { vrm } of clothes) vrm.update(seconds);
   };
   let clock = 0;
   let nextBlink = 2;
@@ -304,12 +390,13 @@ export async function loadAnime3D(id: AnimeId, outfit: AnimeId = id): Promise<An
     play(name) {
       let next = actions.get(name);
       if (!next) {
-        next = mixer.clipAction(buildClip(body, name, clips[name]));
+        next = mixer.clipAction(buildClip(body, name, clipFor(clips, name, build)));
         actions.set(name, next);
       }
       if (next === current) return;
       next.reset().play();
-      if (current) next.crossFadeFrom(current, 0.2, false);
+      if (current)
+        next.crossFadeFrom(current, name === 'sit' || current === actions.get('sit') ? 0.55 : 0.2, false);
       const first = !current;
       current = next;
       // Coming out of the T-pose flings hair and skirt about; let them hang before anyone looks.
@@ -360,7 +447,7 @@ export async function loadAnime3D(id: AnimeId, outfit: AnimeId = id): Promise<An
     dispose() {
       mixer.stopAllAction();
       for (const t of painted) t.dispose();
-      for (const vrm of new Set([body, head])) VRMUtils.deepDispose(vrm.scene);
+      for (const vrm of layers) VRMUtils.deepDispose(vrm.scene);
     },
   };
 }

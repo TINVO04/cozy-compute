@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import * as THREE from 'three';
 import {
-  ANIME_AVATARS,
+  ANIME_HEADS,
+  ANIME_WEAR,
   ANIME_YAW,
   animeCamera,
   animeLights,
+  changeWear,
   loadAnime3D,
   type Anime3D,
   type AnimeClip,
-  type AnimeId,
+  type AnimeHead,
   type AnimeTint,
 } from '../art/anime3d';
 import './hero-lab.css';
@@ -33,7 +35,7 @@ const COLOURS: [AnimeTint, string, string[]][] = [
 const BIG = { w: 420, h: 560 };
 /** 56 world pixels at the game's usual zoom of 3. */
 const SMALL = { w: 134, h: 193 };
-const buildOf = (id: AnimeId) => ANIME_AVATARS.find((a) => a.id === id)!.build;
+const buildOf = (id: AnimeHead) => ANIME_HEADS.find((a) => a.id === id)!.build;
 
 /** Trial room for the 3D characters: look at them from any side, in motion, dressed, and at in-game size. */
 export default function HeroLab() {
@@ -43,8 +45,8 @@ export default function HeroLab() {
   const scene = useRef<THREE.Scene | null>(null);
   const yaw = useRef(0.35);
   const streetHead = useRef(1);
-  const [who, setWho] = useState<AnimeId>('victoria');
-  const [outfit, setOutfit] = useState<AnimeId>('victoria');
+  const [who, setWho] = useState<AnimeHead>('victoria');
+  const [wear, setWear] = useState<string[]>([]);
   const [clip, setClip] = useState<AnimeClip>('idle');
   const [colours, setColours] = useState<Record<AnimeTint, string | null>>({ hair: null, skin: null });
   const [bigHead, setBigHead] = useState(false);
@@ -96,7 +98,7 @@ export default function HeroLab() {
     let dead = false;
     let mine: Anime3D | null = null;
     setState('loading');
-    loadAnime3D(who, outfit)
+    loadAnime3D(who, wear)
       .then((h) => {
         if (dead) return h.dispose();
         mine = h;
@@ -118,7 +120,7 @@ export default function HeroLab() {
         mine.dispose();
       }
     };
-  }, [who, outfit]);
+  }, [who, wear]);
 
   const paint = (what: AnimeTint, hex: string | null) => {
     setColours((c) => ({ ...c, [what]: hex }));
@@ -159,24 +161,32 @@ export default function HeroLab() {
       <section className="hero-lab-controls">
         <h1>Chọn nhân vật</h1>
         <div role="group" aria-label="Nhân vật">
-          {ANIME_AVATARS.map((a) => (
+          {ANIME_HEADS.map((a) => (
             <button
               key={a.id}
               type="button"
               aria-pressed={who === a.id}
               onClick={() => {
+                if (a.build !== buildOf(who)) setWear([]);
                 setWho(a.id);
-                setOutfit(a.id);
               }}
             >
               {a.name}
             </button>
           ))}
         </div>
-        <div role="group" aria-label="Trang phục">
-          <span>Đồ của</span>
-          {ANIME_AVATARS.filter((a) => a.build === buildOf(who)).map((a) => (
-            <button key={a.id} type="button" aria-pressed={outfit === a.id} onClick={() => setOutfit(a.id)}>
+        <div role="group" aria-label="Quần áo">
+          <span>Mặc thử</span>
+          <button type="button" aria-pressed={!wear.length} onClick={() => setWear([])}>
+            Cơ thể nền
+          </button>
+          {ANIME_WEAR.filter((a) => a.build === buildOf(who)).map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              aria-pressed={wear.includes(a.id)}
+              onClick={() => setWear((worn) => changeWear(worn, a.id))}
+            >
               {a.name}
             </button>
           ))}
