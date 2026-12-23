@@ -276,7 +276,7 @@ describe('Player Flight & Walking Motion Mechanics', () => {
       avatar.dir = 1;
       avatar.updateAnim();
 
-      expect(mockSprite.anims.currentAnim.key).toMatch(/#idle@3:1$/);
+      expect(mockSprite.anims.currentAnim.key).toMatch(/#idle@2:1$/);
 
       // Run multiple physics frames
       for (let f = 0; f < 30; f++) {
@@ -371,11 +371,11 @@ describe('Player Flight & Walking Motion Mechanics', () => {
       avatar.dir = 0;
       avatar.updateAnim();
 
-      expect(mockSprite.anims.currentAnim.key).toMatch(/#run@3:0$/);
+      expect(mockSprite.anims.currentAnim.key).toMatch(/#run@2:0$/);
       const full = mockSprite.anims.timeScale;
       avatar.speed /= 1.25;
       avatar.updateAnim();
-      expect(mockSprite.anims.currentAnim.key).toMatch(/#run@3:0$/);
+      expect(mockSprite.anims.currentAnim.key).toMatch(/#run@2:0$/);
       expect(mockSprite.anims.timeScale).toBeCloseTo(full / 1.25);
     });
 

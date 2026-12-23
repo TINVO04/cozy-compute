@@ -72,14 +72,16 @@ function sword(id: string, held: boolean): THREE.Group {
 
 /** Length of the drawn rod from the grip, shared with whoever hangs the line on its tip. */
 export const ROD_LENGTH = 1.55;
-function rod(id: string): THREE.Group {
+/** Telescoped for the road, so it clears doorways. */
+const SLUNG_LENGTH = 1.12;
+function rod(id: string, long: number): THREE.Group {
   const c = getRodVisualColors(normalizeRodId(id));
   const group = new THREE.Group();
   group.add(
     pole(0.021, 0.021, 0.42, -0.24, solid('#2b2320')),
-    pole(0.019, 0.008, ROD_LENGTH - 0.18, 0.18, solid(c.body, c.glow ? 0.3 : 0)),
+    pole(0.019, 0.008, long - 0.18, 0.18, solid(c.body, c.glow ? 0.3 : 0)),
   );
-  for (const y of [0.24, 0.62, 0.98, 1.28])
+  for (const y of [0.24, 0.62, 0.98, 1.28].map((k) => (k * long) / ROD_LENGTH))
     group.add(pole(0.023, 0.023, 0.026, y, solid(c.accent, c.glow ? 0.5 : 0.1)));
   const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.035, 14), solid(c.reel, 0.1));
   reel.rotation.z = Math.PI / 2;
@@ -88,7 +90,8 @@ function rod(id: string): THREE.Group {
   return group;
 }
 
-export const buildProp = (p: PersonProp): THREE.Group => (p.kind === 'rod' ? rod(p.id) : sword(p.id, p.held));
+export const buildProp = (p: PersonProp): THREE.Group =>
+  p.kind === 'rod' ? rod(p.id, p.held ? ROD_LENGTH : SLUNG_LENGTH) : sword(p.id, p.held);
 export function disposeProp(thing: THREE.Object3D): void {
   thing.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;

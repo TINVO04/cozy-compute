@@ -1104,7 +1104,6 @@ export class TownScene extends WorldScene {
           const sprite = self.sprite as Phaser.GameObjects.Sprite;
           const tex = sprite.texture ? this.textures.get(sprite.texture.key) : null;
           const source = tex?.source?.[0] as { width: number; height: number } | undefined;
-          const texKey = (sprite.texture?.key ?? '').replace(/#.*$/, '');
           const out: Record<string, unknown> = {
             spriteTexture: sprite.texture?.key ?? null,
             frameName: String(sprite.frame?.name ?? ''),
@@ -1150,20 +1149,6 @@ export class TownScene extends WorldScene {
               x: c.x as number,
               y: c.y as number,
             }));
-          }
-          // Task 64 probe: export the wrapped combat atlas itself (`scaled` cells for the lab).
-          const combatTex = this.textures.get(`${texKey}#c`);
-          const combatSource = combatTex?.source?.[0] as unknown as { image?: HTMLCanvasElement } | undefined;
-          const combatCanvas = combatSource?.image;
-          if (combatCanvas instanceof HTMLCanvasElement) {
-            const scale = 0.15;
-            const thumb = document.createElement('canvas');
-            thumb.width = Math.round(combatCanvas.width * scale);
-            thumb.height = Math.round(combatCanvas.height * scale);
-            const tctx = thumb.getContext('2d')!;
-            tctx.imageSmoothingEnabled = false;
-            tctx.drawImage(combatCanvas, 0, 0, thumb.width, thumb.height);
-            out.combatAtlasThumb = thumb.toDataURL('image/png');
           }
           return out;
         },

@@ -11,11 +11,9 @@ import {
   poopChannelProgress,
   soiledSpeed,
   type PoopInterruptReason,
-  getRodVisualColors,
   hexToRgbNumber,
   normalizeBoatId,
   type ActiveTractorTier,
-  normalizeRodId,
   normalizeSwordId,
   isPersonAct,
   PERSON_COLORS,
@@ -35,7 +33,6 @@ import { getStateCallbacks, type Room } from 'colyseus.js';
 import Phaser from 'phaser';
 import { spawnFootstepDust, spawnWaterWake } from './atmosphere';
 
-import { ensureSlungRodTexture } from '../art/slung-rod';
 import { ensureVehicleTexture } from '../art/vehicle';
 import { riderSeat, RIDER_SCALE } from '../art/rider';
 import { ensureSoiledStainTexture } from '../art/poop';
@@ -63,7 +60,7 @@ import { VehicleLights } from './vehicle-lights';
 import { ensureWingTexture, WING_FLAP_CONFIG } from '../art/wing-textures';
 import { projectBodyPoint, ringPoint, type BodyPoint } from '../art/body-space';
 import { ensureFireflyTexture, ensureOrbTexture, ORB_TEXTURE_SCALE } from '../art/orb-texture';
-import type { PersonProp } from '../art/person-prop-key';
+import { propKey, type PersonProp } from '../art/person-prop-key';
 import {
   CLIP_SHEETS,
   leaveSheet,
@@ -88,8 +85,8 @@ import {
 
 /** The soles rest this far above the container's origin. */
 const SOLE_Y = -3;
-/** Pictures per world pixel: the player's own character is drawn finest. */
-const RES = { self: 3, peer: 2 } as const;
+/** Dots per world pixel: more when the camera is close, except for the large pictures of other people's fights. */
+const RES = { usual: 2, close: 3, closeFrom: 2 } as const;
 /** Everything a caught fish, a cast or a bite can ask the body to do. */
 export type FishingPhase = 'ready' | 'cast' | 'hold' | 'nibble' | 'bite' | 'fight' | 'reel' | 'land';
 const FISHING_CLIP: Record<FishingPhase, PersonClip> = {
@@ -362,7 +359,6 @@ export class Avatar {
   private sheet: Sheet | null = null;
   private poseId = '';
   private personId = '';
-  private readonly res: number;
   private shownAt = 0;
   target = { x: 0, y: 0 };
   dir = 0;
@@ -388,11 +384,6 @@ export class Avatar {
   /** What the hands are doing with the rod: cast sweep, hold, bite tug or reel pull. */
   private fishingPhase: FishingPhase = 'ready';
   public heldFish: { speciesId: string; sizeCm: number } | null = null;
-  rodGlowContainer: Phaser.GameObjects.Container | null = null;
-  private rodGfx: Phaser.GameObjects.Image | null = null;
-  private rodTipSparkle: Phaser.GameObjects.Graphics | null = null;
-  private lastRodDir = -1;
-  rodTweens: Phaser.Tweens.Tween[] = [];
   backGlowContainer: Phaser.GameObjects.Container | null = null;
   backDecorContainer: Phaser.GameObjects.Container | null = null;
   backTweens: Phaser.Tweens.Tween[] = [];
@@ -474,14 +465,13 @@ export class Avatar {
     appearance: Appearance,
     x: number,
     y: number,
-    isSelf: boolean,
+    private isSelf: boolean,
   ) {
     this.appearance = appearance;
     this.isFishing = Boolean(appearance.isFishing);
     this.heldFish = appearance.heldFish ?? null;
     this.person = personOf(appearance.person, userId);
     this.personId = personKey(this.person);
-    this.res = isSelf ? RES.self : RES.peer;
     this.feetOffset = 2 * PERSON_ANCHOR;
     ensureSharedAvatarVfxTextures(scene);
     this.shadow = scene.add.image(0, 0, 'vfx:avatar_shadow');
@@ -515,7 +505,6 @@ export class Avatar {
     }
     this.target = { x, y };
     this.updateHeldFish();
-    this.updateEquippedRodEffect();
     this.updateEquippedBackEffect();
     this.updateAnim(true);
   }
@@ -594,21 +583,6 @@ export class Avatar {
     this.heldFishFrontVfx = null;
   }
 
-  clearRodEffects() {
-    for (const t of this.rodTweens) {
-      t.stop();
-      t.remove();
-    }
-    this.rodTweens = [];
-    if (this.rodGlowContainer) {
-      this.rodGlowContainer.destroy();
-      this.rodGlowContainer = null;
-    }
-    this.rodGfx = null;
-    this.rodTipSparkle = null;
-    this.lastRodDir = -1;
-  }
-
   clearBackEffects() {
     for (const t of this.backTweens) {
       t.stop();
@@ -672,7 +646,6 @@ export class Avatar {
       this.steamboatLights?.hide();
       pauseAll(this.wingTweens, true);
       pauseAll(this.backTweens, true);
-      pauseAll(this.rodTweens, true);
       pauseAll(this.heldFishTweens, true);
       return;
     }
@@ -688,7 +661,6 @@ export class Avatar {
       this.heldFishFrontVfx?.setVisible(false);
       pauseAll(this.wingTweens, false);
       pauseAll(this.backTweens, true);
-      pauseAll(this.rodTweens, true);
       pauseAll(this.heldFishTweens, true);
     } else {
       this.backDecorContainer?.setVisible(true);
@@ -696,7 +668,6 @@ export class Avatar {
       this.heldFishFrontVfx?.setVisible(true);
       pauseAll(this.wingTweens, false);
       pauseAll(this.backTweens, false);
-      pauseAll(this.rodTweens, false);
       pauseAll(this.heldFishTweens, false);
     }
   }
@@ -1338,84 +1309,6 @@ export class Avatar {
     }
   }
 
-  updateEquippedRodEffect() {
-    this.clearRodEffects();
-    const rodId = this.appearance.rod;
-    const isFishing = this.isFishing || Boolean(this.appearance.isFishing);
-    if (!rodId || isFishing) return;
-
-    this.rodGlowContainer = this.scene.add.container(0, this.boatSeatOffsetY);
-    this.container.add(this.rodGlowContainer);
-
-    this.rodGfx = this.scene.add.image(0, 0, '__DEFAULT').setOrigin(0);
-    this.rodGlowContainer.add(this.rodGfx);
-
-    const normId = normalizeRodId(rodId);
-    const shared = getRodVisualColors(normId);
-    if (shared.glow) {
-      this.rodTipSparkle = this.scene.add.graphics();
-      this.rodGlowContainer.add(this.rodTipSparkle);
-    }
-
-    this.lastRodDir = -1;
-    this.updateRodFacing();
-  }
-
-  updateRodFacing() {
-    if (!this.rodGlowContainer || !this.rodGfx) return;
-    const driving =
-      Boolean(this.vehicle) && (this.scene.scene.key === 'town' || this.scene.scene.key === 'farm');
-    const isFishing = this.isFishing || Boolean(this.appearance.isFishing);
-    if (driving || isFishing) {
-      this.rodGlowContainer.setVisible(false);
-      return;
-    }
-    this.rodGlowContainer.setVisible(true);
-
-    // The rod is slung across the back: in front of the body only when the back faces the camera.
-    if (this.dir === 3) this.container.bringToTop(this.rodGlowContainer);
-    else this.container.sendToBack(this.rodGlowContainer);
-    this.container.sendToBack(this.shadow);
-    if (this.status) this.container.bringToTop(this.status);
-    if (this.bubble) this.container.bringToTop(this.bubble);
-    if (this.emote) this.container.bringToTop(this.emote);
-    this.container.bringToTop(this.label);
-
-    if (this.lastRodDir === this.dir) return;
-    this.lastRodDir = this.dir;
-
-    const rodId = this.appearance.rod;
-    if (!rodId) return;
-    const { glow } = getRodVisualColors(normalizeRodId(rodId));
-    const vis = { glow: glow ? hexToRgbNumber(glow) : null };
-    const rod = ensureSlungRodTexture(this.scene, normalizeRodId(rodId), this.dir);
-    this.rodGfx.setTexture(rod.key).setPosition(rod.x, rod.y);
-    const { tipX: endX, tipY: endY } = rod;
-
-    // Aura sparkle tween cho enchanted rods
-    if (this.rodTipSparkle && vis.glow !== null) {
-      this.rodTipSparkle.clear();
-      this.rodTipSparkle.setPosition(endX, endY);
-      this.rodTipSparkle.fillStyle(vis.glow, 0.55);
-      this.rodTipSparkle.fillCircle(0, 0, 1.6);
-      this.rodTipSparkle.fillStyle(0xffffff, 1);
-      this.rodTipSparkle.fillCircle(0, 0, 0.8);
-      if (!useUi.getState().reducedMotion && this.rodTweens.length === 0) {
-        const tw = this.scene.tweens.add({
-          targets: this.rodTipSparkle,
-          scaleX: 1.6,
-          scaleY: 1.6,
-          alpha: 0.35,
-          yoyo: true,
-          repeat: -1,
-          duration: 650,
-          ease: 'Sine.easeInOut',
-        });
-        this.rodTweens.push(tw);
-      }
-    }
-  }
-
   /** Height of worn effects in the saddle. */
   private riderFxY(): number {
     return -24;
@@ -1951,12 +1844,10 @@ export class Avatar {
     };
     this.person = personOf(this.appearance.person, this.userId);
     this.personId = personKey(this.person);
-    this.updateEquippedRodEffect();
     this.updateHeldFish();
     this.updateEquippedBackEffect();
     this.updateHeldFishFacing();
     this.updateBackFacing();
-    this.updateRodFacing();
     this.updateAnim(true);
   }
 
@@ -2085,7 +1976,7 @@ export class Avatar {
     this.action = null;
     this.combo.reset();
     // Draw the blows now, so the first one lands without a wait.
-    if (on) for (const act of this.moves().all) this.sheetFor(act, this.propFor(true), 2);
+    if (on) for (const act of this.moves().all) this.sheetFor(act, this.propsFor(true), 2);
     this.updateAnim(true);
   }
 
@@ -2258,49 +2149,70 @@ export class Avatar {
     });
   }
 
-  /** What the player carries in this moment: the rod, a drawn or slung sword, or nothing. */
-  private propFor(drawn: boolean): PersonProp | null {
-    if (this.isFishing) return { kind: 'rod', id: this.appearance.rod ?? 'rod_twig' };
-    const id = this.appearance.sword;
-    return id && !this.weaponsTucked() ? { kind: 'sword', id, held: drawn } : null;
+  /** What the player carries in this moment: the rod in hand, or sword and rod on the back, sword drawn or not. */
+  private propsFor(drawn: boolean): PersonProp[] {
+    const { sword, rod } = this.appearance;
+    if (this.isFishing) return [{ kind: 'rod', id: rod ?? 'rod_twig', held: true }];
+    if (this.weaponsTucked()) return [];
+    return [
+      ...(sword ? [{ kind: 'sword' as const, id: sword, held: drawn }] : []),
+      ...(rod ? [{ kind: 'rod' as const, id: rod, held: false }] : []),
+    ];
+  }
+
+  /** Aboard, people get up to fish and to show off a catch, and sit down again to row. */
+  private standsAboard(): boolean {
+    return this.isFishing || (this.holdsOverheadTrophy() && !this.moving);
   }
 
   /** The one place that decides which clip the body plays. */
-  private wantedPose(): { clip: PersonClip; prop: PersonProp | null; rate: number } {
+  private wantedPose(): { clip: PersonClip; props: PersonProp[]; rate: number } {
     const now = this.scene.time.now;
-    const pose = (clip: PersonClip, prop = this.propFor(false), rate = 1) => ({ clip, prop, rate });
-    if (this.vehicle) return pose('ride', null);
-    if (this.isDrivingTractor) return pose('sit', null);
+    const pose = (clip: PersonClip, props = this.propsFor(false), rate = 1) => ({ clip, props, rate });
+    if (this.vehicle) return pose('ride', []);
+    if (this.isDrivingTractor) return pose('sit', []);
     if (this.isFishing) return pose(FISHING_CLIP[this.fishingPhase]);
-    if (this.action) return pose(this.action.act, this.propFor(true));
+    if (this.action) return pose(this.action.act, this.propsFor(true));
     const onWater = this.scene.scene.key === 'ocean' || Boolean(this.boatSprite);
-    if (seatedPosture({ sitting: this.sitting, driving: false, onboard: onWater }))
-      return pose(onWater || this.chair ? 'sit' : this.poopChannel ? 'squat' : 'ground', null);
-    if (this.holdsOverheadTrophy()) return pose('lift');
+    if (seatedPosture({ sitting: this.sitting, driving: false, onboard: onWater && !this.standsAboard() }))
+      return pose(onWater || this.chair ? 'sit' : this.poopChannel ? 'squat' : 'ground', []);
     if (this.moving) {
       // Wings carry the body, so the legs hang still.
-      if (this.hasWings && !useUi.getState().reducedMotion) return pose('idle');
+      if (this.hasWings && !useUi.getState().reducedMotion)
+        return pose(this.holdsOverheadTrophy() ? 'lift' : 'idle');
       const run = this.speed >= RUN_FROM;
-      return pose(run ? 'run' : 'walk', this.propFor(false), run ? this.speed / PLAYER_SPEED : 1.25);
+      const lift = this.holdsOverheadTrophy();
+      return pose(
+        run ? (lift ? 'lift_run' : 'run') : lift ? 'lift_walk' : 'walk',
+        this.propsFor(false),
+        run ? this.speed / PLAYER_SPEED : 1.25,
+      );
     }
-    if (this.combat) return pose('guard', this.propFor(true));
+    if (this.holdsOverheadTrophy()) return pose('lift');
+    if (this.combat) return pose('guard', this.propsFor(true));
     if (now < this.danceUntil) return pose('cheer');
     if (this.bubble) return pose('talk');
     return pose('idle');
   }
 
-  private sheetFor(clip: PersonClip, prop: PersonProp | null, urgent: number): Sheet {
-    return requestSheet(this.person, clip, prop, {
-      res: this.res,
-      urgent: this.res === RES.self ? urgent - 1 : urgent,
+  private wantedRes(clip: PersonClip): number {
+    const zoom = this.scene.cameras?.main?.zoom ?? 1;
+    const small = CLIP_SHEETS[clip].frame.w <= 80;
+    return zoom > RES.closeFrom && (this.isSelf || small) ? RES.close : RES.usual;
+  }
+
+  private sheetFor(clip: PersonClip, props: PersonProp[], urgent: number): Sheet {
+    return requestSheet(this.person, clip, props, {
+      res: this.wantedRes(clip),
+      urgent: this.isSelf ? urgent - 1 : urgent,
     });
   }
 
   updateAnim(force = false) {
-    const { clip, prop, rate } = this.wantedPose();
-    const id = `${this.personId}|${clip}|${prop ? `${prop.kind}${prop.id}${'held' in prop ? prop.held : ''}` : ''}|${this.dir}|${this.action?.id ?? 0}`;
+    const { clip, props, rate } = this.wantedPose();
+    const id = `${this.personId}|${clip}|${propKey(props)}|${this.dir}|${this.action?.id ?? 0}|${this.wantedRes(clip)}`;
     if (id !== this.poseId) {
-      const sheet = this.sheetFor(clip, prop, 3);
+      const sheet = this.sheetFor(clip, props, 3);
       if (sheet.ready) {
         this.poseId = id;
         this.show(sheet, rate);
@@ -2313,7 +2225,6 @@ export class Avatar {
     if (!force) return;
     this.updateHeldFishFacing();
     this.updateBackFacing();
-    this.updateRodFacing();
   }
 
   private show(sheet: Sheet, rate: number) {
@@ -2323,6 +2234,7 @@ export class Avatar {
       this.sheet = sheet;
       this.sprite.setScale((this.ridingTwoWheeler ? RIDER_SCALE : 1) / sheet.res);
       this.shownAt = this.scene.time.now;
+      if (this.wasDrivingTractor) this.hideBelowCab();
       if (old) leaveSheet(this.scene, old.key);
     }
     // Turning round mid-stride keeps the stride; a new blow starts from the top.
@@ -2330,7 +2242,14 @@ export class Avatar {
     this.sprite.anims.timeScale = useUi.getState().reducedMotion && !this.moving && !this.action ? 0 : rate;
     this.updateHeldFishFacing();
     this.updateBackFacing();
-    this.updateRodFacing();
+  }
+
+  /** The tractor's cab hides everything below the chest. */
+  private hideBelowCab() {
+    if (!this.sheet) return;
+    const { frame } = CLIP_SHEETS[this.sheet.clip];
+    const { res, cell } = this.sheet;
+    this.sprite.setCrop(0, 0, cell.w * res, (frame.ground - PERSON_ANCHOR + 15 - cell.y) * res);
   }
 
   private play(key: string, keepStep: boolean) {
@@ -2360,10 +2279,6 @@ export class Avatar {
       if (this.heldFishContainer.setY) this.heldFishContainer.setY(this.heldFishContainer.y + delta);
       else this.heldFishContainer.y += delta;
     }
-    if (this.rodGlowContainer) {
-      if (this.rodGlowContainer.setY) this.rodGlowContainer.setY(this.rodGlowContainer.y + delta);
-      else this.rodGlowContainer.y += delta;
-    }
     if (this.backGlowContainer) {
       if (this.backGlowContainer.setY) this.backGlowContainer.setY(this.backGlowContainer.y + delta);
       else this.backGlowContainer.y += delta;
@@ -2390,11 +2305,6 @@ export class Avatar {
           this.backGlowContainer.setRotation?.(0);
           this.updateBackFacing();
         }
-        if (this.rodGlowContainer) {
-          this.rodGlowContainer.setRotation?.(0);
-          this.lastRodDir = -1;
-          this.updateRodFacing();
-        }
       }
       return;
     }
@@ -2404,7 +2314,8 @@ export class Avatar {
     const dir = (this.dir >= 0 && this.dir <= 3 ? this.dir : 0) as 0 | 1 | 2 | 3;
     const tex = ensureBoatTexture(this.scene, boatId, dir);
     const boatScale = boatWorldScaleFor(boatId);
-    const seatY = boatPassengerCenterY(boatId);
+    // Sitting on the thwart, or standing on the boards to fish: either way the feet stay inside the hull.
+    const seatY = boatPassengerCenterY(boatId) - (this.standsAboard() ? 14 : 8);
     this.setBoatSeatOffset(seatY - this.baseSpriteY);
 
     if (!this.boatSprite) {
@@ -2453,7 +2364,7 @@ export class Avatar {
     this.sprite.setPosition(-Math.sin(pose.roll) * seatY, Math.cos(pose.roll) * seatY + pose.heave);
     this.sprite.setRotation(pose.roll);
 
-    if (this.isFishing) {
+    if (this.standsAboard()) {
       this.boatRowing?.hide();
       return;
     }
@@ -2526,11 +2437,9 @@ export class Avatar {
       this.label.setY(this.baseLabelY + this.boatSeatOffsetY);
     }
 
-    const showRod = !driving && !this.isFishing && !this.appearance.isFishing;
     this.sprite.setVisible(!driving || riding);
     if (this.shadow) this.shadow.y = !driving && !drivingTractor ? SOLE_Y : 0;
     this.heldFishContainer?.setVisible(!driving && !drivingTractor);
-    this.rodGlowContainer?.setVisible(!isLite && showRod && !drivingTractor);
     this.backGlowContainer?.setVisible((!driving && !drivingTractor) || riding);
 
     if (drivingTractor) {
@@ -2556,11 +2465,8 @@ export class Avatar {
         // Position seated player avatar cleanly inside open tractor cab!
         const bounce = !reduced && step % 2 === 1 ? -1 : 0;
         const seatX = dir === 1 ? 11 : dir === 2 ? -11 : 0;
-        const seatY = (dir === 0 ? -31 : -32) + bounce;
-        // The cab hides everything below the chest.
-        const { frame } = CLIP_SHEETS.sit;
-        const shown = frame.ground - PERSON_ANCHOR + 6;
-        this.sprite.setCrop(0, 0, frame.w * this.res, shown * this.res);
+        const seatY = -48 + bounce;
+        this.hideBelowCab();
         this.sprite.setPosition(seatX, seatY);
         this.label.setY(this.baseLabelY - 12);
         if (this.tractorSprite) {
@@ -2776,12 +2682,6 @@ export class Avatar {
     }
 
     this.placeBodyFx(time);
-    if (this.rodGlowContainer) {
-      const targetY = this.boatSeatOffsetY + (this.sprite.y - this.baseSpriteY);
-      if (this.rodGlowContainer.setY) this.rodGlowContainer.setY(targetY);
-      else this.rodGlowContainer.y = targetY;
-      this.rodGlowContainer.setRotation?.(this.sprite.rotation);
-    }
     const flightLift = this.hasWings && !driving && !useUi.getState().reducedMotion ? this.flightHoverY : 0;
     if (this.label.setY) this.label.setY(this.baseLabelY + this.boatSeatOffsetY + flightLift);
     else this.label.y = this.baseLabelY + this.boatSeatOffsetY + flightLift;
@@ -2827,10 +2727,8 @@ export class Avatar {
     this.emoteFade?.remove();
     this.emote?.destroy();
     this.clearHeldFishEffects();
-    this.clearRodEffects();
     this.clearBackEffects();
     this.heldFishContainer?.destroy();
-    this.rodGlowContainer?.destroy();
     this.backGlowContainer?.destroy();
     this.boatRowing?.destroy();
     this.boatRowing = null;

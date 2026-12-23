@@ -130,6 +130,16 @@ def stretch(v, i, P, old, move):
     along = old[end] - old[i]; k = np.clip(((P - old[i]) @ along) / (along @ along), 0, 1)[:, None]; return move[i] * (1 - k) + move[end] * k
 
 
+def runs_of(hide):
+    hide = np.unique(hide); return [[int(r[0]), int(r[-1] - r[0] + 1)] for r in np.split(hide, np.flatnonzero(np.diff(hide) > 1) + 1)] if len(hide) else []
+
+
+def under_skirt(b, P, I):
+    """Body triangles that wear the briefs. A skirt leaves them out, so from below there is only more skirt to see."""
+    at = {k: b.place(i) for k, i in b.bones().items()}; x, y = np.abs(P[:, 0]), P[:, 1]
+    brief = (x < .3) & (y < at['hips'][1] + .045) & (y > at['leftUpperLeg'][1] - .095 + .42 * x); return np.flatnonzero(brief[I].any(1))
+
+
 def wear(src, base, names, out):
     v, b = Vrm(src), Vrm(base); names = names.split(','); v.keep(lambda name, q: 'CLOTH' in name and any(f'_{k}_' in name for k in names)); quiet(v, lambda n: 'Hair' not in n and 'Bust' not in n); v.vrm['blendShapeMaster']['blendShapeGroups'] = []
     # give the clothes the skeleton of the body that will wear them, and carry the cloth along
@@ -152,8 +162,10 @@ def wear(src, base, names, out):
     if swings: hit &= BP[:, 1] > b.place(b.bones()['hips'])[1] + .03
     I = b.read(bp['indices']).reshape(-1, 3); _, same = np.unique(BP.round(5), axis=0, return_inverse=True); same = same.reshape(-1); ok = np.ones(same.max() + 1, bool); np.logical_and.at(ok, same, hit); safe = ok.copy(); T = same[I]
     for a in range(3): np.logical_and.at(safe, T[:, a], ok[T].all(1))
-    hide = np.flatnonzero(safe[T].all(1)); cuts = np.flatnonzero(np.diff(hide) > 1); runs = [[int(r[0]), int(r[-1] - r[0] + 1)] for r in np.split(hide, cuts + 1)] if len(hide) else []
-    v.g['asset']['extras'] = {'hides': runs}; print(f'  hides {len(hide)} of {len(I)} body triangles in {len(runs)} runs'); v.save(out)
+    hide = np.flatnonzero(safe[T].all(1))
+    if swings: hide = np.concatenate([hide, under_skirt(b, BP, I)])
+    runs = runs_of(hide)
+    v.g['asset']['extras'] = {'hides': runs}; print(f'  hides {len(np.unique(hide))} of {len(I)} body triangles in {len(runs)} runs'); v.save(out)
 
 
 if __name__ == '__main__': {'body': body, 'face': face, 'hair': hair, 'wear': wear}[sys.argv[1]](*sys.argv[2:])

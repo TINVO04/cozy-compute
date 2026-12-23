@@ -24,11 +24,12 @@ the shape of the face, and any number of clothes. Nothing is sewn to the body.
 1. Dress any character in VRoid Studio and export it as VRM 0.0 with the CC0 licence. Its height does not matter.
 2. Cut the garment out and fit it to the body. Pieces are `Tops`, `Bottoms`, `Shoes`, `AccessoryNeck`:
    `python tools/anime3d/pack.py wear my.vrm apps/web/public/anime3d/than-nu.vrm Tops apps/web/public/anime3d/do-ao-moi.vrm`
-3. List it in `ANIME_WEAR` in `apps/web/src/art/anime3d.ts` with the places it fills (`ao`, `quan`, `giay`).
+3. List it in `PERSON_WEAR` in `packages/game-data/src/person.ts` with the places it fills (`ao`, `quan`, `giay`).
 
 The tool stretches the cloth evenly along each limb, lifts it off the skin and notes which skin it always hides.
 Rebuild all clothes after changing a body, because those notes point at the body's triangles.
-Skirt fronts hang from the thighs, so they lie over the lap when sitting.
+Skirt fronts hang from the thighs, so they lie over the lap when sitting. The body under a skirt is left out, so no
+pose ever shows the underwear.
 
 ## Motion
 

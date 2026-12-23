@@ -76,6 +76,8 @@ export const ANIME_CLIPS = [
   'squat',
   'ride',
   'lift',
+  'lift_walk',
+  'lift_run',
   'talk',
   'cheer',
   'guard',
@@ -109,8 +111,21 @@ export interface MotionClip {
 }
 type Motions = Record<string, MotionClip>;
 /** Some clips differ between women and men (`walk@nu`); the rest are shared. */
-export const clipFor = (motions: Motions, clip: AnimeClip, build: PersonBuild): MotionClip =>
-  motions[`${clip}@${build}`] ?? motions[clip]!;
+const ARMS = /Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Little/;
+export function clipFor(motions: Motions, clip: AnimeClip, build: PersonBuild): MotionClip {
+  const own = `${clip}@${build}`;
+  const [arms, legs] = clip.split('_');
+  // Walking with something overhead: the legs of one clip under the still arms of the other.
+  if (arms === 'lift' && legs && !motions[own]) {
+    const under = clipFor(motions, legs as AnimeClip, build);
+    const over = Object.entries(clipFor(motions, 'lift', build).bones).filter(([b]) => ARMS.test(b));
+    motions[own] = {
+      ...under,
+      bones: { ...under.bones, ...Object.fromEntries(over.map(([b, turns]) => [b, turns.slice(0, 4)])) },
+    };
+  }
+  return motions[own] ?? motions[clip]!;
+}
 
 let motions: Promise<Motions> | null = null;
 const loadMotions = () =>
@@ -168,7 +183,7 @@ interface Layer {
     spots?: FaceSpots;
   };
 }
-async function loadLayer(file: string): Promise<Layer> {
+async function loadLayer(file: string, texture?: number): Promise<Layer> {
   const loader = new GLTFLoader();
   loader.register((parser) => new VRMLoaderPlugin(parser));
   const gltf = await loader.loadAsync(`/anime3d/${file}.vrm`);
@@ -181,7 +196,36 @@ async function loadLayer(file: string): Promise<Layer> {
       m.matcapFactor?.multiplyScalar(0.25);
       m.parametricRimColorFactor?.multiplyScalar(0.25);
     }
+  if (texture) shrinkTextures(vrm, texture);
   return { vrm, notes: (gltf.asset as { extras?: Layer['notes'] }).extras ?? {} };
+}
+
+/** Someone 60 pixels tall does not need pictures made for a close-up. */
+function shrinkTextures(vrm: VRM, size: number): void {
+  const small = new Map<THREE.Texture, THREE.Texture>();
+  for (const mesh of meshesOf(vrm))
+    for (const m of [mesh.material].flat() as unknown as Record<string, unknown>[])
+      for (const key of [
+        'map',
+        'shadeMultiplyTexture',
+        'normalMap',
+        'emissiveMap',
+        'matcapTexture',
+        'rimMultiplyTexture',
+        'outlineWidthMultiplyTexture',
+        'shadingShiftTexture',
+      ]) {
+        const was = m[key];
+        if (!(was instanceof THREE.Texture)) continue;
+        const { width } = was.image as { width: number };
+        if (width <= size) continue;
+        if (!small.has(was)) small.set(was, repaint(was, null, size));
+        m[key] = small.get(was);
+      }
+  for (const was of small.keys()) {
+    was.dispose();
+    (was.image as Partial<ImageBitmap>).close?.();
+  }
 }
 
 /** Keeps the triangles no garment covers, so skin cannot poke through cloth. */
@@ -223,16 +267,23 @@ interface Original {
   shadeMap: THREE.Texture | null;
 }
 
-function repaint(texture: THREE.Texture, change: (d: Uint8ClampedArray) => void): THREE.Texture {
+function repaint(
+  texture: THREE.Texture,
+  change: ((d: Uint8ClampedArray) => void) | null,
+  size?: number,
+): THREE.Texture {
   const image = texture.image as CanvasImageSource & { width: number; height: number };
   const canvas = document.createElement('canvas');
-  canvas.width = image.width;
-  canvas.height = image.height;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(image, 0, 0);
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  change(data.data);
-  ctx.putImageData(data, 0, 0);
+  canvas.width = size ?? image.width;
+  canvas.height = size ? Math.max(1, Math.round((size * image.height) / image.width)) : image.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: Boolean(change) })!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  if (change) {
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    change(data.data);
+    ctx.putImageData(data, 0, 0);
+  }
   const copy = new THREE.CanvasTexture(canvas);
   copy.flipY = texture.flipY;
   copy.colorSpace = texture.colorSpace;
@@ -295,8 +346,8 @@ export interface Anime3D {
   /** Moves time on without blinking, for pictures that must come out the same every time. */
   step(seconds: number): void;
   update(seconds: number): void;
-  /** Gives the person something to carry; it points up along +y with its grip at the origin. */
-  carry(thing: THREE.Object3D | null, where?: 'hand' | 'back'): void;
+  /** Gives the person things to carry, each pointing up along +y with its grip at the origin; replaces what they had. */
+  carry(things: readonly { thing: THREE.Object3D; where: 'hand' | 'back' | 'sling' }[]): void;
   /** `null` goes back to the artist's own colour. */
   tint(what: PersonTint, hex: string | null): void;
   shapeFace(face: FaceShape): void;
@@ -345,15 +396,22 @@ export interface AnimePerson {
   build: PersonBuild;
   hair: PersonHair;
   wear?: readonly string[];
+  /** Largest texture side, for people who are only ever seen small. */
+  texture?: number;
 }
 /** A person: one body and face per build, a hairstyle, and the listed clothes. */
-export async function loadAnime3D({ build, hair: hairId, wear = [] }: AnimePerson): Promise<Anime3D> {
+export async function loadAnime3D({
+  build,
+  hair: hairId,
+  wear = [],
+  texture,
+}: AnimePerson): Promise<Anime3D> {
   const [clips, { vrm: body }, faceLayer, hairLayer, ...clothes] = await Promise.all([
     loadMotions(),
-    loadLayer(`than-${build}`),
-    loadLayer(`mat-${build}`),
-    loadLayer(`toc-${hairId}`),
-    ...wear.map((id) => loadLayer(`do-${id}`)),
+    loadLayer(`than-${build}`, texture),
+    loadLayer(`mat-${build}`, texture),
+    loadLayer(`toc-${hairId}`, texture),
+    ...wear.map((id) => loadLayer(`do-${id}`, texture)),
   ]);
   const head = faceLayer.vrm;
   const hair = hairLayer.vrm;
@@ -464,15 +522,20 @@ export async function loadAnime3D({ build, hair: hairId, wear = [] }: AnimePerso
     for (const { vrm } of clothes) vrm.update(seconds);
   };
   // Older files look along -z with the right hand at +x, so the thumb of a flat hand points along -z.
-  const grips = { hand: new THREE.Group(), back: new THREE.Group() };
+  const grips = { hand: new THREE.Group(), back: new THREE.Group(), sling: new THREE.Group() };
   grips.hand.rotation.x = -Math.PI / 2;
   grips.hand.position.set(0.075, -0.022, -0.01);
   body.humanoid.getRawBoneNode('rightHand')!.add(grips.hand);
   // Slung across the back, grip over the right shoulder.
   grips.back.rotation.z = Math.PI - 0.62;
   grips.back.position.set(0.16, 0.24, 0.125);
-  (body.humanoid.getRawBoneNode('upperChest') ?? body.humanoid.getRawBoneNode('chest')!).add(grips.back);
-  let carriedThing: THREE.Object3D | null = null;
+  // The other way round: butt by the right hip, tip over the left shoulder.
+  grips.sling.rotation.z = 0.5;
+  grips.sling.position.set(0.19, -0.3, 0.155);
+  (body.humanoid.getRawBoneNode('upperChest') ?? body.humanoid.getRawBoneNode('chest')!).add(
+    grips.back,
+    grips.sling,
+  );
 
   let clock = 0;
   let nextBlink = 2;
@@ -498,10 +561,9 @@ export async function loadAnime3D({ build, hair: hairId, wear = [] }: AnimePerso
     },
     length: (name) => clipFor(clips, name, build).seconds,
     step: advance,
-    carry(thing, where = 'hand') {
-      carriedThing?.removeFromParent();
-      carriedThing = thing;
-      if (thing) grips[where].add(thing);
+    carry(things) {
+      for (const grip of Object.values(grips)) grip.clear();
+      for (const { thing, where } of things) grips[where].add(thing);
     },
     update(seconds) {
       clock += seconds;

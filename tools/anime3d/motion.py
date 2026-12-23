@@ -251,8 +251,8 @@ def ground_pose(knees):
     return pose
 
 
-def squat_pose(rig, q, t):
-    long = np.linalg.norm(rig.at['leftLowerLeg'] - rig.at['leftUpperLeg']); shin = np.linalg.norm(rig.at['leftFoot'] - rig.at['leftLowerLeg']); thigh, low = np.array([.30, .38, 1.]), np.array([-.12, -1, -.42]); drop = rig.at['leftFoot'][1] - thigh[1] / np.linalg.norm(thigh) * long - low[1] / np.linalg.norm(low) * shin
+def squat_pose(rig, q, t, thigh=(.30, .38, 1.), low=(-.12, -1, -.42)):
+    long = np.linalg.norm(rig.at['leftLowerLeg'] - rig.at['leftUpperLeg']); shin = np.linalg.norm(rig.at['leftFoot'] - rig.at['leftLowerLeg']); thigh, low = np.array(thigh), np.array(low); drop = rig.at['leftFoot'][1] - thigh[1] / np.linalg.norm(thigh) * long - low[1] / np.linalg.norm(low) * shin
     move = np.array([0, (drop - rig.at['leftUpperLeg'][1]) / rig.high, -.16])
     for side, s in (('left', 1), ('right', -1)): rig.leg(q, move, side, thigh * [s, 1, 1], low * [s, 1, 1], turn_about('y', s * .35))
     q['hips'] = turn_about('x', .25); q['spine'] = turn_about('x', .22); q['chest'] = turn_about('x', .10 - .015 * wave(t)); q['head'] = turn_about('x', -.35)
@@ -262,10 +262,14 @@ def squat_pose(rig, q, t):
     return move
 
 
-def ride_pose(rig, q, t):
-    """Astride a bike: seat height, knees round the tank, hands on the bars."""
+def ride_pose(thigh, shin):
+    """On a bike: seat height, hands on the bars. Knees go round the tank, or stay together in a skirt."""
+    return lambda rig, q, t: _ride(rig, q, thigh, shin)
+
+
+def _ride(rig, q, thigh, shin):
     move = np.array([0, -.30, 0]); q['hips'] = turn_about('x', .12); q['spine'] = turn_about('x', .16); q['chest'] = turn_about('x', .10); q['head'] = turn_about('x', -.30)
-    for side, s in (('left', 1), ('right', -1)): rig.leg(q, move, side, [s * .30, -.42, 1], [-s * .10, -1, -.40])
+    for side, s in (('left', 1), ('right', -1)): rig.leg(q, move, side, np.array(thigh) * [s, 1, 1], np.array(shin) * [s, 1, 1])
     fist(q); R, P = rig.world(q, move)
     for side, s in (('left', 1), ('right', -1)): rig.reach(q, move, side, [s * .24, P['chest'][1] - .02, P['chest'][2] + .40], [s, -.6, -.2], [-s, .1, .15], [0, -.3, 1])
     return move
@@ -310,7 +314,7 @@ def main(one, two, gaits, bodies, out):
         for name, clip in {
             'fish_ready': drawn(rig, 2, rod_pose(up=.95)), 'fish_cast': drawn(rig, 1, cast_pose), 'fish_hold': drawn(rig, 2, rod_pose()), 'fish_nibble': drawn(rig, .5, nibble_pose),
             'fish_fight': drawn(rig, .9, rod_pose(-.16, 1.5, .10, -.22)), 'fish_reel': drawn(rig, .6, rod_pose(-.10, 1.2, .03, -.16, .045)),
-            'lift': drawn(rig, 2, lift_pose), 'ground': drawn(rig, 2.5, ground_pose(.10 if build == 'nu' else .30)), 'squat': drawn(rig, 1.2, squat_pose), 'ride': drawn(rig, .25, ride_pose),
+            'lift': drawn(rig, 2, lift_pose), 'ground': drawn(rig, 2.5, ground_pose(.10 if build == 'nu' else .30)), 'squat': drawn(rig, 1.2, squat_pose if build == 'nam' else lambda *a: squat_pose(*a, (.02, .38, 1.), (.02, -1, -.42))), 'ride': drawn(rig, .25, ride_pose((-.07, -.16, 1), (.05, -1, -.22)) if build == 'nu' else ride_pose((.30, -.42, 1), (-.10, -1, -.40))),
         }.items(): clips[f'{name}@{build}'] = clip
     result = {}
     for name, (long, move, q) in clips.items():

@@ -209,13 +209,31 @@ describe('what the body does', () => {
     av.update(16, 6_000);
     expect(shown().clip).toBe('fish_fight');
     av.setAppearance({ ...av.appearance, isFishing: false });
-    expect(shown()).toMatchObject({ clip: 'idle', prop: '' });
+    expect(shown()).toMatchObject({ clip: 'idle', prop: 'slung:rod_twig' });
   });
 
   it('lifts a caught fish overhead', () => {
     const av = make({ heldFish: { speciesId: 'fish_carp', sizeCm: 40 } });
     av.updateAnim(true);
     expect(shown().clip).toBe('lift');
+    av.moving = true;
+    av.updateAnim(true);
+    expect(shown().clip).toBe('lift_run');
+    av.moving = false;
+    // Also from a boat, until the oars are needed again.
+    scene.scene.key = 'ocean';
+    av.updateAnim(true);
+    expect(shown().clip).toBe('lift');
+    av.moving = true;
+    av.updateAnim(true);
+    expect(shown().clip).toBe('sit');
+  });
+
+  it('carries sword and rod together, and draws only the sword', () => {
+    const av = make({ sword: 'sword_iron', rod: 'rod_twig' });
+    expect(shown().prop).toBe('back:sword_iron+slung:rod_twig');
+    av.setCombat(true);
+    expect(shown().prop).toBe('hand:sword_iron+slung:rod_twig');
   });
 
   it('keeps the last pose, facing the right way, while the next one is being drawn', () => {
@@ -242,6 +260,20 @@ describe('what the body does', () => {
     const stand = sprite.anims.currentAnim.key;
     make({ person: null }, false);
     expect(sprite.anims.currentAnim.key).toBe(stand);
+  });
+
+  it('is drawn finer up close, but other people’s large fighting pictures stay small', () => {
+    scene.cameras = { main: { zoom: 3 } };
+    const peer = make({}, false);
+    expect(sprite.anims.currentAnim.key).toContain('@3');
+    peer.setCombat(true);
+    expect(sprite.anims.currentAnim.key).toContain('#guard@2');
+    const own = make();
+    own.setCombat(true);
+    expect(sprite.anims.currentAnim.key).toContain('#guard@3');
+    scene.cameras.main.zoom = 1;
+    own.updateAnim();
+    expect(sprite.anims.currentAnim.key).toContain('#guard@2');
   });
 
   it('holds still for people who asked for less motion', () => {

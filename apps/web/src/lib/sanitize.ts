@@ -1,4 +1,4 @@
-import { DEFAULT_APPEARANCE, type Appearance } from '@cozy/game-data';
+import { DEFAULT_APPEARANCE, type Appearance, sanitizePerson } from '@cozy/game-data';
 
 const COMBINING_MARK_RE = /\p{M}/u;
 
@@ -139,6 +139,7 @@ export function parseSafeAppearance(raw: string): Appearance {
       sword: has('sword') ? safeStringOrNull(obj.sword) : DEFAULT_APPEARANCE.sword,
       boat: has('boat') ? safeStringOrNull(obj.boat) : DEFAULT_APPEARANCE.boat,
       vehicle: has('vehicle') ? safeStringOrNull(obj.vehicle) : DEFAULT_APPEARANCE.vehicle,
+      person: sanitizePerson(obj.person),
     };
 
     if (has('isFishing') && typeof obj.isFishing === 'boolean') {

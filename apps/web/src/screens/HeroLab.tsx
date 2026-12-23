@@ -14,6 +14,8 @@ const NAMES: Record<AnimeClip, string> = {
   squat: 'Ngồi xổm',
   ride: 'Lái xe',
   lift: 'Giơ cá',
+  lift_walk: 'Giơ cá, đi',
+  lift_run: 'Giơ cá, chạy',
   talk: 'Trò chuyện',
   cheer: 'Nhảy múa',
   guard: 'Thủ thế',

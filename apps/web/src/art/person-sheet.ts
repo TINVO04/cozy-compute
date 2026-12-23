@@ -47,6 +47,8 @@ export const CLIP_SHEETS: Record<Exclude<AnimeClip, 'water' | 'chop'>, ClipSheet
   squat: { frame: BODY, count: 4, seconds: 1.2, loop: true },
   ride: { frame: BODY, count: 1, seconds: 1, loop: true },
   lift: { frame: { ...BODY, h: 96, ground: 89 }, count: 4, seconds: 2, loop: true },
+  lift_walk: { frame: { ...BODY, h: 96, ground: 89 }, count: 8, seconds: 0.72, loop: true },
+  lift_run: { frame: { ...BODY, h: 96, ground: 89 }, count: 8, seconds: 0.54, loop: true },
   talk: { frame: BODY, count: 8, seconds: 2.9, loop: true },
   cheer: { frame: { ...BODY, w: 80, h: 92, ground: 85 }, count: 10, seconds: 1, loop: true },
   guard: { frame: REACH, count: 6, seconds: 1.7, loop: true },
@@ -71,6 +73,8 @@ export interface Sheet {
   key: string;
   clip: PersonClip;
   canvas: HTMLCanvasElement;
+  /** The part of the frame anything was drawn in, in world pixels; every picture is cut to it. */
+  cell: { x: number; y: number; w: number; h: number };
   res: number;
   ready: boolean;
   /** Rod tip per facing and picture, from the sprite's anchor in world pixels. */
@@ -78,30 +82,38 @@ export interface Sheet {
   whenReady: Promise<boolean>;
 }
 
-export const sheetKey = (look: PersonLook, clip: PersonClip, prop: PersonProp | null, res: number): string =>
-  `person:${personKey(look)}#${propKey(prop)}#${clip}@${res}`;
+export const sheetKey = (
+  look: PersonLook,
+  clip: PersonClip,
+  props: readonly PersonProp[],
+  res: number,
+): string => `person:${personKey(look)}#${propKey(props)}#${clip}@${res}`;
 
 interface Job {
   sheet: Sheet;
   look: PersonLook;
-  prop: PersonProp | null;
+  props: readonly PersonProp[];
   urgent: number;
   done: (ok: boolean) => void;
 }
 const sheets = new Map<string, Sheet>();
 const queue: Job[] = [];
 let working = false;
-/** Ready sheets nobody shows are kept this long for whoever walks back in. */
-const MAX_IDLE_SHEETS = 48;
+/** Ready sheets nobody shows are kept for whoever walks back in, up to this many dots (about 100 MB). */
+const MAX_IDLE_DOTS = 25_000_000;
+/** People kept loaded: about 5 MB each. */
+const MAX_PEOPLE = 16;
+/** Pictures per row, so no sheet grows wider than an old phone can hold. */
+const COLUMNS = 8;
 
 /** Asks for a sheet. Smaller `urgent` numbers are drawn first; asking again moves a waiting job forward. */
 export function requestSheet(
   look: PersonLook,
   clip: PersonClip,
-  prop: PersonProp | null,
+  props: readonly PersonProp[],
   { res = 3, urgent = 5 }: { res?: number; urgent?: number } = {},
 ): Sheet {
-  const key = sheetKey(look, clip, prop, res);
+  const key = sheetKey(look, clip, props, res);
   const known = sheets.get(key);
   if (known) {
     sheets.delete(key);
@@ -110,30 +122,33 @@ export function requestSheet(
     if (waiting) waiting.urgent = Math.min(waiting.urgent, urgent);
     return known;
   }
-  const { frame, count } = CLIP_SHEETS[clip];
-  const canvas = document.createElement('canvas');
-  canvas.width = frame.w * res * count;
-  canvas.height = frame.h * res * 4;
+  const { frame } = CLIP_SHEETS[clip];
   let done!: Job['done'];
   const sheet: Sheet = {
     key,
     clip,
-    canvas,
+    canvas: document.createElement('canvas'),
+    cell: { x: 0, y: 0, w: frame.w, h: frame.h },
     res,
     ready: false,
     tips: [],
     whenReady: new Promise((resolve) => (done = resolve)),
   };
   sheets.set(key, sheet);
-  queue.push({ sheet, look, prop, urgent, done });
+  queue.push({ sheet, look, props, urgent, done });
   void work();
   return sheet;
 }
 
 /** Drops waiting work and old pictures nobody asked for lately. `inUse` keeps what is on screen. */
 export function forgetSheets(inUse: (key: string) => boolean): void {
-  const spare = [...sheets.values()].filter((s) => s.ready && !inUse(s.key));
-  for (const s of spare.slice(0, Math.max(0, spare.length - MAX_IDLE_SHEETS))) sheets.delete(s.key);
+  let dots = 0;
+  // Newest first: the oldest ones are the ones that no longer fit.
+  for (const s of [...sheets.values()].reverse()) {
+    if (!s.ready || inUse(s.key)) continue;
+    dots += s.canvas.width * s.canvas.height;
+    if (dots > MAX_IDLE_DOTS) sheets.delete(s.key);
+  }
 }
 
 const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -143,7 +158,9 @@ async function work(): Promise<void> {
   working = true;
   try {
     while (queue.length) {
-      queue.sort((a, b) => a.urgent - b.urgent);
+      // Among equals, those who are loaded already go first.
+      const rank = (j: Job) => j.urgent * 2 + (drawn?.knows(j.look) ? 0 : 1);
+      queue.sort((a, b) => rank(a) - rank(b));
       const job = queue.shift()!;
       let ok = false;
       try {
@@ -163,9 +180,10 @@ async function work(): Promise<void> {
 
 /** 3D lives in its own chunk and only loads when the first person has to be drawn. */
 let opened: Promise<Studio> | null = null;
+let drawn: Studio | null = null;
 const studio = () =>
   (opened ??= Promise.all([import('three'), import('./anime3d'), import('./person-props')])
-    .then(([T, anime, props]) => new Studio(T, anime, props))
+    .then(([T, anime, props]) => (drawn = new Studio(T, anime, props)))
     .catch((error: unknown) => {
       opened = null;
       throw error;
@@ -174,8 +192,10 @@ const studio = () =>
 class Studio {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
-  /** The last few people drawn, kept posed and ready for their next clip. */
+  /** The last people drawn, kept posed and ready for their next clip. */
   private readonly people = new Map<string, Anime3D>();
+  /** A small copy of the sheet, only to see where anything was drawn. */
+  private readonly look = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
 
   constructor(
     private readonly T: typeof THREE,
@@ -190,12 +210,16 @@ class Studio {
     this.scene.add(anime.animeLights());
   }
 
+  knows(look: PersonLook): boolean {
+    return this.people.has(personKey(look));
+  }
+
   private async person(look: PersonLook): Promise<Anime3D> {
     const key = personKey(look);
     let p = this.people.get(key);
     if (p) this.people.delete(key);
     else {
-      p = await this.anime.loadAnime3D(look);
+      p = await this.anime.loadAnime3D({ ...look, texture: 256 });
       for (const what of ['hair', 'eyes', 'skin'] as const) {
         const i = look.colors[what];
         p.tint(what, i === null ? null : PERSON_COLORS[what][i]!);
@@ -203,7 +227,7 @@ class Studio {
       p.shapeFace(look.face);
     }
     this.people.set(key, p);
-    while (this.people.size > 4) {
+    while (this.people.size > MAX_PEOPLE) {
       const [old, gone] = this.people.entries().next().value!;
       this.people.delete(old);
       gone.dispose();
@@ -211,19 +235,25 @@ class Studio {
     return p;
   }
 
-  async draw({ sheet, look, prop }: Job): Promise<void> {
+  async draw({ sheet, look, props }: Job): Promise<void> {
     const { frame, count, loop, from } = CLIP_SHEETS[sheet.clip];
-    const { res, canvas } = sheet;
+    const { res } = sheet;
     const p = await this.person(look);
-    const thing = prop && this.props.buildProp(prop);
-    p.carry(thing, prop?.kind === 'sword' && !prop.held ? 'back' : 'hand');
+    const things = props.map((prop) => ({
+      prop,
+      thing: this.props.buildProp(prop),
+      where: prop.held ? ('hand' as const) : prop.kind === 'rod' ? ('sling' as const) : ('back' as const),
+    }));
+    const rod = things.find(({ prop }) => prop.kind === 'rod' && prop.held)?.thing;
+    p.carry(things);
     this.scene.add(p.root);
     try {
       const [w, h] = [frame.w * res, frame.h * res];
       this.renderer.setPixelRatio(1);
-      this.renderer.setSize(canvas.width, canvas.height, false);
-      this.renderer.setScissor(0, 0, canvas.width, canvas.height);
-      this.renderer.setViewport(0, 0, canvas.width, canvas.height);
+      const rows = Math.ceil((count * 4) / COLUMNS);
+      this.renderer.setSize(COLUMNS * w, rows * h, false);
+      this.renderer.setScissor(0, 0, COLUMNS * w, rows * h);
+      this.renderer.setViewport(0, 0, COLUMNS * w, rows * h);
       this.renderer.clear();
       const height = frame.h / PERSON_SCALE;
       const camera = this.anime.animeCamera(
@@ -255,11 +285,13 @@ class Studio {
         this.anime.ANIME_YAW.forEach((yaw, dir) => {
           p.root.rotation.y = yaw;
           p.root.updateMatrixWorld(true);
-          this.renderer.setViewport(i * w, (3 - dir) * h, w, h);
-          this.renderer.setScissor(i * w, (3 - dir) * h, w, h);
+          const n = dir * count + i;
+          const at = [(n % COLUMNS) * w, (rows - 1 - Math.floor(n / COLUMNS)) * h] as const;
+          this.renderer.setViewport(...at, w, h);
+          this.renderer.setScissor(...at, w, h);
           this.renderer.render(this.scene, camera);
-          if (thing && prop?.kind === 'rod') {
-            tip.set(0, this.props.ROD_LENGTH, 0).applyMatrix4(thing.matrixWorld).project(camera);
+          if (rod) {
+            tip.set(0, this.props.ROD_LENGTH, 0).applyMatrix4(rod.matrixWorld).project(camera);
             sheet.tips[dir]!.push({
               x: (tip.x * frame.w) / 2,
               y: ((1 - tip.y) * frame.h) / 2 - (frame.ground - PERSON_ANCHOR),
@@ -273,12 +305,48 @@ class Studio {
           since = performance.now();
         }
       }
-      canvas.getContext('2d')!.drawImage(this.renderer.domElement, 0, 0);
+      this.cut(sheet, frame, count * 4, rows);
     } finally {
       p.root.removeFromParent();
-      p.carry(null);
-      if (thing) this.props.disposeProp(thing);
+      p.carry([]);
+      for (const { thing } of things) this.props.disposeProp(thing);
     }
+  }
+
+  /** Copies the pictures into the sheet without the empty border they all share. */
+  private cut(sheet: Sheet, frame: Frame, pictures: number, rows: number): void {
+    const { look, renderer } = this;
+    const [W, H] = [COLUMNS * frame.w, rows * frame.h];
+    look.canvas.width = W;
+    look.canvas.height = H;
+    look.drawImage(renderer.domElement, 0, 0, W, H);
+    const { data } = look.getImageData(0, 0, W, H);
+    let [x0, y0, x1, y1] = [frame.w, frame.h, 0, 0];
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        if (!data[(y * W + x) * 4 + 3]) continue;
+        const [u, v] = [x % frame.w, y % frame.h];
+        if (u < x0) x0 = u;
+        if (u > x1) x1 = u;
+        if (v < y0) y0 = v;
+        if (v > y1) y1 = v;
+      }
+    if (x1 < x0) return;
+    // Two spare pixels all round, so smooth scaling never picks up a neighbour.
+    const x = Math.max(0, x0 - 2);
+    const y = Math.max(0, y0 - 2);
+    const cell = { x, y, w: Math.min(frame.w, x1 + 3) - x, h: Math.min(frame.h, y1 + 3) - y };
+    const { canvas, res } = sheet;
+    canvas.width = COLUMNS * cell.w * res;
+    canvas.height = rows * cell.h * res;
+    const to = canvas.getContext('2d')!;
+    const [w, h] = [cell.w * res, cell.h * res];
+    for (let n = 0; n < pictures; n++) {
+      const [i, j] = [n % COLUMNS, Math.floor(n / COLUMNS)];
+      const [sx, sy] = [(i * frame.w + x) * res, (j * frame.h + y) * res];
+      to.drawImage(renderer.domElement, sx, sy, w, h, i * w, j * h, w, h);
+    }
+    sheet.cell = cell;
   }
 }
 
@@ -298,15 +366,17 @@ export function showSheet(scene: Phaser.Scene, sheet: Sheet): void {
   if (scene.textures.exists(sheet.key)) return;
   const { frame, count, seconds, loop } = CLIP_SHEETS[sheet.clip];
   const texture = scene.textures.addCanvas(sheet.key, sheet.canvas)!;
-  // The world is pixel art, the people are not: let them scale smoothly.
-  texture.setFilter(1);
-  const [w, h] = [frame.w * sheet.res, frame.h * sheet.res];
+  // The world is pixel art, the people are not: let them scale smoothly (0 is Phaser's LINEAR).
+  texture.setFilter(0);
+  const { cell } = sheet;
+  const [w, h] = [cell.w * sheet.res, cell.h * sheet.res];
   for (let dir = 0; dir < 4; dir++) {
     for (let i = 0; i < count; i++) {
-      const f = texture.add(dir * count + i, 0, i * w, dir * h, w, h)!;
+      const n = dir * count + i;
+      const f = texture.add(n, 0, (n % COLUMNS) * w, Math.floor(n / COLUMNS) * h, w, h)!;
       f.customPivot = true;
-      f.pivotX = 0.5;
-      f.pivotY = (frame.ground - PERSON_ANCHOR) / frame.h;
+      f.pivotX = (frame.w / 2 - cell.x) / cell.w;
+      f.pivotY = (frame.ground - PERSON_ANCHOR - cell.y) / cell.h;
     }
     scene.anims.create({
       key: `${sheet.key}:${dir}`,
