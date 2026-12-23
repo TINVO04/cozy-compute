@@ -917,6 +917,13 @@ img.pixel,
   font-weight: 500;
   z-index: 30;
 }
+.verify-banner.is-update {
+  justify-content: center;
+  background: #4b3f8f;
+}
+.is-update .verify-banner-btn {
+  color: #4b3f8f;
+}
 .verify-banner-msg {
   display: inline-flex;
   align-items: center;

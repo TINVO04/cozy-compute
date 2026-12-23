@@ -86,6 +86,7 @@ import { AdminWeatherModal } from './admin/AdminWeatherModal';
 import { Sidebar } from './Sidebar';
 import { Brand } from './Brand';
 import { CaveHud } from './panels/CaveHud';
+import { useNewVersion } from '../lib/new-version';
 import { PoopMeter } from './hud/PoopMeter';
 import { PoopSplash } from './hud/PoopSplash';
 import { DNTU_HORROR_ROUTE, DNTU_TOUR_ROUTE, VIETPRODEV_TOUR_ROUTE } from '../tour/tour-bridge';
@@ -248,9 +249,18 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
   }, [panel, activity, setPanel, room.kind, stashHeldItem]);
 
   const isHorror = room.kind === 'horror';
+  const newVersion = useNewVersion();
 
   return (
     <div className="shell">
+      {newVersion ? (
+        <div className="verify-banner is-update" role="status">
+          <span>Game vừa có bản mới. Tải lại trang để thấy thay đổi.</span>
+          <button type="button" className="verify-banner-btn" onClick={() => location.reload()}>
+            Tải lại
+          </button>
+        </div>
+      ) : null}
       {!isHorror && !me.emailVerified ? (
         <div className="verify-banner" role="status">
           <span className="verify-banner-msg">
