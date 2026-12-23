@@ -94,7 +94,7 @@ export function itemIcon(
         : backKinds.includes(kind!)
           ? 'back'
           : 'top';
-    // Apparel with dedicated pixel art but no LPC twin (chef toque, beret, halo, bandage…)
+    // Apparel with dedicated pixel art but no other picture (chef toque, beret, halo, bandage…)
     // renders as an isolated item on transparency instead of a bald chibi mannequin.
     if (slot === 'hat' || slot === 'face' || slot === 'back') {
       const isolated = isolatedItemIcon(sprite, slot, 64);

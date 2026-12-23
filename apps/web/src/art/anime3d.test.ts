@@ -1,18 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { FACE_SLIDERS, PERSON_HAIR, PERSON_WEAR, PLAIN_FACE } from '@cozy/game-data';
 import { describe, expect, it } from 'vitest';
 import {
   ANIME_CLIPS,
-  ANIME_HAIR,
-  ANIME_WEAR,
-  changeWear,
   clipFor,
-  FACE_SLIDERS,
   flipForOldVrm,
   paintHair,
   paintIris,
   paintSkin,
-  PLAIN_FACE,
   shapeFace,
   uncovered,
   type FaceSpots,
@@ -43,8 +39,8 @@ const builds = ['nu', 'nam'] as const;
 const all = [
   ...builds.map((b) => `than-${b}`),
   ...builds.map((b) => `mat-${b}`),
-  ...ANIME_HAIR.map((h) => `toc-${h.id}`),
-  ...ANIME_WEAR.map((w) => `do-${w.id}`),
+  ...PERSON_HAIR.map((h) => `toc-${h.id}`),
+  ...PERSON_WEAR.map((w) => `do-${w.id}`),
 ];
 
 describe('anime layers', () => {
@@ -58,17 +54,17 @@ describe('anime layers', () => {
 
   it('keeps clothes off the bodies and bodies out of the clothes', () => {
     for (const b of builds) for (const name of vrm(`than-${b}`).names) expect(name).toMatch(/Body.*SKIN/);
-    for (const w of ANIME_WEAR)
+    for (const w of PERSON_WEAR)
       for (const name of vrm(`do-${w.id}`).names) expect(name, w.id).toMatch(/CLOTH/);
     for (const b of builds)
       for (const name of vrm(`mat-${b}`).names) expect(name).not.toMatch(/CLOTH|HAIR|Body/);
-    for (const h of ANIME_HAIR) {
+    for (const h of PERSON_HAIR) {
       expect(new Set(vrm(`toc-${h.id}`).names.map((n) => /HAIR/.test(n))), h.id).toEqual(new Set([true]));
       expect(vrm(`toc-${h.id}`).json.asset.extras!.skull, h.id).toHaveLength(2);
     }
   });
 
-  it.each(ANIME_WEAR.map((w) => [w.id, w.build] as const))(
+  it.each(PERSON_WEAR.map((w) => [w.id, w.build] as const))(
     '%s is cut to the body that wears it',
     (id, build) => {
       const body = vrm(`than-${build}`);
@@ -96,17 +92,6 @@ describe('anime layers', () => {
 });
 
 describe('dressing', () => {
-  it('swaps what sits in the same place and takes off what is chosen twice', () => {
-    expect(changeWear(['ao-len-nu', 'chan-vay', 'giay-hong'], 'ao-trang')).toEqual([
-      'chan-vay',
-      'giay-hong',
-      'ao-trang',
-    ]);
-    expect(changeWear(['ao-len-nu', 'chan-vay', 'giay-hong'], 'vay-hong')).toEqual(['giay-hong', 'vay-hong']);
-    expect(changeWear(['vay-hong'], 'chan-vay')).toEqual(['chan-vay']);
-    expect(changeWear(['chan-vay'], 'chan-vay')).toEqual([]);
-  });
-
   it('leaves out only the skin that clothes cover', () => {
     expect(uncovered([0, 1, 2, 3, 4, 5, 6, 7, 8], [[1, 1]])).toEqual([0, 1, 2, 6, 7, 8]);
   });

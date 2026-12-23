@@ -14,7 +14,6 @@ import { Spinner, Toasts } from './ui/primitives';
 import { AppErrorBoundary } from './ui/ErrorBoundary';
 
 const AdminScreen = lazy(() => import('./screens/admin/Admin'));
-const CharacterLab = lazy(() => import('./screens/CharacterLab'));
 const HeroLab = lazy(() => import('./screens/HeroLab'));
 const EditorApp = lazy(() => import('./editor/EditorApp'));
 const TourScreen = lazy(() => import('./tour/TourScreen'));
@@ -135,10 +134,6 @@ export function App() {
       {location.pathname === '/hero-lab' ? (
         <Suspense fallback={<FullLoader />}>
           <HeroLab />
-        </Suspense>
-      ) : location.pathname === '/character-lab' ? (
-        <Suspense fallback={<FullLoader />}>
-          <CharacterLab />
         </Suspense>
       ) : hasSession ? (
         // A render crash inside the game tree must show a message, never a blank page.

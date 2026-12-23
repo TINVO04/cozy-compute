@@ -28,6 +28,3 @@ reports/**/*.mp4
 
 
 .pi/
-
-# Generated LPC art pack (built from output/lpc-full, ~68k files)
-apps/web/public/lpc-pack/

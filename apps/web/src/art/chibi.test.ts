@@ -239,7 +239,7 @@ describe('drawChibiFaceAccessory', () => {
 
   it('paints two pink heart blushes on the cheeks, with white sparkles', () => {
     // The sparkle passes set `fillStyle` to white; the heart colour must be re-applied per cheek,
-    // otherwise the chibi avatar / LPC composite showed one pink and one white heart.
+    // otherwise the chibi avatar showed one pink and one white heart.
     const { ctx, calls, sets } = record();
     drawChibiFaceAccessory(ctx, 'blush_anime:#f472b6', false, false, 0);
     expect((sets.fillStyle ?? []).filter((c) => c === '#f472b6')).toHaveLength(2);

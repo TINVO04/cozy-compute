@@ -2,7 +2,7 @@
  * Rarity presentation shared by the DOM cards, the portrait canvas and the in-world Phaser aura.
  *
  * Everything here is derived from an item's `rarity`, never from a hardcoded list of item ids, so
- * any future clothing — including items added to the LPC pack later — automatically inherits the
+ * any future clothing automatically inherits the
  * right aura, shimmer and equipped border the moment it is given a rarity.
  *
  * Tiers:
@@ -15,14 +15,7 @@
  *
  * Purely cosmetic: no game state is derived from it.
  */
-import {
-  FISHING_RODS,
-  ITEM_SEEDS,
-  LPC_SHOP_BY_ID,
-  SWORDS,
-  type Appearance,
-  type Rarity,
-} from '@cozy/game-data';
+import { FISHING_RODS, ITEM_SEEDS, SWORDS, type Appearance, type Rarity } from '@cozy/game-data';
 
 /** Card/aura FX tiers, i.e. every rarity that earns a visual treatment. */
 export type PrestigeTier = 'epic' | TopPrestigeTier;
@@ -134,7 +127,7 @@ export const IDLE_CARD_BACKGROUND = 'var(--surface-1)';
 export const EQUIPPED_CARD_BACKGROUND =
   'linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, var(--surface-1) 100%)';
 
-/** Decoration for one wardrobe grid card (shared by the shop-item and LPC-item families). */
+/** Decoration for one wardrobe grid card (shared by every item family). */
 export interface WardrobeCardFrame {
   /** Extra `fx-card-*` class powering the animated rarity glow; empty while un-equipped. */
   fx: string;
@@ -171,47 +164,21 @@ export function prestigeTier(sprite: string | null | undefined): TopPrestigeTier
 }
 
 /**
- * Resolve the rarity of an equipped value that may be a canonical item id (`rod_abyssal`), an LPC
- * catalog id (`body/wings/monarch/wings_monarch`) or a shop `sprite` string (`crown:#e6b84a`).
+ * Resolve the rarity of an equipped value: a canonical item id (`rod_abyssal`) or a shop `sprite`
+ * string (`crown:#e6b84a`).
  */
 function rarityForEquipped(value: string | null | undefined): Rarity | null {
   if (!value) return null;
-  return LPC_SHOP_BY_ID[value]?.rarity ?? ITEM_ID_RARITY.get(value) ?? spriteRarity(value);
+  return ITEM_ID_RARITY.get(value) ?? spriteRarity(value);
 }
 
 /**
- * Highest prestige tier across everything a character is wearing. Checks the resolved shop-slot
- * sprites (`hat`/`top`/`face`/`back`/`rod`/`sword`) and every equipped LPC layer — including wings,
- * headwear, body cosmetics and belts — so an Abyssal rod, a Dragon sword, Monarch wings or a
- * Sovereign crown all radiate the same aura. Returns null when nothing top-tier is worn.
+ * Highest prestige tier across what a character visibly carries: back, rod and sword. Returns null when
+ * nothing top-tier shows.
  */
 export function getHighestPrestigeTier(appearance: Appearance | null | undefined): TopPrestigeTier | null {
   if (!appearance) return null;
-  const values: (string | null | undefined)[] = [
-    appearance.hat,
-    appearance.top,
-    appearance.face,
-    appearance.back,
-    appearance.rod,
-    appearance.sword,
-  ];
-  const lpc = appearance.lpc;
-  if (lpc) {
-    values.push(
-      lpc.hat,
-      lpc.top,
-      lpc.back,
-      lpc.headwear,
-      lpc.bodyPart,
-      lpc.face,
-      lpc.faceDetail,
-      lpc.beard,
-      lpc.hair,
-      lpc.pants,
-      lpc.shoes,
-      lpc.belt,
-    );
-  }
+  const values: (string | null | undefined)[] = [appearance.back, appearance.rod, appearance.sword];
   let best: TopPrestigeTier | null = null;
   for (const value of values) {
     const tier = rarityPrestigeTier(rarityForEquipped(value));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LPC, type Appearance } from '@cozy/game-data';
+import type { Appearance } from '@cozy/game-data';
 import {
   EQUIPPED_CARD_BACKGROUND,
   IDLE_CARD_BACKGROUND,
@@ -18,8 +18,7 @@ import {
 } from './prestige';
 
 /**
- * The prestige system is rarity-driven on purpose: any future clothing item — including items
- * added to the LPC pack later — must classify automatically from its `rarity`, never from a
+ * The prestige system is rarity-driven on purpose: any future clothing item must classify automatically from its `rarity`, never from a
  * hardcoded id list. These tests pin that contract plus the equipped-border palette.
  */
 describe('generic rarity prestige tiers', () => {
@@ -102,30 +101,23 @@ describe('highest equipped prestige tier', () => {
   });
 
   it('classifies shop-slot sprites and canonical item ids', () => {
-    expect(getHighestPrestigeTier(appearance({ hat: 'crown:#e6b84a' }))).toBe('legendary');
+    // Hats have no version for the 3D characters, so they lend no glow either.
+    expect(getHighestPrestigeTier(appearance({ hat: 'crown:#e6b84a' }))).toBeNull();
     expect(getHighestPrestigeTier(appearance({ rod: 'rod:abyssal:#8b5cf6' }))).toBe('sovereign');
     expect(getHighestPrestigeTier(appearance({ rod: 'rod_divine_radiance' }))).toBe('divine');
     // Eternal outranks everything else worn at the same time.
-    expect(
-      getHighestPrestigeTier(appearance({ rod: 'rod_eternal_cosmos', hat: 'diamond_crown:#38bdf8' })),
-    ).toBe('eternal');
+    expect(getHighestPrestigeTier(appearance({ rod: 'rod_eternal_cosmos', sword: 'sword_frost' }))).toBe(
+      'eternal',
+    );
     expect(getHighestPrestigeTier(appearance({ sword: 'sword:frost:#38bdf8' }))).toBe('sovereign');
     // Bare item ids normalize through the seed table too.
     expect(getHighestPrestigeTier(appearance({ rod: 'rod_golden_legend' }))).toBe('legendary');
     expect(getHighestPrestigeTier(appearance({ sword: 'sword_flame' }))).toBe('defiant');
   });
 
-  it('classifies equipped LPC layers (wings, crowns, body cosmetics) from the shop table', () => {
-    const lpc = { ...DEFAULT_LPC, back: 'body/wings/monarch/wings_monarch' };
-    expect(getHighestPrestigeTier(appearance({ lpc }))).toBe('legendary');
-    // The default starter look wears no top-tier piece.
-    expect(getHighestPrestigeTier(appearance({ lpc: DEFAULT_LPC }))).toBeNull();
-  });
-
   it('wins with the highest tier when several pieces are worn', () => {
     const mixed = appearance({
-      hat: 'crown:#e6b84a', // legendary
-      lpc: { ...DEFAULT_LPC, back: 'body/wings/monarch/wings_monarch' }, // legendary
+      rod: 'rod_golden_legend', // legendary
     });
     expect(getHighestPrestigeTier(mixed)).toBe('legendary');
     expect(getHighestPrestigeTier({ ...mixed, sword: 'sword:frost:#38bdf8' })).toBe('sovereign');
@@ -137,7 +129,7 @@ describe('highest equipped prestige tier', () => {
   it('exposes the matching aura class for the mirror preview', () => {
     expect(getAppearanceAuraClass(appearance({ sword: 'sword_frost' }))).toBe('fx-aura-sovereign');
     expect(getAppearanceAuraClass(appearance({ sword: 'sword_flame' }))).toBe('fx-aura-defiant');
-    expect(getAppearanceAuraClass(appearance({ hat: 'crown:#e6b84a' }))).toBe('fx-aura-legendary');
+    expect(getAppearanceAuraClass(appearance({ rod: 'rod_golden_legend' }))).toBe('fx-aura-legendary');
   });
 
   it('carries a defiant world-aura palette for the Phaser overlay', () => {

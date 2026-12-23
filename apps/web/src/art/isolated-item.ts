@@ -1,54 +1,16 @@
-/**
- * Isolated pixel-art thumbnails for apparel that has no LPC sprite twin.
- *
- * Shop items marked `custom-draw-needed` in CLOTHING_LPC_MAP (face bandage, starlight pin,
- * cyber wings, sparkle aura, magic orb) cannot use the isolated LPC compositor, so they used to
- * fall back to `chibiItemIcon`, which draws a full bald mannequin head under the accessory. This
- * module reuses the dedicated pixel-art routines already authored in `avatar.ts` and extracts ONLY
- * the accessory pixels, so the wardrobe/shop grid shows the item on transparency.
- *
- * Hats are NOT handled here any more — every hat maps to a real LPC pack sprite.
- *
- * Face accessories are ALWAYS isolated, even when they also map to a real LPC pack sprite for the
- * worn avatar: the card art must never show the brown mannequin bust behind a pair of glasses.
- * {@link chibiFaceIcon} covers every face sprite key `avatar.ts` understands (including the round
- * glasses, which keep a real LPC sheet); {@link isolatedItemIcon} covers the `custom-draw-needed`
- * items that only exist as bespoke art.
- *
- * Isolation works by rendering the same avatar twice — once with the slot empty and once
- * with the item equipped — and keeping every pixel the item added or repainted. Pixels the
- * body draws over the accessory (hidden parts, e.g. the inner edge of a wing) are naturally
- * excluded, and the final `outline` pass restores a crisp silhouette edge where the
- * accessory used to merge into the skin/head.
- */
-import { CLOTHING_LPC_MAP, type Appearance } from '@cozy/game-data';
+/** Card pictures of hand-drawn accessories, cut out of the figure that wears them. */
+import type { Appearance } from '@cozy/game-data';
 import { drawAvatar, type Dir } from './avatar';
 import { INK, PixelGrid } from './pixel';
 
 export type IsolatedItemSlot = 'hat' | 'face' | 'back';
 
-/**
- * Fast square thumbnails for apparel that has no LPC sprite twin.
- *
- * Hats are deliberately NOT isolated here: the shop hat entries all resolve to real, hand-authored
- * LPC pack sprites (see CLOTHING_LPC_MAP), because the self-drawn/diff-extracted hat art looked bad.
- * Only face and back accessories without a catalog twin keep the bespoke pixel art.
- */
 export const ISOLATED_ITEM_KINDS: Readonly<Record<IsolatedItemSlot, readonly string[]>> = {
   hat: [],
-  // Every bespoke face accessory except the LPC-backed round glasses. These are hand-drawn
-  // (`avatar.ts` / `chibi.ts`) with no faithful pack twin, so the card art isolates them on
-  // transparency and the LPC avatar composites the same art (see `lpc-avatar.ts`).
   face: ['mustache', 'blush_anime', 'bandage', 'mask_kawaii', 'starlight_pin'],
-  // Every back item is bespoke, hand-drawn pixel art (wings/auras). None map to an LPC sheet by
-  // design, so all six are isolated from the hand-drawn avatar for transparent card art.
   back: ['wings_angel', 'wings_fairy', 'wings_cyber', 'wings_demon', 'sparkle_aura', 'magic_orb'],
 };
 
-/**
- * Every face-accessory sprite key `avatar.ts` draws (see its FACE ACCESSORIES block). These get an
- * isolated head-less card icon even when the worn avatar falls back to a real LPC pack sheet.
- */
 const CHIBI_FACE_KINDS = new Set([
   'glasses',
   'shades',
@@ -60,12 +22,9 @@ const CHIBI_FACE_KINDS = new Set([
   'starlight_pin',
 ]);
 
-/** True when `sprite` has bespoke isolated pixel art and no acceptable LPC equivalent. */
 export function hasIsolatedItemArt(sprite: string, slot: IsolatedItemSlot): boolean {
   const kind = sprite.split(':')[0] ?? '';
-  if (!ISOLATED_ITEM_KINDS[slot].includes(kind)) return false;
-  const entry = CLOTHING_LPC_MAP[kind];
-  return entry?.kind === 'custom-draw-needed' && entry.slot === slot;
+  return ISOLATED_ITEM_KINDS[slot].includes(kind);
 }
 
 /** True when `avatar.ts` can draw this face accessory as bespoke pixel art. */

@@ -1,8 +1,6 @@
 import type { Appearance } from '@cozy/game-data';
 import Phaser from 'phaser';
 import { appearanceKey } from '../art/avatar';
-import { whenLpcTexturePainted } from '../art/lpc-avatar';
-import { ensureAvatarTexture } from './avatars';
 import { Avatar } from './players';
 
 /**
@@ -18,7 +16,7 @@ const ROWS = { plain: 64, dressed: 78, wide: 104 } as const;
 
 export function mirrorRows(a: Appearance): number {
   if (a.heldFish || a.back?.startsWith('wings_')) return ROWS.wide;
-  const dressed = a.back || a.lpc?.back || a.lpc?.weapon || a.lpc?.tool || a.lpc?.shield || a.sword || a.rod;
+  const dressed = a.back || a.sword || a.rod;
   return dressed ? ROWS.dressed : ROWS.plain;
 }
 
@@ -27,13 +25,9 @@ export function mirrorZoom(a: Appearance, heightPx: number): number {
   return Math.max(1, Math.floor(heightPx / mirrorRows(a)));
 }
 
-/** Baked looks kept while trying clothes on; older ones are dropped so a long session stays small. */
-const MAX_LOOKS = 8;
-
 class MirrorScene extends Phaser.Scene {
   private avatar: Avatar | null = null;
   private wanted: { look: Appearance; dir: number } | null = null;
-  private looks: string[] = [];
   /** Phaser only reports a scene active after `create` returns, so the mirror tracks it itself. */
   private ready = false;
 
@@ -45,19 +39,14 @@ class MirrorScene extends Phaser.Scene {
     this.ready = true;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => (this.ready = false));
     this.events.once(Phaser.Scenes.Events.DESTROY, () => (this.ready = false));
-    if (this.wanted) void this.show(this.wanted.look, this.wanted.dir);
+    if (this.wanted) this.show(this.wanted.look, this.wanted.dir);
   }
 
-  /** Shows a look once its art is painted; the previous look stays up meanwhile, so no blank flash. */
-  async show(look: Appearance, dir: number) {
+  /** The avatar keeps its last picture until the new one is drawn, so changing clothes never blanks it. */
+  show(look: Appearance, dir: number) {
     const request = { look: { ...look, isFishing: false, heldFish: look.heldFish ?? null }, dir };
     this.wanted = request;
     if (!this.ready) return;
-    this.avatar?.setFacing(dir);
-    const key = ensureAvatarTexture(this, request.look);
-    await whenLpcTexturePainted(this, key);
-    if (this.wanted !== request || !this.ready) return;
-
     this.cameras.main.setZoom(mirrorZoom(look, this.scale.height));
     this.cameras.main.centerOn(0, 4 - this.scale.height / this.cameras.main.zoom / 2);
     if (this.avatar) this.avatar.setAppearance(request.look);
@@ -67,19 +56,6 @@ class MirrorScene extends Phaser.Scene {
       this.avatar.sprite.disableInteractive();
     }
     this.avatar.setFacing(dir);
-    this.forgetOldLooks(key);
-  }
-
-  private forgetOldLooks(current: string) {
-    this.looks = [...this.looks.filter((key) => key !== current), current];
-    while (this.looks.length > MAX_LOOKS) {
-      const old = this.looks.shift()!;
-      for (const key of this.textures.getTextureKeys().filter((k) => k === old || k.startsWith(`${old}#`))) {
-        for (const name of [...this.anims['anims'].keys()])
-          if (name.startsWith(`${key}:`)) this.anims.remove(name);
-        this.textures.remove(key);
-      }
-    }
   }
 
   override update(time: number, delta: number) {
@@ -112,7 +88,7 @@ export function createMirror(parent: HTMLElement, width: number, height: number)
     scene,
   });
   return {
-    show: (look, dir) => void scene.show(look, dir),
+    show: (look, dir) => scene.show(look, dir),
     destroy: () => {
       const gl = (game.renderer as Phaser.Renderer.WebGL.WebGLRenderer | null)?.gl;
       // Browsers cap live WebGL contexts; release this one now instead of waiting for the GC.

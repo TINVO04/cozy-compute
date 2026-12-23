@@ -78,3 +78,48 @@ it('broadcasts the seated posture to every peer and stands the player up on move
     expect(typeof sittingOf(watcher!, sitter!.sessionId)).toBe('boolean');
   });
 });
+
+it('tells everyone whether a player sits on a chair or on the ground', async () => {
+  await withRoom(async ([sitter, watcher]) => {
+    const seen = () => watcher!.state.players.get(sitter!.sessionId);
+    sitter!.send('sit', { sitting: true, chair: true });
+    await expect.poll(() => seen()?.chair).toBe(true);
+    sitter!.send('sit', { sitting: true, chair: false });
+    await expect.poll(() => seen()?.chair).toBe(false);
+    expect(seen()?.sitting).toBe(true);
+    sitter!.send('sit', { sitting: true, chair: true });
+    await expect.poll(() => seen()?.chair).toBe(true);
+    sitter!.send('input', { x: 1, y: 0, seq: 1 });
+    await expect.poll(() => seen()?.sitting).toBe(false);
+    expect(seen()?.chair).toBe(false);
+  });
+});
+
+it('shows a blow to everyone, but only from a raised stance and only known ones', async () => {
+  await withRoom(async ([fighter, watcher]) => {
+    const seen = () => watcher!.state.players.get(fighter!.sessionId);
+    fighter!.send('act', { act: 'slash1' });
+    await wait(150);
+    expect(seen()?.actSeq).toBe(0);
+
+    fighter!.send('stance', { on: true });
+    await expect.poll(() => seen()?.stance).toBe(true);
+    fighter!.send('act', { act: 'slash1' });
+    await expect.poll(() => seen()?.actSeq).toBe(1);
+    expect(seen()?.act).toBe('slash1');
+    // The same blow twice is still two blows.
+    fighter!.send('act', { act: 'slash1' });
+    await expect.poll(() => seen()?.actSeq).toBe(2);
+    fighter!.send('act', { act: 'fly' });
+    fighter!.send('act', { act: { toString: 'slash1' } });
+    await wait(150);
+    expect(seen()?.actSeq).toBe(2);
+
+    // Sitting down lowers the stance, and nobody raises it from a seat.
+    fighter!.send('sit', { sitting: true });
+    await expect.poll(() => seen()?.stance).toBe(false);
+    fighter!.send('stance', { on: true });
+    await wait(150);
+    expect(seen()?.stance).toBe(false);
+  });
+});

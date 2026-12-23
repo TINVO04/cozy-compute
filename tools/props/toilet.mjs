@@ -4,16 +4,74 @@ import { createCanvas } from '@napi-rs/canvas';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { camera, trace } from '../lpc-hero/model.mjs';
 
 const W = 48;
 const H = 64;
 const FLUSH_FRAMES = 14;
 /** The screen point of the floor right under the bowl. */
 const FLOOR = [24, 55];
+const { abs, atan2, cos, floor, hypot, max, min, sin, sqrt } = Math;
+
+/** A camera looking down by `tilt`; `dir` turns round the thing in quarter turns. */
+function camera(dir, tilt) {
+  const c = cos(tilt);
+  const s = sin(tilt);
+  // screen x, depth axis (towards the viewer) in the horizontal plane
+  const [rx, rz, dx, dz] = [
+    [1, 0, 0, 1],
+    [0, -1, 1, 0],
+    [0, 1, -1, 0],
+    [-1, 0, 0, -1],
+  ][dir];
+  return {
+    right: [rx, 0, rz],
+    down: [dx * s, c, dz * s],
+    toward: [dx * c, -s, dz * c],
+  };
+}
+
+const LIGHT = [-0.46, -0.72, 0.52]; // screen space: from the upper left, like the clothes
+
+/** Marches one orthographic ray; returns depth and a 0..1 tone, or null on a miss. */
+function trace(model, cam, sx, sy) {
+  const { right: R, down: D, toward: T } = cam;
+  const at = (depth) => [0, 1, 2].map((i) => R[i] * sx + D[i] * sy + T[i] * depth);
+  let depth = 34;
+  let p = at(depth);
+  let hit = false;
+  for (let i = 0; i < 90 && depth > -34; i++) {
+    const d = model(p[0], p[1], p[2]);
+    if (d < 0.02) {
+      hit = true;
+      break;
+    }
+    depth -= max(0.02, d * 0.8);
+    p = at(depth);
+  }
+  if (!hit) return null;
+  const e = 0.12;
+  const [x, y, z] = p;
+  let n = [
+    model(x + e, y, z) - model(x - e, y, z),
+    model(x, y + e, z) - model(x, y - e, z),
+    model(x, y, z + e) - model(x, y, z - e),
+  ];
+  const len = hypot(...n) || 1;
+  n = n.map((v) => v / len);
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const v = [dot(n, R), dot(n, D), dot(n, T)];
+  // Ambient occlusion darkens the gaps between locks and under the fringe.
+  let occlusion = 0;
+  for (const step of [0.8, 1.8, 3.2])
+    occlusion += max(0, step - model(x + n[0] * step, y + n[1] * step, z + n[2] * step)) / step;
+  occlusion = min(1, occlusion / 3);
+  const diffuse = max(0, v[0] * LIGHT[0] + v[1] * LIGHT[1] + v[2] * LIGHT[2]);
+  const tone = 0.3 + diffuse * 0.62 - occlusion * 0.42;
+  return { depth, tone: max(0, min(1, tone)), point: p };
+}
+
 /** Seen from further above than a character, so the bowl shows its water. */
 const CAMERA = camera(0, 0.56);
-const { abs, atan2, floor, hypot, max, min, sin, sqrt } = Math;
 
 const ellipsoid =
   ([cx, cy, cz], [rx, ry, rz]) =>

@@ -21,13 +21,13 @@ import { createWaterSurfaceMask, drawOrganicFishShadow } from './fish-shadow';
 import { ensureFishTexture } from './fish-texture';
 import { fishRenderDimensions } from '../art/fish';
 import { net } from './net';
-import type { FishingClip } from '../art/lpc-avatar';
+import type { FishingPhase } from './players';
 import { playCatchBurstVfx, playWaterGeyserVfx, playWaterSplashVfx } from './vfx';
 
 /** What a world scene offers so the angler's own sprite can act out the cast (all optional). */
 type FishingHost = Phaser.Scene & {
   setSelfFishing?(active: boolean, direction?: number): void;
-  setSelfFishingPhase?(phase: FishingClip): void;
+  setSelfFishingPhase?(phase: FishingPhase): void;
   fishingTip?(sessionId?: string): { x: number; y: number; casting: boolean } | null;
 };
 
@@ -344,7 +344,7 @@ export class InWorldFishingController {
   }
 
   /** Drives the local angler's pose; remote anglers follow the room's own cast/bite events. */
-  private notifyFishingPhase(phase: FishingClip) {
+  private notifyFishingPhase(phase: FishingPhase) {
     if (!this.isRemote) this.host.setSelfFishingPhase?.(phase);
   }
 
@@ -1341,7 +1341,7 @@ export class InWorldFishingController {
     if (!this.rodGraphics) return false;
     const rg = this.rodGraphics;
     rg.clear();
-    // The LPC angler holds a drawn rod already: hang the line from its tip, never paint a second one.
+    // The angler holds a drawn rod already: hang the line from its tip, never paint a second one.
     const tip = this.host.fishingTip?.(this.sessionId);
     if (tip) {
       this.rodTipX = tip.x;

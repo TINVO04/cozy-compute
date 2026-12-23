@@ -1,6 +1,6 @@
 /**
  * Single source of truth for fishing-rod colors shared by every renderer
- * (chibi canvas, LPC avatar, Phaser player overlays). All values are CSS hex
+ * (item art, 3D rods, Phaser overlays). All values are CSS hex
  * strings; use `hexToRgbNumber` when a Phaser API needs 0xRRGGBB numbers and
  * `hexToRgba` when canvas shadow/gradient APIs need rgba() strings.
  */

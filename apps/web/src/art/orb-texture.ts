@@ -3,8 +3,8 @@ import { paintMagicOrb } from './chibi';
 
 /** Baked at 2x and shown at half size so the ring and glow stay smooth on the pixel-art stage. */
 export const ORB_TEXTURE_SCALE = 2;
-/** The same shrink the portrait applied to chibi-space art to match the LPC body. */
-const CHIBI_TO_LPC = 0.62;
+/** The same shrink the portrait applied to chibi-space art to match the body in the world. */
+const CHIBI_TO_WORLD = 0.62;
 
 function bake(
   scene: Phaser.Scene,
@@ -18,7 +18,7 @@ function bake(
   canvas.height = size * ORB_TEXTURE_SCALE;
   const ctx = canvas.getContext('2d')!;
   ctx.translate(canvas.width / 2, canvas.height / 2);
-  ctx.scale(CHIBI_TO_LPC * ORB_TEXTURE_SCALE, CHIBI_TO_LPC * ORB_TEXTURE_SCALE);
+  ctx.scale(CHIBI_TO_WORLD * ORB_TEXTURE_SCALE, CHIBI_TO_WORLD * ORB_TEXTURE_SCALE);
   paint(ctx);
   scene.textures.addCanvas(key, canvas);
   return key;

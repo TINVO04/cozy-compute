@@ -36,11 +36,11 @@ describe('wardrobe mirror', () => {
       expect(mirrorKey(look(patch)), JSON.stringify(patch)).not.toBe(base);
   });
 
-  it('is the only character preview: no panel paints its own LPC portrait', () => {
+  it('is the only character preview: no panel paints its own portrait', () => {
     const dir = fileURLToPath(new URL('../screens/panels/', import.meta.url));
     for (const file of readdirSync(dir).filter((f) => f.endsWith('.tsx'))) {
       const source = readFileSync(dir + file, 'utf8');
-      expect(source, file).not.toMatch(/lpcAvatarPortrait|avatarPortrait\(/);
+      expect(source, file).not.toMatch(/avatarPortrait\(/);
     }
   });
 });

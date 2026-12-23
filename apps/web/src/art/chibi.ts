@@ -7,7 +7,6 @@ import {
   normalizeRodId,
   normalizeSwordId,
   type Appearance,
-  type LpcBody,
 } from '@cozy/game-data';
 import { fishRenderDimensions, getHDFishCanvas, getSpeciesData } from './fish';
 import { fishArtRevision } from './fish-assets';
@@ -31,13 +30,9 @@ const parseSprite = (sprite?: string | null) => {
   return { kind: kind!, color: color ?? '#888888' };
 };
 
-/**
- * Gender used by the hand-drawn chibi renderer. It prefers the appearance's own `body`, then the
- * active LPC look (the wardrobe's body switcher writes `lpc.body`), and finally reads as masculine
- * so every legacy appearance — which never carried a gender — keeps its original silhouette.
- */
-export function appearanceBody(a: Appearance): LpcBody {
-  return a.body ?? a.lpc?.body ?? 'male';
+/** The hand-drawn art has two postures; it follows the body the player chose. */
+export function appearanceBody(a: Appearance): 'male' | 'female' {
+  return a.person?.build === 'nu' ? 'female' : 'male';
 }
 
 interface RodVisual {
@@ -1718,8 +1713,7 @@ export type RidingStyle = 'pedal' | 'scooter' | 'cruiser' | 'touring' | 'sport';
  * `headY` is the TOP row of the chibi head (the rect drawn as `roundRect(-24, headY, 48, 42)`), so
  * every accessory is positioned relative to the crown exactly as it is on the HD chibi avatar.
  *
- * Shared by the chibi avatar, the isolated card art (`isolated-item.ts`) and the LPC avatar
- * compositor (`lpc-avatar.ts`) so the shop thumbnail and the worn avatar always show the same art.
+ * Shared by the chibi avatar and the isolated card art (`isolated-item.ts`), so both show the same art.
  * `isBack` skips the pass (the accessory faces the camera); `isSide` draws the profile version.
  */
 export function drawChibiFaceAccessory(
@@ -1822,7 +1816,7 @@ export function drawChibiFaceAccessory(
     const cy = headY + 24;
     cheeks.forEach((bx) => {
       // Re-set the heart colour every pass: the sparkles below leave `fillStyle` white, which
-      // otherwise painted the second cheek white on the chibi avatar/LPC composite.
+      // otherwise painted the second cheek white on the chibi avatar.
       ctx.fillStyle = c;
       ctx.beginPath();
       ctx.arc(bx - 1.9, cy - 1.5, 1.9, 0, Math.PI * 2); // left lobe
@@ -2003,7 +1997,7 @@ export function drawChibiAvatar(
     cx?: number;
     cy?: number;
     scale?: number;
-    pose?: 'idle' | 'holding' | 'trophy' | 'fishing' | 'riding' | 'sit';
+    pose?: 'idle' | 'holding' | 'trophy' | 'fishing' | 'riding';
     dir?: 0 | 1 | 2 | 3;
     frame?: number;
     showFish?: boolean;
@@ -2042,16 +2036,11 @@ export function drawChibiAvatar(
   const isSide = dir === 1 || dir === 2;
   const isMirror = dir === 2;
 
-  // Walk cycle physics or engine vibration. A squatting chibi keeps the torso still and drops it so
-  // the hips fold down onto the heels (`sitDrop`); feet stay planted on the standing ground line.
-  const bodyBob = pose === 'riding' || pose === 'sit' ? 0 : frame === 0 ? 0 : -2;
-  const sitDrop = pose === 'sit' ? 16 : 0;
-  const torsoY = -4 + bodyBob + sitDrop;
-  const headY = -44 + bodyBob + sitDrop;
+  // Walk cycle physics or engine vibration.
+  const bodyBob = pose === 'riding' ? 0 : frame === 0 ? 0 : -2;
+  const torsoY = -4 + bodyBob;
+  const headY = -44 + bodyBob;
   const ridingPivotY = 16;
-  // Ground squat (Task 40): one compact posture for every direction and body. The hips simply
-  // fold down onto the heels — no gendered flared splay, no hand-drawn power-squat lines.
-  const squatHipY = torsoY + 26;
   const isRiding = pose === 'riding';
   const leanAngle =
     isSide && isRiding
@@ -2259,70 +2248,6 @@ export function drawChibiAvatar(
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.restore();
-      }
-    }
-  } else if (pose === 'sit') {
-    // Squat (ngồi xổm), gendered (Task 33 v2): both postures fold the hips down onto the heels and
-    // keep every sole planted on the very same ground line the standing shoes use. Male bodies
-    // carry the veteran power squat — knees pushed wide apart so both stompers read as separate
-    // plants — while female bodies stay compact and modest, knees kept close together.
-    const hipY = squatHipY;
-    const squatLeg = (color: string, width: number, pts: readonly (readonly [number, number])[]) => {
-      ctx.lineWidth = width;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = color;
-      ctx.beginPath();
-      for (let i = 0; i < pts.length; i++) {
-        const [x, y] = pts[i]!;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-    };
-    const plantedShoe = (x: number, w: number, fill: string, sole: string) => {
-      ctx.beginPath();
-      ctx.roundRect(x, 40, w, 9, 4);
-      ctx.fillStyle = fill;
-      ctx.fill();
-      ctx.fillStyle = sole;
-      ctx.fillRect(x, 46, w, 3);
-      ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    };
-    // Male: knees flared ~18–20px past the hips (power squat). Female: knees within ~±13px so the
-    // two legs stay a tidy bundle under the torso.
-    const powerSquat = appearanceBody(a) === 'male';
-    const kneeSpread = powerSquat ? 19 : 14;
-    const footSpread = powerSquat ? 16 : 11;
-    if (isSide) {
-      // Far leg first so it reads as the leg behind the near one. The knee clears the torso so the
-      // bend stays visible in silhouette; the male power squat drives the knee further forward.
-      const kneeX = powerSquat ? -22 : -19;
-      const ankleX = powerSquat ? -15 : -13;
-      squatLeg(pantsShadow, 10, [
-        [4, hipY - 1],
-        [kneeX + 3, hipY + 4],
-        [ankleX + 3, hipY + 9],
-      ]);
-      plantedShoe(ankleX + 1, 15, '#cbd5e1', '#94a3b8');
-      squatLeg(pantsCol, 10, [
-        [2, hipY - 1],
-        [kneeX, hipY + 5],
-        [ankleX, hipY + 9],
-      ]);
-      plantedShoe(ankleX - 2, 16, shoeCol, shoeSole);
-    } else {
-      // Legs splayed onto their own plants, so the two knees stay separate shapes instead of
-      // merging into one skirt-like mass under the torso.
-      for (const sign of [-1, 1] as const) {
-        squatLeg(pantsCol, 9, [
-          [sign * 9, hipY - 2],
-          [sign * kneeSpread, hipY + 6],
-          [sign * footSpread, hipY + 9],
-        ]);
-        plantedShoe(sign * footSpread - 6.5, 14, shoeCol, shoeSole);
       }
     }
   } else if (isSide) {
@@ -3219,7 +3144,7 @@ export function drawChibiAvatar(
   if (hat) {
     if (hat.kind === 'crown') {
       // Legendary aura: warm 24K halo plus sparkle glints behind the goldwork, so a Legendary
-      // crown reads as grand here exactly like it does in LPC and in the world overlay.
+      // crown reads as grand here exactly like it does in the world overlay.
       const aura = ctx.createRadialGradient(0, headY - 8, 4, 0, headY - 8, 36);
       aura.addColorStop(0, 'rgba(253, 224, 71, 0.5)');
       aura.addColorStop(0.55, 'rgba(245, 158, 11, 0.26)');
@@ -3694,50 +3619,6 @@ export function drawChibiAvatar(
       ctx.fillStyle = skin;
       ctx.beginPath();
       ctx.arc(gripX, barY, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (pose === 'sit') {
-    // Squat arms, gendered (Task 33 v2). Female bodies keep the Task 40 modest pose — hands folded
-    // neatly on the thighs, arms tucked in. Male bodies prop an elbow on each knee over the spread
-    // power-squat stance, the relaxed veteran crouch, with the hands hanging past the knees.
-    const hipY = squatHipY;
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = topColor;
-    if (isSide) {
-      const powerSquat = appearanceBody(a) === 'male';
-      const elbowX = powerSquat ? -12 : -8;
-      const handX = powerSquat ? -16 : -9;
-      const handY = powerSquat ? hipY + 7 : hipY + 3;
-      ctx.beginPath();
-      ctx.moveTo(0, torsoY + 7);
-      ctx.lineTo(elbowX, hipY + (powerSquat ? -1 : 1));
-      ctx.lineTo(handX, handY);
-      ctx.stroke();
-      ctx.fillStyle = skin;
-      ctx.beginPath();
-      ctx.arc(handX, handY, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      const powerSquat = appearanceBody(a) === 'male';
-      const _kneeX = powerSquat ? 19 : 14;
-      const elbowX = powerSquat ? 17 : 9;
-      const elbowY = powerSquat ? hipY : hipY + 1;
-      const handX = powerSquat ? 20 : 6;
-      const handY = powerSquat ? hipY + 9 : hipY + 4;
-      ctx.beginPath();
-      ctx.moveTo(-13, torsoY + 7);
-      ctx.lineTo(-elbowX, elbowY);
-      ctx.lineTo(-handX, handY);
-      ctx.moveTo(13, torsoY + 7);
-      ctx.lineTo(elbowX, elbowY);
-      ctx.lineTo(handX, handY);
-      ctx.stroke();
-      ctx.fillStyle = skin;
-      ctx.beginPath();
-      ctx.arc(-handX, handY, 4.5, 0, Math.PI * 2);
-      ctx.arc(handX, handY, 4.5, 0, Math.PI * 2);
       ctx.fill();
     }
   } else if (held) {

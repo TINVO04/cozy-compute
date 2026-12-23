@@ -1,11 +1,9 @@
 import { fameTitle } from '@cozy/economy';
 import {
-  lpcWeaponForSword,
   normalizeBoatId,
   normalizeRodId,
   normalizeSwordId,
   sanitizeAppearance,
-  sanitizeLpcOwned,
   STARTER_ITEMS,
   type Appearance,
 } from '@cozy/game-data';
@@ -99,11 +97,9 @@ export async function resolvedAppearance(q: Queryable, userId: string): Promise<
     [userId],
   );
   const base = sanitizeAppearance(r.rows[0]?.appearance);
-  const lpcOwned = sanitizeLpcOwned((r.rows[0]?.appearance as { lpcOwned?: unknown } | null)?.lpcOwned);
   const heldFish = (r.rows[0]?.held_fish ?? null) as Appearance['heldFish'];
   const out: Appearance = {
     ...base,
-    lpcOwned,
     hat: null,
     top: null,
     face: null,
@@ -127,17 +123,6 @@ export async function resolvedAppearance(q: Queryable, userId: string): Promise<
     } else if (row.slot === 'boat') {
       out.boat = row.item_id ?? (row.sprite ? normalizeBoatId(row.sprite) : null);
     }
-  }
-  // Task 60/63 — a shop sword is presented through the pack's own sword sheets: the mapped LPC id
-  // rides the `weapon` layer in every read of the appearance, so the walk carry, drawn stance and
-  // combat swings are all the pack's art (the hand-drawn slung overlay never renders on LPC
-  // avatars). A held field tool hides the main-hand weapon entirely (legacy profiles degrade).
-  if (out.lpc?.tool) {
-    out.sword = null;
-    out.lpc = { ...out.lpc, weapon: null };
-  } else {
-    const mappedBespoke = lpcWeaponForSword(out.sword ?? null);
-    if (mappedBespoke && out.lpc) out.lpc = { ...out.lpc, weapon: mappedBespoke };
   }
   return out;
 }

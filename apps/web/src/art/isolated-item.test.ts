@@ -1,4 +1,4 @@
-import { CLOTHING_LPC_MAP, SKIN_TONES, type ClothingEntry } from '@cozy/game-data';
+import { SKIN_TONES } from '@cozy/game-data';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ISOLATED_ITEM_KINDS,
@@ -10,23 +10,17 @@ import {
   type IsolatedItemSlot,
 } from './isolated-item';
 
-type CustomEntry = Extract<ClothingEntry, { kind: 'custom-draw-needed' }>;
-type CustomSlot = Extract<CustomEntry['slot'], IsolatedItemSlot>;
+/** Every kind with its own picture: `[sprite, slot]`. */
+const CUSTOM_SPRITES = (
+  Object.entries(ISOLATED_ITEM_KINDS) as [IsolatedItemSlot, readonly string[]][]
+).flatMap(([slot, kinds]) => kinds.map((kind) => [`${kind}:#ffffff`, slot] as const));
 
-/** Every custom-draw apparel entry in the map: `[spriteKey, slot]`. */
-const CUSTOM: [string, CustomSlot][] = (Object.entries(CLOTHING_LPC_MAP) as [string, ClothingEntry][])
-  .filter(([, e]) => e.kind === 'custom-draw-needed')
-  .map(([key, e]) => [key, (e as CustomEntry).slot as CustomSlot]);
-
-const CUSTOM_SPRITES = CUSTOM.map(([key, slot]) => [`${key}:#ffffff`, slot] as const);
-
-/** A few LPC-backed apparel entries that must NOT be isolated (they have real pack sprites). */
-const LPC_SAMPLES: [string, IsolatedItemSlot][] = [
+/** Apparel drawn as a plain item picture instead. */
+const PLAIN_SAMPLES: [string, IsolatedItemSlot][] = [
   ['cap:#333333', 'hat'],
   ['cone:#ea580c', 'hat'],
   ['crown:#f5c542', 'hat'],
   ['straw_summer:#f59e0b', 'hat'],
-  // Hats are never procedurally isolated any more — every one maps to a real LPC pack sprite.
   ['beanie:#7a4b8c', 'hat'],
   ['chef:#f7f4ee', 'hat'],
   ['beret_artist:#e11d48', 'hat'],
@@ -37,27 +31,18 @@ const LPC_SAMPLES: [string, IsolatedItemSlot][] = [
 ];
 
 describe('hasIsolatedItemArt', () => {
-  it('covers every custom-draw-needed apparel entry in CLOTHING_LPC_MAP', () => {
-    expect(CUSTOM.length).toBeGreaterThan(0);
-    for (const [sprite, slot] of CUSTOM_SPRITES) {
-      expect(hasIsolatedItemArt(sprite, slot), sprite).toBe(true);
-    }
+  it('covers every kind it lists', () => {
+    expect(CUSTOM_SPRITES.length).toBeGreaterThan(0);
+    for (const [sprite, slot] of CUSTOM_SPRITES) expect(hasIsolatedItemArt(sprite, slot), sprite).toBe(true);
   });
 
-  it('lists a bespoke kind for every custom-draw-needed apparel entry', () => {
-    for (const [key, slot] of CUSTOM) {
-      expect(ISOLATED_ITEM_KINDS[slot], key).toContain(key);
-    }
-  });
-
-  it('never isolates apparel that has a real LPC sprite', () => {
-    for (const [sprite, slot] of LPC_SAMPLES) {
+  it('leaves other apparel to its own picture', () => {
+    for (const [sprite, slot] of PLAIN_SAMPLES) {
       expect(hasIsolatedItemArt(sprite, slot), sprite).toBe(false);
     }
   });
 
-  it('treats every hand-drawn back item as bespoke isolated art (never an LPC sheet)', () => {
-    // The wings/auras keep their own painted art; the pack's real wings land as separate items.
+  it('treats every hand-drawn back item as bespoke isolated art', () => {
     for (const kind of [
       'wings_angel',
       'wings_fairy',
@@ -81,7 +66,7 @@ describe('hasIsolatedItemArt', () => {
 
 describe('isolatedItemGrid', () => {
   it('returns null when the sprite has no isolated pixel art', () => {
-    for (const [sprite, slot] of LPC_SAMPLES) {
+    for (const [sprite, slot] of PLAIN_SAMPLES) {
       expect(isolatedItemGrid(sprite, slot), sprite).toBeNull();
     }
   });
@@ -208,7 +193,7 @@ describe('isolatedItemIcon', () => {
     vi.unstubAllGlobals();
   });
 
-  it('returns an empty string without a DOM or for LPC-backed apparel', () => {
+  it('returns an empty string without a DOM or for apparel without isolated art', () => {
     vi.stubGlobal('document', undefined);
     expect(isolatedItemIcon('wings_cyber:#06b6d4', 'back', 64)).toBe('');
     expect(isolatedItemIcon('cap:#333333', 'hat', 72)).toBe('');

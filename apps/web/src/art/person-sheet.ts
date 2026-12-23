@@ -7,8 +7,10 @@
 import { PERSON_COLORS, personKey, type PersonLook } from '@cozy/game-data';
 import type Phaser from 'phaser';
 import type * as THREE from 'three';
+import type * as Anime from './anime3d';
 import type { Anime3D, AnimeClip } from './anime3d';
-import { propKey, type PersonProp } from './person-props';
+import { propKey, type PersonProp } from './person-prop-key';
+import type * as Props from './person-props';
 
 /** World pixels per metre: a 1.65 m person stands 56 px tall, like everyone the town was built for. */
 export const PERSON_SCALE = 33;
@@ -176,12 +178,13 @@ class Studio {
   private readonly people = new Map<string, Anime3D>();
 
   constructor(
-    private readonly T: typeof import('three'),
-    private readonly anime: typeof import('./anime3d'),
-    private readonly props: typeof import('./person-props'),
+    private readonly T: typeof THREE,
+    private readonly anime: typeof Anime,
+    private readonly props: typeof Props,
   ) {
     this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.renderer.autoClear = false;
+    this.renderer.setClearColor(0x000000, 0);
     this.renderer.setScissorTest(true);
     this.scene = new T.Scene();
     this.scene.add(anime.animeLights());
@@ -288,7 +291,7 @@ const countsOf = (scene: Phaser.Scene) => {
 const live = new Set<Map<string, number>>();
 
 /** Puts a finished sheet into this game's texture manager, with its frames and animations. */
-export function useSheet(scene: Phaser.Scene, sheet: Sheet): void {
+export function showSheet(scene: Phaser.Scene, sheet: Sheet): void {
   const counts = countsOf(scene);
   live.add(counts);
   counts.set(sheet.key, (counts.get(sheet.key) ?? 0) + 1);

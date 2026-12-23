@@ -1,0 +1,91 @@
+.person-stage {
+  text-align: center;
+}
+.person-stage canvas {
+  display: block;
+  width: 100%;
+  margin: 0 auto;
+  background: #7f966c;
+  border-radius: 14px;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.person-stage p {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+.person-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.person-editor [role='group'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.person-editor [role='group'] > span {
+  flex: 0 0 76px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.person-editor button {
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.person-editor button[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+.person-editor .person-swatch {
+  width: 38px;
+  padding: 0;
+  border-radius: 50%;
+}
+.person-editor .person-swatch[aria-pressed='true'] {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+.person-face {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px 18px;
+}
+.person-face label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.person-face input {
+  width: 100%;
+  min-height: 28px;
+  accent-color: var(--primary);
+}
+.person-room {
+  display: grid;
+  grid-template-columns: minmax(240px, 340px) minmax(280px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.person-room > :first-child {
+  position: sticky;
+  top: 0;
+}
+@media (max-width: 760px) {
+  .person-room {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .person-room > :first-child {
+    position: static;
+  }
+}

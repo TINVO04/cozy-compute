@@ -109,7 +109,7 @@ import type { TownActor } from '@cozy/game-data';
 import { net } from './net';
 import { PlayerLayer } from './players';
 import { InWorldFishingController, InWorldMythicBossRenderer, type RoomMythicBossSnapshot } from './fishing';
-import type { FishingClip } from '../art/lpc-avatar';
+import type { FishingPhase } from './players';
 import { TOWN_RESTROOM, ToiletSystem, restroomBusy } from './toilet';
 import { preloadToilet } from '../art/toilet';
 import { preloadPixelFx } from './pixel-fx';
@@ -530,11 +530,7 @@ export abstract class WorldScene extends Phaser.Scene {
    * True while the local avatar draws the pack's authentic `tool_rod` composite (Task 30 item 4).
    * The in-world fishing controller reads this to stop painting its hand-drawn rod on top of it.
    */
-  selfUsesLpcFishingRod(): boolean {
-    return Boolean(this.layer?.selfUsesLpcFishingRod());
-  }
-
-  setSelfFishingPhase(phase: FishingClip) {
+  setSelfFishingPhase(phase: FishingPhase) {
     this.layer?.setSelfFishingPhase(phase);
   }
 
@@ -1091,30 +1087,14 @@ export class TownScene extends WorldScene {
           if (!layer) return null;
           return [...layer.avatars.values()].map((av) => ({
             userId: av.userId,
-            weapon: (av.appearance?.lpc as { weapon?: string | null } | null)?.weapon ?? null,
-            texFieldHasWeapon: String((av as unknown as { texKey?: string }).texKey ?? '').includes(
-              String((av.appearance?.lpc as { weapon?: string | null } | null)?.weapon ?? '\u0000-none'),
-            ),
-            spriteHasWeapon: String(av.sprite?.texture?.key ?? '').includes(
-              String((av.appearance?.lpc as { weapon?: string | null } | null)?.weapon ?? '\u0000-none'),
-            ),
+            build: av.person.build,
+            clip: String(av.sprite?.anims?.currentAnim?.key ?? '').replace(/^.*#/, ''),
             frame: String(av.sprite?.frame?.name ?? ''),
-            anim: av.sprite?.anims?.currentAnim?.key?.split(':').pop() ?? null,
-            texTail: String((av as unknown as { texKey?: string }).texKey ?? '').slice(-7),
-            spriteTail: String(av.sprite?.texture?.key ?? '').slice(-7),
-            isFishing: Boolean(av.isFishing),
-            sitting: Boolean((av as unknown as { sitting?: boolean }).sitting),
-            vehicle: String((av as unknown as { vehicle?: string }).vehicle ?? ''),
-            // Task 67b — stance + ride probes: soft-ignore verification needs these raw flags.
-            combatOn: Boolean((av as unknown as { combat?: boolean }).combat),
-            riding: Boolean((av as unknown as { boatSprite?: unknown }).boatSprite),
-            combatTexKeyTail: String((av as unknown as { combatTexKey?: string }).combatTexKey ?? '').slice(
-              -20,
-            ),
-            paintChecks: (av as unknown as { combatPaintChecks?: number }).combatPaintChecks ?? 0,
-            paintedCombatKeys: [
-              ...((av as unknown as { paintedCombatKeys?: Set<string> }).paintedCombatKeys ?? []),
-            ].length,
+            isFishing: av.isFishing,
+            sitting: av.sitting,
+            vehicle: av.vehicle,
+            combatOn: av.combat,
+            riding: Boolean(av.boatSprite),
             isSelf: av === layer.self,
           }));
         },

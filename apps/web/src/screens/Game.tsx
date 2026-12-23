@@ -2,16 +2,7 @@ import { VehicleControls } from './panels/VehicleControls';
 import { ShowroomHud } from './panels/ShowroomHud';
 import { ResidentPanel } from './panels/ResidentPanel';
 import { SwordShopPanel } from './panels/SwordShopPanel';
-import {
-  FISH,
-  FISHING_RODS,
-  OCEAN_ZONES,
-  ZONES,
-  mainHandItemId,
-  stanceGripFor,
-  weaponProfileFor,
-  type ZoneId,
-} from '@cozy/game-data';
+import { FISH, FISHING_RODS, OCEAN_ZONES, ZONES, type ZoneId } from '@cozy/game-data';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -865,15 +856,6 @@ function WorldHud({
   const setActivity = useUi((s) => s.setActivity);
   const combat = useUi((s) => s.combat);
   const setCombat = useUi((s) => s.setCombat);
-  // Task 49: combat stance no longer requires gear — bare hands fight with fist combos. The button
-  // is still hidden for the legacy chibi renderer, which ships no combat atlas (LPC only).
-  // Task 63 — the main hand resolves through one helper (tool → weapon → mapped shop sword), so
-  // the HUD button never desyncs from what combat code will actually swing.
-  const canFight = Boolean(mainHandItemId(me.appearance?.lpc, me.appearance?.sword ?? null));
-  // Task 45: the drawn guard is one- or two-handed depending on the equipped family.
-  const stanceGrip = stanceGripFor(
-    weaponProfileFor(mainHandItemId(me.appearance?.lpc, me.appearance?.sword ?? null)),
-  );
   const [emotes, setEmotes] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const emotesRef = useRef<HTMLDivElement>(null);
@@ -1223,22 +1205,16 @@ function WorldHud({
 
       <div className="hud-tools">
         <VehicleControls me={me} />
-        {canFight ? (
-          <button
-            className="hud-tool"
-            aria-pressed={combat}
-            aria-label={combat ? 'Cất vũ khí vào bao (X)' : 'Rút vũ khí ra (X)'}
-            title={
-              (combat ? 'Cất vũ khí vào bao' : 'Rút vũ khí ra') +
-              ` (X) · Tư thế ${stanceGrip === 'two-hand' ? 'hai tay' : 'một tay'}` +
-              ' · Chuột trái hoặc J chém · K tung chiêu'
-            }
-            style={combat ? { borderColor: '#f59e0b', background: 'rgba(245, 158, 11, 0.22)' } : undefined}
-            onClick={() => setCombat(!combat)}
-          >
-            <Sword size={20} />
-          </button>
-        ) : null}
+        <button
+          className="hud-tool"
+          aria-pressed={combat}
+          aria-label={combat ? 'Thôi thủ thế (X)' : 'Thủ thế (X)'}
+          title={(combat ? 'Thôi thủ thế' : 'Thủ thế') + ' (X)' + ' · Chuột trái hoặc J ra đòn · K đòn mạnh'}
+          style={combat ? { borderColor: '#f59e0b', background: 'rgba(245, 158, 11, 0.22)' } : undefined}
+          onClick={() => setCombat(!combat)}
+        >
+          <Sword size={20} />
+        </button>
         <div className="hud-tool-popover-wrap" ref={emotesRef}>
           <button
             type="button"

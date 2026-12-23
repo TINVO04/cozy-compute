@@ -170,3 +170,10 @@ export function personKey(p: PersonLook): string {
 export const PERSON_ACTS = ['slash1', 'slash2', 'slash3', 'slash4', 'jab', 'cross', 'hook', 'smash'] as const;
 export type PersonAct = (typeof PERSON_ACTS)[number];
 export const isPersonAct = (v: unknown): v is PersonAct => isOne(PERSON_ACTS, v);
+
+/**
+ * Shop things that show on a person. Hats, shirts and face pieces drawn for the old flat characters have
+ * no 3D version yet: whoever bought one keeps it, but the shop does not sell what nobody could see.
+ */
+export const isShownOnPerson = (slot: string | null | undefined): boolean =>
+  slot !== 'hat' && slot !== 'top' && slot !== 'face';

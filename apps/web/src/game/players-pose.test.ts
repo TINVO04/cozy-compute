@@ -1,0 +1,266 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { DEFAULT_APPEARANCE, starterPerson, type Appearance } from '@cozy/game-data';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('phaser', () => ({
+  default: {
+    BlendModes: { ADD: 1 },
+    Math: { Linear: (a: number, b: number, t: number) => a + (b - a) * t },
+  },
+}));
+
+vi.mock('../art/person-sheet', () => import('./fake-person-sheets'));
+
+import { useUi } from '../lib/store';
+import { studio } from './fake-person-sheets';
+import { Avatar, seatedPosture } from './players';
+
+/** A game object that takes any call and remembers what matters. */
+const thing = (extra: Record<string, unknown> = {}): any => {
+  const own: any = { x: 0, y: 0, visible: true, rotation: 0, scaleX: 1, scaleY: 1, ...extra };
+  const self: any = new Proxy(own, {
+    get: (t, k) => {
+      if (k in t || typeof k === 'symbol' || k === 'then') return t[k];
+      return (t[k] = vi.fn(() => self));
+    },
+  });
+  return self;
+};
+
+describe('what the body does', () => {
+  let scene: any;
+  let sprite: any;
+  const make = (look: Partial<Appearance> = {}, isSelf = true) =>
+    new Avatar(
+      scene,
+      'resident-1',
+      'A',
+      { ...DEFAULT_APPEARANCE, person: starterPerson('nu'), ...look },
+      400,
+      300,
+      isSelf,
+    );
+  /** Clip, thing in hand and facing of the animation on screen. */
+  const shown = () => {
+    const [, prop, rest] = /#(.*?)#(.*)$/.exec(sprite.anims.currentAnim.key)!;
+    const [clip, dir] = rest!.replace(/@\d+/, '').split(':');
+    return { clip, prop, dir: Number(dir) };
+  };
+
+  beforeEach(() => {
+    studio.asked.length = 0;
+    studio.ready = true;
+    useUi.setState({ reducedMotion: false, combat: false } as any);
+    const anims: any = { currentAnim: null, currentFrame: null, timeScale: 1 };
+    sprite = thing({ anims, frame: { name: '0' } });
+    sprite.play = vi.fn((o: { key: string; startFrame: number }) => {
+      anims.currentAnim = { key: o.key };
+      anims.currentFrame = { index: o.startFrame + 1 };
+      return sprite;
+    });
+    scene = {
+      scene: { key: 'town', isActive: () => true },
+      time: { now: 0, delayedCall: vi.fn(() => thing()) },
+      textures: { exists: () => true, addCanvas: vi.fn(), get: () => thing() },
+      add: new Proxy(
+        {},
+        {
+          get: (_t, kind) => (x: number, y: number, key?: string) =>
+            kind === 'sprite' && key === 'person:waiting' ? sprite : thing({ x, y }),
+        },
+      ),
+      anims: { exists: () => true, create: vi.fn() },
+      tweens: { add: () => thing(), addCounter: () => thing() },
+      events: thing(),
+    };
+  });
+
+  it('stands, walks when slowed down and runs at full speed, in all four facings', () => {
+    const av = make();
+    expect(shown()).toEqual({ clip: 'idle', prop: '', dir: 0 });
+    av.moving = true;
+    for (const dir of [0, 1, 2, 3]) {
+      av.dir = dir;
+      av.speed = 90;
+      av.updateAnim();
+      expect(shown()).toMatchObject({ clip: 'walk', dir });
+      av.speed = 160;
+      av.updateAnim();
+      expect(shown()).toMatchObject({ clip: 'run', dir });
+    }
+  });
+
+  it('turns mid-stride without starting the step over', () => {
+    const av = make();
+    av.moving = true;
+    av.updateAnim();
+    sprite.anims.currentFrame = { index: 5 };
+    av.dir = 1;
+    av.updateAnim();
+    expect(sprite.play).toHaveBeenLastCalledWith(expect.objectContaining({ startFrame: 4 }));
+  });
+
+  it('sits on a chair, on the ground, squats on the spot and always sits aboard', () => {
+    const av = make({ sword: 'sword_iron' });
+    av.setSitting(true);
+    expect(shown()).toMatchObject({ clip: 'ground', prop: '' });
+    av.chair = true;
+    av.updateAnim(true);
+    expect(shown().clip).toBe('sit');
+    av.chair = false;
+    av.poopChannel = { elapsed: 0, duration: 1500 };
+    av.updateAnim(true);
+    expect(shown().clip).toBe('squat');
+    av.poopChannel = null;
+    av.setSitting(false);
+    expect(shown()).toMatchObject({ clip: 'idle', prop: 'back:sword_iron' });
+    scene.scene.key = 'ocean';
+    av.updateAnim(true);
+    expect(shown()).toMatchObject({ clip: 'sit', prop: '' });
+  });
+
+  it('rides a vehicle and drives a tractor seated, hands on the bars', () => {
+    const av = make({ sword: 'sword_iron' });
+    av.vehicle = 'bicycle_city';
+    av.updateAnim(true);
+    expect(shown()).toMatchObject({ clip: 'ride', prop: '' });
+    av.vehicle = '';
+    av.isDrivingTractor = true;
+    av.updateAnim(true);
+    expect(shown()).toMatchObject({ clip: 'sit', prop: '' });
+  });
+
+  it('strikes only from a raised stance', () => {
+    const av = make({ sword: 'sword_iron' });
+    expect(av.attack(0)).toBeNull();
+    expect(av.weaponSkill(0)).toBeNull();
+    expect(shown()).toMatchObject({ clip: 'idle', prop: 'back:sword_iron' });
+    av.setCombat(true);
+    expect(shown()).toMatchObject({ clip: 'guard', prop: 'hand:sword_iron' });
+  });
+
+  it('chains sword blows and falls back to fists with empty hands', () => {
+    const armed = make({ sword: 'sword_iron' });
+    armed.setCombat(true);
+    expect([0, 300, 600].map((t) => armed.attack(t))).toEqual(['slash1', 'slash2', 'slash3']);
+    expect(shown()).toMatchObject({ clip: 'slash3', prop: 'hand:sword_iron' });
+    expect(armed.weaponSkill(900)).toBe('slash4');
+    const bare = make();
+    bare.setCombat(true);
+    expect([0, 300, 600].map((t) => bare.attack(t))).toEqual(['jab', 'cross', 'hook']);
+    expect(bare.weaponSkill(900)).toBe('smash');
+  });
+
+  it('goes back to the guard after a blow and shows the same blow again from the top', () => {
+    const av = make();
+    av.setCombat(true);
+    av.strike('jab', 0);
+    av.strike('jab', 100);
+    const jabs = sprite.play.mock.calls.filter(([o]: any) => o.key.includes('#jab@'));
+    expect(jabs).toHaveLength(2);
+    expect(jabs[1][0].startFrame).toBe(0);
+    av.update(16, 5_000);
+    expect(shown().clip).toBe('guard');
+  });
+
+  it('draws the blows as soon as the stance is raised, so the first one lands without a wait', () => {
+    const av = make({ sword: 'sword_iron' }, false);
+    studio.asked.length = 0;
+    av.setCombat(true);
+    for (const act of ['slash1', 'slash2', 'slash3', 'slash4'])
+      expect(studio.asked.some((k) => k.includes(`#hand:sword_iron#${act}@2`))).toBe(true);
+  });
+
+  it('ignores the stance while riding, sitting in a boat included', () => {
+    const av = make({ sword: 'sword_iron' });
+    av.boatSprite = thing();
+    av.setCombat(true);
+    expect(av.combat).toBe(false);
+    av.combat = true;
+    expect(av.attack(0)).toBeNull();
+  });
+
+  it('swaps the sword in hand the moment another one is worn', () => {
+    const av = make({ sword: 'sword_iron' });
+    av.setCombat(true);
+    av.setAppearance({ ...av.appearance, sword: 'sword_flame' });
+    expect(shown()).toMatchObject({ clip: 'guard', prop: 'hand:sword_flame' });
+    av.setAppearance({ ...av.appearance, sword: null });
+    expect(shown()).toMatchObject({ clip: 'guard', prop: '' });
+  });
+
+  it('walks a cast through hold, bite, reel and back without restarting a phase', () => {
+    const av = make({ isFishing: true, rod: 'rod_twig' });
+    expect(shown()).toMatchObject({ clip: 'fish_ready', prop: 'rod:rod_twig' });
+    av.setFishingPhase('cast');
+    expect(shown().clip).toBe('fish_cast');
+    const plays = sprite.play.mock.calls.length;
+    av.setFishingPhase('cast');
+    av.updateAnim(true);
+    expect(sprite.play).toHaveBeenCalledTimes(plays);
+    scene.time.now = 2_000;
+    av.update(16, 2_000);
+    expect(shown().clip).toBe('fish_hold');
+    av.setFishingPhase('bite');
+    expect(shown().clip).toBe('fish_fight');
+    av.setFishingPhase('reel');
+    expect(shown().clip).toBe('fish_reel');
+    scene.time.now = 6_000;
+    av.update(16, 6_000);
+    expect(shown().clip).toBe('fish_fight');
+    av.setAppearance({ ...av.appearance, isFishing: false });
+    expect(shown()).toMatchObject({ clip: 'idle', prop: '' });
+  });
+
+  it('lifts a caught fish overhead', () => {
+    const av = make({ heldFish: { speciesId: 'fish_carp', sizeCm: 40 } });
+    av.updateAnim(true);
+    expect(shown().clip).toBe('lift');
+  });
+
+  it('keeps the last pose, facing the right way, while the next one is being drawn', () => {
+    const av = make();
+    studio.ready = false;
+    av.moving = true;
+    av.dir = 2;
+    av.updateAnim();
+    expect(shown()).toEqual({ clip: 'idle', prop: '', dir: 2 });
+    studio.ready = true;
+    av.updateAnim();
+    expect(shown()).toMatchObject({ clip: 'run', dir: 2 });
+  });
+
+  it('wears what another player saved, and a steady stand-in when they saved nothing', () => {
+    const av = make({}, false);
+    const before = sprite.anims.currentAnim.key;
+    av.setAppearance({
+      ...av.appearance,
+      person: { ...starterPerson('nam'), wear: ['ao-hoodie', 'quan-nam'] },
+    });
+    expect(sprite.anims.currentAnim.key).not.toBe(before);
+    av.setAppearance({ ...av.appearance, person: null });
+    const stand = sprite.anims.currentAnim.key;
+    make({ person: null }, false);
+    expect(sprite.anims.currentAnim.key).toBe(stand);
+  });
+
+  it('holds still for people who asked for less motion', () => {
+    useUi.setState({ reducedMotion: true });
+    const av = make();
+    expect(sprite.anims.timeScale).toBe(0);
+    av.moving = true;
+    av.updateAnim();
+    expect(sprite.anims.timeScale).toBeGreaterThan(0);
+  });
+});
+
+describe('seated posture', () => {
+  it('sits on Ctrl, always sits aboard, and leaves the saddle to the vehicle', () => {
+    const at = (o: Partial<Parameters<typeof seatedPosture>[0]>) =>
+      seatedPosture({ sitting: false, driving: false, onboard: false, ...o });
+    expect(at({})).toBe(false);
+    expect(at({ sitting: true })).toBe(true);
+    expect(at({ onboard: true })).toBe(true);
+    expect(at({ driving: true, sitting: true, onboard: true })).toBe(false);
+  });
+});

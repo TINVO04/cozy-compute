@@ -17,9 +17,8 @@ import {
   type ActiveTractorTier,
   normalizeRodId,
   normalizeSwordId,
-  weaponProfileFor,
-  canStrike,
   isPersonAct,
+  PERSON_COLORS,
   personKey,
   personOf,
   SWORDS,
@@ -64,13 +63,13 @@ import { VehicleLights } from './vehicle-lights';
 import { ensureWingTexture, WING_FLAP_CONFIG } from '../art/wing-textures';
 import { projectBodyPoint, ringPoint, type BodyPoint } from '../art/body-space';
 import { ensureFireflyTexture, ensureOrbTexture, ORB_TEXTURE_SCALE } from '../art/orb-texture';
-import type { PersonProp } from '../art/person-props';
+import type { PersonProp } from '../art/person-prop-key';
 import {
   CLIP_SHEETS,
   leaveSheet,
   PERSON_ANCHOR,
   requestSheet,
-  useSheet,
+  showSheet,
   type PersonClip,
   type Sheet,
 } from '../art/person-sheet';
@@ -674,7 +673,6 @@ export class Avatar {
       pauseAll(this.wingTweens, true);
       pauseAll(this.backTweens, true);
       pauseAll(this.rodTweens, true);
-      pauseAll(this.swordTweens, true);
       pauseAll(this.heldFishTweens, true);
       return;
     }
@@ -691,7 +689,6 @@ export class Avatar {
       pauseAll(this.wingTweens, false);
       pauseAll(this.backTweens, true);
       pauseAll(this.rodTweens, true);
-      pauseAll(this.swordTweens, true);
       pauseAll(this.heldFishTweens, true);
     } else {
       this.backDecorContainer?.setVisible(true);
@@ -700,16 +697,14 @@ export class Avatar {
       pauseAll(this.wingTweens, false);
       pauseAll(this.backTweens, false);
       pauseAll(this.rodTweens, false);
-      pauseAll(this.swordTweens, false);
       pauseAll(this.heldFishTweens, false);
     }
   }
 
   updateHeldFish() {
     const held = this.heldFish || this.appearance.heldFish;
-    // The skin tone is part of the key: the drawn hands/arms are recoloured with the palette, so a
-    // skin change must rebuild the pose even when the same fish stays in hand.
-    const currentKey = held ? `${held.speciesId}:${held.sizeCm}:${this.appearance.skin}` : null;
+    // The hand on a big fish is drawn, so a new skin tone redraws it.
+    const currentKey = held ? `${held.speciesId}:${held.sizeCm}:${this.person.colors.skin ?? ''}` : null;
     if (this.heldFishKey === currentKey) return;
     this.heldFishKey = currentKey;
 
@@ -1281,7 +1276,8 @@ export class Avatar {
       this.heldFishContainer.setY(this.heldFishBaseY + this.boatSeatOffsetY);
       // Bàn tay màu da đặt ôm lên thân cá phía trên vai
       const handGfx = this.scene.add.graphics();
-      handGfx.fillStyle(this.skinColor, 1);
+      const { skin } = this.person.colors;
+      handGfx.fillStyle(hexToRgbNumber(skin === null ? '#fbe3d5' : PERSON_COLORS.skin[skin]!), 1);
       handGfx.fillRect(-2, 0, 4, 3);
       handGfx.lineStyle(1, 0x1e293b, 0.45);
       handGfx.strokeRect(-2, 0, 4, 3);
@@ -1420,7 +1416,7 @@ export class Avatar {
     }
   }
 
-  /** Height of worn effects in the saddle; LPC riders sit lower than the chibi does. */
+  /** Height of worn effects in the saddle. */
   private riderFxY(): number {
     return -24;
   }
@@ -1970,11 +1966,7 @@ export class Avatar {
     this.updateAnim(true);
   }
 
-  /**
-   * Toggles the squat posture. Both renderers have a dedicated crouch source for the current facing,
-   * so a seated avatar needs no per-direction special casing at the call site: direction 0 reads the
-   * front-facing squat, 1/2 the west/east profile and 3 the back.
-   */
+  /** Sits down or stands up; `chair` decides between a seat and the ground. */
   setSitting(sitting: boolean) {
     if (this.sitting === sitting) return;
     this.sitting = sitting;
@@ -2327,7 +2319,7 @@ export class Avatar {
   private show(sheet: Sheet, rate: number) {
     const old = this.sheet;
     if (old !== sheet) {
-      useSheet(this.scene, sheet);
+      showSheet(this.scene, sheet);
       this.sheet = sheet;
       this.sprite.setScale((this.ridingTwoWheeler ? RIDER_SCALE : 1) / sheet.res);
       this.shownAt = this.scene.time.now;

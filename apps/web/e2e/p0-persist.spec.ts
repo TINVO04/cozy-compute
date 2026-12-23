@@ -158,10 +158,9 @@ test('P0: equip sword in the UI then save persists across reload and into the wo
     const r = await fetch('http://127.0.0.1:8787/me', {
       headers: { authorization: `Bearer ${t}` },
     });
-    return (await r.json()).appearance as { sword: string | null; lpc: { weapon: string | null } };
+    return (await r.json()).appearance as { sword: string | null };
   }, token);
   expect(readbackEquip.sword).toBe('sword_training');
-  expect(readbackEquip.lpc.weapon).toBe('weapons/sword/weapon_sword_arming');
 
   // 4. Make the profile dirty (new status text) so the real "Lưu diện mạo" button appears,
   // then press it. This is the exact write path reported as dropping the sword.
@@ -182,11 +181,6 @@ test('P0: equip sword in the UI then save persists across reload and into the wo
 
   const put = captured.find((c) => c.url.includes('/me/profile') && c.method === 'PUT')!;
   console.log('[P0] PUT payload:', put.postData);
-  const putPayload = JSON.parse(put.postData!) as {
-    appearance: { lpc: { weapon: string | null } };
-  };
-  expect(putPayload.appearance.lpc.weapon).toBe('weapons/sword/weapon_sword_arming');
-
   // 5. DB must still hold the equipped sword after the save.
   const invAfterSave = psql(
     `SELECT item_id, equipped_slot FROM inventory_items WHERE user_id='${uid}' AND equipped_slot IS NOT NULL`,
@@ -202,11 +196,10 @@ test('P0: equip sword in the UI then save persists across reload and into the wo
     const r = await fetch('http://127.0.0.1:8787/me', {
       headers: { authorization: `Bearer ${t}` },
     });
-    return (await r.json()).appearance as { sword: string | null; lpc: { weapon: string | null } };
+    return (await r.json()).appearance as { sword: string | null };
   }, token);
   console.log('[P0] readback after reload:', JSON.stringify(readbackReload));
   expect(readbackReload.sword).toBe('sword_training');
-  expect(readbackReload.lpc.weapon).toBe('weapons/sword/weapon_sword_arming');
 
   // 7. In-world proof: the panel reopens closed after a reload, so the first press opens it
   // and the second closes it; then capture the avatar carrying the equipped sword.

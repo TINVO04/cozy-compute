@@ -1,0 +1,171 @@
+import { PERSON_COLORS, type PersonLook, type PersonTint } from '@cozy/game-data';
+import { useEffect, useRef, useState } from 'react';
+import type { Anime3D, AnimeClip } from '../art/anime3d';
+import './person.css';
+
+const TINTS: PersonTint[] = ['hair', 'eyes', 'skin'];
+
+/** The player's character, live in 3D: drag or use the arrow keys to look around. */
+export function PersonStage({
+  look,
+  clip = 'idle',
+  near = false,
+  width = 420,
+  height = 560,
+}: {
+  look: PersonLook;
+  clip?: AnimeClip;
+  /** Frames the face instead of the whole body. */
+  near?: boolean;
+  width?: number;
+  height?: number;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const person = useRef<Anime3D | null>(null);
+  const yaw = useRef(0.35);
+  const latest = useRef({ look, clip, near });
+  latest.current = { look, clip, near };
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const scene = useRef<{ add(p: Anime3D): void } | null>(null);
+  const paint = (p: Anime3D, l: PersonLook) => {
+    for (const what of TINTS) {
+      const i = l.colors[what];
+      p.tint(what, i === null ? null : (PERSON_COLORS[what][i] ?? null));
+    }
+  };
+
+  // One renderer for as long as the stage is on screen.
+  useEffect(() => {
+    let gone = false;
+    let raf = 0;
+    let stop = () => undefined as void;
+    void Promise.all([import('three'), import('../art/anime3d')])
+      .then(([THREE, anime]) => {
+        if (gone || !canvas.current) return;
+        const renderer = new THREE.WebGLRenderer({ canvas: canvas.current, antialias: true, alpha: true });
+        renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+        renderer.setSize(width, height, false);
+        const stage = new THREE.Scene();
+        stage.add(anime.animeLights());
+        scene.current = { add: (p) => void stage.add(p.root) };
+        if (person.current) stage.add(person.current.root);
+        let last = performance.now();
+        const tick = (now: number) => {
+          const p = person.current;
+          if (p) {
+            p.root.rotation.y = yaw.current;
+            p.update(Math.min(0.05, (now - last) / 1000));
+            const aspect = width / height;
+            renderer.render(
+              stage,
+              latest.current.near
+                ? anime.animeCamera(aspect, 0.5, p.eyeLevel - 0.02)
+                : anime.animeCamera(aspect),
+            );
+          }
+          last = now;
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+        stop = () => {
+          renderer.dispose();
+          renderer.forceContextLoss();
+        };
+      })
+      .catch(() => !gone && setState('error'));
+    return () => {
+      gone = true;
+      cancelAnimationFrame(raf);
+      scene.current = null;
+      stop();
+    };
+  }, [width, height]);
+
+  // Body, hair and clothes are files; colours and the face are changes to what is already loaded.
+  const parts = `${look.build}|${look.hair}|${look.wear.join('+')}`;
+  useEffect(() => {
+    let gone = false;
+    let mine: Anime3D | null = null;
+    setState('loading');
+    void import('../art/anime3d')
+      .then((anime) => anime.loadAnime3D(latest.current.look))
+      .then((p) => {
+        if (gone) return p.dispose();
+        mine = p;
+        p.root.rotation.y = yaw.current;
+        p.play(latest.current.clip);
+        paint(p, latest.current.look);
+        p.shapeFace(latest.current.look.face);
+        const old = person.current;
+        person.current = p;
+        scene.current?.add(p);
+        old?.root.removeFromParent();
+        old?.dispose();
+        setState('ready');
+      })
+      .catch(() => !gone && setState('error'));
+    return () => {
+      // The person on stage stays until the next one is ready, so changing clothes never blanks it.
+      gone = true;
+      if (mine && person.current !== mine) mine.dispose();
+    };
+  }, [parts, attempt]);
+  useEffect(
+    () => () => {
+      person.current?.dispose();
+      person.current = null;
+    },
+    [],
+  );
+
+  const colors = JSON.stringify(look.colors);
+  useEffect(() => {
+    if (person.current) paint(person.current, latest.current.look);
+  }, [colors]);
+  const face = JSON.stringify(look.face);
+  useEffect(() => person.current?.shapeFace(latest.current.look.face), [face]);
+  useEffect(() => person.current?.play(clip), [clip]);
+
+  return (
+    <div className="person-stage">
+      <canvas
+        ref={canvas}
+        width={width}
+        height={height}
+        style={{ aspectRatio: `${width} / ${height}`, maxWidth: width }}
+        tabIndex={0}
+        role="img"
+        aria-label="Nhân vật của bạn, kéo hoặc dùng phím mũi tên trái phải để xoay"
+        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerMove={(e) => {
+          if (e.buttons) yaw.current += e.movementX * 0.012;
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+          e.preventDefault();
+          e.stopPropagation();
+          yaw.current += e.key === 'ArrowLeft' ? -0.2 : 0.2;
+        }}
+      />
+      <p role="status">
+        {state === 'loading' ? (
+          'Đang tải nhân vật…'
+        ) : state === 'error' ? (
+          <>
+            Không tải được nhân vật.{' '}
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              onClick={() => setAttempt((n) => n + 1)}
+            >
+              Thử lại
+            </button>
+          </>
+        ) : (
+          'Kéo để xoay'
+        )}
+      </p>
+    </div>
+  );
+}

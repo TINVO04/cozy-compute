@@ -351,8 +351,8 @@ describe('shop, inventory, apartment', () => {
     expect(me.body.balances.coin).toBe(300 - 130);
     const broke = await api(h, 'POST', '/shop/buy', {
       token: p.token,
-      body: { itemId: 'hat_crown' },
-      headers: { 'idempotency-key': 'buy-crown-0001' },
+      body: { itemId: 'rod_golden_legend' },
+      headers: { 'idempotency-key': 'buy-legend-0001' },
     });
     expect(broke.body.error.code).toBe('insufficient_balance');
 

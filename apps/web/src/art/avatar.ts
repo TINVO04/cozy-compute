@@ -1,4 +1,5 @@
 import {
+  personKey,
   HAIR_COLORS,
   SKIN_TONES,
   TOP_COLORS,
@@ -1142,8 +1143,7 @@ import { drawChibiAvatar, chibiAvatarPortrait } from './chibi';
 
 export function appearanceKey(a: Appearance): string {
   return [
-    a.lpc ? JSON.stringify(a.lpc) : '',
-    a.body ?? '',
+    a.person ? personKey(a.person) : '',
     a.skin,
     a.hairStyle,
     a.hairColor,
@@ -1168,8 +1168,7 @@ export function avatarSheetKey(a: Appearance): string {
   const fishPose = !a.heldFish ? '' : a.heldFish.sizeCm > 120 ? 'trophy' : 'holding';
   const nonWingBack = a.back && !a.back.startsWith('wings_') ? a.back : '';
   return [
-    a.lpc ? JSON.stringify(a.lpc) : '',
-    a.body ?? '',
+    a.person ? personKey(a.person) : '',
     a.skin,
     a.hairStyle,
     a.hairColor,
@@ -1226,42 +1225,6 @@ export function avatarSheet(
       });
       ctx.restore();
     }
-  }
-  return c;
-}
-
-/**
- * One squatting frame per direction, drawn with the chibi `sit` pose at the same origin/scale as
- * `avatarSheet`, so the world can blit the squat straight out of the avatar atlas. Returns a
- * single-column strip ordered top → bottom: down, left, right, up.
- */
-export function avatarSitSheet(a: Appearance, scale = AV_SCALE): HTMLCanvasElement {
-  const fw = scale === AV_SCALE ? AV_FRAME_W : Math.round(AV_FRAME_W * (scale / AV_SCALE));
-  const fh = scale === AV_SCALE ? AV_FRAME_H : Math.round(AV_FRAME_H * (scale / AV_SCALE));
-  const c = document.createElement('canvas');
-  c.width = fw;
-  c.height = fh * 4;
-  const ctx = c.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-
-  for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
-    ctx.save();
-    // Clip to the frame boundary so hair/hat/wing pixels never bleed into the neighbouring row.
-    ctx.beginPath();
-    ctx.rect(0, d * fh, fw, fh);
-    ctx.clip();
-
-    drawChibiAvatar(ctx, a, {
-      cx: fw / 2,
-      cy: d * fh + 31,
-      scale: (fh / 56) * 0.42,
-      dir: d,
-      frame: 0,
-      pose: 'sit',
-      showFish: false,
-      showWings: false,
-    });
-    ctx.restore();
   }
   return c;
 }

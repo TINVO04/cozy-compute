@@ -5,7 +5,7 @@ import type { CSSProperties } from 'react';
  *
  * The player asked for a plain white avatar in the HUD ("để avatar trắng đi"): a clean solid-white
  * user silhouette instead of any character art. It renders no character pixels and touches no
- * canvas/renderer, so it never re-bakes the LPC or chibi portrait.
+ * canvas/renderer, so it never re-bakes the portrait.
  */
 export function BlankAvatar({
   className,

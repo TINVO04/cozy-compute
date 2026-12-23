@@ -10,6 +10,8 @@ vi.mock('phaser', () => ({
   },
 }));
 
+vi.mock('../art/person-sheet', () => import('./fake-person-sheets'));
+
 const mockCanvasElement = () => ({
   width: 48,
   height: 40,
@@ -51,7 +53,6 @@ if (typeof globalThis.document === 'undefined') {
 }
 
 import { DEFAULT_APPEARANCE } from '@cozy/game-data';
-import { lpcFrameIndex } from '../art/lpc-avatar';
 import { Avatar } from './players';
 import { useUi } from '../lib/store';
 import type Phaser from 'phaser';
@@ -108,7 +109,7 @@ describe('Player Flight & Walking Motion Mechanics', () => {
         this.anims.isPlaying = false;
         return this;
       }),
-      play: vi.fn(function (this: any, key: string) {
+      play: vi.fn(function (this: any, { key }: { key: string }) {
         this.anims.isPlaying = true;
         this.anims.currentAnim = { key };
         return this;
@@ -251,13 +252,14 @@ describe('Player Flight & Walking Motion Mechanics', () => {
         })),
       },
       time: {
+        now: 0,
         delayedCall: vi.fn(),
       },
     } as any;
   });
 
   describe('Flight with Wings', () => {
-    it('enters flight state: does NOT play walkcycle anim, uses idle straight legs, and elevates hover altitude', () => {
+    it('enters flight state: legs hang still instead of walking, and it elevates hover altitude', () => {
       const avatar = new Avatar(
         mockScene,
         'pilot-1',
@@ -274,9 +276,7 @@ describe('Player Flight & Walking Motion Mechanics', () => {
       avatar.dir = 1;
       avatar.updateAnim();
 
-      // Should freeze walk cycle and set idle straight-leg frame
-      expect(mockSprite.anims.isPlaying).toBe(false);
-      expect(mockSprite.frame).toBe(lpcFrameIndex('walk', 1)); // Standing frame for dir 1
+      expect(mockSprite.anims.currentAnim.key).toMatch(/#idle@3:1$/);
 
       // Run multiple physics frames
       for (let f = 0; f < 30; f++) {
@@ -355,7 +355,7 @@ describe('Player Flight & Walking Motion Mechanics', () => {
   });
 
   describe('Pedestrian Walking Without Wings', () => {
-    it('plays walk animation with timeScale 1.375 (~11fps) to prevent foot sliding', () => {
+    it('runs in step with the ground speed to prevent foot sliding', () => {
       const avatar = new Avatar(
         mockScene,
         'walker-1',
@@ -371,8 +371,12 @@ describe('Player Flight & Walking Motion Mechanics', () => {
       avatar.dir = 0;
       avatar.updateAnim();
 
-      expect(mockSprite.anims.isPlaying).toBe(true);
-      expect(mockSprite.anims.timeScale).toBe(1.375);
+      expect(mockSprite.anims.currentAnim.key).toMatch(/#run@3:0$/);
+      const full = mockSprite.anims.timeScale;
+      avatar.speed /= 1.25;
+      avatar.updateAnim();
+      expect(mockSprite.anims.currentAnim.key).toMatch(/#run@3:0$/);
+      expect(mockSprite.anims.timeScale).toBeCloseTo(full / 1.25);
     });
 
     it('keeps sprite Y at baseSpriteY and shadow at full strength on foot', () => {

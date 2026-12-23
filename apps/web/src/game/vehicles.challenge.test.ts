@@ -48,6 +48,8 @@ if (typeof globalThis.document === 'undefined') {
   };
 }
 
+vi.mock('../art/person-sheet', () => import('./fake-person-sheets'));
+
 import {
   CANONICAL_VEHICLE_IDS,
   DEFAULT_APPEARANCE,
@@ -124,6 +126,7 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
         this.visible = v;
         return this;
       }),
+      setScale: vi.fn().mockReturnThis(),
       setCrop: vi.fn(function (this: any, ...args: any[]) {
         this.cropArgs = args;
         return this;
@@ -240,12 +243,12 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
           mockSprite.y = y;
           return mockSprite;
         }),
-        image: vi.fn((_x: number, _y: number, key: string) => {
+        image: vi.fn((_x: number, y: number, key: string) => {
           if (key === 'vehicle:headlight-beam') return mockBeamImage;
           // The shared shadow blob is its own object, not the vehicle.
           if (key === 'vfx:avatar_shadow')
             return { setVisible: vi.fn(), setAlpha: vi.fn(), setScale: vi.fn() };
-          return mockVehicleSprite;
+          return Object.assign(mockVehicleSprite, { y });
         }),
         graphics: vi.fn(() => mockBulbsGraphics),
         text: vi.fn(() => ({
@@ -299,18 +302,16 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
 
       // Frame 1: Riding motorcycle
       avatar.update(16, 1000);
-      expect(mockSprite.visible).toBe(false); // Dedicated seated composite is visible instead
-      // Cropped at (0, 0, 32, 40)
-      expect(mockSprite.cropArgs).toEqual([]);
-      // Avatar Y shifted by avatarOffsetY (-4)
-      expect(avatar.vehicleSprite?.y).toBe(-29);
+      expect(mockSprite.visible).toBe(true); // The rider sits on the saddle
+      expect(mockSprite.cropArgs ?? []).toEqual([]);
+      expect(avatar.vehicleSprite?.y).toBe(-17);
 
       // Frame 2: Unmount while moving
       avatar.vehicle = '';
       avatar.update(16, 1016);
 
       // Crop is cleared (setCrop called with no arguments)
-      expect(mockSprite.cropArgs).toEqual([]);
+      expect(mockSprite.cropArgs ?? []).toEqual([]);
       // Avatar Y restored to baseSpriteY
       expect(mockSprite.y).toBe(avatar.baseSpriteY);
       expect(avatar.vehicleSprite?.visible).toBe(false);
@@ -325,7 +326,8 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
         avatar.vehicle = cycle % 2 === 0 ? 'motorcycle_kawasaki_ninja_h2' : 'car_porsche';
         avatar.update(16, cycle * 32);
 
-        expect(mockSprite.visible).toBe(false);
+        // A rider shows on a motorcycle, and nobody shows through a car's roof.
+        expect(mockSprite.visible).toBe(cycle % 2 === 0);
         expect(avatar.vehicleSprite?.visible).toBe(true);
 
         // Unmount
@@ -469,17 +471,17 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
       // 1. Off -> animating
       useUi.setState({ reducedMotion: false });
       avatar.update(16, 140);
-      expect((avatar.vehicleSprite as any)?.textureKey).toMatch(/^rider:.*:motorcycle_yamaha_r1:0:2$/);
+      expect((avatar.vehicleSprite as any)?.textureKey).toMatch(/^vehicle:motorcycle_yamaha_r1:0:2$/);
 
       // 2. On -> frozen
       useUi.setState({ reducedMotion: true });
       avatar.update(16, 140);
-      expect((avatar.vehicleSprite as any)?.textureKey).toMatch(/^rider:.*:motorcycle_yamaha_r1:0:0$/);
+      expect((avatar.vehicleSprite as any)?.textureKey).toMatch(/^vehicle:motorcycle_yamaha_r1:0:0$/);
 
       // 3. Off -> animating again
       useUi.setState({ reducedMotion: false });
       avatar.update(16, 140);
-      expect((avatar.vehicleSprite as any)?.textureKey).toMatch(/^rider:.*:motorcycle_yamaha_r1:0:2$/);
+      expect((avatar.vehicleSprite as any)?.textureKey).toMatch(/^vehicle:motorcycle_yamaha_r1:0:2$/);
     });
   });
 
@@ -679,21 +681,18 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
 
       avatar.update(16, 1000);
 
-      // The composite contains the entire rider; the walking sprite stays hidden.
-      expect(mockSprite.visible).toBe(false);
-      // Sprite set to dir * 3 = frame 3 (facing left)
+      // The rider is drawn on their own, on top of the bike.
+      expect(mockSprite.visible).toBe(true);
       expect(avatar.vehicleSprite?.visible).toBe(true);
-      // Torso crop applied
-      expect(mockSprite.cropArgs).toEqual([]);
-      // Torso y shifted onto saddle by -4
-      expect(avatar.vehicleSprite?.y).toBe(-29);
+      expect(mockSprite.cropArgs ?? []).toEqual([]);
+      expect(avatar.vehicleSprite?.y).toBe(-17);
       // Vehicle sprite requested texture with dir = 1
-      expect((avatar.vehicleSprite as any)?.textureKey).toMatch(/^rider:.*:motorcycle_ducati:1:2$/);
+      expect((avatar.vehicleSprite as any)?.textureKey).toMatch(/^vehicle:motorcycle_ducati:1:2$/);
 
       // When stopped (idle), frame reverts to 0 while keeping dir = 1
       avatar.moving = false;
       avatar.update(16, 1016);
-      expect((avatar.vehicleSprite as any)?.textureKey).toMatch(/^rider:.*:motorcycle_ducati:1:0$/);
+      expect((avatar.vehicleSprite as any)?.textureKey).toMatch(/^vehicle:motorcycle_ducati:1:0$/);
     });
 
     it('hides avatar driver and requests left-facing vehicle texture when driving 4-wheeler left (dir = 1)', () => {

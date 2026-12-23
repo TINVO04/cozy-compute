@@ -1,16 +1,8 @@
 import { getRodVisualColors, normalizeRodId, normalizeSwordId, SWORDS } from '@cozy/game-data';
 import * as THREE from 'three';
+import type { PersonProp } from './person-prop-key';
 
 /** Things a person carries. Every one points up along +y with its grip at the origin, in metres. */
-export type PersonProp = { kind: 'sword'; id: string; held: boolean } | { kind: 'rod'; id: string };
-
-export const propKey = (p: PersonProp | null): string =>
-  !p
-    ? ''
-    : p.kind === 'rod'
-      ? `rod:${normalizeRodId(p.id)}`
-      : `${p.held ? 'hand' : 'back'}:${normalizeSwordId(p.id)}`;
-
 const solid = (color: string, glow = 0) => {
   const c = new THREE.Color(color);
   return new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: glow });
@@ -24,7 +16,7 @@ const pole = (r0: number, r1: number, length: number, from: number, material: TH
 function blade(length: number, width: number, material: THREE.Material): THREE.Mesh {
   // A flattened diamond that narrows to a point, so both faces catch the light.
   const w = width / 2;
-  const t = 0.009;
+  const t = 0.016;
   const neck = length * 0.86;
   const p = [
     [-w, 0, 0],
@@ -84,11 +76,11 @@ function rod(id: string): THREE.Group {
   const c = getRodVisualColors(normalizeRodId(id));
   const group = new THREE.Group();
   group.add(
-    pole(0.017, 0.017, 0.42, -0.24, solid('#2b2320')),
-    pole(0.013, 0.004, ROD_LENGTH - 0.18, 0.18, solid(c.body, c.glow ? 0.3 : 0)),
+    pole(0.021, 0.021, 0.42, -0.24, solid('#2b2320')),
+    pole(0.019, 0.008, ROD_LENGTH - 0.18, 0.18, solid(c.body, c.glow ? 0.3 : 0)),
   );
   for (const y of [0.24, 0.62, 0.98, 1.28])
-    group.add(pole(0.016, 0.016, 0.022, y, solid(c.accent, c.glow ? 0.5 : 0.1)));
+    group.add(pole(0.023, 0.023, 0.026, y, solid(c.accent, c.glow ? 0.5 : 0.1)));
   const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.035, 14), solid(c.reel, 0.1));
   reel.rotation.z = Math.PI / 2;
   reel.position.set(0, 0.07, -0.05);
