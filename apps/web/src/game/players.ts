@@ -86,8 +86,6 @@ import {
 
 /** The soles rest this far above the container's origin. */
 const SOLE_Y = -3;
-/** Dots per world pixel: more when the camera is close, except for the large pictures of other people's fights. */
-const RES = { usual: 2, close: 3, closeFrom: 2 } as const;
 /** Everything a caught fish, a cast or a bite can ask the body to do. */
 export type FishingPhase = 'ready' | 'cast' | 'hold' | 'nibble' | 'bite' | 'fight' | 'reel' | 'land';
 const FISHING_CLIP: Record<FishingPhase, PersonClip> = {
@@ -109,7 +107,7 @@ const FISHING_NEXT: Partial<Record<FishingPhase, FishingPhase>> = {
 /** Slower than this and the legs walk instead of run. */
 const RUN_FROM = 120;
 /** World pixels the head comes down when someone sits. */
-const HEAD_SINK: Partial<Record<PersonClip, number>> = { sit: 14, squat: 20, ground: 25 };
+const HEAD_SINK: Partial<Record<PersonClip, number>> = { sit: 12, squat: 18, ground: 22 };
 /** Star size drawn at full texture scale; larger numbers make every worn sparkle smaller. */
 const STAR_SIZE = 7;
 
@@ -1965,8 +1963,8 @@ export class Avatar {
     this.combat = on;
     this.action = null;
     this.combo.reset();
-    // Draw the blows now, so the first one lands without a wait.
-    if (on) for (const act of this.moves().all) this.sheetFor(act, this.propsFor(true), 2);
+    // Draw the blows right after the stance itself, so the first one lands without a wait.
+    if (on) for (const act of this.moves().all) this.sheetFor(act, this.propsFor(true), 4);
     this.updateAnim(true);
   }
 
@@ -2140,6 +2138,11 @@ export class Avatar {
     ];
   }
 
+  /** Hands in the lap hold no fish. */
+  private showsFish(): boolean {
+    return !this.sitting && (!this.boatSprite || this.standsAboard());
+  }
+
   /** Aboard, people get up to fish and to show off a catch, and sit down again to row. */
   private standsAboard(): boolean {
     return this.isFishing || (this.holdsOverheadTrophy() && !this.moving);
@@ -2175,22 +2178,15 @@ export class Avatar {
     return pose('idle');
   }
 
-  private wantedRes(clip: PersonClip): number {
-    const zoom = this.scene.cameras?.main?.zoom ?? 1;
-    const small = CLIP_SHEETS[clip].frame.w < 100;
-    return zoom > RES.closeFrom && (this.isSelf || small) ? RES.close : RES.usual;
-  }
-
   private sheetFor(clip: PersonClip, props: PersonProp[], urgent: number): Sheet {
     return requestSheet(this.person, clip, props, {
-      res: this.wantedRes(clip),
       urgent: this.isSelf ? urgent - 1 : urgent,
     });
   }
 
   updateAnim(force = false) {
     const { clip, props, rate } = this.wantedPose();
-    const id = `${this.personId}|${clip}|${propKey(props)}|${this.dir}|${this.action?.id ?? 0}|${this.wantedRes(clip)}`;
+    const id = `${this.personId}|${clip}|${propKey(props)}|${this.dir}|${this.action?.id ?? 0}`;
     if (id !== this.poseId) {
       const sheet = this.sheetFor(clip, props, 3);
       if (sheet.ready) {
@@ -2240,7 +2236,8 @@ export class Avatar {
 
   /** Bottom edge of the name tag. */
   private get tagY(): number {
-    return this.baseLabelY + this.boatSeatOffsetY + this.sinkY;
+    const rest = this.sinkY ? this.restLabelY() : this.baseLabelY;
+    return rest + this.boatSeatOffsetY + this.sinkY;
   }
 
   private sinkTo(offsetY: number) {
@@ -2432,7 +2429,7 @@ export class Avatar {
 
     this.sprite.setVisible(!driving || riding);
     if (this.shadow) this.shadow.y = !driving && !drivingTractor ? SOLE_Y : 0;
-    this.heldFishContainer?.setVisible(!driving && !drivingTractor);
+    this.heldFishContainer?.setVisible(!driving && !drivingTractor && this.showsFish());
     this.backGlowContainer?.setVisible((!driving && !drivingTractor) || riding);
 
     if (drivingTractor) {
@@ -3040,6 +3037,30 @@ export class PlayerLayer {
 
   isSelfScripted(): boolean {
     return this.scripted.has(this.selfSessionId);
+  }
+
+  /** Everyone else sitting on a chair or stall, where the server has them. */
+  peersOnChairs(): { sessionId: string; x: number; y: number }[] {
+    const out: { sessionId: string; x: number; y: number }[] = [];
+    const players = this.room.state?.players as Map<string, PlayerSnapshot> | undefined;
+    players?.forEach((p, sessionId) => {
+      if (sessionId !== this.selfSessionId && p.sitting && p.chair) out.push({ sessionId, x: p.x, y: p.y });
+    });
+    return out;
+  }
+
+  /** Draws another person somewhere for a while, or lets them glide back to where they really are. */
+  placePeer(sessionId: string, to: { x: number; y: number } | null, ms: number) {
+    const avatar = this.avatars.get(sessionId);
+    const players = this.room.state?.players as Map<string, PlayerSnapshot> | undefined;
+    const real = players?.get(sessionId);
+    if (!avatar || !real) return;
+    const from = { x: avatar.container.x, y: avatar.container.y };
+    const busy = this.scripted.get(sessionId);
+    // Still gliding in: let that finish before holding them there.
+    if (to && busy && busy.to.x === to.x && busy.elapsed < busy.duration * 0.5) return;
+    this.scriptedMove(sessionId, from, to ?? { x: real.x, y: real.y }, ms);
+    if (to) avatar.setFacing(0);
   }
 
   /** Whether the locally predicted avatar is currently seated. */

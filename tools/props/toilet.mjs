@@ -70,8 +70,10 @@ function trace(model, cam, sx, sy) {
   return { depth, tone: max(0, min(1, tone)), point: p };
 }
 
-/** Seen from further above than a character, so the bowl shows its water. */
-const CAMERA = camera(0, 0.56);
+/** Seen from only a little further above than people, so they sit on it and not in front of it. */
+const CAMERA = camera(0, 0.3);
+/** Made for people whose seat is this much lower than a full-size one. */
+const SIZE = 0.8;
 
 const ellipsoid =
   ([cx, cy, cz], [rx, ry, rz]) =>
@@ -140,13 +142,13 @@ const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 /** One ray per sprite pixel decides the part; a small grid of rays decides the tone. */
 const cells = Array.from({ length: W * H }, (_, i) => {
   const [sx, sy] = [(i % W) + 0.5 - FLOOR[0], floor(i / W) + 0.5 - FLOOR[1]];
-  const hit = trace(model, CAMERA, sx, sy);
+  const hit = trace(model, CAMERA, sx / SIZE, sy / SIZE);
   if (!hit) return null;
   let tone = 0;
   let hits = 0;
   for (const dx of [-0.3, 0, 0.3])
     for (const dy of [-0.3, 0, 0.3]) {
-      const r = trace(model, CAMERA, sx + dx, sy + dy);
+      const r = trace(model, CAMERA, (sx + dx) / SIZE, (sy + dy) / SIZE);
       if (r) [tone, hits] = [tone + r.tone, hits + 1];
     }
   const part = partAt(hit.point);
@@ -174,7 +176,7 @@ for (let frame = 0; frame <= FLUSH_FRAMES; frame++) {
     const [x, y] = [i % W, floor(i / W)];
     if (!cell) {
       // Contact shadow on the floor, in two hard steps like the rest of the town.
-      const d = hypot((x + 0.5 - FLOOR[0]) / 17, (y + 0.5 - FLOOR[1] - 1) / 6);
+      const d = hypot((x + 0.5 - FLOOR[0]) / 14, (y + 0.5 - FLOOR[1] - 1) / 4);
       if (d < 1) put(i, '#1b2030', d < 0.8 ? 84 : 44);
       return;
     }

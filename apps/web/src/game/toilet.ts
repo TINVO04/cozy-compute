@@ -1,16 +1,22 @@
 import { onPrimaryPointerDown } from './farm-pointer';
 import Phaser from 'phaser';
-import { TILE } from '@cozy/game-data';
+import { TILE, TOWN_RESTROOM_HOUSE, type Rect } from '@cozy/game-data';
 import {
+  DOORS,
+  DOORS_KEY,
+  HOUSE,
+  HOUSE_BACK_KEY,
+  HOUSE_FRONT_KEY,
   TOILET_DISPLAY,
-  TOILET_FLOOR_KEY,
   TOILET_FLOOR_ROW,
   TOILET_FLUSH_ANIM,
   TOILET_KEY,
-  TOILET_SIGN_KEY,
+  YARD_KEY,
   ensureRestroomTextures,
+  stallX,
 } from '../art/toilet';
 import { play } from '../lib/sound';
+import { createNameTag } from './name-tag';
 import { playPixelFx } from './pixel-fx';
 import { useUi } from '../lib/store';
 
@@ -19,9 +25,8 @@ import { useUi } from '../lib/store';
  *
  * `E` on a toilet glides the citizen onto the seat, drains the poop-urge meter to zero over
  * {@link TOILET_DRAIN_MS}, flushes the bowl and stands them back up at the
- * exact spot they pressed from. The whole sequence is *local and server-silent*: the avatar is
- * parked on the seat with a scripted glide (which suppresses movement reconciliation) and always
- * returns to its original tile, so no other client ever sees a teleport and no schema changed.
+ * exact spot they pressed from. The server only knows that they sit on a chair at that spot; every
+ * client, theirs included, draws anyone sitting there inside the stall next to it, doors shut.
  */
 
 /** Seconds on the seat before the urge meter hits zero. */
@@ -31,13 +36,15 @@ export const TOILET_INTERACT_RADIUS = 1.6 * TILE;
 /** Glide duration for stepping onto / off the seat. */
 export const TOILET_SEAT_GLIDE_MS = 320;
 /** Spec wording for the proximity prompt. */
-export const TOILET_PROMPT = '[E] Đi vệ sinh (Bồn cầu)';
+export const TOILET_PROMPT = 'E · Đi vệ sinh';
+export const TOILET_TAKEN = 'Có người rồi';
+export const TOILET_BUSY = 'Đang giải quyết…';
 /** Relief line shown once the flush finishes. */
 export const TOILET_RELIEF_MESSAGE = 'Nhẹ nhõm cả người!';
 /** Seated facing: south, back against the cistern, the way anyone sits on a toilet. */
 export const TOILET_SIT_FACING = 0;
 /** How far up the bowl the sitter rests, so the hips meet the seat ring and the feet the floor. */
-export const TOILET_SEAT_LIFT = 3;
+export const TOILET_SEAT_LIFT = 2;
 
 /** Where the sitter's feet go for a toilet standing on `toilet`. */
 export function toiletSitPoint(toilet: { x: number; y: number }): { x: number; y: number } {
@@ -106,6 +113,10 @@ export interface ToiletSeatHost {
   restroomSetSeated?(seated: boolean): void;
   /** Turns the local avatar without sending a movement packet. */
   restroomFaceSelf?(dir: number): void;
+  /** Other people sitting on some seat, where the server has them. */
+  restroomPeers?(): { sessionId: string; x: number; y: number }[];
+  /** Draws another person on a seat for the next `ms`; without `to` they go back to where they stand. */
+  restroomPlacePeer?(sessionId: string, to: { x: number; y: number } | null, ms: number): void;
 }
 
 /** One seat, in world pixels (the avatar's feet land on this point). */
@@ -117,34 +128,34 @@ export interface ToiletSpec {
 export interface ToiletSystemOptions {
   /** Seat centres; every entry gets its own toilet. */
   toilets: readonly ToiletSpec[];
-  /** Floor + wall rect (world pixels) painted behind the toilets. */
-  room?: { x: number; y: number; w: number; h: number };
-  /** Hangs the WC sign on the room's north wall. */
-  sign?: boolean;
+  /** The house around the toilets; its front stands on the bottom edge. */
+  house?: Rect;
   /** Proximity prompt copy; defaults to {@link TOILET_PROMPT}. */
   label?: string;
   /** Interaction radius in pixels; defaults to {@link TOILET_INTERACT_RADIUS}. */
   radius?: number;
 }
 
-/**
- * The public restroom on the plaza's south-east shoulder (tiles 25–29 × 19–21): a fenced nook off the
- * main avenue with two porcelain stalls, a tiled floor and a WC board. Kept as data so tests can
- * prove the footprint still sits on walkable, prop-free ground.
- */
+/** The public restroom south-east of the plaza: a small house with two stalls behind swing doors. */
 export const TOWN_RESTROOM: ToiletSystemOptions = {
-  room: { x: 25 * TILE, y: 19 * TILE, w: 5 * TILE, h: 3 * TILE },
-  toilets: [
-    { x: 26.5 * TILE, y: 20.8 * TILE },
-    { x: 28.5 * TILE, y: 20.8 * TILE },
-  ],
-  sign: true,
+  house: TOWN_RESTROOM_HOUSE,
+  toilets: [0, 1].map((i) => ({
+    x: TOWN_RESTROOM_HOUSE.x + stallX(i),
+    y: TOWN_RESTROOM_HOUSE.y + TOWN_RESTROOM_HOUSE.h - 7,
+  })),
 };
 
 export class ToiletSystem {
   private toilets: ToiletSpec[];
   private bowls: Phaser.GameObjects.Sprite[] = [];
-  private prompt: Phaser.GameObjects.Text;
+  private doors: Phaser.GameObjects.Image[] = [];
+  private lamps: Phaser.GameObjects.Rectangle[] = [];
+  /** Folded back (0) to shut (1), per stall. */
+  private shut: number[] = [];
+  private prompt: Phaser.GameObjects.Image | null = null;
+  private promptText = '';
+  /** Who is drawn in which stall. */
+  private guests = new Map<string, number>();
   private bar: Phaser.GameObjects.Graphics;
   private host: ToiletSeatHost;
   private radius: number;
@@ -167,7 +178,7 @@ export class ToiletSystem {
     this.radius = options.radius ?? TOILET_INTERACT_RADIUS;
     this.label = options.label ?? TOILET_PROMPT;
     this.host = scene as unknown as ToiletSeatHost;
-    this.drawRoom();
+    this.drawHouse();
 
     this.toilets.forEach((seat, index) => {
       const bowl = scene.add
@@ -184,18 +195,6 @@ export class ToiletSystem {
       this.bowls.push(bowl);
     });
 
-    this.prompt = scene.add
-      .text(0, 0, this.label, {
-        fontFamily: 'Inter, sans-serif',
-        fontSize: '10px',
-        color: '#f3f0e4',
-        backgroundColor: '#263b34',
-        padding: { x: 6, y: 4 },
-        resolution: 2,
-      })
-      .setOrigin(0.5)
-      .setDepth(9000)
-      .setVisible(false);
     this.bar = scene.add.graphics().setDepth(9000).setVisible(false);
 
     window.addEventListener('keydown', this.onKey);
@@ -213,34 +212,83 @@ export class ToiletSystem {
     return this.active >= 0;
   }
 
-  /** Tiled floor + back wall + WC board. */
-  private drawRoom() {
-    const room = this.options.room;
-    if (!room) return;
-    this.scene.add
-      .tileSprite(room.x + room.w / 2, room.y + room.h / 2, room.w, room.h, TOILET_FLOOR_KEY)
-      .setName('restroom:floor')
-      .setDepth(-8);
-    // Back wall: a tiled band the stalls sit against, lit from the left like the rest of the town.
-    const wall = this.scene.add.graphics().setDepth(room.y + TILE);
-    wall.fillStyle(0x7f8fa0, 1).fillRect(room.x, room.y, room.w, TILE - 10);
-    wall.fillStyle(0x9dafbe, 1).fillRect(room.x, room.y, room.w, 6);
-    wall.fillStyle(0x63727f, 1).fillRect(room.x, room.y + TILE - 12, room.w, 2);
-    for (let x = room.x; x < room.x + room.w; x += TILE) {
-      wall.fillStyle(0x6f7f8e, 1).fillRect(x, room.y, 1, TILE - 10);
-    }
-    if (this.options.sign) {
-      // Off-centre so the board clears the plaza bench sitting on the tiles to the east.
-      this.scene.add
-        .image(room.x + TILE * 0.55, room.y + TILE - 12, TOILET_SIGN_KEY)
-        .setOrigin(0.5, 1)
-        .setName('restroom:sign')
-        .setDepth(room.y + TILE + 1);
+  private drawHouse() {
+    const { house } = this.options;
+    if (!house) return;
+    const floor = house.y + house.h;
+    const { add } = this.scene;
+    // The room lies behind everyone inside, the front and its doors before them.
+    const back = floor - HOUSE.h + HOUSE.roof;
+    add.image(house.x, floor, YARD_KEY).setOrigin(0, 0).setDepth(-8);
+    add.image(house.x, floor, HOUSE_BACK_KEY).setOrigin(0, 1).setDepth(back);
+    add.image(house.x, floor, HOUSE_FRONT_KEY).setOrigin(0, 1).setDepth(floor);
+    for (const seat of this.toilets) {
+      this.doors.push(
+        add
+          .image(seat.x, floor - DOORS.floorGap, DOORS_KEY, 0)
+          .setOrigin(0.5, 1)
+          .setDepth(floor - 1),
+      );
+      this.lamps.push(add.rectangle(seat.x, floor - HOUSE.h + 21.5, 9, 3, 0x4ade80).setDepth(floor + 1));
+      this.shut.push(0);
     }
   }
 
+  private isTaken(index: number): boolean {
+    return this.active === index || [...this.guests.values()].includes(index);
+  }
+
+  /** Seats everyone else who is using a stall, and lets the doors follow. */
+  private showGuests(delta: number) {
+    const here = this.host.restroomPeers?.() ?? [];
+    const now = new Map<string, number>();
+    for (const peer of here) {
+      const seat = nearestToilet(this.toilets, peer, this.radius);
+      if (!seat) continue;
+      const known = this.guests.has(peer.sessionId);
+      now.set(peer.sessionId, this.toilets.indexOf(seat));
+      this.host.restroomPlacePeer?.(
+        peer.sessionId,
+        toiletSitPoint(seat),
+        known ? 1000 : TOILET_SEAT_GLIDE_MS,
+      );
+    }
+    for (const sessionId of this.guests.keys())
+      if (!now.has(sessionId)) this.host.restroomPlacePeer?.(sessionId, null, TOILET_SEAT_GLIDE_MS);
+    this.guests = now;
+    this.doors.forEach((door, i) => {
+      const taken = this.isTaken(i);
+      const still = useUi.getState().reducedMotion;
+      const step = still ? 1 : delta / 220;
+      this.shut[i] = Math.max(0, Math.min(1, this.shut[i]! + (taken ? step : -step)));
+      door.setFrame(Math.round(this.shut[i]! * (DOORS.states - 1)));
+      this.lamps[i]!.setFillStyle(taken ? 0xf87171 : 0x4ade80);
+    });
+  }
+
+  /** A small tag over a stall; `null` takes it away. */
+  private say(text: string | null, seat?: ToiletSpec) {
+    if (text === null || !seat) {
+      this.prompt?.setVisible(false);
+      return;
+    }
+    if (text !== this.promptText || !this.prompt) {
+      this.prompt?.destroy();
+      this.prompt = createNameTag(this.scene, text, 'prompt', 0).setDepth(9000);
+      this.promptText = text;
+    }
+    this.prompt.setPosition(seat.x, this.above(seat)).setVisible(true);
+  }
+
+  /** Just over the roof, or over the bowl where there is none. */
+  private above(seat: ToiletSpec): number {
+    const { house } = this.options;
+    return house ? house.y + house.h - HOUSE.h - 4 : seat.y - TOILET_DISPLAY.h - 4;
+  }
+
   /** Per-frame: run the visit, or show/hide the proximity prompt. */
-  update(time: number) {
+  update(time: number, delta = 16) {
+    this.showGuests(delta);
     if (this.active >= 0) {
       this.tick(time);
       return;
@@ -252,12 +300,9 @@ export class ToiletSystem {
       const ui = useUi.getState();
       const blocked =
         isTyping() || ui.panel !== null || ui.activity !== null || !!document.querySelector('.backdrop');
-      this.prompt
-        .setText(this.label)
-        .setPosition(nearest.x, nearest.y - TOILET_DISPLAY.h - 12)
-        .setVisible(!blocked);
+      this.say(blocked ? null : this.isTaken(this.promptFor) ? TOILET_TAKEN : this.label, nearest);
     } else {
-      this.prompt.setVisible(false);
+      this.say(null);
     }
   }
 
@@ -275,10 +320,7 @@ export class ToiletSystem {
     // PlayerLayer from reconciling the sitter back to their old server tile mid-visit.
     this.host.restroomGlideSelf?.(toiletSitPoint(seat), toiletSitPoint(seat), TOILET_DRAIN_MS);
     this.drawBar(seat, t);
-    this.prompt
-      .setText(`Đang giải quyết… ${Math.round(t * 100)}%`)
-      .setPosition(seat.x, seat.y - TOILET_DISPLAY.h - 12)
-      .setVisible(true);
+    this.say(TOILET_BUSY, seat);
     if (elapsed >= TOILET_DRAIN_MS) this.flush(seat);
   }
 
@@ -306,7 +348,7 @@ export class ToiletSystem {
     const w = 48;
     const h = 6;
     const x = Math.round(seat.x - w / 2);
-    const y = Math.round(seat.y - TOILET_DISPLAY.h - 28);
+    const y = Math.round(this.above(seat) - 24);
     this.bar.clear().setVisible(true);
     this.bar.fillStyle(0x1b2430, 0.85).fillRoundedRect(x - 2, y - 2, w + 4, h + 4, 3);
     this.bar.fillStyle(0x4ade80, 1).fillRoundedRect(x, y, Math.max(2, w * t), h, 2);
@@ -318,14 +360,14 @@ export class ToiletSystem {
     if (this.active >= 0) return;
     const seat = this.toilets[index];
     const snap = this.host.restroomSelfSeat?.();
-    if (!seat || !snap) return;
+    if (!seat || !snap || this.isTaken(index)) return;
     if (Math.hypot(seat.x - snap.x, seat.y - snap.y) > this.radius) return;
     this.active = index;
     this.promptFor = -1;
     this.startedAt = 0;
     this.origin = { x: snap.x, y: snap.y };
     busyCount++;
-    this.prompt.setVisible(false);
+    this.say(null);
     play('pop');
     this.host.restroomGlideSelf?.(this.origin, toiletSitPoint(seat), TOILET_SEAT_GLIDE_MS);
     this.host.restroomFaceSelf?.(TOILET_SIT_FACING);
@@ -340,7 +382,7 @@ export class ToiletSystem {
     this.promptFor = -1;
     this.startedAt = 0;
     this.origin = null;
-    this.prompt.setVisible(false);
+    this.say(null);
     this.bar.clear().setVisible(false);
     this.host.restroomSetSeated?.(false);
     if (seat && origin) this.host.restroomGlideSelf?.(toiletSitPoint(seat), origin, TOILET_SEAT_GLIDE_MS);
@@ -362,7 +404,7 @@ export class ToiletSystem {
       this.active = -1;
       busyCount = Math.max(0, busyCount - 1);
     }
-    this.prompt.destroy();
+    this.prompt?.destroy();
     this.bar.destroy();
     this.bowls.forEach((bowl) => bowl.destroy());
     this.bowls = [];

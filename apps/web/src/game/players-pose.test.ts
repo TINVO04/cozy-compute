@@ -266,20 +266,6 @@ describe('what the body does', () => {
     expect(sprite.anims.currentAnim.key).toBe(stand);
   });
 
-  it('is drawn finer up close, but other people’s large fighting pictures stay small', () => {
-    scene.cameras = { main: { zoom: 3 } };
-    const peer = make({}, false);
-    expect(sprite.anims.currentAnim.key).toContain('@3');
-    peer.setCombat(true);
-    expect(sprite.anims.currentAnim.key).toContain('#guard@2');
-    const own = make();
-    own.setCombat(true);
-    expect(sprite.anims.currentAnim.key).toContain('#guard@3');
-    scene.cameras.main.zoom = 1;
-    own.updateAnim();
-    expect(sprite.anims.currentAnim.key).toContain('#guard@2');
-  });
-
   it('opens a player’s card when they are clicked, never through a panel lying over them', () => {
     const inspect = vi.fn();
     useUi.setState({ inspect } as any);

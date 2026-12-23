@@ -31,8 +31,8 @@ describe('the player’s own character', () => {
     const read = (await api<Me>(h, 'GET', '/me', { token: p.token })).body.appearance.person!;
     expect(read).toEqual(saved.body.appearance.person);
     expect(read).toMatchObject({ build: 'nam', colors: { hair: 2, eyes: 1, skin: null } });
-    // Her dress does not fit him and made-up clothes do not exist.
-    expect(read.wear).toEqual(['ao-hoodie', 'quan-nam']);
+    // A dress is for everyone and replaces top and trousers; made-up clothes do not exist.
+    expect(read.wear).toEqual(['vay-hong']);
   });
 
   it('keeps the sword a player carries when the character is saved', async () => {

@@ -1,3 +1,4 @@
+import { onPage } from './view';
 import type Phaser from 'phaser';
 import {
   CAVE_GATE,
@@ -1701,8 +1702,9 @@ export class CavePresentation {
       return;
     }
 
-    const sw = Math.max(1, cam.width);
-    const sh = Math.max(1, cam.height);
+    const density = 1 / (this.scene.scale?.zoom || 1);
+    const sw = Math.max(1, cam.width / density);
+    const sh = Math.max(1, cam.height / density);
     const cx = sw * 0.5;
     const cy = sh * 0.5;
     const angle = Math.atan2(worldY - wv.centerY, worldX - wv.centerX);
@@ -1726,6 +1728,8 @@ export class CavePresentation {
     const sz = isBoss ? 15 : 12;
     this.prepareOffscreen();
     const og = this.offscreenWarnings;
+    const page = onPage(this.scene, 0, 0);
+    og.setPosition(page.x, page.y).setScale(page.scale);
     og.fillStyle(0x090d16, 0.85).fillCircle(sx, sy, sz + 3);
     og.fillStyle(urgent ? 0xfbbf24 : 0xff3b3b, pulse).fillCircle(sx, sy, sz);
     og.lineStyle(2, 0xfef08a, 0.95).strokeCircle(sx, sy, sz);

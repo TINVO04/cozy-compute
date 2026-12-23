@@ -3,6 +3,7 @@ import { ShowroomScene } from './showroom-scene';
 import { MartialScene } from './martial-scene';
 import { useEffect, useRef } from 'react';
 import { useUi } from '../lib/store';
+import { followSize, screenDensity, sharpenText, skipPixelCopies } from './view';
 import { startWeatherSync } from './weather-sync';
 import { CaveScene } from './cave-scene';
 import {
@@ -68,6 +69,8 @@ export function GameCanvas() {
 
   useEffect(() => {
     if (!ref.current) return;
+    sharpenText();
+    skipPixelCopies();
     const currentGame = new Phaser.Game({
       type: hasHardwareWebGL() ? Phaser.WEBGL : Phaser.CANVAS,
       parent: ref.current,
@@ -84,7 +87,12 @@ export function GameCanvas() {
         smoothStep: false,
         deltaHistory: 1,
       },
-      scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+      scale: {
+        mode: Phaser.Scale.NONE,
+        width: Math.round(ref.current.clientWidth * screenDensity()) || 1,
+        height: Math.round(ref.current.clientHeight * screenDensity()) || 1,
+        zoom: 1 / screenDensity(),
+      },
       input: { keyboard: true, mouse: { preventDefaultWheel: false } },
       audio: { noAudio: true },
       banner: false,
@@ -105,6 +113,7 @@ export function GameCanvas() {
       ],
     });
     game = currentGame;
+    const stopFollowing = followSize(currentGame, ref.current);
     currentGame.canvas?.setAttribute(
       'aria-label',
       'Thế giới trò chơi. Dùng WASD, phím mũi tên hoặc nhấp chuột phải để di chuyển.',
@@ -146,6 +155,7 @@ export function GameCanvas() {
     currentGame.events.on('poststep', onPostStep);
 
     return () => {
+      stopFollowing();
       currentGame.events.off('poststep', onPostStep);
       currentGame.destroy(true);
       if (game === currentGame) game = null;

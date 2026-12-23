@@ -11,7 +11,7 @@ export const showSheet = vi.fn();
 export const leaveSheet = vi.fn();
 
 const made = new Map<string, Sheet>();
-export const requestSheet: typeof Sheets.requestSheet = (look, clip: PersonClip, props, { res = 3 } = {}) => {
+export const requestSheet: typeof Sheets.requestSheet = (look, clip: PersonClip, props, { res = 2 } = {}) => {
   const key = sheetKey(look, clip, props, res);
   studio.asked.push(key);
   const sheet =

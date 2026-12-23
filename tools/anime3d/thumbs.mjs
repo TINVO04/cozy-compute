@@ -23,7 +23,8 @@ const photos = await page.evaluate(async () => {
     preserveDrawingBuffer: true,
   });
   renderer.setSize(SIZE * 4, SIZE * 4, false);
-  const shoot = async (person, height, middle, yaw) => {
+  /** Photographs one thing by itself: only what `shows` names is visible, and it fills the picture. */
+  const shoot = async (person, shows, yaw) => {
     const scene = new THREE.Scene();
     scene.add(anime.animeLights());
     const p = await anime.loadAnime3D(person);
@@ -31,38 +32,44 @@ const photos = await page.evaluate(async () => {
     p.outline(1.2 / SIZE);
     p.root.rotation.y = yaw;
     for (let i = 0; i < 60; i++) p.step(1 / 60);
+    p.root.traverse((o) => {
+      if (o.isMesh) o.visible = [o.material].flat().some((m) => shows.test(m.name));
+    });
     scene.add(p.root);
-    renderer.render(scene, anime.animeCamera(1, height, middle(p.eyeLevel)));
+    // A first look from afar finds the thing, the second fills the picture with it.
     const small = document.createElement('canvas');
     small.width = small.height = SIZE;
-    const ctx = small.getContext('2d');
+    const ctx = small.getContext('2d', { willReadFrequently: true });
     ctx.imageSmoothingQuality = 'high';
+    const far = 2.4;
+    renderer.render(scene, anime.animeCamera(1, far, 0.9));
+    ctx.drawImage(canvas, 0, 0, SIZE, SIZE);
+    const { data } = ctx.getImageData(0, 0, SIZE, SIZE);
+    let [x0, y0, x1, y1] = [SIZE, SIZE, 0, 0];
+    for (let i = 0; i < SIZE * SIZE; i++) {
+      if (data[i * 4 + 3] < 40) continue;
+      const [x, y] = [i % SIZE, Math.floor(i / SIZE)];
+      [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+    }
+    const metres = far / SIZE;
+    const camera = anime.animeCamera(
+      1,
+      (Math.max(x1 - x0, y1 - y0) + 1) * metres * 1.14,
+      0.9 + (SIZE / 2 - (y0 + y1 + 1) / 2) * metres,
+    );
+    camera.position.x += ((x0 + x1 + 1) / 2 - SIZE / 2) * metres;
+    renderer.render(scene, camera);
+    ctx.clearRect(0, 0, SIZE, SIZE);
     ctx.drawImage(canvas, 0, 0, SIZE, SIZE);
     p.dispose();
-    return small.toDataURL('image/webp', 0.9);
+    return small.toDataURL('image/webp', 0.92);
   };
   const photos = {};
-  for (const { id } of data.PERSON_HAIR) {
-    const build = id === data.STARTER_HAIR.nam || id === 'bong-ngan' ? 'nam' : 'nu';
-    photos[`toc-${id}`] = await shoot(
-      { ...data.starterPerson(build), hair: id },
-      0.56,
-      (eye) => eye - 0.04,
-      0.35,
-    );
-  }
-  // What part of the body a garment is seen on: height of the picture and its middle, in metres.
-  const VIEW = { ao: [0.72, 1.08], quan: [0.95, 0.52], vay: [1.05, 0.98], giay: [0.36, 0.11] };
-  for (const w of data.PERSON_WEAR) {
-    const kind = w.slots.length > 1 ? 'vay' : w.slots[0];
-    const [height, middle] = kind === 'quan' && w.build === 'nu' ? [0.6, 0.78] : VIEW[kind];
-    const start = data.starterPerson(w.build);
-    const wear = data.changeWear(
-      start.wear.filter((x) => x !== w.id),
-      w.id,
-    );
-    photos[`do-${w.id}`] = await shoot({ ...start, wear }, height, () => middle, 0.35);
-  }
+  const plain = data.starterPerson('nu');
+  for (const { id } of data.PERSON_HAIR)
+    photos[`toc-${id}`] = await shoot({ ...plain, hair: id }, /HAIR/, 0.35);
+  for (const { id } of data.PERSON_WEAR)
+    photos[`do-${id}`] = await shoot({ ...plain, wear: [id] }, /CLOTH/, 0.35);
   return photos;
 });
 for (const [name, url] of Object.entries(photos))

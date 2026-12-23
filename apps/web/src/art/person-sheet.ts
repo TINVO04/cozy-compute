@@ -12,7 +12,7 @@ import type { Anime3D, AnimeClip } from './anime3d';
 import { propKey, type PersonProp } from './person-prop-key';
 import type * as Props from './person-props';
 
-/** World pixels per metre: a 1.65 m person stands 67 px tall. */
+/** World pixels per metre: people stand 63 to 69 px tall. */
 export const PERSON_SCALE = 40;
 /** Height of the sprite's anchor above the ground, in world pixels. */
 export const PERSON_ANCHOR = 48;
@@ -101,10 +101,16 @@ const queue: Job[] = [];
 let working = false;
 /** Ready sheets nobody shows are kept for whoever walks back in, up to this many dots (about 100 MB). */
 const MAX_IDLE_DOTS = 25_000_000;
-/** Dots drawn per world pixel before shrinking to the sheet's own size, which is what keeps thin lines whole. */
-const FINE = 6;
-/** Thickness of the ink line, in world pixels. */
-const INK = 0.45;
+/** Dots per world pixel in a sheet. The town is pixel art; at one dot faces are lost, at two they fit in and read. */
+export const PERSON_DOTS = 2;
+/** Dots drawn per world pixel before shrinking to that, which is what keeps thin lines whole. */
+const FINE = 4;
+/** Thickness of the lines inside the figure, in world pixels. */
+const INK = 0.3;
+/** The line round the figure, one dot wide. */
+const EDGE = [42, 30, 48] as const;
+/** Colours are rounded to this step, so shading falls into flat patches like the rest of the town. */
+const TONE = 12;
 /** People kept loaded: about 5 MB each. */
 const MAX_PEOPLE = 16;
 /** Pictures per row, so no sheet grows wider than an old phone can hold. */
@@ -115,7 +121,7 @@ export function requestSheet(
   look: PersonLook,
   clip: PersonClip,
   props: readonly PersonProp[],
-  { res = 3, urgent = 5 }: { res?: number; urgent?: number } = {},
+  { res = PERSON_DOTS, urgent = 5 }: { res?: number; urgent?: number } = {},
 ): Sheet {
   const key = sheetKey(look, clip, props, res);
   const known = sheets.get(key);
@@ -198,10 +204,6 @@ class Studio {
   private readonly scene: THREE.Scene;
   /** The last people drawn, kept posed and ready for their next clip. */
   private readonly people = new Map<string, Anime3D>();
-  /** All pictures of the sheet at their final size, before the empty border is cut off. */
-  private readonly page = document.createElement('canvas').getContext('2d')!;
-  /** A small copy of the page, only to see where anything was drawn. */
-  private readonly look = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
 
   constructor(
     private readonly T: typeof THREE,
@@ -210,6 +212,8 @@ class Studio {
   ) {
     this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.autoClear = false;
+    // Asking after each shader makes the game wait for the graphics card; only worth it while developing.
+    this.renderer.debug.checkShaderErrors = false;
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.setScissorTest(true);
     this.scene = new T.Scene();
@@ -231,6 +235,11 @@ class Studio {
         p.tint(what, i === null ? null : PERSON_COLORS[what][i]!);
       }
       p.shapeFace(look.face);
+      // Building the shaders takes the browser up to a second; let it do that beside the game.
+      p.play('idle', 0);
+      this.scene.add(p.root);
+      await this.renderer.compileAsync(this.scene, this.anime.animeCamera(1));
+      p.root.removeFromParent();
     }
     this.people.set(key, p);
     while (this.people.size > MAX_PEOPLE) {
@@ -257,10 +266,8 @@ class Studio {
       const [w, h] = [frame.w * res, frame.h * res];
       const [bigW, bigH] = [frame.w * FINE, frame.h * FINE];
       const rows = Math.ceil((count * 4) / COLUMNS);
-      const { page } = this;
-      page.canvas.width = COLUMNS * w;
-      page.canvas.height = rows * h;
-      page.imageSmoothingQuality = 'high';
+      const page = new ImageData(COLUMNS * w, rows * h);
+      const reading: Promise<void>[] = [];
       // The four facings of one moment share the drawing surface, two by two.
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(2 * bigW, 2 * bigH, false);
@@ -310,11 +317,20 @@ class Studio {
           }
         });
         p.root.rotation.y = 0;
-        for (let dir = 0; dir < 4; dir++) {
-          const n = dir * count + i;
-          const [x, y] = [(dir % 2) * bigW, dir < 2 ? 0 : bigH];
-          const to = [(n % COLUMNS) * w, Math.floor(n / COLUMNS) * h] as const;
-          page.drawImage(this.renderer.domElement, x, y, bigW, bigH, ...to, w, h);
+        reading.push(
+          this.read(2 * bigW, 2 * bigH).then((big) => {
+            for (let dir = 0; dir < 4; dir++) {
+              const n = dir * count + i;
+              const from = { x: (dir % 2) * bigW, y: dir < 2 ? bigH : 0, width: 2 * bigW };
+              const to = { x: (n % COLUMNS) * w, y: Math.floor(n / COLUMNS) * h };
+              shrink(big, from, page, to, w, h, FINE / res);
+            }
+          }),
+        );
+        // Never more than two moments ahead, or the graphics card falls behind and the game waits for it.
+        if (reading.length > 1) {
+          await reading.shift();
+          since = performance.now();
         }
         // Give the game its turn before a picture would cost it a frame.
         if (performance.now() - since > 6) {
@@ -322,7 +338,9 @@ class Studio {
           since = performance.now();
         }
       }
-      this.cut(sheet, frame, count * 4, rows);
+      await Promise.all(reading);
+      toPixelArt(page, w, h);
+      cut(page, sheet, frame, count * 4, rows);
     } finally {
       p.root.removeFromParent();
       p.carry([]);
@@ -330,41 +348,140 @@ class Studio {
     }
   }
 
-  /** Copies the pictures into the sheet without the empty border they all share. */
-  private cut(sheet: Sheet, frame: Frame, pictures: number, rows: number): void {
-    const { look, page } = this;
-    const [W, H] = [COLUMNS * frame.w, rows * frame.h];
-    look.canvas.width = W;
-    look.canvas.height = H;
-    look.drawImage(page.canvas, 0, 0, W, H);
-    const { data } = look.getImageData(0, 0, W, H);
-    let [x0, y0, x1, y1] = [frame.w, frame.h, 0, 0];
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
-        if (!data[(y * W + x) * 4 + 3]) continue;
-        const [u, v] = [x % frame.w, y % frame.h];
-        if (u < x0) x0 = u;
-        if (u > x1) x1 = u;
-        if (v < y0) y0 = v;
-        if (v > y1) y1 = v;
+  /**
+   * The pixels just drawn, bottom row first. The graphics card hands them over when it gets there; asking for
+   * them outright would hold up the whole game until it does, up to a second on a laptop.
+   */
+  private async read(width: number, height: number): Promise<Uint8Array> {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, width * height * 4, gl.STREAM_READ);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const drawn = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
+    gl.flush();
+    try {
+      for (;;) {
+        await new Promise((resolve) => setTimeout(resolve, 4));
+        const state = gl.clientWaitSync(drawn, 0, 0);
+        if (gl.isContextLost() || state === gl.WAIT_FAILED) throw new Error('the graphics card let go');
+        if (state !== gl.TIMEOUT_EXPIRED) break;
       }
-    if (x1 < x0) return;
-    // Two spare pixels all round, so smooth scaling never picks up a neighbour.
-    const x = Math.max(0, x0 - 2);
-    const y = Math.max(0, y0 - 2);
-    const cell = { x, y, w: Math.min(frame.w, x1 + 3) - x, h: Math.min(frame.h, y1 + 3) - y };
-    const { canvas, res } = sheet;
-    canvas.width = COLUMNS * cell.w * res;
-    canvas.height = rows * cell.h * res;
-    const to = canvas.getContext('2d')!;
-    const [w, h] = [cell.w * res, cell.h * res];
-    for (let n = 0; n < pictures; n++) {
-      const [i, j] = [n % COLUMNS, Math.floor(n / COLUMNS)];
-      const [sx, sy] = [(i * frame.w + x) * res, (j * frame.h + y) * res];
-      to.drawImage(page.canvas, sx, sy, w, h, i * w, j * h, w, h);
+      const pixels = new Uint8Array(width * height * 4);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      return pixels;
+    } finally {
+      gl.deleteSync(drawn);
+      gl.deleteBuffer(buffer);
     }
-    sheet.cell = cell;
   }
+}
+
+/**
+ * Averages every `k` × `k` dots of one drawn picture into a dot of the page. The drawing has its rows bottom
+ * first and its colours multiplied by their opacity; the page has neither.
+ */
+export function shrink(
+  big: Uint8Array,
+  from: { x: number; y: number; width: number },
+  page: ImageData,
+  to: { x: number; y: number },
+  w: number,
+  h: number,
+  k: number,
+): void {
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let [r, g, b, a] = [0, 0, 0, 0];
+      for (let v = 0; v < k; v++) {
+        let at = ((from.y + (h - y) * k - 1 - v) * from.width + from.x + x * k) * 4;
+        for (let u = 0; u < k; u++, at += 4) {
+          r += big[at]!;
+          g += big[at + 1]!;
+          b += big[at + 2]!;
+          a += big[at + 3]!;
+        }
+      }
+      if (!a) continue;
+      const at = ((to.y + y) * page.width + to.x + x) * 4;
+      page.data[at] = (r * 255) / a;
+      page.data[at + 1] = (g * 255) / a;
+      page.data[at + 2] = (b * 255) / a;
+      page.data[at + 3] = a / (k * k);
+    }
+}
+
+/** Hard edges, flat tones and a dark line round every figure. `w` and `h` are one picture's size. */
+export function toPixelArt({ data: d, width, height }: ImageData, w: number, h: number): void {
+  const solid = new Uint8Array(width * height);
+  for (let i = 0; i < solid.length; i++) {
+    const at = i * 4;
+    if (d[at + 3]! < 110) {
+      d[at + 3] = 0;
+      continue;
+    }
+    solid[i] = 1;
+    d[at + 3] = 255;
+    for (let k = 0; k < 3; k++) {
+      const strong = (d[at + k]! - 128) * 1.1 + 130;
+      d[at + k] = Math.round(strong / TONE) * TONE;
+    }
+  }
+  for (let i = 0; i < solid.length; i++) {
+    if (solid[i]) continue;
+    const [x, y] = [i % width, Math.floor(i / width)];
+    // Neighbours count only inside the same picture.
+    if (
+      (x % w > 0 && solid[i - 1]) ||
+      (x % w < w - 1 && solid[i + 1]) ||
+      (y % h > 0 && solid[i - width]) ||
+      (y % h < h - 1 && solid[i + width])
+    ) {
+      [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]] = EDGE;
+      d[i * 4 + 3] = 255;
+    }
+  }
+}
+
+/** Copies the pictures into the sheet without the empty border they all share. */
+function cut(page: ImageData, sheet: Sheet, frame: Frame, pictures: number, rows: number): void {
+  const { canvas, res } = sheet;
+  const [w, h] = [frame.w * res, frame.h * res];
+  let [x0, y0, x1, y1] = [w, h, -1, -1];
+  for (let y = 0; y < page.height; y++)
+    for (let x = 0; x < page.width; x++) {
+      if (!page.data[(y * page.width + x) * 4 + 3]) continue;
+      const [u, v] = [x % w, y % h];
+      if (u < x0) x0 = u;
+      if (u > x1) x1 = u;
+      if (v < y0) y0 = v;
+      if (v > y1) y1 = v;
+    }
+  if (x1 < 0) return;
+  // Two spare pixels all round, so smooth scaling never picks up a neighbour.
+  const x = Math.max(0, Math.floor(x0 / res) - 2);
+  const y = Math.max(0, Math.floor(y0 / res) - 2);
+  const cell = {
+    x,
+    y,
+    w: Math.min(frame.w, Math.floor(x1 / res) + 3) - x,
+    h: Math.min(frame.h, Math.floor(y1 / res) + 3) - y,
+  };
+  const [cw, ch] = [cell.w * res, cell.h * res];
+  canvas.width = COLUMNS * cw;
+  canvas.height = rows * ch;
+  // Kept in ordinary memory, where the game picks it up without asking the graphics card for it.
+  const to = canvas.getContext('2d', { willReadFrequently: true })!;
+  for (let n = 0; n < pictures; n++) {
+    const [i, j] = [n % COLUMNS, Math.floor(n / COLUMNS)];
+    const [sx, sy] = [x * res, y * res];
+    // The offset puts the wanted part of the page at this picture's place; only that part is copied.
+    to.putImageData(page, i * cw - i * w - sx, j * ch - j * h - sy, i * w + sx, j * h + sy, cw, ch);
+  }
+  sheet.cell = cell;
 }
 
 const users = new WeakMap<Phaser.Textures.TextureManager, Map<string, number>>();
@@ -383,8 +500,6 @@ export function showSheet(scene: Phaser.Scene, sheet: Sheet): void {
   if (scene.textures.exists(sheet.key)) return;
   const { frame, count, seconds, loop } = CLIP_SHEETS[sheet.clip];
   const texture = scene.textures.addCanvas(sheet.key, sheet.canvas)!;
-  // The world is pixel art, the people are not: let them scale smoothly (0 is Phaser's LINEAR).
-  texture.setFilter(0);
   const { cell } = sheet;
   const [w, h] = [cell.w * sheet.res, cell.h * sheet.res];
   for (let dir = 0; dir < 4; dir++) {

@@ -201,6 +201,7 @@ describe('Showroom Interior Design & Vehicle Displays', () => {
           };
           createdImages.push(imgRecord);
           const imgObj = {
+            scene: { textures: { exists: () => false } },
             setOrigin: vi.fn().mockReturnThis(),
             setDepth: vi.fn((d: number) => {
               imgRecord.depth = d;

@@ -62,8 +62,8 @@ export function PersonStage({
             renderer.render(
               stage,
               latest.current.near
-                ? anime.animeCamera(aspect, 0.5, p.eyeLevel - 0.02)
-                : anime.animeCamera(aspect),
+                ? anime.animeCamera(aspect, 0.74, p.eyeLevel + 0.02)
+                : anime.animeCamera(aspect, 1.95, 0.84),
             );
           }
           last = now;

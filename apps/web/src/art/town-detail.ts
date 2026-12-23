@@ -1,3 +1,4 @@
+import { addLetters, letteredTexture } from './lettering';
 import type Phaser from 'phaser';
 import { paintVehicleDealer } from './vehicle';
 import {
@@ -975,26 +976,29 @@ export function buildDetailedTown(scene: Phaser.Scene) {
       .setOrigin(0)
       .setDepth(wall.y + wall.h);
   }
-  scene.add
-    .image(1398, 588, texture('temple:gate', paintTempleGate))
+  const gate = scene.add
+    .image(1398, 588, letteredTexture(scene, 'temple:gate', paintTempleGate))
     .setName('temple:gate')
     .setOrigin(0.5, 1)
     .setDepth(588);
+  addLetters(gate, 'temple:gate', 1.5);
   for (const b of BUILDINGS) {
-    const key = texture(`bld:${b.id}`, () => paintReferenceBuilding(b));
-    scene.add
+    const key = letteredTexture(scene, `bld:${b.id}`, () => paintReferenceBuilding(b));
+    const house = scene.add
       .image(b.rect.x - 4, b.rect.y - BUILDING_ROOF, key)
       .setName(key)
       .setOrigin(0)
       .setDepth(b.rect.y + b.rect.h - 4);
+    addLetters(house, key, 3);
   }
   for (const s of TOWN_SCENERY) {
-    const key = texture(`scenery:${s.id}`, () => paintScenery(s));
+    const key = letteredTexture(scene, `scenery:${s.id}`, () => paintScenery(s));
     const scenery = scene.add
       .image(s.rect.x + s.rect.w / 2, s.rect.y + s.rect.h, key)
       .setName(key)
       .setOrigin(0.5, 1)
       .setDepth(s.rect.y + s.rect.h);
+    addLetters(scenery, key, 1.5);
     if (s.kind === 'dealer') {
       const cars = [...SHOWROOM_PEDESTALS[0]!.vehicles, ...SHOWROOM_PEDESTALS[1]!.vehicles];
       const bikes = [...SHOWROOM_PEDESTALS[2]!.vehicles, ...SHOWROOM_PEDESTALS[3]!.vehicles];
@@ -1027,12 +1031,13 @@ export function buildDetailedTown(scene: Phaser.Scene) {
     .setOrigin(0.5)
     .setDepth(786);
   for (const p of TOWN_PROPS) {
-    const key = texture(`prop:${p.kind}`, () => paintProp(p.kind));
-    scene.add
+    const key = letteredTexture(scene, `prop:${p.kind}`, () => paintProp(p.kind));
+    const prop = scene.add
       .image(p.x * TILE, p.y * TILE, key)
       .setName(`${key}:${p.x}:${p.y}`)
       .setOrigin(0.5, 1)
       .setDepth(p.y * TILE);
+    addLetters(prop, key, 1.5);
   }
   const treeKey = texture('tree:fruit', () => {
     const c = canvas(76, 90),

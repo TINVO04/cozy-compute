@@ -45,6 +45,7 @@ class Vrm:
         for mi, mesh in enumerate(self.g['meshes']):
             groups = {}
             for p in mesh['primitives']:
+                if 'material' not in p: continue  # a placeholder of a file that was packed before
                 name = self.g['materials'][p['material']]['name']; tri = self.read(p['indices']).reshape(-1, 3).astype('<u4')
                 if wanted(name, self.read(p['attributes']['POSITION'])[tri]): groups.setdefault(p['material'], []).append((p, tri))
             mesh['primitives'] = []

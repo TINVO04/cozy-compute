@@ -1,3 +1,4 @@
+import { addLetters, letteredTexture } from '../art/lettering';
 import type Phaser from 'phaser';
 import { SHOWROOM_PEDESTALS, VEHICLE_DISPLAYS, vehicleById, type ShowroomPedestalDef } from '@cozy/game-data';
 import { ensureVehicleTexture } from '../art/vehicle';
@@ -17,10 +18,10 @@ export const SHOWROOM_VEHICLE_SCALE = 2;
  * 3D multi-level vehicle turntables with neon underglow, and automatic glass doors.
  */
 export function buildShowroomTexture(scene: Phaser.Scene): string {
-  if (scene.textures.exists(SHOWROOM_TEXTURE_KEY)) {
-    return SHOWROOM_TEXTURE_KEY;
-  }
+  return letteredTexture(scene, SHOWROOM_TEXTURE_KEY, paintShowroom);
+}
 
+function paintShowroom(): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = 640;
   canvas.height = 480;
@@ -685,10 +686,7 @@ export function buildShowroomTexture(scene: Phaser.Scene): string {
   r('#192326', 20, 456, 236, 4);
   r('#192326', 384, 456, 236, 4);
 
-  // Register canvas as texture in Phaser with pixel-perfect nearest filtering
-  const texture = scene.textures.addCanvas(SHOWROOM_TEXTURE_KEY, canvas);
-  texture?.setFilter?.(0);
-  return SHOWROOM_TEXTURE_KEY;
+  return canvas;
 }
 
 export const SHOWROOM_ADVISOR_TIPS: readonly string[] = [
@@ -711,7 +709,8 @@ export interface ShowroomDisplayController {
  */
 export function populateShowroomElements(scene: Phaser.Scene): ShowroomDisplayController {
   // 1. Add background texture
-  scene.add.image(0, 0, SHOWROOM_TEXTURE_KEY).setOrigin(0, 0).setDepth(-10);
+  const room = scene.add.image(0, 0, SHOWROOM_TEXTURE_KEY).setOrigin(0, 0).setDepth(-10);
+  addLetters(room, SHOWROOM_TEXTURE_KEY, 0.5);
 
   // 2. High-End Illuminated Exit Signage (above exit doors)
   const exitContainer = scene.add.container(320, 432).setDepth(450);

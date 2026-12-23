@@ -1,3 +1,4 @@
+import { viewOf } from './view';
 import {
   APARTMENT_COLS,
   APARTMENT_ROWS,
@@ -47,6 +48,7 @@ import {
 } from '@cozy/game-data';
 import { getStateCallbacks, type Room } from 'colyseus.js';
 import Phaser from 'phaser';
+import { addLetters, letteredTexture } from '../art/lettering';
 import { duckGrid } from '../art/items';
 import { paintOceanLandscape } from '../art/ocean-landscape';
 import { BOAT_WORLD_SCALE, boatWorldScaleFor, ensureBoatTexture, preloadBoatTextures } from '../art/boat';
@@ -345,7 +347,8 @@ export abstract class WorldScene extends Phaser.Scene {
       this.rightHold.screen = { x: pointer.x, y: pointer.y };
       if (
         !this.rightHold.steering &&
-        Math.hypot(pointer.x - this.rightHold.startScreen.x, pointer.y - this.rightHold.startScreen.y) >= 12
+        Math.hypot(pointer.x - this.rightHold.startScreen.x, pointer.y - this.rightHold.startScreen.y) >=
+          12 * viewOf(this).density
       ) {
         this.rightHold.steering = true;
         this.clickToMove.cancel();
@@ -462,17 +465,15 @@ export abstract class WorldScene extends Phaser.Scene {
   protected onSelfMove(_x: number, _y: number) {}
 
   protected fitCamera() {
+    const view = viewOf(this);
     const { width, height } = this.worldSize();
     const cam = this.cameras.main;
     const zoomMultiplier = useUi.getState().zoom;
-    const baseZoom = Math.max(
-      1,
-      Math.min(3, Math.round(Math.min(this.scale.width / 520, this.scale.height / 360))),
-    );
+    const baseZoom = Math.max(1, Math.min(3, Math.round(Math.min(view.width / 520, view.height / 360))));
     const zoom = Math.max(0.5, Math.min(4.0, Math.round(baseZoom * zoomMultiplier * 100) / 100));
-    cam.setZoom(zoom);
-    const vw = this.scale.width / zoom;
-    const vh = this.scale.height / zoom;
+    cam.setZoom(zoom * view.density);
+    const vw = view.width / zoom;
+    const vh = view.height / zoom;
     // Center small worlds; clamp large ones.
     cam.setBounds(
       Math.min(0, (width - vw) / 2),
@@ -524,6 +525,14 @@ export abstract class WorldScene extends Phaser.Scene {
 
   restroomFaceSelf(dir: number) {
     this.layer?.self?.setFacing(dir);
+  }
+
+  restroomPeers() {
+    return this.layer?.peersOnChairs() ?? [];
+  }
+
+  restroomPlacePeer(sessionId: string, to: { x: number; y: number } | null, ms: number) {
+    this.layer?.placePeer(sessionId, to, ms);
   }
 
   /**
@@ -862,7 +871,7 @@ export class TownScene extends WorldScene {
     preloadBoatTextures(this);
     preloadToilet(this);
   }
-  /** Task 35 — the town's public restroom (two porcelain stalls south of the plaza). */
+  /** Task 35 — the town's public restroom (a small house with two stalls). */
   private restroom: ToiletSystem | null = null;
 
   private notifyBarricade() {
@@ -1185,8 +1194,7 @@ export class TownScene extends WorldScene {
       };
     }
 
-    // Task 35 — the town's public restroom: two porcelain stalls tucked into the free nook south of
-    // the plaza, right beside the avenue path, so a full poop-urge meter always has somewhere to go.
+    // The public restroom south-east of the plaza.
     this.restroom = new ToiletSystem(this, TOWN_RESTROOM);
 
     // Boat Slip docking visual at east pier edge (t(39, 27))
@@ -1657,20 +1665,21 @@ export class ApartmentScene extends WorldScene {
   }
 
   protected override fitCamera() {
+    const view = viewOf(this);
     const cam = this.cameras.main;
     cam.setBackgroundColor('#171923');
     const width = APARTMENT_COLS * APT_TILE + APT_ART_SIDE * 2;
     const height = APARTMENT_ROWS * APT_TILE + APT_ART_TOP + 16;
     const editorSpace = useUi.getState().editingApartment ? this.editorHeight : 0;
-    const availableHeight = Math.max(180, this.scale.height - editorSpace - 16);
+    const availableHeight = Math.max(180, view.height - editorSpace - 16);
     const zoom = Math.max(
       1,
-      Math.min(3, Math.floor(Math.min((this.scale.width - 48) / width, availableHeight / height))),
+      Math.min(3, Math.floor(Math.min((view.width - 48) / width, availableHeight / height))),
     );
     cam.stopFollow();
-    cam.setZoom(zoom);
-    const vw = this.scale.width / cam.zoom,
-      vh = this.scale.height / cam.zoom;
+    cam.setZoom(zoom * view.density);
+    const vw = view.width / zoom,
+      vh = view.height / zoom;
     // Fixed room view keeps all placement cells visible above the editor toolbar.
     cam.setBounds(
       -APT_ART_SIDE - Math.max(0, (vw - width) / 2),
@@ -2191,23 +2200,20 @@ abstract class InteriorScene extends WorldScene {
   private interactionHint: Phaser.GameObjects.Text | null = null;
 
   protected override fitCamera() {
+    const view = viewOf(this);
     super.fitCamera();
     const { width, height } = this.worldSize();
     const baseZoom = this.integerZoom
-      ? Math.max(1, Math.min(3, Math.floor(Math.min(this.scale.width / width, this.scale.height / height))))
+      ? Math.max(1, Math.min(3, Math.floor(Math.min(view.width / width, view.height / height))))
       : Math.max(
           1,
-          Math.min(
-            3,
-            Math.floor(Math.min((this.scale.width - 24) / width, (this.scale.height - 24) / height) * 20) /
-              20,
-          ),
+          Math.min(3, Math.floor(Math.min((view.width - 24) / width, (view.height - 24) / height) * 20) / 20),
         );
     const zoom = Math.max(0.5, Math.min(4, baseZoom * useUi.getState().zoom));
-    const vw = this.scale.width / zoom;
-    const vh = this.scale.height / zoom;
+    const vw = view.width / zoom;
+    const vh = view.height / zoom;
     this.cameras.main
-      .setZoom(zoom)
+      .setZoom(zoom * view.density)
       .setBounds(
         Math.min(0, (width - vw) / 2),
         Math.min(0, (height - vh) / 2),
@@ -2878,9 +2884,10 @@ export class UniversityScene extends InteriorScene {
   }
 
   protected override fitCamera() {
+    const view = viewOf(this);
     const { width, height } = this.worldSize();
     const zoom = Math.max(0.5, Math.min(4, useUi.getState().zoom));
-    this.cameras.main.setZoom(zoom).setBounds(0, 0, width, height);
+    this.cameras.main.setZoom(zoom * view.density).setBounds(0, 0, width, height);
     if (!this.layer?.self) this.cameras.main.centerOn(43 * TILE, 18.5 * TILE);
   }
 
@@ -3018,21 +3025,19 @@ export class UniversityScene extends InteriorScene {
     // 2. 2.5D Architectural Campus Buildings (EXACTLY 15 'dntu:bldg-*' Images preserved!)
     for (const bldg of DNTU_BUILDINGS) {
       const bldgKey = `dntu:bldg-${bldg.id}`;
-      if (!this.textures.exists(bldgKey)) {
-        this.textures.addCanvas(bldgKey, bldg.draw());
-      }
+      letteredTexture(this, bldgKey, () => bldg.draw());
       const img = this.add.image(bldg.x, bldg.y - bldg.roofHeight, bldgKey).setOrigin(0, 0);
       img.setDepth(bldg.depth ?? bldg.y + bldg.h);
+      addLetters(img, bldgKey, 0.5);
     }
 
     // 3. 2.5D Depth-Sorted Props (Goals, Hoops, Flagpole, Lecture Podium, Fountain, Benches, Lamps)
     for (const prop of DNTU_PROPS) {
       const propKey = `dntu:prop-${prop.id}`;
-      if (!this.textures.exists(propKey)) {
-        this.textures.addCanvas(propKey, prop.draw());
-      }
+      letteredTexture(this, propKey, () => prop.draw());
       const img = this.add.image(prop.x, prop.y, propKey).setOrigin(0.5, 1.0);
       img.setDepth(prop.y);
+      addLetters(img, propKey, 0.5);
     }
 
     // 4. 2.5D Depth-Sorted Campus Trees (Red Phượng Vĩ, Royal Palms, Golden Bells, Grand Banyan)
@@ -5466,18 +5471,19 @@ export class FarmScene extends WorldScene {
   }
 
   protected override fitCamera() {
+    const view = viewOf(this);
     const { width, height } = this.worldSize();
     const cam = this.cameras.main;
     const zoomMultiplier = useUi.getState().zoom;
     // Calibrated viewing distance across the expanded 64x44 (2048x1408) farmstead.
     const baseZoom = Math.max(
       0.85,
-      Math.min(1.5, Math.round(Math.min(this.scale.width / 1024, this.scale.height / 680) * 100) / 100),
+      Math.min(1.5, Math.round(Math.min(view.width / 1024, view.height / 680) * 100) / 100),
     );
     const zoom = Math.max(0.6, Math.min(3.5, Math.round(baseZoom * zoomMultiplier * 100) / 100));
-    cam.setZoom(zoom);
-    const vw = this.scale.width / zoom;
-    const vh = this.scale.height / zoom;
+    cam.setZoom(zoom * view.density);
+    const vw = view.width / zoom;
+    const vh = view.height / zoom;
     cam.setBounds(
       Math.min(0, (width - vw) / 2),
       Math.min(0, (height - vh) / 2),
@@ -5612,17 +5618,18 @@ export class FarmValleyScene extends WorldScene {
   }
 
   protected override fitCamera() {
+    const view = viewOf(this);
     const { width, height } = this.worldSize();
     const cam = this.cameras.main;
     const zoomMultiplier = useUi.getState().zoom;
     const baseZoom = Math.max(
       0.85,
-      Math.min(1.5, Math.round(Math.min(this.scale.width / 1024, this.scale.height / 680) * 100) / 100),
+      Math.min(1.5, Math.round(Math.min(view.width / 1024, view.height / 680) * 100) / 100),
     );
     const zoom = Math.max(0.6, Math.min(3.5, Math.round(baseZoom * zoomMultiplier * 100) / 100));
-    cam.setZoom(zoom);
-    const vw = this.scale.width / zoom;
-    const vh = this.scale.height / zoom;
+    cam.setZoom(zoom * view.density);
+    const vw = view.width / zoom;
+    const vh = view.height / zoom;
     cam.setBounds(
       Math.min(0, (width - vw) / 2),
       Math.min(0, (height - vh) / 2),
@@ -5818,17 +5825,18 @@ export class OceanScene extends WorldScene {
   }
 
   protected override fitCamera() {
+    const view = viewOf(this);
     const { width, height } = this.worldSize();
     const cam = this.cameras.main;
     const zoomMultiplier = useUi.getState().zoom;
     const baseZoom = Math.max(
       0.75,
-      Math.min(1.5, Math.round(Math.min(this.scale.width / 960, this.scale.height / 640) * 10) / 10),
+      Math.min(1.5, Math.round(Math.min(view.width / 960, view.height / 640) * 10) / 10),
     );
     const zoom = Math.max(0.5, Math.min(3.0, Math.round(baseZoom * zoomMultiplier * 100) / 100));
-    cam.setZoom(zoom);
-    const vw = this.scale.width / zoom;
-    const vh = this.scale.height / zoom;
+    cam.setZoom(zoom * view.density);
+    const vw = view.width / zoom;
+    const vh = view.height / zoom;
     cam.setBounds(
       Math.min(0, (width - vw) / 2),
       Math.min(0, (height - vh) / 2),

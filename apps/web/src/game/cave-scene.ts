@@ -1,3 +1,4 @@
+import { viewOf } from './view';
 import type Phaser from 'phaser';
 import type { Room } from 'colyseus.js';
 import {
@@ -71,16 +72,17 @@ export class CaveScene extends WorldScene {
    * cast off-screen, while clamping zoom >= minFillZoom so Floor 0 and combat floors show zero black voids.
    */
   protected override fitCamera() {
+    const view = viewOf(this);
     const { width, height } = this.worldSize();
     const cam = this.cameras.main;
-    const scaleW = Math.max(1, this.scale.width);
-    const scaleH = Math.max(1, this.scale.height);
+    const scaleW = Math.max(1, view.width);
+    const scaleH = Math.max(1, view.height);
     const zoomMultiplier = useUi.getState().zoom;
     const minFillZoom = Math.max(scaleW / width, scaleH / height);
     const rawBase = Math.max(0.78, Math.min(1.35, Math.min(scaleW / 980, scaleH / 600)));
     const baseZoom = Math.max(minFillZoom, Math.round(rawBase * 100) / 100);
     const zoom = Math.max(minFillZoom, Math.min(3.0, Math.round(baseZoom * zoomMultiplier * 100) / 100));
-    cam.setZoom(zoom);
+    cam.setZoom(zoom * view.density);
     const vw = scaleW / zoom;
     const vh = scaleH / zoom;
     cam.setBounds(

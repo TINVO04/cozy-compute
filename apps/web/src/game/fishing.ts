@@ -1,3 +1,4 @@
+import { onPage, viewOf } from './view';
 import {
   FISHING_NIBBLE_DURATION_MS,
   FISHING_RODS,
@@ -1909,11 +1910,12 @@ export class InWorldMythicBossRenderer {
     const angle = Math.atan2(dy, dx);
     const distMeters = Math.max(1, Math.round(Math.hypot(dx, dy) / 16));
 
-    const padX = Math.min(118, cam.width * 0.24);
+    const page = viewOf(this.scene);
+    const padX = Math.min(118, page.width * 0.24);
     const padTop = 76;
     const padBottom = 104;
-    const halfW = Math.max(40, cam.width / 2 - padX);
-    const halfH = Math.max(40, (cam.height - padTop - padBottom) / 2);
+    const halfW = Math.max(40, page.width / 2 - padX);
+    const halfH = Math.max(40, (page.height - padTop - padBottom) / 2);
     const midY = padTop + halfH;
     const cosA = Math.cos(angle);
     const sinA = Math.sin(angle);
@@ -1921,10 +1923,11 @@ export class InWorldMythicBossRenderer {
     const scaleY = Math.abs(sinA) > 0.001 ? halfH / Math.abs(sinA) : Infinity;
     const edgeDist = Math.min(scaleX, scaleY);
 
-    const screenX = Math.round(cam.width / 2 + cosA * edgeDist);
+    const screenX = Math.round(page.width / 2 + cosA * edgeDist);
     const screenY = Math.round(midY + sinA * edgeDist);
 
-    this.offscreenPointer.setVisible(true).setPosition(screenX, screenY);
+    const at = onPage(this.scene, screenX, screenY);
+    this.offscreenPointer.setVisible(true).setPosition(at.x, at.y).setScale(at.scale);
     if (this.pointerArrow) {
       const pulse = reduced ? 1 : 1 + Math.sin(time * 0.0065) * 0.09;
       this.pointerArrow.setRotation(angle).setScale(pulse);
@@ -1940,7 +1943,7 @@ export class InWorldMythicBossRenderer {
         this.pointerLabel.setText(labelText);
       }
       // Flip label above arrow when near the bottom viewport edge
-      this.pointerLabel.setY(screenY > cam.height - 132 ? -32 : 14);
+      this.pointerLabel.setY(screenY > page.height - 132 ? -32 : 14);
     }
   }
 

@@ -41,26 +41,25 @@ export const FACE_SLIDERS = [
 export type FaceShape = Record<(typeof FACE_SLIDERS)[number]['id'], number>;
 export const PLAIN_FACE = Object.fromEntries(FACE_SLIDERS.map((f) => [f.id, 0])) as FaceShape;
 
-/** Where a garment sits. A dress fills both `ao` and `quan`. */
+/** Where a garment sits; every garment is cut for both bodies. A dress fills both `ao` and `quan`. */
 export type PersonSlot = 'ao' | 'quan' | 'giay';
 export interface PersonWear {
   id: string;
   name: string;
-  build: PersonBuild;
   slots: readonly PersonSlot[];
 }
 export const PERSON_WEAR: readonly PersonWear[] = [
-  { id: 'ao-len-nu', name: 'Áo len', build: 'nu', slots: ['ao'] },
-  { id: 'ao-trang', name: 'Áo trắng', build: 'nu', slots: ['ao'] },
-  { id: 'chan-vay', name: 'Chân váy', build: 'nu', slots: ['quan'] },
-  { id: 'vay-hong', name: 'Váy hồng', build: 'nu', slots: ['ao', 'quan'] },
-  { id: 'vay-xanh', name: 'Váy xanh', build: 'nu', slots: ['ao', 'quan'] },
-  { id: 'giay-nau-nu', name: 'Giày nâu', build: 'nu', slots: ['giay'] },
-  { id: 'giay-hong', name: 'Giày hồng', build: 'nu', slots: ['giay'] },
-  { id: 'ao-hoodie', name: 'Áo hoodie', build: 'nam', slots: ['ao'] },
-  { id: 'ao-len-nam', name: 'Áo len', build: 'nam', slots: ['ao'] },
-  { id: 'quan-nam', name: 'Quần dài', build: 'nam', slots: ['quan'] },
-  { id: 'giay-nau-nam', name: 'Giày nâu', build: 'nam', slots: ['giay'] },
+  { id: 'ao-len-nu', name: 'Áo len nơ xanh', slots: ['ao'] },
+  { id: 'ao-trang', name: 'Áo trắng', slots: ['ao'] },
+  { id: 'chan-vay', name: 'Chân váy', slots: ['quan'] },
+  { id: 'vay-hong', name: 'Váy hồng', slots: ['ao', 'quan'] },
+  { id: 'vay-xanh', name: 'Váy xanh', slots: ['ao', 'quan'] },
+  { id: 'giay-nau-nu', name: 'Giày nâu', slots: ['giay'] },
+  { id: 'giay-hong', name: 'Giày hồng', slots: ['giay'] },
+  { id: 'ao-hoodie', name: 'Áo hoodie', slots: ['ao'] },
+  { id: 'ao-len-nam', name: 'Áo len cà vạt', slots: ['ao'] },
+  { id: 'quan-nam', name: 'Quần dài', slots: ['quan'] },
+  { id: 'giay-nau-nam', name: 'Giày da nâu', slots: ['giay'] },
 ];
 const wearById = new Map(PERSON_WEAR.map((w) => [w.id, w]));
 const STARTER_WEAR: Record<PersonBuild, readonly string[]> = {
@@ -96,8 +95,7 @@ export function changeWear(worn: readonly string[], id: string): string[] {
 /** Everyone in a shared street wears at least a top and a bottom; shoes are optional. */
 export function dressed(build: PersonBuild, wear: readonly string[]): string[] {
   let out: string[] = [];
-  for (const id of wear)
-    if (wearById.get(id)?.build === build && !out.includes(id)) out = changeWear(out, id);
+  for (const id of wear) if (wearById.has(id) && !out.includes(id)) out = changeWear(out, id);
   const taken = new Set(out.flatMap((id) => [...wearById.get(id)!.slots]));
   for (const id of STARTER_WEAR[build]) {
     const slots = wearById.get(id)!.slots;

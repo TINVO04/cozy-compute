@@ -1,4 +1,8 @@
 import type Phaser from 'phaser';
+import { SIGN_FONT, withSignFont } from './lettering';
+
+/** Dots per world pixel of the swinging café board, so its word stays readable. */
+export const CAFE_SIGN_FINE = 4;
 
 /**
  * 2026 HD-2D Wind Animated Props for Bien Hoa Map
@@ -292,8 +296,9 @@ export function ensurePinwheelTextures(scene: Phaser.Scene) {
  */
 export function ensureCafeSignTextures(scene: Phaser.Scene) {
   if (!scene.textures.exists('prop:sign:cafe')) {
-    const c = createCanvas(32, 20);
+    const c = createCanvas(32 * CAFE_SIGN_FINE, 20 * CAFE_SIGN_FINE);
     const ctx = c.getContext('2d')!;
+    ctx.scale(CAFE_SIGN_FINE, CAFE_SIGN_FINE);
 
     // Hanging iron chains at top
     ctx.fillStyle = '#475569';
@@ -318,13 +323,20 @@ export function ensureCafeSignTextures(scene: Phaser.Scene) {
     ctx.fillRect(3, 6, 1, 11);
     ctx.fillRect(28, 6, 1, 11);
 
-    // "CAFE" lettering + coffee steam
-    ctx.font = '800 7px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#fef08a';
-    ctx.fillText('☕ CAFE', 16, 14);
+    const write = () => {
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(4, 7, 24, 9);
+      ctx.font = `800 7.5px ${SIGN_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText('CAFE', 16, 14.2, 22);
+    };
+    withSignFont(write, () => {
+      if (scene.textures.exists('prop:sign:cafe'))
+        (scene.textures.get('prop:sign:cafe') as Phaser.Textures.CanvasTexture).refresh();
+    });
 
-    scene.textures.addCanvas('prop:sign:cafe', c);
+    scene.textures.addCanvas('prop:sign:cafe', c)?.setFilter?.(0);
   }
 }
 

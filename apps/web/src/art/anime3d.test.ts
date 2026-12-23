@@ -36,11 +36,13 @@ const vrm = (id: string) => {
   return { size: file.length, json, pieces, names: pieces.map((p) => json.materials[p.material]!.name) };
 };
 const builds = ['nu', 'nam'] as const;
+/** Every garment, cut for each body. */
+const wears = PERSON_WEAR.flatMap((w) => builds.map((b) => [w.id, b] as const));
 const all = [
   ...builds.map((b) => `than-${b}`),
   ...builds.map((b) => `mat-${b}`),
   ...PERSON_HAIR.map((h) => `toc-${h.id}`),
-  ...PERSON_WEAR.map((w) => `do-${w.id}`),
+  ...wears.map(([id, b]) => `do-${id}@${b}`),
 ];
 
 describe('anime layers', () => {
@@ -54,8 +56,8 @@ describe('anime layers', () => {
 
   it('keeps clothes off the bodies and bodies out of the clothes', () => {
     for (const b of builds) for (const name of vrm(`than-${b}`).names) expect(name).toMatch(/Body.*SKIN/);
-    for (const w of PERSON_WEAR)
-      for (const name of vrm(`do-${w.id}`).names) expect(name, w.id).toMatch(/CLOTH/);
+    for (const [id, b] of wears)
+      for (const name of vrm(`do-${id}@${b}`).names) expect(name, id).toMatch(/CLOTH/);
     for (const b of builds)
       for (const name of vrm(`mat-${b}`).names) expect(name).not.toMatch(/CLOTH|HAIR|Body/);
     for (const h of PERSON_HAIR) {
@@ -64,19 +66,16 @@ describe('anime layers', () => {
     }
   });
 
-  it.each(PERSON_WEAR.map((w) => [w.id, w.build] as const))(
-    '%s is cut to the body that wears it',
-    (id, build) => {
-      const body = vrm(`than-${build}`);
-      const wear = vrm(`do-${id}`);
-      const place = new Map(body.json.nodes.map((n) => [n.name, n.translation]));
-      for (const n of wear.json.nodes)
-        if (n.name.startsWith('J_Bip')) expect(n.translation).toEqual(place.get(n.name));
-      const triangles = body.json.accessors[body.pieces[0]!.indices]!.count / 3;
-      for (const [start, count] of wear.json.asset.extras!.hides!)
-        expect(start + count).toBeLessThanOrEqual(triangles);
-    },
-  );
+  it.each(wears)('%s is cut to the body that wears it (%s)', (id, build) => {
+    const body = vrm(`than-${build}`);
+    const wear = vrm(`do-${id}@${build}`);
+    const place = new Map(body.json.nodes.map((n) => [n.name, n.translation]));
+    for (const n of wear.json.nodes)
+      if (n.name.startsWith('J_Bip')) expect(n.translation).toEqual(place.get(n.name));
+    const triangles = body.json.accessors[body.pieces[0]!.indices]!.count / 3;
+    for (const [start, count] of wear.json.asset.extras!.hides!)
+      expect(start + count).toBeLessThanOrEqual(triangles);
+  });
 
   it('ships every motion for both builds', () => {
     const motions = JSON.parse(read('motion.json').toString()) as Record<string, MotionClip>;

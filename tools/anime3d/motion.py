@@ -236,7 +236,7 @@ def nibble_pose(rig, q, t):
 
 def lift_pose(rig, q, t):
     move = standing(rig, q, .16, .1); q['chest'] = turn_about('x', -.08); q['head'] = turn_about('x', -.12); top = rig.at['head'][1] + .33 + .008 * wave(t)
-    for side, s in (('left', 1), ('right', -1)): rig.reach(q, move, side, [s * .17, top, .02], [s, -.1, .15], [-s * .3, .2, 1], [-s * .35, 1, 0])
+    for side, s in (('left', 1), ('right', -1)): rig.reach(q, move, side, [s * .27, top, .04], [s, -.1, .15], [-s * .3, .2, 1], [-s * .35, 1, 0])
     return move
 
 
@@ -317,6 +317,17 @@ def sit_closed(rig, base, n):
     return move, out
 
 
+def chair_pose(base):
+    """On a seat with the knees a little apart, back straight, hands resting on the thighs, looking ahead."""
+    def pose(rig, q, t):
+        breath = wave(t); move = np.array([0, base, 0]); q['spine'] = turn_about('x', .05); q['chest'] = turn_about('x', -.02 - .012 * breath); q['neck'] = turn_about('x', .02); q['head'] = turn_about('x', -.12 + .01 * breath)
+        for side, s in (('left', 1), ('right', -1)): rig.leg(q, move, side, [s * .16, -.02, 1], [-s * .06, -1, -.06], turn_about('y', s * .14))
+        R, P = rig.world(q, move)
+        for side, s in (('left', 1), ('right', -1)): rig.reach(q, move, side, P[side + 'UpperLeg'] * .34 + P[side + 'LowerLeg'] * .66 + [s * .01, .085, 0], [s * .8, -.4, -.5], [-s * .8, 0, .5], [-s * .3, -.1, 1])
+        return move
+    return pose
+
+
 def settle(name, q, move):
     """The library was acted by a broad-shouldered dummy with clenched fists. Calm clips get closer feet and open hands."""
     legs, arms, hands = {'talk': (.17, 0, .6), 'cheer': (.08, 0, .6), 'water': (.08, 0, 0), 'sit': (.04, 0, 1)}.get(name, (0, 0, 0)); n = len(move); soft = relaxed(n)
@@ -332,7 +343,7 @@ def main(one, two, gaits, bodies, out):
         R, P = L.pose(clip, np.linspace(0, long, n)); hip = ids['hips']; world = {b: mul(R[i], np.repeat(inv(L.rest[i]), n, 0)) for b, i in ids.items()}
         q = {b: mul(inv(world[p]), world[b]) if p else world[b] for b, p in PARENT.items()}; move = (P[hip] - L.at[hip]) / L.at[hip][0, 1]; move[:, 2] = np.clip(move[:, 2], -.5, .16) if name not in ('sit',) else move[:, 2]; settle(name, q, move); clips[name] = [long, move, q]
     clips['sit@nam'] = clips.pop('sit')
-    n = 61; clips['sit@nu'] = [2.5, *sit_closed(Rig(f'{bodies}/than-nu.vrm'), clips['sit@nam'][1][0, 1], n)]
+    n = 61; base = clips['sit@nam'][1][0, 1]; clips['sit@nu'] = [2.5, *sit_closed(Rig(f'{bodies}/than-nu.vrm'), base, n)]; clips['sit@nam'] = drawn(Rig(f'{bodies}/than-nam.vrm'), 2.5, chair_pose(base))
     for build, code in (('nu', 'F01'), ('nam', 'P10')):
         for name in ('walk', 'run'):
             rig = Rig(f'{bodies}/than-{build}.vrm'); long, move, q = gait(f'{gaits}-{build}/{code}_{name}.bvh'); clips[f'{name}@{build}'] = [long, move * rig.at['leftUpperLeg'][1] / rig.high, q]

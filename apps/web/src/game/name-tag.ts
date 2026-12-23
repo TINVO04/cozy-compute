@@ -1,9 +1,10 @@
 import type Phaser from 'phaser';
 
-export type NameTagKind = 'self' | 'peer' | 'status';
+export type NameTagKind = 'self' | 'peer' | 'status' | 'prompt';
 const LOOK: Record<NameTagKind, { back: string; edge: string; ink: string; size: number }> = {
   self: { back: 'rgba(34, 28, 46, 0.78)', edge: 'rgba(250, 204, 110, 0.95)', ink: '#ffe7a8', size: 7 },
   peer: { back: 'rgba(34, 28, 46, 0.62)', edge: 'rgba(255, 253, 250, 0.22)', ink: '#fffdfa', size: 7 },
+  prompt: { back: 'rgba(34, 28, 46, 0.92)', edge: 'rgba(143, 192, 196, 0.95)', ink: '#fffdfa', size: 7.5 },
   status: { back: 'rgba(255, 253, 250, 0.92)', edge: 'rgba(34, 28, 46, 0.18)', ink: '#282136', size: 6.5 },
 };
 /** Dots per world pixel, so letters stay sharp at the closest zoom. */

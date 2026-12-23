@@ -1,3 +1,4 @@
+import { addLetters, letteredTexture } from './lettering';
 import type Phaser from 'phaser';
 import { FARM_GARDEN } from '@cozy/game-data';
 import { useUi } from '../lib/store';
@@ -325,8 +326,10 @@ function duckHouse() {
 export function decorateFarmEstate(scene: Phaser.Scene) {
   const add = (key: string, painter: () => HTMLCanvasElement, x: number, bottom: number) => {
     const texture = `farm:estate:${key}`;
-    if (!scene.textures.exists(texture)) scene.textures.addCanvas(texture, painter());
-    return scene.add.image(x, bottom, texture).setOrigin(0.5, 1).setDepth(bottom).setName(texture);
+    letteredTexture(scene, texture, painter);
+    const image = scene.add.image(x, bottom, texture).setOrigin(0.5, 1).setDepth(bottom).setName(texture);
+    addLetters(image, texture, 0.5);
+    return image;
   };
   const g = FARM_GARDEN.greenhouse;
   add('greenhouse', greenhouse, g.x + g.w / 2, g.y + g.h);

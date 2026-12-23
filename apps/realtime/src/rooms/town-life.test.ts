@@ -106,25 +106,25 @@ describe('authoritative town life wiring', () => {
       expect(cat.mode).toBe('carried');
 
       // 2. Player moves across town
-      player.x = 800;
+      player.x = 720;
       player.y = 600;
 
       // Tick should update cat position to follow player
       (room as unknown as { tick(dt: number): void }).tick(50);
-      expect(cat.x).toBe(800);
+      expect(cat.x).toBe(720);
       expect(cat.y).toBe(600);
 
       // 3. Put down cat
       putdown(client, {});
       expect(cat.mode).toBe('roaming');
-      expect(cat.x).toBe(800);
+      expect(cat.x).toBe(720);
       expect(cat.y).toBe(604);
 
       // 4. Tick several times - cat must NOT jump back to original coordinates!
       for (let i = 0; i < 20; i++) {
         (room as unknown as { tick(dt: number): void }).tick(50);
       }
-      expect(Math.hypot(cat.x - 800, cat.y - 604)).toBeLessThan(60);
+      expect(Math.hypot(cat.x - 720, cat.y - 604)).toBeLessThan(60);
       expect(Math.hypot(cat.x - originalX, cat.y - originalY)).toBeGreaterThan(100);
 
       // 5. Test player leave with carried cat

@@ -6,7 +6,6 @@ import {
   PERSON_HAIR,
   PERSON_WEAR,
   PLAIN_FACE,
-  starterPerson,
   type FaceShape,
   type PersonBuild,
   type PersonLook,
@@ -129,9 +128,8 @@ export function PersonHairTab({ look, onChange }: Editing) {
               className="person-chip"
               aria-pressed={look.build === id}
               onClick={() => {
-                if (look.build === id) return;
-                const fresh = starterPerson(id);
-                onChange({ ...look, build: id, hair: fresh.hair, wear: fresh.wear });
+                // Hair and clothes fit both bodies, so they stay on.
+                onChange({ ...look, build: id });
               }}
             >
               {label}
@@ -213,11 +211,10 @@ export function PersonFaceTab({ look, onChange }: Editing) {
 }
 
 export function PersonWearTab({ look, onChange }: Editing) {
-  const fits = PERSON_WEAR.filter((w) => w.build === look.build);
   return (
     <div className="person-editor">
       {WEAR.map(([title, belongs]) => {
-        const items = fits.filter((w) => belongs(w.slots));
+        const items = PERSON_WEAR.filter((w) => belongs(w.slots));
         return items.length ? (
           <section key={title} role="group" aria-label={title}>
             <h4>{title}</h4>

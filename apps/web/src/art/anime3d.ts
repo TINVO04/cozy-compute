@@ -354,11 +354,14 @@ export interface Anime3D {
   /** `null` goes back to the artist's own colour. */
   tint(what: PersonTint, hex: string | null): void;
   shapeFace(face: FaceShape): void;
-  headScale(factor: number): void;
   /** Draws the ink line as this share of the picture's height, whatever the zoom, so it never breaks into dots. */
   outline(share: number): void;
   dispose(): void;
 }
+
+/** The town's people have large heads and short legs; these turn the artist's tall figures into neighbours. */
+export const HEAD_SIZE = 1.62;
+export const LEG_LENGTH = 0.72;
 
 /** How far above the ground a bare foot rests, in metres. */
 const BARE_SOLE = { nu: 0.035, nam: 0.02 } as const;
@@ -416,7 +419,7 @@ export async function loadAnime3D({
     loadLayer(`than-${build}`, texture),
     loadLayer(`mat-${build}`, texture),
     loadLayer(`toc-${hairId}`, texture),
-    ...wear.map((id) => loadLayer(`do-${id}`, texture)),
+    ...wear.map((id) => loadLayer(`do-${id}@${build}`, texture)),
   ]);
   const head = faceLayer.vrm;
   const hair = hairLayer.vrm;
@@ -513,9 +516,21 @@ export async function loadAnime3D({
     moves: (mesh.geometry.morphAttributes.position ?? []).map((a) => Float32Array.from(a.array)),
   }));
 
+  const legs = [body, ...clothes.map((c) => c.vrm)].flatMap((vrm) =>
+    (['leftUpperLeg', 'rightUpperLeg'] as const).flatMap((b) => vrm.humanoid.getRawBoneNode(b) ?? []),
+  );
+  for (const leg of legs) leg.scale.setScalar(LEG_LENGTH);
+  bodyHead.scale.setScalar(HEAD_SIZE);
+  const floor = stage.position.y;
+  const joint = new THREE.Vector3();
   const advance = (seconds: number) => {
     mixer.update(seconds);
     body.update(seconds);
+    // Shorter legs carry the body lower, in every pose by as much as the hips are off the ground.
+    stage.position.y = floor;
+    stage.updateMatrixWorld(true);
+    legs[0]!.getWorldPosition(joint);
+    stage.position.y = floor - (1 - LEG_LENGTH) * (joint.y - root.position.y);
     for (const [from, to] of pairs) {
       to.quaternion.copy(from.quaternion);
       to.position.copy(from.position);
@@ -544,8 +559,9 @@ export async function loadAnime3D({
 
   let clock = 0;
   let nextBlink = 2;
+  advance(0);
   root.updateMatrixWorld(true);
-  const eyeLevel = bodyHead.getWorldPosition(new THREE.Vector3()).y + spots.eye[1];
+  const eyeLevel = bodyHead.getWorldPosition(new THREE.Vector3()).y + spots.eye[1] * HEAD_SIZE;
   return {
     root,
     eyeLevel,
@@ -642,9 +658,6 @@ export async function loadAnime3D({
         // Expressions live in a texture that three only rebuilds for a fresh geometry.
         if (morphs.length) mesh.geometry.dispose();
       }
-    },
-    headScale(factor) {
-      bodyHead.scale.setScalar(factor);
     },
     dispose() {
       mixer.stopAllAction();

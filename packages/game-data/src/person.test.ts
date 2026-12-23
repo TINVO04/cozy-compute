@@ -5,6 +5,7 @@ import {
   isPersonAct,
   personKey,
   personOf,
+  PERSON_BUILDS,
   PERSON_WEAR,
   sanitizePerson,
   starterPerson,
@@ -25,8 +26,8 @@ describe('person', () => {
     expect(p.face.eyeSize).toBe(1);
     expect(p.face.chin).toBe(0);
     expect(p.face).not.toHaveProperty('evil');
-    // A man's hoodie does not fit; she gets something to wear instead of nothing.
-    expect(p.wear).toEqual(['ao-len-nu', 'chan-vay']);
+    // Made-up clothes do not exist; what is missing is filled in, so nobody goes without.
+    expect(p.wear).toEqual(['ao-hoodie', 'chan-vay']);
     for (const junk of [null, undefined, 3, 'x', []]) expect(sanitizePerson(junk)).toBeNull();
   });
 
@@ -46,7 +47,9 @@ describe('person', () => {
       'chan-vay',
       'giay-hong',
     ]);
-    for (const w of PERSON_WEAR) expect(dressed(w.build, [w.id])).toContain(w.id);
+    // Every garment is for everyone.
+    for (const w of PERSON_WEAR)
+      for (const build of PERSON_BUILDS) expect(dressed(build, [w.id])).toContain(w.id);
   });
 
   it('swaps clothes by place', () => {

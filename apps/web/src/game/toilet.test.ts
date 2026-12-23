@@ -1,6 +1,7 @@
-import { BLOCKERS, MAP_HEIGHT, MAP_WIDTH, PATHS, TILE } from '@cozy/game-data';
+import { BLOCKERS, isWalkable, MAP_HEIGHT, MAP_WIDTH, TILE, type Rect } from '@cozy/game-data';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('./name-tag', () => import('./fake-name-tag'));
 vi.mock('phaser', () => ({
   default: {
     Scenes: { Events: { UPDATE: 'update', SHUTDOWN: 'shutdown' } },
@@ -20,10 +21,10 @@ vi.mock('phaser', () => ({
   },
 }));
 
+import { stallX } from '../art/toilet';
 import { useUi } from '../lib/store';
 import {
   TOILET_DRAIN_MS,
-  TOILET_PROMPT,
   TOILET_RELIEF_MESSAGE,
   TOILET_SEAT_GLIDE_MS,
   TOILET_SIT_FACING,
@@ -71,6 +72,7 @@ function sceneStub() {
       },
       addCanvas(this: { keys: Set<string> }, key: string) {
         this.keys.add(key);
+        return { add: vi.fn() };
       },
     },
     events: {
@@ -169,46 +171,27 @@ describe('nearestToilet (Task 35)', () => {
 });
 
 describe('town restroom placement (Task 35)', () => {
-  const inside = (rect: { x: number; y: number; w: number; h: number }, x: number, y: number) =>
-    x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
+  const touches = (a: Rect, b: Rect) =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const house = TOWN_RESTROOM.house!;
 
-  it('keeps the restroom footprint on walkable, prop-free town ground', () => {
-    const room = TOWN_RESTROOM.room!;
-    expect(room.x).toBeGreaterThanOrEqual(TILE);
-    expect(room.y).toBeGreaterThanOrEqual(TILE);
-    expect(room.x + room.w).toBeLessThanOrEqual(MAP_WIDTH - TILE);
-    expect(room.y + room.h).toBeLessThanOrEqual(MAP_HEIGHT - TILE);
-    for (const blocker of BLOCKERS) {
-      const overlap =
-        blocker.x < room.x + room.w &&
-        room.x < blocker.x + blocker.w &&
-        blocker.y < room.y + room.h &&
-        room.y < blocker.y + blocker.h;
-      expect(overlap).toBe(false);
-    }
+  it('stands on free town ground, off the roads, and nobody walks through its walls', () => {
+    expect(house.x).toBeGreaterThanOrEqual(TILE);
+    expect(house.x + house.w).toBeLessThanOrEqual(MAP_WIDTH - TILE);
+    expect(house.y + house.h).toBeLessThanOrEqual(MAP_HEIGHT - TILE);
+    expect(BLOCKERS).toContain(house);
+    for (const blocker of BLOCKERS) if (blocker !== house) expect(touches(blocker, house)).toBe(false);
   });
 
-  it('buries both stalls inside the room and leaves them off the carriageway', () => {
-    const room = TOWN_RESTROOM.room!;
+  it('has one toilet in the middle of each stall, within reach of the free ground before the doors', () => {
     expect(TOWN_RESTROOM.toilets).toHaveLength(2);
-    for (const seat of TOWN_RESTROOM.toilets) {
-      expect(inside(room, seat.x, seat.y)).toBe(true);
-      expect(PATHS.some((path) => inside(path, seat.x, seat.y))).toBe(false);
+    for (const [i, seat] of TOWN_RESTROOM.toilets.entries()) {
+      expect(seat.x).toBe(house.x + stallX(i));
+      expect(seat.y).toBeLessThan(house.y + house.h);
+      const before = { x: seat.x, y: house.y + house.h + 14 };
+      expect(isWalkable(before.x, before.y)).toBe(true);
+      expect(nearestToilet(TOWN_RESTROOM.toilets, before)).toBe(seat);
     }
-  });
-
-  it('puts the room next to a path so a citizen can always reach a toilet', () => {
-    const room = TOWN_RESTROOM.room!;
-    const touching = PATHS.some(
-      (path) =>
-        path.x <= room.x + room.w + TILE - 1 &&
-        room.x - TILE <= path.x + path.w &&
-        path.y <= room.y + room.h + TILE - 1 &&
-        room.y - TILE <= path.y + path.h,
-    );
-    expect(touching).toBe(true);
-    expect(TOWN_RESTROOM.sign).toBe(true);
-    expect(TOWN_RESTROOM.label ?? TOILET_PROMPT).toBe(TOILET_PROMPT);
   });
 });
 
@@ -292,6 +275,27 @@ describe('ToiletSystem visit sequence (Task 35)', () => {
     expect(depths).toHaveLength(1);
     // An avatar's depth is its own feet, so the toilet has to sort below the sitting point.
     for (const depth of depths) expect(depth).toBeLessThan(toiletSitPoint(seat).y);
+  });
+
+  it('shows other people inside the stall they use, keeps it taken, and lets them out again', () => {
+    const { scene, system, seated } = makeSystem();
+    const placed: [string, { x: number; y: number } | null][] = [];
+    let peers = [{ sessionId: 'peer', x: seat.x + 4, y: seat.y + 20 }];
+    Object.assign(scene, {
+      restroomPeers: () => peers,
+      restroomPlacePeer: (id: string, to: { x: number; y: number } | null) => placed.push([id, to]),
+    });
+    scene.updateHandlers.forEach((fn) => fn(0, 16));
+    expect(placed).toEqual([['peer', toiletSitPoint(seat)]]);
+    pressE();
+    expect(system.inUse).toBe(false);
+    expect(seated).toEqual([]);
+    peers = [];
+    scene.updateHandlers.forEach((fn) => fn(16, 16));
+    expect(placed.at(-1)).toEqual(['peer', null]);
+    pressE();
+    expect(system.inUse).toBe(true);
+    system.destroy();
   });
 
   it('releases the movement lock if the scene dies mid-visit', () => {
