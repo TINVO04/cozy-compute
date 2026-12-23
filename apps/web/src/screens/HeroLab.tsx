@@ -2,7 +2,7 @@ import { starterPerson } from '@cozy/game-data';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ANIME_CLIPS, type AnimeClip } from '../art/anime3d';
-import { PersonEditor } from '../ui/PersonEditor';
+import { PersonFaceTab, PersonHairTab, PersonTabs, PersonWearTab } from '../ui/PersonEditor';
 import { PersonStage } from '../ui/PersonStage';
 
 const NAMES: Record<AnimeClip, string> = {
@@ -40,7 +40,7 @@ const NAMES: Record<AnimeClip, string> = {
 /** Trial room: the wardrobe's own editor with every move, without an account. Nothing is saved here. */
 export default function HeroLab() {
   const [look, setLook] = useState(() => starterPerson('nu'));
-  const [near, setNear] = useState(false);
+  const [tab, setTab] = useState('hair');
   const [clip, setClip] = useState<AnimeClip>('idle');
   return (
     <main style={{ minHeight: '100dvh', padding: 24, background: 'var(--bg)', color: 'var(--ink)' }}>
@@ -49,16 +49,44 @@ export default function HeroLab() {
       </Link>
       <h1 style={{ margin: '10px 0 16px' }}>Thử nhân vật</h1>
       <div className="person-room" style={{ maxWidth: 1080, margin: '0 auto' }}>
-        <PersonStage look={look} clip={clip} near={near} />
-        <div className="person-editor">
-          <PersonEditor look={look} onChange={setLook} near={near} onNear={setNear} />
-          <div role="group" aria-label="Động tác">
-            <span>Động tác</span>
-            {ANIME_CLIPS.map((id) => (
-              <button key={id} type="button" aria-pressed={clip === id} onClick={() => setClip(id)}>
-                {NAMES[id]}
-              </button>
-            ))}
+        <div className="person-side">
+          <div className="person-card">
+            <PersonStage look={look} clip={clip} near={tab === 'face'} />
+          </div>
+        </div>
+        <div className="person-main">
+          <PersonTabs
+            tabs={[
+              { id: 'hair', label: 'Dáng & tóc', icon: null },
+              { id: 'face', label: 'Khuôn mặt', icon: null },
+              { id: 'wear', label: 'Quần áo', icon: null },
+              { id: 'moves', label: 'Động tác', icon: null },
+            ]}
+            tab={tab}
+            onTab={setTab}
+          />
+          <div role="tabpanel" id="person-tab-panel" aria-labelledby={`person-tab-${tab}`}>
+            {tab === 'hair' ? (
+              <PersonHairTab look={look} onChange={setLook} />
+            ) : tab === 'face' ? (
+              <PersonFaceTab look={look} onChange={setLook} />
+            ) : tab === 'wear' ? (
+              <PersonWearTab look={look} onChange={setLook} />
+            ) : (
+              <div className="person-row">
+                {ANIME_CLIPS.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="person-chip"
+                    aria-pressed={clip === id}
+                    onClick={() => setClip(id)}
+                  >
+                    {NAMES[id]}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

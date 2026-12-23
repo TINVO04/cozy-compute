@@ -70,6 +70,7 @@ import {
   type PersonClip,
   type Sheet,
 } from '../art/person-sheet';
+import { createNameTag } from './name-tag';
 import { emitSwingFx, weaponFxColor } from './combat';
 import { play } from '../lib/sound';
 import { PRESTIGE_WORLD_AURA, getHighestPrestigeTier } from '../art/prestige';
@@ -107,6 +108,8 @@ const FISHING_NEXT: Partial<Record<FishingPhase, FishingPhase>> = {
 };
 /** Slower than this and the legs walk instead of run. */
 const RUN_FROM = 120;
+/** World pixels the head comes down when someone sits. */
+const HEAD_SINK: Partial<Record<PersonClip, number>> = { sit: 14, squat: 20, ground: 25 };
 /** Star size drawn at full texture scale; larger numbers make every worn sparkle smaller. */
 const STAR_SIZE = 7;
 
@@ -342,8 +345,8 @@ export class Avatar {
   container: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Sprite;
   shadow: Phaser.GameObjects.Image;
-  label: Phaser.GameObjects.Text;
-  status: Phaser.GameObjects.Text | null = null;
+  label: Phaser.GameObjects.Image;
+  status: Phaser.GameObjects.Image | null = null;
   bubble: Phaser.GameObjects.Container | null = null;
   bubbleTimer: Phaser.Time.TimerEvent | null = null;
   emote: Phaser.GameObjects.Text | null = null;
@@ -414,6 +417,8 @@ export class Avatar {
   boatSprite: Phaser.GameObjects.Image | null = null;
   private baseLabelY = 0;
   private boatSeatOffsetY = 0;
+  /** How far the head comes down in the pose on screen; the tag above it follows. */
+  private sinkY = 0;
   private steamboatLights: SteamboatLights | null = null;
   private boatRowing: BoatRowingController | null = null;
   interpolation = new MovementInterpolation();
@@ -480,19 +485,7 @@ export class Avatar {
     this.breathSeed = Math.random() * 100;
     this.sprite = scene.add.sprite(0, this.baseSpriteY, ensureSilhouette(scene));
     const safeName = sanitizeCanvasText(name, 32) || 'Cư dân';
-    this.label = scene.add
-      .text(0, this.baseLabelY, safeName, {
-        fontFamily: '"Pixelify Sans", monospace',
-        fontSize: '7px',
-        fontStyle: '700',
-        color: isSelf ? '#fff7d6' : '#ffffff',
-        stroke: '#1e293b',
-        strokeThickness: 2,
-        backgroundColor: isSelf ? 'rgba(75,63,143,0.92)' : 'rgba(42,36,56,0.72)',
-        padding: { x: 9, y: 4 },
-        resolution: 2,
-      })
-      .setOrigin(0.5, 1);
+    this.label = createNameTag(scene, safeName, isSelf ? 'self' : 'peer', this.baseLabelY);
     this.container = scene.add.container(x, y, [this.shadow, this.sprite, this.label]);
     this.container.setSize(28, 56);
     this.container.setDepth(y);
@@ -569,7 +562,7 @@ export class Avatar {
   }
 
   private placeLabel() {
-    this.label.setY(this.baseLabelY + this.boatSeatOffsetY);
+    this.label.setY(this.tagY);
   }
 
   clearHeldFishEffects() {
@@ -1939,7 +1932,7 @@ export class Avatar {
         this.container.add(this.poopBar);
       }
       const progress = poopChannelProgress(this.poopChannel.elapsed, this.poopChannel.duration);
-      const y = this.baseLabelY + this.boatSeatOffsetY + 9;
+      const y = this.tagY + 9;
       this.poopBar.setPosition(-width / 2, y).setVisible(true);
       this.poopBar.clear();
       this.poopBar.fillStyle(0x1e293b, 0.85).fillRoundedRect(0, 0, width, height, 2);
@@ -2052,16 +2045,7 @@ export class Avatar {
     this.status = null;
     const safe = sanitizeCanvasText(text, 64);
     if (!safe) return;
-    this.status = this.scene.add
-      .text(0, this.baseLabelY - STATUS_GAP + this.boatSeatOffsetY, safe, {
-        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-        fontSize: '10px',
-        color: '#2a2438',
-        backgroundColor: 'rgba(255,255,255,0.85)',
-        padding: { x: 4, y: 1 },
-        resolution: 2,
-      })
-      .setOrigin(0.5, 1);
+    this.status = createNameTag(this.scene, safe, 'status', this.tagY - STATUS_GAP);
     this.container.add(this.status);
   }
 
@@ -2087,8 +2071,7 @@ export class Avatar {
     g.fillStyle(0xffffff, 1).fillRoundedRect(-w / 2, -h - 6, w, h, 7);
     g.fillStyle(0xffffff, 1).fillTriangle(-5, -7, 5, -7, 0, -1);
     t.setPosition(0, -11);
-    const offset =
-      (this.status ? this.baseLabelY - STATUS_GAP * 2 : this.baseLabelY - STATUS_GAP) + this.boatSeatOffsetY;
+    const offset = this.tagY - STATUS_GAP * (this.status ? 2 : 1);
     this.bubble = this.scene.add.container(0, offset, [g, t]);
     this.container.add(this.bubble);
     this.bubbleTimer = this.scene.time.delayedCall(Math.min(8000, 3000 + text.length * 60), () => {
@@ -2109,7 +2092,7 @@ export class Avatar {
     if (!emote) return;
     if (emote === 'dance') this.danceUntil = this.scene.time.now + EMOTE_LINGER_MS;
     this.emote = this.scene.add
-      .text(14, this.baseLabelY + 10 + this.boatSeatOffsetY, EMOTE_ICON[emote] ?? '', {
+      .text(14, this.tagY + 10, EMOTE_ICON[emote] ?? '', {
         fontSize: '20px',
         resolution: 2,
       })
@@ -2234,6 +2217,7 @@ export class Avatar {
       this.sheet = sheet;
       this.sprite.setScale((this.ridingTwoWheeler ? RIDER_SCALE : 1) / sheet.res);
       this.shownAt = this.scene.time.now;
+      this.sinkTo(HEAD_SINK[sheet.clip] ?? 0);
       if (this.wasDrivingTractor) this.hideBelowCab();
       if (old) leaveSheet(this.scene, old.key);
     }
@@ -2257,12 +2241,24 @@ export class Avatar {
     this.sprite.play({ key, startFrame: at });
   }
 
+  /** Bottom edge of the name tag. */
+  private get tagY(): number {
+    return this.baseLabelY + this.boatSeatOffsetY + this.sinkY;
+  }
+
+  private sinkTo(offsetY: number) {
+    const delta = offsetY - this.sinkY;
+    if (!delta) return;
+    this.sinkY = offsetY;
+    this.label.setY(this.tagY);
+    for (const over of [this.status, this.bubble, this.emote]) over?.setY(over.y + delta);
+  }
+
   private setBoatSeatOffset(offsetY: number) {
     const delta = offsetY - this.boatSeatOffsetY;
     if (delta === 0) return;
     this.boatSeatOffsetY = offsetY;
-    if (this.label.setY) this.label.setY(this.baseLabelY + offsetY);
-    else this.label.y = this.baseLabelY + offsetY;
+    this.label.setY(this.tagY);
     if (this.status) {
       if (this.status.setY) this.status.setY(this.status.y + delta);
       else this.status.y += delta;
@@ -2434,7 +2430,7 @@ export class Avatar {
       this.wasDrivingTractor = drivingTractor;
       this.sprite.setCrop();
       this.sprite.setPosition(0, this.baseSpriteY);
-      this.label.setY(this.baseLabelY + this.boatSeatOffsetY);
+      this.label.setY(this.tagY);
     }
 
     this.sprite.setVisible(!driving || riding);
@@ -2683,8 +2679,7 @@ export class Avatar {
 
     this.placeBodyFx(time);
     const flightLift = this.hasWings && !driving && !useUi.getState().reducedMotion ? this.flightHoverY : 0;
-    if (this.label.setY) this.label.setY(this.baseLabelY + this.boatSeatOffsetY + flightLift);
-    else this.label.y = this.baseLabelY + this.boatSeatOffsetY + flightLift;
+    this.label.setY(this.tagY + flightLift);
 
     if (riding) {
       const side = this.dir === 1 || this.dir === 2;

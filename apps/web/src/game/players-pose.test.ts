@@ -2,6 +2,7 @@
 import { DEFAULT_APPEARANCE, starterPerson, type Appearance } from '@cozy/game-data';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('./name-tag', () => import('./fake-name-tag'));
 vi.mock('phaser', () => ({
   default: {
     BlendModes: { ADD: 1 },
@@ -111,8 +112,11 @@ describe('what the body does', () => {
     av.poopChannel = { elapsed: 0, duration: 1500 };
     av.updateAnim(true);
     expect(shown().clip).toBe('squat');
+    // The name tag comes down with the head, and goes back up with it.
+    const low = av.label.y;
     av.poopChannel = null;
     av.setSitting(false);
+    expect(av.label.y).toBeLessThan(low);
     expect(shown()).toMatchObject({ clip: 'idle', prop: 'back:sword_iron' });
     scene.scene.key = 'ocean';
     av.updateAnim(true);

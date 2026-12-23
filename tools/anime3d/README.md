@@ -25,6 +25,7 @@ the shape of the face, and any number of clothes. Nothing is sewn to the body.
 2. Cut the garment out and fit it to the body. Pieces are `Tops`, `Bottoms`, `Shoes`, `AccessoryNeck`:
    `python tools/anime3d/pack.py wear my.vrm apps/web/public/anime3d/than-nu.vrm Tops apps/web/public/anime3d/do-ao-moi.vrm`
 3. List it in `PERSON_WEAR` in `packages/game-data/src/person.ts` with the places it fills (`ao`, `quan`, `giay`).
+4. Take its picture for the wardrobe: `node tools/anime3d/thumbs.mjs <address of a running dev server>`.
 
 The tool stretches the cloth evenly along each limb, lifts it off the skin and notes which skin it always hides.
 Rebuild all clothes after changing a body, because those notes point at the body's triangles.
@@ -40,7 +41,8 @@ python tools/anime3d/motion.py <library 1 .glb> <library 2 .glb> <dir>/gait <fol
 ```
 
 Walk and run differ for women and men (`walk@nu`, `walk@nam`). The women's sitting pose, knees together and hands on
-the lap, is drawn in `sit_closed`.
+the lap, is drawn in `sit_closed`. Standing (`idle_pose`) and the men's cross-legged seat (`crossed_pose`) are drawn
+too.
 
 ## Sources
 

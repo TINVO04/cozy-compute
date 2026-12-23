@@ -10,7 +10,7 @@ export const HEAD_TOP_Y = -72;
 /** Gap between the top of the head (or a held trophy) and the bottom edge of the nameplate. */
 export const NAMEPLATE_GAP = 6;
 /** Gap between the nameplate and the status line / speech bubble stacked above it. */
-export const STATUS_GAP = 20;
+export const STATUS_GAP = 13;
 /** Centre of a fish held overhead on both hands. */
 export const HELD_FISH_OVERHEAD_Y = -89;
 /** Clearance between the top of an overhead fish (its aura/sparkles included) and the nameplate. */

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 
+vi.mock('./name-tag', () => import('./fake-name-tag'));
 vi.mock('phaser', () => ({
   default: {
     BlendModes: { ADD: 1 },

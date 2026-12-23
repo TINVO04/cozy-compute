@@ -10,7 +10,7 @@ import numpy as np
 FPS = 24
 # our name: (library, clip). Walk and run come from gait-motion-lab, the women's sitting pose is drawn below.
 CLIPS = {
-    'idle': (1, 'Idle_Loop'), 'sit': (1, 'Sitting_Idle_Loop'), 'cheer': (1, 'Dance_Loop'),
+    'sit': (1, 'Sitting_Idle_Loop'), 'cheer': (1, 'Dance_Loop'),
     'guard': (1, 'Sword_Idle'), 'slash1': (2, 'Sword_Regular_A'), 'slash2': (2, 'Sword_Regular_B'), 'slash3': (1, 'Sword_Attack'), 'slash4': (2, 'OverhandThrow'),
     'jab': (1, 'Punch_Jab'), 'cross': (1, 'Punch_Cross'), 'hook': (2, 'Melee_Hook'), 'smash': (2, 'OverhandThrow'),
     'water': (2, 'Farm_Watering'), 'chop': (2, 'TreeChopping_Loop'), 'talk': (1, 'Idle_Talking_Loop'),
@@ -240,6 +240,32 @@ def lift_pose(rig, q, t):
     return move
 
 
+def idle_pose(feet, hands, chin):
+    """Standing straight, weight on both feet, looking ahead; only the breath moves."""
+    def pose(rig, q, t):
+        breath = wave(t); move = np.array([0, -.004, 0])
+        for side, s in (('left', 1), ('right', -1)):
+            hip = rig.at[side + 'UpperLeg']; rig.leg(q, move, side, [s * (feet - abs(hip[0])), -hip[1], .02], [s * (feet - abs(hip[0])), -hip[1], -.035], turn_about('y', s * .16))
+            q[side + 'Shoulder'] = turn_about('z', -s * (.05 + .008 * breath))
+        q['spine'] = turn_about('x', .015); q['chest'] = turn_about('x', -.025 - .012 * breath); q['neck'] = turn_about('x', .02); q['head'] = turn_about('x', .008 * breath - chin); R, P = rig.world(q, move)
+        for side, s in (('left', 1), ('right', -1)):
+            up = P[side + 'UpperArm']; long = np.linalg.norm(rig.at[side + 'Hand'] - rig.at[side + 'UpperArm'])
+            rig.reach(q, move, side, [s * (abs(up[0]) + hands), up[1] - long * .975, up[2] + .035], [s * .5, 0, -1], [-s * .35, 0, 1], [-s * .06, -1, .10])
+        return move
+    return pose
+
+
+def crossed_pose(rig, q, t):
+    """Cross-legged on the ground, back easy, hands resting on the knees."""
+    breath = wave(t); height = .125; move = np.array([0, (height - rig.at['leftUpperLeg'][1]) / rig.high, -.10]); q['hips'] = turn_about('x', -.10); q['spine'] = turn_about('x', .14); q['chest'] = turn_about('x', .06 - .014 * breath); q['neck'] = turn_about('x', -.03); q['head'] = turn_about('x', -.07)
+    for side, s, ahead in (('left', 1, .10), ('right', -1, 0.)):
+        R, P = rig.world(q, move); hip = P[side + 'UpperLeg']; thigh = np.linalg.norm(rig.at[side + 'LowerLeg'] - rig.at[side + 'UpperLeg']); aim = np.array([s * .80, -.02, .60]); knee = hip + aim / np.linalg.norm(aim) * thigh
+        rig.leg(q, move, side, aim, np.array([-s * .10, .075, hip[2] + .19 + ahead]) - knee, mul(turn_about('y', -s * .9), turn_about('z', s * 1.0)))
+    R, P = rig.world(q, move)
+    for side, s in (('left', 1), ('right', -1)): rig.reach(q, move, side, P[side + 'LowerLeg'] * [.86, 1, 1] + [0, .085, -.02], [s, -.5, -.5], [-s * .8, 0, .45], [s * .35, -.25, 1])
+    return move
+
+
 def ground_pose(knees):
     """Kneeling back on the heels, hands on the thighs."""
     def pose(rig, q, t):
@@ -293,7 +319,7 @@ def sit_closed(rig, base, n):
 
 def settle(name, q, move):
     """The library was acted by a broad-shouldered dummy with clenched fists. Calm clips get closer feet and open hands."""
-    legs, arms, hands = {'idle': (.17, .1, 1), 'talk': (.17, 0, .6), 'cheer': (.08, 0, .6), 'water': (.08, 0, 0), 'sit': (.04, 0, 1)}.get(name, (0, 0, 0)); n = len(move); soft = relaxed(n)
+    legs, arms, hands = {'talk': (.17, 0, .6), 'cheer': (.08, 0, .6), 'water': (.08, 0, 0), 'sit': (.04, 0, 1)}.get(name, (0, 0, 0)); n = len(move); soft = relaxed(n)
     for side, s in (('left', 1), ('right', -1)):
         for b, a in (('UpperLeg', -s * legs), ('Foot', s * legs), ('UpperArm', -s * arms)): q[side + b] = mul(np.repeat(turn_about('z', a)[None], n, 0), q[side + b])
     for b in FINGERS: q[b] = mix(q[b], soft[b], hands)
@@ -314,7 +340,7 @@ def main(one, two, gaits, bodies, out):
         for name, clip in {
             'fish_ready': drawn(rig, 2, rod_pose(up=.95)), 'fish_cast': drawn(rig, 1, cast_pose), 'fish_hold': drawn(rig, 2, rod_pose()), 'fish_nibble': drawn(rig, .5, nibble_pose),
             'fish_fight': drawn(rig, .9, rod_pose(-.16, 1.5, .10, -.22)), 'fish_reel': drawn(rig, .6, rod_pose(-.10, 1.2, .03, -.16, .045)),
-            'lift': drawn(rig, 2, lift_pose), 'ground': drawn(rig, 2.5, ground_pose(.10 if build == 'nu' else .30)), 'squat': drawn(rig, 1.2, squat_pose if build == 'nam' else lambda *a: squat_pose(*a, (.02, .38, 1.), (.02, -1, -.42))), 'ride': drawn(rig, .25, ride_pose((-.07, -.16, 1), (.05, -1, -.22)) if build == 'nu' else ride_pose((.30, -.42, 1), (-.10, -1, -.40))),
+            'lift': drawn(rig, 2, lift_pose), 'idle': drawn(rig, 2.5, idle_pose(.055, .10, .03) if build == 'nu' else idle_pose(.095, .05, .13)), 'ground': drawn(rig, 2.5, ground_pose(.10) if build == 'nu' else crossed_pose), 'squat': drawn(rig, 1.2, squat_pose if build == 'nam' else lambda *a: squat_pose(*a, (.02, .38, 1.), (.02, -1, -.42))), 'ride': drawn(rig, .25, ride_pose((-.07, -.16, 1), (.05, -1, -.22)) if build == 'nu' else ride_pose((.30, -.42, 1), (-.10, -1, -.40))),
         }.items(): clips[f'{name}@{build}'] = clip
     result = {}
     for name, (long, move, q) in clips.items():
