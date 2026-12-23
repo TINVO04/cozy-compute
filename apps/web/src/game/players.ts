@@ -5,20 +5,24 @@ import {
   vehicleById,
   PLAYER_SPEED,
   TRACTOR_SPEED_PX,
+  POOP_FUSE_MS,
   POOP_INTERRUPT_LABELS,
+  POOP_MESS_MS,
+  POOP_URGE_MAX,
   SOILED_SKID_INTERVAL_PX,
   MAX_SOILED_ACCIDENTS,
   poopChannelProgress,
   soiledSpeed,
   type PoopInterruptReason,
-  normalizeBoatId,
   type ActiveTractorTier,
   normalizeSwordId,
   isAnglerPose,
   isPersonAct,
   personKey,
   personOf,
-  SWORDS,
+  SECRET_COOLDOWN_MS,
+  SWORD_ACTS,
+  swordStyle,
   type Appearance,
   type MoveInput,
   type PersonAct,
@@ -26,7 +30,8 @@ import {
   type Rect,
   type TractorSweepMode,
   type TractorTier,
-  type SwingFxKind,
+  type SwordAct,
+  type SwordGuard,
 } from '@cozy/game-data';
 import { getStateCallbacks, type Room } from 'colyseus.js';
 import Phaser from 'phaser';
@@ -35,17 +40,12 @@ import { spawnFootstepDust, spawnWaterWake } from './atmosphere';
 import { ensureVehicleTexture } from '../art/vehicle';
 import { riderSeat, RIDER_SCALE } from '../art/rider';
 import { ensureSoiledStainTexture } from '../art/poop';
+import { playBlast } from './poop-blast';
 import { PoopWorld } from './poop-entity';
 import { tractorTextureKey } from './farm-tractor';
 import { calculateBienHoaLighting } from './weather-engine';
 import { useFarmUi } from '../lib/farm-store';
-import {
-  BOAT_SPRITE_ORIGIN_Y,
-  BOAT_SPRITE_Y,
-  boatWorldScaleFor,
-  boatPassengerCenterY,
-  ensureBoatTexture,
-} from '../art/boat';
+import { boatFrame, boatModel, boatSeatY, ensureBoatTexture, isPaddled } from '../art/boat';
 import { useUi } from '../lib/store';
 import { parseSafeAppearance, sanitizeCanvasText } from '../lib/sanitize';
 import { fishRenderDimensions, getSpeciesData } from '../art/fish';
@@ -53,8 +53,8 @@ import { ensureFishTexture } from './fish-texture';
 import { InputSendPacer, MovementPrediction, smoothMovement } from './movement-prediction';
 import { MovementInterpolation } from './movement-interpolation';
 import { boatPose } from './river-motion';
-import { SteamboatLights } from './boat-lights';
-import { BoatRowingController } from './boat-rowing';
+import { BoatLights } from './boat-lights';
+import { catchesWater, splashPaddle } from './boat-rowing';
 import { VehicleLights } from './vehicle-lights';
 import { ensureWingTexture, WING_FLAP_CONFIG } from '../art/wing-textures';
 import { projectBodyPoint, ringPoint, type BodyPoint } from '../art/body-space';
@@ -70,7 +70,7 @@ import {
   type Sheet,
 } from '../art/person-sheet';
 import { createNameTag } from './name-tag';
-import { emitSwingFx, SWING_FX, weaponFxColor } from './combat';
+import { SWORD_ELEMENT, SwordFx } from './sword-fx';
 import { play } from '../lib/sound';
 import { PRESTIGE_WORLD_AURA, getHighestPrestigeTier } from '../art/prestige';
 import { heldFishY, nameplateAnchor, STATUS_GAP, trophyLabelY } from './nameplate-layout';
@@ -106,7 +106,8 @@ const FISHING_CLIP: Record<FishingPhase, PersonClip> = {
 const CAST_BACK = 5;
 const CAST_AWAY = 7;
 /** A quick blow of the chain, or the heavy one. */
-export type Blow = 'light' | 'heavy';
+export type Blow = 'light' | 'heavy' | 'secret';
+const isSwordAct = (act: PersonAct): act is SwordAct => (SWORD_ACTS as readonly string[]).includes(act);
 /** Share of a blow that has to be seen before the next may start. */
 const BLOW_SEEN = 0.8;
 /** Longest wait for a blow that is still being drawn. */
@@ -304,6 +305,8 @@ const EMOTE_ICON: Record<string, string> = {
   thumbs: '👍',
 };
 
+/** Places where the belly keeps quiet: fights and boats have enough going on. */
+const CALM_SCENES = new Set(['ocean', 'cave', 'martial']);
 /** Task 39 — short on-the-spot defecation channel (1.5s), so spot pooping never drags. */
 export const SPOT_POOP_CHANNEL_MS = 1500;
 /** Task 39 — hard cap on skid decals per soiled episode: a short burst, never an endless trail. */
@@ -311,17 +314,6 @@ export const MAX_SOILED_SKID_DECALS = 2;
 /** Task 46 — how long an emote bubble lingers before its fade-out dismissal. */
 export const EMOTE_LINGER_MS = 3500;
 
-/**
- * Task 45 — swing cue per FX flavour: light whoosh for arcs/crescents/spins, meaty thud for impacts
- * and a rising burst for magic. Reuses the existing synthesized cues (no new audio assets).
- */
-const SWING_CUE: Record<SwingFxKind, 'cave_swing' | 'cyber_slash' | 'cave_hit' | 'cyber_ult'> = {
-  arc: 'cave_swing',
-  crescent: 'cave_swing',
-  spin: 'cyber_slash',
-  impact: 'cave_hit',
-  burst: 'cyber_ult',
-};
 /** Height of a vehicle's picture above the player's ground point, in world px. */
 const VEHICLE_Y = -17;
 
@@ -431,12 +423,13 @@ export class Avatar {
   private walkStepTimer = 0;
   private stepFoot = false;
   boatSprite: Phaser.GameObjects.Image | null = null;
+  /** The near side of the hull, over the passenger's legs. */
+  private boatFront: Phaser.GameObjects.Image | null = null;
   private baseLabelY = 0;
   private boatSeatOffsetY = 0;
   /** How far the head comes down in the pose on screen; the tag above it follows. */
   private sinkY = 0;
-  private steamboatLights: SteamboatLights | null = null;
-  private boatRowing: BoatRowingController | null = null;
+  private boatLights: BoatLights | null = null;
   interpolation = new MovementInterpolation();
   private hasPushedRemoteSnapshot = false;
   private lastRemoteX = 0;
@@ -464,6 +457,9 @@ export class Avatar {
   /** Running 3-hit combo chain for this avatar. */
   private combo = new ComboChain();
   /** The blow being struck, or null. */
+  private swordFx: SwordFx | null = null;
+  /** How dark it is, for effects that shine. */
+  private night = 0;
   private action: { act: PersonAct; until: number; free: number; id: number; seen: boolean } | null = null;
   /** A blow asked for while the last one was still going; it follows on its own. */
   private again: Blow | null = null;
@@ -651,7 +647,7 @@ export class Avatar {
       this.container.setVisible(false);
       this.vehicleLights?.hide();
       this.tractorHeadlight?.setVisible(false);
-      this.steamboatLights?.hide();
+      this.boatLights?.hide();
       pauseAll(this.wingTweens, true);
       pauseAll(this.backTweens, true);
       pauseAll(this.heldFishTweens, true);
@@ -1977,8 +1973,8 @@ export class Avatar {
     this.updateAnim(true);
   }
 
-  private guardClip(): 'guard' | 'fists' {
-    return this.appearance.sword ? 'guard' : 'fists';
+  private guardClip(): SwordGuard | 'fists' {
+    return swordStyle(this.appearance.sword)?.guard ?? 'fists';
   }
 
   /** True while a blow is being struck: the feet stay planted. */
@@ -1986,20 +1982,22 @@ export class Avatar {
     return this.action !== null;
   }
 
-  /** Blows for what is in hand: three that chain, and a heavy one. */
+  /** Blows for what is in hand: some that chain, a heavy one, and what only the rarest swords teach. */
   private moves(): { chain: readonly PersonAct[]; heavy: PersonAct; all: readonly PersonAct[] } {
-    const chain: readonly PersonAct[] = this.appearance.sword
-      ? ['slash1', 'slash2', 'slash3']
-      : ['jab', 'cross', 'hook'];
-    const heavy: PersonAct = this.appearance.sword ? 'slash4' : 'smash';
-    return { chain, heavy, all: [...chain, heavy] };
+    const style = swordStyle(this.appearance.sword);
+    const chain: readonly PersonAct[] = style?.chain ?? ['jab', 'cross', 'hook'];
+    const heavy: PersonAct = style?.heavy ?? 'smash';
+    // The order they are drawn in: the first press, then the showpiece, then the rest.
+    const secret = style?.secret ? [style.secret.act] : [];
+    return { chain, heavy, all: [chain[0]!, chain[1]!, ...secret, ...chain.slice(2), heavy] };
   }
 
   /** The next blow of the chain. Returns it, so the room can be told; null when it has to wait. */
   attack(now: number): PersonAct | null {
     // Only a raised stance strikes, so a stray click can never throw a punch.
     if (!this.combat || this.weaponsTucked() || this.mustWait('light', now)) return null;
-    const act = this.moves().chain[this.combo.push(now)]!;
+    const { chain } = this.moves();
+    const act = chain[this.combo.push(now, chain.length)]!;
     this.strike(act, now, true);
     return act;
   }
@@ -2009,6 +2007,15 @@ export class Avatar {
     if (!this.combat || this.weaponsTucked() || this.mustWait('heavy', now)) return null;
     this.combo.reset();
     const act = this.moves().heavy;
+    this.strike(act, now, true);
+    return act;
+  }
+
+  /** The secret technique of the sword in hand, if it has one. */
+  secretBlow(now: number): PersonAct | null {
+    const act = swordStyle(this.appearance.sword)?.secret?.act;
+    if (!act || !this.combat || this.weaponsTucked() || this.mustWait('secret', now)) return null;
+    this.combo.reset();
     this.strike(act, now, true);
     return act;
   }
@@ -2029,23 +2036,12 @@ export class Avatar {
   /** Shows a blow, the player's own or one the room reports. */
   strike(act: PersonAct, now: number, own = false) {
     // It counts from when it is first seen; one that is still being drawn is given up after a while.
-    const late = now + BLOW_WAIT_MS;
+    // A secret technique is worth waiting for.
+    const late = now + (CLIP_SHEETS[act].seconds > 1.5 ? 4000 : 1.5 * BLOW_WAIT_MS);
     this.action = { act, until: late, free: late, id: ++this.actionCount, seen: false };
     this.updateAnim(true);
     this.blowSeen(now);
-    const fx: SwingFxKind =
-      act === 'slash2' ? 'crescent' : act === 'slash4' ? 'spin' : act.startsWith('slash') ? 'arc' : 'impact';
-    const sword = this.appearance.sword ? SWORDS[normalizeSwordId(this.appearance.sword)] : null;
-    if (SWING_FX)
-      emitSwingFx(this.scene, {
-        x: this.container.x,
-        y: this.container.y + this.baseSpriteY + 12,
-        dir: this.dir,
-        kind: fx,
-        color: weaponFxColor(sword?.rarity ?? null),
-        heavy: act === 'slash3' || act === 'slash4' || act === 'hook' || act === 'smash',
-      });
-    if (own) play(SWING_CUE[fx] ?? 'cave_swing');
+    if (own) play(act === 'hook' || act === 'smash' ? 'cave_hit' : 'cave_swing');
   }
 
   private blowSeen(now: number) {
@@ -2053,6 +2049,22 @@ export class Avatar {
     if (!blow || blow.seen || this.sheet?.clip !== blow.act) return;
     const long = CLIP_SHEETS[blow.act].seconds * 1000;
     Object.assign(blow, { seen: true, until: now + long, free: now + long * BLOW_SEEN });
+    const element = SWORD_ELEMENT[normalizeSwordId(this.appearance.sword)];
+    if (!element || !isSwordAct(blow.act) || !this.sheet || this.lodTier === 'offscreen') return;
+    this.swordFx?.destroy();
+    this.swordFx = new SwordFx(
+      this.scene,
+      element,
+      blow.act,
+      { tips: this.sheet.tips[this.dir] ?? [], roots: this.sheet.roots[this.dir] ?? [], long },
+      now,
+      this.dir,
+      () => ({
+        anchor: { x: this.container.x + this.sprite.x, y: this.container.y + this.sprite.y },
+        feet: { x: this.container.x, y: this.container.y },
+      }),
+      this.night,
+    );
   }
 
   setFishingPhase(phase: FishingPhase, force = false) {
@@ -2231,8 +2243,11 @@ export class Avatar {
       return pose(FISHING_CLIP[this.fishingPhase], undefined, this.fishingPhase === 'charge' ? 0 : 1);
     if (this.action) return pose(this.action.act, this.propsFor(true));
     const onWater = this.scene.scene.key === 'ocean' || Boolean(this.boatSprite);
-    if (seatedPosture({ sitting: this.sitting, driving: false, onboard: onWater && !this.standsAboard() }))
-      return pose(onWater || this.chair ? 'sit' : this.poopChannel ? 'squat' : 'ground', []);
+    if (seatedPosture({ sitting: this.sitting, driving: false, onboard: onWater && !this.standsAboard() })) {
+      if (!onWater) return pose(this.chair ? 'sit' : this.poopChannel ? 'squat' : 'ground', []);
+      if (!isPaddled(this.appearance.boat)) return pose('steer', []);
+      return pose('row', [{ kind: 'paddle', id: '', held: true }], this.moving ? 1 : 0);
+    }
     if (this.moving) {
       // Wings carry the body, so the legs hang still.
       if (this.hasWings && !useUi.getState().reducedMotion)
@@ -2366,10 +2381,11 @@ export class Avatar {
         this.sprite.x !== 0
       ) {
         this.setBoatSeatOffset(0);
-        this.steamboatLights?.hide();
-        this.boatRowing?.hide();
+        this.boatLights?.hide();
         this.boatSprite?.destroy();
         this.boatSprite = null;
+        this.boatFront?.destroy();
+        this.boatFront = null;
         this.shadow.setVisible(true);
         this.sprite.setPosition(0, this.baseSpriteY);
         this.sprite.setRotation(0);
@@ -2382,66 +2398,46 @@ export class Avatar {
     }
 
     this.shadow.setVisible(false);
-    const boatId = normalizeBoatId(this.appearance.boat) ?? 'boat_coracle';
+    const boatId = boatModel(this.appearance.boat);
     const dir = (this.dir >= 0 && this.dir <= 3 ? this.dir : 0) as 0 | 1 | 2 | 3;
-    const tex = ensureBoatTexture(this.scene, boatId, dir);
-    const boatScale = boatWorldScaleFor(boatId);
-    // Sitting on the thwart, or standing on the boards to fish: either way the feet stay inside the hull.
-    const seatY = boatPassengerCenterY(boatId) - (this.standsAboard() ? 22 : 13);
-    this.setBoatSeatOffset(seatY - this.baseSpriteY);
+    this.setBoatSeatOffset(boatSeatY(boatId));
 
-    if (!this.boatSprite) {
-      this.boatSprite = this.scene.add
-        .image(0, BOAT_SPRITE_Y, tex)
-        .setOrigin(0.5, BOAT_SPRITE_ORIGIN_Y)
-        .setScale(boatScale);
-      this.container.add(this.boatSprite);
-      this.container.sendToBack(this.boatSprite);
-    } else if (this.boatSprite.texture.key !== tex) {
-      this.boatSprite.setTexture(tex);
+    // The boat lies under the passenger, and the side nearer to us over their legs.
+    const { originX, originY, scale } = boatFrame(boatId);
+    this.boatSprite ??= this.scene.add.image(0, 0, ensureBoatTexture(this.scene, boatId, dir));
+    this.boatFront ??= this.scene.add.image(0, 0, ensureBoatTexture(this.scene, boatId, dir, true));
+    if (this.boatSprite.parentContainer !== this.container) {
+      this.container.addAt(this.boatSprite, 0);
+      this.container.addAt(this.boatFront, this.container.getIndex(this.sprite) + 1);
     }
-    if (this.boatSprite.scaleX !== boatScale || this.boatSprite.scaleY !== boatScale) {
-      this.boatSprite.setScale(boatScale);
+    for (const [part, front] of [
+      [this.boatSprite, false],
+      [this.boatFront, true],
+    ] as const) {
+      const tex = ensureBoatTexture(this.scene, boatId, dir, front);
+      if (part.texture.key !== tex) part.setTexture(tex);
+      part.setOrigin(originX, originY).setScale(scale);
     }
 
     const windKmh = frameCtx ? frameCtx.windSpeedKmh : useUi.getState().weather.windSpeedKmh;
     const reduced = frameCtx ? frameCtx.reducedMotion : useUi.getState().reducedMotion;
-    const pose = boatPose(
-      time,
-      this.container.x,
-      this.container.y,
-      boatId,
-      dir,
-      this.moving,
-      windKmh,
-      reduced,
-    );
-    this.boatSprite.setY(BOAT_SPRITE_Y + pose.heave).setRotation(pose.roll);
-    if (boatId === 'boat_trawler' && this.lodTier === 'full') {
-      this.steamboatLights ??= new SteamboatLights(this.scene);
-      this.steamboatLights.update(
-        true,
-        this.container.x,
-        this.container.y,
-        dir,
-        seatY,
-        pose.heave,
-        pose.roll,
-        time,
-      );
-    } else {
-      this.steamboatLights?.hide();
-    }
-    // Center the passenger on the deck and rotate them with the hull; labels stay level.
-    this.sprite.setPosition(-Math.sin(pose.roll) * seatY, Math.cos(pose.roll) * seatY + pose.heave);
+    const { x, y } = this.container;
+    const pose = boatPose(time, x, y, boatId, dir, this.moving, windKmh, reduced);
+    this.boatSprite.setY(pose.heave).setRotation(pose.roll);
+    this.boatFront.setY(pose.heave).setRotation(pose.roll);
+    if (this.lodTier === 'full') {
+      this.boatLights ??= new BoatLights(this.scene);
+      this.boatLights.update(boatId, x, y, dir, pose.heave, pose.roll, time);
+    } else this.boatLights?.hide();
+    // The passenger sways with the hull; labels stay level.
+    const seat = this.baseSpriteY + boatSeatY(boatId);
+    this.sprite.setPosition(-Math.sin(pose.roll) * seat, Math.cos(pose.roll) * seat + pose.heave);
     this.sprite.setRotation(pose.roll);
 
-    if (this.standsAboard()) {
-      this.boatRowing?.hide();
-      return;
+    if (this.moving && isPaddled(boatId) && !reduced && !this.standsAboard()) {
+      const since = time - this.shownAt;
+      if (catchesWater(since - dtMs, since)) splashPaddle(this.scene, x, y, dir, this.lodTier !== 'full');
     }
-    this.boatRowing ??= new BoatRowingController(this.scene, this);
-    this.boatRowing.update(time, dtMs, this.moving, dir, boatId, seatY, pose);
   }
 
   update(dtMs: number, time: number, frameCtx?: AvatarFrameContext) {
@@ -2458,7 +2454,9 @@ export class Avatar {
     const inFarmScene = this.scene.scene.key === 'farm' || this.scene.scene.key === 'farm_valley';
     const drivingTractor = Boolean(this.isDrivingTractor) && inFarmScene;
     // Combat one-shots self-terminate and hand the sprite back to the walk/idle/guard state.
+    this.night = lampBrightness;
     this.blowSeen(time);
+    if (this.swordFx && !this.swordFx.update(time)) this.swordFx = null;
     if (this.action && time >= this.action.until) this.action = null;
     const next = this.isFishing ? FISHING_NEXT[this.fishingPhase] : undefined;
     if (
@@ -2785,12 +2783,14 @@ export class Avatar {
   }
 
   destroy() {
+    this.swordFx?.destroy();
+    this.swordFx = null;
     this.vehicleLights?.destroy();
     this.tractorHeadlight?.destroy();
     this.tractorHeadlight = null;
     this.tractorSprite?.destroy();
     this.tractorSprite = null;
-    this.steamboatLights?.destroy();
+    this.boatLights?.destroy();
     if (this.sheet) leaveSheet(this.scene, this.sheet.key);
     this.sheet = null;
     this.bubbleTimer?.remove();
@@ -2801,8 +2801,8 @@ export class Avatar {
     this.clearBackEffects();
     this.heldFishContainer?.destroy();
     this.backGlowContainer?.destroy();
-    this.boatRowing?.destroy();
-    this.boatRowing = null;
+    this.boatFront?.destroy();
+    this.boatFront = null;
     this.boatSprite?.destroy();
     this.boatSprite = null;
     this.container.destroy();
@@ -2887,6 +2887,8 @@ export class PlayerLayer {
    * squat is refused until the player actually relieves themselves properly.
    */
   private soiledAccidents = 0;
+  /** How long a full belly has been held. */
+  private fuseMs = 0;
 
   constructor(
     private scene: Phaser.Scene,
@@ -2926,6 +2928,13 @@ export class PlayerLayer {
     }
     this.cleanup.push(
       room.onMessage('chat', (m: { from: string; text: string }) => this.avatars.get(m.from)?.say(m.text)),
+    );
+
+    this.cleanup.push(
+      room.onMessage('poop:boom', (m: { from: string; seed: number }) => {
+        const av = this.avatars.get(m.from);
+        if (av && av !== this.self) this.blast(av, m.seed);
+      }),
     );
 
     // Fallback sync: also inspect current room state directly if players already exist
@@ -3288,6 +3297,46 @@ export class PlayerLayer {
     });
   }
 
+  /** A full belly gives a few seconds to find somewhere, then goes off. */
+  private updateFuse(dtMs: number): void {
+    const self = this.self;
+    const ui = useUi.getState();
+    const relieving = self?.isPooping || this.scripted.has(this.selfSessionId);
+    if (!self || ui.poopUrge < POOP_URGE_MAX || relieving || CALM_SCENES.has(this.scene.scene.key)) {
+      this.fuseMs = 0;
+      if (ui.poopFuse !== null) ui.setPoopFuse(null);
+      return;
+    }
+    // Nobody is cut off in the middle of landing a fish.
+    if (!self.isFishing) this.fuseMs += dtMs;
+    const left = Math.ceil((POOP_FUSE_MS - this.fuseMs) / 1000);
+    if (left > 0) {
+      if (left !== ui.poopFuse) ui.setPoopFuse(left);
+      return;
+    }
+    this.fuseMs = 0;
+    ui.setPoopFuse(null);
+    ui.resetPoopUrge();
+    const seed = Math.floor(Math.random() * 0xffffffff);
+    this.blast(self, seed);
+    this.room.send('poop:boom', { seed });
+  }
+
+  /** The bang on the map, and on the screen of whoever stands close enough. */
+  private blast(av: Avatar, seed: number): void {
+    const { x, y } = av.container;
+    const { reducedMotion, setPoopBoom } = useUi.getState();
+    playBlast(this.scene, x, y, seed, reducedMotion, (lx, ly, pile) =>
+      this.poopWorld.splatter(lx, ly, pile, POOP_MESS_MS),
+    );
+    const me = this.self?.container;
+    const away = me ? Math.hypot(me.x - x, me.y - y) : Infinity;
+    const strength = av === this.self ? 1 : 0.6 * (1 - away / 220);
+    if (strength <= 0) return;
+    setPoopBoom({ seed, strength });
+    if (!reducedMotion) this.scene.cameras.main.shake(520 * strength, 0.014 * strength);
+  }
+
   /** Restores the standing pose locally and mirrors the stand-up to the room. */
   private endSelfPoopPose(): void {
     const self = this.self;
@@ -3342,6 +3391,22 @@ export class PlayerLayer {
     const now = this.scene.time.now;
     this.lastBlowAt = now;
     if (towards !== undefined && !av.striking) av.dir = towards;
+    if (blow === 'secret') {
+      const technique = swordStyle(av.appearance.sword)?.secret;
+      const { secretReadyAt, toast, setSecretReadyAt } = useUi.getState();
+      if (!technique)
+        return toast({
+          kind: 'info',
+          title: 'Kiếm này chưa có bí kíp',
+          body: 'Chỉ Xích Hỏa Thần Kiếm và Hàn Băng Thần Kiếm mới truyền bí kíp.',
+        });
+      if (Date.now() < secretReadyAt) return;
+      const act = av.secretBlow(now);
+      if (!act) return;
+      setSecretReadyAt(Date.now() + SECRET_COOLDOWN_MS);
+      this.room.send('act', { act, dir: av.dir });
+      return;
+    }
     const act = blow === 'heavy' ? av.weaponSkill(now) : av.attack(now);
     if (act) this.room.send('act', { act, dir: av.dir });
   }
@@ -3595,6 +3660,8 @@ export class PlayerLayer {
       const depth = Math.round(av.container.y);
       if (av.container.depth !== depth) av.container.setDepth(depth);
     }
+    this.updateFuse(moveDtMs);
+    this.poopWorld.update();
     this.updatePoopPrompt();
   }
 

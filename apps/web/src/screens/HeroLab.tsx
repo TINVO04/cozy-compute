@@ -5,7 +5,8 @@ import { ANIME_CLIPS, type AnimeClip } from '../art/anime3d';
 import { PersonFaceTab, PersonHairTab, PersonTabs, PersonWearTab } from '../ui/PersonEditor';
 import { PersonStage } from '../ui/PersonStage';
 
-const NAMES: Record<AnimeClip, string> = {
+/** Sword play goes by its clip names, one school after the other. */
+const NAMES: Partial<Record<AnimeClip, string>> = {
   idle: 'Đứng yên',
   walk: 'Đi bộ',
   run: 'Chạy',
@@ -13,21 +14,16 @@ const NAMES: Record<AnimeClip, string> = {
   ground: 'Ngồi bệt',
   squat: 'Ngồi xổm',
   ride: 'Lái xe',
+  row: 'Chèo thuyền',
+  steer: 'Cầm lái',
   lift: 'Giơ cá',
   lift_walk: 'Giơ cá, đi',
   lift_run: 'Giơ cá, chạy',
   talk: 'Trò chuyện',
   cheer: 'Nhảy múa',
-  guard: 'Thủ thế',
-  guard_walk: 'Thủ thế, đi',
-  guard_run: 'Thủ thế, chạy',
   fists: 'Thủ thế tay không',
   fists_walk: 'Tay không, đi',
   fists_run: 'Tay không, chạy',
-  slash1: 'Chém 1',
-  slash2: 'Chém 2',
-  slash3: 'Chém 3',
-  slash4: 'Chém mạnh',
   jab: 'Đấm thẳng',
   cross: 'Đấm chéo',
   hook: 'Đấm móc',
@@ -91,7 +87,7 @@ export default function HeroLab() {
                     aria-pressed={clip === id}
                     onClick={() => setClip(id)}
                   >
-                    {NAMES[id]}
+                    {NAMES[id] ?? id}
                   </button>
                 ))}
               </div>

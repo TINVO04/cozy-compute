@@ -217,4 +217,20 @@ describe('PoopWorld sprite view (Task 36)', () => {
     expect(second.images).toHaveLength(1);
     expect(second.images[0]!.x).toBe(pile.x);
   });
+
+  it('lets the mess of a bang fade and go, and leaves the rest', () => {
+    const registry = new PoopRegistry();
+    const { scene, images } = fakeScene('town');
+    const world = new PoopWorld(scene as never, registry);
+    world.spawnPile(1, 1);
+    world.splatter(50, 50, true, 40_000);
+    world.splatter(60, 50, false, 40_000);
+    const start = registry.all().at(-1)!.createdAt;
+    world.update(start + 30_000);
+    expect(images).toHaveLength(3);
+    world.update(start + 38_000);
+    expect(images[1]!.alpha).toBeCloseTo(0.5, 1);
+    world.update(start + 41_000);
+    expect(images).toHaveLength(1);
+  });
 });

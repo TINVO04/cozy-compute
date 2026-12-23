@@ -5,7 +5,7 @@ import { normalizeRodId, normalizeSwordId } from '@cozy/game-data';
  * can name it without loading it.
  */
 export interface PersonProp {
-  kind: 'sword' | 'rod';
+  kind: 'sword' | 'rod' | 'paddle';
   id: string;
   held: boolean;
 }
@@ -13,8 +13,10 @@ export interface PersonProp {
 export const propKey = (props: readonly PersonProp[]): string =>
   props
     .map(({ kind, id, held }) =>
-      kind === 'rod'
-        ? `${held ? 'rod' : 'slung'}:${normalizeRodId(id)}`
-        : `${held ? 'hand' : 'back'}:${normalizeSwordId(id)}`,
+      kind === 'paddle'
+        ? 'paddle'
+        : kind === 'rod'
+          ? `${held ? 'rod' : 'slung'}:${normalizeRodId(id)}`
+          : `${held ? 'hand' : 'back'}:${normalizeSwordId(id)}`,
     )
     .join('+');

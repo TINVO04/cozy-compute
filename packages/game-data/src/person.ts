@@ -1,3 +1,4 @@
+import { SWORD_ACTS } from './sword-styles.js';
 /**
  * The 3D person every player is: one of two bodies, plus choices laid on top. Pure data, shared by the
  * web renderer, the API that stores it and the rooms that broadcast it.
@@ -165,7 +166,7 @@ export function personKey(p: PersonLook): string {
 }
 
 /** One-shot moves a player may show to the whole room. The server refuses anything else. */
-export const PERSON_ACTS = ['slash1', 'slash2', 'slash3', 'slash4', 'jab', 'cross', 'hook', 'smash'] as const;
+export const PERSON_ACTS = ['jab', 'cross', 'hook', 'smash', ...SWORD_ACTS] as const;
 export type PersonAct = (typeof PERSON_ACTS)[number];
 export const isPersonAct = (v: unknown): v is PersonAct => isOne(PERSON_ACTS, v);
 /** What an angler's body does between the messages that carry the cast, the nibbles and the bite. */

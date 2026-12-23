@@ -16,7 +16,14 @@ export const requestSheet: typeof Sheets.requestSheet = (look, clip: PersonClip,
   studio.asked.push(key);
   const sheet =
     made.get(key) ??
-    ({ key, clip, res, cell: { x: 0, y: 0, w: 64, h: 80 }, tips: [[], [], [], []] } as unknown as Sheet);
+    ({
+      key,
+      clip,
+      res,
+      cell: { x: 0, y: 0, w: 64, h: 80 },
+      tips: [[], [], [], []],
+      roots: [[], [], [], []],
+    } as unknown as Sheet);
   made.set(key, sheet);
   sheet.ready = studio.ready;
   return sheet;

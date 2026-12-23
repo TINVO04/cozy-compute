@@ -212,6 +212,9 @@
   max-height: 70px;
   image-rendering: pixelated;
 }
+.pick-picture .is-item[src^='/items/'] {
+  max-height: 86px;
+}
 .pick-check {
   position: absolute;
   top: 10px;

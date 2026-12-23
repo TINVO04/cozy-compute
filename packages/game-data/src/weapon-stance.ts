@@ -2,7 +2,7 @@
 export type SwingFxKind = 'arc' | 'crescent' | 'impact' | 'burst' | 'spin';
 
 /** A blow links to the one before it only inside this window. */
-export const COMBO_WINDOW_MS = 900;
+export const COMBO_WINDOW_MS = 1100;
 
 /** Counts blows 0, 1, 2 and round again; a pause starts the chain over. */
 export class ComboChain {
@@ -11,10 +11,10 @@ export class ComboChain {
 
   constructor(private readonly windowMs: number = COMBO_WINDOW_MS) {}
 
-  /** Index of the next hit for a press at `nowMs`. */
-  push(nowMs: number): number {
-    const hit = nowMs - this.lastMs <= this.windowMs ? this.step : 0;
-    this.step = (hit + 1) % 3;
+  /** Index of the next hit, out of `length`, for a press at `nowMs`. */
+  push(nowMs: number, length = 3): number {
+    const hit = nowMs - this.lastMs <= this.windowMs ? this.step % length : 0;
+    this.step = (hit + 1) % length;
     this.lastMs = nowMs;
     return hit;
   }

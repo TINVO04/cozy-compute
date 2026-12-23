@@ -6,7 +6,7 @@ import { chibiItemIcon } from './chibi';
 import { chibiFaceIcon, isolatedItemIcon } from './isolated-item';
 import { boatIcon } from './boat';
 import { vehicleCanvas } from './vehicle';
-import { vehicleById } from '@cozy/game-data';
+import { normalizeRodId, normalizeSwordId, vehicleById } from '@cozy/game-data';
 export { boatIcon } from './boat';
 
 /** Resolves canonical or alias vehicle ID to pre-rendered icon URL with procedural canvas fallback. */
@@ -40,20 +40,12 @@ export function itemIcon(
     return url;
   }
 
-  if (type === 'rod') {
-    const url = rodIcon(sprite, 4);
-    iconCache.set(key, url);
-    return url;
-  }
-
-  if (type === 'sword') {
-    const url = swordIcon(sprite, 4);
-    iconCache.set(key, url);
-    return url;
-  }
+  if (type === 'rod') return rodIcon(sprite);
+  if (type === 'sword') return swordIcon(sprite);
 
   if (type === 'clothing') {
     const [kind] = sprite.split(':');
+    if (BACK_PHOTOS.includes(kind!)) return photo(kind!);
     const hatKinds = [
       'beanie',
       'cap',
@@ -79,24 +71,14 @@ export function itemIcon(
       'mask_kawaii',
       'starlight_pin',
     ];
-    const backKinds = [
-      'wings_angel',
-      'wings_fairy',
-      'wings_cyber',
-      'wings_demon',
-      'sparkle_aura',
-      'magic_orb',
-    ];
-    const slot: 'hat' | 'face' | 'top' | 'back' = hatKinds.includes(kind!)
+    const slot: 'hat' | 'face' | 'top' = hatKinds.includes(kind!)
       ? 'hat'
       : faceKinds.includes(kind!)
         ? 'face'
-        : backKinds.includes(kind!)
-          ? 'back'
-          : 'top';
+        : 'top';
     // Apparel with dedicated pixel art but no other picture (chef toque, beret, halo, bandage…)
     // renders as an isolated item on transparency instead of a bald chibi mannequin.
-    if (slot === 'hat' || slot === 'face' || slot === 'back') {
+    if (slot === 'hat' || slot === 'face') {
       const isolated = isolatedItemIcon(sprite, slot, 64);
       if (isolated) {
         iconCache.set(key, isolated);
@@ -248,317 +230,6 @@ export function coffeeIcon(sequence: string[] = [], scale = 4): string {
 }
 
 /**
- * 2026 Masterpiece Fishing Rod Pixel Art:
- * Diagonal 45-degree rods with detailed grip, reel, line guides, flex taper, and suspended bobber.
- */
-export function drawFishingRod(sprite: string): PixelGrid {
-  const [, subtype = 'twig'] = sprite.split(':');
-  const g = new PixelGrid(28, 28);
-
-  // Rod blank (Thân cần câu chéo từ góc dưới trái (4, 23) vút lên góc trên phải (23, 4))
-  const drawBlank = (col: string, lCol: string, dCol: string) => {
-    // Butt and handle
-    g.rect(4, 22, 3, 3, dCol);
-    g.rect(5, 21, 3, 3, col);
-    g.rect(6, 20, 3, 3, lCol);
-
-    // Main rod taper segments
-    const pts = [
-      [7, 19],
-      [8, 18],
-      [9, 17],
-      [10, 16],
-      [11, 15],
-      [12, 14],
-      [13, 13],
-      [14, 12],
-      [15, 11],
-      [16, 10],
-      [17, 9],
-      [18, 8],
-      [19, 7],
-      [20, 6],
-      [21, 5],
-      [22, 4],
-    ];
-
-    pts.forEach(([x, y], idx) => {
-      // Taper: thicker at bottom, thinner at tip
-      if (idx < 6) {
-        g.set(x!, y!, col);
-        g.set(x! + 1, y!, lCol);
-        g.set(x!, y! + 1, dCol);
-      } else if (idx < 12) {
-        g.set(x!, y!, col);
-        g.set(x! + 1, y!, lCol);
-      } else {
-        g.set(x!, y!, lCol);
-      }
-    });
-
-    // Tip guide
-    g.set(23, 3, '#f8fafc');
-  };
-
-  switch (subtype) {
-    case 'twig': {
-      // Natural twisted branch with leafy shoot
-      drawBlank('#8b5a2b', '#a3713f', '#5c3919');
-      // Knots on branch
-      g.set(11, 14, '#5c3919');
-      g.set(16, 9, '#5c3919');
-      // Small fresh green leaf sprouting
-      g.set(15, 8, '#65a30d');
-      g.set(14, 7, '#84cc16');
-      // Simple twine string tied to handle
-      g.rect(6, 21, 2, 2, '#d4a373');
-      // Dangling fishing line and cork bobber
-      g.set(23, 4, '#e2e8f0');
-      g.set(23, 6, '#e2e8f0');
-      g.set(22, 8, '#e2e8f0');
-      g.set(22, 10, '#e2e8f0');
-      // Tiny bobber
-      g.rect(21, 11, 3, 2, '#ef4444');
-      g.rect(21, 13, 3, 1, '#ffffff');
-      break;
-    }
-
-    case 'wooden': {
-      // Varnished pine wood rod with brass accents
-      drawBlank('#b47547', '#d99b6c', '#784620');
-      // Turned wood grip with leather wrap
-      g.rect(4, 21, 3, 4, '#45220c');
-      g.set(5, 22, '#6b3713');
-      g.set(6, 23, '#6b3713');
-      // Golden brass reel seat
-      g.rect(8, 18, 3, 3, '#f59e0b');
-      g.set(9, 19, '#fef08a');
-      g.rect(7, 20, 2, 2, '#78350f'); // reel spool
-      // Line guides (Khoen kim loại)
-      g.set(12, 13, '#94a3b8');
-      g.set(16, 9, '#94a3b8');
-      g.set(20, 5, '#94a3b8');
-      // Dangling line and painted wooden bobber
-      g.set(23, 4, '#f8fafc');
-      g.set(23, 7, '#f8fafc');
-      g.set(22, 10, '#f8fafc');
-      g.rect(21, 11, 3, 2, '#dc2626');
-      g.rect(21, 13, 3, 2, '#f8fafc');
-      break;
-    }
-
-    case 'fiberglass': {
-      // Vivid cyan flexible fiberglass with neoprene handle
-      drawBlank('#06b6d4', '#67e8f9', '#0e7490');
-      // Black EVA foam grip
-      g.rect(4, 21, 3, 4, '#1e293b');
-      g.set(5, 22, '#334155');
-      // Modern spinning reel
-      g.rect(8, 17, 4, 3, '#38bdf8');
-      g.rect(7, 19, 3, 3, '#0284c7');
-      g.set(8, 20, '#bae6fd');
-      // Ceramic guide rings
-      g.set(12, 13, '#0284c7');
-      g.set(16, 9, '#0284c7');
-      g.set(20, 5, '#0284c7');
-      // Fluorescent high-vis line
-      g.set(23, 4, '#a7f3d0');
-      g.set(23, 7, '#a7f3d0');
-      g.set(22, 10, '#a7f3d0');
-      g.rect(21, 11, 3, 2, '#f97316');
-      g.rect(21, 13, 3, 2, '#38bdf8');
-      break;
-    }
-
-    case 'carbon':
-    case 'pro_carbon': {
-      // High-modulus carbon fiber with matte black & diamond weave
-      drawBlank('#334155', '#64748b', '#0f172a');
-      // Carbon weave cross pattern
-      g.set(9, 17, '#94a3b8');
-      g.set(13, 13, '#94a3b8');
-      g.set(17, 9, '#94a3b8');
-      // Split grip carbon handle
-      g.rect(4, 21, 3, 4, '#020617');
-      g.set(4, 21, '#475569');
-      // Metallic titanium reel with purple anodized spool
-      g.rect(8, 17, 4, 4, '#6366f1');
-      g.set(9, 18, '#c7d2fe');
-      g.rect(7, 19, 3, 3, '#1e1b4b');
-      // Titanium micro-guides
-      g.set(12, 13, '#818cf8');
-      g.set(16, 9, '#818cf8');
-      g.set(20, 5, '#818cf8');
-      // Braided high-spec line
-      g.set(23, 4, '#e0e7ff');
-      g.set(23, 7, '#e0e7ff');
-      g.set(22, 10, '#e0e7ff');
-      g.rect(21, 11, 3, 2, '#ec4899');
-      g.rect(21, 13, 3, 2, '#f43f5e');
-      break;
-    }
-
-    case 'golden': {
-      // 24K Royal Gold blank with radiant luster & ruby inlay
-      drawBlank('#f59e0b', '#fef08a', '#b45309');
-      // Pure gold ornamental grip
-      g.rect(4, 21, 3, 4, '#b45309');
-      g.rect(5, 21, 2, 3, '#fbbf24');
-      g.set(5, 22, '#fef08a');
-      // Royal Dragon reel with ruby core
-      g.rect(8, 17, 4, 4, '#f59e0b');
-      g.set(9, 18, '#fef08a');
-      g.rect(7, 19, 3, 3, '#b45309');
-      g.set(8, 20, '#ef4444'); // ruby gem
-      // Golden dragon scale guides
-      g.set(12, 13, '#fbbf24');
-      g.set(16, 9, '#fbbf24');
-      g.set(20, 5, '#fbbf24');
-      // Golden shimmering silk line
-      g.set(23, 4, '#fef08a');
-      g.set(23, 7, '#fef08a');
-      g.set(22, 10, '#fef08a');
-      // Royal Crown bobber
-      g.rect(20, 10, 4, 2, '#fbbf24');
-      g.set(21, 10, '#ef4444');
-      g.set(22, 10, '#fef08a');
-      g.rect(21, 12, 3, 2, '#ffffff');
-      // Golden aura sparkle stars
-      g.set(25, 2, '#fef08a');
-      g.set(26, 3, '#ffffff');
-      g.set(18, 2, '#fef08a');
-      g.set(14, 6, '#fef08a');
-      break;
-    }
-
-    case 'abyssal': {
-      // Eldritch abyssal bone with glowing violet luminescent runes
-      drawBlank('#7c3aed', '#c084fc', '#4c1d95');
-      // Bone grip wrapped in abyssal leather
-      g.rect(4, 21, 3, 4, '#2e1065');
-      g.set(5, 22, '#a855f7');
-      // Abyssal Eye reel (Con mắt hư không)
-      g.rect(8, 17, 4, 4, '#6b21a8');
-      g.set(9, 18, '#e879f9');
-      g.rect(7, 19, 3, 3, '#3b0764');
-      g.set(8, 20, '#22d3ee'); // glowing cyan eldritch eye pupil
-      // Void thorn guides
-      g.set(12, 13, '#c084fc');
-      g.set(16, 9, '#c084fc');
-      g.set(20, 5, '#c084fc');
-      // Tendril void line
-      g.set(23, 4, '#f0abfc');
-      g.set(23, 7, '#f0abfc');
-      g.set(22, 10, '#f0abfc');
-      // Abyssal skull/pearl bobber
-      g.rect(21, 10, 3, 3, '#67e8f9');
-      g.set(22, 11, '#0891b2');
-      g.rect(21, 13, 3, 1, '#c084fc');
-      // Violet magic sparkles
-      g.set(25, 2, '#e879f9');
-      g.set(24, 1, '#ffffff');
-      g.set(19, 3, '#a855f7');
-      g.set(10, 11, '#c084fc');
-      break;
-    }
-
-    case 'divine': {
-      // Tier 7: Brushed Platinum & Radiant Sacred Gold with glacial sapphire gem
-      drawBlank('#f8fafc', '#ffffff', '#94a3b8');
-      g.rect(4, 21, 3, 4, '#cbd5e1');
-      g.rect(5, 21, 2, 3, '#fde68a');
-      g.set(5, 22, '#ffffff');
-      // Sacred Platinum-Gold Reel with Sapphire core
-      g.rect(8, 17, 4, 4, '#fde68a');
-      g.set(9, 18, '#ffffff');
-      g.rect(7, 19, 3, 3, '#e2e8f0');
-      g.set(8, 20, '#38bdf8');
-      // Radiant gold guides
-      g.set(12, 13, '#fbbf24');
-      g.set(16, 9, '#fbbf24');
-      g.set(20, 5, '#fbbf24');
-      // Celestial silk line & sacred halo bobber
-      g.set(23, 4, '#ffffff');
-      g.set(23, 7, '#fef08a');
-      g.set(22, 10, '#ffffff');
-      g.rect(20, 10, 4, 2, '#fde68a');
-      g.set(21, 10, '#38bdf8');
-      g.rect(21, 12, 3, 2, '#f8fafc');
-      // Sacred light motes
-      g.set(25, 2, '#ffffff');
-      g.set(24, 1, '#fde68a');
-      g.set(18, 2, '#38bdf8');
-      g.set(14, 6, '#ffffff');
-      break;
-    }
-
-    case 'eternal': {
-      // Tier 8: Obsidian Void-Gold & Prismatic Diamond Astral Rod
-      drawBlank('#581c87', '#e879f9', '#1e1b4b');
-      g.rect(4, 21, 3, 4, '#1e1b4b');
-      g.rect(5, 21, 2, 3, '#f59e0b');
-      g.set(5, 22, '#fde047');
-      // Astral Clockwork Reel with Prismatic Diamond core
-      g.rect(8, 17, 4, 4, '#f59e0b');
-      g.set(9, 18, '#fde047');
-      g.rect(7, 19, 3, 3, '#3b0764');
-      g.set(8, 20, '#ffffff');
-      // Diamond guides
-      g.set(12, 13, '#fde047');
-      g.set(16, 9, '#e879f9');
-      g.set(20, 5, '#fde047');
-      // Starlight line & Eternal Crown bobber
-      g.set(23, 4, '#fde047');
-      g.set(23, 7, '#e879f9');
-      g.set(22, 10, '#67e8f9');
-      g.rect(20, 10, 4, 2, '#e879f9');
-      g.set(21, 10, '#fde047');
-      g.set(22, 10, '#ffffff');
-      g.rect(21, 12, 3, 2, '#3b0764');
-      // Astral ring & diamond stars
-      g.set(25, 2, '#fde047');
-      g.set(26, 3, '#e879f9');
-      g.set(23, 1, '#67e8f9');
-      g.set(18, 2, '#ffffff');
-      g.set(13, 6, '#fde047');
-      break;
-    }
-  }
-
-  g.outline(INK);
-  return g;
-}
-
-const rodCache = new Map<string, string>();
-export function rodIcon(spriteOrId: string, scale = 4): string {
-  const safeScale = scale > 12 ? Math.max(2, Math.round(scale / 16)) : Math.max(1, scale);
-  const key = spriteOrId + '@' + safeScale;
-  const hit = rodCache.get(key);
-  if (hit) return hit;
-  // If sprite is a full key like 'rod:twig:#8b5a2b', use directly; otherwise construct
-  const sprite = spriteOrId.startsWith('rod:')
-    ? spriteOrId
-    : spriteOrId === 'rod_wooden'
-      ? 'rod:wooden:#b47547'
-      : spriteOrId === 'rod_fiberglass'
-        ? 'rod:fiberglass:#06b6d4'
-        : spriteOrId === 'rod_pro_carbon'
-          ? 'rod:pro_carbon:#334155'
-          : spriteOrId === 'rod_golden_legend'
-            ? 'rod:golden:#f59e0b'
-            : spriteOrId === 'rod_abyssal'
-              ? 'rod:abyssal:#8b5cf6'
-              : spriteOrId === 'rod_divine_radiance' || spriteOrId === 'rod_divine'
-                ? 'rod:divine:#f8fafc'
-                : spriteOrId === 'rod_eternal_cosmos' || spriteOrId === 'rod_eternal'
-                  ? 'rod:eternal:#e879f9'
-                  : 'rod:twig:#8b5a2b';
-  const url = drawFishingRod(sprite).toCanvas(safeScale).toDataURL();
-  rodCache.set(key, url);
-  return url;
-}
-
-/**
  * Masterpiece 28x28 diagonal 45-degree pixel art swords:
  * Features detailed pommel, grip with wrapping, ornate crossguard with quillons,
  * double-edged polished fuller blade with specular edge shine, tip glint, and silk tassel.
@@ -698,26 +369,8 @@ export function drawSword(sprite: string): PixelGrid {
   return g;
 }
 
-const swordCache = new Map<string, string>();
-export function swordIcon(spriteOrId: string, scale = 4): string {
-  const safeScale = scale > 12 ? Math.max(2, Math.round(scale / 16)) : Math.max(1, scale);
-  const key = spriteOrId + '@' + safeScale;
-  const hit = swordCache.get(key);
-  if (hit) return hit;
-  const sprite = spriteOrId.startsWith('sword:')
-    ? spriteOrId
-    : spriteOrId === 'sword_iron' || spriteOrId === 'iron'
-      ? 'sword:iron:#c3dfed'
-      : spriteOrId === 'sword_crystal' || spriteOrId === 'crystal'
-        ? 'sword:crystal:#8af5de'
-        : spriteOrId === 'sword_ancient'
-          ? 'sword:ancient:#f59e0b'
-          : spriteOrId === 'sword_flame'
-            ? 'sword:flame:#ef4444'
-            : spriteOrId === 'sword_frost'
-              ? 'sword:frost:#38bdf8'
-              : 'sword:training:#d9bea2';
-  const url = drawSword(sprite).toCanvas(safeScale).toDataURL();
-  swordCache.set(key, url);
-  return url;
-}
+/** Photographs of the things as they are in the hand; made by tools/props/hand-thumbs.mjs. */
+const photo = (name: string) => `/items/${name}.webp`;
+export const swordIcon = (id: string): string => photo(normalizeSwordId(id));
+export const rodIcon = (id: string): string => photo(normalizeRodId(id));
+const BACK_PHOTOS = ['wings_angel', 'wings_fairy', 'wings_cyber', 'wings_demon', 'sparkle_aura', 'magic_orb'];

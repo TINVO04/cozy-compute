@@ -1,7 +1,10 @@
 import { ClientState, Room, ServerError, type AuthContext, type Client } from '@colyseus/core';
 import {
   AuthoritativeMovement,
+  canAct,
   isPersonAct,
+  SECRET_COOLDOWN_MS,
+  swordStyle,
   PLAYER_SPEED,
   TICK_RATE,
   soiledSpeed,
@@ -529,6 +532,23 @@ export abstract class BaseRoom extends Room<RoomState> {
       },
     );
 
+    // Only for show: everybody in the room sees the same bang where the server knows the player to be.
+    this.onSecureMessage<{ seed?: number }>(
+      'poop:boom',
+      {
+        bucket: 'ws.poop-boom',
+        capacity: 2,
+        refillPerSec: 0.1,
+        maxBytes: 64,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        if (!this.state.players.has(client.sessionId) || !Number.isInteger(msg?.seed)) return;
+        this.broadcast('poop:boom', { from: client.sessionId, seed: msg.seed! >>> 0 }, { except: client });
+      },
+    );
+
     this.onSecureMessage<{ emote?: string }>(
       'emote',
       {
@@ -598,6 +618,15 @@ export abstract class BaseRoom extends Room<RoomState> {
       (client, msg) => {
         const p = this.state.players.get(client.sessionId);
         if (!p?.stance || !handsFree(p) || !isPersonAct(msg.act)) return;
+        // Every sword has its own school, and a secret technique needs its rest.
+        const sword = this.sessionFor(client.sessionId)?.appearance?.sword;
+        if (!canAct(sword, msg.act)) return;
+        if (swordStyle(sword)?.secret?.act === msg.act) {
+          const now = Date.now();
+          // A little early is the network, not a cheat.
+          if (now - (this.secretAt.get(p.userId) ?? 0) < SECRET_COOLDOWN_MS - 500) return;
+          this.secretAt.set(p.userId, now);
+        }
         // A blow may be aimed; the feet stay where they are.
         if (msg.dir === 0 || msg.dir === 1 || msg.dir === 2 || msg.dir === 3) p.dir = msg.dir;
         p.act = msg.act;
@@ -814,6 +843,9 @@ export abstract class BaseRoom extends Room<RoomState> {
       }
     }
   }
+
+  /** When each player last used a secret technique. */
+  private readonly secretAt = new Map<string, number>();
 
   protected sessionFor(sessionId: string): AuthenticatedSession | undefined {
     return this.data.get(sessionId)?.session;

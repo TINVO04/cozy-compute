@@ -35,7 +35,7 @@ type ShopEntry = { kind: 'rod'; item: RodConfig } | { kind: 'boat'; item: BoatCo
 const BOAT_DISPLAY_OVERRIDES: Partial<Record<string, Pick<BoatConfig, 'name' | 'description'>>> = {
   boat_coracle: {
     name: 'Kayak Thám Hiểm Ven Bờ',
-    description: 'Chiếc kayak nhỏ gọn, nhẹ nhàng lướt êm qua đầm lầy và cửa sông ven bờ.',
+    description: 'Chiếc thuyền thúng đan tre nhỏ gọn, chòng chành lướt êm qua đầm lầy và cửa sông ven bờ.',
   },
 };
 
@@ -271,7 +271,7 @@ export function FishingShopPanel({
                   className={`sdv-row ${isEquipped ? 'is-equipped' : isOwned ? 'is-owned' : ''}`}
                 >
                   <div className={`sdv-slot r-${rod.rarity}`}>
-                    <img src={rodIcon(rod.id, 2)} alt={rod.name} className="pixel" />
+                    <img src={rodIcon(rod.id)} alt={rod.name} className="pixel" />
                   </div>
                   <div className="sdv-row-main">
                     <div className="sdv-row-title">
@@ -557,7 +557,7 @@ export function FishingShopPanel({
                           }}
                         >
                           <img
-                            src={rodIcon(rod.id, 2)}
+                            src={rodIcon(rod.id)}
                             alt={rod.name}
                             className="pixel"
                             style={{ width: 48, height: 48, objectFit: 'contain' }}

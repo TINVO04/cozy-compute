@@ -13,6 +13,8 @@ import {
 import {
   PERSON_HAIR,
   PERSON_WEAR,
+  SWORD_ACTS,
+  SWORD_GUARDS,
   type FaceShape,
   type PersonBuild,
   type PersonHair,
@@ -67,6 +69,10 @@ export function shapeFace([x, y, z]: Point, face: FaceShape, at: FaceSpots): Poi
   return [x + dx, y + dy, z + dz];
 }
 
+type Walking<G extends string> = `${G}_walk` | `${G}_run`;
+const GUARD_WALKS = SWORD_GUARDS.flatMap((g) => [`${g}_walk`, `${g}_run`]) as Walking<
+  (typeof SWORD_GUARDS)[number]
+>[];
 export const ANIME_CLIPS = [
   'idle',
   'walk',
@@ -75,21 +81,16 @@ export const ANIME_CLIPS = [
   'ground',
   'squat',
   'ride',
+  'row',
+  'steer',
   'lift',
   'lift_walk',
   'lift_run',
   'talk',
   'cheer',
-  'guard',
-  'guard_walk',
-  'guard_run',
   'fists',
   'fists_walk',
   'fists_run',
-  'slash1',
-  'slash2',
-  'slash3',
-  'slash4',
   'jab',
   'cross',
   'hook',
@@ -106,6 +107,9 @@ export const ANIME_CLIPS = [
   'fish_miss',
   'water',
   'chop',
+  ...SWORD_GUARDS,
+  ...GUARD_WALKS,
+  ...SWORD_ACTS,
 ] as const;
 export type AnimeClip = (typeof ANIME_CLIPS)[number];
 /** Turn of the model for each facing: 0 down, 1 left, 2 right, 3 up. */
@@ -120,7 +124,7 @@ export interface MotionClip {
 }
 type Motions = Record<string, MotionClip>;
 /** Some clips differ between women and men (`walk@nu`); the rest are shared. */
-const HELD_UP = ['lift', 'guard', 'fists'];
+const HELD_UP: readonly string[] = ['lift', 'fists', ...SWORD_GUARDS];
 const ARMS = /Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Little/;
 export function clipFor(motions: Motions, clip: AnimeClip, build: PersonBuild): MotionClip {
   const own = `${clip}@${build}`;

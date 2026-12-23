@@ -179,6 +179,8 @@ interface UiState {
   setPerfStats: (fps: number, frameMs: number) => void;
   /** Weapon drawn (`X` / HUD toggle): guard stance + combos. Shared so the HUD button and the key agree. */
   combat: boolean;
+  /** When the sword's secret technique may be used again (`Date.now()`). */
+  secretReadyAt: number;
   /** Task 34 — distance-driven poop urge, 0..100, fed by the local avatar's real walking distance. */
   poopUrge: number;
   /** Comic stage derived from `poopUrge`: normal | mild | urgent | exploding. */
@@ -230,8 +232,15 @@ interface UiState {
   setEditingApartment: (v: boolean) => void;
   setMuted: (v: boolean) => void;
   setCombat: (v: boolean) => void;
+  setSecretReadyAt: (at: number) => void;
   /** Sets the poop meter directly (clamped to 0..100) and re-derives `poopState`. */
   setPoopUrge: (urge: number) => void;
+  /** Seconds until a full belly goes off; null while nothing is ticking. */
+  poopFuse: number | null;
+  setPoopFuse: (seconds: number | null) => void;
+  /** The last bang to splash the screen; `strength` is 1 for one's own and less for one nearby. */
+  poopBoom: { seed: number; strength: number } | null;
+  setPoopBoom: (boom: { seed: number; strength: number }) => void;
   /** Feeds real walked pixels into the meter; returns the urge points gained this call. */
   addDistanceWalked: (distancePx: number) => number;
   /** Empties the meter and clears the banked remainder (used after a proper toilet visit). */
@@ -492,6 +501,10 @@ export const useUi = create<UiState>((set, get) => ({
   isSoiled: false,
   poopDistancePx: 0,
   poopChannelStartedAt: null,
+  poopFuse: null,
+  setPoopFuse: (poopFuse) => set({ poopFuse }),
+  poopBoom: null,
+  setPoopBoom: (poopBoom) => set({ poopBoom }),
   setPoopChannel: (poopChannelStartedAt) => set({ poopChannelStartedAt }),
   poopNearby: false,
   setPoopNearby: (poopNearby) => set({ poopNearby }),
@@ -599,6 +612,8 @@ export const useUi = create<UiState>((set, get) => ({
     set({ muted });
   },
   setCombat: (combat) => set({ combat }),
+  secretReadyAt: 0,
+  setSecretReadyAt: (secretReadyAt) => set({ secretReadyAt }),
   setPoopUrge: (urge) => {
     const poopUrge = clampPoopUrge(urge);
     set({ poopUrge, poopState: poopStateFor(poopUrge) });

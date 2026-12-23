@@ -247,6 +247,9 @@ export default function TestBench({ me }: { me: Me }) {
                 <Button size="sm" onClick={() => strikeNow('heavy')}>
                   Đòn mạnh
                 </Button>
+                <Button size="sm" onClick={() => strikeNow('secret')}>
+                  Bí kíp
+                </Button>
               </div>
             </section>
             <section>
@@ -257,6 +260,17 @@ export default function TestBench({ me }: { me: Me }) {
                     {label}
                   </Button>
                 ))}
+              </div>
+            </section>
+            <section>
+              <h4>Bụng</h4>
+              <div className="bench-row">
+                <Button size="sm" onClick={() => useUi.getState().setPoopUrge(100)}>
+                  Đầy bụng (6 giây sau nổ)
+                </Button>
+                <Button size="sm" onClick={() => useUi.getState().resetPoopUrge()}>
+                  Hết mắc
+                </Button>
               </div>
             </section>
             <section>

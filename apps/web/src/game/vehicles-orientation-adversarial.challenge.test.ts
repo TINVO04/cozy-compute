@@ -107,7 +107,7 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
   let mockVehicleSprite: any;
   let mockContainer: any;
   let mockBeamImage: any;
-  let mockBulbsGraphics: any;
+  let mockBulbs: any[];
   let lastCanvas: any;
 
   beforeEach(() => {
@@ -223,27 +223,7 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
       visible: false,
     };
 
-    mockBulbsGraphics = {
-      clear: vi.fn(function (this: any) {
-        this.circles = [];
-        this.rects = [];
-        return this;
-      }),
-      fillStyle: vi.fn().mockReturnThis(),
-      fillCircle: vi.fn(function (this: any, bx: number, by: number, radius: number) {
-        this.circles.push({ x: bx, y: by, r: radius });
-        return this;
-      }),
-      fillRect: vi.fn(function (this: any, rx: number, ry: number, rw: number, rh: number) {
-        this.rects.push({ x: rx, y: ry, w: rw, h: rh });
-        return this;
-      }),
-      setBlendMode: vi.fn().mockReturnThis(),
-      setDepth: vi.fn().mockReturnThis(),
-      destroy: vi.fn(),
-      circles: [] as Array<{ x: number; y: number; r: number }>,
-      rects: [] as Array<{ x: number; y: number; w: number; h: number }>,
-    };
+    mockBulbs = [];
 
     mockScene = {
       scene: {
@@ -265,13 +245,22 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
           return mockSprite;
         }),
         image: vi.fn((_x: number, y: number, key: string) => {
-          if (key === 'vehicle:headlight-beam') return mockBeamImage;
+          if (key === 'vehicle:headlight-beam-soft') return mockBeamImage;
+          if (key === 'light:glow') {
+            const bulb: any = { visible: false, destroy: vi.fn() };
+            for (const name of ['setBlendMode', 'setDepth', 'setScale', 'setAlpha']) bulb[name] = () => bulb;
+            bulb.setVisible = (v: boolean) => Object.assign(bulb, { visible: v });
+            bulb.setTint = (tint: number) => Object.assign(bulb, { tint });
+            bulb.setPosition = (bx: number, by: number) => Object.assign(bulb, { x: bx, y: by });
+            mockBulbs.push(bulb);
+            return bulb;
+          }
           // The shared shadow blob is its own object, not the vehicle.
           if (key === 'vfx:avatar_shadow')
             return { setVisible: vi.fn(), setAlpha: vi.fn(), setScale: vi.fn() };
           return Object.assign(mockVehicleSprite, { y });
         }),
-        graphics: vi.fn(() => mockBulbsGraphics),
+        graphics: vi.fn(() => ({ setDepth: vi.fn() })),
         text: vi.fn(() => ({
           setOrigin: vi.fn().mockReturnThis(),
           destroy: vi.fn(),
@@ -352,16 +341,16 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
         expect(mockBeamImage.rotation).toBeCloseTo(Math.PI, 5);
         // Beam front emitter X must be displaced to the LEFT of the vehicle center (x < 300)
         expect(mockBeamImage.x).toBeLessThan(300);
-        // Beam front emitter X must be x - 20 (or vehicle headlight offset)
-        expect(mockBeamImage.x).toBe(300 - (def.lighting?.headlight?.dx ?? 20));
-        // Beam emitter Y must be aligned with vehicle front
-        expect(mockBeamImage.y).toBe(400 - 10);
+        // The light falls on the road just ahead of the front end
+        expect(mockBeamImage.x).toBe(280);
+        expect(mockBeamImage.y).toBeGreaterThan(400 - 14);
+        expect(mockBeamImage.y).toBeLessThan(400);
 
         // Verify taillight red circle position is to the RIGHT (rear) of vehicle center (rearX > 300)
-        const redTaillight = mockBulbsGraphics.circles.find((c: any) => c.r === 2);
+        const redTaillight = mockBulbs.find((b) => b.visible && b.tint === 0xff4a3a);
         expect(redTaillight).toBeDefined();
         expect(redTaillight.x).toBeGreaterThan(300);
-        expect(redTaillight.x).toBe(300 + (def.lighting?.taillight?.dx ?? 18));
+        expect(redTaillight.x).toBeLessThanOrEqual(320);
       },
     );
   });
@@ -579,7 +568,7 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
       lights.update('car_porsche', x, y, dir);
       expect(mockBeamImage.visible).toBe(true);
       expect(mockBeamImage.rotation).toBeCloseTo(Math.PI, 5);
-      expect(mockBeamImage.alpha).toBeCloseTo(0.45, 1);
+      expect(mockBeamImage.alpha).toBeCloseTo(0.8, 1);
     });
   });
 

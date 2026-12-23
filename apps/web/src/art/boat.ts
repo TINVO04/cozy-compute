@@ -1,158 +1,78 @@
 import { normalizeBoatId } from '@cozy/game-data';
 import type Phaser from 'phaser';
+import BOATS from './boats.json';
 
-/** The game currently has four catalog boats; these visuals leave all catalog data untouched. */
-export const BOAT_ART = {
-  boat_coracle: {
-    model: 'kayak',
-    sheet: '/boats/hulls/kayak.png',
-    icon: '/boats/icons/boat_coracle.png',
-    frameSize: 64,
-  },
-  boat_sampan: {
-    model: 'boat',
-    sheet: '/boats/hulls/boat.png',
-    icon: '/boats/icons/boat_sampan.png',
-    frameSize: 64,
-  },
-  boat_cutter: {
-    model: 'speedboat',
-    sheet: '/boats/hulls/speedboat.png',
-    icon: '/boats/icons/boat_cutter.png',
-    frameSize: 64,
-  },
-  boat_trawler: {
-    model: 'steamboat',
-    sheet: '/boats/hulls/steamboat.png',
-    icon: '/boats/icons/boat_trawler.png',
-    frameSize: 128,
-  },
-} as const;
+/**
+ * The four boats, drawn from 3D models by `tools/props/boats.mjs`. A sheet holds the four facings side by side; under
+ * each is the part of it that lies in front of the passenger, to be laid over their legs.
+ */
+export type BoatModel = keyof typeof BOATS;
+/** Dots per world pixel in the sheets, as for people. */
+const DOTS = 2;
+const FALLBACK: BoatModel = 'boat_coracle';
 
-const DIRECTION_FRAMES: Record<0 | 1 | 2 | 3, number> = {
-  0: 24, // down / south
-  1: 36, // left / west
-  2: 12, // right / east
-  3: 0, // up / north
+export const boatModel = (boatId?: string | null): BoatModel => {
+  const id = normalizeBoatId(boatId);
+  return id && id in BOATS ? (id as BoatModel) : FALLBACK;
 };
+const facing = (dir: number) => (dir >= 0 && dir <= 3 ? Math.floor(dir) : 0);
 
-const SHEET_COLUMNS = 7;
-const SHEET_FRAMES = SHEET_COLUMNS * SHEET_COLUMNS;
-export const BOAT_DISPLAY_FRAME_SIZE = 64;
-export const BOAT_SPRITE_Y = -4;
-export const BOAT_SPRITE_ORIGIN_Y = 0.7;
-/** Enlarges world boats so their deck reads clearly beneath a standing avatar. */
-export const BOAT_WORLD_SCALE = 2.8;
-export const STEAMBOAT_WORLD_SCALE = 4.3;
-
-export function boatWorldScaleFor(boatId: string): number {
-  return normalizeBoatId(boatId) === 'boat_trawler' ? STEAMBOAT_WORLD_SCALE : BOAT_WORLD_SCALE;
+/** Size of one picture in world pixels, and how to hang it so the passenger's feet are at the origin. */
+export function boatFrame(boatId: string) {
+  const { frame, feet } = BOATS[boatModel(boatId)];
+  const [w, h] = frame as [number, number];
+  return { w, h, originX: 0.5 + feet[0]! / w, originY: 0.5 + feet[1]! / h, scale: 1 / DOTS };
 }
 
-/** Places the passenger's sprite center at the center of the scaled boat deck. */
-export function boatPassengerCenterY(boatId?: string): number {
-  const scale = boatId ? boatWorldScaleFor(boatId) : BOAT_WORLD_SCALE;
-  return BOAT_SPRITE_Y + BOAT_DISPLAY_FRAME_SIZE * (0.5 - BOAT_SPRITE_ORIGIN_Y) * scale;
+/** Lanterns and headlights, from the passenger's feet, in world pixels. */
+export function boatLamps(boatId: string, dir: number): { x: number; y: number }[] {
+  const { lamps, feet } = BOATS[boatModel(boatId)];
+  const own = (lamps as number[][][])[facing(dir)] ?? [];
+  return own.map(([x, y]) => ({ x: x! - feet[0]!, y: y! - feet[1]! }));
 }
 
-export function boatArtFor(boatId: string) {
-  const id = normalizeBoatId(boatId) ?? 'boat_coracle';
-  return { id, ...BOAT_ART[id as keyof typeof BOAT_ART] };
-}
+/** Paddled boats are rowed; the others have a wheel. */
+export const isPaddled = (boatId?: string | null): boolean =>
+  boatModel(boatId) === 'boat_coracle' || boatModel(boatId) === 'boat_sampan';
 
-export function boatFrameForDirection(direction: number): number {
-  return DIRECTION_FRAMES[(direction >= 0 && direction <= 3 ? direction : 0) as 0 | 1 | 2 | 3];
-}
+/** Seats are this much higher or lower than the floor the pictures were lined up on, in world pixels. */
+const SEAT_Y: Record<BoatModel, number> = {
+  boat_coracle: 3,
+  boat_sampan: 3,
+  boat_cutter: 2,
+  boat_trawler: 2,
+};
+export const boatSeatY = (boatId: string): number => SEAT_Y[boatModel(boatId)];
 
-/** Loads the four 7-by-7 directional sheets before a world scene creates players or dock props. */
 export function preloadBoatTextures(scene: Phaser.Scene) {
-  for (const [id, art] of Object.entries(BOAT_ART)) {
+  for (const id of Object.keys(BOATS)) {
     const key = `boat-sheet:${id}`;
-    if (!scene.textures.exists(key)) scene.load.image(key, art.sheet);
+    if (!scene.textures.exists(key)) scene.load.image(key, `/boats/hulls/${id}.png`);
   }
 }
 
-/** Returns a direction-specific, nearest-neighbor canvas texture cropped from the matching sheet. */
-export function ensureBoatTexture(scene: Phaser.Scene, boatId: string, dir: number): string {
-  const art = boatArtFor(boatId);
-  const frame = boatFrameForDirection(dir);
-  const textureKey = `boat-tex:${art.id}:${frame}`;
-  if (scene.textures.exists(textureKey)) return textureKey;
-
-  const sheetKey = `boat-sheet:${art.id}`;
-  if (!scene.textures.exists(sheetKey)) {
+/** One picture of a boat; `front` is the part that hides the passenger's legs. */
+export function ensureBoatTexture(scene: Phaser.Scene, boatId: string, dir: number, front = false): string {
+  const id = boatModel(boatId);
+  const at = facing(dir);
+  const key = `boat-tex:${id}:${at}:${front ? 'front' : 'all'}`;
+  if (scene.textures.exists(key)) return key;
+  const sheetKey = `boat-sheet:${id}`;
+  if (!scene.textures.exists(sheetKey))
     throw new Error(`Boat art sheet ${sheetKey} was not loaded; call preloadBoatTextures in the scene.`);
-  }
-
-  const source = scene.textures.get(sheetKey).getSourceImage() as CanvasImageSource;
-  const columns = Math.floor((source as HTMLImageElement).naturalWidth / art.frameSize);
-  const rows = Math.floor((source as HTMLImageElement).naturalHeight / art.frameSize);
-  if (columns !== SHEET_COLUMNS || rows !== SHEET_COLUMNS || frame >= SHEET_FRAMES) {
-    throw new Error(`Boat art sheet ${sheetKey} must contain ${SHEET_FRAMES} square direction frames.`);
-  }
-
+  const [w, h] = BOATS[id].frame.map((v) => v * DOTS) as [number, number];
   const canvas = document.createElement('canvas');
-  canvas.width = BOAT_DISPLAY_FRAME_SIZE;
-  canvas.height = BOAT_DISPLAY_FRAME_SIZE;
+  canvas.width = w;
+  canvas.height = h;
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Could not create a canvas for boat art.');
-  context.imageSmoothingEnabled = false;
-  const sourceX = (frame % SHEET_COLUMNS) * art.frameSize;
-  const sourceY = Math.floor(frame / SHEET_COLUMNS) * art.frameSize;
-  context.drawImage(
-    source,
-    sourceX,
-    sourceY,
-    art.frameSize,
-    art.frameSize,
-    0,
-    0,
-    BOAT_DISPLAY_FRAME_SIZE,
-    BOAT_DISPLAY_FRAME_SIZE,
-  );
-  if (art.id === 'boat_coracle') {
-    cleanKayakPaddle(context, dir);
-  }
-  scene.textures.addCanvas(textureKey, canvas);
-  return textureKey;
+  const source = scene.textures.get(sheetKey).getSourceImage() as CanvasImageSource;
+  context.drawImage(source, at * w, front ? h : 0, w, h, 0, 0, w, h);
+  scene.textures.addCanvas(key, canvas);
+  return key;
 }
 
-export type BoatOarType = 'kayak_double' | 'sampan_oars' | 'none';
-
-export function boatOarType(boatId?: string | null): BoatOarType {
-  const norm = boatId ? normalizeBoatId(boatId) : null;
-  if (norm === 'boat_coracle') return 'kayak_double';
-  if (norm === 'boat_sampan') return 'sampan_oars';
-  return 'none';
-}
-
-export function boatHasOars(boatId?: string | null): boolean {
-  return boatOarType(boatId) !== 'none';
-}
-
-/** Cleans baked-in static paddle blades from the raw kayak hull so animated rowing can render dynamically. */
-export function cleanKayakPaddle(context: CanvasRenderingContext2D, dir: number) {
-  const imgData = context.getImageData(0, 0, BOAT_DISPLAY_FRAME_SIZE, BOAT_DISPLAY_FRAME_SIZE);
-  const d = imgData.data;
-  for (let y = 0; y < BOAT_DISPLAY_FRAME_SIZE; y++) {
-    for (let x = 0; x < BOAT_DISPLAY_FRAME_SIZE; x++) {
-      const i = (y * BOAT_DISPLAY_FRAME_SIZE + x) * 4;
-      if (d[i + 3] === 0) continue;
-      if (dir === 2 || dir === 1) {
-        // East (frame 12) or West (frame 36)
-        if (y <= 31 && x <= 30) d[i + 3] = 0;
-        if (y >= 47 && x >= 28) d[i + 3] = 0;
-      } else if (dir === 3 || dir === 0) {
-        // North (frame 0) or South (frame 24)
-        if (x <= 23 && y >= 40 && y <= 50) d[i + 3] = 0;
-        if (x >= 40 && y >= 27 && y <= 36) d[i + 3] = 0;
-      }
-    }
-  }
-  context.putImageData(imgData, 0, 0);
-}
-
-/** Uses a pre-cropped, transparent 64px icon from the same art pack as the in-world hull. */
+/** The boat's card picture, taken from the same model. */
 export function boatIcon(boatId: string): string {
-  return boatArtFor(boatId).icon;
+  return `/boats/icons/${boatModel(boatId)}.png`;
 }

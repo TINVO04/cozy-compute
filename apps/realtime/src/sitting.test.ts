@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { Client, type Room } from 'colyseus.js';
-import { DEFAULT_APPEARANCE } from '@cozy/game-data';
+import { DEFAULT_APPEARANCE, type Appearance } from '@cozy/game-data';
 import type { Redis } from 'ioredis';
 import { expect, it, vi } from 'vitest';
 import type { ApiClient } from './api.js';
@@ -17,6 +17,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function withRoom(
   run: (rooms: Room<RoomState>[]) => Promise<void>,
   kind: typeof CompanyRoom | typeof OceanRoom = CompanyRoom,
+  look: Partial<Appearance> = {},
 ) {
   setDeps({
     api: {
@@ -26,7 +27,7 @@ async function withRoom(
         role: 'player',
         statusText: '',
         fame: 0,
-        appearance: { ...DEFAULT_APPEARANCE },
+        appearance: { ...DEFAULT_APPEARANCE, ...look },
         muted: [],
       }),
     } as unknown as ApiClient,
@@ -102,26 +103,28 @@ it('tells everyone whether a player sits on a chair or on the ground', async () 
 it('shows a blow to everyone, but only from a raised stance and only known ones', async () => {
   await withRoom(async ([fighter, watcher]) => {
     const seen = () => watcher!.state.players.get(fighter!.sessionId);
-    fighter!.send('act', { act: 'slash1' });
+    fighter!.send('act', { act: 'jab' });
     await wait(150);
     expect(seen()?.actSeq).toBe(0);
 
     fighter!.send('stance', { on: true });
     await expect.poll(() => seen()?.stance).toBe(true);
-    fighter!.send('act', { act: 'slash1' });
+    fighter!.send('act', { act: 'jab' });
     await expect.poll(() => seen()?.actSeq).toBe(1);
-    expect(seen()?.act).toBe('slash1');
+    expect(seen()?.act).toBe('jab');
     // The same blow twice is still two blows.
-    fighter!.send('act', { act: 'slash1' });
+    fighter!.send('act', { act: 'jab' });
     await expect.poll(() => seen()?.actSeq).toBe(2);
     // A blow may be aimed, but only at one of the four sides.
-    fighter!.send('act', { act: 'slash2', dir: 3 });
+    fighter!.send('act', { act: 'cross', dir: 3 });
     await expect.poll(() => seen()?.dir).toBe(3);
-    fighter!.send('act', { act: 'slash3', dir: 9 });
+    fighter!.send('act', { act: 'hook', dir: 9 });
     await expect.poll(() => seen()?.actSeq).toBe(4);
     expect(seen()?.dir).toBe(3);
     fighter!.send('act', { act: 'fly' });
-    fighter!.send('act', { act: { toString: 'slash1' } });
+    // Bare hands know no sword blows.
+    fighter!.send('act', { act: 'iro1' });
+    fighter!.send('act', { act: { toString: 'jab' } });
     await wait(150);
     expect(seen()?.actSeq).toBe(4);
 
@@ -151,4 +154,37 @@ it('passes on what an angler does, but only known poses, and never back to the a
     expect(watcher!.state.players.get(angler!.sessionId)?.dir).toBe(1);
     expect(echoed).not.toHaveBeenCalled();
   }, OceanRoom);
+});
+
+it('lets a secret technique out once in a while, and only by its own sword', async () => {
+  await withRoom(
+    async ([fighter, watcher]) => {
+      const seen = () => watcher!.state.players.get(fighter!.sessionId);
+      fighter!.send('stance', { on: true });
+      await expect.poll(() => seen()?.stance).toBe(true);
+      fighter!.send('act', { act: 'fro8' });
+      fighter!.send('act', { act: 'fla7' });
+      await expect.poll(() => seen()?.act).toBe('fla7');
+      expect(seen()?.actSeq).toBe(1);
+      fighter!.send('act', { act: 'fla7' });
+      fighter!.send('act', { act: 'fla1' });
+      await expect.poll(() => seen()?.act).toBe('fla1');
+      expect(seen()?.actSeq).toBe(2);
+    },
+    CompanyRoom,
+    { sword: 'sword_flame' },
+  );
+});
+
+it('shows a bang to everybody else in the room, and only with a proper seed', async () => {
+  await withRoom(async ([full, near]) => {
+    const [own, heard] = [vi.fn(), vi.fn()];
+    full!.onMessage('poop:boom', own);
+    near!.onMessage('poop:boom', heard);
+    full!.send('poop:boom', { seed: 'x' });
+    full!.send('poop:boom', { seed: 7 });
+    await expect.poll(() => heard.mock.calls.length).toBe(1);
+    expect(heard).toHaveBeenCalledWith({ from: full!.sessionId, seed: 7 });
+    expect(own).not.toHaveBeenCalled();
+  });
 });

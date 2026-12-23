@@ -51,7 +51,7 @@ import Phaser from 'phaser';
 import { addLetters, letteredTexture } from '../art/lettering';
 import { duckGrid } from '../art/items';
 import { paintOceanLandscape } from '../art/ocean-landscape';
-import { BOAT_WORLD_SCALE, boatWorldScaleFor, ensureBoatTexture, preloadBoatTextures } from '../art/boat';
+import { boatFrame, ensureBoatTexture, preloadBoatTextures } from '../art/boat';
 import { api } from '../lib/api';
 import { APT_ART_SIDE, APT_ART_TOP } from '../art/apartment';
 import { drawRotatedFurniture } from '../art/furniture';
@@ -262,13 +262,14 @@ export abstract class WorldScene extends Phaser.Scene {
     this.input.mouse?.disableContextMenu();
     this.moveMarker = new MoveDestinationMarker(this);
     // Posture and stance keys. A key the player bound to an unlocked martial skill always wins.
-    const { CTRL, X, J, K, P } = Phaser.Input.Keyboard.KeyCodes;
+    const { CTRL, X, J, K, L, P } = Phaser.Input.Keyboard.KeyCodes;
     const actionKeys: Array<[number, () => void]> = [
       [CTRL, () => this.layer?.toggleSelfSitting()],
       [X, () => this.layer?.toggleSelfCombat()],
       [J, () => this.strike('light')],
       [K, () => this.strike('heavy')],
-      [P, () => this.layer?.toggleSelfPoop()],
+      [L, () => this.strike('secret')],
+      [P, () => this.squat()],
     ];
     let strikeKey: Phaser.Input.Keyboard.Key | undefined;
     for (const [code, run] of actionKeys) {
@@ -600,6 +601,11 @@ export abstract class WorldScene extends Phaser.Scene {
   fishingTip(sessionId?: string) {
     const av = sessionId ? this.layer?.avatars.get(sessionId) : this.layer?.self;
     return av?.fishingTip() ?? null;
+  }
+
+  /** `P` and the button on the belly meter. */
+  squat(): void {
+    this.layer?.toggleSelfPoop();
   }
 
   /** Task 36 — `E` on a pile: clean exactly that pile; true when something was removed. */
@@ -986,13 +992,15 @@ export class TownScene extends WorldScene {
     }
 
     this.dockedBoatContainer.setVisible(true);
-    const tex = ensureBoatTexture(this, boatId, 1);
-    const boatScale = boatWorldScaleFor(boatId);
-    const bImg = this.add.image(0, 0, tex).setOrigin(0.5, 0.7).setScale(boatScale);
-    this.dockedBoatContainer.add(bImg);
+    const { h, originX, originY, scale } = boatFrame(boatId);
+    const hull = this.add
+      .image(0, 0, ensureBoatTexture(this, boatId, 1))
+      .setOrigin(originX, originY)
+      .setScale(scale);
+    this.dockedBoatContainer.add(hull);
 
     const txt = this.add
-      .text(0, -54 - Math.max(0, boatScale - BOAT_WORLD_SCALE) * 48, '⛵ Lên Thuyền (E)', {
+      .text(0, -h * 0.34, '⛵ Lên Thuyền (E)', {
         fontFamily: 'Inter, sans-serif',
         fontSize: '10px',
         fontStyle: 'bold',

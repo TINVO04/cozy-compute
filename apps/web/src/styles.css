@@ -1560,6 +1560,22 @@ img.pixel,
 .fight-bar button:focus-visible {
   background: #f4ede1;
 }
+.fight-secret {
+  position: relative;
+  overflow: hidden;
+  color: #8a2a14 !important;
+}
+.fight-secret i {
+  position: absolute;
+  inset: 0;
+  background: rgba(42, 36, 56, 0.14);
+  transform-origin: right center;
+  transition: transform 200ms linear;
+}
+.fight-secret:disabled {
+  color: #5c5270 !important;
+  cursor: default;
+}
 .fight-bar button:active {
   transform: translateY(1px);
 }
@@ -5918,4 +5934,9 @@ img.pixel,
     animation: none;
     will-change: auto;
   }
+}
+
+/* Photographs of things are smooth, unlike the hand-drawn pictures beside them. */
+img[src^='/items/'] {
+  image-rendering: auto !important;
 }

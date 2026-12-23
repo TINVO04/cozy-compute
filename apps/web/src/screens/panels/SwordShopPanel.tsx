@@ -200,8 +200,7 @@ export function SwordShopPanel({ me, onClose }: { me: Me; onClose: () => void })
                         src={itemIcon(sword.sprite, 'sword', { w: 1, h: 1 }, 4)}
                         alt={sword.name}
                         style={{
-                          maxHeight: '84%',
-                          maxWidth: '84%',
+                          height: 86,
                           objectFit: 'contain',
                           filter: 'drop-shadow(0 4px 8px rgba(40,33,54,0.22))',
                         }}

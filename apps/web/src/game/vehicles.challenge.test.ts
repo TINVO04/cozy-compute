@@ -70,7 +70,7 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
   let mockVehicleSprite: any;
   let mockContainer: any;
   let mockBeamImage: any;
-  let mockBulbsGraphics: any;
+  let mockBulbs: any[];
 
   beforeEach(() => {
     // Reset Zustand store state
@@ -207,23 +207,7 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
       visible: false,
     };
 
-    mockBulbsGraphics = {
-      clear: vi.fn().mockReturnThis(),
-      fillStyle: vi.fn().mockReturnThis(),
-      fillCircle: vi.fn(function (this: any, bx: number, by: number, radius: number) {
-        this.circles.push({ x: bx, y: by, r: radius });
-        return this;
-      }),
-      fillRect: vi.fn(function (this: any, rx: number, ry: number, rw: number, rh: number) {
-        this.rects.push({ x: rx, y: ry, w: rw, h: rh });
-        return this;
-      }),
-      setBlendMode: vi.fn().mockReturnThis(),
-      setDepth: vi.fn().mockReturnThis(),
-      destroy: vi.fn(),
-      circles: [] as Array<{ x: number; y: number; r: number }>,
-      rects: [] as Array<{ x: number; y: number; w: number; h: number }>,
-    };
+    mockBulbs = [];
 
     mockScene = {
       scene: {
@@ -245,13 +229,22 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
           return mockSprite;
         }),
         image: vi.fn((_x: number, y: number, key: string) => {
-          if (key === 'vehicle:headlight-beam') return mockBeamImage;
+          if (key === 'vehicle:headlight-beam-soft') return mockBeamImage;
+          if (key === 'light:glow') {
+            const bulb: any = { visible: false, destroy: vi.fn() };
+            for (const name of ['setBlendMode', 'setDepth', 'setScale', 'setAlpha']) bulb[name] = () => bulb;
+            bulb.setVisible = (v: boolean) => Object.assign(bulb, { visible: v });
+            bulb.setTint = (tint: number) => Object.assign(bulb, { tint });
+            bulb.setPosition = (bx: number, by: number) => Object.assign(bulb, { x: bx, y: by });
+            mockBulbs.push(bulb);
+            return bulb;
+          }
           // The shared shadow blob is its own object, not the vehicle.
           if (key === 'vfx:avatar_shadow')
             return { setVisible: vi.fn(), setAlpha: vi.fn(), setScale: vi.fn() };
           return Object.assign(mockVehicleSprite, { y });
         }),
-        graphics: vi.fn(() => mockBulbsGraphics),
+        graphics: vi.fn(() => ({ setDepth: vi.fn() })),
         text: vi.fn(() => ({
           setOrigin: vi.fn().mockReturnThis(),
           destroy: vi.fn(),
@@ -349,33 +342,34 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
       const y = 400;
       const dir = 2; // Facing Right (angle = 0)
 
-      // 1. Car: dual headlights (offset [-8, 8]), scale (1, 1)
+      // 1. Car: dual headlights (offset [-8, 8]), scale (1, 1.05)
       lights.update('car_lamborghini', x, y, dir);
       expect(mockBeamImage.visible).toBe(true);
       expect(mockBeamImage.scaleX).toBe(1);
-      expect(mockBeamImage.scaleY).toBe(1);
+      expect(mockBeamImage.scaleY).toBe(1.05);
+      // From the side one headlight and one tail light show.
+      expect(mockBulbs.filter((b) => b.visible)).toHaveLength(2);
       expect(mockBeamImage.rotation).toBe(0);
-      // Front beam emitter: x + dx * 20 = 300 + 1 * 20 = 320, frontY = y - 10 + dy * 18 = 390
+      // Front beam emitter: x + dx * 20 = 300 + 1 * 20 = 320, just above the road: 392
       expect(mockBeamImage.x).toBe(320);
-      expect(mockBeamImage.y).toBe(390);
+      expect(mockBeamImage.y).toBe(392);
 
       // 2. Switch to Motorcycle: single headlight (offset [0]), scale (1, 0.7)
-      mockBulbsGraphics.circles = [];
       lights.update('motorcycle_ducati', x, y, dir);
       expect(mockBeamImage.visible).toBe(true);
       expect(mockBeamImage.scaleX).toBe(1);
       expect(mockBeamImage.scaleY).toBe(0.7);
 
-      // 3. Switch to Bicycle: single headlight, scale (0.65, 0.7)
+      // 3. Switch to Bicycle: single headlight, scale (0.6, 0.7)
       lights.update('bicycle_sky', x, y, dir);
       expect(mockBeamImage.visible).toBe(true);
-      expect(mockBeamImage.scaleX).toBe(0.65);
+      expect(mockBeamImage.scaleX).toBe(0.6);
       expect(mockBeamImage.scaleY).toBe(0.7);
 
       // 4. Dismount: beam hidden, bulbs cleared
       lights.update('', x, y, dir);
       expect(mockBeamImage.visible).toBe(false);
-      expect(mockBulbsGraphics.clear).toHaveBeenCalled();
+      expect(mockBulbs.some((b) => b.visible)).toBe(false);
     });
 
     it('correctly reorients beam and taillights across all 4 directions', () => {
@@ -384,10 +378,10 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
       const y = 500;
 
       const directions = [
-        { dir: 0, expectedAngle: Math.PI / 2, expectedFrontX: 500, expectedFrontY: 508 }, // Down
-        { dir: 1, expectedAngle: Math.PI, expectedFrontX: 480, expectedFrontY: 490 }, // Left
-        { dir: 2, expectedAngle: 0, expectedFrontX: 520, expectedFrontY: 490 }, // Right
-        { dir: 3, expectedAngle: -Math.PI / 2, expectedFrontX: 500, expectedFrontY: 472 }, // Up
+        { dir: 0, expectedAngle: Math.PI / 2, expectedFrontX: 500, expectedFrontY: 498 }, // Down
+        { dir: 1, expectedAngle: Math.PI, expectedFrontX: 480, expectedFrontY: 492 }, // Left
+        { dir: 2, expectedAngle: 0, expectedFrontX: 520, expectedFrontY: 492 }, // Right
+        { dir: 3, expectedAngle: -Math.PI / 2, expectedFrontX: 500, expectedFrontY: 462 }, // Up
       ];
 
       for (const { dir, expectedAngle, expectedFrontX, expectedFrontY } of directions) {
@@ -411,7 +405,7 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
 
       lights.update('car_ferrari_f40', 300, 300, 2);
       expect(mockBeamImage.visible).toBe(false);
-      expect(mockBulbsGraphics.clear).toHaveBeenCalled();
+      expect(mockBulbs.some((b) => b.visible)).toBe(false);
     });
 
     it('survives rapid switching through all 16 vehicles while lights active without errors', () => {
@@ -424,7 +418,7 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
       }
       lights.destroy();
       expect(mockBeamImage.destroy).toHaveBeenCalled();
-      expect(mockBulbsGraphics.destroy).toHaveBeenCalled();
+      for (const bulb of mockBulbs) expect(bulb.destroy).toHaveBeenCalled();
     });
   });
 

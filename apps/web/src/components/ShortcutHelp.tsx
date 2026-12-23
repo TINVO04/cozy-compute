@@ -24,6 +24,7 @@ export function shortcutsFor(room: string): [string, Keys[]][] {
         [['B'], 'Mở balo'],
         [['F'], 'Cất đồ đang cầm'],
         [['Q'], 'Biểu cảm'],
+        ...(room === 'ocean' ? [] : ([[['P'], 'Giải quyết tại chỗ khi mắc']] as Keys[])),
         [['Enter'], 'Trò chuyện'],
       ],
     ],
@@ -46,6 +47,7 @@ export function shortcutsFor(room: string): [string, Keys[]][] {
       [
         [['J'], 'Đánh, giữ để đánh tiếp'],
         [['K'], 'Đòn mạnh'],
+        [['L'], 'Bí kíp (kiếm cao cấp nhất)'],
         [['X'], 'Thủ thế, thôi thủ thế'],
       ],
     ]);

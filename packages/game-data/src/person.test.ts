@@ -66,7 +66,7 @@ describe('person', () => {
   });
 
   it('knows its moves', () => {
-    expect(isPersonAct('slash1')).toBe(true);
+    expect(isPersonAct('iro1')).toBe(true);
     expect(isPersonAct('constructor')).toBe(false);
     expect(isPersonAct(null)).toBe(false);
   });

@@ -120,7 +120,11 @@ describe('what the body does', () => {
     expect(shown()).toMatchObject({ clip: 'idle', prop: 'back:sword_iron' });
     scene.scene.key = 'ocean';
     av.updateAnim(true);
-    expect(shown()).toMatchObject({ clip: 'sit', prop: '' });
+    expect(shown()).toMatchObject({ clip: 'row', prop: 'paddle' });
+    // An engine wants steering, not paddling.
+    av.setAppearance({ ...av.appearance, boat: 'boat_cutter' });
+    av.updateAnim(true);
+    expect(shown()).toMatchObject({ clip: 'steer', prop: '' });
   });
 
   it('rides a vehicle and drives a tractor seated, hands on the bars', () => {
@@ -140,15 +144,15 @@ describe('what the body does', () => {
     expect(av.weaponSkill(0)).toBeNull();
     expect(shown()).toMatchObject({ clip: 'idle', prop: 'back:sword_iron' });
     av.setCombat(true);
-    expect(shown()).toMatchObject({ clip: 'guard', prop: 'hand:sword_iron' });
+    expect(shown()).toMatchObject({ clip: 'giro', prop: 'hand:sword_iron' });
   });
 
   it('chains sword blows and falls back to fists with empty hands', () => {
     const armed = make({ sword: 'sword_iron' });
     armed.setCombat(true);
-    expect([0, 300, 640].map((t) => armed.attack(t))).toEqual(['slash1', 'slash2', 'slash3']);
-    expect(shown()).toMatchObject({ clip: 'slash3', prop: 'hand:sword_iron' });
-    expect(armed.weaponSkill(1300)).toBe('slash4');
+    expect([0, 450, 900].map((t) => armed.attack(t))).toEqual(['iro1', 'iro2', 'iro3']);
+    expect(shown()).toMatchObject({ clip: 'iro3', prop: 'hand:sword_iron' });
+    expect(armed.weaponSkill(1600)).toBe('iro4');
     const bare = make();
     bare.setCombat(true);
     expect([0, 300, 640].map((t) => bare.attack(t))).toEqual(['jab', 'cross', 'hook']);
@@ -170,31 +174,31 @@ describe('what the body does', () => {
   it('keeps a press made in the middle of a blow for when that blow is over', () => {
     const av = make({ sword: 'sword_iron' });
     av.setCombat(true);
-    expect(av.attack(0)).toBe('slash1');
+    expect(av.attack(0)).toBe('iro1');
     expect(av.weaponSkill(100)).toBeNull();
-    expect(shown().clip).toBe('slash1');
+    expect(shown().clip).toBe('iro1');
     expect(av.dueBlow(200, true)).toBeNull();
-    expect(av.dueBlow(300, false)).toBe('heavy');
-    expect(av.weaponSkill(300)).toBe('slash4');
-    expect(av.dueBlow(1000, false)).toBeNull();
-    expect(av.dueBlow(1000, true)).toBe('light');
+    expect(av.dueBlow(430, false)).toBe('heavy');
+    expect(av.weaponSkill(430)).toBe('iro4');
+    expect(av.dueBlow(1400, false)).toBeNull();
+    expect(av.dueBlow(1400, true)).toBe('light');
   });
 
   it('counts a blow from when it is first seen, not from when it was asked for', () => {
     const av = make({ sword: 'sword_iron' });
     av.setCombat(true);
     studio.ready = false;
-    expect(av.attack(0)).toBe('slash1');
+    expect(av.attack(0)).toBe('iro1');
     av.update(16, 500);
     expect(av.striking).toBe(true);
     studio.ready = true;
     av.update(16, 600);
     av.update(16, 616);
-    expect(shown().clip).toBe('slash1');
+    expect(shown().clip).toBe('iro1');
     av.update(16, 900);
     expect(av.striking).toBe(true);
-    av.update(16, 1_000);
-    expect(shown().clip).toBe('guard');
+    av.update(16, 1_100);
+    expect(shown().clip).toBe('giro');
   });
 
   it('keeps the guard up while walking, sword still in hand', () => {
@@ -202,7 +206,7 @@ describe('what the body does', () => {
     av.setCombat(true);
     av.moving = true;
     av.updateAnim(true);
-    expect(shown()).toMatchObject({ clip: 'guard_run', prop: 'hand:sword_iron' });
+    expect(shown()).toMatchObject({ clip: 'giro_run', prop: 'hand:sword_iron' });
     av.setAppearance({ ...av.appearance, sword: null });
     expect(shown()).toMatchObject({ clip: 'fists_run', prop: '' });
   });
@@ -211,8 +215,26 @@ describe('what the body does', () => {
     const av = make({ sword: 'sword_iron' }, false);
     studio.asked.length = 0;
     av.setCombat(true);
-    for (const act of ['slash1', 'slash2', 'slash3', 'slash4'])
+    for (const act of ['iro1', 'iro2', 'iro3', 'iro4'])
       expect(studio.asked.some((k) => k.includes(`#hand:sword_iron#${act}@2`))).toBe(true);
+  });
+
+  it('keeps every sword to its own school, and the secret technique to the rarest two', () => {
+    for (const [sword, guard, blows, heavy, secret] of [
+      ['sword_training', 'gtre', 2, 'tre3', null],
+      ['sword_ancient', 'ganc', 4, 'anc5', null],
+      ['sword_flame', 'gfla', 5, 'fla6', 'fla7'],
+      ['sword_frost', 'gfro', 6, 'fro7', 'fro8'],
+    ] as const) {
+      const av = make({ sword });
+      av.setCombat(true);
+      expect(shown()).toMatchObject({ clip: guard, prop: `hand:${sword}` });
+      const chain = Array.from({ length: blows + 1 }, (_, i) => av.attack(i * 900));
+      expect(new Set(chain).size, sword).toBe(blows);
+      expect(chain.at(-1)).toBe(chain[0]);
+      expect(av.weaponSkill(20_000)).toBe(heavy);
+      expect(av.secretBlow(40_000)).toBe(secret);
+    }
   });
 
   it('ignores the stance while riding, sitting in a boat included', () => {
@@ -228,7 +250,7 @@ describe('what the body does', () => {
     const av = make({ sword: 'sword_iron' });
     av.setCombat(true);
     av.setAppearance({ ...av.appearance, sword: 'sword_flame' });
-    expect(shown()).toMatchObject({ clip: 'guard', prop: 'hand:sword_flame' });
+    expect(shown()).toMatchObject({ clip: 'gfla', prop: 'hand:sword_flame' });
     av.setAppearance({ ...av.appearance, sword: null });
     expect(shown()).toMatchObject({ clip: 'fists', prop: '' });
   });
@@ -292,7 +314,7 @@ describe('what the body does', () => {
     expect(shown().clip).toBe('lift');
     av.moving = true;
     av.updateAnim(true);
-    expect(shown().clip).toBe('sit');
+    expect(shown().clip).toBe('row');
   });
 
   it('carries sword and rod together, and draws only the sword', () => {

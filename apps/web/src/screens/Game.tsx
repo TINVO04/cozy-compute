@@ -87,6 +87,7 @@ import { Sidebar } from './Sidebar';
 import { Brand } from './Brand';
 import { CaveHud } from './panels/CaveHud';
 import { PoopMeter } from './hud/PoopMeter';
+import { PoopSplash } from './hud/PoopSplash';
 import { DNTU_HORROR_ROUTE, DNTU_TOUR_ROUTE, VIETPRODEV_TOUR_ROUTE } from '../tour/tour-bridge';
 import { FightBar } from '../components/FightBar';
 import { ShortcutHelp } from '../components/ShortcutHelp';
@@ -275,6 +276,7 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
         <main className="world" aria-label={room.label}>
           <GameCanvas />
           {!isHorror ? <PoopMeter /> : null}
+          {!isHorror ? <PoopSplash /> : null}
           {isHorror ? (
             <Suspense
               fallback={
@@ -1096,7 +1098,7 @@ function WorldHud({
 
       <div className="hud-bottom">
         {delivery ? <DeliveryHud /> : null}
-        <FightBar />
+        <FightBar sword={me.appearance.sword} />
         {action && !activity && !panel && !activeDialogue && !(delivery && !deliveringHere) ? (
           <div className="prompt" role="status">
             <div className="prompt-main">

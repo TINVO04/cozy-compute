@@ -4,7 +4,15 @@
  * One sheet holds one clip in the four facings. Sheets are drawn a few frames at a time so the game never
  * stalls, shared by everything that shows the same look, and dropped when nobody uses them any more.
  */
-import { PERSON_COLORS, personKey, type PersonLook } from '@cozy/game-data';
+import {
+  PERSON_COLORS,
+  personKey,
+  SWORD_ACTS,
+  SWORD_GUARDS,
+  type PersonLook,
+  type SwordAct,
+  type SwordGuard,
+} from '@cozy/game-data';
 import type Phaser from 'phaser';
 import type * as THREE from 'three';
 import type * as Anime from './anime3d';
@@ -27,6 +35,8 @@ interface Frame {
 const BODY: Frame = { w: 78, h: 98, ground: 89 };
 /** Room for a drawn blade or a rod. */
 const REACH: Frame = { w: 166, h: 160, ground: 117 };
+/** And for one raised by somebody in the air. */
+const LEAP: Frame = { w: 176, h: 186, ground: 146 };
 
 export interface ClipSheet {
   frame: Frame;
@@ -38,7 +48,65 @@ export interface ClipSheet {
   /** The pose a one-shot starts from, so hair and skirt are already hanging right. */
   from?: AnimeClip;
 }
+/** Seconds each blow takes, in step with `tools/anime3d/sword.py`. */
+const BLOW_SECONDS: Record<SwordAct, number> = {
+  tre1: 0.46,
+  tre2: 0.46,
+  tre3: 0.68,
+  iro1: 0.42,
+  iro2: 0.42,
+  iro3: 0.56,
+  iro4: 0.84,
+  cry1: 0.44,
+  cry2: 0.44,
+  cry3: 0.6,
+  cry4: 0.54,
+  cry5: 0.92,
+  anc1: 0.6,
+  anc2: 0.6,
+  anc3: 0.66,
+  anc4: 0.82,
+  anc5: 1.16,
+  fla1: 0.44,
+  fla2: 0.44,
+  fla3: 0.62,
+  fla4: 0.5,
+  fla5: 0.88,
+  fla6: 1.04,
+  fla7: 2.4,
+  fro1: 0.42,
+  fro2: 0.6,
+  fro3: 0.44,
+  fro4: 0.7,
+  fro5: 0.54,
+  fro6: 0.8,
+  fro7: 1.1,
+  fro8: 2.7,
+};
+/** A quick blow needs every picture; a long one has moments to spare. */
+const blowSheet = (act: SwordAct): ClipSheet => {
+  const seconds = BLOW_SECONDS[act];
+  return {
+    frame: seconds > 1.5 ? LEAP : REACH,
+    count: seconds > 1.5 ? 22 : Math.round(seconds * 20) + 1,
+    seconds,
+    loop: false,
+    from: `g${act.slice(0, 3)}` as SwordGuard,
+  };
+};
+const each = <K extends string>(names: readonly K[], sheet: (name: K) => ClipSheet) =>
+  Object.fromEntries(names.map((name) => [name, sheet(name)])) as Record<K, ClipSheet>;
 export const CLIP_SHEETS: Record<Exclude<AnimeClip, 'water' | 'chop'>, ClipSheet> = {
+  ...each(SWORD_ACTS, blowSheet),
+  ...each(SWORD_GUARDS, () => ({ frame: REACH, count: 6, seconds: 1.8, loop: true })),
+  ...each(
+    SWORD_GUARDS.map((g) => `${g}_walk` as const),
+    () => ({ frame: REACH, count: 8, seconds: 0.72, loop: true }),
+  ),
+  ...each(
+    SWORD_GUARDS.map((g) => `${g}_run` as const),
+    () => ({ frame: REACH, count: 8, seconds: 0.54, loop: true }),
+  ),
   idle: { frame: BODY, count: 6, seconds: 2.5, loop: true },
   walk: { frame: BODY, count: 8, seconds: 0.72, loop: true },
   run: { frame: BODY, count: 8, seconds: 0.54, loop: true },
@@ -46,21 +114,16 @@ export const CLIP_SHEETS: Record<Exclude<AnimeClip, 'water' | 'chop'>, ClipSheet
   ground: { frame: BODY, count: 4, seconds: 2.5, loop: true },
   squat: { frame: BODY, count: 4, seconds: 1.2, loop: true },
   ride: { frame: BODY, count: 1, seconds: 1, loop: true },
+  row: { frame: REACH, count: 12, seconds: 1.15, loop: true },
+  steer: { frame: BODY, count: 4, seconds: 2.6, loop: true },
   lift: { frame: { ...BODY, h: 117, ground: 108 }, count: 4, seconds: 2, loop: true },
   lift_walk: { frame: { ...BODY, h: 117, ground: 108 }, count: 8, seconds: 0.72, loop: true },
   lift_run: { frame: { ...BODY, h: 117, ground: 108 }, count: 8, seconds: 0.54, loop: true },
   talk: { frame: BODY, count: 8, seconds: 2.9, loop: true },
   cheer: { frame: { ...BODY, w: 98, h: 112, ground: 103 }, count: 10, seconds: 1, loop: true },
-  guard: { frame: REACH, count: 6, seconds: 1.7, loop: true },
-  guard_walk: { frame: REACH, count: 8, seconds: 0.72, loop: true },
-  guard_run: { frame: REACH, count: 8, seconds: 0.54, loop: true },
   fists: { frame: BODY, count: 6, seconds: 1.6, loop: true },
   fists_walk: { frame: BODY, count: 8, seconds: 0.72, loop: true },
   fists_run: { frame: BODY, count: 8, seconds: 0.54, loop: true },
-  slash1: { frame: REACH, count: 8, seconds: 0.36, loop: false, from: 'guard' },
-  slash2: { frame: REACH, count: 8, seconds: 0.4, loop: false, from: 'guard' },
-  slash3: { frame: REACH, count: 10, seconds: 0.54, loop: false, from: 'guard' },
-  slash4: { frame: REACH, count: 12, seconds: 0.72, loop: false, from: 'guard' },
   jab: { frame: REACH, count: 7, seconds: 0.34, loop: false, from: 'fists' },
   cross: { frame: REACH, count: 7, seconds: 0.38, loop: false, from: 'fists' },
   hook: { frame: REACH, count: 7, seconds: 0.36, loop: false, from: 'fists' },
@@ -115,8 +178,10 @@ export interface Sheet {
   cell: { x: number; y: number; w: number; h: number };
   res: number;
   ready: boolean;
-  /** Rod tip per facing and picture, from the sprite's anchor in world pixels. */
+  /** Rod tip or sword point per facing and picture, from the sprite's anchor in world pixels. */
   tips: { x: number; y: number }[][];
+  /** Where the blade's edge begins, for a drawn sword. */
+  roots: { x: number; y: number }[][];
   whenReady: Promise<boolean>;
 }
 
@@ -151,6 +216,7 @@ const EDGE = [42, 30, 48] as const;
 const TONE = 12;
 /** People kept loaded: about 5 MB each. */
 const MAX_PEOPLE = 16;
+const MAX_THINGS = 24;
 /** Pictures per row, so no sheet grows wider than an old phone can hold. */
 const COLUMNS = 8;
 
@@ -180,6 +246,7 @@ export function requestSheet(
     res,
     ready: false,
     tips: [],
+    roots: [],
     whenReady: new Promise((resolve) => (done = resolve)),
   };
   sheets.set(key, sheet);
@@ -242,6 +309,7 @@ class Studio {
   private readonly scene: THREE.Scene;
   /** The last people drawn, kept posed and ready for their next clip. */
   private readonly people = new Map<string, Anime3D>();
+  private readonly things = new Map<string, THREE.Object3D>();
 
   constructor(
     private readonly T: typeof THREE,
@@ -288,17 +356,32 @@ class Studio {
     return p;
   }
 
+  /** Things to carry are kept: building one anew makes the graphics card prepare its paint again, which stops the game. */
+  private prop(prop: PersonProp): THREE.Object3D {
+    const key = propKey([prop]);
+    const thing = this.things.get(key) ?? this.props.buildProp(prop);
+    this.things.delete(key);
+    this.things.set(key, thing);
+    while (this.things.size > MAX_THINGS) {
+      const [old, gone] = this.things.entries().next().value!;
+      this.things.delete(old);
+      this.props.disposeProp(gone);
+    }
+    return thing;
+  }
+
   async draw({ sheet, look, props }: Job): Promise<void> {
     const { frame, count, loop, from } = CLIP_SHEETS[sheet.clip];
     const { res } = sheet;
     const p = await this.person(look);
     const things = props.map((prop) => ({
       prop,
-      thing: this.props.buildProp(prop),
+      thing: this.prop(prop),
       where: prop.held ? ('hand' as const) : prop.kind === 'rod' ? ('sling' as const) : ('back' as const),
     }));
-    const held = things.find(({ prop }) => prop.kind === 'rod' && prop.held)?.thing;
+    const held = things.find(({ prop }) => prop.held)?.thing;
     const rod = held instanceof this.props.Rod ? held : null;
+    const sword = held instanceof this.props.Sword ? held : null;
     p.carry(things);
     this.scene.add(p.root);
     try {
@@ -330,6 +413,14 @@ class Studio {
       p.play(sheet.clip, 0);
       p.step(0);
       sheet.tips = [[], [], [], []];
+      sheet.roots = [[], [], [], []];
+      const seen = (o: THREE.Object3D) => {
+        o.getWorldPosition(tip).project(camera);
+        return {
+          x: (tip.x * frame.w) / 2,
+          y: ((1 - tip.y) * frame.h) / 2 - (frame.ground - PERSON_ANCHOR),
+        };
+      };
       const tip = new this.T.Vector3();
       const turned = new this.T.Quaternion();
       const gap = loop ? long / count : (long * 0.995) / Math.max(1, count - 1);
@@ -356,12 +447,10 @@ class Studio {
           this.renderer.setViewport(...at, bigW, bigH);
           this.renderer.setScissor(...at, bigW, bigH);
           this.renderer.render(this.scene, camera);
-          if (rod) {
-            rod.tip.getWorldPosition(tip).project(camera);
-            sheet.tips[dir]!.push({
-              x: (tip.x * frame.w) / 2,
-              y: ((1 - tip.y) * frame.h) / 2 - (frame.ground - PERSON_ANCHOR),
-            });
+          if (rod) sheet.tips[dir]!.push(seen(rod.tip));
+          if (sword) {
+            sheet.tips[dir]!.push(seen(sword.tip));
+            sheet.roots[dir]!.push(seen(sword.root));
           }
         });
         p.root.rotation.y = 0;
@@ -392,7 +481,6 @@ class Studio {
     } finally {
       p.root.removeFromParent();
       p.carry([]);
-      for (const { thing } of things) this.props.disposeProp(thing);
     }
   }
 
@@ -441,9 +529,21 @@ export function shrink(
   h: number,
   k: number,
 ): void {
+  // Most of a picture is empty; whole dots at a time tell where.
+  const dots = new Uint32Array(big.buffer, big.byteOffset, big.byteLength >> 2);
+  const { data, width } = page;
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      let [r, g, b, a] = [0, 0, 0, 0];
+      let any = 0;
+      for (let v = 0; v < k; v++) {
+        const row = (from.y + (h - y) * k - 1 - v) * from.width + from.x + x * k;
+        for (let u = 0; u < k; u++) any |= dots[row + u]!;
+      }
+      if (!any) continue;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
       for (let v = 0; v < k; v++) {
         let at = ((from.y + (h - y) * k - 1 - v) * from.width + from.x + x * k) * 4;
         for (let u = 0; u < k; u++, at += 4) {
@@ -454,11 +554,11 @@ export function shrink(
         }
       }
       if (!a) continue;
-      const at = ((to.y + y) * page.width + to.x + x) * 4;
-      page.data[at] = (r * 255) / a;
-      page.data[at + 1] = (g * 255) / a;
-      page.data[at + 2] = (b * 255) / a;
-      page.data[at + 3] = a / (k * k);
+      const at = ((to.y + y) * width + to.x + x) * 4;
+      data[at] = (r * 255) / a;
+      data[at + 1] = (g * 255) / a;
+      data[at + 2] = (b * 255) / a;
+      data[at + 3] = a / (k * k);
     }
 }
 
@@ -478,19 +578,23 @@ export function toPixelArt({ data: d, width, height }: ImageData, w: number, h: 
       d[at + k] = Math.round(strong / TONE) * TONE;
     }
   }
+  // Only the empty dots next to a filled one matter, so walk the filled ones. Neighbours count only inside the same
+  // picture.
+  const ink = (i: number) => {
+    if (solid[i]) return;
+    d[i * 4] = EDGE[0];
+    d[i * 4 + 1] = EDGE[1];
+    d[i * 4 + 2] = EDGE[2];
+    d[i * 4 + 3] = 255;
+  };
   for (let i = 0; i < solid.length; i++) {
-    if (solid[i]) continue;
-    const [x, y] = [i % width, Math.floor(i / width)];
-    // Neighbours count only inside the same picture.
-    if (
-      (x % w > 0 && solid[i - 1]) ||
-      (x % w < w - 1 && solid[i + 1]) ||
-      (y % h > 0 && solid[i - width]) ||
-      (y % h < h - 1 && solid[i + width])
-    ) {
-      [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]] = EDGE;
-      d[i * 4 + 3] = 255;
-    }
+    if (!solid[i]) continue;
+    const x = (i % width) % w;
+    const y = Math.floor(i / width) % h;
+    if (x > 0) ink(i - 1);
+    if (x < w - 1) ink(i + 1);
+    if (y > 0) ink(i - width);
+    if (y < h - 1) ink(i + width);
   }
 }
 
@@ -499,15 +603,20 @@ function cut(page: ImageData, sheet: Sheet, frame: Frame, pictures: number, rows
   const { canvas, res } = sheet;
   const [w, h] = [frame.w * res, frame.h * res];
   let [x0, y0, x1, y1] = [w, h, -1, -1];
-  for (let y = 0; y < page.height; y++)
-    for (let x = 0; x < page.width; x++) {
-      if (!page.data[(y * page.width + x) * 4 + 3]) continue;
-      const [u, v] = [x % w, y % h];
+  const { width, height } = page;
+  const dots = new Uint32Array(page.data.buffer, page.data.byteOffset, width * height);
+  for (let y = 0; y < height; y++) {
+    const v = y % h;
+    for (let i = y * width, x = 0; x < width; i++, x++) {
+      // The highest byte is the opacity.
+      if (dots[i]! >>> 24 === 0) continue;
+      const u = x % w;
       if (u < x0) x0 = u;
       if (u > x1) x1 = u;
       if (v < y0) y0 = v;
       if (v > y1) y1 = v;
     }
+  }
   if (x1 < 0) return;
   // Two spare pixels all round, so smooth scaling never picks up a neighbour.
   const x = Math.max(0, Math.floor(x0 / res) - 2);

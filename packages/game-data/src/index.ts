@@ -4,6 +4,7 @@ export * from './movement.js';
 export * from './items.js';
 export * from './appearance.js';
 export * from './person.js';
+export * from './sword-styles.js';
 export * from './vehicles.js';
 export * from './activities.js';
 export * from './fishing.js';

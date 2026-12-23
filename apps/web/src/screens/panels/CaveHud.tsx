@@ -672,7 +672,7 @@ export function CaveHud() {
         <div className="cave-weapon-strip">
           <div className="cave-weapon-thumb" style={{ borderColor: hexColor(weapon.color) }}>
             <img
-              src={swordIcon(weapon.swordItemId, 2)}
+              src={swordIcon(weapon.swordItemId)}
               alt={weapon.name}
               className="pixel"
               width={26}
@@ -1681,7 +1681,7 @@ export function CaveShop({
                     className={`sdv-tile ${isEquipped ? 'is-equipped' : isOwned ? 'is-owned' : ''}`}
                   >
                     <div className={`sdv-slot is-sm r-${w.rarity}`}>
-                      <img src={swordIcon(w.swordItemId, 3)} alt={w.name} className="pixel" />
+                      <img src={swordIcon(w.swordItemId)} alt={w.name} className="pixel" />
                     </div>
                     <div className="sdv-tile-body">
                       <div className="sdv-row-title">
@@ -2072,7 +2072,7 @@ export function CaveShop({
                   <div className="cave-weapon-card-top">
                     <div className="cave-weapon-art" style={{ borderColor: hexColor(w.color) }}>
                       <img
-                        src={swordIcon(w.swordItemId, 3)}
+                        src={swordIcon(w.swordItemId)}
                         alt={w.name}
                         className="pixel"
                         width={42}

@@ -44,7 +44,9 @@ python tools/anime3d/motion.py <library 1 .glb> <library 2 .glb> <dir>/gait <fol
 
 Walk and run differ for women and men (`walk@nu`, `walk@nam`). The women's sitting pose, knees together and hands on
 the lap, is drawn in `sit_closed`. Standing (`idle_pose`) and the men's cross-legged seat (`crossed_pose`) are drawn
-too. So is everything with a rod (`fish_*`) and both guards (`guard` with a sword, `fists` without). How far the rod bends in
+too. So is everything with a rod (`fish_*`), the bare-handed guard (`fists`), paddling and steering a boat (`row`,
+`steer`), and all sword play: `sword.py` holds the guard and the blows of each sword as key poses, and
+`packages/game-data/src/sword-styles.ts` says which sword does what. How far the rod bends in
 each clip is set by `rodBend` in `apps/web/src/art/person-sheet.ts`.
 
 ## Sources

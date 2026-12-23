@@ -1,6 +1,6 @@
-import { Car, Hand, Minus, Plus, Smile, Sword, Tractor } from 'lucide-react';
+import { Car, Hand, Minus, Plus, Smile, Sparkles, Sword, Tractor } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { vehicleById } from '@cozy/game-data';
+import { swordStyle, vehicleById } from '@cozy/game-data';
 import type { Me } from '../../lib/api';
 import { net } from '../../game/net';
 import { strikeNow } from '../../game/scenes';
@@ -8,6 +8,7 @@ import { triggerHaptic, useDevice } from '../../lib/device';
 import { getActiveFarmTool, useFarmUi, type FarmNearbyTarget } from '../../lib/farm-store';
 import { play } from '../../lib/sound';
 import { isFarmRoomKind, useUi } from '../../lib/store';
+import { useSecretWait } from '../FightBar';
 import { VirtualJoystick } from './VirtualJoystick';
 
 const QUICK_EMOTES: readonly [string, string, string][] = [
@@ -76,6 +77,7 @@ export default function MobileWorldControls({ me }: { me: Me }) {
   const farmPinnedSlots = useFarmUi((s) => s.pinnedSlots);
   const farmActiveFert = useFarmUi((s) => s.activeFertilizerId);
   const [emoteOpen, setEmoteOpen] = useState(false);
+  const secretWait = useSecretWait();
 
   useEffect(() => {
     if (panel || activity || activeDialogue || openModalCount > 0) {
@@ -251,6 +253,22 @@ export default function MobileWorldControls({ me }: { me: Me }) {
               >
                 <Sword size={18} />
                 <span>Đánh</span>
+              </button>
+            ) : null}
+
+            {!tractorDriving && !isCombatRoom && swordStyle(me.appearance.sword)?.secret ? (
+              <button
+                type="button"
+                className="mobile-touch-btn mobile-touch-btn--round"
+                aria-label={`Bí kíp ${swordStyle(me.appearance.sword)!.secret!.name}`}
+                disabled={secretWait > 0}
+                onClick={() => {
+                  triggerHaptic(30);
+                  strikeNow('secret');
+                }}
+              >
+                <Sparkles size={18} />
+                <span>{secretWait ? `${secretWait}s` : 'Bí kíp'}</span>
               </button>
             ) : null}
 

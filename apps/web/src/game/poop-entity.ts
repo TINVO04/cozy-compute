@@ -2,6 +2,7 @@ import {
   MAX_POOP_SKIDS_PER_SCENE,
   POOP_CLEAN_CLUSTER_RADIUS_PX,
   POOP_CLEAN_RADIUS_PX,
+  POOP_MESS_FADE_MS,
   withinCleanRange,
 } from '@cozy/game-data';
 import type Phaser from 'phaser';
@@ -30,6 +31,8 @@ export interface PoopRecord {
   readonly y: number;
   readonly rotation: number;
   readonly createdAt: number;
+  /** Set on what a bang threw about; anything else stays until it is cleaned. */
+  readonly expiresAt?: number;
 }
 
 export interface SpawnPoopInput {
@@ -39,6 +42,7 @@ export interface SpawnPoopInput {
   kind?: PoopKind;
   rotation?: number;
   now?: number;
+  lastsMs?: number;
 }
 
 let poopSeq = 0;
@@ -61,6 +65,7 @@ export class PoopRegistry {
   private readonly records = new Map<string, PoopRecord>();
 
   spawn(input: SpawnPoopInput): PoopRecord {
+    const createdAt = input.now ?? Date.now();
     const record: PoopRecord = {
       id: nextPoopId(),
       sceneKey: input.sceneKey,
@@ -68,7 +73,8 @@ export class PoopRegistry {
       x: round1(input.x),
       y: round1(input.y),
       rotation: Number.isFinite(input.rotation) ? input.rotation! : 0,
-      createdAt: input.now ?? Date.now(),
+      createdAt,
+      ...(input.lastsMs ? { expiresAt: createdAt + input.lastsMs } : {}),
     };
     this.records.set(record.id, record);
     if (record.kind === 'skid') this.trimSkids(record.sceneKey);
@@ -144,6 +150,15 @@ export class PoopRegistry {
     return excess.length;
   }
 
+  /** Drops what has had its time. */
+  expire(now: number): number {
+    let removed = 0;
+    for (const record of this.records.values())
+      if (record.expiresAt !== undefined && record.expiresAt <= now && this.records.delete(record.id))
+        removed++;
+    return removed;
+  }
+
   clearScene(sceneKey: string): number {
     let removed = 0;
     for (const record of [...this.records.values()]) {
@@ -210,6 +225,23 @@ export class PoopWorld {
     if (record.rotation) sprite.setRotation(record.rotation);
     if (record.kind === 'skid') sprite.setAlpha(0.92);
     return sprite;
+  }
+
+  /** One lump of a bang coming down; it goes away by itself. */
+  splatter(x: number, y: number, pile: boolean, lastsMs: number): void {
+    const kind = pile ? 'pile' : 'skid';
+    this.registry.spawn({ sceneKey: this.sceneKey, kind, x, y, rotation: pile ? 0 : x % 3, lastsMs });
+    this.sync();
+  }
+
+  /** Lets the mess of a bang fade and go. */
+  update(now = Date.now()): void {
+    if (this.registry.expire(now)) this.sync();
+    for (const [id, sprite] of this.sprites) {
+      const end = this.registry.get(id)?.expiresAt;
+      if (end !== undefined && end - now < POOP_MESS_FADE_MS)
+        sprite.setAlpha(Math.max(0, (end - now) / POOP_MESS_FADE_MS));
+    }
   }
 
   /** Completing the crouched channel drops a permanent pile at the player's feet. */

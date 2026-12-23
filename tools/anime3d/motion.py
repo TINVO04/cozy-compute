@@ -6,12 +6,12 @@ Clips named `walk@nu` and `walk@nam` differ per build; the rest are shared.
 """
 import json, struct, sys
 import numpy as np
+import sword
 
 FPS = 24
 # our name: (library, clip). Walk and run come from gait-motion-lab, the women's sitting pose is drawn below.
 CLIPS = {
     'sit': (1, 'Sitting_Idle_Loop'), 'cheer': (1, 'Dance_Loop'),
-    'slash1': (2, 'Sword_Regular_A'), 'slash2': (2, 'Sword_Regular_B'), 'slash3': (1, 'Sword_Attack'), 'slash4': (2, 'OverhandThrow'),
     'jab': (1, 'Punch_Jab'), 'cross': (1, 'Punch_Cross'), 'hook': (2, 'Melee_Hook'), 'smash': (2, 'OverhandThrow'),
     'water': (2, 'Farm_Watering'), 'chop': (2, 'TreeChopping_Loop'), 'talk': (1, 'Idle_Talking_Loop'),
 }
@@ -267,12 +267,6 @@ def miss_pose(rig, q, t):
     k = ease(min(1, t / .22)); s = ease(np.clip((t - .42) / .5, 0, 1)); move = pulled(rig, q, (-.08 - .24 * k) * (1 - s) + .12 * s, (.9 + .85 * k) * (1 - s) + .30 * s, -.3 * (1 - s), .10 * k * (1 - s) - .06 * s); q['head'] = turn_about('x', -.15 * k * (1 - s) + .38 * s); return move
 
 
-def guard_pose(rig, q, t):
-    """Sword guard: upright, both hands on the grip before the belly, the point towards whoever is ahead."""
-    w = wave(t); move = standing(rig, q, .36, .20, .03 + .005 * w, .04); q['chest'] = turn_about('y', -.12); q['head'] = mul(turn_about('y', .1), turn_about('x', -.03))
-    hold_rod(rig, q, move, [-1, 1 + .03 * w, .9], [-.10, rig.at['chest'][1] - .10 + .006 * w, .23], .10); return move
-
-
 def fists_pose(punch):
     """Bare-handed guard: the stance the punches start from, straighter and with the fists below the chin, so the face shows."""
     _, moves, start = punch; first = {b: v[0] for b, v in start.items()}
@@ -380,6 +374,34 @@ def chair_pose(base):
     return pose
 
 
+def aboard(rig, q, base, build, t):
+    """Seated in a boat, facing the bow; she keeps her knees together."""
+    move = np.array([0, base, 0]); near, slant = (.05, .02) if build == 'nu' else (.10, .03)
+    for side, s in (('left', 1), ('right', -1)): rig.leg(q, move, side, [s * near - rig.at[side + 'UpperLeg'][0] * (build == 'nu'), -.02, 1], [-s * slant, -1, -.06], turn_about('y', s * .1))
+    return move
+
+
+def row_pose(base, build):
+    """One stroke of a single paddle on the right: in ahead, drawn back past the hip, lifted and brought forward again."""
+    def pose(rig, q, t):
+        fore, lift = np.cos(2 * np.pi * t), max(0., -np.sin(2 * np.pi * t)); move = aboard(rig, q, base, build, t); size = np.linalg.norm(rig.at['rightHand'] - rig.at['rightUpperArm']) / .468
+        q['spine'] = mul(turn_about('y', .10 * fore), turn_about('x', .07 + .07 * fore)); q['chest'] = mul(turn_about('y', .16 * fore), turn_about('x', .05 * fore)); q['head'] = mul(turn_about('y', -.2 * fore), turn_about('x', -.08 - .08 * fore)); fist(q)
+        up = np.array([.52 + .2 * lift, .82, -.30 * fore]); up = up / np.linalg.norm(up); high = rig.at['rightUpperArm'][1] + base * rig.high
+        rig.reach(q, move, 'right', np.array([-.38, -.42 + .13 * lift, .15 + .20 * fore]) * size + [0, high, 0], [-1, -.6, -.4], up, [.1, -.3, 1]); _, P = rig.world(q, move); rig.reach(q, move, 'left', P['rightHand'] + up * .40 * size, [1, -.4, -.4], up, [-.5, -.1, 1])
+        return move
+    return pose
+
+
+def steer_pose(base, build):
+    """Both hands on a wheel, correcting a little."""
+    def pose(rig, q, t):
+        w = wave(t); move = aboard(rig, q, base, build, t); size = np.linalg.norm(rig.at['rightHand'] - rig.at['rightUpperArm']) / .468; high = rig.at['rightUpperArm'][1] + base * rig.high
+        q['spine'] = turn_about('x', .05); q['chest'] = turn_about('x', -.03 - .01 * w); q['head'] = turn_about('x', -.06); fist(q)
+        for side, s in (('left', 1), ('right', -1)): rig.reach(q, move, side, np.array([s * .15, -.25 + s * .03 * w, .36]) * size + [0, high, 0], [s * .8, -1, -.3], [-s * .25, 1, .2], [-s * .2, -.2, 1])
+        return move
+    return pose
+
+
 def settle(name, q, move):
     """The library was acted by a broad-shouldered dummy with clenched fists. Calm clips get closer feet and open hands."""
     legs, arms, hands = {'talk': (.17, 0, .6), 'cheer': (.08, 0, .6), 'water': (.08, 0, 0), 'sit': (.04, 0, 1)}.get(name, (0, 0, 0)); n = len(move); soft = relaxed(n)
@@ -388,10 +410,23 @@ def settle(name, q, move):
     for b in FINGERS: q[b] = mix(q[b], soft[b], hands)
 
 
+def packed(long, move, q):
+    """A clip as whole numbers at the common speed; a bone that hardly moves is kept once."""
+    n = round(long * FPS) + 1; old, new = np.linspace(0, 1, len(move)), np.linspace(0, 1, n); tracks = {}
+    for b, v in q.items():
+        v = v.copy()
+        for i in range(1, len(v)):
+            if v[i] @ v[i - 1] < 0: v[i] = -v[i]
+        v = np.stack([np.interp(new, old, v[:, k]) for k in range(4)], 1); v /= np.linalg.norm(v, axis=1, keepdims=True); v = np.round(v * 1e4).astype(int)
+        tracks[b] = v[0].tolist() if np.ptp(v, 0).max() < 3 else v.reshape(-1).tolist()
+    move = np.stack([np.interp(new, old, move[:, k]) for k in range(3)], 1)
+    return {'seconds': round(long, 4), 'frames': n, 'hips': np.round(move * 1e4).astype(int).reshape(-1).tolist(), 'bones': tracks}
+
+
 def main(one, two, gaits, bodies, out):
     libs = {1: Library(one), 2: Library(two)}; clips = {}
     for name, (lib, clip) in CLIPS.items():
-        L = libs[lib]; ids = {b: L.id[(a, c)[lib - 1]] for b, _, a, c in BONES}; long = L.length(clip) * (.72 if name == 'slash3' else 1);  # its tail is the actor's own guard, not ours
+        L = libs[lib]; ids = {b: L.id[(a, c)[lib - 1]] for b, _, a, c in BONES}; long = L.length(clip)
         n = round(long * FPS) + 1
         R, P = L.pose(clip, np.linspace(0, long, n)); hip = ids['hips']; world = {b: mul(R[i], np.repeat(inv(L.rest[i]), n, 0)) for b, i in ids.items()}
         q = {b: mul(inv(world[p]), world[b]) if p else world[b] for b, p in PARENT.items()}; move = (P[hip] - L.at[hip]) / L.at[hip][0, 1]; move[:, 2] = np.clip(move[:, 2], -.5, .16) if name not in ('sit',) else move[:, 2]; settle(name, q, move); clips[name] = [long, move, q]
@@ -402,22 +437,15 @@ def main(one, two, gaits, bodies, out):
             rig = Rig(f'{bodies}/than-{build}.vrm'); long, move, q = gait(f'{gaits}-{build}/{code}_{name}.bvh'); clips[f'{name}@{build}'] = [long, move * rig.at['leftUpperLeg'][1] / rig.high, q]
         rig = Rig(f'{bodies}/than-{build}.vrm')
         for name, clip in {
+            'row': drawn(rig, 1.15, row_pose(base, build)), 'steer': drawn(rig, 2.6, steer_pose(base, build)),
             'fish_ready': drawn(rig, 2, rod_pose(up=.95)), 'fish_cast': drawn(rig, 1, cast_pose), 'fish_hold': drawn(rig, 2, rod_pose()), 'fish_nibble': drawn(rig, .5, nibble_pose),
             'fish_fight': drawn(rig, .9, rod_pose(-.16, 1.5, .10, -.22)), 'fish_reel': drawn(rig, .6, rod_pose(-.10, 1.2, .03, -.16, .075)),
-            'fish_bite': drawn(rig, .6, bite_pose), 'fish_strike': drawn(rig, .5, strike_pose), 'fish_land': drawn(rig, .7, land_pose), 'fish_miss': drawn(rig, 1, miss_pose), 'fists': drawn(rig, 1.6, fists_pose(clips['jab'])), 'guard': drawn(rig, 1.7, guard_pose),
+            'fish_bite': drawn(rig, .6, bite_pose), 'fish_strike': drawn(rig, .5, strike_pose), 'fish_land': drawn(rig, .7, land_pose), 'fish_miss': drawn(rig, 1, miss_pose), 'fists': drawn(rig, 1.6, fists_pose(clips['jab'])),
             'lift': drawn(rig, 2, lift_pose), 'idle': drawn(rig, 2.5, idle_pose(.055, .10, .03) if build == 'nu' else idle_pose(.095, .05, .13)), 'ground': drawn(rig, 2.5, ground_pose(.10) if build == 'nu' else crossed_pose), 'squat': drawn(rig, 1.2, squat_pose if build == 'nam' else lambda *a: squat_pose(*a, (.02, .38, 1.), (.02, -1, -.42))), 'ride': drawn(rig, .25, ride_pose((-.07, -.16, 1), (.05, -1, -.22)) if build == 'nu' else ride_pose((.30, -.42, 1), (-.10, -1, -.40))),
         }.items(): clips[f'{name}@{build}'] = clip
+    clips.update(sword.clips(sys.modules[__name__], Rig(f'{bodies}/than-nam.vrm')))  # one body's blows fit both
     result = {}
-    for name, (long, move, q) in clips.items():
-        n = round(long * FPS) + 1; old, new = np.linspace(0, 1, len(move)), np.linspace(0, 1, n); tracks = {}
-        for b, v in q.items():
-            v = v.copy()
-            for i in range(1, len(v)):
-                if v[i] @ v[i - 1] < 0: v[i] = -v[i]
-            v = np.stack([np.interp(new, old, v[:, k]) for k in range(4)], 1); v /= np.linalg.norm(v, axis=1, keepdims=True); v = np.round(v * 1e4).astype(int)
-            tracks[b] = v[0].tolist() if np.ptp(v, 0).max() < 3 else v.reshape(-1).tolist()
-        move = np.stack([np.interp(new, old, move[:, k]) for k in range(3)], 1)
-        result[name] = {'seconds': round(long, 4), 'frames': n, 'hips': np.round(move * 1e4).astype(int).reshape(-1).tolist(), 'bones': tracks}; print(f'{name:9} {long:.2f}s {n} frames, hips {move.mean(0).round(3)}')
+    for name, (long, move, q) in clips.items(): result[name] = packed(long, move, q); print(f'{name:9} {long:.2f}s {result[name]["frames"]} frames')
     with open(out, 'w') as f: json.dump(result, f, separators=(',', ':'))
 
 
