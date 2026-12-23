@@ -40,7 +40,7 @@
   gap: 8px;
 }
 .hero-lab-controls [role='group'] span {
-  width: 36px;
+  min-width: 36px;
   font-weight: 600;
 }
 .hero-lab-controls button {
@@ -77,4 +77,8 @@
   .hero-lab {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.hero-lab-controls .hero-lab-swatch[aria-pressed='true'] {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
 }
