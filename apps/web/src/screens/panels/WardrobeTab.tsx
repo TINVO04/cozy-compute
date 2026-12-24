@@ -1,11 +1,19 @@
-import { personKey, personOf, type Appearance, type ClothingSlot } from '@cozy/game-data';
+import {
+  personKey,
+  personOf,
+  soldWear,
+  wearItemId,
+  type Appearance,
+  type ClothingSlot,
+} from '@cozy/game-data';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Backpack, Plus, RotateCcw, Save, Scissors, Shirt, Smile } from 'lucide-react';
+import { Ban, Backpack, Plus, RotateCcw, Save, Scissors, Shirt, ShoppingBag, Smile } from 'lucide-react';
 import { useState } from 'react';
 import type { AnimeClip } from '../../art/anime3d';
 import { itemIcon } from '../../art/items';
+import { wornProps } from '../../art/person-prop-key';
 import { setLocalAppearance } from '../../game/scenes';
-import { api, type Me, type ShopItem } from '../../lib/api';
+import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/api';
 import { qk, useRefreshEconomy } from '../../lib/queries';
 import { useUi, type Panel as PanelName } from '../../lib/store';
 import {
@@ -20,6 +28,8 @@ import { PersonStage } from '../../ui/PersonStage';
 import { Button, ErrorState, LoadingState, toastError } from '../../ui/primitives';
 
 const CARRIED: [ClothingSlot, string, PanelName][] = [
+  ['hat', 'Mũ nón', 'shop-fashion'],
+  ['face', 'Kính & mặt', 'shop-fashion'],
   ['sword', 'Kiếm', 'shop-swords'],
   ['rod', 'Cần câu', 'shop-rods'],
   ['back', 'Cánh & hào quang', 'shop-fashion'],
@@ -51,13 +61,25 @@ export function WardrobeTab({ me }: { me: Me }) {
   const near = tab === 'face';
   const changed = personKey(look) !== personKey(saved);
   const dirty = changed || !me.appearance.person;
+  /** What of this look still has to be bought. Anything may be tried on first. */
+  const missing = soldWear(look.wear).flatMap(
+    (id) => shop.data?.find((i) => i.id === wearItemId(id) && !i.owned) ?? [],
+  );
+  const bill = missing.reduce((sum, i) => sum + i.price, 0);
+  const priceOf = (id: string) => shop.data?.find((i) => i.id === wearItemId(id) && !i.owned)?.price ?? null;
 
   const save = useMutation({
-    mutationFn: () =>
-      api<Me>('/me/profile', {
+    mutationFn: async () => {
+      for (const item of missing)
+        await api('/shop/buy', {
+          body: { itemId: item.id, quantity: 1 },
+          idempotencyKey: newIdempotencyKey(),
+        });
+      return api<Me>('/me/profile', {
         method: 'PUT',
         body: { appearance: { ...me.appearance, person: look }, statusText: me.statusText },
-      }),
+      });
+    },
     onSuccess: (data) => {
       qc.setQueryData(qk.me, data);
       setLocalAppearance(data.appearance);
@@ -68,6 +90,8 @@ export function WardrobeTab({ me }: { me: Me }) {
       });
     },
     onError: (err) => toastError(err, 'Không thể lưu nhân vật'),
+    // Something may have been bought even when saving failed.
+    onSettled: () => refresh(),
   });
   const carry = useMutation({
     mutationFn: (v: { slot: ClothingSlot; itemId: string | null }) =>
@@ -128,7 +152,14 @@ export function WardrobeTab({ me }: { me: Me }) {
     <div className="person-room">
       <div className="person-side">
         <div className={near ? 'person-card is-near' : 'person-card'}>
-          <PersonStage look={look} clip={near ? 'idle' : clip} near={near} width={340} height={390} />
+          <PersonStage
+            look={look}
+            clip={near ? 'idle' : clip}
+            near={near}
+            things={near ? [] : wornProps(me.appearance)}
+            width={340}
+            height={390}
+          />
           <div className="person-poses" role="group" aria-label="Xem động tác" hidden={near}>
             {POSES.map(([id, label]) => (
               <button key={id} type="button" aria-pressed={clip === id} onClick={() => setClip(id)}>
@@ -138,9 +169,29 @@ export function WardrobeTab({ me }: { me: Me }) {
           </div>
         </div>
         <div className="person-save">
-          <Button variant="primary" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()}>
-            <Save size={15} /> {dirty ? 'Lưu nhân vật' : 'Đã lưu'}
-          </Button>
+          {missing.length ? (
+            <Button
+              variant="primary"
+              disabled={bill > me.balances.coin}
+              loading={save.isPending}
+              title={missing.map((i) => i.name).join(', ')}
+              onClick={() => save.mutate()}
+            >
+              <ShoppingBag size={15} />{' '}
+              {bill > me.balances.coin
+                ? `Thiếu ${num(bill - me.balances.coin)} Xu`
+                : `Mua & lưu · ${num(bill)} Xu`}
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              disabled={!dirty}
+              loading={save.isPending}
+              onClick={() => save.mutate()}
+            >
+              <Save size={15} /> {dirty ? 'Lưu nhân vật' : 'Đã lưu'}
+            </Button>
+          )}
           <Button variant="secondary" disabled={!changed || save.isPending} onClick={() => setLook(saved)}>
             <RotateCcw size={14} /> Hoàn tác
           </Button>
@@ -154,7 +205,7 @@ export function WardrobeTab({ me }: { me: Me }) {
           ) : tab === 'face' ? (
             <PersonFaceTab look={look} onChange={setLook} />
           ) : tab === 'wear' ? (
-            <PersonWearTab look={look} onChange={setLook} />
+            <PersonWearTab look={look} onChange={setLook} price={priceOf} />
           ) : (
             carried
           )}

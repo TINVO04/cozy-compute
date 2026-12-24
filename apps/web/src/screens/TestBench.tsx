@@ -24,6 +24,8 @@ const HAND: [ClothingSlot, string][] = [
   ['sword', 'Kiếm'],
   ['rod', 'Cần câu'],
   ['back', 'Cánh, hào quang'],
+  ['hat', 'Mũ nón'],
+  ['face', 'Kính & mặt'],
 ];
 const EMOTES = [
   ['wave', 'Vẫy tay'],

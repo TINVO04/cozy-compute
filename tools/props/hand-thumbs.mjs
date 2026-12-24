@@ -1,4 +1,4 @@
-// Photographs swords, rods, wings and auras for their cards: node tools/props/hand-thumbs.mjs <address of a running dev server>
+// Photographs swords, rods, hats, glasses, wings and auras for their cards: node tools/props/hand-thumbs.mjs <address of a running dev server>
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -13,10 +13,11 @@ await page.goto(`${process.argv[2] ?? 'http://127.0.0.1:5173'}/anime3d/motion.js
 const photos = await page.evaluate(async () => {
   const THREE = await import('/@id/three');
   const { Sword, Rod } = await import('/src/art/person-props.ts');
+  const { buildAdorn } = await import('/src/art/adorn.ts');
   const { animeLights } = await import('/src/art/anime3d.ts');
   const { ensureWingTexture } = await import('/src/art/wing-textures.ts');
   const { ensureOrbTexture, ensureFireflyTexture } = await import('/src/art/orb-texture.ts');
-  const { SWORDS, FISHING_RODS } = await import('/@id/@cozy/game-data');
+  const { SWORDS, FISHING_RODS, ITEM_SEEDS } = await import('/@id/@cozy/game-data');
   const SIZE = 168;
   const photos = {};
   const canvas = document.createElement('canvas');
@@ -70,6 +71,17 @@ const photos = await page.evaluate(async () => {
     rod.bend(new THREE.Vector3(0, 0, -1), 0.55);
     rod.scale.set(1.25, 1, 1.25);
     shoot(id, lean(rod, -Math.PI / 2 + 0.55));
+  }
+  for (const { slot, sprite } of ITEM_SEEDS) {
+    if (slot !== 'hat' && slot !== 'face') continue;
+    const thing = buildAdorn(sprite);
+    // Seen a little from above and from the side, as it would lie on a counter.
+    thing.rotation.set(slot === 'hat' ? 0.28 : 0.1, slot === 'hat' ? -0.45 : -0.3, 0);
+    // Everything is photographed at about the size of a sword.
+    if (slot === 'face') thing.scale.setScalar(8);
+    const group = new THREE.Group();
+    group.add(thing);
+    shoot(sprite.split(':')[0], group);
   }
   /** Draws the picture the town uses, without a scene to keep it. */
   const picture = (make) => {

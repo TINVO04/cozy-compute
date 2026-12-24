@@ -28,7 +28,12 @@ import * as activities from '../services/activities.js';
 import * as mythicFish from '../services/mythic-fish.js';
 import * as ai from '../services/ai.js';
 import * as events from '../services/events.js';
-import { completeOnboardingStep, createPlayerRecords, playerSummary } from '../services/players.js';
+import {
+  completeOnboardingStep,
+  createPlayerRecords,
+  ownsClothes,
+  playerSummary,
+} from '../services/players.js';
 import * as shop from '../services/shop.js';
 import * as backpack from '../services/backpack.js';
 import { caveTransaction } from '../services/cave.js';
@@ -419,6 +424,7 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     const appearance = sanitizeAppearance(body.appearance);
     const cleanStatus = sanitizeUserText(body.statusText, { maxLen: 60 });
     await withTx(ctx.db, async (tx) => {
+      await ownsClothes(tx, user.id, appearance.person);
       await tx.query(
         'UPDATE profiles SET appearance = $2, status_text = $3, updated_at = now() WHERE user_id = $1',
         [user.id, JSON.stringify(appearance), cleanStatus],

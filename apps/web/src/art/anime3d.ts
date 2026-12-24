@@ -379,7 +379,9 @@ export interface Anime3D {
   step(seconds: number): void;
   update(seconds: number): void;
   /** Gives the person things to carry, each pointing up along +y with its grip at the origin; replaces what they had. */
-  carry(things: readonly { thing: THREE.Object3D; where: 'hand' | 'back' | 'sling' }[]): void;
+  carry(
+    things: readonly { thing: THREE.Object3D; where: 'hand' | 'back' | 'sling' | 'hat' | 'face' }[],
+  ): void;
   /** `null` goes back to the artist's own colour. */
   tint(what: PersonTint, hex: string | null): void;
   shapeFace(face: FaceShape): void;
@@ -430,6 +432,75 @@ function drapeSkirt(vrm: VRM): (() => void)[] {
   }
   if (jobs.length) vrm.springBoneManager?.setInitState();
   return jobs;
+}
+
+/** Where the brim of a hat lies, in metres above the head bone. */
+const HAT_BRIM = 0.125;
+/** How much of a hat its hair may fill. */
+const UNDER_HAT = 0.94;
+/** How far the hair reaches round and above the brim of a hat, measured from the head bone before it is enlarged. */
+function hairCrown(
+  hair: VRM,
+  skull: THREE.Vector3,
+): { wide: number; high: number; deep: number; middle: number } {
+  const level: THREE.Vector3[] = [];
+  const above: number[] = [];
+  for (const mesh of meshesOf(hair)) {
+    const n = mesh.geometry.attributes.position!.count;
+    for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 1500))) {
+      const v = mesh.localToWorld(mesh.getVertexPosition(i, new THREE.Vector3())).sub(skull);
+      v.divideScalar(HEAD_SIZE);
+      if (v.y > HAT_BRIM && Math.abs(v.x) < 0.06) above.push(v.y);
+      if (v.y > HAT_BRIM - 0.01 && v.y < HAT_BRIM + 0.05) level.push(v);
+    }
+  }
+  // Nearly the farthest: a single stray lock should not blow up the hat.
+  const far = (values: number[], otherwise: number) =>
+    values.sort((a, b) => a - b)[Math.floor(values.length * 0.96)] ?? otherwise;
+  // A tail on one side is not part of the head.
+  const wide = Math.min(
+    far(
+      level.map((v) => v.x),
+      0.12,
+    ),
+    far(
+      level.map((v) => -v.x),
+      0.12,
+    ),
+  );
+  const middles = level.filter((v) => Math.abs(v.x) < wide * 0.6);
+  const front = far(
+    middles.map((v) => v.z),
+    0.1,
+  );
+  const back = far(
+    middles.map((v) => -v.z),
+    0.12,
+  );
+  return {
+    wide: Math.max(0.1, wide),
+    high: Math.max(0.07, far(above, 0.22) - HAT_BRIM),
+    deep: Math.max(0.1, (front + back) / 2),
+    middle: (front - back) / 2,
+  };
+}
+
+/** The same hair with everything above the brim pulled inside the hat. */
+function tuckedHair(hair: readonly { mesh: THREE.Mesh; toHat: THREE.Matrix4 }[]) {
+  return hair.map(({ mesh, toHat }) => {
+    const loose = mesh.geometry.attributes.position as THREE.BufferAttribute;
+    const tucked = loose.clone();
+    const back = toHat.clone().invert();
+    const v = new THREE.Vector3();
+    for (let i = 0; i < tucked.count; i++) {
+      v.fromBufferAttribute(loose, i).applyMatrix4(toHat);
+      const far = v.length();
+      if (v.y <= 0 || far <= UNDER_HAT) continue;
+      v.multiplyScalar(UNDER_HAT / far).applyMatrix4(back);
+      tucked.setXYZ(i, v.x, v.y, v.z);
+    }
+    return { mesh, loose, tucked };
+  });
 }
 
 /** How far down the grip the left hand holds on, in metres; 0 when it is free. */
@@ -667,7 +738,13 @@ export async function loadAnime3D({
     for (const { vrm } of clothes) vrm.update(seconds);
   };
   // Older files look along -z with the right hand at +x, so the thumb of a flat hand points along -z.
-  const grips = { hand: new THREE.Group(), back: new THREE.Group(), sling: new THREE.Group() };
+  const grips = {
+    hand: new THREE.Group(),
+    back: new THREE.Group(),
+    sling: new THREE.Group(),
+    hat: new THREE.Group(),
+    face: new THREE.Group(),
+  };
   grips.hand.rotation.x = -Math.PI / 2;
   const knuckle = body.humanoid.getNormalizedBoneNode('rightIndexProximal')!.position.x;
   // Just under the knuckles, where the fingers of `tools/anime3d` close.
@@ -684,11 +761,39 @@ export async function loadAnime3D({
     grips.sling,
   );
 
+  // Hair that goes into a hat is drawn in to where the hat has room for it, worked out the first time it is needed.
+  let locks: { mesh: THREE.Mesh; loose: THREE.BufferAttribute; tucked: THREE.BufferAttribute }[] | null =
+    null;
+  let strands: { mesh: THREE.Mesh; toHat: THREE.Matrix4 }[] = [];
+  let isTucked = false;
+  const tuck = (into: boolean) => {
+    if (into === isTucked) return;
+    isTucked = into;
+    locks ??= tuckedHair(strands);
+    for (const { mesh, loose, tucked } of locks)
+      mesh.geometry.setAttribute('position', into ? tucked : loose);
+  };
+
   let clock = 0;
   let nextBlink = 2;
   advance(0);
   root.updateMatrixWorld(true);
-  const eyeLevel = bodyHead.getWorldPosition(new THREE.Vector3()).y + spots.eye[1] * HEAD_SIZE;
+  const skull = bodyHead.getWorldPosition(new THREE.Vector3());
+  const eyeLevel = skull.y + spots.eye[1] * HEAD_SIZE;
+  // Both look ahead, whichever way the head bone of an older file is turned.
+  const ahead = new THREE.Group();
+  ahead.quaternion.copy(bodyHead.getWorldQuaternion(new THREE.Quaternion())).invert();
+  bodyHead.add(ahead.add(grips.hat, grips.face));
+  grips.face.position.set(0, spots.eye[1], spots.eye[2]);
+  const crown = hairCrown(hair, skull);
+  grips.hat.position.set(0, HAT_BRIM, crown.middle);
+  grips.hat.scale.set(crown.wide, crown.high, crown.deep);
+  bodyHead.updateMatrixWorld(true);
+  // Where every lock is before anything moves, in the hat's own measure.
+  strands = meshesOf(hair).map((mesh) => ({
+    mesh,
+    toHat: grips.hat.matrixWorld.clone().invert().multiply(mesh.matrixWorld),
+  }));
   return {
     root,
     eyeLevel,
@@ -713,6 +818,7 @@ export async function loadAnime3D({
     carry(things) {
       for (const grip of Object.values(grips)) grip.clear();
       for (const { thing, where } of things) grips[where].add(thing);
+      tuck(things.some(({ thing }) => thing.userData.covers));
     },
     update(seconds) {
       clock += seconds;

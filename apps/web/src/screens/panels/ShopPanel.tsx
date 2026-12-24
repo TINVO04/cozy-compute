@@ -1,28 +1,34 @@
-import { GEN_Z_FURNITURE_IDS, isShownOnPerson } from '@cozy/game-data';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import {
+  changeWear,
+  dressed,
+  GEN_Z_FURNITURE_IDS,
+  isShownOnPerson,
+  personOf,
+  type Appearance,
+  type ClothingSlot,
+} from '@cozy/game-data';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Armchair, Check, Heart, PackageOpen, Shirt } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { itemIcon } from '../../art/items';
+import { setLocalAppearance } from '../../game/scenes';
 import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/api';
 import { qk, useRefreshEconomy } from '../../lib/queries';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
-import {
-  Button,
-  CoinIcon,
-  ConfirmDialog,
-  EmptyState,
-  ErrorState,
-  LoadingState,
-  Panel,
-  toastError,
-} from '../../ui/primitives';
+import { LiveAvatar } from '../../ui/LiveAvatar';
+import { CoinIcon, ConfirmDialog, ErrorState, LoadingState, toastError } from '../../ui/primitives';
 import { SdvShopBtn, SdvShopFrame } from './SdvShopShell';
 
-const FILTERS = {
+type Shelf = 'wear' | 'hat' | 'face' | 'back' | 'sword';
+const FILTERS: Record<'clothing' | 'furniture', readonly (readonly [string, string])[]> = {
   clothing: [
     ['all', 'Tất cả'],
-    ['back', 'Cánh & Lưng'],
+    ['wear', 'Trang phục'],
+    ['hat', 'Mũ nón'],
+    ['face', 'Kính & mặt'],
+    ['back', 'Cánh & lưng'],
+    ['sword', 'Vũ khí'],
   ],
   furniture: [
     ['all', 'Tất cả'],
@@ -31,43 +37,70 @@ const FILTERS = {
     ['rare', 'Hiếm có'],
     ['epic', 'Sử thi+'],
   ],
-} as const;
+};
+const SHELVES: readonly Shelf[] = ['wear', 'hat', 'face', 'back', 'sword'];
+/** What putting a thing on, having it on, and taking it off are called. */
+const WORDS: Record<Shelf, readonly [on: string, worn: string, off: string]> = {
+  wear: ['Mặc', 'Đang mặc', 'Cởi'],
+  hat: ['Đội', 'Đang đội', 'Bỏ ra'],
+  face: ['Đeo', 'Đang đeo', 'Tháo'],
+  back: ['Đeo', 'Đang đeo', 'Tháo'],
+  sword: ['Mang', 'Đang mang', 'Cất'],
+};
+/** The shelf of the fashion shop a thing lies on, or null when it is sold elsewhere or not at all. */
+const shelfOf = (i: ShopItem): Shelf | null => {
+  if (i.type === 'sword') return 'sword';
+  if (i.type !== 'clothing' || !isShownOnPerson(i.slot)) return null;
+  return i.sprite.startsWith('wear:') ? 'wear' : (i.slot as Shelf | null);
+};
+/** The bamboo sword is handed to whoever asks for it. */
+const isFree = (i: ShopItem) => i.id === 'sword_training';
+const garment = (i: ShopItem) => i.sprite.slice('wear:'.length);
 
-export function ShopPanel({
-  kind,
-  onClose,
-  embedded = false,
-}: {
-  kind: 'clothing' | 'furniture';
-  onClose: () => void;
-  embedded?: boolean;
-}) {
+export function ShopPanel({ kind, me }: { kind: 'clothing' | 'furniture'; me: Me }) {
   const setPanel = useUi((s) => s.setPanel);
+  const qc = useQueryClient();
   const shop = useQuery({ queryKey: qk.shop, queryFn: () => api<ShopItem[]>('/shop') });
-  const me = useQuery<Me>({ queryKey: qk.me, queryFn: () => api<Me>('/me'), enabled: false });
   const [filter, setFilter] = useState<string>('all');
   const [onlyWished, setOnlyWished] = useState(false);
   const [confirm, setConfirm] = useState<ShopItem | null>(null);
+  const [trying, setTrying] = useState<ShopItem | null>(null);
   const refresh = useRefreshEconomy();
-  const coin = me.data?.balances.coin ?? 0;
+  const coin = me.balances.coin;
+  const person = personOf(me.appearance.person, me.id);
 
   const items = useMemo(() => {
-    let list = (shop.data ?? []).filter(
-      (i) => i.type === kind && (kind !== 'clothing' || isShownOnPerson(i.slot)),
-    );
-    if (filter !== 'all')
-      list = list.filter((i) =>
-        kind === 'clothing'
-          ? i.slot === filter
-          : filter === 'genz'
+    const list = (shop.data ?? []).filter((i) => !onlyWished || i.wished);
+    if (kind === 'clothing')
+      return list
+        .filter((i) => {
+          const shelf = shelfOf(i);
+          return shelf && (filter === 'all' || shelf === filter);
+        })
+        .sort((a, b) => SHELVES.indexOf(shelfOf(a)!) - SHELVES.indexOf(shelfOf(b)!) || a.price - b.price);
+    return list.filter(
+      (i) =>
+        i.type === 'furniture' &&
+        (filter === 'all' ||
+          (filter === 'genz'
             ? GEN_Z_FURNITURE_IDS.has(i.id)
             : filter === 'epic'
               ? i.rarity === 'epic' || i.rarity === 'legendary'
-              : i.rarity === filter,
-      );
-    if (onlyWished) list = list.filter((i) => i.wished);
-    return list;
+              : i.rarity === filter)),
+    );
   }, [shop.data, kind, filter, onlyWished]);
+
+  const isOn = (i: ShopItem) => (shelfOf(i) === 'wear' ? person.wear.includes(garment(i)) : i.equipped);
+  /** The player as they would look with this on. */
+  const wearing = (i: ShopItem | null): Appearance => {
+    const now = { ...me.appearance, person, heldFish: null, isFishing: false };
+    const shelf = i && shelfOf(i);
+    if (!i || !shelf) return now;
+    if (shelf === 'sword') return { ...now, sword: i.id };
+    if (shelf !== 'wear') return { ...now, [shelf]: i.sprite };
+    const wear = person.wear.includes(garment(i)) ? person.wear : changeWear(person.wear, garment(i));
+    return { ...now, person: { ...person, wear: dressed(person.build, wear) } };
+  };
 
   const buy = useMutation({
     mutationFn: (item: ShopItem) =>
@@ -76,20 +109,20 @@ export function ShopPanel({
         idempotencyKey: newIdempotencyKey(),
       }),
     onSuccess: (_r, item) => {
+      const shelf = shelfOf(item);
       play('coin');
       useUi.getState().toast({
         kind: 'success',
         title: `Đã mua ${item.name}`,
-        body:
-          item.type === 'clothing'
-            ? 'Đã chuyển vào Balo & Tủ đồ (phím B). Hãy mở Balo để mặc vào nhé!'
-            : 'Vật phẩm đã sẵn sàng đặt trong căn hộ.',
+        body: shelf
+          ? `Bấm "${WORDS[shelf][0]}" để dùng ngay, hoặc đổi sau trong Balo (phím B).`
+          : 'Vật phẩm đã sẵn sàng đặt trong căn hộ.',
       });
       useUi
         .getState()
         .reactNpcDialogue(
-          item.type === 'clothing'
-            ? `Quá xuất sắc! Chiếc "${item.name}" lên dáng cưng chắc chắn nổi bật nhất Quảng Trường Biên Hòa luôn!`
+          shelf
+            ? `Quá xuất sắc! "${item.name}" lên dáng cưng chắc chắn nổi bật nhất Quảng Trường Biên Hòa luôn!`
             : `Lựa chọn tinh tế lắm! Đặt "${item.name}" vào góc phòng là chuẩn vibe cozy hết nấc!`,
           'excited',
         );
@@ -115,302 +148,210 @@ export function ShopPanel({
     onError: (err) => toastError(err),
   });
 
-  const confirmModal = confirm ? (
-    <ConfirmDialog
-      title={`Mua ${confirm.name}?`}
-      body={
-        <>
-          Giao dịch này sẽ tiêu tốn <strong>{num(confirm.price)} Xu</strong>. Bạn sẽ còn lại{' '}
-          {num(coin - confirm.price)} Xu. Vật phẩm đã mua không thể hoàn lại.
-        </>
+  /** Puts a thing on, or takes it off again. Clothes belong to the character, all else is equipped. */
+  const change = useMutation({
+    mutationFn: async (item: ShopItem): Promise<Appearance> => {
+      if (shelfOf(item) === 'wear') {
+        const wear = dressed(person.build, changeWear(person.wear, garment(item)));
+        const saved = await api<Me>('/me/profile', {
+          method: 'PUT',
+          body: {
+            appearance: { ...me.appearance, person: { ...person, wear } },
+            statusText: me.statusText,
+          },
+        });
+        return saved.appearance;
       }
-      confirmLabel={`Mua với giá ${num(confirm.price)}`}
-      loading={buy.isPending}
-      onConfirm={() => buy.mutate(confirm)}
-      onClose={() => setConfirm(null)}
-    />
-  ) : null;
+      const body: { slot: ClothingSlot; itemId: string | null } = {
+        slot: item.slot!,
+        itemId: item.equipped ? null : item.id,
+      };
+      return (await api<{ appearance: Appearance }>('/inventory/equip', { body })).appearance;
+    },
+    onSuccess: (appearance) => {
+      play('pop');
+      setTrying(null);
+      setLocalAppearance(appearance);
+      qc.setQueryData(qk.me, (old: Me | undefined) => (old ? { ...old, appearance } : old));
+      refresh();
+    },
+    onError: (err) => toastError(err, 'Không thể thay đổi trang bị'),
+  });
 
-  if (embedded) {
-    return (
-      <>
-        <SdvShopFrame
-          icon={kind === 'clothing' ? <Shirt size={16} /> : <Armchair size={16} />}
-          title={kind === 'clothing' ? 'Tiệm Thời Trang Threadbare' : 'Nội Thất Sofa So Good'}
-          headTabs={
-            <div className="sdv-head-tabs" role="tablist" aria-label="Cửa hàng">
+  const shelfTried = trying && shelfOf(trying);
+  const list = shop.isPending ? (
+    <LoadingState rows={4} />
+  ) : shop.isError ? (
+    <ErrorState error={shop.error} onRetry={() => void shop.refetch()} />
+  ) : items.length === 0 ? (
+    <div className="sdv-empty">
+      <PackageOpen size={22} />
+      <strong>{onlyWished ? 'Danh sách thích đang trống' : 'Chưa có vật phẩm nào'}</strong>
+      <span style={{ fontSize: 12 }}>
+        {onlyWished ? 'Nhấn vào hình trái tim trên món đồ để lưu lại sau.' : 'Hãy thử chọn bộ lọc khác.'}
+      </span>
+    </div>
+  ) : (
+    <div className="sdv-grid-2">
+      {items.map((item) => {
+        const shelf = shelfOf(item);
+        const owned = item.owned > 0 || isFree(item);
+        const on = shelf !== null && owned && isOn(item);
+        const affordable = coin >= item.price;
+        const picture = <img src={itemIcon(item.sprite, item.type, item.size, 4)} alt="" loading="lazy" />;
+        return (
+          <article key={item.id} className={`sdv-tile ${on ? 'is-equipped' : owned ? 'is-owned' : ''}`}>
+            {shelf ? (
               <button
                 type="button"
-                role="tab"
-                className="sdv-head-tab"
-                aria-selected={kind === 'clothing'}
-                onClick={() => setPanel('shop-fashion')}
+                className={`sdv-slot sdv-try is-lg r-${item.rarity}`}
+                aria-pressed={trying?.id === item.id}
+                aria-label={`Thử ${item.name}`}
+                onClick={() => setTrying(trying?.id === item.id ? null : item)}
               >
-                <Shirt size={13} /> Thời trang
+                {picture}
+                <span aria-hidden="true">Thử</span>
               </button>
-              <button
-                type="button"
-                role="tab"
-                className="sdv-head-tab"
-                aria-selected={kind === 'furniture'}
-                onClick={() => setPanel('shop-furniture')}
-              >
-                <Armchair size={13} /> Nội thất
-              </button>
-            </div>
-          }
-          wallets={
-            <span className="sdv-wallet-pill tabular">
-              <CoinIcon size={13} /> {num(coin)} Xu
-            </span>
-          }
-          subBar={
-            <>
-              <div className="sdv-chips" role="tablist" aria-label="Bộ lọc">
-                {FILTERS[kind].map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    className="sdv-chip"
-                    aria-selected={filter === id}
-                    onClick={() => setFilter(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                className="sdv-chip"
-                aria-pressed={onlyWished}
-                onClick={() => setOnlyWished((v) => !v)}
-              >
-                <Heart size={12} fill={onlyWished ? 'currentColor' : 'none'} /> Yêu thích
-              </button>
-            </>
-          }
-        >
-          {shop.isPending ? (
-            <LoadingState rows={4} />
-          ) : shop.isError ? (
-            <ErrorState error={shop.error} onRetry={() => void shop.refetch()} />
-          ) : items.length === 0 ? (
-            <div className="sdv-empty">
-              <PackageOpen size={22} />
-              <strong>{onlyWished ? 'Danh sách thích đang trống' : 'Chưa có vật phẩm nào'}</strong>
-              <span style={{ fontSize: 12 }}>
-                {onlyWished
-                  ? 'Nhấn vào hình trái tim trên món đồ để lưu lại sau.'
-                  : 'Hãy thử chọn bộ lọc khác.'}
-              </span>
-            </div>
-          ) : (
-            <div className="sdv-grid-2">
-              {items.map((item) => {
-                const owned = item.owned > 0;
-                const clothingOwned = item.type === 'clothing' && owned;
-                const affordable = coin >= item.price;
-                return (
-                  <article
-                    key={item.id}
-                    className={`sdv-tile ${item.equipped ? 'is-equipped' : owned ? 'is-owned' : ''}`}
-                  >
-                    <div className={`sdv-slot is-lg r-${item.rarity}`}>
-                      <img src={itemIcon(item.sprite, item.type, item.size, 4)} alt={item.name} />
-                    </div>
-                    <div className="sdv-tile-body">
-                      <div className="sdv-tile-head">
-                        <div className="sdv-tags">
-                          <span className="sdv-tag is-neutral">{item.rarityLabel}</span>
-                          {owned ? (
-                            <span className="sdv-tag is-equipped">
-                              <Check size={10} />{' '}
-                              {item.type === 'furniture'
-                                ? `Đã có ×${item.owned}`
-                                : item.equipped
-                                  ? item.slot === 'back'
-                                    ? 'Đang đeo'
-                                    : 'Đang mặc'
-                                  : 'Đã có'}
-                            </span>
-                          ) : null}
-                        </div>
-                        <button
-                          type="button"
-                          className="sdv-wish-btn"
-                          aria-pressed={item.wished}
-                          aria-label={item.wished ? 'Bỏ khỏi danh sách thích' : 'Thêm vào danh sách thích'}
-                          onClick={() => wish.mutate(item)}
-                        >
-                          <Heart size={13} fill={item.wished ? 'currentColor' : 'none'} />
-                        </button>
-                      </div>
-                      <strong className="sdv-row-title">{item.name}</strong>
-                      <p className="sdv-row-desc">{item.description}</p>
-                      <div className="sdv-tile-foot">
-                        <span className="sdv-price tabular">
-                          <CoinIcon size={12} /> {num(item.price)} Xu
-                        </span>
-                        {clothingOwned ? (
-                          <SdvShopBtn size="xs" variant="equip" onClick={() => setPanel('wardrobe')}>
-                            {item.slot === 'back' ? 'Đeo ngay' : 'Mặc ngay'}
-                          </SdvShopBtn>
-                        ) : (
-                          <SdvShopBtn
-                            size="xs"
-                            variant={affordable ? 'buy' : 'ghost'}
-                            disabled={!affordable}
-                            title={affordable ? undefined : 'Không đủ Xu'}
-                            onClick={() => setConfirm(item)}
-                          >
-                            {affordable ? 'Mua' : 'Thiếu Xu'}
-                          </SdvShopBtn>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </SdvShopFrame>
-        {confirmModal}
-      </>
-    );
-  }
-
-  return (
-    <Panel
-      embedded={embedded}
-      icon={kind === 'clothing' ? <Shirt size={18} /> : <Armchair size={18} />}
-      eyebrow={kind === 'clothing' ? 'Tiệm Thời Trang Threadbare' : 'Nội Thất Sofa So Good'}
-      title={kind === 'clothing' ? 'Cửa Hàng Thời Trang' : 'Cửa Hàng Nội Thất'}
-      onClose={onClose}
-      actions={
-        <div className="tabs" role="tablist" aria-label="Cửa hàng">
-          <button
-            role="tab"
-            className="tab"
-            aria-selected={kind === 'clothing'}
-            onClick={() => setPanel('shop-fashion')}
-          >
-            Thời trang
-          </button>
-          <button
-            role="tab"
-            className="tab"
-            aria-selected={kind === 'furniture'}
-            onClick={() => setPanel('shop-furniture')}
-          >
-            Nội thất
-          </button>
-        </div>
-      }
-    >
-      {kind === 'furniture' ? (
-        <p className="shop-collection-note">
-          Góc chill có cá tính: nội thất pastel, capy không vội và vài món hơi hề. Mua xong, về căn hộ và chọn
-          Trang trí để đặt.
-        </p>
-      ) : null}
-      <div className="row between wrap" style={{ marginBottom: 16 }}>
-        <div className="tabs" role="tablist" aria-label="Bộ lọc">
-          {FILTERS[kind].map(([id, label]) => (
-            <button
-              key={id}
-              role="tab"
-              className="tab"
-              aria-selected={filter === id}
-              onClick={() => setFilter(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="row">
-          <label className="checkbox">
-            <input type="checkbox" checked={onlyWished} onChange={(e) => setOnlyWished(e.target.checked)} />{' '}
-            Danh sách thích
-          </label>
-          <span className="pill tabular">
-            <CoinIcon size={12} /> {num(coin)} khả dụng
-          </span>
-        </div>
-      </div>
-      {shop.isPending ? (
-        <LoadingState rows={4} />
-      ) : shop.isError ? (
-        <ErrorState error={shop.error} onRetry={() => void shop.refetch()} />
-      ) : items.length === 0 ? (
-        <EmptyState
-          icon={<PackageOpen size={22} />}
-          title={onlyWished ? 'Danh sách thích đang trống' : 'Chưa có vật phẩm nào'}
-          body={
-            onlyWished ? 'Nhấn vào hình trái tim trên món đồ để lưu lại sau.' : 'Hãy thử chọn bộ lọc khác.'
-          }
-        />
-      ) : (
-        <div className="grid-cards">
-          {items.map((item) => {
-            const owned = item.owned > 0;
-            const clothingOwned = item.type === 'clothing' && owned;
-            const affordable = coin >= item.price;
-            return (
-              <article key={item.id} className="card item-card">
-                {owned ? (
-                  <span className="pill pill-success owned-tag">
-                    <Check size={12} />{' '}
-                    {item.type === 'furniture'
-                      ? `Đã có ×${item.owned}`
-                      : item.equipped
-                        ? item.slot === 'back'
-                          ? 'Đang đeo'
-                          : 'Đang mặc'
-                        : 'Đã sở hữu'}
-                  </span>
-                ) : null}
+            ) : (
+              <div className={`sdv-slot is-lg r-${item.rarity}`}>{picture}</div>
+            )}
+            <div className="sdv-tile-body">
+              <div className="sdv-tile-head">
+                <div className="sdv-tags">
+                  <span className="sdv-tag is-neutral">{item.rarityLabel}</span>
+                  {owned ? (
+                    <span className="sdv-tag is-equipped">
+                      <Check size={10} /> {!shelf ? `Đã có ×${item.owned}` : on ? WORDS[shelf][1] : 'Đã có'}
+                    </span>
+                  ) : null}
+                </div>
                 <button
-                  className="wish"
+                  type="button"
+                  className="sdv-wish-btn"
                   aria-pressed={item.wished}
                   aria-label={item.wished ? 'Bỏ khỏi danh sách thích' : 'Thêm vào danh sách thích'}
                   onClick={() => wish.mutate(item)}
                 >
-                  <Heart size={16} fill={item.wished ? 'currentColor' : 'none'} />
+                  <Heart size={13} fill={item.wished ? 'currentColor' : 'none'} />
                 </button>
-                <div className={`item-art r-${item.rarity}`}>
-                  <img src={itemIcon(item.sprite, item.type, item.size, 4)} alt="" />
-                </div>
-                <div className="item-info">
-                  <span className={`item-rarity rarity-${item.rarity}`}>{item.rarityLabel}</span>
-                  <span className="item-name">{item.name}</span>
-                  <span className="item-desc">{item.description}</span>
-                </div>
-                <div className="item-foot">
-                  <span className="price">
-                    <CoinIcon /> {num(item.price)}
-                  </span>
-                  {clothingOwned ? (
-                    <Button size="sm" onClick={() => setPanel('wardrobe')}>
-                      {item.slot === 'back' ? 'Đeo' : 'Mặc'}
-                    </Button>
+              </div>
+              <strong className="sdv-row-title">{item.name}</strong>
+              <p className="sdv-row-desc">{item.description}</p>
+              <div className="sdv-tile-foot">
+                <span className="sdv-price tabular">
+                  {isFree(item) ? (
+                    'Miễn phí'
                   ) : (
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      disabled={!affordable}
-                      title={affordable ? undefined : 'Không đủ Xu'}
-                      onClick={() => setConfirm(item)}
-                    >
-                      {affordable ? 'Mua' : 'Thiếu Xu'}
-                    </Button>
+                    <>
+                      <CoinIcon size={12} /> {num(item.price)} Xu
+                    </>
                   )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
+                </span>
+                {shelf && owned ? (
+                  <SdvShopBtn
+                    size="xs"
+                    variant="equip"
+                    disabled={change.isPending}
+                    onClick={() => change.mutate(item)}
+                  >
+                    {WORDS[shelf][on ? 2 : 0]}
+                  </SdvShopBtn>
+                ) : (
+                  <SdvShopBtn
+                    size="xs"
+                    variant={affordable ? 'buy' : 'ghost'}
+                    disabled={!affordable}
+                    title={affordable ? undefined : 'Không đủ Xu'}
+                    onClick={() => setConfirm(item)}
+                  >
+                    {affordable ? 'Mua' : 'Thiếu Xu'}
+                  </SdvShopBtn>
+                )}
+              </div>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <>
+      <SdvShopFrame
+        icon={kind === 'clothing' ? <Shirt size={16} /> : <Armchair size={16} />}
+        title={kind === 'clothing' ? 'Tiệm Thời Trang Threadbare' : 'Nội Thất Sofa So Good'}
+        headTabs={
+          <div className="sdv-head-tabs" role="tablist" aria-label="Cửa hàng">
+            <button
+              type="button"
+              role="tab"
+              className="sdv-head-tab"
+              aria-selected={kind === 'clothing'}
+              onClick={() => setPanel('shop-fashion')}
+            >
+              <Shirt size={13} /> Trang phục & vũ khí
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="sdv-head-tab"
+              aria-selected={kind === 'furniture'}
+              onClick={() => setPanel('shop-furniture')}
+            >
+              <Armchair size={13} /> Nội thất
+            </button>
+          </div>
+        }
+        wallets={
+          <span className="sdv-wallet-pill tabular">
+            <CoinIcon size={13} /> {num(coin)} Xu
+          </span>
+        }
+        subBar={
+          <>
+            <div className="sdv-chips" role="tablist" aria-label="Bộ lọc">
+              {FILTERS[kind].map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  className="sdv-chip"
+                  aria-selected={filter === id}
+                  onClick={() => setFilter(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="sdv-chip"
+              aria-pressed={onlyWished}
+              onClick={() => setOnlyWished((v) => !v)}
+            >
+              <Heart size={12} fill={onlyWished ? 'currentColor' : 'none'} /> Yêu thích
+            </button>
+          </>
+        }
+      >
+        {kind === 'clothing' ? (
+          <div className="sdv-fitting">
+            <aside className="sdv-mirror">
+              <LiveAvatar
+                appearance={wearing(trying)}
+                dir={shelfTried === 'back' || shelfTried === 'sword' ? 3 : 0}
+                width={150}
+                height={190}
+                label={trying ? `Bạn khi dùng thử ${trying.name}` : 'Bạn bây giờ'}
+              />
+              <p role="status">{trying ? `Đang thử: ${trying.name}` : 'Bấm vào hình để thử'}</p>
+            </aside>
+            {list}
+          </div>
+        ) : (
+          list
+        )}
+      </SdvShopFrame>
       {confirm ? (
         <ConfirmDialog
           title={`Mua ${confirm.name}?`}
@@ -426,6 +367,6 @@ export function ShopPanel({
           onClose={() => setConfirm(null)}
         />
       ) : null}
-    </Panel>
+    </>
   );
 }

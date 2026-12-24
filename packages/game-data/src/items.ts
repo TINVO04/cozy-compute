@@ -1,3 +1,4 @@
+import { PERSON_WEAR, wearItemId } from './wear.js';
 import { VEHICLES } from './vehicles.js';
 import { GEN_Z_FURNITURE } from './furniture.js';
 export { GEN_Z_FURNITURE, GEN_Z_FURNITURE_IDS } from './furniture.js';
@@ -586,6 +587,22 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
     coinPrice: s.coinPrice,
     sprite: s.sprite,
   })),
+  // garments of the 3D person; worn through the wardrobe, so they take no slot
+  ...PERSON_WEAR.flatMap(({ id, name, sold }) =>
+    sold
+      ? [
+          {
+            id: wearItemId(id),
+            type: 'clothing' as const,
+            name,
+            description: sold.blurb,
+            rarity: sold.rarity,
+            coinPrice: sold.price,
+            sprite: `wear:${id}`,
+          },
+        ]
+      : [],
+  ),
   // clothing: hats
   {
     id: 'hat_beanie_plum',

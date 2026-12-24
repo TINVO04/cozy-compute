@@ -1,11 +1,11 @@
 import { normalizeRodId, normalizeSwordId } from '@cozy/game-data';
 
 /**
- * Something a person carries, in the hand or across the back. Kept apart from the 3D code so the game
- * can name it without loading it.
+ * Something a person carries, in the hand or across the back, or wears on the head. Kept apart from the 3D code so
+ * the game can name it without loading it. What is worn goes by its sprite, `kind:#colour`.
  */
 export interface PersonProp {
-  kind: 'sword' | 'rod' | 'paddle';
+  kind: 'sword' | 'rod' | 'paddle' | 'worn';
   id: string;
   held: boolean;
 }
@@ -15,8 +15,14 @@ export const propKey = (props: readonly PersonProp[]): string =>
     .map(({ kind, id, held }) =>
       kind === 'paddle'
         ? 'paddle'
-        : kind === 'rod'
-          ? `${held ? 'rod' : 'slung'}:${normalizeRodId(id)}`
-          : `${held ? 'hand' : 'back'}:${normalizeSwordId(id)}`,
+        : kind === 'worn'
+          ? `worn:${id}`
+          : kind === 'rod'
+            ? `${held ? 'rod' : 'slung'}:${normalizeRodId(id)}`
+            : `${held ? 'hand' : 'back'}:${normalizeSwordId(id)}`,
     )
     .join('+');
+
+/** Hat and face piece, which stay on whatever the hands are doing. */
+export const wornProps = (a: { hat?: string | null; face?: string | null }): PersonProp[] =>
+  [a.hat, a.face].flatMap((id) => (id ? [{ kind: 'worn' as const, id, held: false }] : []));

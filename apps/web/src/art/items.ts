@@ -3,10 +3,9 @@ import { drawFurniture } from './furniture';
 export { drawFurniture } from './furniture';
 
 import { chibiItemIcon } from './chibi';
-import { chibiFaceIcon, isolatedItemIcon } from './isolated-item';
 import { boatIcon } from './boat';
 import { vehicleCanvas } from './vehicle';
-import { normalizeRodId, normalizeSwordId, vehicleById } from '@cozy/game-data';
+import { ITEM_SEEDS, normalizeRodId, normalizeSwordId, vehicleById } from '@cozy/game-data';
 export { boatIcon } from './boat';
 
 /** Resolves canonical or alias vehicle ID to pre-rendered icon URL with procedural canvas fallback. */
@@ -44,56 +43,11 @@ export function itemIcon(
   if (type === 'sword') return swordIcon(sprite);
 
   if (type === 'clothing') {
-    const [kind] = sprite.split(':');
-    if (BACK_PHOTOS.includes(kind!)) return photo(kind!);
-    const hatKinds = [
-      'beanie',
-      'cap',
-      'chef',
-      'cone',
-      'crown',
-      'cat_ears',
-      'straw_summer',
-      'witch_cosmic',
-      'beret_artist',
-      'halo_angel',
-      'diamond_crown',
-      'non_la_bienhoa',
-      'hat_non_la_bienhoa',
-    ];
-    const faceKinds = [
-      'glasses',
-      'shades',
-      'mustache',
-      'blush_anime',
-      'bandage',
-      'eyepatch',
-      'mask_kawaii',
-      'starlight_pin',
-    ];
-    const slot: 'hat' | 'face' | 'top' = hatKinds.includes(kind!)
-      ? 'hat'
-      : faceKinds.includes(kind!)
-        ? 'face'
-        : 'top';
-    // Apparel with dedicated pixel art but no other picture (chef toque, beret, halo, bandage…)
-    // renders as an isolated item on transparency instead of a bald chibi mannequin.
-    if (slot === 'hat' || slot === 'face') {
-      const isolated = isolatedItemIcon(sprite, slot, 64);
-      if (isolated) {
-        iconCache.set(key, isolated);
-        return isolated;
-      }
-    }
-    // Face accessories are always head-less: never draw them on the mannequin bust.
-    if (slot === 'face') {
-      const face = chibiFaceIcon(sprite, 64);
-      if (face) {
-        iconCache.set(key, face);
-        return face;
-      }
-    }
-    const url = chibiItemIcon(sprite, slot, 64);
+    const [kind, id] = sprite.split(':');
+    if (kind === 'wear') return `/anime3d/anh/do-${id}.webp`;
+    // Photographs of the very things the characters wear; only the old shirts have none.
+    if (PHOTOS.has(kind!)) return photo(kind!);
+    const url = chibiItemIcon(sprite, 'top', 64);
     iconCache.set(key, url);
     return url;
   }
@@ -373,4 +327,8 @@ export function drawSword(sprite: string): PixelGrid {
 const photo = (name: string) => `/items/${name}.webp`;
 export const swordIcon = (id: string): string => photo(normalizeSwordId(id));
 export const rodIcon = (id: string): string => photo(normalizeRodId(id));
-const BACK_PHOTOS = ['wings_angel', 'wings_fairy', 'wings_cyber', 'wings_demon', 'sparkle_aura', 'magic_orb'];
+const PHOTOS = new Set(
+  ITEM_SEEDS.filter((i) => i.slot === 'back' || i.slot === 'hat' || i.slot === 'face').map(
+    (i) => i.sprite.split(':')[0]!,
+  ),
+);

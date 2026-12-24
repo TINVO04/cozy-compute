@@ -1,6 +1,7 @@
 import { PERSON_COLORS, type PersonLook, type PersonTint } from '@cozy/game-data';
 import { useEffect, useRef, useState } from 'react';
 import type { Anime3D, AnimeClip } from '../art/anime3d';
+import { propKey, type PersonProp } from '../art/person-prop-key';
 import './person.css';
 
 const TINTS: PersonTint[] = ['hair', 'eyes', 'skin'];
@@ -10,6 +11,7 @@ export function PersonStage({
   look,
   clip = 'idle',
   near = false,
+  things = [],
   width = 420,
   height = 560,
 }: {
@@ -17,14 +19,16 @@ export function PersonStage({
   clip?: AnimeClip;
   /** Frames the face instead of the whole body. */
   near?: boolean;
+  /** What is worn on the head and carried along. */
+  things?: readonly PersonProp[];
   width?: number;
   height?: number;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const person = useRef<Anime3D | null>(null);
   const yaw = useRef(0.35);
-  const latest = useRef({ look, clip, near });
-  latest.current = { look, clip, near };
+  const latest = useRef({ look, clip, near, things });
+  latest.current = { look, clip, near, things };
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
   const scene = useRef<{ add(p: Anime3D): void } | null>(null);
@@ -34,6 +38,20 @@ export function PersonStage({
       p.tint(what, i === null ? null : (PERSON_COLORS[what][i] ?? null));
     }
   };
+
+  const drop = useRef<() => void>(() => undefined);
+  /** Hands the person their things, once both are there. */
+  const handOver = () =>
+    void import('../art/person-props').then(({ buildProp, disposeProp, placeOf }) => {
+      const p = person.current;
+      if (!p) return;
+      drop.current();
+      const made = latest.current.things.map((prop) => ({ thing: buildProp(prop), where: placeOf(prop) }));
+      drop.current = () => made.forEach(({ thing }) => disposeProp(thing));
+      p.carry(made);
+    });
+  const carried = propKey(things);
+  useEffect(handOver, [carried]);
 
   // One renderer for as long as the stage is on screen.
   useEffect(() => {
@@ -105,6 +123,7 @@ export function PersonStage({
         const old = person.current;
         person.current = p;
         scene.current?.add(p);
+        handOver();
         old?.root.removeFromParent();
         old?.dispose();
         setState('ready');
@@ -120,6 +139,7 @@ export function PersonStage({
     () => () => {
       person.current?.dispose();
       person.current = null;
+      drop.current();
     },
     [],
   );

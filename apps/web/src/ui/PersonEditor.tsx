@@ -43,12 +43,15 @@ const FACE: [Slider, string, string][] = [
 export function PickCard({
   picture,
   name,
+  note,
   picked,
   disabled,
   onPick,
 }: {
   picture: ReactNode;
   name: string;
+  /** A second line, such as a price. */
+  note?: ReactNode;
   picked: boolean;
   disabled?: boolean;
   onPick: () => void;
@@ -57,6 +60,7 @@ export function PickCard({
     <button type="button" className="pick-card" aria-pressed={picked} disabled={disabled} onClick={onPick}>
       <span className="pick-picture">{picture}</span>
       <span className="pick-name">{name}</span>
+      {note ? <span className="pick-note tabular">{note}</span> : null}
       {picked ? <Check className="pick-check" size={14} strokeWidth={3} aria-hidden="true" /> : null}
     </button>
   );
@@ -190,7 +194,12 @@ export function PersonFaceTab({ look, onChange }: Editing) {
   );
 }
 
-export function PersonWearTab({ look, onChange }: Editing) {
+/** `price` says what a garment the player does not own yet would cost; it can be tried on all the same. */
+export function PersonWearTab({
+  look,
+  onChange,
+  price = () => null,
+}: Editing & { price?: (id: string) => number | null }) {
   return (
     <div className="person-editor">
       {WEAR.map(([title, belongs]) => {
@@ -204,6 +213,7 @@ export function PersonWearTab({ look, onChange }: Editing) {
                   key={w.id}
                   name={w.name}
                   picture={photo(`do-${w.id}`)}
+                  note={price(w.id) === null ? undefined : `${price(w.id)} Xu`}
                   picked={look.wear.includes(w.id)}
                   onPick={() => onChange({ ...look, wear: dressed(look.build, changeWear(look.wear, w.id)) })}
                 />

@@ -8,8 +8,11 @@ import {
   PERSON_BUILDS,
   PERSON_WEAR,
   sanitizePerson,
+  soldWear,
   starterPerson,
+  wearItemId,
 } from './person.js';
+import { ITEM_SEEDS } from './items.js';
 
 describe('person', () => {
   it('never lets anything undrawable into storage', () => {
@@ -50,6 +53,19 @@ describe('person', () => {
     // Every garment is for everyone.
     for (const w of PERSON_WEAR)
       for (const build of PERSON_BUILDS) expect(dressed(build, [w.id])).toContain(w.id);
+  });
+
+  it('sells some garments and gives everyone the rest, starting clothes included', () => {
+    for (const build of PERSON_BUILDS) expect(soldWear(starterPerson(build).wear)).toEqual([]);
+    const sold = soldWear(PERSON_WEAR.map((w) => w.id));
+    expect(sold.length).toBeGreaterThan(0);
+    for (const id of sold)
+      expect(ITEM_SEEDS.find((i) => i.id === wearItemId(id))).toMatchObject({
+        type: 'clothing',
+        sprite: `wear:${id}`,
+      });
+    // Nobody can be left standing without a free top and bottom.
+    expect(soldWear(dressed('nu', []))).toEqual([]);
   });
 
   it('swaps clothes by place', () => {

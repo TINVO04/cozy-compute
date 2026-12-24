@@ -449,7 +449,7 @@ class Studio {
     const things = props.map((prop) => ({
       prop,
       thing: this.prop(prop),
-      where: prop.held ? ('hand' as const) : prop.kind === 'rod' ? ('sling' as const) : ('back' as const),
+      where: this.props.placeOf(prop),
     }));
     const held = things.find(({ prop }) => prop.held)?.thing;
     const rod = held instanceof this.props.Rod ? held : null;

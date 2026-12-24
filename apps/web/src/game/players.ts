@@ -63,7 +63,7 @@ import { VehicleLights } from './vehicle-lights';
 import { ensureWingTexture, WING_FLAP_CONFIG } from '../art/wing-textures';
 import { projectBodyPoint, ringPoint, type BodyPoint } from '../art/body-space';
 import { ensureFireflyTexture, ensureOrbTexture, ORB_TEXTURE_SCALE } from '../art/orb-texture';
-import { propKey, type PersonProp } from '../art/person-prop-key';
+import { propKey, wornProps, type PersonProp } from '../art/person-prop-key';
 import {
   AHEAD_OF_TIME,
   BLOWS,
@@ -2374,7 +2374,7 @@ export class Avatar {
   }
 
   private sheetFor(clip: PersonClip, props: PersonProp[], urgent: number): Sheet {
-    return requestSheet(this.person, clip, props, {
+    return requestSheet(this.person, clip, [...props, ...wornProps(this.appearance)], {
       res: this.dots(clip),
       urgent: this.isSelf ? urgent - 1 : urgent,
     });
@@ -2383,7 +2383,7 @@ export class Avatar {
   updateAnim(force = false) {
     const { clip, props, rate } = this.wantedPose();
     const step = this.isFishing ? `${this.fishingPhase}${this.castStart}` : (this.action?.id ?? 0);
-    const id = `${this.personId}|${clip}|${propKey(props)}|${this.dir}|${step}|${this.dots(clip)}`;
+    const id = `${this.personId}|${clip}|${propKey([...props, ...wornProps(this.appearance)])}|${this.dir}|${step}|${this.dots(clip)}`;
     if (id !== this.poseId) {
       const sheet = this.sheetFor(clip, props, 3);
       if (sheet.ready) {

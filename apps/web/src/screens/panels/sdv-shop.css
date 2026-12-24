@@ -398,6 +398,56 @@
   gap: 6px;
 }
 
+/* The fashion shop: a mirror that stays in sight beside the shelves. */
+.sdv-fitting {
+  display: grid;
+  grid-template-columns: 158px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+}
+.sdv-mirror {
+  position: sticky;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  padding: 4px 4px 8px;
+  border: 2px solid #cfa871;
+  border-radius: 10px;
+  background: #fdf3dc;
+}
+.sdv-mirror p {
+  margin: 0;
+  color: #5a3416;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+.sdv-try {
+  position: relative;
+  flex: none;
+  padding: 0;
+  cursor: pointer;
+}
+.sdv-try span {
+  position: absolute;
+  inset: auto 0 0;
+  background: #4f2a13;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  opacity: 0;
+}
+.sdv-try:hover span,
+.sdv-try:focus-visible span,
+.sdv-try[aria-pressed='true'] span {
+  opacity: 1;
+}
+.sdv-try[aria-pressed='true'] {
+  outline: 2px solid #9c632b;
+}
+
 /* Recessed Item Icon Slot */
 .sdv-slot {
   width: 52px;
@@ -952,6 +1002,12 @@
   }
   .sdv-grid-2 {
     grid-template-columns: 1fr;
+  }
+  .sdv-fitting {
+    grid-template-columns: 1fr;
+  }
+  .sdv-mirror {
+    position: static;
   }
   .sdv-berth-strip {
     grid-template-columns: 1fr;

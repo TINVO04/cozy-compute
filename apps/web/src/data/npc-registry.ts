@@ -195,13 +195,13 @@ export const NPC_REGISTRY: Record<string, NpcDefinition> = {
     },
     greetings: [
       [
-        'Hello cưng! Tiệm Threadbare mới về thêm mấy mẫu áo, mũ và cánh cực xinh luôn đó!',
+        'Hello cưng! Tiệm Threadbare mới về thêm áo váy, mũ, kính, cánh, có cả kiếm luôn đó!',
         'Cưng cứ lướt xem danh sách bên trái, thích món nào bấm trái tim để lưu vào Danh sách thích nha.',
       ],
     ],
     shopPanel: 'shop-fashion',
     shopReactions: {
-      open: 'Mỗi bộ đồ đều được may tỉ mỉ từng pixel! Chọn xong nhớ mở Balo (phím B) để mặc thử liền nha cưng.',
+      open: 'Bấm vào hình món nào là thấy cưng mặc thử món đó liền. Ưng thì mua rồi mặc ngay tại tiệm luôn nha!',
       buySuccess: 'Quá xuất sắc! Món này lên dáng cưng chắc chắn nổi bật nhất Quảng Trường Biên Hòa luôn!',
       cantAfford:
         'Món này hơi vượt ngân sách xíu rồi nè~ Làm thêm vài ca pha cà phê hay phụ bếp Cơm Gà là đủ liền!',

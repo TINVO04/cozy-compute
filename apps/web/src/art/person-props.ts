@@ -1,6 +1,7 @@
 import { normalizeRodId, normalizeSwordId, SWORDS } from '@cozy/game-data';
 import * as THREE from 'three';
 import { buildSword, pole, solid } from './blades';
+import { adornPlace, buildAdorn } from './adorn';
 import type { PersonProp } from './person-prop-key';
 import { lineRing, rodLook } from './rods';
 
@@ -98,11 +99,17 @@ function paddle(): THREE.Group {
 }
 
 export const buildProp = (p: PersonProp): THREE.Group =>
-  p.kind === 'paddle'
-    ? paddle()
-    : p.kind === 'rod'
-      ? new Rod(p.id, p.held ? ROD_LENGTH : SLUNG_LENGTH)
-      : new Sword(p.id, p.held);
+  p.kind === 'worn'
+    ? buildAdorn(p.id)
+    : p.kind === 'paddle'
+      ? paddle()
+      : p.kind === 'rod'
+        ? new Rod(p.id, p.held ? ROD_LENGTH : SLUNG_LENGTH)
+        : new Sword(p.id, p.held);
+/** Which of a person's fastenings a thing goes to. */
+export const placeOf = (p: PersonProp): 'hand' | 'back' | 'sling' | 'hat' | 'face' =>
+  p.held ? 'hand' : p.kind === 'worn' ? adornPlace(p.id) : p.kind === 'rod' ? 'sling' : 'back';
+
 export function disposeProp(thing: THREE.Object3D): void {
   thing.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;

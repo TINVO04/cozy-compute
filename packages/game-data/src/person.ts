@@ -1,4 +1,7 @@
 import { SWORD_ACTS } from './sword-styles.js';
+import { PERSON_WEAR } from './wear.js';
+export * from './wear.js';
+
 /**
  * The 3D person every player is: one of two bodies, plus choices laid on top. Pure data, shared by the
  * web renderer, the API that stores it and the rooms that broadcast it.
@@ -42,27 +45,9 @@ export const FACE_SLIDERS = [
 export type FaceShape = Record<(typeof FACE_SLIDERS)[number]['id'], number>;
 export const PLAIN_FACE = Object.fromEntries(FACE_SLIDERS.map((f) => [f.id, 0])) as FaceShape;
 
-/** Where a garment sits; every garment is cut for both bodies. A dress fills both `ao` and `quan`. */
-export type PersonSlot = 'ao' | 'quan' | 'giay';
-export interface PersonWear {
-  id: string;
-  name: string;
-  slots: readonly PersonSlot[];
-}
-export const PERSON_WEAR: readonly PersonWear[] = [
-  { id: 'ao-len-nu', name: 'Áo len nơ xanh', slots: ['ao'] },
-  { id: 'ao-trang', name: 'Áo trắng', slots: ['ao'] },
-  { id: 'chan-vay', name: 'Chân váy', slots: ['quan'] },
-  { id: 'vay-hong', name: 'Váy hồng', slots: ['ao', 'quan'] },
-  { id: 'vay-xanh', name: 'Váy xanh', slots: ['ao', 'quan'] },
-  { id: 'giay-nau-nu', name: 'Giày nâu', slots: ['giay'] },
-  { id: 'giay-hong', name: 'Giày hồng', slots: ['giay'] },
-  { id: 'ao-hoodie', name: 'Áo hoodie', slots: ['ao'] },
-  { id: 'ao-len-nam', name: 'Áo len cà vạt', slots: ['ao'] },
-  { id: 'quan-nam', name: 'Quần dài', slots: ['quan'] },
-  { id: 'giay-nau-nam', name: 'Giày da nâu', slots: ['giay'] },
-];
 const wearById = new Map(PERSON_WEAR.map((w) => [w.id, w]));
+/** Garments among these that somebody has to have bought. */
+export const soldWear = (wear: readonly string[]): string[] => wear.filter((id) => wearById.get(id)?.sold);
 const STARTER_WEAR: Record<PersonBuild, readonly string[]> = {
   nu: ['ao-len-nu', 'chan-vay', 'giay-nau-nu'],
   nam: ['ao-hoodie', 'quan-nam', 'giay-nau-nam'],
@@ -175,8 +160,7 @@ export type AnglerPose = (typeof ANGLER_POSES)[number];
 export const isAnglerPose = (v: unknown): v is AnglerPose => isOne(ANGLER_POSES, v);
 
 /**
- * Shop things that show on a person. Hats, shirts and face pieces drawn for the old flat characters have
- * no 3D version yet: whoever bought one keeps it, but the shop does not sell what nobody could see.
+ * Shop things that show on a person. The shirts drawn for the old flat characters have no 3D version: whoever
+ * bought one keeps it, but the shop does not sell what nobody could see.
  */
-export const isShownOnPerson = (slot: string | null | undefined): boolean =>
-  slot !== 'hat' && slot !== 'top' && slot !== 'face';
+export const isShownOnPerson = (slot: string | null | undefined): boolean => slot !== 'top';
