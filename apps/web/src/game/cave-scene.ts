@@ -359,7 +359,11 @@ export class CaveScene extends WorldScene {
   private reach(weapon: CaveWeapon, blow: Blow): number {
     const { swordItemId } = getCaveWeapon(weapon);
     const style = swordStyle(swordItemId);
-    const acts = !style ? [] : blow === 'secret' ? [style.secret?.act] : [...style.chain, style.heavy];
+    const acts = !style
+      ? []
+      : blow === 'light'
+        ? style.chain
+        : [blow === 'heavy' ? style.heavy : style.secret?.act];
     return Math.max(AIM_REACH, ...acts.map((act) => (act && swordHit(swordItemId, act)?.reach) || 0)) + 24;
   }
 

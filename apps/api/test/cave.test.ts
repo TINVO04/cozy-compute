@@ -140,6 +140,11 @@ it('rejects public loot claims; persists 5 resources, 6 swords, potions, highest
   const back = await transaction({ action: 'buy', item: 'frost', requestId: 'back-to-frost' });
   expect(back.body.coin).toBe(purse - 340);
   expect(back.body.arms).toContain('bow_hunter');
+  // Older accounts have their sword on the cave record only. Picking up something else must not lose it.
+  await h.ctx.db.query("DELETE FROM inventory_items WHERE user_id = $1 AND item_id LIKE 'sword_%'", [p.id]);
+  await transaction({ action: 'buy', item: 'bow_hunter', requestId: 'old-account' });
+  const old = await transaction({ action: 'buy', item: 'frost', requestId: 'old-account-back' });
+  expect(old.body).toMatchObject({ weapon: 'frost', coin: purse - 340 });
   expect((await transaction({ action: 'buy', item: 'bow_moon', requestId: 'no-such' })).status).toBe(400);
 
   const duplicateActive = await transaction({ action: 'buy', item: 'frost', requestId: 'buy-dup-active' });

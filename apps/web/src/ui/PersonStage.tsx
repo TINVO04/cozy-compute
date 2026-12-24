@@ -44,16 +44,18 @@ export function PersonStage({
   const loose = useRef<((clip: string, u: number) => void)[]>([]);
   /** Hands the person their things, once both are there. */
   const handOver = () => {
+    const { things } = latest.current;
     const magical = ({ kind, id }: PersonProp) => kind === 'worn' && DRAWN_BY_GAME.test(id);
     void Promise.all([
       import('../art/person-props'),
-      latest.current.things.some(magical) ? import('../art/stage-magic') : null,
+      things.some(magical) ? import('../art/stage-magic') : null,
     ]).then(([props, magic]) => {
       const { buildProp, disposeProp, placeOf } = props;
       const p = person.current;
-      if (!p) return;
+      // Something else has been put on since, and is on its way.
+      if (!p || propKey(latest.current.things) !== propKey(things)) return;
       drop.current();
-      const made = latest.current.things.map((prop) =>
+      const made = things.map((prop) =>
         magic && magical(prop)
           ? { thing: magic.buildMagic(prop.id), where: 'behind' as const }
           : { thing: buildProp(prop), where: placeOf(prop) },

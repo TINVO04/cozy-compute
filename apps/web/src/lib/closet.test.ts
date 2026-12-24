@@ -38,7 +38,7 @@ describe('the wardrobe', () => {
     expect(found('khong co gi')).toEqual([]);
   });
 
-  it('sorts by occasion and by rarity', () => {
+  it('filters by occasion and by rarity', () => {
     const some = (by: Partial<typeof ALL>) => matches(items, { ...ALL, having: 'all', ...by }, draft);
     const noel = some({ theme: 'noel' }).map((i) => i.id);
     expect(noel).toEqual(expect.arrayContaining(['hat_santa', 'wear_ao-noel']));

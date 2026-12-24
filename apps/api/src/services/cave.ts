@@ -6,6 +6,7 @@ import {
   CAVE_WEAPONS,
   caveSaleValue,
   emptyCaveResources,
+  getCaveWeapon,
   type CaveAccount,
   type CaveResource,
   type CaveTransactionAction,
@@ -111,6 +112,12 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
         if (weapon.id === account.weapon) {
           throw badRequest('weapon_owned', 'Bạn đang trang bị vũ khí này rồi.');
         }
+        // Older accounts have the weapon in hand on this record only: it goes into the bag before it is put down.
+        await tx.query(
+          `INSERT INTO inventory_items (user_id, item_id, quantity) VALUES ($1, $2, 1)
+           ON CONFLICT (user_id, item_id) DO UPDATE SET quantity = GREATEST(inventory_items.quantity, 1)`,
+          [b.userId, getCaveWeapon(account.weapon).swordItemId],
+        );
         // What is owned is taken up for nothing.
         if (!arms.includes(weapon.id)) {
           amount = -weapon.price;
