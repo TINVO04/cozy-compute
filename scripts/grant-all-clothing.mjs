@@ -11,8 +11,12 @@ const { Pool } = pg;
 
 // It hands out everything to everybody, so it only runs where it was asked to, and on this machine.
 const connectionString = process.env.DATABASE_URL;
-const local =
-  connectionString && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(connectionString).hostname);
+/** Whether an address leads to this machine. `?host=` in it would quietly send `pg` somewhere else. */
+const staysHere = (address) => {
+  const { hostname, search } = new URL(address);
+  return !search && ['127.0.0.1', 'localhost', '[::1]'].includes(hostname);
+};
+const local = connectionString && staysHere(connectionString);
 if (!local || process.env.NODE_ENV === 'production' || !process.argv.includes('--everything-for-everybody')) {
   console.error(
     'Chỉ dùng cho máy phát triển: đặt DATABASE_URL trỏ về máy này rồi chạy kèm --everything-for-everybody.',
