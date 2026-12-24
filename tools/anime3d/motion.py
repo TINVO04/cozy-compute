@@ -144,7 +144,9 @@ class Rig:
     def __init__(self, path):
         from vrm import Vrm
         v = Vrm(path); self.at = {b: v.place(i) * [-1, 1, -1] for b, i in v.bones().items()}; self.high = self.at['hips'][1]
-        for b, p, *_ in BONES: self.at.setdefault(b, self.at.get(p))  # older files name the thumb differently; its place does not matter here
+        for side in ('left', 'right'): self.at.update({side + 'Thumb' + new: self.at[side + 'Thumb' + old] for new, old in (('Metacarpal', 'Proximal'), ('Proximal', 'Intermediate'))})  # older files start counting the thumb later
+        for b, p, *_ in BONES: self.at.setdefault(b, self.at.get(p))
+        FIST.update(closed(self.at))
 
     def world(self, q, move):
         R, P = {}, {}
@@ -178,11 +180,31 @@ def from_axes(x, y, z):
     return q / np.linalg.norm(q)
 
 
-def fist(q, sides=('left', 'right')):
-    for b in FINGERS:
-        if not b.startswith(sides): continue
-        s = 1 if b.startswith('left') else -1; q[b] = turn_about('y', -s * (.5 if 'Proximal' in b else .7)) if 'Thumb' in b else turn_about('z', -s * (1.25 if 'Intermediate' in b or 'Proximal' in b else .9))
+FIST = {}  # how each finger turns to close round a handle; filled in by the body that is read
 
+
+def palm(at, side):
+    """Middle of whatever that hand holds, from the wrist: just under the knuckles. `anime3d.ts` puts things there too."""
+    x = at[side + 'IndexProximal'][0] - at[side + 'Hand'][0]; return np.array([.9 * x, -.4 * abs(x), 0])
+
+
+def closed(at):
+    """Fingers bent round a handle that runs along the thumb's side of a flat right hand; the thumb goes round the other way
+    and lies over them. Every joint keeps its distance from the middle of the handle."""
+    hand = at['rightHand']; mid = palm(at, 'right'); size = abs(mid[0]) / .058; out = {}; around = .028 * size
+    for f in ('Index', 'Middle', 'Ring', 'Little'):
+        a, b, c = (at[f'right{f}{part}'] - hand for part in ('Proximal', 'Intermediate', 'Distal')); bones = [('Proximal', b - a), ('Intermediate', c - b), ('Distal', c - b)]; here = a - mid; here[2] = 0; before = IDENTITY
+        for part, bone in bones:
+            long = np.linalg.norm(bone); r = np.linalg.norm(here[:2]); aim = around; k = np.clip((r * r + aim * aim - long * long) / (2 * r * aim), -1, 1); a0 = np.arctan2(here[1], here[0]) + np.arccos(k); there = np.array([np.cos(a0) * aim, np.sin(a0) * aim, 0])
+            turn_ = between(bone, there - here); out[f'right{f}{part}'] = mul(inv(before), turn_); before, here = turn_, there
+    root, one, two = (at['rightThumb' + part] - hand for part in ('Metacarpal', 'Proximal', 'Distal')); before = IDENTITY
+    for part, bone, aim in (('Metacarpal', one - root, (-.50, -.50, .55)), ('Proximal', two - one, (-.55, -.75, -.25)), ('Distal', two - one, (-1, .05, -.40))):
+        turn_ = between(bone, np.array(aim)); out['rightThumb' + part] = mul(inv(before), turn_); before = turn_
+    return out | {b.replace('right', 'left'): v * [1, -1, -1, 1] for b, v in out.items()}
+
+
+def fist(q, sides=('left', 'right')):
+    q.update({b: v for b, v in FIST.items() if b.startswith(sides)})
 
 def drawn(rig, seconds, pose, fps=FPS):
     """A clip made from a pose function of time (0..1): it returns the hips' move and the bones it turns."""

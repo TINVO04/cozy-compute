@@ -79,9 +79,9 @@ const tassel = (color: string, length: number) => {
 };
 const wrap = (color: string, band: string, length = 0.24) => {
   const g = new THREE.Group();
-  g.add(pole(0.02, 0.02, length, -length / 2, solid(color)));
+  g.add(pole(0.017, 0.017, length, -length / 2, solid(color)));
   for (let y = -length / 2 + 0.035; y < length / 2 - 0.01; y += 0.05)
-    g.add(pole(0.023, 0.023, 0.016, y, solid(band)));
+    g.add(pole(0.0195, 0.0195, 0.016, y, solid(band)));
   return g;
 };
 

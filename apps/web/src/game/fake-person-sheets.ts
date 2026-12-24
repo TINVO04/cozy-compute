@@ -6,7 +6,7 @@ import type * as Sheets from '../art/person-sheet';
 export const studio = { asked: [] as string[], ready: true };
 
 const real = await vi.importActual<typeof Sheets>('../art/person-sheet');
-export const { BLOWS, CLIP_SHEETS, PERSON_ANCHOR, PERSON_SCALE, sheetKey } = real;
+export const { AHEAD_OF_TIME, BLOWS, CLIP_SHEETS, PERSON_ANCHOR, PERSON_SCALE, ROOMY, sheetKey } = real;
 export const showSheet = vi.fn();
 export const leaveSheet = vi.fn();
 

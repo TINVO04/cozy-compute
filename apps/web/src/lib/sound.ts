@@ -21,6 +21,15 @@ export function initMobileAudioUnlock(): void {
   if (audioUnlockBound || typeof window === 'undefined') return;
   audioUnlockBound = true;
 
+  // Finding the speakers can hold the page up for half a second. Better while it loads than at the first key press.
+  window.setTimeout(() => {
+    try {
+      getOrCreateAudioContext();
+    } catch {
+      // Audio is optional
+    }
+  }, 0);
+
   const unlock = () => {
     try {
       const audio = getOrCreateAudioContext();

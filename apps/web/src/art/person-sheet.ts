@@ -20,6 +20,7 @@ import type { Anime3D, AnimeClip } from './anime3d';
 import blows from './blows.json';
 import { propKey, type PersonProp } from './person-prop-key';
 import type * as Props from './person-props';
+import { MOMENTS, pick, SheetPress, type Piece } from './sheet-press';
 
 /** World pixels per metre: people stand 63 to 69 px tall. */
 export const PERSON_SCALE = 40;
@@ -172,18 +173,30 @@ interface Job {
 const sheets = new Map<string, Sheet>();
 const queue: Job[] = [];
 let working = false;
-/** Ready sheets nobody shows are kept for whoever walks back in, up to this many dots (about 100 MB). */
-const MAX_IDLE_DOTS = 25_000_000;
+/** What is being drawn right now. */
+let current: Job | null = null;
+/** From this `urgent` on, a sheet is only drawn ahead of time: slowly, so the game never notices. */
+export const AHEAD_OF_TIME = 8;
+const REST_MS = 12;
+/** Work done in one go before the game gets its turn, in milliseconds. */
+const TURN_MS = 6;
+const QUIET_TURN_MS = 3;
+/** Whether there is memory to keep a whole school of sword play at hand. Browsers that do not tell are judged by their pointer. */
+export const ROOMY =
+  typeof navigator === 'undefined' ||
+  ((navigator as { deviceMemory?: number }).deviceMemory ??
+    (globalThis.matchMedia?.('(pointer: coarse)').matches ? 2 : 8)) > 4;
+/**
+ * Ready sheets nobody shows are kept for whoever walks back in, up to this many dots (100 MB, or 180). The largest
+ * sword's own sheets are 29 million.
+ */
+const MAX_IDLE_DOTS = ROOMY ? 45_000_000 : 25_000_000;
 /** Dots per world pixel in a sheet. The town is pixel art; at one dot faces are lost, at two they fit in and read. */
 export const PERSON_DOTS = 2;
 /** Dots drawn per world pixel before shrinking to that, which is what keeps thin lines whole. */
 const FINE = 4;
 /** Thickness of the lines inside the figure, in world pixels. */
 const INK = 0.3;
-/** The line round the figure, one dot wide. */
-const EDGE = [42, 30, 48] as const;
-/** Colours are rounded to this step, so shading falls into flat patches like the rest of the town. */
-const TONE = 12;
 /** People kept loaded: about 5 MB each. */
 const MAX_PEOPLE = 16;
 const MAX_THINGS = 24;
@@ -202,7 +215,7 @@ export function requestSheet(
   if (known) {
     sheets.delete(key);
     sheets.set(key, known);
-    const waiting = queue.find((j) => j.sheet === known);
+    const waiting = current?.sheet === known ? current : queue.find((j) => j.sheet === known);
     if (waiting) waiting.urgent = Math.min(waiting.urgent, urgent);
     return known;
   }
@@ -236,7 +249,21 @@ export function forgetSheets(inUse: (key: string) => boolean): void {
   }
 }
 
-const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+/** Timers wait at least four milliseconds each time; a message comes back as soon as the browser is free. */
+let bell: MessageChannel | null = null;
+const resting: (() => void)[] = [];
+const breathe = (ms = 0) =>
+  new Promise<void>((resolve) => {
+    if (ms) return void setTimeout(resolve, ms);
+    if (!bell) {
+      bell = new MessageChannel();
+      bell.port1.onmessage = () => resting.shift()?.();
+    }
+    resting.push(resolve);
+    bell.port2.postMessage(0);
+  });
+/** Whether there is time to rest between two pictures: nobody waits for this sheet or for the next. */
+const atLeisure = (job: Job) => job.urgent >= AHEAD_OF_TIME && queue.every((j) => j.urgent >= AHEAD_OF_TIME);
 
 async function work(): Promise<void> {
   if (working) return;
@@ -246,7 +273,7 @@ async function work(): Promise<void> {
       // Among equals, those who are loaded already go first.
       const rank = (j: Job) => j.urgent * 2 + (drawn?.knows(j.look) ? 0 : 1);
       queue.sort((a, b) => rank(a) - rank(b));
-      const job = queue.shift()!;
+      const job = (current = queue.shift()!);
       let ok = false;
       try {
         await (await studio()).draw(job);
@@ -260,6 +287,7 @@ async function work(): Promise<void> {
     }
   } finally {
     working = false;
+    current = null;
   }
 }
 
@@ -280,6 +308,7 @@ class Studio {
   /** The last people drawn, kept posed and ready for their next clip. */
   private readonly people = new Map<string, Anime3D>();
   private readonly things = new Map<string, THREE.Object3D>();
+  private readonly press: SheetPress;
 
   constructor(
     private readonly T: typeof THREE,
@@ -294,6 +323,7 @@ class Studio {
     this.renderer.setScissorTest(true);
     this.scene = new T.Scene();
     this.scene.add(anime.animeLights());
+    this.press = new SheetPress(T, this.renderer);
   }
 
   knows(look: PersonLook): boolean {
@@ -340,7 +370,8 @@ class Studio {
     return thing;
   }
 
-  async draw({ sheet, look, props }: Job): Promise<void> {
+  async draw(job: Job): Promise<void> {
+    const { sheet, look, props } = job;
     const { frame, count, loop, from, at } = CLIP_SHEETS[sheet.clip];
     const { res } = sheet;
     const p = await this.person(look);
@@ -357,9 +388,26 @@ class Studio {
     try {
       const [w, h] = [frame.w * res, frame.h * res];
       const [bigW, bigH] = [frame.w * FINE, frame.h * FINE];
-      const rows = Math.ceil((count * 4) / COLUMNS);
-      const page = new ImageData(COLUMNS * w, rows * h);
-      const reading: Promise<void>[] = [];
+      const pieces: (Piece | null)[] = Array.from({ length: count * 4 }, () => null);
+      let since = performance.now();
+      /** Gives the game its turn, if enough has been done since the last one. */
+      const pause = async () => {
+        const quiet = atLeisure(job);
+        if (performance.now() - since < (quiet ? QUIET_TURN_MS : TURN_MS)) return;
+        await breathe(quiet ? REST_MS : 0);
+        since = performance.now();
+      };
+      /** Takes the moments from `first` on, `last` + 1 of them, out of the tray. */
+      const unpack = async (first: number, last: number) => {
+        const back = await this.press.fetch();
+        for (let m = 0; m <= last; m++) {
+          for (let dir = 0; dir < 4; dir++) pieces[dir * count + first + m] = pick(back, m, dir, w, h);
+          await pause();
+        }
+        this.press.reuse(back);
+      };
+      let reading = Promise.resolve();
+      this.press.set(w, h, FINE / res);
       // The four facings of one moment share the drawing surface, two by two.
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(2 * bigW, 2 * bigH, false);
@@ -373,11 +421,14 @@ class Studio {
       camera.updateMatrixWorld();
       const long = p.length(sheet.clip);
       p.root.rotation.y = 0;
-      const settle = (seconds: number) => {
-        for (let t = 0; t < seconds; t += 1 / 60) p.step(1 / 60);
+      const settle = async (seconds: number) => {
+        for (let i = 0; i < seconds * 30; i++) {
+          p.step(1 / 30);
+          await pause();
+        }
       };
       p.play(from ?? sheet.clip, 0);
-      settle(from ? 0.5 : Math.max(0.8, long));
+      await settle(from ? 0.5 : Math.max(0.8, long));
       // From here time is counted from the first picture.
       p.play('idle', 0);
       p.play(sheet.clip, 0);
@@ -394,11 +445,10 @@ class Studio {
       const tip = new this.T.Vector3();
       const turned = new this.T.Quaternion();
       const even = loop ? long / count : (long * 0.995) / Math.max(1, count - 1);
-      let since = performance.now();
       for (let i = 0; i < count; i++) {
         if (i) {
           const gap = at ? (at[i]! - at[i - 1]!) * long * 0.995 : even;
-          const parts = Math.max(1, Math.round(gap * 60));
+          const parts = Math.max(1, Math.round(gap * 45));
           for (let k = 0; k < parts; k++) p.step(gap / parts);
         }
         if (rod) {
@@ -425,189 +475,63 @@ class Studio {
           }
         });
         p.root.rotation.y = 0;
-        reading.push(
-          this.read(2 * bigW, 2 * bigH).then((big) => {
-            for (let dir = 0; dir < 4; dir++) {
-              const n = dir * count + i;
-              const from = { x: (dir % 2) * bigW, y: dir < 2 ? bigH : 0, width: 2 * bigW };
-              const to = { x: (n % COLUMNS) * w, y: Math.floor(n / COLUMNS) * h };
-              shrink(big, from, page, to, w, h, FINE / res);
-            }
-          }),
-        );
-        // Never more than two moments ahead, or the graphics card falls behind and the game waits for it.
-        if (reading.length > 1) {
-          await reading.shift();
-          since = performance.now();
+        const place = i % MOMENTS;
+        this.press.take(place);
+        if (place === MOMENTS - 1 || i === count - 1) {
+          // Never more than one trayful ahead, or the graphics card falls behind and the game waits for it.
+          await reading;
+          reading = unpack(i - place, place);
         }
-        // Give the game its turn before a picture would cost it a frame.
-        if (performance.now() - since > 6) {
-          await breathe();
-          since = performance.now();
-        }
+        await pause();
       }
-      await Promise.all(reading);
-      toPixelArt(page, w, h);
-      cut(page, sheet, frame, count * 4, rows);
+      await reading;
+      await lay(pieces, sheet, frame, pause);
     } finally {
       p.root.removeFromParent();
       p.carry([]);
     }
   }
-
-  /**
-   * The pixels just drawn, bottom row first. The graphics card hands them over when it gets there; asking for
-   * them outright would hold up the whole game until it does, up to a second on a laptop.
-   */
-  private async read(width: number, height: number): Promise<Uint8Array> {
-    const gl = this.renderer.getContext() as WebGL2RenderingContext;
-    const buffer = gl.createBuffer();
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
-    gl.bufferData(gl.PIXEL_PACK_BUFFER, width * height * 4, gl.STREAM_READ);
-    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-    const drawn = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
-    gl.flush();
-    try {
-      for (;;) {
-        await new Promise((resolve) => setTimeout(resolve, 4));
-        const state = gl.clientWaitSync(drawn, 0, 0);
-        if (gl.isContextLost() || state === gl.WAIT_FAILED) throw new Error('the graphics card let go');
-        if (state !== gl.TIMEOUT_EXPIRED) break;
-      }
-      const pixels = new Uint8Array(width * height * 4);
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
-      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels);
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-      return pixels;
-    } finally {
-      gl.deleteSync(drawn);
-      gl.deleteBuffer(buffer);
-    }
-  }
 }
 
-/**
- * Averages every `k` × `k` dots of one drawn picture into a dot of the page. The drawing has its rows bottom
- * first and its colours multiplied by their opacity; the page has neither.
- */
-export function shrink(
-  big: Uint8Array,
-  from: { x: number; y: number; width: number },
-  page: ImageData,
-  to: { x: number; y: number },
-  w: number,
-  h: number,
-  k: number,
-): void {
-  // Most of a picture is empty; whole dots at a time tell where.
-  const dots = new Uint32Array(big.buffer, big.byteOffset, big.byteLength >> 2);
-  const { data, width } = page;
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      let any = 0;
-      for (let v = 0; v < k; v++) {
-        const row = (from.y + (h - y) * k - 1 - v) * from.width + from.x + x * k;
-        for (let u = 0; u < k; u++) any |= dots[row + u]!;
-      }
-      if (!any) continue;
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      let a = 0;
-      for (let v = 0; v < k; v++) {
-        let at = ((from.y + (h - y) * k - 1 - v) * from.width + from.x + x * k) * 4;
-        for (let u = 0; u < k; u++, at += 4) {
-          r += big[at]!;
-          g += big[at + 1]!;
-          b += big[at + 2]!;
-          a += big[at + 3]!;
-        }
-      }
-      if (!a) continue;
-      const at = ((to.y + y) * width + to.x + x) * 4;
-      data[at] = (r * 255) / a;
-      data[at + 1] = (g * 255) / a;
-      data[at + 2] = (b * 255) / a;
-      data[at + 3] = a / (k * k);
-    }
-}
-
-/** Hard edges, flat tones and a dark line round every figure. `w` and `h` are one picture's size. */
-export function toPixelArt({ data: d, width, height }: ImageData, w: number, h: number): void {
-  const solid = new Uint8Array(width * height);
-  for (let i = 0; i < solid.length; i++) {
-    const at = i * 4;
-    if (d[at + 3]! < 110) {
-      d[at + 3] = 0;
-      continue;
-    }
-    solid[i] = 1;
-    d[at + 3] = 255;
-    for (let k = 0; k < 3; k++) {
-      const strong = (d[at + k]! - 128) * 1.1 + 130;
-      d[at + k] = Math.round(strong / TONE) * TONE;
-    }
-  }
-  // Only the empty dots next to a filled one matter, so walk the filled ones. Neighbours count only inside the same
-  // picture.
-  const ink = (i: number) => {
-    if (solid[i]) return;
-    d[i * 4] = EDGE[0];
-    d[i * 4 + 1] = EDGE[1];
-    d[i * 4 + 2] = EDGE[2];
-    d[i * 4 + 3] = 255;
-  };
-  for (let i = 0; i < solid.length; i++) {
-    if (!solid[i]) continue;
-    const x = (i % width) % w;
-    const y = Math.floor(i / width) % h;
-    if (x > 0) ink(i - 1);
-    if (x < w - 1) ink(i + 1);
-    if (y > 0) ink(i - width);
-    if (y < h - 1) ink(i + width);
-  }
-}
-
-/** Copies the pictures into the sheet without the empty border they all share. */
-function cut(page: ImageData, sheet: Sheet, frame: Frame, pictures: number, rows: number): void {
+/** Puts all pictures of a sheet on one canvas, cut to the part of the frame any of them needs. */
+async function lay(
+  pieces: readonly (Piece | null)[],
+  sheet: Sheet,
+  frame: Frame,
+  pause: () => Promise<void>,
+): Promise<void> {
   const { canvas, res } = sheet;
-  const [w, h] = [frame.w * res, frame.h * res];
-  let [x0, y0, x1, y1] = [w, h, -1, -1];
-  const { width, height } = page;
-  const dots = new Uint32Array(page.data.buffer, page.data.byteOffset, width * height);
-  for (let y = 0; y < height; y++) {
-    const v = y % h;
-    for (let i = y * width, x = 0; x < width; i++, x++) {
-      // The highest byte is the opacity.
-      if (dots[i]! >>> 24 === 0) continue;
-      const u = x % w;
-      if (u < x0) x0 = u;
-      if (u > x1) x1 = u;
-      if (v < y0) y0 = v;
-      if (v > y1) y1 = v;
-    }
-  }
-  if (x1 < 0) return;
+  const drawn = pieces.filter((p) => p !== null);
+  if (!drawn.length) return;
+  const edge = (of: (p: Piece) => number) => drawn.map(of);
   // Two spare pixels all round, so smooth scaling never picks up a neighbour.
-  const x = Math.max(0, Math.floor(x0 / res) - 2);
-  const y = Math.max(0, Math.floor(y0 / res) - 2);
+  const x = Math.max(0, Math.floor(Math.min(...edge((p) => p.x)) / res) - 2);
+  const y = Math.max(0, Math.floor(Math.min(...edge((p) => p.y)) / res) - 2);
+  const right = Math.max(...edge((p) => p.x + p.w - 1));
+  const bottom = Math.max(...edge((p) => p.y + p.h - 1));
   const cell = {
     x,
     y,
-    w: Math.min(frame.w, Math.floor(x1 / res) + 3) - x,
-    h: Math.min(frame.h, Math.floor(y1 / res) + 3) - y,
+    w: Math.min(frame.w, Math.floor(right / res) + 3) - x,
+    h: Math.min(frame.h, Math.floor(bottom / res) + 3) - y,
   };
   const [cw, ch] = [cell.w * res, cell.h * res];
+  const rows = Math.ceil(pieces.length / COLUMNS);
   canvas.width = COLUMNS * cw;
   canvas.height = rows * ch;
   // Kept in ordinary memory, where the game picks it up without asking the graphics card for it.
   const to = canvas.getContext('2d', { willReadFrequently: true })!;
-  for (let n = 0; n < pictures; n++) {
-    const [i, j] = [n % COLUMNS, Math.floor(n / COLUMNS)];
-    const [sx, sy] = [x * res, y * res];
-    // The offset puts the wanted part of the page at this picture's place; only that part is copied.
-    to.putImageData(page, i * cw - i * w - sx, j * ch - j * h - sy, i * w + sx, j * h + sy, cw, ch);
+  for (let j = 0; j < rows; j++) {
+    const strip = new ImageData(COLUMNS * cw, ch);
+    const dots = new Uint32Array(strip.data.buffer);
+    pieces.slice(j * COLUMNS, (j + 1) * COLUMNS).forEach((p, i) => {
+      if (!p) return;
+      const start = (p.y - y * res) * strip.width + i * cw + p.x - x * res;
+      for (let v = 0; v < p.h; v++)
+        dots.set(p.dots.subarray(v * p.w, (v + 1) * p.w), start + v * strip.width);
+    });
+    to.putImageData(strip, 0, j * ch);
+    await pause();
   }
   sheet.cell = cell;
 }

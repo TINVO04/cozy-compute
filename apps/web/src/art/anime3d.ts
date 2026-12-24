@@ -416,6 +416,96 @@ function drapeSkirt(vrm: VRM): (() => void)[] {
   return jobs;
 }
 
+/** How far down the grip the left hand holds on, in metres; 0 when it is free. */
+function handsApart(clip: AnimeClip): number {
+  if (/^g?(tre|iro|cry|anc|fla)/.test(clip)) return 0.088;
+  return /^fish_(ready|cast|hold|nibble|bite|strike|fight)$/.test(clip) ? 0.17 : 0;
+}
+
+/**
+ * Closes the left hand on what the right one holds. The clips are made for one pair of arms and shoulders; this bends the
+ * elbows until both palms are on the grip, whoever moves. Out of the left arm's reach, the right one brings it closer.
+ */
+export function bothHands(vrm: Pick<VRM, 'humanoid'>): (apart: number) => void {
+  const bone = (name: VRMHumanBoneName) => vrm.humanoid.getNormalizedBoneNode(name)!;
+  const spot = () => new THREE.Vector3();
+  const knuckle = bone('rightIndexProximal').position.x;
+  const arm = (side: 'left' | 'right') => {
+    const [upper, lower, hand] = [bone(`${side}UpperArm`), bone(`${side}LowerArm`), bone(`${side}Hand`)];
+    return {
+      upper,
+      lower,
+      hand,
+      a: lower.position.length(),
+      b: hand.position.length(),
+      palm: new THREE.Vector3(knuckle * (side === 'right' ? 0.9 : -0.9), Math.abs(knuckle) * -0.4, 0),
+      /** The hand stays turned like this, with its palm this far from the wrist. */
+      held: new THREE.Quaternion(),
+      reach: spot(),
+      shoulder: spot(),
+      goal: spot(),
+    };
+  };
+  const [left, right] = [arm('left'), arm('right')];
+  const [grip, back, way, side, elbow, was, now] = [spot(), spot(), spot(), spot(), spot(), spot(), spot()];
+  const [turn, whole, parent] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+  /** Turns a bone in the world by the turn that takes `was` to `now`. */
+  const swing = (node: THREE.Object3D) => {
+    turn.setFromUnitVectors(was.normalize(), now.normalize());
+    node.getWorldQuaternion(whole).premultiply(turn);
+    node.quaternion.copy(node.parent!.getWorldQuaternion(parent).invert().multiply(whole));
+    node.updateWorldMatrix(false, true);
+  };
+  const bend = ({ upper, lower, hand, a, b, held, shoulder, goal }: typeof left) => {
+    way.subVectors(goal, shoulder);
+    const long = Math.min(way.length(), (a + b) * 0.999);
+    way.normalize();
+    // The elbow keeps to the side it was on.
+    lower.getWorldPosition(elbow);
+    was.subVectors(elbow, shoulder);
+    side.copy(was).addScaledVector(way, -was.dot(way));
+    if (side.lengthSq() < 1e-6) side.set(0, -1, 0).addScaledVector(way, way.y);
+    side.normalize();
+    const along = (a * a - b * b + long * long) / (2 * long);
+    now.copy(way).multiplyScalar(along);
+    now.addScaledVector(side, Math.sqrt(Math.max(0, a * a - along * along)));
+    swing(upper);
+    lower.getWorldPosition(elbow);
+    was.subVectors(hand.getWorldPosition(was), elbow);
+    now.copy(shoulder).addScaledVector(way, long).sub(elbow);
+    swing(lower);
+    hand.quaternion.copy(lower.getWorldQuaternion(parent).invert().multiply(held));
+    hand.updateWorldMatrix(false, true);
+  };
+  return (apart) => {
+    right.hand.updateWorldMatrix(true, false);
+    left.upper.updateWorldMatrix(true, true);
+    grip.copy(right.palm);
+    right.hand.localToWorld(grip);
+    right.hand.getWorldQuaternion(right.held);
+    back.set(0, 0, 1).transformDirection(right.hand.matrixWorld);
+    // Both hands lie square on the grip.
+    was.set(0, 0, 1).transformDirection(left.hand.matrixWorld);
+    left.hand.getWorldQuaternion(left.held).premultiply(turn.setFromUnitVectors(was, back));
+    for (const it of [left, right]) {
+      it.reach.copy(it.palm).applyQuaternion(it.held);
+      it.upper.getWorldPosition(it.shoulder);
+    }
+    for (let i = 0; i < 6; i++)
+      for (const it of [right, left]) {
+        it.goal.copy(grip).sub(it.reach);
+        if (it === left) it.goal.addScaledVector(back, apart);
+        way.subVectors(it.goal, it.shoulder);
+        const over = way.length() - (it.a + it.b) * 0.985;
+        if (over > 0) grip.addScaledVector(way.normalize(), -over);
+      }
+    right.goal.copy(grip).sub(right.reach);
+    left.goal.copy(grip).sub(left.reach).addScaledVector(back, apart);
+    bend(right);
+    bend(left);
+  };
+}
+
 export interface AnimePerson {
   build: PersonBuild;
   hair: PersonHair;
@@ -539,8 +629,11 @@ export async function loadAnime3D({
   bodyHead.scale.setScalar(HEAD_SIZE);
   const floor = stage.position.y;
   const joint = new THREE.Vector3();
+  const holdOn = bothHands(body);
+  let apart = 0;
   const advance = (seconds: number) => {
     mixer.update(seconds);
+    if (apart) holdOn(apart);
     body.update(seconds);
     // Shorter legs carry the body lower, in every pose by as much as the hips are off the ground.
     stage.position.y = floor;
@@ -560,7 +653,9 @@ export async function loadAnime3D({
   // Older files look along -z with the right hand at +x, so the thumb of a flat hand points along -z.
   const grips = { hand: new THREE.Group(), back: new THREE.Group(), sling: new THREE.Group() };
   grips.hand.rotation.x = -Math.PI / 2;
-  grips.hand.position.set(0.075, -0.022, -0.01);
+  const knuckle = body.humanoid.getNormalizedBoneNode('rightIndexProximal')!.position.x;
+  // Just under the knuckles, where the fingers of `tools/anime3d` close.
+  grips.hand.position.set(knuckle * 0.9, Math.abs(knuckle) * -0.4, 0);
   body.humanoid.getRawBoneNode('rightHand')!.add(grips.hand);
   // Slung across the back, grip over the right shoulder.
   grips.back.rotation.z = Math.PI - 0.62;
@@ -593,6 +688,7 @@ export async function loadAnime3D({
       else current?.stop();
       const first = !current;
       current = next;
+      apart = handsApart(name);
       // Coming out of the T-pose flings hair and skirt about; let them hang before anyone looks.
       if (first) for (let i = 0; i < 90; i++) advance(i ? 1 / 60 : 0);
     },

@@ -105,42 +105,42 @@ STANCES = {
 #: name: (what it starts from, [(second, source, moment in the source)], when the next blow may take over, seconds in all).
 #: It starts from a guard or from where the blow before it stopped, and goes home to the guard if nothing follows.
 ACTED = {
-    'iro1': ('giro', [(.15, 'cut', .28), (.31, 'cut', .56), (.42, 'cut', .66)], .42, .82),
-    'iro2': ('iro1', [(.13, '~rise', .16), (.29, '~rise', .36), (.38, '~rise', .43)], .38, .78),
-    'iro3': ('iro2', [(.14, '~sweep', .17), (.31, '~sweep', .33), (.46, '~sweep', .53)], .46, .90),
-    'iro4': ('giro', [(.24, 'turn', .58), (.38, 'turn', .60), (.52, 'turn', .77), (.76, 'turn', .98)], .76, 1.20),
+    'iro1': ('giro', [(.10, 'cut', .28), (.24, 'cut', .56), (.38, 'cut', .66)], .27, .74),
+    'iro2': ('iro1', [(.09, '~rise', .17), (.22, '~rise', .36), (.36, '~rise', .43)], .25, .70),
+    'iro3': ('iro2', [(.10, '~sweep', .17), (.25, '~sweep', .33), (.42, '~sweep', .53)], .30, .72),
+    'iro4': ('giro', [(.18, 'turn', .58), (.26, 'turn', .60), (.40, 'turn', .77), (.62, 'turn', .98)], .48, 1.00),
 
-    'cry1': ('gcry', [(.07, 'rise', .17), (.22, 'rise', .35), (.30, 'rise', .43)], .30, .68),
-    'cry2': ('cry1', [(.11, 'sweep', .17), (.25, 'sweep', .32), (.36, 'sweep', .50)], .36, .76),
-    'cry3': ('cry2', [(.15, 'cut', .29), (.29, 'cut', .56), (.38, 'cut', .64)], .38, .76),
-    'cry4': ('cry3', [(.11, '~rise', .16), (.25, '~rise', .36), (.30, '~sweep', 0), (.40, '~sweep', .17), (.54, '~sweep', .33), (.70, '~sweep', .53)], .70, 1.12),
-    'cry5': ('gcry', [(.18, 'dash', .13), (.40, 'dash', .17), (.54, 'dash', .43), (.88, 'dash', .80)], .88, 1.30),
+    'cry1': ('gcry', [(.05, 'rise', .17), (.18, 'rise', .35), (.30, 'rise', .43)], .20, .62),
+    'cry2': ('cry1', [(.08, 'sweep', .17), (.20, 'sweep', .32), (.34, 'sweep', .50)], .23, .66),
+    'cry3': ('cry2', [(.11, 'cut', .29), (.23, 'cut', .56), (.36, 'cut', .64)], .26, .68),
+    'cry4': ('cry3', [(.08, '~rise', .16), (.20, '~rise', .36), (.24, '~sweep', 0), (.32, '~sweep', .17), (.44, '~sweep', .33), (.58, '~sweep', .53)], .50, .86),
+    'cry5': ('gcry', [(.14, 'dash', .13), (.26, 'dash', .17), (.38, 'dash', .43), (.64, 'dash', .78)], .48, .96),
 
-    'anc1': ('ganc', [(.20, 'cut', .27), (.40, 'cut', .56), (.56, 'cut', .68)], .56, 1.06),
-    'anc2': ('anc1', [(.19, '~rise', .17), (.39, '~rise', .36), (.51, '~rise', .43)], .51, 1.00),
-    'anc3': ('anc2', [(.20, '~sweep', .17), (.41, '~sweep', .33), (.59, '~sweep', .53)], .59, 1.10),
-    'anc4': ('anc3', [(.32, 'turn', .58), (.40, 'turn', .60), (.55, 'turn', .77), (.80, 'turn', 1.0)], .80, 1.32),
-    'anc5': ('ganc', [(.22, '~rise', .16), (.40, '~rise', .36), (.48, '~rise', .43), (.76, 'turn', .58), (.86, 'turn', .60), (1.00, 'turn', .77), (1.30, 'turn', 1.0)], 1.30, 1.80),
+    'anc1': ('ganc', [(.14, 'cut', .27), (.32, 'cut', .56), (.50, 'cut', .68)], .36, .92),
+    'anc2': ('anc1', [(.13, '~rise', .17), (.31, '~rise', .36), (.46, '~rise', .43)], .35, .86),
+    'anc3': ('anc2', [(.14, '~sweep', .17), (.33, '~sweep', .33), (.52, '~sweep', .53)], .38, .92),
+    'anc4': ('anc3', [(.22, 'turn', .58), (.28, 'turn', .60), (.42, 'turn', .77), (.66, 'turn', 1.0)], .50, 1.02),
+    'anc5': ('ganc', [(.16, '~rise', .16), (.32, '~rise', .36), (.38, '~rise', .43), (.60, 'turn', .58), (.68, 'turn', .60), (.82, 'turn', .77), (1.10, 'turn', 1.0)], .92, 1.50),
 
-    'fla1': ('gfla', [(.11, 'cut', .28), (.25, 'cut', .56), (.33, 'cut', .64)], .33, .72),
-    'fla2': ('fla1', [(.10, '~rise', .16), (.24, '~rise', .36), (.31, '~rise', .43)], .31, .70),
-    'fla3': ('fla2', [(.10, '~sweep', .17), (.24, '~sweep', .33), (.36, '~sweep', .52)], .36, .76),
-    'fla4': ('fla3', [(.15, 'sweep', .15), (.29, 'sweep', .32), (.40, 'sweep', .50)], .40, .80),
-    'fla5': ('fla4', [(.15, 'turn', .58), (.19, 'turn', .60), (.32, 'turn', .77), (.56, 'turn', .98)], .56, 1.02),
-    'fla6': ('gfla', [(.16, 'dash', .13), (.32, 'dash', .17), (.45, 'dash', .43), (.56, 'dash', .52), (.76, 'cut', .28), (.80, 'cut', .30), (.93, 'cut', .56), (1.15, 'cut', .70)], 1.15, 1.60),
+    'fla1': ('gfla', [(.08, 'cut', .28), (.20, 'cut', .56), (.32, 'cut', .64)], .23, .64),
+    'fla2': ('fla1', [(.07, '~rise', .16), (.19, '~rise', .36), (.30, '~rise', .43)], .21, .60),
+    'fla3': ('fla2', [(.08, '~sweep', .17), (.20, '~sweep', .33), (.34, '~sweep', .52)], .24, .66),
+    'fla4': ('fla3', [(.10, 'sweep', .15), (.23, 'sweep', .32), (.36, 'sweep', .50)], .26, .68),
+    'fla5': ('fla4', [(.11, 'turn', .58), (.15, 'turn', .60), (.28, 'turn', .77), (.48, 'turn', .98)], .36, .80),
+    'fla6': ('gfla', [(.13, 'dash', .13), (.24, 'dash', .17), (.36, 'dash', .43), (.44, 'dash', .52), (.60, 'cut', .28), (.64, 'cut', .30), (.76, 'cut', .56), (.96, 'cut', .70)], .84, 1.30),
     'fla7': ('gfla', [(.34, 'seal', 0), (.60, 'seal', 0), (1.05, 'high', 0), (1.62, 'high', 0), (1.94, 'turn', .58), (2.07, 'turn', .60), (2.20, 'turn', .77), (2.52, 'turn', 1.0)], 2.52, 2.80),
 
-    'fro1': ('gfro', [(.09, 'rise', .17), (.23, 'rise', .35), (.31, 'rise', .43)], .31, .70),
-    'fro2': ('fro1', [(.10, 'sweep', .17), (.24, 'sweep', .32), (.34, 'sweep', .50)], .34, .74),
-    'fro3': ('fro2', [(.14, 'cut', .28), (.28, 'cut', .56), (.36, 'cut', .64)], .36, .74),
-    'fro4': ('fro3', [(.11, 'dash', .18), (.25, 'dash', .43), (.36, 'dash', .55)], .36, .78),
-    'fro5': ('fro4', [(.14, 'draw', 0), (.25, 'thrust', 0), (.38, 'thrust', 0)], .38, .78),
-    'fro6': ('fro5', [(.12, 'turn', .12), (.44, 'turn', .58), (.58, 'turn', .77), (.80, 'turn', .98)], .80, 1.24),
-    'fro7': ('gfro', [(.18, 'dash', .13), (.36, 'dash', .17), (.49, 'dash', .43), (.66, 'dash', .70), (.82, 'draw', 0), (.93, 'thrust', 0), (1.18, 'thrust', 0)], 1.18, 1.60),
+    'fro1': ('gfro', [(.07, 'rise', .17), (.19, 'rise', .35), (.30, 'rise', .43)], .21, .62),
+    'fro2': ('fro1', [(.07, 'sweep', .17), (.19, 'sweep', .32), (.32, 'sweep', .50)], .22, .64),
+    'fro3': ('fro2', [(.10, 'cut', .28), (.22, 'cut', .56), (.34, 'cut', .64)], .25, .66),
+    'fro4': ('fro3', [(.08, 'dash', .18), (.20, 'dash', .43), (.34, 'dash', .55)], .24, .68),
+    'fro5': ('fro4', [(.10, 'draw', 0), (.19, 'thrust', 0), (.32, 'thrust', 0)], .23, .64),
+    'fro6': ('fro5', [(.09, 'turn', .12), (.36, 'turn', .58), (.48, 'turn', .77), (.68, 'turn', .98)], .56, 1.00),
+    'fro7': ('gfro', [(.14, 'dash', .13), (.26, 'dash', .17), (.38, 'dash', .43), (.50, 'dash', .60), (.64, 'draw', 0), (.74, 'thrust', 0), (.96, 'thrust', 0)], .80, 1.30),
     'fro8': ('gfro', [(.36, 'salute', 0), (.62, 'salute', 0), (1.05, 'sky', 0), (1.56, 'sky', 0), (1.78, 'draw', 0), (1.86, 'draw', 0), (1.97, 'thrust', 0), (2.40, 'thrust', 0)], 2.40, 2.70),
 }
 STILL = .30  # how far a body may travel over the ground, in heights of its hips: the game moves people, not the clip
-GRIP = .13   # from one hand to the other along the grip
+GRIP = .088  # from one hand to the other along the grip; the page closes the last gap for whoever wears the clip
 
 
 class Acted:
@@ -186,14 +186,17 @@ class Acted:
 
     def finish(self, pose, hands):
         """Lifts the eyes towards whoever is being fought and closes the hands round the grip."""
-        m, rig = self.m, self.rig; move, q = pose; q = dict(q); R, _ = rig.world(q, move); ahead = m.turn(R['head'], np.array([0, 0, 1.]))[2]
-        q['head'] = m.mul(m.inv(R['neck']), m.mix(R['head'][None], m.IDENTITY[None], .55 * float(np.clip(ahead * 2, 0, 1)))[0]); m.fist(q, ('right', 'left') if hands == 2 else ('right',))
-        if hands == 1: return move, q
-        R, P = rig.world(q, move); blade = m.turn(R['rightHand'], np.array([0, 0, 1.])); place = P['rightHand'].copy(); elbow = P['rightLowerArm'] - (P['rightUpperArm'] + P['rightHand']) / 2; far = np.linalg.norm(rig.at['leftHand'] - rig.at['leftUpperArm']) * .985
-        for _ in range(12):  # drawn in until the left hand reaches too
-            way = place - blade * GRIP - P['leftUpperArm']; over = np.linalg.norm(way) - far
-            if over > 0: place = place - way / np.linalg.norm(way) * over
-        self.put(q, move, 'right', place, blade, elbow if np.linalg.norm(elbow) > .02 else [-.5, -1, -.3]); self.put(q, move, 'left', place - blade * GRIP, blade, [.5, -1, -.35]); return move, q
+        m, rig = self.m, self.rig; move, q = pose; q = {b: v for b, v in q.items() if b not in m.FINGERS or hands == 1}; R, _ = rig.world(q, move); ahead = m.turn(R['head'], np.array([0, 0, 1.]))[2]
+        q['head'] = m.mul(m.inv(R['neck']), m.mix(R['head'][None], m.IDENTITY[None], .55 * float(np.clip(ahead * 2, 0, 1)))[0])
+        if hands == 1: m.fist(q, ('right',)); return move, q
+        R, P = rig.world(q, move); blade = m.turn(R['rightHand'], np.array([0, 0, 1.])); middle = {s: m.palm(rig.at, s) for s in ('right', 'left')}; held = P['rightHand'] + m.turn(R['rightHand'], middle['right'])
+        bend = P['rightLowerArm'] - (P['rightUpperArm'] + P['rightHand']) / 2; bend = bend if np.linalg.norm(bend) > .02 else np.array([-.5, -1, -.3]); far = {s: np.linalg.norm(rig.at[s + 'LowerArm'] - rig.at[s + 'UpperArm']) + np.linalg.norm(rig.at[s + 'Hand'] - rig.at[s + 'LowerArm']) for s in middle}
+        for _ in range(5):  # a palm's way from its wrist depends on how the arm comes in, so close in on it
+            for side, back, pole in (('right', 0, bend), ('left', GRIP, [.5, -1, -.35])):
+                R, P = rig.world(q, move); wrist = held - blade * back - m.turn(R[side + 'Hand'], middle[side]); way = wrist - P[side + 'UpperArm']; over = np.linalg.norm(way) - far[side] * .97
+                if over > 0: held = held - way / np.linalg.norm(way) * over; wrist = wrist - way / np.linalg.norm(way) * over  # drawn in until both hands reach
+                self.put(q, move, side, wrist, blade, pole)
+        m.fist(q); return move, q
 
     def guard(self, name):
         (first, t, _), *more = STANCES[name][1]; pose = self.moment(first, t); sum_ = STANCES[name][1][0][2]

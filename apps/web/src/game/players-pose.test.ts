@@ -212,12 +212,13 @@ describe('what the body does', () => {
     av.setCombat(true);
     av.attack(0);
     av.moving = true;
-    av.update(16, 300);
+    const { link } = BLOWS.iro1;
+    av.update(16, link * 1000 - 20);
     expect(shown().clip).toBe('iro1');
-    av.update(16, 430);
+    av.update(16, link * 1000 + 10);
     expect(shown().clip).toBe('giro_run');
     // A press right after still goes on with the chain.
-    expect(av.attack(500)).toBe('iro2');
+    expect(av.attack(link * 1000 + 80)).toBe('iro2');
   });
 
   it('counts a blow from when it is first seen, not from when it was asked for', () => {
@@ -231,7 +232,7 @@ describe('what the body does', () => {
     av.update(16, 600);
     av.update(16, 616);
     expect(shown().clip).toBe('iro1');
-    av.update(16, 900);
+    av.update(16, 616 + BLOWS.iro1.link * 1000 - 40);
     expect(av.striking).toBe(true);
     av.update(16, 1_450);
     expect(shown().clip).toBe('giro');
@@ -253,6 +254,21 @@ describe('what the body does', () => {
     av.setCombat(true);
     for (const act of ['iro1', 'iro2', 'iro3', 'iro4'])
       expect(studio.asked.some((k) => k.includes(`#hand:sword_iron#${act}@2`))).toBe(true);
+  });
+
+  it("has the player's own blows drawn before the guard is ever raised, but nobody else's", () => {
+    const own = make({ sword: 'sword_iron' });
+    const other = make({ sword: 'sword_flame' }, false);
+    studio.asked.length = 0;
+    own.update(16, 5000);
+    other.update(16, 5000);
+    for (const clip of ['giro', 'iro1', 'iro2', 'iro3', 'iro4', 'giro_run'])
+      expect(studio.asked.some((k) => k.includes(`#hand:sword_iron#${clip}@2`))).toBe(true);
+    expect(studio.asked.some((k) => k.includes('#fla1@'))).toBe(false);
+    // Another sword is another school, at once.
+    own.setAppearance({ ...own.appearance, sword: 'sword_frost' });
+    own.update(16, 5100);
+    expect(studio.asked.some((k) => k.includes('#hand:sword_frost#fro1@2'))).toBe(true);
   });
 
   it('keeps every sword to its own school, and the secret technique to the rarest two', () => {

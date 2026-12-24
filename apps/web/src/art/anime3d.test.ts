@@ -9,8 +9,10 @@ import {
   SWORD_STYLES,
 } from '@cozy/game-data';
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import {
   ANIME_CLIPS,
+  bothHands,
   clipFor,
   flipForOldVrm,
   paintHair,
@@ -115,6 +117,58 @@ describe('anime layers', () => {
           const same = Math.abs(before.reduce((sum, v, k) => sum + v * after[k]!, 0));
           expect(same, `${chain[i]} > ${act}: ${bone}`).toBeGreaterThan(0.985);
         }
+    }
+  });
+});
+
+describe('holding with both hands', () => {
+  /** Arms only, for shoulders this far apart. */
+  const arms = (wide: number, long: number) => {
+    const bones: Record<string, THREE.Object3D> = {};
+    const chest = new THREE.Object3D();
+    const add = (name: string, to: THREE.Object3D, x: number, y = 0) => {
+      const o = (bones[name] = new THREE.Object3D());
+      o.position.set(x, y, 0);
+      to.add(o);
+      return o;
+    };
+    for (const [side, s] of [
+      ['left', -1],
+      ['right', 1],
+    ] as const) {
+      const lower = add(`${side}LowerArm`, add(`${side}UpperArm`, chest, (s * wide) / 2), s * long);
+      add(`${side}IndexProximal`, add(`${side}Hand`, lower, s * long), s * 0.065, 0.005);
+    }
+    const humanoid = { getNormalizedBoneNode: (name: string) => bones[name] ?? null };
+    return { chest, bones, hold: bothHands({ humanoid } as never) };
+  };
+  it.each([
+    ['narrow', 0.2, 0.21],
+    ['broad', 0.3, 0.235],
+  ])('puts the left palm on the grip for %s shoulders and leaves the blade as it was', (_, wide, long) => {
+    const { chest, bones, hold } = arms(wide, long);
+    chest.rotation.set(0.2, 0.7, -0.1);
+    const palm = (side: 'left' | 'right') => {
+      const x = bones[`${side}IndexProximal`]!.position.x;
+      return new THREE.Vector3(x * 0.9, -0.4 * Math.abs(x), 0);
+    };
+    for (let i = 0; i < 60; i++) {
+      // Any pose of the two arms before the body, hands reaching forward.
+      const turn = (k: number, size: number) => (((i * 37 + k * 53) % 100) / 100 - 0.5) * size;
+      bones.rightUpperArm!.rotation.set(turn(1, 1), 1.1 + turn(2, 0.8), turn(3, 1.2));
+      bones.rightLowerArm!.rotation.set(0, 0.6 + turn(4, 0.8), 0);
+      bones.rightHand!.rotation.set(turn(5, 1), turn(6, 0.6), turn(7, 0.6));
+      bones.leftUpperArm!.rotation.set(turn(8, 1), -1.1 + turn(9, 0.8), turn(10, 1.2));
+      bones.leftLowerArm!.rotation.set(0, -0.6 + turn(11, 0.8), 0);
+      bones.leftHand!.rotation.set(turn(12, 1), turn(13, 0.6), turn(14, 0.6));
+      chest.updateMatrixWorld(true);
+      const blade = new THREE.Vector3(0, 0, -1).transformDirection(bones.rightHand!.matrixWorld);
+      hold(0.088);
+      chest.updateMatrixWorld(true);
+      const after = new THREE.Vector3(0, 0, -1).transformDirection(bones.rightHand!.matrixWorld);
+      expect(after.distanceTo(blade)).toBeLessThan(1e-4);
+      const grip = bones.rightHand!.localToWorld(palm('right').setZ(0.088));
+      expect(bones.leftHand!.localToWorld(palm('left')).distanceTo(grip), `pose ${i}`).toBeLessThan(0.01);
     }
   });
 });

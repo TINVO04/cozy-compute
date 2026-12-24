@@ -25,10 +25,10 @@ const TONES: Record<Element, Tones> = {
 };
 /** The moment a blow lands on the ground, as a share of the clip, and how hard. */
 const LANDS: Partial<Record<SwordAct, [at: number, size: number]>> = {
-  fla5: [0.29, 1.1],
+  fla5: [0.34, 1.1],
   fla6: [0.57, 1],
-  fro6: [0.45, 0.8],
-  fro7: [0.58, 1],
+  fro6: [0.47, 0.8],
+  fro7: [0.56, 1],
 };
 const SECRETS: Partial<Record<SwordAct, Element>> = { fla7: 'flame', fro8: 'frost' };
 /** Down, left, right, up. */
@@ -179,7 +179,7 @@ export class SwordFx {
       const world = { x: anchor.x + tip.x, y: anchor.y + tip.y };
       const speed = before ? Math.hypot(world.x - before.tip.x, world.y - before.tip.y) / 6 : 0;
       // Only a real swing leaves something behind, not the way back to the guard.
-      const fast = clamp((speed - 0.32) / 0.5) * (u > link ? 0 : 1);
+      const fast = clamp((speed - 0.32) / 0.5) * (u > link + 0.05 ? 0 : 1);
       this.trail.push({
         t: this.drawnTo,
         root: { x: anchor.x + root.x, y: anchor.y + root.y },

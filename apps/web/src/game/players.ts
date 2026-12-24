@@ -64,11 +64,13 @@ import { projectBodyPoint, ringPoint, type BodyPoint } from '../art/body-space';
 import { ensureFireflyTexture, ensureOrbTexture, ORB_TEXTURE_SCALE } from '../art/orb-texture';
 import { propKey, type PersonProp } from '../art/person-prop-key';
 import {
+  AHEAD_OF_TIME,
   BLOWS,
   CLIP_SHEETS,
   leaveSheet,
   PERSON_ANCHOR,
   requestSheet,
+  ROOMY,
   showSheet,
   type PersonClip,
   type Sheet,
@@ -1836,6 +1838,7 @@ export class Avatar {
   }
 
   setAppearance(a: Appearance) {
+    if (a.sword !== this.appearance.sword) this.blowsAskedAt = 0;
     const wasFishing = this.isFishing;
     if (a.isFishing !== undefined) {
       this.isFishing = Boolean(a.isFishing);
@@ -2012,12 +2015,31 @@ export class Avatar {
     this.again = null;
     this.combo.reset();
     // Draw the blows right after the stance itself, so the first one lands without a wait.
-    const guard = this.guardClip();
-    if (on)
-      for (const clip of [...this.moves().all, `${guard}_run`, `${guard}_walk`] as const)
-        this.sheetFor(clip, this.propsFor(true), 4);
+    if (on) this.drawBlows(4);
     this.updateAnim(true);
   }
+
+  private drawBlows(urgent: number) {
+    const guard = this.guardClip();
+    const { all } = this.moves();
+    // Ahead of time, a small device only gets what the first press needs.
+    const clips =
+      urgent > AHEAD_OF_TIME && !ROOMY
+        ? ([guard, all[0]!] as const)
+        : ([guard, ...all, `${guard}_run`, `${guard}_walk`] as const);
+    for (const clip of clips) this.sheetFor(clip, this.propsFor(true), urgent);
+  }
+
+  /** The player's own blows are drawn while nothing is going on, so the very first press already strikes. */
+  private readyBlows(time: number) {
+    if (!this.isSelf || this.combat || time < this.blowsAskedAt) return;
+    if (this.isRiding() || this.isFishing || !this.sheet) return;
+    // Asking again keeps them from being forgotten.
+    this.blowsAskedAt = time + 3000;
+    this.drawBlows(AHEAD_OF_TIME + 1);
+  }
+
+  private blowsAskedAt = 0;
 
   private guardClip(): SwordGuard | 'fists' {
     return swordStyle(this.appearance.sword)?.guard ?? 'fists';
@@ -2033,9 +2055,8 @@ export class Avatar {
     const style = swordStyle(this.appearance.sword);
     const chain: readonly PersonAct[] = style?.chain ?? ['jab', 'cross', 'hook'];
     const heavy: PersonAct = style?.heavy ?? 'smash';
-    // The order they are drawn in: the first press, then the showpiece, then the rest.
-    const secret = style?.secret ? [style.secret.act] : [];
-    return { chain, heavy, all: [chain[0]!, chain[1]!, ...secret, ...chain.slice(2), heavy] };
+    // The order they are drawn in: a chain must never wait for its next blow.
+    return { chain, heavy, all: [...chain, heavy, ...(style?.secret ? [style.secret.act] : [])] };
   }
 
   /** The next blow of the chain. Returns it, so the room can be told; null when it has to wait. */
@@ -2530,6 +2551,7 @@ export class Avatar {
     const drivingTractor = Boolean(this.isDrivingTractor) && inFarmScene;
     // Combat one-shots self-terminate and hand the sprite back to the walk/idle/guard state.
     this.night = lampBrightness;
+    this.readyBlows(time);
     this.blowSeen(time);
     if (this.swordFx && !this.swordFx.update(time)) this.swordFx = null;
     if (this.action) {

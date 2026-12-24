@@ -53,7 +53,8 @@ each clip is set by `rodBend` in `apps/web/src/art/person-sheet.ts`.
 
 Only the bamboo sword is drawn. Every other blow is acted: `ACTED` in `sword.py` cuts pieces out of the libraries' sword
 clips, speeds them up, mirrors them (`~`) and joins them. Heavy blades are held in both hands (`STANCES`); the left hand
-is put on the grip afterwards. A blow of a chain starts in the very pose the one before it had at its `link`, so a combo
+is put on the grip afterwards, and once more by `bothHands` in `anime3d.ts` for the arms of whoever is moving. `closed` in
+`motion.py` bends the fingers round a handle; `palm` there and `grips.hand` in `anime3d.ts` must name the same spot. A blow of a chain starts in the very pose the one before it had at its `link`, so a combo
 never passes through the guard. `blows.json` tells the game how long each blow takes, when the next may take over and
 which moments are worth a picture; prettier formats it. `packages/game-data/src/sword-styles.ts` says which sword does what.
 
