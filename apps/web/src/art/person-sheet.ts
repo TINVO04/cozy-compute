@@ -65,6 +65,16 @@ const blowSheet = (act: SwordAct): ClipSheet => {
     from: `g${act.slice(0, 3)}` as SwordGuard,
   };
 };
+/** Seconds two steps take, walking and running: every sword has its own pace. In step with `GAITS` in `tools/anime3d`. */
+const STEPS: Record<SwordGuard, readonly [walk: number, run: number]> = {
+  gtre: [0.84, 0.62],
+  giro: [0.86, 0.62],
+  gcry: [0.8, 0.54],
+  ganc: [1.02, 0.72],
+  gfla: [0.92, 0.6],
+  gfro: [0.88, 0.56],
+};
+const guardOf = (clip: string) => clip.split('_')[0] as SwordGuard;
 const each = <K extends string>(names: readonly K[], sheet: (name: K) => ClipSheet) =>
   Object.fromEntries(names.map((name) => [name, sheet(name)])) as Record<K, ClipSheet>;
 export const CLIP_SHEETS: Record<Exclude<AnimeClip, 'water' | 'chop'>, ClipSheet> = {
@@ -72,11 +82,11 @@ export const CLIP_SHEETS: Record<Exclude<AnimeClip, 'water' | 'chop'>, ClipSheet
   ...each(SWORD_GUARDS, () => ({ frame: REACH, count: 6, seconds: 1.8, loop: true })),
   ...each(
     SWORD_GUARDS.map((g) => `${g}_walk` as const),
-    () => ({ frame: REACH, count: 8, seconds: 0.72, loop: true }),
+    (name) => ({ frame: REACH, count: 10, seconds: STEPS[guardOf(name)][0], loop: true }),
   ),
   ...each(
     SWORD_GUARDS.map((g) => `${g}_run` as const),
-    () => ({ frame: REACH, count: 8, seconds: 0.54, loop: true }),
+    (name) => ({ frame: REACH, count: 10, seconds: STEPS[guardOf(name)][1], loop: true }),
   ),
   idle: { frame: BODY, count: 6, seconds: 2.5, loop: true },
   walk: { frame: BODY, count: 8, seconds: 0.72, loop: true },

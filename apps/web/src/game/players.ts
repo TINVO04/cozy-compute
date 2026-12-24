@@ -2026,7 +2026,7 @@ export class Avatar {
     const clips =
       urgent > AHEAD_OF_TIME && !ROOMY
         ? ([guard, all[0]!] as const)
-        : ([guard, ...all, `${guard}_run`, `${guard}_walk`] as const);
+        : ([guard, all[0]!, `${guard}_run`, ...all.slice(1), `${guard}_walk`] as const);
     for (const clip of clips) this.sheetFor(clip, this.propsFor(true), urgent);
   }
 

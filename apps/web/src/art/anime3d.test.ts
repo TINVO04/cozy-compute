@@ -6,6 +6,7 @@ import {
   PERSON_WEAR,
   PLAIN_FACE,
   SWORD_ACTS,
+  SWORD_GUARDS,
   SWORD_STYLES,
 } from '@cozy/game-data';
 import { describe, expect, it } from 'vitest';
@@ -24,6 +25,7 @@ import {
   type MotionClip,
 } from './anime3d';
 import blows from './blows.json';
+import { CLIP_SHEETS } from './person-sheet';
 
 const read = (name: string) =>
   readFileSync(fileURLToPath(new URL(`../../public/anime3d/${name}`, import.meta.url)));
@@ -97,6 +99,23 @@ describe('anime layers', () => {
           expect([4, m.frames * 4], bone).toContain(turns.length);
       }
     expect(clipFor(motions, 'walk', 'nu')).not.toBe(clipFor(motions, 'walk', 'nam'));
+  });
+
+  it('gives every sword its own way of walking and running, for each build', () => {
+    const motions = JSON.parse(read('motion.json').toString()) as Record<string, MotionClip>;
+    const legs = new Set<string>();
+    for (const guard of SWORD_GUARDS)
+      for (const pace of ['walk', 'run'] as const)
+        for (const build of builds) {
+          const m = motions[`${guard}_${pace}@${build}`]!;
+          expect(m.seconds).toBeCloseTo(CLIP_SHEETS[`${guard}_${pace}`].seconds, 3);
+          // It has to close on itself, or every other step would stumble.
+          const thigh = m.bones.leftUpperLeg!;
+          const [first, last] = [thigh.slice(0, 4), thigh.slice(-4)];
+          expect(Math.abs(first.reduce((sum, v, i) => sum + v * last[i]!, 0)) / 1e8).toBeGreaterThan(0.995);
+          legs.add(JSON.stringify([m.bones.chest, m.bones.rightUpperArm]));
+        }
+    expect(legs.size).toBe(SWORD_GUARDS.length * 4);
   });
 
   it('picks every blow of a chain up where the one before it is let go', () => {

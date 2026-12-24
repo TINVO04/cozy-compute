@@ -465,7 +465,7 @@ def main(one, two, gaits, bodies, out, blows):
             'fish_bite': drawn(rig, .6, bite_pose), 'fish_strike': drawn(rig, .5, strike_pose), 'fish_land': drawn(rig, .7, land_pose), 'fish_miss': drawn(rig, 1, miss_pose), 'fists': drawn(rig, 1.6, fists_pose(clips['jab'])),
             'lift': drawn(rig, 2, lift_pose), 'idle': drawn(rig, 2.5, idle_pose(.055, .10, .03) if build == 'nu' else idle_pose(.095, .05, .13)), 'ground': drawn(rig, 2.5, ground_pose(.10) if build == 'nu' else crossed_pose), 'squat': drawn(rig, 1.2, squat_pose if build == 'nam' else lambda *a: squat_pose(*a, (.02, .38, 1.), (.02, -1, -.42))), 'ride': drawn(rig, .25, ride_pose((-.07, -.16, 1), (.05, -1, -.22)) if build == 'nu' else ride_pose((.30, -.42, 1), (-.10, -1, -.40))),
         }.items(): clips[f'{name}@{build}'] = clip
-    play, timing = sword.clips(sys.modules[__name__], Rig(f'{bodies}/than-nam.vrm'), libs); clips.update(play)  # one body's blows fit both
+    play, timing = sword.clips(sys.modules[__name__], Rig(f'{bodies}/than-nam.vrm'), libs); clips.update(play); [clips.update(sword.gaits(sys.modules[__name__], Rig(f'{bodies}/than-{b}.vrm'), libs, b)) for b in ('nu', 'nam')]  # one body's blows fit both
     result = {}
     for name, (long, move, q) in clips.items(): result[name] = packed(long, move, q, sword.FPS if name in sword.ACTED else FPS); print(f'{name:9} {long:.2f}s {result[name]["frames"]} frames')
     with open(out, 'w') as f: json.dump(result, f, separators=(',', ':'))

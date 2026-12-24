@@ -28,7 +28,11 @@ const LANDS: Partial<Record<SwordAct, [at: number, size: number]>> = {
   fla5: [0.34, 1.1],
   fla6: [0.57, 1],
   fro6: [0.47, 0.8],
-  fro7: [0.56, 1],
+};
+/** The moment the point goes home in a thrust, as a share of the clip, and how hard. */
+const PIERCES: Partial<Record<SwordAct, [at: number, size: number]>> = {
+  fro5: [0.32, 0.85],
+  fro7: [0.57, 1.25],
 };
 const SECRETS: Partial<Record<SwordAct, Element>> = { fla7: 'flame', fro8: 'frost' };
 /** Down, left, right, up. */
@@ -151,7 +155,10 @@ export class SwordFx {
     this.drawTrail(t);
     if (this.secret === 'flame') this.dragon(t / this.path.long);
     else if (this.secret === 'frost') this.thousandSwords(t / this.path.long);
-    else this.land(t);
+    else {
+      this.land(t);
+      this.pierce(t);
+    }
     this.drawSpecks(t, dt);
     return true;
   }
@@ -289,6 +296,79 @@ export class SwordFx {
     const u = past / 520;
     if (u < 1) this.ring(at, 12 + 46 * size * ease(u), 1 - u);
     this.marks(at, size, past, 640);
+  }
+
+  /** A thrust with the whole body behind it: the cold runs on past the point, and the air it went through rings. */
+  private pierce(t: number): void {
+    const hit = PIERCES[this.act];
+    if (!hit) return;
+    const [when, size] = hit;
+    const past = t - when * this.path.long;
+    if (past < 0 || past > 380) return;
+    const { feet } = this.place();
+    const way = AHEAD[this.dir]!;
+    const side = { x: -way.y, y: way.x };
+    const from = { x: feet.x + way.x * 30, y: feet.y - 30 + way.y * 14 };
+    // Seen from the front, what goes ahead comes down the screen and looks shorter.
+    const far = way.x ? 1 : 0.72;
+    const on = (d: number, off: number): Spot => ({
+      x: from.x + way.x * d * far + side.x * off,
+      y: from.y + way.y * d * far + side.y * off,
+    });
+    if (!this.landed) {
+      this.landed = true;
+      for (let i = 0; i < 22 * size; i++) {
+        const speed = 120 + 260 * luck(i + 3);
+        const spread = (luck(i + 7) - 0.5) * 90;
+        const at = on(30 + 70 * luck(i), 0);
+        this.specks.push({
+          ...at,
+          vx: way.x * speed + side.x * spread,
+          vy: way.y * speed * far + side.y * spread,
+          born: t,
+          life: 200 + 260 * luck(i + 11),
+          size: 1 + Math.round(luck(i + 5) * 2),
+          tone: i % 3 ? this.tones.mid : this.tones.core,
+        });
+      }
+      this.shake(110, 0.0022 * size);
+    }
+    const g = this.air;
+    const out = ease(clamp(past / 90));
+    const fade = 1 - ramp(past, 120, 380);
+    const tail = ramp(past, 60, 300) * 70 * size;
+    const head = (40 + 105 * out) * size;
+    for (const [wide, tone, alpha] of [
+      [15, this.tones.far, 0.4],
+      [8, this.tones.mid, 0.7],
+      [3, this.tones.core, 1],
+    ] as const) {
+      const w = wide * size * (0.4 + 0.6 * fade);
+      const [a, b, c, d] = [
+        on(tail, 0),
+        on(tail + (head - tail) * 0.55, w),
+        on(head, 0),
+        on(tail + (head - tail) * 0.55, -w),
+      ];
+      g.fillStyle(tone, alpha * fade);
+      g.beginPath()
+        .moveTo(a.x, a.y)
+        .lineTo(b.x, b.y)
+        .lineTo(c.x, c.y)
+        .lineTo(d.x, d.y)
+        .closePath()
+        .fillPath();
+    }
+    // Rings the point went through, standing across its way and opening one after the other.
+    for (let i = 0; i < 3; i++) {
+      const own = clamp((past - i * 35) / 260);
+      if (own <= 0 || own >= 1) continue;
+      const at = on((34 + i * 32) * size, 0);
+      const r = (9 + 17 * ease(own)) * size * (1 - i * 0.2);
+      g.lineStyle(2.2 * (1 - own) + 0.6, i % 2 ? this.tones.core : this.tones.mid, (1 - own) * 0.95);
+      if (way.x) g.strokeEllipse(at.x, at.y, r * 0.7, r * 2);
+      else g.strokeEllipse(at.x, at.y, r * 2, r * 0.9);
+    }
   }
 
   private ring(at: Spot, r: number, alpha: number): void {
