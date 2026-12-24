@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_POOP_SKIDS_PER_SCENE,
   POOP_CHANNEL_MS,
-  POOP_CLEAN_CLUSTER_RADIUS_PX,
   POOP_CLEAN_RADIUS_PX,
   POOP_INTERRUPT_LABELS,
   SOILED_SKID_INTERVAL_PX,
@@ -68,16 +66,11 @@ describe('soiled-pants consequences (Task 36)', () => {
 });
 
 describe('cleaning range (Task 36)', () => {
-  it('prompts within the pile radius and cluster-cleans a little wider', () => {
+  it('prompts within the pile radius', () => {
     expect(POOP_CLEAN_RADIUS_PX).toBe(46);
-    expect(POOP_CLEAN_CLUSTER_RADIUS_PX).toBeGreaterThan(POOP_CLEAN_RADIUS_PX);
     expect(withinCleanRange(0, 0, 40, 0)).toBe(true);
     expect(withinCleanRange(0, 0, 47, 0)).toBe(false);
-    expect(withinCleanRange(0, 0, 50, 0, POOP_CLEAN_CLUSTER_RADIUS_PX)).toBe(true);
+    expect(withinCleanRange(0, 0, 50, 0, 58)).toBe(true);
     expect(withinCleanRange(0, 0, 10, 10, Number.NaN)).toBe(true);
-  });
-
-  it('caps skid smears per scene', () => {
-    expect(MAX_POOP_SKIDS_PER_SCENE).toBeGreaterThan(0);
   });
 });

@@ -197,7 +197,7 @@ interface UiState {
   poopChannelStartedAt: number | null;
   setPoopChannel: (startedAt: number | null) => void;
   /**
-   * Task 36 — true while a pile or skid smear is close enough to clean. Keeps the HUD's
+   * Task 36 — true while a pile is close enough to clean. Keeps the HUD's
    * `[E] Dọn dẹp` button honest instead of showing a dead control in an empty street.
    */
   poopNearby: boolean;

@@ -92,6 +92,15 @@ export class MythicBossState extends Schema {
   @type('number') endsAt = 0;
 }
 
+/** What somebody left on the floor. It lies there for everybody until somebody cleans it. */
+export class PileState extends Schema {
+  @type('string') userId = '';
+  @type('string') name = '';
+  @type('float32') x = 0;
+  @type('float32') y = 0;
+  @type('number') at = 0;
+}
+
 export class RoomState extends Schema {
   @type({ map: TownActorState }) townActors = new MapSchema<TownActorState>();
   @type('number') serverTime = 0;
@@ -101,4 +110,5 @@ export class RoomState extends Schema {
   @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
   @type(EventState) event: EventState | undefined;
   @type(MythicBossState) mythicBoss: MythicBossState | undefined;
+  @type({ map: PileState }) piles = new MapSchema<PileState>();
 }

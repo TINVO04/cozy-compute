@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ClientState, Room, ServerError, type AuthContext, type Client } from '@colyseus/core';
 import {
   AuthoritativeMovement,
@@ -10,12 +11,19 @@ import {
   BELLY,
   bellySpeed,
   STINK_MS,
+  MAX_PILES_PER_PLAYER,
+  MAX_PILES_PER_ROOM,
+  PILE_FREE_PLACES,
+  POOP_CLEAN_RADIUS_PX,
+  POOP_MESS_MS,
+  SPOT_POOP_CHANNEL_MS,
+  withinCleanRange,
   type Rect,
 } from '@cozy/game-data';
 import type { Redis } from 'ioredis';
 import type { ApiClient, SessionInfo } from '../api.js';
 import { cleanChat, EMOTES, normalizeForDuplicateCheck, type Emote } from '../chat.js';
-import { PlayerState, RoomState } from '../schema.js';
+import { PileState, PlayerState, RoomState } from '../schema.js';
 import { getSecurityConfig, resolveClientIp, WS_CLOSE } from '../security/config.js';
 import {
   ClientSecurityTracker,
@@ -74,6 +82,8 @@ export interface ClientData {
   security: ClientSecurityTracker;
   /** The belly is counting down to a bang. */
   urgent?: boolean;
+  /** When the player last sat down. */
+  satAt?: number;
 }
 
 /** Until when each player reeks. Kept outside the rooms, so that walking through a door is no cure. */
@@ -427,6 +437,7 @@ export abstract class BaseRoom extends Room<RoomState> {
   protected setup() {
     this.seatReservationTime = getSecurityConfig().seatReservationTime;
     this.setState(new RoomState());
+    void this.loadPiles().catch((err) => this.logRoomError('piles', err));
     this.setPatchRate(FIXED_SIM_STEP_MS);
     this.setSimulationInterval((dt) => {
       try {
@@ -539,7 +550,7 @@ export abstract class BaseRoom extends Room<RoomState> {
       },
     );
 
-    // Only for show: one small message, and everybody else sees a puff and one pile where the server knows the player to be.
+    // Only for show: one small message, and everybody else sees a puff, and one pile lies where the server knows the player to be.
     this.onSecureMessage<Record<string, never>>(
       'poop:boom',
       {
@@ -559,6 +570,51 @@ export abstract class BaseRoom extends Room<RoomState> {
         stinkUntil.set(p.userId, Date.now() + STINK_MS);
         this.syncBelly(p, d, Date.now());
         this.broadcast('poop:boom', { from: client.sessionId }, { except: client });
+        this.leavePile(p, POOP_MESS_MS);
+      },
+    );
+
+    // A job finished on the spot. Only a squat held long enough counts, and it lies where the server saw it.
+    this.onSecureMessage<Record<string, never>>(
+      'poop:pile',
+      {
+        bucket: 'ws.poop-pile',
+        capacity: 4,
+        refillPerSec: 0.7,
+        maxBytes: 64,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client) => {
+        const p = this.state.players.get(client.sessionId);
+        const d = this.data.get(client.sessionId);
+        if (!p?.sitting || p.chair || !d?.satAt) return;
+        // A little early is the network, not a cheat.
+        if (Date.now() - d.satAt < SPOT_POOP_CHANNEL_MS - 500) return;
+        d.satAt = undefined;
+        this.leavePile(p);
+      },
+    );
+
+    // Anybody may clean up after anybody.
+    this.onSecureMessage<{ id?: string }>(
+      'poop:clean',
+      {
+        bucket: 'ws.poop-clean',
+        capacity: 8,
+        refillPerSec: 2,
+        maxBytes: 128,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        const pile = typeof msg.id === 'string' ? this.state.piles.get(msg.id) : undefined;
+        // The player sees themselves a little ahead of where the server has them.
+        if (!p || !pile || !withinCleanRange(p.x, p.y, pile.x, pile.y, POOP_CLEAN_RADIUS_PX + 24)) return;
+        const { userId, name } = pile;
+        this.dropPile(msg.id!);
+        client.send('poop:cleaned', { userId, name });
       },
     );
 
@@ -628,7 +684,10 @@ export abstract class BaseRoom extends Room<RoomState> {
       },
       (client, msg) => {
         const p = this.state.players.get(client.sessionId);
-        if (!p) return;
+        const d = this.data.get(client.sessionId);
+        if (!p || !d) return;
+        if (msg.sitting !== true) d.satAt = undefined;
+        else if (!p.sitting) d.satAt = Date.now();
         p.sitting = msg.sitting === true;
         p.chair = p.sitting && msg.chair === true;
         if (p.sitting) p.stance = false;
@@ -943,6 +1002,47 @@ export abstract class BaseRoom extends Room<RoomState> {
     return false;
   }
 
+  /** When the piles that go by themselves (those of a bang) are due. All the others wait for a cleaner. */
+  private readonly pileEnds = new Map<string, number>();
+
+  private pilesKey(): string {
+    return `piles:${this.presenceKey()}`;
+  }
+
+  /** Piles outlive the room: an empty one is closed, and its floor is no cleaner for it. */
+  private async loadPiles(): Promise<void> {
+    const redis = getDeps()?.redis;
+    if (!redis || typeof redis.hgetall !== 'function') return;
+    for (const [id, raw] of Object.entries((await redis.hgetall(this.pilesKey())) ?? {})) {
+      if (this.state.piles.size >= MAX_PILES_PER_ROOM) break;
+      const { userId, name, x, y, at } = JSON.parse(raw) as PileState;
+      this.state.piles.set(id, new PileState().assign({ userId, name, x, y, at }));
+    }
+  }
+
+  /** Leaves a pile at the player's feet. Beyond the limits the oldest one makes room for it. */
+  private leavePile(p: PlayerState, lastsMs?: number): void {
+    if (PILE_FREE_PLACES.has(this.state.kind)) return;
+    const oldest = [...this.state.piles.entries()].sort((a, b) => a[1].at - b[1].at);
+    const alike = oldest.filter(
+      ([id, q]) => q.userId === p.userId && this.pileEnds.has(id) === (lastsMs !== undefined),
+    );
+    const limit = lastsMs === undefined ? MAX_PILES_PER_PLAYER : 1;
+    if (alike.length >= limit) this.dropPile(alike[0]![0]);
+    else if (oldest.length >= MAX_PILES_PER_ROOM) this.dropPile(oldest[0]![0]);
+
+    const id = randomUUID();
+    const pile = { userId: p.userId, name: p.name, x: Math.round(p.x), y: Math.round(p.y), at: Date.now() };
+    this.state.piles.set(id, new PileState().assign(pile));
+    if (lastsMs !== undefined) this.pileEnds.set(id, pile.at + lastsMs);
+    else safeRedisCall(getDeps()?.redis?.hset?.(this.pilesKey(), id, JSON.stringify(pile)));
+  }
+
+  private dropPile(id: string): void {
+    this.state.piles.delete(id);
+    if (!this.pileEnds.delete(id)) safeRedisCall(getDeps()?.redis?.hdel?.(this.pilesKey(), id));
+  }
+
   /** Returns true when what the others see has changed. */
   private syncBelly(p: PlayerState, d: ClientData, now: number): boolean {
     const until = stinkUntil.get(p.userId);
@@ -965,6 +1065,7 @@ export abstract class BaseRoom extends Room<RoomState> {
     let anyPlayerDirty = false;
     const presenceRoom = this.presenceKey();
     const roomLabel = this.state.label;
+    for (const [id, end] of this.pileEnds) if (end <= now) this.dropPile(id);
 
     // Guard against stalled JOINING sockets accumulating unbounded broadcast queues (RT-05).
     for (let i = 0; i < this.clients.length; i++) {

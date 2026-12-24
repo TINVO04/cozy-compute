@@ -1,293 +1,135 @@
 import {
-  MAX_POOP_SKIDS_PER_SCENE,
-  POOP_CLEAN_CLUSTER_RADIUS_PX,
+  PILE_NAME_REACH_PX,
   POOP_CLEAN_RADIUS_PX,
-  POOP_MESS_FADE_MS,
+  SMEAR_FADE_MS,
+  SMEAR_MS,
   withinCleanRange,
 } from '@cozy/game-data';
 import type Phaser from 'phaser';
 import { ensurePoopPileTexture, ensurePoopSkidTexture } from '../art/poop';
-
-/**
- * Task 36 — persistent poop entities on the map.
- *
- * The session registry (`PoopRegistry`, pure data, no Phaser) owns every pile and skid smear for
- * the whole play session. A `PoopWorld` is the thin Phaser view attached to one scene: it renders
- * the records that belong to its scene and re-creates them when the player walks back in, so a
- * pile "tồn tại vĩnh viễn trong phiên chơi cho đến khi được dọn" without any server round-trip.
- */
+import { timeAgo } from '../lib/time-ago';
+import { createNameTag } from './name-tag';
 
 /** Sprite depths: above the ground tile (-10) and below every avatar (depth = y). */
 export const POOP_PILE_DEPTH = -2;
 export const POOP_SKID_DEPTH = -4;
+/** The name goes above everybody, or whoever stands there would hide it. */
+const NOTE_DEPTH = 8900;
+/** How long a request to clean may take before it is asked again. */
+const ASK_AGAIN_MS = 800;
 
-export type PoopKind = 'pile' | 'skid';
-
-export interface PoopRecord {
-  readonly id: string;
-  readonly sceneKey: string;
-  readonly kind: PoopKind;
+/** A pile as the room tells it. */
+export interface PileInfo {
+  readonly userId: string;
+  readonly name: string;
   readonly x: number;
   readonly y: number;
-  readonly rotation: number;
-  readonly createdAt: number;
-  /** Set on what a bang left; anything else stays until it is cleaned. */
-  readonly expiresAt?: number;
-  /** Whose bang left it: everybody has one such pile at most. */
-  readonly owner?: string;
+  readonly at: number;
 }
 
-export interface SpawnPoopInput {
-  sceneKey: string;
-  x: number;
-  y: number;
-  kind?: PoopKind;
-  rotation?: number;
-  now?: number;
-  lastsMs?: number;
-  owner?: string;
+interface Pile extends PileInfo {
+  readonly id: string;
+  readonly sprite: Phaser.GameObjects.Image;
 }
 
-let poopSeq = 0;
+/**
+ * What lies on the floor of one scene. The piles belong to the room, so everybody sees the same ones and
+ * anybody can clean them; the smears of a job cut short are only drawn here, and dry up by themselves.
+ */
+export class PoopWorld {
+  private readonly piles = new Map<string, Pile>();
+  private note: { id: string; text: string; tags: Phaser.GameObjects.Image[] } | null = null;
+  private asked: { id: string; at: number } | null = null;
 
-/** Monotonic id; deterministic enough for tests while never colliding in a session. */
-export function nextPoopId(): string {
-  poopSeq += 1;
-  return `poop-${poopSeq}`;
-}
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly selfUserId: () => string | undefined = () => undefined,
+    private readonly clean: () => void = () => undefined,
+  ) {}
 
-/** Resets the id counter (tests only). */
-export function resetPoopIds(): void {
-  poopSeq = 0;
-}
-
-const round1 = (value: number): number => (Number.isFinite(value) ? Math.round(value * 10) / 10 : 0);
-
-/** Pure, session-scoped store of every poop entity. No Phaser, no DOM — safe to unit test. */
-export class PoopRegistry {
-  private readonly records = new Map<string, PoopRecord>();
-
-  spawn(input: SpawnPoopInput): PoopRecord {
-    const createdAt = input.now ?? Date.now();
-    if (input.owner)
-      for (const old of this.records.values()) if (old.owner === input.owner) this.records.delete(old.id);
-    const record: PoopRecord = {
-      id: nextPoopId(),
-      sceneKey: input.sceneKey,
-      kind: input.kind ?? 'pile',
-      x: round1(input.x),
-      y: round1(input.y),
-      rotation: Number.isFinite(input.rotation) ? input.rotation! : 0,
-      createdAt,
-      ...(input.lastsMs ? { expiresAt: createdAt + input.lastsMs } : {}),
-      ...(input.owner ? { owner: input.owner } : {}),
-    };
-    this.records.set(record.id, record);
-    if (record.kind === 'skid') this.trimSkids(record.sceneKey);
-    return record;
+  add(id: string, { userId, name, x, y, at }: PileInfo): void {
+    if (this.piles.has(id)) return;
+    const sprite = this.scene.add
+      .image(x, y, ensurePoopPileTexture(this.scene))
+      .setOrigin(0.5, 1)
+      .setDepth(POOP_PILE_DEPTH);
+    this.piles.set(id, { id, userId, name, x, y, at, sprite });
   }
 
-  all(sceneKey?: string): PoopRecord[] {
-    const list = sceneKey
-      ? [...this.records.values()].filter((r) => r.sceneKey === sceneKey)
-      : [...this.records.values()];
-    return list.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+  /** Cleaned, or gone by itself. */
+  remove(id: string): void {
+    const pile = this.piles.get(id);
+    if (!pile) return;
+    this.piles.delete(id);
+    this.fade(pile.sprite, 0, 450);
   }
 
-  get(id: string): PoopRecord | undefined {
-    return this.records.get(id);
+  /** One smear behind whoever got up too early. */
+  smear(x: number, y: number, rotation = 0): void {
+    const sprite = this.scene.add
+      .image(x, y, ensurePoopSkidTexture(this.scene))
+      .setOrigin(0.5, 1)
+      .setDepth(POOP_SKID_DEPTH)
+      .setRotation(rotation)
+      .setAlpha(0.92);
+    this.fade(sprite, SMEAR_MS - SMEAR_FADE_MS, SMEAR_FADE_MS);
   }
 
-  count(sceneKey?: string, kind?: PoopKind): number {
-    let total = 0;
-    for (const record of this.records.values()) {
-      if (sceneKey !== undefined && record.sceneKey !== sceneKey) continue;
-      if (kind !== undefined && record.kind !== kind) continue;
-      total += 1;
-    }
-    return total;
+  private fade(sprite: Phaser.GameObjects.Image, delay: number, duration: number): void {
+    this.scene.tweens.add({
+      targets: sprite,
+      alpha: 0,
+      delay,
+      duration,
+      onComplete: () => sprite.destroy(),
+    });
   }
 
-  /** Closest cleanable entity to `x`/`y`, or null when none is in range. */
-  nearest(sceneKey: string, x: number, y: number, radius = POOP_CLEAN_RADIUS_PX): PoopRecord | null {
-    let best: PoopRecord | null = null;
-    let bestDist = Number.POSITIVE_INFINITY;
-    for (const record of this.records.values()) {
-      if (record.sceneKey !== sceneKey) continue;
-      if (!withinCleanRange(x, y, record.x, record.y, radius)) continue;
-      const dist = Math.hypot(record.x - x, record.y - y);
-      if (dist < bestDist) {
-        best = record;
-        bestDist = dist;
-      }
+  /** Closest pile within `radius`, or null. */
+  nearest(x: number, y: number, radius = POOP_CLEAN_RADIUS_PX): (PileInfo & { id: string }) | null {
+    let best: Pile | null = null;
+    for (const pile of this.piles.values()) {
+      if (!withinCleanRange(x, y, pile.x, pile.y, radius)) continue;
+      if (!best || Math.hypot(pile.x - x, pile.y - y) < Math.hypot(best.x - x, best.y - y)) best = pile;
     }
     return best;
   }
 
-  /** Removes a single entity. Returns the removed record, or null when the id was unknown. */
-  clean(id: string): PoopRecord | null {
-    const record = this.records.get(id);
-    if (!record) return null;
-    this.records.delete(id);
-    return record;
-  }
-
-  /**
-   * Cleans everything within `radius` of the give point — one press wipes a whole skid smear
-   * instead of forcing the player to chase forty individual marks.
-   */
-  cleanNear(sceneKey: string, x: number, y: number, radius = POOP_CLEAN_CLUSTER_RADIUS_PX): PoopRecord[] {
-    const removed: PoopRecord[] = [];
-    for (const record of [...this.records.values()]) {
-      if (record.sceneKey !== sceneKey) continue;
-      if (!withinCleanRange(x, y, record.x, record.y, radius)) continue;
-      this.records.delete(record.id);
-      removed.push(record);
-    }
-    return removed.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
-  }
-
-  /** Drops the oldest skid smears once a scene exceeds the cap, so trails cannot leak memory. */
-  trimSkids(sceneKey: string, max = MAX_POOP_SKIDS_PER_SCENE): number {
-    const skids = this.all(sceneKey).filter((r) => r.kind === 'skid');
-    if (skids.length <= max) return 0;
-    const excess = skids.slice(0, skids.length - max);
-    for (const record of excess) this.records.delete(record.id);
-    return excess.length;
-  }
-
-  /** Drops what has had its time. */
-  expire(now: number): number {
-    let removed = 0;
-    for (const record of this.records.values())
-      if (record.expiresAt !== undefined && record.expiresAt <= now && this.records.delete(record.id))
-        removed++;
-    return removed;
-  }
-
-  clearScene(sceneKey: string): number {
-    let removed = 0;
-    for (const record of [...this.records.values()]) {
-      if (record.sceneKey !== sceneKey) continue;
-      this.records.delete(record.id);
-      removed += 1;
-    }
-    return removed;
-  }
-
-  clear(): void {
-    this.records.clear();
-  }
-
-  get size(): number {
-    return this.records.size;
-  }
-}
-
-/** The one registry shared by every scene for the whole play session. */
-export const poopRegistry = new PoopRegistry();
-
-/** Phaser view for a single scene. Reuses the session registry so piles survive map switches. */
-export class PoopWorld {
-  private readonly sprites = new Map<string, Phaser.GameObjects.Image>();
-
-  constructor(
-    private readonly scene: Phaser.Scene,
-    private readonly registry: PoopRegistry = poopRegistry,
-  ) {
-    this.sync();
-  }
-
-  get sceneKey(): string {
-    return this.scene.scene.key;
-  }
-
-  /** Reconciles the on-screen sprites with the registry records for this scene. */
-  sync(): void {
-    const records = this.registry.all(this.sceneKey);
-    const live = new Set(records.map((r) => r.id));
-    for (const [id, sprite] of this.sprites) {
-      if (live.has(id)) continue;
-      sprite.destroy();
-      this.sprites.delete(id);
-    }
-    for (const record of records) {
-      if (this.sprites.has(record.id)) {
-        const sprite = this.sprites.get(record.id)!;
-        sprite.setPosition(record.x, record.y);
-        continue;
-      }
-      this.sprites.set(record.id, this.createSprite(record));
-    }
-  }
-
-  private createSprite(record: PoopRecord): Phaser.GameObjects.Image {
-    const key =
-      record.kind === 'pile' ? ensurePoopPileTexture(this.scene) : ensurePoopSkidTexture(this.scene);
-    const sprite = this.scene.add
-      .image(record.x, record.y, key)
-      .setOrigin(0.5, 1)
-      .setDepth(record.kind === 'pile' ? POOP_PILE_DEPTH : POOP_SKID_DEPTH);
-    if (record.rotation) sprite.setRotation(record.rotation);
-    if (record.kind === 'skid') sprite.setAlpha(0.92);
-    return sprite;
-  }
-
-  /** What a bang leaves: a single pile that goes away by itself, instead of the same player's last one. */
-  leavePile(owner: string, x: number, y: number, lastsMs: number): void {
-    this.registry.spawn({ sceneKey: this.sceneKey, x, y, owner, lastsMs });
-    this.sync();
-  }
-
-  /** Lets the pile of a bang fade and go. */
-  update(now = Date.now()): void {
-    if (this.registry.expire(now)) this.sync();
-    for (const [id, sprite] of this.sprites) {
-      const end = this.registry.get(id)?.expiresAt;
-      if (end !== undefined && end - now < POOP_MESS_FADE_MS)
-        sprite.setAlpha(Math.max(0, (end - now) / POOP_MESS_FADE_MS));
-    }
-  }
-
-  /** Completing the crouched channel drops a permanent pile at the player's feet. */
-  spawnPile(x: number, y: number): PoopRecord {
-    const record = this.registry.spawn({ sceneKey: this.sceneKey, kind: 'pile', x, y });
-    this.sync();
-    return record;
-  }
-
-  /** A soiled player leaves a brown smear behind every `SOILED_SKID_INTERVAL_PX` walked. */
-  dropSkid(x: number, y: number, rotation = 0): PoopRecord {
-    const record = this.registry.spawn({ sceneKey: this.sceneKey, kind: 'skid', x, y, rotation });
-    this.sync();
-    return record;
-  }
-
-  /** Closest cleanable entity to the player, for the `[E] Dọn dẹp` prompt. */
-  nearest(x: number, y: number): PoopRecord | null {
-    return this.registry.nearest(this.sceneKey, x, y);
-  }
-
-  /** Cleans one entity by id. Returns true when something was actually removed. */
-  clean(id: string): boolean {
-    const removed = this.registry.clean(id);
-    if (!removed) return false;
-    this.sync();
+  /** Whether to ask the room now; false while the answer about that same pile is still on its way. */
+  toClean(id: string, now = Date.now()): boolean {
+    if (this.asked?.id === id && now - this.asked.at < ASK_AGAIN_MS) return false;
+    this.asked = { id, at: now };
     return true;
   }
 
-  /**
-   * Cleans everything close to the player (the pile plus its skid cluster). Returns the removed
-   * records so the caller can report how much was tidied.
-   */
-  cleanNear(x: number, y: number): PoopRecord[] {
-    const removed = this.registry.cleanNear(this.sceneKey, x, y);
-    if (removed.length) this.sync();
-    return removed;
+  /** Says whose the closest pile is, and since when; within reach also how to be rid of it, by key or by tap. */
+  showNote(x: number, y: number): void {
+    const pile = this.nearest(x, y, PILE_NAME_REACH_PX);
+    const whose = pile && (pile.userId === this.selfUserId() ? 'bạn' : pile.name);
+    const reach = pile !== null && this.nearest(x, y) === pile;
+    const since = pile && timeAgo(new Date(pile.at).toISOString());
+    const lines = pile ? [`Bãi của ${whose}`, reach ? `${since} · E để dọn` : since!] : [];
+    const text = lines.join('\n');
+    if ((this.note?.id ?? null) === (pile?.id ?? null) && (this.note?.text ?? '') === text) return;
+    this.note?.tags.forEach((tag) => tag.destroy());
+    this.note = pile
+      ? {
+          id: pile.id,
+          text,
+          tags: [
+            createNameTag(this.scene, lines[0]!, 'prompt', pile.y - 41),
+            createNameTag(this.scene, lines[1]!, 'status', pile.y - 29),
+          ],
+        }
+      : null;
+    this.note?.tags.forEach((tag) => tag.setX(pile!.x).setDepth(NOTE_DEPTH));
+    if (reach) this.note?.tags[1]!.setInteractive({ useHandCursor: true }).on('pointerdown', this.clean);
   }
 
   destroy(): void {
-    for (const sprite of this.sprites.values()) sprite.destroy();
-    this.sprites.clear();
+    for (const pile of this.piles.values()) pile.sprite.destroy();
+    this.piles.clear();
+    this.note?.tags.forEach((tag) => tag.destroy());
+    this.note = null;
   }
 }

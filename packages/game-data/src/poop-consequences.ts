@@ -1,5 +1,5 @@
 /**
- * Task 36 — Defecation on the spot, persistent poop piles, soiled pants & skid trails.
+ * Task 36 — Defecation on the spot, poop piles, soiled pants & skid smears.
  *
  * Task 34 owns the urge math (`poop-system.ts`); this module owns the *consequences*: how long
  * the crouched channel takes, how badly soiled pants slow you down, how often a skid smear is
@@ -10,12 +10,23 @@
 
 /** Crouched "đi vệ sinh tại chỗ" channel length. Interrupting it before this soils the pants. */
 export const POOP_CHANNEL_MS = 3000;
+/** The squat behind `P`. The room asks for about as much before it believes in a pile. */
+export const SPOT_POOP_CHANNEL_MS = 1500;
 
 /** How long a full belly holds before it goes off, and how long the pile it leaves stays. */
 export const POOP_FUSE_MS = 6000;
 export const POOP_MESS_MS = 40_000;
-/** The last stretch of that, in which the pile fades. */
-export const POOP_MESS_FADE_MS = 4000;
+
+/** A finished job stays until somebody cleans it, so there is a limit to how many can lie about. */
+export const MAX_PILES_PER_PLAYER = 3;
+export const MAX_PILES_PER_ROOM = 60;
+/** Whose it is can be read from this close. */
+export const PILE_NAME_REACH_PX = 84;
+/** Rooms (and scenes) where the belly keeps quiet: fights and boats have enough going on. */
+export const PILE_FREE_PLACES: ReadonlySet<string> = new Set(['ocean', 'cave', 'martial', 'horror']);
+/** The smears of a job cut short dry up and go by themselves. */
+export const SMEAR_MS = 7000;
+export const SMEAR_FADE_MS = 1500;
 
 /** Soiled pants slow the player to 70% of their normal speed (a 30% debuff). */
 export const SOILED_SPEED_MULTIPLIER = 0.7;
@@ -41,12 +52,6 @@ export const SOILED_SKID_INTERVAL_PX = 18;
 
 /** How close the player must stand for the `[E] Dọn dẹp` prompt to appear. */
 export const POOP_CLEAN_RADIUS_PX = 46;
-
-/** Cleaning a pile also wipes the skid cluster within this radius, so one press clears a smear. */
-export const POOP_CLEAN_CLUSTER_RADIUS_PX = 58;
-
-/** Hard cap on live skid smears per scene; the oldest are recycled so a long walk cannot leak. */
-export const MAX_POOP_SKIDS_PER_SCENE = 240;
 
 /** Reasons a defecation channel can be cut short. Every one of them dirties the pants. */
 export type PoopInterruptReason = 'moved' | 'stood-up' | 'cancelled';

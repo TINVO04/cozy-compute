@@ -1,6 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POOP_CLEAN_RADIUS_PX } from '@cozy/game-data';
-import { PoopRegistry, PoopWorld, nextPoopId, resetPoopIds } from './poop-entity';
+import { createNameTag } from './name-tag';
+import { PoopWorld } from './poop-entity';
+
+vi.mock('./name-tag', () => ({
+  createNameTag: vi.fn(() => {
+    const tag = {
+      setX: () => tag,
+      setDepth: () => tag,
+      setInteractive: () => tag,
+      on: vi.fn(),
+      destroy: vi.fn(),
+    };
+    return tag;
+  }),
+}));
 
 /** Minimal 2D context: the painters only need block fills and ellipse paths. */
 function mockCtx(): CanvasRenderingContext2D {
@@ -13,7 +27,7 @@ function mockCtx(): CanvasRenderingContext2D {
   } as unknown as CanvasRenderingContext2D;
 }
 
-function fakeScene(key = 'town') {
+function fakeScene() {
   const images: Array<{
     x: number;
     y: number;
@@ -29,8 +43,10 @@ function fakeScene(key = 'town') {
     setPosition: (x: number, y: number) => unknown;
   }> = [];
   const textures: string[] = [];
+  const tweens: Array<{ delay: number; duration: number; onComplete: () => void }> = [];
   const scene = {
-    scene: { key },
+    scene: { key: 'town' },
+    tweens: { add: (t: (typeof tweens)[number]) => tweens.push(t) },
     textures: {
       exists: (k: string) => textures.includes(k),
       addCanvas: (k: string) => {
@@ -79,158 +95,88 @@ function fakeScene(key = 'town') {
       },
     },
   };
-  return { scene, images, textures };
+  return { scene, images, tweens };
 }
 
 beforeEach(() => {
-  resetPoopIds();
+  vi.mocked(createNameTag).mockClear();
   vi.stubGlobal('document', {
     createElement: () => ({ width: 0, height: 0, getContext: () => mockCtx() }),
   });
 });
 
-describe('PoopRegistry (Task 36)', () => {
-  it('mints unique ids', () => {
-    expect(nextPoopId()).not.toBe(nextPoopId());
-  });
+const pile = (x: number, y: number, userId = 'an', name = 'An') => ({ userId, name, x, y, at: Date.now() });
 
-  it('spawns a permanent pile at rounded world coordinates', () => {
-    const registry = new PoopRegistry();
-    const pile = registry.spawn({ sceneKey: 'town', x: 120.34, y: 88.96 });
-    expect(pile.kind).toBe('pile');
-    expect(pile.x).toBe(120.3);
-    expect(pile.y).toBe(89);
-    expect(registry.count('town')).toBe(1);
-    expect(registry.all('town')).toEqual([pile]);
-    expect(registry.all('farm')).toEqual([]);
-  });
-
-  it('finds only the nearest entity inside the clean radius', () => {
-    const registry = new PoopRegistry();
-    const near = registry.spawn({ sceneKey: 'town', x: 100, y: 100 });
-    registry.spawn({ sceneKey: 'town', x: 400, y: 400 });
-    registry.spawn({ sceneKey: 'farm', x: 100, y: 100 });
-
-    expect(registry.nearest('town', 110, 104)).toBe(near);
-    expect(registry.nearest('town', 200, 200)).toBeNull();
-    expect(registry.nearest('farm', 110, 104)?.sceneKey).toBe('farm');
-    // Just past the radius is out of reach; just inside is reachable.
-    expect(registry.nearest('town', near.x + POOP_CLEAN_RADIUS_PX + 1, near.y)).toBeNull();
-    expect(registry.nearest('town', near.x + POOP_CLEAN_RADIUS_PX - 1, near.y)).toBe(near);
-  });
-
-  it('cleans a single pile and reports what was removed', () => {
-    const registry = new PoopRegistry();
-    const pile = registry.spawn({ sceneKey: 'town', x: 10, y: 10 });
-    expect(registry.clean(pile.id)).toBe(pile);
-    expect(registry.clean(pile.id)).toBeNull();
-    expect(registry.size).toBe(0);
-  });
-
-  it('cleanNear wipes a whole skid cluster without touching far-away piles', () => {
-    const registry = new PoopRegistry();
-    registry.spawn({ sceneKey: 'town', kind: 'skid', x: 100, y: 100 });
-    registry.spawn({ sceneKey: 'town', kind: 'skid', x: 118, y: 100 });
-    registry.spawn({ sceneKey: 'town', kind: 'skid', x: 100, y: 118 });
-    const faraway = registry.spawn({ sceneKey: 'town', x: 400, y: 400 });
-
-    const removed = registry.cleanNear('town', 100, 100);
-    expect(removed).toHaveLength(3);
-    expect(registry.all('town')).toEqual([faraway]);
-  });
-
-  it('caps skid smears per scene, recycling the oldest first', () => {
-    const registry = new PoopRegistry();
-    const first = registry.spawn({ sceneKey: 'town', kind: 'skid', x: 0, y: 0, now: 1 });
-    for (let i = 0; i < 5; i++) {
-      registry.spawn({ sceneKey: 'town', kind: 'skid', x: i, y: 0, now: 10 + i });
-    }
-    const dropped = registry.trimSkids('town', 3);
-    expect(dropped).toBe(3);
-    expect(registry.count('town', 'skid')).toBe(3);
-    expect(registry.get(first.id)).toBeUndefined();
-    // The freshest smears survive the trim.
-    expect(registry.all('town').map((r) => r.createdAt)).toEqual([12, 13, 14]);
-  });
-
-  it('clears a whole scene or the whole session', () => {
-    const registry = new PoopRegistry();
-    registry.spawn({ sceneKey: 'town', x: 1, y: 1 });
-    registry.spawn({ sceneKey: 'farm', x: 1, y: 1 });
-    expect(registry.clearScene('town')).toBe(1);
-    expect(registry.size).toBe(1);
-    registry.clear();
-    expect(registry.size).toBe(0);
-  });
-});
-
-describe('PoopWorld sprite view (Task 36)', () => {
-  it('renders registry records, drops new piles and cleans them off the map', () => {
-    const registry = new PoopRegistry();
-    registry.spawn({ sceneKey: 'town', x: 50, y: 60 });
-    const { scene, images } = fakeScene('town');
-
-    const world = new PoopWorld(scene as never, registry);
+describe('PoopWorld', () => {
+  it('draws the piles of the room under every avatar, and lets a cleaned one fade', () => {
+    const { scene, images, tweens } = fakeScene();
+    const world = new PoopWorld(scene as never);
+    world.add('a', pile(50, 60));
+    world.add('a', pile(50, 60));
+    world.add('b', pile(400, 400));
+    expect(images.map((i) => [i.x, i.y])).toEqual([
+      [50, 60],
+      [400, 400],
+    ]);
+    expect(images[0]!.depth).toBeLessThan(0);
+    world.remove('a');
+    world.remove('a');
+    expect(world.nearest(50, 60)).toBeNull();
+    expect(tweens).toHaveLength(1);
+    tweens[0]!.onComplete();
     expect(images).toHaveLength(1);
-    expect(images[0]!.x).toBe(50);
-    expect(images[0]!.y).toBe(60);
-    expect(images[0]!.depth).toBeLessThan(0); // drawn under every avatar
-
-    const pile = world.spawnPile(200, 210);
-    expect(images).toHaveLength(2);
-
-    const skid = world.dropSkid(205, 212, 0.2);
-    expect(images).toHaveLength(3);
-    expect(images[2]!.rotation).toBeCloseTo(0.2);
-
-    expect(world.nearest(200, 205)?.id).toBe(pile.id);
-    expect(world.clean(pile.id)).toBe(true);
-    expect(images).toHaveLength(2);
-    expect(world.clean('missing')).toBe(false);
-
-    const removed = world.cleanNear(205, 212);
-    expect(removed.map((r) => r.id)).toEqual([skid.id]);
-    expect(images).toHaveLength(1);
-  });
-
-  it('only draws the records that belong to its own scene', () => {
-    const registry = new PoopRegistry();
-    registry.spawn({ sceneKey: 'town', x: 1, y: 1 });
-    registry.spawn({ sceneKey: 'farm', x: 2, y: 2 });
-    const { scene, images } = fakeScene('farm');
-    const world = new PoopWorld(scene as never, registry);
-    expect(images).toHaveLength(1);
-    expect(images[0]!.x).toBe(2);
     world.destroy();
     expect(images).toHaveLength(0);
   });
 
-  it('re-creates the piles when the player walks back into a scene', () => {
-    const registry = new PoopRegistry();
-    const pile = registry.spawn({ sceneKey: 'town', x: 300, y: 310 });
-    const first = fakeScene('town');
-    new PoopWorld(first.scene as never, registry).destroy();
-    expect(first.images).toHaveLength(0);
-    // A brand-new scene view syncs the same session record back onto the map.
-    const second = fakeScene('town');
-    void new PoopWorld(second.scene as never, registry);
-    expect(second.images).toHaveLength(1);
-    expect(second.images[0]!.x).toBe(pile.x);
+  it('offers only the nearest pile within reach', () => {
+    const world = new PoopWorld(fakeScene().scene as never);
+    world.add('near', pile(100, 100));
+    world.add('far', pile(130, 100));
+    expect(world.nearest(110, 104)?.id).toBe('near');
+    expect(world.nearest(122, 104)?.id).toBe('far');
+    expect(world.nearest(100 - POOP_CLEAN_RADIUS_PX - 1, 100)).toBeNull();
   });
 
-  it('keeps one pile for each player whose belly went off, and lets it fade and go', () => {
-    const registry = new PoopRegistry();
-    const { scene, images } = fakeScene('town');
-    const world = new PoopWorld(scene as never, registry);
-    world.spawnPile(1, 1);
-    for (const x of [50, 60, 70]) world.leavePile('an', x, 50, 40_000);
-    world.leavePile('binh', 90, 50, 40_000);
-    expect(registry.all('town').map((r) => r.x)).toEqual([1, 70, 90]);
-    expect(images).toHaveLength(3);
-    const start = registry.all().at(-1)!.createdAt;
-    world.update(start + 38_000);
-    expect(images.at(-1)!.alpha).toBeCloseTo(0.5, 1);
-    world.update(start + 41_000);
-    expect(images).toHaveLength(1);
+  it('dries up a smear by itself and never offers it for cleaning', () => {
+    const { scene, images, tweens } = fakeScene();
+    const world = new PoopWorld(scene as never);
+    world.smear(10, 10, 0.2);
+    expect(images[0]!.rotation).toBeCloseTo(0.2);
+    expect(world.nearest(10, 10)).toBeNull();
+    expect(tweens[0]!.delay + tweens[0]!.duration).toBeLessThanOrEqual(10_000);
+    tweens[0]!.onComplete();
+    expect(images).toHaveLength(0);
+  });
+
+  it('asks once while the answer is on its way, however long the key is held', () => {
+    const world = new PoopWorld(fakeScene().scene as never);
+    expect(world.toClean('a', 1000)).toBe(true);
+    expect(world.toClean('a', 1100)).toBe(false);
+    expect(world.toClean('b', 1200)).toBe(true);
+    expect(world.toClean('b', 2100)).toBe(true);
+  });
+
+  it('says whose pile it is to whoever comes close, once, and takes a tap within reach', () => {
+    const clean = vi.fn();
+    const world = new PoopWorld(fakeScene().scene as never, () => 'binh', clean);
+    const said = () => vi.mocked(createNameTag).mock.calls.map((c) => c[1]);
+    world.add('a', pile(100, 100));
+    world.add('b', pile(400, 100, 'binh', 'Bình'));
+    world.showNote(250, 100);
+    expect(said()).toEqual([]);
+    world.showNote(160, 100);
+    world.showNote(161, 100);
+    expect(said()).toEqual(['Bãi của An', 'vừa xong']);
+    world.showNote(390, 100);
+    expect(said().slice(2)).toEqual(['Bãi của bạn', 'vừa xong · E để dọn']);
+    const tags = vi
+      .mocked(createNameTag)
+      .mock.results.map((r) => r.value as unknown as Record<'on' | 'destroy', ReturnType<typeof vi.fn>>);
+    expect(tags.map((tag) => tag.on.mock.calls.length)).toEqual([0, 0, 0, 1]);
+    expect(tags[3]!.on).toHaveBeenCalledWith('pointerdown', clean);
+    world.remove('b');
+    world.showNote(390, 100);
+    for (const tag of tags) expect(tag.destroy).toHaveBeenCalledTimes(1);
   });
 });

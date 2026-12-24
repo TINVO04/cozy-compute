@@ -7,7 +7,8 @@ import {
   TRACTOR_SPEED_PX,
   POOP_FUSE_MS,
   POOP_INTERRUPT_LABELS,
-  POOP_MESS_MS,
+  PILE_FREE_PLACES,
+  SPOT_POOP_CHANNEL_MS,
   BELLY,
   bellySpeed,
   STINK_REACH_PX,
@@ -44,7 +45,7 @@ import { riderSeat, RIDER_SCALE } from '../art/rider';
 import { ensureSoiledStainTexture } from '../art/poop';
 import { playBlast } from './poop-blast';
 import { BellyMood } from './belly-mood';
-import { PoopWorld } from './poop-entity';
+import { PoopWorld, type PileInfo } from './poop-entity';
 import { tractorTextureKey } from './farm-tractor';
 import { calculateBienHoaLighting } from './weather-engine';
 import { useFarmUi } from '../lib/farm-store';
@@ -315,10 +316,6 @@ const EMOTE_ICON: Record<string, string> = {
   thumbs: '👍',
 };
 
-/** Places where the belly keeps quiet: fights and boats have enough going on. */
-const CALM_SCENES = new Set(['ocean', 'cave', 'martial']);
-/** Task 39 — short on-the-spot defecation channel (1.5s), so spot pooping never drags. */
-export const SPOT_POOP_CHANNEL_MS = 1500;
 /** Task 39 — hard cap on skid decals per soiled episode: a short burst, never an endless trail. */
 export const MAX_SOILED_SKID_DECALS = 2;
 /** Task 46 — how long an emote bubble lingers before its fade-out dismissal. */
@@ -2976,7 +2973,7 @@ export class PlayerLayer {
   private lastSelfMoveY = Number.NaN;
   private lastRealFrameAt = 0;
   public lastCrowdSummary: CrowdFrameSummary | null = null;
-  /** Task 36 — per-scene view of the session-persistent poop entities. */
+  /** What lies on the floor here. */
   private poopWorld: PoopWorld;
   /** Task 36 — banked walking distance until the next soiled skid smear. */
   private skidCarry = 0;
@@ -3004,9 +3001,23 @@ export class PlayerLayer {
     this.world = world;
     this.selfSessionId = room.sessionId;
     this.$ = getStateCallbacks(room);
-    // Task 36: piles live in the session-wide registry, so a brand-new scene view restores them.
-    this.poopWorld = new PoopWorld(scene);
+    this.poopWorld = new PoopWorld(
+      scene,
+      () => this.self?.userId,
+      () => this.tryCleanPoop(),
+    );
     if (this.$) {
+      const { piles } = this.$(room.state as never) as unknown as {
+        piles?: {
+          onAdd: (cb: (pile: PileInfo, id: string) => void, immediate?: boolean) => () => void;
+          onRemove: (cb: (pile: PileInfo, id: string) => void) => () => void;
+        };
+      };
+      if (piles)
+        this.cleanup.push(
+          piles.onAdd((pile, id) => this.poopWorld.add(id, pile), true),
+          piles.onRemove((_pile, id) => this.poopWorld.remove(id)),
+        );
       const players = (
         this.$(room.state as never) as unknown as {
           players: {
@@ -3040,6 +3051,14 @@ export class PlayerLayer {
         const av = this.avatars.get(m.from);
         if (av && av !== this.self) this.blast(av);
       }),
+      room.onMessage('poop:cleaned', ({ userId, name }: { userId: string; name: string }) =>
+        useUi.getState().toast({
+          kind: 'success',
+          title: 'Đã dọn dẹp! 🧹',
+          body:
+            userId === this.self?.userId ? 'Bạn đã dọn bãi của mình.' : `Bạn đã dọn giúp bãi của ${name}.`,
+        }),
+      ),
     );
 
     // Fallback sync: also inspect current room state directly if players already exist
@@ -3337,15 +3356,15 @@ export class PlayerLayer {
    * `V` / HUD button — "đi vệ sinh tại chỗ". Pressing it again mid-channel stands the player up and
    * soils their pants (the classic accident), exactly like walking away.
    *
-   * Task 62 — two gates guard entry to the channel: the bladder must actually hold an urge
-   * (`poopUrge > 0`), and a streak of {@link MAX_SOILED_ACCIDENTS} consecutive accidents cannot
+   * Two gates guard entry to the channel: the belly must be full enough for the meter to offer it,
+   * so that nobody can leave one pile after another, and a streak of {@link MAX_SOILED_ACCIDENTS} consecutive accidents cannot
    * be spammed past — only a proper toilet visit or a bath resets it.
    */
   toggleSelfPoop(): 'started' | 'soiled' | 'unavailable' {
     const self = this.self;
     if (!self) return 'unavailable';
     if (self.isPooping) return this.interruptSelfPoop('cancelled');
-    if (useUi.getState().poopUrge <= 0) {
+    if (useUi.getState().poopState === 'normal') {
       useUi.getState().toast({
         kind: 'info',
         title: 'Chưa có nhu cầu 💤',
@@ -3361,7 +3380,16 @@ export class PlayerLayer {
       });
       return 'unavailable';
     }
-    if (self.vehicle || self.isFishing || this.scene.scene.key === 'ocean') return 'unavailable';
+    if (self.vehicle || self.isFishing || PILE_FREE_PLACES.has(this.scene.scene.key)) {
+      useUi.getState().toast({
+        kind: 'info',
+        title: 'Chỗ này không tiện 🙈',
+        body: 'Xuống xe, cất cần hoặc tìm chỗ khác đã.',
+      });
+      return 'unavailable';
+    }
+    // Afresh, even when already sitting: the room times the squat from here.
+    if (self.sitting) this.setSelfSitting(false);
     this.setSelfSitting(true);
     if (!self.beginPoopChannel()) return 'unavailable';
     useUi.getState().setPoopChannel(performance.now());
@@ -3369,16 +3397,12 @@ export class PlayerLayer {
   }
 
   /**
-   * Cuts the channel short. The player is now soiled: 30% slower and dragging a short skid burst
-   * until a bath. Mirrored to the room so every client sees the brown stain and authoritative speed.
+   * Cuts the channel short. The player is now soiled: 30% slower until a bath, with a smear or two
+   * behind them. Those come once per soiling, so doing it over and over leaves nothing more. Mirrored to the room so every client sees the brown stain and authoritative speed.
    */
   private interruptSelfPoop(reason: PoopInterruptReason): 'soiled' {
     const self = this.self;
     if (!self) return 'soiled';
-    // Task 59 — every fresh accident gets a full skid burst: without this reset the cap from the
-    // first accident silenced every later one (the disappearing diarrhea trail bug).
-    this.skidDropped = 0;
-    this.skidCarry = 0;
     this.endSelfPoopPose();
     this.setSelfSoiled(true);
     // Task 62 — a fresh accident advances the consecutive-accident streak; never reset here by
@@ -3387,24 +3411,24 @@ export class PlayerLayer {
     useUi.getState().toast({
       kind: 'error',
       title: 'Ra quần rồi! 😱',
-      body: `${POOP_INTERRUPT_LABELS[reason]} khiến bạn ra quần. Tốc độ -30% và để lại vết bẩn khi đi.`,
+      body: `${POOP_INTERRUPT_LABELS[reason]} khiến bạn ra quần. Đi chậm 30% cho tới khi vào WC rửa.`,
     });
     return 'soiled';
   }
 
-  /** Full 3.0s channel: drops the persistent pile and empties the urge meter. */
+  /** Squatted to the end: the room leaves a pile there, and the belly is empty. */
   private completeSelfPoop(): void {
     const self = this.self;
     if (!self) return;
-    const { x, y } = self.container;
+    // Before standing up: the room only believes in a pile of somebody who squats.
+    this.room.send('poop:pile', {});
     this.endSelfPoopPose();
-    this.poopWorld.spawnPile(x, y);
     this.soiledAccidents = 0; // Task 62 — a proper relief ends the accident streak.
     useUi.getState().resetPoopUrge();
     useUi.getState().toast({
       kind: 'success',
       title: 'Xong rồi! 💩',
-      body: 'Đống phân để lại trên mặt đất. Đến gần và nhấn E để dọn dẹp.',
+      body: 'Bãi này nằm lại cho tới khi có người dọn, và có ghi tên bạn. Đến gần nhấn E để dọn.',
     });
   }
 
@@ -3413,7 +3437,7 @@ export class PlayerLayer {
     const self = this.self;
     const ui = useUi.getState();
     const relieving = self?.isPooping || this.scripted.has(this.selfSessionId);
-    if (!self || ui.poopUrge < POOP_URGE_MAX || relieving || CALM_SCENES.has(this.scene.scene.key)) {
+    if (!self || ui.poopUrge < POOP_URGE_MAX || relieving || PILE_FREE_PLACES.has(this.scene.scene.key)) {
       this.fuseMs = 0;
       if (ui.poopFuse !== null) ui.setPoopFuse(null);
       if (this.urgent) this.room.send('belly', { urgent: (this.urgent = false) });
@@ -3438,11 +3462,10 @@ export class PlayerLayer {
     if (!ui.reducedMotion) this.scene.cameras.main.shake(520, 0.014);
   }
 
-  /** The bang on the map: a puff, and one pile where the player stood, in place of their last one. */
+  /** The bang on the map. The pile it leaves comes from the room. */
   private blast(av: Avatar): void {
     const { x, y } = av.container;
     if (!useUi.getState().reducedMotion) playBlast(this.scene, x, y);
-    this.poopWorld.leavePile(av.userId, x, y, POOP_MESS_MS);
   }
 
   /** Restores the standing pose locally and mirrors the stand-up to the room. */
@@ -3481,20 +3504,16 @@ export class PlayerLayer {
   }
 
   /**
-   * `E` while standing on a pile: wipes exactly the pile the `[E] Dọn dẹp` prompt points at.
-   * Returns true when something was actually cleaned, so the caller can swallow the keypress and
-   * never steal `E` from a nearby door, dock or boat.
+   * `E` while standing on a pile: asks the room to clean exactly the one the `[E] Dọn dẹp` prompt points
+   * at. Returns true when there is one, so the caller can swallow the keypress, and never steals `E`
+   * from a nearby door, dock or boat.
    */
   tryCleanPoop(): boolean {
     const self = this.self;
     if (!self) return false;
     const pile = this.poopWorld.nearest(self.container.x, self.container.y);
-    if (!pile || !this.poopWorld.clean(pile.id)) return false;
-    useUi.getState().toast({
-      kind: 'success',
-      title: 'Đã dọn dẹp! 🧹',
-      body: 'Đống phân đã được dọn sạch.',
-    });
+    if (!pile) return false;
+    if (this.poopWorld.toClean(pile.id)) this.room.send('poop:clean', { id: pile.id });
     return true;
   }
 
@@ -3788,7 +3807,6 @@ export class PlayerLayer {
     }
     this.updateFuse(moveDtMs);
     this.updateGrossed(dtMs);
-    this.poopWorld.update();
     this.updatePoopPrompt();
   }
 
@@ -3834,14 +3852,14 @@ export class PlayerLayer {
     while (this.skidCarry >= SOILED_SKID_INTERVAL_PX && this.skidDropped < MAX_SOILED_SKID_DECALS) {
       this.skidCarry -= SOILED_SKID_INTERVAL_PX;
       const rotation = av.dir === 1 ? -0.32 : av.dir === 2 ? 0.32 : (Math.random() - 0.5) * 0.4;
-      this.poopWorld.dropSkid(x, y - 1, rotation);
+      this.poopWorld.smear(x, y - 1, rotation);
       this.skidDropped += 1;
     }
   }
 
   /**
    * Task 41 — the pile prompt lives in the HUD help bar now: this only reports proximity to the
-   * store so `[E]` swaps from "tương tác" to "dọn dẹp". No floating world text.
+   * store so `[E]` swaps from "tương tác" to "dọn dẹp". The pile itself says whose it is.
    */
   private updatePoopPrompt(): void {
     const self = this.self;
@@ -3849,6 +3867,7 @@ export class PlayerLayer {
     const blocked = ui.panel !== null || ui.activity !== null || Boolean(document.querySelector('.backdrop'));
     const near = self && !blocked ? this.poopWorld.nearest(self.container.x, self.container.y) : null;
     if (useUi.getState().poopNearby !== Boolean(near)) useUi.getState().setPoopNearby(Boolean(near));
+    if (self) this.poopWorld.showNote(self.container.x, self.container.y);
   }
 
   destroy() {
