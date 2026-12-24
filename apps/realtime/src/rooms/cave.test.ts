@@ -30,6 +30,7 @@ import { CaveRoom, type CaveSession } from './cave.js';
 import type { CaveCombat } from './cave-combat.js';
 
 interface Internals {
+  enemyDots: Map<string, unknown>;
   combat: CaveCombat;
   floor: number;
   layout: CaveFloorLayout;

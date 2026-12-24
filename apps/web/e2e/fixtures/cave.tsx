@@ -823,7 +823,9 @@ function CaveFixtureApp() {
     >
       <div ref={hostRef} className="game-canvas" style={{ width: '100%', height: '100%' }} />
       <CaveHud />
-      {panel === 'cave-shop' ? <CaveShop initialTab={shopTab} onClose={() => useUi.getState().setPanel(null)} /> : null}
+      {panel === 'cave-shop' ? (
+        <CaveShop initialTab={shopTab} onClose={() => useUi.getState().setPanel(null)} />
+      ) : null}
     </div>
   );
 }
