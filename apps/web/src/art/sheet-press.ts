@@ -151,6 +151,11 @@ export class SheetPress {
     this.camera = new T.Camera();
   }
 
+  /** Builds the shader beside the game. */
+  warm(): Promise<unknown> {
+    return this.renderer.compileAsync(this.scene, this.camera);
+  }
+
   /** Gets ready for pictures of `w` by `h` dots, drawn `FINE` times as fine. */
   set(w: number, h: number): void {
     const { T } = this;

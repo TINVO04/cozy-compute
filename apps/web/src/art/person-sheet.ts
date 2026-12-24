@@ -266,12 +266,33 @@ export function forgetSheets(inUse: (key: string) => boolean): void {
   }
 }
 
-/** Timers wait at least four milliseconds each time; a message comes back as soon as the browser is free. */
+/**
+ * Browsers may put off a frame of the game for a tenth of a second while ordinary messages keep coming, so where they
+ * can, the next turn is asked for behind the frames; but not for ever, or a busy game would leave its people unseen.
+ * Elsewhere a message still comes back sooner than a timer, which waits at least four milliseconds each time.
+ */
+const scheduler = (
+  globalThis as {
+    scheduler?: { postTask(task: () => void, how: { priority: 'background' }): Promise<unknown> };
+  }
+).scheduler;
+const LONGEST_WAIT_MS = 40;
 let bell: MessageChannel | null = null;
 const resting: (() => void)[] = [];
 const breathe = (ms = 0) =>
   new Promise<void>((resolve) => {
     if (ms) return void setTimeout(resolve, ms);
+    if (scheduler) {
+      const late = setTimeout(resolve, LONGEST_WAIT_MS);
+      void scheduler.postTask(
+        () => {
+          clearTimeout(late);
+          resolve();
+        },
+        { priority: 'background' },
+      );
+      return;
+    }
     if (!bell) {
       bell = new MessageChannel();
       bell.port1.onmessage = () => resting.shift()?.();
@@ -347,7 +368,7 @@ class Studio {
     return this.people.has(personKey(look));
   }
 
-  private async person(look: PersonLook): Promise<Anime3D> {
+  private async person(look: PersonLook, pause: () => Promise<void>): Promise<Anime3D> {
     const key = personKey(look);
     let p = this.people.get(key);
     if (p) this.people.delete(key);
@@ -356,12 +377,32 @@ class Studio {
       for (const what of ['hair', 'eyes', 'skin'] as const) {
         const i = look.colors[what];
         p.tint(what, i === null ? null : PERSON_COLORS[what][i]!);
+        await pause();
       }
       p.shapeFace(look.face);
+      await pause();
       // Building the shaders takes the browser up to a second; let it do that beside the game.
-      p.play('idle', 0);
+      p.play('idle', 0, false);
+      for (let i = 0; i < this.anime.HANG_STEPS; i++) {
+        p.step(i ? 1 / 60 : 0);
+        await pause();
+      }
+      // Cuts need shaders of their own, so ask for them before the shaders are built.
+      p.outline(INK / 100, true);
       this.scene.add(p.root);
-      await this.renderer.compileAsync(this.scene, this.anime.animeCamera(1));
+      const camera = this.anime.animeCamera(1);
+      await Promise.all([this.renderer.compileAsync(this.scene, camera), this.press.warm()]);
+      // The first use of each shader takes a while as well, so use them one by one before all are needed at once.
+      const parts: THREE.Object3D[] = [];
+      p.root.traverse((o) => void ((o as THREE.Mesh).isMesh && o.visible && parts.push(o)));
+      for (const o of parts) o.visible = false;
+      for (const o of parts) {
+        o.visible = true;
+        this.renderer.render(this.scene, camera);
+        o.visible = false;
+        await pause();
+      }
+      for (const o of parts) o.visible = true;
       p.root.removeFromParent();
     }
     this.people.set(key, p);
@@ -391,7 +432,15 @@ class Studio {
     const { sheet, look, props } = job;
     const { frame, count, loop, from, at } = CLIP_SHEETS[sheet.clip];
     const { res } = sheet;
-    const p = await this.person(look);
+    let since = performance.now();
+    /** Gives the game its turn, if enough has been done since the last one. */
+    const pause = async () => {
+      const quiet = atLeisure(job);
+      if (performance.now() - since < (quiet ? QUIET_TURN_MS : TURN_MS)) return;
+      await breathe(quiet ? REST_MS : 0);
+      since = performance.now();
+    };
+    const p = await this.person(look, pause);
     const things = props.map((prop) => ({
       prop,
       thing: this.prop(prop),
@@ -406,14 +455,6 @@ class Studio {
       const [w, h] = [frame.w * res, frame.h * res];
       const [bigW, bigH] = [w * FINE, h * FINE];
       const pieces: (Piece | null)[] = Array.from({ length: count * 4 }, () => null);
-      let since = performance.now();
-      /** Gives the game its turn, if enough has been done since the last one. */
-      const pause = async () => {
-        const quiet = atLeisure(job);
-        if (performance.now() - since < (quiet ? QUIET_TURN_MS : TURN_MS)) return;
-        await breathe(quiet ? REST_MS : 0);
-        since = performance.now();
-      };
       /** Takes the moments from `first` on, `last` + 1 of them, out of the tray. */
       const unpack = async (first: number, last: number) => {
         const back = await this.press.fetch();

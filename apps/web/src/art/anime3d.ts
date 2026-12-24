@@ -199,10 +199,23 @@ interface Layer {
     spots?: FaceSpots;
   };
 }
+/** Files are fetched together but read one after another, with room for a frame of the game in between. */
+let reading: Promise<unknown> = Promise.resolve();
 async function loadLayer(file: string, texture?: number): Promise<Layer> {
+  const answer = await fetch(`/anime3d/${file}.vrm`);
+  if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
+  const data = await answer.arrayBuffer();
+  const mine = reading.then(() => readLayer(data, texture));
+  reading = mine.then(
+    () => new Promise((resolve) => setTimeout(resolve)),
+    () => undefined,
+  );
+  return mine;
+}
+async function readLayer(data: ArrayBuffer, texture?: number): Promise<Layer> {
   const loader = new GLTFLoader();
   loader.register((parser) => new VRMLoaderPlugin(parser));
-  const gltf = await loader.loadAsync(`/anime3d/${file}.vrm`);
+  const gltf = await loader.parseAsync(data, '');
   const vrm = gltf.userData.vrm as VRM;
   VRMUtils.rotateVRM0(vrm);
   vrm.scene.traverse((o) => void (o.frustumCulled = false));
@@ -359,7 +372,7 @@ export interface Anime3D {
   /** Height of the eyes above the ground, for a close look at the face. */
   eyeLevel: number;
   /** `fade` in seconds; 0 cuts straight to the clip. */
-  play(clip: AnimeClip, fade?: number): void;
+  play(clip: AnimeClip, fade?: number, hang?: boolean): void;
   /** Seconds one pass of a clip takes as it was acted. */
   length(clip: AnimeClip): number;
   /** Moves time on without blinking, for pictures that must come out the same every time. */
@@ -679,7 +692,7 @@ export async function loadAnime3D({
   return {
     root,
     eyeLevel,
-    play(name, fade = name === 'sit' || current === actions.get('sit') ? 0.55 : 0.2) {
+    play(name, fade = name === 'sit' || current === actions.get('sit') ? 0.55 : 0.2, hang = true) {
       let next = actions.get(name);
       if (!next) {
         next = mixer.clipAction(buildClip(body, name, clipFor(clips, name, build)));
@@ -693,7 +706,7 @@ export async function loadAnime3D({
       current = next;
       apart = handsApart(name);
       // Coming out of the T-pose flings hair and skirt about; let them hang before anyone looks.
-      if (first) for (let i = 0; i < 90; i++) advance(i ? 1 / 60 : 0);
+      if (first && hang) for (let i = 0; i < HANG_STEPS; i++) advance(i ? 1 / 60 : 0);
     },
     length: (name) => clipFor(clips, name, build).seconds,
     step: advance,
@@ -796,6 +809,8 @@ export async function loadAnime3D({
 }
 
 const CAMERA_AWAY = 10;
+/** Sixtieths of a second hair and skirt take to hang still after the T-pose. */
+export const HANG_STEPS = 90;
 /** The little opacity a cut leaves behind, to tell it from the air beside the figure. */
 export const CUT_TRACE = 0.06;
 /** The camera every sprite of the game is seen through: straight on, very slightly from above. Heights in metres. */
