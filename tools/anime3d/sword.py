@@ -96,9 +96,16 @@ POSES = {
 #: Half acted, half drawn: legs and hips from a source, on them a chest that leans and twists by this much, and the arms.
 #: name: (source, moment, forward, lean, twist, right hand, blade, left hand)
 BUILT = {
-    'draw': ('dash', .19, -.10, .16, -1.25, (-.30, .00, -.10), (.14, -.05, 1), (.02, -.02, .44)),
+    'draw': ('dash', .55, -.10, .16, -1.05, (-.30, .00, -.10), (.14, -.05, 1), (.02, -.02, .44)),
     'thrust': ('cut', .57, .34, .42, .90, (-.02, .00, .52), (0, .02, 1), (.40, .16, -.32)),
     'pierce': ('cut', .61, .46, .50, 1.0, (0, .00, .54), (0, .02, 1), (.38, .20, -.36)),
+}
+#: Where a built pose stands, since the source's own legs would turn against the chest or cross: how far the hips sink and turn, how far they
+#: tip forward, and the right and the left foot (x, z, turned, heel up). A body winds up from the feet, never from the waist.
+STANDS = {
+    'draw': (.30, -.62, .06, (-.17, .22, -.35, 0.), (.15, -.40, .10, .35)),
+    'thrust': (.36, .60, .12, (-.16, .64, .02, 0.), (.22, -.32, .80, .25)),
+    'pierce': (.40, .66, .16, (-.16, .78, .02, 0.), (.22, -.20, .85, .30)),
 }
 #: Which hands hold the sword, and the poses its guard is mixed from.
 STANCES = {
@@ -145,6 +152,7 @@ ACTED = {
     'fro7': ('gfro', [(.14, 'dash', .13), (.26, 'dash', .17), (.38, 'dash', .43), (.50, 'dash', .60), (.68, 'draw', 0), (.80, 'draw', 0), (.86, 'thrust', 0), (.94, 'pierce', 0), (1.18, 'pierce', 0)], 1.00, 1.52),
     'fro8': ('gfro', [(.36, 'salute', 0), (.62, 'salute', 0), (1.05, 'sky', 0), (1.56, 'sky', 0), (1.78, 'draw', 0), (1.89, 'draw', 0), (1.96, 'thrust', 0), (2.04, 'pierce', 0), (2.40, 'pierce', 0)], 2.40, 2.70),
 }
+WAIST = .78  # how far a chest turns on its hips before they come along
 STILL = .30  # how far a body may travel over the ground, in heights of its hips: the game moves people, not the clip
 GRIP = .088  # from one hand to the other along the grip; the page closes the last gap for whoever wears the clip
 
@@ -165,13 +173,19 @@ class Acted:
             for i in range(len(move)):  # the sword goes from the mirrored hand back to the right one
                 now = {b: v[i] for b, v in q.items()}; R, P = rig.world(now, move[i]); blade = m.turn(R['leftHand'], np.array([0, 0, 1.])); self.put(now, move[i], 'right', P['leftHand'], blade, [-.5, -1, -.35]); [q[b].__setitem__(i, now[b]) for b in now]
         elif name in BUILT:
-            source, t, ahead, lean, twist, h, d, l = BUILT[name]; move, q = self.moment(source, t); move[2] = ahead; move, q = self.built(move, q, lean, twist, h, d, l); move, q = np.repeat(move[None], 2, 0), {b: np.repeat(v[None], 2, 0) for b, v in q.items()}
+            source, t, ahead, lean, twist, h, d, l = BUILT[name]; move, q = self.moment(source, t); move[2] = ahead
+            if name in STANDS: self.planted(move, q, *STANDS[name])
+            move, q = self.built(move, q, lean, twist, h, d, l); move, q = np.repeat(move[None], 2, 0), {b: np.repeat(v[None], 2, 0) for b, v in q.items()}
         elif name in POSES:
             q = {b: m.IDENTITY.copy() for b in m.PARENT}; k = POSES[name][1]; move = pose_of(m, rig, q, dict(k, help=float(k['l'] is None), l=None if k['l'] is None else np.asarray(k['l'], float))); move, q = np.repeat(move[None], 2, 0), {b: np.repeat(v[None], 2, 0) for b, v in q.items()}
         else:
             lib, clip = SOURCES[name]; L = self.libs[lib]; n = round(L.length(clip) * 120) + 1; ids = {b: L.id[(one, two)[lib - 1]] for b, _, one, two in m.BONES}; R, P = L.pose(clip, np.linspace(0, L.length(clip), n)); hip = ids['hips']
             world = {b: m.mul(R[i], np.repeat(m.inv(L.rest[i]), n, 0)) for b, i in ids.items()}; q = {b: m.mul(m.inv(world[p]), world[b]) if p else world[b] for b, p in m.PARENT.items()}
             move = (P[hip] - L.at[hip]) / L.at[hip][0, 1]; move[:, 2] = STILL * np.tanh(move[:, 2] / STILL)
+            if name not in ('stride', 'jog', 'sprint'):
+                for i in range(n):
+                    now = {b: v[i] for b, v in q.items()}; self.unwound(move[i], now)
+                    for b in now: q[b][i] = now[b]
         self.clips[name] = move, q; return move, q
 
     def moment(self, name, t):
@@ -195,6 +209,25 @@ class Acted:
         _, P = self.rig.world(q, move); arm = place - P[side + 'UpperArm']; arm = arm / max(np.linalg.norm(arm), 1e-6)
         if abs(arm @ blade) > .8: arm = arm + np.array([0, -.8, 0]) * (abs(arm @ blade) - .8) / .2
         self.rig.reach(q, move, side, place, pole, blade, arm)
+
+    def foot(self, q, move, side, goal, pole, flat):
+        """Bends one leg, the knee towards `pole`, until its ankle is at `goal`."""
+        rig = self.rig; _, P = rig.world({b: v for b, v in q.items() if b not in self.m.FINGERS}, move); d = goal - P[side + 'UpperLeg']
+        a = np.linalg.norm(rig.at[side + 'LowerLeg'] - rig.at[side + 'UpperLeg']); b = np.linalg.norm(rig.at[side + 'Foot'] - rig.at[side + 'LowerLeg']); r = min(np.linalg.norm(d), (a + b) * .998); d = d / np.linalg.norm(d)
+        along = (a * a - b * b + r * r) / (2 * r); pole = pole - d * (pole @ d); knee = d * along + pole / max(np.linalg.norm(pole), 1e-6) * np.sqrt(max(a * a - along * along, 0)); rig.leg(q, move, side, knee, d * r - knee, flat)
+
+    def planted(self, move, q, drop, turn, tip, *feet):
+        """Turns the hips and sets both feet on the ground under them, the knees over the toes."""
+        m = self.m; move[0] = 0; move[1] = -drop; q['hips'] = m.mul(m.turn_about('y', turn), m.turn_about('x', tip))
+        for s, (x, z, way, heel) in zip(('right', 'left'), feet):
+            self.foot(q, move, s, np.array([x, self.rig.at[s + 'Foot'][1] + .14 * np.sin(heel), z]), np.array([np.sin(way), 0, np.cos(way)]), m.mul(m.turn_about('y', way), m.turn_about('x', heel)))
+
+    def unwound(self, move, q):
+        """A chest that would turn further on the hips than `WAIST` takes them along. The feet stay where they are and pivot a little."""
+        m = self.m; waist = m.mul(m.mul(q['spine'], q['chest']), q['upperChest']); over = (2 * np.arctan2(waist[1], waist[3]) + np.pi) % (2 * np.pi) - np.pi; over = np.sign(over) * max(0., abs(over) - WAIST)
+        if not over: return
+        R, P = self.rig.world({b: v for b, v in q.items() if b not in m.FINGERS}, move); by = m.turn_about('y', over); q['hips'] = m.mul(by, q['hips']); q['spine'] = m.mul(m.inv(q['hips']), R['spine'])
+        for s in ('right', 'left'): self.foot(q, move, s, P[s + 'Foot'], m.turn(by, P[s + 'LowerLeg'] - (P[s + 'UpperLeg'] + P[s + 'Foot']) / 2), m.mul(m.turn_about('y', over * .5), R[s + 'Foot']))
 
     def built(self, move, q, lean, twist, h, d, l, roll=0.):
         """New chest and arms on acted legs. Places are in metres from the middle of the shoulders, as in the keys above."""

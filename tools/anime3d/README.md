@@ -58,7 +58,9 @@ is put on the grip afterwards, and once more by `bothHands` in `anime3d.ts` for 
 never passes through the guard. `blows.json` tells the game how long each blow takes, when the next may take over and
 which moments are worth a picture; prettier formats it. `packages/game-data/src/sword-styles.ts` says which sword does what.
 
-`BUILT` holds moments with acted legs under a drawn chest and arms, such as the lunge of a thrust. `GAITS` says how every
+`BUILT` holds moments with acted legs under a drawn chest and arms, such as the lunge of a thrust. `STANDS` plants
+their hips and feet when the acted legs face another way than the chest. A chest never turns more than `WAIST` on its hips:
+beyond that the hips come along and the feet pivot, and a test holds every blow to it. `GAITS` says how every
 sword walks and runs, for men and for women: which acted legs, how wide, low and long the step is, how the chest leans and
 answers it, and where the blade is carried. Its seconds are repeated in `STEPS` in `person-sheet.ts`; a test compares them.
 

@@ -118,6 +118,23 @@ describe('anime layers', () => {
     expect(legs.size).toBe(SWORD_GUARDS.length * 4);
   });
 
+  it('never winds a body up at the waist: the hips come along', () => {
+    const motions = JSON.parse(read('motion.json').toString()) as Record<string, MotionClip>;
+    const turn = new THREE.Quaternion();
+    for (const act of SWORD_ACTS) {
+      const { bones, frames } = motions[act]!;
+      for (let i = 0; i < frames; i++) {
+        const waist = new THREE.Quaternion();
+        for (const bone of ['spine', 'chest', 'upperChest']) {
+          const turns = bones[bone];
+          if (turns) waist.multiply(turn.fromArray(turns, turns.length > 4 ? i * 4 : 0).normalize());
+        }
+        const { y, w } = waist;
+        expect(Math.abs(2 * Math.atan2(y * Math.sign(w || 1), Math.abs(w))), `${act} ${i}`).toBeLessThan(0.9);
+      }
+    }
+  });
+
   it('picks every blow of a chain up where the one before it is let go', () => {
     const motions = JSON.parse(read('motion.json').toString()) as Record<string, MotionClip>;
     /** How a bone is turned `t` seconds in. */
