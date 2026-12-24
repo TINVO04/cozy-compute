@@ -238,9 +238,9 @@ interface UiState {
   /** Seconds until a full belly goes off; null while nothing is ticking. */
   poopFuse: number | null;
   setPoopFuse: (seconds: number | null) => void;
-  /** The last bang to splash the screen; `strength` is 1 for one's own and less for one nearby. */
-  poopBoom: { seed: number; strength: number } | null;
-  setPoopBoom: (boom: { seed: number; strength: number }) => void;
+  /** The player's own bang, for as long as it is still on the screen. */
+  poopBoom: { seed: number; at: number } | null;
+  setPoopBoom: (boom: { seed: number; at: number } | null) => void;
   /** Feeds real walked pixels into the meter; returns the urge points gained this call. */
   addDistanceWalked: (distancePx: number) => number;
   /** Empties the meter and clears the banked remainder (used after a proper toilet visit). */

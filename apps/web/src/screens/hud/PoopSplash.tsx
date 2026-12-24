@@ -1,56 +1,17 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { POOP_PALETTE } from '../../art/poop';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
+import { makeSplats, rub, type Splat } from './splats';
 
 /** Screen dots per drawn dot: chunky, like the rest of the town. */
 const DOT = 4;
-const LASTS = 7600;
-
-interface Splat {
-  x: number;
-  y: number;
-  r: number;
-  late: number;
-  lobes: number[];
-  drips: { at: number; w: number; long: number }[];
-  bits: { a: number; far: number; r: number }[];
-  corn: { x: number; y: number }[];
-}
-
-function makeSplats(w: number, h: number, strength: number, seed: number): Splat[] {
-  let s = seed >>> 0 || 7;
-  const roll = () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 0x100000000;
-  };
-  const size = Math.min(w, h);
-  const count = Math.max(3, Math.round(11 * strength));
-  return Array.from({ length: count }, (_, i) => {
-    // The first ones land round the edges, so the middle of the screen is never lost for long.
-    const a = (i / count) * Math.PI * 2 + roll();
-    const far = 0.26 + roll() * 0.24;
-    return {
-      x: w * (0.5 + Math.cos(a) * far),
-      y: h * (0.46 + Math.sin(a) * far),
-      r: size * (0.09 + roll() * 0.1) * (0.6 + 0.4 * strength),
-      late: i * 34 + roll() * 60,
-      lobes: Array.from({ length: 11 }, () => 0.62 + roll() * 0.62),
-      drips: Array.from({ length: 3 }, () => ({
-        at: (roll() - 0.5) * 1.3,
-        w: 0.1 + roll() * 0.12,
-        long: 0.7 + roll() * 1.7,
-      })),
-      bits: Array.from({ length: 9 }, () => ({
-        a: roll() * Math.PI * 2,
-        far: 1.15 + roll() * 0.9,
-        r: 0.05 + roll() * 0.12,
-      })),
-      corn: Array.from({ length: 3 }, () => ({ x: (roll() - 0.5) * 1.1, y: (roll() - 0.5) * 1.1 })),
-    };
-  });
-}
+/** By now every drip has run as far as it goes, and the picture stands still. */
+const SETTLED = 4500;
+const LETS_GO_MS = 240;
+/** The cloth, in screen dots; pressing covers more than dragging. */
+const CLOTH = 44;
 
 function paintSplat(g: CanvasRenderingContext2D, p: Splat, t: number) {
   const since = t - p.late;
@@ -120,11 +81,18 @@ function paintSplat(g: CanvasRenderingContext2D, p: Splat, t: number) {
     );
 }
 
-/** What the bang leaves on the inside of the screen; it runs down and is gone after a few seconds. */
+/**
+ * What the bang leaves on the inside of the player's own screen. It stays until it is wiped off: press and rub
+ * with the pointer, or C for one lump at a time. Clean parts of the screen keep working meanwhile.
+ */
 export function PoopSplash() {
   const boom = useUi((s) => s.poopBoom);
   const calm = useUi((s) => s.reducedMotion);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const work = useRef<{ splats: Splat[]; cloth: CanvasRenderingContext2D; draw: () => void } | null>(null);
+  const last = useRef<{ x: number; y: number } | null>(null);
+  const [left, setLeft] = useState<Splat[]>([]);
+
   useEffect(() => {
     const el = canvas.current;
     if (!boom || !el) return;
@@ -133,27 +101,150 @@ export function PoopSplash() {
     el.width = w;
     el.height = h;
     const g = el.getContext('2d')!;
-    const splats = makeSplats(w, h, calm ? 0.25 : boom.strength, boom.seed);
-    if (boom.strength > 0.8) play('cave_nova');
-    play('splash');
-    const start = performance.now();
+    const rubbed = document.createElement('canvas');
+    rubbed.width = w;
+    rubbed.height = h;
+    const splats = makeSplats(w, h, boom.seed, calm ? 3 : 11);
+    // Coming back to a screen that is still dirty is not another bang.
+    if (Date.now() - boom.at < 1000) {
+      play('cave_nova');
+      play('splash');
+    }
     let raf = 0;
-    const draw = () => {
-      const t = calm ? 1500 : performance.now() - start;
-      const age = performance.now() - start;
+    const paint = () => {
+      raf = 0;
+      const now = Date.now();
+      const age = now - boom.at;
       g.clearRect(0, 0, w, h);
-      if (age > LASTS) return;
-      g.globalAlpha = Math.min(1, (LASTS - age) / 1700);
-      for (const p of splats) paintSplat(g, p, t);
+      let dirty = false;
+      let fading = false;
+      for (const p of splats) {
+        const fade = p.gone === undefined ? 1 : 1 - (now - p.gone) / LETS_GO_MS;
+        if (fade <= 0) continue;
+        dirty = true;
+        if (p.gone !== undefined) fading = true;
+        g.globalAlpha = fade;
+        paintSplat(g, p, calm ? SETTLED : age);
+      }
       g.globalAlpha = 1;
-      if (!calm && age < 170 && boom.strength > 0.8) {
+      g.globalCompositeOperation = 'destination-out';
+      g.drawImage(rubbed, 0, 0);
+      g.globalCompositeOperation = 'source-over';
+      if (!calm && age < 170) {
         g.fillStyle = `rgba(255, 241, 184, ${0.85 * (1 - age / 170)})`;
         g.fillRect(0, 0, w, h);
       }
-      raf = requestAnimationFrame(draw);
+      if (!dirty) useUi.getState().setPoopBoom(null);
+      else if (fading || (!calm && age < SETTLED)) draw();
     };
-    draw();
-    return () => cancelAnimationFrame(raf);
+    const draw = () => {
+      raf ||= requestAnimationFrame(paint);
+    };
+    const cloth = rubbed.getContext('2d')!;
+    cloth.lineCap = 'round';
+    work.current = { splats, cloth, draw };
+    setLeft(splats);
+    paint();
+    return () => {
+      cancelAnimationFrame(raf);
+      work.current = null;
+      last.current = null;
+      setLeft([]);
+    };
   }, [boom, calm]);
-  return createPortal(<canvas ref={canvas} className="poop-splash" aria-hidden="true" />, document.body);
+
+  const tidy = () => {
+    const now = work.current;
+    if (!now) return;
+    const still = now.splats.filter((p) => p.gone === undefined);
+    setLeft(still);
+    play(still.length ? 'pop' : 'coin');
+  };
+
+  useEffect(() => {
+    if (!left.length) return;
+    const onKey = (e: KeyboardEvent) => {
+      const at = document.activeElement;
+      if (e.code !== 'KeyC' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (at instanceof HTMLElement && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)))
+        return;
+      const next = work.current?.splats.find((p) => p.gone === undefined);
+      if (!next) return;
+      next.gone = Date.now();
+      work.current!.draw();
+      tidy();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [left]);
+
+  const wipe = (e: PointerEvent, pressed: boolean) => {
+    const el = canvas.current;
+    const now = work.current;
+    if (!el || !now) return;
+    const to = {
+      x: (e.clientX / el.clientWidth) * el.width,
+      y: (e.clientY / el.clientHeight) * el.height,
+    };
+    const from = pressed ? to : last.current!;
+    const cloth = (CLOTH * (pressed ? 1.35 : 1)) / DOT;
+    last.current = to;
+    now.cloth.lineWidth = cloth * 2;
+    now.cloth.beginPath();
+    now.cloth.moveTo(from.x, from.y);
+    now.cloth.lineTo(to.x, to.y);
+    now.cloth.stroke();
+    const off = rub(now.splats, from, to, cloth, Date.now());
+    now.draw();
+    if (off) tidy();
+  };
+
+  if (!boom) return null;
+  const { width: w = 1, height: h = 1 } = canvas.current ?? {};
+  const box = (x: number, y: number, wide: number, high: number) => ({
+    left: `${(x / w) * 100}%`,
+    top: `${(y / h) * 100}%`,
+    width: `${(wide / w) * 100}%`,
+    height: `${(high / h) * 100}%`,
+  });
+  return createPortal(
+    <div
+      className="poop-splash"
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        wipe(e, true);
+      }}
+      onPointerMove={(e) => {
+        if (last.current) wipe(e, false);
+      }}
+      onPointerUp={() => (last.current = null)}
+      onPointerCancel={() => (last.current = null)}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <canvas ref={canvas} aria-hidden="true" />
+      {left.map((p) => {
+        const long = Math.max(...p.drips.map((d) => d.long)) + 0.6;
+        return (
+          <div key={p.late} aria-hidden="true">
+            <i style={box(p.x - p.r * 1.15, p.y - p.r, p.r * 2.3, p.r * 2)} />
+            <i style={box(p.x - p.r * 0.65, p.y, p.r * 1.3, p.r * long)} />
+          </div>
+        );
+      })}
+      {left.length ? (
+        <p role="status">
+          <span>
+            Nhấn giữ rồi rê để lau
+            <em>
+              , hoặc bấm <kbd className="kbd">C</kbd>
+            </em>
+          </span>
+          <b>còn {left.length} vết</b>
+        </p>
+      ) : null}
+    </div>,
+    document.body,
+  );
 }

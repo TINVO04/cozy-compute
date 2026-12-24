@@ -218,18 +218,18 @@ describe('PoopWorld sprite view (Task 36)', () => {
     expect(second.images[0]!.x).toBe(pile.x);
   });
 
-  it('lets the mess of a bang fade and go, and leaves the rest', () => {
+  it('keeps one pile for each player whose belly went off, and lets it fade and go', () => {
     const registry = new PoopRegistry();
     const { scene, images } = fakeScene('town');
     const world = new PoopWorld(scene as never, registry);
     world.spawnPile(1, 1);
-    world.splatter(50, 50, true, 40_000);
-    world.splatter(60, 50, false, 40_000);
-    const start = registry.all().at(-1)!.createdAt;
-    world.update(start + 30_000);
+    for (const x of [50, 60, 70]) world.leavePile('an', x, 50, 40_000);
+    world.leavePile('binh', 90, 50, 40_000);
+    expect(registry.all('town').map((r) => r.x)).toEqual([1, 70, 90]);
     expect(images).toHaveLength(3);
+    const start = registry.all().at(-1)!.createdAt;
     world.update(start + 38_000);
-    expect(images[1]!.alpha).toBeCloseTo(0.5, 1);
+    expect(images.at(-1)!.alpha).toBeCloseTo(0.5, 1);
     world.update(start + 41_000);
     expect(images).toHaveLength(1);
   });

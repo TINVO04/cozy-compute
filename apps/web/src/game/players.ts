@@ -2931,9 +2931,9 @@ export class PlayerLayer {
     );
 
     this.cleanup.push(
-      room.onMessage('poop:boom', (m: { from: string; seed: number }) => {
+      room.onMessage('poop:boom', (m: { from: string }) => {
         const av = this.avatars.get(m.from);
-        if (av && av !== this.self) this.blast(av, m.seed);
+        if (av && av !== this.self) this.blast(av);
       }),
     );
 
@@ -3317,24 +3317,18 @@ export class PlayerLayer {
     this.fuseMs = 0;
     ui.setPoopFuse(null);
     ui.resetPoopUrge();
-    const seed = Math.floor(Math.random() * 0xffffffff);
-    this.blast(self, seed);
-    this.room.send('poop:boom', { seed });
+    this.blast(self);
+    this.room.send('poop:boom', {});
+    // Only the one it happened to has to clean a screen.
+    ui.setPoopBoom({ seed: Math.floor(Math.random() * 0xffffffff), at: Date.now() });
+    if (!ui.reducedMotion) this.scene.cameras.main.shake(520, 0.014);
   }
 
-  /** The bang on the map, and on the screen of whoever stands close enough. */
-  private blast(av: Avatar, seed: number): void {
+  /** The bang on the map: a puff, and one pile where the player stood, in place of their last one. */
+  private blast(av: Avatar): void {
     const { x, y } = av.container;
-    const { reducedMotion, setPoopBoom } = useUi.getState();
-    playBlast(this.scene, x, y, seed, reducedMotion, (lx, ly, pile) =>
-      this.poopWorld.splatter(lx, ly, pile, POOP_MESS_MS),
-    );
-    const me = this.self?.container;
-    const away = me ? Math.hypot(me.x - x, me.y - y) : Infinity;
-    const strength = av === this.self ? 1 : 0.6 * (1 - away / 220);
-    if (strength <= 0) return;
-    setPoopBoom({ seed, strength });
-    if (!reducedMotion) this.scene.cameras.main.shake(520 * strength, 0.014 * strength);
+    if (!useUi.getState().reducedMotion) playBlast(this.scene, x, y);
+    this.poopWorld.leavePile(av.userId, x, y, POOP_MESS_MS);
   }
 
   /** Restores the standing pose locally and mirrors the stand-up to the room. */

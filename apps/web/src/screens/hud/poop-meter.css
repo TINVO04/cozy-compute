@@ -147,15 +147,65 @@
   animation: poop-count 0.9s ease-out both;
 }
 
-/* What the bang leaves on the glass. */
+/* What the bang leaves on the glass. Only the lumps themselves take the pointer. */
 .poop-splash {
   position: fixed;
   inset: 0;
   z-index: 900;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.poop-splash canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   image-rendering: pixelated;
-  pointer-events: none;
+}
+.poop-splash i {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='40'%3E%3Cpath d='M5 13 14 4h26l4 7v18l-8 7H9l-5-7z' fill='%23ffd75e' stroke='%23583b12' stroke-width='3'/%3E%3Cpath d='M5 25h39v4l-8 7H9l-5-7z' fill='%234fae7b' stroke='%23583b12' stroke-width='3'/%3E%3Cg fill='%23d9a02c'%3E%3Ccircle cx='15' cy='13' r='3'/%3E%3Ccircle cx='27' cy='17' r='2.5'/%3E%3Ccircle cx='35' cy='11' r='2.5'/%3E%3C/g%3E%3C/svg%3E")
+      24 20,
+    grab;
+}
+.poop-splash i + i {
+  border-radius: 0 0 40% 40%;
+}
+.poop-splash p {
+  position: absolute;
+  top: 88px;
+  left: 50%;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  margin: 0;
+  padding: 8px 14px;
+  border: 2px solid #7a4a1f;
+  border-radius: 999px;
+  background: #fff8e6;
+  color: #4a2b10;
+  font-size: 14px;
+  font-weight: 700;
+  transform: translateX(-50%);
+}
+.poop-splash p em {
+  font-style: normal;
+}
+@media (pointer: coarse), (max-width: 600px) {
+  .poop-splash p em {
+    display: none;
+  }
+}
+.poop-splash p b {
+  color: #a3480f;
+  white-space: nowrap;
 }
 
 @keyframes poop-shake {

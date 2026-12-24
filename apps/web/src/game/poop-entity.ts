@@ -31,8 +31,10 @@ export interface PoopRecord {
   readonly y: number;
   readonly rotation: number;
   readonly createdAt: number;
-  /** Set on what a bang threw about; anything else stays until it is cleaned. */
+  /** Set on what a bang left; anything else stays until it is cleaned. */
   readonly expiresAt?: number;
+  /** Whose bang left it: everybody has one such pile at most. */
+  readonly owner?: string;
 }
 
 export interface SpawnPoopInput {
@@ -43,6 +45,7 @@ export interface SpawnPoopInput {
   rotation?: number;
   now?: number;
   lastsMs?: number;
+  owner?: string;
 }
 
 let poopSeq = 0;
@@ -66,6 +69,8 @@ export class PoopRegistry {
 
   spawn(input: SpawnPoopInput): PoopRecord {
     const createdAt = input.now ?? Date.now();
+    if (input.owner)
+      for (const old of this.records.values()) if (old.owner === input.owner) this.records.delete(old.id);
     const record: PoopRecord = {
       id: nextPoopId(),
       sceneKey: input.sceneKey,
@@ -75,6 +80,7 @@ export class PoopRegistry {
       rotation: Number.isFinite(input.rotation) ? input.rotation! : 0,
       createdAt,
       ...(input.lastsMs ? { expiresAt: createdAt + input.lastsMs } : {}),
+      ...(input.owner ? { owner: input.owner } : {}),
     };
     this.records.set(record.id, record);
     if (record.kind === 'skid') this.trimSkids(record.sceneKey);
@@ -227,14 +233,13 @@ export class PoopWorld {
     return sprite;
   }
 
-  /** One lump of a bang coming down; it goes away by itself. */
-  splatter(x: number, y: number, pile: boolean, lastsMs: number): void {
-    const kind = pile ? 'pile' : 'skid';
-    this.registry.spawn({ sceneKey: this.sceneKey, kind, x, y, rotation: pile ? 0 : x % 3, lastsMs });
+  /** What a bang leaves: a single pile that goes away by itself, instead of the same player's last one. */
+  leavePile(owner: string, x: number, y: number, lastsMs: number): void {
+    this.registry.spawn({ sceneKey: this.sceneKey, x, y, owner, lastsMs });
     this.sync();
   }
 
-  /** Lets the mess of a bang fade and go. */
+  /** Lets the pile of a bang fade and go. */
   update(now = Date.now()): void {
     if (this.registry.expire(now)) this.sync();
     for (const [id, sprite] of this.sprites) {

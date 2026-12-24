@@ -532,8 +532,8 @@ export abstract class BaseRoom extends Room<RoomState> {
       },
     );
 
-    // Only for show: everybody in the room sees the same bang where the server knows the player to be.
-    this.onSecureMessage<{ seed?: number }>(
+    // Only for show: one small message, and everybody else sees a puff and one pile where the server knows the player to be.
+    this.onSecureMessage<Record<string, never>>(
       'poop:boom',
       {
         bucket: 'ws.poop-boom',
@@ -543,9 +543,9 @@ export abstract class BaseRoom extends Room<RoomState> {
         maxDepth: 2,
         requirePlainObject: true,
       },
-      (client, msg) => {
-        if (!this.state.players.has(client.sessionId) || !Number.isInteger(msg?.seed)) return;
-        this.broadcast('poop:boom', { from: client.sessionId, seed: msg.seed! >>> 0 }, { except: client });
+      (client) => {
+        if (!this.state.players.has(client.sessionId)) return;
+        this.broadcast('poop:boom', { from: client.sessionId }, { except: client });
       },
     );
 

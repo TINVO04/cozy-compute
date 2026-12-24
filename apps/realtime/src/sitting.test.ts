@@ -176,15 +176,16 @@ it('lets a secret technique out once in a while, and only by its own sword', asy
   );
 });
 
-it('shows a bang to everybody else in the room, and only with a proper seed', async () => {
+it('shows a bang to everybody else in the room, and no more than two in a row', async () => {
   await withRoom(async ([full, near]) => {
     const [own, heard] = [vi.fn(), vi.fn()];
     full!.onMessage('poop:boom', own);
     near!.onMessage('poop:boom', heard);
-    full!.send('poop:boom', { seed: 'x' });
-    full!.send('poop:boom', { seed: 7 });
-    await expect.poll(() => heard.mock.calls.length).toBe(1);
-    expect(heard).toHaveBeenCalledWith({ from: full!.sessionId, seed: 7 });
+    for (let i = 0; i < 6; i++) full!.send('poop:boom', {});
+    await expect.poll(() => heard.mock.calls.length).toBe(2);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(heard).toHaveBeenCalledWith({ from: full!.sessionId });
     expect(own).not.toHaveBeenCalled();
   });
 });

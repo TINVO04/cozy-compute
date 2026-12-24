@@ -25,6 +25,7 @@ export function shortcutsFor(room: string): [string, Keys[]][] {
         [['F'], 'Cất đồ đang cầm'],
         [['Q'], 'Biểu cảm'],
         ...(room === 'ocean' ? [] : ([[['P'], 'Giải quyết tại chỗ khi mắc']] as Keys[])),
+        [['C'], 'Lau màn hình khi bị văng bẩn'],
         [['Enter'], 'Trò chuyện'],
       ],
     ],

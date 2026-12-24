@@ -11,10 +11,10 @@
 /** Crouched "đi vệ sinh tại chỗ" channel length. Interrupting it before this soils the pants. */
 export const POOP_CHANNEL_MS = 3000;
 
-/** How long a full belly holds before it goes off, and how long what it threw about stays. */
+/** How long a full belly holds before it goes off, and how long the pile it leaves stays. */
 export const POOP_FUSE_MS = 6000;
 export const POOP_MESS_MS = 40_000;
-/** The last stretch of that, in which the mess fades. */
+/** The last stretch of that, in which the pile fades. */
 export const POOP_MESS_FADE_MS = 4000;
 
 /** Soiled pants slow the player to 70% of their normal speed (a 30% debuff). */
