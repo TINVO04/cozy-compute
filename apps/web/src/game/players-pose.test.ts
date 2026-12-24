@@ -109,7 +109,7 @@ describe('what the body does', () => {
     av.updateAnim(true);
     expect(shown().clip).toBe('sit');
     av.chair = false;
-    av.poopChannel = { elapsed: 0, duration: 1500 };
+    av.poopChannel = { since: performance.now(), elapsed: 0, duration: 1500 };
     av.updateAnim(true);
     expect(shown().clip).toBe('squat');
     // The name tag comes down with the head, and goes back up with it.

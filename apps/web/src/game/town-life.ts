@@ -23,6 +23,8 @@ export const CAT_NAMES = [
 ] as const;
 
 export interface TownLifeHandlers {
+  /** Whether `E` means something else here, such as cleaning a pile at the player's feet. */
+  keyTaken?: () => boolean;
   talk?: (id: string) => void;
   pickUpCat?: (id: string) => void;
   putDownCat?: (id: string, pos: LifePoint) => void;
@@ -62,6 +64,7 @@ export class TownLifeLayer {
   private talkHandler?: (id: string) => void;
   private pickUpCatHandler?: (id: string) => void;
   private putDownCatHandler?: (id: string, pos: LifePoint) => void;
+  private keyTaken?: () => boolean;
   private keyHandler = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
       if (this.carriedCat) {
@@ -110,6 +113,7 @@ export class TownLifeLayer {
       this.talkHandler = sendOrHandlers.talk;
       this.pickUpCatHandler = sendOrHandlers.pickUpCat;
       this.putDownCatHandler = sendOrHandlers.putDownCat;
+      this.keyTaken = sendOrHandlers.keyTaken;
     }
     this.grain = scene.add.graphics().setDepth(-5);
     for (const spot of PIGEON_FEEDING_SPOTS) {
@@ -151,7 +155,8 @@ export class TownLifeLayer {
       !ui.activity &&
       !ui.activeDialogue &&
       !ui.inspectUserId &&
-      !el?.matches('input, textarea, select, [contenteditable]')
+      !el?.matches('input, textarea, select, [contenteditable]') &&
+      !this.keyTaken?.()
     );
   }
 

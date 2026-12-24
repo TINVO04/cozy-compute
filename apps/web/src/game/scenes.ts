@@ -1074,6 +1074,7 @@ export class TownScene extends WorldScene {
   protected buildWorld() {
     buildDetailedTown(this);
     this.townLife = new TownLifeLayer(this, () => this.getSelfPos(), {
+      keyTaken: () => Boolean(this.layer?.nearestPoop()),
       talk: (id) => net.room?.send('town:talk', { id }),
       pickUpCat: (id) => net.room?.send('town:cat:pickup', { id }),
       putDownCat: (id, pos) => net.room?.send('town:cat:putdown', { id, ...pos }),

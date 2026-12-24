@@ -491,7 +491,7 @@ export class Avatar {
    * Task 36 — ongoing crouched "đi vệ sinh tại chỗ" channel. Non-null while the 3.0s progress bar
    * runs; finishing drops a pile, while moving/standing up mid-channel soils the pants.
    */
-  poopChannel: { elapsed: number; duration: number } | null = null;
+  poopChannel: { since: number; elapsed: number; duration: number } | null = null;
   /** Task 36 — soiled pants: brown stain sprite + 30% speed debuff until a bath. */
   soiled = false;
   private soiledStain: Phaser.GameObjects.Image | null = null;
@@ -1889,7 +1889,7 @@ export class Avatar {
    */
   beginPoopChannel(): boolean {
     if (this.poopChannel || this.vehicle || this.isFishing) return false;
-    this.poopChannel = { elapsed: 0, duration: SPOT_POOP_CHANNEL_MS };
+    this.poopChannel = { since: performance.now(), elapsed: 0, duration: SPOT_POOP_CHANNEL_MS };
     this.setSitting(true);
     // Task 59 — when the channel starts while already seated (e.g. Ctrl-squat first), setSitting
     // no-ops; force the pose refresh so the street squat replaces the chair column instantly.
@@ -1897,10 +1897,13 @@ export class Avatar {
     return true;
   }
 
-  /** Advances the channel; reports `completed` once the full 1.5s has elapsed. */
-  advancePoopChannel(dtMs: number): 'active' | 'completed' {
+  /**
+   * Advances the channel; reports `completed` once the full 1.5s has elapsed. By the clock, not by adding up frames:
+   * a frame that began long before the key was pressed would count as squatting, and the room would not believe it.
+   */
+  advancePoopChannel(): 'active' | 'completed' {
     if (!this.poopChannel) return 'active';
-    this.poopChannel.elapsed += Number.isFinite(dtMs) ? Math.max(0, dtMs) : 0;
+    this.poopChannel.elapsed = performance.now() - this.poopChannel.since;
     return this.poopChannel.elapsed >= this.poopChannel.duration ? 'completed' : 'active';
   }
 
@@ -3664,7 +3667,7 @@ export class PlayerLayer {
       // tick to completion on the same frame.
       if (moving && av.isPooping) {
         this.interruptSelfPoop('moved');
-      } else if (av.isPooping && av.advancePoopChannel(dtMs) === 'completed') {
+      } else if (av.isPooping && av.advancePoopChannel() === 'completed') {
         this.completeSelfPoop();
       }
       // Walking is the universal stand-up: any WASD/arrow input while seated gets up and walks.

@@ -191,6 +191,9 @@ const REST_MS = 12;
 /** Work done in one go before the game gets its turn, in milliseconds. */
 const TURN_MS = 6;
 const QUIET_TURN_MS = 3;
+/** Up to this `urgent` somebody is waiting to see themselves, and longer turns are worth it. */
+const HURRY = 2;
+const HURRY_TURN_MS = 14;
 /** Whether there is memory to keep a whole school of sword play at hand. Browsers that do not tell are judged by their pointer. */
 export const ROOMY =
   typeof navigator === 'undefined' ||
@@ -277,13 +280,14 @@ const scheduler = (
   }
 ).scheduler;
 const LONGEST_WAIT_MS = 40;
+const HURRIED_WAIT_MS = 6;
 let bell: MessageChannel | null = null;
 const resting: (() => void)[] = [];
-const breathe = (ms = 0) =>
+const breathe = (ms = 0, atMost = LONGEST_WAIT_MS) =>
   new Promise<void>((resolve) => {
     if (ms) return void setTimeout(resolve, ms);
     if (scheduler) {
-      const late = setTimeout(resolve, LONGEST_WAIT_MS);
+      const late = setTimeout(resolve, atMost);
       void scheduler.postTask(
         () => {
           clearTimeout(late);
@@ -436,8 +440,9 @@ class Studio {
     /** Gives the game its turn, if enough has been done since the last one. */
     const pause = async () => {
       const quiet = atLeisure(job);
-      if (performance.now() - since < (quiet ? QUIET_TURN_MS : TURN_MS)) return;
-      await breathe(quiet ? REST_MS : 0);
+      const hurry = job.urgent <= HURRY;
+      if (performance.now() - since < (quiet ? QUIET_TURN_MS : hurry ? HURRY_TURN_MS : TURN_MS)) return;
+      await breathe(quiet ? REST_MS : 0, hurry ? HURRIED_WAIT_MS : LONGEST_WAIT_MS);
       since = performance.now();
     };
     const p = await this.person(look, pause);
