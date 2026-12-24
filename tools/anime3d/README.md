@@ -67,6 +67,20 @@ beyond that the hips come along and the feet pivot, and a test holds every blow 
 sword walks and runs, for men and for women: which acted legs, how wide, low and long the step is, how the chest leans and
 answers it, and where the blade is carried. Its seconds are repeated in `STEPS` in `person-sheet.ts`; a test compares them.
 
+### Other weapons
+
+`arms.py` adds spear, axe, twin sabres, sword and shield, staff and bow to the tables of `sword.py`: legs from acted clips,
+chest and arms drawn on them. A left arm that holds something of its own is a dict (where the hand goes, where its thumb and
+fingers point). `STANCES` says how far down a long handle the left hand is, in step with `handsApart` in `anime3d.ts`, or
+`each` when both hands have something. The weapons themselves are in `apps/web/src/art/arms.ts`; when an arrow lies on the
+string is in `DRAWS` there.
+
+### New cloth on an old cut
+
+`python tools/anime3d/repaint.py apps/web/public/anime3d` paints the Christmas clothes on garments that are there already;
+only the picture changes, so the fit and the note of hidden skin stay. Add a line to `PAINTS` for another one, list it in
+`PERSON_WEAR` and take its picture as in step 4.
+
 ## Sources
 
 | What                                | Where from                                                                                                                                                                      | Licence                                |

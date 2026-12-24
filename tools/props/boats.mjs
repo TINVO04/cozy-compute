@@ -289,6 +289,98 @@ const made = await page.evaluate(async () => {
       lamps.boat_sampan = [[0.34, 0.78, 1.12]];
       return { model: g, frame: [196, 172], water: -0.07 };
     },
+    // The sampan in its Christmas coat: red and white, a lit tree at the bow and lamps all along the rim.
+    boat_noel: () => {
+      const s = {
+        long: 4.1,
+        shift: -0.1,
+        half: (u) => 0.58 * (1 - (u > 0 ? 0.98 : 0.8) * Math.abs(u) ** 2.6),
+        top: (u) => 0.34 + 0.36 * Math.abs(u) ** 2.6,
+      };
+      const g = new T.Group();
+      const gold = paint('#f2bb3d', 0.25);
+      g.add(
+        hull({
+          ...s,
+          water: -0.07,
+          flare: 0.74,
+          bands: [
+            [0.24, '#fff7ee'],
+            [0.1, '#f2bb3d'],
+            [0.66, '#c8202c'],
+          ],
+          rim: '#fffaf2',
+          inside: '#a86a36',
+          floor: '#c08a4e',
+          planks: 4,
+        }),
+        bench(1.0, '#f6ead2', 0.3, -0.06),
+        deck(s, 0.7, 1, '#fff7ee', 0.03),
+        deck(s, -0.78, -1, '#fff7ee', 0.03),
+      );
+      // Snow on both ends.
+      for (const [z, y] of [
+        [1.62, 0.6],
+        [-1.82, 0.62],
+      ])
+        for (const x of [-0.12, 0.02, 0.13]) {
+          const heap = ball(0.13, paint('#ffffff', 0.25), x, y, z + x * 0.5);
+          heap.scale.y = 0.5;
+          g.add(heap);
+        }
+      const tree = [
+        [0.3, 0.46, 0.42],
+        [0.24, 0.42, 0.66],
+        [0.17, 0.36, 0.9],
+      ];
+      for (const [r, h, y] of tree)
+        g.add(at(new T.Mesh(new T.ConeGeometry(r, h, 12), paint('#1f7a43')), 0, y, 1.02));
+      g.add(tube(0.05, 0.05, 0.24, paint('#6b4423'), 0, 0.12, 1.02));
+      const hues = ['#ff4b4b', '#ffd34d', '#60a5fa', '#f472b6'];
+      for (let i = 0; i < 14; i++) {
+        const [r] = tree[Math.min(2, Math.floor(i / 5))];
+        const a = i * 2.4;
+        g.add(
+          ball(
+            0.035,
+            paint(hues[i % 4], 0.9),
+            Math.cos(a) * r * 0.86,
+            0.32 + i * 0.052,
+            1.02 + Math.sin(a) * r * 0.86,
+          ),
+        );
+      }
+      g.add(ball(0.07, paint('#ffe27a', 1), 0, 1.13, 1.02));
+      // Presents behind the seat.
+      for (const [x, z, w, color, ribbon] of [
+        [-0.22, -0.78, 0.3, '#2f8f4e', '#fff7ee'],
+        [0.2, -0.72, 0.26, '#fff7ee', '#c8202c'],
+        [0.02, -1.08, 0.34, '#c8202c', '#f2bb3d'],
+        [0.0, -0.8, 0.2, '#60a5fa', '#fff7ee'],
+      ]) {
+        const y = w === 0.2 ? 0.4 : w / 2;
+        g.add(
+          box(w, w, w, paint(color), x, y, z),
+          box(w + 0.01, w + 0.01, 0.05, paint(ribbon), x, y, z),
+          box(0.05, w + 0.012, w + 0.01, paint(ribbon), x, y, z),
+          ball(0.05, paint(ribbon), x, y + w / 2 + 0.03, z),
+        );
+      }
+      lamps.boat_noel = [[0, 1.13, 1.02]];
+      for (const x of [1, -1])
+        for (let i = 0; i < 12; i++) {
+          const u = -0.86 + i * 0.15;
+          const spot = [x * s.half(u), s.top(u) - 0.03 * (i % 2), s.shift + (u * s.long) / 2];
+          g.add(ball(0.045, paint(hues[i % 4], 0.95), ...spot));
+          if (i % 4 === 1) lamps.boat_noel.push(spot);
+        }
+      for (const x of [1, -1])
+        g.add(
+          tube(0.016, 0.016, 0.5, gold, x * 0.3, 0.7, -1.5),
+          ball(0.07, paint('#ffcf5a', 1), x * 0.3, 0.98, -1.5),
+        );
+      return { model: g, frame: [196, 172], water: -0.07 };
+    },
     // A sports boat: white and navy, wind-shield, wheel, quilted seat and an outboard engine.
     boat_cutter: () => {
       const s = {

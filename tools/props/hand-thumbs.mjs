@@ -13,11 +13,11 @@ await page.goto(`${process.argv[2] ?? 'http://127.0.0.1:5173'}/anime3d/motion.js
 const photos = await page.evaluate(async () => {
   const THREE = await import('/@id/three');
   const { Sword, Rod } = await import('/src/art/person-props.ts');
-  const { buildAdorn } = await import('/src/art/adorn.ts');
+  const { adornPlace, buildAdorn, isAdorn } = await import('/src/art/adorn.ts');
   const { animeLights } = await import('/src/art/anime3d.ts');
   const { ensureWingTexture } = await import('/src/art/wing-textures.ts');
   const { ensureOrbTexture, ensureFireflyTexture } = await import('/src/art/orb-texture.ts');
-  const { SWORDS, FISHING_RODS, ITEM_SEEDS } = await import('/@id/@cozy/game-data');
+  const { SWORDS, FISHING_RODS, ITEM_SEEDS, isWearPlace } = await import('/@id/@cozy/game-data');
   const SIZE = 168;
   const photos = {};
   const canvas = document.createElement('canvas');
@@ -39,7 +39,12 @@ const photos = await page.evaluate(async () => {
   const shoot = (name, thing) => {
     const scene = new THREE.Scene();
     scene.add(animeLights(), thing);
-    const box = new THREE.Box3().setFromObject(thing);
+    const box = new THREE.Box3();
+    thing.updateMatrixWorld(true);
+    thing.traverse((o) => {
+      for (let up = o; up; up = up.parent) if (!up.visible) return;
+      if (o.isMesh) box.union(new THREE.Box3().setFromObject(o));
+    });
     const mid = box.getCenter(new THREE.Vector3());
     const half = (Math.max(box.max.x - box.min.x, box.max.y - box.min.y) / 2) * 1.08;
     const camera = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 20);
@@ -64,7 +69,39 @@ const photos = await page.evaluate(async () => {
     g.add(inner);
     return g;
   };
-  for (const id of Object.keys(SWORDS)) shoot(id, lean(new Sword(id, true), 0.35));
+  /** A weapon the way it would hang on a wall: both blades crossed, the shield over its sword, the bow with its string. */
+  const onWall = ({ id, family }) => {
+    const main = new Sword(id, true);
+    if (family === 'twin') {
+      const g = new THREE.Group();
+      const mirror = new THREE.Group();
+      main.rotation.z = -0.62;
+      main.position.x = -0.2;
+      main.off.rotation.set(0, Math.PI, -0.62);
+      main.off.position.x = 0.2;
+      g.add(main, mirror.add(main.off));
+      return g;
+    }
+    if (family === 'shield') {
+      const g = new THREE.Group();
+      main.rotation.z = -0.8;
+      main.position.set(-0.32, -0.3, -0.2);
+      main.off.rotation.set(-0.12, 0.25, 0);
+      g.add(main, main.off);
+      return g;
+    }
+    if (family === 'bow') {
+      main.off.rotation.z = -0.6;
+      return main.off;
+    }
+    // Long ones are shown by their business end, or a card would show a thread.
+    if (family === 'spear' || family === 'staff') {
+      main.scale.set(1.5, 0.78, 1.5);
+      return lean(main, 0.35);
+    }
+    return lean(main, 0.35);
+  };
+  for (const s of Object.values(SWORDS)) shoot(s.id, onWall(s));
   for (const id of Object.keys(FISHING_RODS)) {
     // Shorter and stouter than in the hand, or a card would show nothing but a thread.
     const rod = new Rod(id, 0.92);
@@ -72,13 +109,27 @@ const photos = await page.evaluate(async () => {
     rod.scale.set(1.25, 1, 1.25);
     shoot(id, lean(rod, -Math.PI / 2 + 0.55));
   }
-  for (const { slot, sprite } of ITEM_SEEDS) {
-    if (slot !== 'hat' && slot !== 'face') continue;
+  for (const { id, slot, sprite } of ITEM_SEEDS) {
+    if (!isWearPlace(slot) || !isAdorn(sprite)) continue;
     const thing = buildAdorn(sprite);
-    // Seen a little from above and from the side, as it would lie on a counter.
-    thing.rotation.set(slot === 'hat' ? 0.28 : 0.1, slot === 'hat' ? -0.45 : -0.3, 0);
+    const place = adornPlace(sprite);
+    // Seen a little from above and from the side, as it would lie on a counter; what is worn behind, from behind.
+    const [tilt, turn] = {
+      hat: [0.28, -0.45],
+      hair: [0.1, 0.1],
+      face: [0.1, -0.3],
+      neck: [0.45, -0.35],
+      behind: [0.1, Math.PI - 0.5],
+      waist: [0.2, Math.PI - 0.9],
+    }[place];
+    thing.rotation.set(tilt, turn, 0);
+    // One earring says enough, and a clip is looked at from the side it is worn on.
+    if (slot === 'ears')
+      thing.children.slice(0, thing.children.length / 2).forEach((o) => (o.visible = false));
+    if (place === 'hair') thing.rotation.set(0.1, id === 'hair_bow' || id === 'hair_holly' ? 0.8 : -0.8, 0);
     // Everything is photographed at about the size of a sword.
-    if (slot === 'face') thing.scale.setScalar(8);
+    if (place === 'face') thing.scale.setScalar(8);
+    else if (place !== 'hat' && place !== 'hair') thing.scale.setScalar(2.4);
     const group = new THREE.Group();
     group.add(thing);
     shoot(sprite.split(':')[0], group);
@@ -161,6 +212,24 @@ const photos = await page.evaluate(async () => {
     ])
       g.drawImage(fly, x, y, s, s);
     photos.magic_orb = c.toDataURL('image/webp', 0.92);
+  }
+  {
+    const [c, g] = card();
+    for (const [x, y, w, h, hue] of [
+      [84, 58, 120, 44, '#9fb6cf'],
+      [52, 48, 62, 44, '#dbe7f3'],
+      [114, 44, 70, 50, '#eef5fc'],
+      [84, 36, 60, 48, '#ffffff'],
+    ]) {
+      g.fillStyle = hue;
+      g.beginPath();
+      g.ellipse(x, y, w / 2, h / 2, 0, 0, 7);
+      g.fill();
+    }
+    g.fillStyle = '#bfe3fb';
+    for (let i = 0; i < 14; i++)
+      star(g, 26 + ((i * 47) % 118), 92 + ((i * 29) % 66), i % 3 ? 6 : 9, i % 2 ? '#8fc8f2' : '#d6eefd');
+    photos.snowfall = c.toDataURL('image/webp', 0.92);
   }
   return photos;
 });

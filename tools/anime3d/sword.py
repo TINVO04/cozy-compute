@@ -152,6 +152,7 @@ ACTED = {
     'fro7': ('gfro', [(.14, 'dash', .13), (.26, 'dash', .17), (.38, 'dash', .43), (.50, 'dash', .60), (.68, 'draw', 0), (.80, 'draw', 0), (.86, 'thrust', 0), (.94, 'pierce', 0), (1.18, 'pierce', 0)], 1.00, 1.52),
     'fro8': ('gfro', [(.36, 'salute', 0), (.62, 'salute', 0), (1.05, 'sky', 0), (1.56, 'sky', 0), (1.78, 'draw', 0), (1.89, 'draw', 0), (1.96, 'thrust', 0), (2.04, 'pierce', 0), (2.40, 'pierce', 0)], 2.40, 2.70),
 }
+DRAWN = {'gthu', 'griu', 'gdao', 'gkhi', 'gtru', 'gcun'}  # guards that are drawn rather than acted
 WAIST = .78  # how far a chest turns on its hips before they come along
 STILL = .30  # how far a body may travel over the ground, in heights of its hips: the game moves people, not the clip
 GRIP = .088  # from one hand to the other along the grip; the page closes the last gap for whoever wears the clip
@@ -235,25 +236,31 @@ class Acted:
         half = m.mix(q['hips'][None], chest[None], .5)[0]; q['spine'] = m.mul(m.inv(q['hips']), half); q['chest'] = m.mul(m.inv(half), chest); q['upperChest'] = m.IDENTITY.copy(); q['neck'] = m.IDENTITY.copy(); q['head'] = m.mul(m.inv(chest), m.turn_about('x', .04))
         for s in ('left', 'right'): q[s + 'Shoulder'] = m.IDENTITY.copy()
         _, P = rig.world(q, move); mid = (P['leftUpperArm'] + P['rightUpperArm']) / 2; blade = np.asarray(d, float) / np.linalg.norm(d); self.put(q, move, 'right', mid + np.asarray(h) * size, blade, elbow)
-        if l is not None:
+        if isinstance(l, dict):  # a left hand with something of its own in it
+            place = mid + np.asarray(l['h']) * size; d = np.asarray(l['d'], float) / np.linalg.norm(l['d'])
+            if l['f'] is None: self.put(q, move, 'left', place, d, l['pole'])
+            else: rig.reach(q, move, 'left', place, l['pole'], d, l['f'])
+        elif l is not None:
             place = mid + np.asarray(l) * size; arm = place - P['leftUpperArm']; rig.reach(q, move, 'left', place, [1, -.8, -.5], [-.2, 1, .3], arm)
         return move, q
 
     def finish(self, pose, hands, gaze=.55):
-        """Lifts the eyes towards whoever is being fought and closes the hands round the grip."""
-        m, rig = self.m, self.rig; move, q = pose; q = {b: v for b, v in q.items() if b not in m.FINGERS or hands == 1}; R, _ = rig.world(q, move); ahead = m.turn(R['head'], np.array([0, 0, 1.]))[2]
+        """Lifts the eyes towards whoever is being fought and closes the hands round the grip. `hands` is 1, 2, how far down a
+        longer handle the left one is, or `each` when both have something of their own."""
+        m, rig = self.m, self.rig; move, q = pose; q = {b: v for b, v in q.items() if b not in m.FINGERS or hands in (1, 'each')}; R, _ = rig.world(q, move); ahead = m.turn(R['head'], np.array([0, 0, 1.]))[2]
         q['head'] = m.mul(m.inv(R['neck']), m.mix(R['head'][None], m.IDENTITY[None], gaze * float(np.clip(ahead * 2, 0, 1)))[0])
-        if hands == 1: m.fist(q, ('right',)); return move, q
+        if hands in (1, 'each'): m.fist(q, ('right',) if hands == 1 else ('left', 'right')); return move, q
+        apart = GRIP if hands == 2 else hands
         R, P = rig.world(q, move); blade = m.turn(R['rightHand'], np.array([0, 0, 1.])); middle = {s: m.palm(rig.at, s) for s in ('right', 'left')}; held = P['rightHand'] + m.turn(R['rightHand'], middle['right'])
         bend = P['rightLowerArm'] - (P['rightUpperArm'] + P['rightHand']) / 2; bend = bend if np.linalg.norm(bend) > .02 else np.array([-.5, -1, -.3]); far = {s: np.linalg.norm(rig.at[s + 'LowerArm'] - rig.at[s + 'UpperArm']) + np.linalg.norm(rig.at[s + 'Hand'] - rig.at[s + 'LowerArm']) for s in middle}
         for _ in range(5):  # a palm's way from its wrist depends on how the arm comes in, so close in on it
-            for side, back, pole in (('right', 0, bend), ('left', GRIP, [.5, -1, -.35])):
+            for side, back, pole in (('right', 0, bend), ('left', apart, [.5, -1, -.35])):
                 R, P = rig.world(q, move); wrist = held - blade * back - m.turn(R[side + 'Hand'], middle[side]); way = wrist - P[side + 'UpperArm']; over = np.linalg.norm(way) - far[side] * .97
                 if over > 0: held = held - way / np.linalg.norm(way) * over; wrist = wrist - way / np.linalg.norm(way) * over  # drawn in until both hands reach
                 self.put(q, move, side, wrist, blade, pole)
         m.fist(q); return move, q
 
-    def gait(self, t, build, legs, wide=0., drop=0., stride=1., lean=0., turn=0., swing=.2, sway=.0, h=None, d=None, bob=.015, free=1., tilt=.06, arm=.0, elbow=(-1, -.6, -.5), bounce=1.):
+    def gait(self, t, build, legs, wide=0., drop=0., stride=1., lean=0., turn=0., swing=.2, sway=.0, h=None, d=None, bob=.015, free=1., tilt=.06, arm=.0, elbow=(-1, -.6, -.5), bounce=1., left=None):
         """One moment, 0 to 1, of going somewhere with a sword: acted legs set wider, lower and longer, a chest that answers every
         step, and the weapon carried its own way, a little behind the beat. `arm` is how far the sword arm swings, in metres; as with
         anybody walking, each arm goes with the leg of the other side. `bounce` is the share of the source's own ups and downs that is kept."""
@@ -266,7 +273,7 @@ class Acted:
             way = goal - hip; r = min(np.linalg.norm(way), (a + b) * .997); way = way / np.linalg.norm(way); along = (a * a - b * b + r * r) / (2 * r); pole = knee / max(np.linalg.norm(knee), 1e-4) + [out * wide * 2.5, 0, .35]; pole = pole - way * (pole @ way); pole /= np.linalg.norm(pole); joint = way * along + pole * np.sqrt(max(0, a * a - along * along))
             rig.leg(q, move, s, joint, way * r - joint, m.mul(m.turn_about('y', out * wide * 1.6), flat))
         late = np.sin(2 * beat - .9); arms = {b: q[b] for b in ('leftUpperArm', 'leftLowerArm', 'leftHand')}; twist = turn + swing * step; blade = np.asarray(d, float) + [0, tilt * late, 0]
-        place = np.asarray(h, float) + [.05 * step * (swing > .1), bob * late, .10 * swing * step + arm * step]; move, q = self.built(move, q, lean, twist, place, blade, None, roll=(.07 if build == 'nam' else .06) * step, elbow=elbow)
+        place = np.asarray(h, float) + [.05 * step * (swing > .1), bob * late, .10 * swing * step + arm * step]; move, q = self.built(move, q, lean, twist, place, blade, left and dict(left, h=np.asarray(left['h'], float) + [.05 * step * (swing > .1), bob * late, -(.10 * swing + arm) * step]), roll=(.07 if build == 'nam' else .06) * step, elbow=elbow)
         if free:  # the arm without a sword swings against the legs
             a = .62 * step * free; out = .20 if build == 'nam' else .12; R, _ = rig.world(q, move); q['leftUpperArm'] = m.mul(m.inv(R['leftShoulder']), m.mul(m.turn_about('x', a + lean * .3), m.turn_about('z', -np.pi / 2 + out))); q['leftLowerArm'] = m.turn_about('y', -(.45 + .35 * max(0, -step)) * (1.4 if legs != 'stride' else 1)); q['leftHand'] = m.IDENTITY.copy()
         return move, q
@@ -289,7 +296,7 @@ class Acted:
         way = [(0., None, 0), *keys, (long, home, 0)]; i = min(max(k for k, key in enumerate(way) if key[0] <= t + 1e-9), len(way) - 2); (t0, a, s0), (t1, b, s1) = way[i], way[i + 1]; u = (t - t0) / (t1 - t0)
         if a == b: return self.moment(a, s0 + (s1 - s0) * u)
         one = first if a is None else self.moment(a, s0); two = self.guard(b) if b in STANCES else self.moment(b, s1)
-        k = u * (2 - u) if a is None else u * u * (3 - 2 * u); drawn = {a or start, b} & (set(POSES) | set(BUILT) | {'gcry'}) or a is None and start in ACTED and ACTED[start][1][-1][1] in {**POSES, **BUILT}
+        k = u * (2 - u) if a is None else u * u * (3 - 2 * u); drawn = {a or start, b} & (set(POSES) | set(BUILT) | {'gcry'} | DRAWN) or a is None and start in ACTED and ACTED[start][1][-1][1] in {**POSES, **BUILT}
         return (self.steered if drawn and 0 < k < 1 else self.mixed)(one, two, k)
 
 

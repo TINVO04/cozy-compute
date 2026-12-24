@@ -7,6 +7,7 @@ Clips named `walk@nu` and `walk@nam` differ per build; the rest are shared.
 import json, struct, sys
 import numpy as np
 import sword
+import arms  # adds everything that is not a sword to the tables of `sword`
 
 FPS = 24
 # our name: (library, clip). Walk and run come from gait-motion-lab, the women's sitting pose is drawn below.
