@@ -17,8 +17,15 @@ async function getCoin(userId: string): Promise<number> {
   return Number(r.rows[0]?.coin ?? 0);
 }
 
+const DAY_MS = 86_400_000;
+const AHEAD_MS = 7 * 3_600_000;
+/** Noon in Vietnam on the day of `at`. */
+const noonInVietnam = (at: number) => Math.floor((at + AHEAD_MS) / DAY_MS) * DAY_MS - AHEAD_MS + DAY_MS / 2;
+
 describe('VietProDev Horror API (server-authoritative rewards, tickets & leaderboard)', () => {
   it('issues entry ticket, rejects direct public completion, flags impossible speed, grants first-clear item once, and enforces daily cap', async () => {
+    // Both clears belong to one day: begun shortly before midnight, the second would fall on the next.
+    h.clock.now = noonInVietnam(h.clock.now);
     const p = await register(h);
     const startCoin = await getCoin(p.id);
 
