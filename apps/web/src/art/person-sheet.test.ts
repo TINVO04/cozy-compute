@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { dotsFor } from './person-sheet';
 import { pick } from './sheet-press';
 
 describe('person sheets', () => {
@@ -16,5 +17,14 @@ describe('person sheets', () => {
     expect(pick(back, 4, 0, w, h)).toEqual({ x: 1, y: 0, w: 2, h: 2, dots: new Uint32Array([7, 0, 0, 8]) });
     expect(pick(back, 4, 1, w, h)).toEqual({ x: 0, y: 0, w: 1, h: 1, dots: new Uint32Array([9]) });
     expect(pick(back, 0, 3, w, h)).toBeNull();
+  });
+
+  it('draws a figure as fine as whole dots of the screen allow', () => {
+    // Three screen dots per world pixel: two dots would come out uneven.
+    expect(dotsFor('idle', 3)).toBe(3);
+    expect(dotsFor('idle', 6)).toBe(3);
+    for (const zoom of [0.5, 1, 1.5, 2, 4, NaN]) expect(dotsFor('idle', zoom)).toBe(2);
+    // Blows stay small.
+    expect(dotsFor('fla1', 3)).toBe(2);
   });
 });

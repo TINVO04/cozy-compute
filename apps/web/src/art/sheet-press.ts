@@ -4,44 +4,76 @@ import type * as THREE from 'three';
 const ACROSS = 3;
 const DOWN = 2;
 export const MOMENTS = ACROSS * DOWN;
+/** Fine dots drawn for each dot of a sheet, along each side. The shader below counts on two. */
+export const FINE = 2;
 
 /** The line round the figure, one dot wide. */
 const EDGE = [42, 30, 48] as const;
+/** How much of a dot a cut must take before it is a line, and how dark that line is beside its own colours. */
+const CUT = 0.42;
+const FOLD = 0.68;
+/** Dots with at least this much opacity all over are the inside of a wide cut. Only the figure has those. */
+const DEEP = 0.045;
 /** Colours are rounded to this step, so shading falls into flat patches like the rest of the town. */
 const TONE = 12;
 
 /**
- * Averages `k` by `k` dots into one and takes the opacity back out of its colours. What is left is pixel art: a dot is
- * there or not, its colour is one of a few, and empty dots beside the figure become its outline.
+ * Averages two by two dots into one and takes the opacity back out of its colours. What is left is pixel art: a dot is
+ * there or not, its colour is one of a few, and empty dots beside the figure become its outline. Lines inside the
+ * figure arrive as cuts, nearly as empty as the air around it, so they never muddy the colours beside them; a cut with
+ * figure on both sides is a fold, and takes a dark shade of what it runs through. No line is ever drawn on another.
  */
 const PRESS = `
 precision highp float;
 uniform sampler2D drawn;
-uniform int k;
 uniform ivec2 corner;
 uniform ivec2 size;
 out vec4 dot_;
-vec4 at(ivec2 p) {
-  vec4 sum = vec4(0.0);
-  for (int y = 0; y < k; y++)
-    for (int x = 0; x < k; x++) sum += texelFetch(drawn, p * k + ivec2(x, y), 0);
-  return sum;
+// The card itself averages the two by two fine dots round a corner.
+vec4 at(ivec2 p) { return textureLod(drawn, vec2(p * 2 + 1) / vec2(textureSize(drawn, 0)), 0.0); }
+bool solid(vec4 there) { return there.a >= ${1 - CUT}; }
+bool deep(ivec2 p, vec4 there) {
+  if (there.a < ${DEEP}) return false;
+  for (int i = 0; i < 4; i++) if (texelFetch(drawn, p * 2 + ivec2(i % 2, i / 2), 0).a < ${DEEP}) return false;
+  return true;
 }
-bool solid(vec4 sum) { return sum.a * 255.0 >= ${110 - 0.5} * float(k * k); }
-bool beside(ivec2 p, ivec2 step_) {
-  ivec2 q = p + step_;
-  // Never out of this picture into the next.
-  return q.x >= 0 && q.y >= 0 && q.x / size.x == p.x / size.x && q.y / size.y == p.y / size.y && solid(at(q));
+vec4 toned(vec3 c) {
+  vec3 strong = (floor(c * 255.0 + 0.5) - 128.0) * 1.1 + 130.0;
+  return vec4(clamp(floor(strong / ${TONE}.0 + 0.5) * ${TONE}.0 / 255.0, 0.0, 1.0), 1.0);
 }
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy) - corner;
-  vec4 sum = at(p);
-  if (solid(sum)) {
-    vec3 strong = (floor(sum.rgb / sum.a * 255.0 + 0.5) - 128.0) * 1.1 + 130.0;
-    dot_ = vec4(clamp(floor(strong / ${TONE}.0 + 0.5) * ${TONE}.0 / 255.0, 0.0, 1.0), 1.0);
-  } else if (beside(p, ivec2(1, 0)) || beside(p, ivec2(-1, 0)) || beside(p, ivec2(0, 1)) || beside(p, ivec2(0, -1)))
-    dot_ = vec4(vec3(${EDGE.join('.0, ')}.0) / 255.0, 1.0);
-  else dot_ = vec4(0.0);
+  vec4 mine = at(p);
+  if (solid(mine)) {
+    dot_ = toned(mine.rgb / mine.a);
+    return;
+  }
+  bool inside = deep(p, mine);
+  bool near = false;
+  bool taken[25];
+  vec4 around = vec4(0.0);
+  for (int i = 0; i < 25; i++) {
+    ivec2 step_ = ivec2(i % 5, i / 5) - 2;
+    ivec2 q = p + step_;
+    // Never out of this picture into the next.
+    bool here = q.x >= 0 && q.y >= 0 && q.x / size.x == p.x / size.x && q.y / size.y == p.y / size.y;
+    vec4 there = here ? at(q) : vec4(0.0);
+    taken[i] = solid(there);
+    if (taken[i]) {
+      float far = float(step_.x * step_.x + step_.y * step_.y);
+      around += vec4(there.rgb / there.a, 1.0) / (far * far);
+      near = near || far < 1.5;
+    } else taken[i] = here && deep(q, there);
+  }
+  // A gap too narrow for three dots by three without touching the figure is a fold, not the outside.
+  bool narrow = true;
+  for (int w = 0; w < 9; w++) {
+    bool any_ = false;
+    for (int i = 0; i < 9; i++) any_ = any_ || taken[(w / 3 + i / 3) * 5 + w % 3 + i % 3];
+    narrow = narrow && any_;
+  }
+  if ((narrow || inside) && around.a > 0.0) dot_ = toned(around.rgb / around.a * ${FOLD});
+  else dot_ = near || inside ? vec4(vec3(${EDGE.join('.0, ')}.0) / 255.0, 1.0) : vec4(0.0);
 }`;
 
 /** The part of a picture anything was drawn in, top row first. */
@@ -105,7 +137,6 @@ export class SheetPress {
       fragmentShader: PRESS,
       uniforms: {
         drawn: { value: null },
-        k: { value: 1 },
         corner: { value: new T.Vector2() },
         size: { value: new T.Vector2() },
       },
@@ -120,21 +151,21 @@ export class SheetPress {
     this.camera = new T.Camera();
   }
 
-  /** Gets ready for pictures of `w` by `h` dots, drawn `k` times as fine. */
-  set(w: number, h: number, k: number): void {
+  /** Gets ready for pictures of `w` by `h` dots, drawn `FINE` times as fine. */
+  set(w: number, h: number): void {
     const { T } = this;
-    if (this.w === w && this.h === h && this.material.uniforms.k!.value === k) return;
+    if (this.w === w && this.h === h) return;
     [this.w, this.h] = [w, h];
     this.drawn?.dispose();
     this.tray?.dispose();
-    this.drawn = new T.FramebufferTexture(2 * w * k, 2 * h * k);
+    this.drawn = new T.FramebufferTexture(2 * w * FINE, 2 * h * FINE);
+    this.drawn.minFilter = this.drawn.magFilter = T.LinearFilter;
     this.tray = new T.WebGLRenderTarget(ACROSS * 2 * w, DOWN * 2 * h, {
       depthBuffer: false,
       magFilter: T.NearestFilter,
       minFilter: T.NearestFilter,
     });
     this.tray.scissorTest = true;
-    this.material.uniforms.k!.value = k;
     (this.material.uniforms.size!.value as THREE.Vector2).set(w, h);
     this.material.uniforms.drawn!.value = this.drawn;
   }

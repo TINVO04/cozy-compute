@@ -15,7 +15,6 @@ import {
   MAX_PILES_PER_ROOM,
   PILE_FREE_PLACES,
   POOP_CLEAN_RADIUS_PX,
-  POOP_MESS_MS,
   SPOT_POOP_CHANNEL_MS,
   withinCleanRange,
   type Rect,
@@ -570,7 +569,7 @@ export abstract class BaseRoom extends Room<RoomState> {
         stinkUntil.set(p.userId, Date.now() + STINK_MS);
         this.syncBelly(p, d, Date.now());
         this.broadcast('poop:boom', { from: client.sessionId }, { except: client });
-        this.leavePile(p, POOP_MESS_MS);
+        this.leavePile(p);
       },
     );
 
@@ -1002,9 +1001,6 @@ export abstract class BaseRoom extends Room<RoomState> {
     return false;
   }
 
-  /** When the piles that go by themselves (those of a bang) are due. All the others wait for a cleaner. */
-  private readonly pileEnds = new Map<string, number>();
-
   private pilesKey(): string {
     return `piles:${this.presenceKey()}`;
   }
@@ -1020,27 +1016,23 @@ export abstract class BaseRoom extends Room<RoomState> {
     }
   }
 
-  /** Leaves a pile at the player's feet. Beyond the limits the oldest one makes room for it. */
-  private leavePile(p: PlayerState, lastsMs?: number): void {
+  /** Leaves a pile at the player's feet, until somebody cleans it. Beyond the limits the oldest one makes room. */
+  private leavePile(p: PlayerState): void {
     if (PILE_FREE_PLACES.has(this.state.kind)) return;
     const oldest = [...this.state.piles.entries()].sort((a, b) => a[1].at - b[1].at);
-    const alike = oldest.filter(
-      ([id, q]) => q.userId === p.userId && this.pileEnds.has(id) === (lastsMs !== undefined),
-    );
-    const limit = lastsMs === undefined ? MAX_PILES_PER_PLAYER : 1;
-    if (alike.length >= limit) this.dropPile(alike[0]![0]);
+    const own = oldest.filter(([, q]) => q.userId === p.userId);
+    if (own.length >= MAX_PILES_PER_PLAYER) this.dropPile(own[0]![0]);
     else if (oldest.length >= MAX_PILES_PER_ROOM) this.dropPile(oldest[0]![0]);
 
     const id = randomUUID();
     const pile = { userId: p.userId, name: p.name, x: Math.round(p.x), y: Math.round(p.y), at: Date.now() };
     this.state.piles.set(id, new PileState().assign(pile));
-    if (lastsMs !== undefined) this.pileEnds.set(id, pile.at + lastsMs);
-    else safeRedisCall(getDeps()?.redis?.hset?.(this.pilesKey(), id, JSON.stringify(pile)));
+    safeRedisCall(getDeps()?.redis?.hset?.(this.pilesKey(), id, JSON.stringify(pile)));
   }
 
   private dropPile(id: string): void {
     this.state.piles.delete(id);
-    if (!this.pileEnds.delete(id)) safeRedisCall(getDeps()?.redis?.hdel?.(this.pilesKey(), id));
+    safeRedisCall(getDeps()?.redis?.hdel?.(this.pilesKey(), id));
   }
 
   /** Returns true when what the others see has changed. */
@@ -1065,7 +1057,6 @@ export abstract class BaseRoom extends Room<RoomState> {
     let anyPlayerDirty = false;
     const presenceRoom = this.presenceKey();
     const roomLabel = this.state.label;
-    for (const [id, end] of this.pileEnds) if (end <= now) this.dropPile(id);
 
     // Guard against stalled JOINING sockets accumulating unbounded broadcast queues (RT-05).
     for (let i = 0; i < this.clients.length; i++) {

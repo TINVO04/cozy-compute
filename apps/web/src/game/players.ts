@@ -70,6 +70,7 @@ import {
   CLIP_SHEETS,
   leaveSheet,
   PERSON_ANCHOR,
+  dotsFor,
   requestSheet,
   ROOMY,
   showSheet,
@@ -2365,8 +2366,13 @@ export class Avatar {
     return pose('idle');
   }
 
+  private dots(clip: PersonClip): number {
+    return dotsFor(clip, this.scene.cameras?.main?.zoom ?? 1);
+  }
+
   private sheetFor(clip: PersonClip, props: PersonProp[], urgent: number): Sheet {
     return requestSheet(this.person, clip, props, {
+      res: this.dots(clip),
       urgent: this.isSelf ? urgent - 1 : urgent,
     });
   }
@@ -2374,7 +2380,7 @@ export class Avatar {
   updateAnim(force = false) {
     const { clip, props, rate } = this.wantedPose();
     const step = this.isFishing ? `${this.fishingPhase}${this.castStart}` : (this.action?.id ?? 0);
-    const id = `${this.personId}|${clip}|${propKey(props)}|${this.dir}|${step}`;
+    const id = `${this.personId}|${clip}|${propKey(props)}|${this.dir}|${step}|${this.dots(clip)}`;
     if (id !== this.poseId) {
       const sheet = this.sheetFor(clip, props, 3);
       if (sheet.ready) {

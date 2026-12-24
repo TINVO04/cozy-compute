@@ -20,7 +20,7 @@ import type { Anime3D, AnimeClip } from './anime3d';
 import blows from './blows.json';
 import { propKey, type PersonProp } from './person-prop-key';
 import type * as Props from './person-props';
-import { MOMENTS, pick, SheetPress, type Piece } from './sheet-press';
+import { FINE, MOMENTS, pick, SheetPress, type Piece } from './sheet-press';
 
 /** World pixels per metre: people stand 63 to 69 px tall. */
 export const PERSON_SCALE = 40;
@@ -203,10 +203,17 @@ export const ROOMY =
 const MAX_IDLE_DOTS = ROOMY ? 45_000_000 : 25_000_000;
 /** Dots per world pixel in a sheet. The town is pixel art; at one dot faces are lost, at two they fit in and read. */
 export const PERSON_DOTS = 2;
-/** Dots drawn per world pixel before shrinking to that, which is what keeps thin lines whole. */
-const FINE = 4;
-/** Thickness of the lines inside the figure, in world pixels. */
-const INK = 0.3;
+/**
+ * The same for a figure seen at `zoom` screen dots per world pixel. Two dots stretched over three make some lines
+ * twice as thick as others, so there a sheet has three. Blows are over too soon for that, and their sheets are huge.
+ */
+export function dotsFor(clip: PersonClip, zoom: number): number {
+  if (!ROOMY || CLIP_SHEETS[clip].at || !(zoom > PERSON_DOTS)) return PERSON_DOTS;
+  const uneven = (dots: number) => Math.abs(zoom / dots - Math.round(zoom / dots)) / (zoom / dots);
+  return uneven(3) <= uneven(PERSON_DOTS) ? 3 : PERSON_DOTS;
+}
+/** Thickness of the lines inside the figure, in dots of the sheet. */
+const INK = 0.6;
 /** People kept loaded: about 5 MB each. */
 const MAX_PEOPLE = 16;
 const MAX_THINGS = 24;
@@ -397,7 +404,7 @@ class Studio {
     this.scene.add(p.root);
     try {
       const [w, h] = [frame.w * res, frame.h * res];
-      const [bigW, bigH] = [frame.w * FINE, frame.h * FINE];
+      const [bigW, bigH] = [w * FINE, h * FINE];
       const pieces: (Piece | null)[] = Array.from({ length: count * 4 }, () => null);
       let since = performance.now();
       /** Gives the game its turn, if enough has been done since the last one. */
@@ -417,11 +424,11 @@ class Studio {
         this.press.reuse(back);
       };
       let reading = Promise.resolve();
-      this.press.set(w, h, FINE / res);
+      this.press.set(w, h);
       // The four facings of one moment share the drawing surface, two by two.
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(2 * bigW, 2 * bigH, false);
-      p.outline(INK / frame.h);
+      p.outline(INK / h, true);
       const height = frame.h / PERSON_SCALE;
       const camera = this.anime.animeCamera(
         frame.w / frame.h,

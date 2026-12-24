@@ -58,7 +58,7 @@ export function PersonStage({
           const p = person.current;
           if (p) {
             p.root.rotation.y = yaw.current;
-            p.outline(1.1 / height);
+            p.outline(0.8 / height);
             p.update(Math.min(0.05, (now - last) / 1000));
             const to: [number, number] = latest.current.near
               ? [0.74, p.eyeLevel + 0.02]

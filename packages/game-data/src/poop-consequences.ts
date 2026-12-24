@@ -13,11 +13,10 @@ export const POOP_CHANNEL_MS = 3000;
 /** The squat behind `P`. The room asks for about as much before it believes in a pile. */
 export const SPOT_POOP_CHANNEL_MS = 1500;
 
-/** How long a full belly holds before it goes off, and how long the pile it leaves stays. */
+/** How long a full belly holds before it goes off. */
 export const POOP_FUSE_MS = 6000;
-export const POOP_MESS_MS = 40_000;
 
-/** A finished job stays until somebody cleans it, so there is a limit to how many can lie about. */
+/** A pile, squatted or gone off, stays until somebody cleans it, so there is a limit to how many can lie about. */
 export const MAX_PILES_PER_PLAYER = 3;
 export const MAX_PILES_PER_ROOM = 60;
 /** Whose it is can be read from this close. */

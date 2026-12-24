@@ -370,8 +370,11 @@ export interface Anime3D {
   /** `null` goes back to the artist's own colour. */
   tint(what: PersonTint, hex: string | null): void;
   shapeFace(face: FaceShape): void;
-  /** Draws the ink line as this share of the picture's height, whatever the zoom, so it never breaks into dots. */
-  outline(share: number): void;
+  /**
+   * Draws the ink line as this share of the picture's height, whatever the zoom, so it never breaks into dots.
+   * As a `cut` it leaves next to nothing where the ink would be, and whoever takes the picture draws the line.
+   */
+  outline(share: number, cut?: boolean): void;
   dispose(): void;
 }
 
@@ -708,11 +711,24 @@ export async function loadAnime3D({
       if (since > 0.16) nextBlink = clock + 2 + Math.random() * 3;
       advance(seconds);
     },
-    outline(share) {
+    outline(share, cut = false) {
       for (const vrm of layers)
         for (const mesh of meshesOf(vrm))
           for (const m of [mesh.material].flat() as Toon[]) {
             if (!m.isOutline || !m.outlineWidthFactor) continue;
+            // Hair is a hundred locks, and a line round each of them is a tangle. Set back behind all the others,
+            // only the line round the whole head is left.
+            if (/HAIR/.test(m.name)) {
+              m.visible = !cut;
+              m.polygonOffset = true;
+              m.polygonOffsetUnits = 120_000;
+            }
+            if (cut) {
+              m.blending = THREE.CustomBlending;
+              m.blendSrc = m.blendDst = m.blendDstAlpha = THREE.ZeroFactor;
+              m.blendSrcAlpha = THREE.ConstantAlphaFactor;
+              m.blendAlpha = CUT_TRACE;
+            }
             m.outlineWidthMode = 'screenCoordinates';
             // The material multiplies by the distance to the camera and half the picture's height.
             m.outlineWidthFactor = (share * 2) / CAMERA_AWAY;
@@ -780,6 +796,8 @@ export async function loadAnime3D({
 }
 
 const CAMERA_AWAY = 10;
+/** The little opacity a cut leaves behind, to tell it from the air beside the figure. */
+export const CUT_TRACE = 0.06;
 /** The camera every sprite of the game is seen through: straight on, very slightly from above. Heights in metres. */
 export function animeCamera(aspect: number, height = 2, middle = height * 0.45): THREE.OrthographicCamera {
   const w = (height * aspect) / 2;

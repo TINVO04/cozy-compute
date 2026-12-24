@@ -56,7 +56,7 @@ export class PoopWorld {
     this.piles.set(id, { id, userId, name, x, y, at, sprite });
   }
 
-  /** Cleaned, or gone by itself. */
+  /** Cleaned, or gone to make room for a newer one. */
   remove(id: string): void {
     const pile = this.piles.get(id);
     if (!pile) return;

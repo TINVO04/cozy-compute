@@ -151,7 +151,7 @@ it('passes on what an angler does, but only known poses, and never back to the a
       { sessionId: angler!.sessionId, pose: 'ready', dir: 1 },
       { sessionId: angler!.sessionId, pose: 'strike' },
     ]);
-    expect(watcher!.state.players.get(angler!.sessionId)?.dir).toBe(1);
+    await expect.poll(() => watcher!.state.players.get(angler!.sessionId)?.dir).toBe(1);
     expect(echoed).not.toHaveBeenCalled();
   }, OceanRoom);
 });

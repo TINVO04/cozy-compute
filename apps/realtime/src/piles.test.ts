@@ -3,13 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { Client, type Room } from 'colyseus.js';
-import {
-  BELLY,
-  DEFAULT_APPEARANCE,
-  MAX_PILES_PER_PLAYER,
-  POOP_MESS_MS,
-  SPOT_POOP_CHANNEL_MS,
-} from '@cozy/game-data';
+import { BELLY, DEFAULT_APPEARANCE, MAX_PILES_PER_PLAYER, SPOT_POOP_CHANNEL_MS } from '@cozy/game-data';
 import type { Redis } from 'ioredis';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ApiClient } from './api.js';
@@ -133,17 +127,22 @@ it('makes room for a new pile by taking away the oldest of the same player', asy
   expect(left).not.toContain(seen[1]);
 });
 
-it('takes the pile of a bang away in time, and no other', async () => {
+it('keeps the pile of a bang like any other, and counts it with them', async () => {
   const an = await join('an');
   await squat(an);
   an.send('belly', { urgent: true });
   await expect.poll(() => an.state.players.get(an.sessionId)?.belly).toBe(BELLY.urgent);
   an.send('poop:boom', {});
   await expect.poll(() => piles(an).length).toBe(2);
-  expect(stored.size).toBe(1);
-  ahead += POOP_MESS_MS;
-  await expect.poll(() => piles(an).length).toBe(1);
-  expect([...an.state.piles.keys()]).toEqual([...stored.keys()]);
+  ahead += 24 * 3600_000;
+  await settle();
+  expect(piles(an)).toHaveLength(2);
+  expect([...an.state.piles.keys()].sort()).toEqual([...stored.keys()].sort());
+
+  const squatted = [...an.state.piles.entries()].sort((a, b) => a[1].at - b[1].at)[0]![0];
+  for (let i = 2; i <= MAX_PILES_PER_PLAYER; i++) await squat(an);
+  await expect.poll(() => an.state.piles.has(squatted)).toBe(false);
+  expect(piles(an)).toHaveLength(MAX_PILES_PER_PLAYER);
 });
 
 it('still has the piles after everybody has left and the room was closed', async () => {
