@@ -35,7 +35,7 @@ test('full campus renders buildings, outdoor grounds and six NPCs at every viewp
         width: ground.width,
         height: ground.height,
         buildings: scene.children.list.filter(
-          (o) => o.type === 'Image' && (o as GameObjects.Image).texture.key.startsWith('dntu:bldg-'),
+          (o) => o.type === 'Image' && /^dntu:bldg-[^:]+$/.test((o as GameObjects.Image).texture.key),
         ).length,
         people: scene.children.list.filter((o) => o.type === 'Container').length,
         tweens: scene.tweens.getTweens().length,
@@ -119,8 +119,9 @@ test('campus exits through both real gates once and never exits from the old cla
     }, y);
     expect(exits.after).toBe(exits.before + 1);
     expect(exits.before).toBe(y === 20 ? 0 : 1);
-    await page.evaluate(() =>
-      (window as unknown as Preview).interiorPreview.scene.getScene('university').scene.restart(),
-    );
+    // `restart()` hands back Phaser's scene plugin, which is far too big to send to the test.
+    await page.evaluate(() => {
+      (window as unknown as Preview).interiorPreview.scene.getScene('university').scene.restart();
+    });
   }
 });

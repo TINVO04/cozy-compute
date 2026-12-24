@@ -3,6 +3,9 @@ import type { Page } from '@playwright/test';
 
 /** The API these tests talk to, and the Redis behind it. By default the ones of `pnpm dev`. */
 export const API = process.env.E2E_API_URL ?? 'http://127.0.0.1:8787';
+/** The ports the app under test calls, for the tests that answer in place of the servers. */
+export const API_PORT = new URL(API).port;
+export const ROOMS_PORT = process.env.E2E_ROOMS_PORT ?? '2567';
 const REDIS = process.env.E2E_REDIS_CONTAINER ?? 'cozy-compute-redis-1';
 const REDIS_DB = process.env.E2E_REDIS_DB ?? '0';
 const CODE = '424242';

@@ -44,7 +44,7 @@ test('right-click movement navigates smoothly with destination marker, A* pathfi
   await page.waitForTimeout(250);
 
   // 1. Open road right-click + destination marker + smooth arrival
-  const openTargetWorld = { x: 960, y: 608 };
+  const openTargetWorld = { x: 720, y: 736 };
   const openScreen = await page.evaluate(
     (pt) => (window as PreviewWindow).clickMovePreview!.worldToScreen(pt.x, pt.y),
     openTargetWorld,

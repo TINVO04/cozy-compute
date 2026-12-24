@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { API_PORT, ROOMS_PORT } from './sign-up';
 
 type LeakProbeWindow = Window & {
   __cozyKeydownListeners?: Set<EventListenerOrEventListenerObject>;
@@ -18,8 +19,8 @@ test('Admin <-> Town round-trips (including after non-town room) never freeze, l
     const p = u.pathname;
     if (
       (u.hostname === '127.0.0.1' || u.hostname === 'localhost') &&
-      u.port !== '8787' &&
-      u.port !== '2567' &&
+      u.port !== API_PORT &&
+      u.port !== ROOMS_PORT &&
       !p.startsWith('/api/')
     ) {
       return route.continue();
@@ -152,8 +153,8 @@ test('Admin <-> Town round-trips (including after non-town room) never freeze, l
         gatewayHealthy: true,
       });
     }
-    if (u.port === '2567') return route.abort();
-    if (u.port === '8787' || p.startsWith('/api/')) return json({});
+    if (u.port === ROOMS_PORT) return route.abort();
+    if (u.port === API_PORT || p.startsWith('/api/')) return json({});
     return route.continue();
   });
 

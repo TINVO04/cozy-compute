@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { API_PORT, ROOMS_PORT } from './sign-up';
 
 type CrowdMetrics = {
   samples: number;
@@ -89,8 +90,8 @@ test('TopBar account menu switches Graphics Quality (Tự động / Siêu mượ
     const p = u.pathname;
     if (
       (u.hostname === '127.0.0.1' || u.hostname === 'localhost') &&
-      u.port !== '8787' &&
-      u.port !== '2567' &&
+      u.port !== API_PORT &&
+      u.port !== ROOMS_PORT &&
       !p.startsWith('/api/')
     ) {
       return route.continue();
@@ -167,8 +168,8 @@ test('TopBar account menu switches Graphics Quality (Tự động / Siêu mượ
         titles: [],
         activeTitle: null,
       });
-    if (u.port === '2567') return route.abort();
-    if (u.port === '8787' || p.startsWith('/api/')) return json({});
+    if (u.port === ROOMS_PORT) return route.abort();
+    if (u.port === API_PORT || p.startsWith('/api/')) return json({});
     return route.continue();
   });
 

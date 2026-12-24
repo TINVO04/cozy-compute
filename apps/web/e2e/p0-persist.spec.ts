@@ -1,5 +1,5 @@
 // Task 73 P0 — FULL evidence flow for the " equipped sword lost on save" report:
-// real UI (register → buy → "Vác kiếm" → change status → "Lưu diện mạo") with the
+// real UI (register → take the sword → "Lưu nhân vật" → change status → "Cập nhật") with the
 // actual HTTP requests captured, direct DB checks after every persistence step, a
 // reload, and an in-world screenshot. PASS requires the DB + readback to change, not
 // just a 200.
@@ -92,24 +92,13 @@ test('P0: equip sword in the UI then save persists across reload and into the wo
     [token, API],
   )) as string;
 
-  // 2. Buy sword_training with the in-page session (request captured as well). Buying is not
-  // expected to change appearance — the item just needs to exist in the inventory.
-  const buyStatus = await page.evaluate(
-    async ([t, api]) => {
-      const r = await fetch(`${api}/shop/buy`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${t as string}`,
-          'idempotency-key': `p0-${Date.now()}`,
-        },
-        body: JSON.stringify({ itemId: 'sword_training', quantity: 1 }),
-      });
-      return r.status;
-    },
-    [token, API],
+  // 2. Put sword_training in the bag. Weapons are sold only at the cave forge, so the shop
+  // refuses it; how it was come by does not matter here, only that it is owned.
+  psql(
+    `INSERT INTO inventory_items (user_id, item_id, quantity) VALUES ('${uid}', 'sword_training', 1) ON CONFLICT DO NOTHING`,
   );
-  expect(buyStatus, 'buy sword_training').toBe(200);
+  await page.reload();
+  await expect(page.locator('.shell')).toBeVisible({ timeout: 20_000 });
 
   // DB baseline: nothing equipped yet.
   const invBefore = psql(
@@ -123,12 +112,15 @@ test('P0: equip sword in the UI then save persists across reload and into the wo
   const dlg = page.locator('dialog, [role=dialog]').filter({ hasText: 'Balo, Tủ Đồ' });
   await expect(dlg).toBeVisible({ timeout: 10_000 });
   await selectTab(page, /Tủ Đồ Thời Trang/);
-  await selectTab(page, /Mang theo/);
+  await selectTab(page, /^Tủ đồ$/);
+  // The drawer shows a page of things at a time, so look for the sword by name.
+  await page.getByRole('searchbox', { name: 'Tìm trong tủ đồ' }).fill('kiem tap su');
   const equipBtn = page.getByRole('button', { name: /Kiếm Tập Sự/ }).first();
   await expect(equipBtn).toBeVisible({ timeout: 15_000 });
   await equipBtn.click();
+  await page.getByRole('button', { name: 'Lưu nhân vật' }).click();
   await expect
-    .poll(() => captured.find((c) => c.url.includes('/inventory/equip') && c.method === 'POST')?.status, {
+    .poll(() => captured.find((c) => c.url.includes('/me/look') && c.method === 'PUT')?.status, {
       timeout: 15_000,
     })
     .toBe(200);
@@ -151,14 +143,13 @@ test('P0: equip sword in the UI then save persists across reload and into the wo
   );
   expect(readbackEquip.sword).toBe('sword_training');
 
-  // 4. Make the profile dirty (new status text) so the real "Lưu diện mạo" button appears,
+  // 4. Make the profile dirty (new status text) so the real save button appears,
   // then press it. This is the exact write path reported as dropping the sword.
   await selectTab(page, /Hồ Sơ & Danh Hiệu/);
   const statusInput = page.getByPlaceholder(/Đang đi câu cá/);
   await expect(statusInput).toBeVisible();
   await statusInput.fill(`P0 persistence check ${Date.now() % 100000}`);
-  // The profile tab's save button is literally 'Cập nhật' (same saveProfile -> PUT flow
-  // as the wardrobe tab's 'Lưu diện mạo').
+  // The profile tab's save button is literally 'Cập nhật' (PUT /me/profile).
   await page.getByRole('button', { name: 'Cập nhật' }).click();
   await expect
     .poll(() => captured.find((c) => c.url.includes('/me/profile') && c.method === 'PUT')?.status, {

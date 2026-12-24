@@ -1,9 +1,15 @@
 import type { Game } from 'phaser';
 import { expect, test } from '@playwright/test';
-import { CANONICAL_VEHICLE_IDS, SHOWROOM_PEDESTALS, VEHICLE_DISPLAYS, vehicleById } from '@cozy/game-data';
+import {
+  CANONICAL_VEHICLE_IDS,
+  FESTIVE_VEHICLE_IDS,
+  SHOWROOM_PEDESTALS,
+  VEHICLE_DISPLAYS,
+  vehicleById,
+} from '@cozy/game-data';
 
 test.describe('Showroom & Luxury Vehicles E2E', () => {
-  test('renders and cycles all 22 vehicles across the four showroom categories', async ({ page }) => {
+  test('renders and cycles every vehicle across the four showroom categories', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
 
@@ -58,11 +64,19 @@ test.describe('Showroom & Luxury Vehicles E2E', () => {
               .getScene('showroom')
               .children.list.filter((object) => object.type === 'Image')
               .map((object) => (object as unknown as { texture: { key: string } }).texture.key)
-              .filter((key) => key.startsWith('vehicle:'))
+              .filter((key) => /^(vehicle|ride):/.test(key))
               .sort();
           }),
         )
-        .toEqual(expected.map((id) => `vehicle:${id}:2:0`).sort());
+        .toEqual(
+          expected
+            .map((id) =>
+              (FESTIVE_VEHICLE_IDS as readonly string[]).includes(id)
+                ? `ride:${id}:2:0:all`
+                : `vehicle:${id}:2:0`,
+            )
+            .sort(),
+        );
       for (const id of expected) visited.add(id);
       await page.waitForTimeout(250);
       await page.screenshot({ path: `../../output/vehicles/showroom-selection-${selection}.png` });
@@ -75,7 +89,7 @@ test.describe('Showroom & Luxury Vehicles E2E', () => {
         for (let index = 0; index < 4; index++) ui.getState().cycleShowroomPedestal(1, index);
       });
     }
-    expect([...visited].sort()).toEqual([...CANONICAL_VEHICLE_IDS].sort());
+    expect([...visited].sort()).toEqual([...CANONICAL_VEHICLE_IDS, ...FESTIVE_VEHICLE_IDS].sort());
     expect(errors).toEqual([]);
   });
 });

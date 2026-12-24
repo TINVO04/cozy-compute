@@ -102,7 +102,7 @@
         },
       };
 
-      setInterval(() => {
+      const tick = () => {
         roomState.simulationTime += 50;
         const next = movement.advance({ x: playerSnapshot.x, y: playerSnapshot.y }, 50, {
           blockers: BLOCKERS,
@@ -123,7 +123,12 @@
         playerSnapshot.inputElapsedMs = next.inputElapsedMs;
         playerSnapshot.moving = moved;
         for (const fn of stateListeners) fn(roomState);
-      }, 50);
+      };
+      // Keep to the real clock, as the server does: a page busy drawing would otherwise lose ticks.
+      let ticked = performance.now();
+      setInterval(() => {
+        for (; performance.now() - ticked >= 50; ticked += 50) tick();
+      }, 10);
 
       net.room = mockRoom;
 
