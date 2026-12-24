@@ -30,6 +30,8 @@ export class PlayerState extends Schema {
    * speed to 70% so a client can never fake the debuff away.
    */
   @type('boolean') soiled = false;
+  /** One of `BELLY`: about to go off, or reeking and at half speed afterwards. */
+  @type('uint8') belly = 0;
   @type('boolean') connected = true;
   @type('boolean') inEvent = false;
   @type('boolean') isDrivingTractor = false;

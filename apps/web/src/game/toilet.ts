@@ -38,6 +38,8 @@ export const TOILET_SEAT_GLIDE_MS = 320;
 /** Spec wording for the proximity prompt. */
 export const TOILET_PROMPT = 'E · Đi vệ sinh';
 export const TOILET_TAKEN = 'Có người rồi';
+/** The same seat, for somebody who has something to wash off. */
+export const TOILET_WASH_PROMPT = 'E · Vào rửa';
 export const TOILET_BUSY = 'Đang giải quyết…';
 /** Relief line shown once the flush finishes. */
 export const TOILET_RELIEF_MESSAGE = 'Nhẹ nhõm cả người!';
@@ -93,6 +95,11 @@ export function resetRestroomBusy() {
   busyCount = 0;
 }
 
+function needsWash(): boolean {
+  const { isSoiled, stinkUntil } = useUi.getState();
+  return isSoiled || stinkUntil !== null;
+}
+
 function isTyping(): boolean {
   const el = document.activeElement;
   return (
@@ -111,6 +118,8 @@ export interface ToiletSeatHost {
   restroomGlideSelf?(from: { x: number; y: number }, to: { x: number; y: number }, ms: number): void;
   /** Applies the seated posture to the local avatar, mirrored to the room. */
   restroomSetSeated?(seated: boolean): void;
+  /** Asks the server to wash off soiled pants and the smell. */
+  restroomWash?(): void;
   /** Turns the local avatar without sending a movement packet. */
   restroomFaceSelf?(dir: number): void;
   /** Other people sitting on some seat, where the server has them. */
@@ -300,7 +309,16 @@ export class ToiletSystem {
       const ui = useUi.getState();
       const blocked =
         isTyping() || ui.panel !== null || ui.activity !== null || !!document.querySelector('.backdrop');
-      this.say(blocked ? null : this.isTaken(this.promptFor) ? TOILET_TAKEN : this.label, nearest);
+      this.say(
+        blocked
+          ? null
+          : this.isTaken(this.promptFor)
+            ? TOILET_TAKEN
+            : needsWash()
+              ? TOILET_WASH_PROMPT
+              : this.label,
+        nearest,
+      );
     } else {
       this.say(null);
     }
@@ -326,13 +344,17 @@ export class ToiletSystem {
 
   /** Urge is gone: flush the bowl, celebrate, and stand the citizen back up. */
   private flush(seat: ToiletSpec) {
+    const washed = needsWash();
+    if (washed) this.host.restroomWash?.();
     useUi.getState().resetPoopUrge();
     play('toilet_flush');
     this.emitFlushFx(seat);
     useUi.getState().toast({
       kind: 'success',
       title: TOILET_RELIEF_MESSAGE,
-      body: 'Thanh mắc ỉa đã về 0%. Rửa tay rồi đi tiếp nhé!',
+      body: washed
+        ? 'Đã rửa sạch, hết mùi và đi lại bình thường.'
+        : 'Thanh mắc ỉa đã về 0%. Rửa tay rồi đi tiếp nhé!',
     });
     this.finishUse();
   }

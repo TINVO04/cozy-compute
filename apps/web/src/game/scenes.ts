@@ -560,6 +560,10 @@ export abstract class WorldScene extends Phaser.Scene {
     this.layer?.setSelfSitting(seated, true);
   }
 
+  restroomWash() {
+    this.layer?.washSelf();
+  }
+
   restroomFaceSelf(dir: number) {
     this.layer?.self?.setFacing(dir);
   }

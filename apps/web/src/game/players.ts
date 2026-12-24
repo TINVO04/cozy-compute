@@ -8,11 +8,13 @@ import {
   POOP_FUSE_MS,
   POOP_INTERRUPT_LABELS,
   POOP_MESS_MS,
+  BELLY,
+  bellySpeed,
+  STINK_REACH_PX,
   POOP_URGE_MAX,
   SOILED_SKID_INTERVAL_PX,
   MAX_SOILED_ACCIDENTS,
   poopChannelProgress,
-  soiledSpeed,
   type PoopInterruptReason,
   type ActiveTractorTier,
   normalizeSwordId,
@@ -41,6 +43,7 @@ import { ensureVehicleTexture } from '../art/vehicle';
 import { riderSeat, RIDER_SCALE } from '../art/rider';
 import { ensureSoiledStainTexture } from '../art/poop';
 import { playBlast } from './poop-blast';
+import { BellyMood } from './belly-mood';
 import { PoopWorld } from './poop-entity';
 import { tractorTextureKey } from './farm-tractor';
 import { calculateBienHoaLighting } from './weather-engine';
@@ -282,6 +285,8 @@ interface PlayerSnapshot {
   actSeq?: number;
   /** Task 36 — server-authoritative soiled-pants flag; slows the walk to 70% until a bath. */
   soiled?: boolean;
+  /** One of `BELLY`. */
+  belly?: number;
   connected: boolean;
   inEvent: boolean;
   isDrivingTractor?: boolean;
@@ -475,6 +480,10 @@ export class Avatar {
   /** Task 36 — soiled pants: brown stain sprite + 30% speed debuff until a bath. */
   soiled = false;
   private soiledStain: Phaser.GameObjects.Image | null = null;
+  /** One of `BELLY`, and whether somebody else's is hard to stand next to. */
+  belly: number = BELLY.calm;
+  grossed = false;
+  private mood: BellyMood | null = null;
   private poopBar: Phaser.GameObjects.Graphics | null = null;
 
   constructor(
@@ -1911,11 +1920,29 @@ export class Avatar {
   private ensureSoiledStain(): void {
     const tex = ensureSoiledStainTexture(this.scene);
     if (!this.soiledStain) {
-      this.soiledStain = this.scene.add.image(0, this.baseSpriteY + 8, tex).setOrigin(0.5, 0.5);
+      this.soiledStain = this.scene.add.image(0, this.baseSpriteY + 24, tex).setOrigin(0.5, 0.5);
       // Index 2 sits right after the shadow (0) and the body sprite (1).
       this.container.addAt(this.soiledStain, 2);
     }
     this.soiledStain.setTexture(tex).setVisible(true).setAlpha(0.92);
+  }
+
+  /** Pulls the face that goes with the belly. */
+  private updateMood(time: number): void {
+    const mood =
+      this.belly === BELLY.urgent
+        ? 'urgent'
+        : this.belly === BELLY.stinky
+          ? 'stinky'
+          : this.grossed
+            ? 'grossed'
+            : null;
+    if (!mood && !this.mood) return;
+    this.mood ??= new BellyMood(this.scene, this.container);
+    this.mood.show(mood, time);
+    const y = this.tagY - STATUS_GAP * (this.status ? 2 : 1);
+    const feet = this.sinkY + this.boatSeatOffsetY;
+    this.mood.update(time, y, feet, useUi.getState().reducedMotion, this.bubble !== null);
   }
 
   /** Keeps the channel bar and the pants stain glued to the body in every facing. */
@@ -1936,12 +1963,16 @@ export class Avatar {
       this.poopBar.lineStyle(1, 0xfff7d6, 0.85).strokeRoundedRect(0.5, 0.5, width - 1, height - 1, 2);
       // Straining jitter; on land only, so boat/vehicle positioning stays untouched.
       if (!this.vehicle) this.sprite.setX(Math.sin(time * 0.045) * 1.2);
+    } else if (!this.vehicle && this.belly === BELLY.urgent && !useUi.getState().reducedMotion) {
+      this.sprite.setX(Math.sin(time * 0.05) * 0.9);
     } else if (!this.vehicle && this.sprite.x !== 0) {
       this.sprite.setX(0);
     }
-    if (this.soiledStain?.visible) {
-      const side = this.dir === 1 ? -2 : this.dir === 2 ? 2 : 0;
-      this.soiledStain.setPosition(side, this.baseSpriteY + 8 + this.boatSeatOffsetY);
+    if (this.soiled && this.soiledStain) {
+      // On the seat of the pants: not to be seen from the front.
+      const side = this.dir === 1 ? 3 : this.dir === 2 ? -3 : 0;
+      this.soiledStain.setVisible(this.dir !== 0).setScale(side ? 0.55 : 1, 1);
+      this.soiledStain.setPosition(side, this.baseSpriteY + 24 + this.sinkY + this.boatSeatOffsetY);
     }
   }
 
@@ -2474,6 +2505,7 @@ export class Avatar {
     }
     this.updateAnim();
     this.updatePoopPresentation(time);
+    this.updateMood(time);
     const driving =
       !drivingTractor && Boolean(this.vehicle) && (this.scene.scene.key === 'town' || inFarmScene);
     if (driving && !this.vehicleLights && !isLite) this.vehicleLights = new VehicleLights(this.scene);
@@ -2889,6 +2921,9 @@ export class PlayerLayer {
   private soiledAccidents = 0;
   /** How long a full belly has been held. */
   private fuseMs = 0;
+  /** Whether the room has been told that the count-down runs. */
+  private urgent = false;
+  private grossedAcc = 0;
 
   constructor(
     private scene: Phaser.Scene,
@@ -3048,6 +3083,8 @@ export class PlayerLayer {
       av.setSoiled(isSelf ? useUi.getState().isSoiled : Boolean(p.soiled));
       // A reconnecting client keeps its soiled pants: re-assert the flag if the fresh state lost it.
       if (isSelf && useUi.getState().isSoiled && !p.soiled) this.room.send('soiled', { soiled: true });
+      av.belly = Number(p.belly ?? BELLY.calm);
+      if (isSelf) useUi.getState().setStinky(av.belly === BELLY.stinky);
       av.setStatus(p.status);
       av.container.setAlpha(p.connected ? 1 : 0.45);
       this.avatars.set(sid, av);
@@ -3134,6 +3171,10 @@ export class PlayerLayer {
             const soiled = Boolean(v);
             av.setSoiled(soiled);
             if (isSelf) useUi.getState().setSoiled(soiled);
+          }),
+          $p.listen('belly', (v) => {
+            av.belly = Number(v ?? BELLY.calm);
+            if (isSelf) useUi.getState().setStinky(av.belly === BELLY.stinky);
           }),
         ]);
       }
@@ -3305,8 +3346,10 @@ export class PlayerLayer {
     if (!self || ui.poopUrge < POOP_URGE_MAX || relieving || CALM_SCENES.has(this.scene.scene.key)) {
       this.fuseMs = 0;
       if (ui.poopFuse !== null) ui.setPoopFuse(null);
+      if (this.urgent) this.room.send('belly', { urgent: (this.urgent = false) });
       return;
     }
+    if (!this.urgent) this.room.send('belly', { urgent: (this.urgent = true) });
     // Nobody is cut off in the middle of landing a fish.
     if (!self.isFishing) this.fuseMs += dtMs;
     const left = Math.ceil((POOP_FUSE_MS - this.fuseMs) / 1000);
@@ -3319,6 +3362,7 @@ export class PlayerLayer {
     ui.resetPoopUrge();
     this.blast(self);
     this.room.send('poop:boom', {});
+    this.urgent = false;
     // Only the one it happened to has to clean a screen.
     ui.setPoopBoom({ seed: Math.floor(Math.random() * 0xffffffff), at: Date.now() });
     if (!ui.reducedMotion) this.scene.cameras.main.shake(520, 0.014);
@@ -3338,6 +3382,24 @@ export class PlayerLayer {
     if (self.sitting) this.setSelfSitting(false);
     self.endPoopChannel();
     useUi.getState().setPoopChannel(null);
+  }
+
+  /** Water at last: the server takes off the stain and the smell, and everybody sees it. */
+  washSelf(): void {
+    this.room.send('wash', {});
+    this.soiledAccidents = 0;
+  }
+
+  /** Whoever stands next to somebody who reeks pulls a face; every client works that out by itself. */
+  private updateGrossed(dtMs: number): void {
+    this.grossedAcc += dtMs;
+    if (this.grossedAcc < 350) return;
+    this.grossedAcc = 0;
+    const reeking = [...this.avatars.values()].filter((av) => av.belly === BELLY.stinky);
+    for (const av of this.avatars.values())
+      av.grossed = reeking.some(
+        ({ container: c }) => Math.hypot(c.x - av.container.x, c.y - av.container.y) < STINK_REACH_PX,
+      );
   }
 
   /** Task 36 — sets (or clears) the soiled state on the local avatar and the authoritative room. */
@@ -3655,6 +3717,7 @@ export class PlayerLayer {
       if (av.container.depth !== depth) av.container.setDepth(depth);
     }
     this.updateFuse(moveDtMs);
+    this.updateGrossed(dtMs);
     this.poopWorld.update();
     this.updatePoopPrompt();
   }
@@ -3665,12 +3728,13 @@ export class PlayerLayer {
     // Rooms without roads (cave, martial, ocean…) own their speed; the server re-asserts it.
     if (scene !== 'town' && scene !== 'farm' && scene !== 'farm_valley')
       return this.world.speed ?? PLAYER_SPEED;
-    if (av.isDrivingTractor) {
-      const tier = Math.max(1, Math.min(3, av.tractorTier || 1)) as ActiveTractorTier;
-      return TRACTOR_SPEED_PX[tier];
-    }
-    const base = av.vehicle ? drivingSpeed(av.vehicle, position.x, position.y, true) : PLAYER_SPEED;
-    return soiledSpeed(base, soiled);
+    const tier = Math.max(1, Math.min(3, av.tractorTier || 1)) as ActiveTractorTier;
+    const base = av.isDrivingTractor
+      ? TRACTOR_SPEED_PX[tier]
+      : av.vehicle
+        ? drivingSpeed(av.vehicle, position.x, position.y, true)
+        : PLAYER_SPEED;
+    return bellySpeed(base, soiled, useUi.getState().stinkUntil !== null);
   }
 
   /**

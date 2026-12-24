@@ -34,6 +34,10 @@
 .poop-exploding .poop-face {
   animation: poop-shake 0.45s ease-in-out infinite;
 }
+.poop-meter.is-stinky {
+  --tone: #7d9a2a;
+  --soft: #eef7c8;
+}
 .poop-meter.is-soiled {
   --soft: #f1e2cb;
 }

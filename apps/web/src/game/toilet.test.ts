@@ -216,6 +216,24 @@ describe('ToiletSystem visit sequence (Task 35)', () => {
     return { scene, system, seated, glides, facings };
   }
 
+  it('washes only those who have something to wash off', () => {
+    const { scene } = makeSystem();
+    const washed = vi.fn();
+    (scene as unknown as { restroomWash: () => void }).restroomWash = washed;
+    const visit = (from: number) => {
+      pressE();
+      for (const t of [0, 1500, 2600]) scene.updateHandlers.forEach((fn) => fn(from + t, 16));
+    };
+    scene.updateHandlers.forEach((fn) => fn(0, 16));
+    visit(100);
+    expect(washed).not.toHaveBeenCalled();
+    useUi.getState().setStinky(true);
+    scene.updateHandlers.forEach((fn) => fn(5000, 16));
+    visit(5100);
+    expect(washed).toHaveBeenCalledTimes(1);
+    useUi.getState().setStinky(false);
+  });
+
   it('seats the citizen on E, then drains, flushes and stands them back up', () => {
     useUi.getState().setPoopUrge(90);
     const { scene, system, seated, glides, facings } = makeSystem();

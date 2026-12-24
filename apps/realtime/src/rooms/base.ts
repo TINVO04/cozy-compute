@@ -7,7 +7,9 @@ import {
   swordStyle,
   PLAYER_SPEED,
   TICK_RATE,
-  soiledSpeed,
+  BELLY,
+  bellySpeed,
+  STINK_MS,
   type Rect,
 } from '@cozy/game-data';
 import type { Redis } from 'ioredis';
@@ -70,7 +72,12 @@ export interface ClientData {
   inputCount: number;
   inputWindowStart: number;
   security: ClientSecurityTracker;
+  /** The belly is counting down to a bang. */
+  urgent?: boolean;
 }
+
+/** Until when each player reeks. Kept outside the rooms, so that walking through a door is no cure. */
+const stinkUntil = new Map<string, number>();
 
 export interface WorldSpec {
   width: number;
@@ -544,8 +551,49 @@ export abstract class BaseRoom extends Room<RoomState> {
         requirePlainObject: true,
       },
       (client) => {
-        if (!this.state.players.has(client.sessionId)) return;
+        const p = this.state.players.get(client.sessionId);
+        const d = this.data.get(client.sessionId);
+        // A bang is always seen coming.
+        if (!p || !d?.urgent) return;
+        d.urgent = false;
+        stinkUntil.set(p.userId, Date.now() + STINK_MS);
+        this.syncBelly(p, d, Date.now());
         this.broadcast('poop:boom', { from: client.sessionId }, { except: client });
+      },
+    );
+
+    this.onSecureMessage<{ urgent?: boolean }>(
+      'belly',
+      {
+        bucket: 'ws.belly',
+        capacity: 8,
+        refillPerSec: 2,
+        maxBytes: 64,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const d = this.data.get(client.sessionId);
+        if (d) d.urgent = msg.urgent === true;
+      },
+    );
+
+    // The only way to be rid of soiled pants, and the quick way to be rid of the smell.
+    this.onSecureMessage<Record<string, never>>(
+      'wash',
+      {
+        bucket: 'ws.wash',
+        capacity: 3,
+        refillPerSec: 0.5,
+        maxBytes: 64,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p || !this.canWash(p)) return;
+        p.soiled = false;
+        stinkUntil.delete(p.userId);
       },
     );
 
@@ -646,7 +694,7 @@ export abstract class BaseRoom extends Room<RoomState> {
       },
       (client, msg) => {
         const p = this.state.players.get(client.sessionId);
-        if (p) p.soiled = msg.soiled === true;
+        if (p && msg.soiled === true) p.soiled = true;
       },
     );
 
@@ -733,6 +781,7 @@ export abstract class BaseRoom extends Room<RoomState> {
     };
     this.data.set(client.sessionId, clientData);
     this.fallbackTrackers.delete(client.sessionId);
+    this.syncBelly(p, clientData, Date.now());
     p.speed = this.speedWithSoiled(this.playerSpeedFor(clientData, p), p);
 
     // Register cross-room session cap so one account cannot multi-box unbounded rooms.
@@ -884,9 +933,24 @@ export abstract class BaseRoom extends Room<RoomState> {
     return PLAYER_SPEED;
   }
 
-  /** Task 36 — folds the soiled-pants debuff into whatever base speed the room computed. */
+  /** Task 36 — folds what the belly did into whatever base speed the room computed. */
   protected speedWithSoiled(base: number, p: PlayerState): number {
-    return soiledSpeed(base, p.soiled);
+    return bellySpeed(base, p.soiled, p.belly === BELLY.stinky);
+  }
+
+  /** Whether there is water where the player is. */
+  protected canWash(_p: PlayerState): boolean {
+    return false;
+  }
+
+  /** Returns true when what the others see has changed. */
+  private syncBelly(p: PlayerState, d: ClientData, now: number): boolean {
+    const until = stinkUntil.get(p.userId);
+    if (until !== undefined && until <= now) stinkUntil.delete(p.userId);
+    const belly = until !== undefined && until > now ? BELLY.stinky : d.urgent ? BELLY.urgent : BELLY.calm;
+    if (p.belly === belly) return false;
+    p.belly = belly;
+    return true;
   }
 
   protected tick(dtMs: number) {
@@ -918,6 +982,7 @@ export abstract class BaseRoom extends Room<RoomState> {
     this.state.players.forEach((p, sid) => {
       const d = this.data.get(sid);
       if (!d) return;
+      if (this.syncBelly(p, d, now)) anyPlayerDirty = true;
       const nextSpeed = Math.round(this.speedWithSoiled(this.playerSpeedFor(d, p), p));
       if (p.speed !== nextSpeed) {
         p.speed = nextSpeed;

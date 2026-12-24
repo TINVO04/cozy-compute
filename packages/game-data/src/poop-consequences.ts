@@ -20,6 +20,15 @@ export const POOP_MESS_FADE_MS = 4000;
 /** Soiled pants slow the player to 70% of their normal speed (a 30% debuff). */
 export const SOILED_SPEED_MULTIPLIER = 0.7;
 
+/** What everybody can see of somebody's belly. */
+export const BELLY = { calm: 0, urgent: 1, stinky: 2 } as const;
+
+/** Whoever has just gone off reeks, and drags along at half speed, for this long or until a wash. */
+export const STINK_MS = 20_000;
+export const STINK_SPEED_MULTIPLIER = 0.5;
+/** Who stands this close to it pulls a face. */
+export const STINK_REACH_PX = 105;
+
 /**
  * Task 62 — at most 5 soiled accidents in a row without a successful toilet visit (or a bath).
  * After the cap, "đi vệ sinh tại chỗ" is refused until one of those resets the streak, so key
@@ -74,6 +83,12 @@ export function poopChannelRemainingMs(elapsedMs: number, durationMs = POOP_CHAN
 export function soiledSpeed(baseSpeed: number, soiled: boolean): number {
   if (!Number.isFinite(baseSpeed)) return 0;
   return soiled ? baseSpeed * SOILED_SPEED_MULTIPLIER : baseSpeed;
+}
+
+/** Walking speed with everything the belly did to it. The two do not add up: the worse one counts. */
+export function bellySpeed(baseSpeed: number, soiled: boolean, stinky: boolean): number {
+  if (!stinky) return soiledSpeed(baseSpeed, soiled);
+  return Number.isFinite(baseSpeed) ? baseSpeed * STINK_SPEED_MULTIPLIER : 0;
 }
 
 /** True when a step of `distancePx` should leave another skid smear behind the walker. */

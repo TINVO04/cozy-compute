@@ -1,5 +1,6 @@
 import {
   SHOWROOM_PEDESTALS,
+  STINK_MS,
   accumulateWalkDistance,
   clampPoopUrge,
   poopStateFor,
@@ -247,6 +248,9 @@ interface UiState {
   resetPoopUrge: () => void;
   /** Marks the pants dirty/clean; the speed debuff and skid trail land in Task 36. */
   setSoiled: (v: boolean) => void;
+  /** Until when the player reeks after a bang, by their own clock; null when they do not. */
+  stinkUntil: number | null;
+  setStinky: (v: boolean) => void;
   /** Flips the drawn/sheathed stance; shared by the `X` key and the HUD button. */
   toggleCombat: () => boolean;
   zoom: number;
@@ -625,6 +629,13 @@ export const useUi = create<UiState>((set, get) => ({
   },
   resetPoopUrge: () => set({ poopUrge: 0, poopState: 'normal', poopDistancePx: 0 }),
   setSoiled: (isSoiled) => set({ isSoiled }),
+  stinkUntil: null,
+  // The server says when; the clock here only counts down, and goes on through a door.
+  setStinky: (on) =>
+    set((s) => {
+      if (!on) return { stinkUntil: null };
+      return s.stinkUntil !== null && s.stinkUntil > Date.now() ? {} : { stinkUntil: Date.now() + STINK_MS };
+    }),
   toggleCombat: () => {
     const next = !get().combat;
     set({ combat: next });

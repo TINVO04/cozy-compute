@@ -14,7 +14,14 @@ import {
   type TrafficViolation,
 } from '@cozy/game-data';
 import type { AuthContext, Client } from '@colyseus/core';
-import { BLOCKERS, getTownReturnSpawn, MAP_HEIGHT, MAP_WIDTH, SPAWN } from '@cozy/game-data';
+import {
+  BLOCKERS,
+  getTownReturnSpawn,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  SPAWN,
+  TOWN_RESTROOM_HOUSE,
+} from '@cozy/game-data';
 import { DuckState, EventState, type PlayerState } from '../schema.js';
 import { BaseRoom, getDeps, type AuthenticatedSession, type WorldSpec, type ClientData } from './base.js';
 import {
@@ -530,6 +537,13 @@ export class TownRoom extends BaseRoom {
     } catch {
       // Non-fatal on transient Redis/JSON error
     }
+  }
+
+  /** Sitting in one of the stalls: the server keeps the player on the spot outside they went in from. */
+  protected override canWash(p: PlayerState): boolean {
+    const { x, y, w, h } = TOWN_RESTROOM_HOUSE;
+    const away = Math.hypot(p.x - Math.max(x, Math.min(x + w, p.x)), p.y - Math.max(y, Math.min(y + h, p.y)));
+    return p.chair && away <= 52;
   }
 
   protected override playerSpeedFor(_d: ClientData, p: PlayerState) {

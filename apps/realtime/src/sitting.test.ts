@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { Client, type Room } from 'colyseus.js';
-import { DEFAULT_APPEARANCE, type Appearance } from '@cozy/game-data';
+import { BELLY, DEFAULT_APPEARANCE, type Appearance } from '@cozy/game-data';
 import type { Redis } from 'ioredis';
 import { expect, it, vi } from 'vitest';
 import type { ApiClient } from './api.js';
@@ -176,15 +176,21 @@ it('lets a secret technique out once in a while, and only by its own sword', asy
   );
 });
 
-it('shows a bang to everybody else in the room, and no more than two in a row', async () => {
+it('shows a bang to everybody else in the room, but only one that was seen coming', async () => {
   await withRoom(async ([full, near]) => {
     const [own, heard] = [vi.fn(), vi.fn()];
     full!.onMessage('poop:boom', own);
     near!.onMessage('poop:boom', heard);
-    for (let i = 0; i < 6; i++) full!.send('poop:boom', {});
-    await expect.poll(() => heard.mock.calls.length).toBe(2);
+    const belly = () => near!.state.players.get(full!.sessionId)?.belly;
+    full!.send('poop:boom', {});
+    full!.send('belly', { urgent: true });
+    await expect.poll(belly).toBe(BELLY.urgent);
+    expect(heard).not.toHaveBeenCalled();
+    full!.send('poop:boom', {});
+    full!.send('poop:boom', {});
+    await expect.poll(belly).toBe(BELLY.stinky);
     await new Promise((r) => setTimeout(r, 150));
-    expect(heard).toHaveBeenCalledTimes(2);
+    expect(heard).toHaveBeenCalledTimes(1);
     expect(heard).toHaveBeenCalledWith({ from: full!.sessionId });
     expect(own).not.toHaveBeenCalled();
   });
