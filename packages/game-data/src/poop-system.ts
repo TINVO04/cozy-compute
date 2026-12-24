@@ -27,13 +27,10 @@ export interface PoopStateDefinition {
   /** Inclusive upper bound of the state on the 0..100 meter. */
   readonly max: number;
   readonly label: string;
-  readonly face: string;
   /** Main bar colour (hex) for the HUD fill. */
   readonly color: string;
   /** Soft companion colour for the HUD glow / border. */
   readonly glow: string;
-  /** Short, funny status line shown under the gauge. */
-  readonly quip: string;
 }
 
 export const POOP_STATES: readonly PoopStateDefinition[] = [
@@ -42,40 +39,32 @@ export const POOP_STATES: readonly PoopStateDefinition[] = [
     min: 0,
     max: 39,
     label: 'Bình thường',
-    face: '😊',
     color: '#4ade80',
     glow: 'rgba(74, 222, 128, 0.45)',
-    quip: 'Nhẹ nhõm, thoải mái. Cứ đi dạo vô tư!',
   },
   {
     id: 'mild',
     min: 40,
     max: 69,
     label: 'Hơi mắc',
-    face: '😟',
     color: '#f59e0b',
     glow: 'rgba(245, 158, 11, 0.5)',
-    quip: 'Bụng bắt đầu gợn sóng… kiếm nhà vệ sinh dần đi nhé.',
   },
   {
     id: 'urgent',
     min: 70,
     max: 89,
     label: 'Mắc dữ dội',
-    face: '😖',
     color: '#b45309',
     glow: 'rgba(180, 83, 9, 0.55)',
-    quip: 'Toát mồ hôi rồi! Bồn cầu ơi, em ở đâu?',
   },
   {
     id: 'exploding',
     min: 90,
     max: 100,
     label: 'Sắp nổ',
-    face: '🤯',
     color: '#ef4444',
     glow: 'rgba(239, 68, 68, 0.6)',
-    quip: 'BÁO ĐỘNG ĐỎ! Nín thở mà chạy đi tìm bồn cầu!',
   },
 ] as const;
 

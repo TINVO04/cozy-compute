@@ -46,14 +46,11 @@ describe('poop urge stages (Task 34)', () => {
     expect(poopStateFor(Number.NaN)).toBe('normal');
   });
 
-  it('gives every state its own face, colour and funny quip', () => {
-    const faces = POOP_STATES.map((s) => s.face);
+  it('gives every state its own name and colour', () => {
     const colors = POOP_STATES.map((s) => s.color);
-    expect(new Set(faces).size).toBe(4);
     expect(new Set(colors).size).toBe(4);
     POOP_STATES.forEach((state) => {
       expect(state.label.length).toBeGreaterThan(0);
-      expect(state.quip.length).toBeGreaterThan(0);
       expect(POOP_STATE_BY_ID[state.id]).toBe(state);
     });
   });

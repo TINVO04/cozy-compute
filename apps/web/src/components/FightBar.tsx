@@ -1,4 +1,5 @@
 import { SECRET_COOLDOWN_MS, swordStyle } from '@cozy/game-data';
+import { Flame, Hand, Sword, Swords, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useUi } from '../lib/store';
 import { strikeNow } from '../game/scenes';
@@ -19,7 +20,7 @@ export function useSecretWait(): number {
   return Math.max(0, Math.ceil((readyAt - now) / 1000));
 }
 
-/** What can be done with the guard up, each on a button that also names its key. */
+/** What can be done with the guard up: small keys with a picture each. What they are called is a pointer's rest away. */
 export function FightBar({ sword }: { sword?: string | null }) {
   const show = useUi((s) => s.combat && !s.panel && !s.activity && !s.activeDialogue);
   // The cave and the martial hall bring their own buttons.
@@ -27,44 +28,48 @@ export function FightBar({ sword }: { sword?: string | null }) {
   const wait = useSecretWait();
   if (!show || elsewhere) return null;
   const style = swordStyle(sword);
-  const actions: [key: string, label: string, title: string, run: () => void, wait?: number][] = [
-    ['J', 'Đánh', 'Đánh (J, hoặc bấm và giữ chuột trái)', () => strikeNow('light')],
-    ['K', 'Đòn mạnh', 'Đòn mạnh (K)', () => strikeNow('heavy')],
-    ...(style?.secret
-      ? ([['L', style.secret.name, 'Bí kíp (L)', () => strikeNow('secret'), wait]] as [
-          string,
-          string,
-          string,
-          () => void,
-          number,
-        ][])
-      : []),
-    ['X', 'Thôi', 'Thôi thủ thế (X)', () => useUi.getState().setCombat(false)],
+  const actions: { key: string; name: string; icon: LucideIcon; run: () => void; wait?: number }[] = [
+    { key: 'J', name: 'Đánh', icon: style ? Sword : Hand, run: () => strikeNow('light') },
+    { key: 'K', name: 'Đòn mạnh', icon: Swords, run: () => strikeNow('heavy') },
   ];
+  if (style?.secret)
+    actions.push({
+      key: 'L',
+      name: `Bí kíp ${style.secret.name}`,
+      icon: Flame,
+      run: () => strikeNow('secret'),
+      wait,
+    });
+  actions.push({ key: 'X', name: 'Thôi thủ thế', icon: X, run: () => useUi.getState().setCombat(false) });
   return (
     <div className="fight-bar" role="toolbar" aria-label={style?.name ?? 'Quyền cước'}>
-      {actions.map(([key, label, title, run, left]) => (
+      {actions.map(({ key, name, icon: Icon, run, wait: left }) => (
         // Pressing must not take the focus, or the next Enter would strike instead of opening the chat.
         <button
           key={key}
           type="button"
-          title={title}
-          className={key === 'L' ? 'fight-secret' : undefined}
+          aria-label={left ? `${name}, còn ${left} giây` : name}
+          aria-keyshortcuts={key}
+          data-key={key}
           disabled={Boolean(left)}
           onMouseDown={(e) => e.preventDefault()}
           onClick={run}
         >
           {left ? (
-            <i
-              aria-hidden="true"
-              style={{ transform: `scaleX(${Math.min(1, (left * 1000) / SECRET_COOLDOWN_MS)})` }}
-            />
-          ) : null}
-          <span className="kbd" aria-hidden="true">
-            {key}
-          </span>
-          <span>{label}</span>
-          {left ? <span className="tabular">{left}s</span> : null}
+            <>
+              <i
+                aria-hidden="true"
+                style={{ transform: `scaleY(${Math.min(1, (left * 1000) / SECRET_COOLDOWN_MS)})` }}
+              />
+              <b className="tabular" aria-hidden="true">
+                {left}
+              </b>
+            </>
+          ) : (
+            <Icon size={19} aria-hidden="true" />
+          )}
+          <kbd aria-hidden="true">{key}</kbd>
+          <span aria-hidden="true">{name}</span>
         </button>
       ))}
     </div>

@@ -229,12 +229,12 @@ class Acted:
         R, P = self.rig.world({b: v for b, v in q.items() if b not in m.FINGERS}, move); by = m.turn_about('y', over); q['hips'] = m.mul(by, q['hips']); q['spine'] = m.mul(m.inv(q['hips']), R['spine'])
         for s in ('right', 'left'): self.foot(q, move, s, P[s + 'Foot'], m.turn(by, P[s + 'LowerLeg'] - (P[s + 'UpperLeg'] + P[s + 'Foot']) / 2), m.mul(m.turn_about('y', over * .5), R[s + 'Foot']))
 
-    def built(self, move, q, lean, twist, h, d, l, roll=0.):
+    def built(self, move, q, lean, twist, h, d, l, roll=0., elbow=(-1, -.6, -.5)):
         """New chest and arms on acted legs. Places are in metres from the middle of the shoulders, as in the keys above."""
         m, rig = self.m, self.rig; q = dict(q); size = np.linalg.norm(rig.at['rightHand'] - rig.at['rightUpperArm']) / .468; chest = m.mul(m.mul(m.turn_about('y', twist), m.turn_about('x', lean)), m.turn_about('z', roll))
         half = m.mix(q['hips'][None], chest[None], .5)[0]; q['spine'] = m.mul(m.inv(q['hips']), half); q['chest'] = m.mul(m.inv(half), chest); q['upperChest'] = m.IDENTITY.copy(); q['neck'] = m.IDENTITY.copy(); q['head'] = m.mul(m.inv(chest), m.turn_about('x', .04))
         for s in ('left', 'right'): q[s + 'Shoulder'] = m.IDENTITY.copy()
-        _, P = rig.world(q, move); mid = (P['leftUpperArm'] + P['rightUpperArm']) / 2; blade = np.asarray(d, float) / np.linalg.norm(d); self.put(q, move, 'right', mid + np.asarray(h) * size, blade, [-1, -.6, -.5])
+        _, P = rig.world(q, move); mid = (P['leftUpperArm'] + P['rightUpperArm']) / 2; blade = np.asarray(d, float) / np.linalg.norm(d); self.put(q, move, 'right', mid + np.asarray(h) * size, blade, elbow)
         if l is not None:
             place = mid + np.asarray(l) * size; arm = place - P['leftUpperArm']; rig.reach(q, move, 'left', place, [1, -.8, -.5], [-.2, 1, .3], arm)
         return move, q
@@ -253,10 +253,11 @@ class Acted:
                 self.put(q, move, side, wrist, blade, pole)
         m.fist(q); return move, q
 
-    def gait(self, t, build, legs, wide=0., drop=0., stride=1., lean=0., turn=0., swing=.2, sway=.0, h=None, d=None, bob=.015, free=1., tilt=.06):
+    def gait(self, t, build, legs, wide=0., drop=0., stride=1., lean=0., turn=0., swing=.2, sway=.0, h=None, d=None, bob=.015, free=1., tilt=.06, arm=.0, elbow=(-1, -.6, -.5), bounce=1.):
         """One moment, 0 to 1, of going somewhere with a sword: acted legs set wider, lower and longer, a chest that answers every
-        step, and the weapon carried its own way, a little behind the beat."""
-        m, rig = self.m, self.rig; _, q = self.source(legs); n = len(q['hips']) - 1; move, q = self.moment(legs, t * n / 120); move[2] = 0; R, P = rig.world(q, move); beat = 2 * np.pi * t
+        step, and the weapon carried its own way, a little behind the beat. `arm` is how far the sword arm swings, in metres; as with
+        anybody walking, each arm goes with the leg of the other side. `bounce` is the share of the source's own ups and downs that is kept."""
+        m, rig = self.m, self.rig; ups, q = self.source(legs); n = len(q['hips']) - 1; move, q = self.moment(legs, t * n / 120); move[2] = 0; move[1] = ups[:, 1].mean() * (1 - bounce) + move[1] * bounce; R, P = rig.world(q, move); beat = 2 * np.pi * t
         # which leg is ahead tells which shoulder is
         step = float(P['leftFoot'][2] - P['rightFoot'][2]); reach = max(1e-3, self.widest(legs)); step /= reach; feet = {s: (P[s + 'Foot'].copy(), R[s + 'Foot'], P[s + 'LowerLeg'] - (P[s + 'UpperLeg'] + P[s + 'Foot']) / 2) for s in ('left', 'right')}
         move[0] += sway * step; move[1] -= drop; hips = m.mul(m.turn_about('y', -.10 * step + turn * .3), m.turn_about('z', (.05 if build == 'nu' else .02) * step)); q['hips'] = hips
@@ -265,9 +266,9 @@ class Acted:
             way = goal - hip; r = min(np.linalg.norm(way), (a + b) * .997); way = way / np.linalg.norm(way); along = (a * a - b * b + r * r) / (2 * r); pole = knee / max(np.linalg.norm(knee), 1e-4) + [out * wide * 2.5, 0, .35]; pole = pole - way * (pole @ way); pole /= np.linalg.norm(pole); joint = way * along + pole * np.sqrt(max(0, a * a - along * along))
             rig.leg(q, move, s, joint, way * r - joint, m.mul(m.turn_about('y', out * wide * 1.6), flat))
         late = np.sin(2 * beat - .9); arms = {b: q[b] for b in ('leftUpperArm', 'leftLowerArm', 'leftHand')}; twist = turn + swing * step; blade = np.asarray(d, float) + [0, tilt * late, 0]
-        place = np.asarray(h, float) + [.05 * step * (swing > .1), bob * late, .10 * swing * step]; move, q = self.built(move, q, lean, twist, place, blade, None, roll=(.07 if build == 'nam' else .06) * step)
+        place = np.asarray(h, float) + [.05 * step * (swing > .1), bob * late, .10 * swing * step + arm * step]; move, q = self.built(move, q, lean, twist, place, blade, None, roll=(.07 if build == 'nam' else .06) * step, elbow=elbow)
         if free:  # the arm without a sword swings against the legs
-            a = -.62 * step * free; out = .20 if build == 'nam' else .12; R, _ = rig.world(q, move); q['leftUpperArm'] = m.mul(m.inv(R['leftShoulder']), m.mul(m.turn_about('x', a + lean * .3), m.turn_about('z', -np.pi / 2 + out))); q['leftLowerArm'] = m.turn_about('y', -(.45 + .35 * max(0, step)) * (1.4 if legs != 'stride' else 1)); q['leftHand'] = m.IDENTITY.copy()
+            a = .62 * step * free; out = .20 if build == 'nam' else .12; R, _ = rig.world(q, move); q['leftUpperArm'] = m.mul(m.inv(R['leftShoulder']), m.mul(m.turn_about('x', a + lean * .3), m.turn_about('z', -np.pi / 2 + out))); q['leftLowerArm'] = m.turn_about('y', -(.45 + .35 * max(0, -step)) * (1.4 if legs != 'stride' else 1)); q['leftHand'] = m.IDENTITY.copy()
         return move, q
 
     def widest(self, legs):
@@ -302,18 +303,18 @@ GAITS = {
     # iron: a soldier, square and steady, the point low and ahead; at a run the blade trails
     'giro_walk': (.86, 2, dict(legs='stride', wide=.06, drop=.05, stride=1.12, lean=.08, swing=.20, turn=-.22, sway=.012, h=(-.20, -.39, .20), d=(-.42, -.42, .80)), dict(wide=.025, drop=.03, sway=.02)),
     'giro_run': (.62, 2, dict(legs='jog', wide=.04, drop=.02, lean=.34, swing=.26, turn=-.30, h=(-.25, -.36, .02), d=(-.52, -.08, -.86)), dict(wide=.015, lean=.30)),
-    # crystal: a hunter, low and quick, the blade hidden behind
-    'gcry_walk': (.80, 2, dict(legs='stride', wide=.05, drop=.12, stride=1.10, lean=.26, swing=.12, turn=-.55, h=(-.21, -.40, .10), d=(-.50, -.26, -.92)), dict(wide=.03, drop=.10)),
-    'gcry_run': (.54, 2, dict(legs='sprint', wide=.03, drop=.08, stride=1.05, lean=.62, swing=.20, turn=-.40, h=(-.24, -.30, -.02), d=(-.40, .10, -1.)), dict(wide=.01, lean=.56)),
+    # crystal: a hunter, light on the feet, both hands by the right hip and the blade trailing low behind
+    'gcry_walk': (.88, 2, dict(legs='stride', wide=.03, drop=.03, stride=1.04, lean=.10, swing=.17, turn=-.24, sway=.012, h=(-.16, -.43, .15), d=(-.46, -.46, -.76), arm=.035, bob=.020), dict(wide=.01, sway=.022)),
+    'gcry_run': (.60, 2, dict(legs='sprint', wide=.02, drop=.01, stride=.70, lean=.34, swing=.22, turn=-.26, h=(-.17, -.36, .13), d=(-.46, -.12, -.88), arm=.04, bob=.022, bounce=.65), dict(wide=.01, lean=.30)),
     # ancient: a giant's swagger, all shoulders, every step lands
     'ganc_walk': (1.02, 2, dict(legs='stride', wide=.09, drop=.04, stride=1.18, lean=-.02, swing=.34, sway=.045, bob=.030, tilt=.10, **SHOULDER), dict(wide=.045, sway=.034, swing=.28)),
     'ganc_run': (.72, 2, dict(legs='jog', wide=.07, drop=.03, lean=.26, swing=.34, bob=.035, tilt=.14, **SHOULDER), dict(wide=.03, swing=.28)),
     # flame: a warlord, chest out, the blade like a banner
     'gfla_walk': (.92, 2, dict(legs='stride', wide=.07, drop=.02, stride=1.20, lean=-.05, swing=.24, turn=-.18, sway=.016, h=(-.25, -.17, .19), d=(-.20, 1., -.10)), dict(wide=.03, sway=.028)),
     'gfla_run': (.60, 2, dict(legs='sprint', wide=.04, lean=.44, swing=.26, turn=-.25, h=(-.26, -.16, .08), d=(-.42, .56, -.82)), dict(wide=.015, lean=.38)),
-    # frost: a duellist, upright and loose, the blade low at the side; at a run it streams behind
-    'gfro_walk': (.88, 1, dict(legs='stride', wide=.045, drop=.01, stride=1.16, lean=-.03, swing=.26, sway=.012, h=(-.40, -.46, .06), d=(-.46, -.50, .72)), dict(wide=.01, sway=.026)),
-    'gfro_run': (.56, 1, dict(legs='sprint', wide=.03, drop=.03, stride=1.05, lean=.54, swing=.24, turn=-.15, h=(-.42, -.28, -.16), d=(-.42, .06, -1.), free=1.3), dict(wide=.01, lean=.48)),
+    # frost: a duellist, upright and loose, the arm hanging and the blade trailing in line with it; at a run it streams behind
+    'gfro_walk': (.90, 1, dict(legs='stride', wide=.03, drop=.0, stride=1.06, lean=.0, swing=.20, sway=.012, h=(-.22, -.42, -.03), d=(-.30, -.44, -.85), arm=.085, elbow=(-.35, -.2, -1), free=.7), dict(wide=.0, sway=.024, free=.6)),
+    'gfro_run': (.60, 1, dict(legs='sprint', wide=.02, drop=.0, stride=.74, lean=.32, swing=.24, turn=-.08, h=(-.24, -.37, -.17), d=(-.30, -.24, -.92), arm=.06, elbow=(-.35, .1, -1), free=.9, bounce=.65), dict(wide=.0, lean=.28)),
 }
 FPS = 40  # a cut is over in a tenth of a second
 
@@ -332,7 +333,7 @@ def pictures(m, rig, move, q, long, link):
 def gaits(m, rig, libs, build):
     """Every way of walking and running with a sword, for one build."""
     acted = Acted(m, rig, libs)
-    return {f'{name}@{build}': m.drawn(rig, long, acted.play(hands, lambda t, k=dict(his, **(hers if build == 'nu' else {})), hands=hands: acted.gait(t % 1, build, free=k.pop('free', 1.) if hands == 1 else 0., **{a: v for a, v in k.items() if a != 'free'}), .9)) for name, (long, hands, his, hers) in GAITS.items()}
+    return {f'{name}@{build}': m.drawn(rig, long, acted.play(hands, lambda t, k=dict(his, **(hers if build == 'nu' else {})), hands=hands: acted.gait(t % 1, build, free=k.get('free', 1.) if hands == 1 else 0., **{a: v for a, v in k.items() if a != 'free'}), .9)) for name, (long, hands, his, hers) in GAITS.items()}
 
 
 def clips(m, rig, libs):

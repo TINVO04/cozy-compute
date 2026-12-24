@@ -273,12 +273,6 @@ export class SwordFx {
     }
   }
 
-  private shake(ms: number, strength: number): void {
-    const { feet } = this.place();
-    const view = this.scene.cameras.main;
-    if (view.worldView.contains(feet.x, feet.y)) view.shake(ms, strength);
-  }
-
   /** The end of a strong blow: the ground answers. */
   private land(t: number): void {
     const hit = LANDS[this.act];
@@ -331,7 +325,6 @@ export class SwordFx {
           tone: i % 3 ? this.tones.mid : this.tones.core,
         });
       }
-      this.shake(110, 0.0022 * size);
     }
     const g = this.air;
     const out = ease(clamp(past / 90));
@@ -535,7 +528,6 @@ export class SwordFx {
     if (!this.landed) {
       this.landed = true;
       this.burst(at, 60, 170, t, 90);
-      this.shake(260, 0.006);
     }
     for (const [late, size] of [
       [0, 120],
@@ -760,10 +752,6 @@ export class SwordFx {
           );
         }
       }
-    }
-    if (u > loose + 0.08 && !this.landed) {
-      this.landed = true;
-      this.shake(320, 0.004);
     }
   }
 

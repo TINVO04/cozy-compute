@@ -1,4 +1,4 @@
-import { POOP_STATE_BY_ID, POOP_STATES, POOP_URGE_MAX } from '@cozy/game-data';
+import { POOP_STATE_BY_ID, POOP_URGE_MAX } from '@cozy/game-data';
 import { useEffect, useRef, useState } from 'react';
 import { activeWorldScene } from '../../game/scenes';
 import { play } from '../../lib/sound';
@@ -31,48 +31,44 @@ export function PoopMeter() {
     if (fuse !== null) play('error');
   }, [fuse]);
 
-  const label =
-    fuse !== null ? 'Sắp nổ tung!' : squatting ? 'Đang giải quyết…' : stink ? 'Chậm 50%' : def.label;
-  const quip =
+  // Nothing to say while all is well; then one short line about what to do.
+  const word =
     fuse !== null
-      ? 'Ngồi xuống ngay, không là văng khắp nơi!'
+      ? 'Sắp nổ! Ngồi xuống ngay'
       : squatting
-        ? 'Đứng dậy lúc này là ra quần đó.'
+        ? 'Đang giải quyết, đừng đứng dậy'
         : stink
-          ? 'Người bốc mùi! Vào WC rửa, hoặc đợi bay hết.'
+          ? 'Bốc mùi, đi chậm một nửa'
           : soiled
-            ? 'Ra quần rồi! Vào WC rửa mới sạch.'
-            : def.quip;
+            ? 'Dơ quần, vào WC rửa'
+            : state === 'normal'
+              ? null
+              : `${def.label}, tìm WC đi`;
   return (
     <>
       <section
         className={`poop-meter poop-${state}${soiled ? ' is-soiled' : ''}${stink ? ' is-stinky' : ''}${calm ? ' is-calm' : ''}`}
-        aria-label="Bụng dạ"
+        aria-label="Đầy bụng"
       >
-        <div className="poop-face" aria-hidden="true">
-          {fuse ?? (stink ? '🪰' : soiled ? '💩' : def.face)}
-        </div>
-        <div className="poop-content">
-          <div className="poop-head">
-            <strong role="status">{label}</strong>
-            <span>{stink && fuse === null ? `${stink} giây` : `${urge}%`}</span>
-          </div>
+        <div className="poop-head">
+          <span className="poop-face" aria-hidden="true">
+            {stink ? '🪰' : '💩'}
+          </span>
+          <strong>Đầy bụng</strong>
           <div
             className="poop-track"
             role="progressbar"
-            aria-label="Độ mắc"
+            aria-label="Đầy bụng"
             aria-valuemin={0}
             aria-valuemax={POOP_URGE_MAX}
             aria-valuenow={urge}
             aria-valuetext={`${def.label}, ${urge}%`}
           >
             <i style={{ width: `${urge}%` }} />
-            {POOP_STATES.slice(1).map((s) => (
-              <b key={s.id} style={{ left: `${s.min}%` }} />
-            ))}
           </div>
-          <p>{quip}</p>
+          <span className="poop-share">{stink && fuse === null ? `${stink} giây` : `${urge}%`}</span>
         </div>
+        <p role="status">{word}</p>
         {state !== 'normal' && !squatting ? (
           <button
             ref={squat}

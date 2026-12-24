@@ -69,10 +69,10 @@ const blowSheet = (act: SwordAct): ClipSheet => {
 const STEPS: Record<SwordGuard, readonly [walk: number, run: number]> = {
   gtre: [0.84, 0.62],
   giro: [0.86, 0.62],
-  gcry: [0.8, 0.54],
+  gcry: [0.88, 0.6],
   ganc: [1.02, 0.72],
   gfla: [0.92, 0.6],
-  gfro: [0.88, 0.56],
+  gfro: [0.9, 0.6],
 };
 const guardOf = (clip: string) => clip.split('_')[0] as SwordGuard;
 const each = <K extends string>(names: readonly K[], sheet: (name: K) => ClipSheet) =>

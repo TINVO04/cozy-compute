@@ -2345,7 +2345,6 @@ export class CavePresentation {
         ring.lineStyle(2, 0xffffff, 0.85).strokeCircle(0, 0, maxR * 0.72);
         this.trackTimer(280, () => ring.active && ring.destroy());
       } else {
-        s.cameras.main.shake(110, 0.0045);
         s.tweens.addCounter({
           from: 14,
           to: maxR,
@@ -2392,7 +2391,6 @@ export class CavePresentation {
         ring.lineStyle(3, 0xc084fc, 0.9).strokeCircle(0, 0, maxR);
         this.trackTimer(260, () => ring.active && ring.destroy());
       } else {
-        s.cameras.main.shake(100, 0.004);
         s.tweens.addCounter({
           from: 10,
           to: maxR,
@@ -2515,7 +2513,6 @@ export class CavePresentation {
         blast.lineStyle(4, 0xf97316, 0.92).strokeCircle(0, 0, r);
         this.trackTimer(280, () => blast.active && blast.destroy());
       } else {
-        s.cameras.main.shake(140, 0.0065);
         s.tweens.addCounter({
           from: 14,
           to: r,
@@ -2584,7 +2581,6 @@ export class CavePresentation {
         donut.lineStyle(2.5, 0x34d399, 0.85).strokeCircle(0, 0, innerR);
         this.trackTimer(300, () => donut.active && donut.destroy());
       } else {
-        s.cameras.main.shake(150, 0.0065);
         s.tweens.addCounter({
           from: 0,
           to: 1,
@@ -2638,7 +2634,6 @@ export class CavePresentation {
       if (reduced) {
         this.trackTimer(280, () => beams.active && beams.destroy());
       } else {
-        s.cameras.main.shake(125, 0.0055);
         s.tweens.add({
           targets: beams,
           alpha: 0,
@@ -2671,7 +2666,6 @@ export class CavePresentation {
         this.trackTimer(260, () => trail.active && trail.destroy());
         return;
       }
-      s.cameras.main.shake(115, 0.0048);
       s.tweens.add({
         targets: trail,
         alpha: 0,
@@ -2829,7 +2823,6 @@ export class CavePresentation {
       play('cave_boss_roar');
       playFireworkVfx(s, e.x, e.y - 20, { scale: 0.95, tint: color, depth: 1520, onSpawn: trackSpawn });
       if (!reduced) {
-        s.cameras.main.shake(220, 0.0075);
         const wave = this.trackTransient(s.add.graphics().setPosition(e.x, e.y).setDepth(1500));
         s.tweens.addCounter({
           from: 18,
@@ -2986,7 +2979,6 @@ export class CavePresentation {
         this.trackTimer(340, () => fissure.active && fissure.destroy());
         return;
       }
-      s.cameras.main.shake(130, 0.006);
       s.tweens.add({
         targets: fissure,
         alpha: 0,
@@ -3109,7 +3101,6 @@ export class CavePresentation {
         onComplete: () => {
           if (!this.isSceneActive()) return;
           if (meteor.active) meteor.destroy();
-          s.cameras.main.shake(150, 0.008);
           spawnPixelFx(s, isVoid ? 'dark-explosion' : 'fire-ring', e.x, e.y, {
             scale: isVoid ? 0.68 : 0.78,
             depth: e.y + 106,
@@ -3173,7 +3164,6 @@ export class CavePresentation {
         this.trackTimer(260, () => beam.active && beam.destroy());
         return;
       }
-      s.cameras.main.shake(85, 0.0032);
       s.tweens.add({
         targets: beam,
         alpha: 0,
@@ -3283,7 +3273,7 @@ export class CavePresentation {
         return;
       }
 
-      // Hit 2 cross-flash sparks / Hit 3 Finisher 45ms hit-stop flash + micro shake + gold spark burst!
+      // Hit 2 cross-flash sparks / Hit 3 Finisher 45ms hit-stop flash + gold spark burst!
       if (comboStep === 2) {
         const xSpark = this.trackTransient(
           s.add
@@ -3303,7 +3293,6 @@ export class CavePresentation {
           onComplete: () => xSpark.active && xSpark.destroy(),
         });
       } else if (comboStep === 3) {
-        s.cameras.main.shake(90, 0.004);
         // Brief 45ms visual hit-stop flash on nearby struck enemies!
         const impactX = e.x + Math.cos(angle) * 52;
         const impactY = e.y + Math.sin(angle) * 42;
@@ -3447,7 +3436,6 @@ export class CavePresentation {
           duration: isCrit ? 180 : 130,
           onComplete: () => spark.active && spark.destroy(),
         });
-        if (isCrit) s.cameras.main.shake(90, 0.0035);
 
         // Elemental weapon procs: Flame ember sparks & Frost crystalline shard glimmers!
         const isFlameProc = e.kind !== 'hurt' && (e.color === 0xf97316 || this.currentWeapon === 'flame');
@@ -3505,7 +3493,6 @@ export class CavePresentation {
         const pSprite = this.getPlayerSprite();
         pSprite?.setTint(0xff9a94);
         this.trackTimer(130, () => pSprite?.active && pSprite.clearTint());
-        if (!reduced) s.cameras.main.shake(80, 0.0022);
       }
     } else if (e.kind === 'loot') {
       play('cave_loot');
