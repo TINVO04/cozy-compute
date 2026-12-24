@@ -118,6 +118,27 @@ const INLINE_MIGRATIONS: readonly { name: string; sql: string }[] = [
         ON sessions (expires_at);
     `,
   },
+  {
+    // More than swords can be taken into the cave now, and the game's own list says which.
+    name: '0019_cave_weapon_kinds',
+    sql: `
+      ALTER TABLE cave_accounts DROP CONSTRAINT IF EXISTS cave_accounts_weapon_check;
+      ALTER TABLE cave_accounts ADD CONSTRAINT cave_accounts_weapon_check CHECK (weapon ~ '^[a-z][a-z_]{1,31}$');
+    `,
+  },
+  {
+    name: '0020_outfits',
+    sql: `
+      CREATE TABLE IF NOT EXISTS outfits (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        slot smallint NOT NULL CHECK (slot BETWEEN 1 AND 12),
+        name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 24),
+        wear text[] NOT NULL DEFAULT '{}',
+        items text[] NOT NULL DEFAULT '{}',
+        PRIMARY KEY (user_id, slot)
+      );
+    `,
+  },
 ];
 
 function migrationsDir(): string {
@@ -211,6 +232,13 @@ export async function seedReferenceData(db: Queryable): Promise<void> {
       ],
     );
   }
+  // Accessories have found places of their own: what is worn moves along with its item.
+  await db.query(
+    `UPDATE inventory_items i SET equipped_slot = d.slot FROM item_definitions d
+      WHERE d.id = i.item_id AND d.type = 'clothing' AND i.equipped_slot IS NOT NULL
+        AND d.slot IS NOT NULL AND i.equipped_slot <> d.slot
+        AND NOT EXISTS (SELECT 1 FROM inventory_items o WHERE o.user_id = i.user_id AND o.equipped_slot = d.slot)`,
+  );
   // Exclusive daily chest / streak & VietProDev horror collectibles (not sold in shop, enabled = false).
   for (const item of [...DAILY_REWARD_ITEM_SEEDS, ...HORROR_REWARD_ITEM_SEEDS]) {
     await db.query(

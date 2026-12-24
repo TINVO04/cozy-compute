@@ -3,7 +3,7 @@ import type Phaser from 'phaser';
 import BOATS from './boats.json';
 
 /**
- * The four boats, drawn from 3D models by `tools/props/boats.mjs`. A sheet holds the four facings side by side; under
+ * The boats, drawn from 3D models by `tools/props/boats.mjs`. A sheet holds the four facings side by side; under
  * each is the part of it that lies in front of the passenger, to be laid over their legs.
  */
 export type BoatModel = keyof typeof BOATS;
@@ -33,12 +33,13 @@ export function boatLamps(boatId: string, dir: number): { x: number; y: number }
 
 /** Paddled boats are rowed; the others have a wheel. */
 export const isPaddled = (boatId?: string | null): boolean =>
-  boatModel(boatId) === 'boat_coracle' || boatModel(boatId) === 'boat_sampan';
+  ['boat_coracle', 'boat_sampan', 'boat_noel'].includes(boatModel(boatId));
 
 /** Seats are this much higher or lower than the floor the pictures were lined up on, in world pixels. */
 const SEAT_Y: Record<BoatModel, number> = {
   boat_coracle: 3,
   boat_sampan: 3,
+  boat_noel: 3,
   boat_cutter: 2,
   boat_trawler: 2,
 };

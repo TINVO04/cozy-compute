@@ -73,6 +73,12 @@ const STEPS: Record<SwordGuard, readonly [walk: number, run: number]> = {
   ganc: [1.02, 0.72],
   gfla: [0.92, 0.6],
   gfro: [0.9, 0.6],
+  gthu: [0.9, 0.62],
+  griu: [1.04, 0.72],
+  gdao: [0.8, 0.56],
+  gkhi: [0.88, 0.62],
+  gtru: [0.98, 0.62],
+  gcun: [0.86, 0.58],
 };
 const guardOf = (clip: string) => clip.split('_')[0] as SwordGuard;
 const each = <K extends string>(names: readonly K[], sheet: (name: K) => ClipSheet) =>
@@ -163,6 +169,9 @@ export interface Sheet {
   tips: { x: number; y: number }[][];
   /** Where the blade's edge begins, for a drawn sword. */
   roots: { x: number; y: number }[][];
+  /** The same for the blade in the left hand; empty when there is none. */
+  offTips: { x: number; y: number }[][];
+  offRoots: { x: number; y: number }[][];
   whenReady: Promise<boolean>;
 }
 
@@ -173,6 +182,8 @@ export const sheetKey = (
   res: number,
 ): string => `person:${personKey(look)}#${propKey(props)}#${clip}@${res}`;
 
+/** What a loose thing does in the course of a clip. */
+type Work = (clip: string, u: number) => void;
 interface Job {
   sheet: Sheet;
   look: PersonLook;
@@ -250,6 +261,8 @@ export function requestSheet(
     ready: false,
     tips: [],
     roots: [],
+    offTips: [],
+    offRoots: [],
     whenReady: new Promise((resolve) => (done = resolve)),
   };
   sheets.set(key, sheet);
@@ -454,7 +467,7 @@ class Studio {
     const held = things.find(({ prop }) => prop.held)?.thing;
     const rod = held instanceof this.props.Rod ? held : null;
     const sword = held instanceof this.props.Sword ? held : null;
-    p.carry(things);
+    p.carry(sword?.off ? [...things, { thing: sword.off, where: 'off' as const }] : things);
     this.scene.add(p.root);
     try {
       const [w, h] = [frame.w * res, frame.h * res];
@@ -498,6 +511,8 @@ class Studio {
       p.step(0);
       sheet.tips = [[], [], [], []];
       sheet.roots = [[], [], [], []];
+      sheet.offTips = [[], [], [], []];
+      sheet.offRoots = [[], [], [], []];
       const seen = (o: THREE.Object3D) => {
         o.getWorldPosition(tip).project(camera);
         return {
@@ -522,6 +537,15 @@ class Studio {
           rod.bend(pull, rodBend(sheet.clip, u));
           rod.crank(sheet.clip === 'fish_reel' ? u : 0);
         }
+        for (const { thing } of things)
+          (thing.userData.work as Work | undefined)?.(
+            sheet.clip,
+            i / (loop ? count : Math.max(1, count - 1)),
+          );
+        if (sword?.off) {
+          p.root.updateMatrixWorld(true);
+          sword.work(sheet.clip, at ? at[i]! : i / count);
+        }
         this.renderer.setScissor(0, 0, 2 * bigW, 2 * bigH);
         this.renderer.clear();
         this.anime.ANIME_YAW.forEach((yaw, dir) => {
@@ -535,6 +559,10 @@ class Studio {
           if (sword) {
             sheet.tips[dir]!.push(seen(sword.tip));
             sheet.roots[dir]!.push(seen(sword.root));
+            if (sword.offTip && sword.offRoot) {
+              sheet.offTips[dir]!.push(seen(sword.offTip));
+              sheet.offRoots[dir]!.push(seen(sword.offRoot));
+            }
           }
         });
         p.root.rotation.y = 0;

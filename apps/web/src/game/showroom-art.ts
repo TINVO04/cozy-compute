@@ -1,6 +1,7 @@
 import { addLetters, letteredTexture } from '../art/lettering';
 import type Phaser from 'phaser';
 import { SHOWROOM_PEDESTALS, VEHICLE_DISPLAYS, vehicleById, type ShowroomPedestalDef } from '@cozy/game-data';
+import { RIDE_DOTS, rideOf } from '../art/rides';
 import { ensureVehicleTexture } from '../art/vehicle';
 import { useUi } from '../lib/store';
 import { play } from '../lib/sound';
@@ -10,6 +11,23 @@ export const SHOWROOM_TEXTURE_KEY = 'showroom:interior:v2';
 export const SHOWROOM_PEDESTAL_WIDTH = 136;
 export const SHOWROOM_PEDESTAL_HEIGHT = 66;
 export const SHOWROOM_VEHICLE_SCALE = 2;
+/** Where the wheels of the older pictures stand, below their middle, as large as they are shown. */
+const WHEELS_Y = 29;
+/** Puts a vehicle on its pedestal: the finer pictures have more dots, and the longer one is, the less it is enlarged. */
+function park(image: Phaser.GameObjects.Image, id: string): number {
+  const ride = rideOf(id);
+  if (!ride) {
+    image.setScale?.(SHOWROOM_VEHICLE_SCALE)?.setOrigin?.(0.5);
+    return SHOWROOM_VEHICLE_SCALE;
+  }
+  const [w, h] = ride.frame as [number, number];
+  const scale = Math.min(1.8, Math.sqrt(230 / w));
+  const size = scale / RIDE_DOTS;
+  image
+    .setScale(size) // Whoever pulls it stands far out to the right.
+    .setOrigin(w > 120 ? 0.6 : 0.5, 0.5 + (ride.ground - WHEELS_Y / scale) / h);
+  return size;
+}
 
 /**
  * Procedurally generates the authentic, luxury pixel-art showroom interior texture.
@@ -766,10 +784,8 @@ export function populateShowroomElements(scene: Phaser.Scene): ShowroomDisplayCo
 
     // Vehicle Sprite scaled crisply at native integer ratio with pixel-perfect nearest filtering
     const texKey = ensureVehicleTexture(scene, vehicle.id, 2);
-    const vehicleImg = scene.add
-      .image(display.x, display.y - 6, texKey)
-      .setScale(SHOWROOM_VEHICLE_SCALE)
-      .setDepth(display.y);
+    const vehicleImg = scene.add.image(display.x, display.y - 6, texKey).setDepth(display.y);
+    park(vehicleImg, vehicle.id);
     vehicleImg.texture?.setFilter?.(0);
 
     // Subtle gentle idle hover/turntable sheen tween
@@ -911,6 +927,7 @@ export function populateShowroomElements(scene: Phaser.Scene): ShowroomDisplayCo
       if (!v) return;
       const texKey = ensureVehicleTexture(scene, vehicleId, 2);
       slot.vehicleImg.setTexture?.(texKey);
+      const size = park(slot.vehicleImg, vehicleId);
       slot.vehicleImg.texture?.setFilter?.(0);
       slot.title.setText?.(v.name);
       slot.priceText.setText?.(
@@ -923,8 +940,8 @@ export function populateShowroomElements(scene: Phaser.Scene): ShowroomDisplayCo
       if (scene.tweens?.add) {
         scene.tweens.add({
           targets: slot.vehicleImg,
-          scaleX: { from: SHOWROOM_VEHICLE_SCALE * 0.85, to: SHOWROOM_VEHICLE_SCALE },
-          scaleY: { from: SHOWROOM_VEHICLE_SCALE * 0.85, to: SHOWROOM_VEHICLE_SCALE },
+          scaleX: { from: size * 0.85, to: size },
+          scaleY: { from: size * 0.85, to: size },
           alpha: { from: 0.6, to: 1.0 },
           duration: 200,
           ease: 'Back.easeOut',

@@ -178,7 +178,12 @@ function rarityForEquipped(value: string | null | undefined): Rarity | null {
  */
 export function getHighestPrestigeTier(appearance: Appearance | null | undefined): TopPrestigeTier | null {
   if (!appearance) return null;
-  const values: (string | null | undefined)[] = [appearance.back, appearance.rod, appearance.sword];
+  const values: (string | null | undefined)[] = [
+    appearance.back,
+    appearance.rod,
+    appearance.sword,
+    ...(appearance.extras ?? []),
+  ];
   let best: TopPrestigeTier | null = null;
   for (const value of values) {
     const tier = rarityPrestigeTier(rarityForEquipped(value));

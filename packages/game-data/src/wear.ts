@@ -76,6 +76,47 @@ export const PERSON_WEAR: readonly PersonWear[] = [
     slots: ['giay'],
     sold: { price: 480, rarity: 'epic', blurb: 'Bốt xanh đậm có đường viền phát sáng.' },
   },
+  // Christmas, painted by `tools/anime3d/repaint.py` on cuts from above.
+  {
+    id: 'ao-noel',
+    name: 'Áo choàng ông già Noel',
+    slots: ['ao'],
+    sold: { price: 640, rarity: 'rare', blurb: 'Nỉ đỏ viền lông trắng, thắt lưng khóa vàng.' },
+  },
+  {
+    id: 'ao-len-noel',
+    name: 'Áo len tuần lộc',
+    slots: ['ao'],
+    sold: {
+      price: 460,
+      rarity: 'rare',
+      blurb: 'Áo len đan hoa tuyết, tuần lộc và cây thông, nơ xanh trước ngực.',
+    },
+  },
+  {
+    id: 'chan-vay-noel',
+    name: 'Chân váy viền lông',
+    slots: ['quan'],
+    sold: { price: 320, rarity: 'common', blurb: 'Chân váy xếp ly đỏ, viền lông trắng ở gấu.' },
+  },
+  {
+    id: 'quan-noel',
+    name: 'Quần đỏ Giáng sinh',
+    slots: ['quan'],
+    sold: { price: 340, rarity: 'common', blurb: 'Quần đỏ gấu lông, đi cùng áo choàng là đủ bộ.' },
+  },
+  {
+    id: 'dam-noel',
+    name: 'Đầm bánh gừng',
+    slots: ['ao', 'quan'],
+    sold: { price: 1100, rarity: 'epic', blurb: 'Đầm đỏ tạp dề trắng, viền thêu như bánh gừng.' },
+  },
+  {
+    id: 'giay-noel',
+    name: 'Bốt đỏ dây trắng',
+    slots: ['giay'],
+    sold: { price: 380, rarity: 'rare', blurb: 'Bốt da đỏ, dây trắng, đế chống trượt tuyết.' },
+  },
 ];
 
 /** The name a garment goes by in the shop and in a player's belongings. */

@@ -5,7 +5,7 @@ export { drawFurniture } from './furniture';
 import { chibiItemIcon } from './chibi';
 import { boatIcon } from './boat';
 import { vehicleCanvas } from './vehicle';
-import { ITEM_SEEDS, normalizeRodId, normalizeSwordId, vehicleById } from '@cozy/game-data';
+import { isWearPlace, ITEM_SEEDS, normalizeRodId, normalizeSwordId, vehicleById } from '@cozy/game-data';
 export { boatIcon } from './boat';
 
 /** Resolves canonical or alias vehicle ID to pre-rendered icon URL with procedural canvas fallback. */
@@ -327,8 +327,4 @@ export function drawSword(sprite: string): PixelGrid {
 const photo = (name: string) => `/items/${name}.webp`;
 export const swordIcon = (id: string): string => photo(normalizeSwordId(id));
 export const rodIcon = (id: string): string => photo(normalizeRodId(id));
-const PHOTOS = new Set(
-  ITEM_SEEDS.filter((i) => i.slot === 'back' || i.slot === 'hat' || i.slot === 'face').map(
-    (i) => i.sprite.split(':')[0]!,
-  ),
-);
+const PHOTOS = new Set(ITEM_SEEDS.filter((i) => isWearPlace(i.slot)).map((i) => i.sprite.split(':')[0]!));

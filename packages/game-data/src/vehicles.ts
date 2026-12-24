@@ -1,6 +1,7 @@
 import type { Rect } from './map.js';
 
-export type VehicleKind = 'car' | 'motorcycle' | 'bicycle';
+/** A sleigh is pulled, and its driver is seen like anybody on two wheels. */
+export type VehicleKind = 'car' | 'motorcycle' | 'bicycle' | 'sleigh';
 
 export interface VehicleDimensions {
   /** Width of the render frame in pixels (standard 48 px). */
@@ -82,8 +83,43 @@ export const CANONICAL_VEHICLE_IDS = [
   'car_vinfast_vf9',
   'car_astral_hyperion',
 ] as const;
+/** Christmas on wheels and runners, drawn from 3D models; their pictures are described in `rides.json` of the web app. */
+export const FESTIVE_VEHICLE_IDS = ['sleigh_noel', 'truck_noel', 'train_noel', 'bicycle_noel'] as const;
 
 export type CanonicalVehicleId = (typeof CANONICAL_VEHICLE_IDS)[number];
+
+const festive = (
+  id: (typeof FESTIVE_VEHICLE_IDS)[number],
+  kind: VehicleKind,
+  name: string,
+  price: number,
+  speed: number,
+  color: string,
+  badge: string,
+  description: string,
+): VehicleDef => ({
+  id,
+  kind,
+  name,
+  brand: 'Xưởng Ông Già Noel',
+  price,
+  speed,
+  color,
+  assetPath: `noel/${id}`,
+  description,
+  dimensions: { frameWidth: 48, frameHeight: 40, bodyWidth: 36, bodyHeight: 28, contactY: 37 },
+  mounting:
+    kind === 'car'
+      ? { seat: { x: 24, y: 18 }, hideAvatar: true }
+      : {
+          seat: { x: 24, y: 18 },
+          hideAvatar: false,
+          cropAvatar: { x: 0, y: 0, width: 32, height: 40 },
+          avatarOffsetY: -4,
+        },
+  lighting: { headlight: { dx: 20, dy: 18 }, taillight: { dx: 18, dy: 18 } },
+  showroomTheme: { accentColor: color, badge, spotlightIntensity: 1 },
+});
 
 export const VEHICLES: Record<string, VehicleDef> = {
   // === 1 BICYCLE ===
@@ -803,6 +839,48 @@ export const VEHICLES: Record<string, VehicleDef> = {
     },
   },
 
+  // === CHRISTMAS ===
+  sleigh_noel: festive(
+    'sleigh_noel',
+    'sleigh',
+    'Xe Trượt Tuần Lộc',
+    12500,
+    310,
+    '#c8202c',
+    'Đêm Giáng Sinh',
+    'Xe trượt đỏ viền vàng, hai tuần lộc kéo, một con mũi đỏ dẫn đường. Quà chất đầy sau lưng ghế.',
+  ),
+  truck_noel: festive(
+    'truck_noel',
+    'car',
+    'Bán Tải Chở Thông',
+    3200,
+    270,
+    '#d2232a',
+    'Đêm Giáng Sinh',
+    'Bán tải đỏ chở cây thông đã treo đèn và mấy hộp quà, vòng nguyệt quế gắn trước mũi xe.',
+  ),
+  train_noel: festive(
+    'train_noel',
+    'car',
+    'Tàu Hỏa Kẹo Gậy',
+    6800,
+    255,
+    '#e0483c',
+    'Đêm Giáng Sinh',
+    'Đầu tàu hơi nước chạy bon bon trên đường phố, kéo theo một toa quà và chuỗi đèn nháy.',
+  ),
+  bicycle_noel: festive(
+    'bicycle_noel',
+    'bicycle',
+    'Xe Đạp Giao Quà',
+    520,
+    200,
+    '#ef4444',
+    'Đêm Giáng Sinh',
+    'Khung sọc như kẹo gậy, giỏ trước chở quà, yên sau cũng chở quà.',
+  ),
+
   // === 2 BACKWARD COMPATIBILITY MODELS ===
   car_mercedes: {
     id: 'car_mercedes',
@@ -984,6 +1062,8 @@ export const SHOWROOM_PEDESTALS: readonly ShowroomPedestalDef[] = [
       'car_tesla_model_s',
       'car_vinfast_vf9',
       'car_bagac_led',
+      'truck_noel',
+      'train_noel',
     ] as const,
   },
   {
@@ -1013,6 +1093,8 @@ export const SHOWROOM_PEDESTALS: readonly ShowroomPedestalDef[] = [
       'bicycle_sky',
       'motorcycle_evo_xanh',
       'bicycle_martin_student',
+      'bicycle_noel',
+      'sleigh_noel',
     ] as const,
   },
 ];

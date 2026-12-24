@@ -1,44 +1,32 @@
 import {
+  accessoryLook,
+  isWearPlace,
+  PERSON_WEAR,
   personKey,
   personOf,
-  soldWear,
-  wearItemId,
   type Appearance,
-  type ClothingSlot,
 } from '@cozy/game-data';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Backpack, Plus, RotateCcw, Save, Scissors, Shirt, ShoppingBag, Smile } from 'lucide-react';
-import { useState } from 'react';
+import { Archive, RotateCcw, Save, Scissors, Shirt, ShoppingBag, Smile } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { AnimeClip } from '../../art/anime3d';
-import { itemIcon } from '../../art/items';
 import { carriedProps } from '../../art/person-prop-key';
 import { setLocalAppearance } from '../../game/scenes';
 import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/api';
+import { closetOf, isOn, type Draft } from '../../lib/closet';
 import { qk, useRefreshEconomy } from '../../lib/queries';
-import { useUi, type Panel as PanelName } from '../../lib/store';
-import {
-  PersonFaceTab,
-  PersonHairTab,
-  PersonTabs,
-  PersonWearTab,
-  PickCard,
-  type PersonTab,
-} from '../../ui/PersonEditor';
+import { useUi } from '../../lib/store';
+import { PersonFaceTab, PersonHairTab, PersonTabs, type PersonTab } from '../../ui/PersonEditor';
 import { PersonStage } from '../../ui/PersonStage';
 import { Button, ErrorState, LoadingState, toastError } from '../../ui/primitives';
+import { Closet } from './Closet';
+import { Outfits } from './Outfits';
 
-const CARRIED: [ClothingSlot, string, PanelName][] = [
-  ['hat', 'Mũ nón', 'shop-fashion'],
-  ['face', 'Kính & mặt', 'shop-fashion'],
-  ['sword', 'Kiếm', 'shop-swords'],
-  ['rod', 'Cần câu', 'shop-rods'],
-  ['back', 'Cánh & hào quang', 'shop-mystic'],
-];
 const TABS: PersonTab[] = [
+  { id: 'closet', label: 'Tủ đồ', icon: <Shirt size={15} aria-hidden="true" /> },
+  { id: 'outfits', label: 'Bộ đã cất', icon: <Archive size={15} aria-hidden="true" /> },
   { id: 'hair', label: 'Dáng & tóc', icon: <Scissors size={15} aria-hidden="true" /> },
   { id: 'face', label: 'Khuôn mặt', icon: <Smile size={15} aria-hidden="true" /> },
-  { id: 'wear', label: 'Quần áo', icon: <Shirt size={15} aria-hidden="true" /> },
-  { id: 'carry', label: 'Mang theo', icon: <Backpack size={15} aria-hidden="true" /> },
 ];
 const POSES: [AnimeClip, string][] = [
   ['idle', 'Đứng'],
@@ -47,27 +35,58 @@ const POSES: [AnimeClip, string][] = [
   ['ground', 'Ngồi'],
   ['cheer', 'Nhảy'],
 ];
+const FREE = PERSON_WEAR.filter((w) => !w.sold);
+const same = (a: readonly string[], b: readonly string[]) => [...a].sort().join() === [...b].sort().join();
 
-/** Wardrobe: the character is saved on demand, carried things change the moment they are picked. */
+/** Wardrobe: anything may be tried on in front of the mirror, and one button makes it so. */
 export function WardrobeTab({ me }: { me: Me }) {
   const qc = useQueryClient();
   const refresh = useRefreshEconomy();
-  const saved = personOf(me.appearance.person, me.id);
-  const [look, setLook] = useState(saved);
-  const [tab, setTab] = useState('hair');
+  const [tab, setTab] = useState('closet');
   const [clip, setClip] = useState<AnimeClip>('idle');
   const shop = useQuery({ queryKey: qk.shop, queryFn: () => api<ShopItem[]>('/shop'), staleTime: 30_000 });
-  // The face is looked at up close and standing still.
-  const near = tab === 'face';
-  const changed = personKey(look) !== personKey(saved);
-  const dirty = changed || !me.appearance.person;
-  /** What of this look still has to be bought. Anything may be tried on first. */
-  const missing = soldWear(look.wear).flatMap(
-    (id) => shop.data?.find((i) => i.id === wearItemId(id) && !i.owned) ?? [],
-  );
-  const bill = missing.reduce((sum, i) => sum + i.price, 0);
-  const priceOf = (id: string) => shop.data?.find((i) => i.id === wearItemId(id) && !i.owned)?.price ?? null;
+  const items = useMemo(() => closetOf(shop.data ?? [], FREE), [shop.data]);
 
+  const saved: Draft = useMemo(() => {
+    const on = (shop.data ?? []).filter((i) => i.equipped);
+    const at = (slot: string) => on.find((i) => i.slot === slot)?.id ?? null;
+    return {
+      look: personOf(me.appearance.person, me.id),
+      items: on.filter((i) => isWearPlace(i.slot)).map((i) => i.id),
+      sword: at('sword'),
+      rod: at('rod'),
+    };
+  }, [shop.data, me.appearance.person, me.id]);
+  /** What has been chosen since; null as long as nothing has. */
+  const [chosen, setChosen] = useState<Draft | null>(null);
+  const draft = chosen ?? saved;
+  const changed =
+    personKey(draft.look) !== personKey(saved.look) ||
+    !same(draft.items, saved.items) ||
+    draft.sword !== saved.sword ||
+    draft.rod !== saved.rod;
+  const dirty = changed || !me.appearance.person;
+
+  const missing = items.filter((i) => i.price !== null && isOn(i, draft));
+  const elsewhere = missing.filter((i) => i.only);
+  const bill = missing.reduce((sum, i) => sum + (i.only ? 0 : i.price!), 0);
+  /** The draft as the town would see it. */
+  const appearance: Appearance = useMemo(() => {
+    const worn = items.filter((i) => draft.items.includes(i.id));
+    return {
+      ...me.appearance,
+      ...accessoryLook(worn),
+      person: draft.look,
+      sword: draft.sword,
+      rod: draft.rod,
+    };
+  }, [items, draft, me.appearance]);
+
+  const settle = (a: Appearance) => {
+    setLocalAppearance(a);
+    qc.setQueryData(qk.me, (old: Me | undefined) => (old ? { ...old, appearance: a } : old));
+    void qc.invalidateQueries({ queryKey: qk.shop });
+  };
   const save = useMutation({
     mutationFn: async () => {
       for (const item of missing)
@@ -75,88 +94,37 @@ export function WardrobeTab({ me }: { me: Me }) {
           body: { itemId: item.id, quantity: 1 },
           idempotencyKey: newIdempotencyKey(),
         });
-      return api<Me>('/me/profile', {
+      const { look, items: worn, sword, rod } = draft;
+      const now = await api<Me>('/me/look', {
         method: 'PUT',
-        body: { appearance: { ...me.appearance, person: look }, statusText: me.statusText },
+        body: { person: look, items: worn, sword, rod },
       });
+      // The shop knows what is on; until it has answered, the choice stays as it is.
+      await qc.invalidateQueries({ queryKey: qk.shop });
+      return now;
     },
     onSuccess: (data) => {
       qc.setQueryData(qk.me, data);
       setLocalAppearance(data.appearance);
-      useUi.getState().toast({
-        kind: 'success',
-        title: 'Đã lưu nhân vật',
-        body: 'Mọi người trong phố thấy diện mạo mới của bạn ngay bây giờ.',
-      });
+      setChosen(null);
     },
     onError: (err) => toastError(err, 'Không thể lưu nhân vật'),
     // Something may have been bought even when saving failed.
     onSettled: () => refresh(),
   });
-  const carry = useMutation({
-    mutationFn: (v: { slot: ClothingSlot; itemId: string | null }) =>
-      api<{ appearance: Appearance }>('/inventory/equip', { body: v }),
-    onSuccess: (data) => {
-      setLocalAppearance(data.appearance);
-      qc.setQueryData(qk.me, (old: Me | undefined) => (old ? { ...old, appearance: data.appearance } : old));
-      refresh();
-    },
-    onError: (err) => toastError(err, 'Không thể thay đổi trang bị'),
-  });
-
-  const carried = shop.isPending ? (
-    <LoadingState rows={2} />
-  ) : shop.isError ? (
-    <ErrorState error={shop.error} onRetry={() => void shop.refetch()} />
-  ) : (
-    <div className="person-editor">
-      {CARRIED.map(([slot, label, where]) => {
-        const owned = shop.data.filter((i) => i.slot === slot && i.owned > 0);
-        return (
-          <section key={slot} role="group" aria-label={label}>
-            <h4>{label}</h4>
-            <div className="pick-grid">
-              <PickCard
-                name="Không"
-                picture={<Ban size={28} aria-hidden="true" />}
-                picked={!owned.some((i) => i.equipped)}
-                disabled={carry.isPending}
-                onPick={() => carry.mutate({ slot, itemId: null })}
-              />
-              {owned.map((item) => (
-                <PickCard
-                  key={item.id}
-                  name={item.name}
-                  picture={
-                    <img src={itemIcon(item.sprite, item.type, item.size, 3)} alt="" className="is-item" />
-                  }
-                  picked={item.equipped}
-                  disabled={carry.isPending}
-                  onPick={() => carry.mutate({ slot, itemId: item.equipped ? null : item.id })}
-                />
-              ))}
-              <PickCard
-                name="Mua thêm"
-                picture={<Plus size={28} aria-hidden="true" />}
-                picked={false}
-                onPick={() => useUi.getState().setPanel(where)}
-              />
-            </div>
-          </section>
-        );
-      })}
-    </div>
-  );
+  // The face is looked at up close and standing still.
+  const near = tab === 'face';
+  const setLook = (look: Draft['look']) => setChosen({ ...draft, look });
 
   return (
     <div className="person-room">
       <div className="person-side">
         <div className={near ? 'person-card is-near' : 'person-card'}>
           <PersonStage
-            look={look}
+            look={draft.look}
             clip={near ? 'idle' : clip}
             near={near}
-            things={near ? [] : carriedProps(me.appearance)}
+            things={near ? [] : carriedProps(appearance)}
             width={340}
             height={390}
           />
@@ -169,45 +137,71 @@ export function WardrobeTab({ me }: { me: Me }) {
           </div>
         </div>
         <div className="person-save">
-          {missing.length ? (
-            <Button
-              variant="primary"
-              disabled={bill > me.balances.coin}
-              loading={save.isPending}
-              title={missing.map((i) => i.name).join(', ')}
-              onClick={() => save.mutate()}
-            >
-              <ShoppingBag size={15} />{' '}
-              {bill > me.balances.coin
-                ? `Thiếu ${num(bill - me.balances.coin)} Xu`
-                : `Mua & lưu · ${num(bill)} Xu`}
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              disabled={!dirty}
-              loading={save.isPending}
-              onClick={() => save.mutate()}
-            >
-              <Save size={15} /> {dirty ? 'Lưu nhân vật' : 'Đã lưu'}
-            </Button>
-          )}
-          <Button variant="secondary" disabled={!changed || save.isPending} onClick={() => setLook(saved)}>
+          <Button
+            variant="primary"
+            disabled={!dirty || elsewhere.length > 0 || bill > me.balances.coin || shop.isPending}
+            loading={save.isPending}
+            title={missing.map((i) => i.name).join(', ')}
+            onClick={() =>
+              save.mutate(undefined, {
+                onSuccess: () =>
+                  useUi
+                    .getState()
+                    .toast({ kind: 'success', title: 'Đã lưu nhân vật', body: 'Cả phố thấy ngay.' }),
+              })
+            }
+          >
+            {bill > me.balances.coin ? (
+              <>
+                <ShoppingBag size={15} /> Thiếu {num(bill - me.balances.coin)} Xu
+              </>
+            ) : bill ? (
+              <>
+                <ShoppingBag size={15} /> Mua & lưu · {num(bill)} Xu
+              </>
+            ) : (
+              <>
+                <Save size={15} /> {dirty ? 'Lưu nhân vật' : 'Đã lưu'}
+              </>
+            )}
+          </Button>
+          <Button variant="secondary" disabled={!changed || save.isPending} onClick={() => setChosen(null)}>
             <RotateCcw size={14} /> Hoàn tác
           </Button>
+          {elsewhere.length ? (
+            <p role="status">
+              Đang thử{' '}
+              {elsewhere
+                .map((i) => `${i.name} (${i.only!.charAt(0).toLowerCase()}${i.only!.slice(1)})`)
+                .join(', ')}
+              . Bỏ ra thì mới lưu được.
+            </p>
+          ) : null}
         </div>
       </div>
       <div className="person-main">
         <PersonTabs tabs={TABS} tab={tab} onTab={setTab} />
         <div role="tabpanel" id="person-tab-panel" aria-labelledby={`person-tab-${tab}`}>
           {tab === 'hair' ? (
-            <PersonHairTab look={look} onChange={setLook} />
+            <PersonHairTab look={draft.look} onChange={setLook} />
           ) : tab === 'face' ? (
-            <PersonFaceTab look={look} onChange={setLook} />
-          ) : tab === 'wear' ? (
-            <PersonWearTab look={look} onChange={setLook} price={priceOf} />
+            <PersonFaceTab look={draft.look} onChange={setLook} />
+          ) : shop.isPending ? (
+            <LoadingState rows={3} />
+          ) : shop.isError ? (
+            <ErrorState error={shop.error} onRetry={() => void shop.refetch()} />
+          ) : tab === 'closet' ? (
+            <Closet items={items} draft={draft} onDraft={setChosen} />
           ) : (
-            carried
+            <Outfits
+              items={items}
+              ready={missing.length === 0}
+              beforeKeep={async () => (dirty ? save.mutateAsync() : undefined)}
+              onWorn={(a) => {
+                setChosen(null);
+                settle(a);
+              }}
+            />
           )}
         </div>
       </div>

@@ -1,4 +1,11 @@
-import { onRoad, personOf, TOWN_ROADS, type Appearance, type ClothingSlot } from '@cozy/game-data';
+import {
+  onRoad,
+  personOf,
+  TOWN_ROADS,
+  WEAR_PLACES,
+  type Appearance,
+  type ClothingSlot,
+} from '@cozy/game-data';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, ChevronLeft, ChevronRight, FlaskConical, X } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -21,11 +28,9 @@ const TABS = [
   ['act', 'Động tác'],
 ] as const;
 const HAND: [ClothingSlot, string][] = [
-  ['sword', 'Kiếm'],
+  ['sword', 'Vũ khí'],
   ['rod', 'Cần câu'],
-  ['back', 'Cánh, hào quang'],
-  ['hat', 'Mũ nón'],
-  ['face', 'Kính & mặt'],
+  ...(Object.entries(WEAR_PLACES) as [ClothingSlot, string][]),
 ];
 const EMOTES = [
   ['wave', 'Vẫy tay'],

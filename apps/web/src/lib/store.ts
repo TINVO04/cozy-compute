@@ -46,7 +46,6 @@ export type Panel =
   | 'shop-mystic'
   | 'shop-furniture'
   | 'shop-rods'
-  | 'shop-swords'
   | 'wardrobe'
   | 'backpack'
   | 'tackle'

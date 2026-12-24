@@ -18,6 +18,7 @@ import {
   poopChannelProgress,
   type PoopInterruptReason,
   type ActiveTractorTier,
+  facingAngle,
   normalizeSwordId,
   isAnglerPose,
   isPersonAct,
@@ -25,6 +26,7 @@ import {
   personOf,
   SECRET_COOLDOWN_MS,
   SWORD_ACTS,
+  swordHit,
   swordStyle,
   type Appearance,
   type MoveInput,
@@ -40,6 +42,7 @@ import { getStateCallbacks, type Room } from 'colyseus.js';
 import Phaser from 'phaser';
 import { spawnFootstepDust, spawnWaterWake } from './atmosphere';
 
+import { ensureRideTexture, RIDE_DOTS, rideOf, rideSheet, type Ride } from '../art/rides';
 import { ensureVehicleTexture } from '../art/vehicle';
 import { riderSeat, RIDER_SCALE } from '../art/rider';
 import { ensureSoiledStainTexture } from '../art/poop';
@@ -63,7 +66,7 @@ import { VehicleLights } from './vehicle-lights';
 import { ensureWingTexture, WING_FLAP_CONFIG } from '../art/wing-textures';
 import { projectBodyPoint, ringPoint, type BodyPoint } from '../art/body-space';
 import { ensureFireflyTexture, ensureOrbTexture, ORB_TEXTURE_SCALE } from '../art/orb-texture';
-import { propKey, wornProps, type PersonProp } from '../art/person-prop-key';
+import { auraOf, propKey, wornProps, type PersonProp } from '../art/person-prop-key';
 import {
   AHEAD_OF_TIME,
   BLOWS,
@@ -78,6 +81,7 @@ import {
   type Sheet,
 } from '../art/person-sheet';
 import { createNameTag } from './name-tag';
+import { flyShot } from './shots';
 import { SWORD_ELEMENT, SwordFx } from './sword-fx';
 import { play } from '../lib/sound';
 import { PRESTIGE_WORLD_AURA, getHighestPrestigeTier } from '../art/prestige';
@@ -451,6 +455,9 @@ export class Avatar {
   private lastSkippedReceivedAt = 0;
   vehicle = '';
   vehicleSprite: Phaser.GameObjects.Image | null = null;
+  private vehicleFront: Phaser.GameObjects.Image | null = null;
+  /** The finely drawn vehicle its picture is set up for; null for the older ones. */
+  private rideShown: Ride | null = null;
   private ridingTwoWheeler = false;
   /** Ground speed last reported by the server; decides between a walk and a run. */
   speed: number = PLAYER_SPEED;
@@ -469,7 +476,7 @@ export class Avatar {
   /** A press after this starts the chain over. */
   private chainUntil = 0;
   /** The blow being struck, or null. */
-  private swordFx: SwordFx | null = null;
+  private swordFx: SwordFx[] = [];
   /** How dark it is, for effects that shine. */
   private night = 0;
   private action: {
@@ -1333,10 +1340,9 @@ export class Avatar {
 
     if (!this.backGlowContainer) return;
     const def = vehicleById(this.vehicle);
-    const kind = def?.kind;
     const driving =
       Boolean(this.vehicle) && (this.scene.scene.key === 'town' || this.scene.scene.key === 'farm');
-    const riding = driving && (kind === 'bicycle' || kind === 'motorcycle');
+    const riding = driving && def?.mounting.hideAvatar === false;
 
     const relX = riding ? (isLeft ? 9 : isRight ? -9 : 0) : isLeft ? 10 : isRight ? -10 : 0;
     const relY = riding ? this.riderFxY() : this.sprite ? this.sprite.y + 4 : this.baseSpriteY + 4;
@@ -1500,9 +1506,9 @@ export class Avatar {
   updateEquippedBackEffect() {
     this.clearBackEffects();
     const rawBack = this.appearance.back;
-    const rawFace = this.appearance.face;
     const backKind = rawBack ? rawBack.split(':')[0] : null;
-    const faceKind = rawFace ? rawFace.split(':')[0] : null;
+    // Wings and an aura are worn in different places, so there may be both.
+    const auraKind = auraOf(this.appearance);
 
     const isWing =
       backKind === 'wings_angel' ||
@@ -1511,12 +1517,12 @@ export class Avatar {
       backKind === 'wings_demon';
     this.hasWings = Boolean(isWing);
 
-    const hasBackEffect = isWing || backKind === 'sparkle_aura' || backKind === 'magic_orb';
+    const hasBackEffect = isWing || auraKind !== null;
     // Any top-tier (Legendary/Defiant/Sovereign) piece the character wears radiates in the world:
     // a crown, wings, an Abyssal rod, a Frost sword… The material palette follows the tier.
     const charPrestigeTier = getHighestPrestigeTier(this.appearance);
     const hasPrestigeAura = charPrestigeTier !== null;
-    const hasFaceEffect = faceKind === 'starlight_pin';
+    const hasFaceEffect = Boolean(this.appearance.extras?.some((id) => id.startsWith('starlight_pin')));
 
     if (!hasBackEffect && !hasPrestigeAura && !hasFaceEffect) return;
 
@@ -1710,7 +1716,8 @@ export class Avatar {
       addSparkleStar(wingTip(26, -14), 0xc084fc, 4.6, 200);
       addSparkleStar(wingTip(-28, 8), 0xef4444, 4.2, 400);
       addSparkleStar(wingTip(28, 8), 0xef4444, 4.2, 600);
-    } else if (backKind === 'sparkle_aura') {
+    }
+    if (auraKind === 'sparkle_aura') {
       // ✨ Sparkle Aura: Pure twinkling stars cluster & drifting starlight dust
       addAscendingMotes(this.backGlowContainer, [0xffffff, 0xfde047, 0x38bdf8], 6, 22, 28);
 
@@ -1727,7 +1734,31 @@ export class Avatar {
         const angle = (i / stars.length) * Math.PI * 2 + 0.5;
         addSparkleStar((t) => ringPoint(23, angle + t * 0.0005, st.y), st.c, st.s, i * 220, 650);
       });
-    } else if (backKind === 'magic_orb') {
+    } else if (auraKind === 'snowfall') {
+      // A small cloud of one's own, and what falls out of it.
+      const cloud = this.scene.add.graphics();
+      for (const [x, y, w, h, c] of [
+        [0, 1, 34, 11, 0x9fb6cf],
+        [-9, -2, 17, 11, 0xdbe7f3],
+        [8, -3, 20, 13, 0xeef5fc],
+        [0, -5, 16, 12, 0xffffff],
+      ] as const)
+        cloud.fillStyle(c, 0.94).fillEllipse(x, y, w, h);
+      this.attachBodyFx(cloud, (t) => ({ side: Math.sin(t * 0.0009) * 2, front: 1, y: crownY - 17 }));
+      for (let i = 0; i < (reducedMotion ? 4 : 11); i++) {
+        const flake = this.scene.add.graphics();
+        flake.fillStyle(0xffffff, 0.95).fillRect(-1, -1, i % 3 ? 2 : 3, i % 3 ? 2 : 3);
+        const from = (i * 0.381) % 1;
+        this.attachBodyFx(flake, (t) => {
+          const fall = reducedMotion ? from : (t * 0.00028 + from) % 1;
+          return {
+            side: ((i * 37) % 30) - 15 + Math.sin(t * 0.002 + i * 2) * 3,
+            front: ((i * 23) % 22) - 11,
+            y: crownY - 10 + fall * (40 - crownY),
+          };
+        });
+      }
+    } else if (auraKind === 'magic_orb') {
       // 🔮 Magic Orb: hovers behind the right shoulder; fireflies circle the whole body.
       const orb = this.scene.add.image(0, 0, ensureOrbTexture(this.scene)).setScale(1 / ORB_TEXTURE_SCALE);
       this.attachBodyFx(orb, (t) => ({ side: 19, front: -13, y: -16 + Math.sin(t * 0.0026) * 2.5 }));
@@ -1842,6 +1873,9 @@ export class Avatar {
   }
 
   setAppearance(a: Appearance) {
+    // The picture of a vehicle is fetched before anybody gets on, or the first ride would start on thin air.
+    if (a.vehicle && a.vehicle !== this.appearance.vehicle && rideOf(a.vehicle))
+      void rideSheet(a.vehicle).catch(() => undefined);
     if (a.sword !== this.appearance.sword) this.blowsAskedAt = 0;
     const wasFishing = this.isFishing;
     if (a.isFishing !== undefined) {
@@ -2143,9 +2177,14 @@ export class Avatar {
     if (!this.striking) return;
     this.action = null;
     this.combo.reset();
-    this.swordFx?.destroy();
-    this.swordFx = null;
+    this.dropFx();
     this.updateAnim(true);
+  }
+
+  /** Ends what the last blow left in the air, but for what stays about its master. */
+  private dropFx(all = false): void {
+    for (const fx of this.swordFx) if (all || !fx.lasting) fx.destroy();
+    this.swordFx = all ? [] : this.swordFx.filter((fx) => fx.lasting);
   }
 
   /** The blow that is due now: one kept from an earlier press, or the chain going on while the key is held. */
@@ -2187,10 +2226,11 @@ export class Avatar {
     });
     this.chainUntil = now + long + CHAIN_GRACE_MS;
     blow.then?.();
+    this.letFly(blow.act, blow.id);
     const element = SWORD_ELEMENT[normalizeSwordId(this.appearance.sword)];
     if (!element || !isSwordAct(blow.act) || !this.sheet || this.lodTier === 'offscreen') return;
-    this.swordFx?.destroy();
-    this.swordFx = new SwordFx(
+    this.dropFx(blow.act === 'khi5');
+    const fx = new SwordFx(
       this.scene,
       element,
       blow.act,
@@ -2200,6 +2240,7 @@ export class Avatar {
         long,
         at: BLOWS[blow.act].at,
         link: link / long,
+        other: { tips: this.sheet.offTips[this.dir] ?? [], roots: this.sheet.offRoots[this.dir] ?? [] },
       },
       now,
       this.dir,
@@ -2209,6 +2250,27 @@ export class Avatar {
       }),
       this.night,
     );
+    this.swordFx.push(fx);
+  }
+
+  /** Arrows and bolts of light. In the cave the room says where they go, since there they hurt. */
+  private letFly(act: PersonAct, id: number): void {
+    const weapon = normalizeSwordId(this.appearance.sword);
+    const hit = this.appearance.sword ? swordHit(weapon, act) : null;
+    if (!hit?.flies || this.scene.scene.key === 'cave' || this.lodTier === 'offscreen') return;
+    const dir = this.dir;
+    this.scene.time.delayedCall(hit.lands[0]!, () => {
+      if (this.action?.id !== id || !this.container.active) return;
+      flyShot(this.scene, {
+        weapon,
+        x: this.container.x,
+        y: this.container.y,
+        angle: facingAngle(dir),
+        speed: hit.flies!,
+        far: hit.reach * 0.7,
+        heavy: hit.kind === 'heavy',
+      });
+    });
   }
 
   setFishingPhase(phase: FishingPhase, force = false) {
@@ -2608,7 +2670,7 @@ export class Avatar {
     this.night = lampBrightness;
     this.readyBlows(time);
     this.blowSeen(time);
-    if (this.swordFx && !this.swordFx.update(time)) this.swordFx = null;
+    if (this.swordFx.length) this.swordFx = this.swordFx.filter((fx) => fx.update(time));
     if (this.action) {
       this.action.over = time >= this.action.link;
       // Walking off cuts the way back to the guard short.
@@ -2646,8 +2708,7 @@ export class Avatar {
       );
     }
     const def = this.vehicle ? vehicleById(this.vehicle) : undefined;
-    const kind = def?.kind;
-    const riding = driving && (kind === 'bicycle' || kind === 'motorcycle');
+    const riding = driving && def?.mounting.hideAvatar === false;
     if (riding !== this.ridingTwoWheeler) {
       this.ridingTwoWheeler = riding;
       if (this.sheet) this.sprite.setScale((riding ? RIDER_SCALE : 1) / this.sheet.res);
@@ -2738,9 +2799,26 @@ export class Avatar {
         this.container.addAt(this.vehicleSprite, 1);
       }
       if (this.vehicleSprite.texture?.key !== key) this.vehicleSprite.setTexture(key);
+      const ride = rideOf(this.vehicle);
+      if (ride !== this.rideShown) {
+        this.rideShown = ride;
+        this.vehicleSprite.setScale(ride ? 1 / RIDE_DOTS : 1).setY(ride ? -ride.ground : VEHICLE_Y);
+      }
       if (this.vehicleSprite.visible !== true) this.vehicleSprite.setVisible(true);
+      if (ride?.seat) {
+        // What lies before the rider goes over their legs.
+        const front = ensureRideTexture(this.scene, this.vehicle, this.dir, frame, true);
+        if (!this.vehicleFront) {
+          this.vehicleFront = this.scene.add.image(0, 0, front).setScale(1 / RIDE_DOTS);
+          this.container.add(this.vehicleFront);
+        }
+        if (this.vehicleFront.texture?.key !== front) this.vehicleFront.setTexture(front);
+        this.vehicleFront.setY(-ride.ground).setVisible(true);
+        this.container.moveAbove(this.vehicleFront, this.sprite);
+      } else this.vehicleFront?.setVisible(false);
     } else if (this.vehicleSprite?.visible) {
       this.vehicleSprite.setVisible(false);
+      this.vehicleFront?.setVisible(false);
     }
     if (drivingTractor) {
       this.shadow?.setScale?.(1.35, 1.15);
@@ -2940,8 +3018,7 @@ export class Avatar {
   }
 
   destroy() {
-    this.swordFx?.destroy();
-    this.swordFx = null;
+    this.dropFx(true);
     this.vehicleLights?.destroy();
     this.tractorHeadlight?.destroy();
     this.tractorHeadlight = null;
@@ -3628,8 +3705,8 @@ export class PlayerLayer {
       if (!technique)
         return toast({
           kind: 'info',
-          title: 'Kiếm này chưa có bí kíp',
-          body: 'Chỉ Xích Hỏa Thần Kiếm và Hàn Băng Thần Kiếm mới truyền bí kíp.',
+          title: 'Vũ khí này chưa có bí kíp',
+          body: 'Chỉ thần binh từ bậc Nghịch Thiên trở lên mới truyền bí kíp.',
         });
       if (Date.now() < secretReadyAt) return;
       const act = av.secretBlow(now);

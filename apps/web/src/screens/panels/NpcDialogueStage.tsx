@@ -230,7 +230,7 @@ export function NpcDialogueStage({ me }: { me: Me }) {
       case 'farm-market':
         return <FarmFloatingMarketPanel me={me} embedded onClose={closeNpcDialogue} />;
       case 'cave-shop':
-        return <CaveShop initialTab={caveShopTab} embedded onClose={closeNpcDialogue} />;
+        return <CaveShop initialTab={caveShopTab} onClose={closeNpcDialogue} />;
       default:
         return null;
     }

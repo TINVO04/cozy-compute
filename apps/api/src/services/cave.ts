@@ -2,6 +2,7 @@ import {
   CAVE_MAX_FLOOR,
   CAVE_POTION,
   CAVE_RESOURCES,
+  CAVE_SWORD_LADDER,
   CAVE_WEAPONS,
   caveSaleValue,
   emptyCaveResources,
@@ -11,7 +12,7 @@ import {
   type CaveWeapon,
 } from '@cozy/game-data';
 import type { AppContext } from '../context.js';
-import { withTx } from '../db.js';
+import { withTx, type Queryable } from '../db.js';
 import { badRequest } from '../errors.js';
 import { postLedger } from '../ledger.js';
 import { resolvedAppearance } from './players.js';
@@ -39,6 +40,21 @@ interface CaveAccountRow {
 
 export type CaveTransactionResult = CaveAccount & { coinDelta?: number };
 
+/**
+ * The weapons somebody has: the bamboo sword, what is in the bag, and of the six swords every one below the best. The rest
+ * make no ladder; a bow says nothing about owning a spear.
+ */
+async function armsOf(tx: Queryable, userId: string, inHand: CaveWeapon): Promise<CaveWeapon[]> {
+  const bag = await tx.query<{ item_id: string }>(
+    `SELECT item_id FROM inventory_items WHERE user_id = $1 AND quantity > 0 AND item_id = ANY($2)`,
+    [userId, CAVE_WEAPONS.map((w) => w.swordItemId)],
+  );
+  const bought = new Set(bag.rows.map((r) => r.item_id));
+  const has = CAVE_WEAPONS.map((w, i) => i === 0 || w.id === inHand || bought.has(w.swordItemId));
+  const best = has.slice(0, CAVE_SWORD_LADDER).lastIndexOf(true);
+  return CAVE_WEAPONS.filter((_, i) => has[i] || i <= best).map((w) => w.id);
+}
+
 /** Called only by the trusted simulation, never by a browser. Inventory and ledger commit together. */
 export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Promise<CaveTransactionResult> {
   return withTx(ctx.db, async (tx) => {
@@ -63,6 +79,7 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
       potions: row.potions,
       highestFloor: row.highest_floor,
     };
+    const arms = await armsOf(tx, b.userId, account.weapon);
 
     // Keep Cave weapon synced with any sword bought/equipped in Town Sword Shop or Backpack
     const equippedSwordRes = await tx.query<{ item_id: string }>(
@@ -89,21 +106,15 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
       let boughtSwordItemId: string | null = null;
 
       if (b.action === 'buy') {
-        const index = CAVE_WEAPONS.findIndex((w) => w.id === b.item);
-        if (index < 0) throw badRequest('weapon_invalid', 'Vũ khí không hợp lệ.');
-        const weapon = CAVE_WEAPONS[index]!;
-        const ownedSwordRes = await tx.query<{ item_id: string }>(
-          'SELECT item_id FROM inventory_items WHERE user_id = $1 AND item_id = $2 AND quantity > 0',
-          [b.userId, weapon.swordItemId],
-        );
-        const alreadyOwnsInInventory = Boolean(ownedSwordRes.rowCount);
-        const alreadyTierOwned = index <= CAVE_WEAPONS.findIndex((w) => w.id === account.weapon);
+        const weapon = CAVE_WEAPONS.find((w) => w.id === b.item);
+        if (!weapon) throw badRequest('weapon_invalid', 'Vũ khí không hợp lệ.');
         if (weapon.id === account.weapon) {
           throw badRequest('weapon_owned', 'Bạn đang trang bị vũ khí này rồi.');
         }
-        // Allow free re-equipping of already owned swords (bought in Town or lower tier); charge only for new swords
-        if (!alreadyOwnsInInventory && !alreadyTierOwned) {
+        // What is owned is taken up for nothing.
+        if (!arms.includes(weapon.id)) {
           amount = -weapon.price;
+          arms.push(weapon.id);
         }
         account.weapon = weapon.id;
         boughtSwordItemId = weapon.swordItemId;
@@ -212,6 +223,6 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
       const appearance = await resolvedAppearance(tx, b.userId);
       await ctx.redis.publish('player:appearance', JSON.stringify({ userId: b.userId, appearance }));
     }
-    return { ...account, coinDelta };
+    return { ...account, arms, coinDelta };
   });
 }

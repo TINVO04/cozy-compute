@@ -1,9 +1,10 @@
-import { vehicleById } from '@cozy/game-data';
+import { vehicleById, type VehicleKind } from '@cozy/game-data';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Car } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { net } from '../../game/net';
 import { setLocalAppearance } from '../../game/scenes';
+import { rideOf, ridePicture } from '../../art/rides';
 import { vehicleCanvas } from '../../art/vehicle';
 import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/api';
 import { qk, useRefreshEconomy } from '../../lib/queries';
@@ -57,6 +58,12 @@ const VEHICLE_CATEGORIES: Record<string, 'supercars' | 'luxury_muscle' | 'superb
     bicycle_sky: 'heritage_bicycle',
   };
 
+const KINDS: Record<VehicleKind, string> = {
+  bicycle: 'Xe đạp',
+  motorcycle: 'Mô tô / Xe máy',
+  car: 'Ô tô',
+  sleigh: 'Xe tuần lộc kéo',
+};
 const ROTATION_ORDER = [0, 2, 3, 1] as const;
 const DIR_LABELS: Record<number, string> = {
   0: 'Mặt trước',
@@ -67,7 +74,13 @@ const DIR_LABELS: Record<number, string> = {
 
 function VehiclePreview({ id, compact = false }: { id: string; compact?: boolean }) {
   const [dir, setDir] = useState<number>(2);
-  const src = useMemo(() => vehicleCanvas(id, dir).toDataURL(), [id, dir]);
+  const [, redraw] = useState(0);
+  // The finer pictures come over the network, the older ones are there at once.
+  const canvas = useMemo<HTMLCanvasElement>(
+    () => (rideOf(id) ? ridePicture(id, dir, 0, false, () => redraw((n) => n + 1)) : vehicleCanvas(id, dir)),
+    [id, dir],
+  );
+  const src = canvas.toDataURL();
 
   const rotate = (delta: 1 | -1) => {
     setDir((cur) => {
@@ -351,13 +364,7 @@ export function VehicleShopPanel({
                     {item.owned ? 'Đã sở hữu · có thể chọn lái bất cứ lúc nào.' : item.description}
                   </p>
                   <div className="sdv-tags">
-                    <span className="sdv-tag is-neutral">
-                      {config?.kind === 'bicycle'
-                        ? 'Xe đạp thể thao'
-                        : config?.kind === 'motorcycle'
-                          ? 'Mô tô / Xe máy'
-                          : 'Siêu xe / Ô tô'}
-                    </span>
+                    <span className="sdv-tag is-neutral">{KINDS[config?.kind ?? 'car']}</span>
                     <span className="sdv-tag is-sky">
                       Tốc độ {config?.speed} px/s (×{((config?.speed ?? 150) / 150).toFixed(1)})
                     </span>
@@ -547,11 +554,7 @@ export function VehicleShopPanel({
 
                       <div className="vshop-specs">
                         <span className="pill" style={{ fontSize: 11 }}>
-                          {config?.kind === 'bicycle'
-                            ? 'Xe đạp thể thao'
-                            : config?.kind === 'motorcycle'
-                              ? 'Mô tô / Xe máy'
-                              : 'Siêu xe / Ô tô'}
+                          {KINDS[config?.kind ?? 'car']}
                         </span>
                         <span className="pill pill-info" style={{ fontSize: 11 }}>
                           Tốc độ {config?.speed} px/s (×{((config?.speed ?? 150) / 150).toFixed(1)})

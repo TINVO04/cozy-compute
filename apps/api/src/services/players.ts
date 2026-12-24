@@ -8,6 +8,7 @@ import {
   soldWear,
   STARTER_ITEMS,
   wearItemId,
+  accessoryLook,
   type Appearance,
   type PersonLook,
 } from '@cozy/game-data';
@@ -137,6 +138,7 @@ export async function resolvedAppearance(q: Queryable, userId: string): Promise<
     top: null,
     face: null,
     back: null,
+    extras: [],
     rod: null,
     sword: null,
     boat: null,
@@ -144,9 +146,10 @@ export async function resolvedAppearance(q: Queryable, userId: string): Promise<
     heldFish,
     isFishing: false,
   };
+  Object.assign(out, accessoryLook(r.rows));
   for (const row of r.rows) {
-    if (row.slot === 'hat' || row.slot === 'top' || row.slot === 'face' || row.slot === 'back') {
-      out[row.slot] = row.sprite;
+    if (row.slot === 'top') {
+      out.top = row.sprite;
     } else if (row.slot === 'rod') {
       out.rod = row.item_id ?? (row.sprite ? normalizeRodId(row.sprite) : null);
     } else if (row.slot === 'sword') {

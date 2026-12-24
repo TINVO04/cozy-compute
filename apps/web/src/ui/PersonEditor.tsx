@@ -46,6 +46,8 @@ export function PickCard({
   note,
   picked,
   disabled,
+  className = '',
+  title,
   onPick,
 }: {
   picture: ReactNode;
@@ -54,10 +56,19 @@ export function PickCard({
   note?: ReactNode;
   picked: boolean;
   disabled?: boolean;
+  className?: string;
+  title?: string;
   onPick: () => void;
 }) {
   return (
-    <button type="button" className="pick-card" aria-pressed={picked} disabled={disabled} onClick={onPick}>
+    <button
+      type="button"
+      className={`pick-card ${className}`}
+      title={title}
+      aria-pressed={picked}
+      disabled={disabled}
+      onClick={onPick}
+    >
       <span className="pick-picture">{picture}</span>
       <span className="pick-name">{name}</span>
       {note ? <span className="pick-note tabular">{note}</span> : null}

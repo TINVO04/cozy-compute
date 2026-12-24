@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pole, solid } from './blades';
+import { buildWearable, wearablePlace } from './wearables';
 
 /**
  * Hats and things for the face. A hat is made for a round head of its own: the brim lies at y = 0, the hair reaches
@@ -49,8 +50,9 @@ const around = (n: number, r: number, y: number, make: (i: number) => THREE.Obje
     const a = (i / n) * Math.PI * 2;
     return put(make(i), Math.sin(a) * r, y, Math.cos(a) * r);
   });
+/** Below zero it is darker instead. */
 const lighter = (color: string, by: number) =>
-  `#${new THREE.Color(color).lerp(new THREE.Color('#ffffff'), by).getHexString()}`;
+  `#${new THREE.Color(color).lerp(new THREE.Color(by < 0 ? '#000000' : '#ffffff'), Math.abs(by)).getHexString()}`;
 const GOLD = '#f2c14e';
 
 const HATS: Record<string, Make> = {
@@ -162,6 +164,165 @@ const HATS: Record<string, Make> = {
       put(ball(0.2, solid('#f28bb0', 0.1), [1.2, 0.8, 0.5]), 0.2, 0.72, 1.02),
     ];
   },
+  fedora: (c) => {
+    const felt = solid(c);
+    const brim = put(new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.62, 0.09, 32), felt), 0, 0.14);
+    const crown = put(ball(1.06, felt, [1, 0.98, 1]), 0, 0.2);
+    // The pinch in front.
+    const dent = put(ball(0.4, solid(lighter(c, -0.14)), [0.5, 0.5, 1.5]), 0, 1.14, 0.1);
+    return [brim, crown, dent, band(1.09, 0.24, 0.2, solid('#1d1a1a'))];
+  },
+  tricorne: (c) => {
+    const felt = solid(c);
+    const gold = solid(GOLD, 0.15);
+    const flaps = [0, 1, 2].flatMap((i) => {
+      const a = (i / 3) * Math.PI * 2 + Math.PI;
+      const flap = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.75, 1.3, 0.62, 16, 1, true, -0.92, 1.84),
+        felt,
+      );
+      const edge = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.77, 1.75, 0.09, 16, 1, true, -0.92, 1.84),
+        gold,
+      );
+      const g = new THREE.Group();
+      g.rotation.y = a;
+      g.add(put(flap, 0, 0.42, -0.24), put(edge, 0, 0.75, -0.24));
+      return [g];
+    });
+    const plume = put(new THREE.Group(), 0.95, 0.75, -0.2);
+    plume.add(put(ball(0.2, solid('#fdf8f0', 0.1), [0.55, 2.7, 1]), 0, 0.4));
+    plume.rotation.z = -0.5;
+    return [dome(1.08, felt), ...flaps, plume];
+  },
+  bunny_ears: (c) => {
+    const ear = (side: number) => {
+      const g = put(new THREE.Group(), side * 0.42, 0.9, 0);
+      const inner = put(ball(0.2, solid('#f7b6c8', 0.1), [0.62, 2.6, 0.4]), 0, 0.72, 0.09);
+      g.add(put(ball(0.24, solid(c, 0.08), [0.85, 3.1, 0.5]), 0, 0.7), inner);
+      if (side < 0) {
+        // One of them has had enough and hangs over.
+        const bent = put(new THREE.Group(), 0, 1.1);
+        bent.add(put(ball(0.22, solid(c, 0.08), [0.85, 2, 0.5]), 0, 0.3));
+        bent.rotation.z = 2.1;
+        g.add(bent);
+      }
+      g.rotation.z = side * -0.16;
+      return g;
+    };
+    return [
+      new THREE.Mesh(new THREE.TorusGeometry(1.07, 0.07, 8, 28, Math.PI), solid('#f7b6c8', 0.1)),
+      ear(1),
+      ear(-1),
+    ];
+  },
+  sport_band: (c) => [band(1.1, 0.3, 0.06, solid(c)), band(1.105, 0.08, 0.17, solid('#ffffff', 0.1))],
+  santa: (c) => {
+    const cloth = solid(c, 0.05);
+    const fur = solid('#fffaf2', 0.15);
+    const flop = put(new THREE.Group(), 0.1, 1.05, -0.05);
+    flop.add(pole(0.62, 0.34, 0.66, -0.05, cloth, 18));
+    const end = put(new THREE.Group(), 0, 0.58);
+    end.add(pole(0.36, 0.12, 0.85, 0, cloth, 16), put(ball(0.29, fur), 0, 0.95));
+    end.rotation.z = -1.35;
+    flop.add(end, put(ball(0.36, cloth), 0, 0.58));
+    flop.rotation.z = -0.55;
+    return [
+      dome(1.08, cloth),
+      put(ball(0.86, cloth), 0.02, 0.62, -0.03),
+      flop,
+      put(ring(1.07, 0.21, fur), 0, 0.12),
+    ];
+  },
+  elf: (c) => {
+    const cloth = solid(c, 0.05);
+    const red = solid('#d2232a', 0.05);
+    const tip = put(new THREE.Group(), 0, 1.1, 0);
+    tip.add(pole(0.5, 0.06, 0.95, 0, cloth, 16), put(ball(0.17, solid(GOLD, 0.3)), 0, 1.02));
+    tip.rotation.set(-0.3, 0, 0.5);
+    // A brim of points, like leaves folded up.
+    const points = around(8, 1.1, 0.24, (i) => {
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.62, 4), red);
+      leaf.scale.z = 0.35;
+      leaf.rotation.set(0.22, (i / 8) * Math.PI * 2, 0, 'YXZ');
+      return leaf;
+    });
+    return [pole(1.08, 0.5, 1.05, 0.1, cloth, 22), put(ball(0.52, cloth), 0, 1.1), tip, ...points];
+  },
+  antlers: (c) => {
+    const horn = solid(c);
+    const side = (k: number) => {
+      const g = put(new THREE.Group(), k * 0.5, 0.88, 0);
+      g.add(pole(0.12, 0.085, 0.95, 0, horn, 8));
+      for (const [y, long, turn] of [
+        [0.4, 0.42, 1.0],
+        [0.68, 0.5, -0.85],
+        [0.9, 0.46, 0.55],
+      ] as const) {
+        const arm = put(new THREE.Group(), 0, y);
+        arm.add(pole(0.085, 0.045, long, 0, horn, 8), put(ball(0.06, horn), 0, long));
+        arm.rotation.z = -k * turn;
+        g.add(arm);
+      }
+      g.rotation.z = -k * 0.42;
+      return g;
+    };
+    return [
+      new THREE.Mesh(new THREE.TorusGeometry(1.07, 0.075, 8, 28, Math.PI), solid('#b3262e', 0.05)),
+      side(1),
+      side(-1),
+      put(ball(0.13, solid(GOLD, 0.3)), 0.82, 0.62, 0.24),
+      put(ball(0.13, solid(GOLD, 0.3)), -0.82, 0.62, 0.24),
+    ];
+  },
+  hair_bow: (c) => {
+    const silk = solid(c, 0.08);
+    const g = put(new THREE.Group(), -0.66, 0.82, 0.42);
+    for (const k of [1, -1]) {
+      const loop = put(ball(0.3, silk, [1.15, 0.8, 0.45]), k * 0.32, 0.04);
+      loop.rotation.z = k * 0.35;
+      const end = put(ball(0.2, solid(lighter(c, -0.12), 0.05), [0.5, 1.4, 0.3]), k * 0.16, -0.3);
+      end.rotation.z = k * 0.4;
+      g.add(loop, end);
+    }
+    g.add(put(ball(0.14, solid(lighter(c, 0.25), 0.1)), 0, 0.03, 0.06));
+    g.rotation.set(-0.3, -0.75, 0.35);
+    return [g];
+  },
+  frangipani: (c) => {
+    const g = put(new THREE.Group(), 0.8, 0.42, 0.62);
+    for (let i = 0; i < 5; i++) {
+      const petal = new THREE.Group();
+      petal.add(put(ball(0.19, solid(c, 0.15), [0.72, 1.25, 0.3]), 0, 0.22));
+      petal.rotation.z = (i / 5) * Math.PI * 2;
+      g.add(petal);
+    }
+    g.add(put(ball(0.13, solid('#f7b733', 0.25)), 0, 0, 0.05));
+    g.rotation.set(-0.15, 0.85, 0);
+    return [g];
+  },
+  hair_clips: (c) =>
+    [c, '#f472b6', '#fde047'].map((hue, i) => {
+      const clip = put(box(0.46, 0.09, 0.09, solid(hue, 0.2)), 0.83, 0.5 - i * 0.17, 0.62 + i * 0.02);
+      clip.rotation.set(0, 0.92, 0.12 * (i - 1));
+      return clip;
+    }),
+  holly: (c) => {
+    const g = put(new THREE.Group(), -0.72, 0.68, 0.55);
+    for (const k of [1, -1]) {
+      const leaf = put(ball(0.26, solid('#1f7a43', 0.05), [1.3, 0.55, 0.3]), k * 0.27, 0.08);
+      leaf.rotation.z = k * 0.45;
+      g.add(leaf);
+    }
+    for (const [x, y] of [
+      [0, -0.06],
+      [0.12, 0.08],
+      [-0.11, 0.09],
+    ] as const)
+      g.add(put(ball(0.105, solid(c, 0.15)), x, y, 0.1));
+    g.rotation.set(-0.2, -0.85, 0.2);
+    return [g];
+  },
   starlight_pin: (c) => {
     const pin = put(star(0.36, solid(c, 0.55)), 0.72, 0.36, 0.72);
     pin.rotation.y = 0.8;
@@ -171,6 +332,8 @@ const HATS: Record<string, Make> = {
 
 /** Between the eyes to one eye, in metres. */
 const EYE = 0.0427;
+/** The lobe of the left ear, a little outside the hair that falls over it. */
+const EAR = { x: 0.082, y: -0.043, z: -0.04 } as const;
 const FACES: Record<string, Make> = {
   glasses: (c) => {
     const wire = solid(c);
@@ -220,18 +383,194 @@ const FACES: Record<string, Make> = {
   },
 };
 
-/** Hats the hair goes into. The others sit on top of it. */
-const COVERS = new Set(['beanie', 'cap', 'chef', 'straw_summer', 'witch_cosmic', 'non_la_bienhoa']);
+Object.assign(FACES, {
+  heart_glasses: (c) => {
+    const lens = solid(c, 0.25);
+    const rim = solid(lighter(c, -0.2));
+    const heart = (m: THREE.Material, size: number, z: number, side: number) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, -0.032 * size);
+      shape.bezierCurveTo(-0.05 * size, 0.004 * size, -0.03 * size, 0.036 * size, 0, 0.014 * size);
+      shape.bezierCurveTo(0.03 * size, 0.036 * size, 0.05 * size, 0.004 * size, 0, -0.032 * size);
+      return put(
+        new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.004, bevelEnabled: false }), m),
+        side * EYE,
+        0,
+        z,
+      );
+    };
+    return [
+      ...[-1, 1].flatMap((side) => [
+        heart(rim, 1.2, 0.024, side),
+        heart(lens, 0.95, 0.027, side),
+        put(box(0.008, 0.008, 0.1, rim), side * 0.0755, 0.008, -0.024),
+      ]),
+      put(box(0.024, 0.008, 0.007, rim), 0, 0.006, 0.027),
+    ];
+  },
+  monocle: (c) => {
+    const gold = solid(c, 0.2);
+    const chain = Array.from({ length: 7 }, (_, i) =>
+      put(
+        ball(0.0032, gold),
+        EYE + 0.03 + 0.012 * Math.sin((i / 6) * Math.PI),
+        -0.012 - i * 0.0125,
+        0.02 - i * 0.004,
+      ),
+    );
+    return [
+      put(new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.0056, 8, 24), gold), EYE, -0.002, 0.027),
+      ...chain,
+    ];
+  },
+  freckles: (c) =>
+    [-1, 1].flatMap((side) =>
+      (
+        [
+          [0.036, -0.03],
+          [0.046, -0.037],
+          [0.054, -0.029],
+          [0.062, -0.037],
+        ] as const
+      ).map(([x, y]) => put(ball(0.0034, solid(c), [1, 1, 0.5]), side * x, y, 0.017 - (x - 0.036) * 0.55)),
+    ),
+  whiskers: (c) =>
+    [-1, 1].flatMap((side) =>
+      [0, 1, 2].map((i) => {
+        const hair = put(box(0.036, 0.0046, 0.004, solid(c)), side * 0.062, -0.026 - i * 0.0115, 0.012);
+        hair.rotation.set(0, side * 0.55, side * (0.22 - 0.22 * i));
+        return hair;
+      }),
+    ),
+  red_nose: (c) => [
+    put(ball(0.0155, solid(c, 0.4)), 0, -0.026, 0.036),
+    put(ball(0.0045, solid('#ffffff', 0.6)), -0.005, -0.02, 0.049),
+  ],
+  lollipop: (c) => {
+    const stick = pole(0.0032, 0.0032, 0.052, 0, solid('#ffffff', 0.1), 6);
+    stick.rotation.set(1.2, 0, -0.55);
+    return [
+      put(stick, 0.006, -0.057, 0.022),
+      put(ball(0.0185, solid(c, 0.15)), 0.028, -0.043, 0.062),
+      put(ball(0.0105, solid('#ffe4ec', 0.2), [1, 1, 0.4]), 0.028, -0.043, 0.079),
+    ];
+  },
+  bandana: (c) => {
+    const cloth = solid(c);
+    // Drawn tight over nose and cheeks, its corner hanging down in front.
+    const point = put(new THREE.Mesh(new THREE.ConeGeometry(0.066, 0.085, 4), cloth), 0, -0.118, -0.008);
+    point.rotation.set(Math.PI, 0, 0);
+    point.scale.z = 0.42;
+    return [
+      put(ball(0.0735, cloth, [1.02, 0.6, 0.76]), 0, -0.063, -0.024),
+      point,
+      ...[-1, 0, 1].map((k) =>
+        put(
+          ball(0.0045, solid('#fff3e0', 0.1), [1, 1, 0.5]),
+          k * 0.025,
+          -0.066 - Math.abs(k) * 0.004,
+          0.032 - Math.abs(k) * 0.005,
+        ),
+      ),
+    ];
+  },
+  santa_beard: (c) => {
+    const fur = solid(c, 0.12);
+    const parts: THREE.Object3D[] = [-1, 1].map((side) => {
+      const half = put(ball(0.026, fur, [1.2, 0.46, 0.5]), side * 0.02, -0.046, 0.022);
+      half.rotation.z = side * -0.32;
+      return half;
+    });
+    // Locks that follow the jaw and run together to a point.
+    for (const [x, y, z, w, h] of [
+      [0.062, -0.055, -0.026, 0.02, 0.034],
+      [0.049, -0.078, -0.012, 0.024, 0.036],
+      [0.028, -0.096, -0.002, 0.027, 0.042],
+      [0, -0.108, 0.002, 0.032, 0.056],
+    ] as const)
+      for (const side of x ? [1, -1] : [1]) {
+        const lock = put(ball(1, fur, [w, h, 0.021]), side * x, y, z);
+        lock.rotation.z = side * -0.35 * (x / 0.06);
+        parts.push(lock);
+      }
+    return parts;
+  },
+  hoops: (c) =>
+    [-1, 1].map((side) => {
+      const hoop = put(
+        new THREE.Mesh(new THREE.TorusGeometry(0.0165, 0.0038, 8, 20), solid(c, 0.25)),
+        side * EAR.x,
+        EAR.y - 0.018,
+        EAR.z,
+      );
+      hoop.rotation.y = 0.5 * side;
+      return hoop;
+    }),
+  jade_drops: (c) =>
+    [-1, 1].flatMap((side) => [
+      put(ball(0.0055, solid(GOLD, 0.25)), side * EAR.x, EAR.y, EAR.z),
+      put(ball(0.0115, solid(c, 0.35), [0.8, 1.5, 0.8]), side * EAR.x, EAR.y - 0.025, EAR.z),
+    ]),
+  baubles: (c) =>
+    [-1, 1].flatMap((side) => [
+      put(box(0.006, 0.009, 0.006, solid(GOLD, 0.3)), side * EAR.x, EAR.y - 0.006, EAR.z),
+      put(ball(0.0165, solid(side > 0 ? c : '#2f8f4e', 0.2)), side * EAR.x, EAR.y - 0.026, EAR.z),
+      put(ball(0.0045, solid('#ffffff', 0.6)), side * EAR.x + 0.004, EAR.y - 0.02, EAR.z + 0.014),
+    ]),
+  elf_ears: (c) =>
+    [-1, 1].map((side) => {
+      const ear = put(new THREE.Group(), side * 0.074, -0.006, -0.055);
+      const outer = new THREE.Mesh(new THREE.ConeGeometry(0.019, 0.085, 10), solid(c, 0.05));
+      outer.scale.z = 0.45;
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.0105, 0.06, 8), solid('#e58f7b', 0.05));
+      inner.scale.z = 0.4;
+      ear.add(put(outer, 0, 0.034), put(inner, 0, 0.03, 0.006));
+      ear.rotation.set(-0.25, side * 0.25, side * -1.02);
+      return ear;
+    }),
+} satisfies Record<string, Make>);
 
-/** Where a piece is fastened: on the hair or on the face. */
-export const adornPlace = (sprite: string): 'hat' | 'face' =>
-  (sprite.split(':')[0] ?? '') in FACES ? 'face' : 'hat';
+/** Hats the hair goes into. The others sit on top of it. */
+const COVERS = new Set([
+  'beanie',
+  'cap',
+  'chef',
+  'straw_summer',
+  'witch_cosmic',
+  'non_la_bienhoa',
+  'fedora',
+  'tricorne',
+  'santa',
+  'elf',
+]);
+
+const PINNED = new Set(['hair_bow', 'frangipani', 'hair_clips', 'holly', 'starlight_pin']);
+export type AdornPlace = 'hat' | 'hair' | 'face' | 'neck' | 'behind' | 'waist';
+/** Where a piece is fastened. */
+export const adornPlace = (sprite: string): AdornPlace => {
+  const kind = sprite.split(':')[0] ?? '';
+  return wearablePlace(kind) ?? (Object.hasOwn(FACES, kind) ? 'face' : PINNED.has(kind) ? 'hair' : 'hat');
+};
+/** Whether a piece is made in 3D. Wings and auras are drawn by the game instead. */
+export const isAdorn = (sprite: string): boolean => {
+  const kind = sprite.split(':')[0] ?? '';
+  return Object.hasOwn(HATS, kind) || Object.hasOwn(FACES, kind) || wearablePlace(kind) !== null;
+};
 
 /** A piece by its sprite name, `kind:#colour`; an unknown one is simply not there. */
 export function buildAdorn(sprite: string): THREE.Group {
   const [kind = '', color = '#888888'] = sprite.split(':');
   const group = new THREE.Group();
   group.userData.covers = COVERS.has(kind);
-  group.add(...((HATS[kind] ?? FACES[kind])?.(color) ?? []));
+  const worn = buildWearable(kind, color);
+  if (worn) {
+    group.add(...worn.parts);
+    group.userData.work = worn.work;
+    group.userData.deep = worn.deep ?? 0;
+    worn.work?.('idle', 0);
+    return group;
+  }
+  const make = Object.hasOwn(HATS, kind) ? HATS[kind] : Object.hasOwn(FACES, kind) ? FACES[kind] : undefined;
+  group.add(...(make?.(color) ?? []));
   return group;
 }

@@ -40,11 +40,11 @@ describe('Wings and Sparkly Accessories Art & Data', () => {
     expect(demon?.rarity).toBe('legendary');
 
     const aura = ITEM_SEEDS.find((it) => it.id === 'back_sparkle_aura');
-    expect(aura?.slot).toBe('back');
+    expect(aura?.slot).toBe('aura');
     expect(aura?.rarity).toBe('legendary');
 
     const orb = ITEM_SEEDS.find((it) => it.id === 'back_magic_orb');
-    expect(orb?.slot).toBe('back');
+    expect(orb?.slot).toBe('aura');
     expect(orb?.rarity).toBe('epic');
 
     const crown = ITEM_SEEDS.find((it) => it.id === 'hat_diamond_crown');
@@ -53,7 +53,7 @@ describe('Wings and Sparkly Accessories Art & Data', () => {
     expect(crown?.coinPrice).toBe(9999);
 
     const pin = ITEM_SEEDS.find((it) => it.id === 'face_starlight_pin');
-    expect(pin?.slot).toBe('face');
+    expect(pin?.slot).toBe('hair');
     expect(pin?.rarity).toBe('rare');
     expect(pin?.coinPrice).toBe(880);
   });

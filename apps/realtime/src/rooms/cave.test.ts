@@ -303,6 +303,91 @@ describe('authoritative cave expedition', () => {
     expect(strike('fla5')).toBe(inTurn[0]);
   });
 
+  /** Holds everybody in place while a blow runs its course, and says when whom it hurt. */
+  const watch = (foes: CaveEnemy[], at: { x: number; y: number }[], act: string, dir: number, ms: number) => {
+    const full = foes.map((e) => e.hp);
+    const when: (number | null)[] = foes.map(() => null);
+    const [x, y] = [player.x, player.y];
+    internal.nextAction = 0;
+    send('attack', { act, dir });
+    for (let t = 25; t <= ms; t += 25) {
+      vi.advanceTimersByTime(25);
+      foes.forEach((e, i) => Object.assign(e, at[i], { windup: 0, nextAttack: Infinity }));
+      Object.assign(player, { x, y });
+      internal.hp = 100;
+      internal.tick(25);
+      foes.forEach((e, i) => {
+        if (when[i] === null && e.hp < full[i]!) when[i] = t;
+      });
+    }
+    return when;
+  };
+  /** Two foes in one line to the right of the player, on open ground. */
+  const row = (near: number, far: number) => {
+    enter();
+    internal.layout = { ...internal.layout, blockers: [] };
+    const foes = internal.enemies.slice(0, 2);
+    internal.enemies = foes;
+    Object.assign(player, { x: 400, y: 400 });
+    const at = [
+      { x: 400 + near, y: 400 },
+      { x: 400 + far, y: 404 },
+    ];
+    foes.forEach((e, i) => Object.assign(e, at[i], { hp: 5000, maxHp: 5000 }));
+    return { foes, at };
+  };
+
+  it('lets an arrow fly before it hurts, and rock stop it', () => {
+    const { foes, at } = row(120, 280);
+    internal.account.weapon = 'bow_hunter';
+    const [near, far] = watch(foes, at, 'cun1', 2, 1500);
+    // Let go at the end of the draw, then as long as the way takes; it stays in the first.
+    expect(near).toBeGreaterThan(368 + 120);
+    expect(near).toBeLessThan(700);
+    expect(far).toBeNull();
+    // The heavy shot goes through both, the further one later.
+    const [first, second] = watch(foes, at, 'cun4', 2, 2500);
+    expect(second!).toBeGreaterThan(first! + 100);
+    const shot = emittedEffects().filter((e) => e.shot);
+    expect(shot.length).toBe(2);
+    expect(shot[0]!.shot!.far).toBeCloseTo(120, 0);
+    // A pillar in between.
+    internal.layout = { ...internal.layout, blockers: [{ x: 440, y: 340, w: 30, h: 120 }] };
+    expect(watch(foes, at, 'cun1', 2, 1500)).toEqual([null, null]);
+  });
+
+  it('runs a spear through a row, but not through whoever stands beside it', () => {
+    const { foes, at } = row(60, 120);
+    internal.account.weapon = 'spear_iron';
+    expect(watch(foes, at, 'thu1', 2, 800).every(Boolean)).toBe(true);
+    at[1] = { x: 420, y: 480 };
+    expect(watch(foes, at, 'thu1', 2, 800)[1]).toBeNull();
+  });
+
+  it('hurts less behind a shield, and least of all under the golden shell', () => {
+    enter();
+    const hurt = (weapon: string) => {
+      internal.account.weapon = weapon;
+      internal.dodgeInvulnUntil = 0;
+      internal.hp = 100;
+      (
+        internal as unknown as {
+          applyPlayerDamage(p: PlayerState, n: number, now: number, kind: string): void;
+        }
+      ).applyPlayerDamage(player, 40, Date.now(), 'hurt');
+      return 100 - internal.hp;
+    };
+    expect(hurt('sword_iron')).toBe(40);
+    expect(hurt('shield_bronze')).toBe(34);
+    expect(hurt('shield_turtle')).toBe(30);
+    internal.nextAction = 0;
+    send('attack', { act: 'khi5', dir: 2 });
+    vi.advanceTimersByTime(3000);
+    expect(hurt('shield_turtle')).toBe(15);
+    vi.advanceTimersByTime(6000);
+    expect(hurt('shield_turtle')).toBe(30);
+  });
+
   it('requires proximity and three swings to mine; double_miner doubles yield; cannot repeat depleted node', async () => {
     enter();
     const ore = internal.ores[0]!;

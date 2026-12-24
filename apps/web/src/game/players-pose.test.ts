@@ -271,13 +271,19 @@ describe('what the body does', () => {
     expect(studio.asked.some((k) => k.includes('#hand:sword_frost#fro1@2'))).toBe(true);
   });
 
-  it('keeps every sword to its own school, and the secret technique to the rarest two', () => {
+  it('keeps every sword to its own school, and the secret technique to the rarest', () => {
     for (const [sword, guard, blows, heavy, secret] of [
       ['sword_training', 'gtre', 2, 'tre3', null],
       ['sword_crystal', 'gcry', 4, 'cry5', null],
       ['sword_ancient', 'ganc', 4, 'anc5', null],
       ['sword_flame', 'gfla', 5, 'fla6', 'fla7'],
       ['sword_frost', 'gfro', 6, 'fro7', 'fro8'],
+      ['spear_iron', 'gthu', 3, 'thu5', null],
+      ['axe_quake', 'griu', 3, 'riu4', 'riu5'],
+      ['twin_moon', 'gdao', 4, 'dao5', 'dao6'],
+      ['shield_turtle', 'gkhi', 3, 'khi4', 'khi5'],
+      ['staff_star', 'gtru', 3, 'tru4', 'tru5'],
+      ['bow_hunter', 'gcun', 2, 'cun4', null],
     ] as const) {
       const av = make({ sword });
       av.setCombat(true);

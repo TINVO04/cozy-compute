@@ -8,6 +8,7 @@ import {
   CAVE_SHOP,
   CAVE_SPAWN,
   CAVE_STAIRS,
+  CAVE_SWORD_LADDER,
   CAVE_WEAPONS,
   CAVE_WIDTH,
   caveBiomeForFloor,
@@ -1304,8 +1305,8 @@ function paintForgeBuilding(c: Ctx, x: number, y: number, w: number, h: number, 
     rect(c, '#cbd5e1', px + 2, py + 1, 4, 3); // cork & glass neck
   }
 
-  // Center Display Rack showing all 6 Cave Swords!
-  for (let i = 0; i < CAVE_WEAPONS.length; i++) {
+  // The rack in the middle shows the six swords.
+  for (let i = 0; i < CAVE_SWORD_LADDER; i++) {
     const sw = CAVE_WEAPONS[i]!;
     const sx = x + 96 + i * 15;
     const sy = bottom - 76;

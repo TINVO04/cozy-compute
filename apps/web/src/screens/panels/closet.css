@@ -1,0 +1,302 @@
+/* The wardrobe: what is on, a line to search with, drawers on the left and shelves beside them. */
+.closet {
+  display: grid;
+  gap: 14px;
+}
+.closet h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+.closet-worn {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-3);
+}
+.closet-worn header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.closet-worn header .person-chip {
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+.closet .person-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.closet-worn ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.closet-worn li > * {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.closet-worn li button {
+  cursor: pointer;
+}
+.closet-worn li button:hover {
+  border-color: var(--primary);
+}
+.closet-worn li img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+.closet-worn li svg {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  box-sizing: content-box;
+  padding: 1px;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.closet-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.closet-tools .select {
+  width: auto;
+  min-height: 38px;
+  padding-block: 0;
+  font-size: 13px;
+}
+.closet-search {
+  display: flex;
+  flex: 1 1 190px;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.closet-search:focus-within {
+  border-color: var(--primary);
+}
+.closet-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+}
+.closet-having {
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-3);
+}
+.closet-having button {
+  min-height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.closet-having button[aria-pressed='true'] {
+  background: var(--primary);
+  color: #fff;
+}
+.closet-body {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.closet-drawers {
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: 1px;
+}
+.closet-drawers button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  align-items: center;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.closet-drawers button:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+.closet-drawers button[aria-pressed='true'] {
+  background: var(--primary);
+  color: #fff;
+}
+.closet-drawers button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.closet-drawers span {
+  font-weight: 500;
+}
+.closet-shelves {
+  display: grid;
+  gap: 16px;
+  justify-items: stretch;
+}
+.closet-shelves > section {
+  display: grid;
+  gap: 8px;
+}
+.closet-shelves > .person-chip {
+  justify-self: center;
+}
+.closet .pick-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 90px 138px;
+}
+/* A line of the rarity's colour under the picture; the name of the rarity is in the filter. */
+.closet .pick-picture {
+  border-bottom: 3px solid var(--rare, transparent);
+}
+.rare-rare {
+  --rare: #3b82f6;
+}
+.rare-epic {
+  --rare: #9333ea;
+}
+.rare-legendary {
+  --rare: #d97706;
+}
+.rare-defiant {
+  --rare: #e11d48;
+}
+.rare-sovereign,
+.rare-divine,
+.rare-eternal {
+  --rare: #0891b2;
+}
+.closet-empty {
+  margin: 24px 0;
+  text-align: center;
+  font-size: 14px;
+}
+
+/* Outfits put away. */
+.outfits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+.outfit {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.outfit h4 {
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.outfit ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.outfit li {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--surface-3);
+}
+.outfit li img {
+  max-width: 36px;
+  max-height: 36px;
+  object-fit: contain;
+}
+.outfit footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.outfit-new {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.outfit-new .input {
+  flex: 1 1 180px;
+  min-height: 40px;
+}
+.closet button:focus-visible,
+.outfit button:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  .closet-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .closet-drawers {
+    position: static;
+    display: flex;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .closet-drawers button {
+    flex: none;
+    border: 1.5px solid var(--line);
+    border-radius: 999px;
+  }
+  .closet-having {
+    flex: 1 1 100%;
+  }
+  .closet-having button {
+    flex: 1;
+    padding: 0 4px;
+  }
+}

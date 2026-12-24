@@ -28,6 +28,8 @@ export interface Appearance {
   top?: string | null;
   face?: string | null;
   back?: string | null;
+  /** Sprites of everything worn in the other places (`WEAR_PLACES`), in the order of the places. */
+  extras?: string[] | null;
   rod?: string | null;
   sword?: string | null;
   boat?: string | null;
@@ -45,7 +47,7 @@ export function sanitizeAppearance(
   input: unknown,
 ): Omit<
   Appearance,
-  'hat' | 'top' | 'face' | 'back' | 'rod' | 'sword' | 'boat' | 'vehicle' | 'heldFish' | 'isFishing'
+  'hat' | 'top' | 'face' | 'back' | 'extras' | 'rod' | 'sword' | 'boat' | 'vehicle' | 'heldFish' | 'isFishing'
 > {
   const a = (input ?? {}) as Record<string, unknown>;
   const idx = (v: unknown, max: number, fallback: number) =>

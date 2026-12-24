@@ -26,16 +26,16 @@ export const pole = (
   mesh.position.y = from + length / 2;
   return mesh;
 };
-const at = <T extends THREE.Object3D>(o: T, x: number, y: number, z = 0): T => {
+export const at = <T extends THREE.Object3D>(o: T, x: number, y: number, z = 0): T => {
   o.position.set(x, y, z);
   return o;
 };
-const ball = (r: number, material: THREE.Material, detail = 0) =>
+export const ball = (r: number, material: THREE.Material, detail = 0) =>
   new THREE.Mesh(new THREE.IcosahedronGeometry(r, detail), material);
-const block = (w: number, h: number, d: number, material: THREE.Material) =>
+export const block = (w: number, h: number, d: number, material: THREE.Material) =>
   new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
 /** A slim spike along +y. */
-const spike = (r: number, length: number, material: THREE.Material, sides = 4) => {
+export const spike = (r: number, length: number, material: THREE.Material, sides = 4) => {
   const mesh = new THREE.Mesh(new THREE.ConeGeometry(r, length, sides), material);
   mesh.geometry.translate(0, length / 2, 0);
   return mesh;
@@ -43,7 +43,7 @@ const spike = (r: number, length: number, material: THREE.Material, sides = 4) =
 
 type Side = readonly [x: number, y: number];
 /** A blade cut out of a flat outline, thickest along its middle so both faces catch the light. */
-function slab(outline: readonly Side[], thick: number, material: THREE.Material): THREE.Mesh {
+export function slab(outline: readonly Side[], thick: number, material: THREE.Material): THREE.Mesh {
   const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
   const g = new THREE.ExtrudeGeometry(shape, {
     depth: thick * 0.3,
@@ -56,7 +56,7 @@ function slab(outline: readonly Side[], thick: number, material: THREE.Material)
   return new THREE.Mesh(g, material);
 }
 /** Right edge up, left edge down: one width per height. */
-const outlineOf = (
+export const outlineOf = (
   length: number,
   steps: number,
   edges: (u: number) => readonly [number, number],
@@ -71,13 +71,13 @@ const outlineOf = (
   return [...right, ...left.reverse()];
 };
 /** A ribbon or tassel hanging from the pommel. */
-const tassel = (color: string, length: number) => {
+export const tassel = (color: string, length: number) => {
   const g = new THREE.Group();
   const cloth = solid(color, 0.1);
   g.add(at(ball(0.02, cloth), 0, -0.01), pole(0.026, 0.012, length, -length - 0.02, cloth, 6));
   return g;
 };
-const wrap = (color: string, band: string, length = 0.24) => {
+export const wrap = (color: string, band: string, length = 0.24) => {
   const g = new THREE.Group();
   g.add(pole(0.017, 0.017, length, -length / 2, solid(color)));
   for (let y = -length / 2 + 0.035; y < length / 2 - 0.01; y += 0.05)
@@ -95,7 +95,7 @@ interface Making {
   /** Width of the scabbard; the great sword rides bare. */
   sheath: number | null;
 }
-const group = (...parts: THREE.Object3D[]) => {
+export const group = (...parts: THREE.Object3D[]) => {
   const g = new THREE.Group();
   g.add(...parts);
   return g;

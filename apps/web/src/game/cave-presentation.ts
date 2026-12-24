@@ -5,6 +5,7 @@ import {
   CAVE_STAIRS,
   caveAttackGeometry,
   caveFloorLayout,
+  getCaveWeapon,
   type CaveChest,
   type CaveEffect,
   type CaveEliteAffix,
@@ -29,6 +30,7 @@ import {
 import { paintCaveChest, paintCaveOre, paintCaveShrine } from '../art/cave-world';
 import { useUi } from '../lib/store';
 import { play } from '../lib/sound';
+import { flyShot } from './shots';
 import {
   playCatchBurstVfx,
   playConfettiVfx,
@@ -83,14 +85,13 @@ type LiveProjectile = {
   sprite: Phaser.GameObjects.Sprite | null;
 };
 
-const WEAPON_SLASH_COLOR: Record<CaveWeapon, number> = {
+const WEAPON_SLASH_COLOR: Record<string, number> = {
   training: 0xfde6c4,
-  iron: 0xc3dfed,
   crystal: 0x5eead4,
   ancient: 0xf43f5e,
   flame: 0xf97316,
-  frost: 0x38bdf8,
 };
+const slashColorOf = (weapon: CaveWeapon) => WEAPON_SLASH_COLOR[weapon] ?? getCaveWeapon(weapon).color;
 
 const AFFIX_VISUAL: Record<CaveEliteAffix, { color: number; accent: number; tag: string }> = {
   swift: { color: 0x22d3ee, accent: 0xa5f3fc, tag: '⚡ Thần Tốc' },
@@ -3137,6 +3138,40 @@ export class CavePresentation {
       return;
     }
 
+    if (e.kind === 'shock' || e.kind === 'starburst') {
+      // From the one that was hit over to those beside it.
+      const near = (e.struck ?? []).flatMap((id) => this.actors.get(id) ?? []);
+      const g = this.trackTransient(s.add.graphics().setDepth(e.y + 108));
+      if (e.kind === 'shock')
+        for (const a of near) {
+          const steps = 6;
+          const jag = Array.from({ length: steps + 1 }, (_, i) => ({
+            x: e.x + ((a.x - e.x) * i) / steps + (i % steps ? (Math.random() - 0.5) * 18 : 0),
+            y: e.y - 20 + ((a.y - e.y) * i) / steps + (i % steps ? (Math.random() - 0.5) * 18 : 0),
+          }));
+          for (const [w, tone] of [
+            [4, 0x6366f1],
+            [1.8, 0xfffde8],
+          ] as const) {
+            g.lineStyle(w, tone, 0.9);
+            jag.slice(1).forEach((p, i) => g.lineBetween(jag[i]!.x, jag[i]!.y, p.x, p.y));
+          }
+        }
+      else {
+        g.lineStyle(3, e.color ?? 0x93c5fd, 0.9).strokeEllipse(e.x, e.y - 8, 150, 84);
+        g.lineStyle(1.4, 0xffffff, 0.9).strokeEllipse(e.x, e.y - 8, 124, 68);
+      }
+      if (reduced) this.trackTimer(160, () => g.active && g.destroy());
+      else
+        s.tweens.add({
+          targets: g,
+          alpha: 0,
+          duration: 240,
+          onComplete: () => g.active && g.destroy(),
+        });
+      return;
+    }
+
     if (e.kind === 'slash') {
       const angle = e.angle ?? 0;
 
@@ -3197,13 +3232,19 @@ export class CavePresentation {
       // Player Basic Sword 3-Hit Combo!
       const comboStep = e.comboStep ?? (((this.swing++ % 3) + 1) as 1 | 2 | 3);
       const weaponId: CaveWeapon = e.weaponId ?? this.currentWeapon;
-      const slashColor = e.weaponId
-        ? WEAPON_SLASH_COLOR[weaponId]
-        : (e.color ?? WEAPON_SLASH_COLOR[weaponId]);
+      const slashColor = e.weaponId ? slashColorOf(weaponId) : (e.color ?? slashColorOf(weaponId));
 
       // The swing is drawn by the avatar, sword trail and all; here is only what it does to the air and the enemy.
       // Hit 2 cross-flash sparks / Hit 3 Finisher 45ms hit-stop flash + gold spark burst!
       const struck = (e.struck ?? []).flatMap((id) => this.actors.get(id) ?? []);
+      if (e.shot)
+        flyShot(s, {
+          weapon: getCaveWeapon(weaponId).swordItemId,
+          x: e.x,
+          y: e.y,
+          angle,
+          ...e.shot,
+        });
       if (!struck.length) return;
       if (comboStep === 3) play('cave_combo3');
       if (reduced) return;

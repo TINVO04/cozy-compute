@@ -4260,13 +4260,14 @@ export function chibiAvatarFull(
   const heldCm = a.heldFish && showFish ? a.heldFish.sizeCm : 0;
   const baseScale = (width / 180) * 1.25;
   const dimensions = fishRenderDimensions(a.heldFish?.speciesId ?? '');
-  const trophy = options.pose === 'trophy';
+  // A fish longer than two arms can hold is lifted overhead unless the caller asks for something else.
+  const pose = options.pose ?? (heldCm > 120 ? 'trophy' : undefined);
   const { scale, cy } = fitChibiWithFish(
     width,
     height,
     heldCm,
     dimensions.baseHeight / dimensions.baseWidth,
-    trophy,
+    pose === 'trophy',
     options.scale ?? baseScale,
   );
   const cx = width / 2;
@@ -4275,7 +4276,7 @@ export function chibiAvatarFull(
     cx,
     cy,
     scale,
-    pose: options.pose,
+    pose,
     dir: options.dir,
     showFish: options.showFish,
   });

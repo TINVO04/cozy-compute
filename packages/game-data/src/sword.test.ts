@@ -7,11 +7,14 @@ describe('Sword Equipment System', () => {
     expect(swords.length).toBeGreaterThanOrEqual(6);
 
     for (const sword of swords) {
-      expect(sword.id).toMatch(/^sword_/);
+      expect(sword.id.startsWith(`${sword.family ?? 'sword'}_`)).toBe(true);
       expect(sword.name.length).toBeGreaterThan(0);
       expect(sword.description.length).toBeGreaterThan(0);
       expect(sword.damage).toBeGreaterThan(0);
-      expect(sword.sprite).toMatch(/^sword:/);
+      expect(sword.sprite.startsWith(`${sword.family ?? 'sword'}:`)).toBe(true);
+      // A name or a picture leads back to the very same weapon.
+      expect(normalizeSwordId(sword.id)).toBe(sword.id);
+      expect(normalizeSwordId(sword.sprite)).toBe(sword.id);
       expect(sword.coinPrice).toBeGreaterThanOrEqual(0);
     }
   });

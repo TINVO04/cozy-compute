@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ITEM_SEEDS, starterPerson, wearItemId, type Appearance } from '@cozy/game-data';
+import { ITEM_SEEDS, starterPerson, wearItemId, type Appearance, type Outfit } from '@cozy/game-data';
 import { api, createHarness, makeEligible, register, type Harness } from './harness.js';
 
 let h: Harness;
@@ -127,5 +127,79 @@ describe('the player’s own character', () => {
         expect(JSON.stringify(buy.body), id).toContain('not_for_sale');
       }
     }
+  });
+
+  it('wears one thing in every place, and saves a whole look at once', async () => {
+    const p = await register(h);
+    const give = (...ids: string[]) =>
+      h.ctx.db.query(
+        'INSERT INTO inventory_items (user_id, item_id, quantity) SELECT $1, unnest($2::text[]), 1 ON CONFLICT DO NOTHING',
+        [p.id, ids],
+      );
+    await give('hat_santa', 'hat_elf', 'ears_hoops', 'neck_scarf', 'mouth_santa_beard', 'back_cape');
+    const look = (items: string[], more = {}) =>
+      api<Me>(h, 'PUT', '/me/look', {
+        token: p.token,
+        body: { person: starterPerson('nu'), items, sword: null, rod: null, ...more },
+      });
+    const all = await look(['hat_santa', 'ears_hoops', 'neck_scarf', 'back_cape']);
+    expect(all.status).toBe(200);
+    expect(all.body.appearance).toMatchObject({
+      hat: 'santa:#d2232a',
+      back: 'cape:#3f5d8a',
+      extras: ['hoops:#f2c14e', 'scarf:#c2553d'],
+    });
+    // Another hat takes the place of the first; the beard hides the scarf, the rest stays on.
+    const put = (itemId: string, slot: string) =>
+      api<Me>(h, 'POST', '/inventory/equip', { token: p.token, body: { itemId, slot } });
+    expect((await put('hat_elf', 'hat')).body.appearance.hat).toBe('elf:#2f8f4e');
+    expect((await put('mouth_santa_beard', 'mouth')).body.appearance.extras).toEqual([
+      'santa_beard:#ffffff',
+      'hoops:#f2c14e',
+    ]);
+    // What is not owned stays in the shop, and nothing of the look is saved.
+    expect((await look(['neck_pearls'])).status).toBe(404);
+    expect((await look([], { sword: 'spear_dragon' })).status).toBe(404);
+    expect((await api<Me>(h, 'GET', '/me', { token: p.token })).body.appearance.hat).toBe('elf:#2f8f4e');
+    const bare = await api<Me>(h, 'POST', '/inventory/undress', { token: p.token });
+    expect(bare.body.appearance).toMatchObject({ hat: null, back: null, extras: [] });
+  });
+
+  it('puts outfits away and changes into them again', async () => {
+    const [p, other] = [await register(h), await register(h)];
+    await h.ctx.db.query(
+      "INSERT INTO inventory_items (user_id, item_id, quantity) VALUES ($1, 'ears_hoops', 1), ($1, 'neck_scarf', 1)",
+      [p.id],
+    );
+    const save = (wear: string[], items: string[]) =>
+      api<Me>(h, 'PUT', '/me/look', {
+        token: p.token,
+        body: { person: { ...starterPerson('nam'), wear }, items, sword: null, rod: null },
+      });
+    await save(['ao-hoodie', 'quan-nam'], ['ears_hoops']);
+    const kept = await api<Outfit[]>(h, 'PUT', '/outfits/1', { token: p.token, body: { name: 'Đi chơi' } });
+    expect(kept.body).toEqual([
+      { slot: 1, name: 'Đi chơi', wear: ['ao-hoodie', 'quan-nam'], items: ['ears_hoops'] },
+    ]);
+    await save(['ao-len-nu', 'chan-vay'], ['neck_scarf']);
+    // Sold or lost in the meantime: it is simply left out.
+    const back = await api<Me>(h, 'POST', '/outfits/1/wear', { token: p.token });
+    expect(back.body.appearance.person?.wear).toEqual(['ao-hoodie', 'quan-nam']);
+    expect(back.body.appearance.extras).toEqual(['hoops:#f2c14e']);
+    // Nobody reaches into somebody else's wardrobe, and there are only so many shelves.
+    expect((await api(h, 'POST', '/outfits/1/wear', { token: other.token })).status).toBe(404);
+    expect((await api(h, 'PUT', '/outfits/13', { token: p.token, body: { name: 'x' } })).status).toBe(400);
+    expect((await api<Outfit[]>(h, 'DELETE', '/outfits/1', { token: p.token })).body).toEqual([]);
+  });
+
+  it('sells weapons at the forge only', async () => {
+    const p = await register(h);
+    await makeEligible(h, p.id, 50_000);
+    const r = await api<{ error: { code: string } }>(h, 'POST', '/shop/buy', {
+      token: p.token,
+      headers: { 'idempotency-key': 'spear-in-town' },
+      body: { itemId: 'spear_iron', quantity: 1 },
+    });
+    expect(r.body.error.code).toBe('visit_forge');
   });
 });

@@ -458,16 +458,16 @@ export const NPC_REGISTRY: Record<string, NpcDefinition> = {
     },
     greetings: [
       [
-        'Hừm! Muốn xuống sâu Hang Ngọc đấu Boss thì kiếm gỗ cùn không chịu nổi đâu.',
-        'Mang khoáng sản đào được lên đây lão thu mua giá tốt, rồi rèn cho thanh Thần Kiếm với tiếp tế Bình Huyết Ngọc!',
+        'Hừm! Muốn xuống sâu Hang Ngọc đấu Boss thì kiếm gỗ cùn không chịu nổi đâu. Thương, rìu, song đao, khiên, trượng, cung… lão rèn đủ cả.',
+        'Mang khoáng sản đào được lên đây lão thu mua giá tốt, rồi rèn cho món thần binh với tiếp tế Bình Huyết Ngọc!',
       ],
     ],
     shopPanel: 'cave-shop',
     shopReactions: {
-      open: 'Bếp lửa đang đỏ rực! Chọn rèn Thần Kiếm, mua Bình Máu hoặc bán quặng quý bên trái đi.',
-      buySuccess: 'Keng! Thanh kiếm và bình máu đã trao tay — xuống hang nhớ giữ nhịp né đòn nhé!',
+      open: 'Bếp lửa đang đỏ rực! Chọn rèn vũ khí, mua Bình Máu hoặc bán quặng quý bên trái đi.',
+      buySuccess: 'Keng! Vũ khí và bình máu đã trao tay — xuống hang nhớ giữ nhịp né đòn nhé!',
       sellSuccess: 'Quặng sáng bóng chất lượng lắm! Lão thu hết, Xu đã bỏ gọn vào túi ngươi rồi.',
-      equipSuccess: 'Thanh kiếm hợp tay lắm! Vung một nhát là quái hang phải dè chừng!',
+      equipSuccess: 'Món này hợp tay lắm! Vung một nhát là quái hang phải dè chừng!',
       cantAfford:
         'Chưa đủ Coin hoặc thiếu quặng rồi chiến binh trẻ! Vào tầng đầu đào thêm quặng mang ra đây.',
       error: 'Lửa lò rèn vừa chao nhẹ, thử thao tác lại xem sao nhé!',

@@ -1152,6 +1152,7 @@ export function appearanceKey(a: Appearance): string {
     a.top ?? '',
     a.face ?? '',
     a.back ?? '',
+    a.extras?.join('+') ?? '',
     a.rod ?? '',
     a.sword ?? '',
     a.heldFish ? `${a.heldFish.speciesId}:${a.heldFish.sizeCm}` : '',

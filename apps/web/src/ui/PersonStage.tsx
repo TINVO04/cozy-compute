@@ -40,13 +40,21 @@ export function PersonStage({
   };
 
   const drop = useRef<() => void>(() => undefined);
+  /** What is worn that sways by itself. */
+  const loose = useRef<((clip: string, u: number) => void)[]>([]);
   /** Hands the person their things, once both are there. */
   const handOver = () =>
-    void import('../art/person-props').then(({ buildProp, disposeProp, placeOf }) => {
+    void Promise.all([import('../art/person-props'), import('../art/stage-magic')]).then(([props, magic]) => {
+      const { buildProp, disposeProp, placeOf } = props;
       const p = person.current;
       if (!p) return;
       drop.current();
-      const made = latest.current.things.map((prop) => ({ thing: buildProp(prop), where: placeOf(prop) }));
+      const made = latest.current.things.map((prop) =>
+        prop.kind === 'worn' && magic.isMagic(prop.id)
+          ? { thing: magic.buildMagic(prop.id), where: 'behind' as const }
+          : { thing: buildProp(prop), where: placeOf(prop) },
+      );
+      loose.current = made.flatMap(({ thing }) => (thing.userData.work as undefined | (() => void)) ?? []);
       drop.current = () => made.forEach(({ thing }) => disposeProp(thing));
       p.carry(made);
     });
@@ -77,6 +85,8 @@ export function PersonStage({
           if (p) {
             p.root.rotation.y = yaw.current;
             p.outline(0.8 / height);
+            const round = p.length(latest.current.clip) * 1000;
+            for (const work of loose.current) work(latest.current.clip, (now % round) / round);
             p.update(Math.min(0.05, (now - last) / 1000));
             const to: [number, number] = latest.current.near
               ? [0.74, p.eyeLevel + 0.02]

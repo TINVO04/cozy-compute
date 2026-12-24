@@ -16,7 +16,7 @@ const ROWS = { plain: 77, dressed: 92, wide: 120 } as const;
 
 export function mirrorRows(a: Appearance): number {
   if (a.heldFish || a.back?.startsWith('wings_')) return ROWS.wide;
-  const dressed = a.back || a.sword || a.rod;
+  const dressed = a.back || a.sword || a.rod || a.extras?.length;
   return dressed ? ROWS.dressed : ROWS.plain;
 }
 

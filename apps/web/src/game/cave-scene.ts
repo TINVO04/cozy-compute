@@ -20,6 +20,9 @@ import {
   type CaveSnapshot,
   aimAt,
   getCaveWeapon,
+  swordHit,
+  swordStyle,
+  type CaveWeapon,
   normalizeSwordId,
   SWORD_ACTS,
   type SwordAct,
@@ -47,6 +50,7 @@ interface CachedObstacleMeta {
 }
 
 /** From how far a blow still turns to somebody. */
+/** How far somebody without a weapon looks for a foe. */
 const AIM_REACH = 150;
 const isSwordAct = (act: string): act is SwordAct => (SWORD_ACTS as readonly string[]).includes(act);
 
@@ -351,6 +355,16 @@ export class CaveScene extends WorldScene {
     this.events.once('destroy', teardown);
   }
 
+  /** As far as the weapon in hand gets with its longest ordinary blow, and a step more. */
+  private reach(weapon: CaveWeapon): number {
+    const { swordItemId } = getCaveWeapon(weapon);
+    const style = swordStyle(swordItemId);
+    const far = [...(style?.chain ?? []), ...(style ? [style.heavy] : [])].map(
+      (act) => swordHit(swordItemId, act)?.reach ?? 0,
+    );
+    return Math.max(AIM_REACH, ...far) + 24;
+  }
+
   /** What a blow with the sword means down here. Every key and button for one ends up in this. */
   private readonly fight: PlayerLayer['fight'] = {
     ready: () => {
@@ -360,7 +374,7 @@ export class CaveScene extends WorldScene {
     aim: (towards) => {
       const at = this.layer?.self?.container;
       const state = useCave.getState().snapshot;
-      const foe = at && state && aimAt(at, state.enemies, AIM_REACH, towards);
+      const foe = at && state && aimAt(at, state.enemies, this.reach(state.account.weapon), towards);
       return foe ? facingOf(Math.atan2(foe.y - at.y, foe.x - at.x)) : towards;
     },
     tell: (act, dir) => {
@@ -530,7 +544,7 @@ export class CaveScene extends WorldScene {
         prompt = 'E · Trở về Thị Trấn (có xác nhận)';
         near = { kind: 'exit', label: 'Về Thị Trấn' };
       } else if (caveNear(p, CAVE_SHOP, CAVE_INTERACT_RADIUS.shop)) {
-        prompt = 'E · Mở Lò Rèn 6 Kiếm & Bán Khoáng Sản';
+        prompt = 'E · Mở lò rèn & bán khoáng sản';
         near = { kind: 'shop', label: 'Lò Rèn & Bình Máu' };
       } else if (caveNear(p, CAVE_MYSTIC, CAVE_INTERACT_RADIUS.mystic)) {
         prompt = 'E · Vào Tiệm Huyền Huyễn';

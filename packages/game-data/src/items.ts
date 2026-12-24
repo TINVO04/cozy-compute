@@ -1,10 +1,11 @@
+import { ACCESSORY_SEEDS, type WearPlace } from './accessories.js';
 import { PERSON_WEAR, wearItemId } from './wear.js';
 import { VEHICLES } from './vehicles.js';
 import { GEN_Z_FURNITURE } from './furniture.js';
 export { GEN_Z_FURNITURE, GEN_Z_FURNITURE_IDS } from './furniture.js';
 
 export type ItemType = 'clothing' | 'furniture' | 'rod' | 'boat' | 'vehicle' | 'sword';
-export type ClothingSlot = 'hat' | 'top' | 'face' | 'back' | 'rod' | 'boat' | 'vehicle' | 'sword';
+export type ClothingSlot = WearPlace | 'top' | 'rod' | 'boat' | 'vehicle' | 'sword';
 export type Rarity =
   'common' | 'rare' | 'epic' | 'legendary' | 'defiant' | 'sovereign' | 'divine' | 'eternal';
 
@@ -348,8 +349,35 @@ export interface SwordConfig {
   sheathColor?: string;
   bladeColor?: string;
   glowColor?: string;
-  auraEffect?: 'gleam' | 'flame' | 'frost' | 'dragon' | 'crystal';
+  auraEffect?:
+    | 'gleam'
+    | 'flame'
+    | 'frost'
+    | 'dragon'
+    | 'crystal'
+    | 'thunder'
+    | 'quake'
+    | 'moon'
+    | 'turtle'
+    | 'spirit'
+    | 'star'
+    | 'light';
+  /** What kind of weapon it is; a sword when nothing is said. All of them are carried in the one `sword` place. */
+  family?: WeaponFamily;
 }
+
+export const WEAPON_FAMILIES = {
+  sword: 'Kiếm',
+  spear: 'Thương',
+  axe: 'Rìu lớn',
+  twin: 'Song đao',
+  shield: 'Kiếm khiên',
+  staff: 'Pháp trượng',
+  bow: 'Cung',
+} as const;
+export type WeaponFamily = keyof typeof WEAPON_FAMILIES;
+export const weaponFamily = (id: string | null | undefined): WeaponFamily =>
+  SWORDS[normalizeSwordId(id)]?.family ?? 'sword';
 
 export const SWORDS: Record<string, SwordConfig> = {
   sword_training: {
@@ -430,20 +458,194 @@ export const SWORDS: Record<string, SwordConfig> = {
     glowColor: '#38bdf8',
     auraEffect: 'frost',
   },
+  spear_iron: {
+    id: 'spear_iron',
+    family: 'spear',
+    name: 'Thiết Thương',
+    description:
+      'Mũi thép ba cạnh trên cán gỗ sồi, chùm tua đỏ che mắt đối thủ. Giữ địch ngoài tầm rồi đâm xuyên hàng.',
+    coinPrice: 320,
+    rarity: 'rare',
+    sprite: 'spear:steel:#cbd5e1',
+    damage: 26,
+    sheathColor: '#7a4a24',
+    bladeColor: '#e2e8f0',
+    glowColor: '#dc2626',
+    auraEffect: 'gleam',
+  },
+  spear_dragon: {
+    id: 'spear_dragon',
+    family: 'spear',
+    name: 'Lôi Long Thương',
+    description:
+      'Đầu rồng ngậm lưỡi thương, sấm chạy dọc thân cán. Bí kíp gọi chín tầng sét giáng quanh người.',
+    coinPrice: 8800,
+    rarity: 'defiant',
+    sprite: 'spear:dragon:#facc15',
+    damage: 76,
+    sheathColor: '#1e1b4b',
+    bladeColor: '#fef08a',
+    glowColor: '#818cf8',
+    auraEffect: 'thunder',
+  },
+  axe_mountain: {
+    id: 'axe_mountain',
+    family: 'axe',
+    name: 'Rìu Khai Sơn',
+    description: 'Lưỡi rìu bản rộng của tiều phu núi đá, nặng tay mà chắc đòn, bổ một nhát vang cả hang.',
+    coinPrice: 780,
+    rarity: 'epic',
+    sprite: 'axe:mountain:#94a3b8',
+    damage: 40,
+    sheathColor: '#5b3a21',
+    bladeColor: '#cbd5e1',
+    glowColor: '#b45309',
+    auraEffect: 'gleam',
+  },
+  axe_quake: {
+    id: 'axe_quake',
+    family: 'axe',
+    name: 'Địa Chấn Cự Phủ',
+    description:
+      'Hai lưỡi đá nham thạch nứt sáng, mỗi cú bổ làm mặt đất nứt toác. Bí kíp chẻ đôi cả hang núi.',
+    coinPrice: 12500,
+    rarity: 'sovereign',
+    sprite: 'axe:quake:#f59e0b',
+    damage: 94,
+    sheathColor: '#292524',
+    bladeColor: '#78716c',
+    glowColor: '#fb923c',
+    auraEffect: 'quake',
+  },
+  twin_swallow: {
+    id: 'twin_swallow',
+    family: 'twin',
+    name: 'Song Đao Yến Vĩ',
+    description:
+      'Cặp đao mỏng cong như đuôi én, mỗi tay một lưỡi, nhanh đến mức địch chỉ kịp nghe tiếng gió.',
+    coinPrice: 900,
+    rarity: 'epic',
+    sprite: 'twin:swallow:#a3e4d7',
+    damage: 34,
+    sheathColor: '#134e4a',
+    bladeColor: '#d1fae5',
+    glowColor: '#34d399',
+    auraEffect: 'gleam',
+  },
+  twin_moon: {
+    id: 'twin_moon',
+    family: 'twin',
+    name: 'Song Nguyệt Ảnh Đao',
+    description:
+      'Hai vầng trăng khuyết tím bạc, chém tới đâu bóng trăng theo tới đó. Bí kíp múa liên hoàn không dứt.',
+    coinPrice: 9200,
+    rarity: 'defiant',
+    sprite: 'twin:moon:#c4b5fd',
+    damage: 70,
+    sheathColor: '#3b0764',
+    bladeColor: '#ede9fe',
+    glowColor: '#a78bfa',
+    auraEffect: 'moon',
+  },
+  shield_bronze: {
+    id: 'shield_bronze',
+    family: 'shield',
+    name: 'Kiếm Khiên Đông Sơn',
+    description: 'Kiếm ngắn đi cùng khiên tròn đúc hoa văn trống đồng. Đỡ trước, đánh sau.',
+    coinPrice: 360,
+    rarity: 'rare',
+    sprite: 'shield:bronze:#d97706',
+    damage: 24,
+    sheathColor: '#78350f',
+    bladeColor: '#e5e7eb',
+    glowColor: '#d97706',
+    auraEffect: 'gleam',
+  },
+  shield_turtle: {
+    id: 'shield_turtle',
+    family: 'shield',
+    name: 'Kim Quy Kiếm Thuẫn',
+    description: 'Mai Rùa Vàng hồ Gươm làm khiên, kiếm ngọc làm nanh. Bí kíp dựng mai thần che chở chủ nhân.',
+    coinPrice: 9000,
+    rarity: 'defiant',
+    sprite: 'shield:turtle:#fbbf24',
+    damage: 68,
+    sheathColor: '#14532d',
+    bladeColor: '#bbf7d0',
+    glowColor: '#fcd34d',
+    auraEffect: 'turtle',
+  },
+  staff_spirit: {
+    id: 'staff_spirit',
+    family: 'staff',
+    name: 'Trượng Linh Mộc',
+    description: 'Nhánh cổ thụ cuộn quanh viên ngọc lá, bắn linh khí từ xa và gom lại nội lực cho chủ.',
+    coinPrice: 820,
+    rarity: 'epic',
+    sprite: 'staff:spirit:#86efac',
+    damage: 33,
+    sheathColor: '#6b4423',
+    bladeColor: '#bbf7d0',
+    glowColor: '#4ade80',
+    auraEffect: 'spirit',
+  },
+  staff_star: {
+    id: 'staff_star',
+    family: 'staff',
+    name: 'Tinh Tú Pháp Trượng',
+    description: 'Vành sao quay quanh lõi thiên thạch. Bí kíp mở trời gọi mưa sao rơi xuống đầu địch.',
+    coinPrice: 11800,
+    rarity: 'sovereign',
+    sprite: 'staff:star:#93c5fd',
+    damage: 84,
+    sheathColor: '#1e1b4b',
+    bladeColor: '#e0e7ff',
+    glowColor: '#60a5fa',
+    auraEffect: 'star',
+  },
+  bow_hunter: {
+    id: 'bow_hunter',
+    family: 'bow',
+    name: 'Cung Thợ Săn',
+    description: 'Cung gỗ dâu quấn da, dây gai bền. Càng đứng xa mũi tên càng đau.',
+    coinPrice: 340,
+    rarity: 'rare',
+    sprite: 'bow:hunter:#b45309',
+    damage: 22,
+    sheathColor: '#78350f',
+    bladeColor: '#d6a56b',
+    glowColor: '#92400e',
+    auraEffect: 'gleam',
+  },
+  bow_light: {
+    id: 'bow_light',
+    family: 'bow',
+    name: 'Linh Quang Thần Cung',
+    description:
+      'Cánh cung lông phượng, dây bằng nắng sớm, tên tự hiện khi kéo. Bí kíp bắn vạn mũi xuyên mây.',
+    coinPrice: 9600,
+    rarity: 'defiant',
+    sprite: 'bow:light:#fde68a',
+    damage: 66,
+    sheathColor: '#92400e',
+    bladeColor: '#fffbeb',
+    glowColor: '#fde047',
+    auraEffect: 'light',
+  },
 };
 
 /** Normalizes any sword identifier or sprite string into a valid canonical SwordConfig id */
 export function normalizeSwordId(sword?: string | null): string {
   if (!sword) return 'sword_training';
   if (Object.hasOwn(SWORDS, sword)) return sword;
+  const drawn = Object.values(SWORDS).find((s) => s.sprite === sword);
+  if (drawn) return drawn.id;
   if (sword === 'training' || sword.includes('training')) return 'sword_training';
   if (sword === 'iron' || sword.includes('iron')) return 'sword_iron';
   if (sword === 'crystal' || sword.includes('crystal')) return 'sword_crystal';
   if (sword.includes('ancient')) return 'sword_ancient';
   if (sword.includes('flame')) return 'sword_flame';
   if (sword.includes('frost')) return 'sword_frost';
-  const match = Object.values(SWORDS).find((s) => s.sprite === sword);
-  if (match) return match.id;
   return 'sword_training';
 }
 
@@ -486,6 +688,18 @@ export const BOATS: Record<string, BoatConfig> = {
     seaZoneAccess: 'coastal',
     wakeColor: '#38bdf8',
   },
+  boat_noel: {
+    id: 'boat_noel',
+    name: 'Tam Bản Đêm Noel',
+    description:
+      'Thuyền ba lá khoác áo đỏ trắng, mũi thuyền dựng cây thông lấp lánh, mạn thuyền viền đèn màu. Chèo ra các rạn san hô ven biển vẫn tốt.',
+    coinPrice: 9500,
+    rarity: 'rare',
+    sprite: 'boat:noel:#c8202c',
+    speed: 180,
+    seaZoneAccess: 'coastal',
+    wakeColor: '#e0f2fe',
+  },
   boat_cutter: {
     id: 'boat_cutter',
     name: 'Ca Nô Composite Cao Tốc',
@@ -520,6 +734,7 @@ export function normalizeBoatId(boat?: string | null): string | null {
   if (boat.includes('sampan')) return 'boat_sampan';
   if (boat.includes('cutter')) return 'boat_cutter';
   if (boat.includes('trawler')) return 'boat_trawler';
+  if (boat.includes('noel')) return 'boat_noel';
   const match = Object.values(BOATS).find((b) => b.sprite === boat);
   if (match) return match.id;
   return null;
@@ -540,6 +755,18 @@ export interface ItemDefinitionSeed {
   /** Apartment score contribution for furniture. */
   decor?: number;
 }
+
+/** A vehicle is as rare as it is dear, like everything else that is sold. */
+const vehicleRarity = (price: number): Rarity =>
+  price < 500
+    ? 'common'
+    : price < 1500
+      ? 'rare'
+      : price < 4000
+        ? 'epic'
+        : price < 12_000
+          ? 'legendary'
+          : 'defiant';
 
 export const ITEM_SEEDS: ItemDefinitionSeed[] = [
   // fishing rods
@@ -562,7 +789,7 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
     description: v.description
       ? `${v.description} Tốc độ ${v.speed} px/s. V để lên/xuống xe.`
       : `Chạy nhanh gấp ${(v.speed / 150).toFixed(1)} lần đi bộ trên đường. V để lên / xuống xe.`,
-    rarity: 'common' as const,
+    rarity: vehicleRarity(v.price),
     coinPrice: v.price,
     sprite: v.id,
   })),
@@ -603,6 +830,7 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
         ]
       : [],
   ),
+  ...ACCESSORY_SEEDS,
   // clothing: hats
   {
     id: 'hat_beanie_plum',
@@ -697,7 +925,7 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
   {
     id: 'hat_halo_angel',
     type: 'clothing',
-    slot: 'hat',
+    slot: 'aura',
     sprite: 'halo_angel:#facc15',
     name: 'Hào Quang Thiên Thần',
     rarity: 'legendary',
@@ -819,7 +1047,7 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
   {
     id: 'face_mustache',
     type: 'clothing',
-    slot: 'face',
+    slot: 'mouth',
     sprite: 'mustache:#5a3a22',
     name: 'Ria Mép Quý Tộc',
     rarity: 'epic',
@@ -829,7 +1057,7 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
   {
     id: 'face_blush_anime',
     type: 'clothing',
-    slot: 'face',
+    slot: 'mark',
     sprite: 'blush_anime:#f472b6',
     name: 'Má Hồng Trái Tim Anime',
     rarity: 'rare',
@@ -839,7 +1067,7 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
   {
     id: 'face_bandage',
     type: 'clothing',
-    slot: 'face',
+    slot: 'mark',
     sprite: 'bandage:#fbbf24',
     name: 'Băng Dán Mũi Anime Hero',
     rarity: 'common',
@@ -859,7 +1087,7 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
   {
     id: 'face_mask_kawaii',
     type: 'clothing',
-    slot: 'face',
+    slot: 'mouth',
     sprite: 'mask_kawaii:#38bdf8',
     name: 'Khẩu Trang Gấu Chibi',
     rarity: 'common',
@@ -869,7 +1097,7 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
   {
     id: 'face_starlight_pin',
     type: 'clothing',
-    slot: 'face',
+    slot: 'hair',
     sprite: 'starlight_pin:#facc15',
     name: 'Trâm Cài Tinh Tú Lấp Lánh',
     rarity: 'rare',
@@ -943,7 +1171,7 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
   {
     id: 'back_sparkle_aura',
     type: 'clothing',
-    slot: 'back',
+    slot: 'aura',
     sprite: 'sparkle_aura:#fef08a',
     name: 'Hào Quang Tinh Tú Lấp Lánh',
     rarity: 'legendary',
@@ -953,7 +1181,7 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
   {
     id: 'back_magic_orb',
     type: 'clothing',
-    slot: 'back',
+    slot: 'aura',
     sprite: 'magic_orb:#c084fc',
     name: 'Quả Cầu Ma Thuật & Đom Đóm Vai',
     rarity: 'epic',
@@ -1134,15 +1362,6 @@ export const STARTER_ITEMS: { itemId: string; quantity: number }[] = [
   { itemId: 'furn_chair', quantity: 2 },
   { itemId: 'furn_table', quantity: 1 },
   { itemId: 'furn_plant', quantity: 1 },
-  { itemId: 'top_tee_sky', quantity: 1 },
+  { itemId: 'hat_cap_mint', quantity: 1 },
   { itemId: 'rod_twig', quantity: 1 },
 ];
-
-/** Wings, haloes and other things nobody can explain. They are sold in the tent at the Jade Cave, and nowhere else. */
-const STRANGE_THINGS: ReadonlySet<string> = new Set([
-  'hat_witch_cosmic',
-  'hat_halo_angel',
-  'face_starlight_pin',
-]);
-export const isStrangeThing = (item: { id: string; slot?: string | null }): boolean =>
-  item.slot === 'back' || STRANGE_THINGS.has(item.id);

@@ -24,6 +24,8 @@ export const requestSheet: typeof Sheets.requestSheet = (look, clip: PersonClip,
       cell: { x: 0, y: 0, w: 64, h: 80 },
       tips: [[], [], [], []],
       roots: [[], [], [], []],
+      offTips: [],
+      offRoots: [],
     } as unknown as Sheet);
   made.set(key, sheet);
   sheet.ready = studio.ready;

@@ -45,7 +45,7 @@ export const FACE_SLIDERS = [
 export type FaceShape = Record<(typeof FACE_SLIDERS)[number]['id'], number>;
 export const PLAIN_FACE = Object.fromEntries(FACE_SLIDERS.map((f) => [f.id, 0])) as FaceShape;
 
-const wearById = new Map(PERSON_WEAR.map((w) => [w.id, w]));
+export const wearById = new Map(PERSON_WEAR.map((w) => [w.id, w]));
 /** Garments among these that somebody has to have bought. */
 export const soldWear = (wear: readonly string[]): string[] => wear.filter((id) => wearById.get(id)?.sold);
 const STARTER_WEAR: Record<PersonBuild, readonly string[]> = {

@@ -1,7 +1,7 @@
 import type { Rect } from './map.js';
 import type { MartialSkillId } from './martial.js';
 import { isWalkable } from './movement.js';
-import type { Rarity } from './items.js';
+import { SWORDS, type Rarity } from './items.js';
 import type { SwordAct } from './sword-styles.js';
 
 export const CAVE_WIDTH = 1280;
@@ -39,12 +39,24 @@ export const CAVE_BLOCKERS: Rect[] = [
 export const CAVE_CHECKPOINTS = [1, 4, 7, 10, 13, 16] as const;
 export type CaveCheckpointFloor = (typeof CAVE_CHECKPOINTS)[number];
 
-export type CaveWeaponPassiveKind = 'none' | 'armor_break' | 'mana_siphon' | 'bleed' | 'burn' | 'frost_slow';
+export type CaveWeaponPassiveKind =
+  | 'none'
+  | 'armor_break'
+  | 'mana_siphon'
+  | 'bleed'
+  | 'burn'
+  | 'frost_slow'
+  | 'shock'
+  | 'stagger'
+  | 'drain'
+  | 'guard'
+  | 'starburst'
+  | 'far_shot';
 
 export interface CaveWeaponConfig {
-  id: 'training' | 'iron' | 'crystal' | 'ancient' | 'flame' | 'frost';
-  swordItemId:
-    'sword_training' | 'sword_iron' | 'sword_crystal' | 'sword_ancient' | 'sword_flame' | 'sword_frost';
+  /** What the account remembers; the six swords go by their short names. */
+  id: string;
+  swordItemId: string;
   name: string;
   damage: number;
   price: number;
@@ -55,7 +67,28 @@ export interface CaveWeaponConfig {
   passiveLabel: string;
 }
 
-/** 6 swords synchronized 1:1 with SWORDS in items.ts. */
+/** Name, price and damage come from the item itself, so shop and cave can never disagree. */
+const arm = (
+  id: string,
+  critChance: number,
+  passiveKind: CaveWeaponPassiveKind,
+  passiveLabel: string,
+): CaveWeaponConfig => {
+  const { name, damage, coinPrice, rarity, sprite } = SWORDS[id]!;
+  return {
+    id,
+    swordItemId: id,
+    name,
+    damage,
+    price: coinPrice,
+    color: parseInt(sprite.split('#')[1]!, 16),
+    rarity,
+    critChance,
+    passiveKind,
+    passiveLabel,
+  };
+};
+
 export const CAVE_WEAPONS: readonly CaveWeaponConfig[] = [
   {
     id: 'training',
@@ -129,9 +162,26 @@ export const CAVE_WEAPONS: readonly CaveWeaponConfig[] = [
     passiveKind: 'frost_slow',
     passiveLabel: 'Hàn Băng: Làm chậm quái 35% (2.5s) & +20% sát thương Chí Mạng.',
   },
-] as const;
+  arm('spear_iron', 0.12, 'armor_break', 'Phá Giáp: +15% sát thương lên Tinh Anh & Boss.'),
+  arm('spear_dragon', 0.24, 'shock', 'Lôi Truyền: Sét nhảy sang 2 quái gần đó, 30% sát thương.'),
+  arm('axe_mountain', 0.14, 'stagger', 'Chấn Động: Đòn mạnh làm quái thường choáng 0,7 giây.'),
+  arm('axe_quake', 0.24, 'stagger', 'Chấn Động: Đòn mạnh làm quái thường choáng 0,7 giây.'),
+  arm('twin_swallow', 0.26, 'bleed', 'Trảm Huyết: Gây chảy máu 20% sát thương trong 3 giây.'),
+  arm('twin_moon', 0.32, 'drain', 'Nguyệt Thực: Hồi máu bằng 5% sát thương gây ra.'),
+  arm('shield_bronze', 0.1, 'guard', 'Khiên Chắn: Giảm 15% sát thương phải nhận.'),
+  arm('shield_turtle', 0.18, 'guard', 'Mai Thần: Giảm 25% sát thương phải nhận.'),
+  arm('staff_spirit', 0.14, 'mana_siphon', 'Hấp Linh: Hồi +6 Nội lực mỗi đòn đánh trúng.'),
+  arm('staff_star', 0.24, 'starburst', 'Tinh Bạo: Đòn trúng nổ lan 30% sát thương ra xung quanh.'),
+  arm('bow_hunter', 0.16, 'far_shot', 'Viễn Xạ: Mục tiêu cách xa trên 160 bước nhận thêm 20% sát thương.'),
+  arm('bow_light', 0.28, 'far_shot', 'Viễn Xạ: Mục tiêu cách xa trên 160 bước nhận thêm 20% sát thương.'),
+];
+/** How much less it hurts behind a shield. */
+export const caveGuardShare = (id: CaveWeapon): number =>
+  id === 'shield_turtle' ? 0.25 : getCaveWeapon(id).passiveKind === 'guard' ? 0.15 : 0;
+/** The six swords form a ladder: whoever holds one may take up those below it. Other weapons are bought one by one. */
+export const CAVE_SWORD_LADDER = 6;
 
-export type CaveWeapon = (typeof CAVE_WEAPONS)[number]['id'];
+export type CaveWeapon = string;
 export type CaveWeaponId = CaveWeapon;
 
 export function getCaveWeapon(id: CaveWeapon): CaveWeaponConfig {
@@ -710,6 +760,8 @@ export interface CaveAccount {
   coin: number;
   potions: number;
   highestFloor: number;
+  /** Which weapons may be taken up without paying. */
+  arms?: CaveWeapon[];
 }
 
 export interface CaveEnemy {
@@ -831,7 +883,9 @@ export type CaveEffectKind =
   | 'ring_nova'
   | 'cross_laser'
   | 'orb_fan'
-  | 'volatile_burst';
+  | 'volatile_burst'
+  | 'shock'
+  | 'starburst';
 
 export interface CaveEffect {
   kind: CaveEffectKind;
@@ -845,6 +899,8 @@ export interface CaveEffect {
   color?: number;
   /** Whom a blow of the sword hit. */
   struck?: string[];
+  /** Something was let fly: how fast, in dots a second, and how far it gets. */
+  shot?: { speed: number; far: number; heavy: boolean };
   comboStep?: 1 | 2 | 3;
   weaponId?: CaveWeapon;
   isMonster?: boolean;

@@ -18,7 +18,13 @@ export function boatPose(
 ) {
   if (reducedMotion) return { heave: 0, roll: 0 };
   const stability =
-    boatId === 'boat_trawler' ? 0.4 : boatId === 'boat_cutter' ? 0.6 : boatId === 'boat_sampan' ? 0.78 : 1;
+    boatId === 'boat_trawler'
+      ? 0.4
+      : boatId === 'boat_cutter'
+        ? 0.6
+        : boatId === 'boat_sampan' || boatId === 'boat_noel'
+          ? 0.78
+          : 1;
   const side = dir === 1 || dir === 2;
   const slope = riverWave(time, x + 18, y, windKmh) - riverWave(time, x - 18, y, windKmh);
   const pitch = moving ? Math.sin(time * 0.005 + x * 0.012) * 0.008 : 0;

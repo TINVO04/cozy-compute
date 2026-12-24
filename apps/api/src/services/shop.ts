@@ -5,13 +5,18 @@ import {
   APARTMENT_THEMES,
   CAVE_WEAPONS,
   isShownOnPerson,
+  isWearPlace,
+  type ClothingSlot,
   RARITY_LABELS,
+  sanitizeAppearance,
+  sanitizePerson,
 } from '@cozy/game-data';
 import type { AppContext } from '../context.js';
-import { withTx, type Queryable } from '../db.js';
+import { withTx, type Queryable, type Tx } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import { postLedger } from '../ledger.js';
-import { completeOnboardingStep, resolvedAppearance } from './players.js';
+import { putOn, undress } from './outfits.js';
+import { completeOnboardingStep, ownsClothes, playerSummary, resolvedAppearance } from './players.js';
 
 interface ItemRow {
   id: string;
@@ -109,6 +114,8 @@ async function purchase(
     const item = await tx.query<ItemRow>('SELECT * FROM item_definitions WHERE id = $1', [itemId]);
     const def = item.rows[0];
     if (!def || !def.enabled) throw notFound('That item is not for sale.');
+    if (def.type === 'sword')
+      throw badRequest('visit_forge', 'Vũ khí chỉ rèn tại lò rèn trước cửa Hang Ngọc.');
     if (def.type === 'clothing' && !isShownOnPerson(def.slot))
       throw badRequest('not_for_sale', 'Món này chưa có bản cho nhân vật mới nên tạm ngừng bán.');
     if (def.type === 'vehicle') {
@@ -126,11 +133,7 @@ async function purchase(
         throw badRequest('visit_showroom', 'Hãy vào phòng trưng bày Gara Bạc Hà để mua xe.');
     }
     const isSingleOwned =
-      def.type === 'clothing' ||
-      def.type === 'rod' ||
-      def.type === 'vehicle' ||
-      def.type === 'boat' ||
-      def.type === 'sword';
+      def.type === 'clothing' || def.type === 'rod' || def.type === 'vehicle' || def.type === 'boat';
     if (isSingleOwned && quantity !== 1)
       throw badRequest('invalid_quantity', 'Trang bị cá nhân chỉ mua từng cái một.');
     const owned = await tx.query<{ quantity: number }>(
@@ -171,58 +174,91 @@ export async function toggleWishlist(q: Queryable, userId: string, itemId: strin
   }
 }
 
-export async function equip(
-  ctx: AppContext,
-  userId: string,
-  itemId: string | null,
-  slot: 'hat' | 'top' | 'face' | 'back' | 'rod' | 'boat' | 'vehicle' | 'sword',
-) {
+/** Puts one thing into its place, or empties the place. */
+async function take(tx: Tx, userId: string, itemId: string | null, slot: ClothingSlot) {
   let resolvedItemId = itemId;
-  await withTx(ctx.db, async (tx) => {
-    await tx.query('SELECT user_id FROM balances WHERE user_id = $1 FOR UPDATE', [userId]);
-    await tx.query(
-      'UPDATE inventory_items SET equipped_slot = NULL WHERE user_id = $1 AND equipped_slot = $2',
-      [userId, slot],
-    );
-    if (resolvedItemId) {
-      if (resolvedItemId === 'rod_twig') {
-        await tx.query(
-          `INSERT INTO inventory_items (user_id, item_id, quantity)
+  await tx.query(
+    'UPDATE inventory_items SET equipped_slot = NULL WHERE user_id = $1 AND equipped_slot = $2',
+    [userId, slot],
+  );
+  if (resolvedItemId && isWearPlace(slot)) {
+    // An accessory knows its own place, and what cannot be worn beside it.
+    if (!(await putOn(tx, userId, resolvedItemId))) throw notFound('You do not own that item.');
+  } else if (resolvedItemId) {
+    if (resolvedItemId === 'rod_twig') {
+      await tx.query(
+        `INSERT INTO inventory_items (user_id, item_id, quantity)
            VALUES ($1, 'rod_twig', 1)
            ON CONFLICT (user_id, item_id) DO NOTHING`,
-          [userId],
-        );
-      }
-      if (resolvedItemId === 'sword_training' || resolvedItemId === 'training') {
-        resolvedItemId = 'sword_training';
-        await tx.query(
-          `INSERT INTO inventory_items (user_id, item_id, quantity)
+        [userId],
+      );
+    }
+    if (resolvedItemId === 'sword_training' || resolvedItemId === 'training') {
+      resolvedItemId = 'sword_training';
+      await tx.query(
+        `INSERT INTO inventory_items (user_id, item_id, quantity)
            VALUES ($1, 'sword_training', 1)
            ON CONFLICT (user_id, item_id) DO NOTHING`,
-          [userId],
-        );
-      }
-      const r = await tx.query(
-        `UPDATE inventory_items i SET equipped_slot = $3
+        [userId],
+      );
+    }
+    const r = await tx.query(
+      `UPDATE inventory_items i SET equipped_slot = $3
            FROM item_definitions d
           WHERE i.user_id = $1 AND i.item_id = $2 AND d.id = i.item_id AND (d.type = 'clothing' OR d.type = 'rod' OR d.type = 'boat' OR d.type = 'vehicle' OR d.type = 'sword') AND d.slot = $3 AND i.quantity > 0`,
-        [userId, resolvedItemId, slot],
-      );
-      if (!r.rowCount) throw notFound('You do not own that item.');
-    }
-    if (slot === 'sword') {
-      const matched = resolvedItemId ? CAVE_WEAPONS.find((w) => w.swordItemId === resolvedItemId) : undefined;
-      const caveWeaponId = matched?.id ?? 'training';
-      await tx.query(
-        `INSERT INTO cave_accounts (user_id, weapon) VALUES ($1, $2)
+      [userId, resolvedItemId, slot],
+    );
+    if (!r.rowCount) throw notFound('You do not own that item.');
+  }
+  if (slot === 'sword') {
+    const matched = resolvedItemId ? CAVE_WEAPONS.find((w) => w.swordItemId === resolvedItemId) : undefined;
+    const caveWeaponId = matched?.id ?? 'training';
+    await tx.query(
+      `INSERT INTO cave_accounts (user_id, weapon) VALUES ($1, $2)
          ON CONFLICT (user_id) DO UPDATE SET weapon = EXCLUDED.weapon`,
-        [userId, caveWeaponId],
-      );
-    }
+      [userId, caveWeaponId],
+    );
+  }
+}
+
+export async function equip(ctx: AppContext, userId: string, itemId: string | null, slot: ClothingSlot) {
+  await withTx(ctx.db, async (tx) => {
+    await tx.query('SELECT user_id FROM balances WHERE user_id = $1 FOR UPDATE', [userId]);
+    await take(tx, userId, itemId, slot);
   });
   const appearance = await resolvedAppearance(ctx.db, userId);
   await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance }));
   return appearance;
+}
+
+/** Everything chosen in front of the wardrobe at once: the person and their clothes, accessories, weapon and rod. */
+export async function saveLook(
+  ctx: AppContext,
+  userId: string,
+  look: { person: unknown; items: string[]; sword: string | null; rod: string | null },
+) {
+  const person = sanitizePerson(look.person);
+  await withTx(ctx.db, async (tx) => {
+    await tx.query('SELECT user_id FROM balances WHERE user_id = $1 FOR UPDATE', [userId]);
+    await ownsClothes(tx, userId, person);
+    const before = await tx.query<{ appearance: unknown }>(
+      'SELECT appearance FROM profiles WHERE user_id = $1 FOR UPDATE',
+      [userId],
+    );
+    await tx.query('UPDATE profiles SET appearance = $2, updated_at = now() WHERE user_id = $1', [
+      userId,
+      JSON.stringify({ ...sanitizeAppearance(before.rows[0]?.appearance), person }),
+    ]);
+    await undress(tx, userId);
+    for (const id of look.items)
+      if (!(await putOn(tx, userId, id))) throw notFound('Có món phụ kiện bạn chưa sở hữu.');
+    await take(tx, userId, look.sword, 'sword');
+    await take(tx, userId, look.rod, 'rod');
+    await completeOnboardingStep(tx, userId, 'avatar');
+  });
+  const summary = await playerSummary(ctx.db, userId);
+  await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance: summary!.appearance }));
+  return summary;
 }
 
 // ---------------------------------------------------------------- apartments

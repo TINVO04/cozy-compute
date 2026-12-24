@@ -1,7 +1,8 @@
-import { normalizeRodId, normalizeSwordId, SWORDS } from '@cozy/game-data';
+import { normalizeRodId, normalizeSwordId, SWORDS, weaponFamily } from '@cozy/game-data';
 import * as THREE from 'three';
+import { buildArm, isDrawn, type Arm3D } from './arms';
 import { buildSword, pole, solid } from './blades';
-import { adornPlace, buildAdorn } from './adorn';
+import { adornPlace, buildAdorn, type AdornPlace } from './adorn';
 import type { PersonProp } from './person-prop-key';
 import { lineRing, rodLook } from './rods';
 
@@ -9,12 +10,30 @@ import { lineRing, rodLook } from './rods';
 export class Sword extends THREE.Group {
   readonly root: THREE.Object3D;
   readonly tip: THREE.Object3D;
+  /** What goes into the left hand: the second blade, the shield, the bow. */
+  readonly off: THREE.Group | null;
+  /** Ends of the second blade, when there is one. */
+  readonly offRoot: THREE.Object3D | null;
+  readonly offTip: THREE.Object3D | null;
+  private readonly draw: Arm3D['draw'];
   constructor(id: string, held: boolean) {
     super();
-    const { thing, root, tip } = buildSword(SWORDS[normalizeSwordId(id)] ?? SWORDS.sword_training!, held);
+    const config = SWORDS[normalizeSwordId(id)] ?? SWORDS.sword_training!;
+    const arm = buildArm(config, held);
+    const { thing, root, tip } = arm ? { ...arm, thing: arm.main } : buildSword(config, held);
     this.add(thing);
     this.root = root;
     this.tip = tip;
+    this.off = arm?.off ?? null;
+    this.offRoot = arm?.offRoot ?? null;
+    this.offTip = arm?.offTip ?? null;
+    this.draw = arm?.draw;
+  }
+
+  /** Whatever moves of itself: a bow's string follows the hand that pulls it. */
+  work(clip: string, u: number): void {
+    if (!this.draw || !this.off) return;
+    this.draw(isDrawn(clip, u) ? this.off.worldToLocal(this.getWorldPosition(new THREE.Vector3())) : null);
   }
 }
 
@@ -107,10 +126,19 @@ export const buildProp = (p: PersonProp): THREE.Group =>
         ? new Rod(p.id, p.held ? ROD_LENGTH : SLUNG_LENGTH)
         : new Sword(p.id, p.held);
 /** Which of a person's fastenings a thing goes to. */
-export const placeOf = (p: PersonProp): 'hand' | 'back' | 'sling' | 'hat' | 'face' =>
-  p.held ? 'hand' : p.kind === 'worn' ? adornPlace(p.id) : p.kind === 'rod' ? 'sling' : 'back';
+export const placeOf = (p: PersonProp): 'hand' | 'back' | 'spine' | 'sling' | AdornPlace =>
+  p.held
+    ? 'hand'
+    : p.kind === 'worn'
+      ? adornPlace(p.id)
+      : p.kind === 'rod'
+        ? 'sling'
+        : weaponFamily(p.id) === 'sword'
+          ? 'back'
+          : 'spine';
 
 export function disposeProp(thing: THREE.Object3D): void {
+  if (thing instanceof Sword && thing.off) disposeProp(thing.off);
   thing.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     o.geometry.dispose();

@@ -1,17 +1,27 @@
 /**
- * What the two rarest swords leave in the air: a ribbon that follows the very edge of the blade, sparks or snow off its
- * point, and the two secret techniques. Everything is worked out from the time since the blow began, so it looks the
+ * What the rarest weapons leave in the air: a ribbon that follows the very edge of the blade, sparks or snow off its
+ * point, and the secret techniques, of which those of the other weapons are in `arm-secrets.ts`. Everything is worked out from the time since the blow began, so it looks the
  * same for everybody who watches.
  */
 import type { SwordAct } from '@cozy/game-data';
 import type Phaser from 'phaser';
 import { useUi } from '../lib/store';
+import { ARM_SECRETS } from './arm-secrets';
 import { ensureGlow, GLOW_RADIUS, OVER_NIGHT } from './glow';
 
-export type Element = 'flame' | 'frost';
-type Spot = { x: number; y: number };
+export type Element = 'flame' | 'frost' | 'thunder' | 'quake' | 'moon' | 'jade' | 'star' | 'light';
+export type Spot = { x: number; y: number };
 
-export const SWORD_ELEMENT: Record<string, Element> = { sword_flame: 'flame', sword_frost: 'frost' };
+export const SWORD_ELEMENT: Record<string, Element> = {
+  sword_flame: 'flame',
+  sword_frost: 'frost',
+  spear_dragon: 'thunder',
+  axe_quake: 'quake',
+  twin_moon: 'moon',
+  shield_turtle: 'jade',
+  staff_star: 'star',
+  bow_light: 'light',
+};
 
 interface Tones {
   far: number;
@@ -22,19 +32,34 @@ interface Tones {
 const TONES: Record<Element, Tones> = {
   flame: { far: 0xe8401c, mid: 0xff9a2b, core: 0xfff0b0, dark: 0x6e1510 },
   frost: { far: 0x3f9fe0, mid: 0x9be3ff, core: 0xffffff, dark: 0x1f4f8a },
+  thunder: { far: 0x6366f1, mid: 0xfde047, core: 0xfffde8, dark: 0x1e1b4b },
+  quake: { far: 0xc2410c, mid: 0xfb923c, core: 0xffe9c2, dark: 0x292524 },
+  moon: { far: 0x7c3aed, mid: 0xc4b5fd, core: 0xffffff, dark: 0x2e1065 },
+  jade: { far: 0x15803d, mid: 0xfcd34d, core: 0xfefce8, dark: 0x14532d },
+  star: { far: 0x3b82f6, mid: 0x93c5fd, core: 0xffffff, dark: 0x1e1b4b },
+  light: { far: 0xf59e0b, mid: 0xfde68a, core: 0xffffff, dark: 0x78350f },
 };
 /** The moment a blow lands on the ground, as a share of the clip, and how hard. */
 const LANDS: Partial<Record<SwordAct, [at: number, size: number]>> = {
   fla5: [0.34, 1.1],
   fla6: [0.57, 1],
   fro6: [0.47, 0.8],
+  thu5: [0.55, 0.9],
+  riu3: [0.42, 0.7],
+  riu4: [0.49, 1.25],
+  dao5: [0.43, 0.8],
+  khi4: [0.57, 0.9],
+  tru4: [0.5, 1.2],
 };
 /** The moment the point goes home in a thrust, as a share of the clip, and how hard. */
 const PIERCES: Partial<Record<SwordAct, [at: number, size: number]>> = {
   fro5: [0.32, 0.85],
   fro7: [0.57, 1.25],
+  thu1: [0.3, 0.7],
+  thu4: [0.42, 1],
+  khi1: [0.31, 0.55],
 };
-const SECRETS: Partial<Record<SwordAct, Element>> = { fla7: 'flame', fro8: 'frost' };
+const SECRETS: Partial<Record<SwordAct, 'flame' | 'frost'>> = { fla7: 'flame', fro8: 'frost' };
 /** Down, left, right, up. */
 const AHEAD: readonly Spot[] = [
   { x: 0, y: 1 },
@@ -44,12 +69,12 @@ const AHEAD: readonly Spot[] = [
 ];
 
 const TRAIL_MS = 200;
-const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const ease = (t: number) => t * t * (3 - 2 * t);
+export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+export const ease = (t: number) => t * t * (3 - 2 * t);
 /** 0 before `a`, 1 after `b`, smooth between. */
-const ramp = (t: number, a: number, b: number) => ease(clamp((t - a) / (b - a)));
+export const ramp = (t: number, a: number, b: number) => ease(clamp((t - a) / (b - a)));
 /** The same number for the same `i`, so nothing jumps between redraws. */
-const luck = (i: number) => {
+export const luck = (i: number) => {
   const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 };
@@ -81,24 +106,34 @@ export interface BladePath {
   /** When each point is reached, 0 to 1, and when the way back to the guard begins. */
   at: readonly number[];
   link: number;
+  /** The blade in the other hand. */
+  other?: { tips: readonly Spot[]; roots: readonly Spot[] };
+}
+interface Pass {
+  t: number;
+  root: Spot;
+  tip: Spot;
+  fast: number;
 }
 
 export class SwordFx {
-  private readonly air: Phaser.GameObjects.Graphics;
-  private readonly floor: Phaser.GameObjects.Graphics;
+  readonly air: Phaser.GameObjects.Graphics;
+  readonly floor: Phaser.GameObjects.Graphics;
   /** Behind the body, for what winds round it. */
-  private readonly behind: Phaser.GameObjects.Graphics;
+  readonly behind: Phaser.GameObjects.Graphics;
   /** After dark: the light the blade throws on everything around. */
   private readonly shine: Phaser.GameObjects.Image | null = null;
-  private readonly tones: Tones;
-  private readonly trail: { t: number; root: Spot; tip: Spot; fast: number }[] = [];
+  readonly tones: Tones;
+  /** One ribbon for each blade. */
+  private readonly trails: Pass[][] = [[], []];
+  private readonly done = new Set<string>();
   private specks: Speck[] = [];
   private last = 0;
   private drawnTo = 0;
   /** The picture shown at `drawnTo`. */
   private near = 0;
   private landed = false;
-  private readonly secret: Element | undefined;
+  private readonly secret: 'flame' | 'frost' | NonNullable<(typeof ARM_SECRETS)[SwordAct]> | undefined;
   private readonly end: number;
   private readonly calm = useUi.getState().reducedMotion;
 
@@ -110,13 +145,17 @@ export class SwordFx {
     private readonly start: number,
     private readonly dir: number,
     /** Where the sprite's anchor and the feet are now. */
-    private readonly place: () => { anchor: Spot; feet: Spot },
+    readonly place: () => { anchor: Spot; feet: Spot },
     /** How dark it is, from 0 to 1. */
     private readonly night = 0,
   ) {
     this.tones = TONES[element];
-    this.secret = SECRETS[act];
-    this.end = path.long + (this.secret === 'flame' ? 2100 : this.secret ? 950 : 420);
+    this.secret = SECRETS[act] ?? ARM_SECRETS[act];
+    const after =
+      typeof this.secret === 'object'
+        ? this.secret.after
+        : this.secret && (this.secret === 'flame' ? 2100 : 950);
+    this.end = path.long + (after ?? 420);
     const { feet } = this.place();
     this.floor = scene.add.graphics().setDepth(-1);
     this.behind = scene.add.graphics().setDepth(feet.y - 1);
@@ -135,6 +174,23 @@ export class SwordFx {
         .setAlpha(0);
   }
 
+  /** Where the blow goes: down, left, right or up. */
+  get way(): Spot {
+    return AHEAD[this.dir]!;
+  }
+
+  /** Something of it stays about its master after the blow, whatever they do next. */
+  get lasting(): boolean {
+    return this.act === 'khi5';
+  }
+
+  /** True the first time it is asked for `what`. */
+  once(what: string): boolean {
+    if (this.done.has(what)) return false;
+    this.done.add(what);
+    return true;
+  }
+
   /** Draws the moment `now`; false once it is all over. */
   update(now: number): boolean {
     const t = now - this.start;
@@ -144,6 +200,12 @@ export class SwordFx {
     }
     const dt = Math.min(60, now - (this.last || now)) / 1000;
     this.last = now;
+    if (this.lasting) {
+      // Its master walks about with it.
+      const { y } = this.place().feet;
+      this.behind.setDepth(y - 1);
+      if (!this.shine) this.air.setDepth(y + 46);
+    }
     this.air.clear();
     this.floor.clear();
     this.behind.clear();
@@ -152,9 +214,10 @@ export class SwordFx {
     const lit = ramp(t, 0, 160) * (1 - ramp(t, this.end - 420, this.end));
     this.shine?.setPosition(feet.x, feet.y - 24).setAlpha(lit * 0.32 * this.night);
     this.followBlade(t);
-    this.drawTrail(t);
+    for (const trail of this.trails) this.drawTrail(t, trail);
     if (this.secret === 'flame') this.dragon(t / this.path.long);
     else if (this.secret === 'frost') this.thousandSwords(t / this.path.long);
+    else if (this.secret) this.secret.draw(this, t);
     else {
       this.land(t);
       this.pierce(t);
@@ -171,42 +234,46 @@ export class SwordFx {
   }
 
   private followBlade(t: number): void {
-    const { tips, roots, long, at: when, link } = this.path;
+    const { tips, roots, long, at: when, link, other } = this.path;
     if (!tips.length) return;
-    const { anchor } = this.place();
     const until = Math.min(t, long);
     for (; this.drawnTo < until; this.drawnTo += 6) {
       const u = this.drawnTo / long;
       while (this.near < when.length - 2 && when[this.near + 1]! <= u) this.near++;
       const [from, to] = [when[this.near]!, when[this.near + 1] ?? 1];
       const at = this.near + clamp((u - from) / Math.max(1e-3, to - from));
-      const tip = along(tips, at);
-      const root = along(roots, at);
-      const before = this.trail.at(-1);
-      const world = { x: anchor.x + tip.x, y: anchor.y + tip.y };
-      const speed = before ? Math.hypot(world.x - before.tip.x, world.y - before.tip.y) / 6 : 0;
-      // Only a real swing leaves something behind, not the way back to the guard.
-      const fast = clamp((speed - 0.32) / 0.5) * (u > link + 0.05 ? 0 : 1);
-      this.trail.push({
-        t: this.drawnTo,
-        root: { x: anchor.x + root.x, y: anchor.y + root.y },
-        tip: world,
-        fast,
-      });
-      if (fast > 0.35 && this.trail.length % 2 === 0) this.shed(world, this.drawnTo);
+      this.pass(this.trails[0]!, along(tips, at), along(roots, at), u > link + 0.05);
+      if (other?.tips.length)
+        this.pass(this.trails[1]!, along(other.tips, at), along(other.roots, at), u > link + 0.05);
     }
-    while (this.trail.length && this.trail[0]!.t < t - TRAIL_MS) this.trail.shift();
+    for (const trail of this.trails) while (trail.length && trail[0]!.t < t - TRAIL_MS) trail.shift();
+  }
+
+  private pass(trail: Pass[], tip: Spot, root: Spot, home: boolean): void {
+    const { anchor } = this.place();
+    const before = trail.at(-1);
+    const world = { x: anchor.x + tip.x, y: anchor.y + tip.y };
+    const speed = before ? Math.hypot(world.x - before.tip.x, world.y - before.tip.y) / 6 : 0;
+    // Only a real swing leaves something behind, not the way back to the guard.
+    const fast = home ? 0 : clamp((speed - 0.32) / 0.5);
+    trail.push({
+      t: this.drawnTo,
+      root: { x: anchor.x + root.x, y: anchor.y + root.y },
+      tip: world,
+      fast,
+    });
+    if (fast > 0.35 && trail.length % 2 === 0) this.shed(world, this.drawnTo);
   }
 
   /** Embers climb, snow sinks. */
   private shed(at: Spot, t: number): void {
     const i = this.specks.length + t;
-    const fire = this.element === 'flame';
+    const falls = this.element === 'frost' || this.element === 'quake';
     this.specks.push({
       x: at.x + (luck(i) - 0.5) * 8,
       y: at.y + (luck(i + 1) - 0.5) * 8,
       vx: (luck(i + 2) - 0.5) * 34,
-      vy: fire ? -18 - luck(i + 3) * 38 : 10 + luck(i + 3) * 22,
+      vy: falls ? 10 + luck(i + 3) * 22 : -18 - luck(i + 3) * 38,
       born: t,
       life: 320 + luck(i + 4) * 380,
       size: 1 + Math.round(luck(i + 5) * 1.4),
@@ -214,14 +281,14 @@ export class SwordFx {
     });
   }
 
-  private drawTrail(t: number): void {
+  private drawTrail(t: number, trail: readonly Pass[]): void {
     const g = this.air;
     const at = (p: { root: Spot; tip: Spot }, k: number): Spot => ({
       x: p.root.x + (p.tip.x - p.root.x) * k,
       y: p.root.y + (p.tip.y - p.root.y) * k,
     });
-    for (let i = 1; i < this.trail.length; i++) {
-      const [a, b] = [this.trail[i - 1]!, this.trail[i]!];
+    for (let i = 1; i < trail.length; i++) {
+      const [a, b] = [trail[i - 1]!, trail[i]!];
       const young = 1 - (t - b.t) / TRAIL_MS;
       const alpha = Math.min(a.fast, b.fast) * young;
       if (alpha < 0.03) continue;
@@ -256,7 +323,7 @@ export class SwordFx {
     }
   }
 
-  private burst(at: Spot, count: number, speed: number, t: number, up = 0): void {
+  burst(at: Spot, count: number, speed: number, t: number, up = 0): void {
     for (let i = 0; i < count; i++) {
       const a = luck(i + t) * Math.PI * 2;
       const v = speed * (0.4 + luck(i + 40) * 0.8);
@@ -364,7 +431,7 @@ export class SwordFx {
     }
   }
 
-  private ring(at: Spot, r: number, alpha: number): void {
+  ring(at: Spot, r: number, alpha: number): void {
     for (const [grow, tone, width, a] of [
       [1, this.tones.far, 5, 0.45],
       [0.94, this.tones.mid, 3, 0.7],
@@ -452,7 +519,7 @@ export class SwordFx {
   }
 
   /** A circle of signs drawn on the ground, turning slowly. */
-  private circle(at: Spot, r: number, turn: number, alpha: number): void {
+  circle(at: Spot, r: number, turn: number, alpha: number): void {
     const g = this.floor;
     const point = (a: number, k: number): Spot => ({
       x: at.x + Math.cos(a) * r * k,

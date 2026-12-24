@@ -358,9 +358,9 @@ describe('shop, inventory, apartment', () => {
 
     const equip = await api(h, 'POST', '/inventory/equip', {
       token: p.token,
-      body: { itemId: 'top_tee_sky', slot: 'top' },
+      body: { itemId: 'hat_cap_mint', slot: 'hat' },
     });
-    expect(equip.body.appearance.top).toBe('tee:#6f9fe0');
+    expect(equip.body.appearance.hat).toBe('cap:#3e9b7a');
     const notOwned = await api(h, 'POST', '/inventory/equip', {
       token: p.token,
       body: { itemId: 'hat_crown', slot: 'hat' },

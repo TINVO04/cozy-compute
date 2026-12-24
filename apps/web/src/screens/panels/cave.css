@@ -994,17 +994,6 @@
   }
 }
 
-/* --------------------------------------------------------------------------
-   CAMP BLACKSMITH FORGE & 6-BIOME TELEPORT MODAL (Inside Cozy <Modal>)
-   -------------------------------------------------------------------------- */
-.cave-modal-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .cave-tab-btn {
   display: inline-flex;
   align-items: center;
@@ -1255,39 +1244,6 @@
 .cave-section-head span {
   font-size: 12px;
   color: var(--muted);
-}
-
-/* 6 Weapons Grid */
-.cave-weapons-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.cave-weapon-card {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  padding: 12px;
-  border-radius: 13px;
-  background: var(--surface-2);
-  border: 1.5px solid var(--line);
-  transition: border-color 150ms var(--ease-out);
-}
-
-.cave-weapon-card.is-equipped {
-  background: #f2fbf7;
-  border-color: #7ccba8;
-}
-
-.cave-weapon-card.is-owned {
-  opacity: 0.8;
-}
-
-.cave-weapon-card-top {
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
 
 .cave-weapon-art {

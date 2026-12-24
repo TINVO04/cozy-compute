@@ -1,7 +1,6 @@
 import { VehicleControls } from './panels/VehicleControls';
 import { ShowroomHud } from './panels/ShowroomHud';
 import { ResidentPanel } from './panels/ResidentPanel';
-import { SwordShopPanel } from './panels/SwordShopPanel';
 import { FISH, FISHING_RODS, OCEAN_ZONES, PILE_FREE_PLACES, ZONES, type ZoneId } from '@cozy/game-data';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -322,7 +321,6 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
           {!isHorror && room.kind === 'apartment' && room.ownerId && room.ownerId !== me.id ? (
             <ApartmentGuestView key={room.ownerId} ownerId={room.ownerId} />
           ) : null}
-          {!isHorror && panel === 'shop-swords' ? <SwordShopPanel me={me} onClose={closePanel} /> : null}
           {!isHorror && panel === 'backpack' ? (
             <BackpackPanel me={me} initialTab="backpack" onClose={closePanel} />
           ) : null}

@@ -4,6 +4,12 @@ import {
   GEN_Z_FURNITURE_IDS,
   isShownOnPerson,
   isStrangeThing,
+  isWearPlace,
+  accessoryLook,
+  themeOf,
+  WEAR_PLACES,
+  wornInstead,
+  type WearPlace,
   personOf,
   type Appearance,
   type ClothingSlot,
@@ -14,6 +20,7 @@ import { useMemo, useState } from 'react';
 import { itemIcon } from '../../art/items';
 import { setLocalAppearance } from '../../game/scenes';
 import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/api';
+import { plain } from '../../lib/closet';
 import { qk, useRefreshEconomy } from '../../lib/queries';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
@@ -21,19 +28,34 @@ import { LiveAvatar } from '../../ui/LiveAvatar';
 import { CoinIcon, ConfirmDialog, ErrorState, LoadingState, toastError } from '../../ui/primitives';
 import { SdvShopBtn, SdvShopFrame } from './SdvShopShell';
 
-type Shelf = 'wear' | 'hat' | 'face' | 'back';
+type Shelf = 'wear' | WearPlace;
 type Kind = 'clothing' | 'furniture' | 'mystic';
+/** Accessories by the part of the body, a few places to a button. */
+const FACE: readonly Shelf[] = ['face', 'mark', 'mouth', 'ears'];
+const GROUPS: Record<string, readonly Shelf[]> = {
+  wear: ['wear'],
+  head: ['hat', 'hair'],
+  face: FACE,
+  neck: ['neck', 'waist'],
+  back: ['back'],
+  aura: ['aura'],
+  odd: ['hat', 'hair', ...FACE, 'neck', 'waist'],
+};
 const FILTERS: Record<Kind, readonly (readonly [string, string])[]> = {
   clothing: [
     ['all', 'Tất cả'],
+    ['noel', 'Giáng sinh'],
     ['wear', 'Trang phục'],
-    ['hat', 'Mũ nón'],
-    ['face', 'Kính & mặt'],
+    ['head', 'Mũ & cài tóc'],
+    ['face', 'Mắt, mặt & tai'],
+    ['neck', 'Cổ & hông'],
+    ['back', 'Đeo lưng'],
   ],
   mystic: [
     ['all', 'Tất cả'],
-    ['back', 'Cánh & hào quang'],
-    ['other', 'Đồ lạ'],
+    ['back', 'Cánh'],
+    ['aura', 'Hào quang'],
+    ['odd', 'Đồ lạ'],
   ],
   furniture: [
     ['all', 'Tất cả'],
@@ -43,7 +65,7 @@ const FILTERS: Record<Kind, readonly (readonly [string, string])[]> = {
     ['epic', 'Sử thi+'],
   ],
 };
-const SHELVES: readonly Shelf[] = ['wear', 'hat', 'face', 'back'];
+const SHELVES: readonly Shelf[] = ['wear', ...(Object.keys(WEAR_PLACES) as WearPlace[])];
 const NAMES: Record<Kind, string> = {
   clothing: 'Tiệm Thời Trang Threadbare',
   furniture: 'Nội Thất Sofa So Good',
@@ -51,16 +73,18 @@ const NAMES: Record<Kind, string> = {
 };
 const ICONS = { clothing: Shirt, furniture: Armchair, mystic: Sparkles };
 /** What putting a thing on, having it on, and taking it off are called. */
-const WORDS: Record<Shelf, readonly [on: string, worn: string, off: string]> = {
-  wear: ['Mặc', 'Đang mặc', 'Cởi'],
-  hat: ['Đội', 'Đang đội', 'Bỏ ra'],
-  face: ['Đeo', 'Đang đeo', 'Tháo'],
-  back: ['Đeo', 'Đang đeo', 'Tháo'],
-};
+const wordsFor = (shelf: Shelf): readonly [on: string, worn: string, off: string] =>
+  shelf === 'wear'
+    ? ['Mặc', 'Đang mặc', 'Cởi']
+    : shelf === 'hat'
+      ? ['Đội', 'Đang đội', 'Bỏ ra']
+      : shelf === 'hair'
+        ? ['Cài', 'Đang cài', 'Tháo']
+        : ['Đeo', 'Đang đeo', 'Tháo'];
 /** The shelf a thing to wear lies on, or null when it is sold elsewhere or not at all. */
 const shelfOf = (i: ShopItem): Shelf | null => {
   if (i.type !== 'clothing' || !isShownOnPerson(i.slot)) return null;
-  return i.sprite.startsWith('wear:') ? 'wear' : (i.slot as Shelf | null);
+  return i.sprite.startsWith('wear:') ? 'wear' : isWearPlace(i.slot) ? i.slot : null;
 };
 const garment = (i: ShopItem) => i.sprite.slice('wear:'.length);
 
@@ -69,6 +93,7 @@ export function ShopPanel({ kind, me }: { kind: Kind; me: Me }) {
   const qc = useQueryClient();
   const shop = useQuery({ queryKey: qk.shop, queryFn: () => api<ShopItem[]>('/shop') });
   const [filter, setFilter] = useState<string>('all');
+  const [text, setText] = useState('');
   const [onlyWished, setOnlyWished] = useState(false);
   const [confirm, setConfirm] = useState<ShopItem | null>(null);
   const [trying, setTrying] = useState<ShopItem | null>(null);
@@ -78,17 +103,24 @@ export function ShopPanel({ kind, me }: { kind: Kind; me: Me }) {
 
   const items = useMemo(() => {
     const list = (shop.data ?? []).filter((i) => !onlyWished || i.wished);
+    const words = plain(text).split(/\s+/).filter(Boolean);
     if (kind !== 'furniture')
       return list
         .filter((i) => {
           const shelf = shelfOf(i);
           if (!shelf || isStrangeThing(i) !== (kind === 'mystic')) return false;
-          return filter === 'all' || (filter === 'other' ? shelf !== 'back' : shelf === filter);
+          if (words.some((w) => !plain(`${i.name} ${themeOf(i) ? 'noel giang sinh' : ''}`).includes(w)))
+            return false;
+          return (
+            filter === 'all' ||
+            (filter === 'noel' ? themeOf(i) === 'noel' : Boolean(GROUPS[filter]?.includes(shelf)))
+          );
         })
         .sort((a, b) => SHELVES.indexOf(shelfOf(a)!) - SHELVES.indexOf(shelfOf(b)!) || a.price - b.price);
     return list.filter(
       (i) =>
         i.type === 'furniture' &&
+        words.every((w) => plain(i.name).includes(w)) &&
         (filter === 'all' ||
           (filter === 'genz'
             ? GEN_Z_FURNITURE_IDS.has(i.id)
@@ -96,7 +128,7 @@ export function ShopPanel({ kind, me }: { kind: Kind; me: Me }) {
               ? i.rarity === 'epic' || i.rarity === 'legendary'
               : i.rarity === filter)),
     );
-  }, [shop.data, kind, filter, onlyWished]);
+  }, [shop.data, kind, filter, onlyWished, text]);
 
   const isOn = (i: ShopItem) => (shelfOf(i) === 'wear' ? person.wear.includes(garment(i)) : i.equipped);
   /** The player as they would look with this on. */
@@ -104,7 +136,10 @@ export function ShopPanel({ kind, me }: { kind: Kind; me: Me }) {
     const now = { ...me.appearance, person, heldFish: null, isFishing: false };
     const shelf = i && shelfOf(i);
     if (!i || !shelf) return now;
-    if (shelf !== 'wear') return { ...now, [shelf]: i.sprite };
+    if (shelf !== 'wear') {
+      const stay = (shop.data ?? []).filter((o) => o.equipped && isWearPlace(o.slot) && !wornInstead(i, o));
+      return { ...now, ...accessoryLook([...stay, i]) };
+    }
     const wear = person.wear.includes(garment(i)) ? person.wear : changeWear(person.wear, garment(i));
     return { ...now, person: { ...person, wear: dressed(person.build, wear) } };
   };
@@ -122,7 +157,7 @@ export function ShopPanel({ kind, me }: { kind: Kind; me: Me }) {
         kind: 'success',
         title: `Đã mua ${item.name}`,
         body: shelf
-          ? `Bấm "${WORDS[shelf][0]}" để dùng ngay, hoặc đổi sau trong Balo (phím B).`
+          ? `Bấm "${wordsFor(shelf)[0]}" để dùng ngay, hoặc đổi sau trong Balo (phím B).`
           : 'Vật phẩm đã sẵn sàng đặt trong căn hộ.',
       });
       useUi
@@ -230,7 +265,8 @@ export function ShopPanel({ kind, me }: { kind: Kind; me: Me }) {
                   <span className="sdv-tag is-neutral">{item.rarityLabel}</span>
                   {owned ? (
                     <span className="sdv-tag is-equipped">
-                      <Check size={10} /> {!shelf ? `Đã có ×${item.owned}` : on ? WORDS[shelf][1] : 'Đã có'}
+                      <Check size={10} />{' '}
+                      {!shelf ? `Đã có ×${item.owned}` : on ? wordsFor(shelf)[1] : 'Đã có'}
                     </span>
                   ) : null}
                 </div>
@@ -257,7 +293,7 @@ export function ShopPanel({ kind, me }: { kind: Kind; me: Me }) {
                     disabled={change.isPending}
                     onClick={() => change.mutate(item)}
                   >
-                    {WORDS[shelf][on ? 2 : 0]}
+                    {wordsFor(shelf)[on ? 2 : 0]}
                   </SdvShopBtn>
                 ) : (
                   <SdvShopBtn
@@ -329,6 +365,14 @@ export function ShopPanel({ kind, me }: { kind: Kind; me: Me }) {
                 </button>
               ))}
             </div>
+            <input
+              type="search"
+              className="sdv-search"
+              value={text}
+              placeholder="Tìm món đồ"
+              aria-label="Tìm trong cửa hàng"
+              onChange={(e) => setText(e.target.value)}
+            />
             <button
               type="button"
               className="sdv-chip"
@@ -345,7 +389,7 @@ export function ShopPanel({ kind, me }: { kind: Kind; me: Me }) {
             <aside className="sdv-mirror">
               <LiveAvatar
                 appearance={wearing(trying)}
-                dir={shelfTried === 'back' ? 3 : 0}
+                dir={shelfTried === 'back' || shelfTried === 'waist' ? 3 : 0}
                 width={150}
                 height={190}
                 label={trying ? `Bạn khi dùng thử ${trying.name}` : 'Bạn bây giờ'}

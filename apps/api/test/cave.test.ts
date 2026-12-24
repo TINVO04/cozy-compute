@@ -127,6 +127,20 @@ it('rejects public loot claims; persists 5 resources, 6 swords, potions, highest
   expect(reequipFrost.body.weapon).toBe('frost');
   expect(reequipFrost.body.coin).toBe(coinAfterFrost);
 
+  // The ladder is one of swords: other weapons are paid for one by one, and then stay.
+  expect(reequipFrost.body.arms).toEqual(
+    expect.arrayContaining(['training', 'iron', 'crystal', 'ancient', 'flame', 'frost']),
+  );
+  expect(reequipFrost.body.arms).not.toContain('bow_hunter');
+  await makeEligible(h, p.id, 1_000);
+  const purse = (await transaction({ action: 'load', requestId: 'purse' })).body.coin;
+  const bow = await transaction({ action: 'buy', item: 'bow_hunter', requestId: 'buy-bow' });
+  expect(bow.body).toMatchObject({ weapon: 'bow_hunter', coin: purse - 340 });
+  expect(bow.body.arms).toContain('bow_hunter');
+  const back = await transaction({ action: 'buy', item: 'frost', requestId: 'back-to-frost' });
+  expect(back.body.coin).toBe(purse - 340);
+  expect((await transaction({ action: 'buy', item: 'bow_moon', requestId: 'no-such' })).status).toBe(400);
+
   const duplicateActive = await transaction({ action: 'buy', item: 'frost', requestId: 'buy-dup-active' });
   expect(duplicateActive.status).toBe(400);
 

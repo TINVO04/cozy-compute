@@ -3,6 +3,7 @@
  * Bodies, heads and sample clothes come from VRoid samples (CC0). Motion comes from Quaternius (CC0)
  * and gait-motion-lab (MIT).
  */
+import type { AdornPlace } from './adorn';
 import {
   VRMHumanBoneList,
   VRMLoaderPlugin,
@@ -367,6 +368,8 @@ export function paintSkin(d: Uint8ClampedArray, tone: number[]): void {
   }
 }
 
+/** Where things are fastened to a person. */
+export type Fastening = 'hand' | 'off' | 'back' | 'spine' | 'sling' | AdornPlace;
 export interface Anime3D {
   root: THREE.Group;
   /** Height of the eyes above the ground, for a close look at the face. */
@@ -380,7 +383,10 @@ export interface Anime3D {
   update(seconds: number): void;
   /** Gives the person things to carry, each pointing up along +y with its grip at the origin; replaces what they had. */
   carry(
-    things: readonly { thing: THREE.Object3D; where: 'hand' | 'back' | 'sling' | 'hat' | 'face' }[],
+    things: readonly {
+      thing: THREE.Object3D;
+      where: Fastening;
+    }[],
   ): void;
   /** `null` goes back to the artist's own colour. */
   tint(what: PersonTint, hex: string | null): void;
@@ -506,6 +512,9 @@ function tuckedHair(hair: readonly { mesh: THREE.Mesh; toHat: THREE.Matrix4 }[])
 /** How far down the grip the left hand holds on, in metres; 0 when it is free. */
 function handsApart(clip: AnimeClip): number {
   if (/^g?(tre|iro|cry|anc|fla)/.test(clip)) return 0.088;
+  // Long handles are held wide: a spear by its middle and its end, an axe the same.
+  if (/^g?thu/.test(clip)) return 0.34;
+  if (/^g?riu/.test(clip)) return 0.27;
   return /^fish_(ready|cast|hold|nibble|bite|strike|fight)$/.test(clip) ? 0.17 : 0;
 }
 
@@ -740,16 +749,26 @@ export async function loadAnime3D({
   // Older files look along -z with the right hand at +x, so the thumb of a flat hand points along -z.
   const grips = {
     hand: new THREE.Group(),
+    off: new THREE.Group(),
     back: new THREE.Group(),
+    spine: new THREE.Group(),
     sling: new THREE.Group(),
     hat: new THREE.Group(),
+    hair: new THREE.Group(),
     face: new THREE.Group(),
+    neck: new THREE.Group(),
+    behind: new THREE.Group(),
+    waist: new THREE.Group(),
   };
   grips.hand.rotation.x = -Math.PI / 2;
   const knuckle = body.humanoid.getNormalizedBoneNode('rightIndexProximal')!.position.x;
   // Just under the knuckles, where the fingers of `tools/anime3d` close.
   grips.hand.position.set(knuckle * 0.9, Math.abs(knuckle) * -0.4, 0);
   body.humanoid.getRawBoneNode('rightHand')!.add(grips.hand);
+  // The left hand is its mirror image.
+  grips.off.rotation.x = -Math.PI / 2;
+  grips.off.position.set(knuckle * -0.9, Math.abs(knuckle) * -0.4, 0);
+  body.humanoid.getRawBoneNode('leftHand')!.add(grips.off);
   // Slung across the back, grip over the right shoulder.
   grips.back.rotation.z = Math.PI - 0.62;
   grips.back.position.set(0.16, 0.24, 0.125);
@@ -758,8 +777,14 @@ export async function loadAnime3D({
   grips.sling.position.set(0.19, -0.3, 0.155);
   (body.humanoid.getRawBoneNode('upperChest') ?? body.humanoid.getRawBoneNode('chest')!).add(
     grips.back,
+    grips.spine,
     grips.sling,
   );
+  // Behind the shoulder blades, upright: long and paired weapons find their own way across it.
+  grips.spine.position.set(0, 0, 0.13);
+
+  /** How far behind the chest each of them hangs when nothing is worn on the back. */
+  const slung = new Map([grips.back, grips.spine, grips.sling].map((grip) => [grip, grip.position.z]));
 
   // Hair that goes into a hat is drawn in to where the hat has room for it, worked out the first time it is needed.
   let locks: { mesh: THREE.Mesh; loose: THREE.BufferAttribute; tucked: THREE.BufferAttribute }[] | null =
@@ -783,11 +808,27 @@ export async function loadAnime3D({
   // Both look ahead, whichever way the head bone of an older file is turned.
   const ahead = new THREE.Group();
   ahead.quaternion.copy(bodyHead.getWorldQuaternion(new THREE.Quaternion())).invert();
-  bodyHead.add(ahead.add(grips.hat, grips.face));
+  bodyHead.add(ahead.add(grips.hat, grips.hair, grips.face));
+  // What hangs on the body looks ahead as well, from the foot of the neck, the shoulder blades and the hips.
+  const bone = (name: VRMHumanBoneName) => body.humanoid.getRawBoneNode(name);
+  const trunk = bone('upperChest') ?? bone('chest')!;
+  for (const [grip, on] of [
+    [grips.neck, trunk],
+    [grips.behind, trunk],
+    [grips.waist, bone('hips')!],
+  ] as const) {
+    grip.quaternion.copy(on.getWorldQuaternion(new THREE.Quaternion())).invert();
+    on.add(grip);
+  }
+  const foot = trunk.worldToLocal(bone('neck')!.getWorldPosition(new THREE.Vector3()));
+  grips.neck.position.copy(foot);
+  grips.behind.position.copy(foot).y -= 0.09;
   grips.face.position.set(0, spots.eye[1], spots.eye[2]);
   const crown = hairCrown(hair, skull);
   grips.hat.position.set(0, HAT_BRIM, crown.middle);
   grips.hat.scale.set(crown.wide, crown.high, crown.deep);
+  grips.hair.position.copy(grips.hat.position);
+  grips.hair.scale.copy(grips.hat.scale);
   bodyHead.updateMatrixWorld(true);
   // Where every lock is before anything moves, in the hat's own measure.
   strands = meshesOf(hair).map((mesh) => ({
@@ -818,7 +859,12 @@ export async function loadAnime3D({
     carry(things) {
       for (const grip of Object.values(grips)) grip.clear();
       for (const { thing, where } of things) grips[where].add(thing);
-      tuck(things.some(({ thing }) => thing.userData.covers));
+      const covered = things.some(({ thing }) => thing.userData.covers);
+      tuck(covered);
+      // Under a hat a hair clip is worn below the brim.
+      grips.hair.position.y = grips.hat.position.y - (covered ? 0.62 * crown.high : 0);
+      const deep = Math.max(0, ...things.map(({ thing }) => Number(thing.userData.deep) || 0));
+      for (const grip of [grips.back, grips.spine, grips.sling]) grip.position.z = slung.get(grip)! + deep;
     },
     update(seconds) {
       clock += seconds;
