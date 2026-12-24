@@ -1,7 +1,7 @@
 import { PERSON_COLORS, type PersonLook, type PersonTint } from '@cozy/game-data';
 import { useEffect, useRef, useState } from 'react';
 import type { Anime3D, AnimeClip } from '../art/anime3d';
-import { propKey, type PersonProp } from '../art/person-prop-key';
+import { DRAWN_BY_GAME, propKey, type PersonProp } from '../art/person-prop-key';
 import './person.css';
 
 const TINTS: PersonTint[] = ['hair', 'eyes', 'skin'];
@@ -43,14 +43,18 @@ export function PersonStage({
   /** What is worn that sways by itself. */
   const loose = useRef<((clip: string, u: number) => void)[]>([]);
   /** Hands the person their things, once both are there. */
-  const handOver = () =>
-    void Promise.all([import('../art/person-props'), import('../art/stage-magic')]).then(([props, magic]) => {
+  const handOver = () => {
+    const magical = ({ kind, id }: PersonProp) => kind === 'worn' && DRAWN_BY_GAME.test(id);
+    void Promise.all([
+      import('../art/person-props'),
+      latest.current.things.some(magical) ? import('../art/stage-magic') : null,
+    ]).then(([props, magic]) => {
       const { buildProp, disposeProp, placeOf } = props;
       const p = person.current;
       if (!p) return;
       drop.current();
       const made = latest.current.things.map((prop) =>
-        prop.kind === 'worn' && magic.isMagic(prop.id)
+        magic && magical(prop)
           ? { thing: magic.buildMagic(prop.id), where: 'behind' as const }
           : { thing: buildProp(prop), where: placeOf(prop) },
       );
@@ -58,6 +62,7 @@ export function PersonStage({
       drop.current = () => made.forEach(({ thing }) => disposeProp(thing));
       p.carry(made);
     });
+  };
   const carried = propKey(things);
   useEffect(handOver, [carried]);
 

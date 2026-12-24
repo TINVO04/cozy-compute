@@ -136,7 +136,7 @@ export function parseSafeAppearance(raw: string): Appearance {
       face: has('face') ? safeStringOrNull(obj.face) : DEFAULT_APPEARANCE.face,
       back: has('back') ? safeStringOrNull(obj.back) : DEFAULT_APPEARANCE.back,
       extras: Array.isArray(obj.extras)
-        ? obj.extras.slice(0, 12).flatMap((v) => safeStringOrNull(v) ?? [])
+        ? obj.extras.slice(0, 12).flatMap((v) => safeStringOrNull(v) || [])
         : [],
       rod: has('rod') ? safeStringOrNull(obj.rod) : DEFAULT_APPEARANCE.rod,
       sword: has('sword') ? safeStringOrNull(obj.sword) : DEFAULT_APPEARANCE.sword,

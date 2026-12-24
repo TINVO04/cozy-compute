@@ -3238,13 +3238,15 @@ export class CavePresentation {
       // Hit 2 cross-flash sparks / Hit 3 Finisher 45ms hit-stop flash + gold spark burst!
       const struck = (e.struck ?? []).flatMap((id) => this.actors.get(id) ?? []);
       if (e.shot)
-        flyShot(s, {
-          weapon: getCaveWeapon(weaponId).swordItemId,
-          x: e.x,
-          y: e.y,
-          angle,
-          ...e.shot,
-        });
+        this.trackTransient(
+          flyShot(s, {
+            weapon: getCaveWeapon(weaponId).swordItemId,
+            x: e.x,
+            y: e.y,
+            angle,
+            ...e.shot,
+          }),
+        );
       if (!struck.length) return;
       if (comboStep === 3) play('cave_combo3');
       if (reduced) return;

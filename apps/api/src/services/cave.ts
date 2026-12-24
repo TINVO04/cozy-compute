@@ -79,7 +79,7 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
       potions: row.potions,
       highestFloor: row.highest_floor,
     };
-    const arms = await armsOf(tx, b.userId, account.weapon);
+    let arms = await armsOf(tx, b.userId, account.weapon);
 
     // Keep Cave weapon synced with any sword bought/equipped in Town Sword Shop or Backpack
     const equippedSwordRes = await tx.query<{ item_id: string }>(
@@ -114,7 +114,8 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
         // What is owned is taken up for nothing.
         if (!arms.includes(weapon.id)) {
           amount = -weapon.price;
-          arms.push(weapon.id);
+          // A better sword brings the lesser ones of the ladder with it.
+          arms = await armsOf(tx, b.userId, weapon.id);
         }
         account.weapon = weapon.id;
         boughtSwordItemId = weapon.swordItemId;

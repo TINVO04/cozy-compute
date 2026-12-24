@@ -139,6 +139,7 @@ export const placeOf = (p: PersonProp): 'hand' | 'back' | 'spine' | 'sling' | Ad
 
 export function disposeProp(thing: THREE.Object3D): void {
   if (thing instanceof Sword && thing.off) disposeProp(thing.off);
+  for (const picture of (thing.userData.pictures as THREE.Texture[] | undefined) ?? []) picture.dispose();
   thing.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     o.geometry.dispose();

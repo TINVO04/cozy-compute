@@ -637,6 +637,8 @@ export class CaveRoom extends BaseRoom {
     this.combat.cancel();
     this.dodge = null;
     this.dodgeInvulnUntil = 0;
+    this.shelteredUntil = 0;
+    this.blows = [];
     this.basicComboStep = 1;
     this.basicComboUntil = 0;
     this.lastCounterAt = -1000;
@@ -976,6 +978,9 @@ export class CaveRoom extends BaseRoom {
           (e) =>
             e.hp > 0 &&
             far(e) <= clear + 20 &&
+            // Rock that has come between since stops the shot.
+            (!flying ||
+              this.clearWay(origin, Math.atan2(e.y - origin.y, e.x - origin.x), far(e)) >= far(e) - 20) &&
             // Whoever was aimed at does not get away by a single step.
             (e.id === foe ? far(e) <= hit.reach + 24 : !flying && inTheWay(hit, origin, e, towards)),
         )

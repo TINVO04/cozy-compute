@@ -127,6 +127,8 @@
       // Keep to the real clock, as the server does: a page busy drawing would otherwise lose ticks.
       let ticked = performance.now();
       setInterval(() => {
+        // No more than half a second at once, or a slow page would never catch up.
+        ticked = Math.max(ticked, performance.now() - 500);
         for (; performance.now() - ticked >= 50; ticked += 50) tick();
       }, 10);
 

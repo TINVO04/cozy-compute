@@ -1744,7 +1744,9 @@ export class Avatar {
         [0, -5, 16, 12, 0xffffff],
       ] as const)
         cloud.fillStyle(c, 0.94).fillEllipse(x, y, w, h);
-      this.attachBodyFx(cloud, (t) => ({ side: Math.sin(t * 0.0009) * 2, front: 1, y: crownY - 17 }));
+      // Off to one side and a little behind: right above the head it passes for a cook's hat.
+      cloud.setScale(0.8);
+      this.attachBodyFx(cloud, (t) => ({ side: 19 + Math.sin(t * 0.0009) * 2, front: -9, y: crownY }));
       for (let i = 0; i < (reducedMotion ? 4 : 11); i++) {
         const flake = this.scene.add.graphics();
         flake.fillStyle(0xffffff, 0.95).fillRect(-1, -1, i % 3 ? 2 : 3, i % 3 ? 2 : 3);
@@ -3676,7 +3678,7 @@ export class PlayerLayer {
   /** Where blows hurt somebody: whether one may be struck now, whom it turns to, and who has to be told. */
   fight: {
     ready(): boolean;
-    aim(towards?: number): number | undefined;
+    aim(towards: number | undefined, blow: Blow): number | undefined;
     tell(act: PersonAct, dir: number): void;
   } | null = null;
 
@@ -3697,7 +3699,7 @@ export class PlayerLayer {
     }
     const now = this.scene.time.now;
     this.lastBlowAt = now;
-    const side = this.fight ? this.fight.aim(towards) : towards;
+    const side = this.fight ? this.fight.aim(towards, blow) : towards;
     if (side !== undefined && av.mayTurn(blow, now)) av.dir = side;
     if (blow === 'secret') {
       const technique = swordStyle(av.appearance.sword)?.secret;

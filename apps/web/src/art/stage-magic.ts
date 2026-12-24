@@ -30,9 +30,6 @@ function wingPicture(kind: string): HTMLCanvasElement | null {
   return made;
 }
 
-/** Sprites this file makes; everything else is an ordinary piece. */
-export const isMagic = (sprite: string): boolean => /^(wings_|sparkle_aura|magic_orb|snowfall)/.test(sprite);
-
 export function buildMagic(sprite: string): THREE.Group {
   const kind = sprite.split(':')[0]!;
   const group = new THREE.Group();
@@ -45,6 +42,8 @@ export function buildMagic(sprite: string): THREE.Group {
     if (!picture) return group;
     const map = new THREE.CanvasTexture(picture);
     map.colorSpace = THREE.SRGBColorSpace;
+    // Painted for this pair alone; materials do not take their pictures with them.
+    group.userData.pictures = [map];
     const [w, h] = [(picture.width / 58) * 0.62, (picture.height / 58) * 0.62];
     const wings = [1, -1].map((side) => {
       const paint = new THREE.MeshBasicMaterial({
@@ -68,18 +67,20 @@ export function buildMagic(sprite: string): THREE.Group {
     return group;
   }
   if (kind === 'snowfall') {
-    const cloud = put(new THREE.Group(), 0, 0.72, 0.04);
+    // Off to one side and a little behind: right above the head it passes for a cook's hat.
+    const cloud = put(new THREE.Group(), 0.36, 0.56, -0.2);
     for (const [x, y, r] of [
       [0, 0, 0.12],
       [0.13, -0.02, 0.09],
       [-0.13, -0.015, 0.1],
       [0.05, 0.05, 0.09],
     ] as const)
-      cloud.add(put(dot(r, '#eef5fc', 0.35), x, y));
-    cloud.scale.y = 0.7;
+      cloud.add(put(dot(r, '#dbe7f3', 0.35), x, y));
+    cloud.scale.set(0.85, 0.6, 0.85);
     const flakes = Array.from({ length: 14 }, () => dot(0.013, '#ffffff', 1));
     group.add(cloud, ...flakes);
-    every((_, __, now) =>
+    every((_, __, now) => {
+      cloud.position.x = 0.36 + 0.03 * Math.sin(now * 0.0009);
       flakes.forEach((f, i) => {
         const fall = (now * 0.00025 + i * 0.381) % 1;
         f.position.set(
@@ -87,8 +88,8 @@ export function buildMagic(sprite: string): THREE.Group {
           0.66 - fall * 1.6,
           0.04 + (((i * 23) % 22) - 11) * 0.022,
         );
-      }),
-    );
+      });
+    });
     return group;
   }
   const orb = kind === 'magic_orb' ? put(dot(0.075, '#c084fc', 0.7), -0.38, 0.22, -0.12) : null;

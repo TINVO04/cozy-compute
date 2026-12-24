@@ -139,6 +139,7 @@ it('rejects public loot claims; persists 5 resources, 6 swords, potions, highest
   expect(bow.body.arms).toContain('bow_hunter');
   const back = await transaction({ action: 'buy', item: 'frost', requestId: 'back-to-frost' });
   expect(back.body.coin).toBe(purse - 340);
+  expect(back.body.arms).toContain('bow_hunter');
   expect((await transaction({ action: 'buy', item: 'bow_moon', requestId: 'no-such' })).status).toBe(400);
 
   const duplicateActive = await transaction({ action: 'buy', item: 'frost', requestId: 'buy-dup-active' });

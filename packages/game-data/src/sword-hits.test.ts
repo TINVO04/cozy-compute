@@ -57,10 +57,10 @@ describe('what a blow does', () => {
       expect(shot.flies).toBeGreaterThan(0);
       expect(shot.lands[0]).toBeLessThan(shot.pace);
       expect(shot.reach).toBeGreaterThan(200);
+      expect(shot.power / shot.pace).toBeLessThan(
+        hit('sword_iron', 'iro1').power / hit('sword_iron', 'iro1').pace,
+      );
     }
-    expect(bow.power / bow.pace).toBeLessThan(
-      hit('sword_iron', 'iro1').power / hit('sword_iron', 'iro1').pace,
-    );
     // Two cuts share the power of one blow.
     const twice = hit('twin_moon', 'dao4');
     expect(twice.lands).toHaveLength(2);
@@ -80,6 +80,11 @@ describe('what a blow does', () => {
     expect(inTheWay(thrust, from, { x: 120, y: 60 }, 0)).toBe(false);
     expect(inTheWay(thrust, from, { x: -40, y: 0 }, 0)).toBe(false);
     expect(inTheWay(thrust, from, { x: 160, y: 0 }, 0)).toBe(false);
+    // The same downwards, and aslant.
+    expect(inTheWay(thrust, from, { x: 10, y: 120 }, Math.PI / 2)).toBe(true);
+    expect(inTheWay(thrust, from, { x: 60, y: 120 }, Math.PI / 2)).toBe(false);
+    expect(inTheWay(thrust, from, { x: 70, y: 70 }, Math.PI / 4)).toBe(true);
+    expect(inTheWay(thrust, from, { x: 70, y: -70 }, Math.PI / 4)).toBe(false);
     expect(inTheWay({ reach: 100, arc: 1 }, from, { x: 50, y: 50 }, 0)).toBe(true);
   });
 });

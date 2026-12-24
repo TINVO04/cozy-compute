@@ -37,6 +37,7 @@ export async function keepOutfit(ctx: AppContext, userId: string, slot: number, 
   if (!Number.isInteger(slot) || slot < 1 || slot > MAX_OUTFITS)
     throw badRequest('outfit_slot', 'Tủ không có ngăn này.');
   await withTx(ctx.db, async (tx) => {
+    await tx.query('SELECT user_id FROM balances WHERE user_id = $1 FOR UPDATE', [userId]);
     const profile = await tx.query<{ appearance: unknown }>(
       'SELECT appearance FROM profiles WHERE user_id = $1 FOR UPDATE',
       [userId],
@@ -99,19 +100,27 @@ export async function undress(tx: Queryable, userId: string) {
   );
 }
 export async function undressAll(ctx: AppContext, userId: string) {
-  await undress(ctx.db, userId);
+  await withTx(ctx.db, async (tx) => {
+    await tx.query('SELECT user_id FROM balances WHERE user_id = $1 FOR UPDATE', [userId]);
+    await undress(tx, userId);
+  });
   return announce(ctx, userId);
 }
 
-/** Puts one accessory on where it belongs and takes off what is in its way. False when it is not theirs. */
-export async function putOn(tx: Tx | Queryable, userId: string, itemId: string): Promise<boolean> {
+/** Puts one accessory on and takes off what is in its way. False when it is not theirs, or does not belong at `place`. */
+export async function putOn(
+  tx: Tx | Queryable,
+  userId: string,
+  itemId: string,
+  place?: string,
+): Promise<boolean> {
   const r = await tx.query<{ id: string; slot: string | null }>(
     `SELECT d.id, d.slot FROM inventory_items i JOIN item_definitions d ON d.id = i.item_id
       WHERE i.user_id = $1 AND i.item_id = $2 AND i.quantity > 0 AND d.type = 'clothing'`,
     [userId, itemId],
   );
   const item = r.rows[0];
-  if (!item || !isWearPlace(item.slot)) return false;
+  if (!item || !isWearPlace(item.slot) || (place && item.slot !== place)) return false;
   const on = await tx.query<{ id: string; slot: string | null }>(
     `SELECT item_id AS id, equipped_slot AS slot FROM inventory_items WHERE user_id = $1 AND equipped_slot = ANY($2)`,
     [userId, PLACES],

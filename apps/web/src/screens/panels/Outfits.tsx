@@ -139,6 +139,7 @@ export function Outfits({
           title={`Bỏ "${dropping.name}"?`}
           body="Chỉ bỏ cách phối này. Quần áo và phụ kiện vẫn còn trong tủ."
           confirmLabel="Bỏ bộ này"
+          loading={drop.isPending}
           onConfirm={() => drop.mutate(dropping.slot)}
           onClose={() => setDropping(null)}
         />

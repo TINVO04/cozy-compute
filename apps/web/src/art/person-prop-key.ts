@@ -24,7 +24,7 @@ export const propKey = (props: readonly PersonProp[]): string =>
     .join('+');
 
 /** Sprites the game draws round a person by itself, as light and wings. */
-const DRAWN_BY_GAME = /^(wings_|sparkle_aura|magic_orb|snowfall)/;
+export const DRAWN_BY_GAME = /^(wings_|sparkle_aura|magic_orb|snowfall)/;
 /** Every accessory, which all stay on whatever the hands are doing. */
 export const wornProps = (a: Pick<Appearance, 'hat' | 'face' | 'back' | 'extras'>): PersonProp[] =>
   [a.hat, a.face, a.back, ...(a.extras ?? [])].flatMap((id) =>

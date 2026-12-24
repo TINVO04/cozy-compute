@@ -220,7 +220,15 @@ export function Closet({
                     name={i.name}
                     className={`rare-${i.rarity}`}
                     title={i.only}
-                    note={i.price === null ? undefined : i.only ? 'Nơi khác bán' : `${num(i.price)} Xu`}
+                    note={
+                      i.price === null
+                        ? undefined
+                        : i.only?.startsWith('Phần thưởng')
+                          ? 'Phần thưởng'
+                          : i.only
+                            ? 'Nơi khác bán'
+                            : `${num(i.price)} Xu`
+                    }
                     picture={
                       <img
                         src={iconOf(i)}

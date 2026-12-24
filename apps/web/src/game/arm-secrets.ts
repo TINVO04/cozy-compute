@@ -486,12 +486,12 @@ const arrows: Secret = (fx, t) => {
   }
 };
 
-/** What is drawn for a secret technique, and how long after the blow it goes on. */
-export const ARM_SECRETS: Partial<Record<SwordAct, { draw: Secret; after: number }>> = {
-  thu6: { draw: thunder, after: 400 },
-  riu5: { draw: quake, after: 800 },
-  dao6: { draw: moon, after: 300 },
-  khi5: { draw: shell, after: 980 + SHELL_MS - 2500 },
-  tru5: { draw: stars, after: 400 },
-  cun5: { draw: arrows, after: 350 },
+/** What is drawn for a secret technique, and when the last of it has faded. */
+export const ARM_SECRETS: Partial<Record<SwordAct, { draw: Secret; until: number }>> = {
+  thu6: { draw: thunder, until: 3000 },
+  riu5: { draw: quake, until: 3450 },
+  dao6: { draw: moon, until: 2700 },
+  khi5: { draw: shell, until: 980 + SHELL_MS },
+  tru5: { draw: stars, until: 3210 },
+  cun5: { draw: arrows, until: 2850 },
 };

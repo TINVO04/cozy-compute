@@ -88,13 +88,13 @@ export function WardrobeTab({ me }: { me: Me }) {
     void qc.invalidateQueries({ queryKey: qk.shop });
   };
   const save = useMutation({
-    mutationFn: async () => {
-      for (const item of missing)
+    mutationFn: async (put: Draft) => {
+      for (const item of items.filter((i) => i.price !== null && !i.only && isOn(i, put)))
         await api('/shop/buy', {
           body: { itemId: item.id, quantity: 1 },
           idempotencyKey: newIdempotencyKey(),
         });
-      const { look, items: worn, sword, rod } = draft;
+      const { look, items: worn, sword, rod } = put;
       const now = await api<Me>('/me/look', {
         method: 'PUT',
         body: { person: look, items: worn, sword, rod },
@@ -103,10 +103,11 @@ export function WardrobeTab({ me }: { me: Me }) {
       await qc.invalidateQueries({ queryKey: qk.shop });
       return now;
     },
-    onSuccess: (data) => {
+    onSuccess: (data, put) => {
       qc.setQueryData(qk.me, data);
       setLocalAppearance(data.appearance);
-      setChosen(null);
+      // What was chosen while this was on its way stays chosen.
+      setChosen((now) => (now === put ? null : now));
     },
     onError: (err) => toastError(err, 'Không thể lưu nhân vật'),
     // Something may have been bought even when saving failed.
@@ -139,11 +140,11 @@ export function WardrobeTab({ me }: { me: Me }) {
         <div className="person-save">
           <Button
             variant="primary"
-            disabled={!dirty || elsewhere.length > 0 || bill > me.balances.coin || shop.isPending}
+            disabled={!dirty || elsewhere.length > 0 || bill > me.balances.coin || !shop.data}
             loading={save.isPending}
             title={missing.map((i) => i.name).join(', ')}
             onClick={() =>
-              save.mutate(undefined, {
+              save.mutate(draft, {
                 onSuccess: () =>
                   useUi
                     .getState()
@@ -196,7 +197,7 @@ export function WardrobeTab({ me }: { me: Me }) {
             <Outfits
               items={items}
               ready={missing.length === 0}
-              beforeKeep={async () => (dirty ? save.mutateAsync() : undefined)}
+              beforeKeep={async () => (dirty ? save.mutateAsync(draft) : undefined)}
               onWorn={(a) => {
                 setChosen(null);
                 settle(a);

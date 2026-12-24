@@ -83,7 +83,8 @@ export class VehicleLights {
       .setDepth(OVER_NIGHT)
       .setVisible(false);
     const glow = ensureGlow(scene);
-    this.bulbs = [0, 1].map(() =>
+    // The finer vehicles show up to two lamps at either end.
+    this.bulbs = [0, 1, 2, 3].map(() =>
       scene.add
         .image(0, 0, glow)
         .setBlendMode(Phaser.BlendModes.ADD)

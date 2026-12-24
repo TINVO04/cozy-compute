@@ -151,11 +151,10 @@ export class SwordFx {
   ) {
     this.tones = TONES[element];
     this.secret = SECRETS[act] ?? ARM_SECRETS[act];
-    const after =
+    this.end =
       typeof this.secret === 'object'
-        ? this.secret.after
-        : this.secret && (this.secret === 'flame' ? 2100 : 950);
-    this.end = path.long + (after ?? 420);
+        ? Math.max(path.long, this.secret.until)
+        : path.long + (this.secret ? (this.secret === 'flame' ? 2100 : 950) : 420);
     const { feet } = this.place();
     this.floor = scene.add.graphics().setDepth(-1);
     this.behind = scene.add.graphics().setDepth(feet.y - 1);

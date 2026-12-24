@@ -177,14 +177,16 @@ export async function toggleWishlist(q: Queryable, userId: string, itemId: strin
 /** Puts one thing into its place, or empties the place. */
 async function take(tx: Tx, userId: string, itemId: string | null, slot: ClothingSlot) {
   let resolvedItemId = itemId;
+  if (resolvedItemId && isWearPlace(slot)) {
+    // An accessory knows what cannot be worn beside it, the one in its own place included.
+    if (!(await putOn(tx, userId, resolvedItemId, slot))) throw notFound('You do not own that item.');
+    return;
+  }
   await tx.query(
     'UPDATE inventory_items SET equipped_slot = NULL WHERE user_id = $1 AND equipped_slot = $2',
     [userId, slot],
   );
-  if (resolvedItemId && isWearPlace(slot)) {
-    // An accessory knows its own place, and what cannot be worn beside it.
-    if (!(await putOn(tx, userId, resolvedItemId))) throw notFound('You do not own that item.');
-  } else if (resolvedItemId) {
+  if (resolvedItemId) {
     if (resolvedItemId === 'rod_twig') {
       await tx.query(
         `INSERT INTO inventory_items (user_id, item_id, quantity)

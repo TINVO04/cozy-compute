@@ -60,14 +60,20 @@ export function ridePicture(
   const [w, h] = [size[0]! * RIDE_DOTS, size[1]! * RIDE_DOTS];
   canvas.width = w;
   canvas.height = h;
-  void rideSheet(id)
-    .then((image) => {
-      canvas
-        .getContext('2d')
-        ?.drawImage(image, wrap(frame) * w, (wrap(dir) + (front ? 4 : 0)) * h, w, h, 0, 0, w, h);
-      done?.();
-    })
-    .catch(() => undefined);
+  const paint = (left: number): Promise<void> =>
+    rideSheet(id).then(
+      (image) => {
+        canvas
+          .getContext('2d')
+          ?.drawImage(image, wrap(frame) * w, (wrap(dir) + (front ? 4 : 0)) * h, w, h, 0, 0, w, h);
+        done?.();
+      },
+      // A dropped connection must not leave somebody riding on nothing.
+      () => {
+        if (left) setTimeout(() => void paint(left - 1), 6000 / left);
+      },
+    );
+  void paint(4);
   return canvas;
 }
 

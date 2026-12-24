@@ -76,6 +76,8 @@ export default function TestBench({ me }: { me: Me }) {
     qc.setQueryData(qk.shop, (old: ShopItem[] | undefined) =>
       old?.map((i) => (i.slot === slot ? { ...i, equipped: i.id === itemId } : i)),
     );
+    // Some things push others off, which only the server knows.
+    void qc.invalidateQueries({ queryKey: qk.shop });
   };
   const attempt = (work: () => Promise<unknown>) =>
     void work().catch((err) => {

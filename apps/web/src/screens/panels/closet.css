@@ -204,10 +204,14 @@
 .rare-defiant {
   --rare: #e11d48;
 }
-.rare-sovereign,
-.rare-divine,
-.rare-eternal {
+.rare-sovereign {
   --rare: #0891b2;
+}
+.rare-divine {
+  --rare: #ca8a04;
+}
+.rare-eternal {
+  --rare: #c026d3;
 }
 .closet-empty {
   margin: 24px 0;

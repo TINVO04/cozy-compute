@@ -38,6 +38,16 @@ describe('the wardrobe', () => {
     expect(found('khong co gi')).toEqual([]);
   });
 
+  it('sorts by occasion and by rarity', () => {
+    const some = (by: Partial<typeof ALL>) => matches(items, { ...ALL, having: 'all', ...by }, draft);
+    const noel = some({ theme: 'noel' }).map((i) => i.id);
+    expect(noel).toEqual(expect.arrayContaining(['hat_santa', 'wear_ao-noel']));
+    expect(noel).not.toContain('neck_scarf');
+    const rare = some({ rarity: 'defiant' });
+    expect(rare.map((i) => i.id)).toContain('spear_dragon');
+    expect(rare.every((i) => i.rarity === 'defiant')).toBe(true);
+  });
+
   it('tells what is owned, worn and still to be had', () => {
     const ids = (having: 'mine' | 'on' | 'new') => matches(items, { ...ALL, having }, draft).map((i) => i.id);
     expect(ids('mine')).toContain('hat_santa');

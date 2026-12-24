@@ -237,6 +237,7 @@ describe('cave maps, 6 biomes, roguelite systems and economy', () => {
       );
     }
     const ladder = CAVE_WEAPONS.slice(0, CAVE_SWORD_LADDER);
+    expect(ladder).toHaveLength(6);
     expect(ladder.every((w) => w.swordItemId.startsWith('sword_'))).toBe(true);
     for (const [i, w] of ladder.entries()) {
       const below = ladder[i - 1];

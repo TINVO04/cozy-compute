@@ -32,7 +32,11 @@ export interface Shot {
   heavy: boolean;
 }
 
-export function flyShot(scene: Phaser.Scene, { weapon, x, y, angle, speed, far, heavy }: Shot): void {
+/** Returns what is drawn, so that whoever clears the floor can take it away. */
+export function flyShot(
+  scene: Phaser.Scene,
+  { weapon, x, y, angle, speed, far, heavy }: Shot,
+): Phaser.GameObjects.Graphics {
   const look = LOOKS[weapon] ?? LOOKS.bow_hunter!;
   const orb = weaponFamily(weapon) === 'staff';
   const [c, s] = [Math.cos(angle), Math.sin(angle)];
@@ -92,7 +96,10 @@ export function flyShot(scene: Phaser.Scene, { weapon, x, y, angle, speed, far, 
       if (!g.active) return;
       const p = at(far);
       g.clear();
-      if (calm) return g.destroy();
+      if (calm) {
+        g.destroy();
+        return;
+      }
       // A small ring where it ends.
       scene.tweens.addCounter({
         from: 0,
@@ -108,4 +115,5 @@ export function flyShot(scene: Phaser.Scene, { weapon, x, y, angle, speed, far, 
       });
     },
   });
+  return g;
 }

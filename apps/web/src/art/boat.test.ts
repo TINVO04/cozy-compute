@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { boatFrame, boatIcon, boatLamps, boatModel, isPaddled } from './boat';
 
-const IDS = ['boat_coracle', 'boat_sampan', 'boat_cutter', 'boat_trawler'];
+const IDS = ['boat_coracle', 'boat_sampan', 'boat_cutter', 'boat_trawler', 'boat_noel'];
 
 it('has a sheet and a card picture for every boat', () => {
   for (const id of IDS) {
@@ -35,5 +35,5 @@ it('puts lamps on both sides of the bow whichever way the boat points', () => {
 });
 
 it('knows which boats are paddled and which have a wheel', () => {
-  expect(IDS.map(isPaddled)).toEqual([true, true, false, false]);
+  expect(IDS.map(isPaddled)).toEqual([true, true, false, false, true]);
 });

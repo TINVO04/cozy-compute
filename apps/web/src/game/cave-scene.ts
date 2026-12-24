@@ -29,7 +29,7 @@ import {
   type MartialEffect,
 } from '@cozy/game-data';
 import { WorldScene } from './scenes';
-import type { PlayerLayer } from './players';
+import type { Blow, PlayerLayer } from './players';
 import { net } from './net';
 import { useCave, type CaveInteractable } from './cave-state';
 import { newIdempotencyKey } from '../lib/api';
@@ -355,14 +355,12 @@ export class CaveScene extends WorldScene {
     this.events.once('destroy', teardown);
   }
 
-  /** As far as the weapon in hand gets with its longest ordinary blow, and a step more. */
-  private reach(weapon: CaveWeapon): number {
+  /** As far as the weapon in hand gets with a blow like this one, and a step more. */
+  private reach(weapon: CaveWeapon, blow: Blow): number {
     const { swordItemId } = getCaveWeapon(weapon);
     const style = swordStyle(swordItemId);
-    const far = [...(style?.chain ?? []), ...(style ? [style.heavy] : [])].map(
-      (act) => swordHit(swordItemId, act)?.reach ?? 0,
-    );
-    return Math.max(AIM_REACH, ...far) + 24;
+    const acts = !style ? [] : blow === 'secret' ? [style.secret?.act] : [...style.chain, style.heavy];
+    return Math.max(AIM_REACH, ...acts.map((act) => (act && swordHit(swordItemId, act)?.reach) || 0)) + 24;
   }
 
   /** What a blow with the sword means down here. Every key and button for one ends up in this. */
@@ -371,10 +369,10 @@ export class CaveScene extends WorldScene {
       const state = useCave.getState().snapshot;
       return !state || state.floor === 0 || (state.hp > 0 && !state.combat?.casting);
     },
-    aim: (towards) => {
+    aim: (towards, blow) => {
       const at = this.layer?.self?.container;
       const state = useCave.getState().snapshot;
-      const foe = at && state && aimAt(at, state.enemies, this.reach(state.account.weapon), towards);
+      const foe = at && state && aimAt(at, state.enemies, this.reach(state.account.weapon, blow), towards);
       return foe ? facingOf(Math.atan2(foe.y - at.y, foe.x - at.x)) : towards;
     },
     tell: (act, dir) => {

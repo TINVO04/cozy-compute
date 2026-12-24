@@ -182,10 +182,22 @@ describe('the player’s own character', () => {
       { slot: 1, name: 'Đi chơi', wear: ['ao-hoodie', 'quan-nam'], items: ['ears_hoops'] },
     ]);
     await save(['ao-len-nu', 'chan-vay'], ['neck_scarf']);
-    // Sold or lost in the meantime: it is simply left out.
     const back = await api<Me>(h, 'POST', '/outfits/1/wear', { token: p.token });
     expect(back.body.appearance.person?.wear).toEqual(['ao-hoodie', 'quan-nam']);
     expect(back.body.appearance.extras).toEqual(['hoops:#f2c14e']);
+    // Lost in the meantime: it is simply left out.
+    await h.ctx.db.query("DELETE FROM inventory_items WHERE user_id = $1 AND item_id = 'ears_hoops'", [p.id]);
+    const without = await api<Me>(h, 'POST', '/outfits/1/wear', { token: p.token });
+    expect(without.status).toBe(200);
+    expect(without.body.appearance.extras).toEqual([]);
+    // Asked for in the wrong place, nothing is put on and nothing comes off.
+    await save(['ao-hoodie', 'quan-nam'], ['neck_scarf']);
+    const wrong = await api(h, 'POST', '/inventory/equip', {
+      token: p.token,
+      body: { slot: 'hat', itemId: 'neck_scarf' },
+    });
+    expect(wrong.status).toBe(404);
+    expect((await api<Me>(h, 'GET', '/me', { token: p.token })).body.appearance.extras).toHaveLength(1);
     // Nobody reaches into somebody else's wardrobe, and there are only so many shelves.
     expect((await api(h, 'POST', '/outfits/1/wear', { token: other.token })).status).toBe(404);
     expect((await api(h, 'PUT', '/outfits/13', { token: p.token, body: { name: 'x' } })).status).toBe(400);

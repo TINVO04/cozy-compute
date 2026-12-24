@@ -10,7 +10,6 @@ import {
   type ItemTheme,
   type PersonLook,
   type Rarity,
-  type WearPlace,
 } from '@cozy/game-data';
 import type { ShopItem } from './api';
 
@@ -156,5 +155,3 @@ export function matches(items: readonly ClosetItem[], s: Search, d: Draft): Clos
         (s.having === 'on' ? isOn(i, d) : s.having === 'mine' ? i.price === null : i.price !== null)),
   );
 }
-
-export const placeOfItem = (i: ClosetItem): WearPlace | null => (isWearPlace(i.slot) ? i.slot : null);
