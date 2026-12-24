@@ -222,7 +222,7 @@ export abstract class WorldScene extends Phaser.Scene {
     return { ...this.worldSize(), blockers: this.blockers() };
   }
 
-  private isWorldInputBlocked(allowWhileTyping = false): boolean {
+  protected isWorldInputBlocked(allowWhileTyping = false): boolean {
     const ui = useUi.getState();
     if (
       ui.openModalCount > 0 ||
@@ -245,7 +245,7 @@ export abstract class WorldScene extends Phaser.Scene {
   }
 
   /** Null while neither the strike key nor the button is held; otherwise says which side to strike towards. */
-  private isStriking: () => (() => number | undefined) | null = () => null;
+  protected isStriking: () => (() => number | undefined) | null = () => null;
 
   create() {
     registerActiveWorldScene(this);
@@ -289,7 +289,7 @@ export abstract class WorldScene extends Phaser.Scene {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over?: unknown[]) => {
       if (!useUi.getState().combat || isRightClickPointer(p) || p.wasTouch) return;
       if (!isCanvasPointerEvent(this, p) || (over && over.length > 0)) return;
-      if (this.scene.key === 'cave' || this.scene.key === 'martial') return;
+      if (this.scene.key === 'martial') return;
       if (this.isWorldInputBlocked(false)) return;
       this.strike('light', this.sideOfPointer());
       swinging = true;

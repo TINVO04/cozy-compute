@@ -4,7 +4,10 @@
   pack.py face <in.vrm> <out.vrm>                          face, with the landmarks its sliders need
   pack.py hair <in.vrm> <out.vrm>                          hair, with the skull it was combed on
   pack.py wear <in.vrm> <body.vrm> <piece,..> <out.vrm>    clothes (Tops, Bottoms, Shoes, AccessoryNeck), cut to that body
+  pack.py hide <garment.vrm> <body.vrm>                    works out anew which skin a finished garment hides
 """
+import json
+import struct
 import sys
 import cv2
 import numpy as np
@@ -110,13 +113,14 @@ def hair(src, out):
     v = Vrm(src); box = skull(v); v.keep(lambda name, q: 'HAIR' in name); quiet(v, lambda n: 'Hair' in n); v.vrm['blendShapeMaster']['blendShapeGroups'] = []; v.g['asset']['extras'] = {'skull': box}; v.save(out)
 
 
-def covered(P, N, T, near, far):
-    """Which points have cloth in front of them."""
+def covered(P, N, T, see, near, far):
+    """Which points have cloth in front of them. `see` tells which hits go through a see-through part of the picture: many
+    a sandal is a whole boot with most of it painted out."""
     a, e, f = T[:, 0], T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]; hit = np.zeros(len(P), bool)
     for s in range(0, len(P), 400):
         p, d = P[s:s + 400, None], N[s:s + 400, None]; h = np.cross(d, f[None]); det = (e[None] * h).sum(-1); inv = np.where(np.abs(det) > 1e-12, 1 / np.where(det == 0, 1, det), 0); q = p - a[None]
         u = (q * h).sum(-1) * inv; r = np.cross(q, e[None]); w = (d * r).sum(-1) * inv; t = (f[None] * r).sum(-1) * inv
-        hit[s:s + 400] = ((u >= 0) & (w >= 0) & (u + w <= 1) & (t > near) & (t < far) & (det != 0)).any(1)
+        at, tri = np.nonzero((u >= 0) & (w >= 0) & (u + w <= 1) & (t > near) & (t < far) & (det != 0)); solid = ~see(tri, u[at, tri], w[at, tri]); hit[s + at[solid]] = True
     return hit
 
 
@@ -140,13 +144,25 @@ def under_skirt(b, P, I):
     brief = (x < .3) & (y < at['hips'][1] + .045) & (y > at['leftUpperLeg'][1] - .095 + .42 * x); return np.flatnonzero(brief[I].any(1))
 
 
+def shoe_for(P, BP, b):
+    """Makes a shoe long and wide enough for the foot that goes into it; one that is large enough stays as it is."""
+    P = P.copy()
+    for side in ('left', 'right'):
+        at = b.place(b.bones()[side + 'Foot']); s = np.sign(at[0]); foot = BP[(BP[:, 0] * s > 0) & (BP[:, 1] < at[1] * .55)]; mine = P[:, 0] * s > 0; sole = P[mine & (P[:, 1] < at[1] * .55)]
+        for k in (0, 2):
+            (lo, hi), (lo0, hi0) = (foot[:, k].min() - .006, foot[:, k].max() + .006), (sole[:, k].min(), sole[:, k].max()); a, z = min(lo, lo0), max(hi, hi0)
+            # the ankle keeps its size: only what lies low is stretched
+            low = np.clip((at[1] * 1.05 - P[mine, 1]) / (at[1] * .5), 0, 1); P[mine, k] += ((a + (P[mine, k] - lo0) * (z - a) / (hi0 - lo0)) - P[mine, k]) * low
+    return P
+
+
 def wear(src, base, names, out):
     v, b = Vrm(src), Vrm(base); names = names.split(','); v.keep(lambda name, q: 'CLOTH' in name and any(f'_{k}_' in name for k in names)); quiet(v, lambda n: 'Hair' not in n and 'Bust' not in n); v.vrm['blendShapeMaster']['blendShapeGroups'] = []
     # give the clothes the skeleton of the body that will wear them, and carry the cloth along
     old = {i: v.place(i) for i in range(len(v.nodes))}
     for i, x in enumerate(v.nodes):
         if x['name'] in b.id and x['name'].startswith('J_Bip'): x['translation'] = b.nodes[b.id[x['name']]].get('translation', [0, 0, 0])
-    move = {i: v.place(i) - old[i] for i in old}; bp = next(p for _, p in b.pieces()); BP, BN = b.read(bp['attributes']['POSITION']).astype(float), b.read(bp['attributes']['NORMAL']).astype(float); tree = cKDTree(BP); tris = []
+    move = {i: v.place(i) - old[i] for i in old}; bp = next(p for _, p in b.pieces()); BP, BN = b.read(bp['attributes']['POSITION']).astype(float), b.read(bp['attributes']['NORMAL']).astype(float); tree = cKDTree(BP)
     for x, p in v.pieces():
         J, w = v.read(p['attributes']['JOINTS_0']).astype(int), v.read(p['attributes']['WEIGHTS_0']).astype(float); joints = v.g['skins'][x['skin']]['joints']; P0 = v.read(p['attributes']['POSITION']).astype(float)
         shift = np.stack([stretch(v, i, P0, old, move) for i in joints], 1)
@@ -154,18 +170,43 @@ def wear(src, base, names, out):
         for _ in range(3):
             # cloth that ended up inside the body goes back out to a few millimetres above the skin
             d, k = tree.query(P); gap = ((P - BP[k]) * BN[k]).sum(1); P += BN[k] * (np.where((gap < .004) & (d < .06), .004 - gap, 0))[:, None]
-        p['attributes']['POSITION'] = v.write(P.astype('<f4'), 'VEC3', 34962); tris.append(P[v.read(p['indices']).reshape(-1, 3)])
+        if names == ['Shoes']: P = shoe_for(P, BP, b)
+        p['attributes']['POSITION'] = v.write(P.astype('<f4'), 'VEC3', 34962)
     for s in v.g['skins']:
         M = np.repeat(np.eye(4)[None], len(s['joints']), 0); M[:, 3, :3] = [-v.place(j) for j in s['joints']]; s['inverseBindMatrices'] = v.write(M.reshape(-1, 16).astype('<f4'), 'MAT4')
-    # body triangles that stay under the cloth are not drawn, so the skin cannot come through
-    hit = covered(BP, BN, np.vstack(tris), -.012, .05); swings = any('Skirt' in v.nodes[g['bones'][0]]['name'] for g in v.vrm['secondaryAnimation']['boneGroups']) and not names == ['Shoes']
+    hidden(v, b); v.save(out)
+
+
+def hidden(v, b, closed=False):
+    """Notes the body triangles that stay under the cloth. They are not drawn, so the skin cannot come through. A
+    `closed` shoe hides the toes whatever the tool sees: its tip may be lower than they are."""
+    bp = next(p for _, p in b.pieces()); BP, BN = b.read(bp['attributes']['POSITION']).astype(float), b.read(bp['attributes']['NORMAL']).astype(float); tris, uv, pics, which = [], [], [], []
+    for _, p in v.pieces():
+        I = v.read(p['indices']).reshape(-1, 3); tris.append(v.read(p['attributes']['POSITION']).astype(float)[I]); uv.append(v.read(p['attributes']['TEXCOORD_0']).astype(float)[I]); which += [len(pics)] * len(I)
+        pics.append(np.asarray(v.picture(v.g['materials'][p['material']]['pbrMetallicRoughness']['baseColorTexture']['index'])[1].convert('RGBA'))[..., 3])
+    uv, which = np.vstack(uv), np.array(which)
+    def see(tri, u, w):
+        q = uv[tri]; at = q[:, 0] * (1 - u - w)[:, None] + q[:, 1] * u[:, None] + q[:, 2] * w[:, None]; out = np.zeros(len(tri), bool)
+        for k, pic in enumerate(pics): m = which[tri] == k; h, l = pic.shape; out[m] = pic[(at[m, 1] % 1 * h).astype(int) % h, (at[m, 0] % 1 * l).astype(int) % l] < 128
+        return out
+    shoes = all('_Shoes_' in v.g['materials'][p['material']]['name'] for _, p in v.pieces()); swings = not shoes and any('Skirt' in v.nodes[g['bones'][0]]['name'] for g in v.vrm['secondaryAnimation']['boneGroups'])
+    hit = covered(BP, BN, np.vstack(tris), see, -.03 if shoes else -.012, .05)
+    if closed:
+        toe, foot = (b.place(b.bones()[k]) for k in ('leftToes', 'leftFoot')); ahead = np.sign(toe[2] - foot[2]); hit |= (BP[:, 1] < foot[1]) & (BP[:, 2] * ahead > toe[2] * ahead - .01)
     if swings: hit &= BP[:, 1] > b.place(b.bones()['hips'])[1] + .03
     I = b.read(bp['indices']).reshape(-1, 3); _, same = np.unique(BP.round(5), axis=0, return_inverse=True); same = same.reshape(-1); ok = np.ones(same.max() + 1, bool); np.logical_and.at(ok, same, hit); safe = ok.copy(); T = same[I]
     for a in range(3): np.logical_and.at(safe, T[:, a], ok[T].all(1))
     hide = np.flatnonzero(safe[T].all(1))
     if swings: hide = np.concatenate([hide, under_skirt(b, BP, I)])
-    runs = runs_of(hide)
-    v.g['asset']['extras'] = {'hides': runs}; print(f'  hides {len(np.unique(hide))} of {len(I)} body triangles in {len(runs)} runs'); v.save(out)
+    runs = runs_of(hide); before = sum(n for _, n in (v.g['asset'].get('extras') or {}).get('hides', []))
+    v.g['asset']['extras'] = {**(v.g['asset'].get('extras') or {}), 'hides': runs}; print(f'  hides {len(np.unique(hide))} of {len(I)} body triangles in {len(runs)} runs, {before} before')
 
 
-if __name__ == '__main__': {'body': body, 'face': face, 'hair': hair, 'wear': wear}[sys.argv[1]](*sys.argv[2:])
+def hide(garment, base, closed=''):
+    """Only the note changes: saving the whole file again would press its pictures a second time."""
+    v = Vrm(garment); hidden(v, Vrm(base), closed == 'closed'); data = open(garment, 'rb').read(); n = struct.unpack('<I', data[12:16])[0]; g = json.loads(data[20:20 + n]); g['asset']['extras'] = v.g['asset']['extras']
+    j = json.dumps(g, separators=(',', ':'), ensure_ascii=False).encode(); j += b' ' * (-len(j) % 4); rest = data[20 + n:]
+    with open(garment, 'wb') as f: f.write(struct.pack('<III', 0x46546C67, 2, 20 + len(j) + len(rest)) + struct.pack('<II', len(j), 0x4E4F534A) + j + rest)
+
+
+if __name__ == '__main__': {'body': body, 'face': face, 'hair': hair, 'wear': wear, 'hide': hide}[sys.argv[1]](*sys.argv[2:])

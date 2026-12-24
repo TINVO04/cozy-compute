@@ -27,7 +27,7 @@ import { useCave } from '../../src/game/cave-state';
 import { net } from '../../src/game/net';
 import { qk } from '../../src/lib/queries';
 import { useUi } from '../../src/lib/store';
-import { CaveHud } from '../../src/screens/panels/CaveHud';
+import { CaveHud, CaveShop } from '../../src/screens/panels/CaveHud';
 import '../../src/styles.css';
 
 export type CaveScenarioName =
@@ -720,6 +720,8 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
 
 function CaveFixtureApp() {
   const hostRef = useRef<HTMLDivElement>(null);
+  const panel = useUi((s) => s.panel);
+  const shopTab = useCave((s) => s.shopTab);
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -821,6 +823,7 @@ function CaveFixtureApp() {
     >
       <div ref={hostRef} className="game-canvas" style={{ width: '100%', height: '100%' }} />
       <CaveHud />
+      {panel === 'cave-shop' ? <CaveShop initialTab={shopTab} onClose={() => useUi.getState().setPanel(null)} /> : null}
     </div>
   );
 }

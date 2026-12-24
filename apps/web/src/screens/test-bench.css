@@ -115,3 +115,10 @@
   outline: 3px solid var(--primary);
   outline-offset: 1px;
 }
+/* The cave keeps that corner for life and floor. */
+.world:has(.cave-hud) .bench-open {
+  left: auto;
+  right: 16px;
+  top: auto;
+  bottom: 72px;
+}

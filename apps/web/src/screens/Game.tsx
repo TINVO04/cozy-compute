@@ -2,7 +2,7 @@ import { VehicleControls } from './panels/VehicleControls';
 import { ShowroomHud } from './panels/ShowroomHud';
 import { ResidentPanel } from './panels/ResidentPanel';
 import { SwordShopPanel } from './panels/SwordShopPanel';
-import { FISH, FISHING_RODS, OCEAN_ZONES, ZONES, type ZoneId } from '@cozy/game-data';
+import { FISH, FISHING_RODS, OCEAN_ZONES, PILE_FREE_PLACES, ZONES, type ZoneId } from '@cozy/game-data';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -285,7 +285,7 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
       <div className="stage">
         <main className="world" aria-label={room.label}>
           <GameCanvas />
-          {!isHorror ? <PoopMeter /> : null}
+          {!PILE_FREE_PLACES.has(room.kind) ? <PoopMeter /> : null}
           {!isHorror ? <PoopSplash /> : null}
           {isHorror ? (
             <Suspense

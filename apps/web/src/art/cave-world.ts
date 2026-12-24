@@ -74,6 +74,9 @@ function stroke(c: Ctx, color: string, x: number, y: number, ex: number, ey: num
 }
 
 function glow(c: Ctx, x: number, y: number, color: string, radius: number, alpha = 0.18) {
+  // On the small picture of one thing, light that reached the edge would end in a straight line.
+  const { width, height } = c.canvas;
+  if (width < CAVE_WIDTH) radius = Math.max(1, Math.min(radius, x, y, width - x, height - y));
   const g = c.createRadialGradient(x, y, 0, x, y, radius);
   g.addColorStop(0, color);
   g.addColorStop(1, color + '00');
@@ -734,8 +737,8 @@ function paintDungeonGround(c: Ctx, layout: ReturnType<typeof caveFloorLayout>, 
     // Subtle carved obsidian temple tiles with faint violet inlaid borders
     for (let y = 128; y < 704; y += 64) {
       for (let x = 96; x < 1184; x += 80) {
-        if ((x + y) % 160 === 0) {
-          rect(c, shade(pal.floor, 0.08), x, y, 74, 58);
+        if ((x / 80 + y / 64 + 0.8) % 2 < 0.5) {
+          rect(c, shade(pal.floor, 0.035), x, y, 74, 58);
           rect(c, '#7c3aed22', x, y, 74, 1);
           rect(c, '#7c3aed22', x, y, 1, 58);
         }
@@ -1072,16 +1075,19 @@ export function paintCaveObstacle(
 
   const { rect: box } = obstacle;
   const vh = obstacle.visualHeight ?? 76;
-  const padX =
-    obstacle.kind === 'forge_building'
+  const margin =
+    obstacle.kind === 'forge_building' || obstacle.kind === 'mystic_tent'
       ? 28
       : obstacle.kind === 'mushroom_trunk'
         ? 38
         : obstacle.kind === 'gate_arch'
           ? 34
           : 18;
-  const padTop = obstacle.kind === 'forge_building' ? 28 : 24;
-  const padBottom = 8;
+  // Light spreads further than the thing itself, and would otherwise end in a straight edge.
+  const halo = obstacle.kind === 'crystal_spire' ? Math.ceil(Math.max(box.w, vh) * 0.95) : 0;
+  const padX = Math.max(margin, halo - Math.floor(box.w / 2));
+  const padTop = Math.max(obstacle.kind === 'forge_building' ? 28 : 24, halo - box.h);
+  const padBottom = Math.max(8, halo - Math.floor(vh * 0.5));
 
   const cw = box.w + padX * 2;
   const ch = box.h + vh + padTop + padBottom;
@@ -1098,6 +1104,8 @@ export function paintCaveObstacle(
 
   if (obstacle.kind === 'forge_building') {
     paintForgeBuilding(c, fx, fy, box.w, box.h, vh);
+  } else if (obstacle.kind === 'mystic_tent') {
+    paintMysticTent(c, fx, fy, box.w, box.h, vh);
   } else if (obstacle.kind === 'campfire') {
     paintCampfireObstacle(c, cx, baseY - box.h / 2);
   } else if (obstacle.kind === 'gate_arch') {
@@ -1120,6 +1128,100 @@ export function paintCaveObstacle(
     originY: (ch - padBottom) / ch,
     depth: Math.round(box.y + box.h),
   };
+}
+
+/** The tent of strange things: violet cloth under a gold star, a lit doorway and a crystal ball on a small table. */
+function paintMysticTent(c: Ctx, x: number, y: number, w: number, h: number, vh: number) {
+  const bottom = y + h;
+  const cx = x + w / 2;
+  const eaves = y - 14;
+  const peak = eaves - (vh - 34);
+  oval(c, '#1b142a66', cx, bottom - 2, w * 0.54, 12);
+
+  // Cloth walls in folds
+  rect(c, '#2a1a42', x, eaves, w, bottom - eaves);
+  for (let i = 0; i < 11; i++) {
+    const fold = x + 2 + i * ((w - 4) / 11);
+    rect(c, i % 2 ? '#4d2f78' : '#5d3a8e', fold, eaves + 2, Math.ceil((w - 4) / 11), bottom - eaves - 5);
+    rect(c, '#7a54ad', fold + 1, eaves + 4, 1, bottom - eaves - 12);
+  }
+  rect(c, '#d9a441', x, bottom - 6, w, 3);
+
+  // Doorway with the curtain drawn aside, warm light within
+  poly(c, '#170e26', [
+    [cx - 27, bottom],
+    [cx - 23, eaves + 20],
+    [cx, eaves + 7],
+    [cx + 23, eaves + 20],
+    [cx + 27, bottom],
+  ]);
+  glow(c, cx, bottom - 24, '#c084fc', 40, 0.5);
+  poly(c, '#8a5cc0', [
+    [cx - 27, bottom],
+    [cx - 23, eaves + 20],
+    [cx - 8, eaves + 11],
+    [cx - 18, bottom - 22],
+    [cx - 16, bottom],
+  ]);
+  poly(c, '#8a5cc0', [
+    [cx + 27, bottom],
+    [cx + 23, eaves + 20],
+    [cx + 8, eaves + 11],
+    [cx + 18, bottom - 22],
+    [cx + 16, bottom],
+  ]);
+  rect(c, '#f3cf7a', cx - 21, bottom - 25, 5, 3);
+  rect(c, '#f3cf7a', cx + 16, bottom - 25, 5, 3);
+  // Table and crystal ball
+  rect(c, '#6b4322', cx - 11, bottom - 13, 22, 4);
+  rect(c, '#4a2d16', cx - 8, bottom - 9, 3, 8);
+  rect(c, '#4a2d16', cx + 5, bottom - 9, 3, 8);
+  oval(c, '#7e3fa8', cx, bottom - 21, 8, 8);
+  oval(c, '#c99bf5', cx - 1, bottom - 22, 5, 5);
+  rect(c, '#ffffff', cx - 4, bottom - 26, 3, 3);
+
+  // Pointed roof in stripes, with a scalloped gold hem
+  const stripes = 8;
+  for (let i = 0; i < stripes; i++) {
+    const a = x - 14 + ((w + 28) * i) / stripes;
+    const b = x - 14 + ((w + 28) * (i + 1)) / stripes;
+    poly(c, i % 2 ? '#3d2461' : '#6d44a6', [
+      [cx, peak],
+      [a, eaves + 6],
+      [b, eaves + 6],
+    ]);
+    oval(c, i % 2 ? '#3d2461' : '#6d44a6', (a + b) / 2, eaves + 6, (b - a) / 2, 6);
+    rect(c, '#f3cf7a', (a + b) / 2 - 1, eaves + 12, 3, 3);
+  }
+  stroke(c, '#a884d6', cx - 2, peak + 4, x - 6, eaves + 3, 1);
+  stroke(c, '#d9a441', x - 14, eaves + 5, x + w + 14, eaves + 5, 2);
+
+  // Pole with a star
+  rect(c, '#d9a441', cx - 1, peak - 14, 3, 18);
+  poly(c, '#ffe08a', [
+    [cx, peak - 27],
+    [cx + 4, peak - 19],
+    [cx + 12, peak - 17],
+    [cx + 5, peak - 12],
+    [cx + 7, peak - 4],
+    [cx, peak - 9],
+    [cx - 7, peak - 4],
+    [cx - 5, peak - 12],
+    [cx - 12, peak - 17],
+    [cx - 4, peak - 19],
+  ]);
+
+  // Crystals and potion jars by the walls
+  crystal(c, x + 12, bottom, 17, '#c084fc');
+  crystal(c, x + w - 14, bottom, 14, '#5eead4');
+  for (const [dx, tone] of [
+    [28, '#f472b6'],
+    [w - 34, '#fbbf24'],
+  ] as const) {
+    rect(c, '#e9dfcf', x + dx + 2, bottom - 13, 3, 4);
+    oval(c, tone, x + dx + 3, bottom - 5, 5, 5);
+    rect(c, '#ffffff', x + dx + 1, bottom - 8, 2, 2);
+  }
 }
 
 function paintForgeBuilding(c: Ctx, x: number, y: number, w: number, h: number, vh: number) {

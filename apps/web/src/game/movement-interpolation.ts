@@ -1,3 +1,7 @@
+/** How much faster than usual somebody may catch up, and how far behind it is better to jump. */
+const HURRY = 1.35;
+const SNAP_MS = 300;
+
 type Snapshot = { x: number; y: number; dir: number; moving: boolean; time: number };
 
 /** Render two server ticks behind the fastest observed delivery, absorbing packet jitter. */
@@ -5,6 +9,9 @@ export class MovementInterpolation {
   private snapshots: Snapshot[] = [];
   private clockOffset = Infinity;
   private renderedTime = -Infinity;
+  private sampledAt = -Infinity;
+  /** How long a frame usually takes here, in milliseconds. */
+  private usual = 16;
 
   push(snapshot: Snapshot, receivedAt: number) {
     const previous = this.snapshots.at(-1);
@@ -22,7 +29,14 @@ export class MovementInterpolation {
   sample(now: number): Snapshot | undefined {
     if (!this.snapshots.length) return;
     const latest = this.snapshots.at(-1)!;
-    this.renderedTime = Math.min(latest.time, Math.max(this.renderedTime, now - this.clockOffset - 100));
+    const step = now - this.sampledAt;
+    this.sampledAt = now;
+    const behind = Math.min(latest.time, now - this.clockOffset - 100) - this.renderedTime;
+    // After a frame that came late everybody hurries for a few frames instead of leaping, unless too much was missed.
+    const hurry = behind < SNAP_MS && step > 0 ? this.usual * HURRY : Infinity;
+    if (behind > hurry) this.renderedTime += hurry;
+    else if (behind > 0) this.renderedTime = Math.min(latest.time, now - this.clockOffset - 100);
+    if (step > 0 && step < SNAP_MS) this.usual += (step - this.usual) * 0.1;
     while (this.snapshots.length > 2 && this.snapshots[1]!.time <= this.renderedTime) {
       this.snapshots.shift();
     }

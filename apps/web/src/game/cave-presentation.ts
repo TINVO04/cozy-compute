@@ -26,7 +26,6 @@ import {
   type CaveEnemyAnimState,
   type CaveEnemySpriteVariant,
 } from '../art/cave-enemies';
-import { drawSword } from '../art/items';
 import { paintCaveChest, paintCaveOre, paintCaveShrine } from '../art/cave-world';
 import { useUi } from '../lib/store';
 import { play } from '../lib/sound';
@@ -238,42 +237,6 @@ export class CavePresentation {
       }
     }
     return null;
-  }
-
-  private triggerPlayerLunge(angle: number, distance = 9) {
-    if (this.isReducedMotion()) return;
-    const sprite = this.getPlayerSprite();
-    if (!sprite?.active) return;
-    this.scene.tweens?.killTweensOf?.(sprite);
-    sprite.x = 0;
-    const cos = Math.cos(angle);
-    const impulseX =
-      Math.abs(cos) > 0.25 ? Math.sign(cos) * distance : (cos < 0 ? -1 : 1) * (distance * 0.55);
-    this.scene.tweens.add({
-      targets: sprite,
-      x: Math.round(impulseX),
-      duration: 62,
-      ease: 'Quad.Out',
-      onComplete: () => {
-        if (!this.isSceneActive() || !sprite.active) return;
-        this.scene.tweens.add({
-          targets: sprite,
-          x: 0,
-          duration: 115,
-          ease: 'Cubic.Out',
-        });
-      },
-    });
-  }
-
-  private ensureSwordTexture(weaponId: CaveWeapon): string {
-    const key = `cave:sword:${weaponId}`;
-    if (!this.scene.textures.exists(key)) {
-      const canvas = drawSword(`sword:${weaponId}`).toCanvas(2);
-      const tex = this.scene.textures.addCanvas(key, canvas);
-      tex?.setFilter?.(1 as Phaser.Textures.FilterMode);
-    }
-    return key;
   }
 
   private resolveClockNow(snapshot: CaveSnapshot): number {
@@ -3238,42 +3201,15 @@ export class CavePresentation {
         ? WEAPON_SLASH_COLOR[weaponId]
         : (e.color ?? WEAPON_SLASH_COLOR[weaponId]);
 
-      play(comboStep === 3 ? 'cave_combo3' : 'cave_swing');
-
-      const slashFxName: PixelFxName =
-        comboStep === 3 ? 'heavy-cleave' : comboStep === 2 ? 'double-slash' : 'sword-slash';
-      const slashScale = comboStep === 3 ? 0.96 : comboStep === 2 ? 0.92 : 0.9;
-      spawnPixelFx(s, slashFxName, e.x, e.y - 10, {
-        rotation: angle,
-        scaleX: slashScale,
-        scaleY: Math.cos(angle) < 0 ? -slashScale : slashScale,
-        tint: slashColor,
-        depth: e.y + 103,
-        onSpawn: trackSpawn,
-      });
-
-      // Snappy player body lunge toward attack angle (skipped under reducedMotion)
-      this.triggerPlayerLunge(angle, comboStep === 3 ? 11 : 8);
-
-      // Drawn pixel sword sprite whipping cleanly from player's hand!
-      const swordTexKey = this.ensureSwordTexture(weaponId);
-      const reverse = comboStep === 2 ? -1 : 1;
-      const baseRot = angle + Math.PI / 4; // drawSword points at -45 deg
-      const swordImg = this.trackTransient(
-        s.add
-          .image(e.x, e.y - 16, swordTexKey)
-          .setOrigin(0.24, 0.78)
-          .setScale(comboStep === 3 ? 1.18 : 1.0)
-          .setDepth(e.y + 104),
-      );
-      swordImg.rotation = reduced ? baseRot : baseRot - reverse * (comboStep === 3 ? 1.75 : 1.45);
-
-      if (reduced) {
-        this.trackTimer(150, () => swordImg.active && swordImg.destroy());
-        return;
-      }
-
+      // The swing is drawn by the avatar, sword trail and all; here is only what it does to the air and the enemy.
       // Hit 2 cross-flash sparks / Hit 3 Finisher 45ms hit-stop flash + gold spark burst!
+      const struck = [...this.actors.values()].filter(
+        (a) =>
+          !a.dead && Math.hypot(a.x - (e.x + Math.cos(angle) * 52), a.y - (e.y + Math.sin(angle) * 42)) <= 78,
+      );
+      if (!struck.length) return;
+      if (comboStep === 3) play('cave_combo3');
+      if (reduced) return;
       if (comboStep === 2) {
         const xSpark = this.trackTransient(
           s.add
@@ -3296,11 +3232,7 @@ export class CavePresentation {
         // Brief 45ms visual hit-stop flash on nearby struck enemies!
         const impactX = e.x + Math.cos(angle) * 52;
         const impactY = e.y + Math.sin(angle) * 42;
-        for (const a of this.actors.values()) {
-          if (!a.dead && Math.hypot(a.x - impactX, a.y - impactY) <= 78) {
-            a.hitStopUntil = s.time.now + 45;
-          }
-        }
+        for (const a of struck) a.hitStopUntil = s.time.now + 45;
         const burstFlash = this.trackTransient(
           s.add
             .graphics()
@@ -3337,61 +3269,6 @@ export class CavePresentation {
           });
         }
       }
-
-      // Snappy 2-stage sword whip + arc trail
-      s.tweens.add({
-        targets: swordImg,
-        rotation: baseRot - reverse * (comboStep === 3 ? 1.95 : 1.7),
-        duration: 45,
-        ease: 'Sine.Out',
-        onComplete: () => {
-          if (!this.isSceneActive() || !swordImg.active) return;
-          const trail = this.trackTransient(
-            s.add
-              .graphics()
-              .setPosition(e.x, e.y - 16)
-              .setDepth(e.y + 101),
-          );
-          const arcSpan = comboStep === 3 ? 1.35 : 1.05;
-          for (let i = 0; i < 5; i++) {
-            trail
-              .lineStyle(2 + i * 0.5, slashColor, 0.12 + i * 0.05)
-              .beginPath()
-              .arc(
-                0,
-                0,
-                (comboStep === 3 ? 48 : 40) + i * 1.5,
-                angle - reverse * arcSpan,
-                angle + reverse * arcSpan,
-                reverse < 0,
-              )
-              .strokePath();
-          }
-          s.tweens.add({
-            targets: trail,
-            alpha: 0,
-            duration: 160,
-            onComplete: () => trail.active && trail.destroy(),
-          });
-          s.tweens.add({
-            targets: swordImg,
-            rotation: baseRot + reverse * (comboStep === 3 ? 1.45 : 1.2),
-            duration: 82,
-            ease: 'Cubic.Out',
-            onComplete: () => {
-              if (!this.isSceneActive() || !swordImg.active) return;
-              s.tweens.add({
-                targets: swordImg,
-                rotation: baseRot + reverse * 0.8,
-                alpha: 0,
-                duration: 120,
-                ease: 'Sine.Out',
-                onComplete: () => swordImg.active && swordImg.destroy(),
-              });
-            },
-          });
-        },
-      });
       return;
     }
 

@@ -9,7 +9,8 @@ export type NpcShopPanelId =
   | 'shop-vehicles'
   | 'farm-shop'
   | 'farm-market'
-  | 'cave-shop';
+  | 'cave-shop'
+  | 'shop-mystic';
 
 export type NpcQuickActionTarget =
   | { type: 'panel'; panel: Exclude<Panel, null> }
@@ -38,6 +39,7 @@ export type NpcSceneBg =
   | 'farm'
   | 'harbor'
   | 'forge'
+  | 'mystic'
   | 'dojo'
   | 'kitchen'
   | 'cyber'
@@ -58,6 +60,7 @@ export type NpcPortraitProp =
   | 'wrench'
   | 'gold_brocade'
   | 'forge_sparks'
+  | 'crystal_ball'
   | 'sword_hilt'
   | 'ladle'
   | 'cue_chalk'
@@ -123,6 +126,7 @@ export const SHOP_PANEL_DEFAULT_NPC: Record<NpcShopPanelId, string> = {
   'farm-shop': 'bac_sau_nong_trai',
   'farm-market': 'boat_huong_hoa',
   'cave-shop': 'tho_ren_hang_ngoc',
+  'shop-mystic': 'ba_dong_huyen_huyen',
 };
 
 export function isNpcShopPanel(panel: Panel): panel is NpcShopPanelId {
@@ -133,7 +137,8 @@ export function isNpcShopPanel(panel: Panel): panel is NpcShopPanelId {
     panel === 'shop-vehicles' ||
     panel === 'farm-shop' ||
     panel === 'farm-market' ||
-    panel === 'cave-shop'
+    panel === 'cave-shop' ||
+    panel === 'shop-mystic'
   );
 }
 
@@ -195,7 +200,7 @@ export const NPC_REGISTRY: Record<string, NpcDefinition> = {
     },
     greetings: [
       [
-        'Hello cưng! Tiệm Threadbare mới về thêm áo váy, mũ, kính, cánh, có cả kiếm luôn đó!',
+        'Hello cưng! Tiệm Threadbare mới về thêm áo váy, giày bốt, mũ với kính đó!',
         'Cưng cứ lướt xem danh sách bên trái, thích món nào bấm trái tim để lưu vào Danh sách thích nha.',
       ],
     ],
@@ -466,6 +471,38 @@ export const NPC_REGISTRY: Record<string, NpcDefinition> = {
       cantAfford:
         'Chưa đủ Coin hoặc thiếu quặng rồi chiến binh trẻ! Vào tầng đầu đào thêm quặng mang ra đây.',
       error: 'Lửa lò rèn vừa chao nhẹ, thử thao tác lại xem sao nhé!',
+    },
+  },
+
+  ba_dong_huyen_huyen: {
+    id: 'ba_dong_huyen_huyen',
+    name: 'Bà Đồng Mộng Điệp',
+    role: 'Chủ Tiệm Huyền Huyễn',
+    location: 'Trạm Cửa Hang Ngọc',
+    canvasAppearance: {
+      skin: '#e6b795',
+      hairColor: '#cfc6e8',
+      hairStyle: 'long',
+      shirtColor: '#4b2a6b',
+      accentColor: '#c084fc',
+      bgColor: '#2b1b45',
+      sceneBg: 'mystic',
+      prop: 'crystal_ball',
+      scarfColor: '#7e3fa8',
+    },
+    greetings: [
+      [
+        'Ngươi nghe thấy tiếng tinh thể gọi nên mới tìm tới đây, đúng không?',
+        'Trong lều này toàn đồ lạ: cánh, hào quang, những thứ người ngoài phố không bán đâu.',
+      ],
+    ],
+    shopPanel: 'shop-mystic',
+    shopReactions: {
+      open: 'Bấm vào hình là thấy ngay bóng mình khoác món đó. Ưng thì mang về, đừng hỏi ta lấy nó từ đâu.',
+      buySuccess: 'Nó chọn ngươi rồi đấy. Mang theo cẩn thận nhé.',
+      equipSuccess: 'Hợp lắm. Cả hang vừa sáng thêm một chút.',
+      cantAfford: 'Chưa đủ Xu rồi. Xuống hang đào ít quặng, nó vẫn nằm đây chờ ngươi.',
+      error: 'Quả cầu mờ mất rồi, thử lại lần nữa xem.',
     },
   },
 

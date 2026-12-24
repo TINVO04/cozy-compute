@@ -32,7 +32,7 @@ const CARRIED: [ClothingSlot, string, PanelName][] = [
   ['face', 'Kính & mặt', 'shop-fashion'],
   ['sword', 'Kiếm', 'shop-swords'],
   ['rod', 'Cần câu', 'shop-rods'],
-  ['back', 'Cánh & hào quang', 'shop-fashion'],
+  ['back', 'Cánh & hào quang', 'shop-mystic'],
 ];
 const TABS: PersonTab[] = [
   { id: 'hair', label: 'Dáng & tóc', icon: <Scissors size={15} aria-hidden="true" /> },

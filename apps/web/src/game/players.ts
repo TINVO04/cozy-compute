@@ -480,6 +480,8 @@ export class Avatar {
     seen: boolean;
     /** Past `link`: only the way back to the guard is left. */
     over: boolean;
+    /** Called once it is seen. */
+    then?: () => void;
   } | null = null;
   /** A blow asked for while the last one was still going; it follows on its own. */
   private again: Blow | null = null;
@@ -524,6 +526,8 @@ export class Avatar {
     this.sprite = scene.add.sprite(0, this.baseSpriteY, ensureSilhouette(scene));
     const safeName = sanitizeCanvasText(name, 32) || 'Cư dân';
     this.label = createNameTag(scene, safeName, isSelf ? 'self' : 'peer', this.baseLabelY);
+    // The cave is seen from further away than the town.
+    if (scene.scene.key === 'cave') this.label.setScale(this.label.scale * 1.5);
     this.container = scene.add.container(x, y, [this.shadow, this.sprite, this.label]);
     this.container.setSize(28, 56);
     this.container.setDepth(y);
@@ -2080,6 +2084,19 @@ export class Avatar {
     return act;
   }
 
+  /**
+   * The movement that goes with an art of the martial hall. The room has already decided on it, so it neither waits nor
+   * needs a guard to be up.
+   */
+  follow(blow: 'light' | 'heavy', now: number, towards: number): void {
+    if (this.weaponsTucked()) return;
+    if (!this.combat) this.setCombat(true);
+    this.dir = towards;
+    if (now > this.chainUntil || blow === 'heavy') this.combo.reset();
+    const { chain, heavy } = this.moves();
+    this.strike(blow === 'heavy' ? heavy : chain[this.combo.push(now, chain.length)]!, now);
+  }
+
   /** The secret technique of the sword in hand, if it has one. */
   secretBlow(now: number): PersonAct | null {
     const act = swordStyle(this.appearance.sword)?.secret?.act;
@@ -2100,6 +2117,28 @@ export class Avatar {
   private opens(blow: Blow): number {
     if (!this.action) return 0;
     return blow === 'light' && this.combo.next > 0 ? this.action.link : this.action.free;
+  }
+
+  /** Runs `then` when the blow just begun is first seen: now, or when its pictures are ready. */
+  onceSeen(then: () => void): void {
+    if (this.action?.seen) then();
+    else if (this.action) this.action.then = then;
+  }
+
+  /** A blow is aimed as it starts; pressing again halfway does not turn it. */
+  mayTurn(blow: Blow, now: number): boolean {
+    return !this.striking || now >= this.opens(blow);
+  }
+
+  /** Leaves a blow unfinished, to leap away. */
+  breakOff(): void {
+    this.again = null;
+    if (!this.striking) return;
+    this.action = null;
+    this.combo.reset();
+    this.swordFx?.destroy();
+    this.swordFx = null;
+    this.updateAnim(true);
   }
 
   /** The blow that is due now: one kept from an earlier press, or the chain going on while the key is held. */
@@ -2140,6 +2179,7 @@ export class Avatar {
       free: now + (isSwordAct(blow.act) ? (link + long) / 2 : link),
     });
     this.chainUntil = now + long + CHAIN_GRACE_MS;
+    blow.then?.();
     const element = SWORD_ELEMENT[normalizeSwordId(this.appearance.sword)];
     if (!element || !isSwordAct(blow.act) || !this.sheet || this.lodTier === 'offscreen') return;
     this.swordFx?.destroy();
@@ -2919,6 +2959,10 @@ export class Avatar {
 
 const parseAppearance = (raw: string): Appearance => parseSafeAppearance(raw);
 
+/** Nobody goes into the Jade Cave with empty hands: whoever brings no sword is lent the bamboo one. */
+const armed = (scene: Phaser.Scene, a: Appearance): Appearance =>
+  a.sword || scene.scene.key !== 'cave' ? a : { ...a, sword: 'sword_training' };
+
 /**
  * Renders all players in the current room. The local player is predicted with the same movement
  * function the server uses and reconciled against authoritative state; others are interpolated.
@@ -3170,7 +3214,15 @@ export class PlayerLayer {
     try {
       const myId = useUi.getState().myUserId;
       const isSelf = sid === this.selfSessionId || (Boolean(myId) && p.userId === myId);
-      const av = new Avatar(this.scene, p.userId, p.name, parseAppearance(p.appearance), p.x, p.y, isSelf);
+      const av = new Avatar(
+        this.scene,
+        p.userId,
+        p.name,
+        armed(this.scene, parseAppearance(p.appearance)),
+        p.x,
+        p.y,
+        isSelf,
+      );
       av.vehicle = p.vehicle || '';
       av.isDrivingTractor = Boolean(p.isDrivingTractor);
       av.tractorTier = Number(p.tractorTier ?? 0);
@@ -3240,7 +3292,7 @@ export class PlayerLayer {
             av.container.setAlpha(p.connected ? 1 : 0.45);
           }),
           $p.listen('appearance', (v) => {
-            const next = parseAppearance(String(v));
+            const next = armed(this.scene, parseAppearance(String(v)));
             // The rod goes away when the angler says so, not when the wardrobe or the catch is saved.
             if (av.isFishing) next.isFishing = true;
             if (isSelf && av.heldFish) next.heldFish = av.heldFish;
@@ -3532,10 +3584,22 @@ export class PlayerLayer {
     return self ? this.poopWorld.nearest(self.container.x, self.container.y) : null;
   }
 
+  /** Where blows hurt somebody: whether one may be struck now, whom it turns to, and who has to be told. */
+  fight: {
+    ready(): boolean;
+    aim(towards?: number): number | undefined;
+    tell(act: PersonAct, dir: number): void;
+  } | null = null;
+
   /** Strikes, raising the guard first when it is down. `towards` turns the player to that side. */
   selfBlow(blow: Blow, towards?: number) {
     const av = this.self;
-    if (!av || av.isFishing || av.isPooping) return;
+    if (!av || av.isFishing || av.isPooping || this.fight?.ready() === false) return;
+    // Where it hurts, it has to hurt when it is seen, not when the key goes down.
+    const tell = (act: PersonAct) =>
+      this.fight
+        ? av.onceSeen(() => this.fight?.tell(act, av.dir))
+        : this.room.send('act', { act, dir: av.dir });
     if (!av.combat) {
       useUi.getState().setCombat(true);
       this.syncSelfStance();
@@ -3544,7 +3608,8 @@ export class PlayerLayer {
     }
     const now = this.scene.time.now;
     this.lastBlowAt = now;
-    if (towards !== undefined && !av.striking) av.dir = towards;
+    const side = this.fight ? this.fight.aim(towards) : towards;
+    if (side !== undefined && av.mayTurn(blow, now)) av.dir = side;
     if (blow === 'secret') {
       const technique = swordStyle(av.appearance.sword)?.secret;
       const { secretReadyAt, toast, setSecretReadyAt } = useUi.getState();
@@ -3558,11 +3623,11 @@ export class PlayerLayer {
       const act = av.secretBlow(now);
       if (!act) return;
       setSecretReadyAt(Date.now() + SECRET_COOLDOWN_MS);
-      this.room.send('act', { act, dir: av.dir });
+      tell(act);
       return;
     }
     const act = blow === 'heavy' ? av.weaponSkill(now) : av.attack(now);
-    if (act) this.room.send('act', { act, dir: av.dir });
+    if (act) tell(act);
   }
 
   /** Raises or lowers the guard the way the button says, getting up first if need be. */

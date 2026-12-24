@@ -3,7 +3,7 @@ import type { CaveEffectKind, CaveSnapshot } from '@cozy/game-data';
 import { useUi } from '../lib/store';
 
 export type CaveInteractableKind =
-  'exit' | 'shop' | 'gate' | 'ore' | 'chest' | 'shrine' | 'stairs' | 'spring';
+  'exit' | 'shop' | 'mystic' | 'gate' | 'ore' | 'chest' | 'shrine' | 'stairs' | 'spring';
 
 export interface CaveInteractable {
   kind: CaveInteractableKind;

@@ -245,6 +245,37 @@ describe('authoritative cave expedition', () => {
     expect(api).toHaveBeenCalledTimes(1);
   });
 
+  it('hurts with each blow of the sword when its edge comes down', () => {
+    enter();
+    internal.account.weapon = 'flame';
+    const enemy = internal.enemies[0]!;
+    Object.assign(enemy, { hp: 5000, maxHp: 5000 });
+    Object.assign(player, { x: enemy.x - 50, y: enemy.y });
+    const lost = (act: string, ms: number) => {
+      // What still burns from the blow before does not count.
+      internal.enemyDots.clear();
+      const before = enemy.hp;
+      send('attack', { act });
+      expect(enemy.hp).toBe(before);
+      for (let t = 0; t < ms; t += 50) {
+        vi.advanceTimersByTime(50);
+        Object.assign(player, { x: enemy.x - 50, y: enemy.y });
+        internal.hp = 100;
+        internal.tick(50);
+      }
+      return before - enemy.hp;
+    };
+    const light = lost('fla1', 1000);
+    const heavy = lost('fla6', 1500);
+    const secret = lost('fla7', 4000);
+    expect(light).toBeGreaterThan(0);
+    expect(heavy).toBeGreaterThan(light);
+    expect(secret).toBeGreaterThan(heavy);
+    // It needs its rest, and a blow of another sword is no blow at all.
+    expect(lost('fla7', 4000)).toBe(0);
+    expect(lost('fro1', 1000)).toBe(0);
+  });
+
   it('requires proximity and three swings to mine; double_miner doubles yield; cannot repeat depleted node', async () => {
     enter();
     const ore = internal.ores[0]!;

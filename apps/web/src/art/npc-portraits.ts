@@ -364,6 +364,16 @@ function drawSceneBackdrop(
     px(ctx, '#fbbf24', 10, 66, 6, 6);
     px(ctx, '#f97316', 78, 22, 3, 3);
     px(ctx, '#fde047', 14, 28, 2, 2);
+  } else if (sceneBg === 'mystic') {
+    // Violet curtains, a string of charms and a few stars
+    px(ctx, '#3b2260', 0, 0, 14, 90);
+    px(ctx, '#3b2260', 82, 0, 14, 90);
+    px(ctx, '#58348c', 4, 0, 4, 90);
+    px(ctx, '#58348c', 87, 0, 4, 90);
+    px(ctx, '#f3cf7a', 14, 10, 68, 1);
+    for (const x of [22, 36, 58, 72]) px(ctx, '#c084fc', x, 11, 3, 6);
+    px(ctx, '#fff3c9', 20, 30, 2, 2);
+    px(ctx, '#fff3c9', 75, 38, 2, 2);
   } else if (sceneBg === 'cyber') {
     // Neon esports monitors bokeh
     px(ctx, '#0f172a', 0, 0, W, 62);
@@ -469,6 +479,11 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: NpcPortraitProp, accent: 
     px(ctx, '#f97316', 10, 74, 4, 4);
     px(ctx, '#fde047', 16, 60, 3, 3);
     px(ctx, '#fb923c', 82, 56, 3, 3);
+  } else if (prop === 'crystal_ball') {
+    px(ctx, '#8a5a24', 7, 86, 16, 6);
+    px(ctx, '#7e3fa8', 8, 70, 14, 16);
+    px(ctx, '#c084fc', 10, 72, 10, 11);
+    px(ctx, '#f3e8ff', 11, 73, 4, 4);
   } else if (prop === 'khan_ran') {
     // Checkered Southern Vietnamese khăn rằn pattern on scarf
     for (let sx = 34; sx < 62; sx += 4) {

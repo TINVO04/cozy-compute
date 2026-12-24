@@ -40,6 +40,28 @@ describe('remote movement playback', () => {
     peers.forEach((peer) => expect(peer.sample(12000)?.moving).toBe(false));
   });
 
+  it('catches up over a few frames when one of them comes late', () => {
+    const peer = new MovementInterpolation();
+    let sent = 0;
+    let x = 0;
+    let worst = 0;
+    const show = (now: number) => {
+      for (; sent + 80 <= now; sent += 50)
+        peer.push({ x: sent * 0.15, y: 0, dir: 2, moving: true, time: sent }, sent + 80);
+      const next = peer.sample(now)!.x;
+      worst = Math.max(worst, next - x);
+      x = next;
+    };
+    let now = 400;
+    for (; now < 1400; now += 16) show(now);
+    worst = 0;
+    // A frame of 80 ms is worth 12 pixels.
+    for (now += 64; now < 1700; now += 16) show(now);
+    expect(worst).toBeLessThan(6);
+    // And nobody stays behind.
+    expect(x).toBeCloseTo((now - 16 - 80 - 100) * 0.15, 5);
+  });
+
   it('holds through a stall, ignores stale snapshots and resets on teleports', () => {
     const peer = new MovementInterpolation();
     peer.push({ x: 100, y: 100, dir: 2, moving: true, time: 0 }, 80);

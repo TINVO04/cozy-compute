@@ -26,7 +26,10 @@ the shape of the face, and any number of clothes. Nothing is sewn to the body.
    `Shoes`, `AccessoryNeck`:
    `python tools/anime3d/pack.py wear my.vrm apps/web/public/anime3d/than-nu.vrm Tops apps/web/public/anime3d/do-ao-moi@nu.vrm`
    and the same with `than-nam.vrm` and `do-ao-moi@nam.vrm`.
-3. List it in `PERSON_WEAR` in `packages/game-data/src/person.ts` with the places it fills (`ao`, `quan`, `giay`).
+   Shoes are stretched to the foot that goes into them. To work out again which skin a finished garment hides, run
+   `pack.py hide do-ao-moi@nu.vrm than-nu.vrm`; add `closed` for a shoe with a closed tip, so no toe looks out of it.
+3. List it in `PERSON_WEAR` in `packages/game-data/src/wear.ts` with the places it fills (`ao`, `quan`, `giay`), and with
+   `sold` if it has a price.
 4. Take its picture for the wardrobe: `node tools/anime3d/thumbs.mjs <address of a running dev server>`.
 
 The tool stretches the cloth evenly along each limb, lifts it off the skin and notes which skin it always hides.

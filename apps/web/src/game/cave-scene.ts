@@ -8,6 +8,7 @@ import {
   CAVE_HEIGHT,
   CAVE_INTERACT_RADIUS,
   CAVE_MAX_FLOOR,
+  CAVE_MYSTIC,
   CAVE_SHOP,
   CAVE_STAIRS,
   CAVE_WIDTH,
@@ -17,9 +18,15 @@ import {
   type CaveActionMessage,
   type CaveEffect,
   type CaveSnapshot,
+  aimAt,
+  getCaveWeapon,
+  normalizeSwordId,
+  SWORD_ACTS,
+  type SwordAct,
   type MartialEffect,
 } from '@cozy/game-data';
 import { WorldScene } from './scenes';
+import type { PlayerLayer } from './players';
 import { net } from './net';
 import { useCave, type CaveInteractable } from './cave-state';
 import { newIdempotencyKey } from '../lib/api';
@@ -28,7 +35,7 @@ import { findSkillByKeyboardEvent, getSuppressedMoveKeys } from '../lib/skill-ke
 import { ensureCaveEnemyTextures } from '../art/cave-enemies';
 import { paintCaveDecorSprite, paintCaveObstacle, paintCaveWorld } from '../art/cave-world';
 import { CavePresentation } from './cave-presentation';
-import { MartialEffects } from './martial-effects';
+import { MartialEffects, facingOf } from './martial-effects';
 import { COMBAT_PIXEL_FX, preloadPixelFx } from './vfx';
 
 interface CachedObstacleMeta {
@@ -38,6 +45,10 @@ interface CachedObstacleMeta {
   originY: number;
   depth: number;
 }
+
+/** From how far a blow still turns to somebody. */
+const AIM_REACH = 150;
+const isSwordAct = (act: string): act is SwordAct => (SWORD_ACTS as readonly string[]).includes(act);
 
 const OBSTACLE_META_CACHE = new Map<string, CachedObstacleMeta>();
 const DECOR_ORIGIN_Y_CACHE = new Map<string, number>();
@@ -49,6 +60,8 @@ export class CaveScene extends WorldScene {
   private martialFx!: MartialEffects;
   private lastFloor = -1;
   private cachedFloorKeys: string[] = [];
+  /** Space or F is being held. */
+  private strikeHeld = false;
 
   constructor() {
     super('cave');
@@ -123,9 +136,8 @@ export class CaveScene extends WorldScene {
 
     this.martialFx = new MartialEffects(this, (sid) => this.layer?.avatars.get(sid));
     const offMartial = net.onRoomMessage<MartialEffect>('cave:martial', (effect) => {
-      const casterContainer =
-        (effect.sid ? this.layer?.avatars.get(effect.sid)?.container : undefined) ??
-        this.layer?.self?.container;
+      const caster = (effect.sid && this.layer?.avatars.get(effect.sid)) || this.layer?.self;
+      const casterContainer = caster?.container;
       this.martialFx.play(effect, casterContainer);
       const skillDef = MARTIAL_SKILLS.find((s) => s.id === effect.skill);
       if (effect.phase === 'windup' && effect.sid && skillDef) {
@@ -148,6 +160,8 @@ export class CaveScene extends WorldScene {
         this.layer?.clearScripted();
         this.martialFx.clear();
         useCave.getState().setConfirmAction(null);
+        // Sword out where there is something to fight, and away again at the camp.
+        useUi.getState().setCombat(state.floor > 0);
         this.drawGround(state.floor);
         this.layer?.setWorldBlockers(layout.blockers);
         useUi.getState().setPanel(null);
@@ -164,6 +178,10 @@ export class CaveScene extends WorldScene {
       // Refresh contextual prompt immediately when snapshot changes (e.g. chest unlocks, floor clears)
       const self = this.layer?.self;
       if (self) {
+        // What the room counts with is what is seen in the hand.
+        const sword = getCaveWeapon(state.account.weapon).swordItemId;
+        if (normalizeSwordId(self.appearance.sword) !== sword)
+          self.setAppearance({ ...self.appearance, sword });
         this.updatePromptForPosition(self.container.x, self.container.y, state);
       }
     });
@@ -175,6 +193,7 @@ export class CaveScene extends WorldScene {
         effect.targetY !== undefined &&
         this.layer?.selfSessionId
       ) {
+        this.layer.self?.breakOff();
         this.layer.scriptedMove(
           this.layer.selfSessionId,
           { x: effect.x, y: effect.y },
@@ -184,10 +203,14 @@ export class CaveScene extends WorldScene {
       }
       this.effect(effect);
     });
-    const offShop = net.onRoomMessage<{ tab?: 'forge' | 'map' } | undefined>('cave:shop', (payload) => {
-      if (payload?.tab) useCave.getState().setShopTab(payload.tab);
-      useUi.getState().setPanel('cave-shop');
-    });
+    const offShop = net.onRoomMessage<{ tab?: 'forge' | 'map'; shop?: 'mystic' } | undefined>(
+      'cave:shop',
+      (payload) => {
+        if (payload?.shop === 'mystic') return useUi.getState().setPanel('shop-mystic');
+        if (payload?.tab) useCave.getState().setShopTab(payload.tab);
+        useUi.getState().setPanel('cave-shop');
+      },
+    );
     const offExit = net.onRoomMessage('cave:exit', () => {
       void net.goTown('cave');
     });
@@ -261,7 +284,8 @@ export class CaveScene extends WorldScene {
       if (event.code === 'Space' || lower === 'f') {
         if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return;
         event.preventDefault();
-        sendAction({ action: 'attack' });
+        this.strikeHeld = true;
+        if (state && state.floor > 0) this.strike('light');
         return;
       }
 
@@ -294,6 +318,17 @@ export class CaveScene extends WorldScene {
     };
 
     window.addEventListener('keydown', onKeyDown);
+    const letGo = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.code !== 'Space' && event.code !== 'KeyF') return;
+      this.strikeHeld = false;
+    };
+    window.addEventListener('keyup', letGo);
+    window.addEventListener('blur', letGo);
+    const others = this.isStriking;
+    this.isStriking = () => {
+      const fighting = (useCave.getState().snapshot?.floor ?? 0) > 0 && !this.isWorldInputBlocked(false);
+      return this.strikeHeld && fighting ? () => undefined : others();
+    };
 
     let cleaned = false;
     const teardown = () => {
@@ -308,13 +343,33 @@ export class CaveScene extends WorldScene {
       offExit();
       offConfirmExit();
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', letGo);
+      window.removeEventListener('blur', letGo);
       useCave.getState().reset();
     };
     this.events.once('shutdown', teardown);
     this.events.once('destroy', teardown);
   }
 
+  /** What a blow with the sword means down here. Every key and button for one ends up in this. */
+  private readonly fight: PlayerLayer['fight'] = {
+    ready: () => {
+      const state = useCave.getState().snapshot;
+      return !state || state.floor === 0 || (state.hp > 0 && !state.combat?.casting);
+    },
+    aim: (towards) => {
+      const at = this.layer?.self?.container;
+      const state = useCave.getState().snapshot;
+      const foe = at && state && aimAt(at, state.enemies, AIM_REACH, towards);
+      return foe ? facingOf(Math.atan2(foe.y - at.y, foe.x - at.x)) : towards;
+    },
+    tell: (act, dir) => {
+      if (isSwordAct(act)) net.send('cave:action', { action: 'attack', act, dir });
+    },
+  };
+
   protected override onBind() {
+    if (this.layer) this.layer.fight = this.fight;
     this.presentation?.bindPlayerContainer(this.layer?.self?.container ?? null);
     const state = useCave.getState().snapshot;
     if (state) {
@@ -441,6 +496,7 @@ export class CaveScene extends WorldScene {
 
     if (layout.isCamp) {
       addLabel(CAVE_SHOP.x, CAVE_SHOP.y - 36, 'LÒ RÈN & BÌNH MÁU', '#fde68a', 310);
+      addLabel(CAVE_MYSTIC.x, CAVE_MYSTIC.y - 36, 'TIỆM HUYỀN HUYỄN', '#e9d5ff', 310);
       addLabel(CAVE_GATE.x, CAVE_GATE.y - 32, 'CỔNG HANG NGỌC', '#99f6e4', 310);
       addLabel(CAVE_EXIT.x + 28, CAVE_EXIT.y + 52, '← THỊ TRẤN', '#e2e8f0', 20);
       addLabel(248, 650, 'SUỐI TINH THỂ', '#5eead4', 20);
@@ -476,6 +532,9 @@ export class CaveScene extends WorldScene {
       } else if (caveNear(p, CAVE_SHOP, CAVE_INTERACT_RADIUS.shop)) {
         prompt = 'E · Mở Lò Rèn 6 Kiếm & Bán Khoáng Sản';
         near = { kind: 'shop', label: 'Lò Rèn & Bình Máu' };
+      } else if (caveNear(p, CAVE_MYSTIC, CAVE_INTERACT_RADIUS.mystic)) {
+        prompt = 'E · Vào Tiệm Huyền Huyễn';
+        near = { kind: 'mystic', label: 'Tiệm Huyền Huyễn' };
       } else if (caveNear(p, CAVE_GATE, CAVE_INTERACT_RADIUS.gate)) {
         prompt = 'E · Bước vào Hang Ngọc / Chọn Vùng Sinh Thái';
         near = { kind: 'gate', label: 'Cổng Hang Ngọc' };

@@ -46,6 +46,36 @@ export const PERSON_WEAR: readonly PersonWear[] = [
   },
   { id: 'quan-nam', name: 'Quần dài', slots: ['quan'] },
   { id: 'giay-nau-nam', name: 'Giày da nâu', slots: ['giay'] },
+  {
+    id: 'dam-ren-tim',
+    name: 'Đầm ren tím',
+    slots: ['ao', 'quan'],
+    sold: { price: 980, rarity: 'epic', blurb: 'Đầm tím viền ren nhiều tầng, mặc một món là đủ cả bộ.' },
+  },
+  {
+    id: 'giay-trang',
+    name: 'Giày trắng cổ cao',
+    slots: ['giay'],
+    sold: { price: 260, rarity: 'common', blurb: 'Đôi giày trắng ôm cổ chân, mặc với gì cũng hợp.' },
+  },
+  {
+    id: 'giay-tim',
+    name: 'Giày tím quai chéo',
+    slots: ['giay'],
+    sold: { price: 340, rarity: 'rare', blurb: 'Giày bóng đế tím, dây quấn chéo quanh cổ chân.' },
+  },
+  {
+    id: 'bot-nau',
+    name: 'Bốt nâu buộc dây',
+    slots: ['giay'],
+    sold: { price: 360, rarity: 'rare', blurb: 'Bốt da nâu cổ thấp, buộc dây phía trước.' },
+  },
+  {
+    id: 'bot-xanh',
+    name: 'Bốt xanh viền sáng',
+    slots: ['giay'],
+    sold: { price: 480, rarity: 'epic', blurb: 'Bốt xanh đậm có đường viền phát sáng.' },
+  },
 ];
 
 /** The name a garment goes by in the shop and in a player's belongings. */

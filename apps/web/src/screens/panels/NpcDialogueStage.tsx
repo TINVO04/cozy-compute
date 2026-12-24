@@ -219,6 +219,8 @@ export function NpcDialogueStage({ me }: { me: Me }) {
         return <FishingShopPanel me={me} embedded onClose={closeNpcDialogue} />;
       case 'shop-fashion':
         return <ShopPanel key="clothing" kind="clothing" me={me} />;
+      case 'shop-mystic':
+        return <ShopPanel key="mystic" kind="mystic" me={me} />;
       case 'shop-furniture':
         return <ShopPanel key="furniture" kind="furniture" me={me} />;
       case 'shop-vehicles':

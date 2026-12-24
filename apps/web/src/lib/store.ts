@@ -43,6 +43,7 @@ export type Panel =
   | null
   | 'shop-vehicles'
   | 'shop-fashion'
+  | 'shop-mystic'
   | 'shop-furniture'
   | 'shop-rods'
   | 'shop-swords'

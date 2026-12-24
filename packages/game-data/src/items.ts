@@ -1137,3 +1137,12 @@ export const STARTER_ITEMS: { itemId: string; quantity: number }[] = [
   { itemId: 'top_tee_sky', quantity: 1 },
   { itemId: 'rod_twig', quantity: 1 },
 ];
+
+/** Wings, haloes and other things nobody can explain. They are sold in the tent at the Jade Cave, and nowhere else. */
+const STRANGE_THINGS: ReadonlySet<string> = new Set([
+  'hat_witch_cosmic',
+  'hat_halo_angel',
+  'face_starlight_pin',
+]);
+export const isStrangeThing = (item: { id: string; slot?: string | null }): boolean =>
+  item.slot === 'back' || STRANGE_THINGS.has(item.id);

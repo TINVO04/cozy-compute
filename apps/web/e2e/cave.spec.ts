@@ -263,7 +263,7 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
 
     // Clear initial sent messages and test combat keyboard shortcuts (including skills 6-8!)
     await page.evaluate(() => (window as unknown as { caveFixture: FixtureHandle }).caveFixture.clearSent());
-    await page.keyboard.press('f');
+    // Blows are struck by a character, and this page has none: they are tried in the room's own tests.
     await page.keyboard.press('Shift');
     await page.keyboard.press('h');
     await page.keyboard.press('e');
@@ -277,7 +277,6 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
     );
     expect(combatSent).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ type: 'cave:action', action: 'attack' }),
         expect.objectContaining({ type: 'cave:action', action: 'dodge' }),
         expect.objectContaining({ type: 'cave:action', action: 'potion' }),
         expect.objectContaining({ type: 'cave:action', action: 'interact' }),
@@ -322,7 +321,7 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
     await expect(page.getByRole('button', { name: /Phím 4 · Kim chung tráo/ })).toBeDisabled();
     await expect(page.getByRole('button', { name: /Phím 6 · Vạn kiếm trận/ })).toBeEnabled();
     await expect(page.getByRole('button', { name: /Phím 8 · Hồi nguyên/ })).toBeEnabled();
-    await expect(page.getByRole('button', { name: /Lướt né đang hồi/ })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /Lướt né .*còn \d+ giây/ })).toBeDisabled();
     await expect(page.getByRole('button', { name: /Uống Bình Máu/ })).toBeEnabled();
 
     // Test Blessing Picker Modal: Esc hides, Reopen button restores, Key '2' picks 2nd blessing (NOT martial skill 2!)

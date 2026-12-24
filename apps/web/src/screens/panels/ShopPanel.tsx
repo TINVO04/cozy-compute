@@ -3,12 +3,13 @@ import {
   dressed,
   GEN_Z_FURNITURE_IDS,
   isShownOnPerson,
+  isStrangeThing,
   personOf,
   type Appearance,
   type ClothingSlot,
 } from '@cozy/game-data';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Armchair, Check, Heart, PackageOpen, Shirt } from 'lucide-react';
+import { Armchair, Check, Heart, PackageOpen, Shirt, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { itemIcon } from '../../art/items';
 import { setLocalAppearance } from '../../game/scenes';
@@ -20,15 +21,19 @@ import { LiveAvatar } from '../../ui/LiveAvatar';
 import { CoinIcon, ConfirmDialog, ErrorState, LoadingState, toastError } from '../../ui/primitives';
 import { SdvShopBtn, SdvShopFrame } from './SdvShopShell';
 
-type Shelf = 'wear' | 'hat' | 'face' | 'back' | 'sword';
-const FILTERS: Record<'clothing' | 'furniture', readonly (readonly [string, string])[]> = {
+type Shelf = 'wear' | 'hat' | 'face' | 'back';
+type Kind = 'clothing' | 'furniture' | 'mystic';
+const FILTERS: Record<Kind, readonly (readonly [string, string])[]> = {
   clothing: [
     ['all', 'Tất cả'],
     ['wear', 'Trang phục'],
     ['hat', 'Mũ nón'],
     ['face', 'Kính & mặt'],
-    ['back', 'Cánh & lưng'],
-    ['sword', 'Vũ khí'],
+  ],
+  mystic: [
+    ['all', 'Tất cả'],
+    ['back', 'Cánh & hào quang'],
+    ['other', 'Đồ lạ'],
   ],
   furniture: [
     ['all', 'Tất cả'],
@@ -38,26 +43,28 @@ const FILTERS: Record<'clothing' | 'furniture', readonly (readonly [string, stri
     ['epic', 'Sử thi+'],
   ],
 };
-const SHELVES: readonly Shelf[] = ['wear', 'hat', 'face', 'back', 'sword'];
+const SHELVES: readonly Shelf[] = ['wear', 'hat', 'face', 'back'];
+const NAMES: Record<Kind, string> = {
+  clothing: 'Tiệm Thời Trang Threadbare',
+  furniture: 'Nội Thất Sofa So Good',
+  mystic: 'Tiệm Huyền Huyễn',
+};
+const ICONS = { clothing: Shirt, furniture: Armchair, mystic: Sparkles };
 /** What putting a thing on, having it on, and taking it off are called. */
 const WORDS: Record<Shelf, readonly [on: string, worn: string, off: string]> = {
   wear: ['Mặc', 'Đang mặc', 'Cởi'],
   hat: ['Đội', 'Đang đội', 'Bỏ ra'],
   face: ['Đeo', 'Đang đeo', 'Tháo'],
   back: ['Đeo', 'Đang đeo', 'Tháo'],
-  sword: ['Mang', 'Đang mang', 'Cất'],
 };
-/** The shelf of the fashion shop a thing lies on, or null when it is sold elsewhere or not at all. */
+/** The shelf a thing to wear lies on, or null when it is sold elsewhere or not at all. */
 const shelfOf = (i: ShopItem): Shelf | null => {
-  if (i.type === 'sword') return 'sword';
   if (i.type !== 'clothing' || !isShownOnPerson(i.slot)) return null;
   return i.sprite.startsWith('wear:') ? 'wear' : (i.slot as Shelf | null);
 };
-/** The bamboo sword is handed to whoever asks for it. */
-const isFree = (i: ShopItem) => i.id === 'sword_training';
 const garment = (i: ShopItem) => i.sprite.slice('wear:'.length);
 
-export function ShopPanel({ kind, me }: { kind: 'clothing' | 'furniture'; me: Me }) {
+export function ShopPanel({ kind, me }: { kind: Kind; me: Me }) {
   const setPanel = useUi((s) => s.setPanel);
   const qc = useQueryClient();
   const shop = useQuery({ queryKey: qk.shop, queryFn: () => api<ShopItem[]>('/shop') });
@@ -71,11 +78,12 @@ export function ShopPanel({ kind, me }: { kind: 'clothing' | 'furniture'; me: Me
 
   const items = useMemo(() => {
     const list = (shop.data ?? []).filter((i) => !onlyWished || i.wished);
-    if (kind === 'clothing')
+    if (kind !== 'furniture')
       return list
         .filter((i) => {
           const shelf = shelfOf(i);
-          return shelf && (filter === 'all' || shelf === filter);
+          if (!shelf || isStrangeThing(i) !== (kind === 'mystic')) return false;
+          return filter === 'all' || (filter === 'other' ? shelf !== 'back' : shelf === filter);
         })
         .sort((a, b) => SHELVES.indexOf(shelfOf(a)!) - SHELVES.indexOf(shelfOf(b)!) || a.price - b.price);
     return list.filter(
@@ -96,7 +104,6 @@ export function ShopPanel({ kind, me }: { kind: 'clothing' | 'furniture'; me: Me
     const now = { ...me.appearance, person, heldFish: null, isFishing: false };
     const shelf = i && shelfOf(i);
     if (!i || !shelf) return now;
-    if (shelf === 'sword') return { ...now, sword: i.id };
     if (shelf !== 'wear') return { ...now, [shelf]: i.sprite };
     const wear = person.wear.includes(garment(i)) ? person.wear : changeWear(person.wear, garment(i));
     return { ...now, person: { ...person, wear: dressed(person.build, wear) } };
@@ -121,9 +128,11 @@ export function ShopPanel({ kind, me }: { kind: 'clothing' | 'furniture'; me: Me
       useUi
         .getState()
         .reactNpcDialogue(
-          shelf
-            ? `Quá xuất sắc! "${item.name}" lên dáng cưng chắc chắn nổi bật nhất Quảng Trường Biên Hòa luôn!`
-            : `Lựa chọn tinh tế lắm! Đặt "${item.name}" vào góc phòng là chuẩn vibe cozy hết nấc!`,
+          kind === 'mystic'
+            ? `"${item.name}" chọn ngươi rồi đấy. Mang theo cẩn thận nhé.`
+            : shelf
+              ? `Quá xuất sắc! "${item.name}" lên dáng cưng chắc chắn nổi bật nhất Quảng Trường Biên Hòa luôn!`
+              : `Lựa chọn tinh tế lắm! Đặt "${item.name}" vào góc phòng là chuẩn vibe cozy hết nấc!`,
           'excited',
         );
       setConfirm(null);
@@ -195,7 +204,7 @@ export function ShopPanel({ kind, me }: { kind: 'clothing' | 'furniture'; me: Me
     <div className="sdv-grid-2">
       {items.map((item) => {
         const shelf = shelfOf(item);
-        const owned = item.owned > 0 || isFree(item);
+        const owned = item.owned > 0;
         const on = shelf !== null && owned && isOn(item);
         const affordable = coin >= item.price;
         const picture = <img src={itemIcon(item.sprite, item.type, item.size, 4)} alt="" loading="lazy" />;
@@ -239,13 +248,7 @@ export function ShopPanel({ kind, me }: { kind: 'clothing' | 'furniture'; me: Me
               <p className="sdv-row-desc">{item.description}</p>
               <div className="sdv-tile-foot">
                 <span className="sdv-price tabular">
-                  {isFree(item) ? (
-                    'Miễn phí'
-                  ) : (
-                    <>
-                      <CoinIcon size={12} /> {num(item.price)} Xu
-                    </>
-                  )}
+                  <CoinIcon size={12} /> {num(item.price)} Xu
                 </span>
                 {shelf && owned ? (
                   <SdvShopBtn
@@ -275,32 +278,35 @@ export function ShopPanel({ kind, me }: { kind: 'clothing' | 'furniture'; me: Me
     </div>
   );
 
+  const Icon = ICONS[kind];
   return (
     <>
       <SdvShopFrame
-        icon={kind === 'clothing' ? <Shirt size={16} /> : <Armchair size={16} />}
-        title={kind === 'clothing' ? 'Tiệm Thời Trang Threadbare' : 'Nội Thất Sofa So Good'}
+        icon={<Icon size={16} />}
+        title={NAMES[kind]}
         headTabs={
-          <div className="sdv-head-tabs" role="tablist" aria-label="Cửa hàng">
-            <button
-              type="button"
-              role="tab"
-              className="sdv-head-tab"
-              aria-selected={kind === 'clothing'}
-              onClick={() => setPanel('shop-fashion')}
-            >
-              <Shirt size={13} /> Trang phục & vũ khí
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className="sdv-head-tab"
-              aria-selected={kind === 'furniture'}
-              onClick={() => setPanel('shop-furniture')}
-            >
-              <Armchair size={13} /> Nội thất
-            </button>
-          </div>
+          kind === 'mystic' ? undefined : (
+            <div className="sdv-head-tabs" role="tablist" aria-label="Cửa hàng">
+              <button
+                type="button"
+                role="tab"
+                className="sdv-head-tab"
+                aria-selected={kind === 'clothing'}
+                onClick={() => setPanel('shop-fashion')}
+              >
+                <Shirt size={13} /> Trang phục
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="sdv-head-tab"
+                aria-selected={kind === 'furniture'}
+                onClick={() => setPanel('shop-furniture')}
+              >
+                <Armchair size={13} /> Nội thất
+              </button>
+            </div>
+          )
         }
         wallets={
           <span className="sdv-wallet-pill tabular">
@@ -334,12 +340,12 @@ export function ShopPanel({ kind, me }: { kind: 'clothing' | 'furniture'; me: Me
           </>
         }
       >
-        {kind === 'clothing' ? (
+        {kind !== 'furniture' ? (
           <div className="sdv-fitting">
             <aside className="sdv-mirror">
               <LiveAvatar
                 appearance={wearing(trying)}
-                dir={shelfTried === 'back' || shelfTried === 'sword' ? 3 : 0}
+                dir={shelfTried === 'back' ? 3 : 0}
                 width={150}
                 height={190}
                 label={trying ? `Bạn khi dùng thử ${trying.name}` : 'Bạn bây giờ'}

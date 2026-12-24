@@ -2,12 +2,15 @@ import type { Rect } from './map.js';
 import type { MartialSkillId } from './martial.js';
 import { isWalkable } from './movement.js';
 import type { Rarity } from './items.js';
+import type { SwordAct } from './sword-styles.js';
 
 export const CAVE_WIDTH = 1280;
 export const CAVE_HEIGHT = 800;
 export const CAVE_SPAWN = { x: 204, y: 416 };
 export const CAVE_EXIT = { x: 96, y: 416 };
 export const CAVE_SHOP = { x: 500, y: 344 };
+/** The tent of strange things, between the forge and the gate. */
+export const CAVE_MYSTIC = { x: 812, y: 344 };
 export const CAVE_GATE = { x: 1096, y: 344 };
 export const CAVE_STAIRS = { x: 1124, y: 416 };
 export const CAVE_MAX_FLOOR = 18;
@@ -18,6 +21,7 @@ export const CAVE_INTERACT_RADIUS = {
   exit: 56,
   gate: 128,
   shop: 150,
+  mystic: 96,
   stairs: 92,
   shrine: 88,
   chest: 88,
@@ -608,6 +612,7 @@ export type CaveObstacleKind =
   | 'lava_pit'
   | 'mushroom_trunk'
   | 'forge_building'
+  | 'mystic_tent'
   | 'campfire'
   | 'gate_arch'
   | 'void_obelisk';
@@ -858,7 +863,7 @@ export interface CaveEffect {
 }
 
 export type CaveActionMessage =
-  | { action: 'attack' }
+  | { action: 'attack'; act?: SwordAct; dir?: number }
   | { action: 'interact' }
   | { action: 'retreat' }
   | { action: 'exit_town' }
@@ -892,6 +897,7 @@ export function caveFloorLayout(floor: number): CaveFloorLayout {
   if (floor === 0) {
     const obstacles: CaveObstacle[] = [
       { id: 'forge', kind: 'forge_building', rect: { x: 356, y: 196, w: 288, h: 92 }, visualHeight: 112 },
+      { id: 'mystic', kind: 'mystic_tent', rect: { x: 746, y: 226, w: 132, h: 62 }, visualHeight: 96 },
       { id: 'campfire', kind: 'campfire', rect: { x: 584, y: 556, w: 56, h: 36 }, visualHeight: 28 },
       { id: 'gate_arch', kind: 'gate_arch', rect: { x: 1016, y: 204, w: 160, h: 74 }, visualHeight: 108 },
     ];
