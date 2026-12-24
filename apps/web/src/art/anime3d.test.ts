@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { FACE_SLIDERS, PERSON_HAIR, PERSON_WEAR, PLAIN_FACE } from '@cozy/game-data';
+import {
+  FACE_SLIDERS,
+  PERSON_HAIR,
+  PERSON_WEAR,
+  PLAIN_FACE,
+  SWORD_ACTS,
+  SWORD_STYLES,
+} from '@cozy/game-data';
 import { describe, expect, it } from 'vitest';
 import {
   ANIME_CLIPS,
@@ -14,6 +21,7 @@ import {
   type FaceSpots,
   type MotionClip,
 } from './anime3d';
+import blows from './blows.json';
 
 const read = (name: string) =>
   readFileSync(fileURLToPath(new URL(`../../public/anime3d/${name}`, import.meta.url)));
@@ -87,6 +95,27 @@ describe('anime layers', () => {
           expect([4, m.frames * 4], bone).toContain(turns.length);
       }
     expect(clipFor(motions, 'walk', 'nu')).not.toBe(clipFor(motions, 'walk', 'nam'));
+  });
+
+  it('picks every blow of a chain up where the one before it is let go', () => {
+    const motions = JSON.parse(read('motion.json').toString()) as Record<string, MotionClip>;
+    /** How a bone is turned `t` seconds in. */
+    const turnAt = (m: MotionClip, bone: string, t: number) => {
+      const turns = m.bones[bone]!;
+      const i = turns.length > 4 ? 4 * Math.round((t / m.seconds) * (m.frames - 1)) : 0;
+      return turns.slice(i, i + 4).map((v) => v / 1e4);
+    };
+    for (const act of SWORD_ACTS) expect(motions[act]!.seconds, act).toBe(blows[act].seconds);
+    for (const { chain, guard } of Object.values(SWORD_STYLES)) {
+      if (guard === 'gtre') continue;
+      for (const [i, act] of chain.slice(1).entries())
+        for (const bone of ['hips', 'chest', 'rightUpperArm', 'leftUpperArm', 'rightHand', 'leftUpperLeg']) {
+          const before = turnAt(motions[chain[i]!]!, bone, blows[chain[i]!].link);
+          const after = turnAt(motions[act]!, bone, 0);
+          const same = Math.abs(before.reduce((sum, v, k) => sum + v * after[k]!, 0));
+          expect(same, `${chain[i]} > ${act}: ${bone}`).toBeGreaterThan(0.985);
+        }
+    }
   });
 });
 

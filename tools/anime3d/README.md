@@ -39,15 +39,23 @@ pose ever shows the underwear.
 ```
 python generate.py --profile F01 --out <dir>/gait-nu      # in gait-motion-lab
 python generate.py --profile P10 --out <dir>/gait-nam
-python tools/anime3d/motion.py <library 1 .glb> <library 2 .glb> <dir>/gait <folder with bodies> <out>/motion.json
+python tools/anime3d/motion.py <library 1 .glb> <library 2 .glb> <dir>/gait <folder with bodies> \
+  apps/web/public/anime3d/motion.json apps/web/src/art/blows.json
 ```
 
 Walk and run differ for women and men (`walk@nu`, `walk@nam`). The women's sitting pose, knees together and hands on
 the lap, is drawn in `sit_closed`. Standing (`idle_pose`) and the men's cross-legged seat (`crossed_pose`) are drawn
 too. So is everything with a rod (`fish_*`), the bare-handed guard (`fists`), paddling and steering a boat (`row`,
-`steer`), and all sword play: `sword.py` holds the guard and the blows of each sword as key poses, and
-`packages/game-data/src/sword-styles.ts` says which sword does what. How far the rod bends in
+`steer`). How far the rod bends in
 each clip is set by `rodBend` in `apps/web/src/art/person-sheet.ts`.
+
+### Swords
+
+Only the bamboo sword is drawn. Every other blow is acted: `ACTED` in `sword.py` cuts pieces out of the libraries' sword
+clips, speeds them up, mirrors them (`~`) and joins them. Heavy blades are held in both hands (`STANCES`); the left hand
+is put on the grip afterwards. A blow of a chain starts in the very pose the one before it had at its `link`, so a combo
+never passes through the guard. `blows.json` tells the game how long each blow takes, when the next may take over and
+which moments are worth a picture; prettier formats it. `packages/game-data/src/sword-styles.ts` says which sword does what.
 
 ## Sources
 

@@ -11,6 +11,11 @@ export class ComboChain {
 
   constructor(private readonly windowMs: number = COMBO_WINDOW_MS) {}
 
+  /** Which hit comes next if the chain goes on; 0 when it starts over. */
+  get next(): number {
+    return this.step;
+  }
+
   /** Index of the next hit, out of `length`, for a press at `nowMs`. */
   push(nowMs: number, length = 3): number {
     const hit = nowMs - this.lastMs <= this.windowMs ? this.step % length : 0;

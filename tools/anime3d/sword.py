@@ -1,8 +1,9 @@
-"""Sword play: how every blade is held and what is done with it, as key poses the arms and legs are then solved for.
+"""Sword play. The bamboo sword is drawn as key poses the arms and legs are then solved for; every other blade is acted:
+bodies come from the animation libraries, cut into pieces, sped up, mirrored and joined, and the hands are put on the grip.
 
 Places are in metres from the middle of the shoulders, for somebody looking along +Z with the left hand at +X. A key says
 where the right hand is (`h`), where the blade points (`d`), what the left hand does (`l`: a place, or None to help on the
-grip) and how the body stands. A blow starts and ends in the guard of its own sword.
+grip) and how the body stands.
 """
 import numpy as np
 
@@ -14,24 +15,9 @@ def K(t, h, d, **more):
     assert not set(more) - set(PLAIN), more
     return t, dict(PLAIN, h=h, d=d, **more)
 
-
-BACK = (.16, -.44, -.17)   # the free hand behind the back
-WIDE = (.42, .02, -.06)    # and thrown out for balance
-SEAL = (.03, -.13, .30)    # two fingers raised before the chest
-
 GUARDS = {
     # wooden: both hands before the belly, the point up and ahead
     'gtre': K(0, (-.06, -.27, .30), (-.66, .80, .52)),
-    # iron: one hand, the blade low and out, the other hand behind the back
-    'giro': K(0, (-.35, -.33, .13), (-.62, -.30, .72), l=BACK, drop=.03, twist=-.15),
-    # crystal: low, the blade drawn back at the left hip, ready to flash out
-    'gcry': K(0, (.08, -.42, .17), (.72, -.22, -.66), l=(.22, -.42, .10), drop=.13, lean=.20, twist=.42, rf=(-.12, .27), lf=(.13, -.24)),
-    # ancient: the great sword over the right shoulder, the left hand on the hip
-    'ganc': K(0, (-.21, -.15, .20), (-.36, .62, -.70), l=(.27, -.43, .02), drop=.03, twist=-.12, rf=(-.19, -.06), lf=(.17, .12)),
-    # flame: both hands beside the ear, the blade straight up, wide and heavy on the feet
-    'gfla': K(0, (-.25, -.05, .13), (-.24, 1., -.16), drop=.11, lean=.08, twist=-.35, rf=(-.20, -.20), lf=(.18, .22)),
-    # frost: the blade upright behind the arm, two fingers raised
-    'gfro': K(0, (-.30, -.36, -.06), (-.20, 1., -.22), l=SEAL, drop=.02, lean=0., twist=.12, rf=(-.07, -.05), lf=(.07, .10)),
 }
 LUNGE = dict(rf=(-.12, .48), lf=(.13, -.30), drop=.15, shift=(0., .13))
 
@@ -40,40 +26,6 @@ MOVES = {
     'tre1': (.46, 'gtre', [K(.30, (-.05, .34, .05), (-.16, .50, -.86), lean=-.08, drop=.03), K(.50, (-.01, -.08, .44), (0, .12, 1), lean=.20, drop=.10, rf=(-.12, .32)), K(.64, (.02, -.36, .34), (.08, -.66, .74), lean=.26, drop=.12, rf=(-.12, .32))]),
     'tre2': (.46, 'gtre', [K(.28, (-.32, .02, .08), (-.80, .36, -.50), twist=-.55), K(.48, (-.02, -.10, .45), (-.10, 0, 1), lean=.14, drop=.09), K(.64, (.28, -.16, .24), (.96, -.12, .10), twist=.55, lean=.14, drop=.10)]),
     'tre3': (.68, 'gtre', [K(.32, (-.26, -.22, -.04), (.10, .06, 1), twist=-.60, shift=(0, -.07), drop=.10), K(.50, (-.04, -.07, .48), (.02, .02, 1), lean=.24, twist=.15, **LUNGE), K(.74, (-.04, -.08, .48), (.02, .02, 1), lean=.24, twist=.15, **LUNGE)]),
-
-    'iro1': (.42, 'giro', [K(.26, (-.34, .30, .02), (-.50, .82, -.32), l=(.30, -.10, .26), twist=-.45), K(.45, (-.04, .02, .47), (.25, .10, 1), l=WIDE, lean=.16, drop=.09), K(.62, (.26, -.34, .26), (.82, -.55, .24), l=WIDE, twist=.45, lean=.20, drop=.11)]),
-    'iro2': (.42, 'giro', [K(.24, (.26, -.28, .18), (.74, -.46, -.40), l=WIDE, twist=.55, drop=.10), K(.44, (-.02, -.05, .47), (-.05, .05, 1), l=WIDE, drop=.08), K(.62, (-.44, .18, .18), (-.86, .50, .06), l=BACK, twist=-.55, lean=-.04, drop=.05)]),
-    'iro3': (.56, 'giro', [K(.30, (-.30, -.16, -.10), (.08, .06, 1), l=(.10, -.06, .40), twist=-.65, drop=.10), K(.48, (-.06, .0, .49), (.02, 0, 1), l=(.36, .05, -.32), twist=.30, lean=.22, **LUNGE), K(.72, (-.06, .0, .49), (.02, 0, 1), l=(.36, .05, -.32), twist=.30, lean=.22, **LUNGE)]),
-    'iro4': (.84, 'giro', [K(.18, (-.40, -.10, -.12), (-.86, .10, -.50), l=(.20, -.10, .30), twist=-.5, drop=.12), K(.38, (-.47, -.05, .10), (-1, .06, -.16), l=WIDE, yaw=.30, drop=.10), K(.72, (-.47, -.05, .10), (-1, .06, -.10), l=WIDE, yaw=.98, drop=.08), K(.82, (-.36, -.16, .26), (-.72, -.10, .70), l=WIDE, yaw=1., drop=.10, lean=.10)]),
-
-    'cry1': (.44, 'gcry', [K(.26, (.10, -.28, .30), (.96, .02, .20), l=(.24, -.40, .06), twist=.45, drop=.13), K(.40, (-.16, -.14, .45), (-.16, .06, 1), l=(.30, -.32, -.10), drop=.13, lean=.16), K(.54, (-.47, -.04, .14), (-1, .12, -.12), l=(.34, -.28, -.18), twist=-.60, drop=.13), K(.72, (-.47, -.02, .10), (-.94, .20, -.26), l=(.34, -.28, -.18), twist=-.66, drop=.12)]),
-    'cry2': (.44, 'gcry', [K(.24, (-.32, -.46, .08), (-.56, -.66, .22), l=(.28, -.24, .16), drop=.20, lean=.24, twist=-.30), K(.46, (-.04, .02, .47), (.02, .30, 1), l=WIDE, drop=.08), K(.62, (.16, .37, .18), (.56, .82, -.14), l=WIDE, drop=.01, lean=-.12, twist=.35)]),
-    'cry3': (.60, 'gcry', [K(.14, (-.30, .28, .06), (-.52, .80, -.30), l=WIDE, twist=-.35), K(.31, (.25, -.30, .30), (.84, -.48, .26), l=WIDE, twist=.45, drop=.12, lean=.16), K(.48, (.28, .27, .10), (.60, .76, -.26), l=(.30, -.30, -.10), twist=.35), K(.66, (-.32, -.31, .28), (-.86, -.44, .28), l=(.30, -.30, -.10), twist=-.45, drop=.13, lean=.18)]),
-    'cry4': (.54, 'gcry', [K(.28, (-.38, -.38, -.02), (-.90, -.18, -.40), l=(.24, -.20, .22), twist=-.60, drop=.26, lean=.20, rf=(-.16, .30), lf=(.20, -.30)), K(.48, (-.02, -.46, .42), (0, -.22, 1), l=WIDE, drop=.28, lean=.28, rf=(-.16, .30), lf=(.20, -.30)), K(.64, (.34, -.40, .18), (1, -.12, -.04), l=WIDE, twist=.60, drop=.27, lean=.22, rf=(-.16, .30), lf=(.20, -.30))]),
-    'cry5': (.92, 'gcry', [K(.16, (-.10, -.44, -.02), (-.40, -.30, -.86), l=(.20, -.20, .28), twist=-.5, drop=.24, lean=.22), K(.36, (-.42, .14, .10), (-.90, .40, -.10), l=WIDE, yaw=.35, air=.17, drop=0), K(.54, (-.45, .02, .12), (-1, .04, -.10), l=WIDE, yaw=.82, air=.15, drop=.02), K(.70, (-.26, -.34, .32), (-.70, -.52, .52), l=(.36, .06, -.26), yaw=1., drop=.24, lean=.26, rf=(-.14, .36), lf=(.18, -.32)), K(.84, (-.26, -.34, .32), (-.70, -.52, .52), l=(.36, .06, -.26), yaw=1., drop=.24, lean=.26, rf=(-.14, .36), lf=(.18, -.32))]),
-
-    'anc1': (.60, 'ganc', [K(.24, (-.24, .24, -.02), (-.34, .56, -.78), twist=-.60, lean=-.12), K(.46, (-.02, -.06, .45), (-.10, .16, 1), lean=.28, drop=.12, rf=(-.16, .32)), K(.58, (.20, -.42, .28), (.68, -.58, .46), twist=.40, lean=.34, drop=.17, rf=(-.16, .32)), K(.76, (.20, -.43, .28), (.68, -.60, .44), twist=.40, lean=.34, drop=.17, rf=(-.16, .32))]),
-    'anc2': (.60, 'ganc', [K(.28, (.30, -.14, .10), (.90, .06, -.46), twist=.70, drop=.10), K(.48, (0, -.14, .45), (.08, 0, 1), drop=.12, lean=.14), K(.62, (-.34, -.10, .22), (-1, .10, -.02), twist=-.70, drop=.12, lean=.10), K(.76, (-.34, -.08, .18), (-.96, .16, -.20), twist=-.76, drop=.11, lean=.08)]),
-    'anc3': (.66, 'ganc', [K(.30, (-.18, -.45, .02), (-.44, -.52, -.74), twist=-.45, drop=.22, lean=.32), K(.50, (0, -.10, .46), (0, .20, 1), drop=.10, lean=.10, rf=(-.16, .30)), K(.64, (.03, .37, .18), (.18, .90, -.38), drop=0, lean=-.16, rf=(-.16, .30)), K(.78, (.03, .38, .16), (.18, .88, -.44), drop=0, lean=-.17, rf=(-.16, .30))]),
-    'anc4': (.82, 'ganc', [K(.20, (0, .10, .24), (-.10, .90, -.40), drop=.22, lean=.16), K(.40, (0, .40, .04), (0, .50, -.86), air=.26, drop=0, lean=-.16), K(.54, (0, .02, .46), (0, .16, 1), air=.06, lean=.24), K(.62, (0, -.42, .36), (0, -.50, .86), drop=.27, lean=.40, rf=(-.18, .34), lf=(.18, -.26)), K(.82, (0, -.42, .36), (0, -.52, .86), drop=.27, lean=.40, rf=(-.18, .34), lf=(.18, -.26))]),
-    'anc5': (1.16, 'ganc', [K(.12, (-.34, -.10, -.10), (-.86, .10, -.50), twist=-.60, drop=.14), K(.28, (-.36, -.10, .22), (-1, .02, .10), yaw=.45, drop=.13), K(.46, (-.36, -.08, .22), (-1, .04, .10), yaw=1.05, drop=.10), K(.60, (-.04, .38, .04), (-.10, .48, -.86), yaw=1., air=.18, drop=0, lean=-.14), K(.71, (0, -.42, .36), (0, -.50, .86), yaw=1., drop=.28, lean=.42, rf=(-.18, .36), lf=(.18, -.28)), K(.88, (0, -.42, .36), (0, -.52, .86), yaw=1., drop=.28, lean=.42, rf=(-.18, .36), lf=(.18, -.28))]),
-
-    'fla1': (.44, 'gfla', [K(.24, (-.28, .24, -.02), (-.40, .66, -.62), twist=-.60, lean=-.08, drop=.08), K(.44, (-.02, -.04, .46), (.05, .10, 1), lean=.24, drop=.13, rf=(-.16, .32)), K(.60, (.26, -.38, .26), (.82, -.54, .24), twist=.50, lean=.28, drop=.16, rf=(-.16, .32))]),
-    'fla2': (.44, 'gfla', [K(.22, (.26, -.40, .16), (.70, -.60, -.34), twist=.60, drop=.18, lean=.20, rf=(-.16, .32)), K(.44, (-.02, .0, .46), (-.05, .26, 1), drop=.10), K(.60, (-.34, .30, .10), (-.70, .72, -.12), twist=-.60, lean=-.12, drop=.04)]),
-    'fla3': (.62, 'gfla', [K(.20, (-.34, -.20, -.06), (-.90, -.10, -.44), twist=-.60, drop=.20, lean=.16), K(.42, (-.36, -.26, .24), (-1, -.14, .10), yaw=.42, drop=.21, lean=.16), K(.70, (-.36, -.22, .24), (-1, -.04, .10), yaw=.98, drop=.18, lean=.16), K(.80, (.10, -.20, .40), (.55, -.10, .84), yaw=1., drop=.16, lean=.18)]),
-    'fla4': (.50, 'gfla', [K(.28, (-.02, .39, .02), (-.05, .40, -.90), lean=-.16, drop=.02), K(.46, (0, 0, .46), (0, .14, 1), lean=.26, drop=.13, rf=(-.16, .34)), K(.58, (0, -.40, .34), (.04, -.58, .80), lean=.36, drop=.20, rf=(-.16, .34)), K(.74, (0, -.40, .34), (.04, -.60, .78), lean=.36, drop=.20, rf=(-.16, .34))]),
-    'fla5': (.88, 'gfla', [K(.16, (-.30, -.34, -.02), (-.70, -.30, -.64), twist=-.60, drop=.24, lean=.20), K(.34, (-.34, .20, .12), (-.86, .50, -.10), yaw=.40, air=.24, drop=0), K(.50, (-.10, .38, .06), (-.20, .62, -.74), yaw=1., air=.26, drop=0, lean=-.12), K(.62, (0, -.40, .36), (0, -.52, .86), yaw=1., drop=.28, lean=.42, rf=(-.20, .34), lf=(.18, -.30)), K(.82, (0, -.40, .36), (0, -.54, .84), yaw=1., drop=.28, lean=.42, rf=(-.20, .34), lf=(.18, -.30))]),
-    'fla6': (1.04, 'gfla', [K(.20, (-.22, -.46, -.10), (-.34, -.46, -.82), twist=-.65, drop=.28, lean=.34, shift=(0, -.06)), K(.34, (-.22, -.46, -.04), (-.40, -.50, -.76), twist=-.60, drop=.28, lean=.36, shift=(0, .02)), K(.48, (0, -.06, .46), (0, .10, 1), drop=.12, lean=.10, shift=(0, .12), rf=(-.16, .36)), K(.58, (.05, .40, .12), (.16, .92, -.30), air=.24, drop=0, lean=-.18, shift=(0, .14)), K(.74, (.05, .40, .10), (.20, .86, -.44), air=.16, drop=0, lean=-.18, shift=(0, .14))]),
-    'fla7': (2.40, 'gfla', [K(.10, (-.06, -.20, .32), (-.10, 1, .10), drop=.10), K(.26, (-.03, .42, .08), (-.04, 1, -.04), lean=-.10, drop=0), K(.42, (-.03, .43, .06), (.05, 1, -.10), lean=-.12, drop=0), K(.47, (-.10, .38, .10), (-.90, .40, .10), yaw=.0, drop=.04), K(.55, (-.10, .38, .10), (-.90, .36, .10), yaw=1., drop=.04), K(.63, (-.10, .38, .10), (-.90, .40, -.20), yaw=2., drop=.16, lean=.06), K(.70, (-.02, .41, .02), (0, .44, -.90), yaw=2., air=.42, lean=-.20, drop=0), K(.755, (0, .02, .46), (0, .14, 1), yaw=2., air=.10, lean=.24), K(.785, (0, -.42, .35), (0, -.55, .84), yaw=2., drop=.33, lean=.46, rf=(-.22, .36), lf=(.20, -.32)), K(.94, (0, -.42, .35), (0, -.56, .83), yaw=2., drop=.33, lean=.46, rf=(-.22, .36), lf=(.20, -.32))]),
-
-    'fro1': (.42, 'gfro', [K(.28, (-.30, -.06, -.12), (.10, .04, 1), l=(.08, -.02, .42), twist=-.60, drop=.08), K(.46, (-.06, .03, .49), (.02, .02, 1), l=(.40, .10, -.26), twist=.30, lean=.18, rf=(-.10, .44), lf=(.10, -.28), drop=.13, shift=(0, .12)), K(.68, (-.06, .03, .49), (.02, .02, 1), l=(.40, .10, -.26), twist=.30, lean=.18, rf=(-.10, .44), lf=(.10, -.28), drop=.13, shift=(0, .12))]),
-    'fro2': (.60, 'gfro', [K(.12, (-.34, .04, .22), (-.30, .90, .30), l=BACK), K(.24, (-.34, .06, .22), (-.30, -.10, 1), l=BACK), K(.36, (-.34, .04, .20), (-.30, -.95, .0), l=BACK), K(.48, (-.34, .08, .16), (-.36, .20, -.92), l=BACK, twist=-.30), K(.60, (-.24, .28, .10), (-.36, .90, -.20), l=BACK, twist=-.30), K(.76, (.16, -.24, .38), (.70, -.42, .60), l=WIDE, twist=.40, lean=.16, drop=.10)]),
-    'fro3': (.44, 'gfro', [K(.24, (.24, -.04, .24), (.96, .16, -.10), l=(.32, -.24, .10), twist=.55, drop=.06), K(.44, (-.14, .02, .46), (-.10, .06, 1), l=WIDE, drop=.06), K(.60, (-.48, .10, .08), (-1, .22, -.08), l=(.46, .14, .02), twist=-.45, lean=-.04, drop=.05)]),
-    'fro4': (.70, 'gfro', [K(.18, (-.38, -.40, -.06), (-.90, -.20, -.40), l=SEAL, twist=-.5, drop=.28, lean=.20, rf=(-.20, .24), lf=(.24, -.24)), K(.40, (-.42, -.42, .14), (-1, -.16, .0), l=WIDE, yaw=.38, drop=.30, lean=.20, rf=(-.20, .24), lf=(.24, -.24)), K(.70, (-.42, -.36, .14), (-1, -.06, .0), l=WIDE, yaw=.98, drop=.24, lean=.14), K(.80, (-.36, -.24, .26), (-.84, .06, .54), l=WIDE, yaw=1., drop=.14)]),
-    'fro5': (.54, 'gfro', [K(.22, (-.24, -.46, .16), (-.46, -.76, .36), l=(.26, -.26, .20), drop=.20, lean=.22), K(.42, (-.04, .08, .47), (.0, .40, .92), l=WIDE, air=.10, drop=0), K(.56, (.02, .43, .12), (.16, .98, -.14), l=(.30, -.44, -.10), air=.16, drop=0, lean=-.12), K(.72, (.02, .43, .12), (.18, .96, -.22), l=(.30, -.44, -.10), air=.08, drop=0, lean=-.12)]),
-    'fro6': (.80, 'gfro', [K(.16, (-.20, -.10, .34), (-.30, .20, .92), l=SEAL, twist=.30, drop=.08), K(.40, (-.20, -.06, .10), (-.30, .10, -.94), l=SEAL, yaw=.50, drop=.16, lean=.06), K(.58, (-.16, -.04, .18), (.0, .04, 1), l=(.08, 0, .40), yaw=.92, drop=.14), K(.68, (-.05, .04, .49), (.02, 0, 1), l=(.38, .12, -.30), yaw=1., twist=.30, lean=.24, **LUNGE), K(.84, (-.05, .04, .49), (.02, 0, 1), l=(.38, .12, -.30), yaw=1., twist=.30, lean=.24, **LUNGE)]),
-    'fro7': (1.10, 'gfro', [K(.10, (-.30, -.04, -.08), (.08, .04, 1), l=(.10, 0, .40), twist=-.55, drop=.10), *[K(.10 + .13 * n + .065, (-.05 + side, .05 + up, .48), (.02 + side * 1.4, up * 1.4, 1), l=(.36, .06, -.24), twist=.20, lean=.16, drop=.11, rf=(-.10, .34), lf=(.10, -.24), shift=(0, .07 + .012 * n)) for n, (side, up) in enumerate(((0, 0), (-.13, .14), (.14, .10), (-.11, -.15), (.12, -.13)))], *[K(.10 + .13 * n + .13, (-.24, -.04, .10), (.06, .04, 1), l=(.20, .02, .10), twist=-.25, lean=.08, drop=.10, rf=(-.10, .34), lf=(.10, -.24), shift=(0, .07 + .012 * n)) for n in range(4)], K(.86, (-.05, .03, .49), (.02, .02, 1), l=(.40, .12, -.28), twist=.30, lean=.24, **LUNGE)]),
-    'fro8': (2.70, 'gfro', [K(.10, (-.06, -.22, .34), (-.03, 1, .06), l=(.10, -.14, .32), drop=0, lean=0), K(.24, (-.06, -.20, .34), (-.03, 1, .06), l=(.05, -.02, .34), drop=0, lean=0), K(.38, (-.34, .14, .12), (-.46, .88, .0), l=(.36, .12, .12), air=.12, drop=0, lean=-.06), K(.54, (-.05, .44, .06), (-.03, 1, -.03), l=(.05, .10, .36), air=.30, drop=0, lean=-.10), K(.66, (-.05, .44, .06), (-.03, 1, -.03), l=(.05, .10, .36), air=.32, drop=0, lean=-.10), K(.73, (-.05, .06, .49), (0, .02, 1), l=(.40, .10, -.24), air=.24, drop=0, lean=.14, twist=.25), K(.90, (-.05, .05, .49), (0, -.02, 1), l=(.40, .10, -.24), air=.10, drop=.02, lean=.12, twist=.25)]),
 }
 
 
@@ -127,9 +79,155 @@ def pose_of(m, rig, every, k, breath=0.):
     q['hips'] = m.mul(turned, q['hips']); every.update(q); return m.turn(turned[None], level[None])[0]
 
 
-def clips(m, rig):
-    """Every guard and blow on one body, as `name: [seconds, hips, bones]`."""
-    out = {}
+# ---- acted blows ----
+
+#: name: (library, clip). `~` before a name is its mirror image: the same body, struck from the other side.
+SOURCES = {'idle': (1, 'Sword_Idle'), 'cut': (1, 'Sword_Attack'), 'rise': (2, 'Sword_Regular_A'), 'sweep': (2, 'Sword_Regular_B'),
+           'turn': (2, 'Sword_Regular_C'), 'dash': (2, 'Sword_Dash_RM'), 'chop': (2, 'TreeChopping_Loop')}
+#: Held moments nobody acted, for the secret techniques and the thrust.
+POSES = {
+    'tail': K(0, (-.21, -.41, .12), (-.48, -.26, -.95), drop=.12, lean=.12, twist=-.6, rf=(-.15, -.24), lf=(.12, .26)),
+    'seal': K(0, (-.17, -.22, .27), (-.14, 1, .06), drop=.05, twist=-.35, rf=(-.16, -.14), lf=(.13, .18)),
+    'high': K(0, (-.05, .30, .10), (-.06, 1, -.12), drop=.02, lean=-.08, rf=(-.17, -.08), lf=(.15, .14)),
+    'salute': K(0, (-.20, -.16, .28), (-.10, 1, .03), l=(.30, -.42, -.08), drop=.04, twist=-.4, rf=(-.14, -.14), lf=(.10, .18)),
+    'sky': K(0, (-.16, .42, .04), (-.05, 1, .02), l=(.36, -.20, -.10), drop=.01, lean=-.06, rf=(-.13, -.10), lf=(.10, .14)),
+    'draw': K(0, (-.30, -.06, -.12), (.10, .04, 1), l=(.10, -.04, .40), twist=-1.2, drop=.20, lean=.06, rf=(-.15, -.36), lf=(.10, .24)),
+    'thrust': K(0, (-.03, .02, .50), (.02, .0, 1), l=(.36, .06, -.30), twist=.85, lean=.32, rf=(-.08, .62), lf=(.14, -.40), drop=.27, shift=(0, .18)),
+}
+#: Which hands hold the sword, and the poses its guard is mixed from.
+STANCES = {
+    'giro': (2, [('chop', .30, .7), ('idle', 0, .3)]),    # iron: before the hip, the point at the other's throat
+    'gcry': (2, [('tail', 0, 1.)]),                 # crystal: low behind the right hip
+    'ganc': (2, [('chop', .80, 1.)]),                  # ancient: resting on the shoulder
+    'gfla': (2, [('chop', .60, 1.)]),                  # flame: upright beside the ear
+    'gfro': (1, [('idle', 0, 1.)]),                    # frost: one hand, low and out
+}
+#: name: (what it starts from, [(second, source, moment in the source)], when the next blow may take over, seconds in all).
+#: It starts from a guard or from where the blow before it stopped, and goes home to the guard if nothing follows.
+ACTED = {
+    'iro1': ('giro', [(.15, 'cut', .28), (.31, 'cut', .56), (.42, 'cut', .66)], .42, .82),
+    'iro2': ('iro1', [(.13, '~rise', .16), (.29, '~rise', .36), (.38, '~rise', .43)], .38, .78),
+    'iro3': ('iro2', [(.14, '~sweep', .17), (.31, '~sweep', .33), (.46, '~sweep', .53)], .46, .90),
+    'iro4': ('giro', [(.24, 'turn', .58), (.38, 'turn', .60), (.52, 'turn', .77), (.76, 'turn', .98)], .76, 1.20),
+
+    'cry1': ('gcry', [(.07, 'rise', .17), (.22, 'rise', .35), (.30, 'rise', .43)], .30, .68),
+    'cry2': ('cry1', [(.11, 'sweep', .17), (.25, 'sweep', .32), (.36, 'sweep', .50)], .36, .76),
+    'cry3': ('cry2', [(.15, 'cut', .29), (.29, 'cut', .56), (.38, 'cut', .64)], .38, .76),
+    'cry4': ('cry3', [(.11, '~rise', .16), (.25, '~rise', .36), (.30, '~sweep', 0), (.40, '~sweep', .17), (.54, '~sweep', .33), (.70, '~sweep', .53)], .70, 1.12),
+    'cry5': ('gcry', [(.18, 'dash', .13), (.40, 'dash', .17), (.54, 'dash', .43), (.88, 'dash', .80)], .88, 1.30),
+
+    'anc1': ('ganc', [(.20, 'cut', .27), (.40, 'cut', .56), (.56, 'cut', .68)], .56, 1.06),
+    'anc2': ('anc1', [(.19, '~rise', .17), (.39, '~rise', .36), (.51, '~rise', .43)], .51, 1.00),
+    'anc3': ('anc2', [(.20, '~sweep', .17), (.41, '~sweep', .33), (.59, '~sweep', .53)], .59, 1.10),
+    'anc4': ('anc3', [(.32, 'turn', .58), (.40, 'turn', .60), (.55, 'turn', .77), (.80, 'turn', 1.0)], .80, 1.32),
+    'anc5': ('ganc', [(.22, '~rise', .16), (.40, '~rise', .36), (.48, '~rise', .43), (.76, 'turn', .58), (.86, 'turn', .60), (1.00, 'turn', .77), (1.30, 'turn', 1.0)], 1.30, 1.80),
+
+    'fla1': ('gfla', [(.11, 'cut', .28), (.25, 'cut', .56), (.33, 'cut', .64)], .33, .72),
+    'fla2': ('fla1', [(.10, '~rise', .16), (.24, '~rise', .36), (.31, '~rise', .43)], .31, .70),
+    'fla3': ('fla2', [(.10, '~sweep', .17), (.24, '~sweep', .33), (.36, '~sweep', .52)], .36, .76),
+    'fla4': ('fla3', [(.15, 'sweep', .15), (.29, 'sweep', .32), (.40, 'sweep', .50)], .40, .80),
+    'fla5': ('fla4', [(.15, 'turn', .58), (.19, 'turn', .60), (.32, 'turn', .77), (.56, 'turn', .98)], .56, 1.02),
+    'fla6': ('gfla', [(.16, 'dash', .13), (.32, 'dash', .17), (.45, 'dash', .43), (.56, 'dash', .52), (.76, 'cut', .28), (.80, 'cut', .30), (.93, 'cut', .56), (1.15, 'cut', .70)], 1.15, 1.60),
+    'fla7': ('gfla', [(.34, 'seal', 0), (.60, 'seal', 0), (1.05, 'high', 0), (1.62, 'high', 0), (1.94, 'turn', .58), (2.07, 'turn', .60), (2.20, 'turn', .77), (2.52, 'turn', 1.0)], 2.52, 2.80),
+
+    'fro1': ('gfro', [(.09, 'rise', .17), (.23, 'rise', .35), (.31, 'rise', .43)], .31, .70),
+    'fro2': ('fro1', [(.10, 'sweep', .17), (.24, 'sweep', .32), (.34, 'sweep', .50)], .34, .74),
+    'fro3': ('fro2', [(.14, 'cut', .28), (.28, 'cut', .56), (.36, 'cut', .64)], .36, .74),
+    'fro4': ('fro3', [(.11, 'dash', .18), (.25, 'dash', .43), (.36, 'dash', .55)], .36, .78),
+    'fro5': ('fro4', [(.14, 'draw', 0), (.25, 'thrust', 0), (.38, 'thrust', 0)], .38, .78),
+    'fro6': ('fro5', [(.12, 'turn', .12), (.44, 'turn', .58), (.58, 'turn', .77), (.80, 'turn', .98)], .80, 1.24),
+    'fro7': ('gfro', [(.18, 'dash', .13), (.36, 'dash', .17), (.49, 'dash', .43), (.66, 'dash', .70), (.82, 'draw', 0), (.93, 'thrust', 0), (1.18, 'thrust', 0)], 1.18, 1.60),
+    'fro8': ('gfro', [(.36, 'salute', 0), (.62, 'salute', 0), (1.05, 'sky', 0), (1.56, 'sky', 0), (1.78, 'draw', 0), (1.86, 'draw', 0), (1.97, 'thrust', 0), (2.40, 'thrust', 0)], 2.40, 2.70),
+}
+STILL = .30  # how far a body may travel over the ground, in heights of its hips: the game moves people, not the clip
+GRIP = .13   # from one hand to the other along the grip
+
+
+class Acted:
+    """Moments of the libraries' sword play on our bones, and the way from one to the next."""
+
+    def __init__(self, m, rig, libs):
+        self.m, self.rig, self.libs, self.clips, self.ends = m, rig, libs, {}, {}
+
+    def source(self, name):
+        """A whole source at 120 pictures a second: how the hips move and how every bone turns."""
+        if name in self.clips: return self.clips[name]
+        m, rig = self.m, self.rig
+        if name[0] == '~':
+            move, q = self.source(name[1:]); swap = lambda b: b.replace('left', '#').replace('right', 'left').replace('#', 'right')
+            move, q = move * [-1, 1, 1], {b: q[swap(b)] * [1, -1, -1, 1] for b in q}
+            for i in range(len(move)):  # the sword goes from the mirrored hand back to the right one
+                now = {b: v[i] for b, v in q.items()}; R, P = rig.world(now, move[i]); blade = m.turn(R['leftHand'], np.array([0, 0, 1.])); self.put(now, move[i], 'right', P['leftHand'], blade, [-.5, -1, -.35]); [q[b].__setitem__(i, now[b]) for b in now]
+        elif name in POSES:
+            q = {b: m.IDENTITY.copy() for b in m.PARENT}; k = POSES[name][1]; move = pose_of(m, rig, q, dict(k, help=float(k['l'] is None), l=None if k['l'] is None else np.asarray(k['l'], float))); move, q = np.repeat(move[None], 2, 0), {b: np.repeat(v[None], 2, 0) for b, v in q.items()}
+        else:
+            lib, clip = SOURCES[name]; L = self.libs[lib]; n = round(L.length(clip) * 120) + 1; ids = {b: L.id[(one, two)[lib - 1]] for b, _, one, two in m.BONES}; R, P = L.pose(clip, np.linspace(0, L.length(clip), n)); hip = ids['hips']
+            world = {b: m.mul(R[i], np.repeat(m.inv(L.rest[i]), n, 0)) for b, i in ids.items()}; q = {b: m.mul(m.inv(world[p]), world[b]) if p else world[b] for b, p in m.PARENT.items()}
+            move = (P[hip] - L.at[hip]) / L.at[hip][0, 1]; move[:, 2] = STILL * np.tanh(move[:, 2] / STILL)
+        self.clips[name] = move, q; return move, q
+
+    def moment(self, name, t):
+        move, q = self.source(name); i = min(int(round(t * 120)), len(move) - 1); return move[i].copy(), {b: v[i].copy() for b, v in q.items()}
+
+    def mixed(self, a, b, k):
+        return a[0] * (1 - k) + b[0] * k, {x: self.m.mix(a[1][x][None], b[1][x][None], k)[0] for x in a[1]}
+
+    def steered(self, a, b, k):
+        """The same, with the sword led straight over: drawn and acted wrists are rolled differently and would swing it round."""
+        m = self.m; move, q = self.mixed(a, b, k); ends = []
+        for mv, pose in (a, b): R, P = self.rig.world(pose, mv); ends.append((P['rightHand'], m.turn(R['rightHand'], np.array([0, 0, 1.]))))
+        (p0, d0), (p1, d1) = ends; angle = np.arccos(np.clip(d0 @ d1, -1, 1)); blade = d0 if angle < 1e-3 else (np.sin((1 - k) * angle) * d0 + np.sin(k * angle) * d1) / max(np.sin(angle), 1e-3)
+        _, P = self.rig.world(q, move); elbow = P['rightLowerArm'] - (P['rightUpperArm'] + P['rightHand']) / 2; self.put(q, move, 'right', p0 * (1 - k) + p1 * k, blade / np.linalg.norm(blade), elbow if np.linalg.norm(elbow) > .02 else [-.5, -1, -.3]); return move, q
+
+    def put(self, q, move, side, place, blade, pole):
+        _, P = self.rig.world(q, move); arm = place - P[side + 'UpperArm']; arm = arm / max(np.linalg.norm(arm), 1e-6)
+        if abs(arm @ blade) > .8: arm = arm + np.array([0, -.8, 0]) * (abs(arm @ blade) - .8) / .2
+        self.rig.reach(q, move, side, place, pole, blade, arm)
+
+    def finish(self, pose, hands):
+        """Lifts the eyes towards whoever is being fought and closes the hands round the grip."""
+        m, rig = self.m, self.rig; move, q = pose; q = dict(q); R, _ = rig.world(q, move); ahead = m.turn(R['head'], np.array([0, 0, 1.]))[2]
+        q['head'] = m.mul(m.inv(R['neck']), m.mix(R['head'][None], m.IDENTITY[None], .55 * float(np.clip(ahead * 2, 0, 1)))[0]); m.fist(q, ('right', 'left') if hands == 2 else ('right',))
+        if hands == 1: return move, q
+        R, P = rig.world(q, move); blade = m.turn(R['rightHand'], np.array([0, 0, 1.])); place = P['rightHand'].copy(); elbow = P['rightLowerArm'] - (P['rightUpperArm'] + P['rightHand']) / 2; far = np.linalg.norm(rig.at['leftHand'] - rig.at['leftUpperArm']) * .985
+        for _ in range(12):  # drawn in until the left hand reaches too
+            way = place - blade * GRIP - P['leftUpperArm']; over = np.linalg.norm(way) - far
+            if over > 0: place = place - way / np.linalg.norm(way) * over
+        self.put(q, move, 'right', place, blade, elbow if np.linalg.norm(elbow) > .02 else [-.5, -1, -.3]); self.put(q, move, 'left', place - blade * GRIP, blade, [.5, -1, -.35]); return move, q
+
+    def guard(self, name):
+        (first, t, _), *more = STANCES[name][1]; pose = self.moment(first, t); sum_ = STANCES[name][1][0][2]
+        for source, t, share in more: sum_ += share; pose = self.mixed(pose, self.moment(source, t), share / sum_)
+        return pose
+
+    def blow(self, name, t):
+        """The pose `t` seconds into a blow, before the hands are closed."""
+        start, keys, link, long = ACTED[name]; home = 'g' + name[:3]
+        first = self.guard(start) if start in STANCES else self.blow(start, ACTED[start][2])
+        way = [(0., None, 0), *keys, (long, home, 0)]; i = min(max(k for k, key in enumerate(way) if key[0] <= t + 1e-9), len(way) - 2); (t0, a, s0), (t1, b, s1) = way[i], way[i + 1]; u = (t - t0) / (t1 - t0)
+        if a == b: return self.moment(a, s0 + (s1 - s0) * u)
+        one = first if a is None else self.moment(a, s0); two = self.guard(b) if b in STANCES else self.moment(b, s1)
+        k = u * (2 - u) if a is None else u * u * (3 - 2 * u); drawn = {a or start, b} & (set(POSES) | {'gcry'}) or a is None and start in ACTED and ACTED[start][1][-1][1] in POSES
+        return (self.steered if drawn and 0 < k < 1 else self.mixed)(one, two, k)
+
+
+FPS = 40  # a cut is over in a tenth of a second
+
+
+def pictures(m, rig, move, q, long, link):
+    """The moments worth a picture, as shares of the blow: many while the blade flies, few while it rests. The one the next
+    blow starts from is always among them."""
+    n = len(move); hand, tip = [], []
+    for i in range(n): R, P = rig.world({b: v[i] for b, v in q.items() if b not in m.FINGERS}, move[i]); hand.append(P['rightHand']); tip.append(P['rightHand'] + m.turn(R['rightHand'], np.array([0, 0, 1.])))
+    way = np.r_[0, np.linalg.norm(np.diff(tip, axis=0), axis=1) + np.linalg.norm(np.diff(hand, axis=0), axis=1)]; dt = long / (n - 1); fine = np.where(np.linspace(0, long, n) <= link, .68, 1.0); cost = np.cumsum(np.clip(way / fine, dt / .15, dt / .036)); at = np.linspace(0, long, n); out = []
+    for a, b in ((0, link), (link, long)):
+        c0, c1 = np.interp((a, b), at, cost); k = max(2, round(c1 - c0)); out += [float(np.interp(c0 + (c1 - c0) * j / k, cost, at)) for j in range(k)]
+    return [round(t / long, 3) for t in out] + [1]
+
+
+def clips(m, rig, libs):
+    """Every guard and blow on one body, as `name: [seconds, hips, bones]`, and for each blow its timing."""
+    out, timing = {}, {}
     for name, (_, key) in GUARDS.items():
         k = dict(key, help=float(key['l'] is None)); k['l'] = None if key['l'] is None else np.asarray(key['l'], float)
         def stand(rig, q, t, k=k):
@@ -137,5 +235,14 @@ def clips(m, rig):
         out[name] = m.drawn(rig, 1.8, stand)
     for name, (long, guard, keys) in MOVES.items():
         rest = GUARDS[guard][1]; last = keys[-1][1]; way = [(0., rest), *sorted(keys, key=lambda k: k[0]), (1., dict(rest, yaw=last['yaw']))]
-        out[name] = m.drawn(rig, long, lambda rig, q, t, way=way: pose_of(m, rig, q, between_keys(way, t)))
-    return out
+        out[name] = m.drawn(rig, long, lambda rig, q, t, way=way: pose_of(m, rig, q, between_keys(way, t))); timing[name] = long, long * .8
+    acted = Acted(m, rig, libs)
+    def play(hands, pose):
+        def at(rig, q, t): move, new = acted.finish(pose(t), hands); q.update(new); return move
+        return at
+    for name, (hands, _) in STANCES.items():
+        move, still = acted.guard(name)
+        def breathe(t, move=move, still=still): w = m.wave(t); return move + [0, .004 * w, 0], dict(still, chest=m.mul(still['chest'], m.turn_about('x', .014 * w)))
+        out[name] = m.drawn(rig, 1.8, play(hands, breathe))
+    for name, (_, _, _, long) in ACTED.items(): out[name] = m.drawn(rig, long, play(STANCES['g' + name[:3]][0], lambda t, name=name, long=long: acted.blow(name, t * long)), fps=FPS); timing[name] = long, ACTED[name][2]
+    return out, {k: {'seconds': long, 'link': round(link, 3), 'at': pictures(m, rig, *out[k][1:], long, link)} for k, (long, link) in timing.items()}

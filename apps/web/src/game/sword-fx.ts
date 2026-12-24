@@ -25,12 +25,10 @@ const TONES: Record<Element, Tones> = {
 };
 /** The moment a blow lands on the ground, as a share of the clip, and how hard. */
 const LANDS: Partial<Record<SwordAct, [at: number, size: number]>> = {
-  fla4: [0.56, 0.8],
-  fla5: [0.61, 1.1],
-  fla6: [0.46, 0.9],
-  fro4: [0.6, 0.8],
-  fro5: [0.5, 0.7],
-  fro7: [0.88, 1],
+  fla5: [0.29, 1.1],
+  fla6: [0.57, 1],
+  fro6: [0.45, 0.8],
+  fro7: [0.58, 1],
 };
 const SECRETS: Partial<Record<SwordAct, Element>> = { fla7: 'flame', fro8: 'frost' };
 /** Down, left, right, up. */
@@ -76,6 +74,9 @@ export interface BladePath {
   roots: readonly Spot[];
   /** Length of the whole blow in ms. */
   long: number;
+  /** When each point is reached, 0 to 1, and when the way back to the guard begins. */
+  at: readonly number[];
+  link: number;
 }
 
 export class SwordFx {
@@ -90,6 +91,8 @@ export class SwordFx {
   private specks: Speck[] = [];
   private last = 0;
   private drawnTo = 0;
+  /** The picture shown at `drawnTo`. */
+  private near = 0;
   private landed = false;
   private readonly secret: Element | undefined;
   private readonly end: number;
@@ -161,19 +164,22 @@ export class SwordFx {
   }
 
   private followBlade(t: number): void {
-    const { tips, roots, long } = this.path;
+    const { tips, roots, long, at: when, link } = this.path;
     if (!tips.length) return;
     const { anchor } = this.place();
     const until = Math.min(t, long);
     for (; this.drawnTo < until; this.drawnTo += 6) {
-      const at = (this.drawnTo / long) * (tips.length - 1);
+      const u = this.drawnTo / long;
+      while (this.near < when.length - 2 && when[this.near + 1]! <= u) this.near++;
+      const [from, to] = [when[this.near]!, when[this.near + 1] ?? 1];
+      const at = this.near + clamp((u - from) / Math.max(1e-3, to - from));
       const tip = along(tips, at);
       const root = along(roots, at);
       const before = this.trail.at(-1);
       const world = { x: anchor.x + tip.x, y: anchor.y + tip.y };
       const speed = before ? Math.hypot(world.x - before.tip.x, world.y - before.tip.y) / 6 : 0;
       // Only a real swing leaves something behind, not the way back to the guard.
-      const fast = clamp((speed - 0.32) / 0.5) * (this.drawnTo > long * 0.86 ? 0 : 1);
+      const fast = clamp((speed - 0.32) / 0.5) * (u > link ? 0 : 1);
       this.trail.push({
         t: this.drawnTo,
         root: { x: anchor.x + root.x, y: anchor.y + root.y },
@@ -408,7 +414,7 @@ export class SwordFx {
     }
   }
 
-  /** Xích Long Phần Thiên: fire gathers overhead, the leap brings it down, and a dragon breaks out of the ground. */
+  /** Xích Long Phần Thiên: fire gathers round the raised blade, the blade brings it down, and a dragon breaks out of the ground. */
   private dragon(u: number): void {
     const { feet } = this.place();
     const way = AHEAD[this.dir]!;
@@ -431,7 +437,7 @@ export class SwordFx {
         );
       }
     }
-    // The blade turns twice overhead and leaves a crown of fire.
+    // A crown of fire turns about the raised blade.
     const crown = ramp(u, 0.44, 0.52) * (1 - ramp(u, 0.68, 0.76));
     if (crown > 0) {
       const over = { x: feet.x, y: feet.y - 92 };

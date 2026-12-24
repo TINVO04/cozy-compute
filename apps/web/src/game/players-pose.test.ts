@@ -13,7 +13,7 @@ vi.mock('phaser', () => ({
 vi.mock('../art/person-sheet', () => import('./fake-person-sheets'));
 
 import { useUi } from '../lib/store';
-import { studio } from './fake-person-sheets';
+import { BLOWS, studio } from './fake-person-sheets';
 import { Avatar, seatedPosture } from './players';
 
 /** A game object that takes any call and remembers what matters. */
@@ -178,10 +178,46 @@ describe('what the body does', () => {
     expect(av.weaponSkill(100)).toBeNull();
     expect(shown().clip).toBe('iro1');
     expect(av.dueBlow(200, true)).toBeNull();
-    expect(av.dueBlow(430, false)).toBe('heavy');
-    expect(av.weaponSkill(430)).toBe('iro4');
-    expect(av.dueBlow(1400, false)).toBeNull();
-    expect(av.dueBlow(1400, true)).toBe('light');
+    // The heavy blow starts from the guard, so it waits until the sword is halfway back.
+    expect(av.dueBlow(430, false)).toBeNull();
+    expect(av.dueBlow(630, false)).toBe('heavy');
+    expect(av.weaponSkill(630)).toBe('iro4');
+    expect(av.dueBlow(1700, false)).toBeNull();
+    expect(av.dueBlow(1700, true)).toBe('light');
+  });
+
+  it('goes from blow to blow without passing through the guard, and starts over after a pause', () => {
+    const av = make({ sword: 'sword_ancient' });
+    av.setCombat(true);
+    let now = 0;
+    const shownActs: (string | null)[] = [];
+    // The key is held: every blow takes over the moment the one before it lets it.
+    for (let i = 0; i < 4; i++) {
+      expect(av.dueBlow(now, true)).toBe('light');
+      shownActs.push(av.attack(now));
+      av.update(16, now + 1);
+      expect(shown().clip).toBe(shownActs.at(-1));
+      now += BLOWS[shownActs.at(-1) as 'anc1'].link * 1000 + 1;
+    }
+    expect(shownActs).toEqual(['anc1', 'anc2', 'anc3', 'anc4']);
+    // After the last one the sword comes home first.
+    expect(av.dueBlow(now, true)).toBeNull();
+    av.update(16, now + 3000);
+    av.attack(now + 3000);
+    expect(av.attack(now + 6000)).toBe('anc1');
+  });
+
+  it('lets a step cut the way back to the guard short, but never the blow itself', () => {
+    const av = make({ sword: 'sword_iron' });
+    av.setCombat(true);
+    av.attack(0);
+    av.moving = true;
+    av.update(16, 300);
+    expect(shown().clip).toBe('iro1');
+    av.update(16, 430);
+    expect(shown().clip).toBe('giro_run');
+    // A press right after still goes on with the chain.
+    expect(av.attack(500)).toBe('iro2');
   });
 
   it('counts a blow from when it is first seen, not from when it was asked for', () => {
@@ -197,7 +233,7 @@ describe('what the body does', () => {
     expect(shown().clip).toBe('iro1');
     av.update(16, 900);
     expect(av.striking).toBe(true);
-    av.update(16, 1_100);
+    av.update(16, 1_450);
     expect(shown().clip).toBe('giro');
   });
 
@@ -229,7 +265,12 @@ describe('what the body does', () => {
       const av = make({ sword });
       av.setCombat(true);
       expect(shown()).toMatchObject({ clip: guard, prop: `hand:${sword}` });
-      const chain = Array.from({ length: blows + 1 }, (_, i) => av.attack(i * 900));
+      let now = 0;
+      const chain = Array.from({ length: blows + 1 }, () => {
+        const act = av.attack(now);
+        now += BLOWS[act as 'tre1'].seconds * 1000;
+        return act;
+      });
       expect(new Set(chain).size, sword).toBe(blows);
       expect(chain.at(-1)).toBe(chain[0]);
       expect(av.weaponSkill(20_000)).toBe(heavy);

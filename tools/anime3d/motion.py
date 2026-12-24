@@ -1,6 +1,6 @@
 """Turns motion from three free sources into turns of the standard VRM bones, so every body can play it.
 
-usage: motion.py <library 1 .glb> <library 2 .glb> <gait folder prefix> <folder with than-nu.vrm, than-nam.vrm> <out.json>
+usage: motion.py <library 1 .glb> <library 2 .glb> <gait folder prefix> <folder with than-nu.vrm, than-nam.vrm> <motion.json> <blows.json>
 
 Clips named `walk@nu` and `walk@nam` differ per build; the rest are shared.
 """
@@ -46,14 +46,14 @@ def turn(q, v):
 
 
 class Library:
-    def __init__(self, path):
+    def __init__(self, path, rest='A_TPose'):
         with open(path, 'rb') as f:
             data = f.read()
         n = struct.unpack('<I', data[12:16])[0]
         self.g = json.loads(data[20:20 + n]); self.bin = data[28 + n:]
         self.nodes = self.g['nodes']; self.id = {x.get('name'): i for i, x in enumerate(self.nodes)}
         self.parent = {c: i for i, x in enumerate(self.nodes) for c in x.get('children', [])}
-        self.rest, self.at = self.pose('A_TPose', np.zeros(1))
+        self.rest, self.at = self.pose(rest, np.zeros(1))
 
     def read(self, i):
         a = self.g['accessors'][i]; v = self.g['bufferViews'][a['bufferView']]; w = {'SCALAR': 1, 'VEC3': 3, 'VEC4': 4}[a['type']]
@@ -184,9 +184,9 @@ def fist(q, sides=('left', 'right')):
         s = 1 if b.startswith('left') else -1; q[b] = turn_about('y', -s * (.5 if 'Proximal' in b else .7)) if 'Thumb' in b else turn_about('z', -s * (1.25 if 'Intermediate' in b or 'Proximal' in b else .9))
 
 
-def drawn(rig, seconds, pose, loop=True):
+def drawn(rig, seconds, pose, fps=FPS):
     """A clip made from a pose function of time (0..1): it returns the hips' move and the bones it turns."""
-    n = round(seconds * FPS) + 1; out = {b: np.repeat(IDENTITY[None], n, 0) for b in PARENT}; move = np.zeros((n, 3))
+    n = round(seconds * fps) + 1; out = {b: np.repeat(IDENTITY[None], n, 0) for b in PARENT}; move = np.zeros((n, 3))
     for i in range(n):
         q = {b: IDENTITY.copy() for b in PARENT}; q.update({b: v[0] for b, v in relaxed(1).items()}); move[i] = pose(rig, q, i / (n - 1))
         for b in out: out[b][i] = q[b]
@@ -410,9 +410,9 @@ def settle(name, q, move):
     for b in FINGERS: q[b] = mix(q[b], soft[b], hands)
 
 
-def packed(long, move, q):
+def packed(long, move, q, fps=FPS):
     """A clip as whole numbers at the common speed; a bone that hardly moves is kept once."""
-    n = round(long * FPS) + 1; old, new = np.linspace(0, 1, len(move)), np.linspace(0, 1, n); tracks = {}
+    n = round(long * fps) + 1; old, new = np.linspace(0, 1, len(move)), np.linspace(0, 1, n); tracks = {}
     for b, v in q.items():
         v = v.copy()
         for i in range(1, len(v)):
@@ -423,7 +423,7 @@ def packed(long, move, q):
     return {'seconds': round(long, 4), 'frames': n, 'hips': np.round(move * 1e4).astype(int).reshape(-1).tolist(), 'bones': tracks}
 
 
-def main(one, two, gaits, bodies, out):
+def main(one, two, gaits, bodies, out, blows):
     libs = {1: Library(one), 2: Library(two)}; clips = {}
     for name, (lib, clip) in CLIPS.items():
         L = libs[lib]; ids = {b: L.id[(a, c)[lib - 1]] for b, _, a, c in BONES}; long = L.length(clip)
@@ -443,10 +443,11 @@ def main(one, two, gaits, bodies, out):
             'fish_bite': drawn(rig, .6, bite_pose), 'fish_strike': drawn(rig, .5, strike_pose), 'fish_land': drawn(rig, .7, land_pose), 'fish_miss': drawn(rig, 1, miss_pose), 'fists': drawn(rig, 1.6, fists_pose(clips['jab'])),
             'lift': drawn(rig, 2, lift_pose), 'idle': drawn(rig, 2.5, idle_pose(.055, .10, .03) if build == 'nu' else idle_pose(.095, .05, .13)), 'ground': drawn(rig, 2.5, ground_pose(.10) if build == 'nu' else crossed_pose), 'squat': drawn(rig, 1.2, squat_pose if build == 'nam' else lambda *a: squat_pose(*a, (.02, .38, 1.), (.02, -1, -.42))), 'ride': drawn(rig, .25, ride_pose((-.07, -.16, 1), (.05, -1, -.22)) if build == 'nu' else ride_pose((.30, -.42, 1), (-.10, -1, -.40))),
         }.items(): clips[f'{name}@{build}'] = clip
-    clips.update(sword.clips(sys.modules[__name__], Rig(f'{bodies}/than-nam.vrm')))  # one body's blows fit both
+    play, timing = sword.clips(sys.modules[__name__], Rig(f'{bodies}/than-nam.vrm'), libs); clips.update(play)  # one body's blows fit both
     result = {}
-    for name, (long, move, q) in clips.items(): result[name] = packed(long, move, q); print(f'{name:9} {long:.2f}s {result[name]["frames"]} frames')
+    for name, (long, move, q) in clips.items(): result[name] = packed(long, move, q, sword.FPS if name in sword.ACTED else FPS); print(f'{name:9} {long:.2f}s {result[name]["frames"]} frames')
     with open(out, 'w') as f: json.dump(result, f, separators=(',', ':'))
+    with open(blows, 'w', newline='\n') as f: json.dump(timing, f, separators=(',', ':'))
 
 
-if __name__ == '__main__': main(*sys.argv[1:6])
+if __name__ == '__main__': main(*sys.argv[1:7])

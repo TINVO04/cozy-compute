@@ -17,6 +17,7 @@ import type Phaser from 'phaser';
 import type * as THREE from 'three';
 import type * as Anime from './anime3d';
 import type { Anime3D, AnimeClip } from './anime3d';
+import blows from './blows.json';
 import { propKey, type PersonProp } from './person-prop-key';
 import type * as Props from './person-props';
 
@@ -35,7 +36,7 @@ interface Frame {
 const BODY: Frame = { w: 78, h: 98, ground: 89 };
 /** Room for a drawn blade or a rod. */
 const REACH: Frame = { w: 166, h: 160, ground: 117 };
-/** And for one raised by somebody in the air. */
+/** And for one raised as high as it goes. */
 const LEAP: Frame = { w: 176, h: 186, ground: 146 };
 
 export interface ClipSheet {
@@ -45,50 +46,19 @@ export interface ClipSheet {
   /** Seconds one pass takes in the game; the clip is played faster or slower to fit. */
   seconds: number;
   loop: boolean;
+  /** Which moments are drawn, 0 to 1, when they are not evenly spread. */
+  at?: readonly number[];
   /** The pose a one-shot starts from, so hair and skirt are already hanging right. */
   from?: AnimeClip;
 }
-/** Seconds each blow takes, in step with `tools/anime3d/sword.py`. */
-const BLOW_SECONDS: Record<SwordAct, number> = {
-  tre1: 0.46,
-  tre2: 0.46,
-  tre3: 0.68,
-  iro1: 0.42,
-  iro2: 0.42,
-  iro3: 0.56,
-  iro4: 0.84,
-  cry1: 0.44,
-  cry2: 0.44,
-  cry3: 0.6,
-  cry4: 0.54,
-  cry5: 0.92,
-  anc1: 0.6,
-  anc2: 0.6,
-  anc3: 0.66,
-  anc4: 0.82,
-  anc5: 1.16,
-  fla1: 0.44,
-  fla2: 0.44,
-  fla3: 0.62,
-  fla4: 0.5,
-  fla5: 0.88,
-  fla6: 1.04,
-  fla7: 2.4,
-  fro1: 0.42,
-  fro2: 0.6,
-  fro3: 0.44,
-  fro4: 0.7,
-  fro5: 0.54,
-  fro6: 0.8,
-  fro7: 1.1,
-  fro8: 2.7,
-};
-/** A quick blow needs every picture; a long one has moments to spare. */
+/** How long each blow takes, from when the next may take over, and which moments of it are drawn. Made by `tools/anime3d`. */
+export const BLOWS: Record<SwordAct, { seconds: number; link: number; at: number[] }> = blows;
 const blowSheet = (act: SwordAct): ClipSheet => {
-  const seconds = BLOW_SECONDS[act];
+  const { seconds, at } = BLOWS[act];
   return {
-    frame: seconds > 1.5 ? LEAP : REACH,
-    count: seconds > 1.5 ? 22 : Math.round(seconds * 20) + 1,
+    frame: seconds > 2 ? LEAP : REACH,
+    count: at.length,
+    at,
     seconds,
     loop: false,
     from: `g${act.slice(0, 3)}` as SwordGuard,
@@ -371,7 +341,7 @@ class Studio {
   }
 
   async draw({ sheet, look, props }: Job): Promise<void> {
-    const { frame, count, loop, from } = CLIP_SHEETS[sheet.clip];
+    const { frame, count, loop, from, at } = CLIP_SHEETS[sheet.clip];
     const { res } = sheet;
     const p = await this.person(look);
     const things = props.map((prop) => ({
@@ -423,10 +393,11 @@ class Studio {
       };
       const tip = new this.T.Vector3();
       const turned = new this.T.Quaternion();
-      const gap = loop ? long / count : (long * 0.995) / Math.max(1, count - 1);
+      const even = loop ? long / count : (long * 0.995) / Math.max(1, count - 1);
       let since = performance.now();
       for (let i = 0; i < count; i++) {
         if (i) {
+          const gap = at ? (at[i]! - at[i - 1]!) * long * 0.995 : even;
           const parts = Math.max(1, Math.round(gap * 60));
           for (let k = 0; k < parts; k++) p.step(gap / parts);
         }
@@ -655,7 +626,7 @@ export function showSheet(scene: Phaser.Scene, sheet: Sheet): void {
   live.add(counts);
   counts.set(sheet.key, (counts.get(sheet.key) ?? 0) + 1);
   if (scene.textures.exists(sheet.key)) return;
-  const { frame, count, seconds, loop } = CLIP_SHEETS[sheet.clip];
+  const { frame, count, seconds, loop, at } = CLIP_SHEETS[sheet.clip];
   const texture = scene.textures.addCanvas(sheet.key, sheet.canvas)!;
   const { cell } = sheet;
   const [w, h] = [cell.w * sheet.res, cell.h * sheet.res];
@@ -669,7 +640,12 @@ export function showSheet(scene: Phaser.Scene, sheet: Sheet): void {
     }
     scene.anims.create({
       key: `${sheet.key}:${dir}`,
-      frames: Array.from({ length: count }, (_, i) => ({ key: sheet.key, frame: dir * count + i })),
+      frames: Array.from({ length: count }, (_, i) => ({
+        key: sheet.key,
+        frame: dir * count + i,
+        // Zero leaves it to the even pace.
+        duration: at ? ((at[i + 1] ?? 1.03) - at[i]!) * seconds * 1000 : 0,
+      })),
       duration: seconds * 1000,
       repeat: loop ? -1 : 0,
     });

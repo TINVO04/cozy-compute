@@ -64,6 +64,7 @@ import { projectBodyPoint, ringPoint, type BodyPoint } from '../art/body-space';
 import { ensureFireflyTexture, ensureOrbTexture, ORB_TEXTURE_SCALE } from '../art/orb-texture';
 import { propKey, type PersonProp } from '../art/person-prop-key';
 import {
+  BLOWS,
   CLIP_SHEETS,
   leaveSheet,
   PERSON_ANCHOR,
@@ -111,8 +112,10 @@ const CAST_AWAY = 7;
 /** A quick blow of the chain, or the heavy one. */
 export type Blow = 'light' | 'heavy' | 'secret';
 const isSwordAct = (act: PersonAct): act is SwordAct => (SWORD_ACTS as readonly string[]).includes(act);
-/** Share of a blow that has to be seen before the next may start. */
+/** Share of a punch that has to be seen before the next may start. */
 const BLOW_SEEN = 0.8;
+/** A chain goes on if the next press comes this soon after the guard is back. */
+const CHAIN_GRACE_MS = 300;
 /** Longest wait for a blow that is still being drawn. */
 const BLOW_WAIT_MS = 900;
 /** A guard raised by striking comes down by itself this long after the last blow. */
@@ -459,13 +462,25 @@ export class Avatar {
 
   /** Combat stance (`X` toggle): weapon drawn → guard idle + combos enabled. */
   combat = false;
-  /** Running 3-hit combo chain for this avatar. */
-  private combo = new ComboChain();
+  /** Which blow of the chain comes next. */
+  private combo = new ComboChain(Number.POSITIVE_INFINITY);
+  /** A press after this starts the chain over. */
+  private chainUntil = 0;
   /** The blow being struck, or null. */
   private swordFx: SwordFx | null = null;
   /** How dark it is, for effects that shine. */
   private night = 0;
-  private action: { act: PersonAct; until: number; free: number; id: number; seen: boolean } | null = null;
+  private action: {
+    act: PersonAct;
+    until: number;
+    /** From here the next blow of the chain, or a step, may take over; `free` is for a blow that starts from the guard. */
+    link: number;
+    free: number;
+    id: number;
+    seen: boolean;
+    /** Past `link`: only the way back to the guard is left. */
+    over: boolean;
+  } | null = null;
   /** A blow asked for while the last one was still going; it follows on its own. */
   private again: Blow | null = null;
   private actionCount = 0;
@@ -2010,7 +2025,7 @@ export class Avatar {
 
   /** True while a blow is being struck: the feet stay planted. */
   get striking(): boolean {
-    return this.action !== null;
+    return this.action !== null && !this.action.over;
   }
 
   /** Blows for what is in hand: some that chain, a heavy one, and what only the rarest swords teach. */
@@ -2027,6 +2042,7 @@ export class Avatar {
   attack(now: number): PersonAct | null {
     // Only a raised stance strikes, so a stray click can never throw a punch.
     if (!this.combat || this.weaponsTucked() || this.mustWait('light', now)) return null;
+    if (now > this.chainUntil) this.combo.reset();
     const { chain } = this.moves();
     const act = chain[this.combo.push(now, chain.length)]!;
     this.strike(act, now, true);
@@ -2053,15 +2069,21 @@ export class Avatar {
 
   /** A press in the middle of a blow is kept for when it is over, so quick fingers never cut a swing short. */
   private mustWait(blow: Blow, now: number): boolean {
-    const wait = this.action !== null && now < this.action.free;
+    const wait = this.action !== null && now < this.opens(blow);
     this.again = wait ? blow : null;
     return wait;
   }
 
+  /** When `blow` may start: the chain goes on from where the last one stopped, everything else from near the guard. */
+  private opens(blow: Blow): number {
+    if (!this.action) return 0;
+    return blow === 'light' && this.combo.next > 0 ? this.action.link : this.action.free;
+  }
+
   /** The blow that is due now: one kept from an earlier press, or the chain going on while the key is held. */
   dueBlow(now: number, held: boolean): Blow | null {
-    if (this.action && now < this.action.free) return null;
-    return this.again ?? (held ? 'light' : null);
+    const blow = this.again ?? (held ? 'light' : null);
+    return blow && now >= this.opens(blow) ? blow : null;
   }
 
   /** Shows a blow, the player's own or one the room reports. */
@@ -2069,7 +2091,16 @@ export class Avatar {
     // It counts from when it is first seen; one that is still being drawn is given up after a while.
     // A secret technique is worth waiting for.
     const late = now + (CLIP_SHEETS[act].seconds > 1.5 ? 4000 : 1.5 * BLOW_WAIT_MS);
-    this.action = { act, until: late, free: late, id: ++this.actionCount, seen: false };
+    this.action = {
+      act,
+      until: late,
+      link: late,
+      free: late,
+      id: ++this.actionCount,
+      seen: false,
+      over: false,
+    };
+    this.chainUntil = late;
     this.updateAnim(true);
     this.blowSeen(now);
     if (own) play(act === 'hook' || act === 'smash' ? 'cave_hit' : 'cave_swing');
@@ -2079,7 +2110,14 @@ export class Avatar {
     const blow = this.action;
     if (!blow || blow.seen || this.sheet?.clip !== blow.act) return;
     const long = CLIP_SHEETS[blow.act].seconds * 1000;
-    Object.assign(blow, { seen: true, until: now + long, free: now + long * BLOW_SEEN });
+    const link = isSwordAct(blow.act) ? BLOWS[blow.act].link * 1000 : long * BLOW_SEEN;
+    Object.assign(blow, {
+      seen: true,
+      until: now + long,
+      link: now + link,
+      free: now + (isSwordAct(blow.act) ? (link + long) / 2 : link),
+    });
+    this.chainUntil = now + long + CHAIN_GRACE_MS;
     const element = SWORD_ELEMENT[normalizeSwordId(this.appearance.sword)];
     if (!element || !isSwordAct(blow.act) || !this.sheet || this.lodTier === 'offscreen') return;
     this.swordFx?.destroy();
@@ -2087,7 +2125,13 @@ export class Avatar {
       this.scene,
       element,
       blow.act,
-      { tips: this.sheet.tips[this.dir] ?? [], roots: this.sheet.roots[this.dir] ?? [], long },
+      {
+        tips: this.sheet.tips[this.dir] ?? [],
+        roots: this.sheet.roots[this.dir] ?? [],
+        long,
+        at: BLOWS[blow.act].at,
+        link: link / long,
+      },
       now,
       this.dir,
       () => ({
@@ -2488,7 +2532,11 @@ export class Avatar {
     this.night = lampBrightness;
     this.blowSeen(time);
     if (this.swordFx && !this.swordFx.update(time)) this.swordFx = null;
-    if (this.action && time >= this.action.until) this.action = null;
+    if (this.action) {
+      this.action.over = time >= this.action.link;
+      // Walking off cuts the way back to the guard short.
+      if (time >= this.action.until || (this.action.over && this.moving)) this.action = null;
+    }
     const next = this.isFishing ? FISHING_NEXT[this.fishingPhase] : undefined;
     if (
       next &&
