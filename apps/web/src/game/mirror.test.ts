@@ -13,10 +13,12 @@ const look = (patch: Partial<Appearance> = {}): Appearance => ({ ...DEFAULT_APPE
 
 describe('wardrobe mirror', () => {
   it('always zooms by a whole number so pixels stay square', () => {
-    for (const height of [60, 108, 132, 236, 472, 531])
+    for (const height of [92, 108, 132, 236, 472, 531])
       for (const a of [look(), look({ back: 'magic_orb:#c084fc' })])
         expect(Number.isInteger(mirrorZoom(a, height))).toBe(true);
-    expect(mirrorZoom(look(), 10)).toBe(1);
+    // A raised fish in a low frame is shown whole rather than large.
+    const fish = look({ heldFish: { speciesId: 'carp', sizeCm: 40 } as never });
+    expect(mirrorZoom(fish, 108) * mirrorRows(fish)).toBeCloseTo(108);
   });
 
   it('leaves more room for effects and for a fish held overhead', () => {

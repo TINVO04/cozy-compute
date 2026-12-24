@@ -170,12 +170,14 @@ export function PoopSplash() {
         return;
       const next = work.current?.splats.find((p) => p.gone === undefined);
       if (!next) return;
+      // The key is spent on the mess; a game played underneath must not take it as well.
+      e.stopImmediatePropagation();
       next.gone = Date.now();
       work.current!.draw();
       tidy();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [left]);
 
   const wipe = (e: PointerEvent, pressed: boolean) => {

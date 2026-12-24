@@ -20,9 +20,10 @@ export function mirrorRows(a: Appearance): number {
   return dressed ? ROWS.dressed : ROWS.plain;
 }
 
-/** Whole-number zoom, so one art pixel is always a clean square of screen pixels. */
+/** Whole-number zoom, so one art pixel is always a clean square of screen pixels; smaller only where it would not fit. */
 export function mirrorZoom(a: Appearance, heightPx: number): number {
-  return Math.max(1, Math.floor(heightPx / mirrorRows(a)));
+  const fits = heightPx / mirrorRows(a);
+  return fits < 1 ? fits : Math.floor(fits);
 }
 
 class MirrorScene extends Phaser.Scene {

@@ -843,6 +843,8 @@ export interface CaveEffect {
   amount?: number;
   label?: string;
   color?: number;
+  /** Whom a blow of the sword hit. */
+  struck?: string[];
   comboStep?: 1 | 2 | 3;
   weaponId?: CaveWeapon;
   isMonster?: boolean;

@@ -16,7 +16,34 @@ page.on('pageerror', (e) => console.error(e.message));
 await page.goto(`${process.argv[2] ?? 'http://127.0.0.1:5173'}/anime3d/motion.json`);
 const made = await page.evaluate(async () => {
   const T = await import('/@id/three');
-  const { toPixelArt, PERSON_SCALE } = await import('/src/art/person-sheet.ts');
+  const { PERSON_SCALE } = await import('/src/art/person-sheet.ts');
+  const [TONE, EDGE] = [12, [42, 30, 48]];
+  /** Hard edges, flat tones and a dark line round the hull. `w` and `h` are one picture's size. */
+  const toPixelArt = ({ data: d, width, height }, w, h) => {
+    const solid = new Uint8Array(width * height);
+    for (let i = 0; i < solid.length; i++) {
+      const at = i * 4;
+      if (d[at + 3] < 110) {
+        d[at + 3] = 0;
+        continue;
+      }
+      solid[i] = 1;
+      d[at + 3] = 255;
+      for (let k = 0; k < 3; k++) d[at + k] = Math.round(((d[at + k] - 128) * 1.1 + 130) / TONE) * TONE;
+    }
+    for (let i = 0; i < solid.length; i++) {
+      if (solid[i]) continue;
+      const [x, y] = [i % width, Math.floor(i / width)];
+      // Neighbours count only inside the same picture.
+      if (
+        (x % w > 0 && solid[i - 1]) ||
+        (x % w < w - 1 && solid[i + 1]) ||
+        (y % h > 0 && solid[i - width]) ||
+        (y % h < h - 1 && solid[i + width])
+      )
+        d.set([...EDGE, 255], i * 4);
+    }
+  };
   const { animeLights, ANIME_YAW } = await import('/src/art/anime3d.ts');
 
   // ---------------------------------------------------------------- building blocks, in metres; the bow is at +z, the

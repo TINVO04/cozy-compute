@@ -113,12 +113,14 @@ describe('poop pixel art (Task 36)', () => {
 
 function fakeScene() {
   const keys = new Set<string>();
+  const added: string[] = [];
   return {
-    keys,
+    added,
     scene: {
       textures: {
         exists: (key: string) => keys.has(key),
         addCanvas: (key: string) => {
+          added.push(key);
           keys.add(key);
           return {};
         },
@@ -136,18 +138,17 @@ describe('poop texture registration (Task 36)', () => {
         getContext: () => recorder().ctx,
       }),
     });
-    const { scene, keys } = fakeScene();
+    const { scene, added } = fakeScene();
 
     expect(ensurePoopPileTexture(scene as never)).toBe(POOP_PILE_KEY);
     expect(ensurePoopSkidTexture(scene as never)).toBe(POOP_SKID_KEY);
     expect(ensureSoiledStainTexture(scene as never)).toBe(SOILED_STAIN_KEY);
-    const registered = keys.size;
+    expect(added).toHaveLength(3);
     // Second calls are no-ops (idempotent), so a scene switch never rebuilds the art.
     expect(ensurePoopPileTexture(scene as never)).toBe(POOP_PILE_KEY);
     expect(ensurePoopSkidTexture(scene as never)).toBe(POOP_SKID_KEY);
     expect(ensureSoiledStainTexture(scene as never)).toBe(SOILED_STAIN_KEY);
-    expect(keys.size).toBe(registered);
-    expect(registered).toBe(3);
+    expect(added).toHaveLength(3);
 
     vi.unstubAllGlobals();
   });

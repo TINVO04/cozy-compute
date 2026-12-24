@@ -1179,3 +1179,9 @@ html[data-mobile-ui='1'] .farm-context-btn {
     max-width: 186px;
   }
 }
+
+/* The thumb has its own buttons for striking and for the secret technique; the bar keeps what they lack. */
+html[data-mobile-ui='1'] .hud-bottom .fight-bar button[data-key='J'],
+html[data-mobile-ui='1'] .hud-bottom .fight-bar button[data-key='L'] {
+  display: none;
+}

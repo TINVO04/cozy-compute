@@ -26,3 +26,12 @@ export const propKey = (props: readonly PersonProp[]): string =>
 /** Hat and face piece, which stay on whatever the hands are doing. */
 export const wornProps = (a: { hat?: string | null; face?: string | null }): PersonProp[] =>
   [a.hat, a.face].flatMap((id) => (id ? [{ kind: 'worn' as const, id, held: false }] : []));
+
+/** All there is to see on somebody who stands about: hat and face piece, and sword and rod across the back. */
+export const carriedProps = (
+  a: Parameters<typeof wornProps>[0] & { sword?: string | null; rod?: string | null },
+): PersonProp[] => [
+  ...(a.sword ? [{ kind: 'sword' as const, id: a.sword, held: false }] : []),
+  ...(a.rod ? [{ kind: 'rod' as const, id: a.rod, held: false }] : []),
+  ...wornProps(a),
+];

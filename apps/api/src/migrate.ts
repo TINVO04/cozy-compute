@@ -164,17 +164,21 @@ export async function migrate(db: Db, log: (msg: string) => void = () => undefin
     }
   }
   for (const step of INLINE_MIGRATIONS) {
-    const done = await db.query('SELECT 1 FROM schema_migrations WHERE name = $1', [step.name]);
-    if (done.rowCount) continue;
     const client = await db.connect();
     try {
       await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock($1)', [MIGRATE_LOCK_KEY]);
+      const done = await client.query('SELECT 1 FROM schema_migrations WHERE name = $1', [step.name]);
+      if (done.rowCount) {
+        await client.query('COMMIT');
+        continue;
+      }
       await client.query(step.sql);
       await client.query('INSERT INTO schema_migrations (name) VALUES ($1)', [step.name]);
       await client.query('COMMIT');
       log(`applied inline migration ${step.name}`);
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => undefined);
       throw err;
     } finally {
       client.release();

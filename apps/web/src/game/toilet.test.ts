@@ -51,6 +51,7 @@ function sceneStub() {
       });
     return self();
   };
+  const shutdownHandlers: (() => void)[] = [];
   const updateHandlers: ((time: number, delta: number) => void)[] = [];
   const scene = {
     add: {
@@ -79,10 +80,13 @@ function sceneStub() {
       on: vi.fn((event: string, handler: (time: number, delta: number) => void, context?: unknown) => {
         if (event === 'update') updateHandlers.push(context ? handler.bind(context) : handler);
       }),
-      once: vi.fn(),
+      once: vi.fn((event: string, handler: () => void) => {
+        if (event === 'shutdown') shutdownHandlers.push(handler);
+      }),
       off: vi.fn(),
     },
     updateHandlers,
+    shutdownHandlers,
   };
   return scene;
 }
@@ -276,7 +280,29 @@ describe('ToiletSystem visit sequence (Task 35)', () => {
     system.destroy();
   });
 
-  it('ignores E from out of reach and while the avatar is busy with a panel', () => {
+  it('ignores E while a panel is open, even right at the seat', () => {
+    const { scene, system } = makeSystem();
+    scene.updateHandlers.forEach((fn) => fn(0, 16));
+    useUi.setState({ panel: 'backpack' });
+    pressE();
+    expect(system.inUse).toBe(false);
+    useUi.setState({ panel: null });
+    pressE();
+    expect(system.inUse).toBe(true);
+    system.destroy();
+  });
+
+  it('lets the player walk again when the scene closes in the middle of a visit', () => {
+    const { scene, system } = makeSystem();
+    scene.updateHandlers.forEach((fn) => fn(0, 16));
+    pressE();
+    expect(restroomBusy()).toBe(true);
+    scene.shutdownHandlers.forEach((fn) => fn());
+    expect(system.inUse).toBe(false);
+    expect(restroomBusy()).toBe(false);
+  });
+
+  it('ignores E from out of reach', () => {
     const { scene, system } = makeSystem({ x: seat.x, y: seat.y + 400 });
     scene.updateHandlers.forEach((fn) => fn(0, 16));
     pressE();

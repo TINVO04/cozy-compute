@@ -333,7 +333,7 @@ const MAKING: Record<string, (s: SwordConfig) => Making> = {
 
 export interface Sword3D {
   thing: THREE.Group;
-  /** Both ends of the blade, for what it leaves behind in the air. */
+  /** From where to where the blade leaves a trail: its outer two thirds, which are what moves fast. */
   root: THREE.Object3D;
   tip: THREE.Object3D;
 }

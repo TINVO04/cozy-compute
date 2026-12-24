@@ -23,6 +23,7 @@ export function initMobileAudioUnlock(): void {
 
   // Finding the speakers can hold the page up for half a second. Better while it loads than at the first key press.
   window.setTimeout(() => {
+    if (useUi.getState().muted) return;
     try {
       getOrCreateAudioContext();
     } catch {

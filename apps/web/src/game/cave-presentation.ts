@@ -3203,10 +3203,7 @@ export class CavePresentation {
 
       // The swing is drawn by the avatar, sword trail and all; here is only what it does to the air and the enemy.
       // Hit 2 cross-flash sparks / Hit 3 Finisher 45ms hit-stop flash + gold spark burst!
-      const struck = [...this.actors.values()].filter(
-        (a) =>
-          !a.dead && Math.hypot(a.x - (e.x + Math.cos(angle) * 52), a.y - (e.y + Math.sin(angle) * 42)) <= 78,
-      );
+      const struck = (e.struck ?? []).flatMap((id) => this.actors.get(id) ?? []);
       if (!struck.length) return;
       if (comboStep === 3) play('cave_combo3');
       if (reduced) return;

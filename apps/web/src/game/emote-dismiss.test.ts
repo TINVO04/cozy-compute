@@ -185,7 +185,11 @@ describe('Task 46 — emote auto-dismiss', () => {
     avatar.showEmote('shock');
     avatar.showEmote('');
     expect(avatar.emote).toBeNull();
+    avatar.showEmote('laugh');
+    const { container } = avatar as any;
     avatar.destroy();
     expect(timers.every((t) => t.remove.mock.calls.length > 0)).toBe(true);
+    // The face hangs on the container and goes with it.
+    expect(container.destroy).toHaveBeenCalled();
   });
 });

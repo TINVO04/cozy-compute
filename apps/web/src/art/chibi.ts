@@ -4208,7 +4208,8 @@ export function chibiAvatarPortrait(a: Appearance, size = 160, dir: 0 | 1 | 2 | 
   if (showHeldFish && a.heldFish) {
     const heldCm = a.heldFish.sizeCm;
     const dimensions = fishRenderDimensions(a.heldFish.speciesId);
-    const trophy = heldCm > 120;
+    // Held in front, whatever its size: that is how the portrait is drawn.
+    const trophy = false;
     const { scale, cy } = fitChibiWithFish(
       size,
       size,
@@ -4247,7 +4248,7 @@ export function chibiAvatarFull(
     showFish && a.heldFish
       ? `${a.heldFish.speciesId}:${a.heldFish.sizeCm}:${fishArtRevision(a.heldFish.speciesId)}`
       : 'none';
-  const key = `full:${appearanceCacheSig(a)}:${heldKey}:${width}x${height}:${options.pose ?? ''}:${options.dir ?? 0}:${showFish}:${options.scale ?? ''}`;
+  const key = `full:${appearanceCacheSig(a)}:${heldKey}:${a.isFishing ? 1 : 0}:${width}x${height}:${options.pose ?? ''}:${options.dir ?? 0}:${showFish}:${options.scale ?? ''}`;
   const hit = chibiFullCache.get(key);
   if (hit) return hit;
 

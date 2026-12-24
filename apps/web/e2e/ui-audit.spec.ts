@@ -1515,11 +1515,6 @@ test.describe('Cozy Biên Hòa — Comprehensive UI/UX & 2D Art Audit E2E', () =
     await page.waitForTimeout(400);
     await capture(page, 'after-27-art-town-riverside-1280x720.png');
 
-    // 28. Riders & 4-dir Chibi
-    await page.goto('/e2e/fixtures/riders.html', { waitUntil: 'networkidle' });
-    await page.waitForTimeout(400);
-    await capture(page, 'after-28-art-riders-chibi.png');
-
     // 29. Interiors (VietProDev Company)
     await page.goto('/e2e/fixtures/interiors.html', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(

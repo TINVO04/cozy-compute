@@ -103,7 +103,7 @@ export function PersonStage({
       scene.current = null;
       stop();
     };
-  }, [width, height]);
+  }, [width, height, attempt]);
 
   // Body, hair and clothes are files; colours and the face are changes to what is already loaded.
   const parts = `${look.build}|${look.hair}|${look.wear.join('+')}`;
@@ -155,6 +155,8 @@ export function PersonStage({
   return (
     <div className="person-stage">
       <canvas
+        // A canvas that lost its drawing board never gets a new one, so another try takes another canvas.
+        key={attempt}
         ref={canvas}
         width={width}
         height={height}

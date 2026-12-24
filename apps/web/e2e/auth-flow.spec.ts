@@ -2,23 +2,10 @@
 // into the town screen, and every failure must show a visible error message.
 // Probes must distinguish the game canvas from the AuthScreen's decorative
 // HeroArt canvas (the false-positive that caused the Task 68/70 QA confusion).
-import { execSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
+import { API, plantCode, signUp } from './sign-up';
 
 const WEB = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5173';
-const API = 'http://127.0.0.1:8787';
-
-/** Read a register OTP from the dev redis container (no SMTP in this environment). */
-function readDevOtp(email: string): string | null {
-  try {
-    const otp = execSync(`docker exec cozy-compute-redis-1 redis-cli --raw GET "otp:register:${email}"`, {
-      encoding: 'utf8',
-    }).trim();
-    return /^\d{6}$/.test(otp) ? otp : null;
-  } catch {
-    return null;
-  }
-}
 
 async function isInTown(page: Page): Promise<boolean> {
   return page.evaluate(() =>
@@ -32,18 +19,7 @@ async function isInTown(page: Page): Promise<boolean> {
 test.describe('auth flow (real API)', () => {
   test('register through the UI enters the town', async ({ page }) => {
     const email = `t70e2e_${Date.now()}@cozy.test`;
-    await page.goto(WEB);
-    await page.getByRole('tab', { name: 'Tạo tài khoản' }).click();
-    await page.locator('#name').fill(`E2E ${Date.now() % 10000}`);
-    await page.locator('#email').fill(email);
-    await page.locator('#password').fill('Passw0rd!70');
-    await page.getByRole('button', { name: /Tạo tài khoản và vào thị trấn/ }).click();
-    // First submit sends the OTP (visible error is intentionally suppressed for
-    // email_delivery_failed — the dev mailer stores the code in redis instead).
-    const devOtp = readDevOtp(email);
-    expect(devOtp, 'dev redis must hold the OTP').toBeTruthy();
-    await page.locator('#otp').fill(devOtp!);
-    await page.getByRole('button', { name: /Tạo tài khoản và vào thị trấn/ }).click();
+    await signUp(page, WEB, { email, password: 'Passw0rd!70', name: `E2E ${Date.now() % 10000}` });
     await expect(page.locator('[data-screen="auth"]')).toBeHidden({ timeout: 15_000 });
     expect(await isInTown(page)).toBe(true);
   });
@@ -60,8 +36,8 @@ test.describe('auth flow (real API)', () => {
 
   test('login with valid credentials enters the town and the auth overlay unmounts', async ({ page }) => {
     const email = `t70e2e_login_${Date.now()}@cozy.test`;
-    // Create the account directly through the API (OTP is stored in redis).
-    execSync(`docker exec cozy-compute-redis-1 redis-cli --raw SET "otp:register:${email}" 424242 EX 300`);
+    // Create the account directly through the API.
+    const otp = plantCode(email);
     const res = await fetch(`${API}/auth/register`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -69,7 +45,7 @@ test.describe('auth flow (real API)', () => {
         email,
         password: 'Passw0rd!70',
         displayName: `E2E L ${Date.now() % 10000}`,
-        otp: '424242',
+        otp,
       }),
     });
     expect(res.status).toBe(200);

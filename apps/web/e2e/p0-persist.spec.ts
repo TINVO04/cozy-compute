@@ -7,8 +7,11 @@ import { execSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page, type Response } from '@playwright/test';
+import { API, signUp } from './sign-up';
 
 const WEB = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5173';
+const PG = process.env.E2E_PG_CONTAINER ?? 'cozy-compute-postgres-1';
+const PG_DB = process.env.E2E_PG_DB ?? 'cozy';
 const OUT = path.resolve(process.cwd(), 'e2e', '..', '..', '..', 'output');
 
 interface Captured {
@@ -39,23 +42,12 @@ async function selectTab(page: Page, name: RegExp): Promise<void> {
     .toBe('true');
 }
 
-function readDevOtp(email: string): string | null {
-  try {
-    const otp = execSync(`docker exec cozy-compute-redis-1 redis-cli --raw GET "otp:register:${email}"`, {
-      encoding: 'utf8',
-    }).trim();
-    return /^\d{6}$/.test(otp) ? otp : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Run SQL through the postgres container without shell-quoting landmines on Windows. */
 function psql(sql: string): string {
   const tmp = path.join(OUT, `.p0-query-${Date.now()}.sql`);
   writeFileSync(tmp, sql);
-  execSync(`docker cp "${tmp}" cozy-compute-postgres-1:/tmp/q.sql`, { stdio: 'ignore' });
-  return execSync('docker exec cozy-compute-postgres-1 psql -U cozy -d cozy -t -A -f /tmp/q.sql', {
+  execSync(`docker cp "${tmp}" ${PG}:/tmp/q.sql`, { stdio: 'ignore' });
+  return execSync(`docker exec ${PG} psql -U cozy -d ${PG_DB} -t -A -f //tmp/q.sql`, {
     encoding: 'utf8',
   }).trim();
 }
@@ -83,34 +75,28 @@ test('P0: equip sword in the UI then save persists across reload and into the wo
   });
 
   // 1. Register through the real UI and land in the town.
-  await page.goto(WEB);
-  await page.getByRole('tab', { name: 'Tạo tài khoản' }).click();
-  await page.locator('#name').fill(`P0 ${Date.now() % 10000}`);
-  await page.locator('#email').fill(email);
-  await page.locator('#password').fill('Passw0rd!73');
-  await page.getByRole('button', { name: /Tạo tài khoản và vào thị trấn/ }).click();
-  const devOtp = readDevOtp(email);
-  expect(devOtp, 'dev redis must hold the OTP').toBeTruthy();
-  await page.locator('#otp').fill(devOtp!);
-  await page.getByRole('button', { name: /Tạo tài khoản và vào thị trấn/ }).click();
+  await signUp(page, WEB, { email, password: 'Passw0rd!73', name: `P0 ${Date.now() % 10000}` });
   await expect(page.locator('[data-screen="auth"]')).toBeHidden({ timeout: 20_000 });
   await expect(page.locator('.shell')).toBeVisible();
   await page.screenshot({ path: path.join(OUT, 'p0-persist-01-town.png'), fullPage: false });
 
   const token = await page.evaluate(() => localStorage.getItem('cozy.session'));
   expect(token).toBeTruthy();
-  const uid = (await await page.evaluate(async (t) => {
-    const r = await fetch('http://127.0.0.1:8787/me', {
-      headers: { authorization: `Bearer ${t}` },
-    });
-    return (await r.json()).id as string;
-  }, token)) as string;
+  const uid = (await await page.evaluate(
+    async ([t, api]) => {
+      const r = await fetch(`${api}/me`, {
+        headers: { authorization: `Bearer ${t}` },
+      });
+      return (await r.json()).id as string;
+    },
+    [token, API],
+  )) as string;
 
   // 2. Buy sword_training with the in-page session (request captured as well). Buying is not
   // expected to change appearance — the item just needs to exist in the inventory.
   const buyStatus = await page.evaluate(
-    async ([t]) => {
-      const r = await fetch('http://127.0.0.1:8787/shop/buy', {
+    async ([t, api]) => {
+      const r = await fetch(`${api}/shop/buy`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -121,7 +107,7 @@ test('P0: equip sword in the UI then save persists across reload and into the wo
       });
       return r.status;
     },
-    [token],
+    [token, API],
   );
   expect(buyStatus, 'buy sword_training').toBe(200);
 
@@ -132,13 +118,13 @@ test('P0: equip sword in the UI then save persists across reload and into the wo
   console.log('[P0] inventory before equip:', JSON.stringify(invBefore));
   expect(invBefore).toBe('');
 
-  // 3. Open the backpack (key B) and click "Vác kiếm" on the sword card.
+  // 3. Open the backpack (key B) and pick the sword among what is carried.
   await page.keyboard.press('b');
   const dlg = page.locator('dialog, [role=dialog]').filter({ hasText: 'Balo, Tủ Đồ' });
   await expect(dlg).toBeVisible({ timeout: 10_000 });
   await selectTab(page, /Tủ Đồ Thời Trang/);
-  await selectTab(page, /Vũ khí/);
-  const equipBtn = page.getByRole('button', { name: 'Vác kiếm' }).first();
+  await selectTab(page, /Mang theo/);
+  const equipBtn = page.getByRole('button', { name: /Kiếm Tập Sự/ }).first();
   await expect(equipBtn).toBeVisible({ timeout: 15_000 });
   await equipBtn.click();
   await expect
@@ -154,12 +140,15 @@ test('P0: equip sword in the UI then save persists across reload and into the wo
   );
   console.log('[P0] inventory after equip:', JSON.stringify(invAfterEquip));
   expect(invAfterEquip).toContain('sword_training|sword');
-  const readbackEquip = await page.evaluate(async (t) => {
-    const r = await fetch('http://127.0.0.1:8787/me', {
-      headers: { authorization: `Bearer ${t}` },
-    });
-    return (await r.json()).appearance as { sword: string | null };
-  }, token);
+  const readbackEquip = await page.evaluate(
+    async ([t, api]) => {
+      const r = await fetch(`${api}/me`, {
+        headers: { authorization: `Bearer ${t}` },
+      });
+      return (await r.json()).appearance as { sword: string | null };
+    },
+    [token, API],
+  );
   expect(readbackEquip.sword).toBe('sword_training');
 
   // 4. Make the profile dirty (new status text) so the real "Lưu diện mạo" button appears,
@@ -176,7 +165,7 @@ test('P0: equip sword in the UI then save persists across reload and into the wo
       timeout: 15_000,
     })
     .toBe(200);
-  await expect(page.getByText(/Đã lưu diện mạo/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('Đã cập nhật trạng thái')).toBeVisible({ timeout: 10_000 });
   await page.screenshot({ path: path.join(OUT, 'p0-persist-03-after-save.png'), fullPage: false });
 
   const put = captured.find((c) => c.url.includes('/me/profile') && c.method === 'PUT')!;
@@ -192,12 +181,15 @@ test('P0: equip sword in the UI then save persists across reload and into the wo
   // 6. Reload the page — the readback must still resolve the sword.
   await page.reload();
   await expect(page.locator('.shell')).toBeVisible({ timeout: 20_000 });
-  const readbackReload = await page.evaluate(async (t) => {
-    const r = await fetch('http://127.0.0.1:8787/me', {
-      headers: { authorization: `Bearer ${t}` },
-    });
-    return (await r.json()).appearance as { sword: string | null };
-  }, token);
+  const readbackReload = await page.evaluate(
+    async ([t, api]) => {
+      const r = await fetch(`${api}/me`, {
+        headers: { authorization: `Bearer ${t}` },
+      });
+      return (await r.json()).appearance as { sword: string | null };
+    },
+    [token, API],
+  );
   console.log('[P0] readback after reload:', JSON.stringify(readbackReload));
   expect(readbackReload.sword).toBe('sword_training');
 

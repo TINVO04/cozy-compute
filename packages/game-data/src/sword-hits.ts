@@ -1,5 +1,4 @@
-import { normalizeSwordId } from './items.js';
-import { SWORD_STYLES, type SwordAct } from './sword-styles.js';
+import { swordStyle, type SwordAct } from './sword-styles.js';
 
 /** How long each blow keeps the sword busy, in ms: the `link` of the motion, which a test holds it to. */
 export const SWORD_PACE: Record<SwordAct, number> = {
@@ -59,14 +58,14 @@ export interface SwordHit {
 const EVEN_PACE = 450;
 const SECRETS: Partial<Record<SwordAct, Pick<SwordHit, 'lands' | 'power' | 'reach' | 'arc'>>> = {
   // The dragon breaks out of the ground, then goes round its master twice.
-  fla7: { lands: [2200, 2700, 3200], power: 2, reach: 200, arc: Math.PI },
+  fla7: { lands: [2200, 2450, 2700], power: 2, reach: 200, arc: Math.PI },
   // The blades of ice fly where the sword points.
   fro8: { lands: [2130, 2300, 2470], power: 2.1, reach: 230, arc: 1.35 },
 };
 
 /** What `act` does with this sword, or null when the sword does not know it. */
 export function swordHit(sword: string, act: string): SwordHit | null {
-  const style = SWORD_STYLES[normalizeSwordId(sword)];
+  const style = swordStyle(sword);
   if (!style) return null;
   const pace = SWORD_PACE[act as SwordAct];
   const secret = SECRETS[act as SwordAct];

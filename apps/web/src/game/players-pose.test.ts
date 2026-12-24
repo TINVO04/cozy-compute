@@ -274,6 +274,7 @@ describe('what the body does', () => {
   it('keeps every sword to its own school, and the secret technique to the rarest two', () => {
     for (const [sword, guard, blows, heavy, secret] of [
       ['sword_training', 'gtre', 2, 'tre3', null],
+      ['sword_crystal', 'gcry', 4, 'cry5', null],
       ['sword_ancient', 'ganc', 4, 'anc5', null],
       ['sword_flame', 'gfla', 5, 'fla6', 'fla7'],
       ['sword_frost', 'gfro', 6, 'fro7', 'fro8'],

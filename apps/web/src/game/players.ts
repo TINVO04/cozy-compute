@@ -376,6 +376,8 @@ export class Avatar {
   private poseId = '';
   private personId = '';
   private shownAt = 0;
+  /** How far the paddle was in its stroke at the last look, 0 to 1. */
+  private strokeAt = 0;
   target = { x: 0, y: 0 };
   dir = 0;
   moving = false;
@@ -1911,6 +1913,11 @@ export class Avatar {
     return this.poopChannel.elapsed >= this.poopChannel.duration ? 'completed' : 'active';
   }
 
+  /** Takes up the pose for what the body is on now. */
+  refreshPose(): void {
+    this.updateAnim(true);
+  }
+
   /** Ends the channel and stands back up (completion or interruption both call this). */
   endPoopChannel(): void {
     if (!this.poopChannel) return;
@@ -2514,7 +2521,7 @@ export class Avatar {
     }
   }
 
-  updateBoat(time: number, dtMs = 16, frameCtx?: AvatarFrameContext) {
+  updateBoat(time: number, frameCtx?: AvatarFrameContext) {
     if (this.scene.scene.key !== 'ocean') {
       if (
         this.boatSprite ||
@@ -2577,8 +2584,10 @@ export class Avatar {
     this.sprite.setRotation(pose.roll);
 
     if (this.moving && isPaddled(boatId) && !reduced && !this.standsAboard()) {
-      const since = time - this.shownAt;
-      if (catchesWater(since - dtMs, since)) splashPaddle(this.scene, x, y, dir, this.lodTier !== 'full');
+      // By the arms themselves, which stand still whenever the boat does.
+      const stroke = this.sprite.anims.getProgress();
+      if (catchesWater(this.strokeAt, stroke)) splashPaddle(this.scene, x, y, dir, this.lodTier !== 'full');
+      this.strokeAt = stroke;
     }
   }
 
@@ -2753,12 +2762,12 @@ export class Avatar {
         this.sprite.rotation !== 0 ||
         this.sprite.x !== 0
       ) {
-        this.updateBoat(time, dtMs);
+        this.updateBoat(time);
       }
     }
 
     if (this.scene.scene.key === 'ocean') {
-      this.updateBoat(time, dtMs, frameCtx);
+      this.updateBoat(time, frameCtx);
       if (this.moving && !reduced && allowDust) {
         this.dustTimer += dtMs;
         if (this.dustTimer >= 180) {
@@ -3392,9 +3401,12 @@ export class PlayerLayer {
    */
   setSelfSitting(sitting: boolean, chair = false) {
     if (!this.self) return;
+    const same = this.self.sitting === sitting && this.self.chair === (sitting && chair);
     this.self.chair = sitting && chair;
-    if (this.self.sitting === sitting) return;
-    this.self.setSitting(sitting);
+    if (same) return;
+    // From the ground straight onto a seat: the body already sits, but the room has to know on what.
+    if (this.self.sitting !== sitting) this.self.setSitting(sitting);
+    else this.self.refreshPose();
     this.room.send('sit', { sitting, chair: this.self.chair });
   }
 

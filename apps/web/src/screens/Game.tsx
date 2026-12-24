@@ -111,7 +111,7 @@ const EMOTES = [
 ] as const;
 
 // Left out of normal builds altogether.
-const TestBench = import.meta.env.VITE_TEST_TOOLS ? lazy(() => import('./TestBench')) : null;
+const TestBench = import.meta.env.VITE_TEST_TOOLS === '1' ? lazy(() => import('./TestBench')) : null;
 
 export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const qc = useQueryClient();

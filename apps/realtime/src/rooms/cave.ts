@@ -7,6 +7,7 @@ import {
   facingAngle,
   SECRET_COOLDOWN_MS,
   swordHit,
+  swordStyle,
   type SwordHit,
   CAVE_BASE_MAX_HP,
   CAVE_BLESSINGS,
@@ -168,6 +169,8 @@ export class CaveRoom extends BaseRoom {
   /** Blows on their way down. */
   private blows: { at: number; hit: SwordHit; foe: string | null; angle: number }[] = [];
   private secretReadyAt = 0;
+  /** Place in the chain of the light blow that may follow. */
+  private chainNext = 0;
   private potionCooldownUntil = 0;
   private usedPotionRequestIds = new Set<string>();
   private hazardNextTick = new Map<string, number>();
@@ -896,14 +899,23 @@ export class CaveRoom extends BaseRoom {
     const now = Date.now();
     if (!p?.connected || !this.account || this.floor === 0 || this.hp <= 0) return;
     if (this.combat.busy || this.dodge || now < this.nextAction) return;
-    const hit = swordHit(getCaveWeapon(this.account.weapon).swordItemId, act);
+    const sword = getCaveWeapon(this.account.weapon).swordItemId;
+    let hit = swordHit(sword, act);
     if (!hit) return;
+    if (hit.kind === 'light') {
+      // The last blow of a chain is the strongest, so it has to be earned: out of turn it counts as the first.
+      const chain = swordStyle(sword)!.chain as readonly string[];
+      const at = chain.indexOf(act);
+      const inTurn = at === 0 || (at === this.chainNext && now <= this.basicComboUntil);
+      this.chainNext = inTurn ? (at + 1) % chain.length : 1;
+      if (!inTurn) hit = swordHit(sword, chain[0]!)!;
+    } else this.chainNext = 0;
     if (hit.kind === 'secret') {
       if (now < this.secretReadyAt) return;
       // A little early is the network, not a cheat.
       this.secretReadyAt = now + SECRET_COOLDOWN_MS - 500;
       // Nobody is cut down in the middle of it.
-      this.dodgeInvulnUntil = Math.max(this.dodgeInvulnUntil, now + hit.pace);
+      this.dodgeInvulnUntil = Math.max(this.dodgeInvulnUntil, now + Math.max(hit.pace, ...hit.lands) + 100);
     }
     this.nextAction = now + hit.pace * 0.8;
     const side = dir === 0 || dir === 1 || dir === 2 || dir === 3 ? dir : undefined;
@@ -947,6 +959,7 @@ export class CaveRoom extends BaseRoom {
         color: weapon.color,
         comboStep: hit.step,
         weaponId: this.account.weapon,
+        struck: struck.map((e) => e.id),
       });
       for (const e of struck)
         this.damageEnemy(e, weapon.damage * hit.power, {
@@ -1131,6 +1144,7 @@ export class CaveRoom extends BaseRoom {
         color: weapon.color,
         comboStep: step,
         weaponId: this.account.weapon,
+        struck: targets.map((e) => e.id),
       });
       for (const target of targets) {
         this.damageEnemy(target, weapon.damage * stepMult, { isBasicAttack: true });

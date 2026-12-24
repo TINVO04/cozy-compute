@@ -13,7 +13,7 @@ const FALLBACK: BoatModel = 'boat_coracle';
 
 export const boatModel = (boatId?: string | null): BoatModel => {
   const id = normalizeBoatId(boatId);
-  return id && id in BOATS ? (id as BoatModel) : FALLBACK;
+  return id && Object.hasOwn(BOATS, id) ? (id as BoatModel) : FALLBACK;
 };
 const facing = (dir: number) => (dir >= 0 && dir <= 3 ? Math.floor(dir) : 0);
 

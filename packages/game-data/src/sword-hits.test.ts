@@ -13,6 +13,8 @@ describe('what a blow does', () => {
     }
     expect(swordHit('sword_training', 'fla7')).toBeNull();
     expect(swordHit('sword_flame', 'jab')).toBeNull();
+    // A name every object knows is still no sword.
+    expect(swordHit('constructor', 'tre1')?.kind).toBe('light');
   });
 
   it('makes a heavy blow worth its time, and a secret one worth its rest', () => {

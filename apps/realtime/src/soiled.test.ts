@@ -102,10 +102,10 @@ it('broadcasts soiled pants and applies the 30% speed debuff server-side (Task 3
     await wait(120);
     expect(stateOf(watcher!, sitter!.sessionId).soiled).toBe(true);
 
-    // Garbage payloads are coerced to a boolean instead of corrupting the shared state.
+    // Garbage changes nothing either way.
     sitter!.send('soiled', { soiled: 'yes' });
     await wait(120);
-    expect(typeof stateOf(watcher!, sitter!.sessionId).soiled).toBe('boolean');
+    expect(stateOf(watcher!, sitter!.sessionId).soiled).toBe(true);
   });
 });
 

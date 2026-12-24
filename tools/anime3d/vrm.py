@@ -50,6 +50,8 @@ class Vrm:
                 if wanted(name, self.read(p['attributes']['POSITION'])[tri]): groups.setdefault(p['material'], []).append((p, tri))
             mesh['primitives'] = []
             for same in groups.values():
+                # Pieces of one material may only be joined when they count in the same list of points, as VRoid writes them.
+                if any(q['attributes'] != same[0][0]['attributes'] or q.get('targets') != same[0][0].get('targets') for q, _ in same): raise SystemExit(f"{mesh.get('name', mi)}: pieces of one material with points of their own cannot be joined")
                 p, tri = same[0][0], np.vstack([t for _, t in same]); used, new = np.unique(tri, return_inverse=True)
                 for d in [p['attributes'], *p.get('targets', [])]:
                     for k, i in list(d.items()): d[k] = self.write(self.read(i)[used], self.g['accessors'][i]['type'], 34962)
@@ -90,7 +92,8 @@ class Vrm:
                 k, im = holder[i]; name = im.get('name', ''); pic = Image.open(io.BytesIO(self.views[i])) if k in images else Image.new('RGB', (1, 1))
                 limit = 512 if name.endswith(('_nml', '_spe', '_out')) or 'Matcap' in name else 1024
                 pic = pic.convert('RGBA' if pic.mode in ('RGBA', 'LA', 'P') else 'RGB'); pic.thumbnail((limit, limit), Image.LANCZOS)
-                buf = io.BytesIO(); pic.save(buf, 'WEBP', quality=88, method=6, exact=True); b = buf.getvalue(); im['mimeType'] = 'image/webp'
+                buf = io.BytesIO(); exact = name.endswith(('_nml', '_out'))  # directions and line widths, not colours
+                pic.save(buf, 'WEBP', lossless=exact, quality=88, method=6, exact=True); b = buf.getvalue(); im['mimeType'] = 'image/webp'
             out += b'\0' * (-len(out) % 4); v['byteOffset'] = len(out); v['byteLength'] = len(b); out += b
         out += b'\0' * (-len(out) % 4); g['buffers'] = [{'byteLength': len(out)}]; j = json.dumps(g, separators=(',', ':'), ensure_ascii=False).encode(); j += b' ' * (-len(j) % 4)
         with open(path, 'wb') as f:

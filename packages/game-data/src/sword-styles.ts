@@ -58,8 +58,11 @@ export const SWORD_STYLES: Record<string, SwordStyle> = {
 /** Rest between two uses of a secret technique. */
 export const SECRET_COOLDOWN_MS = 12_000;
 
-export const swordStyle = (sword: string | null | undefined): SwordStyle | null =>
-  sword ? (SWORD_STYLES[normalizeSwordId(sword)] ?? SWORD_STYLES.sword_training!) : null;
+export function swordStyle(sword: string | null | undefined): SwordStyle | null {
+  if (!sword) return null;
+  const id = normalizeSwordId(sword);
+  return Object.hasOwn(SWORD_STYLES, id) ? SWORD_STYLES[id]! : SWORD_STYLES.sword_training!;
+}
 
 const FIST_ACTS = ['jab', 'cross', 'hook', 'smash'] as const;
 /** Whether somebody holding `sword`, or nothing, can strike this blow. */

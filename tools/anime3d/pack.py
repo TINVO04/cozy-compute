@@ -98,11 +98,11 @@ def body(src, build, out, feet=None):
 def face(src, out):
     """Landmarks are measured from the head bone: x to the side, y up, z forward."""
     v = Vrm(src); box = skull(v); v.keep(lambda name, q: 'CLOTH' not in name and 'HAIR' not in name and '_Body_' not in name); quiet(v, lambda n: False); at = v.place(v.bones()['head']); spots = {}
-    for _, p in v.pieces():
+    for x, p in v.pieces():
         name = v.g['materials'][p['material']]['name']; P = (v.read(p['attributes']['POSITION'])[np.unique(v.read(p['indices']))] - at) * [1, 1, -1]
         if 'EyeIris' in name: Q = P[P[:, 0] > 0]; spots['eye'] = ((Q.min(0) + Q.max(0)) / 2)
         if '_Face_' in name and len(P) > 300:
-            targets = p.get('extras', v.g['meshes'][0].get('extras', {})).get('targetNames') or v.g['meshes'][0]['primitives'][0]['extras']['targetNames']; used = np.unique(v.read(p['indices'])); mid = np.abs(P[:, 0]) < .006; front = P[:, 2] > .05
+            targets = p.get('extras', v.g['meshes'][x['mesh']].get('extras', {})).get('targetNames') or v.g['meshes'][x['mesh']]['primitives'][0]['extras']['targetNames']; used = np.unique(v.read(p['indices'])); mid = np.abs(P[:, 0]) < .006; front = P[:, 2] > .05
             D = np.linalg.norm(v.read(p['targets'][next(i for i, k in enumerate(targets) if k.endswith('MTH_A'))]['POSITION'])[used], axis=1); smile = np.linalg.norm(v.read(p['targets'][next(i for i, k in enumerate(targets) if k.endswith('MTH_U'))]['POSITION'])[used], axis=1)
             spots['chin'] = P[mid & front][P[mid & front][:, 1].argmin()]; w = smile * front; spots['mouth'] = (P * w[:, None]).sum(0) / w.sum(); spots['mouth'][0] = 0
             up = mid & (P[:, 1] > spots['mouth'][1] + .006) & (P[:, 1] < spots['eye'][1] if 'eye' in spots else True); spots['nose'] = P[up][P[up][:, 2].argmax()]

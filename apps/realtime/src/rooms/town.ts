@@ -464,9 +464,10 @@ export class TownRoom extends BaseRoom {
         detail: { claimedFrom: rawFrom, serverLastRoom: session._lastRoom ?? null },
       });
     }
-    // Scatter slightly so a crowd does not stack on one pixel when spawning in central plaza.
+    // Scatter slightly so a crowd does not stack on one pixel when spawning in central plaza; mostly to the west, since
+    // the restroom stands close by on the other side.
     return {
-      x: SPAWN.x + Math.round((Math.random() - 0.5) * 96),
+      x: SPAWN.x + Math.round((Math.random() - 0.8) * 96),
       y: SPAWN.y + Math.round((Math.random() - 0.5) * 32),
     };
   }

@@ -77,10 +77,10 @@ it('broadcasts the seated posture to every peer and stands the player up on move
     sitter!.send('sit', { sitting: false });
     await expect.poll(() => sittingOf(watcher!, sitter!.sessionId)).toBe(false);
 
-    // Garbage payloads are coerced to a boolean instead of corrupting the shared state.
+    // Only a plain `true` sits anybody down.
     sitter!.send('sit', { sitting: 'yes' });
     await wait(150);
-    expect(typeof sittingOf(watcher!, sitter!.sessionId)).toBe('boolean');
+    expect(sittingOf(watcher!, sitter!.sessionId)).toBe(false);
   });
 });
 

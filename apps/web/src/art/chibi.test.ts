@@ -1,4 +1,4 @@
-import { DEFAULT_APPEARANCE, type Appearance } from '@cozy/game-data';
+import { DEFAULT_APPEARANCE, TOP_COLORS, type Appearance } from '@cozy/game-data';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chibiAvatarFull, chibiAvatarPortrait, drawChibiAvatar, drawChibiFaceAccessory } from './chibi';
 
@@ -90,6 +90,7 @@ describe('Chibi Preview - Held Fish & Rod Slung Rules', () => {
       heldFish: { speciesId: 'bass', sizeCm: 50 },
     };
 
+    const made = vi.spyOn(document, 'createElement');
     const urlBase = chibiAvatarPortrait(base);
     const urlFishing = chibiAvatarPortrait(fishing);
     const urlHeld = chibiAvatarPortrait(held);
@@ -97,6 +98,11 @@ describe('Chibi Preview - Held Fish & Rod Slung Rules', () => {
     expect(urlBase).toBeDefined();
     expect(urlFishing).toBeDefined();
     expect(urlHeld).toBeDefined();
+    // Three looks, three pictures; asking for them again draws nothing.
+    expect(made).toHaveBeenCalledTimes(3);
+    for (const a of [base, fishing, held]) chibiAvatarPortrait(a);
+    expect(made).toHaveBeenCalledTimes(3);
+    made.mockRestore();
   });
 
   it('renders hands after fish drawImage so hands are layered on top of the fish', () => {
@@ -136,6 +142,8 @@ describe('Chibi Preview - Held Fish & Rod Slung Rules', () => {
 
   it('renders slung rod behind torso when heldFish is present', () => {
     const lineSegments: [number, number, number, number][] = [];
+    /** In the order they are drawn: the rod's shaft, and every colour that is laid on. */
+    const order: string[] = [];
     let currentX = 0;
     let currentY = 0;
 
@@ -150,6 +158,7 @@ describe('Chibi Preview - Held Fish & Rod Slung Rules', () => {
         if (prop === 'lineTo') {
           return vi.fn((x: number, y: number) => {
             lineSegments.push([currentX, currentY, x, y]);
+            if (currentX === 8 && x === 24 && y === -70) order.push('rod');
           });
         }
         if (prop === 'createRadialGradient' || prop === 'createLinearGradient') {
@@ -157,7 +166,10 @@ describe('Chibi Preview - Held Fish & Rod Slung Rules', () => {
         }
         return vi.fn();
       },
-      set: () => true,
+      set: (_target, prop, value) => {
+        if (prop === 'fillStyle') order.push(String(value));
+        return true;
+      },
     });
 
     const withRodAndFish: Appearance = {
@@ -171,6 +183,10 @@ describe('Chibi Preview - Held Fish & Rod Slung Rules', () => {
     // When slung on back in front view (dir 0), startX=8, endX=24, endY=headY-26=-70
     const slungRodShaft = lineSegments.find(([sx, _sy, ex, ey]) => sx === 8 && ex === 24 && ey === -70);
     expect(slungRodShaft).toBeDefined();
+    // The shirt goes on over it.
+    const shirt = TOP_COLORS[DEFAULT_APPEARANCE.baseTop]!;
+    expect(order).toContain(shirt);
+    expect(order.lastIndexOf('rod')).toBeLessThan(order.indexOf(shirt));
   });
 
   it('renders full-body chibiAvatarFull with giant fish without error', () => {

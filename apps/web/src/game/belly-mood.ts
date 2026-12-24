@@ -26,7 +26,7 @@ const GROSSED_TURN_MS = 3200;
 
 export function moodFace(mood: Mood, elapsedMs: number): string {
   const t = mood === 'grossed' ? elapsedMs % GROSSED_TURN_MS : elapsedMs;
-  return FACES[mood].findLast(([from]) => t >= from)?.[1] ?? FACES[mood][0]![1];
+  return FACES[mood].filter(([from]) => t >= from).at(-1)?.[1] ?? FACES[mood][0]![1];
 }
 
 /** The face over the head, and the fumes and flies around whoever has just gone off. */

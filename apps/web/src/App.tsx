@@ -10,6 +10,7 @@ import { useFarmUi } from './lib/farm-store';
 import { useMe } from './lib/queries';
 import { localStore, sessionStore, STORAGE_KEYS } from './lib/storage';
 import { useUi } from './lib/store';
+import { TEST_TOOLS } from './lib/test-tools';
 import { Spinner, Toasts } from './ui/primitives';
 import { AppErrorBoundary } from './ui/ErrorBoundary';
 
@@ -131,7 +132,7 @@ export function App() {
 
   return (
     <>
-      {location.pathname === '/hero-lab' ? (
+      {TEST_TOOLS && location.pathname === '/hero-lab' ? (
         <Suspense fallback={<FullLoader />}>
           <HeroLab />
         </Suspense>

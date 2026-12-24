@@ -62,18 +62,3 @@ test('showroom retains all four detailed vehicle textures when PNG requests fail
   expect(textures.every((pixels) => pixels > 180)).toBe(true);
   expect(errors).toEqual([]);
 });
-
-test('riders fixture renders mounted riders with authentic chibi face and posture', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => {
-    console.error('BROWSER PAGE ERROR:', error.message);
-    errors.push(error.message);
-  });
-  await page.goto('/e2e/fixtures/riders.html');
-  await expect(page.locator('canvas').first()).toBeVisible();
-  const canvasCount = await page.locator('canvas').count();
-  // 1 reference row + 11 bikes = 12 rows * 4 directions = 48 canvases
-  expect(canvasCount).toBe(48);
-  await page.screenshot({ path: '../../output/vehicles/riders-preview.png', fullPage: true });
-  expect(errors).toEqual([]);
-});

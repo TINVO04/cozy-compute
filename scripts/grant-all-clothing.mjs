@@ -9,7 +9,16 @@ try {
 }
 const { Pool } = pg;
 
-const connectionString = process.env.DATABASE_URL || 'postgres://cozy:cozy_dev_password@127.0.0.1:55432/cozy';
+// It hands out everything to everybody, so it only runs where it was asked to, and on this machine.
+const connectionString = process.env.DATABASE_URL;
+const local =
+  connectionString && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(connectionString).hostname);
+if (!local || process.env.NODE_ENV === 'production' || !process.argv.includes('--everything-for-everybody')) {
+  console.error(
+    'Chỉ dùng cho máy phát triển: đặt DATABASE_URL trỏ về máy này rồi chạy kèm --everything-for-everybody.',
+  );
+  process.exit(1);
+}
 const pool = new Pool({ connectionString });
 
 async function grantAllClothing() {

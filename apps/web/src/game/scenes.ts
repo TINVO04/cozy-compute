@@ -109,6 +109,7 @@ import { createTraffic } from './traffic';
 import { TownLifeLayer } from './town-life';
 import type { TownActor } from '@cozy/game-data';
 import { net } from './net';
+import { TEST_TOOLS } from '../lib/test-tools';
 import { PlayerLayer } from './players';
 import { InWorldFishingController, InWorldMythicBossRenderer, type RoomMythicBossSnapshot } from './fishing';
 import type { Blow, FishingPhase } from './players';
@@ -1154,8 +1155,8 @@ export class TownScene extends WorldScene {
     townSelfPosProvider = () => this.getSelfPos();
 
     // QA-only telemetry: with `?qa-probe=1` in the URL the town scene exposes the local avatar's
-    // world position for automated Playwright audits. Never active for normal players.
-    if (window.location.search.includes('qa-probe')) {
+    // world position for automated Playwright audits. Not in what players get.
+    if (TEST_TOOLS && window.location.search.includes('qa-probe')) {
       (window as unknown as { __cozyQA?: unknown }).__cozyQA = {
         getSelfPos: () => this.getSelfPos(),
         getZone: () => this.lastZone,

@@ -3,10 +3,8 @@ import type Phaser from 'phaser';
 /** Length of one stroke, in step with the `row` clip. */
 export const STROKE_MS = 1150;
 
-/** Whether the paddle goes into the water between two moments of the stroke. */
-export function catchesWater(before: number, now: number): boolean {
-  return Math.floor(now / STROKE_MS) !== Math.floor(before / STROKE_MS);
-}
+/** Whether the paddle has gone into the water since `before`: the stroke, 0 to 1, has begun anew. */
+export const catchesWater = (before: number, now: number): boolean => now < before;
 
 /** Drops and a ring on the water where the paddle goes in: on the rower's right. */
 export function splashPaddle(scene: Phaser.Scene, x: number, y: number, dir: number, few: boolean): void {

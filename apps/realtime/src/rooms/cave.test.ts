@@ -277,6 +277,32 @@ describe('authoritative cave expedition', () => {
     expect(lost('fro1', 1000)).toBe(0);
   });
 
+  it('lets nobody strike the last blow of a chain over and over', () => {
+    enter();
+    internal.account.weapon = 'flame';
+    const enemy = internal.enemies[0]!;
+    Object.assign(enemy, { hp: 90_000, maxHp: 90_000 });
+    Object.assign(player, { x: enemy.x - 50, y: enemy.y });
+    vi.spyOn(internal, 'rng').mockReturnValue(0.99);
+    const strike = (act: string) => {
+      internal.enemyDots.clear();
+      internal.comboCount = 0;
+      const before = enemy.hp;
+      send('attack', { act });
+      for (let t = 0; t < 400; t += 50) {
+        vi.advanceTimersByTime(50);
+        Object.assign(player, { x: enemy.x - 50, y: enemy.y });
+        internal.hp = 100;
+        internal.tick(50);
+      }
+      return before - enemy.hp;
+    };
+    const inTurn = ['fla1', 'fla2', 'fla3', 'fla4', 'fla5'].map(strike);
+    expect(inTurn[4]).toBeGreaterThan(inTurn[0]!);
+    expect(strike('fla5')).toBe(inTurn[0]);
+    expect(strike('fla5')).toBe(inTurn[0]);
+  });
+
   it('requires proximity and three swings to mine; double_miner doubles yield; cannot repeat depleted node', async () => {
     enter();
     const ore = internal.ores[0]!;

@@ -326,7 +326,7 @@ export const FISHING_RODS: Record<string, RodConfig> = {
 /** Normalizes any rod identifier or sprite string into a valid canonical RodConfig id */
 export function normalizeRodId(rod?: string | null): string {
   if (!rod) return 'rod_twig';
-  if (FISHING_RODS[rod]) return rod;
+  if (Object.hasOwn(FISHING_RODS, rod)) return rod;
   const match = Object.values(FISHING_RODS).find(
     (r) =>
       r.sprite === rod ||
@@ -435,7 +435,7 @@ export const SWORDS: Record<string, SwordConfig> = {
 /** Normalizes any sword identifier or sprite string into a valid canonical SwordConfig id */
 export function normalizeSwordId(sword?: string | null): string {
   if (!sword) return 'sword_training';
-  if (SWORDS[sword]) return sword;
+  if (Object.hasOwn(SWORDS, sword)) return sword;
   if (sword === 'training' || sword.includes('training')) return 'sword_training';
   if (sword === 'iron' || sword.includes('iron')) return 'sword_iron';
   if (sword === 'crystal' || sword.includes('crystal')) return 'sword_crystal';
@@ -515,7 +515,7 @@ export const BOATS: Record<string, BoatConfig> = {
 /** Normalizes any boat identifier or sprite string into a valid canonical BoatConfig id */
 export function normalizeBoatId(boat?: string | null): string | null {
   if (!boat) return null;
-  if (BOATS[boat]) return boat;
+  if (Object.hasOwn(BOATS, boat)) return boat;
   if (boat.includes('coracle')) return 'boat_coracle';
   if (boat.includes('sampan')) return 'boat_sampan';
   if (boat.includes('cutter')) return 'boat_cutter';

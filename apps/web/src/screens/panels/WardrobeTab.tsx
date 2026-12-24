@@ -11,7 +11,7 @@ import { Ban, Backpack, Plus, RotateCcw, Save, Scissors, Shirt, ShoppingBag, Smi
 import { useState } from 'react';
 import type { AnimeClip } from '../../art/anime3d';
 import { itemIcon } from '../../art/items';
-import { wornProps } from '../../art/person-prop-key';
+import { carriedProps } from '../../art/person-prop-key';
 import { setLocalAppearance } from '../../game/scenes';
 import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/api';
 import { qk, useRefreshEconomy } from '../../lib/queries';
@@ -156,7 +156,7 @@ export function WardrobeTab({ me }: { me: Me }) {
             look={look}
             clip={near ? 'idle' : clip}
             near={near}
-            things={near ? [] : wornProps(me.appearance)}
+            things={near ? [] : carriedProps(me.appearance)}
             width={340}
             height={390}
           />

@@ -587,7 +587,7 @@ export abstract class BaseRoom extends Room<RoomState> {
       (client) => {
         const p = this.state.players.get(client.sessionId);
         const d = this.data.get(client.sessionId);
-        if (!p?.sitting || p.chair || !d?.satAt) return;
+        if (!p?.sitting || p.chair || p.vehicle || p.isDrivingTractor || !d?.satAt) return;
         // A little early is the network, not a cheat.
         if (Date.now() - d.satAt < SPOT_POOP_CHANNEL_MS - 500) return;
         d.satAt = undefined;
