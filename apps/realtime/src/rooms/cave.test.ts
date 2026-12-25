@@ -11,6 +11,7 @@ import {
   caveFloorLayout,
   emptyCaveResources,
   isWalkable,
+  swordHit,
   type CaveAccount,
   type CaveBlessingId,
   type CaveChest,
@@ -354,6 +355,42 @@ describe('authoritative cave expedition', () => {
     // A pillar in between.
     internal.layout = { ...internal.layout, blockers: [{ x: 440, y: 340, w: 30, h: 120 }] };
     expect(watch(foes, at, 'cun1', 2, 1500)).toEqual([null, null]);
+    // Somebody further off in the open is a better target than the one behind the pillar.
+    at[1] = { x: 480, y: 620 };
+    Object.assign(foes[1]!, at[1]);
+    const [behind, open] = watch(foes, at, 'cun1', 2, 1500);
+    expect(behind).toBeNull();
+    expect(open).not.toBeNull();
+  });
+
+  it('lets an arrow in the air reach its mark when the archer leaps away', () => {
+    const { foes } = row(280, 340);
+    internal.account.weapon = 'bow_hunter';
+    internal.nextAction = 0;
+    const hp = foes[0]!.hp;
+    const pass = (ms: number) => {
+      for (let t = 0; t < ms; t += 25) {
+        vi.advanceTimersByTime(25);
+        foes.forEach((e) => Object.assign(e, { y: 400, windup: 0, nextAttack: Infinity }));
+        internal.tick(25);
+      }
+    };
+    send('attack', { act: 'cun1', dir: 2 });
+    const { lands } = swordHit('bow_hunter', 'cun1')!;
+    pass(lands[0]! + 50);
+    expect(foes[0]!.hp).toBe(hp);
+    send('dodge', { dx: 0, dy: 1 });
+    pass(700);
+    expect(foes[0]!.hp).toBeLessThan(hp);
+    // Not let go yet: leaping away breaks the shot off.
+    const left = foes[0]!.hp;
+    internal.nextAction = 0;
+    internal.dodgeCooldownUntil = 0;
+    send('attack', { act: 'cun1', dir: 2 });
+    pass(50);
+    send('dodge', { dx: 0, dy: -1 });
+    pass(1200);
+    expect(foes[0]!.hp).toBe(left);
   });
 
   it('runs a spear through a row, but not through whoever stands beside it', () => {

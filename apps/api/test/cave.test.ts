@@ -147,6 +147,20 @@ it('rejects public loot claims; persists 5 resources, 6 swords, potions, highest
   expect(old.body).toMatchObject({ weapon: 'frost', coin: purse - 340 });
   expect((await transaction({ action: 'buy', item: 'bow_moon', requestId: 'no-such' })).status).toBe(400);
 
+  // The lesser swords that come with a better one are really in the bag, where the wardrobe finds them.
+  await h.ctx.db.query(
+    "DELETE FROM inventory_items WHERE user_id = $1 AND item_id LIKE 'sword_%' AND item_id <> 'sword_frost'",
+    [p.id],
+  );
+  await transaction({ action: 'load', requestId: 'fill-the-bag' });
+  const swords = await h.ctx.db.query(
+    "SELECT item_id FROM inventory_items WHERE user_id = $1 AND quantity = 1 AND item_id LIKE 'sword_%' ORDER BY 1",
+    [p.id],
+  );
+  expect(swords.rows.map((row) => row.item_id)).toEqual(
+    expect.arrayContaining(['sword_iron', 'sword_crystal', 'sword_ancient', 'sword_flame', 'sword_frost']),
+  );
+
   const duplicateActive = await transaction({ action: 'buy', item: 'frost', requestId: 'buy-dup-active' });
   expect(duplicateActive.status).toBe(400);
 

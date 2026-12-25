@@ -82,9 +82,14 @@ export function WardrobeTab({ me }: { me: Me }) {
     };
   }, [items, draft, me.appearance]);
 
-  const settle = (a: Appearance) => {
+  /** An outfit has been put on: everything here works from that at once, without waiting for the shop. */
+  const worn = (a: Appearance, on: readonly string[]) => {
+    setChosen(null);
     setLocalAppearance(a);
     qc.setQueryData(qk.me, (old: Me | undefined) => (old ? { ...old, appearance: a } : old));
+    qc.setQueryData(qk.shop, (old: ShopItem[] | undefined) =>
+      old?.map((i) => (isWearPlace(i.slot) ? { ...i, equipped: on.includes(i.id) } : i)),
+    );
     void qc.invalidateQueries({ queryKey: qk.shop });
   };
   const save = useMutation({
@@ -94,10 +99,15 @@ export function WardrobeTab({ me }: { me: Me }) {
           body: { itemId: item.id, quantity: 1 },
           idempotencyKey: newIdempotencyKey(),
         });
-      const { look, items: worn, sword, rod } = put;
       const now = await api<Me>('/me/look', {
         method: 'PUT',
-        body: { person: look, items: worn, sword, rod },
+        body: {
+          person: put.look,
+          items: put.items,
+          // Weapon and rod may have changed elsewhere since: they are only mentioned when they were changed here.
+          ...(put.sword === saved.sword ? {} : { sword: put.sword }),
+          ...(put.rod === saved.rod ? {} : { rod: put.rod }),
+        },
       });
       // The shop knows what is on; until it has answered, the choice stays as it is.
       await qc.invalidateQueries({ queryKey: qk.shop });
@@ -198,10 +208,7 @@ export function WardrobeTab({ me }: { me: Me }) {
               items={items}
               ready={missing.length === 0}
               beforeKeep={async () => (dirty ? save.mutateAsync(draft) : undefined)}
-              onWorn={(a) => {
-                setChosen(null);
-                settle(a);
-              }}
+              onWorn={worn}
             />
           )}
         </div>

@@ -1,4 +1,6 @@
 import { weaponFamily, type WeaponFamily } from './items.js';
+import { isWalkable } from './movement.js';
+import type { Rect } from './map.js';
 import { swordStyle, type SwordAct } from './sword-styles.js';
 
 /** How long each blow keeps the sword busy, in ms: the `link` of the motion, which a test holds it to. */
@@ -231,4 +233,35 @@ export function aimAt<T extends { x: number; y: number; hp: number }>(
       ? undefined
       : near.find((e) => angleApart(Math.atan2(e.y - from.y, e.x - from.x), facingAngle(dir)) <= Math.PI / 3);
   return ahead ?? near[0] ?? null;
+}
+
+/** How far a shot gets before rock stops it. */
+export function clearWay(
+  from: { x: number; y: number },
+  angle: number,
+  reach: number,
+  blockers: Rect[],
+): number {
+  for (let d = 16; d < reach; d += 12)
+    if (!isWalkable(from.x + Math.cos(angle) * d, from.y + Math.sin(angle) * d, blockers)) return d;
+  return reach;
+}
+
+/** Whom a shot is meant for: somebody it can get to, and only if there is nobody like that, whoever is behind the rock. */
+export function aimShot<T extends { x: number; y: number; hp: number }>(
+  from: { x: number; y: number },
+  foes: readonly T[],
+  reach: number,
+  dir: number | undefined,
+  blockers: Rect[],
+): T | null {
+  const open = foes.filter((e) => {
+    const far = Math.hypot(e.x - from.x, e.y - from.y);
+    return (
+      e.hp > 0 &&
+      far <= reach &&
+      clearWay(from, Math.atan2(e.y - from.y, e.x - from.x), far, blockers) >= far - 20
+    );
+  });
+  return aimAt(from, open, reach, dir) ?? aimAt(from, foes, reach, dir);
 }

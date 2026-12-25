@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ITEM_SEEDS, starterPerson, wearItemId, type Appearance, type Outfit } from '@cozy/game-data';
+import { seedReferenceData } from '../src/migrate.js';
 import { api, createHarness, makeEligible, register, type Harness } from './harness.js';
 
 let h: Harness;
@@ -165,6 +166,43 @@ describe('the player’s own character', () => {
     expect(bare.body.appearance).toMatchObject({ hat: null, back: null, extras: [] });
   });
 
+  it('leaves the weapon in hand alone unless another one is chosen', async () => {
+    const p = await register(h);
+    // An older account: the sword is on the cave record and nowhere else.
+    await h.ctx.db.query("INSERT INTO cave_accounts (user_id, weapon) VALUES ($1, 'frost')", [p.id]);
+    const inHand = async () =>
+      (await h.ctx.db.query('SELECT weapon FROM cave_accounts WHERE user_id = $1', [p.id])).rows[0]!.weapon;
+    const save = (more: object) =>
+      api<Me>(h, 'PUT', '/me/look', {
+        token: p.token,
+        body: { person: starterPerson('nu'), items: [], ...more },
+      });
+    expect((await save({ sword: null, rod: null })).status).toBe(200);
+    expect(await inHand()).toBe('frost');
+    // Another one is taken up: the first goes into the bag, and can be taken up again.
+    expect((await save({ sword: 'sword_training' })).status).toBe(200);
+    expect(await inHand()).toBe('training');
+    expect((await save({ sword: 'sword_frost' })).status).toBe(200);
+    // A wardrobe that says nothing of weapon and rod changes neither.
+    expect((await save({})).body.appearance.sword).toBe('sword_frost');
+    expect(await inHand()).toBe('frost');
+  });
+
+  it('moves accessories to their new places even when two of them want the same one', async () => {
+    const p = await register(h);
+    await h.ctx.db.query(
+      `INSERT INTO inventory_items (user_id, item_id, quantity, equipped_slot)
+       VALUES ($1, 'hat_halo_angel', 1, 'hat'), ($1, 'back_sparkle_aura', 1, 'back')`,
+      [p.id],
+    );
+    await seedReferenceData(h.ctx.db);
+    const worn = await h.ctx.db.query(
+      'SELECT equipped_slot FROM inventory_items WHERE user_id = $1 AND equipped_slot IS NOT NULL',
+      [p.id],
+    );
+    expect(worn.rows).toEqual([{ equipped_slot: 'aura' }]);
+  });
+
   it('puts outfits away and changes into them again', async () => {
     const [p, other] = [await register(h), await register(h)];
     await h.ctx.db.query(
@@ -182,13 +220,15 @@ describe('the player’s own character', () => {
       { slot: 1, name: 'Đi chơi', wear: ['ao-hoodie', 'quan-nam'], items: ['ears_hoops'] },
     ]);
     await save(['ao-len-nu', 'chan-vay'], ['neck_scarf']);
-    const back = await api<Me>(h, 'POST', '/outfits/1/wear', { token: p.token });
+    const back = await api<Me & { items: string[] }>(h, 'POST', '/outfits/1/wear', { token: p.token });
+    expect(back.body.items).toEqual(['ears_hoops']);
     expect(back.body.appearance.person?.wear).toEqual(['ao-hoodie', 'quan-nam']);
     expect(back.body.appearance.extras).toEqual(['hoops:#f2c14e']);
     // Lost in the meantime: it is simply left out.
     await h.ctx.db.query("DELETE FROM inventory_items WHERE user_id = $1 AND item_id = 'ears_hoops'", [p.id]);
-    const without = await api<Me>(h, 'POST', '/outfits/1/wear', { token: p.token });
+    const without = await api<Me & { items: string[] }>(h, 'POST', '/outfits/1/wear', { token: p.token });
     expect(without.status).toBe(200);
+    expect(without.body.items).toEqual([]);
     expect(without.body.appearance.extras).toEqual([]);
     // Asked for in the wrong place, nothing is put on and nothing comes off.
     await save(['ao-hoodie', 'quan-nam'], ['neck_scarf']);

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { AuthContext, Client } from '@colyseus/core';
 import {
   aimAt,
+  aimShot,
+  clearWay,
   CAVE_MYSTIC,
   caveGuardShare,
   facingAngle,
@@ -765,8 +767,8 @@ export class CaveRoom extends BaseRoom {
     if (this.combat.busy) {
       this.combat.cancelCast();
     }
-    // Whoever leaps away does not finish the blow.
-    this.blows = [];
+    // Whoever leaps away does not finish the blow; what has been let go already flies on.
+    this.blows = this.blows.filter((b) => b.from);
 
     let angle: number;
     if (dx !== undefined && dy !== undefined && Math.hypot(dx, dy) > 0.01) {
@@ -937,7 +939,9 @@ export class CaveRoom extends BaseRoom {
     if (hit.guards) this.shelteredUntil = now + hit.lands[0]! + hit.guards;
     this.nextAction = now + hit.pace * 0.8;
     const side = dir === 0 || dir === 1 || dir === 2 || dir === 3 ? dir : undefined;
-    const foe = aimAt(p, this.enemies, hit.reach, side);
+    const foe = hit.flies
+      ? aimShot(p, this.enemies, hit.reach, side, this.layout.blockers)
+      : aimAt(p, this.enemies, hit.reach, side);
     if (side !== undefined) p.dir = side;
     this.basicComboStep = hit.step;
     this.basicComboUntil = now + 1150;
@@ -948,14 +952,6 @@ export class CaveRoom extends BaseRoom {
         foe: foe?.id ?? null,
         angle: foe ? Math.atan2(foe.y - p.y, foe.x - p.x) : facingAngle(p.dir),
       });
-  }
-
-  /** How far a shot gets before rock stops it. */
-  private clearWay(from: Spot, angle: number, reach: number): number {
-    for (let d = 16; d < reach; d += 12)
-      if (!isWalkable(from.x + Math.cos(angle) * d, from.y + Math.sin(angle) * d, this.layout.blockers))
-        return d;
-    return reach;
   }
 
   /** The blows whose edge comes down now. Returns whether there were any. */
@@ -972,7 +968,8 @@ export class CaveRoom extends BaseRoom {
       const aimed = this.enemies.find((e) => e.id === foe && e.hp > 0);
       const towards =
         hit.flies && !flying && aimed ? Math.atan2(aimed.y - origin.y, aimed.x - origin.x) : angle;
-      const clear = hit.flies && !flying ? this.clearWay(origin, towards, hit.reach) : Infinity;
+      const clear =
+        hit.flies && !flying ? clearWay(origin, towards, hit.reach, this.layout.blockers) : Infinity;
       const struck = this.enemies
         .filter(
           (e) =>
@@ -980,7 +977,8 @@ export class CaveRoom extends BaseRoom {
             far(e) <= clear + 20 &&
             // Rock that has come between since stops the shot.
             (!flying ||
-              this.clearWay(origin, Math.atan2(e.y - origin.y, e.x - origin.x), far(e)) >= far(e) - 20) &&
+              clearWay(origin, Math.atan2(e.y - origin.y, e.x - origin.x), far(e), this.layout.blockers) >=
+                far(e) - 20) &&
             // Whoever was aimed at does not get away by a single step.
             (e.id === foe ? far(e) <= hit.reach + 24 : !flying && inTheWay(hit, origin, e, towards)),
         )

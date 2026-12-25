@@ -19,6 +19,7 @@ import {
   type CaveEffect,
   type CaveSnapshot,
   aimAt,
+  aimShot,
   getCaveWeapon,
   swordHit,
   swordStyle,
@@ -355,8 +356,8 @@ export class CaveScene extends WorldScene {
     this.events.once('destroy', teardown);
   }
 
-  /** As far as the weapon in hand gets with a blow like this one, and a step more. */
-  private reach(weapon: CaveWeapon, blow: Blow): number {
+  /** As far as the weapon in hand gets with a blow like this one, and a step more; and whether it is a shot. */
+  private reach(weapon: CaveWeapon, blow: Blow): { reach: number; flies: boolean } {
     const { swordItemId } = getCaveWeapon(weapon);
     const style = swordStyle(swordItemId);
     const acts = !style
@@ -364,7 +365,11 @@ export class CaveScene extends WorldScene {
       : blow === 'light'
         ? style.chain
         : [blow === 'heavy' ? style.heavy : style.secret?.act];
-    return Math.max(AIM_REACH, ...acts.map((act) => (act && swordHit(swordItemId, act)?.reach) || 0)) + 24;
+    const hits = acts.map((act) => (act ? swordHit(swordItemId, act) : null));
+    return {
+      reach: Math.max(AIM_REACH, ...hits.map((hit) => hit?.reach ?? 0)) + 24,
+      flies: hits.some((hit) => hit?.flies),
+    };
   }
 
   /** What a blow with the sword means down here. Every key and button for one ends up in this. */
@@ -376,7 +381,11 @@ export class CaveScene extends WorldScene {
     aim: (towards, blow) => {
       const at = this.layer?.self?.container;
       const state = useCave.getState().snapshot;
-      const foe = at && state && aimAt(at, state.enemies, this.reach(state.account.weapon, blow), towards);
+      if (!at || !state) return towards;
+      const { reach, flies } = this.reach(state.account.weapon, blow);
+      const foe = flies
+        ? aimShot(at, state.enemies, reach, towards, (state.layout ?? caveFloorLayout(state.floor)).blockers)
+        : aimAt(at, state.enemies, reach, towards);
       return foe ? facingOf(Math.atan2(foe.y - at.y, foe.x - at.x)) : towards;
     },
     tell: (act, dir) => {

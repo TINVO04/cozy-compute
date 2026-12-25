@@ -56,6 +56,15 @@ async function armsOf(tx: Queryable, userId: string, inHand: CaveWeapon): Promis
   return CAVE_WEAPONS.filter((_, i) => has[i] || i <= best).map((w) => w.id);
 }
 
+/** Makes sure these weapons are really in the bag, where the wardrobe looks for them. */
+export async function bagWeapons(tx: Queryable, userId: string, weapons: readonly CaveWeapon[]) {
+  await tx.query(
+    `INSERT INTO inventory_items (user_id, item_id, quantity) SELECT $1, unnest($2::text[]), 1
+     ON CONFLICT (user_id, item_id) DO UPDATE SET quantity = 1 WHERE inventory_items.quantity < 1`,
+    [userId, weapons.map((id) => getCaveWeapon(id).swordItemId)],
+  );
+}
+
 /** Called only by the trusted simulation, never by a browser. Inventory and ledger commit together. */
 export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Promise<CaveTransactionResult> {
   return withTx(ctx.db, async (tx) => {
@@ -81,6 +90,8 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
       highestFloor: row.highest_floor,
     };
     let arms = await armsOf(tx, b.userId, account.weapon);
+    // Older accounts have the weapon in hand on this record only, and the lesser swords nowhere at all.
+    await bagWeapons(tx, b.userId, arms);
 
     // Keep Cave weapon synced with any sword bought/equipped in Town Sword Shop or Backpack
     const equippedSwordRes = await tx.query<{ item_id: string }>(
@@ -112,17 +123,12 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
         if (weapon.id === account.weapon) {
           throw badRequest('weapon_owned', 'Bạn đang trang bị vũ khí này rồi.');
         }
-        // Older accounts have the weapon in hand on this record only: it goes into the bag before it is put down.
-        await tx.query(
-          `INSERT INTO inventory_items (user_id, item_id, quantity) VALUES ($1, $2, 1)
-           ON CONFLICT (user_id, item_id) DO UPDATE SET quantity = GREATEST(inventory_items.quantity, 1)`,
-          [b.userId, getCaveWeapon(account.weapon).swordItemId],
-        );
         // What is owned is taken up for nothing.
         if (!arms.includes(weapon.id)) {
           amount = -weapon.price;
           // A better sword brings the lesser ones of the ladder with it.
           arms = await armsOf(tx, b.userId, weapon.id);
+          await bagWeapons(tx, b.userId, arms);
         }
         account.weapon = weapon.id;
         boughtSwordItemId = weapon.swordItemId;

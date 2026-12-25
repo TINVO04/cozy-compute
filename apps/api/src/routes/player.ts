@@ -713,8 +713,8 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
       .object({
         person: z.unknown(),
         items: z.array(id).max(Object.keys(WEAR_PLACES).length),
-        sword: id.nullable(),
-        rod: id.nullable(),
+        sword: id.nullable().optional(),
+        rod: id.nullable().optional(),
       })
       .parse(req.body);
     return shop.saveLook(ctx, user.id, { ...b, person: b.person });
@@ -734,9 +734,9 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.delete('/outfits/:slot', async (req) =>
     outfits.dropOutfit(ctx.db, requireUser(req).id, outfitNumber(req)),
   );
-  app.post('/outfits/:slot/wear', async (req) => ({
-    appearance: await outfits.wearOutfit(ctx, requireUser(req).id, outfitNumber(req)),
-  }));
+  app.post('/outfits/:slot/wear', async (req) =>
+    outfits.wearOutfit(ctx, requireUser(req).id, outfitNumber(req)),
+  );
 
   // Cave mineral / ore bag view & direct selling from Backpack anywhere
   app.get('/backpack/ores', async (req) => {

@@ -4,6 +4,7 @@ import {
   APARTMENT_ROWS,
   APARTMENT_THEMES,
   CAVE_WEAPONS,
+  type CaveWeapon,
   isShownOnPerson,
   isWearPlace,
   type ClothingSlot,
@@ -15,6 +16,7 @@ import type { AppContext } from '../context.js';
 import { withTx, type Queryable, type Tx } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import { postLedger } from '../ledger.js';
+import { bagWeapons } from './cave.js';
 import { putOn, undress } from './outfits.js';
 import { completeOnboardingStep, ownsClothes, playerSummary, resolvedAppearance } from './players.js';
 
@@ -213,6 +215,12 @@ async function take(tx: Tx, userId: string, itemId: string | null, slot: Clothin
     if (!r.rowCount) throw notFound('You do not own that item.');
   }
   if (slot === 'sword') {
+    // An older account has the weapon in hand on the cave record only: it goes into the bag before it is put down.
+    const inHand = await tx.query<{ weapon: CaveWeapon }>(
+      'SELECT weapon FROM cave_accounts WHERE user_id = $1 FOR UPDATE',
+      [userId],
+    );
+    if (inHand.rows[0]) await bagWeapons(tx, userId, [inHand.rows[0].weapon]);
     const matched = resolvedItemId ? CAVE_WEAPONS.find((w) => w.swordItemId === resolvedItemId) : undefined;
     const caveWeaponId = matched?.id ?? 'training';
     await tx.query(
@@ -233,11 +241,14 @@ export async function equip(ctx: AppContext, userId: string, itemId: string | nu
   return appearance;
 }
 
-/** Everything chosen in front of the wardrobe at once: the person and their clothes, accessories, weapon and rod. */
+/**
+ * Everything chosen in front of the wardrobe at once: the person and their clothes, accessories, weapon and rod. A
+ * weapon or rod that is not mentioned, or is in hand already, is left alone.
+ */
 export async function saveLook(
   ctx: AppContext,
   userId: string,
-  look: { person: unknown; items: string[]; sword: string | null; rod: string | null },
+  look: { person: unknown; items: string[]; sword?: string | null; rod?: string | null },
 ) {
   const person = sanitizePerson(look.person);
   await withTx(ctx.db, async (tx) => {
@@ -254,8 +265,15 @@ export async function saveLook(
     await undress(tx, userId);
     for (const id of look.items)
       if (!(await putOn(tx, userId, id))) throw notFound('Có món phụ kiện bạn chưa sở hữu.');
-    await take(tx, userId, look.sword, 'sword');
-    await take(tx, userId, look.rod, 'rod');
+    const held = await tx.query<{ item_id: string; equipped_slot: string }>(
+      "SELECT item_id, equipped_slot FROM inventory_items WHERE user_id = $1 AND equipped_slot IN ('sword', 'rod')",
+      [userId],
+    );
+    for (const slot of ['sword', 'rod'] as const) {
+      const wanted = look[slot];
+      const now = held.rows.find((i) => i.equipped_slot === slot)?.item_id ?? null;
+      if (wanted !== undefined && wanted !== now) await take(tx, userId, wanted, slot);
+    }
     await completeOnboardingStep(tx, userId, 'avatar');
   });
   const summary = await playerSummary(ctx.db, userId);

@@ -1332,6 +1332,8 @@ export function CaveShop({ initialTab, onClose }: { initialTab: ShopTab; onClose
         useUi.getState().toast({ kind: 'reward', title: text });
         useUi.getState().reactNpcDialogue(`Keng! ${text} — xuống hang nhớ giữ nhịp né đòn nhé!`, 'excited');
         void qc.invalidateQueries({ queryKey: qk.me });
+        // What is in hand has changed, and the wardrobe asks the shop about it.
+        void qc.invalidateQueries({ queryKey: qk.shop });
         void qc.invalidateQueries({ queryKey: ['backpack-ores'] });
       } else {
         play('error');

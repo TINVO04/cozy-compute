@@ -22,7 +22,7 @@ export function Outfits({
   ready: boolean;
   /** Saves what is chosen but not saved yet, since what is put away is what is really worn. */
   beforeKeep: () => Promise<unknown>;
-  onWorn: (a: Appearance) => void;
+  onWorn: (a: Appearance, accessories: readonly string[]) => void;
 }) {
   const qc = useQueryClient();
   const kept = useQuery({ queryKey: OUTFITS, queryFn: () => api<Outfit[]>('/outfits') });
@@ -48,8 +48,8 @@ export function Outfits({
   });
   const wear = useMutation({
     mutationFn: (slot: number) =>
-      api<{ appearance: Appearance }>(`/outfits/${slot}/wear`, { method: 'POST' }),
-    onSuccess: (r) => onWorn(r.appearance),
+      api<{ appearance: Appearance; items: string[] }>(`/outfits/${slot}/wear`, { method: 'POST' }),
+    onSuccess: (r) => onWorn(r.appearance, r.items),
     onError: (e) => toastError(e, 'Không thay được bộ đồ'),
   });
   const drop = useMutation({

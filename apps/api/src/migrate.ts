@@ -232,12 +232,20 @@ export async function seedReferenceData(db: Queryable): Promise<void> {
       ],
     );
   }
-  // Accessories have found places of their own: what is worn moves along with its item.
+  // Accessories have found places of their own: what is worn moves along with its item. A place holds one thing, so
+  // of two that want the same one, or of one whose place is taken, the other comes off.
+  const misplaced = `d.id = i.item_id AND d.type = 'clothing' AND i.equipped_slot IS NOT NULL
+        AND d.slot IS NOT NULL AND i.equipped_slot <> d.slot`;
   await db.query(
-    `UPDATE inventory_items i SET equipped_slot = d.slot FROM item_definitions d
-      WHERE d.id = i.item_id AND d.type = 'clothing' AND i.equipped_slot IS NOT NULL
-        AND d.slot IS NOT NULL AND i.equipped_slot <> d.slot
-        AND NOT EXISTS (SELECT 1 FROM inventory_items o WHERE o.user_id = i.user_id AND o.equipped_slot = d.slot)`,
+    `UPDATE inventory_items w SET equipped_slot = m.slot
+       FROM (SELECT DISTINCT ON (i.user_id, d.slot) i.user_id, i.item_id, d.slot
+               FROM inventory_items i JOIN item_definitions d ON ${misplaced}
+              WHERE NOT EXISTS (SELECT 1 FROM inventory_items o WHERE o.user_id = i.user_id AND o.equipped_slot = d.slot)
+              ORDER BY i.user_id, d.slot, i.item_id) m
+      WHERE w.user_id = m.user_id AND w.item_id = m.item_id`,
+  );
+  await db.query(
+    `UPDATE inventory_items i SET equipped_slot = NULL FROM item_definitions d WHERE ${misplaced}`,
   );
   // Exclusive daily chest / streak & VietProDev horror collectibles (not sold in shop, enabled = false).
   for (const item of [...DAILY_REWARD_ITEM_SEEDS, ...HORROR_REWARD_ITEM_SEEDS]) {

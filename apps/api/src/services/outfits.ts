@@ -32,6 +32,15 @@ export async function outfitsOf(q: Queryable, userId: string): Promise<Outfit[]>
   return r.rows;
 }
 
+/** The accessories somebody has on. */
+async function wornBy(q: Queryable, userId: string): Promise<string[]> {
+  const r = await q.query<{ item_id: string }>(
+    'SELECT item_id FROM inventory_items WHERE user_id = $1 AND equipped_slot = ANY($2) ORDER BY item_id',
+    [userId, PLACES],
+  );
+  return r.rows.map((row) => row.item_id);
+}
+
 /** Puts away what is worn right now, as the server knows it: the clothes and every accessory. */
 export async function keepOutfit(ctx: AppContext, userId: string, slot: number, name: string) {
   if (!Number.isInteger(slot) || slot < 1 || slot > MAX_OUTFITS)
@@ -43,14 +52,10 @@ export async function keepOutfit(ctx: AppContext, userId: string, slot: number, 
       [userId],
     );
     const person = personOf(sanitizeAppearance(profile.rows[0]?.appearance).person, userId);
-    const worn = await tx.query<{ item_id: string }>(
-      'SELECT item_id FROM inventory_items WHERE user_id = $1 AND equipped_slot = ANY($2) ORDER BY item_id',
-      [userId, PLACES],
-    );
     await tx.query(
       `INSERT INTO outfits (user_id, slot, name, wear, items) VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (user_id, slot) DO UPDATE SET name = EXCLUDED.name, wear = EXCLUDED.wear, items = EXCLUDED.items`,
-      [userId, slot, name, person.wear, worn.rows.map((r) => r.item_id)],
+      [userId, slot, name, person.wear, await wornBy(tx, userId)],
     );
   });
   return outfitsOf(ctx.db, userId);
@@ -89,7 +94,8 @@ export async function wearOutfit(ctx: AppContext, userId: string, slot: number) 
     await undress(tx, userId);
     for (const itemId of outfit.items) await putOn(tx, userId, itemId);
   });
-  return announce(ctx, userId);
+  const appearance = await announce(ctx, userId);
+  return { appearance, items: await wornBy(ctx.db, userId) };
 }
 
 /** Takes every accessory off; clothes, weapon, rod and vehicle stay. */
