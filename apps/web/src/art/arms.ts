@@ -47,7 +47,7 @@ const plate = (r: number, deep: number, material: THREE.Material, sides = 24) =>
 const both = (part: (s: 1 | -1) => THREE.Object3D) => [part(1), part(-1)];
 
 // ---- spears ----
-const SPEAR = { below: -0.78, head: 1.0 } as const;
+const SPEAR = { below: -0.55, head: 1.03 } as const;
 const spearOf = (look: 'iron' | 'dragon') => (s: SwordConfig) => {
   const dragon = look === 'dragon';
   const metal = solid(s.bladeColor!, dragon ? 0.6 : 0.2);
@@ -546,11 +546,11 @@ export function buildArm(s: SwordConfig, held: boolean): Arm3D | null {
 
 /** When the string is taken and when it is let go, as shares of the blow. In step with `ACTED` in `tools/anime3d/arms.py`. */
 const DRAWS: Record<string, readonly [number, number]> = {
-  cun1: [0.14, 0.43],
-  cun2: [0.14, 0.42],
-  cun3: [0.13, 0.41],
-  cun4: [0.11, 0.61],
-  cun5: [0.12, 0.55],
+  cun1: [0.15, 0.4],
+  cun2: [0.15, 0.39],
+  cun3: [0.13, 0.385],
+  cun4: [0.12, 0.595],
+  cun5: [0.11, 0.545],
 };
 /** Whether an arrow lies on the string `u` of the way through a clip. */
 export const isDrawn = (clip: string, u: number): boolean => {

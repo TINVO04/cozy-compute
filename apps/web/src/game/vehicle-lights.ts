@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { vehicleById, type VehicleKind } from '@cozy/game-data';
 import { useUi } from '../lib/store';
+import { ROAD_SCALE } from '../art/rider';
 import { rideLamps, rideOf } from '../art/rides';
 import { ensureGlow, GLOW_RADIUS, OVER_NIGHT } from './glow';
 import { calculateBienHoaLighting } from './weather-engine';
@@ -113,7 +114,12 @@ export class VehicleLights {
     this.shown = now;
 
     const ride = rideOf(id);
-    const { head, tail, beam } = { ...lampsOf(vehicle.kind, dir), ...(ride && rideLamps(ride, dir)) };
+    const onRoad = ([dx, dy]: Spot): Spot => [dx * ROAD_SCALE, dy * ROAD_SCALE];
+    const lamps = lampsOf(vehicle.kind, dir);
+    const beam = onRoad(lamps.beam);
+    const { head, tail } = ride
+      ? rideLamps(ride, dir)
+      : { head: lamps.head.map(onRoad), tail: lamps.tail.map(onRoad) };
     const car = vehicle.kind === 'car';
     this.beam
       .setPosition(x + beam[0], y + beam[1])

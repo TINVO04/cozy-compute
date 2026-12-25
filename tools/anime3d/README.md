@@ -42,9 +42,13 @@ pose ever shows the underwear.
 ```
 python generate.py --profile F01 --out <dir>/gait-nu      # in gait-motion-lab
 python generate.py --profile P10 --out <dir>/gait-nam
-python tools/anime3d/motion.py <library 1 .glb> <library 2 .glb> <dir>/gait <folder with bodies> \
+node tools/anime3d/unpack.mjs <Mesh2Motion .glb files> <plain>      # it packs its clips, Python reads plain ones
+python tools/anime3d/motion.py <library 1 .glb> <library 2 .glb> <KayKit folder> <plain> <dir>/gait <folder with bodies> \
   apps/web/public/anime3d/motion.json apps/web/src/art/blows.json
 ```
+
+This takes about a minute. When it moves a strike, copy `link` and `hits` of `blows.json` in milliseconds to `SWORD_PACE`
+and `SWORD_LANDS` in `packages/game-data/src/sword-hits.ts`: the room counts damage with them, and a test compares.
 
 Walk and run differ for women and men (`walk@nu`, `walk@nam`). The women's sitting pose, knees together and hands on
 the lap, is drawn in `sit_closed`. Standing (`idle_pose`) and the men's cross-legged seat (`crossed_pose`) are drawn
@@ -69,11 +73,25 @@ answers it, and where the blade is carried. Its seconds are repeated in `STEPS` 
 
 ### Other weapons
 
-`arms.py` adds spear, axe, twin sabres, sword and shield, staff and bow to the tables of `sword.py`: legs from acted clips,
-chest and arms drawn on them. A left arm that holds something of its own is a dict (where the hand goes, where its thumb and
-fingers point). `STANCES` says how far down a long handle the left hand is, in step with `handsApart` in `anime3d.ts`, or
-`each` when both hands have something. The weapons themselves are in `apps/web/src/art/arms.ts`; when an arrow lies on the
-string is in `DRAWS` there.
+`arms.py` adds spear, axe, twin sabres, sword and shield, staff and bow to the tables of `sword.py`. Their blows are whole
+clips made for that kind of weapon, body and arms together; no arm is drawn on by hand. A key is (second, source, moment, more):
+
+| In `more` | What it does                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------- |
+| `far`     | How far the arms stretch, up to 1. A strike without it keeps the bent elbows of the clip                |
+| `snap`    | The way to this key gathers speed, so the blow lands hard and is then held                              |
+| `r`, `l`  | Leads a hand: its place from the middle of the shoulders, where the weapon points, where the elbow goes |
+| `grip`    | Where the left hand is on the shaft, so a spear can slide through it                                    |
+| `hit`     | Marks a strike the tool would not find by itself, such as an arrow let go                               |
+
+Afterwards the tool pushes the weapon out of head, chest, hips and legs (`WEAPONS` says how long and thick each one is) and
+turns it so that its edge leads the cut. `blow-body.test.ts` holds every blow, stance and gait to that: nothing goes through
+the body, and the arms do stretch.
+
+`STANCES` says how far down a long handle the left hand is, less than nothing being up the shaft, in step with `handsApart` in
+`anime3d.ts`, or `each` when both hands have something. A stance must show its weapon from the front and from behind too, so
+let it point a little to the side. The weapons themselves are in `apps/web/src/art/arms.ts`; when an arrow lies on the string
+is in `DRAWS` there.
 
 ### New cloth on an old cut
 
@@ -88,6 +106,8 @@ only the picture changes, so the fit and the note of hidden skin stay. Add a lin
 | Bodies, faces, hair, sample clothes | VRoid Studio beta samples, `vroid/beta` in <https://github.com/madjin/vrm-samples>                                                                                              | CC0, stated inside each file           |
 | Walk and run                        | <https://github.com/na-bey/gait-motion-lab> at `ff9599b`, profiles F01 and P10                                                                                                  | MIT, (c) 2026 Gait Motion contributors |
 | Other clips                         | Quaternius, Universal Animation Library [1](https://opengameart.org/content/universal-animation-library) and [2](https://opengameart.org/content/universal-animation-library-2) | CC0                                    |
+| Weapon clips                        | KayKit Character Animations 1.1 by Kay Lousberg, <https://kaylousberg.itch.io/kaykit-character-animations>                                                                      | CC0                                    |
+| Weapon clips                        | Mesh2Motion, <https://github.com/Mesh2Motion/mesh2motion-app>                                                                                                                   | CC0                                    |
 
 `vrm.py` refuses files that do not say CC0. The newer `AvatarSample_A` to `C` do not, so do not add them.
 Needs Python 3.11 with `numpy`, `scipy`, `pillow` and `opencv-python`. Preview: `/hero-lab`.

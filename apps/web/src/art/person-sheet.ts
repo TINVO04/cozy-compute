@@ -53,11 +53,14 @@ export interface ClipSheet {
   from?: AnimeClip;
 }
 /** How long each blow takes, from when the next may take over, and which moments of it are drawn. Made by `tools/anime3d`. */
-export const BLOWS: Record<SwordAct, { seconds: number; link: number; at: number[] }> = blows;
+export const BLOWS: Record<SwordAct, { seconds: number; link: number; hits: number[]; at: number[] }> = blows;
+/** Thrusts at the full stretch of an arm go further out to the sides than any cut. */
+const FAR = 216;
 const blowSheet = (act: SwordAct): ClipSheet => {
   const { seconds, at } = BLOWS[act];
+  const frame = seconds > 2 ? LEAP : REACH;
   return {
-    frame: seconds > 2 ? LEAP : REACH,
+    frame: /^(thu|fro)/.test(act) ? { ...frame, w: FAR } : frame,
     count: at.length,
     at,
     seconds,
@@ -74,11 +77,11 @@ const STEPS: Record<SwordGuard, readonly [walk: number, run: number]> = {
   gfla: [0.92, 0.6],
   gfro: [0.9, 0.6],
   gthu: [0.9, 0.62],
-  griu: [1.04, 0.72],
-  gdao: [0.8, 0.56],
-  gkhi: [0.88, 0.62],
-  gtru: [0.98, 0.62],
-  gcun: [0.86, 0.58],
+  griu: [1, 0.68],
+  gdao: [0.84, 0.56],
+  gkhi: [0.9, 0.6],
+  gtru: [0.98, 0.6],
+  gcun: [0.88, 0.58],
 };
 const guardOf = (clip: string) => clip.split('_')[0] as SwordGuard;
 const each = <K extends string>(names: readonly K[], sheet: (name: K) => ClipSheet) =>

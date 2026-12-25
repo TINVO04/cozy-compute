@@ -82,7 +82,7 @@ def pose_of(m, rig, every, k, breath=0.):
 # ---- acted blows ----
 
 #: name: (library, clip). `~` before a name is its mirror image: the same body, struck from the other side.
-SOURCES = {'idle': (1, 'Sword_Idle'), 'cut': (1, 'Sword_Attack'), 'rise': (2, 'Sword_Regular_A'), 'sweep': (2, 'Sword_Regular_B'),
+SOURCES = {'slam': ('two-handed-overhead-slam', None), 'idle': (1, 'Sword_Idle'), 'cut': (1, 'Sword_Attack'), 'rise': (2, 'Sword_Regular_A'), 'sweep': (2, 'Sword_Regular_B'),
            'turn': (2, 'Sword_Regular_C'), 'dash': (2, 'Sword_Dash_RM'), 'chop': (2, 'TreeChopping_Loop'),
            'stride': (1, 'Walk_Loop'), 'jog': (1, 'Jog_Fwd_Loop'), 'sprint': (1, 'Sprint_Loop')}
 #: Held moments nobody acted, for the secret techniques and the thrust.
@@ -109,10 +109,10 @@ STANDS = {
 }
 #: Which hands hold the sword, and the poses its guard is mixed from.
 STANCES = {
-    'giro': (2, [('chop', .30, .7), ('idle', 0, .3)]),    # iron: before the hip, the point at the other's throat
-    'gcry': (2, [('tail', 0, 1.)]),                 # crystal: low behind the right hip
-    'ganc': (2, [('chop', .80, 1.)]),                  # ancient: resting on the shoulder
-    'gfla': (2, [('chop', .60, 1.)]),                  # flame: upright beside the ear
+    'giro': (2, [('slam', 0, 1.)], dict(r=((-.07, -.27, .31), (-.24, .82, .52)))),       # iron: before the hip, the point at the other's throat
+    'gcry': (2, [('tail', 0, 1.)]),                                                       # crystal: low behind the right hip
+    'ganc': (2, [('slam', 0, 1.)], dict(r=((-.20, -.17, .20), (-.34, .66, -.68)))),       # ancient: resting on the shoulder
+    'gfla': (2, [('slam', 0, 1.)], dict(r=((-.21, .00, .13), (.16, .06, 1), (-1, -.1, -.3)))),    # flame: beside the cheek, the point at the other's eyes
     'gfro': (1, [('idle', 0, 1.)]),                    # frost: one hand, low and out
 }
 #: name: (what it starts from, [(second, source, moment in the source)], when the next blow may take over, seconds in all).
@@ -127,7 +127,7 @@ ACTED = {
     'cry2': ('cry1', [(.08, 'sweep', .17), (.20, 'sweep', .32), (.34, 'sweep', .50)], .23, .66),
     'cry3': ('cry2', [(.11, 'cut', .29), (.23, 'cut', .56), (.36, 'cut', .64)], .26, .68),
     'cry4': ('cry3', [(.08, '~rise', .16), (.20, '~rise', .36), (.24, '~sweep', 0), (.32, '~sweep', .17), (.44, '~sweep', .33), (.58, '~sweep', .53)], .50, .86),
-    'cry5': ('gcry', [(.14, 'dash', .13), (.26, 'dash', .17), (.38, 'dash', .43), (.64, 'dash', .78)], .48, .96),
+    'cry5': ('gcry', [(.06, 'rise', .17), (.14, 'dash', .13), (.26, 'dash', .17), (.38, 'dash', .43), (.64, 'dash', .78)], .48, .96),
 
     'anc1': ('ganc', [(.14, 'cut', .27), (.32, 'cut', .56), (.50, 'cut', .68)], .36, .92),
     'anc2': ('anc1', [(.13, '~rise', .17), (.31, '~rise', .36), (.46, '~rise', .43)], .35, .86),
@@ -152,8 +152,29 @@ ACTED = {
     'fro7': ('gfro', [(.14, 'dash', .13), (.26, 'dash', .17), (.38, 'dash', .43), (.50, 'dash', .60), (.68, 'draw', 0), (.80, 'draw', 0), (.86, 'thrust', 0), (.94, 'pierce', 0), (1.18, 'pierce', 0)], 1.00, 1.52),
     'fro8': ('gfro', [(.36, 'salute', 0), (.62, 'salute', 0), (1.05, 'sky', 0), (1.56, 'sky', 0), (1.78, 'draw', 0), (1.89, 'draw', 0), (1.96, 'thrust', 0), (2.04, 'pierce', 0), (2.40, 'pierce', 0)], 2.40, 2.70),
 }
-DRAWN = {'gthu', 'griu', 'gdao', 'gkhi', 'gtru', 'gcun'}  # guards that are drawn rather than acted
+#: The moment each source strikes. Up to there the arms stretch and the blade gathers speed; from there it is held a little.
+STRIKES = {'cut': .56, 'rise': .35, 'sweep': .32, 'turn': .77, 'dash': .43, 'pierce': 0}
+#: Over the head with two hands: elbows out and the blade back over the shoulder, instead of folded behind the neck.
+RAISED = dict(r=((-.10, .27, .10), (-.30, .62, -.72), (-1, .1, .1)))
+#: Where such a swing lands, straight ahead with long arms, and where its weight carries it.
+LANDED, SUNK = dict(r=((-.03, -.10, .47), (.12, -.20, .97)), snap=1), dict(r=((.02, -.32, .38), (.24, -.62, .75)))
+
+
+def struck(name, start, keys, link, long):
+    """The same blow with stretched arms where it lands and, for two hands, a proper swing from above."""
+    out = []
+    for t, source, s, *_ in keys:
+        at = STRIKES.get(source.lstrip('~=')); more = {}
+        if at is not None and s >= at - .005: more = dict(far=1., snap=1) if s <= at + .015 and (not out or out[-1][1:3] != (source, s)) else dict(far=.85)
+        if source.lstrip('~=') == 'cut' and STANCES['g' + name[:3]][0] == 2: more = RAISED if s <= .31 else LANDED if s <= .575 else SUNK
+        out.append((t, source, s, more))
+    return start, out, link, long
+
+
+ACTED = {name: struck(name, *blow) for name, blow in ACTED.items()}
 WAIST = .78  # how far a chest turns on its hips before they come along
+STEPS = {'stride', 'jog', 'sprint'}  # sources that go somewhere
+LINED = set()  # sources whose two hands hold one shaft apart
 STILL = .30  # how far a body may travel over the ground, in heights of its hips: the game moves people, not the clip
 GRIP = .088  # from one hand to the other along the grip; the page closes the last gap for whoever wears the clip
 
@@ -162,16 +183,16 @@ class Acted:
     """Moments of the libraries' sword play on our bones, and the way from one to the next."""
 
     def __init__(self, m, rig, libs):
-        self.m, self.rig, self.libs, self.clips, self.ends = m, rig, libs, {}, {}
+        self.m, self.rig, self.libs, self.clips, self.ends, self.led_by = m, rig, libs, {}, {}, {}
 
     def source(self, name):
         """A whole source at 120 pictures a second: how the hips move and how every bone turns."""
         if name in self.clips: return self.clips[name]
         m, rig = self.m, self.rig
-        if name[0] == '~':
+        if name[0] in '~=':
             move, q = self.source(name[1:]); swap = lambda b: b.replace('left', '#').replace('right', 'left').replace('#', 'right')
             move, q = move * [-1, 1, 1], {b: q[swap(b)] * [1, -1, -1, 1] for b in q}
-            for i in range(len(move)):  # the sword goes from the mirrored hand back to the right one
+            for i in range(len(move) if name[0] == '~' else 0):  # the sword goes from the mirrored hand back to the right one
                 now = {b: v[i] for b, v in q.items()}; R, P = rig.world(now, move[i]); blade = m.turn(R['leftHand'], np.array([0, 0, 1.])); self.put(now, move[i], 'right', P['leftHand'], blade, [-.5, -1, -.35]); [q[b].__setitem__(i, now[b]) for b in now]
         elif name in BUILT:
             source, t, ahead, lean, twist, h, d, l = BUILT[name]; move, q = self.moment(source, t); move[2] = ahead
@@ -180,14 +201,21 @@ class Acted:
         elif name in POSES:
             q = {b: m.IDENTITY.copy() for b in m.PARENT}; k = POSES[name][1]; move = pose_of(m, rig, q, dict(k, help=float(k['l'] is None), l=None if k['l'] is None else np.asarray(k['l'], float))); move, q = np.repeat(move[None], 2, 0), {b: np.repeat(v[None], 2, 0) for b, v in q.items()}
         else:
-            lib, clip = SOURCES[name]; L = self.libs[lib]; n = round(L.length(clip) * 120) + 1; ids = {b: L.id[(one, two)[lib - 1]] for b, _, one, two in m.BONES}; R, P = L.pose(clip, np.linspace(0, L.length(clip), n)); hip = ids['hips']
-            world = {b: m.mul(R[i], np.repeat(m.inv(L.rest[i]), n, 0)) for b, i in ids.items()}; q = {b: m.mul(m.inv(world[p]), world[b]) if p else world[b] for b, p in m.PARENT.items()}
-            move = (P[hip] - L.at[hip]) / L.at[hip][0, 1]; move[:, 2] = STILL * np.tanh(move[:, 2] / STILL)
-            if name not in ('stride', 'jog', 'sprint'):
+            lib, clip = SOURCES[name]; L = self.libs[lib]; clip = clip or L.g['animations'][0]['name']; n = round(L.length(clip) * 120) + 1; move, q = L.ours(clip, np.linspace(0, L.length(clip), n))
+            if isinstance(lib, str): move[:, [0, 2]] -= move[:1, [0, 2]]
+            move[:, 2] = STILL * np.tanh(move[:, 2] / STILL)
+            if name in LINED:  # both hands are on one shaft: it runs from the right palm to the left one
+                for i in range(n):
+                    now = {b: v[i] for b, v in q.items() if b not in m.FINGERS}; _, P = rig.world(now, move[i]); a, b = (self.held(now, move[i], s) for s in ('right', 'left')); self.put(now, move[i], 'right', P['rightHand'], (b - a) / np.linalg.norm(b - a), P['rightLowerArm'] - (P['rightUpperArm'] + P['rightHand']) / 2); [q[b].__setitem__(i, now[b]) for b in ('rightUpperArm', 'rightLowerArm', 'rightHand')]
+            if name not in STEPS:
                 for i in range(n):
                     now = {b: v[i] for b, v in q.items()}; self.unwound(move[i], now)
                     for b in now: q[b][i] = now[b]
         self.clips[name] = move, q; return move, q
+
+    def held(self, q, move, side):
+        """Where the middle of a hand is, and with it whatever it holds."""
+        R, P = self.rig.world(q, move); return P[side + 'Hand'] + self.m.turn(R[side + 'Hand'], self.m.palm(self.rig.at, side))
 
     def moment(self, name, t):
         move, q = self.source(name); i = min(int(round(t * 120)), len(move) - 1); return move[i].copy(), {b: v[i].copy() for b, v in q.items()}
@@ -201,10 +229,6 @@ class Acted:
         for mv, pose in (a, b): R, P = self.rig.world(pose, mv); ends.append((P['rightHand'], m.turn(R['rightHand'], np.array([0, 0, 1.]))))
         (p0, d0), (p1, d1) = ends; angle = np.arccos(np.clip(d0 @ d1, -1, 1)); blade = d0 if angle < 1e-3 else (np.sin((1 - k) * angle) * d0 + np.sin(k * angle) * d1) / max(np.sin(angle), 1e-3)
         _, P = self.rig.world(q, move); elbow = P['rightLowerArm'] - (P['rightUpperArm'] + P['rightHand']) / 2; self.put(q, move, 'right', p0 * (1 - k) + p1 * k, blade / np.linalg.norm(blade), elbow if np.linalg.norm(elbow) > .02 else [-.5, -1, -.3]); return move, q
-
-    def play(self, hands, pose, gaze=.55):
-        def at(rig, q, t): move, new = self.finish(pose(t), hands, gaze); q.update(new); return move
-        return at
 
     def put(self, q, move, side, place, blade, pole):
         _, P = self.rig.world(q, move); arm = place - P[side + 'UpperArm']; arm = arm / max(np.linalg.norm(arm), 1e-6)
@@ -247,9 +271,9 @@ class Acted:
     def finish(self, pose, hands, gaze=.55):
         """Lifts the eyes towards whoever is being fought and closes the hands round the grip. `hands` is 1, 2, how far down a
         longer handle the left one is, or `each` when both have something of their own."""
-        m, rig = self.m, self.rig; move, q = pose; q = {b: v for b, v in q.items() if b not in m.FINGERS or hands in (1, 'each')}; R, _ = rig.world(q, move); ahead = m.turn(R['head'], np.array([0, 0, 1.]))[2]
+        m, rig = self.m, self.rig; move, q = pose; q = {b: v for b, v in q.items() if b not in m.FINGERS or hands in (1, 'each', 'off')}; R, _ = rig.world(q, move); ahead = m.turn(R['head'], np.array([0, 0, 1.]))[2]
         q['head'] = m.mul(m.inv(R['neck']), m.mix(R['head'][None], m.IDENTITY[None], gaze * float(np.clip(ahead * 2, 0, 1)))[0])
-        if hands in (1, 'each'): m.fist(q, ('right',) if hands == 1 else ('left', 'right')); return move, q
+        if hands in (1, 'each', 'off'): m.fist(q, {1: ('right',), 'off': ('left',)}.get(hands, ('left', 'right'))); return move, q
         apart = GRIP if hands == 2 else hands
         R, P = rig.world(q, move); blade = m.turn(R['rightHand'], np.array([0, 0, 1.])); middle = {s: m.palm(rig.at, s) for s in ('right', 'left')}; held = P['rightHand'] + m.turn(R['rightHand'], middle['right'])
         bend = P['rightLowerArm'] - (P['rightUpperArm'] + P['rightHand']) / 2; bend = bend if np.linalg.norm(bend) > .02 else np.array([-.5, -1, -.3]); far = {s: np.linalg.norm(rig.at[s + 'LowerArm'] - rig.at[s + 'UpperArm']) + np.linalg.norm(rig.at[s + 'Hand'] - rig.at[s + 'LowerArm']) for s in middle}
@@ -287,22 +311,110 @@ class Acted:
     def guard(self, name):
         (first, t, _), *more = STANCES[name][1]; pose = self.moment(first, t); sum_ = STANCES[name][1][0][2]
         for source, t, share in more: sum_ += share; pose = self.mixed(pose, self.moment(source, t), share / sum_)
-        return pose
+        lead = STANCES[name][2] if len(STANCES[name]) > 2 else {}; return self.led(pose, lead, lead, 1.)
 
     def blow(self, name, t):
-        """The pose `t` seconds into a blow, before the hands are closed."""
-        start, keys, link, long = ACTED[name]; home = 'g' + name[:3]
-        first = self.guard(start) if start in STANCES else self.blow(start, ACTED[start][2])
-        way = [(0., None, 0), *keys, (long, home, 0)]; i = min(max(k for k, key in enumerate(way) if key[0] <= t + 1e-9), len(way) - 2); (t0, a, s0), (t1, b, s1) = way[i], way[i + 1]; u = (t - t0) / (t1 - t0)
-        if a == b: return self.moment(a, s0 + (s1 - s0) * u)
-        one = first if a is None else self.moment(a, s0); two = self.guard(b) if b in STANCES else self.moment(b, s1)
-        k = u * (2 - u) if a is None else u * u * (3 - 2 * u); drawn = {a or start, b} & (set(POSES) | set(BUILT) | {'gcry'} | DRAWN) or a is None and start in ACTED and ACTED[start][1][-1][1] in {**POSES, **BUILT}
-        return (self.steered if drawn and 0 < k < 1 else self.mixed)(one, two, k)
+        """The pose `t` seconds into a blow and how far its arms are stretched, before the weapon is led clear of the body."""
+        start, keys, link, long = ACTED[name]; home = 'g' + name[:3]; keys = [(*k, {})[:4] for k in keys]
+        way = [(0., None, 0, {}), *keys, (long, home, 0, {})]; i = min(max(k for k, key in enumerate(way) if key[0] <= t + 1e-9), len(way) - 2); (t0, a, s0, o0), (t1, b, s1, o1) = way[i], way[i + 1]; u = min(1., max(0., (t - t0) / (t1 - t0))); k = u ** 1.6 if o1.get('snap') else u * (2 - u) if a is None else u * u * (3 - 2 * u)
+        if a is None: one, far = (self.guard(start), 0.) if start in STANCES else self.blow(start, ACTED[start][2])[:2]
+        else: one, far = self.moment(a, s0), o0.get('far', 0.)
+        if a == b: pose = self.moment(a, s0 + (s1 - s0) * (k if o1.get('snap') else u))
+        else:
+            two = self.guard(b) if b in STANCES else self.moment(b, s1); drawn = {a or start, b} & (set(POSES) | set(BUILT) | {'gcry'}) or a is None and start in ACTED and ACTED[start][1][-1][1] in {**POSES, **BUILT}
+            pose = (self.steered if drawn and 0 < k < 1 else self.mixed)(one, two, k)
+        apart = STANCES[home][0]; grip = lambda key: key.get('grip', apart) if isinstance(apart, float) else apart
+        if a is None and start in ACTED and isinstance(apart, float): was = self.blow(start, ACTED[start][2])[2]
+        else: was = grip(o0)
+        return self.led(pose, o0, o1, k), far * (1 - k) + o1.get('far', 0.) * k, was * (1 - k) + grip(o1) * k if isinstance(apart, float) else apart
+
+    def led(self, pose, one, two, k):
+        """Hands that go where a key says instead of where the source had them: `r` for the right one and `l` for the left. Each is a
+        place in metres from the middle of the shoulders (None: where it is), where what it holds points, where the elbow goes and,
+        for a shield, where the fingers point."""
+        m, rig = self.m, self.rig; move, q = pose
+        for name, side in (('r', 'right'), ('l', 'left')):
+            a, b = one.get(name), two.get(name); w = (1 - k) * (a is not None) + k * (b is not None)
+            if not w: continue
+            a, b = a or b, b or a; q = dict(q); R, P = rig.world({x: v for x, v in q.items() if x not in m.FINGERS}, move); mid = (P['leftUpperArm'] + P['rightUpperArm']) / 2; size = np.linalg.norm(rig.at['rightHand'] - rig.at['rightUpperArm']) / .468; hand = side + 'Hand'; unit = lambda v: v / max(np.linalg.norm(v), 1e-6)
+            goal = [P[hand] if x[0] is None else mid + np.asarray(x[0], float) * size for x in (a, b)]; place = P[hand] * (1 - w) + (goal[0] * (1 - k) + goal[1] * k) * w; da, db = (unit(np.asarray(x[1], float)) for x in (a, b)); angle = np.arccos(np.clip(da @ db, -1, 1)); aim = da if angle < 1e-3 else (np.sin((1 - k) * angle) * da + np.sin(k * angle) * db) / max(np.sin(angle), 1e-3); aim = unit(m.turn(R[hand], np.array([0, 0, 1.])) * (1 - w) + aim * w)
+            pole = lambda x: np.asarray(x[2] if len(x) > 2 and x[2] else (-.7 if side == 'right' else .7, -1, -.4), float); bend = unit(P[side + 'LowerArm'] - (P[side + 'UpperArm'] + P[hand]) / 2) * (1 - w) + unit(pole(a) * (1 - k) + pole(b) * k) * w
+            if len(a) > 3 or len(b) > 3:
+                along = m.turn(R[hand], np.array([1. if side == 'left' else -1., 0, 0])); fingers = lambda x: np.asarray(x[3], float) if len(x) > 3 else along; rig.reach(q, move, side, place, bend, aim, unit(along * (1 - w) + unit(fingers(a) * (1 - k) + fingers(b) * k) * w))
+            else: self.put(q, move, side, place, aim, bend)
+        return move, q
+
+    def clear(self, q, move, side, long):
+        """How a weapon has to be moved and turned about the hand so that no part of it is inside the body: a shift and a turn."""
+        m = self.m; R, P = self.rig.world(q, move); grip = self.held(q, move, side); d = m.turn(R[side + 'Hand'], np.array([0, 0, 1.])); lo, hi, wide = long; along = np.linspace(lo, hi, 40); shift, spin = np.zeros(3), np.zeros(3); parts = []
+        for a, b, r, side_ in SOLID:
+            p = P[a] + m.turn(R[a], np.array([0, .09, .01]) if b is None else np.array([side_, 0, 0])); parts.append((p, p if b is None else P[b] + m.turn(R[a], np.array([side_, 0, 0])), r + wide))
+        for _ in range(24):
+            pts = grip + shift + d * along[:, None]; worst = (0., None)
+            for p, e, r in parts:
+                v = e - p; t = np.clip(((pts - p) @ v) / max(v @ v, 1e-9), 0, 1); near = p + t[:, None] * v; gap = np.linalg.norm(pts - near, axis=1); i = int(gap.argmin())
+                if r - gap[i] > worst[0]: worst = (r - gap[i], i, near[i], p, e)
+            if worst[1] is None: break
+            by, i, near, p, e = worst; out = pts[i] - near; axis = np.cross(d, e - p); axis = axis / max(np.linalg.norm(axis), 1e-6)
+            if np.linalg.norm(axis) > .3: out = axis * np.sign(axis @ (grip + shift - near) or 1)  # past the limb on the side the hand is on
+            else: out = out / max(np.linalg.norm(out), 1e-6)
+            arm = along[i]; turnable = min(1., abs(arm) / .35); step = min(by, .05) + .002
+            shift = shift + out * step * (1 - .75 * turnable)
+            if turnable > .2: w = np.cross(d, out) * step * .75 * turnable / arm; spin = spin + w; d = d + np.cross(w, d); d = d / np.linalg.norm(d)
+        return shift, spin
+
+    def settled(self, poses, weapon, gaze=.55, loop=False, after=None):
+        """Finishes a whole clip: stretches the arms where a blow lands, leads the weapon clear of the body without a jerk and closes
+        the hands on it. `poses` are a pose, how far its arms are stretched and how the hands hold.
+        `after` is the frame of the clip finished before this one that it goes on from."""
+        m, rig = self.m, self.rig; far = {s: np.linalg.norm(rig.at[s + 'LowerArm'] - rig.at[s + 'UpperArm']) + np.linalg.norm(rig.at[s + 'Hand'] - rig.at[s + 'LowerArm']) for s in ('right', 'left')}; out, led = [], {}; sides = [('right', WEAPONS.get(weapon, (None,))[0])] + ([('left', WEAPONS[weapon][1])] if len(WEAPONS.get(weapon, ())) > 1 else [])
+        for (move, q), reach, hands in poses:
+            q = {b: v for b, v in q.items() if b not in m.FINGERS}
+            if reach > 0:
+                for s in ('right', 'left') if hands == 'each' else ('right',):
+                    R, P = rig.world(q, move); mid = (P['leftUpperArm'] + P['rightUpperArm']) / 2; way = P[s + 'Hand'] - mid; blade = m.turn(R[s + 'Hand'], np.array([0, 0, 1.])); k = 1.
+                    if s == 'left' and weapon in ('khi', 'cun'): continue
+                    while k < 2.2:
+                        at = mid + way * (k + .03); other = at - blade * (GRIP if hands == 2 else hands) if hands not in (1, 'each', 'off') else None
+                        if np.linalg.norm(at - P[s + 'UpperArm']) > far[s] * .965 or other is not None and np.linalg.norm(other - P['leftUpperArm']) > far['left'] * .985: break
+                        k += .03
+                    self.put(q, move, s, mid + way * (1 + (k - 1) * reach), blade, P[s + 'LowerArm'] - (P[s + 'UpperArm'] + P[s + 'Hand']) / 2 + [0, -.02, 0])
+            out.append((move, q))
+        for s, long in sides:
+            if not long: continue
+            fix = np.array([np.concatenate(self.clear(q, move, s, long)) for move, q in out]); n = len(fix)
+            before = self.led_by.get(s, np.zeros((1, 6)))[min(after, len(self.led_by.get(s, [0])) - 1)] if after is not None else None
+            if np.abs(fix).max() < 1e-4 and (before is None or np.abs(before).max() < 1e-4): led[s] = fix; continue
+            # what one moment needs its neighbours prepare for
+            pad = 8; whole = np.concatenate([fix[-pad - 1:-1], fix, fix[1:pad + 1]]) if loop else np.concatenate([np.repeat(fix[:1], pad, 0), fix, np.repeat(fix[-1:], pad, 0)]); size = np.linalg.norm(whole[:, :3], axis=1) + .4 * np.linalg.norm(whole[:, 3:], axis=1)
+            wide = np.array([whole[max(range(max(0, i - 2), min(len(whole), i + 3)), key=lambda j: size[j] * (1 - .12 * abs(i - j)))] for i in range(len(whole))]); bell = np.exp(-.5 * (np.arange(-3, 4) / 1.3) ** 2); bell /= bell.sum(); smooth = np.stack([np.convolve(wide[:, c], bell, 'same') for c in range(6)], 1)[pad:pad + n]
+            if before is not None:
+                for i in range(min(5, n)): smooth[i] = before * (1 - i / 5) + smooth[i] * (i / 5)
+            led[s] = smooth
+            for i, (move, q) in enumerate(out):
+                if not np.abs(smooth[i]).max() > 1e-4: continue
+                for v in (smooth[i], None):
+                    v = v if v is not None else np.concatenate(self.clear(q, move, s, long)); R, P = rig.world(q, move); d = m.turn(R[s + 'Hand'], np.array([0, 0, 1.])); d = d + np.cross(v[3:], d); self.put(q, move, s, P[s + 'Hand'] + v[:3], d / np.linalg.norm(d), P[s + 'LowerArm'] - (P[s + 'UpperArm'] + P[s + 'Hand']) / 2 + [0, -.02, 0])
+        self.led_by, done = led, []
+        for pose, (_, _, hands) in zip(out, poses):
+            pose = self.finish(pose, hands, gaze)
+            for _ in range(6 if sides[0][1] and (isinstance(hands, float) or hands == 2) else 0):  # two hands on one handle draw it in again
+                move, q = pose; v = self.clear({b: x for b, x in q.items() if b not in m.FINGERS}, move, 'right', sides[0][1])
+                if np.abs(np.concatenate(v)).max() < 2e-3: break
+                R, P = rig.world(q, move); d = m.turn(R['rightHand'], np.array([0, 0, 1.])); d = d + np.cross(v[1], d); self.put(q, move, 'right', P['rightHand'] + v[0] * 1.3, d / np.linalg.norm(d), P['rightLowerArm'] - (P['rightUpperArm'] + P['rightHand']) / 2 + [0, -.02, 0]); pose = self.finish((move, q), hands, gaze)
+            done.append(pose)
+        return done
+
+
+#: The body as round shapes a weapon has to keep out of: from bone to bone, how thick, and how far beside the middle.
+SOLID = [(a, b, r, x) for a, b, r in (('hips', 'chest', .105), ('chest', 'neck', .10)) for x in (-.04, .04)] + [('head', None, .15, 0), *((s + a, s + b, r, 0) for s in ('left', 'right') for a, b, r in (('UpperLeg', 'LowerLeg', .075), ('LowerLeg', 'Foot', .05)))]
+#: How far a weapon goes below and above the hand, and how thick it is; the second is what the left hand has.
+WEAPONS = {'iro': ((-.14, .95, .01),), 'cry': ((-.14, .95, .01),), 'anc': ((-.16, 1., .02),), 'fla': ((-.14, 1., .02),), 'fro': ((-.12, .95, .01),)}
 
 
 #: How every sword goes places. `h` and `d` are where the right hand carries it and where the blade points; the rest shapes the
 #: step. The second line of each is what differs for women.
-SHOULDER = dict(h=(-.25, -.08, .15), d=(-.36, .58, -.80))
+SHOULDER = dict(h=(-.23, -.22, .17), d=(-.24, .66, -.72))
 GAITS = {
     # bamboo: a student's steady advance behind the point
     'gtre_walk': (.84, 2, dict(legs='stride', wide=.03, drop=.03, lean=.05, swing=.10, h=(-.06, -.29, .29), d=(-.30, .80, .62)), dict(wide=.01)),
@@ -314,16 +426,46 @@ GAITS = {
     'gcry_walk': (.88, 2, dict(legs='stride', wide=.03, drop=.03, stride=1.04, lean=.10, swing=.17, turn=-.24, sway=.012, h=(-.16, -.43, .15), d=(-.46, -.46, -.76), arm=.035, bob=.020), dict(wide=.01, sway=.022)),
     'gcry_run': (.60, 2, dict(legs='sprint', wide=.02, drop=.01, stride=.70, lean=.34, swing=.22, turn=-.26, h=(-.17, -.36, .13), d=(-.46, -.12, -.88), arm=.04, bob=.022, bounce=.65), dict(wide=.01, lean=.30)),
     # ancient: a giant's swagger, all shoulders, every step lands
-    'ganc_walk': (1.02, 2, dict(legs='stride', wide=.09, drop=.04, stride=1.18, lean=-.02, swing=.34, sway=.045, bob=.030, tilt=.10, **SHOULDER), dict(wide=.045, sway=.034, swing=.28)),
-    'ganc_run': (.72, 2, dict(legs='jog', wide=.07, drop=.03, lean=.26, swing=.34, bob=.035, tilt=.14, **SHOULDER), dict(wide=.03, swing=.28)),
+    'ganc_walk': (1.02, 1, dict(legs='stride', wide=.09, drop=.04, stride=1.18, lean=-.02, swing=.34, sway=.045, bob=.030, tilt=.10, **SHOULDER), dict(wide=.045, sway=.034, swing=.28)),
+    'ganc_run': (.72, 1, dict(legs='jog', wide=.07, drop=.03, lean=.26, swing=.34, bob=.035, tilt=.14, **SHOULDER), dict(wide=.03, swing=.28)),
     # flame: a warlord, chest out, the blade like a banner
-    'gfla_walk': (.92, 2, dict(legs='stride', wide=.07, drop=.02, stride=1.20, lean=-.05, swing=.24, turn=-.18, sway=.016, h=(-.25, -.17, .19), d=(-.20, 1., -.10)), dict(wide=.03, sway=.028)),
-    'gfla_run': (.60, 2, dict(legs='sprint', wide=.04, lean=.44, swing=.26, turn=-.25, h=(-.26, -.16, .08), d=(-.42, .56, -.82)), dict(wide=.015, lean=.38)),
+    'gfla_walk': (.92, 2, dict(legs='stride', wide=.07, drop=.02, stride=1.20, lean=-.05, swing=.24, turn=-.18, sway=.016, h=(-.22, -.28, .24), d=(-.18, 1., .34)), dict(wide=.03, sway=.028)),
+    'gfla_run': (.60, 2, dict(legs='sprint', wide=.04, lean=.44, swing=.26, turn=-.25, h=(-.23, -.20, .17), d=(-.30, .84, -.46)), dict(wide=.015, lean=.38)),
     # frost: a duellist, upright and loose, the arm hanging and the blade trailing in line with it; at a run it streams behind
     'gfro_walk': (.90, 1, dict(legs='stride', wide=.03, drop=.0, stride=1.06, lean=.0, swing=.20, sway=.012, h=(-.22, -.42, -.03), d=(-.30, -.44, -.85), arm=.085, elbow=(-.35, -.2, -1), free=.7), dict(wide=.0, sway=.024, free=.6)),
     'gfro_run': (.60, 1, dict(legs='sprint', wide=.02, drop=.0, stride=.74, lean=.32, swing=.24, turn=-.08, h=(-.24, -.37, -.17), d=(-.30, -.24, -.92), arm=.06, elbow=(-.35, .1, -1), free=.9, bounce=.65), dict(wide=.0, lean=.28)),
 }
 FPS = 40  # a cut is over in a tenth of a second
+
+
+#: Weapons whose edge leads the swing: how far round a blade looks the same again. A sabre and an axe have a back, a sword has not.
+EDGED = {'iro': np.pi, 'cry': np.pi, 'anc': np.pi, 'fla': np.pi, 'fro': np.pi, 'khi': np.pi, 'riu': 2 * np.pi, 'dao': 2 * np.pi}
+
+
+#: Where the edge of an axe looks while it is only held.
+AHEAD = {'riu': np.array([0, -.3, 1.])}
+
+
+def facing(m, rig, move, q, side, way):
+    """How far what a hand holds has to be turned about its own length to look a certain way."""
+    R, _ = rig.world({b: v for b, v in q.items() if b not in m.FINGERS}, move); hand = R[side + 'Hand']; return np.arctan2(-(way @ m.turn(hand, np.array([0, 1., 0]))), way @ m.turn(hand, np.array([-1., 0, 0])))
+
+
+def edges(m, rig, move, q, long, hits, side, period, first, home=0.):
+    """How far a weapon is turned about its own length in the hand, so that it strikes with the edge and not with the flat."""
+    n = len(move); at = np.linspace(0, long, n); tips, across, flat = [], [], []
+    for i in range(n):
+        R, P = rig.world({b: v[i] for b, v in q.items() if b not in m.FINGERS}, move[i]); hand = R[side + 'Hand']; tips.append(P[side + 'Hand'] + m.turn(hand, np.array([0, 0, .7]))); across.append(m.turn(hand, np.array([-1., 0, 0]))); flat.append(m.turn(hand, np.array([0, 1., 0])))
+    way = np.gradient(np.array(tips), axis=0); keys = [(0., first)]
+    for hit in hits:
+        near = [i for i in range(n) if hit - .11 <= at[i] <= hit + .012]; x = sum(way[i] @ across[i] for i in near); z = sum(way[i] @ flat[i] for i in near)
+        if np.hypot(x, z) < .08: continue  # a thrust has no edge
+        a = np.arctan2(-z, x); a = keys[-1][1] + (a - keys[-1][1] + period / 2) % period - period / 2; keys += [(max(keys[-1][0] + .02, hit - .09), a), (hit + .05, a)]
+    last = home + round((keys[-1][1] - home) / period) * period; keys += [(min(long, keys[-1][0] + .22), last)] if keys[-1][0] + .02 < long else []
+    t, a = np.array(keys).T; out = []
+    for x in at:
+        i = int(np.clip(np.searchsorted(t, x, 'right') - 1, 0, len(t) - 1)); j = min(i + 1, len(t) - 1); u = 0 if i == j else np.clip((x - t[i]) / max(t[j] - t[i], 1e-6), 0, 1); out.append(a[i] + (a[j] - a[i]) * u * u * (3 - 2 * u))
+    return out
 
 
 def pictures(m, rig, move, q, long, link):
@@ -337,27 +479,53 @@ def pictures(m, rig, move, q, long, link):
     return [round(t / long, 3) for t in out] + [1]
 
 
-def gaits(m, rig, libs, build):
-    """Every way of walking and running with a sword, for one build."""
-    acted = Acted(m, rig, libs)
-    return {f'{name}@{build}': m.drawn(rig, long, acted.play(hands, lambda t, k=dict(his, **(hers if build == 'nu' else {})), hands=hands: acted.gait(t % 1, build, free=k.get('free', 1.) if hands == 1 else 0., **{a: v for a, v in k.items() if a != 'free'}), .9)) for name, (long, hands, his, hers) in GAITS.items()}
+def gaits(m, rig, libs, build, only=()):
+    """Every way of walking and running with a weapon, for one build."""
+    acted = Acted(m, rig, libs); out = {}
+    for name, (long, hands, his, hers) in GAITS.items():
+        if only and name[1:4] not in only: continue
+        k = dict(his, **(hers if build == 'nu' else {})); free = k.pop('free', 1.) if hands == 1 else 0.; n = round(long * m.FPS) + 1
+        out[f'{name}@{build}'] = whole(m, acted.settled([(acted.gait(i / (n - 1) % 1, build, free=free, **k), 0., hands) for i in range(n)], name[1:4], .9, loop=True), long)
+        if name[1:4] in AHEAD: c = out[f'{name}@{build}']; c.append({'roll': np.unwrap([facing(m, rig, c[1][i], {b: v[i] for b, v in c[2].items()}, 'right', AHEAD[name[1:4]] if hands != 1 else np.array([-1., -.2, -.6])) for i in range(n)])})
+    return out
 
 
-def clips(m, rig, libs):
+def whole(m, poses, long):
+    """A clip made of finished poses, with every bone in it."""
+    n = len(poses); out = {b: np.repeat(m.IDENTITY[None], n, 0) for b in m.PARENT}; out.update(m.relaxed(n))
+    for i, (_, q) in enumerate(poses):
+        for b, v in q.items(): out[b][i] = v
+    return [long, np.array([move for move, _ in poses]), out]
+
+
+def clips(m, rig, libs, only=()):
     """Every guard and blow on one body, as `name: [seconds, hips, bones]`, and for each blow its timing."""
     out, timing = {}, {}
     for name, (_, key) in GUARDS.items():
+        if only and name[1:] not in only: continue
         k = dict(key, help=float(key['l'] is None)); k['l'] = None if key['l'] is None else np.asarray(key['l'], float)
         def stand(rig, q, t, k=k):
             w = m.wave(t); return pose_of(m, rig, q, dict(k, h=np.asarray(k['h']) + [0, .006 * w, 0]), w)
         out[name] = m.drawn(rig, 1.8, stand)
     for name, (long, guard, keys) in MOVES.items():
+        if only and name[:3] not in only: continue
         rest = GUARDS[guard][1]; last = keys[-1][1]; way = [(0., rest), *sorted(keys, key=lambda k: k[0]), (1., dict(rest, yaw=last['yaw']))]
-        out[name] = m.drawn(rig, long, lambda rig, q, t, way=way: pose_of(m, rig, q, between_keys(way, t))); timing[name] = long, long * .8
-    acted = Acted(m, rig, libs); play = acted.play
-    for name, (hands, _) in STANCES.items():
-        move, still = acted.guard(name)
-        def breathe(t, move=move, still=still): w = m.wave(t); return move + [0, .004 * w, 0], dict(still, chest=m.mul(still['chest'], m.turn_about('x', .014 * w)))
-        out[name] = m.drawn(rig, 1.8, play(hands, breathe))
-    for name, (_, _, _, long) in ACTED.items(): out[name] = m.drawn(rig, long, play(STANCES['g' + name[:3]][0], lambda t, name=name, long=long: acted.blow(name, t * long)), fps=FPS); timing[name] = long, ACTED[name][2]
-    return out, {k: {'seconds': long, 'link': round(link, 3), 'at': pictures(m, rig, *out[k][1:], long, link)} for k, (long, link) in timing.items()}
+        out[name] = m.drawn(rig, long, lambda rig, q, t, way=way: pose_of(m, rig, q, between_keys(way, t))); timing[name] = long, long * .8, [long * .8 * (.87 if name == 'tre3' else .75)]
+    acted = Acted(m, rig, libs)
+    for name, (hands, *_) in STANCES.items():
+        if only and name[1:] not in only: continue
+        move, still = acted.guard(name); breathe = lambda w: (move + [0, .004 * w, 0], dict(still, chest=m.mul(still['chest'], m.turn_about('x', .014 * w)))); n = round(1.8 * m.FPS) + 1
+        out[name] = whole(m, acted.settled([(breathe(m.wave(i / (n - 1))), 0., hands) for i in range(n)], name[1:], loop=True), 1.8)
+        if name[1:] in AHEAD: out[name].append({'roll': np.unwrap([facing(m, rig, out[name][1][i], {b: v[i] for b, v in out[name][2].items()}, 'right', AHEAD[name[1:]]) for i in range(n)])})
+    for name, (start, keys, link, long) in ACTED.items():
+        if only and name[:3] not in only: continue
+        n = round(long * FPS) + 1; poses = [acted.blow(name, long * i / (n - 1)) for i in range(n)]; after = round(ACTED[start][2] / ACTED[start][3] * (round(ACTED[start][3] * FPS))) if start in ACTED else None  # a blow of a chain goes on from the one before it
+        out[name] = whole(m, acted.settled(poses, name[:3], after=after), long); timing[name] = long, link, [k[0] for k in keys if len(k) > 3 and (k[3].get('snap') or k[3].get('hit'))]
+        extra = {'apart': [p[2] for p in poses]} if any(p[2] != poses[0][2] for p in poses) else {}
+        if name[:3] in EDGED:
+            for key, side in (('roll', 'right'), *([('offRoll', 'left')] if name[:3] == 'dao' else [])):
+                rest = [facing(m, rig, *(lambda c, i: (c[1][i], {b: v[i] for b, v in c[2].items()}))(out[name], i), side, AHEAD[name[:3]]) if name[:3] in AHEAD else 0. for i in (0, -1)]
+                turns = edges(m, rig, *out[name][1:3], long, timing[name][2], side, EDGED[name[:3]], out[start][3].get(key, [0.] * 999)[after] if after is not None else rest[0], rest[1])
+                if np.ptp(turns) > .02 or abs(turns[0]) > .02: extra[key] = turns
+        out[name].append(extra)
+    return out, {k: {'seconds': long, 'link': round(link, 3), 'hits': [round(t, 3) for t in hits], 'at': pictures(m, rig, *out[k][1:3], long, link)} for k, (long, link, hits) in timing.items()}

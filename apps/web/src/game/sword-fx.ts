@@ -3,7 +3,7 @@
  * point, and the secret techniques, of which those of the other weapons are in `arm-secrets.ts`. Everything is worked out from the time since the blow began, so it looks the
  * same for everybody who watches.
  */
-import type { SwordAct } from '@cozy/game-data';
+import { SWORD_LANDS, type SwordAct } from '@cozy/game-data';
 import type Phaser from 'phaser';
 import { useUi } from '../lib/store';
 import { ARM_SECRETS } from './arm-secrets';
@@ -39,26 +39,28 @@ const TONES: Record<Element, Tones> = {
   star: { far: 0x3b82f6, mid: 0x93c5fd, core: 0xffffff, dark: 0x1e1b4b },
   light: { far: 0xf59e0b, mid: 0xfde68a, core: 0xffffff, dark: 0x78350f },
 };
-/** The moment a blow lands on the ground, as a share of the clip, and how hard. */
-const LANDS: Partial<Record<SwordAct, [at: number, size: number]>> = {
-  fla5: [0.34, 1.1],
-  fla6: [0.57, 1],
-  fro6: [0.47, 0.8],
-  thu5: [0.55, 0.9],
-  riu3: [0.42, 0.7],
-  riu4: [0.49, 1.25],
-  dao5: [0.43, 0.8],
-  khi4: [0.57, 0.9],
-  tru4: [0.5, 1.2],
+/** Blows that end on the ground, and how hard. */
+const LANDS: Partial<Record<SwordAct, number>> = {
+  fla5: 1.1,
+  fla6: 1,
+  fro6: 0.8,
+  thu5: 0.9,
+  riu3: 0.7,
+  riu4: 1.25,
+  dao5: 0.8,
+  khi4: 0.9,
+  tru4: 1.2,
 };
-/** The moment the point goes home in a thrust, as a share of the clip, and how hard. */
-const PIERCES: Partial<Record<SwordAct, [at: number, size: number]>> = {
-  fro5: [0.32, 0.85],
-  fro7: [0.57, 1.25],
-  thu1: [0.3, 0.7],
-  thu4: [0.42, 1],
-  khi1: [0.31, 0.55],
+/** Thrusts whose point goes home, and how hard. */
+const PIERCES: Partial<Record<SwordAct, number>> = {
+  fro5: 0.85,
+  fro7: 1.25,
+  thu1: 0.7,
+  thu4: 1,
+  khi1: 0.55,
 };
+/** The moment a blow strikes for the last time, in ms. */
+const struck = (act: SwordAct) => SWORD_LANDS[act].at(-1)!;
 const SECRETS: Partial<Record<SwordAct, 'flame' | 'frost'>> = { fla7: 'flame', fro8: 'frost' };
 /** Down, left, right, up. */
 const AHEAD: readonly Spot[] = [
@@ -341,10 +343,9 @@ export class SwordFx {
 
   /** The end of a strong blow: the ground answers. */
   private land(t: number): void {
-    const hit = LANDS[this.act];
-    if (!hit) return;
-    const [when, size] = hit;
-    const past = t - when * this.path.long;
+    const size = LANDS[this.act];
+    if (!size) return;
+    const past = t - struck(this.act);
     if (past < 0) return;
     const { feet } = this.place();
     const way = AHEAD[this.dir]!;
@@ -360,10 +361,9 @@ export class SwordFx {
 
   /** A thrust with the whole body behind it: the cold runs on past the point, and the air it went through rings. */
   private pierce(t: number): void {
-    const hit = PIERCES[this.act];
-    if (!hit) return;
-    const [when, size] = hit;
-    const past = t - when * this.path.long;
+    const size = PIERCES[this.act];
+    if (!size) return;
+    const past = t - struck(this.act);
     if (past < 0 || past > 380) return;
     const { feet } = this.place();
     const way = AHEAD[this.dir]!;

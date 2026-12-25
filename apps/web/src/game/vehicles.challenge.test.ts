@@ -60,6 +60,7 @@ import {
 } from '@cozy/game-data';
 import { Avatar } from './players';
 import { VehicleLights } from './vehicle-lights';
+import { ROAD_SCALE } from '../art/rider';
 import { vehicleCanvas } from '../art/vehicle';
 import { useUi } from '../lib/store';
 import type Phaser from 'phaser';
@@ -150,6 +151,14 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
       }),
       setVisible: vi.fn(function (this: any, v: boolean) {
         this.visible = v;
+        return this;
+      }),
+      setScale: vi.fn(function (this: any, scale: number) {
+        this.scale = scale;
+        return this;
+      }),
+      setY: vi.fn(function (this: any, y: number) {
+        this.y = y;
         return this;
       }),
       textureKey: '',
@@ -298,7 +307,7 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
       avatar.update(16, 1000);
       expect(mockSprite.visible).toBe(true); // The rider sits on the saddle
       expect(mockSprite.cropArgs ?? []).toEqual([]);
-      expect(avatar.vehicleSprite?.y).toBe(-17);
+      expect(avatar.vehicleSprite?.y).toBeCloseTo(-17 * ROAD_SCALE);
 
       // Frame 2: Unmount while moving
       avatar.vehicle = '';
@@ -350,9 +359,9 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
       // From the side one headlight and one tail light show.
       expect(mockBulbs.filter((b) => b.visible)).toHaveLength(2);
       expect(mockBeamImage.rotation).toBe(0);
-      // Front beam emitter: x + dx * 20 = 300 + 1 * 20 = 320, just above the road: 392
-      expect(mockBeamImage.x).toBe(320);
-      expect(mockBeamImage.y).toBe(392);
+      // The light starts at the front of the drawn vehicle, just above the road
+      expect(mockBeamImage.x).toBeCloseTo(300 + 20 * ROAD_SCALE);
+      expect(mockBeamImage.y).toBeCloseTo(400 - 8 * ROAD_SCALE);
 
       // 2. Switch to Motorcycle: single headlight (offset [0]), scale (1, 0.7)
       lights.update('motorcycle_ducati', x, y, dir);
@@ -378,17 +387,17 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
       const y = 500;
 
       const directions = [
-        { dir: 0, expectedAngle: Math.PI / 2, expectedFrontX: 500, expectedFrontY: 498 }, // Down
-        { dir: 1, expectedAngle: Math.PI, expectedFrontX: 480, expectedFrontY: 492 }, // Left
-        { dir: 2, expectedAngle: 0, expectedFrontX: 520, expectedFrontY: 492 }, // Right
-        { dir: 3, expectedAngle: -Math.PI / 2, expectedFrontX: 500, expectedFrontY: 462 }, // Up
+        { dir: 0, expectedAngle: Math.PI / 2, aheadX: 0, aheadY: -2 }, // Down
+        { dir: 1, expectedAngle: Math.PI, aheadX: -20, aheadY: -8 }, // Left
+        { dir: 2, expectedAngle: 0, aheadX: 20, aheadY: -8 }, // Right
+        { dir: 3, expectedAngle: -Math.PI / 2, aheadX: 0, aheadY: -38 }, // Up
       ];
 
-      for (const { dir, expectedAngle, expectedFrontX, expectedFrontY } of directions) {
+      for (const { dir, expectedAngle, aheadX, aheadY } of directions) {
         lights.update('car_mint', x, y, dir);
         expect(mockBeamImage.rotation).toBeCloseTo(expectedAngle, 4);
-        expect(mockBeamImage.x).toBeCloseTo(expectedFrontX, 1);
-        expect(mockBeamImage.y).toBeCloseTo(expectedFrontY, 1);
+        expect(mockBeamImage.x).toBeCloseTo(500 + aheadX * ROAD_SCALE, 1);
+        expect(mockBeamImage.y).toBeCloseTo(500 + aheadY * ROAD_SCALE, 1);
       }
     });
 
@@ -680,7 +689,7 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
       expect(mockSprite.visible).toBe(true);
       expect(avatar.vehicleSprite?.visible).toBe(true);
       expect(mockSprite.cropArgs ?? []).toEqual([]);
-      expect(avatar.vehicleSprite?.y).toBe(-17);
+      expect(avatar.vehicleSprite?.y).toBeCloseTo(-17 * ROAD_SCALE);
       // Vehicle sprite requested texture with dir = 1
       expect((avatar.vehicleSprite as any)?.textureKey).toMatch(/^vehicle:motorcycle_ducati:1:2$/);
 

@@ -228,7 +228,7 @@ const made = await page.evaluate(async (kit) => {
       }
       return {
         model: g,
-        frame: [132, 92],
+        frame: [180, 126],
         seat: [0, 0.2, 0.12],
         rider: true,
         head: [[0, 0.93, 0.92]],
@@ -283,7 +283,7 @@ const made = await page.evaluate(async (kit) => {
       moves.push((f, going) => (tree.rotation.z = going ? 0.03 * Math.sin((f / 4) * Math.PI * 2) : 0));
       return {
         model: g,
-        frame: [72, 84],
+        frame: [98, 116],
         rider: false,
         head: [
           [0.36, 0.42, 1.04],
@@ -346,7 +346,7 @@ const made = await page.evaluate(async (kit) => {
       });
       return {
         model: g,
-        frame: [96, 84],
+        frame: [132, 116],
         rider: false,
         head: [[0, 0.8, 1.45]],
         tail: [[0, 0.4, -1.65]],
@@ -357,75 +357,80 @@ const made = await page.evaluate(async (kit) => {
       const g = new T.Group();
       const moves = [];
       const [red, white, black] = [paint('#d2232a'), paint('#fff7ee', 0.15), paint('#2a2430')];
-      const wheels = [0.56, -0.56].map((z) => {
-        const w = at(new T.Group(), 0, 0.36, z);
+      // Built round whoever rides it: the saddle under the hips, the pedals under the feet, the grips in the hands.
+      const [front, rear] = [0.47, -0.41];
+      const wheels = [front, rear].map((z) => {
+        const w = at(new T.Group(), 0, 0.28, z);
         w.add(
-          turned(new T.Mesh(new T.TorusGeometry(0.33, 0.034, 8, 28), black), 0, Math.PI / 2, 0),
-          turned(new T.Mesh(new T.TorusGeometry(0.285, 0.016, 6, 28), white), 0, Math.PI / 2, 0),
+          turned(new T.Mesh(new T.TorusGeometry(0.25, 0.028, 8, 28), black), 0, Math.PI / 2, 0),
+          turned(new T.Mesh(new T.TorusGeometry(0.214, 0.013, 6, 28), white), 0, Math.PI / 2, 0),
         );
         for (let i = 0; i < 4; i++)
-          w.add(turned(box(0.012, 0.6, 0.012, paint('#d9dfe8', 0.2), 0, 0, 0), (i / 4) * Math.PI, 0, 0));
+          w.add(turned(box(0.011, 0.45, 0.011, paint('#d9dfe8', 0.2), 0, 0, 0), (i / 4) * Math.PI, 0, 0));
         g.add(w);
         return w;
       });
       moves.push((f, going) => wheels.forEach((w) => (w.rotation.x = going ? (f / 4) * (Math.PI / 4) : 0)));
-      const [seat, crank, neck] = [
-        [0, 0.84, -0.24],
-        [0, 0.34, -0.06],
-        [0, 0.82, 0.38],
+      const [seat, crank, neck, high] = [
+        [0, 0.46, -0.08],
+        [0, 0.23, 0.13],
+        [0, 0.6, 0.35],
+        [0, 0.41, -0.06],
       ];
       // A frame like a candy cane: red with white rings.
       for (const [p, q] of [
         [seat, crank],
         [crank, neck],
-        [[0, 0.72, -0.2], neck],
-        [crank, [0, 0.36, -0.56]],
-        [
-          [0, 0.7, -0.2],
-          [0, 0.36, -0.56],
-        ],
-        [neck, [0, 0.36, 0.56]],
+        [high, neck],
+        [crank, [0, 0.28, rear]],
+        [high, [0, 0.28, rear]],
+        [neck, [0, 0.28, front]],
       ]) {
-        g.add(rod(p, q, 0.034, red));
-        for (const u of [0.25, 0.5, 0.75]) g.add(ball(0.04, white, ...p.map((v, i) => v + (q[i] - v) * u)));
+        g.add(rod(p, q, 0.028, red));
+        for (const u of [0.25, 0.5, 0.75]) g.add(ball(0.033, white, ...p.map((v, i) => v + (q[i] - v) * u)));
       }
-      const saddle = ball(0.13, black, 0, 0.9, -0.25);
-      saddle.scale.set(0.8, 0.45, 1.25);
+      const saddle = ball(0.11, black, 0, 0.47, -0.07);
+      saddle.scale.set(0.9, 0.45, 1.3);
       g.add(
         saddle,
-        rod(neck, [0, 1.02, 0.34], 0.026, white),
+        rod(neck, [0, 0.76, 0.4], 0.022, white),
         pipe(
           [
-            [-0.27, 1.06, 0.2],
-            [-0.16, 1.05, 0.33],
-            [0.16, 1.05, 0.33],
-            [0.27, 1.06, 0.2],
+            [-0.22, 0.77, 0.4],
+            [-0.13, 0.76, 0.46],
+            [0.13, 0.76, 0.46],
+            [0.22, 0.77, 0.4],
           ],
-          0.024,
+          0.02,
           white,
         ),
-        ball(0.036, red, -0.27, 1.06, 0.2),
-        ball(0.036, red, 0.27, 1.06, 0.2),
+        ball(0.032, red, -0.22, 0.77, 0.4),
+        ball(0.032, red, 0.22, 0.77, 0.4),
       );
+      for (const k of [1, -1])
+        g.add(
+          rod([k * 0.05, 0.23, 0.13], [k * 0.06, 0.15, 0.2], 0.014, white),
+          box(0.09, 0.022, 0.1, black, k * 0.1, 0.14, 0.21),
+        );
       // A basket in front and a rack behind, both full of presents.
       const wicker = paint('#c08a4e');
       g.add(
-        box(0.36, 0.2, 0.26, wicker, 0, 0.92, 0.58),
-        box(0.39, 0.04, 0.29, paint('#e3b06b'), 0, 1.02, 0.58),
-        box(0.24, 0.03, 0.4, black, 0, 0.74, -0.62),
+        box(0.3, 0.16, 0.2, wicker, 0, 0.66, 0.63),
+        box(0.32, 0.03, 0.22, paint('#e3b06b'), 0, 0.74, 0.63),
+        box(0.2, 0.025, 0.32, black, 0, 0.55, -0.43),
       );
       for (const [name, x, y, z, s, turn] of [
-        ['present-a-cube', 0.06, 0.98, 0.58, 0.5, 0.4],
-        ['present-b-round', -0.1, 0.99, 0.6, 0.42, 0],
-        ['present-b-cube', 0, 0.76, -0.62, 0.62, 0.2],
+        ['present-a-cube', 0.05, 0.71, 0.63, 0.4, 0.4],
+        ['present-b-round', -0.08, 0.72, 0.64, 0.33, 0],
+        ['present-b-cube', 0, 0.57, -0.43, 0.5, 0.2],
       ])
         g.add(turned(at(from(name, s), x, y, z), 0, turn, 0));
-      g.add(ball(0.05, paint('#ffe9a8', 1), 0, 0.8, 0.66));
+      g.add(ball(0.042, paint('#ffe9a8', 1), 0, 0.54, 0.6));
       string(
         [
-          [0.02, 0.78, -0.2],
-          [0.05, 0.68, 0.08],
-          [0.02, 0.8, 0.36],
+          [0.02, 0.48, -0.03],
+          [0.05, 0.42, 0.14],
+          [0.02, 0.58, 0.33],
         ],
         4,
         g,
@@ -433,11 +438,11 @@ const made = await page.evaluate(async (kit) => {
       );
       return {
         model: g,
-        frame: [56, 60],
-        seat: [0, 0.33, -0.02],
+        frame: [64, 64],
+        seat: [0, 0.1, -0.03],
         rider: true,
-        head: [[0, 0.8, 0.68]],
-        tail: [[0, 0.66, -0.84]],
+        head: [[0, 0.54, 0.62]],
+        tail: [[0, 0.52, -0.6]],
         move: (f, going) => moves.forEach((m) => m(f, going)),
       };
     },

@@ -44,7 +44,7 @@ import { spawnFootstepDust, spawnWaterWake } from './atmosphere';
 
 import { ensureRideTexture, RIDE_DOTS, rideOf, rideSheet, type Ride } from '../art/rides';
 import { ensureVehicleTexture } from '../art/vehicle';
-import { riderSeat, RIDER_SCALE } from '../art/rider';
+import { riderSeat, RIDER_SCALE, ROAD_SCALE } from '../art/rider';
 import { ensureSoiledStainTexture } from '../art/poop';
 import { playBlast } from './poop-blast';
 import { BellyMood } from './belly-mood';
@@ -327,7 +327,7 @@ export const MAX_SOILED_SKID_DECALS = 2;
 export const EMOTE_LINGER_MS = 3500;
 
 /** Height of a vehicle's picture above the player's ground point, in world px. */
-const VEHICLE_Y = -17;
+const VEHICLE_Y = -17 * ROAD_SCALE;
 
 /**
  * Posture selector for the world sprite. A vehicle mount has its own seated composite, so `driving`
@@ -1331,7 +1331,7 @@ export class Avatar {
 
   /** Height of worn effects in the saddle. */
   private riderFxY(): number {
-    return -24;
+    return -24 * ROAD_SCALE;
   }
 
   updateBackFacing() {
@@ -2797,14 +2797,14 @@ export class Avatar {
       const frame = this.moving && !reduced ? 1 + (Math.floor(time / 140) % 3) : 0;
       const key = ensureVehicleTexture(this.scene, this.vehicle, this.dir, frame);
       if (!this.vehicleSprite) {
-        this.vehicleSprite = this.scene.add.image(0, VEHICLE_Y, key);
+        this.vehicleSprite = this.scene.add.image(0, VEHICLE_Y, key).setScale(ROAD_SCALE);
         this.container.addAt(this.vehicleSprite, 1);
       }
       if (this.vehicleSprite.texture?.key !== key) this.vehicleSprite.setTexture(key);
       const ride = rideOf(this.vehicle);
       if (ride !== this.rideShown) {
         this.rideShown = ride;
-        this.vehicleSprite.setScale(ride ? 1 / RIDE_DOTS : 1).setY(ride ? -ride.ground : VEHICLE_Y);
+        this.vehicleSprite.setScale(ride ? 1 / RIDE_DOTS : ROAD_SCALE).setY(ride ? -ride.ground : VEHICLE_Y);
       }
       if (this.vehicleSprite.visible !== true) this.vehicleSprite.setVisible(true);
       if (ride?.seat) {

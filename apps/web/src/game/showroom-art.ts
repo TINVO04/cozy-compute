@@ -1,6 +1,7 @@
 import { addLetters, letteredTexture } from '../art/lettering';
 import type Phaser from 'phaser';
 import { SHOWROOM_PEDESTALS, VEHICLE_DISPLAYS, vehicleById, type ShowroomPedestalDef } from '@cozy/game-data';
+import { ROAD_SCALE } from '../art/rider';
 import { RIDE_DOTS, rideOf } from '../art/rides';
 import { ensureVehicleTexture } from '../art/vehicle';
 import { useUi } from '../lib/store';
@@ -21,11 +22,11 @@ function park(image: Phaser.GameObjects.Image, id: string): number {
     return SHOWROOM_VEHICLE_SCALE;
   }
   const [w, h] = ride.frame as [number, number];
-  const scale = Math.min(1.8, Math.sqrt(230 / w));
+  const scale = Math.min(1.8, Math.sqrt((230 * ROAD_SCALE) / w)) / ROAD_SCALE;
   const size = scale / RIDE_DOTS;
   image
     .setScale(size) // Whoever pulls it stands far out to the right.
-    .setOrigin(w > 120 ? 0.6 : 0.5, 0.5 + (ride.ground - WHEELS_Y / scale) / h);
+    .setOrigin(w > 160 ? 0.6 : 0.5, 0.5 + (ride.ground - WHEELS_Y / scale) / h);
   return size;
 }
 

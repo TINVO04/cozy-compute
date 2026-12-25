@@ -270,7 +270,7 @@ const moon: Secret = (fx, t) => {
     ] as const)
       g.fillCircle(over.x + x * up, over.y + y * up, r * up);
   }
-  [740, 960, 1160, 1380, 1600, 1990].forEach((when, i) => {
+  [270, 510, 780, 1120, 1460, 1900].forEach((when, i) => {
     const last = i === 5;
     const past = t - when + 40;
     const life = last ? 560 : 400;

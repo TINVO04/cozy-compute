@@ -1,10 +1,11 @@
-"""Turns motion from three free sources into turns of the standard VRM bones, so every body can play it.
+"""Turns motion from five free sources into turns of the standard VRM bones, so every body can play it.
 
-usage: motion.py <library 1 .glb> <library 2 .glb> <gait folder prefix> <folder with than-nu.vrm, than-nam.vrm> <motion.json> <blows.json>
+usage: motion.py <library 1 .glb> <library 2 .glb> <KayKit folder> <Mesh2Motion folder> <gait folder prefix> <folder with than-nu.vrm, than-nam.vrm> <motion.json> <blows.json>
 
 Clips named `walk@nu` and `walk@nam` differ per build; the rest are shared.
 """
-import json, struct, sys
+import json, os, struct, sys
+from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import sword
 import arms  # adds everything that is not a sword to the tables of `sword`
@@ -46,15 +47,32 @@ def turn(q, v):
     return mul(mul(q, np.concatenate([v, np.zeros(v.shape[:-1] + (1,))], -1)), inv(q))[..., :3]
 
 
+#: The limbs of a KayKit figure. It has no neck, no collarbones and no fingers.
+KAYKIT = {'UpperArm': 'upperarm', 'LowerArm': 'lowerarm', 'Hand': 'hand', 'UpperLeg': 'upperleg', 'LowerLeg': 'lowerleg', 'Foot': 'foot', 'Toes': 'toes'}
+
+
 class Library:
-    def __init__(self, path, rest='A_TPose'):
+    def __init__(self, path, rest='A_TPose', like=None):
         with open(path, 'rb') as f:
             data = f.read()
         n = struct.unpack('<I', data[12:16])[0]
         self.g = json.loads(data[20:20 + n]); self.bin = data[28 + n:]
         self.nodes = self.g['nodes']; self.id = {x.get('name'): i for i, x in enumerate(self.nodes)}
         self.parent = {c: i for i, x in enumerate(self.nodes) for c in x.get('children', [])}
-        self.rest, self.at = self.pose(rest, np.zeros(1))
+        if like:  # the same skeleton as another library, but no picture of it at rest
+            for x in ('Head',): self.id.setdefault(x, self.id.get(x.lower()))
+            known = {i: like.id[n] for n, i in self.id.items() if n in like.id}; self.rest, self.at = ({i: v[j] for i, j in known.items()} for v in (like.rest, like.at))
+        else: self.rest, self.at = self.pose(rest, np.zeros(1))
+
+    def ours(self, clip, times):
+        """A clip on our bones: how the hips move, in heights of theirs, and how every bone turns."""
+        R, P = self.pose(clip, times); n = len(times); kay = 'upperarm.l' in self.id
+        side = lambda b: KAYKIT.get(b.replace('left', '').replace('right', '')); name = (lambda b, one, two: (side(b) + ('.l' if b.startswith('left') else '.r') if side(b) else {'hips': 'hips', 'spine': 'spine', 'chest': 'chest', 'head': 'head'}.get(b))) if kay else lambda b, one, two: one if one in self.id else two
+        ids = {b: self.id[name(b, one, two)] for b, _, one, two in BONES if name(b, one, two) in self.id}; world, q = {}, {}
+        for b, p in PARENT.items():
+            if b in ids: world[b] = mul(R[ids[b]], np.repeat(inv(self.rest[ids[b]]), n, 0)); q[b] = mul(inv(world[p]), world[b]) if p else world[b]
+            else: world[b] = world[p]; q[b] = np.repeat(IDENTITY[None], n, 0)
+        hip = ids['hips']; return (P[hip] - self.at[hip]) / self.at[hip][0, 1], q
 
     def read(self, i):
         a = self.g['accessors'][i]; v = self.g['bufferViews'][a['bufferView']]; w = {'SCALAR': 1, 'VEC3': 3, 'VEC4': 4}[a['type']]
@@ -147,16 +165,23 @@ class Rig:
         v = Vrm(path); self.at = {b: v.place(i) * [-1, 1, -1] for b, i in v.bones().items()}; self.high = self.at['hips'][1]
         for side in ('left', 'right'): self.at.update({side + 'Thumb' + new: self.at[side + 'Thumb' + old] for new, old in (('Metacarpal', 'Proximal'), ('Proximal', 'Intermediate'))})  # older files start counting the thumb later
         for b, p, *_ in BONES: self.at.setdefault(b, self.at.get(p))
-        FIST.update(closed(self.at))
+        FIST.update(closed(self.at)); self.chain = [(b, p, (self.at[b] - self.at[p]).tolist() if p and b in self.at and p in self.at else None) for b, p, *_ in BONES]
 
     def world(self, q, move):
-        R, P = {}, {}
-        for b, p, *_ in BONES:
+        """World turn and place of every bone in `q`. Asked for a million times, so it is written out in plain numbers."""
+        R, P, r, p = {}, {}, {}, {}
+        for b, up, away in self.chain:
             if b not in q: continue
-            if p is None: R[b], P[b] = q[b], self.at[b] + np.asarray(move) * self.high
+            x, y, z, w = map(float, q[b])
+            if up is None: r[b] = (x, y, z, w); p[b] = tuple(float(v) for v in self.at[b] + np.asarray(move) * self.high)
             else:
-                while p not in R: p = PARENT[p]
-                R[b] = mul(R[p], q[b]); P[b] = P[p] + turn(R[p], self.at[b] - self.at[p]) if b in self.at else P[p]
+                while up not in r: up = PARENT[up]; away = None
+                X, Y, Z, W = r[up]; r[b] = (W * x + X * w + Y * z - Z * y, W * y - X * z + Y * w + Z * x, W * z + X * y - Y * x + Z * w, W * w - X * x - Y * y - Z * z); o = p[up]
+                if b in self.at:
+                    vx, vy, vz = away if away is not None else (self.at[b] - self.at[up]).tolist(); tx, ty, tz = 2 * (Y * vz - Z * vy), 2 * (Z * vx - X * vz), 2 * (X * vy - Y * vx)
+                    o = (o[0] + vx + W * tx + Y * tz - Z * ty, o[1] + vy + W * ty + Z * tx - X * tz, o[2] + vz + W * tz + X * ty - Y * tx)
+                p[b] = o
+        for b in r: R[b] = np.array(r[b]); P[b] = np.array(p[b])
         return R, P
 
     def reach(self, q, move, side, target, pole, thumb, fingers):
@@ -433,7 +458,7 @@ def settle(name, q, move):
     for b in FINGERS: q[b] = mix(q[b], soft[b], hands)
 
 
-def packed(long, move, q, fps=FPS):
+def packed(long, move, q, extra=None, fps=FPS):
     """A clip as whole numbers at the common speed; a bone that hardly moves is kept once."""
     n = round(long * fps) + 1; old, new = np.linspace(0, 1, len(move)), np.linspace(0, 1, n); tracks = {}
     for b, v in q.items():
@@ -443,11 +468,26 @@ def packed(long, move, q, fps=FPS):
         v = np.stack([np.interp(new, old, v[:, k]) for k in range(4)], 1); v /= np.linalg.norm(v, axis=1, keepdims=True); v = np.round(v * 1e4).astype(int)
         tracks[b] = v[0].tolist() if np.ptp(v, 0).max() < 3 else v.reshape(-1).tolist()
     move = np.stack([np.interp(new, old, move[:, k]) for k in range(3)], 1)
-    return {'seconds': round(long, 4), 'frames': n, 'hips': np.round(move * 1e4).astype(int).reshape(-1).tolist(), 'bones': tracks}
+    more = {k: np.round(np.interp(new, np.linspace(0, 1, len(v)), v), 3).tolist() for k, v in (extra or {}).items()}  # where the left hand slides along a shaft, how a blade turns in the hand
+    return {'seconds': round(long, 4), 'frames': n, 'hips': np.round(move * 1e4).astype(int).reshape(-1).tolist(), 'bones': tracks, **more}
 
 
-def main(one, two, gaits, bodies, out, blows):
-    libs = {1: Library(one), 2: Library(two)}; clips = {}
+class Libraries(dict):
+    """The two big libraries by number, the files of KayKit by two letters and those of Mesh2Motion by their names."""
+    def __init__(self, one, two, kaykit, mesh): super().__init__({1: Library(one), 2: Library(two)}); self.kaykit, self.mesh = kaykit, mesh
+    def __missing__(self, name):
+        kay = {'km': 'CombatMelee', 'kr': 'CombatRanged'}.get(name)
+        self[name] = Library(f'{self.kaykit}/{kay}.glb', 'T-Pose') if kay else Library(f'{self.mesh}/{name}.glb', like=self[2]); return self[name]
+
+
+def school(places, name, build):
+    """Guard and blows of one kind of weapon, or how one build walks and runs with it."""
+    *files, bodies = places; libs = Libraries(*files); here = sys.modules[__name__]
+    return sword.clips(here, Rig(f'{bodies}/than-nam.vrm'), libs, [name]) if build is None else (sword.gaits(here, Rig(f'{bodies}/than-{build}.vrm'), libs, build, [name]), {})
+
+
+def main(one, two, kaykit, mesh, gaits, bodies, out, blows):
+    libs = Libraries(one, two, kaykit, mesh); clips = {}
     for name, (lib, clip) in CLIPS.items():
         L = libs[lib]; ids = {b: L.id[(a, c)[lib - 1]] for b, _, a, c in BONES}; long = L.length(clip)
         n = round(long * FPS) + 1
@@ -466,11 +506,13 @@ def main(one, two, gaits, bodies, out, blows):
             'fish_bite': drawn(rig, .6, bite_pose), 'fish_strike': drawn(rig, .5, strike_pose), 'fish_land': drawn(rig, .7, land_pose), 'fish_miss': drawn(rig, 1, miss_pose), 'fists': drawn(rig, 1.6, fists_pose(clips['jab'])),
             'lift': drawn(rig, 2, lift_pose), 'idle': drawn(rig, 2.5, idle_pose(.055, .10, .03) if build == 'nu' else idle_pose(.095, .05, .13)), 'ground': drawn(rig, 2.5, ground_pose(.10) if build == 'nu' else crossed_pose), 'squat': drawn(rig, 1.2, squat_pose if build == 'nam' else lambda *a: squat_pose(*a, (.02, .38, 1.), (.02, -1, -.42))), 'ride': drawn(rig, .25, ride_pose((-.07, -.16, 1), (.05, -1, -.22)) if build == 'nu' else ride_pose((.30, -.42, 1), (-.10, -1, -.40))),
         }.items(): clips[f'{name}@{build}'] = clip
-    play, timing = sword.clips(sys.modules[__name__], Rig(f'{bodies}/than-nam.vrm'), libs); clips.update(play); [clips.update(sword.gaits(sys.modules[__name__], Rig(f'{bodies}/than-{b}.vrm'), libs, b)) for b in ('nu', 'nam')]  # one body's blows fit both
+    schools = [name[1:] for name in [*sword.GUARDS, *sword.STANCES]]; timing = {}
+    with ProcessPoolExecutor(max(1, min(6, (os.cpu_count() or 2) - 2))) as pool:  # one body's blows fit both
+        for play, times in pool.map(school, *zip(*[((one, two, kaykit, mesh, bodies), s, b) for b in (None, 'nu', 'nam') for s in schools])): clips.update(play); timing.update(times)
     result = {}
-    for name, (long, move, q) in clips.items(): result[name] = packed(long, move, q, sword.FPS if name in sword.ACTED else FPS); print(f'{name:9} {long:.2f}s {result[name]["frames"]} frames')
+    for name, (long, move, q, *extra) in clips.items(): result[name] = packed(long, move, q, *(extra or [None]), sword.FPS if name in sword.ACTED else FPS); print(f'{name:9} {long:.2f}s {result[name]["frames"]} frames')
     with open(out, 'w') as f: json.dump(result, f, separators=(',', ':'))
     with open(blows, 'w', newline='\n') as f: json.dump(timing, f, separators=(',', ':'))
 
 
-if __name__ == '__main__': main(*sys.argv[1:7])
+if __name__ == '__main__': main(*sys.argv[1:9])

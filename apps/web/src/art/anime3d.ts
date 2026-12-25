@@ -122,6 +122,11 @@ export interface MotionClip {
   frames: number;
   hips: number[];
   bones: Record<string, number[]>;
+  /** Where the left hand is along the shaft in every picture, when it slides. */
+  apart?: number[];
+  /** How far the weapon is turned about its own length in either hand, so that the edge leads. */
+  roll?: number[];
+  offRoll?: number[];
 }
 type Motions = Record<string, MotionClip>;
 /** Some clips differ between women and men (`walk@nu`); the rest are shared. */
@@ -360,11 +365,24 @@ export function paintIris(d: Uint8ClampedArray, tone: number[]): void {
 
 /** The underwear is painted on the same picture as the skin, so dark and strongly coloured pixels stay. */
 export function paintSkin(d: Uint8ClampedArray, tone: number[]): void {
-  for (let i = 0; i < d.length; i += 4) {
+  const share = (i: number) => {
     const high = Math.max(d[i]!, d[i + 1]!, d[i + 2]!);
     const much = (high - Math.min(d[i]!, d[i + 1]!, d[i + 2]!)) / (high || 1);
-    const k = step(105, 165, high) * (1 - step(0.55, 0.7, much));
-    for (let c = 0; c < 3; c++) d[i + c] = d[i + c]! * (1 - k + (k * tone[c]!) / 255);
+    return step(105, 165, high) * (1 - step(0.55, 0.7, much));
+  };
+  // The colour most of this skin was painted in becomes the chosen one; lighter and darker spots keep their distance to it.
+  const counts = [0, 1, 2].map(() => new Uint32Array(256));
+  for (let i = 0; i < d.length; i += 4)
+    if (d[i + 3]! > 200 && share(i) > 0.95 && d[i]! > d[i + 2]!)
+      for (let c = 0; c < 3; c++) counts[c]![d[i + c]!]!++;
+  const usual = counts.map((n) => {
+    let left = n.reduce((sum, v) => sum + v, 0) / 2;
+    const at = left ? n.findIndex((v) => (left -= v) <= 0) : 255;
+    return Math.max(1, at);
+  });
+  for (let i = 0; i < d.length; i += 4) {
+    const k = share(i);
+    for (let c = 0; c < 3; c++) d[i + c] = d[i + c]! * (1 - k + (k * tone[c]!) / usual[c]!);
   }
 }
 
@@ -511,9 +529,11 @@ function tuckedHair(hair: readonly { mesh: THREE.Mesh; toHat: THREE.Matrix4 }[])
 
 /** How far down the grip the left hand holds on, in metres; 0 when it is free. */
 function handsApart(clip: AnimeClip): number {
+  // A spear is led by the left hand, further up the shaft than the right one.
+  if (/^g?thu/.test(clip)) return -0.38;
+  // Carried over the shoulder: one hand does.
+  if (/^g(riu_walk|anc_)/.test(clip)) return 0;
   if (/^g?(tre|iro|cry|anc|fla)/.test(clip)) return 0.088;
-  // Long handles are held wide: a spear by its middle and its end, an axe the same.
-  if (/^g?thu/.test(clip)) return 0.34;
   if (/^g?riu/.test(clip)) return 0.27;
   return /^fish_(ready|cast|hold|nibble|bite|strike|fight)$/.test(clip) ? 0.17 : 0;
 }
@@ -686,6 +706,11 @@ export async function loadAnime3D({
   );
   for (const { vrm } of clothes) vrm.humanoid.autoUpdateHumanBones = false;
   const drapes = clothes.flatMap(({ vrm }) => drapeSkirt(vrm));
+  // Cloth is carried along by the hips: a leap or a lunge swings it only as far as the body turns, and never throws it up.
+  const midst = new THREE.Object3D();
+  root.add(midst);
+  for (const { vrm } of clothes)
+    for (const joint of vrm.springBoneManager?.joints ?? []) joint.center = midst;
 
   const layers = [body, head, hair, ...clothes.map((c) => c.vrm)];
   const originals = new Map<Toon, Original>();
@@ -727,8 +752,18 @@ export async function loadAnime3D({
   const joint = new THREE.Vector3();
   const holdOn = bothHands(body);
   let apart = 0;
+  let playing: MotionClip | undefined;
   const advance = (seconds: number) => {
     mixer.update(seconds);
+    const now = (track?: readonly number[]) => {
+      if (!track || !current) return null;
+      const at = (current.time / current.getClip().duration) * (track.length - 1);
+      const i = Math.min(Math.floor(at), track.length - 2);
+      return track[i]! + (track[i + 1]! - track[i]!) * (at - i);
+    };
+    apart = now(playing?.apart) ?? apart;
+    grips.hand.rotation.y = now(playing?.roll) ?? 0;
+    grips.off.rotation.y = now(playing?.offRoll) ?? 0;
     if (apart) holdOn(apart);
     body.update(seconds);
     // Shorter legs carry the body lower, in every pose by as much as the hips are off the ground.
@@ -741,6 +776,9 @@ export async function loadAnime3D({
       to.position.copy(from.position);
     }
     for (const drape of drapes) drape();
+    body.humanoid.getRawBoneNode('hips')!.getWorldPosition(midst.position);
+    root.worldToLocal(midst.position);
+    midst.updateMatrixWorld(true);
     followNeck();
     head.update(seconds);
     hair.update(seconds);
@@ -851,6 +889,7 @@ export async function loadAnime3D({
       const first = !current;
       current = next;
       apart = handsApart(name);
+      playing = clipFor(clips, name, build);
       // Coming out of the T-pose flings hair and skirt about; let them hang before anyone looks.
       if (first && hang) for (let i = 0; i < HANG_STEPS; i++) advance(i ? 1 / 60 : 0);
     },
