@@ -40,6 +40,6 @@ test('river hulls and passengers follow the waves, including reduced motion', as
   }
   await page.evaluate(() => Reflect.get(window, 'setReducedRiverMotion')(true));
   await expect.poll(async () => (await sample())[0].rotation).toBe(0);
-  expect((await sample()).every((boat: { y: number }) => boat.y === -4)).toBe(true);
+  expect((await sample()).every((boat: { y: number }) => boat.y === 0)).toBe(true);
   expect(errors).toEqual([]);
 });

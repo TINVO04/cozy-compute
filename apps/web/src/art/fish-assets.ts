@@ -142,7 +142,7 @@ export const FISH_ASSET_ASPECTS: Record<string, number> = {
   flounder: 624 / 768,
   blue_tang: 561 / 768,
   flying_fish: 491 / 768,
-  bass_largemouth: 471 / 768,
+  bass_largemouth: 382 / 768,
   flying_squid: 691 / 768,
   disco_trout: 386 / 768,
   axolotl: 421 / 768,

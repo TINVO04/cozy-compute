@@ -1,4 +1,5 @@
-import type { CaveWeapon } from './cave.js';
+import { getCaveWeapon, type CaveWeapon } from './cave.js';
+import type { Rarity } from './items.js';
 import type { Rect } from './map.js';
 import { isWalkable } from './movement.js';
 
@@ -201,17 +202,21 @@ export function martialDashHits(
     : 0;
   return Math.hypot(target.x - from.x - t * dx, target.y - from.y - t * dy) <= 30;
 }
+/** In the ring a rare weapon is only a little better than a common one, whatever its kind. */
+const DUEL_DAMAGE: Record<Rarity, number> = {
+  common: 12,
+  rare: 16,
+  epic: 20,
+  legendary: 23,
+  defiant: 26,
+  sovereign: 28,
+  divine: 30,
+  eternal: 32,
+};
 export function martialDamage(weapon: CaveWeapon, skill: MartialSkillId, guarded: boolean) {
-  const base: Record<CaveWeapon, number> = {
-    training: 12,
-    iron: 16,
-    crystal: 20,
-    ancient: 23,
-    flame: 26,
-    frost: 28,
-  };
+  const base = DUEL_DAMAGE[getCaveWeapon(weapon).rarity];
   const move = MARTIAL_SKILLS.find((s) => s.id === skill)!;
-  return Math.max(0, Math.round(base[weapon] * move.damage * (guarded ? 0.25 : 1)));
+  return Math.max(0, Math.round(base * move.damage * (guarded ? 0.25 : 1)));
 }
 export function martialHits(
   skill: MartialSkillId,

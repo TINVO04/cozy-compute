@@ -1,34 +1,58 @@
 import {
   clampInput,
+  ComboChain,
   drivingSpeed,
   vehicleById,
   PLAYER_SPEED,
   TRACTOR_SPEED_PX,
-  normalizeBoatId,
+  POOP_FUSE_MS,
+  POOP_INTERRUPT_LABELS,
+  PILE_FREE_PLACES,
+  SPOT_POOP_CHANNEL_MS,
+  BELLY,
+  bellySpeed,
+  STINK_REACH_PX,
+  POOP_URGE_MAX,
+  SOILED_SKID_INTERVAL_PX,
+  MAX_SOILED_ACCIDENTS,
+  poopChannelProgress,
+  type PoopInterruptReason,
   type ActiveTractorTier,
+  facingAngle,
+  normalizeSwordId,
+  isAnglerPose,
+  isPersonAct,
+  personKey,
+  personOf,
+  SECRET_COOLDOWN_MS,
+  SWORD_ACTS,
+  swordHit,
+  swordStyle,
   type Appearance,
   type MoveInput,
+  type PersonAct,
+  type PersonLook,
   type Rect,
   type TractorSweepMode,
   type TractorTier,
+  type SwordAct,
+  type SwordGuard,
 } from '@cozy/game-data';
 import { getStateCallbacks, type Room } from 'colyseus.js';
 import Phaser from 'phaser';
-import { AVATAR_FEET_OFFSET, ensureAvatarTexture } from './avatars';
 import { spawnFootstepDust, spawnWaterWake } from './atmosphere';
+
+import { ensureRideTexture, RIDE_DOTS, rideOf, rideSheet, type Ride } from '../art/rides';
 import { ensureVehicleTexture } from '../art/vehicle';
-import { ensureRiddenVehicleTexture } from '../art/rider';
-import { AV_FRAME_W, type Dir } from '../art/avatar';
+import { riderSeat, RIDER_SCALE } from '../art/rider';
+import { ensureSoiledStainTexture } from '../art/poop';
+import { playBlast } from './poop-blast';
+import { BellyMood } from './belly-mood';
+import { PoopWorld, type PileInfo } from './poop-entity';
 import { tractorTextureKey } from './farm-tractor';
 import { calculateBienHoaLighting } from './weather-engine';
 import { useFarmUi } from '../lib/farm-store';
-import {
-  BOAT_SPRITE_ORIGIN_Y,
-  BOAT_SPRITE_Y,
-  boatWorldScaleFor,
-  boatPassengerCenterY,
-  ensureBoatTexture,
-} from '../art/boat';
+import { boatFrame, boatModel, boatSeatY, ensureBoatTexture, isPaddled } from '../art/boat';
 import { useUi } from '../lib/store';
 import { parseSafeAppearance, sanitizeCanvasText } from '../lib/sanitize';
 import { fishRenderDimensions, getSpeciesData } from '../art/fish';
@@ -36,11 +60,33 @@ import { ensureFishTexture } from './fish-texture';
 import { InputSendPacer, MovementPrediction, smoothMovement } from './movement-prediction';
 import { MovementInterpolation } from './movement-interpolation';
 import { boatPose } from './river-motion';
-import { SteamboatLights } from './boat-lights';
-import { BoatRowingController } from './boat-rowing';
+import { BoatLights } from './boat-lights';
+import { catchesWater, splashPaddle } from './boat-rowing';
 import { VehicleLights } from './vehicle-lights';
 import { ensureWingTexture, WING_FLAP_CONFIG } from '../art/wing-textures';
-import { isRightClickPointer } from './farm-pointer';
+import { projectBodyPoint, ringPoint, type BodyPoint } from '../art/body-space';
+import { ensureFireflyTexture, ensureOrbTexture, ORB_TEXTURE_SCALE } from '../art/orb-texture';
+import { auraOf, propKey, wornProps, type PersonProp } from '../art/person-prop-key';
+import {
+  AHEAD_OF_TIME,
+  BLOWS,
+  CLIP_SHEETS,
+  leaveSheet,
+  PERSON_ANCHOR,
+  dotsFor,
+  requestSheet,
+  ROOMY,
+  showSheet,
+  type PersonClip,
+  type Sheet,
+} from '../art/person-sheet';
+import { createNameTag } from './name-tag';
+import { flyShot } from './shots';
+import { SWORD_ELEMENT, SwordFx } from './sword-fx';
+import { play } from '../lib/sound';
+import { PRESTIGE_WORLD_AURA, getHighestPrestigeTier } from '../art/prestige';
+import { heldFishY, nameplateAnchor, STATUS_GAP, trophyLabelY } from './nameplate-layout';
+import { onPrimaryPointerDown } from './farm-pointer';
 import {
   AdaptiveCrowdController,
   type AvatarLodTier,
@@ -48,6 +94,52 @@ import {
   type PeerPositionRef,
   type ViewportRect,
 } from './crowd-lod';
+
+/** The soles rest this far above the container's origin. */
+const SOLE_Y = -3;
+/** Everything a caught fish, a cast or a bite can ask the body to do. */
+export type FishingPhase =
+  'ready' | 'charge' | 'cast' | 'hold' | 'nibble' | 'bite' | 'strike' | 'fight' | 'reel' | 'land' | 'miss';
+const FISHING_CLIP: Record<FishingPhase, PersonClip> = {
+  ready: 'fish_ready',
+  // Drawing back is the start of the throw, held where the power bar is.
+  charge: 'fish_cast',
+  cast: 'fish_cast',
+  hold: 'fish_hold',
+  nibble: 'fish_nibble',
+  bite: 'fish_bite',
+  strike: 'fish_strike',
+  fight: 'fish_fight',
+  reel: 'fish_reel',
+  land: 'fish_land',
+  miss: 'fish_miss',
+};
+/** Pictures of the throw: fully drawn back, and letting go of the float. */
+const CAST_BACK = 5;
+const CAST_AWAY = 7;
+/** A quick blow of the chain, or the heavy one. */
+export type Blow = 'light' | 'heavy' | 'secret';
+const isSwordAct = (act: PersonAct): act is SwordAct => (SWORD_ACTS as readonly string[]).includes(act);
+/** Share of a punch that has to be seen before the next may start. */
+const BLOW_SEEN = 0.8;
+/** A chain goes on if the next press comes this soon after the guard is back. */
+const CHAIN_GRACE_MS = 300;
+/** Longest wait for a blow that is still being drawn. */
+const BLOW_WAIT_MS = 900;
+/** A guard raised by striking comes down by itself this long after the last blow. */
+const GUARD_LINGER_MS = 6000;
+/** Phases that last one pass and then settle into another. */
+const FISHING_NEXT: Partial<Record<FishingPhase, FishingPhase>> = {
+  cast: 'hold',
+  nibble: 'hold',
+  strike: 'fight',
+};
+/** Slower than this and the legs walk instead of run. */
+const RUN_FROM = 120;
+/** World pixels the head comes down when someone sits. */
+const HEAD_SINK: Partial<Record<PersonClip, number>> = { sit: 12, squat: 18, ground: 22 };
+/** Star size drawn at full texture scale; larger numbers make every worn sparkle smaller. */
+const STAR_SIZE = 7;
 
 /** Pre-baked tiny white textures tinted via Image.setTint so sparkles, halos & motes batch into 1 WebGL draw call. */
 function ensureSharedAvatarVfxTextures(scene: Phaser.Scene): boolean {
@@ -196,6 +288,16 @@ interface PlayerSnapshot {
   inputElapsedMs: number;
   speed?: number;
   emote: string;
+  /** Server-authoritative seated posture (Ctrl toggle); cleared as soon as the player walks. */
+  sitting?: boolean;
+  chair?: boolean;
+  stance?: boolean;
+  act?: string;
+  actSeq?: number;
+  /** Task 36 — server-authoritative soiled-pants flag; slows the walk to 70% until a bath. */
+  soiled?: boolean;
+  /** One of `BELLY`. */
+  belly?: number;
   connected: boolean;
   inEvent: boolean;
   isDrivingTractor?: boolean;
@@ -219,21 +321,77 @@ const EMOTE_ICON: Record<string, string> = {
   thumbs: '👍',
 };
 
+/** Task 39 — hard cap on skid decals per soiled episode: a short burst, never an endless trail. */
+export const MAX_SOILED_SKID_DECALS = 2;
+/** Task 46 — how long an emote bubble lingers before its fade-out dismissal. */
+export const EMOTE_LINGER_MS = 3500;
+
+/** Height of a vehicle's picture above the player's ground point, in world px. */
+const VEHICLE_Y = -17;
+
+/**
+ * Posture selector for the world sprite. A vehicle mount has its own seated composite, so `driving`
+ * opts out entirely; a boat passenger is always seated, and on land the Ctrl toggle decides.
+ */
+export function seatedPosture(opts: { sitting: boolean; driving: boolean; onboard: boolean }): boolean {
+  return !opts.driving && (opts.sitting || opts.onboard);
+}
+
+/** A soft shadow of a person, shown for the moment before the real one is drawn. */
+function ensureSilhouette(scene: Phaser.Scene): string {
+  const key = 'person:waiting';
+  if (scene.textures?.exists(key) || typeof document === 'undefined') return key;
+  const canvas = document.createElement('canvas');
+  canvas.width = 78;
+  canvas.height = 98;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = 'rgba(42, 36, 56, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(39, 35, 8.5, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect?.(29, 45, 20, 49, 8);
+    ctx.fill();
+  }
+  scene.textures?.addCanvas(key, canvas);
+  return key;
+}
+
 export class Avatar {
   container: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Sprite;
   shadow: Phaser.GameObjects.Image;
-  label: Phaser.GameObjects.Text;
-  status: Phaser.GameObjects.Text | null = null;
+  label: Phaser.GameObjects.Image;
+  status: Phaser.GameObjects.Image | null = null;
   bubble: Phaser.GameObjects.Container | null = null;
   bubbleTimer: Phaser.Time.TimerEvent | null = null;
   emote: Phaser.GameObjects.Text | null = null;
-  texKey = '';
+  /** Task 46 — auto-dismiss timer so an emote never floats over the avatar forever. */
+  emoteTimer: Phaser.Time.TimerEvent | null = null;
+  /** Task 46 — the dismissal fade-out (kept so a new emote can cancel it mid-fade). */
+  emoteFade: Phaser.Tweens.Tween | null = null;
+  /** Task 52 — last seen weapon-tucked state; transitions swap the atlas and restore the weapon. */
+  weaponsTuckedState = false;
+  /** The character the player made, or a steady stand-in until they do. */
+  person: PersonLook;
+  /** Sheet on the sprite now, and what it was chosen for. */
+  private sheet: Sheet | null = null;
+  private poseId = '';
+  private personId = '';
+  private shownAt = 0;
+  /** How far the paddle was in its stroke at the last look, 0 to 1. */
+  private strokeAt = 0;
   target = { x: 0, y: 0 };
   dir = 0;
   moving = false;
+  /** Seated posture: swaps the walk/idle frame for the `sit` pose in every direction. */
+  sitting = false;
+  /** Seated on furniture (upright chair pose) instead of squatting on the ground. */
+  chair = false;
   appearance: Appearance;
   baseSpriteY = 0;
+  feetOffset = 0;
   breathSeed = 0;
   dustTimer = 0;
   heldFishContainer: Phaser.GameObjects.Container | null = null;
@@ -244,14 +402,26 @@ export class Avatar {
   heldFishKey: string | null = null;
   heldFishTweens: Phaser.Tweens.Tween[] = [];
   facingDependentEffects: { obj: { x: number }; baseRelX: number }[] = [];
-  rodGlowContainer: Phaser.GameObjects.Container | null = null;
-  rodTweens: Phaser.Tweens.Tween[] = [];
-  swordGlowContainer: Phaser.GameObjects.Container | null = null;
-  swordTweens: Phaser.Tweens.Tween[] = [];
+  public isFishing = false;
+  /** What the hands are doing with the rod: cast sweep, hold, bite tug or reel pull. */
+  private fishingPhase: FishingPhase = 'ready';
+  private afterStrike: FishingPhase = 'fight';
+  /** How far the rod is drawn back for a throw, 0 to 1. */
+  private fishingPower = 0;
+  public heldFish: { speciesId: string; sizeCm: number } | null = null;
   backGlowContainer: Phaser.GameObjects.Container | null = null;
   backDecorContainer: Phaser.GameObjects.Container | null = null;
   backTweens: Phaser.Tweens.Tween[] = [];
-  facingDependentBackEffects: { obj: { x: number }; baseRelX: number }[] = [];
+  /** Effects placed in body space: one container behind the sprite, one in front of it. */
+  private fxBehind: Phaser.GameObjects.Container | null = null;
+  private fxFront: Phaser.GameObjects.Container | null = null;
+  private bodyFx: {
+    obj: { x: number; y: number };
+    at: (time: number) => BodyPoint;
+    front: boolean | null;
+  }[] = [];
+  /** Symmetric wing arcs that only make sense when both wings face the camera. */
+  private flatWingFx: Phaser.GameObjects.Graphics | null = null;
   private lodTier: AvatarLodTier = 'full';
   hasWings = false;
   wingTweens: Phaser.Tweens.Tween[] = [];
@@ -261,11 +431,19 @@ export class Avatar {
   profileNearWingSprite: Phaser.GameObjects.Image | null = null;
   profileFarWingSprite: Phaser.GameObjects.Image | null = null;
   private currentWingDir = -1;
+  flightHoverY = 0;
+  flightTilt = 0;
+  private flightSparkleTimer = 0;
+  private walkStepTimer = 0;
+  private stepFoot = false;
   boatSprite: Phaser.GameObjects.Image | null = null;
+  /** The near side of the hull, over the passenger's legs. */
+  private boatFront: Phaser.GameObjects.Image | null = null;
   private baseLabelY = 0;
   private boatSeatOffsetY = 0;
-  private steamboatLights: SteamboatLights | null = null;
-  private boatRowing: BoatRowingController | null = null;
+  /** How far the head comes down in the pose on screen; the tag above it follows. */
+  private sinkY = 0;
+  private boatLights: BoatLights | null = null;
   interpolation = new MovementInterpolation();
   private hasPushedRemoteSnapshot = false;
   private lastRemoteX = 0;
@@ -275,10 +453,14 @@ export class Avatar {
   private lastRemoteSimTime = -Infinity;
   private lastSkippedSimTime = -Infinity;
   private lastSkippedReceivedAt = 0;
-  private animationState = '';
   vehicle = '';
   vehicleSprite: Phaser.GameObjects.Image | null = null;
+  private vehicleFront: Phaser.GameObjects.Image | null = null;
+  /** The finely drawn vehicle its picture is set up for; null for the older ones. */
+  private rideShown: Ride | null = null;
   private ridingTwoWheeler = false;
+  /** Ground speed last reported by the server; decides between a walk and a run. */
+  speed: number = PLAYER_SPEED;
   private vehicleLights: VehicleLights | null = null;
   isDrivingTractor = false;
   tractorTier = 0;
@@ -287,6 +469,49 @@ export class Avatar {
   private wasDrivingTractor = false;
   private lastTractorFrameKey = '';
 
+  /** Combat stance (`X` toggle): weapon drawn → guard idle + combos enabled. */
+  combat = false;
+  /** Which blow of the chain comes next. */
+  private combo = new ComboChain(Number.POSITIVE_INFINITY);
+  /** A press after this starts the chain over. */
+  private chainUntil = 0;
+  /** The blow being struck, or null. */
+  private swordFx: SwordFx[] = [];
+  /** How dark it is, for effects that shine. */
+  private night = 0;
+  private action: {
+    act: PersonAct;
+    until: number;
+    /** From here the next blow of the chain, or a step, may take over; `free` is for a blow that starts from the guard. */
+    link: number;
+    free: number;
+    id: number;
+    seen: boolean;
+    /** Past `link`: only the way back to the guard is left. */
+    over: boolean;
+    /** Called once it is seen. */
+    then?: () => void;
+  } | null = null;
+  /** A blow asked for while the last one was still going; it follows on its own. */
+  private again: Blow | null = null;
+  private actionCount = 0;
+  /** Dancing until then (the dance emote). */
+  private danceUntil = 0;
+
+  /**
+   * Task 36 — ongoing crouched "đi vệ sinh tại chỗ" channel. Non-null while the 3.0s progress bar
+   * runs; finishing drops a pile, while moving/standing up mid-channel soils the pants.
+   */
+  poopChannel: { since: number; elapsed: number; duration: number } | null = null;
+  /** Task 36 — soiled pants: brown stain sprite + 30% speed debuff until a bath. */
+  soiled = false;
+  private soiledStain: Phaser.GameObjects.Image | null = null;
+  /** One of `BELLY`, and whether somebody else's is hard to stand next to. */
+  belly: number = BELLY.calm;
+  grossed = false;
+  private mood: BellyMood | null = null;
+  private poopBar: Phaser.GameObjects.Graphics | null = null;
+
   constructor(
     private scene: Phaser.Scene,
     public userId: string,
@@ -294,43 +519,35 @@ export class Avatar {
     appearance: Appearance,
     x: number,
     y: number,
-    isSelf: boolean,
+    private isSelf: boolean,
   ) {
     this.appearance = appearance;
+    this.isFishing = Boolean(appearance.isFishing);
+    this.heldFish = appearance.heldFish ?? null;
+    this.person = personOf(appearance.person, userId);
+    this.personId = personKey(this.person);
+    this.feetOffset = 2 * PERSON_ANCHOR;
     ensureSharedAvatarVfxTextures(scene);
     this.shadow = scene.add.image(0, 0, 'vfx:avatar_shadow');
-    this.texKey = ensureAvatarTexture(scene, appearance);
-    this.baseSpriteY = -AVATAR_FEET_OFFSET / 2 - 3;
-    this.baseLabelY = -AVATAR_FEET_OFFSET - 8;
+    this.baseSpriteY = -this.feetOffset / 2 - 3;
+    this.baseLabelY = nameplateAnchor().restLabelY;
     this.breathSeed = Math.random() * 100;
-    this.sprite = scene.add.sprite(0, this.baseSpriteY, this.texKey, 0);
+    this.sprite = scene.add.sprite(0, this.baseSpriteY, ensureSilhouette(scene));
     const safeName = sanitizeCanvasText(name, 32) || 'Cư dân';
-    this.label = scene.add
-      .text(0, this.baseLabelY, safeName, {
-        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-        fontSize: '11px',
-        fontStyle: '600',
-        color: isSelf ? '#fff7d6' : '#ffffff',
-        backgroundColor: isSelf ? 'rgba(75,63,143,0.92)' : 'rgba(42,36,56,0.72)',
-        padding: { x: 5, y: 2 },
-        resolution: 2,
-      })
-      .setOrigin(0.5, 1);
+    this.label = createNameTag(scene, safeName, isSelf ? 'self' : 'peer', this.baseLabelY);
+    // The cave is seen from further away than the town.
+    if (scene.scene.key === 'cave') this.label.setScale(this.label.scale * 1.5);
     this.container = scene.add.container(x, y, [this.shadow, this.sprite, this.label]);
     this.container.setSize(28, 56);
     this.container.setDepth(y);
     this.sprite.setInteractive({ useHandCursor: !isSelf, pixelPerfect: false });
     if (!isSelf) {
-      this.sprite.on('pointerdown', (pointer?: Phaser.Input.Pointer) => {
-        if (isRightClickPointer(pointer)) return;
-        useUi.getState().inspect(userId);
-      });
+      onPrimaryPointerDown(this.sprite, () => useUi.getState().inspect(userId));
     }
     this.target = { x, y };
     this.updateHeldFish();
-    this.updateEquippedRodEffect();
-    this.updateEquippedSwordEffect();
     this.updateEquippedBackEffect();
+    this.updateAnim(true);
   }
 
   pushRemoteSnapshot(x: number, y: number, dir: number, moving: boolean, time: number, receivedAt: number) {
@@ -373,6 +590,29 @@ export class Avatar {
     this.interpolation.push({ x, y, dir, moving, time }, receivedAt);
   }
 
+  /**
+   * Task 52 — true in every state where the avatar must present zero weapons: fishing (the rod
+   * owns both hands), boating, sitting (toilet visit or Ctrl-squat, which also covers the poop
+   * channel) and driving. Leaving any of them flips this back and the carried weapon returns.
+   */
+  private weaponsTucked(): boolean {
+    return Boolean(this.sitting || this.poopChannel || this.vehicle || this.boatSprite || this.isFishing);
+  }
+
+  /** Container-local Y of the crown of the head for the current renderer. */
+  private get headTopY() {
+    return nameplateAnchor().headTopY;
+  }
+
+  /** Nameplate Y with no trophy held, i.e. NAMEPLATE_GAP above the crown of the head. */
+  private restLabelY() {
+    return nameplateAnchor().restLabelY;
+  }
+
+  private placeLabel() {
+    this.label.setY(this.tagY);
+  }
+
   clearHeldFishEffects() {
     for (const t of this.heldFishTweens) {
       t.stop();
@@ -382,30 +622,6 @@ export class Avatar {
     this.facingDependentEffects = [];
     this.heldFishBackVfx = null;
     this.heldFishFrontVfx = null;
-  }
-
-  clearRodEffects() {
-    for (const t of this.rodTweens) {
-      t.stop();
-      t.remove();
-    }
-    this.rodTweens = [];
-    if (this.rodGlowContainer) {
-      this.rodGlowContainer.destroy();
-      this.rodGlowContainer = null;
-    }
-  }
-
-  clearSwordEffects() {
-    for (const t of this.swordTweens) {
-      t.stop();
-      t.remove();
-    }
-    this.swordTweens = [];
-    if (this.swordGlowContainer) {
-      this.swordGlowContainer.destroy();
-      this.swordGlowContainer = null;
-    }
   }
 
   clearBackEffects() {
@@ -419,7 +635,12 @@ export class Avatar {
       t.remove();
     }
     this.wingTweens = [];
-    this.facingDependentBackEffects = [];
+    this.bodyFx = [];
+    this.flatWingFx = null;
+    this.fxBehind?.destroy();
+    this.fxFront?.destroy();
+    this.fxBehind = null;
+    this.fxFront = null;
     this.hasWings = false;
     this.currentWingDir = -1;
     this.leftWingSprite = null;
@@ -428,9 +649,14 @@ export class Avatar {
     this.profileFarWingSprite = null;
     this.wingContainer = null;
     this.shadow?.setScale?.(1, 1);
-    this.shadow?.setAlpha?.(0.25);
+    this.shadow?.setAlpha?.(1);
     this.sprite.y = this.baseSpriteY;
     this.backDecorContainer = null;
+    this.sprite.setRotation?.(0);
+    this.flightHoverY = 0;
+    this.flightTilt = 0;
+    this.flightSparkleTimer = 0;
+    this.walkStepTimer = 0;
     if (this.backGlowContainer) {
       this.backGlowContainer.destroy();
       this.backGlowContainer = null;
@@ -458,11 +684,9 @@ export class Avatar {
       this.container.setVisible(false);
       this.vehicleLights?.hide();
       this.tractorHeadlight?.setVisible(false);
-      this.steamboatLights?.hide();
+      this.boatLights?.hide();
       pauseAll(this.wingTweens, true);
       pauseAll(this.backTweens, true);
-      pauseAll(this.rodTweens, true);
-      pauseAll(this.swordTweens, true);
       pauseAll(this.heldFishTweens, true);
       return;
     }
@@ -478,8 +702,6 @@ export class Avatar {
       this.heldFishFrontVfx?.setVisible(false);
       pauseAll(this.wingTweens, false);
       pauseAll(this.backTweens, true);
-      pauseAll(this.rodTweens, true);
-      pauseAll(this.swordTweens, true);
       pauseAll(this.heldFishTweens, true);
     } else {
       this.backDecorContainer?.setVisible(true);
@@ -487,30 +709,32 @@ export class Avatar {
       this.heldFishFrontVfx?.setVisible(true);
       pauseAll(this.wingTweens, false);
       pauseAll(this.backTweens, false);
-      pauseAll(this.rodTweens, false);
-      pauseAll(this.swordTweens, false);
       pauseAll(this.heldFishTweens, false);
     }
   }
 
   updateHeldFish() {
-    const held = this.appearance.heldFish;
-    const currentKey = held ? `${held.speciesId}:${held.sizeCm}` : null;
+    const held = this.heldFish || this.appearance.heldFish;
+    // The hand on a big fish is drawn, so a new skin tone redraws it.
+    const currentKey = held ? `${held.speciesId}:${held.sizeCm}:${this.person.colors.skin ?? ''}` : null;
     if (this.heldFishKey === currentKey) return;
     this.heldFishKey = currentKey;
 
     this.clearHeldFishEffects();
 
     if (!held) {
+      this.heldFish = null;
       if (this.heldFishContainer) {
         this.heldFishContainer.destroy();
         this.heldFishContainer = null;
         this.heldFishSprite = null;
       }
-      this.baseLabelY = -AVATAR_FEET_OFFSET - 8;
-      this.label.setY(this.baseLabelY + this.boatSeatOffsetY);
+      this.baseLabelY = this.restLabelY();
+      this.placeLabel();
+
       return;
     }
+    this.heldFish = held;
 
     const { speciesId, sizeCm } = held;
     const texKey = ensureFishTexture(this.scene, speciesId);
@@ -520,8 +744,6 @@ export class Avatar {
     // Display width: smoothly scaled based on sizeCm so small fish is ~32px and colossal whale is ~128px
     const targetW = Math.max(32, Math.min(128, Math.round(24 + Math.pow(sizeCm, 0.64) * 1.45)));
     const targetH = Math.round(targetW * aspect);
-
-    const isGiant = sizeCm > 120;
 
     if (!this.heldFishContainer) {
       this.heldFishContainer = this.scene.add.container(0, 0);
@@ -774,7 +996,7 @@ export class Avatar {
     const addSparkleStar = (relX: number, relY: number, color: number, size: number, delayMs: number) => {
       const initialX = this.dir === 1 ? -relX : relX;
       let spk: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
-      const baseScale = hasBatchedVfx ? size / 4.5 : 1;
+      const baseScale = hasBatchedVfx ? size / STAR_SIZE : 1;
       if (hasBatchedVfx) {
         const img = this.scene.add.image(initialX, relY, 'vfx:sparkle_star');
         img.setBlendMode(Phaser.BlendModes.ADD);
@@ -1057,23 +1279,34 @@ export class Avatar {
       }
     }
 
-    if (isGiant) {
-      // Hoisted proudly above the player's head
-      this.heldFishBaseY = -AVATAR_FEET_OFFSET - Math.max(12, Math.round(targetH * 0.45)) - 4;
-      this.heldFishContainer.setY(this.heldFishBaseY + this.boatSeatOffsetY);
-      // Place player name neatly above hoisted fish
-      const labelY = this.heldFishBaseY - targetH / 2 - 8;
-      this.baseLabelY = labelY;
-      this.label.setY(this.baseLabelY + this.boatSeatOffsetY);
-    } else {
-      // Held at chest level in front
-      this.heldFishBaseY = -22;
-      this.heldFishContainer.setY(this.heldFishBaseY + this.boatSeatOffsetY);
-      this.baseLabelY = -AVATAR_FEET_OFFSET - 8;
-      this.label.setY(this.baseLabelY + this.boatSeatOffsetY);
-    }
+    // Whatever the size, both hands hold it overhead, so it never hides who caught it.
+    this.applyOverheadTrophyPose(targetW, targetH);
 
     this.updateHeldFishFacing();
+  }
+
+  /**
+   * "Hai tay đưa lên cao, cá ở trên": the trophy pose used for every catch that is not carried on
+   * the shoulder. Task 56 — the avatar body itself swaps to the pack's authentic `emote` V-raise
+   * pose (see `updateTrophyPose`), so the fish is hoisted overhead by real pack pixel-arms instead
+   * of procedural stick quads. The nameplate then hangs above the fish (and its aura).
+   */
+  private applyOverheadTrophyPose(targetW: number, targetH: number) {
+    const baseY = heldFishY(this.person.build, targetH);
+    this.heldFishBaseY = baseY;
+    this.heldFishSprite?.setPosition(0, 0);
+    this.heldFishContainer?.setY(baseY + this.boatSeatOffsetY);
+    this.updateAnim(true);
+
+    this.baseLabelY = trophyLabelY(baseY, targetH);
+    this.placeLabel();
+  }
+
+  /** True while the avatar should hold the overhead trophy pose for a raised fish. */
+  private holdsOverheadTrophy(): boolean {
+    const held = this.heldFish ?? this.appearance.heldFish;
+    // Fishing owns the sprite before any fish does.
+    return Boolean(held && !this.isFishing && !this.appearance.isFishing);
   }
 
   updateHeldFishFacing() {
@@ -1086,8 +1319,7 @@ export class Avatar {
     }
 
     if (this.heldFishContainer) {
-      const isGiant = (this.appearance.heldFish?.sizeCm ?? 0) > 120;
-      if (this.dir === 3 && !isGiant) {
+      if (this.dir === 3) {
         this.container.sendToBack(this.heldFishContainer);
         this.container.sendToBack(this.shadow);
       } else {
@@ -1097,77 +1329,26 @@ export class Avatar {
     }
   }
 
-  updateEquippedRodEffect() {
-    this.clearRodEffects();
-    const rodId = this.appearance.rod;
-    if (!rodId || this.appearance.heldFish || this.appearance.isFishing) return;
-
-    let glowColor: number | null = null;
-    if (rodId === 'rod_eternal_cosmos') glowColor = 0xe879f9;
-    else if (rodId === 'rod_divine_radiance') glowColor = 0xfde68a;
-    else if (rodId === 'rod_golden_legend') glowColor = 0xf59e0b;
-    else if (rodId === 'rod_abyssal') glowColor = 0x8b5cf6;
-    else if (rodId === 'rod_pro_carbon') glowColor = 0xa855f7;
-    else if (rodId === 'rod_fiberglass') glowColor = 0x38bdf8;
-
-    if (glowColor === null) return;
-
-    this.rodGlowContainer = this.scene.add.container(0, this.boatSeatOffsetY);
-    this.container.add(this.rodGlowContainer);
-
-    // Rod tip sparkles on player's back (mirrors horizontally when facing left)
-    const tip = this.scene.add.graphics();
-    tip.x = this.dir === 1 ? -8 : 8;
-    tip.y = -AVATAR_FEET_OFFSET + 8;
-    tip.fillStyle(glowColor, 0.9);
-    tip.fillCircle(0, 0, 3);
-    tip.fillStyle(0xffffff, 1);
-    tip.fillCircle(0, 0, 1.2);
-    this.rodGlowContainer.add(tip);
-
-    const reducedMotion = useUi.getState().reducedMotion;
-    if (!reducedMotion) {
-      const tw = this.scene.tweens.add({
-        targets: tip,
-        scaleX: 1.5,
-        scaleY: 1.5,
-        alpha: 0.4,
-        yoyo: true,
-        repeat: -1,
-        duration: 700,
-        ease: 'Sine.easeInOut',
-      });
-      this.rodTweens.push(tw);
-    }
-  }
-
-  updateEquippedSwordEffect() {
-    this.clearSwordEffects();
+  /** Height of worn effects in the saddle. */
+  private riderFxY(): number {
+    return -24;
   }
 
   updateBackFacing() {
     const isLeft = this.dir === 1;
     const isRight = this.dir === 2;
 
-    if (this.rodGlowContainer && this.rodGlowContainer.list.length > 0) {
-      const tipObj = this.rodGlowContainer.list[0] as Phaser.GameObjects.Graphics;
-      tipObj.x = isLeft ? -8 : 8;
-    }
-
     if (!this.backGlowContainer) return;
     const def = vehicleById(this.vehicle);
-    const kind = def?.kind;
     const driving =
       Boolean(this.vehicle) && (this.scene.scene.key === 'town' || this.scene.scene.key === 'farm');
-    const riding = driving && (kind === 'bicycle' || kind === 'motorcycle');
+    const riding = driving && def?.mounting.hideAvatar === false;
 
     const relX = riding ? (isLeft ? 9 : isRight ? -9 : 0) : isLeft ? 10 : isRight ? -10 : 0;
-    const relY = riding ? -34 : this.sprite ? this.sprite.y + 4 : this.baseSpriteY + 4;
+    const relY = riding ? this.riderFxY() : this.sprite ? this.sprite.y + 4 : this.baseSpriteY + 4;
     this.backGlowContainer.setPosition(relX, relY);
 
-    for (const fx of this.facingDependentBackEffects) {
-      fx.obj.x = isLeft ? -fx.baseRelX : fx.baseRelX;
-    }
+    if (this.flatWingFx) this.flatWingFx.visible = !isLeft && !isRight;
 
     // Dynamic wing flap sprites and animations based on facing direction
     const rawBack = this.appearance.back;
@@ -1275,24 +1456,59 @@ export class Avatar {
 
     if (this.dir === 3) {
       this.container.bringToTop(this.backGlowContainer);
+    } else {
+      this.container.sendToBack(this.backGlowContainer);
+    }
+    if (this.fxBehind) this.container.sendToBack(this.fxBehind);
+    if (this.fxFront) this.container.bringToTop(this.fxFront);
+    this.container.sendToBack(this.shadow);
+    if (this.dir === 3 || this.fxFront) {
       if (this.status) this.container.bringToTop(this.status);
       if (this.bubble) this.container.bringToTop(this.bubble);
       if (this.emote) this.container.bringToTop(this.emote);
       this.container.bringToTop(this.label);
-    } else {
-      this.container.sendToBack(this.backGlowContainer);
-      this.container.sendToBack(this.shadow);
+    }
+    this.placeBodyFx();
+  }
+
+  /** Registers an effect at a body-space point; {@link placeBodyFx} owns its x/y from now on. */
+  private attachBodyFx(
+    obj: Phaser.GameObjects.Graphics | Phaser.GameObjects.Image,
+    at: (time: number) => BodyPoint,
+  ) {
+    this.fxBehind ??= this.scene.add.container(0, 0);
+    this.fxFront ??= this.scene.add.container(0, 0);
+    this.container.add(this.fxBehind);
+    this.container.add(this.fxFront);
+    this.bodyFx.push({ obj, at, front: null });
+  }
+
+  /** Projects every body-space effect for the current facing, in front of or behind the sprite. */
+  private placeBodyFx(time = 0) {
+    if (!this.fxBehind || !this.fxFront || !this.backGlowContainer) return;
+    const clock = useUi.getState().reducedMotion ? 0 : time;
+    for (const layer of [this.fxBehind, this.fxFront]) {
+      layer.setPosition?.(this.sprite.x, this.backGlowContainer.y);
+      layer.setRotation?.(this.sprite.rotation);
+      layer.setVisible?.(this.backGlowContainer.visible !== false);
+    }
+    for (const fx of this.bodyFx) {
+      const p = projectBodyPoint(fx.at(clock), this.dir);
+      fx.obj.x = p.x;
+      fx.obj.y = p.y;
+      const front = p.depth > 0;
+      if (front === fx.front) continue;
+      fx.front = front;
+      (front ? this.fxFront : this.fxBehind).add(fx.obj as unknown as Phaser.GameObjects.GameObject);
     }
   }
 
   updateEquippedBackEffect() {
     this.clearBackEffects();
     const rawBack = this.appearance.back;
-    const rawHat = this.appearance.hat;
-    const rawFace = this.appearance.face;
     const backKind = rawBack ? rawBack.split(':')[0] : null;
-    const hatKind = rawHat ? rawHat.split(':')[0] : null;
-    const faceKind = rawFace ? rawFace.split(':')[0] : null;
+    // Wings and an aura are worn in different places, so there may be both.
+    const auraKind = auraOf(this.appearance);
 
     const isWing =
       backKind === 'wings_angel' ||
@@ -1301,11 +1517,14 @@ export class Avatar {
       backKind === 'wings_demon';
     this.hasWings = Boolean(isWing);
 
-    const hasBackEffect = isWing || backKind === 'sparkle_aura' || backKind === 'magic_orb';
-    const hasHatEffect = hatKind === 'diamond_crown';
-    const hasFaceEffect = faceKind === 'starlight_pin';
+    const hasBackEffect = isWing || auraKind !== null;
+    // Any top-tier (Legendary/Defiant/Sovereign) piece the character wears radiates in the world:
+    // a crown, wings, an Abyssal rod, a Frost sword… The material palette follows the tier.
+    const charPrestigeTier = getHighestPrestigeTier(this.appearance);
+    const hasPrestigeAura = charPrestigeTier !== null;
+    const hasFaceEffect = Boolean(this.appearance.extras?.some((id) => id.startsWith('starlight_pin')));
 
-    if (!hasBackEffect && !hasHatEffect && !hasFaceEffect) return;
+    if (!hasBackEffect && !hasPrestigeAura && !hasFaceEffect) return;
 
     this.backGlowContainer = this.scene.add.container(0, 0);
     this.container.add(this.backGlowContainer);
@@ -1322,49 +1541,58 @@ export class Avatar {
 
     // Helper: Add shimmering diamond sparkle star using shared batched texture (1 WebGL draw call across all players)
     const addSparkleStar = (
-      parent: Phaser.GameObjects.Container,
-      relX: number,
-      relY: number,
+      at: BodyPoint | ((time: number) => BodyPoint),
       color: number,
       size: number,
       delayMs: number,
       duration = 650,
     ) => {
-      const targetParent =
-        parent === this.backGlowContainer && this.backDecorContainer ? this.backDecorContainer : parent;
-      const initialX = this.dir === 1 ? -relX : relX;
       let spk: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
       if (hasBatchedVfx) {
-        const img = this.scene.add.image(initialX, relY, 'vfx:sparkle_star');
-        img.setBlendMode(Phaser.BlendModes.ADD);
-        img.setTint(color);
-        img.setScale(size / 4.5);
-        spk = img;
+        spk = this.scene.add
+          .image(0, 0, 'vfx:sparkle_star')
+          .setTint(color)
+          .setScale(size / STAR_SIZE);
       } else {
         const g = this.scene.add.graphics();
-        g.x = initialX;
-        g.y = relY;
         g.setBlendMode(Phaser.BlendModes.ADD);
+
+        // Light ray flares
         g.lineStyle(1.6, color, 0.9);
         g.lineBetween(-size * 1.6, 0, size * 1.6, 0);
         g.lineBetween(0, -size * 1.6, 0, size * 1.6);
+
+        // Diamond core
         g.fillStyle(color, 1);
-        g.fillCircle(0, 0, Math.max(1, size * 0.55));
+        g.beginPath();
+        g.moveTo(0, -size);
+        g.lineTo(size * 0.35, -size * 0.35);
+        g.lineTo(size, 0);
+        g.lineTo(size * 0.35, size * 0.35);
+        g.lineTo(0, size);
+        g.lineTo(-size * 0.35, size * 0.35);
+        g.lineTo(-size, 0);
+        g.lineTo(-size * 0.35, -size * 0.35);
+        g.closePath();
+        g.fillPath();
+
+        // White hot center
+        g.fillStyle(0xffffff, 1);
+        g.fillCircle(0, 0, Math.max(1, size * 0.32));
         spk = g;
       }
 
-      targetParent.add(spk);
-      this.facingDependentBackEffects.push({ obj: spk, baseRelX: relX });
+      this.attachBodyFx(spk, typeof at === 'function' ? at : () => at);
 
       if (!reducedMotion) {
-        const baseScale = hasBatchedVfx ? size / 4.5 : 1;
+        const baseScale = hasBatchedVfx ? size / STAR_SIZE : 1;
         spk.setScale(0.25 * baseScale);
-        spk.setAlpha(0.2);
+        spk.setAlpha(0.1);
         const tw = this.scene.tweens.add({
           targets: spk,
           scaleX: 1.35 * baseScale,
           scaleY: 1.35 * baseScale,
-          alpha: 1,
+          alpha: 0.7,
           yoyo: true,
           repeat: -1,
           duration,
@@ -1376,7 +1604,12 @@ export class Avatar {
       return spk;
     };
 
-    // Helper: Rising ethereal energy motes using shared batched texture
+    /** `x` as seen from the front; wings sweep back, so in profile their tips trail the shoulders. */
+    const wingTip = (x: number, y: number): BodyPoint => ({ side: -x, front: -Math.abs(x) * 0.55, y });
+    /** Crown of the head measured from the effect layers' origin (4px under the sprite centre). */
+    const crownY = this.headTopY - this.baseSpriteY - 4;
+
+    // Helper: Rising ethereal energy motes / dust drifting upward into the sky
     const addAscendingMotes = (
       parent: Phaser.GameObjects.Container,
       colors: number[],
@@ -1393,8 +1626,7 @@ export class Avatar {
         let p: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
         if (hasBatchedVfx) {
           const img = this.scene.add.image(startX, startY, 'vfx:glow_mote');
-          img.setBlendMode(Phaser.BlendModes.ADD);
-          img.setTint(c);
+          img.setTint(c).setAlpha(0.6);
           p = img;
         } else {
           const g = this.scene.add.graphics();
@@ -1430,20 +1662,20 @@ export class Avatar {
       // 🪽 Angel Wings: Pure sparkling celestial diamond flares & ascending gold dust motes
       addAscendingMotes(this.backGlowContainer, [0xfde047, 0xffffff, 0xfef08a], 6, 24, 30);
 
-      addSparkleStar(this.backGlowContainer, -26, -14, 0xffffff, 4.8, 0);
-      addSparkleStar(this.backGlowContainer, 26, -14, 0xffffff, 4.8, 200);
-      addSparkleStar(this.backGlowContainer, -28, 4, 0xfde047, 4.2, 400);
-      addSparkleStar(this.backGlowContainer, 28, 4, 0xfde047, 4.2, 600);
-      addSparkleStar(this.backGlowContainer, -18, 18, 0xffffff, 3.5, 800);
-      addSparkleStar(this.backGlowContainer, 18, 18, 0xffffff, 3.5, 1000);
+      addSparkleStar(wingTip(-26, -14), 0xffffff, 4.8, 0);
+      addSparkleStar(wingTip(26, -14), 0xffffff, 4.8, 200);
+      addSparkleStar(wingTip(-28, 4), 0xfde047, 4.2, 400);
+      addSparkleStar(wingTip(28, 4), 0xfde047, 4.2, 600);
+      addSparkleStar(wingTip(-18, 18), 0xffffff, 3.5, 800);
+      addSparkleStar(wingTip(18, 18), 0xffffff, 3.5, 1000);
     } else if (backKind === 'wings_fairy') {
       // 🧚 Fairy Wings: Pure sparkling pastel stars & floating fairy dust motes
       addAscendingMotes(this.backGlowContainer, [0x67e8f9, 0xf472b6, 0xfef08a, 0xa7f3d0], 8, 24, 28);
 
-      addSparkleStar(this.backGlowContainer, -24, -12, 0x67e8f9, 4.4, 0);
-      addSparkleStar(this.backGlowContainer, 24, -12, 0xf472b6, 4.4, 250);
-      addSparkleStar(this.backGlowContainer, -22, 14, 0xfef08a, 3.8, 500);
-      addSparkleStar(this.backGlowContainer, 22, 14, 0xa7f3d0, 3.8, 750);
+      addSparkleStar(wingTip(-24, -12), 0x67e8f9, 4.4, 0);
+      addSparkleStar(wingTip(24, -12), 0xf472b6, 4.4, 250);
+      addSparkleStar(wingTip(-22, 14), 0xfef08a, 3.8, 500);
+      addSparkleStar(wingTip(22, 14), 0xa7f3d0, 3.8, 750);
     } else if (backKind === 'wings_cyber') {
       // ⚡ Cyber Wings: Crackling high-voltage digital arc sparks & neon cyber glints
       const sparks = this.scene.add.graphics();
@@ -1455,6 +1687,7 @@ export class Avatar {
       sparks.lineBetween(-20, 12, -28, 18);
       sparks.lineBetween(20, 12, 28, 18);
       this.backGlowContainer.add(sparks);
+      this.flatWingFx = sparks;
 
       if (!reducedMotion) {
         this.backTweens.push(
@@ -1471,126 +1704,628 @@ export class Avatar {
 
       addAscendingMotes(this.backGlowContainer, [0x22d3ee, 0xf97316, 0xffffff], 6, 22, 26);
 
-      addSparkleStar(this.backGlowContainer, -26, -10, 0x22d3ee, 4.5, 0, 350);
-      addSparkleStar(this.backGlowContainer, 26, -10, 0x22d3ee, 4.5, 150, 350);
-      addSparkleStar(this.backGlowContainer, -22, 16, 0xf97316, 4.0, 300, 350);
-      addSparkleStar(this.backGlowContainer, 22, 16, 0xf97316, 4.0, 450, 350);
+      addSparkleStar(wingTip(-26, -10), 0x22d3ee, 4.5, 0, 350);
+      addSparkleStar(wingTip(26, -10), 0x22d3ee, 4.5, 150, 350);
+      addSparkleStar(wingTip(-22, 16), 0xf97316, 4.0, 300, 350);
+      addSparkleStar(wingTip(22, 16), 0xf97316, 4.0, 450, 350);
     } else if (backKind === 'wings_demon') {
       // 🦇 Demon Wings: Pure hellfire rising embers & dark void diamond stars
       addAscendingMotes(this.backGlowContainer, [0xfb923c, 0xef4444, 0xc084fc, 0xf43f5e], 8, 26, 32);
 
-      addSparkleStar(this.backGlowContainer, -26, -14, 0xc084fc, 4.6, 0);
-      addSparkleStar(this.backGlowContainer, 26, -14, 0xc084fc, 4.6, 200);
-      addSparkleStar(this.backGlowContainer, -28, 8, 0xef4444, 4.2, 400);
-      addSparkleStar(this.backGlowContainer, 28, 8, 0xef4444, 4.2, 600);
-    } else if (backKind === 'sparkle_aura') {
+      addSparkleStar(wingTip(-26, -14), 0xc084fc, 4.6, 0);
+      addSparkleStar(wingTip(26, -14), 0xc084fc, 4.6, 200);
+      addSparkleStar(wingTip(-28, 8), 0xef4444, 4.2, 400);
+      addSparkleStar(wingTip(28, 8), 0xef4444, 4.2, 600);
+    }
+    if (auraKind === 'sparkle_aura') {
       // ✨ Sparkle Aura: Pure twinkling stars cluster & drifting starlight dust
       addAscendingMotes(this.backGlowContainer, [0xffffff, 0xfde047, 0x38bdf8], 6, 22, 28);
 
-      const starOffsets = [
-        { x: -16, y: -22, c: 0xffffff, s: 4.8, d: 0 },
-        { x: 18, y: -20, c: 0xfde047, s: 4.5, d: 220 },
-        { x: -22, y: -6, c: 0x38bdf8, s: 4.2, d: 440 },
-        { x: 22, y: -4, c: 0xf472b6, s: 4.2, d: 660 },
-        { x: -14, y: 14, c: 0xfef08a, s: 3.8, d: 880 },
-        { x: 14, y: 16, c: 0xffffff, s: 3.8, d: 1100 },
+      // Six stars circling the body, so they pass behind the back and in front of the chest.
+      const stars = [
+        { y: -20, c: 0xffffff, s: 4.8 },
+        { y: -4, c: 0xfde047, s: 4.5 },
+        { y: 12, c: 0x38bdf8, s: 4.2 },
+        { y: -14, c: 0xf472b6, s: 4.2 },
+        { y: 2, c: 0xfef08a, s: 3.8 },
+        { y: 16, c: 0xffffff, s: 3.8 },
       ];
-      for (const st of starOffsets) {
-        addSparkleStar(this.backGlowContainer, st.x, st.y, st.c, st.s, st.d, 650);
+      stars.forEach((st, i) => {
+        const angle = (i / stars.length) * Math.PI * 2 + 0.5;
+        addSparkleStar((t) => ringPoint(23, angle + t * 0.0005, st.y), st.c, st.s, i * 220, 650);
+      });
+    } else if (auraKind === 'snowfall') {
+      // A small cloud of one's own, and what falls out of it.
+      const cloud = this.scene.add.graphics();
+      for (const [x, y, w, h, c] of [
+        [0, 1, 34, 11, 0x9fb6cf],
+        [-9, -2, 17, 11, 0xdbe7f3],
+        [8, -3, 20, 13, 0xeef5fc],
+        [0, -5, 16, 12, 0xffffff],
+      ] as const)
+        cloud.fillStyle(c, 0.94).fillEllipse(x, y, w, h);
+      // Off to one side and a little behind: right above the head it passes for a cook's hat.
+      cloud.setScale(0.8);
+      this.attachBodyFx(cloud, (t) => ({ side: 19 + Math.sin(t * 0.0009) * 2, front: -9, y: crownY }));
+      for (let i = 0; i < (reducedMotion ? 4 : 11); i++) {
+        const flake = this.scene.add.graphics();
+        flake.fillStyle(0xffffff, 0.95).fillRect(-1, -1, i % 3 ? 2 : 3, i % 3 ? 2 : 3);
+        const from = (i * 0.381) % 1;
+        this.attachBodyFx(flake, (t) => {
+          const fall = reducedMotion ? from : (t * 0.00028 + from) % 1;
+          return {
+            side: ((i * 37) % 30) - 15 + Math.sin(t * 0.002 + i * 2) * 3,
+            front: ((i * 23) % 22) - 11,
+            y: crownY - 10 + fall * (40 - crownY),
+          };
+        });
       }
-    } else if (backKind === 'magic_orb') {
-      // 🔮 Magic Orb: Hovering luminescent crystal node & bioluminescent fireflies
-      const orbGroup = this.scene.add.container(-14, -14);
-      this.backGlowContainer.add(orbGroup);
-      this.facingDependentBackEffects.push({ obj: orbGroup, baseRelX: -14 });
+    } else if (auraKind === 'magic_orb') {
+      // 🔮 Magic Orb: hovers behind the right shoulder; fireflies circle the whole body.
+      const orb = this.scene.add.image(0, 0, ensureOrbTexture(this.scene)).setScale(1 / ORB_TEXTURE_SCALE);
+      this.attachBodyFx(orb, (t) => ({ side: 19, front: -13, y: -16 + Math.sin(t * 0.0026) * 2.5 }));
+      const firefly = ensureFireflyTexture(this.scene);
+      for (let i = 0; i < 4; i++) {
+        const fly = this.scene.add.image(0, 0, firefly);
+        const angle = (i / 4) * Math.PI * 2 + 0.7;
+        const height = [-22, -2, 10, -12][i]!;
+        this.attachBodyFx(fly, (t) =>
+          ringPoint(21, angle + t * 0.0009, height + Math.sin(t * 0.002 + i * 1.7) * 3),
+        );
+      }
+    }
 
-      addSparkleStar(orbGroup, 0, 0, 0xc084fc, 4.5, 0, 700);
-
-      if (!reducedMotion) {
+    // --- PRESTIGE AURA: top-tier equipment radiates its material palette in the world ---
+    if (charPrestigeTier) {
+      const aura = PRESTIGE_WORLD_AURA[charPrestigeTier];
+      // Layered breathing halo in the material's colours, painted additively over the crown.
+      aura.halo.forEach((color, i) => {
+        const [w, h] = [(36 - i * 8) / 64, (20 - i * 5) / 64];
+        const ring = this.scene.add
+          .image(0, 0, 'vfx:aura_glow')
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setTint(color)
+          .setAlpha(0.1)
+          .setScale(w, h);
+        this.attachBodyFx(ring, () => ({ side: 0, front: 0, y: crownY - 2 }));
+        if (reducedMotion) return;
         this.backTweens.push(
           this.scene.tweens.add({
-            targets: orbGroup,
-            y: -19,
-            duration: 1200,
+            targets: ring,
+            alpha: { from: 0.04, to: 0.13 },
+            scaleX: { from: w * 0.94, to: w * 1.07 },
+            scaleY: { from: h * 0.94, to: h * 1.07 },
             yoyo: true,
             repeat: -1,
+            duration: 1500 + i * 340,
+            delay: i * 190,
             ease: 'Sine.easeInOut',
           }),
         );
-      }
+      });
 
-      // Bioluminescent fireflies
-      for (let i = 0; i < 4; i++) {
-        const ff = this.scene.add.graphics();
-        ff.setBlendMode(Phaser.BlendModes.ADD);
-        ff.fillStyle(0xbef264, 0.95);
-        ff.fillCircle(0, 0, 2.2);
-        ff.fillStyle(0xffffff, 1);
-        ff.fillCircle(0, 0, 1);
-        const ang = (i / 4) * Math.PI * 2;
-        const fx = Math.cos(ang) * 16;
-        const fy = Math.sin(ang) * 16;
-        ff.x = fx;
-        ff.y = fy;
-        orbGroup.add(ff);
-
-        if (!reducedMotion) {
-          this.backTweens.push(
-            this.scene.tweens.add({
-              targets: ff,
-              x: Math.cos(ang + Math.PI * 0.5) * 18,
-              y: Math.sin(ang + Math.PI * 0.5) * 18,
-              yoyo: true,
-              repeat: -1,
-              duration: 900 + i * 200,
-              ease: 'Sine.easeInOut',
-            }),
-          );
-        }
+      // Diamond sparkles circling the crown: three for Legendary/Defiant, five from Sovereign up.
+      const count = charPrestigeTier === 'legendary' || charPrestigeTier === 'defiant' ? 3 : 5;
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2;
+        addSparkleStar(
+          (t) => ringPoint(15, angle + t * 0.0006, crownY + (i % 2 ? -1 : -6)),
+          aura.sparks[i % aura.sparks.length]!,
+          Math.max(2.6, 5.2 - i * 0.5),
+          i * 260,
+          720 + i * 90,
+        );
       }
     }
 
-    // --- HAT ACCESSORY: Diamond Crown Flare (anchored relative to backGlowContainer at y ≈ -24) ---
-    if (hasHatEffect) {
-      const crownY = -27;
-      addSparkleStar(this.backGlowContainer, 0, crownY, 0x67e8f9, 4.8, 0, 800);
-      addSparkleStar(this.backGlowContainer, -8, crownY + 4, 0xffffff, 3.5, 300, 700);
-      addSparkleStar(this.backGlowContainer, 8, crownY + 4, 0xffffff, 3.5, 600, 700);
-    }
-
-    // --- FACE ACCESSORY: Starlight Pin Twinkle (anchored near temple) ---
     if (hasFaceEffect) {
-      const pinX = 7;
-      const pinY = -12;
-      addSparkleStar(this.backGlowContainer, pinX, pinY, 0xfde047, 3.4, 150, 750);
+      // Pinned in the hair above the left eye, so it hides when that side faces away.
+      addSparkleStar({ side: -7, front: 6, y: crownY + 9 }, 0xfde047, 3.6, 150, 750);
     }
 
     this.updateBackFacing();
   }
 
+  private spawnFlightSparkle() {
+    if (!this.scene?.sys || !this.scene?.sys.displayList || !this.scene.scene?.isActive?.()) return;
+    if (typeof this.scene.add?.graphics !== 'function' || !this.scene.tweens?.add) return;
+
+    const rawBack = this.appearance.back;
+    const backKind = rawBack ? rawBack.split(':')[0] : 'wings_fairy';
+
+    let color = 0x67e8f9;
+    if (backKind === 'wings_angel') {
+      color = Math.random() < 0.5 ? 0xfde047 : 0xffffff;
+    } else if (backKind === 'wings_fairy') {
+      const palette = [0x67e8f9, 0xf472b6, 0xfef08a, 0xa7f3d0];
+      color = palette[Math.floor(Math.random() * palette.length)]!;
+    } else if (backKind === 'wings_cyber') {
+      color = Math.random() < 0.5 ? 0x22d3ee : 0xf97316;
+    } else if (backKind === 'wings_demon') {
+      color = Math.random() < 0.5 ? 0xef4444 : 0xc084fc;
+    }
+
+    const spreadX = Math.random() * 10 - 5;
+    let spawnX = this.container.x + spreadX;
+    let spawnY = this.container.y + this.flightHoverY - 4;
+    if (this.dir === 1) spawnX += 10;
+    else if (this.dir === 2) spawnX -= 10;
+    else if (this.dir === 0) spawnY -= 8;
+    else if (this.dir === 3) spawnY += 8;
+
+    const sparkle = this.scene.add.graphics();
+    sparkle.setBlendMode?.(Phaser.BlendModes.ADD);
+    sparkle.fillStyle(color, 0.85);
+    sparkle.fillRect(-1.5, -1.5, 3, 3);
+    sparkle.fillStyle(0xffffff, 0.95);
+    sparkle.fillRect(-0.75, -0.75, 1.5, 1.5);
+    sparkle.setPosition(spawnX, spawnY);
+    sparkle.setDepth?.((this.container?.depth ?? 0) - 1);
+
+    this.scene.tweens.add({
+      targets: sparkle,
+      scaleX: 1.6,
+      scaleY: 1.6,
+      alpha: 0,
+      y: spawnY + (this.dir === 3 ? 10 : -4),
+      duration: 320,
+      ease: 'Quad.easeOut',
+      onComplete: () => sparkle.destroy(),
+    });
+  }
+
   setAppearance(a: Appearance) {
-    this.appearance = a;
+    // The picture of a vehicle is fetched before anybody gets on, or the first ride would start on thin air.
+    if (a.vehicle && a.vehicle !== this.appearance.vehicle && rideOf(a.vehicle))
+      void rideSheet(a.vehicle).catch(() => undefined);
+    if (a.sword !== this.appearance.sword) this.blowsAskedAt = 0;
+    const wasFishing = this.isFishing;
+    if (a.isFishing !== undefined) {
+      this.isFishing = Boolean(a.isFishing);
+    }
+    if (wasFishing && !this.isFishing) {
+      this.fishingPhase = 'ready';
+      this.fishingPower = 0;
+    }
+    // Draw the throw and the fight while the angler still stands waiting, so none of them comes late.
+    if (!wasFishing && this.isFishing)
+      for (const clip of new Set(Object.values(FISHING_CLIP))) this.sheetFor(clip, this.propsFor(false), 4);
+    if (a.heldFish !== undefined) {
+      this.heldFish = a.heldFish;
+    }
+    this.appearance = {
+      ...a,
+      isFishing: this.isFishing,
+      heldFish: this.heldFish,
+    };
+    this.person = personOf(this.appearance.person, this.userId);
+    this.personId = personKey(this.person);
     this.updateHeldFish();
-    this.updateEquippedRodEffect();
-    this.updateEquippedSwordEffect();
     this.updateEquippedBackEffect();
-    const key = ensureAvatarTexture(this.scene, a);
     this.updateHeldFishFacing();
     this.updateBackFacing();
-    if (key === this.texKey) return;
-    this.texKey = key;
-    this.sprite.setTexture(key, this.dir * 3);
     this.updateAnim(true);
   }
 
   setFacing(d: number) {
-    this.animationState = '';
     this.dir = d;
     this.moving = false;
-    this.sprite.stop();
-    this.sprite.setFrame(d * 3);
-    this.updateHeldFishFacing();
-    this.updateBackFacing();
+    this.updateAnim(true);
+  }
+
+  /** Sits down or stands up; `chair` decides between a seat and the ground. */
+  setSitting(sitting: boolean) {
+    if (this.sitting === sitting) return;
+    this.sitting = sitting;
+    this.updateAnim(true);
+  }
+
+  /** True while the crouched on-the-spot defecation channel is running. */
+  get isPooping(): boolean {
+    return this.poopChannel !== null;
+  }
+
+  /**
+   * Starts the crouched channel (`setSitting` reads the squat pose). Returns false while mounted,
+   * fishing or already busy — the caller must not arm a second timer.
+   */
+  beginPoopChannel(): boolean {
+    if (this.poopChannel || this.vehicle || this.isFishing) return false;
+    this.poopChannel = { since: performance.now(), elapsed: 0, duration: SPOT_POOP_CHANNEL_MS };
+    this.setSitting(true);
+    // Task 59 — when the channel starts while already seated (e.g. Ctrl-squat first), setSitting
+    // no-ops; force the pose refresh so the street squat replaces the chair column instantly.
+    this.updateAnim(true);
+    return true;
+  }
+
+  /**
+   * Advances the channel; reports `completed` once the full 1.5s has elapsed. By the clock, not by adding up frames:
+   * a frame that began long before the key was pressed would count as squatting, and the room would not believe it.
+   */
+  advancePoopChannel(): 'active' | 'completed' {
+    if (!this.poopChannel) return 'active';
+    this.poopChannel.elapsed = performance.now() - this.poopChannel.since;
+    return this.poopChannel.elapsed >= this.poopChannel.duration ? 'completed' : 'active';
+  }
+
+  /** Takes up the pose for what the body is on now. */
+  refreshPose(): void {
+    this.updateAnim(true);
+  }
+
+  /** Ends the channel and stands back up (completion or interruption both call this). */
+  endPoopChannel(): void {
+    if (!this.poopChannel) return;
+    this.poopChannel = null;
+    this.poopBar?.setVisible(false);
+    this.poopBar?.clear();
+    this.setSitting(false);
+  }
+
+  /**
+   * Soiled-pants visual: a brown stain worn on the hips, plus a one-off flush and the shame emote.
+   * The 30% speed debuff itself is applied by `PlayerLayer` (and the authoritative room).
+   */
+  setSoiled(soiled: boolean): void {
+    if (this.soiled === soiled) return;
+    this.soiled = soiled;
+    if (soiled) {
+      this.ensureSoiledStain();
+      this.showEmote('shock');
+      this.sprite.setTint?.(0xd9a066);
+      this.scene.time.delayedCall(700, () => {
+        if (this.sprite.active) this.sprite.clearTint?.();
+      });
+    } else {
+      this.soiledStain?.setVisible(false);
+      if (this.sprite.active) this.sprite.clearTint?.();
+    }
+  }
+
+  private ensureSoiledStain(): void {
+    const tex = ensureSoiledStainTexture(this.scene);
+    if (!this.soiledStain) {
+      this.soiledStain = this.scene.add.image(0, this.baseSpriteY + 24, tex).setOrigin(0.5, 0.5);
+      // Index 2 sits right after the shadow (0) and the body sprite (1).
+      this.container.addAt(this.soiledStain, 2);
+    }
+    this.soiledStain.setTexture(tex).setVisible(true).setAlpha(0.92);
+  }
+
+  /** Pulls the face that goes with the belly. */
+  private updateMood(time: number): void {
+    const mood =
+      this.belly === BELLY.urgent
+        ? 'urgent'
+        : this.belly === BELLY.stinky
+          ? 'stinky'
+          : this.grossed
+            ? 'grossed'
+            : null;
+    if (!mood && !this.mood) return;
+    this.mood ??= new BellyMood(this.scene, this.container);
+    this.mood.show(mood, time);
+    const y = this.tagY - STATUS_GAP * (this.status ? 2 : 1);
+    const feet = this.sinkY + this.boatSeatOffsetY;
+    this.mood.update(time, y, feet, useUi.getState().reducedMotion, this.bubble !== null);
+  }
+
+  /** Keeps the channel bar and the pants stain glued to the body in every facing. */
+  private updatePoopPresentation(time: number): void {
+    if (this.poopChannel) {
+      const width = 30;
+      const height = 4;
+      if (!this.poopBar) {
+        this.poopBar = this.scene.add.graphics();
+        this.container.add(this.poopBar);
+      }
+      const progress = poopChannelProgress(this.poopChannel.elapsed, this.poopChannel.duration);
+      const y = this.tagY + 9;
+      this.poopBar.setPosition(-width / 2, y).setVisible(true);
+      this.poopBar.clear();
+      this.poopBar.fillStyle(0x1e293b, 0.85).fillRoundedRect(0, 0, width, height, 2);
+      this.poopBar.fillStyle(0xc98a3a, 1).fillRoundedRect(1, 1, (width - 2) * progress, height - 2, 1);
+      this.poopBar.lineStyle(1, 0xfff7d6, 0.85).strokeRoundedRect(0.5, 0.5, width - 1, height - 1, 2);
+      // Straining jitter; on land only, so boat/vehicle positioning stays untouched.
+      if (!this.vehicle) this.sprite.setX(Math.sin(time * 0.045) * 1.2);
+    } else if (!this.vehicle && this.belly === BELLY.urgent && !useUi.getState().reducedMotion) {
+      this.sprite.setX(Math.sin(time * 0.05) * 0.9);
+    } else if (!this.vehicle && this.sprite.x !== 0) {
+      this.sprite.setX(0);
+    }
+    if (this.soiled && this.soiledStain) {
+      // On the seat of the pants: not to be seen from the front.
+      const side = this.dir === 1 ? 3 : this.dir === 2 ? -3 : 0;
+      this.soiledStain.setVisible(this.dir !== 0).setScale(side ? 0.55 : 1, 1);
+      this.soiledStain.setPosition(side, this.baseSpriteY + 24 + this.sinkY + this.boatSeatOffsetY);
+    }
+  }
+
+  /**
+   * Task 67b — the avatar is riding something with its own seated/driving composite (rowboat
+   * floor seat, motorcycle, bicycle). Every combat input is soft-ignored while this is true:
+   * no drawn stance, no auto-draw, no un-seat, no texture swap.
+   */
+  isRiding(): boolean {
+    return Boolean(this.boatSprite || this.vehicle);
+  }
+
+  /** Draws or sheathes the weapon. Driven by the UI store so the key and the HUD toggle agree. */
+  setCombat(on: boolean) {
+    // Task 67b — a ride (rowboat floor seat, motorcycle, bicycle ...) owns the sprite: combat
+    // input is soft-ignored (never un-seats, never swaps the texture). Sheathing (on=false) is
+    // always allowed so a carried stance can never leak onto the ride.
+    if (on && this.isRiding()) return;
+    if (this.combat === on) return;
+    this.combat = on;
+    this.action = null;
+    this.again = null;
+    this.combo.reset();
+    // Draw the blows right after the stance itself, so the first one lands without a wait.
+    if (on) this.drawBlows(4);
+    this.updateAnim(true);
+  }
+
+  private drawBlows(urgent: number) {
+    const guard = this.guardClip();
+    const { all } = this.moves();
+    // Ahead of time, a small device only gets what the first press needs.
+    const clips =
+      urgent > AHEAD_OF_TIME && !ROOMY
+        ? ([guard, all[0]!] as const)
+        : ([guard, all[0]!, `${guard}_run`, ...all.slice(1), `${guard}_walk`] as const);
+    for (const clip of clips) this.sheetFor(clip, this.propsFor(true), urgent);
+  }
+
+  /** The player's own blows are drawn while nothing is going on, so the very first press already strikes. */
+  private readyBlows(time: number) {
+    if (!this.isSelf || this.combat || time < this.blowsAskedAt) return;
+    if (this.isRiding() || this.isFishing || !this.sheet) return;
+    // Asking again keeps them from being forgotten.
+    this.blowsAskedAt = time + 3000;
+    this.drawBlows(AHEAD_OF_TIME + 1);
+  }
+
+  private blowsAskedAt = 0;
+
+  private guardClip(): SwordGuard | 'fists' {
+    return swordStyle(this.appearance.sword)?.guard ?? 'fists';
+  }
+
+  /** True while a blow is being struck: the feet stay planted. */
+  get striking(): boolean {
+    return this.action !== null && !this.action.over;
+  }
+
+  /** Blows for what is in hand: some that chain, a heavy one, and what only the rarest swords teach. */
+  private moves(): { chain: readonly PersonAct[]; heavy: PersonAct; all: readonly PersonAct[] } {
+    const style = swordStyle(this.appearance.sword);
+    const chain: readonly PersonAct[] = style?.chain ?? ['jab', 'cross', 'hook'];
+    const heavy: PersonAct = style?.heavy ?? 'smash';
+    // The order they are drawn in: a chain must never wait for its next blow.
+    return { chain, heavy, all: [...chain, heavy, ...(style?.secret ? [style.secret.act] : [])] };
+  }
+
+  /** The next blow of the chain. Returns it, so the room can be told; null when it has to wait. */
+  attack(now: number): PersonAct | null {
+    // Only a raised stance strikes, so a stray click can never throw a punch.
+    if (!this.combat || this.weaponsTucked() || this.mustWait('light', now)) return null;
+    if (now > this.chainUntil) this.combo.reset();
+    const { chain } = this.moves();
+    const act = chain[this.combo.push(now, chain.length)]!;
+    this.strike(act, now, true);
+    return act;
+  }
+
+  /** The heavy blow, on the same terms. */
+  weaponSkill(now: number): PersonAct | null {
+    if (!this.combat || this.weaponsTucked() || this.mustWait('heavy', now)) return null;
+    this.combo.reset();
+    const act = this.moves().heavy;
+    this.strike(act, now, true);
+    return act;
+  }
+
+  /**
+   * The movement that goes with an art of the martial hall. The room has already decided on it, so it neither waits nor
+   * needs a guard to be up.
+   */
+  follow(blow: 'light' | 'heavy', now: number, towards: number): void {
+    if (this.weaponsTucked()) return;
+    if (!this.combat) this.setCombat(true);
+    this.dir = towards;
+    if (now > this.chainUntil || blow === 'heavy') this.combo.reset();
+    const { chain, heavy } = this.moves();
+    this.strike(blow === 'heavy' ? heavy : chain[this.combo.push(now, chain.length)]!, now);
+  }
+
+  /** The secret technique of the sword in hand, if it has one. */
+  secretBlow(now: number): PersonAct | null {
+    const act = swordStyle(this.appearance.sword)?.secret?.act;
+    if (!act || !this.combat || this.weaponsTucked() || this.mustWait('secret', now)) return null;
+    this.combo.reset();
+    this.strike(act, now, true);
+    return act;
+  }
+
+  /** A press in the middle of a blow is kept for when it is over, so quick fingers never cut a swing short. */
+  private mustWait(blow: Blow, now: number): boolean {
+    const wait = this.action !== null && now < this.opens(blow);
+    this.again = wait ? blow : null;
+    return wait;
+  }
+
+  /** When `blow` may start: the chain goes on from where the last one stopped, everything else from near the guard. */
+  private opens(blow: Blow): number {
+    if (!this.action) return 0;
+    return blow === 'light' && this.combo.next > 0 ? this.action.link : this.action.free;
+  }
+
+  /** Runs `then` when the blow just begun is first seen: now, or when its pictures are ready. */
+  onceSeen(then: () => void): void {
+    if (this.action?.seen) then();
+    else if (this.action) this.action.then = then;
+  }
+
+  /** A blow is aimed as it starts; pressing again halfway does not turn it. */
+  mayTurn(blow: Blow, now: number): boolean {
+    return !this.striking || now >= this.opens(blow);
+  }
+
+  /** Leaves a blow unfinished, to leap away. */
+  breakOff(): void {
+    this.again = null;
+    if (!this.striking) return;
+    this.action = null;
+    this.combo.reset();
+    this.dropFx();
+    this.updateAnim(true);
+  }
+
+  /** Ends what the last blow left in the air, but for what stays about its master. */
+  private dropFx(all = false): void {
+    for (const fx of this.swordFx) if (all || !fx.lasting) fx.destroy();
+    this.swordFx = all ? [] : this.swordFx.filter((fx) => fx.lasting);
+  }
+
+  /** The blow that is due now: one kept from an earlier press, or the chain going on while the key is held. */
+  dueBlow(now: number, held: boolean): Blow | null {
+    const blow = this.again ?? (held ? 'light' : null);
+    return blow && now >= this.opens(blow) ? blow : null;
+  }
+
+  /** Shows a blow, the player's own or one the room reports. */
+  strike(act: PersonAct, now: number, own = false) {
+    // It counts from when it is first seen; one that is still being drawn is given up after a while.
+    // A secret technique is worth waiting for.
+    const late = now + (CLIP_SHEETS[act].seconds > 1.5 ? 4000 : 1.5 * BLOW_WAIT_MS);
+    this.action = {
+      act,
+      until: late,
+      link: late,
+      free: late,
+      id: ++this.actionCount,
+      seen: false,
+      over: false,
+    };
+    this.chainUntil = late;
+    this.updateAnim(true);
+    this.blowSeen(now);
+    if (own) play(act === 'hook' || act === 'smash' ? 'cave_hit' : 'cave_swing');
+  }
+
+  private blowSeen(now: number) {
+    const blow = this.action;
+    if (!blow || blow.seen || this.sheet?.clip !== blow.act) return;
+    const long = CLIP_SHEETS[blow.act].seconds * 1000;
+    const link = isSwordAct(blow.act) ? BLOWS[blow.act].link * 1000 : long * BLOW_SEEN;
+    Object.assign(blow, {
+      seen: true,
+      until: now + long,
+      link: now + link,
+      free: now + (isSwordAct(blow.act) ? (link + long) / 2 : link),
+    });
+    this.chainUntil = now + long + CHAIN_GRACE_MS;
+    blow.then?.();
+    this.letFly(blow.act, blow.id);
+    const element = SWORD_ELEMENT[normalizeSwordId(this.appearance.sword)];
+    if (!element || !isSwordAct(blow.act) || !this.sheet || this.lodTier === 'offscreen') return;
+    this.dropFx(blow.act === 'khi5');
+    const fx = new SwordFx(
+      this.scene,
+      element,
+      blow.act,
+      {
+        tips: this.sheet.tips[this.dir] ?? [],
+        roots: this.sheet.roots[this.dir] ?? [],
+        long,
+        at: BLOWS[blow.act].at,
+        link: link / long,
+        other: { tips: this.sheet.offTips[this.dir] ?? [], roots: this.sheet.offRoots[this.dir] ?? [] },
+      },
+      now,
+      this.dir,
+      () => ({
+        anchor: { x: this.container.x + this.sprite.x, y: this.container.y + this.sprite.y },
+        feet: { x: this.container.x, y: this.container.y },
+      }),
+      this.night,
+    );
+    this.swordFx.push(fx);
+  }
+
+  /** Arrows and bolts of light. In the cave the room says where they go, since there they hurt. */
+  private letFly(act: PersonAct, id: number): void {
+    const weapon = normalizeSwordId(this.appearance.sword);
+    const hit = this.appearance.sword ? swordHit(weapon, act) : null;
+    if (!hit?.flies || this.scene.scene.key === 'cave' || this.lodTier === 'offscreen') return;
+    const dir = this.dir;
+    this.scene.time.delayedCall(hit.lands[0]!, () => {
+      if (this.action?.id !== id || !this.container.active) return;
+      flyShot(this.scene, {
+        weapon,
+        x: this.container.x,
+        y: this.container.y,
+        angle: facingAngle(dir),
+        speed: hit.flies!,
+        far: hit.reach * 0.7,
+        heavy: hit.kind === 'heavy',
+      });
+    });
+  }
+
+  setFishingPhase(phase: FishingPhase, force = false) {
+    if (!force && this.fishingPhase === phase) return;
+    // Setting the hook is over in a blink; winding in waits for it.
+    if (!force && this.fishingPhase === 'strike' && (phase === 'reel' || phase === 'fight')) {
+      this.afterStrike = phase;
+      return;
+    }
+    this.fishingPhase = phase;
+    this.afterStrike = 'fight';
+    if (phase === 'ready') this.fishingPower = 0;
+    if (this.isFishing) this.updateAnim(true);
+  }
+
+  /** Draws the rod back as far as the throw has power, 0 to 1. */
+  setFishingPower(power: number) {
+    this.fishingPower = Math.max(0, Math.min(1, power));
+    this.setFishingPhase('charge');
+    this.updateAnim();
+  }
+
+  /** The catch or the loss is still being acted out. */
+  get finishesCast(): boolean {
+    return this.isFishing && (this.fishingPhase === 'land' || this.fishingPhase === 'miss');
+  }
+
+  /** Already getting ready for the next throw. */
+  get startsCast(): boolean {
+    return this.isFishing && ['ready', 'charge', 'cast'].includes(this.fishingPhase);
+  }
+
+  /** Picture the rod is held at while it is drawn back, which is also where the throw goes on from. */
+  private get castStart(): number {
+    const held = this.isFishing && (this.fishingPhase === 'charge' || this.fishingPhase === 'cast');
+    return held ? Math.round(this.fishingPower * CAST_BACK) : 0;
+  }
+
+  /** Where the line leaves the drawn rod, in world pixels; null while no rod is on screen. */
+  fishingTip() {
+    const tips = this.sheet?.tips[this.dir];
+    if (!this.isFishing || !tips?.length) return null;
+    const { count } = CLIP_SHEETS[this.sheet!.clip];
+    const picture = Number(this.sprite.frame.name) % count;
+    const tip = tips[picture];
+    if (!tip) return null;
+    const c = Math.cos(this.sprite.rotation);
+    const s = Math.sin(this.sprite.rotation);
+    return {
+      casting: this.fishingPhase === 'cast' && !(this.sheet!.clip === 'fish_cast' && picture >= CAST_AWAY),
+      x: this.container.x + this.sprite.x + tip.x * c - tip.y * s,
+      y: this.container.y + this.sprite.y + tip.x * s + tip.y * c,
+    };
   }
 
   setStatus(text: string) {
@@ -1598,16 +2333,7 @@ export class Avatar {
     this.status = null;
     const safe = sanitizeCanvasText(text, 64);
     if (!safe) return;
-    this.status = this.scene.add
-      .text(0, -AVATAR_FEET_OFFSET - 26 + this.boatSeatOffsetY, safe, {
-        fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-        fontSize: '10px',
-        color: '#2a2438',
-        backgroundColor: 'rgba(255,255,255,0.85)',
-        padding: { x: 4, y: 1 },
-        resolution: 2,
-      })
-      .setOrigin(0.5, 1);
+    this.status = createNameTag(this.scene, safe, 'status', this.tagY - STATUS_GAP);
     this.container.add(this.status);
   }
 
@@ -1633,7 +2359,7 @@ export class Avatar {
     g.fillStyle(0xffffff, 1).fillRoundedRect(-w / 2, -h - 6, w, h, 7);
     g.fillStyle(0xffffff, 1).fillTriangle(-5, -7, 5, -7, 0, -1);
     t.setPosition(0, -11);
-    const offset = (this.status ? -AVATAR_FEET_OFFSET - 44 : -AVATAR_FEET_OFFSET - 26) + this.boatSeatOffsetY;
+    const offset = this.tagY - STATUS_GAP * (this.status ? 2 : 1);
     this.bubble = this.scene.add.container(0, offset, [g, t]);
     this.container.add(this.bubble);
     this.bubbleTimer = this.scene.time.delayedCall(Math.min(8000, 3000 + text.length * 60), () => {
@@ -1643,18 +2369,25 @@ export class Avatar {
   }
 
   showEmote(emote: string) {
+    // Task 46 — cancel any pending dismissal or fade from the previous emote first, so a fresh
+    // burst always starts from the bouncing opaque icon instead of a half-faded corpse.
+    this.emoteTimer?.remove();
+    this.emoteTimer = null;
+    this.emoteFade?.remove();
+    this.emoteFade = null;
     this.emote?.destroy();
     this.emote = null;
     if (!emote) return;
+    if (emote === 'dance') this.danceUntil = this.scene.time.now + EMOTE_LINGER_MS;
     this.emote = this.scene.add
-      .text(14, -AVATAR_FEET_OFFSET + 4 + this.boatSeatOffsetY, EMOTE_ICON[emote] ?? '', {
+      .text(14, this.tagY + 10, EMOTE_ICON[emote] ?? '', {
         fontSize: '20px',
         resolution: 2,
       })
       .setOrigin(0.5);
     this.container.add(this.emote);
     if (!useUi.getState().reducedMotion) {
-      this.scene.tweens.add({
+      this.emoteFade = this.scene.tweens.add({
         targets: this.emote,
         y: this.emote.y - 10,
         duration: 400,
@@ -1663,106 +2396,263 @@ export class Avatar {
         ease: 'Sine.easeInOut',
       });
     }
+    // Task 46 — the panic/shock emote used to live forever: nothing ever removed `this.emote`.
+    // Auto-dismiss after a short linger with a fade-out.
+    this.emoteTimer = this.scene.time.delayedCall(EMOTE_LINGER_MS, () => this.dismissEmote());
+  }
+
+  /** Task 46 — fades the current emote out (respecting reduced motion) and frees it. */
+  private dismissEmote() {
+    const art = this.emote;
+    this.emote = null;
+    this.emoteTimer = null;
+    this.emoteFade = null;
+    if (!art) return;
+    if (useUi.getState().reducedMotion) {
+      art.destroy();
+      return;
+    }
+    this.scene.tweens.add({
+      targets: art,
+      alpha: 0,
+      duration: 260,
+      onComplete: () => art.destroy(),
+    });
+  }
+
+  /** What the player carries in this moment: the rod in hand, or sword and rod on the back, sword drawn or not. */
+  private propsFor(drawn: boolean): PersonProp[] {
+    const { sword, rod } = this.appearance;
+    if (this.isFishing) return [{ kind: 'rod', id: rod ?? 'rod_twig', held: true }];
+    if (this.weaponsTucked()) return [];
+    return [
+      ...(sword ? [{ kind: 'sword' as const, id: sword, held: drawn }] : []),
+      ...(rod ? [{ kind: 'rod' as const, id: rod, held: false }] : []),
+    ];
+  }
+
+  /** Hands in the lap or on the rod hold no fish. */
+  private showsFish(): boolean {
+    return !this.sitting && !this.isFishing && (!this.boatSprite || this.standsAboard());
+  }
+
+  /** Aboard, people get up to fish and to show off a catch, and sit down again to row. */
+  private standsAboard(): boolean {
+    return this.isFishing || (this.holdsOverheadTrophy() && !this.moving);
+  }
+
+  /** The one place that decides which clip the body plays. */
+  private wantedPose(): { clip: PersonClip; props: PersonProp[]; rate: number } {
+    const now = this.scene.time.now;
+    const pose = (clip: PersonClip, props = this.propsFor(false), rate = 1) => ({ clip, props, rate });
+    if (this.vehicle) return pose('ride', []);
+    if (this.isDrivingTractor) return pose('sit', []);
+    if (this.isFishing)
+      return pose(FISHING_CLIP[this.fishingPhase], undefined, this.fishingPhase === 'charge' ? 0 : 1);
+    if (this.action) return pose(this.action.act, this.propsFor(true));
+    const onWater = this.scene.scene.key === 'ocean' || Boolean(this.boatSprite);
+    if (seatedPosture({ sitting: this.sitting, driving: false, onboard: onWater && !this.standsAboard() })) {
+      if (!onWater) return pose(this.chair ? 'sit' : this.poopChannel ? 'squat' : 'ground', []);
+      if (!isPaddled(this.appearance.boat)) return pose('steer', []);
+      return pose('row', [{ kind: 'paddle', id: '', held: true }], this.moving ? 1 : 0);
+    }
+    if (this.moving) {
+      // Wings carry the body, so the legs hang still.
+      if (this.hasWings && !useUi.getState().reducedMotion)
+        return this.holdsOverheadTrophy()
+          ? pose('lift')
+          : this.combat
+            ? pose(this.guardClip(), this.propsFor(true))
+            : pose('idle');
+      const gait = this.speed >= RUN_FROM ? 'run' : 'walk';
+      const lift = this.holdsOverheadTrophy();
+      const guarded = this.combat && !lift;
+      return pose(
+        lift ? `lift_${gait}` : guarded ? `${this.guardClip()}_${gait}` : gait,
+        this.propsFor(guarded),
+        gait === 'run' ? this.speed / PLAYER_SPEED : 1.25,
+      );
+    }
+    if (this.holdsOverheadTrophy()) return pose('lift');
+    if (this.combat) return pose(this.guardClip(), this.propsFor(true));
+    if (now < this.danceUntil) return pose('cheer');
+    if (this.bubble) return pose('talk');
+    return pose('idle');
+  }
+
+  private dots(clip: PersonClip): number {
+    return dotsFor(clip, this.scene.cameras?.main?.zoom ?? 1);
+  }
+
+  private sheetFor(clip: PersonClip, props: PersonProp[], urgent: number): Sheet {
+    return requestSheet(this.person, clip, [...props, ...wornProps(this.appearance)], {
+      res: this.dots(clip),
+      urgent: this.isSelf ? urgent - 1 : urgent,
+    });
   }
 
   updateAnim(force = false) {
-    const state = `${this.texKey}:${this.dir}:${this.moving}`;
-    if (!force && this.animationState === state) return;
-    this.animationState = state;
-    const key = `${this.texKey}:walk${this.dir}`;
-    if (this.moving && this.scene.scene.key !== 'ocean') {
-      if (force || this.sprite.anims.currentAnim?.key !== key || !this.sprite.anims.isPlaying)
-        this.sprite.play(key, true);
-    } else {
-      this.sprite.stop();
-      this.sprite.setFrame(this.dir * 3);
-    }
+    const { clip, props, rate } = this.wantedPose();
+    const step = this.isFishing ? `${this.fishingPhase}${this.castStart}` : (this.action?.id ?? 0);
+    const id = `${this.personId}|${clip}|${propKey([...props, ...wornProps(this.appearance)])}|${this.dir}|${step}|${this.dots(clip)}`;
+    if (id !== this.poseId) {
+      const sheet = this.sheetFor(clip, props, 3);
+      if (sheet.ready) {
+        this.poseId = id;
+        this.show(sheet, rate);
+      } else if (this.sheet) {
+        // Still being drawn: keep the last pose, but at least look the right way.
+        const waiting = `${this.sheet.key}:${this.dir}`;
+        if (this.sprite.anims.currentAnim?.key !== waiting) this.play(waiting, true);
+      }
+    } else if (this.sprite.anims) this.sprite.anims.timeScale = rate;
+    if (!force) return;
     this.updateHeldFishFacing();
     this.updateBackFacing();
+  }
+
+  private show(sheet: Sheet, rate: number) {
+    const old = this.sheet;
+    if (old !== sheet) {
+      showSheet(this.scene, sheet);
+      this.sheet = sheet;
+      this.sprite.setScale((this.ridingTwoWheeler ? RIDER_SCALE : 1) / sheet.res);
+      this.sinkTo(HEAD_SINK[sheet.clip] ?? 0);
+      if (this.wasDrivingTractor) this.hideBelowCab();
+      if (old) leaveSheet(this.scene, old.key);
+    }
+    // Turning round mid-stride keeps the stride; a new blow starts from the top.
+    const start = this.castStart;
+    const { count, seconds, loop } = CLIP_SHEETS[sheet.clip];
+    this.shownAt = this.scene.time.now - (start / count) * seconds * 1000;
+    this.play(`${sheet.key}:${this.dir}`, old === sheet && loop, start);
+    this.sprite.anims.timeScale = useUi.getState().reducedMotion && !this.moving && !this.action ? 0 : rate;
+    this.updateHeldFishFacing();
+    this.updateBackFacing();
+  }
+
+  /** The tractor's cab hides everything below the chest. */
+  private hideBelowCab() {
+    if (!this.sheet) return;
+    const { frame } = CLIP_SHEETS[this.sheet.clip];
+    const { res, cell } = this.sheet;
+    this.sprite.setCrop(0, 0, cell.w * res, (frame.ground - PERSON_ANCHOR + 17 - cell.y) * res);
+  }
+
+  private play(key: string, keepStep: boolean, start = 0) {
+    const at = keepStep ? (this.sprite.anims.currentFrame?.index ?? 1) - 1 : start;
+    this.sprite.play({ key, startFrame: at });
+  }
+
+  /** Bottom edge of the name tag. */
+  private get tagY(): number {
+    const rest = this.sinkY ? this.restLabelY() : this.baseLabelY;
+    return rest + this.boatSeatOffsetY + this.sinkY;
+  }
+
+  private sinkTo(offsetY: number) {
+    const delta = offsetY - this.sinkY;
+    if (!delta) return;
+    this.sinkY = offsetY;
+    this.label.setY(this.tagY);
+    for (const over of [this.status, this.bubble, this.emote]) over?.setY(over.y + delta);
   }
 
   private setBoatSeatOffset(offsetY: number) {
     const delta = offsetY - this.boatSeatOffsetY;
     if (delta === 0) return;
     this.boatSeatOffsetY = offsetY;
-    this.label.setY(this.baseLabelY + offsetY);
-    this.status?.setY(this.status.y + delta);
-    this.bubble?.setY(this.bubble.y + delta);
-    this.emote?.setY(this.emote.y + delta);
-    this.heldFishContainer?.setY(this.heldFishContainer.y + delta);
-    this.rodGlowContainer?.setY(this.rodGlowContainer.y + delta);
-    this.swordGlowContainer?.setY(this.swordGlowContainer.y + delta);
+    this.label.setY(this.tagY);
+    if (this.status) {
+      if (this.status.setY) this.status.setY(this.status.y + delta);
+      else this.status.y += delta;
+    }
+    if (this.bubble) {
+      if (this.bubble.setY) this.bubble.setY(this.bubble.y + delta);
+      else this.bubble.y += delta;
+    }
+    if (this.emote) {
+      if (this.emote.setY) this.emote.setY(this.emote.y + delta);
+      else this.emote.y += delta;
+    }
+    if (this.heldFishContainer) {
+      if (this.heldFishContainer.setY) this.heldFishContainer.setY(this.heldFishContainer.y + delta);
+      else this.heldFishContainer.y += delta;
+    }
+    if (this.backGlowContainer) {
+      if (this.backGlowContainer.setY) this.backGlowContainer.setY(this.backGlowContainer.y + delta);
+      else this.backGlowContainer.y += delta;
+    }
   }
 
-  updateBoat(time: number, dtMs = 16, frameCtx?: AvatarFrameContext) {
+  updateBoat(time: number, frameCtx?: AvatarFrameContext) {
     if (this.scene.scene.key !== 'ocean') {
-      this.setBoatSeatOffset(0);
-      this.steamboatLights?.hide();
-      this.boatRowing?.hide();
-      if (this.boatSprite) {
-        this.boatSprite.destroy();
+      if (
+        this.boatSprite ||
+        this.boatSeatOffsetY !== 0 ||
+        this.sprite.rotation !== 0 ||
+        this.sprite.x !== 0
+      ) {
+        this.setBoatSeatOffset(0);
+        this.boatLights?.hide();
+        this.boatSprite?.destroy();
         this.boatSprite = null;
+        this.boatFront?.destroy();
+        this.boatFront = null;
         this.shadow.setVisible(true);
+        this.sprite.setPosition(0, this.baseSpriteY);
+        this.sprite.setRotation(0);
+        if (this.backGlowContainer) {
+          this.backGlowContainer.setRotation?.(0);
+          this.updateBackFacing();
+        }
       }
       return;
     }
 
     this.shadow.setVisible(false);
-    const boatId = normalizeBoatId(this.appearance.boat) ?? 'boat_coracle';
+    const boatId = boatModel(this.appearance.boat);
     const dir = (this.dir >= 0 && this.dir <= 3 ? this.dir : 0) as 0 | 1 | 2 | 3;
-    const tex = ensureBoatTexture(this.scene, boatId, dir);
-    const boatScale = boatWorldScaleFor(boatId);
-    const seatY = boatPassengerCenterY(boatId);
-    this.setBoatSeatOffset(seatY - this.baseSpriteY);
+    this.setBoatSeatOffset(boatSeatY(boatId));
 
-    if (!this.boatSprite) {
-      this.boatSprite = this.scene.add
-        .image(0, BOAT_SPRITE_Y, tex)
-        .setOrigin(0.5, BOAT_SPRITE_ORIGIN_Y)
-        .setScale(boatScale);
-      this.container.add(this.boatSprite);
-      this.container.sendToBack(this.boatSprite);
-    } else if (this.boatSprite.texture.key !== tex) {
-      this.boatSprite.setTexture(tex);
+    // The boat lies under the passenger, and the side nearer to us over their legs.
+    const { originX, originY, scale } = boatFrame(boatId);
+    this.boatSprite ??= this.scene.add.image(0, 0, ensureBoatTexture(this.scene, boatId, dir));
+    this.boatFront ??= this.scene.add.image(0, 0, ensureBoatTexture(this.scene, boatId, dir, true));
+    if (this.boatSprite.parentContainer !== this.container) {
+      this.container.addAt(this.boatSprite, 0);
+      this.container.addAt(this.boatFront, this.container.getIndex(this.sprite) + 1);
     }
-    if (this.boatSprite.scaleX !== boatScale || this.boatSprite.scaleY !== boatScale) {
-      this.boatSprite.setScale(boatScale);
+    for (const [part, front] of [
+      [this.boatSprite, false],
+      [this.boatFront, true],
+    ] as const) {
+      const tex = ensureBoatTexture(this.scene, boatId, dir, front);
+      if (part.texture.key !== tex) part.setTexture(tex);
+      part.setOrigin(originX, originY).setScale(scale);
     }
 
     const windKmh = frameCtx ? frameCtx.windSpeedKmh : useUi.getState().weather.windSpeedKmh;
     const reduced = frameCtx ? frameCtx.reducedMotion : useUi.getState().reducedMotion;
-    const pose = boatPose(
-      time,
-      this.container.x,
-      this.container.y,
-      boatId,
-      dir,
-      this.moving,
-      windKmh,
-      reduced,
-    );
-    this.boatSprite.setY(BOAT_SPRITE_Y + pose.heave).setRotation(pose.roll);
-    if (boatId === 'boat_trawler' && this.lodTier === 'full') {
-      this.steamboatLights ??= new SteamboatLights(this.scene);
-      this.steamboatLights.update(
-        true,
-        this.container.x,
-        this.container.y,
-        dir,
-        seatY,
-        pose.heave,
-        pose.roll,
-        time,
-      );
-    } else {
-      this.steamboatLights?.hide();
-    }
-    // Center the passenger on the deck and rotate them with the hull; labels stay level.
-    this.sprite.setPosition(-Math.sin(pose.roll) * seatY, Math.cos(pose.roll) * seatY + pose.heave);
+    const { x, y } = this.container;
+    const pose = boatPose(time, x, y, boatId, dir, this.moving, windKmh, reduced);
+    this.boatSprite.setY(pose.heave).setRotation(pose.roll);
+    this.boatFront.setY(pose.heave).setRotation(pose.roll);
+    if (this.lodTier === 'full') {
+      this.boatLights ??= new BoatLights(this.scene);
+      this.boatLights.update(boatId, x, y, dir, pose.heave, pose.roll, time);
+    } else this.boatLights?.hide();
+    // The passenger sways with the hull; labels stay level.
+    const seat = this.baseSpriteY + boatSeatY(boatId);
+    this.sprite.setPosition(-Math.sin(pose.roll) * seat, Math.cos(pose.roll) * seat + pose.heave);
     this.sprite.setRotation(pose.roll);
 
-    this.boatRowing ??= new BoatRowingController(this.scene, this);
-    this.boatRowing.update(time, dtMs, this.moving, dir, boatId, seatY, pose);
+    if (this.moving && isPaddled(boatId) && !reduced && !this.standsAboard()) {
+      // By the arms themselves, which stand still whenever the boat does.
+      const stroke = this.sprite.anims.getProgress();
+      if (catchesWater(this.strokeAt, stroke)) splashPaddle(this.scene, x, y, dir, this.lodTier !== 'full');
+      this.strokeAt = stroke;
+    }
   }
 
   update(dtMs: number, time: number, frameCtx?: AvatarFrameContext) {
@@ -1778,6 +2668,33 @@ export class Avatar {
           })();
     const inFarmScene = this.scene.scene.key === 'farm' || this.scene.scene.key === 'farm_valley';
     const drivingTractor = Boolean(this.isDrivingTractor) && inFarmScene;
+    // Combat one-shots self-terminate and hand the sprite back to the walk/idle/guard state.
+    this.night = lampBrightness;
+    this.readyBlows(time);
+    this.blowSeen(time);
+    if (this.swordFx.length) this.swordFx = this.swordFx.filter((fx) => fx.update(time));
+    if (this.action) {
+      this.action.over = time >= this.action.link;
+      // Walking off cuts the way back to the guard short.
+      if (time >= this.action.until || (this.action.over && this.moving)) this.action = null;
+    }
+    const next = this.isFishing ? FISHING_NEXT[this.fishingPhase] : undefined;
+    if (
+      next &&
+      this.sheet?.clip === FISHING_CLIP[this.fishingPhase] &&
+      time - this.shownAt >= CLIP_SHEETS[this.sheet.clip].seconds * 1000
+    )
+      this.setFishingPhase(this.fishingPhase === 'strike' ? this.afterStrike : next, true);
+    // Task 52 — entering or leaving a weapon-free state (mount/dismount, stand up, hop off the
+    // boat) swaps the atlas immediately, so the weapon reappears the frame it is legal again.
+    const tucked = this.weaponsTucked();
+    if (tucked !== this.weaponsTuckedState) {
+      this.weaponsTuckedState = tucked;
+      this.updateAnim(true);
+    }
+    this.updateAnim();
+    this.updatePoopPresentation(time);
+    this.updateMood(time);
     const driving =
       !drivingTractor && Boolean(this.vehicle) && (this.scene.scene.key === 'town' || inFarmScene);
     if (driving && !this.vehicleLights && !isLite) this.vehicleLights = new VehicleLights(this.scene);
@@ -1793,24 +2710,26 @@ export class Avatar {
       );
     }
     const def = this.vehicle ? vehicleById(this.vehicle) : undefined;
-    const kind = def?.kind;
-    const riding = driving && (kind === 'bicycle' || kind === 'motorcycle');
+    const riding = driving && def?.mounting.hideAvatar === false;
     if (riding !== this.ridingTwoWheeler) {
       this.ridingTwoWheeler = riding;
-      this.sprite.setCrop();
+      if (this.sheet) this.sprite.setScale((riding ? RIDER_SCALE : 1) / this.sheet.res);
       this.updateBackFacing();
+      if (!riding) {
+        this.sprite.setPosition(0, this.baseSpriteY);
+        this.container.sendToBack(this.shadow);
+      }
     }
     if (drivingTractor !== this.wasDrivingTractor) {
       this.wasDrivingTractor = drivingTractor;
       this.sprite.setCrop();
       this.sprite.setPosition(0, this.baseSpriteY);
-      this.label.setY(this.baseLabelY + this.boatSeatOffsetY);
+      this.label.setY(this.tagY);
     }
 
-    this.sprite.setVisible(!driving);
-    this.heldFishContainer?.setVisible(!driving && !drivingTractor);
-    this.rodGlowContainer?.setVisible(!isLite && !driving && !drivingTractor);
-    this.swordGlowContainer?.setVisible(!isLite && !driving && !drivingTractor);
+    this.sprite.setVisible(!driving || riding);
+    if (this.shadow) this.shadow.y = !driving && !drivingTractor ? SOLE_Y : 0;
+    this.heldFishContainer?.setVisible(!driving && !drivingTractor && this.showsFish());
     this.backGlowContainer?.setVisible((!driving && !drivingTractor) || riding);
 
     if (drivingTractor) {
@@ -1836,10 +2755,8 @@ export class Avatar {
         // Position seated player avatar cleanly inside open tractor cab!
         const bounce = !reduced && step % 2 === 1 ? -1 : 0;
         const seatX = dir === 1 ? 11 : dir === 2 ? -11 : 0;
-        const seatY = (dir === 0 ? -31 : -32) + bounce;
-        this.sprite.stop();
-        this.sprite.setFrame(dir * 3);
-        this.sprite.setCrop(0, 0, AV_FRAME_W, 33);
+        const seatY = -48 + bounce;
+        this.hideBelowCab();
         this.sprite.setPosition(seatX, seatY);
         this.label.setY(this.baseLabelY - 12);
         if (this.tractorSprite) {
@@ -1878,23 +2795,36 @@ export class Avatar {
 
     if (driving) {
       const frame = this.moving && !reduced ? 1 + (Math.floor(time / 140) % 3) : 0;
-      const key = riding
-        ? ensureRiddenVehicleTexture(this.scene, this.appearance, this.vehicle, this.dir as Dir, frame)
-        : ensureVehicleTexture(this.scene, this.vehicle, this.dir, frame);
+      const key = ensureVehicleTexture(this.scene, this.vehicle, this.dir, frame);
       if (!this.vehicleSprite) {
-        this.vehicleSprite = this.scene.add.image(0, -14, key);
+        this.vehicleSprite = this.scene.add.image(0, VEHICLE_Y, key);
         this.container.addAt(this.vehicleSprite, 1);
       }
       if (this.vehicleSprite.texture?.key !== key) this.vehicleSprite.setTexture(key);
+      const ride = rideOf(this.vehicle);
+      if (ride !== this.rideShown) {
+        this.rideShown = ride;
+        this.vehicleSprite.setScale(ride ? 1 / RIDE_DOTS : 1).setY(ride ? -ride.ground : VEHICLE_Y);
+      }
       if (this.vehicleSprite.visible !== true) this.vehicleSprite.setVisible(true);
-      // contactY=37 (61 in the composite) is aligned with the player ground point.
-      this.vehicleSprite.y = riding ? -29 : -17;
+      if (ride?.seat) {
+        // What lies before the rider goes over their legs.
+        const front = ensureRideTexture(this.scene, this.vehicle, this.dir, frame, true);
+        if (!this.vehicleFront) {
+          this.vehicleFront = this.scene.add.image(0, 0, front).setScale(1 / RIDE_DOTS);
+          this.container.add(this.vehicleFront);
+        }
+        if (this.vehicleFront.texture?.key !== front) this.vehicleFront.setTexture(front);
+        this.vehicleFront.setY(-ride.ground).setVisible(true);
+        this.container.moveAbove(this.vehicleFront, this.sprite);
+      } else this.vehicleFront?.setVisible(false);
     } else if (this.vehicleSprite?.visible) {
       this.vehicleSprite.setVisible(false);
+      this.vehicleFront?.setVisible(false);
     }
     if (drivingTractor) {
       this.shadow?.setScale?.(1.35, 1.15);
-      this.shadow?.setAlpha?.(0.22);
+      this.shadow?.setAlpha?.(0.88);
       if (this.moving && !reduced && allowDust) {
         this.dustTimer += dtMs;
         if (this.dustTimer >= 165) {
@@ -1904,8 +2834,20 @@ export class Avatar {
       }
       return;
     }
+
+    if (this.scene.scene.key !== 'ocean') {
+      if (
+        this.boatSprite ||
+        this.boatSeatOffsetY !== 0 ||
+        this.sprite.rotation !== 0 ||
+        this.sprite.x !== 0
+      ) {
+        this.updateBoat(time);
+      }
+    }
+
     if (this.scene.scene.key === 'ocean') {
-      this.updateBoat(time, dtMs, frameCtx);
+      this.updateBoat(time, frameCtx);
       if (this.moving && !reduced && allowDust) {
         this.dustTimer += dtMs;
         if (this.dustTimer >= 180) {
@@ -1918,31 +2860,65 @@ export class Avatar {
         const isRight = this.dir === 2;
         const relX = isLeft ? 10 : isRight ? -10 : 0;
         this.backGlowContainer.setPosition(this.sprite.x + relX, this.sprite.y + 4);
-        this.backGlowContainer.setRotation(this.sprite.rotation);
+        this.backGlowContainer.setRotation?.(this.sprite.rotation);
       }
     } else if (this.moving) {
       if (this.hasWings && !driving && !reduced) {
-        const flyBob = Math.sin(time * 0.008 + this.breathSeed) * 1.8;
-        const hoverY = -4.5 + flyBob;
-        this.sprite.y = this.baseSpriteY + hoverY;
-        const shadowScale = Math.max(0.65, 1 - -hoverY * 0.04);
+        const flyBob = Math.sin(time * 0.0055 + this.breathSeed) * 1.5;
+        const targetHoverY = -12 + flyBob;
+        const liftSpeed = Math.min(1, dtMs * 0.008);
+        this.flightHoverY = Phaser.Math.Linear(this.flightHoverY, targetHoverY, liftSpeed);
+
+        const targetTilt = this.dir === 1 ? -0.09 : this.dir === 2 ? 0.09 : 0;
+        this.flightTilt = Phaser.Math.Linear(this.flightTilt, targetTilt, Math.min(1, dtMs * 0.012));
+
+        this.sprite.y = this.baseSpriteY + this.flightHoverY;
+        this.sprite.setRotation(this.flightTilt);
+
+        const shadowScale = Math.max(0.38, 1 - Math.abs(this.flightHoverY) * 0.05);
+        const shadowAlpha = Math.max(0.32, 1 - Math.abs(this.flightHoverY) * 0.052);
         this.shadow?.setScale?.(shadowScale, shadowScale);
-        this.shadow?.setAlpha?.(Math.max(0.12, 0.25 - -hoverY * 0.015));
+        this.shadow?.setAlpha?.(shadowAlpha);
+
+        for (const tw of this.wingTweens) {
+          tw.setTimeScale(2.2);
+        }
+
+        this.flightSparkleTimer += dtMs;
+        if (this.flightSparkleTimer >= 100) {
+          this.flightSparkleTimer = 0;
+          this.spawnFlightSparkle();
+        }
+        this.dustTimer = 0;
       } else {
+        this.flightTilt = 0;
+        this.sprite.setRotation(0);
+        this.flightHoverY = 0;
         this.sprite.y = this.baseSpriteY;
         this.shadow?.setScale?.(1, 1);
-        this.shadow?.setAlpha?.(0.25);
+        this.shadow?.setAlpha?.(1);
+
         if (!reduced && allowDust) {
           this.dustTimer += dtMs;
-          if (this.dustTimer >= 220) {
+          if (this.dustTimer >= 180) {
             this.dustTimer = 0;
-            if (!driving) spawnFootstepDust(this.scene, this.container.x, this.container.y);
+            if (!driving) {
+              this.stepFoot = !this.stepFoot;
+              const footOffset = this.stepFoot ? 4 : -4;
+              const dustX =
+                this.dir === 1
+                  ? this.container.x + 3
+                  : this.dir === 2
+                    ? this.container.x - 3
+                    : this.container.x + footOffset;
+              spawnFootstepDust(this.scene, dustX, this.container.y);
+            }
           }
         }
       }
       if (this.backGlowContainer) {
-        this.backGlowContainer.setRotation(0);
         if (riding) {
+          this.backGlowContainer.setRotation?.(0);
           const isLeft = this.dir === 1;
           const isRight = this.dir === 2;
           const bounce =
@@ -1950,72 +2926,119 @@ export class Avatar {
               ? [0, 1, 0, -1][(this.moving && !reduced ? 1 + (Math.floor(time / 140) % 3) : 0) % 4]!
               : 0;
           const relX = isLeft ? 9 : isRight ? -9 : 0;
-          this.backGlowContainer.setPosition(relX, -34 + bounce);
+          this.backGlowContainer.setPosition(relX, this.riderFxY() + bounce);
         } else {
           this.backGlowContainer.y = this.sprite.y + 4;
+          this.backGlowContainer.setRotation?.(this.sprite.rotation);
         }
       }
     } else {
       this.dustTimer = 0;
       if (!reduced) {
         if (this.hasWings && !driving) {
-          const hoverBob = Math.sin(time * 0.0045 + this.breathSeed) * 2.2;
-          const hoverY = -3.5 + hoverBob;
-          this.sprite.y = this.baseSpriteY + hoverY;
-          const shadowScale = Math.max(0.7, 1 - -hoverY * 0.04);
-          this.shadow?.setScale?.(shadowScale, shadowScale);
-          this.shadow?.setAlpha?.(Math.max(0.14, 0.25 - -hoverY * 0.015));
+          const landSpeed = Math.min(1, dtMs * 0.007);
+          this.flightHoverY = Phaser.Math.Linear(this.flightHoverY, 0, landSpeed);
+          this.flightTilt = Phaser.Math.Linear(this.flightTilt, 0, Math.min(1, dtMs * 0.012));
+          this.sprite.setRotation(this.flightTilt);
+
+          if (Math.abs(this.flightHoverY) < 0.2) {
+            this.flightHoverY = 0;
+            this.sprite.setRotation(0);
+            this.sprite.y = this.baseSpriteY + Math.sin(time * 0.0035 + this.breathSeed) * 0.75;
+            this.shadow?.setScale?.(1, 1);
+            this.shadow?.setAlpha?.(1);
+          } else {
+            this.sprite.y = this.baseSpriteY + this.flightHoverY;
+            const shadowScale = Math.max(0.38, 1 - Math.abs(this.flightHoverY) * 0.05);
+            const shadowAlpha = Math.max(0.32, 1 - Math.abs(this.flightHoverY) * 0.052);
+            this.shadow?.setScale?.(shadowScale, shadowScale);
+            this.shadow?.setAlpha?.(shadowAlpha);
+          }
+
+          for (const tw of this.wingTweens) {
+            tw.setTimeScale(1.0);
+          }
         } else {
+          this.flightHoverY = 0;
+          this.flightTilt = 0;
+          this.sprite.setRotation(0);
           this.sprite.y = this.baseSpriteY + Math.sin(time * 0.0035 + this.breathSeed) * 0.75;
           this.shadow?.setScale?.(1, 1);
-          this.shadow?.setAlpha?.(0.25);
+          this.shadow?.setAlpha?.(1);
         }
       } else {
+        this.flightHoverY = 0;
+        this.flightTilt = 0;
+        this.sprite.setRotation(0);
+        this.sprite.y = this.baseSpriteY;
         this.shadow?.setScale?.(1, 1);
-        this.shadow?.setAlpha?.(0.25);
+        this.shadow?.setAlpha?.(1);
       }
       if (this.backGlowContainer) {
-        this.backGlowContainer.setRotation(0);
         if (riding) {
+          this.backGlowContainer.setRotation?.(0);
           const isLeft = this.dir === 1;
           const isRight = this.dir === 2;
           const relX = isLeft ? 9 : isRight ? -9 : 0;
-          this.backGlowContainer.setPosition(relX, -34);
+          this.backGlowContainer.setPosition(relX, this.riderFxY());
         } else {
           this.backGlowContainer.y = this.sprite.y + 4;
+          this.backGlowContainer.setRotation?.(this.sprite.rotation);
         }
       }
     }
 
+    this.placeBodyFx(time);
+    const flightLift = this.hasWings && !driving && !useUi.getState().reducedMotion ? this.flightHoverY : 0;
+    this.label.setY(this.tagY + flightLift);
+
     if (riding) {
-      this.sprite.stop();
+      const side = this.dir === 1 || this.dir === 2;
+      const bounce =
+        side && this.moving && !reduced ? [0, 1, 0, -1][(1 + (Math.floor(time / 140) % 3)) % 4]! : 0;
+      const seat = riderSeat(this.vehicle, this.dir);
+      this.sprite.setPosition(seat.x, seat.y + bounce).setRotation(0);
     }
-    if (this.heldFishContainer && !reduced && !isLite) {
-      const bob = Math.sin(time * 0.0035 + this.breathSeed) * 1.5;
-      const verticalShift =
-        this.boatSeatOffsetY !== 0 ? this.boatSeatOffsetY : this.sprite.y - this.baseSpriteY;
-      this.heldFishContainer.setY(this.heldFishBaseY + verticalShift + bob);
+    if (this.heldFishContainer) {
+      if (!reduced && !isLite) {
+        const bob = Math.sin(time * 0.0035 + this.breathSeed) * 1.5;
+        const verticalShift =
+          this.boatSeatOffsetY !== 0 ? this.boatSeatOffsetY : this.sprite.y - this.baseSpriteY;
+        const targetY = this.heldFishBaseY + verticalShift + bob;
+        if (this.heldFishContainer.setY) this.heldFishContainer.setY(targetY);
+        else this.heldFishContainer.y = targetY;
+        this.heldFishContainer.setRotation?.(this.sprite.rotation);
+      } else {
+        const verticalShift = this.boatSeatOffsetY !== 0 ? this.boatSeatOffsetY : 0;
+        const targetY = this.heldFishBaseY + verticalShift;
+        if (this.heldFishContainer.setY) this.heldFishContainer.setY(targetY);
+        else this.heldFishContainer.y = targetY;
+        this.heldFishContainer.setRotation?.(0);
+      }
     }
+    if (this.isFishing && !this.boatSprite) this.sprite.y = this.baseSpriteY;
   }
 
   destroy() {
+    this.dropFx(true);
     this.vehicleLights?.destroy();
     this.tractorHeadlight?.destroy();
     this.tractorHeadlight = null;
     this.tractorSprite?.destroy();
     this.tractorSprite = null;
-    this.steamboatLights?.destroy();
+    this.boatLights?.destroy();
+    if (this.sheet) leaveSheet(this.scene, this.sheet.key);
+    this.sheet = null;
     this.bubbleTimer?.remove();
+    this.emoteTimer?.remove();
+    this.emoteFade?.remove();
+    this.emote?.destroy();
     this.clearHeldFishEffects();
-    this.clearRodEffects();
-    this.clearSwordEffects();
     this.clearBackEffects();
     this.heldFishContainer?.destroy();
-    this.rodGlowContainer?.destroy();
-    this.swordGlowContainer?.destroy();
     this.backGlowContainer?.destroy();
-    this.boatRowing?.destroy();
-    this.boatRowing = null;
+    this.boatFront?.destroy();
+    this.boatFront = null;
     this.boatSprite?.destroy();
     this.boatSprite = null;
     this.container.destroy();
@@ -2023,6 +3046,10 @@ export class Avatar {
 }
 
 const parseAppearance = (raw: string): Appearance => parseSafeAppearance(raw);
+
+/** Nobody goes into the Jade Cave with empty hands: whoever brings no sword is lent the bamboo one. */
+const armed = (scene: Phaser.Scene, a: Appearance): Appearance =>
+  a.sword || scene.scene.key !== 'cave' ? a : { ...a, sword: 'sword_training' };
 
 /**
  * Renders all players in the current room. The local player is predicted with the same movement
@@ -2078,10 +3105,33 @@ export class PlayerLayer {
     allowDust: false,
     lod: 'lite',
   };
+  /** The guard came up on its own with a blow, so it also comes down on its own. */
+  private guardByBlow = false;
+  private lastBlowAt = 0;
+  /** Set while the strike key or button is held down; says which side to strike towards, if any. */
+  blowHeld: (() => number | undefined) | null = null;
   private lastSelfMoveX = Number.NaN;
   private lastSelfMoveY = Number.NaN;
   private lastRealFrameAt = 0;
   public lastCrowdSummary: CrowdFrameSummary | null = null;
+  /** What lies on the floor here. */
+  private poopWorld: PoopWorld;
+  /** Task 36 — banked walking distance until the next soiled skid smear. */
+  private skidCarry = 0;
+  /** Task 39 — decals dropped since the last wash; capped to a short 1-2 smear burst. */
+  private skidDropped = 0;
+  /**
+   * Task 62 — consecutive soiled accidents since the last successful toilet visit (or bath).
+   * Reset ONLY by completing the channel cleanly or by clearing the soiled flag; toggling,
+   * key spam and re-soiling never decrement it, so at {@link MAX_SOILED_ACCIDENTS} the spot
+   * squat is refused until the player actually relieves themselves properly.
+   */
+  private soiledAccidents = 0;
+  /** How long a full belly has been held. */
+  private fuseMs = 0;
+  /** Whether the room has been told that the count-down runs. */
+  private urgent = false;
+  private grossedAcc = 0;
 
   constructor(
     private scene: Phaser.Scene,
@@ -2092,7 +3142,23 @@ export class PlayerLayer {
     this.world = world;
     this.selfSessionId = room.sessionId;
     this.$ = getStateCallbacks(room);
+    this.poopWorld = new PoopWorld(
+      scene,
+      () => this.self?.userId,
+      () => this.tryCleanPoop(),
+    );
     if (this.$) {
+      const { piles } = this.$(room.state as never) as unknown as {
+        piles?: {
+          onAdd: (cb: (pile: PileInfo, id: string) => void, immediate?: boolean) => () => void;
+          onRemove: (cb: (pile: PileInfo, id: string) => void) => () => void;
+        };
+      };
+      if (piles)
+        this.cleanup.push(
+          piles.onAdd((pile, id) => this.poopWorld.add(id, pile), true),
+          piles.onRemove((_pile, id) => this.poopWorld.remove(id)),
+        );
       const players = (
         this.$(room.state as never) as unknown as {
           players: {
@@ -2119,6 +3185,21 @@ export class PlayerLayer {
     }
     this.cleanup.push(
       room.onMessage('chat', (m: { from: string; text: string }) => this.avatars.get(m.from)?.say(m.text)),
+    );
+
+    this.cleanup.push(
+      room.onMessage('poop:boom', (m: { from: string }) => {
+        const av = this.avatars.get(m.from);
+        if (av && av !== this.self) this.blast(av);
+      }),
+      room.onMessage('poop:cleaned', ({ userId, name }: { userId: string; name: string }) =>
+        useUi.getState().toast({
+          kind: 'success',
+          title: 'Đã dọn dẹp! 🧹',
+          body:
+            userId === this.self?.userId ? 'Bạn đã dọn bãi của mình.' : `Bạn đã dọn giúp bãi của ${name}.`,
+        }),
+      ),
     );
 
     // Fallback sync: also inspect current room state directly if players already exist
@@ -2170,17 +3251,49 @@ export class PlayerLayer {
 
   setSelfHeldFish(heldFish: { speciesId: string; sizeCm: number } | null) {
     if (!this.self) return;
+    this.self.heldFish = heldFish;
     const a = this.self.appearance;
     this.self.setAppearance({ ...a, heldFish });
   }
 
   setSelfFishing(isFishing: boolean, facingDir?: number) {
     if (!this.self) return;
-    if (facingDir !== undefined) {
-      this.self.setFacing(facingDir);
+    if (facingDir !== undefined) this.self.dir = facingDir;
+    if (this.self.isFishing !== isFishing) this.self.setAppearance({ ...this.self.appearance, isFishing });
+    if (facingDir !== undefined) this.self.setFacing(facingDir);
+  }
+
+  setSelfFishingPhase(phase: FishingPhase) {
+    this.self?.setFishingPhase(phase);
+  }
+
+  setSelfFishingPower(power: number) {
+    this.self?.setFishingPower(power);
+  }
+
+  /** What another angler's body does, as the room reports it. */
+  showAngler(sessionId: string, pose: unknown, dir?: number) {
+    const av = this.avatars.get(sessionId);
+    if (!av || sessionId === this.selfSessionId || !isAnglerPose(pose)) return;
+    if (!av.isFishing) {
+      // Everything but taking the rod out belongs to a cast somebody already saw.
+      if (pose !== 'ready') return;
+      if (dir !== undefined) av.setFacing(dir);
+      av.setAppearance({ ...av.appearance, isFishing: true });
     }
-    const a = this.self.appearance;
-    this.self.setAppearance({ ...a, isFishing });
+    if (pose === 'charge') av.setFishingPower(1);
+    else av.setFishingPhase(pose);
+  }
+
+  /** Another angler puts the rod away, once the catch or the loss has been seen. */
+  stopAngler(sessionId: string) {
+    const av = this.avatars.get(sessionId);
+    if (!av) return;
+    const stop = () => av.setAppearance({ ...av.appearance, isFishing: false });
+    if (!av.finishesCast) return stop();
+    this.scene.time.delayedCall(700, () => {
+      if (this.avatars.get(sessionId) === av && !av.startsCast) stop();
+    });
   }
 
   private add(p: PlayerSnapshot, sid: string) {
@@ -2189,10 +3302,27 @@ export class PlayerLayer {
     try {
       const myId = useUi.getState().myUserId;
       const isSelf = sid === this.selfSessionId || (Boolean(myId) && p.userId === myId);
-      const av = new Avatar(this.scene, p.userId, p.name, parseAppearance(p.appearance), p.x, p.y, isSelf);
+      const av = new Avatar(
+        this.scene,
+        p.userId,
+        p.name,
+        armed(this.scene, parseAppearance(p.appearance)),
+        p.x,
+        p.y,
+        isSelf,
+      );
       av.vehicle = p.vehicle || '';
       av.isDrivingTractor = Boolean(p.isDrivingTractor);
       av.tractorTier = Number(p.tractorTier ?? 0);
+      av.sitting = Boolean(p.sitting);
+      av.chair = Boolean(p.chair);
+      if (p.speed !== undefined) av.speed = p.speed;
+      if (!isSelf) av.setCombat(Boolean(p.stance));
+      av.setSoiled(isSelf ? useUi.getState().isSoiled : Boolean(p.soiled));
+      // A reconnecting client keeps its soiled pants: re-assert the flag if the fresh state lost it.
+      if (isSelf && useUi.getState().isSoiled && !p.soiled) this.room.send('soiled', { soiled: true });
+      av.belly = Number(p.belly ?? BELLY.calm);
+      if (isSelf) useUi.getState().setStinky(av.belly === BELLY.stinky);
       av.setStatus(p.status);
       av.container.setAlpha(p.connected ? 1 : 0.45);
       this.avatars.set(sid, av);
@@ -2226,6 +3356,7 @@ export class PlayerLayer {
             av.vehicle = p.vehicle || '';
             av.isDrivingTractor = Boolean(p.isDrivingTractor);
             av.tractorTier = Number(p.tractorTier ?? 0);
+            if (p.speed !== undefined) av.speed = p.speed;
             if (isSelf && !this.scripted.has(sid)) {
               const key = this.scene.scene.key;
               if (key === 'farm' || key === 'farm_valley') {
@@ -2234,29 +3365,55 @@ export class PlayerLayer {
                 if (av.tractorTier > 0) farmStore.setTractorTier(av.tractorTier as TractorTier);
                 if (p.tractorMode) farmStore.setTractorMode(p.tractorMode as TractorSweepMode);
               }
-              if (key === 'town' || key === 'farm' || key === 'farm_valley') {
-                if (av.isDrivingTractor) {
-                  const tTier = Math.max(1, Math.min(3, av.tractorTier || 1)) as ActiveTractorTier;
-                  this.world.speed = TRACTOR_SPEED_PX[tTier];
-                } else {
-                  this.world.speed = av.vehicle ? drivingSpeed(av.vehicle, p.x, p.y, true) : PLAYER_SPEED;
-                }
-              }
+              // Task 62 — the re-asserted speed keeps the soiled ×0.7 debuff in every room.
+              this.world.speed = this.selfWorldSpeed(av, p, useUi.getState().isSoiled);
               if (p.speed !== undefined) this.setWorldSpeed(p.speed);
               this.prediction?.reconcile(p, this.world);
             } else {
               av.target = { x: p.x, y: p.y };
               if (!(this.room.state as { simulationTime?: number }).simulationTime) {
-                av.dir = p.dir;
+                if (!av.isFishing) av.dir = p.dir;
                 av.moving = p.moving;
                 av.updateAnim();
               }
             }
             av.container.setAlpha(p.connected ? 1 : 0.45);
           }),
-          $p.listen('appearance', (v) => av.setAppearance(parseAppearance(String(v)))),
+          $p.listen('appearance', (v) => {
+            const next = armed(this.scene, parseAppearance(String(v)));
+            // The rod goes away when the angler says so, not when the wardrobe or the catch is saved.
+            if (av.isFishing) next.isFishing = true;
+            if (isSelf && av.heldFish) next.heldFish = av.heldFish;
+            av.setAppearance(next);
+          }),
           $p.listen('status', (v) => av.setStatus(String(v ?? ''))),
           $p.listen('emote', (v) => av.showEmote(String(v ?? ''))),
+          $p.listen('sitting', (v) => {
+            av.chair = Boolean(p.chair);
+            av.setSitting(Boolean(v));
+          }),
+          $p.listen('chair', (v) => {
+            av.chair = Boolean(v);
+            av.updateAnim(true);
+          }),
+          // The player's own blows are shown the moment the key goes down.
+          $p.listen('stance', (v) => {
+            if (!isSelf) av.setCombat(Boolean(v));
+          }),
+          $p.listen('actSeq', () => {
+            if (isSelf || !isPersonAct(p.act) || !av.combat) return;
+            av.dir = p.dir;
+            av.strike(p.act, this.scene.time.now);
+          }),
+          $p.listen('soiled', (v) => {
+            const soiled = Boolean(v);
+            av.setSoiled(soiled);
+            if (isSelf) useUi.getState().setSoiled(soiled);
+          }),
+          $p.listen('belly', (v) => {
+            av.belly = Number(v ?? BELLY.calm);
+            if (isSelf) useUi.getState().setStinky(av.belly === BELLY.stinky);
+          }),
         ]);
       }
     } catch (err) {
@@ -2287,6 +3444,309 @@ export class PlayerLayer {
     return this.scripted.has(this.selfSessionId);
   }
 
+  /** Everyone else sitting on a chair or stall, where the server has them. */
+  peersOnChairs(): { sessionId: string; x: number; y: number }[] {
+    const out: { sessionId: string; x: number; y: number }[] = [];
+    const players = this.room.state?.players as Map<string, PlayerSnapshot> | undefined;
+    players?.forEach((p, sessionId) => {
+      if (sessionId !== this.selfSessionId && p.sitting && p.chair) out.push({ sessionId, x: p.x, y: p.y });
+    });
+    return out;
+  }
+
+  /** Draws another person somewhere for a while, or lets them glide back to where they really are. */
+  placePeer(sessionId: string, to: { x: number; y: number } | null, ms: number) {
+    const avatar = this.avatars.get(sessionId);
+    const players = this.room.state?.players as Map<string, PlayerSnapshot> | undefined;
+    const real = players?.get(sessionId);
+    if (!avatar || !real) return;
+    const from = { x: avatar.container.x, y: avatar.container.y };
+    const busy = this.scripted.get(sessionId);
+    // Still gliding in: let that finish before holding them there.
+    if (to && busy && busy.to.x === to.x && busy.elapsed < busy.duration * 0.5) return;
+    this.scriptedMove(sessionId, from, to ?? { x: real.x, y: real.y }, ms);
+    if (to) avatar.setFacing(0);
+  }
+
+  /** Whether the locally predicted avatar is currently seated. */
+  selfSitting(): boolean {
+    return Boolean(this.self?.sitting);
+  }
+
+  /**
+   * Applies a seated posture to the local avatar and mirrors it to the room. The local avatar is
+   * updated first so the keypress reads instantly; the `sitting` schema field then brings every
+   * other client (and this one after a reconnect) in line. Walking clears it again server-side.
+   */
+  setSelfSitting(sitting: boolean, chair = false) {
+    if (!this.self) return;
+    const same = this.self.sitting === sitting && this.self.chair === (sitting && chair);
+    this.self.chair = sitting && chair;
+    if (same) return;
+    // From the ground straight onto a seat: the body already sits, but the room has to know on what.
+    if (this.self.sitting !== sitting) this.self.setSitting(sitting);
+    else this.self.refreshPose();
+    this.room.send('sit', { sitting, chair: this.self.chair });
+  }
+
+  /** Ctrl toggle: sit down where you stand, or stand back up from a seated pose. */
+  toggleSelfSitting() {
+    // Task 36: standing up mid-squat is an interruption, not a pose toggle.
+    if (this.self?.isPooping) {
+      this.interruptSelfPoop('stood-up');
+      return;
+    }
+    this.setSelfSitting(!this.selfSitting());
+  }
+
+  /** True while the local avatar is squatting through the on-the-spot defecation channel. */
+  selfIsPooping(): boolean {
+    return Boolean(this.self?.isPooping);
+  }
+
+  /**
+   * `V` / HUD button — "đi vệ sinh tại chỗ". Pressing it again mid-channel stands the player up and
+   * soils their pants (the classic accident), exactly like walking away.
+   *
+   * Two gates guard entry to the channel: the belly must be full enough for the meter to offer it,
+   * so that nobody can leave one pile after another, and a streak of {@link MAX_SOILED_ACCIDENTS} consecutive accidents cannot
+   * be spammed past — only a proper toilet visit or a bath resets it.
+   */
+  toggleSelfPoop(): 'started' | 'soiled' | 'unavailable' {
+    const self = this.self;
+    if (!self) return 'unavailable';
+    if (self.isPooping) return this.interruptSelfPoop('cancelled');
+    if (useUi.getState().poopState === 'normal') {
+      useUi.getState().toast({
+        kind: 'info',
+        title: 'Chưa có nhu cầu 💤',
+        body: 'Bụng đang yên, chưa có nhu cầu đi vệ sinh!',
+      });
+      return 'unavailable';
+    }
+    if (this.soiledAccidents >= MAX_SOILED_ACCIDENTS) {
+      useUi.getState().toast({
+        kind: 'error',
+        title: 'Ra quần 5 lần liên tiếp! 🥀',
+        body: 'Không cố thêm nổi nữa — hãy vào toilet cho nhanh hoặc tắm rửa đã.',
+      });
+      return 'unavailable';
+    }
+    if (self.vehicle || self.isFishing || PILE_FREE_PLACES.has(this.scene.scene.key)) {
+      useUi.getState().toast({
+        kind: 'info',
+        title: 'Chỗ này không tiện 🙈',
+        body: 'Xuống xe, cất cần hoặc tìm chỗ khác đã.',
+      });
+      return 'unavailable';
+    }
+    // Afresh, even when already sitting: the room times the squat from here.
+    if (self.sitting) this.setSelfSitting(false);
+    this.setSelfSitting(true);
+    if (!self.beginPoopChannel()) return 'unavailable';
+    useUi.getState().setPoopChannel(performance.now());
+    return 'started';
+  }
+
+  /**
+   * Cuts the channel short. The player is now soiled: 30% slower until a bath, with a smear or two
+   * behind them. Those come once per soiling, so doing it over and over leaves nothing more. Mirrored to the room so every client sees the brown stain and authoritative speed.
+   */
+  private interruptSelfPoop(reason: PoopInterruptReason): 'soiled' {
+    const self = this.self;
+    if (!self) return 'soiled';
+    this.endSelfPoopPose();
+    this.setSelfSoiled(true);
+    // Task 62 — a fresh accident advances the consecutive-accident streak; never reset here by
+    // toggling (this only fires per real accident, since the pose must start first).
+    this.soiledAccidents++;
+    useUi.getState().toast({
+      kind: 'error',
+      title: 'Ra quần rồi! 😱',
+      body: `${POOP_INTERRUPT_LABELS[reason]} khiến bạn ra quần. Đi chậm 30% cho tới khi vào WC rửa.`,
+    });
+    return 'soiled';
+  }
+
+  /** Squatted to the end: the room leaves a pile there, and the belly is empty. */
+  private completeSelfPoop(): void {
+    const self = this.self;
+    if (!self) return;
+    // Before standing up: the room only believes in a pile of somebody who squats.
+    this.room.send('poop:pile', {});
+    this.endSelfPoopPose();
+    this.soiledAccidents = 0; // Task 62 — a proper relief ends the accident streak.
+    useUi.getState().resetPoopUrge();
+    useUi.getState().toast({
+      kind: 'success',
+      title: 'Xong rồi! 💩',
+      body: 'Bãi này nằm lại cho tới khi có người dọn, và có ghi tên bạn. Đến gần nhấn E để dọn.',
+    });
+  }
+
+  /** A full belly gives a few seconds to find somewhere, then goes off. */
+  private updateFuse(dtMs: number): void {
+    const self = this.self;
+    const ui = useUi.getState();
+    const relieving = self?.isPooping || this.scripted.has(this.selfSessionId);
+    if (!self || ui.poopUrge < POOP_URGE_MAX || relieving || PILE_FREE_PLACES.has(this.scene.scene.key)) {
+      this.fuseMs = 0;
+      if (ui.poopFuse !== null) ui.setPoopFuse(null);
+      if (this.urgent) this.room.send('belly', { urgent: (this.urgent = false) });
+      return;
+    }
+    if (!this.urgent) this.room.send('belly', { urgent: (this.urgent = true) });
+    // Nobody is cut off in the middle of landing a fish.
+    if (!self.isFishing) this.fuseMs += dtMs;
+    const left = Math.ceil((POOP_FUSE_MS - this.fuseMs) / 1000);
+    if (left > 0) {
+      if (left !== ui.poopFuse) ui.setPoopFuse(left);
+      return;
+    }
+    this.fuseMs = 0;
+    ui.setPoopFuse(null);
+    ui.resetPoopUrge();
+    this.blast(self);
+    this.room.send('poop:boom', {});
+    this.urgent = false;
+    // Only the one it happened to has to clean a screen.
+    ui.setPoopBoom({ seed: Math.floor(Math.random() * 0xffffffff), at: Date.now() });
+    if (!ui.reducedMotion) this.scene.cameras.main.shake(520, 0.014);
+  }
+
+  /** The bang on the map. The pile it leaves comes from the room. */
+  private blast(av: Avatar): void {
+    const { x, y } = av.container;
+    if (!useUi.getState().reducedMotion) playBlast(this.scene, x, y);
+  }
+
+  /** Restores the standing pose locally and mirrors the stand-up to the room. */
+  private endSelfPoopPose(): void {
+    const self = this.self;
+    if (!self) return;
+    if (self.sitting) this.setSelfSitting(false);
+    self.endPoopChannel();
+    useUi.getState().setPoopChannel(null);
+  }
+
+  /** Water at last: the server takes off the stain and the smell, and everybody sees it. */
+  washSelf(): void {
+    this.room.send('wash', {});
+    this.soiledAccidents = 0;
+  }
+
+  /** Whoever stands next to somebody who reeks pulls a face; every client works that out by itself. */
+  private updateGrossed(dtMs: number): void {
+    this.grossedAcc += dtMs;
+    if (this.grossedAcc < 350) return;
+    this.grossedAcc = 0;
+    const reeking = [...this.avatars.values()].filter((av) => av.belly === BELLY.stinky);
+    for (const av of this.avatars.values())
+      av.grossed = reeking.some(
+        ({ container: c }) => Math.hypot(c.x - av.container.x, c.y - av.container.y) < STINK_REACH_PX,
+      );
+  }
+
+  /** Task 36 — sets (or clears) the soiled state on the local avatar and the authoritative room. */
+  setSelfSoiled(soiled: boolean): void {
+    this.self?.setSoiled(soiled);
+    useUi.getState().setSoiled(soiled);
+    this.room.send('soiled', { soiled });
+    if (!soiled) this.soiledAccidents = 0; // Task 62 — a bath wipes the accident streak too.
+  }
+
+  /**
+   * `E` while standing on a pile: asks the room to clean exactly the one the `[E] Dọn dẹp` prompt points
+   * at. Returns true when there is one, so the caller can swallow the keypress, and never steals `E`
+   * from a nearby door, dock or boat.
+   */
+  tryCleanPoop(): boolean {
+    const self = this.self;
+    if (!self) return false;
+    const pile = this.poopWorld.nearest(self.container.x, self.container.y);
+    if (!pile) return false;
+    if (this.poopWorld.toClean(pile.id)) this.room.send('poop:clean', { id: pile.id });
+    return true;
+  }
+
+  /** Closest cleanable entity to the local avatar, or null. Drives the `[E] Dọn dẹp` prompt. */
+  nearestPoop(): ReturnType<PoopWorld['nearest']> {
+    const self = this.self;
+    return self ? this.poopWorld.nearest(self.container.x, self.container.y) : null;
+  }
+
+  /** Where blows hurt somebody: whether one may be struck now, whom it turns to, and who has to be told. */
+  fight: {
+    ready(): boolean;
+    aim(towards: number | undefined, blow: Blow): number | undefined;
+    tell(act: PersonAct, dir: number): void;
+  } | null = null;
+
+  /** Strikes, raising the guard first when it is down. `towards` turns the player to that side. */
+  selfBlow(blow: Blow, towards?: number) {
+    const av = this.self;
+    if (!av || av.isFishing || av.isPooping || this.fight?.ready() === false) return;
+    // Where it hurts, it has to hurt when it is seen, not when the key goes down.
+    const tell = (act: PersonAct) =>
+      this.fight
+        ? av.onceSeen(() => this.fight?.tell(act, av.dir))
+        : this.room.send('act', { act, dir: av.dir });
+    if (!av.combat) {
+      useUi.getState().setCombat(true);
+      this.syncSelfStance();
+      if (!av.combat) return;
+      this.guardByBlow = true;
+    }
+    const now = this.scene.time.now;
+    this.lastBlowAt = now;
+    const side = this.fight ? this.fight.aim(towards, blow) : towards;
+    if (side !== undefined && av.mayTurn(blow, now)) av.dir = side;
+    if (blow === 'secret') {
+      const technique = swordStyle(av.appearance.sword)?.secret;
+      const { secretReadyAt, toast, setSecretReadyAt } = useUi.getState();
+      if (!technique)
+        return toast({
+          kind: 'info',
+          title: 'Vũ khí này chưa có bí kíp',
+          body: 'Chỉ thần binh từ bậc Nghịch Thiên trở lên mới truyền bí kíp.',
+        });
+      if (Date.now() < secretReadyAt) return;
+      const act = av.secretBlow(now);
+      if (!act) return;
+      setSecretReadyAt(Date.now() + SECRET_COOLDOWN_MS);
+      tell(act);
+      return;
+    }
+    const act = blow === 'heavy' ? av.weaponSkill(now) : av.attack(now);
+    if (act) tell(act);
+  }
+
+  /** Raises or lowers the guard the way the button says, getting up first if need be. */
+  private syncSelfStance() {
+    const av = this.self;
+    if (!av) return;
+    const ui = useUi.getState();
+    if (ui.combat && av.isRiding()) {
+      ui.setCombat(false);
+      ui.toast({ kind: 'info', title: 'Hãy xuống xe hoặc rời thuyền rồi mới thủ thế' });
+    }
+    const on = useUi.getState().combat;
+    if (av.combat === on) return;
+    if (on && av.sitting) this.setSelfSitting(false);
+    av.setCombat(on);
+    this.guardByBlow = false;
+    this.room.send('stance', { on: av.combat });
+  }
+
+  /**
+   * `X`: sheathe/unsheathe. Returns true when the stance is now drawn. Out of stance the weapon
+   * rides its carried posture. Task 49: bare hands may fight too (fist combos), so `X` no longer
+   * requires a weapon or tool to be equipped.
+   */
+  toggleSelfCombat(): boolean {
+    return useUi.getState().toggleCombat();
+  }
+
   update(dtMs: number, time = 0) {
     if (!this.room.connection.isOpen) return;
     // Measure real wall-clock frame time so prediction stays clock-locked to the authoritative server
@@ -2304,7 +3764,8 @@ export class PlayerLayer {
     // WebSockets are reliable: send quantized direction changes immediately (paced well below
     // server `ws.move` anti-spam limits during rapid mobile swirls), with a 1 Hz keepalive.
     this.sendAcc += moveDtMs;
-    const normalizedInput = clampInput(this.input);
+    // A blow plants the feet; the walk goes on by itself right after.
+    const normalizedInput = clampInput(this.self?.striking ? { x: 0, y: 0 } : this.input);
     const changed =
       !this.lastSent || normalizedInput.x !== this.lastSent.x || normalizedInput.y !== this.lastSent.y;
     const sendInterval = 1000;
@@ -2333,18 +3794,21 @@ export class PlayerLayer {
       const av = this.self;
       const moving = activeInput.x !== 0 || activeInput.y !== 0;
       const before = this.prediction.position;
-      const sceneKey = this.scene.scene.key;
-      if (sceneKey === 'town' || sceneKey === 'farm' || sceneKey === 'farm_valley') {
-        if (av.isDrivingTractor) {
-          const tTier = Math.max(1, Math.min(3, av.tractorTier || 1)) as ActiveTractorTier;
-          this.world.speed = TRACTOR_SPEED_PX[tTier];
-        } else {
-          this.world.speed = av.vehicle ? drivingSpeed(av.vehicle, before.x, before.y, true) : PLAYER_SPEED;
-        }
-      }
+      const isSoiled = useUi.getState().isSoiled;
+      // Task 62 — the soiled ×0.7 debuff folds into the predicted world speed in EVERY room
+      // (town, farm and the cave), so mashing keys can never out-run the authoritative slow walk:
+      // the same multiplier runs room-side in base.ts's tick, and any drift is reconciled below.
+      this.world.speed = this.selfWorldSpeed(av, before, isSoiled);
       const next = this.prediction.predict(this.seq, activeInput, moveDtMs, this.world);
       const display = smoothMovement(av.container, before, next, moveDtMs);
       av.container.setPosition(display.x, display.y);
+      // Task 34: the poop urge meter ("Thanh Mắc Ỉa") is fed by the local avatar's *real* travel —
+      // post-collision displacement, so walking into a wall buys nothing. Sub-350 px remainders are
+      // banked by the store, and scripted teleports never reach this branch.
+      const walked = Math.hypot(next.x - before.x, next.y - before.y);
+      if (walked > 0) useUi.getState().addDistanceWalked(walked);
+      // Task 39: soiled pants leave a short (max 2 decal) skid burst, never an endless trail.
+      this.trackSkidTrail(av, display.x, display.y, walked, moving, isSoiled);
       if (moving) {
         if (activeInput.x < 0) av.dir = 1;
         else if (activeInput.x > 0) av.dir = 2;
@@ -2355,11 +3819,33 @@ export class PlayerLayer {
         av.moving = moving;
         av.updateAnim();
       } else if (moving) av.updateAnim();
+      // Task 36: walking away mid-squat is the classic accident — check it before the channel can
+      // tick to completion on the same frame.
+      if (moving && av.isPooping) {
+        this.interruptSelfPoop('moved');
+      } else if (av.isPooping && av.advancePoopChannel() === 'completed') {
+        this.completeSelfPoop();
+      }
+      // Walking is the universal stand-up: any WASD/arrow input while seated gets up and walks.
+      if (moving && av.sitting && !av.isPooping) this.setSelfSitting(false);
       if (next.x !== this.lastSelfMoveX || next.y !== this.lastSelfMoveY) {
         this.lastSelfMoveX = next.x;
         this.lastSelfMoveY = next.y;
         this.onSelfMove?.(next.x, next.y);
       }
+    }
+    // Combat stance lives in the UI store so the `X` key and the HUD toggle stay in sync. Kept
+    // outside the prediction branch: `setCombat` no-ops when unchanged, so it is called every frame.
+    // Task 49: the stance mirrors the store unconditionally — a bare-handed guard (fist combos) is
+    // valid, so unequipping gear no longer drops the drawn stance.
+    // Task 67b — while riding, every combat input is soft-ignored: force the store (and the HUD)
+    // back off so the stance can never leap onto the boat/vehicle composite mid-ride.
+    this.syncSelfStance();
+    if (this.self?.combat) {
+      const due = this.self.dueBlow(time, this.blowHeld !== null);
+      if (due) this.selfBlow(due, this.blowHeld?.());
+      else if (this.guardByBlow && time - this.lastBlowAt > GUARD_LINGER_MS)
+        useUi.getState().setCombat(false);
     }
     // Keep camera follow frame-rate-independent across 60Hz/120Hz/144Hz displays with zero sub-pixel lag judder.
     const cam = this.scene.cameras?.main;
@@ -2412,7 +3898,7 @@ export class PlayerLayer {
         const sample = av.interpolation.sample(now);
         if (sample) {
           av.container.setPosition(sample.x, sample.y);
-          av.dir = sample.dir;
+          if (!av.isFishing && !av.striking) av.dir = sample.dir;
           av.moving = sample.moving;
         } else {
           const k = 1 - Math.exp(-dt * 10);
@@ -2484,6 +3970,69 @@ export class PlayerLayer {
       const depth = Math.round(av.container.y);
       if (av.container.depth !== depth) av.container.setDepth(depth);
     }
+    this.updateFuse(moveDtMs);
+    this.updateGrossed(dtMs);
+    this.updatePoopPrompt();
+  }
+
+  /** Base walk/drive speed for the local avatar with the Task 36 soiled debuff folded in. */
+  private selfWorldSpeed(av: Avatar, position: { x: number; y: number }, soiled: boolean): number {
+    const scene = this.scene.scene.key;
+    // Rooms without roads (cave, martial, ocean…) own their speed; the server re-asserts it.
+    if (scene !== 'town' && scene !== 'farm' && scene !== 'farm_valley')
+      return this.world.speed ?? PLAYER_SPEED;
+    const tier = Math.max(1, Math.min(3, av.tractorTier || 1)) as ActiveTractorTier;
+    const base = av.isDrivingTractor
+      ? TRACTOR_SPEED_PX[tier]
+      : av.vehicle
+        ? drivingSpeed(av.vehicle, position.x, position.y, true)
+        : PLAYER_SPEED;
+    return bellySpeed(base, soiled, useUi.getState().stinkUntil !== null);
+  }
+
+  /**
+   * Task 39 — a soiled player leaves at most {@link MAX_SOILED_SKID_DECALS} short smears per
+   * accident, then walks clean until washed. The burst resets on a wash, so there is never an
+   * endless road-long trail behind the character.
+   */
+  private trackSkidTrail(
+    av: Avatar,
+    x: number,
+    y: number,
+    walked: number,
+    moving: boolean,
+    soiled: boolean,
+  ): void {
+    if (!soiled) {
+      this.skidCarry = 0;
+      this.skidDropped = 0;
+      return;
+    }
+    if (!moving || walked <= 0) {
+      if (!moving) this.skidCarry = 0;
+      return;
+    }
+    if (this.skidDropped >= MAX_SOILED_SKID_DECALS) return;
+    this.skidCarry += walked;
+    while (this.skidCarry >= SOILED_SKID_INTERVAL_PX && this.skidDropped < MAX_SOILED_SKID_DECALS) {
+      this.skidCarry -= SOILED_SKID_INTERVAL_PX;
+      const rotation = av.dir === 1 ? -0.32 : av.dir === 2 ? 0.32 : (Math.random() - 0.5) * 0.4;
+      this.poopWorld.smear(x, y - 1, rotation);
+      this.skidDropped += 1;
+    }
+  }
+
+  /**
+   * Task 41 — the pile prompt lives in the HUD help bar now: this only reports proximity to the
+   * store so `[E]` swaps from "tương tác" to "dọn dẹp". The pile itself says whose it is.
+   */
+  private updatePoopPrompt(): void {
+    const self = this.self;
+    const ui = useUi.getState();
+    const blocked = ui.panel !== null || ui.activity !== null || Boolean(document.querySelector('.backdrop'));
+    const near = self && !blocked ? this.poopWorld.nearest(self.container.x, self.container.y) : null;
+    if (useUi.getState().poopNearby !== Boolean(near)) useUi.getState().setPoopNearby(Boolean(near));
+    if (self) this.poopWorld.showNote(self.container.x, self.container.y);
   }
 
   destroy() {
@@ -2493,5 +4042,6 @@ export class PlayerLayer {
     this.playerCleanup.clear();
     this.avatars.forEach((a) => a.destroy());
     this.avatars.clear();
+    this.poopWorld?.destroy();
   }
 }

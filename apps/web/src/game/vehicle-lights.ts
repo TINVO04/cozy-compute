@@ -1,51 +1,105 @@
 import Phaser from 'phaser';
-import { vehicleById } from '@cozy/game-data';
-import { calculateBienHoaLighting } from './weather-engine';
+import { vehicleById, type VehicleKind } from '@cozy/game-data';
 import { useUi } from '../lib/store';
+import { rideLamps, rideOf } from '../art/rides';
+import { ensureGlow, GLOW_RADIUS, OVER_NIGHT } from './glow';
+import { calculateBienHoaLighting } from './weather-engine';
 
-/** Reused beam texture; follows replicated vehicle position and heading for every driver. */
-export class VehicleLights {
-  private beam: Phaser.GameObjects.Image;
-  private bulbs: Phaser.GameObjects.Graphics;
-  private bulbsDrawn = true;
-  private lastKey = '';
-  constructor(scene: Phaser.Scene) {
-    const key = 'vehicle:headlight-beam';
-    if (!scene.textures.exists(key)) {
-      const canvas = document.createElement('canvas');
-      canvas.width = 128;
-      canvas.height = 96;
-      const ctx = canvas.getContext('2d')!;
-      const fade = ctx.createLinearGradient(0, 48, 128, 48);
-      fade.addColorStop(0, 'rgba(255,239,175,0.65)');
-      fade.addColorStop(0.4, 'rgba(255,235,173,0.28)');
-      fade.addColorStop(1, 'rgba(255,235,173,0)');
-      ctx.fillStyle = fade;
-      ctx.beginPath();
-      ctx.moveTo(0, 44);
-      ctx.lineTo(128, 4);
-      ctx.lineTo(128, 92);
-      ctx.lineTo(0, 52);
-      ctx.closePath();
-      ctx.fill();
-      scene.textures.addCanvas(key, canvas);
+type Spot = readonly [x: number, y: number];
+interface Lamps {
+  /** Lamps seen from this side, from the driver's ground point. */
+  head: readonly Spot[];
+  tail: readonly Spot[];
+  /** Where the light starts to fall on the road, and which way it goes. */
+  beam: Spot;
+}
+
+/**
+ * Lamps sit where the pictures have them, so from the front only headlights show and from behind only the tail light.
+ * One entry per facing: down, left, right, up.
+ */
+const CAR: readonly Lamps[] = [
+  {
+    head: [
+      [-11, -9],
+      [11, -9],
+    ],
+    tail: [],
+    beam: [0, -2],
+  },
+  { head: [[-19, -11]], tail: [[19, -11]], beam: [-20, -8] },
+  { head: [[19, -11]], tail: [[-19, -11]], beam: [20, -8] },
+  {
+    head: [],
+    tail: [
+      [-11, -9],
+      [11, -9],
+    ],
+    beam: [0, -38],
+  },
+];
+const BIKE: readonly Lamps[] = [
+  { head: [[0, -11]], tail: [], beam: [0, -4] },
+  { head: [[-16, -21]], tail: [[14, -18]], beam: [-20, -12] },
+  { head: [[16, -21]], tail: [[-14, -18]], beam: [20, -12] },
+  { head: [], tail: [[0, -12]], beam: [0, -44] },
+];
+export const lampsOf = (kind: VehicleKind, dir: number): Lamps =>
+  (kind === 'car' ? CAR : BIKE)[dir >= 0 && dir <= 3 ? dir : 0]!;
+
+const BEAM = 'vehicle:headlight-beam-soft';
+/** Light on the road: widest and faintest far away, with no hard edge anywhere. */
+function ensureBeam(scene: Phaser.Scene): string {
+  if (scene.textures.exists(BEAM)) return BEAM;
+  const [w, h] = [128, 96];
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext('2d')!;
+  const image = g.createImageData(w, h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const u = x / w;
+      const spread = 5 + 34 * u;
+      const across = (y - h / 2 + 0.5) / spread;
+      const strength = Math.min(1, u * 9) * (1 - u) ** 1.5 * Math.exp(-across * across * 1.9);
+      image.data.set([255, 238, 190, Math.round(210 * strength)], (y * w + x) * 4);
     }
+  g.putImageData(image, 0, 0);
+  scene.textures.addCanvas(BEAM, canvas);
+  return BEAM;
+}
+
+export class VehicleLights {
+  private readonly beam: Phaser.GameObjects.Image;
+  private readonly bulbs: Phaser.GameObjects.Image[];
+  private shown = '';
+
+  constructor(scene: Phaser.Scene) {
     this.beam = scene.add
-      .image(0, 0, key)
+      .image(0, 0, ensureBeam(scene))
       .setOrigin(0, 0.5)
       .setBlendMode(Phaser.BlendModes.ADD)
-      .setDepth(2601)
+      .setDepth(OVER_NIGHT)
       .setVisible(false);
-    this.bulbs = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD).setDepth(2602);
+    const glow = ensureGlow(scene);
+    // The finer vehicles show up to two lamps at either end.
+    this.bulbs = [0, 1, 2, 3].map(() =>
+      scene.add
+        .image(0, 0, glow)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(OVER_NIGHT + 1)
+        .setVisible(false),
+    );
   }
+
   hide() {
-    if (this.beam.visible) this.beam.setVisible(false);
-    if (this.bulbsDrawn) {
-      this.bulbs.clear();
-      this.bulbsDrawn = false;
-      this.lastKey = '';
-    }
+    if (!this.shown) return;
+    this.shown = '';
+    this.beam.setVisible(false);
+    for (const bulb of this.bulbs) bulb.setVisible(false);
   }
+
   update(id: string, x: number, y: number, dir: number, precomputedBrightness?: number) {
     const vehicle = id ? vehicleById(id) : undefined;
     let brightness = precomputedBrightness;
@@ -53,48 +107,39 @@ export class VehicleLights {
       const weather = useUi.getState().weather;
       brightness = calculateBienHoaLighting(weather.solarHour, weather).lampBrightness;
     }
-    if (!vehicle || brightness <= 0.05) {
-      this.hide();
-      return;
-    }
-    const rx = Math.round(x);
-    const ry = Math.round(y);
-    const qb = Math.round(brightness * 25);
-    const key = `${id}:${rx}:${ry}:${dir}:${qb}`;
-    if (key === this.lastKey && this.beam.visible) return;
-    this.lastKey = key;
+    if (!vehicle || brightness <= 0.05) return this.hide();
+    const now = `${id}:${Math.round(x)}:${Math.round(y)}:${dir}:${Math.round(brightness * 25)}`;
+    if (now === this.shown) return;
+    this.shown = now;
 
-    this.bulbs.clear();
-    this.bulbsDrawn = true;
-    this.beam.setVisible(true);
-    // Avatar directions: down, left, right, up.
-    const angle = [Math.PI / 2, Math.PI, 0, -Math.PI / 2][dir] ?? 0;
-    const dx = Math.cos(angle),
-      dy = Math.sin(angle);
-    const hdx = vehicle.lighting?.headlight?.dx ?? 20;
-    const hdy = vehicle.lighting?.headlight?.dy ?? 18;
-    const tdx = vehicle.lighting?.taillight?.dx ?? 18;
-    const tdy = vehicle.lighting?.taillight?.dy ?? 18;
-    const frontX = x + dx * hdx;
-    const frontY = y - 10 + dy * hdy;
-    const rearX = x - dx * tdx;
-    const rearY = y - 10 - dy * tdy;
-    const bicycle = vehicle.kind === 'bicycle';
+    const ride = rideOf(id);
+    const { head, tail, beam } = { ...lampsOf(vehicle.kind, dir), ...(ride && rideLamps(ride, dir)) };
+    const car = vehicle.kind === 'car';
     this.beam
-      .setPosition(frontX, frontY)
-      .setRotation(angle)
-      .setAlpha(brightness)
-      .setScale(bicycle ? 0.65 : 1, vehicle.kind === 'car' ? 1 : 0.7);
-    for (const offset of vehicle.kind === 'car' ? [-8, 8] : [0]) {
-      const bx = frontX - dy * offset,
-        by = frontY + dx * offset;
-      this.bulbs.fillStyle(0xffe8aa, 0.18 * brightness).fillCircle(bx, by, 7);
-      this.bulbs.fillStyle(0xfff6d7, brightness).fillRect(bx - 2, by - 2, 4, 4);
-    }
-    this.bulbs.fillStyle(0xff5544, brightness * 0.8).fillCircle(rearX, rearY, 2);
+      .setPosition(x + beam[0], y + beam[1])
+      .setRotation([Math.PI / 2, Math.PI, 0, -Math.PI / 2][dir] ?? 0)
+      .setAlpha(brightness * 0.8)
+      .setScale(vehicle.kind === 'bicycle' ? 0.6 : 1, car ? 1.05 : 0.7)
+      .setVisible(true);
+    const lit = [
+      ...head.map((at) => [at, 0xfff2c4, 11] as const),
+      ...tail.map((at) => [at, 0xff4a3a, 7] as const),
+    ];
+    this.bulbs.forEach((bulb, i) => {
+      const lamp = lit[i];
+      bulb.setVisible(Boolean(lamp));
+      if (!lamp) return;
+      const [[dx, dy], tint, radius] = lamp;
+      bulb
+        .setPosition(x + dx, y + dy)
+        .setTint(tint)
+        .setScale(radius / GLOW_RADIUS)
+        .setAlpha(brightness);
+    });
   }
+
   destroy() {
     this.beam.destroy();
-    this.bulbs.destroy();
+    for (const bulb of this.bulbs) bulb.destroy();
   }
 }

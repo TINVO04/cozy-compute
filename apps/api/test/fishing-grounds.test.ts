@@ -3,7 +3,12 @@ import { FISH, zoneCenter, type FishingConditions, type AdminWeatherOverride } f
 import { startFishing } from '../src/services/activities.js';
 import type { AppContext, PlayerPosition } from '../src/context.js';
 
-function context(position: PlayerPosition, boat: string | null = null, override?: AdminWeatherOverride) {
+function context(
+  position: PlayerPosition,
+  boat: string | null = null,
+  override?: AdminWeatherOverride,
+  roll = 0.999999,
+) {
   let stored:
     | { pendingFishId: string; oceanZone: string; conditions: FishingConditions; reactionWindowMs: number }
     | undefined;
@@ -22,7 +27,7 @@ function context(position: PlayerPosition, boat: string | null = null, override?
   const ctx = {
     config: { NODE_ENV: 'test' },
     now: () => new Date(100000),
-    rng: () => 0.999999,
+    rng: () => roll,
     positionOf: async () => position,
     db: { query, connect: async () => ({ query, release: vi.fn() }) },
   } as unknown as AppContext;
@@ -34,6 +39,14 @@ it('a premium rod and highest roll cannot select a rare fish at the town pond', 
   await startFishing(h.ctx, 'player');
   expect(h.candidate()?.rarity).toBe('common');
   expect(h.candidate()?.habitat).toBe('freshwater');
+});
+
+it('now and then a strong river fish strays to the pier and has to be fought', async () => {
+  const h = context({ room: 'town', ...zoneCenter('pier'), at: 100000 }, null, undefined, 0.01);
+  const start = await startFishing(h.ctx, 'player');
+  expect(h.candidate()?.rarity).toBe('epic');
+  expect(h.candidate()?.habitat).toBe('freshwater');
+  expect(start.tensionPlan.requiresMinigame).toBe(true);
 });
 
 it('persists server conditions at cast time and applies wait and reaction modifiers', async () => {

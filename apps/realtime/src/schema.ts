@@ -16,6 +16,22 @@ export class PlayerState extends Schema {
   @type('uint16') speed = 150;
   @type('string') emote = '';
   @type('number') emoteAt = 0;
+  /** Seated posture toggled with Ctrl; cleared server-side the moment the player moves. */
+  @type('boolean') sitting = false;
+  /** Sitting on furniture rather than on the ground. */
+  @type('boolean') chair = false;
+  /** Weapon or fists up. */
+  @type('boolean') stance = false;
+  /** Latest one-shot move, and a counter so the same move twice in a row still shows twice. */
+  @type('string') act = '';
+  @type('uint8') actSeq = 0;
+  /**
+   * Task 36 — soiled pants ("ra quần"). Stays true until a bath, and cuts the authoritative ground
+   * speed to 70% so a client can never fake the debuff away.
+   */
+  @type('boolean') soiled = false;
+  /** One of `BELLY`: about to go off, or reeking and at half speed afterwards. */
+  @type('uint8') belly = 0;
   @type('boolean') connected = true;
   @type('boolean') inEvent = false;
   @type('boolean') isDrivingTractor = false;
@@ -76,6 +92,15 @@ export class MythicBossState extends Schema {
   @type('number') endsAt = 0;
 }
 
+/** What somebody left on the floor. It lies there for everybody until somebody cleans it. */
+export class PileState extends Schema {
+  @type('string') userId = '';
+  @type('string') name = '';
+  @type('float32') x = 0;
+  @type('float32') y = 0;
+  @type('number') at = 0;
+}
+
 export class RoomState extends Schema {
   @type({ map: TownActorState }) townActors = new MapSchema<TownActorState>();
   @type('number') serverTime = 0;
@@ -85,4 +110,5 @@ export class RoomState extends Schema {
   @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
   @type(EventState) event: EventState | undefined;
   @type(MythicBossState) mythicBoss: MythicBossState | undefined;
+  @type({ map: PileState }) piles = new MapSchema<PileState>();
 }

@@ -41,6 +41,7 @@ for (const kind of ['company']) {
           self: { container: { x: kind === 'company' ? 4.5 * 32 : 8 * 32, y: 3.2 * 32 } },
           setInput() {},
           update() {},
+          tryCleanPoop: () => false,
           destroy() {},
         },
       });

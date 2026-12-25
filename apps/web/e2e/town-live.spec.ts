@@ -1,17 +1,18 @@
 import { expect, test } from '@playwright/test';
 import type { Game } from 'phaser';
+import { signUp } from './sign-up';
 
 test('component town attaches the already-connected player and permits keyboard movement', async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
   const id = Date.now().toString(36);
-  await page.locator('#name').fill('TownQA' + id);
-  await page.locator('#email').fill('town-art-' + id + '@test.local');
-  await page.locator('#password').fill('local-art-test-password');
-  await page.locator('form button[type=submit]').click();
+  await signUp(page, '/', {
+    email: `town-art-${id}@test.local`,
+    password: 'local-art-test-password',
+    name: `TownQA${id}`,
+  });
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
   const position = () =>
     page.evaluate(async () => {

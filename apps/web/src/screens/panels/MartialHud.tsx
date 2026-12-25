@@ -300,7 +300,7 @@ export function MartialHud() {
               </button>
             </div>
             <p>
-              Học võ miễn phí. Mang kiếm từ cửa Hang Ngọc để giao lưu. Mỗi trận kéo dài tối đa 2 phút; hết
+              Học võ miễn phí. Mang vũ khí từ cửa Hang Ngọc để giao lưu. Mỗi trận kéo dài tối đa 2 phút; hết
               giờ, người còn nhiều thể lực hơn thắng.
             </p>
             <div className="martial-columns">
@@ -325,7 +325,7 @@ export function MartialHud() {
                     </button>
                   </div>
                 ))}
-                <p>Đến mộc nhân bên phải sân, hướng kiếm vào mộc nhân rồi nhấn 1–8 để luyện tập.</p>
+                <p>Đến mộc nhân bên phải sân, hướng vũ khí vào mộc nhân rồi nhấn 1–8 để luyện tập.</p>
               </section>
               <section>
                 <h3>Giao lưu tỷ thí</h3>

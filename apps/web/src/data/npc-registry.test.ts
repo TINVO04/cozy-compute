@@ -36,6 +36,7 @@ describe('npc-registry', () => {
       'farm-shop',
       'farm-market',
       'cave-shop',
+      'shop-mystic',
     ];
 
     for (const panelId of shopPanels) {

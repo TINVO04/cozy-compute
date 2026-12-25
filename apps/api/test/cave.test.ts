@@ -127,6 +127,40 @@ it('rejects public loot claims; persists 5 resources, 6 swords, potions, highest
   expect(reequipFrost.body.weapon).toBe('frost');
   expect(reequipFrost.body.coin).toBe(coinAfterFrost);
 
+  // The ladder is one of swords: other weapons are paid for one by one, and then stay.
+  expect(reequipFrost.body.arms).toEqual(
+    expect.arrayContaining(['training', 'iron', 'crystal', 'ancient', 'flame', 'frost']),
+  );
+  expect(reequipFrost.body.arms).not.toContain('bow_hunter');
+  await makeEligible(h, p.id, 1_000);
+  const purse = (await transaction({ action: 'load', requestId: 'purse' })).body.coin;
+  const bow = await transaction({ action: 'buy', item: 'bow_hunter', requestId: 'buy-bow' });
+  expect(bow.body).toMatchObject({ weapon: 'bow_hunter', coin: purse - 340 });
+  expect(bow.body.arms).toContain('bow_hunter');
+  const back = await transaction({ action: 'buy', item: 'frost', requestId: 'back-to-frost' });
+  expect(back.body.coin).toBe(purse - 340);
+  expect(back.body.arms).toContain('bow_hunter');
+  // Older accounts have their sword on the cave record only. Picking up something else must not lose it.
+  await h.ctx.db.query("DELETE FROM inventory_items WHERE user_id = $1 AND item_id LIKE 'sword_%'", [p.id]);
+  await transaction({ action: 'buy', item: 'bow_hunter', requestId: 'old-account' });
+  const old = await transaction({ action: 'buy', item: 'frost', requestId: 'old-account-back' });
+  expect(old.body).toMatchObject({ weapon: 'frost', coin: purse - 340 });
+  expect((await transaction({ action: 'buy', item: 'bow_moon', requestId: 'no-such' })).status).toBe(400);
+
+  // The lesser swords that come with a better one are really in the bag, where the wardrobe finds them.
+  await h.ctx.db.query(
+    "DELETE FROM inventory_items WHERE user_id = $1 AND item_id LIKE 'sword_%' AND item_id <> 'sword_frost'",
+    [p.id],
+  );
+  await transaction({ action: 'load', requestId: 'fill-the-bag' });
+  const swords = await h.ctx.db.query(
+    "SELECT item_id FROM inventory_items WHERE user_id = $1 AND quantity = 1 AND item_id LIKE 'sword_%' ORDER BY 1",
+    [p.id],
+  );
+  expect(swords.rows.map((row) => row.item_id)).toEqual(
+    expect.arrayContaining(['sword_iron', 'sword_crystal', 'sword_ancient', 'sword_flame', 'sword_frost']),
+  );
+
   const duplicateActive = await transaction({ action: 'buy', item: 'frost', requestId: 'buy-dup-active' });
   expect(duplicateActive.status).toBe(400);
 

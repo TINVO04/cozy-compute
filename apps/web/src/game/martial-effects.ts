@@ -11,6 +11,28 @@ import {
   type SpawnPixelFxOptions,
 } from './vfx';
 
+/** The arts that are struck with the sword in hand. The others are a stance or a step. */
+const SKILL_BLOWS: Partial<Record<MartialSkillId, 'light' | 'heavy'>> = {
+  slash: 'light',
+  wave: 'heavy',
+  spin: 'heavy',
+  bolt: 'heavy',
+  rain: 'heavy',
+};
+/** Arts that leave the hands start at the chest; the others lie on the ground around the feet. */
+const liftOf = (skill: MartialSkillId) =>
+  skill === 'slash' || skill === 'wave' || skill === 'bolt' ? 18 : 0;
+
+/** The facing nearest to an angle: 0 down, 1 left, 2 right, 3 up. */
+export const facingOf = (angle: number) =>
+  Math.abs(Math.cos(angle)) >= Math.abs(Math.sin(angle))
+    ? Math.cos(angle) < 0
+      ? 1
+      : 2
+    : Math.sin(angle) < 0
+      ? 3
+      : 0;
+
 const SKILL_BY_ID = new Map(MARTIAL_SKILLS.map((s) => [s.id, s]));
 
 // Reusable scratch buffers — zero per-frame heap allocations during intense multi-sword combat!
@@ -528,6 +550,10 @@ export class MartialEffects {
       }
     } else {
       const resolvedCaster = caster ?? (sid ? this.avatar(sid)?.container : undefined);
+      const fighter = sid ? this.avatar(sid) : undefined;
+      const blow = SKILL_BLOWS[e.skill];
+      if (blow && fighter && e.phase === 'windup')
+        fighter.follow(blow, this.scene.time.now, facingOf(e.angle));
       if (resolvedCaster) {
         animateCasterMotion(this.scene, resolvedCaster, e.angle, e.phase, e.skill, {
           endX: e.endX,
@@ -590,7 +616,7 @@ export class MartialEffects {
 
   private spawnSkillPixelFx(e: MartialEffect, slot: Slot): void {
     const a = e.angle;
-    const torsoY = e.y - 20;
+    const torsoY = e.y - 20 - (e.phase === 'hit' ? 0 : liftOf(e.skill));
     const sidKey = e.sid ?? e.sessionId ?? '_';
 
     if (e.phase === 'hit') {
@@ -847,7 +873,7 @@ export class MartialEffects {
       }
 
       g.clear()
-        .setPosition(px(anchorX), px(anchorY - 14))
+        .setPosition(px(anchorX), px(anchorY - 14 - (s.e.phase === 'hit' ? 0 : liftOf(s.e.skill))))
         .setRotation(0)
         .setAlpha(1);
       if (s.text.visible) {
@@ -947,7 +973,6 @@ function drawWindupMotif(
       const sy = px(Math.sin(drawAngle) * 18 - 4);
       pixelSparkStar(g, sx, sy, 5 + (reduced ? 2 : Math.round(t * 7)), 0xfef08a, intro * 0.95);
       pixelSparkStar(g, sx, sy, 3 + (reduced ? 1 : Math.round(t * 4)), 0x7dd3fc, intro * 0.85);
-      pixelSword(g, sx, sy, drawAngle + 0.35, 0.55 + 0.35 * t, 0x7dd3fc, intro * 0.92);
       break;
     }
 
@@ -1215,7 +1240,6 @@ function drawCastMotif(
           );
         }
       }
-      pixelSword(g, px(Math.cos(sweep) * 24), px(Math.sin(sweep) * 24), sweep, 1.06, 0x7dd3fc, fade * 0.9);
       break;
     }
 

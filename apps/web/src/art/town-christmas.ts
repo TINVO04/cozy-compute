@@ -446,7 +446,8 @@ export function paintBuildingChristmasOverlay(
 
     // Classic holly wreath centered cleanly above the doorway
     const wreathX = Math.max(18, Math.min(w - 18, doorCenterX));
-    const wreathY = Math.max(swagY + 18, bottomY - 46);
+    // The company's sign hangs lower than the others; the wreath goes on the door itself there.
+    const wreathY = Math.max(swagY + 18, bottomY - (opts.building?.id === 'vietprodev' ? 20 : 46));
     drawMiniWreath(ctx, wreathX, wreathY);
 
     // Small glowing fairy bulbs on lower doorway awning

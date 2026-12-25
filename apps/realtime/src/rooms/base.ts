@@ -1,9 +1,28 @@
+import { randomUUID } from 'node:crypto';
 import { ClientState, Room, ServerError, type AuthContext, type Client } from '@colyseus/core';
-import { AuthoritativeMovement, PLAYER_SPEED, TICK_RATE, type Rect } from '@cozy/game-data';
+import {
+  AuthoritativeMovement,
+  canAct,
+  isPersonAct,
+  SECRET_COOLDOWN_MS,
+  swordStyle,
+  PLAYER_SPEED,
+  TICK_RATE,
+  BELLY,
+  bellySpeed,
+  STINK_MS,
+  MAX_PILES_PER_PLAYER,
+  MAX_PILES_PER_ROOM,
+  PILE_FREE_PLACES,
+  POOP_CLEAN_RADIUS_PX,
+  SPOT_POOP_CHANNEL_MS,
+  withinCleanRange,
+  type Rect,
+} from '@cozy/game-data';
 import type { Redis } from 'ioredis';
 import type { ApiClient, SessionInfo } from '../api.js';
 import { cleanChat, EMOTES, normalizeForDuplicateCheck, type Emote } from '../chat.js';
-import { PlayerState, RoomState } from '../schema.js';
+import { PileState, PlayerState, RoomState } from '../schema.js';
 import { getSecurityConfig, resolveClientIp, WS_CLOSE } from '../security/config.js';
 import {
   ClientSecurityTracker,
@@ -60,7 +79,14 @@ export interface ClientData {
   inputCount: number;
   inputWindowStart: number;
   security: ClientSecurityTracker;
+  /** The belly is counting down to a bang. */
+  urgent?: boolean;
+  /** When the player last sat down. */
+  satAt?: number;
 }
+
+/** Until when each player reeks. Kept outside the rooms, so that walking through a door is no cure. */
+const stinkUntil = new Map<string, number>();
 
 export interface WorldSpec {
   width: number;
@@ -410,6 +436,7 @@ export abstract class BaseRoom extends Room<RoomState> {
   protected setup() {
     this.seatReservationTime = getSecurityConfig().seatReservationTime;
     this.setState(new RoomState());
+    void this.loadPiles().catch((err) => this.logRoomError('piles', err));
     this.setPatchRate(FIXED_SIM_STEP_MS);
     this.setSimulationInterval((dt) => {
       try {
@@ -449,6 +476,11 @@ export abstract class BaseRoom extends Room<RoomState> {
           d.inputCount = 0;
         }
         if (++d.inputCount > Math.round(60 * getSecurityConfig().rateLimitScale)) return;
+        // Walking off a seat is a stand-up: the seated pose can never survive a movement input.
+        if ((msg.x ?? 0) !== 0 || (msg.y ?? 0) !== 0) {
+          const seated = this.state.players.get(client.sessionId);
+          if (seated?.sitting) seated.sitting = seated.chair = false;
+        }
         d.movement.accept(msg);
       },
     );
@@ -517,6 +549,109 @@ export abstract class BaseRoom extends Room<RoomState> {
       },
     );
 
+    // Only for show: one small message, and everybody else sees a puff, and one pile lies where the server knows the player to be.
+    this.onSecureMessage<Record<string, never>>(
+      'poop:boom',
+      {
+        bucket: 'ws.poop-boom',
+        capacity: 2,
+        refillPerSec: 0.1,
+        maxBytes: 64,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client) => {
+        const p = this.state.players.get(client.sessionId);
+        const d = this.data.get(client.sessionId);
+        // A bang is always seen coming.
+        if (!p || !d?.urgent) return;
+        d.urgent = false;
+        stinkUntil.set(p.userId, Date.now() + STINK_MS);
+        this.syncBelly(p, d, Date.now());
+        this.broadcast('poop:boom', { from: client.sessionId }, { except: client });
+        this.leavePile(p);
+      },
+    );
+
+    // A job finished on the spot. Only a squat held long enough counts, and it lies where the server saw it.
+    this.onSecureMessage<Record<string, never>>(
+      'poop:pile',
+      {
+        bucket: 'ws.poop-pile',
+        capacity: 4,
+        refillPerSec: 0.7,
+        maxBytes: 64,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client) => {
+        const p = this.state.players.get(client.sessionId);
+        const d = this.data.get(client.sessionId);
+        if (!p?.sitting || p.chair || p.vehicle || p.isDrivingTractor || !d?.satAt) return;
+        // A little early is the network, not a cheat.
+        if (Date.now() - d.satAt < SPOT_POOP_CHANNEL_MS - 500) return;
+        d.satAt = undefined;
+        this.leavePile(p);
+      },
+    );
+
+    // Anybody may clean up after anybody.
+    this.onSecureMessage<{ id?: string }>(
+      'poop:clean',
+      {
+        bucket: 'ws.poop-clean',
+        capacity: 8,
+        refillPerSec: 2,
+        maxBytes: 128,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        const pile = typeof msg.id === 'string' ? this.state.piles.get(msg.id) : undefined;
+        // The player sees themselves a little ahead of where the server has them.
+        if (!p || !pile || !withinCleanRange(p.x, p.y, pile.x, pile.y, POOP_CLEAN_RADIUS_PX + 24)) return;
+        const { userId, name } = pile;
+        this.dropPile(msg.id!);
+        client.send('poop:cleaned', { userId, name });
+      },
+    );
+
+    this.onSecureMessage<{ urgent?: boolean }>(
+      'belly',
+      {
+        bucket: 'ws.belly',
+        capacity: 8,
+        refillPerSec: 2,
+        maxBytes: 64,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const d = this.data.get(client.sessionId);
+        if (d) d.urgent = msg.urgent === true;
+      },
+    );
+
+    // The only way to be rid of soiled pants, and the quick way to be rid of the smell.
+    this.onSecureMessage<Record<string, never>>(
+      'wash',
+      {
+        bucket: 'ws.wash',
+        capacity: 3,
+        refillPerSec: 0.5,
+        maxBytes: 64,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p || !this.canWash(p)) return;
+        p.soiled = false;
+        stinkUntil.delete(p.userId);
+      },
+    );
+
     this.onSecureMessage<{ emote?: string }>(
       'emote',
       {
@@ -532,6 +667,92 @@ export abstract class BaseRoom extends Room<RoomState> {
         if (!p || !EMOTES.includes(msg?.emote as Emote)) return;
         p.emote = msg.emote!;
         p.emoteAt = Date.now();
+      },
+    );
+
+    // Shared postures: everyone in the room sees who sits down and who had an accident.
+    this.onSecureMessage<{ sitting?: boolean; chair?: boolean }>(
+      'sit',
+      {
+        bucket: 'ws.sit',
+        capacity: 8,
+        refillPerSec: 2,
+        maxBytes: 128,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        const d = this.data.get(client.sessionId);
+        if (!p || !d) return;
+        if (msg.sitting !== true) d.satAt = undefined;
+        else if (!p.sitting) d.satAt = Date.now();
+        p.sitting = msg.sitting === true;
+        p.chair = p.sitting && msg.chair === true;
+        if (p.sitting) p.stance = false;
+      },
+    );
+
+    // Fighting moves are for show, but everyone sees the same show: a move only goes out from a raised
+    // stance, never from a seat, a saddle or a cab.
+    const handsFree = (p: PlayerState) => !p.sitting && !p.vehicle && !p.isDrivingTractor;
+    this.onSecureMessage<{ on?: boolean }>(
+      'stance',
+      {
+        bucket: 'ws.stance',
+        capacity: 8,
+        refillPerSec: 3,
+        maxBytes: 128,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (p) p.stance = msg.on === true && handsFree(p);
+      },
+    );
+    this.onSecureMessage<{ act?: string; dir?: number }>(
+      'act',
+      {
+        bucket: 'ws.act',
+        capacity: 10,
+        refillPerSec: 6,
+        maxBytes: 128,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.stance || !handsFree(p) || !isPersonAct(msg.act)) return;
+        // Every sword has its own school, and a secret technique needs its rest.
+        const sword = this.sessionFor(client.sessionId)?.appearance?.sword;
+        if (!canAct(sword, msg.act)) return;
+        if (swordStyle(sword)?.secret?.act === msg.act) {
+          const now = Date.now();
+          // A little early is the network, not a cheat.
+          if (now - (this.secretAt.get(p.userId) ?? 0) < SECRET_COOLDOWN_MS - 500) return;
+          this.secretAt.set(p.userId, now);
+        }
+        // A blow may be aimed; the feet stay where they are.
+        if (msg.dir === 0 || msg.dir === 1 || msg.dir === 2 || msg.dir === 3) p.dir = msg.dir;
+        p.act = msg.act;
+        p.actSeq = (p.actSeq + 1) % 256;
+      },
+    );
+
+    this.onSecureMessage<{ soiled?: boolean }>(
+      'soiled',
+      {
+        bucket: 'ws.soiled',
+        capacity: 8,
+        refillPerSec: 2,
+        maxBytes: 128,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (p && msg.soiled === true) p.soiled = true;
       },
     );
 
@@ -618,7 +839,8 @@ export abstract class BaseRoom extends Room<RoomState> {
     };
     this.data.set(client.sessionId, clientData);
     this.fallbackTrackers.delete(client.sessionId);
-    p.speed = this.playerSpeedFor(clientData, p);
+    this.syncBelly(p, clientData, Date.now());
+    p.speed = this.speedWithSoiled(this.playerSpeedFor(clientData, p), p);
 
     // Register cross-room session cap so one account cannot multi-box unbounded rooms.
     if (this.roomId) {
@@ -729,6 +951,9 @@ export abstract class BaseRoom extends Room<RoomState> {
     }
   }
 
+  /** When each player last used a secret technique. */
+  private readonly secretAt = new Map<string, number>();
+
   protected sessionFor(sessionId: string): AuthenticatedSession | undefined {
     return this.data.get(sessionId)?.session;
   }
@@ -766,6 +991,60 @@ export abstract class BaseRoom extends Room<RoomState> {
     return PLAYER_SPEED;
   }
 
+  /** Task 36 — folds what the belly did into whatever base speed the room computed. */
+  protected speedWithSoiled(base: number, p: PlayerState): number {
+    return bellySpeed(base, p.soiled, p.belly === BELLY.stinky);
+  }
+
+  /** Whether there is water where the player is. */
+  protected canWash(_p: PlayerState): boolean {
+    return false;
+  }
+
+  private pilesKey(): string {
+    return `piles:${this.presenceKey()}`;
+  }
+
+  /** Piles outlive the room: an empty one is closed, and its floor is no cleaner for it. */
+  private async loadPiles(): Promise<void> {
+    const redis = getDeps()?.redis;
+    if (!redis || typeof redis.hgetall !== 'function') return;
+    for (const [id, raw] of Object.entries((await redis.hgetall(this.pilesKey())) ?? {})) {
+      if (this.state.piles.size >= MAX_PILES_PER_ROOM) break;
+      const { userId, name, x, y, at } = JSON.parse(raw) as PileState;
+      this.state.piles.set(id, new PileState().assign({ userId, name, x, y, at }));
+    }
+  }
+
+  /** Leaves a pile at the player's feet, until somebody cleans it. Beyond the limits the oldest one makes room. */
+  private leavePile(p: PlayerState): void {
+    if (PILE_FREE_PLACES.has(this.state.kind)) return;
+    const oldest = [...this.state.piles.entries()].sort((a, b) => a[1].at - b[1].at);
+    const own = oldest.filter(([, q]) => q.userId === p.userId);
+    if (own.length >= MAX_PILES_PER_PLAYER) this.dropPile(own[0]![0]);
+    else if (oldest.length >= MAX_PILES_PER_ROOM) this.dropPile(oldest[0]![0]);
+
+    const id = randomUUID();
+    const pile = { userId: p.userId, name: p.name, x: Math.round(p.x), y: Math.round(p.y), at: Date.now() };
+    this.state.piles.set(id, new PileState().assign(pile));
+    safeRedisCall(getDeps()?.redis?.hset?.(this.pilesKey(), id, JSON.stringify(pile)));
+  }
+
+  private dropPile(id: string): void {
+    this.state.piles.delete(id);
+    safeRedisCall(getDeps()?.redis?.hdel?.(this.pilesKey(), id));
+  }
+
+  /** Returns true when what the others see has changed. */
+  private syncBelly(p: PlayerState, d: ClientData, now: number): boolean {
+    const until = stinkUntil.get(p.userId);
+    if (until !== undefined && until <= now) stinkUntil.delete(p.userId);
+    const belly = until !== undefined && until > now ? BELLY.stinky : d.urgent ? BELLY.urgent : BELLY.calm;
+    if (p.belly === belly) return false;
+    p.belly = belly;
+    return true;
+  }
+
   protected tick(dtMs: number) {
     const stepMs = Number.isFinite(dtMs) ? Math.max(0, Math.min(MAX_SIM_DT_MS, dtMs)) : FIXED_SIM_STEP_MS;
     this.simTimeAcc += stepMs;
@@ -795,7 +1074,8 @@ export abstract class BaseRoom extends Room<RoomState> {
     this.state.players.forEach((p, sid) => {
       const d = this.data.get(sid);
       if (!d) return;
-      const nextSpeed = Math.round(this.playerSpeedFor(d, p));
+      if (this.syncBelly(p, d, now)) anyPlayerDirty = true;
+      const nextSpeed = Math.round(this.speedWithSoiled(this.playerSpeedFor(d, p), p));
       if (p.speed !== nextSpeed) {
         p.speed = nextSpeed;
         anyPlayerDirty = true;
@@ -887,7 +1167,7 @@ export abstract class BaseRoom extends Room<RoomState> {
     const d = sid ? this.data.get(sid) : undefined;
     if (d && typeof appearance === 'object' && appearance !== null) {
       d.session.appearance = appearance as SessionInfo['appearance'];
-      p.speed = this.playerSpeedFor(d, p);
+      p.speed = this.speedWithSoiled(this.playerSpeedFor(d, p), p);
     }
     if (p.vehicle && p.vehicle !== (appearance as SessionInfo['appearance'])?.vehicle) p.vehicle = '';
     if (typeof statusText === 'string') p.status = statusText;

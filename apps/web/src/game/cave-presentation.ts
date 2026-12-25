@@ -1,9 +1,11 @@
+import { onPage } from './view';
 import type Phaser from 'phaser';
 import {
   CAVE_GATE,
   CAVE_STAIRS,
   caveAttackGeometry,
   caveFloorLayout,
+  getCaveWeapon,
   type CaveChest,
   type CaveEffect,
   type CaveEliteAffix,
@@ -25,10 +27,10 @@ import {
   type CaveEnemyAnimState,
   type CaveEnemySpriteVariant,
 } from '../art/cave-enemies';
-import { drawSword } from '../art/items';
 import { paintCaveChest, paintCaveOre, paintCaveShrine } from '../art/cave-world';
 import { useUi } from '../lib/store';
 import { play } from '../lib/sound';
+import { flyShot } from './shots';
 import {
   playCatchBurstVfx,
   playConfettiVfx,
@@ -83,14 +85,13 @@ type LiveProjectile = {
   sprite: Phaser.GameObjects.Sprite | null;
 };
 
-const WEAPON_SLASH_COLOR: Record<CaveWeapon, number> = {
+const WEAPON_SLASH_COLOR: Record<string, number> = {
   training: 0xfde6c4,
-  iron: 0xc3dfed,
   crystal: 0x5eead4,
   ancient: 0xf43f5e,
   flame: 0xf97316,
-  frost: 0x38bdf8,
 };
+const slashColorOf = (weapon: CaveWeapon) => WEAPON_SLASH_COLOR[weapon] ?? getCaveWeapon(weapon).color;
 
 const AFFIX_VISUAL: Record<CaveEliteAffix, { color: number; accent: number; tag: string }> = {
   swift: { color: 0x22d3ee, accent: 0xa5f3fc, tag: '⚡ Thần Tốc' },
@@ -237,42 +238,6 @@ export class CavePresentation {
       }
     }
     return null;
-  }
-
-  private triggerPlayerLunge(angle: number, distance = 9) {
-    if (this.isReducedMotion()) return;
-    const sprite = this.getPlayerSprite();
-    if (!sprite?.active) return;
-    this.scene.tweens?.killTweensOf?.(sprite);
-    sprite.x = 0;
-    const cos = Math.cos(angle);
-    const impulseX =
-      Math.abs(cos) > 0.25 ? Math.sign(cos) * distance : (cos < 0 ? -1 : 1) * (distance * 0.55);
-    this.scene.tweens.add({
-      targets: sprite,
-      x: Math.round(impulseX),
-      duration: 62,
-      ease: 'Quad.Out',
-      onComplete: () => {
-        if (!this.isSceneActive() || !sprite.active) return;
-        this.scene.tweens.add({
-          targets: sprite,
-          x: 0,
-          duration: 115,
-          ease: 'Cubic.Out',
-        });
-      },
-    });
-  }
-
-  private ensureSwordTexture(weaponId: CaveWeapon): string {
-    const key = `cave:sword:${weaponId}`;
-    if (!this.scene.textures.exists(key)) {
-      const canvas = drawSword(`sword:${weaponId}`).toCanvas(2);
-      const tex = this.scene.textures.addCanvas(key, canvas);
-      tex?.setFilter?.(1 as Phaser.Textures.FilterMode);
-    }
-    return key;
   }
 
   private resolveClockNow(snapshot: CaveSnapshot): number {
@@ -1701,8 +1666,9 @@ export class CavePresentation {
       return;
     }
 
-    const sw = Math.max(1, cam.width);
-    const sh = Math.max(1, cam.height);
+    const density = 1 / (this.scene.scale?.zoom || 1);
+    const sw = Math.max(1, cam.width / density);
+    const sh = Math.max(1, cam.height / density);
     const cx = sw * 0.5;
     const cy = sh * 0.5;
     const angle = Math.atan2(worldY - wv.centerY, worldX - wv.centerX);
@@ -1726,6 +1692,8 @@ export class CavePresentation {
     const sz = isBoss ? 15 : 12;
     this.prepareOffscreen();
     const og = this.offscreenWarnings;
+    const page = onPage(this.scene, 0, 0);
+    og.setPosition(page.x, page.y).setScale(page.scale);
     og.fillStyle(0x090d16, 0.85).fillCircle(sx, sy, sz + 3);
     og.fillStyle(urgent ? 0xfbbf24 : 0xff3b3b, pulse).fillCircle(sx, sy, sz);
     og.lineStyle(2, 0xfef08a, 0.95).strokeCircle(sx, sy, sz);
@@ -2341,7 +2309,6 @@ export class CavePresentation {
         ring.lineStyle(2, 0xffffff, 0.85).strokeCircle(0, 0, maxR * 0.72);
         this.trackTimer(280, () => ring.active && ring.destroy());
       } else {
-        s.cameras.main.shake(110, 0.0045);
         s.tweens.addCounter({
           from: 14,
           to: maxR,
@@ -2388,7 +2355,6 @@ export class CavePresentation {
         ring.lineStyle(3, 0xc084fc, 0.9).strokeCircle(0, 0, maxR);
         this.trackTimer(260, () => ring.active && ring.destroy());
       } else {
-        s.cameras.main.shake(100, 0.004);
         s.tweens.addCounter({
           from: 10,
           to: maxR,
@@ -2511,7 +2477,6 @@ export class CavePresentation {
         blast.lineStyle(4, 0xf97316, 0.92).strokeCircle(0, 0, r);
         this.trackTimer(280, () => blast.active && blast.destroy());
       } else {
-        s.cameras.main.shake(140, 0.0065);
         s.tweens.addCounter({
           from: 14,
           to: r,
@@ -2580,7 +2545,6 @@ export class CavePresentation {
         donut.lineStyle(2.5, 0x34d399, 0.85).strokeCircle(0, 0, innerR);
         this.trackTimer(300, () => donut.active && donut.destroy());
       } else {
-        s.cameras.main.shake(150, 0.0065);
         s.tweens.addCounter({
           from: 0,
           to: 1,
@@ -2634,7 +2598,6 @@ export class CavePresentation {
       if (reduced) {
         this.trackTimer(280, () => beams.active && beams.destroy());
       } else {
-        s.cameras.main.shake(125, 0.0055);
         s.tweens.add({
           targets: beams,
           alpha: 0,
@@ -2667,7 +2630,6 @@ export class CavePresentation {
         this.trackTimer(260, () => trail.active && trail.destroy());
         return;
       }
-      s.cameras.main.shake(115, 0.0048);
       s.tweens.add({
         targets: trail,
         alpha: 0,
@@ -2825,7 +2787,6 @@ export class CavePresentation {
       play('cave_boss_roar');
       playFireworkVfx(s, e.x, e.y - 20, { scale: 0.95, tint: color, depth: 1520, onSpawn: trackSpawn });
       if (!reduced) {
-        s.cameras.main.shake(220, 0.0075);
         const wave = this.trackTransient(s.add.graphics().setPosition(e.x, e.y).setDepth(1500));
         s.tweens.addCounter({
           from: 18,
@@ -2982,7 +2943,6 @@ export class CavePresentation {
         this.trackTimer(340, () => fissure.active && fissure.destroy());
         return;
       }
-      s.cameras.main.shake(130, 0.006);
       s.tweens.add({
         targets: fissure,
         alpha: 0,
@@ -3105,7 +3065,6 @@ export class CavePresentation {
         onComplete: () => {
           if (!this.isSceneActive()) return;
           if (meteor.active) meteor.destroy();
-          s.cameras.main.shake(150, 0.008);
           spawnPixelFx(s, isVoid ? 'dark-explosion' : 'fire-ring', e.x, e.y, {
             scale: isVoid ? 0.68 : 0.78,
             depth: e.y + 106,
@@ -3169,7 +3128,6 @@ export class CavePresentation {
         this.trackTimer(260, () => beam.active && beam.destroy());
         return;
       }
-      s.cameras.main.shake(85, 0.0032);
       s.tweens.add({
         targets: beam,
         alpha: 0,
@@ -3177,6 +3135,40 @@ export class CavePresentation {
         ease: 'Sine.In',
         onComplete: () => beam.active && beam.destroy(),
       });
+      return;
+    }
+
+    if (e.kind === 'shock' || e.kind === 'starburst') {
+      // From the one that was hit over to those beside it.
+      const near = (e.struck ?? []).flatMap((id) => this.actors.get(id) ?? []);
+      const g = this.trackTransient(s.add.graphics().setDepth(e.y + 108));
+      if (e.kind === 'shock')
+        for (const a of near) {
+          const steps = 6;
+          const jag = Array.from({ length: steps + 1 }, (_, i) => ({
+            x: e.x + ((a.x - e.x) * i) / steps + (i % steps ? (Math.random() - 0.5) * 18 : 0),
+            y: e.y - 20 + ((a.y - e.y) * i) / steps + (i % steps ? (Math.random() - 0.5) * 18 : 0),
+          }));
+          for (const [w, tone] of [
+            [4, 0x6366f1],
+            [1.8, 0xfffde8],
+          ] as const) {
+            g.lineStyle(w, tone, 0.9);
+            jag.slice(1).forEach((p, i) => g.lineBetween(jag[i]!.x, jag[i]!.y, p.x, p.y));
+          }
+        }
+      else {
+        g.lineStyle(3, e.color ?? 0x93c5fd, 0.9).strokeEllipse(e.x, e.y - 8, 150, 84);
+        g.lineStyle(1.4, 0xffffff, 0.9).strokeEllipse(e.x, e.y - 8, 124, 68);
+      }
+      if (reduced) this.trackTimer(160, () => g.active && g.destroy());
+      else
+        s.tweens.add({
+          targets: g,
+          alpha: 0,
+          duration: 240,
+          onComplete: () => g.active && g.destroy(),
+        });
       return;
     }
 
@@ -3240,46 +3232,24 @@ export class CavePresentation {
       // Player Basic Sword 3-Hit Combo!
       const comboStep = e.comboStep ?? (((this.swing++ % 3) + 1) as 1 | 2 | 3);
       const weaponId: CaveWeapon = e.weaponId ?? this.currentWeapon;
-      const slashColor = e.weaponId
-        ? WEAPON_SLASH_COLOR[weaponId]
-        : (e.color ?? WEAPON_SLASH_COLOR[weaponId]);
+      const slashColor = e.weaponId ? slashColorOf(weaponId) : (e.color ?? slashColorOf(weaponId));
 
-      play(comboStep === 3 ? 'cave_combo3' : 'cave_swing');
-
-      const slashFxName: PixelFxName =
-        comboStep === 3 ? 'heavy-cleave' : comboStep === 2 ? 'double-slash' : 'sword-slash';
-      const slashScale = comboStep === 3 ? 0.96 : comboStep === 2 ? 0.92 : 0.9;
-      spawnPixelFx(s, slashFxName, e.x, e.y - 10, {
-        rotation: angle,
-        scaleX: slashScale,
-        scaleY: Math.cos(angle) < 0 ? -slashScale : slashScale,
-        tint: slashColor,
-        depth: e.y + 103,
-        onSpawn: trackSpawn,
-      });
-
-      // Snappy player body lunge toward attack angle (skipped under reducedMotion)
-      this.triggerPlayerLunge(angle, comboStep === 3 ? 11 : 8);
-
-      // Drawn pixel sword sprite whipping cleanly from player's hand!
-      const swordTexKey = this.ensureSwordTexture(weaponId);
-      const reverse = comboStep === 2 ? -1 : 1;
-      const baseRot = angle + Math.PI / 4; // drawSword points at -45 deg
-      const swordImg = this.trackTransient(
-        s.add
-          .image(e.x, e.y - 16, swordTexKey)
-          .setOrigin(0.24, 0.78)
-          .setScale(comboStep === 3 ? 1.18 : 1.0)
-          .setDepth(e.y + 104),
-      );
-      swordImg.rotation = reduced ? baseRot : baseRot - reverse * (comboStep === 3 ? 1.75 : 1.45);
-
-      if (reduced) {
-        this.trackTimer(150, () => swordImg.active && swordImg.destroy());
-        return;
-      }
-
-      // Hit 2 cross-flash sparks / Hit 3 Finisher 45ms hit-stop flash + micro shake + gold spark burst!
+      // The swing is drawn by the avatar, sword trail and all; here is only what it does to the air and the enemy.
+      // Hit 2 cross-flash sparks / Hit 3 Finisher 45ms hit-stop flash + gold spark burst!
+      const struck = (e.struck ?? []).flatMap((id) => this.actors.get(id) ?? []);
+      if (e.shot)
+        this.trackTransient(
+          flyShot(s, {
+            weapon: getCaveWeapon(weaponId).swordItemId,
+            x: e.x,
+            y: e.y,
+            angle,
+            ...e.shot,
+          }),
+        );
+      if (!struck.length) return;
+      if (comboStep === 3) play('cave_combo3');
+      if (reduced) return;
       if (comboStep === 2) {
         const xSpark = this.trackTransient(
           s.add
@@ -3299,15 +3269,10 @@ export class CavePresentation {
           onComplete: () => xSpark.active && xSpark.destroy(),
         });
       } else if (comboStep === 3) {
-        s.cameras.main.shake(90, 0.004);
         // Brief 45ms visual hit-stop flash on nearby struck enemies!
         const impactX = e.x + Math.cos(angle) * 52;
         const impactY = e.y + Math.sin(angle) * 42;
-        for (const a of this.actors.values()) {
-          if (!a.dead && Math.hypot(a.x - impactX, a.y - impactY) <= 78) {
-            a.hitStopUntil = s.time.now + 45;
-          }
-        }
+        for (const a of struck) a.hitStopUntil = s.time.now + 45;
         const burstFlash = this.trackTransient(
           s.add
             .graphics()
@@ -3344,61 +3309,6 @@ export class CavePresentation {
           });
         }
       }
-
-      // Snappy 2-stage sword whip + arc trail
-      s.tweens.add({
-        targets: swordImg,
-        rotation: baseRot - reverse * (comboStep === 3 ? 1.95 : 1.7),
-        duration: 45,
-        ease: 'Sine.Out',
-        onComplete: () => {
-          if (!this.isSceneActive() || !swordImg.active) return;
-          const trail = this.trackTransient(
-            s.add
-              .graphics()
-              .setPosition(e.x, e.y - 16)
-              .setDepth(e.y + 101),
-          );
-          const arcSpan = comboStep === 3 ? 1.35 : 1.05;
-          for (let i = 0; i < 5; i++) {
-            trail
-              .lineStyle(2 + i * 0.5, slashColor, 0.12 + i * 0.05)
-              .beginPath()
-              .arc(
-                0,
-                0,
-                (comboStep === 3 ? 48 : 40) + i * 1.5,
-                angle - reverse * arcSpan,
-                angle + reverse * arcSpan,
-                reverse < 0,
-              )
-              .strokePath();
-          }
-          s.tweens.add({
-            targets: trail,
-            alpha: 0,
-            duration: 160,
-            onComplete: () => trail.active && trail.destroy(),
-          });
-          s.tweens.add({
-            targets: swordImg,
-            rotation: baseRot + reverse * (comboStep === 3 ? 1.45 : 1.2),
-            duration: 82,
-            ease: 'Cubic.Out',
-            onComplete: () => {
-              if (!this.isSceneActive() || !swordImg.active) return;
-              s.tweens.add({
-                targets: swordImg,
-                rotation: baseRot + reverse * 0.8,
-                alpha: 0,
-                duration: 120,
-                ease: 'Sine.Out',
-                onComplete: () => swordImg.active && swordImg.destroy(),
-              });
-            },
-          });
-        },
-      });
       return;
     }
 
@@ -3443,7 +3353,6 @@ export class CavePresentation {
           duration: isCrit ? 180 : 130,
           onComplete: () => spark.active && spark.destroy(),
         });
-        if (isCrit) s.cameras.main.shake(90, 0.0035);
 
         // Elemental weapon procs: Flame ember sparks & Frost crystalline shard glimmers!
         const isFlameProc = e.kind !== 'hurt' && (e.color === 0xf97316 || this.currentWeapon === 'flame');
@@ -3501,7 +3410,6 @@ export class CavePresentation {
         const pSprite = this.getPlayerSprite();
         pSprite?.setTint(0xff9a94);
         this.trackTimer(130, () => pSprite?.active && pSprite.clearTint());
-        if (!reduced) s.cameras.main.shake(80, 0.0022);
       }
     } else if (e.kind === 'loot') {
       play('cave_loot');

@@ -2,6 +2,8 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import {
   SHOWROOM,
   SHOWROOM_BLOCKERS,
+  CANONICAL_VEHICLE_IDS,
+  FESTIVE_VEHICLE_IDS,
   SHOWROOM_PEDESTALS,
   VEHICLE_DISPLAYS,
   VEHICLES,
@@ -201,6 +203,7 @@ describe('Showroom Interior Design & Vehicle Displays', () => {
           };
           createdImages.push(imgRecord);
           const imgObj = {
+            scene: { textures: { exists: () => false } },
             setOrigin: vi.fn().mockReturnThis(),
             setDepth: vi.fn((d: number) => {
               imgRecord.depth = d;
@@ -248,7 +251,7 @@ describe('Showroom Interior Design & Vehicle Displays', () => {
     }
   });
 
-  it('allocates all 22 unique canonical vehicles across 4 distinct categorized pedestals', () => {
+  it('allocates every vehicle once across 4 distinct categorized pedestals', () => {
     expect(SHOWROOM_PEDESTALS).toHaveLength(4);
 
     const allVehicles: string[] = [];
@@ -260,10 +263,7 @@ describe('Showroom Interior Design & Vehicle Displays', () => {
       }
     }
 
-    // All 22 canonical vehicles with zero duplicates across pedestals
-    expect(allVehicles).toHaveLength(22);
-    const uniqueVehicles = new Set(allVehicles);
-    expect(uniqueVehicles.size).toBe(22);
+    expect([...allVehicles].sort()).toEqual([...CANONICAL_VEHICLE_IDS, ...FESTIVE_VEHICLE_IDS].sort());
 
     // Categories are correctly defined
     expect(SHOWROOM_PEDESTALS[0]?.category).toBe('Siêu xe');

@@ -552,6 +552,7 @@ img.pixel,
   place-items: center;
   min-width: 22px;
   height: 22px;
+  white-space: nowrap;
   padding: 0 6px;
   border-radius: 6px;
   border: 1px solid #d2c5af;
@@ -915,6 +916,13 @@ img.pixel,
   font-size: 13px;
   font-weight: 500;
   z-index: 30;
+}
+.verify-banner.is-update {
+  justify-content: center;
+  background: #4b3f8f;
+}
+.is-update .verify-banner-btn {
+  color: #4b3f8f;
 }
 .verify-banner-msg {
   display: inline-flex;
@@ -1293,6 +1301,14 @@ img.pixel,
   image-rendering: pixelated;
   transform: translateY(6px);
 }
+/* Task 44 — blank white HUD avatar: the silhouette is a solid white glyph, no character pixels. */
+.avatar-chip svg {
+  width: 26px;
+  height: 26px;
+  display: block;
+  transform: translateY(4px);
+  filter: drop-shadow(0 1px 1px rgba(75, 63, 143, 0.25));
+}
 .menu {
   position: absolute;
   top: calc(100% + 8px);
@@ -1523,6 +1539,105 @@ img.pixel,
 }
 .hud-bottom > * {
   pointer-events: auto;
+}
+.fight-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px;
+  border-radius: 14px;
+  background: rgba(255, 252, 245, 0.94);
+  border: 1px solid #d2c5af;
+  box-shadow: 0 6px 18px rgba(42, 36, 56, 0.22);
+}
+.fight-bar button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #f1e8d8;
+  color: #2a2438;
+  font: inherit;
+  cursor: pointer;
+}
+.fight-bar button:hover,
+.fight-bar button:focus-visible {
+  background: #e7dac3;
+}
+.fight-bar button:active {
+  transform: translateY(1px);
+}
+.fight-bar button:disabled {
+  color: #4a4158;
+  cursor: default;
+}
+.fight-bar button[data-key='L'] {
+  background: #a5371d;
+  color: #fff;
+}
+.fight-bar button[data-key='L']:hover:not(:disabled) {
+  background: #8f2d16;
+}
+.fight-bar button[data-key='L']:disabled {
+  background: #cfc3b1;
+  color: #2a2438;
+}
+.fight-bar button[data-key='X'] {
+  width: 32px;
+  background: transparent;
+  color: #5c5270;
+}
+.fight-bar kbd {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+}
+.fight-bar b {
+  position: relative;
+  font-size: 16px;
+}
+/* What is left of the wait drains out of the key. */
+.fight-bar i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(42, 36, 56, 0.2);
+  transform-origin: bottom;
+  transition: transform 200ms linear;
+}
+.fight-bar button > span {
+  position: absolute;
+  bottom: calc(100% + 11px);
+  left: 50%;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: #2a2438;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.fight-bar button:hover > span,
+.fight-bar button:focus-visible > span {
+  opacity: 1;
+  visibility: visible;
 }
 .prompt {
   display: flex;
@@ -1782,7 +1897,6 @@ img.pixel,
 }
 .help-toggle-wrap {
   position: relative;
-  display: none;
 }
 .help-toggle-btn {
   height: 39px;
@@ -1818,26 +1932,47 @@ img.pixel,
   position: absolute;
   right: 0;
   bottom: calc(100% + 8px);
-  min-width: 244px;
-  padding: 10px 12px;
-  border-radius: 14px;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 220px);
+  overflow-y: auto;
+  padding: 14px 18px 16px;
+  border-radius: 16px;
   background: rgba(255, 253, 249, 0.99);
   border: 1.5px solid var(--line-frame);
   box-shadow: var(--shadow-2);
-  display: grid;
-  gap: 7px;
+  columns: 2;
+  column-gap: 28px;
   transform-origin: bottom right;
   animation: prompt-rise 160ms var(--ease-out);
   z-index: 15;
 }
-.help-popover-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.help-popover section {
+  break-inside: avoid;
+  padding-bottom: 12px;
+}
+.help-popover h4 {
+  margin: 0 0 7px;
   font-size: 12px;
+  color: var(--primary);
+}
+.help-popover dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--ink-2);
+}
+.help-popover dt {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.help-popover dd {
+  margin: 0;
 }
 .help-card {
   position: absolute;
@@ -2227,8 +2362,8 @@ img.pixel,
 }
 .item-art img {
   image-rendering: pixelated;
-  max-width: 82%;
-  max-height: 106px;
+  max-width: 94%;
+  max-height: 124px;
   transition: transform 200ms var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -2372,7 +2507,8 @@ img.pixel,
   box-shadow: 0 0 0 1px var(--line-2);
   cursor: pointer;
 }
-.swatch[aria-pressed='true'] {
+.swatch[aria-pressed='true'],
+.swatch[aria-checked='true'] {
   box-shadow: 0 0 0 2px var(--primary);
 }
 .section-title {
@@ -2740,7 +2876,7 @@ img.pixel,
   }
 }
 
-/* In-World Fishing HUD (Zero-Distraction Transparent Overlay) */
+/* Fishing: one bar in one place, whose one button says what to do now. */
 .fishing-inworld-hud {
   position: absolute;
   inset: 0;
@@ -2750,239 +2886,299 @@ img.pixel,
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  padding-bottom: 24px;
+  padding: 16px 16px 72px;
 }
-.fishing-inworld-hud * {
+.fishing-inworld-hud > * {
+  position: relative;
   pointer-events: auto;
 }
-.fishing-status-chip {
-  background: rgba(15, 23, 42, 0.94);
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  border-radius: 999px;
-  padding: 8px 20px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 13px;
-  color: #f8fafc;
-  animation: rise 0.2s ease-out;
+.fishing-inworld-hud > .fish-press-anywhere {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
 }
-.fishing-mash-widget {
-  background: rgba(15, 23, 42, 0.96);
-  border: 2px solid #ef4444;
-  box-shadow: 0 0 24px rgba(239, 68, 68, 0.45);
-  border-radius: 20px;
-  padding: 16px 24px;
+.fish-bar,
+.fish-card {
+  border-radius: 18px;
+  border: 1.5px solid #d2c5af;
+  background: rgba(255, 252, 245, 0.97);
+  box-shadow: 0 8px 22px rgba(42, 36, 56, 0.24);
+  color: #2a2438;
+  max-width: 100%;
+  animation: rise 0.18s ease-out;
+}
+.fish-bar {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  min-width: 320px;
-  animation: pulse-border 0.8s infinite alternate;
-}
-@keyframes pulse-border {
-  from {
-    border-color: #ef4444;
-  }
-  to {
-    border-color: #f59e0b;
-  }
-}
-.fishing-meter-track {
-  width: 100%;
-  height: 20px;
-  background: rgba(0, 0, 0, 0.55);
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  overflow: hidden;
-  position: relative;
-}
-.fishing-meter-fill {
-  height: 100%;
-  border-radius: 9px;
-  background: linear-gradient(90deg, #f59e0b 0%, #22c55e 100%);
-  transition: width 0.06s ease-out;
-  box-shadow: 0 0 14px rgba(34, 197, 94, 0.7);
-}
-.fishing-mash-btn {
-  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
-  color: #ffffff;
-  font-family: inherit;
-  font-weight: 800;
-  font-size: 15px;
-  border: 2px solid #fecaca;
-  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.45);
-  border-radius: 999px;
-  padding: 10px 28px;
-  cursor: pointer;
-  transition:
-    transform 0.06s,
-    box-shadow 0.06s;
-  display: flex;
   align-items: center;
   gap: 8px;
+  padding: 10px 12px;
 }
-.fishing-mash-btn:active {
-  transform: scale(0.95);
-  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.3);
+.fish-bar p,
+.fish-card p,
+.fish-card h3 {
+  margin: 0;
 }
-.fishing-powercast-chip {
-  background: rgba(15, 23, 42, 0.96);
-  border: 1.5px solid rgba(56, 189, 248, 0.65);
-  box-shadow: 0 8px 28px rgba(14, 165, 233, 0.35);
-  border-radius: 16px;
-  padding: 10px 18px;
+.fish-bar--alert {
+  border-color: #d9483b;
+}
+.fish-row {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 280px;
-  max-width: min(420px, 92vw);
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
 }
-.fishing-powercast-track {
-  width: 100%;
-  height: 10px;
+.fish-hint {
+  font-size: 13px;
+  color: #5c5270;
+}
+.fish-say {
+  padding: 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.fish-weather {
+  max-width: 520px;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  color: #6b6080;
+}
+.fish-main {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  min-width: 210px;
+  margin-right: 6px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 13px;
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+}
+.fish-main .kbd {
+  color: #2a2438;
+}
+.fish-main--go {
+  background: #237a59;
+}
+.fish-main--alert {
+  background: #c9382b;
+  min-width: 260px;
+  min-height: 56px;
+  margin-right: 0;
+  font-size: 20px;
+  animation: fish-call 0.45s infinite alternate ease-in-out;
+}
+.fish-main--stop {
+  background: #b3541e;
+}
+.fish-main.is-held {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2);
+}
+/* Still pulling when it says let go. */
+.fish-main--stop.is-held {
+  background: #c9382b;
+}
+@keyframes fish-call {
+  to {
+    transform: scale(1.04);
+  }
+}
+.fish-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: #2a2438;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.fish-side:hover,
+.fish-side:focus-visible {
+  background: #f1e8d8;
+}
+.fish-power,
+.fish-pull,
+.fish-line-track {
+  position: relative;
   border-radius: 999px;
-  background: rgba(2, 6, 23, 0.7);
-  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: #e6dcc9;
+}
+.fish-power {
+  width: 100%;
+  height: 12px;
   overflow: hidden;
 }
-.fishing-powercast-fill {
+.fish-power > div {
   height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #38bdf8 0%, #22c55e 65%, #fde047 100%);
-  transition: width 0.04s linear;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #7cc4a6, #237a59 70%, #e0a22e);
 }
-.fishing-tension-widget {
-  background: rgba(15, 23, 42, 0.97);
-  border: 2px solid #22c55e;
-  box-shadow: 0 0 32px rgba(34, 197, 94, 0.35);
-  border-radius: 20px;
-  padding: 14px 22px;
+.fish-fight-wrap,
+.fish-fight {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
-  min-width: min(390px, 92vw);
-  max-width: min(460px, 94vw);
-  transition:
-    border-color 0.14s ease,
-    box-shadow 0.14s ease;
+  width: min(380px, 100%);
 }
-.fishing-tension-widget--surge {
-  border-color: #ef4444;
-  box-shadow: 0 0 36px rgba(239, 68, 68, 0.55);
+.fish-fight-wrap {
+  width: min(380px, calc(100vw - 64px));
 }
-.fishing-tension-track {
-  width: 100%;
-  height: 14px;
-  background: rgba(2, 6, 23, 0.72);
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  overflow: hidden;
-  position: relative;
+.fish-fight-wrap .fish-main {
+  margin-right: 0;
+  min-height: 56px;
+  font-size: 20px;
 }
-.fishing-tension-fill {
+.fish-pull {
+  height: 16px;
+  margin: 4px 14px 0;
+}
+.fish-pull-fill {
   height: 100%;
   border-radius: 999px;
-  transition: width 0.04s linear;
+  transform-origin: left center;
+  background: #5bb08e;
 }
-.fishing-result-card {
-  width: min(440px, calc(100% - 32px));
-  border-radius: 20px;
-  background: rgba(15, 23, 42, 0.97);
-  border: 2px solid rgba(56, 189, 248, 0.4);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
-  max-height: calc(100% - 24px);
-  overflow: auto;
-  animation: rise 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-  margin-bottom: auto;
-  margin-top: auto;
-}
-.fishing-result-art {
-  height: 210px;
-  position: relative;
-  overflow: hidden;
-}
-.fishing-result-card--miss {
-  border-color: rgba(251, 191, 36, 0.45);
-}
-.fishing-result-art--miss {
-  height: 112px;
-  background: #172c3c;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-}
-.fishing-miss-illustration {
-  position: relative;
-  width: 144px;
-  height: 100%;
-  margin: auto;
-  color: #7dd3cf;
-}
-.fishing-miss-waves {
+.fish-pull-fish {
   position: absolute;
-  left: 12px;
-  top: 32px;
-  opacity: 0.35;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #237a59;
+  color: #237a59;
+  transform: translate(-50%, -50%);
 }
-.fishing-miss-fish {
-  position: absolute;
-  top: 20px;
-  left: 44px;
-  transform: rotate(-16deg);
-}
-.fishing-miss-marker {
-  position: absolute;
-  left: 92px;
-  top: 20px;
-  color: #fcd34d;
-}
-.fishing-result-eyebrow {
-  display: block;
-  margin-bottom: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: #7dd3fc;
-}
-.fishing-result-card--miss .fishing-result-eyebrow {
-  color: #fcd34d;
-}
-.fishing-result-description {
-  margin: 8px 0 0;
-  color: #cbd5e1;
-  font-size: 14px;
-  line-height: 1.5;
-}
-.fishing-result-tip {
+.fish-line {
   display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  margin: 0;
-  padding: 12px;
-  border-radius: 12px;
-  background: rgba(251, 191, 36, 0.08);
-  color: #fde68a;
-  text-align: left;
-  font-size: 14px;
-  line-height: 1.5;
-}
-.fishing-result-tip svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-.fishing-result-key-hint {
-  margin: 0;
-  color: #cbd5e1;
+  align-items: center;
+  gap: 10px;
   font-size: 12px;
-  line-height: 1.5;
+  font-weight: 600;
+  color: #5c5270;
 }
-.fishing-result-card .btn {
+.fish-line-track {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+}
+.fish-line-fill {
+  height: 100%;
+  transform-origin: left center;
+  background: #7b93b5;
+}
+.fish-line-fill[data-heat='warm'] {
+  background: #dc9a2b;
+}
+.fish-line-fill[data-heat='hot'] {
+  background: #c9382b;
+}
+.fish-card {
+  width: min(400px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 12px;
+}
+.fish-card-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.fish-card-art {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 92px;
+  border-radius: 12px;
+  background: #d8ebf0;
+}
+.fish-card-art img {
+  max-width: 100px;
+  max-height: 80px;
+  object-fit: contain;
+}
+.fish-card-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #5c5270;
+}
+.fish-card-text h3 {
+  font-size: 18px;
+  line-height: 1.3;
+  color: #2a2438;
+}
+.fish-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.fish-card-tags i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+.fish-card-new {
+  color: #b3541e;
+}
+.fish-card-reward {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  font-weight: 700;
+  color: #2a2438;
+}
+.fish-card-reward > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.fish-card-reward small {
+  font-weight: 500;
+}
+.fish-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.fish-card-actions .btn {
   min-height: 44px;
 }
 .fishing-inworld-hud button:focus-visible {
-  outline: 2px solid #7dd3fc;
-  outline-offset: 3px;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 .ingredients {
   display: grid;
@@ -3182,6 +3378,45 @@ img.pixel,
 }
 
 /* ---------------------------------------------------------------- auth */
+/* Task 70: visible crash screen — never let a render error blank the body silently */
+.crash-screen {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: var(--bg, #f2ede4);
+  color: var(--ink, #33261d);
+}
+
+.crash-screen h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.crash-screen p {
+  margin: 0;
+  max-width: 480px;
+  overflow-wrap: anywhere;
+}
+
+.crash-screen .crash-hint {
+  opacity: 0.75;
+  font-size: 14px;
+}
+
+.crash-screen .crash-signout {
+  justify-self: center;
+  padding: 10px 18px;
+  border: 1px solid var(--ink, #33261d);
+  border-radius: 10px;
+  background: var(--primary, #e0a458);
+  color: var(--ink, #33261d);
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .auth {
   display: grid;
   grid-template-columns: minmax(0, 1.14fr) minmax(440px, 0.86fr);
@@ -3915,9 +4150,6 @@ img.pixel,
   .hud-right-controls {
     bottom: var(--s4);
   }
-  .help-toggle-wrap {
-    display: block;
-  }
 }
 
 @media (max-width: 1279px) {
@@ -4324,15 +4556,15 @@ img.pixel,
 
 @keyframes fx-sparkle-float {
   0% {
-    transform: translateY(0) rotate(0deg);
+    transform: translate3d(0, 0, 0) rotate(0deg);
     opacity: 0.4;
   }
   50% {
-    transform: translateY(-5px) rotate(180deg);
+    transform: translate3d(0, -5px, 0) rotate(180deg);
     opacity: 1;
   }
   100% {
-    transform: translateY(0) rotate(360deg);
+    transform: translate3d(0, 0, 0) rotate(360deg);
     opacity: 0.4;
   }
 }
@@ -4854,6 +5086,7 @@ img.pixel,
     transform: translateY(-6px) rotate(1.2deg);
   }
 }
+
 .resident-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -5348,4 +5581,426 @@ img.pixel,
 
 [data-quality='performance'] [class*='rod-fx-'] {
   box-shadow: none !important;
+}
+
+/* ==========================================================================
+   PRESTIGE FX — rarity-driven card art & portrait auras.
+   Tiers come from apps/web/src/art/prestige.ts (derived from item.rarity, never
+   from hardcoded ids): epic = violet pulse, legendary = golden shimmer,
+   defiant = rose shimmer, sovereign = prismatic diamond shimmer.
+
+   PERFORMANCE: every animation below touches only `transform`/`opacity` and opts
+   into `will-change`, so the compositor drives them off the main thread and a
+   full wardrobe grid still scrolls at 60fps. Material rings/auras are static
+   (painted once) — animating box-shadow or filter would repaint every frame.
+   ========================================================================== */
+
+/* Diagonal light sweep across the art tile (the "polished metal" highlight). */
+@keyframes fx-crown-sweep {
+  0% {
+    transform: translate3d(-170%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  55% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(330%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+/* Epic ambient pulse — opacity + scale only. */
+@keyframes fx-epic-breathe {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translate3d(0, 0, 0) scale3d(0.96, 0.96, 1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translate3d(0, 0, 0) scale3d(1.03, 1.03, 1);
+  }
+}
+
+/* Portrait halo breathe — one shared keyframe for every tier. */
+@keyframes fx-aura-breathe {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: translate3d(0, 0, 0) scale3d(0.95, 0.95, 1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1.05, 1.05, 1);
+  }
+}
+
+/* Cards: a static material ring (painted once) + compositor-only motion layers. */
+.fx-card-epic,
+.fx-card-defiant,
+.fx-card-legendary,
+.fx-card-sovereign,
+.fx-card-divine,
+.fx-card-eternal {
+  position: relative;
+  isolation: isolate;
+  contain: paint;
+}
+
+.fx-card-epic {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(168, 85, 247, 0.45),
+    0 0 12px rgba(168, 85, 247, 0.28);
+}
+
+.fx-card-legendary {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(245, 158, 11, 0.55),
+    0 0 14px rgba(251, 191, 36, 0.35);
+}
+
+.fx-card-defiant {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(251, 113, 133, 0.55),
+    0 0 14px rgba(251, 113, 133, 0.35);
+}
+
+.fx-card-sovereign {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(103, 232, 249, 0.6),
+    0 0 16px rgba(168, 85, 247, 0.4);
+}
+
+/* Divine: white-gold daylight. Eternal: magenta nebula with a gold core. */
+.fx-card-divine {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(253, 230, 138, 0.8),
+    0 0 18px rgba(250, 204, 21, 0.42);
+}
+
+.fx-card-eternal {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(232, 121, 249, 0.7),
+    0 0 18px rgba(192, 38, 211, 0.42);
+}
+
+/* Epic violet ambient pulse. */
+.fx-card-epic::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 55%, rgba(168, 85, 247, 0.3) 0%, transparent 70%);
+  animation: fx-epic-breathe 3.6s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+/* The glow and the sweep pass behind what is written on the card, never over it. */
+[class*='fx-card-'] {
+  isolation: isolate;
+}
+/* Shimmer sweep, clipped by the tile's own overflow. */
+.fx-card-defiant::before,
+.fx-card-legendary::before,
+.fx-card-sovereign::before,
+.fx-card-divine::before,
+.fx-card-eternal::before {
+  content: '';
+  position: absolute;
+  inset: -20% -10%;
+  width: 55%;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.75) 45%,
+    rgba(255, 255, 255, 0.9) 55%,
+    transparent 100%
+  );
+  animation: fx-crown-sweep 3.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.fx-card-legendary::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 249, 219, 0.85) 45%,
+    rgba(253, 224, 71, 0.95) 55%,
+    transparent 100%
+  );
+}
+
+.fx-card-defiant::before {
+  animation-duration: 3.2s;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 228, 230, 0.8) 40%,
+    rgba(251, 113, 133, 0.9) 55%,
+    rgba(244, 114, 182, 0.75) 70%,
+    transparent 100%
+  );
+}
+
+.fx-card-sovereign::before {
+  animation-duration: 3s;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(224, 242, 254, 0.85) 30%,
+    rgba(165, 243, 252, 0.9) 45%,
+    rgba(192, 132, 252, 0.85) 60%,
+    rgba(249, 168, 212, 0.8) 72%,
+    transparent 100%
+  );
+}
+
+.fx-card-divine::before {
+  animation-duration: 2.8s;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.95) 42%,
+    rgba(253, 230, 138, 0.9) 60%,
+    transparent 100%
+  );
+}
+
+.fx-card-eternal::before {
+  animation-duration: 2.8s;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(232, 121, 249, 0.85) 34%,
+    rgba(253, 224, 71, 0.9) 52%,
+    rgba(129, 140, 248, 0.8) 70%,
+    transparent 100%
+  );
+}
+
+/* Corner sparkle badge (transform + opacity only). */
+.fx-card-defiant::after,
+.fx-card-legendary::after,
+.fx-card-sovereign::after,
+.fx-card-divine::after,
+.fx-card-eternal::after {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 2;
+  font-size: 15px;
+  line-height: 1;
+  pointer-events: none;
+  animation: fx-sparkle-float 2.6s infinite linear;
+  will-change: transform, opacity;
+}
+
+.fx-card-legendary::after {
+  content: '✦';
+  color: #fde047;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.9);
+}
+
+.fx-card-defiant::after {
+  content: '✦';
+  color: #fda4af;
+  text-shadow: 0 0 8px rgba(251, 113, 133, 0.9);
+}
+
+.fx-card-sovereign::after {
+  content: '✧';
+  color: #a5f3fc;
+  text-shadow:
+    0 0 8px rgba(103, 232, 249, 0.95),
+    0 0 14px rgba(192, 132, 252, 0.7);
+}
+
+.fx-card-divine::after {
+  content: '✦';
+  color: #fff7d6;
+  text-shadow: 0 0 9px rgba(250, 204, 21, 0.95);
+}
+
+.fx-card-eternal::after {
+  content: '✧';
+  color: #f5d0fe;
+  text-shadow:
+    0 0 8px rgba(232, 121, 249, 0.95),
+    0 0 14px rgba(253, 224, 71, 0.7);
+}
+
+/* Portrait frames: a breathing material halo behind the character plus a rim light. */
+.fx-aura-epic,
+.fx-aura-defiant,
+.fx-aura-legendary,
+.fx-aura-sovereign,
+.fx-aura-divine,
+.fx-aura-eternal {
+  position: relative;
+  isolation: isolate;
+}
+
+.fx-aura-epic::before,
+.fx-aura-defiant::before,
+.fx-aura-legendary::before,
+.fx-aura-sovereign::before,
+.fx-aura-divine::before,
+.fx-aura-eternal::before {
+  content: '';
+  position: absolute;
+  inset: -18% -22%;
+  z-index: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: fx-aura-breathe 3.4s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+.fx-aura-epic::before {
+  background: radial-gradient(
+    circle,
+    rgba(192, 132, 252, 0.42) 0%,
+    rgba(168, 85, 247, 0.2) 48%,
+    transparent 72%
+  );
+}
+
+.fx-aura-legendary::before {
+  background: radial-gradient(
+    circle,
+    rgba(253, 224, 71, 0.55) 0%,
+    rgba(245, 158, 11, 0.26) 48%,
+    transparent 72%
+  );
+}
+
+.fx-aura-defiant::before {
+  background: radial-gradient(
+    circle,
+    rgba(253, 164, 175, 0.5) 0%,
+    rgba(244, 114, 182, 0.24) 48%,
+    transparent 72%
+  );
+}
+
+.fx-aura-sovereign::before {
+  animation-duration: 4.6s;
+  background: radial-gradient(
+    circle,
+    rgba(165, 243, 252, 0.5) 0%,
+    rgba(192, 132, 252, 0.28) 48%,
+    rgba(249, 168, 212, 0.16) 62%,
+    transparent 74%
+  );
+}
+
+.fx-aura-divine::before {
+  animation-duration: 4.6s;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.6) 0%,
+    rgba(253, 230, 138, 0.34) 46%,
+    transparent 74%
+  );
+}
+
+.fx-aura-eternal::before {
+  animation-duration: 4.6s;
+  background: radial-gradient(
+    circle,
+    rgba(253, 224, 71, 0.42) 0%,
+    rgba(232, 121, 249, 0.34) 44%,
+    rgba(99, 102, 241, 0.2) 62%,
+    transparent 76%
+  );
+}
+
+.fx-aura-epic img,
+.fx-aura-defiant img,
+.fx-aura-legendary img,
+.fx-aura-sovereign img,
+.fx-aura-divine img,
+.fx-aura-eternal img {
+  position: relative;
+  z-index: 1;
+}
+
+.fx-aura-legendary img {
+  filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.8));
+}
+
+.fx-aura-sovereign img {
+  filter: drop-shadow(0 0 6px rgba(103, 232, 249, 0.85)) drop-shadow(0 0 12px rgba(168, 85, 247, 0.45));
+}
+
+/* Tier art backgrounds: Legendary already had one, but Defiant/Sovereign fell back to the plain
+   tile, which made the game's two highest rarities look cheaper than Legendary. */
+.item-art.r-defiant {
+  background:
+    radial-gradient(circle at 50% 60%, rgba(255, 255, 255, 0.98), transparent 65%),
+    linear-gradient(180deg, #ffe9ec 0%, #ffcfd8 100%);
+}
+
+/* Sovereign (Chí Tôn) only ever shows the diamond crown or the
+   frost blade, both pale sprites — so it gets a dark velvet-jewel tile that the other rarities'
+   light panels cannot compete with, keeping the cut diamond as the visual summit. */
+.item-art.r-sovereign {
+  background:
+    radial-gradient(circle at 50% 52%, rgba(190, 245, 255, 0.32), transparent 60%),
+    linear-gradient(150deg, #141c3a 0%, #241447 45%, #3a1038 100%);
+}
+
+/* The two tiers above Sovereign get the same dark jewel treatment in their own light. */
+.item-art.r-divine {
+  background:
+    radial-gradient(circle at 50% 52%, rgba(255, 247, 214, 0.42), transparent 62%),
+    linear-gradient(150deg, #33270f 0%, #5b4413 48%, #1c2b4a 100%);
+}
+
+.item-art.r-eternal {
+  background:
+    radial-gradient(circle at 50% 52%, rgba(245, 208, 254, 0.36), transparent 60%),
+    linear-gradient(150deg, #1a1033 0%, #4a1259 50%, #4d3308 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-card-epic,
+  .fx-card-defiant,
+  .fx-card-legendary,
+  .fx-card-sovereign,
+  .fx-card-divine,
+  .fx-card-eternal,
+  .fx-card-epic::before,
+  .fx-card-defiant::before,
+  .fx-card-legendary::before,
+  .fx-card-sovereign::before,
+  .fx-card-divine::before,
+  .fx-card-eternal::before,
+  .fx-card-defiant::after,
+  .fx-card-legendary::after,
+  .fx-card-sovereign::after,
+  .fx-card-divine::after,
+  .fx-card-eternal::after,
+  .fx-aura-epic::before,
+  .fx-aura-defiant::before,
+  .fx-aura-legendary::before,
+  .fx-aura-sovereign::before,
+  .fx-aura-divine::before,
+  .fx-aura-eternal::before {
+    animation: none;
+    will-change: auto;
+  }
+}
+
+/* Photographs of things are smooth, unlike the hand-drawn pictures beside them. */
+img[src^='/items/'] {
+  image-rendering: auto !important;
 }

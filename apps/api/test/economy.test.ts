@@ -182,10 +182,10 @@ describe('fishing', () => {
       h.ctx.rng = originalRng;
     }
     expect(start.status).toBe(200);
-    expect(start.body.nibbleCount).toBe(8);
-    expect(start.body.nibbleOffsetsMs).toHaveLength(8);
-    expect(start.body.nibbleOrbitTurns).toHaveLength(8);
-    expect(start.body.biteInMs).toBe(45560 + start.body.shadowDelayMs);
+    expect(start.body.nibbleCount).toBe(3);
+    expect(start.body.nibbleOffsetsMs).toHaveLength(3);
+    expect(start.body.nibbleOrbitTurns).toHaveLength(3);
+    expect(start.body.biteInMs).toBe(11260 + start.body.shadowDelayMs);
     const latestReactionMs = start.body.reactionWindowMs + 2000 + 400;
     expect(Date.parse(start.body.expiresAt) - Date.parse(start.body.startedAt)).toBeGreaterThan(
       start.body.biteInMs + latestReactionMs,
@@ -244,7 +244,9 @@ describe('fishing', () => {
     });
     expect(early.body.outcome).toBe('too_early');
     const s2 = await api(h, 'POST', '/activities/fishing/start', { token: p.token });
-    h.clock.now += s2.body.biteInMs + 5000;
+    // Task 58 — Thrash & Reel grants a 15s post-hook allowance, so the late rejection lands past
+    // window + allowance + latency grace (16.4s) yet inside the run TTL (≈ window + 17.4s).
+    h.clock.now += s2.body.biteInMs + s2.body.reactionWindowMs + 16000;
     const late = await api(h, 'POST', '/activities/fishing/complete', {
       token: p.token,
       body: { runId: s2.body.runId, nonce: s2.body.nonce },
@@ -349,16 +351,16 @@ describe('shop, inventory, apartment', () => {
     expect(me.body.balances.coin).toBe(300 - 130);
     const broke = await api(h, 'POST', '/shop/buy', {
       token: p.token,
-      body: { itemId: 'hat_crown' },
-      headers: { 'idempotency-key': 'buy-crown-0001' },
+      body: { itemId: 'rod_golden_legend' },
+      headers: { 'idempotency-key': 'buy-legend-0001' },
     });
     expect(broke.body.error.code).toBe('insufficient_balance');
 
     const equip = await api(h, 'POST', '/inventory/equip', {
       token: p.token,
-      body: { itemId: 'top_tee_sky', slot: 'top' },
+      body: { itemId: 'hat_cap_mint', slot: 'hat' },
     });
-    expect(equip.body.appearance.top).toBe('tee:#6f9fe0');
+    expect(equip.body.appearance.hat).toBe('cap:#3e9b7a');
     const notOwned = await api(h, 'POST', '/inventory/equip', {
       token: p.token,
       body: { itemId: 'hat_crown', slot: 'hat' },

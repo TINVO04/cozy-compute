@@ -1,0 +1,42 @@
+{
+  "slash": {
+    "w": 110,
+    "h": 90,
+    "frames": 10,
+    "fps": 20,
+    "originX": 0.2727,
+    "originY": 0.9778
+  },
+  "spin": {
+    "w": 184,
+    "h": 72,
+    "frames": 14,
+    "fps": 20,
+    "originX": 0.4348,
+    "originY": 0.9028
+  },
+  "smash": {
+    "w": 87,
+    "h": 51,
+    "frames": 10,
+    "fps": 20,
+    "originX": 0.5402,
+    "originY": 0.9216
+  },
+  "magic": {
+    "w": 155,
+    "h": 135,
+    "frames": 13,
+    "fps": 20,
+    "originX": 0.5548,
+    "originY": 0.8593
+  },
+  "splash": {
+    "w": 93,
+    "h": 71,
+    "frames": 9,
+    "fps": 20,
+    "originX": 0.4946,
+    "originY": 0.7606
+  }
+}

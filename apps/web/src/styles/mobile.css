@@ -381,6 +381,7 @@ html[data-mobile-ui='1'] .panel-body {
 /* Stardew Shop Shell & NPC Dialogue in Landscape Mobile */
 html[data-input-mode='touch'] .sdv-close-btn kbd,
 html[data-input-mode='touch'] .sdv-quick-btn kbd,
+html[data-input-mode='touch'] .fight-bar kbd,
 html[data-input-mode='touch'] .prompt .kbd {
   display: none !important;
 }
@@ -636,13 +637,25 @@ html[data-mobile-ui='1'] .sdv-quick-btn {
   transform: scale(0.96);
 }
 
-/* ── Fishing Hold Pad on Mobile ── */
-html[data-input-mode='touch'] .fish-reel-btn {
-  min-height: 58px;
-  font-size: 1rem;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
+/* ── Fishing on a phone: the bar sits at the very bottom, side buttons are pictures only ── */
+html[data-input-mode='touch'] .fishing-inworld-hud .kbd,
+html[data-mobile-ui='1'] .fish-weather,
+html[data-mobile-ui='1'] .fish-card-about {
+  display: none;
+}
+html[data-mobile-ui='1'] .fish-card {
+  width: auto;
+  padding: 8px 10px;
+}
+html[data-mobile-ui='1'] .fishing-inworld-hud {
+  padding: 8px 8px max(10px, var(--sab));
+}
+html[data-mobile-ui='1'] .fish-side svg + span {
+  display: none;
+}
+html[data-mobile-ui='1'] .fish-main {
+  min-width: 170px;
+  min-height: 56px;
 }
 
 /* ── Farm & Apartment Editor Touch Ergonomics ── */
@@ -1165,4 +1178,10 @@ html[data-mobile-ui='1'] .farm-context-btn {
   html[data-mobile-ui='1'] .farm-tutorial-card {
     max-width: 186px;
   }
+}
+
+/* The thumb has its own buttons for striking and for the secret technique; the bar keeps what they lack. */
+html[data-mobile-ui='1'] .hud-bottom .fight-bar button[data-key='J'],
+html[data-mobile-ui='1'] .hud-bottom .fight-bar button[data-key='L'] {
+  display: none;
 }

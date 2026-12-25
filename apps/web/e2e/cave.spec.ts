@@ -218,14 +218,14 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
     await assertNoHudOverflow(page, 1280, 720);
     await page.screenshot({ path: shotPath('cave-05-blessing-modal.png') });
 
-    // 7. Blacksmith Forge Modal (6 Swords, Potions, 5 Ores)
+    // 7. Blacksmith Forge Modal (every weapon, Potions, 5 Ores)
     await page.evaluate(() =>
       (window as unknown as { caveFixture: FixtureHandle }).caveFixture.showScenario('forge-modal'),
     );
     await page.waitForTimeout(180);
     const shopDialog = page.getByRole('dialog');
     await expect(shopDialog).toBeVisible();
-    await expect(shopDialog).toContainText('Lò Rèn 6 Thanh Kiếm');
+    await expect(shopDialog).toContainText(`Lò rèn · ${CAVE_WEAPONS.length} vũ khí`);
     for (const sword of CAVE_WEAPONS) {
       await expect(shopDialog).toContainText(sword.name);
     }
@@ -263,7 +263,7 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
 
     // Clear initial sent messages and test combat keyboard shortcuts (including skills 6-8!)
     await page.evaluate(() => (window as unknown as { caveFixture: FixtureHandle }).caveFixture.clearSent());
-    await page.keyboard.press('f');
+    // Blows are struck by a character, and this page has none: they are tried in the room's own tests.
     await page.keyboard.press('Shift');
     await page.keyboard.press('h');
     await page.keyboard.press('e');
@@ -277,7 +277,6 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
     );
     expect(combatSent).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ type: 'cave:action', action: 'attack' }),
         expect.objectContaining({ type: 'cave:action', action: 'dodge' }),
         expect.objectContaining({ type: 'cave:action', action: 'potion' }),
         expect.objectContaining({ type: 'cave:action', action: 'interact' }),
@@ -322,7 +321,7 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
     await expect(page.getByRole('button', { name: /Phím 4 · Kim chung tráo/ })).toBeDisabled();
     await expect(page.getByRole('button', { name: /Phím 6 · Vạn kiếm trận/ })).toBeEnabled();
     await expect(page.getByRole('button', { name: /Phím 8 · Hồi nguyên/ })).toBeEnabled();
-    await expect(page.getByRole('button', { name: /Lướt né đang hồi/ })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /Lướt né .*còn \d+ giây/ })).toBeDisabled();
     await expect(page.getByRole('button', { name: /Uống Bình Máu/ })).toBeEnabled();
 
     // Test Blessing Picker Modal: Esc hides, Reopen button restores, Key '2' picks 2nd blessing (NOT martial skill 2!)
@@ -366,16 +365,17 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
         message: '+1 Bình Huyết Ngọc!',
       }),
     );
-    await expect(modal.locator('.cave-trade-message')).toContainText('+1 Bình Huyết Ngọc!');
+    await expect(modal.locator('.sdv-status-note')).toContainText('+1 Bình Huyết Ngọc!');
 
-    // Scroll Forge modal (.modal is the scroll container) to bottom ore merchant & verify NO snap-back!
-    const scrolledY = await modal.evaluate((el) => {
+    // Scroll Forge modal (the ledger is the scroll container) to bottom ore merchant & verify NO snap-back!
+    const ledger = modal.locator('.sdv-ledger-scroll');
+    const scrolledY = await ledger.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
       return el.scrollTop;
     });
     expect(scrolledY).toBeGreaterThan(50);
     await page.waitForTimeout(160);
-    const afterWaitY = await modal.evaluate((el) => el.scrollTop);
+    const afterWaitY = await ledger.evaluate((el) => el.scrollTop);
     expect(afterWaitY).toBeGreaterThanOrEqual(scrolledY - 2);
     if (process.env.E2E_SHOTS_DIR) {
       await page.screenshot({ path: shotPath('cave-09-forge-sell-ores.png') });
@@ -389,13 +389,13 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
         message: 'Đã bán khoáng sản và nhận Xu!',
       }),
     );
-    await expect(modal.locator('.cave-trade-message')).toContainText('Đã bán khoáng sản và nhận Xu!');
+    await expect(modal.locator('.sdv-status-note')).toContainText('Đã bán khoáng sản và nhận Xu!');
 
     // Switch to Map tab via ArrowRight keyboard navigation on tablist and teleport to checkpoint floor 10
     await page.getByRole('tab', { name: /Lò Rèn & Bình Máu/ }).focus();
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('tab', { name: /Bản Đồ 6 Vùng/ })).toHaveAttribute('aria-selected', 'true');
-    await modal.getByRole('button', { name: 'Dịch chuyển mốc Tầng 10' }).click();
+    await modal.getByRole('button', { name: 'Dịch chuyển mốc T10' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     const campSent = await page.evaluate(

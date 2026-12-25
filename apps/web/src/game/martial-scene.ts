@@ -46,19 +46,6 @@ export class MartialScene extends WorldScene {
       const casterContainer = sid ? this.layer?.avatars.get(sid)?.container : undefined;
       this.effects?.play(e, casterContainer);
 
-      if (!useUi.getState().reducedMotion) {
-        if (e.phase === 'hit') {
-          const heavy = e.skill === 'rain' || e.skill === 'bolt' || e.skill === 'wave' || e.skill === 'guard';
-          this.cameras.main.shake(heavy ? 135 : 85, heavy ? 0.0034 : 0.002);
-        } else if (e.phase === 'cast') {
-          if (e.skill === 'rain') {
-            this.cameras.main.shake(160, 0.004);
-          } else if (e.skill === 'spin') {
-            this.cameras.main.shake(95, 0.0022);
-          }
-        }
-      }
-
       const skillDef = MARTIAL_SKILLS.find((s) => s.id === e.skill);
       if (e.phase === 'windup' && sid && skillDef) {
         this.layer?.scriptedMove(sid, e, e, skillDef.windup);

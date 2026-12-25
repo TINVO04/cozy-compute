@@ -10,9 +10,12 @@ import { useFarmUi } from './lib/farm-store';
 import { useMe } from './lib/queries';
 import { localStore, sessionStore, STORAGE_KEYS } from './lib/storage';
 import { useUi } from './lib/store';
+import { TEST_TOOLS } from './lib/test-tools';
 import { Spinner, Toasts } from './ui/primitives';
+import { AppErrorBoundary } from './ui/ErrorBoundary';
 
 const AdminScreen = lazy(() => import('./screens/admin/Admin'));
+const HeroLab = lazy(() => import('./screens/HeroLab'));
 const EditorApp = lazy(() => import('./editor/EditorApp'));
 const TourScreen = lazy(() => import('./tour/TourScreen'));
 const HorrorScreen = lazy(() => import('./horror/HorrorScreen'));
@@ -129,8 +132,15 @@ export function App() {
 
   return (
     <>
-      {hasSession ? (
-        <Authed onSignedOut={handleSignOut} />
+      {TEST_TOOLS && location.pathname === '/hero-lab' ? (
+        <Suspense fallback={<FullLoader />}>
+          <HeroLab />
+        </Suspense>
+      ) : hasSession ? (
+        // A render crash inside the game tree must show a message, never a blank page.
+        <AppErrorBoundary onSignedOut={() => handleSignOut()}>
+          <Authed onSignedOut={handleSignOut} />
+        </AppErrorBoundary>
       ) : (
         <AuthScreen
           initialMode={authState?.mode}

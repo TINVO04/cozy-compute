@@ -1,8 +1,7 @@
 import { VehicleControls } from './panels/VehicleControls';
 import { ShowroomHud } from './panels/ShowroomHud';
 import { ResidentPanel } from './panels/ResidentPanel';
-import { SwordShopPanel } from './panels/SwordShopPanel';
-import { FISH, FISHING_RODS, OCEAN_ZONES, ZONES, type ZoneId } from '@cozy/game-data';
+import { FISH, FISHING_RODS, OCEAN_ZONES, PILE_FREE_PLACES, ZONES, type ZoneId } from '@cozy/game-data';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -29,21 +28,22 @@ import {
   Smile,
   Sparkles,
   Star,
+  Sword,
   Volume2,
   VolumeX,
   WifiOff,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { avatarPortrait } from '../art/avatar';
 import { MartialHud } from './panels/MartialHud';
 import { GameCanvas } from '../game/GameCanvas';
 import { useCave } from '../game/cave-state';
 import { net } from '../game/net';
 import {
   activeWorldScene,
+  cleanNearbyPoop,
   setLocalAppearance,
   setLocalHeldFish,
   townFishingController,
@@ -56,6 +56,7 @@ import { qk } from '../lib/queries';
 import { isKeyBoundToActiveSkill } from '../lib/skill-keybinds';
 import { play } from '../lib/sound';
 import { isFarmRoomKind, useUi, type Panel } from '../lib/store';
+import { BlankAvatar } from '../ui/AvatarPortrait';
 import { CafeActivity, DeliveryHud, FishingActivity, startDelivery } from './activities';
 import { DailyQuestsPanel, type DailyHubResponse } from './panels/DailyQuestsPanel';
 import { InteriorVenueHud } from './InteriorActivities';
@@ -84,7 +85,12 @@ import { AdminWeatherModal } from './admin/AdminWeatherModal';
 import { Sidebar } from './Sidebar';
 import { Brand } from './Brand';
 import { CaveHud } from './panels/CaveHud';
+import { useNewVersion } from '../lib/new-version';
+import { PoopMeter } from './hud/PoopMeter';
+import { PoopSplash } from './hud/PoopSplash';
 import { DNTU_HORROR_ROUTE, DNTU_TOUR_ROUTE, VIETPRODEV_TOUR_ROUTE } from '../tour/tour-bridge';
+import { FightBar } from '../components/FightBar';
+import { ShortcutHelp } from '../components/ShortcutHelp';
 import { LandscapeGuard } from '../components/mobile/LandscapeGuard';
 import { MobileQuickMenu } from '../components/mobile/MobileQuickMenu';
 import { Button, CoinIcon, ConfirmDialog, Spinner, toastError } from '../ui/primitives';
@@ -102,6 +108,9 @@ const EMOTES = [
   ['angry', '💢', 'Tức giận'],
   ['thumbs', '👍', 'Tuyệt vời'],
 ] as const;
+
+// Left out of normal builds altogether.
+const TestBench = import.meta.env.VITE_TEST_TOOLS === '1' ? lazy(() => import('./TestBench')) : null;
 
 export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const qc = useQueryClient();
@@ -239,9 +248,18 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
   }, [panel, activity, setPanel, room.kind, stashHeldItem]);
 
   const isHorror = room.kind === 'horror';
+  const newVersion = useNewVersion();
 
   return (
     <div className="shell">
+      {newVersion ? (
+        <div className="verify-banner is-update" role="status">
+          <span>Game vừa có bản mới. Tải lại trang để thấy thay đổi.</span>
+          <button type="button" className="verify-banner-btn" onClick={() => location.reload()}>
+            Tải lại
+          </button>
+        </div>
+      ) : null}
       {!isHorror && !me.emailVerified ? (
         <div className="verify-banner" role="status">
           <span className="verify-banner-msg">
@@ -266,6 +284,8 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
       <div className="stage">
         <main className="world" aria-label={room.label}>
           <GameCanvas />
+          {!PILE_FREE_PLACES.has(room.kind) ? <PoopMeter /> : null}
+          {!isHorror ? <PoopSplash /> : null}
           {isHorror ? (
             <Suspense
               fallback={
@@ -290,13 +310,17 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
           {!isHorror ? <InteriorVenueHud /> : null}
           {!isHorror && room.kind === 'showroom' ? <ShowroomHud /> : null}
           {!isHorror && activity === 'fishing' ? <FishingActivity /> : null}
+          {TestBench && !isHorror ? (
+            <Suspense fallback={null}>
+              <TestBench me={me} />
+            </Suspense>
+          ) : null}
           {!isHorror && activity === 'cafe' ? <CafeActivity /> : null}
           <ConnectionOverlay />
           {!isHorror && room.kind === 'apartment' && room.ownerId === me.id ? <ApartmentEditor /> : null}
           {!isHorror && room.kind === 'apartment' && room.ownerId && room.ownerId !== me.id ? (
             <ApartmentGuestView key={room.ownerId} ownerId={room.ownerId} />
           ) : null}
-          {!isHorror && panel === 'shop-swords' ? <SwordShopPanel me={me} onClose={closePanel} /> : null}
           {!isHorror && panel === 'backpack' ? (
             <BackpackPanel me={me} initialTab="backpack" onClose={closePanel} />
           ) : null}
@@ -596,7 +620,7 @@ function TopBar({
           onClick={() => setMenu((v) => !v)}
         >
           <span className="avatar-chip">
-            <img src={avatarPortrait(me.appearance, 2)} alt="" />
+            <BlankAvatar />
           </span>
           <ChevronDown size={16} aria-hidden="true" />
         </button>
@@ -761,7 +785,7 @@ const ZONE_ACTIONS: Partial<Record<ZoneId, { cta: string; hint: string }>> = {
   martial: { cta: 'Vào Đại hội Võ thuật', hint: 'Học chiêu, luyện kiếm và tỷ thí cùng người chơi' },
   pier: {
     cta: 'Lên thuyền / Thả cần',
-    hint: 'Bến nhỏ có cá thường · Đi thuyền ra sông để câu cá hiếm, giá trị hơn',
+    hint: 'Bến nhỏ có cá thường, lâu lâu gặp cá mạnh · Đi thuyền ra sông để câu cá hiếm',
   },
   vehicle_shop: {
     cta: 'Vào phòng trưng bày',
@@ -845,8 +869,13 @@ function WorldHud({
   const delivery = useUi((s) => s.delivery);
   const zoom = useUi((s) => s.zoom);
   const weather = useUi((s) => s.weather);
+  const poopNearby = useUi((s) => s.poopNearby);
+  // Task 61 — true only while standing on the boat-berth half of the pier (y >= 26 * TILE).
+  const pierBerth = useUi((s) => s.pierBerth);
   const setPanel = useUi((s) => s.setPanel);
   const setActivity = useUi((s) => s.setActivity);
+  const combat = useUi((s) => s.combat);
+  const setCombat = useUi((s) => s.setCombat);
   const [emotes, setEmotes] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const emotesRef = useRef<HTMLDivElement>(null);
@@ -895,7 +924,9 @@ function WorldHud({
       case 'martial':
         return void net.goMartial();
       case 'pier':
-        if (me.appearance.boat) {
+        // Task 61 — the berth is the southern pier tip (see `pierBerth` in the store, fed by the
+        // town scene's onSelfMove). On the fishing stretch E always casts, boat or no boat.
+        if (useUi.getState().pierBerth && me.appearance.boat) {
           return void net.goOcean();
         }
         return setActivity('fishing');
@@ -953,7 +984,11 @@ function WorldHud({
       const activeRoom = activeWorldScene?.scene.key ?? s.roomKind;
       const caveFloor = useCave.getState().snapshot?.floor ?? 0;
       if (isKeyBoundToActiveSkill(e.key, uiState.skillKeybinds, activeRoom, caveFloor, e.code)) return;
-      if ((e.key === 'e' || e.key === 'E') && s.action && !s.delivery) s.runAction();
+      if (e.key === 'e' || e.key === 'E') {
+        // A pile underfoot takes priority over the zone action: E cleans it instead.
+        if (cleanNearbyPoop()) return;
+        if (s.action && !s.delivery) s.runAction();
+      }
       if (e.key === 'q' || e.key === 'Q') setEmotes((v) => !v);
       if (e.key === '=' || e.key === '+') {
         e.preventDefault();
@@ -971,6 +1006,23 @@ function WorldHud({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  /**
+   * Task 57 — what the `E` key does right now, stated in one word: fishing gear casts at the
+   * riverbank, a boat rider sails from the pier, a pile underfoot cleans up, anything else reads
+   * as a plain interaction. The E handlers below already run the matching action.
+   * Task 61 — the pier is split by feet, not gear: the bridge stretch over water (y < 26 * TILE)
+   * always reads "thả cần" even for boat owners; only the southern berth tip (y >= 26 * TILE,
+   * next to OCEAN_RETURN_SPAWN) offers "lái thuyền".
+   */
+  const eActionLabel = (() => {
+    if (poopNearby) return 'dọn dẹp';
+    if (activity || panel || (delivery && !deliveringHere)) return 'tương tác';
+    if (zone === 'pier' && room.kind === 'town')
+      return pierBerth && me.appearance.boat ? 'lái thuyền' : 'thả cần';
+    if (room.kind === 'ocean' && action) return zone === 'return_channel' ? 'về thị trấn' : 'thả cần';
+    return 'tương tác';
+  })();
 
   const ev = events.data?.current;
 
@@ -1054,6 +1106,7 @@ function WorldHud({
 
       <div className="hud-bottom">
         {delivery ? <DeliveryHud /> : null}
+        <FightBar sword={me.appearance.sword} />
         {action && !activity && !panel && !activeDialogue && !(delivery && !deliveringHere) ? (
           <div className="prompt" role="status">
             <div className="prompt-main">
@@ -1068,7 +1121,7 @@ function WorldHud({
                   {zone === 'pier' && room.kind === 'town'
                     ? me.appearance.boat
                       ? 'Thả cần ngay bến nhỏ, hoặc lái thuyền ra Sông Đồng Nai săn cá hiếm.'
-                      : 'Bến nhỏ có cá thường. Ghé Tiệm Bác Ba sắm thuyền để ra sông săn cá quý.'
+                      : 'Bến nhỏ có cá thường, lâu lâu gặp cá mạnh. Muốn săn cá quý thì sắm thuyền ở Tiệm Bác Ba.'
                     : action.hint}
                 </span>
               </div>
@@ -1076,13 +1129,18 @@ function WorldHud({
             {zone === 'pier' && room.kind === 'town' ? (
               <div className="prompt-actions">
                 {me.appearance.boat ? (
+                  // The tip of the pier is the berth; everywhere else on it, E casts.
                   <>
-                    <Button variant="reward" onClick={() => void net.goOcean()}>
-                      <span className="kbd">E</span>
+                    <Button variant={pierBerth ? 'reward' : 'secondary'} onClick={() => void net.goOcean()}>
+                      {pierBerth ? <span className="kbd">E</span> : null}
                       <Anchor size={15} aria-hidden="true" />
                       <span>Ra Sông Đồng Nai</span>
                     </Button>
-                    <Button variant="secondary" onClick={() => setActivity('fishing')}>
+                    <Button
+                      variant={pierBerth ? 'secondary' : 'primary'}
+                      onClick={() => setActivity('fishing')}
+                    >
+                      {pierBerth ? null : <span className="kbd">E</span>}
                       <Fish size={15} aria-hidden="true" />
                       <span>Thả cần câu</span>
                     </Button>
@@ -1168,6 +1226,16 @@ function WorldHud({
 
       <div className="hud-tools">
         <VehicleControls me={me} />
+        <button
+          className="hud-tool"
+          aria-pressed={combat}
+          aria-label={combat ? 'Thôi thủ thế (X)' : 'Thủ thế (X)'}
+          title={(combat ? 'Thôi thủ thế' : 'Thủ thế') + ' (X)' + ' · J hoặc chuột trái: đánh · K: đòn mạnh'}
+          style={combat ? { borderColor: '#f59e0b', background: 'rgba(245, 158, 11, 0.22)' } : undefined}
+          onClick={() => setCombat(!combat)}
+        >
+          <Sword size={20} />
+        </button>
         <div className="hud-tool-popover-wrap" ref={emotesRef}>
           <button
             type="button"
@@ -1271,126 +1339,36 @@ function WorldHud({
               <Keyboard size={16} aria-hidden="true" />
               <span className="help-toggle-label">Phím tắt</span>
             </button>
-            {helpOpen ? (
-              <div className="help-popover" role="region" aria-label="Danh sách phím tắt">
-                {isFarmRoomKind(room.kind) ? (
-                  <>
-                    <div className="help-popover-row">
-                      <span className="help-group">
-                        <span className="kbd">W</span>
-                        <span className="kbd">A</span>
-                        <span className="kbd">S</span>
-                        <span className="kbd">D</span>
-                      </span>
-                      <span>Di chuyển (hoặc bấm chuột trái vào ruộng để tự đi tới)</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">1–4</span>
-                      <span>Xem · Cuốc · Bình tưới · Liềm</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">5–8</span>
-                      <span>Hạt giống (nhấp lại/chuột phải để đổi)</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">9</span>
-                      <span>Phân bón (nhấn lại đổi loại)</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">E</span>
-                      <span>Tương tác ô đất / thú / công trình / múc nước giếng</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">T</span>
-                      <span>Lên / Xuống Máy Cày (Space để quét hàng/luống)</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">M</span>
-                      <span>Mở Bản đồ thu nhỏ Nông Trại &amp; Thung Lũng</span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="help-popover-row">
-                      <span className="help-group">
-                        <span className="kbd">W</span>
-                        <span className="kbd">A</span>
-                        <span className="kbd">S</span>
-                        <span className="kbd">D</span>
-                      </span>
-                      <span>Di chuyển</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">Chuột phải</span>
-                      <span>Nhấp để đi / giữ để lái hướng</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">E</span>
-                      <span>Tương tác điểm đến</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">F</span>
-                      <span>Cất đồ đang cầm</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">B</span>
-                      <span>Mở Balo cá nhân</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">Q</span>
-                      <span>Biểu cảm nhanh</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">Enter</span>
-                      <span>Gửi tin trò chuyện</span>
-                    </div>
-                    <div className="help-popover-row">
-                      <span className="kbd">Cuộn</span>
-                      <span>Phóng to / thu nhỏ map</span>
-                    </div>
-                  </>
-                )}
-              </div>
-            ) : null}
+            {helpOpen ? <ShortcutHelp /> : null}
           </div>
         ) : null}
       </div>
 
-      {!isFarmRoomKind(room.kind) && room.kind !== 'cave' ? (
+      {!isFarmRoomKind(room.kind) && room.kind !== 'cave' && !activity ? (
         <div className="help-card" aria-hidden="true">
-          <div className="help-group">
-            <span className="kbd">W</span>
-            <span className="kbd">A</span>
-            <span className="kbd">S</span>
-            <span className="kbd">D</span>
-            <span className="kbd">Chuột phải</span>
-            <span>di chuyển</span>
-          </div>
-          <div className="help-sep" />
-          <div className="help-group">
-            <span className="kbd">E</span>
-            <span>tương tác</span>
-          </div>
-          <div className="help-sep" />
-          <div className="help-group">
-            <span className="kbd">F</span>
-            <span>cất đồ</span>
-          </div>
-          <div className="help-sep" />
-          <div className="help-group">
-            <span className="kbd">B</span>
-            <span>balo</span>
-          </div>
-          <div className="help-sep" />
-          <div className="help-group">
-            <span className="kbd">Enter</span>
-            <span>trò chuyện</span>
-          </div>
-          <div className="help-sep" />
-          <div className="help-group">
-            <span className="kbd">Cuộn</span>
-            <span>zoom</span>
-          </div>
+          {(
+            [
+              [['W', 'A', 'S', 'D'], 'di chuyển'],
+              [['E'], eActionLabel],
+              ...(room.kind === 'town' ? [[['V'], 'xe']] : []),
+              ...(room.kind === 'ocean' ? [] : [[['J'], 'đánh']]),
+              [['F'], 'cất đồ'],
+              [['B'], 'balo'],
+              [['Enter'], 'trò chuyện'],
+            ] as [string[], string][]
+          ).map(([keys, does], i) => (
+            <Fragment key={does}>
+              {i ? <div className="help-sep" /> : null}
+              <div className="help-group">
+                {keys.map((k) => (
+                  <span key={k} className="kbd">
+                    {k}
+                  </span>
+                ))}
+                <span>{does}</span>
+              </div>
+            </Fragment>
+          ))}
         </div>
       ) : null}
     </>

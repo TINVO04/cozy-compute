@@ -40,11 +40,11 @@ describe('Wings and Sparkly Accessories Art & Data', () => {
     expect(demon?.rarity).toBe('legendary');
 
     const aura = ITEM_SEEDS.find((it) => it.id === 'back_sparkle_aura');
-    expect(aura?.slot).toBe('back');
+    expect(aura?.slot).toBe('aura');
     expect(aura?.rarity).toBe('legendary');
 
     const orb = ITEM_SEEDS.find((it) => it.id === 'back_magic_orb');
-    expect(orb?.slot).toBe('back');
+    expect(orb?.slot).toBe('aura');
     expect(orb?.rarity).toBe('epic');
 
     const crown = ITEM_SEEDS.find((it) => it.id === 'hat_diamond_crown');
@@ -53,7 +53,7 @@ describe('Wings and Sparkly Accessories Art & Data', () => {
     expect(crown?.coinPrice).toBe(9999);
 
     const pin = ITEM_SEEDS.find((it) => it.id === 'face_starlight_pin');
-    expect(pin?.slot).toBe('face');
+    expect(pin?.slot).toBe('hair');
     expect(pin?.rarity).toBe('rare');
     expect(pin?.coinPrice).toBe(880);
   });
@@ -199,49 +199,6 @@ describe('Wings and Sparkly Accessories Art & Data', () => {
       expect(sheet.height).toBe(56 * 4);
     }
 
-    vi.unstubAllGlobals();
-  });
-
-  it('riddenVehicleCanvas renders two-wheelers with showWings: false so wings do not bake at 0.42x scale', async () => {
-    const chibiModule = await import('./chibi');
-    const { riddenVehicleCanvas } = await import('./rider');
-    const drawSpy = vi.spyOn(chibiModule, 'drawChibiAvatar');
-
-    const mockCtx = new Proxy({} as unknown as CanvasRenderingContext2D, {
-      get: (_target, prop) => {
-        if (prop === 'createRadialGradient' || prop === 'createLinearGradient') {
-          return vi.fn(() => ({ addColorStop: vi.fn() }));
-        }
-        return vi.fn();
-      },
-      set: () => true,
-    });
-    const mockCanvas = {
-      width: 0,
-      height: 0,
-      getContext: vi.fn(() => mockCtx),
-    };
-    vi.stubGlobal('document', {
-      createElement: vi.fn((tag: string) => (tag === 'canvas' ? { ...mockCanvas } : {})),
-    });
-
-    const app: Appearance = {
-      skin: 0,
-      hairStyle: 'short',
-      hairColor: 0,
-      baseTop: 0,
-      back: 'wings_angel:#facc15',
-    };
-
-    drawSpy.mockClear();
-    riddenVehicleCanvas(app, 'motorcycle_ducati', 1, 0);
-
-    expect(drawSpy).toHaveBeenCalled();
-    for (const call of drawSpy.mock.calls) {
-      expect(call[2]?.showWings).toBe(false);
-    }
-
-    drawSpy.mockRestore();
     vi.unstubAllGlobals();
   });
 });

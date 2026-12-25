@@ -1,3 +1,4 @@
+import { letterFarmSigns } from '../art/farm-signs';
 import {
   ANIMALS,
   CROPS,
@@ -357,6 +358,7 @@ export class FarmWorldController {
     } else {
       this.buildMainFarmArchitectureAndProps();
     }
+    letterFarmSigns(this.scene);
 
     // 3. Crop Plots (0..59 on main farm; 60..75 on Flower Valley) + AoE / Tractor Sweep Graphics
     this.hoverGraphics = this.scene.add.graphics().setDepth(-3);

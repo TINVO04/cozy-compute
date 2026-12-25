@@ -25,9 +25,11 @@ import { createRoot } from 'react-dom/client';
 import { CaveScene } from '../../src/game/cave-scene';
 import { useCave } from '../../src/game/cave-state';
 import { net } from '../../src/game/net';
+import type { Me } from '../../src/lib/api';
 import { qk } from '../../src/lib/queries';
 import { useUi } from '../../src/lib/store';
 import { CaveHud } from '../../src/screens/panels/CaveHud';
+import { NpcDialogueStage } from '../../src/screens/panels/NpcDialogueStage';
 import '../../src/styles.css';
 
 export type CaveScenarioName =
@@ -238,7 +240,7 @@ function buildFloorSnapshot(
 
   const defaultPrompt =
     safeFloor === 0
-      ? 'E · Mở Lò Rèn 6 Kiếm & Mua Bình Máu · Chọn Vùng Sinh Thái'
+      ? 'E · Mở Lò Rèn & Mua Bình Máu · Chọn Vùng Sinh Thái'
       : cleared
         ? 'E · Mở Rương Kho Báu hoặc bước vào Cổng Tầng Tiếp!'
         : 'F/Space: Đánh · Shift: Lướt Né · H: Bình Máu · 1–8: Võ Công · E: Tương tác';
@@ -259,12 +261,13 @@ function applySnapshot(
 ) {
   useUi.setState({
     connection: 'online',
-    panel,
     room: {
       kind: 'cave',
       label: snapshot.floor ? `Hang Ngọc · Tầng ${snapshot.floor}/${CAVE_MAX_FLOOR}` : 'Trạm Cửa Hang Ngọc',
     },
   });
+  if (panel) useUi.getState().setPanel(panel);
+  else useUi.setState({ panel: null, activeDialogue: null });
   useCave.getState().setSnapshot(snapshot);
   useCave.getState().setPrompt(prompt);
 
@@ -281,7 +284,7 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
       hp: 100,
       maxHp: 100,
       account: { weapon: 'ancient', coin: 4250, potions: 4, highestFloor: 15 },
-      prompt: 'E · Mở Lò Rèn 6 Kiếm & Mua Bình Máu',
+      prompt: 'E · Mở Lò Rèn & Mua Bình Máu',
     });
     applySnapshot(gameInstance, snapshot, prompt, null);
     return;
@@ -698,13 +701,14 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
       maxHp: 100,
       account: {
         weapon: 'crystal',
+        arms: ['training', 'iron', 'crystal'],
         coin: 3600,
         potions: 3,
         highestFloor: 15,
         resources: { stone: 28, iron: 19, crystal: 12, obsidian: 7, void_shard: 4 },
       },
       clearedFloorsToday: [1, 2, 3, 4, 5, 7, 8, 10, 13],
-      prompt: 'E · Mở Lò Rèn 6 Kiếm & Mua Bình Máu',
+      prompt: 'E · Mở Lò Rèn & Mua Bình Máu',
     });
     useCave.getState().setShopTab(name === 'map-modal' ? 'map' : 'forge');
     applySnapshot(gameInstance, snapshot, prompt, 'cave-shop');
@@ -720,6 +724,8 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
 
 function CaveFixtureApp() {
   const hostRef = useRef<HTMLDivElement>(null);
+  const talking = useUi((s) => s.activeDialogue);
+  const me = qc.getQueryData<Me>(qk.me);
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -821,6 +827,7 @@ function CaveFixtureApp() {
     >
       <div ref={hostRef} className="game-canvas" style={{ width: '100%', height: '100%' }} />
       <CaveHud />
+      {talking && me ? <NpcDialogueStage me={me} /> : null}
     </div>
   );
 }

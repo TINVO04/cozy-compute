@@ -1,4 +1,4 @@
-import { MARTIAL_DOOR, caveNear, getBienHoaTime } from '@cozy/game-data';
+import { MARTIAL_DOOR, caveNear, getBienHoaTime, isAnglerPose } from '@cozy/game-data';
 import { randomUUID } from 'node:crypto';
 import { TownLifeSimulation, type TownEnvironment } from '@cozy/game-data';
 import { TownActorState } from '../schema.js';
@@ -14,7 +14,14 @@ import {
   type TrafficViolation,
 } from '@cozy/game-data';
 import type { AuthContext, Client } from '@colyseus/core';
-import { BLOCKERS, getTownReturnSpawn, MAP_HEIGHT, MAP_WIDTH, SPAWN } from '@cozy/game-data';
+import {
+  BLOCKERS,
+  getTownReturnSpawn,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  SPAWN,
+  TOWN_RESTROOM_HOUSE,
+} from '@cozy/game-data';
 import { DuckState, EventState, type PlayerState } from '../schema.js';
 import { BaseRoom, getDeps, type AuthenticatedSession, type WorldSpec, type ClientData } from './base.js';
 import {
@@ -358,6 +365,23 @@ export class TownRoom extends BaseRoom {
       },
     );
 
+    this.onSecureMessage<{ pose?: string; dir?: number }>(
+      'fishing:pose',
+      { bucket: 'ws.fishing.pose', capacity: 10, refillPerSec: 5, maxBytes: 128, requirePlainObject: true },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        if (!p?.connected || p.vehicle || !isNearTownFishingWater(p.x, p.y) || !isAnglerPose(msg.pose))
+          return;
+        const dir = [0, 1, 2, 3].find((d) => d === msg.dir);
+        if (dir !== undefined) p.dir = dir;
+        this.broadcast(
+          'fishing:remote_pose',
+          { sessionId: client.sessionId, pose: msg.pose, dir },
+          { except: client },
+        );
+      },
+    );
+
     this.onSecureMessage(
       'fishing:stop',
       { bucket: 'ws.fishing.stop', capacity: 3, refillPerSec: 2, maxBytes: 128 },
@@ -440,9 +464,10 @@ export class TownRoom extends BaseRoom {
         detail: { claimedFrom: rawFrom, serverLastRoom: session._lastRoom ?? null },
       });
     }
-    // Scatter slightly so a crowd does not stack on one pixel when spawning in central plaza.
+    // Scatter slightly so a crowd does not stack on one pixel when spawning in central plaza; mostly to the west, since
+    // the restroom stands close by on the other side.
     return {
-      x: SPAWN.x + Math.round((Math.random() - 0.5) * 96),
+      x: SPAWN.x + Math.round((Math.random() - 0.8) * 96),
       y: SPAWN.y + Math.round((Math.random() - 0.5) * 32),
     };
   }
@@ -468,7 +493,7 @@ export class TownRoom extends BaseRoom {
           lastFine: 0,
         });
         const data = this.data.get(client.sessionId);
-        if (data) p.speed = this.playerSpeedFor(data, p);
+        if (data) p.speed = this.speedWithSoiled(this.playerSpeedFor(data, p), p);
       }
     }
   }
@@ -513,6 +538,13 @@ export class TownRoom extends BaseRoom {
     } catch {
       // Non-fatal on transient Redis/JSON error
     }
+  }
+
+  /** Sitting in one of the stalls: the server keeps the player on the spot outside they went in from. */
+  protected override canWash(p: PlayerState): boolean {
+    const { x, y, w, h } = TOWN_RESTROOM_HOUSE;
+    const away = Math.hypot(p.x - Math.max(x, Math.min(x + w, p.x)), p.y - Math.max(y, Math.min(y + h, p.y)));
+    return p.chair && away <= 52;
   }
 
   protected override playerSpeedFor(_d: ClientData, p: PlayerState) {

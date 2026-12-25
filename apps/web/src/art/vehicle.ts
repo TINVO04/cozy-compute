@@ -1,4 +1,5 @@
 import { vehicleById } from '@cozy/game-data';
+import { rideOf, ridePicture } from './rides';
 import pixels from './vehicle-pixels.json';
 
 export { ensureVehicleTexture } from './vehicle-loader';
@@ -9,6 +10,7 @@ const decoded = new Map<string, Uint8Array>();
 
 /** Generated from the same artwork as the PNGs; requires no network or image decode. */
 export function vehicleCanvas(id: string, dir = 2, frame = 0): HTMLCanvasElement {
+  if (rideOf(id)) return ridePicture(id, dir, frame);
   const canvas = document.createElement('canvas');
   canvas.width = 48;
   canvas.height = 40;

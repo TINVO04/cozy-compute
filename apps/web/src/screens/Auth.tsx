@@ -390,7 +390,15 @@ function HeroArt({ reducedMotion }: { reducedMotion: boolean }) {
     };
   }, [reducedMotion]);
 
-  return <canvas ref={canvasRef} className="auth-hero-canvas" aria-hidden="true" />;
+  return (
+    <canvas
+      ref={canvasRef}
+      className="auth-hero-canvas"
+      aria-hidden="true"
+      data-auth-hero="true"
+      data-testid="auth-hero-canvas"
+    />
+  );
 }
 
 export function AuthScreen({
@@ -729,7 +737,7 @@ export function AuthScreen({
   );
 
   return (
-    <main ref={rootRef} className="auth">
+    <main ref={rootRef} className="auth" data-screen="auth" data-testid="auth-screen">
       <section className="auth-art">
         <HeroArt reducedMotion={reducedMotion} />
         <PixelFxSprite effect="fireflies" loop className="auth-vfx auth-vfx-fireflies" />

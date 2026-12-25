@@ -292,7 +292,7 @@ export const TOWN_PROPS: { kind: TownPropKind; x: number; y: number }[] = [
   { kind: 'bench', x: 19, y: 13 },
   { kind: 'bench', x: 28, y: 13 },
   { kind: 'bench', x: 19, y: 19 },
-  { kind: 'bench', x: 28, y: 19 },
+  { kind: 'bench', x: 23.5, y: 13 },
   { kind: 'bench', x: 42, y: 18 },
   { kind: 'table', x: 5, y: 9 },
   { kind: 'table', x: 9, y: 9 },
@@ -307,7 +307,11 @@ export const TOWN_PROPS: { kind: TownPropKind; x: number; y: number }[] = [
   ...TOWN_LAMPS.map((p) => ({ kind: 'lamp' as const, ...p })),
 ];
 
+/** The public restroom south-east of the plaza: a small house whose front stands on `y + h`. */
+export const TOWN_RESTROOM_HOUSE: Rect = { x: 808, y: 616, w: 148, h: 36 };
+
 export const BLOCKERS: Rect[] = [
+  TOWN_RESTROOM_HOUSE,
   ...BUILDINGS.map((b) => b.rect),
   ...TOWN_SCENERY.map((s) => s.rect),
   ...TOWN_TEMPLE_WALLS,

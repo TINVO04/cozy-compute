@@ -1,10 +1,13 @@
-import { vehicleById } from '@cozy/game-data';
+import { vehicleById, type VehicleKind } from '@cozy/game-data';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Car } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { net } from '../../game/net';
+import { setLocalAppearance } from '../../game/scenes';
+import { rideOf, ridePicture } from '../../art/rides';
 import { vehicleCanvas } from '../../art/vehicle';
 import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/api';
+import { GARAGE_SHELVES, shelfOf, type GarageShelf } from '../../lib/garage';
 import { qk, useRefreshEconomy } from '../../lib/queries';
 import { useUi } from '../../lib/store';
 import { Button, CoinIcon, ErrorState, LoadingState, Panel, toastError } from '../../ui/primitives';
@@ -28,34 +31,14 @@ const BRAND_COLORS: Record<string, { bg: string; color: string; border: string }
   Tesla: { bg: '#f1f5f9', color: '#1e293b', border: '#cbd5e1' },
 };
 
-type VehicleCategoryFilter =
-  'all' | 'inspect' | 'supercars' | 'luxury_muscle' | 'superbikes' | 'heritage_bicycle';
+type VehicleCategoryFilter = 'all' | 'inspect' | GarageShelf;
 
-const VEHICLE_CATEGORIES: Record<string, 'supercars' | 'luxury_muscle' | 'superbikes' | 'heritage_bicycle'> =
-  {
-    car_ferrari_f40: 'supercars',
-    car_lamborghini: 'supercars',
-    car_porsche: 'supercars',
-    car_toyota_supra_mk4: 'supercars',
-    car_sunset: 'supercars',
-
-    car_rolls_royce_phantom: 'luxury_muscle',
-    car_mint: 'luxury_muscle',
-    car_ford_mustang: 'luxury_muscle',
-    car_tesla_model_s: 'luxury_muscle',
-    car_mercedes: 'luxury_muscle',
-
-    motorcycle_ducati: 'superbikes',
-    motorcycle_kawasaki_ninja_h2: 'superbikes',
-    motorcycle_yamaha_r1: 'superbikes',
-    motorcycle_bmw_r1250_gs: 'superbikes',
-
-    motorcycle_coral: 'heritage_bicycle',
-    motorcycle_honda_super_cub: 'heritage_bicycle',
-    motorcycle_harley_fat_boy: 'heritage_bicycle',
-    bicycle_sky: 'heritage_bicycle',
-  };
-
+const KINDS: Record<VehicleKind, string> = {
+  bicycle: 'Xe đạp',
+  motorcycle: 'Mô tô / Xe máy',
+  car: 'Ô tô',
+  sleigh: 'Xe tuần lộc kéo',
+};
 const ROTATION_ORDER = [0, 2, 3, 1] as const;
 const DIR_LABELS: Record<number, string> = {
   0: 'Mặt trước',
@@ -66,7 +49,13 @@ const DIR_LABELS: Record<number, string> = {
 
 function VehiclePreview({ id, compact = false }: { id: string; compact?: boolean }) {
   const [dir, setDir] = useState<number>(2);
-  const src = useMemo(() => vehicleCanvas(id, dir).toDataURL(), [id, dir]);
+  const [, redraw] = useState(0);
+  // The finer pictures come over the network, the older ones are there at once.
+  const canvas = useMemo<HTMLCanvasElement>(
+    () => (rideOf(id) ? ridePicture(id, dir, 0, false, () => redraw((n) => n + 1)) : vehicleCanvas(id, dir)),
+    [id, dir],
+  );
+  const src = canvas.toDataURL();
 
   const rotate = (delta: 1 | -1) => {
     setDir((cur) => {
@@ -182,8 +171,10 @@ export function VehicleShopPanel({
     },
   });
   const equip = useMutation({
-    mutationFn: (itemId: string) => api('/inventory/equip', { body: { itemId, slot: 'vehicle' } }),
-    onSuccess: () => {
+    mutationFn: (itemId: string) =>
+      api<{ appearance?: Me['appearance'] }>('/inventory/equip', { body: { itemId, slot: 'vehicle' } }),
+    onSuccess: (data) => {
+      if (data?.appearance) setLocalAppearance(data.appearance);
       refresh();
       useUi.getState().toast({
         kind: 'success',
@@ -200,23 +191,40 @@ export function VehicleShopPanel({
     onError: (e) => toastError(e),
   });
   const allVehicles = useMemo(() => (shop.data ?? []).filter((i) => i.type === 'vehicle'), [shop.data]);
-  const counts = useMemo(() => {
-    const c = { all: allVehicles.length, supercars: 0, luxury_muscle: 0, superbikes: 0, heritage_bicycle: 0 };
-    for (const v of allVehicles) {
-      const cat = VEHICLE_CATEGORIES[v.id];
-      if (cat) c[cat] += 1;
-    }
-    return c;
-  }, [allVehicles]);
   const visibleVehicles = useMemo(
     () =>
       allVehicles.filter((i) => {
         if (category === 'inspect') return i.id === displayId;
         if (category === 'all') return true;
-        return VEHICLE_CATEGORIES[i.id] === category;
+        return shelfOf(i.id) === category;
       }),
     [allVehicles, category, displayId],
   );
+
+  const onShelf = (id: GarageShelf) => allVehicles.filter((i) => shelfOf(i.id) === id).length;
+  const filters: [VehicleCategoryFilter, string][] = [
+    ...(room === 'showroom' && displayId
+      ? [['inspect', 'Xe trên bục'] as [VehicleCategoryFilter, string]]
+      : []),
+    ['all', `Tất cả (${allVehicles.length})`],
+    ...(Object.keys(GARAGE_SHELVES) as GarageShelf[]).map((id): [VehicleCategoryFilter, string] => [
+      id,
+      `${GARAGE_SHELVES[id]} (${onShelf(id)})`,
+    ]),
+  ];
+  const chips = (className: string) =>
+    filters.map(([id, label]) => (
+      <button
+        key={id}
+        type="button"
+        role="tab"
+        className={className}
+        aria-selected={category === id}
+        onClick={() => setCategory(id)}
+      >
+        {label}
+      </button>
+    ));
 
   if (embedded) {
     return (
@@ -233,62 +241,7 @@ export function VehicleShopPanel({
         }
         subBar={
           <div className="sdv-chips" role="tablist" aria-label="Phân loại xe">
-            {room === 'showroom' && displayId ? (
-              <button
-                type="button"
-                role="tab"
-                className="sdv-chip"
-                aria-selected={category === 'inspect'}
-                onClick={() => setCategory('inspect')}
-              >
-                Xe trên bục
-              </button>
-            ) : null}
-            <button
-              type="button"
-              role="tab"
-              className="sdv-chip"
-              aria-selected={category === 'all'}
-              onClick={() => setCategory('all')}
-            >
-              Tất cả ({counts.all})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className="sdv-chip"
-              aria-selected={category === 'supercars'}
-              onClick={() => setCategory('supercars')}
-            >
-              Siêu xe ({counts.supercars})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className="sdv-chip"
-              aria-selected={category === 'luxury_muscle'}
-              onClick={() => setCategory('luxury_muscle')}
-            >
-              Xe sang ({counts.luxury_muscle})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className="sdv-chip"
-              aria-selected={category === 'superbikes'}
-              onClick={() => setCategory('superbikes')}
-            >
-              Mô tô PKL ({counts.superbikes})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className="sdv-chip"
-              aria-selected={category === 'heritage_bicycle'}
-              onClick={() => setCategory('heritage_bicycle')}
-            >
-              Xe phố & Đạp ({counts.heritage_bicycle})
-            </button>
+            {chips('sdv-chip')}
           </div>
         }
         footer={
@@ -348,13 +301,7 @@ export function VehicleShopPanel({
                     {item.owned ? 'Đã sở hữu · có thể chọn lái bất cứ lúc nào.' : item.description}
                   </p>
                   <div className="sdv-tags">
-                    <span className="sdv-tag is-neutral">
-                      {config?.kind === 'bicycle'
-                        ? 'Xe đạp thể thao'
-                        : config?.kind === 'motorcycle'
-                          ? 'Mô tô / Xe máy'
-                          : 'Siêu xe / Ô tô'}
-                    </span>
+                    <span className="sdv-tag is-neutral">{KINDS[config?.kind ?? 'car']}</span>
                     <span className="sdv-tag is-sky">
                       Tốc độ {config?.speed} px/s (×{((config?.speed ?? 150) / 150).toFixed(1)})
                     </span>
@@ -432,62 +379,7 @@ export function VehicleShopPanel({
           1 giây phạt <strong className="tabular">40 Xu</strong>.
         </div>
         <div className="tabs" role="tablist" aria-label="Phân loại xe" style={{ alignSelf: 'flex-start' }}>
-          {room === 'showroom' && displayId ? (
-            <button
-              type="button"
-              role="tab"
-              className="tab"
-              aria-selected={category === 'inspect'}
-              onClick={() => setCategory('inspect')}
-            >
-              Xe trên bục
-            </button>
-          ) : null}
-          <button
-            type="button"
-            role="tab"
-            className="tab"
-            aria-selected={category === 'all'}
-            onClick={() => setCategory('all')}
-          >
-            Tất cả ({counts.all})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab"
-            aria-selected={category === 'supercars'}
-            onClick={() => setCategory('supercars')}
-          >
-            Siêu xe ({counts.supercars})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab"
-            aria-selected={category === 'luxury_muscle'}
-            onClick={() => setCategory('luxury_muscle')}
-          >
-            Xe sang & Cơ bắp ({counts.luxury_muscle})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab"
-            aria-selected={category === 'superbikes'}
-            onClick={() => setCategory('superbikes')}
-          >
-            Mô tô PKL ({counts.superbikes})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab"
-            aria-selected={category === 'heritage_bicycle'}
-            onClick={() => setCategory('heritage_bicycle')}
-          >
-            Xe phố & Xe đạp ({counts.heritage_bicycle})
-          </button>
+          {chips('tab')}
         </div>
         {shop.isPending ? (
           <LoadingState />
@@ -544,11 +436,7 @@ export function VehicleShopPanel({
 
                       <div className="vshop-specs">
                         <span className="pill" style={{ fontSize: 11 }}>
-                          {config?.kind === 'bicycle'
-                            ? 'Xe đạp thể thao'
-                            : config?.kind === 'motorcycle'
-                              ? 'Mô tô / Xe máy'
-                              : 'Siêu xe / Ô tô'}
+                          {KINDS[config?.kind ?? 'car']}
                         </span>
                         <span className="pill pill-info" style={{ fontSize: 11 }}>
                           Tốc độ {config?.speed} px/s (×{((config?.speed ?? 150) / 150).toFixed(1)})

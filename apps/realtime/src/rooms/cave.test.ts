@@ -11,6 +11,7 @@ import {
   caveFloorLayout,
   emptyCaveResources,
   isWalkable,
+  swordHit,
   type CaveAccount,
   type CaveBlessingId,
   type CaveChest,
@@ -30,6 +31,7 @@ import { CaveRoom, type CaveSession } from './cave.js';
 import type { CaveCombat } from './cave-combat.js';
 
 interface Internals {
+  enemyDots: Map<string, unknown>;
   combat: CaveCombat;
   floor: number;
   layout: CaveFloorLayout;
@@ -243,6 +245,184 @@ describe('authoritative cave expedition', () => {
     vi.advanceTimersByTime(500);
     send('attack');
     expect(api).toHaveBeenCalledTimes(1);
+  });
+
+  it('hurts with each blow of the sword when its edge comes down', () => {
+    enter();
+    internal.account.weapon = 'flame';
+    const enemy = internal.enemies[0]!;
+    Object.assign(enemy, { hp: 5000, maxHp: 5000 });
+    Object.assign(player, { x: enemy.x - 50, y: enemy.y });
+    const lost = (act: string, ms: number) => {
+      // What still burns from the blow before does not count.
+      internal.enemyDots.clear();
+      const before = enemy.hp;
+      send('attack', { act });
+      expect(enemy.hp).toBe(before);
+      for (let t = 0; t < ms; t += 50) {
+        vi.advanceTimersByTime(50);
+        Object.assign(player, { x: enemy.x - 50, y: enemy.y });
+        internal.hp = 100;
+        internal.tick(50);
+      }
+      return before - enemy.hp;
+    };
+    const light = lost('fla1', 1000);
+    const heavy = lost('fla6', 1500);
+    const secret = lost('fla7', 4000);
+    expect(light).toBeGreaterThan(0);
+    expect(heavy).toBeGreaterThan(light);
+    expect(secret).toBeGreaterThan(heavy);
+    // It needs its rest, and a blow of another sword is no blow at all.
+    expect(lost('fla7', 4000)).toBe(0);
+    expect(lost('fro1', 1000)).toBe(0);
+  });
+
+  it('lets nobody strike the last blow of a chain over and over', () => {
+    enter();
+    internal.account.weapon = 'flame';
+    const enemy = internal.enemies[0]!;
+    Object.assign(enemy, { hp: 90_000, maxHp: 90_000 });
+    Object.assign(player, { x: enemy.x - 50, y: enemy.y });
+    vi.spyOn(internal, 'rng').mockReturnValue(0.99);
+    const strike = (act: string) => {
+      internal.enemyDots.clear();
+      internal.comboCount = 0;
+      const before = enemy.hp;
+      send('attack', { act });
+      for (let t = 0; t < 400; t += 50) {
+        vi.advanceTimersByTime(50);
+        Object.assign(player, { x: enemy.x - 50, y: enemy.y });
+        internal.hp = 100;
+        internal.tick(50);
+      }
+      return before - enemy.hp;
+    };
+    const inTurn = ['fla1', 'fla2', 'fla3', 'fla4', 'fla5'].map(strike);
+    expect(inTurn[4]).toBeGreaterThan(inTurn[0]!);
+    expect(strike('fla5')).toBe(inTurn[0]);
+    expect(strike('fla5')).toBe(inTurn[0]);
+  });
+
+  /** Holds everybody in place while a blow runs its course, and says when whom it hurt. */
+  const watch = (foes: CaveEnemy[], at: { x: number; y: number }[], act: string, dir: number, ms: number) => {
+    const full = foes.map((e) => e.hp);
+    const when: (number | null)[] = foes.map(() => null);
+    const [x, y] = [player.x, player.y];
+    internal.nextAction = 0;
+    send('attack', { act, dir });
+    for (let t = 25; t <= ms; t += 25) {
+      vi.advanceTimersByTime(25);
+      foes.forEach((e, i) => Object.assign(e, at[i], { windup: 0, nextAttack: Infinity }));
+      Object.assign(player, { x, y });
+      internal.hp = 100;
+      internal.tick(25);
+      foes.forEach((e, i) => {
+        if (when[i] === null && e.hp < full[i]!) when[i] = t;
+      });
+    }
+    return when;
+  };
+  /** Two foes in one line to the right of the player, on open ground. */
+  const row = (near: number, far: number) => {
+    enter();
+    internal.layout = { ...internal.layout, blockers: [] };
+    const foes = internal.enemies.slice(0, 2);
+    internal.enemies = foes;
+    Object.assign(player, { x: 400, y: 400 });
+    const at = [
+      { x: 400 + near, y: 400 },
+      { x: 400 + far, y: 404 },
+    ];
+    foes.forEach((e, i) => Object.assign(e, at[i], { hp: 5000, maxHp: 5000 }));
+    return { foes, at };
+  };
+
+  it('lets an arrow fly before it hurts, and rock stop it', () => {
+    const { foes, at } = row(120, 280);
+    internal.account.weapon = 'bow_hunter';
+    const [near, far] = watch(foes, at, 'cun1', 2, 1500);
+    // Let go at the end of the draw, then as long as the way takes; it stays in the first.
+    expect(near).toBeGreaterThan(368 + 120);
+    expect(near).toBeLessThan(700);
+    expect(far).toBeNull();
+    // The heavy shot goes through both, the further one later.
+    const [first, second] = watch(foes, at, 'cun4', 2, 2500);
+    expect(second!).toBeGreaterThan(first! + 100);
+    const shot = emittedEffects().filter((e) => e.shot);
+    expect(shot.length).toBe(2);
+    expect(shot[0]!.shot!.far).toBeCloseTo(120, 0);
+    // A pillar in between.
+    internal.layout = { ...internal.layout, blockers: [{ x: 440, y: 340, w: 30, h: 120 }] };
+    expect(watch(foes, at, 'cun1', 2, 1500)).toEqual([null, null]);
+    // Somebody further off in the open is a better target than the one behind the pillar.
+    at[1] = { x: 480, y: 620 };
+    Object.assign(foes[1]!, at[1]);
+    const [behind, open] = watch(foes, at, 'cun1', 2, 1500);
+    expect(behind).toBeNull();
+    expect(open).not.toBeNull();
+  });
+
+  it('lets an arrow in the air reach its mark when the archer leaps away', () => {
+    const { foes } = row(280, 340);
+    internal.account.weapon = 'bow_hunter';
+    internal.nextAction = 0;
+    const hp = foes[0]!.hp;
+    const pass = (ms: number) => {
+      for (let t = 0; t < ms; t += 25) {
+        vi.advanceTimersByTime(25);
+        foes.forEach((e) => Object.assign(e, { y: 400, windup: 0, nextAttack: Infinity }));
+        internal.tick(25);
+      }
+    };
+    send('attack', { act: 'cun1', dir: 2 });
+    const { lands } = swordHit('bow_hunter', 'cun1')!;
+    pass(lands[0]! + 50);
+    expect(foes[0]!.hp).toBe(hp);
+    send('dodge', { dx: 0, dy: 1 });
+    pass(700);
+    expect(foes[0]!.hp).toBeLessThan(hp);
+    // Not let go yet: leaping away breaks the shot off.
+    const left = foes[0]!.hp;
+    internal.nextAction = 0;
+    internal.dodgeCooldownUntil = 0;
+    send('attack', { act: 'cun1', dir: 2 });
+    pass(50);
+    send('dodge', { dx: 0, dy: -1 });
+    pass(1200);
+    expect(foes[0]!.hp).toBe(left);
+  });
+
+  it('runs a spear through a row, but not through whoever stands beside it', () => {
+    const { foes, at } = row(60, 120);
+    internal.account.weapon = 'spear_iron';
+    expect(watch(foes, at, 'thu1', 2, 800).every(Boolean)).toBe(true);
+    at[1] = { x: 420, y: 480 };
+    expect(watch(foes, at, 'thu1', 2, 800)[1]).toBeNull();
+  });
+
+  it('hurts less behind a shield, and least of all under the golden shell', () => {
+    enter();
+    const hurt = (weapon: string) => {
+      internal.account.weapon = weapon;
+      internal.dodgeInvulnUntil = 0;
+      internal.hp = 100;
+      (
+        internal as unknown as {
+          applyPlayerDamage(p: PlayerState, n: number, now: number, kind: string): void;
+        }
+      ).applyPlayerDamage(player, 40, Date.now(), 'hurt');
+      return 100 - internal.hp;
+    };
+    expect(hurt('sword_iron')).toBe(40);
+    expect(hurt('shield_bronze')).toBe(34);
+    expect(hurt('shield_turtle')).toBe(30);
+    internal.nextAction = 0;
+    send('attack', { act: 'khi5', dir: 2 });
+    vi.advanceTimersByTime(3000);
+    expect(hurt('shield_turtle')).toBe(15);
+    vi.advanceTimersByTime(6000);
+    expect(hurt('shield_turtle')).toBe(30);
   });
 
   it('requires proximity and three swings to mine; double_miner doubles yield; cannot repeat depleted node', async () => {

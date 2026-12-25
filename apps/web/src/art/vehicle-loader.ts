@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { vehicleById, VEHICLE_ALIASES } from '@cozy/game-data';
+import { ensureRideTexture, rideOf } from './rides';
 import { vehicleCanvas } from './vehicle';
 
 export interface VehicleAssetMetadata {
@@ -256,6 +257,7 @@ function blitFrame(
  *    with frame (dir, frame) from the 192x160 spritesheet and calls texture.refresh().
  */
 export function ensureVehicleTexture(scene: Phaser.Scene, id: string, dir: number, frame = 0): string {
+  if (rideOf(id)) return ensureRideTexture(scene, id, dir, frame);
   const key = `vehicle:${id}:${dir}:${frame}`;
   if (scene.textures.exists(key)) return key;
 

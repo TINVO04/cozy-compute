@@ -1,3 +1,4 @@
+import { sanitizePerson, starterPerson } from '@cozy/game-data';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError, session, setUnauthorizedHandler } from './api';
 import {
@@ -48,6 +49,18 @@ describe('frontend display & canvas text sanitization', () => {
     expect(isSafeHttpUrl('javascript:alert(1)')).toBe(false);
     expect(isSafeHttpUrl('data:text/html,<script>alert(1)</script>')).toBe(false);
     expect(isSafeHttpUrl('vbscript:msgbox(1)')).toBe(false);
+  });
+
+  it('lets a made character through whole and cleans a broken one', () => {
+    const person = sanitizePerson(starterPerson('nam'));
+    expect(parseSafeAppearance(JSON.stringify({ skin: 1, person })).person).toEqual(person);
+    expect(parseSafeAppearance(JSON.stringify({ person: { build: 'nam', wear: ['<img>'] } })).person).toEqual(
+      {
+        ...person,
+        wear: ['ao-hoodie', 'quan-nam'],
+      },
+    );
+    expect(parseSafeAppearance('{}').person ?? null).toBeNull();
   });
 
   it('blocks prototype pollution and invalid fields in parseSafeAppearance', () => {

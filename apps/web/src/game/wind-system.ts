@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { TILE } from '@cozy/game-data';
 import {
+  CAFE_SIGN_FINE,
   ensureCafeSignTextures,
   ensureFlagDntuTextures,
   ensureFlagVietnamTextures,
@@ -285,7 +286,7 @@ export class WindSystem {
       .image(328, 185, 'prop:sign:cafe')
       .setOrigin(0.5, 0)
       .setDepth(256)
-      .setScale(0.95);
+      .setScale(0.95 / CAFE_SIGN_FINE);
   }
 
   private drawAwningFringe(x: number, y: number, w: number, offset: number) {

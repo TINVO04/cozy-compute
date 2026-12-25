@@ -1,0 +1,235 @@
+/* The belly: bottom left, above the tool row. */
+.poop-meter {
+  --tone: #4ade80;
+  --soft: #ecfdf3;
+  position: absolute;
+  left: var(--s4);
+  bottom: calc(var(--s4) + 56px);
+  z-index: 10;
+  display: grid;
+  gap: 6px;
+  width: 212px;
+  padding: 7px 11px 7px 9px;
+  border-radius: 13px;
+  border: 1.5px solid color-mix(in srgb, var(--tone) 55%, #fff);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 8px 22px rgba(40, 33, 54, 0.16);
+  pointer-events: none;
+  user-select: none;
+}
+.poop-mild {
+  --tone: #f59e0b;
+  --soft: #fff8e6;
+}
+.poop-urgent {
+  --tone: #ea580c;
+  --soft: #fff1e6;
+}
+.poop-exploding {
+  --tone: #dc2626;
+  --soft: #fee2e2;
+}
+/* Only the face shakes: a button that moves cannot be hit. */
+.poop-exploding .poop-face {
+  animation: poop-shake 0.45s ease-in-out infinite;
+}
+.poop-meter.is-stinky {
+  --tone: #7d9a2a;
+  --soft: #eef7c8;
+}
+.poop-meter.is-soiled {
+  --soft: #f1e2cb;
+}
+
+.poop-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.poop-face {
+  font-size: 17px;
+  line-height: 1;
+}
+.poop-share {
+  min-width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.poop-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.poop-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tone);
+  transition: width 0.25s ease;
+}
+.poop-meter p {
+  margin: 0;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.poop-meter p:empty {
+  display: none;
+}
+
+.poop-squat {
+  min-height: 30px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--tone);
+  color: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.poop-mild .poop-squat {
+  background: var(--soft);
+  color: #7c4a03;
+}
+.poop-squat:hover {
+  filter: brightness(0.95);
+}
+.poop-squat kbd {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #5b2b0b;
+  font: inherit;
+  font-size: 11px;
+}
+
+/* The last seconds: the edges of the screen go red and the count stands in the middle. */
+.poop-alarm {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  justify-items: center;
+  padding-top: 13vh;
+  box-shadow: inset 0 0 130px rgba(220, 38, 38, 0.62);
+  pointer-events: none;
+}
+.poop-alarm span {
+  height: 1em;
+  color: #fff;
+  font-size: 96px;
+  font-weight: 900;
+  line-height: 1;
+  -webkit-text-stroke: 14px #7a2a0c;
+  paint-order: stroke fill;
+  animation: poop-count 0.9s ease-out both;
+}
+
+/* What the bang leaves on the glass. Only the lumps themselves take the pointer. */
+.poop-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.poop-splash canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.poop-splash i {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='40'%3E%3Cpath d='M5 13 14 4h26l4 7v18l-8 7H9l-5-7z' fill='%23ffd75e' stroke='%23583b12' stroke-width='3'/%3E%3Cpath d='M5 25h39v4l-8 7H9l-5-7z' fill='%234fae7b' stroke='%23583b12' stroke-width='3'/%3E%3Cg fill='%23d9a02c'%3E%3Ccircle cx='15' cy='13' r='3'/%3E%3Ccircle cx='27' cy='17' r='2.5'/%3E%3Ccircle cx='35' cy='11' r='2.5'/%3E%3C/g%3E%3C/svg%3E")
+      24 20,
+    grab;
+}
+.poop-splash i + i {
+  border-radius: 0 0 40% 40%;
+}
+.poop-splash p {
+  position: absolute;
+  top: 88px;
+  left: 50%;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  margin: 0;
+  padding: 8px 14px;
+  border: 2px solid #7a4a1f;
+  border-radius: 999px;
+  background: #fff8e6;
+  color: #4a2b10;
+  font-size: 14px;
+  font-weight: 700;
+  transform: translateX(-50%);
+}
+.poop-splash p em {
+  font-style: normal;
+}
+@media (pointer: coarse), (max-width: 600px) {
+  .poop-splash p em {
+    display: none;
+  }
+}
+.poop-splash p b {
+  color: #a3480f;
+  white-space: nowrap;
+}
+
+@keyframes poop-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-1.5px) rotate(-0.5deg);
+  }
+  75% {
+    transform: translateX(1.5px) rotate(0.5deg);
+  }
+}
+@keyframes poop-count {
+  from {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+  30%,
+  70% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(0.9);
+    opacity: 0.25;
+  }
+}
+.poop-meter.is-calm .poop-face,
+.poop-alarm.is-calm span {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .poop-meter .poop-face,
+  .poop-alarm span {
+    animation: none;
+  }
+}

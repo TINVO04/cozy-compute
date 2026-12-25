@@ -1,13 +1,16 @@
 import type { Rect } from './map.js';
 import type { MartialSkillId } from './martial.js';
 import { isWalkable } from './movement.js';
-import type { Rarity } from './items.js';
+import { SWORDS, type Rarity } from './items.js';
+import type { SwordAct } from './sword-styles.js';
 
 export const CAVE_WIDTH = 1280;
 export const CAVE_HEIGHT = 800;
 export const CAVE_SPAWN = { x: 204, y: 416 };
 export const CAVE_EXIT = { x: 96, y: 416 };
 export const CAVE_SHOP = { x: 500, y: 344 };
+/** The tent of strange things, between the forge and the gate. */
+export const CAVE_MYSTIC = { x: 812, y: 344 };
 export const CAVE_GATE = { x: 1096, y: 344 };
 export const CAVE_STAIRS = { x: 1124, y: 416 };
 export const CAVE_MAX_FLOOR = 18;
@@ -18,6 +21,7 @@ export const CAVE_INTERACT_RADIUS = {
   exit: 56,
   gate: 128,
   shop: 150,
+  mystic: 96,
   stairs: 92,
   shrine: 88,
   chest: 88,
@@ -35,12 +39,24 @@ export const CAVE_BLOCKERS: Rect[] = [
 export const CAVE_CHECKPOINTS = [1, 4, 7, 10, 13, 16] as const;
 export type CaveCheckpointFloor = (typeof CAVE_CHECKPOINTS)[number];
 
-export type CaveWeaponPassiveKind = 'none' | 'armor_break' | 'mana_siphon' | 'bleed' | 'burn' | 'frost_slow';
+export type CaveWeaponPassiveKind =
+  | 'none'
+  | 'armor_break'
+  | 'mana_siphon'
+  | 'bleed'
+  | 'burn'
+  | 'frost_slow'
+  | 'shock'
+  | 'stagger'
+  | 'drain'
+  | 'guard'
+  | 'starburst'
+  | 'far_shot';
 
 export interface CaveWeaponConfig {
-  id: 'training' | 'iron' | 'crystal' | 'ancient' | 'flame' | 'frost';
-  swordItemId:
-    'sword_training' | 'sword_iron' | 'sword_crystal' | 'sword_ancient' | 'sword_flame' | 'sword_frost';
+  /** What the account remembers; the six swords go by their short names. */
+  id: string;
+  swordItemId: string;
   name: string;
   damage: number;
   price: number;
@@ -51,7 +67,28 @@ export interface CaveWeaponConfig {
   passiveLabel: string;
 }
 
-/** 6 swords synchronized 1:1 with SWORDS in items.ts. */
+/** Name, price and damage come from the item itself, so shop and cave can never disagree. */
+const arm = (
+  id: string,
+  critChance: number,
+  passiveKind: CaveWeaponPassiveKind,
+  passiveLabel: string,
+): CaveWeaponConfig => {
+  const { name, damage, coinPrice, rarity, sprite } = SWORDS[id]!;
+  return {
+    id,
+    swordItemId: id,
+    name,
+    damage,
+    price: coinPrice,
+    color: parseInt(sprite.split('#')[1]!, 16),
+    rarity,
+    critChance,
+    passiveKind,
+    passiveLabel,
+  };
+};
+
 export const CAVE_WEAPONS: readonly CaveWeaponConfig[] = [
   {
     id: 'training',
@@ -125,9 +162,26 @@ export const CAVE_WEAPONS: readonly CaveWeaponConfig[] = [
     passiveKind: 'frost_slow',
     passiveLabel: 'Hàn Băng: Làm chậm quái 35% (2.5s) & +20% sát thương Chí Mạng.',
   },
-] as const;
+  arm('spear_iron', 0.12, 'armor_break', 'Phá Giáp: +15% sát thương lên Tinh Anh & Boss.'),
+  arm('spear_dragon', 0.24, 'shock', 'Lôi Truyền: Sét nhảy sang 2 quái gần đó, 30% sát thương.'),
+  arm('axe_mountain', 0.14, 'stagger', 'Chấn Động: Đòn mạnh làm quái thường choáng 0,7 giây.'),
+  arm('axe_quake', 0.24, 'stagger', 'Chấn Động: Đòn mạnh làm quái thường choáng 0,7 giây.'),
+  arm('twin_swallow', 0.26, 'bleed', 'Trảm Huyết: Gây chảy máu 20% sát thương trong 3 giây.'),
+  arm('twin_moon', 0.32, 'drain', 'Nguyệt Thực: Hồi máu bằng 5% sát thương gây ra.'),
+  arm('shield_bronze', 0.1, 'guard', 'Khiên Chắn: Giảm 15% sát thương phải nhận.'),
+  arm('shield_turtle', 0.18, 'guard', 'Mai Thần: Giảm 25% sát thương phải nhận.'),
+  arm('staff_spirit', 0.14, 'mana_siphon', 'Hấp Linh: Hồi +6 Nội lực mỗi đòn đánh trúng.'),
+  arm('staff_star', 0.24, 'starburst', 'Tinh Bạo: Đòn trúng nổ lan 30% sát thương ra xung quanh.'),
+  arm('bow_hunter', 0.16, 'far_shot', 'Viễn Xạ: Mục tiêu cách xa trên 160 bước nhận thêm 20% sát thương.'),
+  arm('bow_light', 0.28, 'far_shot', 'Viễn Xạ: Mục tiêu cách xa trên 160 bước nhận thêm 20% sát thương.'),
+];
+/** How much less it hurts behind a shield. */
+export const caveGuardShare = (id: CaveWeapon): number =>
+  id === 'shield_turtle' ? 0.25 : getCaveWeapon(id).passiveKind === 'guard' ? 0.15 : 0;
+/** The six swords form a ladder: whoever holds one may take up those below it. Other weapons are bought one by one. */
+export const CAVE_SWORD_LADDER = 6;
 
-export type CaveWeapon = (typeof CAVE_WEAPONS)[number]['id'];
+export type CaveWeapon = string;
 export type CaveWeaponId = CaveWeapon;
 
 export function getCaveWeapon(id: CaveWeapon): CaveWeaponConfig {
@@ -608,6 +662,7 @@ export type CaveObstacleKind =
   | 'lava_pit'
   | 'mushroom_trunk'
   | 'forge_building'
+  | 'mystic_tent'
   | 'campfire'
   | 'gate_arch'
   | 'void_obelisk';
@@ -705,6 +760,8 @@ export interface CaveAccount {
   coin: number;
   potions: number;
   highestFloor: number;
+  /** Which weapons may be taken up without paying. */
+  arms?: CaveWeapon[];
 }
 
 export interface CaveEnemy {
@@ -826,7 +883,9 @@ export type CaveEffectKind =
   | 'ring_nova'
   | 'cross_laser'
   | 'orb_fan'
-  | 'volatile_burst';
+  | 'volatile_burst'
+  | 'shock'
+  | 'starburst';
 
 export interface CaveEffect {
   kind: CaveEffectKind;
@@ -838,6 +897,10 @@ export interface CaveEffect {
   amount?: number;
   label?: string;
   color?: number;
+  /** Whom a blow of the sword hit. */
+  struck?: string[];
+  /** Something was let fly: how fast, in dots a second, and how far it gets. */
+  shot?: { speed: number; far: number; heavy: boolean };
   comboStep?: 1 | 2 | 3;
   weaponId?: CaveWeapon;
   isMonster?: boolean;
@@ -858,7 +921,7 @@ export interface CaveEffect {
 }
 
 export type CaveActionMessage =
-  | { action: 'attack' }
+  | { action: 'attack'; act?: SwordAct; dir?: number }
   | { action: 'interact' }
   | { action: 'retreat' }
   | { action: 'exit_town' }
@@ -892,6 +955,7 @@ export function caveFloorLayout(floor: number): CaveFloorLayout {
   if (floor === 0) {
     const obstacles: CaveObstacle[] = [
       { id: 'forge', kind: 'forge_building', rect: { x: 356, y: 196, w: 288, h: 92 }, visualHeight: 112 },
+      { id: 'mystic', kind: 'mystic_tent', rect: { x: 746, y: 226, w: 132, h: 62 }, visualHeight: 96 },
       { id: 'campfire', kind: 'campfire', rect: { x: 584, y: 556, w: 56, h: 36 }, visualHeight: 28 },
       { id: 'gate_arch', kind: 'gate_arch', rect: { x: 1016, y: 204, w: 160, h: 74 }, visualHeight: 108 },
     ];

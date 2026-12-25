@@ -1,3 +1,5 @@
+import { sanitizePerson, type PersonLook } from './person.js';
+
 export const SKIN_TONES = ['#f6d3b3', '#e8b98f', '#c98f63', '#a66b43', '#7a4a2c', '#553220'] as const;
 export const HAIR_COLORS = [
   '#2b2320',
@@ -19,11 +21,15 @@ export interface Appearance {
   hairStyle: HairStyle;
   hairColor: number; // index into HAIR_COLORS
   baseTop: number; // index into TOP_COLORS, used when no top item is equipped
+  /** The 3D character the player made; null until they make one (see `personOf`). */
+  person?: PersonLook | null;
   /** Equipped item sprite keys by slot, resolved server side from inventory. */
   hat?: string | null;
   top?: string | null;
   face?: string | null;
   back?: string | null;
+  /** Sprites of everything worn in the other places (`WEAR_PLACES`), in the order of the places. */
+  extras?: string[] | null;
   rod?: string | null;
   sword?: string | null;
   boat?: string | null;
@@ -41,13 +47,14 @@ export function sanitizeAppearance(
   input: unknown,
 ): Omit<
   Appearance,
-  'hat' | 'top' | 'face' | 'back' | 'rod' | 'sword' | 'boat' | 'vehicle' | 'heldFish' | 'isFishing'
+  'hat' | 'top' | 'face' | 'back' | 'extras' | 'rod' | 'sword' | 'boat' | 'vehicle' | 'heldFish' | 'isFishing'
 > {
   const a = (input ?? {}) as Record<string, unknown>;
   const idx = (v: unknown, max: number, fallback: number) =>
     typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < max ? v : fallback;
   const hairStyle = HAIR_STYLES.includes(a.hairStyle as HairStyle) ? (a.hairStyle as HairStyle) : 'short';
   return {
+    person: sanitizePerson(a.person),
     skin: idx(a.skin, SKIN_TONES.length, DEFAULT_APPEARANCE.skin),
     hairStyle,
     hairColor: idx(a.hairColor, HAIR_COLORS.length, DEFAULT_APPEARANCE.hairColor),

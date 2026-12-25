@@ -1,0 +1,267 @@
+import { weaponFamily, type WeaponFamily } from './items.js';
+import { isWalkable } from './movement.js';
+import type { Rect } from './map.js';
+import { swordStyle, type SwordAct } from './sword-styles.js';
+
+/** How long each blow keeps the sword busy, in ms: the `link` of the motion, which a test holds it to. */
+export const SWORD_PACE: Record<SwordAct, number> = {
+  tre1: 368,
+  tre2: 368,
+  tre3: 544,
+  iro1: 270,
+  iro2: 250,
+  iro3: 300,
+  iro4: 480,
+  cry1: 200,
+  cry2: 230,
+  cry3: 260,
+  cry4: 500,
+  cry5: 480,
+  anc1: 360,
+  anc2: 350,
+  anc3: 380,
+  anc4: 500,
+  anc5: 920,
+  fla1: 230,
+  fla2: 210,
+  fla3: 240,
+  fla4: 260,
+  fla5: 360,
+  fla6: 840,
+  fla7: 2520,
+  fro1: 210,
+  fro2: 220,
+  fro3: 250,
+  fro4: 240,
+  fro5: 330,
+  fro6: 560,
+  fro7: 1000,
+  fro8: 2400,
+  thu1: 260,
+  thu2: 280,
+  thu3: 290,
+  thu4: 420,
+  thu5: 820,
+  thu6: 2300,
+  riu1: 460,
+  riu2: 440,
+  riu3: 600,
+  riu4: 940,
+  riu5: 2360,
+  dao1: 170,
+  dao2: 170,
+  dao3: 220,
+  dao4: 320,
+  dao5: 500,
+  dao6: 2300,
+  khi1: 250,
+  khi2: 280,
+  khi3: 320,
+  khi4: 840,
+  khi5: 2100,
+  tru1: 360,
+  tru2: 360,
+  tru3: 380,
+  tru4: 840,
+  tru5: 2400,
+  cun1: 460,
+  cun2: 460,
+  cun3: 440,
+  cun4: 980,
+  cun5: 2200,
+};
+
+/** What a blow does where it can hurt somebody. */
+export interface SwordHit {
+  kind: 'light' | 'heavy' | 'secret';
+  /** Place in the chain, for the light ones; the last one sweeps. */
+  step: 1 | 2 | 3;
+  /** When the edge comes down, in ms from the start. A secret technique comes down more than once. */
+  lands: readonly number[];
+  /** How soon the next blow may follow. */
+  pace: number;
+  /** Share of the sword's own damage each time it comes down. Slow blows hit harder, so none is a waste of time. */
+  power: number;
+  reach: number;
+  /** Half the angle it sweeps, in radians. */
+  arc: number;
+  /** How many it can hit at once. */
+  most: number;
+  /** A thrust or a shot: it only hurts within this far of the line it goes along, and `arc` does not count. */
+  line?: number;
+  /** A shot: how fast it goes, in dots a second. It hurts when it gets there. */
+  flies?: number;
+  /** For this long afterwards, in ms, whoever struck it is hurt only half as much. */
+  guards?: number;
+}
+
+/** A blow every so often does the plain damage of the sword. */
+const EVEN_PACE = 450;
+type Shape = Partial<
+  Pick<SwordHit, 'lands' | 'power' | 'reach' | 'arc' | 'most' | 'line' | 'flies' | 'guards'>
+>;
+const SECRETS: Partial<Record<SwordAct, Shape & Pick<Required<Shape>, 'lands' | 'power' | 'reach' | 'arc'>>> =
+  {
+    // The dragon breaks out of the ground, then goes round its master twice.
+    fla7: { lands: [2200, 2450, 2700], power: 2, reach: 200, arc: Math.PI },
+    // The blades of ice fly where the sword points.
+    fro8: { lands: [2130, 2300, 2470], power: 2.1, reach: 230, arc: 1.35 },
+    // Lightning, three times over, on everybody around.
+    thu6: { lands: [1880, 2080, 2280], power: 2, reach: 210, arc: Math.PI },
+    // One blow that splits the ground, and the ground closing again.
+    riu5: { lands: [1950, 2250], power: 3.1, reach: 210, arc: 1.3 },
+    // A dance: every turn cuts.
+    dao6: { lands: [740, 960, 1160, 1380, 1600, 1990], power: 0.95, reach: 140, arc: Math.PI },
+    // The shell opens, and shelters its master for a while.
+    khi5: { lands: [980, 1500, 2050], power: 1.5, reach: 150, arc: Math.PI, guards: 7000 },
+    // Stars fall on whoever is near.
+    tru5: { lands: [1850, 2050, 2250, 2450], power: 1.5, reach: 300, arc: Math.PI },
+    // Arrows come down out of the clouds ahead.
+    cun5: { lands: [1850, 2000, 2150, 2300], power: 1.5, reach: 320, arc: 1.25 },
+  };
+
+/** What sets a kind of weapon apart from a sword, for light and heavy blows, and for single ones. */
+const FAMILIES: Record<WeaponFamily, { light: Shape; heavy: Shape }> = {
+  sword: { light: {}, heavy: {} },
+  // Keeps them at a distance and runs through a whole row.
+  spear: { light: { reach: 138, line: 26, most: 3 }, heavy: { reach: 172, line: 32, most: 5 } },
+  axe: { light: { reach: 104, arc: 1.45, most: 3 }, heavy: { reach: 132, arc: 1.6, most: 6 } },
+  twin: { light: { reach: 88 }, heavy: { reach: 104 } },
+  shield: { light: { reach: 90 }, heavy: { reach: 112 } },
+  // From afar, so it is worth a little less.
+  staff: {
+    light: { reach: 270, line: 24, flies: 430, most: 1 },
+    heavy: { reach: 126, arc: Math.PI, most: 8 },
+  },
+  bow: {
+    light: { reach: 310, line: 18, flies: 720, most: 1 },
+    heavy: { reach: 350, line: 24, flies: 900, most: 6 },
+  },
+};
+const AFAR = 0.85;
+const OWN: Partial<Record<SwordAct, Shape>> = {
+  // Sweeps of the spear take in whoever stands beside.
+  thu2: { reach: 122, line: undefined, arc: 1.35 },
+  thu3: { reach: 122, line: undefined, arc: 1 },
+  // The turn goes all the way round.
+  riu3: { arc: Math.PI, most: 5 },
+  // Two blades, two cuts.
+  dao4: { lands: [150, 300] },
+};
+
+/** What `act` does with this sword, or null when the sword does not know it. */
+export function swordHit(sword: string, act: string): SwordHit | null {
+  const style = swordStyle(sword);
+  if (!style) return null;
+  const pace = SWORD_PACE[act as SwordAct];
+  const family = FAMILIES[weaponFamily(sword)];
+  const secret = SECRETS[act as SwordAct];
+  if (style.secret?.act === act && secret) return { kind: 'secret', step: 3, pace, most: 12, ...secret };
+  if (style.heavy === act)
+    return shaped(
+      {
+        kind: 'heavy',
+        step: 3,
+        lands: [Math.round(pace * 0.87)],
+        pace,
+        power: (1.6 * pace) / EVEN_PACE,
+        reach: 124,
+        arc: 1.3,
+        most: 3,
+      },
+      family.heavy,
+      OWN[act as SwordAct],
+    );
+  const at = (style.chain as readonly string[]).indexOf(act);
+  if (at < 0) return null;
+  const last = at === style.chain.length - 1;
+  return shaped(
+    {
+      kind: 'light',
+      step: last ? 3 : at === 0 ? 1 : 2,
+      lands: [Math.round(pace * 0.75)],
+      pace,
+      power: ((last ? 1.25 : 1.05) * pace) / EVEN_PACE,
+      reach: last ? 108 : 94,
+      arc: 1.15,
+      most: last ? 2 : 1,
+    },
+    family.light,
+    OWN[act as SwordAct],
+  );
+}
+/** A blow of a sword made into one of another weapon. Coming down more than once shares its power out. */
+function shaped(hit: SwordHit, ...shapes: (Shape | undefined)[]): SwordHit {
+  const out: SwordHit = Object.assign({}, hit, ...shapes);
+  // A shot leaves once the string is let go, at the end of the draw.
+  if (out.flies) out.lands = [Math.round(out.pace * 0.8)];
+  out.power *= (out.flies ? AFAR : 1) / out.lands.length;
+  return out;
+}
+/** Whether somebody at `to` is in the way of a blow struck from `from` towards `angle`. */
+export function inTheWay(
+  hit: Pick<SwordHit, 'reach' | 'arc' | 'line'>,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  angle: number,
+): boolean {
+  const [dx, dy] = [to.x - from.x, to.y - from.y];
+  if (Math.hypot(dx, dy) > hit.reach) return false;
+  if (hit.line === undefined) return angleApart(Math.atan2(dy, dx), angle) <= hit.arc;
+  const ahead = dx * Math.cos(angle) + dy * Math.sin(angle);
+  return ahead >= -10 && Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle)) <= hit.line + 14;
+}
+
+/** Down, left, right, up. */
+const FACING = [Math.PI / 2, Math.PI, 0, -Math.PI / 2] as const;
+export const facingAngle = (dir: number): number => FACING[dir] ?? FACING[0];
+/** The smallest angle between two directions. */
+export const angleApart = (a: number, b: number): number =>
+  Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+/** Whom a blow is meant for: the nearest within reach on the side it is aimed at, or else the nearest of all. */
+export function aimAt<T extends { x: number; y: number; hp: number }>(
+  from: { x: number; y: number },
+  foes: readonly T[],
+  reach: number,
+  dir?: number,
+): T | null {
+  const far = (e: T) => Math.hypot(e.x - from.x, e.y - from.y);
+  const near = foes.filter((e) => e.hp > 0 && far(e) <= reach).sort((a, b) => far(a) - far(b));
+  const ahead =
+    dir === undefined
+      ? undefined
+      : near.find((e) => angleApart(Math.atan2(e.y - from.y, e.x - from.x), facingAngle(dir)) <= Math.PI / 3);
+  return ahead ?? near[0] ?? null;
+}
+
+/** How far a shot gets before rock stops it. */
+export function clearWay(
+  from: { x: number; y: number },
+  angle: number,
+  reach: number,
+  blockers: Rect[],
+): number {
+  for (let d = 16; d < reach; d += 12)
+    if (!isWalkable(from.x + Math.cos(angle) * d, from.y + Math.sin(angle) * d, blockers)) return d;
+  return reach;
+}
+
+/** Whom a shot is meant for: somebody it can get to, and only if there is nobody like that, whoever is behind the rock. */
+export function aimShot<T extends { x: number; y: number; hp: number }>(
+  from: { x: number; y: number },
+  foes: readonly T[],
+  reach: number,
+  dir: number | undefined,
+  blockers: Rect[],
+): T | null {
+  const open = foes.filter((e) => {
+    const far = Math.hypot(e.x - from.x, e.y - from.y);
+    return (
+      e.hp > 0 &&
+      far <= reach &&
+      clearWay(from, Math.atan2(e.y - from.y, e.x - from.x), far, blockers) >= far - 20
+    );
+  });
+  return aimAt(from, open, reach, dir) ?? aimAt(from, foes, reach, dir);
+}

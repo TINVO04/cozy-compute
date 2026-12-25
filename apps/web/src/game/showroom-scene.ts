@@ -1,3 +1,4 @@
+import { viewOf } from './view';
 import {
   SHOWROOM,
   SHOWROOM_BLOCKERS,
@@ -41,20 +42,20 @@ export class ShowroomScene extends WorldScene {
   }
 
   protected override fitCamera() {
+    const view = viewOf(this);
     const zoom = Math.max(
       1,
       Math.min(
         2.5,
-        Math.floor(
-          Math.min((this.scale.width - 16) / SHOWROOM.width, (this.scale.height - 16) / SHOWROOM.height) * 20,
-        ) / 20,
+        Math.floor(Math.min((view.width - 16) / SHOWROOM.width, (view.height - 16) / SHOWROOM.height) * 20) /
+          20,
       ),
     );
     const camera = this.cameras.main;
     camera.setBackgroundColor('#12181b');
-    camera.setZoom(zoom);
-    const width = this.scale.width / zoom;
-    const height = this.scale.height / zoom;
+    camera.setZoom(zoom * view.density);
+    const width = view.width / zoom;
+    const height = view.height / zoom;
     camera.setBounds(
       Math.min(0, (SHOWROOM.width - width) / 2),
       Math.min(0, (SHOWROOM.height - height) / 2),

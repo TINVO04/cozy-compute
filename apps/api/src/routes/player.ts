@@ -9,6 +9,10 @@ import {
   type ShadowTierInfo,
   type ShadowTierOverride,
   type TensionTelemetryPayload,
+  MAX_OUTFITS,
+  WEAR_PLACES,
+  type ClothingSlot,
+  type WearPlace,
 } from '@cozy/game-data';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -28,8 +32,14 @@ import * as activities from '../services/activities.js';
 import * as mythicFish from '../services/mythic-fish.js';
 import * as ai from '../services/ai.js';
 import * as events from '../services/events.js';
-import { completeOnboardingStep, createPlayerRecords, playerSummary } from '../services/players.js';
+import {
+  completeOnboardingStep,
+  createPlayerRecords,
+  ownsClothes,
+  playerSummary,
+} from '../services/players.js';
 import * as shop from '../services/shop.js';
+import * as outfits from '../services/outfits.js';
 import * as backpack from '../services/backpack.js';
 import { caveTransaction } from '../services/cave.js';
 import { getCachedRawSetting } from '../settings.js';
@@ -74,6 +84,15 @@ const registration = credentials.extend({
   otp: z.string().trim().optional(),
 });
 const run = z.object({ runId: z.string().uuid(), nonce: z.string().min(10).max(64) });
+
+const EQUIP_SLOTS = [
+  'top',
+  'rod',
+  'boat',
+  'vehicle',
+  'sword',
+  ...(Object.keys(WEAR_PLACES) as WearPlace[]),
+] as const satisfies readonly ClothingSlot[];
 
 export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
   const otpPerMin = () =>
@@ -419,6 +438,7 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     const appearance = sanitizeAppearance(body.appearance);
     const cleanStatus = sanitizeUserText(body.statusText, { maxLen: 60 });
     await withTx(ctx.db, async (tx) => {
+      await ownsClothes(tx, user.id, appearance.person);
       await tx.query(
         'UPDATE profiles SET appearance = $2, status_text = $3, updated_at = now() WHERE user_id = $1',
         [user.id, JSON.stringify(appearance), cleanStatus],
@@ -680,11 +700,43 @@ export function playerRoutes(app: FastifyInstance, ctx: AppContext) {
     const b = z
       .object({
         itemId: z.string().max(60).nullable(),
-        slot: z.enum(['hat', 'top', 'face', 'back', 'rod', 'boat', 'vehicle', 'sword']),
+        slot: z.enum(EQUIP_SLOTS),
       })
       .parse(req.body);
     return { appearance: await shop.equip(ctx, user.id, b.itemId, b.slot) };
   });
+
+  app.put('/me/look', async (req) => {
+    const user = requireUser(req);
+    const id = z.string().max(60);
+    const b = z
+      .object({
+        person: z.unknown(),
+        items: z.array(id).max(Object.keys(WEAR_PLACES).length),
+        sword: id.nullable().optional(),
+        rod: id.nullable().optional(),
+      })
+      .parse(req.body);
+    return shop.saveLook(ctx, user.id, { ...b, person: b.person });
+  });
+  app.post('/inventory/undress', async (req) => ({
+    appearance: await outfits.undressAll(ctx, requireUser(req).id),
+  }));
+  const outfitNumber = (req: { params: unknown }) =>
+    z.object({ slot: z.coerce.number().int().min(1).max(MAX_OUTFITS) }).parse(req.params).slot;
+  app.get('/outfits', async (req) => outfits.outfitsOf(ctx.db, requireUser(req).id));
+  app.put('/outfits/:slot', async (req) => {
+    const user = requireUser(req);
+    const b = z.object({ name: z.string().trim().min(1).max(24) }).parse(req.body);
+    const name = sanitizeUserText(b.name, { maxLen: 24 }) || `Bộ ${outfitNumber(req)}`;
+    return outfits.keepOutfit(ctx, user.id, outfitNumber(req), name);
+  });
+  app.delete('/outfits/:slot', async (req) =>
+    outfits.dropOutfit(ctx.db, requireUser(req).id, outfitNumber(req)),
+  );
+  app.post('/outfits/:slot/wear', async (req) =>
+    outfits.wearOutfit(ctx, requireUser(req).id, outfitNumber(req)),
+  );
 
   // Cave mineral / ore bag view & direct selling from Backpack anywhere
   app.get('/backpack/ores', async (req) => {

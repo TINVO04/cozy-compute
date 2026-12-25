@@ -16,6 +16,7 @@ import {
   CAVE_SHOP,
   CAVE_SPAWN,
   CAVE_STAIRS,
+  CAVE_SWORD_LADDER,
   CAVE_WEAPONS,
   CAVE_WIDTH,
   canSelectCaveFloor,
@@ -220,23 +221,30 @@ describe('cave maps, 6 biomes, roguelite systems and economy', () => {
     expect(caveActiveBoss(1, caveFloor(1).enemies)).toBeNull();
   });
 
-  it('synchronizes all 6 cave weapons with SWORDS and scales martial PvP damage safely', () => {
-    expect(CAVE_WEAPONS).toHaveLength(6);
-    let prevDamage = 0;
-    let prevPrice = -1;
-    let prevCrit = 0;
+  it('takes every weapon from the item list, the six swords as a ladder', () => {
+    expect(CAVE_WEAPONS.map((w) => w.swordItemId).sort()).toEqual(Object.keys(SWORDS).sort());
+    expect(new Set(CAVE_WEAPONS.map((w) => w.id)).size).toBe(CAVE_WEAPONS.length);
     for (const w of CAVE_WEAPONS) {
-      const sword = SWORDS[w.swordItemId];
-      expect(sword).toBeDefined();
-      expect(sword!.name).toBe(w.name);
-      expect(sword!.damage).toBe(w.damage);
-      expect(w.damage).toBeGreaterThan(prevDamage);
-      expect(w.price).toBeGreaterThan(prevPrice);
-      expect(w.critChance).toBeGreaterThan(prevCrit);
+      const item = SWORDS[w.swordItemId]!;
+      expect(item.name).toBe(w.name);
+      expect(item.damage).toBe(w.damage);
+      expect(w.id).toMatch(/^[a-z][a-z_]{1,31}$/);
+      expect(w.color).toBeGreaterThan(0);
       expect(martialDamage(w.id, 'slash', false)).toBeGreaterThan(0);
-      prevDamage = w.damage;
-      prevPrice = w.price;
-      prevCrit = w.critChance;
+      // In the ring no weapon is worth more than three times another.
+      expect(martialDamage(w.id, 'slash', false)).toBeLessThanOrEqual(
+        3 * martialDamage('training', 'slash', false),
+      );
+    }
+    const ladder = CAVE_WEAPONS.slice(0, CAVE_SWORD_LADDER);
+    expect(ladder).toHaveLength(6);
+    expect(ladder.every((w) => w.swordItemId.startsWith('sword_'))).toBe(true);
+    for (const [i, w] of ladder.entries()) {
+      const below = ladder[i - 1];
+      if (!below) continue;
+      expect(w.damage).toBeGreaterThan(below.damage);
+      expect(w.price).toBeGreaterThan(below.price);
+      expect(w.critChance).toBeGreaterThan(below.critChance);
     }
   });
 
@@ -275,7 +283,7 @@ describe('cave maps, 6 biomes, roguelite systems and economy', () => {
     }
 
     const totalDailyCoin = caveSaleValue(bag);
-    const totalWeaponSink = CAVE_WEAPONS.reduce((sum, w) => sum + w.price, 0);
+    const totalWeaponSink = CAVE_WEAPONS.slice(0, CAVE_SWORD_LADDER).reduce((sum, w) => sum + w.price, 0);
     expect(Number.isSafeInteger(totalDailyCoin)).toBe(true);
     // Healthy progression: 1 full daily clear yields meaningful income (~30%-70% of total 6-sword sink), never hyper-inflating!
     expect(totalDailyCoin).toBeGreaterThan(totalWeaponSink * 0.25);

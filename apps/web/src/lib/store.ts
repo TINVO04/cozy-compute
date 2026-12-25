@@ -1,7 +1,12 @@
 import {
   SHOWROOM_PEDESTALS,
+  STINK_MS,
+  accumulateWalkDistance,
+  clampPoopUrge,
+  poopStateFor,
   type FishShadowTier,
   type MartialSkillId,
+  type PoopState,
   type ShadowTierInfo,
   type ZoneId,
 } from '@cozy/game-data';
@@ -38,9 +43,9 @@ export type Panel =
   | null
   | 'shop-vehicles'
   | 'shop-fashion'
+  | 'shop-mystic'
   | 'shop-furniture'
   | 'shop-rods'
-  | 'shop-swords'
   | 'wardrobe'
   | 'backpack'
   | 'tackle'
@@ -173,6 +178,37 @@ interface UiState {
   setShowFps: (v: boolean) => void;
   perfStats: { fps: number; frameMs: number };
   setPerfStats: (fps: number, frameMs: number) => void;
+  /** Weapon drawn (`X` / HUD toggle): guard stance + combos. Shared so the HUD button and the key agree. */
+  combat: boolean;
+  /** When the sword's secret technique may be used again (`Date.now()`). */
+  secretReadyAt: number;
+  /** Task 34 — distance-driven poop urge, 0..100, fed by the local avatar's real walking distance. */
+  poopUrge: number;
+  /** Comic stage derived from `poopUrge`: normal | mild | urgent | exploding. */
+  poopState: PoopState;
+  /** Task 36 hook — true once the player got cut off mid-squat and soiled their pants. */
+  isSoiled: boolean;
+  /** Banked sub-350px walking remainder so slow steps still add up to a whole urge point. */
+  poopDistancePx: number;
+  /**
+   * Task 36 — timestamp (ms) the local "đi vệ sinh tại chỗ" channel started, or null when idle.
+   * The world sprite owns the crouched progress bar; the HUD button reads this to offer a cancel.
+   */
+  poopChannelStartedAt: number | null;
+  setPoopChannel: (startedAt: number | null) => void;
+  /**
+   * Task 36 — true while a pile is close enough to clean. Keeps the HUD's
+   * `[E] Dọn dẹp` button honest instead of showing a dead control in an empty street.
+   */
+  poopNearby: boolean;
+  setPoopNearby: (nearby: boolean) => void;
+  /**
+   * Task 61 — true while the self avatar stands on the boat-berth half of the town pier
+   * (`y >= 26 * TILE`, the southern tip next to OCEAN_RETURN_SPAWN). On the fishing stretch
+   * (`y < 26 * TILE`) it is false, so `[E]` always means "thả cần" there even for boat owners.
+   */
+  pierBerth: boolean;
+  setPierBerth: (berth: boolean) => void;
   myUserId: string | null;
   activePlotIndex: number | null;
   farmOwnerId: string | null;
@@ -196,6 +232,27 @@ interface UiState {
   inspect: (userId: string | null) => void;
   setEditingApartment: (v: boolean) => void;
   setMuted: (v: boolean) => void;
+  setCombat: (v: boolean) => void;
+  setSecretReadyAt: (at: number) => void;
+  /** Sets the poop meter directly (clamped to 0..100) and re-derives `poopState`. */
+  setPoopUrge: (urge: number) => void;
+  /** Seconds until a full belly goes off; null while nothing is ticking. */
+  poopFuse: number | null;
+  setPoopFuse: (seconds: number | null) => void;
+  /** The player's own bang, for as long as it is still on the screen. */
+  poopBoom: { seed: number; at: number } | null;
+  setPoopBoom: (boom: { seed: number; at: number } | null) => void;
+  /** Feeds real walked pixels into the meter; returns the urge points gained this call. */
+  addDistanceWalked: (distancePx: number) => number;
+  /** Empties the meter and clears the banked remainder (used after a proper toilet visit). */
+  resetPoopUrge: () => void;
+  /** Marks the pants dirty/clean; the speed debuff and skid trail land in Task 36. */
+  setSoiled: (v: boolean) => void;
+  /** Until when the player reeks after a bang, by their own clock; null when they do not. */
+  stinkUntil: number | null;
+  setStinky: (v: boolean) => void;
+  /** Flips the drawn/sheathed stance; shared by the `X` key and the HUD button. */
+  toggleCombat: () => boolean;
   zoom: number;
   setZoom: (z: number | ((prev: number) => number)) => void;
   weather: WeatherTelemetry;
@@ -442,6 +499,21 @@ export const useUi = create<UiState>((set, get) => ({
     if (cur.fps === fps && cur.frameMs === frameMs) return;
     set({ perfStats: { fps, frameMs } });
   },
+  combat: false,
+  poopUrge: 0,
+  poopState: 'normal',
+  isSoiled: false,
+  poopDistancePx: 0,
+  poopChannelStartedAt: null,
+  poopFuse: null,
+  setPoopFuse: (poopFuse) => set({ poopFuse }),
+  poopBoom: null,
+  setPoopBoom: (poopBoom) => set({ poopBoom }),
+  setPoopChannel: (poopChannelStartedAt) => set({ poopChannelStartedAt }),
+  poopNearby: false,
+  setPoopNearby: (poopNearby) => set({ poopNearby }),
+  pierBerth: false,
+  setPierBerth: (pierBerth) => set({ pierBerth }),
   zoom: (() => {
     if (typeof window === 'undefined') return 1;
     const v = parseFloat(localStore.get(STORAGE_KEYS.ZOOM) || '1');
@@ -519,6 +591,18 @@ export const useUi = create<UiState>((set, get) => ({
       activePlotIndex: null,
       farmOwnerId: null,
       myUserId: null,
+      combat: false,
+      secretReadyAt: 0,
+      poopUrge: 0,
+      poopState: 'normal',
+      poopDistancePx: 0,
+      poopChannelStartedAt: null,
+      poopFuse: null,
+      poopBoom: null,
+      poopNearby: false,
+      isSoiled: false,
+      stinkUntil: null,
+      pierBerth: false,
     }),
   setMyUserId: (myUserId) => set({ myUserId }),
   toast: (t) => {
@@ -542,6 +626,32 @@ export const useUi = create<UiState>((set, get) => ({
     if (get().muted === muted) return;
     localStore.set(STORAGE_KEYS.MUTED, muted ? '1' : '0');
     set({ muted });
+  },
+  setCombat: (combat) => set({ combat }),
+  secretReadyAt: 0,
+  setSecretReadyAt: (secretReadyAt) => set({ secretReadyAt }),
+  setPoopUrge: (urge) => {
+    const poopUrge = clampPoopUrge(urge);
+    set({ poopUrge, poopState: poopStateFor(poopUrge) });
+  },
+  addDistanceWalked: (distancePx) => {
+    const tick = accumulateWalkDistance(get().poopUrge, get().poopDistancePx, distancePx);
+    set({ poopUrge: tick.urge, poopState: tick.state, poopDistancePx: tick.distancePx });
+    return tick.gained;
+  },
+  resetPoopUrge: () => set({ poopUrge: 0, poopState: 'normal', poopDistancePx: 0 }),
+  setSoiled: (isSoiled) => set({ isSoiled }),
+  stinkUntil: null,
+  // The server says when; the clock here only counts down, and goes on through a door.
+  setStinky: (on) =>
+    set((s) => {
+      if (!on) return { stinkUntil: null };
+      return s.stinkUntil !== null && s.stinkUntil > Date.now() ? {} : { stinkUntil: Date.now() + STINK_MS };
+    }),
+  toggleCombat: () => {
+    const next = !get().combat;
+    set({ combat: next });
+    return next;
   },
   setZoom: (z) => {
     const current = get().zoom;

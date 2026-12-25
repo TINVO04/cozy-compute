@@ -7,11 +7,13 @@ import {
   TILE,
   TOWN_FENCES,
   TOWN_LAMPS,
+  TOWN_RESTROOM_HOUSE,
   TOWN_SCENERY,
   TOWN_TREES,
   type WeatherTelemetry,
 } from '@cozy/game-data';
 import Phaser from 'phaser';
+import { addLetters, letteredTexture } from '../art/lettering';
 import { BUILDING_ROOF } from '../art/town';
 import {
   paintBuildingChristmasOverlay,
@@ -417,13 +419,15 @@ export class TownChristmasController {
     this.staticObjs.push(this.starGlow);
 
     // 7. Overhead North Plaza Welcome Archway (`"★ MERRY CHRISTMAS ★"`)
-    const archKey = this.ensureTexture('xmas:arch', paintChristmasArch);
+    const archKey = letteredTexture(s, 'xmas:arch', paintChristmasArch);
     const archImg = s.add
       .image(23.5 * TILE, 404, archKey)
       .setName('xmas:arch')
       .setOrigin(0.5, 1)
       .setDepth(560);
     this.staticObjs.push(archImg);
+    const archWords = addLetters(archImg, archKey, 0.5);
+    if (archWords) this.staticObjs.push(archWords);
     // Archway bulbs
     for (let i = 0; i < 9; i++) {
       const u = i / 8;
@@ -441,7 +445,7 @@ export class TownChristmasController {
     const snowKey1 = this.ensureTexture('xmas:snowman:1', () => paintSnowman(1));
     const snowmanSpots: [number, number, 0 | 1][] = [
       [18.2 * TILE, 14.3 * TILE, 0], // Plaza West lawn
-      [29.3 * TILE, 18.8 * TILE, 1], // Plaza Southeast corner
+      [30.5 * TILE, 21.0 * TILE, 1], // East of the restroom
       [3.3 * TILE, 9.6 * TILE, 1], // Café Bean There west terrace
       [20.5 * TILE, 9.5 * TILE, 0], // DNTU front lawn
       [36.5 * TILE, 9.7 * TILE, 1], // Bcons Apartments garden
@@ -482,7 +486,7 @@ export class TownChristmasController {
       [21.3 * TILE, 12.6 * TILE, false],
       [25.7 * TILE, 12.6 * TILE, true],
       [21.5 * TILE, 20.1 * TILE, false],
-      [26.5 * TILE, 20.1 * TILE, true],
+      [24.8 * TILE, 20.6 * TILE, true],
       [24.2 * TILE, 8.2 * TILE, false],
       [28.8 * TILE, 8.2 * TILE, true],
       [5.1 * TILE, 8.2 * TILE, false],
@@ -526,7 +530,7 @@ export class TownChristmasController {
       this.staticObjs.push(img);
     });
 
-    // Twin Golden Illuminated Reindeer framing the South Plaza entrance cleanly (zero overlap with street carts!)
+    // Twin Golden Illuminated Reindeer on the plaza, clear of the carts and the restroom
     const deerKey = this.ensureTexture('xmas:reindeer-statue', paintReindeerSculpture);
     const deerWest = s.add
       .image(21.6 * TILE, 18.8 * TILE, deerKey)
@@ -535,10 +539,10 @@ export class TownChristmasController {
       .setFlipX(true)
       .setDepth(18.8 * TILE);
     const deerEast = s.add
-      .image(26.4 * TILE, 18.8 * TILE, deerKey)
+      .image(29 * TILE, 16.9 * TILE, deerKey)
       .setName('xmas:reindeer:east')
       .setOrigin(0.5, 1)
-      .setDepth(18.8 * TILE);
+      .setDepth(16.9 * TILE);
     this.staticObjs.push(deerWest, deerEast);
 
     // 11. Festive Lamppost Pine & Crimson Bow Wraps (all TOWN_LAMPS + Cầu Hóa An bridge lamps)
@@ -579,7 +583,8 @@ export class TownChristmasController {
     this.addGarland(treeCrownX, treeCrownY, 19 * TILE, 13 * TILE - 18, 16);
     this.addGarland(treeCrownX, treeCrownY, 28 * TILE, 13 * TILE - 18, 16);
     this.addGarland(treeCrownX, treeCrownY, 19 * TILE, 19 * TILE - 18, 14);
-    this.addGarland(treeCrownX, treeCrownY, 28 * TILE, 19 * TILE - 18, 14);
+    // This one is tied to the corner of the restroom's roof.
+    this.addGarland(treeCrownX, treeCrownY, TOWN_RESTROOM_HOUSE.x + 3, TOWN_RESTROOM_HOUSE.y - 48, 14);
 
     // Main North Avenue festive street string lights spanning across the whole Town!
     this.addGarland(4 * TILE, 294, 10 * TILE, 284, 14);

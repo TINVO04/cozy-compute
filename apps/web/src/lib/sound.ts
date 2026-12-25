@@ -21,6 +21,16 @@ export function initMobileAudioUnlock(): void {
   if (audioUnlockBound || typeof window === 'undefined') return;
   audioUnlockBound = true;
 
+  // Finding the speakers can hold the page up for half a second. Better while it loads than at the first key press.
+  window.setTimeout(() => {
+    if (useUi.getState().muted) return;
+    try {
+      getOrCreateAudioContext();
+    } catch {
+      // Audio is optional
+    }
+  }, 0);
+
   const unlock = () => {
     try {
       const audio = getOrCreateAudioContext();
@@ -142,6 +152,7 @@ export type Cue =
   | 'farm_boat_horn'
   | 'farm_portal_warp'
   | 'thunder'
+  | 'toilet_flush'
   | 'wind_gust'
   | 'santa_bells'
   | 'christmas_chime';
@@ -703,6 +714,8 @@ const CUES: Record<Cue, CueSpec> = {
   farm_boat_horn: { f: [196, 147, 294], d: 0.14, type: 'triangle', vol: 0.055 },
   farm_portal_warp: { f: [440, 554, 659, 880, 1109], d: 0.06, type: 'sine', vol: 0.05 },
   thunder: { f: [85, 70, 58, 48, 40], d: 0.38, type: 'sawtooth', vol: 0.12 },
+  // Task 35 — porcelain flush: a gurgle down the trapway, then the cistern refilling.
+  toilet_flush: { f: [330, 240, 180, 240, 420, 560, 700], d: 0.13, type: 'sine', vol: 0.075 },
   wind_gust: { f: [140, 210, 175, 120], d: 0.28, type: 'sine', vol: 0.08 },
   santa_bells: {
     tones: [

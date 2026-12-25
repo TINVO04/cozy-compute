@@ -1,3 +1,4 @@
+import { viewOf } from './view';
 import {
   APARTMENT_COLS,
   APARTMENT_ROWS,
@@ -47,9 +48,10 @@ import {
 } from '@cozy/game-data';
 import { getStateCallbacks, type Room } from 'colyseus.js';
 import Phaser from 'phaser';
+import { addLetters, letteredTexture } from '../art/lettering';
 import { duckGrid } from '../art/items';
 import { paintOceanLandscape } from '../art/ocean-landscape';
-import { BOAT_WORLD_SCALE, boatWorldScaleFor, ensureBoatTexture, preloadBoatTextures } from '../art/boat';
+import { boatFrame, ensureBoatTexture, preloadBoatTextures } from '../art/boat';
 import { api } from '../lib/api';
 import { APT_ART_SIDE, APT_ART_TOP } from '../art/apartment';
 import { drawRotatedFurniture } from '../art/furniture';
@@ -107,8 +109,13 @@ import { createTraffic } from './traffic';
 import { TownLifeLayer } from './town-life';
 import type { TownActor } from '@cozy/game-data';
 import { net } from './net';
+import { TEST_TOOLS } from '../lib/test-tools';
 import { PlayerLayer } from './players';
 import { InWorldFishingController, InWorldMythicBossRenderer, type RoomMythicBossSnapshot } from './fishing';
+import type { Blow, FishingPhase } from './players';
+import { TOWN_RESTROOM, ToiletSystem, restroomBusy } from './toilet';
+import { preloadToilet } from '../art/toilet';
+import { preloadPixelFx } from './pixel-fx';
 import { RiverSurface } from './river-surface';
 import { BridgeTraffic } from './bridge-traffic';
 import { RiverVesselTraffic } from './river-vessel-traffic';
@@ -122,7 +129,7 @@ import {
   type Point,
 } from './click-to-move';
 import { useCave } from './cave-state';
-import { getSuppressedMoveKeys } from '../lib/skill-keybinds';
+import { getSuppressedMoveKeys, isKeyBoundToActiveSkill } from '../lib/skill-keybinds';
 import { isCanvasPointerEvent, isRightClickPointer, onPrimaryPointerDown } from './farm-pointer';
 import { MoveDestinationMarker } from './move-marker';
 import { bindSceneCleanup } from './scene-cleanup';
@@ -149,8 +156,26 @@ export function setLocalHeldFish(heldFish: { speciesId: string; sizeCm: number }
   activeWorldScene?.setSelfHeldFish(heldFish);
 }
 
+/** The on-screen strike buttons. */
+export function strikeNow(blow: Blow): void {
+  activeWorldScene?.strike(blow);
+}
+
+/** Sends the player walking to a spot, as a right click there would. */
+export function walkTo(to: Point): void {
+  activeWorldScene?.walkTo(to);
+}
+
 export function setLocalAppearance(a: Appearance) {
   activeWorldScene?.setSelfAppearance(a);
+}
+
+/**
+ * Task 36 — `E` on a pile: wipes exactly that pile. Returns true when something was actually
+ * cleaned, so the key handler can swallow the press.
+ */
+export function cleanNearbyPoop(): boolean {
+  return activeWorldScene?.cleanNearbyPoop() ?? false;
 }
 
 export abstract class WorldScene extends Phaser.Scene {
@@ -179,7 +204,7 @@ export abstract class WorldScene extends Phaser.Scene {
   };
 
   preload() {
-    // Subclasses that display boats (TownScene, OceanScene) override preload().
+    preloadPixelFx(this);
   }
 
   protected getSelfPosition(): { x: number; y: number } | null {
@@ -198,7 +223,7 @@ export abstract class WorldScene extends Phaser.Scene {
     return { ...this.worldSize(), blockers: this.blockers() };
   }
 
-  private isWorldInputBlocked(allowWhileTyping = false): boolean {
+  protected isWorldInputBlocked(allowWhileTyping = false): boolean {
     const ui = useUi.getState();
     if (
       ui.openModalCount > 0 ||
@@ -207,7 +232,8 @@ export abstract class WorldScene extends Phaser.Scene {
       ui.panel !== null ||
       ui.activity !== null ||
       ui.editingApartment ||
-      (!allowWhileTyping && typing()) ||
+      // Someone on the toilet stays there until they stand back up.
+      restroomBusy() ||
       Boolean(this.layer?.isSelfScripted?.())
     ) {
       return true;
@@ -218,6 +244,9 @@ export abstract class WorldScene extends Phaser.Scene {
     }
     return this.scene.key === 'martial' && !!document.querySelector('.martial-backdrop');
   }
+
+  /** Null while neither the strike key nor the button is held; otherwise says which side to strike towards. */
+  protected isStriking: () => (() => number | undefined) | null = () => null;
 
   create() {
     registerActiveWorldScene(this);
@@ -233,6 +262,47 @@ export abstract class WorldScene extends Phaser.Scene {
     ) as typeof this.keys;
     this.input.mouse?.disableContextMenu();
     this.moveMarker = new MoveDestinationMarker(this);
+    // Posture and stance keys. A key the player bound to an unlocked martial skill always wins.
+    const { CTRL, X, J, K, L, P } = Phaser.Input.Keyboard.KeyCodes;
+    const actionKeys: Array<[number, () => void]> = [
+      [CTRL, () => this.layer?.toggleSelfSitting()],
+      [X, () => this.layer?.toggleSelfCombat()],
+      [J, () => this.strike('light')],
+      [K, () => this.strike('heavy')],
+      [L, () => this.strike('secret')],
+      [P, () => this.squat()],
+    ];
+    let strikeKey: Phaser.Input.Keyboard.Key | undefined;
+    for (const [code, run] of actionKeys) {
+      const key = kb.addKey(code, false, false);
+      if (code === J) strikeKey = key;
+      key.on('down', (_key: unknown, event?: KeyboardEvent) => {
+        if (this.isWorldInputBlocked(false)) return;
+        const caveFloor = useCave.getState().snapshot?.floor ?? 0;
+        const binds = useUi.getState().skillKeybinds;
+        if (event && isKeyBoundToActiveSkill(event.key, binds, this.scene.key, caveFloor, event.code)) return;
+        run();
+      });
+    }
+    // With the guard up, a left click on open ground strikes towards the mouse, and goes on while it is held.
+    // Right click always walks.
+    let swinging = false;
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer, over?: unknown[]) => {
+      if (!useUi.getState().combat || isRightClickPointer(p) || p.wasTouch) return;
+      if (!isCanvasPointerEvent(this, p) || (over && over.length > 0)) return;
+      if (this.scene.key === 'martial') return;
+      if (this.isWorldInputBlocked(false)) return;
+      this.strike('light', this.sideOfPointer());
+      swinging = true;
+    });
+    this.isStriking = () => {
+      if (swinging && !this.input.activePointer.leftButtonDown()) swinging = false;
+      if (this.isWorldInputBlocked(false)) return null;
+      if (swinging) return () => this.sideOfPointer();
+      const caveFloor = useCave.getState().snapshot?.floor ?? 0;
+      const bound = isKeyBoundToActiveSkill('j', useUi.getState().skillKeybinds, this.scene.key, caveFloor);
+      return strikeKey?.isDown && !bound ? () => undefined : null;
+    };
     this.buildWorld();
     this.offRoom = net.onRoom((room) => this.bindRoom(room));
     // Loading can finish after a room snapshot arrives. Attach once the scene
@@ -306,7 +376,8 @@ export abstract class WorldScene extends Phaser.Scene {
       this.rightHold.screen = { x: pointer.x, y: pointer.y };
       if (
         !this.rightHold.steering &&
-        Math.hypot(pointer.x - this.rightHold.startScreen.x, pointer.y - this.rightHold.startScreen.y) >= 12
+        Math.hypot(pointer.x - this.rightHold.startScreen.x, pointer.y - this.rightHold.startScreen.y) >=
+          12 * viewOf(this).density
       ) {
         this.rightHold.steering = true;
         this.clickToMove.cancel();
@@ -377,6 +448,15 @@ export abstract class WorldScene extends Phaser.Scene {
     this.fitCamera();
   }
 
+  walkTo(to: Point) {
+    const at = this.getSelfPosition();
+    if (at) this.clickToMove.setTarget(at, to, this.getLayerWorldConfig());
+  }
+
+  toggleSitting() {
+    this.layer?.toggleSelfSitting();
+  }
+
   setSelfHeldFish(heldFish: { speciesId: string; sizeCm: number } | null) {
     this.layer?.setSelfHeldFish(heldFish);
   }
@@ -423,17 +503,15 @@ export abstract class WorldScene extends Phaser.Scene {
   protected onSelfMove(_x: number, _y: number) {}
 
   protected fitCamera() {
+    const view = viewOf(this);
     const { width, height } = this.worldSize();
     const cam = this.cameras.main;
     const zoomMultiplier = useUi.getState().zoom;
-    const baseZoom = Math.max(
-      1,
-      Math.min(3, Math.round(Math.min(this.scale.width / 520, this.scale.height / 360))),
-    );
+    const baseZoom = Math.max(1, Math.min(3, Math.round(Math.min(view.width / 520, view.height / 360))));
     const zoom = Math.max(0.5, Math.min(4.0, Math.round(baseZoom * zoomMultiplier * 100) / 100));
-    cam.setZoom(zoom);
-    const vw = this.scale.width / zoom;
-    const vh = this.scale.height / zoom;
+    cam.setZoom(zoom * view.density);
+    const vw = view.width / zoom;
+    const vh = view.height / zoom;
     // Center small worlds; clamp large ones.
     cam.setBounds(
       Math.min(0, (width - vw) / 2),
@@ -461,6 +539,84 @@ export abstract class WorldScene extends Phaser.Scene {
   }
 
   protected onBind(_room: Room) {}
+
+  /**
+   * Task 35 — restroom host hooks. Seating is deliberately *local*: the avatar is parked with a
+   * scripted glide that suppresses movement reconciliation, and the toilet always glides it back
+   * to the tile the visit started from, so the server never sees a teleport.
+   */
+  restroomSelfSeat(): { sessionId: string; x: number; y: number } | null {
+    const self = this.layer?.self;
+    if (!this.layer || !self) return null;
+    return { sessionId: this.layer.selfSessionId, x: self.container.x, y: self.container.y };
+  }
+
+  restroomGlideSelf(from: { x: number; y: number }, to: { x: number; y: number }, ms: number) {
+    const snap = this.restroomSelfSeat();
+    if (!snap) return;
+    this.layer?.scriptedMove(snap.sessionId, from, to, ms);
+  }
+
+  restroomSetSeated(seated: boolean) {
+    this.layer?.setSelfSitting(seated, true);
+  }
+
+  restroomWash() {
+    this.layer?.washSelf();
+  }
+
+  restroomFaceSelf(dir: number) {
+    this.layer?.self?.setFacing(dir);
+  }
+
+  restroomPeers() {
+    return this.layer?.peersOnChairs() ?? [];
+  }
+
+  restroomPlacePeer(sessionId: string, to: { x: number; y: number } | null, ms: number) {
+    this.layer?.placePeer(sessionId, to, ms);
+  }
+
+  setSelfFishingPhase(phase: FishingPhase) {
+    this.layer?.setSelfFishingPhase(phase);
+  }
+
+  setSelfFishingPower(power: number) {
+    this.layer?.setSelfFishingPower(power);
+  }
+
+  /** Strikes with whatever is in hand; the walk under way ends there. */
+  strike(blow: Blow, towards?: number) {
+    this.clickToMove.cancel();
+    this.pendingWalkCallback = null;
+    this.moveMarker?.clearTarget();
+    this.layer?.selfBlow(blow, towards);
+  }
+
+  /** The side of the player the mouse is on. */
+  private sideOfPointer(): number | undefined {
+    const at = this.getSelfPosition();
+    if (!at) return undefined;
+    const p = this.input.activePointer;
+    const to = this.cameras.main.getWorldPoint(p.x, p.y);
+    const [dx, dy] = [to.x - at.x, to.y - (at.y - 30)];
+    return Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
+  }
+
+  fishingTip(sessionId?: string) {
+    const av = sessionId ? this.layer?.avatars.get(sessionId) : this.layer?.self;
+    return av?.fishingTip() ?? null;
+  }
+
+  /** `P` and the button on the belly meter. */
+  squat(): void {
+    this.layer?.toggleSelfPoop();
+  }
+
+  /** Task 36 — `E` on a pile: clean exactly that pile; true when something was removed. */
+  cleanNearbyPoop(): boolean {
+    return this.layer?.tryCleanPoop() ?? false;
+  }
 
   override update(time: number, delta: number) {
     if (!this.layer) return;
@@ -572,6 +728,7 @@ export abstract class WorldScene extends Phaser.Scene {
     }
 
     this.layer.setInput(input);
+    this.layer.blowHeld = this.isStriking();
     this.layer.update(delta, time);
     if (!blocked && kx === 0 && ky === 0 && this.rightHold.active && this.rightHold.steering) {
       const updatedPos = this.getSelfPosition();
@@ -778,7 +935,10 @@ export class TownScene extends WorldScene {
   override preload() {
     super.preload();
     preloadBoatTextures(this);
+    preloadToilet(this);
   }
+  /** Task 35 — the town's public restroom (a small house with two stalls). */
+  private restroom: ToiletSystem | null = null;
 
   private notifyBarricade() {
     const now = Date.now();
@@ -837,13 +997,15 @@ export class TownScene extends WorldScene {
     }
 
     this.dockedBoatContainer.setVisible(true);
-    const tex = ensureBoatTexture(this, boatId, 1);
-    const boatScale = boatWorldScaleFor(boatId);
-    const bImg = this.add.image(0, 0, tex).setOrigin(0.5, 0.7).setScale(boatScale);
-    this.dockedBoatContainer.add(bImg);
+    const { h, originX, originY, scale } = boatFrame(boatId);
+    const hull = this.add
+      .image(0, 0, ensureBoatTexture(this, boatId, 1))
+      .setOrigin(originX, originY)
+      .setScale(scale);
+    this.dockedBoatContainer.add(hull);
 
     const txt = this.add
-      .text(0, -54 - Math.max(0, boatScale - BOAT_WORLD_SCALE) * 48, '⛵ Lên Thuyền (E)', {
+      .text(0, -h * 0.34, '⛵ Lên Thuyền (E)', {
         fontFamily: 'Inter, sans-serif',
         fontSize: '10px',
         fontStyle: 'bold',
@@ -913,6 +1075,7 @@ export class TownScene extends WorldScene {
   protected buildWorld() {
     buildDetailedTown(this);
     this.townLife = new TownLifeLayer(this, () => this.getSelfPos(), {
+      keyTaken: () => Boolean(this.layer?.nearestPoop()),
       talk: (id) => net.room?.send('town:talk', { id }),
       pickUpCat: (id) => net.room?.send('town:cat:pickup', { id }),
       putDownCat: (id, pos) => net.room?.send('town:cat:putdown', { id, ...pos }),
@@ -990,6 +1153,118 @@ export class TownScene extends WorldScene {
         .catch(() => undefined);
     }
     townSelfPosProvider = () => this.getSelfPos();
+
+    // QA-only telemetry: with `?qa-probe=1` in the URL the town scene exposes the local avatar's
+    // world position for automated Playwright audits. Not in what players get.
+    if (TEST_TOOLS && window.location.search.includes('qa-probe')) {
+      (window as unknown as { __cozyQA?: unknown }).__cozyQA = {
+        getSelfPos: () => this.getSelfPos(),
+        getZone: () => this.lastZone,
+        dumpAvatars: () => {
+          const layer = this.layer;
+          if (!layer) return null;
+          return [...layer.avatars.values()].map((av) => ({
+            userId: av.userId,
+            build: av.person.build,
+            clip: String(av.sprite?.anims?.currentAnim?.key ?? '').replace(/^.*#/, ''),
+            frame: String(av.sprite?.frame?.name ?? ''),
+            isFishing: av.isFishing,
+            sitting: av.sitting,
+            vehicle: av.vehicle,
+            combatOn: av.combat,
+            riding: Boolean(av.boatSprite),
+            isSelf: av === layer.self,
+          }));
+        },
+        dumpSelf: () => {
+          const self = this.layer?.self ?? null;
+          if (!self) return null;
+          const sprite = self.sprite as Phaser.GameObjects.Sprite;
+          const tex = sprite.texture ? this.textures.get(sprite.texture.key) : null;
+          const source = tex?.source?.[0] as { width: number; height: number } | undefined;
+          const out: Record<string, unknown> = {
+            spriteTexture: sprite.texture?.key ?? null,
+            frameName: String(sprite.frame?.name ?? ''),
+            anim: sprite.anims?.currentAnim?.key ?? null,
+            playing: Boolean(sprite.anims?.isPlaying),
+            visible: sprite.visible,
+            alpha: sprite.alpha,
+            x: sprite.x,
+            y: sprite.y,
+            scale: sprite.scale,
+            texSourceW: source?.width ?? null,
+            texSourceH: source?.height ?? null,
+            frameW: (sprite.frame as unknown as { width: number })?.width ?? null,
+            frameH: (sprite.frame as unknown as { height: number })?.height ?? null,
+            spriteY: sprite.y,
+            spriteOriginX: sprite.originX,
+            spriteOriginY: sprite.originY,
+            visibleWidth: sprite.displayWidth,
+            visibleHeight: sprite.displayHeight,
+          };
+          // Task 65 probe: enumerate the avatar container's children so pixel-visual bugs from a
+          // mis-scaled child object (e.g. a floating tool sprite) can be pinned in QA runs.
+          const container = self.container as unknown as {
+            list?: Array<Record<string, unknown> & { type: string }>; // Phaser children array
+          } | null;
+          if (container?.list) {
+            out.children = container.list.map((c) => ({
+              type: c.type,
+              tex: (c as unknown as { texture?: { key: string } }).texture?.key
+                ? String((c as unknown as { texture?: { key: string } }).texture?.key).slice(0, 70)
+                : null,
+              frame: String((c as unknown as { frame?: { name?: string } }).frame?.name ?? ''),
+              visible: c.visible as boolean,
+              alpha: c.alpha as number,
+              scale: (c as unknown as { scaleX?: number }).scaleX ?? null,
+              w: (c as unknown as { width?: number }).width ?? null,
+              h: (c as unknown as { height?: number }).height ?? null,
+              ox: (c as unknown as { originX?: number }).originX ?? null,
+              oy:
+                c.type === 'Image' || c.type === 'Sprite'
+                  ? ((c as unknown as { originY?: number }).originY ?? null)
+                  : null,
+              x: c.x as number,
+              y: c.y as number,
+            }));
+          }
+          return out;
+        },
+        // Task 65 probe: export a baked avatar canvas so QA can pixel-inspect the atlas frames.
+        dumpTexture: (key: string) => {
+          const tex = this.textures.get(key);
+          const src = tex?.source?.[0] as unknown as
+            { image?: HTMLCanvasElement | HTMLImageElement } | undefined;
+          const img = src?.image;
+          if (!(img instanceof HTMLCanvasElement)) return null;
+          return { w: img.width, h: img.height, url: img.toDataURL('image/png') };
+        },
+        dumpBig: () =>
+          this.children.list
+            .filter(
+              (c) =>
+                (c as Phaser.GameObjects.Rectangle).width >= 100 ||
+                (c as Phaser.GameObjects.Image).width >= 100,
+            )
+            .map((c) => ({
+              type: c.type,
+              name: c.name || null,
+              w: (c as unknown as { width: number }).width,
+              h: (c as unknown as { height: number }).height,
+              x: (c as unknown as { x: number }).x,
+              y: (c as unknown as { y: number }).y,
+              alpha: (c as unknown as { alpha: number }).alpha,
+              visible: (c as unknown as { visible: boolean }).visible,
+              tex: (c as unknown as { texture?: { key: string } }).texture?.key ?? null,
+              frame: (c as unknown as { frame?: { name: string } }).frame?.name ?? null,
+              scale: (c as unknown as { scale: number }).scale,
+              fillColor: (c as unknown as { fillColor?: number }).fillColor ?? null,
+            })),
+      };
+    }
+
+    // The public restroom south-east of the plaza.
+    this.restroom = new ToiletSystem(this, TOWN_RESTROOM);
 
     // Boat Slip docking visual at east pier edge (t(39, 27))
     const slipX = 40.5 * TILE;
@@ -1082,12 +1357,18 @@ export class TownScene extends WorldScene {
         ui.panel ||
         ui.activity ||
         ui.activeDialogue ||
+        restroomBusy() ||
         document.querySelector('.backdrop')
       )
         return;
       if (event.key.toLowerCase() !== 'e' || this.exiting || !this.layer?.self) return;
+      // Task 36: cleaning a pile underfoot wins over boarding/fishing/interacting.
+      if (this.cleanNearbyPoop()) return;
       const { x, y } = this.layer.self.container;
-      if (Math.hypot(x - 39.5 * TILE, y - 27.5 * TILE) <= 3.5 * TILE) {
+      // Task 61 — the pier splits BY FEET, matching the HUD's `[E]` label exactly: only standing
+      // on the southern berth half (y >= 26 * TILE) offers the boat; the fishing stretch (y < 26 * TILE)
+      // must never hijack E into the tackle shop, even inside the berth's old proximity circle.
+      if (y >= 26 * TILE && Math.hypot(x - 39.5 * TILE, y - 27.5 * TILE) <= 3.5 * TILE) {
         embarkBoat();
       } else if (Math.hypot(x - barrierX, y - barrierY) <= 3.0 * TILE) {
         this.notifyBarricade();
@@ -1125,6 +1406,8 @@ export class TownScene extends WorldScene {
         townFishingController = null;
       }
       townSelfPosProvider = null;
+      this.restroom?.destroy();
+      this.restroom = null;
       this.windSystem?.cleanup();
       this.windSystem = null;
       this.precipSystem?.cleanup();
@@ -1251,7 +1534,7 @@ export class TownScene extends WorldScene {
         }) => {
           if (!msg?.sessionId) return;
           this.remoteFishingControllers.get(msg.sessionId)?.cleanup();
-          const ctrl = new InWorldFishingController(this, { isRemote: true });
+          const ctrl = new InWorldFishingController(this, { sessionId: msg.sessionId });
           this.remoteFishingControllers.set(msg.sessionId, ctrl);
 
           const equippedRod = FISHING_RODS[msg.equippedRodId ?? 'rod_twig'] ?? FISHING_RODS['rod_twig']!;
@@ -1274,6 +1557,13 @@ export class TownScene extends WorldScene {
             shadowDelayMs: msg.shadowDelayMs ?? 8000,
             equippedRod,
           });
+          const av = this.layer?.avatars.get(msg.sessionId);
+          if (av) {
+            if (msg.facingDir !== undefined) av.setFacing(msg.facingDir);
+            av.setAppearance({ ...av.appearance, isFishing: true });
+            // The one-shot cast plays first, then the avatar holds the waiting pose.
+            av.setFishingPhase('cast', true);
+          }
         },
       ),
     );
@@ -1294,6 +1584,7 @@ export class TownScene extends WorldScene {
       room.onMessage('fishing:remote_nibble', (msg: { sessionId: string; nibbleIndex?: number }) => {
         if (!msg?.sessionId) return;
         this.remoteFishingControllers.get(msg.sessionId)?.triggerRemoteNibble(msg.nibbleIndex ?? 0);
+        this.layer?.avatars.get(msg.sessionId)?.setFishingPhase('nibble', true);
       }),
     );
 
@@ -1301,6 +1592,7 @@ export class TownScene extends WorldScene {
       room.onMessage('fishing:remote_bite', (msg: { sessionId: string }) => {
         if (!msg?.sessionId) return;
         this.remoteFishingControllers.get(msg.sessionId)?.triggerRemoteBite();
+        this.layer?.avatars.get(msg.sessionId)?.setFishingPhase('bite', true);
       }),
     );
 
@@ -1312,6 +1604,18 @@ export class TownScene extends WorldScene {
           ctrl.cleanup();
           this.remoteFishingControllers.delete(msg.sessionId);
         }
+        this.layer?.stopAngler(msg.sessionId);
+      }),
+    );
+
+    this.bindUnsubs.push(
+      room.onMessage('fishing:remote_pose', (msg: { sessionId: string; pose?: string; dir?: number }) => {
+        if (!msg?.sessionId) return;
+        this.layer?.showAngler(msg.sessionId, msg.pose, msg.dir);
+        // A catch or a loss ends the line in the water.
+        if (msg.pose !== 'land' && msg.pose !== 'miss') return;
+        this.remoteFishingControllers.get(msg.sessionId)?.cleanup();
+        this.remoteFishingControllers.delete(msg.sessionId);
       }),
     );
 
@@ -1357,6 +1661,11 @@ export class TownScene extends WorldScene {
         }
       }
     }
+    // Task 61 — the pier splits into two halves: the bridge stretch over water (y < 26 * TILE)
+    // is for fishing, while the southern tip (y >= 26 * TILE, right by OCEAN_RETURN_SPAWN) is the
+    // boat berth. Published per step so the HUD's `[E]` label and the E-key agree with the feet.
+    const pierBerth = zone === 'pier' && y >= 26 * TILE;
+    if (useUi.getState().pierBerth !== pierBerth) useUi.getState().setPierBerth(pierBerth);
 
     if (!this.exiting && x >= 38.5 * TILE && y >= 25.5 * TILE && y <= 30 * TILE) {
       const myAppearance = this.layer?.self?.appearance;
@@ -1436,20 +1745,21 @@ export class ApartmentScene extends WorldScene {
   }
 
   protected override fitCamera() {
+    const view = viewOf(this);
     const cam = this.cameras.main;
     cam.setBackgroundColor('#171923');
     const width = APARTMENT_COLS * APT_TILE + APT_ART_SIDE * 2;
     const height = APARTMENT_ROWS * APT_TILE + APT_ART_TOP + 16;
     const editorSpace = useUi.getState().editingApartment ? this.editorHeight : 0;
-    const availableHeight = Math.max(180, this.scale.height - editorSpace - 16);
+    const availableHeight = Math.max(180, view.height - editorSpace - 16);
     const zoom = Math.max(
       1,
-      Math.min(3, Math.floor(Math.min((this.scale.width - 48) / width, availableHeight / height))),
+      Math.min(3, Math.floor(Math.min((view.width - 48) / width, availableHeight / height))),
     );
     cam.stopFollow();
-    cam.setZoom(zoom);
-    const vw = this.scale.width / cam.zoom,
-      vh = this.scale.height / cam.zoom;
+    cam.setZoom(zoom * view.density);
+    const vw = view.width / zoom,
+      vh = view.height / zoom;
     // Fixed room view keeps all placement cells visible above the editor toolbar.
     cam.setBounds(
       -APT_ART_SIDE - Math.max(0, (vw - width) / 2),
@@ -1970,23 +2280,20 @@ abstract class InteriorScene extends WorldScene {
   private interactionHint: Phaser.GameObjects.Text | null = null;
 
   protected override fitCamera() {
+    const view = viewOf(this);
     super.fitCamera();
     const { width, height } = this.worldSize();
     const baseZoom = this.integerZoom
-      ? Math.max(1, Math.min(3, Math.floor(Math.min(this.scale.width / width, this.scale.height / height))))
+      ? Math.max(1, Math.min(3, Math.floor(Math.min(view.width / width, view.height / height))))
       : Math.max(
           1,
-          Math.min(
-            3,
-            Math.floor(Math.min((this.scale.width - 24) / width, (this.scale.height - 24) / height) * 20) /
-              20,
-          ),
+          Math.min(3, Math.floor(Math.min((view.width - 24) / width, (view.height - 24) / height) * 20) / 20),
         );
     const zoom = Math.max(0.5, Math.min(4, baseZoom * useUi.getState().zoom));
-    const vw = this.scale.width / zoom;
-    const vh = this.scale.height / zoom;
+    const vw = view.width / zoom;
+    const vh = view.height / zoom;
     this.cameras.main
-      .setZoom(zoom)
+      .setZoom(zoom * view.density)
       .setBounds(
         Math.min(0, (width - vw) / 2),
         Math.min(0, (height - vh) / 2),
@@ -2063,6 +2370,8 @@ abstract class InteriorScene extends WorldScene {
         this.activeBubble = null;
       }
       if (event.key.toLowerCase() !== 'e' || this.exiting || !this.layer?.self) return;
+      // Task 36: a pile underfoot takes priority over the fixed interior hotspots.
+      if (this.cleanNearbyPoop()) return;
       const { x, y } = this.layer.self.container;
       const action = this.nearestInteraction(x, y);
       if (!action) return;
@@ -2655,9 +2964,10 @@ export class UniversityScene extends InteriorScene {
   }
 
   protected override fitCamera() {
+    const view = viewOf(this);
     const { width, height } = this.worldSize();
     const zoom = Math.max(0.5, Math.min(4, useUi.getState().zoom));
-    this.cameras.main.setZoom(zoom).setBounds(0, 0, width, height);
+    this.cameras.main.setZoom(zoom * view.density).setBounds(0, 0, width, height);
     if (!this.layer?.self) this.cameras.main.centerOn(43 * TILE, 18.5 * TILE);
   }
 
@@ -2795,21 +3105,19 @@ export class UniversityScene extends InteriorScene {
     // 2. 2.5D Architectural Campus Buildings (EXACTLY 15 'dntu:bldg-*' Images preserved!)
     for (const bldg of DNTU_BUILDINGS) {
       const bldgKey = `dntu:bldg-${bldg.id}`;
-      if (!this.textures.exists(bldgKey)) {
-        this.textures.addCanvas(bldgKey, bldg.draw());
-      }
+      letteredTexture(this, bldgKey, () => bldg.draw());
       const img = this.add.image(bldg.x, bldg.y - bldg.roofHeight, bldgKey).setOrigin(0, 0);
       img.setDepth(bldg.depth ?? bldg.y + bldg.h);
+      addLetters(img, bldgKey, 0.5);
     }
 
     // 3. 2.5D Depth-Sorted Props (Goals, Hoops, Flagpole, Lecture Podium, Fountain, Benches, Lamps)
     for (const prop of DNTU_PROPS) {
       const propKey = `dntu:prop-${prop.id}`;
-      if (!this.textures.exists(propKey)) {
-        this.textures.addCanvas(propKey, prop.draw());
-      }
+      letteredTexture(this, propKey, () => prop.draw());
       const img = this.add.image(prop.x, prop.y, propKey).setOrigin(0.5, 1.0);
       img.setDepth(prop.y);
+      addLetters(img, propKey, 0.5);
     }
 
     // 4. 2.5D Depth-Sorted Campus Trees (Red Phượng Vĩ, Royal Palms, Golden Bells, Grand Banyan)
@@ -5243,18 +5551,19 @@ export class FarmScene extends WorldScene {
   }
 
   protected override fitCamera() {
+    const view = viewOf(this);
     const { width, height } = this.worldSize();
     const cam = this.cameras.main;
     const zoomMultiplier = useUi.getState().zoom;
     // Calibrated viewing distance across the expanded 64x44 (2048x1408) farmstead.
     const baseZoom = Math.max(
       0.85,
-      Math.min(1.5, Math.round(Math.min(this.scale.width / 1024, this.scale.height / 680) * 100) / 100),
+      Math.min(1.5, Math.round(Math.min(view.width / 1024, view.height / 680) * 100) / 100),
     );
     const zoom = Math.max(0.6, Math.min(3.5, Math.round(baseZoom * zoomMultiplier * 100) / 100));
-    cam.setZoom(zoom);
-    const vw = this.scale.width / zoom;
-    const vh = this.scale.height / zoom;
+    cam.setZoom(zoom * view.density);
+    const vw = view.width / zoom;
+    const vh = view.height / zoom;
     cam.setBounds(
       Math.min(0, (width - vw) / 2),
       Math.min(0, (height - vh) / 2),
@@ -5389,17 +5698,18 @@ export class FarmValleyScene extends WorldScene {
   }
 
   protected override fitCamera() {
+    const view = viewOf(this);
     const { width, height } = this.worldSize();
     const cam = this.cameras.main;
     const zoomMultiplier = useUi.getState().zoom;
     const baseZoom = Math.max(
       0.85,
-      Math.min(1.5, Math.round(Math.min(this.scale.width / 1024, this.scale.height / 680) * 100) / 100),
+      Math.min(1.5, Math.round(Math.min(view.width / 1024, view.height / 680) * 100) / 100),
     );
     const zoom = Math.max(0.6, Math.min(3.5, Math.round(baseZoom * zoomMultiplier * 100) / 100));
-    cam.setZoom(zoom);
-    const vw = this.scale.width / zoom;
-    const vh = this.scale.height / zoom;
+    cam.setZoom(zoom * view.density);
+    const vw = view.width / zoom;
+    const vh = view.height / zoom;
     cam.setBounds(
       Math.min(0, (width - vw) / 2),
       Math.min(0, (height - vh) / 2),
@@ -5528,6 +5838,8 @@ export class OceanScene extends WorldScene {
       )
         return;
       if (event.key.toLowerCase() !== 'e' || this.exiting || !this.layer?.self) return;
+      // Task 36: a pile underfoot takes priority over the fixed sea interactions.
+      if (this.cleanNearbyPoop()) return;
       const { x, y } = this.layer.self.container;
       this.nearestInteraction(x, y)?.run();
     };
@@ -5593,17 +5905,18 @@ export class OceanScene extends WorldScene {
   }
 
   protected override fitCamera() {
+    const view = viewOf(this);
     const { width, height } = this.worldSize();
     const cam = this.cameras.main;
     const zoomMultiplier = useUi.getState().zoom;
     const baseZoom = Math.max(
       0.75,
-      Math.min(1.5, Math.round(Math.min(this.scale.width / 960, this.scale.height / 640) * 10) / 10),
+      Math.min(1.5, Math.round(Math.min(view.width / 960, view.height / 640) * 10) / 10),
     );
     const zoom = Math.max(0.5, Math.min(3.0, Math.round(baseZoom * zoomMultiplier * 100) / 100));
-    cam.setZoom(zoom);
-    const vw = this.scale.width / zoom;
-    const vh = this.scale.height / zoom;
+    cam.setZoom(zoom * view.density);
+    const vw = view.width / zoom;
+    const vh = view.height / zoom;
     cam.setBounds(
       Math.min(0, (width - vw) / 2),
       Math.min(0, (height - vh) / 2),
@@ -5734,7 +6047,7 @@ export class OceanScene extends WorldScene {
         }) => {
           if (!msg?.sessionId) return;
           this.remoteFishingControllers.get(msg.sessionId)?.cleanup();
-          const ctrl = new InWorldFishingController(this, { isRemote: true });
+          const ctrl = new InWorldFishingController(this, { sessionId: msg.sessionId });
           this.remoteFishingControllers.set(msg.sessionId, ctrl);
           const equippedRod = FISHING_RODS[msg.equippedRodId ?? 'rod_twig'] ?? FISHING_RODS['rod_twig']!;
           ctrl.startCast({
@@ -5756,6 +6069,13 @@ export class OceanScene extends WorldScene {
             shadowDelayMs: msg.shadowDelayMs ?? 8000,
             equippedRod,
           });
+          const av = this.layer?.avatars.get(msg.sessionId);
+          if (av) {
+            if (msg.facingDir !== undefined) av.setFacing(msg.facingDir);
+            av.setAppearance({ ...av.appearance, isFishing: true });
+            // The one-shot cast plays first, then the avatar holds the waiting pose.
+            av.setFishingPhase('cast', true);
+          }
         },
       ),
     );
@@ -5776,6 +6096,7 @@ export class OceanScene extends WorldScene {
       room.onMessage('fishing:remote_nibble', (msg: { sessionId: string; nibbleIndex?: number }) => {
         if (!msg?.sessionId) return;
         this.remoteFishingControllers.get(msg.sessionId)?.triggerRemoteNibble(msg.nibbleIndex ?? 0);
+        this.layer?.avatars.get(msg.sessionId)?.setFishingPhase('nibble', true);
       }),
     );
 
@@ -5783,12 +6104,25 @@ export class OceanScene extends WorldScene {
       room.onMessage('fishing:remote_bite', (msg: { sessionId: string }) => {
         if (!msg?.sessionId) return;
         this.remoteFishingControllers.get(msg.sessionId)?.triggerRemoteBite();
+        this.layer?.avatars.get(msg.sessionId)?.setFishingPhase('bite', true);
       }),
     );
 
     this.bindUnsubs.push(
       room.onMessage('fishing:remote_stop', (msg: { sessionId: string }) => {
         if (!msg?.sessionId) return;
+        this.remoteFishingControllers.get(msg.sessionId)?.cleanup();
+        this.remoteFishingControllers.delete(msg.sessionId);
+        this.layer?.stopAngler(msg.sessionId);
+      }),
+    );
+
+    this.bindUnsubs.push(
+      room.onMessage('fishing:remote_pose', (msg: { sessionId: string; pose?: string; dir?: number }) => {
+        if (!msg?.sessionId) return;
+        this.layer?.showAngler(msg.sessionId, msg.pose, msg.dir);
+        // A catch or a loss ends the line in the water.
+        if (msg.pose !== 'land' && msg.pose !== 'miss') return;
         this.remoteFishingControllers.get(msg.sessionId)?.cleanup();
         this.remoteFishingControllers.delete(msg.sessionId);
       }),

@@ -1650,7 +1650,8 @@ export function calculateFishSize(
 
   // Realistic weight estimation based on length
   const baseKg = Math.max(0.05, Math.pow(sizeCm, 2.7) / 28000);
-  const weightKg = Math.round(baseKg * (0.88 + rng() * 0.25) * 10) / 10;
+  // The smallest fish must not round down to nothing: a catch without weight cannot be stored.
+  const weightKg = Math.max(0.1, Math.round(baseKg * (0.88 + rng() * 0.25) * 10) / 10);
 
   return { sizeCm, weightKg, sizeCategory };
 }

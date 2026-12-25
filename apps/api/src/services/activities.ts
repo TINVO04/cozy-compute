@@ -28,6 +28,8 @@ import {
   rollFishingSequence,
   simulateTensionFight,
   fishingGround,
+  POND_STRONG_CHANCE,
+  pondStrongFish,
   fishingConditions,
   fishForConditions,
   DEFAULT_FISHING_BEHAVIOR_CONFIG,
@@ -304,9 +306,10 @@ export async function startFishing(ctx: AppContext, userId: string, options?: { 
 
   // Pre-roll fish candidate for authoritative shadow tier
   const oceanZone = isOcean && pos ? oceanZoneAt(pos.x, pos.y) : null;
-  const { fish: fishTable, bonus: seaZoneBonus } = fishingGround(
-    isOcean ? (oceanZone ?? 'angler_dock') : 'town_pond',
-  );
+  const ground = fishingGround(isOcean ? (oceanZone ?? 'angler_dock') : 'town_pond');
+  const strayed = !isOcean && ctx.rng() < POND_STRONG_CHANCE * conditions.rareWeightMultiplier;
+  const fishTable = strayed ? pondStrongFish() : ground.fish;
+  const seaZoneBonus = ground.bonus;
   const pendingFish = rollFish(
     ctx.rng,
     0,
@@ -357,8 +360,8 @@ export async function startFishing(ctx: AppContext, userId: string, options?: { 
       minNibbles = Math.min(minNibbles, 1);
       maxNibbles = Math.max(minNibbles, Math.min(maxNibbles, 3));
     } else if (archetype === 'timid') {
-      minNibbles = Math.max(minNibbles, 5);
-      maxNibbles = Math.max(minNibbles, maxNibbles + 1);
+      minNibbles += 1;
+      maxNibbles += 1;
     }
   }
   const nibbleCount =
@@ -502,8 +505,12 @@ export async function startMythicFishHook(ctx: AppContext, userId: string) {
 
 /** Network grace added to the reaction window so real players with latency are not punished. */
 const LATENCY_GRACE_MS = 400;
-/** Extra allowance for active tug-of-war space mash minigame. */
-const REELING_MASH_ALLOWANCE_MS = 2000;
+/**
+ * Extra allowance for the post-hook minigame. Task 58 — Thrash & Reel alternates hold/release
+ * phases for several seconds after the hook, so the completion call lands well past the bite
+ * reaction window. Waiting gains nothing (the fish was pre-rolled at start), it just plays out.
+ */
+const REELING_MASH_ALLOWANCE_MS = 15000;
 
 export async function completeFishing(
   ctx: AppContext,

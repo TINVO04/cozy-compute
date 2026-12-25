@@ -1,6 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthContext, Client } from '@colyseus/core';
 import {
+  aimAt,
+  aimShot,
+  clearWay,
+  CAVE_MYSTIC,
+  caveGuardShare,
+  facingAngle,
+  inTheWay,
+  SECRET_COOLDOWN_MS,
+  swordHit,
+  swordStyle,
+  type SwordHit,
   CAVE_BASE_MAX_HP,
   CAVE_BLESSINGS,
   CAVE_COMBO,
@@ -54,6 +65,11 @@ import { BaseRoom, getDeps, type AuthenticatedSession, type ClientData, type Wor
 import { CaveCombat } from './cave-combat.js';
 import { isSafeId } from '../security/guard.js';
 import { consumeEntryTicket, reportRealtimeSecurityEvent } from '../security/redis-security.js';
+
+interface Spot {
+  x: number;
+  y: number;
+}
 
 interface PendingLoot {
   requestId: string;
@@ -158,6 +174,20 @@ export class CaveRoom extends BaseRoom {
   private dodgeCooldownUntil = 0;
   private dodgeInvulnUntil = 0;
   private dodge: ActiveDodge | null = null;
+  /** Blows on their way down. */
+  private blows: {
+    at: number;
+    hit: SwordHit;
+    foe: string | null;
+    angle: number;
+    from?: Spot;
+    seen?: boolean;
+  }[] = [];
+  /** Until then the golden shell shelters the player. */
+  private shelteredUntil = 0;
+  private secretReadyAt = 0;
+  /** Place in the chain of the light blow that may follow. */
+  private chainNext = 0;
   private potionCooldownUntil = 0;
   private usedPotionRequestIds = new Set<string>();
   private hazardNextTick = new Map<string, number>();
@@ -306,6 +336,11 @@ export class CaveRoom extends BaseRoom {
           if (typeof m.floor === 'number' && Number.isInteger(m.floor)) {
             this.selectFloor(client, m.floor);
           }
+          return;
+        }
+
+        if (action === 'attack' && typeof m.act === 'string') {
+          this.swing(client, m.act, m.dir);
           return;
         }
 
@@ -604,6 +639,8 @@ export class CaveRoom extends BaseRoom {
     this.combat.cancel();
     this.dodge = null;
     this.dodgeInvulnUntil = 0;
+    this.shelteredUntil = 0;
+    this.blows = [];
     this.basicComboStep = 1;
     this.basicComboUntil = 0;
     this.lastCounterAt = -1000;
@@ -670,6 +707,7 @@ export class CaveRoom extends BaseRoom {
     p.x = this.layout.spawn.x;
     p.y = this.layout.spawn.y;
     this.nextAction = Date.now() + 600;
+    this.blows = [];
     this.effect({ kind: 'portal', x: p.x, y: p.y, color: this.layout.biome.palette.accentHex });
     this.snapshot();
   }
@@ -729,6 +767,8 @@ export class CaveRoom extends BaseRoom {
     if (this.combat.busy) {
       this.combat.cancelCast();
     }
+    // Whoever leaps away does not finish the blow; what has been let go already flies on.
+    this.blows = this.blows.filter((b) => b.from);
 
     let angle: number;
     if (dx !== undefined && dy !== undefined && Math.hypot(dx, dy) > 0.01) {
@@ -869,6 +909,124 @@ export class CaveRoom extends BaseRoom {
     this.snapshot();
   }
 
+  /**
+   * A blow with the sword in hand, just as the player sees it: it hurts when the edge comes down, not when the key does.
+   * Its reach, its pace and its power are the room's own business.
+   */
+  private swing(client: Client, act: string, dir: unknown) {
+    const p = this.state.players.get(client.sessionId);
+    const now = Date.now();
+    if (!p?.connected || !this.account || this.floor === 0 || this.hp <= 0) return;
+    if (this.combat.busy || this.dodge || now < this.nextAction) return;
+    const sword = getCaveWeapon(this.account.weapon).swordItemId;
+    let hit = swordHit(sword, act);
+    if (!hit) return;
+    if (hit.kind === 'light') {
+      // The last blow of a chain is the strongest, so it has to be earned: out of turn it counts as the first.
+      const chain = swordStyle(sword)!.chain as readonly string[];
+      const at = chain.indexOf(act);
+      const inTurn = at === 0 || (at === this.chainNext && now <= this.basicComboUntil);
+      this.chainNext = inTurn ? (at + 1) % chain.length : 1;
+      if (!inTurn) hit = swordHit(sword, chain[0]!)!;
+    } else this.chainNext = 0;
+    if (hit.kind === 'secret') {
+      if (now < this.secretReadyAt) return;
+      // A little early is the network, not a cheat.
+      this.secretReadyAt = now + SECRET_COOLDOWN_MS - 500;
+      // Nobody is cut down in the middle of it.
+      this.dodgeInvulnUntil = Math.max(this.dodgeInvulnUntil, now + Math.max(hit.pace, ...hit.lands) + 100);
+    }
+    if (hit.guards) this.shelteredUntil = now + hit.lands[0]! + hit.guards;
+    this.nextAction = now + hit.pace * 0.8;
+    const side = dir === 0 || dir === 1 || dir === 2 || dir === 3 ? dir : undefined;
+    const foe = hit.flies
+      ? aimShot(p, this.enemies, hit.reach, side, this.layout.blockers)
+      : aimAt(p, this.enemies, hit.reach, side);
+    if (side !== undefined) p.dir = side;
+    this.basicComboStep = hit.step;
+    this.basicComboUntil = now + 1150;
+    for (const lands of hit.lands)
+      this.blows.push({
+        at: now + lands,
+        hit,
+        foe: foe?.id ?? null,
+        angle: foe ? Math.atan2(foe.y - p.y, foe.x - p.x) : facingAngle(p.dir),
+      });
+  }
+
+  /** The blows whose edge comes down now. Returns whether there were any. */
+  private landBlows(p: Spot, now: number): boolean {
+    const due = this.blows.filter((b) => now >= b.at);
+    if (!due.length || !this.account) return false;
+    this.blows = this.blows.filter((b) => now < b.at);
+    const weapon = getCaveWeapon(this.account.weapon);
+    for (const { hit, foe, angle, from, seen } of due) {
+      const origin = from ?? { x: p.x, y: p.y };
+      const far = (e: Spot) => Math.hypot(e.x - origin.x, e.y - origin.y);
+      // A shot already on its way only hurts the one it has reached.
+      const flying = hit.flies !== undefined && from !== undefined;
+      const aimed = this.enemies.find((e) => e.id === foe && e.hp > 0);
+      const towards =
+        hit.flies && !flying && aimed ? Math.atan2(aimed.y - origin.y, aimed.x - origin.x) : angle;
+      const clear =
+        hit.flies && !flying ? clearWay(origin, towards, hit.reach, this.layout.blockers) : Infinity;
+      const struck = this.enemies
+        .filter(
+          (e) =>
+            e.hp > 0 &&
+            far(e) <= clear + 20 &&
+            // Rock that has come between since stops the shot.
+            (!flying ||
+              clearWay(origin, Math.atan2(e.y - origin.y, e.x - origin.x), far(e), this.layout.blockers) >=
+                far(e) - 20) &&
+            // Whoever was aimed at does not get away by a single step.
+            (e.id === foe ? far(e) <= hit.reach + 24 : !flying && inTheWay(hit, origin, e, towards)),
+        )
+        .sort((a, b) => Number(b.id === foe) - Number(a.id === foe) || far(a) - far(b))
+        .slice(0, hit.most);
+      if (!seen)
+        this.effect({
+          kind: 'slash',
+          x: origin.x,
+          y: origin.y,
+          angle: towards,
+          color: weapon.color,
+          comboStep: hit.step,
+          weaponId: this.account.weapon,
+          struck: hit.flies ? [] : struck.map((e) => e.id),
+          ...(hit.flies
+            ? {
+                shot: {
+                  speed: hit.flies,
+                  // It goes through everybody it may hit, and stops in the last one.
+                  far: struck.length === hit.most ? far(struck.at(-1)!) : Math.min(clear, hit.reach),
+                  heavy: hit.kind === 'heavy',
+                },
+              }
+            : {}),
+        });
+      if (hit.flies && !flying) {
+        for (const e of struck)
+          this.blows.push({
+            at: now + (far(e) / hit.flies) * 1000,
+            hit: { ...hit, most: 1 },
+            foe: e.id,
+            angle: towards,
+            from: origin,
+            seen: true,
+          });
+        continue;
+      }
+      for (const e of struck)
+        this.damageEnemy(e, weapon.damage * hit.power, {
+          isBasicAttack: hit.kind === 'light',
+          weight: hit.power,
+          far: far(e),
+        });
+    }
+    return true;
+  }
+
   private action(client: Client, action: 'attack' | 'interact' | 'retreat') {
     const p = this.state.players.get(client.sessionId);
     const now = Date.now();
@@ -885,6 +1043,8 @@ export class CaveRoom extends BaseRoom {
       if (action !== 'interact') return;
       if (caveNear(p, CAVE_GATE, CAVE_INTERACT_RADIUS.gate)) this.enterFloor(1, client);
       else if (caveNear(p, CAVE_SHOP, CAVE_INTERACT_RADIUS.shop)) client.send('cave:shop', {});
+      else if (caveNear(p, CAVE_MYSTIC, CAVE_INTERACT_RADIUS.mystic))
+        client.send('cave:shop', { shop: 'mystic' });
       else if (caveNear(p, CAVE_EXIT, CAVE_INTERACT_RADIUS.exit)) {
         // Server-enforced confirmation: NEVER auto-warp out to town on accidental E press.
         client.send('cave:confirm_exit', { mode: 'exit_town' });
@@ -1041,6 +1201,7 @@ export class CaveRoom extends BaseRoom {
         color: weapon.color,
         comboStep: step,
         weaponId: this.account.weapon,
+        struck: targets.map((e) => e.id),
       });
       for (const target of targets) {
         this.damageEnemy(target, weapon.damage * stepMult, { isBasicAttack: true });
@@ -1257,7 +1418,14 @@ export class CaveRoom extends BaseRoom {
   private damageEnemy(
     target: CaveEnemy,
     rawDamage: number,
-    opts?: { isDoT?: boolean; isSplash?: boolean; isBasicAttack?: boolean },
+    opts?: {
+      isDoT?: boolean;
+      isSplash?: boolean;
+      isBasicAttack?: boolean;
+      weight?: number;
+      far?: number;
+      color?: number;
+    },
   ) {
     if (target.hp <= 0) return;
     const now = Date.now();
@@ -1277,6 +1445,7 @@ export class CaveRoom extends BaseRoom {
       if (weapon.passiveKind === 'armor_break' && (target.isElite || target.isBoss)) {
         dmg *= 1.15;
       }
+      if (weapon.passiveKind === 'far_shot' && (opts?.far ?? 0) > 160) dmg *= 1.2;
 
       let critChance = weapon.critChance + tier.critBonus;
       if (this.hasBlessing('crit_fury')) {
@@ -1319,7 +1488,7 @@ export class CaveRoom extends BaseRoom {
 
       // Weapon Passives
       if (weapon.passiveKind === 'mana_siphon') {
-        this.combat.energy = Math.min(100, this.combat.energy + 6);
+        this.combat.energy = Math.min(100, this.combat.energy + 6 * Math.min(1, opts?.weight ?? 1));
       } else if (weapon.passiveKind === 'bleed' && target.hp > 0) {
         target.statusBleedUntil = now + 3000;
         const prev = this.enemyDots.get(target.id);
@@ -1353,6 +1522,42 @@ export class CaveRoom extends BaseRoom {
         }
       } else if (weapon.passiveKind === 'frost_slow' && target.hp > 0) {
         target.statusSlowUntil = now + 2500;
+      } else if (weapon.passiveKind === 'drain' && this.hp > 0 && this.hp < this.maxHp) {
+        this.healPlayer(Math.max(1, Math.round(finalDamage * 0.05)));
+      } else if (
+        weapon.passiveKind === 'stagger' &&
+        target.hp > 0 &&
+        !target.isBoss &&
+        (opts?.weight ?? 0) > 2
+      ) {
+        // Knocked out of whatever it was about to do.
+        target.windup = 0;
+        target.windupDuration = undefined;
+        target.skillLabel = undefined;
+        target.recoverUntil = now + 700;
+      } else if (weapon.passiveKind === 'shock' || weapon.passiveKind === 'starburst') {
+        const leaps = weapon.passiveKind === 'shock';
+        const near = this.enemies
+          .filter(
+            (e) =>
+              e.id !== target.id &&
+              e.hp > 0 &&
+              Math.hypot(e.x - target.x, e.y - target.y) <= (leaps ? 170 : 96),
+          )
+          .sort(
+            (a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y),
+          )
+          .slice(0, leaps ? 2 : 6);
+        if (near.length)
+          this.effect({
+            kind: leaps ? 'shock' : 'starburst',
+            x: target.x,
+            y: target.y,
+            color: weapon.color,
+            struck: near.map((e) => e.id),
+          });
+        for (const e of near)
+          this.damageEnemy(e, Math.max(2, finalDamage * 0.3), { isSplash: true, color: weapon.color });
       }
     } else {
       target.hp = Math.max(0, target.hp - finalDamage);
@@ -1361,7 +1566,7 @@ export class CaveRoom extends BaseRoom {
         x: target.x,
         y: target.y,
         amount: finalDamage,
-        color: opts?.isSplash ? 0xf97316 : undefined,
+        color: opts?.color ?? (opts?.isSplash ? 0xf97316 : undefined),
       });
     }
 
@@ -1741,7 +1946,10 @@ export class CaveRoom extends BaseRoom {
     const armorMult = this.hasBlessing('quartz_armor')
       ? 1 - (getCaveBlessing('quartz_armor')?.stats.damageReduction ?? 0.2)
       : 1;
-    const damage = Math.max(1, Math.ceil(rawDamage * guardMult * armorMult));
+    // A shield on the arm, and the golden shell while it stands.
+    const shieldMult =
+      (1 - caveGuardShare(this.account?.weapon ?? 'training')) * (now < this.shelteredUntil ? 0.5 : 1);
+    const damage = Math.max(1, Math.ceil(rawDamage * guardMult * armorMult * shieldMult));
     this.hp = Math.max(0, this.hp - damage);
     this.effect({
       kind: effectKind,
@@ -2329,6 +2537,7 @@ export class CaveRoom extends BaseRoom {
 
     if (!p?.connected || this.hp <= 0) {
       this.combat.cancel();
+      this.blows = [];
       this.dodge = null;
     }
 
@@ -2388,6 +2597,7 @@ export class CaveRoom extends BaseRoom {
         },
       );
 
+      if (this.landBlows(p, now)) urgentSnapshot = true;
       if (this.updateDecoys(now)) urgentSnapshot = true;
       if (this.updateVolatileBursts(p, now)) urgentSnapshot = true;
       if (this.hp > 0 && this.updateProjectiles(p, now, clampedDt)) urgentSnapshot = true;

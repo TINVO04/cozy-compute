@@ -1,58 +1,39 @@
+import { existsSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import {
-  BOAT_WORLD_SCALE,
-  STEAMBOAT_WORLD_SCALE,
-  boatArtFor,
-  boatFrameForDirection,
-  boatIcon,
-  boatPassengerCenterY,
-  boatWorldScaleFor,
-} from './boat';
+import { boatFrame, boatIcon, boatLamps, boatModel, isPaddled } from './boat';
 
-it('enlarges only the steamboat and keeps passengers centered on each boat deck', () => {
-  expect(BOAT_WORLD_SCALE).toBe(2.8);
-  expect(STEAMBOAT_WORLD_SCALE).toBe(4.3);
-  expect(['boat_coracle', 'boat_sampan', 'boat_cutter'].map(boatWorldScaleFor)).toEqual([2.8, 2.8, 2.8]);
-  expect(boatWorldScaleFor('boat_trawler')).toBe(4.3);
-  expect(boatPassengerCenterY()).toBeCloseTo(-39.84);
-  expect(boatPassengerCenterY('boat_trawler')).toBeCloseTo(-59.04);
+const IDS = ['boat_coracle', 'boat_sampan', 'boat_cutter', 'boat_trawler', 'boat_noel'];
+
+it('has a sheet and a card picture for every boat', () => {
+  for (const id of IDS) {
+    expect(boatModel(id)).toBe(id);
+    expect(existsSync(`public/boats/hulls/${id}.png`)).toBe(true);
+    expect(existsSync(`public${boatIcon(id)}`)).toBe(true);
+  }
 });
 
-it.each([
-  ['boat_coracle', 'kayak'],
-  ['boat_sampan', 'boat'],
-  ['boat_cutter', 'speedboat'],
-  ['boat_trawler', 'steamboat'],
-])('maps %s to its supplied %s art without changing the catalog item', (boatId, model) => {
-  expect(boatArtFor(boatId).model).toBe(model);
-  expect(boatArtFor(boatId).icon).toBe(`/boats/icons/${boatId}.png`);
+it('resolves older names, and gives a basket boat to whoever has none', () => {
+  expect(boatModel('boat:sampan:#b47547')).toBe('boat_sampan');
+  expect(boatModel(null)).toBe('boat_coracle');
 });
 
-it('resolves legacy boat sprites to the same art and keeps four cardinal hull directions', () => {
-  expect(boatArtFor('boat:coracle:#8b5a2b').model).toBe('kayak');
-  expect(boatArtFor('boat:sampan:#b47547').model).toBe('boat');
-  expect([0, 1, 2, 3].map(boatFrameForDirection)).toEqual([24, 36, 12, 0]);
-  expect(boatFrameForDirection(9)).toBe(24);
+it('hangs every picture by the place the passenger stands', () => {
+  for (const id of IDS) {
+    const { originX, originY } = boatFrame(id);
+    expect(originX).toBeCloseTo(0.5, 1);
+    expect(originY).toBeGreaterThan(0.4);
+    expect(originY).toBeLessThan(0.65);
+  }
 });
 
-it('uses the matching new hull artwork in item icons', () => {
-  expect(boatIcon('boat_cutter')).toBe('/boats/icons/boat_cutter.png');
+it('puts lamps on both sides of the bow whichever way the boat points', () => {
+  for (const dir of [0, 1, 2, 3]) expect(boatLamps('boat_trawler', dir)).toHaveLength(4);
+  // Heading left the headlights are on the left, heading right on the right.
+  expect(Math.max(...boatLamps('boat_cutter', 1).map((l) => l.x))).toBeLessThan(0);
+  expect(Math.min(...boatLamps('boat_cutter', 2).map((l) => l.x))).toBeGreaterThan(0);
+  expect(boatLamps('boat_coracle', 0)).toEqual([]);
 });
 
-it('correctly categorizes boats that have oars vs motorized boats', async () => {
-  const { boatOarType, boatHasOars } = await import('./boat');
-  expect(boatOarType('boat_coracle')).toBe('kayak_double');
-  expect(boatHasOars('boat_coracle')).toBe(true);
-
-  expect(boatOarType('boat_sampan')).toBe('sampan_oars');
-  expect(boatHasOars('boat_sampan')).toBe(true);
-
-  expect(boatOarType('boat_cutter')).toBe('none');
-  expect(boatHasOars('boat_cutter')).toBe(false);
-
-  expect(boatOarType('boat_trawler')).toBe('none');
-  expect(boatHasOars('boat_trawler')).toBe(false);
-
-  expect(boatOarType(null)).toBe('none');
-  expect(boatHasOars(undefined)).toBe(false);
+it('knows which boats are paddled and which have a wheel', () => {
+  expect(IDS.map(isPaddled)).toEqual([true, true, false, false, true]);
 });

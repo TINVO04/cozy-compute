@@ -622,110 +622,8 @@
   color: var(--ink);
 }
 
-/* ── Sword Shop (SwordShopPanel.tsx) ──────────────────────────────────────── */
-
-.sshop-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 310px);
-  gap: 16px;
-  align-items: start;
-}
-
-.sshop-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
-  gap: 12px;
-}
-
-.sshop-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 13px 14px;
-  border-radius: 14px;
-  background: var(--surface);
-  border: 1.5px solid var(--line);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 150ms var(--ease-out),
-    box-shadow 150ms var(--ease-out),
-    transform 140ms var(--ease-out);
-}
-
 @media (hover: hover) and (pointer: fine) {
-  .sshop-card:hover {
-    border-color: var(--line-frame);
-    box-shadow: var(--shadow-sm);
-    transform: translateY(-1px);
-  }
-}
-
-.sshop-card:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.sshop-card--selected {
-  border-color: var(--primary);
-  background: #faf8ff;
-  box-shadow: 0 4px 14px rgba(82, 66, 141, 0.14);
-}
-
-.sshop-preview-panel {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-sm);
-}
-
-.sshop-stage {
-  width: 100%;
-  aspect-ratio: 1 / 1;
-  max-width: 240px;
-  border-radius: 16px;
-  background: radial-gradient(circle at 50% 42%, #ffffff 0%, var(--surface-2) 72%, var(--surface-3) 100%);
-  border: 1.5px solid var(--line);
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  padding: 8px;
-}
-
-.sshop-stage img {
-  max-width: 92%;
-  max-height: 92%;
-  object-fit: contain;
-}
-
-.sshop-dir-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  width: 100%;
-}
-
-.sshop-equipped-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: #15803d;
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-/* ── Vehicle Shop (VehicleShopPanel.tsx) ──────────────────────────────────── */
+} /* ── Vehicle Shop (VehicleShopPanel.tsx) ──────────────────────────────────── */
 
 .vshop-list {
   display: grid;
@@ -1611,15 +1509,9 @@
 }
 
 @media (max-width: 860px) {
-  .sshop-split,
   .ev-split,
   .admin-split-2 {
     grid-template-columns: 1fr;
-  }
-
-  .sshop-preview-panel {
-    position: static;
-    order: -1;
   }
 
   .fcomp-filters {
@@ -1735,7 +1627,6 @@
   .item-card,
   .bp-fish-card,
   .fshop-card,
-  .sshop-card,
   .vshop-card,
   .vctrl-btn,
   .vctrl-popover,

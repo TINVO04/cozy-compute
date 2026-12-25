@@ -1,18 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { API_PORT, ROOMS_PORT } from './sign-up';
 
 const SHOTS_DIR = path.resolve(import.meta.dirname, '../../../.shots/npc-dialogue');
 
 function isExpectedOfflineConsoleError(text: string, url = ''): boolean {
   return (
     text.includes('favicon') ||
-    text.includes(':2567') ||
-    url.includes(':2567') ||
+    text.includes(`:${ROOMS_PORT}`) ||
+    url.includes(`:${ROOMS_PORT}`) ||
     text.includes('matchmake') ||
     text.includes('WebSocket') ||
     text.includes('ERR_CONNECTION_REFUSED') ||
-    (text.includes('ERR_FAILED') && (!url || url.includes(':2567')))
+    (text.includes('ERR_FAILED') && (!url || url.includes(`:${ROOMS_PORT}`)))
   );
 }
 
@@ -49,7 +50,7 @@ const MOCK_ME = {
 const MOCK_SHOP = [
   {
     enabled: true,
-    id: 'hat_beret',
+    id: 'hat_beret_artist',
     type: 'clothing',
     slot: 'hat',
     name: 'Mũ Nồi Pastel',
@@ -57,7 +58,7 @@ const MOCK_SHOP = [
     rarity: 'rare',
     rarityLabel: 'Hiếm có',
     price: 380,
-    sprite: 'beret:#f472b6',
+    sprite: 'beret_artist:#e11d48',
     size: { w: 1, h: 1 },
     decor: 0,
     owned: 0,
@@ -66,15 +67,15 @@ const MOCK_SHOP = [
   },
   {
     enabled: true,
-    id: 'top_hoodie',
+    id: 'wear_ao-noel',
     type: 'clothing',
-    slot: 'top',
-    name: 'Áo Hoodie Tím Mộng Mơ',
+    slot: 'ao',
+    name: 'Áo choàng ông già Noel',
     description: 'Mềm mại, giữ ấm mỗi tối dạo cầu Hóa An.',
     rarity: 'epic',
     rarityLabel: 'Sử thi',
     price: 620,
-    sprite: 'hoodie:#7c3aed',
+    sprite: 'wear:ao-noel',
     size: { w: 1, h: 1 },
     decor: 0,
     owned: 1,
@@ -250,8 +251,8 @@ async function installMocks(page: Page) {
     const p = u.pathname;
     if (
       (u.hostname === '127.0.0.1' || u.hostname === 'localhost') &&
-      u.port !== '8787' &&
-      u.port !== '2567' &&
+      u.port !== API_PORT &&
+      u.port !== ROOMS_PORT &&
       !p.startsWith('/api/')
     ) {
       return route.continue();

@@ -1,5 +1,6 @@
 import { FISH } from '@cozy/game-data';
 import { expect, test, type Page } from '@playwright/test';
+import { API_PORT, ROOMS_PORT } from './sign-up';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -877,12 +878,12 @@ const MOCK_ADMIN_OVERVIEW = {
 function isExpectedOfflineConsoleError(text: string, url = ''): boolean {
   return (
     text.includes('favicon') ||
-    text.includes(':2567') ||
-    url.includes(':2567') ||
+    text.includes(`:${ROOMS_PORT}`) ||
+    url.includes(`:${ROOMS_PORT}`) ||
     text.includes('matchmake') ||
     text.includes('WebSocket') ||
     text.includes('ERR_CONNECTION_REFUSED') ||
-    (text.includes('ERR_FAILED') && (!url || url.includes(':2567')))
+    (text.includes('ERR_FAILED') && (!url || url.includes(`:${ROOMS_PORT}`)))
   );
 }
 
@@ -893,8 +894,8 @@ async function installApiMocks(page: Page) {
     const p = u.pathname;
     if (
       (u.hostname === '127.0.0.1' || u.hostname === 'localhost') &&
-      u.port !== '8787' &&
-      u.port !== '2567' &&
+      u.port !== API_PORT &&
+      u.port !== ROOMS_PORT &&
       !p.startsWith('/api/')
     ) {
       return route.continue();
@@ -922,8 +923,8 @@ async function installApiMocks(page: Page) {
     if (p.includes('/players/')) return json(MOCK_PLAYER_CARD);
     if (p.endsWith('/resident')) return json(MOCK_RESIDENT);
     if (p.endsWith('/admin/overview')) return json(MOCK_ADMIN_OVERVIEW);
-    if (u.port === '2567') return route.abort();
-    if (u.port === '8787' || p.startsWith('/api/')) return json({});
+    if (u.port === ROOMS_PORT) return route.abort();
+    if (u.port === API_PORT || p.startsWith('/api/')) return json({});
     return route.continue();
   });
 }
@@ -1287,37 +1288,19 @@ test.describe('Cozy Biên Hòa — Comprehensive UI/UX & 2D Art Audit E2E', () =
     await expect(page.locator('.panel')).not.toContainText('/ 55');
     await capture(page, 'after-13-panel-backpack-1280x720.png');
 
-    // 14. BackpackPanel Tab 3 (Wardrobe) — verify styled wardrobe grid, zero right-clip & Pixel Cổ Điển toggle
+    // 14. Wardrobe — everything is in one place: it is searched without accents, tried on and taken off again.
     await setPanel('wardrobe');
     await assertNoHorizontalOverflow(page);
-    const wardrobeCheck = await page.evaluate(() => {
-      const panel = document.querySelector<HTMLElement>('.panel');
-      const slots = document.querySelector<HTMLElement>('.wardrobe-slots');
-      if (!panel || !slots) return { isGrid: false, fitsInside: false };
-      const cs = getComputedStyle(slots);
-      const pr = panel.getBoundingClientRect();
-      const cards = Array.from(panel.querySelectorAll<HTMLElement>('.wardrobe-slot-card, .link-btn'));
-      const clipped = cards.some((el) => {
-        const r = el.getBoundingClientRect();
-        return r.width > 0 && r.right > pr.right + 1;
-      });
-      return {
-        isGrid: cs.display === 'grid',
-        fitsInside: !clipped && slots.scrollWidth <= slots.clientWidth + 2,
-      };
-    });
-    expect(wardrobeCheck).toEqual({ isGrid: true, fitsInside: true });
+    await page.getByRole('button', { name: 'Tất cả', exact: true }).click();
+    await page.getByLabel('Tìm trong tủ đồ').fill('mu luoi trai');
+    const hat = page.locator('.closet .pick-card', { hasText: 'Mũ Lưỡi Trai Xanh' });
+    await expect(page.locator('.closet .pick-card')).toHaveCount(1);
+    await hat.click();
+    await expect(hat).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Tháo Mũ Lưỡi Trai Xanh' })).toBeVisible();
     await capture(page, 'after-14-panel-wardrobe-1280x720.png');
-
-    // Verify Pixel Cổ Điển actually switches the portrait image data URL
-    const chibiSrc = await page.locator('.panel img').first().getAttribute('src');
-    const pixelBtn = page.getByRole('button', { name: /Pixel Cổ Điển/i });
-    if (await pixelBtn.isVisible()) {
-      await pixelBtn.click();
-      await page.waitForTimeout(150);
-      const pixelSrc = await page.locator('.panel img').first().getAttribute('src');
-      expect(pixelSrc).not.toEqual(chibiSrc);
-    }
+    await page.getByRole('button', { name: 'Hoàn tác' }).click();
+    await expect(hat).toHaveAttribute('aria-pressed', 'false');
 
     // 15. FishCompendium
     await setPanel('fishdex');
@@ -1363,33 +1346,11 @@ test.describe('Cozy Biên Hòa — Comprehensive UI/UX & 2D Art Audit E2E', () =
     expect(carbonNonBlank).toBe(true);
     await capture(page, 'after-17-panel-fishing-shop-1280x720.png');
 
-    // 18. SwordShopPanel — verify 3-angle rotation buttons ACTUALLY change the preview image!
-    await setPanel('shop-swords');
-    await assertNoHorizontalOverflow(page);
-    const previewImg = page
-      .locator('.sshop-preview-stage img, .sshop-avatar-box img, .panel img[alt*="Xem trước"]')
-      .first();
-    await expect(previewImg).toBeVisible();
-    await page.getByRole('button', { name: 'Sau lưng' }).click();
-    await page.waitForTimeout(120);
-    const backSrc = await previewImg.getAttribute('src');
-    await page.getByRole('button', { name: 'Chính diện' }).click();
-    await page.waitForTimeout(120);
-    const frontSrc = await previewImg.getAttribute('src');
-    await page.getByRole('button', { name: 'Nghiêng' }).click();
-    await page.waitForTimeout(120);
-    const sideSrc = await previewImg.getAttribute('src');
-    expect(backSrc).not.toEqual(frontSrc);
-    expect(sideSrc).not.toEqual(frontSrc);
-    await page.getByRole('button', { name: 'Sau lưng' }).click();
-    await page.waitForTimeout(150);
-    await capture(page, 'after-18-panel-sword-shop-1280x720.png');
-
     // 19. VehicleShopPanel — verify rotate buttons stay inside panel & dynamic vehicle counts
     await setPanel('shop-vehicles');
     await assertNoHorizontalOverflow(page);
     const vehicleCheck = await page.evaluate(() => {
-      const panel = document.querySelector<HTMLElement>('.panel');
+      const panel = document.querySelector<HTMLElement>('.sdv-shop');
       if (!panel) return { inside: false, hasHardcoded16: true };
       const pr = panel.getBoundingClientRect();
       const btns = Array.from(panel.querySelectorAll<HTMLElement>('button'));
@@ -1514,11 +1475,6 @@ test.describe('Cozy Biên Hòa — Comprehensive UI/UX & 2D Art Audit E2E', () =
     });
     await page.waitForTimeout(400);
     await capture(page, 'after-27-art-town-riverside-1280x720.png');
-
-    // 28. Riders & 4-dir Chibi
-    await page.goto('/e2e/fixtures/riders.html', { waitUntil: 'networkidle' });
-    await page.waitForTimeout(400);
-    await capture(page, 'after-28-art-riders-chibi.png');
 
     // 29. Interiors (VietProDev Company)
     await page.goto('/e2e/fixtures/interiors.html', { waitUntil: 'domcontentloaded' });

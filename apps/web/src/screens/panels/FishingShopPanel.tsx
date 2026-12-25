@@ -9,6 +9,7 @@ import { qk, useRefreshEconomy } from '../../lib/queries';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
 import { Button, CoinIcon, ConfirmDialog, LoadingState, Panel, toastError } from '../../ui/primitives';
+import { setLocalAppearance } from '../../game/scenes';
 import { SdvShopBtn, SdvShopFrame } from './SdvShopShell';
 
 const RARITY_COLORS: Record<string, { bg: string; border: string; text: string; bar: string }> = {
@@ -34,7 +35,7 @@ type ShopEntry = { kind: 'rod'; item: RodConfig } | { kind: 'boat'; item: BoatCo
 const BOAT_DISPLAY_OVERRIDES: Partial<Record<string, Pick<BoatConfig, 'name' | 'description'>>> = {
   boat_coracle: {
     name: 'Kayak Thám Hiểm Ven Bờ',
-    description: 'Chiếc kayak nhỏ gọn, nhẹ nhàng lướt êm qua đầm lầy và cửa sông ven bờ.',
+    description: 'Chiếc thuyền thúng đan tre nhỏ gọn, chòng chành lướt êm qua đầm lầy và cửa sông ven bờ.',
   },
 };
 
@@ -156,6 +157,9 @@ export function FishingShopPanel({
       }),
     onSuccess: (data, { itemId, slot }) => {
       play('click');
+      if (data?.appearance) {
+        setLocalAppearance(data.appearance);
+      }
       qc.setQueryData(qk.me, (old: Me | undefined) => (old ? { ...old, appearance: data.appearance } : old));
       refresh();
       qc.invalidateQueries({ queryKey: qk.shop });
@@ -267,7 +271,7 @@ export function FishingShopPanel({
                   className={`sdv-row ${isEquipped ? 'is-equipped' : isOwned ? 'is-owned' : ''}`}
                 >
                   <div className={`sdv-slot r-${rod.rarity}`}>
-                    <img src={rodIcon(rod.id, 2)} alt={rod.name} className="pixel" />
+                    <img src={rodIcon(rod.id)} alt={rod.name} className="pixel" />
                   </div>
                   <div className="sdv-row-main">
                     <div className="sdv-row-title">
@@ -553,7 +557,7 @@ export function FishingShopPanel({
                           }}
                         >
                           <img
-                            src={rodIcon(rod.id, 2)}
+                            src={rodIcon(rod.id)}
                             alt={rod.name}
                             className="pixel"
                             style={{ width: 48, height: 48, objectFit: 'contain' }}

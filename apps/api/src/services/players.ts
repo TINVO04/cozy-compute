@@ -3,11 +3,17 @@ import {
   normalizeBoatId,
   normalizeRodId,
   normalizeSwordId,
+  PERSON_WEAR,
   sanitizeAppearance,
+  soldWear,
   STARTER_ITEMS,
+  wearItemId,
+  accessoryLook,
   type Appearance,
+  type PersonLook,
 } from '@cozy/game-data';
 import type { Queryable, Tx } from '../db.js';
+import { badRequest } from '../errors.js';
 import { postLedger } from '../ledger.js';
 import { getOrCreateFarm } from './farm-core.js';
 
@@ -80,6 +86,34 @@ export async function completeOnboardingStep(tx: Tx, userId: string, step: Onboa
   }
 }
 
+/**
+ * Refuses a character in clothes the player has not bought. What is worn already was fine when it was put on, before
+ * there was a price on it, so it becomes the player's own.
+ */
+export async function ownsClothes(tx: Queryable, userId: string, person: PersonLook | null | undefined) {
+  const wanted = soldWear(person?.wear ?? []);
+  const before = await tx.query<{ appearance: unknown }>(
+    'SELECT appearance FROM profiles WHERE user_id = $1 FOR UPDATE',
+    [userId],
+  );
+  const worn = soldWear(sanitizeAppearance(before.rows[0]?.appearance).person?.wear ?? []);
+  if (worn.length)
+    await tx.query(
+      `INSERT INTO inventory_items (user_id, item_id, quantity)
+       SELECT $1, id, 1 FROM item_definitions WHERE id = ANY($2) ON CONFLICT (user_id, item_id) DO NOTHING`,
+      [userId, worn.map(wearItemId)],
+    );
+  if (!wanted.length) return;
+  const owned = await tx.query<{ item_id: string }>(
+    'SELECT item_id FROM inventory_items WHERE user_id = $1 AND quantity > 0 AND item_id = ANY($2)',
+    [userId, wanted.map(wearItemId)],
+  );
+  const have = new Set(owned.rows.map((r) => r.item_id));
+  const missing = PERSON_WEAR.filter((w) => wanted.includes(w.id) && !have.has(wearItemId(w.id)));
+  if (missing.length)
+    throw badRequest('not_owned', `Bạn chưa mua: ${missing.map((w) => w.name).join(', ')}.`);
+}
+
 /** Appearance with equipped clothing resolved from inventory. Clients never supply equipped sprites. */
 export async function resolvedAppearance(q: Queryable, userId: string): Promise<Appearance> {
   const r = await q.query<{
@@ -104,15 +138,18 @@ export async function resolvedAppearance(q: Queryable, userId: string): Promise<
     top: null,
     face: null,
     back: null,
+    extras: [],
     rod: null,
     sword: null,
     boat: null,
     vehicle: null,
     heldFish,
+    isFishing: false,
   };
+  Object.assign(out, accessoryLook(r.rows));
   for (const row of r.rows) {
-    if (row.slot === 'hat' || row.slot === 'top' || row.slot === 'face' || row.slot === 'back') {
-      out[row.slot] = row.sprite;
+    if (row.slot === 'top') {
+      out.top = row.sprite;
     } else if (row.slot === 'rod') {
       out.rod = row.item_id ?? (row.sprite ? normalizeRodId(row.sprite) : null);
     } else if (row.slot === 'sword') {

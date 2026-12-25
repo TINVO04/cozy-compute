@@ -19,7 +19,50 @@ import {
   blurDistractingFocusForFishing,
   computeReelHolding,
   isFishingSpaceKey,
+  isFreshPress,
+  shouldPull,
 } from '../activities';
+
+describe('what the fishing button says', () => {
+  // Somebody who does what it says, a quarter of a second late.
+  const follow = (rarity: string, rod: (typeof FISHING_RODS)[string]) => {
+    const fish = FISH.find((f) => f.rarity === rarity)!;
+    let wins = 0;
+    for (let seed = 1; seed <= 25; seed++) {
+      const plan = createTensionFightPlan({ seed: seed * 7919, fish, rod });
+      let sim = { progress: plan.initialProgress, tension: 0, elapsedMs: 0 };
+      const said = [true];
+      let outcome = 'ongoing';
+      while (outcome === 'ongoing') {
+        said.push(shouldPull(plan, sim.elapsedMs, sim.tension, said[said.length - 1]!));
+        const step = stepTensionState(plan, sim, 20, said[Math.max(0, said.length - 13)]!);
+        sim = step;
+        outcome = step.outcome;
+      }
+      expect(outcome, `${rarity} with ${rod.id}, seed ${seed}`).not.toBe('line_snapped');
+      if (outcome === 'caught') wins++;
+    }
+    return wins;
+  };
+
+  it('lands every fish the rod is fit for and never snaps the line', () => {
+    for (const rarity of ['epic', 'legendary', 'divine', 'eternal']) {
+      const rank = createTensionFightPlan({ seed: 1, fish: FISH.find((f) => f.rarity === rarity)! }).fishRank;
+      for (const rod of Object.values(FISHING_RODS)) {
+        const wins = follow(rarity, rod);
+        if (rod.tier >= rank - 1) expect(wins, `${rarity} with ${rod.id}`).toBe(25);
+        // The first rod still lands what strays to the pier.
+        if (rarity === 'epic') expect(wins, `${rarity} with ${rod.id}`).toBe(25);
+      }
+    }
+  });
+
+  it('takes only a calm, new press as a wish to go on', () => {
+    expect(isFreshPress(1000, 900, 0)).toBe(false);
+    expect(isFreshPress(1600, 900, 1500)).toBe(false);
+    expect(isFreshPress(1600, 900, 800)).toBe(true);
+  });
+});
 
 describe('Fishing Spacebar input & tension parity', () => {
   it('recognizes all cross-browser Space keyboard event forms', () => {

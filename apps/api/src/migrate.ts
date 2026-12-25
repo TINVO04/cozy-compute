@@ -10,7 +10,7 @@ import {
   INTERIOR_ACTIVITY_DEFAULT_CONFIGS,
   ITEM_SEEDS,
 } from '@cozy/game-data';
-import type { Db } from './db.js';
+import type { Db, Queryable } from './db.js';
 import { DEFAULT_SETTINGS } from './settings.js';
 
 const INLINE_MIGRATIONS: readonly { name: string; sql: string }[] = [
@@ -118,6 +118,27 @@ const INLINE_MIGRATIONS: readonly { name: string; sql: string }[] = [
         ON sessions (expires_at);
     `,
   },
+  {
+    // More than swords can be taken into the cave now, and the game's own list says which.
+    name: '0019_cave_weapon_kinds',
+    sql: `
+      ALTER TABLE cave_accounts DROP CONSTRAINT IF EXISTS cave_accounts_weapon_check;
+      ALTER TABLE cave_accounts ADD CONSTRAINT cave_accounts_weapon_check CHECK (weapon ~ '^[a-z][a-z_]{1,31}$');
+    `,
+  },
+  {
+    name: '0020_outfits',
+    sql: `
+      CREATE TABLE IF NOT EXISTS outfits (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        slot smallint NOT NULL CHECK (slot BETWEEN 1 AND 12),
+        name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 24),
+        wear text[] NOT NULL DEFAULT '{}',
+        items text[] NOT NULL DEFAULT '{}',
+        PRIMARY KEY (user_id, slot)
+      );
+    `,
+  },
 ];
 
 function migrationsDir(): string {
@@ -126,42 +147,59 @@ function migrationsDir(): string {
   return path.resolve(here, '../migrations');
 }
 
+/** Session-scoped advisory lock key serialising migrations across every process sharing the db. */
+const MIGRATE_LOCK_KEY = 918_273_645;
+
 export async function migrate(db: Db, log: (msg: string) => void = () => undefined): Promise<void> {
-  await db.query(
-    'CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())',
-  );
+  // The API test harness boots one app (and runs one migrate) per test file, all against the same
+  // database in parallel. Concurrent first-run migrations crashed on duplicate CREATE TABLE /
+  // `pg_type` keys and duplicate `schema_migrations` inserts; the per-file transaction-scoped
+  // advisory lock (`pg_advisory_xact_lock`) serialises the run and is released automatically on
+  // commit/rollback, so an aborted process can never orphan the lock and deadlock the suite.
   const dir = migrationsDir();
   const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();
   for (const file of files) {
-    const done = await db.query('SELECT 1 FROM schema_migrations WHERE name = $1', [file]);
-    if (done.rowCount) continue;
-    const sql = await readFile(path.join(dir, file), 'utf8');
     const client = await db.connect();
     try {
       await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock($1)', [MIGRATE_LOCK_KEY]);
+      // Re-check under the lock — a parallel process may have applied this file just now.
+      await client.query(
+        'CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())',
+      );
+      const done = await client.query('SELECT 1 FROM schema_migrations WHERE name = $1', [file]);
+      if (done.rowCount) {
+        await client.query('COMMIT');
+        continue;
+      }
+      const sql = await readFile(path.join(dir, file), 'utf8');
       await client.query(sql);
       await client.query('INSERT INTO schema_migrations (name) VALUES ($1)', [file]);
       await client.query('COMMIT');
       log(`applied migration ${file}`);
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => undefined);
       throw err;
     } finally {
       client.release();
     }
   }
   for (const step of INLINE_MIGRATIONS) {
-    const done = await db.query('SELECT 1 FROM schema_migrations WHERE name = $1', [step.name]);
-    if (done.rowCount) continue;
     const client = await db.connect();
     try {
       await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock($1)', [MIGRATE_LOCK_KEY]);
+      const done = await client.query('SELECT 1 FROM schema_migrations WHERE name = $1', [step.name]);
+      if (done.rowCount) {
+        await client.query('COMMIT');
+        continue;
+      }
       await client.query(step.sql);
       await client.query('INSERT INTO schema_migrations (name) VALUES ($1)', [step.name]);
       await client.query('COMMIT');
       log(`applied inline migration ${step.name}`);
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => undefined);
       throw err;
     } finally {
       client.release();
@@ -171,7 +209,7 @@ export async function migrate(db: Db, log: (msg: string) => void = () => undefin
 }
 
 /** Idempotent reference data. Item catalogue is upserted; admin-tuned configs are only inserted when missing. */
-export async function seedReferenceData(db: Db): Promise<void> {
+export async function seedReferenceData(db: Queryable): Promise<void> {
   for (const item of ITEM_SEEDS) {
     await db.query(
       `INSERT INTO item_definitions (id, type, slot, name, description, rarity, coin_price, sprite, size_w, size_h, decor)
@@ -194,6 +232,21 @@ export async function seedReferenceData(db: Db): Promise<void> {
       ],
     );
   }
+  // Accessories have found places of their own: what is worn moves along with its item. A place holds one thing, so
+  // of two that want the same one, or of one whose place is taken, the other comes off.
+  const misplaced = `d.id = i.item_id AND d.type = 'clothing' AND i.equipped_slot IS NOT NULL
+        AND d.slot IS NOT NULL AND i.equipped_slot <> d.slot`;
+  await db.query(
+    `UPDATE inventory_items w SET equipped_slot = m.slot
+       FROM (SELECT DISTINCT ON (i.user_id, d.slot) i.user_id, i.item_id, d.slot
+               FROM inventory_items i JOIN item_definitions d ON ${misplaced}
+              WHERE NOT EXISTS (SELECT 1 FROM inventory_items o WHERE o.user_id = i.user_id AND o.equipped_slot = d.slot)
+              ORDER BY i.user_id, d.slot, i.item_id) m
+      WHERE w.user_id = m.user_id AND w.item_id = m.item_id`,
+  );
+  await db.query(
+    `UPDATE inventory_items i SET equipped_slot = NULL FROM item_definitions d WHERE ${misplaced}`,
+  );
   // Exclusive daily chest / streak & VietProDev horror collectibles (not sold in shop, enabled = false).
   for (const item of [...DAILY_REWARD_ITEM_SEEDS, ...HORROR_REWARD_ITEM_SEEDS]) {
     await db.query(

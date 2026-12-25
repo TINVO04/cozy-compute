@@ -51,12 +51,12 @@ export interface FishingBehaviorConfig {
 }
 
 export const DEFAULT_FISHING_BEHAVIOR_CONFIG: FishingBehaviorConfig = {
-  minNibbles: 4,
-  maxNibbles: 8,
-  nibbleIntervalMinMs: 2000,
-  nibbleIntervalMaxMs: 5000,
-  shadowDelayMinMs: 7000,
-  shadowDelayMaxMs: 12000,
+  minNibbles: 1,
+  maxNibbles: 3,
+  nibbleIntervalMinMs: 1500,
+  nibbleIntervalMaxMs: 2600,
+  shadowDelayMinMs: 2500,
+  shadowDelayMaxMs: 5000,
   retreatDistancePx: 80,
   dashSpeedFactor: 1.4,
   enableFakeout: true,
@@ -543,6 +543,12 @@ export function autoSolveTensionPlan(plan: TensionFightPlan): TensionTelemetryPa
   }
   return { holdIntervals, durationMs: state.elapsedMs };
 }
+
+/** How often one of the river's fighters strays up to the town pier. Better rods do not change it. */
+export const POND_STRONG_CHANCE = 0.06;
+/** Epic freshwater fish: strong enough to put up a fight, never beyond the first rod. */
+export const pondStrongFish = (): FishSpecies[] =>
+  FISH.filter((species) => species.habitat === 'freshwater' && species.rarity === 'epic');
 
 /** Location is resolved by the server; better rods never unlock river fish at the town pond. */
 export function fishingGround(zone: OceanZoneId | 'town_pond') {

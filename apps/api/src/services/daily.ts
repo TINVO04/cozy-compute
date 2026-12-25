@@ -274,6 +274,8 @@ async function grantExclusiveItemOrFallback(
   itemId: string,
   duplicateFallbackCoin: number,
 ): Promise<{ grantedItemId: string | null; fallbackCoin: number }> {
+  // The balance first and the bag after it, as everywhere else, so that two of them never wait for each other.
+  await tx.query('SELECT user_id FROM balances WHERE user_id = $1 FOR UPDATE', [userId]);
   const defCheck = await tx.query<{ id: string }>('SELECT id FROM item_definitions WHERE id = $1', [itemId]);
   if (!defCheck.rowCount) {
     return { grantedItemId: null, fallbackCoin: duplicateFallbackCoin };
