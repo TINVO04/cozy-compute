@@ -68,7 +68,7 @@ export async function dropOutfit(q: Queryable, userId: string, slot: number) {
 
 /** Changes into an outfit. What has gone missing since is left out; hair, face and colours stay as they are. */
 export async function wearOutfit(ctx: AppContext, userId: string, slot: number) {
-  await withTx(ctx.db, async (tx) => {
+  const now = await withTx(ctx.db, async (tx) => {
     await tx.query('SELECT user_id FROM balances WHERE user_id = $1 FOR UPDATE', [userId]);
     const kept = await tx.query<Row>(
       'SELECT slot, name, wear, items FROM outfits WHERE user_id = $1 AND slot = $2',
@@ -93,9 +93,10 @@ export async function wearOutfit(ctx: AppContext, userId: string, slot: number) 
     ]);
     await undress(tx, userId);
     for (const itemId of outfit.items) await putOn(tx, userId, itemId);
+    return { appearance: await resolvedAppearance(tx, userId), items: await wornBy(tx, userId) };
   });
-  const appearance = await announce(ctx, userId);
-  return { appearance, items: await wornBy(ctx.db, userId) };
+  await ctx.redis.publish('player:appearance', JSON.stringify({ userId, appearance: now.appearance }));
+  return now;
 }
 
 /** Takes every accessory off; clothes, weapon, rod and vehicle stay. */

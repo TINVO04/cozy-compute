@@ -1,5 +1,6 @@
 import {
   accessoryLook,
+  dressed,
   isWearPlace,
   PERSON_WEAR,
   personKey,
@@ -35,6 +36,11 @@ const POSES: [AnimeClip, string][] = [
   ['ground', 'Ngồi'],
   ['cheer', 'Nhảy'],
 ];
+/** What has been chosen, and what was in hand at the time. */
+interface Chosen {
+  draft: Draft;
+  from: Pick<Draft, 'sword' | 'rod'>;
+}
 const FREE = PERSON_WEAR.filter((w) => !w.sold);
 const same = (a: readonly string[], b: readonly string[]) => [...a].sort().join() === [...b].sort().join();
 
@@ -58,8 +64,20 @@ export function WardrobeTab({ me }: { me: Me }) {
     };
   }, [shop.data, me.appearance.person, me.id]);
   /** What has been chosen since; null as long as nothing has. */
-  const [chosen, setChosen] = useState<Draft | null>(null);
-  const draft = chosen ?? saved;
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const draft: Draft = useMemo(
+    () =>
+      chosen
+        ? {
+            ...chosen.draft,
+            // Weapon and rod may change elsewhere meanwhile: only what was changed here differs from what is in hand.
+            sword: chosen.draft.sword === chosen.from.sword ? saved.sword : chosen.draft.sword,
+            rod: chosen.draft.rod === chosen.from.rod ? saved.rod : chosen.draft.rod,
+          }
+        : saved,
+    [chosen, saved],
+  );
+  const choose = (next: Draft) => setChosen({ draft: next, from: saved });
   const changed =
     personKey(draft.look) !== personKey(saved.look) ||
     !same(draft.items, saved.items) ||
@@ -82,9 +100,22 @@ export function WardrobeTab({ me }: { me: Me }) {
     };
   }, [items, draft, me.appearance]);
 
-  /** An outfit has been put on: everything here works from that at once, without waiting for the shop. */
-  const worn = (a: Appearance, on: readonly string[]) => {
-    setChosen(null);
+  /**
+   * An outfit has been put on: everything here works from that at once, without waiting for the shop. It takes the
+   * place of the clothes and accessories being tried on; hair, face, weapon and rod stay as they were chosen.
+   */
+  const worn = (a: Appearance, on: string[]) => {
+    setChosen(
+      (now) =>
+        now && {
+          ...now,
+          draft: {
+            ...now.draft,
+            look: { ...now.draft.look, wear: dressed(now.draft.look.build, a.person?.wear ?? []) },
+            items: on,
+          },
+        },
+    );
     setLocalAppearance(a);
     qc.setQueryData(qk.me, (old: Me | undefined) => (old ? { ...old, appearance: a } : old));
     qc.setQueryData(qk.shop, (old: ShopItem[] | undefined) =>
@@ -93,7 +124,7 @@ export function WardrobeTab({ me }: { me: Me }) {
     void qc.invalidateQueries({ queryKey: qk.shop });
   };
   const save = useMutation({
-    mutationFn: async (put: Draft) => {
+    mutationFn: async ({ put }: { put: Draft; of: Chosen | null }) => {
       for (const item of items.filter((i) => i.price !== null && !i.only && isOn(i, put)))
         await api('/shop/buy', {
           body: { itemId: item.id, quantity: 1 },
@@ -104,7 +135,6 @@ export function WardrobeTab({ me }: { me: Me }) {
         body: {
           person: put.look,
           items: put.items,
-          // Weapon and rod may have changed elsewhere since: they are only mentioned when they were changed here.
           ...(put.sword === saved.sword ? {} : { sword: put.sword }),
           ...(put.rod === saved.rod ? {} : { rod: put.rod }),
         },
@@ -113,11 +143,11 @@ export function WardrobeTab({ me }: { me: Me }) {
       await qc.invalidateQueries({ queryKey: qk.shop });
       return now;
     },
-    onSuccess: (data, put) => {
+    onSuccess: (data, { of }) => {
       qc.setQueryData(qk.me, data);
       setLocalAppearance(data.appearance);
       // What was chosen while this was on its way stays chosen.
-      setChosen((now) => (now === put ? null : now));
+      setChosen((now) => (now === of ? null : now));
     },
     onError: (err) => toastError(err, 'Không thể lưu nhân vật'),
     // Something may have been bought even when saving failed.
@@ -125,7 +155,7 @@ export function WardrobeTab({ me }: { me: Me }) {
   });
   // The face is looked at up close and standing still.
   const near = tab === 'face';
-  const setLook = (look: Draft['look']) => setChosen({ ...draft, look });
+  const setLook = (look: Draft['look']) => choose({ ...draft, look });
 
   return (
     <div className="person-room">
@@ -154,12 +184,15 @@ export function WardrobeTab({ me }: { me: Me }) {
             loading={save.isPending}
             title={missing.map((i) => i.name).join(', ')}
             onClick={() =>
-              save.mutate(draft, {
-                onSuccess: () =>
-                  useUi
-                    .getState()
-                    .toast({ kind: 'success', title: 'Đã lưu nhân vật', body: 'Cả phố thấy ngay.' }),
-              })
+              save.mutate(
+                { put: draft, of: chosen },
+                {
+                  onSuccess: () =>
+                    useUi
+                      .getState()
+                      .toast({ kind: 'success', title: 'Đã lưu nhân vật', body: 'Cả phố thấy ngay.' }),
+                },
+              )
             }
           >
             {bill > me.balances.coin ? (
@@ -202,12 +235,12 @@ export function WardrobeTab({ me }: { me: Me }) {
           ) : shop.isError ? (
             <ErrorState error={shop.error} onRetry={() => void shop.refetch()} />
           ) : tab === 'closet' ? (
-            <Closet items={items} draft={draft} onDraft={setChosen} />
+            <Closet items={items} draft={draft} onDraft={choose} />
           ) : (
             <Outfits
               items={items}
               ready={missing.length === 0}
-              beforeKeep={async () => (dirty ? save.mutateAsync(draft) : undefined)}
+              beforeKeep={async () => (dirty ? save.mutateAsync({ put: draft, of: chosen }) : undefined)}
               onWorn={worn}
             />
           )}

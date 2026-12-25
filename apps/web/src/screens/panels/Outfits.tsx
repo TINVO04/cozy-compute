@@ -22,7 +22,7 @@ export function Outfits({
   ready: boolean;
   /** Saves what is chosen but not saved yet, since what is put away is what is really worn. */
   beforeKeep: () => Promise<unknown>;
-  onWorn: (a: Appearance, accessories: readonly string[]) => void;
+  onWorn: (a: Appearance, accessories: string[]) => void;
 }) {
   const qc = useQueryClient();
   const kept = useQuery({ queryKey: OUTFITS, queryFn: () => api<Outfit[]>('/outfits') });
