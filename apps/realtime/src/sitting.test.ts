@@ -3,7 +3,14 @@ import type { AddressInfo } from 'node:net';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { Client, type Room } from 'colyseus.js';
-import { BELLY, DEFAULT_APPEARANCE, type Appearance } from '@cozy/game-data';
+import {
+  BELLY,
+  DEFAULT_APPEARANCE,
+  DRAWN_PACE,
+  guardPace,
+  PLAYER_SPEED,
+  type Appearance,
+} from '@cozy/game-data';
 import type { Redis } from 'ioredis';
 import { expect, it, vi } from 'vitest';
 import type { ApiClient } from './api.js';
@@ -135,6 +142,75 @@ it('shows a blow to everyone, but only from a raised stance and only known ones'
     await wait(150);
     expect(seen()?.stance).toBe(false);
   });
+});
+
+class RidersRoom extends CompanyRoom {
+  override onJoin(...args: Parameters<CompanyRoom['onJoin']>) {
+    super.onJoin(...args);
+    this.state.players.get(args[0].sessionId)!.vehicle = 'car_mint';
+  }
+}
+
+it('lets nobody sit down, or go to the toilet, who is still on a ride', async () => {
+  await withRoom(async ([rider, watcher]) => {
+    const seen = () => watcher!.state.players.get(rider!.sessionId);
+    rider!.send('sit', { sitting: true, chair: true });
+    rider!.send('emote', { emote: 'wave' });
+    await wait(200);
+    expect(seen()).toMatchObject({ vehicle: 'car_mint', sitting: false, chair: false });
+  }, RidersRoom);
+});
+
+it('slows whoever has a heavy weapon at the ready, and nobody who carries it on the back', async () => {
+  await withRoom(
+    async ([fighter]) => {
+      const pace = () => fighter!.state.players.get(fighter!.sessionId)?.speed;
+      await expect.poll(pace).toBe(PLAYER_SPEED);
+      fighter!.send('stance', { on: true });
+      await expect.poll(pace).toBe(PLAYER_SPEED * guardPace('axe_mountain'));
+      fighter!.send('stance', { on: false });
+      await expect.poll(pace).toBe(PLAYER_SPEED);
+    },
+    CompanyRoom,
+    { sword: 'axe_mountain' },
+  );
+});
+
+it('shows a drawn bow to everyone, and measures the draw itself', async () => {
+  await withRoom(
+    async ([archer, watcher]) => {
+      const seen = () => watcher!.state.players.get(archer!.sessionId);
+      archer!.send('stance', { on: true });
+      await expect.poll(() => seen()?.stance).toBe(true);
+      archer!.send('act', { act: 'cun1', dir: 2, draw: true });
+      await expect.poll(() => seen()?.draw).toBe(1);
+      await wait(1100);
+      archer!.send('loose', { charge: 7 });
+      await expect.poll(() => seen()?.draw).toBe(2);
+      expect(seen()?.charge).toBe(100);
+      // Without the promise to let go later it is a tap, and a heavy shot is never held.
+      archer!.send('act', { act: 'cun1' });
+      await expect.poll(() => seen()?.actSeq).toBe(2);
+      archer!.send('act', { act: 'cun4', draw: true });
+      await expect.poll(() => seen()?.actSeq).toBe(3);
+      expect(seen()).toMatchObject({ draw: 0, charge: 0 });
+      // An archer may walk with the string held, at half the pace; putting the bow away eases it back.
+      archer!.send('act', { act: 'cun1', draw: true });
+      await expect.poll(() => seen()?.draw).toBe(1);
+      await wait(300);
+      const from = seen()!.x;
+      archer!.send('input', { x: 1, y: 0, seq: 1 });
+      await expect.poll(() => seen()?.moving).toBe(true);
+      await wait(400);
+      expect(seen()).toMatchObject({ draw: 1, moving: true, speed: PLAYER_SPEED * DRAWN_PACE });
+      expect(seen()!.x).toBeGreaterThan(from + 10);
+      archer!.send('stance', { on: false });
+      await expect.poll(() => seen()?.draw).toBe(0);
+      await expect.poll(() => seen()?.speed).toBe(PLAYER_SPEED);
+    },
+    CompanyRoom,
+    { sword: 'bow_hunter' },
+  );
 });
 
 it('passes on what an angler does, but only known poses, and never back to the angler', async () => {

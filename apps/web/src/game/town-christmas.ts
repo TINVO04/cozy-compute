@@ -7,7 +7,6 @@ import {
   TILE,
   TOWN_FENCES,
   TOWN_LAMPS,
-  TOWN_RESTROOM_HOUSE,
   TOWN_SCENERY,
   TOWN_TREES,
   type WeatherTelemetry,
@@ -29,6 +28,7 @@ import {
   paintSnowman,
   paintTreeSnowOverlay,
 } from '../art/town-christmas';
+import { DUMMY_AT, DUMMY_NAME } from './training-dummy';
 import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
 
@@ -445,7 +445,7 @@ export class TownChristmasController {
     const snowKey1 = this.ensureTexture('xmas:snowman:1', () => paintSnowman(1));
     const snowmanSpots: [number, number, 0 | 1][] = [
       [18.2 * TILE, 14.3 * TILE, 0], // Plaza West lawn
-      [30.5 * TILE, 21.0 * TILE, 1], // East of the restroom
+      [DUMMY_AT.x, DUMMY_AT.y, 1], // Between the restroom and Tiệm Ngư Cụ Bác Ba: weapons may be tried on this one
       [3.3 * TILE, 9.6 * TILE, 1], // Café Bean There west terrace
       [20.5 * TILE, 9.5 * TILE, 0], // DNTU front lawn
       [36.5 * TILE, 9.7 * TILE, 1], // Bcons Apartments garden
@@ -456,7 +456,7 @@ export class TownChristmasController {
     snowmanSpots.forEach(([x, y, variant], idx) => {
       const sm = s.add
         .image(x, y, variant === 0 ? snowKey0 : snowKey1)
-        .setName(`xmas:snowman:${idx}`)
+        .setName(x === DUMMY_AT.x ? DUMMY_NAME : `xmas:snowman:${idx}`)
         .setOrigin(0.5, 1)
         .setDepth(y)
         .setInteractive({ useHandCursor: true });
@@ -583,8 +583,8 @@ export class TownChristmasController {
     this.addGarland(treeCrownX, treeCrownY, 19 * TILE, 13 * TILE - 18, 16);
     this.addGarland(treeCrownX, treeCrownY, 28 * TILE, 13 * TILE - 18, 16);
     this.addGarland(treeCrownX, treeCrownY, 19 * TILE, 19 * TILE - 18, 14);
-    // This one is tied to the corner of the restroom's roof.
-    this.addGarland(treeCrownX, treeCrownY, TOWN_RESTROOM_HOUSE.x + 3, TOWN_RESTROOM_HOUSE.y - 48, 14);
+    // This one is tied to the street lamp past the corner.
+    this.addGarland(treeCrownX, treeCrownY, 31 * TILE, 19 * TILE - 50, 14);
 
     // Main North Avenue festive street string lights spanning across the whole Town!
     this.addGarland(4 * TILE, 294, 10 * TILE, 284, 14);

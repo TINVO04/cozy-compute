@@ -84,7 +84,10 @@ export async function createHarness(envOverrides: Partial<Record<string, string>
   const env = { ...process.env };
   env.DATABASE_URL =
     process.env.TEST_DATABASE_URL ?? 'postgres://cozy:cozy_dev_password@127.0.0.1:55432/cozy_test';
-  env.REDIS_URL = (process.env.REDIS_URL ?? 'redis://127.0.0.1:56379') + '/5';
+  // A separate test namespace for worktrees sharing one Redis container. Never flush DB 0.
+  const redisDb = process.env.TEST_REDIS_DB ?? '5';
+  if (!/^(5|1[0-5])$/.test(redisDb)) throw new Error('Expected a dedicated test Redis DB (5 or 10–15)');
+  env.REDIS_URL = (process.env.REDIS_URL ?? 'redis://127.0.0.1:56379') + '/' + redisDb;
   env.INTERNAL_SECRET = 'test-internal-secret-123';
   env.LITELLM_MASTER_KEY = 'unused';
   env.ADMIN_EMAILS = 'admin@test.local';

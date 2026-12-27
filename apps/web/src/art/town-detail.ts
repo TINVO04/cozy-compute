@@ -1,6 +1,6 @@
 import { addLetters, letteredTexture } from './lettering';
 import type Phaser from 'phaser';
-import { paintVehicleDealer } from './vehicle';
+import { addDealerWindows, paintVehicleDealer } from './garage';
 import {
   BUILDINGS,
   MAP_HEIGHT,
@@ -10,7 +10,6 @@ import {
   TOWN_SCENERY,
   TOWN_TEMPLE_WALLS,
   TOWN_TREES,
-  SHOWROOM_PEDESTALS,
   type Building,
 } from '@cozy/game-data';
 import { BUILDING_ROOF, drawTree, paintBuilding, paintProp, paintTown } from './town';
@@ -999,37 +998,8 @@ export function buildDetailedTown(scene: Phaser.Scene) {
       .setOrigin(0.5, 1)
       .setDepth(s.rect.y + s.rect.h);
     addLetters(scenery, key, 1.5);
-    if (s.kind === 'dealer') {
-      const cars = [...SHOWROOM_PEDESTALS[0]!.vehicles, ...SHOWROOM_PEDESTALS[1]!.vehicles];
-      const bikes = [...SHOWROOM_PEDESTALS[2]!.vehicles, ...SHOWROOM_PEDESTALS[3]!.vehicles];
-      // Lazy-bake dealer showcase variants on demand instead of baking all 7 cars+bikes synchronously on Town boot!
-      const ensureDisplay = (idx: number) =>
-        texture(`dealer:selection:${idx}`, () => paintVehicleDealer([cars[idx]!, bikes[idx]!]));
-      let selection = 0;
-      scenery.setTexture(ensureDisplay(0));
-      const rotation = scene.time.addEvent({
-        delay: 8000,
-        loop: true,
-        callback: () => {
-          selection = (selection + 1) % cars.length;
-          scenery.setTexture(ensureDisplay(selection));
-        },
-      });
-      const stopRotation = () => rotation.remove();
-      scene.events.once('shutdown', stopRotation);
-      scene.events.once('destroy', stopRotation);
-    }
+    if (s.kind === 'dealer') addDealerWindows(scene, scenery);
   }
-  scene.add
-    .text(624, 695, 'GARA BẠC HÀ', {
-      fontFamily: 'Inter Variable, Inter, system-ui, sans-serif',
-      fontSize: '12px',
-      fontStyle: 'bold',
-      color: '#fff1bd',
-      resolution: 2,
-    })
-    .setOrigin(0.5)
-    .setDepth(786);
   for (const p of TOWN_PROPS) {
     const key = letteredTexture(scene, `prop:${p.kind}`, () => paintProp(p.kind));
     const prop = scene.add

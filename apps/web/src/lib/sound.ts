@@ -3,7 +3,7 @@ import { useUi } from './store';
 let ctx: AudioContext | null = null;
 let audioUnlockBound = false;
 
-function getOrCreateAudioContext(): AudioContext | null {
+export function getOrCreateAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   const AudioCtx =
     window.AudioContext ||
@@ -69,6 +69,8 @@ export function initMobileAudioUnlock(): void {
 export type Cue =
   | 'cave_swing'
   | 'cave_hit'
+  | 'whip_crack'
+  | 'vanish'
   | 'cave_hurt'
   | 'cave_mine'
   | 'cave_loot'
@@ -82,6 +84,15 @@ export type Cue =
   | 'cave_charge'
   | 'cave_combo3'
   | 'cave_boss_roar'
+  | 'cave_urn'
+  | 'cave_bloom'
+  | 'cave_spikes'
+  | 'cave_wrath'
+  | 'cave_solved'
+  | 'cave_wrong'
+  | 'cave_stone'
+  | 'cave_flame'
+  | 'cave_lash'
   | 'coin'
   | 'click'
   | 'error'
@@ -203,6 +214,17 @@ function getNoiseBuffer(audio: AudioContext): AudioBuffer {
 const CUES: Record<Cue, CueSpec> = {
   cave_swing: { f: [390, 230, 120], d: 0.025, type: 'triangle', vol: 0.045 },
   cave_hit: { f: [140, 65, 95], d: 0.035, type: 'triangle', vol: 0.075 },
+  whip_crack: {
+    noise: [
+      { d: 0.028, vol: 0.11, at: 0, filter: 'highpass', freq: 2600 },
+      { d: 0.07, vol: 0.03, at: 0.012, filter: 'bandpass', freq: 1500, q: 0.8 },
+    ],
+    tones: [{ f: 1900, to: 210, d: 0.03, type: 'square', vol: 0.03, at: 0 }],
+  },
+  vanish: {
+    noise: [{ d: 0.22, vol: 0.05, at: 0, filter: 'lowpass', freq: 700 }],
+    tones: [{ f: 420, to: 70, d: 0.24, type: 'sine', vol: 0.055, at: 0 }],
+  },
   cave_hurt: { f: [185, 90], d: 0.07, type: 'sine', vol: 0.06 },
   cave_mine: { f: [1450, 850, 410], d: 0.025, type: 'sine', vol: 0.045 },
   cave_loot: { f: [784, 1175, 1568], d: 0.06, type: 'sine', vol: 0.04 },
@@ -277,6 +299,79 @@ const CUES: Record<Cue, CueSpec> = {
       { f: 175, to: 146, d: 0.36, type: 'sine', vol: 0.045, at: 0.06 },
       { f: 311, to: 233, d: 0.32, type: 'triangle', vol: 0.036, at: 0.1 },
     ],
+  },
+  // An old jar in pieces: a dull knock, then shards.
+  cave_urn: {
+    tones: [
+      { f: 310, to: 150, d: 0.06, type: 'triangle', vol: 0.07, at: 0 },
+      { f: 2350, d: 0.05, type: 'sine', vol: 0.024, at: 0.03 },
+      { f: 3120, d: 0.04, type: 'sine', vol: 0.02, at: 0.075 },
+    ],
+    noise: [
+      { d: 0.05, vol: 0.06, at: 0, filter: 'bandpass', freq: 1700, q: 0.8 },
+      { d: 0.09, vol: 0.03, at: 0.045, filter: 'highpass', freq: 4200 },
+    ],
+  },
+  cave_bloom: {
+    tones: [
+      { f: 523, to: 659, d: 0.2, type: 'sine', vol: 0.045, at: 0 },
+      { f: 784, d: 0.26, type: 'sine', vol: 0.04, at: 0.09 },
+      { f: 1047, d: 0.34, type: 'sine', vol: 0.032, at: 0.18 },
+    ],
+  },
+  // Iron out of the floor.
+  cave_spikes: {
+    tones: [
+      { f: 1720, to: 2480, d: 0.05, type: 'sawtooth', vol: 0.03, at: 0 },
+      { f: 210, to: 90, d: 0.1, type: 'triangle', vol: 0.07, at: 0.02 },
+    ],
+    noise: [{ d: 0.07, vol: 0.06, at: 0, filter: 'highpass', freq: 3000 }],
+  },
+  // The whole hall is struck.
+  cave_wrath: {
+    tones: [
+      { f: 96, to: 30, d: 0.9, type: 'sine', vol: 0.16, at: 0 },
+      { f: 180, to: 48, d: 0.5, type: 'triangle', vol: 0.08, at: 0 },
+      { f: 392, to: 196, d: 0.7, type: 'sine', vol: 0.03, at: 0.05 },
+    ],
+    noise: [
+      { d: 0.24, vol: 0.11, at: 0, filter: 'lowpass', freq: 520 },
+      { d: 0.24, vol: 0.05, at: 0.12, filter: 'bandpass', freq: 900, q: 0.6 },
+    ],
+  },
+  cave_solved: {
+    tones: [
+      { f: 587, d: 0.5, type: 'sine', vol: 0.05, at: 0 },
+      { f: 880, d: 0.5, type: 'sine', vol: 0.048, at: 0.11 },
+      { f: 1175, d: 0.6, type: 'sine', vol: 0.045, at: 0.22 },
+      { f: 1760, d: 0.9, type: 'sine', vol: 0.035, at: 0.36 },
+    ],
+  },
+  cave_wrong: {
+    tones: [
+      { f: 233, to: 220, d: 0.24, type: 'triangle', vol: 0.06, at: 0 },
+      { f: 247, to: 208, d: 0.26, type: 'triangle', vol: 0.05, at: 0.02 },
+    ],
+  },
+  // A stone that sings: struck like a bell, tuned by `pitch`.
+  cave_stone: {
+    tones: [
+      { f: 440, d: 0.7, type: 'sine', vol: 0.07, at: 0 },
+      { f: 1214, d: 0.3, type: 'sine', vol: 0.02, at: 0 },
+      { f: 880, d: 0.4, type: 'triangle', vol: 0.014, at: 0 },
+    ],
+  },
+  cave_flame: {
+    tones: [{ f: 150, to: 260, d: 0.18, type: 'triangle', vol: 0.04, at: 0 }],
+    noise: [
+      { d: 0.24, vol: 0.06, at: 0, filter: 'bandpass', freq: 900, q: 0.7 },
+      { d: 0.2, vol: 0.03, at: 0.05, filter: 'highpass', freq: 2600 },
+    ],
+  },
+  // A lash of light or wind in a secret technique.
+  cave_lash: {
+    tones: [{ f: 760, to: 170, d: 0.12, type: 'triangle', vol: 0.05, at: 0 }],
+    noise: [{ d: 0.13, vol: 0.055, at: 0, filter: 'bandpass', freq: 2100, q: 0.9 }],
   },
   coin: { f: [988, 1319], d: 0.08, type: 'square', vol: 0.05 },
   click: { f: [660], d: 0.03, type: 'triangle', vol: 0.05 },
@@ -746,8 +841,8 @@ const CUES: Record<Cue, CueSpec> = {
   },
 };
 
-/** Tiny synthesized sound effects — no audio assets required. */
-export function play(cue: Cue) {
+/** Tiny synthesized sound effects — no audio assets required. `pitch` tunes one up or down. */
+export function play(cue: Cue, pitch = 1) {
   if (useUi.getState().muted) return;
   try {
     const audio = getOrCreateAudioContext();
@@ -764,9 +859,9 @@ export function play(cue: Cue) {
           const osc = audio.createOscillator();
           const gain = audio.createGain();
           osc.type = tone.type;
-          osc.frequency.setValueAtTime(tone.f, start);
+          osc.frequency.setValueAtTime(tone.f * pitch, start);
           if (tone.to !== undefined && tone.to > 0) {
-            osc.frequency.exponentialRampToValueAtTime(tone.to, start + tone.d);
+            osc.frequency.exponentialRampToValueAtTime(tone.to * pitch, start + tone.d);
           }
           gain.gain.setValueAtTime(tone.vol, start);
           gain.gain.exponentialRampToValueAtTime(0.0001, start + tone.d);
@@ -804,7 +899,7 @@ export function play(cue: Cue) {
       const osc = audio.createOscillator();
       const gain = audio.createGain();
       osc.type = spec.type;
-      osc.frequency.value = f;
+      osc.frequency.value = f * pitch;
       gain.gain.setValueAtTime(spec.vol, t);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + spec.d);
       osc.connect(gain).connect(audio.destination);

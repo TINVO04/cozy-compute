@@ -1,0 +1,13 @@
+import type { CaveSnapshot, SoulId } from '@cozy/game-data';
+import { net } from './net';
+import { strikeNow } from './scenes';
+
+/** Whom the player has become, as far as the room says. */
+export const soulNow = ({ combat }: CaveSnapshot): SoulId | null =>
+  combat?.soul && combat.soul.until > combat.now ? combat.soul.id : null;
+
+/** The V key: into the soul, and once there what it does to the whole hall. */
+export function pressSoul(state: CaveSnapshot): void {
+  if (!soulNow(state)) net.send('cave:action', { action: 'soul' });
+  else if (!state.combat!.soul!.grand) strikeNow('grand');
+}

@@ -3,6 +3,10 @@ import { ClientState, Room, ServerError, type AuthContext, type Client } from '@
 import {
   AuthoritativeMovement,
   canAct,
+  drawCharge,
+  DRAWN_PACE,
+  guardPace,
+  isDrawnShot,
   isPersonAct,
   SECRET_COOLDOWN_MS,
   swordStyle,
@@ -141,6 +145,8 @@ export abstract class BaseRoom extends Room<RoomState> {
   protected kickedSessions = new Set<string>();
   /** Sessions that successfully reconnected during BaseRoom.onLeave() grace window. */
   protected reconnectedSessions = new Set<string>();
+  /** How long somebody whose line has dropped may come back to the same place. */
+  protected graceSeconds = 20;
   /** Monotonic local simulation clock; flushed to RoomState only on state changes or 1Hz heartbeat. */
   private simTimeAcc = 0;
   /** Fixed-step accumulator centered at half-step so Windows 15.6ms timer jitter never causes 0-2-0-2 beat oscillation. */
@@ -685,11 +691,16 @@ export abstract class BaseRoom extends Room<RoomState> {
         const p = this.state.players.get(client.sessionId);
         const d = this.data.get(client.sessionId);
         if (!p || !d) return;
-        if (msg.sitting !== true) d.satAt = undefined;
+        // Whoever is on a ride sits there already, and gets off before sitting on anything else.
+        const sits = msg.sitting === true && !p.vehicle && !p.isDrivingTractor;
+        if (!sits) d.satAt = undefined;
         else if (!p.sitting) d.satAt = Date.now();
-        p.sitting = msg.sitting === true;
+        p.sitting = sits;
         p.chair = p.sitting && msg.chair === true;
-        if (p.sitting) p.stance = false;
+        if (p.sitting) {
+          p.stance = false;
+          this.dropString(client.sessionId, p);
+        }
       },
     );
 
@@ -708,10 +719,12 @@ export abstract class BaseRoom extends Room<RoomState> {
       },
       (client, msg) => {
         const p = this.state.players.get(client.sessionId);
-        if (p) p.stance = msg.on === true && handsFree(p);
+        if (!p) return;
+        p.stance = msg.on === true && handsFree(p);
+        if (!p.stance) this.dropString(client.sessionId, p);
       },
     );
-    this.onSecureMessage<{ act?: string; dir?: number }>(
+    this.onSecureMessage<{ act?: string; dir?: number; draw?: boolean }>(
       'act',
       {
         bucket: 'ws.act',
@@ -737,6 +750,42 @@ export abstract class BaseRoom extends Room<RoomState> {
         if (msg.dir === 0 || msg.dir === 1 || msg.dir === 2 || msg.dir === 3) p.dir = msg.dir;
         p.act = msg.act;
         p.actSeq = (p.actSeq + 1) % 256;
+        p.charge = 0;
+        // The string is taken now and let go with a message of its own; without that promise it is a mere tap.
+        if (msg.draw === true && isDrawnShot(sword, msg.act)) {
+          p.draw = 1;
+          this.stringTakenAt.set(client.sessionId, Date.now());
+        } else {
+          this.dropString(client.sessionId, p);
+          this.blowStruck(client.sessionId, p, sword, isDrawnShot(sword, msg.act) ? 0 : undefined);
+        }
+      },
+    );
+    this.onSecureMessage<{ off?: boolean }>(
+      'loose',
+      {
+        bucket: 'ws.loose',
+        capacity: 10,
+        refillPerSec: 6,
+        maxBytes: 64,
+        maxDepth: 2,
+        requirePlainObject: true,
+      },
+      (client, msg) => {
+        const p = this.state.players.get(client.sessionId);
+        const since = this.stringTakenAt.get(client.sessionId);
+        if (!p || since === undefined) return;
+        if (msg.off === true) return this.dropString(client.sessionId, p);
+        this.stringTakenAt.delete(client.sessionId);
+        // By the room's own clock, whatever the archer says.
+        p.charge = Math.round(drawCharge(Date.now() - since) * 100);
+        p.draw = 2;
+        this.blowStruck(
+          client.sessionId,
+          p,
+          this.sessionFor(client.sessionId)?.appearance?.sword,
+          p.charge / 100,
+        );
       },
     );
 
@@ -903,7 +952,7 @@ export abstract class BaseRoom extends Room<RoomState> {
       const d = this.data.get(client.sessionId);
       d?.movement.stop();
       try {
-        await this.allowReconnection(client, 20);
+        await this.allowReconnection(client, this.graceSeconds);
         // Re-check blocklist after reconnect so accounts blocked mid-grace cannot slip back in.
         const blocked = await checkUserBlocked(getDeps()?.redis, p.userId);
         if (blocked || this.kickedSessions.has(client.sessionId)) {
@@ -930,6 +979,7 @@ export abstract class BaseRoom extends Room<RoomState> {
     if (!p) return;
     this.state.players.delete(sessionId);
     this.data.delete(sessionId);
+    this.stringTakenAt.delete(sessionId);
     this.positionsPublished.delete(p.userId);
     this.presencePublished.delete(p.userId);
     if (this.roomId) {
@@ -953,6 +1003,14 @@ export abstract class BaseRoom extends Room<RoomState> {
 
   /** When each player last used a secret technique. */
   private readonly secretAt = new Map<string, number>();
+  /** Since when somebody holds the string of a bow back, by the room's clock. */
+  private readonly stringTakenAt = new Map<string, number>();
+
+  /** The bow comes down without a shot. */
+  private dropString(sessionId: string, p: PlayerState): void {
+    this.stringTakenAt.delete(sessionId);
+    if (p.draw) p.draw = 0;
+  }
 
   protected sessionFor(sessionId: string): AuthenticatedSession | undefined {
     return this.data.get(sessionId)?.session;
@@ -987,13 +1045,27 @@ export abstract class BaseRoom extends Room<RoomState> {
     }
   }
 
+  /** Somebody has struck, `p.act` says how; `charge` is how far the string of a bow was drawn. */
+  protected blowStruck(_sessionId: string, _p: PlayerState, _sword?: string | null, _charge?: number): void {}
+
   protected playerSpeedFor(_d: ClientData, _p: PlayerState): number {
     return PLAYER_SPEED;
   }
 
-  /** Task 36 — folds what the belly did into whatever base speed the room computed. */
+  /** Whether the string of a bow is held back: nobody runs like that. */
+  protected holdsString(p: PlayerState): boolean {
+    return p.draw === 1;
+  }
+
+  /** The weapon somebody fights with here. */
+  protected weaponOf(p: PlayerState): string | null | undefined {
+    return this.sessionFor(this.sessionIdForUser(p.userId) ?? '')?.appearance?.sword;
+  }
+
+  /** Task 36 — folds what the belly did, a drawn bow and a heavy weapon into whatever base speed the room computed. */
   protected speedWithSoiled(base: number, p: PlayerState): number {
-    return bellySpeed(base, p.soiled, p.belly === BELLY.stinky);
+    const armed = (this.holdsString(p) ? DRAWN_PACE : 1) * (p.stance ? guardPace(this.weaponOf(p)) : 1);
+    return bellySpeed(base * armed, p.soiled, p.belly === BELLY.stinky);
   }
 
   /** Whether there is water where the player is. */

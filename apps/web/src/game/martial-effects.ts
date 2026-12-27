@@ -397,13 +397,17 @@ function spawnDirectionalPixelFx(
   });
 }
 
+/** How far from whoever calls it the rain of swords comes down. */
+const ahead = (e: MartialEffect): number => e.far ?? 116;
+
 function slotLifeFor(e: MartialEffect, windup: number): number {
-  if (e.phase === 'windup') return Math.max(100, windup);
+  if (e.phase === 'windup') return Math.max(100, e.duration ?? windup);
   if (e.phase === 'dash') return (e.duration ?? 240) + 120;
   if (e.phase === 'hit') return 520;
   switch (e.skill) {
+    // The shell is seen for as long as it holds.
     case 'guard':
-      return 1050;
+      return e.duration ?? 1050;
     case 'rain':
       return 760;
     case 'heal':
@@ -423,13 +427,13 @@ function slotLifeFor(e: MartialEffect, windup: number): number {
 function slotDepthFor(e: MartialEffect): number {
   if (e.phase === 'hit') return 4700;
   if (e.phase === 'windup') {
-    if (e.skill === 'rain') return px(e.y + Math.sin(e.angle) * 116) + 20;
+    if (e.skill === 'rain') return px(e.y + Math.sin(e.angle) * ahead(e)) + 20;
     return px(e.y) + 20;
   }
   if (e.phase === 'dash') {
     return px(Math.max(e.y, e.endY ?? e.y)) + 88;
   }
-  if (e.skill === 'rain') return px(e.y + Math.sin(e.angle) * 116) + 114;
+  if (e.skill === 'rain') return px(e.y + Math.sin(e.angle) * ahead(e)) + 114;
   return px(e.y) + 106;
 }
 
@@ -533,7 +537,7 @@ export class MartialEffects {
       }
     } else if (e.phase === 'cast' && e.skill === 'heal') {
       slot.text
-        .setText('+' + (e.amount ?? 24))
+        .setText('+' + (e.amount ?? 0))
         .setColor('#aeffd0')
         .setVisible(true);
     }
@@ -660,11 +664,11 @@ export class MartialEffects {
 
     if (e.phase === 'windup') {
       if (e.skill === 'rain') {
-        const zx = e.x + Math.cos(a) * 116;
-        const zy = e.y + Math.sin(a) * 116;
+        const zx = e.x + Math.cos(a) * ahead(e);
+        const zy = e.y + Math.sin(a) * ahead(e);
         spawnPixelFx(this.scene, 'magic-circle', zx, zy + 4, {
-          scale: 0.85,
-          durationMs: 980,
+          scale: 1.05,
+          durationMs: slot.life + 60,
           depth: px(zy) + 22,
         });
       } else if (e.skill === 'heal') {
@@ -676,7 +680,7 @@ export class MartialEffects {
       } else if (e.skill === 'guard') {
         spawnPixelFx(this.scene, 'divine-shield', e.x, e.y + 6, {
           scale: 0.95,
-          durationMs: 1050,
+          durationMs: e.duration ?? 1050,
           depth: px(e.y) + 115,
           onSpawn: (sprite) => {
             slot.attachedSprite = sprite;
@@ -757,7 +761,7 @@ export class MartialEffects {
       case 'guard': {
         spawnPixelFx(this.scene, 'divine-shield', e.x, e.y + 6, {
           scale: 0.95,
-          durationMs: 1050,
+          durationMs: e.duration ?? 1050,
           depth: px(e.y) + 115,
           onSpawn: (sprite) => {
             slot.attachedSprite = sprite;
@@ -775,8 +779,8 @@ export class MartialEffects {
         break;
       }
       case 'rain': {
-        const zx = e.x + Math.cos(a) * 116;
-        const zy = e.y + Math.sin(a) * 116;
+        const zx = e.x + Math.cos(a) * ahead(e);
+        const zy = e.y + Math.sin(a) * ahead(e);
         spawnPixelFx(this.scene, 'star-fall', zx, zy + 4, {
           scale: 0.95,
           depth: px(zy) + 118,
@@ -788,7 +792,7 @@ export class MartialEffects {
             depth: px(zy) + 128,
           });
         });
-        // Staggered ground crater impacts across the 66px impact ring
+        // Staggered ground crater impacts across the 84px impact ring
         const craters: readonly [number, number, number][] = [
           [-26, -8, 80],
           [28, 12, 200],
@@ -893,10 +897,10 @@ export class MartialEffects {
         continue;
       }
       if (e.phase === 'windup') {
-        drawWindupMotif(g, e.skill, a, t, color, reduced);
+        drawWindupMotif(g, e.skill, a, t, color, reduced, ahead(e));
         continue;
       }
-      drawCastMotif(g, e.skill, a, t, fade, color, reduced);
+      drawCastMotif(g, e.skill, a, t, fade, color, reduced, ahead(e));
     }
   }
 
@@ -949,6 +953,7 @@ function drawWindupMotif(
   t: number,
   color: number,
   reduced: boolean,
+  far: number,
 ): void {
   const cos = Math.cos(a);
   const sin = Math.sin(a);
@@ -1091,11 +1096,11 @@ function drawWindupMotif(
     }
 
     case 'rain': {
-      // Glowing golden-violet celestial hexagram rune ring marking the 66px impact zone
-      const zx = px(cos * 116);
-      const zy = px(sin * 116 + 14);
+      // Glowing golden-violet celestial hexagram rune ring marking the 84px impact zone
+      const zx = px(cos * far);
+      const zy = px(sin * far + 14);
       const rot = reduced ? 0 : t * 1.1;
-      celestialHexagram(g, zx, zy, 66, rot, 0xc3a3ff, 0xfde047, 0.42 + 0.52 * t);
+      celestialHexagram(g, zx, zy, 84, rot, 0xc3a3ff, 0xfde047, 0.42 + 0.52 * t);
 
       // Subtle rising skyward swords hovering over the celestial target ring
       for (let i = 0; i < 6; i++) {
@@ -1213,6 +1218,7 @@ function drawCastMotif(
   fade: number,
   color: number,
   reduced: boolean,
+  far: number,
 ): void {
   const cos = Math.cos(a);
   const sin = Math.sin(a);
@@ -1340,7 +1346,7 @@ function drawCastMotif(
     }
 
     case 'bolt': {
-      // 3 staggered glowing pixel spirit swords streaking across 250px with electric trails & pierce rings
+      // 3 staggered glowing pixel spirit swords streaking ahead with electric trails & pierce rings
       const perpX = -sin;
       const perpY = cos;
       const lanes: readonly [number, number][] = [
@@ -1349,9 +1355,9 @@ function drawCastMotif(
         [1, 0.14],
       ];
 
-      // Pierce rings popping at 65px, 145px, 220px as the lead blade punches through
-      for (const dist of [65, 145, 220]) {
-        const reach = Math.min(1, t * 1.55) * 250;
+      // Rings pop as the lead blade punches through
+      for (const dist of [80, 180, 280]) {
+        const reach = Math.min(1, t * 1.55) * 320;
         if (reach >= dist) {
           const ringAge = Math.min(1, (reach - dist) / 70);
           const rx = px(cos * dist);
@@ -1364,7 +1370,7 @@ function drawCastMotif(
       for (const [lane, stagger] of lanes) {
         const localT = Math.max(0, Math.min(1, (t - stagger) * 1.65));
         if (localT <= 0) continue;
-        const travel = reduced ? 130 : localT * 250;
+        const travel = reduced ? 130 : localT * 320;
         const lat = lane * 17;
         const sx = px(cos * travel + perpX * lat);
         const sy = px(sin * travel + perpY * lat);
@@ -1384,9 +1390,9 @@ function drawCastMotif(
 
     case 'rain': {
       // 10 staggered pixel spirit swords plunging vertically from the sky into glowing ground craters
-      const cx = px(cos * 116);
-      const cy = px(sin * 116);
-      celestialHexagram(g, cx, cy + 14, 66, reduced ? 0 : t * 0.7, 0xc3a3ff, 0xfde047, fade * 0.78);
+      const cx = px(cos * far);
+      const cy = px(sin * far);
+      celestialHexagram(g, cx, cy + 14, 84, reduced ? 0 : t * 0.7, 0xc3a3ff, 0xfde047, fade * 0.78);
 
       for (let i = 0; i < RAIN_SWORD_OFFSETS.length; i++) {
         const spec = RAIN_SWORD_OFFSETS[i]!;

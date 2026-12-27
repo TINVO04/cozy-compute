@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  CAVE_TROPHY_SEEDS,
   DAILY_REWARD_ITEM_SEEDS,
   DEFAULT_ACTIVITY_CONFIG,
   HORROR_ACTIVITY_DEFAULT_CONFIG,
@@ -139,6 +140,52 @@ const INLINE_MIGRATIONS: readonly { name: string; sql: string }[] = [
       );
     `,
   },
+  {
+    // Essence of gems is found in the cave and only tempers weapons; `temper` says how far each has come.
+    name: '0021_cave_expeditions',
+    sql: `
+      ALTER TABLE cave_accounts ADD COLUMN IF NOT EXISTS essence integer NOT NULL DEFAULT 0 CHECK (essence >= 0);
+      ALTER TABLE cave_accounts ADD COLUMN IF NOT EXISTS temper jsonb NOT NULL DEFAULT '{}'::jsonb;
+    `,
+  },
+  {
+    // A meal waiting to be eaten, the book of what was met, and every fall of a guardian, for the day's quest.
+    name: '0022_cave_camp',
+    sql: `
+      ALTER TABLE cave_accounts ADD COLUMN IF NOT EXISTS meal text;
+      ALTER TABLE cave_accounts ADD COLUMN IF NOT EXISTS lore jsonb NOT NULL DEFAULT '{}'::jsonb;
+      CREATE TABLE IF NOT EXISTS cave_clears (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        request_id text NOT NULL,
+        region smallint NOT NULL CHECK (region BETWEEN 1 AND 6),
+        cleared_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, request_id)
+      );
+      CREATE INDEX IF NOT EXISTS cave_clears_day_idx ON cave_clears (user_id, cleared_at DESC);
+    `,
+  },
+  {
+    name: '0023_cave_weekly',
+    sql: `
+      CREATE TABLE IF NOT EXISTS cave_weekly (
+        week date NOT NULL,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        ms integer NOT NULL CHECK (ms > 0),
+        weapon text NOT NULL,
+        finished_at timestamptz NOT NULL DEFAULT now(),
+        honoured boolean NOT NULL DEFAULT false,
+        PRIMARY KEY (week, user_id)
+      );
+      CREATE INDEX IF NOT EXISTS cave_weekly_place_idx ON cave_weekly (week, ms, finished_at);
+    `,
+  },
+  {
+    // The four techniques somebody takes along, the forms they have learnt, their seals and how deep they have been.
+    name: '0024_cave_arts',
+    sql: `
+      ALTER TABLE cave_accounts ADD COLUMN IF NOT EXISTS arts jsonb NOT NULL DEFAULT '{}'::jsonb;
+    `,
+  },
 ];
 
 function migrationsDir(): string {
@@ -248,7 +295,7 @@ export async function seedReferenceData(db: Queryable): Promise<void> {
     `UPDATE inventory_items i SET equipped_slot = NULL FROM item_definitions d WHERE ${misplaced}`,
   );
   // Exclusive daily chest / streak & VietProDev horror collectibles (not sold in shop, enabled = false).
-  for (const item of [...DAILY_REWARD_ITEM_SEEDS, ...HORROR_REWARD_ITEM_SEEDS]) {
+  for (const item of [...DAILY_REWARD_ITEM_SEEDS, ...HORROR_REWARD_ITEM_SEEDS, ...CAVE_TROPHY_SEEDS]) {
     await db.query(
       `INSERT INTO item_definitions (id, type, slot, name, description, rarity, coin_price, sprite, size_w, size_h, decor, enabled)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,false)

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FISH, autoSolveTensionPlan, zoneCenter } from '@cozy/game-data';
-import { api, createHarness, register, type Harness } from './harness.js';
+import { api, createHarness, makeEligible, register, type Harness } from './harness.js';
 
 let h: Harness;
 beforeAll(async () => {
@@ -337,6 +337,27 @@ describe('cafe', () => {
 });
 
 describe('shop, inventory, apartment', () => {
+  it.each([
+    ['boat_manta', 98000],
+    ['boat_luna', 115000],
+  ] as const)('buys, equips and casts from %s', async (itemId, price) => {
+    const { id, token } = await register(h);
+    await makeEligible(h, id, price);
+    const purchase = await api(h, 'POST', '/shop/buy', {
+      token,
+      body: { itemId, quantity: 1 },
+      headers: { 'idempotency-key': 'purchase-' + itemId },
+    });
+    expect(purchase.status).toBe(200);
+    expect(purchase.body.coin).toBe(300);
+    const equip = await api(h, 'POST', '/inventory/equip', { token, body: { itemId, slot: 'boat' } });
+    expect(equip.body.appearance.boat).toBe(itemId);
+    h.positions.set(id, { room: 'ocean', x: 1100, y: 800, at: h.clock.now });
+    const cast = await api(h, 'POST', '/activities/fishing/start', { token, body: { castPowerRatio: 0 } });
+    expect(cast.status).toBe(200);
+    expect(cast.body.equippedBoatId).toBe(itemId);
+  });
+
   it('buys once per idempotency key, rejects when broke, equips, and saves a valid room', async () => {
     const p = await register(h);
     const buy = () =>

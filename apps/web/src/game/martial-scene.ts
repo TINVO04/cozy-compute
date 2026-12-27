@@ -4,10 +4,10 @@ import {
   MARTIAL_BLOCKERS,
   MARTIAL_HEIGHT,
   MARTIAL_WIDTH,
-  MARTIAL_SKILLS,
   type MartialEffect,
   type MartialSnapshot,
 } from '@cozy/game-data';
+import type { Blow } from './players';
 import { WorldScene } from './scenes';
 import { net } from './net';
 import { useUi } from '../lib/store';
@@ -46,10 +46,7 @@ export class MartialScene extends WorldScene {
       const casterContainer = sid ? this.layer?.avatars.get(sid)?.container : undefined;
       this.effects?.play(e, casterContainer);
 
-      const skillDef = MARTIAL_SKILLS.find((s) => s.id === e.skill);
-      if (e.phase === 'windup' && sid && skillDef) {
-        this.layer?.scriptedMove(sid, e, e, skillDef.windup);
-      }
+      if (e.phase === 'windup' && sid) this.layer?.scriptedMove(sid, e, e, e.duration ?? 0);
       if (e.phase === 'dash' && sid && e.endX !== undefined && e.endY !== undefined) {
         this.layer?.scriptedMove(sid, e, { x: e.endX, y: e.endY }, e.duration ?? 240);
       }
@@ -67,6 +64,10 @@ export class MartialScene extends WorldScene {
     };
     this.events.once('shutdown', teardown);
     this.events.once('destroy', teardown);
+  }
+  /** The plain blow of the ring is a technique as well: the room says whether it lands. */
+  override strike(blow: Blow) {
+    if (blow === 'light') net.send('martial:action', { action: 'cast', skill: 'slash' });
   }
   protected override onSelfMove(x: number, y: number) {
     if (!this.exiting && y > 654 && x > 420 && x < 540) {

@@ -1,9 +1,9 @@
 import { Car, Hand, Minus, Plus, Smile, Sparkles, Sword, Tractor } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { swordStyle, vehicleById } from '@cozy/game-data';
+import { swordStyle, vehicleById, weaponFamily } from '@cozy/game-data';
 import type { Me } from '../../lib/api';
 import { net } from '../../game/net';
-import { strikeNow } from '../../game/scenes';
+import { strikeButton, strikeNow } from '../../game/scenes';
 import { triggerHaptic, useDevice } from '../../lib/device';
 import { getActiveFarmTool, useFarmUi, type FarmNearbyTarget } from '../../lib/farm-store';
 import { play } from '../../lib/sound';
@@ -100,6 +100,7 @@ export default function MobileWorldControls({ me }: { me: Me }) {
   // Cave & Martial render their own dedicated combat skill arcs on the right;
   // we still provide the Left Virtual Joystick for 360-degree movement/kiting!
   const isCombatRoom = room.kind === 'cave' || room.kind === 'martial';
+  const bow = weaponFamily(me.appearance.sword) === 'bow';
   const hasVehicle = Boolean(vehicleById(me.appearance.vehicle));
   const inFarm = isFarmRoomKind(room.kind);
   const interactReady = inFarm ? Boolean(tractorDriving || farmNearbyTarget) : Boolean(zone);
@@ -245,14 +246,15 @@ export default function MobileWorldControls({ me }: { me: Me }) {
               <button
                 type="button"
                 className="mobile-touch-btn mobile-touch-btn--round"
-                aria-label="Đánh"
-                onClick={() => {
+                aria-label={bow ? 'Bắn, giữ để kéo căng' : 'Đánh'}
+                onPointerDown={(e) => {
                   triggerHaptic(15);
-                  strikeNow('light');
+                  strikeButton.onPointerDown(e);
                 }}
+                onClick={strikeButton.onClick}
               >
                 <Sword size={18} />
-                <span>Đánh</span>
+                <span>{bow ? 'Bắn' : 'Đánh'}</span>
               </button>
             ) : null}
 

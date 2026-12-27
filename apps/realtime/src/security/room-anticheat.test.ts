@@ -1,7 +1,9 @@
 import type { Client } from '@colyseus/core';
 import {
-  CAVE_GATE,
+  bagValue,
+  type CaveBag,
   CAVE_POTION,
+  caveMods,
   DEFAULT_APPEARANCE,
   SPAWN,
   emptyCaveResources,
@@ -167,9 +169,10 @@ describe('game-room anti-cheat: fishing, town teleport, cave anti-farm/potion re
     town.onDispose();
   });
 
-  it('RT-12 & RT-13: persists daily cave kills/ores across room re-entry, consumes entry ticket via getdel, and blocks potion requestId replay', async () => {
+  it('RT-12 & RT-13: remembers which rooms gave their ore today, consumes entry ticket via getdel, and blocks potion requestId replay', async () => {
     const kv = new Map<string, string>();
     const sets = new Map<string, Set<string>>();
+    const hashes = new Map<string, Record<string, string>>();
     const dateKey = getBienHoaDateKey();
     const seenReqs = new Set<string>();
     let potions = 2;
@@ -219,6 +222,7 @@ describe('game-room anti-cheat: fishing, town teleport, cave anti-farm/potion re
           return 1;
         }),
         smembers: vi.fn(async (k: string) => [...(sets.get(k) ?? [])]),
+        hgetall: vi.fn(async (k: string) => hashes.get(k) ?? {}),
         expire: vi.fn(async () => 1),
         hset: vi.fn(async () => 1),
         hdel: vi.fn(async () => 1),
@@ -233,11 +237,8 @@ describe('game-room anti-cheat: fishing, town teleport, cave anti-farm/potion re
     expect(auth1.userId).toBe('hero');
     await expect(CaveRoom.onAuth('', { token: 't', ownerId: 'hero' })).rejects.toThrow('cuối đường');
 
-    // Simulate enemy-0 killed and ore-0 mined earlier today in Redis
-    sets.set(`cave:killed:hero:${dateKey}:1`, new Set(['enemy-0']));
-    sets.set(`cave:mined:hero:${dateKey}:1`, new Set(['ore-0']));
-
-    // Re-enter with fresh CaveRoom instance + fresh ticket -> killed enemy & mined ore MUST stay gone!
+    // The first room of the first region has been emptied today, and it stays empty for a new room.
+    hashes.set(`cave:haul:hero:${dateKey}`, { '1:0': '1', '1:9': '5', junk: '1' });
     kv.set('cave:entry:hero', '1');
     const auth2 = await CaveRoom.onAuth('', { token: 't', ownerId: 'hero' });
     const room = new CaveRoom();
@@ -254,20 +255,28 @@ describe('game-room anti-cheat: fishing, town teleport, cave anti-farm/potion re
     room.onJoin(client, {}, auth2);
 
     const p = room.state.players.get('c1')!;
-    Object.assign(p, CAVE_GATE);
-    handlers.get('cave:action')!(client, { action: 'interact' });
+    handlers.get('cave:action')!(client, { action: 'start_trip', region: 1, element: 'fire', gems: 5 });
     const internal = room as unknown as {
       floor: number;
       hp: number;
-      enemies: { id: string }[];
-      ores: { id: string }[];
+      chest: { x: number; y: number; unlocked: boolean };
+      journey: { state: { bag: CaveBag; gems: unknown[] }; taken: Map<string, number> };
+      nextAction: number;
     };
     expect(internal.floor).toBe(1);
-    expect(internal.enemies.some((e) => e.id === 'enemy-0')).toBe(false);
-    expect(internal.ores.some((o) => o.id === 'ore-0')).toBe(false);
+    expect(internal.journey.state.gems).toHaveLength(0);
+    expect([...internal.journey.taken]).toEqual([['1:0', 1]]);
+    internal.chest.unlocked = true;
+    internal.nextAction = 0;
+    Object.assign(p, { x: internal.chest.x, y: internal.chest.y });
+    handlers.get('cave:action')!(client, { action: 'interact' });
+    expect(bagValue(internal.journey.state.bag)).toBe(0);
+    expect(internal.journey.state.bag.essence).toBeGreaterThan(0);
 
     // RT-13: First potion heals and decrements potions 2 -> 1
     internal.hp = 30;
+    // The omen of the day may make a potion do more or less; not here.
+    Object.assign((internal as unknown as { journey: { mods: object } }).journey.mods, caveMods());
     handlers.get('cave:action')!(client, { action: 'potion', requestId: 'pot-replay-0001' });
     await Promise.resolve();
     expect(internal.hp).toBe(30 + CAVE_POTION.healAmount);

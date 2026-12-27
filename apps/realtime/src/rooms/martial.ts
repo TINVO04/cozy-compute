@@ -7,12 +7,13 @@ import {
   martialDashHits,
   MARTIAL_DUMMY,
   MARTIAL_HEIGHT,
-  MARTIAL_MASTER,
   MARTIAL_RING,
   MARTIAL_SKILLS,
   MARTIAL_SPAWN,
   MARTIAL_WIDTH,
+  caveArts,
   caveNear,
+  martialAim,
   martialDamage,
   martialHits,
   type MartialEffect,
@@ -36,9 +37,11 @@ type Dash = {
 };
 
 export interface MartialSession extends AuthenticatedSession {
-  martial: { weapon: MartialFighter['weapon']; learned: string[] };
+  martial: { weapon: MartialFighter['weapon']; set: MartialFighter['set'] };
 }
 
+/** How far a rain of swords is thrown when nobody stands within reach. */
+const RAIN_AHEAD = 116;
 const MAX_RESULT_RETRY_ATTEMPTS = 20;
 
 /** Inputs only: ownership, aiming, hit tests, timers and results all originate here. */
@@ -49,6 +52,7 @@ export class MartialRoom extends BaseRoom {
   private match: MartialMatch | null = null;
   private casts: Cast[] = [];
   private dashes = new Map<string, Dash>();
+  private readonly choosing = new Set<string>();
   private rankings: MartialRank[] = [];
   private result = '';
   private lastSnapshot = 0;
@@ -82,12 +86,12 @@ export class MartialRoom extends BaseRoom {
       (client, raw: unknown) => {
         if (!this.state.players.get(client.sessionId)?.connected) return;
         if (!raw || typeof raw !== 'object') return;
-        const msg = raw as { action?: unknown; target?: unknown; skill?: unknown };
+        const msg = raw as { action?: unknown; target?: unknown; skill?: unknown; set?: unknown };
         const now = Date.now();
         if (now < (this.nextRequest.get(client.sessionId) ?? 0)) return;
         this.nextRequest.set(client.sessionId, now + 100);
         if (msg.action === 'cast' && typeof msg.skill === 'string') this.cast(client, msg.skill);
-        else if (msg.action === 'learn' && typeof msg.skill === 'string') void this.learn(client, msg.skill);
+        else if (msg.action === 'set' && Array.isArray(msg.set)) void this.choose(client, msg.set);
         else if (msg.action === 'invite' && typeof msg.target === 'string') {
           if (now < (this.nextSocialAction.get(client.sessionId) ?? 0)) return;
           this.nextSocialAction.set(client.sessionId, now + 1000);
@@ -116,11 +120,12 @@ export class MartialRoom extends BaseRoom {
     if (!(await consumeEntryTicket(getDeps()?.redis, 'martial:entry:' + session.userId))) {
       throw new Error('Hãy đến cổng chùa để vào Đại hội Võ thuật.');
     }
-    const [account, learned] = await Promise.all([
-      getDeps().api.cave({ userId: session.userId, action: 'load', requestId: randomUUID() }),
-      getDeps().redis.smembers(`martial:skills:${session.userId}`),
-    ]);
-    return { ...session, martial: { weapon: account.weapon, learned } };
+    const account = await getDeps().api.cave({
+      userId: session.userId,
+      action: 'load',
+      requestId: randomUUID(),
+    });
+    return { ...session, martial: { weapon: account.weapon, set: caveArts(account.arts).duel } };
   }
 
   override onJoin(client: Client, options: unknown, session: MartialSession) {
@@ -135,11 +140,8 @@ export class MartialRoom extends BaseRoom {
       userId: session.userId,
       name: session.displayName,
       weapon: session.martial.weapon,
-      learned: MARTIAL_SKILLS.filter((s) => s.id === 'slash' || session.martial.learned.includes(s.id)).map(
-        (s) => s.id,
-      ),
+      set: session.martial.set,
       hp: 100,
-      energy: 100,
       cooldowns: {},
       guardUntil: 0,
     });
@@ -194,7 +196,6 @@ export class MartialRoom extends BaseRoom {
     this.dashes.clear();
     for (const f of [a, b]) {
       f.hp = 100;
-      f.energy = 100;
       f.cooldowns = {};
       f.guardUntil = 0;
     }
@@ -206,23 +207,26 @@ export class MartialRoom extends BaseRoom {
     pb.dir = 1;
     this.snapshot();
   }
-  private async learn(client: Client, id: string) {
-    const f = this.fighters.get(client.sessionId),
-      p = this.state.players.get(client.sessionId);
-    const skill = MARTIAL_SKILLS.find((s) => s.id === id);
-    if (!skill || !f || !p?.connected || this.busy(client.sessionId)) return;
-    if (!caveNear(p, MARTIAL_MASTER, 100)) {
-      this.notice(client, 'Đến gần võ sư bên trái sân để học chiêu miễn phí.');
-      return;
-    }
-    if (f.learned.includes(skill.id)) return;
+  /** Which four techniques they fight with. Not in the middle of a bout. */
+  private async choose(client: Client, set: unknown[]) {
+    const f = this.fighters.get(client.sessionId);
+    if (!f || this.choosing.has(f.sid)) return;
+    if (this.busy(client.sessionId)) return this.notice(client, 'Đang tỷ thí, đánh xong rồi hãy đổi chiêu.');
+    this.choosing.add(f.sid);
     try {
-      await getDeps().redis.sadd(`martial:skills:${f.userId}`, skill.id);
-      if (!f.learned.includes(skill.id)) f.learned.push(skill.id);
-      this.notice(client, `Đã học ${skill.name}! Dùng phím ${skill.key} để thi triển.`);
+      const wanted = caveArts({ duel: set }).duel;
+      const account = await getDeps().api.cave({
+        userId: f.userId,
+        action: 'arts',
+        requestId: randomUUID(),
+        arts: { duel: wanted },
+      });
+      f.set = caveArts(account.arts).duel;
       this.snapshot();
     } catch {
-      this.notice(client, 'Chưa lưu được chiêu thức. Hãy thử học lại.');
+      this.notice(client, 'Chưa lưu được bộ chiêu. Hãy thử lại.');
+    } finally {
+      this.choosing.delete(f.sid);
     }
   }
   private cast(client: Client, id: string) {
@@ -235,8 +239,7 @@ export class MartialRoom extends BaseRoom {
       !f ||
       !p?.connected ||
       !skill ||
-      !f.learned.includes(skill.id) ||
-      f.energy < skill.energy ||
+      !(skill.id === 'slash' || f.set.includes(skill.id)) ||
       now < (f.cooldowns[skill.id] ?? 0) ||
       this.dashes.has(sid) ||
       this.casts.some((c) => c.sid === sid)
@@ -248,10 +251,26 @@ export class MartialRoom extends BaseRoom {
       this.notice(client, 'Đến mộc nhân bên phải để luyện chiêu, hoặc mời người chơi tỷ thí.');
       return;
     }
-    f.energy -= skill.energy;
     f.cooldowns[skill.id] = now + skill.cooldown;
-    const angle = [Math.PI / 2, Math.PI, 0, -Math.PI / 2][p.dir] ?? 0;
-    const effect: MartialEffect = { skill: skill.id, sid, phase: 'windup', x: p.x, y: p.y, angle };
+    const facing = [Math.PI / 2, Math.PI, 0, -Math.PI / 2][p.dir] ?? 0;
+    // Turned to whoever is meant when it begins; from then on they can step out of its way.
+    const foe = fighting
+      ? this.state.players.get(this.match!.a === sid ? this.match!.b : this.match!.a)
+      : MARTIAL_DUMMY;
+    const goal = foe && skill.range ? martialAim(p, facing, [foe], skill.range) : null;
+    const angle = goal ? Math.atan2(goal.y - p.y, goal.x - p.x) : facing;
+    const effect: MartialEffect = {
+      skill: skill.id,
+      sid,
+      phase: 'windup',
+      x: p.x,
+      y: p.y,
+      angle,
+      duration: skill.tell,
+      ...(skill.id === 'rain'
+        ? { far: goal ? Math.round(Math.hypot(goal.x - p.x, goal.y - p.y)) : RAIN_AHEAD }
+        : {}),
+    };
     if (skill.id === 'guard') {
       f.guardUntil = now + 1000;
       this.broadcast('martial:effect', { ...effect, phase: 'cast' });
@@ -259,7 +278,7 @@ export class MartialRoom extends BaseRoom {
       this.casts.push({
         ...effect,
         sid,
-        at: now + skill.windup,
+        at: now + skill.tell,
         matchId: fighting ? this.match!.id : undefined,
       });
       this.broadcast('martial:effect', effect);
@@ -286,14 +305,14 @@ export class MartialRoom extends BaseRoom {
       return;
     }
     if (c.skill === 'heal') {
-      const amount = Math.min(24, 100 - f.hp);
+      const amount = Math.min(28, 100 - f.hp);
       f.hp += amount;
       this.broadcast('martial:effect', { ...c, phase: 'cast', amount });
       return;
     }
     this.broadcast('martial:effect', { ...c, phase: 'cast' });
     if (!c.matchId) {
-      if (martialHits(c.skill, c, MARTIAL_DUMMY, c.angle))
+      if (martialHits(c.skill, c, MARTIAL_DUMMY, c.angle, c.far))
         this.broadcast('martial:effect', {
           ...c,
           ...MARTIAL_DUMMY,
@@ -305,7 +324,7 @@ export class MartialRoom extends BaseRoom {
     const target = this.match!.a === c.sid ? this.match!.b : this.match!.a;
     const p = this.state.players.get(target),
       other = this.fighters.get(target);
-    if (!p || !other || !martialHits(c.skill, c, p, c.angle)) return;
+    if (!p || !other || !martialHits(c.skill, c, p, c.angle, c.far)) return;
     const damage = martialDamage(f.weapon, c.skill, other.guardUntil > now);
     other.hp = Math.max(0, other.hp - damage);
     this.broadcast('martial:effect', {
@@ -344,7 +363,6 @@ export class MartialRoom extends BaseRoom {
       const f = this.fighters.get(sid);
       if (f) {
         f.hp = 100;
-        f.energy = 100;
         f.guardUntil = 0;
         f.cooldowns = {};
       }
@@ -477,7 +495,6 @@ export class MartialRoom extends BaseRoom {
       }
     }
     for (const f of this.fighters.values()) {
-      f.energy = Math.min(100, f.energy + (12 * Math.min(dt, 100)) / 1000);
       const p = this.state.players.get(f.sid);
       if (!p || !this.busy(f.sid)) continue;
       const d = Math.hypot(p.x - MARTIAL_RING.x, p.y - MARTIAL_RING.y);
@@ -506,7 +523,7 @@ export class MartialRoom extends BaseRoom {
       this.casts.length > 0 ||
       this.invites.length > 0 ||
       Array.from(this.fighters.values()).some(
-        (f) => f.energy < 100 || f.guardUntil > now || Object.values(f.cooldowns).some((t) => (t ?? 0) > now),
+        (f) => f.guardUntil > now || Object.values(f.cooldowns).some((t) => (t ?? 0) > now),
       );
     const snapInterval = hasCombatActivity ? 200 : 2000;
     if (now - this.lastSnapshot >= snapInterval) {

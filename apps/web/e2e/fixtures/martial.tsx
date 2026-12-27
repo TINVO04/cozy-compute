@@ -22,9 +22,8 @@ const state: MartialSnapshot = {
       userId: 'self',
       name: 'Thanh Phong',
       weapon: 'crystal',
-      learned: MARTIAL_SKILLS.map((s) => s.id),
+      set: ['wave', 'spin', 'bolt', 'rain'],
       hp: 84,
-      energy: 72,
       cooldowns: {},
       guardUntil: 0,
     },
@@ -33,9 +32,8 @@ const state: MartialSnapshot = {
       userId: 'other',
       name: 'Minh Nguyệt',
       weapon: 'iron',
-      learned: ['slash'],
+      set: ['wave', 'spin', 'bolt', 'guard'],
       hp: 68,
-      energy: 85,
       cooldowns: {},
       guardUntil: 0,
     },
@@ -73,9 +71,9 @@ class Preview extends Phaser.Scene {
       martialEffect: (id: MartialSkillId = 'wave') => {
         const spec = MARTIAL_SKILLS.find((s) => s.id === id)!;
         self.container.setPosition(410, 355);
-        const e = { skill: id, sid: 'self', x: 410, y: 355, angle: 0 };
-        if (spec.windup) playMartialEffect(this, { ...e, phase: 'windup' });
-        this.time.delayedCall(spec.windup, () => {
+        const e = { skill: id, sid: 'self', x: 410, y: 355, angle: 0, duration: spec.tell };
+        if (spec.tell) playMartialEffect(this, { ...e, phase: 'windup' });
+        this.time.delayedCall(spec.tell, () => {
           if (id === 'wave' || id === 'step') {
             playMartialEffect(this, { ...e, phase: 'dash', endX: 542, endY: 355, duration: 240 });
             this.tweens.add({ targets: self.container, x: 542, duration: 240 });

@@ -50,6 +50,7 @@ class Net {
   private target:
     | { name: 'cave'; ownerId: string }
     | { name: 'martial' }
+    | { name: 'guardian' }
     | { name: 'showroom' }
     | { name: 'town'; from?: string; vehicle?: string }
     | { name: 'apartment'; ownerId: string }
@@ -225,6 +226,7 @@ class Net {
                       target.name === 'bida' ||
                       target.name === 'cybernet' ||
                       target.name === 'martial' ||
+                      target.name === 'guardian' ||
                       target.name === 'showroom'
                     ? await this.client.joinOrCreate(target.name, { token })
                     : target.name === 'ocean'
@@ -285,6 +287,7 @@ class Net {
       if (
         target.name === 'showroom' ||
         target.name === 'martial' ||
+        target.name === 'guardian' ||
         target.name === 'apartment' ||
         target.name === 'horror' ||
         target.name === 'farm' ||
@@ -298,13 +301,17 @@ class Net {
               ? 'Chưa thể vào Gara Bạc Hà'
               : target.name === 'martial'
                 ? 'Chưa thể vào võ đường'
-                : target.name === 'horror'
-                  ? 'Chưa thể vào VietProDev Ca Đêm'
-                  : target.name === 'farm_valley'
-                    ? 'Không thể vào Thung Lũng Hoa'
-                    : target.name === 'farm'
-                      ? 'Không thể vào trang trại'
-                      : 'Không thể vào căn hộ',
+                : target.name === 'guardian'
+                  ? 'Chưa thể vào Điện Thủ Hộ'
+                  : target.name === 'horror'
+                    ? 'Chưa thể vào VietProDev Ca Đêm'
+                    : target.name === 'farm_valley'
+                      ? 'Không thể vào Thung Lũng Hoa'
+                      : target.name === 'cave'
+                        ? 'Không thể vào Hang Ngọc'
+                        : target.name === 'farm'
+                          ? 'Không thể vào trang trại'
+                          : 'Không thể vào căn hộ',
           body: msg,
         });
         ui.setRoom({ kind: 'town', label: 'Thị trấn' });
@@ -335,6 +342,17 @@ class Net {
       useUi.getState().setZone(null);
       useUi.getState().setRoom({ kind: 'martial', label: 'Đại hội Võ thuật' });
       void this.connect({ name: 'martial' });
+    });
+    room.onMessage('cave:guardian', () => {
+      const state = useUi.getState();
+      state.setPanel(null);
+      state.setZone(null);
+      // Seen and fought as any hall of the cave is.
+      state.setRoom({ kind: 'cave', label: 'Điện Thủ Hộ' });
+      void this.connect({ name: 'guardian' });
+    });
+    room.onMessage('guardian:home', () => {
+      if (room.name === 'guardian' && this.room === room) void this.goCave();
     });
     room.onMessage('farm:travel_valley', (m?: { ownerId?: string; label?: string }) => {
       const state = useUi.getState();
@@ -596,13 +614,14 @@ class Net {
     return this.connect({ name: 'town' });
   }
 
-  goCave() {
-    const ownerId = useUi.getState().myUserId;
+  /** To one's own camp, or over to somebody else's. */
+  goCave(host?: string) {
+    const ownerId = host ?? useUi.getState().myUserId;
     if (!ownerId) return;
     useUi.getState().closeNpcDialogue();
     useUi.getState().setZone(null);
     useUi.getState().setPanel(null);
-    useUi.getState().setRoom({ kind: 'cave', label: 'Cửa Hang Ngọc' });
+    useUi.getState().setRoom({ kind: 'cave', label: 'Trạm Cửa Hang Ngọc' });
     return this.connect({ name: 'cave', ownerId });
   }
 
@@ -794,6 +813,11 @@ class Net {
       this.subscriptions.get(fn)?.();
       this.subscriptions.delete(fn);
     };
+  }
+
+  /** What the room calls oneself. */
+  get sessionId(): string | null {
+    return this.room?.sessionId ?? null;
   }
 
   isConnected(): boolean {

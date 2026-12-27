@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, MapPin, Sparkles, Store, X } from 'lucide-react';
 import { renderNpcCanvasPortrait } from '../../art/npc-portraits';
 import { getNpcDefinition, type NpcMood, type NpcQuickAction } from '../../data/npc-registry';
-import { useCave } from '../../game/cave-state';
 import type { Me } from '../../lib/api';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
-import { CaveShop } from './CaveHud';
+import { CaveShop } from './CaveSmith';
 import { FarmFloatingMarketPanel } from './FarmFloatingMarketPanel';
 import { FarmShopPanel } from './FarmShopPanel';
 import { FishingShopPanel } from './FishingShopPanel';
@@ -27,7 +26,6 @@ export function NpcDialogueStage({ me }: { me: Me }) {
   const reducedMotion = useUi((s) => s.reducedMotion);
   const closeNpcDialogue = useUi((s) => s.closeNpcDialogue);
   const advanceNpcDialogue = useUi((s) => s.advanceNpcDialogue);
-  const caveShopTab = useCave((s) => s.shopTab);
 
   const npc = useMemo(() => getNpcDefinition(activeDialogue?.npcId), [activeDialogue?.npcId]);
 
@@ -230,7 +228,7 @@ export function NpcDialogueStage({ me }: { me: Me }) {
       case 'farm-market':
         return <FarmFloatingMarketPanel me={me} embedded onClose={closeNpcDialogue} />;
       case 'cave-shop':
-        return <CaveShop initialTab={caveShopTab} onClose={closeNpcDialogue} />;
+        return <CaveShop />;
       default:
         return null;
     }

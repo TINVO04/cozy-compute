@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAVE_BIOMES,
-  CAVE_BLESSINGS,
   CAVE_BLOCKERS,
   CAVE_CHECKPOINTS,
   CAVE_COMBO,
@@ -36,7 +35,6 @@ import {
   caveSaleValue,
   emptyCaveResources,
   getBienHoaDateKey,
-  rollCaveBlessingChoices,
   unlockedCaveCheckpoints,
   type CaveEnemyKind,
 } from './cave.js';
@@ -292,7 +290,7 @@ describe('cave maps, 6 biomes, roguelite systems and economy', () => {
     expect(CAVE_POTION.maxStack).toBe(10);
   });
 
-  it('enforces checkpoints, roguelite blessings, combo tiers, dodge bounds, and daily lockout', () => {
+  it('enforces checkpoints, combo tiers, dodge bounds, and daily lockout', () => {
     expect(unlockedCaveCheckpoints(0)).toEqual([1]);
     expect(unlockedCaveCheckpoints(3)).toEqual([1, 4]);
     expect(unlockedCaveCheckpoints(9)).toEqual([1, 4, 7, 10]);
@@ -304,14 +302,6 @@ describe('cave maps, 6 biomes, roguelite systems and economy', () => {
     expect(canSelectCaveFloor(5, 3)).toBe(false);
     expect(canSelectCaveFloor(0, 18)).toBe(false);
     expect(canSelectCaveFloor(19, 18)).toBe(false);
-
-    expect(CAVE_BLESSINGS).toHaveLength(6);
-    const choices = rollCaveBlessingChoices(['lifesteal', 'crit_fury'], 42, 3);
-    expect(choices).toHaveLength(3);
-    expect(new Set(choices).size).toBe(3);
-    expect(choices).not.toContain('lifesteal');
-    expect(choices).not.toContain('crit_fury');
-    expect(rollCaveBlessingChoices(['lifesteal', 'crit_fury'], 42, 3)).toEqual(choices);
 
     expect(caveComboTier(0).multiplier).toBe(1);
     expect(caveComboTier(6).multiplier).toBe(1.2);

@@ -20,6 +20,7 @@ interface QuestMetricsRow {
   interior_jobs_today: number;
   farm_care_today: number;
   social_today: number;
+  cave_today: number;
 }
 
 interface StreakRow {
@@ -155,7 +156,10 @@ async function computeQuestProgressMap(
            WHERE user_id = $1
              AND fingerprint LIKE 'vote:%'
              AND created_at >= $2 AND created_at < $3)
-       )::int AS social_today`,
+       )::int AS social_today,
+       (SELECT count(*)::int
+          FROM cave_clears
+         WHERE user_id = $1 AND cleared_at >= $2 AND cleared_at < $3) AS cave_today`,
     [userId, startUtc, endUtc],
   );
   const row = r.rows[0]!;
@@ -166,6 +170,7 @@ async function computeQuestProgressMap(
     dq_interior_2: row.interior_jobs_today,
     dq_farm_care_2: row.farm_care_today,
     dq_social_1: row.social_today,
+    dq_cave_1: row.cave_today,
   };
 }
 

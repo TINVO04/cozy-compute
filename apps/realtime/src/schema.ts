@@ -25,6 +25,9 @@ export class PlayerState extends Schema {
   /** Latest one-shot move, and a counter so the same move twice in a row still shows twice. */
   @type('string') act = '';
   @type('uint8') actSeq = 0;
+  /** The string of a bow: 0 at rest, 1 held back, 2 let go; and how strong that shot is, 0 to 100. */
+  @type('uint8') draw = 0;
+  @type('uint8') charge = 0;
   /**
    * Task 36 — soiled pants ("ra quần"). Stays true until a bath, and cuts the authoritative ground
    * speed to 70% so a client can never fake the debuff away.

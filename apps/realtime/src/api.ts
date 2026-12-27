@@ -1,6 +1,9 @@
 import type {
   Appearance,
+  ArtsChoice,
   CaveAccount,
+  CaveBanking,
+  CaveDrop,
   CaveTransactionAction,
   HorrorCompleteSummary,
   HorrorEndingKind,
@@ -45,8 +48,18 @@ export class ApiClient {
     quantity?: number;
     floor?: number;
     bonusPotion?: boolean;
+    bank?: CaveBanking;
+    lore?: { gems: string[]; foes: string[]; reactions: string[]; cleared?: number; depth?: number };
+    arts?: Partial<ArtsChoice>;
+    weekly?: { week: string; ms: number; weapon: string };
   }) {
-    return this.post<CaveAccount>('/internal/cave', body);
+    return this.post<
+      CaveAccount & { honours?: { title: string; item?: string; fame: number }[]; drops?: CaveDrop[] }
+    >('/internal/cave', body);
+  }
+  /** The party somebody belongs to; nobody when they go alone. */
+  party(userId: string) {
+    return this.post<{ members: { id: string; name: string }[] }>('/internal/party', { userId });
   }
   constructor(
     private readonly baseUrl: string,

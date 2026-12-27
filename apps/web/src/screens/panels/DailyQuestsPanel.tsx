@@ -217,6 +217,7 @@ export function DailyQuestsPanel({ onClose }: { onClose: () => void; me?: Me }) 
       pier: 'Bến Câu Cá Thị Trấn',
       cafe: 'Tiệm Cà Phê Thị Trấn',
       town: 'Thị Trấn Biên Hòa',
+      cave: 'Hang Ngọc',
     };
     guardCaveNavigation(
       () => {
@@ -260,6 +261,15 @@ export function DailyQuestsPanel({ onClose }: { onClose: () => void; me?: Me }) 
               kind: 'info',
               title: '☕ Nhịp sống phố phường',
               body: 'Ghé Tiệm Cà Phê Bean There hoặc Trạm Giao Hàng Siêu Tốc ở phía Tây thị trấn rồi nhấn E!',
+            });
+            return;
+          case 'cave':
+            if (roomKind === 'cave') return;
+            if (roomKind !== 'town') void net.goTown('cave');
+            useUi.getState().toast({
+              kind: 'info',
+              title: '💠 Đường tới Hang Ngọc',
+              body: 'Đi hết con đường lớn về phía Đông thị trấn là tới cửa hang.',
             });
             return;
           case 'town':

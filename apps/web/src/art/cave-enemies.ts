@@ -12,11 +12,13 @@ export const CAVE_ENEMY_KINDS: readonly CaveEnemyKind[] = [
   'mimic',
   'wraith',
   'hound',
+  'nest',
 ] as const;
 
-export type CaveBossVariant = 'amber' | 'frost' | 'magma' | 'void';
+export type CaveBossVariant = 'moss' | 'amber' | 'spore' | 'frost' | 'magma' | 'void';
 
-export type CaveEnemySpriteVariant = CaveEnemyKind | 'boss_amber' | 'boss_frost' | 'boss_magma';
+export type CaveEnemySpriteVariant =
+  CaveEnemyKind | 'boss_moss' | 'boss_amber' | 'boss_spore' | 'boss_frost' | 'boss_magma';
 
 export const CAVE_ENEMY_SPRITE_VARIANTS: readonly CaveEnemySpriteVariant[] = [
   'slime',
@@ -28,6 +30,9 @@ export const CAVE_ENEMY_SPRITE_VARIANTS: readonly CaveEnemySpriteVariant[] = [
   'mimic',
   'wraith',
   'hound',
+  'nest',
+  'boss_moss',
+  'boss_spore',
   'boss_amber',
   'boss_frost',
   'boss_magma',
@@ -97,6 +102,8 @@ export function resolveCaveEnemySpriteVariant(
   kind: CaveEnemyKind,
   bossVariant?: CaveBossVariant,
 ): CaveEnemySpriteVariant {
+  if (bossVariant === 'moss') return 'boss_moss';
+  if (bossVariant === 'spore') return 'boss_spore';
   if (bossVariant === 'amber') return 'boss_amber';
   if (bossVariant === 'frost') return 'boss_frost';
   if (bossVariant === 'magma') return 'boss_magma';
@@ -845,6 +852,116 @@ function drawSlime(g: PixelGrid, pose: FramePose): void {
 // 2. BAT — Shadow Amethyst Bat (3/4 Scalloped Wings, Sculpted Head, Ruby Eyes)
 // ============================================================================
 
+const MOSS_KING_RAMP: ColorRamp = {
+  outline: '#04181c',
+  shadow: '#0a3f47',
+  mid: '#127a72',
+  light: '#2cc79c',
+  spec: '#d5fff1',
+};
+const KING_CROWN_RAMP: ColorRamp = {
+  outline: '#5a3405',
+  shadow: '#b4690e',
+  mid: '#f5b82e',
+  light: '#fde68a',
+  spec: '#ffffff',
+};
+
+/** The great slime of the first deep: a hill of jelly with a crown grown out of it, and its young afloat inside. */
+function drawBossMoss(g: PixelGrid, pose: FramePose): void {
+  const body = new PixelGrid(g.w, g.h);
+  const { state, step } = pose;
+  const [rx, ry, hop] = (
+    {
+      idle: [
+        [19, 16, 0],
+        [20, 15, 0],
+        [19, 16, 0],
+        [18, 17, 0],
+      ],
+      move: [
+        [21, 14, 0],
+        [17, 18, 5],
+        [17, 18, 6],
+        [21, 13, 0],
+      ],
+      windup: [
+        [20, 14, 0],
+        [21, 13, 0],
+        [21, 12, 0],
+        [21, 11, 0],
+      ],
+      attack: [
+        [18, 17, 4],
+        [19, 16, 5],
+        [21, 13, 0],
+        [20, 15, 0],
+      ],
+    } as const
+  )[state][step as 0 | 1 | 2 | 3];
+  const cx = 23;
+  const cy = 51 - ry - hop;
+  shadedEllipse(body, cx, cy, rx, ry, MOSS_KING_RAMP, { lightDx: 1.5, lightDy: -1.2, specular: true });
+  body.ellipse(cx + 1, cy + ry - 4, rx - 6, 2, '#1aa588');
+  // The young it will let go of.
+  for (const [dx, dy, r] of [
+    [-14, 4, 2.8],
+    [-8, 9, 2],
+    [14, 5, 2.6],
+  ] as const) {
+    body.ellipse(cx + dx, cy + dy, r, r, '#0b5a5c');
+    body.ellipse(cx + dx, cy + dy - 0.5, r - 0.9, r - 0.9, '#5eead4');
+    body.set(cx + dx, cy + dy, '#04181c');
+  }
+  // Moss on its shoulders.
+  for (const [dx, dy] of [
+    [-14, -5],
+    [-10, -9],
+    [13, -6],
+    [9, -10],
+  ] as const) {
+    const y = cy + Math.round((dy * ry) / 16);
+    body.ellipse(cx + dx, y, 3, 1.6, '#3f7d2b');
+    body.set(cx + dx - 1, y - 1, '#a3e635');
+    body.set(cx + dx + 1, y, '#84cc16');
+  }
+  const top = cy - ry + 2;
+  const flare = state === 'windup' ? step : 0;
+  body.rect(cx - 9, top - 1, 19, 3, KING_CROWN_RAMP.shadow);
+  body.rect(cx - 9, top - 1, 19, 1, KING_CROWN_RAMP.light);
+  for (const [dx, tall] of [
+    [-8, 6],
+    [-4, 8],
+    [0, 11],
+    [4, 8],
+    [8, 6],
+  ] as const)
+    crystalSpire(
+      body,
+      cx + dx,
+      top,
+      cx + dx * 1.15,
+      top - tall,
+      2,
+      dx % 8 ? KING_CROWN_RAMP : SLIME_CORE_RAMP,
+    );
+  body.rect(cx - 1, top, 3, 1, flare ? '#ffffff' : '#7dd3fc');
+
+  const eyeY = cy - Math.round(ry * 0.25);
+  const hot = state === 'windup' || (state === 'attack' && step <= 1);
+  const mode = state === 'idle' && step === 2 ? 'blink' : hot ? 'flare' : 'angry';
+  drawCreatureEye(body, cx - 5, eyeY, 5, 5, '#04181c', '#0ea5e9', '#fef08a', mode);
+  drawCreatureEye(body, cx + 6, eyeY, 5, 5, '#04181c', '#0ea5e9', '#fef08a', mode);
+  const gape = hot ? 4 : 2;
+  body.rect(cx - 5, eyeY + 7, 15, gape, '#04181c');
+  for (const x of [-4, 0, 4, 8]) body.rect(cx + x, eyeY + 7, 1, Math.max(1, gape - 1), '#ecfeff');
+  body.outline(MOSS_KING_RAMP.outline);
+  blitGrid(g, body);
+  if (state === 'windup') drawWindupTelegraph(g, 41, cy - 4, step, '#5eead4', '#fef08a');
+  else if (state === 'attack' && step === 2)
+    for (const x of [4, 9, 37, 42]) drawSparkCluster(g, x, 49, 1, '#ffffff', '#5eead4');
+}
+
 const BAT_FUR_RAMP: ColorRamp = {
   outline: '#120524',
   shadow: '#381063',
@@ -1522,7 +1639,27 @@ const SERPENT_SPORE_RAMP: ColorRamp = {
   spec: '#f0fdfa',
 };
 
-function drawSerpent(g: PixelGrid, pose: FramePose): void {
+const SPORE_MOTHER_RAMP: ColorRamp = {
+  outline: '#1a0b2e',
+  shadow: '#3b1a63',
+  mid: '#6d3fb0',
+  light: '#b48cf0',
+  spec: '#f3e8ff',
+};
+const SPORE_CAP_RAMP: ColorRamp = {
+  outline: '#4a044e',
+  shadow: '#86198f',
+  mid: '#d946ef',
+  light: '#f5a5fd',
+  spec: '#ffffff',
+};
+
+function drawSerpent(
+  g: PixelGrid,
+  pose: FramePose,
+  scales: ColorRamp = SERPENT_SCALE_RAMP,
+  mother = false,
+): void {
   const body = new PixelGrid(g.w, g.h);
   const { state, step } = pose;
 
@@ -1573,12 +1710,12 @@ function drawSerpent(g: PixelGrid, pose: FramePose): void {
     tongueOut = step === 2;
   }
 
-  shadedEllipse(body, baseX, 46, 12, 4.5, SERPENT_SCALE_RAMP, { lightDx: 1, lightDy: -1, selout: true });
-  thickLine(body, baseX - 10, 46, Math.max(3, baseX - 14), 42, 1, SERPENT_SCALE_RAMP.mid);
-  body.set(Math.max(3, baseX - 14), 41, SERPENT_SCALE_RAMP.light);
-  body.rect(baseX - 4, 45, 9, 2, '#a7f3d0');
-  body.set(baseX - 1, 45, '#059669');
-  body.set(baseX + 3, 45, '#059669');
+  shadedEllipse(body, baseX, 46, 12, 4.5, scales, { lightDx: 1, lightDy: -1, selout: true });
+  thickLine(body, baseX - 10, 46, Math.max(3, baseX - 14), 42, 1, scales.mid);
+  body.set(Math.max(3, baseX - 14), 41, scales.light);
+  body.rect(baseX - 4, 45, 9, 2, scales.spec);
+  body.set(baseX - 1, 45, scales.mid);
+  body.set(baseX + 3, 45, scales.mid);
 
   const spinePts: [number, number][] = [
     [baseX + 2, 43],
@@ -1590,14 +1727,14 @@ function drawSerpent(g: PixelGrid, pose: FramePose): void {
   for (let i = 0; i < spinePts.length - 1; i++) {
     const [x1, y1] = spinePts[i]!;
     const [x2, y2] = spinePts[i + 1]!;
-    thickLine(body, x1, y1, x2, y2, 4, SERPENT_SCALE_RAMP.shadow);
-    thickLine(body, x1 + 1, y1 - 1, x2 + 1, y2 - 1, 3, SERPENT_SCALE_RAMP.mid);
-    thickLine(body, x1 + 2, y1 - 1, x2 + 2, y2 - 1, 1, '#a7f3d0');
+    thickLine(body, x1, y1, x2, y2, 4, scales.shadow);
+    thickLine(body, x1 + 1, y1 - 1, x2 + 1, y2 - 1, 3, scales.mid);
+    thickLine(body, x1 + 2, y1 - 1, x2 + 2, y2 - 1, 1, scales.spec);
   }
 
   const hoodCx = headX - 5;
   const hoodCy = headY + 4;
-  shadedEllipse(body, hoodCx, hoodCy, hoodW, 8, SERPENT_SCALE_RAMP, {
+  shadedEllipse(body, hoodCx, hoodCy, hoodW, 8, scales, {
     lightDx: 1,
     lightDy: -1,
     selout: true,
@@ -1614,18 +1751,18 @@ function drawSerpent(g: PixelGrid, pose: FramePose): void {
   body.line(hoodCx - 7, hoodCy + 3, hoodCx - 1, hoodCy + 6, '#38bdf8');
   body.line(hoodCx - 1, hoodCy + 6, hoodCx + 4, hoodCy + 4, '#67e8f9');
 
-  shadedEllipse(body, headX, headY - 2, 6, 4, SERPENT_SCALE_RAMP, {
+  shadedEllipse(body, headX, headY - 2, 6, 4, scales, {
     lightDx: 1,
     lightDy: -1,
     specular: true,
     selout: true,
   });
-  body.rect(headX + 2, headY - 3, 5, 3, SERPENT_SCALE_RAMP.light);
-  body.rect(headX - 3, headY - 6, 5, 2, SERPENT_SCALE_RAMP.spec);
+  body.rect(headX + 2, headY - 3, 5, 3, scales.light);
+  body.rect(headX - 3, headY - 6, 5, 2, scales.spec);
 
   if (jawOpen > 0) {
     body.rect(headX + 1, headY, 6, jawOpen + 1, '#4c0519');
-    body.line(headX + 1, headY + jawOpen + 1, headX + 6, headY + jawOpen + 1, SERPENT_SCALE_RAMP.mid);
+    body.line(headX + 1, headY + jawOpen + 1, headX + 6, headY + jawOpen + 1, scales.mid);
     body.rect(headX + 5, headY, 1, 2, '#ffffff');
     body.rect(headX + 3, headY, 1, 2, '#ffffff');
     body.set(headX + 5, headY + 2, '#bef264');
@@ -1650,7 +1787,23 @@ function drawSerpent(g: PixelGrid, pose: FramePose): void {
           : 'angry';
   drawCreatureEye(body, headX + 1, headY - 4, 3, 3, '#041a15', '#facc15', '#ffffff', eyeMode);
 
-  body.outline(SERPENT_SCALE_RAMP.outline);
+  // The mother of them all wears the wood she lives in: a cap for a crown, and young ones along her coils.
+  if (mother) {
+    const toadstool = (x: number, y: number, r: number) => {
+      body.rect(x - 1, y, 3, Math.max(2, Math.round(r * 0.7)), '#e9d5ff');
+      shadedEllipse(body, x, y - 1, r, r * 0.6, SPORE_CAP_RAMP, { lightDx: -1, lightDy: -1, specular: true });
+      body.set(x - Math.round(r * 0.4), y - 2, '#fef9c3');
+      body.set(x + Math.round(r * 0.4), y - 1, '#fef9c3');
+    };
+    toadstool(headX - 1, headY - 8, 8);
+    body.rect(headX - 5, headY - 11, 2, 2, '#fef9c3');
+    body.rect(headX + 1, headY - 10, 2, 2, '#fef9c3');
+    toadstool(baseX - 8, 42, 4);
+    toadstool(baseX + 9, 43, 3);
+    toadstool(midX - 4, 34, 3);
+  }
+
+  body.outline(scales.outline);
   blitGrid(g, body);
 
   if (state === 'windup') {
@@ -3030,11 +3183,53 @@ function drawColossus(g: PixelGrid, pose: FramePose): void {
  * - Frames 8–11: `windup` (escalating telegraph anticipation + energy charge)
  * - Frames 12–15:`attack` (lunge release, impact slash/beam smear, recovery)
  */
+const NEST_RAMP: ColorRamp = {
+  outline: '#1c0d18',
+  shadow: '#3a1f36',
+  mid: '#5e3350',
+  light: '#8a5270',
+  spec: '#e9c7dc',
+};
+
+/** A mound of roots and slime with something stirring in it. It stands still and only breathes. */
+function drawNest(g: PixelGrid, pose: FramePose): void {
+  const swell = [0, 1, 1, 0][pose.step]!;
+  shadedEllipse(g, 24, 43 - swell, 19, 9 + swell, NEST_RAMP);
+  shadedEllipse(g, 24, 37 - swell, 14, 9, NEST_RAMP);
+  for (const [x, y] of [
+    [8, 46],
+    [38, 46],
+    [13, 40],
+    [33, 40],
+  ] as const) {
+    g.rect(x, y, 3, 5, NEST_RAMP.shadow);
+    g.rect(x, y, 1, 4, NEST_RAMP.light);
+  }
+  // The eggs glow by turns.
+  for (const [i, [x, y]] of (
+    [
+      [17, 36],
+      [25, 33],
+      [31, 38],
+      [23, 42],
+    ] as const
+  ).entries()) {
+    const hot = i === pose.step;
+    g.rect(x - 2, y - 2, 5, 6, '#2a1420');
+    g.rect(x - 1, y - 3, 3, 8, '#2a1420');
+    g.rect(x - 1, y - 2, 3, 6, hot ? '#fde68a' : '#c084fc');
+    g.rect(x - 1, y - 2, 1, 2, '#ffffff');
+  }
+}
+
 export function caveEnemyFrameGrid(variant: CaveEnemySpriteVariant, frame: number): PixelGrid {
   const pose = decodeFrame(frame);
   const g = new PixelGrid(CAVE_ENEMY_LOGICAL_W, CAVE_ENEMY_LOGICAL_H);
 
   switch (variant) {
+    case 'nest':
+      drawNest(g, pose);
+      break;
     case 'slime':
       drawSlime(g, pose);
       break;
@@ -3058,6 +3253,12 @@ export function caveEnemyFrameGrid(variant: CaveEnemySpriteVariant, frame: numbe
       break;
     case 'golem':
       drawGolem(g, pose);
+      break;
+    case 'boss_moss':
+      drawBossMoss(g, pose);
+      break;
+    case 'boss_spore':
+      drawSerpent(g, pose, SPORE_MOTHER_RAMP, true);
       break;
     case 'boss_amber':
       drawBossAmber(g, pose);
@@ -3149,6 +3350,22 @@ export function paintEliteBadge(): HTMLCanvasElement {
   return g.toCanvas(2);
 }
 
+/** The thief's hat in the days around Christmas. */
+export function paintSantaHat(): HTMLCanvasElement {
+  const g = new PixelGrid(24, 17);
+  // The tip has fallen over to one side.
+  for (let y = 0; y < 9; y++)
+    g.rect(7 - Math.floor(y / 3) + (y < 3 ? 4 : 0), 3 + y, 8 + y - (y < 3 ? 2 : 0), 1, '#c81e2b');
+  g.rect(14, 3, 5, 3, '#a81522');
+  g.rect(8, 6, 3, 5, '#e2434e');
+  g.rect(4, 12, 17, 4, '#e8edf2');
+  g.rect(5, 12, 15, 2, '#ffffff');
+  g.ellipse(20, 6, 2.4, 2.4, '#ffffff');
+  g.set(21, 7, '#cfd8e2');
+  g.outline('#3a0b10');
+  return g.toCanvas(2);
+}
+
 function registerCaveEnemyAnimations(
   scene: Phaser.Scene,
   variant: CaveEnemySpriteVariant,
@@ -3214,6 +3431,10 @@ export function ensureCaveEnemyBadges(scene: Phaser.Scene): void {
     const tex = scene.textures.addCanvas('cave:badge:boss_crown', paintBossCrownBadge());
     tex?.setFilter(nearest);
   }
+  if (!scene.textures.exists('cave:badge:santa_hat')) {
+    const tex = scene.textures.addCanvas('cave:badge:santa_hat', paintSantaHat());
+    tex?.setFilter(nearest);
+  }
   if (!scene.textures.exists('cave:badge:elite_star')) {
     const tex = scene.textures.addCanvas('cave:badge:elite_star', paintEliteBadge());
     tex?.setFilter(nearest);
@@ -3238,6 +3459,7 @@ export function ensureCaveEnemyTextures(scene: Phaser.Scene): void {
 // ============================================================================
 
 export const CAVE_ENEMY_SCALE: Record<CaveEnemySpriteVariant, number> = {
+  nest: 1.15,
   slime: 0.9,
   bat: 0.82,
   scorpion: 0.92,
@@ -3247,12 +3469,15 @@ export const CAVE_ENEMY_SCALE: Record<CaveEnemySpriteVariant, number> = {
   mimic: 0.94,
   wraith: 1.02,
   hound: 0.96,
+  boss_moss: 1.5,
+  boss_spore: 1.62,
   boss_amber: 1.56,
   boss_frost: 1.58,
   boss_magma: 1.62,
 } as const;
 
 export const CAVE_ENEMY_SHADOW: Record<CaveEnemySpriteVariant, { readonly w: number; readonly h: number }> = {
+  nest: { w: 58, h: 16 },
   slime: { w: 44, h: 12 },
   bat: { w: 34, h: 10 },
   scorpion: { w: 44, h: 12 },
@@ -3262,6 +3487,8 @@ export const CAVE_ENEMY_SHADOW: Record<CaveEnemySpriteVariant, { readonly w: num
   mimic: { w: 44, h: 12 },
   wraith: { w: 44, h: 12 },
   hound: { w: 48, h: 13 },
+  boss_moss: { w: 56, h: 16 },
+  boss_spore: { w: 50, h: 14 },
   boss_amber: { w: 52, h: 15 },
   boss_frost: { w: 50, h: 14 },
   boss_magma: { w: 54, h: 15 },
@@ -3307,6 +3534,8 @@ type EnemyVisualDescriptor = Pick<CaveEnemy, 'kind' | 'isBoss' | 'isElite'> & {
 export function enemyScaleFor(enemy: EnemyVisualDescriptor): number {
   const base = CAVE_ENEMY_SCALE[enemy.kind] ?? 0.9;
   if (enemy.isBoss) {
+    if (enemy.bossVariant === 'moss') return CAVE_ENEMY_SCALE.boss_moss;
+    if (enemy.bossVariant === 'spore') return CAVE_ENEMY_SCALE.boss_spore;
     if (enemy.bossVariant === 'amber') return CAVE_ENEMY_SCALE.boss_amber;
     if (enemy.bossVariant === 'frost') return CAVE_ENEMY_SCALE.boss_frost;
     if (enemy.bossVariant === 'magma') return CAVE_ENEMY_SCALE.boss_magma;
@@ -3325,7 +3554,10 @@ export function enemyHpOffsetY(enemy: EnemyVisualDescriptor): number {
   const baseH =
     variant === 'colossus'
       ? 92
-      : variant === 'boss_amber' || variant === 'boss_frost' || variant === 'boss_magma'
+      : variant === 'boss_spore' ||
+          variant === 'boss_amber' ||
+          variant === 'boss_frost' ||
+          variant === 'boss_magma'
         ? 90
         : variant === 'golem'
           ? 86

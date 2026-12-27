@@ -1,7 +1,15 @@
 import { VehicleControls } from './panels/VehicleControls';
 import { ShowroomHud } from './panels/ShowroomHud';
 import { ResidentPanel } from './panels/ResidentPanel';
-import { FISH, FISHING_RODS, OCEAN_ZONES, PILE_FREE_PLACES, ZONES, type ZoneId } from '@cozy/game-data';
+import {
+  FISH,
+  FISHING_RODS,
+  OCEAN_ZONES,
+  PILE_FREE_PLACES,
+  weaponFamily,
+  ZONES,
+  type ZoneId,
+} from '@cozy/game-data';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -29,6 +37,7 @@ import {
   Sparkles,
   Star,
   Sword,
+  Music,
   Volume2,
   VolumeX,
   WifiOff,
@@ -39,7 +48,7 @@ import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef
 import { useNavigate } from 'react-router';
 import { MartialHud } from './panels/MartialHud';
 import { GameCanvas } from '../game/GameCanvas';
-import { useCave } from '../game/cave-state';
+import { leavingCosts, useCave } from '../game/cave-state';
 import { net } from '../game/net';
 import {
   activeWorldScene,
@@ -229,7 +238,7 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
         document.getElementById('chat-input')?.focus();
       }
       if (e.code === 'KeyF' || e.key === 'f' || e.key === 'F') {
-        if (room.kind === 'cave' || room.kind === 'martial' || activity === 'fishing') return;
+        if (['cave', 'martial'].includes(room.kind) || activity === 'fishing') return;
         e.preventDefault();
         void stashHeldItem();
         return;
@@ -334,18 +343,20 @@ export function GameScreen({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
             <BackpackPanel me={me} initialTab="profile" onClose={closePanel} />
           ) : null}
           {!isHorror &&
-          (['resident', 'farm-care', 'kitchen', 'aquarium'] as const).some((p) => p === panel) ? (
+          (['resident', 'party', 'farm-care', 'kitchen', 'aquarium'] as const).some((p) => p === panel) ? (
             <ResidentPanel
               key={panel}
               me={me}
               initialTab={
-                panel === 'farm-care'
-                  ? 'farm'
-                  : panel === 'kitchen'
-                    ? 'kitchen'
-                    : panel === 'aquarium'
-                      ? 'aquarium'
-                      : 'quests'
+                panel === 'party'
+                  ? 'community'
+                  : panel === 'farm-care'
+                    ? 'farm'
+                    : panel === 'kitchen'
+                      ? 'kitchen'
+                      : panel === 'aquarium'
+                        ? 'aquarium'
+                        : 'quests'
               }
               onClose={closePanel}
             />
@@ -408,6 +419,7 @@ function TopBar({
   const setPanel = useUi((s) => s.setPanel);
   const room = useUi((s) => s.room);
   const muted = useUi((s) => s.muted);
+  const music = useUi((s) => s.music);
   const setMuted = useUi((s) => s.setMuted);
   const graphicsQuality = useUi((s) => s.graphicsQuality);
   const setGraphicsQuality = useUi((s) => s.setGraphicsQuality);
@@ -682,6 +694,14 @@ function TopBar({
             <button
               role="menuitem"
               className="menu-item"
+              disabled={muted}
+              onClick={() => useUi.getState().setMusic(!music)}
+            >
+              <Music size={16} /> Nhạc trong hang: {music && !muted ? 'Bật' : 'Tắt'}
+            </button>
+            <button
+              role="menuitem"
+              className="menu-item"
               onClick={() =>
                 setGraphicsQuality(
                   graphicsQuality === 'auto'
@@ -691,7 +711,7 @@ function TopBar({
                       : 'auto',
                 )
               }
-              title="Tự động tối ưu hiệu ứng khi đông người chơi, hoặc chọn Siêu mượt cho máy cấu hình thấp"
+              title="Tự động tăng nét nhân vật khi phóng to. Chọn Cao để thấy rõ hơn từ xa, hoặc Siêu mượt để giảm tải."
             >
               <Gauge size={16} /> Đồ họa:{' '}
               {graphicsQuality === 'auto'
@@ -735,11 +755,7 @@ function TopBar({
       {confirmLeaveCave ? (
         <ConfirmDialog
           title="Rời Hang Ngọc về Thị trấn?"
-          body={
-            caveFloor > 0
-              ? `Bạn đang ở Tầng ${caveFloor}. Rời hang lúc này sẽ hủy Cổ Ngữ Chúc Phúc và tiến độ giao tranh của tầng hiện tại. Khoáng sản và Xu đã nhặt vẫn được giữ nguyên an toàn.`
-              : 'Bạn có chắc muốn rời Cửa Hang Ngọc quay về Thị trấn Biên Hòa không?'
-          }
+          body={leavingCosts(useCave.getState().snapshot)}
           confirmLabel="Về Thị trấn"
           danger={caveFloor > 0}
           guardDelayMs={350}
@@ -782,7 +798,7 @@ const FpsBadge = memo(function FpsBadge() {
 });
 
 const ZONE_ACTIONS: Partial<Record<ZoneId, { cta: string; hint: string }>> = {
-  martial: { cta: 'Vào Đại hội Võ thuật', hint: 'Học chiêu, luyện kiếm và tỷ thí cùng người chơi' },
+  martial: { cta: 'Vào Đại hội Võ thuật', hint: 'Chọn bốn chiêu, luyện kiếm và tỷ thí cùng người chơi' },
   pier: {
     cta: 'Lên thuyền / Thả cần',
     hint: 'Bến nhỏ có cá thường, lâu lâu gặp cá mạnh · Đi thuyền ra sông để câu cá hiếm',
@@ -824,7 +840,7 @@ const ZONE_ACTIONS: Partial<Record<ZoneId, { cta: string; hint: string }>> = {
   },
   abyssal_trench: {
     cta: 'Săn Thủy Quái Sông Sâu',
-    hint: 'Hạ lưu sâu: cá quý và thần ngư · Cần Tàu Viễn Dương Hoàng Kim',
+    hint: 'Hạ lưu sâu: cá quý và thần ngư · Cần thuyền vào được Rãnh Biển Sâu',
   },
   return_channel: {
     cta: 'Về bến Biên Hòa',
@@ -876,6 +892,7 @@ function WorldHud({
   const setActivity = useUi((s) => s.setActivity);
   const combat = useUi((s) => s.combat);
   const setCombat = useUi((s) => s.setCombat);
+  const bow = weaponFamily(me.appearance.sword) === 'bow';
   const [emotes, setEmotes] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const emotesRef = useRef<HTMLDivElement>(null);
@@ -1230,7 +1247,11 @@ function WorldHud({
           className="hud-tool"
           aria-pressed={combat}
           aria-label={combat ? 'Thôi thủ thế (X)' : 'Thủ thế (X)'}
-          title={(combat ? 'Thôi thủ thế' : 'Thủ thế') + ' (X)' + ' · J hoặc chuột trái: đánh · K: đòn mạnh'}
+          title={
+            (combat ? 'Thôi thủ thế' : 'Thủ thế') +
+            ' (X)' +
+            ` · J hoặc chuột trái: ${bow ? 'bắn, giữ để kéo căng' : 'đánh'} · K: đòn mạnh`
+          }
           style={combat ? { borderColor: '#f59e0b', background: 'rgba(245, 158, 11, 0.22)' } : undefined}
           onClick={() => setCombat(!combat)}
         >
@@ -1351,7 +1372,7 @@ function WorldHud({
               [['W', 'A', 'S', 'D'], 'di chuyển'],
               [['E'], eActionLabel],
               ...(room.kind === 'town' ? [[['V'], 'xe']] : []),
-              ...(room.kind === 'ocean' ? [] : [[['J'], 'đánh']]),
+              ...(room.kind === 'ocean' ? [] : [[['J'], bow ? 'bắn (giữ để kéo căng)' : 'đánh']]),
               [['F'], 'cất đồ'],
               [['B'], 'balo'],
               [['Enter'], 'trò chuyện'],

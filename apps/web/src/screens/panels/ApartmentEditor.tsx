@@ -344,7 +344,7 @@ export function ApartmentEditor() {
   if (!editing) {
     return (
       <>
-        <div className="hud-bottom" style={{ flexDirection: 'row' }}>
+        <div className="hud-bottom home-bar" style={{ flexDirection: 'row' }}>
           <Button variant="primary" onClick={() => setEditing(true)}>
             <Hammer size={16} /> Trang trí
           </Button>
@@ -352,7 +352,7 @@ export function ApartmentEditor() {
             <BookOpen size={16} /> Lưu bút
           </Button>
           <Button
-            variant={partyMode === 'none' ? 'ghost' : 'primary'}
+            variant={partyMode === 'none' ? 'secondary' : 'primary'}
             onClick={cyclePartyMode}
             title="Chuyển chế độ Tiệc 20 Người cho khách đang ghé thăm"
           >

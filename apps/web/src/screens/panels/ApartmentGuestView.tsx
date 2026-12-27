@@ -88,7 +88,7 @@ export function ApartmentGuestView({ ownerId }: { ownerId: string }) {
     );
   return (
     <>
-      <div className="hud-bottom">
+      <div className="hud-bottom home-bar">
         <div className="apt-guest-hud">
           <Button size="sm" onClick={() => useUi.getState().setPanel('aquarium')}>
             Bể cá & kỷ niệm

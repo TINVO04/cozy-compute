@@ -7,7 +7,7 @@ import {
   type FishSpecies,
   type RodConfig,
 } from './activities.js';
-import { normalizeBoatId } from './items.js';
+import { BOATS, normalizeBoatId } from './items.js';
 import {
   MAP_HEIGHT,
   MAP_WIDTH,
@@ -26,13 +26,18 @@ export const FISHING_APPROACH_MS = 2200;
 export const DEFAULT_QUICK_CAST_DISTANCE_PX = 52;
 export const MIN_POWER_CAST_DISTANCE_PX = 44;
 
+export function hasLongHull(boatId?: string | null): boolean {
+  const id = normalizeBoatId(boatId);
+  return id !== null && BOATS[id]?.longHull === true;
+}
+
 /** Minimum horizontal cast clearance in OceanScene so bobber & fishing line always clear the boat bow. */
 export function boatCastClearancePx(boatId?: string | null): {
   minDistPx: number;
   quickDistPx: number;
   maxRangeBonusPx: number;
 } {
-  if (normalizeBoatId(boatId) === 'boat_trawler') {
+  if (hasLongHull(boatId)) {
     return { minDistPx: 148, quickDistPx: 158, maxRangeBonusPx: 80 };
   }
   return { minDistPx: 108, quickDistPx: 118, maxRangeBonusPx: 42 };

@@ -5,7 +5,6 @@ import {
   clampPoopUrge,
   poopStateFor,
   type FishShadowTier,
-  type MartialSkillId,
   type PoopState,
   type ShadowTierInfo,
   type ZoneId,
@@ -20,12 +19,11 @@ import {
 import { create } from 'zustand';
 import { localStore, STORAGE_KEYS } from './storage';
 import {
-  DEFAULT_SKILL_KEYBINDS,
-  QWERASD_SKILL_KEYBINDS,
-  loadSkillKeybinds,
+  loadSkillKeys,
   rebindSkillKey,
-  saveSkillKeybinds,
-  type SkillKeybindMap,
+  saveSkillKeys,
+  SKILL_KEY_PRESETS,
+  type SkillKeys,
 } from './skill-keybinds';
 import {
   type AdminWeatherOverride,
@@ -36,7 +34,9 @@ import {
 
 export type Panel =
   | 'cave-shop'
+  | 'cave-gate'
   | 'resident'
+  | 'party'
   | 'farm-care'
   | 'kitchen'
   | 'aquarium'
@@ -172,6 +172,9 @@ interface UiState {
   editingApartment: boolean;
   reducedMotion: boolean;
   muted: boolean;
+  /** Music, where there is some. Without sound there is none either. */
+  music: boolean;
+  setMusic: (music: boolean) => void;
   graphicsQuality: GraphicsQuality;
   setGraphicsQuality: (q: GraphicsQuality) => void;
   showFps: boolean;
@@ -266,9 +269,10 @@ interface UiState {
   triggerWindGust: () => void;
   shadowTierConfig: Record<FishShadowTier, ShadowTierInfo> | null;
   setShadowTierConfig: (cfg: Record<FishShadowTier, ShadowTierInfo> | null) => void;
-  skillKeybinds: SkillKeybindMap;
-  setSkillKeybind: (skillId: MartialSkillId, key: string) => void;
-  applySkillKeybindPreset: (preset: 'default' | 'qwerasd') => void;
+  /** The keys of the four techniques one takes along, by their place. */
+  skillKeybinds: SkillKeys;
+  setSkillKeybind: (slot: number, key: string) => void;
+  applySkillKeybindPreset: (preset: keyof typeof SKILL_KEY_PRESETS) => void;
   /** Number of currently mounted modal backdrops — avoids 60 FPS document.querySelector('.backdrop')! */
   openModalCount: number;
   incModalCount: () => void;
@@ -417,17 +421,17 @@ export const useUi = create<UiState>((set, get) => ({
     }),
   shadowTierConfig: null,
   setShadowTierConfig: (shadowTierConfig) => set({ shadowTierConfig }),
-  skillKeybinds: loadSkillKeybinds(),
-  setSkillKeybind: (skillId, key) =>
+  skillKeybinds: loadSkillKeys(),
+  setSkillKeybind: (slot, key) =>
     set((s) => {
-      const next = rebindSkillKey(s.skillKeybinds, skillId, key);
-      if (next !== s.skillKeybinds) saveSkillKeybinds(next);
+      const next = rebindSkillKey(s.skillKeybinds, slot, key);
+      if (next !== s.skillKeybinds) saveSkillKeys(next);
       return { skillKeybinds: next };
     }),
   applySkillKeybindPreset: (preset) =>
     set(() => {
-      const next = preset === 'qwerasd' ? { ...QWERASD_SKILL_KEYBINDS } : { ...DEFAULT_SKILL_KEYBINDS };
-      saveSkillKeybinds(next);
+      const next = SKILL_KEY_PRESETS[preset];
+      saveSkillKeys(next);
       return { skillKeybinds: next };
     }),
   openModalCount: 0,
@@ -480,6 +484,11 @@ export const useUi = create<UiState>((set, get) => ({
   weatherOverride: null,
   reducedMotion: readInitialReducedMotion(),
   muted: localStore.get(STORAGE_KEYS.MUTED) === '1',
+  music: localStore.get(STORAGE_KEYS.NO_MUSIC) !== '1',
+  setMusic: (music) => {
+    localStore.set(STORAGE_KEYS.NO_MUSIC, music ? '0' : '1');
+    set({ music });
+  },
   graphicsQuality: initialGraphicsQuality,
   setGraphicsQuality: (graphicsQuality) => {
     syncDocumentQuality(graphicsQuality);

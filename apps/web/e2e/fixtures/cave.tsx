@@ -8,14 +8,17 @@ import {
   caveFloor,
   caveFloorChest,
   caveFloorLayout,
+  gemDef,
+  gemText,
   type CaveAccount,
-  type CaveBlessingId,
   type CaveDifficultyTier,
   type CaveEffect,
   type CaveEnemy,
   type CaveHazard,
   type CaveProjectile,
   type CaveSnapshot,
+  type CaveSummary,
+  type CaveTripView,
   type MartialEffect,
 } from '@cozy/game-data';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -23,7 +26,7 @@ import Phaser from 'phaser';
 import { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CaveScene } from '../../src/game/cave-scene';
-import { useCave } from '../../src/game/cave-state';
+import { openCamp, useCave, type CaveShopTab } from '../../src/game/cave-state';
 import { net } from '../../src/game/net';
 import type { Me } from '../../src/lib/api';
 import { qk } from '../../src/lib/queries';
@@ -39,7 +42,9 @@ export type CaveScenarioName =
   | 'boss-18'
   | 'frost-boss-10'
   | 'amber-boss-5'
-  | 'blessing-modal'
+  | 'gem-modal'
+  | 'lift-modal'
+  | 'summary'
   | 'forge-modal'
   | 'map-modal';
 
@@ -58,7 +63,11 @@ interface CaveFixtureApi {
   showEffect: (effect: CaveEffect) => void;
   showMartial: (effect: MartialEffect) => void;
   emitTrade: (result: { ok: boolean; message?: string }) => void;
-  openShop: (tab?: 'forge' | 'map') => void;
+  /** Whatever else the room may say, and a snapshot that differs in only these things. */
+  emit: (type: string, data: unknown) => void;
+  patch: (over: Partial<CaveSnapshot>) => void;
+  snapshot: () => CaveSnapshot | null;
+  openShop: (tab?: CaveShopTab) => void;
   closePanel: () => void;
   getState: () => {
     floor: number | null;
@@ -152,9 +161,59 @@ function baseAccount(overrides?: Partial<CaveAccount>): CaveAccount {
     coin: 4250,
     potions: 4,
     highestFloor: 17,
+    essence: 12,
+    temper: { ancient: 2 },
     ...overrides,
   };
 }
+
+/** The expedition a floor of the cave belongs to, half way down the region. */
+function buildTrip(floor: number, done: boolean, over?: Partial<CaveTripView>): CaveTripView {
+  const boss = floor % 3 === 0;
+  return {
+    region: Math.ceil(floor / 3),
+    room: boss ? 5 : 2,
+    kind: boss ? 'boss' : 'hunt',
+    ...(boss ? {} : { goal: 'waves' as const }),
+    layoutFloor: floor,
+    task: { text: done ? 'Chọn một cửa để đi tiếp' : 'Hạ hết quái', done, now: 1, of: 3 },
+    doors: done
+      ? [
+          { id: 'a', kind: 'elite', x: 1130, y: 330 },
+          { id: 'b', kind: 'rest', x: 1130, y: 500 },
+        ]
+      : [],
+    gems: [
+      { id: 'thirst', level: 2 },
+      { id: 'wind', level: 1 },
+      { id: 'skin', level: 1 },
+    ],
+    resonant: [],
+    bag: { resources: { stone: 9, iron: 5, crystal: 3, obsidian: 0, void_shard: 0 }, essence: 4 },
+    carry: 0,
+    things: [],
+    tide: null,
+    offer: null,
+    core: null,
+    shield: 0,
+    surging: false,
+    burstCost: 100,
+    ...over,
+  };
+}
+
+const SUMMARY: CaveSummary = {
+  end: 'fall',
+  region: 3,
+  rooms: 4,
+  kept: { resources: { stone: 5, iron: 3, crystal: 2, obsidian: 1, void_shard: 0 }, essence: 3 },
+  lost: { resources: { stone: 4, iron: 2, crystal: 1, obsidian: 0, void_shard: 0 }, essence: 2 },
+  gems: [
+    { id: 'thirst', level: 2 },
+    { id: 'skin', level: 1 },
+  ],
+  best: 486,
+};
 
 function buildFloorSnapshot(
   floor: number,
@@ -165,8 +224,7 @@ function buildFloorSnapshot(
     account?: Partial<CaveAccount>;
     enemies?: CaveEnemy[];
     cleared?: boolean;
-    activeBlessings?: CaveBlessingId[];
-    shrineChoices?: CaveBlessingId[] | null;
+    trip?: Partial<CaveTripView>;
     comboCount?: number;
     comboMult?: number;
     comboLabel?: string;
@@ -177,7 +235,7 @@ function buildFloorSnapshot(
     guardRemainingMs?: number;
     chestUnlocked?: boolean;
     chestOpened?: boolean;
-    clearedFloorsToday?: number[];
+    haul?: number[];
     hazards?: CaveHazard[];
     projectiles?: CaveProjectile[];
     difficultyTier?: CaveDifficultyTier;
@@ -205,14 +263,12 @@ function buildFloorSnapshot(
     enemies,
     ores: generated.ores,
     cleared,
-    clearedToday: false,
     dailyDateKey: '2026-12-05',
-    clearedFloorsToday: opts?.clearedFloorsToday ?? [1, 2, 3, 4, 5, 7, 10],
+    trip: safeFloor > 0 ? buildTrip(safeFloor, cleared, opts?.trip) : null,
+    haul: opts?.haul ?? [1, 0.53, 0, 0, 0, 0],
     biome: layout.biome,
     layout,
     chest,
-    shrineChoices: opts?.shrineChoices ?? null,
-    activeBlessings: opts?.activeBlessings ?? [],
     combo: {
       count: opts?.comboCount ?? 0,
       multiplier: opts?.comboMult ?? 1,
@@ -228,7 +284,9 @@ function buildFloorSnapshot(
     boss: caveActiveBoss(safeFloor, enemies),
     combat: {
       now,
-      learned: ['slash', 'wave', 'spin', 'guard', 'bolt', 'rain', 'step', 'heal'],
+      set: ['wave', 'spin', 'guard', 'rain'],
+      form: { spin: 'a' },
+      haste: 1,
       energy: opts?.energy ?? 76,
       cooldowns: {
         guard: now + 2800,
@@ -257,7 +315,7 @@ function applySnapshot(
   gameInstance: Phaser.Game | null,
   snapshot: CaveSnapshot,
   prompt: string,
-  panel: 'cave-shop' | null = null,
+  panel: 'cave-shop' | 'cave-gate' | null = null,
 ) {
   useUi.setState({
     connection: 'online',
@@ -326,7 +384,6 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
       maxHp: 130,
       account: { weapon: 'crystal', coin: 2680, potions: 3, highestFloor: 12 },
       enemies,
-      activeBlessings: ['lifesteal', 'swift_dodge', 'quartz_armor'],
       comboCount: 11,
       comboMult: 1.35,
       comboLabel: 'Cuồng Phong!',
@@ -378,7 +435,6 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
       maxHp: 100,
       account: { weapon: 'iron', coin: 1450, potions: 3, highestFloor: 6 },
       enemies,
-      activeBlessings: ['swift_dodge'],
       comboCount: 6,
       comboMult: 1.2,
       comboLabel: 'Sắc Bén!',
@@ -477,7 +533,6 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
       account: { weapon: 'ancient', coin: 6180, potions: 4, highestFloor: 12 },
       enemies,
       projectiles,
-      activeBlessings: ['lifesteal', 'quartz_armor'],
       comboCount: 12,
       comboMult: 1.35,
       comboLabel: 'Cuồng Phong!',
@@ -556,7 +611,6 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
           expiresAt: now + 2600,
         },
       ],
-      activeBlessings: ['lifesteal', 'crit_fury', 'quartz_armor'],
       comboCount: 14,
       comboMult: 1.35,
       comboLabel: 'Cuồng Phong!',
@@ -663,7 +717,6 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
       },
       enemies,
       projectiles: voidProjectiles,
-      activeBlessings: ['lifesteal', 'crit_fury', 'quartz_armor'],
       comboCount: 18,
       comboMult: 1.5,
       comboLabel: 'TUYỆT KỸ!',
@@ -676,7 +729,7 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
     return;
   }
 
-  if (name === 'blessing-modal') {
+  if (name === 'gem-modal' || name === 'lift-modal' || name === 'summary') {
     const generated = caveFloor(9);
     const clearedEnemies = generated.enemies.map((e) => ({ ...e, hp: 0 }));
     const { snapshot, prompt } = buildFloorSnapshot(9, {
@@ -687,11 +740,39 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
       cleared: true,
       chestUnlocked: true,
       chestOpened: false,
-      activeBlessings: ['quartz_armor'],
-      shrineChoices: ['lifesteal', 'crit_fury', 'double_miner'],
-      prompt: 'E · Nhận Cổ Ngữ Chúc Phúc (Chọn 1 trong 3)',
+      trip: {
+        offer:
+          name === 'gem-modal'
+            ? {
+                id: 'gem-1',
+                kind: 'gem',
+                title: 'Chọn Một Viên Ngọc',
+                text: 'Ngọc theo bạn tới hết chuyến đi.',
+                options: (['ember', 'oath', 'quake'] as const).map((id) => ({
+                  id,
+                  title: gemDef(id).name,
+                  text: gemText({ id, level: 1 }),
+                  gem: { id, level: 1 },
+                })),
+              }
+            : name === 'lift-modal'
+              ? {
+                  id: 'lift-1',
+                  kind: 'lift',
+                  title: 'Thang Máy',
+                  text: 'Đã qua trọn một vùng.',
+                  options: [
+                    { id: 'home', title: 'Lên thang máy về', text: 'Cất hết túi, kết thúc chuyến đi.' },
+                    { id: 'send', title: 'Gửi túi về rồi đi tiếp', text: 'Phần đã gửi an toàn.' },
+                    { id: 'carry', title: 'Mang túi đi tiếp', text: 'Thưởng thêm, nhưng vẫn có thể mất.' },
+                  ],
+                }
+              : null,
+      },
+      prompt: 'E · Chọn ngọc',
     });
     applySnapshot(gameInstance, snapshot, prompt, null);
+    useCave.getState().setSummary(name === 'summary' ? SUMMARY : null);
     return;
   }
 
@@ -707,18 +788,10 @@ function applyScenario(gameInstance: Phaser.Game | null, name: CaveScenarioName)
         highestFloor: 15,
         resources: { stone: 28, iron: 19, crystal: 12, obsidian: 7, void_shard: 4 },
       },
-      clearedFloorsToday: [1, 2, 3, 4, 5, 7, 8, 10, 13],
       prompt: 'E · Mở Lò Rèn & Mua Bình Máu',
     });
     useCave.getState().setShopTab(name === 'map-modal' ? 'map' : 'forge');
-    applySnapshot(gameInstance, snapshot, prompt, 'cave-shop');
-    if (name === 'map-modal') {
-      // Wait for modal mount then switch tab cleanly via DOM click if CaveShop started on forge tab.
-      window.requestAnimationFrame(() => {
-        const mapTab = document.getElementById('cave-tab-map');
-        if (mapTab instanceof HTMLButtonElement) mapTab.click();
-      });
-    }
+    applySnapshot(gameInstance, snapshot, prompt, name === 'map-modal' ? 'cave-gate' : 'cave-shop');
   }
 }
 
@@ -767,15 +840,14 @@ function CaveFixtureApp() {
       emitTrade: (result) => {
         emitRoomMessage('cave:trade', result);
       },
+      emit: emitRoomMessage,
+      snapshot: () => useCave.getState().snapshot,
+      patch: (over) => {
+        const { snapshot, setSnapshot } = useCave.getState();
+        if (snapshot) setSnapshot({ ...snapshot, ...over });
+      },
       openShop: (tab = 'forge') => {
-        useCave.getState().setShopTab(tab);
-        useUi.getState().setPanel('cave-shop');
-        if (tab === 'map') {
-          window.requestAnimationFrame(() => {
-            const mapTab = document.getElementById('cave-tab-map');
-            if (mapTab instanceof HTMLButtonElement) mapTab.click();
-          });
-        }
+        openCamp(tab);
       },
       closePanel: () => {
         useUi.getState().setPanel(null);

@@ -1,34 +1,17 @@
-import { MARTIAL_SKILLS, type MartialSkillId } from '@cozy/game-data';
+import { ART_SLOTS } from '@cozy/game-data';
 import { localStore, STORAGE_KEYS } from './storage';
 
-export type SkillKeybindMap = Record<MartialSkillId, string>;
-export type SkillKeybindPreset = 'default' | 'qwerasd' | 'custom';
+/** The keys of the four techniques somebody takes along, by the place each has. */
+export type SkillKeys = readonly string[];
+export type SkillKeybindPreset = 'default' | 'qwer' | 'custom';
 export type WasdKey = 'W' | 'A' | 'S' | 'D';
 
-export const DEFAULT_SKILL_KEYBINDS: SkillKeybindMap = {
-  slash: '1',
-  wave: '2',
-  spin: '3',
-  guard: '4',
-  bolt: '5',
-  rain: '6',
-  step: '7',
-  heal: '8',
-};
-
-export const QWERASD_SKILL_KEYBINDS: SkillKeybindMap = {
-  slash: 'Q',
-  wave: 'W',
-  spin: 'E',
-  guard: 'R',
-  bolt: 'A',
-  rain: 'S',
-  step: 'D',
-  heal: 'F',
-};
+export const DEFAULT_SKILL_KEYS: SkillKeys = ['1', '2', '3', '4'];
+/** For whoever walks with the right mouse button. */
+export const QWER_SKILL_KEYS: SkillKeys = ['Q', 'W', 'E', 'R'];
+export const SKILL_KEY_PRESETS = { default: DEFAULT_SKILL_KEYS, qwer: QWER_SKILL_KEYS } as const;
 
 const MOVE_WASD_KEYS: readonly WasdKey[] = ['W', 'A', 'S', 'D'];
-const SKILL_IDS: readonly MartialSkillId[] = MARTIAL_SKILLS.map((s) => s.id);
 
 /**
  * Normalizes a DOM `KeyboardEvent` (`key` + optional `code`) into a single uppercase
@@ -47,150 +30,80 @@ export function normalizeSkillKeyInput(eventKey?: string, eventCode?: string): s
   return null;
 }
 
-/**
- * Rebinds `skillId` to `rawKey`. If another skill already uses that key,
- * swaps the two bindings so every skill keeps a unique key.
- */
-export function rebindSkillKey(
-  binds: SkillKeybindMap,
-  skillId: MartialSkillId,
-  rawKey: string,
-): SkillKeybindMap {
-  const normalized = normalizeSkillKeyInput(rawKey);
-  if (!normalized) return binds;
-  const previous = binds[skillId];
-  if (previous === normalized) return binds;
-
-  const next: SkillKeybindMap = { ...binds };
-  for (const id of SKILL_IDS) {
-    if (id !== skillId && next[id] === normalized) {
-      next[id] = previous;
-    }
-  }
-  next[skillId] = normalized;
-  return next;
+/** Gives a place another key. A place that had it before gets the old one instead. */
+export function rebindSkillKey(keys: SkillKeys, slot: number, rawKey: string): SkillKeys {
+  const key = normalizeSkillKeyInput(rawKey);
+  const before = keys[slot];
+  if (!key || before === undefined || before === key) return keys;
+  return keys.map((k, i) => (i === slot ? key : k === key ? before : k));
 }
 
-export function sanitizeSkillKeybinds(raw: unknown): SkillKeybindMap {
-  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SKILL_KEYBINDS };
-  const record = raw as Record<string, unknown>;
-  const result: SkillKeybindMap = { ...DEFAULT_SKILL_KEYBINDS };
-  const used = new Set<string>();
-
-  // First pass: apply valid unique bindings from saved data
-  for (const id of SKILL_IDS) {
-    const candidate = typeof record[id] === 'string' ? normalizeSkillKeyInput(record[id] as string) : null;
-    if (candidate && !used.has(candidate)) {
-      result[id] = candidate;
-      used.add(candidate);
-    } else {
-      result[id] = '';
-    }
-  }
-
-  // Second pass: fill any missing/conflicting slots using defaults or fallback pool
-  const fallbackPool = ['1', '2', '3', '4', '5', '6', '7', '8', 'Q', 'W', 'E', 'R', 'A', 'S', 'D', 'F'];
-  for (const id of SKILL_IDS) {
-    if (result[id]) continue;
-    const def = DEFAULT_SKILL_KEYBINDS[id];
-    if (!used.has(def)) {
-      result[id] = def;
-      used.add(def);
-      continue;
-    }
-    const free = fallbackPool.find((k) => !used.has(k)) ?? def;
-    result[id] = free;
-    used.add(free);
-  }
-
-  return result;
+export function sanitizeSkillKeys(raw: unknown): SkillKeys {
+  if (Array.isArray(raw)) {
+    const keys = raw.map((k) => (typeof k === 'string' ? normalizeSkillKeyInput(k) : null));
+    if (keys.length === ART_SLOTS && keys.every(Boolean) && new Set(keys).size === ART_SLOTS)
+      return keys as string[];
+  } else if (raw && typeof raw === 'object' && (raw as { slash?: unknown }).slash === 'Q')
+    // From the time when all eight had a key of their own: whoever had them under the left hand keeps them there.
+    return QWER_SKILL_KEYS;
+  return DEFAULT_SKILL_KEYS;
 }
 
-export function loadSkillKeybinds(): SkillKeybindMap {
+export function loadSkillKeys(): SkillKeys {
   const raw = localStore.get(STORAGE_KEYS.SKILL_KEYBINDS);
-  if (!raw) return { ...DEFAULT_SKILL_KEYBINDS };
+  if (!raw) return DEFAULT_SKILL_KEYS;
   try {
-    return sanitizeSkillKeybinds(JSON.parse(raw));
+    return sanitizeSkillKeys(JSON.parse(raw));
   } catch {
-    return { ...DEFAULT_SKILL_KEYBINDS };
+    return DEFAULT_SKILL_KEYS;
   }
 }
 
-export function saveSkillKeybinds(binds: SkillKeybindMap): void {
-  localStore.set(STORAGE_KEYS.SKILL_KEYBINDS, JSON.stringify(binds));
+export function saveSkillKeys(keys: SkillKeys): void {
+  localStore.set(STORAGE_KEYS.SKILL_KEYBINDS, JSON.stringify(keys));
 }
 
-export function detectSkillPreset(binds: SkillKeybindMap): SkillKeybindPreset {
-  if (SKILL_IDS.every((id) => binds[id] === DEFAULT_SKILL_KEYBINDS[id])) return 'default';
-  if (SKILL_IDS.every((id) => binds[id] === QWERASD_SKILL_KEYBINDS[id])) return 'qwerasd';
-  return 'custom';
+export function detectSkillPreset(keys: SkillKeys): SkillKeybindPreset {
+  const same = (other: SkillKeys) => other.every((k, i) => k === keys[i]);
+  return same(DEFAULT_SKILL_KEYS) ? 'default' : same(QWER_SKILL_KEYS) ? 'qwer' : 'custom';
 }
 
-export function getActiveSkillCount(roomKind: string, caveFloor = 0): number {
-  if (roomKind === 'martial') return MARTIAL_SKILLS.length;
-  if (roomKind === 'cave' && caveFloor > 0) return MARTIAL_SKILLS.length;
-  return 0;
-}
+/** Whether techniques can be used in this room at all. */
+const inUse = (roomKind: string, caveFloor: number) =>
+  roomKind === 'martial' || (roomKind === 'cave' && caveFloor > 0);
 
-export function findSkillByKeyboardEvent(
-  event: { key?: string; code?: string },
-  binds: SkillKeybindMap,
-  limit: number = MARTIAL_SKILLS.length,
-) {
+/** Which of the four places a key stands for, or -1. */
+export function skillSlotOf(event: { key?: string; code?: string }, keys: SkillKeys): number {
   const key = normalizeSkillKeyInput(event.key, event.code);
-  if (!key) return undefined;
-  const activeSkills = MARTIAL_SKILLS.slice(0, limit);
-  return activeSkills.find((s) => binds[s.id] === key);
+  return key ? keys.indexOf(key) : -1;
 }
 
 const EMPTY_WASD_SET: ReadonlySet<WasdKey> = new Set();
-let cachedSuppressedBinds: SkillKeybindMap | null = null;
-let cachedSuppressedRoom = '';
-let cachedSuppressedFloor = -1;
-let cachedSuppressedSet: ReadonlySet<WasdKey> = EMPTY_WASD_SET;
+let cached: { keys: SkillKeys; set: ReadonlySet<WasdKey> } = {
+  keys: DEFAULT_SKILL_KEYS,
+  set: EMPTY_WASD_SET,
+};
 
 /**
- * Returns the subset of `W/A/S/D` keys currently bound to active skills in the active combat
- * room (`martial` or `cave` floor > 0) so pressing them casts skills without moving or
- * cancelling right-click navigation. Arrow keys always remain active for movement.
- * Cached by reference so 60 FPS `WorldScene.update()` allocates 0 Sets/frame!
+ * Those of `W/A/S/D` that are taken by techniques where one can fight, so pressing them does not walk or break off the
+ * walk to where the right mouse button pointed. The arrow keys always walk. Asked for on every frame, so remembered.
  */
 export function getSuppressedMoveKeys(
-  binds: SkillKeybindMap,
+  keys: SkillKeys,
   roomKind: string,
   caveFloor = 0,
 ): ReadonlySet<WasdKey> {
-  const count = getActiveSkillCount(roomKind, caveFloor);
-  if (count === 0) return EMPTY_WASD_SET;
-  if (
-    binds === cachedSuppressedBinds &&
-    roomKind === cachedSuppressedRoom &&
-    caveFloor === cachedSuppressedFloor
-  ) {
-    return cachedSuppressedSet;
-  }
-  const suppressed = new Set<WasdKey>();
-  for (let i = 0; i < count; i++) {
-    const key = binds[MARTIAL_SKILLS[i]!.id];
-    if (MOVE_WASD_KEYS.includes(key as WasdKey)) {
-      suppressed.add(key as WasdKey);
-    }
-  }
-  cachedSuppressedBinds = binds;
-  cachedSuppressedRoom = roomKind;
-  cachedSuppressedFloor = caveFloor;
-  cachedSuppressedSet = suppressed;
-  return suppressed;
+  if (!inUse(roomKind, caveFloor)) return EMPTY_WASD_SET;
+  if (cached.keys !== keys) cached = { keys, set: new Set(MOVE_WASD_KEYS.filter((k) => keys.includes(k))) };
+  return cached.set;
 }
 
 export function isKeyBoundToActiveSkill(
   eventKey: string | undefined,
-  binds: SkillKeybindMap,
+  keys: SkillKeys,
   roomKind: string,
   caveFloor = 0,
   eventCode?: string,
 ): boolean {
-  const count = getActiveSkillCount(roomKind, caveFloor);
-  if (count === 0) return false;
-  return Boolean(findSkillByKeyboardEvent({ key: eventKey, code: eventCode }, binds, count));
+  return inUse(roomKind, caveFloor) && skillSlotOf({ key: eventKey, code: eventCode }, keys) >= 0;
 }

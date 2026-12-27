@@ -206,7 +206,7 @@ export const NPC_REGISTRY: Record<string, NpcDefinition> = {
     ],
     shopPanel: 'shop-fashion',
     shopReactions: {
-      open: 'Bấm vào hình món nào là thấy cưng mặc thử món đó liền. Ưng thì mua rồi mặc ngay tại tiệm luôn nha!',
+      open: 'Cưng cứ chọn tóc, quần áo rồi thử thêm phụ kiện nhé. Kéo để xoay người, ưng cả bộ thì bấm Áp dụng nha!',
       buySuccess: 'Quá xuất sắc! Món này lên dáng cưng chắc chắn nổi bật nhất Quảng Trường Biên Hòa luôn!',
       cantAfford:
         'Món này hơi vượt ngân sách xíu rồi nè~ Làm thêm vài ca pha cà phê hay phụ bếp Cơm Gà là đủ liền!',
@@ -459,12 +459,12 @@ export const NPC_REGISTRY: Record<string, NpcDefinition> = {
     greetings: [
       [
         'Hừm! Muốn xuống sâu Hang Ngọc đấu Boss thì kiếm gỗ cùn không chịu nổi đâu. Thương, rìu, song đao, khiên, trượng, cung… lão rèn đủ cả.',
-        'Mang khoáng sản đào được lên đây lão thu mua giá tốt, rồi rèn cho món thần binh với tiếp tế Bình Huyết Ngọc!',
+        'Quặng mang lên thì bán cho lão, hoặc để dành tôi luyện vũ khí. Trong hang gục là rơi mất nửa túi, biết dừng đúng lúc mới là thợ săn giỏi!',
       ],
     ],
     shopPanel: 'cave-shop',
     shopReactions: {
-      open: 'Bếp lửa đang đỏ rực! Chọn rèn vũ khí, mua Bình Máu hoặc bán quặng quý bên trái đi.',
+      open: 'Bếp lửa đang đỏ rực! Chọn một món bên trái, lão chỉ cho cách làm nó mạnh thêm.',
       buySuccess: 'Keng! Vũ khí và bình máu đã trao tay — xuống hang nhớ giữ nhịp né đòn nhé!',
       sellSuccess: 'Quặng sáng bóng chất lượng lắm! Lão thu hết, Xu đã bỏ gọn vào túi ngươi rồi.',
       equipSuccess: 'Món này hợp tay lắm! Vung một nhát là quái hang phải dè chừng!',
@@ -528,14 +528,14 @@ export const NPC_REGISTRY: Record<string, NpcDefinition> = {
     },
     greetings: [
       [
-        'Khí thế khá lắm, hậu bối! Võ Đường Bửu Long truyền dạy 8 thức kiếm miễn phí cho bất kỳ ai có lòng rèn luyện.',
-        'Học đủ chiêu thức rồi thì có thể thử kiếm với Mộc Nhân, hoặc mời bằng hữu lên đài tỷ thí 1v1!',
+        'Khí thế khá lắm, hậu bối! Võ Đường Bửu Long truyền dạy bảy thức kiếm cho bất kỳ ai có lòng. Mỗi người chỉ mang theo bốn thức, chọn cho khéo.',
+        'Chọn xong thì thử kiếm với Mộc Nhân, hoặc mời bằng hữu lên đài tỷ thí 1v1!',
       ],
     ],
     quickActions: [
       {
         id: 'open_martial',
-        label: 'Mở Bảng Học Chiêu & Tỷ Thí',
+        label: 'Chọn Chiêu & Tỷ Thí',
         icon: '⚔️',
         variant: 'reward',
         action: { type: 'martial-menu' },
@@ -1382,7 +1382,7 @@ export const NPC_REGISTRY: Record<string, NpcDefinition> = {
     greetings: [
       [
         'Sư phụ Thanh Sơn nói: "Luyện kiếm cốt ở tĩnh tâm, ra chiêu dứt khoát nhưng chớ ham thắng thua."',
-        'Bạn thử đứng trước Mộc Nhân bấm phím 1–8 để luyện combo thử xem, mượt tay lắm đó!',
+        'Bạn thử đứng trước Mộc Nhân bấm phím 1–4 để luyện combo thử xem, mượt tay lắm đó!',
       ],
     ],
   },

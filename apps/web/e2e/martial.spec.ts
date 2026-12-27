@@ -14,7 +14,8 @@ test('martial hall renders, accepts hotkeys, traps dialog focus and scales', asy
     await page.goto('/e2e/fixtures/martial.html');
     await expect(page.locator('canvas')).toBeVisible();
     await expect(page.getByText('Thể lực 84/100')).toBeVisible();
-    await page.keyboard.press('2');
+    await page.keyboard.press('f');
+    await page.keyboard.press('1');
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { martialActions: unknown[] }).martialActions))
       .toContainEqual({ type: 'martial:action', msg: { action: 'cast', skill: 'wave' } });
@@ -50,8 +51,9 @@ test('eight sword animations finish cleanly with a bounded effect pool', async (
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/e2e/fixtures/martial.html');
   await expect(page.getByText('Thể lực 84/100')).toBeVisible();
-  await expect(page.locator('.martial-skills button')).toHaveCount(8);
+  await expect(page.locator('.martial-skills button')).toHaveCount(5);
   const shotsDir = process.env.E2E_SHOTS_DIR;
+  await page.waitForFunction(() => 'martialEffect' in window);
   for (const skill of ['slash', 'wave', 'spin', 'guard', 'bolt', 'rain', 'step', 'heal']) {
     await page.evaluate(
       (skill) => (window as unknown as { martialEffect(id: string): void }).martialEffect(skill),
@@ -82,9 +84,7 @@ test('eight sword animations finish cleanly with a bounded effect pool', async (
   await page.screenshot({ path: '../../output/martial-hall-v2.png' });
 });
 
-test('allows switching skill keybinds to QWERASD and custom keys without breaking dialog', async ({
-  page,
-}) => {
+test('allows switching skill keybinds to QWER and custom keys without breaking dialog', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const shotsDir = process.env.E2E_SHOTS_DIR;
@@ -99,12 +99,12 @@ test('allows switching skill keybinds to QWERASD and custom keys without breakin
     await page.screenshot({ path: path.join(shotsDir, 'martial-keybind-modal.png') });
   }
 
-  await page.getByRole('button', { name: 'Q W E R A S D F (Chuột phải)' }).click();
+  await page.getByRole('button', { name: 'Q W E R (đi bằng chuột phải)' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
 
   const kbdTexts = await page.locator('.martial-skills kbd').allInnerTexts();
-  expect(kbdTexts).toEqual(['Q', 'W', 'E', 'R', 'A', 'S', 'D', 'F']);
+  expect(kbdTexts).toEqual(['F', 'Q', 'W', 'E', 'R']);
   await expect(page.getByRole('button', { name: 'Võ đường', exact: true })).toBeVisible();
   if (shotsDir) {
     await page.screenshot({ path: path.join(shotsDir, 'martial-qwerasd-hud.png') });
@@ -113,40 +113,44 @@ test('allows switching skill keybinds to QWERASD and custom keys without breakin
   await page.evaluate(() => {
     (window as unknown as { martialActions: unknown[] }).martialActions.length = 0;
   });
+  await page.keyboard.press('f');
   await page.keyboard.press('q');
   await page.keyboard.press('e');
-  await page.keyboard.press('d');
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { martialActions: unknown[] }).martialActions))
     .toEqual([
       { type: 'martial:action', msg: { action: 'cast', skill: 'slash' } },
-      { type: 'martial:action', msg: { action: 'cast', skill: 'spin' } },
-      { type: 'martial:action', msg: { action: 'cast', skill: 'step' } },
+      { type: 'martial:action', msg: { action: 'cast', skill: 'wave' } },
+      { type: 'martial:action', msg: { action: 'cast', skill: 'bolt' } },
     ]);
 
   await page.getByRole('button', { name: 'Sửa phím chiêu' }).click();
-  await page.getByRole('button', { name: 'Đổi phím chiêu Kiếm khí, hiện tại W' }).click();
+  await page.getByRole('button', { name: 'Đổi phím chiêu Liên hoa kiếm, hiện tại W' }).click();
   await page.keyboard.press('z');
-  await expect(page.getByRole('button', { name: 'Đổi phím chiêu Kiếm khí, hiện tại Z' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Đổi phím chiêu Liên hoa kiếm, hiện tại Z' })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.keyboard.press('z');
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { martialActions: unknown[] }).martialActions))
-    .toContainEqual({ type: 'martial:action', msg: { action: 'cast', skill: 'wave' } });
+    .toContainEqual({ type: 'martial:action', msg: { action: 'cast', skill: 'spin' } });
 
   await page.getByRole('button', { name: 'Sửa phím chiêu' }).click();
-  await page.getByRole('button', { name: 'Mặc định (1–8)' }).click();
+  await page.getByRole('button', { name: '1 2 3 4', exact: true }).click();
   await page.keyboard.press('Escape');
-  expect(await page.locator('.martial-skills kbd').allInnerTexts()).toEqual([
-    '1',
-    '2',
-    '3',
-    '4',
-    '5',
-    '6',
-    '7',
-    '8',
-  ]);
+  expect(await page.locator('.martial-skills kbd').allInnerTexts()).toEqual(['F', '1', '2', '3', '4']);
+
+  // Another technique goes where one points.
+  await page.getByRole('button', { name: 'Võ đường [E]', exact: true }).click();
+  await page.getByRole('button', { name: 'Hồi nguyên' }).click();
+  await page.getByRole('button', { name: 'Mang theo' }).click();
+  if (shotsDir) await page.screenshot({ path: path.join(shotsDir, 'martial-choose.png') });
+  await page.getByRole('button', { name: 'Đặt Hồi nguyên vào phím 3, thay Tam kiếm quyết' }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { martialActions: unknown[] }).martialActions))
+    .toContainEqual({
+      type: 'martial:action',
+      msg: { action: 'set', set: ['wave', 'spin', 'heal', 'rain'] },
+    });
   expect(errors).toEqual([]);
 });

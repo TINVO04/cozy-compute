@@ -433,6 +433,7 @@ export abstract class BaseFarmRoom extends BaseRoom {
           p.tractorTier = 0;
           this.emitTractorState(client, p);
         }
+        p.sitting = p.chair = false;
         p.vehicle = vehicle.id;
         const data = this.data.get(client.sessionId);
         if (data) p.speed = this.playerSpeedFor(data, p);
@@ -499,6 +500,7 @@ export abstract class BaseFarmRoom extends BaseRoom {
 
         // Mutually exclusive with street vehicle
         p.vehicle = '';
+        p.sitting = p.chair = false;
         p.isDrivingTractor = true;
         p.tractorTier = tier;
         const data = this.data.get(client.sessionId);

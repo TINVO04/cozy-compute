@@ -1,3 +1,4 @@
+import { caveEnemyFrameGrid } from './cave-enemies';
 import { PixelGrid, shade } from './pixel';
 
 const INK = '#4a434a';
@@ -374,6 +375,32 @@ export function drawFurniture(sprite: string, size: { w: number; h: number }): P
       box(3, H - 2, 2, 1, INK);
       box(W - 5, H - 2, 2, 1, INK);
       break;
+    case 'cavestatue_moss':
+    case 'cavestatue_amber':
+    case 'cavestatue_spore':
+    case 'cavestatue_frost':
+    case 'cavestatue_magma':
+    case 'cavestatue_void': {
+      // The guardian itself, small and still, on a plinth with a plate.
+      const who = kind.slice('cavestatue_'.length);
+      const figure = caveEnemyFrameGrid(who === 'void' ? 'colossus' : (`boss_${who}` as 'boss_moss'), 0);
+      const tall = H - 9;
+      const wide = Math.round((figure.w * tall) / figure.h);
+      for (let y = 0; y < tall; y++)
+        for (let x = 0; x < wide; x++) {
+          const px = figure.get(
+            Math.floor(((x + 0.5) * figure.w) / wide),
+            Math.floor(((y + 0.5) * figure.h) / tall),
+          );
+          if (px) g.set(Math.round((W - wide) / 2) + x, y, px);
+        }
+      box(4, H - 10, W - 8, 3, '#a8a29e');
+      box(3, H - 7, W - 6, 6, '#78716c');
+      box(3, H - 7, W - 6, 1, '#d6d3d1');
+      box(cx - 6, H - 5, 12, 3, c);
+      box(cx - 6, H - 5, 12, 1, l);
+      break;
+    }
     default:
       // Visible fallback only for unknown admin-defined sprites.
       box(2, 7, W - 4, H - 9, c);

@@ -1,0 +1,254 @@
+/* A guardian comes in, or falls. Bars above and below, and its name between. */
+.cave-show {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-rows: 1fr auto 24%;
+  pointer-events: none;
+  animation: cave-show-out 300ms ease-in 2400ms forwards;
+}
+.cave-show > i {
+  height: 74px;
+  background: #05070d;
+  animation: cave-show-top 360ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.cave-show > i:last-child {
+  align-self: end;
+  animation-name: cave-show-bottom;
+}
+.cave-show p {
+  grid-row: 2;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  margin: 0;
+  text-align: center;
+  color: #fff8e7;
+  animation: cave-show-name 620ms cubic-bezier(0.23, 1, 0.32, 1) 820ms both;
+}
+.cave-show small {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fcd34d;
+  text-shadow: 0 2px 6px #000;
+}
+.cave-show strong {
+  font-size: clamp(30px, 5vw, 54px);
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-shadow:
+    0 3px 0 #3b0a0a,
+    0 6px 22px rgba(0, 0, 0, 0.9);
+}
+.cave-show.is-fall {
+  animation-delay: 3000ms;
+}
+.cave-show.is-fall > i {
+  display: none;
+}
+.cave-show.is-fall p {
+  animation-delay: 1300ms;
+}
+.cave-show.is-fall strong {
+  color: #fde68a;
+  text-shadow:
+    0 3px 0 #713f12,
+    0 6px 22px rgba(0, 0, 0, 0.9);
+}
+.cave-show.is-soul,
+.cave-show.is-grand {
+  grid-template-rows: 1fr auto 20%;
+  animation-delay: 1500ms;
+}
+.cave-show.is-soul > i,
+.cave-show.is-grand > i {
+  display: none;
+}
+.cave-show.is-soul p,
+.cave-show.is-grand p {
+  animation-delay: 760ms;
+  animation-duration: 420ms;
+}
+.cave-show.is-soul strong,
+.cave-show.is-grand strong {
+  color: #f4fcff;
+  text-shadow:
+    0 3px 0 #1f5f7c,
+    0 6px 22px rgba(0, 0, 0, 0.9);
+}
+.cave-show.is-grand {
+  animation-delay: 1300ms;
+}
+.cave-show.is-grand p {
+  animation-delay: 60ms;
+}
+@keyframes cave-show-top {
+  from {
+    transform: translateY(-100%);
+  }
+}
+@keyframes cave-show-bottom {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes cave-show-name {
+  from {
+    opacity: 0;
+    transform: scale(1.35);
+    letter-spacing: 0.12em;
+  }
+}
+@keyframes cave-show-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Nothing else to read while the guardian comes in. */
+.cave-hud.is-showing > :is(.cave-status, .cave-top-right, .cave-boss-bar, .cave-dock-wrap) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The great blow, called out over the hall, in the place of its bar of health. */
+.cave-hud.has-wrath > .cave-boss-bar {
+  opacity: 0;
+}
+.cave-wrath {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  z-index: 25;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 300px;
+  padding: 10px 22px 13px;
+  transform: translateX(-50%);
+  border: 2px solid #fca5a5;
+  border-radius: 14px;
+  background: rgba(69, 10, 10, 0.92);
+  color: #fff;
+  text-align: center;
+  pointer-events: none;
+  overflow: hidden;
+  animation: cave-wrath-in 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.cave-wrath strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 21px;
+  font-weight: 900;
+}
+.cave-wrath strong span {
+  font-size: 14px;
+  opacity: 0.85;
+}
+.cave-wrath p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #bbf7d0;
+}
+.cave-wrath u {
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: #fde047;
+  transform-origin: left;
+  animation: cave-wrath-time var(--wrath-ms) linear forwards;
+}
+.cave-wrath.is-struck u {
+  display: none;
+}
+.cave-riddle {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: min(420px, calc(100% - 576px));
+  min-width: 260px;
+  padding: 10px 16px 11px;
+  transform: translateX(-50%);
+  border-radius: 14px;
+  background: rgba(30, 27, 75, 0.93);
+  color: #fff;
+  text-align: center;
+  pointer-events: none;
+}
+.cave-riddle strong {
+  font-size: 17px;
+  font-weight: 900;
+}
+.cave-riddle p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #dfe3ff;
+}
+.cave-riddle ol {
+  display: flex;
+  gap: 6px;
+  margin: 3px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cave-riddle li {
+  width: 13px;
+  height: 13px;
+  border: 2px solid #a5b4fc;
+  border-radius: 50%;
+}
+.cave-riddle li.is-done {
+  background: #fde047;
+  border-color: #fde047;
+}
+@keyframes cave-wrath-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.94);
+  }
+}
+@keyframes cave-wrath-time {
+  from {
+    transform: scaleX(var(--wrath-from));
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.is-reduced-motion .cave-show,
+.is-reduced-motion .cave-show *,
+.is-reduced-motion .cave-wrath {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cave-show,
+  .cave-show *,
+  .cave-wrath {
+    animation: none;
+  }
+}
+@media (max-width: 720px) {
+  .cave-riddle {
+    top: 200px;
+    width: min(320px, 92%);
+  }
+  .cave-wrath {
+    top: 200px;
+    min-width: 0;
+    width: min(320px, 92%);
+  }
+  .cave-wrath strong {
+    font-size: 17px;
+  }
+  .cave-wrath p {
+    font-size: 13px;
+  }
+}

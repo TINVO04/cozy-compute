@@ -101,6 +101,39 @@ describe('what the body does', () => {
     expect(sprite.play).toHaveBeenLastCalledWith(expect.objectContaining({ startFrame: 4 }));
   });
 
+  it('only upgrades the local avatar, keeping the step when a closer sheet arrives', () => {
+    scene.cameras = { main: { zoom: 1 } };
+    const av = make();
+    av.moving = true;
+    av.speed = 160;
+    av.updateAnim();
+    sprite.anims.currentFrame = { index: 4 };
+    scene.cameras.main.zoom = 10;
+    av.updateAnim();
+    expect(sprite.play).toHaveBeenLastCalledWith({ key: expect.stringContaining('#run@6:'), startFrame: 3 });
+    make({}, false);
+    expect(studio.asked.at(-1)).toContain('#idle@2');
+  });
+
+  it('keeps the local wand sharp on screen, but preloads small gaits and attacks', () => {
+    scene.cameras = { main: { zoom: 10 } };
+    const av = make({ sword: 'wand_aurora' });
+    av.setCombat(true);
+    expect(sprite.anims.currentAnim.key).toContain('#gdua@6:');
+    expect(studio.asked.some((key) => key.includes('#gdua_run@2'))).toBe(true);
+    expect(studio.asked.some((key) => key.includes('#gdua_run@6'))).toBe(false);
+    av.moving = true;
+    av.speed = 90;
+    av.updateAnim();
+    expect(sprite.anims.currentAnim.key).toContain('#gdua_walk@6:');
+    av.speed = 165;
+    av.updateAnim();
+    expect(sprite.anims.currentAnim.key).toContain('#gdua_run@6:');
+    const other = make({ sword: 'wand_aurora' }, false);
+    other.setCombat(true);
+    expect(sprite.anims.currentAnim.key).toContain('#gdua@2:');
+  });
+
   it('sits on a chair, on the ground, squats on the spot and always sits aboard', () => {
     const av = make({ sword: 'sword_iron' });
     av.setSitting(true);
@@ -130,6 +163,14 @@ describe('what the body does', () => {
   it('rides a vehicle and drives a tractor seated, hands on the bars', () => {
     const av = make({ sword: 'sword_iron' });
     av.vehicle = 'bicycle_city';
+    av.updateAnim(true);
+    expect(shown()).toMatchObject({ clip: 'ride', prop: '' });
+    for (const bicycle of ['bicycle_sky', 'bicycle_martin_student', 'bicycle_noel']) {
+      av.vehicle = bicycle;
+      av.updateAnim(true);
+      expect(shown()).toMatchObject({ clip: 'pedal', prop: '' });
+    }
+    av.vehicle = 'motorcycle_ducati';
     av.updateAnim(true);
     expect(shown()).toMatchObject({ clip: 'ride', prop: '' });
     av.vehicle = '';
@@ -175,15 +216,246 @@ describe('what the body does', () => {
     const av = make({ sword: 'sword_iron' });
     av.setCombat(true);
     expect(av.attack(0)).toBe('iro1');
-    expect(av.weaponSkill(100)).toBeNull();
-    expect(shown().clip).toBe('iro1');
-    expect(av.dueBlow(200, true)).toBeNull();
     // The heavy blow starts from the guard, so it waits until the sword is halfway back.
-    expect(av.dueBlow(430, false)).toBeNull();
-    expect(av.dueBlow(630, false)).toBe('heavy');
-    expect(av.weaponSkill(630)).toBe('iro4');
-    expect(av.dueBlow(1700, false)).toBeNull();
-    expect(av.dueBlow(1700, true)).toBe('light');
+    const { link, seconds } = BLOWS.iro1;
+    const free = ((link + seconds) / 2) * 1000;
+    expect(av.weaponSkill(free - 200)).toBeNull();
+    expect(shown().clip).toBe('iro1');
+    expect(av.dueBlow(free - 100, false)).toBeNull();
+    expect(av.dueBlow(free + 1, false)).toBe('heavy');
+    expect(av.weaponSkill(free + 1)).toBe('iro4');
+    expect(av.dueBlow(2500, false)).toBeNull();
+    expect(av.dueBlow(2500, true)).toBe('light');
+  });
+
+  /** Runs the game at sixty pictures a second and lists when which blow began. */
+  const fight = (
+    av: Avatar,
+    presses: number[],
+    until: number,
+    held: (t: number) => boolean = () => false,
+  ) => {
+    const begun: [number, string][] = [];
+    const strike = (t: number) => {
+      const act = av.attack(t);
+      if (act) begun.push([t, act]);
+    };
+    const waiting = [...presses];
+    for (let t = 0; t <= until; t += 16) {
+      while (waiting.length && waiting[0]! <= t) strike((waiting.shift(), t));
+      if (av.dueBlow(t, held(t))) strike(t);
+      av.update(16, t);
+    }
+    return begun;
+  };
+
+  it('strikes at most once more after the last of ten quick presses', () => {
+    for (const sword of ['sword_iron', 'sword_ancient', 'sword_frost', 'axe_quake', null]) {
+      const av = make({ sword });
+      av.setCombat(true);
+      const presses = Array.from({ length: 10 }, (_, i) => i * 60);
+      const last = presses.at(-1)!;
+      const begun = fight(av, presses, 6000);
+      expect(begun.filter(([t]) => t > last).length, String(sword)).toBeLessThanOrEqual(1);
+      // And that one comes at once, not when the whole chain has run its course.
+      expect(begun.at(-1)![0] - last, String(sword)).toBeLessThan(300);
+      expect(av.striking).toBe(false);
+    }
+  });
+
+  it('forgets a press made early in a long blow', () => {
+    const { link } = BLOWS.riu1;
+    const acts = (presses: number[]) => {
+      const av = make({ sword: 'axe_quake' });
+      av.setCombat(true);
+      return fight(av, presses, 4000).map(([, act]) => act);
+    };
+    expect(acts([0, 60, 120])).toEqual(['riu1']);
+    expect(acts([0, link * 1000 - 150])).toEqual(['riu1', 'riu2']);
+  });
+
+  it('goes on while the key is held and stops with the blow it is let go in', () => {
+    const av = make({ sword: 'sword_iron' });
+    av.setCombat(true);
+    const begun = fight(av, [0], 6000, (t) => t < 1200);
+    expect(begun.length).toBeGreaterThan(3);
+    expect(begun.at(-1)![0]).toBeLessThan(1200);
+  });
+
+  it('gives way to a step, a leap or a rest as soon as the blow has struck, and forgets the press', () => {
+    const lands = BLOWS.iro1.hits[0]! * 1000;
+    const av = make({ sword: 'sword_iron' });
+    av.setCombat(true);
+    av.attack(0);
+    av.attack(lands - 40);
+    av.walkOff(lands - 20);
+    av.moving = true;
+    av.update(16, lands - 10);
+    expect(shown().clip).toBe('iro1');
+    av.update(16, lands + 2);
+    expect(shown().clip).toBe('giro_run');
+    expect(av.dueBlow(5000, false)).toBeNull();
+    for (const stop of ['rest', 'breakOff'] as const) {
+      av.moving = false;
+      av.attack(10_000);
+      av.attack(10_000 + lands - 40);
+      av.update(16, 10_000 + lands + 2);
+      expect(shown().clip).toBe('iro1');
+      av[stop]();
+      expect(shown().clip).toBe('giro');
+      expect(av.dueBlow(10_000 + lands + 100, false)).toBeNull();
+      av.setCombat(false);
+      av.setCombat(true);
+    }
+  });
+
+  it('lets a press that came after the step have its blow', () => {
+    const { link, hits } = BLOWS.iro1;
+    const av = make({ sword: 'sword_iron' });
+    av.setCombat(true);
+    av.attack(100);
+    av.attack(100 + link * 1000 - 100);
+    av.walkOff(50);
+    av.update(16, 100 + hits[0]! * 1000 + 4);
+    expect(av.striking).toBe(true);
+    expect(av.dueBlow(100 + link * 1000 + 1, false)).toBe('light');
+  });
+
+  it("shows somebody else's blows without ever queueing them", () => {
+    const av = make({ sword: 'sword_iron' }, false);
+    av.setCombat(true);
+    for (let t = 0; t < 600; t += 60) av.strike('iro1', t);
+    for (let t = 600; t < 600 + BLOWS.iro1.seconds * 1000; t += 16) av.update(16, t);
+    expect(shown().clip).toBe('giro');
+  });
+
+  describe('a drawn bow', () => {
+    const { at, seconds, hits, link } = BLOWS.cun1;
+    const pulled = at[4]! * seconds * 1000;
+    const lands = hits[0]! * 1000;
+    const last = () => sprite.play.mock.calls.at(-1)[0].startFrame;
+    /** The arrows let fly so far. */
+    const shots = () => scene.tweens.addCounter.mock.calls.map(([o]: any) => o);
+    const archer = (isSelf = true) => {
+      scene.tweens.addCounter = vi.fn(() => thing());
+      const av = make({ sword: 'bow_hunter' }, isSelf);
+      av.setCombat(true);
+      av.dir = 2;
+      return av;
+    };
+    const run = (av: Avatar, from: number, to: number) => {
+      for (let t = from; t <= to; t += 10) {
+        scene.time.now = t;
+        av.update(10, t);
+      }
+    };
+
+    it('stays drawn while the string is held, and shoots when it is let go', () => {
+      const av = archer();
+      expect(av.attack(0)).toBe('cun1');
+      expect(av.drawing).toBe(true);
+      run(av, 0, 3000);
+      expect([last(), sprite.anims.timeScale]).toEqual([4, 0]);
+      expect(shots()).toHaveLength(0);
+      expect(av.dueBlow(3000, true)).toBeNull();
+      av.letGo(3000);
+      run(av, 3010, 3100);
+      expect(shots()).toHaveLength(1);
+      expect([last(), sprite.anims.timeScale]).toEqual([5, 1]);
+      run(av, 3110, 3100 + seconds * 1000);
+      expect(shown().clip).toBe('gcun');
+      expect(shots()).toHaveLength(1);
+    });
+
+    it('shoots at the pace of any blow when only tapped, and less far', () => {
+      const av = archer();
+      av.attack(0);
+      run(av, 0, 60);
+      av.letGo(60);
+      run(av, 70, lands - 10);
+      expect(shots()).toHaveLength(0);
+      run(av, lands, lands + 20);
+      const [tap] = shots();
+      expect(av.dueBlow(link * 1000 - 10, true)).toBeNull();
+      expect(av.dueBlow(link * 1000 + 1, true)).toBe('light');
+      const strong = archer();
+      strong.attack(10_000);
+      run(strong, 10_000, 11_100);
+      strong.letGo(11_100);
+      run(strong, 11_110, 11_200);
+      const [full] = shots();
+      expect(full.to).toBeGreaterThan(tap.to * 1.8);
+    });
+
+    it('walks with the string held back, stands to pull it and to let it go', () => {
+      const av = archer();
+      av.attack(100);
+      expect(av.planted(110)).toBe(true);
+      run(av, 100, 100 + pulled + 50);
+      av.walkOff(300);
+      expect(av.drawing).toBe(true);
+      expect(av.planted(100 + pulled + 50)).toBe(false);
+      av.moving = true;
+      run(av, 1000, 1500);
+      expect(shown().clip).toBe('gcun_draw');
+      expect(sprite.anims.timeScale).toBe(1);
+      // Turning on the way keeps the string back, and so does stopping.
+      av.dir = 1;
+      run(av, 1510, 1600);
+      expect(shown()).toMatchObject({ clip: 'gcun_draw', dir: 1 });
+      av.moving = false;
+      run(av, 1610, 1700);
+      expect(shown().clip).toBe('cun1');
+      expect([last(), sprite.anims.timeScale]).toEqual([4, 0]);
+      av.moving = true;
+      run(av, 1710, 2000);
+      expect(shots()).toHaveLength(0);
+      av.letGo(2000);
+      expect(av.planted(2005)).toBe(true);
+      run(av, 2010, 2100);
+      expect(shots()).toHaveLength(1);
+      expect(shown().clip).toBe('gcun_run');
+    });
+
+    it('lets the shot in a leap fly at once, held or not', () => {
+      scene.tweens.addCounter = vi.fn(() => thing());
+      const av = make({ sword: 'bow_light' });
+      av.setCombat(true);
+      av.strike('cun3', 0, true);
+      expect(av.drawing).toBe(false);
+      const [after, fly] = scene.time.delayedCall.mock.calls.at(-1)!;
+      expect(after).toBe(BLOWS.cun3.hits[0]! * 1000);
+      fly();
+      expect(shots()).toHaveLength(1);
+    });
+
+    it('eases the string back at once when told to', () => {
+      const av = archer();
+      av.attack(100);
+      run(av, 100, 100 + pulled + 50);
+      av.rest();
+      expect(av.drawing).toBe(false);
+      run(av, 1000, 2000);
+      expect(shots()).toHaveLength(0);
+      expect(shown().clip).toBe('gcun');
+      // Nothing was struck, so the next draw need not wait.
+      expect(av.attack(2001)).not.toBeNull();
+    });
+
+    it("holds somebody else's bow until the room says it is let go, as strong as the room says", () => {
+      const av = archer(false);
+      av.strike('cun1', 0, false, true);
+      run(av, 0, 900);
+      expect(last()).toBe(4);
+      av.letGo(900, 0);
+      run(av, 910, 1000);
+      const [weak] = shots();
+      const other = archer(false);
+      // Without a word about the string it is a tap.
+      other.strike('cun1', 2000);
+      run(other, 2000, 2000 + lands + 20);
+      expect(shots()[0].to).toBeCloseTo(weak.to);
+    });
   });
 
   it('goes from blow to blow without passing through the guard, and starts over after a pause', () => {
@@ -212,11 +484,13 @@ describe('what the body does', () => {
     av.setCombat(true);
     av.attack(0);
     av.moving = true;
-    const { link } = BLOWS.iro1;
-    av.update(16, link * 1000 - 20);
+    const { link, hits } = BLOWS.iro1;
+    av.update(16, hits[0]! * 1000 - 20);
     expect(shown().clip).toBe('iro1');
     av.update(16, link * 1000 + 10);
     expect(shown().clip).toBe('giro_run');
+    // Stepping off does not make the next blow come any sooner.
+    expect(av.attack(link * 1000 - 5)).toBeNull();
     // A press right after still goes on with the chain.
     expect(av.attack(link * 1000 + 80)).toBe('iro2');
   });
@@ -284,6 +558,8 @@ describe('what the body does', () => {
       ['shield_turtle', 'gkhi', 3, 'khi4', 'khi5'],
       ['staff_star', 'gtru', 3, 'tru4', 'tru5'],
       ['bow_hunter', 'gcun', 2, 'cun4', null],
+      ['dagger_night', 'ggam', 3, 'gam4', 'gam5'],
+      ['whip_serpent', 'groi', 2, 'roi3', null],
     ] as const) {
       const av = make({ sword });
       av.setCombat(true);
@@ -291,6 +567,7 @@ describe('what the body does', () => {
       let now = 0;
       const chain = Array.from({ length: blows + 1 }, () => {
         const act = av.attack(now);
+        av.letGo(now);
         now += BLOWS[act as 'tre1'].seconds * 1000;
         return act;
       });
