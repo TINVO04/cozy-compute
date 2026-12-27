@@ -37,11 +37,14 @@ const made = await page.evaluate(async (kit) => {
   const T = await import('/@id/three');
   const { GLTFLoader } = await import('/@id/three/examples/jsm/loaders/GLTFLoader.js');
   const { PERSON_SCALE, PERSON_ANCHOR } = await import('/src/art/person-sheet.ts');
-  const { RIDER_SCALE } = await import('/src/art/rider.ts');
+  const { GRIP_WIDTH, RIDER_SCALE, ROAD_SCALE } = await import('/src/art/rider.ts');
   const { animeLights, ANIME_YAW } = await import('/src/art/anime3d.ts');
   /** World pixels per metre: riders are drawn smaller than people who walk. */
   const SCALE = PERSON_SCALE * RIDER_SCALE;
   const [DOTS, FINE, TILT] = [2, 4, 0.42];
+  /** The tilt people are seen at: `animeCamera` in anime3d.ts. */
+  const LOW = 0.12;
+  const HALF_BAR = (GRIP_WIDTH * ROAD_SCALE) / SCALE;
 
   // ---------------------------------------------------------------- the kits
   const loaded = {};
@@ -175,8 +178,8 @@ const made = await page.evaluate(async (kit) => {
         ['candy-cane-red', 0.3, 0.78, -0.5, 0.55, 1.2],
       ])
         g.add(turned(at(from(name, s), x, y, z), 0, turn, 0));
-      const lamp = ball(0.06, paint('#ffd76a', 1), 0, 0.93, 0.9);
-      g.add(lamp);
+      // A lantern on either curl in front, clear of whoever sits between them.
+      for (const k of [1, -1]) g.add(ball(0.055, paint('#ffd76a', 1), k * 0.4, 0.88, 0.84));
       string(
         [
           [0.43, 0.34, -0.8],
@@ -199,41 +202,68 @@ const made = await page.evaluate(async (kit) => {
         g,
         moves,
       );
-      // Two reindeer, half a stride apart.
+      // Stagger the far deer in profile so the two heads don't coincide.
+      // Each collar and its own rein follow the same moving harness.
+      const team = [];
       for (const k of [1, -1]) {
-        const deer = at(from('reindeer', 1.02), k * 0.36, 0, 2.1);
-        const nose = k > 0 ? ball(0.055, paint('#ff3030', 1), k * 0.36, 0.84, 2.57) : null;
+        const deer = at(new T.Group(), k * 0.36, 0, 2.1);
+        deer.add(from('reindeer', 0.94));
         g.add(deer);
-        if (nose) g.add(nose);
-        g.add(
-          pipe(
-            [
-              [k * 0.36, 0.62, 1.8],
-              [k * 0.3, 0.55, 1.3],
-              [k * 0.2, 0.5, 0.8],
-            ],
-            0.016,
-            paint('#5a2a1a'),
-          ),
-        );
-        const belt = new T.Mesh(new T.TorusGeometry(0.21, 0.026, 6, 18), paint('#c8202c'));
-        g.add(at(belt, k * 0.36, 0.55, 1.95));
+        const belt = new T.Mesh(new T.TorusGeometry(0.2, 0.026, 6, 18), red);
+        deer.add(at(belt, 0, 0.51, -0.12));
+        team.push({ k, deer });
         moves.push((f, going) => {
           const p = (f / 4) * Math.PI * 2 + (k > 0 ? 0 : Math.PI);
           const up = going ? 0.055 * Math.max(0, Math.sin(p)) : 0;
           deer.position.y = up;
           deer.rotation.x = going ? 0.09 * Math.cos(p) : 0;
-          if (nose) nose.position.y = 0.84 + up;
         });
       }
+      const leather = paint('#6b2f1a');
+      const reins = new T.Group();
+      g.add(reins);
+      let drawReins;
+      const grip = (y, z, side) => {
+        for (const { k, deer } of team) deer.position.z = side ? 2.04 - side * k * 0.23 : 2.1;
+        drawReins = () => {
+          for (const rein of reins.children) rein.geometry.dispose();
+          reins.clear();
+          for (const { k, deer } of team) {
+            // handsAt aligns the near wrist. The far one would float off
+            // the sleeve if projected with the steeper tilt of the sleigh.
+            const depth = side ? (side * k - 1) * HALF_BAR : 0;
+            const start = y + (depth * (Math.sin(TILT) - Math.sin(LOW))) / Math.cos(TILT);
+            const end = new T.Vector3(0, 0.71, -0.12).applyQuaternion(deer.quaternion).add(deer.position);
+            reins.add(
+              pipe(
+                [
+                  [k * HALF_BAR, start, z],
+                  [k * 0.32, (start + end.y) / 2 - 0.045, (z + end.z) / 2],
+                  end.toArray(),
+                ],
+                0.017,
+                leather,
+              ),
+            );
+          }
+        };
+      };
       return {
         model: g,
         frame: [180, 126],
         seat: [0, 0.2, 0.12],
         rider: true,
-        head: [[0, 0.93, 0.92]],
+        hands: [0.62, 0.5],
+        grip,
+        head: [
+          [0.4, 0.88, 0.86],
+          [-0.4, 0.88, 0.86],
+        ],
         tail: [],
-        move: (f, going) => moves.forEach((m) => m(f, going)),
+        move: (f, going) => {
+          moves.forEach((m) => m(f, going));
+          drawReins();
+        },
       };
     },
     truck_noel: () => {
@@ -358,79 +388,89 @@ const made = await page.evaluate(async (kit) => {
       const moves = [];
       const [red, white, black] = [paint('#d2232a'), paint('#fff7ee', 0.15), paint('#2a2430')];
       // Built round whoever rides it: the saddle under the hips, the pedals under the feet, the grips in the hands.
-      const [front, rear] = [0.47, -0.41];
+      const [front, rear] = [0.5, -0.42];
       const wheels = [front, rear].map((z) => {
-        const w = at(new T.Group(), 0, 0.28, z);
+        const w = at(new T.Group(), 0, 0.25, z);
         w.add(
-          turned(new T.Mesh(new T.TorusGeometry(0.25, 0.028, 8, 28), black), 0, Math.PI / 2, 0),
-          turned(new T.Mesh(new T.TorusGeometry(0.214, 0.013, 6, 28), white), 0, Math.PI / 2, 0),
+          turned(new T.Mesh(new T.TorusGeometry(0.222, 0.026, 8, 28), black), 0, Math.PI / 2, 0),
+          turned(new T.Mesh(new T.TorusGeometry(0.188, 0.012, 6, 28), white), 0, Math.PI / 2, 0),
         );
         for (let i = 0; i < 4; i++)
-          w.add(turned(box(0.011, 0.45, 0.011, paint('#d9dfe8', 0.2), 0, 0, 0), (i / 4) * Math.PI, 0, 0));
+          w.add(turned(box(0.011, 0.39, 0.011, paint('#d9dfe8', 0.2), 0, 0, 0), (i / 4) * Math.PI, 0, 0));
         g.add(w);
         return w;
       });
       moves.push((f, going) => wheels.forEach((w) => (w.rotation.x = going ? (f / 4) * (Math.PI / 4) : 0)));
       const [seat, crank, neck, high] = [
-        [0, 0.46, -0.08],
-        [0, 0.23, 0.13],
-        [0, 0.6, 0.35],
-        [0, 0.41, -0.06],
+        [0, 0.6, -0.12],
+        [0, 0.23, 0.06],
+        [0, 0.7, 0.36],
+        [0, 0.5, -0.07],
       ];
       // A frame like a candy cane: red with white rings.
       for (const [p, q] of [
         [seat, crank],
         [crank, neck],
         [high, neck],
-        [crank, [0, 0.28, rear]],
-        [high, [0, 0.28, rear]],
-        [neck, [0, 0.28, front]],
+        [crank, [0, 0.25, rear]],
+        [high, [0, 0.25, rear]],
+        [neck, [0, 0.25, front]],
       ]) {
         g.add(rod(p, q, 0.028, red));
         for (const u of [0.25, 0.5, 0.75]) g.add(ball(0.033, white, ...p.map((v, i) => v + (q[i] - v) * u)));
       }
-      const saddle = ball(0.11, black, 0, 0.47, -0.07);
-      saddle.scale.set(0.9, 0.45, 1.3);
-      g.add(
-        saddle,
-        rod(neck, [0, 0.76, 0.4], 0.022, white),
+      const saddle = ball(0.1, black, 0, 0.61, -0.12);
+      saddle.scale.set(0.85, 0.4, 1.3);
+      g.add(saddle);
+      // The bars go up and down with the hands that hold them, see `grip`; the stem is long enough to stay in the frame.
+      const bars = new T.Group();
+      const handles = new T.Group();
+      bars.add(handles);
+      bars.add(
+        rod([0, -0.23, -0.06], [0, 0, 0.02], 0.022, white),
         pipe(
           [
-            [-0.22, 0.77, 0.4],
-            [-0.13, 0.76, 0.46],
-            [0.13, 0.76, 0.46],
-            [0.22, 0.77, 0.4],
+            [-0.21, 0, 0],
+            [-0.13, -0.01, 0.02],
+            [0.13, -0.01, 0.02],
+            [0.21, 0, 0],
           ],
           0.02,
           white,
         ),
-        ball(0.032, red, -0.22, 0.77, 0.4),
-        ball(0.032, red, 0.22, 0.77, 0.4),
       );
+      for (const k of [1, -1]) {
+        handles.add(rod([k * (HALF_BAR - 0.07), 0, 0], [k * (HALF_BAR + 0.07), 0, 0], 0.025, red));
+        handles.add(ball(0.027, white, k * (HALF_BAR + 0.07), 0, 0));
+      }
+      g.add(bars);
       for (const k of [1, -1])
         g.add(
-          rod([k * 0.05, 0.23, 0.13], [k * 0.06, 0.15, 0.2], 0.014, white),
-          box(0.09, 0.022, 0.1, black, k * 0.1, 0.14, 0.21),
+          rod([k * 0.05, 0.23, 0.06], [k * 0.1, 0.13, 0.06], 0.014, white),
+          box(0.09, 0.022, 0.11, black, k * 0.11, 0.12, 0.06),
         );
       // A basket in front and a rack behind, both full of presents.
       const wicker = paint('#c08a4e');
       g.add(
-        box(0.3, 0.16, 0.2, wicker, 0, 0.66, 0.63),
-        box(0.32, 0.03, 0.22, paint('#e3b06b'), 0, 0.74, 0.63),
-        box(0.2, 0.025, 0.32, black, 0, 0.55, -0.43),
+        rod(neck, [0, 0.68, 0.6], 0.018, black),
+        rod([0, 0.25, rear], [0, 0.53, -0.53], 0.015, black),
+        rod(high, [0, 0.53, -0.47], 0.015, black),
+        box(0.3, 0.16, 0.2, wicker, 0, 0.74, 0.6),
+        box(0.32, 0.03, 0.22, paint('#e3b06b'), 0, 0.82, 0.6),
+        box(0.2, 0.025, 0.32, black, 0, 0.53, -0.47),
       );
       for (const [name, x, y, z, s, turn] of [
-        ['present-a-cube', 0.05, 0.71, 0.63, 0.4, 0.4],
-        ['present-b-round', -0.08, 0.72, 0.64, 0.33, 0],
-        ['present-b-cube', 0, 0.57, -0.43, 0.5, 0.2],
+        ['present-a-cube', 0.05, 0.79, 0.6, 0.4, 0.4],
+        ['present-b-round', -0.08, 0.8, 0.61, 0.33, 0],
+        ['present-b-cube', 0, 0.55, -0.48, 0.45, 0.2],
       ])
         g.add(turned(at(from(name, s), x, y, z), 0, turn, 0));
-      g.add(ball(0.042, paint('#ffe9a8', 1), 0, 0.54, 0.6));
+      g.add(ball(0.042, paint('#ffe9a8', 1), 0, 0.6, 0.58));
       string(
         [
-          [0.02, 0.48, -0.03],
-          [0.05, 0.42, 0.14],
-          [0.02, 0.58, 0.33],
+          [0.02, 0.52, -0.05],
+          [0.05, 0.5, 0.14],
+          [0.02, 0.66, 0.33],
         ],
         4,
         g,
@@ -439,10 +479,13 @@ const made = await page.evaluate(async (kit) => {
       return {
         model: g,
         frame: [64, 64],
-        seat: [0, 0.1, -0.03],
-        rider: true,
-        head: [[0, 0.54, 0.62]],
-        tail: [[0, 0.52, -0.6]],
+        seat: [0, 0.1, -0.08],
+        rider: 'pedal',
+        hands: [0.76, 0.5],
+        handles,
+        grip: (y, z) => bars.position.set(0, y, z),
+        head: [[0, 0.6, 0.6]],
+        tail: [[0, 0.5, -0.62]],
         move: (f, going) => moves.forEach((m) => m(f, going)),
       };
     },
@@ -452,6 +495,16 @@ const made = await page.evaluate(async (kit) => {
   const canvas = document.createElement('canvas');
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.localClippingEnabled = true;
+  /**
+   * Where the hands of a rider are to be drawn. People are seen from less high up than vehicles, so what they hold has to
+   * go up or down with every facing to stay in their hands. `hands` is how high and how far ahead of the seat they are.
+   */
+  const handsAt = (seat, [high, ahead], dir, tilt) => {
+    const side = [0, 1, -1, 0][dir];
+    const near = side ? HALF_BAR : ahead * (dir === 0 ? 1 : -1);
+    const seen = high * Math.cos(LOW) - near * Math.sin(LOW);
+    return [seat[1] + (seen + near * Math.sin(tilt)) / Math.cos(tilt), seat[2] + ahead, side];
+  };
   const cameraFor = (wide, high, tilt, look) => {
     const c = new T.OrthographicCamera(-wide / 2, wide / 2, high / 2, -high / 2, 0.1, 60);
     c.position.set(look.x, look.y + Math.sin(tilt) * 20, look.z + Math.cos(tilt) * 20);
@@ -488,7 +541,7 @@ const made = await page.evaluate(async (kit) => {
   };
   const [files, spots] = [{}, {}];
   for (const [id, make] of Object.entries(RIDES)) {
-    const { model, frame, seat, rider, head, tail, move } = make();
+    const { model, frame, seat, rider, hands, grip, handles, head, tail, move } = make();
     const [fw, fh] = frame;
     const [w, h] = [fw * DOTS, fh * DOTS];
     const scene = new T.Scene();
@@ -497,7 +550,8 @@ const made = await page.evaluate(async (kit) => {
     renderer.setSize(w * FINE, h * FINE, false);
     // The ground point lies a little below the middle.
     const look = new T.Vector3(0, 0.62, 0);
-    const camera = cameraFor(fw / SCALE, fh / SCALE, TILT, look);
+    const tilt = rider === 'pedal' ? LOW : TILT;
+    const camera = cameraFor(fw / SCALE, fh / SCALE, tilt, look);
     const project = (p) => {
       const v = new T.Vector3(...p).applyMatrix4(model.matrixWorld).project(camera);
       return [Math.round((v.x * fw) / 2), Math.round((-v.y * fh) / 2)];
@@ -505,9 +559,18 @@ const made = await page.evaluate(async (kit) => {
     const sheet = document.createElement('canvas');
     [sheet.width, sheet.height] = [w * 4, h * (rider ? 8 : 4)];
     const to = sheet.getContext('2d');
-    const own = { frame, ground: 0, head: [], tail: [], ...(rider ? { seat: [] } : {}) };
+    const own = {
+      frame,
+      ground: 0,
+      head: [],
+      tail: [],
+      ...(rider ? { seat: [], grip: [] } : {}),
+      ...(rider === 'pedal' ? { pose: rider } : {}),
+    };
     for (const [dir, yaw] of ANIME_YAW.entries()) {
       model.rotation.y = yaw;
+      const hold = rider && handsAt(seat, hands, dir, tilt);
+      if (hold) grip(...hold);
       for (let f = 0; f < 4; f++) {
         move(f ? f - 1 : 0, f > 0);
         model.updateMatrixWorld(true);
@@ -521,7 +584,9 @@ const made = await page.evaluate(async (kit) => {
         const s = new T.Vector3(...seat).applyMatrix4(model.matrixWorld);
         const near = id === 'bicycle_noel' ? [0.3, 9, 9, 0.34][dir] : [0.5, 0.33, 0.33, 0.2][dir];
         renderer.clippingPlanes = [new T.Plane(new T.Vector3(0, 0, 1), -(s.z + near))];
+        if (handles) handles.visible = false;
         renderer.render(scene, camera);
+        if (handles) handles.visible = true;
         const front = grab(w, h);
         const solid = toPixelArt(front.data, w, h);
         // The line round the near part only where the whole has one, or it would run across the rider's lap.
@@ -542,12 +607,14 @@ const made = await page.evaluate(async (kit) => {
       if (rider) {
         const q = place(seat);
         own.seat.push([q[0], Math.round((q[1] - PERSON_ANCHOR * RIDER_SCALE) * 10) / 10]);
+        own.grip.push(place([hold[2] * HALF_BAR, hold[0], hold[1]]));
       }
     }
     spots[id] = own;
     renderer.clippingPlanes = [];
     files[`${id}/spritesheet`] = sheet.toDataURL();
     // The card: three quarters from the front, as large as it fits.
+    grip?.(...handsAt(seat, hands, 0, tilt));
     move(0, false);
     model.rotation.y = 0.75;
     model.updateMatrixWorld(true);

@@ -5,7 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 import { net } from '../../game/net';
 import { setLocalAppearance } from '../../game/scenes';
 import { rideOf, ridePicture } from '../../art/rides';
-import { vehicleCanvas } from '../../art/vehicle';
+import { shopPicture } from '../../art/vehicle-loader';
 import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/api';
 import { GARAGE_SHELVES, shelfOf, type GarageShelf } from '../../lib/garage';
 import { qk, useRefreshEconomy } from '../../lib/queries';
@@ -51,10 +51,10 @@ function VehiclePreview({ id, compact = false }: { id: string; compact?: boolean
   const [dir, setDir] = useState<number>(2);
   const [, redraw] = useState(0);
   // The finer pictures come over the network, the older ones are there at once.
-  const canvas = useMemo<HTMLCanvasElement>(
-    () => (rideOf(id) ? ridePicture(id, dir, 0, false, () => redraw((n) => n + 1)) : vehicleCanvas(id, dir)),
-    [id, dir],
-  );
+  const canvas = useMemo<HTMLCanvasElement>(() => {
+    const ready = () => redraw((n) => n + 1);
+    return rideOf(id) ? ridePicture(id, dir, 0, false, ready) : shopPicture(id, dir, ready);
+  }, [id, dir]);
   const src = canvas.toDataURL();
 
   const rotate = (delta: 1 | -1) => {

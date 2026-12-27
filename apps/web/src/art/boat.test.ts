@@ -1,12 +1,14 @@
 import { existsSync } from 'node:fs';
+import { BOATS, boatCastClearancePx } from '@cozy/game-data';
 import { expect, it } from 'vitest';
 import { boatFrame, boatIcon, boatLamps, boatModel, isPaddled } from './boat';
 
-const IDS = ['boat_coracle', 'boat_sampan', 'boat_cutter', 'boat_trawler', 'boat_noel'];
+const IDS = Object.keys(BOATS);
 
 it('has a sheet and a card picture for every boat', () => {
   for (const id of IDS) {
     expect(boatModel(id)).toBe(id);
+    expect(boatModel(BOATS[id]!.sprite)).toBe(id);
     expect(existsSync(`public/boats/hulls/${id}.png`)).toBe(true);
     expect(existsSync(`public${boatIcon(id)}`)).toBe(true);
   }
@@ -35,5 +37,16 @@ it('puts lamps on both sides of the bow whichever way the boat points', () => {
 });
 
 it('knows which boats are paddled and which have a wheel', () => {
-  expect(IDS.map(isPaddled)).toEqual([true, true, false, false, true]);
+  expect(IDS.filter(isPaddled).sort()).toEqual([
+    'boat_coracle',
+    'boat_noel',
+    'boat_old_kayak',
+    'boat_old_wood',
+    'boat_sampan',
+  ]);
+});
+
+it.each(['boat_manta', 'boat_luna'])('lights %s in every direction and casts past its bow', (id) => {
+  for (const dir of [0, 1, 2, 3]) expect(boatLamps(id, dir).length).toBeGreaterThanOrEqual(3);
+  expect(boatCastClearancePx(BOATS[id]!.sprite).minDistPx).toBeGreaterThan(boatFrame(id).w / 2);
 });

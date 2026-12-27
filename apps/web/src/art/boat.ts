@@ -33,7 +33,11 @@ export function boatLamps(boatId: string, dir: number): { x: number; y: number }
 
 /** Paddled boats are rowed; the others have a wheel. */
 export const isPaddled = (boatId?: string | null): boolean =>
-  ['boat_coracle', 'boat_sampan', 'boat_noel'].includes(boatModel(boatId));
+  ['boat_coracle', 'boat_sampan', 'boat_noel', 'boat_old_kayak', 'boat_old_wood'].includes(boatModel(boatId));
+
+/** Which paddle goes with a boat; a kayak has one with a blade at both ends. */
+export const paddleOf = (boatId?: string | null): string =>
+  boatModel(boatId) === 'boat_old_kayak' ? 'twin' : '';
 
 /** Seats are this much higher or lower than the floor the pictures were lined up on, in world pixels. */
 const SEAT_Y: Record<BoatModel, number> = {
@@ -42,8 +46,15 @@ const SEAT_Y: Record<BoatModel, number> = {
   boat_noel: 3,
   boat_cutter: 2,
   boat_trawler: 2,
+  boat_manta: 2,
+  boat_luna: 2,
+  boat_old_kayak: 5,
+  boat_old_wood: 3,
+  boat_old_speed: 2,
+  boat_old_steam: 2,
 };
-export const boatSeatY = (boatId: string): number => SEAT_Y[boatModel(boatId)];
+/** From behind, the seat is seen lower than from the front, since boats are looked down upon and people are not. */
+export const boatSeatY = (boatId: string, dir = 0): number => SEAT_Y[boatModel(boatId)] + (dir === 3 ? 4 : 0);
 
 export function preloadBoatTextures(scene: Phaser.Scene) {
   for (const id of Object.keys(BOATS)) {

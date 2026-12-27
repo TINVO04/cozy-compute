@@ -17,6 +17,10 @@ export interface Ride {
   tail: number[][][];
   /** Where the rider's sprite goes, per facing; closed vehicles have none. */
   seat?: number[][];
+  /** Projected handhold relative to the ground, on the near side in profile. */
+  grip?: number[][];
+  /** How the rider sits: on a high saddle with long legs. Everybody else sits as on a motorbike. */
+  pose?: string;
 }
 /** Dots per world pixel. */
 export const RIDE_DOTS = 2;

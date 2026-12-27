@@ -1,4 +1,5 @@
 import type { Game } from 'phaser';
+import type { useUi } from '../src/lib/store';
 import { expect, test } from '@playwright/test';
 import {
   CANONICAL_VEHICLE_IDS,
@@ -7,6 +8,43 @@ import {
   VEHICLE_DISPLAYS,
   vehicleById,
 } from '@cozy/game-data';
+
+test('showroom controls follow the nearby pedestal and keep the selected model when opening the shop', async ({
+  page,
+}) => {
+  await page.goto('/e2e/fixtures/showroom.html?hud');
+  const status = page.getByRole('status');
+  await expect(status).toContainText('Gara Bạc Hà');
+  await expect(page.getByRole('button', { name: 'Xem tất cả xe' })).toBeVisible();
+  await page.waitForFunction(() =>
+    (window as unknown as { showroomPreview: Game }).showroomPreview.scene.isActive('showroom'),
+  );
+  const move = async (x: number, y: number) =>
+    page.evaluate(
+      ([x, y]: [number, number]) => {
+        const game = (window as unknown as { showroomPreview: Game }).showroomPreview;
+        const scene = game.scene.getScene('showroom') as unknown as {
+          onSelfMove: (x: number, y: number) => void;
+        };
+        scene.onSelfMove(x, y);
+      },
+      [x, y] as [number, number],
+    );
+  const bay = SHOWROOM_PEDESTALS[0]!;
+  await move(bay.x + 78, bay.y);
+  await expect(status).toContainText(vehicleById(bay.vehicles[0])!.name);
+  await page.keyboard.press('e');
+  await expect(status).toContainText(vehicleById(bay.vehicles[1])!.name);
+  await page.getByRole('button', { name: 'Mẫu xe trước' }).click();
+  await expect(status).toContainText(vehicleById(bay.vehicles[0])!.name);
+  await page.getByRole('button', { name: 'Xem & mua xe' }).click();
+  const selected = await page.evaluate(() => {
+    const { showroomUi } = window as unknown as { showroomUi: typeof useUi };
+    const { showroomVehicle, panel, activeDialogue } = showroomUi.getState();
+    return [showroomVehicle, panel, activeDialogue?.shopPanel];
+  });
+  expect(selected).toEqual([bay.vehicles[0], 'shop-vehicles', 'shop-vehicles']);
+});
 
 test.describe('Showroom & Luxury Vehicles E2E', () => {
   test('renders and cycles every vehicle across the four showroom categories', async ({ page }) => {

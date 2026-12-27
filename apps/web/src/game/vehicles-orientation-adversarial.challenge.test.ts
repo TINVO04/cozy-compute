@@ -187,6 +187,7 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
       depth: 400,
       add: vi.fn().mockReturnThis(),
       addAt: vi.fn().mockReturnThis(),
+      moveAbove: vi.fn().mockReturnThis(),
       setSize: vi.fn().mockReturnThis(),
       setDepth: vi.fn().mockReturnThis(),
       setAlpha: vi.fn().mockReturnThis(),
@@ -267,6 +268,7 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
           // The shared shadow blob is its own object, not the vehicle.
           if (key === 'vfx:avatar_shadow')
             return { setVisible: vi.fn(), setAlpha: vi.fn(), setScale: vi.fn() };
+          if (key.endsWith(':front')) return { ...mockVehicleSprite, y };
           return Object.assign(mockVehicleSprite, { y });
         }),
         graphics: vi.fn(() => ({ setDepth: vi.fn() })),

@@ -87,6 +87,15 @@ it('mounts only server-owned cars on roads and clears driving when equipment cha
   handlers.get('vehicle:toggle')!(client, {});
   expect(p.vehicle).toBe('');
 });
+it('gets up from the ground to drive, but never drives out of a stall', () => {
+  const p = room.state.players.get('driver')!;
+  Object.assign(p, { sitting: true, chair: true });
+  handlers.get('vehicle:toggle')!(client, {});
+  expect(p).toMatchObject({ vehicle: '', sitting: true });
+  p.chair = false;
+  handlers.get('vehicle:toggle')!(client, {});
+  expect(p).toMatchObject({ vehicle: 'car_mint', sitting: false });
+});
 it('issues one red-light ticket, dismounts and retries the same ticket after API failure', async () => {
   const p = room.state.players.get('driver')!;
   handlers.get('vehicle:toggle')!(client, {});

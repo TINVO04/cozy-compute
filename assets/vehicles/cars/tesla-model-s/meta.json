@@ -40,9 +40,9 @@
     }
   },
   "colors": {
-    "primary": "#b91c1c",
+    "primary": "#e2e8f0",
     "secondary": "#0f172a",
-    "accent": "#ef4444",
+    "accent": "#ffffff",
     "trim": "#cbd5e1",
     "glass": "#38bdf8",
     "saddle": null

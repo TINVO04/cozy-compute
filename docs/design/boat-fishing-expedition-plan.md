@@ -122,3 +122,11 @@ Tuân thủ nghiêm ngặt nguyên tắc **Server-Authoritative Game State** t�
 - [ ] Chạy toàn bộ test suites (`game-data`, `realtime`, `web`, `api`).
 - [ ] Kiểm tra `pnpm typecheck`, `pnpm lint`, `pnpm format:check`.
 - [ ] Chạy thử nghiệm thực tế trên trình duyệt và xác nhận không có lỗi kẹt đường hay giật map.
+
+## Bản bổ sung 25/12/2026 — Đội thuyền và đặc tính ngoài khơi
+
+- Giữ nguyên mã, giá và cách lái của 5 thuyền cũ. Dựng lại icon, thân, lớp che chân và điểm đèn bốn hướng từ `tools/props/boats.mjs`. Hai mẫu mới dùng vô lăng, tầm quăng của tàu dài và vào được Rãnh Biển Sâu.
+- **Song Thân Hải Yến** (98.000 Xu, 315 px/s): sonar rút 25% thời gian chờ bóng cá sau hiệu ứng cần và thời tiết. Không giảm số lần rỉa mồi.
+- **Du Thuyền Nguyệt Liên** (115.000 Xu, 290 px/s): thêm 450 ms để giật cần sau khi tính thời tiết. Không thay đổi trò kéo cá.
+- Chỉ áp dụng khi thả câu thường ngoài khơi. API lấy thuyền đang trang bị từ kho, chốt thời gian cho lượt câu và trả mã thuyền để hiện đặc tính. Không cộng dồn, không đổi tỉ lệ hiếm, phần thưởng, câu bờ hoặc sự kiện Cá Thần.
+- Kiểm chứng: so sánh các lượt câu cùng cần, thời tiết và RNG; thử mua → trang bị → câu nước sâu; xem bốn hướng, lớp che và khoảng cách phao trong cảnh sông.

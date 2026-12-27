@@ -1,0 +1,60 @@
+.hud-bottom.showroom-dock {
+  bottom: max(8px, var(--sab, 0px));
+  width: min(640px, calc(100% - 32px));
+  container-type: inline-size;
+}
+.showroom-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 8px 8px;
+  background: #142f36;
+  border: 1px solid #f6c574;
+  border-radius: 14px;
+  color: #fff8e0;
+  box-shadow: 0 4px 12px #10243640;
+}
+.showroom-summary {
+  display: grid;
+  gap: 2px;
+  padding: 0 6px;
+  min-width: 0;
+  max-width: 265px;
+}
+.showroom-summary strong {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.showroom-summary span {
+  font-size: 12px;
+  color: #ace9ce;
+}
+.showroom-controls .btn-primary {
+  color: #113e36;
+  background: #93edc9;
+  border-color: #acffdc;
+  box-shadow: 0 3px 0 #388d79;
+}
+.showroom-controls .btn-primary:hover:not(:disabled) {
+  background: #c5ffe2;
+  box-shadow: 0 3px 0 #49ac91;
+}
+.showroom-controls .btn-primary:active:not(:disabled) {
+  background: #77d6b0;
+  box-shadow: none;
+}
+@container (max-width: 570px) {
+  .showroom-summary {
+    display: none;
+  }
+  .showroom-controls {
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .showroom-controls .btn {
+    padding-inline: 8px;
+  }
+}

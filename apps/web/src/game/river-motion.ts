@@ -1,3 +1,5 @@
+import { hasLongHull } from '@cozy/game-data';
+
 /** Shared travelling wave field: hulls and highlights sample the same water surface. */
 export function riverWave(time: number, x: number, y: number, windKmh = 14) {
   const strength = 0.65 + Math.max(0, Math.min(60, windKmh)) / 40;
@@ -17,14 +19,13 @@ export function boatPose(
   reducedMotion = false,
 ) {
   if (reducedMotion) return { heave: 0, roll: 0 };
-  const stability =
-    boatId === 'boat_trawler'
-      ? 0.4
-      : boatId === 'boat_cutter'
-        ? 0.6
-        : boatId === 'boat_sampan' || boatId === 'boat_noel'
-          ? 0.78
-          : 1;
+  const stability = hasLongHull(boatId)
+    ? 0.4
+    : boatId === 'boat_cutter' || boatId === 'boat_old_speed'
+      ? 0.6
+      : boatId === 'boat_sampan' || boatId === 'boat_noel' || boatId === 'boat_old_wood'
+        ? 0.78
+        : 1;
   const side = dir === 1 || dir === 2;
   const slope = riverWave(time, x + 18, y, windKmh) - riverWave(time, x - 18, y, windKmh);
   const pitch = moving ? Math.sin(time * 0.005 + x * 0.012) * 0.008 : 0;

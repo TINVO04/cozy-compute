@@ -7,9 +7,10 @@ const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 
 const EXPECTED_MODELS = [
-  // 1 Bicycle
+  'bicycles/martin-107',
   'bicycles/trek-marlin-7',
-  // 7 Motorcycles
+  'motorcycles/vinfast-evo200',
+  'motorcycles/kawasaki-z1000',
   'motorcycles/vespa-primavera-150',
   'motorcycles/ducati-panigale-v4',
   'motorcycles/honda-super-cub',
@@ -17,7 +18,11 @@ const EXPECTED_MODELS = [
   'motorcycles/kawasaki-ninja-h2',
   'motorcycles/yamaha-yzf-r1',
   'motorcycles/bmw-r1250-gs',
-  // 8 Cars
+  'cars/bagac-cabin-led',
+  'cars/vinfast-vf9',
+  'cars/astral-hyperion',
+  'cars/mercedes-amg-gt',
+  'cars/lamborghini-huracan',
   'cars/mercedes-benz-g63',
   'cars/lamborghini-aventador',
   'cars/porsche-911',
@@ -28,7 +33,8 @@ const EXPECTED_MODELS = [
   'cars/tesla-model-s',
 ];
 
-const REQUIRED_FILES = ['spritesheet.png', 'preview.png', 'icon.png', 'meta.json'];
+const REQUIRED_FILES = ['spritesheet.png', 'preview.png', 'icon.png', 'meta.json', 'detail.png'];
+const filesFor = (model) => (model.startsWith('cars/') ? REQUIRED_FILES : [...REQUIRED_FILES, 'front.png']);
 
 function parsePngHeader(filePath) {
   const buf = fs.readFileSync(filePath);
@@ -70,7 +76,7 @@ async function verifyAssets() {
         continue;
       }
 
-      for (const fileName of REQUIRED_FILES) {
+      for (const fileName of filesFor(relModelPath)) {
         const filePath = path.join(modelDir, fileName);
         if (!fs.existsSync(filePath)) {
           console.error(`[FAIL] Missing file: ${filePath}`);
@@ -80,7 +86,13 @@ async function verifyAssets() {
 
         totalCheckedFiles++;
 
-        if (fileName === 'spritesheet.png') {
+        if (fileName === 'detail.png' || fileName === 'front.png') {
+          const { width, height } = parsePngHeader(filePath);
+          if (width !== 576 || height !== 480) {
+            console.error('[FAIL] Invalid detailed atlas: ' + filePath);
+            totalErrors++;
+          }
+        } else if (fileName === 'spritesheet.png') {
           try {
             const { width, height, sizeBytes } = parsePngHeader(filePath);
             if (width !== 192 || height !== 160) {
@@ -151,7 +163,7 @@ async function verifyAssets() {
   console.log('\n----------------------------------------------------');
   console.log(`Models verified: ${EXPECTED_MODELS.length}`);
   console.log(
-    `Total files checked across both locations: ${totalCheckedFiles} / ${EXPECTED_MODELS.length * 4 * 2}`,
+    `Total files checked across both locations: ${totalCheckedFiles} / ${EXPECTED_MODELS.flatMap(filesFor).length * 2}`,
   );
   console.log(`Total errors found: ${totalErrors}`);
   console.log('----------------------------------------------------');
@@ -160,7 +172,7 @@ async function verifyAssets() {
     console.error(`Verification FAILED with ${totalErrors} errors.`);
     process.exit(1);
   } else {
-    console.log('All 16 vehicle asset packs VERIFIED SUCCESSFULLY in both locations!');
+    console.log('All vehicle asset packs verified in both locations.');
 
     // Run deep geometry auditor
     console.log('\n====================================================');

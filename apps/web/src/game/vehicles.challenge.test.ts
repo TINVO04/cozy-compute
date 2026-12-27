@@ -171,6 +171,7 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
       depth: 300,
       add: vi.fn().mockReturnThis(),
       addAt: vi.fn().mockReturnThis(),
+      moveAbove: vi.fn().mockReturnThis(),
       setSize: vi.fn().mockReturnThis(),
       setDepth: vi.fn().mockReturnThis(),
       setAlpha: vi.fn().mockReturnThis(),
@@ -251,6 +252,7 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
           // The shared shadow blob is its own object, not the vehicle.
           if (key === 'vfx:avatar_shadow')
             return { setVisible: vi.fn(), setAlpha: vi.fn(), setScale: vi.fn() };
+          if (key.endsWith(':front')) return { ...mockVehicleSprite, y };
           return Object.assign(mockVehicleSprite, { y });
         }),
         graphics: vi.fn(() => ({ setDepth: vi.fn() })),
@@ -275,6 +277,35 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
   });
 
   describe('1. Unmounting While Moving at Top Speed', () => {
+    it('composites the matching end view over the rider and clears it when turning or dismounting', () => {
+      const avatar = new Avatar(mockScene, 'driver', 'Driver', DEFAULT_APPEARANCE, 200, 300, true);
+      avatar.vehicle = 'bicycle_sky';
+      avatar.dir = 0;
+      avatar.moving = true;
+      avatar.update(16, 140);
+      const [front, rider] = mockContainer.moveAbove.mock.calls.at(-1);
+      expect(rider).toBe(mockSprite);
+      expect(front).not.toBe(avatar.vehicleSprite);
+      expect(front).toMatchObject({
+        textureKey: 'vehicle:bicycle_sky:0:2:front',
+        visible: true,
+        scale: ROAD_SCALE / 3,
+        y: -17 * ROAD_SCALE,
+      });
+      for (const dir of [1, 2]) {
+        avatar.dir = dir;
+        avatar.update(16, 175);
+        expect(front.visible).toBe(false);
+      }
+      avatar.vehicle = 'motorcycle_ducati';
+      avatar.dir = 3;
+      avatar.update(16, 280);
+      expect(front).toMatchObject({ textureKey: 'vehicle:motorcycle_ducati:3:3:front', visible: true });
+      avatar.vehicle = '';
+      avatar.update(16, 296);
+      expect(front.visible).toBe(false);
+    });
+
     it('unhides avatar, hides vehicle sprite, and resets y-position when unmounting 4-wheeler at top speed', () => {
       const avatar = new Avatar(mockScene, 'user-1', 'Racer', DEFAULT_APPEARANCE, 200, 300, true);
       avatar.vehicle = 'car_lamborghini'; // Top speed 340 px/s
@@ -318,6 +349,21 @@ describe('Adversarial Vehicle Runtime Hardening (Tier 5)', () => {
       // Avatar Y restored to baseSpriteY
       expect(mockSprite.y).toBe(avatar.baseSpriteY);
       expect(avatar.vehicleSprite?.visible).toBe(false);
+    });
+
+    it('keeps the road footprint and ground line when switching between atlas densities', () => {
+      const avatar = new Avatar(mockScene, 'driver', 'Driver', DEFAULT_APPEARANCE, 200, 300, true);
+      for (const id of ['car_mint', 'truck_noel', 'car_porsche', 'car_lamborghini', 'car_mercedes']) {
+        avatar.vehicle = id;
+        avatar.update(16, 1016);
+        if (id === 'truck_noel') {
+          expect(mockVehicleSprite.scale).toBe(0.5);
+          continue;
+        }
+        const width = 144;
+        expect(mockVehicleSprite.scale * width).toBeCloseTo(48 * ROAD_SCALE);
+        expect(mockVehicleSprite.y).toBeCloseTo(-17 * ROAD_SCALE);
+      }
     });
 
     it('survives rapid 50-cycle mount/unmount oscillations during continuous movement', () => {

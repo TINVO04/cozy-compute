@@ -113,21 +113,32 @@ export function getVehicleMetaUrl(idOrPath: string): string | null {
   return assetPath ? `/vehicles/${assetPath}/meta.json` : null;
 }
 
+/** Detail sheets baked by tools/props/cars.mjs keep the same footprint as the 48×40 offline frames. */
+export function vehicleDensity(id: string): number {
+  const path = resolveVehicleAssetPath(id);
+  return path && !path.startsWith('noel/') && vehicleById(path) ? 3 : 1;
+}
+
 /**
  * Asynchronously loads a vehicle spritesheet Image.
  * Deduplicates in-flight requests and caches loaded images.
  */
-export function loadVehicleSpritesheet(idOrPath: string): Promise<HTMLImageElement | null> {
+export function loadVehicleSpritesheet(idOrPath: string, front = false): Promise<HTMLImageElement | null> {
   const assetPath = resolveVehicleAssetPath(idOrPath);
   if (!assetPath) return Promise.resolve(null);
 
-  const cached = spritesheetCache.get(assetPath);
+  const key = front ? assetPath + ':front' : assetPath;
+  const cached = spritesheetCache.get(key);
   if (cached) return Promise.resolve(cached);
 
-  const inFlight = inFlightSpritesheets.get(assetPath);
+  const inFlight = inFlightSpritesheets.get(key);
   if (inFlight) return inFlight;
 
-  const url = getVehicleSpritesheetUrl(assetPath);
+  const url = front
+    ? `/vehicles/${assetPath}/front.png`
+    : vehicleDensity(assetPath) > 1
+      ? `/vehicles/${assetPath}/detail.png`
+      : getVehicleSpritesheetUrl(assetPath);
   if (!url) return Promise.resolve(null);
 
   const loadPromise = new Promise<HTMLImageElement | null>((resolve) => {
@@ -140,22 +151,22 @@ export function loadVehicleSpritesheet(idOrPath: string): Promise<HTMLImageEleme
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
-        spritesheetCache.set(assetPath, img);
-        inFlightSpritesheets.delete(assetPath);
+        spritesheetCache.set(key, img);
+        inFlightSpritesheets.delete(key);
         resolve(img);
       };
       img.onerror = () => {
-        inFlightSpritesheets.delete(assetPath);
+        inFlightSpritesheets.delete(key);
         resolve(null);
       };
       img.src = url;
     } catch {
-      inFlightSpritesheets.delete(assetPath);
+      inFlightSpritesheets.delete(key);
       resolve(null);
     }
   });
 
-  inFlightSpritesheets.set(assetPath, loadPromise);
+  inFlightSpritesheets.set(key, loadPromise);
   return loadPromise;
 }
 
@@ -226,24 +237,54 @@ export async function preloadVehicleAssets(ids: string[]): Promise<void> {
 }
 
 /**
- * Helper to blit a 48x40 frame from 192x160 spritesheet into canvas context.
+ * Blit one frame of a 4 × 4 atlas, without changing the texture dimensions after registration.
  */
 function blitFrame(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement | CanvasImageSource,
+  img: HTMLImageElement,
   dir: number,
   frame: number,
+  density: number,
 ): void {
   const safeDir = ((dir % 4) + 4) % 4;
   const safeFrame = ((frame % 4) + 4) % 4;
-  const sx = safeFrame * 48;
-  const sy = safeDir * 40;
+  // A preloaded/cached sheet can still be the standard 192×160 atlas. Crop in source
+  // pixels, then fit it to the existing texture without changing the sprite's scale.
+  const w = (img.naturalWidth || img.width) / 4;
+  const h = (img.naturalHeight || img.height) / 4;
+  const targetW = 48 * density;
+  const targetH = 40 * density;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.resetTransform?.();
   if (typeof ctx.clearRect === 'function') {
-    ctx.clearRect(0, 0, 48, 40);
+    ctx.clearRect(0, 0, targetW, targetH);
   }
-  ctx.drawImage(img, sx, sy, 48, 40, 0, 0, 48, 40);
+  ctx.setTransform(targetW / w, 0, 0, targetH / h, 0, 0);
+  try {
+    ctx.drawImage(img, safeFrame * w, safeDir * h, w, h, 0, 0, w, h);
+  } finally {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+}
+
+/** Show an offline view immediately and repaint once the detailed sheet arrives. */
+export function shopPicture(id: string, dir: number, redraw: () => void): HTMLCanvasElement {
+  const density = vehicleDensity(id);
+  const canvas = vehicleCanvas(id, dir, 0, density);
+  if (density === 1) return canvas;
+  const paint = (img: HTMLImageElement) => {
+    const ctx = canvas.getContext('2d');
+    if (ctx) blitFrame(ctx, img, dir, 0, density);
+  };
+  const cached = getCachedVehicleSpritesheet(id);
+  if (cached) paint(cached);
+  else
+    void loadVehicleSpritesheet(id).then((img) => {
+      if (!img) return;
+      paint(img);
+      redraw();
+    });
+  return canvas;
 }
 
 /**
@@ -254,24 +295,31 @@ function blitFrame(
  * 2. If not, synchronously registers a CanvasTexture with vehicleCanvas fallback.
  * 3. Kicks off async load of static PNG spritesheet.
  * 4. When PNG finishes loading, in-place overwrites the CanvasTexture context
- *    with frame (dir, frame) from the 192x160 spritesheet and calls texture.refresh().
+ *    with frame (dir, frame) from the spritesheet and calls texture.refresh().
  */
-export function ensureVehicleTexture(scene: Phaser.Scene, id: string, dir: number, frame = 0): string {
-  if (rideOf(id)) return ensureRideTexture(scene, id, dir, frame);
-  const key = `vehicle:${id}:${dir}:${frame}`;
+export function ensureVehicleTexture(
+  scene: Phaser.Scene,
+  id: string,
+  dir: number,
+  frame = 0,
+  front = false,
+): string {
+  if (rideOf(id)) return ensureRideTexture(scene, id, dir, frame, front);
+  const key = `vehicle:${id}:${dir}:${frame}` + (front ? ':front' : '');
   if (scene.textures.exists(key)) return key;
 
   // Fallback canvas generated synchronously (zero downtime, no white screen)
-  const canvas = vehicleCanvas(id, dir, frame);
+  const density = vehicleDensity(id);
+  const canvas = vehicleCanvas(id, dir, frame, density, front);
 
   // Check if spritesheet is already cached in memory
   const assetPath = resolveVehicleAssetPath(id);
-  const cachedImg = assetPath ? getCachedVehicleSpritesheet(assetPath) : null;
+  const cachedImg = assetPath ? spritesheetCache.get(front ? assetPath + ':front' : assetPath) : null;
 
   if (cachedImg) {
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      blitFrame(ctx, cachedImg, dir, frame);
+      blitFrame(ctx, cachedImg, dir, frame, density);
     }
     scene.textures.addCanvas(key, canvas);
     return key;
@@ -282,7 +330,7 @@ export function ensureVehicleTexture(scene: Phaser.Scene, id: string, dir: numbe
 
   // If asset path exists, initiate async background upgrade
   if (assetPath) {
-    loadVehicleSpritesheet(assetPath)
+    loadVehicleSpritesheet(assetPath, front)
       .then((img) => {
         if (!img) return;
         if (!scene.textures?.exists(key)) return;
@@ -298,7 +346,7 @@ export function ensureVehicleTexture(scene: Phaser.Scene, id: string, dir: numbe
           typeof currentTex?.getContext === 'function' ? currentTex.getContext() : canvas.getContext('2d');
 
         if (ctx) {
-          blitFrame(ctx, img, dir, frame);
+          blitFrame(ctx, img, dir, frame, density);
         }
 
         if (typeof currentTex?.refresh === 'function') {
