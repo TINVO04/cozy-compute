@@ -1,4 +1,6 @@
 import {
+  BOATS,
+  boatPerkLabel,
   CAFE_INGREDIENTS,
   FISHING_RODS,
   getTensionSegmentAt,
@@ -74,6 +76,7 @@ type FishPhase =
   | { kind: 'resolving' }
   | {
       kind: 'waiting';
+      equippedBoatId?: string | null;
       runId: string;
       nonce: string;
       startedAt: number;
@@ -458,6 +461,7 @@ export function FishingActivity() {
           nonce: string;
           biteInMs: number;
           reactionWindowMs: number;
+          equippedBoatId?: string | null;
           shadowTier?: FishShadowTier;
           customShadow?: ShadowTierOverride | null;
           archetype?: FishArchetype;
@@ -559,6 +563,7 @@ export function FishingActivity() {
 
         setPhase({
           kind: 'waiting',
+          equippedBoatId: r.equippedBoatId,
           runId: r.runId,
           nonce: r.nonce,
           startedAt: now,
@@ -1223,6 +1228,7 @@ export function FishingActivity() {
   };
   const reeling = phase.kind === 'reeling' ? phase : null;
   const hooked = phase.kind === 'bite' || Boolean(reeling);
+  const castBoat = phase.kind === 'waiting' && phase.equippedBoatId ? BOATS[phase.equippedBoatId] : undefined;
 
   return (
     <div className="fishing-inworld-hud" role="region" aria-label="Giao diện câu cá ngoài thế giới">
@@ -1275,6 +1281,7 @@ export function FishingActivity() {
 
       {phase.kind === 'starting' || phase.kind === 'waiting' ? (
         <FishingBar>
+          {castBoat?.perk && <p className="fish-hint">{boatPerkLabel(castBoat)}</p>}
           <div className="fish-row">
             <p className="fish-say" role="status" aria-live="polite">
               {phase.kind === 'starting'

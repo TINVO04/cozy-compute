@@ -10,11 +10,14 @@ export interface PersonProp {
   held: boolean;
 }
 
+/** The part of a paddle that is over the side of the boat; a sheet of it shows nobody. */
+export const OUTER = '-outer';
+
 export const propKey = (props: readonly PersonProp[]): string =>
   props
     .map(({ kind, id, held }) =>
       kind === 'paddle'
-        ? 'paddle'
+        ? `paddle${id}`
         : kind === 'worn'
           ? `worn:${id}`
           : kind === 'rod'

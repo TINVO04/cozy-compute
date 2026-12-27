@@ -6,8 +6,9 @@ import { resolveSession } from '../auth.js';
 import type { AppContext } from '../context.js';
 import { forbidden, unauthorized } from '../errors.js';
 import { raiseFlag } from '../services/abuse.js';
+import { partyState } from '../services/party.js';
 import { resolvedAppearance } from '../services/players.js';
-import { caveTransaction } from '../services/cave.js';
+import { caveTransaction, TRIP_POTIONS } from '../services/cave.js';
 import { abandonHorrorRun, completeHorrorRun, startHorrorRun } from '../services/horror.js';
 import { runAutoFarmHelpers } from '../services/farm-helpers.js';
 import { enforceRateLimit, recordSecurityEvent, resolveClientIp } from '../services/security.js';
@@ -133,17 +134,83 @@ export function internalRoutes(app: FastifyInstance, ctx: AppContext) {
     return abandonHorrorRun(ctx, body);
   });
 
+  app.post('/internal/party', async (req, reply) => {
+    await requireInternal(req, reply, ctx);
+    const { userId } = z.object({ userId: z.string().uuid() }).parse(req.body);
+    const { members } = await partyState(ctx, userId);
+    return { members: members.map(({ id, name }) => ({ id, name })) };
+  });
+
   app.post('/internal/cave', async (req, reply) => {
     await requireInternal(req, reply, ctx);
     const body = z
       .object({
         userId: z.string().uuid(),
-        action: z.enum(['load', 'buy', 'sell', 'loot', 'buy_potion', 'use_potion', 'progress']),
+        action: z.enum([
+          'load',
+          'buy',
+          'sell',
+          'loot',
+          'buy_potion',
+          'use_potion',
+          'progress',
+          'bank',
+          'temper',
+          'cook',
+          'eat',
+          'lore',
+          'weekly',
+          'arts',
+          'form',
+          'study',
+          'world',
+        ]),
         requestId: z.string().min(1).max(160),
         item: z.string().max(30).optional(),
         quantity: z.number().int().min(1).max(20).optional(),
         floor: z.number().int().min(1).max(CAVE_MAX_FLOOR).optional(),
         bonusPotion: z.boolean().optional(),
+        lore: z
+          .object({
+            gems: z.array(z.string().max(20)).max(40),
+            foes: z.array(z.string().max(20)).max(20),
+            reactions: z.array(z.string().max(20)).max(12),
+            /** The region whose guardian has just fallen. */
+            cleared: z.number().int().min(1).max(6).optional(),
+            /** How deep in the Abyss that was. */
+            depth: z.number().int().min(1).max(5).optional(),
+          })
+          .optional(),
+        arts: z
+          .object({
+            set: z.array(z.string().max(12)).max(8).optional(),
+            duel: z.array(z.string().max(12)).max(8).optional(),
+            kinds: z.record(z.string().max(30), z.string().max(10)).optional(),
+            form: z.record(z.string().max(12), z.string().max(2)).optional(),
+            seals: z.array(z.number().int()).max(6).optional(),
+            soul: z.string().max(20).optional(),
+          })
+          .optional(),
+        weekly: z
+          .object({
+            week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+            ms: z.number().int().min(1).max(86_400_000),
+            weapon: z.string().max(30),
+          })
+          .optional(),
+        bank: z
+          .object({
+            resources: z.object({
+              stone: z.number().int().min(0),
+              iron: z.number().int().min(0),
+              crystal: z.number().int().min(0),
+              obsidian: z.number().int().min(0),
+              void_shard: z.number().int().min(0),
+            }),
+            essence: z.number().int().min(0),
+            potions: z.number().int().min(0).max(TRIP_POTIONS),
+          })
+          .optional(),
       })
       .parse(req.body);
     return caveTransaction(ctx, body);

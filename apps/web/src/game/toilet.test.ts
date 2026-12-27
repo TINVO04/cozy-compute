@@ -220,6 +220,21 @@ describe('ToiletSystem visit sequence (Task 35)', () => {
     return { scene, system, seated, glides, facings };
   }
 
+  it('takes nobody in who is still on a ride', () => {
+    const { scene, system, seated } = makeSystem();
+    let driving = true;
+    Object.assign(scene, { restroomSelfSeat: () => ({ sessionId: 'self', ...standing, driving }) });
+    scene.updateHandlers.forEach((fn) => fn(0, 16));
+    pressE();
+    expect(system.inUse).toBe(false);
+    expect(seated).toEqual([]);
+    driving = false;
+    scene.updateHandlers.forEach((fn) => fn(16, 16));
+    pressE();
+    expect(system.inUse).toBe(true);
+    system.destroy();
+  });
+
   it('washes only those who have something to wash off', () => {
     const { scene } = makeSystem();
     const washed = vi.fn();

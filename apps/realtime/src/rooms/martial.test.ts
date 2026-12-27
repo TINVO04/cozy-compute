@@ -71,9 +71,8 @@ describe('server-authoritative martial arts', () => {
         userId: sid,
         name: sid,
         weapon: 'iron',
-        learned: ['slash'],
+        set: ['bolt', 'spin', 'guard', 'rain'],
         hp: 100,
-        energy: 100,
         cooldowns: {},
         guardUntil: 0,
       });
@@ -144,20 +143,24 @@ describe('server-authoritative martial arts', () => {
     internal.tick(50);
     expect(internal.fighters.get('b')!.hp).toBe(96);
   });
-  it('learns only near the master and only after persistence succeeds', async () => {
-    send(a, 'learn', { skill: 'wave' });
-    expect(redis.sadd).not.toHaveBeenCalled();
-    room.state.players.get('a')!.x = 168;
-    room.state.players.get('a')!.y = 320;
-    redis.sadd.mockRejectedValueOnce(new Error('offline'));
-    send(a, 'learn', { skill: 'wave' });
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(internal.fighters.get('a')!.learned).not.toContain('wave');
-    send(a, 'learn', { skill: 'wave' });
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(internal.fighters.get('a')!.learned).toContain('wave');
+  it('changes the four techniques through the account, never in the middle of a bout', async () => {
+    const cave = vi.fn().mockRejectedValueOnce(new Error('offline'));
+    cave.mockResolvedValue({ arts: { duel: ['heal', 'step', 'rain', 'wave'] } });
+    setDeps({ redis, api: { cave } } as unknown as Deps);
+    const before = [...internal.fighters.get('a')!.set];
+    const wish = ['heal', 'step', 'rain', 'wave', 'bolt', 'slash', 'made-up'];
+    send(a, 'set', { set: wish });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(internal.fighters.get('a')!.set).toEqual(before);
+    send(a, 'set', { set: wish });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ action: 'arts', arts: { duel: ['heal', 'step', 'rain', 'wave'] } }),
+    );
+    expect(internal.fighters.get('a')!.set).toEqual(['heal', 'step', 'rain', 'wave']);
+    start();
+    send(a, 'set', { set: ['bolt'] });
+    expect(cave).toHaveBeenCalledTimes(2);
   });
   it('ends timeout draws without ranking, and forfeits only once with a retryable result', () => {
     start();
@@ -178,6 +181,9 @@ describe('server-authoritative martial arts', () => {
     expect(martialHits('wave', { x: 0, y: 0 }, { x: 200, y: 0 }, 0)).toBe(true);
     expect(martialHits('wave', { x: 0, y: 0 }, { x: 200, y: 90 }, 0)).toBe(false);
     expect(martialHits('slash', { x: 0, y: 0 }, { x: -60, y: 0 }, 0)).toBe(false);
+    // Flying swords go straight, however far.
+    expect(martialHits('bolt', { x: 0, y: 0 }, { x: 300, y: 30 }, 0)).toBe(true);
+    expect(martialHits('bolt', { x: 0, y: 0 }, { x: 300, y: 50 }, 0)).toBe(false);
     expect(martialHits('spin', { x: 0, y: 0 }, { x: -60, y: 0 }, 0)).toBe(true);
     expect(martialDamage('crystal', 'slash', false)).toBe(20);
     expect(martialDamage('crystal', 'slash', true)).toBe(5);
@@ -193,12 +199,14 @@ describe('server-authoritative martial arts', () => {
       muted: [],
     };
     const sessionApi = vi.fn().mockResolvedValue(session);
-    const cave = vi.fn().mockResolvedValue({ weapon: 'crystal' });
-    const smembers = vi.fn().mockResolvedValue(['wave', 'fabricated']);
+    const cave = vi.fn().mockResolvedValue({
+      weapon: 'crystal',
+      arts: { duel: ['heal', 'fabricated', 'wave', 'step', 'rain'] },
+    });
     const get = vi.fn().mockResolvedValue(null);
     setDeps({
       api: { session: sessionApi, cave },
-      redis: { ...redis, get, smembers, hset: vi.fn(), hdel: vi.fn() },
+      redis: { ...redis, get, hset: vi.fn(), hdel: vi.fn() },
     } as unknown as Deps);
     await expect(MartialRoom.onAuth('', { token: 'tok-a' })).rejects.toThrow('cổng chùa');
     expect(cave).not.toHaveBeenCalled();
@@ -209,16 +217,15 @@ describe('server-authoritative martial arts', () => {
     room.onJoin(a, {}, authed);
     expect(internal.fighters.get('a')).toMatchObject({
       weapon: 'crystal',
-      learned: ['slash', 'wave'],
+      set: ['heal', 'wave', 'step', 'rain'],
     });
   });
-  it('limits energy and records a disconnect as a forfeit', async () => {
+  it('keeps every technique to its own time and records a disconnect as a forfeit', async () => {
     start();
     vi.advanceTimersByTime(3100);
     const f = internal.fighters.get('a')!;
-    f.learned.push('wave');
-    f.energy = 10;
-    send(a, 'cast', { skill: 'wave' });
+    f.cooldowns.bolt = Date.now() + 5000;
+    send(a, 'cast', { skill: 'bolt' });
     expect(internal.casts).toHaveLength(0);
     vi.spyOn(BaseRoom.prototype, 'onLeave').mockResolvedValue();
     await room.onLeave(a, false);
@@ -228,12 +235,12 @@ describe('server-authoritative martial arts', () => {
   it('summons then dashes over simulation ticks, hits once and ignores a fabricated destination', () => {
     start();
     vi.advanceTimersByTime(3100);
-    internal.fighters.get('a')!.learned.push('wave');
+    internal.fighters.get('a')!.set = ['wave'];
     const p = room.state.players.get('a')!;
     room.state.players.get('b')!.x = 500;
     send(a, 'cast', { skill: 'wave', endX: 99999, duration: 0 });
     expect(p.x).toBe(392);
-    vi.advanceTimersByTime(530);
+    vi.advanceTimersByTime(430);
     internal.tick(50);
     expect(p.x).toBe(392);
     for (let i = 0; i < 6; i++) {
@@ -252,13 +259,14 @@ describe('server-authoritative martial arts', () => {
     expect(martialDashEnd({ x: 650, y: 360 }, 0, true).x).toBeLessThanOrEqual(676);
     expect(martialDashEnd({ x: 730, y: 336 }, 0, false).x).toBeLessThanOrEqual(762);
     expect(martialHits('rain', { x: 0, y: 0 }, { x: 116, y: 60 }, 0)).toBe(true);
-    expect(martialHits('rain', { x: 0, y: 0 }, { x: 116, y: 80 }, 0)).toBe(false);
+    expect(martialHits('rain', { x: 0, y: 0 }, { x: 116, y: 90 }, 0)).toBe(false);
+    expect(martialHits('rain', { x: 0, y: 0 }, { x: 200, y: 20 }, 0, 200)).toBe(true);
   });
   it('heals only the caster up to maximum health and shadow step does not damage', () => {
     start();
     vi.advanceTimersByTime(3100);
     const f = internal.fighters.get('a')!;
-    f.learned.push('heal', 'step');
+    f.set = ['heal', 'step'];
     f.hp = 90;
     send(a, 'cast', { skill: 'heal', amount: 9999 });
     vi.advanceTimersByTime(810);

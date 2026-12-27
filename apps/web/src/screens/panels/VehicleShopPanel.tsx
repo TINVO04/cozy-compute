@@ -1,11 +1,11 @@
 import { vehicleById, type VehicleKind } from '@cozy/game-data';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Car } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { net } from '../../game/net';
 import { setLocalAppearance } from '../../game/scenes';
 import { rideOf, ridePicture } from '../../art/rides';
-import { vehicleCanvas } from '../../art/vehicle';
+import { shopPicture } from '../../art/vehicle-loader';
 import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/api';
 import { GARAGE_SHELVES, shelfOf, type GarageShelf } from '../../lib/garage';
 import { qk, useRefreshEconomy } from '../../lib/queries';
@@ -47,15 +47,35 @@ const DIR_LABELS: Record<number, string> = {
   3: 'Đuôi xe',
 };
 
+/** Whether a row has come into view, or nearly; a shelf is long and its pictures are large. */
+function useSeen(row: RefObject<HTMLElement | null>, atOnce: boolean): boolean {
+  const [seen, setSeen] = useState(atOnce || typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (seen || !row.current) return;
+    let root = row.current.parentElement;
+    while (root && !/auto|scroll/.test(getComputedStyle(root).overflowY)) root = root.parentElement;
+    const watch = new IntersectionObserver((all) => all.some((e) => e.isIntersecting) && setSeen(true), {
+      root,
+      rootMargin: '240px 0px',
+    });
+    watch.observe(row.current);
+    return () => watch.disconnect();
+  }, [seen, row]);
+  return seen;
+}
+
 function VehiclePreview({ id, compact = false }: { id: string; compact?: boolean }) {
   const [dir, setDir] = useState<number>(2);
   const [, redraw] = useState(0);
+  const row = useRef<HTMLDivElement>(null);
+  const seen = useSeen(row, !compact);
   // The finer pictures come over the network, the older ones are there at once.
-  const canvas = useMemo<HTMLCanvasElement>(
-    () => (rideOf(id) ? ridePicture(id, dir, 0, false, () => redraw((n) => n + 1)) : vehicleCanvas(id, dir)),
-    [id, dir],
-  );
-  const src = canvas.toDataURL();
+  const canvas = useMemo<HTMLCanvasElement | null>(() => {
+    if (!seen) return null;
+    const ready = () => redraw((n) => n + 1);
+    return rideOf(id) ? ridePicture(id, dir, 0, false, ready) : shopPicture(id, dir, ready);
+  }, [id, dir, seen]);
+  const src = canvas?.toDataURL();
 
   const rotate = (delta: 1 | -1) => {
     setDir((cur) => {
@@ -67,10 +87,8 @@ function VehiclePreview({ id, compact = false }: { id: string; compact?: boolean
 
   if (compact) {
     return (
-      <div className="sdv-veh-preview">
-        <div className="sdv-veh-stage">
-          <img src={src} alt="" />
-        </div>
+      <div className="sdv-veh-preview" ref={row}>
+        <div className="sdv-veh-stage">{src ? <img src={src} alt="" /> : null}</div>
         <div className="sdv-veh-turn">
           <button type="button" aria-label="Xoay xe ngược chiều kim đồng hồ" onClick={() => rotate(-1)}>
             ◀

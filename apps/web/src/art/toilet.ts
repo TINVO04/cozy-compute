@@ -59,16 +59,16 @@ export function paintRoom(): HTMLCanvasElement {
   return g.toCanvas(1);
 }
 
-/** A strip of stone slabs from the doors to the lane. */
+/** A narrow step of stone slabs from the doors to the lane. */
 export function paintYard(): HTMLCanvasElement {
-  const g = new PixelGrid(HOUSE.w, 32);
-  g.rect(0, 0, HOUSE.w, 32, '#d9cfb6');
-  for (let row = 0; row < 4; row++)
+  const g = new PixelGrid(HOUSE.w, 16);
+  g.rect(0, 0, HOUSE.w, 16, '#d9cfb6');
+  for (let row = 0; row < 2; row++)
     for (let x = row % 2 ? -12 : 0; x < HOUSE.w; x += 24) {
       g.rect(x + 1, row * 8 + 1, 22, 6, '#ece3cd');
       g.rect(x + 1, row * 8 + 1, 22, 1, '#f7f1e1');
     }
-  g.rect(0, 31, HOUSE.w, 1, '#a99a78');
+  g.rect(0, 15, HOUSE.w, 1, '#a99a78');
   return g.toCanvas(1);
 }
 

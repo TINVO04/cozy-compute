@@ -1,3 +1,4 @@
+import { SOUL_ACTS, type SoulId } from './souls.js';
 import { SWORD_ACTS } from './sword-styles.js';
 import { PERSON_WEAR } from './wear.js';
 export * from './wear.js';
@@ -9,8 +10,8 @@ export * from './wear.js';
 export const PERSON_BUILDS = ['nu', 'nam'] as const;
 export type PersonBuild = (typeof PERSON_BUILDS)[number];
 
-/** Hairstyles fit both builds. `brow` keeps the eyebrows in step with the style's own colour. */
-export const PERSON_HAIR = [
+// Keep the original seed order independent of additions to the salon.
+const SEED_HAIR = [
   { id: 'duoi-lech', name: 'Đuôi lệch', brow: '#c9bf9a' },
   { id: 'dai-thang', name: 'Dài thẳng', brow: '#2c3050' },
   { id: 'ngang-vai', name: 'Ngang vai', brow: '#2c3050' },
@@ -20,11 +21,40 @@ export const PERSON_HAIR = [
   { id: 'bong-ngan', name: 'Bồng ngắn', brow: '#a8716d' },
   { id: 'roi-ngan', name: 'Rối ngắn', brow: '#2b2a44' },
 ] as const;
+/** Hairstyles fit both builds. `brow` keeps the eyebrows in step with the style's own colour. */
+export const PERSON_HAIR = [
+  ...SEED_HAIR,
+  { id: 'crop', name: 'Crop gọn', brow: '#53413b' },
+  { id: 'vuot-gio', name: 'Vuốt gió', brow: '#444861' },
+  { id: 're-ngoi', name: 'Rẽ ngôi 7/3', brow: '#864f39' },
+  { id: 'mullet', name: 'Mullet tầng', brow: '#555865' },
+  { id: 'bob-lech', name: 'Bob lệch', brow: '#8b404a' },
+  { id: 'duoi-venh', name: 'Đuôi vểnh', brow: '#b67352' },
+  { id: 'song-nuoc', name: 'Sóng nước', brow: '#734966' },
+  { id: 'hime', name: 'Hime dài', brow: '#294a52' },
+  { id: 'duoi-ngua', name: 'Đuôi ngựa', brow: '#603e35' },
+  { id: 'duoi-doi', name: 'Hai đuôi xoăn', brow: '#8c5985' },
+  { id: 'bui-cao', name: 'Búi cao', brow: '#36333c' },
+  { id: 'bui-may', name: 'Búi mây', brow: '#467879' },
+] as const;
 export type PersonHair = (typeof PERSON_HAIR)[number]['id'];
 
 /** `null` anywhere means the artist's own colour. */
 export const PERSON_COLORS = {
-  hair: ['#4a342e', '#f0c873', '#c65a4a', '#b9a2ee', '#f3a3bb', '#7fb7d9'],
+  hair: [
+    '#4a342e',
+    '#f0c873',
+    '#c65a4a',
+    '#b9a2ee',
+    '#f3a3bb',
+    '#7fb7d9',
+    '#252338',
+    '#894534',
+    '#e3e1ed',
+    '#477f7a',
+    '#893451',
+    '#5369a4',
+  ],
   eyes: ['#7a4a2b', '#c8862e', '#4d8f4a', '#3f7fc4', '#7d5bc0', '#c2404f'],
   skin: ['#f3d8c2', '#dcb193', '#b98766', '#8a5f47'],
 } as const;
@@ -61,6 +91,8 @@ export interface PersonLook {
   colors: Record<PersonTint, number | null>;
   face: FaceShape;
   wear: string[];
+  /** Somebody else altogether, for as long as they are changed: then nothing else here is seen. */
+  soul?: SoulId;
 }
 
 export const starterPerson = (build: PersonBuild): PersonLook => ({
@@ -131,12 +163,13 @@ export function personOf(person: PersonLook | null | undefined, seed: string): P
   let h = 2166136261;
   for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619) >>> 0;
   const look = starterPerson(PERSON_BUILDS[h % 2]!);
-  look.hair = HAIR_IDS[(h >>> 3) % HAIR_IDS.length]!;
+  look.hair = SEED_HAIR[(h >>> 3) % SEED_HAIR.length]!.id;
   return look;
 }
 
 /** Same key, same picture. */
 export function personKey(p: PersonLook): string {
+  if (p.soul) return `soul:${p.soul}`;
   const face = FACE_SLIDERS.map((f) => Math.round(p.face[f.id] * 10)).join(',');
   const c = p.colors;
   return [
@@ -151,7 +184,7 @@ export function personKey(p: PersonLook): string {
 }
 
 /** One-shot moves a player may show to the whole room. The server refuses anything else. */
-export const PERSON_ACTS = ['jab', 'cross', 'hook', 'smash', ...SWORD_ACTS] as const;
+export const PERSON_ACTS = ['jab', 'cross', 'hook', 'smash', ...SWORD_ACTS, ...SOUL_ACTS] as const;
 export type PersonAct = (typeof PERSON_ACTS)[number];
 export const isPersonAct = (v: unknown): v is PersonAct => isOne(PERSON_ACTS, v);
 /** What an angler's body does between the messages that carry the cast, the nibbles and the bite. */

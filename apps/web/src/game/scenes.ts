@@ -91,6 +91,8 @@ import {
 import { APT_TILE, paintApartment } from '../art/town';
 import { buildDetailedTown } from '../art/town-detail';
 import { TownChristmasController } from './town-christmas';
+import { SoulTrial } from './soul-trial';
+import { TrainingDummy } from './training-dummy';
 import { play } from '../lib/sound';
 import { useUi } from '../lib/store';
 import { useDevice } from '../lib/device';
@@ -128,7 +130,7 @@ import {
   directionFromDelta,
   type Point,
 } from './click-to-move';
-import { useCave } from './cave-state';
+import { skillsAtHand, useCave } from './cave-state';
 import { getSuppressedMoveKeys, isKeyBoundToActiveSkill } from '../lib/skill-keybinds';
 import { isCanvasPointerEvent, isRightClickPointer, onPrimaryPointerDown } from './farm-pointer';
 import { MoveDestinationMarker } from './move-marker';
@@ -160,6 +162,32 @@ export function setLocalHeldFish(heldFish: { speciesId: string; sizeCm: number }
 export function strikeNow(blow: Blow): void {
   activeWorldScene?.strike(blow);
 }
+
+/**
+ * The on-screen button for light blows, which may be held like the key. It is let go wherever the finger comes up, for
+ * the button itself may be gone or greyed out by then.
+ */
+export const strikeButton = {
+  onPointerDown(event: { button: number; pointerId: number }): void {
+    const scene = activeWorldScene;
+    if (!scene || event.button > 0) return;
+    scene.strikeButtonHeld = true;
+    scene.strike('light');
+    const stop = (e: Event) => {
+      // Another finger may be busy with the joystick.
+      if (e instanceof PointerEvent && e.pointerId !== event.pointerId) return;
+      // Only the window itself, not a button in it that loses the focus.
+      if (e.type === 'blur' && e.target !== window) return;
+      scene.strikeButtonHeld = false;
+      for (const kind of ['pointerup', 'pointercancel', 'blur']) window.removeEventListener(kind, stop, true);
+    };
+    for (const kind of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(kind, stop, true);
+  },
+  /** Pressed with the keyboard, or by whatever helps somebody to press: there is no pointer to hold. */
+  onClick(event: { detail: number }): void {
+    if (event.detail === 0) strikeNow('light');
+  },
+};
 
 /** Sends the player walking to a spot, as a right click there would. */
 export function walkTo(to: Point): void {
@@ -240,11 +268,13 @@ export abstract class WorldScene extends Phaser.Scene {
     }
     if (this.scene.key === 'cave') {
       const caveUi = useCave.getState();
-      if (caveUi.blessingOpen || caveUi.confirmAction) return true;
+      if (caveUi.offerOpen || caveUi.summary || caveUi.confirmAction) return true;
     }
     return this.scene.key === 'martial' && !!document.querySelector('.martial-backdrop');
   }
 
+  /** The on-screen button for light blows is held down. */
+  strikeButtonHeld = false;
   /** Null while neither the strike key nor the button is held; otherwise says which side to strike towards. */
   protected isStriking: () => (() => number | undefined) | null = () => null;
 
@@ -280,7 +310,18 @@ export abstract class WorldScene extends Phaser.Scene {
         if (this.isWorldInputBlocked(false)) return;
         const caveFloor = useCave.getState().snapshot?.floor ?? 0;
         const binds = useUi.getState().skillKeybinds;
-        if (event && isKeyBoundToActiveSkill(event.key, binds, this.scene.key, caveFloor, event.code)) return;
+        if (
+          event &&
+          isKeyBoundToActiveSkill(
+            event.key,
+            binds,
+            this.scene.key,
+            caveFloor,
+            event.code,
+            skillsAtHand(this.scene.key),
+          )
+        )
+          return;
         run();
       });
     }
@@ -288,19 +329,52 @@ export abstract class WorldScene extends Phaser.Scene {
     // Right click always walks.
     let swinging = false;
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over?: unknown[]) => {
-      if (!useUi.getState().combat || isRightClickPointer(p) || p.wasTouch) return;
+      const ring = this.scene.key === 'martial';
+      if (!(ring || useUi.getState().combat) || isRightClickPointer(p) || p.wasTouch) return;
       if (!isCanvasPointerEvent(this, p) || (over && over.length > 0)) return;
-      if (this.scene.key === 'martial') return;
       if (this.isWorldInputBlocked(false)) return;
       this.strike('light', this.sideOfPointer());
       swinging = true;
     });
+    // Letting go counts even where the game itself does not hear of it, or the blows would go on for ever.
+    const letGo = (event: Event) => {
+      // Only the window itself, not a button in it that loses the focus.
+      if (event.type === 'blur' && event.target !== window) return;
+      if (event.type === 'keyup') {
+        if ((event as KeyboardEvent).code === 'KeyJ' && strikeKey?.isDown) strikeKey.reset();
+      } else {
+        swinging = false;
+        if (event.type === 'blur') strikeKey?.reset();
+      }
+    };
+    const restNow = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !this.isWorldInputBlocked(false)) this.layer?.rest();
+    };
+    for (const kind of ['keyup', 'pointerup', 'pointercancel', 'blur'])
+      window.addEventListener(kind, letGo, true);
+    window.addEventListener('keydown', restNow);
+    const deafen = () => {
+      for (const kind of ['keyup', 'pointerup', 'pointercancel', 'blur'])
+        window.removeEventListener(kind, letGo, true);
+      window.removeEventListener('keydown', restNow);
+    };
+    this.events.once('shutdown', deafen);
+    this.events.once('destroy', deafen);
+    this.strikeButtonHeld = false;
     this.isStriking = () => {
       if (swinging && !this.input.activePointer.leftButtonDown()) swinging = false;
       if (this.isWorldInputBlocked(false)) return null;
       if (swinging) return () => this.sideOfPointer();
+      if (this.strikeButtonHeld) return () => undefined;
       const caveFloor = useCave.getState().snapshot?.floor ?? 0;
-      const bound = isKeyBoundToActiveSkill('j', useUi.getState().skillKeybinds, this.scene.key, caveFloor);
+      const bound = isKeyBoundToActiveSkill(
+        'j',
+        useUi.getState().skillKeybinds,
+        this.scene.key,
+        caveFloor,
+        undefined,
+        skillsAtHand(this.scene.key),
+      );
       return strikeKey?.isDown && !bound ? () => undefined : null;
     };
     this.buildWorld();
@@ -463,7 +537,7 @@ export abstract class WorldScene extends Phaser.Scene {
 
   setSelfAppearance(a: Appearance) {
     if (this.layer?.self) {
-      this.layer.self.setAppearance(a);
+      this.layer.self.setAppearance(this.layer.dressed ? this.layer.dressed(a) : a);
     }
   }
 
@@ -545,10 +619,15 @@ export abstract class WorldScene extends Phaser.Scene {
    * scripted glide that suppresses movement reconciliation, and the toilet always glides it back
    * to the tile the visit started from, so the server never sees a teleport.
    */
-  restroomSelfSeat(): { sessionId: string; x: number; y: number } | null {
+  restroomSelfSeat(): { sessionId: string; x: number; y: number; driving: boolean } | null {
     const self = this.layer?.self;
     if (!this.layer || !self) return null;
-    return { sessionId: this.layer.selfSessionId, x: self.container.x, y: self.container.y };
+    return {
+      sessionId: this.layer.selfSessionId,
+      x: self.container.x,
+      y: self.container.y,
+      driving: this.layer.selfDriving(),
+    };
   }
 
   restroomGlideSelf(from: { x: number; y: number }, to: { x: number; y: number }, ms: number) {
@@ -585,11 +664,16 @@ export abstract class WorldScene extends Phaser.Scene {
     this.layer?.setSelfFishingPower(power);
   }
 
-  /** Strikes with whatever is in hand; the walk under way ends there. */
-  strike(blow: Blow, towards?: number) {
+  /** Forgets the walk under way, and what was to be done at its end. */
+  protected endWalk() {
     this.clickToMove.cancel();
     this.pendingWalkCallback = null;
     this.moveMarker?.clearTarget();
+  }
+
+  /** Strikes with whatever is in hand; the walk under way ends there. */
+  strike(blow: Blow, towards?: number) {
+    this.endWalk();
     this.layer?.selfBlow(blow, towards);
   }
 
@@ -624,7 +708,12 @@ export abstract class WorldScene extends Phaser.Scene {
     const blocked = this.isWorldInputBlocked(false);
     const uiState = useUi.getState();
     const caveFloor = useCave.getState().snapshot?.floor ?? 0;
-    const suppressed = getSuppressedMoveKeys(uiState.skillKeybinds, this.scene.key, caveFloor);
+    const suppressed = getSuppressedMoveKeys(
+      uiState.skillKeybinds,
+      this.scene.key,
+      caveFloor,
+      skillsAtHand(this.scene.key),
+    );
     const moveUp = k.up.isDown || (!suppressed.has('W') && k.w.isDown);
     const moveDown = k.down.isDown || (!suppressed.has('S') && k.s.isDown);
     const moveLeft = k.left.isDown || (!suppressed.has('A') && k.a.isDown);
@@ -827,6 +916,8 @@ export class TownScene extends WorldScene {
   private lastLanternLaunchAt = 0;
   private hadPlazaLanterns = false;
   private christmasController: TownChristmasController | null = null;
+  private dummy: TrainingDummy | null = null;
+  private trial: SoulTrial | null = null;
 
   getChristmasController(): TownChristmasController | null {
     return this.christmasController;
@@ -1036,6 +1127,10 @@ export class TownScene extends WorldScene {
     this.windSystem?.update(time, delta);
     this.precipSystem?.update(time, delta);
     this.christmasController?.update(time, delta, useUi.getState().weather);
+    this.dummy?.attach(this.layer);
+    this.dummy?.update(time);
+    this.trial?.attach(this.layer);
+    this.trial?.update(time);
     this.renderPlazaLanterns(time);
     updateAtmosphere(this, time, delta);
     const dockBoat =
@@ -1143,6 +1238,8 @@ export class TownScene extends WorldScene {
 
     this.christmasController = new TownChristmasController(this);
     this.christmasController.update(this.time.now, 16, useUi.getState().weather);
+    this.dummy = new TrainingDummy(this);
+    if (TEST_TOOLS) this.dummy.trial = this.trial = new SoulTrial(this, this.dummy);
 
     this.fishingController = new InWorldFishingController(this);
     townFishingController = this.fishingController;
@@ -1263,7 +1360,7 @@ export class TownScene extends WorldScene {
       };
     }
 
-    // The public restroom south-east of the plaza.
+    // The public restroom beside the martial hall.
     this.restroom = new ToiletSystem(this, TOWN_RESTROOM);
 
     // Boat Slip docking visual at east pier edge (t(39, 27))
@@ -1414,6 +1511,10 @@ export class TownScene extends WorldScene {
       this.precipSystem = null;
       this.christmasController?.destroy();
       this.christmasController = null;
+      this.trial?.destroy();
+      this.trial = null;
+      this.dummy?.destroy();
+      this.dummy = null;
       this.plazaLanternGfx?.destroy();
       this.plazaLanternGfx = null;
       this.plazaLanterns = [];

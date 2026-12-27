@@ -47,6 +47,7 @@ export function shortcutsFor(room: string): [string, Keys[]][] {
       'Chiến đấu',
       [
         [['J'], 'Đánh, giữ để đánh tiếp'],
+        [['J'], 'Cung: giữ để kéo căng, thả để bắn'],
         [['K'], 'Đòn mạnh'],
         [['L'], 'Bí kíp (kiếm cao cấp nhất)'],
         [['X'], 'Thủ thế, thôi thủ thế'],

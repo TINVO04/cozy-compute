@@ -501,7 +501,7 @@ export const VEHICLES: Record<string, VehicleDef> = {
     brand: 'Mercedes-Benz',
     price: 1800,
     speed: 240,
-    color: '#1b4332',
+    color: '#18b59e',
     assetPath: 'cars/mercedes-benz-g63',
     description: 'Vua địa hình SUV Mercedes-AMG G63 hầm hố, động cơ V8 Biturbo mạnh mẽ uy lực.',
     dimensions: {
@@ -520,7 +520,7 @@ export const VEHICLES: Record<string, VehicleDef> = {
       taillight: { dx: 18, dy: 18 },
     },
     showroomTheme: {
-      accentColor: '#1b4332',
+      accentColor: '#18b59e',
       badge: 'Vua địa hình SUV',
       spotlightIntensity: 0.9,
     },
@@ -890,7 +890,7 @@ export const VEHICLES: Record<string, VehicleDef> = {
     price: 2800,
     speed: 285,
     color: '#334155',
-    assetPath: 'cars/mercedes-benz-g63',
+    assetPath: 'cars/mercedes-amg-gt',
     description: 'Siêu xe thể thao Mercedes-AMG GT Coupe thiết kế khí động học sắc sảo và sang trọng.',
     dimensions: {
       frameWidth: 48,
@@ -921,7 +921,7 @@ export const VEHICLES: Record<string, VehicleDef> = {
     price: 3200,
     speed: 300,
     color: '#ea580c',
-    assetPath: 'cars/lamborghini-aventador',
+    assetPath: 'cars/lamborghini-huracan',
     description: 'Siêu bò Lamborghini Huracán động cơ V10 hút khí tự nhiên, màu cam Arancio rực cháy.',
     dimensions: {
       frameWidth: 48,
@@ -948,8 +948,12 @@ export const VEHICLES: Record<string, VehicleDef> = {
 
 export const VEHICLE_ALIASES: Record<string, string> = {
   // Legacy aliases
-  car_sunset: 'cars/lamborghini-aventador',
-  car_mercedes: 'cars/mercedes-benz-g63',
+  car_sunset: 'cars/lamborghini-huracan',
+  car_mercedes: 'cars/mercedes-amg-gt',
+  'cars/lamborghini-huracan': 'car_sunset',
+  'cars/mercedes-amg-gt': 'car_mercedes',
+  'lamborghini-huracan': 'car_sunset',
+  'mercedes-amg-gt': 'car_mercedes',
 
   // Asset paths to canonical vehicle IDs
   'bicycles/trek-marlin-7': 'bicycle_sky',

@@ -10,10 +10,11 @@ mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage();
 await page.goto(`${process.argv[2] ?? 'http://127.0.0.1:5173'}/anime3d/motion.json`);
-const photos = await page.evaluate(async () => {
+const photos = await page.evaluate(async (only) => {
   const THREE = await import('/@id/three');
   const anime = await import('/src/art/anime3d.ts');
   const data = await import('/@id/@cozy/game-data');
+  const { STUDIO_LOOKS, studioPieces, fashionOf } = await import('/src/lib/fashion.ts');
   const SIZE = 168;
   const canvas = document.createElement('canvas');
   const renderer = new THREE.WebGLRenderer({
@@ -66,12 +67,24 @@ const photos = await page.evaluate(async () => {
   };
   const photos = {};
   const plain = data.starterPerson('nu');
-  for (const { id } of data.PERSON_HAIR)
-    photos[`toc-${id}`] = await shoot({ ...plain, hair: id }, /HAIR/, 0.35);
-  for (const { id } of data.PERSON_WEAR)
-    photos[`do-${id}`] = await shoot({ ...plain, wear: [id] }, /CLOTH/, 0.35);
+  const male = data.starterPerson('nam');
+  const model = (id) => (fashionOf(id, 'ao', null).cut === 'nam' ? male : plain);
+  for (const { id } of data.PERSON_HAIR.filter(({ id }) => !only.length || only.includes(id))) {
+    // A front view hides the tie and the coiled bun behind the fringe.
+    const yaw = id === 'duoi-ngua' || id === 'bui-cao' ? 1.15 : 0.35;
+    photos[`toc-${id}`] = await shoot({ ...plain, hair: id }, /HAIR/, yaw);
+  }
+  for (const { id, slots } of data.PERSON_WEAR.filter(({ id }) => !only.length || only.includes(id))) {
+    const turn = slots.includes('giay') ? 0.82 : slots.includes('socks') ? 0.53 : 0.35;
+    photos[`do-${id}`] = await shoot({ ...model(id), wear: [id] }, /CLOTH/, turn);
+  }
+  for (const id of Object.keys(STUDIO_LOOKS)) {
+    const wear = studioPieces(id);
+    if (!only.length || wear.some((part) => only.includes(part)))
+      photos[`bo-${id}`] = await shoot({ ...model(id), wear }, /CLOTH/, 0.16);
+  }
   return photos;
-});
+}, process.argv.slice(3));
 for (const [name, url] of Object.entries(photos))
   writeFileSync(`${out}${name}.webp`, Buffer.from(url.split(',')[1], 'base64'));
 console.log(Object.keys(photos).length, 'photos in', out);

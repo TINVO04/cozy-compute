@@ -207,7 +207,7 @@ describe('vehicles and traffic', () => {
         brand: 'Mercedes-Benz',
         price: 1800,
         speed: 240,
-        color: '#1b4332',
+        color: '#18b59e',
         assetPath: 'cars/mercedes-benz-g63',
       },
       car_lamborghini: {
@@ -330,8 +330,13 @@ describe('vehicles and traffic', () => {
 
   it('exports VEHICLE_ALIASES and vehicleById resolves canonical IDs, path IDs, and aliases', () => {
     expect(VEHICLE_ALIASES).toBeDefined();
-    expect(VEHICLE_ALIASES.car_sunset).toBe('cars/lamborghini-aventador');
-    expect(VEHICLE_ALIASES.car_mercedes).toBe('cars/mercedes-benz-g63');
+    expect(VEHICLE_ALIASES.car_sunset).toBe('cars/lamborghini-huracan');
+    expect(VEHICLE_ALIASES.car_mercedes).toBe('cars/mercedes-amg-gt');
+    const vehicles = Object.values(VEHICLES);
+    expect(new Set(vehicles.map((v) => v.assetPath)).size).toBe(vehicles.length);
+    for (const id of ['car_mercedes', 'car_sunset']) {
+      expect(vehicleById(VEHICLE_ALIASES[id])?.id).toBe(id);
+    }
 
     // Resolves canonical IDs directly
     for (const id of CANONICAL_VEHICLE_IDS) {

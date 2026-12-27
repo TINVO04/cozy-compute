@@ -447,7 +447,7 @@ export function buildMartialHall(scene: Phaser.Scene) {
   label(168, 204, 'Võ sư Thanh Sơn', 12);
   label(168, 220, 'E · Học tám thức kiếm', 10);
   label(784, 262, 'Mộc nhân luyện kiếm', 12);
-  label(784, 278, '1–8 · Thử chiêu', 10);
+  label(784, 278, '1–4 · Thử chiêu', 10);
   label(480, 678, '↓ Về thị trấn', 12);
   for (const x of [94, 216, 744, 866]) {
     const lantern = scene.add.container(x, 154).setDepth(150);

@@ -384,8 +384,9 @@ describe('Adversarial Stress Test: Transform Matrix Isolation & BlitFrame Harden
       expect(clearRectIdx).toBeGreaterThan(setTransformIdx);
       expect(drawImageIdx).toBeGreaterThan(clearRectIdx);
 
-      // Verified drawImage args: dir 1 -> sy = 40; frame 0 -> sx = 0
-      expect(oracle.callLog).toContain('clearRect(0,0,48,40)');
+      // Clear the entire 3× destination, then scale the unflipped legacy 48×40 source.
+      expect(oracle.callLog[clearRectIdx]).toBe('clearRect(0,0,144,120)');
+      expect(oracle.callLog[drawImageIdx - 1]).toBe('setTransform(3,0,0,3,0,0)');
       expect(oracle.callLog).toContain('drawImage(0,40,48,40,0,0,48,40)');
     });
 

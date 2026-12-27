@@ -43,12 +43,15 @@ export class ShowroomScene extends WorldScene {
 
   protected override fitCamera() {
     const view = viewOf(this);
+    // Leave a strip below the room for the dock, clear of the spawn and exit sign.
+    const dock = 48;
     const zoom = Math.max(
-      1,
+      0.65,
       Math.min(
         2.5,
-        Math.floor(Math.min((view.width - 16) / SHOWROOM.width, (view.height - 16) / SHOWROOM.height) * 20) /
-          20,
+        Math.floor(
+          Math.min((view.width - 16) / SHOWROOM.width, (view.height - 16 - dock) / SHOWROOM.height) * 20,
+        ) / 20,
       ),
     );
     const camera = this.cameras.main;
@@ -56,13 +59,14 @@ export class ShowroomScene extends WorldScene {
     camera.setZoom(zoom * view.density);
     const width = view.width / zoom;
     const height = view.height / zoom;
+    const centreY = (SHOWROOM.height + dock / zoom) / 2;
     camera.setBounds(
       Math.min(0, (SHOWROOM.width - width) / 2),
-      Math.min(0, (SHOWROOM.height - height) / 2),
+      Math.min(0, centreY - height / 2),
       Math.max(SHOWROOM.width, width),
       Math.max(SHOWROOM.height, height),
     );
-    camera.centerOn(SHOWROOM.width / 2, SHOWROOM.height / 2);
+    camera.centerOn(SHOWROOM.width / 2, centreY);
   }
 
   protected blockers() {
@@ -184,21 +188,22 @@ export class ShowroomScene extends WorldScene {
         const vehicle = vehicleById(currentVehicleId);
         const accentHex = parseHexColor(vehicle?.showroomTheme?.accentColor ?? vehicle?.color, 0x4eedca);
         const isActive = activePedestal === pedestal.index || activeVehicle === currentVehicleId;
-        const pulse = reduced ? 0.1 : 0.09 + Math.sin(time / 800 + display.x) * 0.025;
-        const beamAlpha = isActive ? 0.2 : pulse;
+        const pulse = reduced ? 0.06 : 0.06 + Math.sin(time / 800 + display.x) * 0.015;
+        const beamAlpha = isActive ? 0.14 : pulse;
         const poolAlpha = isActive ? 0.16 : pulse * 0.8;
 
         // Gentle ceiling gimbal spotlight sway (±6px when !reduced)
         const gimbalSway = reduced ? 0 : Math.sin(time / 1150 + i * 1.45) * 6;
         const topX = display.x;
-        const topY = 28;
+        // Local light pools: the back row must not be washed out by the front row's beams.
+        const topY = display.y - 72;
         const botX = display.x + gimbalSway;
         const botY = display.y - 10;
         const topW = 6;
         const botW = isActive ? 52 : 44;
 
         // Outer vehicle-accent tinted spotlight wash cone
-        g.fillStyle(accentHex, isActive ? 0.13 : beamAlpha * 0.58);
+        g.fillStyle(accentHex, isActive ? 0.08 : beamAlpha * 0.58);
         g.beginPath();
         g.moveTo(topX - (topW + 2), topY);
         g.lineTo(topX + (topW + 2), topY);
@@ -234,8 +239,8 @@ export class ShowroomScene extends WorldScene {
         g.fillEllipse(botX, display.y + 4, isActive ? 88 : 74, isActive ? 32 : 26);
 
         // Rotating specular light highlight arcs gliding around each turntable ring
-        const rx = 46;
-        const ry = 20;
+        const rx = 54;
+        const ry = 24;
         const rot = reduced ? i * 0.9 : time * 0.0014 + i * 1.57;
         const drawEllipticalArc = (
           startAngle: number,
@@ -250,7 +255,7 @@ export class ShowroomScene extends WorldScene {
           for (let s = 0; s <= segs; s++) {
             const a = startAngle + (sweep * s) / segs;
             const px = display.x + Math.cos(a) * rx;
-            const py = display.y - 2 + Math.sin(a) * ry;
+            const py = display.y - 3 + Math.sin(a) * ry;
             if (s === 0) g.moveTo(px, py);
             else g.lineTo(px, py);
           }
@@ -260,10 +265,10 @@ export class ShowroomScene extends WorldScene {
         drawEllipticalArc(rot + Math.PI, 0.64, accentHex, isActive ? 0.78 : 0.42, 1.5);
 
         // Active selection illuminated pulsing ring
-        if (isActive && !reduced) {
-          const ringPulse = 0.5 + Math.sin(time / 250) * 0.4;
+        if (isActive) {
+          const ringPulse = reduced ? 0.85 : 0.7 + Math.sin(time / 250) * 0.25;
           g.lineStyle(2, accentHex, ringPulse);
-          g.strokeEllipse(display.x, display.y - 2, 98, 38);
+          g.strokeEllipse(display.x, display.y - 3, rx * 2, ry * 2);
         }
       }
     }

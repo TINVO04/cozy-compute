@@ -1,0 +1,379 @@
+.cave-gate-backdrop {
+  z-index: 40;
+}
+.cave-gate {
+  display: flex;
+  width: min(1040px, 100%);
+  height: min(680px, calc(100dvh - 48px));
+  border: 8px solid #8a5128;
+  border-radius: 16px;
+  background: #fdf3dc;
+  overflow: hidden;
+  outline: none;
+  box-shadow:
+    0 0 0 2px #3c1e0c,
+    0 24px 60px rgba(0, 0, 0, 0.6);
+}
+.cave-gate-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1.5px solid #3c1e0c;
+  border-radius: 8px;
+  background: #fbe8c4;
+  color: #3c1e0c;
+  cursor: pointer;
+}
+.cave-gate-body {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.cave-gate-body.is-map {
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 14px;
+}
+
+/* The way down: a shaft with six stops. */
+.gate-way {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+.gate-way ol {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gate-way ol::before {
+  content: '';
+  position: absolute;
+  inset: 24px auto 24px 25px;
+  width: 4px;
+  background: #b98a55;
+}
+.gate-way ol button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  padding: 6px 10px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: #361d10;
+  text-align: left;
+  cursor: pointer;
+}
+.gate-way ol button:hover {
+  background: #fbe7bd;
+}
+.gate-way ol button[aria-pressed='true'] {
+  border-color: #8a5128;
+  background: #fff8e6;
+}
+.gate-way ol button > span:nth-child(2) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.gate-way ol strong {
+  font-size: 14px;
+}
+.gate-way ol small {
+  font-size: 12px;
+  color: #6b4a30;
+}
+.gate-way ol button > svg {
+  flex: none;
+  color: #b45309;
+}
+.gate-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 2.5px solid #3c1e0c;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--gate-color) 72%, #fff);
+  font-size: 15px;
+  font-weight: 900;
+}
+.gate-way .is-locked .gate-mark {
+  background: #cbbfa9;
+}
+.gate-way .is-locked strong {
+  color: #7a6650;
+}
+
+.gate-region {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+}
+.gate-hero {
+  position: relative;
+  display: flex;
+  align-items: end;
+  height: 176px;
+  padding: 14px 16px;
+  border: 2px solid #3c1e0c;
+  border-radius: 12px;
+  background-size: cover;
+  background-position: center;
+  overflow: hidden;
+}
+.gate-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 30%, rgba(5, 7, 13, 0.88));
+}
+.gate-hero img {
+  position: absolute;
+  right: 40px;
+  bottom: 4px;
+  height: 162px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.6));
+}
+/* Not met yet: only its outline. */
+.gate-hero img.is-unknown {
+  filter: brightness(0) drop-shadow(0 0 5px rgba(255, 255, 255, 0.5));
+}
+.gate-hero div {
+  position: relative;
+  z-index: 1;
+  color: #fff;
+}
+.gate-hero h3 {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 900;
+}
+.gate-hero p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: #f1e6cf;
+}
+.gate-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.gate-facts > div {
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: #f6e3b9;
+}
+.gate-facts dt {
+  font-size: 12px;
+  font-weight: 700;
+  color: #7a4b22;
+}
+.gate-facts dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #361d10;
+}
+.gate-facts dd.is-fine {
+  color: #1f6b3f;
+}
+.gate-facts dd.is-weak {
+  color: #a4281c;
+  font-weight: 700;
+}
+.gate-facts dd svg {
+  vertical-align: -2px;
+}
+.gate-gems {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.gate-gems legend {
+  padding: 0 0 6px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #361d10;
+}
+.gate-gems > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gate-gems .sdv-tab {
+  min-height: 34px;
+  font-size: 13px;
+}
+.gate-gems p,
+.gate-note {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #6b4a30;
+}
+.gate-abyss {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #e9d8ee;
+  color: #33183f;
+}
+.gate-abyss h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+}
+.gate-abyss > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gate-abyss .sdv-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  font-size: 13px;
+}
+.gate-abyss ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: 18px;
+}
+.gate-abyss li,
+.gate-abyss p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.gate-region > footer {
+  position: sticky;
+  bottom: -9px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0 12px;
+  background: #f7e6c1;
+}
+.gate-region > footer p {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  color: #5b3a20;
+}
+.gate-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 210px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 2.5px solid #3c1e0c;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #ffe08a, #eea72b);
+  box-shadow: 0 4px 0 #3c1e0c;
+  color: #361d10;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.gate-go:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.gate-go:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #3c1e0c;
+}
+.gate-go:disabled {
+  background: #d6c7ab;
+  color: #6f5c45;
+  cursor: not-allowed;
+}
+.cave-gate :is(button, select):focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+@media (max-width: 860px) {
+  .backdrop.cave-gate-backdrop {
+    padding: 8px 10px;
+  }
+  .cave-gate {
+    height: calc(100dvh - 16px - var(--sat, 0px) - var(--sab, 0px) - var(--vkb-offset, 0px));
+    border-width: 5px;
+  }
+  .cave-gate-body.is-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gate-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The six stops side by side, so that they and what they are fit on one screen. */
+  .gate-way {
+    min-width: 0;
+  }
+  .gate-way ol {
+    display: flex;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .gate-way ol::before {
+    display: none;
+  }
+  .gate-way ol li {
+    flex: 0 0 196px;
+  }
+  .cave-gate .sdv-shop-head {
+    position: relative;
+    padding-right: 52px;
+  }
+  .cave-gate-close {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+  }
+  .gate-hero {
+    height: 130px;
+  }
+  .gate-hero img {
+    right: 6px;
+    height: 118px;
+    opacity: 0.9;
+  }
+  .gate-region > footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+}
+
+.gate-way .cave-party p {
+  flex-wrap: wrap;
+}
+.gate-way .cave-party p > span {
+  flex: 1 1 180px;
+}
+.gate-way .cave-party ul {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cave-gate-body.is-week .cave-week {
+  padding: 16px 18px;
+  font-size: 14px;
+}

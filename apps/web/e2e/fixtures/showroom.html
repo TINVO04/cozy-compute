@@ -37,6 +37,16 @@
         banner: false,
         scene: [ShowroomScene],
       });
+      if (location.search === '?hud') {
+        await import('/src/styles.css');
+        const React = await import('react');
+        const { createRoot } = await import('react-dom/client');
+        const { ShowroomHud } = await import('/src/screens/panels/ShowroomHud.tsx');
+        useUi.getState().setRoom({ kind: 'showroom', label: 'Gara Bạc Hà' });
+        createRoot(document.body.appendChild(document.createElement('div'))).render(
+          React.createElement(ShowroomHud),
+        );
+      }
     </script>
   </body>
 </html>

@@ -1,0 +1,50 @@
+{
+  "id": "cars/lamborghini-huracan",
+  "name": "Lamborghini Huracán Tecnica",
+  "brand": "Lamborghini",
+  "category": "car",
+  "price": 3200,
+  "speed": 300,
+  "description": "Siêu bò Lamborghini Huracán động cơ V10 hút khí tự nhiên, màu cam Arancio rực cháy.",
+  "dimensions": {
+    "frameWidth": 48,
+    "frameHeight": 40,
+    "spritesheetWidth": 192,
+    "spritesheetHeight": 160,
+    "previewWidth": 144,
+    "previewHeight": 120,
+    "iconWidth": 48,
+    "iconHeight": 40
+  },
+  "anchorPoints": {
+    "contactY": 37,
+    "seat": {
+      "x": 24,
+      "y": 18
+    },
+    "center": {
+      "x": 24,
+      "y": 20
+    }
+  },
+  "lights": {
+    "headlight": {
+      "frontOffsetX": 20,
+      "frontOffsetY": 18,
+      "color": "#ffffff"
+    },
+    "taillight": {
+      "rearOffsetX": 18,
+      "rearOffsetY": 18,
+      "color": "#ef4444"
+    }
+  },
+  "colors": {
+    "primary": "#ea580c",
+    "secondary": "#b63016",
+    "accent": "#ffaf42",
+    "trim": "#101827",
+    "glass": "#203c58",
+    "saddle": null
+  }
+}

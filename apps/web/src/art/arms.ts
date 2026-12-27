@@ -1,6 +1,7 @@
 import type { SwordConfig } from '@cozy/game-data';
 import * as THREE from 'three';
 import { at, ball, block, group, outlineOf, pole, slab, solid, spike, tassel, wrap } from './blades';
+import { Rope } from './rope';
 
 /**
  * What is not a sword: spears, axes, twin sabres, sword and shield, staffs and bows. As with the swords everything points
@@ -20,6 +21,12 @@ export interface Arm3D {
   offTip?: THREE.Object3D;
   /** Bends the bow: the string goes back to `hand`, a place in the bow's own space, or hangs straight. */
   draw?: (hand: THREE.Vector3 | null) => void;
+  /** What hangs from it and swings. */
+  rope?: Rope;
+  /** Lays the drawn rope along these places, in the weapon's own space. */
+  lay?: (places: readonly THREE.Vector3[]) => void;
+  /** Whether it is out of the hand at a moment of a clip, 0 to 1. */
+  away?: (clip: string, u: number) => boolean;
 }
 interface Making {
   main: (s: SwordConfig) => THREE.Group;
@@ -47,7 +54,7 @@ const plate = (r: number, deep: number, material: THREE.Material, sides = 24) =>
 const both = (part: (s: 1 | -1) => THREE.Object3D) => [part(1), part(-1)];
 
 // ---- spears ----
-const SPEAR = { below: -0.78, head: 1.0 } as const;
+const SPEAR = { below: -0.55, head: 1.03 } as const;
 const spearOf = (look: 'iron' | 'dragon') => (s: SwordConfig) => {
   const dragon = look === 'dragon';
   const metal = solid(s.bladeColor!, dragon ? 0.6 : 0.2);
@@ -492,7 +499,359 @@ const bowOnBack = (look: 'hunter' | 'light') => (s: SwordConfig) =>
     at(turned(bowOf(look, s).bow, 0, Math.PI, 0.55), 0.02, 0.02, 0.1),
   );
 
+// ---- dagger, boomerang, mace and wand ----
+const dagger = (s: SwordConfig) => {
+  const edge = solid(s.glowColor!, 0.85);
+  const steel = solid(s.bladeColor!, 0.25);
+  const dark = solid(s.sheathColor!, 0.08);
+  const leaf = (grow: number, deep: number, m: THREE.Material) =>
+    slab(
+      outlineOf(0.31 + grow, 14, (u) => {
+        // Broad above the guard, drawn in, and a long point: made to go in and not to come out easily.
+        const w = (u < 0.2 ? 0.03 + 0.05 * u : 0.04 * (1 - ((u - 0.2) / 0.8) ** 1.7)) + grow * 0.55;
+        return [-w, w * (u > 0.1 && u < 0.26 ? 0.72 : 1)];
+      }),
+      deep,
+      m,
+    );
+  const g = group(
+    pole(0.019, 0.016, 0.15, -0.075, dark, 8),
+    at(turned(spike(0.022, 0.06, edge, 5), Math.PI), 0, -0.075),
+    at(leaf(0.026, 0.012, edge), 0, 0.078),
+    at(leaf(0, 0.022, steel), 0, 0.085),
+    at(ball(0.017, solid('#ffe4ea', 0.9), 1), 0, 0.082, 0.014),
+  );
+  // Two horns for a guard, bent towards the point.
+  for (const p of both((k) => at(turned(spike(0.016, 0.1, dark, 6), 0, 0, -k * 1.0), k * 0.012, 0.07)))
+    g.add(p);
+  for (const y of [-0.05, -0.015, 0.02, 0.055]) g.add(pole(0.021, 0.021, 0.008, y, solid('#7f1d3a', 0.2), 8));
+  return g;
+};
+const boomerang = (s: SwordConfig) => {
+  const wood = solid(s.bladeColor!, 0.08);
+  const paint = solid(s.glowColor!, 0.3);
+  const cream = solid('#fff3d6', 0.12);
+  // Two arms at an angle; the hand holds the end of one.
+  const elbow = new THREE.Vector2(0, 0.25);
+  const arm = (k: 1 | -1) => {
+    const turn = k > 0 ? -0.98 : Math.PI;
+    const g = turned(new THREE.Group(), 0, 0, turn);
+    const leaf = slab(
+      outlineOf(0.33, 10, (u) => {
+        const w = 0.044 * (1 - 0.25 * u) * (u > 0.86 ? Math.sqrt(1 - ((u - 0.86) / 0.14) ** 2) + 0.08 : 1);
+        return [-w, w];
+      }),
+      0.024,
+      wood,
+    );
+    g.add(
+      leaf,
+      at(block(0.078, 0.022, 0.028, paint), 0, 0.2),
+      at(block(0.074, 0.012, 0.028, cream), 0, 0.225),
+    );
+    g.add(at(block(0.07, 0.016, 0.028, paint), 0, 0.255));
+    return at(g, elbow.x, elbow.y);
+  };
+  return group(arm(1), arm(-1), at(turned(ball(0.047, wood, 1), 0, 0, 0), elbow.x, elbow.y, 0));
+};
+/** A wheel of three curved blades round a ring; the hand holds the foot of one. */
+const windWheel = (s: SwordConfig) => {
+  const steel = solid(s.bladeColor!, 0.22);
+  const edge = solid(s.glowColor!, 0.8);
+  const dark = solid(s.sheathColor!, 0.1);
+  const g = new THREE.Group();
+  const hub = new THREE.Vector2(0, 0.25);
+  for (let i = 0; i < 3; i++) {
+    const leaf = (grow: number, deep: number, m: THREE.Material) =>
+      slab(
+        outlineOf(0.31 + grow, 14, (u) => {
+          // It bends forward like a claw and ends in a point.
+          const w = 0.05 * (1 - u ** 2.4) + grow * 0.5;
+          const bend = 0.12 * u * u;
+          return [bend - w, bend + w * 0.7];
+        }),
+        deep,
+        m,
+      );
+    const arm = turned(
+      group(at(leaf(0.022, 0.014, edge), 0, 0.02), at(leaf(0, 0.026, steel), 0, 0.028)),
+      0,
+      0,
+      Math.PI + (i * Math.PI * 2) / 3,
+    );
+    g.add(at(arm, hub.x, hub.y));
+  }
+  return group(
+    g,
+    at(ringOf(0.062, 0.017, dark), hub.x, hub.y),
+    at(ball(0.036, edge, 1), hub.x, hub.y),
+    at(block(0.05, 0.12, 0.036, dark), 0, 0),
+  );
+};
+const mace = (s: SwordConfig) => {
+  const steel = solid(s.bladeColor!, 0.18);
+  const gold = solid(s.glowColor!, 0.2);
+  const g = group(
+    pole(0.02, 0.018, 0.66, -0.24, solid(s.sheathColor!), 8),
+    at(ball(0.032, gold, 1), 0, -0.26),
+    pole(0.027, 0.027, 0.03, 0.37, gold, 8),
+    pole(0.046, 0.05, 0.19, 0.42, steel, 12),
+    at(spike(0.032, 0.09, steel, 8), 0, 0.6),
+    pole(0.052, 0.052, 0.022, 0.4, gold, 12),
+    pole(0.052, 0.052, 0.022, 0.6, gold, 12),
+    at(wrap('#3b2414', '#d6a56b', 0.2), 0, -0.02),
+  );
+  for (let i = 0; i < 6; i++) {
+    const wing = slab(
+      [
+        [0.03, 0],
+        [0.088, 0.045],
+        [0.106, 0.1],
+        [0.088, 0.155],
+        [0.03, 0.2],
+      ],
+      0.02,
+      steel,
+    );
+    g.add(at(turned(wing, 0, (i / 6) * Math.PI * 2, 0), 0, 0.41));
+  }
+  return g;
+};
+/** The stick of a great drum: a barrel for a head, bound with rings, and forks of lightning out of its ends. */
+const drumStick = (s: SwordConfig) => {
+  const skin = solid('#f5e6c4', 0.2);
+  const body = solid(s.bladeColor!, 0.18);
+  const gold = solid(s.glowColor!, 0.6);
+  const dark = solid(s.sheathColor!, 0.12);
+  const barrel = turned(
+    group(
+      pole(0.088, 0.088, 0.24, -0.12, body, 14),
+      pole(0.1, 0.1, 0.03, -0.1, gold, 14),
+      pole(0.1, 0.1, 0.03, 0.07, gold, 14),
+      pole(0.08, 0.08, 0.26, -0.13, skin, 14),
+    ),
+    0,
+    0,
+    Math.PI / 2,
+  );
+  const g = group(
+    pole(0.021, 0.018, 0.68, -0.24, dark, 8),
+    at(ball(0.034, gold, 1), 0, -0.26),
+    pole(0.028, 0.028, 0.03, 0.36, gold, 8),
+    at(wrap('#1e1b4b', s.glowColor!, 0.25), 0, -0.02),
+    at(barrel, 0, 0.51),
+    at(spike(0.03, 0.1, gold, 5), 0, 0.64),
+  );
+  for (const side of [1, -1] as const)
+    for (const up of [0.42, 0, -0.42])
+      g.add(
+        at(
+          turned(spike(0.018, 0.085, gold, 4), 0, 0, -side * (Math.PI / 2 - up)),
+          side * 0.145,
+          0.51 + up * 0.13,
+        ),
+      );
+  return g;
+};
+const wand = (s: SwordConfig) => {
+  const bark = solid(s.bladeColor!, 0.08);
+  const glow = solid(s.glowColor!, 0.75);
+  const gold = solid('#f2c14e', 0.25);
+  const g = group(
+    pole(0.015, 0.009, 0.4, -0.06, bark, 8),
+    pole(0.021, 0.019, 0.12, -0.07, solid(s.sheathColor!), 8),
+    pole(0.023, 0.023, 0.014, 0.05, gold, 8),
+    at(ball(0.021, gold, 1), 0, -0.08),
+  );
+  // A small star held by two shoots.
+  for (const p of both((k) => at(turned(spike(0.009, 0.075, bark, 5), 0, 0, -k * 0.62), k * 0.006, 0.31)))
+    g.add(p);
+  for (let i = 0; i < 5; i++)
+    g.add(at(turned(spike(0.021, 0.062, glow, 4), 0, 0, (i / 5) * Math.PI * 2), 0, 0.385));
+  g.add(at(ball(0.026, solid('#fff7fb', 0.95), 1), 0, 0.385));
+  return g;
+};
+
+/** A splinter of clear ice in a ring that floats about it. */
+const auroraWand = (s: SwordConfig) => {
+  const pale = solid(s.bladeColor!, 0.3);
+  const dark = solid(s.sheathColor!, 0.1);
+  const [cold, warm] = [solid(s.glowColor!, 0.8), solid('#6ef0d0', 0.85)];
+  const g = group(
+    pole(0.015, 0.011, 0.36, -0.06, pale, 6),
+    pole(0.021, 0.019, 0.13, -0.075, dark, 8),
+    pole(0.024, 0.024, 0.014, 0.05, cold, 8),
+    at(turned(spike(0.02, 0.05, cold, 5), Math.PI), 0, -0.08),
+    at(spike(0.034, 0.11, cold, 5), 0, 0.4),
+    at(turned(spike(0.034, 0.075, warm, 5), Math.PI), 0, 0.34),
+    at(turned(ringOf(0.072, 0.008, warm), Math.PI / 2.4, 0, 0.4), 0, 0.37),
+  );
+  for (const [k, m] of [
+    [1, cold],
+    [-1, warm],
+  ] as const)
+    g.add(at(turned(spike(0.013, 0.07, m, 4), 0, 0, -k * 0.7), k * 0.03, 0.31));
+  return g;
+};
+
+// ---- flail and whip ----
+const CHAIN = 0.34;
+const LASH = 1.5;
+const UP = new THREE.Vector3(0, 1, 0);
+/** Links or pieces of leather between one place and the next, laid anew for every picture. */
+function strung(pieces: number, one: (k: number) => THREE.Object3D, end?: THREE.Object3D) {
+  const links = Array.from({ length: pieces }, (_, k) => one(k / pieces));
+  const lay = (places: readonly THREE.Vector3[]) => {
+    links.forEach((link, k) => {
+      const [a, b] = [places[k]!, places[k + 1]!];
+      const way = b.clone().sub(a);
+      link.position.copy(a).addScaledVector(way, 0.5);
+      link.scale.y = way.length();
+      link.quaternion.setFromUnitVectors(UP, way.normalize());
+    });
+    if (end) {
+      const [a, b] = [places.at(-2)!, places.at(-1)!];
+      end.position.copy(b);
+      end.quaternion.setFromUnitVectors(UP, b.clone().sub(a).normalize());
+    }
+  };
+  return { links, lay };
+}
+const flailOf = (s: SwordConfig) => {
+  const iron = solid(s.bladeColor!, 0.15);
+  const dark = solid('#64748b', 0.1);
+  const handle = group(
+    pole(0.021, 0.019, 0.52, -0.2, solid(s.sheathColor!), 8),
+    pole(0.027, 0.027, 0.04, 0.3, iron, 8),
+    pole(0.027, 0.027, 0.035, -0.21, iron, 8),
+    at(wrap('#292018', s.glowColor!, 0.2), 0, -0.02),
+    at(ringOf(0.02, 0.007, iron), 0, 0.352),
+  );
+  // One of them fell from the sky: dark outside, still burning within.
+  const star = s.id === 'flail_meteor';
+  const orb = group(ball(star ? 0.094 : 0.078, iron, star ? 0 : 1));
+  if (star) orb.add(ball(0.086, solid(s.glowColor!, 0.95), 1));
+  for (const [x, y, z] of [
+    [1, 0, 0],
+    [-1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+    [0, 0, -1],
+    [1, 1, 1],
+    [-1, 1, 1],
+    [1, 1, -1],
+    [-1, 1, -1],
+    [1, -1, 1],
+    [-1, -1, 1],
+    [1, -1, -1],
+    [-1, -1, -1],
+  ] as const) {
+    const way = new THREE.Vector3(x, y, z).normalize();
+    const thorn = star
+      ? spike(0.034, 0.06, solid(x + y + z > 0 ? s.bladeColor! : s.glowColor!, x + y + z > 0 ? 0.12 : 0.8), 4)
+      : spike(0.024, 0.062, solid(s.glowColor!, 0.12), 6);
+    thorn.position.copy(way).multiplyScalar(star ? 0.078 : 0.066);
+    thorn.quaternion.setFromUnitVectors(UP, way);
+    orb.add(thorn);
+  }
+  const { links, lay } = strung(
+    6,
+    (k) => {
+      const link = new THREE.Mesh(
+        new THREE.TorusGeometry(0.5, 0.2, 5, 10),
+        Math.round(k * 6) % 2 ? iron : dark,
+      );
+      link.scale.set(0.055, 1, 0.055);
+      return turnedLink(link, Math.round(k * 6) % 2);
+    },
+    orb,
+  );
+  handle.add(...links, orb);
+  return { g: handle, lay, end: 0.36 };
+};
+/** Every other link stands across. */
+const turnedLink = (link: THREE.Mesh, across: number) => {
+  link.geometry.rotateY(across ? Math.PI / 2 : 0);
+  return link;
+};
+const whipOf = (s: SwordConfig) => {
+  const leather = solid(s.bladeColor!, 0.08);
+  const jade = s.id === 'whip_jade';
+  const pale = solid(jade ? s.glowColor! : '#d08a4e', jade ? 0.55 : 0.12);
+  const handle = group(
+    pole(0.021, 0.018, 0.3, -0.1, solid(s.sheathColor!), 8),
+    at(ball(0.029, solid(s.glowColor!, 0.25), 1), 0, -0.115),
+    pole(0.025, 0.025, 0.02, 0.19, solid(s.glowColor!, 0.25), 8),
+    at(jade ? wrap('#0d2f1f', s.glowColor!, 0.25) : wrap('#241509', '#c98f2f', 0.2), 0, 0.02),
+  );
+  const thick = (k: number) => (jade ? 0.026 - 0.011 * k : 0.0205 - 0.0125 * k);
+  // The jade one has a small head with two eyes at its end.
+  const head = jade
+    ? group(
+        at(turned(spike(0.034, 0.1, leather, 6), 0, 0, 0), 0, 0.03),
+        at(ball(0.012, solid('#fde047', 0.95), 0), 0.02, 0.03, 0.018),
+        at(ball(0.012, solid('#fde047', 0.95), 0), -0.02, 0.03, 0.018),
+      )
+    : undefined;
+  const { links, lay } = strung(
+    18,
+    (k) =>
+      new THREE.Mesh(
+        new THREE.CylinderGeometry(thick(k + 1 / 18), thick(k), 1.08, 6),
+        Math.round(k * 18) % (jade ? 2 : 3) ? leather : pale,
+      ),
+    head,
+  );
+  handle.add(...links, ...(head ? [head] : []));
+  return { g: handle, lay, end: 0.2 };
+};
+/** Coiled up at the back, or a chain hanging down from its handle. */
+const ropeOnBack = (kind: 'flail' | 'whip') => (s: SwordConfig) => {
+  const { g, lay, end } = kind === 'flail' ? flailOf(s) : whipOf(s);
+  if (kind === 'flail') {
+    // Head down, the ball beside the hip.
+    lay(Array.from({ length: 7 }, (_, i) => new THREE.Vector3(0, end + (i * CHAIN) / 6, 0)));
+    return group(at(turned(g, 0, 0, Math.PI - 0.5), -0.05, 0.1, 0.05));
+  }
+  lay(
+    Array.from({ length: 19 }, (_, i) => {
+      const a = (i / 18) * Math.PI * 2 * 2.6 + 0.3;
+      const r = 0.13 + 0.012 * Math.sin(i * 1.7);
+      return i
+        ? new THREE.Vector3(Math.sin(a) * r, 0.1 - Math.cos(a) * r, 0.012 * (i % 4))
+        : new THREE.Vector3(0, end, 0);
+    }),
+  );
+  return group(at(turned(g, 0, 0, -0.5), -0.02, -0.02, 0.04));
+};
+const slungBack =
+  (make: (s: SwordConfig) => THREE.Group, turn: number, x: number, y: number) => (s: SwordConfig) =>
+    group(at(turned(make(s), 0, 0, turn), x, y, 0.035));
+
+/** From when to when a boomerang is on its way, as shares of the throw. In step with `ACTED` in `tools/anime3d/arms.py`. */
+const FLIES: Record<string, readonly [number, number]> = {
+  boo1: [0.215, 0.745],
+  boo2: [0.21, 0.735],
+  boo3: [0.322, 0.772],
+  boo4: [0.24, 0.81],
+};
+const thrown = (clip: string, u: number): boolean => {
+  const span = FLIES[clip];
+  return Boolean(span && u > span[0] && u < span[1]);
+};
+
 const MAKING: Record<string, Making> = {
+  dagger_night: { main: dagger, edge: [0.12, 0.37], back: slungBack(dagger, Math.PI - 1.15, 0.05, -0.2) },
+  boomerang_wind: { main: boomerang, edge: [0.2, 0.42], back: slungBack(boomerang, 0.4, -0.06, -0.12) },
+  boomerang_storm: { main: windWheel, edge: [0.2, 0.46], back: slungBack(windWheel, 0.4, -0.04, -0.14) },
+  mace_thunder: {
+    main: drumStick,
+    edge: [0.4, 0.68],
+    back: slungBack(drumStick, Math.PI - 0.55, 0.08, 0.02),
+  },
+  wand_aurora: { main: auroraWand, edge: [0.28, 0.46], back: slungBack(auroraWand, -0.75, -0.08, -0.12) },
+  mace_iron: { main: mace, edge: [0.42, 0.68], back: slungBack(mace, Math.PI - 0.55, 0.08, 0.02) },
+  wand_dawn: { main: wand, edge: [0.25, 0.42], back: slungBack(wand, -0.75, -0.08, -0.12) },
   spear_iron: { main: spearOf('iron'), edge: [0.7, 1.33], back: longOnBack(spearOf('iron'), 0.12) },
   spear_dragon: { main: spearOf('dragon'), edge: [0.72, 1.44], back: longOnBack(spearOf('dragon'), 0.16) },
   axe_mountain: { main: axeOf('mountain'), edge: [0.34, 0.78], back: axeOnBack('mountain') },
@@ -530,6 +889,43 @@ export function buildArm(s: SwordConfig, held: boolean): Arm3D | null {
     const { bow, draw } = bowOf(look, s);
     return { main: group(root, tip), off: bow, root, tip, draw };
   }
+  if (s.family === 'flail' || s.family === 'whip') {
+    if (!held) return { main: ropeOnBack(s.family)(s), root, tip };
+    const flail = s.family === 'flail';
+    const { g, lay, end } = flail ? flailOf(s) : whipOf(s);
+    root.position.y = end;
+    g.add(root, tip);
+    const rope = new Rope(
+      flail
+        ? { pieces: 6, long: CHAIN, heavy: 6, keeps: 0.1 }
+        : { pieces: 18, long: LASH, heavy: 0.5, keeps: 0.02 },
+    );
+    // As it lies until somebody lets it swing: for a picture of the thing alone.
+    lay(
+      Array.from({ length: flail ? 7 : 19 }, (_, i) => {
+        if (flail)
+          return new THREE.Vector3(
+            0.05 * Math.min(i, 2) + 0.012 * i,
+            end + 0.04 * Math.min(i, 1) - i * 0.052,
+            0.03,
+          );
+        const a = (i / 18) * Math.PI * 5 - 0.4;
+        return i
+          ? new THREE.Vector3(0.17 + Math.sin(a) * 0.14, 0.12 + Math.cos(a) * 0.13, 0.014 * (i % 5))
+          : new THREE.Vector3(0, end, 0);
+      }),
+    );
+    return {
+      main: g,
+      root,
+      tip,
+      rope,
+      lay: (places) => {
+        lay(places);
+        tip.position.copy(places.at(-1)!);
+      },
+    };
+  }
   const make = Object.hasOwn(MAKING, s.id) ? MAKING[s.id]! : null;
   if (!make) return null;
   if (!held) return { main: make.back(s), root, tip };
@@ -538,6 +934,7 @@ export function buildArm(s: SwordConfig, held: boolean): Arm3D | null {
   tip.position.y = make.edge[1];
   main.add(root, tip);
   const off = make.off?.(s);
+  if (s.family === 'boomerang') return { main, root, tip, away: thrown };
   if (!off || s.family !== 'twin') return { main, off, root, tip };
   const [offRoot, offTip] = [root.clone(), tip.clone()];
   off.add(offRoot, offTip);
@@ -546,11 +943,12 @@ export function buildArm(s: SwordConfig, held: boolean): Arm3D | null {
 
 /** When the string is taken and when it is let go, as shares of the blow. In step with `ACTED` in `tools/anime3d/arms.py`. */
 const DRAWS: Record<string, readonly [number, number]> = {
-  cun1: [0.14, 0.43],
-  cun2: [0.14, 0.42],
-  cun3: [0.13, 0.41],
-  cun4: [0.11, 0.61],
-  cun5: [0.12, 0.55],
+  cun1: [0.15, 0.4],
+  cun2: [0.15, 0.39],
+  cun3: [0.13, 0.385],
+  cun4: [0.12, 0.595],
+  cun5: [0.11, 0.545],
+  gcun_draw: [0, 1],
 };
 /** Whether an arrow lies on the string `u` of the way through a clip. */
 export const isDrawn = (clip: string, u: number): boolean => {

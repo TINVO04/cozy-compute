@@ -1,13 +1,4 @@
-import {
-  dressed,
-  changeWear,
-  ITEM_THEMES,
-  RARITY_LABELS,
-  WEAR_PLACES,
-  wornInstead,
-  type ItemTheme,
-  type Rarity,
-} from '@cozy/game-data';
+import { ITEM_THEMES, RARITY_LABELS, WEAR_PLACES, type ItemTheme, type Rarity } from '@cozy/game-data';
 import { Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { itemIcon } from '../../art/items';
@@ -17,6 +8,10 @@ import {
   DRAWERS,
   isOn,
   matches,
+  previewSet,
+  studioLooks,
+  suggestions,
+  pick,
   type ClosetItem,
   type Draft,
   type Drawer,
@@ -24,6 +19,7 @@ import {
   type Search as Wanted,
 } from '../../lib/closet';
 import { PickCard } from '../../ui/PersonEditor';
+import { CATEGORIES, GENDERS, SEASONS, STYLES } from '../../lib/fashion';
 import './closet.css';
 
 const HAVING: [Having, string][] = [
@@ -34,6 +30,12 @@ const HAVING: [Having, string][] = [
 ];
 /** Cards drawn at once; a wardrobe of hundreds opens as fast as one of ten. */
 const PAGE = 48;
+const FILTERS = [
+  ['category', 'Danh mục', CATEGORIES],
+  ['season', 'Mùa', SEASONS],
+  ['gender', 'Giới tính', GENDERS],
+  ['style', 'Phong cách', STYLES],
+] as const;
 const RARITIES: Rarity[] = [
   'common',
   'rare',
@@ -48,27 +50,14 @@ const RARITIES: Rarity[] = [
 const iconOf = (i: ClosetItem) =>
   itemIcon(i.sprite, i.drawer === 'sword' || i.drawer === 'rod' ? i.drawer : 'clothing');
 
-/** What the draft becomes when this is picked: put on, with whatever is in its way taken off, or taken off. */
-export function pick(d: Draft, i: ClosetItem, all: readonly ClosetItem[]): Draft {
-  if (i.garment)
-    return { ...d, look: { ...d.look, wear: dressed(d.look.build, changeWear(d.look.wear, i.garment)) } };
-  const on = isOn(i, d);
-  if (i.drawer === 'sword') return { ...d, sword: on ? null : i.id };
-  if (i.drawer === 'rod') return { ...d, rod: on ? null : i.id };
-  if (on) return { ...d, items: d.items.filter((id) => id !== i.id) };
-  const stay = d.items.filter((id) => {
-    const other = all.find((o) => o.id === id);
-    return other && !wornInstead(i, other);
-  });
-  return { ...d, items: [...stay, i.id] };
-}
-
 export function Closet({
   items,
+  trial = false,
   draft,
   onDraft,
 }: {
   items: readonly ClosetItem[];
+  trial?: boolean;
   draft: Draft;
   onDraft: (d: Draft) => void;
 }) {
@@ -82,13 +71,21 @@ export function Closet({
   const inDrawer = want.drawer === 'all' ? found : found.filter((i) => i.drawer === want.drawer);
   const count = (drawer: Drawer) => found.filter((i) => i.drawer === drawer).length;
   const worn = items.filter((i) => isOn(i, draft));
-  const loose = worn.filter((i) => !i.garment);
+  const loose = worn.filter(
+    (i) => i.drawer === 'socks' || i.drawer === 'gloves' || (i.slot && i.slot in WEAR_PLACES),
+  );
+  const pairs = suggestions(draft, items);
   const page = inDrawer.slice(0, shown);
+  const looks =
+    (want.category === 'studio' || want.category === 'menswear') && want.drawer === 'all'
+      ? studioLooks(found, items)
+      : [];
   // One heading for each drawer, as long as several are open.
   const groups = (Object.keys(DRAWERS) as Drawer[])
     .map((drawer) => [drawer, page.filter((i) => i.drawer === drawer)] as const)
     .filter(([, list]) => list.length);
   const filtered =
+    FILTERS.some(([key]) => want[key] !== 'all') ||
     want.text !== '' ||
     want.drawer !== 'all' ||
     want.rarity !== 'all' ||
@@ -103,8 +100,17 @@ export function Closet({
           <button
             type="button"
             className="person-chip"
-            disabled={!loose.some((i) => i.slot && i.slot in WEAR_PLACES)}
-            onClick={() => onDraft({ ...draft, items: [] })}
+            disabled={!loose.length}
+            onClick={() =>
+              onDraft({
+                ...draft,
+                items: [],
+                look: {
+                  ...draft.look,
+                  wear: draft.look.wear.filter((id) => !loose.some((i) => i.garment === id)),
+                },
+              })
+            }
           >
             Tháo hết phụ kiện
           </button>
@@ -116,7 +122,7 @@ export function Closet({
             // Nobody goes without a top and a bottom, so those can only be changed for others.
             return (
               <li key={i.id} title={about}>
-                {i.garment && i.drawer !== 'giay' ? (
+                {i.garment && i.drawer !== 'giay' && !loose.includes(i) ? (
                   <span role="img" aria-label={about}>
                     {picture}
                   </span>
@@ -134,6 +140,31 @@ export function Closet({
             );
           })}
         </ul>
+        {pairs.length ? (
+          <div className="closet-pairs" role="group" aria-label="Thử phối đồ">
+            {pairs.map(({ label, pieces }) => {
+              const names = pieces.map((i) => i.name).join(', ');
+              const price = pieces.reduce((sum, i) => sum + (i.price ?? 0), 0);
+              const cost = pieces.some((i) => i.only) ? 'Nơi khác bán' : price ? num(price) + ' Xu' : '';
+              return (
+                <button
+                  key={label}
+                  className="person-chip closet-pair"
+                  type="button"
+                  title={names}
+                  aria-label={['Thử ' + label, names, cost].filter(Boolean).join(' · ')}
+                  onClick={() => onDraft(previewSet(draft, pieces, items))}
+                >
+                  <span>Thử {label}</span>
+                  {pieces.map((i) => (
+                    <img key={i.id} width={24} height={24} src={iconOf(i)} alt="" />
+                  ))}
+                  {cost && <small>{cost}</small>}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </section>
 
       <div className="closet-tools">
@@ -152,44 +183,24 @@ export function Closet({
             }}
           />
         </label>
-        <select
-          className="select"
-          aria-label="Độ hiếm"
-          value={want.rarity}
-          onChange={(e) => look({ rarity: e.target.value as Rarity | 'all' })}
-        >
-          <option value="all">Mọi độ hiếm</option>
-          {RARITIES.filter((r) => items.some((i) => i.rarity === r)).map((r) => (
-            <option key={r} value={r}>
-              {RARITY_LABELS[r]}
-            </option>
-          ))}
-        </select>
-        <select
-          className="select"
-          aria-label="Chủ đề"
-          value={want.theme}
-          onChange={(e) => look({ theme: e.target.value as ItemTheme | 'all' })}
-        >
-          <option value="all">Mọi chủ đề</option>
-          {(Object.entries(ITEM_THEMES) as [ItemTheme, string][]).map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <FashionFilters items={items} want={want} look={look} />
         <div className="closet-having" role="group" aria-label="Hiện những món">
-          {HAVING.map(([id, label]) => (
+          {(trial ? HAVING.slice(0, 2) : HAVING).map(([id, label]) => (
             <button
               key={id}
               type="button"
               aria-pressed={want.having === id}
               onClick={() => look({ having: id })}
             >
-              {label}
+              {trial && id === 'mine' ? 'Tất cả' : label}
             </button>
           ))}
         </div>
+        {filtered ? (
+          <button type="button" className="person-chip" onClick={() => look(ALL)}>
+            Xóa lọc
+          </button>
+        ) : null}
       </div>
 
       <div className="closet-body">
@@ -210,6 +221,23 @@ export function Closet({
           ))}
         </nav>
         <div className="closet-shelves" aria-live="polite">
+          {looks.length > 0 && (
+            <section role="group" aria-label="Bộ phối studio">
+              <h4>Thử cả bộ · {looks.length} mẫu</h4>
+              <div className="pick-grid">
+                {looks.map(({ id, label, pieces }) => (
+                  <PickCard
+                    key={id}
+                    name={label}
+                    title={pieces.map((item) => item.name).join(' · ')}
+                    picture={<img src={`/anime3d/anh/bo-${id}.webp`} alt="" loading="lazy" />}
+                    picked={pieces.every((item) => isOn(item, draft))}
+                    onPick={() => onDraft(previewSet(draft, pieces, items))}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
           {groups.map(([drawer, list]) => (
             <section key={drawer} role="group" aria-label={DRAWERS[drawer]}>
               <h4>{DRAWERS[drawer]}</h4>
@@ -253,7 +281,11 @@ export function Closet({
             <p className="closet-empty">
               {want.having === 'mine' && !want.text ? 'Ngăn này còn trống. ' : 'Không có món nào khớp. '}
               {filtered ? (
-                <button type="button" className="person-chip" onClick={() => look({ ...ALL, having: 'all' })}>
+                <button
+                  type="button"
+                  className="person-chip"
+                  onClick={() => look({ ...ALL, having: trial ? 'mine' : 'all' })}
+                >
                   Xem tất cả
                 </button>
               ) : null}
@@ -262,5 +294,62 @@ export function Closet({
         </div>
       </div>
     </div>
+  );
+}
+
+export function FashionFilters({
+  items,
+  want,
+  look,
+}: {
+  items: readonly ClosetItem[];
+  want: Wanted;
+  look: (change: Partial<Wanted>) => void;
+}) {
+  return (
+    <>
+      {FILTERS.map(([key, label, options]) => (
+        <select
+          key={key}
+          className="select"
+          aria-label={label}
+          value={want[key]}
+          onChange={(e) => look({ [key]: e.target.value })}
+        >
+          <option value="all">{label}</option>
+          {Object.entries(options).map(([value, name]) => (
+            <option key={value} value={value}>
+              {name}
+            </option>
+          ))}
+        </select>
+      ))}
+      <select
+        className="select"
+        aria-label="Độ hiếm"
+        value={want.rarity}
+        onChange={(e) => look({ rarity: e.target.value as Rarity | 'all' })}
+      >
+        <option value="all">Mọi độ hiếm</option>
+        {RARITIES.filter((r) => items.some((i) => i.rarity === r)).map((r) => (
+          <option key={r} value={r}>
+            {RARITY_LABELS[r]}
+          </option>
+        ))}
+      </select>
+      <select
+        className="select"
+        aria-label="Chủ đề"
+        value={want.theme}
+        onChange={(e) => look({ theme: e.target.value as ItemTheme | 'all' })}
+      >
+        <option value="all">Mọi chủ đề</option>
+        {(Object.entries(ITEM_THEMES) as [ItemTheme, string][]).map(([id, label]) => (
+          <option key={id} value={id}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </>
   );
 }

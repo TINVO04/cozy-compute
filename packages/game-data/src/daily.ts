@@ -109,10 +109,16 @@ export const INTERIOR_ACTIVITY_DEFAULT_CONFIGS: Record<InteriorActivitySlug, Int
 // ============================================================================
 
 export type DailyQuestId =
-  'dq_checkin' | 'dq_fishing_3' | 'dq_town_jobs_2' | 'dq_interior_2' | 'dq_farm_care_2' | 'dq_social_1';
+  | 'dq_checkin'
+  | 'dq_fishing_3'
+  | 'dq_town_jobs_2'
+  | 'dq_interior_2'
+  | 'dq_farm_care_2'
+  | 'dq_social_1'
+  | 'dq_cave_1';
 
 export type DailyNavDestination =
-  'town' | 'pier' | 'cafe' | 'comga' | 'farm' | 'bida' | 'cybernet' | 'company' | 'university';
+  'town' | 'pier' | 'cafe' | 'comga' | 'farm' | 'bida' | 'cybernet' | 'company' | 'university' | 'cave';
 
 export interface DailyQuestDefinition {
   id: DailyQuestId;
@@ -128,7 +134,7 @@ export interface DailyQuestDefinition {
 }
 
 /**
- * 6 cozy daily quests totaling 130 Activity Points so players only need 4-5 quests
+ * 7 cozy daily quests totaling 155 Activity Points so players only need 4-5 quests
  * of their preferred playstyle to unlock the 100-point Diamond Chest!
  */
 export const DAILY_QUESTS: readonly DailyQuestDefinition[] = [
@@ -203,6 +209,18 @@ export const DAILY_QUESTS: readonly DailyQuestDefinition[] = [
     fame: 4,
     navTarget: 'bida',
     navLabel: 'Giao Lưu Bida H2S',
+  },
+  {
+    id: 'dq_cave_1',
+    title: 'Thợ Săn Ngọc',
+    description: 'Hạ một kẻ canh thang máy bất kỳ trong Hang Ngọc.',
+    icon: '💠',
+    target: 1,
+    points: 25,
+    coin: 60,
+    fame: 3,
+    navTarget: 'cave',
+    navLabel: 'Tới Hang Ngọc',
   },
 ] as const;
 

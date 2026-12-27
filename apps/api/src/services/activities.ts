@@ -273,7 +273,7 @@ export async function startFishing(ctx: AppContext, userId: string, options?: { 
       [userId],
     );
     const boatId = equippedBoatRes.rows[0]?.item_id;
-    if (!boatId || !BOATS[boatId]) {
+    if (!boatId || !Object.hasOwn(BOATS, boatId)) {
       throw new AppError(409, 'no_boat_equipped', 'Bạn cần trang bị thuyền trước khi câu cá ngoài khơi.');
     }
     equippedBoatId = boatId;
@@ -284,7 +284,7 @@ export async function startFishing(ctx: AppContext, userId: string, options?: { 
       throw new AppError(
         409,
         'abyss_access_denied',
-        'Vùng nước sâu hạ lưu có dòng chảy mạnh. Bạn cần Tàu Viễn Dương Hoàng Kim để câu cá tại đây.',
+        'Dòng chảy ở đây rất mạnh. Hãy trang bị thuyền có thể vào Rãnh Biển Sâu để câu cá.',
       );
     }
   }
@@ -299,10 +299,12 @@ export async function startFishing(ctx: AppContext, userId: string, options?: { 
 
   // Reaction window adjusted by rod quality
   const conditions = fishingConditions(await worldWeather(ctx));
-  const reactionWindowMs = Math.max(
+  const perk = equippedBoatId ? BOATS[equippedBoatId]?.perk : undefined;
+  const baseWindowMs = Math.max(
     700,
     Math.round((cfg.reactionWindowMs + (rod.reactionBonusMs ?? 0)) * conditions.reactionMultiplier),
   );
+  const reactionWindowMs = baseWindowMs + (perk?.kind === 'moonlight' ? perk.reactionMs : 0);
 
   // Pre-roll fish candidate for authoritative shadow tier
   const oceanZone = isOcean && pos ? oceanZoneAt(pos.x, pos.y) : null;
@@ -375,7 +377,8 @@ export async function startFishing(ctx: AppContext, userId: string, options?: { 
     minDelay === maxDelay ? minDelay : minDelay + Math.floor(ctx.rng() * (maxDelay - minDelay + 1));
 
   const speedFactor = 1 - (rod.biteSpeedBonus ?? 0);
-  const shadowDelayMs = Math.round(rawShadowDelayMs * speedFactor * conditions.waitMultiplier);
+  const sonarFactor = perk?.kind === 'sonar' ? 1 - perk.reductionPct / 100 : 1;
+  const shadowDelayMs = Math.round(rawShadowDelayMs * speedFactor * conditions.waitMultiplier * sonarFactor);
   const effectiveBehavior: FishingBehaviorConfig = {
     ...behaviorConfig,
     retreatDistancePx: Math.round(behaviorConfig.retreatDistancePx * archDef.retreatMultiplier),
@@ -435,6 +438,7 @@ export async function startFishing(ctx: AppContext, userId: string, options?: { 
   return {
     ...run,
     biteInMs,
+    equippedBoatId,
     reactionWindowMs,
     shadowTier,
     customShadow,

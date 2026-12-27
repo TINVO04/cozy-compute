@@ -25,10 +25,9 @@ def quiet(v, springs):
     v.vrm['secondaryAnimation']['boneGroups'] = [b for b in v.vrm['secondaryAnimation']['boneGroups'] if springs(v.nodes[b['bones'][0]]['name'])]
 
 
-def paint_underwear(v, build):
-    """Works out where on the body every texel lies, then paints cloth by position, so seams never show."""
+def texel_positions(v, n=1024):
+    """Map the first piece's UVs to rest-space, padding seams with the nearest valid texel."""
     p = next(p for _, p in v.pieces()); P, U, I = v.read(p['attributes']['POSITION']), v.read(p['attributes']['TEXCOORD_0']), v.read(p['indices']).reshape(-1, 3)
-    im, pic = v.picture(v.g['materials'][p['material']]['pbrMetallicRoughness']['baseColorTexture']['index']); pic = pic.convert('RGB').resize((1024, 1024), 1); img = np.asarray(pic, float).copy(); n = 1024
     where = np.full((n, n, 3), np.nan)
     for t in I:
         q = U[t] * n - .5; lo = np.maximum(np.floor(q.min(0)).astype(int), 0); hi = np.minimum(np.ceil(q.max(0)).astype(int), n - 1)
@@ -38,6 +37,14 @@ def paint_underwear(v, build):
         w1 = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / area; w2 = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / area; ok = (w1 >= -.02) & (w2 >= -.02) & (w1 + w2 <= 1.02)
         where[y[ok], x[ok]] = (1 - w1[ok] - w2[ok])[:, None] * P[t[0]] + w1[ok][:, None] * P[t[1]] + w2[ok][:, None] * P[t[2]]
     hole = np.isnan(where[..., 0]); near = distance_transform_edt(hole, return_indices=True)[1]; where = where[near[0], near[1]]
+    return where, hole
+
+
+def paint_underwear(v, build):
+    """Paint cloth by position, so seams never show."""
+    p = next(p for _, p in v.pieces())
+    im, pic = v.picture(v.g['materials'][p['material']]['pbrMetallicRoughness']['baseColorTexture']['index']); pic = pic.convert('RGB').resize((1024, 1024), 1); img = np.asarray(pic, float).copy(); n = 1024
+    where, hole = texel_positions(v, n)
     x, y, z = np.abs(where[..., 0]), where[..., 1], where[..., 2]; b = {k: v.place(i) for k, i in v.bones().items()}; arm, hip, thigh, chest = b['leftUpperArm'], b['hips'], b['leftUpperLeg'], b['chest']
     light = img @ [.3, .59, .11]
     if build == 'nu':

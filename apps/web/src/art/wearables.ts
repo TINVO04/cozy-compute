@@ -40,7 +40,7 @@ const GOLD = '#f2c14e';
 /** Seated clips, in which whatever hangs down has to go somewhere. */
 const SITS = /^(sit|ground|squat|ride|row|steer)$/;
 const RUNS = /(_run|^run)$/;
-const WALKS = /(_walk|^walk)$/;
+const WALKS = /(_walk|_draw|^walk)$/;
 /** How strongly the wind of one's own steps lifts what hangs loose. */
 const lift = (clip: string) => (RUNS.test(clip) ? 1 : WALKS.test(clip) ? 0.4 : 0.06);
 const beat = (u: number, late = 0) => Math.sin(u * Math.PI * 2 - late);
@@ -196,6 +196,35 @@ function tail(color: string, fox: boolean): Wearable {
 
 const WEARABLES: Record<string, Make> = {
   // ---- neck ----
+  pendant: (c) => ({
+    parts: [
+      put(collar(0.1, 0.004, solid(GOLD), 0.42), 0, 0.007, 0.015),
+      put(ball(0.022, solid(GOLD), [0.91, 1.24, 0.53]), 0, -0.056, 0.117),
+      put(ball(0.018, solid(c, 0.2), [0.91, 1.24, 0.52]), 0, -0.056, 0.122),
+    ],
+  }),
+  tie: (c) => {
+    const silk = solid(c);
+    const blade = put(box(0.049, 0.192, 0.012, silk), 0, -0.11, 0.129);
+    blade.rotation.x = -0.14;
+    return {
+      parts: [
+        put(collar(0.079, 0.008, silk), 0, 0.015, 0.012),
+        put(ball(0.026, silk), 0, 0, 0.109),
+        blade,
+        put(
+          spin(new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.038, 4), silk), Math.PI, Math.PI / 4),
+          0,
+          -0.221,
+          0.142,
+        ),
+        put(box(0.061, 0.009, 0.02, solid(GOLD)), 0, -0.143, 0.142),
+        ...[0.052, 0.087, 0.178].map((y) =>
+          put(spin(box(0.052, 0.009, 0.004, solid('#f0c28f')), 0, 0, 0.37), 0, -y, 0.121 + y * 0.14),
+        ),
+      ],
+    };
+  },
   scarf: (c) => scarf(c, null),
   noel_scarf: (c) => scarf(c, '#fff7ee'),
   bow_tie: (c) => {
@@ -384,7 +413,17 @@ const WEARABLES: Record<string, Make> = {
   cat_tail: (c) => tail(c, false),
   fox_tail: (c) => tail(c, true),
 };
-const NECK = new Set(['scarf', 'noel_scarf', 'bow_tie', 'bell', 'headphones', 'pearls', 'fairy_lights']);
+const NECK = new Set([
+  'scarf',
+  'noel_scarf',
+  'bow_tie',
+  'bell',
+  'headphones',
+  'pearls',
+  'fairy_lights',
+  'pendant',
+  'tie',
+]);
 const WAIST = new Set(['pouch', 'cat_tail', 'fox_tail']);
 
 /** Which part of the body a piece hangs on, or null when it is not one of these. */

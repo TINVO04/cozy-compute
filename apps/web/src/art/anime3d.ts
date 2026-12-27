@@ -4,6 +4,8 @@
  * and gait-motion-lab (MIT).
  */
 import type { AdornPlace } from './adorn';
+import { holdAccessory, type HandPose } from './handheld';
+import type { SoulClip } from './soul-poses';
 import {
   VRMHumanBoneList,
   VRMLoaderPlugin,
@@ -82,6 +84,7 @@ export const ANIME_CLIPS = [
   'ground',
   'squat',
   'ride',
+  'pedal',
   'row',
   'steer',
   'lift',
@@ -110,6 +113,8 @@ export const ANIME_CLIPS = [
   'chop',
   ...SWORD_GUARDS,
   ...GUARD_WALKS,
+  // An archer going somewhere with the string held back.
+  'gcun_draw',
   ...SWORD_ACTS,
 ] as const;
 export type AnimeClip = (typeof ANIME_CLIPS)[number];
@@ -122,6 +127,13 @@ export interface MotionClip {
   frames: number;
   hips: number[];
   bones: Record<string, number[]>;
+  /** Where the left hand is along the shaft in every picture, when it slides. */
+  apart?: number[];
+  /** How far the weapon is turned about its own length in either hand, so that the edge leads. */
+  roll?: number[];
+  offRoll?: number[];
+  /** How far up the shaft the right hand has gone, in metres. */
+  slide?: number[];
 }
 type Motions = Record<string, MotionClip>;
 /** Some clips differ between women and men (`walk@nu`); the rest are shared. */
@@ -195,6 +207,8 @@ interface Layer {
   notes: {
     /** Runs of body triangles this garment always covers: first, how many. */
     hides?: [number, number][];
+    /** Body triangle runs copied into a fitted layer, in mesh order. */
+    underlay?: [number, number][];
     /** The box of the face a head layer was made for, measured from the head bone. */
     skull?: [Point, Point];
     spots?: FaceSpots;
@@ -213,6 +227,9 @@ async function loadLayer(file: string, texture?: number): Promise<Layer> {
   );
   return mine;
 }
+/** A figure that is all of a piece. */
+export const readFigure = async (data: ArrayBuffer, texture?: number): Promise<VRM> =>
+  (await readLayer(data, texture)).vrm;
 async function readLayer(data: ArrayBuffer, texture?: number): Promise<Layer> {
   const loader = new GLTFLoader();
   loader.register((parser) => new VRMLoaderPlugin(parser));
@@ -259,12 +276,18 @@ function shrinkTextures(vrm: VRM, size: number): void {
 }
 
 /** Keeps the triangles no garment covers, so skin cannot poke through cloth. */
-export function uncovered(index: ArrayLike<number>, hides: readonly (readonly [number, number])[]): number[] {
-  const gone = new Uint8Array(index.length / 3);
+export function uncovered(
+  index: ArrayLike<number>,
+  hides: readonly (readonly [number, number])[],
+  underlay: readonly (readonly [number, number])[] = [[0, index.length / 3]],
+): number[] {
+  const gone = new Uint8Array(underlay.reduce((size, [start, count]) => Math.max(size, start + count), 0));
   for (const [start, count] of hides) gone.fill(1, start, start + count);
   const kept: number[] = [];
-  for (let t = 0; t < gone.length; t++)
-    if (!gone[t]) kept.push(index[t * 3]!, index[t * 3 + 1]!, index[t * 3 + 2]!);
+  let i = 0;
+  for (const [start, count] of underlay)
+    for (let t = start; t < start + count; t++, i += 3)
+      if (!gone[t]) kept.push(index[i]!, index[i + 1]!, index[i + 2]!);
   return kept;
 }
 
@@ -360,11 +383,24 @@ export function paintIris(d: Uint8ClampedArray, tone: number[]): void {
 
 /** The underwear is painted on the same picture as the skin, so dark and strongly coloured pixels stay. */
 export function paintSkin(d: Uint8ClampedArray, tone: number[]): void {
-  for (let i = 0; i < d.length; i += 4) {
+  const share = (i: number) => {
     const high = Math.max(d[i]!, d[i + 1]!, d[i + 2]!);
     const much = (high - Math.min(d[i]!, d[i + 1]!, d[i + 2]!)) / (high || 1);
-    const k = step(105, 165, high) * (1 - step(0.55, 0.7, much));
-    for (let c = 0; c < 3; c++) d[i + c] = d[i + c]! * (1 - k + (k * tone[c]!) / 255);
+    return step(105, 165, high) * (1 - step(0.55, 0.7, much));
+  };
+  // The colour most of this skin was painted in becomes the chosen one; lighter and darker spots keep their distance to it.
+  const counts = [0, 1, 2].map(() => new Uint32Array(256));
+  for (let i = 0; i < d.length; i += 4)
+    if (d[i + 3]! > 200 && share(i) > 0.95 && d[i]! > d[i + 2]!)
+      for (let c = 0; c < 3; c++) counts[c]![d[i + c]!]!++;
+  const usual = counts.map((n) => {
+    let left = n.reduce((sum, v) => sum + v, 0) / 2;
+    const at = left ? n.findIndex((v) => (left -= v) <= 0) : 255;
+    return Math.max(1, at);
+  });
+  for (let i = 0; i < d.length; i += 4) {
+    const k = share(i);
+    for (let c = 0; c < 3; c++) d[i + c] = d[i + c]! * (1 - k + (k * tone[c]!) / usual[c]!);
   }
 }
 
@@ -372,15 +408,18 @@ export function paintSkin(d: Uint8ClampedArray, tone: number[]): void {
 export type Fastening = 'hand' | 'off' | 'back' | 'spine' | 'sling' | AdornPlace;
 export interface Anime3D {
   root: THREE.Group;
+  hands: readonly THREE.Object3D[];
   /** Height of the eyes above the ground, for a close look at the face. */
   eyeLevel: number;
   /** `fade` in seconds; 0 cuts straight to the clip. */
-  play(clip: AnimeClip, fade?: number, hang?: boolean): void;
+  play(clip: AnimeClip | SoulClip, fade?: number, hang?: boolean): void;
   /** Seconds one pass of a clip takes as it was acted. */
-  length(clip: AnimeClip): number;
+  length(clip: AnimeClip | SoulClip): number;
   /** Moves time on without blinking, for pictures that must come out the same every time. */
   step(seconds: number): void;
   update(seconds: number): void;
+  /** Which way it is about to be seen from, for those who move differently then: 0 down, 1 left, 2 right, 3 up. */
+  faces?(dir: number): void;
   /** Gives the person things to carry, each pointing up along +y with its grip at the origin; replaces what they had. */
   carry(
     things: readonly {
@@ -511,9 +550,13 @@ function tuckedHair(hair: readonly { mesh: THREE.Mesh; toHat: THREE.Matrix4 }[])
 
 /** How far down the grip the left hand holds on, in metres; 0 when it is free. */
 function handsApart(clip: AnimeClip): number {
+  // Going places one hand is enough: what is heavy leans on the shoulder, hangs from a long arm or drags behind. A
+  // beginner walks with both on the grip; the spear is run with across the body and the sword of fire by the hip.
+  if (/^g.*_run/.test(clip) && !/^g(thu|fla)/.test(clip)) return 0;
+  if (/^g(?!tre).*_walk/.test(clip)) return 0;
+  // A spear is led by the left hand, further up the shaft than the right one.
+  if (/^g?thu/.test(clip)) return -0.38;
   if (/^g?(tre|iro|cry|anc|fla)/.test(clip)) return 0.088;
-  // Long handles are held wide: a spear by its middle and its end, an axe the same.
-  if (/^g?thu/.test(clip)) return 0.34;
   if (/^g?riu/.test(clip)) return 0.27;
   return /^fish_(ready|cast|hold|nibble|bite|strike|fight)$/.test(clip) ? 0.17 : 0;
 }
@@ -609,6 +652,31 @@ export interface AnimePerson {
   /** Largest texture side, for people who are only ever seen small. */
   texture?: number;
 }
+/** Draws the ink line of a figure; see `outline` of {@link Anime3D}. */
+export function inkFigure(layers: readonly VRM[], share: number, cut = false): void {
+  for (const vrm of layers)
+    for (const mesh of meshesOf(vrm))
+      for (const m of [mesh.material].flat() as Toon[]) {
+        if (!m.isOutline || !m.outlineWidthFactor) continue;
+        // Hair is a hundred locks, and a line round each of them is a tangle. Set back behind all the others,
+        // only the line round the whole head is left.
+        if (/HAIR/.test(m.name)) {
+          m.visible = !cut;
+          m.polygonOffset = true;
+          m.polygonOffsetUnits = 120_000;
+        }
+        if (cut) {
+          m.blending = THREE.CustomBlending;
+          m.blendSrc = m.blendDst = m.blendDstAlpha = THREE.ZeroFactor;
+          m.blendSrcAlpha = THREE.ConstantAlphaFactor;
+          m.blendAlpha = CUT_TRACE;
+        }
+        m.outlineWidthMode = 'screenCoordinates';
+        // The material multiplies by the distance to the camera and half the picture's height.
+        m.outlineWidthFactor = (share * 2) / CAMERA_AWAY;
+      }
+}
+
 /** A person: one body and face per build, a hairstyle, and the listed clothes. */
 export async function loadAnime3D({
   build,
@@ -629,17 +697,33 @@ export async function loadAnime3D({
   const stage = new THREE.Group();
   root.add(stage);
   // Bodies stand as if in shoes; without any, the soles come down to the ground.
-  const shod = PERSON_WEAR.some((w) => wear.includes(w.id) && w.slots.includes('giay'));
+  const shod = PERSON_WEAR.some(
+    (w) => w.id !== 'xang-dan' && wear.includes(w.id) && w.slots.includes('giay'),
+  );
   stage.position.y = shod ? 0 : -BARE_SOLE[build];
   stage.add(body.scene, head.scene, hair.scene, ...clothes.map((c) => c.vrm.scene));
-  const hides = clothes.flatMap((c) => c.notes.hides ?? []);
-  if (hides.length)
-    for (const mesh of meshesOf(body)) {
-      const kept = uncovered(mesh.geometry.index!.array, hides);
+  const clipLayer = (layer: VRM, hides: [number, number][], underlay?: [number, number][]) => {
+    if (!hides.length) return;
+    for (const mesh of meshesOf(layer)) {
+      const kept = uncovered(mesh.geometry.index!.array, hides, underlay);
       mesh.geometry.setIndex(kept);
       // The outline is drawn as a second group over the same triangles.
       for (const g of mesh.geometry.groups) g.count = kept.length;
     }
+  };
+  clipLayer(
+    body,
+    clothes.flatMap((c) => c.notes.hides ?? []),
+  );
+  // A shoe hides the same portion of a sock as of a foot, regardless of equip order.
+  for (const { vrm, notes } of clothes) {
+    if (notes.underlay)
+      clipLayer(
+        vrm,
+        clothes.flatMap((c) => (c.notes.underlay ? [] : (c.notes.hides ?? []))),
+        notes.underlay,
+      );
+  }
 
   const mixer = new THREE.AnimationMixer(body.scene);
   const actions = new Map<AnimeClip, THREE.AnimationAction>();
@@ -686,8 +770,15 @@ export async function loadAnime3D({
   );
   for (const { vrm } of clothes) vrm.humanoid.autoUpdateHumanBones = false;
   const drapes = clothes.flatMap(({ vrm }) => drapeSkirt(vrm));
+  // Cloth is carried along by the hips: a leap or a lunge swings it only as far as the body turns, and never throws it up.
+  const midst = new THREE.Object3D();
+  root.add(midst);
+  for (const { vrm } of clothes)
+    for (const joint of vrm.springBoneManager?.joints ?? []) joint.center = midst;
 
   const layers = [body, head, hair, ...clothes.map((c) => c.vrm)];
+  for (const [i, layer] of layers.entries())
+    for (const mesh of meshesOf(layer)) mesh.userData.portraitLayer = ['skin', 'face', 'hair'][i] ?? 'cloth';
   const originals = new Map<Toon, Original>();
   const painted: THREE.Texture[] = [];
   const materials = (what: PersonTint) => {
@@ -726,11 +817,24 @@ export async function loadAnime3D({
   const floor = stage.position.y;
   const joint = new THREE.Vector3();
   const holdOn = bothHands(body);
+  let hold: ReturnType<typeof holdAccessory> | undefined;
   let apart = 0;
+  let playing: MotionClip | undefined;
   const advance = (seconds: number) => {
     mixer.update(seconds);
+    const now = (track?: readonly number[]) => {
+      if (!track || !current) return null;
+      const at = (current.time / current.getClip().duration) * (track.length - 1);
+      const i = Math.min(Math.floor(at), track.length - 2);
+      return track[i]! + (track[i + 1]! - track[i]!) * (at - i);
+    };
+    apart = now(playing?.apart) ?? apart;
+    grips.hand.rotation.y = now(playing?.roll) ?? 0;
+    grips.off.rotation.y = now(playing?.offRoll) ?? 0;
+    grips.hand.position.z = now(playing?.slide) ?? 0;
     if (apart) holdOn(apart);
     body.update(seconds);
+    hold?.(current?.getClip().name ?? 'idle');
     // Shorter legs carry the body lower, in every pose by as much as the hips are off the ground.
     stage.position.y = floor;
     stage.updateMatrixWorld(true);
@@ -741,6 +845,9 @@ export async function loadAnime3D({
       to.position.copy(from.position);
     }
     for (const drape of drapes) drape();
+    body.humanoid.getRawBoneNode('hips')!.getWorldPosition(midst.position);
+    root.worldToLocal(midst.position);
+    midst.updateMatrixWorld(true);
     followNeck();
     head.update(seconds);
     hair.update(seconds);
@@ -748,6 +855,8 @@ export async function loadAnime3D({
   };
   // Older files look along -z with the right hand at +x, so the thumb of a flat hand points along -z.
   const grips = {
+    wrist: new THREE.Group(),
+    palm: new THREE.Group(),
     hand: new THREE.Group(),
     off: new THREE.Group(),
     back: new THREE.Group(),
@@ -768,7 +877,9 @@ export async function loadAnime3D({
   // The left hand is its mirror image.
   grips.off.rotation.x = -Math.PI / 2;
   grips.off.position.set(knuckle * -0.9, Math.abs(knuckle) * -0.4, 0);
-  body.humanoid.getRawBoneNode('leftHand')!.add(grips.off);
+  // Keep wardrobe props independent of the off-hand weapon's animated roll.
+  body.humanoid.getRawBoneNode('leftHand')!.add(grips.off, grips.palm);
+  body.humanoid.getRawBoneNode('rightHand')!.add(grips.wrist);
   // Slung across the back, grip over the right shoulder.
   grips.back.rotation.z = Math.PI - 0.62;
   grips.back.position.set(0.16, 0.24, 0.125);
@@ -837,8 +948,11 @@ export async function loadAnime3D({
   }));
   return {
     root,
+    hands: [grips.hand, grips.off],
     eyeLevel,
-    play(name, fade = name === 'sit' || current === actions.get('sit') ? 0.55 : 0.2, hang = true) {
+    play(clip, fade = clip === 'sit' || current === actions.get('sit') ? 0.55 : 0.2, hang = true) {
+      // What only a soul can do is none of a person's clips.
+      const name = clip as AnimeClip;
       let next = actions.get(name);
       if (!next) {
         next = mixer.clipAction(buildClip(body, name, clipFor(clips, name, build)));
@@ -851,14 +965,27 @@ export async function loadAnime3D({
       const first = !current;
       current = next;
       apart = handsApart(name);
+      playing = clipFor(clips, name, build);
       // Coming out of the T-pose flings hair and skirt about; let them hang before anyone looks.
       if (first && hang) for (let i = 0; i < HANG_STEPS; i++) advance(i ? 1 / 60 : 0);
     },
-    length: (name) => clipFor(clips, name, build).seconds,
+    length: (name) => clipFor(clips, name as AnimeClip, build).seconds,
     step: advance,
     carry(things) {
       for (const grip of Object.values(grips)) grip.clear();
-      for (const { thing, where } of things) grips[where].add(thing);
+      // Leave both hands free for actions requiring a weapon, oar or fishing pole.
+      hold = undefined;
+      const busy = things.some(
+        ({ where, thing }) => where === 'hand' || (where === 'off' && !thing.userData.handheld),
+      );
+      for (const { thing, where } of things) {
+        const style = thing.userData.handheld as HandPose | undefined;
+        if (style) {
+          if (busy || hold) continue;
+          hold = holdAccessory(body, build, root, thing, style);
+          grips.palm.add(thing);
+        } else grips[where].add(thing);
+      }
       const covered = things.some(({ thing }) => thing.userData.covers);
       tuck(covered);
       // Under a hat a hair clip is worn below the brim.
@@ -876,29 +1003,7 @@ export async function loadAnime3D({
       if (since > 0.16) nextBlink = clock + 2 + Math.random() * 3;
       advance(seconds);
     },
-    outline(share, cut = false) {
-      for (const vrm of layers)
-        for (const mesh of meshesOf(vrm))
-          for (const m of [mesh.material].flat() as Toon[]) {
-            if (!m.isOutline || !m.outlineWidthFactor) continue;
-            // Hair is a hundred locks, and a line round each of them is a tangle. Set back behind all the others,
-            // only the line round the whole head is left.
-            if (/HAIR/.test(m.name)) {
-              m.visible = !cut;
-              m.polygonOffset = true;
-              m.polygonOffsetUnits = 120_000;
-            }
-            if (cut) {
-              m.blending = THREE.CustomBlending;
-              m.blendSrc = m.blendDst = m.blendDstAlpha = THREE.ZeroFactor;
-              m.blendSrcAlpha = THREE.ConstantAlphaFactor;
-              m.blendAlpha = CUT_TRACE;
-            }
-            m.outlineWidthMode = 'screenCoordinates';
-            // The material multiplies by the distance to the camera and half the picture's height.
-            m.outlineWidthFactor = (share * 2) / CAMERA_AWAY;
-          }
-    },
+    outline: (share, cut) => inkFigure(layers, share, cut),
     tint(what, hex) {
       const rgb = hex && [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
       const done = new Map<THREE.Texture, THREE.Texture>();

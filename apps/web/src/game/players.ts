@@ -1,6 +1,10 @@
 import {
+  BOW_DRAW,
+  DRAWN_PACE,
   clampInput,
   ComboChain,
+  drawCharge,
+  drawnShot,
   drivingSpeed,
   vehicleById,
   PLAYER_SPEED,
@@ -21,10 +25,22 @@ import {
   facingAngle,
   normalizeSwordId,
   isAnglerPose,
+  guardPace,
+  isDrawnShot,
+  roundTrip,
   isPersonAct,
+  isSoulAct,
+  SOUL_ACTS,
+  SOUL_GUARDS,
+  SOUL_BLOWS,
+  SOULS,
+  type SoulGuard,
+  type SoulId,
+  leavesAt,
   personKey,
   personOf,
   SECRET_COOLDOWN_MS,
+  SURGE,
   SWORD_ACTS,
   swordHit,
   swordStyle,
@@ -35,6 +51,7 @@ import {
   type Rect,
   type TractorSweepMode,
   type TractorTier,
+  type SoulAct,
   type SwordAct,
   type SwordGuard,
 } from '@cozy/game-data';
@@ -42,9 +59,10 @@ import { getStateCallbacks, type Room } from 'colyseus.js';
 import Phaser from 'phaser';
 import { spawnFootstepDust, spawnWaterWake } from './atmosphere';
 
-import { ensureRideTexture, RIDE_DOTS, rideOf, rideSheet, type Ride } from '../art/rides';
+import { RIDE_DOTS, rideOf, rideSheet } from '../art/rides';
+import { vehicleDensity } from '../art/vehicle-loader';
 import { ensureVehicleTexture } from '../art/vehicle';
-import { riderSeat, RIDER_SCALE } from '../art/rider';
+import { riderSeat, RIDER_SCALE, ROAD_SCALE } from '../art/rider';
 import { ensureSoiledStainTexture } from '../art/poop';
 import { playBlast } from './poop-blast';
 import { BellyMood } from './belly-mood';
@@ -52,7 +70,7 @@ import { PoopWorld, type PileInfo } from './poop-entity';
 import { tractorTextureKey } from './farm-tractor';
 import { calculateBienHoaLighting } from './weather-engine';
 import { useFarmUi } from '../lib/farm-store';
-import { boatFrame, boatModel, boatSeatY, ensureBoatTexture, isPaddled } from '../art/boat';
+import { boatFrame, boatModel, boatSeatY, ensureBoatTexture, isPaddled, paddleOf } from '../art/boat';
 import { useUi } from '../lib/store';
 import { parseSafeAppearance, sanitizeCanvasText } from '../lib/sanitize';
 import { fishRenderDimensions, getSpeciesData } from '../art/fish';
@@ -66,7 +84,7 @@ import { VehicleLights } from './vehicle-lights';
 import { ensureWingTexture, WING_FLAP_CONFIG } from '../art/wing-textures';
 import { projectBodyPoint, ringPoint, type BodyPoint } from '../art/body-space';
 import { ensureFireflyTexture, ensureOrbTexture, ORB_TEXTURE_SCALE } from '../art/orb-texture';
-import { auraOf, propKey, wornProps, type PersonProp } from '../art/person-prop-key';
+import { auraOf, OUTER, propKey, wornProps, type PersonProp } from '../art/person-prop-key';
 import {
   AHEAD_OF_TIME,
   BLOWS,
@@ -81,8 +99,12 @@ import {
   type Sheet,
 } from '../art/person-sheet';
 import { createNameTag } from './name-tag';
-import { flyShot } from './shots';
-import { SWORD_ELEMENT, SwordFx } from './sword-fx';
+import { crack, flyShot, gatherLight } from './shots';
+import { GONE, SECRET_CUES, SHADOWS, OPENS } from './arm-secrets';
+import { Vanish } from './vanish';
+import { SoulFx, STEADY_ZOOM } from './soul-fx';
+import { soulAura, soulLands, type Aura } from './soul-show';
+import { BASHES, LANDS, SWORD_ELEMENT, SwordFx } from './sword-fx';
 import { play } from '../lib/sound';
 import { PRESTIGE_WORLD_AURA, getHighestPrestigeTier } from '../art/prestige';
 import { heldFishY, nameplateAnchor, STATUS_GAP, trophyLabelY } from './nameplate-layout';
@@ -118,16 +140,27 @@ const FISHING_CLIP: Record<FishingPhase, PersonClip> = {
 const CAST_BACK = 5;
 const CAST_AWAY = 7;
 /** A quick blow of the chain, or the heavy one. */
-export type Blow = 'light' | 'heavy' | 'secret';
+/** The last is what a soul does once to a whole hall. */
+export type Blow = 'light' | 'heavy' | 'secret' | 'grand';
 const isSwordAct = (act: PersonAct): act is SwordAct => (SWORD_ACTS as readonly string[]).includes(act);
-/** Share of a punch that has to be seen before the next may start. */
+/** Who is seen: the person they made, or whoever they have become. */
+const lookOf = (a: Appearance, userId: string): PersonLook => {
+  const person = personOf(a.person, userId);
+  return a.soul ? { ...person, soul: a.soul } : person;
+};
+/** Share of a punch that has to be seen before the next may start, and before a step may cut it short. */
 const BLOW_SEEN = 0.8;
+const PUNCH_LANDS = 0.65;
+/** A press this long before the next blow may start still counts. An older one is forgotten, or quick fingers would strike on long after they rest. */
+const PRESS_KEPT_MS = 280;
 /** A chain goes on if the next press comes this soon after the guard is back. */
 const CHAIN_GRACE_MS = 300;
 /** Longest wait for a blow that is still being drawn. */
 const BLOW_WAIT_MS = 900;
 /** A guard raised by striking comes down by itself this long after the last blow. */
 const GUARD_LINGER_MS = 6000;
+/** Height of a drawn arrow above the feet, until the picture says it better. */
+const BOW_HEIGHT = 48;
 /** Phases that last one pass and then settle into another. */
 const FISHING_NEXT: Partial<Record<FishingPhase, FishingPhase>> = {
   cast: 'hold',
@@ -137,7 +170,19 @@ const FISHING_NEXT: Partial<Record<FishingPhase, FishingPhase>> = {
 /** Slower than this and the legs walk instead of run. */
 const RUN_FROM = 120;
 /** World pixels the head comes down when someone sits. */
-const HEAD_SINK: Partial<Record<PersonClip, number>> = { sit: 12, squat: 18, ground: 22 };
+const HEAD_SINK: Partial<Record<PersonClip, number>> = {
+  sit: 12,
+  squat: 18,
+  ground: 22,
+  // Souls are taller than people, and some of them have wings on their heads or leave the ground.
+  ...Object.fromEntries(
+    [...SOUL_GUARDS.flatMap((g) => [g, `${g}_walk`, `${g}_run`]), ...SOUL_ACTS].map((clip) => [
+      clip,
+      ({ ser5: -50, ser6: -58, bao5: -56, dre5: -64 } as Record<string, number>)[clip] ??
+        (/ser/.test(clip) ? -26 : -18),
+    ]),
+  ),
+};
 /** Star size drawn at full texture scale; larger numbers make every worn sparkle smaller. */
 const STAR_SIZE = 7;
 
@@ -294,6 +339,9 @@ interface PlayerSnapshot {
   stance?: boolean;
   act?: string;
   actSeq?: number;
+  /** The string of a bow: 0 at rest, 1 held back, 2 let go; and how strong that shot is, 0 to 100. */
+  draw?: number;
+  charge?: number;
   /** Task 36 — server-authoritative soiled-pants flag; slows the walk to 70% until a bath. */
   soiled?: boolean;
   /** One of `BELLY`. */
@@ -327,7 +375,7 @@ export const MAX_SOILED_SKID_DECALS = 2;
 export const EMOTE_LINGER_MS = 3500;
 
 /** Height of a vehicle's picture above the player's ground point, in world px. */
-const VEHICLE_Y = -17;
+const VEHICLE_Y = -17 * ROAD_SCALE;
 
 /**
  * Posture selector for the world sprite. A vehicle mount has its own seated composite, so `driving`
@@ -439,6 +487,9 @@ export class Avatar {
   boatSprite: Phaser.GameObjects.Image | null = null;
   /** The near side of the hull, over the passenger's legs. */
   private boatFront: Phaser.GameObjects.Image | null = null;
+  /** What of the paddle is over the side: before the hull, or behind it when the far side is paddled on. */
+  private oar: Phaser.GameObjects.Image | null = null;
+  private oarSheet: Sheet | null = null;
   private baseLabelY = 0;
   private boatSeatOffsetY = 0;
   /** How far the head comes down in the pose on screen; the tag above it follows. */
@@ -456,8 +507,8 @@ export class Avatar {
   vehicle = '';
   vehicleSprite: Phaser.GameObjects.Image | null = null;
   private vehicleFront: Phaser.GameObjects.Image | null = null;
-  /** The finely drawn vehicle its picture is set up for; null for the older ones. */
-  private rideShown: Ride | null = null;
+  /** Tracks scale changes even when switching between two closed cars. */
+  private vehicleShown = '';
   private ridingTwoWheeler = false;
   /** Ground speed last reported by the server; decides between a walk and a run. */
   speed: number = PLAYER_SPEED;
@@ -475,25 +526,41 @@ export class Avatar {
   private combo = new ComboChain(Number.POSITIVE_INFINITY);
   /** A press after this starts the chain over. */
   private chainUntil = 0;
-  /** The blow being struck, or null. */
-  private swordFx: SwordFx[] = [];
+  private swordFx: (SwordFx | SoulFx)[] = [];
+  private aura: { of: SoulId; show: Aura } | null = null;
+  /** How full the gauge of their soul is, 0 to 1, where that is known. */
+  soulShare = 0;
   /** How dark it is, for effects that shine. */
   private night = 0;
+  /** The blow being struck, or null. */
   private action: {
     act: PersonAct;
+    /** When it was asked for, and when its first picture was on screen. */
+    asked: number;
+    since: number;
     until: number;
+    /** It has struck: a step may take over from here. */
+    landed: number;
     /** From here the next blow of the chain, or a step, may take over; `free` is for a blow that starts from the guard. */
     link: number;
     free: number;
     id: number;
     seen: boolean;
-    /** Past `link`: only the way back to the guard is left. */
+    /** Past `landed`: only the way back to the guard is left. */
     over: boolean;
     /** Called once it is seen. */
-    then?: () => void;
+    then: (() => void)[];
+    /** A light shot of a bow: how far the string was pulled when it was let go, null while it is held back. */
+    draw?: { charge: number | null; back: number; flown: boolean; full: number };
   } | null = null;
-  /** A blow asked for while the last one was still going; it follows on its own. */
-  private again: Blow | null = null;
+  /** The last press in the middle of a blow, and when it was; the blow follows on its own if that was not long ago. */
+  private again: { blow: Blow; at: number } | null = null;
+  /** When the next blow may follow the last one, also when a step has cut that one short. */
+  private linkAt = 0;
+  /** While somebody is gone and only their shadows are about. */
+  private vanish: Vanish | null = null;
+  /** How far the string is pulled, shown to the archer. */
+  private pullBar: Phaser.GameObjects.Graphics | null = null;
   private actionCount = 0;
   /** Dancing until then (the dance emote). */
   private danceUntil = 0;
@@ -519,12 +586,12 @@ export class Avatar {
     appearance: Appearance,
     x: number,
     y: number,
-    private isSelf: boolean,
+    readonly isSelf: boolean,
   ) {
     this.appearance = appearance;
     this.isFishing = Boolean(appearance.isFishing);
     this.heldFish = appearance.heldFish ?? null;
-    this.person = personOf(appearance.person, userId);
+    this.person = lookOf(appearance, userId);
     this.personId = personKey(this.person);
     this.feetOffset = 2 * PERSON_ANCHOR;
     ensureSharedAvatarVfxTextures(scene);
@@ -1331,7 +1398,7 @@ export class Avatar {
 
   /** Height of worn effects in the saddle. */
   private riderFxY(): number {
-    return -24;
+    return -24 * ROAD_SCALE;
   }
 
   updateBackFacing() {
@@ -1879,6 +1946,7 @@ export class Avatar {
     if (a.vehicle && a.vehicle !== this.appearance.vehicle && rideOf(a.vehicle))
       void rideSheet(a.vehicle).catch(() => undefined);
     if (a.sword !== this.appearance.sword) this.blowsAskedAt = 0;
+    if ((a.soul ?? null) !== (this.appearance.soul ?? null)) this.forgetBlow();
     const wasFishing = this.isFishing;
     if (a.isFishing !== undefined) {
       this.isFishing = Boolean(a.isFishing);
@@ -1898,13 +1966,43 @@ export class Avatar {
       isFishing: this.isFishing,
       heldFish: this.heldFish,
     };
-    this.person = personOf(this.appearance.person, this.userId);
+    this.person = lookOf(this.appearance, this.userId);
     this.personId = personKey(this.person);
     this.updateHeldFish();
     this.updateEquippedBackEffect();
     this.updateHeldFishFacing();
     this.updateBackFacing();
     this.updateAnim(true);
+  }
+
+  /** Somebody else's hands: whatever these were about to do is over. */
+  private forgetBlow() {
+    this.action = null;
+    this.again = null;
+    this.linkAt = 0;
+    this.combo.reset();
+    this.dropFx();
+  }
+
+  /** Draws whoever they can turn into ahead of time, so that nobody has to wait for the wings. */
+  readySoul(id: SoulId, first = AHEAD_OF_TIME + 1): Sheet[] {
+    const { guard, chain, heavy, secret, grand } = swordStyle(SOULS[id].weapon)!;
+    const { act } = SOULS[id].leap;
+    const look = { ...this.person, soul: id };
+    const clips = [
+      guard,
+      `${guard}_run`,
+      `${guard}_walk`,
+      ...chain,
+      heavy,
+      secret!.act,
+      grand!.act,
+      ...(act ? [act] : []),
+    ] as PersonClip[];
+    // How it stands comes first.
+    return clips.map((clip, i) =>
+      requestSheet(look, clip, [], { res: this.dots(clip), urgent: i ? AHEAD_OF_TIME + 1 : first }),
+    );
   }
 
   setFacing(d: number) {
@@ -2061,6 +2159,7 @@ export class Avatar {
     this.combat = on;
     this.action = null;
     this.again = null;
+    this.linkAt = 0;
     this.combo.reset();
     // Draw the blows right after the stance itself, so the first one lands without a wait.
     if (on) this.drawBlows(4);
@@ -2071,10 +2170,11 @@ export class Avatar {
     const guard = this.guardClip();
     const { all } = this.moves();
     // Ahead of time, a small device only gets what the first press needs.
+    const aimed = guard === 'gcun' ? (['gcun_draw'] as const) : [];
     const clips =
       urgent > AHEAD_OF_TIME && !ROOMY
-        ? ([guard, all[0]!] as const)
-        : ([guard, all[0]!, `${guard}_run`, ...all.slice(1), `${guard}_walk`] as const);
+        ? ([guard, all[0]!, ...aimed] as const)
+        : ([guard, all[0]!, ...aimed, `${guard}_run`, ...all.slice(1), `${guard}_walk`] as const);
     for (const clip of clips) this.sheetFor(clip, this.propsFor(true), urgent);
   }
 
@@ -2088,14 +2188,28 @@ export class Avatar {
   }
 
   private blowsAskedAt = 0;
+  /** Hears of every blow as it is first seen, and of a drawn arrow as it leaves, with how far the string was back. */
+  witness: ((act: PersonAct, charge?: number) => void) | null = null;
+  /** Where a shot of theirs is meant to go, if there is anybody in its way. */
+  goal: ((reach: number) => { x: number; y: number } | null) | null = null;
 
-  private guardClip(): SwordGuard | 'fists' {
+  private guardClip(): SwordGuard | SoulGuard | 'fists' {
     return swordStyle(this.appearance.sword)?.guard ?? 'fists';
   }
 
-  /** True while a blow is being struck: the feet stay planted. */
+  /** True while a blow is being struck, or another is about to follow: the feet stay planted. */
   get striking(): boolean {
-    return this.action !== null && !this.action.over;
+    return this.action !== null && (!this.action.over || this.again !== null);
+  }
+
+  /** The string of the bow is held back. */
+  get drawing(): boolean {
+    return this.action?.draw?.charge === null;
+  }
+
+  /** The feet stay where they are for a blow; an archer may go on once the string is back. */
+  planted(now: number): boolean {
+    return this.striking && !(this.drawing && this.holdsString(now));
   }
 
   /** Blows for what is in hand: some that chain, a heavy one, and what only the rarest swords teach. */
@@ -2104,7 +2218,23 @@ export class Avatar {
     const chain: readonly PersonAct[] = style?.chain ?? ['jab', 'cross', 'hook'];
     const heavy: PersonAct = style?.heavy ?? 'smash';
     // The order they are drawn in: a chain must never wait for its next blow.
-    return { chain, heavy, all: [...chain, heavy, ...(style?.secret ? [style.secret.act] : [])] };
+    return {
+      chain,
+      heavy,
+      all: [
+        ...chain,
+        heavy,
+        ...(style?.secret ? [style.secret.act] : []),
+        ...(style?.grand ? [style.grand.act] : []),
+      ],
+    };
+  }
+
+  /** What a press would bring. */
+  nextAct(blow: Blow): PersonAct | null {
+    const { chain, heavy } = this.moves();
+    if (blow === 'light') return chain[this.combo.next % chain.length]!;
+    return blow === 'heavy' ? heavy : (swordStyle(this.appearance.sword)?.[blow]?.act ?? null);
   }
 
   /** The next blow of the chain. Returns it, so the room can be told; null when it has to wait. */
@@ -2135,80 +2265,112 @@ export class Avatar {
     if (this.weaponsTucked()) return;
     if (!this.combat) this.setCombat(true);
     this.dir = towards;
+    this.again = null;
     if (now > this.chainUntil || blow === 'heavy') this.combo.reset();
     const { chain, heavy } = this.moves();
     this.strike(blow === 'heavy' ? heavy : chain[this.combo.push(now, chain.length)]!, now);
   }
 
-  /** The secret technique of the sword in hand, if it has one. */
-  secretBlow(now: number): PersonAct | null {
-    const act = swordStyle(this.appearance.sword)?.secret?.act;
-    if (!act || !this.combat || this.weaponsTucked() || this.mustWait('secret', now)) return null;
+  /** The secret technique of the sword in hand, if it has one, or what a soul does to the whole hall. */
+  secretBlow(now: number, blow: 'secret' | 'grand' = 'secret'): PersonAct | null {
+    const act = swordStyle(this.appearance.sword)?.[blow]?.act;
+    if (!act || !this.combat || this.weaponsTucked() || this.mustWait(blow, now)) return null;
     this.combo.reset();
     this.strike(act, now, true);
     return act;
   }
 
-  /** A press in the middle of a blow is kept for when it is over, so quick fingers never cut a swing short. */
+  /** A press shortly before the blow is over is kept until then, so quick fingers never cut a swing short. */
   private mustWait(blow: Blow, now: number): boolean {
-    const wait = this.action !== null && now < this.opens(blow);
-    this.again = wait ? blow : null;
+    const wait = now < this.opens(blow);
+    this.again = wait ? { blow, at: now } : null;
     return wait;
   }
 
   /** When `blow` may start: the chain goes on from where the last one stopped, everything else from near the guard. */
   private opens(blow: Blow): number {
-    if (!this.action) return 0;
+    if (!this.action) return this.linkAt;
+    if (this.drawing) return Infinity;
     return blow === 'light' && this.combo.next > 0 ? this.action.link : this.action.free;
   }
 
   /** Runs `then` when the blow just begun is first seen: now, or when its pictures are ready. */
   onceSeen(then: () => void): void {
     if (this.action?.seen) then();
-    else if (this.action) this.action.then = then;
+    else this.action?.then.push(then);
   }
 
   /** A blow is aimed as it starts; pressing again halfway does not turn it. */
   mayTurn(blow: Blow, now: number): boolean {
-    return !this.striking || now >= this.opens(blow);
+    return !this.action || now >= this.opens(blow);
   }
 
   /** Leaves a blow unfinished, to leap away. */
   breakOff(): void {
     this.again = null;
-    if (!this.striking) return;
+    if (!this.action) return;
+    if (!this.action.over) {
+      this.combo.reset();
+      this.dropFx();
+      if (!this.action.seen || this.drawing) this.linkAt = 0;
+    }
     this.action = null;
-    this.combo.reset();
-    this.dropFx();
     this.updateAnim(true);
+  }
+
+  /** Forgets the press that was kept, and leaves off what is left of a blow that has struck, or of a shot not let go. */
+  rest(): void {
+    this.again = null;
+    if (this.action?.over || this.drawing) this.breakOff();
+  }
+
+  /**
+   * A step asked for at `since` takes over from every press before it, but never from a blow on its way down nor from a
+   * string that is being held.
+   */
+  walkOff(since: number): void {
+    if (this.again && this.again.at <= since) this.again = null;
+    const blow = this.action;
+    if (blow && blow.asked <= since && !blow.seen && !this.drawing) this.breakOff();
   }
 
   /** Ends what the last blow left in the air, but for what stays about its master. */
   private dropFx(all = false): void {
+    this.vanish?.destroy();
+    this.vanish = null;
     for (const fx of this.swordFx) if (all || !fx.lasting) fx.destroy();
     this.swordFx = all ? [] : this.swordFx.filter((fx) => fx.lasting);
   }
 
   /** The blow that is due now: one kept from an earlier press, or the chain going on while the key is held. */
   dueBlow(now: number, held: boolean): Blow | null {
-    const blow = this.again ?? (held ? 'light' : null);
+    if (this.again && now - this.again.at > PRESS_KEPT_MS) this.again = null;
+    const blow = this.again?.blow ?? (held ? 'light' : null);
     return blow && now >= this.opens(blow) ? blow : null;
   }
 
-  /** Shows a blow, the player's own or one the room reports. */
-  strike(act: PersonAct, now: number, own = false) {
+  /** Shows a blow, the player's own or one the room reports. With `hold` the string of a bow stays back until `letGo`. */
+  strike(act: PersonAct, now: number, own = false, hold = own) {
     // It counts from when it is first seen; one that is still being drawn is given up after a while.
     // A secret technique is worth waiting for.
     const late = now + (CLIP_SHEETS[act].seconds > 1.5 ? 4000 : 1.5 * BLOW_WAIT_MS);
     this.action = {
       act,
+      asked: now,
+      since: late,
       until: late,
+      landed: late,
       link: late,
       free: late,
       id: ++this.actionCount,
       seen: false,
       over: false,
+      then: [],
+      ...(isDrawnShot(this.appearance.sword, act)
+        ? { draw: { charge: hold ? null : 0, back: 0, flown: false, full: 0 } }
+        : {}),
     };
+    this.linkAt = late;
     this.chainUntil = late;
     this.updateAnim(true);
     this.blowSeen(now);
@@ -2219,19 +2381,33 @@ export class Avatar {
     const blow = this.action;
     if (!blow || blow.seen || this.sheet?.clip !== blow.act) return;
     const long = CLIP_SHEETS[blow.act].seconds * 1000;
-    const link = isSwordAct(blow.act) ? BLOWS[blow.act].link * 1000 : long * BLOW_SEEN;
+    const timed = isSwordAct(blow.act) ? BLOWS[blow.act] : isSoulAct(blow.act) ? SOUL_BLOWS[blow.act] : null;
+    const link = timed ? timed.link * 1000 : long * BLOW_SEEN;
+    const hits = timed ? timed.hits : [(PUNCH_LANDS * long) / 1000];
     Object.assign(blow, {
       seen: true,
+      since: now,
       until: now + long,
+      landed: now + Math.min(link, (hits.at(-1) ?? Infinity) * 1000),
       link: now + link,
-      free: now + (isSwordAct(blow.act) ? (link + long) / 2 : link),
+      free: now + (timed ? (link + long) / 2 : link),
     });
+    this.linkAt = blow.link;
     this.chainUntil = now + long + CHAIN_GRACE_MS;
-    blow.then?.();
-    this.letFly(blow.act, blow.id);
+    if (this.drawing) blow.until = blow.landed = Infinity;
+    if (blow.draw) blow.draw.back = now + CLIP_SHEETS[blow.act].at![this.sheet.nocked ?? 0]! * long;
+    for (const then of blow.then.splice(0)) then();
+    if (!blow.draw) {
+      this.letFly(blow.act, blow.id);
+      this.witness?.(blow.act);
+    }
+    this.prepare(blow.act, blow.id);
+    if (isSoulAct(blow.act)) return this.soulBlow(blow.act, blow.id, now);
     const element = SWORD_ELEMENT[normalizeSwordId(this.appearance.sword)];
     if (!element || !isSwordAct(blow.act) || !this.sheet || this.lodTier === 'offscreen') return;
     this.dropFx(blow.act === 'khi5');
+    if (blow.act === 'gam5') this.goneFrom(this.sheet, now);
+    this.soundSecret(blow.act, blow.id);
     const fx = new SwordFx(
       this.scene,
       element,
@@ -2255,23 +2431,255 @@ export class Avatar {
     this.swordFx.push(fx);
   }
 
-  /** Arrows and bolts of light. In the cave the room says where they go, since there they hurt. */
-  private letFly(act: PersonAct, id: number): void {
+  /** Its own shadow strikes the same blow once more, a little to the side. */
+  private echo(after: number): void {
+    const { sheet, dir } = this;
+    if (!sheet || useUi.getState().reducedMotion) return;
+    const side = this.actionCount % 2 ? 1 : -1;
+    const at = {
+      x: this.container.x + this.sprite.x + side * (dir === 0 || dir === 3 ? 30 : 12),
+      y: this.container.y + this.sprite.y + (dir === 1 || dir === 2 ? side * 15 : 0),
+    };
+    const { scaleX } = this.sprite;
+    this.scene.time.delayedCall(after, () => {
+      if (!this.scene.textures.exists(sheet.key) || !this.scene.anims.exists(`${sheet.key}:${dir}`)) return;
+      const shadow = this.scene.add
+        .sprite(at.x, at.y, sheet.key)
+        .setScale(scaleX)
+        .setTint(0xf9a8d4)
+        .setAlpha(0.62)
+        .setDepth(this.container.y + side * 6);
+      shadow.play(`${sheet.key}:${dir}`);
+      this.scene.tweens.add({
+        targets: shadow,
+        alpha: 0,
+        delay: 180,
+        duration: 260,
+        onComplete: () => shadow.destroy(),
+      });
+    });
+  }
+
+  private soulBlow(act: SoulAct, id: number, now: number): void {
+    if (this.lodTier === 'offscreen') return;
+    this.dropFx();
+    const fx = SoulFx.for(this.scene, act, now, { x: this.container.x, y: this.container.y });
+    if (fx) this.swordFx.push(fx);
+    for (const [i, hit] of SOUL_BLOWS[act].hits.entries())
+      this.scene.time.delayedCall(hit * 1000, () => {
+        if (this.action?.id !== id || !this.container.active) return;
+        const cue = soulLands(this.scene, act, i, { x: this.container.x, y: this.container.y }, this.dir);
+        if (cue && this.isSelf) play(cue);
+      });
+    const { soul } = this.appearance;
+    const echo = soul && SOULS[soul].echo;
+    if (echo && swordHit(SOULS[soul].weapon, act)?.kind === 'light') this.echo(echo.after);
+  }
+
+  /** Melts into the dark and leaves the work to the shadows. */
+  private goneFrom(sheet: Sheet, now: number): void {
+    const { count, at, seconds } = CLIP_SHEETS.gam5;
+    const nearest = (moment: number) =>
+      at!.reduce((best, u, i) => (Math.abs(u - moment) < Math.abs(at![best]! - moment) ? i : best), 0);
+    // A stab and a cut, in turns.
+    const lunges = [0.8 / seconds, 1.22 / seconds].map(nearest);
+    const id = this.action?.id;
+    this.vanish = new Vanish(
+      this.scene,
+      {
+        key: sheet.key,
+        lunge: (dir, i) => dir * count + lunges[i % 2]!,
+        scale: this.sprite.scaleX,
+        lift: { x: this.sprite.x, y: this.sprite.y },
+      },
+      now,
+      () => ({ x: this.container.x, y: this.container.y }),
+      (seen) => this.container.setAlpha(seen),
+      useUi.getState().reducedMotion,
+    );
+    if (!this.isSelf) return;
+    for (const [when, cue] of [
+      [GONE.from, 'vanish'],
+      ...SHADOWS.map((ms) => [ms, 'cave_swing']),
+      [OPENS, 'cave_hit'],
+    ] as const)
+      this.scene.time.delayedCall(Number(when), () => {
+        if (this.action?.id === id && this.container.active)
+          play(cue as 'vanish' | 'cave_swing' | 'cave_hit');
+      });
+  }
+
+  /** A secret technique is heard whenever it comes down. */
+  private soundSecret(act: SwordAct, id: number): void {
+    const cue = SECRET_CUES[act];
+    if (!cue || !this.isSelf) return;
+    const { lands } = swordHit(normalizeSwordId(this.appearance.sword), act)!;
+    for (const when of lands)
+      this.scene.time.delayedCall(when, () => {
+        if (this.action?.id === id && this.container.active) play(cue);
+      });
+  }
+
+  /** Lets the string go; the rest of the blow follows from here. `charge` is what the room says of somebody else's shot. */
+  letGo(now: number, charge?: number): void {
+    const blow = this.action;
+    if (!blow?.draw || blow.draw.charge !== null) return;
+    if (!blow.seen) {
+      blow.draw.charge = charge ?? 0;
+      return;
+    }
+    const hit = swordHit(normalizeSwordId(this.appearance.sword), blow.act)!;
+    const held = now - blow.since;
+    blow.draw.charge = charge ?? drawCharge(held);
+    // Everything after the shot is as long as ever.
+    const leaves = blow.since + leavesAt(hit, held);
+    const late = leaves - blow.since - hit.lands[0]!;
+    const long = CLIP_SHEETS[blow.act].seconds * 1000;
+    blow.landed = leaves;
+    blow.until = blow.since + late + long;
+    blow.link += late;
+    blow.free += late;
+    this.linkAt = blow.link;
+    this.chainUntil = blow.until + CHAIN_GRACE_MS;
+  }
+
+  /** The picture of the full draw stays while the string is held, and the arrow leaves the string as it leaves the bow. */
+  private updateDraw(dtMs: number, time: number): void {
+    const blow = this.action;
+    const pulled = this.isSelf && blow?.seen && this.drawing ? time - blow.since : 0;
+    if (pulled >= BOW_DRAW.from) this.drawPull(drawCharge(pulled), time);
+    else this.pullBar?.setVisible(false);
+    if (!blow?.draw || !blow.seen) return;
+    // On the move other pictures are shown, with the string held back in every one of them.
+    const still = this.sheet?.clip === blow.act ? this.sheet : null;
+    const { at } = CLIP_SHEETS[blow.act];
+    const held = still?.nocked ?? 0;
+    const key = `${still?.key}:${this.dir}`;
+    if (this.holdsString(time)) {
+      if (still) {
+        if (Number(this.sprite.frame.name) % at!.length !== held) this.play(key, false, held);
+        this.sprite.anims.timeScale = 0;
+      }
+      for (const fx of this.swordFx) fx.wait(dtMs);
+      return;
+    }
+    if (blow.draw.charge === null || blow.draw.flown || time < blow.landed) return;
+    blow.draw.flown = true;
+    if (still) this.play(key, false, held + 1);
+    if (this.scene.scene.key !== 'cave') this.shoot(blow.act, blow.draw.charge);
+    this.witness?.(blow.act, blow.draw.charge);
+  }
+
+  /** The string is as far back as it goes, and stays there. */
+  private holdsString(time: number): boolean {
+    const blow = this.action;
+    return Boolean(
+      blow?.draw && blow.seen && !blow.draw.flown && time >= blow.draw.back && time < blow.landed,
+    );
+  }
+
+  /** How strong the shot has become: a small bar over the archer, and a glint on the arrow once it is at its best. */
+  private drawPull(charge: number, time: number): void {
+    if (!this.pullBar) this.container.add((this.pullBar = this.scene.add.graphics()));
+    const g = this.pullBar;
+    const draw = this.action!.draw!;
+    const [w, h] = [30, 5];
+    const x = -w / 2;
+    const y = this.tagY + 4;
+    const full = charge >= 1;
+    g.setVisible(true).clear();
+    g.fillStyle(0x3b2a1f, 0.88).fillRect(x, y, w, h);
+    g.fillStyle(full ? 0xffe08a : 0xe0a63c, 1).fillRect(x + 1, y + 1, Math.round((w - 2) * charge), h - 2);
+    g.fillStyle(0xfff7d6, full ? 0.9 : 0.45).fillRect(x + 1, y + 1, Math.round((w - 2) * charge), 1);
+    g.lineStyle(1, 0xfff1cf, 0.95).strokeRect(x - 0.5, y - 0.5, w + 1, h + 1);
+    if (!full) return;
+    draw.full ||= time;
+    const u = (time - draw.full) / 320;
+    if (u >= 1 || useUi.getState().reducedMotion) return;
+    // On the point of the arrow, which lies ahead of the bow.
+    const [ax, ay] = [Math.cos(facingAngle(this.dir)) * 24, Math.sin(facingAngle(this.dir)) * 16];
+    const size = Math.sin(Math.PI * u) * 7;
+    const top = ay - this.bowHeight();
+    g.fillStyle(0xfff7d6, 1);
+    g.fillRect(ax - size, top - 0.75, size * 2, 1.5).fillRect(ax - 0.75, top - size, 1.5, size * 2);
+    g.fillStyle(0xffffff, 1).fillRect(ax - 1.5, top - 1.5, 3, 3);
+  }
+
+  /** How high above the feet the arrow lies, by the hand on the string. */
+  bowHeight(): number {
+    const hand =
+      this.sheet?.nocked === undefined ? undefined : this.sheet.tips[this.dir]?.[this.sheet.nocked];
+    return hand ? -(this.sprite.y + hand.y) : BOW_HEIGHT;
+  }
+
+  private shoot(act: PersonAct, charge?: number): void {
     const weapon = normalizeSwordId(this.appearance.sword);
-    const hit = this.appearance.sword ? swordHit(weapon, act) : null;
-    if (!hit?.flies || this.scene.scene.key === 'cave' || this.lodTier === 'offscreen') return;
-    const dir = this.dir;
-    this.scene.time.delayedCall(hit.lands[0]!, () => {
-      if (this.action?.id !== id || !this.container.active) return;
+    const hit = swordHit(weapon, act);
+    if (!hit?.flies || this.lodTier === 'offscreen') return;
+    const { flies, reach } = charge === undefined ? hit : drawnShot(hit, charge);
+    const to = this.goal?.(reach);
+    const { x, y } = this.container;
+    const angle = to ? Math.atan2(to.y - y, to.x - x) : facingAngle(this.dir);
+    // It ends in whoever it hits, but for what flies on and comes back.
+    const far = to && !hit.returns ? Math.hypot(to.x - x, to.y - y) : reach * (to ? 1 : 0.7);
+    for (const turn of hit.fan ? [0, 0.34, -0.34].slice(0, hit.fan) : [0])
       flyShot(this.scene, {
         weapon,
         x: this.container.x,
         y: this.container.y,
-        angle: facingAngle(dir),
-        speed: hit.flies!,
-        far: hit.reach * 0.7,
+        angle: angle + turn,
+        speed: flies!,
+        far,
         heavy: hit.kind === 'heavy',
+        charge,
+        height: this.bowHeight(),
+        ...(hit.returns ? { back: roundTrip(hit) } : {}),
       });
+  }
+
+  /** What everybody sees coming: light gathering on a staff, and the dust where something heavy comes down. */
+  private prepare(act: PersonAct, id: number): void {
+    if (!isSwordAct(act) || this.lodTier === 'offscreen') return;
+    const struck = BLOWS[act].hits.at(-1)! * 1000;
+    const mine = () => this.action?.id === id && this.container.active;
+    if (act === 'tru4' || act === 'dua4')
+      gatherLight(this.scene, normalizeSwordId(this.appearance.sword), struck, () => {
+        const tip = mine() ? this.tipNow() : null;
+        return tip && { ...tip, depth: this.container.y + (this.dir === 3 ? -2 : 24) };
+      });
+    if (/^roi/.test(act))
+      for (const hit of BLOWS[act].hits)
+        this.scene.time.delayedCall(hit * 1000 + 12, () => {
+          const tip = mine() ? this.tipNow() : null;
+          if (!tip) return;
+          if (this.isSelf) play('whip_crack');
+          if (!useUi.getState().reducedMotion) crack(this.scene, tip, this.container.y + 48);
+        });
+    if (!(LANDS[act] || (BASHES[act] ?? 0) > 1) || useUi.getState().reducedMotion) return;
+    this.scene.time.delayedCall(struck, () => {
+      if (!mine()) return;
+      const angle = facingAngle(this.dir);
+      const [x, y] = [this.container.x + Math.cos(angle) * 26, this.container.y + Math.sin(angle) * 16];
+      for (const off of [-16, -6, 6, 16]) spawnFootstepDust(this.scene, x + off, y + 4 - Math.abs(off) / 5);
+    });
+  }
+
+  /** Where the point of what is held is in this picture, in world pixels. */
+  private tipNow(): { x: number; y: number } | null {
+    const sheet = this.sheet;
+    const tip = sheet?.tips[this.dir]?.[Number(this.sprite.frame.name) % CLIP_SHEETS[sheet.clip].count];
+    return tip
+      ? { x: this.container.x + this.sprite.x + tip.x, y: this.container.y + this.sprite.y + tip.y }
+      : null;
+  }
+
+  /** Arrows and bolts of light. In the cave the room says where they go, since there they hurt. */
+  private letFly(act: PersonAct, id: number): void {
+    const weapon = normalizeSwordId(this.appearance.sword);
+    const hit = this.appearance.sword ? swordHit(weapon, act) : null;
+    if (!hit?.flies || this.scene.scene.key === 'cave') return;
+    this.scene.time.delayedCall(hit.lands[0]!, () => {
+      if (this.action?.id === id && this.container.active) this.shoot(act);
     });
   }
 
@@ -2424,7 +2832,8 @@ export class Avatar {
   private propsFor(drawn: boolean): PersonProp[] {
     const { sword, rod } = this.appearance;
     if (this.isFishing) return [{ kind: 'rod', id: rod ?? 'rod_twig', held: true }];
-    if (this.weaponsTucked()) return [];
+    // Whoever has become somebody else has nothing of their own with them.
+    if (this.weaponsTucked() || this.appearance.soul) return [];
     return [
       ...(sword ? [{ kind: 'sword' as const, id: sword, held: drawn }] : []),
       ...(rod ? [{ kind: 'rod' as const, id: rod, held: false }] : []),
@@ -2445,16 +2854,25 @@ export class Avatar {
   private wantedPose(): { clip: PersonClip; props: PersonProp[]; rate: number } {
     const now = this.scene.time.now;
     const pose = (clip: PersonClip, props = this.propsFor(false), rate = 1) => ({ clip, props, rate });
-    if (this.vehicle) return pose('ride', []);
+    if (this.vehicle) return pose(vehicleById(this.vehicle)?.kind === 'bicycle' ? 'pedal' : 'ride', []);
     if (this.isDrivingTractor) return pose('sit', []);
     if (this.isFishing)
       return pose(FISHING_CLIP[this.fishingPhase], undefined, this.fishingPhase === 'charge' ? 0 : 1);
-    if (this.action) return pose(this.action.act, this.propsFor(true));
+    if (this.action) {
+      const holds = this.holdsString(now);
+      const flies = this.hasWings && !useUi.getState().reducedMotion;
+      if (holds && this.drawing && this.moving && !flies) return pose('gcun_draw', this.propsFor(true));
+      return pose(this.action.act, this.propsFor(true), holds ? 0 : 1);
+    }
     const onWater = this.scene.scene.key === 'ocean' || Boolean(this.boatSprite);
     if (seatedPosture({ sitting: this.sitting, driving: false, onboard: onWater && !this.standsAboard() })) {
       if (!onWater) return pose(this.chair ? 'sit' : this.poopChannel ? 'squat' : 'ground', []);
       if (!isPaddled(this.appearance.boat)) return pose('steer', []);
-      return pose('row', [{ kind: 'paddle', id: '', held: true }], this.moving ? 1 : 0);
+      return pose(
+        'row',
+        [{ kind: 'paddle', id: paddleOf(this.appearance.boat), held: true }],
+        this.moving ? 1 : 0,
+      );
     }
     if (this.moving) {
       // Wings carry the body, so the legs hang still.
@@ -2480,13 +2898,18 @@ export class Avatar {
     return pose('idle');
   }
 
-  private dots(clip: PersonClip): number {
-    return dotsFor(clip, this.scene.cameras?.main?.zoom ?? 1);
+  private dots(clip: PersonClip, displayed = false): number {
+    return dotsFor(
+      clip,
+      (this.scene.data?.get(STEADY_ZOOM) as number | undefined) ?? this.scene.cameras?.main?.zoom ?? 1,
+      this.isSelf ? useUi.getState().graphicsQuality : 'performance',
+      displayed,
+    );
   }
 
-  private sheetFor(clip: PersonClip, props: PersonProp[], urgent: number): Sheet {
+  private sheetFor(clip: PersonClip, props: PersonProp[], urgent: number, res = this.dots(clip)): Sheet {
     return requestSheet(this.person, clip, [...props, ...wornProps(this.appearance)], {
-      res: this.dots(clip),
+      res,
       urgent: this.isSelf ? urgent - 1 : urgent,
     });
   }
@@ -2494,13 +2917,22 @@ export class Avatar {
   updateAnim(force = false) {
     const { clip, props, rate } = this.wantedPose();
     const step = this.isFishing ? `${this.fishingPhase}${this.castStart}` : (this.action?.id ?? 0);
-    const id = `${this.personId}|${clip}|${propKey([...props, ...wornProps(this.appearance)])}|${this.dir}|${step}|${this.dots(clip)}`;
+    const res = this.dots(clip, true);
+    const id = `${this.personId}|${clip}|${propKey([...props, ...wornProps(this.appearance)])}|${this.dir}|${step}|${res}`;
     if (id !== this.poseId) {
-      const sheet = this.sheetFor(clip, props, 3);
+      const sheet = this.sheetFor(clip, props, 3, res);
       if (sheet.ready) {
         this.poseId = id;
         this.show(sheet, rate);
       } else if (this.sheet) {
+        // Use the preloaded stance immediately, then upgrade on the same stride.
+        if (this.sheet.clip !== clip && res !== this.dots(clip)) {
+          const warm = this.sheetFor(clip, props, 3);
+          if (warm.ready) {
+            this.poseId = '';
+            this.show(warm, rate);
+          }
+        }
         // Still being drawn: keep the last pose, but at least look the right way.
         const waiting = `${this.sheet.key}:${this.dir}`;
         if (this.sprite.anims.currentAnim?.key !== waiting) this.play(waiting, true);
@@ -2522,10 +2954,16 @@ export class Avatar {
       if (old) leaveSheet(this.scene, old.key);
     }
     // Turning round mid-stride keeps the stride; a new blow starts from the top.
-    const start = this.castStart;
+    // And an archer who turns goes on with the shot.
+    const held = this.action?.act === sheet.clip && this.holdsString(this.scene.time.now);
+    const start = held
+      ? (sheet.nocked ?? 0)
+      : this.action?.seen && old === sheet
+        ? Number(this.sprite.frame.name) % CLIP_SHEETS[sheet.clip].count
+        : this.castStart;
     const { count, seconds, loop } = CLIP_SHEETS[sheet.clip];
     this.shownAt = this.scene.time.now - (start / count) * seconds * 1000;
-    this.play(`${sheet.key}:${this.dir}`, old === sheet && loop, start);
+    this.play(`${sheet.key}:${this.dir}`, old?.clip === sheet.clip && loop, start);
     this.sprite.anims.timeScale = useUi.getState().reducedMotion && !this.moving && !this.action ? 0 : rate;
     this.updateHeldFishFacing();
     this.updateBackFacing();
@@ -2599,6 +3037,7 @@ export class Avatar {
         this.boatSprite = null;
         this.boatFront?.destroy();
         this.boatFront = null;
+        this.dropOar();
         this.shadow.setVisible(true);
         this.sprite.setPosition(0, this.baseSpriteY);
         this.sprite.setRotation(0);
@@ -2613,7 +3052,7 @@ export class Avatar {
     this.shadow.setVisible(false);
     const boatId = boatModel(this.appearance.boat);
     const dir = (this.dir >= 0 && this.dir <= 3 ? this.dir : 0) as 0 | 1 | 2 | 3;
-    this.setBoatSeatOffset(boatSeatY(boatId));
+    this.setBoatSeatOffset(boatSeatY(boatId, dir));
 
     // The boat lies under the passenger, and the side nearer to us over their legs.
     const { originX, originY, scale } = boatFrame(boatId);
@@ -2643,9 +3082,10 @@ export class Avatar {
       this.boatLights.update(boatId, x, y, dir, pose.heave, pose.roll, time);
     } else this.boatLights?.hide();
     // The passenger sways with the hull; labels stay level.
-    const seat = this.baseSpriteY + boatSeatY(boatId);
+    const seat = this.baseSpriteY + boatSeatY(boatId, dir);
     this.sprite.setPosition(-Math.sin(pose.roll) * seat, Math.cos(pose.roll) * seat + pose.heave);
     this.sprite.setRotation(pose.roll);
+    this.updateOar(dir);
 
     if (this.moving && isPaddled(boatId) && !reduced && !this.standsAboard()) {
       // By the arms themselves, which stand still whenever the boat does.
@@ -2653,6 +3093,43 @@ export class Avatar {
       if (catchesWater(this.strokeAt, stroke)) splashPaddle(this.scene, x, y, dir, this.lodTier !== 'full');
       this.strokeAt = stroke;
     }
+  }
+
+  private updateOar(dir: number) {
+    if (this.sheet?.clip !== 'row') return void this.oar?.setVisible(false);
+    const sheet = requestSheet(
+      this.person,
+      'row',
+      [{ kind: 'paddle', id: paddleOf(this.appearance.boat) + OUTER, held: true }],
+      {
+        res: this.sheet.res,
+        urgent: this.isSelf ? 2 : 3,
+      },
+    );
+    if (!sheet.ready) return void this.oar?.setVisible(false);
+    if (this.oarSheet !== sheet) {
+      showSheet(this.scene, sheet);
+      if (this.oarSheet) leaveSheet(this.scene, this.oarSheet.key);
+      this.oarSheet = sheet;
+    }
+    const picture = this.sprite.frame.name;
+    if (!this.oar) this.container.add((this.oar = this.scene.add.image(0, 0, sheet.key, picture)));
+    this.oar.setTexture(sheet.key, picture);
+    this.oar
+      .setScale(this.sprite.scaleX)
+      .setPosition(this.sprite.x, this.sprite.y)
+      .setRotation(this.sprite.rotation)
+      .setVisible(true);
+    // The paddle is on the right: whoever goes left has the boat between it and us.
+    if (dir === 1) this.container.moveBelow(this.oar, this.boatSprite!);
+    else this.container.moveAbove(this.oar, this.boatFront!);
+  }
+
+  private dropOar() {
+    this.oar?.destroy();
+    this.oar = null;
+    if (this.oarSheet) leaveSheet(this.scene, this.oarSheet.key);
+    this.oarSheet = null;
   }
 
   update(dtMs: number, time: number, frameCtx?: AvatarFrameContext) {
@@ -2673,8 +3150,20 @@ export class Avatar {
     this.readyBlows(time);
     this.blowSeen(time);
     if (this.swordFx.length) this.swordFx = this.swordFx.filter((fx) => fx.update(time));
+    if (this.vanish && !this.vanish.update(time)) this.vanish = null;
+    const soul = this.lodTier === 'offscreen' ? null : (this.appearance.soul ?? null);
+    if (this.aura && this.aura.of !== soul) {
+      this.aura.show.destroy();
+      this.aura = null;
+    }
+    if (soul) {
+      this.aura ??= { of: soul, show: soulAura(this.scene, soul) };
+      const { x, y } = this.container;
+      this.aura.show.update(time, { x, y }, this.moving, this.soulShare);
+    }
+    this.updateDraw(dtMs, time);
     if (this.action) {
-      this.action.over = time >= this.action.link;
+      this.action.over = time >= this.action.landed;
       // Walking off cuts the way back to the guard short.
       if (time >= this.action.until || (this.action.over && this.moving)) this.action = null;
     }
@@ -2793,29 +3282,30 @@ export class Avatar {
       this.tractorHeadlight?.setVisible(false);
     }
 
+    const frame = driving && this.moving && !reduced ? 1 + (Math.floor(time / 140) % 3) : 0;
+    const ride = driving ? rideOf(this.vehicle) : null;
     if (driving) {
-      const frame = this.moving && !reduced ? 1 + (Math.floor(time / 140) % 3) : 0;
       const key = ensureVehicleTexture(this.scene, this.vehicle, this.dir, frame);
       if (!this.vehicleSprite) {
-        this.vehicleSprite = this.scene.add.image(0, VEHICLE_Y, key);
+        this.vehicleSprite = this.scene.add.image(0, VEHICLE_Y, key).setScale(ROAD_SCALE);
         this.container.addAt(this.vehicleSprite, 1);
       }
       if (this.vehicleSprite.texture?.key !== key) this.vehicleSprite.setTexture(key);
-      const ride = rideOf(this.vehicle);
-      if (ride !== this.rideShown) {
-        this.rideShown = ride;
-        this.vehicleSprite.setScale(ride ? 1 / RIDE_DOTS : 1).setY(ride ? -ride.ground : VEHICLE_Y);
+      if (this.vehicle !== this.vehicleShown) {
+        this.vehicleShown = this.vehicle;
+        const scale = ride ? 1 / RIDE_DOTS : ROAD_SCALE / vehicleDensity(this.vehicle);
+        this.vehicleSprite.setScale(scale).setY(ride ? -ride.ground : VEHICLE_Y);
       }
       if (this.vehicleSprite.visible !== true) this.vehicleSprite.setVisible(true);
-      if (ride?.seat) {
+      if (ride?.seat || (!ride && riding && (this.dir === 0 || this.dir === 3))) {
         // What lies before the rider goes over their legs.
-        const front = ensureRideTexture(this.scene, this.vehicle, this.dir, frame, true);
+        const front = ensureVehicleTexture(this.scene, this.vehicle, this.dir, frame, true);
         if (!this.vehicleFront) {
-          this.vehicleFront = this.scene.add.image(0, 0, front).setScale(1 / RIDE_DOTS);
+          this.vehicleFront = this.scene.add.image(0, 0, front);
           this.container.add(this.vehicleFront);
         }
         if (this.vehicleFront.texture?.key !== front) this.vehicleFront.setTexture(front);
-        this.vehicleFront.setY(-ride.ground).setVisible(true);
+        this.vehicleFront.setScale(this.vehicleSprite.scale).setY(this.vehicleSprite.y).setVisible(true);
         this.container.moveAbove(this.vehicleFront, this.sprite);
       } else this.vehicleFront?.setVisible(false);
     } else if (this.vehicleSprite?.visible) {
@@ -2912,6 +3402,11 @@ export class Avatar {
                     ? this.container.x - 3
                     : this.container.x + footOffset;
               spawnFootstepDust(this.scene, dustX, this.container.y);
+              // The great sabre is dragged along, and its point raises dust as well.
+              if (this.sheet?.clip === 'ganc_run') {
+                const tip = this.sheet.tips[this.dir]?.[0];
+                if (tip) spawnFootstepDust(this.scene, this.container.x + tip.x, this.container.y);
+              }
             }
           }
         }
@@ -2993,10 +3488,10 @@ export class Avatar {
     this.label.setY(this.tagY + flightLift);
 
     if (riding) {
-      const side = this.dir === 1 || this.dir === 2;
-      const bounce =
-        side && this.moving && !reduced ? [0, 1, 0, -1][(1 + (Math.floor(time / 140) % 3)) % 4]! : 0;
-      const seat = riderSeat(this.vehicle, this.dir);
+      // Only the wheels and reindeer move on the Christmas sheets. Their
+      // handholds do not bounce with the suspension of the other bikes.
+      const bounce = ride ? 0 : [0, -0.11, 0.22, -0.05][frame]! * ROAD_SCALE;
+      const seat = riderSeat(this.vehicle, this.dir, this.sheet?.grip?.[this.dir]);
       this.sprite.setPosition(seat.x, seat.y + bounce).setRotation(0);
     }
     if (this.heldFishContainer) {
@@ -3027,6 +3522,8 @@ export class Avatar {
     this.tractorSprite?.destroy();
     this.tractorSprite = null;
     this.boatLights?.destroy();
+    this.aura?.show.destroy();
+    this.aura = null;
     if (this.sheet) leaveSheet(this.scene, this.sheet.key);
     this.sheet = null;
     this.bubbleTimer?.remove();
@@ -3039,6 +3536,7 @@ export class Avatar {
     this.backGlowContainer?.destroy();
     this.boatFront?.destroy();
     this.boatFront = null;
+    this.dropOar();
     this.boatSprite?.destroy();
     this.boatSprite = null;
     this.container.destroy();
@@ -3110,6 +3608,9 @@ export class PlayerLayer {
   private lastBlowAt = 0;
   /** Set while the strike key or button is held down; says which side to strike towards, if any. */
   blowHeld: (() => number | undefined) | null = null;
+  /** Since when it is held, and since when a step is asked for. Whichever came last is what the player wants. */
+  private heldSince = -1;
+  private stepSince = -1;
   private lastSelfMoveX = Number.NaN;
   private lastSelfMoveY = Number.NaN;
   private lastRealFrameAt = 0;
@@ -3311,6 +3812,8 @@ export class PlayerLayer {
         p.y,
         isSelf,
       );
+      av.witness = (act, charge) => this.witness?.(av, act, charge);
+      av.goal = (reach) => this.goal?.(av, reach) ?? null;
       av.vehicle = p.vehicle || '';
       av.isDrivingTractor = Boolean(p.isDrivingTractor);
       av.tractorTier = Number(p.tractorTier ?? 0);
@@ -3384,7 +3887,7 @@ export class PlayerLayer {
             // The rod goes away when the angler says so, not when the wardrobe or the catch is saved.
             if (av.isFishing) next.isFishing = true;
             if (isSelf && av.heldFish) next.heldFish = av.heldFish;
-            av.setAppearance(next);
+            av.setAppearance(isSelf && this.dressed ? this.dressed(next) : next);
           }),
           $p.listen('status', (v) => av.setStatus(String(v ?? ''))),
           $p.listen('emote', (v) => av.showEmote(String(v ?? ''))),
@@ -3403,7 +3906,14 @@ export class PlayerLayer {
           $p.listen('actSeq', () => {
             if (isSelf || !isPersonAct(p.act) || !av.combat) return;
             av.dir = p.dir;
-            av.strike(p.act, this.scene.time.now);
+            // Taken and let go within one message of the room: it was held all the same.
+            av.strike(p.act, this.scene.time.now, false, (p.draw ?? 0) > 0);
+            if (p.draw === 2) av.letGo(this.scene.time.now, (p.charge ?? 0) / 100);
+          }),
+          $p.listen('draw', (v) => {
+            if (isSelf) return;
+            if (v === 2) av.letGo(this.scene.time.now, (p.charge ?? 0) / 100);
+            else if (!v && av.drawing) av.rest();
           }),
           $p.listen('soiled', (v) => {
             const soiled = Boolean(v);
@@ -3473,6 +3983,11 @@ export class PlayerLayer {
     return Boolean(this.self?.sitting);
   }
 
+  /** On something with wheels, which has to be left before anything else is sat on. */
+  selfDriving(): boolean {
+    return Boolean(this.self?.vehicle || this.self?.isDrivingTractor);
+  }
+
   /**
    * Applies a seated posture to the local avatar and mirrors it to the room. The local avatar is
    * updated first so the keypress reads instantly; the `sitting` schema field then brings every
@@ -3480,6 +3995,8 @@ export class PlayerLayer {
    */
   setSelfSitting(sitting: boolean, chair = false) {
     if (!this.self) return;
+    // Whoever is on a ride sits there already.
+    if (sitting && this.selfDriving()) return;
     const same = this.self.sitting === sitting && this.self.chair === (sitting && chair);
     this.self.chair = sitting && chair;
     if (same) return;
@@ -3532,7 +4049,7 @@ export class PlayerLayer {
       });
       return 'unavailable';
     }
-    if (self.vehicle || self.isFishing || PILE_FREE_PLACES.has(this.scene.scene.key)) {
+    if (this.selfDriving() || self.isFishing || PILE_FREE_PLACES.has(this.scene.scene.key)) {
       useUi.getState().toast({
         kind: 'info',
         title: 'Chỗ này không tiện 🙈',
@@ -3675,22 +4192,67 @@ export class PlayerLayer {
     return self ? this.poopWorld.nearest(self.container.x, self.container.y) : null;
   }
 
+  /** Hears of everybody's blows, where there is something that is struck by them; and whom the player turns to for one. */
+  witness: ((av: Avatar, act: PersonAct, charge?: number) => void) | null = null;
+  turnsTo: ((blow: Blow) => number | undefined) | null = null;
+  goal: ((av: Avatar, reach: number) => { x: number; y: number } | null) | null = null;
+  /** For trying things out: the player as this screen alone shows them. */
+  dressed: ((a: Appearance) => Appearance) | null = null;
+  /** The weapon the room counts their pace with, where that is not the one that is shown. */
+  pace: string | null | undefined;
+  /** Walking on the spot, this way. */
+  treadmill: number | null = null;
+
   /** Where blows hurt somebody: whether one may be struck now, whom it turns to, and who has to be told. */
   fight: {
     ready(): boolean;
     aim(towards: number | undefined, blow: Blow): number | undefined;
-    tell(act: PersonAct, dir: number): void;
+    /** With `draw` only the string of the bow is taken; `loose` lets it go, or eases it back when `off`. */
+    tell(act: PersonAct, dir: number, draw: boolean): void;
+    loose(dir: number, off: boolean): void;
+    /**
+     * Everything there is into one blow. Says whether a secret technique may be thrown now, or null where that is only a
+     * matter of waiting.
+     */
+    pour?(knowsSecret: boolean): boolean | null;
   } | null = null;
+
+  /** Tells the room that the string of the bow is let go, or eased back when `off`. */
+  private tellLoose(dir: number, off: boolean) {
+    if (this.fight) this.fight.loose(dir, off);
+    else this.room.send('loose', { off });
+  }
+
+  /** The button is up again: the arrow flies. */
+  private letGo(now: number) {
+    const av = this.self!;
+    // Whoever it was meant for may have moved on meanwhile.
+    av.dir = this.fight?.aim(av.dir, 'light') ?? av.dir;
+    av.onceSeen(() => this.tellLoose(av.dir, false));
+    av.letGo(now);
+  }
+
+  /** Forgets the press that was kept and leaves off what is left of a blow, or a shot not let go. */
+  rest() {
+    const av = this.self;
+    if (av?.drawing) this.tellLoose(av.dir, true);
+    av?.rest();
+  }
 
   /** Strikes, raising the guard first when it is down. `towards` turns the player to that side. */
   selfBlow(blow: Blow, towards?: number) {
     const av = this.self;
     if (!av || av.isFishing || av.isPooping || this.fight?.ready() === false) return;
-    // Where it hurts, it has to hurt when it is seen, not when the key goes down.
-    const tell = (act: PersonAct) =>
-      this.fight
-        ? av.onceSeen(() => this.fight?.tell(act, av.dir))
-        : this.room.send('act', { act, dir: av.dir });
+    // The string is back already. Any other blow makes the archer ease it.
+    if (av.drawing && blow === 'light') return;
+    if (av.drawing) this.rest();
+    // Where it hurts, it has to hurt when it is seen, not when the key goes down; and a string is held from then on.
+    const tell = (act: PersonAct) => {
+      const draw = av.drawing;
+      if (this.fight) av.onceSeen(() => this.fight?.tell(act, av.dir, draw));
+      else if (draw) av.onceSeen(() => this.room.send('act', { act, dir: av.dir, draw }));
+      else this.room.send('act', { act, dir: av.dir });
+    };
     if (!av.combat) {
       useUi.getState().setCombat(true);
       this.syncSelfStance();
@@ -3699,16 +4261,29 @@ export class PlayerLayer {
     }
     const now = this.scene.time.now;
     this.lastBlowAt = now;
-    const side = this.fight ? this.fight.aim(towards, blow) : towards;
+    const side = this.fight ? this.fight.aim(towards, blow) : (this.turnsTo?.(blow) ?? towards);
     if (side !== undefined && av.mayTurn(blow, now)) av.dir = side;
+    if (blow === 'grand') {
+      const act = av.secretBlow(now, 'grand');
+      if (act) tell(act);
+      return;
+    }
     if (blow === 'secret') {
       const technique = swordStyle(av.appearance.sword)?.secret;
+      const allowed = this.fight?.pour?.(Boolean(technique)) ?? null;
+      if (allowed !== null) {
+        const act = allowed ? av.secretBlow(now) : null;
+        if (act) tell(act);
+        return;
+      }
       const { secretReadyAt, toast, setSecretReadyAt } = useUi.getState();
       if (!technique)
         return toast({
           kind: 'info',
           title: 'Vũ khí này chưa có bí kíp',
-          body: 'Chỉ thần binh từ bậc Nghịch Thiên trở lên mới truyền bí kíp.',
+          body: this.fight
+            ? `Không tốn nội lực. Cứ để đầy, đòn mạnh (K) tự mạnh thêm ${SURGE.more * 100}%.`
+            : 'Chỉ thần binh từ bậc Nghịch Thiên trở lên mới truyền bí kíp.',
         });
       if (Date.now() < secretReadyAt) return;
       const act = av.secretBlow(now);
@@ -3764,8 +4339,15 @@ export class PlayerLayer {
     // WebSockets are reliable: send quantized direction changes immediately (paced well below
     // server `ws.move` anti-spam limits during rapid mobile swirls), with a 1 Hz keepalive.
     this.sendAcc += moveDtMs;
+    // A step asked for after a press takes over from it; one from before waits until the blow is over.
+    const steps = this.input.x !== 0 || this.input.y !== 0;
+    if (!steps) this.stepSince = -1;
+    else if (this.stepSince < 0) this.stepSince = time;
+    if (!this.blowHeld) this.heldSince = -1;
+    else if (this.heldSince < 0) this.heldSince = time;
+    if (steps) this.self?.walkOff(this.stepSince);
     // A blow plants the feet; the walk goes on by itself right after.
-    const normalizedInput = clampInput(this.self?.striking ? { x: 0, y: 0 } : this.input);
+    const normalizedInput = clampInput(this.self?.planted(time) ? { x: 0, y: 0 } : this.input);
     const changed =
       !this.lastSent || normalizedInput.x !== this.lastSent.x || normalizedInput.y !== this.lastSent.y;
     const sendInterval = 1000;
@@ -3792,7 +4374,8 @@ export class PlayerLayer {
     // local prediction
     if (this.self && this.prediction && !this.scripted.has(this.selfSessionId)) {
       const av = this.self;
-      const moving = activeInput.x !== 0 || activeInput.y !== 0;
+      const steps = activeInput.x !== 0 || activeInput.y !== 0;
+      const moving = steps || this.treadmill !== null;
       const before = this.prediction.position;
       const isSoiled = useUi.getState().isSoiled;
       // Task 62 — the soiled ×0.7 debuff folds into the predicted world speed in EVERY room
@@ -3813,7 +4396,8 @@ export class PlayerLayer {
         if (activeInput.x < 0) av.dir = 1;
         else if (activeInput.x > 0) av.dir = 2;
         else if (activeInput.y < 0) av.dir = 3;
-        else av.dir = 0;
+        else if (activeInput.y > 0) av.dir = 0;
+        else av.dir = this.treadmill ?? av.dir;
       }
       if (av.moving !== moving) {
         av.moving = moving;
@@ -3842,7 +4426,8 @@ export class PlayerLayer {
     // back off so the stance can never leap onto the boat/vehicle composite mid-ride.
     this.syncSelfStance();
     if (this.self?.combat) {
-      const due = this.self.dueBlow(time, this.blowHeld !== null);
+      if (this.self.drawing && !this.blowHeld) this.letGo(time);
+      const due = this.self.dueBlow(time, this.blowHeld !== null && this.heldSince >= this.stepSince);
       if (due) this.selfBlow(due, this.blowHeld?.());
       else if (this.guardByBlow && time - this.lastBlowAt > GUARD_LINGER_MS)
         useUi.getState().setCombat(false);
@@ -3898,7 +4483,7 @@ export class PlayerLayer {
         const sample = av.interpolation.sample(now);
         if (sample) {
           av.container.setPosition(sample.x, sample.y);
-          if (!av.isFishing && !av.striking) av.dir = sample.dir;
+          if (!av.isFishing && !av.planted(time)) av.dir = sample.dir;
           av.moving = sample.moving;
         } else {
           const k = 1 - Math.exp(-dt * 10);
@@ -3987,7 +4572,11 @@ export class PlayerLayer {
       : av.vehicle
         ? drivingSpeed(av.vehicle, position.x, position.y, true)
         : PLAYER_SPEED;
-    return bellySpeed(base, soiled, useUi.getState().stinkUntil !== null);
+    const armed =
+      (av.drawing ? DRAWN_PACE : 1) *
+      (av.combat ? guardPace(this.pace === undefined ? av.appearance.sword : this.pace) : 1);
+    // Rounded as the room does it.
+    return Math.round(bellySpeed(base * armed, soiled, useUi.getState().stinkUntil !== null));
   }
 
   /**

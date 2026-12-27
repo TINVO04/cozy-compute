@@ -1,17 +1,29 @@
+import { cavePlan, specialRoom } from './cave-maps.js';
+import type { WrathMode } from './cave-wrath.js';
 import type { Rect } from './map.js';
+import type { ArtsChoice, ArtSkill, CaveArts } from './arts.js';
 import type { MartialSkillId } from './martial.js';
 import { isWalkable } from './movement.js';
 import { SWORDS, type Rarity } from './items.js';
-import type { SwordAct } from './sword-styles.js';
+import type { SoulId } from './souls.js';
+import type { FightAct } from './sword-styles.js';
+import type { GemElement } from './cave-gems.js';
+import type { CaveBag, CaveTripView } from './cave-trip.js';
+import type { CaveLore, DishId, OmenId, SkyId } from './cave-camp.js';
+import type { CaveWeekBoard } from './cave-week.js';
+import type { RaidView, WorldBossGate } from './world-boss.js';
 
 export const CAVE_WIDTH = 1280;
 export const CAVE_HEIGHT = 800;
 export const CAVE_SPAWN = { x: 204, y: 416 };
 export const CAVE_EXIT = { x: 96, y: 416 };
 export const CAVE_SHOP = { x: 500, y: 344 };
-/** The tent of strange things, between the forge and the gate. */
-export const CAVE_MYSTIC = { x: 812, y: 344 };
-export const CAVE_GATE = { x: 1096, y: 344 };
+/** The tent of strange things, beyond the gate. */
+export const CAVE_MYSTIC = { x: 1010, y: 344 };
+/** Between the forge and the way back: somebody always keeps it burning. */
+export const CAVE_CAMPFIRE = { x: 612, y: 584 };
+/** In the middle of the cliff, where nothing on the screen covers it. */
+export const CAVE_GATE = { x: 800, y: 344 };
 export const CAVE_STAIRS = { x: 1124, y: 416 };
 export const CAVE_MAX_FLOOR = 18;
 export const CAVE_BASE_MAX_HP = 100;
@@ -23,9 +35,11 @@ export const CAVE_INTERACT_RADIUS = {
   shop: 150,
   mystic: 96,
   stairs: 92,
+  fire: 84,
   shrine: 88,
   chest: 88,
   ore: 76,
+  piece: 66,
 } as const;
 
 /** Outer 2.5D cavern walls shared by all cave floors (playable interior: x 64..1216, y 96..728). */
@@ -124,7 +138,7 @@ export const CAVE_WEAPONS: readonly CaveWeaponConfig[] = [
     rarity: 'epic',
     critChance: 0.16,
     passiveKind: 'mana_siphon',
-    passiveLabel: 'Hấp Linh: Hồi +6 Nội lực mỗi đòn đánh trúng.',
+    passiveLabel: 'Hấp Linh: Đòn trúng cho thêm 40% nội lực.',
   },
   {
     id: 'ancient',
@@ -154,7 +168,7 @@ export const CAVE_WEAPONS: readonly CaveWeaponConfig[] = [
     id: 'frost',
     swordItemId: 'sword_frost',
     name: 'Hàn Băng Thần Kiếm',
-    damage: 90,
+    damage: 98,
     price: 12000,
     color: 0x38bdf8,
     rarity: 'sovereign',
@@ -167,13 +181,44 @@ export const CAVE_WEAPONS: readonly CaveWeaponConfig[] = [
   arm('axe_mountain', 0.14, 'stagger', 'Chấn Động: Đòn mạnh làm quái thường choáng 0,7 giây.'),
   arm('axe_quake', 0.24, 'stagger', 'Chấn Động: Đòn mạnh làm quái thường choáng 0,7 giây.'),
   arm('twin_swallow', 0.26, 'bleed', 'Trảm Huyết: Gây chảy máu 20% sát thương trong 3 giây.'),
-  arm('twin_moon', 0.32, 'drain', 'Nguyệt Thực: Hồi máu bằng 5% sát thương gây ra.'),
+  arm(
+    'twin_moon',
+    0.32,
+    'drain',
+    'Nguyệt Thực: Hồi máu bằng 5% sát thương gây ra, tối đa 3 máu mỗi giây trong hang.',
+  ),
   arm('shield_bronze', 0.1, 'guard', 'Khiên Chắn: Giảm 15% sát thương phải nhận.'),
   arm('shield_turtle', 0.18, 'guard', 'Mai Thần: Giảm 25% sát thương phải nhận.'),
-  arm('staff_spirit', 0.14, 'mana_siphon', 'Hấp Linh: Hồi +6 Nội lực mỗi đòn đánh trúng.'),
+  arm('staff_spirit', 0.14, 'mana_siphon', 'Hấp Linh: Đòn trúng cho thêm 40% nội lực.'),
   arm('staff_star', 0.24, 'starburst', 'Tinh Bạo: Đòn trúng nổ lan 30% sát thương ra xung quanh.'),
   arm('bow_hunter', 0.16, 'far_shot', 'Viễn Xạ: Mục tiêu cách xa trên 160 bước nhận thêm 20% sát thương.'),
   arm('bow_light', 0.28, 'far_shot', 'Viễn Xạ: Mục tiêu cách xa trên 160 bước nhận thêm 20% sát thương.'),
+  arm(
+    'dagger_night',
+    0.36,
+    'bleed',
+    'Trảm Huyết: Chảy máu 20% sát thương. Nhát cuối đòn mạnh luôn chí mạng.',
+  ),
+  arm('boomerang_wind', 0.14, 'none', 'Đi Về: Trúng quái cả lúc bay đi lẫn lúc quay lại.'),
+  arm('flail_spike', 0.18, 'stagger', 'Chấn Động: Đòn mạnh làm quái thường choáng 0,7 giây.'),
+  arm('mace_iron', 0.12, 'armor_break', 'Phá Giáp: +15% sát thương lên Tinh Anh & Boss. Đòn mạnh hất lùi.'),
+  arm('whip_serpent', 0.18, 'none', 'Quấn Kéo: Đòn mạnh kéo quái thường lại gần.'),
+  arm('wand_dawn', 0.16, 'mana_siphon', 'Hấp Linh: Đòn trúng cho thêm 40% nội lực.'),
+  arm(
+    'boomerang_storm',
+    0.3,
+    'far_shot',
+    'Viễn Xạ: Mục tiêu cách xa trên 160 bước nhận thêm 20% sát thương. Trúng cả lượt đi lẫn lượt về.',
+  ),
+  arm('flail_meteor', 0.22, 'burn', 'Thiêu Đốt: Đòn trúng nổ lan 25% sát thương và đốt quái bên cạnh.'),
+  arm('mace_thunder', 0.22, 'shock', 'Lôi Truyền: Sét nhảy sang 2 quái gần đó, 30% sát thương.'),
+  arm(
+    'whip_jade',
+    0.28,
+    'bleed',
+    'Độc Xà: Vết quất mất thêm 20% sát thương trong 3 giây. Đòn mạnh kéo quái lại.',
+  ),
+  arm('wand_aurora', 0.24, 'frost_slow', 'Hàn Quang: Làm chậm quái 35% trong 2,5 giây, chí mạng thêm 20%.'),
 ];
 /** How much less it hurts behind a shield. */
 export const caveGuardShare = (id: CaveWeapon): number =>
@@ -249,122 +294,8 @@ export function caveComboTier(count: number) {
   return active;
 }
 
-export type CaveBlessingId =
-  'lifesteal' | 'swift_dodge' | 'crit_fury' | 'quartz_armor' | 'mana_storm' | 'double_miner';
-
-export interface CaveBlessing {
-  id: CaveBlessingId;
-  name: string;
-  shortLabel: string;
-  description: string;
-  icon: string;
-  color: string;
-  colorHex: number;
-  stats: {
-    lifestealRatio?: number;
-    dodgeCooldownMult?: number;
-    moveSpeedMult?: number;
-    critChanceBonus?: number;
-    critMultBonus?: number;
-    maxHpBonus?: number;
-    damageReduction?: number;
-    energyRegenMult?: number;
-    skillCooldownMult?: number;
-    oreLootMultiplier?: number;
-  };
-}
-
-export const CAVE_BLESSINGS: readonly CaveBlessing[] = [
-  {
-    id: 'lifesteal',
-    name: 'Huyết Ngọc Hấp Tinh',
-    shortLabel: 'Hút máu',
-    description: 'Hồi máu bằng 14% sát thương gây ra mỗi đòn đánh trúng (tối thiểu 2 HP).',
-    icon: '🩸',
-    color: '#fb7185',
-    colorHex: 0xfb7185,
-    stats: { lifestealRatio: 0.14 },
-  },
-  {
-    id: 'swift_dodge',
-    name: 'Thần Tốc Ảnh Bộ',
-    shortLabel: 'Thần tốc né',
-    description: 'Giảm 35% hồi chiêu Lướt Né và tăng 15% tốc độ di chuyển trong hang.',
-    icon: '💨',
-    color: '#38bdf8',
-    colorHex: 0x38bdf8,
-    stats: { dodgeCooldownMult: 0.65, moveSpeedMult: 1.15 },
-  },
-  {
-    id: 'crit_fury',
-    name: 'Cuồng Nộ Chí Mạng',
-    shortLabel: 'Chí mạng',
-    description: 'Tăng +20% tỷ lệ Chí Mạng và +25% sát thương đòn Chí Mạng.',
-    icon: '⚡',
-    color: '#f59e0b',
-    colorHex: 0xf59e0b,
-    stats: { critChanceBonus: 0.2, critMultBonus: 0.25 },
-  },
-  {
-    id: 'quartz_armor',
-    name: 'Giáp Thạch Anh',
-    shortLabel: 'Giáp thạch anh',
-    description: 'Tăng +30 Máu tối đa và giảm 20% sát thương nhận từ quái & bẫy.',
-    icon: '🛡️',
-    color: '#5eead4',
-    colorHex: 0x5eead4,
-    stats: { maxHpBonus: 30, damageReduction: 0.2 },
-  },
-  {
-    id: 'mana_storm',
-    name: 'Bão Nội Lực',
-    shortLabel: 'Bão nội lực',
-    description: 'Tăng 80% tốc độ hồi Nội lực và giảm 22% hồi chiêu kỹ năng Võ Đường.',
-    icon: '🌀',
-    color: '#a78bfa',
-    colorHex: 0xa78bfa,
-    stats: { energyRegenMult: 1.8, skillCooldownMult: 0.78 },
-  },
-  {
-    id: 'double_miner',
-    name: 'Thợ Mỏ Hoàng Kim',
-    shortLabel: 'x2 Quặng',
-    description: 'Nhân đôi (×2) toàn bộ tài nguyên thu được khi đào mỏ quặng và mở Rương tầng.',
-    icon: '⛏️',
-    color: '#facc15',
-    colorHex: 0xfacc15,
-    stats: { oreLootMultiplier: 2 },
-  },
-] as const;
-
-export function getCaveBlessing(id: CaveBlessingId): CaveBlessing | undefined {
-  return CAVE_BLESSINGS.find((b) => b.id === id);
-}
-
-/** Deterministic or randomized selection of up to `count` unowned blessings for a floor shrine. */
-export function rollCaveBlessingChoices(
-  active: readonly CaveBlessingId[],
-  seed?: number,
-  count = 3,
-): CaveBlessingId[] {
-  const pool = CAVE_BLESSINGS.map((b) => b.id).filter((id) => !active.includes(id));
-  if (pool.length <= count) return pool;
-  const remaining = [...pool];
-  let state = (seed ?? Math.floor(Math.random() * 0x7fffffff)) >>> 0;
-  const nextRand = () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 0x100000000;
-  };
-  const picked: CaveBlessingId[] = [];
-  while (picked.length < count && remaining.length > 0) {
-    const idx = Math.floor(nextRand() * remaining.length);
-    picked.push(remaining.splice(idx, 1)[0]!);
-  }
-  return picked;
-}
-
 export type CaveEnemyKind =
-  'slime' | 'bat' | 'scorpion' | 'serpent' | 'golem' | 'colossus' | 'mimic' | 'wraith' | 'hound';
+  'slime' | 'bat' | 'scorpion' | 'serpent' | 'golem' | 'colossus' | 'mimic' | 'wraith' | 'hound' | 'nest';
 
 export type CaveAttackKind =
   | 'melee'
@@ -378,7 +309,7 @@ export type CaveAttackKind =
   | 'ring_nova'
   | 'cross_laser';
 
-export type CaveBossVariant = 'amber' | 'frost' | 'magma' | 'void';
+export type CaveBossVariant = 'moss' | 'amber' | 'spore' | 'frost' | 'magma' | 'void';
 export type CaveEliteAffix = 'swift' | 'volatile' | 'shielded' | 'blink';
 export type CaveEnemyAiState = 'idle' | 'move' | 'windup' | 'attack' | 'recover' | 'blink';
 
@@ -390,6 +321,8 @@ export interface CaveProjectile {
   vy: number;
   radius: number;
   damage: number;
+  /** Shots let go together. */
+  volley?: number;
   color: number;
   kind: 'venom' | 'shadow' | 'frost' | 'magma' | 'void';
   expiresAt: number;
@@ -485,7 +418,7 @@ export const CAVE_BIOMES: readonly CaveBiomeConfig[] = [
     floorStart: 4,
     floorEnd: 6,
     checkpointFloor: 4,
-    bossFloor: 5,
+    bossFloor: 6,
     bossName: 'Cự Thạch Hộ Mỏ Cổ',
     recommendedWeapon: 'iron',
     featuredEnemies: ['scorpion', 'bat', 'mimic', 'golem'],
@@ -541,7 +474,7 @@ export const CAVE_BIOMES: readonly CaveBiomeConfig[] = [
     floorStart: 10,
     floorEnd: 12,
     checkpointFloor: 10,
-    bossFloor: 10,
+    bossFloor: 12,
     bossName: 'Băng Đế Huyền Tinh',
     recommendedWeapon: 'ancient',
     featuredEnemies: ['wraith', 'hound', 'serpent', 'golem'],
@@ -632,6 +565,8 @@ export const CAVE_CAMP_THEME = {
 
 export function caveBiomeForFloor(floor: number): CaveBiomeConfig {
   if (floor <= 0) return CAVE_BIOMES[0]!;
+  const special = specialRoom(floor);
+  if (special) return CAVE_BIOMES[special.region - 1]!;
   const found = CAVE_BIOMES.find((b) => floor >= b.floorStart && floor <= b.floorEnd);
   return found ?? CAVE_BIOMES[CAVE_BIOMES.length - 1]!;
 }
@@ -639,6 +574,9 @@ export function caveBiomeForFloor(floor: number): CaveBiomeConfig {
 export function caveFloorTitle(floor: number): string {
   if (floor <= 0) return CAVE_CAMP_THEME.name;
   const biome = caveBiomeForFloor(floor);
+  const special = specialRoom(floor);
+  if (special)
+    return `${biome.name} · ${{ arena: 'Sảnh Trùm', court: 'Sân Tĩnh', vault: 'Phòng Cơ Quan' }[special.kind]}`;
   if (biome.bossFloor === floor && biome.bossName) {
     return `${biome.name} · Tầng ${floor} (${floor === 18 ? 'BOSS CUỐI' : 'MINI-BOSS'})`;
   }
@@ -665,7 +603,10 @@ export type CaveObstacleKind =
   | 'mystic_tent'
   | 'campfire'
   | 'gate_arch'
-  | 'void_obelisk';
+  | 'void_obelisk'
+  | 'ruin_wall'
+  | 'statue'
+  | 'stalagmite';
 
 export interface CaveObstacle {
   id: string;
@@ -675,7 +616,8 @@ export interface CaveObstacle {
   visualHeight?: number;
 }
 
-export type CaveHazardKind = 'healing_spring' | 'lava_pool' | 'poison_spore' | 'frost_patch' | 'void_rift';
+export type CaveHazardKind =
+  'healing_spring' | 'lava_pool' | 'poison_spore' | 'frost_patch' | 'void_rift' | 'ember';
 
 export interface CaveHazard {
   id: string;
@@ -706,6 +648,12 @@ export type CaveDecorKind =
   | 'ice_shard'
   | 'magma_crack'
   | 'void_rune_ring'
+  /** A great round of old mosaic. */
+  | 'seal'
+  /** Square paving. */
+  | 'tiles'
+  | 'carpet'
+  | 'bones'
   | 'crystal_bridge'
   | 'puddle'
   | 'crate'
@@ -762,6 +710,19 @@ export interface CaveAccount {
   highestFloor: number;
   /** Which weapons may be taken up without paying. */
   arms?: CaveWeapon[];
+  /** Essence of gems, for tempering only. */
+  essence?: number;
+  /** How far each weapon has been tempered. */
+  temper?: Partial<Record<CaveWeapon, number>>;
+  /** Cooked and not yet eaten. */
+  meal?: DishId | null;
+  /** What there is to cook with: crops by their id, and fish. */
+  pantry?: Record<string, number>;
+  lore?: CaveLore;
+  /** Techniques, their forms and the seals of guardians. */
+  arts?: CaveArts;
+  /** How the challenge of this week stands. */
+  weekly?: CaveWeekBoard;
 }
 
 export interface CaveEnemy {
@@ -793,8 +754,25 @@ export interface CaveEnemy {
   phase?: number;
   maxPhases?: number;
   statusSlowUntil?: number;
+  statusFreezeUntil?: number;
+  /** It stands before the lift, a boss or not. */
+  keeper?: boolean;
+  /** It runs with the gems. */
+  thief?: boolean;
+  /** It goes for the gem that is guarded, unless somebody stands in the way. */
+  seeks?: boolean;
   statusBurnUntil?: number;
   statusBleedUntil?: number;
+  /** Steam in its eyes: until then it strikes past everybody. */
+  statusBlindUntil?: number;
+  /** How firmly it stands, for elites and guardians. At nothing it goes down. */
+  poise?: number;
+  /** Until then it is down, and takes more. */
+  downUntil?: number;
+  /** Until then its core lies open. */
+  openUntil?: number;
+  /** Under a mushroom, where nothing reaches it. */
+  hidden?: boolean;
 }
 
 export interface CaveOre {
@@ -817,16 +795,35 @@ export interface CaveBossSummary {
   maxPhases: number;
   enraged: boolean;
   title: string;
+  poise?: number;
+  /** Down, or with its core open: now is the time. */
+  weak?: boolean;
 }
 
 export interface CaveSnapshot {
   combat?: {
     now: number;
-    learned: MartialSkillId[];
+    /** The four techniques that were taken along, and how each is meant. */
+    set: ArtSkill[];
+    form: CaveArts['form'];
+    /** What is left of the time a technique takes to come back. */
+    haste: number;
     energy: number;
     cooldowns: Partial<Record<MartialSkillId, number>>;
     casting: MartialSkillId | null;
     guardUntil: number;
+    /** The soul they can turn into: until when they are changed, when it may be done again, and whether its one ultimate is spent. */
+    soul?: {
+      id: SoulId;
+      until: number;
+      readyAt: number;
+      spent: boolean;
+      /** Their own feathers, by the foe they are in. */
+      plumes: Record<string, number>;
+      /** How full the gauge is, and whether the one for the whole hall is spent. */
+      charge: number;
+      grand: boolean;
+    };
   };
   floor: number;
   hp: number;
@@ -835,14 +832,21 @@ export interface CaveSnapshot {
   enemies: CaveEnemy[];
   ores: CaveOre[];
   cleared: boolean;
-  clearedToday?: boolean;
   dailyDateKey?: string;
-  clearedFloorsToday?: number[];
   biome: CaveBiomeConfig;
   layout: CaveFloorLayout;
   chest: CaveChest | null;
-  shrineChoices: CaveBlessingId[] | null;
-  activeBlessings: CaveBlessingId[];
+  /** The expedition under way; none at the gate. */
+  trip: CaveTripView | null;
+  /** How much of each region's haul has been taken today, 0 to 1. */
+  haul: number[];
+  /** What today is like. */
+  today?: { omen: OmenId; sky: SkyId | null; miner?: boolean; guardian?: WorldBossGate };
+  /** The others who are here, and whether this is the one who chooses for all. Absent when alone. */
+  mates?: CaveMate[];
+  /** While one lies there oneself: how far whoever helps has got, 0 to 1. */
+  helped?: number;
+  host?: boolean;
   combo: CaveComboState;
   comboStep?: 1 | 2 | 3;
   dodgeCooldownUntil: number;
@@ -852,9 +856,39 @@ export interface CaveSnapshot {
   projectiles?: CaveProjectile[];
   difficultyTier?: CaveDifficultyTier;
   boss: CaveBossSummary | null;
+  /** The guardian of the world, for whoever is in its hall. */
+  raid?: RaidView;
 }
 
 export type CaveState = CaveSnapshot;
+
+/** What goes over the line ten times a second: the rocks and paths are known by their number. */
+/** Somebody of the same party, as the others see them. */
+export interface CaveMate {
+  sid: string;
+  name: string;
+  hp: number;
+  maxHp: number;
+  /** While they lie there: how far whoever kneels beside them has got, 0 to 1. */
+  helped: number;
+  /** Their line has dropped, or their way is over. */
+  away: boolean;
+}
+/** Who of the party is about, as told at the gate. */
+export interface CavePartyView {
+  /** Whose camp this is. */
+  host: string;
+  mates: { id: string; name: string; here: boolean; camp: boolean }[];
+}
+export type CaveSnapshotSent = Omit<CaveSnapshot, 'layout' | 'biome'>;
+const KNOWN_LAYOUTS = new Map<number, CaveFloorLayout>();
+/** The whole of it again, as those who draw it want it. */
+export function unpackCaveSnapshot(sent: CaveSnapshotSent): CaveSnapshot {
+  const floor = sent.trip?.layoutFloor ?? sent.floor;
+  let layout = KNOWN_LAYOUTS.get(floor);
+  if (!layout) KNOWN_LAYOUTS.set(floor, (layout = caveFloorLayout(floor)));
+  return { ...sent, layout, biome: layout.biome };
+}
 
 export type CaveEffectKind =
   | 'slash'
@@ -871,8 +905,9 @@ export type CaveEffectKind =
   | 'meteor'
   | 'laser'
   | 'dodge'
+  /** Somebody steps ahead into their own blow. */
+  | 'rush'
   | 'chest_open'
-  | 'blessing'
   | 'potion'
   | 'boss_phase'
   | 'hazard_tick'
@@ -885,7 +920,40 @@ export type CaveEffectKind =
   | 'orb_fan'
   | 'volatile_burst'
   | 'shock'
-  | 'starburst';
+  | 'starburst'
+  /** Slipped away at the last moment. */
+  | 'perfect'
+  | 'freeze'
+  | 'surge'
+  | 'fire_wave'
+  | 'ward'
+  | 'gem'
+  /** Somebody turns into the soul they found, and back. */
+  | 'soul'
+  | 'soul_end'
+  /** The wings keep them from falling; they bite into themselves; a blow goes right through them. */
+  | 'soul_save'
+  | 'soul_eat'
+  | 'soul_slip'
+  /** The one for the whole hall begins, and the hall wakes up again. */
+  | 'soul_grand'
+  | 'soul_wake'
+  /** All of the gauge is let out. */
+  | 'soul_vent'
+  /** Feathers come back out of whoever they were in. */
+  | 'plumes'
+  /** The guardian falls. */
+  | 'boss_fall'
+  /** Its great blow comes down over the hall. */
+  | 'wrath'
+  /** Something small gives what it had. */
+  | 'bloom'
+  | 'spark'
+  | 'urn'
+  | 'spikes'
+  /** A stone sings, a lamp turns, a riddle is solved. */
+  | 'chime'
+  | 'solved';
 
 export interface CaveEffect {
   kind: CaveEffectKind;
@@ -900,13 +968,33 @@ export interface CaveEffect {
   /** Whom a blow of the sword hit. */
   struck?: string[];
   /** Something was let fly: how fast, in dots a second, and how far it gets. */
-  shot?: { speed: number; far: number; heavy: boolean };
+  shot?: {
+    speed: number;
+    far: number;
+    heavy: boolean;
+    charge?: number;
+    /** It comes back to the hand, this many ms after it left. */
+    back?: number;
+    /** Several left at once, each its own way. */
+    fan?: { angle: number; far: number }[];
+  };
   comboStep?: 1 | 2 | 3;
   weaponId?: CaveWeapon;
+  /** Who struck had become this one. */
+  soul?: SoulId;
+  /** Where feathers come out, and how many. */
+  plumes?: { x: number; y: number; n: number }[];
+  /** Where the last of an ultimate comes down. */
+  ends?: { x: number; y: number };
+  /** How long a leap takes, when it is not the usual one. */
+  ms?: number;
   isMonster?: boolean;
   enemyKind?: CaveEnemyKind;
   radius?: number;
   damage?: number;
+  /** How long it gives warning. */
+  delay?: number;
+  mode?: WrathMode;
   fromX?: number;
   fromY?: number;
   toX?: number;
@@ -918,10 +1006,14 @@ export interface CaveEffect {
   halfWidth?: number;
   count?: number;
   projKind?: CaveProjectile['kind'];
+  /** Whose it is, when there are several. */
+  sid?: string;
 }
 
 export type CaveActionMessage =
-  | { action: 'attack'; act?: SwordAct; dir?: number }
+  /** With `draw` the string of a bow is only taken; the arrow leaves on `loose`. */
+  | { action: 'attack'; act?: FightAct; dir?: number; draw?: boolean }
+  | { action: 'loose'; dir?: number; off?: boolean }
   | { action: 'interact' }
   | { action: 'retreat' }
   | { action: 'exit_town' }
@@ -929,14 +1021,51 @@ export type CaveActionMessage =
   | { action: 'dodge'; dx?: number; dy?: number }
   | { action: 'potion'; requestId?: string }
   | { action: 'cast'; skill: MartialSkillId }
-  | { action: 'choose_blessing'; blessing: CaveBlessingId }
-  | { action: 'select_floor'; floor: number }
+  /** Pours all inner energy into the weapon, where it has no secret technique. */
+  /** Turns into the soul that was chosen. */
+  | { action: 'soul' }
+  /** Asks who of the party is about, and goes over to the camp of one of them. */
+  | { action: 'party' }
+  | { action: 'visit'; host: string }
+  | { action: 'start_trip'; region: number; element?: GemElement; depth?: number }
+  /** Learns a form of a technique, as `wave:a`. */
+  | { action: 'form'; item: string; requestId: string }
+  /** A manual goes into this weapon. */
+  | { action: 'study'; item: CaveWeapon; requestId: string }
+  /** Which techniques are taken along, how each is meant, and which seals are worn. */
+  | { action: 'arts'; arts: Partial<ArtsChoice>; requestId: string }
+  /** Into the challenge of the week, alone. */
+  | { action: 'start_week' }
+  | { action: 'pick'; offer: string; option: string }
+  | { action: 'temper'; item: CaveWeapon; requestId: string }
+  | { action: 'cook'; item: DishId; requestId: string }
   | { action: 'buy'; item: CaveWeapon; requestId: string }
   | { action: 'buy_potion'; quantity?: number; requestId: string }
   | { action: 'sell'; requestId: string };
 
 export type CaveTransactionAction =
-  'load' | 'buy' | 'sell' | 'loot' | 'buy_potion' | 'use_potion' | 'progress';
+  | 'load'
+  | 'buy'
+  | 'sell'
+  | 'loot'
+  | 'buy_potion'
+  | 'use_potion'
+  | 'progress'
+  | 'bank'
+  | 'temper'
+  | 'cook'
+  | 'eat'
+  | 'lore'
+  | 'weekly'
+  | 'arts'
+  | 'form'
+  | 'study'
+  | 'world';
+
+/** What the room asks the account to put away: a whole bag at once, under one name. */
+export interface CaveBanking extends CaveBag {
+  potions: number;
+}
 
 /** Returns date key (YYYY-MM-DD) in Asia/Ho_Chi_Minh (UTC+7) timezone. */
 export function getBienHoaDateKey(timestamp = Date.now()): string {
@@ -946,7 +1075,7 @@ export function getBienHoaDateKey(timestamp = Date.now()): string {
 
 /** Returns the complete spatial layout, 2.5D obstacle footprints, hazards, torches and POI positions for Floor 0..18. */
 export function caveFloorLayout(floor: number): CaveFloorLayout {
-  if (!Number.isInteger(floor) || floor < 0 || floor > CAVE_MAX_FLOOR) {
+  if (!Number.isInteger(floor) || floor < 0 || (floor > CAVE_MAX_FLOOR && !specialRoom(floor))) {
     throw new Error('Tầng hang không hợp lệ.');
   }
 
@@ -955,9 +1084,9 @@ export function caveFloorLayout(floor: number): CaveFloorLayout {
   if (floor === 0) {
     const obstacles: CaveObstacle[] = [
       { id: 'forge', kind: 'forge_building', rect: { x: 356, y: 196, w: 288, h: 92 }, visualHeight: 112 },
-      { id: 'mystic', kind: 'mystic_tent', rect: { x: 746, y: 226, w: 132, h: 62 }, visualHeight: 96 },
+      { id: 'mystic', kind: 'mystic_tent', rect: { x: 944, y: 226, w: 132, h: 62 }, visualHeight: 96 },
       { id: 'campfire', kind: 'campfire', rect: { x: 584, y: 556, w: 56, h: 36 }, visualHeight: 28 },
-      { id: 'gate_arch', kind: 'gate_arch', rect: { x: 1016, y: 204, w: 160, h: 74 }, visualHeight: 108 },
+      { id: 'gate_arch', kind: 'gate_arch', rect: { x: 720, y: 204, w: 160, h: 74 }, visualHeight: 108 },
     ];
     return {
       floor: 0,
@@ -986,16 +1115,16 @@ export function caveFloorLayout(floor: number): CaveFloorLayout {
       torches: [
         { x: 344, y: 264, color: 0xffc46b, radius: 110 },
         { x: 612, y: 568, color: 0xff9a3c, radius: 130 },
-        { x: 1004, y: 312, color: 0x5eead4, radius: 105 },
-        { x: 1172, y: 312, color: 0x5eead4, radius: 105 },
+        { x: 708, y: 312, color: 0x5eead4, radius: 105 },
+        { x: 892, y: 312, color: 0x5eead4, radius: 105 },
       ],
       decorProps: [
         { kind: 'crate', x: 316, y: 298 },
-        { kind: 'barrel', x: 676, y: 294 },
-        { kind: 'barrel', x: 702, y: 306 },
+        { kind: 'barrel', x: 664, y: 300 },
+        { kind: 'barrel', x: 1104, y: 306 },
         { kind: 'bench', x: 470, y: 574 },
         { kind: 'minecart', x: 874, y: 552 },
-        { kind: 'crystal_cluster', x: 960, y: 318, scale: 1.2, color: 0x5eead4 },
+        { kind: 'crystal_cluster', x: 1140, y: 318, scale: 1.2, color: 0x5eead4 },
         { kind: 'crystal_cluster', x: 256, y: 544, scale: 1.0, color: 0x7eeed5 },
       ],
       spawn: { ...CAVE_SPAWN },
@@ -1003,9 +1132,7 @@ export function caveFloorLayout(floor: number): CaveFloorLayout {
     };
   }
 
-  const obstacles: CaveObstacle[] = [];
-  const hazards: CaveHazard[] = [];
-  const decorProps: CaveDecorProp[] = [];
+  const { obstacles, hazards, decorProps } = cavePlan(floor, biome.palette.accentHex);
   const chestPos = { x: 964, y: 192 };
   const shrinePos = { x: 964, y: 632 };
 
@@ -1017,598 +1144,6 @@ export function caveFloorLayout(floor: number): CaveFloorLayout {
     { x: 640, y: 716, color: biome.palette.accentHex, radius: 115 },
     { x: 1056, y: 716, color: biome.palette.accentHex, radius: 110 },
   ];
-
-  // Biome 1: Hang Rêu Lam Ngọc (Floors 1-3)
-  if (floor === 1) {
-    obstacles.push(
-      { id: 'p1', kind: 'pillar', rect: { x: 396, y: 236, w: 64, h: 40 }, visualHeight: 74 },
-      { id: 'p2', kind: 'pillar', rect: { x: 396, y: 540, w: 64, h: 40 }, visualHeight: 74 },
-      { id: 'p3', kind: 'crystal_spire', rect: { x: 744, y: 394, w: 64, h: 42 }, visualHeight: 84 },
-    );
-    decorProps.push(
-      { kind: 'rail', x: 140, y: 416, w: 940, h: 52 },
-      { kind: 'moss_patch', x: 320, y: 310, scale: 1.2 },
-      { kind: 'moss_patch', x: 650, y: 530, scale: 1.3 },
-      { kind: 'crystal_cluster', x: 776, y: 368, color: 0x5eead4 },
-    );
-  } else if (floor === 2) {
-    obstacles.push(
-      { id: 'p1', kind: 'pillar', rect: { x: 360, y: 224, w: 64, h: 40 }, visualHeight: 74 },
-      { id: 'p2', kind: 'pillar', rect: { x: 360, y: 552, w: 64, h: 40 }, visualHeight: 74 },
-      { id: 'p3', kind: 'crystal_spire', rect: { x: 684, y: 260, w: 64, h: 40 }, visualHeight: 80 },
-      { id: 'p4', kind: 'crystal_spire', rect: { x: 684, y: 516, w: 64, h: 40 }, visualHeight: 80 },
-    );
-    hazards.push({
-      id: 'h-spring-2',
-      kind: 'healing_spring',
-      x: 224,
-      y: 596,
-      radius: 48,
-      damagePerTick: 0,
-      healPerTick: 6,
-      tickMs: 1400,
-      label: 'Suối Lam Ngọc',
-    });
-    decorProps.push(
-      { kind: 'moss_patch', x: 520, y: 390, scale: 1.5 },
-      { kind: 'puddle', x: 490, y: 260, scale: 1.1 },
-      { kind: 'crystal_cluster', x: 860, y: 310, color: 0x5eead4 },
-    );
-  } else if (floor === 3) {
-    obstacles.push(
-      { id: 'p1', kind: 'crystal_spire', rect: { x: 452, y: 244, w: 64, h: 42 }, visualHeight: 86 },
-      { id: 'p2', kind: 'crystal_spire', rect: { x: 452, y: 528, w: 64, h: 42 }, visualHeight: 86 },
-      { id: 'p3', kind: 'pillar', rect: { x: 760, y: 244, w: 64, h: 42 }, visualHeight: 76 },
-      { id: 'p4', kind: 'pillar', rect: { x: 760, y: 528, w: 64, h: 42 }, visualHeight: 76 },
-    );
-    hazards.push({
-      id: 'h-spring-3',
-      kind: 'healing_spring',
-      x: 224,
-      y: 232,
-      radius: 46,
-      damagePerTick: 0,
-      healPerTick: 6,
-      tickMs: 1400,
-      label: 'Suối Lam Ngọc',
-    });
-    decorProps.push(
-      { kind: 'rail', x: 140, y: 416, w: 940, h: 52 },
-      { kind: 'moss_patch', x: 616, y: 408, scale: 1.6 },
-    );
-  }
-  // Biome 2: Hầm Mỏ Hổ Phách (Floors 4-6, Mini-Boss T5)
-  else if (floor === 4) {
-    obstacles.push(
-      { id: 'm1', kind: 'pillar', rect: { x: 356, y: 232, w: 68, h: 42 }, visualHeight: 78 },
-      { id: 'm2', kind: 'pillar', rect: { x: 644, y: 232, w: 68, h: 42 }, visualHeight: 78 },
-      { id: 'm3', kind: 'pillar', rect: { x: 356, y: 544, w: 68, h: 42 }, visualHeight: 78 },
-      { id: 'm4', kind: 'pillar', rect: { x: 644, y: 544, w: 68, h: 42 }, visualHeight: 78 },
-    );
-    hazards.push({
-      id: 'h-amber-4',
-      kind: 'poison_spore',
-      x: 524,
-      y: 572,
-      radius: 50,
-      damagePerTick: 4,
-      healPerTick: 0,
-      tickMs: 1300,
-      label: 'Khí Mỏ Độc',
-    });
-    decorProps.push(
-      { kind: 'rail', x: 150, y: 416, w: 920, h: 56 },
-      { kind: 'minecart', x: 528, y: 232 },
-      { kind: 'crate', x: 280, y: 244 },
-    );
-  } else if (floor === 5) {
-    // Mini-Boss Arena: Cự Thạch Hộ Mỏ Cổ
-    obstacles.push(
-      { id: 'b5-1', kind: 'pillar', rect: { x: 320, y: 204, w: 68, h: 44 }, visualHeight: 88 },
-      { id: 'b5-2', kind: 'pillar', rect: { x: 320, y: 572, w: 68, h: 44 }, visualHeight: 88 },
-      { id: 'b5-3', kind: 'pillar', rect: { x: 820, y: 204, w: 68, h: 44 }, visualHeight: 88 },
-      { id: 'b5-4', kind: 'pillar', rect: { x: 820, y: 572, w: 68, h: 44 }, visualHeight: 88 },
-    );
-    hazards.push({
-      id: 'h-spring-5',
-      kind: 'healing_spring',
-      x: 216,
-      y: 588,
-      radius: 46,
-      damagePerTick: 0,
-      healPerTick: 7,
-      tickMs: 1400,
-      label: 'Suối Khoáng Hổ Phách',
-    });
-    decorProps.push(
-      { kind: 'void_rune_ring', x: 604, y: 408, w: 280, h: 170, color: 0xf59e0b },
-      { kind: 'crystal_cluster', x: 354, y: 196, color: 0xfbbf24 },
-      { kind: 'crystal_cluster', x: 854, y: 196, color: 0xfbbf24 },
-    );
-  } else if (floor === 6) {
-    obstacles.push(
-      { id: 'm6-c', kind: 'crystal_spire', rect: { x: 566, y: 388, w: 76, h: 48 }, visualHeight: 92 },
-      { id: 'm6-1', kind: 'pillar', rect: { x: 340, y: 224, w: 64, h: 40 }, visualHeight: 78 },
-      { id: 'm6-2', kind: 'pillar', rect: { x: 784, y: 552, w: 64, h: 40 }, visualHeight: 78 },
-    );
-    hazards.push({
-      id: 'h-amber-6',
-      kind: 'poison_spore',
-      x: 788,
-      y: 268,
-      radius: 52,
-      damagePerTick: 5,
-      healPerTick: 0,
-      tickMs: 1300,
-      label: 'Khí Mỏ Độc',
-    });
-    decorProps.push(
-      { kind: 'rail', x: 150, y: 280, w: 860, h: 44 },
-      { kind: 'barrel', x: 300, y: 560 },
-      { kind: 'crystal_cluster', x: 604, y: 374, color: 0xf59e0b },
-    );
-  }
-  // Biome 3: Rừng Nấm Dạ Quang (Floors 7-9)
-  else if (floor === 7) {
-    obstacles.push(
-      { id: 'f7-1', kind: 'mushroom_trunk', rect: { x: 348, y: 228, w: 56, h: 36 }, visualHeight: 94 },
-      { id: 'f7-2', kind: 'mushroom_trunk', rect: { x: 580, y: 392, w: 56, h: 36 }, visualHeight: 98 },
-      { id: 'f7-3', kind: 'mushroom_trunk', rect: { x: 348, y: 552, w: 56, h: 36 }, visualHeight: 94 },
-      { id: 'f7-4', kind: 'mushroom_trunk', rect: { x: 760, y: 260, w: 56, h: 36 }, visualHeight: 94 },
-    );
-    hazards.push(
-      {
-        id: 'h-spore-7a',
-        kind: 'poison_spore',
-        x: 520,
-        y: 244,
-        radius: 54,
-        damagePerTick: 5,
-        healPerTick: 0,
-        tickMs: 1200,
-        label: 'Bào Tử Độc',
-      },
-      {
-        id: 'h-spore-7b',
-        kind: 'poison_spore',
-        x: 744,
-        y: 556,
-        radius: 54,
-        damagePerTick: 5,
-        healPerTick: 0,
-        tickMs: 1200,
-        label: 'Bào Tử Độc',
-      },
-    );
-    decorProps.push(
-      { kind: 'mushroom_cluster', x: 260, y: 300, color: 0x4ade80 },
-      { kind: 'mushroom_cluster', x: 824, y: 460, color: 0x2dd4bf },
-      { kind: 'puddle', x: 640, y: 520, scale: 1.3 },
-    );
-  } else if (floor === 8) {
-    obstacles.push(
-      { id: 'f8-1', kind: 'mushroom_trunk', rect: { x: 376, y: 204, w: 56, h: 36 }, visualHeight: 96 },
-      { id: 'f8-2', kind: 'mushroom_trunk', rect: { x: 376, y: 576, w: 56, h: 36 }, visualHeight: 96 },
-      { id: 'f8-3', kind: 'mushroom_trunk', rect: { x: 616, y: 280, w: 56, h: 36 }, visualHeight: 96 },
-      { id: 'f8-4', kind: 'mushroom_trunk', rect: { x: 616, y: 500, w: 56, h: 36 }, visualHeight: 96 },
-      { id: 'f8-5', kind: 'mushroom_trunk', rect: { x: 808, y: 396, w: 56, h: 36 }, visualHeight: 96 },
-    );
-    hazards.push(
-      {
-        id: 'h-spore-8',
-        kind: 'poison_spore',
-        x: 504,
-        y: 408,
-        radius: 54,
-        damagePerTick: 5,
-        healPerTick: 0,
-        tickMs: 1200,
-        label: 'Bào Tử Độc',
-      },
-      {
-        id: 'h-spring-8',
-        kind: 'healing_spring',
-        x: 224,
-        y: 596,
-        radius: 46,
-        damagePerTick: 0,
-        healPerTick: 7,
-        tickMs: 1400,
-        label: 'Suối Linh Nấm',
-      },
-    );
-    decorProps.push(
-      { kind: 'mushroom_cluster', x: 524, y: 214, color: 0x4ade80 },
-      { kind: 'mushroom_cluster', x: 760, y: 590, color: 0x34d399 },
-    );
-  } else if (floor === 9) {
-    obstacles.push(
-      { id: 'f9-1', kind: 'mushroom_trunk', rect: { x: 420, y: 220, w: 56, h: 36 }, visualHeight: 96 },
-      { id: 'f9-2', kind: 'mushroom_trunk', rect: { x: 740, y: 220, w: 56, h: 36 }, visualHeight: 96 },
-      { id: 'f9-3', kind: 'mushroom_trunk', rect: { x: 420, y: 560, w: 56, h: 36 }, visualHeight: 96 },
-      { id: 'f9-4', kind: 'mushroom_trunk', rect: { x: 740, y: 560, w: 56, h: 36 }, visualHeight: 96 },
-    );
-    hazards.push(
-      {
-        id: 'h-spore-9a',
-        kind: 'poison_spore',
-        x: 604,
-        y: 254,
-        radius: 56,
-        damagePerTick: 6,
-        healPerTick: 0,
-        tickMs: 1200,
-        label: 'Bào Tử Độc',
-      },
-      {
-        id: 'h-spore-9b',
-        kind: 'poison_spore',
-        x: 604,
-        y: 562,
-        radius: 56,
-        damagePerTick: 6,
-        healPerTick: 0,
-        tickMs: 1200,
-        label: 'Bào Tử Độc',
-      },
-    );
-    decorProps.push(
-      { kind: 'mushroom_cluster', x: 300, y: 410, color: 0x4ade80 },
-      { kind: 'puddle', x: 604, y: 408, scale: 1.5 },
-    );
-  }
-  // Biome 4: Động Băng Huyền Tinh (Floors 10-12, Mini-Boss T10)
-  else if (floor === 10) {
-    // Mini-Boss Arena: Băng Đế Huyền Tinh
-    obstacles.push(
-      { id: 'b10-1', kind: 'crystal_spire', rect: { x: 324, y: 204, w: 68, h: 44 }, visualHeight: 96 },
-      { id: 'b10-2', kind: 'crystal_spire', rect: { x: 324, y: 572, w: 68, h: 44 }, visualHeight: 96 },
-      { id: 'b10-3', kind: 'crystal_spire', rect: { x: 812, y: 204, w: 68, h: 44 }, visualHeight: 96 },
-      { id: 'b10-4', kind: 'crystal_spire', rect: { x: 812, y: 572, w: 68, h: 44 }, visualHeight: 96 },
-    );
-    hazards.push(
-      {
-        id: 'h-frost-10',
-        kind: 'frost_patch',
-        x: 604,
-        y: 248,
-        radius: 58,
-        damagePerTick: 4,
-        healPerTick: 0,
-        slowFactor: 0.72,
-        tickMs: 1300,
-        label: 'Sàn Băng Giá',
-      },
-      {
-        id: 'h-spring-10',
-        kind: 'healing_spring',
-        x: 216,
-        y: 596,
-        radius: 46,
-        damagePerTick: 0,
-        healPerTick: 8,
-        tickMs: 1400,
-        label: 'Suối Ấm Băng Tâm',
-      },
-    );
-    decorProps.push(
-      { kind: 'void_rune_ring', x: 604, y: 408, w: 290, h: 176, color: 0x38bdf8 },
-      { kind: 'ice_shard', x: 460, y: 580, scale: 1.2 },
-      { kind: 'ice_shard', x: 740, y: 580, scale: 1.2 },
-    );
-  } else if (floor === 11) {
-    // Crystal Bridge choke with wide 160px central span + upper & lower flank lanes!
-    obstacles.push(
-      { id: 'i11-top', kind: 'crystal_spire', rect: { x: 488, y: 224, w: 184, h: 88 }, visualHeight: 88 },
-      { id: 'i11-bot', kind: 'crystal_spire', rect: { x: 488, y: 512, w: 184, h: 88 }, visualHeight: 88 },
-    );
-    hazards.push(
-      {
-        id: 'h-frost-11a',
-        kind: 'frost_patch',
-        x: 344,
-        y: 412,
-        radius: 56,
-        damagePerTick: 4,
-        healPerTick: 0,
-        slowFactor: 0.72,
-        tickMs: 1300,
-        label: 'Sàn Băng Giá',
-      },
-      {
-        id: 'h-frost-11b',
-        kind: 'frost_patch',
-        x: 804,
-        y: 412,
-        radius: 56,
-        damagePerTick: 4,
-        healPerTick: 0,
-        slowFactor: 0.72,
-        tickMs: 1300,
-        label: 'Sàn Băng Giá',
-      },
-    );
-    decorProps.push(
-      { kind: 'crystal_bridge', x: 464, y: 332, w: 232, h: 160, color: 0x7dd3fc },
-      { kind: 'ice_shard', x: 280, y: 260, scale: 1.1 },
-      { kind: 'ice_shard', x: 840, y: 560, scale: 1.1 },
-    );
-  } else if (floor === 12) {
-    obstacles.push(
-      { id: 'i12-1', kind: 'crystal_spire', rect: { x: 360, y: 240, w: 64, h: 42 }, visualHeight: 92 },
-      { id: 'i12-2', kind: 'crystal_spire', rect: { x: 600, y: 196, w: 64, h: 42 }, visualHeight: 92 },
-      { id: 'i12-3', kind: 'crystal_spire', rect: { x: 600, y: 580, w: 64, h: 42 }, visualHeight: 92 },
-      { id: 'i12-4', kind: 'crystal_spire', rect: { x: 800, y: 396, w: 64, h: 42 }, visualHeight: 92 },
-    );
-    hazards.push(
-      {
-        id: 'h-frost-12a',
-        kind: 'frost_patch',
-        x: 492,
-        y: 344,
-        radius: 58,
-        damagePerTick: 5,
-        healPerTick: 0,
-        slowFactor: 0.7,
-        tickMs: 1300,
-        label: 'Sàn Băng Giá',
-      },
-      {
-        id: 'h-frost-12b',
-        kind: 'frost_patch',
-        x: 684,
-        y: 484,
-        radius: 58,
-        damagePerTick: 5,
-        healPerTick: 0,
-        slowFactor: 0.7,
-        tickMs: 1300,
-        label: 'Sàn Băng Giá',
-      },
-    );
-    decorProps.push(
-      { kind: 'ice_shard', x: 460, y: 560, scale: 1.3 },
-      { kind: 'crystal_cluster', x: 832, y: 382, color: 0x38bdf8 },
-    );
-  }
-  // Biome 5: Lò Rèn Dung Nham Cổ (Floors 13-15, Mini-Boss T15)
-  else if (floor === 13) {
-    obstacles.push(
-      { id: 'l13-1', kind: 'lava_pit', rect: { x: 440, y: 208, w: 152, h: 92 }, visualHeight: 16 },
-      { id: 'l13-2', kind: 'lava_pit', rect: { x: 440, y: 520, w: 152, h: 92 }, visualHeight: 16 },
-      { id: 'l13-3', kind: 'pillar', rect: { x: 772, y: 248, w: 64, h: 42 }, visualHeight: 86 },
-      { id: 'l13-4', kind: 'pillar', rect: { x: 772, y: 530, w: 64, h: 42 }, visualHeight: 86 },
-    );
-    hazards.push(
-      {
-        id: 'h-lava-13a',
-        kind: 'lava_pool',
-        x: 688,
-        y: 412,
-        radius: 54,
-        damagePerTick: 7,
-        healPerTick: 0,
-        tickMs: 1100,
-        label: 'Vũng Dung Nham',
-      },
-      {
-        id: 'h-lava-13b',
-        kind: 'lava_pool',
-        x: 312,
-        y: 556,
-        radius: 50,
-        damagePerTick: 7,
-        healPerTick: 0,
-        tickMs: 1100,
-        label: 'Vũng Dung Nham',
-      },
-    );
-    decorProps.push(
-      { kind: 'crystal_bridge', x: 424, y: 320, w: 184, h: 180, color: 0xf97316 },
-      { kind: 'magma_crack', x: 280, y: 260, w: 92 },
-      { kind: 'magma_crack', x: 820, y: 396, w: 88 },
-    );
-  } else if (floor === 14) {
-    obstacles.push(
-      { id: 'l14-c', kind: 'lava_pit', rect: { x: 540, y: 356, w: 136, h: 108 }, visualHeight: 18 },
-      { id: 'l14-1', kind: 'pillar', rect: { x: 340, y: 232, w: 60, h: 40 }, visualHeight: 84 },
-      { id: 'l14-2', kind: 'pillar', rect: { x: 340, y: 548, w: 60, h: 40 }, visualHeight: 84 },
-      { id: 'l14-3', kind: 'pillar', rect: { x: 796, y: 232, w: 60, h: 40 }, visualHeight: 84 },
-      { id: 'l14-4', kind: 'pillar', rect: { x: 796, y: 548, w: 60, h: 40 }, visualHeight: 84 },
-    );
-    hazards.push(
-      {
-        id: 'h-lava-14a',
-        kind: 'lava_pool',
-        x: 608,
-        y: 236,
-        radius: 52,
-        damagePerTick: 7,
-        healPerTick: 0,
-        tickMs: 1100,
-        label: 'Vũng Dung Nham',
-      },
-      {
-        id: 'h-lava-14b',
-        kind: 'lava_pool',
-        x: 608,
-        y: 584,
-        radius: 52,
-        damagePerTick: 7,
-        healPerTick: 0,
-        tickMs: 1100,
-        label: 'Vũng Dung Nham',
-      },
-    );
-    decorProps.push(
-      { kind: 'magma_crack', x: 420, y: 408, w: 86 },
-      { kind: 'magma_crack', x: 720, y: 408, w: 86 },
-    );
-  } else if (floor === 15) {
-    // Mini-Boss Arena: Hỏa Ngục Thần Tượng
-    obstacles.push(
-      { id: 'b15-1', kind: 'pillar', rect: { x: 320, y: 198, w: 68, h: 44 }, visualHeight: 96 },
-      { id: 'b15-2', kind: 'pillar', rect: { x: 320, y: 576, w: 68, h: 44 }, visualHeight: 96 },
-      { id: 'b15-3', kind: 'pillar', rect: { x: 816, y: 198, w: 68, h: 44 }, visualHeight: 96 },
-      { id: 'b15-4', kind: 'pillar', rect: { x: 816, y: 576, w: 68, h: 44 }, visualHeight: 96 },
-    );
-    hazards.push(
-      {
-        id: 'h-lava-15a',
-        kind: 'lava_pool',
-        x: 604,
-        y: 212,
-        radius: 50,
-        damagePerTick: 8,
-        healPerTick: 0,
-        tickMs: 1100,
-        label: 'Vũng Dung Nham',
-      },
-      {
-        id: 'h-lava-15b',
-        kind: 'lava_pool',
-        x: 604,
-        y: 604,
-        radius: 50,
-        damagePerTick: 8,
-        healPerTick: 0,
-        tickMs: 1100,
-        label: 'Vũng Dung Nham',
-      },
-      {
-        id: 'h-spring-15',
-        kind: 'healing_spring',
-        x: 216,
-        y: 224,
-        radius: 46,
-        damagePerTick: 0,
-        healPerTick: 9,
-        tickMs: 1400,
-        label: 'Suối Giải Nhiệt Cổ',
-      },
-    );
-    decorProps.push(
-      { kind: 'void_rune_ring', x: 604, y: 408, w: 300, h: 180, color: 0xf97316 },
-      { kind: 'magma_crack', x: 396, y: 312, w: 72 },
-      { kind: 'magma_crack', x: 740, y: 504, w: 72 },
-    );
-  }
-  // Biome 6: Thánh Địa Hư Không (Floors 16-18, Final Boss T18)
-  else if (floor === 16) {
-    obstacles.push(
-      { id: 'v16-1', kind: 'void_obelisk', rect: { x: 380, y: 224, w: 64, h: 44 }, visualHeight: 102 },
-      { id: 'v16-2', kind: 'void_obelisk', rect: { x: 380, y: 552, w: 64, h: 44 }, visualHeight: 102 },
-      { id: 'v16-3', kind: 'void_obelisk', rect: { x: 740, y: 224, w: 64, h: 44 }, visualHeight: 102 },
-      { id: 'v16-4', kind: 'void_obelisk', rect: { x: 740, y: 552, w: 64, h: 44 }, visualHeight: 102 },
-    );
-    hazards.push(
-      {
-        id: 'h-void-16a',
-        kind: 'void_rift',
-        x: 592,
-        y: 244,
-        radius: 52,
-        damagePerTick: 9,
-        healPerTick: 0,
-        tickMs: 1100,
-        label: 'Khe Nứt Hư Không',
-      },
-      {
-        id: 'h-void-16b',
-        kind: 'void_rift',
-        x: 592,
-        y: 572,
-        radius: 52,
-        damagePerTick: 9,
-        healPerTick: 0,
-        tickMs: 1100,
-        label: 'Khe Nứt Hư Không',
-      },
-    );
-    decorProps.push({ kind: 'void_rune_ring', x: 592, y: 408, w: 260, h: 156, color: 0xc084fc });
-  } else if (floor === 17) {
-    obstacles.push(
-      { id: 'v17-1', kind: 'void_obelisk', rect: { x: 344, y: 392, w: 64, h: 44 }, visualHeight: 104 },
-      { id: 'v17-2', kind: 'void_obelisk', rect: { x: 588, y: 200, w: 64, h: 44 }, visualHeight: 104 },
-      { id: 'v17-3', kind: 'void_obelisk', rect: { x: 588, y: 576, w: 64, h: 44 }, visualHeight: 104 },
-      { id: 'v17-4', kind: 'void_obelisk', rect: { x: 824, y: 392, w: 64, h: 44 }, visualHeight: 104 },
-    );
-    hazards.push(
-      {
-        id: 'h-void-17a',
-        kind: 'void_rift',
-        x: 472,
-        y: 292,
-        radius: 52,
-        damagePerTick: 9,
-        healPerTick: 0,
-        tickMs: 1100,
-        label: 'Khe Nứt Hư Không',
-      },
-      {
-        id: 'h-void-17b',
-        kind: 'void_rift',
-        x: 736,
-        y: 524,
-        radius: 52,
-        damagePerTick: 9,
-        healPerTick: 0,
-        tickMs: 1100,
-        label: 'Khe Nứt Hư Không',
-      },
-    );
-    decorProps.push({ kind: 'void_rune_ring', x: 616, y: 408, w: 280, h: 168, color: 0xa855f7 });
-  } else {
-    // Floor 18 — FINAL BOSS ARENA: Chúa Tể Hư Không Cổ Đại
-    obstacles.push(
-      { id: 'b18-1', kind: 'void_obelisk', rect: { x: 300, y: 192, w: 68, h: 46 }, visualHeight: 112 },
-      { id: 'b18-2', kind: 'void_obelisk', rect: { x: 300, y: 580, w: 68, h: 46 }, visualHeight: 112 },
-      { id: 'b18-3', kind: 'void_obelisk', rect: { x: 840, y: 192, w: 68, h: 46 }, visualHeight: 112 },
-      { id: 'b18-4', kind: 'void_obelisk', rect: { x: 840, y: 580, w: 68, h: 46 }, visualHeight: 112 },
-    );
-    hazards.push(
-      {
-        id: 'h-void-18a',
-        kind: 'void_rift',
-        x: 604,
-        y: 196,
-        radius: 52,
-        damagePerTick: 9,
-        healPerTick: 0,
-        tickMs: 1100,
-        label: 'Khe Nứt Hư Không',
-      },
-      {
-        id: 'h-void-18b',
-        kind: 'void_rift',
-        x: 604,
-        y: 620,
-        radius: 52,
-        damagePerTick: 9,
-        healPerTick: 0,
-        tickMs: 1100,
-        label: 'Khe Nứt Hư Không',
-      },
-      {
-        id: 'h-spring-18',
-        kind: 'healing_spring',
-        x: 216,
-        y: 604,
-        radius: 48,
-        damagePerTick: 0,
-        healPerTick: 10,
-        tickMs: 1400,
-        label: 'Linh Tuyền Tinh Tú',
-      },
-    );
-    decorProps.push(
-      { kind: 'void_rune_ring', x: 604, y: 408, w: 360, h: 216, color: 0xc084fc },
-      { kind: 'crystal_cluster', x: 334, y: 184, color: 0xe879f9 },
-      { kind: 'crystal_cluster', x: 874, y: 184, color: 0xe879f9 },
-      { kind: 'crystal_cluster', x: 334, y: 572, color: 0x38bdf8 },
-      { kind: 'crystal_cluster', x: 874, y: 572, color: 0x38bdf8 },
-    );
-  }
 
   return {
     floor,
@@ -1661,6 +1196,44 @@ const ENEMY_SPAWN_CANDIDATES: readonly { x: number; y: number }[] = [
   { x: 884, y: 516 },
 ];
 
+/** Out of the way, along the walls and in the corners: where smaller things are found. */
+const NOOKS: readonly { x: number; y: number }[] = [
+  ...[320, 430, 540, 650, 760, 870].flatMap((x) => [
+    { x, y: 150 },
+    { x: x + 30, y: 676 },
+  ]),
+  { x: 130, y: 210 },
+  { x: 130, y: 620 },
+  { x: 270, y: 320 },
+  { x: 270, y: 510 },
+  { x: 900, y: 420 },
+  { x: 1000, y: 330 },
+  { x: 1000, y: 500 },
+  { x: 460, y: 410 },
+  { x: 720, y: 410 },
+];
+/** Free nooks for small things, in an order of chance, clear of what stands there already. */
+export function caveNooks(
+  layout: CaveFloorLayout,
+  count: number,
+  taken: readonly { x: number; y: number }[],
+  rng: () => number,
+): { x: number; y: number }[] {
+  const left = NOOKS.filter(
+    (p) =>
+      isClearPoint(p.x, p.y, layout.blockers, 22) &&
+      Math.hypot(p.x - layout.spawn.x, p.y - layout.spawn.y) > 100 &&
+      layout.hazards.every((h) => Math.hypot(h.x - p.x, h.y - p.y) > h.radius + 20) &&
+      taken.every((t) => Math.hypot(t.x - p.x, t.y - p.y) > 74),
+  );
+  const out: { x: number; y: number }[] = [];
+  while (out.length < count && left.length) {
+    const [at] = left.splice(Math.floor(rng() * left.length), 1);
+    if (out.every((o) => Math.hypot(o.x - at!.x, o.y - at!.y) > 74)) out.push({ ...at! });
+  }
+  return out;
+}
+
 const ORE_ANCHORS: readonly { x: number; y: number }[] = [
   { x: 248, y: 148 },
   { x: 476, y: 140 },
@@ -1697,6 +1270,24 @@ function resolveSafeSpawn(
   }
   return { x: 512, y: 408 };
 }
+
+/** Free places to stand on in this room, the middle of it first for whoever is `great`. */
+export function caveSpots(
+  layout: CaveFloorLayout,
+  count: number,
+  taken: readonly { x: number; y: number }[] = [],
+  turn = 0,
+  great = false,
+): { x: number; y: number }[] {
+  const used = [layout.spawn, ...taken];
+  return Array.from({ length: count }, (_, i) => {
+    const at = great && i === 0 ? 0 : ((i * 5 + turn) % (ENEMY_SPAWN_CANDIDATES.length - 1)) + 1;
+    const spot = resolveSafeSpawn(at, layout.blockers, used, layout.hazards);
+    used.push(spot);
+    return spot;
+  });
+}
+export const CAVE_ORE_SPOTS = ORE_ANCHORS;
 
 /** Generates the Floor Treasure Chest metadata for floors 1..18. */
 export function caveFloorChest(floor: number, opened = false, unlocked = false): CaveChest {
@@ -1800,7 +1391,7 @@ export function caveOreLoot(floor: number, doubleMiner = false, resource?: CaveR
 
 /** Extracts the active Boss HUD summary from an enemy list, or null if no living boss is present. */
 export function caveActiveBoss(floor: number, enemies: readonly CaveEnemy[]): CaveBossSummary | null {
-  const boss = enemies.find((e) => e.isBoss && e.hp > 0);
+  const boss = enemies.find((e) => (e.isBoss || e.keeper) && e.hp > 0);
   if (!boss) return null;
   return {
     id: boss.id,
@@ -1811,8 +1402,10 @@ export function caveActiveBoss(floor: number, enemies: readonly CaveEnemy[]): Ca
     hp: boss.hp,
     maxHp: boss.maxHp,
     phase: boss.phase ?? 1,
-    maxPhases: boss.maxPhases ?? (floor === 18 ? 3 : 2),
+    maxPhases: boss.maxPhases ?? (!boss.isBoss ? 1 : floor === 18 ? 3 : 2),
     enraged: !!boss.enraged,
+    ...(boss.poise === undefined ? {} : { poise: Math.round(boss.poise) }),
+    ...(boss.downUntil || boss.openUntil ? { weak: true } : {}),
     title: floor === 18 ? 'CHÚA TỂ HƯ KHÔNG · TẦNG 18' : `THỦ LĨNH TẦNG ${floor}`,
   };
 }
@@ -1834,6 +1427,22 @@ export function caveDodgeDestination(
     end = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
   }
   return end;
+}
+
+/** Where a leap ends for whoever flies: rock on the way is no matter, but there has to be ground at the end of it. */
+export function caveFlightDestination(
+  origin: { x: number; y: number },
+  angle: number,
+  blockers: Rect[],
+  distance: number,
+): { x: number; y: number } {
+  for (let d = distance; d > 0; d -= 4) {
+    const x = Math.round((origin.x + Math.cos(angle) * d) * 10) / 10;
+    const y = Math.round((origin.y + Math.sin(angle) * d) * 10) / 10;
+    if (x < 74 || x > CAVE_WIDTH - 74 || y < 102 || y > CAVE_HEIGHT - 76) continue;
+    if (isWalkable(x, y, blockers)) return { x, y };
+  }
+  return { x: origin.x, y: origin.y };
 }
 
 /** Deterministic Elite Affix assigned to T7..18 Elite monsters (keeps T1..6 beginner-friendly). */

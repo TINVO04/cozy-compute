@@ -7,7 +7,7 @@ import {
   SKIN_TONES,
   computePowerCastTarget,
   effectiveShadowRetreatDistance,
-  normalizeBoatId,
+  hasLongHull,
   type FishArchetype,
   type FishShadowTier,
   type FishingBehaviorConfig,
@@ -427,8 +427,7 @@ export class InWorldFishingController {
   }) {
     const { selfX, selfY, rod, boatId, time, isReadyOnly } = opts;
     const isOcean = this.scene.scene.key === 'ocean';
-    const normalizedBoat = boatId ? normalizeBoatId(boatId) : null;
-    const isTrawler = isOcean && normalizedBoat === 'boat_trawler';
+    const longHull = isOcean && hasLongHull(boatId);
     const tierBonus = (Math.max(1, Math.min(8, rod.tier ?? 1)) - 1) * 2.4;
 
     let handX = selfX;
@@ -438,14 +437,14 @@ export class InWorldFishingController {
     let tipX = selfX;
     let tipY = selfY - 56;
 
-    const horizReach = isOcean ? (isTrawler ? 124 : 88) + tierBonus : 64 + tierBonus;
-    const vertRise = isOcean ? (isTrawler ? 78 : 68) + tierBonus * 0.6 : 56 + tierBonus * 0.65;
+    const horizReach = isOcean ? (longHull ? 124 : 88) + tierBonus : 64 + tierBonus;
+    const vertRise = isOcean ? (longHull ? 78 : 68) + tierBonus * 0.6 : 56 + tierBonus * 0.65;
 
     if (this.facingDir === 1) {
       // Facing LEFT towards water
       handX = selfX - 6;
       handY = selfY - 19;
-      buttX = handX + (isTrawler ? 13 : 12);
+      buttX = handX + (longHull ? 13 : 12);
       buttY = handY + 6;
       tipX = selfX - horizReach;
       tipY = selfY - vertRise;
@@ -453,7 +452,7 @@ export class InWorldFishingController {
       // Facing RIGHT towards water
       handX = selfX + 6;
       handY = selfY - 19;
-      buttX = handX - (isTrawler ? 13 : 12);
+      buttX = handX - (longHull ? 13 : 12);
       buttY = handY + 6;
       tipX = selfX + horizReach;
       tipY = selfY - vertRise;

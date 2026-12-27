@@ -1,4 +1,4 @@
-import { MARTIAL_SKILLS, type MartialSkillId } from '@cozy/game-data';
+import { ART_SKILLS, type ArtSkill } from '@cozy/game-data';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { detectSkillPreset, normalizeSkillKeyInput, type WasdKey } from '../../lib/skill-keybinds';
@@ -11,23 +11,24 @@ function hexColor(color: number): string {
 
 export function SkillKeybindModal({
   open,
-  mode: _mode,
+  set,
   onClose,
 }: {
   open: boolean;
-  mode: 'martial' | 'cave';
+  /** What lies on the four keys just now. */
+  set: readonly ArtSkill[];
   onClose: () => void;
 }) {
   const skillKeybinds = useUi((s) => s.skillKeybinds);
   const setSkillKeybind = useUi((s) => s.setSkillKeybind);
   const applyPreset = useUi((s) => s.applySkillKeybindPreset);
 
-  const [listeningId, setListeningId] = useState<MartialSkillId | null>(null);
+  const [listening, setListening] = useState<number | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) {
-      setListeningId(null);
+      setListening(null);
       return;
     }
     useUi.getState().incModalCount();
@@ -43,17 +44,17 @@ export function SkillKeybindModal({
     if (!open) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (listeningId) {
+      if (listening !== null) {
         e.preventDefault();
         e.stopPropagation();
         if (e.key === 'Escape') {
-          setListeningId(null);
+          setListening(null);
           return;
         }
         const key = normalizeSkillKeyInput(e.key, e.code);
         if (key) {
-          setSkillKeybind(listeningId, key);
-          setListeningId(null);
+          setSkillKeybind(listening, key);
+          setListening(null);
         }
         return;
       }
@@ -67,15 +68,12 @@ export function SkillKeybindModal({
 
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [open, listeningId, setSkillKeybind, onClose]);
+  }, [open, listening, setSkillKeybind, onClose]);
 
   if (!open) return null;
 
-  const skills = MARTIAL_SKILLS;
   const preset = detectSkillPreset(skillKeybinds);
-  const boundWasd = (['W', 'A', 'S', 'D'] as const).filter((k: WasdKey) =>
-    skills.some((s) => skillKeybinds[s.id] === k),
-  );
+  const boundWasd = (['W', 'A', 'S', 'D'] as const).filter((k: WasdKey) => skillKeybinds.includes(k));
 
   return createPortal(
     <div
@@ -94,10 +92,7 @@ export function SkillKeybindModal({
         <div className="kb-head">
           <div>
             <h2>Tùy chỉnh phím dùng chiêu</h2>
-            <p>
-              Chọn bộ phím nhanh <strong>QWERASD</strong> hoặc bấm vào từng ô để tự gán phím (tự đổi chỗ nếu
-              trùng).
-            </p>
+            <p>Chọn sẵn một bộ, hoặc bấm vào từng ô rồi nhấn phím muốn dùng.</p>
           </div>
           <button type="button" className="kb-close" onClick={onClose}>
             Đóng · Esc
@@ -108,25 +103,25 @@ export function SkillKeybindModal({
           <span className="kb-preset-label">Bộ phím nhanh:</span>
           <button
             type="button"
-            className={`kb-preset-btn ${preset === 'qwerasd' ? 'is-active' : ''}`}
-            aria-pressed={preset === 'qwerasd'}
+            className={`kb-preset-btn ${preset === 'qwer' ? 'is-active' : ''}`}
+            aria-pressed={preset === 'qwer'}
             onClick={() => {
-              setListeningId(null);
-              applyPreset('qwerasd');
+              setListening(null);
+              applyPreset('qwer');
             }}
           >
-            Q W E R A S D F (Chuột phải)
+            Q W E R (đi bằng chuột phải)
           </button>
           <button
             type="button"
             className={`kb-preset-btn ${preset === 'default' ? 'is-active' : ''}`}
             aria-pressed={preset === 'default'}
             onClick={() => {
-              setListeningId(null);
+              setListening(null);
               applyPreset('default');
             }}
           >
-            Mặc định (1–8)
+            1 2 3 4
           </button>
         </div>
 
@@ -139,11 +134,12 @@ export function SkillKeybindModal({
         ) : null}
 
         <div className="kb-grid">
-          {skills.map((skill) => {
-            const isListening = listeningId === skill.id;
-            const currentKey = skillKeybinds[skill.id];
+          {set.map((id, slot) => {
+            const skill = ART_SKILLS.find((s) => s.id === id)!;
+            const isListening = listening === slot;
+            const currentKey = skillKeybinds[slot];
             return (
-              <div className="kb-row" key={skill.id}>
+              <div className="kb-row" key={id}>
                 <div className="kb-skill-info">
                   <span
                     className="kb-skill-dot"
@@ -152,14 +148,14 @@ export function SkillKeybindModal({
                   />
                   <div className="kb-skill-text">
                     <strong>{skill.name}</strong>
-                    <span>{skill.energy > 0 ? `${skill.energy} nội lực` : 'Miễn nội lực'}</span>
+                    <span>Hồi sau {skill.cooldown / 1000} giây</span>
                   </div>
                 </div>
                 <button
                   type="button"
                   className={`kb-key-btn ${isListening ? 'is-listening' : ''}`}
                   aria-label={`Đổi phím chiêu ${skill.name}, hiện tại ${currentKey}`}
-                  onClick={() => setListeningId(isListening ? null : skill.id)}
+                  onClick={() => setListening(isListening ? null : slot)}
                 >
                   {isListening ? 'Nhấn phím…' : currentKey}
                 </button>

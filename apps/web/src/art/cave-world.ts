@@ -1,8 +1,11 @@
 import {
+  type CaveRoomKind,
   CAVE_BIOMES,
   CAVE_CAMP_THEME,
   CAVE_EXIT,
   CAVE_GATE,
+  CAVE_MYSTIC,
+  specialRoom,
   CAVE_HEIGHT,
   CAVE_MAX_FLOOR,
   CAVE_SHOP,
@@ -21,7 +24,7 @@ import {
 import { mulberry, shade } from './pixel';
 import { drawTree, paintProp } from './town';
 
-type Ctx = CanvasRenderingContext2D;
+export type Ctx = CanvasRenderingContext2D;
 
 /** Backward-compatible floor theme lookup (index 0 = Camp, 1..18 = 6 Biomes). */
 export const CAVE_THEMES: readonly { name: string; floor: string; rock: string; light: string }[] =
@@ -43,12 +46,12 @@ export const CAVE_THEMES: readonly { name: string; floor: string; rock: string; 
     };
   });
 
-function rect(c: Ctx, color: string, x: number, y: number, w: number, h: number) {
+export function rect(c: Ctx, color: string, x: number, y: number, w: number, h: number) {
   c.fillStyle = color;
   c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 }
 
-function poly(c: Ctx, color: string, points: number[][]) {
+export function poly(c: Ctx, color: string, points: number[][]) {
   c.fillStyle = color;
   c.beginPath();
   points.forEach(([x, y], i) =>
@@ -58,7 +61,7 @@ function poly(c: Ctx, color: string, points: number[][]) {
   c.fill();
 }
 
-function oval(c: Ctx, color: string, x: number, y: number, rx: number, ry: number) {
+export function oval(c: Ctx, color: string, x: number, y: number, rx: number, ry: number) {
   const iry = Math.floor(ry);
   if (iry <= 0 || rx <= 0) return;
   for (let dy = -iry; dy <= iry; dy++) {
@@ -69,12 +72,12 @@ function oval(c: Ctx, color: string, x: number, y: number, rx: number, ry: numbe
   }
 }
 
-function stroke(c: Ctx, color: string, x: number, y: number, ex: number, ey: number, w = 1) {
+export function stroke(c: Ctx, color: string, x: number, y: number, ex: number, ey: number, w = 1) {
   const n = Math.max(Math.abs(ex - x), Math.abs(ey - y), 1);
   for (let i = 0; i <= n; i++) rect(c, color, x + ((ex - x) * i) / n, y + ((ey - y) * i) / n, w, w);
 }
 
-function glow(c: Ctx, x: number, y: number, color: string, radius: number, alpha = 0.18) {
+export function glow(c: Ctx, x: number, y: number, color: string, radius: number, alpha = 0.18) {
   // On the small picture of one thing, light that reached the edge would end in a straight line.
   const { width, height } = c.canvas;
   if (width < CAVE_WIDTH) radius = Math.max(1, Math.min(radius, x, y, width - x, height - y));
@@ -92,7 +95,7 @@ function hexNumToCss(n: number): string {
   return `#${(n & 0xffffff).toString(16).padStart(6, '0')}`;
 }
 
-function rock(c: Ctx, x: number, y: number, w: number, h: number, color: string, seed: number) {
+export function rock(c: Ctx, x: number, y: number, w: number, h: number, color: string, seed: number) {
   const r = mulberry(seed);
   const top = y - h;
   oval(c, '#0b101855', x + w * 0.5, y + 3, w * 0.6, Math.max(4, h * 0.12));
@@ -130,7 +133,7 @@ function rock(c: Ctx, x: number, y: number, w: number, h: number, color: string,
   }
 }
 
-function crystal(c: Ctx, x: number, y: number, size: number, color: string) {
+export function crystal(c: Ctx, x: number, y: number, size: number, color: string) {
   glow(c, x, y - size * 0.35, color, size * 1.9, 0.2);
   const shards: [number, number, number][] = [
     [-Math.round(size * 0.32), 2, 0.66],
@@ -176,7 +179,7 @@ function mushroom(c: Ctx, x: number, y: number, color: string, s = 1) {
   rect(c, '#ecfdf5', x + 3 * s, y - 11 * s, 2 * s, 2 * s);
 }
 
-function barrel(c: Ctx, x: number, y: number) {
+export function barrel(c: Ctx, x: number, y: number) {
   oval(c, '#15202755', x, y + 2, 14, 5);
   rect(c, '#3d2a20', x - 11, y - 26, 22, 26);
   oval(c, '#b98d59', x, y - 25, 11, 4);
@@ -202,7 +205,7 @@ function lantern(c: Ctx, x: number, y: number, color = '#ffc46b') {
  * sunken lava pits, and flat floor decorations for Floor 0 (Camp) and Floors 1..18 (6 Biomes).
  */
 export function paintCaveWorld(floor: number): HTMLCanvasElement {
-  const safeFloor = Math.max(0, Math.min(CAVE_MAX_FLOOR, Math.floor(floor)));
+  const safeFloor = specialRoom(floor) ? floor : Math.max(0, Math.min(CAVE_MAX_FLOOR, Math.floor(floor)));
   const layout = caveFloorLayout(safeFloor);
   const canvas = document.createElement('canvas');
   canvas.width = CAVE_WIDTH;
@@ -327,6 +330,7 @@ function paintCampGround(c: Ctx, layout: ReturnType<typeof caveFloorLayout>, r: 
   // Pass 1: All worn dirt underlays first so 3-way junctions merge cleanly with zero seam cuts
   drawDirtUnderlay(74, CAVE_SPAWN.y, CAVE_SHOP.x, CAVE_SHOP.y + 64, 30);
   drawDirtUnderlay(CAVE_SHOP.x, CAVE_SHOP.y + 64, CAVE_GATE.x, CAVE_GATE.y, 30);
+  drawDirtUnderlay(CAVE_GATE.x, CAVE_GATE.y + 24, CAVE_MYSTIC.x, CAVE_MYSTIC.y, 20);
   drawDirtUnderlay(CAVE_SHOP.x, CAVE_SHOP.y + 76, 612, 560, 18);
   drawDirtUnderlay(560, 564, 290, 588, 16);
   drawDirtUnderlay(656, 560, 766, 550, 11);
@@ -334,6 +338,7 @@ function paintCampGround(c: Ctx, layout: ReturnType<typeof caveFloorLayout>, r: 
   // Pass 2: All varied flagstones layered seamlessly over the unified dirt roadbed
   drawCobbleStrip(74, CAVE_SPAWN.y, CAVE_SHOP.x, CAVE_SHOP.y + 64, 30);
   drawCobbleStrip(CAVE_SHOP.x, CAVE_SHOP.y + 64, CAVE_GATE.x, CAVE_GATE.y, 30);
+  drawCobbleStrip(CAVE_GATE.x, CAVE_GATE.y + 24, CAVE_MYSTIC.x, CAVE_MYSTIC.y, 18);
 
   // Handcrafted irregular stone plaza paving in front of Forge & Potion Counter
   const plazaX0 = CAVE_SHOP.x - 142;
@@ -652,8 +657,8 @@ function paintCampGround(c: Ctx, layout: ReturnType<typeof caveFloorLayout>, r: 
     [46, 560, 1.6],
     [52, 680, 1.65],
     [220, 108, 1.4],
-    [775, 114, 1.5],
-    [930, 112, 1.45],
+    [664, 114, 1.5],
+    [1130, 112, 1.45],
     [1236, 170, 1.5],
     [1242, 540, 1.65],
     [1234, 690, 1.75],
@@ -672,10 +677,10 @@ function paintCampGround(c: Ctx, layout: ReturnType<typeof caveFloorLayout>, r: 
       crystal(c, prop.x, prop.y, Math.round(28 * (prop.scale ?? 1)), hexNumToCss(prop.color ?? 0x5eead4));
     }
   }
-  crystal(c, 932, 344, 21, '#38bdf8');
-  crystal(c, 1192, 336, 32, '#5eead4');
-  crystal(c, 1168, 392, 24, '#2dd4bf');
-  crystal(c, 1022, 396, 19, '#7eeed5');
+  crystal(c, 700, 366, 24, '#38bdf8');
+  crystal(c, 902, 362, 30, '#5eead4');
+  crystal(c, 922, 338, 19, '#2dd4bf');
+  crystal(c, 1164, 392, 22, '#7eeed5');
 
   // Wildflowers & meadow grass blades across walkable lawn
   for (let i = 0; i < 180; i++) {
@@ -913,8 +918,8 @@ function paintDungeonGround(c: Ctx, layout: ReturnType<typeof caveFloorLayout>, 
   }
   glow(c, px, py - 6, pal.accent, 96, 0.2);
 
-  // Floor 18 Grand Final Boss Sanctum special celestial embellishments
-  if (layout.floor === 18) {
+  // The last of all halls has stars in its floor.
+  if (layout.floor === 18 || (specialRoom(layout.floor)?.kind === 'arena' && biome.id === 'void_sanctum')) {
     glow(c, 604, 408, '#9333ea', 230, 0.24);
     for (let i = 0; i < 16; i++) {
       const ang = (i * Math.PI * 2) / 16;
@@ -1027,6 +1032,53 @@ function paintGroundDecorProp(c: Ctx, prop: CaveDecorProp, biome: CaveBiomeConfi
     }
     c.restore();
     glow(c, prop.x, prop.y, accent, rx * 1.15, 0.16);
+  } else if (prop.kind === 'seal') {
+    paintSeal(c, prop.x, prop.y, (prop.w ?? 280) / 2, (prop.h ?? 168) / 2, accent, biome.palette.rock);
+  } else if (prop.kind === 'tiles') {
+    const [w, h] = [prop.w ?? 600, prop.h ?? 400];
+    const [x0, y0] = [prop.x - w / 2, prop.y - h / 2];
+    rect(c, shade(biome.palette.rockShadow, -0.3), x0 - 6, y0 - 6, w + 12, h + 12);
+    rect(c, shade(accent, -0.45), x0 - 3, y0 - 3, w + 6, h + 6);
+    for (let y = 0; y < h; y += 44)
+      for (let x = 0; x < w; x += 60) {
+        const odd = (x / 60 + y / 44) % 2 === 1;
+        const [tw, th] = [Math.min(58, w - x), Math.min(42, h - y)];
+        rect(c, shade(biome.palette.rock, odd ? -0.34 : -0.42), x0 + x, y0 + y, tw, th);
+        rect(c, shade(biome.palette.rock, odd ? -0.22 : -0.3), x0 + x, y0 + y, tw, 2);
+        if ((x * 7 + y * 3) % 11 === 0)
+          stroke(c, '#04070d55', x0 + x + 12, y0 + y + 8, x0 + x + 34, y0 + y + 28, 2);
+      }
+  } else if (prop.kind === 'carpet') {
+    const w = prop.w ?? 240;
+    const [x, y] = [prop.x, prop.y - 24];
+    rect(c, '#04070d66', x, y + 4, w, 50);
+    rect(c, shade(accent, -0.68), x, y, w, 48);
+    rect(c, shade(accent, -0.5), x + 3, y + 5, w - 6, 38);
+    for (let i = 14; i < w - 12; i += 34)
+      poly(c, shade(accent, -0.2), [
+        [x + i, y + 24],
+        [x + i + 9, y + 15],
+        [x + i + 18, y + 24],
+        [x + i + 9, y + 33],
+      ]);
+    for (const dy of [4, 41]) rect(c, shade(accent, -0.15), x + 3, y + dy, w - 6, 2);
+    // Worn through in places.
+    for (let i = 30; i < w - 20; i += 118) oval(c, shade(biome.palette.floor, -0.05), x + i, y + 40, 12, 7);
+  } else if (prop.kind === 'bones') {
+    oval(c, '#04070d55', prop.x, prop.y + 7, 26, 8);
+    for (const [dx, dy, ex, ey] of [
+      [-20, 4, 2, 9],
+      [-8, 11, 18, 3],
+      [4, 10, 22, 11],
+    ] as const) {
+      stroke(c, '#8d8674', prop.x + dx, prop.y + dy + 1, prop.x + ex, prop.y + ey + 1, 4);
+      stroke(c, '#e7e0cb', prop.x + dx, prop.y + dy, prop.x + ex, prop.y + ey, 3);
+    }
+    oval(c, '#8d8674', prop.x - 6, prop.y + 1, 10, 9);
+    oval(c, '#efe8d4', prop.x - 7, prop.y - 1, 9, 8);
+    rect(c, '#2a2620', prop.x - 12, prop.y - 2, 4, 4);
+    rect(c, '#2a2620', prop.x - 5, prop.y - 2, 4, 4);
+    rect(c, '#efe8d4', prop.x - 11, prop.y + 5, 8, 4);
   } else if (prop.kind === 'moss_patch') {
     oval(c, '#214d40', prop.x, prop.y, 28 * s, 14 * s);
     oval(c, '#347d63', prop.x - 4, prop.y - 2, 20 * s, 9 * s);
@@ -1052,6 +1104,51 @@ function paintGroundDecorProp(c: Ctx, prop: CaveDecorProp, biome: CaveBiomeConfi
     mushroom(c, prop.x + 10, prop.y + 2, shade(accent, 0.15), 0.72 * s);
     mushroom(c, prop.x, prop.y, accent, 1.15 * s);
   }
+}
+
+/** A great round of mosaic, with a star in the middle and signs along its rim. */
+function paintSeal(c: Ctx, x: number, y: number, rx: number, ry: number, accent: string, stone: string) {
+  oval(c, '#04070d55', x, y + 5, rx + 6, ry + 5);
+  for (const [share, color] of [
+    [1, shade(stone, -0.5)],
+    [0.97, shade(stone, -0.3)],
+    [0.84, shade(accent, -0.55)],
+    [0.81, shade(stone, -0.44)],
+    [0.5, shade(accent, -0.5)],
+    [0.47, shade(stone, -0.36)],
+  ] as const)
+    oval(c, color, x, y, rx * share, ry * share);
+  // The stones of the outer ring.
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2;
+    stroke(
+      c,
+      '#04070d77',
+      x + Math.cos(a) * rx * 0.85,
+      y + Math.sin(a) * ry * 0.85,
+      x + Math.cos(a) * rx * 0.96,
+      y + Math.sin(a) * ry * 0.96,
+      2,
+    );
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.13;
+    const [sx, sy] = [x + Math.cos(a) * rx * 0.66, y + Math.sin(a) * ry * 0.66];
+    oval(c, shade(accent, -0.35), sx, sy, 9, 6);
+    oval(c, shade(accent, i % 3 ? -0.05 : 0.3), sx, sy, 5, 3);
+  }
+  const tip = (a: number, far: number) => [x + Math.cos(a) * rx * far, y + Math.sin(a) * ry * far];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    poly(c, shade(accent, i % 2 ? -0.42 : -0.2), [
+      tip(a, i % 2 ? 0.34 : 0.46),
+      tip(a + 0.36, 0.14),
+      [x, y],
+      tip(a - 0.36, 0.14),
+    ]);
+  }
+  oval(c, shade(accent, 0.1), x, y, rx * 0.07, ry * 0.07);
+  glow(c, x, y, accent, rx, 0.14);
 }
 
 export interface RenderedObstacleSprite {
@@ -1119,6 +1216,12 @@ export function paintCaveObstacle(
     paintGiantMushroom(c, cx, baseY, box.w, box.h, vh, biome);
   } else if (obstacle.kind === 'void_obelisk') {
     paintVoidObelisk(c, fx, fy, box.w, box.h, vh);
+  } else if (obstacle.kind === 'ruin_wall') {
+    paintRuinWall(c, fx, fy, box.w, box.h, vh, biome, box.x + box.y);
+  } else if (obstacle.kind === 'statue') {
+    paintStatue(c, fx, fy, box.w, box.h, vh, biome);
+  } else if (obstacle.kind === 'stalagmite') {
+    paintStalagmite(c, fx, fy, box.w, box.h, vh, biome);
   }
 
   return {
@@ -1491,6 +1594,144 @@ function paintTacticalPillar(
   }
 }
 
+/** What is left of a wall: courses of stone, broken off unevenly at the top. */
+function paintRuinWall(
+  c: Ctx,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  vh: number,
+  biome: CaveBiomeConfig,
+  seed: number,
+) {
+  const pal = biome.palette;
+  const bottom = y + h;
+  const r = mulberry(seed);
+  const cols = Math.round(w / 20);
+  const tall = Array.from(
+    { length: cols },
+    (_, i) => vh * (0.5 + r() * 0.5) * (i === 0 || i === cols - 1 ? 0.6 : 1),
+  );
+  for (let i = 0; i < cols; i++) {
+    const [cx, cw] = [x + (i * w) / cols, w / cols];
+    const top = bottom - h * 0.5 - tall[i]!;
+    rect(c, shade(pal.rockShadow, -0.4), cx - 1, top - 2, cw + 2, bottom - top + 2);
+    for (let row = 0, sy = bottom - 14; sy > top - 4; row++, sy -= 13) {
+      const off = row % 2 ? cw / 2 : 0;
+      const [bh, by] = [Math.min(12, sy + 12 - top), Math.max(sy, top)];
+      rect(c, shade(pal.rock, -0.2 + ((i * 3 + row * 5) % 4) * 0.05), cx, by, cw, bh);
+      rect(c, shade(pal.rock, 0.2), cx, by, cw, 2);
+      rect(c, shade(pal.rockShadow, -0.3), cx + off, by, 2, bh);
+    }
+    rect(c, shade(pal.rock, 0.36), cx, top, cw, 3);
+    if (r() < 0.4) oval(c, shade(pal.accent, -0.3), cx + cw / 2, top + 1, cw * 0.42, 4);
+  }
+  // Stones that fell off it.
+  for (let i = 0; i < 4; i++)
+    rock(c, x + 6 + r() * (w - 24), bottom + 2, 13, 10, shade(pal.rock, -0.1), i + 3);
+}
+
+/** A guard of stone, leaning on its sword; its eyes still have some light in them. */
+function paintStatue(c: Ctx, x: number, y: number, w: number, h: number, vh: number, biome: CaveBiomeConfig) {
+  const pal = biome.palette;
+  const [cx, bottom] = [x + w / 2, y + h];
+  const top = y - vh + 20;
+  const [dark, mid, light] = [shade(pal.rockShadow, -0.35), shade(pal.rock, -0.06), shade(pal.rock, 0.26)];
+  rect(c, dark, x, bottom - 24, w, 24);
+  rect(c, mid, x + 2, bottom - 22, w - 4, 18);
+  rect(c, light, x + 2, bottom - 22, w - 4, 3);
+  rect(c, shade(pal.accent, -0.2), cx - 9, bottom - 14, 18, 3);
+  const foot = bottom - 24;
+  // Cloak and body.
+  poly(c, dark, [
+    [cx - 23, foot],
+    [cx - 17, top + 30],
+    [cx + 17, top + 30],
+    [cx + 23, foot],
+  ]);
+  poly(c, mid, [
+    [cx - 19, foot - 1],
+    [cx - 14, top + 32],
+    [cx + 14, top + 32],
+    [cx + 19, foot - 1],
+  ]);
+  poly(c, light, [
+    [cx - 18, foot - 1],
+    [cx - 13, top + 33],
+    [cx - 7, top + 33],
+    [cx - 10, foot - 1],
+  ]);
+  for (const dx of [-3, 5, 11])
+    stroke(c, shade(pal.rock, -0.24), cx + dx, top + 46, cx + dx * 1.3, foot - 3, 2);
+  // Shoulders, helmet, crest.
+  for (const side of [-1, 1]) {
+    oval(c, dark, cx + side * 15, top + 32, 9, 7);
+    oval(c, light, cx + side * 15, top + 30, 7, 5);
+  }
+  rect(c, dark, cx - 11, top + 6, 22, 24);
+  rect(c, mid, cx - 9, top + 8, 18, 20);
+  rect(c, light, cx - 9, top + 8, 5, 18);
+  rect(c, dark, cx - 7, top + 15, 14, 5);
+  for (const dx of [-5, 2]) rect(c, pal.accent, cx + dx, top + 16, 3, 3);
+  poly(c, light, [
+    [cx - 3, top + 7],
+    [cx, top - 6],
+    [cx + 4, top + 7],
+  ]);
+  // Hands on the hilt, the blade down to the plinth.
+  rect(c, dark, cx - 4, top + 42, 8, foot - top - 42);
+  rect(c, shade(pal.rock, 0.42), cx - 2, top + 44, 4, foot - top - 46);
+  rect(c, dark, cx - 12, top + 42, 24, 6);
+  rect(c, light, cx - 11, top + 43, 22, 2);
+  glow(c, cx, top + 17, pal.accent, 24, 0.2);
+}
+
+/** Drops of a thousand years, grown up from the floor. */
+function paintStalagmite(
+  c: Ctx,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  vh: number,
+  biome: CaveBiomeConfig,
+) {
+  const pal = biome.palette;
+  const bottom = y + h;
+  for (const [at, share, wide] of [
+    [0.2, 0.55, 0.34],
+    [0.82, 0.45, 0.32],
+    [0.5, 1, 0.56],
+  ] as const) {
+    const cx = x + w * at;
+    const [top, half] = [bottom - (h * 0.6 + vh * share), (w * wide) / 2 + 3];
+    poly(c, shade(pal.rockShadow, -0.35), [
+      [cx - half - 2, bottom],
+      [cx - 3, top - 3],
+      [cx + 3, top - 3],
+      [cx + half + 2, bottom],
+    ]);
+    poly(c, pal.rock, [
+      [cx - half, bottom - 2],
+      [cx - 2, top],
+      [cx + 2, top],
+      [cx + half, bottom - 2],
+    ]);
+    poly(c, shade(pal.rock, 0.26), [
+      [cx - half + 2, bottom - 2],
+      [cx - 2, top + 2],
+      [cx, top + 2],
+      [cx - half * 0.3, bottom - 2],
+    ]);
+    for (let sy = top + 16; sy < bottom - 8; sy += 12) {
+      const reach = ((sy - top) / (bottom - top)) * half;
+      stroke(c, shade(pal.rock, -0.24), cx - reach * 0.6, sy, cx + reach * 0.8, sy + 3, 2);
+    }
+    oval(c, shade(pal.accent, 0.2), cx, top + 3, 3, 4);
+  }
+}
+
 function paintCrystalSpire(
   c: Ctx,
   x: number,
@@ -1789,6 +2030,7 @@ export function paintCaveChest(
   tier: CaveChest['tier'],
   unlocked: boolean,
   opened: boolean,
+  wrapped = false,
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = 76;
@@ -1854,6 +2096,19 @@ export function paintCaveChest(
       stroke(c, '#64748b', 15, 26, 61, 46, 3);
       stroke(c, '#cbd5e1', 15, 26, 61, 46, 1);
     }
+    if (wrapped) {
+      // A present in the days around Christmas: ribbon down both sides of the lock, and a bow on the lid.
+      for (const x of [23, 47]) {
+        rect(c, '#8f1420', x, 20, 6, 36);
+        rect(c, '#d92b3a', x + 1, 20, 4, 36);
+      }
+      oval(c, '#8f1420', 29, 15, 10, 6);
+      oval(c, '#8f1420', 47, 15, 10, 6);
+      oval(c, '#e5404e', 29, 15, 8, 4);
+      oval(c, '#e5404e', 47, 15, 8, 4);
+      rect(c, '#8f1420', 34, 11, 8, 9);
+      rect(c, '#ff7a85', 35, 12, 6, 7);
+    }
   }
 
   return canvas;
@@ -1911,5 +2166,167 @@ export function paintCaveShrine(accentHex: string, active: boolean): HTMLCanvasE
     [cx, cy + 5],
   ]);
 
+  return canvas;
+}
+
+/** What is carved over a door, on a field of nine by nine. */
+const DOOR_SIGNS: Record<CaveRoomKind, readonly string[]> = {
+  // A wheel of the old machines.
+  puzzle: [
+    '...xxx...',
+    '.x.xxx.x.',
+    '.xxxxxxx.',
+    'xxx...xxx',
+    'xxx...xxx',
+    'xxx...xxx',
+    '.xxxxxxx.',
+    '.x.xxx.x.',
+    '...xxx...',
+  ],
+  hunt: [
+    'x.......x',
+    '.x.....x.',
+    '..x...x..',
+    '...x.x...',
+    '....x....',
+    '...x.x...',
+    'xxx...xxx',
+    '.x.....x.',
+    'x.......x',
+  ],
+  elite: [
+    '....x....',
+    '...xxx...',
+    '...xxx...',
+    'xxxxxxxxx',
+    '.xxxxxxx.',
+    '..xxxxx..',
+    '..xxxxx..',
+    '.xxx.xxx.',
+    '.x.....x.',
+  ],
+  mine: [
+    '..xxxxx..',
+    '.x..x..x.',
+    'x...x...x',
+    '....x....',
+    '....x....',
+    '....x....',
+    '....x....',
+    '....x....',
+    '....x....',
+  ],
+  rest: [
+    '....x....',
+    '....x....',
+    '...xxx...',
+    '...xxx...',
+    '..xxxxx..',
+    '.xxxxxxx.',
+    '.xxxxxxx.',
+    '..xxxxx..',
+    '...xxx...',
+  ],
+  trader: [
+    '..xxxxx..',
+    '.xxxxxxx.',
+    '.xx...xx.',
+    '.xx.x.xx.',
+    '.xx.x.xx.',
+    '.xx.x.xx.',
+    '.xx...xx.',
+    '.xxxxxxx.',
+    '..xxxxx..',
+  ],
+  mystery: [
+    '..xxxxx..',
+    '.xx...xx.',
+    '......xx.',
+    '.....xx..',
+    '....xx...',
+    '....xx...',
+    '.........',
+    '....xx...',
+    '....xx...',
+  ],
+  boss: [
+    'x...x...x',
+    'xx.xxx.xx',
+    'xxxxxxxxx',
+    'xxxxxxxxx',
+    '.xxxxxxx.',
+    '.........',
+    '.xxxxxxx.',
+    '.xxxxxxx.',
+    '.........',
+  ],
+};
+
+/** A door out of a finished room: a stone arch, the way behind it lit in the colour of what waits there. */
+export function paintCaveDoor(kind: CaveRoomKind, color: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = 92;
+  canvas.height = 112;
+  const c = canvas.getContext('2d')!;
+  c.imageSmoothingEnabled = false;
+  const light = hexNumToCss(color);
+  oval(c, '#070b1466', 46, 103, 40, 8);
+  // The way in.
+  rect(c, '#05070d', 20, 42, 52, 60);
+  oval(c, '#05070d', 46, 42, 26, 22);
+  for (const [inset, alpha] of [
+    [0, '33'],
+    [6, '44'],
+    [12, '66'],
+  ] as const) {
+    rect(c, `${light}${alpha}`, 22 + inset, 46 + inset, 48 - inset * 2, 56 - inset);
+    oval(c, `${light}${alpha}`, 46, 46 + inset, 24 - inset, 18 - inset);
+  }
+  // Steps down.
+  rect(c, '#1a2232', 26, 96, 40, 6);
+  rect(c, '#334155', 26, 96, 40, 2);
+  // Two pillars and the stones over them.
+  for (const x of [8, 68]) {
+    rect(c, '#111827', x, 38, 16, 66);
+    rect(c, '#475569', x + 2, 40, 12, 62);
+    rect(c, '#64748b', x + 2, 40, 4, 62);
+    for (let y = 52; y < 100; y += 14) rect(c, '#1f2937', x + 2, y, 12, 2);
+    rect(c, '#111827', x - 2, 98, 20, 8);
+    rect(c, '#64748b', x, 99, 16, 3);
+  }
+  for (let i = 0; i <= 8; i++) {
+    const a = Math.PI * (1 - i / 8);
+    const [x, y] = [46 + Math.cos(a) * 31, 42 - Math.sin(a) * 26];
+    rect(c, '#111827', x - 8, y - 8, 16, 16);
+    rect(c, i % 2 ? '#556277' : '#64748b', x - 6, y - 6, 12, 12);
+    rect(c, '#8593a8', x - 6, y - 6, 12, 2);
+  }
+  // The sign, on a stone of its own.
+  rect(c, '#0b1120', 31, 2, 30, 28);
+  rect(c, '#1e293b', 33, 4, 26, 24);
+  for (const [y, row] of DOOR_SIGNS[kind].entries())
+    for (const [x, dot] of [...row].entries()) if (dot === 'x') rect(c, light, 37 + x * 2, 7 + y * 2, 2, 2);
+  return canvas;
+}
+
+/** The great gem that is guarded, on a ring of stones. `share` is what is left of it. */
+export function paintCaveCore(color: string, share: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = 96;
+  canvas.height = 116;
+  const c = canvas.getContext('2d')!;
+  c.imageSmoothingEnabled = false;
+  glow(c, 48, 58, color, 46, 0.32);
+  oval(c, '#070b1477', 48, 104, 38, 9);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    rock(c, 48 + Math.cos(a) * 28 - 7, 98 + Math.sin(a) * 7 - 6, 14, 11, '#475569', i + 3);
+  }
+  crystal(c, 32, 98, 15, color);
+  crystal(c, 64, 98, 17, color);
+  crystal(c, 48, 100, 34, color);
+  // It cracks as it is struck.
+  for (let i = 0; i < Math.round((1 - share) * 6); i++)
+    stroke(c, '#0b1120', 40 + ((i * 7) % 16), 34 + i * 9, 48 + ((i * 11) % 14), 46 + i * 9, 2);
   return canvas;
 }

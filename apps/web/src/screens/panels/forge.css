@@ -1,0 +1,482 @@
+.smith {
+  min-height: 100%;
+}
+.forge {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.forge-shelf {
+  display: grid;
+  gap: 8px;
+}
+.forge-shelf .sdv-tab {
+  flex: 1;
+  justify-content: center;
+}
+.forge-kind {
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1.5px solid #9f703a;
+  border-radius: 7px;
+  background: #fffaf0;
+  color: #361d10;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.forge-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.forge-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #361d10;
+  text-align: left;
+  cursor: pointer;
+}
+.forge-item:hover {
+  background: #fbe7bd;
+}
+.forge-item[aria-pressed='true'] {
+  border-color: #8a5128;
+  background: #fff8e6;
+}
+.forge-item-name {
+  display: grid;
+  min-width: 0;
+}
+.forge-item-name strong {
+  font-size: 13px;
+  line-height: 1.25;
+}
+.forge-item-name small {
+  font-size: 11.5px;
+  color: #6b4a30;
+}
+
+.forge-bench {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 2px solid #cfa871;
+  border-radius: 12px;
+  background: #fffaf0;
+  color: #361d10;
+}
+.forge-bench > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.forge-bench > header > div {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.forge-bench h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+.forge-bench > header p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: #6b4a30;
+}
+.forge-held {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #1f6b3f;
+}
+.forge-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+  margin: 0;
+}
+.forge-facts .is-wide {
+  grid-column: 1 / -1;
+}
+.forge-facts dt {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #7a4b22;
+}
+.forge-facts dd {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.forge-facts > div:not(.is-wide) dd {
+  font-size: 18px;
+  font-weight: 900;
+}
+.forge-facts em {
+  margin-left: 6px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+.forge-facts em.is-up {
+  color: #1f6b3f;
+}
+.forge-facts em.is-down {
+  color: #a4281c;
+}
+.forge-traits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 16px;
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #fbe7bd;
+  list-style: none;
+  font-size: 12.5px;
+}
+.forge-traits li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 8px;
+}
+.forge-traits small {
+  grid-column: 1 / -1;
+  font-size: 11.5px;
+  color: #6b4a30;
+}
+.forge-stars {
+  display: inline-flex;
+  gap: 3px;
+}
+.forge-stars i {
+  width: 13px;
+  height: 7px;
+  border-radius: 3px;
+  background: #dcbd87;
+}
+.forge-stars i.is-lit {
+  background: #b45309;
+}
+.forge-manual h4 {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.forge-manual h4 span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.forge-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.forge-kinds button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 2px solid var(--kind);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--kind) 16%, #fffaf0);
+  color: #361d10;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.forge-kinds button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--kind) 60%, #fffaf0);
+  box-shadow: 0 0 0 2px #3c1e0c;
+}
+.forge-kinds small {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: #6b4a30;
+}
+.forge-hint {
+  display: flex;
+  gap: 7px;
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: #f6e3b9;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.forge-hint svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.forge-temper {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 2px solid #ecd5a9;
+}
+.forge-temper h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+}
+.forge-temper p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+/* Five steps, what the weapon does at each of them under it. */
+.forge-temper ol {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.forge-temper ol li {
+  display: grid;
+  justify-items: center;
+  padding: 5px 2px;
+  border: 2px solid #dcc79c;
+  border-radius: 8px;
+  background: #f7ecd2;
+  color: #7a6650;
+}
+.forge-temper ol b {
+  font-size: 13px;
+}
+.forge-temper ol span {
+  font-size: 12px;
+}
+.forge-temper ol .is-done {
+  border-color: #2e7d52;
+  background: #dcf3e3;
+  color: #14532d;
+}
+.forge-temper ol .is-next {
+  border-color: #c27803;
+  background: #ffeab0;
+  color: #5a3205;
+}
+.forge-needs {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.forge-needs li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 13px;
+}
+.forge-needs .cave-ore-gem {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.forge-needs small {
+  margin-left: 6px;
+  font-size: 12px;
+  color: #6b4a30;
+}
+.forge-needs b {
+  color: #a4281c;
+}
+.forge-needs .is-enough b {
+  color: #1f6b3f;
+}
+.forge-needs i {
+  grid-column: 2 / -1;
+  height: 6px;
+  border-radius: 3px;
+  background: #e8d6af;
+  overflow: hidden;
+}
+.forge-needs u {
+  display: block;
+  height: 100%;
+  background: #d97706;
+  transform: scaleX(var(--share));
+  transform-origin: left;
+}
+.forge-needs .is-enough u {
+  background: #2e9d63;
+}
+/* What to do next always stays in sight, however long the list above. */
+.forge-act {
+  position: sticky;
+  bottom: -9px;
+  margin: 0 -12px -12px;
+  padding: 9px 12px 12px;
+  border-radius: 0 0 10px 10px;
+  background: #fbecc8;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.forge-act span {
+  flex: 1 1 140px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #a4281c;
+}
+
+.smith-potions {
+  display: flex;
+  gap: 16px;
+  padding: 18px;
+  border: 2px solid #cfa871;
+  border-radius: 12px;
+  background: #fffaf0;
+  color: #361d10;
+}
+.smith-potions h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+}
+.smith-potions p {
+  margin: 4px 0 10px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.smith-potions kbd {
+  padding: 1px 7px;
+  border: 1.5px solid #9f703a;
+  border-radius: 5px;
+  background: #f6e3b9;
+  font-weight: 800;
+}
+.smith-potions ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+  color: #cdb78f;
+}
+.smith-potions .is-full {
+  color: #be123c;
+}
+.smith-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.smith-ores {
+  display: grid;
+  gap: 10px;
+  color: #361d10;
+}
+.smith-ores ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.smith-ores li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto 92px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 11px;
+  border: 2px solid #cfa871;
+  border-radius: 10px;
+  background: #fffaf0;
+  font-size: 14px;
+}
+.smith-ores li > b {
+  text-align: right;
+}
+.smith-ores li.is-none {
+  color: #87705a;
+  background: #f7ecd2;
+}
+.smith-ores p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Where to from the lift. */
+.cave-lift-bag {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #f4ead6;
+}
+.cave-lift-bag h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #5c5270;
+}
+.cave-offer-card.cave-lift-card {
+  gap: 8px;
+  border-width: 2.5px;
+}
+.cave-lift-card > svg {
+  color: var(--offer-color);
+}
+.cave-lift-card .cave-offer-card-top b {
+  padding: 2px 10px;
+  border-radius: 99px;
+  background: var(--offer-color);
+  color: #fff;
+  font-size: 12px;
+}
+.cave-lift-card strong {
+  font-size: 17px;
+}
+.cave-offer-card.cave-lift-card > span:not(.cave-offer-card-top) {
+  flex: none;
+  font-size: 13.5px;
+  color: #3f3553;
+}
+.cave-offer-grid.is-single {
+  grid-template-columns: minmax(0, 340px);
+  justify-content: center;
+}
+
+@media (max-width: 860px) {
+  .forge {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .forge-list {
+    display: flex;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .forge-list li {
+    flex: 0 0 148px;
+  }
+  .smith-potions {
+    flex-direction: column;
+  }
+}

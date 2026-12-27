@@ -6,6 +6,7 @@ import {
   PERSON_WEAR,
   PLAIN_FACE,
   SWORD_ACTS,
+  type SwordAct,
   SWORD_GUARDS,
   SWORD_STYLES,
 } from '@cozy/game-data';
@@ -13,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   ANIME_CLIPS,
+  ANIME_YAW,
   bothHands,
   clipFor,
   flipForOldVrm,
@@ -25,6 +27,7 @@ import {
   type MotionClip,
 } from './anime3d';
 import blows from './blows.json';
+import { holdAccessory } from './handheld';
 import { CLIP_SHEETS } from './person-sheet';
 
 const read = (name: string) =>
@@ -37,11 +40,18 @@ interface Node {
 const vrm = (id: string) => {
   const file = read(`${id}.vrm`);
   const json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()) as {
-    asset: { extras?: { hides?: [number, number][]; skull?: number[][]; spots?: FaceSpots } };
-    accessors: { count: number }[];
-    materials: { name: string }[];
+    asset: {
+      extras?: {
+        hides?: [number, number][];
+        underlay?: [number, number][];
+        skull?: number[][];
+        spots?: FaceSpots;
+      };
+    };
+    accessors: { count: number; min?: number[]; max?: number[] }[];
+    materials: { name: string; alphaMode?: string }[];
     nodes: Node[];
-    meshes: { primitives: { material: number; indices: number }[] }[];
+    meshes: { primitives: { material: number; indices: number; attributes: { TEXCOORD_0: number } }[] }[];
     extensions: { VRM: { meta: { licenseName: string; commercialUssageName: string } } };
   };
   const pieces = json.nodes.flatMap((n) => (n.mesh === undefined ? [] : json.meshes[n.mesh]!.primitives));
@@ -75,6 +85,7 @@ describe('anime layers', () => {
     for (const h of PERSON_HAIR) {
       expect(new Set(vrm(`toc-${h.id}`).names.map((n) => /HAIR/.test(n))), h.id).toEqual(new Set([true]));
       expect(vrm(`toc-${h.id}`).json.asset.extras!.skull, h.id).toHaveLength(2);
+      expect(read(`anh/toc-${h.id}.webp`).subarray(8, 12).toString(), h.id).toBe('WEBP');
     }
   });
 
@@ -87,6 +98,19 @@ describe('anime layers', () => {
     const triangles = body.json.accessors[body.pieces[0]!.indices]!.count / 3;
     for (const [start, count] of wear.json.asset.extras!.hides!)
       expect(start + count).toBeLessThanOrEqual(triangles);
+  });
+
+  it('keeps the swim hems on one texture without repeating the straps below the shorts', () => {
+    for (const build of builds)
+      for (const garment of ['bikini', 'bo-boi', 'bo-gym']) {
+        const { json, pieces } = vrm('do-' + garment + '@' + build);
+        for (const piece of pieces) {
+          const uv = json.accessors[piece.attributes.TEXCOORD_0]!;
+          expect(Math.min(...uv.min!)).toBeGreaterThan(0);
+          expect(Math.max(...uv.max!)).toBeLessThan(1);
+          expect(json.materials[piece.material]!.alphaMode).toEqual('MASK');
+        }
+      }
   });
 
   it('ships every motion for both builds', () => {
@@ -121,7 +145,7 @@ describe('anime layers', () => {
   it('never winds a body up at the waist: the hips come along', () => {
     const motions = JSON.parse(read('motion.json').toString()) as Record<string, MotionClip>;
     const turn = new THREE.Quaternion();
-    for (const act of SWORD_ACTS) {
+    for (const act of SWORD_ACTS.flatMap((a) => builds.map((b) => (motions[a] ? a : `${a}@${b}`)))) {
       const { bones, frames } = motions[act]!;
       for (let i = 0; i < frames; i++) {
         const waist = new THREE.Quaternion();
@@ -143,16 +167,76 @@ describe('anime layers', () => {
       const i = turns.length > 4 ? 4 * Math.round((t / m.seconds) * (m.frames - 1)) : 0;
       return turns.slice(i, i + 4).map((v) => v / 1e4);
     };
-    for (const act of SWORD_ACTS) expect(motions[act]!.seconds, act).toBe(blows[act].seconds);
-    for (const { chain, guard } of Object.values(SWORD_STYLES)) {
+    for (const act of SWORD_ACTS)
+      for (const build of builds) expect(clipFor(motions, act, build).seconds, act).toBe(blows[act].seconds);
+    for (const { chain: acts, guard } of Object.values(SWORD_STYLES)) {
       if (guard === 'gtre') continue;
-      for (const [i, act] of chain.slice(1).entries())
-        for (const bone of ['hips', 'chest', 'rightUpperArm', 'leftUpperArm', 'rightHand', 'leftUpperLeg']) {
-          const before = turnAt(motions[chain[i]!]!, bone, blows[chain[i]!].link);
-          const after = turnAt(motions[act]!, bone, 0);
-          const same = Math.abs(before.reduce((sum, v, k) => sum + v * after[k]!, 0));
-          expect(same, `${chain[i]} > ${act}: ${bone}`).toBeGreaterThan(0.985);
-        }
+      const chain = acts as readonly SwordAct[];
+      for (const build of builds)
+        for (const [i, act] of chain.slice(1).entries())
+          for (const bone of [
+            'hips',
+            'chest',
+            'rightUpperArm',
+            'leftUpperArm',
+            'rightHand',
+            'leftUpperLeg',
+          ]) {
+            const before = turnAt(clipFor(motions, chain[i]!, build), bone, blows[chain[i]!].link);
+            const after = turnAt(clipFor(motions, act, build), bone, 0);
+            const same = Math.abs(before.reduce((sum, v, k) => sum + v * after[k]!, 0));
+            expect(same, `${chain[i]} > ${act}@${build}: ${bone}`).toBeGreaterThan(0.985);
+          }
+    }
+  });
+});
+
+describe('wardrobe grips', () => {
+  it.each(builds)('wraps the fingers around an upright cup in every facing (%s)', (build) => {
+    const { nodes } = vrm('than-' + build).json;
+    const root = new THREE.Group();
+    const bones: Record<string, THREE.Object3D> = {};
+    const add = (name: string, part: string, parent: THREE.Object3D) => {
+      const bone = new THREE.Object3D();
+      bone.position.fromArray(nodes.find((n) => n.name === 'J_Bip_L_' + part)!.translation!);
+      parent.add(bone);
+      bones['left' + name] = bone;
+      return bone;
+    };
+    const shoulder = add('Shoulder', 'Shoulder', root);
+    const arm = add('UpperArm', 'UpperArm', shoulder);
+    const hand = add('Hand', 'Hand', add('LowerArm', 'LowerArm', arm));
+    for (const finger of ['Index', 'Middle', 'Ring', 'Little', 'Thumb']) {
+      let parent = hand;
+      const joints =
+        finger === 'Thumb' ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal'];
+      joints.forEach((joint, i) => (parent = add(finger + joint, finger + (i + 1), parent)));
+    }
+    const cup = new THREE.Group();
+    hand.add(cup);
+    const humanoid = { getRawBoneNode: (name: string) => bones[name] };
+    const hold = holdAccessory({ humanoid } as never, build, root, cup, 'cup');
+    const point = new THREE.Vector3();
+    for (const yaw of ANIME_YAW) {
+      root.rotation.y = yaw;
+      shoulder.rotation.set(0.12, -0.31, 0.17);
+      hold('walk');
+      expect(cup.visible).toBe(true);
+      expect(
+        cup.localToWorld(point.set(0, 1, 0)).sub(cup.getWorldPosition(new THREE.Vector3())).y,
+      ).toBeCloseTo(1, 4);
+      // The last knuckles sit just outside the 47 mm radius, with the thumb on the opposite side.
+      for (const finger of ['Index', 'Middle', 'Ring', 'Little']) {
+        cup.worldToLocal(bones['left' + finger + 'Distal']!.getWorldPosition(point));
+        expect(Math.hypot(point.x, point.z)).toBeCloseTo(0.055, 2);
+        expect(point.z).toBeGreaterThan(0.035);
+      }
+      cup.worldToLocal(bones.leftThumbDistal!.getWorldPosition(point));
+      expect(point.z).toBeLessThan(-0.03);
+      arm.quaternion.identity();
+      hold('fists');
+      expect(cup.visible).toBe(false);
+      expect(arm.quaternion.w).toBe(1);
     }
   });
 });
@@ -210,6 +294,33 @@ describe('holding with both hands', () => {
 });
 
 describe('dressing', () => {
+  it('uses body triangle numbers, not local indices, to cut socks inside shoes', () => {
+    expect(
+      uncovered(
+        [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        [
+          [0, 1],
+          [41, 4],
+        ],
+        [
+          [40, 2],
+          [63, 1],
+        ],
+      ),
+    ).toEqual([1, 2, 3, 7, 8, 9]);
+    for (const b of builds) {
+      const shoe = vrm('do-giay-san-dau@' + b);
+      for (const w of PERSON_WEAR.filter((w) => w.slots.includes('socks'))) {
+        const sock = vrm('do-' + w.id + '@' + b);
+        const runs = sock.json.asset.extras!.underlay!;
+        const count = sock.json.accessors[sock.pieces[0]!.indices]!.count;
+        expect(runs.reduce((n, [, length]) => n + length * 3, 0)).toBe(count);
+        const outside = uncovered(new Uint16Array(count), shoe.json.asset.extras!.hides!, runs);
+        expect(outside.length).toBeGreaterThan(0);
+        expect(outside.length).toBeLessThan(count);
+      }
+    }
+  });
   it('leaves out only the skin that clothes cover', () => {
     expect(uncovered([0, 1, 2, 3, 4, 5, 6, 7, 8], [[1, 1]])).toEqual([0, 1, 2, 6, 7, 8]);
   });

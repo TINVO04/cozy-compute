@@ -303,12 +303,12 @@ export const TOWN_PROPS: { kind: TownPropKind; x: number; y: number }[] = [
   { kind: 'planter', x: 36, y: 10 },
   { kind: 'planter', x: 38, y: 10 },
   { kind: 'planter', x: 44, y: 10 },
-  { kind: 'sign', x: 35, y: 18 },
+  { kind: 'sign', x: 34.875, y: 18 },
   ...TOWN_LAMPS.map((p) => ({ kind: 'lamp' as const, ...p })),
 ];
 
-/** The public restroom south-east of the plaza: a small house whose front stands on `y + h`. */
-export const TOWN_RESTROOM_HOUSE: Rect = { x: 808, y: 616, w: 148, h: 36 };
+/** The public restroom before the wooden house, beside the martial hall; its front stands on `y + h`. */
+export const TOWN_RESTROOM_HOUSE: Rect = { x: 1162, y: 540, w: 148, h: 36 };
 
 export const BLOCKERS: Rect[] = [
   TOWN_RESTROOM_HOUSE,
@@ -1710,6 +1710,7 @@ export function getTownReturnSpawn(from?: string): { x: number; y: number } {
     case 'martial':
       return { x: 1398, y: 618 };
     case 'cave':
+    case 'guardian':
       return { x: 45.5 * TILE, y: 11 * TILE };
     case 'farm':
     case 'farm_gate':

@@ -75,7 +75,8 @@ describe('Vehicle Loader — Adversarial Memory, Cache & Invariant Tests (Tier 5
   describe('Path Resolution & Security Sanitization', () => {
     it('resolves canonical IDs, aliases, and directory slugs to canonical paths', () => {
       expect(resolveVehicleAssetPath('car_lamborghini')).toBe('cars/lamborghini-aventador');
-      expect(resolveVehicleAssetPath('car_sunset')).toBe('cars/lamborghini-aventador');
+      expect(resolveVehicleAssetPath('car_sunset')).toBe('cars/lamborghini-huracan');
+      expect(resolveVehicleAssetPath('car_mercedes')).toBe('cars/mercedes-amg-gt');
       expect(resolveVehicleAssetPath('cars/lamborghini-aventador')).toBe('cars/lamborghini-aventador');
       expect(resolveVehicleAssetPath('lamborghini-aventador')).toBe('cars/lamborghini-aventador');
 
@@ -127,7 +128,7 @@ describe('Vehicle Loader — Adversarial Memory, Cache & Invariant Tests (Tier 5
       expect(mockCreatedImages.length).toBe(1);
 
       const created = mockCreatedImages[0]!;
-      expect(created.src).toBe('/vehicles/cars/lamborghini-aventador/spritesheet.png');
+      expect(created.src).toBe('/vehicles/cars/lamborghini-aventador/detail.png');
       expect(created.crossOrigin).toBe('anonymous');
 
       // Trigger image onload
@@ -148,15 +149,19 @@ describe('Vehicle Loader — Adversarial Memory, Cache & Invariant Tests (Tier 5
       await loadPromise;
 
       // Accessing via canonical ID, category path, or directory slug now returns cached image synchronously
-      const viaCanonical = await loadVehicleSpritesheet('car_lamborghini');
-      const viaPath = await loadVehicleSpritesheet('cars/lamborghini-aventador');
-      const viaSlug = await loadVehicleSpritesheet('lamborghini-aventador');
+      const viaCanonical = await loadVehicleSpritesheet('car_sunset');
+      const viaPath = await loadVehicleSpritesheet('cars/lamborghini-huracan');
+      const viaSlug = await loadVehicleSpritesheet('lamborghini-huracan');
 
       expect(viaCanonical).toBe(mockCreatedImages[0]);
       expect(viaPath).toBe(mockCreatedImages[0]);
       expect(viaSlug).toBe(mockCreatedImages[0]);
       // Zero additional Image instances created
       expect(mockCreatedImages.length).toBe(1);
+      const other = loadVehicleSpritesheet('car_lamborghini');
+      expect(mockCreatedImages.length).toBe(2);
+      mockCreatedImages[1]?.onload?.();
+      expect(await other).not.toBe(viaCanonical);
     });
 
     it('cleans up in-flight promise on image error and allows subsequent retries', async () => {

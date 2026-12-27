@@ -10,8 +10,12 @@ mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage();
 await page.goto(`${process.argv[2] ?? 'http://127.0.0.1:5173'}/anime3d/motion.json`);
-const photos = await page.evaluate(async () => {
-  const THREE = await import('/@id/three');
+/** Those asked for by name, or none for every one. */
+const only = process.argv.slice(3);
+const photos = await page.evaluate(async (only) => {
+  // The very copy the page uses: asked for by its plain name, a server that has run for long says it is out of date.
+  const uses = await (await fetch('/src/art/arms.ts')).text();
+  const THREE = await import(uses.match(/from "([^"]*three[^"]*)"/)[1]);
   const { Sword, Rod } = await import('/src/art/person-props.ts');
   const { adornPlace, buildAdorn, isAdorn } = await import('/src/art/adorn.ts');
   const { animeLights } = await import('/src/art/anime3d.ts');
@@ -37,6 +41,7 @@ const photos = await page.evaluate(async () => {
   };
   /** Fills the picture with the thing, with a dark line round it. */
   const shoot = (name, thing) => {
+    if (only.length && !only.includes(name)) return;
     const scene = new THREE.Scene();
     scene.add(animeLights(), thing);
     const box = new THREE.Box3();
@@ -121,8 +126,11 @@ const photos = await page.evaluate(async () => {
       neck: [0.45, -0.35],
       behind: [0.1, Math.PI - 0.5],
       waist: [0.2, Math.PI - 0.9],
+      wrist: [0.4, -0.35],
+      off: [0.2, -0.3],
     }[place];
     thing.rotation.set(tilt, turn, 0);
+    if (id === 'waist_belt_bag') thing.rotation.set(0.38, -0.62, 0);
     // One earring says enough, and a clip is looked at from the side it is worn on.
     if (slot === 'ears')
       thing.children.slice(0, thing.children.length / 2).forEach((o) => (o.visible = false));
@@ -232,8 +240,8 @@ const photos = await page.evaluate(async () => {
     photos.snowfall = c.toDataURL('image/webp', 0.92);
   }
   return photos;
-});
-for (const [name, url] of Object.entries(photos))
-  writeFileSync(`${out}${name}.webp`, Buffer.from(url.split(',')[1], 'base64'));
-console.log(Object.keys(photos).length, 'photos in', out);
+}, only);
+const kept = Object.entries(photos).filter(([key]) => !only.length || only.includes(key));
+for (const [name, url] of kept) writeFileSync(`${out}${name}.webp`, Buffer.from(url.split(',')[1], 'base64'));
+console.log(kept.length, 'photos in', out);
 await browser.close();

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pole, solid } from './blades';
+import type { HandPose } from './handheld';
 import { buildWearable, wearablePlace } from './wearables';
 
 /**
@@ -56,6 +57,29 @@ const lighter = (color: string, by: number) =>
 const GOLD = '#f2c14e';
 
 const HATS: Record<string, Make> = {
+  bucket: (c) => {
+    const cloth = solid(c);
+    return [
+      put(new THREE.Mesh(new THREE.CylinderGeometry(0.89, 1.08, 0.83, 32), cloth), 0, 0.56),
+      put(new THREE.Mesh(new THREE.CylinderGeometry(1.07, 1.39, 0.31, 32), cloth), 0, 0.08),
+      band(1.07, 0.14, 0.22, solid('#38584a')),
+      put(ring(1.38, 0.034, solid('#fff1db')), 0, -0.073),
+      put(box(0.35, 0.16, 0.06, solid('#fff8ee')), 0, 0.29, 1.06),
+    ];
+  },
+  hardhat: (c) => {
+    const shell = solid(c);
+    const ridge = dome(1, solid(lighter(c, 0.28)));
+    ridge.scale.set(0.19, 1.17, 1.1);
+    const brim = put(
+      new THREE.Mesh(new THREE.CylinderGeometry(1.17, 1.23, 0.113, 32), shell),
+      0,
+      0.058,
+      0.22,
+    );
+    brim.scale.z = 1.13;
+    return [dome(1.1, shell), ridge, brim, band(1.113, 0.092, 0.125, solid('#ffea96'))];
+  },
   beanie: (c) => [
     dome(1.1, solid(c)),
     put(ring(1.06, 0.15, solid(lighter(c, 0.3))), 0, 0.08),
@@ -275,6 +299,21 @@ const HATS: Record<string, Make> = {
       put(ball(0.13, solid(GOLD, 0.3)), -0.82, 0.62, 0.24),
     ];
   },
+  butterfly: (c) => {
+    const clip = put(new THREE.Group(), 0.76, 0.52, 0.62);
+    clip.rotation.set(-0.23, 0.81, -0.26);
+    for (const s of [-1, 1]) {
+      const wing = put(ball(0.22, solid(c), [0.76, 1.22, 0.28]), s * 0.185, 0.108);
+      wing.rotation.z = -0.72 * s;
+      clip.add(
+        wing,
+        put(ball(0.135, solid(lighter(c, 0.35)), [1, 1, 0.4]), s * 0.145, -0.133),
+        put(ball(0.049, solid('#fffaf5')), s * 0.252, 0.181, 0.051),
+      );
+    }
+    clip.add(ball(0.064, solid(GOLD), [1, 2.55, 1]));
+    return [clip];
+  },
   hair_bow: (c) => {
     const silk = solid(c, 0.08);
     const g = put(new THREE.Group(), -0.66, 0.82, 0.42);
@@ -335,6 +374,41 @@ const EYE = 0.0427;
 /** The lobe of the left ear, a little outside the hair that falls over it. */
 const EAR = { x: 0.082, y: -0.043, z: -0.04 } as const;
 const FACES: Record<string, Make> = {
+  aviator: (c) => {
+    const gold = solid(GOLD, 0.2);
+    return [
+      ...[-1, 1].flatMap((s) => [
+        put(ball(0.036, gold, [1, 0.86, 0.18]), s * EYE, -0.004, 0.025),
+        put(ball(0.033, solid(c), [1, 0.86, 0.2]), s * EYE, -0.004, 0.028),
+        put(ball(0.007, solid('#badbea'), [1.7, 0.54, 0.24]), s * EYE - 0.01, 0.007, 0.034),
+        put(box(0.004, 0.005, 0.11, gold), s * 0.076, 0.005, -0.028),
+      ]),
+      put(box(0.056, 0.004, 0.005, gold), 0, 0.018, 0.026),
+      put(box(0.026, 0.004, 0.005, gold), 0, 0.004, 0.026),
+    ];
+  },
+  visor: (c) => {
+    const frame = solid('#212036');
+    return [
+      put(box(0.17, 0.012, 0.022, frame), 0, 0.023, 0.023),
+      put(ball(0.087, solid(c), [1, 0.34, 0.19]), 0, -0.002, 0.025),
+      ...[-1, 1].flatMap((s) => [
+        put(box(0.008, 0.014, 0.11, frame), s * 0.08, 0.02, -0.027),
+        put(box(0.033, 0.005, 0.006, solid('#ffdbcb')), s * 0.046, 0.009, 0.038),
+      ]),
+    ];
+  },
+  star_drop: (c) =>
+    [-1, 1].map((s) => {
+      const jewel = put(new THREE.Group(), s * EAR.x, EAR.y, EAR.z);
+      jewel.add(
+        ball(0.008, solid('#fff5eb')),
+        put(box(0.003, 0.026, 0.003, solid(GOLD)), 0, -0.015),
+        put(star(0.019, solid(c, 0.26)), 0, -0.04),
+      );
+      jewel.rotation.y = s * 0.55;
+      return jewel;
+    }),
   glasses: (c) => {
     const wire = solid(c);
     return [-1, 1].flatMap((side) => [
@@ -532,6 +606,8 @@ Object.assign(FACES, {
 
 /** Hats the hair goes into. The others sit on top of it. */
 const COVERS = new Set([
+  'bucket',
+  'hardhat',
   'beanie',
   'cap',
   'chef',
@@ -544,22 +620,287 @@ const COVERS = new Set([
   'elf',
 ]);
 
-const PINNED = new Set(['hair_bow', 'frangipani', 'hair_clips', 'holly', 'starlight_pin']);
-export type AdornPlace = 'hat' | 'hair' | 'face' | 'neck' | 'behind' | 'waist';
+const PINNED = new Set(['hair_bow', 'frangipani', 'hair_clips', 'holly', 'starlight_pin', 'butterfly']);
+const EXTRAS = {
+  beads: 'wrist',
+  cuff: 'wrist',
+  camera: 'off',
+  rose: 'off',
+  drink: 'off',
+  lantern: 'off',
+  courier: 'behind',
+  belt_bag: 'waist',
+  watch: 'wrist',
+  handbag: 'off',
+  suitcase: 'off',
+  candy_cane: 'off',
+  easter_egg: 'off',
+  party_star: 'off',
+  pool_ball: 'off',
+  pool_ring: 'waist',
+  duck_float: 'waist',
+  skis: 'behind',
+  snowboard: 'behind',
+  ski_goggles: 'face',
+} as const;
+type Extra = keyof typeof EXTRAS;
+const HOLDS = {
+  camera: 'handle',
+  rose: 'stem',
+  drink: 'cup',
+  lantern: 'handle',
+  handbag: 'handle',
+  suitcase: 'handle',
+  candy_cane: 'stem',
+  easter_egg: 'stem',
+  party_star: 'stem',
+  pool_ball: 'ball',
+} satisfies Record<{ [K in Extra]: (typeof EXTRAS)[K] extends 'off' ? K : never }[Extra], HandPose>;
+
+function studioProp(kind: Extra, color: string) {
+  const g = new THREE.Group();
+  const paint = solid(color),
+    ink = solid('#252448'),
+    milk = solid('#fffaec'),
+    gold = solid('#ffbf54');
+  const loop = (r: number, w: number, m: THREE.Material) =>
+    new THREE.Mesh(new THREE.TorusGeometry(r, w, 10, 40), m);
+  const sides = [-1, 1];
+  if (kind in HOLDS) g.userData.handheld = HOLDS[kind as keyof typeof HOLDS];
+  switch (kind) {
+    case 'beads':
+      for (let i = 0; i < 14; i++) {
+        const a = (i * Math.PI) / 7;
+        g.add(put(ball(0.0087, i % 3 ? paint : milk), 0, 0.037 * Math.cos(a), 0.037 * Math.sin(a)));
+      }
+      break;
+    case 'cuff': {
+      const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.033, 24), paint);
+      strap.rotation.z = Math.PI / 2;
+      g.add(strap);
+      for (const s of sides) {
+        const rim = put(loop(0.04, 0.003, gold), s * 0.016);
+        rim.rotation.y = Math.PI / 2;
+        const gem = put(box(0.016, 0.008, 0.016, ink), 0, s * 0.041);
+        gem.rotation.y = Math.PI / 4;
+        g.add(rim, gem);
+      }
+      break;
+    }
+    case 'camera':
+      g.add(
+        put(loop(0.049, 0.005, ink), 0, -0.045),
+        put(box(0.18, 0.105, 0.066, paint), 0, -0.133),
+        put(box(0.18, 0.026, 0.071, milk), 0, -0.095),
+        put(box(0.048, 0.023, 0.04, ink), 0, -0.073),
+        put(ball(0.012, solid('#e34544')), 0.065, -0.08),
+        put(loop(0.037, 0.009, ink), 0, -0.14, 0.052),
+        put(ball(0.035, solid('#397fb0'), [1, 1, 0.45]), 0, -0.14, 0.049),
+        put(ball(0.01, milk), -0.011, -0.128, 0.06),
+      );
+      break;
+    case 'rose': {
+      const leaf = solid('#31805c');
+      g.add(pole(0.005, 0.005, 0.34, -0.12, leaf, 8), put(ball(0.043, paint, [1, 1.4, 1]), 0, 0.252));
+      for (const s of sides) {
+        const blade = put(ball(0.026, leaf, [0.66, 1.92, 0.41]), s * 0.028, 0.12 + s * 0.035);
+        blade.rotation.z = -s * 0.69;
+        g.add(blade);
+      }
+      g.add(
+        ...around(6, 0.032, 0.245, (i) => {
+          const petal = ball(0.029, solid(lighter(color, i % 2 ? 0.16 : 0.05)), [1, 1.7, 0.55]);
+          petal.rotation.x = 0.42;
+          return petal;
+        }),
+      );
+      break;
+    }
+    case 'drink': {
+      const tea = solid('#643c3c');
+      g.add(
+        pole(0.041, 0.052, 0.155, -0.081, paint, 20),
+        pole(0.056, 0.054, 0.016, 0.072, milk, 20),
+        pole(0.009, 0.009, 0.11, 0.075, ink, 10),
+      );
+      for (const y of [-0.062, -0.043]) g.add(...around(10, 0.042, y, () => ball(0.01, tea)));
+      break;
+    }
+    case 'lantern':
+      g.add(
+        put(loop(0.062, 0.005, gold), 0, -0.058),
+        put(ball(0.106, paint, [1, 0.92, 1]), 0, -0.201),
+        pole(0.058, 0.058, 0.019, -0.119, gold, 20),
+        pole(0.058, 0.058, 0.019, -0.302, gold, 20),
+        pole(0.014, 0.02, 0.082, -0.385, paint, 12),
+      );
+      for (let i = 0; i < 5; i++) {
+        const seam = put(loop(0.106, 0.003, gold), 0, -0.201);
+        seam.rotation.y = (i * Math.PI) / 5;
+        seam.scale.y = 0.92;
+        g.add(seam);
+      }
+      break;
+    case 'courier':
+      g.userData.deep = 0.265;
+      g.add(
+        put(box(0.328, 0.33, 0.247, paint), 0, -0.16, -0.222),
+        put(box(0.35, 0.065, 0.266, ink), 0, -0.026, -0.222),
+        put(box(0.337, 0.03, 0.254, milk), 0, -0.256, -0.222),
+        put(box(0.167, 0.093, 0.012, milk), 0, -0.15, -0.35),
+        put(box(0.09, 0.014, 0.014, paint), 0, -0.15, -0.354),
+      );
+      break;
+    case 'belt_bag': {
+      const belt = put(ring(0.142, 0.014, ink), 0, 0.037);
+      belt.scale.x = 1.12;
+      g.add(
+        belt,
+        put(ball(0.098, paint, [1.15, 0.58, 0.61]), 0.056, 0.03, 0.134),
+        put(box(0.148, 0.008, 0.01, solid('#ff8a42')), 0.055, 0.046, 0.185),
+        put(box(0.013, 0.028, 0.013, gold), 0.088, 0.034, 0.193),
+      );
+      break;
+    }
+    case 'watch': {
+      const strap = ring(0.032, 0.008, ink);
+      strap.rotation.x = 0;
+      strap.rotation.y = Math.PI / 2;
+      g.add(
+        strap,
+        put(ball(0.026, paint, [1, 0.44, 1]), 0, 0.034),
+        put(ball(0.021, ink, [1, 0.28, 1]), 0, 0.042),
+        put(box(0.004, 0.002, 0.016, milk), 0, 0.048, 0.006),
+        put(box(0.013, 0.002, 0.004, gold), 0.005, 0.048, 0),
+      );
+      break;
+    }
+    case 'handbag':
+    case 'suitcase': {
+      const travel = kind === 'suitcase';
+      g.add(
+        put(loop(0.056, 0.009, ink), 0, -0.048),
+        put(box(0.235, travel ? 0.29 : 0.154, 0.107, paint), 0, travel ? -0.21 : -0.15),
+      );
+      if (travel) {
+        for (const x of sides) g.add(put(ball(0.022, ink), x * 0.082, -0.36));
+        for (let i = -2; i <= 2; i++) g.add(put(box(0.009, 0.216, 0.125, ink), i * 0.042, -0.207));
+        g.add(put(box(0.06, 0.078, 0.02, gold), 0.068, -0.106, 0.069));
+      } else
+        g.add(put(box(0.245, 0.062, 0.118, ink), 0, -0.105), put(box(0.046, 0.033, 0.13, gold), 0, -0.134));
+      break;
+    }
+    case 'candy_cane': {
+      for (let i = 0; i < 16; i++)
+        g.add(
+          put(
+            new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.026, 12), i % 2 ? milk : paint),
+            0,
+            i * 0.025 - 0.122,
+          ),
+        );
+      for (let i = 0; i < 8; i++) {
+        const arc = new THREE.Mesh(
+          new THREE.TorusGeometry(0.066, 0.017, 10, 6, Math.PI / 8 + 0.01),
+          i % 2 ? milk : paint,
+        );
+        arc.rotation.z = (i * Math.PI) / 8;
+        g.add(put(arc, -0.066, 0.265));
+      }
+      break;
+    }
+    case 'party_star':
+    case 'easter_egg': {
+      g.add(put(box(0.016, 0.29, 0.016, gold), 0, 0.04));
+      if (kind === 'party_star')
+        g.add(put(star(0.12, paint), 0, 0.23), put(star(0.07, milk), 0, 0.23, 0.041));
+      else
+        g.add(
+          put(ball(0.081, paint, [1, 1.34, 1]), 0, 0.208),
+          put(ring(0.079, 0.008, milk), 0, 0.212),
+          put(ring(0.073, 0.006, gold), 0, 0.171),
+        );
+      break;
+    }
+    case 'pool_ball': {
+      g.add(
+        ball(0.124, paint),
+        put(ring(0.12, 0.007, milk), 0, 0.03),
+        put(ring(0.12, 0.007, gold), 0, -0.03),
+      );
+      break;
+    }
+    case 'pool_ring':
+    case 'duck_float': {
+      g.add(ring(0.244, 0.076, paint));
+      if (kind === 'duck_float') {
+        g.add(
+          put(ball(0.086, paint), 0, 0.109, 0.244),
+          put(ball(0.065, solid('#fa7235'), [1, 0.41, 0.83]), 0, 0.093, 0.313),
+        );
+        for (const s of sides) g.add(put(ball(0.011, ink), s * 0.04, 0.135, 0.315));
+      } else
+        for (let i = 0; i < 8; i++) {
+          const band = new THREE.Mesh(new THREE.TorusGeometry(0.244, 0.077, 14, 8, 0.28), milk);
+          band.rotation.x = Math.PI / 2;
+          band.rotateZ((i * Math.PI) / 4);
+          g.add(band);
+        }
+      break;
+    }
+    case 'skis':
+    case 'snowboard': {
+      const single = kind === 'snowboard';
+      const w = single ? 0.19 : 0.065;
+      g.userData.deep = 0.15;
+      for (const s of single ? [1] : sides) {
+        const board = new THREE.Group();
+        board.rotation.z = s * (single ? 0.5 : 0.29);
+        board.position.set(0, -0.264, -0.176 + s * 0.021);
+        board.add(box(w, 0.973, 0.026, paint));
+        for (const t of sides)
+          board.add(
+            put(ball(w / 2, paint, [1, 1, 0.026 / w]), 0, t * 0.485),
+            put(box(w, 0.041, 0.029, milk), 0, t * 0.427),
+            put(box(w * 0.84, 0.11, 0.053, ink), 0, t * 0.151),
+            put(box(w * 0.87, 0.032, 0.06, gold), 0, t * 0.151),
+          );
+        g.add(board);
+      }
+      break;
+    }
+    case 'ski_goggles': {
+      g.add(put(box(0.183, 0.037, 0.023, ink), 0, 0, 0.02));
+      for (const s of sides) {
+        g.add(
+          put(ball(0.047, ink, [1, 0.71, 0.54]), s * 0.041, 0, 0.018),
+          put(ball(0.04, paint, [1, 0.65, 0.44]), s * 0.041, 0, 0.031),
+          put(box(0.018, 0.005, 0.004, milk), s * 0.043, 0.009, 0.048),
+        );
+      }
+      break;
+    }
+  }
+  return g;
+}
+export type AdornPlace = 'hat' | 'hair' | 'face' | 'neck' | 'behind' | 'waist' | 'off' | 'wrist';
 /** Where a piece is fastened. */
 export const adornPlace = (sprite: string): AdornPlace => {
   const kind = sprite.split(':')[0] ?? '';
+  if (Object.hasOwn(EXTRAS, kind)) return EXTRAS[kind as Extra];
   return wearablePlace(kind) ?? (Object.hasOwn(FACES, kind) ? 'face' : PINNED.has(kind) ? 'hair' : 'hat');
 };
 /** Whether a piece is made in 3D. Wings and auras are drawn by the game instead. */
 export const isAdorn = (sprite: string): boolean => {
   const kind = sprite.split(':')[0] ?? '';
+  if (Object.hasOwn(EXTRAS, kind)) return true;
   return Object.hasOwn(HATS, kind) || Object.hasOwn(FACES, kind) || wearablePlace(kind) !== null;
 };
 
 /** A piece by its sprite name, `kind:#colour`; an unknown one is simply not there. */
 export function buildAdorn(sprite: string): THREE.Group {
   const [kind = '', color = '#888888'] = sprite.split(':');
+  if (Object.hasOwn(EXTRAS, kind)) return studioProp(kind as Extra, color);
   const group = new THREE.Group();
   group.userData.covers = COVERS.has(kind);
   const worn = buildWearable(kind, color);

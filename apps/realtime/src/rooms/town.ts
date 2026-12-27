@@ -46,6 +46,7 @@ const RETURN_ROOM_ALIASES: Record<string, string> = {
   showroom: 'showroom',
   martial: 'martial',
   cave: 'cave',
+  guardian: 'cave',
   farm: 'farm',
   farm_gate: 'farm',
   farm_valley: 'farm',
@@ -280,6 +281,11 @@ export class TownRoom extends BaseRoom {
           p.vehicle = '';
           return;
         }
+        // Nobody rides out of a stall; from the ground people simply get up.
+        if (p.sitting && p.chair) {
+          client.send('notice', { kind: 'warning', text: 'Đứng dậy rồi hãy lên xe.' });
+          return;
+        }
         const vehicle = vehicleById(this.sessionFor(client.sessionId)?.appearance.vehicle);
         const text = !vehicle
           ? 'Hãy mua và chọn xe tại Gara Bạc Hà trước.'
@@ -292,6 +298,7 @@ export class TownRoom extends BaseRoom {
           client.send('notice', { kind: 'warning', text });
           return;
         }
+        p.sitting = false;
         p.vehicle = vehicle!.id;
         this.traffic.set(client.sessionId, {
           x: p.x,
@@ -464,10 +471,9 @@ export class TownRoom extends BaseRoom {
         detail: { claimedFrom: rawFrom, serverLastRoom: session._lastRoom ?? null },
       });
     }
-    // Scatter slightly so a crowd does not stack on one pixel when spawning in central plaza; mostly to the west, since
-    // the restroom stands close by on the other side.
+    // Scatter slightly so a crowd does not stack on one pixel when spawning in central plaza.
     return {
-      x: SPAWN.x + Math.round((Math.random() - 0.8) * 96),
+      x: SPAWN.x + Math.round((Math.random() - 0.5) * 96),
       y: SPAWN.y + Math.round((Math.random() - 0.5) * 32),
     };
   }

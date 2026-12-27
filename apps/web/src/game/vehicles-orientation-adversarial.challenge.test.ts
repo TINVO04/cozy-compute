@@ -96,6 +96,7 @@ vi.mock('../art/person-sheet', () => import('./fake-person-sheets'));
 import { CANONICAL_VEHICLE_IDS, DEFAULT_APPEARANCE, VEHICLES, vehicleById } from '@cozy/game-data';
 import { Avatar } from './players';
 import { VehicleLights } from './vehicle-lights';
+import { ROAD_SCALE } from '../art/rider';
 import { vehicleCanvas } from '../art/vehicle';
 import { clearVehicleAssetCache, ensureVehicleTexture } from '../art/vehicle-loader';
 import { useUi } from '../lib/store';
@@ -168,6 +169,14 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
         this.visible = v;
         return this;
       }),
+      setScale: vi.fn(function (this: any, scale: number) {
+        this.scale = scale;
+        return this;
+      }),
+      setY: vi.fn(function (this: any, y: number) {
+        this.y = y;
+        return this;
+      }),
       textureKey: '',
       visible: false,
     };
@@ -178,6 +187,7 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
       depth: 400,
       add: vi.fn().mockReturnThis(),
       addAt: vi.fn().mockReturnThis(),
+      moveAbove: vi.fn().mockReturnThis(),
       setSize: vi.fn().mockReturnThis(),
       setDepth: vi.fn().mockReturnThis(),
       setAlpha: vi.fn().mockReturnThis(),
@@ -258,6 +268,7 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
           // The shared shadow blob is its own object, not the vehicle.
           if (key === 'vfx:avatar_shadow')
             return { setVisible: vi.fn(), setAlpha: vi.fn(), setScale: vi.fn() };
+          if (key.endsWith(':front')) return { ...mockVehicleSprite, y };
           return Object.assign(mockVehicleSprite, { y });
         }),
         graphics: vi.fn(() => ({ setDepth: vi.fn() })),
@@ -326,7 +337,7 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
           // Nothing is cut off: both legs show
           expect(mockSprite.cropArgs ?? []).toEqual([]);
           // Wheel contact stays at player ground level
-          expect(avatar.vehicleSprite?.y).toBe(-17);
+          expect(avatar.vehicleSprite?.y).toBeCloseTo(-17 * ROAD_SCALE);
         } else if (def.kind === 'car') {
           // Four-wheeler driver avatar MUST be hidden inside cabin
           expect(mockSprite.visible).toBe(false);
@@ -342,15 +353,15 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
         // Beam front emitter X must be displaced to the LEFT of the vehicle center (x < 300)
         expect(mockBeamImage.x).toBeLessThan(300);
         // The light falls on the road just ahead of the front end
-        expect(mockBeamImage.x).toBe(280);
-        expect(mockBeamImage.y).toBeGreaterThan(400 - 14);
+        expect(mockBeamImage.x).toBeCloseTo(300 - 20 * ROAD_SCALE);
+        expect(mockBeamImage.y).toBeGreaterThan(400 - 14 * ROAD_SCALE);
         expect(mockBeamImage.y).toBeLessThan(400);
 
         // Verify taillight red circle position is to the RIGHT (rear) of vehicle center (rearX > 300)
         const redTaillight = mockBulbs.find((b) => b.visible && b.tint === 0xff4a3a);
         expect(redTaillight).toBeDefined();
         expect(redTaillight.x).toBeGreaterThan(300);
-        expect(redTaillight.x).toBeLessThanOrEqual(320);
+        expect(redTaillight.x).toBeLessThanOrEqual(300 + 20 * ROAD_SCALE);
       },
     );
   });
@@ -433,7 +444,7 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
         expect(avatar.vehicleSprite?.visible).toBe(true);
         // Invariant 3: Rider crop and offset must remain intact
         expect(mockSprite.cropArgs ?? []).toEqual([]);
-        expect(avatar.vehicleSprite?.y).toBe(-17);
+        expect(avatar.vehicleSprite?.y).toBeCloseTo(-17 * ROAD_SCALE);
       }
     });
 
@@ -584,7 +595,7 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
       expect(mockSprite.visible).toBe(true);
       expect(avatar.vehicleSprite?.visible).toBe(true);
       expect(mockSprite.cropArgs ?? []).toEqual([]);
-      expect(avatar.vehicleSprite?.y).toBe(-17);
+      expect(avatar.vehicleSprite?.y).toBeCloseTo(-17 * ROAD_SCALE);
       expect((avatar.vehicleSprite as any)?.textureKey).toMatch(/^vehicle:bicycle_sky:1:1$/);
 
       // Phase 2: Instant swap to 4-wheeler (Lamborghini) while still moving left
@@ -600,7 +611,7 @@ describe('Adversarial Vehicle Orientation & Avatar Mounting Challenge (Milestone
       expect(mockSprite.visible).toBe(true); // Rider visible again
       expect(avatar.vehicleSprite?.visible).toBe(true); // Facing left
       expect(mockSprite.cropArgs ?? []).toEqual([]); // Crop re-applied
-      expect(avatar.vehicleSprite?.y).toBe(-17);
+      expect(avatar.vehicleSprite?.y).toBeCloseTo(-17 * ROAD_SCALE);
       expect((avatar.vehicleSprite as any)?.textureKey).toMatch(/^vehicle:motorcycle_ducati:1:1$/);
 
       // Phase 4: Dismount (on foot) while still moving left

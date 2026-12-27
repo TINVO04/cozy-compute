@@ -17,6 +17,10 @@ export interface Ride {
   tail: number[][][];
   /** Where the rider's sprite goes, per facing; closed vehicles have none. */
   seat?: number[][];
+  /** Projected handhold relative to the ground, on the near side in profile. */
+  grip?: number[][];
+  /** How the rider sits: on a high saddle with long legs. Everybody else sits as on a motorbike. */
+  pose?: string;
 }
 /** Dots per world pixel. */
 export const RIDE_DOTS = 2;
@@ -29,12 +33,16 @@ export function rideOf(id: string | null | undefined): Ride | null {
 const wrap = (v: number) => (Number.isFinite(v) ? ((Math.trunc(v) % 4) + 4) % 4 : 0);
 
 const sheets = new Map<string, Promise<HTMLImageElement>>();
+const arrived = new Map<string, HTMLImageElement>();
 export const rideSheet = (id: string): Promise<HTMLImageElement> => {
   let sheet = sheets.get(id);
   if (!sheet) {
     sheet = new Promise((resolve, reject) => {
       const image = new Image();
-      image.onload = () => resolve(image);
+      image.onload = () => {
+        arrived.set(id, image);
+        resolve(image);
+      };
       image.onerror = () => {
         // The next one to ask tries again.
         sheets.delete(id);
@@ -47,7 +55,7 @@ export const rideSheet = (id: string): Promise<HTMLImageElement> => {
   return sheet;
 };
 
-/** One picture on a canvas, which fills as soon as the sheet has come; `done` says when. */
+/** One picture on a canvas, at once if the sheet is there, or else as soon as it has come; `done` says when it came later. */
 export function ridePicture(
   id: string,
   dir: number,
@@ -60,13 +68,21 @@ export function ridePicture(
   const [w, h] = [size[0]! * RIDE_DOTS, size[1]! * RIDE_DOTS];
   canvas.width = w;
   canvas.height = h;
+  const draw = (image: HTMLImageElement) =>
+    canvas
+      .getContext('2d')
+      ?.drawImage(image, wrap(frame) * w, (wrap(dir) + (front ? 4 : 0)) * h, w, h, 0, 0, w, h);
+  const here = arrived.get(id);
+  if (here) {
+    // Waiting even for a moment would let the vehicle blink every time it first turns.
+    draw(here);
+    return canvas;
+  }
   const paint = (left: number): Promise<void> =>
     rideSheet(id)
       .then(
         (image) => {
-          canvas
-            .getContext('2d')
-            ?.drawImage(image, wrap(frame) * w, (wrap(dir) + (front ? 4 : 0)) * h, w, h, 0, 0, w, h);
+          draw(image);
           done?.();
         },
         // A dropped connection must not leave somebody riding on nothing.

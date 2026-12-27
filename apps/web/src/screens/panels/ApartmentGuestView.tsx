@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { game } from '../../game/GameCanvas';
 import { api, type Apartment } from '../../lib/api';
+import { measureHomeBar } from '../../lib/home-bar';
 import { qk } from '../../lib/queries';
 import { Button, ErrorState, LoadingState } from '../../ui/primitives';
 import { play } from '../../lib/sound';
@@ -88,7 +89,7 @@ export function ApartmentGuestView({ ownerId }: { ownerId: string }) {
     );
   return (
     <>
-      <div className="hud-bottom">
+      <div className="hud-bottom home-bar" ref={measureHomeBar}>
         <div className="apt-guest-hud">
           <Button size="sm" onClick={() => useUi.getState().setPanel('aquarium')}>
             Bể cá & kỷ niệm

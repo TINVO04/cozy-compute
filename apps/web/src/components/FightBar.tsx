@@ -1,8 +1,8 @@
-import { SECRET_COOLDOWN_MS, swordStyle } from '@cozy/game-data';
+import { SECRET_COOLDOWN_MS, swordStyle, weaponFamily } from '@cozy/game-data';
 import { Flame, Hand, Sword, Swords, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useUi } from '../lib/store';
-import { strikeNow } from '../game/scenes';
+import { strikeButton, strikeNow } from '../game/scenes';
 
 /** Whole seconds until the secret technique is ready, ticking while it is not. */
 export function useSecretWait(): number {
@@ -28,8 +28,9 @@ export function FightBar({ sword }: { sword?: string | null }) {
   const wait = useSecretWait();
   if (!show || elsewhere) return null;
   const style = swordStyle(sword);
-  const actions: { key: string; name: string; icon: LucideIcon; run: () => void; wait?: number }[] = [
-    { key: 'J', name: 'Đánh', icon: style ? Sword : Hand, run: () => strikeNow('light') },
+  const bow = weaponFamily(sword) === 'bow';
+  const actions: { key: string; name: string; icon: LucideIcon; run?: () => void; wait?: number }[] = [
+    { key: 'J', name: bow ? 'Bắn, giữ để kéo căng' : 'Đánh', icon: style ? Sword : Hand },
     { key: 'K', name: 'Đòn mạnh', icon: Swords, run: () => strikeNow('heavy') },
   ];
   if (style?.secret)
@@ -53,7 +54,7 @@ export function FightBar({ sword }: { sword?: string | null }) {
           data-key={key}
           disabled={Boolean(left)}
           onMouseDown={(e) => e.preventDefault()}
-          onClick={run}
+          {...(run ? { onClick: run } : strikeButton)}
         >
           {left ? (
             <>

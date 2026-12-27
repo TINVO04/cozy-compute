@@ -238,8 +238,10 @@ describe('Showroom Interior Design & Vehicle Displays', () => {
     expect(vehicleImages).toHaveLength(4);
 
     for (const vImg of vehicleImages) {
-      expect(vImg.scale).toBe(SHOWROOM_VEHICLE_SCALE);
-      expect(vImg.scale).toBe(2);
+      // The detailed texture is 3× denser but still occupies a 2× pedestal footprint.
+      expect(SHOWROOM_VEHICLE_SCALE).toBe(2);
+      expect(144 * vImg.scale).toBe(96);
+      expect(120 * vImg.scale).toBe(80);
       expect(vImg.filter).toBe(0); // 0 = Nearest neighbor filter in Phaser
     }
 

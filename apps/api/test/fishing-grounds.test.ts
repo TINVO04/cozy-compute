@@ -74,6 +74,29 @@ it('the server selects better fish on the river and top tiers only in deep water
   expect(deep.stored()?.oceanZone).toBe('abyssal_trench');
 });
 
+it('applies only the equipped deep-sea perk after rod and weather modifiers', async () => {
+  const pos = { room: 'ocean', x: 1100, y: 800, at: 100000 } as const;
+  const weather: AdminWeatherOverride = { enabled: true, solarHour: 12, condition: 'thunderstorm' };
+  const normal = await startFishing(context(pos, 'boat_trawler', weather).ctx, 'player');
+  const sonar = await startFishing(context(pos, 'boat_manta', weather).ctx, 'player');
+  expect(Math.abs(sonar.shadowDelayMs - normal.shadowDelayMs * 0.75)).toBeLessThan(1);
+  expect(sonar.biteInMs - normal.biteInMs).toBe(sonar.shadowDelayMs - normal.shadowDelayMs);
+  expect(sonar.reactionWindowMs).toBe(normal.reactionWindowMs);
+  const luna = context(pos, 'boat_luna', weather);
+  const moon = await startFishing(luna.ctx, 'player');
+  expect(moon.shadowDelayMs).toBe(normal.shadowDelayMs);
+  expect(moon.reactionWindowMs).toBe(normal.reactionWindowMs + 450);
+  expect(luna.stored()?.reactionWindowMs).toBe(moon.reactionWindowMs);
+});
+
+it.each(['boat_manta', 'boat_luna'])('does not grant %s perks when fishing from town', async (id) => {
+  const pos = { room: 'town', ...zoneCenter('pier'), at: 100000 } as const;
+  const plain = await startFishing(context(pos).ctx, 'player');
+  const equipped = await startFishing(context(pos, id).ctx, 'player');
+  expect(equipped.shadowDelayMs).toBe(plain.shadowDelayMs);
+  expect(equipped.reactionWindowMs).toBe(plain.reactionWindowMs);
+});
+
 it.each([null, 'not_a_boat'])('rejects missing or invalid equipped boats: %s', async (boat) => {
   const h = context({ room: 'ocean', x: 600, y: 800, at: 100000 }, boat);
   await expect(startFishing(h.ctx, 'player')).rejects.toMatchObject({ code: 'no_boat_equipped' });

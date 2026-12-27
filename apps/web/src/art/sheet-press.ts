@@ -3,7 +3,8 @@ import type * as THREE from 'three';
 /** Moments pressed side by side before they are fetched from the graphics card together. */
 const ACROSS = 3;
 const DOWN = 2;
-export const MOMENTS = ACROSS * DOWN;
+/** Large close-ups use one moment per read, not a six-frame target wider than 4096px. */
+export const momentsPerTray = (w: number, h: number) => (w > 600 || h > 800 ? 1 : ACROSS * DOWN);
 /** Fine dots drawn for each dot of a sheet, along each side. The shader below counts on two. */
 export const FINE = 2;
 
@@ -28,6 +29,7 @@ precision highp float;
 uniform sampler2D drawn;
 uniform ivec2 corner;
 uniform ivec2 size;
+uniform bool wardrobe;
 out vec4 dot_;
 // The card itself averages the two by two fine dots round a corner.
 vec4 at(ivec2 p) { return textureLod(drawn, vec2(p * 2 + 1) / vec2(textureSize(drawn, 0)), 0.0); }
@@ -43,6 +45,13 @@ vec4 toned(vec3 c) {
 }
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy) - corner;
+  if (wardrobe) {
+    // MSAA has already resolved this pixel. Keep coverage and the original
+    // shades; ImageData expects straight colour, including on translucent edges.
+    vec4 rgba = texelFetch(drawn, p, 0);
+    dot_ = rgba.a > 0.0 ? vec4(rgba.rgb / rgba.a, rgba.a) : vec4(0.0);
+    return;
+  }
   vec4 mine = at(p);
   if (solid(mine)) {
     dot_ = toned(mine.rgb / mine.a);
@@ -90,7 +99,7 @@ export interface Piece {
  * Null when nothing was drawn.
  */
 export function pick(back: Uint32Array, m: number, dir: number, w: number, h: number): Piece | null {
-  const wide = ACROSS * 2 * w;
+  const wide = (momentsPerTray(w, h) === 1 ? 1 : ACROSS) * 2 * w;
   const left = (m % ACROSS) * 2 * w + (dir % 2) * w;
   const top = (Math.floor(m / ACROSS) * 2 * h + (dir < 2 ? h : 0) + h - 1) * wide + left;
   let [x0, x1, y0, y1] = [w, -1, h, -1];
@@ -137,6 +146,7 @@ export class SheetPress {
       fragmentShader: PRESS,
       uniforms: {
         drawn: { value: null },
+        wardrobe: { value: false },
         corner: { value: new T.Vector2() },
         size: { value: new T.Vector2() },
       },
@@ -156,16 +166,19 @@ export class SheetPress {
     return this.renderer.compileAsync(this.scene, this.camera);
   }
 
-  /** Gets ready for pictures of `w` by `h` dots, drawn `FINE` times as fine. */
-  set(w: number, h: number): void {
+  /** Pixel art is supersampled; the wardrobe pass uses the renderer's native MSAA. */
+  set(w: number, h: number, wardrobe: boolean): void {
     const { T } = this;
-    if (this.w === w && this.h === h) return;
+    if (this.w === w && this.h === h && this.material.uniforms.wardrobe!.value === wardrobe) return;
+    this.material.uniforms.wardrobe!.value = wardrobe;
     [this.w, this.h] = [w, h];
     this.drawn?.dispose();
     this.tray?.dispose();
-    this.drawn = new T.FramebufferTexture(2 * w * FINE, 2 * h * FINE);
+    const fine = wardrobe ? 1 : FINE;
+    this.drawn = new T.FramebufferTexture(2 * w * fine, 2 * h * fine);
     this.drawn.minFilter = this.drawn.magFilter = T.LinearFilter;
-    this.tray = new T.WebGLRenderTarget(ACROSS * 2 * w, DOWN * 2 * h, {
+    const single = momentsPerTray(w, h) === 1;
+    this.tray = new T.WebGLRenderTarget((single ? 1 : ACROSS) * 2 * w, (single ? 1 : DOWN) * 2 * h, {
       depthBuffer: false,
       magFilter: T.NearestFilter,
       minFilter: T.NearestFilter,

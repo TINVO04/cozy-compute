@@ -1,10 +1,17 @@
 import { onPage } from './view';
 import type Phaser from 'phaser';
 import {
+  CAVE_THINGS,
+  GOALS,
+  KEG_FUSE_MS,
+  POISE,
+  ROOM_KINDS,
+  TWISTS,
   CAVE_GATE,
-  CAVE_STAIRS,
   caveAttackGeometry,
   caveFloorLayout,
+  christmasIn,
+  getBienHoaDateKey,
   getCaveWeapon,
   type CaveChest,
   type CaveEffect,
@@ -14,6 +21,7 @@ import {
   type CaveProjectile,
   type CaveSnapshot,
   type CaveWeapon,
+  SOULS,
 } from '@cozy/game-data';
 import {
   caveEnemyStateAnimKey,
@@ -27,7 +35,15 @@ import {
   type CaveEnemyAnimState,
   type CaveEnemySpriteVariant,
 } from '../art/cave-enemies';
-import { paintCaveChest, paintCaveOre, paintCaveShrine } from '../art/cave-world';
+import { paintCaveThing, paintSpikesOut, THING_FOOT, THING_WORDS, thingLook } from '../art/cave-things';
+import { CaveHall, type Pose } from './cave-hall';
+import {
+  paintCaveChest,
+  paintCaveOre,
+  paintCaveShrine,
+  paintCaveCore,
+  paintCaveDoor,
+} from '../art/cave-world';
 import { useUi } from '../lib/store';
 import { play } from '../lib/sound';
 import { flyShot } from './shots';
@@ -47,9 +63,14 @@ type PlayerRef = {
   y: number;
   sprite?: Phaser.GameObjects.Sprite;
   container?: Phaser.GameObjects.Container;
+  /** How high above the feet an arrow lies on the string. */
+  bowHeight?: number;
 };
 
 type Actor = {
+  /** How it is shown while it makes its entrance. */
+  pose?: Pose | null;
+  poseUntil?: number;
   sprite: Phaser.GameObjects.Sprite;
   variant: CaveEnemySpriteVariant;
   animState: CaveEnemyAnimState;
@@ -104,6 +125,18 @@ function setDepthSafe(obj: { depth: number; setDepth: (d: number) => unknown }, 
   if (obj.depth !== depth) obj.setDepth(depth);
 }
 
+/** From the top of the thief's picture down to where a hat rests. */
+const HAT_DOWN = 48;
+/** What the smaller blow of each guardian bursts into, by the colour it goes by. */
+const FALLS: Readonly<Record<number, PixelFxName | undefined>> = {
+  0x2dd4bf: 'splash',
+  0xf59e0b: 'heavy-landing',
+  0xa3e635: 'acid-splash',
+  0x7dd3fc: 'frost-nova',
+  0xf97316: 'fire-ring',
+  0xc084fc: 'shadow-rift',
+};
+
 export class CavePresentation {
   private actors = new Map<string, Actor>();
   private ores = new Map<string, Phaser.GameObjects.Image>();
@@ -122,6 +155,19 @@ export class CavePresentation {
   private shrineSprite: Phaser.GameObjects.Image | null = null;
   private shrineTag: Phaser.GameObjects.Text | null = null;
   private shrineTexKey = '';
+  /** Which room of the expedition this is; another one has other things in it. */
+  private roomKey = '';
+  /** The days of red hats and ribbons. */
+  private readonly christmas = christmasIn(getBienHoaDateKey());
+  private readonly doors = new Map<
+    string,
+    { arch: Phaser.GameObjects.Image; sign: Phaser.GameObjects.Text }
+  >();
+  private core: Phaser.GameObjects.Image | null = null;
+  private readonly things = new Map<
+    string,
+    { image: Phaser.GameObjects.Image; words: Phaser.GameObjects.Text }
+  >();
   private hazardsGfx: Phaser.GameObjects.Graphics;
   private warnings: Phaser.GameObjects.Graphics;
   private telegraphs: Phaser.GameObjects.Graphics;
@@ -152,10 +198,19 @@ export class CavePresentation {
   private currentWeapon: CaveWeapon = 'training';
   private swing = 0;
 
+  private readonly hall: CaveHall;
+
   constructor(
     private scene: Phaser.Scene,
     private player: () => PlayerRef | null,
+    /** A guardian comes in, or falls: the camera and the page have their part in it. */
+    private onShow: (show: {
+      kind: 'enter' | 'fall';
+      name: string;
+      at: { x: number; y: number };
+    }) => void = () => undefined,
   ) {
+    this.hall = new CaveHall(scene);
     // Register all 12 16-frame monster & bespoke Mini-Boss spritesheets, 48 state animations, and badges.
     ensureCaveEnemyTextures(scene);
     this.hazardsGfx = scene.add.graphics().setDepth(-12);
@@ -171,6 +226,12 @@ export class CavePresentation {
     // Screen-space off-screen edge warning chevrons whenever a winding-up hazard is outside the camera view.
     this.offscreenWarnings = scene.add.graphics().setDepth(970).setScrollFactor(0);
     this.motes = scene.add.graphics().setDepth(950);
+  }
+
+  /** Where somebody is seen to stand at the moment. */
+  placeOf(id: string): { x: number; y: number } | undefined {
+    const a = this.actors.get(id);
+    return a && !a.dead ? { x: a.x, y: a.y } : undefined;
   }
 
   public bindPlayerContainer(container: Phaser.GameObjects.Container | null) {
@@ -309,6 +370,7 @@ export class CavePresentation {
 
   reset() {
     this.clearTransients();
+    this.hall.reset();
     this.clearProjectiles();
     this.hazardFirstSeen.clear();
     for (const a of this.actors.values()) {
@@ -322,6 +384,14 @@ export class CavePresentation {
     this.actors.clear();
     for (const o of this.ores.values()) o.destroy();
     this.ores.clear();
+    this.clearThings();
+    for (const door of this.doors.values()) {
+      door.arch.destroy();
+      door.sign.destroy();
+    }
+    this.doors.clear();
+    this.core?.destroy();
+    this.core = null;
     this.chestSprite?.destroy();
     this.chestSprite = null;
     this.chestTag?.destroy();
@@ -350,8 +420,10 @@ export class CavePresentation {
   }
 
   update(state: CaveSnapshot, time: number, delta: number) {
-    if (this.floor !== state.floor) {
+    const roomKey = `${state.floor}:${state.trip ? `${state.trip.region}:${state.trip.room}` : ''}`;
+    if (this.roomKey !== roomKey) {
       this.reset();
+      this.roomKey = roomKey;
       this.floor = state.floor;
     }
     if (state.account?.weapon) {
@@ -411,16 +483,20 @@ export class CavePresentation {
     // 3. Floor Treasure Chest (Y-sorted)
     this.syncChest(state.chest ?? null, time, reduced);
 
-    // 4. Floor Blessing Shrine (Y-sorted)
-    const shrineActive = Boolean(state.shrineChoices && state.shrineChoices.length > 0);
+    // 4. What a quiet room is there for: the spring, the trader, something strange
+    const kind = state.trip?.kind;
+    const quiet = kind === 'rest' || kind === 'trader' || kind === 'mystery' ? kind : null;
     this.syncShrine(
-      layout.shrinePos,
+      quiet ? layout.shrinePos : null,
       biome.palette.accent,
       biome.palette.accentHex,
-      shrineActive,
+      quiet ? ROOM_KINDS[quiet].name : '',
       time,
       reduced,
     );
+    this.syncCore(state, time, reduced);
+    this.syncThings(state, now, time, reduced, redrawMotes);
+    this.hall.update(state, layout, now, time, reduced);
 
     // 5. 5-Tier Ore Nodes (Y-sorted)
     this.syncOres(state, time, reduced, redrawMotes);
@@ -431,17 +507,8 @@ export class CavePresentation {
     // 7. Real Traveling Projectiles with 60 FPS velocity extrapolation between server snapshots
     this.syncProjectiles(state.projectiles, now, time, delta, reduced);
 
-    // 8. Cleared Floor Active Descent Portal Vortex at CAVE_STAIRS
-    if (state.floor > 0 && state.cleared) {
-      this.drawActivePortalVortex(
-        CAVE_STAIRS.x,
-        CAVE_STAIRS.y + 6,
-        biome.palette.accentHex,
-        time,
-        reduced,
-        redrawMotes,
-      );
-    }
+    // 8. The doors of a finished room
+    this.syncDoors(state, time, reduced, redrawMotes);
 
     // Dirty-guarded cleanup: only clear layers that previously had geometry and drew 0 items this frame.
     if (!this.frameDrewHazards && this.hadHazards) {
@@ -506,6 +573,25 @@ export class CavePresentation {
       const ry = r * 0.6;
       const pulse = reduced ? 0.5 : 0.5 + Math.sin(t * 2 + idx * 1.7) * 0.5;
 
+      if (h.kind === 'ember') {
+        this.hazardsGfx
+          .fillStyle(0xf97316, (0.14 + pulse * 0.08) * alphaScale)
+          .fillEllipse(h.x, h.y, r * 1.8, ry * 1.8);
+        const flames = Math.min(12, Math.round(r / 9));
+        for (let i = 0; i < flames; i++) {
+          const a = i * 2.4 + idx;
+          const far = 0.25 + ((i * 0.37) % 0.6);
+          const [fx, fy] = [h.x + Math.cos(a) * r * far, h.y + Math.sin(a) * ry * far];
+          const tall = reduced ? 9 : 7 + Math.abs(Math.sin(time * 0.011 + i * 1.9)) * 8;
+          this.hazardsGfx
+            .fillStyle(0xf97316, 0.85 * alphaScale)
+            .fillTriangle(fx - 5, fy, fx + 5, fy, fx, fy - tall);
+          this.hazardsGfx
+            .fillStyle(0xfde68a, 0.9 * alphaScale)
+            .fillTriangle(fx - 2, fy, fx + 2, fy, fx, fy - tall * 0.55);
+        }
+        continue;
+      }
       if (h.kind === 'healing_spring') {
         const ringProg = reduced ? 0.65 : (time * 0.0005 + idx * 0.37) % 1;
         this.hazardsGfx
@@ -783,6 +869,238 @@ export class CavePresentation {
     }
   }
 
+  private syncDoors(state: CaveSnapshot | null, time: number, reduced: boolean, redrawMotes: boolean) {
+    const doors = state?.trip?.doors ?? [];
+    for (const [id, door] of this.doors) {
+      if (doors.some((d) => `${d.id}:${d.kind}` === id)) continue;
+      door.arch.destroy();
+      door.sign.destroy();
+      this.doors.delete(id);
+    }
+    const votes = Object.values(state?.trip?.votes ?? {});
+    const left = Math.max(0, Math.ceil(((state?.trip?.voteUntil ?? 0) - (state?.combat?.now ?? 0)) / 1000));
+    for (const d of doors) {
+      const id = `${d.id}:${d.kind}`;
+      const { color, reward } = ROOM_KINDS[d.kind];
+      const lift = d.id === 'lift';
+      const wanted = votes.filter((v) => v === d.id).length;
+      const words =
+        (lift
+          ? 'Thang Máy [E]'
+          : `${ROOM_KINDS[d.kind].name}${d.goal ? ` · ${GOALS[d.goal].name}` : ''}\n${reward}${d.twist ? `\n${TWISTS[d.twist].name}: ${TWISTS[d.twist].text}` : ''}`) +
+        (wanted ? `\n${wanted} người chọn · ${left} giây` : '');
+      if (!this.doors.has(id)) {
+        const key = `cave:door:${d.kind}`;
+        if (!this.scene.textures.exists(key))
+          this.scene.textures.addCanvas(key, paintCaveDoor(d.kind, color));
+        this.doors.set(id, {
+          arch: this.scene.add
+            .image(d.x, d.y + 6, key)
+            .setOrigin(0.5, 0.94)
+            .setDepth(d.y - 8),
+          sign: this.scene.add
+            .text(d.x + 44, d.y - 104, words, {
+              fontFamily: 'Inter, sans-serif',
+              fontSize: '11px',
+              fontStyle: 'bold',
+              color: '#fff8e7',
+              backgroundColor: 'rgba(15, 23, 42, 0.86)',
+              padding: { x: 6, y: 3 },
+              align: 'right',
+              resolution: 2,
+            })
+            .setOrigin(1, 1)
+            .setDepth(d.y + 60),
+        });
+      }
+      const { sign } = this.doors.get(id)!;
+      if (sign.text !== words) sign.setText(words);
+      this.drawActivePortalVortex(d.x, d.y + 6, color, time, reduced, redrawMotes);
+    }
+  }
+
+  private clearThings() {
+    for (const t of this.things.values()) {
+      t.image.destroy();
+      t.words.destroy();
+    }
+    this.things.clear();
+  }
+
+  /** What stands about, and the flood that spares only the islets. */
+  private syncThings(state: CaveSnapshot, now: number, time: number, reduced: boolean, redrawMotes: boolean) {
+    const things = state.trip?.things ?? [];
+    const at = this.player();
+    if (
+      this.things.size &&
+      [...this.things.keys()].some((id) => !things.some((t) => id === `${t.id}:${t.kind}`))
+    )
+      this.clearThings();
+    this.drawTide(state, now, time, reduced, redrawMotes);
+    for (const t of things) {
+      const id = `${t.id}:${t.kind}`;
+      const key = `cave:thing:${t.kind}:${thingLook(t)}`;
+      if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, paintCaveThing(t));
+      let own = this.things.get(id);
+      if (!own) {
+        own = {
+          image: this.scene.add.image(t.x, t.y, key).setOrigin(0.5, THING_FOOT[t.kind]),
+          words: this.scene.add
+            .text(t.x, t.y, THING_WORDS[t.kind], {
+              fontFamily: 'Inter, sans-serif',
+              fontSize: '11px',
+              fontStyle: 'bold',
+              color: '#fff8e7',
+              backgroundColor: 'rgba(15, 23, 42, 0.86)',
+              padding: { x: 6, y: 3 },
+              resolution: 2,
+            })
+            .setOrigin(0.5, 1),
+        };
+        this.things.set(id, own);
+      }
+      const { image, words } = own;
+      const gone = t.hp <= 0;
+      image.setVisible(!gone);
+      // A cart that rolls is followed smoothly between two words from the room.
+      image.x = t.roll && Math.abs(t.x - image.x) < 120 ? image.x + (t.x - image.x) * 0.35 : t.x;
+      const trap = t.kind === 'spikes';
+      const riddle = t.kind === 'rune' || t.kind === 'lamp' || t.kind === 'prism' || t.kind === 'bowl';
+      const shiver = !reduced && !trap && (t.stirs || t.fuse) ? Math.sin(time / 28) * (t.stirs ? 3 : 1.6) : 0;
+      image.setPosition(image.x + shiver, t.y);
+      if (image.texture.key !== key) image.setTexture(key);
+      setDepthSafe(image, t.kind === 'islet' || t.kind === 'plate' || trap ? -6 : t.y);
+      const resting = t.back !== undefined && t.back > now;
+      image.setAlpha(resting && !gone ? 0.5 : 1);
+      if (t.fuse && Math.floor(time / 90) % 2) image.setTint(0xff9a9a);
+      else image.clearTint();
+      const close =
+        !gone &&
+        !t.fuse &&
+        !t.roll &&
+        !resting &&
+        !t.stirs &&
+        !(riddle && state.trip?.puzzle?.solved) &&
+        at &&
+        Math.hypot(at.x - t.x, at.y - t.y) < (riddle ? 66 : 105);
+      words.setVisible(Boolean(close && THING_WORDS[t.kind]));
+      if (close) {
+        words.setPosition(t.x, t.y - image.height * THING_FOOT[t.kind] - 4);
+        setDepthSafe(words, 940);
+      }
+      if (gone && t.back) {
+        // Where it will come up again.
+        this.prepareWarnings();
+        this.warnings
+          .lineStyle(1.5, t.kind === 'mirror' ? 0x7dd3fc : 0xe879f9, 0.4)
+          .strokeEllipse(t.x, t.y, 42, 18);
+      }
+      if (t.fuse) {
+        const share = Math.max(0, Math.min(1, 1 - (t.fuse - now) / KEG_FUSE_MS));
+        const { reach } = CAVE_THINGS.keg;
+        this.prepareWarnings();
+        this.warnings
+          .fillStyle(0xef4444, 0.12)
+          .fillCircle(t.x, t.y, reach)
+          .fillStyle(0xf97316, 0.2)
+          .fillCircle(t.x, t.y, reach * share)
+          .lineStyle(3, 0xfde047, 0.9)
+          .strokeCircle(t.x, t.y, reach);
+        if (redrawMotes)
+          for (let i = 0; i < 4; i++)
+            this.motes
+              .fillStyle(i % 2 ? 0xfde047 : 0xffffff, 1)
+              .fillRect(
+                t.x + 12 + Math.sin(time / 30 + i * 2) * 5,
+                t.y - 56 - ((time / 12 + i * 5) % 12),
+                3,
+                3,
+              );
+      }
+      if (t.stirs && trap) {
+        this.prepareWarnings();
+        this.warnings
+          .fillStyle(0xef4444, 0.3)
+          .fillEllipse(t.x, t.y, 96, 58)
+          .lineStyle(3, 0xfca5a5, 0.95)
+          .strokeEllipse(t.x, t.y, 96, 58);
+        continue;
+      }
+      if (t.stirs) {
+        this.prepareWarnings();
+        this.warnings
+          .lineStyle(3, 0xbef264, reduced ? 0.8 : 0.55 + Math.sin(time / 90) * 0.4)
+          .strokeEllipse(t.x, t.y, 84, 38);
+      }
+      if (t.stirs && redrawMotes)
+        for (let i = 0; i < 6; i++) {
+          const rise = reduced ? i * 4 : (time * 0.04 + i * 9) % 46;
+          this.motes
+            .fillStyle(i % 2 ? 0xbef264 : 0xf0abfc, 0.9 - rise / 60)
+            .fillRect(t.x - 34 + i * 13, t.y - 8 - rise, 4, 4);
+        }
+    }
+  }
+
+  private drawTide(state: CaveSnapshot, now: number, time: number, reduced: boolean, redrawMotes: boolean) {
+    const tide = state.trip?.tide;
+    if (!tide || now >= tide.until) return;
+    const deep = state.trip!.region === 6;
+    const [hot, bright] = deep ? [0x7e22ce, 0xe879f9] : [0xdc2626, 0xfbbf24];
+    const rising = now < tide.from;
+    const beat = reduced ? 0.6 : 0.5 + Math.sin(time / 110) * 0.5;
+    this.prepareHazards();
+    this.hazardsGfx.fillStyle(hot, rising ? 0.1 + beat * 0.14 : 0.52).fillRect(64, 92, 1152, 640);
+    if (!rising) {
+      for (let i = 0; i < 26; i++) {
+        const drift = reduced ? 0 : Math.sin(time / 700 + i * 1.3) * 24;
+        const x = 100 + ((i * 211) % 1080) + drift;
+        const y = 120 + ((i * 137) % 580);
+        this.hazardsGfx
+          .fillStyle(bright, 0.32 + (i % 3) * 0.1)
+          .fillEllipse(x, y, 74 + (i % 4) * 26, 16 + (i % 3) * 7);
+      }
+      if (redrawMotes)
+        for (let i = 0; i < 20; i++) {
+          const rise = reduced ? i * 3 : (time * 0.05 + i * 17) % 70;
+          this.motes
+            .fillStyle(i % 2 ? bright : 0xffffff, 0.8 - rise / 100)
+            .fillRect(90 + ((i * 173) % 1100), 700 - ((i * 97) % 560) - rise, 3, 3);
+        }
+    }
+    this.prepareWarnings();
+    const { size } = CAVE_THINGS.islet;
+    for (const t of state.trip!.things)
+      if (t.kind === 'islet')
+        this.warnings
+          .lineStyle(4, 0x5eead4, 0.6 + beat * 0.4)
+          .strokeEllipse(t.x, t.y, size * 2 + 14, size * 1.2 + 12);
+  }
+
+  private syncCore(state: CaveSnapshot, time: number, reduced: boolean) {
+    const core = state.trip?.core;
+    if (!core) {
+      this.core?.destroy();
+      this.core = null;
+      return;
+    }
+    const share = Math.ceil((core.hp / core.maxHp) * 4) / 4;
+    const accent = state.biome.palette.accent;
+    const key = `cave:core:${accent}:${share}`;
+    if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, paintCaveCore(accent, share));
+    this.core ??= this.scene.add.image(core.x, core.y, key).setOrigin(0.5, 0.9);
+    if (this.core.texture.key !== key) this.core.setTexture(key);
+    setDepthSafe(this.core, core.y);
+    this.prepareWarnings();
+    const pulse = reduced ? 0.6 : 0.55 + Math.sin(time * 0.005) * 0.3;
+    this.warnings.lineStyle(2, state.biome.palette.accentHex, pulse).strokeEllipse(core.x, core.y, 124, 54);
+    const left = Math.round((core.hp / core.maxHp) * 72);
+    this.warnings.fillStyle(0x090d16, 0.92).fillRect(core.x - 38, core.y + 18, 76, 8);
+    this.warnings
+      .fillStyle(share > 0.5 ? 0x4ade80 : share > 0.25 ? 0xfbbf24 : 0xf87171, 1)
+      .fillRect(core.x - 36, core.y + 20, left, 4);
+  }
+
   private syncChest(chest: CaveChest | null, time: number, reduced: boolean) {
     if (!chest) {
       this.chestSprite?.destroy();
@@ -793,9 +1111,12 @@ export class CavePresentation {
       return;
     }
 
-    const key = `cave:chest:${chest.tier}:${chest.unlocked ? 1 : 0}:${chest.opened ? 1 : 0}`;
+    const key = `cave:chest:${chest.tier}:${chest.unlocked ? 1 : 0}:${chest.opened ? 1 : 0}${this.christmas ? ':noel' : ''}`;
     if (!this.scene.textures.exists(key)) {
-      this.scene.textures.addCanvas(key, paintCaveChest(chest.tier, chest.unlocked, chest.opened));
+      this.scene.textures.addCanvas(
+        key,
+        paintCaveChest(chest.tier, chest.unlocked, chest.opened, this.christmas),
+      );
     }
 
     if (!this.chestSprite) {
@@ -841,10 +1162,11 @@ export class CavePresentation {
     shrinePos: { x: number; y: number } | null,
     accentCss: string,
     accentHex: number,
-    active: boolean,
+    name: string,
     time: number,
     reduced: boolean,
   ) {
+    const active = true;
     if (!shrinePos) {
       this.shrineSprite?.destroy();
       this.shrineSprite = null;
@@ -885,7 +1207,7 @@ export class CavePresentation {
         .fillEllipse(shrinePos.x, shrinePos.y + 4, 68, 28);
       if (!this.shrineTag) {
         this.shrineTag = this.scene.add
-          .text(shrinePos.x, shrinePos.y - 78, '✦ Cổ Ngữ Chúc Phúc [E]', {
+          .text(shrinePos.x, shrinePos.y - 78, `${name} [E]`, {
             fontFamily: 'Inter, sans-serif',
             fontSize: '11px',
             fontStyle: 'bold',
@@ -994,7 +1316,8 @@ export class CavePresentation {
           a.nameplate?.setVisible(false);
           if (reduced) {
             a.sprite.setVisible(false);
-          } else {
+          } else if (!a.isBoss) {
+            // A guardian has an end of its own; see `boss_fall`.
             this.scene.tweens.add({
               targets: a.sprite,
               alpha: 0,
@@ -1011,6 +1334,22 @@ export class CavePresentation {
         continue;
       }
 
+      // Under a mushroom: nothing of it is to be seen but the mushroom.
+      if (a && enemy.hidden) {
+        a.sprite.setVisible(false);
+        a.shadow.setVisible(false);
+        a.hp.setVisible(false);
+        a.badge?.setVisible(false);
+        a.nameplate?.setVisible(false);
+        a.x = enemy.x;
+        a.y = enemy.y;
+        continue;
+      }
+      if (a && !a.sprite.visible) {
+        a.sprite.setVisible(true);
+        a.hp.setVisible(true);
+      }
+
       const variant = resolveCaveEnemySpriteVariant(enemy.kind, enemy.bossVariant);
       const texKey = ensureCaveEnemyKind(this.scene, variant);
 
@@ -1020,10 +1359,12 @@ export class CavePresentation {
           ? 'cave:badge:boss_crown'
           : enemy.isElite
             ? 'cave:badge:elite_star'
-            : null;
+            : enemy.thief && this.christmas
+              ? 'cave:badge:santa_hat'
+              : null;
         const badge = badgeKey ? this.scene.add.image(enemy.x, enemy.y, badgeKey).setOrigin(0.5, 1) : null;
         const nameplate =
-          enemy.isBoss || enemy.isElite || enemy.affix
+          enemy.isBoss || enemy.isElite || enemy.affix || enemy.thief || enemy.kind === 'nest'
             ? this.scene.add
                 .text(enemy.x, enemy.y, '', {
                   fontFamily: 'Inter, sans-serif',
@@ -1063,6 +1404,13 @@ export class CavePresentation {
           isElite: Boolean(enemy.isElite),
         };
         this.actors.set(enemy.id, a);
+        // Seen for the first time and not yet touched: it makes its entrance.
+        if (enemy.keeper && enemy.isBoss && enemy.bossVariant && enemy.hp === enemy.maxHp) {
+          a.pose = this.hall.enter(enemy, enemy.bossVariant, reduced);
+          a.poseUntil = time + 1600;
+          play('cave_boss_roar');
+          this.onShow({ kind: 'enter', name: enemy.name ?? '', at: { x: enemy.x, y: enemy.y } });
+        }
       } else if (a.variant !== variant) {
         a.variant = variant;
         a.sprite.anims?.stop?.();
@@ -1073,9 +1421,9 @@ export class CavePresentation {
       }
 
       // Detect HP drop directly from snapshot so white hit flash works reliably
-      if (enemy.hp < a.lastHp) {
-        a.hit = this.scene.time.now + 130;
-      }
+      // A great one that many strike at once would be nothing but white: now and then is enough.
+      if (enemy.hp < a.lastHp && this.scene.time.now > a.hit + (enemy.isBoss ? 320 : 0))
+        a.hit = this.scene.time.now + (enemy.isBoss ? 80 : 130);
       a.lastHp = enemy.hp;
 
       const dx = enemy.x - a.x;
@@ -1161,9 +1509,13 @@ export class CavePresentation {
         lungeX = Math.cos(attackAngle) * frac * (enemy.isBoss ? 14 : 9);
         lungeY = Math.sin(attackAngle) * frac * (enemy.isBoss ? 8 : 5);
       }
-      const stumbleX = isRecover && !reduced ? Math.sin(time * 0.026 + a.phase) * 2.5 : 0;
+      const stumbleX =
+        isRecover && !reduced && !(enemy.statusFreezeUntil && enemy.statusFreezeUntil > now)
+          ? Math.sin(time * 0.026 + a.phase) * 2.5
+          : 0;
 
       // Status effects
+      const isFrozen = Boolean(enemy.statusFreezeUntil && enemy.statusFreezeUntil > now);
       const isSlowed = Boolean(enemy.statusSlowUntil && enemy.statusSlowUntil > now);
       const isBurning = Boolean(enemy.statusBurnUntil && enemy.statusBurnUntil > now);
       const isBleeding = Boolean(enemy.statusBleedUntil && enemy.statusBleedUntil > now);
@@ -1177,6 +1529,20 @@ export class CavePresentation {
       const biomeTint = enemyBiomeTint(enemy, biomeId);
       if (isHit || inHitStop) {
         a.sprite.setTintFill(0xffffff);
+      } else if (isFrozen) {
+        a.sprite.setTint(0x7dd3fc);
+        a.sprite.anims?.stop?.();
+        this.prepareWarnings();
+        this.warnings.fillStyle(0xe0f2fe, 0.5).fillEllipse(a.x, a.y, 46, 18);
+        for (const [ix, tall] of [
+          [-18, 14],
+          [-6, 9],
+          [8, 11],
+          [19, 16],
+        ] as const)
+          this.warnings
+            .fillStyle(0xbae6fd, 0.92)
+            .fillTriangle(a.x + ix - 5, a.y + 6, a.x + ix + 5, a.y + 6, a.x + ix, a.y + 6 - tall);
       } else if (isRecover) {
         a.sprite.setTint(0xfde68a);
       } else if (enemy.enraged) {
@@ -1197,6 +1563,12 @@ export class CavePresentation {
       const squashX = isWindup && !reduced ? 1.07 : isRecover && !reduced ? 0.96 : 1;
       const squashY = isWindup && !reduced ? 0.92 : isRecover && !reduced ? 1.04 : 1;
       a.sprite.setScale(scale * squashX, scale * squashY);
+      if (a.pose) {
+        const { rise, wide, tall, alpha } = a.pose;
+        a.sprite.setScale(a.sprite.scaleX * wide, a.sprite.scaleY * tall).setAlpha(alpha);
+        a.sprite.y -= rise;
+        if (!rise && wide === 1 && tall === 1 && alpha === 1 && time > a.poseUntil!) a.pose = null;
+      }
       a.shadow.setVisible(true).setPosition(a.x, a.y + 2);
       setDepthSafe(a.shadow, Math.round(a.y) - 1);
 
@@ -1309,8 +1681,29 @@ export class CavePresentation {
       }
 
       // HP Bar, Crown/Elite Badge & Nameplate (including Elite Affix Vietnamese tag!)
-      const hpOffsetY = enemyHpOffsetY(enemy);
+      const hpOffsetY = enemyHpOffsetY(enemy) + (enemy.thief && this.christmas ? 18 : 0);
       this.drawEnemyOverhead(a, enemy, hpOffsetY, time, reduced);
+      // While it makes its entrance the page says its name.
+      for (const mark of [a.hp, a.nameplate, a.badge]) mark?.setAlpha(a.pose ? 0 : 1);
+
+      // The core lies open: every blow counts for more.
+      if (enemy.openUntil && enemy.openUntil > now) {
+        const beat = reduced ? 0.7 : 0.6 + Math.sin(time / 90) * 0.4;
+        const cy = a.y - hpOffsetY * 0.42;
+        this.prepareTelegraphs();
+        this.telegraphTop
+          .fillStyle(0xfb923c, 0.25 + beat * 0.2)
+          .fillCircle(a.x, cy, 30 + beat * 8)
+          .fillStyle(0xfef08a, 0.8)
+          .fillCircle(a.x, cy, 11 + beat * 3)
+          .fillStyle(0xffffff, 0.95)
+          .fillCircle(a.x, cy, 5);
+      }
+      if (enemy.statusBlindUntil && enemy.statusBlindUntil > now && redrawMotes)
+        for (let i = 0; i < 4; i++)
+          this.motes
+            .fillStyle(0xe2e8f0, 0.55)
+            .fillCircle(a.x - 15 + i * 10, a.y - hpOffsetY * 0.72 + Math.sin(time / 160 + i) * 3, 7);
 
       // Dizzy orbiting stun-stars during recover punish window!
       if (isRecover && redrawMotes) {
@@ -1563,7 +1956,7 @@ export class CavePresentation {
 
     const showBar = enemy.hp < enemy.maxHp || enemy.windup > 0 || enemy.isBoss || enemy.isElite;
     const drawKey = showBar
-      ? `${enemy.hp}|${enemy.maxHp}|${enemy.enraged ? 1 : 0}|${enemy.maxPhases ?? 1}`
+      ? `${enemy.hp}|${enemy.maxHp}|${enemy.enraged ? 1 : 0}|${enemy.maxPhases ?? 1}|${Math.round((enemy.poise ?? 0) / 4)}|${enemy.downUntil ? 1 : 0}`
       : 'hidden';
 
     if (a.hpDrawKey !== drawKey) {
@@ -1594,6 +1987,15 @@ export class CavePresentation {
         a.hp.fillStyle(fillCol, 1).fillRect(-width / 2, 0, barW, height);
         a.hp.fillStyle(0xffffff, 0.45).fillRect(-width / 2, 0, barW, 1);
 
+        // How firmly it still stands, under what it has left to live.
+        if (enemy.poise !== undefined) {
+          const stand = enemy.downUntil ? 1 : enemy.poise / POISE.full;
+          a.hp
+            .fillStyle(0x090d16, 0.92)
+            .fillRect(-width / 2 - 1, height + 3, width + 2, 5)
+            .fillStyle(enemy.downUntil ? 0xffffff : 0xfde047, 1)
+            .fillRect(-width / 2, height + 4, Math.round(width * Math.max(0, stand)), 3);
+        }
         if (enemy.isBoss && enemy.maxPhases && enemy.maxPhases > 1) {
           const marks = enemy.maxPhases >= 3 ? [0.35, 0.65] : [0.5];
           for (const frac of marks) {
@@ -1608,13 +2010,25 @@ export class CavePresentation {
     if (a.nameplate) {
       const phaseTag = enemy.isBoss && enemy.phase && enemy.phase > 1 ? ` · P${enemy.phase}` : '';
       const affixTag = !enemy.isBoss && enemy.affix ? ` · ${AFFIX_VISUAL[enemy.affix].tag}` : '';
-      const prefix = enemy.isBoss ? '👑 ' : '★ ';
+      const prefix = enemy.isBoss || enemy.keeper ? '👑 ' : enemy.isElite ? '★ ' : '';
       const text = `${prefix}${enemy.name ?? 'Tinh Anh'}${phaseTag}${affixTag}`;
       if (a.nameplate.text !== text) a.nameplate.setText(text);
       a.nameplate.setVisible(true).setPosition(Math.round(a.x), barY - 6);
       setDepthSafe(a.nameplate, depthBase + 18);
     }
-    if (a.badge) {
+    if (a.badge && enemy.thief) {
+      // Sits on the lid, and goes along with it.
+      const { sprite } = a;
+      a.badge
+        .setVisible(true)
+        .setFlipX(sprite.flipX)
+        .setPosition(
+          Math.round(sprite.x),
+          Math.round(sprite.y - sprite.displayHeight * sprite.originY + HAT_DOWN),
+        )
+        .setScale(0.8);
+      setDepthSafe(a.badge, sprite.depth + 0.1);
+    } else if (a.badge) {
       const topY = a.nameplate ? barY - 24 : barY - 8;
       a.badge
         .setVisible(true)
@@ -2222,8 +2636,11 @@ export class CavePresentation {
     });
   }
 
-  /** Renders combat, movement, loot, chest, shrine, potion, and boss-phase effects with pixelfx & game juice. */
-  effect(e: CaveEffect) {
+  /**
+   * Renders combat, movement, loot, chest, shrine, potion, and boss-phase effects with pixelfx & game juice.
+   * With `mate` it is somebody else's doing: the same to see, but it does not shout as loud.
+   */
+  effect(e: CaveEffect, mate?: Phaser.GameObjects.Sprite) {
     const s = this.scene;
     const reduced = this.isReducedMotion();
     const trackSpawn = (sp: Phaser.GameObjects.Sprite) => {
@@ -2239,9 +2656,7 @@ export class CavePresentation {
             ? 0x4ade80
             : e.kind === 'loot' || e.kind === 'chest_open'
               ? 0x5eead4
-              : e.kind === 'blessing'
-                ? 0xe879f9
-                : 0xf5dfae);
+              : 0xf5dfae);
 
     if (e.kind === 'dodge') {
       play('cyber_dash');
@@ -2431,12 +2846,12 @@ export class CavePresentation {
         if (reduced) {
           warn.fillStyle(0xf97316, 0.22).fillCircle(0, 0, r);
           warn.lineStyle(3, 0xf43f5e, 0.95).strokeCircle(0, 0, r);
-          this.trackTimer(820, () => warn.active && warn.destroy());
+          this.trackTimer(e.delay ?? 820, () => warn.active && warn.destroy());
         } else {
           s.tweens.addCounter({
             from: 0.12,
             to: 1,
-            duration: 860,
+            duration: e.delay ?? 860,
             ease: 'Linear',
             onUpdate: (tw) => {
               if (!warn.active) return;
@@ -2449,7 +2864,9 @@ export class CavePresentation {
             onComplete: () => warn.active && warn.destroy(),
           });
         }
-        this.spawnFloatingText(e.x, e.y - 54, '💥 BỘC PHÁ!', '#fb923c', {
+        // Many of them come down at once; the ring says enough.
+        if (e.delay) return;
+        this.spawnFloatingText(e.x, e.y - 54, e.label ?? 'BỘC PHÁ!', '#fb923c', {
           fontSize: '15px',
           rise: 32,
           duration: 780,
@@ -2461,9 +2878,12 @@ export class CavePresentation {
 
       // Detonation!
       play('cave_defeat');
-      spawnPixelFx(s, 'dark-explosion', e.x, e.y, {
-        scale: 0.65,
-        tint: 0xf97316,
+      // Ice bursts as ice, spores as spores: each guardian throws what it is made of.
+      const own = FALLS[e.color ?? 0];
+      const tone = own ? e.color! : 0xf97316;
+      spawnPixelFx(s, own ?? 'dark-explosion', e.x, e.y, {
+        scale: own ? 0.6 : 0.65,
+        tint: tone,
         depth: e.y + 115,
         onSpawn: trackSpawn,
       });
@@ -2474,7 +2894,7 @@ export class CavePresentation {
           .setDepth(e.y + 112),
       );
       if (reduced) {
-        blast.lineStyle(4, 0xf97316, 0.92).strokeCircle(0, 0, r);
+        blast.lineStyle(4, tone, 0.92).strokeCircle(0, 0, r);
         this.trackTimer(280, () => blast.active && blast.destroy());
       } else {
         s.tweens.addCounter({
@@ -2487,19 +2907,12 @@ export class CavePresentation {
             const v = tw.getValue() ?? 14;
             const alpha = Math.max(0, 1 - v / r);
             blast.clear();
-            blast.lineStyle(5, 0xf97316, alpha).strokeCircle(0, 0, v);
+            blast.lineStyle(5, tone, alpha).strokeCircle(0, 0, v);
             blast.lineStyle(2.5, 0xfef08a, alpha).strokeCircle(0, 0, v * 0.75);
           },
           onComplete: () => blast.active && blast.destroy(),
         });
       }
-      this.spawnFloatingText(e.x, e.y - 58, '💥 BỘC PHÁ!', '#fca5a5', {
-        fontSize: '17px',
-        rise: 40,
-        duration: 780,
-        popScale: 1.3,
-        depth: 1620,
-      });
       return;
     }
 
@@ -2746,43 +3159,179 @@ export class CavePresentation {
       return;
     }
 
-    if (e.kind === 'blessing') {
+    if (e.kind === 'gem') {
       play('cave_loot');
-      spawnPixelFx(s, 'sunburst', e.x, e.y - 20, {
-        scale: 0.9,
-        tint: color,
-        durationMs: 1100,
-        depth: e.y + 110,
-        onSpawn: trackSpawn,
-      });
-      playHealingBloomVfx(s, e.x, e.y, { scale: 0.85, tint: color, depth: e.y + 112, onSpawn: trackSpawn });
-      if (!reduced) {
-        const pillar = this.trackTransient(
-          s.add
-            .graphics()
-            .setPosition(e.x, e.y)
-            .setDepth(e.y + 108),
-        );
-        pillar.fillStyle(color, 0.22).fillRect(-26, -150, 52, 155);
-        pillar.fillStyle(0xffffff, 0.3).fillRect(-8, -150, 16, 155);
-        s.tweens.add({
-          targets: pillar,
-          alpha: 0,
-          scaleX: 1.6,
-          duration: 620,
-          ease: 'Quad.Out',
-          onComplete: () => pillar.active && pillar.destroy(),
-        });
-      }
-      this.spawnFloatingText(e.x, e.y - 64, e.label ? `✦ ${e.label}` : '✦ CHÚC PHÚC CỔ NGỮ!', '#f5d0fe', {
-        fontSize: '16px',
-        rise: 50,
-        duration: 1050,
-        popScale: 1.25,
+      playHealingBloomVfx(s, e.x, e.y, { scale: 0.8, tint: color, depth: e.y + 112, onSpawn: trackSpawn });
+      this.spawnFloatingText(e.x, e.y - 60, e.label ?? '', '#f5e9ff', {
+        fontSize: '15px',
+        rise: 40,
+        duration: 1000,
       });
       return;
     }
 
+    if (
+      e.kind === 'perfect' ||
+      e.kind === 'ward' ||
+      e.kind === 'soul_save' ||
+      e.kind === 'soul_eat' ||
+      e.kind === 'soul_slip'
+    ) {
+      play(e.kind === 'perfect' || e.kind === 'soul_slip' ? 'cyber_dash' : 'cave_counter');
+      if (e.kind === 'ward')
+        spawnPixelFx(s, 'shield-block', e.x, e.y - 10, {
+          scale: 0.85,
+          tint: color,
+          depth: e.y + 115,
+          onSpawn: trackSpawn,
+        });
+      this.spawnFloatingText(e.x, e.y - 62, e.label ?? '', '#e9d5ff', {
+        fontSize: '15px',
+        rise: 30,
+        duration: 620,
+      });
+      return;
+    }
+
+    if (e.kind === 'freeze') {
+      playHitSparkVfx(s, e.x, e.y - 18, { tint: 0x7dd3fc, scale: 0.8, depth: e.y + 90, onSpawn: trackSpawn });
+      return;
+    }
+
+    if (e.kind === 'surge') {
+      play('cave_counter');
+      const ring = this.trackTransient(
+        s.add
+          .graphics()
+          .setPosition(e.x, e.y)
+          .setDepth(e.y - 1),
+      );
+      ring.lineStyle(3, color, 0.9).strokeEllipse(0, 4, 90, 40);
+      ring.fillStyle(color, 0.16).fillEllipse(0, 4, 84, 36);
+      s.tweens.add({
+        targets: ring,
+        alpha: 0,
+        ...(reduced ? {} : { scale: 1.5 }),
+        duration: 520,
+        onComplete: () => ring.active && ring.destroy(),
+      });
+      this.spawnFloatingText(e.x, e.y - 62, e.label ?? '', '#fef3c7', {
+        fontSize: '16px',
+        rise: 34,
+        duration: 800,
+      });
+      return;
+    }
+
+    if (e.kind === 'fire_wave') {
+      const angle = e.angle ?? 0;
+      const far = e.length ?? 200;
+      const wave = this.trackTransient(
+        s.add
+          .graphics()
+          .setPosition(e.x, e.y - 10)
+          .setDepth(e.y + 60),
+      );
+      const draw = (t: number) => {
+        if (!wave.active) return;
+        wave.clear();
+        for (const [back, tone, wide] of [
+          [0, 0xfb923c, 9],
+          [16, 0xf97316, 7],
+          [30, 0xfde68a, 3],
+        ] as const) {
+          const r = Math.max(8, far * t - back);
+          wave.lineStyle(wide, tone, (1 - t) * 0.9 + 0.1).beginPath();
+          wave.arc(0, 0, r, angle - 0.55, angle + 0.55).strokePath();
+        }
+      };
+      if (reduced) {
+        draw(0.75);
+        this.trackTimer(260, () => wave.active && wave.destroy());
+      } else
+        s.tweens.addCounter({
+          from: 0.15,
+          to: 1,
+          duration: 300,
+          ease: 'Quad.Out',
+          onUpdate: (tw) => draw(tw.getValue() ?? 1),
+          onComplete: () => wave.active && wave.destroy(),
+        });
+      return;
+    }
+
+    if (e.kind === 'boss_fall') {
+      play('cave_boss_roar');
+      let body: Phaser.GameObjects.Sprite | null = null;
+      for (const a of this.actors.values()) if (a.isBoss && a.sprite.active) body = a.sprite;
+      this.hall.fall(e, body, reduced);
+      this.trackTimer(1250, () => play('cyber_gold'));
+      this.onShow({ kind: 'fall', name: e.label ?? '', at: { x: e.x, y: e.y } });
+      return;
+    }
+    if (e.kind === 'wrath') {
+      play('cave_wrath');
+      this.hall.wrath(e, reduced);
+      return;
+    }
+    if (e.kind === 'urn') {
+      play('cave_urn');
+      spawnPixelFx(s, 'poof', e.x, e.y - 14, {
+        scale: 0.6,
+        tint: 0xd9a066,
+        depth: e.y + 20,
+        onSpawn: trackSpawn,
+      });
+      return;
+    }
+    if (e.kind === 'bloom') {
+      play('cave_bloom');
+      spawnPixelFx(s, 'healing-bloom', e.x, e.y - 10, { scale: 1.3, depth: e.y + 20, onSpawn: trackSpawn });
+      return;
+    }
+    if (e.kind === 'spikes') {
+      play('cave_spikes');
+      if (!s.textures.exists('cave:spikes:out')) s.textures.addCanvas('cave:spikes:out', paintSpikesOut());
+      const out = this.trackTransient(
+        s.add
+          .image(e.x, e.y, 'cave:spikes:out')
+          .setOrigin(0.5, THING_FOOT.spikes)
+          .setDepth(e.y + 4),
+      );
+      this.trackTimer(480, () => out.active && out.destroy());
+      return;
+    }
+    if (e.kind === 'chime') {
+      // Every stone has a note of its own, so the song can be learnt by ear as well.
+      if ((e.count ?? 0) < 0) play('cave_wrong');
+      else if (e.color === 0xf97316) play('cave_flame');
+      else play('cave_stone', 2 ** ([0, 2, 4, 7, 9, 12][(e.count ?? 0) % 6]! / 12));
+      spawnPixelFx(s, 'hit-spark', e.x, e.y - 40, {
+        scale: 0.7,
+        tint: color,
+        depth: e.y + 30,
+        onSpawn: trackSpawn,
+      });
+      return;
+    }
+    if (e.kind === 'solved') {
+      play('cave_solved');
+      spawnPixelFx(s, 'sunburst', e.x, e.y - 24, {
+        durationMs: 900,
+        scale: 1.1,
+        tint: color,
+        depth: e.y + 40,
+        onSpawn: trackSpawn,
+      });
+      this.spawnFloatingText(e.x, e.y - 60, e.label ?? '', '#c7d2fe', {
+        fontSize: '18px',
+        rise: 40,
+        duration: 1300,
+        popScale: 1.3,
+        depth: 1620,
+      });
+      return;
+    }
     if (e.kind === 'boss_phase') {
       play('cave_boss_roar');
       playFireworkVfx(s, e.x, e.y - 20, { scale: 0.95, tint: color, depth: 1520, onSpawn: trackSpawn });
@@ -3138,7 +3687,7 @@ export class CavePresentation {
       return;
     }
 
-    if (e.kind === 'shock' || e.kind === 'starburst') {
+    if (e.kind === 'shock' || e.kind === 'starburst' || e.kind === 'spark') {
       // From the one that was hit over to those beside it.
       const near = (e.struck ?? []).flatMap((id) => this.actors.get(id) ?? []);
       const g = this.trackTransient(s.add.graphics().setDepth(e.y + 108));
@@ -3232,21 +3781,25 @@ export class CavePresentation {
       // Player Basic Sword 3-Hit Combo!
       const comboStep = e.comboStep ?? (((this.swing++ % 3) + 1) as 1 | 2 | 3);
       const weaponId: CaveWeapon = e.weaponId ?? this.currentWeapon;
-      const slashColor = e.weaponId ? slashColorOf(weaponId) : (e.color ?? slashColorOf(weaponId));
+      const soul = e.soul && SOULS[e.soul];
+      const slashColor =
+        soul?.color ?? (e.weaponId ? slashColorOf(weaponId) : (e.color ?? slashColorOf(weaponId)));
 
       // The swing is drawn by the avatar, sword trail and all; here is only what it does to the air and the enemy.
       // Hit 2 cross-flash sparks / Hit 3 Finisher 45ms hit-stop flash + gold spark burst!
       const struck = (e.struck ?? []).flatMap((id) => this.actors.get(id) ?? []);
       if (e.shot)
-        this.trackTransient(
-          flyShot(s, {
-            weapon: getCaveWeapon(weaponId).swordItemId,
-            x: e.x,
-            y: e.y,
-            angle,
-            ...e.shot,
-          }),
-        );
+        for (const way of e.shot.fan ?? [{ angle, far: e.shot.far }])
+          this.trackTransient(
+            flyShot(s, {
+              weapon: soul?.weapon ?? getCaveWeapon(weaponId).swordItemId,
+              x: e.x,
+              y: e.y,
+              height: this.player()?.bowHeight,
+              ...e.shot,
+              ...way,
+            }),
+          );
       if (!struck.length) return;
       if (comboStep === 3) play('cave_combo3');
       if (reduced) return;
@@ -3355,8 +3908,10 @@ export class CavePresentation {
         });
 
         // Elemental weapon procs: Flame ember sparks & Frost crystalline shard glimmers!
-        const isFlameProc = e.kind !== 'hurt' && (e.color === 0xf97316 || this.currentWeapon === 'flame');
-        const isFrostProc = e.kind !== 'hurt' && (e.color === 0x38bdf8 || this.currentWeapon === 'frost');
+        const isFlameProc =
+          !mate && e.kind !== 'hurt' && (e.color === 0xf97316 || this.currentWeapon === 'flame');
+        const isFrostProc =
+          !mate && e.kind !== 'hurt' && (e.color === 0x38bdf8 || this.currentWeapon === 'frost');
         if (isFlameProc) {
           for (let i = 0; i < 6; i++) {
             const ang = (i * Math.PI * 2) / 6 + 0.3;
@@ -3407,7 +3962,7 @@ export class CavePresentation {
       }
 
       if (e.kind === 'hurt') {
-        const pSprite = this.getPlayerSprite();
+        const pSprite = mate ?? this.getPlayerSprite();
         pSprite?.setTint(0xff9a94);
         this.trackTimer(130, () => pSprite?.active && pSprite.clearTint());
       }
@@ -3499,7 +4054,7 @@ export class CavePresentation {
       if (e.kind === 'crit') {
         const val = `⚡ −${e.amount ?? 0} CHÍ MẠNG!`;
         this.spawnFloatingText(e.x, e.y - 54, val, '#fbbf24', {
-          fontSize: '22px',
+          fontSize: mate ? '14px' : '22px',
           rise: 48,
           duration: 880,
           popScale: 1.45,
@@ -3514,7 +4069,7 @@ export class CavePresentation {
               : (e.label ?? '');
         const hexStr = '#' + color.toString(16).padStart(6, '0');
         this.spawnFloatingText(e.x, e.y - 46, val, hexStr, {
-          fontSize: e.kind === 'loot' ? '14px' : '19px',
+          fontSize: mate ? '13px' : e.kind === 'loot' ? '14px' : '19px',
           rise: e.kind === 'loot' ? 32 : 40,
           duration: 780,
           popScale: e.kind === 'hit' ? 1.15 : 1,
@@ -3525,6 +4080,7 @@ export class CavePresentation {
 
   destroy() {
     this.reset();
+    this.hall.destroy();
     this.boundPlayerContainer = null;
     this.hazardsGfx.destroy();
     this.warnings.destroy();

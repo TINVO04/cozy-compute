@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   CAVE_WEAPONS,
-  MARTIAL_MASTER,
+  FIRST_SET,
   MARTIAL_SKILLS,
-  caveNear,
+  type ArtSkill,
   type MartialSnapshot,
 } from '@cozy/game-data';
 import { net } from '../../game/net';
 import { triggerHaptic, useDevice } from '../../lib/device';
-import { detectSkillPreset, findSkillByKeyboardEvent, getSuppressedMoveKeys } from '../../lib/skill-keybinds';
+import { skillSlotOf } from '../../lib/skill-keybinds';
 import { useUi } from '../../lib/store';
+import { SKILL_ICONS, SkillSet } from './ArtsBoard';
 import { SkillKeybindModal } from './SkillKeybindModal';
 import './martial.css';
 
@@ -43,6 +44,13 @@ export function MartialHud() {
       window.removeEventListener('cozy:open-martial-menu', onOpenMenu);
     };
   }, []);
+  const sid = net.room?.sessionId;
+  const me = state?.fighters.find((f) => f.sid === sid);
+  const set = me?.set ?? FIRST_SET;
+  /** For the keys, which must not be listened to anew with every word from the room. */
+  const setNow = useRef(set);
+  setNow.current = set;
+  const [picked, setPicked] = useState<ArtSkill>(FIRST_SET[0]!);
   useEffect(() => {
     if (open) menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
     const key = (e: KeyboardEvent) => {
@@ -62,10 +70,11 @@ export function MartialHud() {
         triggerRef.current?.focus();
       }
       if (!open) {
-        const skill = findSkillByKeyboardEvent(e, skillKeybinds);
-        if (skill) {
+        const skill = setNow.current[skillSlotOf(e, skillKeybinds)];
+        const plain = e.code === 'KeyF' || (e.code === 'Space' && !(e.target instanceof HTMLButtonElement));
+        if (skill || plain) {
           e.preventDefault();
-          send('cast', { skill: skill.id });
+          send('cast', { skill: skill ?? 'slash' });
           return;
         }
       }
@@ -95,20 +104,18 @@ export function MartialHud() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [open, panel, activeDialogue, keybindOpen, skillKeybinds]);
-  const sid = net.room?.sessionId;
-  const me = state?.fighters.find((f) => f.sid === sid);
   const match = state?.match;
   const fighting = !!match && (match.a === sid || match.b === sid);
   const invitation = state?.invites.find((i) => i.to === sid);
   const outgoing = state?.invites.find((i) => i.from === sid);
-  const pos = net.room?.state?.players?.get(sid);
-  const nearMaster = pos && caveNear(pos, MARTIAL_MASTER, 100);
   const name = (id: string) => state?.fighters.find((f) => f.sid === id)?.name ?? 'Võ sĩ';
   const fighterCount = state?.fighters.length ?? 0;
   const spectatorCount = match ? Math.max(0, fighterCount - 2) : fighterCount;
-  const preset = detectSkillPreset(skillKeybinds);
-  const eIsSkill = MARTIAL_SKILLS.some((s) => skillKeybinds[s.id] === 'E');
-  const suppressedMove = getSuppressedMoveKeys(skillKeybinds, 'martial', 0);
+  const eIsSkill = skillKeybinds.includes('E');
+  const bar = [
+    { id: 'slash' as const, key: skillKeybinds.includes('F') ? 'Space' : 'F' },
+    ...set.map((id, i) => ({ id, key: skillKeybinds[i]! })),
+  ];
   const handleCheer = () => {
     const now = Date.now();
     if (now - lastCheerAtRef.current < 1500) return;
@@ -206,9 +213,7 @@ export function MartialHud() {
             {me ? (
               <>
                 <strong>{CAVE_WEAPONS.find((w) => w.id === me.weapon)?.name}</strong>
-                <span>
-                  Thể lực {me.hp}/100 · Nội lực {Math.floor(me.energy)}/100
-                </span>
+                <span>Thể lực {me.hp}/100</span>
               </>
             ) : (
               'Đang kết nối võ đường…'
@@ -219,11 +224,11 @@ export function MartialHud() {
               <button
                 type="button"
                 className="martial-collapse-btn"
-                title="Tùy chỉnh phím dùng chiêu (1–8 / QWERASD)"
+                title="Đổi phím dùng chiêu"
                 aria-label="Sửa phím chiêu"
                 onClick={() => setKeybindOpen(true)}
               >
-                Phím: {preset === 'qwerasd' ? 'QWERASD' : preset === 'default' ? '1–8' : 'Tùy chỉnh'} ⚙
+                Phím: {skillKeybinds.join(' ')} ⚙
               </button>
             ) : null}
             <button
@@ -238,45 +243,35 @@ export function MartialHud() {
           </div>
         </div>
         <div className="martial-skills">
-          {MARTIAL_SKILLS.map((s) => {
-            const learned = me?.learned.includes(s.id);
-            const remaining = Math.max(0, ((me?.cooldowns[s.id] ?? 0) - (state?.now ?? 0)) / 1000);
-            const keyLabel = skillKeybinds[s.id];
+          {bar.map(({ id, key }) => {
+            const s = MARTIAL_SKILLS.find((one) => one.id === id)!;
+            const Icon = SKILL_ICONS[id];
+            const remaining = Math.max(0, ((me?.cooldowns[id] ?? 0) - (state?.now ?? 0)) / 1000);
             return (
               <button
-                key={s.id}
-                disabled={
-                  !learned ||
-                  remaining > 0 ||
-                  (me?.energy ?? 0) < s.energy ||
-                  (!!match && fighting && (state?.now ?? 0) < match.startsAt)
-                }
-                title={`[${keyLabel}] ${s.description} ${s.energy} nội lực. Hồi ${s.cooldown / 1000} giây.`}
+                key={id}
+                disabled={!me || remaining > 0 || (!!match && fighting && (state?.now ?? 0) < match.startsAt)}
+                title={`[${key}] ${s.description}`}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   triggerHaptic(16);
-                  send('cast', { skill: s.id });
+                  send('cast', { skill: id });
                 }}
               >
-                <kbd>{keyLabel}</kbd>
+                <kbd>{key}</kbd>
+                {remaining > 0 ? (
+                  <b className="tabular">{remaining.toFixed(1)}</b>
+                ) : (
+                  <Icon size={18} aria-hidden="true" />
+                )}
                 <strong>{s.name}</strong>
-                <span>
-                  {!learned
-                    ? 'Học tại võ sư'
-                    : remaining > 0
-                      ? remaining.toFixed(1) + 's'
-                      : s.energy + ' nội lực'}
-                </span>
               </button>
             );
           })}
         </div>
-        <small>
-          {suppressedMove.size > 0
-            ? 'Chuột phải / Mũi tên hướng · Phím chiêu tùy chỉnh · H ẩn/hiện'
-            : 'WASD / Chuột phải · Phím chiêu tùy chỉnh · H ẩn/hiện · E võ đường'}
-        </small>
+        <small>Chuột trái hoặc F để đánh · H ẩn/hiện{eIsSkill ? '' : ' · E võ đường'}</small>
       </div>
-      <SkillKeybindModal open={keybindOpen} mode="martial" onClose={() => setKeybindOpen(false)} />
+      <SkillKeybindModal open={keybindOpen} set={set} onClose={() => setKeybindOpen(false)} />
       {open ? (
         <div className="martial-backdrop backdrop" onClick={() => setOpen(false)}>
           <div
@@ -300,32 +295,23 @@ export function MartialHud() {
               </button>
             </div>
             <p>
-              Học võ miễn phí. Mang vũ khí từ cửa Hang Ngọc để giao lưu. Mỗi trận kéo dài tối đa 2 phút; hết
-              giờ, người còn nhiều thể lực hơn thắng.
+              Mang vũ khí từ cửa Hang Ngọc để giao lưu. Mỗi trận kéo dài tối đa 2 phút; hết giờ, người còn
+              nhiều thể lực hơn thắng.
             </p>
             <div className="martial-columns">
               <section>
-                <h3>Võ sư truyền dạy</h3>
+                <h3>Bốn chiêu mang theo</h3>
+                <SkillSet
+                  set={set}
+                  picked={picked}
+                  onPick={setPicked}
+                  onSet={(next) => send('set', { set: next })}
+                  disabled={!me || fighting}
+                />
                 <p>
-                  {nearMaster
-                    ? 'Võ sư đã sẵn sàng truyền chiêu.'
-                    : 'Đóng bảng và đi đến võ sư bên trái sân để học.'}
+                  Võ đường cho mượn đủ bảy chiêu, ai cũng mạnh như nhau. Chiêu mang xuống Hang Ngọc là chuyện
+                  khác: phải lấy được ấn từ trùm.
                 </p>
-                {MARTIAL_SKILLS.map((s) => (
-                  <div className="martial-row" key={s.id}>
-                    <div>
-                      <strong>{s.name}</strong>
-                      <small>{s.description}</small>
-                    </div>
-                    <button
-                      disabled={!me || !nearMaster || fighting || me.learned.includes(s.id)}
-                      onClick={() => send('learn', { skill: s.id })}
-                    >
-                      {me?.learned.includes(s.id) ? 'Đã học' : 'Học chiêu'}
-                    </button>
-                  </div>
-                ))}
-                <p>Đến mộc nhân bên phải sân, hướng vũ khí vào mộc nhân rồi nhấn 1–8 để luyện tập.</p>
               </section>
               <section>
                 <h3>Giao lưu tỷ thí</h3>

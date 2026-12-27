@@ -1,13 +1,28 @@
-"""Turns motion from three free sources into turns of the standard VRM bones, so every body can play it.
+"""Turns motion from five free sources into turns of the standard VRM bones, so every body can play it.
 
-usage: motion.py <library 1 .glb> <library 2 .glb> <gait folder prefix> <folder with than-nu.vrm, than-nam.vrm> <motion.json> <blows.json>
+usage: motion.py <library 1 .glb> <library 2 .glb> <KayKit folder> <Mesh2Motion folder> <gait folder prefix> <folder with than-nu.vrm, than-nam.vrm> <motion.json> <blows.json>
 
 Clips named `walk@nu` and `walk@nam` differ per build; the rest are shared.
+
+What was built before is kept in `node_modules/.cache/anime3d`, and only that is built again whose tables, code or files have
+changed: see `key`. Delete that folder to have everything made anew.
 """
-import json, struct, sys
+import ast, glob, hashlib, json, os, pickle, re, struct, sys, time
+os.environ.setdefault('OMP_NUM_THREADS', '1'); os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')  # every process has its own core; more threads only get in each other's way
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from functools import lru_cache
 import numpy as np
+import scipy
+import vrm
+import keepout
 import sword
 import arms  # adds everything that is not a sword to the tables of `sword`
+
+def text(path):
+    with open(path, encoding='utf8') as f: return f.read()
+
+
+TEXTS = {x: text(path) for x, path in (('motion', __file__), ('sword', sword.__file__), ('keepout', keepout.__file__), ('vrm', vrm.__file__))}  # read now, so that it is what runs, whatever is edited meanwhile
 
 FPS = 24
 # our name: (library, clip). Walk and run come from gait-motion-lab, the women's sitting pose is drawn below.
@@ -46,15 +61,32 @@ def turn(q, v):
     return mul(mul(q, np.concatenate([v, np.zeros(v.shape[:-1] + (1,))], -1)), inv(q))[..., :3]
 
 
+#: The limbs of a KayKit figure. It has no neck, no collarbones and no fingers.
+KAYKIT = {'UpperArm': 'upperarm', 'LowerArm': 'lowerarm', 'Hand': 'hand', 'UpperLeg': 'upperleg', 'LowerLeg': 'lowerleg', 'Foot': 'foot', 'Toes': 'toes'}
+
+
 class Library:
-    def __init__(self, path, rest='A_TPose'):
+    def __init__(self, path, rest='A_TPose', like=None):
         with open(path, 'rb') as f:
             data = f.read()
         n = struct.unpack('<I', data[12:16])[0]
         self.g = json.loads(data[20:20 + n]); self.bin = data[28 + n:]
         self.nodes = self.g['nodes']; self.id = {x.get('name'): i for i, x in enumerate(self.nodes)}
         self.parent = {c: i for i, x in enumerate(self.nodes) for c in x.get('children', [])}
-        self.rest, self.at = self.pose(rest, np.zeros(1))
+        if like:  # the same skeleton as another library, but no picture of it at rest
+            for x in ('Head',): self.id.setdefault(x, self.id.get(x.lower()))
+            known = {i: like.id[n] for n, i in self.id.items() if n in like.id}; self.rest, self.at = ({i: v[j] for i, j in known.items()} for v in (like.rest, like.at))
+        else: self.rest, self.at = self.pose(rest, np.zeros(1))
+
+    def ours(self, clip, times):
+        """A clip on our bones: how the hips move, in heights of theirs, and how every bone turns."""
+        R, P = self.pose(clip, times); n = len(times); kay = 'upperarm.l' in self.id
+        side = lambda b: KAYKIT.get(b.replace('left', '').replace('right', '')); name = (lambda b, one, two: (side(b) + ('.l' if b.startswith('left') else '.r') if side(b) else {'hips': 'hips', 'spine': 'spine', 'chest': 'chest', 'head': 'head'}.get(b))) if kay else lambda b, one, two: one if one in self.id else two
+        ids = {b: self.id[name(b, one, two)] for b, _, one, two in BONES if name(b, one, two) in self.id}; world, q = {}, {}
+        for b, p in PARENT.items():
+            if b in ids: world[b] = mul(R[ids[b]], np.repeat(inv(self.rest[ids[b]]), n, 0)); q[b] = mul(inv(world[p]), world[b]) if p else world[b]
+            else: world[b] = world[p]; q[b] = np.repeat(IDENTITY[None], n, 0)
+        hip = ids['hips']; return (P[hip] - self.at[hip]) / self.at[hip][0, 1], q
 
     def read(self, i):
         a = self.g['accessors'][i]; v = self.g['bufferViews'][a['bufferView']]; w = {'SCALAR': 1, 'VEC3': 3, 'VEC4': 4}[a['type']]
@@ -147,24 +179,34 @@ class Rig:
         v = Vrm(path); self.at = {b: v.place(i) * [-1, 1, -1] for b, i in v.bones().items()}; self.high = self.at['hips'][1]
         for side in ('left', 'right'): self.at.update({side + 'Thumb' + new: self.at[side + 'Thumb' + old] for new, old in (('Metacarpal', 'Proximal'), ('Proximal', 'Intermediate'))})  # older files start counting the thumb later
         for b, p, *_ in BONES: self.at.setdefault(b, self.at.get(p))
-        FIST.update(closed(self.at))
+        FIST.update(closed(self.at)); self.chain = [(b, p, (self.at[b] - self.at[p]).tolist() if p and b in self.at and p in self.at else None) for b, p, *_ in BONES]
 
     def world(self, q, move):
-        R, P = {}, {}
-        for b, p, *_ in BONES:
+        """World turn and place of every bone in `q`. Asked for a million times, so it is written out in plain numbers."""
+        R, P, r, p = {}, {}, {}, {}
+        for b, up, away in self.chain:
             if b not in q: continue
-            if p is None: R[b], P[b] = q[b], self.at[b] + np.asarray(move) * self.high
+            x, y, z, w = map(float, q[b])
+            if up is None: r[b] = (x, y, z, w); p[b] = tuple(float(v) for v in self.at[b] + np.asarray(move) * self.high)
             else:
-                while p not in R: p = PARENT[p]
-                R[b] = mul(R[p], q[b]); P[b] = P[p] + turn(R[p], self.at[b] - self.at[p]) if b in self.at else P[p]
+                while up not in r: up = PARENT[up]; away = None
+                X, Y, Z, W = r[up]; r[b] = (W * x + X * w + Y * z - Z * y, W * y - X * z + Y * w + Z * x, W * z + X * y - Y * x + Z * w, W * w - X * x - Y * y - Z * z); o = p[up]
+                if b in self.at:
+                    vx, vy, vz = away if away is not None else (self.at[b] - self.at[up]).tolist(); tx, ty, tz = 2 * (Y * vz - Z * vy), 2 * (Z * vx - X * vz), 2 * (X * vy - Y * vx)
+                    o = (o[0] + vx + W * tx + Y * tz - Z * ty, o[1] + vy + W * ty + Z * tx - X * tz, o[2] + vz + W * tz + X * ty - Y * tx)
+                p[b] = o
+        for b in r: R[b] = np.array(r[b]); P[b] = np.array(p[b])
         return R, P
 
-    def reach(self, q, move, side, target, pole, thumb, fingers):
-        """Puts a wrist on a spot and turns the hand: `thumb` is also where a held rod or blade points."""
+    def reach(self, q, move, side, target, pole, thumb, fingers, loose=False):
+        """Puts a wrist on a spot and turns the hand: `thumb` is also where a held rod or blade points. A `loose` arm turns with the
+        shoulder it hangs from and takes half of the wrist's turn in the forearm, so it never wrings, wherever the body looks."""
         R, P = self.world(q, move); u, l, h = side + 'UpperArm', side + 'LowerArm', side + 'Hand'; a, b = np.linalg.norm(self.at[l] - self.at[u]), np.linalg.norm(self.at[h] - self.at[l])
         d = np.asarray(target) - P[u]; r = min(np.linalg.norm(d), (a + b) * .995); d = d / np.linalg.norm(d); along = (a * a - b * b + r * r) / (2 * r); out = np.sqrt(max(a * a - along * along, 0)); pole = np.asarray(pole, float); pole = pole - d * (pole @ d); elbow = P[u] + d * along + pole / np.linalg.norm(pole) * out
         s = 1. if side == 'left' else -1.; x = np.array([s, 0, 0]); up, low = between(x, elbow - P[u]), between(x, P[u] + d * r - elbow)
         z = np.asarray(thumb, float) / np.linalg.norm(thumb); f = np.asarray(fingers, float); f = f - z * (f @ z); X = s * f / np.linalg.norm(f); hand = from_axes(X, np.cross(z, X), z)
+        if loose:
+            hung = R[side + 'Shoulder']; up = mul(between(turn(hung, x), elbow - P[u]), hung); low = mul(between(turn(up, x), P[u] + d * r - elbow), up); by = mul(inv(low), hand); low = mul(low, turn_about('x', ((2 * np.arctan2(by[0], by[3]) + np.pi) % (2 * np.pi) - np.pi) * .5))
         q[u] = mul(inv(R[side + 'Shoulder']), up); q[l] = mul(inv(up), low); q[h] = mul(inv(low), hand)
 
     def leg(self, q, move, side, thigh, shin, foot=None):
@@ -357,16 +399,19 @@ def squat_pose(rig, q, t, thigh=(.30, .38, 1.), low=(-.12, -1, -.42)):
     return move
 
 
-def ride_pose(thigh, shin):
-    """On a bike: seat height, hands on the bars. Knees go round the tank, or stay together in a skirt."""
-    return lambda rig, q, t: _ride(rig, q, thigh, shin)
+def ride_pose(thigh, shin, drop=.30, wrist=-.02):
+    """The two builds reach the same handlebar without lifting either hip off the saddle."""
+    return lambda rig, q, t: _ride(rig, q, thigh, shin, drop, wrist)
 
 
-def _ride(rig, q, thigh, shin):
-    move = np.array([0, -.30, 0]); q['hips'] = turn_about('x', .12); q['spine'] = turn_about('x', .16); q['chest'] = turn_about('x', .10); q['head'] = turn_about('x', -.30)
+def _ride(rig, q, thigh, shin, drop, wrist):
+    move = np.array([0, -drop, 0]); q['hips'] = turn_about('x', .12); q['spine'] = turn_about('x', .16); q['chest'] = turn_about('x', .10); q['head'] = turn_about('x', -.30)
     for side, s in (('left', 1), ('right', -1)): rig.leg(q, move, side, np.array(thigh) * [s, 1, 1], np.array(shin) * [s, 1, 1])
     fist(q); R, P = rig.world(q, move)
-    for side, s in (('left', 1), ('right', -1)): rig.reach(q, move, side, [s * .24, P['chest'][1] - .02, P['chest'][2] + .40], [s, -.6, -.2], [-s, .1, .15], [0, -.3, 1])
+    # Leave daylight between wrist and waist from the back. Thumbs point down
+    # the bar, not towards the front wheel; the knuckles roll over the grip.
+    for side, s in (('left', 1), ('right', -1)):
+        rig.reach(q, move, side, [s * .29, P['chest'][1] + wrist, P['chest'][2] + .39], [s, -.48, -.2], [-s, 0, 0], [0, -.18, 1])
     return move
 
 
@@ -433,7 +478,7 @@ def settle(name, q, move):
     for b in FINGERS: q[b] = mix(q[b], soft[b], hands)
 
 
-def packed(long, move, q, fps=FPS):
+def packed(long, move, q, extra=None, fps=FPS):
     """A clip as whole numbers at the common speed; a bone that hardly moves is kept once."""
     n = round(long * fps) + 1; old, new = np.linspace(0, 1, len(move)), np.linspace(0, 1, n); tracks = {}
     for b, v in q.items():
@@ -443,11 +488,63 @@ def packed(long, move, q, fps=FPS):
         v = np.stack([np.interp(new, old, v[:, k]) for k in range(4)], 1); v /= np.linalg.norm(v, axis=1, keepdims=True); v = np.round(v * 1e4).astype(int)
         tracks[b] = v[0].tolist() if np.ptp(v, 0).max() < 3 else v.reshape(-1).tolist()
     move = np.stack([np.interp(new, old, move[:, k]) for k in range(3)], 1)
-    return {'seconds': round(long, 4), 'frames': n, 'hips': np.round(move * 1e4).astype(int).reshape(-1).tolist(), 'bones': tracks}
+    more = {k: np.round(np.interp(new, np.linspace(0, 1, len(v)), v), 3).tolist() for k, v in (extra or {}).items()}  # where the left hand slides along a shaft, how a blade turns in the hand
+    return {'seconds': round(long, 4), 'frames': n, 'hips': np.round(move * 1e4).astype(int).reshape(-1).tolist(), 'bones': tracks, **more}
 
 
-def main(one, two, gaits, bodies, out, blows):
-    libs = {1: Library(one), 2: Library(two)}; clips = {}
+class Libraries(dict):
+    """The two big libraries by number, the files of KayKit by two letters and those of Mesh2Motion by their names."""
+    def __init__(self, one, two, kaykit, mesh): super().__init__({1: Library(one), 2: Library(two)}); self.kaykit, self.mesh = kaykit, mesh
+    def __missing__(self, name):
+        kay = {'km': 'CombatMelee', 'kr': 'CombatRanged'}.get(name)
+        self[name] = Library(f'{self.kaykit}/{kay}.glb', 'T-Pose') if kay else Library(f'{self.mesh}/{name}.glb', like=self[2]); return self[name]
+
+
+def school(places, name, build, going, part=None):
+    """Guard and blows of one kind of weapon on one build, or how that build walks and runs with it. The builds differ in arms and
+    chest, so what clears one body goes through the other. `part` names some blows, when not all of them are wanted: a chain."""
+    *files, bodies, dressed = places; libs = Libraries(*files); here = sys.modules[__name__]; rig = Rig(f'{bodies}/than-{build}.vrm'); body = keepout.Body(rig, dressed, build)
+    if going: return sword.gaits(here, rig, libs, body, build, [name]), {}
+    every = sword.ACTED
+    if part: sword.ACTED = {k: v for k, v in every.items() if k in part}
+    try: play, timing = sword.clips(here, rig, libs, body, [name])
+    finally: sword.ACTED = every
+    return {f'{k}@{build}': v for k, v in play.items()}, timing if build == 'nam' else {}
+
+
+def chains(name):
+    """The blows of a school in groups that go on from each other: what starts from the guard waits for nobody."""
+    first = lambda k: first(sword.ACTED[k][0]) if sword.ACTED[k][0] in sword.ACTED else k; out = {}
+    for k in sword.ACTED:
+        if k[:3] == name: out.setdefault(first(k), []).append(k)
+    return [tuple(v) for v in out.values()] or [None]
+
+
+#: Going with empty hands: how far beside the middle the feet come down, and how far outside the shoulders a hand swings by, ahead and beside the hip.
+ROOM = {'nu': (.046, .056, .074), 'nam': (.062, .050, .070)}
+
+
+def roomy(rig, build, name, move, q):
+    """The steps were taken by somebody slim, whose hands meet before the belly and whose feet follow one line. Seen this small that
+    looks like hands held together, so arms swing straight ahead beside the body and every foot keeps to its own side."""
+    track, ahead, beside = ROOM[build]; q = {b: v.copy() for b, v in q.items()}; soft = relaxed(1); half = {b: mix(soft[b], FIST[b][None], .62)[0] for b in soft if b in FIST}
+    for i in range(len(move)):
+        one = {b: v[i] for b, v in q.items() if b not in FINGERS}; R, P = rig.world(one, move[i]); mid = (P['leftUpperArm'][0] + P['rightUpperArm'][0]) / 2; wide = abs(rig.at['leftUpperArm'][0])
+        for side, s in (('left', 1), ('right', -1)):
+            shoulder, elbow, wrist = (P[side + b] for b in ('UpperArm', 'LowerArm', 'Hand')); front = np.clip((wrist[2] - shoulder[2]) / (.6 * rig.at['hips'][1] * .4), 0, 1); front = front * front * (3 - 2 * front)
+            to = wrist.copy(); to[0] = mid + s * max(s * (wrist[0] - mid), wide + ahead * front + beside * (1 - front)); to[1] -= (.05 if name == 'run' else 0) * front; pole = elbow - (shoulder + wrist) / 2; pole[0] = s * max(s * pole[0], .05); fingers = to - elbow - [s * .02, 0, 0]
+            rig.reach(one, move[i], side, to, pole, turn(R[side + 'Hand'], np.array([0, 0, 1.])), fingers, True)
+            hip, knee, foot = (P[side + b] for b in ('UpperLeg', 'LowerLeg', 'Foot')); to = foot.copy(); to[0] = s * max(s * foot[0], track); a, b = np.linalg.norm(knee - hip), np.linalg.norm(foot - knee); way = to - hip; far = min(np.linalg.norm(way), (a + b) * .998); way = way / np.linalg.norm(way)
+            along = (a * a - b * b + far * far) / (2 * far); pole = knee - hip; pole[0] = s * max(s * pole[0], .004); pole = pole - way * (pole @ way); pole /= max(np.linalg.norm(pole), 1e-6); joint = way * along + pole * np.sqrt(max(0, a * a - along * along)); rig.leg(one, move[i], side, joint, way * far - joint, R[side + 'Foot'])
+        for b, v in one.items(): q[b][i] = v
+    if name == 'run':
+        for b, v in half.items(): q[b] = np.repeat(v[None], len(move), 0)
+    return q
+
+
+def everyday(places, gaits):
+    """All clips without a weapon, and the bodies as the solver takes them, so that a test on the page's side can check against those."""
+    one, two, kaykit, mesh, bodies, dressed = places; libs = Libraries(one, two, kaykit, mesh); clips = {}
     for name, (lib, clip) in CLIPS.items():
         L = libs[lib]; ids = {b: L.id[(a, c)[lib - 1]] for b, _, a, c in BONES}; long = L.length(clip)
         n = round(long * FPS) + 1
@@ -457,20 +554,135 @@ def main(one, two, gaits, bodies, out, blows):
     n = 61; base = clips['sit@nam'][1][0, 1]; clips['sit@nu'] = [2.5, *sit_closed(Rig(f'{bodies}/than-nu.vrm'), base, n)]; clips['sit@nam'] = drawn(Rig(f'{bodies}/than-nam.vrm'), 2.5, chair_pose(base))
     for build, code in (('nu', 'F01'), ('nam', 'P10')):
         for name in ('walk', 'run'):
-            rig = Rig(f'{bodies}/than-{build}.vrm'); long, move, q = gait(f'{gaits}-{build}/{code}_{name}.bvh'); clips[f'{name}@{build}'] = [long, move * rig.at['leftUpperLeg'][1] / rig.high, q]
+            rig = Rig(f'{bodies}/than-{build}.vrm'); long, move, q = gait(f'{gaits}-{build}/{code}_{name}.bvh'); move = move * rig.at['leftUpperLeg'][1] / rig.high; clips[f'{name}@{build}'] = [long, move, roomy(rig, build, name, move, q)]
         rig = Rig(f'{bodies}/than-{build}.vrm')
         for name, clip in {
             'row': drawn(rig, 1.15, row_pose(base, build)), 'steer': drawn(rig, 2.6, steer_pose(base, build)),
             'fish_ready': drawn(rig, 2, rod_pose(up=.95)), 'fish_cast': drawn(rig, 1, cast_pose), 'fish_hold': drawn(rig, 2, rod_pose()), 'fish_nibble': drawn(rig, .5, nibble_pose),
             'fish_fight': drawn(rig, .9, rod_pose(-.16, 1.5, .10, -.22)), 'fish_reel': drawn(rig, .6, rod_pose(-.10, 1.2, .03, -.16, .075)),
             'fish_bite': drawn(rig, .6, bite_pose), 'fish_strike': drawn(rig, .5, strike_pose), 'fish_land': drawn(rig, .7, land_pose), 'fish_miss': drawn(rig, 1, miss_pose), 'fists': drawn(rig, 1.6, fists_pose(clips['jab'])),
-            'lift': drawn(rig, 2, lift_pose), 'idle': drawn(rig, 2.5, idle_pose(.055, .10, .03) if build == 'nu' else idle_pose(.095, .05, .13)), 'ground': drawn(rig, 2.5, ground_pose(.10) if build == 'nu' else crossed_pose), 'squat': drawn(rig, 1.2, squat_pose if build == 'nam' else lambda *a: squat_pose(*a, (.02, .38, 1.), (.02, -1, -.42))), 'ride': drawn(rig, .25, ride_pose((-.07, -.16, 1), (.05, -1, -.22)) if build == 'nu' else ride_pose((.30, -.42, 1), (-.10, -1, -.40))),
+            'lift': drawn(rig, 2, lift_pose), 'idle': drawn(rig, 2.5, idle_pose(.055, .10, .03) if build == 'nu' else idle_pose(.095, .05, .13)), 'ground': drawn(rig, 2.5, ground_pose(.10) if build == 'nu' else crossed_pose), 'squat': drawn(rig, 1.2, squat_pose if build == 'nam' else lambda *a: squat_pose(*a, (.02, .38, 1.), (.02, -1, -.42))),
+            'ride': drawn(rig, .25, ride_pose((.15, -.24, 1), (-.10, -1, -.22), wrist=.02) if build == 'nu' else ride_pose((.17, -.42, 1), (-.10, -1, -.40), wrist=-.062)),
+            'pedal': drawn(rig, .25, ride_pose((.14, -.87, .52), (.0, -1, -.09), .072, .008) if build == 'nu' else ride_pose((.12, -.72, .69), (-.03, -1, -.22), .128, -.048)),
         }.items(): clips[f'{name}@{build}'] = clip
-    play, timing = sword.clips(sys.modules[__name__], Rig(f'{bodies}/than-nam.vrm'), libs); clips.update(play); [clips.update(sword.gaits(sys.modules[__name__], Rig(f'{bodies}/than-{b}.vrm'), libs, b)) for b in ('nu', 'nam')]  # one body's blows fit both
-    result = {}
-    for name, (long, move, q) in clips.items(): result[name] = packed(long, move, q, sword.FPS if name in sword.ACTED else FPS); print(f'{name:9} {long:.2f}s {result[name]["frames"]} frames')
-    with open(out, 'w') as f: json.dump(result, f, separators=(',', ':'))
-    with open(blows, 'w', newline='\n') as f: json.dump(timing, f, separators=(',', ':'))
+    shapes = {b: keepout.Body(Rig(f'{bodies}/than-{b}.vrm'), dressed, b) for b in ('nu', 'nam')}
+    return clips, {b: {'low': round(v.low, 4), 'step': keepout.STEP, 'axis': round(v.axis, 4), 'top': round(v.top, 4), 'wide': np.round(v.wide, 3).tolist()} for b, v in shapes.items()}
 
 
-if __name__ == '__main__': main(*sys.argv[1:7])
+# ---- what was built before ----
+
+STORE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'node_modules', '.cache', 'anime3d')
+SCHOOLS = [name[1:] for name in [*sword.GUARDS, *sword.STANCES]]
+
+
+@lru_cache(None)
+def code_of(module): return ast.dump(ast.parse(TEXTS[module]))  # not the text: a comment changes nothing
+
+
+@lru_cache(None)
+def reached(module, *names, but=None):
+    """All code of a module that can be got to from some names in it, which of its tables that looks at, what it asks of a module it
+    calls `m`, and every word in it."""
+    own = {}; code, tables, asked, words, todo = {}, set(), set(), set(), list(names)
+    for x in ast.parse(TEXTS[module]).body:
+        if isinstance(x, (ast.FunctionDef, ast.ClassDef)): own[x.name] = x
+        elif isinstance(x, ast.Assign):
+            for t in x.targets: own.update({n.id: x for n in ast.walk(t) if isinstance(n, ast.Name)})
+    while todo:
+        name = todo.pop(); x = own.get(name)
+        if x is None or name == but or name in code or name in tables: continue
+        if isinstance(x, ast.Assign) and not isinstance(x.value, ast.Lambda): tables.add(name); continue
+        code[name] = ast.dump(x)
+        for n in ast.walk(x):
+            if isinstance(n, ast.Name): todo.append(n.id)
+            elif isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == 'm': asked.add(n.attr)
+            elif isinstance(n, ast.Constant) and isinstance(n.value, str): words.add(n.value)
+    return sorted(code.items()), sorted(tables), sorted(asked), words
+
+
+def plain(v):
+    """A table written out, always the same way."""
+    if isinstance(v, dict): return '{' + ','.join(f'{k!r}:{plain(x)}' for k, x in v.items()) + '}'
+    if isinstance(v, (set, frozenset)): return '{' + ','.join(sorted(map(plain, v))) + '}'
+    if isinstance(v, (list, tuple, np.ndarray)): return '[' + ','.join(map(plain, v)) + ']'
+    return repr(v)
+
+
+def words_in(v): return {v} if isinstance(v, str) else set().union(*map(words_in, [*v, *v.values()] if isinstance(v, dict) else v)) if isinstance(v, (dict, list, tuple, set)) else set()
+
+
+def tables(names, name, part, words):
+    """What the tables of `sword` say about one school, or some blows of it: rows of other schools and of clips it does not use are left
+    out, so changing those does not build this one again."""
+    kinds = {k for t in (sword.SOURCES, sword.POSES, sword.BUILT) for k in t}
+    def mine(k): m = isinstance(k, str) and re.fullmatch(r'g?([a-z]{3})(\d*|_\w+)', k); return not m or m[1] not in SCHOOLS or m[1] == name and (part is None or k not in sword.ACTED or k in part)
+    rows = {t: {k: v for k, v in table.items() if mine(k)} if isinstance(table, dict) else {k for k in table if mine(k)} if isinstance(table, set) else table for t in names for table in [getattr(sword, t)]}
+    todo = [*words, *(w for t, v in rows.items() if t not in ('SOURCES', 'POSES', 'BUILT', 'STANDS', 'LINED', 'STEPS') for w in words_in(v))]; used = set()
+    while todo:
+        k = todo.pop().lstrip('~=')
+        if k in kinds and k not in used: used.add(k); todo += words_in(sword.BUILT.get(k, ()))
+    return {t: {k: v for k, v in x.items() if k not in kinds or k in used} if isinstance(x, dict) else {k for k in x if k not in kinds or k in used} if isinstance(x, set) else x for t, x in rows.items()}
+
+
+@lru_cache(None)
+def content(path):
+    with open(path, 'rb') as f: return os.path.basename(path), hashlib.blake2b(f.read(), digest_size=16).hexdigest()
+
+
+def key(places, gaits, name, build, going, part):
+    """Stands for everything that can change what `made` makes: the code that is run, the rows of the tables it looks at and the files it reads."""
+    one, two, kaykit, mesh, bodies, dressed = places; whole = [code_of(x) for x in ('keepout', 'vrm')]; builds = (build,) if name else ('nu', 'nam')
+    files = [one, two, *(f'{bodies}/than-{b}.vrm' for b in builds), *(f'{dressed}/do-{top}@{b}.vrm' for b in builds for top in keepout.TOPS)]
+    if name: files += sorted(glob.glob(glob.escape(kaykit) + '/*.glb') + glob.glob(glob.escape(mesh) + '/*.glb')); code, names, asked, words = reached('sword', 'gaits' if going else 'clips', 'FPS'); rows = tables(names, name, () if going else part, words); start = ['school', 'made', *asked]
+    else: files += [f'{gaits}-{b}/{c}_{x}.bvh' for b, c in (('nu', 'F01'), ('nam', 'P10')) for x in ('walk', 'run')]; code, rows, start = [], {}, ['everyday', 'made']
+    own, names, *_ = reached('motion', *start, but='everyday' if name else 'school')
+    more = {} if not name else {t: getattr(sys.modules[__name__], t) for t in names if t not in ('FIST', 'CLIPS')}  # `FIST` is filled in by the body that is read
+    if not name: own.append(code_of('motion'))
+    return hashlib.blake2b(repr((np.__version__, scipy.__version__, name, build, going, part, whole, code, plain(rows), own, plain(more), [content(f) for f in files])).encode(), digest_size=12).hexdigest()
+
+
+def made(places, gaits, name, build, going, part):
+    """One piece of the work: clips as they are written, timing of blows, and the shapes of the bodies."""
+    clips, *more = school(places, name, build, going, part) if name else everyday(places, gaits); timing, shapes = (*more, {}) if name else ({}, *more)
+    return {k: packed(long, move, q, *(extra or [None]), sword.FPS if name and not going and k.split('@')[0] in sword.ACTED else FPS) for k, (long, move, q, *extra) in clips.items()}, timing, shapes
+
+
+def kept(path, *job):
+    """Makes a piece and puts it away. A process that started after a table was edited knows other tables than the one that asked."""
+    start = time.time()
+    if key(*job) not in path: return None
+    out = made(*job); spare = f'{path}.{os.getpid()}'
+    with open(spare, 'wb') as f: pickle.dump(out, f, 5)
+    os.replace(spare, path); return time.time() - start
+
+
+def write(path, new):
+    """Leaves a file alone that says the same already, however it is laid out."""
+    try:
+        if json.loads(text(path)) == new: return
+    except (OSError, ValueError): pass
+    with open(path, 'w', newline='\n') as f: f.write(json.dumps(new, separators=(',', ':')))
+
+
+def main(one, two, kaykit, mesh, gaits, bodies, out, blows):
+    start = time.time(); places = one, two, kaykit, mesh, bodies, os.path.dirname(out); os.makedirs(STORE, exist_ok=True)
+    jobs = [(None, None, False, None)] + [(s, b, False, part) for s in SCHOOLS for b in ('nu', 'nam') for part in chains(s)] + [(s, b, True, None) for s in SCHOOLS for b in ('nu', 'nam')]
+    label = lambda s, b, going, part: '-'.join([s, b, 'gait' if going else part[0] if part else 'blows']) if s else 'everyday'; paths = {job: os.path.join(STORE, f'{label(*job)}.{key(places, gaits, *job)}.pkl') for job in jobs}
+    length = lambda job: sum(sword.ACTED[k][3] for k in job[3]) if job[3] else 1.; todo = sorted((job for job in jobs if not os.path.exists(paths[job])), key=length, reverse=True)  # the longest first, or everybody waits for it at the end
+    if todo:
+        with ProcessPoolExecutor(max(1, min(16, len(todo), (os.cpu_count() or 2) - 2))) as pool:
+            waits = {pool.submit(kept, paths[job], places, gaits, *job): job for job in todo}; stale = []
+            for done in as_completed(waits):
+                took = done.result(); print(f'{label(*waits[done]):12} {took:.1f}s' if took else f'{label(*waits[done]):12} not built', flush=True); stale += [] if took else [waits[done]]
+        if stale: raise SystemExit('the tables were changed while this was being built, so nothing is written: run it again, what is done is kept')
+    clips, timing, shapes = {}, {}, {}
+    for job, path in paths.items():
+        os.utime(path)
+        with open(path, 'rb') as f: play, times, bodies_ = pickle.load(f)
+        clips.update(play); timing.update(times); shapes.update(bodies_)
+        for old in sorted(glob.glob(os.path.join(glob.escape(STORE), label(*job) + '.*.pkl')), key=os.path.getmtime)[:-8]: os.remove(old)  # the last few stay, for a change that is taken back
+    for name, clip in clips.items() if '-v' in sys.argv else (): print(f'{name:9} {clip["seconds"]:.2f}s {clip["frames"]} frames')
+    write(out, clips); write(blows, timing); write(os.path.join(os.path.dirname(blows), 'body-shape.json'), shapes); print(f'{len(clips)} clips, {len(todo)} of {len(jobs)} pieces built, {time.time() - start:.1f}s')
+
+
+if __name__ == '__main__': main(*sys.argv[1:9])

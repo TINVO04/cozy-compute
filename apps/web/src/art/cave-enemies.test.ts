@@ -87,9 +87,9 @@ function createMockCanvas() {
 }
 
 describe('Cave Enemies AAA 16-Frame Pixel-Art Spritesheets', () => {
-  it('exposes all 12 distinct sprite variants (9 base species + 3 bespoke mini-bosses) and 16-frame layout', () => {
-    expect(CAVE_ENEMY_KINDS).toHaveLength(9);
-    expect(CAVE_ENEMY_SPRITE_VARIANTS).toHaveLength(12);
+  it('exposes all distinct sprite variants (9 base species + 3 bespoke mini-bosses) and 16-frame layout', () => {
+    expect(CAVE_ENEMY_KINDS).toHaveLength(10);
+    expect(CAVE_ENEMY_SPRITE_VARIANTS).toHaveLength(15);
     expect(CAVE_ENEMY_ANIM_STATES).toEqual(['idle', 'move', 'windup', 'attack']);
     expect(CAVE_ENEMY_FRAME_COUNT).toBe(16);
     expect(CAVE_ENEMY_FRAME_W).toBe(96);
@@ -102,7 +102,7 @@ describe('Cave Enemies AAA 16-Frame Pixel-Art Spritesheets', () => {
     }
   });
 
-  it('draws all 12 variants cleanly across all 16 frames with valid 48x56 logical dimensions and non-empty pixels', () => {
+  it('draws all variants cleanly across all 16 frames with valid 48x56 logical dimensions and non-empty pixels', () => {
     for (const variant of CAVE_ENEMY_SPRITE_VARIANTS) {
       for (let f = 0; f < CAVE_ENEMY_FRAME_COUNT; f++) {
         const grid = caveEnemyFrameGrid(variant, f);
@@ -114,7 +114,7 @@ describe('Cave Enemies AAA 16-Frame Pixel-Art Spritesheets', () => {
     }
   });
 
-  it('guarantees all 12 variants have unique silhouettes & hashes (3 mini-bosses are genuinely distinct from base golem)', () => {
+  it('guarantees all variants have unique silhouettes & hashes (3 mini-bosses are genuinely distinct from base golem)', () => {
     const idleHashes = new Map<CaveEnemySpriteVariant, string>();
     const uniqueSet = new Set<string>();
     for (const variant of CAVE_ENEMY_SPRITE_VARIANTS) {
@@ -122,7 +122,7 @@ describe('Cave Enemies AAA 16-Frame Pixel-Art Spritesheets', () => {
       idleHashes.set(variant, h);
       uniqueSet.add(h);
     }
-    expect(uniqueSet.size).toBe(12);
+    expect(uniqueSet.size).toBe(CAVE_ENEMY_SPRITE_VARIANTS.length);
 
     const golemGrid = caveEnemyFrameGrid('golem', 0);
     for (const boss of ['boss_amber', 'boss_frost', 'boss_magma', 'colossus'] as const) {
@@ -142,6 +142,8 @@ describe('Cave Enemies AAA 16-Frame Pixel-Art Spritesheets', () => {
 
   it('renders visually distinct idle(0), move(5), windup(10), and attack(13) frames on every single variant', () => {
     for (const variant of CAVE_ENEMY_SPRITE_VARIANTS) {
+      // A nest only breathes: it neither walks nor strikes.
+      if (variant === 'nest') continue;
       const idle = caveEnemyFrameGrid(variant, 0);
       const move = caveEnemyFrameGrid(variant, 5);
       const windup = caveEnemyFrameGrid(variant, 10);
@@ -180,7 +182,7 @@ describe('Cave Enemies AAA 16-Frame Pixel-Art Spritesheets', () => {
     }
   });
 
-  it('registers all 12 sheets (16 frames each), 48 state animations, 12 legacy defaults, and 2 badges in Phaser', () => {
+  it('registers all sheets (16 frames each), their state animations, legacy defaults, and 3 badges in Phaser', () => {
     const originalDocument = globalThis.document;
     const mockDocument = {
       createElement: vi.fn(() => createMockCanvas().canvas),
@@ -232,13 +234,14 @@ describe('Cave Enemies AAA 16-Frame Pixel-Art Spritesheets', () => {
 
       ensureCaveEnemyTextures(mockScene);
 
-      // 12 enemy/boss sheets + 2 badges = 14 textures
-      expect(textures.size).toBe(14);
+      // A sheet for each, 2 badges and a hat for Christmas
+      expect(textures.size).toBe(CAVE_ENEMY_SPRITE_VARIANTS.length + 3);
+      expect(textures.has('cave:badge:santa_hat')).toBe(true);
       expect(textures.has('cave:badge:boss_crown')).toBe(true);
       expect(textures.has('cave:badge:elite_star')).toBe(true);
 
-      // 48 state animations + 12 legacy default animations = 60 animations
-      expect(anims.size).toBe(60);
+      // Four states and a default for each
+      expect(anims.size).toBe(CAVE_ENEMY_SPRITE_VARIANTS.length * 5);
 
       for (const variant of CAVE_ENEMY_SPRITE_VARIANTS) {
         const texKey = caveEnemyTextureKey(variant);
@@ -274,8 +277,8 @@ describe('Cave Enemies AAA 16-Frame Pixel-Art Spritesheets', () => {
       const callsBefore = mockDocument.createElement.mock.calls.length;
       ensureCaveEnemyTextures(mockScene);
       expect(mockDocument.createElement.mock.calls.length).toBe(callsBefore);
-      expect(textures.size).toBe(14);
-      expect(anims.size).toBe(60);
+      expect(textures.size).toBe(CAVE_ENEMY_SPRITE_VARIANTS.length + 3);
+      expect(anims.size).toBe(CAVE_ENEMY_SPRITE_VARIANTS.length * 5);
     } finally {
       Object.defineProperty(globalThis, 'document', {
         value: originalDocument,

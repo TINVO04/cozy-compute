@@ -8,11 +8,11 @@ Implements 8 WOW 2.5D Quality Layers:
   4. 2.5D Reflective Glass (interior base, roof overhang shadow, 45° animated sliding reflection streak)
   5. 3D Rubber Tires & 8 Animated Rim Types with Brembo Calipers (contact strictly at y=37)
   6. Micro-detail (drilled rotors, headlights with reflector cores, seams, exhausts)
-  7. Iconic Signature Styling Passes for all 16 canonical vehicles
+  7. Individual silhouettes from tools/props/cars.mjs
   8. Active 4-Frame Animation in all 4 directions (rolling treads, suspension bounce, spoke rotation, glimmer)
 
 Generates pixel-perfect 192x160 spritesheets, 144x120 showroom previews,
-48x40 inventory icons, and meta.json for all 16 vehicle models.
+48x40 inventory icons, and meta.json for all 24 non-festive models.
 Mirrors all assets to apps/web/public/vehicles/.
 """
 
@@ -21,7 +21,7 @@ import sys
 import json
 import shutil
 import base64
-from vehicle_art import render
+from functools import cache
 
 if sys.platform == 'win32':
     try:
@@ -37,7 +37,7 @@ ASSETS_DIR = os.path.join(ROOT_DIR, "assets", "vehicles")
 PUBLIC_DIR = os.path.join(ROOT_DIR, "apps", "web", "public", "vehicles")
 
 # ==============================================================================
-# CANONICAL 16 VEHICLE SPECIFICATIONS (Synchronized with @cozy/game-data)
+# VEHICLE SPECIFICATIONS (Synchronized with @cozy/game-data)
 # ==============================================================================
 VEHICLE_SPECS = [
     # 1 Bicycle
@@ -273,9 +273,9 @@ VEHICLE_SPECS = [
         "price": 1800,
         "speed": 240,
         "colors": {
-            "primary": "#1b4332",     # Deep Emerald Green
+            "primary": "#18b59e",     # Jade
             "secondary": "#0f172a",   # Obsidian Black trim
-            "accent": "#2d6a4f",      # Emerald highlight
+            "accent": "#6eefd0",      # Mint highlight
             "trim": "#cbd5e1",        # Panamericana chrome
             "glass": "#93c5fd",       # Blue reflective windshield
             "saddle": None,
@@ -413,9 +413,9 @@ VEHICLE_SPECS = [
         "price": 3100,
         "speed": 325,
         "colors": {
-            "primary": "#b91c1c",     # Ultra Red
+            "primary": "#e2e8f0",     # Pearl white
             "secondary": "#0f172a",   # Panoramic tinted glass roof
-            "accent": "#ef4444",      # Red highlight
+            "accent": "#ffffff",     # Pearl highlight
             "trim": "#cbd5e1",        # Flush chrome handles
             "glass": "#38bdf8",       # Glass canopy
             "saddle": None,
@@ -483,14 +483,40 @@ VEHICLE_SPECS = [
         "description": "Tuyệt tác siêu xe tương lai chế tác từ hợp kim thiên thạch tím ánh kim và vòm buồng lái pha lê cyan, biểu tượng danh giá tối thượng của thị trấn.",
         "seat": None,
     },
+    {
+        'category': 'cars', 'model': 'mercedes-amg-gt', 'id': 'cars/mercedes-amg-gt',
+        'name': 'Mercedes-AMG GT Coupe', 'brand': 'Mercedes-Benz', 'kind': 'car',
+        'price': 2800, 'speed': 285, 'seat': None,
+        'description': 'Siêu xe thể thao Mercedes-AMG GT Coupe thiết kế khí động học sắc sảo và sang trọng.',
+        'colors': {'primary': '#334155', 'secondary': '#24334e', 'accent': '#ffe057',
+                   'trim': '#e1f6fc', 'glass': '#203c58', 'saddle': None},
+    },
+    {
+        'category': 'cars', 'model': 'lamborghini-huracan', 'id': 'cars/lamborghini-huracan',
+        'name': 'Lamborghini Huracán Tecnica', 'brand': 'Lamborghini', 'kind': 'car',
+        'price': 3200, 'speed': 300, 'seat': None,
+        'description': 'Siêu bò Lamborghini Huracán động cơ V10 hút khí tự nhiên, màu cam Arancio rực cháy.',
+        'colors': {'primary': '#ea580c', 'secondary': '#b63016', 'accent': '#ffaf42',
+                   'trim': '#101827', 'glass': '#203c58', 'saddle': None},
+    },
 ]
 
 
-# ==============================================================================
-# COLOR & SHADING UTILITIES (4-Tier Color Depth Engine)
-# ==============================================================================
+@cache
+def compact_sheet(asset_path, layer='detail'):
+    """Keep the offline and legacy formats, using one palette for all 16 views."""
+    with Image.open(os.path.join(ASSETS_DIR, asset_path, layer + '.png')) as detail:
+        assert detail.size == (576, 480)
+        small = detail.convert('RGBA').resize((192, 160), Image.Resampling.BOX)
+    alpha = small.getchannel('A').point(lambda a: 255 if a >= 128 else 0)
+    rgb = small.convert('RGB').quantize(colors=192).convert('RGBA')
+    # Fully clear invisible RGB as well: palette index zero is the transparent run.
+    return Image.composite(rgb, Image.new('RGBA', small.size), alpha)
+
+
 def render_vehicle_frame(spec, dir_idx, frame_idx):
-    return render(spec, dir_idx, frame_idx)
+    x, y = frame_idx * 48, dir_idx * 40
+    return compact_sheet(spec['id']).crop((x, y, x + 48, y + 40))
 
 
 def generate_fallback():
@@ -501,29 +527,37 @@ def generate_fallback():
     """
     output = {}
     for spec in VEHICLE_SPECS:
-        palette = [(0, 0, 0, 0)]
-        frames = []
-        for direction in range(4):
-            for frame in range(4):
-                image = render_vehicle_frame(spec, direction, frame)
-                runs = bytearray()
-                for y in range(40):
-                    x = 0
-                    while x < 48:
-                        color = image.getpixel((x, y))
-                        if color not in palette:
-                            palette.append(color)
-                        end = x+1
-                        while end < 48 and image.getpixel((end, y)) == color:
-                            end += 1
-                        runs.extend((end-x, palette.index(color)))
-                        x = end
-                frames.append(base64.b64encode(runs).decode('ascii'))
-        output[spec['id']] = {'palette': ['#' + ''.join(f'{c:02x}' for c in rgba) for rgba in palette], 'frames': frames}
+        path = spec['id']
+        output[path] = encode_frames(compact_sheet(path))
+        if spec['category'] != 'cars':
+            output[path]['front'] = encode_frames(compact_sheet(path, 'front'))
     target = os.path.join(ROOT_DIR, 'apps', 'web', 'src', 'art', 'vehicle-pixels.json')
     with open(target, 'w', encoding='utf-8') as f:
         json.dump(output, f, indent=2)
         f.write('\n')
+
+
+def encode_frames(sheet):
+    palette = [(0, 0, 0, 0)]
+    frames = []
+    for direction in range(4):
+        for frame in range(4):
+            left, top = frame * 48, direction * 40
+            image = sheet.crop((left, top, left + 48, top + 40))
+            runs = bytearray()
+            for y in range(40):
+                x = 0
+                while x < 48:
+                    color = image.getpixel((x, y))
+                    if color not in palette:
+                        palette.append(color)
+                    end = x+1
+                    while end < 48 and image.getpixel((end, y)) == color:
+                        end += 1
+                    runs.extend((end-x, palette.index(color)))
+                    x = end
+            frames.append(base64.b64encode(runs).decode('ascii'))
+    return {'palette': ['#' + ''.join(f'{c:02x}' for c in rgba) for rgba in palette], 'frames': frames}
 
 
 # ==============================================================================
@@ -604,13 +638,15 @@ def generate_asset_pack(spec):
         json.dump(meta_data, f, indent=2, ensure_ascii=False)
         f.write("\n")
 
-    # Mirror all 4 files to apps/web/public/vehicles/
-    for filename in ["spritesheet.png", "icon.png", "preview.png", "meta.json"]:
+    files = ["spritesheet.png", "icon.png", "preview.png", "meta.json", "detail.png"]
+    if spec['category'] != 'cars':
+        files.append('front.png')
+    for filename in files:
         src_file = os.path.join(dest_dir, filename)
         dst_file = os.path.join(mirror_dir, filename)
         shutil.copy2(src_file, dst_file)
 
-    print(f"[OK] Generated {spec['id']} (4 files mirrored)")
+    print(f"[OK] Generated {spec['id']} ({len(files)} files mirrored)")
 
 
 def main():

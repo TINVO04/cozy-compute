@@ -1,4 +1,12 @@
-import { BOATS, FISHING_RODS, RARITY_LABELS, type BoatConfig, type RodConfig } from '@cozy/game-data';
+import {
+  BOATS,
+  boatPerkLabel,
+  normalizeBoatId,
+  FISHING_RODS,
+  RARITY_LABELS,
+  type BoatConfig,
+  type RodConfig,
+} from '@cozy/game-data';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Anchor, Check, Compass, Navigation, Ship, Sparkles, Trophy, Waves, Zap } from 'lucide-react';
 import { useState } from 'react';
@@ -31,25 +39,6 @@ const SEA_ZONE_LABELS: Record<string, { title: string; desc: string; color: stri
 };
 
 type ShopEntry = { kind: 'rod'; item: RodConfig } | { kind: 'boat'; item: BoatConfig };
-
-const BOAT_DISPLAY_OVERRIDES: Partial<Record<string, Pick<BoatConfig, 'name' | 'description'>>> = {
-  boat_coracle: {
-    name: 'Kayak Thám Hiểm Ven Bờ',
-    description: 'Chiếc thuyền thúng đan tre nhỏ gọn, chòng chành lướt êm qua đầm lầy và cửa sông ven bờ.',
-  },
-};
-
-function boatDisplayName(boat: BoatConfig) {
-  return BOAT_DISPLAY_OVERRIDES[boat.id]?.name ?? boat.name;
-}
-
-function boatDisplayDescription(boat: BoatConfig) {
-  return BOAT_DISPLAY_OVERRIDES[boat.id]?.description ?? boat.description;
-}
-
-function shopEntryDisplayName(entry: ShopEntry) {
-  return entry.kind === 'boat' ? boatDisplayName(entry.item) : entry.item.name;
-}
 
 export function FishingShopPanel({
   me,
@@ -103,8 +92,7 @@ export function FishingShopPanel({
 
   // Currently equipped boat ID from user appearance or catalog
   const equippedBoatId =
-    items.find((i) => i.type === 'boat' && i.equipped)?.id ??
-    (me.appearance.boat ? me.appearance.boat.replace(/^boat:/, 'boat_') : null);
+    items.find((i) => i.type === 'boat' && i.equipped)?.id ?? normalizeBoatId(me.appearance.boat);
   const equippedBoat = equippedBoatId ? BOATS[equippedBoatId] : undefined;
 
   // Mutation: Buy Item (Rod or Boat)
@@ -116,7 +104,7 @@ export function FishingShopPanel({
       }),
     onSuccess: (_r, entry) => {
       play('coin');
-      const itemName = shopEntryDisplayName(entry);
+      const itemName = entry.item.name;
       useUi.getState().toast({
         kind: 'success',
         title: `Đã mua ${itemName}!`,
@@ -180,13 +168,15 @@ export function FishingShopPanel({
         const boat = BOATS[itemId];
         useUi.getState().toast({
           kind: 'success',
-          title: `Đã trang bị ${boat ? boatDisplayName(boat) : 'Thuyền'}`,
-          body: 'Chiếc thuyền đã sẵn sàng tại cầu tàu! Hãy tiến lại mạn cầu để lên thuyền ra khơi.',
+          title: `Đã trang bị ${boat ? boat.name : 'Thuyền'}`,
+          body: boat?.perk
+            ? boatPerkLabel(boat)
+            : 'Chiếc thuyền đã sẵn sàng tại cầu tàu! Hãy tiến lại mạn cầu để lên thuyền ra khơi.',
         });
         useUi
           .getState()
           .reactNpcDialogue(
-            `Thuyền "${boat ? boatDisplayName(boat) : 'mới'}" đã neo sẵn ở bến! Chúc con thuận buồm xuôi gió nhé!`,
+            `Thuyền "${boat ? boat.name : 'mới'}" đã neo sẵn ở bến! Chúc con thuận buồm xuôi gió nhé!`,
             'happy',
           );
       }
@@ -199,7 +189,7 @@ export function FishingShopPanel({
 
   const confirmDialogNode = confirmBuy ? (
     <ConfirmDialog
-      title={`Mua ${shopEntryDisplayName(confirmBuy)}?`}
+      title={`Mua ${confirmBuy.item.name}?`}
       body={`Bạn có chắc muốn chi ${num(confirmBuy.item.coinPrice)} Xu để sở hữu ${
         confirmBuy.kind === 'rod' ? 'chiếc cần câu' : 'chiếc thuyền'
       } này không? Sau khi mua, bạn có thể trang bị ngay để chuẩn bị ra khơi.`}
@@ -332,8 +322,8 @@ export function FishingShopPanel({
             })
           ) : (
             boatsList.map((boat) => {
-              const boatName = boatDisplayName(boat);
-              const boatDescription = boatDisplayDescription(boat);
+              const boatName = boat.name;
+              const boatDescription = boat.description;
               const status = ownedBoats.get(boat.id);
               const isOwned = Boolean(status?.owned);
               const isEquipped = equippedBoatId === boat.id;
@@ -359,6 +349,11 @@ export function FishingShopPanel({
                       ) : null}
                     </div>
                     <p className="sdv-row-desc">{boatDescription}</p>
+                    {boat.perk && (
+                      <strong className="sdv-row-desc">
+                        <Sparkles size={12} /> {boatPerkLabel(boat)}
+                      </strong>
+                    )}
                     <div className="sdv-tags">
                       <span className="sdv-tag is-sky">
                         <Navigation size={10} /> {boat.speed} px/s
@@ -757,7 +752,7 @@ export function FishingShopPanel({
                 >
                   {equippedBoatId
                     ? equippedBoat
-                      ? boatDisplayName(equippedBoat)
+                      ? equippedBoat.name
                       : 'Đã trang bị thuyền'
                     : 'Chưa có thuyền'}
                 </span>
@@ -770,8 +765,8 @@ export function FishingShopPanel({
             ) : (
               <div className="fshop-grid">
                 {boatsList.map((boat) => {
-                  const boatName = boatDisplayName(boat);
-                  const boatDescription = boatDisplayDescription(boat);
+                  const boatName = boat.name;
+                  const boatDescription = boat.description;
                   const status = ownedBoats.get(boat.id);
                   const isOwned = Boolean(status?.owned);
                   const isEquipped = equippedBoatId === boat.id;
@@ -862,6 +857,11 @@ export function FishingShopPanel({
 
                       {/* Boat Stats */}
                       <div className="fshop-stats-box">
+                        {boat.perk && (
+                          <strong style={{ color: 'var(--ink-info)' }}>
+                            <Sparkles size={13} /> {boatPerkLabel(boat)}
+                          </strong>
+                        )}
                         <div className="fshop-stat-row">
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                             <Navigation size={13} color="#0369a1" /> Tốc độ lướt sóng:
@@ -936,7 +936,7 @@ export function FishingShopPanel({
       {/* Confirmation Dialog */}
       {confirmBuy && (
         <ConfirmDialog
-          title={`Mua ${shopEntryDisplayName(confirmBuy)}?`}
+          title={`Mua ${confirmBuy.item.name}?`}
           body={`Bạn có chắc muốn chi ${num(confirmBuy.item.coinPrice)} Xu để sở hữu ${
             confirmBuy.kind === 'rod' ? 'chiếc cần câu' : 'chiếc thuyền'
           } này không? Sau khi mua, bạn có thể trang bị ngay để chuẩn bị ra khơi.`}

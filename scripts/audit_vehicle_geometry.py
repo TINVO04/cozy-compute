@@ -20,6 +20,9 @@ MODELS = [
     'cars/mercedes-benz-g63', 'cars/lamborghini-aventador', 'cars/porsche-911',
     'cars/toyota-supra-mk4', 'cars/ferrari-f40', 'cars/ford-mustang',
     'cars/rolls-royce-phantom', 'cars/tesla-model-s',
+    'cars/mercedes-amg-gt', 'cars/lamborghini-huracan', 'cars/vinfast-vf9',
+    'cars/bagac-cabin-led', 'cars/astral-hyperion', 'motorcycles/kawasaki-z1000',
+    'motorcycles/vinfast-evo200', 'bicycles/martin-107',
 ]
 
 
@@ -40,7 +43,10 @@ def decode_frame(pack, index):
 
 def audit_model(model, fallback):
     base = ASSETS / model
-    for name, size in [('spritesheet.png', (192,160)), ('preview.png', (144,120)), ('icon.png', (48,40))]:
+    images = [('spritesheet.png', (192,160)), ('preview.png', (144,120)), ('icon.png', (48,40)), ('detail.png', (576,480))]
+    if not model.startswith('cars/'):
+        images.append(('front.png', (576,480)))
+    for name, size in images:
         with Image.open(base/name) as image:
             image.load()  # verify the payload, not only the IHDR dimensions
             assert image.mode == 'RGBA' and image.size == size, f'{name}: size/alpha'
@@ -49,6 +55,19 @@ def audit_model(model, fallback):
     meta = json.loads((base/'meta.json').read_text(encoding='utf-8'))
     assert meta['anchorPoints']['contactY'] == 37
     sheet = Image.open(base/'spritesheet.png')
+    if not model.startswith('cars/'):
+        with Image.open(base/'front.png') as front, Image.open(base/'detail.png') as full:
+            assert Image.alpha_composite(full, front).tobytes() == full.tobytes(), 'foreground pixels differ from base'
+            for i in range(16):
+                x, y = (i % 4) * 144, (i // 4) * 120
+                expected = i // 4 in (0, 3)
+                assert bool(front.crop((x,y,x+144,y+120)).getbbox()) == expected, f'wrong foreground: {i}'
+                if expected and model.startswith('motorcycles/'):
+                    # The engine and pipes hide both boots in end views. A
+                    # fork-only depth cut used to leave one ankle exposed.
+                    boots = (x + 60, y + 72, x + 84, y + 94)
+                    assert front.crop(boots).tobytes() == full.crop(boots).tobytes(), f'unmasked engine: {i}'
+                assert bool(decode_frame(fallback[model]['front'], i).getbbox()) == expected, f'wrong offline foreground: {i}'
     frames = [[sheet.crop((f*48,d*40,(f+1)*48,(d+1)*40)) for f in range(4)] for d in range(4)]
     for direction in range(4):
         assert len({im.tobytes() for im in frames[direction]}) == 4, f'dir {direction}: duplicate animation frames'
@@ -98,7 +117,7 @@ def main():
             failures.append({'model': model, 'error': str(error)})
             print(f'[FAIL] {model}: {error}')
     (OUTPUT/'audit.json').write_text(json.dumps({'models': results, 'failures': failures, 'visualApproval': 'Requires human/agent inspection of boards and runtime screenshots'}, indent=2)+'\n', encoding='utf-8')
-    print(f'{len(results)}/16 technical audits passed. Visual QA is a separate gate.')
+    print(f'{len(results)}/{len(MODELS)} technical audits passed. Visual QA is a separate gate.')
     raise SystemExit(bool(failures))
 
 

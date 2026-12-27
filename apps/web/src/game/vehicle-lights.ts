@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { vehicleById, type VehicleKind } from '@cozy/game-data';
 import { useUi } from '../lib/store';
+import { ROAD_SCALE } from '../art/rider';
 import { rideLamps, rideOf } from '../art/rides';
 import { ensureGlow, GLOW_RADIUS, OVER_NIGHT } from './glow';
 import { calculateBienHoaLighting } from './weather-engine';
@@ -113,10 +114,19 @@ export class VehicleLights {
     this.shown = now;
 
     const ride = rideOf(id);
-    const { head, tail, beam } = { ...lampsOf(vehicle.kind, dir), ...(ride && rideLamps(ride, dir)) };
+    const onRoad = ([dx, dy]: Spot): Spot => [dx * ROAD_SCALE, dy * ROAD_SCALE];
+    const lamps = lampsOf(vehicle.kind, dir);
+    const { head, tail } = ride
+      ? rideLamps(ride, dir)
+      : { head: lamps.head.map(onRoad), tail: lamps.tail.map(onRoad) };
+    // Where the lamps really are, for those whose picture says so.
+    const beam =
+      ride && head.length
+        ? [0, 1].map((k) => head.reduce((sum, at) => sum + at[k]!, 0) / head.length)
+        : onRoad(lamps.beam);
     const car = vehicle.kind === 'car';
     this.beam
-      .setPosition(x + beam[0], y + beam[1])
+      .setPosition(x + beam[0]!, y + beam[1]!)
       .setRotation([Math.PI / 2, Math.PI, 0, -Math.PI / 2][dir] ?? 0)
       .setAlpha(brightness * 0.8)
       .setScale(vehicle.kind === 'bicycle' ? 0.6 : 1, car ? 1.05 : 0.7)

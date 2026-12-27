@@ -351,6 +351,7 @@ export interface SwordConfig {
   glowColor?: string;
   auraEffect?:
     | 'gleam'
+    | 'wind'
     | 'flame'
     | 'frost'
     | 'dragon'
@@ -361,7 +362,8 @@ export interface SwordConfig {
     | 'turtle'
     | 'spirit'
     | 'star'
-    | 'light';
+    | 'light'
+    | 'shadow';
   /** What kind of weapon it is; a sword when nothing is said. All of them are carried in the one `sword` place. */
   family?: WeaponFamily;
 }
@@ -374,6 +376,12 @@ export const WEAPON_FAMILIES = {
   shield: 'Kiếm khiên',
   staff: 'Pháp trượng',
   bow: 'Cung',
+  dagger: 'Dao găm',
+  boomerang: 'Boomerang',
+  flail: 'Chùy xích',
+  mace: 'Chùy',
+  whip: 'Roi',
+  wand: 'Đũa phép',
 } as const;
 export type WeaponFamily = keyof typeof WEAPON_FAMILIES;
 export const weaponFamily = (id: string | null | undefined): WeaponFamily =>
@@ -452,7 +460,7 @@ export const SWORDS: Record<string, SwordConfig> = {
     coinPrice: 12000,
     rarity: 'sovereign',
     sprite: 'sword:frost:#38bdf8',
-    damage: 90,
+    damage: 98,
     sheathColor: '#0369a1',
     bladeColor: '#bae6fd',
     glowColor: '#38bdf8',
@@ -467,7 +475,7 @@ export const SWORDS: Record<string, SwordConfig> = {
     coinPrice: 320,
     rarity: 'rare',
     sprite: 'spear:steel:#cbd5e1',
-    damage: 26,
+    damage: 25,
     sheathColor: '#7a4a24',
     bladeColor: '#e2e8f0',
     glowColor: '#dc2626',
@@ -482,7 +490,7 @@ export const SWORDS: Record<string, SwordConfig> = {
     coinPrice: 8800,
     rarity: 'defiant',
     sprite: 'spear:dragon:#facc15',
-    damage: 76,
+    damage: 74,
     sheathColor: '#1e1b4b',
     bladeColor: '#fef08a',
     glowColor: '#818cf8',
@@ -496,7 +504,7 @@ export const SWORDS: Record<string, SwordConfig> = {
     coinPrice: 780,
     rarity: 'epic',
     sprite: 'axe:mountain:#94a3b8',
-    damage: 40,
+    damage: 39,
     sheathColor: '#5b3a21',
     bladeColor: '#cbd5e1',
     glowColor: '#b45309',
@@ -511,7 +519,7 @@ export const SWORDS: Record<string, SwordConfig> = {
     coinPrice: 12500,
     rarity: 'sovereign',
     sprite: 'axe:quake:#f59e0b',
-    damage: 94,
+    damage: 96,
     sheathColor: '#292524',
     bladeColor: '#78716c',
     glowColor: '#fb923c',
@@ -526,7 +534,7 @@ export const SWORDS: Record<string, SwordConfig> = {
     coinPrice: 900,
     rarity: 'epic',
     sprite: 'twin:swallow:#a3e4d7',
-    damage: 34,
+    damage: 42,
     sheathColor: '#134e4a',
     bladeColor: '#d1fae5',
     glowColor: '#34d399',
@@ -541,7 +549,7 @@ export const SWORDS: Record<string, SwordConfig> = {
     coinPrice: 9200,
     rarity: 'defiant',
     sprite: 'twin:moon:#c4b5fd',
-    damage: 70,
+    damage: 73,
     sheathColor: '#3b0764',
     bladeColor: '#ede9fe',
     glowColor: '#a78bfa',
@@ -569,7 +577,7 @@ export const SWORDS: Record<string, SwordConfig> = {
     coinPrice: 9000,
     rarity: 'defiant',
     sprite: 'shield:turtle:#fbbf24',
-    damage: 68,
+    damage: 74,
     sheathColor: '#14532d',
     bladeColor: '#bbf7d0',
     glowColor: '#fcd34d',
@@ -583,7 +591,7 @@ export const SWORDS: Record<string, SwordConfig> = {
     coinPrice: 820,
     rarity: 'epic',
     sprite: 'staff:spirit:#86efac',
-    damage: 33,
+    damage: 39,
     sheathColor: '#6b4423',
     bladeColor: '#bbf7d0',
     glowColor: '#4ade80',
@@ -597,7 +605,7 @@ export const SWORDS: Record<string, SwordConfig> = {
     coinPrice: 11800,
     rarity: 'sovereign',
     sprite: 'staff:star:#93c5fd',
-    damage: 84,
+    damage: 97,
     sheathColor: '#1e1b4b',
     bladeColor: '#e0e7ff',
     glowColor: '#60a5fa',
@@ -626,18 +634,178 @@ export const SWORDS: Record<string, SwordConfig> = {
     coinPrice: 9600,
     rarity: 'defiant',
     sprite: 'bow:light:#fde68a',
-    damage: 66,
+    damage: 70,
     sheathColor: '#92400e',
     bladeColor: '#fffbeb',
     glowColor: '#fde047',
     auraEffect: 'light',
+  },
+  dagger_night: {
+    id: 'dagger_night',
+    family: 'dagger',
+    name: 'Đoản Đao Dạ Ảnh',
+    description:
+      'Lưỡi đen viền đỏ, rút ra là đèn đuốc chùng xuống. Bí kíp tan vào bóng tối, để lại năm cái bóng chém đan chéo.',
+    coinPrice: 9400,
+    rarity: 'defiant',
+    sprite: 'dagger:night:#fb7185',
+    damage: 73,
+    sheathColor: '#1c1522',
+    bladeColor: '#4b4460',
+    glowColor: '#fb3f6c',
+    auraEffect: 'shadow',
+  },
+  boomerang_wind: {
+    id: 'boomerang_wind',
+    family: 'boomerang',
+    name: 'Boomerang Gió Nam',
+    description: 'Cánh gỗ lim uốn cong, ném đi rồi tự quay về tay. Trúng cả lượt đi lẫn lượt về.',
+    coinPrice: 360,
+    rarity: 'rare',
+    sprite: 'boomerang:wind:#e0a35b',
+    damage: 20,
+    sheathColor: '#7a4a24',
+    bladeColor: '#c98a4b',
+    glowColor: '#38bdf8',
+    auraEffect: 'gleam',
+  },
+  flail_spike: {
+    id: 'flail_spike',
+    family: 'flail',
+    name: 'Chùy Xích Gai',
+    description:
+      'Quả cầu gai nối cán bằng xích sắt, càng vung càng nặng. Quay đủ vòng rồi nện thì ai cũng choáng.',
+    coinPrice: 980,
+    rarity: 'epic',
+    sprite: 'flail:spike:#94a3b8',
+    damage: 44,
+    sheathColor: '#4a3527',
+    bladeColor: '#aab4c3',
+    glowColor: '#f97316',
+    auraEffect: 'gleam',
+  },
+  mace_iron: {
+    id: 'mace_iron',
+    family: 'mace',
+    name: 'Thiết Chùy Sáu Cánh',
+    description: 'Đầu chùy sáu cánh thép đặc, không cần sắc vẫn móp giáp.',
+    coinPrice: 540,
+    rarity: 'rare',
+    sprite: 'mace:iron:#cbd5e1',
+    damage: 33,
+    sheathColor: '#5b3a21',
+    bladeColor: '#b8c2cf',
+    glowColor: '#e2b84a',
+    auraEffect: 'gleam',
+  },
+  whip_serpent: {
+    id: 'whip_serpent',
+    family: 'whip',
+    name: 'Roi Mãng Xà',
+    description: 'Roi da bện dài gần hai sải tay, quất nghe nổ giòn. Đòn mạnh quấn lấy quái rồi kéo về.',
+    coinPrice: 680,
+    rarity: 'epic',
+    sprite: 'whip:serpent:#a3542e',
+    damage: 36,
+    sheathColor: '#3b2414',
+    bladeColor: '#8a4b2a',
+    glowColor: '#f59e0b',
+    auraEffect: 'gleam',
+  },
+  boomerang_storm: {
+    id: 'boomerang_storm',
+    family: 'boomerang',
+    name: 'Phong Luân Bão Tố',
+    description:
+      'Bánh xe gió ba cánh, ném đi nghe như giông sắp tới. Bí kíp cho nó lượn quanh mình bốn vòng, càng xa càng dữ.',
+    coinPrice: 8900,
+    rarity: 'defiant',
+    sprite: 'boomerang:storm:#5eead4',
+    damage: 60,
+    sheathColor: '#134e4a',
+    bladeColor: '#8fb8c4',
+    glowColor: '#2dd4bf',
+    auraEffect: 'wind',
+  },
+  flail_meteor: {
+    id: 'flail_meteor',
+    family: 'flail',
+    name: 'Chùy Xích Thiên Thạch',
+    description:
+      'Hòn đá rơi từ trời, trong lòng còn đỏ lửa. Bí kíp quay ba vòng rồi gọi cả một ngôi sao băng xuống theo.',
+    coinPrice: 12200,
+    rarity: 'sovereign',
+    sprite: 'flail:meteor:#fb923c',
+    damage: 94,
+    sheathColor: '#3a2430',
+    bladeColor: '#5b4a5e',
+    glowColor: '#ff7a2f',
+    auraEffect: 'flame',
+  },
+  mace_thunder: {
+    id: 'mace_thunder',
+    family: 'mace',
+    name: 'Lôi Cổ Thần Chùy',
+    description: 'Dùi của trống sấm. Bí kíp nện đất ba hồi, hồi nào trời cũng đánh đáp lại một lượt sét.',
+    coinPrice: 9000,
+    rarity: 'defiant',
+    sprite: 'mace:thunder:#fde047',
+    damage: 72,
+    sheathColor: '#312e81',
+    bladeColor: '#8b8fc7',
+    glowColor: '#fde047',
+    auraEffect: 'thunder',
+  },
+  whip_jade: {
+    id: 'whip_jade',
+    family: 'whip',
+    name: 'Roi Thanh Xà',
+    description:
+      'Từng đốt ngọc nối nhau thành thân rắn. Bí kíp thả con rắn ra, nó cuộn quanh cả đám rồi siết lại.',
+    coinPrice: 9100,
+    rarity: 'defiant',
+    sprite: 'whip:jade:#4ade80',
+    damage: 72,
+    sheathColor: '#14402c',
+    bladeColor: '#34a06a',
+    glowColor: '#86efac',
+    auraEffect: 'spirit',
+  },
+  wand_aurora: {
+    id: 'wand_aurora',
+    family: 'wand',
+    name: 'Đũa Phép Cực Quang',
+    description: 'Mảnh băng giữ trọn một đêm cực quang. Bí kíp kéo cả bầu trời xuống thành từng dải sáng.',
+    coinPrice: 9500,
+    rarity: 'defiant',
+    sprite: 'wand:aurora:#a5b4fc',
+    damage: 73,
+    sheathColor: '#312e55',
+    bladeColor: '#cbd5f5',
+    glowColor: '#7dd3fc',
+    auraEffect: 'frost',
+  },
+  wand_dawn: {
+    id: 'wand_dawn',
+    family: 'wand',
+    name: 'Đũa Phép Sao Mai',
+    description: 'Nhánh mận già ngậm một ngôi sao nhỏ. Vẩy nhẹ là tia sáng bay đi, khỏi cần đọc thần chú.',
+    coinPrice: 700,
+    rarity: 'epic',
+    sprite: 'wand:dawn:#f9a8d4',
+    damage: 37,
+    sheathColor: '#5b3a4e',
+    bladeColor: '#e9d5b8',
+    glowColor: '#f472b6',
+    auraEffect: 'gleam',
   },
 };
 
 /** Normalizes any sword identifier or sprite string into a valid canonical SwordConfig id */
 export function normalizeSwordId(sword?: string | null): string {
   if (!sword) return 'sword_training';
-  if (Object.hasOwn(SWORDS, sword)) return sword;
+  // Whoever has become somebody else has no sword of their own; see `souls.ts`.
+  if (Object.hasOwn(SWORDS, sword) || sword.startsWith('soul_')) return sword;
   const drawn = Object.values(SWORDS).find((s) => s.sprite === sword);
   if (drawn) return drawn.id;
   if (sword === 'training' || sword.includes('training')) return 'sword_training';
@@ -661,6 +829,15 @@ export interface BoatConfig {
   speed: number; // movement speed (pixels/sec) when mounted on water
   seaZoneAccess: SeaZoneAccess;
   wakeColor?: string;
+  longHull?: boolean;
+  perk?: { kind: 'sonar'; reductionPct: number } | { kind: 'moonlight'; reactionMs: number };
+}
+
+export function boatPerkLabel({ perk }: BoatConfig): string {
+  if (!perk) return '';
+  return perk.kind === 'sonar'
+    ? `Sonar · Giảm ${perk.reductionPct}% thời gian chờ bóng cá ngoài khơi`
+    : `Ánh trăng · Thêm ${perk.reactionMs} ms để giật cần ngoài khơi`;
 }
 
 export const BOATS: Record<string, BoatConfig> = {
@@ -723,6 +900,77 @@ export const BOATS: Record<string, BoatConfig> = {
     speed: 270,
     seaZoneAccess: 'abyss',
     wakeColor: '#fef08a',
+    longHull: true,
+  },
+  boat_manta: {
+    id: 'boat_manta',
+    name: 'Song Thân Hải Yến',
+    description: 'Hai thân tàu xanh ngọc ôm sát mặt nước, đài sonar dò đàn cá dưới sóng.',
+    coinPrice: 98000,
+    rarity: 'defiant',
+    sprite: 'boat:manta:#0dbfae',
+    speed: 315,
+    seaZoneAccess: 'abyss',
+    longHull: true,
+    perk: { kind: 'sonar', reductionPct: 25 },
+  },
+  boat_luna: {
+    id: 'boat_luna',
+    name: 'Du Thuyền Nguyệt Liên',
+    description: 'Đèn sen hồng soi mũi thuyền, vầng trăng dát vàng nâng viên ngọc tím ở đuôi.',
+    coinPrice: 115000,
+    rarity: 'sovereign',
+    sprite: 'boat:luna:#8944cb',
+    speed: 290,
+    seaZoneAccess: 'abyss',
+    longHull: true,
+    perk: { kind: 'moonlight', reactionMs: 450 },
+  },
+  // The four boats the game began with, redrawn for those who miss them: the same worth as those that followed.
+  boat_old_kayak: {
+    id: 'boat_old_kayak',
+    name: 'Kayak Lam Ngày Đầu',
+    description: 'Chiếc kayak xanh của những ngày đầu ra sông, khoang lái ôm gọn người chèo.',
+    coinPrice: 1500,
+    rarity: 'common',
+    sprite: 'boat:old_kayak:#3b8ccf',
+    speed: 130,
+    seaZoneAccess: 'shallows',
+    wakeColor: '#bae6fd',
+  },
+  boat_old_wood: {
+    id: 'boat_old_wood',
+    name: 'Xuồng Gỗ Ngày Đầu',
+    description: 'Xuồng gỗ đỏ sẫm viền dày, treo phao trắng và phao cứu sinh như thuở mới mở bến.',
+    coinPrice: 6000,
+    rarity: 'rare',
+    sprite: 'boat:old_wood:#63303a',
+    speed: 170,
+    seaZoneAccess: 'coastal',
+    wakeColor: '#38bdf8',
+  },
+  boat_old_speed: {
+    id: 'boat_old_speed',
+    name: 'Ca Nô Lam Ngày Đầu',
+    description: 'Ca nô mũi tròn viền phao xanh, ghế gỗ nâu và cỗ máy trắng to phía đuôi.',
+    coinPrice: 22000,
+    rarity: 'epic',
+    sprite: 'boat:old_speed:#3d8fdd',
+    speed: 230,
+    seaZoneAccess: 'open_sea',
+    wakeColor: '#e0f2fe',
+  },
+  boat_old_steam: {
+    id: 'boat_old_steam',
+    name: 'Tàu Hơi Nước Ngày Đầu',
+    description: 'Tàu đen viền trắng, buồng lái tròn và ống khói ba đai vàng rọi đèn qua Rãnh Biển Sâu.',
+    coinPrice: 65000,
+    rarity: 'legendary',
+    sprite: 'boat:old_steam:#262c3c',
+    speed: 270,
+    seaZoneAccess: 'abyss',
+    wakeColor: '#fef08a',
+    longHull: true,
   },
 };
 
@@ -798,7 +1046,7 @@ export const ITEM_SEEDS: ItemDefinitionSeed[] = [
     type: 'boat' as const,
     slot: 'boat' as const,
     name: b.name,
-    description: b.description,
+    description: b.perk ? `${b.description} ${boatPerkLabel(b)}.` : b.description,
     rarity: b.rarity,
     coinPrice: b.coinPrice,
     sprite: b.sprite,
