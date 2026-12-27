@@ -1,4 +1,36 @@
 /* The stage: a warm studio corner instead of a flat colour. */
+.portrait-panel {
+  display: grid;
+  gap: 16px;
+  line-height: 1.5;
+}
+.portrait-panel :is(p, h3) {
+  margin: 0;
+}
+.portrait-panel fieldset {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.portrait-panel label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+.portrait-panel input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--primary);
+}
+.portrait-panel button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .person-card {
   position: relative;
   overflow: hidden;

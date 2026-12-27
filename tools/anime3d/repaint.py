@@ -102,14 +102,14 @@ def boots(p):
 PAINTS = {'ao-noel': ('ao-hoodie', coat), 'ao-len-noel': ('ao-len-nu', sweater), 'chan-vay-noel': ('chan-vay', skirt), 'dam-noel': ('vay-xanh', dress), 'quan-noel': ('quan-nam', trousers), 'giay-noel': ('bot-nau', boots)}
 
 
-def repaint(source, target, paint):
+def repaint(source, target, paint, cuts=False):
     with open(source, 'rb') as f: data = f.read()
     n = struct.unpack('<I', data[12:16])[0]; g = json.loads(data[20:20 + n]); body = data[28 + n:]
     if g['extensions']['VRM']['meta'].get('licenseName') != 'CC0': raise SystemExit(f'{source}: not CC0')
     views = [body[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']] for v in g['bufferViews']]
     cloth = {g['textures'][m['pbrMetallicRoughness']['baseColorTexture']['index']]['source'] for m in g['materials'] if 'baseColorTexture' in m.get('pbrMetallicRoughness', {})}
     for i in cloth:
-        im = g['images'][i]; pic = Image.open(io.BytesIO(views[im['bufferView']])); mode = 'RGBA' if pic.mode == 'RGBA' else 'RGB'; p = np.asarray(pic.convert(mode), float).copy(); paint(p)
+        im = g['images'][i]; pic = Image.open(io.BytesIO(views[im['bufferView']])); mode = 'RGBA' if pic.mode == 'RGBA' or cuts else 'RGB'; p = np.asarray(pic.convert(mode), float).copy(); paint(p)
         out = io.BytesIO(); Image.fromarray(np.clip(p, 0, 255).astype('u1'), mode).save(out, 'WEBP', quality=88, method=6, exact=True); views[im['bufferView']] = out.getvalue()
     out = bytearray()
     for v, b in zip(g['bufferViews'], views): out += b'\0' * (-len(out) % 4); v['byteOffset'] = len(out); v['byteLength'] = len(b); out += b

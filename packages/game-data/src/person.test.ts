@@ -6,6 +6,8 @@ import {
   personKey,
   personOf,
   PERSON_BUILDS,
+  PERSON_COLORS,
+  PERSON_HAIR,
   PERSON_WEAR,
   sanitizePerson,
   soldWear,
@@ -42,6 +44,21 @@ describe('person', () => {
     }
   });
 
+  it('round-trips each haircut on both builds without changing the rest of the look', () => {
+    for (const build of PERSON_BUILDS) {
+      const look = sanitizePerson(starterPerson(build))!;
+      look.face.jaw = 0.4;
+      look.colors.hair = PERSON_COLORS.hair.length - 1;
+      const keys = new Set<string>();
+      for (const { id } of PERSON_HAIR) {
+        const picked = { ...look, hair: id };
+        expect(sanitizePerson(picked)).toEqual(picked);
+        keys.add(personKey(picked));
+      }
+      expect(keys.size).toBe(PERSON_HAIR.length);
+    }
+  });
+
   it('keeps everyone dressed in a shared street', () => {
     expect(dressed('nam', [])).toEqual(['ao-hoodie', 'quan-nam']);
     expect(dressed('nu', ['vay-hong'])).toEqual(['vay-hong']);
@@ -74,6 +91,7 @@ describe('person', () => {
   });
 
   it('gives players without a character a steady one', () => {
+    expect(personOf(null, 'user-1').hair).toBe('bong-ngan');
     expect(personOf(null, 'user-1')).toEqual(personOf(undefined, 'user-1'));
     const builds = new Set(Array.from({ length: 40 }, (_, i) => personOf(null, `u${i}`).build));
     expect(builds.size).toBe(2);

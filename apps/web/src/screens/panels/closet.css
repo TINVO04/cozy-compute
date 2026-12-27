@@ -78,6 +78,8 @@
   gap: 8px;
 }
 .closet-tools .select {
+  max-width: 100%;
+  flex: 1 1 128px;
   width: auto;
   min-height: 38px;
   padding-block: 0;
@@ -85,7 +87,7 @@
 }
 .closet-search {
   display: flex;
-  flex: 1 1 190px;
+  flex: 1 1 100%;
   align-items: center;
   gap: 7px;
   min-height: 38px;
@@ -108,6 +110,7 @@
   font-size: 13.5px;
 }
 .closet-having {
+  flex-wrap: wrap;
   display: flex;
   padding: 3px;
   border-radius: 10px;
@@ -136,6 +139,8 @@
   align-items: start;
 }
 .closet-drawers {
+  max-height: 55vh;
+  overflow: auto;
   position: sticky;
   top: 0;
   display: grid;
@@ -173,6 +178,7 @@
   font-weight: 500;
 }
 .closet-shelves {
+  min-width: 0;
   display: grid;
   gap: 16px;
   justify-items: stretch;
@@ -217,6 +223,23 @@
   margin: 24px 0;
   text-align: center;
   font-size: 14px;
+}
+.closet-pairs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.closet-pair.person-chip {
+  font-size: 12px;
+  padding: 4px 9px;
+  height: auto;
+  min-height: 36px;
+  white-space: normal;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-wrap: wrap;
 }
 
 /* Outfits put away. */

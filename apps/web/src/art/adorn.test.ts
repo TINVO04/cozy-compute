@@ -13,6 +13,26 @@ const built = worn.filter((i) => !/^(wings_|sparkle_aura|magic_orb|snowfall)/.te
 const picture = (path: string) => fileURLToPath(new URL(`../../public${path}`, import.meta.url));
 
 describe('accessories', () => {
+  it('matches the grip to each handheld item and leaves ordinary accessories alone', () => {
+    for (const { id, sprite, slot } of built) {
+      const { handheld } = buildAdorn(sprite).userData;
+      if (slot !== 'handheld') {
+        expect(handheld, id).toBeUndefined();
+        continue;
+      }
+      expect(adornPlace(sprite), id).toBe('off');
+      const expected =
+        id === 'hand_drink'
+          ? 'cup'
+          : id === 'hand_ball'
+            ? 'ball'
+            : ['hand_bag', 'hand_case', 'hand_lantern', 'hand_camera'].includes(id)
+              ? 'handle'
+              : 'stem';
+      expect(handheld, id).toBe(expected);
+    }
+  });
+
   it('has a shape for everything the shops sell, of a size that fits', () => {
     expect(built.length).toBeGreaterThan(50);
     for (const { id, sprite } of built) {

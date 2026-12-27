@@ -1,5 +1,4 @@
 import {
-  changeWear,
   dressed,
   FACE_SLIDERS,
   PERSON_COLORS,
@@ -14,6 +13,7 @@ import {
 } from '@cozy/game-data';
 import { Check, Dices, RotateCcw } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { chooseWear } from '../lib/fashion';
 import './person.css';
 
 const BUILDS: [PersonBuild, string][] = [
@@ -23,8 +23,10 @@ const BUILDS: [PersonBuild, string][] = [
 const WEAR: [string, (slots: readonly PersonSlot[]) => boolean][] = [
   ['Áo', (s) => s.length === 1 && s[0] === 'ao'],
   ['Quần & chân váy', (s) => s.length === 1 && s[0] === 'quan'],
-  ['Váy liền', (s) => s.length > 1],
+  ['Bộ liền & váy', (s) => s.length > 1],
   ['Giày', (s) => s[0] === 'giay'],
+  ['Tất & vớ', (s) => s[0] === 'socks'],
+  ['Găng tay', (s) => s[0] === 'gloves'],
 ];
 type Slider = (typeof FACE_SLIDERS)[number]['id'];
 const FACE: [Slider, string, string][] = [
@@ -85,7 +87,7 @@ interface Editing {
   onChange: (look: PersonLook) => void;
 }
 
-function Tint({ what, label, look, onChange }: Editing & { what: PersonTint; label: string }) {
+export function Tint({ what, label, look, onChange }: Editing & { what: PersonTint; label: string }) {
   const pick = (i: number | null) => onChange({ ...look, colors: { ...look.colors, [what]: i } });
   return (
     <section role="group" aria-label={label}>
@@ -137,20 +139,7 @@ export function PersonHairTab({ look, onChange }: Editing) {
           ))}
         </div>
       </section>
-      <section role="group" aria-label="Kiểu tóc">
-        <h4>Kiểu tóc</h4>
-        <div className="pick-grid">
-          {PERSON_HAIR.map((h) => (
-            <PickCard
-              key={h.id}
-              name={h.name}
-              picture={photo(`toc-${h.id}`)}
-              picked={look.hair === h.id}
-              onPick={() => onChange({ ...look, hair: h.id })}
-            />
-          ))}
-        </div>
-      </section>
+      <HairStyles look={look} onChange={onChange} />
       <div className="person-pair">
         <Tint what="hair" label="Màu tóc" look={look} onChange={onChange} />
         <Tint what="skin" label="Màu da" look={look} onChange={onChange} />
@@ -226,7 +215,7 @@ export function PersonWearTab({
                   picture={photo(`do-${w.id}`)}
                   note={price(w.id) === null ? undefined : `${price(w.id)} Xu`}
                   picked={look.wear.includes(w.id)}
-                  onPick={() => onChange({ ...look, wear: dressed(look.build, changeWear(look.wear, w.id)) })}
+                  onPick={() => onChange({ ...look, wear: dressed(look.build, chooseWear(look.wear, w.id)) })}
                 />
               ))}
             </div>
@@ -279,5 +268,28 @@ export function PersonTabs({
         </button>
       ))}
     </div>
+  );
+}
+
+export function HairStyles({
+  look,
+  onChange,
+  styles = PERSON_HAIR,
+}: Editing & { styles?: readonly (typeof PERSON_HAIR)[number][] }) {
+  return (
+    <section role="group" aria-label="Kiểu tóc">
+      <h4>Kiểu tóc</h4>
+      <div className="pick-grid">
+        {styles.map((h) => (
+          <PickCard
+            key={h.id}
+            name={h.name}
+            picture={photo(`toc-${h.id}`)}
+            picked={look.hair === h.id}
+            onPick={() => onChange({ ...look, hair: h.id })}
+          />
+        ))}
+      </div>
+    </section>
   );
 }

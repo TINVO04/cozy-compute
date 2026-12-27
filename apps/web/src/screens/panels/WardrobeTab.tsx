@@ -1,20 +1,14 @@
-import {
-  accessoryLook,
-  dressed,
-  isWearPlace,
-  PERSON_WEAR,
-  personKey,
-  personOf,
-  type Appearance,
-} from '@cozy/game-data';
+import { accessoryLook, dressed, isWearPlace, personKey, type Appearance } from '@cozy/game-data';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, RotateCcw, Save, Scissors, Shirt, ShoppingBag, Smile } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { PortraitPanel } from '../../ui/PortraitPanel';
+import type { Capture } from '../../art/portrait';
 import type { AnimeClip } from '../../art/anime3d';
 import { carriedProps } from '../../art/person-prop-key';
 import { setLocalAppearance } from '../../game/scenes';
 import { api, newIdempotencyKey, num, type Me, type ShopItem } from '../../lib/api';
-import { closetOf, isOn, type Draft } from '../../lib/closet';
+import { FREE_WEAR, equippedDraft, closetOf, isOn, type Draft } from '../../lib/closet';
 import { qk, useRefreshEconomy } from '../../lib/queries';
 import { useUi } from '../../lib/store';
 import { PersonFaceTab, PersonHairTab, PersonTabs, type PersonTab } from '../../ui/PersonEditor';
@@ -28,6 +22,7 @@ const TABS: PersonTab[] = [
   { id: 'outfits', label: 'Bộ đã cất', icon: <Archive size={15} aria-hidden="true" /> },
   { id: 'hair', label: 'Dáng & tóc', icon: <Scissors size={15} aria-hidden="true" /> },
   { id: 'face', label: 'Khuôn mặt', icon: <Smile size={15} aria-hidden="true" /> },
+  { id: 'photo', label: 'Xuất ảnh', icon: null },
 ];
 const POSES: [AnimeClip, string][] = [
   ['idle', 'Đứng'],
@@ -41,7 +36,6 @@ interface Chosen {
   draft: Draft;
   from: Pick<Draft, 'sword' | 'rod'>;
 }
-const FREE = PERSON_WEAR.filter((w) => !w.sold);
 const same = (a: readonly string[], b: readonly string[]) => [...a].sort().join() === [...b].sort().join();
 
 /** Wardrobe: anything may be tried on in front of the mirror, and one button makes it so. */
@@ -49,20 +43,16 @@ export function WardrobeTab({ me }: { me: Me }) {
   const qc = useQueryClient();
   const refresh = useRefreshEconomy();
   const [tab, setTab] = useState('closet');
+  const capture = useRef<Capture | null>(null);
+  const [paused, setPaused] = useState(false);
   const [clip, setClip] = useState<AnimeClip>('idle');
   const shop = useQuery({ queryKey: qk.shop, queryFn: () => api<ShopItem[]>('/shop'), staleTime: 30_000 });
-  const items = useMemo(() => closetOf(shop.data ?? [], FREE), [shop.data]);
+  const items = useMemo(() => closetOf(shop.data ?? [], FREE_WEAR), [shop.data]);
 
-  const saved: Draft = useMemo(() => {
-    const on = (shop.data ?? []).filter((i) => i.equipped);
-    const at = (slot: string) => on.find((i) => i.slot === slot)?.id ?? null;
-    return {
-      look: personOf(me.appearance.person, me.id),
-      items: on.filter((i) => isWearPlace(i.slot)).map((i) => i.id),
-      sword: at('sword'),
-      rod: at('rod'),
-    };
-  }, [shop.data, me.appearance.person, me.id]);
+  const saved = useMemo(
+    () => equippedDraft({ id: me.id, appearance: me.appearance }, shop.data ?? []),
+    [shop.data, me.appearance, me.id],
+  );
   /** What has been chosen since; null as long as nothing has. */
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const draft: Draft = useMemo(
@@ -162,6 +152,8 @@ export function WardrobeTab({ me }: { me: Me }) {
       <div className="person-side">
         <div className={near ? 'person-card is-near' : 'person-card'}>
           <PersonStage
+            capture={capture}
+            paused={tab === 'photo' && paused}
             look={draft.look}
             clip={near ? 'idle' : clip}
             near={near}
@@ -226,7 +218,9 @@ export function WardrobeTab({ me }: { me: Me }) {
       <div className="person-main">
         <PersonTabs tabs={TABS} tab={tab} onTab={setTab} />
         <div role="tabpanel" id="person-tab-panel" aria-labelledby={`person-tab-${tab}`}>
-          {tab === 'hair' ? (
+          {tab === 'photo' ? (
+            <PortraitPanel capture={capture} paused={paused} onPause={setPaused} />
+          ) : tab === 'hair' ? (
             <PersonHairTab look={draft.look} onChange={setLook} />
           ) : tab === 'face' ? (
             <PersonFaceTab look={draft.look} onChange={setLook} />
@@ -238,6 +232,15 @@ export function WardrobeTab({ me }: { me: Me }) {
             <Closet items={items} draft={draft} onDraft={choose} />
           ) : (
             <Outfits
+              key={me.id}
+              userId={me.id}
+              preview={(outfit) =>
+                choose({
+                  ...draft,
+                  look: { ...draft.look, wear: dressed(draft.look.build, outfit.wear) },
+                  items: outfit.items.filter((id) => items.some((i) => i.id === id)),
+                })
+              }
               items={items}
               ready={missing.length === 0}
               beforeKeep={async () => (dirty ? save.mutateAsync({ put: draft, of: chosen }) : undefined)}

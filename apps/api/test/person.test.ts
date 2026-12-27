@@ -15,6 +15,59 @@ type Me = { appearance: Appearance };
 const plain = { skin: 1, hairStyle: 'short', hairColor: 1, baseTop: 0 };
 
 describe('the player’s own character', () => {
+  it('saves separate socks and shoes with a purchased accessory and restores all five garments', async () => {
+    const { token, id } = await register(h);
+    await makeEligible(h, id, 1000);
+    const wear = ['ao-bong-ro', 'short-ro', 'tat-ro', 'giay-san-dau', 'gang-mo-to'];
+    const person = { ...starterPerson('nam'), wear };
+    const body = { person, items: ['face_visor'] };
+    expect((await api(h, 'PUT', '/me/look', { token, body })).status).toBe(404);
+    const buy = await api(h, 'POST', '/shop/buy', {
+      token,
+      headers: { 'idempotency-key': 'studio-court-visor' },
+      body: { itemId: 'face_visor', quantity: 1 },
+    });
+    expect(buy.status).toBe(200);
+    expect((await api(h, 'PUT', '/me/look', { token, body })).status).toBe(200);
+    expect((await api(h, 'PUT', '/outfits/1', { token, body: { name: 'Sân bóng' } })).status).toBe(200);
+    const next = starterPerson('nu');
+    expect((await api(h, 'PUT', '/me/look', { token, body: { person: next, items: [] } })).status).toBe(200);
+    const back = await api<Me>(h, 'POST', '/outfits/1/wear', { token });
+    expect(back.body.appearance.person).toEqual({ ...next, wear: [...wear].sort() });
+    expect(back.body.appearance.face).toEqual(ITEM_SEEDS.find((i) => i.id === 'face_visor')!.sprite);
+  });
+  it('restores gloves, a watch and a handheld item without reverting the face or granting unowned items', async () => {
+    const p = await register(h);
+    const token = p.token;
+    await makeEligible(h, p.id, 10000);
+    const items = ['wrist_watch', 'hand_cane'];
+    const person = { ...starterPerson('nu'), wear: ['vest-dem', 'quan-tay', 'gang-tay', 'cao-got'] };
+    const save = () => api<Me>(h, 'PUT', '/me/look', { token, body: { person, items } });
+    expect((await save()).status).toBe(404);
+    for (const itemId of items)
+      expect(
+        (
+          await api(h, 'POST', '/shop/buy', {
+            token,
+            headers: { 'idempotency-key': 'studio-' + itemId },
+            body: { itemId, quantity: 1 },
+          })
+        ).status,
+      ).toBe(200);
+    expect((await save()).status).toBe(200);
+    expect((await api(h, 'PUT', '/outfits/2', { token, body: { name: 'Đêm Noel' } })).status).toBe(200);
+    const next = starterPerson('nam');
+    next.hair = 'duoi-ngua';
+    next.colors.hair = 11;
+    next.face.jaw = 0.2;
+    next.colors.skin = 2;
+    expect((await api(h, 'PUT', '/me/look', { token, body: { person: next, items: [] } })).status).toBe(200);
+    const back = await api<Me>(h, 'POST', '/outfits/2/wear', { token });
+    expect(back.body.appearance.person).toEqual({ ...next, wear: [...person.wear].sort() });
+    expect(back.body.appearance.extras).toEqual(
+      items.map((id) => ITEM_SEEDS.find((i) => i.id === id)!.sprite),
+    );
+  });
   it('is saved, cleaned and read back, and starts out empty', async () => {
     const p = await register(h);
     expect((await api<Me>(h, 'GET', '/me', { token: p.token })).body.appearance.person ?? null).toBeNull();

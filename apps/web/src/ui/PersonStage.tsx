@@ -1,6 +1,7 @@
 import { PERSON_COLORS, type PersonLook, type PersonTint } from '@cozy/game-data';
 import { useEffect, useRef, useState } from 'react';
 import type { Anime3D, AnimeClip } from '../art/anime3d';
+import type { Capture } from '../art/portrait';
 import { DRAWN_BY_GAME, propKey, type PersonProp } from '../art/person-prop-key';
 import './person.css';
 
@@ -11,24 +12,37 @@ export function PersonStage({
   look,
   clip = 'idle',
   near = false,
+  feet = false,
+  rear = false,
   things = [],
   width = 420,
   height = 560,
+  capture,
+  paused = false,
 }: {
   look: PersonLook;
   clip?: AnimeClip;
   /** Frames the face instead of the whole body. */
   near?: boolean;
+  feet?: boolean;
+  rear?: boolean;
   /** What is worn on the head and carried along. */
   things?: readonly PersonProp[];
   width?: number;
   height?: number;
+  capture?: { current: Capture | null };
+  paused?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const person = useRef<Anime3D | null>(null);
   const yaw = useRef(0.35);
-  const latest = useRef({ look, clip, near, things });
-  latest.current = { look, clip, near, things };
+  useEffect(() => {
+    yaw.current = (rear ? Math.PI : 0) + 0.35;
+  }, [rear]);
+  const latest = useRef({ look, clip, near, feet, things, paused });
+  latest.current = { look, clip, near, feet, things, paused };
+  const ready = useRef(false);
+  const loading = useRef(true);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
   const scene = useRef<{ add(p: Anime3D): void } | null>(null);
@@ -44,6 +58,7 @@ export function PersonStage({
   const loose = useRef<((clip: string, u: number) => void)[]>([]);
   /** Hands the person their things, once both are there. */
   const handOver = () => {
+    ready.current = false;
     const { things } = latest.current;
     const magical = ({ kind, id }: PersonProp) => kind === 'worn' && DRAWN_BY_GAME.test(id);
     void Promise.all([
@@ -63,6 +78,8 @@ export function PersonStage({
       loose.current = made.flatMap(({ thing }) => (thing.userData.work as undefined | (() => void)) ?? []);
       drop.current = () => made.forEach(({ thing }) => disposeProp(thing));
       p.carry(made);
+      if (latest.current.paused) p.step(0);
+      ready.current = true;
     });
   };
   const carried = propKey(things);
@@ -73,8 +90,8 @@ export function PersonStage({
     let gone = false;
     let raf = 0;
     let stop = () => undefined as void;
-    void Promise.all([import('three'), import('../art/anime3d')])
-      .then(([THREE, anime]) => {
+    void Promise.all([import('three'), import('../art/anime3d'), import('../art/portrait')])
+      .then(([THREE, anime, photo]) => {
         if (gone || !canvas.current) return;
         const renderer = new THREE.WebGLRenderer({ canvas: canvas.current, antialias: true, alpha: true });
         // Drawn larger than shown, so thin lines stay whole.
@@ -87,22 +104,43 @@ export function PersonStage({
         let last = performance.now();
         // The view glides to the face, or closer to somebody sitting on the ground.
         let view: [number, number] | null = null;
+        let frame: Anime3D | null = null;
+        if (capture)
+          capture.current = (size, options) => {
+            if (!frame || frame !== person.current || !view || !ready.current || loading.current)
+              throw new Error('Chờ nhân vật mặc xong rồi chụp lại.');
+            return photo.portrait(
+              renderer,
+              stage,
+              anime.animeCamera(width / height, ...view),
+              frame,
+              size,
+              options,
+            );
+          };
         const tick = (now: number) => {
           const p = person.current;
           if (p) {
             p.root.rotation.y = yaw.current;
             p.outline(0.8 / height);
             const round = p.length(latest.current.clip) * 1000;
-            for (const work of loose.current) work(latest.current.clip, (now % round) / round);
-            p.update(Math.min(0.05, (now - last) / 1000));
+            if (!latest.current.paused) {
+              for (const work of loose.current) work(latest.current.clip, (now % round) / round);
+              p.update(Math.min(0.05, (now - last) / 1000));
+            } else p.root.updateMatrixWorld(true);
             const to: [number, number] = latest.current.near
-              ? [0.74, p.eyeLevel + 0.02]
-              : latest.current.clip === 'ground'
-                ? [1.5, 0.6]
-                : [1.95, 0.84];
+              ? latest.current.things.length
+                ? [0.91, p.eyeLevel + 0.05]
+                : [0.74, p.eyeLevel + 0.02]
+              : latest.current.feet
+                ? [0.78, 0.31]
+                : latest.current.clip === 'ground'
+                  ? [1.5, 0.6]
+                  : [1.95, 0.84];
             const k = Math.min(1, (now - last) / 140);
             view = view ? [view[0] + (to[0] - view[0]) * k, view[1] + (to[1] - view[1]) * k] : to;
             renderer.render(stage, anime.animeCamera(width / height, ...view));
+            frame = p;
           }
           last = now;
           raf = requestAnimationFrame(tick);
@@ -118,15 +156,17 @@ export function PersonStage({
       gone = true;
       cancelAnimationFrame(raf);
       scene.current = null;
+      if (capture) capture.current = null;
       stop();
     };
-  }, [width, height, attempt]);
+  }, [width, height, attempt, capture]);
 
   // Body, hair and clothes are files; colours and the face are changes to what is already loaded.
   const parts = `${look.build}|${look.hair}|${look.wear.join('+')}`;
   useEffect(() => {
     let gone = false;
     let mine: Anime3D | null = null;
+    loading.current = true;
     setState('loading');
     void import('../art/anime3d')
       .then((anime) => anime.loadAnime3D(latest.current.look))
@@ -144,6 +184,7 @@ export function PersonStage({
         old?.root.removeFromParent();
         old?.dispose();
         setState('ready');
+        loading.current = false;
       })
       .catch(() => !gone && setState('error'));
     return () => {
