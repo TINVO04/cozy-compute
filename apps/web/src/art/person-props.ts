@@ -1,9 +1,10 @@
 import { normalizeRodId, normalizeSwordId, SWORDS, weaponFamily } from '@cozy/game-data';
 import * as THREE from 'three';
 import { buildArm, isDrawn, type Arm3D } from './arms';
+import BLOWS from './blows.json';
 import { buildSword, pole, solid } from './blades';
 import { adornPlace, buildAdorn, type AdornPlace } from './adorn';
-import type { PersonProp } from './person-prop-key';
+import { OUTER, type PersonProp } from './person-prop-key';
 import { lineRing, rodLook } from './rods';
 
 /** Things a person carries. Every one points up along +y with its grip at the origin, in metres. */
@@ -16,6 +17,10 @@ export class Sword extends THREE.Group {
   readonly offRoot: THREE.Object3D | null;
   readonly offTip: THREE.Object3D | null;
   private readonly draw: Arm3D['draw'];
+  private readonly arm: Arm3D | null;
+  private readonly thing: THREE.Object3D;
+  /** Whether an arrow lies on the string in the picture `work` was last asked for. */
+  nocked = false;
   constructor(id: string, held: boolean) {
     super();
     const config = SWORDS[normalizeSwordId(id)] ?? SWORDS.sword_training!;
@@ -28,14 +33,49 @@ export class Sword extends THREE.Group {
     this.offRoot = arm?.offRoot ?? null;
     this.offTip = arm?.offTip ?? null;
     this.draw = arm?.draw;
+    this.arm = arm;
+    this.thing = thing;
+  }
+
+  /** Whether a chain or a lash hangs from it, which has to be let swing between two pictures. */
+  get swings(): boolean {
+    return Boolean(this.arm?.rope);
+  }
+
+  /**
+   * Lets `seconds` go by for what hangs from it, `t` seconds into a clip that is `long`; without them it hangs still.
+   */
+  sway(clip: string, t: number, long: number, seconds?: number): void {
+    const rope = this.arm?.rope;
+    if (!rope) return;
+    const hand = this.root.getWorldPosition(new THREE.Vector3());
+    if (seconds === undefined) return rope.hang(hand);
+    const hits = (BLOWS as Record<string, { hits: number[] }>)[clip]?.hits ?? [];
+    // The strike that is coming, or the one that has just been.
+    const next = hits.find((hit) => t < hit + AFTER) ?? hits.at(-1);
+    const since = next === undefined ? null : t - next;
+    rope.step(hand, seconds, {
+      since,
+      calm: hits.length ? Math.max(0, Math.min(1, (t - hits.at(-1)! - AFTER) / 0.2)) : 0,
+      along: new THREE.Vector3(0, 1, 0).applyQuaternion(this.getWorldQuaternion(new THREE.Quaternion())),
+      flow: /_run$/.test(clip) ? 3.4 : /_walk$/.test(clip) ? 1.4 : 0,
+      phase: (t / long) * Math.PI * 2,
+    });
   }
 
   /** Whatever moves of itself: a bow's string follows the hand that pulls it. */
   work(clip: string, u: number): void {
+    // What has been thrown is out of the hand until it is caught again.
+    if (this.arm?.away) this.thing.visible = !this.arm.away(clip, u);
+    if (this.arm?.rope) this.arm.lay!(this.arm.rope.at.map((p) => this.thing.worldToLocal(p.clone())));
     if (!this.draw || !this.off) return;
-    this.draw(isDrawn(clip, u) ? this.off.worldToLocal(this.getWorldPosition(new THREE.Vector3())) : null);
+    this.nocked = isDrawn(clip, u);
+    this.draw(this.nocked ? this.off.worldToLocal(this.getWorldPosition(new THREE.Vector3())) : null);
   }
 }
+
+/** How long a strike goes on pulling at what hangs from the hand, in seconds. */
+const AFTER = 0.16;
 
 /** Length of the drawn rod from the grip. */
 const ROD_LENGTH = 1.55;
@@ -98,20 +138,44 @@ export class Rod extends THREE.Group {
   }
 }
 
-/** A wooden paddle, held where the lower hand goes; the blade hangs below. */
-function paddle(): THREE.Group {
+/** Where the shaft of a paddle goes over the side of the boat, from the lower hand. */
+const OVER_THE_SIDE = -0.14;
+
+/**
+ * A wooden paddle, held where the lower hand goes; the blade hangs below. It is drawn in two parts, since the side of the
+ * boat lies between them: what the hands have, and `outer`, what is over the side.
+ */
+function paddle(outer: boolean, twin: boolean): THREE.Group {
   const group = new THREE.Group();
+  if (twin) {
+    // The kayak's: a blue shaft with a dark blade at either end, set across each other.
+    const shaft = solid('#5ab2f0');
+    const blade = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), solid('#2a3347', 0.05));
+    blade.scale.set(0.95, 1.9, 0.24);
+    blade.position.y = outer ? -0.7 : 1.2;
+    if (!outer) blade.rotation.y = Math.PI / 3;
+    group.add(
+      outer
+        ? pole(0.018, 0.018, 0.6 + OVER_THE_SIDE, -0.6, shaft)
+        : pole(0.018, 0.018, 1.08 - OVER_THE_SIDE, OVER_THE_SIDE, shaft),
+      blade,
+    );
+    return group;
+  }
   const wood = solid('#c98d4a');
+  if (!outer) {
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.13, 8), solid('#8a5528'));
+    top.rotation.z = Math.PI / 2;
+    top.position.y = 0.48;
+    group.add(pole(0.019, 0.018, 0.48 - OVER_THE_SIDE, OVER_THE_SIDE, wood), top);
+    return group;
+  }
   const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), solid('#e0a860', 0.05));
   leaf.scale.set(0.95, 2.5, 0.22);
   leaf.position.y = -0.72;
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.13, 8), solid('#8a5528'));
-  top.rotation.z = Math.PI / 2;
-  top.position.y = 0.48;
   group.add(
-    pole(0.019, 0.017, 1.1, -0.62, wood),
+    pole(0.018, 0.017, 0.62 + OVER_THE_SIDE, -0.62, wood),
     leaf,
-    top,
     pole(0.022, 0.022, 0.05, -0.5, solid('#c8452f')),
   );
   return group;
@@ -121,7 +185,7 @@ export const buildProp = (p: PersonProp): THREE.Group =>
   p.kind === 'worn'
     ? buildAdorn(p.id)
     : p.kind === 'paddle'
-      ? paddle()
+      ? paddle(p.id.endsWith(OUTER), p.id.startsWith('twin'))
       : p.kind === 'rod'
         ? new Rod(p.id, p.held ? ROD_LENGTH : SLUNG_LENGTH)
         : new Sword(p.id, p.held);

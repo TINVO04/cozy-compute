@@ -17,6 +17,10 @@
   pointer-events: none;
   user-select: none;
 }
+/* At home there is a row of buttons in that place. */
+.world:has(.home-bar) .poop-meter {
+  bottom: calc(var(--s4) + 116px);
+}
 .poop-mild {
   --tone: #f59e0b;
   --soft: #fff8e6;

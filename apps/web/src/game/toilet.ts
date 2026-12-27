@@ -38,6 +38,8 @@ export const TOILET_SEAT_GLIDE_MS = 320;
 /** Spec wording for the proximity prompt. */
 export const TOILET_PROMPT = 'E · Đi vệ sinh';
 export const TOILET_TAKEN = 'Có người rồi';
+/** Nobody rides into a stall. */
+export const TOILET_DRIVING = 'Xuống xe trước đã';
 /** The same seat, for somebody who has something to wash off. */
 export const TOILET_WASH_PROMPT = 'E · Vào rửa';
 export const TOILET_BUSY = 'Đang giải quyết…';
@@ -112,8 +114,8 @@ function isTyping(): boolean {
  * optional so the system degrades to a pure decoration when a scene cannot seat anyone.
  */
 export interface ToiletSeatHost {
-  /** Session id + world position of the local avatar, or null before it spawns. */
-  restroomSelfSeat?(): { sessionId: string; x: number; y: number } | null;
+  /** Session id + world position of the local avatar and whether it is on a ride, or null before it spawns. */
+  restroomSelfSeat?(): { sessionId: string; x: number; y: number; driving?: boolean } | null;
   /** Glides the local avatar from `from` to `to` without moving it on the server. */
   restroomGlideSelf?(from: { x: number; y: number }, to: { x: number; y: number }, ms: number): void;
   /** Applies the seated posture to the local avatar, mirrored to the room. */
@@ -145,7 +147,7 @@ export interface ToiletSystemOptions {
   radius?: number;
 }
 
-/** The public restroom south-east of the plaza: a small house with two stalls behind swing doors. */
+/** The public restroom beside the martial hall: a small house with two stalls behind swing doors. */
 export const TOWN_RESTROOM: ToiletSystemOptions = {
   house: TOWN_RESTROOM_HOUSE,
   toilets: [0, 1].map((i) => ({
@@ -314,9 +316,11 @@ export class ToiletSystem {
           ? null
           : this.isTaken(this.promptFor)
             ? TOILET_TAKEN
-            : needsWash()
-              ? TOILET_WASH_PROMPT
-              : this.label,
+            : snap?.driving
+              ? TOILET_DRIVING
+              : needsWash()
+                ? TOILET_WASH_PROMPT
+                : this.label,
         nearest,
       );
     } else {
@@ -382,7 +386,7 @@ export class ToiletSystem {
     if (this.active >= 0) return;
     const seat = this.toilets[index];
     const snap = this.host.restroomSelfSeat?.();
-    if (!seat || !snap || this.isTaken(index)) return;
+    if (!seat || !snap || snap.driving || this.isTaken(index)) return;
     if (Math.hypot(seat.x - snap.x, seat.y - snap.y) > this.radius) return;
     this.active = index;
     this.promptFor = -1;

@@ -3,11 +3,14 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { MotionClip } from './anime3d';
+import { clipFor, HEAD_SIZE, LEG_LENGTH, type MotionClip } from './anime3d';
+import SHAPES from './body-shape.json';
+import type { PersonBuild } from '@cozy/game-data';
 
 const read = (name: string) =>
   readFileSync(fileURLToPath(new URL(`../../public/anime3d/${name}`, import.meta.url)));
 const motions = JSON.parse(read('motion.json').toString()) as Record<string, MotionClip>;
+const TRUNK = ['hips', 'spine', 'chest', 'upperChest'] as const;
 
 /** Every bone with the one it hangs from, and its name in the file. */
 const BONES: readonly [bone: string, parent: string | null, node: string][] = [
@@ -31,8 +34,8 @@ const BONES: readonly [bone: string, parent: string | null, node: string][] = [
   }),
 ];
 /** Where the joints are before anything moves, looking along +z with the left hand at +x, as in `tools/anime3d`. */
-const rest = (() => {
-  const file = read('than-nam.vrm');
+const restOf = (build: PersonBuild) => {
+  const file = read(`than-${build}.vrm`);
   const { nodes } = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()) as {
     nodes: { name: string; translation?: number[]; children?: number[] }[];
   };
@@ -49,11 +52,13 @@ const rest = (() => {
       .get(node)!
       .clone()
       .multiply(new THREE.Vector3(-1, 1, -1));
-  return { at, knuckle: at('R_Index1').x - at('R_Hand').x };
-})();
+  return { at, knuckle: Math.abs(at('R_Index1').x - at('R_Hand').x), shape: SHAPES[build] };
+};
+const RESTS = { nu: restOf('nu'), nam: restOf('nam') };
+type Rest = (typeof RESTS)['nu'];
 
 /** One moment of a clip: how every bone is turned, and where it is. */
-function posed(clip: MotionClip, i: number) {
+function posed(rest: Rest, clip: MotionClip, i: number) {
   const turned: Record<string, THREE.Quaternion> = {};
   const at: Record<string, THREE.Vector3> = {};
   for (const [bone, parent, node] of BONES) {
@@ -71,67 +76,226 @@ function posed(clip: MotionClip, i: number) {
   }
   return { turned, at };
 }
+type Pose = ReturnType<typeof posed>;
 
-/** How far each weapon goes below and above the right hand, in metres. */
+/** How far a place is from the body as the game shows it: dressed, with a big head and short legs. Less than nothing is inside. */
+function gapTo(rest: Rest, { turned, at }: Pose, spot: THREE.Vector3): number {
+  const { low, step, axis, top, wide } = rest.shape;
+  const skull = new THREE.Vector3(0, 0.105, -0.005).multiplyScalar(HEAD_SIZE).applyQuaternion(turned.head!);
+  let gap = spot.distanceTo(skull.add(at.head!)) - 0.175;
+  const ends = [low, ...TRUNK.slice(1).map((b) => rest.at(BONES.find(([n]) => n === b)![2]).y), top];
+  TRUNK.forEach((bone, k) => {
+    const own = spot
+      .clone()
+      .sub(at[bone]!)
+      .applyQuaternion(turned[bone]!.clone().invert())
+      .add(rest.at(BONES.find(([n]) => n === bone)![2]));
+    if (own.y < ends[k]! || own.y > ends[k + 1]!) return;
+    const ring = wide[Math.min(wide.length - 1, Math.round((own.y - low) / step))]!;
+    const way = Math.round((Math.atan2(own.x, own.z - axis) / (2 * Math.PI)) * ring.length);
+    gap = Math.min(gap, Math.hypot(own.x, own.z - axis) - ring[(way + ring.length) % ring.length]!);
+  });
+  for (const side of ['left', 'right']) {
+    const hip = at[`${side}UpperLeg`]!;
+    const short = (b: string) => at[side + b]!.clone().sub(hip).multiplyScalar(LEG_LENGTH).add(hip);
+    const thigh = new THREE.Line3(hip, short('LowerLeg'));
+    gap = Math.min(gap, thigh.closestPointToPoint(spot, true, new THREE.Vector3()).distanceTo(spot) - 0.07);
+  }
+  return gap;
+}
+
+/** How far each weapon goes below and above the hand, in metres. */
 const LONG: Record<string, readonly [number, number]> = {
-  iro: [-0.12, 0.95],
-  cry: [-0.12, 0.95],
-  anc: [-0.12, 0.95],
-  fla: [-0.12, 0.95],
-  fro: [-0.12, 0.95],
-  thu: [-0.55, 1.45],
-  riu: [-0.44, 0.72],
-  dao: [-0.12, 0.78],
-  khi: [-0.11, 0.73],
-  tru: [-0.84, 0.85],
+  tre: [-0.14, 0.91],
+  iro: [-0.34, 1],
+  cry: [-0.17, 1.02],
+  anc: [-0.36, 1.14],
+  fla: [-0.21, 1.12],
+  fro: [-0.41, 1.16],
+  thu: [-0.67, 1.48],
+  riu: [-0.47, 0.84],
+  dao: [-0.27, 0.79],
+  khi: [-0.14, 0.74],
+  tru: [-0.84, 0.98],
+  cun: [-0.6, 0.6],
+  gam: [-0.12, 0.36],
+  boo: [-0.1, 0.4],
+  xic: [-0.22, 0.34],
+  chu: [-0.26, 0.62],
+  roi: [-0.12, 0.22],
+  dua: [-0.08, 0.38],
 };
 const school = (clip: string) => clip.replace(/^g/, '').slice(0, 3);
+const line = (from: THREE.Vector3, to: THREE.Vector3, n: number, first = 0) =>
+  Array.from({ length: n }, (_, i) => from.clone().lerp(to, first + ((1 - first) * i) / (n - 1)));
+/** Cloth gives way this much, and nobody sees it at the size people are drawn. */
+const GIVES = 0.035;
 
-describe('fighting with a weapon', () => {
+describe.each(['nu', 'nam'] as const)('fighting with a weapon, %s', (build) => {
+  const rest = RESTS[build];
   const clips = [
     ...SWORD_ACTS,
-    ...SWORD_GUARDS.flatMap((g) => [g, `${g}_walk@nu`, `${g}_walk@nam`, `${g}_run@nu`, `${g}_run@nam`]),
+    ...SWORD_GUARDS.flatMap((g) => [g, `${g}_walk`, `${g}_run`] as const),
+    'gcun_draw' as const,
   ].filter((clip) => LONG[school(clip)]);
+  const palm = (pose: Pose, side: 'left' | 'right') =>
+    new THREE.Vector3((side === 'left' ? 0.9 : -0.9) * rest.knuckle, -0.4 * rest.knuckle, 0)
+      .applyQuaternion(pose.turned[`${side}Hand`]!)
+      .add(pose.at[`${side}Hand`]!);
 
-  it.each(clips)('%s never puts the weapon through the body', (name) => {
-    const clip = motions[name]!;
-    const [low, high] = LONG[school(name)]!;
+  it.each(clips)('%s: neither arms nor weapon go through the body', (name) => {
+    const clip = clipFor(motions, name, build);
+    // A hand further up the shaft has less of it above and more below.
+    const [low, high] = LONG[school(name)]!.map((far) => far - (clip.slide?.[0] ?? 0)) as [number, number];
+    const armed = { cun: ['left'], dao: ['left', 'right'] }[school(name)] ?? ['right'];
     for (let i = 0; i < clip.frames; i++) {
-      const { turned, at } = posed(clip, i);
-      const hand = turned.rightHand!;
-      const palm = new THREE.Vector3(0.9 * rest.knuckle, -0.4 * Math.abs(rest.knuckle), 0);
-      const grip = palm.applyQuaternion(hand).add(at.rightHand!);
-      const along = new THREE.Vector3(0, 0, 1).applyQuaternion(hand);
-      const ends = [low, high].map((far) => grip.clone().addScaledVector(along, far)) as [
-        THREE.Vector3,
-        THREE.Vector3,
-      ];
-      const skull = new THREE.Vector3(0, 0.09, 0.01).applyQuaternion(turned.head!).add(at.head!);
-      const line = new THREE.Line3(...ends);
-      for (const [from, to, thick] of [
-        [at.hips!, at.chest!, 0.1],
-        [at.chest!, at.neck!, 0.09],
-        [skull, skull, 0.13],
-      ] as const)
-        // A few places along each part are enough: nothing is thinner than the steps between them.
-        for (const u of [0, 0.25, 0.5, 0.75, 1]) {
-          const spot = from.clone().lerp(to, u);
-          const gap = line.closestPointToPoint(spot, true, new THREE.Vector3()).distanceTo(spot);
-          expect(gap, `${i} of ${clip.frames}`).toBeGreaterThan(thick - 0.045);
-        }
+      const pose = posed(rest, clip, i);
+      const deepest = (what: string, spots: THREE.Vector3[], thick: number) => {
+        const gap = Math.min(...spots.map((spot) => gapTo(rest, pose, spot))) - thick;
+        expect(gap, `${what}, ${i} of ${clip.frames}`).toBeGreaterThan(-GIVES);
+      };
+      for (const side of ['left', 'right'] as const) {
+        const [shoulder, elbow, wrist] = ['UpperArm', 'LowerArm', 'Hand'].map((b) => pose.at[side + b]!);
+        deepest(`${side} upper arm`, line(shoulder!, elbow!, 4, 0.65), 0.02);
+        deepest(`${side} arm`, [...line(elbow!, wrist!, 6), palm(pose, side)], 0.03);
+        if (!armed.includes(side)) continue;
+        const along = new THREE.Vector3(0, 0, 1).applyQuaternion(pose.turned[`${side}Hand`]!);
+        const grip = palm(pose, side);
+        const ends = [low, high].map((far) => grip.clone().addScaledVector(along, far));
+        deepest(`${side} weapon`, line(ends[0]!, ends[1]!, 40), 0.01);
+      }
     }
   });
 
+  it.each(['gkhi', 'gkhi_walk', 'gkhi_run', 'khi1', 'khi2', 'khi3', 'khi4', 'khi5'] as const)(
+    '%s: the sword goes round the shield and the arm stays behind it',
+    (name) => {
+      const clip = clipFor(motions, name, build);
+      for (let i = 0; i < clip.frames; i++) {
+        const pose = posed(rest, clip, i);
+        const [back, fingers] = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)].map((v) =>
+          v.applyQuaternion(pose.turned.leftHand!),
+        );
+        const middle = palm(pose, 'left').addScaledVector(fingers!, -0.09).addScaledVector(back!, 0.07);
+        const along = new THREE.Vector3(0, 0, 1).applyQuaternion(pose.turned.rightHand!);
+        const grip = palm(pose, 'right');
+        const [from, to] = [-0.11, 0.73].map((far) => grip.clone().addScaledVector(along, far));
+        const height = (p: THREE.Vector3) => p.clone().sub(middle).dot(back!);
+        // The arm that carries the shield stays behind it.
+        const [elbow, wrist] = [pose.at.leftLowerArm!, pose.at.leftHand!];
+        for (const spot of [...line(elbow, wrist, 6), palm(pose, 'left')]) {
+          const beside = spot.clone().sub(middle).addScaledVector(back!, -height(spot)).length();
+          if (beside < 0.3) expect(height(spot), `arm, ${i} of ${clip.frames}`).toBeLessThan(0.02);
+        }
+        const [a, b] = [height(from!), height(to!)];
+        if (a * b >= 0) continue;
+        // Where the blade crosses the plane of the shield it has to be beside it.
+        const through = from!.clone().lerp(to!, a / (a - b));
+        expect(through.distanceTo(middle), `${i} of ${clip.frames}`).toBeGreaterThan(0.31);
+      }
+    },
+  );
+
   it.each(SWORD_ACTS.filter((act) => LONG[school(act)] && act !== 'khi5'))('%s stretches an arm', (name) => {
-    const clip = motions[name]!;
+    const clip = clipFor(motions, name, build);
     let straightest = 0;
     for (let i = 0; i < clip.frames; i++) {
-      const { at } = posed(clip, i);
+      const { at } = posed(rest, clip, i);
       for (const side of ['left', 'right']) {
         const [a, b] = ['UpperArm', 'Hand'].map((b) => at[side + b]!.clone().sub(at[`${side}LowerArm`]!));
         straightest = Math.max(straightest, a!.angleTo(b!));
       }
     }
     expect(THREE.MathUtils.radToDeg(straightest)).toBeGreaterThan(125);
+  });
+
+  it.each(SWORD_GUARDS.filter((g) => g !== 'gtre').flatMap((g) => [g, `${g}_walk`, `${g}_run`] as const))(
+    '%s: the knees stay apart',
+    (name) => {
+      const clip = clipFor(motions, name, build);
+      for (let i = 0; i < clip.frames; i++) {
+        const { at, turned } = posed(rest, clip, i);
+        const sideways = new THREE.Vector3(1, 0, 0).applyQuaternion(turned.hips!);
+        const apart = at.leftLowerLeg!.clone().sub(at.rightLowerLeg!).dot(sideways);
+        expect(apart, `${i} of ${clip.frames}`).toBeGreaterThanOrEqual(build === 'nu' ? 0.1 : 0.13);
+      }
+    },
+  );
+
+  it.each([...SWORD_GUARDS.flatMap((g) => [`${g}_walk`, `${g}_run`] as const), 'gcun_draw' as const])(
+    '%s bends the knees ahead, never out to the side',
+    (name) => {
+      const clip = clipFor(motions, name, build);
+      for (let i = 0; i < clip.frames; i++) {
+        const { at } = posed(rest, clip, i);
+        for (const side of ['left', 'right'] as const) {
+          const [hip, knee, foot] = ['UpperLeg', 'LowerLeg', 'Foot'].map((b) => at[side + b]!);
+          const line = new THREE.Line3(hip!, foot!);
+          const off = knee!.clone().sub(line.closestPointToPoint(knee!, true, new THREE.Vector3()));
+          // Against the way they run, as it is seen from ahead; the hips may well turn a little.
+          expect(Math.abs(off.x), `${side}, ${i} of ${clip.frames}`).toBeLessThan(0.05);
+        }
+      }
+    },
+  );
+
+  it.each([...SWORD_GUARDS.flatMap((g) => [g, `${g}_walk`, `${g}_run`] as const), 'gcun_draw' as const])(
+    '%s holds on with wrists that can bend that far',
+    (name) => {
+      const { bones, frames } = clipFor(motions, name, build);
+      for (const side of ['left', 'right'])
+        for (let i = 0; i < frames; i++) {
+          const turns = bones[`${side}Hand`]!;
+          const [x, y, z, w] = turns.slice(turns.length > 4 ? i * 4 : 0).map((v) => v / 1e4);
+          // Turning about the forearm is the forearm's own; what is left is the wrist folded over.
+          const bent = 2 * Math.acos(Math.min(1, Math.hypot(x!, w!) / Math.hypot(x!, y!, z!, w!)));
+          expect(THREE.MathUtils.radToDeg(bent), `${side}, ${i} of ${frames}`).toBeLessThan(80);
+        }
+    },
+  );
+
+  it.each(['gdao', 'gdao_walk', 'gdao_run'] as const)('%s: both sabres have their edge down', (name) => {
+    const clip = clipFor(motions, name, build);
+    for (const [side, roll] of [
+      ['right', clip.roll],
+      ['left', clip.offRoll],
+    ] as const) {
+      const { turned } = posed(rest, clip, 0);
+      const turn = roll?.[0] ?? 0;
+      const edge = new THREE.Vector3(-Math.cos(turn), -Math.sin(turn), 0).applyQuaternion(
+        turned[`${side}Hand`]!,
+      );
+      expect(edge.y, side).toBeLessThan(-0.4);
+    }
+  });
+
+  it.each([...SWORD_GUARDS.flatMap((g) => [`${g}_walk`, `${g}_run`] as const), 'gcun_draw' as const])(
+    '%s keeps the feet beside each other',
+    (name) => {
+      const clip = clipFor(motions, name, build);
+      for (let i = 0; i < clip.frames; i++) {
+        const { at } = posed(rest, clip, i);
+        // Seen from ahead, legs that cross look like somebody about to fall.
+        expect(at.leftFoot!.x - at.rightFoot!.x, `${i} of ${clip.frames}`).toBeGreaterThan(0.1);
+      }
+    },
+  );
+});
+
+describe.each(['nu', 'nam'] as const)('going with empty hands, %s', (build) => {
+  it.each(['walk', 'run'] as const)('%s: hands and feet keep to their own side', (name) => {
+    const rest = RESTS[build];
+    const clip = clipFor(motions, name, build);
+    for (let i = 0; i < clip.frames; i++) {
+      const { at } = posed(rest, clip, i);
+      const middle = (at.leftUpperArm!.x + at.rightUpperArm!.x) / 2;
+      const shoulder = Math.abs(at.leftUpperArm!.x - at.rightUpperArm!.x) / 2;
+      for (const [side, s] of [
+        ['left', 1],
+        ['right', -1],
+      ] as const)
+        expect(s * (at[`${side}Hand`]!.x - middle), `${side} hand, ${i}`).toBeGreaterThan(shoulder + 0.02);
+      expect(at.leftFoot!.x - at.rightFoot!.x, `feet, ${i}`).toBeGreaterThan(0.08);
+    }
   });
 });

@@ -9,7 +9,20 @@ import { useUi } from '../lib/store';
 import { ARM_SECRETS } from './arm-secrets';
 import { ensureGlow, GLOW_RADIUS, OVER_NIGHT } from './glow';
 
-export type Element = 'flame' | 'frost' | 'thunder' | 'quake' | 'moon' | 'jade' | 'star' | 'light';
+export type Element =
+  | 'flame'
+  | 'frost'
+  | 'thunder'
+  | 'quake'
+  | 'moon'
+  | 'jade'
+  | 'star'
+  | 'light'
+  | 'shadow'
+  | 'wind'
+  | 'meteor'
+  | 'serpent'
+  | 'aurora';
 export type Spot = { x: number; y: number };
 
 export const SWORD_ELEMENT: Record<string, Element> = {
@@ -21,6 +34,12 @@ export const SWORD_ELEMENT: Record<string, Element> = {
   shield_turtle: 'jade',
   staff_star: 'star',
   bow_light: 'light',
+  dagger_night: 'shadow',
+  boomerang_storm: 'wind',
+  flail_meteor: 'meteor',
+  mace_thunder: 'thunder',
+  whip_jade: 'serpent',
+  wand_aurora: 'aurora',
 };
 
 interface Tones {
@@ -38,26 +57,35 @@ const TONES: Record<Element, Tones> = {
   jade: { far: 0x15803d, mid: 0xfcd34d, core: 0xfefce8, dark: 0x14532d },
   star: { far: 0x3b82f6, mid: 0x93c5fd, core: 0xffffff, dark: 0x1e1b4b },
   light: { far: 0xf59e0b, mid: 0xfde68a, core: 0xffffff, dark: 0x78350f },
+  shadow: { far: 0x8f1239, mid: 0xfb3f6c, core: 0xffe4ec, dark: 0x160713 },
+  wind: { far: 0x0d9488, mid: 0x99f6e4, core: 0xffffff, dark: 0x134e4a },
+  meteor: { far: 0xe0451c, mid: 0xffa04a, core: 0xfff1c4, dark: 0x3b1420 },
+  serpent: { far: 0x15803d, mid: 0x6ee7a0, core: 0xf2fff5, dark: 0x0d2f1f },
+  aurora: { far: 0x6366f1, mid: 0x6ef0d0, core: 0xf5fbff, dark: 0x1e1b4b },
 };
 /** Blows that end on the ground, and how hard. */
-const LANDS: Partial<Record<SwordAct, number>> = {
+export const LANDS: Partial<Record<SwordAct, number>> = {
   fla5: 1.1,
   fla6: 1,
   fro6: 0.8,
   thu5: 0.9,
   riu3: 0.7,
   riu4: 1.25,
-  dao5: 0.8,
-  khi4: 0.9,
-  tru4: 1.2,
+  dao5: 1.15,
+  xic3: 1.1,
+  chu3: 1.3,
 };
+/** Blows with the face of a shield, and how hard. */
+export const BASHES: Partial<Record<SwordAct, number>> = { khi4: 1.25 };
 /** Thrusts whose point goes home, and how hard. */
 const PIERCES: Partial<Record<SwordAct, number>> = {
   fro5: 0.85,
-  fro7: 1.25,
   thu1: 0.7,
   thu4: 1,
-  khi1: 0.55,
+  khi2: 0.55,
+  gam3: 0.45,
+  xic3: 1.1,
+  chu3: 1.1,
 };
 /** The moment a blow strikes for the last time, in ms. */
 const struck = (act: SwordAct) => SWORD_LANDS[act].at(-1)!;
@@ -144,7 +172,7 @@ export class SwordFx {
     private readonly element: Element,
     private readonly act: SwordAct,
     private readonly path: BladePath,
-    private readonly start: number,
+    private start: number,
     private readonly dir: number,
     /** Where the sprite's anchor and the feet are now. */
     readonly place: () => { anchor: Spot; feet: Spot },
@@ -192,6 +220,11 @@ export class SwordFx {
     return true;
   }
 
+  /** The blow stands still for `ms`, as a bow does that is held drawn. */
+  wait(ms: number): void {
+    this.start += ms;
+  }
+
   /** Draws the moment `now`; false once it is all over. */
   update(now: number): boolean {
     const t = now - this.start;
@@ -222,6 +255,7 @@ export class SwordFx {
     else {
       this.land(t);
       this.pierce(t);
+      this.bash(t);
     }
     this.drawSpecks(t, dt);
     return true;
@@ -357,6 +391,68 @@ export class SwordFx {
     const u = past / 520;
     if (u < 1) this.ring(at, 12 + 46 * size * ease(u), 1 - u);
     this.marks(at, size, past, 640);
+  }
+
+  /** The board hits home: the air is pushed ahead of it in bows, wider and wider, and what was in the way flies along. */
+  private bash(t: number): void {
+    const size = BASHES[this.act];
+    if (!size) return;
+    const past = t - struck(this.act);
+    if (past < 0 || past > 420) return;
+    const { feet } = this.place();
+    const way = AHEAD[this.dir]!;
+    const turn = Math.atan2(way.y, way.x);
+    const [x, y] = [feet.x + way.x * 24, feet.y - 28 + way.y * 12];
+    if (!this.landed) {
+      this.landed = true;
+      for (let i = 0; i < 26 * size; i++) {
+        const a = turn + (luck(i + 3) - 0.5) * 1.9;
+        const speed = 90 + 230 * luck(i + 7);
+        this.specks.push({
+          x: x + way.x * 8,
+          y: y + (luck(i) - 0.5) * 26,
+          vx: Math.cos(a) * speed,
+          vy: Math.sin(a) * speed * 0.6,
+          born: t,
+          life: 180 + 260 * luck(i + 11),
+          size: 1 + Math.round(luck(i + 5) * 2),
+          tone: i % 3 ? this.tones.mid : this.tones.core,
+        });
+      }
+    }
+    const g = this.air;
+    // One bright moment where board and body meet.
+    const flash = 1 - clamp(past / 90);
+    if (flash > 0)
+      g.fillStyle(this.tones.core, 0.85 * flash).fillEllipse(
+        x + way.x * 8,
+        y,
+        (way.x ? 12 : 34) * size,
+        (way.x ? 40 : 14) * size,
+      );
+    for (let i = 0; i < 3; i++) {
+      const own = clamp((past - i * 45) / 280);
+      if (own <= 0 || own >= 1) continue;
+      const out = ease(own);
+      const [far, wide] = [(8 + 62 * out) * size, (16 + 20 * out) * size];
+      for (const [line, tone, alpha] of [
+        [7, this.tones.far, 0.35],
+        [3.4, this.tones.mid, 0.75],
+        [1.4, this.tones.core, 1],
+      ] as const) {
+        g.lineStyle(line * (1 - own * 0.7), tone, alpha * (1 - own));
+        g.beginPath();
+        for (let k = -8; k <= 8; k++) {
+          const a = (k / 8) * 1.15;
+          const [ahead, off] = [far + Math.cos(a) * wide * 0.6, Math.sin(a) * wide];
+          // From the front, what goes ahead comes down the screen and looks shorter.
+          const [px, py] = way.x ? [x + way.x * ahead, y + off] : [x + off * 1.2, y + way.y * ahead * 0.72];
+          if (k === -8) g.moveTo(px, py);
+          else g.lineTo(px, py);
+        }
+        g.strokePath();
+      }
+    }
   }
 
   /** A thrust with the whole body behind it: the cold runs on past the point, and the air it went through rings. */

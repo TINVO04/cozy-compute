@@ -26,6 +26,7 @@ export const requestSheet: typeof Sheets.requestSheet = (look, clip: PersonClip,
       roots: [[], [], [], []],
       offTips: [],
       offRoots: [],
+      ...(/^cun[123]$/.test(clip) ? { nocked: 4 } : clip === 'gcun_draw' ? { nocked: 9 } : {}),
     } as unknown as Sheet);
   made.set(key, sheet);
   sheet.ready = studio.ready;

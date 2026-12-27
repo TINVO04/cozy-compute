@@ -22,7 +22,13 @@ export const MAX_PILES_PER_ROOM = 60;
 /** Whose it is can be read from this close. */
 export const PILE_NAME_REACH_PX = 84;
 /** Rooms (and scenes) where the belly keeps quiet: fights and boats have enough going on. */
-export const PILE_FREE_PLACES: ReadonlySet<string> = new Set(['ocean', 'cave', 'martial', 'horror']);
+export const PILE_FREE_PLACES: ReadonlySet<string> = new Set([
+  'ocean',
+  'cave',
+  'martial',
+  'guardian',
+  'horror',
+]);
 /** The smears of a job cut short dry up and go by themselves. */
 export const SMEAR_MS = 7000;
 export const SMEAR_FADE_MS = 1500;
