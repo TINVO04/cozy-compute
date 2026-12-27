@@ -18,6 +18,7 @@ import { game } from '../../game/GameCanvas';
 import type { EditorObject } from '../../game/scenes';
 import { api, type Apartment, type Me, type ShopItem } from '../../lib/api';
 import { triggerHaptic, useDevice } from '../../lib/device';
+import { measureHomeBar } from '../../lib/home-bar';
 import { qk } from '../../lib/queries';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
@@ -344,7 +345,7 @@ export function ApartmentEditor() {
   if (!editing) {
     return (
       <>
-        <div className="hud-bottom home-bar" style={{ flexDirection: 'row' }}>
+        <div className="hud-bottom home-bar" ref={measureHomeBar} style={{ flexDirection: 'row' }}>
           <Button variant="primary" onClick={() => setEditing(true)}>
             <Hammer size={16} /> Trang trí
           </Button>

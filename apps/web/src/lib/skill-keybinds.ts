@@ -1,4 +1,4 @@
-import { ART_SLOTS } from '@cozy/game-data';
+import { ART_SLOTS, FIRST_SET } from '@cozy/game-data';
 import { localStore, STORAGE_KEYS } from './storage';
 
 /** The keys of the four techniques somebody takes along, by the place each has. */
@@ -43,9 +43,13 @@ export function sanitizeSkillKeys(raw: unknown): SkillKeys {
     const keys = raw.map((k) => (typeof k === 'string' ? normalizeSkillKeyInput(k) : null));
     if (keys.length === ART_SLOTS && keys.every(Boolean) && new Set(keys).size === ART_SLOTS)
       return keys as string[];
-  } else if (raw && typeof raw === 'object' && (raw as { slash?: unknown }).slash === 'Q')
-    // From the time when all eight had a key of their own: whoever had them under the left hand keeps them there.
-    return QWER_SKILL_KEYS;
+  } else if (raw && typeof raw === 'object') {
+    // From the time when all eight had a key of their own: whoever had them under the left hand keeps them there, and
+    // whoever chose keys for the four that come first keeps those.
+    const old = raw as Record<string, unknown>;
+    if (old.slash === 'Q') return QWER_SKILL_KEYS;
+    return sanitizeSkillKeys(FIRST_SET.map((id) => old[id]));
+  }
   return DEFAULT_SKILL_KEYS;
 }
 
@@ -79,8 +83,9 @@ export function skillSlotOf(event: { key?: string; code?: string }, keys: SkillK
 }
 
 const EMPTY_WASD_SET: ReadonlySet<WasdKey> = new Set();
-let cached: { keys: SkillKeys; set: ReadonlySet<WasdKey> } = {
+let cached: { keys: SkillKeys; slots: number; set: ReadonlySet<WasdKey> } = {
   keys: DEFAULT_SKILL_KEYS,
+  slots: ART_SLOTS,
   set: EMPTY_WASD_SET,
 };
 
@@ -92,9 +97,14 @@ export function getSuppressedMoveKeys(
   keys: SkillKeys,
   roomKind: string,
   caveFloor = 0,
+  /** So many of the places hold a technique. */
+  slots: number = ART_SLOTS,
 ): ReadonlySet<WasdKey> {
   if (!inUse(roomKind, caveFloor)) return EMPTY_WASD_SET;
-  if (cached.keys !== keys) cached = { keys, set: new Set(MOVE_WASD_KEYS.filter((k) => keys.includes(k))) };
+  if (cached.keys !== keys || cached.slots !== slots) {
+    const used = keys.slice(0, slots);
+    cached = { keys, slots, set: new Set(MOVE_WASD_KEYS.filter((k) => used.includes(k))) };
+  }
   return cached.set;
 }
 
@@ -104,6 +114,8 @@ export function isKeyBoundToActiveSkill(
   roomKind: string,
   caveFloor = 0,
   eventCode?: string,
+  slots: number = ART_SLOTS,
 ): boolean {
-  return inUse(roomKind, caveFloor) && skillSlotOf({ key: eventKey, code: eventCode }, keys) >= 0;
+  const slot = skillSlotOf({ key: eventKey, code: eventCode }, keys);
+  return inUse(roomKind, caveFloor) && slot >= 0 && slot < slots;
 }

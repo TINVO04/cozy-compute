@@ -407,7 +407,8 @@ function slotLifeFor(e: MartialEffect, windup: number): number {
   switch (e.skill) {
     // The shell is seen for as long as it holds.
     case 'guard':
-      return e.duration ?? 1050;
+      // In the ring it comes without a wait, which says nothing of how long it holds.
+      return e.duration || 1050;
     case 'rain':
       return 760;
     case 'heal':

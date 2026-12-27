@@ -22,6 +22,8 @@ export function CaveParty({ state, connected }: { state: CaveSnapshot; connected
     return () => {
       off();
       window.clearInterval(timer);
+      // Who was there before the line dropped says nothing of who is there after it.
+      setParty(null);
     };
   }, [connected]);
   const go = (host: string) => {

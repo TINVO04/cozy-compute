@@ -59,23 +59,30 @@ function unpacked(file) {
   const parts = [];
   const bufferViews = [];
   let length = 0;
-  const accessors = gltf.accessors.map((accessor, i) => {
-    if (!played.has(i)) return { ...accessor, bufferView: 0, byteOffset: 0 };
+  /** Where each number list that is played ends up; those of the shapes are left out with them. */
+  const moved = new Map();
+  const accessors = gltf.accessors.flatMap((accessor, i) => {
+    if (!played.has(i)) return [];
+    moved.set(i, moved.size);
     const view = gltf.bufferViews[accessor.bufferView];
     const part = plain(accessor, view, opened(view, bin));
     parts.push(part);
     bufferViews.push({ buffer: 0, byteOffset: length, byteLength: part.length });
     length += part.length;
     const { type, count, min, max } = accessor;
-    return { type, count, min, max, componentType: FLOAT, bufferView: bufferViews.length - 1 };
+    return [{ type, count, min, max, componentType: FLOAT, bufferView: bufferViews.length - 1 }];
   });
+  const animations = gltf.animations.map((clip) => ({
+    ...clip,
+    samplers: clip.samplers.map((s) => ({ ...s, input: moved.get(s.input), output: moved.get(s.output) })),
+  }));
   const nodes = gltf.nodes.map((node) => ({ ...node, mesh: undefined, skin: undefined }));
   const text = JSON.stringify({
     asset: { version: '2.0' },
     nodes,
     scenes: gltf.scenes,
     scene: gltf.scene,
-    animations: gltf.animations,
+    animations,
     accessors,
     bufferViews,
     buffers: [{ byteLength: length }],

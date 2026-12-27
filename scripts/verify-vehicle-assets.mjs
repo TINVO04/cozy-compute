@@ -87,9 +87,14 @@ async function verifyAssets() {
         totalCheckedFiles++;
 
         if (fileName === 'detail.png' || fileName === 'front.png') {
-          const { width, height } = parsePngHeader(filePath);
-          if (width !== 576 || height !== 480) {
-            console.error('[FAIL] Invalid detailed atlas: ' + filePath);
+          try {
+            const { width, height } = parsePngHeader(filePath);
+            if (width !== 576 || height !== 480) {
+              console.error('[FAIL] Invalid detailed atlas: ' + filePath);
+              totalErrors++;
+            }
+          } catch (err) {
+            console.error(`[FAIL] Corrupt PNG header: ${filePath} - ${err.message}`);
             totalErrors++;
           }
         } else if (fileName === 'spritesheet.png') {

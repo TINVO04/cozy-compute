@@ -113,7 +113,8 @@ export class TrainingDummy {
   }
 
   get here(): boolean {
-    return Boolean(this.image?.active);
+    // Christmas may be switched off while somebody stands in front of it.
+    return Boolean(this.image?.active && this.image.visible);
   }
 
   /** The room may be left and entered again, and brings everybody anew. */

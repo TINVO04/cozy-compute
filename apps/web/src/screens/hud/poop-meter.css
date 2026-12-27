@@ -19,7 +19,24 @@
 }
 /* At home there is a row of buttons in that place. */
 .world:has(.home-bar) .poop-meter {
-  bottom: calc(var(--s4) + 116px);
+  bottom: calc(var(--s4) + 56px + max(60px, var(--home-bar, 0px) + 8px));
+}
+/* On a phone the thumb stick has that corner, and the meter stands above it. */
+html[data-mobile-ui='1'] .world .poop-meter {
+  bottom: calc(max(134px, var(--home-bar, 0px) + 18px) + var(--sab, 0px));
+}
+/* Held upright there is no room between the thumbs: the row of buttons goes above the meter. */
+@media (orientation: portrait) {
+  html[data-mobile-ui='1'] .world .poop-meter {
+    bottom: calc(134px + var(--sab, 0px));
+  }
+  html[data-mobile-ui='1'] .hud-bottom.home-bar {
+    bottom: calc(176px + var(--sab, 0px));
+    width: calc(100vw - 20px);
+    max-width: none;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
 }
 .poop-mild {
   --tone: #f59e0b;

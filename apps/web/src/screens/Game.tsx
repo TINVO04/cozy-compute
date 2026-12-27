@@ -48,7 +48,7 @@ import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef
 import { useNavigate } from 'react-router';
 import { MartialHud } from './panels/MartialHud';
 import { GameCanvas } from '../game/GameCanvas';
-import { leavingCosts, useCave } from '../game/cave-state';
+import { leavingCosts, skillsAtHand, useCave } from '../game/cave-state';
 import { net } from '../game/net';
 import {
   activeWorldScene,
@@ -427,6 +427,8 @@ function TopBar({
   const setShowFps = useUi((s) => s.setShowFps);
   const [menu, setMenu] = useState(false);
   const [confirmLeaveCave, setConfirmLeaveCave] = useState(false);
+  /** Said as it is now: the bag goes on filling while the question stands. */
+  const leaving = useCave((s) => leavingCosts(s.snapshot));
   const caveFloor = useCave((s) => s.snapshot?.floor ?? 0);
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -755,7 +757,7 @@ function TopBar({
       {confirmLeaveCave ? (
         <ConfirmDialog
           title="Rời Hang Ngọc về Thị trấn?"
-          body={leavingCosts(useCave.getState().snapshot)}
+          body={leaving}
           confirmLabel="Về Thị trấn"
           danger={caveFloor > 0}
           guardDelayMs={350}
@@ -1000,7 +1002,17 @@ function WorldHud({
       if (s.panel || s.activity || uiState.activeDialogue || document.querySelector('.backdrop')) return;
       const activeRoom = activeWorldScene?.scene.key ?? s.roomKind;
       const caveFloor = useCave.getState().snapshot?.floor ?? 0;
-      if (isKeyBoundToActiveSkill(e.key, uiState.skillKeybinds, activeRoom, caveFloor, e.code)) return;
+      if (
+        isKeyBoundToActiveSkill(
+          e.key,
+          uiState.skillKeybinds,
+          activeRoom,
+          caveFloor,
+          e.code,
+          skillsAtHand(activeRoom),
+        )
+      )
+        return;
       if (e.key === 'e' || e.key === 'E') {
         // A pile underfoot takes priority over the zone action: E cleans it instead.
         if (cleanNearbyPoop()) return;

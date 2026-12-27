@@ -219,6 +219,8 @@ export function DailyQuestsPanel({ onClose }: { onClose: () => void; me?: Me }) 
       town: 'Thị Trấn Biên Hòa',
       cave: 'Hang Ngọc',
     };
+    // Already there: nothing to leave, so nothing to ask.
+    if (dest === 'cave' && roomKind === 'cave') return onClose();
     guardCaveNavigation(
       () => {
         onClose();
@@ -264,7 +266,6 @@ export function DailyQuestsPanel({ onClose }: { onClose: () => void; me?: Me }) 
             });
             return;
           case 'cave':
-            if (roomKind === 'cave') return;
             if (roomKind !== 'town') void net.goTown('cave');
             useUi.getState().toast({
               kind: 'info',

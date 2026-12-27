@@ -344,18 +344,24 @@ export function greatLance(scene: Phaser.Scene, to: Spot, from?: Spot): void {
 
 /** Feathers that stay in the foes until they are called: everybody sees their own. */
 export class PlumeMarks {
-  private readonly g: Ink;
-  constructor(scene: Phaser.Scene) {
-    this.g = scene.add.graphics();
-  }
+  /** One picture for each foe, so that whoever stands in front of one also covers its feathers. */
+  private readonly inks = new Map<string, Ink>();
+  constructor(private readonly scene: Phaser.Scene) {}
   update(plumes: Record<string, number>, placeOf: (id: string) => Spot | undefined, time: number): void {
-    const { g } = this;
-    g.clear();
+    for (const [id, g] of this.inks)
+      if (!plumes[id]) {
+        g.destroy();
+        this.inks.delete(id);
+      }
     const calm = useUi.getState().reducedMotion;
     for (const [id, n] of Object.entries(plumes)) {
+      if (!n) continue;
+      let g = this.inks.get(id);
+      if (!g) this.inks.set(id, (g = this.scene.add.graphics()));
+      g.clear();
       const at = placeOf(id);
       if (!at) continue;
-      g.setDepth(Math.max(g.depth, at.y + 45));
+      g.setDepth(at.y + 45);
       const all = n >= 6;
       if (all) {
         const beat = calm ? 0.8 : 0.65 + 0.35 * Math.sin(time / 110);
@@ -375,7 +381,8 @@ export class PlumeMarks {
     }
   }
   destroy(): void {
-    this.g.destroy();
+    for (const g of this.inks.values()) g.destroy();
+    this.inks.clear();
   }
 }
 

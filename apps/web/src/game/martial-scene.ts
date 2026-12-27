@@ -67,6 +67,7 @@ export class MartialScene extends WorldScene {
   }
   /** The plain blow of the ring is a technique as well: the room says whether it lands. */
   override strike(blow: Blow) {
+    this.endWalk();
     if (blow === 'light') net.send('martial:action', { action: 'cast', skill: 'slash' });
   }
   protected override onSelfMove(x: number, y: number) {

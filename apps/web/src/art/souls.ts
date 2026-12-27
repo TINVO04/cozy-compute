@@ -171,8 +171,9 @@ export async function loadSoul(id: SoulId, texture?: number): Promise<Anime3D> {
       vrm.scene.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         o.geometry.dispose();
-        for (const m of [o.material].flat() as (THREE.Material & { map?: THREE.Texture | null })[]) {
-          m.map?.dispose();
+        for (const m of [o.material].flat() as THREE.Material[]) {
+          // Shades and glows have pictures of their own.
+          for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
           m.dispose();
         }
       });

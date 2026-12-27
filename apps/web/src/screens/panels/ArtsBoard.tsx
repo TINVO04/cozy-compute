@@ -382,6 +382,7 @@ export function ArtsBoard({
                   <button
                     type="button"
                     style={tint(seal.color)}
+                    className={level && full ? 'is-full' : ''}
                     aria-pressed={worn}
                     disabled={busy || !level || full}
                     onClick={() =>

@@ -673,6 +673,16 @@ test.describe('Crystal Cave V2 visual & interactive E2E', () => {
     expect(call!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
     expect(call!.x).toBeGreaterThanOrEqual(0);
     await page.screenshot({ path: shotPath('cave-raid-phone.png') });
+    // Laid on its side there is less than half the height, and the same has to hold.
+    await page.setViewportSize({ width: 740, height: 360 });
+    const [flat, below, above] = await Promise.all([
+      page.locator('.raid-call').boundingBox(),
+      page.locator('.cave-dock').boundingBox(),
+      page.locator('.cave-boss-bar').boundingBox(),
+    ]);
+    expect(flat!.y + flat!.height).toBeLessThanOrEqual(below!.y);
+    expect(flat!.y).toBeGreaterThanOrEqual(above!.y + above!.height);
+    await page.screenshot({ path: shotPath('cave-raid-phone-flat.png') });
 
     // Leaving costs nothing here, and says so.
     await page.setViewportSize({ width: 1280, height: 720 });

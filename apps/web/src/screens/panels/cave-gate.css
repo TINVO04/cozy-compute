@@ -4,7 +4,7 @@
 .cave-gate {
   display: flex;
   width: min(1040px, 100%);
-  height: min(680px, calc(100vh - 32px));
+  height: min(680px, calc(100dvh - 48px));
   border: 8px solid #8a5128;
   border-radius: 16px;
   background: #fdf3dc;
@@ -312,8 +312,11 @@
 }
 
 @media (max-width: 860px) {
+  .backdrop.cave-gate-backdrop {
+    padding: 8px 10px;
+  }
   .cave-gate {
-    height: calc(100vh - 16px);
+    height: calc(100dvh - 16px - var(--sat, 0px) - var(--sab, 0px) - var(--vkb-offset, 0px));
     border-width: 5px;
   }
   .cave-gate-body.is-map {

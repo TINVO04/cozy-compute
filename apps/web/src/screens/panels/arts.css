@@ -194,6 +194,10 @@
 .arts-seals button:disabled {
   cursor: default;
 }
+/* One's own, but there is no place left for it. */
+.arts-seals button.is-full {
+  opacity: 0.62;
+}
 .arts-seals button > span:last-child {
   display: grid;
   min-width: 0;

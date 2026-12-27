@@ -29,7 +29,7 @@ function watch(game: Phaser.Game) {
       return real(time, delta);
     }
     slowed = true;
-    const slow = delta * Math.max(STILL, rate);
+    const slow = Math.min(delta * Math.max(STILL, rate), stepping ? state.owed : Infinity);
     clock = (clock || time - delta) + slow;
     if (stepping) state.owed = Math.max(0, state.owed - slow);
     tweens(Math.max(STILL, rate));

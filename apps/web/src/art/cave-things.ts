@@ -482,13 +482,15 @@ export const thingLook = (t: CaveThing): string =>
     ? String(Math.max(1, t.hp))
     : t.kind === 'rune'
       ? `${t.sign ?? 0}${t.lit ? 'l' : ''}`
-      : t.kind === 'lamp' || t.kind === 'plate' || t.kind === 'bowl'
-        ? t.lit
-          ? 'l'
-          : ''
-        : t.kind === 'prism'
-          ? `${t.leans ? 'a' : 'b'}${t.lit ? 'l' : ''}`
-          : '';
+      : t.kind === 'plate'
+        ? `${t.sign ?? 0}${t.lit ? 'l' : ''}`
+        : t.kind === 'lamp' || t.kind === 'bowl'
+          ? t.lit
+            ? 'l'
+            : ''
+          : t.kind === 'prism'
+            ? `${t.leans ? 'a' : 'b'}${t.lit ? 'l' : ''}`
+            : '';
 
 /** Where each stands on its feet, as a share of the picture's height. */
 export const THING_FOOT: Record<CaveThingKind, number> = {

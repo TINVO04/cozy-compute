@@ -55,7 +55,7 @@ export function WrathCall({ wrath, clockOffset }: { wrath: CaveWrathView; clockO
         style={
           {
             '--wrath-ms': `${Math.max(0, left)}ms`,
-            '--wrath-from': Math.min(1, left / 3400),
+            '--wrath-from': Math.min(1, Math.max(0, left / Math.max(1, wrath.strikeAt - wrath.from))),
           } as CSSProperties
         }
       />

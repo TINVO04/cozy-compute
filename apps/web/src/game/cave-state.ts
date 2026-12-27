@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { CaveEffectKind, CaveSnapshot, CaveSummary } from '@cozy/game-data';
+import { ART_SLOTS, type CaveEffectKind, type CaveSnapshot, type CaveSummary } from '@cozy/game-data';
 import { useUi } from '../lib/store';
 
 export type CaveInteractableKind =
@@ -159,3 +159,7 @@ export function guardCaveNavigation(run: () => void, opts?: { destinationLabel?:
   }
   run();
 }
+
+/** How many of the four places hold a technique here: a key without one keeps doing what it always does. */
+export const skillsAtHand = (room: string): number =>
+  room === 'cave' ? (useCave.getState().snapshot?.combat?.set.length ?? 0) : ART_SLOTS;

@@ -385,6 +385,13 @@ export class CavePresentation {
     for (const o of this.ores.values()) o.destroy();
     this.ores.clear();
     this.clearThings();
+    for (const door of this.doors.values()) {
+      door.arch.destroy();
+      door.sign.destroy();
+    }
+    this.doors.clear();
+    this.core?.destroy();
+    this.core = null;
     this.chestSprite?.destroy();
     this.chestSprite = null;
     this.chestTag?.destroy();

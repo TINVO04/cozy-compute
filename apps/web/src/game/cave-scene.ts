@@ -50,11 +50,11 @@ import { Avatar, type Blow, type PlayerLayer } from './players';
 import { net } from './net';
 import { greatLance, PlumeMarks, plumesHome } from './soul-fx';
 import { DreamSky, wakes } from './soul-fx-dream';
-import { pressSoul, soulNow } from './soul-press';
+import { pressSoul, soulNow, soulRises } from './soul-press';
 import { baoBites, grandOf, seraphSaves, SOUL_SHOW, ventOf } from './soul-show';
 import { setTune } from '../lib/music';
 import { play } from '../lib/sound';
-import { openCamp, useCave, type CaveInteractable, type CaveShopTab } from './cave-state';
+import { openCamp, useCave, type CaveInteractable, type CaveShopTab, skillsAtHand } from './cave-state';
 import { newIdempotencyKey } from '../lib/api';
 import { useUi } from '../lib/store';
 import { getSuppressedMoveKeys, skillSlotOf } from '../lib/skill-keybinds';
@@ -558,7 +558,8 @@ export class CaveScene extends CaveSpace {
   private readonly fight: PlayerLayer['fight'] = {
     ready: () => {
       const state = useCave.getState().snapshot;
-      return !state || state.floor === 0 || (state.hp > 0 && !state.combat?.casting);
+      // Nothing lands while somebody is still turning into a soul, so nothing is struck either.
+      return !state || state.floor === 0 || (state.hp > 0 && !state.combat?.casting && !soulRises(state));
     },
     aim: (towards, blow) => {
       const at = this.layer?.self?.container;
@@ -600,7 +601,12 @@ export class CaveScene extends CaveSpace {
     const k = this.keys;
     if (k) {
       const floor = useCave.getState().snapshot?.floor ?? 0;
-      const suppressed = getSuppressedMoveKeys(useUi.getState().skillKeybinds, 'cave', floor);
+      const suppressed = getSuppressedMoveKeys(
+        useUi.getState().skillKeybinds,
+        'cave',
+        floor,
+        skillsAtHand('cave'),
+      );
       const dx =
         (k.right.isDown || (!suppressed.has('D') && k.d.isDown) ? 1 : 0) -
         (k.left.isDown || (!suppressed.has('A') && k.a.isDown) ? 1 : 0);

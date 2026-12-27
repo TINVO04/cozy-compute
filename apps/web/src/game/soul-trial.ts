@@ -150,6 +150,7 @@ export class SoulTrial implements Trial {
     const { soul, layer, self } = this;
     useSoulTrial.setState({ soul: null, waits: null, charge: 0, plumes: 0, walks: null });
     if (!soul || !layer) return;
+    useUi.getState().setCombat(false);
     layer.fight = null;
     layer.pace = undefined;
     layer.treadmill = null;

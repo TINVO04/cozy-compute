@@ -492,7 +492,7 @@ const arrows: Secret = (fx, t) => {
 export const GONE = { from: 430, to: 1480 } as const;
 /** When each shadow cuts, in step with `SECRETS` in `@cozy/game-data`; the last time all the cuts open at once. */
 export const SHADOWS = [620, 790, 960, 1130, 1300] as const;
-const OPENS = 1560;
+export const OPENS = 1560;
 /** The corners of the star the shadows leave, seen from the feet of whoever sent them. */
 const corner = (feet: Spot, i: number): Spot => {
   const p = round(feet, -Math.PI / 2 + 0.3 + i * 0.8 * Math.PI, 150, 0.56);

@@ -208,7 +208,12 @@ export function PersonStage({
   }, [colors]);
   const face = JSON.stringify(look.face);
   useEffect(() => person.current?.shapeFace(latest.current.look.face), [face]);
-  useEffect(() => person.current?.play(clip), [clip]);
+  useEffect(() => {
+    const { paused } = latest.current;
+    // Held still there is no time to pass from one pose to the next.
+    person.current?.play(clip, paused ? 0 : undefined);
+    if (paused) person.current?.step(0);
+  }, [clip]);
 
   return (
     <div className="person-stage">

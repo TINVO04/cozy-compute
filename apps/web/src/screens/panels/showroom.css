@@ -58,3 +58,17 @@
     padding-inline: 8px;
   }
 }
+/* On a phone the thumbs have the two corners: beside them when it lies down, above them when it stands. */
+html[data-mobile-ui='1'] .hud-bottom.showroom-dock {
+  width: min(640px, calc(100vw - 300px));
+  max-width: none;
+}
+html[data-mobile-ui='1'] .showroom-controls .kbd {
+  display: none;
+}
+@media (orientation: portrait) {
+  html[data-mobile-ui='1'] .hud-bottom.showroom-dock {
+    bottom: calc(172px + var(--sab, 0px));
+    width: calc(100vw - 20px);
+  }
+}

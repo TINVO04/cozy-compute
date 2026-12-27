@@ -130,7 +130,7 @@ import {
   directionFromDelta,
   type Point,
 } from './click-to-move';
-import { useCave } from './cave-state';
+import { skillsAtHand, useCave } from './cave-state';
 import { getSuppressedMoveKeys, isKeyBoundToActiveSkill } from '../lib/skill-keybinds';
 import { isCanvasPointerEvent, isRightClickPointer, onPrimaryPointerDown } from './farm-pointer';
 import { MoveDestinationMarker } from './move-marker';
@@ -310,7 +310,18 @@ export abstract class WorldScene extends Phaser.Scene {
         if (this.isWorldInputBlocked(false)) return;
         const caveFloor = useCave.getState().snapshot?.floor ?? 0;
         const binds = useUi.getState().skillKeybinds;
-        if (event && isKeyBoundToActiveSkill(event.key, binds, this.scene.key, caveFloor, event.code)) return;
+        if (
+          event &&
+          isKeyBoundToActiveSkill(
+            event.key,
+            binds,
+            this.scene.key,
+            caveFloor,
+            event.code,
+            skillsAtHand(this.scene.key),
+          )
+        )
+          return;
         run();
       });
     }
@@ -356,7 +367,14 @@ export abstract class WorldScene extends Phaser.Scene {
       if (swinging) return () => this.sideOfPointer();
       if (this.strikeButtonHeld) return () => undefined;
       const caveFloor = useCave.getState().snapshot?.floor ?? 0;
-      const bound = isKeyBoundToActiveSkill('j', useUi.getState().skillKeybinds, this.scene.key, caveFloor);
+      const bound = isKeyBoundToActiveSkill(
+        'j',
+        useUi.getState().skillKeybinds,
+        this.scene.key,
+        caveFloor,
+        undefined,
+        skillsAtHand(this.scene.key),
+      );
       return strikeKey?.isDown && !bound ? () => undefined : null;
     };
     this.buildWorld();
@@ -646,11 +664,16 @@ export abstract class WorldScene extends Phaser.Scene {
     this.layer?.setSelfFishingPower(power);
   }
 
-  /** Strikes with whatever is in hand; the walk under way ends there. */
-  strike(blow: Blow, towards?: number) {
+  /** Forgets the walk under way, and what was to be done at its end. */
+  protected endWalk() {
     this.clickToMove.cancel();
     this.pendingWalkCallback = null;
     this.moveMarker?.clearTarget();
+  }
+
+  /** Strikes with whatever is in hand; the walk under way ends there. */
+  strike(blow: Blow, towards?: number) {
+    this.endWalk();
     this.layer?.selfBlow(blow, towards);
   }
 
@@ -685,7 +708,12 @@ export abstract class WorldScene extends Phaser.Scene {
     const blocked = this.isWorldInputBlocked(false);
     const uiState = useUi.getState();
     const caveFloor = useCave.getState().snapshot?.floor ?? 0;
-    const suppressed = getSuppressedMoveKeys(uiState.skillKeybinds, this.scene.key, caveFloor);
+    const suppressed = getSuppressedMoveKeys(
+      uiState.skillKeybinds,
+      this.scene.key,
+      caveFloor,
+      skillsAtHand(this.scene.key),
+    );
     const moveUp = k.up.isDown || (!suppressed.has('W') && k.w.isDown);
     const moveDown = k.down.isDown || (!suppressed.has('S') && k.s.isDown);
     const moveLeft = k.left.isDown || (!suppressed.has('A') && k.a.isDown);

@@ -47,6 +47,7 @@ import { useCave, type CaveShopTab } from '../../game/cave-state';
 import { net } from '../../game/net';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
+import { useFocusKept } from '../../ui/focus';
 import { useCaveTrade } from './cave-trade';
 import { ArtsBoard, rarely } from './ArtsBoard';
 import { ELEMENT_ICONS } from './CaveBag';
@@ -73,6 +74,7 @@ export function CaveGate({ state, connected }: { state: CaveSnapshot; connected:
   const [tab, setTab] = useState<GateTab>(asked === 'forge' ? 'map' : asked);
   const { busy, note, run } = useCaveTrade();
   const box = useRef<HTMLDivElement>(null);
+  useFocusKept(box);
   const close = () => useUi.getState().setPanel(null);
   useEffect(() => {
     useUi.getState().incModalCount();

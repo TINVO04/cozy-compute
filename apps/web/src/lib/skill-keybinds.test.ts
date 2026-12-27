@@ -1,3 +1,4 @@
+import { FIRST_SET } from '@cozy/game-data';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SKILL_KEYS,
@@ -40,7 +41,17 @@ describe('skill-keybinds', () => {
     expect(sanitizeSkillKeys(['z', 'z', 'c', 'v'])).toEqual(DEFAULT_SKILL_KEYS);
     expect(sanitizeSkillKeys({ slash: 'Q', wave: 'W', spin: 'E' })).toEqual(QWER_SKILL_KEYS);
     expect(sanitizeSkillKeys({ slash: '1', wave: '2' })).toEqual(DEFAULT_SKILL_KEYS);
+    // Keys they chose for the four that come first are kept.
+    const own = Object.fromEntries(FIRST_SET.map((id, i) => [id, 'ZXCV'[i]]));
+    expect(sanitizeSkillKeys(own)).toEqual(['Z', 'X', 'C', 'V']);
     expect(sanitizeSkillKeys(null)).toEqual(DEFAULT_SKILL_KEYS);
+  });
+
+  it('leaves a key alone while its place holds no technique', () => {
+    expect([...getSuppressedMoveKeys(QWER_SKILL_KEYS, 'cave', 3, 1)]).toEqual([]);
+    expect([...getSuppressedMoveKeys(QWER_SKILL_KEYS, 'cave', 3, 2)]).toEqual(['W']);
+    expect(isKeyBoundToActiveSkill('e', QWER_SKILL_KEYS, 'cave', 1, undefined, 2)).toBe(false);
+    expect(isKeyBoundToActiveSkill('w', QWER_SKILL_KEYS, 'cave', 1, undefined, 2)).toBe(true);
   });
 
   it('takes the keys only where there is something to fight', () => {

@@ -108,7 +108,7 @@
 }
 
 /* Nothing else to read while the guardian comes in. */
-.cave-hud.is-showing > :is(.cave-status, .cave-top-right, .cave-boss-bar, .cave-dock-wrap) {
+.cave-hud.is-showing > :is(.cave-status, .cave-top-right, .cave-boss-bar, .cave-dock-wrap, .raid-call) {
   opacity: 0;
   pointer-events: none;
 }

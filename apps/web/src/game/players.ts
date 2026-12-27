@@ -100,7 +100,7 @@ import {
 } from '../art/person-sheet';
 import { createNameTag } from './name-tag';
 import { crack, flyShot, gatherLight } from './shots';
-import { GONE, SECRET_CUES, SHADOWS } from './arm-secrets';
+import { GONE, SECRET_CUES, SHADOWS, OPENS } from './arm-secrets';
 import { Vanish } from './vanish';
 import { SoulFx, STEADY_ZOOM } from './soul-fx';
 import { soulAura, soulLands, type Aura } from './soul-show';
@@ -2498,9 +2498,14 @@ export class Avatar {
       useUi.getState().reducedMotion,
     );
     if (!this.isSelf) return;
-    for (const [when, cue] of [[GONE.from, 'vanish'], ...SHADOWS.map((ms) => [ms, 'cave_swing'])] as const)
+    for (const [when, cue] of [
+      [GONE.from, 'vanish'],
+      ...SHADOWS.map((ms) => [ms, 'cave_swing']),
+      [OPENS, 'cave_hit'],
+    ] as const)
       this.scene.time.delayedCall(Number(when), () => {
-        if (this.action?.id === id && this.container.active) play(cue as 'vanish' | 'cave_swing');
+        if (this.action?.id === id && this.container.active)
+          play(cue as 'vanish' | 'cave_swing' | 'cave_hit');
       });
   }
 
@@ -3901,7 +3906,8 @@ export class PlayerLayer {
           $p.listen('actSeq', () => {
             if (isSelf || !isPersonAct(p.act) || !av.combat) return;
             av.dir = p.dir;
-            av.strike(p.act, this.scene.time.now, false, p.draw === 1);
+            // Taken and let go within one message of the room: it was held all the same.
+            av.strike(p.act, this.scene.time.now, false, (p.draw ?? 0) > 0);
             if (p.draw === 2) av.letGo(this.scene.time.now, (p.charge ?? 0) / 100);
           }),
           $p.listen('draw', (v) => {

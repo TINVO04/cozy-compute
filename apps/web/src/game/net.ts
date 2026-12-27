@@ -331,7 +331,10 @@ class Net {
     const ui = useUi.getState();
     ui.setConnection('online');
     sessionStore.set(STORAGE_KEYS.RECONNECT, room.reconnectionToken);
+    // An answer that comes late must not take somebody away from where they have gone since.
+    const here = () => this.room === room;
     room.onMessage('showroom:travel', () => {
+      if (!here()) return;
       const state = useUi.getState();
       state.setPanel(null);
       state.setZone(null);
@@ -339,11 +342,13 @@ class Net {
       void this.connect({ name: 'showroom' });
     });
     room.onMessage('martial:travel', () => {
+      if (!here()) return;
       useUi.getState().setZone(null);
       useUi.getState().setRoom({ kind: 'martial', label: 'Đại hội Võ thuật' });
       void this.connect({ name: 'martial' });
     });
     room.onMessage('cave:guardian', () => {
+      if (!here()) return;
       const state = useUi.getState();
       state.setPanel(null);
       state.setZone(null);

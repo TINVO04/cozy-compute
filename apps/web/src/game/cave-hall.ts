@@ -254,6 +254,15 @@ export class CaveHall {
     this.loose.add(thing);
     return thing;
   }
+  /** Counts the rooms: whatever was still to come in the last one is not shown in the next. */
+  private room = 0;
+  /** Later, if it is still the same room by then. */
+  private inThisRoom(run: () => void): () => void {
+    const { room } = this;
+    return () => {
+      if (this.room === room && this.scene.sys.isActive()) run();
+    };
+  }
   private drop(thing: { destroy(): void }) {
     if (this.loose.delete(thing)) thing.destroy();
   }
@@ -264,8 +273,7 @@ export class CaveHall {
     const { fx, tint, from } = SHOW[variant];
     if (reduced) return null;
     const body: Pose = { rise: 0, wide: 1, tall: 1, alpha: 1 };
-    const land = () => {
-      if (!scene.sys.isActive()) return;
+    const land = this.inThisRoom(() => {
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         spawnPixelFx(scene, fx, at.x + Math.cos(a) * 92, at.y + Math.sin(a) * 56, {
@@ -275,7 +283,7 @@ export class CaveHall {
         });
       }
       this.ring(at, tint, 300, 700);
-    };
+    });
     if (from === 'above') {
       body.rise = 460;
       const mark = this.keep(scene.add.ellipse(at.x, at.y, 30, 12, 0x000000, 0.5).setDepth(-3));
@@ -301,14 +309,16 @@ export class CaveHall {
     } else if (from === 'below') {
       Object.assign(body, { wide: 1.1, tall: 0.02 });
       for (let i = 0; i < 5; i++)
-        scene.time.delayedCall(180 + i * 130, () => {
-          if (!scene.sys.isActive()) return;
-          spawnPixelFx(scene, 'heavy-landing', at.x + (i - 2) * 34, at.y + (i % 2) * 16, {
-            tint,
-            scale: 0.5 + i * 0.08,
-            depth: at.y + 30,
-          });
-        });
+        scene.time.delayedCall(
+          180 + i * 130,
+          this.inThisRoom(() => {
+            spawnPixelFx(scene, 'heavy-landing', at.x + (i - 2) * 34, at.y + (i % 2) * 16, {
+              tint,
+              scale: 0.5 + i * 0.08,
+              depth: at.y + 30,
+            });
+          }),
+        );
       scene.tweens.add({
         targets: body,
         wide: 1,
@@ -352,6 +362,7 @@ export class CaveHall {
       to: 1,
       duration: 2100,
       onUpdate: (t) => {
+        if (!pillar.active) return;
         const v = t.getValue() ?? 0;
         const open = Math.min(1, v / 0.55);
         const gone = v > 0.7 ? 1 - (v - 0.7) / 0.3 : 1;
@@ -383,21 +394,23 @@ export class CaveHall {
       onComplete: () => this.drop(pillar),
     });
     for (let i = 0; i < 9; i++)
-      scene.time.delayedCall(i * 170, () => {
-        if (!scene.sys.isActive()) return;
-        const a = i * 2.2;
-        spawnPixelFx(
-          scene,
-          i % 3 === 2 ? 'dark-explosion' : 'hit-spark',
-          e.x + Math.cos(a) * 44,
-          e.y - 46 + Math.sin(a) * 36,
-          {
-            tint,
-            scale: 0.55 + (i % 3) * 0.15,
-            depth: e.y + 60,
-          },
-        );
-      });
+      scene.time.delayedCall(
+        i * 170,
+        this.inThisRoom(() => {
+          const a = i * 2.2;
+          spawnPixelFx(
+            scene,
+            i % 3 === 2 ? 'dark-explosion' : 'hit-spark',
+            e.x + Math.cos(a) * 44,
+            e.y - 46 + Math.sin(a) * 36,
+            {
+              tint,
+              scale: 0.55 + (i % 3) * 0.15,
+              depth: e.y + 60,
+            },
+          );
+        }),
+      );
     if (body) {
       body.setTint(0xffffff);
       scene.tweens.add({
@@ -409,12 +422,19 @@ export class CaveHall {
         delay: 1150,
       });
     }
-    scene.time.delayedCall(1250, () => {
-      if (!scene.sys.isActive()) return;
-      this.ring(at, tint, 640, 900);
-      spawnPixelFx(scene, 'sunburst', e.x, e.y - 50, { durationMs: 900, scale: 1.5, tint, depth: e.y + 70 });
-      this.shards(at, tint);
-    });
+    scene.time.delayedCall(
+      1250,
+      this.inThisRoom(() => {
+        this.ring(at, tint, 640, 900);
+        spawnPixelFx(scene, 'sunburst', e.x, e.y - 50, {
+          durationMs: 900,
+          scale: 1.5,
+          tint,
+          depth: e.y + 70,
+        });
+        this.shards(at, tint);
+      }),
+    );
   }
 
   /** The great blow comes down. */
@@ -441,6 +461,7 @@ export class CaveHall {
       duration: ms,
       ease: 'Cubic.Out',
       onUpdate: (t) => {
+        if (!g.active) return;
         const v = t.getValue() ?? 0;
         g.clear()
           .lineStyle(10 * (1 - v) + 1, color, 1 - v)
@@ -475,7 +496,11 @@ export class CaveHall {
   }
 
   reset() {
-    for (const thing of this.loose) thing.destroy();
+    this.room++;
+    for (const thing of this.loose) {
+      this.scene.tweens?.killTweensOf?.(thing);
+      thing.destroy();
+    }
     this.loose.clear();
     this.shade = null;
     this.floor.clear();

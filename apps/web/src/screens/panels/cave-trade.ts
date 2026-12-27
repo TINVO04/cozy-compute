@@ -33,27 +33,32 @@ export function useCaveTrade() {
   }, [connected]);
 
   useEffect(() => {
-    const off = net.onRoomMessage<{ ok: boolean; message?: string }>('cave:trade', (result) => {
-      clearTimeout(timer.current);
-      setBusy(false);
-      pending.current = null;
-      // A mere choice shows itself.
-      if (result.ok && result.message === '') return setNote(null);
-      const text = result.message ?? (result.ok ? 'Xong rồi!' : 'Chưa làm được.');
-      setNote({ text, tone: result.ok ? 'ok' : 'err' });
-      play(result.ok ? 'coin' : 'error');
-      const ui = useUi.getState();
-      if (result.ok) {
-        ui.toast({ kind: 'reward', title: text });
-        ui.reactNpcDialogue(`${text} Xuống hang nhớ giữ nhịp né đòn nhé!`, 'excited');
-        // What is in hand has changed, and the wardrobe asks the shop about it.
-        for (const queryKey of [['farm'], qk.me, qk.shop, ['backpack-ores']])
-          void qc.invalidateQueries({ queryKey });
-      } else {
-        ui.toast({ kind: 'error', title: 'Chưa làm được', body: text });
-        ui.reactNpcDialogue(`Hừm... ${text}`, 'thinking');
-      }
-    });
+    const off = net.onRoomMessage<{ ok: boolean; message?: string; requestId?: string }>(
+      'cave:trade',
+      (result) => {
+        // The answer to something given up on long ago is not the answer to what is asked now.
+        if (result.requestId && pending.current && result.requestId !== pending.current.requestId) return;
+        clearTimeout(timer.current);
+        setBusy(false);
+        pending.current = null;
+        // A mere choice shows itself.
+        if (result.ok && result.message === '') return setNote(null);
+        const text = result.message ?? (result.ok ? 'Xong rồi!' : 'Chưa làm được.');
+        setNote({ text, tone: result.ok ? 'ok' : 'err' });
+        play(result.ok ? 'coin' : 'error');
+        const ui = useUi.getState();
+        if (result.ok) {
+          ui.toast({ kind: 'reward', title: text });
+          ui.reactNpcDialogue(`${text} Xuống hang nhớ giữ nhịp né đòn nhé!`, 'excited');
+          // What is in hand has changed, and the wardrobe asks the shop about it.
+          for (const queryKey of [['farm'], qk.me, qk.shop, ['backpack-ores']])
+            void qc.invalidateQueries({ queryKey });
+        } else {
+          ui.toast({ kind: 'error', title: 'Chưa làm được', body: text });
+          ui.reactNpcDialogue(`Hừm... ${text}`, 'thinking');
+        }
+      },
+    );
     return () => {
       off();
       clearTimeout(timer.current);

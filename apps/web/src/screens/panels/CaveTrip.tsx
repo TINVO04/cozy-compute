@@ -32,6 +32,7 @@ import { useCave } from '../../game/cave-state';
 import { net } from '../../game/net';
 import { play } from '../../lib/sound';
 import { useUi } from '../../lib/store';
+import { useFocusKept } from '../../ui/focus';
 import { WeekClock } from './CaveWeek';
 import { BagLine, GemMark } from './CaveBag';
 import { LiftChoice } from './CaveLift';
@@ -190,6 +191,7 @@ export function OfferModal({ state, connected }: { state: CaveSnapshot; connecte
   const trip = state.trip!;
   const offer = trip.offer!;
   const box = useRef<HTMLDivElement>(null);
+  useFocusKept(box);
   const still = useUi((s) => s.reducedMotion);
   const [picked, setPicked] = useState<string | null>(null);
   const dismiss = useCallback(() => useCave.getState().setDismissedOffer(offer.id), [offer.id]);
@@ -331,7 +333,9 @@ const ENDS: Record<CaveSummary['end'], string> = {
 
 /** What came of an expedition. */
 export function TripSummary({ summary, onClose }: { summary: CaveSummary; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  useFocusKept(box);
   const still = useUi((s) => s.reducedMotion);
   useEffect(() => {
     useUi.getState().incModalCount();
@@ -356,6 +360,7 @@ export function TripSummary({ summary, onClose }: { summary: CaveSummary; onClos
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
+        ref={box}
         className="cave-offer-modal is-summary"
         role="dialog"
         aria-modal="true"

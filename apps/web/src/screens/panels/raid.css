@@ -127,6 +127,23 @@
     font-size: 13px;
   }
 }
+/* A phone on its side: one line, in the gap between that bar and the keys. */
+@media (max-height: 480px) {
+  .raid-call {
+    top: 190px;
+    bottom: auto;
+    padding: 5px 12px;
+  }
+  .raid-call p {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .raid-call strong {
+    font-size: 15px;
+  }
+}
 .cave-boss-bar.is-warded .cave-boss-fill {
   background: #7c5cc4;
 }
