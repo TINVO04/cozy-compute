@@ -775,7 +775,8 @@ export abstract class BaseRoom extends Room<RoomState> {
         const p = this.state.players.get(client.sessionId);
         const since = this.stringTakenAt.get(client.sessionId);
         if (!p || since === undefined) return;
-        if (msg.off === true) return this.dropString(client.sessionId, p);
+        // Nobody shoots from a saddle or a seat.
+        if (msg.off === true || !handsFree(p)) return this.dropString(client.sessionId, p);
         this.stringTakenAt.delete(client.sessionId);
         // By the room's own clock, whatever the archer says.
         p.charge = Math.round(drawCharge(Date.now() - since) * 100);
@@ -1007,7 +1008,7 @@ export abstract class BaseRoom extends Room<RoomState> {
   private readonly stringTakenAt = new Map<string, number>();
 
   /** The bow comes down without a shot. */
-  private dropString(sessionId: string, p: PlayerState): void {
+  protected dropString(sessionId: string, p: PlayerState): void {
     this.stringTakenAt.delete(sessionId);
     if (p.draw) p.draw = 0;
   }

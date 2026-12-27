@@ -64,6 +64,8 @@ export class Explorer {
   account: CaveAccount | null = null;
   journey: Journey | null = null;
   combat: CaveCombat;
+  /** The day `taken` is about. Each has their own: somebody who comes after midnight brings the new one. */
+  dailyDateKey = '';
   /** Share of each room's haul taken today, by `region:room`. */
   readonly taken = new Map<string, number>();
 

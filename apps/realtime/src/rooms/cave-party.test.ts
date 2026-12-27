@@ -68,7 +68,7 @@ describe('a party in the cave', () => {
     vi.spyOn(made, 'unlock').mockResolvedValue(undefined);
     return { made, open: () => made.onCreate({ ownerId }) };
   };
-  const join = (id: string, into = room, over: Partial<CaveAccount> = {}): Traveller => {
+  const join = (id: string, into = room, over: Partial<CaveAccount> = {}, day = '2026-12-26'): Traveller => {
     const sent = vi.fn();
     const client = { sessionId: `s-${id}`, send: sent } as unknown as Client;
     into.clients.push(client);
@@ -78,7 +78,7 @@ describe('a party in the cave', () => {
       caveInit: {
         account: account(over),
         learned: ['slash'],
-        dailyDateKey: '2026-12-26',
+        dailyDateKey: day,
         taken: {},
         trip: null,
         banks: {},
@@ -346,6 +346,19 @@ describe('a party in the cave', () => {
     expect(of(an).journey!.state.room).toBe(1);
     pass(1500);
     expect(of(an).journey!.state).toMatchObject({ room: 2, door: { kind: 'rest' } });
+  });
+
+  it('gives everybody a new day, though somebody came after midnight', () => {
+    const an = join('an');
+    of(an).taken.set('1:0', 1);
+    vi.setSystemTime(new Date('2026-12-26T17:30:00Z'));
+    join('binh', room, {}, '2026-12-27');
+    expect(of(an).taken.size).toBe(1);
+    Object.assign(player(an), CAVE_GATE);
+    vi.advanceTimersByTime(700);
+    send(an, 'start_trip', { region: 1, element: 'fire' });
+    expect(of(an).journey).not.toBeNull();
+    expect(of(an).journey!.repeated).toBe(false);
   });
 
   it('lets each say at the lift where to; who goes up has a camp of their own', async () => {

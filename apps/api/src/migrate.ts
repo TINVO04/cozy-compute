@@ -186,6 +186,13 @@ const INLINE_MIGRATIONS: readonly { name: string; sql: string }[] = [
       ALTER TABLE cave_accounts ADD COLUMN IF NOT EXISTS arts jsonb NOT NULL DEFAULT '{}'::jsonb;
     `,
   },
+  {
+    // The weeks of one person are asked for on every way into the cave.
+    name: '0025_cave_weekly_user',
+    sql: `
+      CREATE INDEX IF NOT EXISTS cave_weekly_user_idx ON cave_weekly (user_id, week);
+    `,
+  },
 ];
 
 function migrationsDir(): string {

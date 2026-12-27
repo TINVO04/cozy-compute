@@ -19,7 +19,7 @@ Trạng thái: biến hình đã có đủ ba nhân vật (Thiên Sứ Sáu Cán
 
 - Trùm rơi **Tâm Hồn** của một nhân vật (trùm vùng 0,001%, trùm thế giới 0,003%). Có rồi là của mình mãi.
 - Trong hang, đầy nội lực thì bấm `V` để hóa thân 30 giây, hạ quái thì lâu hơn. Phím riêng nên bí kíp ở `L` không bị chậm vì phải phân biệt nhấn và giữ. Hết giờ trở lại, chờ 40 giây.
-- Khi hóa thân: dáng đứng, dáng đi, ba đòn thường, một đòn mạnh, một tuyệt chiêu, nội tại và màn xuất hiện của riêng nhân vật đó; chỉ số cố định theo nhân vật, không cộng với vũ khí đang cầm.
+- Khi hóa thân: dáng đứng, dáng đi, ba đòn thường, một đòn mạnh, một tuyệt chiêu, nội tại và màn xuất hiện của riêng nhân vật đó; sức đánh lấy số lớn hơn giữa mức sàn của nhân vật và vũ khí đang cầm, không cộng hai số lại.
 - Bấm `V` lần nữa trong lúc hóa thân: chiêu toàn bản đồ, mỗi lượt một lần.
 - Ở thị trấn hóa thân được để khoe, không đánh được ai. (Chưa làm.)
 

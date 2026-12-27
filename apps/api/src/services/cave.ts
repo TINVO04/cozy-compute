@@ -2,6 +2,7 @@ import {
   CAVE_MAX_FLOOR,
   CAVE_POTION,
   CAVE_RESOURCES,
+  BAG_ESSENCE_MAX,
   CAVE_SWORD_LADDER,
   CAVE_WEAPONS,
   CAVE_REGIONS,
@@ -74,11 +75,9 @@ export interface CaveTransaction {
 export const TRIP_POTIONS = CAVE_REGIONS.length;
 /** So many times as much falls from guardians where the game is only being tried out. */
 const DROP_LUCK = Math.max(1, Number(process.env.CAVE_DROP_LUCK) || 1);
-/** No bag holds more essence than this, whatever the room says. */
-const BANK_ESSENCE = 1000;
-/** Nor more of any ore than the whole cave gives in a day. */
+/** No bag holds more of any ore than the whole cave gives in two days: a way may begin on one and end on the next. */
 const bankLimit = (id: CaveResource): number =>
-  CAVE_REGIONS.reduce((sum, { region }) => sum + regionHaul(region)[id], 0);
+  2 * CAVE_REGIONS.reduce((sum, { region }) => sum + regionHaul(region)[id], 0);
 
 interface CaveAccountRow {
   weapon: CaveWeapon;
@@ -181,12 +180,15 @@ async function honour(tx: Tx, userId: string, key: string, h: CaveHonour) {
 /** Nobody fights through six rooms faster than this. */
 const WEEK_FASTEST_MS = 45_000;
 
-/** Whoever was among the first three of a week that is over hears of it the next time they come by, however late. */
-async function honourPastWeeks(tx: Tx, userId: string, thisWeek: string): Promise<CaveHonour[]> {
+/**
+ * Whoever was among the first three of a week whose board is closed hears of it the next time they come by, however late.
+ * `open` is the first week that may still get a time.
+ */
+async function honourPastWeeks(tx: Tx, userId: string, open: string): Promise<CaveHonour[]> {
   const mine = await tx.query<{ week: string; ms: number; at: string }>(
     `UPDATE cave_weekly SET honoured = true WHERE user_id = $1 AND week < $2 AND NOT honoured
      RETURNING week::text AS week, ms, finished_at::text AS at`,
-    [userId, thisWeek],
+    [userId, open],
   );
   const out: CaveHonour[] = [];
   for (const { week, ms, at } of mine.rows) {
@@ -303,7 +305,9 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
       account.essence! += found.essence;
       drops.push(...found.drops);
     };
-    const honours: CaveHonour[] = b.action === 'load' ? await honourPastWeeks(tx, b.userId, thisWeek) : [];
+    // Whoever set out on Sunday may come back on Monday; until that is over, last week is not decided.
+    const openWeek = caveWeekKey(ctx.now().getTime() - 86_400_000);
+    const honours: CaveHonour[] = b.action === 'load' ? await honourPastWeeks(tx, b.userId, openWeek) : [];
     const previous = await tx.query(
       'SELECT 1 FROM cave_transactions WHERE user_id = $1 AND request_id = $2',
       [b.userId, b.requestId],
@@ -358,7 +362,7 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
         const bag = b.bank;
         if (
           !bag ||
-          bag.essence > BANK_ESSENCE ||
+          bag.essence > BAG_ESSENCE_MAX ||
           CAVE_RESOURCES.some((r) => bag.resources[r.id] > bankLimit(r.id))
         )
           throw badRequest('bank_invalid', 'Túi đồ không hợp lệ.');
@@ -459,9 +463,7 @@ export async function caveTransaction(ctx: AppContext, b: CaveTransaction): Prom
           await honour(tx, b.userId, h.item ?? (h === LORE_TITLE ? 'book' : `abyss:${h.title}`), h);
       } else if (b.action === 'weekly') {
         const run = b.weekly;
-        // Whoever set out on Sunday may come back on Monday.
-        const weeks = [thisWeek, caveWeekKey(ctx.now().getTime() - 86_400_000)];
-        if (!run || !weeks.includes(run.week) || run.ms < WEEK_FASTEST_MS)
+        if (!run || ![thisWeek, openWeek].includes(run.week) || run.ms < WEEK_FASTEST_MS)
           throw badRequest('week_invalid', 'Lượt thử thách không hợp lệ.');
         const had = await tx.query<{ week: string }>(
           'SELECT week::text AS week FROM cave_weekly WHERE user_id = $1',

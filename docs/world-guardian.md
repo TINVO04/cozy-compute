@@ -6,7 +6,7 @@ It is fought with everything one fights with below: `GuardianRoom` is a `CaveRoo
 
 ## What everybody brings
 
-- Everybody may come, however far they have been in the cave.
+- Everybody may come, however far they have been in the cave. A hall holds thirty; when it is full a second one opens with a guardian of its own, and nobody is thanked twice in an evening.
 - **Every weapon does the same damage in the same time**, so somebody new counts as much as anybody. Tempering counts on top, up to 20%.
 - **Gems**: three of the kind of the weapon in hand, in tune from the start, and two more to be chosen before the fight.
 - **Four potions** are handed out. One's own stay in the bag.
@@ -15,21 +15,21 @@ It is fought with everything one fights with below: `GuardianRoom` is a `CaveRoo
 
 - It has 44,000 health for one fighter, more or less by how easy it is to get at, and 80% of that more for each further one. What was struck off before somebody joined stays struck off. Its stand grows with them as well, or a dozen people would never let it get up.
 - **Tụ lại**, a golden ring over one of them: whoever stands in it shares the blow. With as many as it asks for (two to six) it is hardly felt; alone it is nearly death, and nobody can leap over it.
-- **Tản ra**, red rings over up to half of them, which go where they go: whoever is caught in somebody else's ring is hurt badly.
+- **Tản ra**, red rings over one of them and half as many more as stand (both of two, three of five), which go where they go: whoever is caught in somebody else's ring is hurt badly.
 - **Kết giới** at 60% and 30%: two to six pillars rise, and as long as one stands the guardian takes 8% and gets its health back. When all are down it lies there for five seconds. When they are not down after 32 seconds the ward bursts over everybody. Either way what was won stays won: from then on it never gets back to more than 8% above that mark.
 - **Great blows** at 75%, 50% and 25%, with one learnt from another guardian, as at the bottom of the Abyss.
-- **Servants** come every half minute.
+- **Servants** come every 34 seconds, the first after 22.
 - For **the last two minutes** it rages and bites a quarter harder.
 
 Alone nothing asks for a second person, but it is meant for three or more.
 
 ## Falling
 
-Whoever has fallen is helped up by somebody who stands beside them for three seconds. They get up by themselves as well, after 10, 16 and 22 seconds; after three times only others can help. When nobody stands any more, the guardian gets 6% of its health back and all of them get up. Nothing is ever lost.
+Whoever has fallen is helped up by somebody who stands beside them for three seconds. They get up by themselves as well, after 10, 16 and 22 seconds; after three times only others can help. When nobody stands any more, the guardian gets 6% of its health back at once, and four seconds later all of them get up. Nothing is ever lost.
 
 ## What it brings
 
-When it falls, everybody who did at least an eighth of a fair share gets 25 essence, once an evening, and the first time a title. There is no Coin in it. The stairs on the left, or the button, lead back to the camp at any time. When it is over the hall closes and shows everybody out. If the last fighter leaves, the guardian has all its strength back for whoever comes next.
+When it falls, everybody who did at least 12% of a fair share gets 25 essence, once an evening, and the first time a title. There is no Coin in it. The stairs on the left, or the button, lead back to the camp at any time. When it is over the hall closes and shows everybody out. If the last fighter leaves, the guardian has all its strength back for whoever comes next.
 
 ## Code
 

@@ -1,4 +1,5 @@
 import {
+  BAG_ESSENCE_MAX,
   caveMods,
   type CaveMods,
   type DishId,
@@ -57,6 +58,8 @@ export interface JourneyState {
   door: CaveDoor;
   past: Pick<CaveDoor, 'kind' | 'goal'>[];
   seen: CaveRoomKind[];
+  /** The doors this room has shown, so that they are the same ones after the line has dropped. */
+  ahead?: { room: number; doors: CaveDoor[] };
   layoutFloor: number;
   gems: CaveGem[];
   bag: CaveBag;
@@ -227,8 +230,9 @@ export class Journey {
 
   addEssence(amount: number): number {
     if (this.state.week) return 0;
-    const n = Math.max(0, Math.round(amount));
-    this.state.bag.essence += n;
+    const { bag } = this.state;
+    const n = Math.max(0, Math.min(Math.round(amount), BAG_ESSENCE_MAX - bag.essence));
+    bag.essence += n;
     return n;
   }
   /** Essence for a finished room: more where the ore is gone for today. */
@@ -245,8 +249,10 @@ export class Journey {
     const s = this.state;
     if (s.room >= TRIP_ROOMS - 1) return [];
     if (s.week) return [weeklyTrip(s.week.key).doors[s.room + 1]!];
+    if (s.ahead?.room === s.room) return s.ahead.doors;
     const doors = rollDoors(this.rng, s.room + 1, [...s.past, s.door], s.seen);
     s.seen.push(...doors.map((d) => d.kind));
+    s.ahead = { room: s.room, doors };
     return doors;
   }
 
@@ -264,7 +270,7 @@ export class Journey {
   /** Goes where somebody else goes; what was found on the way stays one's own. */
   follow(other: JourneyState): void {
     const { region, room, door, past, seen, layoutFloor } = copy(other);
-    Object.assign(this.state, { region, room, door, past, seen, layoutFloor });
+    Object.assign(this.state, { region, room, door, past, seen, layoutFloor, ahead: undefined });
     this.leaveRoom();
   }
   private leaveRoom() {
@@ -285,10 +291,11 @@ export class Journey {
     return this.addEssence(pay);
   }
 
-  /** On into the next region, with the bag or without. Returns what goes up. */
-  descend(withBag: boolean): CaveBag | null {
+  /** On into the next region, with the bag or without, so deep into the Abyss. Returns what goes up. */
+  descend(withBag: boolean, depth = this.state.depth ?? 0): CaveBag | null {
     const s = this.state;
     this.carryPay();
+    s.depth = depth;
     let up: CaveBag | null = null;
     if (withBag) s.carry = Math.min(CARRY_MAX, s.carry + CARRY_STEP);
     else {
@@ -336,7 +343,8 @@ export class Journey {
     return { id, title: def.name, text: gemText(gem), gem };
   }
 
-  offerLift() {
+  /** `depth` is how deep it goes on: no deeper than everybody has opened the next region. */
+  offerLift(depth = this.state.depth ?? 0) {
     const { week } = this.state;
     if (week) {
       const text = week.ms ? `Thời gian: ${clockText(week.ms)}.` : 'Thử thách kết thúc ở đây.';
@@ -346,7 +354,10 @@ export class Journey {
       return;
     }
     const last = this.state.region >= CAVE_REGIONS.length;
-    const next = CAVE_REGIONS[this.state.region]?.biome.name;
+    const from = this.state.depth ?? 0;
+    const next = `${CAVE_REGIONS[this.state.region]?.biome.name}${depth ? `, Vực ${depth}` : ''}${
+      depth < from ? ' (vùng này chưa mở sâu hơn)' : ''
+    }`;
     const carry = Math.min(CARRY_MAX, this.state.carry + CARRY_STEP);
     this.put('lift', 'Thang Máy Đã Tới', 'Chọn đường đi tiếp của chuyến này.', [
       { id: 'home', title: 'Lên thang máy về', text: 'Mang hết túi đồ về, không mất gì.' },

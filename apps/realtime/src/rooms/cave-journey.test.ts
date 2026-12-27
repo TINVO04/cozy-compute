@@ -1,4 +1,12 @@
-import { roomPlan, bagValue, GEM_SLOTS, regionHaul, TRIP_ROOMS, type CaveBag } from '@cozy/game-data';
+import {
+  BAG_ESSENCE_MAX,
+  roomPlan,
+  bagValue,
+  GEM_SLOTS,
+  regionHaul,
+  TRIP_ROOMS,
+  type CaveBag,
+} from '@cozy/game-data';
 import { describe, expect, it } from 'vitest';
 import { Journey } from './cave-journey.js';
 
@@ -66,6 +74,13 @@ describe('an expedition', () => {
     expect(Journey.restore('{"id":"x"}', new Map(), dice(1))).toBeNull();
     expect(Journey.restore('nope', new Map(), dice(1))).toBeNull();
     expect(Journey.restore(null, new Map(), dice(1))).toBeNull();
+  });
+
+  it('never holds more essence than the account takes', () => {
+    const j = begin();
+    expect(j.addEssence(BAG_ESSENCE_MAX - 5)).toBe(BAG_ESSENCE_MAX - 5);
+    expect(j.addEssence(50)).toBe(5);
+    expect(j.state.bag.essence).toBe(BAG_ESSENCE_MAX);
   });
 
   it('sends the bag up or carries it on, the bonus growing only with the risk', () => {

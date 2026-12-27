@@ -88,7 +88,7 @@ Weapons of one price do the same damage in a second. On top of that `WEAPON_WEIG
 
 ## The challenge of the week
 
-One expedition, the same for everybody from Monday to Sunday in Biên Hòa: region, element, rooms, foes, things and offered gems all come from the date. It is for one alone, open after the first guardian, and against the clock, which stops when the guardian falls. Every weapon is brought to the same damage per second, tempering and meals do not count, and there are three potions for everybody. It gives no ore. The first finish of a week brings 30 essence, the very first a title, and the three fastest get theirs once the week is over, the next time they come by, however late.
+One expedition, the same for everybody from Monday to Sunday in Biên Hòa: region, element, rooms, foes, things and offered gems all come from the date. It is for one alone, open after the first guardian, and against the clock, which stops when the guardian falls. Every weapon is brought to the same damage per second, tempering and meals do not count, and there are three potions for everybody. It gives no ore. The first finish of a week brings 30 essence, the very first a title, and the three fastest get theirs once the board is closed, which is at the end of Monday for whoever set out on Sunday, the next time they come by, however late.
 
 ## Keys
 

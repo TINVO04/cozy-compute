@@ -287,7 +287,8 @@ export class CaveCombat {
     const reaches = (at: Spot) => {
       if (!fan) return far(at) <= way && martialHits(cast.skill, cast, at, cast.angle, cast.far);
       const off = Math.atan2(at.y - cast.y, at.x - cast.x) - cast.angle;
-      return far(at) <= FAN.reach && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= FAN.half;
+      if (far(at) > FAN.reach || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > FAN.half) return false;
+      return clearWay(cast, cast.angle + off, far(at), blockers) + 20 >= far(at);
     };
     opts?.touch?.(reaches);
     let struck = enemies.filter((e) => e.hp > 0 && reaches(e));

@@ -221,6 +221,14 @@ it('puts a whole bag away once, never more than the cave holds, and tempers a we
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ resources: bag.resources, essence: 120, potions: 3 });
   }
+  // The longest way through the deepest Abyss brings more than a thousand.
+  const deep = await transaction({
+    userId: (await register(h)).id,
+    action: 'bank',
+    requestId: 'trip-deep:1',
+    bank: { ...bag, essence: 1_425 },
+  });
+  expect(deep.body).toMatchObject({ essence: 1_425 });
   const greedy = { ...bag, resources: { ...bag.resources, void_shard: 100_000 } };
   expect((await transaction({ action: 'bank', requestId: 'trip-2:1', bank: greedy })).status).toBe(400);
   expect((await transaction({ action: 'bank', requestId: 'trip-3:1' })).status).toBe(400);
@@ -338,6 +346,10 @@ it('writes the book, and honours the first fall of a guardian once; every fall c
 });
 
 it('keeps the best time of a week, ranks it, and honours the first of the week that is over', async () => {
+  // A Wednesday: last week is over for everybody.
+  const day = 86_400_000;
+  const real = h.clock.now;
+  h.clock.now = Date.parse(`${caveWeekKey(real)}T05:00:00Z`) + 2 * day;
   const week = caveWeekKey(h.ctx.now().getTime());
   const people = [await register(h), await register(h), await register(h)];
   const run = (id: string, ms: number, requestId: string, of = week) =>
@@ -381,8 +393,13 @@ it('keeps the best time of a week, ranks it, and honours the first of the week t
       who.id,
       ms,
     ]);
-  expect((await load(b.id)).body.honours).toMatchObject([{ title: 'Quán Quân Hang Tuần', fame: 30 }]);
-  expect((await load(a.id)).body.honours).toMatchObject([{ title: 'Á Quân Hang Tuần', fame: 20 }]);
+  // On Monday somebody who set out on Sunday may still come back, faster than all of them.
+  h.clock.now -= 2 * day;
+  expect((await load(b.id)).body.honours).toBeUndefined();
+  expect((await run(a.id, 95_000, 'week:7', before)).status).toBe(200);
+  h.clock.now += 2 * day;
+  expect((await load(b.id)).body.honours).toMatchObject([{ title: 'Á Quân Hang Tuần', fame: 20 }]);
+  expect((await load(a.id)).body.honours).toMatchObject([{ title: 'Quán Quân Hang Tuần', fame: 30 }]);
   expect((await load(b.id)).body.honours).toBeUndefined();
   expect((await load(c.id)).body.weekly).toMatchObject({ mine: null });
   expect((await load(c.id)).body.weekly.last).toBeTruthy();
@@ -393,6 +410,7 @@ it('keeps the best time of a week, ranks it, and honours the first of the week t
   );
   expect((await load(c.id)).body.honours).toMatchObject([{ title: 'Quán Quân Hang Tuần' }]);
   expect((await load(c.id)).body.honours).toBeUndefined();
+  h.clock.now = real;
 });
 
 it('tells the rooms who is of the same party, and nobody else', async () => {

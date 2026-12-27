@@ -405,6 +405,8 @@ export class GuardianRoom extends CaveRoom {
     const { region } = this.turn;
     this.quiet();
     this.open = false;
+    // Whoever fell in the fight before has nothing to do with this one.
+    this.wipedAt = 0;
     const boss = roomFoes(region, TRIP_ROOMS - 1, { kind: 'boss' }, () => this.rng())
       .flat()
       .find((e) => e.isBoss)!;

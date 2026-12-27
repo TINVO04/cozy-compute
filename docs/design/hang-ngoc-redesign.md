@@ -71,12 +71,15 @@ Mục tiêu: mỗi chuyến khoảng 8–10 phút, có mở đầu, lựa chọn
 | Lái buôn   | đổi quặng trong túi lấy ngọc, bình máu, bỏ một viên                    |                                 |
 | Bí ẩn      | tình huống có lựa chọn: thợ mỏ mắc kẹt, bàn thờ đòi máu, rương biết đi | hên xui, luôn báo trước cái giá |
 
-**Bốn nhiệm vụ săn quái**
+| Phòng Cơ Quan | giải đố, không đánh nhau (thêm khi làm) | ngọc bậc 2 |
+
+**Năm nhiệm vụ săn quái**
 
 1. **Từng đợt:** 2–3 đợt quái, đợt sau vào khi đợt trước còn ít con.
 2. **Giữ mạch ngọc:** bảo vệ một khối ngọc trong 45 giây. Ngọc còn nhiều máu thì thưởng thêm.
 3. **Phá tổ:** 3 cái tổ đẻ quái không ngừng. Phá tổ trước hay dọn quái trước là do người chơi.
 4. **Đuổi kẻ trộm:** một con mimic ôm túi ngọc chạy quanh phòng. Hạ kịp thì được cả túi, không kịp vẫn qua phòng.
+5. **Khai Ấn:** đứng giữ vòng ấn cho tới khi ấn mở; rời vòng thì ấn mờ dần. (Thêm khi làm.)
 
 **Luật sinh bản đồ:** phòng đầu của vùng luôn là săn quái. Hai cửa cạnh nhau không trùng loại. Mỗi vùng chắc chắn gặp ít nhất một cửa tinh anh. Phòng trước trùm luôn có cửa suối nghỉ. Một nhiệm vụ không lặp hai phòng liền. Máy chủ quyết định bản đồ, trình duyệt chỉ nhận các cửa đang thấy.
 
@@ -111,16 +114,16 @@ Mục tiêu: mỗi chuyến khoảng 8–10 phút, có mở đầu, lựa chọn
 
 **Ngọc hợp với vũ khí**
 
-- Chín vũ khí hiếm có bí kíp **tự tính là một viên** khi xét cộng hưởng và song hệ:
+- Mười bốn vũ khí có bí kíp **tự tính là một viên** khi xét cộng hưởng và song hệ:
 
-| Hệ    | Vũ khí                                |
-| ----- | ------------------------------------- |
-| Lửa   | Xích Hỏa Thần Kiếm                    |
-| Băng  | Hàn Băng Thần Kiếm                    |
-| Lôi   | Lôi Long Thương, Tinh Tú Pháp Trượng  |
-| Huyết | Song Nguyệt Ảnh Đao                   |
-| Ảnh   | Đoản Đao Dạ Ảnh, Linh Quang Thần Cung |
-| Thổ   | Địa Chấn Cự Phủ, Kim Quy Kiếm Thuẫn   |
+| Hệ    | Vũ khí                                                   |
+| ----- | -------------------------------------------------------- |
+| Lửa   | Xích Hỏa Thần Kiếm, Chùy Xích Thiên Thạch                |
+| Băng  | Hàn Băng Thần Kiếm, Đũa Phép Cực Quang                   |
+| Lôi   | Lôi Long Thương, Tinh Tú Pháp Trượng, Lôi Cổ Thần Chùy   |
+| Huyết | Song Nguyệt Ảnh Đao, Roi Thanh Xà                        |
+| Ảnh   | Đoản Đao Dạ Ảnh, Linh Quang Thần Cung, Phong Luân Bão Tố |
+| Thổ   | Địa Chấn Cự Phủ, Kim Quy Kiếm Thuẫn                      |
 
 - Hiệu ứng tính theo **sức nặng của đòn**, không theo số lần chém. Dao găm không được lợi hơn rìu chỉ vì chém nhanh.
 - Bí kíp và chiêu võ đường cũng kích hoạt ngọc, nhưng mỗi quái chỉ dính một lần cho mỗi lần tung.
@@ -129,7 +132,7 @@ Mục tiêu: mỗi chuyến khoảng 8–10 phút, có mở đầu, lựa chọn
 
 ## 5. Nội lực và bí kíp
 
-**Hiện trạng, đo từ dữ liệu game:**
+**Hiện trạng lúc thiết kế, đo từ dữ liệu game:** (khi đó 24 vũ khí, 9 có bí kíp)
 
 - Nội lực tự hồi 12 mỗi giây, đầy thanh sau khoảng 8 giây dù không đánh. Không có lúc nào phải cân nhắc.
 - Bí kíp không tốn nội lực, chỉ chờ 12 giây. Sát thương bằng 2,3–2,9 giây đánh thường, mà tung mất 1,9–2,5 giây, nên với một mục tiêu gần như không lợi gì.
@@ -152,8 +155,8 @@ Vào chuyến có sẵn 50. Nội lực mang từ phòng này sang phòng khác.
 
 1. **Chiêu võ đường (phím 1–8):** giá như hiện nay, 18–44. Linh hoạt, dùng để né, chắn, gom quái, hồi máu.
 2. **Dốc cạn thanh (phím `L`) khi đầy 100:**
-   - _Chín vũ khí hiếm:_ tung bí kíp. Bỏ thời gian chờ 12 giây trong hang. Sát thương tăng khoảng 2,5 lần, ngang 6 giây đánh thường, vẫn không bị đánh trúng trong lúc tung.
-   - _Mười lăm vũ khí còn lại:_ vào **Khí Thịnh** 6 giây: đòn mạnh gây thêm 60% và nội lực hồi lại 20 khi hết. Chỉ có một quầng sáng nhẹ, để bí kíp vẫn là của riêng vũ khí hiếm.
+   - _Mười bốn vũ khí có bí kíp:_ tung bí kíp. Bỏ thời gian chờ 12 giây trong hang. Sát thương tăng khoảng 2,5 lần, ngang 6 giây đánh thường, vẫn không bị đánh trúng trong lúc tung.
+   - _Mười vũ khí còn lại:_ không có gì để bấm ở `L` và `L` không tốn nội lực. Hễ thanh còn đầy thì tự có **Khí Thịnh**: đòn mạnh gây thêm 35%, và cứ 12 giây một đòn mạnh làm bùng hệ ngọc đang cộng hưởng. Chỉ có một quầng sáng nhẹ, để bí kíp vẫn là của riêng vũ khí hiếm.
 
 Vì vậy mỗi lần đầy nửa thanh là một câu hỏi: dùng chiêu để sống sót ngay, hay nhịn để tung đòn lớn.
 

@@ -282,6 +282,7 @@ export class CaveRoom extends BaseRoom {
   declare private pendingLoot: Explorer['pendingLoot'];
   declare private pendingProgressFloor: Explorer['pendingProgressFloor'];
   declare private nextLootRetry: Explorer['nextLootRetry'];
+  declare private dailyDateKey: Explorer['dailyDateKey'];
   declare private readonly taken: Explorer['taken'];
   declare protected journey: Explorer['journey'];
   declare protected shield: Explorer['shield'];
@@ -324,7 +325,6 @@ export class CaveRoom extends BaseRoom {
   private ores: CaveOre[] = [];
   protected chest: CaveChest | null = null;
   private lastSnapshot = 0;
-  private dailyDateKey = '';
   protected task: RoomTask | null = null;
   /** The room is done and its doors stand open. */
   protected open = false;
@@ -1411,10 +1411,11 @@ export class CaveRoom extends BaseRoom {
       return;
     }
     const today = getBienHoaDateKey();
-    if (this.dailyDateKey !== today) {
-      this.dailyDateKey = today;
-      for (const e of this.team) e.taken.clear();
-    }
+    for (const e of this.team)
+      if (e.dailyDateKey !== today) {
+        e.dailyDateKey = today;
+        e.taken.clear();
+      }
     const wished = GEM_ELEMENT_IDS.includes(element as GemElement) ? (element as GemElement) : 'fire';
     const host = this.who;
     for (const who of out)
@@ -2019,6 +2020,15 @@ export class CaveRoom extends BaseRoom {
     this.snapshot();
   }
 
+  /** How deep the lift goes on: as deep as so far, or as deep as all of them have opened the next region. */
+  private get depthBelow(): number {
+    const next = (this.lead.journey?.state.region ?? 0) + 1;
+    const open = this.team.flatMap((e) =>
+      e.journey ? [((e.account?.arts ?? NO_ARTS).depth[next] ?? 0) + 1] : [],
+    );
+    return Math.min(this.depth, ...open);
+  }
+
   /** The lift leaves when everybody has said where to, or has thought about it for too long. */
   private ride() {
     const out = this.team.filter((e) => e.journey);
@@ -2029,10 +2039,11 @@ export class CaveRoom extends BaseRoom {
     const up = out.filter((e) => !down.includes(e));
     this.votes.clear();
     const [first] = down;
+    const depth = this.depthBelow;
     for (const who of down)
       this.as(who, () => {
         const own = who.journey!;
-        const bag = own.descend(who.lift === 'carry');
+        const bag = own.descend(who.lift === 'carry', depth);
         if (who !== first) own.follow(first!.journey!.state);
         if (bag) this.sendUp(bag, own.state.id, own.state.sent);
         this.healPlayer(Math.round(this.maxHp * 0.3));
@@ -2042,8 +2053,10 @@ export class CaveRoom extends BaseRoom {
   }
 
   /** Through a door: the one most of them want; when they cannot agree, the host's. */
-  private goThrough(door: CaveDoor) {
+  private goThrough({ id, kind, goal, twist }: CaveDoor) {
     const { lead } = this;
+    // What the door is, without where it stood.
+    const door: CaveDoor = { id, kind, ...(goal ? { goal } : {}), ...(twist ? { twist } : {}) };
     this.forAll((who) => {
       if (!who.journey?.owed) return;
       const text = who.journey.takeFirst(this.as(who, () => this.arm));
@@ -2071,12 +2084,7 @@ export class CaveRoom extends BaseRoom {
     const id = said && count.get(said) === most ? said : [...count].find(([, much]) => much === most)![0];
     const door = this.doors.find((d) => d.id === id);
     if (!door) return false;
-    this.goThrough({
-      id: door.id,
-      kind: door.kind,
-      ...(door.goal ? { goal: door.goal } : {}),
-      ...(door.twist ? { twist: door.twist } : {}),
-    });
+    this.goThrough(door);
     return true;
   }
 
@@ -3274,13 +3282,13 @@ export class CaveRoom extends BaseRoom {
           this.notice(client, 'Chọn ngọc xong rồi hãy đi tiếp.');
           client.send('cave:offer', {});
         } else if (door.id === 'lift') {
-          journey.offerLift();
+          journey.offerLift(this.depthBelow);
         } else {
           if (this.together) {
             if (!this.votes.size) this.voteUntil = now + VOTE_MS;
             this.votes.set(this.who.sessionId, door.id);
             if (!this.countVotes(now)) this.snapshot();
-          } else this.goThrough({ id: door.id, kind: door.kind, ...(door.goal ? { goal: door.goal } : {}) });
+          } else this.goThrough(door);
           return;
         }
       } else if (!this.open && this.stepThrough(p, now)) {
@@ -3971,6 +3979,13 @@ export class CaveRoom extends BaseRoom {
             if (status >= 400 && status < 500) {
               // Permanent client/validation error: drop malformed item so rescue/floor exit never soft-locks.
               this.pendingLoot.shift();
+              console.error(`[cave] ${loot.action} ${loot.requestId} refused:`, err);
+              // The paper it is written on stays, so that it is asked for again.
+              if (loot.action === 'bank')
+                this.clientOf(who)?.send('notice', {
+                  kind: 'warning',
+                  text: 'Túi đồ chưa cất được. Trạm vẫn giữ hộ bạn và sẽ cất lại lần sau bạn tới hang.',
+                });
             } else {
               this.nextLootRetry = Date.now() + 2000;
               this.broadcast('notice', {
@@ -4020,17 +4035,20 @@ export class CaveRoom extends BaseRoom {
     arts?: Partial<ArtsChoice>,
   ) {
     const who = this.who;
+    // With the name it was asked by, so that a late answer is not taken for the next one's.
+    const answer = (told: { ok: boolean; message: string }) =>
+      client.send('cave:trade', { ...told, requestId });
     const p = this.state.players.get(client.sessionId);
     if (!p?.connected) return;
     if (this.floor !== 0) {
-      client.send('cave:trade', {
+      answer({
         ok: false,
         message: 'Chỉ có thể giao dịch tại Trạm Cửa Hang (Tầng 0).',
       });
       return;
     }
     if (this.tradeBusy || this.potionBusy || (this.busy && !this.flushPromise)) {
-      client.send('cave:trade', {
+      answer({
         ok: false,
         message: 'Đang đồng bộ túi đồ, vui lòng bấm lại sau 1 giây.',
       });
@@ -4046,7 +4064,7 @@ export class CaveRoom extends BaseRoom {
         await this.flushLoot(true);
         this.who = who;
         if (this.pendingLoot.length > 0 || this.busy || this.potionBusy) {
-          client.send('cave:trade', {
+          answer({
             ok: false,
             message: 'Đang lưu chiến lợi phẩm, vui lòng thử lại sau 1 giây.',
           });
@@ -4069,7 +4087,7 @@ export class CaveRoom extends BaseRoom {
         this.snapshot();
         // Nobody needs to be told of a choice they have just made.
         if (action === 'arts') {
-          client.send('cave:trade', { ok: true, message: '' });
+          answer({ ok: true, message: '' });
           return;
         }
         const label =
@@ -4093,7 +4111,7 @@ export class CaveRoom extends BaseRoom {
           label,
           color: action === 'buy_potion' ? 0x4ade80 : 0xffd785,
         });
-        client.send('cave:trade', { ok: true, message: label });
+        answer({ ok: true, message: label });
       } catch (error) {
         // Reload authoritative account state from Postgres so phantom unsellable ores never get stuck in HUD!
         try {
@@ -4108,7 +4126,7 @@ export class CaveRoom extends BaseRoom {
         } catch {
           // Ignore reload error if API is unavailable
         }
-        client.send('cave:trade', {
+        answer({
           ok: false,
           message: error instanceof Error ? error.message : 'Giao dịch thất bại.',
         });
@@ -5595,6 +5613,7 @@ for (const key of [
   'pendingLoot',
   'pendingProgressFloor',
   'nextLootRetry',
+  'dailyDateKey',
   'taken',
   'journey',
   'shield',

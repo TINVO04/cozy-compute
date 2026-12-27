@@ -435,6 +435,7 @@ export abstract class BaseFarmRoom extends BaseRoom {
         }
         p.sitting = p.chair = false;
         p.vehicle = vehicle.id;
+        this.dropString(client.sessionId, p);
         const data = this.data.get(client.sessionId);
         if (data) p.speed = this.playerSpeedFor(data, p);
       },
@@ -503,6 +504,7 @@ export abstract class BaseFarmRoom extends BaseRoom {
         p.sitting = p.chair = false;
         p.isDrivingTractor = true;
         p.tractorTier = tier;
+        this.dropString(client.sessionId, p);
         const data = this.data.get(client.sessionId);
         if (data) p.speed = this.playerSpeedFor(data, p);
         this.emitTractorState(client, p);

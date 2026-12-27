@@ -208,6 +208,7 @@ export class MartialRoom extends BaseRoom {
     this.snapshot();
   }
   /** Which four techniques they fight with. Not in the middle of a bout. */
+  private readonly afterwards = new Map<string, MartialFighter['set']>();
   private async choose(client: Client, set: unknown[]) {
     const f = this.fighters.get(client.sessionId);
     if (!f || this.choosing.has(f.sid)) return;
@@ -221,7 +222,10 @@ export class MartialRoom extends BaseRoom {
         requestId: randomUUID(),
         arts: { duel: wanted },
       });
-      f.set = caveArts(account.arts).duel;
+      const chosen = caveArts(account.arts).duel;
+      // A bout may have begun while this was being written down; then it counts from the next one.
+      if (this.busy(f.sid)) this.afterwards.set(f.sid, chosen);
+      else f.set = chosen;
       this.snapshot();
     } catch {
       this.notice(client, 'Chưa lưu được bộ chiêu. Hãy thử lại.');
@@ -365,6 +369,8 @@ export class MartialRoom extends BaseRoom {
         f.hp = 100;
         f.guardUntil = 0;
         f.cooldowns = {};
+        f.set = this.afterwards.get(sid) ?? f.set;
+        this.afterwards.delete(sid);
       }
     }
     this.broadcast('notice', { kind: 'info', text: this.result });

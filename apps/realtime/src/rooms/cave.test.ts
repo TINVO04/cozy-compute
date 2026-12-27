@@ -22,6 +22,7 @@ import {
   type CaveArts,
   type CaveGem,
   type CaveGoal,
+  type CaveTwist,
   type CaveRoomKind,
   type PuzzleKind,
   bagValue,
@@ -86,7 +87,7 @@ interface Internals {
   readonly brimming: boolean;
   brim(p: object, struck: object[], now: number): void;
   open: boolean;
-  doors: { id: string; kind: CaveRoomKind; goal?: CaveGoal; x: number; y: number }[];
+  doors: { id: string; kind: CaveRoomKind; goal?: CaveGoal; twist?: CaveTwist; x: number; y: number }[];
   shield: number;
   comboCount: number;
   basicComboStep: 1 | 2 | 3;
@@ -1920,6 +1921,39 @@ describe('authoritative cave expedition', () => {
         expect(internal.arts).toMatchObject({ seals: [], form: {} });
       });
 
+      it('goes on no deeper than the next region has been opened', () => {
+        deep({ depth: { 1: 3, 2: 0 } }, 3);
+        const at = () => internal.journey!.state;
+        expect(at().depth).toBe(3);
+        at().room = TRIP_ROOMS - 1;
+        at().door = { id: 'door-0', kind: 'boss' };
+        (room as unknown as { enterRoom(): void }).enterRoom();
+        finish();
+        loot();
+        internal.journey!.offer = null;
+        step();
+        expect(internal.journey!.offer!.options.find((o) => o.id === 'carry')!.text).toContain('Vực 1');
+        choose('carry');
+        expect(at()).toMatchObject({ region: 2, room: 0, depth: 1 });
+      });
+
+      it('a fan of blades stops at a rock', () => {
+        const foe = deep({ known: { bolt: 1 }, set: ['bolt'], forms: ['bolt:a'], form: { bolt: 'a' } });
+        const cast = (blockers: { x: number; y: number; w: number; h: number }[]) => {
+          internal.layout = { ...internal.layout, blockers };
+          Object.assign(player, { x: 500, y: 400 });
+          Object.assign(foe, { x: 640, y: 400, speed: 0, hp: foe.maxHp });
+          internal.combat.energy = 100;
+          vi.advanceTimersByTime(20_000);
+          Object.assign(foe, { x: 640, y: 400 });
+          send('cast', { skill: 'bolt', angle: 0 });
+          pass(1500);
+          return foe.maxHp - foe.hp;
+        };
+        expect(cast([{ x: 555, y: 340, w: 30, h: 120 }])).toBe(0);
+        expect(cast([])).toBeGreaterThan(0);
+      });
+
       it('foes run after a shadow that lures them', () => {
         const foe = deep({ known: { step: 1 }, set: ['step'], forms: ['step:a'], form: { step: 'a' } });
         Object.assign(foe, { x: 700, y: 400, speed: 60 });
@@ -1944,6 +1978,33 @@ describe('authoritative cave expedition', () => {
       send('start_trip', { region: 3, element: 'ice' });
       expect(internal.floor).toBe(7);
       expect(internal.journey!.state.gems).toHaveLength(2);
+    });
+
+    it('keeps a bag the account would not take, and says so', async () => {
+      send('start_trip', { region: 1, element: 'fire' });
+      internal.journey!.state.bag.essence = 40;
+      api.mockImplementation(async (req) => {
+        if ((req as { action: string }).action === 'bank')
+          throw Object.assign(new Error('no'), { status: 400 });
+        return internal.account;
+      });
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.advanceTimersByTime(700);
+      send('retreat');
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      expect(client.send).toHaveBeenCalledWith(
+        'notice',
+        expect.objectContaining({ kind: 'warning', text: expect.stringContaining('vẫn giữ hộ') }),
+      );
+    });
+
+    it('shows the same doors again to somebody whose line dropped', () => {
+      send('start_trip', { region: 1, element: 'fire' });
+      const first = structuredClone(internal.journey!.doors());
+      expect(first.length).toBeGreaterThan(1);
+      const seen = internal.journey!.state.seen.length;
+      expect(internal.journey!.doors()).toEqual(first);
+      expect(internal.journey!.state.seen).toHaveLength(seen);
     });
 
     it('goes through six rooms and brings the whole haul home in one piece', async () => {
@@ -3006,6 +3067,23 @@ describe('authoritative cave expedition', () => {
       pass(200);
       expect(internal.open).toBe(true);
       expect(internal.enemies.every((e) => e.hp <= 0)).toBe(true);
+    });
+
+    it('a twist goes through the door with whoever walks alone', () => {
+      into('hunt', 'waves');
+      internal.open = true;
+      internal.chest!.opened = true;
+      internal.journey!.offer = null;
+      internal.doors = [{ id: 'door-1', kind: 'hunt', goal: 'nests', twist: 'rich', ...CAVE_GATE }];
+      Object.assign(player, CAVE_GATE);
+      vi.advanceTimersByTime(700);
+      send('interact');
+      expect(internal.journey!.state.door).toEqual({
+        id: 'door-1',
+        kind: 'hunt',
+        goal: 'nests',
+        twist: 'rich',
+      });
     });
 
     it('a twist on the door is what the room has', () => {

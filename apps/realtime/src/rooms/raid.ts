@@ -122,7 +122,7 @@ export class Raid {
   }
   /** Everybody has gone: whoever comes next finds it as strong as ever. */
   startOver(now: number) {
-    if (this.phase === 'fight' && this.parts.size) this.start(now);
+    if (this.phase === 'fight') this.start(now);
   }
 
   /** What a blow at the guardian still does. */

@@ -137,7 +137,10 @@ export function rollDoors(
 /** Health of all there is to beat in a hunting room, and of each region's guardian. */
 export const HUNT_HEALTH = [1000, 2100, 2800, 4700, 7400, 8200] as const;
 export const BOSS_HEALTH = [1500, 4200, 6200, 10_800, 16_800, 15_000] as const;
-/** Fights last longer than they used to, so a hit takes less than it did; but always more the deeper one is. */
+/**
+ * Fights last longer the deeper one is: more foes, tougher ones, and more in the room that hurts beside them. So one hit of
+ * theirs takes less from the third region on. Set by letting `cave-sim.ts` walk every region, not by the hit alone.
+ */
 export const FOE_DAMAGE = [1, 0.85, 0.43, 0.52, 0.5, 0.48] as const;
 /** And the harder they hit, the longer they take between two blows: there is time to see each one coming. */
 export const FOE_REST = [1, 1.1, 1.9, 2.1, 2.2, 2.3] as const;
@@ -369,6 +372,8 @@ export interface CaveBag {
   /** Essence of gems. It tempers weapons and cannot be sold. */
   essence: number;
 }
+/** No bag holds more essence than this. It is far above what the longest way through the deepest Abyss gives. */
+export const BAG_ESSENCE_MAX = 20_000;
 export const emptyBag = (): CaveBag => ({ resources: emptyCaveResources(), essence: 0 });
 export const bagEmpty = (bag: CaveBag): boolean =>
   bag.essence <= 0 && CAVE_RESOURCES.every((r) => bag.resources[r.id] <= 0);

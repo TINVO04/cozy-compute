@@ -10,7 +10,7 @@ bảng võ đường (E) hoặc ở cổng Hang Ngọc; hai nơi dùng chung m�
 tài khoản. Không đổi được khi đang tỷ thí. Mộc nhân bên phải sân dùng để thử chiêu.
 
 WASD / phím mũi tên di chuyển. Chuột trái, F hoặc Space là Trảm phong, đòn thường
-của võ đài. Phím 1–4 là bốn chiêu mang theo, đổi được sang Q W E R hoặc phím
+của võ đài (gán một chiêu vào F thì F tung chiêu đó). Phím 1–4 là bốn chiêu mang theo, đổi được sang Q W E R hoặc phím
 riêng. Chiêu tự hướng về đối thủ lúc bắt đầu ra đòn và không tốn nội lực, chỉ
 phải chờ hồi. Biến chiêu và ấn trùm chỉ có tác dụng trong hang.
 Esc đóng bảng; Enter dùng để chat.

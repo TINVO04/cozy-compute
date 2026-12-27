@@ -149,7 +149,11 @@ const BOSS: readonly (readonly [CaveThingKind, number][])[] = [
   ],
 ];
 /** Three places far apart where a whole islet fits, clear of rock. */
-function isletSpots(layout: CaveFloorLayout, count: number): { x: number; y: number }[] {
+function isletSpots(
+  layout: CaveFloorLayout,
+  count: number,
+  taken: readonly { x: number; y: number }[],
+): { x: number; y: number }[] {
   const { size } = CAVE_THINGS.islet;
   const fits = (x: number, y: number) =>
     Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2).every((a) =>
@@ -157,9 +161,12 @@ function isletSpots(layout: CaveFloorLayout, count: number): { x: number; y: num
         isWalkable(x + Math.cos(a) * size * far, y + Math.sin(a) * size * 0.6 * far, layout.blockers),
       ),
     );
-  const free: { x: number; y: number }[] = [];
+  const all: { x: number; y: number }[] = [];
   for (let x = 200; x <= 1060; x += 20)
-    for (let y = 190; y <= 650; y += 20) if (fits(x, y)) free.push({ x, y });
+    for (let y = 190; y <= 650; y += 20) if (fits(x, y)) all.push({ x, y });
+  // Not under a chest or a shrine, as long as there is room elsewhere.
+  const clear = all.filter((s) => taken.every((o) => Math.hypot(o.x - s.x, o.y - s.y) > size + 24));
+  const free = clear.length >= count ? clear : all;
   const out: { x: number; y: number }[] = [];
   // The first not far from the way in, each other as far from those before it as can be.
   while (out.length < count && free.length) {
@@ -188,7 +195,7 @@ export function roomThings(
   for (const [what, count] of list?.[region - 1] ?? []) {
     const spots =
       what === 'islet'
-        ? isletSpots(layout, count)
+        ? isletSpots(layout, count, taken)
         : caveSpots(
             layout,
             count,

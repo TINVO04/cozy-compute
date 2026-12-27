@@ -317,7 +317,11 @@ export class CaveTricks {
     if (!p) return null;
     const reach = apart(foe, p);
     const mirror = this.live('mirror')
-      .filter((m) => besideWay(foe, to, m).off < CAVE_THINGS.mirror.size && apart(foe, m) < reach + 6)
+      .filter((m) => {
+        // On the way, not behind whoever casts it nor beyond where it ends.
+        const { t, off } = besideWay(foe, to, m);
+        return t > 0 && t < 1 && off < CAVE_THINGS.mirror.size && apart(foe, m) < reach + 6;
+      })
       .sort((a, b) => apart(foe, a) - apart(foe, b))[0];
     if (!mirror) return null;
     mirror.hp--;
