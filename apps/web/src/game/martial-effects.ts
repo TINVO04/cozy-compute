@@ -681,7 +681,7 @@ export class MartialEffects {
       } else if (e.skill === 'guard') {
         spawnPixelFx(this.scene, 'divine-shield', e.x, e.y + 6, {
           scale: 0.95,
-          durationMs: e.duration ?? 1050,
+          durationMs: e.duration || 1050,
           depth: px(e.y) + 115,
           onSpawn: (sprite) => {
             slot.attachedSprite = sprite;
@@ -762,7 +762,7 @@ export class MartialEffects {
       case 'guard': {
         spawnPixelFx(this.scene, 'divine-shield', e.x, e.y + 6, {
           scale: 0.95,
-          durationMs: e.duration ?? 1050,
+          durationMs: e.duration || 1050,
           depth: px(e.y) + 115,
           onSpawn: (sprite) => {
             slot.attachedSprite = sprite;
